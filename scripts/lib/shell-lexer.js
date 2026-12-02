@@ -15,6 +15,46 @@ function indexOfAny(text, chars, from) {
 	return -1;
 }
 
+/** @param {string} text @param {number} from */
+function backtickEnd(text, from) {
+	for (let j = from; j < text.length; j++) {
+		const c = text.charAt(j);
+		if (c === "`") return j + 1;
+		if (c === "\\") j++;
+	}
+	return -1;
+}
+
+/** @param {string} text @param {number} j */
+function pastQuoting(text, j) {
+	const c = text.charAt(j);
+	if (c === "\\") return j + 2;
+	if (c === "'") return Lexer.frameEnd(text, j + 1, "S");
+	if (c === '"') return Lexer.frameEnd(text, j + 1, "D");
+	if (c === "`") return backtickEnd(text, j + 1);
+	if (text.startsWith("$(", j)) return Lexer.substitutionEnd(text, j + 2);
+	if (text.startsWith("${", j)) return parameterEnd(text, j + 1);
+	return j + 1;
+}
+
+/** @param {string} text @param {number} open */
+function parameterEnd(text, open) {
+	let j = open + 1;
+	while (j >= 0 && j < text.length) {
+		if (text.charAt(j) === "}") return j + 1;
+		j = pastQuoting(text, j);
+	}
+	return -1;
+}
+
+const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
+
+/** @param {string} text @param {number} open */
+function arithmeticEnd(text, open) {
+	const inner = Lexer.substitutionEnd(text, open + 2);
+	return inner > 0 && text.charAt(inner) === ")" ? inner + 1 : -1;
+}
+
 class Lexer {
 	/** @param {string[]} spans */
 	constructor(spans) {
@@ -158,7 +198,7 @@ class Lexer {
 			i = nl;
 			this.inComment = false;
 		}
-		const j = indexOfAny(text, `'"\\#${MARK_BYTES}`, i);
+		const j = indexOfAny(text, `'"\\#({${MARK_BYTES}`, i);
 		if (j < 0) {
 			this.out += text.slice(i);
 			return -1;
@@ -170,9 +210,46 @@ class Lexer {
 			if (isWordStart(this.out)) this.inComment = true;
 			else this.out += "#";
 		} else if (c === "\\") this.escaped = true;
+		else if (c === "(") return this.lexParen(text, j);
+		else if (c === "{") return this.lexBrace(text, j);
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
+	}
+
+	isDollarOpen() {
+		const dollars = endRun(this.out, "$").length;
+		const escaped = endRun(this.out.slice(0, -dollars), "\\").length % 2;
+		return dollars > 0 && (dollars - escaped) % 2 === 1;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexBrace(text, j) {
+		const end = this.isDollarOpen() ? parameterEnd(text, j) : -1;
+		const body = end < 0 ? "" : text.slice(j, end);
+		if (!SPAN_FORCING.test(body)) {
+			this.out += "{";
+			return j + 1;
+		}
+		this.out = this.out.slice(0, -1) + this.recordSpan(`$${body}`);
+		return end;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexParen(text, j) {
+		const head = this.out.slice(0, -1);
+		const dollar = this.isDollarOpen();
+		const end =
+			text.charAt(j + 1) === "(" && (dollar || isWordStart(this.out))
+				? arithmeticEnd(text, j)
+				: -1;
+		if (end < 0) {
+			this.out += "(";
+			return j + 1;
+		}
+		if (dollar) this.out = head;
+		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
+		return end;
 	}
 
 	/** @param {string} c @param {string} p */
@@ -306,8 +383,13 @@ class Lexer {
 
 	/** @param {string} text @param {number} from */
 	static substitutionEnd(text, from) {
+		return Lexer.frameEnd(text, from, "C");
+	}
+
+	/** @param {string} text @param {number} from @param {string} frame */
+	static frameEnd(text, from, frame) {
 		const lx = new Lexer([]);
-		lx.push("C");
+		lx.push(frame);
 		let i = from;
 		while (lx.frames && i >= 0 && i < text.length) i = lx.lexStep(text, i);
 		return lx.frames ? -1 : i;
@@ -325,4 +407,4 @@ class Lexer {
 	}
 }
 
-module.exports = { Lexer, SPACE };
+module.exports = { Lexer, SPACE, backtickEnd };

@@ -1,5 +1,10 @@
 const { requiredGroup } = require("./regex-group.mts");
 const { mainChainRecords } = require("./transcript.js");
+const { JS_EXT_SOURCE } = require("./test-kind.mts");
+
+const CHECK_SCRIPT = new RegExp(
+	String.raw`(^|\/)scripts\/check-[^/]+${JS_EXT_SOURCE}$`,
+);
 
 // measured 7 files capped at 1 MiB against 58 at 256 kB, #362
 const HEAD_BYTES = 1024 * 1024;
@@ -37,7 +42,7 @@ const HARD_LIST = [
 	},
 	{
 		name: "scripts/check-*.js",
-		test: (p) => /(^|\/)scripts\/check-[^/]+\.(js|ts)$/.test(p),
+		test: (p) => CHECK_SCRIPT.test(p),
 	},
 	{ name: "docs/agents/*", test: (p) => p.includes("docs/agents/") },
 	{

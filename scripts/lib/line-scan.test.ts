@@ -7,6 +7,7 @@ import {
 	parseProgramVars,
 	segmentTailMatches,
 } from "./line-scan.js";
+import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 
 const shellVar = (name: string): string => `\${${name}}`;
 
@@ -18,8 +19,10 @@ interface RunMatch extends Match {
 	lead: string;
 }
 
-const RUN_RE =
-	/^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$([^\n]*?)\/([\w-][\w./-]*\.(?:js|sh))/gm;
+const RUN_RE = new RegExp(
+	String.raw`^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$([^\n]*?)\/([\w-][\w./-]*${PROGRAM_EXT_SOURCE})`,
+	"gm",
+);
 const VAR_RE =
 	/^([^#\n]*?)(?:^|[\s(|;&])(?:node|bash|sh)\s+"?\$\{?(\w+)\}?(?=["\s;|)]|$)/gm;
 
@@ -75,6 +78,12 @@ describe("parseProgramRuns", () => {
 			{ prefix: "x;", lead: "here", value: "a/b.js" },
 		]);
 	});
+
+	it("reads an .mts program's path (#6266)", () => {
+		expect(parseProgramRuns('node "$here/a/b.mts"')).toEqual([
+			{ prefix: "", lead: "here", value: "a/b.mts" },
+		]);
+	});
 });
 
 describe("parseProgramVars", () => {
@@ -100,6 +109,7 @@ describe("every parser against its regex over generated texts", () => {
 		"x",
 		"/",
 		".js",
+		".mts",
 		"{",
 		"}",
 		"a-b",

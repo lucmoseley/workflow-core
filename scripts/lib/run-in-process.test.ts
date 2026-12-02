@@ -1,9 +1,11 @@
 // @vitest-environment node
+// #6277
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess, runInProcessAsync } from "./run-in-process";
 import { TEST_TIMEOUT_MS } from "./test-ceiling";
 
@@ -16,6 +18,40 @@ const UNGUARDED_PROBE = path.resolve(
 	__dirname,
 	"fixtures/in-process-unguarded-probe.js",
 );
+
+const ESM_PROBE = path.resolve(__dirname, "fixtures/in-process-esm-probe.js");
+const ESM_LIB = path.resolve(__dirname, "fixtures/in-process-esm-lib.mts");
+const BALLAST_PROBE = path.resolve(
+	__dirname,
+	"fixtures/in-process-ballast-probe.js",
+);
+
+// guess, #6277: a 448 MB heap limit puts the bound at 224 MB, past 7 calls of 32 MB
+const OLD_SPACE_MB = 256;
+// guess, #6277
+const BALLAST_CALLS = 12;
+
+function ballastCallsInFreshProcess(mode: "esm" | "cjs" | "graph") {
+	const driver = `
+const { runInProcess } = require(${JSON.stringify(path.resolve(__dirname, "run-in-process.js"))});
+let calls = 0;
+let error = null;
+try {
+	for (; calls < ${BALLAST_CALLS}; calls++) runInProcess(${JSON.stringify(BALLAST_PROBE)}, [${JSON.stringify(mode)}]);
+} catch (e) {
+	error = e.message;
+}
+process.stdout.write(JSON.stringify({ calls, error }));
+`;
+	const { NODE_OPTIONS: _heapCap, ...env } = process.env;
+	const r = keptSpawn("boundary").spawnSync(
+		process.execPath,
+		[`--max-old-space-size=${OLD_SPACE_MB}`, "-e", driver],
+		{ encoding: "utf8", env },
+	);
+	expect(r.stderr).toBe("");
+	return JSON.parse(r.stdout) as { calls: number; error: string | null };
+}
 
 const dirs: string[] = [];
 const tmpdir = () => {
@@ -142,6 +178,43 @@ describe("runInProcess", () => {
 		fs.closeSync(fd);
 		expect(fs.readFileSync(file, "utf8")).toBe("elsewhere");
 	});
+
+	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, under real filenames in require.resolve, require.cache and every module's children, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs; a generation wrapper left among a lib's children, ENOENT in manifest-freshen's walk)", () => {
+		for (let call = 0; call < 3; call++)
+			expect(JSON.parse(runInProcess(ESM_PROBE).stdout)).toEqual({
+				agree: true,
+				count: 1,
+				resolves: true,
+				keys: true,
+				missingFiles: [],
+			});
+	});
+
+	it("refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)", () => {
+		const esm = ballastCallsInFreshProcess("esm");
+		expect(esm.calls).toBeLessThan(BALLAST_CALLS);
+		expect(esm.error).toMatch(
+			/after a full GC, over its \d+ MB bound, after \d+ calls that loaded repo ES modules afresh.*Split this test file/,
+		);
+	});
+
+	it("runs every call when the ballast is CommonJS garbage beside a small ES module, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
+		expect(ballastCallsInFreshProcess("cjs")).toEqual({
+			calls: BALLAST_CALLS,
+			error: null,
+		});
+	});
+
+	it("frees a call's CommonJS graph though Node keeps the record of a CommonJS module an ES module imported, paired with 'refuses a call once fresh ES module copies hold the heap past half its limit after a full GC #6277 (the per-call ES module heap)'", () => {
+		expect(ballastCallsInFreshProcess("graph")).toEqual({
+			calls: BALLAST_CALLS,
+			error: null,
+		});
+	});
+
+	it("refuses an ES module entry", () => {
+		expect(() => runInProcess(ESM_LIB)).toThrow(/is an ES module/);
+	});
 });
 
 describe("runInProcessAsync", () => {
@@ -149,6 +222,13 @@ describe("runInProcessAsync", () => {
 		const r = await runInProcessAsync(ASYNC_PROBE, ["exit", "3"]);
 		expect(r.status).toBe(3);
 		expect(r.stdout).toBe("before exit\n");
+	});
+
+	it("gives a dynamic import of an ES module the script's copy of a CommonJS lib it required first, fresh each call, paired with 'purges repo module state between calls, as a fresh process would' #6269 (stale CommonJS copies under .mts libs)", async () => {
+		for (let call = 0; call < 3; call++) {
+			const r = await runInProcessAsync(ASYNC_PROBE, ["esm-import"]);
+			expect(JSON.parse(r.stdout)).toEqual({ agree: true, count: 1 });
+		}
 	});
 
 	it("captures a rejection the way node reports an escaping throw", async () => {

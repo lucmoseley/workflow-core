@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { reapDead } from "./after-commit-ledger.mts";
 import { NOTICE_DIR, type RedTry } from "./after-commit-notice.js";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import type { HostEnv } from "./core-contract.js";
-import { SHORT_SHA } from "./git.js";
 import { asObject } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { fromEnv } from "./session-id.js";
@@ -15,15 +15,17 @@ const PREFIX = ".typecheck-red-";
 const OUTPUT_CAP = 2000;
 // guess, #6226
 const NOTICE_CAP = 8000;
-// guess, #6226: 15 digits of Date.now() last to the year 33658, so names sort by time
-const STAMP_DIGITS = 15;
-
-export const short = (sha: string): string => sha.slice(0, SHORT_SHA);
+// guess, #6219
+const SORTABLE_STAMP_DIGITS = 15;
 
 function recordPath(root: string, sid: string): string | null {
 	const canonical = repoRoot(root);
 	return canonical ? path.join(markersDir(canonical), `${PREFIX}${sid}`) : null;
 }
+
+export const TYPECHECK_ROW = "typecheck";
+// guess, #6270: past the after-commit run's 48 s median (#6226), under the Stop hook's registered 75 s timeout
+export const TYPECHECK_WAIT_MS = 60_000;
 
 export function recordRed(
 	root: string,
@@ -43,9 +45,12 @@ export function recordRed(
 	);
 }
 
+const noticeDirOf = (canonical: string): string =>
+	path.join(markersDir(canonical), NOTICE_DIR);
+
 function noticeDir(root: string): string | null {
 	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), NOTICE_DIR) : null;
+	return canonical ? noticeDirOf(canonical) : null;
 }
 
 let written = 0;
@@ -53,7 +58,7 @@ let written = 0;
 function recordNotice(root: string, sid: string, text: string): void {
 	const dir = noticeDir(root);
 	if (!dir) throw new Error("git names no canonical checkout");
-	const at = String(Date.now()).padStart(STAMP_DIGITS, "0");
+	const at = String(Date.now()).padStart(SORTABLE_STAMP_DIGITS, "0");
 	written += 1;
 	writeFileAtomic(
 		path.join(dir, `${sid}.${at}-${process.pid}-${written}`),
@@ -76,12 +81,11 @@ export function recordOrReturn(
 }
 
 function takeNotices(
-	root: string,
+	canonical: string,
 	sid: string,
 	log: (what: string) => void,
 ): string[] {
-	const dir = noticeDir(root);
-	if (!dir) return [];
+	const dir = noticeDirOf(canonical);
 	let names: string[];
 	try {
 		names = fs.readdirSync(dir);
@@ -139,16 +143,17 @@ export function takeRed(
 	}
 }
 
-export const didNotRun = (
-	commit: string,
-	unrun: string[],
-	why: string,
-): string =>
-	`The after-commit run for ${short(commit)} did not finish, so its silence is no clean result: ${unrun.length > 0 ? unrun.join(", ") : "its unfinished steps"} did not run — ${why}.`;
-
 export function buildHostPorts({ root, log }: HostEnv) {
 	return {
 		takeRed: (sid: string) => takeRed(root, sid, log),
-		takeNotices: (sid: string) => takeNotices(root, sid, log),
+		takeNotices: (sid: string) => {
+			const canonical = repoRoot(root);
+			return canonical
+				? [
+						...reapDead(canonical, sid, log),
+						...takeNotices(canonical, sid, log),
+					]
+				: [];
+		},
 	};
 }

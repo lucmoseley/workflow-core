@@ -19,12 +19,25 @@ const localRequires = (text) => {
 		.map((load) => load.spec);
 };
 
-const TYPE_ONLY = /^[\s;}]?(?:import|export) type\b/;
+const TYPE_ONLY =
+	/^[ \t]*(?:import|export)[ \t]+type\b(?:[^;{\n]|\{[^}]*\})*;?/gm;
+
+/** @param {string} text @returns {string[]} */
+const typeOnlyStatements = (text) =>
+	[...text.matchAll(TYPE_ONLY)].map((m) => m[0]);
+
+/** @param {string} text @returns {string} */
+const stripTypeOnly = (text) => text.replace(TYPE_ONLY, "");
 
 /** @param {string} text @returns {string[]} */
 const runtimeStatementLoads = (text) =>
-	[...stripComments(text).matchAll(STATEMENT_LOAD)].flatMap((m) =>
-		TYPE_ONLY.test(m[0]) ? [] : [requiredGroup(m, 1, STATEMENT_LOAD)],
+	[...stripTypeOnly(stripComments(text)).matchAll(STATEMENT_LOAD)].map((m) =>
+		requiredGroup(m, 1, STATEMENT_LOAD),
 	);
 
-module.exports = { localRequires, runtimeStatementLoads };
+module.exports = {
+	localRequires,
+	runtimeStatementLoads,
+	stripTypeOnly,
+	typeOnlyStatements,
+};

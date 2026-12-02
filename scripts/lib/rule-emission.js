@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { isJsPath, JS_EXT_SOURCE } = require("./test-kind.mts");
 
 const { readRuleText, withRuleStore } = require("./rule-text");
 const { hostRoot } = require("./host-root.js");
@@ -44,8 +45,10 @@ const MODULE_RULE_RE = new RegExp(
 	"gm",
 );
 
-const WIRED_SCRIPT_RE =
-	/(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*\.(?:sh|js|mjs|cjs|mts|ts))/g;
+const WIRED_SCRIPT_RE = new RegExp(
+	String.raw`(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*(?:${JS_EXT_SOURCE}|\.sh))`,
+	"g",
+);
 
 const TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -70,7 +73,6 @@ function buildHookCommandLine(entry) {
  */
 
 /** @param {string} rel */
-const isNodeGuard = (rel) => rel.endsWith(".js");
 
 class RuleEmissionError extends Error {
 	/**
@@ -379,10 +381,10 @@ function readSourcedClosure(rel, text, readLib) {
 		[rel],
 		(paths) => paths.map((p) => (p === rel ? text : readLib(p))),
 		{
-			follow: ["source", "require"],
+			follow: ["source", "require", "import"],
 			keep: (edge, from) =>
 				edge.kind === "source" ||
-				(isNodeGuard(from) && edge.to.startsWith("scripts/lib/")),
+				(isJsPath(from) && edge.to.startsWith("scripts/lib/")),
 		},
 	);
 	reached.delete(rel);
@@ -595,7 +597,7 @@ function guardReach(rel, sources, root, cap) {
 	const calls = liveRuleCalls(rel, effective, root);
 	const resolve = (/** @type {string} */ id) => readRuleText(id, root);
 	const reached = reachedIds(rel, calls, cap, resolve);
-	const code = isNodeGuard(rel) ? blankComments(effective) : effective;
+	const code = isJsPath(rel) ? blankComments(effective) : effective;
 	const ids = {
 		counts: directRuleCounts(code),
 		latched: new Set(latchedRuleIds(code)),

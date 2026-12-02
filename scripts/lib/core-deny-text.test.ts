@@ -109,6 +109,18 @@ describe("decideModule", () => {
 		).toBe("./lib/agent-poll.js");
 	});
 
+	it("names the module an .mts entry imports decide from (#6266)", () => {
+		expect(
+			decideModule(
+				[
+					'import { run } from "./lib/guard-entry.js";',
+					'import { decide } from "./lib/agent-poll.mts";',
+					"run({ decide });",
+				].join("\n"),
+			),
+		).toBe("./lib/agent-poll.mts");
+	});
+
 	it("is null for a guard that runs no core", () => {
 		expect(decideModule('const fs = require("node:fs");')).toBeNull();
 	});

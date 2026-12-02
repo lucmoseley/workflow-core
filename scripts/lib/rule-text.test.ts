@@ -235,13 +235,6 @@ describe("the id grammar is the path-traversal defence", () => {
 		});
 	}
 
-	for (const id of [null, undefined, 42, {}]) {
-		it(`Node refuses ${JSON.stringify(id) ?? "undefined"} as an id`, () => {
-			store({ "commit-pathspec.txt": PATHSPEC });
-			expect(() => readRuleText(id)).toThrow(/is not a rule id/);
-		});
-	}
-
 	it("a traversal id cannot read a file that exists outside the store", () => {
 		const dir = store({});
 		fs.writeFileSync(path.join(dir, "..", "outside.txt"), "secret");

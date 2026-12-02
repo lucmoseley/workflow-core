@@ -10,7 +10,7 @@ import { decidePrompt } from "./founder-wording.js";
 import { buildHostPorts } from "./founder-wording-host.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
-import { readGuardErrorsLog } from "./guard-errors-log";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { API_PROMPT, scriptPrompt } from "./loop-prompts.js";
 import { runInProcess } from "./run-in-process";

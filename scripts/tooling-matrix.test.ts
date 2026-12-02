@@ -7,18 +7,15 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { armedRows } from "./lib/after-commit-rows.mts";
+import { rowsNamed } from "./lib/after-commit-rows.mts";
 import { copyBiomeConfig } from "./lib/biome-config-testkit";
-import {
-	defineTemplate,
-	emptyRepoTemplate,
-	identityRepoTemplate,
-} from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	GATES,
 	PROFILE_GATES as PRECOMMIT_GATES,
 } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { PROGRAM_EXT_SOURCE, stripProgramExt } from "./lib/test-kind.mts";
 
 const ROOT = path.join(__dirname, "..");
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
@@ -39,13 +36,6 @@ const biomeProject = defineTemplate((dir) => {
 	);
 	fs.writeFileSync(path.join(dir, ".gitignore"), "");
 	emptyRepoTemplate(dir);
-});
-
-const tsCommit = defineTemplate((dir) => {
-	identityRepoTemplate(dir);
-	fs.writeFileSync(path.join(dir, "a.ts"), "");
-	execFileSync("git", ["add", "a.ts"], { cwd: dir });
-	execFileSync("git", ["commit", "-q", "-m", "a"], { cwd: dir });
 });
 
 function biomeDiagnostics(
@@ -913,11 +903,7 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 	});
 
 	it("names the code-standards and typecheck steps, which the after-commit run warns with", () => {
-		const dir = tsCommit.instantiate(
-			fs.mkdtempSync(path.join(os.tmpdir(), "wfc-after-rows-")),
-		);
-		const rows = armedRows({ cwd: dir, env: process.env }, "HEAD");
-		fs.rmSync(dir, { recursive: true, force: true });
+		const rows = rowsNamed(["code-standards", "typecheck"]);
 		const row = rows.find((r) => r.id === "code-standards");
 		expect(floor).toContain(`| \`${row?.script}\` |`);
 		expect(row?.policy).toBe("warn");
@@ -1004,16 +990,17 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 			),
 		]);
 		const run = new Set([
-			...(hook.match(/scripts\/[\w/-]+\.(?:js|sh)/g) ?? []),
+			...(hook.match(
+				new RegExp(String.raw`scripts\/[\w/-]+${PROGRAM_EXT_SOURCE}`, "g"),
+			) ?? []),
 			...PRECOMMIT_GATES.map((g) => g.script),
 		]);
 		expect(run.size).toBeGreaterThan(0);
 		const unplaced = [...run].filter(
 			(script) =>
 				!(
-					notCode.has(
-						script.slice("scripts/".length).replace(/\.(?:js|sh)$/, ""),
-					) || floor.includes(script)
+					notCode.has(stripProgramExt(script.slice("scripts/".length))) ||
+					floor.includes(script)
 				),
 		);
 		expect(unplaced).toEqual([]);

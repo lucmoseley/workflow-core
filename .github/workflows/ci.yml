@@ -177,7 +177,7 @@ jobs:
 
       - name: TS module loads
         if: ${{ !cancelled() }}
-        run: node scripts/check-ts-module-loads.js
+        run: node scripts/check-ts-module-loads.mts
 
       - name: JSDoc any
         if: ${{ !cancelled() }}

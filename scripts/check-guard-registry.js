@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
+const { isJsPath, isProgramPath } = require("./lib/test-kind.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
 const { deref } = require("./lib/deref.js");
 const { HOOK_EVENTS } = require("./lib/hook-events.js");
@@ -1743,7 +1744,7 @@ function readDenyFile(rel) {
 	} catch {
 		return null;
 	}
-	const node = rel.endsWith(".js");
+	const node = isJsPath(rel);
 	return {
 		texts: node ? coreDenyTexts(source) : denyTextsOf(source),
 		core: node ? decideModule(source) : null,
@@ -1864,7 +1865,6 @@ const { readMergeHeadLines } = require("./lib/merge-heads.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 const EMITTER_ROOTS = ["scripts", ".claude"];
-const EMITTER_EXTS = [".js", ".cjs", ".mjs", ".mts", ".sh"];
 
 const EMITTER_SKIP = new Set([...SKIP_DIRS, "worktrees"]);
 
@@ -1896,7 +1896,7 @@ function walkEmitterDir(base, rel, out) {
 }
 
 function isEmitterFile(/** @type {string} */ name, /** @type {string} */ file) {
-	return EMITTER_EXTS.some((x) => name.endsWith(x)) && !NOT_EMITTERS.has(file);
+	return isProgramPath(name) && !NOT_EMITTERS.has(file);
 }
 
 /**

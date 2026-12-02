@@ -43,7 +43,7 @@ import {
 	turnOf,
 } from "./suite-queue.js";
 import { tscDenial } from "./tsc-slot";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
 
 const buildWeighed = (files: number | null) => ({
 	resolvedFiles: files,
@@ -448,11 +448,11 @@ describe("readTestsHeldOnMemory (#5555)", () => {
 	it("holds none where the queue will not read, its waiters failing open", () => {
 		const queueDir = path.join(qdir(), "wfc-suite-queue");
 		joined(queueDir, 11, 11).stamps.onMemoryHeld(true);
-		const refusing = {
-			...fs,
-			readdirSync: (() => {
+		const refusing: MarkerFs = {
+			readdirSync: () => {
 				throw new Error("EACCES");
-			}) as unknown as typeof fs.readdirSync,
+			},
+			readFileSync: () => "",
 		};
 		expect(
 			readTestsHeldOnMemory({
@@ -500,11 +500,11 @@ describe("readLiveTypechecks (#5703)", () => {
 	});
 
 	it("holds the fallback charge, and says why, where the queue will not read", () => {
-		const refusing = {
-			...fs,
-			readdirSync: (() => {
+		const refusing: MarkerFs = {
+			readdirSync: () => {
 				throw new Error("EACCES");
-			}) as unknown as typeof fs.readdirSync,
+			},
+			readFileSync: () => "",
 		};
 		const { live, unread } = readLiveTypechecks({
 			queueDir: path.join(qdir(), "wfc-tsc-queue"),
@@ -999,14 +999,14 @@ describe("readTurn, off the queue's markers (mantahostels#2024)", () => {
 		const HeadFiles = 6;
 		const BehindFiles = 1;
 		const buildWindowsHold = () => ({ limb: "windows" as const, mb: 999 });
-		const headHeldOn = async (headGate: () => object | null) => {
+		const headHeldOn = async (headGate: () => GateDenial | null) => {
 			const queueDir = qdir();
 			const head = joined(queueDir, 11, 0, { weight: buildWeighed(HeadFiles) });
 			joined(queueDir, 99, 1000, { weight: buildWeighed(BehindFiles) });
 			let t = 0;
 			let behind: object | undefined;
 			const outcome = await head.wait({
-				gate: headGate as never,
+				gate: headGate,
 				monoClock: () => t,
 				timeoutMs: late,
 				sleepFn: async () => {

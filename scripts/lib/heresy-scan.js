@@ -3,11 +3,10 @@ const path = require("node:path");
 const { dataOrThrow, readText } = require("./file-read.js");
 const { worktreeRoot } = require("./host-root.js");
 const { blankComments } = require("./strip-comments.js");
-const { isJsTestFile } = require("./test-kind.mts");
+const { isNodePath, isJsTestFile } = require("./test-kind.mts");
 
 /** @typedef {import("./check").Ctx} Ctx */
 
-const PROGRAM = /\.(?:(?:c|m)?js|mts)$/;
 const REPORT_PROGRAM = /^scripts\/report-[^/]+$/;
 
 /**
@@ -88,7 +87,7 @@ function listTreeFiles(root, dirs) {
  */
 const readPrograms = (root, dirs, include) =>
 	listTreeFiles(root, dirs)
-		.filter((rel) => PROGRAM.test(rel) && !isJsTestFile(rel) && include(rel))
+		.filter((rel) => isNodePath(rel) && !isJsTestFile(rel) && include(rel))
 		.sort();
 
 /**

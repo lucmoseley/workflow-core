@@ -52,6 +52,7 @@ afterEach(() => {
 });
 
 export const programs: Programs = {
+	at: (script) => path.join(SCRIPTS, script),
 	load: (script) => {
 		const real = load(path.join(SCRIPTS, script));
 		const fake = programFakes.get(script);
@@ -110,7 +111,7 @@ export async function runPostCommit(
 	return { exit, stdout: out[1], stderr: out[2] };
 }
 
-const IN_PROCESS_AFTER_ROWS = [
+const IN_PROCESS_AFTER_IDS = [
 	"new-shared-faults",
 	"instruction-surface",
 	"guard-registry",
@@ -118,7 +119,8 @@ const IN_PROCESS_AFTER_ROWS = [
 
 export async function runAfterCommit(
 	io: Io,
-	ids: string[] = IN_PROCESS_AFTER_ROWS,
+	ids: string[] = IN_PROCESS_AFTER_IDS,
+	committedTree = io.cwd,
 ): Promise<Result> {
 	const out = { 1: "", 2: "" };
 	const commit = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -132,7 +134,8 @@ export async function runAfterCommit(
 		programs,
 		interrupted: async () => null,
 		ran: noop,
-		committedTree: () => io.cwd,
+		stopped: noop,
+		committedTree: () => committedTree,
 		write: (fd: number, text: string) => {
 			out[fd === 1 ? 1 : 2] += text;
 		},

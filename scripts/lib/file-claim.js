@@ -2,7 +2,7 @@ const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { dataOrThrow } = require("./file-read.js");
 const { ruleModule } = require("./rule-gates.js");
-const { JS_TEST_FILE } = require("./test-kind.mts");
+const { isGuardScript } = require("./test-kind.mts");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
@@ -215,11 +215,7 @@ function docsRules(rel, { agentDoc, cls }, note, ctx) {
  * @returns {Decision}
  */
 function scriptRules(rel, agentDoc, creating, note) {
-	if (
-		creating &&
-		/^scripts\/guard-[^/]+\.(?:sh|js)$/.test(rel) &&
-		!JS_TEST_FILE.test(rel)
-	)
+	if (creating && isGuardScript(rel))
 		return {
 			prelude: note,
 			injectRules: [

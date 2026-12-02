@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
 import { projectSlug } from "./lib/project-slug";
@@ -65,6 +65,29 @@ const buildFindings = (id: string, keys: string[], outcome = "FAIL") => ({
 		keys,
 	},
 });
+
+const GH_HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
+const dir = env.GH_STUB_DIR;
+const issues = path.join(dir, "issues.json");
+const bodyFile = path.join(dir, "body.txt");
+const a = argv;
+fs.appendFileSync(path.join(dir, "gh.log"), a.join(" ") + "\\n");
+if (fs.existsSync(path.join(dir, "gh-fails"))) { err("HTTP 502: Bad Gateway\\n"); exit(1); }
+const rows = fs.existsSync(issues) ? JSON.parse(fs.readFileSync(issues, "utf8")) : [];
+const flag = (f) => a[a.indexOf(f) + 1];
+if (a[1] === "list") out(JSON.stringify(rows.filter((r) => (!a.includes("--label") || r.labels.some((l) => l.name === flag("--label"))) && (flag("--state") !== "open" || !r.closedAt))));
+else if (a[1] === "view") out(fs.readFileSync(bodyFile, "utf8"));
+else if (a[1] === "create") {
+  const number = rows.length + 1;
+  const labels = a.flatMap((x, i) => (a[i - 1] === "--label" ? [{ name: x }] : []));
+  rows.push({ number, title: flag("--title"), labels, closedAt: null, createdAt: "2026-10-13T06:00:00Z" });
+  fs.writeFileSync(issues, JSON.stringify(rows));
+  fs.writeFileSync(bodyFile, flag("--body"));
+  out("https://github.com/o/r/issues/" + number + "\\n");
+}
+`;
+const stubGh = installGhStubServer(GH_HANDLER);
 
 const temps: string[] = [];
 afterEach(() => {
@@ -133,28 +156,7 @@ function fixture(
 	const issues = path.join(base, "issues.json");
 	const ghFails = path.join(base, "gh-fails");
 	const issueBody = fakeIssueBody(base);
-	const { gh } = stubGhScript(
-		base,
-		[
-			"#!/usr/bin/env node",
-			"const fs = require('node:fs');",
-			"const a = process.argv.slice(2);",
-			`fs.appendFileSync(${JSON.stringify(ghLog)}, a.join(' ') + '\\n');`,
-			`if (fs.existsSync(${JSON.stringify(ghFails)})) { process.stderr.write('HTTP 502: Bad Gateway\\n'); process.exit(1); }`,
-			`const rows = fs.existsSync(${JSON.stringify(issues)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(issues)}, 'utf8')) : [];`,
-			"const flag = (f) => a[a.indexOf(f) + 1];",
-			"if (a[1] === 'list') process.stdout.write(JSON.stringify(rows.filter((r) => (!a.includes('--label') || r.labels.some((l) => l.name === flag('--label'))) && (flag('--state') !== 'open' || !r.closedAt))));",
-			`else if (a[1] === 'view') process.stdout.write(fs.readFileSync(${JSON.stringify(issueBody.bodyFile)}, 'utf8'));`,
-			"else if (a[1] === 'create') {",
-			"  const number = rows.length + 1;",
-			"  const labels = a.flatMap((x, i) => (a[i - 1] === '--label' ? [{ name: x }] : []));",
-			"  rows.push({ number, title: flag('--title'), labels, closedAt: null, createdAt: '2026-10-13T06:00:00Z' });",
-			`  fs.writeFileSync(${JSON.stringify(issues)}, JSON.stringify(rows));`,
-			`  fs.writeFileSync(${JSON.stringify(issueBody.bodyFile)}, flag('--body'));`,
-			"  process.stdout.write('https://github.com/o/r/issues/' + number + '\\n');",
-			"}",
-		].join("\n"),
-	);
+	const { gh } = stubGh(base);
 	const common = path.join(root, ".git");
 	return {
 		base,
@@ -197,6 +199,7 @@ function fixtureEnv(f: Fixture, dir: string, env: Record<string, string>) {
 	return {
 		...inherited,
 		CLAUDE_PROJECT_DIR: dir,
+		GH_STUB_DIR: f.base,
 		CLAUDE_CONFIG_DIR: f.config,
 		WFC_CLAUDE_CONFIG_A: f.config,
 		WFC_CLAUDE_CONFIG_B: f.config,

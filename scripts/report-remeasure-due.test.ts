@@ -4,11 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process";
@@ -58,11 +58,7 @@ const HANDLER = [
 	"else if (a[1] === 'create' && d.createFails) { err('HTTP 403: Resource not accessible\\n'); exit(1); }",
 	"else if (a[1] === 'create') out('https://github.com/o/fleet/issues/999\\n');",
 ].join("\n");
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const stubGh = installGhStubServer(HANDLER);
 
 const temps: string[] = [];
 afterEach(() => {
@@ -141,7 +137,7 @@ function fixture(opts: {
 			}),
 		);
 	const argvLog = path.join(root, ARGV_LOG);
-	const { gh } = stubGhScript(root, server.script);
+	const { gh } = stubGh(root);
 	return {
 		root,
 		gh,

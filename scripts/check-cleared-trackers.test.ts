@@ -25,7 +25,7 @@ import {
 	topQuestions,
 	writeTranscript,
 } from "./lib/band-drift-fixture";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer, stubGhScript } from "./lib/gh-stub";
 import { defineTemplate } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 import {
@@ -76,39 +76,40 @@ interface Sweep {
 	jobs: Record<number, { name: string; conclusion: string }[]>;
 }
 
-const stubGh = (open: OpenIssue[], sweep: Sweep | null = null) => {
-	fs.writeFileSync(path.join(dir, "issues.json"), JSON.stringify(open));
-	fs.writeFileSync(path.join(dir, "sweep.json"), JSON.stringify(sweep));
-	return stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
+const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
 const { answerIssuesRead } = require(${JSON.stringify(ISSUES_FAKE)});
-const open = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "issues.json"))}, "utf8"));
-const sweep = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "sweep.json"))}, "utf8"));
-const argv = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(GH_LOG())}, argv.join(" ") + "\\n");
+const at = (name) => path.join(env.GH_STUB_DIR, name);
+const open = JSON.parse(fs.readFileSync(at("issues.json"), "utf8"));
+const sweep = JSON.parse(fs.readFileSync(at("sweep.json"), "utf8"));
+fs.appendFileSync(at("gh-calls.log"), argv.join(" ") + "\\n");
 const issues = answerIssuesRead(
   argv,
   open.map((i) => ({ number: i.number, title: i.title, labels: [i.label] })),
 );
 if (issues !== null) {
-  process.stdout.write(issues);
-  process.exit(0);
+  out(issues);
+  exit(0);
 }
 if (argv[0] === "run" && argv[1] === "list" && sweep) {
-  process.stdout.write(JSON.stringify(sweep.runs));
-  process.exit(0);
+  out(JSON.stringify(sweep.runs));
+  exit(0);
 }
 if (argv[0] === "run" && argv[1] === "view" && sweep) {
   const jobs = sweep.jobs[Number(argv[2])] || [];
-  process.stdout.write(JSON.stringify(jobs));
-  process.exit(0);
+  out(JSON.stringify(jobs));
+  exit(0);
 }
-process.stderr.write("gh: this stub does not serve: " + argv.join(" ") + "\\n");
-process.exit(1);
-`,
-	);
+err("gh: this stub does not serve: " + argv.join(" ") + "\\n");
+exit(1);
+`;
+
+const serveGh = installGhStubServer(HANDLER);
+
+const stubGh = (open: OpenIssue[], sweep: Sweep | null = null) => {
+	fs.writeFileSync(path.join(dir, "issues.json"), JSON.stringify(open));
+	fs.writeFileSync(path.join(dir, "sweep.json"), JSON.stringify(sweep));
+	return serveGh(dir);
 };
 
 const ghCalls = () =>
@@ -182,6 +183,7 @@ const run = (
 		env: {
 			...process.env,
 			...gh.env,
+			GH_STUB_DIR: dir,
 			CYCLE_TODAY: TODAY,
 			RETRO_TODAY: TODAY,
 			WFC_MANUAL_FRESHNESS_MODULE: FRESHNESS_STUB(),

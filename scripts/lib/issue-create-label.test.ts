@@ -11,7 +11,7 @@ import { freshSandbox } from "./arbiter-testkit";
 import { denyOf, preludeOf } from "./decision-testkit";
 import {
 	FALLBACK_LEAD,
-	judgeFakeEnv,
+	installJudgeFake,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
 	readJudgeCalls,
@@ -33,6 +33,8 @@ import { readRuleText } from "./rule-text";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
 
+const judgeFake = installJudgeFake();
+
 const DELIVERABLE_POINTER_LEAD =
 	"This applies takes:human. The issue body is the hand-over's source: the act, why, the deliverable verbatim or each step, then **Close when:**. The full rule:";
 
@@ -50,7 +52,7 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
-	labels?: Record<string, string[]>;
+	labels?: Record<string, unknown[]>;
 	fail?: boolean;
 	absent?: boolean;
 }
@@ -2107,7 +2109,7 @@ describe("a contradicted label pair (#5935)", () => {
 	it("fails open, recorded, on a view whose labels are not names", () => {
 		expect(
 			verdict("gh issue edit 12 --add-label takes:implement", shared, {
-				labels: { 12: [7 as unknown as string] },
+				labels: { 12: [7] },
 			}),
 		).toBe("allow");
 		expect(readFaults()).toEqual([
@@ -2295,7 +2297,7 @@ describe("the model reading's one bound for a call (#4969)", () => {
 	it("gives a second create in the command only what the first left of it", () => {
 		const config = path.join(dir, "judge-config");
 		fs.mkdirSync(config);
-		const fake = judgeFakeEnv(dir, found, config);
+		const fake = judgeFake.env(dir, found, config);
 		for (const [k, v] of Object.entries(fake.env)) vi.stubEnv(k, v);
 		let t = Date.parse("2026-11-11T00:00:00Z");
 		const clock = () => {

@@ -58,7 +58,7 @@ async function startAfterCommitRow(io) {
 		const left = host.recordOrReturn(
 			io.cwd,
 			io.env,
-			host.didNotRun(
+			require("./after-commit-ledger.mts").didNotRun(
 				commit,
 				unrun,
 				`it could not start: ${caught(e).message.split("\n")[0]}`,

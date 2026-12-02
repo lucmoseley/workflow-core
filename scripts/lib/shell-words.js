@@ -37,6 +37,26 @@ const releaseRedirectOps = (text) =>
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
+const ARITHMETIC_OPEN = /^\$?\(\(/;
+
+const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$\\{`);
+
+/** @param {string} recorded */
+const arithmeticOpenLength = (recorded) =>
+	ARITHMETIC_OPEN.exec(recorded)?.[0].length ?? 0;
+
+/** @param {string} recorded */
+const expansionOpenLength = (recorded) =>
+	EXPANSION_OPEN.exec(recorded)?.[0].length ?? 0;
+
+const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
+
+/** @param {string} word @param {string[]} spans */
+function parseArithmeticCommand(word, spans) {
+	const span = spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)] ?? "";
+	return arithmeticOpenLength(span) === 2 ? span.slice(2, -2) : null;
+}
+
 /** @param {string} s */
 const hasExpansion = (s) => s.includes("$") || s.includes("`");
 
@@ -924,60 +944,6 @@ const classifyBrace = (close, alts) => {
 	return body.includes("..") && !/[{}]/.test(body) ? "sequence" : null;
 };
 
-const SCOPE_OPEN = `${SCOPE_MARK}(`;
-const SCOPE_CLOSE = `${SCOPE_MARK})`;
-const GLUED_SUBSTITUTION = "{_}";
-
-/** @type {WeakMap<string[], Map<number, number>>} */
-const SCOPE_ENDS = new WeakMap();
-
-/** @param {string[]} segments */
-function matchScopes(segments) {
-	/** @type {Map<number, number>} */
-	const ends = new Map();
-	/** @type {number[]} */
-	const opens = [];
-	segments.forEach((s, i) => {
-		if (s === SCOPE_OPEN) opens.push(i);
-		const open = s === SCOPE_CLOSE ? opens.pop() : undefined;
-		if (open !== undefined) ends.set(open, i);
-	});
-	return ends;
-}
-
-/** @param {string[]} segments @param {number} open */
-function scopeEnd(segments, open) {
-	let ends = SCOPE_ENDS.get(segments);
-	if (ends === undefined) {
-		ends = matchScopes(segments);
-		SCOPE_ENDS.set(segments, ends);
-	}
-	return ends.get(open) ?? -1;
-}
-
-/** @param {string} text */
-const isGluedDollar = (text) =>
-	text.endsWith("$") && endRun(text.slice(0, -1), "\\").length % 2 === 0;
-
-/**
- * #5980
- * @param {string[]} segments
- * @param {number} at
- */
-function gluedCommand(segments, at) {
-	let text = segments[at];
-	if (text === undefined || segments[at - 1] === SCOPE_CLOSE) return null;
-	let i = at;
-	while (isGluedDollar(text) && segments[i + 1] === SCOPE_OPEN) {
-		const close = scopeEnd(segments, i + 1);
-		const rest = segments[close + 1];
-		if (close < 0 || rest === undefined) break;
-		i = close + 1;
-		text = `${text}${GLUED_SUBSTITUTION}${rest}`;
-	}
-	return i === at ? null : text;
-}
-
 /** @param {string} w @param {string[]} spans */
 const isHelpWord = (w, spans) => {
 	const text = literal(w, spans).text;
@@ -1299,6 +1265,8 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
+	expansionOpenLength,
+	parseArithmeticCommand,
 	isGlobPattern,
 	scanSentinels,
 	decodeDollarQuote,
@@ -1319,7 +1287,6 @@ module.exports = {
 	oneField,
 	settledText,
 	WORD_BREAK,
-	gluedCommand,
 	stepGhFlags,
 	valueAfter,
 	commitPathsParse,

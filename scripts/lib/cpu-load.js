@@ -1,16 +1,16 @@
 const {
-	escapeShield,
+	operatorAfter,
 	parseCommand,
+	typedPlaces,
 	unmask,
 	unwrap,
 	wrapperScript,
 } = require("./shell-parse.js");
 const {
 	afterSlash,
+	parseArithmeticCommand,
 	literal,
-	OP_MARK,
-	holdRedirectOps,
-	releaseRedirectOps,
+	SCOPE_MARK,
 	SHELLS: SHELL_NAMES,
 } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -88,8 +88,6 @@ const QUOTA_VALUE_FLAGS = [
 
 const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
 
-const WS = "[ \\t\\n\\v\\f\\r]*";
-
 /**
  * @typedef {object} CpuLoadPorts
  * @property {() => string} coreCount
@@ -122,32 +120,6 @@ function arith(digits) {
 		return BigInt.asIntN(64, BigInt(`0o${digits.slice(1)}`));
 	}
 	return BigInt.asIntN(64, BigInt(digits));
-}
-
-const SPLIT_SHIELD = escapeShield("&|;()<>$");
-
-/** @param {string} masked */
-function splitLines(masked) {
-	const shield = SPLIT_SHIELD(masked);
-	return shield.text
-		.split("\n")
-		.map((line) =>
-			holdRedirectOps(line)
-				.replace(
-					new RegExp(`for${WS}\\(\\(${WS};${WS};${WS}\\)\\)`, "g"),
-					"while true",
-				)
-				.replace(
-					new RegExp(`while${WS}\\(\\(${WS}1${WS}\\)\\)`, "g"),
-					"while true",
-				)
-				.replace(/\$\(\([^()]*\)\)/g, "0")
-				.replace(/\(\([^()]*\)\)/g, "let")
-				.replace(/(&&|\|\||\|&|[;&|()])/g, `${OP_MARK}$1\n`),
-		)
-		.join("\n")
-		.split("\n")
-		.map(shield.unshield);
 }
 
 /** @param {string} s */
@@ -484,8 +456,9 @@ const isRelevant = (words) =>
 	});
 
 /**
+ * @typedef {{ sep: string, raw: string[], words: string[] }} Command
  * @typedef {object} ScanState
- * @property {string[]} lines
+ * @property {Command[]} commands
  * @property {string[]} spans
  * @property {number} depth
  * @property {string} suffix
@@ -497,15 +470,38 @@ const isRelevant = (words) =>
  * @property {{ busy: boolean, head: string }[]} frames
  */
 
-/** @param {string} line */
-function readLine(line) {
-	const cut = line.indexOf(OP_MARK);
-	const sep = cut === -1 ? "\n" : line.slice(cut + 1);
-	const seg = releaseRedirectOps(cut === -1 ? line : line.slice(0, cut));
-	let words = ifsWords(seg);
-	while (words.length > 0 && RESERVED.includes(words[0] ?? ""))
-		words = words.slice(1);
-	return { sep, words };
+const UNPLACED = { op: "", from: -1, to: -1 };
+
+/** @param {string[]} words */
+function commandHead(words) {
+	let head = words;
+	while (true) {
+		if (head[0] === "function" && head.length > 2) head = head.slice(2);
+		else if (RESERVED.includes(head[0] ?? "")) head = head.slice(1);
+		else return head;
+	}
+}
+
+/**
+ * @param {import("./shell-parse.js").Parsed} parsed
+ * @returns {Command[]}
+ */
+function listCommands(parsed) {
+	const places = typedPlaces(parsed);
+	/** @type {Command[]} */
+	const commands = [];
+	let last = UNPLACED;
+	parsed.segments.forEach((segment, i) => {
+		if (segment.startsWith(SCOPE_MARK)) return;
+		const after = operatorAfter(parsed.subject, places[i]) ?? UNPLACED;
+		const repeat =
+			after.op !== "" && after.from === last.from && after.to === last.to;
+		last = after;
+		if (repeat) return;
+		const raw = ifsWords(segment);
+		commands.push({ sep: after.op || "\n", raw, words: commandHead(raw) });
+	});
+	return commands;
 }
 
 /**
@@ -521,18 +517,30 @@ function skipsCase(st, words, sep) {
 		st.prev = sep;
 		return true;
 	}
+	if (st.caseDepth && st.prev === ";;") st.pattern = true;
+	st.prev = sep;
 	if (st.pattern) {
 		if (sep === ")") st.pattern = false;
-		st.prev = sep;
 		return true;
 	}
-	if (st.caseDepth && words.length === 0 && sep === ";" && st.prev === ";")
-		st.pattern = true;
-	st.prev = sep;
 	if (first !== "case") return false;
 	st.caseDepth += 1;
 	st.pattern = sep !== ")";
 	return true;
+}
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ */
+function isBusyHead(words, spans) {
+	if (/^(while (true|:)|until false)$/.test(words.join(" "))) return true;
+	const expr =
+		words.length === 2 ? parseArithmeticCommand(words[1] ?? "", spans) : null;
+	if (expr === null) return false;
+	return words[0] === "while"
+		? /^\s*1\s*$/.test(expr)
+		: words[0] === "for" && /^\s*;\s*;\s*$/.test(expr);
 }
 
 /**
@@ -543,16 +551,11 @@ function skipsCase(st, words, sep) {
  */
 function loopWord(st, words, sep) {
 	const first = words[0] ?? "";
-	if (first === "while" || first === "until") {
-		const head = words.join(" ");
+	if (["while", "until", "for", "select"].includes(first)) {
 		st.frames.push({
-			busy: /^(while (true|:)|until false)$/.test(head),
-			head,
+			busy: isBusyHead(words, st.spans),
+			head: words.join(" "),
 		});
-		return null;
-	}
-	if (first === "for" || first === "select") {
-		st.frames.push({ busy: false, head: "" });
 		return null;
 	}
 	if (first !== "done") return;
@@ -561,35 +564,23 @@ function loopWord(st, words, sep) {
 	const parent = st.frames.at(-1);
 	if (parent) parent.busy = false;
 	return top.busy && sep === "&"
-		? buildGenerator(`${unmask(top.head)}; do …; done &${st.suffix}`)
+		? buildGenerator(`${unmask(top.head, st.spans)}; do …; done &${st.suffix}`)
 		: null;
 }
 
 /**
- * @param {string[]} lines
- * @param {number} idx
- */
-function readerAfter(lines, idx) {
-	const after = lines[idx + 1] ?? "";
-	const cut = after.indexOf(OP_MARK);
-	return afterSlash(
-		ifsWords(cut === -1 ? after : after.slice(0, cut))[0] ?? "",
-	);
-}
-
-/**
  * @param {ScanState} st
- * @param {string[]} words
- * @param {string} sep
+ * @param {Command} command
  * @param {number} idx
  * @returns {At}
  */
-function lineAt(st, words, sep, idx) {
+function commandAt(st, { sep, words }, idx) {
 	const piped = sep === "|" || sep === "|&";
-	const shown = `${unmask(words.join(" "))}${sep === "&" ? " &" : ""}`;
+	const shown = `${unmask(words.join(" "), st.spans)}${sep === "&" ? " &" : ""}`;
+	const reader = st.commands[idx + 1]?.raw[0] ?? "";
 	return {
 		sep,
-		next: piped && idx + 1 < st.lines.length ? readerAfter(st.lines, idx) : "",
+		next: piped ? afterSlash(reader) : "",
 		depth: st.depth,
 		where: `${shown}${st.suffix}`,
 	};
@@ -597,22 +588,27 @@ function lineAt(st, words, sep, idx) {
 
 /**
  * @param {ScanState} st
- * @param {string} line
+ * @param {Command} command
  * @param {number} idx
  * @returns {Verdict | null}
  */
-function scanLine(st, line, idx) {
-	const { sep, words } = readLine(line);
+function scanCommand(st, command, idx) {
+	const { sep, words } = command;
 	if (skipsCase(st, words, sep)) return null;
 	const first = words[0] ?? "";
 	if (words.length === 0 || first.startsWith("#")) return null;
 	const loop = loopWord(st, words, sep);
 	if (loop !== undefined) return loop;
 	const top = st.frames.at(-1);
-	if (top && !BUSY_BODY.includes(first) && !/^[A-Za-z_].*=/s.test(first))
+	if (
+		top &&
+		!BUSY_BODY.includes(first) &&
+		parseArithmeticCommand(first, st.spans) === null &&
+		!/^[A-Za-z_].*=/s.test(first)
+	)
 		top.busy = false;
 	if (!isRelevant(words)) return null;
-	const verdict = judge(lineAt(st, words, sep, idx), words, st.spans, st.scan);
+	const verdict = judge(commandAt(st, command, idx), words, st.spans, st.scan);
 	if (verdict === null) return null;
 	if (verdict.kind !== "capped") return verdict;
 	if (st.capped !== null || (st.frames.length > 0 && sep === "&"))
@@ -629,11 +625,11 @@ function scanLine(st, line, idx) {
  * @returns {Verdict | null}
  */
 function scanSubject(text, depth, file, scan) {
-	const { masked, spans } = parseCommand(text);
+	const parsed = parseCommand(text);
 	/** @type {ScanState} */
 	const st = {
-		lines: splitLines(masked),
-		spans,
+		commands: listCommands(parsed),
+		spans: parsed.spans,
 		depth,
 		suffix: file ? ` (in ${file})` : "",
 		scan,
@@ -643,8 +639,8 @@ function scanSubject(text, depth, file, scan) {
 		capped: null,
 		frames: [],
 	};
-	for (const [idx, line] of st.lines.entries()) {
-		const verdict = scanLine(st, line, idx);
+	for (const [idx, command] of st.commands.entries()) {
+		const verdict = scanCommand(st, command, idx);
 		if (verdict !== null) return verdict;
 	}
 	return st.capped;

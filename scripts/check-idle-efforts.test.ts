@@ -9,7 +9,7 @@ import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
 import { coreFile } from "./lib/core-path-testkit";
 import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
 import { ledgerPath, record } from "./lib/dispatch-ledger.js";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
 import { PROBE_HELD } from "./lib/launch-room.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
@@ -72,22 +72,19 @@ const buildNode = (number: number, labels = ["takes:implement"]) => ({
 	subIssues: { nodes: [] },
 });
 
-function stubGh(issues: Record<string, ReturnType<typeof buildNode>[]>) {
-	const fixture = path.join(dir, "fixture.json");
-	fs.writeFileSync(fixture, JSON.stringify(issues));
-	return stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const argv = process.argv.slice(2);
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
 const field = (k) => (argv.find((a) => a.startsWith(k + "=")) || "").slice(k.length + 1);
 const repo = field("owner") + "/" + field("name");
-fs.appendFileSync(${JSON.stringify(path.join(dir, "calls.log"))}, repo + "\\n");
-const fx = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, "utf8"));
-if (!(repo in fx)) { process.stderr.write("HTTP 404: Could not resolve to a Repository\\n"); process.exit(1); }
-process.stdout.write(JSON.stringify([{ data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: fx[repo] } } } }]));
-`,
-	);
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls.log"), repo + "\\n");
+const fx = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "fixture.json"), "utf8"));
+if (!(repo in fx)) { err("HTTP 404: Could not resolve to a Repository\\n"); exit(1); }
+out(JSON.stringify([{ data: { repository: { issues: { pageInfo: { hasNextPage: false }, nodes: fx[repo] } } } }]));
+`);
+
+function stubGh(issues: Record<string, ReturnType<typeof buildNode>[]>) {
+	fs.writeFileSync(path.join(dir, "fixture.json"), JSON.stringify(issues));
+	return serveGh(dir);
 }
 
 async function runProgram(
@@ -101,6 +98,7 @@ async function runProgram(
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		...stub.env,
+		GH_STUB_DIR: dir,
 		HOME: home,
 		WFC_REFILL_DIR: refill,
 		CLAUDE_PROJECT_DIR: dir,

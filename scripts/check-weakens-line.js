@@ -9,7 +9,12 @@ const { runCheck } = require("./lib/check.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { readRuleTextOr } = require("./lib/rule-text");
-const { COLLECTED_TEST } = require("./lib/test-kind.mts");
+const {
+	COLLECTED_TEST,
+	isTestKind,
+	JS_EXT_SOURCE,
+	stripJsExt,
+} = require("./lib/test-kind.mts");
 const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 const { MANIFEST_REL } = require("./lib/guard-cores.js");
@@ -22,7 +27,9 @@ const { MANIFEST_REL } = require("./lib/guard-cores.js");
 const WEAKENS_LINE = /^\s*Weakens:\s*(\S.*|)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const STAND_DOWN = /^WFC_[A-Z0-9_]+_OFF$/;
-const GUARD_SCRIPT = /^scripts\/(guard-[\w-]+)\.js$/;
+const GUARD_SCRIPT = new RegExp(
+	String.raw`^scripts\/(guard-[\w-]+)${JS_EXT_SOURCE}$`,
+);
 
 const GATE_COMMANDS = [
 	/(?:^|[^\w-])((?:check|guard)-[\w.-]*\w)/g,
@@ -223,22 +230,29 @@ function coresDropped(ctx, { before, after }) {
 
 /**
  * @param {string | null} text
- * @returns {Map<string, number>}
+ * @returns {Map<string, Map<string, number>>}
  */
 function gateCommands(text) {
-	/** @type {Map<string, number>} */
-	const counts = new Map();
+	/** @type {Map<string, Map<string, number>>} */
+	const runs = new Map();
 	for (const raw of (text ?? "").split("\n")) {
 		const line = raw.replace(/(?:^|\s)#.*$/, "");
 		if (/^\s*(?:-\s+)?name:/.test(line)) continue;
 		for (const pattern of GATE_COMMANDS)
 			for (const m of line.matchAll(pattern)) {
-				const name = requiredGroup(m, 1, pattern).replace(/\s+/g, " ");
-				counts.set(name, (counts.get(name) ?? 0) + 1);
+				const spelling = requiredGroup(m, 1, pattern).replace(/\s+/g, " ");
+				const command = stripJsExt(spelling);
+				const spellings = runs.get(command) ?? new Map();
+				spellings.set(spelling, (spellings.get(spelling) ?? 0) + 1);
+				runs.set(command, spellings);
 			}
 	}
-	return counts;
+	return runs;
 }
+
+/** @param {Map<string, number> | undefined} spellings */
+const total = (spellings) =>
+	[...(spellings ?? new Map()).values()].reduce((a, b) => a + b, 0);
 
 /**
  * @param {string} file
@@ -248,12 +262,23 @@ function gateCommands(text) {
 function ciStepsDropped(file, { before, after }) {
 	const now = gateCommands(after);
 	return [...gateCommands(before)]
-		.filter(([name, n]) => (now.get(name) ?? 0) < n)
-		.map(([name]) => ({
-			kind: "CI-STEP",
-			name,
-			what: `${name} runs less often in ${file}`,
-		}));
+		.filter(
+			([command, spellings]) => total(now.get(command)) < total(spellings),
+		)
+		.map(([command, spellings]) => {
+			const nowSpellings = now.get(command);
+			const dropped = [...spellings].find(
+				([s, n]) => (nowSpellings?.get(s) ?? 0) < n,
+			);
+			if (!dropped)
+				throw new Error(`${command}'s total fell but no spelling's count did`);
+			const [name] = dropped;
+			return {
+				kind: "CI-STEP",
+				name,
+				what: `${name} runs less often in ${file}`,
+			};
+		});
 }
 
 /** @param {string | null} text */
@@ -306,7 +331,10 @@ function parseWeakensLines(message) {
  */
 function weakenings(ctx, changes) {
 	const found = changes.flatMap((change) => {
-		const script = change.deleted ? GUARD_SCRIPT.exec(change.path) : null;
+		const script =
+			change.deleted && !isTestKind(change.path)
+				? GUARD_SCRIPT.exec(change.path)
+				: null;
 		if (script)
 			return [
 				{

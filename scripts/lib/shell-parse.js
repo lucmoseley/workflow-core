@@ -3,6 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
+	expansionOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -36,7 +37,7 @@ const {
 	stepDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
-const { Lexer, SPACE } = require("./shell-lexer.js");
+const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -491,7 +492,7 @@ function liftSubstitutions(segment, spans) {
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
-		for (const { text: inner } of quotedSubstitutions(span)) {
+		for (const { text: inner } of spanSubstitutions(span)) {
 			const { masked } = maskSubject(inner, spans);
 			lifted.push(SCOPE_OPEN);
 			for (const seg of flatSegments(masked))
@@ -658,7 +659,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 		typedAt += lit.length;
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
-		for (const sub of quotedSubstitutions(span)) {
+		for (const sub of spanSubstitutions(span)) {
 			const inner = parseCommand(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
@@ -684,11 +685,12 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
  */
 
 /** @param {string} span @returns {Substitution[]} */
-function quotedSubstitutions(span) {
+function spanSubstitutions(span) {
 	/** @type {Substitution[]} */
 	const found = [];
-	if (!span.startsWith('"')) return found;
-	let i = 1;
+	const expansion = expansionOpenLength(span);
+	if (!expansion && !span.startsWith('"')) return found;
+	let i = expansion || 1;
 	while (i > 0 && i < span.length) {
 		const { next, sub } = scanSubstitution(span, i);
 		if (sub !== null) found.push(sub);
@@ -706,33 +708,23 @@ function scanSubstitution(span, i) {
 	const c = span.charAt(i);
 	if (c === "\\") return { next: i + 2, sub: null };
 	if (c === "`") {
-		const end = backtickEnd(span, i + 1);
-		if (end < 0) return { next: -1, sub: null };
-		const text = span.slice(i + 1, end).replace(/\\([$`\\"])/g, "$1");
+		const next = backtickEnd(span, i + 1);
+		if (next < 0) return { next: -1, sub: null };
+		const text = span.slice(i + 1, next - 1).replace(/\\([$`\\"])/g, "$1");
 		return {
-			next: end + 1,
-			sub: { text, from: i + 1, to: end, backtick: true },
+			next,
+			sub: { text, from: i + 1, to: next - 1, backtick: true },
 		};
 	}
 	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
 	const end = Lexer.substitutionEnd(span, i + 2);
 	if (end < 0) return { next: -1, sub: null };
-	if (span.charAt(i + 2) === "(") return { next: end, sub: null };
+	if (span.charAt(i + 2) === "(") return { next: i + 3, sub: null };
 	const text = span.slice(i + 2, end - 1);
 	return {
 		next: end,
 		sub: { text, from: i + 2, to: end - 1, backtick: false },
 	};
-}
-
-/** @param {string} text @param {number} from */
-function backtickEnd(text, from) {
-	for (let j = from; j < text.length; j++) {
-		const c = text.charAt(j);
-		if (c === "`") return j;
-		if (c === "\\") j++;
-	}
-	return -1;
 }
 
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
@@ -865,12 +857,15 @@ function isScriptOpen(lx, spans) {
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
-/** @param {string} segment */
-function unmask(segment) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
-		text: `${lit}"…"`,
-		stepPast: idx !== null,
-	}));
+/** @param {string} segment @param {string[]} [spans] */
+function unmask(segment, spans = []) {
+	const { out, rest } = scanSentinels(segment, (lit, idx) => {
+		const span = idx === null ? "" : (spans[idx] ?? "");
+		return {
+			text: `${lit}${expansionOpenLength(span) ? span : '"…"'}`,
+			stepPast: idx !== null,
+		};
+	});
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -1062,6 +1057,7 @@ function expandMasked(raw, scope, mode = "strict") {
  * @param {ExpandMode} [mode]
  */
 function expandSpan(recorded, scope, mode = "strict") {
+	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) return recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
@@ -2455,7 +2451,31 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
  * @property {number[]} members
  * @property {string} segment
  * @property {number[]} bounds
+ * @typedef {{ at: number, open: number, close: number, next: number }} SubstitutionStep
  */
+
+/**
+ * @param {Parsed} parsed
+ * @returns {Map<number, SubstitutionStep[]>}
+ */
+function substitutionSteps(parsed) {
+	/** @type {Map<number, SubstitutionStep[]>} */
+	const byHead = new Map();
+	/** @type {Set<number>} */
+	const tails = new Set();
+	parsed.segments.forEach((_, head) => {
+		if (parsed.lifted[head] || tails.has(head)) return;
+		/** @type {SubstitutionStep[]} */
+		const steps = [];
+		for (let sub = substitutionAfter(parsed, head); sub; ) {
+			steps.push(sub);
+			tails.add(sub.next);
+			sub = substitutionAfter(parsed, sub.next);
+		}
+		if (steps.length > 0) byHead.set(head, steps);
+	});
+	return byHead;
+}
 
 /**
  * @param {Parsed} parsed
@@ -2476,28 +2496,24 @@ function substitutionChains(parsed) {
 			from && to ? subject.slice(substitutionStart(from), to.from) : "$()";
 		return spans.push(typed) - 1;
 	};
-	segments.forEach((_, head) => {
-		if (lifted[head] || chains.has(head)) return;
+	for (const [head, steps] of substitutionSteps(parsed)) {
 		const members = [head];
 		const bounds = [0];
 		let segment = "";
-		for (let sub = substitutionAfter(parsed, head); sub; ) {
-			const { at, open, close, next } = sub;
+		for (const { at, open, close, next } of steps) {
 			const held = hold(at, next);
 			covers.set(held, spanIndices(segments.slice(open, close), lifted, open));
 			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${held}${SENTINEL_BYTE}`;
 			members.push(next);
 			bounds.push(segment.length);
-			sub = substitutionAfter(parsed, next);
 		}
-		if (members.length === 1) return;
 		const chain = {
 			members,
 			segment: segment + (segments.at(members.at(-1) ?? head) ?? ""),
 			bounds,
 		};
 		for (const m of members) chains.set(m, chain);
-	});
+	}
 	return { spans, chains, covers };
 }
 
@@ -3820,9 +3836,9 @@ module.exports = {
 	backgroundPlaces,
 	reemit,
 	substitutionChains,
+	substitutionSteps,
 	joinPlaces,
 	chainCommand,
-	escapeShield,
 	walkCommands,
 	TEXT_ONLY_PORTS,
 	unmask,

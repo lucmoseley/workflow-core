@@ -8,11 +8,14 @@ import { core, freshSandbox, store } from "./arbiter-testkit";
 import { writeFaultyGit } from "./git-fault-fake";
 import { defineTemplate, initGitRepo, mkDirOutsideRepo } from "./git-fixture";
 import { runCore } from "./guard-core-testkit";
+import type { TreePorts } from "./guard-host-ports.js";
+import { fakeKitContext } from "./kit-context-fake";
 import { noop } from "./noop.js";
-import { decide } from "./review-tier.js";
+import { decide, type TierContext } from "./review-tier.js";
 import { emissionMatches, RULE_ARG_RE } from "./rule-emission-calls.js";
 import { runInProcess } from "./run-in-process";
 import { shellQuote } from "./sh-quote.mts";
+import type { SensitivePath } from "./workflow-core-config.js";
 
 const CORE = path.resolve(__dirname, "review-tier.js");
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
@@ -900,11 +903,20 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		);
 	});
 
-	const buildStubCtx = (over: Record<string, unknown>) => ({
-		root: "/r",
-		session: "",
+	const buildStubTree = (root: string): TreePorts => ({
+		root,
+		git: () => ({ ok: false, why: "stub tree" }),
+		read: () => ({ state: "absent" }),
+		repoRel: () => null,
+	});
+	const buildStubCtx = (over: Partial<TierContext>): TierContext => ({
+		...fakeKitContext(),
+		...buildStubTree("/r"),
+		exists: () => true,
 		isFile: () => true,
-		tree: () => ({ root: "/r" }),
+		env: {},
+		session: "",
+		tree: () => buildStubTree("/r"),
 		commonDir: () => null,
 		staged: () => [SQL],
 		sessionBase: () => null,
@@ -922,7 +934,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	});
 
 	it("leaves the Artefact paths unsuffixed for a payload with no session", () => {
-		const d = decide("code-review", buildStubCtx({}) as never);
+		const d = decide("code-review", buildStubCtx({}));
 		expect(preludeOf(d)).toContain(
 			"`.claude/tmp/review-focus.md`, `.claude/tmp/review-attack.md`.",
 		);
@@ -937,7 +949,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					throw new Error("common dir read");
 				},
 				log: (what: string) => said.push(what),
-			}) as never,
+			}),
 		);
 		expect(said).toEqual([]);
 	});
@@ -951,7 +963,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					sessionBase: () => "b",
 					billed: () => [SQL],
 					changedSince: () => [SQL],
-				}) as never,
+				}),
 			),
 		).toBeNull();
 	});
@@ -962,25 +974,25 @@ describe("the cases a mutant must not survive (#2792)", () => {
 				"code-review",
 				buildStubCtx({
 					session: ME,
-					tree: () => ({ root: "/r/wt" }),
+					tree: () => buildStubTree("/r/wt"),
 					commonDir: () => "/c",
 					staged: () => [],
 					sessionBase: () => "b",
 					billed: () => [`ab/${SQL}`],
 					changedSince: (t: string) => (t === "/r/wt" ? [SQL] : []),
-				}) as never,
+				}),
 			),
 		).toBeNull();
 	});
 
-	const logged = (over: Record<string, unknown>) => {
+	const logged = (over: Partial<TierContext>) => {
 		const said: string[] = [];
 		decide(
 			"code-review",
 			buildStubCtx({
 				...over,
 				log: (what: string) => said.push(what),
-			}) as never,
+			}),
 		);
 		return said;
 	};
@@ -1016,21 +1028,21 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					declared: () => undefined,
 					ruleText: () => "see docs/x.txt",
 					corePaths: (t: string) => `${t} [resolved]`,
-				}) as never,
+				}),
 			),
 		).toEqual({ context: "see docs/x.txt [resolved]" });
 	});
 
 	describe("a change to the declaration that narrows it (#3905)", () => {
 		const DeclarationPath = ".claude/workflow-core.json";
-		const narrowing = (declared: unknown) =>
+		const narrowing = (declared: SensitivePath[] | undefined) =>
 			decide(
 				"code-review",
 				buildStubCtx({
 					staged: () => [DeclarationPath],
 					declared: () => declared,
 					declaredAt: () => [{ ...RLS, live: false }],
-				}) as never,
+				}),
 			);
 
 		it.each([
@@ -1059,7 +1071,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					declared: () => [],
 					declaredAt: (_: string, rev: string) =>
 						rev === "BASE" ? [{ ...RLS, live: false }] : [],
-				}) as never,
+				}),
 			);
 			expect(String(preludeOf(decision))).toContain("Tier owed: escalated.");
 			expect(String(preludeOf(decision))).toContain(RLS.name);
@@ -1072,7 +1084,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					staged: () => [DeclarationPath],
 					declared: () => [{ ...RLS, live: false }],
 					declaredAt: () => [{ ...RLS, live: false }],
-				}) as never,
+				}),
 			);
 			expect(String(preludeOf(decision) ?? "")).not.toContain("Tier owed");
 		});
@@ -1084,7 +1096,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 					staged: () => ["app/page.tsx"],
 					declared: () => [],
 					declaredAt: () => [{ ...RLS, live: false }],
-				}) as never,
+				}),
 			);
 			expect(decision).toBeNull();
 		});
@@ -1092,10 +1104,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 
 	it("states the undeclared line's fallback where the store cannot give it", () => {
 		expect(
-			decide(
-				"code-review",
-				buildStubCtx({ declared: () => undefined }) as never,
-			),
+			decide("code-review", buildStubCtx({ declared: () => undefined })),
 		).toEqual({
 			context:
 				"No sensitive paths are declared, so no review here can escalate; the rule could not be read from docs/agents/rules/review-sensitive-undeclared.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",

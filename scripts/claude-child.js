@@ -7,6 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { now } = require("./lib/clock.js");
+const { noop } = require("./lib/noop.js");
 
 const stamp = () => new Date(now()).toISOString();
 const { readOwnIdentity, readProcStartOf } = require("./lib/arbiter-proc.js");
@@ -18,6 +19,18 @@ const {
 	chromeStandingLines,
 	createTabTally,
 } = require("./lib/chrome-child.js");
+const {
+	MAX_SCREENS,
+	desktopLimits,
+	desktopOutcome,
+	desktopStandingLines,
+} = require("./lib/desktop-child.js");
+const { startExecutor } = require("./lib/desktop-executor.js");
+const { createHelper } = require("./lib/desktop-helper.js");
+const { serveHelper } = require("./lib/desktop-server.js");
+const { spawnGitSync } = require("./lib/git.js");
+const { hostRoot } = require("./lib/host-root.js");
+const { toWin } = require("./lib/windows-host.js");
 const { UUID } = require("./lib/session-uuid.js");
 const {
 	deleteRecord,
@@ -46,6 +59,7 @@ const USAGE = [
 	`usage: node ${scriptPath("claude-child.js")} usage --config-dir <dir>`,
 	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--hand-over]`,
 	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --sweep | --held)`,
+	`       node ${scriptPath("claude-child.js")} desktop --config-dir <dir> --screens <1-6> --prompt-file <f> [--browser-profile <dir>]`,
 	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> < prompt`,
 ].join("\n");
 
@@ -80,17 +94,21 @@ function seatOrFail(given) {
 	return given;
 }
 
-/** @param {string | true | undefined} given */
-function pagesOrFail(given) {
-	const pages = Number(given);
-	if (typeof given !== "string" || !/^\d+$/.test(given) || pages < 1)
-		fail(`--pages is a whole number from 1 to ${MAX_PAGES}.`, 2);
-	if (pages > MAX_PAGES)
+/**
+ * @param {"--pages" | "--screens"} flag
+ * @param {string | true | undefined} given
+ * @param {number} max
+ */
+function countOrFail(flag, given, max) {
+	const n = Number(given);
+	if (typeof given !== "string" || !/^\d+$/.test(given) || n < 1)
+		fail(`${flag} is a whole number from 1 to ${max}.`, 2);
+	if (n > max)
 		fail(
-			`--pages is at most ${MAX_PAGES} a child; split the task over several children.`,
+			`${flag} is at most ${max} a child; split the task over several children.`,
 			2,
 		);
-	return pages;
+	return n;
 }
 
 /** @param {string | true | undefined} given */
@@ -109,9 +127,10 @@ function promptOrFail(given) {
 
 /**
  * @param {string} name
+ * @param {{keep?: boolean}} [opts]
  * @returns {string}
  */
-function emptyDir(name) {
+function emptyDir(name, { keep = false } = {}) {
 	let dir = os.tmpdir();
 	try {
 		const { username, uid } = os.userInfo();
@@ -120,11 +139,12 @@ function emptyDir(name) {
 		const stat = fs.lstatSync(dir);
 		if (!stat.isDirectory() || stat.uid !== uid)
 			throw new Error("it is not this user's own directory");
-		for (const entry of fs.readdirSync(dir))
-			fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+		if (!keep)
+			for (const entry of fs.readdirSync(dir))
+				fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
 	} catch (e) {
 		throw new Error(
-			`the child's working directory ${dir} could not be made empty (${caught(e).message}).`,
+			`the child's working directory ${dir} could not be made ready (${caught(e).message}).`,
 			{ cause: e },
 		);
 	}
@@ -429,7 +449,7 @@ async function runChromeClose(flags) {
  * @param {Record<string, string | true>} flags
  */
 async function launchChrome(seat, flags) {
-	const pages = pagesOrFail(flags["--pages"]);
+	const pages = countOrFail("--pages", flags["--pages"], MAX_PAGES);
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
 	const launch = seatLaunch(seat, process.cwd());
@@ -464,6 +484,162 @@ async function launchChrome(seat, flags) {
 	});
 }
 
+/** @param {string | true | undefined} given */
+function profileOrFail(given) {
+	if (given === undefined) return null;
+	if (typeof given !== "string" || !/^[A-Za-z0-9 ]+$/.test(given))
+		fail(
+			"--browser-profile is a Chrome profile directory, such as 'Profile 3'.",
+			2,
+		);
+	return given;
+}
+
+/**
+ * @param {string} runId
+ */
+function desktopRunDir(runId) {
+	const root = hostRoot();
+	const scratch = path.join(root, ".claude", "tmp");
+	const ignored =
+		spawnGitSync(["check-ignore", "-q", path.join(scratch, "desktop")], {
+			cwd: root,
+		}).status === 0;
+	const dir = ignored
+		? path.join(scratch, "desktop", runId)
+		: path.join(emptyDir("desktop", { keep: true }), runId);
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	return dir;
+}
+
+/** @param {string} runId */
+const desktopSocket = (runId) =>
+	path.join(emptyDir("desktop-sock", { keep: true }), `${runId}.sock`);
+
+/**
+ * @param {string} seat
+ * @param {Record<string, string | true>} flags
+ */
+async function launchDesktop(seat, flags) {
+	const screens = countOrFail("--screens", flags["--screens"], MAX_SCREENS);
+	const prompt = promptOrFail(flags["--prompt-file"]);
+	const profile = profileOrFail(flags["--browser-profile"]);
+	const runId = crypto.randomBytes(6).toString("hex");
+	const runDir = desktopRunDir(runId);
+	const launch = seatLaunch(seat, runDir);
+	if (typeof launch === "string") return fail(launch, 2);
+	const helperPath = path.join(__dirname, "desktop-helper.js");
+	const { maxTurns: turns, limitMs } = desktopLimits(screens);
+	const sessionId = crypto.randomUUID();
+	/** @type {string[]} */
+	const said = [];
+	/** @type {Awaited<ReturnType<typeof startExecutor>> | undefined} */
+	let executor;
+	/** @type {ReturnType<typeof createHelper> | undefined} */
+	let helper;
+	/** @type {{close: () => Promise<void>} | undefined} */
+	let server;
+	const socket = desktopSocket(runId);
+	const noSummary = {
+		windowsLeftOpen: [],
+		screenshot: null,
+		repeatStopped: false,
+		refusedHelper: false,
+	};
+	let printed = false;
+	/** @param {Partial<import("./lib/desktop-child.js").DesktopEnd>} over */
+	const print = async (over) => {
+		if (printed) return;
+		printed = true;
+		const summary = helper ? await helper.summary() : noSummary;
+		await server?.close();
+		executor?.close();
+		fs.rmSync(socket, { force: true });
+		const out = desktopOutcome({
+			sessionId,
+			row: undefined,
+			summary,
+			limitMs: undefined,
+			killedBy: undefined,
+			failed: undefined,
+			said,
+			...over,
+		});
+		writeFd(2, out.stderr);
+		writeFd(1, out.stdout);
+		process.exitCode = out.exit;
+	};
+	try {
+		executor = await startExecutor();
+		helper = createHelper({
+			executor,
+			runDir,
+			browserProfile: profile,
+			toWin,
+		});
+		server = await serveHelper(helper, socket);
+	} catch (e) {
+		return print({
+			failed: `the desktop helper did not start (${caught(e).message}).`,
+		});
+	}
+	const run = startStreamChild(
+		launch.bin,
+		[
+			"-p",
+			"--restricted",
+			"--strict-mcp-config",
+			"--tools",
+			"Bash,Read",
+			"--allowedTools",
+			`Bash(node ${helperPath}:*)`,
+			`Read(/${runDir}/**)`,
+			"--permission-mode",
+			"dontAsk",
+			"--max-turns",
+			String(turns),
+			...STREAM_ARGS,
+			"--append-system-prompt",
+			desktopStandingLines(helperPath, profile !== null),
+			"--session-id",
+			sessionId,
+		],
+		{
+			env: {
+				...launch.env,
+				WFC_DESKTOP_SOCKET: socket,
+				WFC_DESKTOP_RUN: runDir,
+			},
+			cwd: runDir,
+		},
+		noop,
+	);
+	run.child.on("error", (e) =>
+		print({ failed: `the child did not finish (${e.message}).` }).then(() =>
+			process.exit(),
+		),
+	);
+	for (const signal of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]))
+		process.on(signal, () => {
+			run.signalGroup("SIGTERM");
+			const exit = () => process.exit(1);
+			print({ killedBy: signal }).then(exit, exit);
+		});
+	run.send(prompt);
+	const cap = Number(process.env.WFC_DESKTOP_CHILD_LIMIT_MS) || limitMs;
+	const first = await run.turn({ capMs: cap, graceMs: closeCaps().graceMs });
+	if (run.gone) await run.exited;
+	else if (first.result) await run.finish();
+	else await run.stop();
+	return print({
+		row: first.result,
+		limitMs: first.capped ? cap : undefined,
+	});
+}
+
+/** @type {Record<string, (seat: string, flags: Record<string, string | true>) => Promise<void>>} */
+const LAUNCHERS = { chrome: launchChrome, desktop: launchDesktop };
+
 async function main() {
 	const startedAt = Date.now();
 	const { command, flags } = parseOrExit(process.argv.slice(2), {
@@ -489,10 +665,20 @@ async function main() {
 				},
 			},
 			judge: { usage: USAGE, flags: { "--timeout-ms": "value" } },
+			desktop: {
+				usage: USAGE,
+				flags: {
+					"--screens": "value",
+					"--prompt-file": "value",
+					"--browser-profile": "value",
+				},
+			},
 		},
 	});
 	if (command === "chrome-close") return runChromeClose(flags);
 	const seat = seatOrFail(flags["--config-dir"]);
+	const launcher = LAUNCHERS[String(command)];
+	if (launcher) return launcher(seat, flags);
 
 	/** @type {string[]} */
 	let args;
@@ -510,13 +696,13 @@ async function main() {
 			return fail(caught(e).message, 2);
 		}
 		opts = { stdio: "inherit", cwd, killSignal: "SIGKILL" };
-	} else if (command === "usage") {
+	} else {
 		args = ["-p", "/usage", "--permission-mode", "manual"];
 		opts = {
 			stdio: ["ignore", "inherit", "inherit"],
 			timeout: USAGE_TIMEOUT_MS,
 		};
-	} else return launchChrome(seat, flags);
+	}
 
 	const cached =
 		command === "usage"

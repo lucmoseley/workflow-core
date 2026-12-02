@@ -200,6 +200,7 @@ module.exports = {
 	coreRoot,
 	coreIsCheckout,
 	isCoreRepo,
+	readSharesCoreRepo,
 	scriptPath,
 	coreScriptPath,
 	docPath,

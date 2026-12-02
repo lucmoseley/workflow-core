@@ -348,7 +348,7 @@ describe("upgrade", () => {
 			const owed = config.stepsOwed.filter(
 				(s: { tag: string }) => s.tag === "v4.2.0",
 			);
-			expect(owed).toHaveLength(11);
+			expect(owed).toHaveLength(10);
 			expect(owed[0]).toMatchObject({ type: "act" });
 			expect(owed[0].text).toMatch(/^Where you have a `tsconfig\.json`, add /);
 		});

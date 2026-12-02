@@ -17,7 +17,7 @@ import {
 import { writePsStub } from "./lib/ps-stub";
 import { QUEUE_POLL_MS } from "./lib/queue-poll.js";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
+import { readStopGuardBlock, spawnStopGuard } from "./lib/stop-guard-testkit";
 import { rungMb } from "./lib/suite-ladder.js";
 
 const temps = registerTempCleanup();
@@ -46,6 +46,9 @@ const HEAR_POLL_MS = 200;
 const UNTIL_GATE = 'until [ -e "$AFTER_GATE" ]; do sleep 0.05; done';
 const STOP_GUARD = path.join(__dirname, "guard-typecheck-owed.js");
 const RED_LINE = "a.ts(1,1): error TS2322: stub red";
+const OTHER_SID = "99999999-2222-3333-4444-555555555555";
+// guess, #6270: long enough to see a guard hold, short against a type-check held on the gate
+const HOLD_MS = 1500;
 
 const tmp = (prefix: string) => {
 	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
@@ -63,6 +66,35 @@ process.stderr.write("WARN: stub drift\\n");
 const STUB_STANDARDS = `process.stderr.write("WARN: touching " + process.argv.slice(2).join(" ") + "\\n");
 `;
 
+const STUB_FAULTS = `const fs = require("node:fs");
+exports.PROGRAM = () => {
+	const until = Date.now() + ${GATE_WAIT_MS};
+	while (!fs.existsSync(process.env.AFTER_GATE) && Date.now() < until)
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
+	return { exit: 0, stdout: "stub faults ran\\n", stderr: "" };
+};
+`;
+
+const MOVED = 'throw new Error("the moved tree\'s code ran");\n';
+const MOVED_FILES = [
+	"scripts/check-instruction-surface.js",
+	"scripts/check-guard-registry.js",
+	"scripts/lib/check.js",
+];
+
+function seedSelfHosted(root: string): void {
+	copyRequireClosure(root, ROOT, [
+		"scripts/post-commit-dispatch.js",
+		"scripts/after-commit-run.mts",
+		...MOVED_FILES,
+	]);
+	const write = (rel: string, text: string) =>
+		fs.writeFileSync(path.join(root, rel), text);
+	write("scripts/report-new-shared-faults.js", STUB_FAULTS);
+	write("scripts/check-user-settings-drift.js", "");
+	write("scripts/check-code-standards.js", "");
+}
+
 const runners: number[] = [];
 
 afterEach(() => {
@@ -76,8 +108,10 @@ function buildHookedRepo({
 	standards = "",
 	typecheck,
 	extraEnv = {},
+	selfHosted,
 }: {
 	pluginRoot?: string;
+	selfHosted?: "committing" | "sibling" | "nested";
 	sid?: string;
 	standards?: string;
 	typecheck?: string;
@@ -85,8 +119,26 @@ function buildHookedRepo({
 } = {}) {
 	const dir = tmp("after-commit-");
 	const repo = buildTempRepo("after-commit-repo-", temps);
+	if (selfHosted === "committing" || selfHosted === "sibling") {
+		seedSelfHosted(repo.root);
+		repo.git("add", "-A");
+	}
 	repo.git("commit", "-q", "--allow-empty", "-m", "base");
 	repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+	let plugin = pluginRoot;
+	if (selfHosted === "committing") plugin = repo.root;
+	if (selfHosted === "sibling") {
+		plugin = path.join(dir, "plugin");
+		repo.git("worktree", "add", "-q", "--detach", plugin);
+	}
+	if (selfHosted === "nested") {
+		plugin = path.join(repo.root, "vendor", "plugin");
+		seedSelfHosted(plugin);
+		fs.appendFileSync(
+			path.join(repo.root, ".git", "info", "exclude"),
+			"vendor/\n",
+		);
+	}
 	const hooks = path.join(dir, "hooks");
 	fs.mkdirSync(hooks);
 	fs.copyFileSync(
@@ -125,8 +177,8 @@ function buildHookedRepo({
 	} = process.env;
 	const env: NodeJS.ProcessEnv = {
 		...inherited,
-		WFC_PLUGIN_ROOT: pluginRoot,
-		WFC_SCRIPT_ROOT: core,
+		WFC_PLUGIN_ROOT: plugin,
+		WFC_SCRIPT_ROOT: selfHosted ? plugin : core,
 		CLAUDE_CONFIG_DIR: config,
 		CLAUDE_PROJECT_DIR: repo.root,
 		WFC_SHARED_FAULT_CHECKERS: JSON.stringify({ "guard-registry": checker }),
@@ -152,7 +204,11 @@ function buildHookedRepo({
 		return { ...r, sha: git("rev-parse", "HEAD").stdout.trim() };
 	};
 	const head = () => git("rev-parse", "HEAD").stdout.trim();
-	const readRun = (): { pid: number; commit: string } | null => {
+	const readRun = (): {
+		pid: number;
+		commit: string;
+		ledger: string;
+	} | null => {
 		const got = readText(path.join(repo.root, ".git", RUN_FILE));
 		return got.state === "read" ? JSON.parse(got.data) : null;
 	};
@@ -176,15 +232,25 @@ function buildHookedRepo({
 		});
 	};
 	const redFile = path.join(repo.root, MARKERS_REL, `.typecheck-red-${SID}`);
-	const stop = () =>
-		readStopGuardBlock(STOP_GUARD, {
-			dir: repo.root,
-			sid: SID,
-			message: "result: done.",
-		});
+	const ledgerDir = path.join(repo.root, MARKERS_REL, "after-commit-runs");
+	const ledgerFor = (session: string) =>
+		fs.existsSync(ledgerDir) &&
+		fs.readdirSync(ledgerDir).some((name) => name.startsWith(`${session}.`));
+	const buildStopRun = (waitMs: number) => ({
+		dir: repo.root,
+		sid: SID,
+		message: "result: done.",
+		env: { WFC_TYPECHECK_WAIT_MS: String(waitMs) },
+	});
+	const stop = (waitMs = 0) =>
+		readStopGuardBlock(STOP_GUARD, buildStopRun(waitMs));
+	const stopHeld = (waitMs: number) =>
+		spawnStopGuard(STOP_GUARD, buildStopRun(waitMs));
 	return {
 		dir,
 		root: repo.root,
+		plugin,
+		git,
 		commit,
 		head,
 		readRun,
@@ -194,7 +260,22 @@ function buildHookedRepo({
 		finished,
 		redFile,
 		stop,
+		stopHeld,
+		ledgerFor,
 	};
+}
+
+function buildBrokenRunnerPlugin(): string {
+	const plugin = tmp("after-commit-plugin-");
+	copyRequireClosure(plugin, ROOT, [
+		"scripts/post-commit-dispatch.js",
+		"scripts/after-commit-run.mts",
+	]);
+	fs.writeFileSync(
+		path.join(plugin, "scripts", "after-commit-run.mts"),
+		'throw new Error("stub load failure");\n',
+	);
+	return plugin;
 }
 
 async function heard(bash: () => string, needle: string) {
@@ -260,8 +341,7 @@ describe("the after-commit run", () => {
 			const repo = buildHookedRepo({ typecheck: UNTIL_GATE });
 			const first = repo.commit({ ext: "ts" });
 			await repo.started(first.sha);
-			const pid = repo.readRun()?.pid ?? 0;
-			const progress = path.join(repo.root, ".git", `${RUN_FILE}.${pid}.done`);
+			const progress = repo.readRun()?.ledger ?? "";
 			await vi.waitFor(
 				() => {
 					const got = readText(progress);
@@ -290,7 +370,7 @@ describe("the after-commit run", () => {
 	);
 
 	it(
-		"names a type-check a signal from outside stopped as not run, though the run itself finished",
+		"names a type-check a signal from outside stopped as not run, though the run itself finished (#6219)",
 		async () => {
 			const repo = buildHookedRepo({ typecheck: "kill -KILL $$" });
 			repo.open();
@@ -302,7 +382,7 @@ describe("the after-commit run", () => {
 				`${r.sha.slice(0, 9)} did not finish`,
 			);
 			expect(said).toContain(
-				"typecheck did not run — a signal stopped the step's own process",
+				"typecheck did not run — a signal stopped typecheck's own process",
 			);
 			expect(fs.existsSync(repo.redFile)).toBe(false);
 		},
@@ -403,6 +483,139 @@ describe("the after-commit run", () => {
 		},
 		TWO_RUNS_MS,
 	);
+
+	it(
+		"reports a SIGKILLed run to its session on the next Bash answer, with no later commit (#6271)",
+		async () => {
+			const repo = buildHookedRepo();
+			const r = repo.commit();
+			await repo.started(r.sha);
+			const pid = repo.readRun()?.pid ?? 0;
+			spawnSync("kill", ["-KILL", "--", `-${pid}`]);
+
+			const said = await heard(
+				repo.bash,
+				`${r.sha.slice(0, 9)} did not finish`,
+			);
+
+			expect(said).toContain(
+				"user-settings-drift, code-standards did not run — it ended before it finished",
+			);
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
+
+	it.each([
+		["txt", false],
+		["ts", true],
+	] as const)(
+		"names the armed steps where the run dies before it claims, for a .%s commit (#6271)",
+		async (ext, typecheck) => {
+			const plugin = buildBrokenRunnerPlugin();
+			const repo = buildHookedRepo({ pluginRoot: plugin, typecheck: "true" });
+
+			const r = repo.commit({ ext });
+
+			expect(r.status).toBe(0);
+			const said = await heard(
+				repo.bash,
+				`${r.sha.slice(0, 9)} did not finish`,
+			);
+			expect(said).toContain(
+				"user-settings-drift, code-standards did not run — it died before it began;",
+			);
+			expect(said).toContain("wfc-after-commit.log says why");
+			expect(said.includes("typecheck")).toBe(typecheck);
+			expect(
+				readText(path.join(repo.root, ".git", "wfc-after-commit.log")),
+			).toMatchObject({
+				data: expect.stringContaining("stub load failure"),
+			});
+			expect(repo.bash()).toBe("");
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"prints a foreground run that dies before it claims, for a commit with no session id (#6271)",
+		() => {
+			const plugin = buildBrokenRunnerPlugin();
+			const repo = buildHookedRepo({ pluginRoot: plugin, sid: "" });
+
+			const r = repo.commit();
+
+			expect(r.status).toBe(0);
+			expect(r.stdout + r.stderr).toContain("stub load failure");
+			expect(r.stdout + r.stderr).toContain(
+				"user-settings-drift, code-standards did not run — it died before it began.",
+			);
+		},
+		ONE_RUN_MS,
+	);
+});
+
+describe("the after-commit run in the repo its own code lives in (#6289)", () => {
+	it.each(["committing", "sibling"] as const)(
+		"runs every row on the committed tree's code when the %s worktree it runs from moves mid-run",
+		async (selfHosted) => {
+			const repo = buildHookedRepo({ selfHosted });
+			repo.git("checkout", "-q", "-b", "moved");
+			for (const rel of MOVED_FILES)
+				fs.writeFileSync(path.join(repo.root, rel), MOVED);
+			repo.git(
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"-q",
+				"-a",
+				"-m",
+				"moved",
+			);
+			repo.git("checkout", "-q", "-");
+
+			const r = repo.commit();
+			await repo.started(r.sha);
+			const moved = spawnSync(
+				"git",
+				["-C", repo.plugin, "checkout", "-q", "--detach", "moved"],
+				{ encoding: "utf8" },
+			);
+			expect(moved.status).toBe(0);
+			repo.open();
+
+			let said = await heard(repo.bash, "stub faults ran");
+			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
+				timeout: SETTLE_MS,
+			});
+			said += repo.bash();
+			expect(said).toContain(`After-commit report on ${r.sha.slice(0, 9)}:`);
+			expect(said).not.toContain("threw");
+			expect(said).not.toContain("did not run");
+			expect(said).not.toContain("the moved tree's code ran");
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"keeps the plugin's own code where the plugin sits untracked inside the committing repo",
+		async () => {
+			const repo = buildHookedRepo({ selfHosted: "nested" });
+
+			const r = repo.commit();
+			await repo.started(r.sha);
+			repo.open();
+
+			let said = await heard(repo.bash, "stub faults ran");
+			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
+				timeout: SETTLE_MS,
+			});
+			said += repo.bash();
+			expect(said).not.toContain("threw");
+			expect(said).not.toContain("did not run");
+		},
+		ONE_RUN_MS,
+	);
 });
 
 describe("the after-commit type-check (#6226)", () => {
@@ -425,6 +638,65 @@ describe("the after-commit type-check (#6226)", () => {
 			const said = await heard(repo.bash, "after-commit type-check ran RED at");
 			expect(said).toContain(RED_LINE);
 			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"holds Stop open from the moment the commit returns on the session's own unfinished type-check, then owes the RED it finds (#6270)",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `${UNTIL_GATE}; echo "${RED_LINE}"; exit 1`,
+			});
+			const r = repo.commit({ ext: "js" });
+			expect(repo.ledgerFor(SID)).toBe(true);
+
+			const held = repo.stopHeld(SETTLE_MS);
+			await repo.started(r.sha);
+			repo.open();
+
+			const owed = (await held)?.reason ?? "";
+			expect(owed).toContain("after-commit type-check ran RED at");
+			expect(owed).toContain(RED_LINE);
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"blocks Stop with a wait command when the type-check outlasts the wait, and owes its RED once it lands (#6270)",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `${UNTIL_GATE}; echo "${RED_LINE}"; exit 1`,
+			});
+			const r = repo.commit({ ext: "js" });
+			await repo.started(r.sha);
+			const pid = repo.readRun()?.pid ?? 0;
+
+			const live = repo.stop(HOLD_MS)?.reason ?? "";
+			expect(live).toContain(
+				`commit ${r.sha.slice(0, 9)}'s after-commit type-check is still running`,
+			);
+			expect(live).toContain(`process.kill(${pid},0)`);
+
+			repo.open();
+			await repo.finished(r.sha);
+			expect(repo.stop()?.reason).toContain(RED_LINE);
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"never holds Stop on another session's type-check (#6270)",
+		async () => {
+			const repo = buildHookedRepo({
+				sid: OTHER_SID,
+				typecheck: `${UNTIL_GATE}; exit 1`,
+			});
+			const r = repo.commit({ ext: "js" });
+			await repo.started(r.sha);
+			expect(repo.ledgerFor(OTHER_SID)).toBe(true);
+
+			expect(repo.stop(HOLD_MS)).toBeNull();
 		},
 		ONE_RUN_MS,
 	);

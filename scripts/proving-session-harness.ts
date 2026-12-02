@@ -4,7 +4,7 @@ import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";
 import { noop } from "./lib/noop.js";
 import { procRoot } from "./lib/proc-root.mts";
-import type { Arena } from "./proving-run";
+import type { Arena } from "./proving-run-harness";
 
 function readProcStartOf(pid: number): string | null {
 	try {

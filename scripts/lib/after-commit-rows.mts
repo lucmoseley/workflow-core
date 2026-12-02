@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { recordRed } from "./after-commit-notice-host.mts";
+import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import type {
@@ -11,6 +11,7 @@ import type {
 	RunIo,
 } from "./post-commit-steps.js";
 import {
+	buildPrograms,
 	buildRunIo,
 	newSharedFaultsRow,
 	PROGRAM_FILES,
@@ -26,7 +27,10 @@ import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { readDeclaredCommand } from "./workflow-core-config.js";
 
-type AfterIo = RunIo & { committedTree: () => string };
+type AfterIo = RunIo & {
+	committedTree: () => string;
+	committedCode?: () => string;
+};
 
 type AfterResult = ProgramResult & { stopped?: true };
 
@@ -102,7 +106,7 @@ const checkerRow = (
 		const { args, cwd } = at(io);
 		return spawnIn(
 			process.execPath,
-			[path.join(coreRoot(io.env), script), ...args],
+			[path.join(io.committedCode?.() ?? coreRoot(io.env), script), ...args],
 			cwd,
 			io.env,
 		);
@@ -146,7 +150,7 @@ const AFTER_ROWS: AfterRow[] = [
 		run: touchedByCommitted(PROGRAM_FILES.guardRegistry),
 	},
 	{
-		id: "typecheck",
+		id: TYPECHECK_ROW,
 		script: "scripts/lib/after-commit-rows.mts",
 		arm: { pattern: /\.(js|ts|tsx|mts)$|^tsconfig\.json$/ },
 		policy: "warn",
@@ -199,6 +203,9 @@ export function armedRows(io: HookIo, commit: string): AfterRow[] {
 	return AFTER_ROWS.filter((row) => armed(row.arm, paths, [], existsIn(io)));
 }
 
+export const rowsNamed = (ids: string[]): AfterRow[] =>
+	AFTER_ROWS.filter((row) => ids.includes(row.id));
+
 export function runAfterCommit(
 	io: HookIo,
 	{
@@ -206,23 +213,30 @@ export function runAfterCommit(
 		write,
 		interrupted,
 		committedTree,
+		committedCode,
 		rows,
-		programs = PROGRAMS,
+		programs = committedCode
+			? buildPrograms(() => path.join(committedCode(), "scripts"))
+			: PROGRAMS,
 		ran,
+		stopped,
 	}: {
 		commit: string;
 		write: (fd: number, text: string) => void;
 		interrupted: () => Promise<number | null>;
 		committedTree: () => string;
+		committedCode?: () => string;
 		rows: AfterRow[];
 		programs?: Programs;
 		ran: (id: string) => void;
+		stopped: (id: string) => void;
 	},
 ): Promise<number> {
 	const run: AfterIo = {
 		...buildRunIo(io),
 		readCommitted: () => commit,
 		committedTree,
+		committedCode,
 	};
 	return dispatch({
 		rows,
@@ -234,7 +248,8 @@ export function runAfterCommit(
 			exists: existsIn(io),
 			load: (row) => async () => {
 				const result = await row.run(run, programs);
-				if (!result.stopped) ran(row.id);
+				if (result.stopped) stopped(row.id);
+				else ran(row.id);
 				return result;
 			},
 			write,

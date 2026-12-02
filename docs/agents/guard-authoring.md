@@ -169,9 +169,10 @@ bodies are 70–670 lines of bespoke judgement.
 <!-- guard-registry:begin -->
 - **A session creating a guard is pointed at this list as it writes the script.**
   **Advisory** (#1011): `scripts/guard-dispatch.js` (its `guard-file-claim` core) hands over
-  `rule:guard-authoring` on a `Write` creating `scripts/guard-*.sh` or
-  `scripts/guard-*.js`, once a session. A guard created through Bash, or
-  named otherwise, gets nothing.
+  `rule:guard-authoring` on a `Write` creating `scripts/guard-*.sh` or a
+  `scripts/guard-*` Node script of any JS extension, `.js` and `.mts` among
+  them, once a session; a test or test-support file so named is no guard. A
+  guard created through Bash, or named otherwise, gets nothing.
 <!-- guard-registry:end -->
 
 ## The proving discipline
@@ -205,7 +206,7 @@ The subject is the whole hook stack firing in one session, not any single
 guard.
 
 mantahostels#325 ruled that an author judging its own output is not a pass, **for prose
-only**; `readProcStartOf`'s comment in `scripts/proving-session.ts` states the code form for one file —
+only**; `readProcStartOf`'s comment in `scripts/proving-session-harness.ts` states the code form for one file —
 "a harness that borrowed the implementation it is checking would agree with it
 by construction, including where both are wrong".
 

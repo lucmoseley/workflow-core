@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { checkInProcess } from "./check";
-import { type Files, ROW_FIXTURES } from "./check-in-process-row-fixtures";
+import { type Files, ROW_FIXTURES } from "./check-in-process-row-fixture";
 import { defineTemplate, mkScratchDir } from "./git-fixture";
 import { keptSpawn } from "./kept-spawn.js";
 import { armed } from "./precommit-arm.js";
@@ -100,7 +100,7 @@ const pathOf = (row: GateRow) => {
 	const fx = ROW_FIXTURES[row.id];
 	if (!fx)
 		throw new Error(
-			`${row.id} has no ROW_FIXTURES entry in check-in-process-row-fixtures.ts`,
+			`${row.id} has no ROW_FIXTURES entry in check-in-process-row-fixture.ts`,
 		);
 	if (own && fx.path) throw new Error(`${row.id} names its fixture path twice`);
 	const at = own ?? fx.path;

@@ -20,7 +20,7 @@ import { loadedCores, runCore, splitCheckout } from "./guard-core-testkit";
 import { type Adapters, hostAdapters } from "./guard-host-ports.js";
 import { dispatch, type Output } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
-import { registrationsOf } from "./hook-wiring";
+import { registrationsOf } from "./hook-wiring-testkit";
 import { readHookPersistChars, readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { runInProcess } from "./run-in-process";
@@ -646,6 +646,12 @@ describe("it hands over the claim rules before the mistake", () => {
 		},
 	);
 
+	it("points a Write creating an .mts guard at the eight surfaces (#6159)", () => {
+		expect(
+			toldGuardAuthoring(path.join(sb.repo, "scripts/guard-new.mts"), "Write"),
+		).toBe(true);
+	});
+
 	it("says it once a session, not at the next new guard", () => {
 		expect(
 			toldGuardAuthoring(path.join(sb.repo, "scripts/guard-one.sh"), "Write"),
@@ -675,6 +681,12 @@ describe("it hands over the claim rules before the mistake", () => {
 		[
 			"a Write creating a .spec.js test (#3012)",
 			"scripts/guard-x.spec.js",
+			"Write",
+			false,
+		],
+		[
+			"a Write creating guard-named test support (#6159)",
+			"scripts/guard-x-fixture.ts",
 			"Write",
 			false,
 		],

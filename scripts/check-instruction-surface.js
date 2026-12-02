@@ -6,6 +6,7 @@ const { asObject } = require("./lib/json-shape.mts");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");
+const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const {
 	DEFAULT_ANCHORS,
 	DigestUnavailable,
@@ -172,6 +173,10 @@ function eventHookCommands(event, groups) {
 	return pairs;
 }
 
+const HOOK_SCRIPT = new RegExp(
+	String.raw`scripts\/[\w./-]+${PROGRAM_EXT_SOURCE}`,
+);
+
 /**
  * @param {string} event
  * @param {{ if?: unknown }} hook
@@ -179,7 +184,7 @@ function eventHookCommands(event, groups) {
  * @returns {string | null}
  */
 function buildHookKey(event, hook, line) {
-	const m = line.match(/scripts\/[\w./-]+\.(?:sh|js|mts)/);
+	const m = line.match(HOOK_SCRIPT);
 	if (!m) return null;
 	const cond = typeof hook.if === "string" && hook.if ? ` if ${hook.if}` : "";
 	return `${event} ${m[0]}${cond}`;

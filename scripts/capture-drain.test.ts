@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_LOGGED_OUT_NODE, stubGhScript } from "./lib/gh-stub";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const MARKER = "**Captured fact:**";
@@ -44,23 +44,19 @@ const buildCapture = (
 	reactions: drained ? { rocket: 1 } : { rocket: 0, "+1": 2 },
 });
 
-const stubGh = (fx: Fixture) => {
-	fs.writeFileSync(path.join(dir, "fixture.json"), JSON.stringify(fx));
+const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
+const fx = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "fixture.json"), "utf8"));
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls.log"), argv.join(" ") + "\\n");
 
-	const stub = `#!/usr/bin/env node
-const fs = require("node:fs");
-const fx = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "fixture.json"))}, "utf8"));
-const argv = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(CALL_LOG())}, argv.join(" ") + "\\n");
-
-const die = (msg) => { process.stderr.write("gh: " + msg + "\\n"); process.exit(1); };
-if (fx.unreachable) { ${GH_LOGGED_OUT_NODE} }
+const die = (msg) => { err("gh: " + msg + "\\n"); exit(1); };
+if (fx.unreachable) { ${GH_LOGGED_OUT_HANDLER} }
 
 const p = argv.find((a) => a.startsWith("repos/")) || "";
-if (/\\/reactions$/.test(p)) { process.stdout.write("{}\\n"); return; }
+if (/\\/reactions$/.test(p)) { out("{}\\n"); return; }
 if (/issues\\/comments$/.test(p)) {
   // --slurp wraps each page's array; one page is enough for every fixture here.
-  return process.stdout.write(JSON.stringify([fx.comments.map((c) => ({
+  return out(JSON.stringify([fx.comments.map((c) => ({
     id: c.id,
     body: c.body,
     issue_url: "https://api.github.com/repos/o/r/issues/" + c.issue,
@@ -71,13 +67,22 @@ if (/issues\\/comments$/.test(p)) {
 }
 die("unexpected path: " + p);
 `;
-	return stubGhScript(dir, stub);
+const serveGh = installGhStubServer(HANDLER);
+
+const stubGh = (fx: Fixture) => {
+	fs.writeFileSync(path.join(dir, "fixture.json"), JSON.stringify(fx));
+	return serveGh(dir);
 };
 
 const run = (fx: Fixture, args: string[]) => {
 	const stub = stubGh(fx);
 	const r = runInProcess(SCRIPT, args, {
-		env: { ...process.env, ...stub.env, CLAUDE_PROJECT_DIR: dir },
+		env: {
+			...process.env,
+			...stub.env,
+			GH_STUB_DIR: dir,
+			CLAUDE_PROJECT_DIR: dir,
+		},
 	});
 	const log = CALL_LOG();
 	return {

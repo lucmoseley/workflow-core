@@ -3,13 +3,15 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { TYPECHECK_WAIT_MS } from "./lib/after-commit-notice-host.mts";
 import {
 	allRegistrations,
 	buildCommandLine,
 	type HookEvent,
 	registrationsOf,
-} from "./lib/hook-wiring";
+} from "./lib/hook-wiring-testkit";
 import { spellSiblingTestsIfUntested } from "./lib/registrations.js";
+import { isGuardScript } from "./lib/test-kind.mts";
 
 // code-edges loads: ../.claude/settings.json
 
@@ -527,6 +529,22 @@ describe("hook registrations", () => {
 		},
 	);
 
+	// #6270
+	it.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
+		"%s gives guard-typecheck-owed.js room past its wait on a live type-check",
+		(file) => {
+			const settings = JSON.parse(
+				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+			);
+			const [found] = registrationsOf(
+				"Stop",
+				"scripts/guard-typecheck-owed.js",
+				settings,
+			);
+			expect((found?.timeout ?? 0) * 1000).toBeGreaterThan(TYPECHECK_WAIT_MS);
+		},
+	);
+
 	it("pins every registration in the file, so a new hook cannot arrive unasserted", () => {
 		const unpinned = allRegistrations()
 			.filter(
@@ -554,8 +572,7 @@ describe("hook registrations", () => {
 		.split("\n")
 		.filter(
 			(f) =>
-				/^guard-[^/]+\.(sh|js)$/.test(f) &&
-				fs.existsSync(path.join(__dirname, f)),
+				isGuardScript(`scripts/${f}`) && fs.existsSync(path.join(__dirname, f)),
 		);
 
 	it("scripts/guard-*.{sh,js} actually exist to enumerate", () => {

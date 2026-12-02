@@ -1241,6 +1241,21 @@ describe("a Node guard's refusal, read from its core (#3001)", () => {
 		expect(reprints(root).map((w) => w.guard)).toEqual([guard]);
 	});
 
+	it("reads the core an .mts entry imports decide from (#6266)", () => {
+		const guard = "scripts/guard-x.mts";
+		const root = build({
+			claude: region(
+				`- **Never \`git commit -a\`.** ${sentence} **Enforced** (#1): \`${guard}\`.`,
+			),
+			files: {
+				[guard]: 'import { decide } from "./lib/x.mts";\nrun({ decide });\n',
+				"scripts/lib/x.mts": `const REASON = ${JSON.stringify(sentence)};\nexport const decide = () => ({ deny: REASON });\n`,
+				[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
+			},
+		});
+		expect(reprints(root).map((w) => w.guard)).toEqual([guard]);
+	});
+
 	it("reads the dispatcher's manifest cores, only those the rule names where it names any", () => {
 		const guard = "scripts/guard-dispatch.js";
 		const fixture = (named: string) =>

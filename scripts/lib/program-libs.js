@@ -1,6 +1,7 @@
 // #5855
 
 const { localRequires } = require("./local-requires.js");
+const { isNodePath } = require("./test-kind.mts");
 
 const SIBLING = /^\.\/([^/]+)$/;
 const PROGRAM_LIB = /^\.\/lib\/([^/]+)$/;
@@ -26,7 +27,7 @@ function programLibs(program, dir) {
 			.flatMap((req) => {
 				const name = pattern.exec(req)?.[1];
 				if (name === undefined) return [];
-				return [/\.(?:js|mts)$/.test(name) ? name : `${name}.js`];
+				return [isNodePath(name) ? name : `${name}.js`];
 			})
 			.filter((lib) => dir.exists(`lib/${lib}`));
 	const out = new Set();

@@ -7,8 +7,8 @@ import { readFailOpenRecords } from "./guard-log-fixture";
 import { coreFile, seenFrom } from "./lib/core-path-testkit";
 import {
 	FALLBACK_LEAD,
+	installJudgeFake,
 	type JudgeFakePlan,
-	judgeFakeEnv,
 	MODEL_LEAD,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
@@ -28,6 +28,8 @@ import {
 } from "./lib/pretool-guard-testkit";
 import { readRuleText } from "./lib/rule-text.js";
 import { HANG_TIMEOUT_MS } from "./lib/stop-guard-testkit";
+
+const judgeFake = installJudgeFake();
 
 const CORE = "guard-issue-create-label";
 const ISSUE_BODY = path.join(__dirname, "lib/fixtures/gh/issue-body.json");
@@ -188,7 +190,7 @@ describe("the model reading (#4969)", () => {
 	const create = (body: string, plan: JudgeFakePlan) =>
 		emission(
 			`gh issue create --title t --label takes:implement --body '${body}'`,
-			{ env: judgeFakeEnv(dir, plan, config).env },
+			{ env: judgeFake.env(dir, plan, config).env },
 		);
 
 	it("denies a create whose wait only the model reads, with the template and the override", () => {
@@ -266,7 +268,7 @@ describe("the model reading (#4969)", () => {
 			`gh issue create --title t --label takes:implement --body '${Wait}'`,
 			{
 				env: {
-					...judgeFakeEnv(dir, found, config).env,
+					...judgeFake.env(dir, found, config).env,
 					ANTHROPIC_API_KEY: "sk-test",
 				},
 			},

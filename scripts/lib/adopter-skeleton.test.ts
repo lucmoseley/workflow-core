@@ -31,7 +31,13 @@ import { CORE_ROOT, cutLocalGateBlock } from "./precommit-gate-testkit";
 import { GATES } from "./precommit-gates.js";
 import { runInProcess } from "./run-in-process";
 import { TAKES_PREFIX, TAKES_VALUES, takesLabel } from "./takes-label";
+import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 import { MODULES, type Module } from "./workflow-core-config.js";
+
+const NAMED_PROGRAM = new RegExp(
+	String.raw`\`([\w.-]+${PROGRAM_EXT_SOURCE})\``,
+	"g",
+);
 
 const CORE = path.resolve(__dirname, "..", "..");
 const emptyRepo = defineTemplate(emptyRepoTemplate);
@@ -276,7 +282,7 @@ describe("the core-owned rules file", () => {
 			...GATES.map((g) => g.script),
 		].join("\n");
 		const named = promises.flatMap((line) =>
-			[...line.matchAll(/`([\w.-]+\.(?:js|sh))`/g)].map((m) => m[1]),
+			[...line.matchAll(NAMED_PROGRAM)].map((m) => m[1]),
 		);
 		expect(named).toContain("check-website-copy.js");
 		for (const script of named) {

@@ -6,15 +6,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { judgedBasisFaults, parseReading } from "./gate-judge.js";
 import {
 	buildReplyRow,
+	installJudgeFake,
 	type JudgeFakePlan,
 	judgeServe,
 	LAUNCHED_BOUND_MS,
 	readJudgeCalls,
 	recorded,
-	writeJudgeFake,
 } from "./gate-judge-fake";
 import { JUDGE_ARGS } from "./gate-judge-mode.js";
 import { recorded as headless } from "./headless-run-fake";
+
+const judgeFake = installJudgeFake();
 
 describe(`the judge mode's reply, in ${recorded.harness}'s recording`, () => {
 	it("carries a reading that fits the schema, in the field the judge reads", () => {
@@ -111,7 +113,7 @@ describe("the in-process judge fake", () => {
 				...process.env,
 				CLAUDE_CONFIG_DIR: path.join(dir, ".claude"),
 				WFC_CLAUDE_CONFIG_A: path.join(dir, ".claude"),
-				WFC_CLAUDE_BIN: writeJudgeFake(path.join(dir, "claude"), log, plan),
+				WFC_CLAUDE_BIN: judgeFake.write(path.join(dir, "claude"), log, plan),
 			};
 			const prompts: string[] = [];
 			const { ms: _launchedMs, ...launched } = judgedBasisFaults(Body, {

@@ -1,123 +1,131 @@
-const path = require("node:path");
-const { isBuiltin } = require("node:module");
+import { isBuiltin } from "node:module";
+import path from "node:path";
+import type * as Ts from "typescript";
 
-/** @typedef {typeof import("typescript")} Ts */
-/** @typedef {import("typescript").Node} Node */
-/** @typedef {"untyped" | "hand-shaped" | "mismatched"} LoadKind */
-/**
- * @typedef {object} LoadFinding
- * @property {number} line
- * @property {LoadKind} kind
- * @property {string} spec
- * @property {string} module
- * @property {boolean} builtin
- * @property {string} text
- * @property {number} nth
- */
+type Typescript = typeof Ts;
+
+type LoadKind = "untyped" | "hand-shaped" | "mismatched";
+
+interface LoadFinding {
+	readonly line: number;
+	readonly kind: LoadKind;
+	readonly spec: string;
+	readonly module: string;
+	readonly builtin: boolean;
+	readonly text: string;
+	readonly nth: number;
+}
 
 // guess, #6160: a finding's load text stays on one terminal line.
 const TEXT_MAX = 160;
 
-/** @param {string} spec */
-const isRelative = (spec) => spec.startsWith("./") || spec.startsWith("../");
+const CREATE_REQUIRE = "createRequire";
 
-/**
- * @param {string} rel
- * @param {string} spec
- * @returns {string}
- */
-function moduleOf(rel, spec) {
+const isRelative = (spec: string) =>
+	spec.startsWith("./") || spec.startsWith("../");
+
+function moduleOf(rel: string, spec: string): string {
 	if (isBuiltin(spec)) return spec.startsWith("node:") ? spec : `node:${spec}`;
 	return path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec));
 }
 
-/** @param {string} text */
-const oneLine = (text) => {
+const oneLine = (text: string) => {
 	const flat = text.replace(/\s+/g, " ").trim().replace(/;$/, "");
 	return flat.length > TEXT_MAX ? `${flat.slice(0, TEXT_MAX - 1)}…` : flat;
 };
 
-/**
- * @param {Ts} ts
- * @param {Node} node
- * @returns {boolean}
- */
-function isCreateRequireCall(ts, node) {
-	if (!ts.isCallExpression(node)) return false;
-	const callee = node.expression;
-	if (ts.isIdentifier(callee)) return callee.text === "createRequire";
-	return (
-		ts.isPropertyAccessExpression(callee) &&
-		callee.name.text === "createRequire"
-	);
-}
-
-/**
- * @param {Ts} ts
- * @param {Node} node
- * @returns {Node}
- */
-function unwrapParens(ts, node) {
+function unwrapParens(ts: Typescript, node: Ts.Node): Ts.Node {
 	let at = node;
 	while (ts.isParenthesizedExpression(at)) at = at.expression;
 	return at;
 }
 
-/**
- * @param {Ts} ts
- * @param {import("typescript").SourceFile} file
- * @returns {Set<string>}
- */
-function requireNames(ts, file) {
-	const names = new Set(["require"]);
-	/** @param {Node} node */
-	const visit = (node) => {
+function createRequireNames(ts: Typescript, file: Ts.SourceFile): Set<string> {
+	const names = new Set([CREATE_REQUIRE]);
+	for (const statement of file.statements) {
 		if (
-			ts.isVariableDeclaration(node) &&
-			ts.isIdentifier(node.name) &&
-			node.initializer &&
-			isCreateRequireCall(ts, unwrapParens(ts, node.initializer))
+			!ts.isImportDeclaration(statement) ||
+			!ts.isStringLiteral(statement.moduleSpecifier) ||
+			!["node:module", "module"].includes(statement.moduleSpecifier.text)
 		)
-			names.add(node.name.text);
+			continue;
+		const bindings = statement.importClause?.namedBindings;
+		if (!bindings || !ts.isNamedImports(bindings)) continue;
+		for (const element of bindings.elements)
+			if ((element.propertyName ?? element.name).text === CREATE_REQUIRE)
+				names.add(element.name.text);
+	}
+	return names;
+}
+
+function isCreateRequireCall(
+	ts: Typescript,
+	node: Ts.Node,
+	creators: Set<string>,
+): boolean {
+	if (!ts.isCallExpression(node)) return false;
+	const callee = node.expression;
+	if (ts.isIdentifier(callee)) return creators.has(callee.text);
+	return (
+		ts.isPropertyAccessExpression(callee) && callee.name.text === CREATE_REQUIRE
+	);
+}
+
+function requireNames(
+	ts: Typescript,
+	file: Ts.SourceFile,
+	creators: Set<string>,
+): Set<string> {
+	const names = new Set(["require"]);
+	const boundBy = (node: Ts.Node) => {
+		if (ts.isVariableDeclaration(node))
+			return { name: node.name, value: node.initializer };
+		if (
+			ts.isBinaryExpression(node) &&
+			node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+		)
+			return { name: node.left, value: node.right };
+		return null;
+	};
+	const visit = (node: Ts.Node) => {
+		const bound = boundBy(node);
+		if (
+			bound?.value &&
+			ts.isIdentifier(bound.name) &&
+			isCreateRequireCall(ts, unwrapParens(ts, bound.value), creators)
+		)
+			names.add(bound.name.text);
 		ts.forEachChild(node, visit);
 	};
 	visit(file);
 	return names;
 }
 
-/**
- * @param {Ts} ts
- * @param {import("typescript").TypeNode | undefined} type
- * @returns {string | null}
- */
-function typeofImportPath(ts, type) {
+function typeofImportPath(
+	ts: Typescript,
+	type: Ts.TypeNode | undefined,
+): string | null {
 	if (!type || !ts.isImportTypeNode(type) || !type.isTypeOf) return null;
+	if (type.qualifier || type.typeArguments) return null;
 	const arg = type.argument;
 	if (!ts.isLiteralTypeNode(arg) || !ts.isStringLiteral(arg.literal))
 		return null;
 	return arg.literal.text;
 }
 
-/**
- * @param {Ts} ts
- * @param {import("typescript").VariableDeclaration} decl
- * @returns {Node}
- */
-function statementOf(ts, decl) {
+function statementOf(ts: Typescript, decl: Ts.VariableDeclaration): Ts.Node {
 	const list = decl.parent;
 	if (!ts.isVariableDeclarationList(list) || list.declarations.length !== 1)
 		return decl;
 	return ts.isVariableStatement(list.parent) ? list.parent : decl;
 }
 
-/**
- * @param {Ts} ts
- * @param {import("typescript").CallExpression} call
- * @param {string} spec
- * @returns {{ kind: LoadKind | null, site: Node }}
- */
-function judgeLoad(ts, call, spec) {
-	let child = /** @type {Node} */ (call);
+function judgeLoad(
+	ts: Typescript,
+	call: Ts.CallExpression,
+	spec: string,
+): { kind: LoadKind | null; site: Ts.Node } {
+	let child: Ts.Node = call;
 	let parent = call.parent;
 	while (ts.isParenthesizedExpression(parent)) {
 		child = parent;
@@ -145,18 +153,17 @@ function judgeLoad(ts, call, spec) {
 	return { kind: null, site };
 }
 
-/**
- * @param {Ts} ts
- * @param {Node} node
- * @param {Set<string>} names
- * @returns {string | null}
- */
-function governedSpec(ts, node, names) {
+function governedSpec(
+	ts: Typescript,
+	node: Ts.Node,
+	names: Set<string>,
+	creators: Set<string>,
+): string | null {
 	if (!ts.isCallExpression(node) || node.arguments.length !== 1) return null;
 	const callee = unwrapParens(ts, node.expression);
 	const loads = ts.isIdentifier(callee)
 		? names.has(callee.text)
-		: isCreateRequireCall(ts, callee);
+		: isCreateRequireCall(ts, callee, creators);
 	if (!loads) return null;
 	const arg = node.arguments[0];
 	if (
@@ -167,13 +174,11 @@ function governedSpec(ts, node, names) {
 	return isBuiltin(arg.text) || isRelative(arg.text) ? arg.text : null;
 }
 
-/**
- * @param {Ts} ts
- * @param {string} rel
- * @param {string} source
- * @returns {LoadFinding[]}
- */
-function moduleLoadFindings(ts, rel, source) {
+export function moduleLoadFindings(
+	ts: Typescript,
+	rel: string,
+	source: string,
+): LoadFinding[] {
 	const file = ts.createSourceFile(
 		rel,
 		source,
@@ -181,14 +186,12 @@ function moduleLoadFindings(ts, rel, source) {
 		true,
 		ts.ScriptKind.TS,
 	);
-	const names = requireNames(ts, file);
-	/** @type {LoadFinding[]} */
-	const out = [];
-	/** @type {Map<string, number>} */
-	const seen = new Map();
-	/** @param {Node} node */
-	const visit = (node) => {
-		const spec = governedSpec(ts, node, names);
+	const creators = createRequireNames(ts, file);
+	const names = requireNames(ts, file, creators);
+	const out: LoadFinding[] = [];
+	const seen = new Map<string, number>();
+	const visit = (node: Ts.Node) => {
+		const spec = governedSpec(ts, node, names, creators);
 		if (spec !== null && ts.isCallExpression(node)) {
 			const builtin = isBuiltin(spec);
 			const judged = judgeLoad(ts, node, spec);
@@ -221,18 +224,13 @@ function moduleLoadFindings(ts, rel, source) {
 const TYPED_REQUIRE_CONDITIONS =
 	"it patches an export another CommonJS file reads, shares module state with a CommonJS file that `require`s the same module, or clears or reads `require.cache`";
 
-/**
- * @param {LoadFinding} f
- * @returns {string}
- */
-function remedyFor(f) {
+export function remedyFor(f: LoadFinding): string {
 	if (f.builtin)
 		return `write \`import … from "${f.module}"\`: a builtin has no CommonJS-instance case`;
 	return `write a named \`import { … } from "${f.spec}"\`, or \`const x: typeof import("${f.spec}") = require("${f.spec}")\` only where the file needs Node's CommonJS instance: ${TYPED_REQUIRE_CONDITIONS}`;
 }
 
-/** @type {Record<LoadKind, string>} */
-const KIND_SAYS = {
+const KIND_SAYS: Record<LoadKind, string> = {
 	untyped: "loads it untyped, so tsc checks no call into it",
 	"hand-shaped":
 		"types the load with a hand-written shape or an `as` cast, which can drift from the module",
@@ -240,14 +238,7 @@ const KIND_SAYS = {
 		"annotates it with a `typeof import(...)` naming a different path from the `require`",
 };
 
-/**
- * @param {LoadFinding} f
- * @returns {string}
- */
-const kindSays = (f) => KIND_SAYS[f.kind];
+const BUILTIN_SAYS = "loads a Node builtin by `require`, typed or not";
 
-module.exports = {
-	kindSays,
-	moduleLoadFindings,
-	remedyFor,
-};
+export const kindSays = (f: LoadFinding): string =>
+	f.builtin ? BUILTIN_SAYS : KIND_SAYS[f.kind];

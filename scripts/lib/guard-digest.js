@@ -9,6 +9,7 @@ const {
 	IMPLICIT_MANIFEST,
 	implicitRowIn,
 } = require("./registry-anchors-file.js");
+const { isJsPath, PROGRAM_EXT_SOURCE } = require("./test-kind.mts");
 const { isTreeMember } = require("./tree-members.js");
 
 // guess, #4901
@@ -74,6 +75,7 @@ function parseSourcedBy(base, rel, text) {
 const DEP_KINDS = /** @type {import("./guard-reach.js").EdgeKind[]} */ ([
 	"source",
 	"require",
+	"import",
 	"run",
 	"manifest-core",
 ]);
@@ -92,8 +94,8 @@ function readOptsIn(base) {
  * @param {import("./guard-reach.js").Edge} edge
  */
 function isDep(edge) {
-	if (edge.kind === "require")
-		return edge.to.startsWith("scripts/lib/") && edge.to.endsWith(".js");
+	if (edge.kind === "require" || edge.kind === "import")
+		return edge.to.startsWith("scripts/lib/") && isJsPath(edge.to);
 	if (edge.kind === "source") return edge.to.split("/").includes("lib");
 	return edge.kind !== "run" || edge.to.startsWith("scripts/");
 }
@@ -101,7 +103,10 @@ function isDep(edge) {
 const RUNS_GATES_RE = new RegExp(
 	`${COMMENT_LEAD}RUNS:[ \\t]*gates\\s*[—:-]\\s*\\S`,
 );
-const NAMED_SCRIPT_RE = /\bscripts\/[\w./-]+\.(?:js|sh)\b/g;
+const NAMED_SCRIPT_RE = new RegExp(
+	String.raw`\bscripts\/[\w./-]+${PROGRAM_EXT_SOURCE}\b`,
+	"g",
+);
 
 /** @param {string[]} header */
 function isGateStack(header) {

@@ -224,9 +224,9 @@
 		"TREE": "host — checks the message against Claude Code's session registry under the host root's config switch"
 	},
 	"scripts/guard-typecheck-owed.js": {
-		"IMPLICIT": "blocks the turn at Stop when this session has an unheard RED after-commit type-check record, which it deletes.",
+		"IMPLICIT": "blocks the turn at Stop when this session has an unheard RED after-commit type-check record, which it deletes; with none on disk, holds the Stop up to 60 s while this session's own after-commit run has its type-check unfinished, and blocks with a wait command where the type-check outlasts that.",
 		"JUSTIFIED": "fail-safe — a type error otherwise waits for the landing push's CI result, and the type-check only reports.",
-		"DEFEAT": "at most three blocks a session; silent on every failure path. A commit made with no session id leaves no record.",
+		"DEFEAT": "at most three RED blocks a session, and three still-running blocks on a counter of their own; silent on every failure path. A commit made with no session id leaves no record and is never waited on. WFC_TYPECHECK_WAIT_MS moves the wait, and 0 blocks at once.",
 		"TREE": "host — reads the red type-check record in the host root's markers"
 	},
 	"scripts/guard-uncommitted-work.js": {
@@ -266,10 +266,10 @@
 		"TREE": "both — the injection from the host root's config and rule texts; the review-tier diff from the payload's cwd"
 	},
 	"scripts/machine-figures.sh": {
-		"IMPLICIT": "at every session start, prints one line of this machine's architecture, cores, MemTotal and SwapTotal into the session's context.",
+		"IMPLICIT": "at every session start, prints one line of this machine's architecture, cores, MemTotal and SwapTotal into the session's context. On a Windows (WSL) machine, where /proc/sys/fs/binfmt_misc/WSLInterop and the host's powershell.exe both exist as files, it prints a second line naming the desktop helper as the session's computer use (#6308).",
 		"JUSTIFIED": "convenience — the machine rules are figure-free, so this line is where a session learns the machine it runs on (#5340).",
 		"DEFEAT": "none — it only prints.",
-		"TREE": "none — reads /proc/meminfo, uname and nproc, no repository."
+		"TREE": "none — reads /proc/meminfo, uname and nproc, no repository, and probes the two interop files without spawning, no repository."
 	},
 	"scripts/mark-presence.js": {
 		"IMPLICIT": "at every prompt the founder types in an interactive session, into a running background job or as an agents-view launch, writes the time and the typing session's seat to `~/.claude/.founder-presence`; at his first prompt back in away mode after a presence window with no prompt or switch, prints a `systemMessage` reminding him to run `set --normal`.",

@@ -3,7 +3,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.mts");
+const {
+	isJsPath,
+	isJsTestFile,
+	isTestKind,
+	PROGRAM_EXT_SOURCE,
+} = require("./lib/test-kind.mts");
 const { inertSpans } = require("./lib/js-lex.js");
 
 const { runCheck, errMessage } = require("./lib/check.js");
@@ -21,7 +26,8 @@ const INTERPRETER =
 
 const NODE_INTERPRETER = /^(process\.execPath|"node")$/;
 
-const GUARD_LITERAL = /"([\w./-]+\.(?:sh|js))"/;
+const GUARD_PATH = String.raw`"([\w./-]+${PROGRAM_EXT_SOURCE})"`;
+const GUARD_LITERAL = new RegExp(GUARD_PATH);
 
 const isTestOrTsHelper = (/** @type {string} */ rel) =>
 	rel.endsWith(".ts") || isJsTestFile(rel);
@@ -47,13 +53,13 @@ function hasFailOpenLogging(root, rel, cache, seen = new Set()) {
 		return false;
 	}
 	const scan = { root, cache, seen };
-	const answer = rel.endsWith(".js")
+	const answer = isJsPath(rel)
 		? ENTRY_LOGGERS.includes(rel) ||
 			(path.posix.dirname(rel) === "scripts" && hasLogErrorCall(rel, text)) ||
-			hasLoggingDependency(rel, text, "require", scan)
+			hasLoggingDependency(rel, text, ["require", "import"], scan)
 		: parseEdges(rel, text, { kinds: ["source"] }).some((e) =>
 				e.to.endsWith("/guard-log.sh"),
-			) || hasLoggingDependency(rel, text, "source", scan);
+			) || hasLoggingDependency(rel, text, ["source"], scan);
 	cache.set(rel, answer);
 	return answer;
 }
@@ -84,20 +90,21 @@ const hasLogErrorCall = (
 /**
  * @param {string} rel
  * @param {string} text
- * @param {"require" | "source"} kind
+ * @param {import("./lib/guard-reach.js").EdgeKind[]} kinds
  * @param {{ root: string, cache: Map<string, boolean>, seen: Set<string> }} scan
  */
-function hasLoggingDependency(rel, text, kind, { root, cache, seen }) {
-	for (const { to } of parseEdges(rel, text, { kinds: [kind] }))
+function hasLoggingDependency(rel, text, kinds, { root, cache, seen }) {
+	for (const { to } of parseEdges(rel, text, { kinds }))
 		if (hasFailOpenLogging(root, to, cache, seen)) return true;
 	return false;
 }
 
 function resolveGuard(/** @type {string} */ root, /** @type {string} */ name) {
+	if (isTestKind(name)) return null;
 	const base = path.basename(name);
 	const dir = path.posix.dirname(name);
 	let candidates = [`scripts/${base}`, `scripts/lib/${base}`];
-	if (name.endsWith(".js"))
+	if (isJsPath(name))
 		candidates =
 			["", ".", "..", "scripts"].includes(dir) || dir.endsWith("/scripts")
 				? [`scripts/${base}`]
@@ -156,7 +163,7 @@ function readSpawn(
 }
 
 const onlyEntries = (/** @type {Map<string, string>} */ bound) =>
-	new Map([...bound].filter(([, rel]) => rel.endsWith(".js")));
+	new Map([...bound].filter(([, rel]) => isJsPath(rel)));
 
 function readCall(
 	/** @type {string} */ arg,
@@ -180,7 +187,7 @@ function boundGuards(
 ) {
 	const bound = new Map();
 	const binding = /\b(?:const|let)\s+(\w+)\s*=\s*(?!\s)/g;
-	const guardLiteral = /[^;\n]*(?<!\[)"([\w./-]+\.(?:sh|js))"/y;
+	const guardLiteral = new RegExp(String.raw`[^;\n]*(?<!\[)${GUARD_PATH}`, "y");
 	const inert = inertSpans(source);
 	for (const m of segmentTailMatches(source, binding, guardLiteral, ";\n")) {
 		if (isInert(inert, m.index)) continue;
@@ -370,7 +377,7 @@ function guardsOf(
 	);
 	if (isHelper && spawned.opaque) {
 		for (const g of scan.handed.get(rel) ?? [])
-			if (!spawned.opaqueNode || g.endsWith(".js")) guards.add(g);
+			if (!spawned.opaqueNode || isJsPath(g)) guards.add(g);
 	}
 	return guards;
 }

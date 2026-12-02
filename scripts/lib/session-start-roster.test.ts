@@ -8,10 +8,11 @@ import {
 	allRegistrations,
 	buildCommandLine,
 	readCoreHooks,
-} from "./hook-wiring";
+} from "./hook-wiring-testkit";
 import { WIRED_SCRIPT_RE } from "./rule-emission.js";
 import { useScratchCore } from "./scratch-core-testkit";
 import { readSessionStartRoster } from "./session-start-roster.js";
+import { isNodePath } from "./test-kind.mts";
 
 let dir = "";
 
@@ -235,7 +236,7 @@ describe("readSessionStartRoster", () => {
 	});
 });
 
-describe("agreement with scripts/lib/hook-wiring.ts", () => {
+describe("agreement with scripts/lib/hook-wiring-testkit.ts", () => {
 	const persisting = (line: string) =>
 		line.includes("WFC_NOTIFY_PERSIST=1") && line.includes("--notify");
 
@@ -281,7 +282,7 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 			.filter(persisting)
 			.flatMap((line) => [...line.matchAll(WIRED_SCRIPT_RE)])
 			.map((m) => m[1] as string)
-			.filter((rel) => rel.startsWith("scripts/") && /\.(?:js|mts)$/.test(rel))
+			.filter((rel) => rel.startsWith("scripts/") && isNodePath(rel))
 			.filter((rel) => !rel.slice("scripts/".length).includes("/"))
 			.map((rel) => path.basename(rel, path.extname(rel)));
 

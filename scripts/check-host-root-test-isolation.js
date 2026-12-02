@@ -2,7 +2,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
-const { isJsTestFile } = require("./lib/test-kind.mts");
+const {
+	isNodePath,
+	isJsTestFile,
+	PROGRAM_EXT_SOURCE,
+} = require("./lib/test-kind.mts");
 
 const { runCheck, errMessage } = require("./lib/check.js");
 const { exemptHint, exemptMarker } = require("./lib/exempt-markers.js");
@@ -72,7 +76,7 @@ function relativeRequireTargets(
 	);
 	for (const m of text.matchAll(relRequire)) {
 		let target = path.join(path.dirname(rel), requiredGroup(m, 1, relRequire));
-		if (!/\.(?:js|mts)$/.test(target)) target += ".js";
+		if (!isNodePath(target)) target += ".js";
 		if (TRANSITIVITY_STOP.has(target)) continue;
 		targets.push(target);
 	}
@@ -123,7 +127,10 @@ function boundScripts(
 ) {
 	const bound = new Map();
 	const binding = /\b(?:const|let)\s+(\w+)\s*=\s*(?!\s)/g;
-	const pathLiteral = /[^;\n]*["']([\w./-]+\.(?:js|mts|sh))["']/y;
+	const pathLiteral = new RegExp(
+		String.raw`[^;\n]*["']([\w./-]+${PROGRAM_EXT_SOURCE})["']`,
+		"y",
+	);
 	for (const m of segmentTailMatches(source, binding, pathLiteral, ";\n")) {
 		const rel = scriptsRel(requiredGroup(m.tail, 1, pathLiteral));
 		if (isHostRooted(root, rel, cache)) {
@@ -152,7 +159,9 @@ function spawnedScripts(
 	const named = new Set();
 	const spawnCall =
 		/\b(?:spawnSync|spawn|execFileSync|execFile)\(\s*(?!\s)((?:[^,()]|\([^()]*\))*),\s*\[\s*([^,\]]*)/g;
-	const scriptLiteral = /"([\w./-]+\.(?:js|mts|sh))"/;
+	const scriptLiteral = new RegExp(
+		String.raw`"([\w./-]+${PROGRAM_EXT_SOURCE})"`,
+	);
 	for (const m of source.matchAll(spawnCall)) {
 		const interp = requiredGroup(m, 1, spawnCall).trim();
 		const first = requiredGroup(m, 2, spawnCall).trim();

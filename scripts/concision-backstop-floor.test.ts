@@ -21,7 +21,7 @@ import {
 	write,
 } from "./lib/concision-backstop-testkit";
 import { seenFrom } from "./lib/core-path-testkit";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process.js";
 import { docPath } from "./lib/script-path";

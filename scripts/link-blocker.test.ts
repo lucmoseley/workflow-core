@@ -3,19 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { store as arbiter } from "./lib/arbiter-testkit";
 import { readText } from "./lib/file-read.js";
 import { asRecorded, LINK_READ_FAKE, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcessAsync } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "link-blocker.js");
@@ -59,11 +51,7 @@ if (id && argv.includes(".id")) serveHandlerAnswer(buildJqLines(9000 + Number(id
 serveHandlerAnswer({ status: 1, stdout: "", stderr: "gh: no answer for " + joined + "\\n" });
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const stubGh = installGhStubServer(HANDLER);
 
 const run = (
 	args: string[],
@@ -90,7 +78,7 @@ const run = (
 			...process.env,
 			CLAUDE_PROJECT_DIR: dir,
 			GH_STUB_DIR: dir,
-			...stubGhScript(dir, server.script).env,
+			...stubGh(dir).env,
 			WFC_LINK_REPO: "o/r",
 			WFC_LINK_RETRIES: "2",
 			WFC_LINK_SLEEP: "0",

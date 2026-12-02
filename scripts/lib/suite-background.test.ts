@@ -328,6 +328,11 @@ describe("lib/suite-background.js", () => {
 		}
 	});
 
+	it("re-issues an operator inside a parameter expansion as typed (#6172)", () => {
+		const fix = `npm run test $${"{"}x//&/y}`;
+		expect(readFix(`${fix} &`)).toBe(fix);
+	});
+
 	it("reads a detacher word only where its strip removes it (#5893)", () => {
 		for (const command of [
 			"echo nohup; npm run test",

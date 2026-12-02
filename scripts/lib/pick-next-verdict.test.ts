@@ -6,6 +6,7 @@ import {
 	enrichAll,
 	kindSetsOf,
 	proseBlockedOf,
+	type RawIssue,
 	rankFrontier,
 	waitCell,
 } from "./pick-next-verdict.js";
@@ -581,14 +582,25 @@ describe("the waiting:external escalation", () => {
 
 describe("kindSetsOf", () => {
 	it("takes a map by its exact label and a spec by `kind:spec`, nothing near either", () => {
-		const buildIssue = (number: number, labels: string[]) =>
-			({ number, labels }) as { number: number; labels: string[] };
+		const buildIssue = (number: number, labels: string[]): RawIssue => ({
+			number,
+			state: "open",
+			title: `issue ${number}`,
+			url: `http://example/${number}`,
+			createdAt: daysAgo(30),
+			assignees: [],
+			labels,
+			body: "",
+			parent: null,
+			openSubIssues: 0,
+			repo: OWN,
+		});
 		const sets = kindSetsOf([
 			buildIssue(1, ["wayfinder:map"]),
 			buildIssue(2, ["wayfinder:mapped"]),
 			buildIssue(3, ["kind:spec"]),
 			buildIssue(4, []),
-		] as never);
+		]);
 		expect([...sets.mapNumbers]).toEqual([1]);
 		expect([...sets.specNumbers]).toEqual([3]);
 	});
