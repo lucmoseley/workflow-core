@@ -30,6 +30,7 @@ function readTouchedBy(root, rev, ceiling) {
 				"-r",
 				"-z",
 				"--root",
+				"--diff-merges=first-parent",
 				rev,
 			],
 			{

@@ -20,7 +20,7 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { FULL_SHA, commitSha } = require("./commit-sha.js");
 const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 
 class SelectionFailed extends Error {
 	/** @override */
@@ -43,7 +43,7 @@ function readCommittedEdges(root) {
 	/** @type {Record<string, string[]>} */
 	const out = {};
 	for (const [file, readers] of Object.entries(edges)) {
-		if (!Array.isArray(readers) || !readers.every((r) => typeof r === "string"))
+		if (!isStrings(readers))
 			throw new Error(
 				`${EDGES_FILE} gives ${file} readers that are not a list of paths`,
 			);

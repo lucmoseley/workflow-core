@@ -48,7 +48,7 @@ const {
 } = require("./lib/test-log.js");
 const inflight = require("./lib/test-inflight.js");
 const timings = require("./lib/test-file-timings.js");
-const { reportForFile } = require("./lib/run-cost-report.js");
+const { reportForVitestTimings } = require("./lib/run-cost-report.js");
 const {
 	SEAT_ENV,
 	armSeatSignals,
@@ -465,7 +465,7 @@ function vitestEnv({
 function readRunCostLines(root, file, err) {
 	if (!fs.existsSync(file)) return [];
 	try {
-		return reportForFile(root, file);
+		return reportForVitestTimings(root, file);
 	} finally {
 		timings.clear(file, err);
 	}
