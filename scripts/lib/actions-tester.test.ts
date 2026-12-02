@@ -513,9 +513,27 @@ it("pushes the ref again over a failed run whose only failed job is Suite passed
 	expect(await verdictOf(r)).toEqual({
 		kind: "unknown",
 		reason:
-			"run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+			"run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
 	});
 	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+});
+
+it("reads a run red only at Suite passed again after the ref is pushed again as a red at that job, never a repeated no verdict (#6416)", async () => {
+	const r = reads(
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
+		],
+		[...shards("success"), { name: "Suite passed", conclusion: "failure" }],
+	);
+	expect(await verdictOf(r)).toEqual({
+		kind: "red",
+		files: [],
+		run: 9,
+		jobs: ["Suite passed"],
+	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	expect(r.reran).toEqual([]);
 });
 
 it("reads a failed run whose job was cancelled as red, a hang being the code's (#4827)", async () => {
@@ -2031,7 +2049,7 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	const b = adopterOf(none);
 	expect(await b.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
 	expect(b.lines).toEqual([
-		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
 	]);
 });
 

@@ -122,7 +122,9 @@ const RUNNER_RERUNS = 2;
  * @typedef {AskVerdict | {kind: "pending", run: number|null}} RunVerdict
  * @typedef {RunVerdict
  *   | {kind: "runner", run: number, attempt: number, reason: string}
- *   | {kind: "jobless", run: number, reason: string}} SuiteRunVerdict
+ *   | {kind: "jobless", run: number, reason: string}
+ *   | {kind: "gate", run: number, reason: string, timed: Timed}}
+ *   SuiteRunVerdict
  * @typedef {{databaseId: number, displayTitle: string,
  *   conclusion: string|null}} NamedRun
  * @typedef {Pick<Reads, "jobsOf" | "failedLogOf" | "presentAt"> & {
@@ -208,19 +210,8 @@ function runVerdict(sha, on, after) {
 	}
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
-	if (
-		jobs.every(
-			(j) =>
-				j.name === SUITE_PASSED_JOB ||
-				j.conclusion === "success" ||
-				j.conclusion === "skipped",
-		)
-	)
-		return {
-			kind: "jobless",
-			run: id,
-			reason: `run ${id} failed listing no failed job, which judges no code`,
-		};
+	const unfailed = unfailedJobs(id, jobs, suiteStep);
+	if (unfailed !== null) return unfailed;
 	const failed = jobs.filter((j) => j.conclusion === "failure");
 	if (fallsBack && failed.length > 0 && !failed.some(hasStartedStep))
 		return {
@@ -236,6 +227,36 @@ function runVerdict(sha, on, after) {
 			reason: `run ${id}'s ${fault}, which judges no code`,
 		};
 	return judgeRed(sha, { id, jobs, failed }, on);
+}
+
+/**
+ * @param {number} id
+ * @param {readonly Job[]} jobs
+ * @param {string} suiteStep
+ * @returns {Extract<SuiteRunVerdict, {kind: "gate" | "jobless"}>|null}
+ */
+function unfailedJobs(id, jobs, suiteStep) {
+	const others = jobs.filter((j) => j.name !== SUITE_PASSED_JOB);
+	if (
+		!others.every(
+			(j) => j.conclusion === "success" || j.conclusion === "skipped",
+		)
+	)
+		return null;
+	return jobs.some(
+		(j) => j.name === SUITE_PASSED_JOB && j.conclusion === "failure",
+	)
+		? {
+				kind: "gate",
+				run: id,
+				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
+				timed: timing(jobs, suiteStep),
+			}
+		: {
+				kind: "jobless",
+				run: id,
+				reason: `run ${id} failed listing no failed job, which judges no code`,
+			};
 }
 
 /**
@@ -747,6 +768,19 @@ function settle(v) {
 const offActions = (reason) => ({ kind: "unknown", reason, offActions: true });
 
 /**
+ * #6416
+ * @param {Extract<SuiteRunVerdict, {kind: "gate"}>} v
+ * @returns {AskVerdict}
+ */
+const gateRed = ({ run, timed }) => ({
+	kind: "red",
+	files: [],
+	run,
+	jobs: [SUITE_PASSED_JOB],
+	timed,
+});
+
+/**
  * @param {string} sha
  * @param {number} after
  * @param {On} suite
@@ -765,9 +799,11 @@ async function suiteVerdict(
 		(err) => unreadable(suite.workflow, err),
 		suite,
 	);
-	if (v.kind === "jobless") {
+	if (v.kind === "jobless" || v.kind === "gate") {
 		if (repushed)
-			return offActions(`${v.reason}, after ${suite.branch} was pushed again`);
+			return v.kind === "gate"
+				? gateRed(v)
+				: offActions(`${v.reason}, after ${suite.branch} was pushed again`);
 		return repushedOverRunVerdict(sha, suite, { bound: v.run, why: v.reason });
 	}
 	if (v.kind !== "runner") return settle(v);
