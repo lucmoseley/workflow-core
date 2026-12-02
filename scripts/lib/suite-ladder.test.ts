@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture";
+import { okOf } from "./present-testkit";
 import { carrying } from "./proc-fake";
 import { writePsStub } from "./ps-stub";
 import {
@@ -164,12 +165,9 @@ describe("a running run's carried weight (#2931)", () => {
 				resolvedFiles: SUITE_LADDER_MEASURED_AT.files,
 				wholeSlot: true,
 			});
-			const read = readPsListing([
-				`21 ${bare}`,
-				`22 ${bare}`,
-				`23 ${bare} a.test.ts`,
-			]);
-			if (!read.ok) throw new Error(read.error);
+			const read = okOf(
+				readPsListing([`21 ${bare}`, `22 ${bare}`, `23 ${bare} a.test.ts`]),
+			);
 			expect(runningSuites(read.rows, undefined, readCarriedWeightOf)).toEqual({
 				total: 3,
 				watchers: 0,

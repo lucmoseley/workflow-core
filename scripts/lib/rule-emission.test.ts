@@ -856,7 +856,7 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 		const wired = new Set(
 			(settings.hooks?.PreToolUse ?? [])
 				.flatMap((entry) => entry.hooks ?? [])
-				.map((h) => buildHookCommandLine(h) as string)
+				.map((h) => buildHookCommandLine(h))
 				.flatMap((line) =>
 					line.includes(DISPATCH_ENTRY)
 						? [...rows.keys()]
