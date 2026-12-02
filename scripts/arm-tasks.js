@@ -10,7 +10,11 @@ const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
 const { caught } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
-const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
+const {
+	asObject,
+	objectOrThrow,
+	objectsOrThrow,
+} = require("./lib/json-shape.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
@@ -670,12 +674,12 @@ const FROZEN_FIELDS =
  * @returns {FrozenIssue & Record<string, unknown>}
  */
 function readFrozenIssue(n, before) {
-	const issue =
-		asObject(ghJson(["issue", "view", String(n), "--json", FROZEN_FIELDS])) ??
-		{};
+	const issue = objectOrThrow(
+		ghJson(["issue", "view", String(n), "--json", FROZEN_FIELDS]),
+		`#${n} read back`,
+		{ number: "number", body: "string" },
+	);
 	const { number, body } = issue;
-	if (typeof number !== "number" || typeof body !== "string")
-		throw new Error(`#${n} read back with no number or body`);
 	const cutoff = Date.parse(before);
 	return {
 		...issue,
