@@ -144,6 +144,14 @@ const labelsUrgent = (words, { parsed }) =>
 const labelsWaiting = (words, { parsed }) =>
 	labelEdits(words, parsed.spans).some((l) => l.startsWith("waiting:"));
 
+const JOB_DIR_WRITES = [
+	["issue", "comment"],
+	["issue", "create"],
+	["api"],
+	["issue", "edit"],
+	["issue", "close"],
+];
+
 /** @type {[string[], Predicate | null, string[]][]} */
 const TRIGGERS = [
 	[
@@ -167,11 +175,10 @@ const TRIGGERS = [
 	[["issue", "comment"], null, ["citation-number-first"]],
 	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
-	[["issue", "comment"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "create"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["api"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "edit"], jobDirPath, ["job-dir-path-unresolved"]],
-	[["issue", "close"], jobDirPath, ["job-dir-path-unresolved"]],
+	...JOB_DIR_WRITES.map(
+		/** @returns {[string[], Predicate, string[]]} */
+		(verb) => [verb, jobDirPath, ["job-dir-path-unresolved"]],
+	),
 	[["pr", "checks"], null, ["gh-cli-limits"]],
 	[[], readsCheckRuns, ["gh-cli-limits"]],
 	[["run", "list"], namesCommit, ["gh-cli-limits"]],
