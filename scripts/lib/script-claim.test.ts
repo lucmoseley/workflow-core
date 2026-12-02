@@ -28,26 +28,23 @@ describe("claimByArbiter", () => {
 		expect(
 			claimByArbiter("docs/x.md", { claimCmd, session: "s1", generator: true }),
 		).toEqual({
-			claimed: true,
-			held: false,
+			outcome: "claimed",
 			warning: "docs/x.md s1 --generator",
 		});
 	});
 
 	it("is claimed with no warning where the arbiter is silent", () => {
 		expect(claimByArbiter("docs/x.md", { claimCmd: stub("exit 0") })).toEqual({
-			claimed: true,
-			held: false,
+			outcome: "claimed",
 		});
 	});
 
 	it("says why on a refusal, from its output or its exit code", () => {
 		expect(
 			claimByArbiter("docs/x.md", { claimCmd: stub("echo held >&2; exit 1") }),
-		).toEqual({ claimed: false, held: false, why: "held" });
+		).toEqual({ outcome: "refused", why: "held" });
 		expect(claimByArbiter("docs/x.md", { claimCmd: stub("exit 4") })).toEqual({
-			claimed: false,
-			held: false,
+			outcome: "refused",
 			why: "the arbiter exited 4",
 		});
 	});
@@ -57,7 +54,7 @@ describe("claimByArbiter", () => {
 			claimByArbiter("docs/x.md", {
 				claimCmd: stub(`echo neighbour >&2; exit ${CLAIM_HELD_EXIT}`),
 			}),
-		).toEqual({ claimed: false, held: true, warning: "neighbour" });
+		).toEqual({ outcome: "held", warning: "neighbour" });
 	});
 
 	it("is not claimed where the arbiter outruns the timeout", () => {
@@ -65,7 +62,7 @@ describe("claimByArbiter", () => {
 			claimCmd: stub("sleep 5"),
 			timeoutMs: 100,
 		});
-		expect(r.claimed).toBe(false);
+		expect(r.outcome).toBe("refused");
 	});
 
 	it("releases with the subject, then --generator, and says why on a refusal", () => {
@@ -93,8 +90,8 @@ describe("claimByArbiter", () => {
 				buildArbiterCli(sb).cli(["claim", file, "claim-holder"]).status,
 			).toBe(0);
 			const r = claimByArbiter(file, { cwd: sb.repo });
-			expect(r.claimed).toBe(false);
-			expect(r.held && r.warning).toContain("claim-holder");
+			expect(r.outcome).toBe("held");
+			expect(r.outcome === "held" && r.warning).toContain("claim-holder");
 		});
 	});
 });

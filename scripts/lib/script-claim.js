@@ -3,7 +3,7 @@ const path = require("node:path");
 const { CLAIM_HELD_EXIT } = require("./arbiter-core.js");
 
 /**
- * @typedef {{ claimed: true, held: false, warning?: string } | { claimed: false, held: true, warning: string } | { claimed: false, held: false, why: string }} ClaimResult
+ * @typedef {{ outcome: "claimed", warning?: string } | { outcome: "held", warning: string } | { outcome: "refused", why: string }} ClaimResult
  */
 
 /**
@@ -60,13 +60,11 @@ function claimByArbiter(
 	});
 	if (r.status === 0) {
 		const warning = r.stderr?.trim();
-		return warning
-			? { claimed: true, held: false, warning }
-			: { claimed: true, held: false };
+		return warning ? { outcome: "claimed", warning } : { outcome: "claimed" };
 	}
 	if (r.status === CLAIM_HELD_EXIT)
-		return { claimed: false, held: true, warning: whyFailed(r) };
-	return { claimed: false, held: false, why: whyFailed(r) };
+		return { outcome: "held", warning: whyFailed(r) };
+	return { outcome: "refused", why: whyFailed(r) };
 }
 
 /**

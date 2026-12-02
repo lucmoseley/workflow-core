@@ -55,9 +55,9 @@ function parseCliArgs(argv, extraValueFlags = []) {
  */
 function claimDataFile(dataFile, { claimCmd, generator = false } = {}) {
 	const claim = claimByArbiter(dataFile, { claimCmd, generator });
-	if (!("why" in claim)) {
+	if (claim.outcome !== "refused") {
 		if (claim.warning) writeFd(2, `${claim.warning}\n`);
-		return { claimed: claim.claimed };
+		return { claimed: claim.outcome === "claimed" };
 	}
 	writeFd(
 		2,

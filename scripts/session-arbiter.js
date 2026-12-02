@@ -282,7 +282,7 @@ function cmdCheck(filePath, sessionId, { anchor, anchorLength, newIds } = {}) {
 	const { subjects, notes } = claimSubjects(file, anchor, anchorLength);
 
 	const me = store.identify(sessionId);
-	const { taken, held: allHeld, unknown, broken } = takeSet(subjects, me);
+	const { taken, contended, unknown, broken } = takeSet(subjects, me);
 	const primary = taken[0];
 	if (primary === undefined)
 		throw new Error(`takeSet took nothing of ${subjects.join(", ")}`);
@@ -290,7 +290,7 @@ function cmdCheck(filePath, sessionId, { anchor, anchorLength, newIds } = {}) {
 	notes.push(...broken);
 	const names = sessionNames(null);
 	notes.push(
-		...allHeld
+		...contended
 			.filter((c) => store.isWarned(c.rel))
 			.map((c) => buildContendedNotice(c.rel, c.lock, names)),
 	);
@@ -545,7 +545,7 @@ const isRealClaim = (verdict) =>
 
 /**
  * @typedef {{rel: string, verdict: string, lock: any}} Acquired
- * @typedef {{rels: string[], taken: Acquired[], held: Acquired[], unknown: Acquired[], broken: string[]}} TakenSet
+ * @typedef {{rels: string[], taken: Acquired[], contended: Acquired[], unknown: Acquired[], broken: string[]}} TakenSet
  * @param {string[]} rels
  * @param {Identity} me
  * @returns {TakenSet}
@@ -565,7 +565,7 @@ function takeSet(rels, me) {
 	return {
 		rels: order,
 		taken,
-		held: taken.filter((t) => t.verdict === "held"),
+		contended: taken.filter((t) => t.verdict === "held"),
 		unknown: taken.filter((t) => t.verdict === "unknown"),
 		broken,
 	};
@@ -576,15 +576,15 @@ function takeSet(rels, me) {
  * @param {string} uncheckedConsequence
  * @returns {number}
  */
-function reportClaimCli({ held, unknown }, uncheckedConsequence) {
+function reportClaimCli({ contended, unknown }, uncheckedConsequence) {
 	sayEach(
-		held.map(
+		contended.map(
 			(c) =>
 				`no claim recorded on ${c.rel} (exit ${CLAIM_HELD_EXIT}). ${buildContendedNotice(c.rel, c.lock)}`,
 		),
 	);
 	sayEach(unknown.map((t) => buildUncheckedLine(t.rel, uncheckedConsequence)));
-	return held.length > 0 ? CLAIM_HELD_EXIT : 0;
+	return contended.length > 0 ? CLAIM_HELD_EXIT : 0;
 }
 
 /** @param {string[]} filePaths @param {string} sessionId */
