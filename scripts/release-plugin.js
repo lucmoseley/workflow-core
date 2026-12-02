@@ -44,6 +44,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
+const { isMalformedAnswer } = require("./lib/outcome-error.js");
 const { isSameRepo } = require("./lib/issue-ref.mts");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 
@@ -454,16 +455,23 @@ function fileBumpIssues(repos, tag) {
 	 * @param {string} repo
 	 * @param {string[]} args
 	 * @param {(args: string[]) => T} run
+	 * @param {string[]} [readIfLanded]
 	 * @returns {T|null}
 	 */
-	const ghStep = (repo, args, run) => {
+	const ghStep = (repo, args, run, readIfLanded) => {
 		try {
 			return run(args);
 		} catch (err) {
+			const retry = `gh ${args.map(shellQuote).join(" ")}`;
+			const landed = readIfLanded !== undefined && isMalformedAnswer(err);
 			failed.push({
 				where: repo,
-				reason: parseErrLine(err),
-				retry: `gh ${args.map(shellQuote).join(" ")}`,
+				reason: landed
+					? `${parseErrLine(err)}; the write may have landed, and the steps after it were skipped`
+					: parseErrLine(err),
+				retry: landed
+					? `gh ${readIfLanded.map(shellQuote).join(" ")}; where it lists none once search has caught up, ${retry}`
+					: retry,
 			});
 			return null;
 		}
@@ -505,6 +513,7 @@ function fileBumpIssues(repos, tag) {
 			unstarted.length > 0
 				? ` It supersedes ${unstarted.map((i) => `#${i.number}`).join(", ")}: the walk runs their notes too.`
 				: "";
+		const title = `${BUMP_TITLE}${tag}`;
 		/** @type {{number: number, id: number}|null} */
 		const created = ghStep(
 			repo,
@@ -514,7 +523,7 @@ function fileBumpIssues(repos, tag) {
 				"POST",
 				`repos/${repo}/issues`,
 				"-f",
-				`title=${BUMP_TITLE}${tag}`,
+				`title=${title}`,
 				"-f",
 				`body=Migration note: ${MIGRATIONS_DIR}/${tag}.md in ${UPSTREAM_CODE_REPO}. Closed by the bump commit. After it, run the install commands and the accept that docs/agents/adopter-upgrade.md §The install is the session's names, each bare (#5230).${supersedes}`,
 				"-f",
@@ -525,6 +534,16 @@ function fileBumpIssues(repos, tag) {
 				`labels[]=${RELEASE_BUMP_LABEL}`,
 			],
 			(args) => parseCreatedIssue(ghJson(args)),
+			[
+				"issue",
+				"list",
+				"--repo",
+				repo,
+				"--label",
+				RELEASE_BUMP_LABEL,
+				"--search",
+				`"${title}" in:title`,
+			],
 		);
 		if (created === null) continue;
 		filed.push(repo);
@@ -540,7 +559,7 @@ function fileBumpIssues(repos, tag) {
 					"--duplicate-of",
 					String(created.number),
 					"--comment",
-					`Superseded by #${created.number}, ${BUMP_TITLE}${tag}: its walk runs this note too.`,
+					`Superseded by #${created.number}, ${title}: its walk runs this note too.`,
 				],
 				gh,
 			);
