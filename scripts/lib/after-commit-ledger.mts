@@ -190,50 +190,57 @@ function reapOne(file: string, log: (what: string) => void): string | null {
 	}
 }
 
-export function reapDead(
+function readLedgerFiles(
 	canonical: string,
-	sid: string,
 	log: (what: string) => void,
 ): string[] {
 	const dir = ledgerDir(canonical);
-	let names: string[];
 	try {
-		names = fs.readdirSync(dir);
+		return fs
+			.readdirSync(dir)
+			.filter((name) => !name.includes(TAKEN))
+			.map((name) => path.join(dir, name));
 	} catch (e) {
 		if (caught(e).code !== "ENOENT")
 			log(`the after-commit run ledgers went unread: ${caught(e).message}`);
 		return [];
 	}
+}
+
+const belongsTo = (file: string, sid: string): boolean =>
+	path.basename(file).startsWith(`${sid}.`);
+
+export function reapDead(
+	canonical: string,
+	sid: string,
+	log: (what: string) => void,
+): string[] {
 	const notices: string[] = [];
-	for (const name of names) {
-		if (name.includes(TAKEN)) continue;
-		const file = path.join(dir, name);
-		if (name.startsWith(`${sid}.`)) {
+	for (const file of readLedgerFiles(canonical, log)) {
+		if (belongsTo(file, sid)) {
 			const notice = reapOne(file, log);
 			if (notice) notices.push(notice);
-		} else if (name.startsWith(`${UNSESSIONED}.`)) reapOne(file, log);
+		} else if (belongsTo(file, UNSESSIONED)) reapOne(file, log);
 	}
 	return notices;
 }
 
-interface LiveRun {
+export interface LiveRun {
 	pid: number;
 	commit: string;
 }
 
 export function readOwnUnfinished(
-	cwd: string,
+	canonical: string,
 	sid: string,
 	row: string,
+	log: (what: string) => void,
 ): LiveRun[] {
-	const canonical = repoRoot(cwd);
-	if (!canonical) return [];
-	const dir = ledgerDir(canonical);
-	return orFallback(() => fs.readdirSync(dir), [] as string[])
-		.filter((name) => name.startsWith(`${sid}.`) && !name.includes(TAKEN))
-		.flatMap((name) => {
+	return readLedgerFiles(canonical, log)
+		.filter((file) => belongsTo(file, sid))
+		.flatMap((file) => {
 			const ledger = orFallback(
-				() => parseLedger(fs.readFileSync(path.join(dir, name), "utf8")),
+				() => parseLedger(fs.readFileSync(file, "utf8")),
 				null,
 			);
 			if (!ledger?.pid || !ledger.armed.includes(row) || ledger.ran.has(row))

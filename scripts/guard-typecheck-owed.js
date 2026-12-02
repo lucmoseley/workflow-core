@@ -10,11 +10,14 @@ const {
 	TYPECHECK_WAIT_MS,
 } = require("./lib/after-commit-notice-host.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
+const { repoRoot } = require("./lib/test-pass-marker.js");
 
 const RED_PREFIX = ".typecheck-owed-nagged-";
 const LIVE_PREFIX = ".typecheck-live-nagged-";
 // guess, #6270
 const POLL_MS = 500;
+// guess, #6270: how often the wait one-liner checks the run's pid
+const WAIT_CHECK_MS = 1000;
 const RESEND =
 	"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.";
 
@@ -27,10 +30,13 @@ function waitMs() {
 /**
  * @param {string} root
  * @param {string} sid
+ * @param {(what: string) => void} log
  */
-function waitOut(root, sid) {
+function waitOut(root, sid, log) {
+	const canonical = repoRoot(root);
+	if (!canonical) return [];
 	const until = Date.now() + waitMs();
-	const read = () => readOwnUnfinished(root, sid, TYPECHECK_ROW);
+	const read = () => readOwnUnfinished(canonical, sid, TYPECHECK_ROW, log);
 	let live = read();
 	while (live.length > 0 && Date.now() < until) {
 		sleepSync(POLL_MS);
@@ -40,11 +46,11 @@ function waitOut(root, sid) {
 }
 
 /**
- * @param {{pid: number, commit: string}} run
+ * @param {import("./lib/after-commit-ledger.mts").LiveRun} run
  * @returns {string}
  */
 function buildStillRunningReason({ pid, commit }) {
-	return `Your commit ${short(commit)}'s after-commit type-check is still running. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},1000)'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${RESEND}`;
+	return `Your commit ${short(commit)}'s after-commit type-check is still running. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},${WAIT_CHECK_MS})'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${RESEND}`;
 }
 
 /**
@@ -55,10 +61,10 @@ function judge({ sessionId: sid, root }) {
 	if (hookBlock.capSpent({ prefix: RED_PREFIX, sessionId: sid })) return;
 	const log = logger("guard-typecheck-owed.js", root);
 	let red = takeRed(root, sid, log);
-	/** @type {{pid: number, commit: string}[]} */
+	/** @type {import("./lib/after-commit-ledger.mts").LiveRun[]} */
 	let live = [];
 	if (!red) {
-		live = waitOut(root, sid);
+		live = waitOut(root, sid, log);
 		red = takeRed(root, sid, log);
 	}
 	if (red) {

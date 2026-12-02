@@ -35,8 +35,13 @@ const run = () =>
 
 const runners: ChildProcess[] = [];
 
+// guess, #6270: outlives the longest guard run a case allows
+const RUNNER_LIFE_S = (4 * HANG_TIMEOUT_MS) / 1000;
+
 const startRunner = (): number => {
-	const child = spawn("sh", ["-c", "sleep 60; :"], { stdio: "ignore" });
+	const child = spawn("sh", ["-c", `sleep ${RUNNER_LIFE_S}; :`], {
+		stdio: "ignore",
+	});
 	runners.push(child);
 	return child.pid ?? 0;
 };

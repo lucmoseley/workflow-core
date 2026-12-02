@@ -98,7 +98,7 @@ export function readStopGuardBlockWithin(
 export function spawnStopGuard(
 	guard: string,
 	run: StopRun,
-): Promise<StopBlock | null> & { exited: () => boolean } {
+): Promise<StopBlock | null> {
 	const { env, stdin } = stopGuardInput(run);
 	const child = keptSpawn("concurrent").spawn(process.execPath, [guard], {
 		cwd: run.worktree ?? run.dir,
@@ -106,20 +106,15 @@ export function spawnStopGuard(
 		stdio: ["pipe", "pipe", "inherit"],
 	});
 	let stdout = "";
-	let exited = false;
 	child.stdout.setEncoding("utf8");
 	child.stdout.on("data", (chunk: string) => {
 		stdout += chunk;
 	});
 	child.stdin.end(stdin);
-	const done = new Promise<StopBlock | null>((resolve, reject) => {
+	return new Promise<StopBlock | null>((resolve, reject) => {
 		child.on("error", reject);
-		child.on("close", (status) => {
-			exited = true;
-			resolve(parseBlock(status, stdout));
-		});
+		child.on("close", (status) => resolve(parseBlock(status, stdout)));
 	});
-	return Object.assign(done, { exited: () => exited });
 }
 
 export function readStopGuardReason(guard: string, run: StopRun): string {

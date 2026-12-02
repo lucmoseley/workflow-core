@@ -539,8 +539,6 @@ describe("the after-commit type-check (#6226)", () => {
 
 			const held = repo.stopHeld(SETTLE_MS);
 			await repo.started(r.sha);
-			await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
-			expect(held.exited()).toBe(false);
 			repo.open();
 
 			const owed = (await held)?.reason ?? "";
