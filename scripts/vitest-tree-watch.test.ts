@@ -62,7 +62,7 @@ describe("a run whose verdict nobody observed (mantahostels#1942)", () => {
 		FAIL_STORE,
 	);
 
-	it("records no red marker when the reporter never ran", () => {
+	it("records no red marker when the reporter never ran", async () => {
 		const lines = () => {
 			try {
 				return fs.readFileSync(failStore, "utf8").split("\n").length;
@@ -72,9 +72,74 @@ describe("a run whose verdict nobody observed (mantahostels#1942)", () => {
 		};
 
 		const before = lines();
-		expect(() => teardown()).not.toThrow();
-		expect(lines()).toBe(before);
+		return expect(teardown())
+			.resolves.toBeUndefined()
+			.then(() => {
+				expect(lines()).toBe(before);
+			});
 	});
+});
+
+describe("the forks workers' exit (#6357)", () => {
+	const attestation = { closure: ["a.test.ts"], changedPaths: [] };
+	afterEach(() => {
+		takeRunReport();
+		setup({ config: { root: process.cwd() } });
+	});
+
+	it("waits for the pool to close before it records the run", async () => {
+		let closed: () => void = () => undefined;
+		const close = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					closed = resolve;
+				}),
+		);
+		setup({ config: { root: process.cwd() }, vitest: { pool: { close } } });
+		fillRunReport({ attestation });
+
+		const done = teardown();
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(close).toHaveBeenCalledOnce();
+		expect(takeRunReport().attestation).toEqual(attestation);
+
+		fillRunReport({ attestation });
+		closed();
+		await done;
+		expect(takeRunReport().attestation).toBeNull();
+	});
+
+	function closingWith(close: unknown) {
+		setup({
+			config: { root: process.cwd() },
+			vitest: { pool: { close }, config: { teardownTimeout: 10 } },
+		});
+		fillRunReport({ attestation });
+		const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		return async () => {
+			await teardown();
+			const said = err.mock.calls.map(([chunk]) => String(chunk)).join("");
+			err.mockRestore();
+			return said;
+		};
+	}
+
+	it.each([
+		["rejects", () => Promise.reject(new Error("no pool")), /no pool/],
+		[
+			"never settles",
+			() => new Promise<void>(() => undefined),
+			/still closing after 5 ms/,
+		],
+		["is gone from vitest", undefined, /no pool\.close/],
+	])(
+		"still records the run, and says so, when the pool's close %s",
+		async (_, close, said) => {
+			const run = closingWith(close);
+			expect(await run()).toMatch(said);
+			expect(takeRunReport().attestation).toBeNull();
+		},
+	);
 });
 
 describe("a red run's timing (mantahostels#2182)", () => {
