@@ -1,0 +1,742 @@
+const {
+	carriesVar,
+	isBareSpan,
+	literal,
+	literalPlaces,
+	scanSentinels,
+	typedWord,
+} = require("./shell-words.js");
+const {
+	BASH_SPACE,
+	asWritten,
+	backgroundPlaces,
+	chainCommand,
+	joinPlaces,
+	operatorAfter,
+	parseCommand,
+	placeSegments,
+	reemit,
+	substitutionChains,
+	typedPlaces,
+	unwrap,
+	walkCommands,
+} = require("./shell-parse.js");
+const {
+	afterSlash,
+	suiteLaunchKind,
+	buildIsWrapperScript,
+	isSnapshotLaunch,
+} = require("./suite-launch.js");
+const { launchTestFileCount } = require("./suite-bounded.js");
+const { shellQuote } = require("./sh-quote.mts");
+const { noop } = require("./noop.js");
+const { endRun } = require("./trim-run.mts");
+const {
+	MOVED_RUN_WAIT,
+	SNAPSHOT_RUN_TIMEOUT_MS,
+	SUBAGENT_WAIT,
+	WAIT_SLOT,
+	withWait,
+} = require("./wait-text.js");
+
+/**
+ * @typedef {object} BackgroundPorts
+ * @property {() => string[]} runners
+ * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
+ * @typedef {import("./shell-parse.js").TextEdit} TextEdit
+ */
+
+const DISOWN_PREFIX = ["builtin", "command"];
+
+const LINE_BLANKS = " \t";
+
+/** @param {string} text @param {number} at */
+function pastBlanks(text, at) {
+	let end = at;
+	while (true) {
+		if (text.startsWith("\\\n", end)) end += 2;
+		else if (end < text.length && LINE_BLANKS.includes(text.charAt(end))) end++;
+		else return end;
+	}
+}
+
+/** @param {string} text @param {number} at */
+function beforeBlanks(text, at) {
+	let start = at;
+	while (start > 0 && LINE_BLANKS.includes(text.charAt(start - 1))) start--;
+	return start;
+}
+
+/**
+ * @param {string} text
+ * @param {{ from: number, to: number }} amp
+ * @param {TextEdit[]} drops
+ * @returns {TextEdit}
+ */
+function foregroundAmp(text, amp, drops) {
+	let at = pastBlanks(text, amp.to);
+	for (const drop of [...drops].sort((x, y) => x.from - y.from))
+		if (drop.from >= amp.to && drop.from <= at) at = pastBlanks(text, drop.to);
+	if (at < text.length && !";\n)`".includes(text.charAt(at)))
+		return { from: amp.from, to: amp.to, put: ";" };
+	const past = pastBlanks(text, amp.to);
+	const tail =
+		past >= text.length ||
+		text.charAt(past) === "\n" ||
+		drops.some((d) => d.from === past);
+	return {
+		from: beforeBlanks(text, amp.from),
+		to: tail ? past : amp.to,
+		put: "",
+	};
+}
+
+/**
+ * @param {number[]} typed
+ * @param {string} text
+ * @returns {TextEdit}
+ */
+function dropWord(typed, text) {
+	const [from] = typed;
+	const last = typed.at(-1);
+	if (from === undefined || last === undefined)
+		throw new Error("dropWord: a word with no typed characters");
+	return { from, to: pastBlanks(text, last + 1), put: "" };
+}
+
+/** @param {string} quote @param {string} body @param {string} untimed */
+function isQuoteFit(quote, body, untimed) {
+	const live = quote === "'" ? "'" : '"\\$`';
+	const had = [...body].filter((c) => live.includes(c));
+	let at = 0;
+	for (const c of untimed)
+		if (live.includes(c)) {
+			at = had.indexOf(c, at) + 1;
+			if (at === 0) return false;
+		}
+	return true;
+}
+
+/**
+ * @param {string} seg
+ * @param {[string[], string[]][]} swaps
+ */
+function swapWords(seg, swaps) {
+	const segWords = (seg.split("\n")[0] ?? "").split(/[ \t]+/).filter(Boolean);
+	/** @type {string[] | null} */
+	let kept = segWords;
+	for (const [drop, put] of swaps) kept = kept && swap(kept, drop, put);
+	if (kept === null) return null;
+	const lead = /^[ \t\n\v\f\r]*/.exec(seg)?.[0] ?? "";
+	const trail = endRun(seg, BASH_SPACE);
+	return lead + kept.join(" ") + trail;
+}
+
+/** @param {string[]} words @param {string[]} drop @param {string[]} put */
+function swap(words, drop, put) {
+	const at = words.findIndex((_, i) =>
+		drop.every((w, j) => words[i + j] === w),
+	);
+	return at < 0
+		? null
+		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
+}
+
+/** @param {boolean} snapshot */
+const fixOpener = (snapshot) =>
+	`Run instead, in the foreground with the Bash tool's \`timeout: ${snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000}\`: `;
+
+const DETACHED_TEXT = `This suite is DETACHED INSIDE THE SHELL — \`&\`, \`nohup\`, \`setsid\` or \`disown\` — so the call registers no job for the run and nothing will ever tell you it ended. \`run_in_background\` with a detachment does not help: the job is then the wrapper shell, which exits at once. An overrun is moved to the background and notifies: then ${WAIT_SLOT} A \`--full=<cause>\` or \`--queue\` run may overrun, so wrap it in \`scripts/bg-run.sh run <name>\` in the same call: a \`killed\` notification often lies, so before relaunching read \`scripts/bg-run.sh check <name>\`, which tells KILLED from DONE. If guard-suite-concurrency refuses the re-issue, no job exists: take its corrected command rather than reporting \`waiting:\`. Genuinely need the detachment? Prefix the command with \`WFC_SUITE_DETACH=1\`.`;
+
+const PARENT_OVERRUN = {
+	detached:
+		"end the turn with NO tool call — a notification arriving mid-call is almost never delivered.",
+	timed: "end the turn with NO tool call.",
+};
+
+const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none left, end the turn with NO tool call, or in a background job hold it on ${MOVED_RUN_WAIT}.`;
+
+const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it with no result and no pass/fail marker when the clock runs out — and the clock counts time spent waiting in the \`--queue\` too. The Bash tool's own timeout does not kill it: an overrun is moved to the background and notifies, and you ${WAIT_SLOT} If guard-suite-concurrency refuses the re-issue, take its corrected command. A run naming its own test files is not refused. Genuinely need the shell timeout? Prefix the command with \`WFC_SUITE_TIMEOUT=1\`.`;
+
+/**
+ * @typedef {object} Judged
+ * @property {string} segment
+ * @property {string[]} words
+ * @property {number[]} starts
+ * @property {string[]} leading
+ * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
+ * @property {number[]} members
+ * @property {number[] | null} textAt
+ * @typedef {{ members: number[], to: string }} Timed
+ * @typedef {{ run: import("./shell-words.js").Unwrapped, wordIndices: number[] }} ScriptRun
+ * @typedef {object} ScriptRead
+ * @property {import("./shell-words.js").Unwrapped} run
+ * @property {string[]} words
+ * @property {number[]} wordIndices
+ * @property {ReturnType<typeof literal>[]} literals
+ * @property {string} body
+ * @property {import("./shell-parse.js").Parsed} parsedBody
+ * @property {ReturnType<typeof findLaunches>} inner
+ */
+
+/**
+ * @param {import("./shell-parse.js").Parsed} parsed
+ * @param {Ctx} ctx
+ * @param {import("./suite-launch.js").LaunchPorts} launchPorts
+ */
+function findLaunches(parsed, ctx, launchPorts) {
+	const text = parsed.subject;
+	const { spans, chains } = substitutionChains(parsed);
+	const places = typedPlaces(parsed);
+	/** @param {string} w */
+	const typed = (w) => typedWord(w, spans);
+	let foundSuite = false;
+	let escaped = false;
+	let snapshot = true;
+	let detached = false;
+	/** @type {Timed[]} */
+	const timed = [];
+	/** @type {TextEdit[]} */
+	const drops = [];
+	/** @type {TextEdit[]} */
+	const disowns = [];
+	/** @type {Map<number, { from: number, to: number }>} */
+	const amps = new Map();
+	/**
+	 * @param {Judged} cmd
+	 * @param {number} at
+	 */
+	const typedAt = (cmd, at) => {
+		const word = cmd.words[at];
+		const start = cmd.starts[at];
+		if (word === undefined || start === undefined || !cmd.textAt) return null;
+		const from = asWritten(cmd.segment.slice(0, start), spans).length;
+		const length = asWritten(word, spans).length;
+		const found = cmd.textAt.slice(from, from + length);
+		return found.length === length ? found : null;
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
+	 */
+	const noteDetachers = (cmd, launches) => {
+		const [head] = cmd.members;
+		if (head === undefined)
+			throw new Error("noteDetachers: a command with no segment");
+		for (const amp of backgroundPlaces(parsed, head)) {
+			amps.set(amp.from, amp);
+			detached = true;
+		}
+		const detachers = launches.flatMap(({ run }) =>
+			run.typedWrappers.filter((took) =>
+				isDetacherWord(cmd.words[took[0] ?? -1], ["nohup", "setsid"]),
+			),
+		);
+		if (detachers.length > 0) detached = true;
+		for (const at of detachers.flat()) {
+			const word = typedAt(cmd, at);
+			if (word) drops.push(dropWord(word, text));
+			else
+				ctx.log(
+					`suite-background: the detacher \`${cmd.words[at]}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+				);
+		}
+	};
+	/** @param {Judged} cmd @param {number} segIdx */
+	const noteDisown = (cmd, segIdx) => {
+		const head = cmd.words.findIndex((w) => !DISOWN_PREFIX.includes(w));
+		if (!isDetacherWord(cmd.words[head], ["disown"])) return;
+		const first = typedAt(cmd, 0)?.[0];
+		const after = operatorAfter(text, places[segIdx]);
+		if (first === undefined || !after) return;
+		const edit =
+			after.op === "" || "\n)`".includes(after.op)
+				? { from: beforeBlanks(text, first), to: after.from, put: "" }
+				: { from: first, to: pastBlanks(text, after.to), put: "" };
+		const opened = /[({]\s*$/.test(text.slice(0, edit.from));
+		const closer = /^\s*([)}])/.exec(text.slice(edit.to))?.[1];
+		if (!opened || closer === undefined) disowns.push(edit);
+		else disowns.push({ ...edit, put: closer === "}" ? " :; " : " :" });
+	};
+	/**
+	 * @param {string[]} leading
+	 * @param {import("./shell-words.js").Unwrapped} run
+	 */
+	const noteLaunch = (leading, { words, wrapperWords }) => {
+		const launch = suiteLaunchKind(words.map(typed), launchPorts);
+		if (!launch) return null;
+		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
+		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
+		foundSuite = true;
+		return launch;
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {import("./suite-launch.js").Launch} launch
+	 */
+	const typedTimeouts = (
+		cmd,
+		{ words, wrapperWords, typedWrappers },
+		launch,
+	) => {
+		if (!isUnbounded(launch, words, spans)) return [];
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
+		return typedWrappers
+			.map((at) => at.map((i) => cmd.words[i] ?? ""))
+			.filter(([w = ""]) => isTimeoutWord(w));
+	};
+	/** @param {string} w */
+	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
+	/** @param {string | undefined} word @param {string[]} names */
+	const isDetacherWord = (word, names) =>
+		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRun} script
+	 * @returns {ScriptRead}
+	 */
+	const parseScriptBody = (cmd, { run, wordIndices }) => {
+		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
+		const literals = words.map((w) => literal(w, spans));
+		const body = literals.map((l) => l.text).join(" ");
+		const parsedBody = parseCommand(body);
+		const inner = findLaunches(parsedBody, ctx, launchPorts);
+		return { run, words, wordIndices, literals, body, parsedBody, inner };
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRead} script
+	 */
+	const noteScriptDetach = (
+		cmd,
+		{ wordIndices, words, literals, body, inner },
+	) => {
+		if (inner.escaped || !inner.detach.detached) return;
+		detached = true;
+		const bodyAt = scriptCharsAt(
+			wordIndices.map((at) => typedAt(cmd, at)),
+			words.map((w) => literalPlaces(w, spans).places),
+		);
+		const mapped = bodyAt && carryEdits(inner.detach.edits, bodyAt);
+		if (mapped) {
+			for (const drop of mapped) drops.push(drop);
+			return;
+		}
+		const fixed = reemit(body, inner.detach.edits);
+		const first = typedAt(cmd, wordIndices[0] ?? -1)?.[0];
+		const last = typedAt(cmd, wordIndices.at(-1) ?? -1)?.at(-1);
+		if (
+			fixed !== null &&
+			first !== undefined &&
+			last !== undefined &&
+			literals.every((l) => l.known)
+		) {
+			drops.push({ from: first, to: last + 1, put: shellQuote(fixed) });
+			return;
+		}
+		ctx.log(
+			"the detached script carries an expansion the re-issue cannot re-quote — it is re-issued as typed",
+		);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRead} script
+	 * @returns {string[] | null}
+	 */
+	const buildScriptFix = (
+		cmd,
+		{ run, words, literals, body, parsedBody, inner },
+	) => {
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
+			return null;
+		if (inner.timed.length === 0) return null;
+		const untimed = applyTimed(
+			{ text: body, parsed: parsedBody },
+			inner.timed,
+			ctx,
+		);
+		const inPlace = respanFix(words, spans, body, untimed);
+		if (inPlace) return [inPlace];
+		if (literals.every((l) => l.known)) return [shellQuote(untimed)];
+		ctx.log(
+			"the timed script carries an expansion the re-issue cannot re-quote — its launch is left unjudged",
+		);
+		return null;
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {[string[], string[]][]} swaps
+	 */
+	const noteTimed = (cmd, swaps) => {
+		const swapped = swapWords(cmd.segment, swaps);
+		if (swapped === null)
+			ctx.log(
+				"swapWords could not place the words — the deny re-issues them as typed",
+			);
+		timed.push({
+			members: cmd.members,
+			to: asWritten(swapped ?? cmd.segment, spans),
+		});
+	};
+	/** @param {Judged} cmd */
+	const judge = (cmd) => {
+		const [first, ...later] = cmd.runs();
+		/** @type {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} */
+		const launches = [];
+		for (const run of first.words.length === 0 ? later : [first, ...later]) {
+			const launch = noteLaunch(cmd.leading, run);
+			if (launch) launches.push({ run, launch });
+		}
+		if (launches.length > 0) noteDetachers(cmd, launches);
+		const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
+			(script) => parseScriptBody(cmd, script),
+		);
+		for (const script of scriptRuns) noteScriptDetach(cmd, script);
+		const swaps = timedSwaps(cmd, launches, scriptRuns);
+		if (swaps.length > 0) noteTimed(cmd, swaps);
+		judgeAfterSubstitution(cmd, first);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} launches
+	 * @param {ScriptRead[]} scriptRuns
+	 * @returns {[string[], string[]][]}
+	 */
+	const timedSwaps = (cmd, launches, scriptRuns) => {
+		const [timeouts = []] = launches
+			.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
+			.filter((t) => t.length > 0);
+		return [
+			...timeouts.map((t) => /** @type {[string[], string[]]} */ ([t, []])),
+			...scriptRuns.flatMap((script) => {
+				const put = buildScriptFix(cmd, script);
+				return put
+					? [/** @type {[string[], string[]]} */ ([script.words, put])]
+					: [];
+			}),
+		];
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {import("./shell-words.js").Unwrapped} first
+	 */
+	const judgeAfterSubstitution = (cmd, first) => {
+		const [named] = first.words;
+		const at = cmd.words.length - first.words.length;
+		if (named === undefined || cmd.words[at] !== named) return;
+		if (literal(named, spans).known) return;
+		const rest = cmd.words.slice(at + 1);
+		if (isTimedUnknownLaunch(cmd, first, rest)) {
+			ctx.log(
+				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
+			);
+			foundSuite = true;
+			snapshot = false;
+			noteDetachers(cmd, [{ run: first }]);
+			timed.push({
+				members: cmd.members,
+				to: asWritten(cmd.segment, spans),
+			});
+		}
+		judge({
+			...cmd,
+			words: rest,
+			starts: cmd.starts.slice(at + 1),
+			runs: () => unwrap(rest, spans),
+		});
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {string[]} rest
+	 */
+	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
+		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+		[[], ["npm"], ["node"]].some((head) => {
+			const words = [...head, ...rest];
+			const launch = suiteLaunchKind(words.map(typed), launchPorts);
+			return launch !== null && isUnbounded(launch, words, spans);
+		});
+	/** @type {Set<import("./shell-parse.js").SubstitutionChain>} */
+	const judged = new Set();
+	walkCommands(
+		parsed,
+		(walked) => {
+			const chain = chains.get(walked.segIdx);
+			if (chain === undefined) {
+				const cmd = {
+					...walked,
+					members: [walked.segIdx],
+					textAt: places[walked.segIdx]?.textAt ?? null,
+				};
+				noteDisown(cmd, walked.segIdx);
+				judge(cmd);
+				return;
+			}
+			if (judged.has(chain)) return;
+			judged.add(chain);
+			const cmd = chainCommand(chain, spans);
+			if (cmd)
+				judge({
+					...cmd,
+					members: chain.members,
+					textAt: joinPlaces(places, chain.members)?.textAt ?? null,
+				});
+		},
+		ctx,
+	);
+	const edits = detached
+		? [
+				...drops,
+				...disowns,
+				...[...amps.values()].map((amp) => foregroundAmp(text, amp, disowns)),
+			]
+		: [];
+	return {
+		foundSuite,
+		escaped,
+		snapshot,
+		timed,
+		detach: { detached, edits },
+	};
+}
+
+/**
+ * @param {(number[] | null)[]} wordsAt
+ * @param {(import("./shell-words.js").CharPlace | null)[][]} wordPlaces
+ * @returns {(number[] | null)[] | null}
+ */
+function scriptCharsAt(wordsAt, wordPlaces) {
+	/** @type {(number[] | null)[]} */
+	const chars = [];
+	for (const [j, at] of wordsAt.entries()) {
+		if (at === null) return null;
+		const prevEnd = wordsAt[j - 1]?.at(-1);
+		if (j > 0 && prevEnd !== undefined && at[0] !== undefined)
+			chars.push(
+				Array.from({ length: at[0] - prevEnd - 1 }, (_, k) => prevEnd + 1 + k),
+			);
+		const places = wordPlaces[j];
+		if (places === undefined)
+			throw new Error("scriptCharsAt: a word with no places");
+		for (const place of places)
+			chars.push(place && at.slice(place[0], place[1]));
+	}
+	return chars;
+}
+
+/**
+ * @param {number[] | null} c
+ * @returns {c is number[]}
+ */
+const isPlacedChar = (c) => c !== null && c.length > 0;
+
+/**
+ * @param {TextEdit[]} edits
+ * @param {(number[] | null)[]} bodyAt
+ * @returns {TextEdit[] | null}
+ */
+function carryEdits(edits, bodyAt) {
+	/** @type {TextEdit[]} */
+	const out = [];
+	for (const { from, to, put } of edits) {
+		const covered = bodyAt.slice(from, to).filter(isPlacedChar);
+		if (covered.length !== to - from) return null;
+		if (put !== "") {
+			const last = covered.at(-1)?.at(-1);
+			if (to - from !== 1 || last === undefined) return null;
+			out.push({ from: last, to: last + 1, put });
+			continue;
+		}
+		for (const run of runsOf(covered.flat())) out.push(run);
+	}
+	return out;
+}
+
+/**
+ * @param {number[]} typed
+ * @returns {TextEdit[]}
+ */
+function runsOf(typed) {
+	/** @type {TextEdit[]} */
+	const out = [];
+	for (const at of typed) {
+		const last = out.at(-1);
+		if (last && last.to === at) last.to = at + 1;
+		else out.push({ from: at, to: at + 1, put: "" });
+	}
+	return out;
+}
+
+/** @param {import("./shell-words.js").Unwrapped[]} runs @returns {ScriptRun[]} */
+function distinctScripts(runs) {
+	/** @type {Map<string, ScriptRun>} */
+	const byWords = new Map();
+	for (const run of runs) {
+		const { scriptWords } = run;
+		if (scriptWords === null) continue;
+		const key = scriptWords.join(" ");
+		if (!byWords.has(key)) byWords.set(key, { run, wordIndices: scriptWords });
+	}
+	return [...byWords.values()];
+}
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ * @returns {number | null}
+ */
+function soleQuotedSpanIndex(word, spans) {
+	let bare = "";
+	/** @type {number[]} */
+	const found = [];
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		bare += lit;
+		const span = idx === null ? undefined : spans[idx];
+		if (idx !== null && span !== undefined && !isBareSpan(span))
+			found.push(idx);
+		return { text: "", stepPast: true };
+	});
+	const [only, ...more] = found;
+	return bare === "" && rest === "" && more.length === 0
+		? (only ?? null)
+		: null;
+}
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @param {string} body
+ * @param {string} untimed
+ * @returns {string | null}
+ */
+function respanFix(words, spans, body, untimed) {
+	const [only, ...more] = words;
+	if (only === undefined || more.length > 0) return null;
+	const at = soleQuotedSpanIndex(only, spans);
+	const span = at === null ? undefined : spans[at];
+	if (span === undefined || span.slice(1) !== body) return null;
+	const quote = span.charAt(0);
+	return isQuoteFit(quote, body, untimed) ? quote + untimed + quote : null;
+}
+
+/**
+ * @param {{ text: string, parsed: import("./shell-parse.js").Parsed }} source
+ * @param {Timed[]} timed
+ * @param {Pick<Ctx, "log">} ctx
+ */
+function applyTimed({ text, parsed }, timed, ctx) {
+	const places = placeSegments(parsed, text);
+	/** @type {TextEdit[]} */
+	const edits = [];
+	let end = text.length;
+	for (const edit of timed
+		.map((t) => placedEdit(text, joinPlaces(places, t.members), t.to))
+		.sort((x, y) => (y?.from ?? -1) - (x?.from ?? -1))) {
+		if (edit === null || edit.to > end) {
+			ctx.log(
+				"a timed launch has no place of its own in the typed command — the deny re-issues it as typed",
+			);
+			continue;
+		}
+		edits.push(edit);
+		end = edit.from;
+	}
+	return reemit(text, edits) ?? text;
+}
+
+/**
+ * @param {string} command
+ * @param {Ctx} ctx
+ * @returns {import("./guard-entry.js").Decision | null}
+ */
+function decide(command, ctx) {
+	const parsed = parseCommand(command);
+	const launchPorts = {
+		runners: ctx.runners,
+		isWrapperScript: buildIsWrapperScript(ctx.tree, ctx.log),
+	};
+	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
+		parsed,
+		ctx,
+		launchPorts,
+	);
+	const detached = foundSuite && !escaped && detach.detached;
+	if (!detached && timed.length === 0) return null;
+
+	let fix = applyTimed({ text: command, parsed }, timed, ctx);
+	if (detached) {
+		const { edits } =
+			timed.length === 0
+				? detach
+				: findLaunches(parseCommand(fix), { ...ctx, log: noop }, launchPorts)
+						.detach;
+		const undetached = reemit(fix, edits);
+		if (undetached === null)
+			ctx.log(
+				"two detachment edits overlap — the deny re-issues the detachment as typed",
+			);
+		fix = undetached ?? fix;
+	}
+	if (fix.trim() === "") {
+		ctx.log(
+			"the re-issue came out empty — the deny re-issues the command as typed",
+		);
+		fix = command;
+	}
+	let reason = `${fixOpener(snapshot)}${fix}`;
+	if (snapshot && ctx.agent)
+		reason += `\nPast ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s the run moves to the background; then ${SUBAGENT_WAIT}`;
+	const subagentOverrun = snapshot
+		? "hold your turn on it as the line above says, never ending it."
+		: SUBAGENT_WAIT;
+	/** @param {keyof typeof PARENT_OVERRUN} kind */
+	const overrun = (kind) => {
+		if (ctx.agent) return subagentOverrun;
+		return snapshot ? PARENT_SNAPSHOT_OVERRUN : PARENT_OVERRUN[kind];
+	};
+	if (detached) reason += `\n${withWait(DETACHED_TEXT, overrun("detached"))}`;
+	if (timed.length > 0) reason += `\n${withWait(TIMED_TEXT, overrun("timed"))}`;
+	return { deny: ctx.corePaths(reason.replace(/\n$/, "")) };
+}
+
+/**
+ * @param {string} text
+ * @param {import("./shell-parse.js").Place | null} place
+ * @param {string} rewrite
+ * @returns {TextEdit | null}
+ */
+function placedEdit(text, place, rewrite) {
+	if (place === null) return null;
+	if (place.backtick && !rewrite.endsWith("$")) return null;
+	const put = place.backtick ? rewrite.slice(0, -1) : rewrite;
+	const { textAt } = place;
+	const typed = textAt.map((at) => text.charAt(at)).join("");
+	const shorter = Math.min(typed.length, put.length);
+	let head = 0;
+	while (head < shorter && typed[head] === put[head]) head++;
+	let tail = 0;
+	while (tail < shorter - head && typed.at(-1 - tail) === put.at(-1 - tail))
+		tail++;
+	return {
+		from: textAt[head] ?? place.to,
+		to: textAt[typed.length - tail] ?? place.to,
+		put: put.slice(head, put.length - tail),
+	};
+}
+
+/**
+ * @param {import("./suite-launch.js").Launch} launch
+ * @param {string[]} words
+ * @param {string[]} spans
+ */
+function isUnbounded(launch, words, spans) {
+	if (launch.kind !== "wrapper" && launch.kind !== "npm-vitest") return false;
+	return (
+		launchTestFileCount(launch, words, (w) => literal(w, spans).text) === null
+	);
+}
+
+module.exports = { field: "command", noun: "suite launch", decide };

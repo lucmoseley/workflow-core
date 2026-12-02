@@ -1,0 +1,135 @@
+---
+name: code-review
+---
+
+Review of the diff between `HEAD` and a fixed point the user supplies, on these axes:
+
+- **Standards**: does the code conform to this repo's documented coding standards?
+- **Spec**: does the code faithfully implement the originating issue / spec?
+- **Comments**: is each comment the diff adds a kind `${CLAUDE_PLUGIN_ROOT}/docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
+
+The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+
+The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+
+## Process
+
+### 1. Dispatch before the commit
+
+Once a change is complete, start the review before committing it.
+
+1. Pin the tree the first commit will carry: `t=$(node ${CLAUDE_PLUGIN_ROOT}/scripts/commit-paths.js --tree -- <every path this session wrote>)`.
+2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
+3. Run steps 3 and 4, then dispatch the axes as step 5 says, in the background, from one message.
+4. In the same turn, without waiting for the axes, run the test command, commit and land.
+5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
+6. Record the round: `node ${CLAUDE_PLUGIN_ROOT}/scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
+
+Skip this step where a commit touches a declared sensitive path. Its review finishes before the commit, as `rule:review-hold` says.
+
+### 2. Pin the fixed point
+
+Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
+
+Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+
+Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside the parallel sub-agents.
+
+### 3. Identify the spec source
+
+Look for the originating spec, in this order:
+
+1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
+2. A path the user passed as an argument.
+3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+
+### 4. Identify the standards sources
+
+Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
+
+On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
+
+- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
+- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation. Like any standard here, skip anything tooling already enforces.
+
+Each smell reads *what it is* → *how to fix*; match it against the diff:
+
+- **Mysterious Name**: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
+- **Duplicated Code**: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
+- **Feature Envy**: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
+- **Data Clumps**: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
+- **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
+- **Repeated Switches**: the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
+- **Shotgun Surgery**: one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
+- **Divergent Change**: one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
+- **Speculative Generality**: abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
+- **Message Chains**: long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
+- **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
+- **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
+
+### 5. Spawn the sub-agents in parallel
+
+**Every prompt carries an `Artefact:` line of its own**, on its own line, each
+suffixed with the first 8 characters of THIS session's own id — resolve it
+first (e.g. `echo $CLAUDE_CODE_SESSION_ID` via Bash) and interpolate the
+literal value yourself, since a sub-agent's `Write`/`Edit` expands no
+environment variable:
+`Artefact: .claude/tmp/review-standards-<sid8>.md`,
+`Artefact: .claude/tmp/review-spec-<sid8>.md` and
+`Artefact: .claude/tmp/review-comments-<sid8>.md`, with `<sid8>` replaced by
+those first 8 characters — a bare, unsuffixed filename collides with a
+concurrent session's own review (mantahostels#2220). Tell each sub-agent to
+append findings there as it makes them rather than holding them for its final
+report. Read-only reviewers are not exempt (mantahostels#766); `.claude/tmp/` is the repo's
+sanctioned gitignored scratch directory (mantahostels#2089), so appending to it edits
+nothing under review. Reviewing from a throwaway worktree? Hand the absolute
+path — a relative one resolves inside that worktree, out of the parent's sight.
+
+**Standards sub-agent prompt** should include:
+
+- The full diff command and commit list.
+- The list of standards-source files you found in step 4, **plus the smell baseline from step 4** pasted in full (the sub-agent has no other access to it).
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. And (c) whether the diff weakens a check, guard, assertion or error path: flag one bundled with unrelated work, or whose commit message names it on no `Weakens:` line. Leave the comments the diff adds to the Comments axis. Under 400 words." Where the Comments axis does not run, drop that sentence.
+
+**Spec sub-agent prompt** should include:
+
+- The diff command and commit list.
+- The path or fetched contents of the spec.
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+
+**Comments sub-agent prompt**, where that axis runs, should include:
+
+- The diff command and commit list.
+- `${CLAUDE_PLUGIN_ROOT}/docs/comment-kinds.md` pasted in full (the sub-agent has no other access to it).
+- The brief: "Judge every comment and doc comment the diff adds against the pasted keep-list — never one the diff only moves or leaves in place. Report each added comment that fits no kind, or has a kind's form but fails its keep-when test: quote it, name the kind it claims (or `none`), and say what replaces it — deletion, or the name, type, test, check or issue that carries it. Apply the tie rule: unsure means it goes. On a mixed comment, report the part that goes and the part that stays. Each finding is a hard violation. Then list each kept comment in one line with its kind. Under 400 words."
+
+If the spec is missing, skip the Spec sub-agent and note this in the final report.
+
+### 6. Aggregate
+
+Present the reports under `## Standards`, `## Spec` and, where it ran, `## Comments` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
+
+End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+### 7. Re-review
+
+A re-review is the session's call. When it runs:
+
+1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard.
+   - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding; where none did, dispatch the Standards axis alone.
+   - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD -- <every path this session wrote>`.
+2. **Brief each axis on its prior findings.** Paste the findings its axis raised in the previous round. Add to its brief: "Check that each prior finding is fixed. Report new breakage the fix diff brings in. Never repeat a finding already raised."
+3. **Dispatch** as step 5 says.
+4. **Record the round**: `node ${CLAUDE_PLUGIN_ROOT}/scripts/write-review-marker.js --base <start point> --findings <distinct findings across every round> --reviewed $(git rev-parse HEAD)`.
+
+Skip this step where a commit touches a declared sensitive path. Its re-review finishes before the commit and is recorded as `rule:review-hold` says.
+
+## Why separate axes
+
+A change can pass one axis and fail another:
+
+- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
+- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
+
+Reporting them separately stops one axis from masking another.

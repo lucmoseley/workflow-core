@@ -1,0 +1,1330 @@
+const { expansionReadings } = require("./if-clause.js");
+const { GIT_VALUED } = require("./git-options.js");
+const { decodeAnsiC } = require("./ansi-c.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
+
+const QUOTED = "\x01QSTR\x01";
+
+const SENTINEL_BYTE = "\x01";
+
+const SCOPE_MARK = "\x02";
+
+const AMP_HOLD = "\x03";
+
+const BAR_HOLD = "\x04";
+
+const OP_MARK = "\x05";
+
+const MARK_BYTES = [
+	SENTINEL_BYTE,
+	SCOPE_MARK,
+	AMP_HOLD,
+	BAR_HOLD,
+	OP_MARK,
+].join("");
+
+/** @param {string} text */
+const holdRedirectOps = (text) =>
+	text
+		.replace(/([<>])&/g, `$1${AMP_HOLD}`)
+		.replace(/&>/g, `${AMP_HOLD}>`)
+		.replace(/>\|/g, `>${BAR_HOLD}`);
+
+/** @param {string} text */
+const releaseRedirectOps = (text) =>
+	text.replaceAll(AMP_HOLD, "&").replaceAll(BAR_HOLD, "|");
+
+/** @param {string} recorded */
+const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
+
+/** @param {string} s */
+const hasExpansion = (s) => s.includes("$") || s.includes("`");
+
+/** @param {string} p @param {string} pwd */
+const absolute = (p, pwd) =>
+	p.startsWith("/") ? p : `${pwd}/${p.replace(/^\.\//, "")}`;
+
+/** @param {string} s */
+const isGlobPattern = (s) => /[*?[]/.test(s);
+
+/** @param {string} word */
+const shellExpands = (word) => word.startsWith("~") || isGlobPattern(word);
+
+/**
+ * @param {string} text
+ * @param {(lit: string, idx: number | null) => { text: string, stepPast: boolean }} onSpan
+ * @returns {{ out: string, rest: string }}
+ */
+function scanSentinels(text, onSpan) {
+	let s = text;
+	let out = "";
+	while (s.includes(QUOTED)) {
+		const at = s.indexOf(QUOTED);
+		const lit = s.slice(0, at);
+		s = s.slice(at + QUOTED.length);
+		const digits = beforeFirst(s, "\x01");
+		const r = onSpan(lit, /^[0-9]+$/.test(digits) ? Number(digits) : null);
+		if (r.stepPast && s.includes("\x01")) s = s.slice(s.indexOf("\x01") + 1);
+		out += r.text;
+	}
+	return { out, rest: s };
+}
+
+/** @param {string} s @param {string} sep */
+const beforeFirst = (s, sep) => {
+	const at = s.indexOf(sep);
+	return at < 0 ? s : s.slice(0, at);
+};
+
+const DOUBLE_ESCAPES = '$`"\\\n';
+
+/**
+ * Whether `c`, followed by `next`, is a backslash escaping it.
+ * @param {string} c
+ * @param {string} next
+ * @param {boolean} double whether inside a `"…"` span
+ */
+const isEscape = (c, next, double) =>
+	c === "\\" && next !== "" && (!double || DOUBLE_ESCAPES.includes(next));
+
+/** @typedef {[from: number, to: number]} CharPlace */
+
+/**
+ * @param {string} s
+ * @param {number} i
+ * @param {boolean} double
+ */
+function parseChar(s, i, double) {
+	const c = s.charAt(i);
+	const next = s.charAt(i + 1);
+	if (!isEscape(c, next, double)) return { kept: c, width: 1, plain: true };
+	return { kept: next === "\n" ? "" : next, width: 2, plain: false };
+}
+
+/** @param {string} s @param {boolean} double */
+function parseEscapes(s, double) {
+	let text = "";
+	let bare = "";
+	let at = -1;
+	/** @type {(CharPlace | null)[]} */
+	const places = [];
+	for (let i = 0; i < s.length; ) {
+		const { kept, width, plain } = parseChar(s, i, double);
+		if (plain && at < 0 && (kept === "$" || kept === "`")) at = text.length;
+		text += kept;
+		bare += plain && !double ? kept : "\0".repeat(kept.length);
+		if (kept) places.push([i, i + width]);
+		i += width;
+	}
+	return { text, at, bare, places };
+}
+
+/** @param {string} bare */
+function braceAt(bare) {
+	for (let i = 0; i < bare.length; i++)
+		if (
+			bare.charAt(i) === "{" &&
+			bare.charAt(i - 1) !== "$" &&
+			hasBraceSplit(bare, i)
+		)
+			return i;
+	return -1;
+}
+
+/** @param {string} bare @param {number} open */
+function hasBraceSplit(bare, open) {
+	let depth = 0;
+	let sep = false;
+	for (let j = open; j < bare.length; j++) {
+		const c = bare.charAt(j);
+		if (c === "{") depth++;
+		else if (c === "}" && depth === 1 && sep) return true;
+		else if (c === "}" && depth > 1) depth--;
+		else if (depth === 1 && (c === "," || bare.startsWith("..", j))) sep = true;
+	}
+	return false;
+}
+
+/** @param {string} lit @param {string} recorded */
+function decodeDollarQuote(lit, recorded) {
+	const dollar =
+		!isBareSpan(recorded) &&
+		endRun(parseEscapes(lit, false).bare, "$").length % 2 === 1;
+	if (!dollar) return { lit, recorded };
+	const span = recorded.slice(1);
+	return {
+		lit: lit.slice(0, -1),
+		recorded: recorded.charAt(0) === "'" ? `'${decodeAnsiC(span)}` : recorded,
+	};
+}
+
+/** @param {string} word @param {string[]} spans */
+function literal(word, spans) {
+	const { text, known, head } = parseLiteral(word, spans);
+	return { text, known, head };
+}
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ */
+function literalPlaces(word, spans) {
+	const { text, places } = parseLiteral(word, spans);
+	return { text, places };
+}
+
+/** @param {string} word @param {string[]} spans */
+function parseLiteral(word, spans) {
+	/** @type {string | null} */
+	let head = null;
+	let seen = "";
+	let bare = "";
+	let typed = 0;
+	/** @type {(CharPlace | null)[]} */
+	const places = [];
+	/** @param {string} text @param {string} bareText @param {(CharPlace | null)[]} at */
+	const append = (text, bareText, at) => {
+		seen += text;
+		bare += bareText;
+		for (const place of at) places.push(place);
+	};
+	/** @param {string} s @param {boolean} double */
+	const appendDecoded = (s, double) => {
+		const r = parseEscapes(s, double);
+		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
+		const base = typed;
+		append(
+			r.text,
+			r.bare,
+			r.places.map((p) => p && [p[0] + base, p[1] + base]),
+		);
+	};
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		const found = idx === null ? undefined : spans[idx];
+		if (found === undefined) {
+			appendDecoded(lit, false);
+			typed += lit.length;
+			head ??= seen;
+			return { text: "", stepPast: false };
+		}
+		const quote = decodeDollarQuote(lit, found);
+		appendDecoded(quote.lit, false);
+		typed += lit.length;
+		const { recorded } = quote;
+		const span = recorded.slice(1);
+		if (isBareSpan(recorded)) appendDecoded(recorded, false);
+		else if (recorded !== found)
+			append(
+				span,
+				"\0".repeat(span.length),
+				[...span].map(() => null),
+			);
+		else if (recorded.charAt(0) === "'")
+			append(
+				span,
+				"\0".repeat(span.length),
+				[...span].map((_, k) => [typed + 1 + k, typed + 2 + k]),
+			);
+		else {
+			typed += 1;
+			appendDecoded(span, true);
+			typed -= 1;
+		}
+		typed += found.length + (isBareSpan(found) ? 0 : 1);
+		return { text: "", stepPast: true };
+	});
+	appendDecoded(rest, false);
+	const brace = braceAt(bare);
+	// tsc narrows a closure-written variable to its assigned type, blind to the closures' writes: https://github.com/microsoft/TypeScript/issues/9998
+	const exprHead = /** @type {string | null} */ (head);
+	const braceFirst =
+		brace >= 0 && (exprHead === null || brace < exprHead.length);
+	const unknownHead = braceFirst ? seen.slice(0, brace) : exprHead;
+	return {
+		text: seen,
+		known: unknownHead === null,
+		head: unknownHead ?? seen,
+		places,
+	};
+}
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ * @returns {string}
+ */
+function typedWord(word, spans) {
+	if (!word.includes(QUOTED)) return word;
+	const lit = literal(word, spans);
+	return lit.known ? lit.text : word;
+}
+
+const ASSIGNMENT_RE = /^[A-Za-z_].*=/s;
+
+/** @param {string} w */
+const afterSlash = (w) => w.slice(w.lastIndexOf("/") + 1);
+
+/** @param {string} w */
+function commandName(w) {
+	const trimmed = trimEndRun(w, "/");
+	return trimmed === "" && w !== "" ? "/" : afterSlash(trimmed);
+}
+
+/** @param {string} w */
+const isGhCommand = (w) => commandName(w) === "gh";
+
+/**
+ * @typedef {"inline" | "script" | "stdin"} ProgramSource
+ * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
+ *   bundles: boolean, plus: boolean }} InterpreterFlags
+ */
+
+/** @type {InterpreterFlags} */
+const SHELL_FLAGS = {
+	program: { "-c": "inline", "-s": "stdin" },
+	valued: new Set(["-o", "-O", "--rcfile", "--init-file"]),
+	bundles: true,
+	plus: true,
+};
+
+/** @type {Record<string, InterpreterFlags>} */
+const INTERPRETER_FLAGS = {
+	node: {
+		program: {
+			"-e": "inline",
+			"--eval": "inline",
+			"-p": "inline",
+			"--print": "inline",
+			"-pe": "inline",
+		},
+		valued: new Set([
+			"-r",
+			"--require",
+			"--import",
+			"--loader",
+			"--experimental-loader",
+			"-C",
+			"--conditions",
+			"--input-type",
+			"--env-file",
+			"--title",
+		]),
+		bundles: false,
+		plus: false,
+	},
+	python: {
+		program: { "-c": "inline", "-m": "script" },
+		valued: new Set(["-W", "-X", "--check-hash-based-pycs"]),
+		bundles: true,
+		plus: false,
+	},
+	perl: {
+		program: { "-e": "inline", "-E": "inline" },
+		valued: new Set(),
+		bundles: false,
+		plus: false,
+	},
+	ruby: {
+		program: { "-e": "inline" },
+		valued: new Set(["-r", "-I", "-C"]),
+		bundles: false,
+		plus: false,
+	},
+	bash: SHELL_FLAGS,
+	sh: SHELL_FLAGS,
+	dash: SHELL_FLAGS,
+	zsh: SHELL_FLAGS,
+};
+
+const SHELLS = Object.keys(INTERPRETER_FLAGS).filter(
+	(name) => INTERPRETER_FLAGS[name] === SHELL_FLAGS,
+);
+
+/** @param {string} name */
+function interpreterFlags(name) {
+	if (/^python([0-9].*)?$/.test(name)) return INTERPRETER_FLAGS.python;
+	return INTERPRETER_FLAGS[name === "nodejs" ? "node" : name];
+}
+
+/**
+ * @param {InterpreterFlags} flags
+ * @param {string} word
+ * @returns {{ source: ProgramSource } | { takesNext: boolean }}
+ */
+function parseOption(flags, word) {
+	if (word === "-") return { source: "stdin" };
+	const names =
+		flags.bundles && !word.startsWith("--")
+			? [...word.slice(1)].map((c) => `-${c}`)
+			: [word.split("=")[0] ?? word];
+	for (const [at, name] of names.entries()) {
+		const source = flags.program[name];
+		if (source) return { source };
+		if (flags.valued.has(name))
+			return { takesNext: at === names.length - 1 && !word.includes("=") };
+	}
+	return { takesNext: false };
+}
+
+/**
+ * @param {string} interpreter
+ * @param {string[]} words
+ * @returns {{ source: ProgramSource, script?: string } | null}
+ */
+function programSource(interpreter, words) {
+	const flags = interpreterFlags(interpreter);
+	if (!flags) return null;
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		if (word === undefined) break;
+		if (word === "--") return scriptAt(words, i + 1);
+		if (!isOption(flags, word)) return { source: "script", script: word };
+		const option = parseOption(flags, word);
+		if ("source" in option) return { source: option.source };
+		if (option.takesNext) i++;
+	}
+	return { source: "stdin" };
+}
+
+/**
+ * @param {string} shell
+ * @param {string[]} words
+ * @returns {number | null}
+ */
+function shellStringAt(shell, words) {
+	if (!SHELLS.includes(shell)) return null;
+	const { at, inline } = shellOperandAt(words);
+	return inline && at < words.length ? at : null;
+}
+
+/**
+ * @param {string[]} words
+ * @returns {{ at: number, inline: boolean }}
+ */
+function shellOperandAt(words) {
+	let inline = false;
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "--") return { at: i + 1, inline };
+		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
+		const option = parseOption(SHELL_FLAGS, word);
+		if ("source" in option)
+			inline ||= [...word.slice(1)].some(
+				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
+			);
+		else i += option.takesNext ? 1 : 0;
+	}
+	return { at: words.length, inline };
+}
+
+/**
+ * @param {InterpreterFlags} flags
+ * @param {string} word
+ */
+const isOption = (flags, word) =>
+	word.startsWith("-") || (flags.plus && /^\+./.test(word));
+
+/**
+ * @param {string[]} words
+ * @param {number} at
+ */
+function scriptAt(words, at) {
+	const script = words[at];
+	return script === undefined
+		? { source: /** @type {const} */ ("stdin") }
+		: { source: /** @type {const} */ ("script"), script };
+}
+
+/**
+ * @typedef {object} WrapperGrammar
+ * @property {string} values
+ * @property {string[]} long
+ * @property {string} [chdir]
+ * @property {boolean} [splits]
+ * @property {number} positionals
+ * @property {"sh-string" | "flock-command"} [command]
+ */
+
+/**
+ * @param {string} values
+ * @param {string} flags
+ * @param {Partial<Pick<WrapperGrammar, "chdir" | "splits" | "positionals" | "command">>} [rest]
+ * @returns {WrapperGrammar}
+ */
+function buildGrammar(values, flags, rest = {}) {
+	const valued = values
+		.split(" ")
+		.filter((f) => f.startsWith("--"))
+		.map((f) => f.slice(2));
+	return {
+		values,
+		long: [...valued, ...flags.split(" ").filter(Boolean), "help", "version"],
+		positionals: 0,
+		...rest,
+	};
+}
+
+const WRAPPERS = new Map([
+	[
+		"env",
+		buildGrammar(
+			"-u -C -S --unset --chdir --split-string",
+			"ignore-environment null block-signal default-signal ignore-signal list-signal-handling debug",
+			{ chdir: "-C", splits: true },
+		),
+	],
+	[
+		"sudo",
+		buildGrammar(
+			"-C -c -D -g -h? -p -R -r -T -t -U -u --close-from --chdir --group --host --login-class --prompt --chroot --role --type --command-timeout --other-user --user",
+			"askpass background bell preserve-env edit set-home login remove-timestamp reset-timestamp list non-interactive preserve-groups stdin shell validate",
+			{ chdir: "-D" },
+		),
+	],
+	["nohup", buildGrammar("", "")],
+	["builtin", buildGrammar("", "")],
+	["exec", buildGrammar("-a", "")],
+	["command", buildGrammar("", "")],
+	["setsid", buildGrammar("", "ctty fork wait")],
+	[
+		"time",
+		buildGrammar("-f -o --format --output", "append portability quiet verbose"),
+	],
+	["stdbuf", buildGrammar("-i -o -e --input --output --error", "")],
+	["nice", buildGrammar("-n --adjustment", "")],
+	[
+		"ionice",
+		buildGrammar(
+			"-c -n -p -P -u --class --classdata --pid --pgid --uid",
+			"ignore",
+		),
+	],
+	[
+		"xargs",
+		buildGrammar(
+			"-a -d -E -e? -I -i? -L -l? -n -P -s --arg-file --delimiter --max-args --max-procs --process-slot-var --max-chars",
+			"null eof replace max-lines interactive open-tty no-run-if-empty verbose show-limits exit",
+		),
+	],
+	[
+		"timeout",
+		buildGrammar(
+			"-k -s --kill-after --signal",
+			"foreground preserve-status verbose",
+			{ positionals: 1 },
+		),
+	],
+	[
+		"flock",
+		buildGrammar(
+			"-w -E -c --timeout --wait --conflict-exit-code --command",
+			"shared exclusive unlock nonblock nb close no-fork verbose",
+			{ positionals: 1, command: "flock-command" },
+		),
+	],
+	["taskset", buildGrammar("", "all-tasks pid cpu-list", { positionals: 1 })],
+	[
+		"watch",
+		buildGrammar(
+			"-d? -n -q --interval --equexit",
+			"beep color no-color differences errexit chgexit precise no-rerun no-title no-wrap exec",
+			{ command: "sh-string" },
+		),
+	],
+]);
+
+/**
+ * @typedef {object} Unwrapped
+ * @property {string[]} words
+ * @property {string[]} wrapperWords
+ * @property {number[][]} typedWrappers
+ * @property {Chdir[]} chdirs
+ * @property {string[]} unread
+ * @property {boolean} watched
+ * @property {number[] | null} scriptWords
+ * @property {true} [envReset]
+ */
+
+/**
+ * @typedef {ChdirWord & Pick<import("./shell-dirs.js").Move,
+ *   "holds" | "afterFailed" | "chained" | "opensScope" | "depth" | "settles">} Chdir
+ */
+
+/**
+ * @typedef {object} ChdirWord
+ * @property {string} dir
+ * @property {boolean} read
+ * @property {Map<string, string | null>} [vars]
+ * @property {boolean} [envReset]
+ */
+
+/**
+ * @param {Pick<Unwrapped, "words" | "scriptWords">} run
+ * @param {string} segment
+ */
+const runText = (run, segment) =>
+	run.scriptWords === null ? segment : run.words.join(" ");
+
+/**
+ * @typedef {object} WrapperOption
+ * @property {FlagKind} kind
+ * @property {string} name
+ * @property {string} value
+ */
+
+/**
+ * @param {WrapperGrammar} wrapper
+ * @param {[string, string | undefined]} words
+ * @param {string[]} spans
+ */
+function scanWrapperFlag(wrapper, [flag, next], spans) {
+	/** @param {string} w */
+	const whole = (w) => literal(w, spans).known && !shellExpands(w);
+	/** @type {WrapperOption[]} */
+	const options = [];
+	const after = next === undefined ? undefined : literal(next, spans).text;
+	const taken = scanWord(literal(flag, spans).text, after, {
+		has: specHas(wrapper.values),
+		expandLong: (long) => wholeLongName(wrapper.long, long),
+		endsAtEndOfOptions: false,
+		emit: (kind, name, value) => options.push({ kind, name, value }),
+		ended: false,
+		stopped: false,
+	});
+	const read =
+		whole(flag) && (taken === 0 || (next !== undefined && whole(next)));
+	return { options, taken, read };
+}
+
+/** @param {string[]} long @param {string} flag */
+function wholeLongName(long, flag) {
+	const spelt = flag.slice(2);
+	if (long.includes(spelt)) return flag;
+	const [only, ...more] = long.filter((n) => n.startsWith(spelt));
+	return only !== undefined && more.length === 0 ? `--${only}` : flag;
+}
+
+const ENV_S_ESCAPES = new Map([
+	["f", "\f"],
+	["n", "\n"],
+	["r", "\r"],
+	["t", "\t"],
+	["v", "\v"],
+]);
+
+/** @param {string} s @returns {string[]} */
+function splitEnvString(s) {
+	/** @type {EnvSplit} */
+	const split = { words: [], word: null, quote: "" };
+	for (let i = 0; i < s.length; )
+		i += stepEnvChar(split, s.charAt(i), s.charAt(i + 1));
+	endEnvWord(split);
+	return split.words;
+}
+
+/**
+ * @typedef {object} EnvSplit
+ * @property {string[]} words
+ * @property {string | null} word
+ * @property {string} quote
+ */
+
+/** @param {EnvSplit} split */
+function endEnvWord(split) {
+	if (split.word !== null) split.words.push(split.word);
+	split.word = null;
+}
+
+/** @param {EnvSplit} split @param {string} text */
+function addToEnvWord(split, text) {
+	split.word = (split.word ?? "") + text;
+}
+
+/**
+ * @param {EnvSplit} split
+ * @param {string} c
+ * @param {string} next
+ * @returns {number}
+ */
+function stepEnvChar(split, c, next) {
+	if (split.quote === "'") return stepEnvSingleQuoted(split, c, next);
+	if (c === "\\" && next !== "") return stepEnvEscape(split, next);
+	if (split.quote === '"') {
+		if (c === '"') split.quote = "";
+		else addToEnvWord(split, c);
+	} else if (c === "'" || c === '"') {
+		split.quote = c;
+		addToEnvWord(split, "");
+	} else if (/\s/.test(c)) endEnvWord(split);
+	else if (c === "#" && split.word === null) return Number.POSITIVE_INFINITY;
+	else addToEnvWord(split, c);
+	return 1;
+}
+
+/** @param {EnvSplit} split @param {string} c @param {string} next */
+function stepEnvSingleQuoted(split, c, next) {
+	if (c === "\\" && (next === "'" || next === "\\")) {
+		addToEnvWord(split, next);
+		return 2;
+	}
+	if (c === "'") split.quote = "";
+	else addToEnvWord(split, c);
+	return 1;
+}
+
+/**
+ * The backslash escape of `next`, outside a single-quoted span.
+ * @param {EnvSplit} split accumulator: its fields are written
+ * @param {string} next
+ */
+function stepEnvEscape(split, next) {
+	const bare = split.quote === "";
+	if (next === "c" && bare) return Number.POSITIVE_INFINITY;
+	if (next === "_" && bare) endEnvWord(split);
+	else if (next === "_") addToEnvWord(split, " ");
+	else addToEnvWord(split, ENV_S_ESCAPES.get(next) ?? next);
+	return 2;
+}
+
+/**
+ * @param {string} name
+ * @param {string[]} leading
+ * @param {string[]} wrapperWords
+ */
+function carriesVar(name, leading, wrapperWords) {
+	return [...leading, ...wrapperWords].some(
+		(w) => w.startsWith(`${name}=`) && w.length > name.length + 1,
+	);
+}
+
+/**
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @param {(option: string, next: string | undefined) => void} [onOption]
+ */
+function stepGitOptions(ws, spans, onOption) {
+	/** @param {string | undefined} raw @returns {string | null} */
+	const optionAt = (raw) => {
+		if (raw === undefined) return null;
+		const { known, text } = literal(raw, spans);
+		if (known) return text.startsWith("-") ? text : null;
+		return raw.startsWith("-") ? raw : null;
+	};
+	let i = 1;
+	for (let w = optionAt(ws[i]); w !== null; w = optionAt(ws[i])) {
+		onOption?.(w, ws[i + 1]);
+		i += GIT_VALUED.has(w) ? 2 : 1;
+	}
+	return i;
+}
+
+/**
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @returns {{ sub: string, args: string[] } | null}
+ */
+function gitRunWords(ws, spans) {
+	const [cmd] = ws;
+	if (cmd === undefined || afterSlash(literal(cmd, spans).text) !== "git")
+		return null;
+	const i = stepGitOptions(ws, spans);
+	const sub = ws[i];
+	if (sub === undefined) return null;
+	return { sub: literal(sub, spans).text, args: ws.slice(i + 1) };
+}
+
+/** @param {string[]} ws @param {string[]} spans @returns {GhCall | null} */
+function dispatchingGhCall(ws, spans) {
+	const gh = ghCall(ws, spans);
+	return gh && !ws.slice(1).some((w) => isHelpWord(w, spans)) ? gh : null;
+}
+
+const WORD_BREAK = "\0";
+
+const GH_COMMANDS = new Set(
+	"alias api attestation auth browse cache co codespace completion config extension gist gpg-key issue label org pr project release repo ruleset run search secret ssh-key status variable workflow".split(
+		" ",
+	),
+);
+
+const PRESUMED_GROUPS = ["issue", "pr", "api"];
+
+/**
+ * workflow-core#5981, workflow-core#6006
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @param {(word: string) => string | null} settle
+ * @returns {GhCall[]}
+ */
+function possibleGhCalls(ws, spans, settle) {
+	const at = unreadWordAt(ws, spans);
+	if (at === null) return [];
+	if ("call" in at) return [at.call];
+	const { before, word, rest, presumed } = at;
+	const head = before.length > 0 ? before : ["gh"];
+	const settled = settle(word);
+	const fields = settled === null ? null : expandFields(settled);
+	if (fields) return callsAfter([[...before, ...fields]], rest, spans);
+	const guessed = guessedHeads(word, literal(word, spans).text);
+	const read = callsAfter(
+		[head, ...guessed.map((h) => [...before, ...h])],
+		rest,
+		spans,
+	);
+	const plain = dispatchingGhCall([...head, ...rest], spans);
+	const group = plain?.args[0];
+	if (!plain || (group && GH_COMMANDS.has(literal(group, spans).text)))
+		return read;
+	return [...read, ...presumedCalls(head, rest, spans, presumed)];
+}
+
+/**
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @returns {{ call: GhCall } | UnreadWord | null}
+ */
+function unreadWordAt(ws, spans) {
+	const gh = dispatchingGhCall(ws, spans);
+	if (gh) {
+		const [word, ...rest] = gh.args;
+		if (word === undefined || literal(word, spans).known) return { call: gh };
+		const before = ws.slice(0, ws.length - gh.args.length);
+		return { before, word, rest, presumed: "after-gh" };
+	}
+	const [word, ...rest] = ws;
+	if (word === undefined || literal(word, spans).known) return null;
+	return { before: [], word, rest, presumed: "write" };
+}
+
+/**
+ * @typedef {object} UnreadWord
+ * @property {string[]} before
+ * @property {string} word
+ * @property {string[]} rest
+ * @property {"write" | "after-gh"} presumed
+ */
+
+/**
+ * @param {string[][]} heads
+ * @param {string[]} rest
+ * @param {string[]} spans
+ * @returns {GhCall[]}
+ */
+function callsAfter(heads, rest, spans) {
+	const kept = new Map();
+	for (const head of heads) {
+		const words = head.filter((p) => p !== "");
+		kept.set(words.join(WORD_BREAK), words);
+	}
+	return [...kept.values()].flatMap(
+		(head) => dispatchingGhCall([...head, ...rest], spans) ?? [],
+	);
+}
+
+/**
+ * @param {string[]} head
+ * @param {string[]} rest
+ * @param {string[]} spans
+ * @param {UnreadWord["presumed"]} presumed
+ * @returns {GhCall[]}
+ */
+function presumedCalls(head, rest, spans, presumed) {
+	return PRESUMED_GROUPS.flatMap((group) => {
+		const call = dispatchingGhCall([...head, group, ...rest], spans);
+		if (call === null) return [];
+		/** @type {GhCall[]} */
+		const calls = [
+			{ ...call, presumed: "group" },
+			{ ...call, presumed },
+		];
+		return calls;
+	});
+}
+
+/** @param {string | null} settled */
+const oneField = (settled) =>
+	settled === null || settled.includes(WORD_BREAK) ? null : settled;
+
+/** @param {string | null} settled */
+const settledText = (settled) => settled?.replaceAll(WORD_BREAK, " ") ?? null;
+
+/** @param {string} settled @returns {string[] | null} */
+function expandFields(settled) {
+	/** @type {string[]} */
+	const out = [];
+	for (const field of settled.split(WORD_BREAK)) {
+		const words = braceWords(field);
+		if (words === null) return null;
+		out.push(...words);
+	}
+	return out;
+}
+
+/** @param {string} raw @param {string} text @returns {string[][]} */
+function guessedHeads(raw, text) {
+	return [raw, text].flatMap((t) => {
+		const read = expansionReadings(t, WORD_BREAK);
+		return [[read.empty], read.broken.split(WORD_BREAK), [read.fallback]];
+	});
+}
+
+// guess, workflow-core#6006: a gh call spells a few words; 64 bounds a runaway product
+const BRACE_WORDS_CAP = 64;
+
+/**
+ * workflow-core#5981, workflow-core#6006
+ * @param {string} text
+ * @returns {string[] | null}
+ */
+function braceWords(text) {
+	for (let open = text.indexOf("{"); open >= 0; ) {
+		const brace = braceList(text, open);
+		if (brace === "sequence") return null;
+		if (brace === null) {
+			open = text.indexOf("{", open + 1);
+			continue;
+		}
+		const tails = braceWords(text.slice(brace.close + 1));
+		const alts = brace.alts.map(braceWords);
+		if (tails === null || alts.some((a) => a === null)) return null;
+		const words = /** @type {string[][]} */ (alts)
+			.flat()
+			.flatMap((alt) => tails.map((t) => text.slice(0, open) + alt + t));
+		return words.length > BRACE_WORDS_CAP ? null : words;
+	}
+	return [text];
+}
+
+/**
+ * @param {string} text
+ * @param {number} open
+ * @returns {{ close: number, alts: string[] } | "sequence" | null}
+ */
+function braceList(text, open) {
+	/** @type {string[]} */
+	const alts = [];
+	let depth = 0;
+	let from = open + 1;
+	for (let i = from; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "{") depth++;
+		else if (c === "," && depth === 0) {
+			alts.push(text.slice(from, i));
+			from = i + 1;
+		} else if (c === "}" && depth-- === 0)
+			return classifyBrace(i, [...alts, text.slice(from, i)]);
+	}
+	return null;
+}
+
+/** @param {number} close @param {string[]} alts */
+const classifyBrace = (close, alts) => {
+	if (alts.length > 1) return { close, alts };
+	const body = alts[0] ?? "";
+	return body.includes("..") && !/[{}]/.test(body) ? "sequence" : null;
+};
+
+const SCOPE_OPEN = `${SCOPE_MARK}(`;
+const SCOPE_CLOSE = `${SCOPE_MARK})`;
+const GLUED_SUBSTITUTION = "{_}";
+
+/** @type {WeakMap<string[], Map<number, number>>} */
+const SCOPE_ENDS = new WeakMap();
+
+/** @param {string[]} segments */
+function matchScopes(segments) {
+	/** @type {Map<number, number>} */
+	const ends = new Map();
+	/** @type {number[]} */
+	const opens = [];
+	segments.forEach((s, i) => {
+		if (s === SCOPE_OPEN) opens.push(i);
+		const open = s === SCOPE_CLOSE ? opens.pop() : undefined;
+		if (open !== undefined) ends.set(open, i);
+	});
+	return ends;
+}
+
+/** @param {string[]} segments @param {number} open */
+function scopeEnd(segments, open) {
+	let ends = SCOPE_ENDS.get(segments);
+	if (ends === undefined) {
+		ends = matchScopes(segments);
+		SCOPE_ENDS.set(segments, ends);
+	}
+	return ends.get(open) ?? -1;
+}
+
+/** @param {string} text */
+const isGluedDollar = (text) =>
+	text.endsWith("$") && endRun(text.slice(0, -1), "\\").length % 2 === 0;
+
+/**
+ * workflow-core#5980
+ * @param {string[]} segments
+ * @param {number} at
+ */
+function gluedCommand(segments, at) {
+	let text = segments[at];
+	if (text === undefined || segments[at - 1] === SCOPE_CLOSE) return null;
+	let i = at;
+	while (isGluedDollar(text) && segments[i + 1] === SCOPE_OPEN) {
+		const close = scopeEnd(segments, i + 1);
+		const rest = segments[close + 1];
+		if (close < 0 || rest === undefined) break;
+		i = close + 1;
+		text = `${text}${GLUED_SUBSTITUTION}${rest}`;
+	}
+	return i === at ? null : text;
+}
+
+/** @param {string} w @param {string[]} spans */
+const isHelpWord = (w, spans) => {
+	const text = literal(w, spans).text;
+	return text === "--help" || text === "-h";
+};
+
+/** @param {string[]} ws @param {string[]} spans @returns {GhCall | null} */
+function ghCall(ws, spans) {
+	const [cmd, ...args] = ws;
+	if (cmd === undefined || !isGhCommand(literal(cmd, spans).text)) return null;
+	const gh = stepGhFlags(args, spans);
+	const own = args.slice(0, gh ? args.length - gh.args.length : 0);
+	const help = own.some(
+		(w, i) => isHelpWord(w, spans) && !isRepoFlag(own[i - 1], spans),
+	);
+	return help ? null : gh;
+}
+
+/** @param {string | undefined} w @param {string[]} spans */
+const isRepoFlag = (w, spans) => {
+	const text = w === undefined ? "" : literal(w, spans).text;
+	return text === "-R" || text === "--repo";
+};
+
+/** @typedef {{ text: string, known: boolean }} GhRepo */
+
+/**
+ * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "after-gh" }} GhCall
+ */
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @param {GhRepo | null} [repo]
+ * @returns {GhCall | null}
+ */
+function stepGhFlags(words, spans, repo = null) {
+	let args = words;
+	let r = repo;
+	for (let raw = args[0]; raw !== undefined; raw = args[0]) {
+		const f = literal(raw, spans);
+		if (!f.text.startsWith("-")) break;
+		let step = 1;
+		if (f.text === "-R" || f.text === "--repo") {
+			const value = args[1];
+			if (value === undefined) return null;
+			r = valueAfter(literal(value, spans), "");
+			step = 2;
+		} else if (f.text.startsWith("--repo=")) r = valueAfter(f, "--repo=");
+		else if (f.text.startsWith("-R")) r = valueAfter(f, "-R");
+		args = args.slice(step);
+	}
+	return { args, repo: r };
+}
+
+/** @param {GhRepo} read @param {string} prefix @returns {GhRepo | null} */
+function valueAfter({ text, known }, prefix) {
+	const value = text.slice(prefix.length);
+	return known && value === "" ? null : { text: value, known };
+}
+
+const NODE_VALUE_FLAGS = [
+	"-r",
+	"--require",
+	"--import",
+	"--loader",
+	"--experimental-loader",
+];
+
+/**
+ * @param {string[]} ws
+ * @param {string[]} spans
+ * @param {string} script
+ * @returns {string[] | null}
+ */
+function nodeScriptArgs(ws, spans, script) {
+	const [cmd] = ws;
+	if (cmd === undefined) return null;
+	const head = afterSlash(literal(cmd, spans).text);
+	if (head !== "node" && head !== "nodejs") return null;
+	let i = 1;
+	for (let w = ws[i]; w?.startsWith("-"); w = ws[i]) {
+		const step = NODE_VALUE_FLAGS.includes(w) ? 2 : 1;
+		if (i + step > ws.length) return null;
+		i += step;
+	}
+	const word = ws[i];
+	if (word === undefined) return null;
+	return afterSlash(literal(word, spans).text) === script
+		? ws.slice(i + 1)
+		: null;
+}
+
+/**
+ * @param {string[]} args
+ * @param {string[]} spans
+ * @returns {CommitPathsCall | null}
+ */
+function commitPathsParse(args, spans) {
+	/** @type {CommitPathsCall} */
+	const out = {
+		paths: [],
+		patch: "",
+		messageFlag: "",
+		message: "",
+		tree: false,
+	};
+	for (let i = 0, arg = args[0]; arg !== undefined; arg = args[++i]) {
+		const opt = literal(arg, spans).text;
+		if (opt === "--") return { ...out, paths: args.slice(i + 1) };
+		if (opt === "--tree") out.tree = true;
+		else if (takeCommitValue(out, opt, args[i + 1])) i++;
+		else return null;
+	}
+	return out;
+}
+
+/**
+ * @typedef {object} CommitPathsCall
+ * @property {string[]} paths
+ * @property {string} patch
+ * @property {string} messageFlag
+ * @property {string} message
+ * @property {boolean} tree
+ */
+
+/**
+ * @param {CommitPathsCall} out
+ * @param {string} opt
+ * @param {string | undefined} value
+ */
+function takeCommitValue(out, opt, value) {
+	if (value === undefined || !["-m", "-F", "--patch"].includes(opt))
+		return false;
+	if (opt === "--patch") {
+		if (out.patch) return false;
+		out.patch = value;
+		return true;
+	}
+	if (out.messageFlag) return false;
+	out.messageFlag = opt;
+	out.message = value;
+	return true;
+}
+
+const FIND_EXPRESSION_OPENERS = ["(", "\\(", "!", "\\!", ","];
+
+/** @param {string[]} words @param {string[]} spans @returns {string[]} */
+function findStarts(words, spans) {
+	const texts = words.map((w) => literal(w, spans).text);
+	const from = skipFindOptions(texts);
+	const end = texts.findIndex(
+		(w, i) =>
+			i >= from && (w.startsWith("-") || FIND_EXPRESSION_OPENERS.includes(w)),
+	);
+	return words.slice(from, end === -1 ? undefined : end);
+}
+
+/** @param {string[]} texts */
+function skipFindOptions(texts) {
+	let i = 0;
+	for (let w = texts[0]; w !== undefined; w = texts[++i]) {
+		if (w === "-D") {
+			if (i + 1 >= texts.length) return texts.length;
+			i++;
+		} else if (w === "--") return i + 1;
+		else if (!["-H", "-L", "-P"].includes(w) && !w.startsWith("-O")) break;
+	}
+	return i;
+}
+
+/** @typedef {"opt" | "flag" | "dangling" | "arg"} FlagKind */
+
+// workflow-core#4008
+/**
+ * @param {string} spec
+ * @param {string[]} words
+ * @param {(kind: FlagKind, name: string, value: string) => boolean | undefined | void} fn
+ * @param {(flag: string) => string} [gitLong]
+ */
+function scanFlags(spec, words, fn, gitLong) {
+	/** @type {ScanCtx} */
+	const ctx = {
+		has: specHas(spec),
+		expandLong: gitLong ?? ((flag) => flag),
+		endsAtEndOfOptions: gitLong !== undefined,
+		emit: (kind, name, value) => {
+			if (fn(kind, name, value) === false) ctx.stopped = true;
+		},
+		ended: false,
+		stopped: false,
+	};
+	for (let i = 0, w = words[0]; w !== undefined && !ctx.stopped; w = words[++i])
+		i += scanWord(w, words[i + 1], ctx);
+	return !ctx.stopped;
+}
+
+/**
+ * @param {string} spec
+ * @returns {(flag: string) => boolean}
+ */
+const specHas = (spec) => (flag) => ` ${spec} `.includes(` ${flag} `);
+
+/**
+ * @typedef {object} ScanCtx
+ * @property {(flag: string) => boolean} has
+ * @property {(flag: string) => string} expandLong
+ * @property {boolean} endsAtEndOfOptions
+ * @property {(kind: FlagKind, name: string, value: string) => void} emit
+ * @property {boolean} ended
+ * @property {boolean} stopped
+ */
+
+/**
+ * @param {string} tok
+ * @param {string | undefined} next
+ * @param {ScanCtx} ctx
+ * @returns {number}
+ */
+function scanWord(tok, next, ctx) {
+	const { emit } = ctx;
+	if (ctx.ended || !tok.startsWith("-")) emit("arg", "", tok);
+	else if (tok === "-") emit("flag", "-", "");
+	else if (
+		tok === "--" ||
+		(tok === "--end-of-options" && ctx.endsAtEndOfOptions)
+	) {
+		ctx.ended = true;
+		emit("flag", tok, "");
+	} else if (tok.startsWith("--")) return scanLong(tok, next, ctx);
+	else return scanShortRun(tok.slice(1), next, ctx);
+	return 0;
+}
+
+/**
+ * @param {string} tok
+ * @param {string | undefined} next
+ * @param {ScanCtx} ctx
+ * @returns {number}
+ */
+function scanLong(tok, next, { has, expandLong, emit }) {
+	const eq = tok.indexOf("=");
+	const name = expandLong(eq >= 0 ? tok.slice(0, eq) : tok);
+	if (eq >= 0) emit("opt", name, tok.slice(eq + 1));
+	else if (!has(name)) emit("flag", name, "");
+	else if (next === undefined) emit("dangling", name, "");
+	else {
+		emit("opt", name, next);
+		return 1;
+	}
+	return 0;
+}
+
+/**
+ * @param {string} run
+ * @param {string | undefined} next
+ * @param {ScanCtx} ctx
+ * @returns {number}
+ */
+function scanShortRun(run, next, ctx) {
+	for (let j = 0; j < run.length && !ctx.stopped; j++) {
+		const name = `-${run.charAt(j)}`;
+		if (ctx.has(`${name}?`) || ctx.has(name))
+			return scanValueLetter(name, run.slice(j + 1), next, ctx);
+		ctx.emit("flag", name, "");
+	}
+	return 0;
+}
+
+/**
+ * @param {string} name
+ * @param {string} val
+ * @param {string | undefined} next
+ * @param {ScanCtx} ctx
+ * @returns {number}
+ */
+function scanValueLetter(name, val, next, { has, emit }) {
+	if (has(`${name}?`)) {
+		if (val) emit("opt", name, val);
+		else emit("flag", name, "");
+	} else if (val) emit("opt", name, val.replace(/^=/, ""));
+	else if (next === undefined) emit("dangling", name, "");
+	else {
+		emit("opt", name, next);
+		return 1;
+	}
+	return 0;
+}
+
+// workflow-core#302
+/** @param {string} sub */
+function gitValueFlags(sub) {
+	switch (sub) {
+		case "merge":
+			return "-s -X -m -F -S? --strategy --strategy-option --message --file --cleanup --into-name";
+		case "rebase":
+			return "-s -X -x -C -S? -r? --strategy --strategy-option --onto --exec --whitespace --empty";
+		case "commit":
+			return "-m -c -C -F -t --message --author --date --file --template --reedit-message --reuse-message --fixup --squash --cleanup --trailer --pathspec-from-file";
+		default:
+			return "";
+	}
+}
+
+module.exports = {
+	gitRunWords,
+	WRAPPERS,
+	afterSlash,
+	scanWrapperFlag,
+	splitEnvString,
+	ASSIGNMENT_RE,
+	QUOTED,
+	SENTINEL_BYTE,
+	SCOPE_MARK,
+	OP_MARK,
+	MARK_BYTES,
+	holdRedirectOps,
+	releaseRedirectOps,
+	absolute,
+	hasExpansion,
+	isBareSpan,
+	isGlobPattern,
+	scanSentinels,
+	decodeDollarQuote,
+	literal,
+	literalPlaces,
+	runText,
+	carriesVar,
+	commandName,
+	typedWord,
+	isGhCommand,
+	programSource,
+	shellStringAt,
+	SHELLS,
+	stepGitOptions,
+	ghCall,
+	dispatchingGhCall,
+	possibleGhCalls,
+	oneField,
+	settledText,
+	WORD_BREAK,
+	gluedCommand,
+	stepGhFlags,
+	valueAfter,
+	commitPathsParse,
+	nodeScriptArgs,
+	findStarts,
+	scanFlags,
+	gitValueFlags,
+};

@@ -1,0 +1,250 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
+import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
+import type {
+	HookIo,
+	ProgramResult,
+	Programs,
+	RunIo,
+} from "./post-commit-steps.js";
+import {
+	buildRunIo,
+	newSharedFaultsRow,
+	PROGRAM_FILES,
+	PROGRAMS,
+	touchedByRow,
+} from "./post-commit-steps.js";
+import { armed } from "./precommit-arm.js";
+import type { Row, StagedEntry } from "./precommit-dispatch.js";
+import { dispatch } from "./precommit-dispatch.js";
+import { coreRoot } from "./script-path.js";
+import { fromEnv } from "./session-id.js";
+import { statusSignal } from "./signal-status.js";
+import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
+import { readDeclaredCommand } from "./workflow-core-config.js";
+
+type AfterIo = RunIo & { committedTree: () => string };
+
+type AfterResult = ProgramResult & { stopped?: true };
+
+type AfterRow = Row & {
+	script: string;
+	run: (io: AfterIo, programs: Programs) => AfterResult | Promise<AfterResult>;
+};
+
+const SILENT: ProgramResult = Object.freeze({
+	exit: 0,
+	stdout: "",
+	stderr: "",
+});
+
+function spawnIn(
+	file: string,
+	args: string[],
+	cwd: string,
+	env: NodeJS.ProcessEnv,
+): AfterResult {
+	const r = spawnSync(file, args, {
+		cwd,
+		env: scrubbedGitEnv(env),
+		stdio: ["ignore", "pipe", "pipe"],
+		encoding: "utf8",
+		maxBuffer: CHILD_MAX_BUFFER,
+	});
+	if (r.error) throw r.error;
+	if (r.signal !== null || (r.status !== null && statusSignal(r.status)))
+		return { ...SILENT, stopped: true };
+	return { exit: r.status ?? 2, stdout: r.stdout, stderr: r.stderr };
+}
+
+function typecheckRow(io: AfterIo): AfterResult {
+	const command = readDeclaredCommand("typecheck", { root: io.cwd });
+	if (!command) return SILENT;
+	const r = spawnIn(
+		"sh",
+		["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
+		io.committedTree(),
+		io.env,
+	);
+	if (r.exit === 0) return r;
+	if (r.exit === SUITE_NOT_RUN_EXIT)
+		return {
+			exit: 0,
+			stdout: "",
+			stderr: `after-commit: \`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
+		};
+	const sid = fromEnv(io.env);
+	if (sid) {
+		recordRed(io.cwd, sid, { command, output: r.stdout });
+		return SILENT;
+	}
+	return {
+		exit: 0,
+		stdout: "",
+		stderr: `after-commit: \`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
+	};
+}
+
+const checkerRow = (
+	id: string,
+	script: string,
+	at: (io: AfterIo) => { args: string[]; cwd: string },
+): AfterRow => ({
+	id,
+	script,
+	arm: { always: true },
+	policy: "warn",
+	quietPass: true,
+	run: (io) => {
+		const { args, cwd } = at(io);
+		return spawnIn(
+			process.execPath,
+			[path.join(coreRoot(io.env), script), ...args],
+			cwd,
+			io.env,
+		);
+	},
+});
+
+function touchedByCommitted(script: string): AfterRow["run"] {
+	const row = touchedByRow(script);
+	return (io, programs) =>
+		row({ ...io, readTopLevel: io.committedTree }, programs);
+}
+
+function parentOf(io: AfterIo): string {
+	const r = spawnGitSync(
+		["rev-parse", "--verify", "-q", `${io.readCommitted()}^`],
+		{ cwd: io.cwd, env: io.env, encoding: "utf8" },
+	);
+	return r.status === 0 ? String(r.stdout).trim() : EMPTY_TREE;
+}
+
+const AFTER_ROWS: AfterRow[] = [
+	{
+		id: "new-shared-faults",
+		script: `scripts/${PROGRAM_FILES.newSharedFaults}`,
+		arm: { always: true },
+		policy: "warn",
+		run: newSharedFaultsRow,
+	},
+	{
+		id: "instruction-surface",
+		script: `scripts/${PROGRAM_FILES.instructionSurface}`,
+		arm: { always: true },
+		policy: "warn",
+		run: touchedByCommitted(PROGRAM_FILES.instructionSurface),
+	},
+	{
+		id: "guard-registry",
+		script: `scripts/${PROGRAM_FILES.guardRegistry}`,
+		arm: { always: true },
+		policy: "warn",
+		run: touchedByCommitted(PROGRAM_FILES.guardRegistry),
+	},
+	{
+		id: TYPECHECK_ROW,
+		script: "scripts/lib/after-commit-rows.mts",
+		arm: { pattern: /\.(js|ts|tsx|mts)$|^tsconfig\.json$/ },
+		policy: "warn",
+		run: typecheckRow,
+	},
+	checkerRow(
+		"user-settings-drift",
+		"scripts/check-user-settings-drift.js",
+		(io) => ({
+			args: ["--warn"],
+			cwd: io.cwd,
+		}),
+	),
+	checkerRow("code-standards", "scripts/check-code-standards.js", (io) => ({
+		args: ["--touching", parentOf(io), "--warn"],
+		cwd: io.committedTree(),
+	})),
+];
+
+function readCommitPaths(io: HookIo, commit: string): StagedEntry[] {
+	const r = spawnGitSync(
+		[
+			"diff-tree",
+			"--no-commit-id",
+			"--name-status",
+			"--no-renames",
+			"-r",
+			"--root",
+			"-z",
+			commit,
+		],
+		{ cwd: io.cwd, env: io.env, encoding: "utf8" },
+	);
+	if (r.status !== 0 || r.error)
+		throw new Error("could not read the commit's paths from git");
+	const fields = String(r.stdout).split("\0").slice(0, -1);
+	const entries: StagedEntry[] = [];
+	for (let i = 0; i + 1 < fields.length; i += 2)
+		entries.push({ status: String(fields[i]), path: String(fields[i + 1]) });
+	return entries;
+}
+
+const existsIn =
+	(io: HookIo) =>
+	(rel: string): boolean =>
+		fs.existsSync(path.join(io.cwd, rel));
+
+export function armedRows(io: HookIo, commit: string): AfterRow[] {
+	const paths = readCommitPaths(io, commit);
+	return AFTER_ROWS.filter((row) => armed(row.arm, paths, [], existsIn(io)));
+}
+
+export const rowsNamed = (ids: string[]): AfterRow[] =>
+	AFTER_ROWS.filter((row) => ids.includes(row.id));
+
+export function runAfterCommit(
+	io: HookIo,
+	{
+		commit,
+		write,
+		interrupted,
+		committedTree,
+		rows,
+		programs = PROGRAMS,
+		ran,
+		stopped,
+	}: {
+		commit: string;
+		write: (fd: number, text: string) => void;
+		interrupted: () => Promise<number | null>;
+		committedTree: () => string;
+		rows: AfterRow[];
+		programs?: Programs;
+		ran: (id: string) => void;
+		stopped: (id: string) => void;
+	},
+): Promise<number> {
+	const run: AfterIo = {
+		...buildRunIo(io),
+		readCommitted: () => commit,
+		committedTree,
+	};
+	return dispatch({
+		rows,
+		gates: "all",
+		voice: { hook: "after-commit", noun: "step" },
+		ports: {
+			staged: () => readCommitPaths(io, commit),
+			computed: () => [],
+			exists: existsIn(io),
+			load: (row) => async () => {
+				const result = await row.run(run, programs);
+				if (result.stopped) stopped(row.id);
+				else ran(row.id);
+				return result;
+			},
+			write,
+			interrupted,
+		},
+	});
+}
