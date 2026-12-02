@@ -789,20 +789,22 @@ describe("walkCommands", () => {
 		[
 			"a git line in its body",
 			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
-			["cat", "git"],
+			["cat", "git", "echo"],
 		],
 		[
 			"a git command after it",
 			'echo "$(cat <<EOF\nhi\nEOF\n)" && git x',
-			["cat", "git"],
+			["cat", "echo", "git"],
 		],
-		["a git line in its heredoc", 'echo "$(cat <<EOF\ngit y\nEOF\n)"', ["cat"]],
+		[
+			"a git line in its heredoc",
+			'echo "$(cat <<EOF\ngit y\nEOF\n)"',
+			["cat", "echo"],
+		],
 	])(
 		"lifts a quoted $(…) holding a heredoc and %s whole (#6433)",
-		(_name, command, runs) => {
-			const heads = walkMap(command, (c) => c.words[0] ?? "");
-			expect(heads.filter((h) => h !== "echo")).toEqual(runs);
-			expect(heads).toContain("echo");
+		(_name, command, heads) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual(heads);
 		},
 	);
 
