@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	asidePid,
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 } from "./atomic-write.js";
 
@@ -88,6 +89,21 @@ describe("createFileExclusive", () => {
 		);
 		expect(fs.readFileSync(file, "utf8")).toBe("old\n");
 		expect(fs.readdirSync(dir)).toEqual(["record.json"]);
+	});
+});
+
+describe("sweepDeadAsides", () => {
+	it("removes a dead writer's aside file, keeping a live writer's, a directory and the target", () => {
+		const dead = `${file}.99999999.0a1b2c3d.tmp`;
+		const live = `${file}.${process.pid}.0a1b2c3d.tmp`;
+		const deadDir = `${file}.99999998.0a1b2c3d.tmp`;
+		fs.writeFileSync(dead, "x");
+		fs.writeFileSync(live, "x");
+		fs.mkdirSync(deadDir);
+		sweepDeadAsides(dir);
+		expect(fs.readdirSync(dir).sort()).toEqual(
+			[path.basename(deadDir), path.basename(live), "record.json"].sort(),
+		);
 	});
 });
 

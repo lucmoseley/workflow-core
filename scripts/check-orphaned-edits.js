@@ -33,10 +33,10 @@ const {
 	readWorktreeEdits,
 	readWorktreeFiling,
 	stateTag,
-	sweepDeadAsides,
 } = require("./lib/orphan-filings.js");
 const {
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 } = require("./lib/atomic-write.js");
 const { findFiledLine } = require("./lib/filed-line.js");
@@ -706,8 +706,9 @@ async function whyNotFiledNow(f, root) {
  * @returns {Promise<{filings: number, orphans: Orphan[]}>}
  */
 async function fileOrphans(filings, { root, now }) {
+	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
+	if (common) sweepDeadAsides(path.join(common, FILED_DIR));
 	const dir = filings.length > 0 ? filedDir(root) : null;
-	if (dir !== null) sweepDeadAsides(dir);
 	let ran = 0;
 	/** @type {Orphan[]} */
 	const triaged = [];

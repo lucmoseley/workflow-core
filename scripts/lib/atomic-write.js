@@ -1,8 +1,11 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
-const { escapeRe } = require("./regex-group.mts");
+const { pidAlive } = require("./arbiter-proc.js");
+const { ignoreFailure, orFallback } = require("./caught.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+
+const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
 
 /**
  * @typedef {object} AtomicWriteOptions
@@ -28,7 +31,7 @@ function asidePath(file, pid, tag) {
  */
 function asidePid(base, name) {
 	const escaped = escapeRe(base);
-	const m = name.match(new RegExp(`^${escaped}\\.(\\d+)\\.[0-9a-f]{8}\\.tmp$`));
+	const m = name.match(new RegExp(`^${escaped}${ASIDE_TAIL.source}`));
 	return m ? Number(m[1]) : null;
 }
 
@@ -103,10 +106,27 @@ function createFileExclusive(file, data) {
 	}
 }
 
+/** @param {string} dir */
+function sweepDeadAsides(dir) {
+	const names = orFallback(
+		() => fs.readdirSync(dir),
+		/** @type {string[]} */ ([]),
+	);
+	for (const name of names) {
+		const m = ASIDE_TAIL.exec(name);
+		if (!m || pidAlive(Number(requiredGroup(m, 1, ASIDE_TAIL)))) continue;
+		const file = path.join(dir, name);
+		ignoreFailure(() => {
+			if (fs.lstatSync(file).isFile()) fs.rmSync(file);
+		});
+	}
+}
+
 module.exports = {
 	asidePath,
 	asidePid,
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 	writeStreamAtomic,
 };

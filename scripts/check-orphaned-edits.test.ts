@@ -506,8 +506,7 @@ describe("check-orphaned-edits", () => {
 		expect(r.status).toBe(0);
 	});
 
-	it("sweeps a marker aside whose writer is dead, where a live writer's stays", async () => {
-		dirty("a.txt", 30);
+	it("sweeps a marker aside whose writer is dead, with no orphan to file, where a live writer's stays", async () => {
 		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 		fs.mkdirSync(dir, { recursive: true });
 		const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
