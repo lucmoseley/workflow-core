@@ -26,6 +26,7 @@ const {
 	WORD_BREAK,
 	holdRedirectOps,
 	releaseRedirectOps,
+	parseArithmeticCommand,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const {
@@ -318,12 +319,20 @@ function parseTarget(rest, words, i) {
 	return { target, w: "", next: i + 1 };
 }
 
+/** @typedef {{ spans: string[], subshellNext: boolean }} SegmentPlace */
+
+/** @type {SegmentPlace} */
+const UNPLACED_SEGMENT = { spans: [], subshellNext: false };
+
 /**
  * @param {string} segment
- * @param {{ bare?: boolean, noRedirects?: boolean }} [opts]
+ * @param {{ bare?: boolean, noRedirects?: boolean, place?: SegmentPlace }} [opts]
  * @returns {CommandWords}
  */
-function commandWords(segment, { bare = false, noRedirects = false } = {}) {
+function commandWords(
+	segment,
+	{ bare = false, noRedirects = false, place = UNPLACED_SEGMENT } = {},
+) {
 	const line = segment.split("\n")[0] ?? "";
 	const tokens = [...line.matchAll(IFS_WORD)];
 	const { words, starts, redirs } = stripRedirects(
@@ -341,7 +350,7 @@ function commandWords(segment, { bare = false, noRedirects = false } = {}) {
 			redirs,
 			ran: false,
 		};
-	const assignStart = bare ? 0 : skipReserved(words, 0);
+	const assignStart = bare ? 0 : skipReserved(words, 0, place);
 	let wi = assignStart;
 	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
@@ -370,16 +379,20 @@ const RESERVED_WORDS = [
 	"coproc",
 ];
 
-/** @param {string[]} words @param {number} start */
-function skipReserved(words, start) {
+/** @param {string[]} words @param {number} start @param {SegmentPlace} place */
+function skipReserved(words, start, place) {
 	let wi = start;
-	for (let n = reservedWidth(words, wi); n > 0; n = reservedWidth(words, wi))
+	for (
+		let n = reservedWidth(words, wi, place);
+		n > 0;
+		n = reservedWidth(words, wi, place)
+	)
 		wi += n;
 	return wi;
 }
 
-/** @param {string[]} words @param {number} wi */
-function reservedWidth(words, wi) {
+/** @param {string[]} words @param {number} wi @param {SegmentPlace} place */
+function reservedWidth(words, wi, place) {
 	const w = words[wi];
 	if (w === "time") {
 		let n = 1;
@@ -387,7 +400,7 @@ function reservedWidth(words, wi) {
 		if (words[wi + n] === "--") n++;
 		return n;
 	}
-	if (w === "coproc") return opensNamedCoproc(words[wi + 2]) ? 2 : 1;
+	if (w === "coproc") return opensNamedCoproc(words, wi + 2, place) ? 2 : 1;
 	return RESERVED_WORDS.includes(w ?? "") ? 1 : 0;
 }
 
@@ -1204,7 +1217,10 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((segment, segIdx) => {
 		if (arithScope(walk, segment)) return;
-		const cw = commandWords(segment, { noRedirects: walk.noRedirects });
+		const cw = commandWords(segment, {
+			noRedirects: walk.noRedirects,
+			place: segmentPlace(walk.parsed, segIdx),
+		});
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
 	});
@@ -1543,7 +1559,9 @@ function parseScript(script, spans) {
 		}
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
-		const cw = commandWords(segment);
+		const cw = commandWords(segment, {
+			place: segmentPlace(parsed, segIdx),
+		});
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
 			out.push({
@@ -2306,10 +2324,28 @@ const CLOSERS = new Map([
 
 const OPENERS = new Set([...CLOSERS.values()].flat());
 
-/** @param {string | undefined} word */
-function opensNamedCoproc(word) {
-	return word === "[[" || OPENERS.has(word ?? "");
+/** @param {string[]} words @param {number} at @param {SegmentPlace} place */
+function opensNamedCoproc(words, at, { spans, subshellNext }) {
+	const word = words[at];
+	if (word === undefined) return subshellNext;
+	return (
+		word === "[[" ||
+		OPENERS.has(word) ||
+		parseArithmeticCommand(word, spans) !== null
+	);
 }
+
+/** @param {Parsed} parsed @param {number} segIdx */
+const isSubshellNext = ({ segments, lifted }, segIdx) =>
+	/[\w \t]$/.test(segments[segIdx] ?? "") &&
+	segments[segIdx + 1] === SCOPE_OPEN &&
+	!lifted[segIdx + 1];
+
+/** @param {Parsed} parsed @param {number} segIdx @returns {SegmentPlace} */
+const segmentPlace = (parsed, segIdx) => ({
+	spans: parsed.spans,
+	subshellNext: isSubshellNext(parsed, segIdx),
+});
 
 /** @param {string} word */
 function closerOf(word) {
@@ -2329,11 +2365,11 @@ function leadingClosers(words) {
 	return { closes, at };
 }
 
-/** @param {string[]} words */
-function commandHead(words) {
+/** @param {string[]} words @param {SegmentPlace} place */
+function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
 	while (true) {
-		at = skipReserved(words, at);
+		at = skipReserved(words, at, place);
 		if (words[at] !== "function" || words.length - at <= 2) break;
 		at += 2;
 	}
@@ -2344,7 +2380,7 @@ function commandHead(words) {
 function compoundWords(segment) {
 	const words = segment.trim().split(/\s+/);
 	const { closes, at } = leadingClosers(words);
-	const end = skipReserved(words, at);
+	const end = skipReserved(words, at, UNPLACED_SEGMENT);
 	const opens = words.slice(at, end).filter((w) => OPENERS.has(w));
 	const next = words[end];
 	if (next !== undefined && OPENERS.has(next) && !RESERVED_WORDS.includes(next))
@@ -2601,7 +2637,9 @@ function joinPlaces(places, members) {
  * @param {string[]} spans
  */
 function chainCommand({ segment }, spans) {
-	const { words, starts, wi, assignEnd, ran } = commandWords(segment);
+	const { words, starts, wi, assignEnd, ran } = commandWords(segment, {
+		place: { spans, subshellNext: false },
+	});
 	if (!ran) return null;
 	const own = words.slice(wi);
 	return {
@@ -3854,6 +3892,7 @@ const commitPathsArgs = (words, spans) =>
 module.exports = {
 	unwrap,
 	commandHead,
+	segmentPlace,
 	unwrapArgv,
 	wrapperScript,
 	gitWords,

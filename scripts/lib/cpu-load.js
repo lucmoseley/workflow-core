@@ -2,6 +2,7 @@ const {
 	commandHead,
 	operatorAfter,
 	parseCommand,
+	segmentPlace,
 	typedPlaces,
 	unmask,
 	unwrap,
@@ -473,9 +474,9 @@ const isRelevant = (words) =>
 
 const UNPLACED = { op: "", from: -1, to: -1 };
 
-/** @param {string[]} raw */
-function loopKeptHead(raw) {
-	const { closes, at, words } = commandHead(raw);
+/** @param {string[]} raw @param {import("./shell-parse.js").SegmentPlace} place */
+function loopKeptHead(raw, place) {
+	const { closes, at, words } = commandHead(raw, place);
 	const loopAt = raw.slice(0, at).findLastIndex((w) => LOOPS.includes(w));
 	return { closes, words: loopAt === -1 ? words : raw.slice(loopAt) };
 }
@@ -497,7 +498,8 @@ function listCommands(parsed) {
 		last = after;
 		if (repeat) return;
 		const raw = ifsWords(segment);
-		commands.push({ sep: after.op || "\n", raw, ...loopKeptHead(raw) });
+		const place = segmentPlace(parsed, i);
+		commands.push({ sep: after.op || "\n", raw, ...loopKeptHead(raw, place) });
 	});
 	return commands;
 }
