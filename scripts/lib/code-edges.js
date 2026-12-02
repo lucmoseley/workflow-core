@@ -250,4 +250,4 @@ function runPath(root, abs) {
 	return rel === null || rel === "." ? null : rel;
 }
 
-module.exports = { readRunReach };
+module.exports = { readRunReach, readVisit };

@@ -17,7 +17,10 @@ const {
 	parseLinePins,
 } = require("./standards-pins.js");
 const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
-const { surfaceClosureFaults } = require("./surface-closure.js");
+const {
+	surfaceClosureFaults,
+	unshippedReachFaults,
+} = require("./surface-closure.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isUnder } = require("./is-under.mts");
 const { asObject } = require("./json-shape.mts");
@@ -728,9 +731,7 @@ function buildTree(root, out) {
 		if (contract.text !== null)
 			faults.push(...citationFaults(contract.text, HOST_CONTRACT));
 		faults.push(...baseFaults(root));
-		faults.push(...surfaceClosureFaults(root, out));
 		faults.push(...noticeFaults(root));
-		if (faults.length > 0) throw new Error(faults.join("\n"));
 		fs.mkdirSync(path.join(out, "hooks"), { recursive: true });
 		fs.writeFileSync(path.join(out, "hooks/hooks.json"), hooks);
 		writeManifest(root, out);
@@ -743,6 +744,9 @@ function buildTree(root, out) {
 				qualifyCitations(contract.text, HOST_CONTRACT),
 			);
 		}
+		faults.push(...surfaceClosureFaults(root, out));
+		faults.push(...unshippedReachFaults(out, COPIED));
+		if (faults.length > 0) throw new Error(faults.join("\n"));
 	} catch (err) {
 		fs.rmSync(out, { recursive: true, force: true });
 		throw err;
