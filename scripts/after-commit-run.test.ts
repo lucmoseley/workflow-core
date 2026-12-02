@@ -273,7 +273,7 @@ function buildBrokenRunnerPlugin(): string {
 	]);
 	fs.writeFileSync(
 		path.join(plugin, "scripts", "after-commit-run.mts"),
-		'throw new Error("stub load failure");\n',
+		'throw new Error("stub load failure " + process.argv[2]);\n',
 	);
 	return plugin;
 }
@@ -530,6 +530,25 @@ describe("the after-commit run", () => {
 			expect(repo.bash()).toBe("");
 		},
 		ONE_RUN_MS,
+	);
+
+	it(
+		"quotes each dead run's own output, where a later commit ran before the reap (#6290)",
+		async () => {
+			const plugin = buildBrokenRunnerPlugin();
+			const repo = buildHookedRepo({ pluginRoot: plugin });
+
+			const first = repo.commit();
+			const second = repo.commit();
+
+			const said = await heard(
+				repo.bash,
+				`${first.sha.slice(0, 9)} did not finish`,
+			);
+			expect(said).toContain(`stub load failure ${first.sha}`);
+			await heard(repo.bash, `stub load failure ${second.sha}`);
+		},
+		TWO_RUNS_MS,
 	);
 
 	it(

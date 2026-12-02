@@ -5,16 +5,21 @@ import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { readText } from "./file-read.js";
 import { SHORT_SHA } from "./git.js";
-import { AFTER_COMMIT_LEDGER_DIR, markersDir } from "./marker-root.js";
+import {
+	AFTER_COMMIT_LEDGER_DIR,
+	AFTER_COMMIT_LOG_DIR,
+	markersDir,
+} from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
 const TAKEN = ".taken-";
-const LOG = ".log";
 // guess, #6290: a load failure's headline and first frames, not its whole stack
 const QUOTED_LINES = 20;
+// guess, #6290: a source line Node echoes from a minified module stays one line
+const QUOTED_LINE_CHARS = 200;
 const TAG = {
 	commit: "commit ",
 	pid: "pid ",
@@ -50,14 +55,28 @@ interface Ledger {
 const ledgerDir = (canonical: string): string =>
 	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
 
-export const logOf = (ledger: string): string => `${ledger}${LOG}`;
+const logDir = (canonical: string): string =>
+	path.join(markersDir(canonical), AFTER_COMMIT_LOG_DIR);
 
-function dropOrphanLogs(dir: string, owner: string): void {
-	for (const name of fs.readdirSync(dir)) {
-		if (!name.startsWith(`${owner}.`) || !name.endsWith(LOG)) continue;
-		const log = path.join(dir, name);
-		if (!fs.existsSync(log.slice(0, -LOG.length)))
-			ignoreFailure(() => fs.rmSync(log, { force: true }));
+export const logOf = (ledger: string): string =>
+	path.join(
+		path.dirname(path.dirname(ledger)),
+		AFTER_COMMIT_LOG_DIR,
+		path.basename(ledger),
+	);
+
+const ownedBy = (name: string, owner: string): boolean =>
+	name.startsWith(`${owner}.`);
+
+function dropOrphanLogs(canonical: string, owner: string): void {
+	for (const name of fs.readdirSync(logDir(canonical))) {
+		if (
+			ownedBy(name, owner) &&
+			!fs.existsSync(path.join(ledgerDir(canonical), name))
+		)
+			ignoreFailure(() =>
+				fs.rmSync(path.join(logDir(canonical), name), { force: true }),
+			);
 	}
 }
 
@@ -70,8 +89,9 @@ export function openLedger(
 	if (!canonical) throw new Error("git names no canonical checkout");
 	const dir = ledgerDir(canonical);
 	fs.mkdirSync(dir, { recursive: true });
+	fs.mkdirSync(logDir(canonical), { recursive: true });
 	const owner = sid ?? UNSESSIONED;
-	dropOrphanLogs(dir, owner);
+	dropOrphanLogs(canonical, owner);
 	const file = path.join(dir, `${owner}.${randomUUID()}`);
 	fs.writeFileSync(
 		file,
@@ -163,15 +183,19 @@ interface Taken {
 	output: string;
 }
 
+function outputOf(file: string): string {
+	const log = readText(logOf(file));
+	if (log.state === "unreadable")
+		return `its output went unread: ${log.message}`;
+	return log.state === "read" ? log.data.trim() : "";
+}
+
 function take(file: string): Taken | null {
 	const taken = `${file}${TAKEN}${process.pid}`;
-	const log = readText(logOf(file));
+	const output = outputOf(file);
 	try {
 		fs.renameSync(file, taken);
-		return {
-			ledger: parseLedger(fs.readFileSync(taken, "utf8")),
-			output: log.state === "read" ? log.data.trim() : "",
-		};
+		return { ledger: parseLedger(fs.readFileSync(taken, "utf8")), output };
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;
 		throw e;
@@ -185,8 +209,12 @@ const KILLED =
 
 function quoted(output: string): string {
 	const lines = output.split("\n");
-	const shown = lines.slice(0, QUOTED_LINES);
-	if (lines.length > shown.length) shown.push("…");
+	const shown = lines
+		.slice(0, QUOTED_LINES)
+		.map((l) =>
+			l.length > QUOTED_LINE_CHARS ? `${l.slice(0, QUOTED_LINE_CHARS)}…` : l,
+		);
+	if (lines.length > QUOTED_LINES) shown.push("…");
 	return `\nIts output:\n${shown.map((l) => `    ${l}`).join("\n")}`;
 }
 
@@ -198,8 +226,8 @@ function deathNotice(
 	const unrun = unrunOf(ledger.armed, ledger.ran);
 	if (why || ledger.claimed)
 		return didNotRun(ledger.commit, unrun, why ?? KILLED);
-	const said = didNotRun(ledger.commit, unrun, "it died before it began");
-	return output ? `${said}${quoted(output)}` : said;
+	const notice = didNotRun(ledger.commit, unrun, "it died before it began");
+	return output ? `${notice}${quoted(output)}` : notice;
 }
 
 interface Leftover {
@@ -240,7 +268,7 @@ function readLedgerFiles(
 	try {
 		return fs
 			.readdirSync(dir)
-			.filter((name) => !name.includes(TAKEN) && !name.endsWith(LOG))
+			.filter((name) => !name.includes(TAKEN))
 			.map((name) => path.join(dir, name));
 	} catch (e) {
 		if (caught(e).code !== "ENOENT")
@@ -250,7 +278,7 @@ function readLedgerFiles(
 }
 
 const belongsTo = (file: string, sid: string): boolean =>
-	path.basename(file).startsWith(`${sid}.`);
+	ownedBy(path.basename(file), sid);
 
 export function reapDead(
 	canonical: string,

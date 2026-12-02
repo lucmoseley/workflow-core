@@ -151,6 +151,29 @@ describe("the after-commit run ledger (#6271)", () => {
 		expect(notice).not.toContain("line 20");
 	});
 
+	it("cuts a long line of that output short (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		fs.writeFileSync(logOf(dead), `${"x".repeat(200)}tail`);
+
+		const [notice = ""] = reapDead(root, SID, noop);
+
+		expect(notice).toContain(`    ${"x".repeat(200)}…`);
+		expect(notice).not.toContain("tail");
+	});
+
+	it("says the output went unread where its log will not read (#6290)", () => {
+		const dead = open();
+		notePid(dead, deadPid());
+		fs.mkdirSync(logOf(dead));
+
+		expect(reapDead(root, SID, noop)).toEqual([
+			expect.stringMatching(
+				/it died before it began\.\nIts output:\n {4}its output went unread: /,
+			),
+		]);
+	});
+
 	it("drops its own session's logs whose ledger is gone when a run opens, and no other's (#6290)", () => {
 		const reaped = open();
 		notePid(reaped, deadPid());
