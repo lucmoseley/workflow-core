@@ -146,6 +146,9 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		expect(r.report).toContain(
 			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
 		);
+		expect(r.report).toContain(
+			"node scripts/check-guard-registry.js --review <guard-path>",
+		);
 	});
 
 	it("is OK for a merge whose second parent brought only files no guard hashes (#6345)", () => {

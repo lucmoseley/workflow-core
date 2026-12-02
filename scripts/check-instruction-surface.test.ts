@@ -1842,6 +1842,7 @@ describe("reading git rather than the working tree", () => {
 			const r = run("--touched-by", "HEAD");
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+			expect(r.out).toContain("--rebaseline --only scripts/guard-two.sh");
 		});
 
 		it("owes every change since the anchor where the row was stale before the commit", () => {
