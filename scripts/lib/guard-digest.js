@@ -1,8 +1,8 @@
 const crypto = require("node:crypto");
-const fs = require("node:fs");
 const path = require("node:path");
 
 const { manifestAt, readManifest } = require("./guard-cores.js");
+const { dataOrThrow, readBytes } = require("./file-read.js");
 const { COMMENT_LEAD, parseHeaderLines } = require("./guard-header.js");
 const { parseEdges } = require("./guard-reach.js");
 const {
@@ -35,15 +35,7 @@ function buildDiskView(base) {
 	return {
 		key: base,
 		has: (rel) => isTreeMember(base, rel),
-		read: (rel) => {
-			try {
-				return fs.readFileSync(path.join(base, rel));
-			} catch (e) {
-				if (/** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT")
-					return null;
-				throw e;
-			}
-		},
+		read: (rel) => dataOrThrow(readBytes(path.join(base, rel))),
 		manifest: () => readManifest(manifestAt(base)),
 	};
 }
@@ -191,11 +183,8 @@ function digestIn(view, rel) {
  * @param {{ hashed: Set<string> }} acc
  */
 function withImplicitRow(view, rel, closure, acc) {
-	const text = view.has(IMPLICIT_MANIFEST)
-		? view.read(IMPLICIT_MANIFEST)?.toString("utf8")
-		: undefined;
-	const row =
-		text === undefined ? null : implicitRowOfText(view.key, text, rel);
+	const text = view.has(IMPLICIT_MANIFEST) ? readImplicitText(view) : undefined;
+	const row = text == null ? null : implicitRowOfText(view.key, text, rel);
 	if (row === null) return closure;
 	acc.hashed.add(IMPLICIT_MANIFEST);
 	return crypto
@@ -204,6 +193,19 @@ function withImplicitRow(view, rel, closure, acc) {
 		.update(`\0${hashedRowForm(row)}`)
 		.digest("hex")
 		.slice(0, DIGEST_CHARS);
+}
+
+/**
+ * @param {TreeView} view
+ * @returns {string | null | undefined}
+ */
+function readImplicitText(view) {
+	try {
+		return view.read(IMPLICIT_MANIFEST)?.toString("utf8");
+	} catch (e) {
+		if (e instanceof ReadFault) throw e;
+		return null;
+	}
 }
 
 /**

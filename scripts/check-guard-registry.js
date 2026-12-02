@@ -3486,14 +3486,14 @@ function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 		[...hashed].filter((p) =>
 			p === IMPLICIT_MANIFEST ? rowsChanged.has(g) : touched.has(p),
 		);
+	if (rowsChanged.size === 0 && ![...touched.keys()].some(mayBeHashed(anchors)))
+		return { expired, gone };
 	/** @type {Map<string, Set<string>>} */
 	const onDisk = new Map();
 	for (const g of Object.keys(anchors).sort()) {
 		if (touched.get(g) === "D") gone.push(g);
 		else onDisk.set(g, digestOf(root, g).hashed);
 	}
-	if (rowsChanged.size === 0 && ![...touched.keys()].some(mayBeHashed(anchors)))
-		return { expired, gone };
 	const { warm, at, wasFresh } = sidesOf();
 	warm([...new Set([...onDisk.values()].flatMap((h) => [...h]))]);
 	for (const g of onDisk.keys()) {

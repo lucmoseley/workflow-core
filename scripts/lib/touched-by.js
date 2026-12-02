@@ -68,7 +68,7 @@ function readCommittedPair(root, rev, ceiling) {
 	const parent = readSnapshot(root, `${rev}^`, { disk: false, ceiling });
 	if (parent.tree === null && hasParent(root, rev, ceiling))
 		throw new Error(
-			`${rev}^ will not read, though ${rev} has a parent (a shallow clone?)`,
+			`${rev}^ will not read, though ${rev} has a parent (a shallow clone?): fetch it with  git fetch --deepen=1  and run again`,
 		);
 	return {
 		at: buildCommittedView(at, rev),
