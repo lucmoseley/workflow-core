@@ -605,11 +605,12 @@ describe("build: the fake neighbour", () => {
 					},
 				},
 			);
-			expect(c.status, c.stderr).toBe(0);
-			return c.stderr;
+			return c;
 		};
 		try {
-			expect(claim("another-session")).toContain(neighbour.sessionId);
+			const contended = claim("another-session");
+			expect(contended.status, contended.stderr).toBe(3);
+			expect(contended.stderr).toContain(neighbour.sessionId);
 		} finally {
 			process.kill(neighbour.pid);
 		}
@@ -619,7 +620,9 @@ describe("build: the fake neighbour", () => {
 			i++
 		)
 			spawnSync("sleep", ["0.05"]);
-		expect(claim("another-session")).not.toContain(neighbour.sessionId);
+		const freed = claim("another-session");
+		expect(freed.status, freed.stderr).toBe(0);
+		expect(freed.stderr).not.toContain(neighbour.sessionId);
 	});
 });
 

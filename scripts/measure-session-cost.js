@@ -121,7 +121,7 @@ function landedCurve(sessions, totalUsd) {
 function writeClaimed(body) {
 	const table = tablePath(worktreeRoot());
 	const claim = claimByArbiter(table);
-	if (!claim.claimed) {
+	if (claim.outcome === "refused") {
 		writeFd(2, `not written — the arbiter's claim failed:\n${claim.why}\n`);
 		return 1;
 	}
@@ -130,8 +130,11 @@ function writeClaimed(body) {
 		fs.mkdirSync(path.dirname(table), { recursive: true });
 		fs.writeFileSync(table, body);
 	} finally {
-		const release = releaseByArbiter(table);
-		if (!release.released) writeFd(2, `claim not released:\n${release.why}\n`);
+		if (claim.outcome === "claimed") {
+			const release = releaseByArbiter(table);
+			if (!release.released)
+				writeFd(2, `claim not released:\n${release.why}\n`);
+		}
 	}
 	return 0;
 }

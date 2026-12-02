@@ -10,6 +10,7 @@ import {
 	orFallback,
 	parseErrorText,
 } from "./caught.js";
+import { keptSpawn } from "./kept-spawn.js";
 
 function thrownBy(fn: () => unknown): unknown {
 	try {
@@ -35,12 +36,14 @@ describe("caught", () => {
 			"process.stdout.write('out'); process.stderr.write('err'); process.exit(3)";
 		const buffered = caught(
 			thrownBy(() =>
-				execFileSync(process.execPath, ["-e", script], { stdio: "pipe" }),
+				keptSpawn("boundary").execFileSync(process.execPath, ["-e", script], {
+					stdio: "pipe",
+				}),
 			),
 		);
 		const decoded = caught(
 			thrownBy(() =>
-				execFileSync(process.execPath, ["-e", script], {
+				keptSpawn("boundary").execFileSync(process.execPath, ["-e", script], {
 					encoding: "utf8",
 					stdio: "pipe",
 				}),

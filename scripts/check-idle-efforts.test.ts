@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +13,7 @@ import { readStamp, recordDelivery } from "./lib/delivery-stamp.js";
 import { ledgerPath, record } from "./lib/dispatch-ledger.js";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { PROBE_HELD } from "./lib/launch-room.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { writeParkedBy } from "./lib/parked.js";
@@ -775,7 +775,10 @@ describe("at session start (--notify, #3644)", () => {
 
 		it("names a loop that died with no stop written: dead pid, running state", async () => {
 			const refill = refillDir();
-			const dead = spawnSync(process.execPath, ["-e", ""]);
+			const dead = keptSpawn("boundary").spawnSync(process.execPath, [
+				"-e",
+				"",
+			]);
 			fs.writeFileSync(path.join(refill, ".refill-loop.pid"), String(dead.pid));
 			fs.writeFileSync(
 				path.join(refill, ".refill-loop-state.json"),

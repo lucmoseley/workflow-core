@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { mainCheckout } from "./main-checkout.js";
 import { projectSlug, UNRESOLVED_ROOT_SLUG } from "./project-slug.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -190,7 +191,7 @@ describe("gl_log files where errorLog() reads, on every seat (#383)", () => {
 			},
 		);
 		const core = JSON.stringify(path.resolve(__dirname, "arbiter-core.js"));
-		return execFileSync(
+		return keptSpawn("boundary").execFileSync(
 			process.execPath,
 			["-e", `process.stdout.write(require(${core}).errorLog())`],
 			{ env, encoding: "utf8" },

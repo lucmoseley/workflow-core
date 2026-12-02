@@ -61,6 +61,7 @@ import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { MEMORY_ENV } from "./lib/run-memory.js";
+import type { ClaimResult } from "./lib/script-claim.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	CEILING_CLOSE,
@@ -5937,7 +5938,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						}),
 						claimFn: (file: string) => {
 							claimed.push(file);
-							return { claimed: true };
+							return { outcome: "claimed" };
 						},
 						spawnFn: (
 							_bin: string,
@@ -5984,7 +5985,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							root: dir,
 							loaded: new Map([[extractorFile, loaded]]),
 						},
-						claimFn: () => ({ claimed: true }),
+						claimFn: () => ({ outcome: "claimed" }),
 						queueDir: qdir(),
 						gateRead,
 						spawnFn: (
@@ -6735,11 +6736,9 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 	const read = (dir: string) =>
 		fs.readFileSync(path.join(dir, EDGES_FILE), "utf8");
 	const rendered = { "docs/a.md": ["a.test.ts"] };
-	type Claim = { claimed: true } | { claimed: false; why: string };
-
 	function freshen(
 		at: { root: string; home: string },
-		claim: () => Claim = () => ({ claimed: true }),
+		claim: () => ClaimResult = () => ({ outcome: "claimed" }),
 	) {
 		const out: string[] = [];
 		const err: string[] = [];
@@ -6801,8 +6800,10 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 		expect(read(edited.root)).toContain('"docs/a.md"');
 		const failed = trees("stale", "stale");
 		expect(
-			freshen(failed, () => ({ claimed: false, why: "the arbiter exited 2" }))
-				.err,
+			freshen(failed, () => ({
+				outcome: "refused",
+				why: "the arbiter exited 2",
+			})).err,
 		).toContain("the arbiter exited 2");
 		expect(read(failed.home)).toBe("stale");
 	});

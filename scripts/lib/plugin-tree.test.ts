@@ -15,6 +15,7 @@ import {
 	vi,
 } from "vitest";
 import { isUnder } from "./is-under.mts";
+import { keptSpawn } from "./kept-spawn.js";
 import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
@@ -468,7 +469,7 @@ describe("the core-only class (#440)", () => {
 	it("loads the shipped shipped-tickets.js, reading no release in an adopter (#5758)", () => {
 		const adopter = path.join(tmp, "adopter");
 		fs.mkdirSync(path.join(adopter, ".git"), { recursive: true });
-		const run = spawnSync(
+		const run = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -535,7 +536,7 @@ describe("the core-only class (#440)", () => {
 			judged.filter((rel) => isLeftBehind(rel) === shipped.has(rel)),
 		).toEqual([]);
 
-		const run = spawnSync(
+		const run = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",

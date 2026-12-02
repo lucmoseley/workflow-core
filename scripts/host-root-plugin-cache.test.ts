@@ -160,7 +160,7 @@ const rootedScripts = (): string[] => {
 
 describe("the seam, from a plugin cache outside the host", () => {
 	it("resolves the host from the working directory when CLAUDE_PROJECT_DIR is unset", () => {
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -173,7 +173,7 @@ describe("the seam, from a plugin cache outside the host", () => {
 	});
 
 	it("does NOT resolve the cache, though the cache is a git repository of its own", () => {
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -185,7 +185,7 @@ describe("the seam, from a plugin cache outside the host", () => {
 	});
 
 	it("dereferences a symlinked CLAUDE_PROJECT_DIR, trailing slash and all", () => {
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -203,7 +203,7 @@ describe("the seam, from a plugin cache outside the host", () => {
 	it("falls open to the working directory where no repository answers, never to the cache", () => {
 		const nowhere = path.join(tmp, "nowhere");
 		fs.mkdirSync(nowhere, { recursive: true });
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -277,7 +277,7 @@ describe("the findings the seam closes", () => {
 	});
 
 	it("F20 — the arbiter files its state under the host, not the cache", () => {
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				"-e",

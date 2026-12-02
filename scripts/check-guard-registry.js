@@ -2311,6 +2311,7 @@ function readHeldElsewhere(targets, ours) {
 	const found = {
 		held: new Map(),
 		taken: new Map(),
+		claimedElsewhere: new Map(),
 		mine: null,
 		othersLive: null,
 		heldRead: false,
@@ -2336,6 +2337,7 @@ function readHeldElsewhere(targets, ours) {
  * @typedef {{
  *   held: Map<string, HeldEntry>,
  *   taken: Map<string, HeldEntry>,
+ *   claimedElsewhere: Map<string, string>,
  *   mine: Set<string> | null,
  *   othersLive: boolean | null,
  *   heldRead: boolean,
@@ -2373,6 +2375,25 @@ function parseInjectedLocks(text) {
 }
 
 /**
+ * @param {import("./lib/tree-drift.js").Lock[]} locks
+ * @param {string} self
+ * @param {Set<string>} wanted
+ * @param {(id: string | null) => string} nameFor
+ * @returns {Map<string, string>}
+ */
+function claimsByNeighbours(locks, self, wanted, nameFor) {
+	const { splitSubject } = require("./lib/arbiter-core.js");
+	/** @type {Map<string, string>} */
+	const elsewhere = new Map();
+	for (const l of locks) {
+		if (!l?.alive || l.unreadable || !l.path || l.sessionId === self) continue;
+		const { rel } = splitSubject(l.path);
+		if (wanted.has(rel)) elsewhere.set(rel, nameFor(l.sessionId ?? null));
+	}
+	return elsewhere;
+}
+
+/**
  * @param {HeldRead} found
  * @param {import("./lib/tree-drift.js").Snapshot | null} snap
  * @param {Set<string>} wanted
@@ -2397,6 +2418,7 @@ function sortClaims(found, snap, wanted, ours) {
 	const inHere = locks.filter(
 		(l) => !l || l.unreadable || core.recordTree(l) === here,
 	);
+	found.claimedElsewhere = claimsByNeighbours(locks, self, wanted, nameFor);
 	for (const e of (snap && neighbourDirty(snap, inHere, self)) ?? []) {
 		if (!wanted.has(e.path)) continue;
 		const entry = { holder: nameFor(e.sessionId), dead: e.dead };
@@ -2657,6 +2679,7 @@ function reanchor(request, describedBy, implicitScripts, anchors) {
 		anchors,
 		hashedBy,
 		held,
+		claimedElsewhere: read.claimedElsewhere,
 		unclaimed,
 		next: reviewPaths.length > 0 ? { ...anchors } : {},
 		missing: [],
@@ -2853,6 +2876,7 @@ function readTreeBlobs(sha, paths) {
  *   anchors: Record<string, string>,
  *   hashedBy: Map<string, Set<string>>,
  *   held: Map<string, HeldEntry>,
+ *   claimedElsewhere: Map<string, string>,
  *   unclaimed: Set<string>,
  *   next: Record<string, string>,
  *   missing: string[],
@@ -2975,7 +2999,7 @@ function buildStaleAtHeadRow(s) {
  * @returns {string[]}
  */
 function buildReviewSummary(
-	{ written, skipped, anyHeld, anyGone, unclaimedSeen },
+	{ written, skipped, anyHeld, anyGone, unclaimedSeen, claimedElsewhere },
 	carried,
 ) {
 	const lines = [
@@ -2996,23 +3020,34 @@ function buildReviewSummary(
 				? "A holder marked GONE will never release: commit or revert the file."
 				: "Re-run once the holder releases.",
 		);
-	if (unclaimedSeen.size > 0) lines.push(buildUnclaimedLine(unclaimedSeen));
+	if (unclaimedSeen.size > 0)
+		lines.push(buildUnclaimedLine(unclaimedSeen, claimedElsewhere));
 	return lines;
 }
 
 /**
  * @param {Set<string>} unclaimed
+ * @param {Map<string, string>} claimedElsewhere
  * @returns {string}
  */
-function buildUnclaimedLine(unclaimed) {
+function buildUnclaimedLine(unclaimed, claimedElsewhere) {
 	const { isWatched } = require("./lib/arbiter-core.js");
 	const paths = [...unclaimed].sort(byCodeUnit);
-	const watched = paths.filter(isWatched);
 	const unwatched = paths.filter((p) => !isWatched(p));
+	const neighbours = paths.filter(
+		(p) => isWatched(p) && claimedElsewhere.has(p),
+	);
+	const claimable = paths.filter(
+		(p) => isWatched(p) && !claimedElsewhere.has(p),
+	);
 	const routes = [];
-	if (watched.length > 0)
+	if (claimable.length > 0)
 		routes.push(
-			`claim ${watched.join(", ")} if yours (${buildArbiterCommand`claim <path>`})`,
+			`claim ${claimable.join(", ")} if yours (${buildArbiterCommand`claim <path>`})`,
+		);
+	for (const p of neighbours)
+		routes.push(
+			`${p} is claimed by live session ${claimedElsewhere.get(p)}, so \`claim\` cannot take it: if the dirty bytes here are yours, re-run with --own ${p}`,
 		);
 	if (unwatched.length > 0)
 		routes.push(

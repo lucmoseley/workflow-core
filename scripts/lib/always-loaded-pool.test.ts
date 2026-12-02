@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { MIRRORED_FILE, MIRRORED_SECTIONS } from "./machine-mirrored-rules.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -84,7 +85,7 @@ describe("stagedPoolDelta in an adopter (#5683)", () => {
 	const delta = () => {
 		const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: dir };
 		delete env.WFC_ALWAYS_LOADED;
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			"node",
 			[
 				"-e",

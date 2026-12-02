@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { clausesAdmit } from "./if-clause.js";
+import { keptSpawn } from "./kept-spawn.js";
 
 const param = (name: string) => `$${"{"}${name}}`;
 
@@ -33,7 +33,7 @@ describe("clausesAdmit", () => {
 	});
 
 	it("reads a long run of quotes with no command after it (#2188)", () => {
-		const r = spawnSync(
+		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -137,7 +137,7 @@ describe("clausesAdmit", () => {
 	])(
 		"reads %s without overflow or a super-linear scan (#5980)",
 		(_, subject) => {
-			const r = spawnSync(
+			const r = keptSpawn("timeout").spawnSync(
 				process.execPath,
 				[
 					"-e",
