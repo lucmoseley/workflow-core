@@ -422,6 +422,12 @@ describe("walkCommands", () => {
 			["shopt -s extglob", "x", "y"],
 		],
 		["case a in @($(p))) y;; esac", ["p", "y"]],
+		[
+			"case $( f() { case a in a) y;; esac; git push; }) in a) y;; esac",
+			["f", "y", "git push", "y"],
+		],
+		["f() { case a in a) x;; b) git push;; esac; }", ["f", "x", "git push"]],
+		["f() { case a in (a) git push;; esac; }", ["f", "git push"]],
 		["echo esac", ["echo esac"]],
 	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
 		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);

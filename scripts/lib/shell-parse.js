@@ -980,11 +980,11 @@ function lookupVar(name, scope, mode = "strict") {
 		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
 	}
 	if (val === undefined || val === "") return null;
-	return readValue(val, scope, mode);
+	return literalValue(val, scope, mode);
 }
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
-function readValue(val, scope, mode) {
+function literalValue(val, scope, mode) {
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
@@ -2365,11 +2365,11 @@ const caseWordMemo = new WeakMap();
  * @property {number} depth
  * @property {"header" | "pattern" | "arm"} at
  * @property {boolean} subjectRead
- * @property {boolean} listStart
- * @property {number} globs
+ * @property {boolean} atListStart
+ * @property {number} openGlobs
  */
 
-/** @typedef {{ cases: CaseFrame[], depth: number, armOpens: boolean }} CaseScan */
+/** @typedef {{ cases: CaseFrame[], depth: number, commandNext: boolean }} CaseScan */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
@@ -2381,22 +2381,24 @@ function caseWordMarks(parsed) {
 	if (known) return known;
 	const { segments, joins } = parsed;
 	/** @type {CaseScan} */
-	const scan = { cases: [], depth: 0, armOpens: false };
+	const scan = { cases: [], depth: 0, commandNext: false };
 	const marks = segments.map((segment, i) => {
-		const startsArm = scan.armOpens;
-		scan.armOpens = false;
+		const startsCommand = scan.commandNext;
+		scan.commandNext = false;
 		if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
-		if (segment === SCOPE_CLOSE) return patternClose(scan);
+		if (segment === SCOPE_CLOSE)
+			return patternClose(scan, isFunctionParens(segments, i - 2, i));
 		const own = ownCase(scan);
 		if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
 			own.at = "pattern";
-			own.listStart = true;
+			own.atListStart = true;
 		}
 		if (own && own.at !== "arm") {
 			const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
-			return readCaseWords(scan, segment.trim().split(/\s+/), glued);
+			return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
 		}
-		if (joins[i] !== JOIN.AFTER_CLOSE || startsArm) caseCommand(scan, segment);
+		if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
+			caseCommand(scan, segment);
 		return false;
 	});
 	caseWordMemo.set(parsed, marks);
@@ -2416,29 +2418,30 @@ function patternOpen(scan, before) {
 		scan.depth++;
 		return false;
 	}
-	if (EXTGLOB_SIGIL.test(before)) own.globs++;
-	own.listStart = false;
+	if (EXTGLOB_SIGIL.test(before)) own.openGlobs++;
+	own.atListStart = false;
 	return true;
 }
 
-/** @param {CaseScan} scan */
-function patternClose(scan) {
+/** @param {CaseScan} scan @param {boolean} bodyNext */
+function patternClose(scan, bodyNext) {
 	const own = ownCase(scan);
 	if (own?.at === "pattern") {
-		if (own.globs > 0) own.globs--;
+		if (own.openGlobs > 0) own.openGlobs--;
 		else {
 			own.at = "arm";
-			scan.armOpens = true;
+			scan.commandNext = true;
 		}
 		return true;
 	}
 	scan.depth = Math.max(0, scan.depth - 1);
+	scan.commandNext = bodyNext;
 	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
 	return false;
 }
 
 /** @param {CaseScan} scan @param {string[]} words @param {boolean} gluedFirst */
-function readCaseWords(scan, words, gluedFirst) {
+function stepCaseWords(scan, words, gluedFirst) {
 	const own = ownCase(scan);
 	if (!own) return false;
 	for (const [n, word] of words.entries()) {
@@ -2447,15 +2450,15 @@ function readCaseWords(scan, words, gluedFirst) {
 			const opens =
 				own.subjectRead && word === "in" && !(gluedFirst && n === 0);
 			if (opens) own.at = "pattern";
-			own.listStart = opens;
+			own.atListStart = opens;
 			own.subjectRead = true;
 			continue;
 		}
-		if (own.listStart && word === "esac") {
+		if (own.atListStart && word === "esac") {
 			scan.cases.pop();
 			return false;
 		}
-		own.listStart = false;
+		own.atListStart = false;
 	}
 	return true;
 }
@@ -2470,10 +2473,10 @@ function caseCommand(scan, segment) {
 		depth: scan.depth,
 		at: "header",
 		subjectRead: false,
-		listStart: false,
-		globs: 0,
+		atListStart: false,
+		openGlobs: 0,
 	});
-	readCaseWords(scan, words.slice(1), false);
+	stepCaseWords(scan, words.slice(1), false);
 }
 
 /** @param {string} word */
