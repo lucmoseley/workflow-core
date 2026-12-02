@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// #6332
 import { flagValue, parseOrExit } from "./lib/cli-args.js";
 import {
 	measureStages,
@@ -20,6 +19,11 @@ function main() {
 	const sizes = (flagValue(flags, "--sizes")?.split(",") ?? STAGE_SIZES).map(
 		Number,
 	);
+	if (!sizes.every((n) => Number.isInteger(n) && n > 0)) {
+		writeFd(2, "--sizes takes positive whole byte counts, comma-separated\n");
+		process.exitCode = 2;
+		return;
+	}
 	measureStages(WARM_BYTES, "warm");
 	const gitMs = timed(() =>
 		hostRoot(process.cwd(), { timeoutMs: HOOK_GIT_TIMEOUT_MS }),

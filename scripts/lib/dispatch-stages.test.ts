@@ -1,20 +1,16 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
-import {
-	buildLargeCommand,
-	STAGE_SIZES,
-	WARM_BYTES,
-} from "./dispatch-stages.mts";
+import { measureStages, STAGE_SIZES, WARM_BYTES } from "./dispatch-stages.mts";
 
 // guess, #6332
 const MAX_GROWTH = 30;
 
-describe("buildLargeCommand", () => {
-	it("pads a gh issue create to the size asked", () => {
-		const cmd = buildLargeCommand(30_000);
-		expect(cmd.startsWith("gh issue create")).toBe(true);
-		expect(Math.abs(cmd.length - 30_000)).toBeLessThan(3);
+describe("measureStages", () => {
+	it("times a payload whose command is padded to the size asked", () => {
+		const over = measureStages(30_000).bytes - 30_000;
+		expect(over).toBeGreaterThanOrEqual(0);
+		expect(over).toBeLessThan(200);
 	});
 });
 
