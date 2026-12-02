@@ -2374,39 +2374,49 @@ const caseWordMemo = new WeakMap();
  * @property {CaseFrame[]} cases
  * @property {number} depth
  * @property {boolean} commandNext
- * @property {boolean} unsureIsFunction
- * @property {boolean} metUnsure
+ * @property {boolean} extglobOn
+ * @property {boolean} metExtglobDependent
  */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
-const EXTGLOB_SIGIL = /[@!?*+]$/;
+const EXTGLOB_SIGILS = "[@!?*+]";
+
+const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGILS}$`);
+
+const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
+	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGILS}$`,
+);
 
 /** @param {Parsed} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
-	const asFunction = scanCaseWords(parsed, true);
-	const asWord = asFunction.metUnsure ? scanCaseWords(parsed, false).marks : [];
-	const marks = asFunction.metUnsure
-		? asFunction.marks.map((held, i) => held && asWord[i] === true)
-		: asFunction.marks;
+	const extglobOff = scanCaseWords(parsed, false);
+	const marks = extglobOff.metExtglobDependent
+		? bothReadings(extglobOff.marks, scanCaseWords(parsed, true).marks)
+		: extglobOff.marks;
 	caseWordMemo.set(parsed, marks);
 	return marks;
 }
 
-/** @param {Parsed} parsed @param {boolean} unsureIsFunction */
-function scanCaseWords(parsed, unsureIsFunction) {
+/** @param {boolean[]} offMarks @param {boolean[]} onMarks */
+function bothReadings(offMarks, onMarks) {
+	return offMarks.map((caseWord, i) => caseWord && onMarks[i] === true);
+}
+
+/** @param {Parsed} parsed @param {boolean} extglobOn */
+function scanCaseWords(parsed, extglobOn) {
 	/** @type {CaseScan} */
 	const scan = {
 		cases: [],
 		depth: 0,
 		commandNext: false,
-		unsureIsFunction,
-		metUnsure: false,
+		extglobOn,
+		metExtglobDependent: false,
 	};
 	const marks = parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
-	return { marks, metUnsure: scan.metUnsure };
+	return { marks, metExtglobDependent: scan.metExtglobDependent };
 }
 
 /** @param {CaseScan} scan @param {Parsed} parsed @param {number} i */
@@ -2417,9 +2427,9 @@ function markCaseWord(scan, { segments, joins }, i) {
 	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
 	if (segment === SCOPE_CLOSE) {
 		const parens = functionParensAt(segments, i);
-		if (parens === "unsure") scan.metUnsure = true;
-		const isFunction =
-			parens === "sure" || (parens === "unsure" && scan.unsureIsFunction);
+		const dependent = parens === "extglob-dependent";
+		if (dependent) scan.metExtglobDependent = true;
+		const isFunction = parens === "function" || (dependent && !scan.extglobOn);
 		return patternClose(scan, isFunction);
 	}
 	const own = ownCase(scan);
@@ -2571,23 +2581,20 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (
-		to !== from + 2 ||
-		segments[from] !== SCOPE_OPEN ||
-		segments[from + 1]?.trim() !== ""
-	)
+	if (to !== from + 2 || functionParensAt(segments, to) === "none")
 		return false;
-	const name = functionNameWords(segments[from - 1] ?? "");
-	return name.length === 1 && FUNCTION_NAME.test(name[0] ?? "");
+	const { name } = functionHead(segments[from - 1] ?? "");
+	return FUNCTION_NAME.test(name[0] ?? "");
 }
 
 /** @param {string} before */
-function functionNameWords(before) {
+function functionHead(before) {
 	const { words } = commandHead(before.trim().split(/\s+/), UNPLACED_SEGMENT);
-	return words[0] === "function" ? words.slice(1) : words;
+	const keyword = words[0] === "function";
+	return { keyword, name: keyword ? words.slice(1) : words };
 }
 
-/** @typedef {"sure" | "unsure" | "none"} FunctionParens */
+/** @typedef {"function" | "extglob-dependent" | "none"} FunctionParens */
 
 /** @param {string[]} segments @param {number} close @returns {FunctionParens} */
 function functionParensAt(segments, close) {
@@ -2596,13 +2603,12 @@ function functionParensAt(segments, close) {
 		return "none";
 	const before = (segments[open - 1] ?? "").trimEnd();
 	if (SUBSTITUTION_SIGIL.test(before)) return "none";
-	const name = functionNameWords(before);
+	const { keyword, name } = functionHead(before);
 	const [word = ""] = name;
 	if (name.length !== 1 || word.includes("=")) return "none";
-	return UNESCAPED_EXTGLOB_SIGIL.test(word) ? "unsure" : "sure";
+	if (keyword || !UNESCAPED_EXTGLOB_SIGIL.test(word)) return "function";
+	return "extglob-dependent";
 }
-
-const UNESCAPED_EXTGLOB_SIGIL = /(?:^|[^\\])[@!?*+]$/;
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
