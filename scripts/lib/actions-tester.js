@@ -107,6 +107,8 @@ const RUNNER_RERUNS = 2;
  *   AskVerdict
  * @typedef {{databaseId: number, headSha: string, attempt: number,
  *   conclusion: string|null}} Run
+ * @typedef {{databaseId: number, conclusion: string|null,
+ *   startedAt: string}} Rival
  * @typedef {{name: string, conclusion: string|null, startedAt?: string,
  *   completedAt?: string}} Step
  * @typedef {{name: string, conclusion: string|null, databaseId?: number,
@@ -119,6 +121,7 @@ const RUNNER_RERUNS = 2;
  * @property {(sha: string, files: string[]) => string[]} presentAt
  * @property {(run: number) => void} rerun
  * @property {(to: string, sha: string) => boolean} repush
+ * @property {() => Rival[]} [rivals]
  * @typedef {AskVerdict | {kind: "pending", run: number|null}} RunVerdict
  * @typedef {RunVerdict
  *   | {kind: "runner", run: number, attempt: number, reason: string}
@@ -135,6 +138,7 @@ const RUNNER_RERUNS = 2;
  *   & {
  *   push: (branch: string, sha: string) => void,
  *   runsOn: (branch: string) => Run[],
+ *   runsAt: (sha: string) => Rival[],
  *   hasMainSuite: (sha: string) => boolean,
  *   cancel: (run: number) => void,
  * }} QueueReads
@@ -177,9 +181,52 @@ function greenGap(jobs) {
 	return null;
 }
 
+/**
+ * #6417
+ * @param {number} id
+ * @param {Reads} reads
+ * @returns {RunVerdict|null}
+ */
+function rivalVerdict(id, reads) {
+	const rivals = reads.rivals?.() ?? [];
+	const open = rivals.find((r) => r.databaseId !== id && !r.conclusion);
+	if (open !== undefined) return { kind: "pending", run: open.databaseId };
+	const read = rivals.find((r) => r.databaseId === id);
+	const newer = rivals
+		.filter((r) => read !== undefined && r.startedAt > read.startedAt)
+		.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+	if (newer === undefined || newer.conclusion === "success") return null;
+	return {
+		kind: "unknown",
+		reason: `run ${id} passed, but run ${newer.databaseId} at the sha, started later, ended ${newer.conclusion}, and main's ruleset reads the newest`,
+	};
+}
+
 /** @param {Job} job */
 const hasStartedStep = (job) =>
 	(job.steps ?? []).some((s) => !!s.conclusion && s.conclusion !== "skipped");
+
+/**
+ * @param {string} sha
+ * @param {number} id
+ * @param {Job[]} jobs
+ * @param {On} on
+ * @returns {RunVerdict}
+ */
+function passedVerdict(sha, id, jobs, { reads, suiteStep }) {
+	const gap = greenGap(jobs);
+	if (gap !== null)
+		return { kind: "unknown", reason: `run ${id} passed, but ${gap}` };
+	const rival = rivalVerdict(id, reads);
+	if (rival !== null) return rival;
+	const cleared = readCleared(sha, jobs, reads);
+	return {
+		kind: "green",
+		run: id,
+		...(cleared.length > 0 ? { cleared } : {}),
+		timed: timing(jobs, suiteStep),
+	};
+}
 
 /**
  * @param {string} sha
@@ -196,18 +243,7 @@ function runVerdict(sha, on, after) {
 	const id = run.databaseId;
 	const jobs = reads.jobsOf(id);
 	if (isUnconcluded(jobs)) return { kind: "pending", run: id };
-	if (run.conclusion === "success") {
-		const gap = greenGap(jobs);
-		if (gap !== null)
-			return { kind: "unknown", reason: `run ${id} passed, but ${gap}` };
-		const cleared = readCleared(sha, jobs, reads);
-		return {
-			kind: "green",
-			run: id,
-			...(cleared.length > 0 ? { cleared } : {}),
-			timed: timing(jobs, suiteStep),
-		};
-	}
+	if (run.conclusion === "success") return passedVerdict(sha, id, jobs, on);
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
 	const unfailed = unfailedVerdict(id, jobs, suiteStep);
@@ -559,7 +595,7 @@ function parseList(raw, isItem, what) {
 	return raw;
 }
 
-/** @typedef {Run & {headBranch: string, event: string}} ListedRun */
+/** @typedef {Run & {headBranch: string, event: string, startedAt: string}} ListedRun */
 
 /**
  * @param {unknown} v
@@ -568,7 +604,10 @@ function parseList(raw, isItem, what) {
 const isListedRun = (v) => {
 	const o = asObject(v);
 	return (
-		isRun(v) && typeof o?.headBranch === "string" && typeof o.event === "string"
+		isRun(v) &&
+		typeof o?.headBranch === "string" &&
+		typeof o.event === "string" &&
+		typeof o.startedAt === "string"
 	);
 };
 
@@ -590,29 +629,39 @@ const pushRunsOn = (listed, branch) =>
 // #6366
 /**
  * @param {string} workflow
- * @param {string} branch
- * @returns {Run[]}
+ * @returns {ListedRun[]}
  */
-const listPushRuns = (workflow, branch) =>
-	pushRunsOn(
-		parseList(
-			JSON.parse(
-				gh([
-					"run",
-					"list",
-					"--workflow",
-					workflow,
-					"--limit",
-					String(RUN_LIST_LIMIT),
-					"--json",
-					"databaseId,headSha,attempt,conclusion,headBranch,event",
-				]),
-			),
-			isListedRun,
-			"runs",
+const listRuns = (workflow) =>
+	parseList(
+		JSON.parse(
+			gh([
+				"run",
+				"list",
+				"--workflow",
+				workflow,
+				"--limit",
+				String(RUN_LIST_LIMIT),
+				"--json",
+				"databaseId,headSha,attempt,conclusion,headBranch,event,startedAt",
+			]),
 		),
-		branch,
+		isListedRun,
+		"runs",
 	);
+
+/**
+ * @param {readonly ListedRun[]} listed
+ * @param {string} sha
+ * @returns {Rival[]}
+ */
+const runsAtSha = (listed, sha) =>
+	listed
+		.filter((r) => r.headSha === sha)
+		.map(({ databaseId, conclusion, startedAt }) => ({
+			databaseId,
+			conclusion,
+			startedAt,
+		}));
 
 /**
  * @param {string} root
@@ -976,7 +1025,8 @@ const liveQueueReads = (root, workflows) => ({
 	push: (branch, sha) => {
 		pushRemote(root, ["--force", `${sha}:refs/heads/${branch}`]);
 	},
-	runsOn: (branch) => listPushRuns(workflows.suite, branch),
+	runsOn: (branch) => pushRunsOn(listRuns(workflows.suite), branch),
+	runsAt: (sha) => runsAtSha(listRuns(workflows.suite), sha),
 	hasMainSuite: (sha) =>
 		matchesMainAt(root, sha, `.github/workflows/${workflows.suite}`),
 	cancel: (run) => {
@@ -1063,7 +1113,7 @@ function queueTester({
 			workflow: workflows.suite,
 			suiteStep: workflows.suiteStep,
 			fallsBack: fallback !== undefined,
-			reads: { ...reads, runs: () => reads.runsOn(branch) },
+			reads: buildSuiteReads(reads, place, branch, sha),
 		};
 		if (files.length === 0 && !again)
 			return wholeVerdict(sha, on, behindVerdict);
@@ -1155,6 +1205,20 @@ function toVerdict(v) {
  */
 const placeName = (place) =>
 	place.kind === "batch" ? `batch ${place.slot}` : `run alone ${place.k}`;
+
+/**
+ * #6417
+ * @param {QueueReads} reads
+ * @param {Placement} place
+ * @param {string} branch
+ * @param {string} sha
+ * @returns {Reads}
+ */
+const buildSuiteReads = (reads, place, branch, sha) => ({
+	...reads,
+	runs: () => reads.runsOn(branch),
+	...(place.kind === "batch" ? { rivals: () => reads.runsAt(sha) } : {}),
+});
 
 /** @param {Placement} place */
 const suiteRef = (place) =>
