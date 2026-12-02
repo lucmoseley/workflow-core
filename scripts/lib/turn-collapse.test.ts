@@ -1,11 +1,18 @@
 // @vitest-environment node
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
-const tc = createRequire(__filename)("./turn-collapse.js");
+import {
+	corpusFiles,
+	deadWindows,
+	episodes,
+	FLANK_RATIO,
+	hourlyCounts,
+	MIN_DEAD_HOURS,
+	readCorpus,
+	trailingBusyRate,
+} from "./turn-collapse.js";
 
 const HOUR = 36e5;
 
@@ -40,9 +47,7 @@ describe("readCorpus", () => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "turn-collapse-"));
 		const file = path.join(dir, "t.jsonl");
 		fs.writeFileSync(file, text);
-		return tc
-			.readCorpus([file])
-			.map((ms: number) => new Date(ms).toISOString());
+		return readCorpus([file]).map((ms: number) => new Date(ms).toISOString());
 	};
 
 	it("keeps sidechain turns, which are a subagent's spend", () => {
@@ -96,7 +101,7 @@ describe("readCorpus", () => {
 		);
 		const files = [path.join(dir, "a.jsonl"), path.join(dir, "b.jsonl")];
 		expect(
-			tc.readCorpus(files).map((ms: number) => new Date(ms).toISOString()),
+			readCorpus(files).map((ms: number) => new Date(ms).toISOString()),
 		).toEqual(["2026-08-01T00:00:00.000Z", "2026-08-01T00:30:00.000Z"]);
 	});
 
@@ -110,7 +115,7 @@ describe("readCorpus", () => {
 			path.join(dir, "early.jsonl"),
 			turn("2026-08-01T00:00:00.000Z", "msg_a"),
 		);
-		const turns = tc.readCorpus([
+		const turns = readCorpus([
 			path.join(dir, "late.jsonl"),
 			path.join(dir, "early.jsonl"),
 		]);
@@ -131,7 +136,7 @@ describe("corpusFiles", () => {
 		fs.mkdirSync(nested, { recursive: true });
 		fs.writeFileSync(path.join(nested, "agent-1.jsonl"), "");
 		fs.writeFileSync(path.join(dir, "-a-project", "session-1.jsonl"), "");
-		expect(tc.corpusFiles([dir])).toHaveLength(2);
+		expect(corpusFiles([dir])).toHaveLength(2);
 	});
 
 	it("counts a file reached by two paths once", () => {
@@ -140,7 +145,7 @@ describe("corpusFiles", () => {
 		fs.mkdirSync(real);
 		fs.writeFileSync(path.join(real, "s.jsonl"), "");
 		fs.symlinkSync(real, path.join(dir, "seat-b"));
-		expect(tc.corpusFiles([dir])).toHaveLength(1);
+		expect(corpusFiles([dir])).toHaveLength(1);
 	});
 });
 
@@ -150,28 +155,22 @@ describe("trailingBusyRate", () => {
 		const turns: number[] = [];
 		for (let h = 0; h < 48; h++)
 			for (let n = 0; n <= h; n++) turns.push(base + h * HOUR + n * 1000);
-		const hist = tc.hourlyCounts(turns);
-		expect(tc.trailingBusyRate(hist, base + 48 * HOUR)).toBe(36.5);
+		const hist = hourlyCounts(turns);
+		expect(trailingBusyRate(hist, base + 48 * HOUR)).toBe(36.5);
 	});
 
 	it("is null where the trailing week holds fewer than 24 busy hours", () => {
 		const base = Date.parse("2026-08-10T00:00:00.000Z");
 		const turns = run(base, 6, 60);
-		expect(tc.trailingBusyRate(tc.hourlyCounts(turns), base + 6 * HOUR)).toBe(
-			null,
-		);
+		expect(trailingBusyRate(hourlyCounts(turns), base + 6 * HOUR)).toBe(null);
 	});
 
 	it("counts busy hours, not the median's value — a thin week still has none", () => {
 		const base = Date.parse("2026-08-10T00:00:00.000Z");
 		const turns = run(base, 23, 60);
-		expect(tc.trailingBusyRate(tc.hourlyCounts(turns), base + 23 * HOUR)).toBe(
-			null,
-		);
+		expect(trailingBusyRate(hourlyCounts(turns), base + 23 * HOUR)).toBe(null);
 		const enough = run(base, 24, 60);
-		expect(tc.trailingBusyRate(tc.hourlyCounts(enough), base + 24 * HOUR)).toBe(
-			1,
-		);
+		expect(trailingBusyRate(hourlyCounts(enough), base + 24 * HOUR)).toBe(1);
 	});
 });
 
@@ -179,7 +178,7 @@ describe("a window's flank rates", () => {
 	it("counts turns per hour over the 3 hours ending at the gap", () => {
 		const at = Date.parse("2026-08-10T12:00:00.000Z");
 		const turns = [...run(at - 3 * HOUR, 13, 15), at + 10 * HOUR];
-		const [window] = tc.deadWindows(turns, 10);
+		const [window] = deadWindows(turns, 10);
 		expect(window.start).toBe(at);
 		expect(window.before).toBe(12 / 3);
 	});
@@ -187,7 +186,7 @@ describe("a window's flank rates", () => {
 	it("looks forward for the after-flank", () => {
 		const at = Date.parse("2026-08-10T12:00:00.000Z");
 		const turns = [at - 10 * HOUR, ...run(at, 7, 30)];
-		const [window] = tc.deadWindows(turns, 10);
+		const [window] = deadWindows(turns, 10);
 		expect(window.end).toBe(at);
 		expect(window.after).toBe(6 / 3);
 	});
@@ -212,18 +211,18 @@ function corpus({
 
 describe("deadWindows and episodes", () => {
 	it("fires on a 24h silence between two full-rate stretches", () => {
-		const fired = tc.episodes(
-			tc.deadWindows(corpus({ gapAtHour: 10 * 24 + 6, gapHours: 24 })),
+		const fired = episodes(
+			deadWindows(corpus({ gapAtHour: 10 * 24 + 6, gapHours: 24 })),
 		);
 		expect(fired).toHaveLength(1);
-		expect(fired[0].hours).toBeGreaterThanOrEqual(tc.MIN_DEAD_HOURS);
-		expect(fired[0].beforeRatio).toBeGreaterThanOrEqual(tc.FLANK_RATIO);
-		expect(fired[0].afterRatio).toBeGreaterThanOrEqual(tc.FLANK_RATIO);
+		expect(fired[0].hours).toBeGreaterThanOrEqual(MIN_DEAD_HOURS);
+		expect(fired[0].beforeRatio).toBeGreaterThanOrEqual(FLANK_RATIO);
+		expect(fired[0].afterRatio).toBeGreaterThanOrEqual(FLANK_RATIO);
 	});
 
 	it("does not fire on the ordinary 12-hour nights that shape the same corpus", () => {
 		expect(
-			tc.episodes(tc.deadWindows(corpus({ gapAtHour: 0, gapHours: 0 }))),
+			episodes(deadWindows(corpus({ gapAtHour: 0, gapHours: 0 }))),
 		).toEqual([]);
 	});
 
@@ -235,36 +234,37 @@ describe("deadWindows and episodes", () => {
 			(ms) =>
 				ms < resume || ms >= resume + 3 * HOUR || (ms / 60_000) % 10 === 0,
 		);
-		const [window] = tc
-			.deadWindows(thinned)
-			.filter((w: { hours: number }) => w.hours >= tc.MIN_DEAD_HOURS);
-		expect(window.beforeRatio).toBeGreaterThanOrEqual(tc.FLANK_RATIO);
-		expect(window.afterRatio).toBeLessThan(tc.FLANK_RATIO);
-		expect(tc.episodes([window])).toEqual([]);
+		const [window] = deadWindows(thinned).filter(
+			(w: { hours: number }) => w.hours >= MIN_DEAD_HOURS,
+		);
+		expect(window.beforeRatio).toBeGreaterThanOrEqual(FLANK_RATIO);
+		expect(window.afterRatio).toBeLessThan(FLANK_RATIO);
+		expect(episodes([window])).toEqual([]);
 	});
 
 	it("does not fire on an 18-hour silence, however hard the flanks work", () => {
-		const windows = tc.deadWindows(corpus({ gapAtHour: 10 * 24, gapHours: 6 }));
+		const windows = deadWindows(corpus({ gapAtHour: 10 * 24, gapHours: 6 }));
 		const near = windows.find((w: { hours: number }) => w.hours > 17);
+		if (!near) throw new Error("no window of more than 17 hours");
 		expect(near.hours).toBeCloseTo(18, 1);
-		expect(near.beforeRatio).toBeGreaterThanOrEqual(tc.FLANK_RATIO);
-		expect(near.afterRatio).toBeGreaterThanOrEqual(tc.FLANK_RATIO);
-		expect(tc.episodes([near])).toEqual([]);
+		expect(near.beforeRatio).toBeGreaterThanOrEqual(FLANK_RATIO);
+		expect(near.afterRatio).toBeGreaterThanOrEqual(FLANK_RATIO);
+		expect(episodes([near])).toEqual([]);
 	});
 
 	it("scores no baseline at the very start of a corpus", () => {
-		const windows = tc.deadWindows(corpus({ gapAtHour: 12, gapHours: 24 }));
-		expect(windows[0].hours).toBeGreaterThanOrEqual(tc.MIN_DEAD_HOURS);
+		const windows = deadWindows(corpus({ gapAtHour: 12, gapHours: 24 }));
+		expect(windows[0].hours).toBeGreaterThanOrEqual(MIN_DEAD_HOURS);
 		expect(windows[0].baseline).toBe(null);
-		expect(tc.episodes([windows[0]])).toEqual([]);
+		expect(episodes([windows[0]])).toEqual([]);
 	});
 
 	it("lists every ordinary night as a candidate, firing on none of them", () => {
-		const windows = tc.deadWindows(corpus({ gapAtHour: 10 * 24, gapHours: 0 }));
+		const windows = deadWindows(corpus({ gapAtHour: 10 * 24, gapHours: 0 }));
 		expect(windows.length).toBe(13);
 		expect(
 			windows.every((w: { hours: number }) => Math.abs(w.hours - 12) < 0.1),
 		).toBe(true);
-		expect(tc.episodes(windows)).toEqual([]);
+		expect(episodes(windows)).toEqual([]);
 	});
 });

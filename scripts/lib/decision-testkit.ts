@@ -13,3 +13,5 @@ export const latchAfterOf = (d: Read) =>
 	d && "injectRules" in d ? d.latchAfter : undefined;
 export const latchWritesOf = (d: Read) =>
 	d && "latchWrites" in d ? d.latchWrites : undefined;
+export const contextOf = (d: Read) =>
+	d && "context" in d ? d.context : undefined;
