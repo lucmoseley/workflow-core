@@ -70,7 +70,7 @@
 	"scripts/inject-compaction-count.js": "8bd570de1fe40cc2",
 	"scripts/inject-founder-wording.js": "c1ab00dc1c407c0b",
 	"scripts/inject-job-scratch-path.mts": "b7ed80b7289ff846",
-	"scripts/inject-tracker-docs.js": "3627538b48824778",
+	"scripts/inject-tracker-docs.js": "7078d2928ba7552a",
 	"scripts/landing-registry-gate.js": "b0770243e2d14e95",
 	"scripts/lib/commit-subject.js": "56f7951a8ba93b02",
 	"scripts/machine-figures.sh": "ee37ca6e0d6ebda6",
