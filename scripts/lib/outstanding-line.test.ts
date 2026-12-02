@@ -37,7 +37,6 @@ serveHandlerAnswer(answerIssueData(argv, JSON.parse(fs.readFileSync(path.join(en
 
 const serve = (data: unknown) => {
 	fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(data));
-	vi.stubEnv("GH_STUB_DIR", dir);
 	vi.stubEnv("WFC_GH", serveGh(dir).gh);
 };
 

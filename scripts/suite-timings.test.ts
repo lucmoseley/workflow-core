@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { stubGhHandler } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = resolve(__dirname, "suite-timings.js");
@@ -156,6 +156,28 @@ describe("latest (#4574)", () => {
 	const Created = "2026-11-06T10:00:00Z";
 	const Empty = "# run: none\nfile,seconds,tests,status\n";
 
+	const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const at = (f) => path.join(env.GH_STUB_DIR, f);
+if (fs.existsSync(at("failing"))) { err("HTTP 502: Bad Gateway"); exit(1); }
+const flag = (name) => argv[argv.indexOf(name) + 1];
+if (argv[0] === "api" && argv[1].endsWith("/actions/runs/${Planning}")) {
+	out(JSON.stringify({ id: ${Planning}, created_at: "${Created}" }));
+	exit(0);
+}
+if (argv[0] === "api" && argv[1].includes("/workflows/scheduled-checks.yml/runs?")) {
+	out(JSON.stringify({ workflow_runs: JSON.parse(fs.readFileSync(at("listing.json"), "utf8")) }));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	const from = path.join(env.GH_STUB_DIR, "runs", argv[2]);
+	if (!fs.existsSync(from)) { err("no valid artifacts found to download"); exit(1); }
+	fs.cpSync(from, path.resolve(cwd, flag("-D")), { recursive: true });
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`);
+
 	const stub = (
 		runs: { id: number; created_at: string; updated_at: string }[],
 		reports: Record<string, [string, number][]>,
@@ -174,28 +196,9 @@ describe("latest (#4574)", () => {
 			conclusion: "success",
 			head_sha: `sha${r.id}`,
 		}));
-		return stubGhHandler(
-			dir,
-			`const fs = require("node:fs");
-if (${failing}) { err("HTTP 502: Bad Gateway"); exit(1); }
-const at = (flag) => argv[argv.indexOf(flag) + 1];
-if (argv[0] === "api" && argv[1].endsWith("/actions/runs/${Planning}")) {
-	out(JSON.stringify({ id: ${Planning}, created_at: "${Created}" }));
-	exit(0);
-}
-if (argv[0] === "api" && argv[1].includes("/workflows/scheduled-checks.yml/runs?")) {
-	out(JSON.stringify({ workflow_runs: ${JSON.stringify(listing)} }));
-	exit(0);
-}
-if (argv[0] === "run" && argv[1] === "download") {
-	const from = ${JSON.stringify(join(dir, "runs"))} + "/" + argv[2];
-	if (!fs.existsSync(from)) { err("no valid artifacts found to download"); exit(1); }
-	fs.cpSync(from, at("-D"), { recursive: true });
-	exit(0);
-}
-err("unrouted: " + argv.join(" "));
-exit(1);`,
-		);
+		writeFileSync(join(dir, "listing.json"), JSON.stringify(listing));
+		if (failing) writeFileSync(join(dir, "failing"), "");
+		return serveGh(dir);
 	};
 
 	const latest = (gh: { env: Record<string, string> }, target: string) =>

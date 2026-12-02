@@ -10,7 +10,6 @@ import {
 	installGhStubServer,
 	installStubServer,
 	serveGhStub,
-	stubGhHandler,
 	stubGhScript,
 } from "./gh-stub";
 
@@ -98,30 +97,6 @@ it("exits 70 naming the port where no server answers", async () => {
 		spawnSync(stubGhScript(dir, labelled).gh, ["echo"], { encoding: "utf8" })
 			.stderr,
 	).toBe(`claude judge fake: no answer from the server on port ${port}\n`);
-});
-
-it("answers as stubGhHandler's per-call gh does, for the same handler and call (#4311)", () => {
-	const perCall = stubGhHandler(path.join(dir, "held"), HANDLER).gh;
-	for (const [args, input] of [
-		[["echo", "a b", "--body-file", "-"], "body\n"],
-		[["echo", "--input", "x@-"], "piped\n"],
-		[["echo"], "unread"],
-		[["other"], undefined],
-	] as const) {
-		const opts = {
-			cwd: dir,
-			env: { ...process.env, SB: "a=b" },
-			encoding: "utf8" as const,
-			input,
-		};
-		const held = spawnSync(perCall, [...args], opts);
-		const served = call([...args], input);
-		expect([held.status, held.stdout, held.stderr]).toEqual([
-			served.status,
-			served.stdout,
-			served.stderr,
-		]);
-	}
 });
 
 it("answers in-process as the served gh does, for the same handler and call (#5148)", () => {

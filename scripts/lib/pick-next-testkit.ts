@@ -448,7 +448,6 @@ export const run = async (
 		...process.env,
 		HOME: kitHome(),
 		...stub.env,
-		GH_STUB_DIR: kit.dir,
 		...stubMachine(),
 		...stubOracle(),
 		...stubClaims(fx),

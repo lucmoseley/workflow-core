@@ -137,11 +137,6 @@ function answerOf(failed, body, errors) {
 		? { status: 0, stdout: JSON.stringify(body), stderr: "" }
 		: { status: failed.status, stdout: JSON.stringify({ ...body, errors }), stderr: "gh: " + errors.map((e) => e.message).join("\n") + "\n" };
 }
-function serveAnswer(a) {
-	process.stdout.write(a.stdout);
-	process.stderr.write(a.stderr);
-	process.exit(a.status);
-}
 function serveHandlerAnswer(a) {
 	out(a.stdout);
 	err(a.stderr);

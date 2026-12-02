@@ -163,7 +163,6 @@ function run(fx: ReturnType<typeof fixture>, env: Record<string, string> = {}) {
 		env: {
 			...process.env,
 			WFC_GH: fx.gh,
-			GH_STUB_DIR: fx.root,
 			WFC_ISSUE_BODY: fx.issueBody.script,
 			WFC_NOW: NOW,
 			HOME: fx.root,

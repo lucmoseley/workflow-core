@@ -183,7 +183,6 @@ const run = (
 		env: {
 			...process.env,
 			...gh.env,
-			GH_STUB_DIR: dir,
 			CYCLE_TODAY: TODAY,
 			RETRO_TODAY: TODAY,
 			WFC_MANUAL_FRESHNESS_MODULE: FRESHNESS_STUB(),

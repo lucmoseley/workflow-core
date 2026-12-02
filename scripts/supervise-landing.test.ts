@@ -161,7 +161,7 @@ beforeEach(() => {
 	fs.writeFileSync(store, "[]");
 	runs = path.join(tmp, "runs.json");
 	fs.writeFileSync(runs, "[]");
-	ghEnv = { ...serveGh(tmp).env, GH_STUB_DIR: tmp };
+	ghEnv = serveGh(tmp).env;
 });
 
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

@@ -80,7 +80,6 @@ const run = (fx: Fixture, args: string[]) => {
 		env: {
 			...process.env,
 			...stub.env,
-			GH_STUB_DIR: dir,
 			CLAUDE_PROJECT_DIR: dir,
 		},
 	});

@@ -70,7 +70,6 @@ const stubGh = (
 ) => {
 	fs.writeFileSync(path.join(dir, "gh-stub.json"), JSON.stringify(fixture));
 	vi.stubEnv("WFC_GH", serveGh(dir).gh);
-	vi.stubEnv("GH_STUB_DIR", dir);
 };
 
 let tmp: string | null = null;
