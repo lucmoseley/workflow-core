@@ -1,18 +1,19 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { ANSWERS } from "./push-review-fake.js";
 import { code, PAST_FLOOR, reviewFixture } from "./push-review-fixture";
-
-const { ANSWERS } = require("./push-review-fake.js") as {
-	ANSWERS: Record<string, Record<string, string> | null>;
-};
 
 const { f, commitBy, marker, declareRls, owed } = reviewFixture();
 
 const verdict = (o: object | null) =>
 	o && { ...o, files: "<files>", base: "<base>" };
 
-const SITUATIONS: Record<string, () => void> = {
+type Answer = keyof typeof ANSWERS;
+
+const isAnswer = (k: string): k is Answer => Object.hasOwn(ANSWERS, k);
+
+const SITUATIONS: Record<Answer, () => void> = {
 	none: () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
 		marker(`base=${f.base}\nfindings=3\n`);
@@ -38,8 +39,8 @@ describe("the fake answers as the adapter does", () => {
 		expect(Object.keys(SITUATIONS).sort()).toEqual(Object.keys(ANSWERS).sort());
 	});
 
-	it.each(Object.keys(SITUATIONS))("%s", (answer) => {
-		SITUATIONS[answer]?.();
+	it.each(Object.keys(SITUATIONS).filter(isAnswer))("%s", (answer) => {
+		SITUATIONS[answer]();
 		expect(verdict(owed())).toEqual(verdict(ANSWERS[answer] ?? null));
 	});
 });

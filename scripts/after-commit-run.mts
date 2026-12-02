@@ -66,14 +66,13 @@ const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
 		ignoreFailure(() => process.kill(pid, signal));
 };
 
-function killedOlder(older: RunRecord): boolean {
+function stoppedOlder(older: RunRecord): boolean {
 	if (!isRunner(older.pid)) return false;
 	signalGroup(older.pid, "SIGTERM");
 	const until = Date.now() + SUPERSEDE_WAIT_MS;
 	while (pidAlive(older.pid) && Date.now() < until)
 		sleepSync(SUPERSEDE_POLL_MS);
-	if (!pidAlive(older.pid)) return false;
-	signalGroup(older.pid, "SIGKILL");
+	if (pidAlive(older.pid)) signalGroup(older.pid, "SIGKILL");
 	return true;
 }
 
@@ -100,7 +99,7 @@ function endOlder(
 	record: (text: string) => void,
 ): void {
 	if (older.pid === process.pid) return;
-	const killed = killedOlder(older);
+	const stopped = stoppedOlder(older);
 	const doneFile = doneFileOf(gitDir, older.pid);
 	const done = readText(doneFile);
 	if (done.state === "absent") return;
@@ -108,7 +107,7 @@ function endOlder(
 		didNotRun(
 			older.commit,
 			done.state === "read" ? unrunIn(done.data) : [],
-			killed
+			stopped
 				? replacedBy(commit)
 				: "it ended before it finished, killed from outside or stopped with the machine",
 		),

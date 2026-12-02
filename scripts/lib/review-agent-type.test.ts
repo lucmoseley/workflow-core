@@ -4,10 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { reviewAgentType } from "./review-agent-type.js";
 
-const { reviewAgentType } = require("./review-agent-type.js") as {
-	reviewAgentType: (root: string) => string;
-};
 const LIB = path.resolve(__dirname, "review-agent-type.sh");
 
 let dir: string;

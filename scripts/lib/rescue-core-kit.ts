@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { afterEach, beforeEach } from "vitest";
 import type { Sandbox } from "./arbiter-testkit";
 import { makeProcRoot } from "./proc-fake";
+import { ENTRIES, parseArgs } from "./rescue-cli.js";
 import { createRescuePorts } from "./rescue-ports-fake";
 import {
 	buildHolderRow,
@@ -10,10 +11,8 @@ import {
 	rescueKit,
 } from "./rescue-testkit";
 
-const { ENTRIES, parseArgs } = require("./rescue-cli.js") as {
-	ENTRIES: Record<string, () => (args: object, ports: object) => Promise<Run>>;
-	parseArgs: (argv: string[]) => object;
-};
+const isEntry = (sub: string): sub is keyof typeof ENTRIES =>
+	Object.hasOwn(ENTRIES, sub);
 
 export function rescueCoreKit(sb: Sandbox) {
 	const files = rescueKit(sb);
@@ -63,9 +62,8 @@ export function rescueCoreKit(sb: Sandbox) {
 	};
 
 	const run = (sub: string, argv: string[]): Promise<Run> => {
-		const entry = ENTRIES[sub];
-		if (!entry) throw new Error(`no core for ${sub}`);
-		return entry()(parseArgs([sub, ...argv]), world.ports);
+		if (!isEntry(sub)) throw new Error(`no core for ${sub}`);
+		return ENTRIES[sub]()(parseArgs([sub, ...argv]), world.ports);
 	};
 
 	return {

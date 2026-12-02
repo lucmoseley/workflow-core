@@ -6264,6 +6264,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					commitLedger: buildCommitLedgerOf({ me: [r.mine], them: [r.theirs] }),
 				});
 				expect(run.out).toContain(note);
+				expect(run.out).toMatch(/node \S*run-vitest\.js` tests them/);
 			});
 
 			it("not where it selects a test, nor with no unpushed commit of its own", async () => {

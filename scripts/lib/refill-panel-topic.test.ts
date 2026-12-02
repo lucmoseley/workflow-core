@@ -9,13 +9,17 @@ import {
 	GH_LOGGED_OUT_STDERR,
 	stubGhRoutes,
 } from "./gh-stub";
-
-const { resolveTopic } = require("./refill-panel-topic.js");
+import { resolveTopic, type TopicResult } from "./refill-panel-topic.js";
 
 const OPEN = [
 	{ number: 5, title: "Speed the suite" },
 	{ number: 7, title: "Rename a flag" },
 ];
+
+const whyOf = (result: TopicResult) => {
+	if (!("why" in result)) throw new Error("resolved a set, not a reason");
+	return result.why;
+};
 
 describe("resolveTopic", () => {
 	let dir: string;
@@ -120,16 +124,14 @@ describe("resolveTopic", () => {
 		stubClaude(["echo 'wc#5'"]);
 		const { gh } = stubGhRoutes(dir, {}, { failing: true });
 		vi.stubEnv("WFC_GH", gh);
-		const { why } = await resolveIn();
-		expect(GH_LOGGED_OUT_STDERR).toContain(why);
+		expect(GH_LOGGED_OUT_STDERR).toContain(whyOf(await resolveIn()));
 		expect(fs.existsSync(`${log}.cwd`)).toBe(false);
 	});
 
 	it("refuses a launch that would bill per token", async () => {
 		stubClaude(["echo 'wc#5'"]);
 		env.ANTHROPIC_BASE_URL = "http://elsewhere";
-		const result = await resolveIn();
-		expect(result.why).toContain("REFUSED");
+		expect(whyOf(await resolveIn())).toContain("REFUSED");
 		expect(fs.existsSync(`${log}.cwd`)).toBe(false);
 	});
 
