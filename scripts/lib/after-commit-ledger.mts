@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
-import { caught, ignoreFailure, orFallback } from "./caught.js";
+import { caught, ignoreFailure } from "./caught.js";
+import { readText } from "./file-read.js";
 import { SHORT_SHA } from "./git.js";
 import { AFTER_COMMIT_LEDGER_DIR, markersDir } from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
@@ -256,11 +257,12 @@ export function readOwnUnfinished(
 	return readLedgerFiles(canonical, log)
 		.filter((file) => belongsTo(file, sid))
 		.flatMap((file) => {
-			const ledger = orFallback(
-				() => parseLedger(fs.readFileSync(file, "utf8")),
-				null,
-			);
-			if (!ledger?.pid || !ledger.armed.includes(row) || ledger.ran.has(row))
+			const read = readText(file);
+			if (read.state === "unreadable")
+				log(`an after-commit run ledger went unread: ${read.message}`);
+			if (read.state !== "read") return [];
+			const ledger = parseLedger(read.data);
+			if (!ledger.pid || !ledger.armed.includes(row) || ledger.ran.has(row))
 				return [];
 			return stillRunning(ledger)
 				? [{ pid: ledger.pid, commit: ledger.commit }]

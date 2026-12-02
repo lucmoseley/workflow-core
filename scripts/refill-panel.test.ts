@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "refill-panel.js");
@@ -43,7 +44,7 @@ describe("refill-panel.js", () => {
 	);
 
 	it("exits 0 where the pid is already gone", () => {
-		const gone = spawnSync("true").pid;
+		const gone = deadPid();
 		expect(run(String(gone)).status).toBe(0);
 	});
 
