@@ -10765,6 +10765,7 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
+			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -11180,26 +11181,20 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/desktop-helper.js": [
+		"scripts/desktop-helper.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/claude-child.test.ts",
-			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/pipefail-grep-quiet.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/desktop-helper.ps1": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/desktop-helper.contract.test.ts",
-			"scripts/lib/desktop-helper.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -21538,7 +21533,6 @@
 			"scripts/link-config-dirs.test.ts",
 			"scripts/link-sub-issue.test.ts",
 			"scripts/list-sessions.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/mark-presence.test.ts",
 			"scripts/measure-landing-pool.test.ts",
 			"scripts/mutation-hold-gate-disable-comment.test.ts",
@@ -24391,7 +24385,6 @@
 			"scripts/lib/push-review.contract.test.ts",
 			"scripts/lib/refill-code.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/park-blocked.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
@@ -28161,7 +28154,7 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts"
 		],
-		"scripts/lib/desktop-child.js": [
+		"scripts/lib/desktop-child.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28196,7 +28189,7 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
-		"scripts/lib/desktop-executor.js": [
+		"scripts/lib/desktop-executor.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28220,7 +28213,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -28258,7 +28250,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/desktop-helper.js": [
+		"scripts/lib/desktop-helper.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28283,7 +28275,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -28348,7 +28339,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/desktop-rules.js": [
+		"scripts/lib/desktop-rules.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28403,7 +28394,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/desktop-server.js": [
+		"scripts/lib/desktop-server.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28427,7 +28418,6 @@
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -43747,8 +43737,6 @@
 			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/lib/already-red.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/desktop-helper.contract.test.ts",
-			"scripts/lib/desktop-helper.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/jsonl.test.ts",
@@ -48636,8 +48624,6 @@
 			"scripts/lib/commit-msg-checks.contract.test.ts",
 			"scripts/lib/commit-route.test.ts",
 			"scripts/lib/commit-sha.test.ts",
-			"scripts/lib/desktop-helper.contract.test.ts",
-			"scripts/lib/desktop-helper.test.ts",
 			"scripts/lib/doc-map-gate-program.test.ts",
 			"scripts/lib/formatters.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -66186,7 +66172,6 @@
 			"scripts/lib/wide-read.test.ts",
 			"scripts/link-config-dirs.test.ts",
 			"scripts/link-sub-issue.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/measure-landing-pool.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
@@ -68049,6 +68034,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/session-checkout.test.ts",
+			"scripts/session-start-outliving.test.ts",
+			"scripts/session-start-sweeps.test.ts",
 			"scripts/spec-commits.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/upgrade.test.ts",
@@ -76875,8 +76862,6 @@
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/desktop-helper.contract.test.ts",
-			"scripts/lib/desktop-helper.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -77800,7 +77785,6 @@
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/lib/write-fd.test.ts",
 			"scripts/link-config-dirs.test.ts",
-			"scripts/machine-figures.test.ts",
 			"scripts/mutation-hold-gate-disable-comment.test.ts",
 			"scripts/mutation-hold-gate.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",

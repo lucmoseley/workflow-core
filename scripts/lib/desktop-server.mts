@@ -1,34 +1,32 @@
-const net = require("node:net");
-const { noop } = require("./noop.js");
+import net from "node:net";
+import { orFallback } from "./caught.js";
+import { asObject } from "./json-shape.mts";
+import { noop } from "./noop.js";
 
-/**
- * @param {{run: (verb: string, args: Record<string, unknown>) => Promise<unknown>}} helper
- * @param {string} socketPath
- * @returns {Promise<{close: () => Promise<void>}>}
- */
-function serveHelper(helper, socketPath) {
-	/** @type {Promise<unknown>} */
-	let queue = Promise.resolve();
+interface Runs {
+	run: (verb: string, args: Record<string, unknown>) => Promise<unknown>;
+}
+
+export function serveHelper(
+	helper: Runs,
+	socketPath: string,
+): Promise<{ close: () => Promise<void> }> {
+	let queue: Promise<unknown> = Promise.resolve();
 	const server = net.createServer((conn) => {
 		let text = "";
 		conn.setEncoding("utf8");
 		conn.on("error", noop);
-		conn.on("data", (d) => {
+		conn.on("data", (d: string) => {
 			text += d;
 			const at = text.indexOf("\n");
 			if (at === -1) return;
-			/** @type {{verb?: unknown, args?: unknown}} */
-			let req = {};
-			try {
-				req = JSON.parse(text.slice(0, at));
-			} catch {
-				req = {};
-			}
+			const parsed: unknown = orFallback(
+				(): unknown => JSON.parse(text.slice(0, at)),
+				null,
+			);
+			const req = asObject(parsed) ?? {};
 			const verb = typeof req.verb === "string" ? req.verb : "";
-			const args =
-				req.args && typeof req.args === "object"
-					? /** @type {Record<string, unknown>} */ (req.args)
-					: {};
+			const args = asObject(req.args) ?? {};
 			const turn = queue.then(() => helper.run(verb, args));
 			queue = turn.catch(noop);
 			turn.then(
@@ -53,31 +51,32 @@ function serveHelper(helper, socketPath) {
 	});
 }
 
-/**
- * @param {string} socketPath
- * @param {{verb: string, args: Record<string, unknown>}} request
- * @returns {Promise<Record<string, unknown>>}
- */
-function askHelper(socketPath, request) {
+export function askHelper(
+	socketPath: string,
+	request: { verb: string; args: Record<string, unknown> },
+): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
 		const conn = net.createConnection(socketPath);
 		let text = "";
 		conn.setEncoding("utf8");
 		conn.on("connect", () => conn.write(`${JSON.stringify(request)}\n`));
-		conn.on("data", (d) => {
+		conn.on("data", (d: string) => {
 			text += d;
 		});
 		conn.on("error", reject);
 		conn.on("end", () => {
-			try {
-				resolve(JSON.parse(text));
-			} catch {
+			const parsed: unknown = orFallback(
+				(): unknown => JSON.parse(text),
+				undefined,
+			);
+			const reply = asObject(parsed);
+			if (reply) resolve(reply);
+			else
 				reject(
-					new Error(`the helper's reply was not JSON: ${text.slice(0, 200)}`),
+					new Error(
+						`the helper's reply was not one JSON object: ${text.slice(0, 200)}`,
+					),
 				);
-			}
 		});
 	});
 }
-
-module.exports = { askHelper, serveHelper };

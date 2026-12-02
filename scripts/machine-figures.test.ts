@@ -32,6 +32,7 @@ interface Stubs {
 	node?: string | null;
 	hook?: string;
 	fsRoot?: string;
+	powershell?: string;
 }
 
 const figures = ({
@@ -41,6 +42,7 @@ const figures = ({
 	node = "v24.18.0",
 	hook = HOOK,
 	fsRoot = dir,
+	powershell = "",
 }: Stubs = {}) => {
 	const stub = (name: string, out: string | null) => {
 		const file = path.join(dir, name);
@@ -54,6 +56,7 @@ const figures = ({
 	const meminfoPath = path.join(dir, "meminfo");
 	if (meminfo !== null) fs.writeFileSync(meminfoPath, meminfo);
 	const r = spawnSync("bash", [hook], {
+		cwd: dir,
 		env: {
 			...process.env,
 			WFC_NODE: stub("node", node),
@@ -61,6 +64,7 @@ const figures = ({
 			WFC_NPROC: stub("nproc", nproc),
 			WFC_MEMINFO: meminfoPath,
 			WFC_FS_ROOT: fsRoot,
+			WFC_POWERSHELL: powershell,
 		},
 		encoding: "utf8",
 	});
@@ -213,17 +217,50 @@ describe("the computer-use line", () => {
 		fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 		fs.writeFileSync(path.join(root, rel), "");
 	};
-	const Line =
-		/^Computer use here is the desktop helper \(scripts\/desktop-helper\.js\)/m;
+	const Line = /^Computer use here is the desktop helper, /m;
+	const lineOf = (out: string) =>
+		out.split("\n").find((l) => Line.test(l)) ?? "";
 
-	it("names the desktop helper where WSL interop and the host's powershell.exe both exist, in about 150 bytes", () => {
+	it("names the desktop child by absolute path where WSL interop and the host's powershell.exe both exist, in about 150 bytes besides it", () => {
 		const root = path.join(dir, "root");
 		plant(root, Interop);
 		plant(root, Powershell);
-		const out = figures({ fsRoot: root });
-		expect(out).toMatch(Line);
-		const line = out.split("\n").find((l) => Line.test(l)) ?? "";
-		expect(Buffer.byteLength(line)).toBeLessThanOrEqual(170);
+		const line = lineOf(figures({ fsRoot: root }));
+		const child = path.join(path.dirname(HOOK), "claude-child.js");
+		expect(line).toBe(
+			`Computer use here is the desktop helper, run through \`node ${child} desktop\`; a missing mcp__computer-use__* tool is not missing it.`,
+		);
+		expect(Buffer.byteLength(line.replace(child, ""))).toBeLessThanOrEqual(150);
+	});
+
+	it("names the child beside the script, shell-quoted, in an adopter's copy of the plugin under a path with a space", () => {
+		const root = path.join(dir, "root");
+		plant(root, Interop);
+		plant(root, Powershell);
+		const scripts = path.join(dir, "adopter plugin", "scripts");
+		fs.mkdirSync(path.join(scripts, "lib"), { recursive: true });
+		const hook = path.join(scripts, "machine-figures.sh");
+		fs.copyFileSync(HOOK, hook);
+		for (const lib of ["script-path.sh", "host-owned-paths.txt"])
+			fs.copyFileSync(
+				path.join(path.dirname(HOOK), "lib", lib),
+				path.join(scripts, "lib", lib),
+			);
+		const line = lineOf(figures({ fsRoot: root, hook }));
+		expect(line).toContain(
+			`\`node '${path.join(scripts, "claude-child.js")}' desktop\``,
+		);
+	});
+
+	it("probes the powershell.exe WFC_POWERSHELL names", () => {
+		const root = path.join(dir, "root");
+		plant(root, Interop);
+		const powershell = path.join(dir, "elsewhere", "powershell.exe");
+		plant(dir, path.join("elsewhere", "powershell.exe"));
+		expect(figures({ fsRoot: root, powershell })).toMatch(Line);
+		expect(
+			figures({ fsRoot: root, powershell: path.join(dir, "absent.exe") }),
+		).not.toMatch(Line);
 	});
 
 	it.each([

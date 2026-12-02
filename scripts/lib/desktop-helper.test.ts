@@ -1,12 +1,13 @@
 // @vitest-environment node
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { startExecutor } from "./desktop-executor.js";
-import { createHelper } from "./desktop-helper.js";
+import { startExecutor } from "./desktop-executor.mts";
+import { createHelper } from "./desktop-helper.mts";
 import { writeDesktopPowershell } from "./desktop-powershell-fake";
-import { askHelper, serveHelper } from "./desktop-server.js";
+import { askHelper, serveHelper } from "./desktop-server.mts";
 import { noop } from "./noop.js";
 import { readRecording } from "./windows-tool-recording-testkit";
 
@@ -159,6 +160,31 @@ describe("direct verbs", () => {
 		]);
 	});
 
+	it("lists every window a launch or browser opened as left open, though no wait ran", async () => {
+		const Chrome = {
+			hwnd: 300,
+			process: "chrome.exe",
+			className: "Chrome_WidgetWin_1",
+			aumid: "",
+		};
+		let shown: Reply[] = [TERMINAL, { ...Chrome, hwnd: 299 }];
+		const f = fakeExecutor({
+			windows: () => ({ windows: shown }),
+			chrome: () => ({}),
+		});
+		const helper = createHelper({
+			executor: f.executor,
+			browserProfile: "Profile 3",
+		});
+		await helper.run("launch", { appId: APP.aumid });
+		await helper.run("browser", {});
+		shown = [...shown, APP, Chrome, { ...APP, hwnd: 101, aumid: "Other!App" }];
+		expect((await helper.summary()).windowsLeftOpen).toEqual([
+			{ hwnd: 100, process: "Notepad.exe" },
+			{ hwnd: 300, process: "chrome.exe" },
+		]);
+	});
+
 	it("wait gives up at its deadline on the injected clock", async () => {
 		let t = 0;
 		const f = fakeExecutor({ windows: () => ({ windows: [] }) });
@@ -214,7 +240,58 @@ describe("the input gate", () => {
 			op: "input",
 			hwnd: 100,
 			minIdleMs: 5000,
+			ownTick: null,
 			events: [{ kind: "click", at: [40, 50], button: "left" }],
+		});
+	});
+
+	describe("the helper's own input", () => {
+		const machine = () => {
+			const seat = { tick: 1000, idleMs: 60_000 };
+			const idle = (q: Reply) =>
+				seat.idleMs >= Number(q.minIdleMs) || q.ownTick === seat.tick;
+			const send = (): Reply => {
+				seat.tick += 7;
+				seat.idleMs = 0;
+				return { tick: seat.tick };
+			};
+			const f = fakeExecutor({
+				input: (q) =>
+					idle(q)
+						? { done: 1, stopped: null, restored: true, ...send() }
+						: { done: 0, stopped: "idle", restored: true, tick: null },
+				focus: (q) =>
+					idle(q)
+						? { focused: true, tapped: true, ...send() }
+						: { focused: false, tapped: false, why: "idle" },
+			});
+			return { seat, helper: createHelper({ executor: f.executor }) };
+		};
+		const key = { hwnd: 100, key: "enter" };
+
+		it("lets a second input verb through at once where no input but its own came since", async () => {
+			const { helper } = machine();
+			expect(await helper.run("key", key)).toMatchObject({ ok: true });
+			expect(await helper.run("key", key)).toMatchObject({ ok: true });
+			expect(await helper.run("focus", { hwnd: 100 })).toMatchObject({
+				ok: true,
+			});
+			expect(await helper.run("key", key)).toMatchObject({ ok: true });
+		});
+
+		it("refuses founder_active where the founder's input moved the tick under 5 s ago", async () => {
+			const { seat, helper } = machine();
+			expect(await helper.run("key", key)).toMatchObject({ ok: true });
+			seat.tick += 1;
+			seat.idleMs = 100;
+			expect(await helper.run("key", key)).toMatchObject({
+				ok: false,
+				refused: "founder_active",
+			});
+			expect(await helper.run("focus", { hwnd: 100 })).toMatchObject({
+				ok: false,
+				refused: "founder_active",
+			});
 		});
 	});
 
@@ -342,11 +419,39 @@ describe("child verbs", () => {
 		);
 	});
 
-	it("opens Chrome only in the run's named profile", async () => {
+	it("claims only a launch's first new window, never a later one the founder opens", async () => {
+		const Chrome = {
+			hwnd: 300,
+			process: "chrome.exe",
+			className: "Chrome_WidgetWin_1",
+			aumid: "",
+		};
+		let shown: Reply[] = [TERMINAL];
+		const f = fakeExecutor({
+			windows: () => ({ windows: shown }),
+			chrome: () => ({}),
+		});
+		const helper = createHelper({
+			executor: f.executor,
+			browserProfile: "Profile 3",
+		});
+		await helper.run("browser", {});
+		shown = [TERMINAL, Chrome];
+		await helper.run("apps", {});
+		shown = [TERMINAL, Chrome, { ...Chrome, hwnd: 301 }];
+		expect((await helper.summary()).windowsLeftOpen).toEqual([
+			{ hwnd: 300, process: "chrome.exe" },
+		]);
+	});
+
+	it("opens Chrome only in the run's named profile, and a run naming none is a helper refusal", async () => {
 		const f = fakeExecutor({ chrome: () => ({}) });
-		expect(
-			await createHelper({ executor: f.executor }).run("browser", {}),
-		).toMatchObject({ ok: false, refused: "refused_helper" });
+		const bare = createHelper({ executor: f.executor });
+		expect(await bare.run("browser", {})).toMatchObject({
+			ok: false,
+			refused: "refused_helper",
+		});
+		expect((await bare.summary()).refusedHelper).toBe(true);
 		await createHelper({
 			executor: f.executor,
 			browserProfile: "Profile 3",
@@ -393,4 +498,29 @@ describe("the run's socket", () => {
 		expect(a).toMatchObject({ ok: true, verb: "focus" });
 		expect(b).toMatchObject({ ok: false, failed: "no verb nope" });
 	});
+
+	it.each(["null", "[1]", "not json"])(
+		"answers a %s line as no verb, without throwing",
+		async (line) => {
+			const helper = createHelper({ executor: fakeExecutor().executor });
+			const sock = path.join(dir, "bad.sock");
+			const server = await serveHelper(helper, sock);
+			const reply = await new Promise<string>((resolve, reject) => {
+				const conn = net.createConnection(sock);
+				let text = "";
+				conn.setEncoding("utf8");
+				conn.on("connect", () => conn.write(`${line}\n`));
+				conn.on("data", (d: string) => {
+					text += d;
+				});
+				conn.on("error", reject);
+				conn.on("end", () => resolve(text));
+			});
+			await server.close();
+			expect(JSON.parse(reply)).toMatchObject({
+				ok: false,
+				failed: "no verb ",
+			});
+		},
+	);
 });

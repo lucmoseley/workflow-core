@@ -1,5 +1,5 @@
 # The desktop helper's executor: reports window facts and performs acts.
-# Every rule lives in scripts/lib/desktop-helper.js; this file decides nothing.
+# Every rule lives in scripts/lib/desktop-helper.mts; this file decides nothing.
 # Loaded once per run by `powershell.exe -Command -`; each request is one
 # `Invoke-Wfc '<base64 JSON>'` line, so no byte of data is ever parsed as code.
 $ErrorActionPreference = 'Stop'
@@ -81,12 +81,12 @@ public static class Exec {
 			case "windows": return Bag("windows", Windows());
 			case "foreground": return Bag("hwnd", (long)GetForegroundWindow());
 			case "idle": return Bag("idleMs", IdleMs());
-			case "focus": return Focus(H(q), Int(q, "minIdleMs"), (bool)q["keys"]);
+			case "focus": return Focus(H(q), Int(q, "minIdleMs"), (bool)q["keys"], OwnTick(q));
 			case "facts": return Facts(H(q), Str(q, "path"));
 			case "tree": return Tree(H(q), Int(q, "depth"), Int(q, "max"));
 			case "act": return Act(H(q), (string)q["path"], (string)q["pattern"], Str(q, "value"));
 			case "capture": return Capture(H(q), Str(q, "file"), q.ContainsKey("scale") ? Convert.ToDouble(q["scale"]) : 1.0);
-			case "input": return Input(H(q), Int(q, "minIdleMs"), (object[])q["events"]);
+			case "input": return Input(H(q), Int(q, "minIdleMs"), (object[])q["events"], OwnTick(q));
 			case "close": return Close(H(q));
 			default: throw new ArgumentException("no op " + op);
 		}
@@ -96,6 +96,7 @@ public static class Exec {
 	static IntPtr H(Dictionary<string, object> q) { return q["hwnd"] is string ? GetDesktopWindow() : new IntPtr(Convert.ToInt64(q["hwnd"])); }
 	static int Int(Dictionary<string, object> q, string k) { return Convert.ToInt32(q[k]); }
 	static string Str(Dictionary<string, object> q, string k) { return q.ContainsKey(k) && q[k] != null ? (string)q[k] : null; }
+	static long OwnTick(Dictionary<string, object> q) { return q.ContainsKey("ownTick") && q["ownTick"] != null ? Convert.ToInt64(q["ownTick"]) : -1; }
 
 	static string Awareness() {
 		IntPtr c = GetThreadDpiAwarenessContext();
@@ -167,6 +168,8 @@ public static class Exec {
 		return i.dwTime;
 	}
 
+	static bool Idle(int minIdleMs, long ownTick) { return IdleMs() >= minIdleMs || (long)LastTick() == ownTick; }
+
 	static INPUT Key(ushort vk, ushort scan, uint flags) {
 		var i = new INPUT { type = 1 };
 		i.u.ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags };
@@ -198,19 +201,20 @@ public static class Exec {
 		return GetForegroundWindow() == h;
 	}
 
-	static Dictionary<string, object> Focus(IntPtr h, int minIdleMs, bool keys) {
+	static Dictionary<string, object> Focus(IntPtr h, int minIdleMs, bool keys, long ownTick) {
 		var d = new Dictionary<string, object>();
 		d["tapped"] = false;
 		if (!IsWindow(h)) { d["focused"] = false; d["why"] = "gone"; return d; }
 		if (GetForegroundWindow() == h || Raise(h)) { d["focused"] = true; return d; }
 		if (!keys) { d["focused"] = false; d["why"] = "refused_keys"; return d; }
-		if (IdleMs() < minIdleMs) { d["focused"] = false; d["why"] = "idle"; return d; }
+		if (!Idle(minIdleMs, ownTick)) { d["focused"] = false; d["why"] = "idle"; return d; }
 		Tap(0x12);
 		d["tapped"] = true;
 		SetForegroundWindow(h);
 		Thread.Sleep(50);
 		bool ok = GetForegroundWindow() == h;
 		Tap(0x1B);
+		d["tick"] = (long)LastTick();
 		d["focused"] = ok;
 		if (!ok) d["why"] = "foreground";
 		return d;
@@ -379,16 +383,17 @@ public static class Exec {
 		return b;
 	}
 
-	static Dictionary<string, object> Input(IntPtr h, int minIdleMs, object[] events) {
+	static Dictionary<string, object> Input(IntPtr h, int minIdleMs, object[] events, long ownTick) {
 		var d = new Dictionary<string, object>();
 		int done = 0;
 		string stopped = null;
 		IntPtr prior = GetForegroundWindow();
 		POINT cursor; GetCursorPos(out cursor);
-		bool moved = false;
-		if (IdleMs() < minIdleMs) stopped = "idle";
+		bool moved = false, sent = false;
+		if (!Idle(minIdleMs, ownTick)) stopped = "idle";
 		else if (prior != h) {
-			var f = Focus(h, minIdleMs, true);
+			var f = Focus(h, minIdleMs, true, ownTick);
+			sent = (bool)f["tapped"];
 			if (!(bool)f["focused"]) stopped = (string)f["why"];
 		}
 		uint tick = LastTick();
@@ -420,6 +425,7 @@ public static class Exec {
 		if (moved) SetCursorPos(cursor.X, cursor.Y);
 		bool restored = prior == h || prior == IntPtr.Zero || (IsWindow(prior) && Raise(prior));
 		d["done"] = done; d["stopped"] = stopped; d["restored"] = restored;
+		d["tick"] = sent || done > 0 ? (object)(long)tick : null;
 		return d;
 	}
 

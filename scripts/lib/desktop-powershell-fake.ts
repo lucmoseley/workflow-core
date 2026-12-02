@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin";
+import { readJsonl } from "./jsonl.js";
 import { shellQuote } from "./sh-quote.mts";
 
 export interface DesktopScenario {
@@ -58,12 +59,6 @@ export function writeDesktopPowershell(dir: string, scenario: DesktopScenario) {
 		`exec node ${shellQuote(program)} ${shellQuote(scenarioFile)} ${shellQuote(requests)} "$@"`,
 	);
 	const readRequests = (): Record<string, unknown>[] =>
-		fs.existsSync(requests)
-			? fs
-					.readFileSync(requests, "utf8")
-					.split("\n")
-					.filter(Boolean)
-					.map((l) => JSON.parse(l))
-			: [];
+		readJsonl(requests)?.rows ?? [];
 	return { bin, readRequests };
 }
