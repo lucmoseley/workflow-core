@@ -146,7 +146,7 @@ describe("runInProcess", () => {
 		expect(fs.readFileSync(file, "utf8")).toBe("elsewhere");
 	});
 
-	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, where a frozen generation reads a stale copy #6269 (stale CommonJS copies under .mts libs)", () => {
+	it("gives an ES module and the script one copy of a CommonJS lib, fresh each call, as the purge gives repo module state #6269 (stale CommonJS copies under .mts libs)", () => {
 		for (let call = 0; call < 3; call++)
 			expect(JSON.parse(runInProcess(ESM_PROBE).stdout)).toEqual({
 				agree: true,
@@ -166,6 +166,13 @@ describe("runInProcessAsync", () => {
 		const r = await runInProcessAsync(ASYNC_PROBE, ["exit", "3"]);
 		expect(r.status).toBe(3);
 		expect(r.stdout).toBe("before exit\n");
+	});
+
+	it("gives a dynamic import of an ES module the script's copy of a CommonJS lib it required first, fresh each call #6269 (stale CommonJS copies under .mts libs)", async () => {
+		for (let call = 0; call < 3; call++) {
+			const r = await runInProcessAsync(ASYNC_PROBE, ["esm-import"]);
+			expect(JSON.parse(r.stdout)).toEqual({ agree: true, count: 1 });
+		}
 	});
 
 	it("captures a rejection the way node reports an escaping throw", async () => {

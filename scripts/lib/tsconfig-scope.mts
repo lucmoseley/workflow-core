@@ -5,7 +5,7 @@ import { caught, orFallback } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { asObject } from "./json-shape.mts";
 
-export type Scope =
+type Scope =
 	| { readonly ok: true; readonly covers: (rel: string) => boolean }
 	| { readonly ok: false; readonly message: string };
 

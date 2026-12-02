@@ -43,7 +43,8 @@
  *      singleton) starts empty. node_modules is left cached — that is where
  *      the time saved lives. Node's ESM cache cannot be purged, so each purge
  *      also starts a new generation, under which repo ES modules load afresh;
- *      each call's ES modules stay in memory until the test process ends.
+ *      each call's ES modules stay in memory until the test process ends,
+ *      and their `import.meta.url` and stack frames carry `?wfc-gen=<n>`.
  *      An ES module entry cannot be re-run, so it is refused: spawn it.
  *   2. A CLEAN PROCESS. Everything patched here is global for the duration, so
  *      the call must be the only thing running: no `describe.concurrent`, no
@@ -155,8 +156,10 @@ const GEN_QUERY = "wfc-gen";
 const ESM_EXT = /\.m[jt]s$/;
 
 /** @param {string} url */
-const isRepoFile = (url) =>
-	url.startsWith("file:") && !url.includes("/node_modules/");
+const isFileUrl = (url) => url.startsWith("file:");
+
+/** @param {string} url */
+const isRepoFile = (url) => isFileUrl(url) && !url.includes("/node_modules/");
 
 /** @param {string} name @returns {{ file: string, gen: string } | null} */
 function splitTag(name) {
@@ -168,7 +171,7 @@ function splitTag(name) {
 
 /** @param {string | undefined} url @returns {string | null} */
 function generationOf(url) {
-	if (!url?.startsWith("file:")) return null;
+	if (!url || !isFileUrl(url)) return null;
 	return splitTag(url)?.gen ?? new URL(url).searchParams.get(GEN_QUERY);
 }
 
@@ -195,7 +198,7 @@ function importUrl(url, parentURL, counter) {
 }
 
 /** @param {Generation} counter */
-function loadEsmInGeneration(counter) {
+function wrapJsLoader(counter) {
 	const extensions =
 		/** @type {{ ".js": (mod: NodeJS.Module, filename: string) => void }} */ (
 			Reflect.get(Module, "_extensions")
@@ -217,11 +220,12 @@ function loadEsmInGeneration(counter) {
 /** @returns {Generation} */
 function installGenerationHooks() {
 	const found = Reflect.get(globalThis, GENERATION);
+	// #6269
 	if (found) return found;
 	/** @type {Generation} */
 	const counter = { n: 0, active: false };
 	Reflect.set(globalThis, GENERATION, counter);
-	loadEsmInGeneration(counter);
+	wrapJsLoader(counter);
 	Module.registerHooks({
 		resolve(specifier, context, next) {
 			if (path.isAbsolute(specifier) && splitTag(specifier))
@@ -238,7 +242,7 @@ function installGenerationHooks() {
 			return url === null ? resolved : { ...resolved, url };
 		},
 		load(url, context, next) {
-			const tagged = url.startsWith("file:") ? splitTag(url) : null;
+			const tagged = isFileUrl(url) ? splitTag(url) : null;
 			if (tagged === null) return next(url, context);
 			const target = JSON.stringify(generationUrl(tagged.file, tagged.gen));
 			return {
