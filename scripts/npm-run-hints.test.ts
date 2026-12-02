@@ -31,6 +31,21 @@ describe("reading a file's text for hints (#1289)", () => {
 			hintsIn("docs/agents/rules/x.txt", "# run `npm run status`"),
 		).toEqual(["docs/agents/rules/x.txt:1: npm run status"]);
 	});
+
+	it("flags a hint whose name wraps onto the next line at the first line, and passes a wrapped comment (#6259)", () => {
+		expect(
+			hintsIn(
+				"docs/agents/rules/x.txt",
+				"so `npm run\n  check:labels` and\n`npm run \nstatus` go",
+			),
+		).toEqual([
+			"docs/agents/rules/x.txt:1: npm run check:labels",
+			"docs/agents/rules/x.txt:3: npm run status",
+		]);
+		expect(
+			hintsIn("scripts/x.js", "// see `npm run\n// check:labels`\nf();"),
+		).toEqual([]);
+	});
 });
 
 describe("a hint at an install-shaped root (#1289)", () => {
