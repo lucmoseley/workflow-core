@@ -506,7 +506,7 @@ export function createHelper({
 			const fn = allVerbs[verb];
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
 			const { done, ...rest } = args;
-			const step = stepOf(done);
+			const step = parseStep(done);
 			if (step === null)
 				return { ok: false, verb, failed: "--done is a step number from 1" };
 			const broken = await start();
@@ -537,7 +537,7 @@ export function createHelper({
 	};
 }
 
-const stepOf = (done: unknown): number | null => {
+const parseStep = (done: unknown): number | null => {
 	if (done === undefined) return 0;
 	return typeof done === "number" && Number.isSafeInteger(done) && done > 0
 		? done

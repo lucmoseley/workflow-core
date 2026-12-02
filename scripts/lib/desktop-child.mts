@@ -56,10 +56,13 @@ export const desktopStandingLines = (helper: string, browser: boolean) =>
 
 const STOP_REASON_SET = new Set<unknown>(STOP_REASONS);
 
-function readReport(
-	text: unknown,
-): { report: Record<string, unknown> } | { why: string } {
-	if (typeof text !== "string") return { why: "the child gave no report" };
+type ReadReport =
+	| { report: Record<string, unknown> }
+	| { why: string; absent: boolean };
+
+function readReport(text: unknown): ReadReport {
+	if (typeof text !== "string")
+		return { why: "the child gave no report", absent: true };
 	const trimmed = text.trim().replace(/^```(?:json)?/, "");
 	const body = (
 		trimmed.endsWith("```") ? trimmed.slice(0, -3) : trimmed
@@ -69,14 +72,19 @@ function readReport(
 		undefined,
 	);
 	const report = asObject(parsed);
-	if (!report) return { why: "the child's report was not one JSON object" };
+	if (!report)
+		return { why: "the child's report was not one JSON object", absent: false };
 	if (!STOP_REASON_SET.has(report.stopReason))
 		return {
 			why: `the child's stopReason ${JSON.stringify(report.stopReason)} is not one of ${STOP_REASONS.join(", ")}`,
+			absent: false,
 		};
 	const steps = report.stepsDone;
 	if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 0)
-		return { why: "the child's stepsDone is not a whole number" };
+		return {
+			why: "the child's stepsDone is not a whole number",
+			absent: false,
+		};
 	return { report };
 }
 
@@ -92,6 +100,14 @@ interface DesktopSummary {
 	refusedHelper: boolean;
 	stepsDone: number;
 }
+
+export const NO_SUMMARY: DesktopSummary = {
+	windowsLeftOpen: [],
+	screenshot: null,
+	repeatStopped: false,
+	refusedHelper: false,
+	stepsDone: 0,
+};
 
 export interface DesktopEnd {
 	sessionId: string;
@@ -109,17 +125,13 @@ const forcedStop = (summary: DesktopSummary) => {
 	return {};
 };
 
-function resultOf(
-	read: ReturnType<typeof readReport>,
-	text: unknown,
-	summary: DesktopSummary,
-) {
+function resultOf(read: ReadReport, summary: DesktopSummary) {
 	const helperFacts = {
 		...forcedStop(summary),
 		screenshot: summary.screenshot,
 	};
 	if ("report" in read) return { ...read.report, ...helperFacts };
-	if (typeof text === "string") return null;
+	if (!read.absent) return null;
 	return { stepsDone: summary.stepsDone, ...helperFacts };
 }
 
@@ -127,10 +139,12 @@ export function desktopOutcome(end: DesktopEnd) {
 	const { sessionId, row, summary } = end;
 	const said = [...end.said];
 	let out: Record<string, unknown>;
+	let reported = false;
 	if (row) {
 		const read = readReport(row.result);
 		if ("why" in read) said.push(read.why);
-		out = { ...row, result: resultOf(read, row.result, summary) };
+		reported = "report" in read;
+		out = { ...row, result: resultOf(read, summary) };
 	} else out = launcherRow(launcherEnd(end));
 	if (summary.windowsLeftOpen.length > 0)
 		said.push(
@@ -141,7 +155,7 @@ export function desktopOutcome(end: DesktopEnd) {
 	return {
 		stdout: `${JSON.stringify({ ...out, sessionId, windowsLeftOpen: summary.windowsLeftOpen, notes })}\n`,
 		stderr: notes.map((line) => `${line}\n`).join(""),
-		exit: out.result && out.is_error !== true ? 0 : 1,
+		exit: reported && out.is_error !== true ? 0 : 1,
 	};
 }
 

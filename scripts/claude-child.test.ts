@@ -23,6 +23,7 @@ import {
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
+	NO_SUMMARY,
 } from "./lib/desktop-child.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
 import {
@@ -1431,6 +1432,21 @@ describe("desktop", () => {
 				result: { stepsDone: 3, screenshot: "/run/screen-2.png" },
 			});
 			expect(envelope.result).not.toHaveProperty("stopReason");
+		});
+
+		it("exits 1 on a reportless row though it is no error", () => {
+			const { result: _, ...quiet } = buildResultRow();
+			expect(
+				desktopOutcome({
+					sessionId: "s",
+					row: quiet,
+					summary: NO_SUMMARY,
+					limitMs: undefined,
+					killedBy: undefined,
+					failed: undefined,
+					said: [],
+				}).exit,
+			).toBe(1);
 		});
 
 		it("carries stepsDone 0 where the child never passed --done", () => {

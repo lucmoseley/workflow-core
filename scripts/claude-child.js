@@ -21,6 +21,7 @@ const {
 } = require("./lib/chrome-child.js");
 const {
 	MAX_SCREENS,
+	NO_SUMMARY,
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
@@ -569,19 +570,12 @@ async function launchDesktop(seat, flags) {
 	/** @type {{close: () => Promise<void>} | undefined} */
 	let server;
 	const socket = desktopSocket(runId);
-	const noSummary = {
-		windowsLeftOpen: [],
-		screenshot: null,
-		repeatStopped: false,
-		refusedHelper: false,
-		stepsDone: 0,
-	};
 	let printed = false;
 	/** @param {Partial<import("./lib/desktop-child.mts").DesktopEnd>} over */
 	const print = async (over) => {
 		if (printed) return;
 		printed = true;
-		const summary = helper ? await helper.summary() : noSummary;
+		const summary = helper ? await helper.summary() : NO_SUMMARY;
 		await server?.close();
 		executor?.close();
 		fs.rmSync(socket, { force: true });
