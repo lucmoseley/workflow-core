@@ -1138,6 +1138,7 @@ const {
 	ANCHORS,
 	IMPLICIT_MANIFEST,
 	buildAnchorsText,
+	implicitRowsChanged,
 	parseRows,
 } = require("./lib/registry-anchors-file.js");
 
@@ -3386,10 +3387,35 @@ function brokenOnFault(ctx, what, read) {
 }
 
 /**
+ * @param {Ctx} ctx
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @param {string} rev
+ * @param {Map<string, string>} touched
+ * @returns {Set<string>}
+ */
+function readRowsChangedBy(ctx, ceiling, rev, touched) {
+	const status = touched.get(IMPLICIT_MANIFEST);
+	if (status === undefined) return new Set();
+	/** @param {string} at */
+	const textAt = (at) =>
+		String(
+			gitUnder(ctx, ceiling, `read ${IMPLICIT_MANIFEST} at ${at}`, [
+				"show",
+				`${at}:${IMPLICIT_MANIFEST}`,
+			]),
+		);
+	return implicitRowsChanged(
+		status === "A" ? null : textAt(`${rev}^`),
+		status === "D" ? null : textAt(rev),
+	);
+}
+
+/**
  * @param {Map<string, string>} touched
  * @param {Record<string, string>} anchors
+ * @param {Set<string>} rowsChanged
  */
-function expiredBy(touched, anchors) {
+function expiredBy(touched, anchors, rowsChanged) {
 	/** @type {{ guard: string, via: string[] }[]} */
 	const expired = [];
 	/** @type {string[]} */
@@ -3400,7 +3426,9 @@ function expiredBy(touched, anchors) {
 			continue;
 		}
 		const { digest: d, hashed } = digestOf(root, g);
-		const via = [...hashed].filter((p) => touched.has(p));
+		const via = [...hashed].filter((p) =>
+			p === IMPLICIT_MANIFEST ? rowsChanged.has(g) : touched.has(p),
+		);
 		if (d !== null && d !== anchors[g] && via.length > 0)
 			expired.push({ guard: g, via: via.filter((p) => p !== g) });
 	}
@@ -3481,7 +3509,11 @@ function runTouched(ctx) {
 	const touched = brokenOnFault(ctx, `list what ${rev} changed`, () =>
 		readTouchedBy(root, rev, ceiling),
 	);
-	const found = expiredBy(touched, anchors);
+	const found = expiredBy(
+		touched,
+		anchors,
+		readRowsChangedBy(ctx, ceiling, rev, touched),
+	);
 	if (found.expired.length === 0 && found.gone.length === 0)
 		return {
 			okLine: `${rev} left every anchored guard's registry prose as anchored.`,
