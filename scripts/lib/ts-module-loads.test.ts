@@ -179,3 +179,92 @@ describe("the occurrence index", () => {
 		expect(found.map((f) => f.nth)).toEqual([0, 1]);
 	});
 });
+
+describe("an extensionless relative load", () => {
+	it.each([
+		["a named import", 'import { f } from "./a";', 'import { f } from "./a"'],
+		[
+			"a type-only import",
+			'import type { T } from "../lib/a";',
+			'import type { T } from "../lib/a"',
+		],
+		["an export from", 'export { f } from "./a";', 'export { f } from "./a"'],
+		["a dynamic import", 'const a = await import("./a");', 'import("./a")'],
+		[
+			"a path whose last dot is no extension",
+			'import { f } from "./a.test";',
+			'import { f } from "./a.test"',
+		],
+		["a directory", 'import { f } from "..";', 'import { f } from ".."'],
+	])("is found in %s", (_, load, text) => {
+		expect(findings(load)).toMatchObject([
+			{ kind: "extensionless", line: 2, text },
+		]);
+	});
+
+	it("is found on both paths of a typed require", () => {
+		expect(
+			findings('const a: typeof import("./a") = require("./a");').map((f) => [
+				f.kind,
+				f.text,
+			]),
+		).toEqual([
+			["extensionless", 'typeof import("./a")'],
+			["extensionless", 'require("./a")'],
+		]);
+	});
+
+	it("is found beside the untyped finding on a bare require", () => {
+		expect(findings('const a = require("./a");').map((f) => f.kind)).toEqual([
+			"untyped",
+			"extensionless",
+		]);
+	});
+
+	it.each([
+		["a spelled .ts", 'import { f } from "./a.ts";'],
+		["a spelled .mts", 'import { f } from "./a.mts";'],
+		["a spelled .json", 'import data from "./a.json" with { type: "json" };'],
+		["a package", 'import { f } from "lodash";'],
+		["a package subpath", 'import { f } from "claude-code/testing";'],
+	])("is not found in %s", (_, load) => {
+		expect(findings(load)).toEqual([]);
+	});
+
+	it("says what is wrong and names the spelled path as the remedy", () => {
+		const [f] = findings('import { f } from "./a";');
+		if (!f) throw new Error("no finding");
+
+		expect(kindSays(f)).toBe(
+			"names a relative module without the file extension §X12 has it spell",
+		);
+		expect(remedyFor(f)).toBe(
+			'write `"./a.<ext>"`, <ext> being the loaded file\'s own extension, or `"./a/index.<ext>"` where `./a` is a directory',
+		);
+	});
+
+	it.each([
+		["..", "../index.<ext>"],
+		[".", "./index.<ext>"],
+		["./lib/", "./lib/index.<ext>"],
+	])(
+		"names the index file as the remedy for the directory %s",
+		(spec, spelled) => {
+			const [f] = findings(`import { f } from "${spec}";`);
+			if (!f) throw new Error("no finding");
+
+			expect(remedyFor(f)).toBe(
+				`spell the directory's index file, \`"${spelled}"\`, <ext> being its own extension`,
+			);
+		},
+	);
+
+	it("leaves the untyped remedy on a bare require naming the spelled path", () => {
+		const [f] = findings('const a = require("./a");');
+		if (!f) throw new Error("no finding");
+
+		expect(remedyFor(f)).toMatch(
+			/^write a named `import \{ … \} from "\.\/a\.<ext>"`, or `const x: typeof import\("\.\/a\.<ext>"\) = require\("\.\/a\.<ext>"\)`/,
+		);
+	});
+});

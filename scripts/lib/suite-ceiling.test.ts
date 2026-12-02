@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { readJsonl } from "./jsonl.js";
-import { present } from "./present-testkit";
-import { writeEnviron } from "./proc-fake";
+import { present } from "./present-testkit.ts";
+import { writeEnviron } from "./proc-fake.ts";
 import {
 	armCeiling,
 	CEILING_MS,

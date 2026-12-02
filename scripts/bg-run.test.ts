@@ -42,9 +42,9 @@ import {
 	untilVerdict,
 	WIDE_MISSING,
 	waitFor,
-} from "./lib/bg-run-testkit";
+} from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
-import { commandPath } from "./lib/command-path-testkit";
+import { commandPath } from "./lib/command-path-testkit.ts";
 import type { GateDenial } from "./lib/gate-wait.js";
 import { waitForGate } from "./lib/gate-wait.js";
 import { shellQuote } from "./lib/sh-quote.mts";

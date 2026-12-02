@@ -7,7 +7,7 @@ import {
 	createTabTally,
 	named,
 } from "./chrome-child.js";
-import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake";
+import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake.ts";
 
 const NEW_TAB = { tabId: 1, title: "New tab", url: "chrome://newtab/" };
 const CONTEXT = buildTabContext(

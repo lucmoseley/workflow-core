@@ -26,16 +26,16 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 	readGhAnswer,
-} from "./gh-fake";
+} from "./gh-fake.ts";
 import {
 	buildLinkReadArms,
 	buildPrintedAnswer,
 	serveGhServer,
 	stubGhRoutes,
 	stubGhScript,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
-import type { StubServer } from "./stub-server-kit";
+import type { StubServer } from "./stub-server-kit.ts";
 import { RELEASE_READS } from "./wsl-currency.js";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");

@@ -14,7 +14,7 @@ import {
 	straysOf,
 	watcherArgv,
 } from "./session-scope.js";
-import { systemctlCalls, writeSystemctl } from "./systemctl-fake";
+import { systemctlCalls, writeSystemctl } from "./systemctl-fake.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {

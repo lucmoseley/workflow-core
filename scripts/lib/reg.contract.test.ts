@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { REG_ABSENT, writeReg } from "./reg-fake";
+import { REG_ABSENT, writeReg } from "./reg-fake.ts";
 
 const REAL = "/mnt/c/Windows/System32/reg.exe";
 const reachable = (() => {

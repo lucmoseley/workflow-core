@@ -9,9 +9,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ignoreFailure } from "./lib/caught.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { buildMeminfo } from "./lib/meminfo-fake";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import { noop } from "./lib/noop.js";
-import { writeCgroupRoot } from "./lib/sched-clock-fake";
+import { writeCgroupRoot } from "./lib/sched-clock-fake.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 // #4982

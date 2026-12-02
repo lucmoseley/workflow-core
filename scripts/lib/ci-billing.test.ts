@@ -16,7 +16,7 @@ import {
 	summarise,
 	windowSpanDays,
 } from "./ci-billing.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 
 const buildJob = (seconds: number, conclusion = "success") => ({
 	conclusion,

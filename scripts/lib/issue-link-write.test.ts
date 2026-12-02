@@ -3,16 +3,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf, preludeOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf, preludeOf } from "./decision-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { decide } from "./issue-link-write.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const ports = () =>
 	fakeKitContext({

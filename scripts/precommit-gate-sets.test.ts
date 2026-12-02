@@ -8,8 +8,8 @@ import {
 	cutGateFragment,
 	registerTempCleanup,
 	stagedRepo,
-} from "./lib/precommit-gate-harness";
-import { cutHookBlock, LIB } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { cutHookBlock, LIB } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";

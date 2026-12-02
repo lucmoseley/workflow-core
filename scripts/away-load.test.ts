@@ -10,14 +10,14 @@ import {
 	awayLoadEvents as events,
 	writeAwayLoadGate,
 	writeMemwatchReading,
-} from "./lib/away-load-fixture";
+} from "./lib/away-load-fixture.ts";
 import { gitBinary, gitSpawnOptions } from "./lib/git.js";
-import { defineTemplate, initGitRepo } from "./lib/git-fixture";
+import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { writeSystemctl } from "./lib/systemctl-fake";
-import { writeWevtutil } from "./lib/wevtutil-fake";
-import { writeWindowsTasks } from "./lib/windows-tasks-fake";
+import { writeSystemctl } from "./lib/systemctl-fake.ts";
+import { writeWevtutil } from "./lib/wevtutil-fake.ts";
+import { writeWindowsTasks } from "./lib/windows-tasks-fake.ts";
 
 const SCRIPT = path.join(__dirname, "away-load.js");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "away-load-"));

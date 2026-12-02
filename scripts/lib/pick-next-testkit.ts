@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest";
-import { buildLockRecord } from "./arbiter-testkit";
+import { buildLockRecord } from "./arbiter-testkit.ts";
 import {
 	GH_GRAPHQL_NO_REPO,
 	GH_LOGGED_OUT,
@@ -12,12 +12,12 @@ import {
 	GH_PARENT_NOT_FOUND,
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
-} from "./gh-fake";
-import { installGhStubServer, type StubGh } from "./gh-stub";
-import { buildLoadavgLine, writeCwd, writeSmapsRollup } from "./proc-fake";
+} from "./gh-fake.ts";
+import { installGhStubServer, type StubGh } from "./gh-stub.ts";
+import { buildLoadavgLine, writeCwd, writeSmapsRollup } from "./proc-fake.ts";
 import { projectSlug } from "./project-slug.js";
-import { writePsStub } from "./ps-stub";
-import { runInProcessAsync } from "./run-in-process";
+import { writePsStub } from "./ps-stub.ts";
+import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const buildKitDefaults = () => ({

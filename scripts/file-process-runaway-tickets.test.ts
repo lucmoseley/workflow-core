@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { INCIDENT_GH_STUB } from "./lib/incident-gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { INCIDENT_GH_STUB } from "./lib/incident-gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "file-process-runaway-tickets.js");
 

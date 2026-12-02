@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DAY_MS, fold, judge, readLedger } from "./lib/contract-live.js";
-import { installGhStubServer } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

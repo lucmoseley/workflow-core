@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { readJsConst } from "./lib/const-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { registrationsOf } from "./lib/hook-wiring-testkit";
+import { readJsConst } from "./lib/const-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { registrationsOf } from "./lib/hook-wiring-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");

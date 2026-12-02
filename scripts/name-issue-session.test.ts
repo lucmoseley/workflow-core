@@ -5,8 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_LOGGED_OUT } from "./lib/gh-fake";
-import { buildPrintedAnswer, stubGhRoutes, stubGhScript } from "./lib/gh-stub";
+import { GH_LOGGED_OUT } from "./lib/gh-fake.ts";
+import {
+	buildPrintedAnswer,
+	stubGhRoutes,
+	stubGhScript,
+} from "./lib/gh-stub.ts";
 
 const HOOK = path.resolve(__dirname, "name-issue-session.sh");
 

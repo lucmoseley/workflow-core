@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./npm-install.js";
 import { buildHostPorts } from "./npm-install-host.js";
 import {
@@ -16,8 +16,8 @@ import {
 	npmViewAnswer,
 	type Registry,
 	writeRegistryStubs,
-} from "./npm-registry-fake";
-import { fakeTreePorts } from "./tree-ports-fake";
+} from "./npm-registry-fake.ts";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 type Port = "npmView" | "downloads";
 

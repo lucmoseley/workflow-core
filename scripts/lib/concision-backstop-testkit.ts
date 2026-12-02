@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { paths } from "./arbiter-store.js";
-import { ledgerHead } from "./arbiter-testkit";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { ledgerHead } from "./arbiter-testkit.ts";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
-import { withStubbedEnv } from "./scoped-env-testkit";
+import { withStubbedEnv } from "./scoped-env-testkit.ts";
 
 export const BACKSTOP = path.resolve(__dirname, "..", "concision-backstop.sh");
 const ARBITER = path.resolve(__dirname, "..", "session-arbiter.js");

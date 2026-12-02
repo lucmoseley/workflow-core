@@ -5,18 +5,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSessionRules } from "./adopter-skeleton.js";
-import { stubGhScript } from "./gh-stub";
+import { stubGhScript } from "./gh-stub.ts";
 import {
 	defineTemplate,
 	mkDirOutsideRepo,
 	mkScratchDir,
 	trioTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import { loadCores } from "./guard-core-load.js";
-import { runCore } from "./guard-core-testkit";
-import { denyFires } from "./guard-fires-testkit";
-import { buildBashPayload } from "./pretool-guard-testkit";
-import { readRuleText } from "./rule-text";
+import { runCore } from "./guard-core-testkit.ts";
+import { denyFires } from "./guard-fires-testkit.ts";
+import { buildBashPayload } from "./pretool-guard-testkit.ts";
+import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
 
 let dir: string;

@@ -10,7 +10,7 @@ import {
 	recordShapes,
 	recordUses,
 } from "./encoding-use.js";
-import { buildBashCall } from "./transcript-testkit";
+import { buildBashCall } from "./transcript-testkit.ts";
 
 const AT = { uuid: "u1", timestamp: "2026-08-20T10:00:00.000Z" };
 

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 
 const MODULE = path.join(__dirname, "tree-members.js");
 const scratch = mkScratchDir("tree-members-");

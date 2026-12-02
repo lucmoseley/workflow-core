@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderSessionRules } from "./lib/adopter-skeleton.js";
 import { MIRRORED_SECTIONS } from "./lib/machine-mirrored-rules.js";
-import { readRuleText } from "./lib/rule-text";
+import { readRuleText } from "./lib/rule-text.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const CONTRACT = path.join(ROOT, "docs", "working-contract.md");

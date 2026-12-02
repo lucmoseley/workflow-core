@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paths } from "./arbiter-core.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { queueLanderFiles } from "./lander-files.js";
 import { redPathAtRest } from "./lander-records.js";
 import { queueHead } from "./landing-refs.js";

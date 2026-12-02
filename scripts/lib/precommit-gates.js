@@ -320,7 +320,7 @@ const GATES = [
 			scope: "whole-repo",
 			cite: "(#6135)",
 			cost:
-				"reports every untyped or hand-shaped .ts module load in the scheduled " +
+				"reports every untyped, hand-shaped, mismatched or extensionless .ts module load in the scheduled " +
 				"sweeps, and refuses only a commit that raises a touched .ts file's count",
 		},
 		floor: true,

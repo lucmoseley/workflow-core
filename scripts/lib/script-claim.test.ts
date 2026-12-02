@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
-import { mkScratchDir } from "./git-fixture";
-import { claimByArbiter, releaseByArbiter } from "./script-claim";
+import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit.ts";
+import { mkScratchDir } from "./git-fixture.ts";
+import { claimByArbiter, releaseByArbiter } from "./script-claim.js";
 
 const dirs: string[] = [];
 afterEach(() => {

@@ -12,7 +12,7 @@ import {
 	SET_ASIDE_HOOK,
 	sandbox,
 	worlds,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

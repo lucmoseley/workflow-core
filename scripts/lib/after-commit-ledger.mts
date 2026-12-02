@@ -52,31 +52,27 @@ interface Ledger {
 	ran: Set<string>;
 }
 
-const ledgerDir = (canonical: string): string =>
-	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
+const ledgersIn = (markers: string): string =>
+	path.join(markers, AFTER_COMMIT_LEDGER_DIR);
 
-const logDir = (canonical: string): string =>
-	path.join(markersDir(canonical), AFTER_COMMIT_LOG_DIR);
+const logsIn = (markers: string): string =>
+	path.join(markers, AFTER_COMMIT_LOG_DIR);
+
+const ledgerDir = (canonical: string): string =>
+	ledgersIn(markersDir(canonical));
 
 export const logOf = (ledger: string): string =>
-	path.join(
-		path.dirname(path.dirname(ledger)),
-		AFTER_COMMIT_LOG_DIR,
-		path.basename(ledger),
-	);
+	path.join(logsIn(path.dirname(path.dirname(ledger))), path.basename(ledger));
 
 const ownedBy = (name: string, owner: string): boolean =>
 	name.startsWith(`${owner}.`);
 
-function dropOrphanLogs(canonical: string, owner: string): void {
-	for (const name of fs.readdirSync(logDir(canonical))) {
-		if (
-			ownedBy(name, owner) &&
-			!fs.existsSync(path.join(ledgerDir(canonical), name))
-		)
-			ignoreFailure(() =>
-				fs.rmSync(path.join(logDir(canonical), name), { force: true }),
-			);
+function dropOrphanLogs(markers: string, owner: string): void {
+	const ledgers = ledgersIn(markers);
+	const logs = logsIn(markers);
+	for (const name of fs.readdirSync(logs)) {
+		if (ownedBy(name, owner) && !fs.existsSync(path.join(ledgers, name)))
+			ignoreFailure(() => fs.rmSync(path.join(logs, name), { force: true }));
 	}
 }
 
@@ -87,11 +83,12 @@ export function openLedger(
 ): string {
 	const canonical = repoRoot(cwd);
 	if (!canonical) throw new Error("git names no canonical checkout");
-	const dir = ledgerDir(canonical);
+	const markers = markersDir(canonical);
+	const dir = ledgersIn(markers);
 	fs.mkdirSync(dir, { recursive: true });
-	fs.mkdirSync(logDir(canonical), { recursive: true });
+	fs.mkdirSync(logsIn(markers), { recursive: true });
 	const owner = sid ?? UNSESSIONED;
-	dropOrphanLogs(canonical, owner);
+	dropOrphanLogs(markers, owner);
 	const file = path.join(dir, `${owner}.${randomUUID()}`);
 	fs.writeFileSync(
 		file,
@@ -180,22 +177,15 @@ function stillRunning({ pid, start }: Ledger): boolean {
 
 interface Taken {
 	ledger: Ledger;
-	output: string;
-}
-
-function outputOf(file: string): string {
-	const log = readText(logOf(file));
-	if (log.state === "unreadable")
-		return `its output went unread: ${log.message}`;
-	return log.state === "read" ? log.data.trim() : "";
+	log: ReturnType<typeof readText>;
 }
 
 function take(file: string): Taken | null {
 	const taken = `${file}${TAKEN}${process.pid}`;
-	const output = outputOf(file);
+	const log = readText(logOf(file));
 	try {
 		fs.renameSync(file, taken);
-		return { ledger: parseLedger(fs.readFileSync(taken, "utf8")), output };
+		return { ledger: parseLedger(fs.readFileSync(taken, "utf8")), log };
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;
 		throw e;
@@ -219,14 +209,21 @@ function quoted(output: string): string {
 }
 
 function deathNotice(
-	{ ledger, output }: Taken,
+	{ ledger, log }: Taken,
 	why: string | undefined,
 ): string | null {
 	if (ledger.reported) return null;
 	const unrun = unrunOf(ledger.armed, ledger.ran);
 	if (why || ledger.claimed)
 		return didNotRun(ledger.commit, unrun, why ?? KILLED);
+	if (log.state === "unreadable")
+		return didNotRun(
+			ledger.commit,
+			unrun,
+			`it died before it began, and its log could not be read: ${log.message}`,
+		);
 	const notice = didNotRun(ledger.commit, unrun, "it died before it began");
+	const output = log.state === "read" ? log.data.trim() : "";
 	return output ? `${notice}${quoted(output)}` : notice;
 }
 

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { read, readLastModel, readStartedAt } from "./session-transcript.js";
-import { mainChainRecords } from "./transcript";
+import { mainChainRecords } from "./transcript.js";
 
 let dir: string;
 

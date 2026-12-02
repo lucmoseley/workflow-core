@@ -5,13 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HOOKS, renderHookShim } from "./lib/adopter-skeleton";
+import { HOOKS, renderHookShim } from "./lib/adopter-skeleton.js";
 import { depsPattern, judgeSource } from "./lib/comment-policy.js";
-import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture";
+import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();

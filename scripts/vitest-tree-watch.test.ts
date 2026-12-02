@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit";
+import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit.ts";
 import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
-import { stubLaunch } from "./lib/suite-handoff-testkit";
+import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
 import {
 	FAIL_STORE,
 	readFailures,
@@ -17,7 +17,7 @@ import {
 	repoRoot,
 	storePath,
 } from "./lib/test-pass-marker.js";
-import { runTeardown, setup, teardown } from "./vitest-tree-watch";
+import { runTeardown, setup, teardown } from "./vitest-tree-watch.ts";
 
 const sb = freshSandbox(() => {
 	vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");

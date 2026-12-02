@@ -6,15 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ignoreFailure } from "./caught.js";
-import { coreFile } from "./core-path-testkit";
+import { coreFile } from "./core-path-testkit.ts";
 import {
 	REGISTER_HEADER,
 	readTrackedFiles,
 	renderSectionA,
 } from "./doc-map.js";
 import { PROGRAM } from "./doc-map-gate-program.js";
-import { emptyDataFile } from "./doc-map-testkit";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { emptyDataFile } from "./doc-map-testkit.ts";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { dispatch } from "./precommit-dispatch.js";
 import {
 	registerTempCleanup,
@@ -24,7 +24,7 @@ import {
 	buildRepoPorts,
 	ROOT,
 	writeCheckerDelegates,
-} from "./precommit-gate-testkit";
+} from "./precommit-gate-testkit.ts";
 import { GATES, type PrecommitGate } from "./precommit-gates.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";

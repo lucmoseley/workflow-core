@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 const WEDGED_13H =
 	"until grep -q '######## T5' /tmp/tenure.log && ! pgrep -f 'tenure.js' >/dev/null; do sleep 3; done";

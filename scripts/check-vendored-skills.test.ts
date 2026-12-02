@@ -6,20 +6,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake";
+import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake.ts";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { splitCheckout } from "./lib/guard-core-testkit";
+} from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { splitCheckout } from "./lib/guard-core-testkit.ts";
 import {
 	cutGateScript,
 	registerTempCleanup,
 	stagedRepo,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-vendored-skills.js");

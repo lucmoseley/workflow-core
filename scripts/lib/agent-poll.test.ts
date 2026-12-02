@@ -6,10 +6,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decide, NOOP, type PollContext } from "./agent-poll.js";
 import { buildHostPorts } from "./agent-poll-host.js";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import type { CoreDecision } from "./core-contract.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { kitContext } from "./kit-context.js";
 import { WAIT_SLOT } from "./wait-text.js";
 

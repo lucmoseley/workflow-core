@@ -9,22 +9,25 @@ import {
 	ADMITTED_AUTH,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./auth-status-fake";
+} from "./auth-status-fake.ts";
 import { ignoreFailure } from "./caught.js";
-import { writeClaudeStub } from "./claude-stub";
+import { writeClaudeStub } from "./claude-stub.ts";
 import {
 	buildHeadlessBranch,
 	buildResultRow,
 	type HeadlessMode,
 	readHeadlessCalls,
 	writeHeadlessFake,
-} from "./headless-run-fake";
+} from "./headless-run-fake.ts";
 import { readEndResult, stop } from "./headless-runs.js";
-import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit";
+import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { launch as launchRun } from "./headless-sessions.js";
 import { overflowModel } from "./model-table.js";
 import { runInProcessAsync } from "./run-in-process.js";
-import { breakCanaryPath, buildLockoutRepo } from "./settings-lockout-testkit";
+import {
+	breakCanaryPath,
+	buildLockoutRepo,
+} from "./settings-lockout-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "headless-sessions.js");
 const KEY = "sk-fake-overflow-0123456789";

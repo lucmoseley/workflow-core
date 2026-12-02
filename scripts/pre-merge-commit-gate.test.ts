@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
-import { huskyHooks, installHuskyShim } from "./lib/husky-testkit";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { huskyHooks, installHuskyShim } from "./lib/husky-testkit.ts";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

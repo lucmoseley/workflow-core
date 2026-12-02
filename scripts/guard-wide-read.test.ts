@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath } from "./guard-log-fixture";
-import { coreFile } from "./lib/core-path-testkit";
+import { failOpenLogPath } from "./guard-log-fixture.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { CONTRACT } from "./lib/workflow-core-config.js";
 

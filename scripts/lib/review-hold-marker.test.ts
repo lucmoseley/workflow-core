@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readShellConst } from "./const-testkit";
-import { mkScratchDir } from "./git-fixture";
+import { readShellConst } from "./const-testkit.ts";
+import { mkScratchDir } from "./git-fixture.ts";
 import { markerFault, refusal, stampValue } from "./review-hold-marker.js";
 import { shellQuote } from "./sh-quote.mts";
 

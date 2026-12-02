@@ -4,14 +4,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
+import {
+	registerTempCleanup,
+	stagedRepo,
+} from "./lib/precommit-gate-harness.js";
 import {
 	cutLocalGateBlock,
 	HOOK,
 	LIB,
 	LOCAL_GATE_OPEN,
 	LOCAL_HOOK_LIB,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 
 const temps = registerTempCleanup();
 

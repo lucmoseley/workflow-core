@@ -19,8 +19,8 @@ import {
 	loadRouting,
 	relaunchFlags,
 	remapModel,
-} from "./model-table";
-import { runInProcess } from "./run-in-process";
+} from "./model-table.js";
+import { runInProcess } from "./run-in-process.js";
 
 const LIB = path.resolve(__dirname, "model-table.js");
 const FIXTURE = path.resolve(

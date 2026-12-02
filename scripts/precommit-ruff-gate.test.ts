@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { commandPath } from "./lib/command-path-testkit";
+import { commandPath } from "./lib/command-path-testkit.ts";
 import { RUFF_INSTALL } from "./lib/formatters.js";
 import {
 	buildTempRepo,
@@ -13,19 +13,19 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import {
 	LIB,
 	LIB_COMMANDS,
 	ROOT,
 	writeCheckerDelegates,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import {
 	PLUGIN_SELECT,
 	REAL_RUFF,
 	readStubCalls,
 	writeRuffStub,
-} from "./lib/ruff-testkit";
+} from "./lib/ruff-testkit.ts";
 
 const temps = registerTempCleanup();
 

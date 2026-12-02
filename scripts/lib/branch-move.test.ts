@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { decide } from "./branch-move.js";
 import type { GitRead } from "./git.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const SHARED = "/repo";

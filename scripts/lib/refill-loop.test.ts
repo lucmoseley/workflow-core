@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit";
+import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit.ts";
 import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
@@ -36,10 +36,10 @@ import {
 	NOW,
 	stateFileFake,
 	WFC,
-} from "./refill-loop-fixture";
+} from "./refill-loop-fixture.ts";
 import { buildSeatName } from "./refill-seats.js";
 import { launchRecorded } from "./refill-state.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 import {
 	buildFinishLine,
 	buildReviewSkip,

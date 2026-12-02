@@ -8,11 +8,11 @@ import {
 	freshSandbox,
 	issueClaims,
 	store,
-} from "./lib/arbiter-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { writeHeadlessRun } from "./lib/headless-runs-testkit";
+} from "./lib/arbiter-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "claim-issue.js");

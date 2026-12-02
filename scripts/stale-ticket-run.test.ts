@@ -4,17 +4,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAgentsBranch } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+import { buildAgentsBranch } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { mkScratchDir } from "./lib/git-fixture";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { runInProcessAsync } from "./lib/run-in-process";
+} from "./lib/gh-stub.ts";
+import { mkScratchDir } from "./lib/git-fixture.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "stale-ticket-run.js");
 const DAY_MS = 86_400_000;

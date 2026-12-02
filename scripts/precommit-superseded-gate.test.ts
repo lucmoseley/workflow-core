@@ -8,7 +8,7 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	writeFiles,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 
 const CHECKER = "scripts/check-superseded-values.js";
 const MAP = "docs/doc-map.md";

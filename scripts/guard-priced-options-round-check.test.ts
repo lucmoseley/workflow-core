@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { sweptMarkers } from "./lib/arbiter-testkit";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
+import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { API_PROMPT } from "./lib/loop-prompts.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -32,15 +32,15 @@ import {
 	STILL_WRONG,
 	sessionCounters,
 	withUnloadable,
-} from "./lib/priced-options-testkit";
+} from "./lib/priced-options-testkit.ts";
 import { logPath } from "./lib/refusal-log.js";
 import {
 	firstDrafts,
 	MIN_CALLS,
 	type RoundLogKind,
 } from "./lib/round-check.js";
-import { readRuleText } from "./lib/rule-text";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 import {
 	buildBashCall,
 	failOpenLog,
@@ -48,7 +48,7 @@ import {
 	researchCalls,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 

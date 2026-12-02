@@ -6,7 +6,7 @@ import { callCostAsync } from "./lib/call-cost-harness.js";
 import {
 	type CommitFixture,
 	defineCommitFixture,
-} from "./lib/hook-cost-testkit";
+} from "./lib/hook-cost-testkit.ts";
 
 const HUSKY = path.resolve(__dirname, "..", ".husky");
 

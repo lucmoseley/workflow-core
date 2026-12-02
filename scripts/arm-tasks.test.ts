@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const CLI = path.join(ROOT, "scripts", "arm-tasks.js");

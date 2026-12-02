@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { dispatchFixture, ROUTING } from "./lib/dispatch-sessions-testkit";
+import { dispatchFixture, ROUTING } from "./lib/dispatch-sessions-testkit.ts";
 
 const fx = dispatchFixture();
 const { stubClaude, launchArgv, readArgvLines, runCore } = fx;

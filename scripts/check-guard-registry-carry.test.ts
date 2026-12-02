@@ -16,7 +16,7 @@ import {
 	run,
 	SELF_PLUGIN_HOOKS,
 	templateOf,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 import { parseGateRefusal } from "./lib/lander-git.js";
 
 afterEach(removeTemps);

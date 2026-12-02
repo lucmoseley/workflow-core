@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { findOrphanHooks, killReaps, readRegistry } from "./orphan-hooks.js";
-import { buildStatLine, makeProcRoot, USER_HZ } from "./proc-fake";
+import { buildStatLine, makeProcRoot, USER_HZ } from "./proc-fake.ts";
 import { readProcTable, readUptime } from "./proc-table.js";
 import {
 	isGroupDead,
@@ -13,7 +13,7 @@ import {
 	orphansReapToInit,
 	startOrphan,
 	waitFor,
-} from "./process-fixture";
+} from "./process-fixture.ts";
 
 const BOOT_AGO = 100_000;
 const GUARD = "/repo/scripts/guard-cpu-load.sh";

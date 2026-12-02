@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { buildPage, stubGhRoutes } from "./lib/gh-stub";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { defineTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { buildPage, stubGhRoutes } from "./lib/gh-stub.ts";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "spec-commits.js");
 const REPO_URL = "https://api.github.com/repos/o/here";

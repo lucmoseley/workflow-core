@@ -7,15 +7,15 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { ROOT } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	PLUGIN_SELECT,
 	REAL_RUFF,
 	readStubCalls,
 	writeHostConfig,
 	writeRuffStub,
-} from "./lib/ruff-testkit";
+} from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const temps = registerTempCleanup();

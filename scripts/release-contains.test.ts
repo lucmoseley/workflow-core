@@ -7,15 +7,15 @@ import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { buildReleaseMessage } from "./lib/release-tags.js";
-import { gitTrimmedIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "release-contains.js");
 

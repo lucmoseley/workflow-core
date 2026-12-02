@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runInProcess } from "./lib/run-in-process.js";
-import { buildSeatEnv, seatDirs } from "./lib/seat-testkit";
+import { buildSeatEnv, seatDirs } from "./lib/seat-testkit.ts";
 import {
 	BLOCKED_UTILISATION,
 	MIN_HOURS_TO_RESET,
@@ -15,7 +15,7 @@ import {
 	scopedVerdict,
 	verdict,
 } from "./lib/seat-utilisation.js";
-import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake";
+import { buildUsageCache, type ScopedBar } from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-seat-utilisation.js");
 

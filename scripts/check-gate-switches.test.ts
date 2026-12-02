@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "check-gate-switches.js");

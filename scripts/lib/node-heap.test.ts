@@ -2,15 +2,15 @@
 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { decide } from "./node-heap.js";
-import { readRuleText } from "./rule-text";
+import { readRuleText } from "./rule-text.js";
 
 describe("a command touching the heap flag is handed the rule", () => {
 	it.each([

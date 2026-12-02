@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildAuthStatusHandlerBranch } from "./auth-status-fake";
-import { recorded as headless } from "./headless-run-fake";
+import { buildAuthStatusHandlerBranch } from "./auth-status-fake.ts";
+import { recorded as headless } from "./headless-run-fake.ts";
 import { hostRoot } from "./host-root.js";
 import { overrideFingerprint } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
 import { buildServerClient } from "./stub-server.js";
-import { installStubServer } from "./stub-server-kit";
+import { installStubServer } from "./stub-server-kit.ts";
 
 export const MODEL_LEAD = "faults the model reading of this body raises";
 export const OVERRIDE_LEAD = "Gate judge override honoured";

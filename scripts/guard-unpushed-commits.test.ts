@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { cutWorktree, defineTemplate } from "./lib/git-fixture";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
 import { ROWS } from "./lib/post-commit-rows.js";
 import {
 	hookEnv,
@@ -17,17 +17,17 @@ import {
 	runPostCommit,
 	STEPS,
 	stubProgram,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	linkedWorktree,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
-import { commitOverSequencer } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { commitOverSequencer } from "./lib/precommit-gate-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
-import { runInProcess } from "./lib/run-in-process";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit";
-import { buildBashCall } from "./lib/transcript-testkit";
+import { runInProcess } from "./lib/run-in-process.js";
+import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
+import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-unpushed-commits.js");
 const ARBITER = path.join(__dirname, "session-arbiter.js");

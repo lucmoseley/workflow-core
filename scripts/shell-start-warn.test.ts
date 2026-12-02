@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writePsStub } from "./lib/ps-stub";
+import { writePsStub } from "./lib/ps-stub.ts";
 
 const SCRIPT = path.resolve(__dirname, "shell-start-warn.sh");
 

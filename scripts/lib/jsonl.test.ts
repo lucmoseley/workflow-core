@@ -11,7 +11,7 @@ import {
 	readJsonl,
 	readLastJsonlRow,
 } from "./jsonl.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 
 let dir: string;
 beforeEach(() => {

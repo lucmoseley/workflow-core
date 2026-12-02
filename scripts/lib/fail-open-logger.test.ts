@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failOpenLogger, prefixedFailOpenLogger } from "./fail-open-logger.js";
-import { readGuardErrorsLog } from "./guard-errors-log-testkit";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 
 let config: string;
 

@@ -14,9 +14,9 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { inProcess, spawned } from "./lib/check-in-process-testkit";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { inProcess, spawned } from "./lib/check-in-process-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-jsdoc-any.mts");
 

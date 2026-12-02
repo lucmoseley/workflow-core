@@ -8,8 +8,8 @@ import {
 	buildAuthStatusNodeBranch,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./lib/auth-status-fake";
-import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
+} from "./lib/auth-status-fake.ts";
+import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-harness-canary.js");

@@ -11,7 +11,7 @@ import {
 	pickMoveSeat,
 	readParkers,
 } from "./refill-decide.js";
-import { buildRow, ticked } from "./refill-loop-fixture";
+import { buildRow, ticked } from "./refill-loop-fixture.ts";
 
 const buildIdle = (reason: string, detail = "") => ({ reason, detail });
 

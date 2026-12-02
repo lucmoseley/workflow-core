@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { defineTemplate } from "./lib/git-fixture";
+import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { CHECKS } from "./lib/status-core-rows.js";
 

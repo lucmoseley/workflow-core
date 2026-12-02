@@ -7,7 +7,7 @@ import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import { isAncestor, isTwinnedOn } from "./lander-git.js";
 
 const run = (at: string, ...args: string[]) =>

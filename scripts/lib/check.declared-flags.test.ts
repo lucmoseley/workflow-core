@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 import { stripComments } from "./strip-comments.js";
 import { isNodePath } from "./test-kind.mts";
 

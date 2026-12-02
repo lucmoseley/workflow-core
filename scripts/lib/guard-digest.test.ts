@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { digestOf } from "./guard-digest.js";
 
 const scratch = mkScratchDir("guard-digest-");

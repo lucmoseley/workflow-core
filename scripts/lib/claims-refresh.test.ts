@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox, live, readLockAt, store } from "./arbiter-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
-import { runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox, live, readLockAt, store } from "./arbiter-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {

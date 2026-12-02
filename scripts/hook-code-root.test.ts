@@ -12,9 +12,9 @@ import {
 	SCRIPT_PREFIX,
 	SELF_PLUGIN_DIR,
 } from "./lib/core-hooks.js";
-import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
-import { initGitRepo } from "./lib/git-fixture";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { CANARY_MAIN_SCRIPTS, MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
+import { initGitRepo } from "./lib/git-fixture.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");

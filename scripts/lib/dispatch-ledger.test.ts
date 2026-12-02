@@ -14,7 +14,7 @@ import {
 	recordListedSessionIds,
 	release,
 } from "./dispatch-ledger.js";
-import { writeUnreadableLedgerCheckout } from "./overflow-launch-fake";
+import { writeUnreadableLedgerCheckout } from "./overflow-launch-fake.ts";
 
 const JOB = "abcd1234";
 let root = "";

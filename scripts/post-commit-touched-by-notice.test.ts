@@ -14,11 +14,11 @@ import {
 	SILENT,
 	STEPS,
 	stubCheck,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 
 const temps = registerTempCleanup();
 const load = createRequire(__filename);

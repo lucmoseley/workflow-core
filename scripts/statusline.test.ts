@@ -13,7 +13,7 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { copyBlockPattern } from "./lib/settings-copy";
+import { copyBlockPattern } from "./lib/settings-copy.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SGR = new RegExp(`${"\x1b"}\\[[0-9;]*m`, "g");
