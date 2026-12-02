@@ -4,10 +4,9 @@ import path from "node:path";
 import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { caught, ignoreFailure, orFallback } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
-import { markersDir } from "./marker-root.js";
+import { AFTER_COMMIT_LEDGER_DIR, markersDir } from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
-const LEDGER_DIR = "after-commit-runs";
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
@@ -47,7 +46,7 @@ interface Ledger {
 }
 
 const ledgerDir = (canonical: string): string =>
-	path.join(markersDir(canonical), LEDGER_DIR);
+	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
 
 export function openLedger(
 	cwd: string,
@@ -104,10 +103,22 @@ export const noteClaimed = (file: string): void =>
 	appendExisting(file, TAG.claimed);
 
 export const noteReported = (file: string): void =>
-	ignoreFailure(() => appendExisting(file, TAG.reported));
+	appendExisting(file, TAG.reported);
 
 export const noteRan = (file: string, id: string): void =>
-	ignoreFailure(() => appendExisting(file, `${TAG.ran}${id}`));
+	appendExisting(file, `${TAG.ran}${id}`);
+
+export function noted(
+	log: (what: string) => void,
+	what: string,
+	act: () => void,
+): void {
+	try {
+		act();
+	} catch (e) {
+		log(`the ledger's ${what} went unwritten: ${caught(e).message}`);
+	}
+}
 
 export const dropLedger = (file: string): void =>
 	ignoreFailure(() => fs.rmSync(file, { force: true }));

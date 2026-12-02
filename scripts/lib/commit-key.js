@@ -164,14 +164,14 @@ const writeGatesStamp = (file, key, ids) =>
 
 /**
  * @param {string} file
- * @param {() => string | null} key
+ * @param {() => string | null} keyNow
  * @returns {Set<string>|null}
  */
-function readGatesStamp(file, key) {
+function readGatesStamp(file, keyNow) {
 	const got = readText(file);
 	if (got.state !== "read") return null;
 	const [recorded, ...ids] = got.data.split("\n").filter(Boolean);
-	const now = key();
+	const now = keyNow();
 	return now !== null && recorded === now ? new Set(ids) : null;
 }
 
