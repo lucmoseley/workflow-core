@@ -39,6 +39,10 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
+const {
+	COMMAND_OPENING_WORDS,
+	TIME_OPTIONS,
+} = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -321,10 +325,15 @@ function parseTarget(rest, words, i) {
 	return { target, w: "", next: i + 1 };
 }
 
-/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean }} SegmentPlace */
+/** @typedef {{ spans: string[], subshellNext: boolean, caseWord: boolean, namesFunction: boolean }} SegmentPlace */
 
 /** @type {SegmentPlace} */
-const UNPLACED_SEGMENT = { spans: [], subshellNext: false, caseWord: false };
+const UNPLACED_SEGMENT = {
+	spans: [],
+	subshellNext: false,
+	caseWord: false,
+	namesFunction: false,
+};
 
 /**
  * @param {string} segment
@@ -342,11 +351,15 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const { at: assignStart, keywordStripped } =
+	const { at: assignStart, namesOnly } =
 		bare || place.caseWord
-			? { at: 0, keywordStripped: false }
+			? { at: 0, namesOnly: false }
 			: commandHead(words, place);
-	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
+	if (
+		place.caseWord ||
+		namesOnly ||
+		HEADER_OPENERS.has(words[assignStart] ?? "")
+	)
 		return {
 			words,
 			starts,
@@ -357,12 +370,7 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	while (
-		!keywordStripped &&
-		wi < words.length &&
-		ASSIGNMENT_RE.test(words[wi] ?? "")
-	)
-		wi++;
+	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
 	return {
@@ -375,19 +383,6 @@ function commandWords(
 		ran: wi < words.length,
 	};
 }
-
-const RESERVED_WORDS = [
-	"{",
-	"!",
-	"if",
-	"then",
-	"else",
-	"elif",
-	"while",
-	"until",
-	"do",
-	"coproc",
-];
 
 /** @param {string[]} words @param {number} start @param {SegmentPlace} place */
 function skipReserved(words, start, place) {
@@ -406,12 +401,11 @@ function reservedWidth(words, wi, place) {
 	const w = words[wi];
 	if (w === "time") {
 		let n = 1;
-		if (words[wi + n] === "-p") n++;
-		if (words[wi + n] === "--") n++;
+		for (const option of TIME_OPTIONS) if (words[wi + n] === option) n++;
 		return n;
 	}
 	if (w === "coproc") return opensNamedCoproc(words, wi + 2, place) ? 2 : 1;
-	return RESERVED_WORDS.includes(w ?? "") ? 1 : 0;
+	return COMMAND_OPENING_WORDS.includes(w ?? "") ? 1 : 0;
 }
 
 /** @param {string[]} words @param {number} start */
@@ -467,17 +461,13 @@ function parseCommand(subject, spans = []) {
 	const joins = [];
 	/** @type {boolean[]} */
 	const lifted = [];
-	const lineJoins = parseJoins(masked);
 	let conditional = -1;
-	flatSegments(masked).forEach((segment, i) => {
+	joinedSegments(masked).forEach(({ segment, join }, i) => {
 		if (i === before) conditional = segments.length;
-		const own = withLifted(segment, spans);
-		segments.push(...own);
-		const join = lineJoins[i];
-		if (join === undefined) throw new Error("a segment with no join");
-		const subs = own.slice(0, -1);
-		joins.push(...subs.map(() => JOIN.OPEN), join);
-		lifted.push(...subs.map(() => true), false);
+		const own = withLifted({ segment, join }, spans);
+		segments.push(...own.map((sub) => sub.segment));
+		joins.push(...own.map((sub) => sub.join));
+		lifted.push(...own.map((_, n) => n < own.length - 1));
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	return {
@@ -509,25 +499,39 @@ function maskSubject(subject, spans) {
 const flatSegments = (masked) =>
 	trimEndRun(flatten(masked, true), "\n").split("\n");
 
-/** @param {string} segment @param {string[]} spans */
-const withLifted = (segment, spans) => [
-	...liftSubstitutions(segment, spans),
-	segment,
+/** @typedef {{ segment: string, join: Join }} JoinedSegment */
+
+/** @param {string} masked @returns {JoinedSegment[]} */
+function joinedSegments(masked) {
+	const lineJoins = parseJoins(masked);
+	return flatSegments(masked).map((segment, i) => {
+		const join = lineJoins[i];
+		if (join === undefined) throw new Error("a segment with no join");
+		return { segment, join };
+	});
+}
+
+/** @param {JoinedSegment} joined @param {string[]} spans @returns {JoinedSegment[]} */
+const withLifted = (joined, spans) => [
+	...liftSubstitutions(joined.segment, spans),
+	joined,
 ];
 
-/** @param {string} segment @param {string[]} spans @returns {string[]} */
+/** @param {string} segment @param {string[]} spans @returns {JoinedSegment[]} */
 function liftSubstitutions(segment, spans) {
-	/** @type {string[]} */
+	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const { text: inner } of spanSubstitutions(span)) {
 			const { masked } = maskSubject(inner, spans);
-			lifted.push(SCOPE_OPEN);
-			for (const seg of flatSegments(masked))
-				lifted.push(...withLifted(seg, spans));
-			lifted.push(SCOPE_CLOSE);
+			lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
+			joinedSegments(masked).forEach(({ segment: seg, join }, i) => {
+				const opening = i === 0 ? JOIN.OPEN : join;
+				lifted.push(...withLifted({ segment: seg, join: opening }, spans));
+			});
+			lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
 		}
 		return { text: "", stepPast: true };
 	});
@@ -2370,7 +2374,7 @@ const CLOSERS = new Map([
 const OPENERS = new Set([...CLOSERS.values()].flat());
 
 const HEADER_OPENERS = new Set(
-	[...OPENERS].filter((w) => !RESERVED_WORDS.includes(w)),
+	[...OPENERS].filter((w) => !COMMAND_OPENING_WORDS.includes(w)),
 );
 
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
@@ -2390,11 +2394,17 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 	segments[segIdx + 1] === SCOPE_OPEN &&
 	!lifted[segIdx + 1];
 
+/** @param {Parsed} parsed @param {number} segIdx */
+const isFunctionName = ({ segments }, segIdx) =>
+	segments[segIdx + 3] === SCOPE_CLOSE &&
+	functionParens(segments, segIdx + 3).kind === "function";
+
 /** @param {Parsed} parsed @param {number} segIdx @returns {SegmentPlace} */
 const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
 	caseWord: caseWordMarks(parsed)[segIdx] ?? false,
+	namesFunction: isFunctionName(parsed, segIdx),
 });
 
 /** @type {WeakMap<Parsed, boolean[]>} */
@@ -2535,7 +2545,7 @@ function stepCaseWords(scan, words, gluedFirst) {
 			own.subjectRead = true;
 			continue;
 		}
-		if (own.atListStart && word === "esac") {
+		if (own.atListStart && closerOf(word) === "esac") {
 			scan.cases.pop();
 			return false;
 		}
@@ -2562,8 +2572,8 @@ function caseCommand(scan, segment) {
 
 /** @param {string} word */
 function closerOf(word) {
-	if (/^\}(?=$|[<>])/.test(word)) return "}";
-	return CLOSERS.has(word) ? word : undefined;
+	const head = word.split(/[<>]|&>/, 1)[0] ?? word;
+	return CLOSERS.has(head) ? head : undefined;
 }
 
 /** @param {string[]} words */
@@ -2603,6 +2613,7 @@ function commandHead(words, place) {
 		opens,
 		defines,
 		keywordStripped,
+		namesOnly: keywordStripped || place.namesFunction,
 		at,
 		words: words.slice(at),
 	};

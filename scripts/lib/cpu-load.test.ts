@@ -254,6 +254,25 @@ describe("a function body is judged where it is defined (#6307)", () => {
 	);
 });
 
+describe("a function definition's name is no command it runs (#6430)", () => {
+	it.each([
+		"yes() { :; }",
+		"yes () { :; }",
+		"function yes() { :; }",
+		"function yes\n{ :; }",
+		"yes() ( : )",
+	])("passes %s", (command) => {
+		expect(refusal(command)).toBeNull();
+	});
+
+	it.each(["yes() { :; }; yes", "function yes() { :; }; yes"])(
+		"refuses %s, which calls it",
+		(command) => {
+			expect(refusal(command)).toContain(G);
+		},
+	);
+});
+
 describe("what counts as a generator", () => {
 	it.each([
 		["yes | tee f", G],

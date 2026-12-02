@@ -437,6 +437,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		events,
 		depths,
 		tracker,
+		waited,
 	};
 }
 
@@ -3596,14 +3597,14 @@ describe("a push main refuses", () => {
 		const remote = tipA();
 		const disk = buildFreshDisk();
 
-		const { end, pushed } = await land(remote, disk, {
+		const { end, waited } = await land(remote, disk, {
 			requiresRun: true,
 			refuse: () => Ruleset,
 			ruleFailures: () => [Unreported],
 			waitsAdvanceClock: true,
 		});
 
-		expect(pushed.length).toBeGreaterThan(1);
+		expect(waited).toBe(30 * 60 * 1000);
 		expect(disk.refused.get("a1")).toBe(Ruleset);
 		expect(batchIn(disk)?.hold).toMatchObject({ kind: "refused", sha: "a1" });
 		expect(end).toMatchObject({ kind: "exit" });
