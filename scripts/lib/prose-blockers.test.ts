@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-
-const { judgeProseRefs, proseRefsOf, unparsedBlockersOf } =
-	require("./prose-blockers.js") as typeof import("./prose-blockers");
+import {
+	judgeProseRefs,
+	proseRefsOf,
+	unparsedBlockersOf,
+} from "./prose-blockers.js";
 
 /* guess: far longer than any real blocker list or owner name (#5559) */
 const LONG = 30_000;

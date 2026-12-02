@@ -4,8 +4,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { withoutLateEpipe } = require("./child-failure.js");
+const { loadedUnder } = require("./esm-closure.mts");
 const { relativeUnder } = require("./is-under.mts");
-const { runtimeStatementLoads } = require("./local-requires.js");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -34,8 +34,6 @@ const HARNESS = new Set([
 	path.join(__dirname, "run-in-process.js"),
 	__filename,
 ]);
-
-const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 
 /** @param {string} script */
 function scriptsRootOf(script) {
@@ -136,31 +134,14 @@ function recordStarts(children, root, cwd) {
 	};
 }
 
-/** @param {string} file @returns {string[]} */
-function esmImportsOf(file) {
-	return runtimeStatementLoads(fs.readFileSync(file, "utf8"))
-		.map((spec) => path.resolve(path.dirname(file), spec))
-		.filter((dep) => fs.existsSync(dep));
-}
-
-/** @param {string[]} keys @returns {string[]} */
-function withEsmImports(keys) {
-	const seen = new Set(keys);
-	const queue = keys.filter((k) => k.endsWith(".mts"));
-	for (let file = queue.pop(); file !== undefined; file = queue.pop())
-		for (const dep of esmImportsOf(file))
-			if (!seen.has(dep)) {
-				seen.add(dep);
-				if (dep.endsWith(".mts")) queue.push(dep);
-			}
-	return [...seen];
-}
-
 /** @param {string} root */
-function loadedUnder(root) {
-	return withEsmImports(Object.keys(require.cache))
-		.filter((k) => !k.includes(NODE_MODULES) && !HARNESS.has(k))
-		.flatMap((k) => relativeUnder(root, k) || [])
+function pinnedModulesUnder(root) {
+	return loadedUnder(root)
+		.filter(
+			(rel) =>
+				!rel.split("/").includes("node_modules") &&
+				!HARNESS.has(path.join(root, rel)),
+		)
 		.sort();
 }
 
@@ -211,7 +192,7 @@ function callCost(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, modules: loadedUnder(root), children };
+	return { ...r, modules: pinnedModulesUnder(root), children };
 }
 
 /**
@@ -230,7 +211,7 @@ async function callCostAsync(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, modules: loadedUnder(root), children };
+	return { ...r, modules: pinnedModulesUnder(root), children };
 }
 
 const WATCHED = ["node", "python3", "git", "gh"];

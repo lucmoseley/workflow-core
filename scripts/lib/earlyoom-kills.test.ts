@@ -17,6 +17,7 @@ import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	ONE_BOOT,
+	ONE_BOOT_DASHED,
 	writeFailingJournalctl,
 	writeJournalctl,
 } from "./journalctl-fake";
@@ -185,13 +186,7 @@ describe("headless runs among the kills (#4143)", () => {
 			writeHeadlessRun(path.join(dir, "refill"), r.jobId, "s", {
 				pid: Pid,
 				procStart: "1",
-				bootId:
-					r.bootId === undefined
-						? ONE_BOOT.id.replace(
-								/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
-								"$1-$2-$3-$4-$5",
-							)
-						: r.bootId,
+				bootId: r.bootId === undefined ? ONE_BOOT_DASHED : r.bootId,
 				pgid: Pid,
 				launchedAt: r.launchedAt,
 			});
@@ -252,6 +247,7 @@ describe("headless runs among the kills (#4143)", () => {
 		expect(i.unjoined).toBe(
 			"headless run 0aaaaaaa on a victim's pid recorded no boot",
 		);
+		expect(i.testUnjoined).toBeNull();
 	});
 
 	it("says the kills were not joined where the store or the boot list will not read", () => {
@@ -259,6 +255,7 @@ describe("headless runs among the kills (#4143)", () => {
 		const [i] = readIncidents(T0 - 60 * MIN).incidents;
 		expect(i.kills[0].kind).toBe("claude CLI");
 		expect(i.unjoined).toBe("journalctl --list-boots: no boots");
+		expect(i.testUnjoined).toBe(i.unjoined);
 		expect(buildIncidentBody(i)).toContain(
 			"Not joined to the headless, test or gate runs, so a kill named by its process may be one: journalctl --list-boots: no boots.",
 		);
@@ -271,15 +268,12 @@ describe("headless runs among the kills (#4143)", () => {
 		const [j] = readIncidents(T0 - 60 * MIN).incidents;
 		expect(j.kills[0].kind).toBe("claude CLI");
 		expect(j.unjoined).toMatch(/^the headless run store: /);
+		expect(j.testUnjoined).toBe(j.unjoined);
 	});
 });
 
 describe("test runs among the kills (#5183)", () => {
 	const Worker = 5151;
-	const dashed = ONE_BOOT.id.replace(
-		/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
-		"$1-$2-$3-$4-$5",
-	);
 	const iso = (ms: number) => new Date(ms).toISOString();
 	function seed(runs: Record<string, unknown>[], comm = "MainThread") {
 		vi.stubEnv(
@@ -296,7 +290,7 @@ describe("test runs among the kills (#5183)", () => {
 				path.join(store, `${n}.json`),
 				JSON.stringify({
 					at: iso(T0 - 5 * MIN),
-					bootId: dashed,
+					bootId: ONE_BOOT_DASHED,
 					session: "abcd1234-ffff-0000",
 					kind: "named",
 					argv: ["scripts/a.test.ts", "scripts/b.test.ts"],
@@ -408,6 +402,7 @@ describe("test runs among the kills (#5183)", () => {
 		expect(i.unjoined).toBe(
 			`test run from ${iso(T0 - 5 * MIN)} on a victim's pid recorded no boot`,
 		);
+		expect(i.testUnjoined).toBe(i.unjoined);
 
 		seed([{}]);
 		fs.writeFileSync(
@@ -417,15 +412,12 @@ describe("test runs among the kills (#5183)", () => {
 		const j = readOne();
 		expect(j.kills[0].kind).toBe("node or python process");
 		expect(j.unjoined).toMatch(/^the test run store: 9\.json: /);
+		expect(j.testUnjoined).toBe(j.unjoined);
 	});
 });
 
 describe("gate runs and Chromium among the kills (#5269)", () => {
 	const Browser = 6161;
-	const dashed = ONE_BOOT.id.replace(
-		/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
-		"$1-$2-$3-$4-$5",
-	);
 	const iso = (ms: number) => new Date(ms).toISOString();
 	function seed(seats: Record<string, unknown>[], comm = "headless_shell") {
 		vi.stubEnv(
@@ -443,7 +435,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 				path.join(store, `gate-${n}-1.json`),
 				JSON.stringify({
 					at: iso(T0 - 5 * MIN),
-					bootId: dashed,
+					bootId: ONE_BOOT_DASHED,
 					repo: "design-vault",
 					command: "bash test/all.sh",
 					session: "abcd1234-ffff-0000",
@@ -507,7 +499,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 			path.join(dir, "refill", ".test-run-memory", "run.json"),
 			JSON.stringify({
 				at: iso(T0 - 5 * MIN),
-				bootId: dashed,
+				bootId: ONE_BOOT_DASHED,
 				session: null,
 				kind: "named",
 				argv: [],
@@ -535,6 +527,7 @@ describe("gate runs and Chromium among the kills (#5269)", () => {
 		expect(i.unjoined).toBe(
 			`gate run from ${iso(T0 - 5 * MIN)} on a victim's pid recorded no boot`,
 		);
+		expect(i.testUnjoined).toBeNull();
 		seed([{}]);
 		fs.writeFileSync(
 			path.join(dir, "refill", ".test-run-memory", "gate-9-1.json"),

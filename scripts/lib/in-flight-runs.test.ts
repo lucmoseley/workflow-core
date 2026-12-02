@@ -230,8 +230,8 @@ describe("the background-job wait (#5716)", () => {
 		});
 		expect(code).toBe(5);
 		expect(now).toBe(540_000);
-		expect(s.out.join("")).toBe(
-			"CEILING: after 540 s this session still holds PID 11, started 2026-11-24T10:00:00.000Z, `NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js --queue`; re-run this wait to keep waiting.\n",
+		expect(s.out.join("")).toMatch(
+			/^CEILING: after 540 s this session still holds PID 11, started 2026-11-24T10:00:00\.000Z, `NODE_OPTIONS=--max-old-space-size=2048 node \S*run-vitest\.js --queue`; re-run this wait to keep waiting\.\n$/,
 		);
 	});
 

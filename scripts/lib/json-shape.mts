@@ -13,12 +13,12 @@ export const objectsIn = (v: unknown): Record<string, unknown>[] =>
 			})
 		: [];
 
-export interface FieldKinds {
+interface FieldKinds {
 	string: string;
 	number: number;
 }
 
-export type FieldSpec = Record<string, keyof FieldKinds>;
+type FieldSpec = Record<string, keyof FieldKinds>;
 
 export type RowOf<S extends FieldSpec> = Record<string, unknown> & {
 	[K in keyof S]: FieldKinds[S[K]];

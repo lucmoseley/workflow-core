@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LINK_READ_FAKE, LINK_READS, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { GH_LOGGED_OUT_NODE, stubGhScript } from "./lib/gh-stub";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "archive-closed-children.js");
@@ -35,25 +35,23 @@ interface Fixture {
 const STATE = () => path.join(dir, "state.json");
 const CALLS = () => path.join(dir, "calls.log");
 
-const STUB = `#!/usr/bin/env node
-${LINK_READ_FAKE}
+const HANDLER = `${LINK_READ_FAKE}
 ${LINKS_GRAPHQL_FAKE}
 const fs = require("node:fs");
-const statePath = process.env.ARCHIVE_STATE;
-const callsPath = process.env.ARCHIVE_CALLS;
-const argv = process.argv.slice(2);
+const statePath = env.ARCHIVE_STATE;
+const callsPath = env.ARCHIVE_CALLS;
 fs.appendFileSync(callsPath, argv.join(" ") + "\\n");
 const state = () => JSON.parse(fs.readFileSync(statePath, "utf8"));
 const save = (s) => fs.writeFileSync(statePath, JSON.stringify(s));
-const die = (msg) => { process.stderr.write("gh: " + msg + "\\n"); process.exit(1); };
+const die = (msg) => { err("gh: " + msg + "\\n"); exit(1); };
 
 const s0 = state();
-if (s0.fx.unreachable) { ${GH_LOGGED_OUT_NODE} }
+if (s0.fx.unreachable) { ${GH_LOGGED_OUT_HANDLER} }
 
 const p = argv.find((a) => a.startsWith("repos/")) || "";
 const jq = argv.includes("--jq") ? argv[argv.indexOf("--jq") + 1] : null;
-if (argv[1] === "graphql") serveAnswer(answerLinks(argv, () => ({})));
-if (jq === ".full_name") { process.stdout.write("o/r\\n"); process.exit(0); }
+if (argv[1] === "graphql") serveHandlerAnswer(answerLinks(argv, () => ({})));
+if (jq === ".full_name") { out("o/r\\n"); exit(0); }
 const fValues = argv.filter((a, i) => argv[i - 1] === "-F");
 const fVal = (name) => {
   const hit = fValues.find((a) => a.startsWith(name + "="));
@@ -68,8 +66,8 @@ if (argv[0] === "issue" && argv[1] === "create") {
   const title = argv[argv.indexOf("--title") + 1];
   s.kids.push({ number, id, title, state: "open", parent: null });
   save(s);
-  process.stdout.write("https://github.com/o/r/issues/" + number + "\\n");
-  process.exit(0);
+  out("https://github.com/o/r/issues/" + number + "\\n");
+  exit(0);
 }
 
 if (argv[0] === "issue" && argv[1] === "close") {
@@ -79,7 +77,7 @@ if (argv[0] === "issue" && argv[1] === "close") {
   const k = s.kids.find((x) => x.number === n);
   if (k) k.state = "closed";
   save(s);
-  process.exit(0);
+  exit(0);
 }
 
 if (argv[0] === "issue" && argv[1] === "list") {
@@ -90,8 +88,8 @@ if (argv[0] === "issue" && argv[1] === "list") {
   const rows = s.kids
     .filter((k) => wanted === null || k.title === wanted)
     .map((k) => ({ number: k.number, title: k.title, state: k.state?.toUpperCase() }));
-  process.stdout.write(JSON.stringify(rows) + "\\n");
-  process.exit(0);
+  out(JSON.stringify(rows) + "\\n");
+  exit(0);
 }
 
 const postMatch = /issues\\/(\\d+)\\/sub_issues$/.exec(p);
@@ -109,7 +107,7 @@ if (argv.includes("--method") && argv.includes("POST") && postMatch) {
   if (!replaceParent && s0.fx.linkFails) die("HTTP 422 (link under map)");
   child.parent = target;
   save(s);
-  process.exit(0);
+  exit(0);
 }
 
 const getMatch = /^repos\\/(.+)\\/issues\\/(\\d+)\\/sub_issues$/.exec(p);
@@ -118,14 +116,14 @@ if (getMatch && !argv.includes("--method")) {
   const s = state();
   const rows = s.kids.filter((k) => k.parent === n);
   if (jq === ${JSON.stringify(LINK_READS.children.jq)}) {
-    process.stdout.write(buildChildRows(getMatch[1], ...rows.map((k) => k.number)).stdout);
-    process.exit(0);
+    out(buildChildRows(getMatch[1], ...rows.map((k) => k.number)).stdout);
+    exit(0);
   }
-  process.stdout.write(JSON.stringify([rows.map(({ parent, subIssuesTotal, ...r }) => ({
+  out(JSON.stringify([rows.map(({ parent, subIssuesTotal, ...r }) => ({
     ...r,
     ...(subIssuesTotal ? { sub_issues_summary: { total: subIssuesTotal } } : {}),
   }))]) + "\\n");
-  process.exit(0);
+  exit(0);
 }
 
 const oneMatch = /issues\\/(\\d+)$/.exec(p);
@@ -133,12 +131,14 @@ if (oneMatch && argv.includes("--jq")) {
   const n = Number(oneMatch[1]);
   const s = state();
   const k = s.kids.find((x) => x.number === n);
-  process.stdout.write((jq === ".state" ? (k ? k.state : "open") : String(k ? k.id : 0)) + "\\n");
-  process.exit(0);
+  out((jq === ".state" ? (k ? k.state : "open") : String(k ? k.id : 0)) + "\\n");
+  exit(0);
 }
 
 die("unexpected call: " + argv.join(" "));
 `;
+
+const serveGh = installGhStubServer(HANDLER);
 
 const stubGh = (fx: Fixture) => {
 	const statePath = STATE();
@@ -152,7 +152,7 @@ const stubGh = (fx: Fixture) => {
 		}),
 	);
 	fs.writeFileSync(CALLS(), "");
-	const stub = stubGhScript(dir, STUB);
+	const stub = serveGh(dir);
 	return {
 		...stub,
 		env: {

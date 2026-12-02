@@ -5,6 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readGuardErrorsLog } from "./guard-errors-log";
+import {
+	missingBase,
+	standardsBase,
+	standardsGlossary,
+	standardsGlossaryLine,
+	standardsShown,
+	standardsState,
+} from "./review-standards.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const LIB = path.resolve(__dirname, "review-standards.sh");
@@ -154,14 +162,6 @@ describe("the base as a session is handed it (#1779)", () => {
 });
 
 describe("the Node twin keeps step (#2792)", () => {
-	const twin = require("./review-standards.js") as {
-		standardsBase: (core: string) => string;
-		standardsShown: (p: string, host: string) => string;
-		standardsGlossary: (host: string) => string | null;
-		standardsGlossaryLine: (host: string) => string;
-		standardsState: (core: string, host: string) => string;
-		missingBase: (core: string) => { what: string; detail: string } | null;
-	};
 	let core: string;
 	beforeEach(() => {
 		core = fs.mkdtempSync(path.join(os.tmpdir(), "review-core-"));
@@ -182,7 +182,7 @@ describe("the Node twin keeps step (#2792)", () => {
 	])("answers %s alike", (state, base, local) => {
 		if (base) touch(core, "docs", "code-standards-base.md");
 		if (local) touch(dir, "docs", "code-standards.md");
-		expect(twin.standardsState(core, dir)).toBe(state);
+		expect(standardsState(core, dir)).toBe(state);
 		expect(run(core, "review_standards_state").stdout).toBe(state);
 	});
 
@@ -190,54 +190,52 @@ describe("the Node twin keeps step (#2792)", () => {
 		fs.mkdirSync(path.join(core, "docs", "code-standards-base.md"), {
 			recursive: true,
 		});
-		expect(twin.standardsState(core, dir)).toBe("neither");
+		expect(standardsState(core, dir)).toBe("neither");
 		expect(run(core, "review_standards_state").stdout).toBe("neither");
 	});
 
 	it("names the base alike, under the host root and outside it", () => {
-		expect(twin.standardsBase(core)).toBe(
-			run(core, "review_standards_base").stdout,
-		);
-		expect(twin.standardsShown(twin.standardsBase(dir), dir)).toBe(
+		expect(standardsBase(core)).toBe(run(core, "review_standards_base").stdout);
+		expect(standardsShown(standardsBase(dir), dir)).toBe(
 			run(dir, "review_standards_base_shown").stdout,
 		);
-		expect(twin.standardsShown(twin.standardsBase(core), dir)).toBe(
+		expect(standardsShown(standardsBase(core), dir)).toBe(
 			run(core, "review_standards_base_shown").stdout,
 		);
 	});
 
 	it("names a path that only shares the host root's prefix whole", () => {
 		const p = `${dir}x/docs/x.md`;
-		expect(twin.standardsShown(p, dir)).toBe(p);
+		expect(standardsShown(p, dir)).toBe(p);
 		expect(run(dir, `review_standards_shown ${shellQuote(p)}`).stdout).toBe(p);
 	});
 
 	it("words the glossary alike, and nothing where there is none", () => {
-		expect(twin.standardsGlossary(dir)).toBeNull();
-		expect(twin.standardsGlossaryLine(dir)).toBe(
+		expect(standardsGlossary(dir)).toBeNull();
+		expect(standardsGlossaryLine(dir)).toBe(
 			run(dir, "review_standards_glossary_line").stdout,
 		);
 		touch(dir, "GLOSSARY.md");
-		expect(twin.standardsGlossary(dir)).toBe(
+		expect(standardsGlossary(dir)).toBe(
 			run(dir, "review_standards_glossary").stdout,
 		);
-		expect(twin.standardsGlossaryLine(dir)).toBe(
+		expect(standardsGlossaryLine(dir)).toBe(
 			" Hand the Standards axis `GLOSSARY.md` too, for base §G8.",
 		);
-		expect(twin.standardsGlossaryLine(dir)).toBe(
+		expect(standardsGlossaryLine(dir)).toBe(
 			run(dir, "review_standards_glossary_line").stdout,
 		);
 	});
 
 	it("records an absent base as the bash twin logs it, and nothing where present", () => {
 		expect(run(core, "review_standards_log_missing_base").status).toBe(0);
-		const r = twin.missingBase(core);
+		const r = missingBase(core);
 		expect(r).toEqual({
 			what: "standards base absent — Standards axis reviewed without it",
 			detail: path.join(core, "docs", "code-standards-base.md"),
 		});
 		expect(readGuardErrorsLog(dir)).toContain(`${r?.what}`);
 		touch(core, "docs", "code-standards-base.md");
-		expect(twin.missingBase(core)).toBeNull();
+		expect(missingBase(core)).toBeNull();
 	});
 });

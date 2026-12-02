@@ -6,21 +6,12 @@ import {
 	fakeTreeClassifier,
 	unresolvedTreeClassifier,
 } from "./git-tree-fake.js";
+import { refuseOnThrow } from "./refuse-on-throw.js";
 
-interface Decision {
-	deny: string;
-}
 interface Ctx {
 	treeClass: (dir: string) => string;
 	log: (what: string, detail?: string) => void;
 }
-
-const { refuseOnThrow } = require("./refuse-on-throw.js") as {
-	refuseOnThrow: (
-		name: string,
-		decide: (command: string, ctx: Ctx) => Decision | null,
-	) => (command: string, ctx: Ctx) => Decision | null;
-};
 
 const harness = (
 	treeClass: Ctx["treeClass"] = fakeTreeClassifier({ "/repo": "shared" }),

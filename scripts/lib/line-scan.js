@@ -1,5 +1,7 @@
+const { JS_EXT_SUFFIXES } = require("./test-kind.mts");
+
 const RUNNERS = ["node", "bash", "sh"];
-const PROGRAM_SUFFIXES = [".js", ".sh"];
+const PROGRAM_SUFFIXES = [...JS_EXT_SUFFIXES, ".sh"];
 
 const atLineStart = (/** @type {string} */ text, /** @type {number} */ i) =>
 	i === 0 || "\n\r  ".includes(text[i - 1] ?? "");

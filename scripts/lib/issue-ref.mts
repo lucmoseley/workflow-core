@@ -40,7 +40,7 @@ export const refLabel = (ref: IssueRef, childRepo: string | null): string =>
 export const refKey = (ref: IssueRef): string =>
 	`${(ref.repo ?? "").toLowerCase()}#${ref.number}`;
 
-export interface RefForm {
+interface RefForm {
 	notAfter: RegExp | null;
 	ownerName: boolean;
 	bare: RegExp | null;
@@ -48,7 +48,7 @@ export interface RefForm {
 	skip?: RegExp;
 }
 
-export interface ScannedRef {
+interface ScannedRef {
 	text: string;
 	index: number;
 	owner: string | null;

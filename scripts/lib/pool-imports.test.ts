@@ -3,9 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { readImportedFiles } =
-	require("./pool-imports.js") as typeof import("./pool-imports");
+import { readImportedFiles } from "./pool-imports.js";
 
 /* guess: a line far longer than any real import line (#5559) */
 const LONG = 60_000;

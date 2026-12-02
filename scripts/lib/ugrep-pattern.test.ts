@@ -4,22 +4,19 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
 import {
+	denyOf,
+	injectRulesOf,
+	latchAfterOf,
+	preludeOf,
+} from "./decision-testkit.js";
+import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
 } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
-
-interface Decision {
-	injectRules: string[];
-	prelude: string;
-	latchAfter: string;
-	deny?: string;
-}
-const { decide } = require("./ugrep-pattern.js") as {
-	decide: (command: string, ctx: object) => Decision | null;
-};
+import { decide } from "./ugrep-pattern.js";
 
 const HEAD =
 	'`grep` here is Claude Code\'s bundled ugrep, and a bounded repeat in its pattern — `.{0,80}`, say — can make it refuse the pattern with `exceeds complexity limits` or stall on a long line (#1021). A refused pattern exits 2, not 1: exit 2 is no verdict, never "no match".';
@@ -54,10 +51,10 @@ const ctx = ({
 const run = (command: string, at = ctx()) => {
 	const d = decide(command, at);
 	if (!d) return null;
-	expect(d.deny).toBeUndefined();
-	expect(d.injectRules).toEqual([]);
-	expect(d.latchAfter).toBe("ugrep-pattern");
-	return d.prelude;
+	expect(denyOf(d)).toBeUndefined();
+	expect(injectRulesOf(d)).toEqual([]);
+	expect(latchAfterOf(d)).toBe("ugrep-pattern");
+	return preludeOf(d);
 };
 
 describe("a bounded repeat ugrep may refuse is warned on", () => {

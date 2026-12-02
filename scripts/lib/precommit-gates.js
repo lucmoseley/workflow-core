@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
-const { JS_TEST_FILE } = require("./test-kind.mts");
+const { JS_EXT_SOURCE, JS_TEST_FILE } = require("./test-kind.mts");
 
 const JS_TEST = JS_TEST_FILE.source;
 
@@ -183,7 +183,7 @@ const GATES = [
 		lander: "batch",
 		args: ["--against", "HEAD"],
 		arm: {
-			pattern: /^(scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/,
+			pattern: /\.js$/,
 		},
 		policy: "gate",
 		kind: "checker",
@@ -196,7 +196,7 @@ const GATES = [
 		notice: {
 			scope: "whole-repo count",
 			cite: "(#6115)",
-			cost: "warns every other session's commit touching a scripts/ .js file, refusing only one that adds a JSDoc any of its own",
+			cost: "warns every other session's commit touching a .js file the root tsconfig includes, refusing only one that adds a JSDoc any of its own",
 		},
 		floor: true,
 	},
@@ -299,7 +299,7 @@ const GATES = [
 	{
 		id: "ts-module-loads",
 		script: "scripts/check-ts-module-loads.js",
-		lander: "batch",
+		lander: "none",
 		args: ["--against", "HEAD"],
 		arm: { pattern: /\.ts$/ },
 		policy: "gate",
@@ -461,7 +461,7 @@ const GATES = [
 		script: "scripts/check-cli-args.js",
 		lander: "batch",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /^scripts\/[^/]+\.js$/ },
+		arm: { pattern: new RegExp(String.raw`^scripts\/[^/]+${JS_EXT_SOURCE}$`) },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.js",

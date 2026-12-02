@@ -27,7 +27,7 @@ const renderJobEnv = () => `    env:
       WORKFLOW_CORE_CHECKOUT: \${{ github.workspace }}/.workflow-core
       WFC_PLUGIN_ROOT: \${{ github.workspace }}/.workflow-core
       CLAUDE_PROJECT_DIR: \${{ github.workspace }}
-      # Not runner.temp, which job-level env cannot read:
+      # Job-level env cannot read the runner context:
       # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
       NODE_COMPILE_CACHE: \${{ github.workspace }}/../node-compile-cache
 `;

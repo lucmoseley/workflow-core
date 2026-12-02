@@ -3,16 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { store as arbiter, freshSandbox } from "./lib/arbiter-testkit";
 import {
 	callLogPath,
@@ -27,7 +18,7 @@ import {
 	readJudgeCalls,
 } from "./lib/gate-judge-fake";
 import { asRecorded } from "./lib/gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer, stubGhScript } from "./lib/gh-stub";
 import { readJsonl } from "./lib/jsonl.js";
 import { readRuleText } from "./lib/rule-text";
 import { runInProcess } from "./lib/run-in-process";
@@ -74,11 +65,7 @@ if (argv[0] === "issue" && argv[1] === "edit") {
 err("gh stub: unsupported: " + argv.join(" ") + "\\n");
 exit(1);
 `;
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server?.close());
+const stubGh = installGhStubServer(HANDLER);
 
 const readEdits = () => Number(fs.readFileSync(counter, "utf8"));
 const readBody = () => fs.readFileSync(store, "utf8");
@@ -92,7 +79,7 @@ beforeEach(() => {
 	store = path.join(dir, "body.md");
 	counter = path.join(dir, "edits");
 	fs.writeFileSync(counter, "0");
-	gh = stubGhScript(dir, server.script).gh;
+	gh = stubGh(dir).gh;
 	vi.stubEnv("WFC_GH", gh);
 	vi.stubEnv("STUB_STORE", store);
 	vi.stubEnv("STUB_COUNTER", counter);

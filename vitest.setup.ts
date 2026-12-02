@@ -9,8 +9,10 @@ import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
 import { claimFile } from "./scripts/lib/run-memory.js";
 import { MODULES, readConfig } from "./scripts/lib/workflow-core-config.js";
 
-/* #6240 */
-process.env.NODE_COMPILE_CACHE ??= path.join(os.tmpdir(), "node-compile-cache");
+process.env.NODE_COMPILE_CACHE ??= path.join(
+	process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
+	"node-compile-cache",
+);
 
 const runTempRoot = inject("wfcTempRoot");
 if (runTempRoot) process.env.TMPDIR = runTempRoot;

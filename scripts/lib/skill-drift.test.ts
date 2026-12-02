@@ -3,8 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { skillDrift } = require("./skill-drift.js");
+import { skillDrift } from "./skill-drift.js";
 
 let root: string;
 let pluginRoot: string;

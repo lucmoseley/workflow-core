@@ -13,9 +13,9 @@ import {
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { runInProcess } from "./lib/run-in-process";
+import { BUDGET_WORDS } from "./report-doc-map-budget.js";
 
 const SCRIPT = path.join(__dirname, "report-doc-map-budget.js");
-const { BUDGET_WORDS } = require("./report-doc-map-budget.js");
 const OVER = BUDGET_WORDS + 10_000;
 const UNDER = BUDGET_WORDS - 10_000;
 const commas = (n: number) => n.toLocaleString("en-GB");

@@ -67,7 +67,7 @@ const KINDS = /** @type {const} */ ([
  *   & {role: import("./run-memory.js").Role}} TestRun
  * @typedef {Pick<import("./gate-seat.js").GatePids, "repo"|"command"|"session">} GateRun
  * @typedef {{kills: Kill[], first: string, last: string,
- *   unjoined: string|null}} Incident
+ *   unjoined: string|null, testUnjoined: string|null}} Incident
  */
 
 /** @param {string} name @returns {Kind} */
@@ -140,7 +140,13 @@ function groupIncidents(signals) {
 			if (same) same.signals += 1;
 			else open.kills.push({ ...s });
 		} else
-			out.push({ kills: [{ ...s }], first: s.at, last: s.at, unjoined: null });
+			out.push({
+				kills: [{ ...s }],
+				first: s.at,
+				last: s.at,
+				unjoined: null,
+				testUnjoined: null,
+			});
 	}
 	return out;
 }
@@ -271,22 +277,55 @@ function findGateRun(k, boot, seats) {
 	return { gateRun: { repo, command, session }, bootless };
 }
 
+/** #6149 @param {Kill} k */
+const mayBeTestRun = (k) =>
+	k.kind !== "test run" && kindOf(k.name) === "node or python process";
+
 /**
  * @param {Kill} k
  * @param {import("./journalctl.js").Boot|undefined} boot
  * @param {{ runs: import("./run-memory.js").RunFile[],
  *   seats: import("./gate-seat.js").GatePids[] }} stores
- * @returns {{ kill: Kill, bootless: string[] }}
+ * @returns {{ kill: Kill, bootless: { test: string[], gate: string[] } }}
  */
 function joinRecordedRun(k, boot, { runs, seats }) {
-	const { testRun, bootless: testBootless } = findTestRun(k, boot, runs);
-	const { gateRun, bootless: gateBootless } = findGateRun(k, boot, seats);
-	const bootless = [...testBootless, ...gateBootless];
+	const { testRun, bootless: test } = findTestRun(k, boot, runs);
+	const { gateRun, bootless: gate } = findGateRun(k, boot, seats);
+	const bootless = { test, gate };
 	if (testRun !== null)
 		return { kill: { ...k, kind: "test run", testRun, gateRun }, bootless };
 	if (gateRun !== null)
 		return { kill: { ...k, kind: "gate run", gateRun }, bootless };
 	return { kill: k, bootless };
+}
+
+/** @param {string[]} notes */
+const joinedNotes = (notes) => (notes.length === 0 ? null : notes.join("; "));
+
+/**
+ * @param {{ headless: string[], runs: string[], testRuns: string[] }} bootless
+ * @param {{ testRuns: string|null, gateSeats: string|null }} why
+ * @returns {Pick<Incident, "unjoined"|"testUnjoined">}
+ */
+function unjoinedNotes(bootless, why) {
+	const testWhy = why.testRuns === null ? [] : [why.testRuns];
+	return {
+		unjoined: joinedNotes([
+			...bootlessNote(
+				bootless.headless.length === 0
+					? []
+					: [
+							`headless ${bootless.headless.length === 1 ? "run" : "runs"} ${bootless.headless.join(", ")}`,
+						],
+			),
+			...bootlessNote(bootless.runs),
+			...testWhy,
+			...(why.gateSeats === null || why.gateSeats === why.testRuns
+				? []
+				: [why.gateSeats]),
+		]),
+		testUnjoined: joinedNotes([...bootlessNote(bootless.testRuns), ...testWhy]),
+	};
 }
 
 /**
@@ -296,7 +335,8 @@ function joinRecordedRun(k, boot, { runs, seats }) {
 function joinRuns(incidents) {
 	if (incidents.length === 0) return incidents;
 	/** @param {string} unjoined */
-	const unread = (unjoined) => incidents.map((i) => ({ ...i, unjoined }));
+	const unread = (unjoined) =>
+		incidents.map((i) => ({ ...i, unjoined, testUnjoined: unjoined }));
 	let runs;
 	try {
 		runs = readStoredRuns();
@@ -312,6 +352,8 @@ function joinRuns(incidents) {
 		const bootless = [];
 		/** @type {string[]} */
 		const bootlessRuns = [];
+		/** @type {string[]} */
+		const bootlessTestRuns = [];
 		const kills = i.kills.map((k) => {
 			const at = Date.parse(k.at);
 			const boot = boots.find((b) => b.from <= at && at <= b.to);
@@ -333,27 +375,17 @@ function joinRuns(incidents) {
 				runs: testRuns.runs,
 				seats: gateSeats.seats,
 			});
-			bootlessRuns.push(...joined.bootless);
+			bootlessRuns.push(...joined.bootless.test, ...joined.bootless.gate);
+			bootlessTestRuns.push(...joined.bootless.test);
 			return joined.kill;
 		});
-		const unjoined = [
-			...bootlessNote(
-				bootless.length === 0
-					? []
-					: [
-							`headless ${bootless.length === 1 ? "run" : "runs"} ${bootless.join(", ")}`,
-						],
-			),
-			...bootlessNote(bootlessRuns),
-			...(testRuns.why === null ? [] : [testRuns.why]),
-			...(gateSeats.why === null || gateSeats.why === testRuns.why
-				? []
-				: [gateSeats.why]),
-		];
 		return {
 			...i,
 			kills,
-			unjoined: unjoined.length === 0 ? null : unjoined.join("; "),
+			...unjoinedNotes(
+				{ headless: bootless, runs: bootlessRuns, testRuns: bootlessTestRuns },
+				{ testRuns: testRuns.why, gateSeats: gateSeats.why },
+			),
 		};
 	});
 }
@@ -510,6 +542,7 @@ module.exports = {
 	byKind,
 	incidentTitle,
 	isOver,
+	mayBeTestRun,
 	readIncidentTickets,
 	readIncidents,
 };

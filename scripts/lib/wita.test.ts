@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const { witaDay, calendarDaysSince } = require("./wita.js");
+import { calendarDaysSince, witaDay } from "./wita.js";
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 

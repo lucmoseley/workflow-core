@@ -1,9 +1,7 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { expect, it } from "vitest";
-
-const { pool } = createRequire(__filename)("./pool.js");
+import { pool } from "./pool.js";
 
 it("runs at most width jobs at once and keeps the items' order", async () => {
 	let live = 0;

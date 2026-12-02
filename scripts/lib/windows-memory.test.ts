@@ -3,33 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-type WindowsRead =
-	| { state: "fresh"; mb: number; ageS: number; pagesIn?: number }
-	| { state: "absent" }
-	| { state: "stale"; why: string };
-
-const {
+import type { WindowsRead } from "./windows-memory.js";
+import {
 	buildWindowsUnreadNote,
 	minuteLogPath,
 	readWindowsMemory,
 	readWindowsRecorded,
 	windowsShortfall,
 	windowsUnbackedMb,
-} = require("./windows-memory.js") as {
-	windowsUnbackedMb: (read: WindowsRead, guestFreeMb: number | null) => number;
-	buildWindowsUnreadNote: (read: WindowsRead, what: string) => string | null;
-	minuteLogPath: () => string;
-	readWindowsMemory: (o: { file?: string; now?: number }) => WindowsRead;
-	readWindowsRecorded: (
-		read: () => WindowsRead,
-		log: (what: string) => void,
-		what: string,
-	) => WindowsRead;
-	windowsShortfall: (
-		read: WindowsRead,
-	) => { mb: number; pagesIn?: number } | null;
-};
+} from "./windows-memory.js";
 
 const NOW = Date.parse("2026-11-06T05:12:19Z");
 let dir: string;

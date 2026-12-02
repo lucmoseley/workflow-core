@@ -74,7 +74,7 @@ on:
   workflow_call:
   workflow_dispatch:
 
-# Not runner.temp, which workflow-level env cannot read:
+# Workflow-level env cannot read the runner context:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability
 env:
   NODE_COMPILE_CACHE: ${{ github.workspace }}/../node-compile-cache

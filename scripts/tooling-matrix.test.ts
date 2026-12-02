@@ -7,9 +7,13 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { AFTER_ROWS } from "./lib/after-commit-rows.mts";
+import { armedRows } from "./lib/after-commit-rows.mts";
 import { copyBiomeConfig } from "./lib/biome-config-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import {
+	defineTemplate,
+	emptyRepoTemplate,
+	identityRepoTemplate,
+} from "./lib/git-fixture";
 import {
 	GATES,
 	PROFILE_GATES as PRECOMMIT_GATES,
@@ -35,6 +39,13 @@ const biomeProject = defineTemplate((dir) => {
 	);
 	fs.writeFileSync(path.join(dir, ".gitignore"), "");
 	emptyRepoTemplate(dir);
+});
+
+const tsCommit = defineTemplate((dir) => {
+	identityRepoTemplate(dir);
+	fs.writeFileSync(path.join(dir, "a.ts"), "");
+	execFileSync("git", ["add", "a.ts"], { cwd: dir });
+	execFileSync("git", ["commit", "-q", "-m", "a"], { cwd: dir });
 });
 
 function biomeDiagnostics(
@@ -844,13 +855,13 @@ describe("§W's CI table — the #6115 rows", () => {
 		return local.slice(start, local.indexOf("\n\n", start));
 	})();
 
-	it("names the JSDoc-any count, which CI runs as --list and the commit gate refuses", () => {
+	it("names the JSDoc-any count, which CI runs as --list --warn and the commit gate refuses", () => {
 		expect(table).toContain("`scripts/check-jsdoc-any.mts`");
 		expect(read(".github/workflows/ci.yml")).toContain(
 			"run: npm run check:jsdoc-any",
 		);
 		expect(JSON.parse(read("package.json")).scripts["check:jsdoc-any"]).toBe(
-			"node scripts/check-jsdoc-any.mts --list",
+			"node scripts/check-jsdoc-any.mts --list --warn",
 		);
 		expect(GATES.find((g) => g.id === "jsdoc-any")?.policy).toBe("gate");
 	});
@@ -898,11 +909,20 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 	});
 
 	it("names the code-standards and typecheck steps, which the after-commit run warns with", () => {
-		const row = AFTER_ROWS.find((r) => r.id === "code-standards");
+		const dir = tsCommit.instantiate(
+			fs.mkdtempSync(path.join(os.tmpdir(), "wfc-after-rows-")),
+		);
+		let rows: ReturnType<typeof armedRows>;
+		try {
+			rows = armedRows({ cwd: dir, env: process.env }, "HEAD");
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+		const row = rows.find((r) => r.id === "code-standards");
 		expect(floor).toContain(`| \`${row?.script}\` |`);
 		expect(row?.policy).toBe("warn");
 		expect(floor).toContain("| `commands.typecheck` |");
-		expect(AFTER_ROWS.find((r) => r.id === "typecheck")?.policy).toBe("warn");
+		expect(rows.find((r) => r.id === "typecheck")?.policy).toBe("warn");
 		expect(read(".husky/post-commit")).toContain("post-commit-dispatch.js");
 		expect(read("docs/code-standards-base.md")).toContain(
 			"and every check its after-commit run (`scripts/lib/after-commit-rows.mts`) makes of the committed tree",

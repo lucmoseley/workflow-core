@@ -12,9 +12,8 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { LADDER, readTrialWindow, windowPhase } from "./trial-window.js";
 import { restoreStderr, spyStderr } from "./write-fd-testkit";
-
-const { LADDER, readTrialWindow, windowPhase } = require("./trial-window.js");
 
 const parseDir = fs.mkdtempSync(path.join(os.tmpdir(), "trial-window-parse-"));
 afterAll(() => fs.rmSync(parseDir, { recursive: true, force: true }));

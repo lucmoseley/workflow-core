@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture";
@@ -14,6 +13,7 @@ import {
 	trioTemplate,
 } from "./lib/git-fixture";
 import { buildBashPayload } from "./lib/pretool-guard-testkit";
+import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process";
 
 const DISPATCH = path.resolve(__dirname, "guard-dispatch.js");
@@ -70,10 +70,6 @@ const emission = (
 };
 
 const failOpenLog = () => readFailOpenLog(config, shared);
-
-const { readRuleText } = createRequire(__filename)("./lib/rule-text") as {
-	readRuleText: (id: string) => string;
-};
 
 const ruleSeenFrom = (id: string, cwd = shared) =>
 	seenFrom(cwd, () => readRuleText(id));

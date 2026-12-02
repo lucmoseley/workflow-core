@@ -2,8 +2,7 @@ const { caught } = require("./caught.js");
 const { lookup } = require("./pass-store.js");
 const { repoRoot } = require("./test-pass-marker.js");
 const { selectTouched } = require("./touched-tests.js");
-const { vitestRunner } = require("./vitest-runner.js");
-const { readDeclaredCommand } = require("./workflow-core-config.js");
+const { declaredTestCommand } = require("./vitest-runner.js");
 
 /**
  * @typedef {{ files: [], touched: number, notice: string|null }
@@ -15,7 +14,7 @@ const { readDeclaredCommand } = require("./workflow-core-config.js");
  * @param {string} dir
  * @param {{ select?: (dir: string) => { files: string[] },
  *   look?: typeof lookup, storeRoot?: string|null,
- *   readTestCommand?: (dir: string) => string|null }} [seams]
+ *   readTestCommand?: (dir: string) => string }} [seams]
  * @returns {Coverage}
  */
 function readUncovered(
@@ -24,7 +23,7 @@ function readUncovered(
 		select = selectTouched,
 		look = lookup,
 		storeRoot = repoRoot(dir) || null,
-		readTestCommand = (root) => readDeclaredCommand("test", { root }),
+		readTestCommand = (root) => declaredTestCommand({ root }),
 	} = {},
 ) {
 	let files;
@@ -45,7 +44,7 @@ function readUncovered(
 		files: found.run,
 		touched: files.length,
 		notice: found.notice,
-		command: readTestCommand(dir) ?? vitestRunner(),
+		command: readTestCommand(dir),
 	};
 }
 

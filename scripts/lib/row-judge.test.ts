@@ -4,8 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { buildJudge } = require("./row-judge.js");
+import { buildJudge } from "./row-judge.js";
 
 let tmp = "";
 beforeEach(() => {
@@ -48,7 +47,21 @@ function keptBatch(
 	const dir = path.join(tmp, name);
 	fs.mkdirSync(dir);
 	fs.writeFileSync(path.join(dir, "audits.json"), JSON.stringify(audits));
-	return { dir, run: { sha: name, root: tmp, shards, keptMark: null } };
+	return {
+		dir,
+		run: {
+			sha: name,
+			at: "x",
+			tree: null,
+			root: tmp,
+			files: [],
+			shared: [],
+			clean: true,
+			steadiness: null,
+			shards,
+			keptMark: null,
+		},
+	};
 }
 
 describe("buildJudge", () => {

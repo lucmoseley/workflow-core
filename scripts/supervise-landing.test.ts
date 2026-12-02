@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
-import { stubGhScript } from "./lib/gh-stub.js";
+import { installGhStubServer } from "./lib/gh-stub.js";
 import { defineTemplate } from "./lib/git-fixture";
 import { heartbeatWriter } from "./lib/lander-files.js";
 import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit";
@@ -111,6 +111,46 @@ const template = defineTemplate((dir) => {
 	git(clone, ["add", "-A"]);
 });
 
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const a = argv;
+const read = () => JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "issues.json"), "utf8"));
+const write = (all) => fs.writeFileSync(path.join(env.GH_STUB_DIR, "issues.json"), JSON.stringify(all));
+const print = (o) => out(typeof o === "string" ? o : JSON.stringify(o));
+const flag = (name) => a[a.indexOf(name) + 1];
+const is = (...words) => words.every((w, i) => a[i] === w);
+if (is("issue", "list")) {
+	const state = flag("--state");
+	print(read().filter((i) => state === "all" || i.state === state.toUpperCase()));
+} else if (is("api") && a[1].endsWith("/labels")) {
+	print([["urgent", "bug", "takes:implement", "kind:ticket", "origin:lander-script", "origin:ci-red"].map((name) => ({ name }))]);
+} else if (is("issue", "create")) {
+	const all = read();
+	const number = 100 + all.length;
+	const labels = a.flatMap((w, i) => (w === "--label" ? [{ name: a[i + 1] }] : []));
+	all.push({ number, title: flag("--title"), state: "OPEN", labels, body: stdin });
+	write(all);
+	print("https://github.com/o/here/issues/" + number + "\\n");
+} else if (is("issue", "view")) {
+	const issue = read().find((i) => String(i.number) === a[2]);
+	print(a.includes("--jq") ? issue.body : { body: issue.body });
+} else if (is("issue", "edit")) {
+	const all = read();
+	const issue = all.find((i) => String(i.number) === a[2]);
+	if (a.includes("--body-file")) issue.body = fs.readFileSync(path.resolve(cwd, flag("--body-file")), "utf8");
+	a.forEach((w, i) => w === "--add-label" && issue.labels.push({ name: a[i + 1] }));
+	write(all);
+} else if (is("issue", "close")) {
+	const all = read();
+	const issue = all.find((i) => String(i.number) === a[2]);
+	issue.state = "CLOSED";
+	issue.closeComment = flag("--comment");
+	write(all);
+} else if (is("run", "list")) {
+	print(fs.readFileSync(path.join(env.GH_STUB_DIR, "runs.json"), "utf8"));
+} else print("[]");
+`);
+
 beforeEach(() => {
 	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "supervise-landing-"));
 	template.instantiate(tmp);
@@ -121,48 +161,7 @@ beforeEach(() => {
 	fs.writeFileSync(store, "[]");
 	runs = path.join(tmp, "runs.json");
 	fs.writeFileSync(runs, "[]");
-	ghEnv = stubGhScript(
-		tmp,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const a = process.argv.slice(2);
-const read = () => JSON.parse(fs.readFileSync(${JSON.stringify(store)}, "utf8"));
-const write = (all) => fs.writeFileSync(${JSON.stringify(store)}, JSON.stringify(all));
-const out = (o) => process.stdout.write(typeof o === "string" ? o : JSON.stringify(o));
-const flag = (name) => a[a.indexOf(name) + 1];
-const is = (...words) => words.every((w, i) => a[i] === w);
-if (is("issue", "list")) {
-	const state = flag("--state");
-	out(read().filter((i) => state === "all" || i.state === state.toUpperCase()));
-} else if (is("api") && a[1].endsWith("/labels")) {
-	out([["urgent", "bug", "takes:implement", "kind:ticket", "origin:lander-script", "origin:ci-red"].map((name) => ({ name }))]);
-} else if (is("issue", "create")) {
-	const all = read();
-	const number = 100 + all.length;
-	const labels = a.flatMap((w, i) => (w === "--label" ? [{ name: a[i + 1] }] : []));
-	all.push({ number, title: flag("--title"), state: "OPEN", labels, body: fs.readFileSync(0, "utf8") });
-	write(all);
-	out("https://github.com/o/here/issues/" + number + "\\n");
-} else if (is("issue", "view")) {
-	const issue = read().find((i) => String(i.number) === a[2]);
-	out(a.includes("--jq") ? issue.body : { body: issue.body });
-} else if (is("issue", "edit")) {
-	const all = read();
-	const issue = all.find((i) => String(i.number) === a[2]);
-	if (a.includes("--body-file")) issue.body = fs.readFileSync(flag("--body-file"), "utf8");
-	a.forEach((w, i) => w === "--add-label" && issue.labels.push({ name: a[i + 1] }));
-	write(all);
-} else if (is("issue", "close")) {
-	const all = read();
-	const issue = all.find((i) => String(i.number) === a[2]);
-	issue.state = "CLOSED";
-	issue.closeComment = flag("--comment");
-	write(all);
-} else if (is("run", "list")) {
-	out(fs.readFileSync(${JSON.stringify(runs)}, "utf8"));
-} else out("[]");
-`,
-	).env;
+	ghEnv = { ...serveGh(tmp).env, GH_STUB_DIR: tmp };
 });
 
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

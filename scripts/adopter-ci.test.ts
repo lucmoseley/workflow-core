@@ -10,10 +10,10 @@ import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { defineTemplate } from "./lib/git-fixture";
 import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
+import { resolveCore } from "./lib/resolve-core.js";
 import { runInProcess } from "./lib/run-in-process";
+import { unsetCommands } from "./lib/workflow-core-config.js";
 import { parseWorkflow } from "./lib/workflow-yaml-testkit";
-
-const { resolveCore } = require("./lib/resolve-core.js");
 
 const SCRIPT = path.resolve(__dirname, "adopter-ci.js");
 const PERMISSIONS_CHECK = "scripts/check-workflow-permissions.js";
@@ -117,7 +117,7 @@ describe("the Node every core-owned workflow sets up", () => {
 		const bodies = [
 			renderCiWorkflow({ runner: "ubuntu-slim" }),
 			...renderLanderWorkflows({
-				commands: { full_test: "npm test" } as never,
+				commands: { ...unsetCommands(), full_test: "npm test" },
 				fullTestShards: 2,
 				ci: undefined,
 			}).map(({ body }) => body),

@@ -621,6 +621,7 @@ describe("queue-run.js", () => {
 									first: at,
 									last: at,
 									unjoined: null,
+									testUnjoined: null,
 								},
 							],
 							why: null,

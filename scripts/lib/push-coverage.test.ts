@@ -85,7 +85,6 @@ it("carries the pass store's own fault notice under the files it then counts unc
 			notice: "pass store: unreadable — every selected file runs (#4790).",
 		}),
 		storeRoot: "/root",
-		readTestCommand: () => null,
 	});
 
 	expect(buildCoverageWarning(c)).toBe(

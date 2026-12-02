@@ -228,10 +228,11 @@ describe("the test gate beside the committing session's own in-flight touched ru
 		});
 		expect(code).toBe(3);
 		expect(ran("test")).toBe(false);
-		expect(out).toContain(
-			`pre-commit: this session's own touched test run is still in flight — PID ${process.pid}, started 2026-11-24T10:00:00.000Z, \`NODE_OPTIONS=--max-old-space-size=2048 node `,
+		expect(out).toMatch(
+			new RegExp(
+				`pre-commit: this session's own touched test run is still in flight — PID ${process.pid}, started 2026-11-24T10:00:00\\.000Z, \`NODE_OPTIONS=--max-old-space-size=2048 node \\S*run-vitest\\.js\` — so this commit is refused before '`,
+			),
 		);
-		expect(out).toMatch(/\S*run-vitest\.js` — so this commit/);
 		expect(out).toContain(
 			`\` — so this commit is refused before '${declared.test}' runs beside it (#5716).\n  Commit again once that run ends: its notification brings its verdict.\n`,
 		);

@@ -13,8 +13,7 @@ import { ignoreFailure } from "./caught.js";
 import { REAL_PROC } from "./proc-root.mts";
 import { isDead } from "./process-fixture";
 import { shellQuote } from "./sh-quote.mts";
-
-const { TEST_TIMEOUT_MS } = require("./test-ceiling.js");
+import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 export const SCRIPT = join(__dirname, "..", "bg-run.sh");
 

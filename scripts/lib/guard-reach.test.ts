@@ -189,6 +189,50 @@ describe("require edges", () => {
 	});
 });
 
+describe("import edges", () => {
+	it("reads a named, default, namespace, side-effect and re-export import, and names what each binds", () => {
+		const edges = parseEdges(
+			"scripts/lib/x.mts",
+			[
+				'import { a, b as c } from "./a.js";',
+				'import whole from "./kit.mts";',
+				'import * as ns from "../ns.js";',
+				'import "./side.js";',
+				"export { d } from './d';",
+				"import {",
+				"\te,",
+				"\ttype F,",
+				'} from "./multi.js";',
+			].join("\n"),
+			{ kinds: ["import"] },
+		);
+		expect(edges).toEqual([
+			{ kind: "import", to: "scripts/lib/a.js", bindings: ["a", "b", "c"] },
+			{ kind: "import", to: "scripts/lib/kit.mts", bindings: ["whole"] },
+			{ kind: "import", to: "scripts/ns.js", bindings: ["ns"] },
+			{ kind: "import", to: "scripts/lib/side.js" },
+			{ kind: "import", to: "scripts/lib/d.js", bindings: ["d"] },
+			{ kind: "import", to: "scripts/lib/multi.js", bindings: ["e", "F"] },
+		]);
+	});
+
+	it("skips a type-only import, a package and a commented line", () => {
+		expect(
+			targets(
+				"scripts/lib/x.mts",
+				[
+					'import type { T } from "./types.js";',
+					'import fs from "node:fs";',
+					'// import { old } from "./old.js";',
+					"const s = \"import x from './str.js'\";",
+					'export default "./default.js";',
+				].join("\n"),
+				"import",
+			),
+		).toEqual([]);
+	});
+});
+
 describe("run edges", () => {
 	const guard = (body: string, opts = {}) =>
 		targets(
@@ -391,6 +435,16 @@ describe("launch edges (#4567)", () => {
 		]);
 	});
 
+	it("reads a launch of an .mts program (#6266)", () => {
+		expect(
+			launches(
+				'node "$here/f.mts"\nnode scripts/zz/g.mts --json',
+				"scripts/zz/f.mts",
+				"scripts/zz/g.mts",
+			),
+		).toEqual(["scripts/zz/f.mts", "scripts/zz/g.mts"]);
+	});
+
 	it("resolves a prefixed path against its own directory first, a bare one against the root only", () => {
 		expect(
 			launches(
@@ -432,6 +486,13 @@ describe("manifest-core and host edges", () => {
 				host: "guard-a-host.js",
 			},
 			{ name: "b", core: "guard-b-core.js", tools: "Bash", failure: "closed" },
+			{
+				name: "c",
+				core: "guard-c-core.mts",
+				tools: "Bash",
+				failure: "closed",
+				host: "guard-c-host.mts",
+			},
 		],
 	};
 
@@ -445,6 +506,8 @@ describe("manifest-core and host edges", () => {
 			"scripts/lib/guard-a-core.js",
 			"scripts/lib/guard-a-host.js",
 			"scripts/lib/guard-b-core.js",
+			"scripts/lib/guard-c-core.mts",
+			"scripts/lib/guard-c-host.mts",
 		]);
 	});
 
@@ -454,6 +517,11 @@ describe("manifest-core and host edges", () => {
 				manifest: () => manifest,
 			}),
 		).toEqual(["scripts/lib/guard-a-host.js"]);
+		expect(
+			targets("scripts/lib/guard-c-core.mts", "", "host", {
+				manifest: () => manifest,
+			}),
+		).toEqual(["scripts/lib/guard-c-host.mts"]);
 		expect(
 			targets("scripts/lib/guard-b-core.js", "", "host", {
 				manifest: () => manifest,

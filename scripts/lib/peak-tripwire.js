@@ -170,33 +170,43 @@ const liveAt = (runs, atMs) =>
 function findTrip(since, { readIncidents, readRunFiles }) {
 	const read = readIncidents(since);
 	if (read.why !== null) return { why: read.why };
-	const testKills = read.incidents
-		.flatMap((i) => i.kills)
-		.filter(
-			(k) =>
-				k.kind === "test run" &&
-				k.testRun !== null &&
-				Date.parse(k.at) >= toSecond(since),
-		)
+	const sinceCursor = read.incidents.flatMap((i) =>
+		i.kills
+			.filter((k) => Date.parse(k.at) >= toSecond(since))
+			.map((kill) => ({ kill, testUnjoined: i.testUnjoined })),
+	);
+	const testKills = sinceCursor
+		.map(({ kill }) => kill)
+		.filter((k) => k.kind === "test run" && k.testRun !== null)
 		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-	if (testKills.length === 0) return null;
-	const store = readRunFiles();
-	if (store.why !== null) return { why: store.why };
-	for (const k of testKills) {
-		const liveRuns = liveAt(store.runs, Date.parse(k.at));
-		if (liveRuns.length > 0 && k.testRun !== null)
-			return {
-				trip: {
-					at: k.at,
-					pid: k.pid,
-					name: k.name,
-					rssMiB: k.rssMiB,
-					testRun: k.testRun,
-				},
-				liveRuns,
-			};
+	if (testKills.length > 0) {
+		const store = readRunFiles();
+		if (store.why !== null) return { why: store.why };
+		for (const k of testKills) {
+			const liveRuns = liveAt(store.runs, Date.parse(k.at));
+			if (liveRuns.length > 0 && k.testRun !== null)
+				return {
+					trip: {
+						at: k.at,
+						pid: k.pid,
+						name: k.name,
+						rssMiB: k.rssMiB,
+						testRun: k.testRun,
+					},
+					liveRuns,
+				};
+		}
 	}
-	return null;
+	const unmatched = sinceCursor.find(
+		({ kill, testUnjoined }) =>
+			testUnjoined !== null &&
+			require("./earlyoom-kills.js").mayBeTestRun(kill),
+	);
+	if (unmatched === undefined) return null;
+	const { pid, name, at } = unmatched.kill;
+	return {
+		why: `earlyoom's kill of pid ${pid} (${name}) at ${at} not joined to a test run: ${unmatched.testUnjoined}`,
+	};
 }
 
 /**

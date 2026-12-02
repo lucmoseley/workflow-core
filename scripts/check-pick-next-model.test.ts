@@ -5,9 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ignoreFailure } from "./lib/caught.js";
+import { slugForRepo } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const { slugForRepo } = require("./lib/project-slug");
 
 const SCRIPT = path.join(__dirname, "check-pick-next-model.js");
 

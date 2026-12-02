@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit";
+import { contextOf, denyOf, preludeOf } from "./decision-testkit.js";
 import {
 	buildToolCall,
 	latchesAt,
@@ -12,21 +13,10 @@ import {
 } from "./guard-core-testkit";
 import { fakeKitContext } from "./kit-context-fake";
 import { readRuleText } from "./rule-text";
-
-interface Verdict {
-	injectRules?: string[];
-	prelude?: string;
-	latchAfter?: string;
-	context?: string;
-	deny?: string;
-}
+import { decide } from "./vitest-wrapper.js";
 
 const WRAPPER_RULE_FALLBACK =
 	"A vitest run outside `scripts/run-vitest.js` has no stall watchdog; the rule could not be read from docs/agents/rules/vitest-wrapper.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.";
-
-const { decide } = require("./vitest-wrapper.js") as {
-	decide: (command: string, ctx: object) => Verdict | null;
-};
 
 const FRAGMENT = fs
 	.readFileSync(
@@ -63,14 +53,16 @@ const ctxOf = ({ told = false, logs, ...over }: Over = {}) =>
 const verdict = (command: string, over: Over = {}) => {
 	const v = decide(command, ctxOf(over));
 	if (v === null) return "allow";
-	expect(v.deny).toBeUndefined();
+	expect(denyOf(v)).toBeUndefined();
 	return "warn";
 };
 
 const message = (command: string, over: Over = {}) => {
 	const v = decide(command, ctxOf(over));
 	if (v === null) throw new Error(`no warning for ${command}`);
-	return (v.prelude ?? v.context) as string;
+	const text = preludeOf(v) ?? contextOf(v);
+	if (text === undefined) throw new Error(`no warning text for ${command}`);
+	return text;
 };
 
 describe("an unwrapped one-shot", () => {
@@ -254,7 +246,7 @@ describe("the rule fragment is latched, the suggestion is not", () => {
 			context:
 				"A vitest run outside `scripts/run-vitest.js` has no stall watchdog (`rule:vitest-wrapper`).\n\nThis command: vitest run y.test.ts\nWrapped:      NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js y.test.ts",
 		});
-		expect(v?.context?.length).toBeLessThan(FRAGMENT.length);
+		expect(contextOf(v)?.length).toBeLessThan(FRAGMENT.length);
 	});
 
 	it("still names the command and its wrapped form once told", () => {
@@ -307,7 +299,7 @@ describe("a rule the store cannot give", () => {
 				throw new Error("must not be read");
 			},
 		});
-		expect(v?.context).toContain("rule:vitest-wrapper");
+		expect(contextOf(v)).toContain("rule:vitest-wrapper");
 	});
 });
 

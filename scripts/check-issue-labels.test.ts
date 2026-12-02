@@ -26,6 +26,8 @@ import {
 import { defineTemplate } from "./lib/git-fixture";
 import { overrideFingerprint } from "./lib/issue-gate";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { TITLE as DRAIN_QUEUE_TITLE } from "./report-doc-map-budget.js";
+import { TITLE as ROADMAP_CENSUS_TITLE } from "./report-roadmap-ceilings.js";
 
 const SCRIPT = path.resolve(__dirname, "check-issue-labels.js");
 
@@ -168,11 +170,9 @@ const run = async (
 const MAP: Issue = { number: 96, labels: ["wayfinder:map"] };
 const CLOSE = "\n\n**Close when:** the hostel replies.";
 const OUTSIDE_BODY = `**Outside Claude Code:** email the hostel.${CLOSE}`;
-const { TITLE: DRAIN_QUEUE_TITLE } = require("./report-doc-map-budget");
 const FAULT_TAGS = new Set(
 	HUMAN_BODIES.map((b) => b.verdict).filter((v) => v !== "pass"),
 );
-const { TITLE: ROADMAP_CENSUS_TITLE } = require("./report-roadmap-ceilings");
 const REPO_FILE_BODY =
 	"**Outside Claude Code:** draw the flat/silhouette mark variant in Inkscape and save it into `docs/brand_assets/`.";
 const ERRAND_BODY = `**Outside Claude Code:** pay for one month of Higgsfield Starter and one month of Midjourney Basic in the browser, and read three vendors' output-ownership clauses there.${CLOSE}`;

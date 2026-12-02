@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
-const { scanSource } = require("./website-copy.js");
+import { scanSource } from "./website-copy.js";
 
 const dashed = (src: string) =>
 	scanSource(src)

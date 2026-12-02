@@ -17,7 +17,6 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { JS_TEST_FILE } = require("./test-kind.mts");
 const { appendLedgerLine } = require("./run-ledger.js");
-const { readDeclaredCommand } = require("./workflow-core-config.js");
 const { readTreeIds, isSameContent } = require("./content-ids.js");
 
 /**
@@ -106,8 +105,7 @@ const SUITES = [
 		id: "vitest",
 		name: "VITEST",
 		gate: () =>
-			readDeclaredCommand("test", { quiet: true }) ??
-			require("./vitest-runner.js").vitestRunner(),
+			require("./vitest-runner.js").declaredTestCommand({ quiet: true }),
 	},
 	{
 		id: "pytest",

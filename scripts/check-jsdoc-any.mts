@@ -11,10 +11,12 @@ import type {
 	Sides,
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
+import { dataOrThrow, readText } from "./lib/file-read.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { isTestKind } from "./lib/test-kind.mts";
+import { type ReadConfig, tsconfigScope } from "./lib/tsconfig-scope.mts";
 
 type Typescript = typeof Ts;
 
@@ -24,18 +26,24 @@ interface Site {
 	readonly owner: string;
 }
 
-const SCRIPTS = "scripts";
-const SKILLS = path.join(".claude", "skills");
 const REMEDY =
 	"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts.";
 
 const LIST = "--list";
+const TYPESCRIPT_ABSENT = "TYPESCRIPT-ABSENT";
+const TSCONFIG_UNREAD = "TSCONFIG-UNREAD";
 
-const IN_SCOPE =
-	/^(?:scripts\/.+|\.claude\/skills\/[^/]+\/scripts\/[^/]+)\.js$/;
+type InScope = (rel: string) => boolean;
 
-const inScope = (rel: string): boolean =>
-	IN_SCOPE.test(rel) && !isTestKind(rel);
+function scopeOf(
+	root: string,
+	read?: ReadConfig,
+): InScope | { message: string } {
+	const scope = tsconfigScope(root, read);
+	return scope.ok
+		? (rel: string) => isProgram(rel) && scope.covers(rel)
+		: { message: scope.message };
+}
 
 function asTypescript(mod: unknown): Typescript | null {
 	if (typeof mod !== "object" || mod === null) return null;
@@ -150,38 +158,59 @@ function heldSites(
 	};
 }
 
-function walkScope(root: string): string[] {
-	const out: string[] = [];
-	const walk = (rel: string): void => {
-		const dir = path.join(root, rel);
-		if (!fs.existsSync(dir)) return;
-		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-			const name = `${rel}/${entry.name}`;
-			if (entry.isDirectory() && entry.name !== "node_modules") walk(name);
-			else if (entry.isFile()) out.push(name);
-		}
-	};
-	walk(SCRIPTS);
-	const skills = path.join(root, SKILLS);
-	if (fs.existsSync(skills))
-		for (const entry of fs.readdirSync(skills, { withFileTypes: true }))
-			if (entry.isDirectory()) walk(`${SKILLS}/${entry.name}/scripts`);
-	return out;
-}
+const isProgram = (rel: string): boolean =>
+	rel.endsWith(".js") && !isTestKind(rel);
 
-function trackedScope(root: string, ctx: Ctx): string[] {
-	const r = spawnGitSync(["ls-files", "-z", "--", SCRIPTS, SKILLS], {
+function trackedScope(root: string, ctx: Ctx, inScope: InScope): string[] {
+	const r = spawnGitSync(["ls-files", "-z"], {
 		cwd: root,
 		encoding: "utf8",
 	});
 	if (r.status !== 0)
 		ctx.broken(`git ls-files would not list ${root}: ${String(r.stderr)}`);
-	return String(r.stdout).split("\0").filter(Boolean);
+	return String(r.stdout).split("\0").filter(inScope).sort();
 }
+
+function readMaterialisedSide(root: string): string[] {
+	return fs
+		.readdirSync(root, { recursive: true, encoding: "utf8" })
+		.map((rel) => rel.split(path.sep).join("/"))
+		.filter(
+			(rel) => isProgram(rel) && fs.statSync(path.join(root, rel)).isFile(),
+		)
+		.sort();
+}
+
+type Scoped = { readonly files: () => string[] } | { readonly message: string };
+
+function scopedFiles(root: string, ctx: Ctx): Scoped {
+	if (ctx.side) return { files: () => readMaterialisedSide(root) };
+	const inScope = scopeOf(root);
+	return "message" in inScope
+		? inScope
+		: { files: () => trackedScope(root, ctx, inScope) };
+}
+
+function judgedConfigReader(ctx: Ctx, root: string): ReadConfig {
+	const rev = ctx.value("--head") ?? "";
+	return (file) => {
+		const rel = path.relative(root, file).split(path.sep).join("/");
+		const r = spawnGitSync(["show", `${rev}:${rel}`], {
+			cwd: root,
+			encoding: "utf8",
+		});
+		return r.status === 0 ? String(r.stdout) : dataOrThrow(readText(file));
+	};
+}
+
+const judgedScope = (ctx: Ctx): InScope | { message: string } => {
+	const root = worktreeRoot();
+	return scopeOf(root, judgedConfigReader(ctx, root));
+};
 
 const touchedMemo = new WeakMap<Ctx, string[]>();
 
-function touched(ctx: Ctx): string[] {
+function touched(ctx: Ctx, inScope: InScope): string[] {
 	const memo = touchedMemo.get(ctx);
 	if (memo) return memo;
 	const rev = baselineOf(ctx.value("--against", ""));
@@ -198,9 +227,9 @@ function touched(ctx: Ctx): string[] {
 	return files;
 }
 
-function didNotRun(ctx: Ctx, why: string): CheckResult {
+function didNotRun(ctx: Ctx, tag: string, why: string): CheckResult {
 	const line = `did not run: ${why}`;
-	ctx.warn("TYPESCRIPT-ABSENT", line);
+	ctx.warn(tag, line);
 	ctx.say(line);
 	return { noun: "run(s) skipped" };
 }
@@ -322,35 +351,44 @@ export const SPEC: CheckSpec = {
 	against: {
 		profile: "jsdoc-any",
 		materialise: "blobs",
-		pathspecs: (ctx) => touched(ctx),
+		pathspecs: (ctx) => {
+			const inScope = judgedScope(ctx);
+			return "message" in inScope ? [] : touched(ctx, inScope);
+		},
 		settle,
 		refuse(ctx) {
-			if (touched(ctx).length === 0)
+			const inScope = judgedScope(ctx);
+			if ("message" in inScope)
+				return didNotRun(ctx, TSCONFIG_UNREAD, inScope.message);
+			if (touched(ctx, inScope).length === 0)
 				ctx.skip(
-					"no in-scope .js file is touched, so there is nothing to count.",
+					"no .js file the root tsconfig includes is touched, so there is nothing to count.",
 				);
 			const found = resolveHostPackage("typescript", import.meta.dirname);
-			return found.ok ? undefined : didNotRun(ctx, found.message);
+			return found.ok
+				? undefined
+				: didNotRun(ctx, TYPESCRIPT_ABSENT, found.message);
 		},
 	},
 	run(ctx: Ctx) {
-		const given = ctx.value("--root");
-		const root = path.resolve(given ?? worktreeRoot());
+		const root = path.resolve(ctx.value("--root") ?? worktreeRoot());
+		const scoped = scopedFiles(root, ctx);
+		if ("message" in scoped)
+			return didNotRun(ctx, TSCONFIG_UNREAD, scoped.message);
 		const resolved = resolveHostPackage("typescript", import.meta.dirname);
-		if (!resolved.ok) return didNotRun(ctx, resolved.message);
+		if (!resolved.ok)
+			return didNotRun(ctx, TYPESCRIPT_ABSENT, resolved.message);
 		const listing = ctx.has(LIST);
-		const files = (given ? walkScope(root) : trackedScope(root, ctx))
-			.filter(inScope)
-			.sort();
+		const files = scoped.files();
 		const found = heldSites(root, files);
-		if ("message" in found) return didNotRun(ctx, found.message);
+		if ("message" in found)
+			return didNotRun(ctx, TYPESCRIPT_ABSENT, found.message);
 		let total = 0;
 		for (const { rel, sites } of found.held) {
 			total += sites.length;
 			const message = `${rel} carries ${sites.length} JSDoc \`any\`: ${sites.map((s) => siteLine(rel, s)).join(", ")}. ${REMEDY}`;
 			const data = { file: rel, count: sites.length, sites };
-			if (listing) ctx.warn("JSDOC-ANY", message, data);
-			else ctx.fail("JSDOC-ANY", message, data);
+			ctx.fail("JSDOC-ANY", message, data);
 			if (listing)
 				for (const site of sites) ctx.say(`  ${siteLine(rel, site)}`);
 		}

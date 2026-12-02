@@ -2,14 +2,10 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const { buildIsQueued, readQueuedCitations } = createRequire(__filename)(
-	"./queued-citations.js",
-);
+import { buildIsQueued, readQueuedCitations } from "./queued-citations.js";
 
 let base: string;
 let work: string;
@@ -141,7 +137,7 @@ describe("readQueuedCitations (#5965)", () => {
 	it("answers not-ok on git's fatal line alone where the remote cannot be read (#5966)", () => {
 		gitIn(reader, "remote", "set-url", "origin", path.join(base, "gone.git"));
 		const r = readQueuedCitations(reader);
-		expect(r.ok).toBe(false);
+		if (r.ok) throw new Error("the gone remote read ok");
 		expect(r.why).toMatch(/^fatal: .*gone\.git/);
 		expect(r.why).not.toContain("\n");
 	});

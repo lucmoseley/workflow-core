@@ -156,13 +156,13 @@ class RuleMissing extends Error {
 }
 
 /**
- * @param {unknown} id
+ * @param {string} id
  * @param {string} host
  * @param {NodeJS.ProcessEnv} env
  * @returns {{ file: string, body: string }}
  */
 function readFragment(id, host, env) {
-	const bare = typeof id === "string" ? bareRuleId(id) : "";
+	const bare = bareRuleId(id);
 	if (!RULE_ID_RE.test(bare))
 		throw new Error(
 			`rule-text: "${id}" is not a rule id — ids are lowercase kebab-case ` +
@@ -209,7 +209,7 @@ function expandIncludes(body, host, env) {
  * reason without a blank line the author of the fragment never saw. Interior
  * whitespace is untouched — a fragment's paragraph breaks are its own.
  *
- * @param {unknown} id
+ * @param {string} id
  * @param {string} [root] as rulesDir takes it; every host read below is under
  *   it, so the root is resolved once a call
  * @param {NodeJS.ProcessEnv} [env]

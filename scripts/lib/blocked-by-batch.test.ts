@@ -3,16 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EdgesRead } from "./blocked-by-batch.js";
 import { blockedByMany } from "./blocked-by-batch.js";
 import {
@@ -21,8 +12,9 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 } from "./gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
+import { installGhStubServer } from "./gh-stub";
 import { readLinksMany } from "./link-batch.js";
+import { okOf } from "./present-testkit";
 
 interface Row {
 	number: number;
@@ -67,16 +59,12 @@ out(asRecorded("blockedByPage", [((fx.deps || {})[n] || []).map((e) => ({
 }))]) + "\n");
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const stubGh = installGhStubServer(HANDLER);
 
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "blocked-by-batch-"));
-	vi.stubEnv("WFC_GH", stubGhScript(dir, server.script).gh);
+	vi.stubEnv("WFC_GH", stubGh(dir).gh);
 	vi.stubEnv("GH_STUB_DIR", dir);
 });
 afterEach(() => {
@@ -102,10 +90,8 @@ async function read(numbers: number[], fx: Fixture) {
 			: [],
 	};
 }
-const numbersOf = (answer: EdgesRead) => {
-	if (!answer.ok) throw new Error(answer.error);
-	return answer.edges.map((e) => e.number);
-};
+const numbersOf = (answer: EdgesRead) =>
+	okOf(answer).edges.map((e) => e.number);
 const REST = (n: number) => `repos/o/r/issues/${n}/dependencies/blocked_by`;
 
 describe("blockedByMany (#2685)", () => {
@@ -187,11 +173,6 @@ describe("link-batch's reads of a malformed answer", () => {
 		const reads = await readLinksMany("o/r", [{ number: 1 }, { number: 2 }], {
 			want: ["blockedBy"],
 		});
-		expect(
-			reads.map((r) => {
-				if (!r.read.ok) throw new Error(r.read.error);
-				return r.read.state;
-			}),
-		).toEqual([null, "closed"]);
+		expect(reads.map((r) => okOf(r.read).state)).toEqual([null, "closed"]);
 	});
 });

@@ -1,14 +1,11 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runInProcess } from "./run-in-process";
-
-const require = createRequire(import.meta.url);
-const { stripComments } = require("./strip-comments.js");
+import { stripComments } from "./strip-comments.js";
 
 const SCRIPTS = path.resolve(__dirname, "..");
 

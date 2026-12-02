@@ -3,15 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isShipped } from "./plugin-tree.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
 import { isJsTestFile } from "./test-kind.mts";
 
 const SCRIPTS = path.join(__dirname, "..");
 const COMMENT_LINE = /^\s*(\/\/|\*|\/\*|#)/;
-
-const { isShipped } = require("./plugin-tree") as {
-	isShipped: (root: string, rel: string) => boolean;
-};
 
 describe("messages a shipped script prints", () => {
 	const exempt = [

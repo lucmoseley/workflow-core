@@ -1,10 +1,7 @@
 // @vitest-environment node
 
-import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-
-const { isPrivateGroup, USERDB_DIRS } =
-	createRequire(__filename)("./private-group.js");
+import { isPrivateGroup, USERDB_DIRS } from "./private-group.js";
 
 const ME = { uid: 1000, gid: 1000, username: "me" };
 const MY_PASSWD = `me:x:${ME.uid}:${ME.gid}::/home/me:/bin/sh\n`;

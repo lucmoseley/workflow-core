@@ -168,6 +168,34 @@ function boundOf(text: string, id: string) {
 	)[id];
 }
 
+describe("an .mts guard, read as Node (#6266)", () => {
+	it("blanks its comments, so a latchAfter in one is no mark", () => {
+		const text = `const text = ctx.ruleText("noted");\nif (ctx.told("noted")) return null;\n// latchAfter: "noted"\n`;
+		const at = (rel: string) =>
+			Object.fromEntries(
+				figures({ Bash: [rel] }, { [rel]: text }, { noted: "x" }).direct.map(
+					(d) => [d.id, d.latched],
+				),
+			);
+		expect(at("scripts/guard-m.mts")).toEqual({ noted: "none" });
+		expect(at("scripts/guard-m.mts")).not.toEqual(at("scripts/guard-m.sh"));
+	});
+
+	it("reads the core it imports", () => {
+		const r = figures(
+			{ Bash: ["scripts/guard-m.mts"] },
+			{
+				"scripts/guard-m.mts": 'import { decide } from "./lib/m-core.mts";\n',
+				"scripts/lib/m-core.mts": `const rule = () => ctx.ruleText("cored");\nif (ctx.told("cored")) return { context: "short" };\nreturn { prelude: rule(), latchAfter: "cored" };\n`,
+			},
+			{ cored: "x" },
+		);
+		expect(r.direct.map((d) => [d.id, d.latched])).toEqual([
+			["cored", "bounded"],
+		]);
+	});
+});
+
 describe("summing a group", () => {
 	it("adds every guard wired on the tool", () => {
 		const r = figures(
@@ -828,7 +856,7 @@ describe("agreement with scripts/lib/hook-wiring.ts", () => {
 		const wired = new Set(
 			(settings.hooks?.PreToolUse ?? [])
 				.flatMap((entry) => entry.hooks ?? [])
-				.map((h) => buildHookCommandLine(h) as string)
+				.map((h) => buildHookCommandLine(h))
 				.flatMap((line) =>
 					line.includes(DISPATCH_ENTRY)
 						? [...rows.keys()]

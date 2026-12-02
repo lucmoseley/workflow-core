@@ -8,8 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./git-fixture";
 import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process.js";
-
-const { earliestStart, sweepScratch, writtenAtMs } = require("./scratch-sweep");
+import { earliestStart, sweepScratch, writtenAtMs } from "./scratch-sweep.js";
 
 const NOW = Date.parse("2026-08-31T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -58,7 +57,7 @@ type Logged = [string, Error];
 
 function run(
 	dir: string,
-	readAgents: () => unknown,
+	readAgents: Parameters<typeof sweepScratch>[0]["readAgents"],
 	logged: Logged[] = [],
 ): ReturnType<typeof sweepScratch> {
 	return sweepScratch({
@@ -349,20 +348,6 @@ describe("an unreadable oracle", () => {
 		expect(out.deleted).toEqual([]);
 		expect(fs.existsSync(f)).toBe(true);
 		expect(logged[0][1].message).toContain("the daemon went away");
-	});
-
-	it("logs and sweeps nothing when no oracle was passed at all", () => {
-		const dir = freshDir();
-		aged(dir, "stale.out", 30 * HOUR);
-		const logged: Logged[] = [];
-		const out = sweepScratch({
-			dir,
-			now: NOW,
-			logError: (where: string, err: Error) => logged.push([where, err]),
-			timeOf: readMtime,
-		});
-		expect(out.deleted).toEqual([]);
-		expect(logged[0][1].message).toBe("no liveness oracle was passed");
 	});
 });
 

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withHostConfig } from "./lib/config-testkit";
-import { type StubGh, stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer, type StubGh, stubGhScript } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "check-clobbered-bodies.js");
@@ -37,11 +37,10 @@ interface Issue {
 	updatedAt?: string;
 }
 
-const STUB = `#!/usr/bin/env node
-const fs = require("node:fs");
-const [fixtureFile, callsFile] = [process.env.FIXTURE, process.env.CALLS];
+const HANDLER = `const fs = require("node:fs");
+const [fixtureFile, callsFile] = [env.FIXTURE, env.CALLS];
 const fx = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
-const args = process.argv.slice(2);
+const args = argv;
 const query = (args.find((a) => a.startsWith("query=")) || "").slice(6);
 const vars = Object.fromEntries(
   args.filter((a) => /^(n|cursor)=/.test(a)).map((a) => a.split("=")),
@@ -71,9 +70,9 @@ if (query.includes("issues(")) {
       errors.push({ type: "NOT_FOUND", path: ["repository", "i" + n], message: "Could not resolve to an Issue with the number of " + n + "." });
   }
   if (errors.length > 0) {
-    process.stdout.write(JSON.stringify({ data: { repository }, errors }));
-    process.stderr.write("gh: " + errors[0].message + "\\n");
-    process.exit(1);
+    out(JSON.stringify({ data: { repository }, errors }));
+    err("gh: " + errors[0].message + "\\n");
+    exit(1);
   }
   data = { repository };
 } else if (vars.n) {
@@ -84,8 +83,10 @@ if (query.includes("issues(")) {
     repository["i" + n] = { userContentEdits: edits(n, 0) };
   data = { repository };
 }
-process.stdout.write(JSON.stringify({ data, ...(fx.errors ? { errors: fx.errors } : {}) }));
+out(JSON.stringify({ data, ...(fx.errors ? { errors: fx.errors } : {}) }));
 `;
+
+const serveGh = installGhStubServer(HANDLER);
 
 const stubGh = (
 	issues: Issue[],
@@ -136,7 +137,7 @@ const stubGh = (
 			...(graphqlError ? { errors: [{ message: errorMessage }] } : {}),
 		}),
 	);
-	const stub = stubGhScript(dir, STUB, { failing });
+	const stub = failing ? stubGhScript(dir, "", { failing }) : serveGh(dir);
 	return {
 		...stub,
 		env: { ...stub.env, FIXTURE: fixture, CALLS: calls },

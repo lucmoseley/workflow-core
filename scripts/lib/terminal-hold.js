@@ -7,8 +7,17 @@ const DEFAULT_ROWS = 24;
 const SIGNAL_EXITS = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
 /**
- * @param {{stdin: Pick<import("node:tty").ReadStream, "setRawMode"|"resume"|"setEncoding">,
- *   stdout: Pick<import("node:tty").WriteStream, "write">,
+ * @typedef {{setRawMode: (mode: boolean) => unknown,
+ *   setEncoding: (encoding: "utf8") => unknown, resume: () => unknown}} HeldInput
+ * @typedef {{write: (text: string) => unknown}} HeldOutput
+ * @typedef {HeldInput & Pick<import("node:events").EventEmitter, "on">} TerminalInput
+ * @typedef {HeldOutput & Pick<import("node:events").EventEmitter, "on">
+ *   & {columns?: number, rows?: number}} TerminalOutput
+ */
+
+/**
+ * @param {{stdin: HeldInput,
+ *   stdout: HeldOutput,
  *   proc: Pick<import("node:events").EventEmitter, "on"> & {exit: (code: number) => void},
  *   screenOn: string, screenOff: string,
  *   reportCrash: (err: unknown) => void}} io

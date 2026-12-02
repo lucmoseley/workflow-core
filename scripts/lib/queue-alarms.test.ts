@@ -4,10 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { stubGhScript } from "./gh-stub";
+import { installGhStubServer } from "./gh-stub";
 import { defineTemplate } from "./git-fixture";
-
-const { readFiringAlarms } = require("./queue-alarms.js");
+import { readFiringAlarms } from "./queue-alarms.js";
 
 const OLD = "b".repeat(40);
 
@@ -45,6 +44,15 @@ const pushed = defineTemplate((dir) => {
 	git(clone, ["push", "-q", "origin", "HEAD:main"]);
 });
 
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const a = argv;
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls.log"), a.join(" ") + "\\n");
+if (a[0] !== "run" || a[1] !== "list") exit(1);
+const all = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "runs.json"), "utf8"));
+out(JSON.stringify(all[a[a.indexOf("--workflow") + 1]] ?? []));
+`);
+
 beforeEach(() => {
 	tmp = pushed.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "queue-alarms-")),
@@ -53,18 +61,8 @@ beforeEach(() => {
 	log = path.join(tmp, "calls.log");
 	runs = path.join(tmp, "runs.json");
 	main = git(work, ["rev-parse", "HEAD"]);
-	const { env } = stubGhScript(
-		tmp,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-const a = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(log)}, a.join(" ") + "\\n");
-if (a[0] !== "run" || a[1] !== "list") process.exit(1);
-const all = JSON.parse(fs.readFileSync(${JSON.stringify(runs)}, "utf8"));
-process.stdout.write(JSON.stringify(all[a[a.indexOf("--workflow") + 1]] ?? []));
-`,
-	);
-	vi.stubEnv("WFC_GH", env.WFC_GH);
+	vi.stubEnv("WFC_GH", serveGh(tmp).gh);
+	vi.stubEnv("GH_STUB_DIR", tmp);
 });
 
 afterEach(() => {

@@ -49,6 +49,7 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 	"jsdoc-any": {
 		fault: {
 			inherited: {
+				"tsconfig.json": '{ "include": ["scripts/**/*.js"] }\n',
 				"scripts/a.js":
 					"/** @param {any} a */\nconst a = (a) => a;\nmodule.exports = { a };\n",
 			},

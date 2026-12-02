@@ -5,16 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture";
-
-const { buildHostPorts } = require("./push-rules-host.js") as {
-	buildHostPorts: (env: {
-		root: string;
-		log: (what: string, detail?: string) => void;
-	}) => {
-		markerSum: (session: string) => string;
-		deploysVercel: () => boolean;
-	};
-};
+import { buildHostPorts } from "./push-rules-host.js";
 
 let root: string;
 
