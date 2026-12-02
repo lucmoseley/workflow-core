@@ -2305,18 +2305,35 @@ function closerOf(word) {
 	return CLOSERS.has(word) ? word : undefined;
 }
 
+/** @param {string[]} words */
+function leadingClosers(words) {
+	/** @type {string[]} */
+	const closes = [];
+	let at = 0;
+	for (let c = closerOf(words[at] ?? ""); c; c = closerOf(words[at] ?? "")) {
+		closes.push(c);
+		at++;
+	}
+	return { closes, at };
+}
+
+/** @param {string[]} words */
+function commandHead(words) {
+	let { closes, at } = leadingClosers(words);
+	while (true) {
+		at = skipReserved(words, at);
+		if (words[at] !== "function" || words.length - at <= 2) break;
+		at += 2;
+	}
+	return { closes, at, words: words.slice(at) };
+}
+
 /** @param {string} segment */
 function compoundWords(segment) {
 	const words = segment.trim().split(/\s+/);
-	/** @type {string[]} */
-	const closes = [];
-	let wi = 0;
-	for (let c = closerOf(words[wi] ?? ""); c; c = closerOf(words[wi] ?? "")) {
-		closes.push(c);
-		wi++;
-	}
-	const end = skipReserved(words, wi);
-	const opens = words.slice(wi, end).filter((w) => OPENERS.has(w));
+	const { closes, at } = leadingClosers(words);
+	const end = skipReserved(words, at);
+	const opens = words.slice(at, end).filter((w) => OPENERS.has(w));
 	const next = words[end];
 	if (next !== undefined && OPENERS.has(next) && !RESERVED_WORDS.includes(next))
 		opens.push(next);
@@ -3824,6 +3841,7 @@ const commitPathsArgs = (words, spans) =>
 
 module.exports = {
 	unwrap,
+	commandHead,
 	unwrapArgv,
 	wrapperScript,
 	gitWords,

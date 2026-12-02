@@ -1,4 +1,5 @@
 const {
+	commandHead,
 	operatorAfter,
 	parseCommand,
 	typedPlaces,
@@ -39,7 +40,7 @@ const BUSY_BODY = [
 	"continue",
 ];
 
-const RESERVED = ["do", "then", "else", "elif", "!", "{", "}", "if", "time"];
+const LOOPS = ["while", "until", "for", "select"];
 
 const SHELLS = [...SHELL_NAMES, "ksh"];
 
@@ -456,7 +457,7 @@ const isRelevant = (words) =>
 	});
 
 /**
- * @typedef {{ sep: string, raw: string[], words: string[] }} Command
+ * @typedef {{ sep: string, raw: string[], closes: string[], words: string[] }} Command
  * @typedef {object} ScanState
  * @property {Command[]} commands
  * @property {string[]} spans
@@ -472,14 +473,11 @@ const isRelevant = (words) =>
 
 const UNPLACED = { op: "", from: -1, to: -1 };
 
-/** @param {string[]} words */
-function commandHead(words) {
-	let head = words;
-	while (true) {
-		if (head[0] === "function" && head.length > 2) head = head.slice(2);
-		else if (RESERVED.includes(head[0] ?? "")) head = head.slice(1);
-		else return head;
-	}
+/** @param {string[]} raw */
+function loopKeptHead(raw) {
+	const { closes, at, words } = commandHead(raw);
+	const loopAt = raw.slice(0, at).findLastIndex((w) => LOOPS.includes(w));
+	return { closes, words: loopAt === -1 ? words : raw.slice(loopAt) };
 }
 
 /**
@@ -499,19 +497,17 @@ function listCommands(parsed) {
 		last = after;
 		if (repeat) return;
 		const raw = ifsWords(segment);
-		commands.push({ sep: after.op || "\n", raw, words: commandHead(raw) });
+		commands.push({ sep: after.op || "\n", raw, ...loopKeptHead(raw) });
 	});
 	return commands;
 }
 
 /**
  * @param {ScanState} st
- * @param {string[]} words
- * @param {string} sep
+ * @param {Command} command
  */
-function skipsCase(st, words, sep) {
-	const first = words[0] ?? "";
-	if (st.caseDepth && first === "esac") {
+function skipsCase(st, { sep, closes, words }) {
+	if (st.caseDepth && closes.includes("esac")) {
 		st.caseDepth -= 1;
 		st.pattern = false;
 		st.prev = sep;
@@ -523,7 +519,7 @@ function skipsCase(st, words, sep) {
 		if (sep === ")") st.pattern = false;
 		return true;
 	}
-	if (first !== "case") return false;
+	if (words[0] !== "case") return false;
 	st.caseDepth += 1;
 	st.pattern = sep !== ")";
 	return true;
@@ -545,20 +541,18 @@ function isBusyHead(words, spans) {
 
 /**
  * @param {ScanState} st
- * @param {string[]} words
- * @param {string} sep
+ * @param {Command} command
  * @returns {Verdict | null | undefined}
  */
-function loopWord(st, words, sep) {
-	const first = words[0] ?? "";
-	if (["while", "until", "for", "select"].includes(first)) {
+function loopWord(st, { sep, closes, words }) {
+	if (LOOPS.includes(words[0] ?? "")) {
 		st.frames.push({
 			busy: isBusyHead(words, st.spans),
 			head: words.join(" "),
 		});
 		return null;
 	}
-	if (first !== "done") return;
+	if (!closes.includes("done")) return;
 	const top = st.frames.pop();
 	if (!top) return null;
 	const parent = st.frames.at(-1);
@@ -594,11 +588,12 @@ function commandAt(st, { sep, words }, idx) {
  */
 function scanCommand(st, command, idx) {
 	const { sep, words } = command;
-	if (skipsCase(st, words, sep)) return null;
+	if (skipsCase(st, command)) return null;
 	const first = words[0] ?? "";
-	if (words.length === 0 || first.startsWith("#")) return null;
-	const loop = loopWord(st, words, sep);
+	if (first.startsWith("#")) return null;
+	const loop = loopWord(st, command);
 	if (loop !== undefined) return loop;
+	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
 	if (
 		top &&

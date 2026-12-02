@@ -809,3 +809,25 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 		expect(verdict()).toBeUndefined();
 	});
 });
+
+describe("a command's head is read past shell-parse's reserved words (#6309)", () => {
+	it.each([
+		"coproc yes",
+		"time -p yes &",
+		"while true; do { :; }; done &",
+		"if true; then while true; do :; done & fi",
+		"case x in x) while true; do :; done & ;; esac",
+		"time -- yes &",
+		"while true; do if :; then :; fi; done &",
+		"while true; do if true; then :; fi; done &",
+	])("refuses %s", (command) => {
+		expect(refusal(command)).toContain(G);
+	});
+
+	it.each(["while ! true; do :; done &", "until ! false; do :; done &"])(
+		"passes %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+});
