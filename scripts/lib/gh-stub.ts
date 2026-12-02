@@ -28,7 +28,7 @@ import {
 	serveStub,
 } from "./stub-server-kit";
 
-export const GH_STUB_LABEL = "gh stub";
+const GH_STUB_LABEL = "gh stub";
 
 export const serveGhServer = (handler: string): Promise<StubServer> =>
 	serveStub(handler, { label: GH_STUB_LABEL });
