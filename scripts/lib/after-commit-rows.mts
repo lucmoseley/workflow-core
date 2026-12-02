@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
+import { caught } from "./caught.js";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import type {
@@ -25,7 +26,7 @@ import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
-import { readDeclaredCommand } from "./workflow-core-config.js";
+import { readCommandFor } from "./workflow-core-config.js";
 
 type AfterIo = RunIo & {
 	committedTree: () => string;
@@ -65,10 +66,19 @@ function spawnIn(
 }
 
 function typecheckRow(io: AfterIo): AfterResult {
-	const command = readDeclaredCommand("typecheck", {
-		root: io.cwd,
-		rev: io.readCommitted(),
-	});
+	let command: string | null;
+	try {
+		command = readCommandFor("typecheck", {
+			root: io.cwd,
+			rev: io.readCommitted(),
+		});
+	} catch (err) {
+		return {
+			exit: 0,
+			stdout: "",
+			stderr: `after-commit: the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
+		};
+	}
 	if (!command) return SILENT;
 	const r = spawnIn(
 		"sh",
