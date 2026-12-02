@@ -1,6 +1,6 @@
 # Instruction-surface census, second edition — 15 October 2026
 
-Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Part 1's docs/working-contract.md inventory, Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing.
+Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory.
 
 **Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's rows marked with a ticket carry the verdict that ticket's fed payload anchored. Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
@@ -10,14 +10,14 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 | Surface | Size (at `437c94164` unless named) | Paid when | Carries |
 |---|---|---|---|
-| Always-loaded pool (3 files) | **14,769 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `bba80f019`, #5359) | every turn | **47 rules** |
+| Always-loaded pool (3 files) | **18,982 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282) | every turn | **54 rules** |
 | Skill descriptions (41 directories, at `bba80f019`) | **3,633 B** | every session | trigger text only |
 | Skill bodies (41 directories, at `bba80f019`) | **337,986 B** | on trigger | — |
 | Hook entries (the self-plugin's and `.claude/settings.json`'s, at `2d5c826e9`, #6262) | **68** across 10 events | per matching event | Table A |
 | Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **71** measured | per triggering call | Table B |
 
-- **38 of 47 pool rules (81%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 4/5, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **31 (66%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
-- **Subject split: 0 manta-world rules, 47 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
+- **41 of 54 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **34 (63%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
+- **Subject split: 0 manta-world rules, 54 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
 - **Timing across 71 guards: at need 64 · at need but also firing on a wrong trigger 3 · too late 3 · never fires on the common path 1.**
 - **Self-sufficient: yes 67 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`, which warns the founder's screen and never the session).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
@@ -106,7 +106,7 @@ Re-inventoried under #2263 at `a6d66be90`: #2034 and later cuts left the file 6,
 
 ## docs/working-contract.md
 
-Re-inventoried under #5359 at `bba80f019` (2,737 B). Not counted: title, the `How work is sequenced…` scene-setter (:3), heading, registry comment lines (:7, :9). The Anthropic-report and paid-data rules sit in the machine-wide `~/.claude/CLAUDE.md`, outside this census's three-file pool.
+Re-inventoried under #6282 at `276354bc0` (6,950 B), one rule to a bullet or paragraph. Not counted: title, the `How work is sequenced…` scene-setter (:3), headings, registry comment lines (:7, :9, :29, :32).
 
 | # | Loc | Gist | Subject | Mech (strict) | P1 route | Note |
 |---|---|---|---|---|---|---|
@@ -114,54 +114,61 @@ Re-inventoried under #5359 at `bba80f019` (2,737 B). Not counted: title, the `Ho
 | 22 | working-contract.md:10 | A value called house is unsourced until traced; agent advice is no source | machinery | none | — | `house-decision.txt` carries no tracing limb |
 | 23 | working-contract.md:11 | Build for long-term health: the durable fix over the quick one | machinery | none | — | Unenforceable, as the rule says |
 | 24 | working-contract.md:12 | Queue actionable items when agreed; audit against the ledger | machinery | none | — | |
-| 25 | working-contract.md:13 | Test a blocker before it ends a turn; record the verified reason | machinery | none | — | |
+| 25 | working-contract.md:13 | Fix or file every problem found, owned or not | machinery | named: `scripts/guard-jev-advisory.js` (Stop, its fix-or-file notice whole, on a model's call at 0.8 or above, three a session) | — | partial; Advisory, as the rule says |
+| 26 | working-contract.md:14 | Test a blocker before it ends a turn; record the verified reason | machinery | none | — | |
+| 27 | working-contract.md:15 | Send independent tool calls in one response | machinery | none | — | Unenforceable, as the rule says |
+| 28 | working-contract.md:19 | Removal means gone: delete every reference, leave no residue | machinery | none | — | |
+| 29 | working-contract.md:23 | Leading practice: find how the field's professionals do it, and their tools | machinery | named: `scripts/practice-guard.sh` (PreToolUse, a session's first `docs/practice/` touch) | — | partial |
+| 30 | working-contract.md:25 | The practice gate: read or write the craft's note, declare a `**Practice:**` line | machinery | named: `scripts/practice-guard.sh` (Stop, a tracked write with no line that holds up) | — | |
+| 31 | working-contract.md:30 | Nothing is reported or requested to Anthropic | machinery | named: `scripts/lib/anthropic-report.js` (`rule:anthropic-report`, on the `gh` route) | — | |
+| 32 | working-contract.md:31 | No paid research or data APIs | machinery | none | — | Unenforceable, as the rule says |
 
-**working-contract.md subtotal: 5 rules; strict `none` 4; manta-world 0.**
+**working-contract.md subtotal: 12 rules; strict `none` 7; manta-world 0.**
 
 ## .claude/output-styles/core-voice.md
 
-Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same lines, reworded only; row 45's note follows the Jev guard's change. Not counted: frontmatter (:1-5), headings, registry comment lines (:42-43, :49). Renamed from manta-voice.md since ed.1.
+Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same lines, reworded only; row 52's note follows the Jev guard's change. Not counted: frontmatter (:1-5), headings, registry comment lines (:42-43, :49). Renamed from manta-voice.md since ed.1.
 
 | # | Loc | Gist | Subject | Mech (strict) | P1 route | Note |
 |---|---|---|---|---|---|---|
-| 26 | core-voice.md:9 | Explain diffs plainly; surface judgement calls, never resolve silently | machinery | none | — | preamble directive; not counted in Part 1 |
-| 27 | core-voice.md:13 | Decision goes last in a reply | machinery | none | — | |
-| 28 | core-voice.md:15 | No reasoning prose unless asked | machinery | none | — | |
-| 29 | core-voice.md:16 | Every repo-state claim carries its source as a fragment | machinery | none | — | |
-| 30 | core-voice.md:17 | Never restate what they just said | machinery | none | — | |
-| 31 | core-voice.md:18 | Concision stops at a correctness signal | machinery | none | — | new |
-| 32 | core-voice.md:22 | British spelling | machinery | none | — | |
-| 33 | core-voice.md:23 | Fragments for status; full sentences on first introduction | machinery | none | — | |
-| 34 | core-voice.md:24 | Headers, tables, lists only where they carry structure | machinery | none | — | new |
-| 35 | core-voice.md:25 | Blunt, precise, sceptical; concede only on argument | machinery | none | — | |
-| 36 | core-voice.md:26 | One recommendation, briefly justified | machinery | none | — | |
-| 37 | core-voice.md:27 | State confidence numerically with band, or say unknowable | machinery | named: `scripts/inject-tracker-docs.js` (priced-options block, tracker skills only) | — | partial |
-| 38 | core-voice.md:28 | Price an option on what it does from now on | machinery | none | — | new |
-| 39 | core-voice.md:29 | Ask clarifying questions on vague requests; overrides harness default | machinery | none | — | |
-| 40 | core-voice.md:30 | Every doc agent-written; "automatic" reserved for scripts/hooks/CI | machinery | none | — | |
-| 41 | core-voice.md:34 | Gloss an identifier at first appearance; questions spell out options | machinery | none | — | |
-| 42 | core-voice.md:36 | In files, a line stays only where a reader acts differently | machinery | named: `scripts/concision-backstop.sh` (Stop; demands concision-pass over a word threshold) | skill `concision-pass` | |
-| 43 | core-voice.md:40 | Name the next task and its order above the status marker | machinery | none | — | |
-| 44 | core-voice.md:45 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
-| 45 | core-voice.md:46 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
-| 46 | core-voice.md:47 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
-| 47 | core-voice.md:48 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
+| 33 | core-voice.md:9 | Explain diffs plainly; surface judgement calls, never resolve silently | machinery | none | — | preamble directive; not counted in Part 1 |
+| 34 | core-voice.md:13 | Decision goes last in a reply | machinery | none | — | |
+| 35 | core-voice.md:15 | No reasoning prose unless asked | machinery | none | — | |
+| 36 | core-voice.md:16 | Every repo-state claim carries its source as a fragment | machinery | none | — | |
+| 37 | core-voice.md:17 | Never restate what they just said | machinery | none | — | |
+| 38 | core-voice.md:18 | Concision stops at a correctness signal | machinery | none | — | new |
+| 39 | core-voice.md:22 | British spelling | machinery | none | — | |
+| 40 | core-voice.md:23 | Fragments for status; full sentences on first introduction | machinery | none | — | |
+| 41 | core-voice.md:24 | Headers, tables, lists only where they carry structure | machinery | none | — | new |
+| 42 | core-voice.md:25 | Blunt, precise, sceptical; concede only on argument | machinery | none | — | |
+| 43 | core-voice.md:26 | One recommendation, briefly justified | machinery | none | — | |
+| 44 | core-voice.md:27 | State confidence numerically with band, or say unknowable | machinery | named: `scripts/inject-tracker-docs.js` (priced-options block, tracker skills only) | — | partial |
+| 45 | core-voice.md:28 | Price an option on what it does from now on | machinery | none | — | new |
+| 46 | core-voice.md:29 | Ask clarifying questions on vague requests; overrides harness default | machinery | none | — | |
+| 47 | core-voice.md:30 | Every doc agent-written; "automatic" reserved for scripts/hooks/CI | machinery | none | — | |
+| 48 | core-voice.md:34 | Gloss an identifier at first appearance; questions spell out options | machinery | none | — | |
+| 49 | core-voice.md:36 | In files, a line stays only where a reader acts differently | machinery | named: `scripts/concision-backstop.sh` (Stop; demands concision-pass over a word threshold) | skill `concision-pass` | |
+| 50 | core-voice.md:40 | Name the next task and its order above the status marker | machinery | none | — | |
+| 51 | core-voice.md:45 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
+| 52 | core-voice.md:46 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
+| 53 | core-voice.md:47 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
+| 54 | core-voice.md:48 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
 
-**core-voice.md subtotal: 22 rules; strict `none` 17 (unchanged under Part 1 routes — row 42's skill sits beside a named printer); manta-world 0.**
+**core-voice.md subtotal: 22 rules; strict `none` 17 (unchanged under Part 1 routes — row 49's skill sits beside a named printer); manta-world 0.**
 
 ## Summary
 
 | File | Bytes | Rules | Strict `none` | `none` under Part 1 routes | manta-world (strict / Part 1 classing) |
 |---|---|---|---|---|---|
 | CLAUDE.md | 6,053 @a6d66be90 | 20 | 17 (85%) | 10 | 0 / 0 |
-| docs/working-contract.md | 2,737 @bba80f019 | 5 | 4 (80%) | 4 | 0 / 0 |
+| docs/working-contract.md | 6,950 @276354bc0 | 12 | 7 (58%) | 7 | 0 / 0 |
 | .claude/output-styles/core-voice.md | 5,979 @a6d66be90 | 22 | 17 (77%) | 17 | 0 / 0 |
-| **Total** | **14,769** | **47** | **38 (81%)** | **31 (66%)** | **0 / 0** |
+| **Total** | **18,982** | **54** | **41 (76%)** | **34 (63%)** | **0 / 0** |
 
 - Bytes: `git show <rev>:<path> | wc -c`.
 - Against `437c94164` (124 rules, 67 `none`): CLAUDE.md's guard-registry block, §Gotchas and §Agent skills left the pool, taking most of its guard-printed rules with them, and the infra-region rule, the pool's one manta-world rule, went too.
 - Splitting calls that move the count: CLAUDE.md:15 splits at its §A, §B and §C clauses; CLAUDE.md:38 and core-voice.md:9 preambles counted as directives.
-- Partial-reach mechanisms (counted named, would flip to none on a stricter reading): rows 4, 5, 14, 37 (tracker-skill-only injection, two document classes only, or the `waiting:` limb only).
+- Partial-reach mechanisms (counted named, would flip to none on a stricter reading): rows 4, 5, 14, 25, 29, 44 (tracker-skill-only injection, two document classes only, the `waiting:` limb only, a model-judged Stop notice at 0.8 confidence and three a session, or a first `docs/practice/` touch only).
 
 ---
 
