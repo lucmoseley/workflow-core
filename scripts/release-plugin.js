@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const { asObject, objectsOrThrow, objectsIn } = require("./lib/json-shape.mts");
+const {
+	asObject,
+	objectOrThrow,
+	objectsOrThrow,
+	objectsIn,
+} = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -25,7 +30,7 @@ const {
 } = require("./lib/workflow-core-config.js");
 const { validateNote, parseNote } = require("./lib/migration-note.js");
 const { upgrade } = require("./lib/upgrade-walk.js");
-const { gh, ghApiSlurp, parseErrLine } = require("./lib/gh.js");
+const { gh, ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { runLinkSync } = require("./lib/link-writer.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -151,9 +156,10 @@ function helperCheck(adopterRoot, pluginRoot, env) {
  * @returns {{number: number, id: number}}
  */
 function parseCreatedIssue(v) {
-	const o = asObject(v);
-	if (o === null || typeof o.number !== "number" || typeof o.id !== "number")
-		throw new Error("gh returned no created issue");
+	const o = objectOrThrow(v, "gh's created issue", {
+		number: "number",
+		id: "number",
+	});
 	return { number: o.number, id: o.id };
 }
 
@@ -502,7 +508,7 @@ function fileBumpIssues(repos, tag) {
 				"-f",
 				`labels[]=${RELEASE_BUMP_LABEL}`,
 			],
-			(args) => parseCreatedIssue(JSON.parse(gh(args))),
+			(args) => parseCreatedIssue(ghJson(args)),
 		);
 		if (created === null) continue;
 		filed.push(repo);
