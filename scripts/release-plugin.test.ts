@@ -4,11 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
 import { LINKS_GRAPHQL_FAKE } from "./lib/gh-fake.ts";
 import { installGhServer, stubGhScript } from "./lib/gh-stub.ts";
 import { initGitRepo } from "./lib/git-fixture.ts";
+import { buildMigrationNote } from "./lib/release-walk-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -41,51 +42,6 @@ const run = (
 };
 const dryRunAdopter = (adopter: string, env: NodeJS.ProcessEnv = {}) =>
 	run(env, { args: ["--dry-run-adopter", adopter] });
-const buildMigrationNote = (verify: string, residue = "{}") =>
-	[
-		"# v2.0.0",
-		"",
-		"## What changed",
-		"",
-		"Test.",
-		"",
-		"## Ruling",
-		"",
-		"#1.",
-		"",
-		"## Residue",
-		"",
-		"```json",
-		residue,
-		"```",
-		"",
-		"## Manual steps",
-		"",
-		"- [notice] none",
-		"",
-		"## Verify",
-		"",
-		"```sh",
-		verify,
-		"```",
-		"",
-	].join("\n");
-const adopterFixture = (tmp: string, ref: string) => {
-	const adopter = path.join(tmp, "adopter");
-	fs.mkdirSync(path.join(adopter, ".claude"), { recursive: true });
-	fs.writeFileSync(
-		path.join(adopter, ".claude/settings.json"),
-		JSON.stringify({
-			enabledPlugins: { "p@m": true },
-			extraKnownMarketplaces: {
-				m: {
-					source: { source: "url", url: "https://example.invalid/p.git", ref },
-				},
-			},
-		}),
-	);
-	return adopter;
-};
 const manifests = (version: string, ref: string) => {
 	write(".claude-plugin/plugin.json", JSON.stringify({ name: "p", version }));
 	write(
@@ -479,376 +435,12 @@ describe("release-plugin", () => {
 		expect(ok.stdout).toContain("adopter walk: SKIPPED");
 	});
 
-	it("refuses when a given adopter's own upgrade() call returns non-zero, passing on its reason", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v9.9.9");
-			const bad = dryRunAdopter(adopter);
-			expect(bad.status).toBe(1);
-			expect(bad.stderr).toMatch(/dry-run adopter walk failed/);
-			expect(bad.stderr).toMatch(
-				/pin v9\.9\.9 is ahead of the installed plugin v2\.3\.4/,
-			);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("shells out to claude not at all during a cut, leaving the caller's registry byte-identical (#117)", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v2.0.0");
-
-			const callerConfig = path.join(tmp, "caller-claude");
-			fs.mkdirSync(path.join(callerConfig, "plugins"), { recursive: true });
-			const registries = ["known_marketplaces.json", "installed_plugins.json"];
-			for (const f of registries) {
-				fs.writeFileSync(
-					path.join(callerConfig, "plugins", f),
-					JSON.stringify({ untouched: true }),
-				);
-			}
-			const before = registries.map((f) =>
-				fs.readFileSync(path.join(callerConfig, "plugins", f)),
-			);
-
-			const log = path.join(tmp, "claude-calls.log");
-			const stub = path.join(tmp, "claude");
-			fs.writeFileSync(
-				stub,
-				"#!/bin/sh\n" +
-					`echo "$CLAUDE_CONFIG_DIR|$*" >> ${shellQuote(log)}\n` +
-					`mkdir -p "$CLAUDE_CONFIG_DIR/plugins"\n` +
-					`echo clobbered > "$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json"\n` +
-					"exit 0\n",
-			);
-			fs.chmodSync(stub, 0o755);
-
-			const r = dryRunAdopter(adopter, {
-				CLAUDE_CONFIG_DIR: callerConfig,
-				WFC_CLAUDE_BIN: stub,
-			});
-			expect(r.stderr).toBe("");
-			expect(r.status).toBe(0);
-			expect(r.stdout).toContain(`adopter walk: passed against ${adopter}`);
-			expect(fs.existsSync(log)).toBe(false);
-			for (const [i, f] of registries.entries()) {
-				expect(fs.readFileSync(path.join(callerConfig, "plugins", f))).toEqual(
-					before[i],
-				);
-			}
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("reports the adopter upgrade's own output under the walk line (#117)", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v2.0.0");
-			const r = dryRunAdopter(adopter);
-			expect(r.status).toBe(0);
-			const verify = r.stdout.slice(r.stdout.indexOf("adopter walk: passed"));
-			expect(
-				verify.split("\n").filter((l) => l.startsWith("  ")).length,
-			).toBeGreaterThan(0);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("leaves the adopter's own tree byte-identical (#291)", () => {
-		priorRelease("v1.0.0");
-		manifests("2.0.0", "v2.0.0");
-		write("migrations/v2.0.0.md", buildMigrationNote("true"));
-		write(
-			".husky/pre-commit",
-			"#!/bin/sh\nWFC_PLUGIN_ROOT=stale\nexport WFC_PLUGIN_ROOT\nexit 0\n",
-		);
-		fs.chmodSync(path.join(dir, ".husky/pre-commit"), 0o755);
-		git("add", "--all");
-		git("commit", "-qm", "bump to v2.0.0 with a hook template");
-
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			fs.mkdirSync(path.join(adopter, ".husky"), { recursive: true });
-			fs.writeFileSync(
-				path.join(adopter, ".claude/workflow-core.json"),
-				JSON.stringify({ founder: "F" }),
-			);
-			fs.writeFileSync(
-				path.join(adopter, ".husky/pre-commit"),
-				"#!/bin/sh\nWFC_PLUGIN_ROOT=/some/old/checkout\nexport WFC_PLUGIN_ROOT\nexit 0\n",
-			);
-			fs.chmodSync(path.join(adopter, ".husky/pre-commit"), 0o755);
-
-			const readSnapshot = () =>
-				fs
-					.readdirSync(adopter, { recursive: true, withFileTypes: true })
-					.filter((e) => e.isFile())
-					.map((e) => path.relative(adopter, path.join(e.parentPath, e.name)))
-					.sort()
-					.map((rel) => [
-						rel,
-						fs.readFileSync(path.join(adopter, rel), "utf8"),
-					]);
-			const before = readSnapshot();
-
-			const r = dryRunAdopter(adopter);
-			expect(r.status).toBe(0);
-			expect(r.stdout).toContain(`adopter walk: passed against ${adopter}`);
-			expect(r.stdout).toContain("rewrote .husky/pre-commit");
-
-			expect(readSnapshot()).toEqual(before);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("runs the note's own Verify against the adopter copy (#296)", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const log = path.join(tmp, "verify-cwds.log");
-			priorRelease("v1.0.0");
-			manifests("2.0.0", "v2.0.0");
-			write(
-				"migrations/v2.0.0.md",
-				buildMigrationNote(
-					`node -e ${shellQuote(`require("node:fs").appendFileSync(${JSON.stringify(log)}, process.cwd() + "\\n")`)}`,
-				),
-			);
-			git("add", "--all");
-			git("commit", "-qm", "bump to v2.0.0");
-
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			const r = dryRunAdopter(adopter);
-			expect(r.stderr).toBe("");
-			expect(r.status).toBe(0);
-			expect(r.stdout).toContain("  verified v2.0.0");
-
-			const cwds = fs.readFileSync(log, "utf8").trim().split("\n");
-			expect(cwds).toHaveLength(2);
-			expect(cwds[0]).toBe(fs.realpathSync(dir));
-			expect(cwds[1]).not.toBe(adopter);
-			expect(cwds[1]).toMatch(/plugin-release-[^/]+\/adopter$/);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("gives the adopter copy a git repository, so a Verify's git check-ignore reads the copy's .gitignore (#780)", () => {
-		priorRelease("v1.0.0");
-		manifests("2.0.0", "v2.0.0");
-		write(".gitignore", "notes/\n");
-		write(
-			"migrations/v2.0.0.md",
-			buildMigrationNote("git check-ignore -q notes/x"),
-		);
-		git("add", "--all");
-		git("commit", "-qm", "bump to v2.0.0 with a git-calling Verify");
-
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			fs.writeFileSync(path.join(adopter, ".gitignore"), "notes/*\n!notes/x\n");
-			const negated = dryRunAdopter(adopter);
-			expect(negated.status).toBe(1);
-			expect(negated.stderr).toMatch(/dry-run adopter walk failed: .*v2\.0\.0/);
-
-			fs.writeFileSync(path.join(adopter, ".gitignore"), "notes/\n");
-			const passing = dryRunAdopter(adopter);
-			expect(passing.stderr).toBe("");
-			expect(passing.status).toBe(0);
-			expect(passing.stdout).toContain("  verified v2.0.0");
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("follows an adopter's symlinks into the copy, not back out (#296)", () => {
-		priorRelease("v1.0.0");
-		manifests("2.0.0", "v2.0.0");
-		write("migrations/v2.0.0.md", buildMigrationNote("true"));
-		write(
-			".husky/pre-commit",
-			"#!/bin/sh\nWFC_PLUGIN_ROOT=stale\nexport WFC_PLUGIN_ROOT\nexit 0\n",
-		);
-		fs.chmodSync(path.join(dir, ".husky/pre-commit"), 0o755);
-		git("add", "--all");
-		git("commit", "-qm", "bump to v2.0.0 with a hook template");
-
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			fs.writeFileSync(
-				path.join(adopter, ".claude/workflow-core.json"),
-				JSON.stringify({ founder: "F" }),
-			);
-			fs.mkdirSync(path.join(adopter, "hooks"), { recursive: true });
-			const real = path.join(adopter, "hooks/pre-commit");
-			const body = "#!/bin/sh\nWFC_PLUGIN_ROOT=/some/old/checkout\nexit 0\n";
-			fs.writeFileSync(real, body);
-			fs.chmodSync(real, 0o755);
-			fs.mkdirSync(path.join(adopter, ".husky"), { recursive: true });
-			fs.symlinkSync(
-				"../hooks/pre-commit",
-				path.join(adopter, ".husky/pre-commit"),
-			);
-
-			const r = dryRunAdopter(adopter);
-			expect(r.status).toBe(0);
-			expect(fs.readFileSync(real, "utf8")).toBe(body);
-			expect(
-				fs.lstatSync(path.join(adopter, ".husky/pre-commit")).isSymbolicLink(),
-			).toBe(true);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("makes no gh label call for an adopter's labels, and keeps its declared tracker (#296, #1501)", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		const record = path.join(tmp, "calls.txt");
-		const stub = stubGhScript(
-			tmp,
-			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(record)}\nexit 0\n`,
-		);
-		vi.stubEnv("WFC_GH", stub.gh);
-		try {
-			priorRelease("v1.0.0");
-			manifests("2.0.0", "v2.0.0");
-			write(
-				"migrations/v2.0.0.md",
-				buildMigrationNote("true", '{"labels": true}'),
-			);
-			git("add", "--all");
-			git("commit", "-qm", "bump to v2.0.0 with label residue");
-
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			fs.writeFileSync(
-				path.join(adopter, ".claude/workflow-core.json"),
-				JSON.stringify({ founder: "F", tracker: "someone/their-real-repo" }),
-			);
-
-			const r = dryRunAdopter(adopter);
-			expect(r.status).toBe(0);
-			const calls = fs.existsSync(record)
-				? fs.readFileSync(record, "utf8")
-				: "";
-			expect(calls).not.toMatch(/\blabel\b/);
-			expect(r.stdout).toContain(
-				"skipped the labels — a release's dry run writes no labels",
-			);
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
-	it("refuses where a note's Verify fails against the adopter copy, quoting the Verify output and tagging nothing (#296)", () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dry-run-adopter-"));
-		try {
-			priorRelease("v1.0.0");
-			manifests("2.0.0", "v2.0.0");
-			write(
-				"migrations/v2.0.0.md",
-				buildMigrationNote(
-					"test -f package.json || { echo no package.json here; exit 1; }",
-				),
-			);
-			git("add", "--all");
-			git("commit", "-qm", "bump to v2.0.0");
-
-			const adopter = adopterFixture(tmp, "v1.0.0");
-			const r = dryRunAdopter(adopter);
-			expect(r.status).toBe(1);
-			expect(r.stderr).toMatch(/dry-run adopter walk failed/);
-			expect(r.stderr).toMatch(
-				/v2\.0\.0 Verify failed.*\nno package\.json here/,
-			);
-			expect(git("tag", "--list", "v2.0.0")).toBe("");
-		} finally {
-			fs.rmSync(tmp, { recursive: true, force: true });
-		}
-	});
-
 	it("refuses a --dry-run-adopter path that is not a directory, naming the path (#296)", () => {
 		const r = dryRunAdopter("/no/such/adopter");
 		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(
 			/--dry-run-adopter \/no\/such\/adopter is not a directory/,
 		);
-	});
-
-	describe("the adopter's helper check (#464)", () => {
-		const resolverPath = path.resolve(__dirname, "lib/resolve-core.js");
-		const helperFixture = (tmp: string, declared: boolean, answer = 42) => {
-			write(
-				"scripts/lib/helper-surface.json",
-				JSON.stringify({ entryPoints: { "scripts/lib/h.js": ["answer"] } }),
-			);
-			write("scripts/lib/h.js", `module.exports = { answer: ${answer} };\n`);
-			git("add", "--all");
-			git("commit", "-qm", "ship a surface helper");
-			const adopter = adopterFixture(tmp, "v2.0.0");
-			fs.copyFileSync(resolverPath, path.join(adopter, "resolve-core.js"));
-			fs.writeFileSync(
-				path.join(adopter, "check.js"),
-				[
-					'const path = require("node:path");',
-					'const { resolveCore } = require("./resolve-core.js");',
-					'const { answer } = require(path.join(resolveCore(), "scripts/lib/h.js"));',
-					'if (answer !== 42) console.error("check: answer is", answer);',
-					"process.exit(answer === 42 ? 0 : 1);",
-				].join("\n"),
-			);
-			fs.writeFileSync(
-				path.join(adopter, ".claude/workflow-core.json"),
-				JSON.stringify({
-					contract: 1,
-					...(declared && { commands: { helper_check: "node check.js" } }),
-				}),
-			);
-			return adopter;
-		};
-		const withTmp = (body: (tmp: string) => void) => {
-			const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "helper-check-"));
-			try {
-				body(tmp);
-			} finally {
-				fs.rmSync(tmp, { recursive: true, force: true });
-			}
-		};
-
-		it("passes a declared check that imports through the resolver against the render", () =>
-			withTmp((tmp) => {
-				const adopter = helperFixture(tmp, true);
-				const r = dryRunAdopter(adopter);
-				expect(r.stderr).toBe("");
-				expect(r.status).toBe(0);
-				expect(r.stdout).toContain("helper check: passed (`node check.js`)");
-			}));
-
-		it("skips where the adopter declares no helper check", () =>
-			withTmp((tmp) => {
-				const adopter = helperFixture(tmp, false);
-				const r = dryRunAdopter(adopter);
-				expect(r.status).toBe(0);
-				expect(r.stdout).toContain(
-					"helper check: SKIPPED (commands.helper_check is undeclared in .claude/workflow-core.json)",
-				);
-			}));
-
-		it("refuses the cut where the same check fails against the render, carrying its output", () =>
-			withTmp((tmp) => {
-				const adopter = helperFixture(tmp, true, 41);
-				const r = dryRunAdopter(adopter);
-				expect(r.status).toBe(1);
-				expect(r.stderr).toMatch(
-					/the dry-run adopter's helper check failed \(`node check\.js`\)[\s\S]*check: answer is 41/,
-				);
-				expect(git("tag", "--list")).toBe("");
-			}));
 	});
 
 	const linkReads = installGhServer(
@@ -979,13 +571,16 @@ out(JSON.stringify([posted]));
 			expect(calls()).toContain("repos/adopter-c/repo/issues -f");
 		}));
 
-	it("reports a created issue gh answers with no number as a failed bump", () =>
+	it("reports a created issue gh answers with no number as a failed bump whose retry checks for it before filing it again (#6311; pair: the #242 403 case still retries the write)", () =>
 		withBumpStub("[]", (gh) => {
 			const r = fileBumps(gh, ["adopter-d/numberless-repo", "adopter-c/repo"]);
 			expect(r.status).toBe(1);
 			expect(r.stdout).toContain("filed bump issues: adopter-c/repo");
 			expect(r.stdout).toContain(
-				"adopter-d/numberless-repo (gh's created issue: field number is not a number)",
+				"adopter-d/numberless-repo (gh's created issue: field number is not a number; the write may have landed, and the steps after it were skipped)\n    retry: gh issue list --repo adopter-d/numberless-repo --label origin:release-bump --search '\"Bump workflow-core to v2.3.4\" in:title'; where it lists none once search has caught up, gh api --method POST repos/adopter-d/numberless-repo/issues",
+			);
+			expect(r.stdout).not.toContain(
+				"retry: gh api --method POST repos/adopter-d/numberless-repo",
 			);
 		}));
 
