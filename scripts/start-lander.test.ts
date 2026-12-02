@@ -109,7 +109,7 @@ afterEach(async () => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-it("starts one detached queue lander that lands the queue ref, and none beside it", async () => {
+it("starts one detached queue lander that lands the queue ref, and none beside it, which leaves the running lander's log unrotated (#6404)", async () => {
 	const sha = commit("work");
 	const release = path.join(tmp, "release");
 	const tester = gatedTester(release);
@@ -120,11 +120,13 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 		/^\S+Z started the queue lander, 1 queue ref\(s\) waiting: queue\/work, 0 drop\(s\) owed a decision \(launched by no session; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
 	await waitFor(() => fs.existsSync(landerPidFile()));
+	vi.stubEnv("WFC_ROTATE_AT", "1");
 
 	const second = start(["--tester", tester]);
 	expect(second.stdout).toMatch(
 		/^SKIP: a lander is already running \(pid \d+\)/,
 	);
+	expect(fs.existsSync(path.join(markers(), ".lander.log.1"))).toBe(false);
 
 	fs.writeFileSync(release, "");
 	expect(await waitFor(() => git(remote, "rev-parse", "main") === sha)).toBe(
