@@ -221,7 +221,7 @@ describe("number-less blockers", () => {
 		},
 	);
 
-	it("ignores a bullet whose prose opens on the word Blocking, which names no blocker", async () => {
+	it("ignores a bullet whose prose opens on the word Blocking, which names no blocker (#6238)", async () => {
 		const body =
 			"- **Blocking a session on a Node below the floor.** The report warns.";
 		const r = await run([], stubGh([{ number: 73, body }]));

@@ -1281,7 +1281,7 @@ describe("scanScope", () => {
 		]);
 	});
 
-	it("drops a dated docs/data snapshot's recorded data and keeps its prose and undated data", () => {
+	it("drops a dated docs/data snapshot's recorded data and keeps its prose and undated data (#6238)", () => {
 		const { files } = scopeIn({
 			text: map,
 			files: [
