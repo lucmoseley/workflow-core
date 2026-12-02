@@ -4,11 +4,11 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { QUEUE_ALERT_TITLES, STALL_TITLE } from "./lib/queue-tickets.js";
 import { runAlarm } from "./lib/queue-wait-alarm.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
-import { loadWorkflow } from "./lib/workflow-yaml-testkit";
+import { loadWorkflow } from "./lib/workflow-yaml-testkit.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-11-05T12:00:00Z");

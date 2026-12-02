@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { treePorts } from "./guard-host-ports.js";
 import { decide } from "./issue-phase-scope.js";
-import { fakeKitContext } from "./kit-context-fake";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 let dir: string;
 let faults: string[];

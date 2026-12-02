@@ -2,9 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isDenyCapableIn, isDenyingCore } from "./deny-capable";
-import { corePath, readManifest } from "./guard-cores";
-import { RATES } from "./guard-deny-rates";
+import { isDenyCapableIn, isDenyingCore } from "./deny-capable.js";
+import { corePath, readManifest } from "./guard-cores.js";
+import { RATES } from "./guard-deny-rates.js";
 
 const SCRIPTS = path.join(__dirname, "..");
 const isDenyCapable = isDenyCapableIn([SCRIPTS]);

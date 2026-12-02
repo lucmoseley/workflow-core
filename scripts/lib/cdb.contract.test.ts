@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UNOPENED, writeCdb } from "./cdb-fake";
+import { UNOPENED, writeCdb } from "./cdb-fake.ts";
 import { readSize } from "./file-size.js";
 import {
 	chunks,
@@ -13,14 +13,14 @@ import {
 	parseLayout,
 } from "./pfn-scan.js";
 import { spawnCdb } from "./pfn-scan-host.js";
-import { writePowershell } from "./powershell-fake";
+import { writePowershell } from "./powershell-fake.ts";
 import {
 	itNamesItsRecorder,
 	type Recording,
 	readRecording,
 	type ToolAnswer,
-} from "./windows-tool-recording-testkit";
-import { writeWslpath } from "./wslpath-fake";
+} from "./windows-tool-recording-testkit.ts";
+import { writeWslpath } from "./wslpath-fake.ts";
 
 interface Answer extends ToolAnswer {
 	asked?: number;

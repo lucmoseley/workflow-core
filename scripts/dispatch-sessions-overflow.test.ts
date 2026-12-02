@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { holderAlive } from "./lib/arbiter-proc.js";
 import { appendConsoleRow } from "./lib/console-credit.js";
-import { writeCostTable } from "./lib/cost-table-testkit";
+import { writeCostTable } from "./lib/cost-table-testkit.ts";
 import {
 	readOverflowLookup,
 	readRecentEntries,
@@ -15,8 +15,8 @@ import {
 	dispatchFixture,
 	ROUTING,
 	SCRIPT,
-} from "./lib/dispatch-sessions-testkit";
-import type { HeadlessCall } from "./lib/headless-run-fake";
+} from "./lib/dispatch-sessions-testkit.ts";
+import type { HeadlessCall } from "./lib/headless-run-fake.ts";
 import { readRun, readStoredRuns, stop } from "./lib/headless-runs.js";
 import { dispatchCall, launchBatch } from "./lib/refill-batch.js";
 import { sleepSync } from "./lib/sleep-sync.mts";

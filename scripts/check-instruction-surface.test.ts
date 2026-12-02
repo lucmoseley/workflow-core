@@ -12,10 +12,10 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { gitIn, writeIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-instruction-surface.js");
 

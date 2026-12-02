@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { runNotice } from "./alarm-notice.js";
-import { at, fakeGitHub } from "./alarm-notice-testkit";
+import { at, fakeGitHub } from "./alarm-notice-testkit.ts";
 
 const CODE = "o/code";
 const TRACKER = "o/tracker";

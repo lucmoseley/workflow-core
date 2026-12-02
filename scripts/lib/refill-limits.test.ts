@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { RESUME_CAP } from "./block-act.js";
 import { buildLaunchRoom } from "./launch-room.js";
 import { LIMIT_PROMPT } from "./loop-prompts.js";
@@ -18,7 +18,7 @@ import {
 	MIN,
 	NO_HOLD,
 	NOW,
-} from "./refill-blocks-fixture";
+} from "./refill-blocks-fixture.ts";
 import { buildLimitCapText } from "./refill-decide.js";
 import {
 	actOnLimits,

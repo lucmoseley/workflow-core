@@ -161,6 +161,7 @@
 		".claude/output-styles/core-voice.md": [
 			".claude/skills/new-repo/scripts/new-repo-page.test.ts",
 			"scripts/adopter-ci.test.ts",
+			"scripts/after-commit-run.test.ts",
 			"scripts/check-citation-ceiling.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-guard-registry.test.ts",
@@ -3194,6 +3195,7 @@
 		"docs/claude-user-settings.md": [
 			".claude/skills/new-repo/scripts/new-repo-page.test.ts",
 			"scripts/adopter-ci.test.ts",
+			"scripts/after-commit-run.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/check-citation-ceiling.test.ts",
 			"scripts/check-user-settings-drift.test.ts",
@@ -18323,6 +18325,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/arbiter-testkit.ts": [
+			"scripts/answer-review-reversals.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -18340,16 +18343,27 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/file-morning-review.test.ts",
 			"scripts/lib/arbiter-testkit.test.ts",
+			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh-route.test.ts",
+			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/rescue-hand-off.test.ts",
+			"scripts/lib/rescue-jobs.test.ts",
+			"scripts/lib/rescue-probe.test.ts",
+			"scripts/lib/rescue-takeover.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
+			"scripts/rescue-sessions-hand-off.test.ts",
+			"scripts/rescue-sessions-probe.test.ts",
+			"scripts/rescue-sessions-takeover.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/arbiter-tool-record.js": [
@@ -34724,6 +34738,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
+			"scripts/retire-stale-containers.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/gh-issue-ref.js": [
@@ -34990,6 +35005,9 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/file-issue.test.ts",
+			"scripts/lib/file-issue-core.test.ts",
+			"scripts/lib/file-issue-link.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/gh-stub.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -35565,7 +35583,8 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"vitest.setup.test.ts"
 		],
 		"scripts/lib/git-local-env.js": [
 			"scripts/adopter-hook-errexit.test.ts",
@@ -38281,6 +38300,7 @@
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-overflow.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -70205,6 +70225,14 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/stub-server-kit.ts": [
+			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
+			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
+			".claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts",
+			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
+			".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts",
+			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
+			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/answer-review-reversals.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -70221,12 +70249,18 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/file-morning-review.test.ts",
+			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/gh.contract.test.ts",
+			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/proving-run.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
@@ -80318,6 +80352,7 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/proving-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/proving-run.test.ts": [
@@ -83675,6 +83710,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/answer-review-reversals.test.ts",
+			"scripts/arm-tasks.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",

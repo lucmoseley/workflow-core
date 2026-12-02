@@ -13,7 +13,7 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { buildTree } from "./lib/plugin-tree.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

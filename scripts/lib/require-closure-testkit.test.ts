@@ -4,7 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { copyRequireClosure, launchedScripts } from "./require-closure-testkit";
+import {
+	copyRequireClosure,
+	launchedScripts,
+} from "./require-closure-testkit.ts";
 
 let tmp: string;
 beforeEach(() => {

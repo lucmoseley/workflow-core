@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TestSpecification, Vitest } from "vitest/node";
-import ShardSequencer from "../vitest-shard-sequencer";
+import ShardSequencer from "../vitest-shard-sequencer.ts";
 import { heaviestFirst, planShard, secondsByFile } from "./shard-plan.js";
 
 const seconds = (pairs: [string, number][]) => new Map(pairs);

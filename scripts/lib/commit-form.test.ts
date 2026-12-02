@@ -16,19 +16,19 @@ import {
 } from "vitest";
 import { decide } from "./commit-form.js";
 import { buildHostPorts } from "./commit-form-host.js";
-import { denyOf, preludeOf } from "./decision-testkit";
+import { denyOf, preludeOf } from "./decision-testkit.ts";
 import {
 	defineTemplate,
 	mkDirOutsideRepo,
 	mkScratchDir,
 	scratchBase,
 	trioTemplate,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 import type { Decision } from "./guard-entry.js";
 import { hostRoot } from "./host-root.js";
 import { kitContext, sharedReaders } from "./kit-context.js";
 import { GATES } from "./precommit-gates.js";
-import { buildBashPayload } from "./pretool-guard-testkit";
+import { buildBashPayload } from "./pretool-guard-testkit.ts";
 import { readRuleText } from "./rule-text.js";
 import { MODULES } from "./workflow-core-config.js";
 

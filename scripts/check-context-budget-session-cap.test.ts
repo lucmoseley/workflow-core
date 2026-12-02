@@ -6,10 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROFILES } from "./lib/fault-profiles.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { textModuleSource, writeTextModule } from "./lib/tracker-text-fixture";
+import {
+	textModuleSource,
+	writeTextModule,
+} from "./lib/tracker-text-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
 const NEW_FAULTS = path.resolve(__dirname, "checker-new-faults.js");

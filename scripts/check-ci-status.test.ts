@@ -13,11 +13,11 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { sleepSync } from "./lib/sleep-sync.mts";
 import { SWEEP_GH_TIMEOUT_MS } from "./lib/sweep-ledger.js";

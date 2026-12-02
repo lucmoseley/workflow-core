@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { OVER_INJECTION, OVER_POOL } from "./lib/context-budget-tags";
-import { liveCaps } from "./lib/context-budget-testkit";
-import { ENVELOPE_FRAME_KEYS } from "./lib/envelope-frame-keys";
-import { REFUSES_COMMIT } from "./lib/refuses-commit";
-import { runInProcess } from "./lib/run-in-process";
+import { OVER_INJECTION, OVER_POOL } from "./lib/context-budget-tags.js";
+import { liveCaps } from "./lib/context-budget-testkit.ts";
+import { ENVELOPE_FRAME_KEYS } from "./lib/envelope-frame-keys.js";
+import { REFUSES_COMMIT } from "./lib/refuses-commit.js";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "checker-new-faults.js");
 const ROOT = path.join(__dirname, "..");

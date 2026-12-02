@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
-import { endedPid } from "./arbiter-testkit";
+import { endedPid } from "./arbiter-testkit.ts";
 import { NotALock, pidLock } from "./pid-lock.js";
-import { liveScriptProcess } from "./pid-lock-testkit";
+import { liveScriptProcess } from "./pid-lock-testkit.ts";
 
 let dir: string;
 let file: string;

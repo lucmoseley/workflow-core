@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { isApparatus } from "./suite-apparatus";
+import { isApparatus } from "./suite-apparatus.js";
 
 describe("isApparatus", () => {
 	it.each([

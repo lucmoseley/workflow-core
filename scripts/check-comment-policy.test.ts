@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { CODE_FILE } from "./lib/comment-policy.js";
 import { coreOwnedPaths } from "./lib/core-owned-files.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import { GATES } from "./lib/precommit-gates.js";

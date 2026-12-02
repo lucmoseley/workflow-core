@@ -3,11 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll } from "vitest";
-import { readProgramLibs } from "../lib-closure-fixture";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
-import { coreCall } from "./precommit-gate-testkit";
+import { readProgramLibs } from "../lib-closure-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { coreCall } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 export const REAL_SCRIPT = path.join(
 	__dirname,

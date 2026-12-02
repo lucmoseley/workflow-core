@@ -3,16 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildDmesgLine, writeDmesg } from "./lib/dmesg-fake";
+import { buildDmesgLine, writeDmesg } from "./lib/dmesg-fake.ts";
 import {
 	buildKernelLine,
 	writeFailingJournalctl,
 	writeJournalctl,
-} from "./lib/journalctl-fake";
-import { stallBootLines, writeKernelConfig } from "./lib/kernel-stall-fixture";
+} from "./lib/journalctl-fake.ts";
+import {
+	stallBootLines,
+	writeKernelConfig,
+} from "./lib/kernel-stall-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeSchedClock } from "./lib/sched-clock-fake";
-import { writeWevtutil } from "./lib/wevtutil-fake";
+import { writeSchedClock } from "./lib/sched-clock-fake.ts";
+import { writeWevtutil } from "./lib/wevtutil-fake.ts";
 
 const SCRIPT = path.join(__dirname, "check-kernel-stall.js");
 

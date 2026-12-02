@@ -62,8 +62,8 @@ import {
 	syntheticPaths,
 	syntheticSidecar,
 	writeSidecar,
-} from "./doc-map-testkit";
-import { defineTemplate } from "./git-fixture";
+} from "./doc-map-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
 
 const gitAt = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" });

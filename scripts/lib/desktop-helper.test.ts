@@ -9,9 +9,9 @@ import { createHelper } from "./desktop-helper.mts";
 import {
 	fakeDesktopExecutor,
 	writeDesktopPowershell,
-} from "./desktop-powershell-fake";
+} from "./desktop-powershell-fake.ts";
 import { askHelper, serveHelper } from "./desktop-server.mts";
-import { readRecording } from "./windows-tool-recording-testkit";
+import { readRecording } from "./windows-tool-recording-testkit.ts";
 
 type Reply = Record<string, unknown>;
 

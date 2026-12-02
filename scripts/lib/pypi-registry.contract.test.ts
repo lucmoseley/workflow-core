@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { denyOf } from "./decision-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./pip-install.js";
 import { buildHostPorts } from "./pip-install-host.js";
 import {
@@ -17,8 +17,8 @@ import {
 	statsAnswer,
 	statusAnswer,
 	writePyPIStub,
-} from "./pypi-registry-fake";
-import { fakeTreePorts } from "./tree-ports-fake";
+} from "./pypi-registry-fake.ts";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 type Port = "pypi" | "status" | "stats";
 type Real = "live" | "cut" | "absent";

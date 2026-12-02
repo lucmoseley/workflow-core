@@ -2,10 +2,10 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, onTestFinished, vi } from "vitest";
-import { endedPid } from "./arbiter-testkit";
+import { endedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
-import { TEST_TIMEOUT_MS } from "./test-ceiling";
+import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 const YEAR_MS = 365 * 24 * 3_600_000;
 

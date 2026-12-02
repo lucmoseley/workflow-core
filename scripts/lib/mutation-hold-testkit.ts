@@ -2,16 +2,16 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
-import { writeFaultyGit } from "./git-fault-fake";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
-import { readGuardErrorsLog } from "./guard-errors-log-testkit";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import {
 	CORE_ROOT,
 	coreCall,
 	cutHookBlock,
 	HOOK,
 	ROOT,
-} from "./precommit-gate-testkit";
+} from "./precommit-gate-testkit.ts";
 
 export const WIRING = `  ${coreCall("command node", "scripts/mutation-hold-gate.js")} || exit "$?"`;
 export const HOLD_BLOCK = cutHookBlock('mh_why=""', "fi");

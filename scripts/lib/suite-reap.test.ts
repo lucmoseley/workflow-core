@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { suiteRungMb, WHOLE_SUITE_WORKERS } from "./admission.js";
-import { writePsStub } from "./ps-stub";
+import { writePsStub } from "./ps-stub.ts";
 import { EARLYOOM_FLOOR_MB } from "./suite-ladder.js";
 import { reapBeforeSuite } from "./suite-reap.mts";
 

@@ -12,7 +12,7 @@ import {
 	sample,
 	sessionCeiling,
 } from "./cpu-sample.js";
-import { present } from "./present-testkit";
+import { present } from "./present-testkit.ts";
 
 const hasProc = fs.existsSync("/proc/stat");
 

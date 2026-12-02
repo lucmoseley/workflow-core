@@ -3,13 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PDB, PDB_KEY, writeCdb } from "./lib/cdb-fake";
+import { PDB, PDB_KEY, writeCdb } from "./lib/cdb-fake.ts";
 import { readText } from "./lib/file-read.js";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
-import { writePowershell } from "./lib/powershell-fake";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { writePowershell } from "./lib/powershell-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeSchtasks } from "./lib/schtasks-fake";
-import { writeWslpath } from "./lib/wslpath-fake";
+import { writeSchtasks } from "./lib/schtasks-fake.ts";
+import { writeWslpath } from "./lib/wslpath-fake.ts";
 
 const TRIAL = path.join(__dirname, "combining-trial.js");
 const SCAN = path.join(__dirname, "pfn-scan.js");

@@ -5,10 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { copyBiomeConfig } from "./lib/biome-config-testkit";
-import { defineTemplate } from "./lib/git-fixture";
+import { copyBiomeConfig } from "./lib/biome-config-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { inferCommands } from "./lib/infer-commands.js";
-import { coreCall, writeCheckerDelegates } from "./lib/precommit-gate-testkit";
+import {
+	coreCall,
+	writeCheckerDelegates,
+} from "./lib/precommit-gate-testkit.ts";
 
 const ROOT = path.join(__dirname, "..");
 const CHECK_STAGED: string = JSON.parse(

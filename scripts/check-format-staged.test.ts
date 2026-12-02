@@ -11,14 +11,14 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { ROOT, writeCheckerDelegates } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { ROOT, writeCheckerDelegates } from "./lib/precommit-gate-testkit.ts";
 import {
 	REAL_RUFF,
 	type RuffFailure,
 	writeFailingRuffStub,
 	writeHostConfig,
-} from "./lib/ruff-testkit";
+} from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const temps = registerTempCleanup();

@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chain from "./echo-chain.js";
 import host from "./echo-record-host.js";
-import { runCore } from "./guard-core-testkit";
+import { runCore } from "./guard-core-testkit.ts";
 
 let dir: string;
 let tmp: string;

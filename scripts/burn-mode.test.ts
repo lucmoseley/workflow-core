@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "burn-mode.sh");
 const FIXTURE = path.resolve(__dirname, "fixtures/model-routing/fixture.json");

@@ -3,15 +3,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
-import { subIssuesAnswer } from "./lib/gh-fake";
+import { freshSandbox, issueClaims } from "./lib/arbiter-testkit.ts";
+import { subIssuesAnswer } from "./lib/gh-fake.ts";
 import {
 	buildPrintedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+} from "./lib/gh-stub.ts";
+import { NEEDS_INPUT, POSTED, ROUND } from "./lib/round-ending-fixture.ts";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-exhausted-map.js");
 const ME = "sess-me";

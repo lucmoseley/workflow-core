@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
 import {
@@ -12,17 +12,17 @@ import {
 	limbOf,
 	RESEARCH_LADDER_PREFIX,
 } from "./lib/priced-options-limbs.js";
-import { LADDER, sessionCounters } from "./lib/priced-options-testkit";
+import { LADDER, sessionCounters } from "./lib/priced-options-testkit.ts";
 import { logPath } from "./lib/refusal-log.js";
 import { escapeRe } from "./lib/regex-group.mts";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 import {
 	buildToolCall,
 	LATER,
 	researchCalls,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 

@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { denyOf } from "./decision-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./pip-install.js";
 import {
 	buildPassingPyPI,
@@ -12,9 +12,9 @@ import {
 	pypiBody,
 	statsAnswer,
 	statusAnswer,
-} from "./pypi-registry-fake";
-import { readRuleText } from "./rule-text";
-import { fakeTreePorts } from "./tree-ports-fake";
+} from "./pypi-registry-fake.ts";
+import { readRuleText } from "./rule-text.js";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();

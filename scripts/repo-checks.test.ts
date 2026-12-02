@@ -5,15 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { installGhStubServer } from "./lib/gh-stub";
-import { initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
-import { projectSlug } from "./lib/project-slug";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { initGitRepo } from "./lib/git-fixture.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { projectSlug } from "./lib/project-slug.js";
 import { writeStubChecker } from "./lib/repo-check-launch-fake.js";
-import { REPO_CHECKS } from "./lib/repo-checks-registry";
-import { runInProcess } from "./lib/run-in-process";
+import { REPO_CHECKS } from "./lib/repo-checks-registry.js";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "repo-checks.js");
 const IN_PROCESS = path.join(

@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLAIM_HELD_EXIT } from "./arbiter-core";
-import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
-import { mkScratchDir } from "./git-fixture";
-import { claimByArbiter, releaseByArbiter } from "./script-claim";
+import { CLAIM_HELD_EXIT } from "./arbiter-core.js";
+import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit.ts";
+import { mkScratchDir } from "./git-fixture.ts";
+import { claimByArbiter, releaseByArbiter } from "./script-claim.js";
 
 const dirs: string[] = [];
 afterEach(() => {

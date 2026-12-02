@@ -5,19 +5,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
 import { readText } from "./lib/file-read.js";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import {
 	buildPassingPyPI,
 	type PyPI,
 	writePyPIStub,
-} from "./lib/pypi-registry-fake";
-import { readRuleText } from "./lib/rule-text";
+} from "./lib/pypi-registry-fake.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 const CORE = "guard-pip-install";
 

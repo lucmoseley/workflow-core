@@ -4,9 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPage, stubGhRoutes } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { buildPage, stubGhRoutes } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-compaction-backstop.js");
 const SPEC = 900;

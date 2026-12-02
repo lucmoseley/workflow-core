@@ -13,7 +13,7 @@ import {
 } from "./gate-sweep.js";
 import { launchBatch } from "./refill-batch.js";
 import { decideTick, type Launch } from "./refill-decide.js";
-import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
 
 const WFC = "/home/u/workflow-core";
 const NOW = Date.parse("2026-10-21T17:00:00Z");

@@ -9,13 +9,13 @@ import {
 	coreCall,
 	cutHookBlock as cut,
 	HOOK,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import {
 	fixture,
 	GATES_END,
 	IN_HOOK,
 	PUSH,
-} from "./lib/precommit-test-stamp-testkit";
+} from "./lib/precommit-test-stamp-testkit.ts";
 
 it("refuses a red pre-lock gate with exit 3 and its output, starting no suite and writing nothing, the hook's own stamp included (#1763)", () => {
 	const f = fixture();

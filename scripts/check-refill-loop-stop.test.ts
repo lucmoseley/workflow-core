@@ -3,8 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildStartEnv, writeJobRecord } from "./lib/background-start-testkit";
-import { spawnLoopHolder } from "./lib/refill-loop-testkit";
+import {
+	buildStartEnv,
+	writeJobRecord,
+} from "./lib/background-start-testkit.ts";
+import { spawnLoopHolder } from "./lib/refill-loop-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-refill-loop-stop.js");

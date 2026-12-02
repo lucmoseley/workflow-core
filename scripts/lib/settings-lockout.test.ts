@@ -10,7 +10,7 @@ import {
 	breakCanaryPath,
 	buildLockoutRepo,
 	SETTINGS,
-} from "./settings-lockout-testkit";
+} from "./settings-lockout-testkit.ts";
 
 let dir: string;
 let repo: ReturnType<typeof buildLockoutRepo>;

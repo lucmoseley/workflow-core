@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
-import { buildJobRow, type Row } from "./agents-stop-fake";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
+import { buildJobRow, type Row } from "./agents-stop-fake.ts";
 import {
 	type ArmClaudeOptions,
 	createArmClaudeFake,
 	FAKE_VERSION,
-} from "./arm-claude-fake";
+} from "./arm-claude-fake.ts";
 import { type Parsed, parse } from "./cli-args.js";
 import { projectSlug } from "./project-slug.js";
 import {
@@ -22,7 +22,7 @@ import {
 	report as reportRuns,
 	run as runAll,
 } from "./run-arm.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const BUILDER = path.join(ROOT, "scripts", "lib", "fixtures", "arm-build.js");

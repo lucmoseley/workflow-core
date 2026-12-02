@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CI_WORKFLOW } from "./ci-workflow.js";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	GROUP_STEP,
@@ -20,7 +20,7 @@ import {
 } from "./lander-workflows.js";
 import { parseFailingFiles } from "./suite-output.js";
 import { upgrade } from "./upgrade-walk.js";
-import { parseWorkflow } from "./workflow-yaml-testkit";
+import { parseWorkflow } from "./workflow-yaml-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "..", "lander-ci.js");
 const PATHS = [LANDER_SUITE_WORKFLOW, LANDER_NAMED_WORKFLOW];

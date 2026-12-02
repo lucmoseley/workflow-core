@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
+import { freshSandbox, issueClaims } from "./lib/arbiter-testkit.ts";
 import {
 	buildHolderRow,
 	EXIT,
@@ -12,7 +12,7 @@ import {
 	SID,
 	said,
 	withTracker,
-} from "./lib/rescue-testkit";
+} from "./lib/rescue-testkit.ts";
 
 const sb = freshSandbox(withTracker);
 const { plan, lists, proc, writeTranscript, jobState, run } = rescueKit(sb);

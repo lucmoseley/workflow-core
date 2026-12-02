@@ -11,7 +11,7 @@ import {
 	withControlLock,
 } from "./refill-files.js";
 import { readJson } from "./refill-json.js";
-import { NOW } from "./refill-loop-fixture";
+import { NOW } from "./refill-loop-fixture.ts";
 
 describe("a loop file's read (#3380)", () => {
 	let tmp: string;

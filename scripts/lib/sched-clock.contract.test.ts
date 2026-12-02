@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInProcess } from "./run-in-process";
-import { writeSchedClock } from "./sched-clock-fake";
+import { runInProcess } from "./run-in-process.js";
+import { writeSchedClock } from "./sched-clock-fake.ts";
 
 const REAL_ROOT = "/sys/fs/cgroup";
 const SCRIPT = path.join(__dirname, "..", "check-kernel-stall.js");

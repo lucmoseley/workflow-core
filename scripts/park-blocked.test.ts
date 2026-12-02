@@ -4,14 +4,14 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit";
-import { GH_NOT_FOUND } from "./lib/gh-fake";
+import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit.ts";
+import { GH_NOT_FOUND } from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

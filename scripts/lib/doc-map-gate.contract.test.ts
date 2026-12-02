@@ -5,10 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runDocMapGate } from "./doc-map-gate.js";
-import { fakeGatePorts, type GateScene } from "./doc-map-gate-fake";
+import { fakeGatePorts, type GateScene } from "./doc-map-gate-fake.ts";
 import { realPorts } from "./doc-map-gate-ports.js";
 import { readText } from "./file-read.js";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 
 const MAP = "docs/doc-map.md";
 

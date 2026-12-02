@@ -12,7 +12,7 @@ import {
 	parseReading,
 	workersFor,
 } from "./away-load.js";
-import { awayLoadGate } from "./away-load-fixture";
+import { awayLoadGate } from "./away-load-fixture.ts";
 
 const AWAY_S = 900;
 const NOW = 1_800_000_000;

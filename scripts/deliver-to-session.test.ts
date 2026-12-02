@@ -8,7 +8,7 @@ import { configDirs, stateDir } from "./lib/arbiter-store.js";
 import { hostRoot } from "./lib/host-root.js";
 import { base, reportFile, writeReport } from "./lib/notify-report.js";
 import { projectSlug } from "./lib/project-slug.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "deliver-to-session.js");
 const REPLAY = path.resolve(__dirname, "replay-notify-reports.js");

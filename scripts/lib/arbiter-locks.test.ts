@@ -20,10 +20,14 @@ import {
 	readLockAt,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
-import { cutWorktree, defineTemplate, emptyRepoTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import {
+	cutWorktree,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./git-fixture.ts";
 import { noop } from "./noop.js";
-import { writeIn } from "./repo-tree-testkit";
+import { writeIn } from "./repo-tree-testkit.ts";
 import { sleepSync } from "./sleep-sync.mts";
 
 const sb = freshSandbox();

@@ -13,7 +13,7 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import {
 	AS_ROOT,
 	commitAll,
@@ -31,15 +31,15 @@ import {
 	removeSandbox,
 	SCRIPT,
 	store,
-} from "./lib/arbiter-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { commandPath } from "./lib/command-path-testkit";
-import { coreFile } from "./lib/core-path-testkit";
-import { throughFullPipe } from "./lib/full-pipe-testkit";
+} from "./lib/arbiter-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { commandPath } from "./lib/command-path-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { throughFullPipe } from "./lib/full-pipe-testkit.ts";
 import { gh } from "./lib/gh.js";
-import { buildPrintedAnswer } from "./lib/gh-stub";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { runCore } from "./lib/guard-core-testkit";
+import { buildPrintedAnswer } from "./lib/gh-stub.ts";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import { runCore } from "./lib/guard-core-testkit.ts";
 import { recordsDir } from "./lib/hook-record.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -50,9 +50,9 @@ import {
 	PROGRAMS,
 	releaseClaimsRow,
 } from "./lib/post-commit-steps.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { writeSystemdRun } from "./lib/systemd-run-fake";
+import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>

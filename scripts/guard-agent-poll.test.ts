@@ -3,12 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
 import {
 	dispatchCoreOutput,
 	guardDirs,
 	runDispatchCore,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const CORE = "guard-agent-poll";

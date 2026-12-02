@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { listingId } from "./listing-id.js";
 import { markersDir } from "./marker-root.js";
 import type { FileResult } from "./pass-store.js";
@@ -24,8 +24,8 @@ import {
 	type Reads,
 	type Steadiness,
 	watched,
-} from "./pass-store-testkit";
-import { present } from "./present-testkit";
+} from "./pass-store-testkit.ts";
+import { present } from "./present-testkit.ts";
 import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
 
 const dirs: string[] = [];

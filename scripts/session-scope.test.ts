@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeProcRoot } from "./lib/proc-fake";
+import { makeProcRoot } from "./lib/proc-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { writeSystemctl } from "./lib/systemctl-fake";
+import { writeSystemctl } from "./lib/systemctl-fake.ts";
 
 const SCRIPT = path.join(__dirname, "session-scope.js");
 const NON_SYSTEMD = "/non-systemd";

@@ -10,12 +10,12 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { LIB, ROOT } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { LIB, ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	copyRequireClosure,
 	launchedScripts,
-} from "./lib/require-closure-testkit";
+} from "./lib/require-closure-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();

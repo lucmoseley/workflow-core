@@ -2,11 +2,11 @@
 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf } from "./decision-testkit.ts";
 import { decide } from "./find-start.js";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 
 const PROJECT = "/repo";
 const ROOT = "/plugin";

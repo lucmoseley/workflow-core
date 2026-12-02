@@ -5,10 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { ownQueueRef, pushedRef, readUnpushedRef } from "./landing-refs.js";
-import { gitIn } from "./repo-tree-testkit";
-import { runInProcess } from "./run-in-process";
+import { gitIn } from "./repo-tree-testkit.ts";
+import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "landing-refs.js");
 

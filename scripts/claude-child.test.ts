@@ -11,14 +11,14 @@ import {
 	buildAuthStatusBranch,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./lib/auth-status-fake";
+} from "./lib/auth-status-fake.ts";
 import {
 	CLOSE_PROMPT,
 	chromeStandingLines,
 	TRIM_PROMPT,
 } from "./lib/chrome-child.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	type DesktopEnd,
 	desktopLimits,
@@ -26,12 +26,12 @@ import {
 	desktopStandingLines,
 } from "./lib/desktop-child.mts";
 import { emptySummary } from "./lib/desktop-helper.mts";
-import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
+import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import {
 	installJudgeFake,
 	type JudgeFakePlan,
 	readJudgeCalls,
-} from "./lib/gate-judge-fake";
+} from "./lib/gate-judge-fake.ts";
 import { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } from "./lib/gate-judge-mode.js";
 import {
 	buildHeadlessBranch,
@@ -39,7 +39,7 @@ import {
 	readHeadlessCalls,
 	readStreamEvents,
 	writeHeadlessFake,
-} from "./lib/headless-run-fake";
+} from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const judgeFake = installJudgeFake();

@@ -4,14 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../read-console-credit.js";
-import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake";
-import { writeClaudeStub } from "./claude-stub";
+import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
 import {
 	isConsoleReadDue,
 	parseConsoleRead,
 	readConsoleLog,
 } from "./console-credit.js";
-import { writeCostTable } from "./cost-table-testkit";
+import { writeCostTable } from "./cost-table-testkit.ts";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
 

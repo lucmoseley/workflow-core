@@ -3,16 +3,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import { contextOf, denyOf, preludeOf } from "./decision-testkit.js";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+} from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 import { decide } from "./vitest-wrapper.js";
 
 const WRAPPER_RULE_FALLBACK =

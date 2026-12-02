@@ -4,11 +4,15 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
-import { cutWorktree, defineTemplate, mkScratchDir } from "./lib/git-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
+import {
+	cutWorktree,
+	defineTemplate,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { projectSlug } from "./lib/project-slug.js";
-import { writePsStub } from "./lib/ps-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { writePsStub } from "./lib/ps-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const RECORDER = path.resolve(__dirname, "record-divergence.js");
 const REPORT = path.resolve(__dirname, "divergence-report.js");

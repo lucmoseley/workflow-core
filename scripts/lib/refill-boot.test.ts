@@ -21,7 +21,7 @@ import {
 	type Transition,
 	updateState,
 } from "./refill-state.js";
-import { loopStateOf } from "./refill-state-testkit";
+import { loopStateOf } from "./refill-state-testkit.ts";
 
 const START = 1000;
 const control = {

@@ -6,7 +6,7 @@ import {
 	writeCwd,
 	writeEnviron,
 	writeSmapsRollup,
-} from "./proc-fake";
+} from "./proc-fake.ts";
 
 export const SELF = "self-session-id";
 

@@ -9,13 +9,13 @@ import { BIOME_STAGED_COMMAND } from "./lib/biome-allowlist.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
-import { HOOK, LIB, ROOT } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { HOOK, LIB, ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	copyRequireClosure,
 	launchedScripts,
-} from "./lib/require-closure-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/require-closure-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const temps = registerTempCleanup();
 const INFER = path.join(ROOT, "scripts", "lib", "infer-commands.js");

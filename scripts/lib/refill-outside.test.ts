@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { nextTryAt, RESUME_CAP } from "./block-act.js";
 import { type Reading, syntheticStopAt } from "./block-cause.js";
 import { API_PROMPT } from "./loop-prompts.js";
-import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake";
+import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake.ts";
 import { logNetWaits } from "./refill-blocks.js";
 import {
 	type BlockIo,
@@ -15,7 +15,7 @@ import {
 	MIN,
 	NO_HOLD,
 	NOW,
-} from "./refill-blocks-fixture";
+} from "./refill-blocks-fixture.ts";
 import { actOnOutside } from "./refill-outside.js";
 import { escapeRe } from "./regex-group.mts";
 import {
@@ -23,7 +23,7 @@ import {
 	buildFounderRow,
 	buildSyntheticRow,
 	stoppedRows,
-} from "./synthetic-stop-fixture";
+} from "./synthetic-stop-fixture.ts";
 
 const SEAT = "/home/u/.claude";
 const buildRow = (state = "blocked") => ({

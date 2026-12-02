@@ -21,8 +21,8 @@ import {
 	underLineQuestions,
 	WIDE_CLEAR,
 	writeTranscript,
-} from "./lib/band-drift-fixture";
-import { stubGhScript } from "./lib/gh-stub";
+} from "./lib/band-drift-fixture.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
