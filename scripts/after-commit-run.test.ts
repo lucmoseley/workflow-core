@@ -111,7 +111,7 @@ function buildHookedRepo({
 	selfHosted,
 }: {
 	pluginRoot?: string;
-	selfHosted?: "committing" | "sibling";
+	selfHosted?: "committing" | "sibling" | "nested";
 	sid?: string;
 	standards?: string;
 	typecheck?: string;
@@ -119,7 +119,7 @@ function buildHookedRepo({
 } = {}) {
 	const dir = tmp("after-commit-");
 	const repo = buildTempRepo("after-commit-repo-", temps);
-	if (selfHosted) {
+	if (selfHosted === "committing" || selfHosted === "sibling") {
 		seedSelfHosted(repo.root);
 		repo.git("add", "-A");
 	}
@@ -130,6 +130,14 @@ function buildHookedRepo({
 	if (selfHosted === "sibling") {
 		plugin = path.join(dir, "plugin");
 		repo.git("worktree", "add", "-q", "--detach", plugin);
+	}
+	if (selfHosted === "nested") {
+		plugin = path.join(repo.root, "vendor", "plugin");
+		seedSelfHosted(plugin);
+		fs.appendFileSync(
+			path.join(repo.root, ".git", "info", "exclude"),
+			"vendor/\n",
+		);
 	}
 	const hooks = path.join(dir, "hooks");
 	fs.mkdirSync(hooks);
@@ -170,7 +178,7 @@ function buildHookedRepo({
 	const env: NodeJS.ProcessEnv = {
 		...inherited,
 		WFC_PLUGIN_ROOT: plugin,
-		WFC_SCRIPT_ROOT: core,
+		WFC_SCRIPT_ROOT: selfHosted ? plugin : core,
 		CLAUDE_CONFIG_DIR: config,
 		CLAUDE_PROJECT_DIR: repo.root,
 		WFC_SHARED_FAULT_CHECKERS: JSON.stringify({ "guard-registry": checker }),
@@ -585,6 +593,26 @@ describe("the after-commit run in the repo its own code lives in (#6289)", () =>
 			expect(said).not.toContain("threw");
 			expect(said).not.toContain("did not run");
 			expect(said).not.toContain("the moved tree's code ran");
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"keeps the plugin's own code where the plugin sits untracked inside the committing repo",
+		async () => {
+			const repo = buildHookedRepo({ selfHosted: "nested" });
+
+			const r = repo.commit();
+			await repo.started(r.sha);
+			repo.open();
+
+			let said = await heard(repo.bash, "stub faults ran");
+			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
+				timeout: SETTLE_MS,
+			});
+			said += repo.bash();
+			expect(said).not.toContain("threw");
+			expect(said).not.toContain("did not run");
 		},
 		ONE_RUN_MS,
 	);

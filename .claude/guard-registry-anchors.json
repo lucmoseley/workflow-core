@@ -8,7 +8,7 @@
 	".husky/pre-merge-commit": "4f0618a0be38c68d",
 	".husky/pre-push": "eb82386f6db37778",
 	".husky/prepare-commit-msg": "ba6d4665be34173c",
-	"scripts/after-commit-run.mts": "743c0a7cddb25022",
+	"scripts/after-commit-run.mts": "cb5558e2959766d3",
 	"scripts/audit-escape-lines.js": "7356cb79bd318464",
 	"scripts/check-ci-status.js": "f018bb48f32a1240",
 	"scripts/check-citation-tracker.js": "8eded4358e229fb6",
