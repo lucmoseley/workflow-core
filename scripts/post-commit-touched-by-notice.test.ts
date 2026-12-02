@@ -5,7 +5,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	afterRowOf,
 	hookEnv,
 	programs,
 	quietPrograms,
@@ -64,20 +63,15 @@ describe.each(CHECKERS)(
 			return { out: r.stdout, check };
 		}
 
-		it("is wired: its after-commit row runs this checker's SPEC", async () => {
-			const row = afterRowOf(id);
-			const { root } = hookRepo("post-commit-touched-by-wired-");
+		it("is wired: its after-commit row runs this checker's SPEC on the committed tree", async () => {
+			const { root, head } = hookRepo("post-commit-touched-by-wired-");
+			quietPrograms();
 			const check = stubCheck(() => SILENT);
-			await row.run(
-				{
-					...STEPS.buildRunIo({ cwd: root, env: hookEnv() }),
-					committedTree: () => root,
-				},
-				programs,
-			);
-			const [spec, , opts] = check.mock.calls[0];
+			await runAfterCommit({ cwd: root, env: hookEnv() }, [id]);
+			const [spec, argv, opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
+			expect(argv).toEqual(["--root", root, "--touched-by", head]);
 		});
 
 		it("runs the real checker in-process, silent on a repo it cannot read", async () => {
