@@ -4422,6 +4422,7 @@
 		"scripts/after-commit-run.mts": [
 			"scripts/after-commit-run.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/guard-typecheck-owed.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -14671,6 +14672,7 @@
 			"scripts/tooling-matrix.test.ts"
 		],
 		"scripts/lib/after-commit-run-file.mts": [
+			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
