@@ -2423,8 +2423,8 @@ function patternOpen(scan, before) {
 	return true;
 }
 
-/** @param {CaseScan} scan @param {boolean} bodyNext */
-function patternClose(scan, bodyNext) {
+/** @param {CaseScan} scan @param {boolean} closesFunctionParens */
+function patternClose(scan, closesFunctionParens) {
 	const own = ownCase(scan);
 	if (own?.at === "pattern") {
 		if (own.openGlobs > 0) own.openGlobs--;
@@ -2435,7 +2435,7 @@ function patternClose(scan, bodyNext) {
 		return true;
 	}
 	scan.depth = Math.max(0, scan.depth - 1);
-	scan.commandNext = bodyNext;
+	scan.commandNext = closesFunctionParens;
 	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
 	return false;
 }
@@ -2540,7 +2540,12 @@ function holdsCommands(segments, at) {
 
 /** @param {string[]} segments @param {number} from @param {number} to */
 function isFunctionParens(segments, from, to) {
-	if (to !== from + 2 || segments[from + 1]?.trim() !== "") return false;
+	if (
+		to !== from + 2 ||
+		segments[from] !== SCOPE_OPEN ||
+		segments[from + 1]?.trim() !== ""
+	)
+		return false;
 	const { words } = commandHead(
 		(segments[from - 1] ?? "").trim().split(/\s+/),
 		UNPLACED_SEGMENT,
