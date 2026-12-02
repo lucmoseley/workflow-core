@@ -9,7 +9,8 @@ const COPROC_NAME_END = new RegExp(
 	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
 );
 
-const RESERVED_WORD_END = /(?:while|until|if|elif|then|do|else|time|!|\{)$/;
+const COMMAND_OPENER_END =
+	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -281,12 +282,12 @@ class Lexer {
 		const head = this.out.slice(0, -1);
 		const dollar = this.isDollarOpen();
 		const double = text.charAt(j + 1) === "(";
-		const afterWord =
+		const afterOpener =
 			double &&
 			(this.isAfterWord(COPROC_NAME_END) ||
-				this.isAfterWord(RESERVED_WORD_END));
+				this.isAfterWord(COMMAND_OPENER_END));
 		const end =
-			double && (dollar || afterWord || this.isAtWordStart())
+			double && (dollar || afterOpener || this.isAtWordStart())
 				? arithmeticEnd(text, j)
 				: -1;
 		if (end < 0) {
@@ -294,7 +295,7 @@ class Lexer {
 			return j + 1;
 		}
 		if (dollar) this.out = head;
-		if (afterWord) this.out += " ";
+		if (afterOpener) this.out += " ";
 		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
 		return end;
 	}
