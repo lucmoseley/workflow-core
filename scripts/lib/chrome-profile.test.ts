@@ -105,7 +105,10 @@ describe("wakeChromeProfile", () => {
 		expect(
 			await wakeChromeProfile(seat, {
 				...buildDeps(),
-				pairWait: () => Promise.reject(new Error("boom")),
+				pairWait: async (child) => {
+					await untilLauncherExits(child);
+					throw new Error("boom");
+				},
 			}),
 		).toBe("the pairing wait failed (boom)");
 	});
