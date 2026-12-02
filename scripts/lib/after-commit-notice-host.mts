@@ -22,6 +22,10 @@ function recordPath(root: string, sid: string): string | null {
 	return canonical ? path.join(markersDir(canonical), `${PREFIX}${sid}`) : null;
 }
 
+export const TYPECHECK_ROW = "typecheck";
+// guess, #6270: past the after-commit run's 48 s median (#6226), under the Stop hook's registered 75 s timeout
+export const TYPECHECK_WAIT_MS = 60_000;
+
 export function recordRed(
 	root: string,
 	sid: string,

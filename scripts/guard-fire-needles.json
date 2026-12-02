@@ -1846,6 +1846,11 @@
 					"id": "typecheck-owed-red",
 					"kind": "block",
 					"text": "after-commit type-check ran RED at"
+				},
+				{
+					"id": "typecheck-owed-live",
+					"kind": "block",
+					"text": "after-commit type-check is still running. Wait for it"
 				}
 			]
 		},
