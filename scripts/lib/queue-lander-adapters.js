@@ -11,6 +11,7 @@ const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
+const { ghJson } = require("./gh.js");
 const { PushRefused } = require("./network-fault.js");
 const {
 	HOOK_GRACE_MS,
@@ -74,6 +75,8 @@ const VERDICT_RETAIN_MS = 14 * DAY_MS;
 const DROPPED_HEADS = `refs/heads/${DROPPED_PREFIX}`;
 const REMOTE_REJECTED = /^ ! \[remote rejected\].*/m;
 const REJECTED_REF = /^ ! \[(?:remote )?rejected\]\s+\S+ -> (\S+) /gm;
+const RULE_VIOLATIONS = /repository rule violations/;
+const UNREPORTED_CHECK = / (?:is|are) expected\.?$/;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
@@ -164,6 +167,7 @@ function readOtherTrackerRemotes(root) {
  * @param {number} [options.gateGraceMs]
  * @param {boolean} [options.suiteRepeats]
  * @param {() => void} [options.beat]
+ * @param {(api: string) => unknown} [options.readRuleSuite]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -175,6 +179,7 @@ function queueGit(
 		suiteRepeats = false,
 		gateGraceMs = HOOK_GRACE_MS,
 		beat = noop,
+		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
@@ -355,6 +360,8 @@ function queueGit(
 				return { kind: "refused", line: refused[0].trim() };
 			}
 		},
+		awaitsCheck: (sha, line) =>
+			RULE_VIOLATIONS.test(line) && awaitsCheck(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		isTwinnedOn: (sha, of) => isTwinnedOn(root, sha, of),
 		deleteRef: (branch, sha, remote) => {
@@ -787,6 +794,43 @@ function verdictLedger(file) {
 			);
 		},
 	};
+}
+
+/**
+ * #6428
+ * @param {(api: string) => unknown} read
+ * @param {string} root
+ * @param {string} sha
+ * @returns {boolean}
+ */
+function awaitsCheck(read, root, sha) {
+	const repo = resolveKey("codeRepo", { root }) || "{owner}/{repo}";
+	const base = `repos/${repo}/rulesets/rule-suites`;
+	try {
+		const listed = read(
+			`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=hour`,
+		);
+		const ids = (Array.isArray(listed) ? listed : [])
+			.map((r) => asObject(r))
+			.filter((r) => r?.after_sha === sha && typeof r.id === "number")
+			.map((r) => Number(r?.id));
+		if (ids.length === 0) return false;
+		const failed =
+			asObject(read(`${base}/${Math.max(...ids)}`))?.rule_evaluations ?? [];
+		const fails = (Array.isArray(failed) ? failed : [])
+			.map((e) => asObject(e))
+			.filter((e) => e?.result === "fail");
+		return (
+			fails.length > 0 &&
+			fails.every(
+				(e) =>
+					e?.rule_type === "required_status_checks" &&
+					UNREPORTED_CHECK.test(String(e.details ?? "")),
+			)
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**

@@ -2,7 +2,7 @@ const { caught, parseErrorText } = require("./caught.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { HEARTBEAT_MS } = require("./lander-files.js");
 const { redPathAtRest } = require("./lander-records.js");
-const { parseRefusal, remote, short } = require("./lander-git.js");
+const { parseRefusal, pause, remote, short } = require("./lander-git.js");
 const {
 	queueBranch,
 	batchBranch,
@@ -173,6 +173,9 @@ const BASE_PASS = 0;
 const BASE_GREEN_MS = 60 * 60 * 1000;
 // guess, #4572
 const NO_RUN_RETAKE_MS = 60 * 60 * 1000;
+// guess, #6428
+const UNREPORTED_BOUND_MS = 30 * 60 * 1000;
+const UNREPORTED_RETRY_MS = 30 * 1000;
 
 // guess, #4556
 const DEPTH_START = 2;
@@ -1596,6 +1599,7 @@ function stepOrEnd(s) {
  * @property {(onto: string, members: readonly Member[], fresh?: boolean,
  *   started?: (sha: string) => void) => MergeResult} mergeMembers
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
+ * @property {(sha: string, line: string) => boolean} awaitsCheck
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => boolean} isTwinnedOn
@@ -2222,12 +2226,25 @@ function recorded(deps, batch, run) {
  * @param {Extract<QueueAction, {kind: "fast-forward-main" | "land-step"}>} action
  * @param {QueueRun} run
  * @param {(run: QueueRun) => QueueRun} landed
- * @returns {QueueRun}
+ * @returns {Promise<QueueRun>}
  */
-function moveMain(deps, { sha, leases }, run, landed) {
+async function moveMain(deps, { sha, leases }, run, landed) {
 	if (!deps.ledger.has(sha)) deps.ledger.add(sha);
 	deps.beat();
-	const pushed = deps.git.pushMain(sha, leases);
+	const since = deps.now();
+	let pushed = deps.git.pushMain(sha, leases);
+	while (
+		pushed.kind === "refused" &&
+		deps.now() - since < UNREPORTED_BOUND_MS &&
+		deps.git.awaitsCheck(sha, pushed.line)
+	) {
+		deps.say?.(
+			`main's ruleset awaits a check at ${short(sha)} not yet reported; pushing it again in ${UNREPORTED_RETRY_MS / 1000} s`,
+		);
+		await (deps.wait ?? pause)(UNREPORTED_RETRY_MS);
+		deps.beat();
+		pushed = deps.git.pushMain(sha, leases);
+	}
 	if (pushed.kind === "refused") {
 		deps.refused.add(sha, pushed.line);
 		return run;

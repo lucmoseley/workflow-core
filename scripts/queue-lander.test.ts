@@ -946,6 +946,87 @@ describe("the adapters", () => {
 		expect(git(remote, "rev-parse", "main")).toBe(b);
 	});
 
+	describe("awaitsCheck reads the push's rule-suite record (#6428)", () => {
+		const Violations =
+			"! [remote rejected] a1 -> main (push declined due to repository rule violations)";
+		let asked: string[] = [];
+		beforeEach(() => {
+			asked = [];
+		});
+		const suites =
+			(
+				...evaluations: {
+					rule_type: string;
+					result: string;
+					details?: string;
+				}[]
+			) =>
+			(api: string) => {
+				asked.push(api);
+				return api.includes("?")
+					? [
+							{ id: 4, after_sha: "a1" },
+							{ id: 7, after_sha: "a1" },
+							{ id: 9, after_sha: "b1" },
+						]
+					: { id: 7, rule_evaluations: evaluations };
+			};
+		const expected = {
+			rule_type: "required_status_checks",
+			result: "fail",
+			details: 'Required status check "Suite passed" is expected.',
+		};
+
+		it("reads true where every failing rule is a required check not yet reported, from the sha's newest record", () => {
+			const g = queueGit(work, {
+				readRuleSuite: suites(expected, {
+					rule_type: "non_fast_forward",
+					result: "pass",
+				}),
+			});
+
+			expect(g.awaitsCheck("a1", Violations)).toBe(true);
+			expect(asked[1]).toMatch(/rule-suites\/7$/);
+		});
+
+		it("reads false where another rule failed beside it, or the check failed rather than went unreported", () => {
+			const beside = queueGit(work, {
+				readRuleSuite: suites(expected, {
+					rule_type: "deletion",
+					result: "fail",
+				}),
+			});
+			const failing = queueGit(work, {
+				readRuleSuite: suites({
+					...expected,
+					details: 'Required status check "Suite passed" is failing.',
+				}),
+			});
+
+			expect(beside.awaitsCheck("a1", Violations)).toBe(false);
+			expect(failing.awaitsCheck("a1", Violations)).toBe(false);
+		});
+
+		it("reads false without a read where the refusal names no ruleset, and where the record is unreadable or absent", () => {
+			const unreadable = queueGit(work, {
+				readRuleSuite: () => {
+					throw new Error("HTTP 403: Upgrade to GitHub Pro");
+				},
+			});
+			const absent = queueGit(work, { readRuleSuite: suites(expected) });
+
+			expect(
+				queueGit(work, { readRuleSuite: suites(expected) }).awaitsCheck(
+					"a1",
+					"! [remote rejected] a1 -> main (Internal Server Error)",
+				),
+			).toBe(false);
+			expect(asked).toEqual([]);
+			expect(unreadable.awaitsCheck("a1", Violations)).toBe(false);
+			expect(absent.awaitsCheck("c1", Violations)).toBe(false);
+		});
+	});
+
 	it("pushes main only while each leased queue ref holds its leased sha, leaving the refs as they are (#5326)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = pushQueue("a", seed);
