@@ -45,11 +45,6 @@ const SPREAD_CAP = 10;
  */
 /** @typedef {{seat: string, count: number, cwd: string|null}} Waiting */
 /** @typedef {import("./admission.js").AdmissionJson} AdmissionJson */
-/** @typedef {"slots"|"memorySlots"|"memory"|"load"|"cpu"} GuardedField */
-/**
- * @typedef {Omit<AdmissionJson, GuardedField>
- *   & Partial<Pick<AdmissionJson, GuardedField>>} AdmissionVerdict
- */
 /** @typedef {ReturnType<typeof buildTickMemory>} TickMemory */
 
 /** @typedef {{ts: string, sessions: number|null, load1?: number|null}} MinuteLine */
@@ -57,7 +52,7 @@ const SPREAD_CAP = 10;
 /** @typedef {{count: number|null, mb: number|null, unknown?: string|null}} UnlistedRead */
 
 /**
- * @param {AdmissionVerdict} a
+ * @param {AdmissionJson} a
  * @returns {{name: string, mb: number}}
  */
 function largestHolder(a) {
@@ -66,16 +61,16 @@ function largestHolder(a) {
 	const holders = [
 		["the live sessions' p95 draw", a.drawNeedMb],
 		["the earlyoom floor + margin", (a.floorMb ?? 0) + (a.marginMb ?? 0)],
-		...(a.held ?? []).map(
+		...a.held.map(
 			({ holding, mb }) =>
 				/** @type {[string, number]} */ ([`${holding} reserve`, mb]),
 		),
 		["the type-check reserve", a.typecheckReserveMb],
 		["guest free memory Windows cannot back", a.windowsChargeMb],
-		["non-session processes", m?.other?.mb],
-		["the spare pool", m?.pool?.mb],
-		["finished sessions", m?.finished?.mb],
-		["unlisted sessions", m?.unlisted?.mb],
+		["non-session processes", m.other.mb],
+		["the spare pool", m.pool.mb],
+		["finished sessions", m.finished.mb],
+		["unlisted sessions", m.unlisted.mb],
 	];
 	let best = { name: "nothing", mb: 0 };
 	for (const [name, mb] of holders)
@@ -118,7 +113,7 @@ function policyFailing(input, decision) {
 }
 
 /**
- * @param {AdmissionVerdict|null} a
+ * @param {AdmissionJson|null} a
  * @returns {Failing[]}
  */
 function resourceFailing(a) {
@@ -131,16 +126,7 @@ function resourceFailing(a) {
 		];
 	/** @type {Failing[]} */
 	const out = [];
-	if (
-		typeof a.slots !== "number" ||
-		typeof a.memorySlots !== "number" ||
-		!a.memory
-	)
-		out.push({
-			limit: "memory",
-			why: "admission's verdict carried no slot count or breakdown, so its fit is unknown",
-		});
-	else if (a.memorySlots === 0 && !a.windowsCapped) {
+	if (a.memorySlots === 0 && !a.windowsCapped) {
 		const top = largestHolder(a);
 		out.push({ limit: "memory", why: `${top.name} holds most (${top.mb} MB)` });
 	}
@@ -155,12 +141,7 @@ function resourceFailing(a) {
 			why: `${a.windowsChargeMb} MB of the guest's free memory is more than Windows can back`,
 		});
 	const { load, cpu } = a;
-	if (!load || !cpu)
-		out.push({
-			limit: "CPU",
-			why: "admission's verdict carried no load or CPU reading, so it is unknown",
-		});
-	else if (load.overloaded)
+	if (load.overloaded)
 		out.push({ limit: "CPU", why: `load1 ${load.load1} over ${load.ceiling}` });
 	else if (cpu.full || cpu.slots === 0)
 		out.push({
@@ -212,7 +193,7 @@ function failingAt({ input, decision, admission }) {
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionVerdict|null, liveChange: number,
+ *   admission: AdmissionJson|null, liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
  */
@@ -268,15 +249,11 @@ function waitingOffSeat(agents, typedSeat) {
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
 	const [binding = null, ...also] = failingAt(tick);
-	const count = a?.memory?.live?.count;
-	const admitted = typeof count === "number" ? count : null;
+	const admitted = a?.memory.live.count ?? null;
 	return {
 		at: new Date(input.now).toISOString(),
 		live: admitted === null ? null : admitted + liveChange,
-		ceiling:
-			admitted !== null && typeof a?.slots === "number"
-				? admitted + a.slots
-				: null,
+		ceiling: admitted !== null && a ? admitted + a.slots : null,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
 		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
@@ -286,7 +263,7 @@ function buildTickRecord(tick) {
 	};
 }
 
-/** @param {AdmissionVerdict} a */
+/** @param {AdmissionJson} a */
 function buildTickMemory(a) {
 	return {
 		availableMb: a.availableMb,
@@ -294,7 +271,7 @@ function buildTickMemory(a) {
 		drawNeedMb: a.drawNeedMb,
 		nextNeedMb: a.nextNeedMb,
 		reservedMb: a.reservedMb,
-		...heldFields(a.held ?? []),
+		...heldFields(a.held),
 		typecheckReserveMb: a.typecheckReserveMb,
 		windowsChargeMb: a.windowsChargeMb,
 		testsHeld: a.testsHeld,
@@ -305,12 +282,12 @@ function buildTickMemory(a) {
 		marginMb: a.marginMb,
 		memorySlots: a.memorySlots,
 		rows: {
-			live: a.memory?.live?.mb ?? null,
-			finished: a.memory?.finished?.mb ?? null,
-			pool: a.memory?.pool?.mb ?? null,
-			other: a.memory?.other?.mb ?? null,
+			live: a.memory.live.mb ?? null,
+			finished: a.memory.finished.mb ?? null,
+			pool: a.memory.pool.mb ?? null,
+			other: a.memory.other.mb ?? null,
 		},
-		unlisted: unlistedOf(a.memory?.unlisted),
+		unlisted: unlistedOf(a.memory.unlisted),
 		largest: largestHolder(a),
 	};
 }
