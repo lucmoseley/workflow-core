@@ -2,7 +2,7 @@
 
 Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328: Table B and the headline guard tallies, brought to the anchors' `guards` rows.
 
-**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's rows marked with a ticket carry the verdict that ticket's fed payload anchored. Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
+**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's second column names the batch or ticket that first measured each guard; its timing and self-sufficiency read as that guard's row in the anchors' `guards` does (#6328). Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
 **What a verdict means.** *Timing*: does it print while the session is about to make the mistake, not after. *Self-sufficient*: could a session that never read `CLAUDE.md` act correctly on the printed text alone.
 
@@ -300,7 +300,7 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |`guard-agent-poll.sh`|C|too late|yes, but late|confirmed|
 |`guard-echo-call.sh`|C|at need for the runaway (3rd identical call, before it runs)|yes|not measured|
 |`guard-recursive-dot-read.sh`|C|at need, before the search runs, on a root named or none|yes|not measured|
-|`guard-root-find.js`|C|at need, on the first such call|yes|not measured|
+|`guard-root-find.js`|C|at need, on every such call, unlatched|yes|not measured|
 |`guard-ugrep-pattern.js`|C|at need for the first ranged-repeat grep of a session|yes|not measured|
 |`guard-headroom-read.js`|C|at need|yes for the action (reap with `node scripts/reap-finished-sessions.js`, re-read)|not measured|
 |`guard-wait-loop.sh`|C|at need for all three limbs|yes, both|not measured|
@@ -341,7 +341,7 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |`guard-rm-unchecked.js`|I|at need (before the call, once per command)|yes|not measured|
 |`self-plugin-canary.sh`|I|at need (every tool call of a session the self-plugin did not load)|yes|not measured|
 |`guard-cpu-load.js`|J|at need (before the call, every time)|yes|not measured|
-|`guard-typecheck-owed.js`|#5371|at need (the Stop ending a turn whose commit's type-check found the slot held, or ran RED unheard)|yes|not measured|
+|`guard-typecheck-owed.js`|#5371|at need (the Stop ending a turn whose commit's type-check ran RED with no Bash call since to hear it, or is still running in this session's own after-commit run)|yes|not measured|
 |`guard-exhausted-map.js`|#5371|at need (the Stop of a session claiming an exhausted map)|yes|not measured|
 |`guard-held-ticket.js`|#5371|at need (the Stop ending on `result:` or no marker while the session claims an unfinished build unit)|yes|not measured|
 |`guard-session-id-prose.js`|#5371|at need (the Stop carrying the reply, before the founder reads it)|yes|not measured|
@@ -1089,7 +1089,7 @@ Measured under #2263 at `a6d66be90`: the hook commands added since `437c94164` t
 - Timing: at need for the founder (the turn's Stop); never reaches the session — systemMessage is screen-only, so the model that wrote the choice is told nothing; `npm run status` (status-report.js, through `check-jev-flags.js --notify`) quotes the flag back.
 - Self-sufficient: no (for the session) — the session never sees it; for the founder yes: what is wrong, what to ask for, and the command to judge the flag.
 - Against Batch F: confirmed, but the pointer moved — no longer `check-jev-flags.js` at the next session start, which #2038 took off SessionStart, but `status-report.js` on demand.
-- Since #5833: a second limb, the fix-or-file notice, reaches the session as Stop `additionalContext` (703 B at 0.9) and carries its rule — self-sufficient yes for the session; the anchors' `guards` row holds that measurement whole.
+- Since #5833: a second limb, the fix-or-file notice, reaches the session as Stop `additionalContext` and carries its rule — self-sufficient yes for the session; the anchors' `guards` row holds that measurement whole.
 
 ### Batch I
 
