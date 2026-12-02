@@ -1,7 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsOrThrow, isStringOrNull } = require("./json-shape.mts");
-const { malformedAnswerError } = require("./outcome-error");
+const { objectsOrThrow } = require("./json-shape.mts");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
@@ -21,6 +20,7 @@ const ALARM_RUN_FIELDS = /** @type {const} */ ({
 	databaseId: "number",
 	createdAt: "string",
 	headSha: "string",
+	conclusion: "stringOrNull",
 });
 
 /**
@@ -103,14 +103,7 @@ function readFiringAlarms(root) {
 			),
 			`${name}'s scheduled runs`,
 			ALARM_RUN_FIELDS,
-		).map((r, i) => {
-			const { conclusion } = r;
-			if (!isStringOrNull(conclusion))
-				throw malformedAnswerError(
-					`${name}'s scheduled runs: row ${i}: field conclusion is not a string or null`,
-				);
-			return { ...r, conclusion };
-		});
+		);
 		const firing = firingAlarm(name, runs, main);
 		return firing === null ? [] : [firing];
 	});

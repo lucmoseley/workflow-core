@@ -16,7 +16,22 @@ export const objectsIn = (v: unknown): Record<string, unknown>[] =>
 interface FieldKinds {
 	string: string;
 	number: number;
+	stringOrNull: string | null;
 }
+
+const FIELD_KINDS: {
+	[K in keyof FieldKinds]: {
+		holds: (v: unknown) => v is FieldKinds[K];
+		noun: string;
+	};
+} = {
+	string: { holds: (v) => typeof v === "string", noun: "a string" },
+	number: { holds: (v) => typeof v === "number", noun: "a number" },
+	stringOrNull: {
+		holds: (v) => v === null || typeof v === "string",
+		noun: "a string or null",
+	},
+};
 
 type FieldSpec = Record<string, keyof FieldKinds>;
 
@@ -32,8 +47,10 @@ export const objectOrThrow = <S extends FieldSpec = Record<never, never>>(
 	const o = asObject(v);
 	if (!o) throw malformedAnswerError(`${what} is not an object`);
 	for (const [field, kind] of Object.entries(fields ?? {}))
-		if (typeof o[field] !== kind)
-			throw malformedAnswerError(`${what}: field ${field} is not a ${kind}`);
+		if (!FIELD_KINDS[kind].holds(o[field]))
+			throw malformedAnswerError(
+				`${what}: field ${field} is not ${FIELD_KINDS[kind].noun}`,
+			);
 	return o as RowOf<S>;
 };
 
