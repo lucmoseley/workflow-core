@@ -3,7 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
-	arithmeticOpenLength,
+	expansionOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -37,7 +37,7 @@ const {
 	stepDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
-const { Lexer, SPACE } = require("./shell-lexer.js");
+const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const gitAlias = require("./git-alias.js");
 const {
 	CONFIG_FILE_VARS,
@@ -688,9 +688,9 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 function spanSubstitutions(span) {
 	/** @type {Substitution[]} */
 	const found = [];
-	const arithmetic = arithmeticOpenLength(span);
-	if (!arithmetic && !span.startsWith('"')) return found;
-	let i = arithmetic || 1;
+	const expansion = expansionOpenLength(span);
+	if (!expansion && !span.startsWith('"')) return found;
+	let i = expansion || 1;
 	while (i > 0 && i < span.length) {
 		const { next, sub } = scanSubstitution(span, i);
 		if (sub !== null) found.push(sub);
@@ -708,12 +708,12 @@ function scanSubstitution(span, i) {
 	const c = span.charAt(i);
 	if (c === "\\") return { next: i + 2, sub: null };
 	if (c === "`") {
-		const end = backtickEnd(span, i + 1);
-		if (end < 0) return { next: -1, sub: null };
-		const text = span.slice(i + 1, end).replace(/\\([$`\\"])/g, "$1");
+		const next = backtickEnd(span, i + 1);
+		if (next < 0) return { next: -1, sub: null };
+		const text = span.slice(i + 1, next - 1).replace(/\\([$`\\"])/g, "$1");
 		return {
-			next: end + 1,
-			sub: { text, from: i + 1, to: end, backtick: true },
+			next,
+			sub: { text, from: i + 1, to: next - 1, backtick: true },
 		};
 	}
 	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
@@ -725,16 +725,6 @@ function scanSubstitution(span, i) {
 		next: end,
 		sub: { text, from: i + 2, to: end - 1, backtick: false },
 	};
-}
-
-/** @param {string} text @param {number} from */
-function backtickEnd(text, from) {
-	for (let j = from; j < text.length; j++) {
-		const c = text.charAt(j);
-		if (c === "`") return j;
-		if (c === "\\") j++;
-	}
-	return -1;
 }
 
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
@@ -872,7 +862,7 @@ function unmask(segment, spans = []) {
 	const { out, rest } = scanSentinels(segment, (lit, idx) => {
 		const span = idx === null ? "" : (spans[idx] ?? "");
 		return {
-			text: `${lit}${arithmeticOpenLength(span) ? span : '"…"'}`,
+			text: `${lit}${expansionOpenLength(span) ? span : '"…"'}`,
 			stepPast: idx !== null,
 		};
 	});
@@ -1067,6 +1057,7 @@ function expandMasked(raw, scope, mode = "strict") {
  * @param {ExpandMode} [mode]
  */
 function expandSpan(recorded, scope, mode = "strict") {
+	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) return recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')

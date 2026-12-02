@@ -39,6 +39,7 @@ import {
 } from "./shell-words.js";
 
 const braced = (inner: string) => `$\{${inner}}`;
+const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -870,8 +871,6 @@ describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
 });
 
 describe("parseCommand — arithmetic is one word, never operators or scopes (#6163)", () => {
-	const sent = `${QUOTED}0\x01`;
-
 	it("reads `$((…))` as an expansion inside its word", () => {
 		const parsed = parseCommand("echo $(( a & b )); yes | head");
 		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
@@ -894,6 +893,13 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 		expect(parseCommand("x $((a); b)").spans).toEqual([]);
 	});
 
+	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
+		expect(parseCommand("echo \\$$(( a & b ))").segments).toEqual([
+			`echo \\$${sent}`,
+		]);
+		expect(parseCommand("echo $$((a&b))").spans).toEqual([]);
+	});
+
 	it("lifts a command substitution inside arithmetic into its own segments", () => {
 		const parsed = parseCommand("x=$(( `yes &` + 1 ))");
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
@@ -910,6 +916,80 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 			"yes ",
 			`${SCOPE_MARK})`,
 		]);
+	});
+});
+
+describe("parseCommand — a parameter expansion is one word, never operators (#6172)", () => {
+	const open = (body: string) => braced(body).slice(0, -1);
+
+	it.each([
+		braced("x//&/y"),
+		braced("x//;/y"),
+		braced("x//|/y"),
+		braced("x:-a&b"),
+		braced(`a:-${braced("b//&/c")}`),
+		braced("x:-a b"),
+		braced("x:-'}'&"),
+		braced('x:-"}"&'),
+	])("reads `echo %s` as one segment holding one span", (expansion) => {
+		const parsed = parseCommand(`echo ${expansion}`);
+		expect(parsed.segments).toEqual([`echo ${sent}`]);
+		expect(parsed.spans).toEqual([expansion]);
+		expect(asWritten(parsed.masked, parsed.spans)).toBe(`echo ${expansion}`);
+	});
+
+	it("leaves an expansion with no operator in it as plain word text", () => {
+		const parsed = parseCommand(`echo ${braced("HOME")}/a; ls`);
+		expect(parsed.segments).toEqual([`echo ${braced("HOME")}/a`, " ls"]);
+		expect(parsed.spans).toEqual([]);
+	});
+
+	it("reads the operator after an expansion as an operator", () => {
+		expect(
+			parseCommand(`echo ${braced("x")} & npm run test &`).segments,
+		).toEqual([`echo ${braced("x")} `, " npm run test "]);
+		const parsed = parseCommand(`echo ${braced("x//;/y")} & npm run test &`);
+		expect(parsed.segments).toEqual([`echo ${sent} `, " npm run test "]);
+		expect(
+			typedPlaces(parsed).map((p) => operatorAfter(parsed.subject, p)?.op),
+		).toEqual(["&", "&"]);
+	});
+
+	it("splits at an operator after an escaped `$` or a `$$`, and inside an unclosed expansion", () => {
+		expect(parseCommand(`echo \\${braced("x;y")}`).segments).toEqual([
+			`echo \\${open("x")}`,
+			"y}",
+		]);
+		expect(parseCommand(`echo $${braced("x;y")}`).segments).toEqual([
+			`echo $${open("x")}`,
+			"y}",
+		]);
+		expect(parseCommand(`echo ${open("x;y")}`).segments).toEqual([
+			`echo ${open("x")}`,
+			"y",
+		]);
+	});
+
+	it("opens an expansion on the `$` after an escaped one", () => {
+		expect(parseCommand(`echo \\$${braced("x;y")}`).segments).toEqual([
+			`echo \\$${sent}`,
+		]);
+	});
+
+	it("closes an expansion at its first `}`, a bare `{` opening no nesting", () => {
+		expect(
+			parseCommand(`echo ${braced("x:-{a")}; touch z; echo }`).segments,
+		).toEqual([`echo ${braced("x:-{a")}`, " touch z", " echo }"]);
+	});
+
+	it("lifts a command substitution inside an expansion into its own segments", () => {
+		const parsed = parseCommand(`echo ${braced("x:-$(yes &)")} ok`);
+		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
+			`${SCOPE_MARK}(`,
+			"yes ",
+			`${SCOPE_MARK})`,
+		]);
+		expect(parsed.segments.at(-1)).toBe(`echo ${sent} ok`);
 	});
 });
 
