@@ -2,6 +2,7 @@ const path = require("node:path");
 const core = require("./arbiter-core.js");
 const hookRecord = require("./hook-record.js");
 const {
+	AFTER_COMMIT_LEDGER_DIR,
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,
@@ -115,9 +116,10 @@ function pruneMarkers() {
 		f.startsWith(RULE_LATCH_PREFIX) ? liveBreadcrumb(f, live) : true,
 	);
 	const { NOTICE_DIR } = require("./after-commit-notice.js");
-	core.sweepAged(path.join(markers, NOTICE_DIR), MARKER_AGE_MS, (f) =>
-		live.has(f.split(".")[0] ?? ""),
-	);
+	for (const dir of [NOTICE_DIR, AFTER_COMMIT_LEDGER_DIR])
+		core.sweepAged(path.join(markers, dir), MARKER_AGE_MS, (f) =>
+			live.has(f.split(".")[0] ?? ""),
+		);
 	const worktrees = readLinkedWorktrees(root);
 	if (worktrees === null)
 		core.logError("pruneMarkers", new Error("git worktree list failed"));

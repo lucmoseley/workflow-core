@@ -24,11 +24,14 @@ const SELF_PLUGIN_PREFIX = ".self-plugin-loaded-";
 
 const REVIEW_IN_FLIGHT_PREFIX = ".codereview-inflight-";
 
+const AFTER_COMMIT_LEDGER_DIR = "after-commit-runs";
+
 function markersDir(root = hostRoot()) {
 	return ensure(path.join(root, MARKERS_REL));
 }
 
 module.exports = {
+	AFTER_COMMIT_LEDGER_DIR,
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,

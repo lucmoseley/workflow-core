@@ -877,28 +877,34 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 		);
 	});
 
-	it("sweeps a dead session's aged after-commit notice and spares a live one's", () => {
-		const notice = (sessionId: string) => {
-			const full = path.join(
-				markersDir(),
-				"after-commit",
-				`${sessionId}.000001-1-1`,
-			);
-			fs.mkdirSync(path.dirname(full), { recursive: true });
-			fs.writeFileSync(full, "a notice");
-			const when = new Date(Date.now() - 25 * 60 * 60 * 1000);
-			fs.utimesSync(full, when, when);
-			return full;
-		};
-		const dead = notice("ghost");
-		const spared = notice("nextdoor");
-		liveNextDoor("nextdoor");
+	it.each([
+		["notice", "after-commit", ".000001-1-1"],
+		[
+			"run ledger",
+			"after-commit-runs",
+			".7f3c2a1e-0b4d-4e8a-9c61-2d5f8e0a1b3c",
+		],
+	])(
+		"sweeps a dead session's aged after-commit %s and spares a live one's (#6219)",
+		(_kind, dir, suffix) => {
+			const aged = (sessionId: string) => {
+				const full = path.join(markersDir(), dir, `${sessionId}${suffix}`);
+				fs.mkdirSync(path.dirname(full), { recursive: true });
+				fs.writeFileSync(full, "");
+				const when = new Date(Date.now() - 25 * 60 * 60 * 1000);
+				fs.utimesSync(full, when, when);
+				return full;
+			};
+			const dead = aged("ghost");
+			const spared = aged("nextdoor");
+			liveNextDoor("nextdoor");
 
-		markers.pruneMarkers();
+			markers.pruneMarkers();
 
-		expect(fs.existsSync(dead)).toBe(false);
-		expect(fs.existsSync(spared)).toBe(true);
-	});
+			expect(fs.existsSync(dead)).toBe(false);
+			expect(fs.existsSync(spared)).toBe(true);
+		},
+	);
 
 	it("sweeps as before when no neighbour config dir exists at all", () => {
 		agedMarker("ghost");
