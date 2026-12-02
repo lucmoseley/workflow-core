@@ -12,7 +12,11 @@ fi
 
 review_standards_base() {
   local root
-  root="$(sp_core_root 2>/dev/null)"
+  if declare -F gr_root >/dev/null 2>&1; then
+    root="$(gr_root)"
+    [[ -n "$root" && -f "$root/self-plugin/hooks/hooks.json" ]] || root=""
+  fi
+  [[ -n "$root" && -f "$root/docs/code-standards-base.md" ]] || root="$(sp_core_root 2>/dev/null)"
   [[ -n "$root" ]] || return 1
   printf '%s/docs/code-standards-base.md' "$root"
 }

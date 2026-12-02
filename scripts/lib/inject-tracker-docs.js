@@ -249,7 +249,7 @@ function codeReviewRules(ports, session, pricedOptions) {
 	return text.codeReviewRules(
 		{
 			standardsState: rs.standardsState(core, host),
-			standardsBase: rs.standardsShown(rs.standardsBase(core), host),
+			standardsBase: rs.standardsShown(rs.standardsBase(core, host), host),
 			glossary: glossary === null ? null : rs.standardsShown(glossary, host),
 			reviewType: reviewAgentType(host),
 			sidSuffix: session ? reviewSuffix(session) : "",
@@ -269,8 +269,10 @@ function codeReviewRules(ports, session, pricedOptions) {
 /** @param {Ports} ports */
 function logMissingBase(ports) {
 	const { coreRoot } = require("./script-path.js");
+	const { hostRoot } = require("./host-root.js");
 	const missing = require("./review-standards.js").missingBase(
 		coreRoot(ports.env),
+		hostRoot(undefined, { env: ports.env }),
 	);
 	if (missing) ports.log(missing.what, missing.detail);
 }
