@@ -810,6 +810,10 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 	});
 });
 
+it("refuses a named coprocess's busy body (#6341)", () => {
+	expect(refusal("coproc NAME { yes; }")).toContain(G);
+});
+
 describe("a command's head is read past shell-parse's reserved words (#6309)", () => {
 	it.each([
 		"coproc yes",

@@ -191,7 +191,7 @@ describe("a sub-issue row with no state", () => {
 		const r = run();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(`could not list the sub-issues of #${BRIEF}`);
-		expect(r.stderr).toContain("has no string state");
+		expect(r.stderr).toContain("field state is not a string");
 		untouched();
 	});
 });
