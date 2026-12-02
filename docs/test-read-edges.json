@@ -14370,7 +14370,6 @@
 			"scripts/dispatch-sessions-reread.test.ts",
 			"scripts/dispatch-sessions.test.ts",
 			"scripts/install-refill-boot-unit.test.ts",
-			"scripts/lib/admission-verdict.contract.test.ts",
 			"scripts/lib/dispatch-sessions-host.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
