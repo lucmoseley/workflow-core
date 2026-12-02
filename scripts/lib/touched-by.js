@@ -30,6 +30,8 @@ function readTouchedBy(root, rev, ceiling) {
 				"-r",
 				"-z",
 				"--root",
+				"-m",
+				"--first-parent",
 				rev,
 			],
 			{
