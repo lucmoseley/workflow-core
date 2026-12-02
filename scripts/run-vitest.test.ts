@@ -2132,7 +2132,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 		fs.writeFileSync(path.join(tree, "reader.test.ts"), "// reader\n");
 		fs.writeFileSync(
 			path.join(ghDir, "timings.csv"),
-			"# run: 41\n# sha: a21957804bab\nfile,seconds,tests,status\nreader.test.ts,5.00,1,passed\n",
+			"# run: 41\n# sha: a21957804bab\nfile,seconds,tests,status,skipped\nreader.test.ts,5.00,1,passed,0\n",
 		);
 		git("add", ".");
 		git("commit", "-q", "-m", "tests");
@@ -2181,11 +2181,12 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 	}
 
 	const timed = (seconds: Record<string, number>) =>
-		JSON.stringify(
-			Object.fromEntries(
+		JSON.stringify({
+			seconds: Object.fromEntries(
 				Object.entries(seconds).map(([f, s]) => [path.join(tree, f), s]),
 			),
-		);
+			skipped: {},
+		});
 
 	beforeEach(() => {
 		vi.stubEnv("CI", "");
@@ -5611,7 +5612,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						fs.writeFileSync(
 							opts.env[TIMINGS_ENV],
 							JSON.stringify({
-								[path.join(opts.cwd, "brand-new.test.ts")]: 12,
+								seconds: { [path.join(opts.cwd, "brand-new.test.ts")]: 12 },
+								skipped: {},
 							}),
 						);
 						return fakeChild({ code: 0 });
