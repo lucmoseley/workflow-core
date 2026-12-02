@@ -513,8 +513,82 @@ it("pushes the ref again over a failed run whose only failed job is Suite passed
 	expect(await verdictOf(r)).toEqual({
 		kind: "unknown",
 		reason:
-			"run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+			"run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
 	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+});
+
+it("reads a run red only at Suite passed again after the ref is pushed again as a red at that job, never a repeated no verdict (#6416)", async () => {
+	const r = reads(
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
+		],
+		[...shards("success"), { name: "Suite passed", conclusion: "failure" }],
+	);
+	expect(await verdictOf(r)).toEqual({
+		kind: "red",
+		files: [],
+		run: 9,
+		jobs: ["Suite passed"],
+	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	expect(r.reran).toEqual([]);
+});
+
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(4, "failure")],
+		() => [buildRun(4, "failure", { attempt: 2 })],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure" },
+	];
+	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "red",
+		files: [],
+		run: 4,
+		jobs: ["Suite passed"],
+	});
+	expect(r.reran).toEqual([4]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
+	const unready: Job = {
+		name: "Suite passed",
+		conclusion: "failure",
+		steps: [{ name: "Set up job", conclusion: "failure" }],
+	};
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = (_run: number) => [
+		...shards("success"),
+		r.reran.length === 0 ? unready : SUITE_PASSED,
+	];
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 5 });
+	expect(r.reran).toEqual([5]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("pushes the ref again over a run red only at Suite passed after a runner rerun, never reading that one run as red (#6416)", async () => {
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(5, "failure", { attempt: 2 })],
+	]);
+	const red: Job = { name: "Suite passed", conclusion: "failure" };
+	r.jobsOf = (run: number) => {
+		if (run === 9) return [...shards("success"), SUITE_PASSED];
+		return r.reran.length === 0
+			? [...unreadied("Install test tools"), red]
+			: [...shards("success"), red];
+	};
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 9 });
+	expect(r.reran).toEqual([5]);
 	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
 });
 
@@ -2031,7 +2105,23 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	const b = adopterOf(none);
 	expect(await b.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
 	expect(b.lines).toEqual([
-		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
+	]);
+});
+
+it("tests locally an adopter's run red only at Suite passed after the ref is pushed again, its Suite passed judging no code (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "failure"), buildRun(5, "failure")],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure", steps: [] },
+	];
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
+	expect(a.lines).toEqual([
+		"lander: batch 0 at aaaaaaaaa tested locally: run 9 failed only at its Suite passed job, after lander/batch-0 was pushed again",
 	]);
 });
 

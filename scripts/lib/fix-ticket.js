@@ -1,4 +1,5 @@
 const { citedIssues } = require("./cited-issues.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	buildCauseLine,
 	buildDropAcceptance,
@@ -29,14 +30,8 @@ const { requireKey } = require("./workflow-core-config.js");
 // guess, #5529
 const SUBJECT_MAX = 72;
 
-/**
- * @param {string} subject
- * @returns {number|null}
- */
-function citedTicket(subject) {
-	const [first] = citedIssues(subject);
-	return first ?? null;
-}
+const OWNER_NAME = /^implement-(\d+)(?:-|$)/;
+const TRAILING_CITE = /\(#(\d+)\)$/;
 
 /** @param {string} subject */
 const cutSubject = (subject) =>
@@ -58,11 +53,33 @@ const quoteSubject = (/** @type {string} */ subject) =>
  */
 
 /**
- * @param {readonly string[]} subjects
- * @returns {number|null}
+ * @typedef {{n: number, citer: string}} Cite
  */
-const citedByAny = (subjects) =>
-	subjects.map(citedTicket).find((n) => n !== null) ?? null;
+
+/**
+ * @param {string} name
+ * @param {readonly string[]} subjects
+ * @param {string} citer
+ * @returns {Cite|null}
+ */
+function owningTicket(name, subjects, citer) {
+	const named = OWNER_NAME.exec(name);
+	if (named)
+		return {
+			n: Number(requiredGroup(named, 1, OWNER_NAME)),
+			citer: `the name ${queueBranch(name)}`,
+		};
+	for (const s of subjects) {
+		const trailing = TRAILING_CITE.exec(s.trimEnd());
+		if (trailing)
+			return { n: Number(requiredGroup(trailing, 1, TRAILING_CITE)), citer };
+	}
+	for (const s of subjects) {
+		const [first] = citedIssues(s);
+		if (first !== undefined) return { n: first, citer };
+	}
+	return null;
+}
 
 /**
  * @param {string} name
@@ -163,7 +180,7 @@ function dropTicketFiler(deps) {
 			if (open !== null) return updateTicket(deps, open, d, issue.body);
 			const { n, line } = fileTicket(deps, {
 				...issue,
-				cited: citedByAny(subjects),
+				cited: owningTicket(d.name, subjects, issue.citer),
 				checked: deps.openUnits,
 			});
 			return { number: n, line };
@@ -215,7 +232,7 @@ function updateTicket(deps, open, d, body) {
  * @typedef {object} Ticket
  * @property {string} title
  * @property {string} body
- * @property {number|null} cited
+ * @property {Cite|null} cited
  * @property {string} citer
  * @property {string} uncited
  * @property {string} reopenNote
@@ -263,25 +280,26 @@ function fileUnderCited(t, file, deps) {
 	if (t.cited === null) return { why: t.uncited };
 	const unready = underCited(t.cited, t, deps);
 	if (unready !== null) return { why: unready };
-	const ran = file({ parent: t.cited });
+	const { n, citer } = t.cited;
+	const ran = file({ parent: n });
 	if (ran.status === 0) return { filed: parseFiledLine(ran.stdout) };
 	return {
-		why: `file-issue refused it under #${t.cited}, which ${t.citer} cites: ${parseMessageLine(ran.stderr)}`,
+		why: `file-issue refused it under #${n}, which ${citer} cites: ${parseMessageLine(ran.stderr)}`,
 	};
 }
 
 /**
- * @param {number} cited
- * @param {Pick<Ticket, "citer" | "reopenNote">} t
+ * @param {Cite} cited
+ * @param {Pick<Ticket, "reopenNote">} t
  * @param {Pick<FilerDeps, "stateOf" | "reopen">} deps
  * @returns {string|null}
  */
-function underCited(cited, t, { stateOf, reopen }) {
+function underCited({ n, citer }, t, { stateOf, reopen }) {
 	try {
-		if (stateOf(cited) === "closed") reopen(cited, t.reopenNote);
+		if (stateOf(n) === "closed") reopen(n, t.reopenNote);
 		return null;
 	} catch (err) {
-		return `#${cited}, which ${t.citer} cites, could not be read or reopened: ${parseErrLine(err)}`;
+		return `#${n}, which ${citer} cites, could not be read or reopened: ${parseErrLine(err)}`;
 	}
 }
 
