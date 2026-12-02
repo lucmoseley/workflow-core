@@ -4,11 +4,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stubGhHandler } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const SCRIPT = path.resolve(__dirname, "log-late-signature.js");
 const SESSION = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const at = (f) => require("node:path").join(env.GH_STUB_DIR, f);
+if (argv[0] === "issue" && argv[1] === "view") out(JSON.stringify({ body: fs.readFileSync(at("body"), "utf8") }));
+else if (argv[0] === "issue" && argv[1] === "edit" && fs.existsSync(at("edit-fails"))) { err("HTTP 502: bad gateway\\n"); exit(1); }
+else if (argv[0] === "issue" && argv[1] === "edit") { fs.writeFileSync(at("body"), stdin); fs.appendFileSync(at("edits"), argv.join(" ") + "\\n"); }
+else { err("unrouted: " + argv.join(" ") + "\\n"); exit(1); }
+`);
 
 let dir = "";
 let repo = "";
@@ -39,17 +47,7 @@ beforeEach(() => {
 		})}\n`,
 	);
 	fs.writeFileSync(at("body"), "The lander drops refs.\n");
-	ghEnv = stubGhHandler(
-		dir,
-		`
-const fs = require("node:fs");
-const at = (f) => ${JSON.stringify(dir)} + "/" + f;
-if (argv[0] === "issue" && argv[1] === "view") out(JSON.stringify({ body: fs.readFileSync(at("body"), "utf8") }));
-else if (argv[0] === "issue" && argv[1] === "edit" && fs.existsSync(at("edit-fails"))) { err("HTTP 502: bad gateway\\n"); exit(1); }
-else if (argv[0] === "issue" && argv[1] === "edit") { fs.writeFileSync(at("body"), stdin); fs.appendFileSync(at("edits"), argv.join(" ") + "\\n"); }
-else { err("unrouted: " + argv.join(" ") + "\\n"); exit(1); }
-`,
-	).env;
+	ghEnv = { ...serveGh(dir).env, GH_STUB_DIR: dir };
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 

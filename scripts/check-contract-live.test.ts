@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DAY_MS, fold, judge, readLedger } from "./lib/contract-live.js";
-import { stubGhHandler } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -16,6 +16,25 @@ const PYPI = "scripts/lib/pypi-registry.contract.test.ts";
 const NOT_CONTRACT = "scripts/check-file-ci-time.test.ts";
 const T0 = Date.UTC(2026, 10, 1);
 const ADVICE = "Re-run the case's URL or command by hand";
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const flag = (name) => argv[argv.indexOf(name) + 1];
+if (argv[0] === "run" && argv[1] === "list") {
+	out(fs.readFileSync(path.join(env.GH_STUB_DIR, "listed.json"), "utf8"));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	fs.cpSync(path.join(env.GH_STUB_DIR, "runs", argv[2]), path.resolve(cwd, flag("-D")), { recursive: true });
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`);
+
+const stubRunList = (listed: object[]) => {
+	fs.writeFileSync(path.join(dir, "listed.json"), JSON.stringify(listed));
+	return { env: { ...serveGh(dir).env, GH_STUB_DIR: dir } };
+};
 
 let dir: string;
 let ledger: string;
@@ -151,22 +170,7 @@ describe("check-contract-live.js", () => {
 			{ databaseId: 2, status: "in_progress" },
 			{ databaseId: 1, status: "completed" },
 		];
-		const runs = path.join(dir, "runs");
-		const stub = stubGhHandler(
-			dir,
-			`const fs = require("node:fs");
-const at = (flag) => argv[argv.indexOf(flag) + 1];
-if (argv[0] === "run" && argv[1] === "list") {
-	out(${JSON.stringify(JSON.stringify(listed))});
-	exit(0);
-}
-if (argv[0] === "run" && argv[1] === "download") {
-	fs.cpSync(${JSON.stringify(runs)} + "/" + argv[2], at("-D"), { recursive: true });
-	exit(0);
-}
-err("unrouted: " + argv.join(" "));
-exit(1);`,
-		);
+		const stub = stubRunList(listed);
 		const r = runInProcess(SCRIPT, ["--ledger", ledger], {
 			env: { ...process.env, ...stub.env },
 		});
@@ -176,15 +180,7 @@ exit(1);`,
 	});
 
 	it("is BROKEN, never SKIP, where gh lists a run row with no databaseId (#6132), against through gh, folds finished sweeps", () => {
-		const stub = stubGhHandler(
-			dir,
-			`if (argv[0] === "run" && argv[1] === "list") {
-	out(${JSON.stringify(JSON.stringify([{ status: "completed" }]))});
-	exit(0);
-}
-err("unrouted: " + argv.join(" "));
-exit(1);`,
-		);
+		const stub = stubRunList([{ status: "completed" }]);
 		const r = runInProcess(SCRIPT, ["--ledger", ledger], {
 			env: { ...process.env, ...stub.env },
 		});

@@ -7,7 +7,14 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { blockedByMany } from "./blocked-by-batch.js";
 import { GH_LOGGED_OUT, GH_NOT_FOUND } from "./gh-fake";
-import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub";
+import {
+	buildPage,
+	buildPrintedAnswer,
+	installGhRoutesGraphql,
+	stubGhRoutes,
+} from "./gh-stub";
+
+const routesGraphql = installGhRoutesGraphql();
 
 let dir: string;
 const log = () => path.join(dir, "calls.log");
@@ -140,7 +147,7 @@ it("answers the batched blockers read from each issue's exact blocked_by route, 
 				[at(6)]: GH_NOT_FOUND,
 				"*": GH_NOT_FOUND,
 			},
-			{ log: log() },
+			{ log: log(), graphql: routesGraphql() },
 		).gh,
 	);
 	const reads = await blockedByMany(
