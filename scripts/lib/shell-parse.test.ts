@@ -1532,6 +1532,9 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(runDirs("flock /l -c 'cd() { :; }; find . -x'")?.at(-1)).toEqual([
 			"/start",
 		]);
+		expect(
+			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
 	});
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
