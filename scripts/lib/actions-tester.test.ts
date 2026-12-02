@@ -1253,11 +1253,66 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 
 	const none = queueReads([], { runsOn: () => [earlier] });
 	expect(await queueOf(none).verdict(BASE, SHA, [], true)).toEqual({
-		kind: "red",
-		files: [],
-		noRun: true,
+		kind: "unknown",
+		reason: `run 7 at ${SHA.slice(0, 9)} was asked again, and no run followed ${SuiteBase} pushed again`,
 	});
 	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
+});
+
+const REFUSED =
+	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
+
+it('reads no run after a push again over a run listed at the sha as Actions\', never a red: a rerun refused, or the whole suite asked again; paired with "pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts" (#6400)', async () => {
+	const buildRefusedReads = (runnerFault: boolean) => {
+		const r = queueReads([() => [buildRun(4, "failure")]]);
+		r.jobsOf = () =>
+			runnerFault
+				? unreadied("Install test tools", "failure")
+				: [...shards("failure", "success"), SUITE_PASSED];
+		r.rerun = () => {
+			throw new Error(REFUSED);
+		};
+		return r;
+	};
+	const asks: [
+		ReturnType<typeof queueReads>,
+		() => Promise<unknown>,
+		RegExp,
+	][] = [];
+	const failed = buildRefusedReads(false);
+	asks.push([
+		failed,
+		() => queueOf(failed).verdict(BATCH0, SHA, [], true),
+		/^run 4 failed and GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	const runner = buildRefusedReads(true);
+	asks.push([
+		runner,
+		() => queueOf(runner).verdict(BATCH0, SHA),
+		/^run 4's .*Install test tools.*; GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	for (const [r, ask, reason] of asks) {
+		expect(await ask()).toEqual({
+			kind: "unknown",
+			reason: expect.stringMatching(reason),
+		});
+		expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	}
+	const asked: unknown[][] = [];
+	const local = queueTester({
+		root: namedRoot(),
+		reads: buildRefusedReads(false),
+		fallback: {
+			verdict: async (...a: unknown[]) => {
+				asked.push(a);
+				return { kind: "green" };
+			},
+		},
+		say: noop,
+		...wallClock(),
+	});
+	expect(await local.verdict(BATCH0, SHA, [], true)).toEqual({ kind: "green" });
+	expect(asked).toEqual([[BATCH0, SHA, [], true]]);
 });
 
 it("pushes again once, then reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
@@ -1376,9 +1431,6 @@ it("reads a ref moved, refused or cut off by the network on pushing it again as 
 		}),
 	).toMatchObject({ kind: "unknown", transient: true });
 });
-
-const REFUSED =
-	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
 
 it("pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts (#4822)", async () => {
 	for (const files of [[], ["scripts/lib/a.test.ts"]]) {
@@ -1619,9 +1671,9 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	});
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
 	git(work, "fetch", "-q", "origin");
-	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${iso.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
 	});
 	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 	fs.writeFileSync(
@@ -1632,7 +1684,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	commit("workflow");
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
 	git(work, "fetch", "-q", "origin");
-	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
