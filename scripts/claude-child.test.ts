@@ -1369,13 +1369,7 @@ describe("desktop", () => {
 					row: buildResultRow({
 						result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
 					}),
-					summary: {
-						windowsLeftOpen: [],
-						screenshot: null,
-						notes: [],
-						stepsDone: 0,
-						...summary,
-					},
+					summary: { ...emptySummary(), ...summary },
 					limitMs: undefined,
 					killedBy: undefined,
 					failed: undefined,
@@ -1417,7 +1411,7 @@ describe("desktop", () => {
 		});
 	});
 
-	describe("a run cut off at its turn limit", () => {
+	describe("a row with no report", () => {
 		const capped = (stepsDone: number) => {
 			const { result: _, ...cappedRow } = buildResultRow({
 				subtype: "error_max_turns",
@@ -1427,11 +1421,8 @@ describe("desktop", () => {
 				sessionId: "s",
 				row: cappedRow,
 				summary: {
-					windowsLeftOpen: [],
+					...emptySummary(),
 					screenshot: "/run/screen-2.png",
-					repeatStopped: false,
-					refusedHelper: false,
-					notes: [],
 					stepsDone,
 				},
 				limitMs: undefined,
@@ -1442,7 +1433,7 @@ describe("desktop", () => {
 			return { exit: out.exit, envelope: JSON.parse(out.stdout) };
 		};
 
-		it("carries the helper's last completed step as result.stepsDone", () => {
+		it("carries the helper's last completed step as result.stepsDone on a turn-capped run", () => {
 			const { exit, envelope } = capped(3);
 			expect(exit).toBe(1);
 			expect(envelope).toMatchObject({
