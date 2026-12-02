@@ -72,9 +72,17 @@ function main(argv = process.argv.slice(2)) {
 	const parsed = parseOrCode(argv, CLI);
 	if (typeof parsed === "number") return parsed === 0 ? 0 : 1;
 	const { flags } = parsed;
-	const root = path.resolve(
-		flagValue(flags, "--root") ?? gitTopLevel(process.cwd(), GIT_TIMEOUT_MS),
-	);
+	const given = flagValue(flags, "--root");
+	let root;
+	try {
+		root = path.resolve(given ?? gitTopLevel(process.cwd(), GIT_TIMEOUT_MS));
+	} catch {
+		writeFd(
+			2,
+			`${OUT}: ${process.cwd()} is in no git work tree; pass --root <dir>\n`,
+		);
+		return 1;
+	}
 	if (flags["--unseen"]) return listUnseen(root);
 	const { text, edges, anchored, tests, read, warnings } = render(root);
 	for (const w of warnings) writeFd(2, `${OUT}: warning: ${w}\n`);
