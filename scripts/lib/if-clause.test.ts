@@ -152,6 +152,17 @@ describe("clausesAdmit", () => {
 		},
 	);
 
+	it.each([
+		["Bash(git status)", "git status", true],
+		["Bash(git status)", "git status -s", false],
+		["Bash(ab*ba)", "aba", false],
+		["Bash(ab*ba)", "abba", true],
+		["Bash(*a*b*)", "xbxa", false],
+		["Bash(*a*b*)", "xaxbx", true],
+	])("reads glob %s on %j as %s", (clause, subject, admits) => {
+		expect(clausesAdmit([clause], "Bash", subject)).toBe(admits);
+	});
+
 	it("matches a glob across lines", () => {
 		expect(clausesAdmit(["Bash(*npm *)"], "Bash", "ls\nnpm test")).toBe(true);
 	});

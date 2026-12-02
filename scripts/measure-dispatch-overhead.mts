@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// #6332
+import { flagValue, parseOrExit } from "./lib/cli-args.js";
+import {
+	measureStages,
+	STAGE_SIZES,
+	timed,
+	WARM_BYTES,
+} from "./lib/dispatch-stages.mts";
+import { HOOK_GIT_TIMEOUT_MS } from "./lib/git.js";
+import { hostRoot } from "./lib/host-root.js";
+import { writeFd } from "./lib/write-fd.js";
+
+function main() {
+	const { flags } = parseOrExit(process.argv.slice(2), {
+		usage:
+			"usage: node scripts/measure-dispatch-overhead.mts [--sizes <bytes,bytes,...>]",
+		flags: { "--sizes": "value" },
+	});
+	const sizes = (flagValue(flags, "--sizes")?.split(",") ?? STAGE_SIZES).map(
+		Number,
+	);
+	measureStages(WARM_BYTES, "warm");
+	const gitMs = timed(() =>
+		hostRoot(process.cwd(), { timeoutMs: HOOK_GIT_TIMEOUT_MS }),
+	);
+	const lines = [
+		`git spawns (hostRoot, once per call): ${gitMs.toFixed(1)} ms`,
+	];
+	for (const size of sizes) {
+		const { bytes, parseMs, admitMs } = measureStages(size);
+		lines.push(
+			`${bytes} B payload: parse ${parseMs.toFixed(1)} ms, if-matching ${admitMs.toFixed(1)} ms`,
+		);
+	}
+	writeFd(1, `${lines.join("\n")}\n`);
+}
+
+if (import.meta.main) main();
