@@ -32,14 +32,16 @@ describe("the size test", () => {
 	it("leaves a log at or under the limit alone", () => {
 		for (const readSize of [0, 99, 100]) {
 			const io = fakeFs({ size: readSize });
-			expect(rotateLog(LOG, readSize, { fs: io, limit: 100 })).toBeNull();
+			expect(
+				rotateLog(LOG, readSize, { fs: io, limit: 100, cost: "" }),
+			).toBeNull();
 			expect(io.renames).toEqual([]);
 		}
 	});
 
 	it("moves an oversized log aside, keeping one generation", () => {
 		const io = fakeFs({ size: 101 });
-		expect(rotateLog(LOG, 101, { fs: io, limit: 100 })).toBeNull();
+		expect(rotateLog(LOG, 101, { fs: io, limit: 100, cost: "" })).toBeNull();
 		expect(io.renames).toEqual([[LOG, `${LOG}.1`]]);
 	});
 });
@@ -47,25 +49,25 @@ describe("the size test", () => {
 describe("concurrent rotation", () => {
 	it("does NOT rotate a log that grew between the read and the stat", () => {
 		const io = fakeFs({ size: 300 });
-		expect(rotateLog(LOG, 200, { fs: io, limit: 100 })).toBeNull();
+		expect(rotateLog(LOG, 200, { fs: io, limit: 100, cost: "" })).toBeNull();
 		expect(io.renames).toEqual([]);
 	});
 
 	it("says nothing when another session rotated it first", () => {
 		const io = fakeFs({ size: 200, renameThrows: errno("ENOENT") });
-		expect(rotateLog(LOG, 200, { fs: io, limit: 100 })).toBeNull();
+		expect(rotateLog(LOG, 200, { fs: io, limit: 100, cost: "" })).toBeNull();
 	});
 
 	it("says nothing when the log vanished before the stat", () => {
 		const io = fakeFs({ statThrows: errno("ENOENT") });
-		expect(rotateLog(LOG, 200, { fs: io, limit: 100 })).toBeNull();
+		expect(rotateLog(LOG, 200, { fs: io, limit: 100, cost: "" })).toBeNull();
 	});
 });
 
 describe("a rotation that genuinely failed", () => {
 	it("reports the size and the errno", () => {
 		const io = fakeFs({ size: 200, renameThrows: errno("EACCES") });
-		const msg = rotateLog(LOG, 200, { fs: io, limit: 100 });
+		const msg = rotateLog(LOG, 200, { fs: io, limit: 100, cost: "" });
 		expect(msg).toContain(LOG);
 		expect(msg).toContain("200 bytes");
 		expect(msg).toContain("EACCES");
@@ -73,7 +75,7 @@ describe("a rotation that genuinely failed", () => {
 
 	it("falls back to the message where there is no errno", () => {
 		const io = fakeFs({ size: 200, renameThrows: new Error("disk on fire") });
-		expect(rotateLog(LOG, 200, { fs: io, limit: 100 })).toContain(
+		expect(rotateLog(LOG, 200, { fs: io, limit: 100, cost: "" })).toContain(
 			"disk on fire",
 		);
 	});
@@ -83,7 +85,7 @@ describe("the limit", () => {
 	const EightMb = 8 * 1024 * 1024;
 	const rotates = (readSize: number) => {
 		const io = fakeFs({ size: readSize });
-		expect(rotateLog(LOG, readSize, { fs: io })).toBeNull();
+		expect(rotateLog(LOG, readSize, { fs: io, cost: "" })).toBeNull();
 		return io.renames.length > 0;
 	};
 
@@ -116,7 +118,7 @@ describe("against a real filesystem", () => {
 			fs.writeFileSync(log, "x".repeat(200));
 			fs.writeFileSync(`${log}.1`, "an older generation\n");
 
-			expect(rotateLog(log, 200, { limit: 100 })).toBeNull();
+			expect(rotateLog(log, 200, { limit: 100, cost: "" })).toBeNull();
 
 			expect(fs.existsSync(log)).toBe(false);
 			expect(fs.readFileSync(`${log}.1`, "utf8")).toBe("x".repeat(200));
@@ -132,7 +134,7 @@ describe("what an unrotated log costs (#6404)", () => {
 		expect(
 			rotateLog(LOG, 200, { fs: io(), limit: 100, cost: "it is read whole" }),
 		).toMatch(/ — it is read whole, and nothing is bounding its growth$/);
-		expect(rotateLog(LOG, 200, { fs: io(), limit: 100 })).toMatch(
+		expect(rotateLog(LOG, 200, { fs: io(), limit: 100, cost: "" })).toMatch(
 			/\), so nothing is bounding its growth$/,
 		);
 	});
