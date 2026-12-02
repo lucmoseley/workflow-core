@@ -267,10 +267,13 @@ function ciStepsDropped(file, { before, after }) {
 			([command, spellings]) => total(now.get(command)) < total(spellings),
 		)
 		.map(([command, spellings]) => {
-			const left = now.get(command);
-			const name =
-				[...spellings].find(([s, n]) => (left?.get(s) ?? 0) < n)?.[0] ??
-				command;
+			const nowSpellings = now.get(command);
+			const dropped = [...spellings].find(
+				([s, n]) => (nowSpellings?.get(s) ?? 0) < n,
+			);
+			if (!dropped)
+				throw new Error(`${command}'s total fell but no spelling's count did`);
+			const [name] = dropped;
 			return {
 				kind: "CI-STEP",
 				name,
