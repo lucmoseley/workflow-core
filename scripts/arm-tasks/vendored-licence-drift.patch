@@ -1,16 +1,23 @@
 diff --git a/scripts/check-vendored-skills.test.ts b/scripts/check-vendored-skills.test.ts
-index 04daeb84a..43c0bf275
+index 9df10f6fb..36cfa7dfb 100644
 --- a/scripts/check-vendored-skills.test.ts
 +++ b/scripts/check-vendored-skills.test.ts
-@@ -11,6 +11,7 @@ import {
+@@ -7,11 +7,14 @@ import os from "node:os";
+ import path from "node:path";
+ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+ import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake";
++import { buildServerClient } from "./lib/gh-server-stub.js";
+ import {
  	buildPrintedAnswer,
  	buildRefusedAnswer,
++	installStubServer,
  	type RouteAnswer,
-+	stubGhHandler,
  	stubGhRoutes,
++	stubGhScript,
  } from "./lib/gh-stub";
  import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-@@ -20,6 +21,7 @@ import {
+ import { splitCheckout } from "./lib/guard-core-testkit";
+@@ -20,6 +23,7 @@ import {
  	registerTempCleanup,
  	stagedRepo,
  } from "./lib/precommit-gate-harness";
@@ -18,7 +25,7 @@ index 04daeb84a..43c0bf275
  import { runInProcess } from "./lib/run-in-process.js";
  
  const SCRIPT = path.join(__dirname, "check-vendored-skills.js");
-@@ -545,14 +547,15 @@ function upstreamRoot(source: string) {
+@@ -545,14 +549,15 @@ function upstreamRoot(source: string) {
  
  const LICENCE = "MIT License\n";
  
@@ -38,7 +45,7 @@ index 04daeb84a..43c0bf275
  const buildRefusing = (stderr: string): Gh => ({
  	routes: { "*": buildRefusedAnswer(stderr) },
  });
-@@ -565,18 +568,25 @@ function buildAnswering(
+@@ -565,18 +570,25 @@ function buildAnswering(
  	licence = LICENCE,
  	missing?: string,
  ): Gh {
@@ -73,7 +80,7 @@ index 04daeb84a..43c0bf275
  });
  
  function readEndpoints(log: string, kind: "contents" | "license") {
-@@ -585,7 +595,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
+@@ -585,7 +597,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
  				.readFileSync(log, "utf8")
  				.trim()
  				.split("\n")
@@ -82,7 +89,7 @@ index 04daeb84a..43c0bf275
  				.filter((e) => e.split("/")[3] === kind)
  		: [];
  }
-@@ -699,7 +709,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -699,7 +711,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  		const log = path.join(root, "gh.log");
  		const r = runUpstream(root, buildAnswering(SKILL, log));
  		expect(r.tags).toEqual([]);
@@ -90,7 +97,7 @@ index 04daeb84a..43c0bf275
  		expect(readEndpoints(log, "license")).toEqual([
  			"repos/mattpocock/skills/license",
  		]);
-@@ -725,17 +734,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -725,17 +736,17 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  				"MIT License\n\nCopyright (c) 2027 Someone Else\n",
  			),
  		);
@@ -113,7 +120,7 @@ index 04daeb84a..43c0bf275
  		expect(readContentsEndpoints(log)).toEqual([]);
  	});
  
-@@ -745,10 +754,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -745,10 +756,6 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  			buildLicenceFailing("gh: could not resolve host"),
  		);
  		expect(r.tags).toEqual(["UPSTREAM-UNREADABLE"]);
@@ -124,18 +131,32 @@ index 04daeb84a..43c0bf275
  	});
  
  	it("reads a licence holding a ## heading of its own whole, ending its section only at the next source's heading (#2378)", () => {
-@@ -797,8 +802,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -797,8 +804,26 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  	});
  });
  
 -const stubGh = (root: string, { routes, log }: Gh) =>
 -	stubGhRoutes(root, routes, { log }).gh;
++const handlerServer = installStubServer(
++	"require(env.GH_STUB_HANDLER)(argv, out, err, exit);",
++);
 +
-+const stubGh = (root: string, gh: Gh) =>
-+	("handler" in gh
-+		? stubGhHandler(root, gh.handler)
-+		: stubGhRoutes(root, gh.routes, { log: gh.log })
++let handlers = 0;
++const stubGh = (root: string, gh: Gh) => {
++	if (!("handler" in gh))
++		return stubGhRoutes(root, gh.routes, { log: gh.log }).gh;
++	const handler = path.join(root, `gh-handler-${++handlers}.js`);
++	fs.writeFileSync(
++		handler,
++		`module.exports = (argv, out, err, exit) => {\n${gh.handler}};\n`,
++	);
++	return stubGhScript(
++		root,
++		buildServerClient(handlerServer().port, {
++			env: { GH_STUB_HANDLER: handler },
++		}),
 +	).gh;
++};
  
  function runUpstream(root: string, gh: Gh, extra: string[] = []) {
  	const r = runInProcess(
