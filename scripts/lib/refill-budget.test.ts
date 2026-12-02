@@ -30,10 +30,7 @@ const buildGateRun = (minutesAgo: number, session = "s-job42"): GateRun => ({
 });
 
 const buildLive = (over: Partial<Launch> = {}) =>
-	({
-		...buildRecord({ sessionId: "s-job42", launchedAt: LAUNCHED }),
-		...over,
-	}) as Launch;
+	buildRecord({ sessionId: "s-job42", launchedAt: LAUNCHED, ...over });
 
 const buildRootOf = (
 	gateRuns: GateRun[] | null,
