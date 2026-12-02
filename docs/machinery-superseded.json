@@ -909,12 +909,6 @@
 						"needle": "6 hours"
 					}
 				]
-			},
-			{
-				"path": "docs/data/fix-or-file-labels-2026-11-28/natural.jsonl",
-				"anchors": [
-					"{\"id\":\"s-062\","
-				]
 			}
 		]
 	},
@@ -1755,7 +1749,7 @@
 				"scanned": true
 			},
 			{
-				"needle": "~2,501",
+				"needle": "~2,501, or",
 				"scanned": true
 			},
 			{
@@ -2469,12 +2463,7 @@
 				"scanned": false
 			}
 		],
-		"allowlist": [
-			{
-				"path": "docs/data/issue-title-search-2026-09-27/titles.json",
-				"lines": []
-			}
-		]
+		"allowlist": []
 	},
 	"subagent-sonnet-saving": {
 		"needles": [
@@ -2845,14 +2834,7 @@
 				"scanned": true
 			}
 		],
-		"allowlist": [
-			{
-				"path": "docs/data/fix-or-file-labels-2026-11-28/natural.jsonl",
-				"anchors": [
-					"{\"id\":\"s-090\","
-				]
-			}
-		]
+		"allowlist": []
 	},
 	"precommit-dispatch-charge": {
 		"needles": [
