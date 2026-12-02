@@ -65,7 +65,10 @@ function spawnIn(
 }
 
 function typecheckRow(io: AfterIo): AfterResult {
-	const command = readDeclaredCommand("typecheck", { root: io.cwd });
+	const command = readDeclaredCommand("typecheck", {
+		root: io.cwd,
+		rev: io.readCommitted(),
+	});
 	if (!command) return SILENT;
 	const r = spawnIn(
 		"sh",

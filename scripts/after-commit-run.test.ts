@@ -19,6 +19,7 @@ import { QUEUE_POLL_MS } from "./lib/queue-poll.js";
 import { copyRequireClosure } from "./lib/require-closure-testkit";
 import { readStopGuardBlock, spawnStopGuard } from "./lib/stop-guard-testkit";
 import { rungMb } from "./lib/suite-ladder.js";
+import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
 const temps = registerTempCleanup();
 const ROOT = path.join(__dirname, "..");
@@ -75,6 +76,11 @@ exports.PROGRAM = () => {
 };
 `;
 
+const HELD_CHECKER = `const until = Date.now() + ${GATE_WAIT_MS};
+while (!require("node:fs").existsSync(process.env.AFTER_GATE) && Date.now() < until)
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${GATE_POLL_MS});
+`;
+
 const MOVED = 'throw new Error("the moved tree\'s code ran");\n';
 const MOVED_FILES = [
 	"scripts/check-instruction-surface.js",
@@ -95,6 +101,14 @@ function seedSelfHosted(root: string): void {
 	write("scripts/check-code-standards.js", "");
 }
 
+const writeTypecheck = (root: string, typecheck: string) => {
+	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(root, CONFIG_PATH),
+		JSON.stringify({ commands: { typecheck } }),
+	);
+};
+
 const runners: number[] = [];
 
 afterEach(() => {
@@ -109,7 +123,9 @@ function buildHookedRepo({
 	typecheck,
 	extraEnv = {},
 	selfHosted,
+	heldFaults = false,
 }: {
+	heldFaults?: boolean;
 	pluginRoot?: string;
 	selfHosted?: "committing" | "sibling" | "nested";
 	sid?: string;
@@ -122,6 +138,10 @@ function buildHookedRepo({
 	if (selfHosted === "committing" || selfHosted === "sibling") {
 		seedSelfHosted(repo.root);
 		repo.git("add", "-A");
+	}
+	if (typecheck !== undefined) {
+		writeTypecheck(repo.root, typecheck);
+		repo.git("add", CONFIG_PATH);
 	}
 	repo.git("commit", "-q", "--allow-empty", "-m", "base");
 	repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -157,15 +177,11 @@ function buildHookedRepo({
 		path.join(core, "scripts", "check-code-standards.js"),
 		standards,
 	);
-	if (typecheck !== undefined) {
-		fs.mkdirSync(path.join(repo.root, ".claude"));
-		fs.writeFileSync(
-			path.join(repo.root, ".claude", "workflow-core.json"),
-			JSON.stringify({ commands: { typecheck } }),
-		);
-	}
 	const checker = path.join(dir, "checker.js");
-	fs.writeFileSync(checker, `process.stdout.write('{"findings":[]}');\n`);
+	fs.writeFileSync(
+		checker,
+		`${heldFaults ? HELD_CHECKER : ""}process.stdout.write('{"findings":[]}');\n`,
+	);
 	const gate = path.join(dir, "gate");
 	const config = path.join(dir, "claude-home");
 	fs.mkdirSync(config);
@@ -652,6 +668,25 @@ describe("the after-commit type-check (#6226)", () => {
 			const said = await heard(repo.bash, "after-commit type-check ran RED at");
 			expect(said).toContain(RED_LINE);
 			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"runs the type-check the commit declares when the worktree's config changes mid-run (#6295)",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `echo "${RED_LINE}"; exit 1`,
+				heldFaults: true,
+			});
+
+			const r = repo.commit({ ext: "js" });
+			await repo.started(r.sha);
+			writeTypecheck(repo.root, "true");
+			repo.open();
+			await repo.finished(r.sha);
+
+			expect(fs.readFileSync(repo.redFile, "utf8")).toContain(RED_LINE);
 		},
 		ONE_RUN_MS,
 	);

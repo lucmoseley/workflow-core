@@ -161,6 +161,7 @@
 		".claude/output-styles/core-voice.md": [
 			".claude/skills/new-repo/scripts/new-repo-page.test.ts",
 			"scripts/adopter-ci.test.ts",
+			"scripts/after-commit-run.test.ts",
 			"scripts/check-citation-ceiling.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-guard-registry.test.ts",
@@ -3194,6 +3195,7 @@
 		"docs/claude-user-settings.md": [
 			".claude/skills/new-repo/scripts/new-repo-page.test.ts",
 			"scripts/adopter-ci.test.ts",
+			"scripts/after-commit-run.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/check-citation-ceiling.test.ts",
 			"scripts/check-user-settings-drift.test.ts",
