@@ -31,11 +31,19 @@ if ! jq -e 'type == "object"' <<<"$input" >/dev/null 2>&1; then
   exit 0
 fi
 
+# #6313
 on_list() {
-  local line
+  local slug=$1 line tree
+  shift
   while IFS= read -r line; do
-    [[ $line == "- $1: "* ]] && return 0
+    [[ $line == "- $slug: "* ]] && return 0
   done <<<"$list"
+  for tree; do
+    [[ -n $tree && -f $tree/docs/practice-crafts.md ]] || continue
+    while IFS= read -r line; do
+      [[ $line == "- $slug: "* ]] && return 0
+    done <"$tree/docs/practice-crafts.md"
+  done
   return 1
 }
 
@@ -167,7 +175,8 @@ readonly BODY_FLAGS='--body|--comment|-b|-c'
 readonly BODY_FILE_FLAGS='--body-file|--comment-file|-F'
 
 fault_in() {
-  local decl=$1 form rest note path root found date expiry space
+  local decl=$1 form rest note path root found date expiry space trees
+  mapfile -t trees <<<"$roots"
   [[ -n "$decl" ]] || {
     echo "no **Practice:** line"
     return
@@ -186,13 +195,13 @@ fault_in() {
       ;;
     none-fits)
       rest=${rest#[Nn]earest } rest=${rest%%[.,; ]*}
-      on_list "$rest" || echo "none-fits names \"$rest\", which is not a craft on the list"
+      on_list "$rest" "${trees[@]}" || echo "none-fits names \"$rest\", which is not a craft on the list"
       return
       ;;
   esac
   note=${rest%%[,[:space:]]*} note=${note%%+([\"\'.;)])}
   if [[ $note =~ (^|/)docs/practice/(.+)\.md$ ]]; then
-    on_list "${BASH_REMATCH[2]}" || {
+    on_list "${BASH_REMATCH[2]}" "${trees[@]}" || {
       echo "$form names $note, whose slug is not a craft on the list"
       return
     }
@@ -349,7 +358,7 @@ first_touch() {
 
 if [[ "$tool" = Write ]] && [[ $touched =~ ^(.*)/docs/practice/(.+)\.md$ ]]; then
   root=${BASH_REMATCH[1]} slug=${BASH_REMATCH[2]}
-  if ! on_list "$slug" && is_tree_root "$root"; then
+  if ! on_list "$slug" "$root" && is_tree_root "$root"; then
     first_touch
     jq -n --arg r "docs/practice/$slug.md is not a practice note: \"$slug\" is not a craft on the list in $list_file, and a note is named for its craft. Pick the task's craft from the list below and write docs/practice/<craft>.md. Where no craft fits, research into a sub-section of the nearest craft's note and file a workflow-core ticket proposing the craft. The crafts:
 $list
