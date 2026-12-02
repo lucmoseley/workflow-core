@@ -196,7 +196,7 @@ two cases only (#6205):
    raised takes that run as `Tried:`; any other enters at the native-app
    row.
 
-A file upload through a file dialog stays founder-only.
+A file upload through a dialog stays founder-only.
 
 ## What needs the founder's yes
 
