@@ -5,7 +5,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isShipped } from "./plugin-tree.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
-import { isJsTestFile } from "./test-kind.mts";
+import {
+	isGuardScript,
+	isProgramPath,
+	PROGRAM_EXT_SOURCE,
+} from "./test-kind.mts";
 
 const SCRIPTS = path.join(__dirname, "..");
 const COMMENT_LINE = /^\s*(\/\/|\*|\/\*|#)/;
@@ -29,11 +33,9 @@ describe("messages a shipped script prints", () => {
 
 	const guardFiles = fs
 		.readdirSync(SCRIPTS)
-		.filter((f) => /^guard-.*\.(js|sh)$/.test(f) && !isJsTestFile(f))
+		.filter((f) => isGuardScript(`scripts/${f}`))
 		.map((f) => path.join(SCRIPTS, f));
-	const libNames = fs
-		.readdirSync(__dirname)
-		.filter((f) => /\.(js|sh)$/.test(f));
+	const libNames = fs.readdirSync(__dirname).filter(isProgramPath);
 
 	const PrintsDoc = /__doc__(?!\.splitlines\(\)\[0\])/;
 	function docstringLines(lines: string[]) {
@@ -106,7 +108,12 @@ describe("messages a shipped script prints", () => {
 					JSON.stringify(
 						JSON.parse(fs.readFileSync(path.join(SCRIPTS, "..", f), "utf8"))
 							.hooks,
-					).match(/scripts\/[\w./-]+\.(?:js|sh|py)/g) ?? [],
+					).match(
+						new RegExp(
+							String.raw`scripts\/[\w./-]+(?:${PROGRAM_EXT_SOURCE}|\.py)`,
+							"g",
+						),
+					) ?? [],
 			),
 		),
 	];
@@ -138,7 +145,7 @@ describe("messages a shipped script prints", () => {
 		.readdirSync(SCRIPTS)
 		.filter(
 			(f) =>
-				/\.(js|sh|py)$/.test(f) &&
+				(isProgramPath(f) || f.endsWith(".py")) &&
 				fs.statSync(path.join(SCRIPTS, f)).isFile() &&
 				isShipped(path.join(SCRIPTS, ".."), `scripts/${f}`),
 		)

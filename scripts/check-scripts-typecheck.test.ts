@@ -66,7 +66,7 @@ describe("the census — which tracked files have silenced the type checker", ()
 		const { status, out } = run();
 		expect(status).toBe(0);
 		expect(out).toMatch(
-			/^OK: all 2 in-scope \.js\/\.mts file\(s\) are type-checked/m,
+			/^OK: all 2 in-scope program file\(s\) are type-checked/m,
 		);
 		expect(out).toContain("none carries `// @ts-nocheck`");
 	});
@@ -77,10 +77,10 @@ describe("the census — which tracked files have silenced the type checker", ()
 		commitAll();
 		const { status, out } = run();
 		expect(status).toBe(0);
-		expect(out).toMatch(/^WARN: 1 scripts\/ \.js\/\.mts file\(s\)/m);
+		expect(out).toMatch(/^WARN: 1 scripts\/ program file\(s\)/m);
 		expect(out).toContain("scripts/off.js");
 		expect(out).toContain(
-			"1 of 2 in-scope .js/.mts file(s) carry `// @ts-nocheck`",
+			"1 of 2 in-scope program file(s) carry `// @ts-nocheck`",
 		);
 	});
 
@@ -92,7 +92,7 @@ describe("the census — which tracked files have silenced the type checker", ()
 		expect(status).toBe(0);
 		expect(out).toContain("scripts/lib/off.mts");
 		expect(out).toContain(
-			"1 of 2 in-scope .js/.mts file(s) carry `// @ts-nocheck`",
+			"1 of 2 in-scope program file(s) carry `// @ts-nocheck`",
 		);
 	});
 

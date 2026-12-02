@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
 import GUARD_CORES from "./lib/guard-cores.json" with { type: "json" };
+import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const REPO = path.resolve(__dirname, "..");
@@ -14,7 +15,12 @@ const GUARDS = [
 	...new Set(
 		fs
 			.readFileSync(path.join(REPO, "self-plugin/hooks/hooks.json"), "utf8")
-			.match(/scripts\/guard-[a-z0-9-]+\.(?:sh|js)/g) ?? [],
+			.match(
+				new RegExp(
+					String.raw`scripts\/guard-[a-z0-9-]+${PROGRAM_EXT_SOURCE}`,
+					"g",
+				),
+			) ?? [],
 	),
 ].sort();
 

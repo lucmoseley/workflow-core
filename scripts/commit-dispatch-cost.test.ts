@@ -91,6 +91,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/exempt-markers.js",
 			"lib/file-read.js",
 			"lib/formatters.js",
+			"lib/full-gc.mts",
 			"lib/gate-subjects.js",
 			"lib/gh-binary.js",
 			"lib/gh.js",

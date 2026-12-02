@@ -228,6 +228,32 @@ describe("a capped generator, and every other command, passes (#2710)", () => {
 	});
 });
 
+describe("a function body is judged where it is defined (#6307)", () => {
+	it.each([
+		"function f { yes & }; f",
+		"function f { yes >/dev/null & }",
+		"function f() { yes & }; f",
+		"function f\n{ yes & }\nf",
+		"f() { yes & }; f",
+		"if true; then function f { yes & }; fi",
+		"{ function f { yes & }; }",
+		"while true; do function f { yes & }; done",
+		"! function f { yes & }",
+		"time function f { yes & }",
+		"f() { function g { yes & }; }",
+		"function f { function g { yes & }; }",
+	])("refuses %s", (command) => {
+		expect(refusal(command)).toContain(G);
+	});
+
+	it.each(["function f { taskset -c 0 yes >/dev/null & }", "echo function"])(
+		"passes %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+});
+
 describe("what counts as a generator", () => {
 	it.each([
 		["yes | tee f", G],

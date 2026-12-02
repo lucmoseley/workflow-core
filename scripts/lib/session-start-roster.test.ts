@@ -12,6 +12,7 @@ import {
 import { WIRED_SCRIPT_RE } from "./rule-emission.js";
 import { useScratchCore } from "./scratch-core-testkit";
 import { readSessionStartRoster } from "./session-start-roster.js";
+import { isNodePath } from "./test-kind.mts";
 
 let dir = "";
 
@@ -281,7 +282,7 @@ describe("agreement with scripts/lib/hook-wiring-testkit.ts", () => {
 			.filter(persisting)
 			.flatMap((line) => [...line.matchAll(WIRED_SCRIPT_RE)])
 			.map((m) => m[1] as string)
-			.filter((rel) => rel.startsWith("scripts/") && /\.(?:js|mts)$/.test(rel))
+			.filter((rel) => rel.startsWith("scripts/") && isNodePath(rel))
 			.filter((rel) => !rel.slice("scripts/".length).includes("/"))
 			.map((rel) => path.basename(rel, path.extname(rel)));
 

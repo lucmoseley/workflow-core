@@ -1,15 +1,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const v8 = require("node:v8");
-const vm = require("node:vm");
 const { getPoolFiles } = require("./always-loaded-pool.js");
 const { checkInProcess } = require("./check.js");
+const { fullGc } = require("./full-gc.mts");
 const { spawnGitSync } = require("./git.js");
 const { MODULES, moduleReader } = require("./workflow-core-config.js");
 const { fromCoreRoot } = require("./precommit-gates.js");
-
-v8.setFlagsFromString("--expose-gc");
-const collect = vm.runInNewContext("gc");
 
 /** @param {import("./precommit-gates.js").PrecommitGate} row */
 function load(row) {
@@ -18,14 +14,14 @@ function load(row) {
 		const { PROGRAM } = require(script);
 		if (!PROGRAM) throw new Error(`${row.script} exports no PROGRAM.`);
 		return () => {
-			collect();
+			fullGc();
 			return PROGRAM({ cwd: process.cwd(), env: process.env });
 		};
 	}
 	const { SPEC } = require(script);
 	if (!SPEC) throw new Error(`${row.script} exports no SPEC.`);
 	return () => {
-		collect();
+		fullGc();
 		return checkInProcess(SPEC, row.args, {
 			script,
 			sides: row.side ? "spawn" : "in-process",

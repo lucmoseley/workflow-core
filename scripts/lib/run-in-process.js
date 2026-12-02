@@ -42,9 +42,12 @@
  *      module before each call, so module-level state (a memoised read, a lazy
  *      singleton) starts empty. node_modules is left cached — that is where
  *      the time saved lives. Each purge also starts a new generation, under
- *      which repo ES modules load afresh; each call's ES modules stay in
- *      memory until the test process ends, and their `import.meta.url` and
- *      stack frames carry `?wfc-gen=<n>`.
+ *      which repo ES modules load afresh. Each call's ES modules, and Node's
+ *      record of each CommonJS module one imported, stay in memory until the
+ *      test process ends; the ES modules' `import.meta.url` and stack frames
+ *      carry `?wfc-gen=<n>`. Once such copies exist and the
+ *      heap, after a full GC, is above HEAP_BOUND_FRACTION of its limit, the
+ *      next call is refused: split the test file.
  *      An ES module entry cannot be re-run, so it is refused: spawn it.
  *   2. A CLEAN PROCESS. Everything patched here is global for the duration, so
  *      the call must be the only thing running: no `describe.concurrent`, no
@@ -89,8 +92,10 @@ const Module = require("node:module");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { Writable } = require("node:stream");
+const v8 = require("node:v8");
 const { TEST_TIMEOUT_MS } = require("./test-ceiling");
 const { caught } = require("./caught.js");
+const { fullGc } = require("./full-gc.mts");
 const { replaceEnv, takeWrites, toText } = require("./process-globals.js");
 
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
@@ -185,7 +190,14 @@ function generationUrl(url, gen) {
 	return tagged.href;
 }
 
-/** @typedef {{ n: number, active: boolean }} Generation */
+/** @typedef {{ n: number, active: boolean, lastEsmGeneration: number, esmCalls: number }} Generation */
+
+/** @param {Generation} counter */
+function markEsm(counter) {
+	if (counter.lastEsmGeneration === counter.n) return;
+	counter.lastEsmGeneration = counter.n;
+	counter.esmCalls += 1;
+}
 
 /**
  * @param {string} url
@@ -197,7 +209,9 @@ function importUrl(url, parentURL, counter) {
 	if (!parentURL || !isRepoFile(parentURL)) return null;
 	const gen =
 		generationOf(parentURL) ?? (counter.active ? String(counter.n) : null);
-	return gen === null ? null : generationUrl(url, gen);
+	if (gen === null) return null;
+	markEsm(counter);
+	return generationUrl(url, gen);
 }
 
 /** @param {Generation} counter */
@@ -211,6 +225,7 @@ function wrapJsLoader(counter) {
 		if (!counter.active || !ESM_EXT.test(filename) || !isRepoFilename(filename))
 			return loadJs(mod, filename);
 		const wrapper = `${filename}${GEN_TAG}${counter.n}`;
+		markEsm(counter);
 		mod.exports = mod.require(wrapper);
 		delete require.cache[wrapper];
 		mod.children = mod.children.filter((child) => child.id !== wrapper);
@@ -223,7 +238,7 @@ function installGenerationHooks() {
 	// #6269
 	if (found) return found;
 	/** @type {Generation} */
-	const counter = { n: 0, active: false };
+	const counter = { n: 0, active: false, lastEsmGeneration: 0, esmCalls: 0 };
 	Reflect.set(globalThis, GENERATION, counter);
 	wrapJsLoader(counter);
 	Module.registerHooks({
@@ -266,10 +281,37 @@ function endGeneration() {
 	esmGeneration.active = false;
 }
 
+// guess, #6277
+const HEAP_BOUND_FRACTION = 0.5;
+
+const MB = 1024 * 1024;
+
+function refuseHeapPastBound() {
+	if (esmGeneration.esmCalls === 0) return;
+	const heap = v8.getHeapStatistics();
+	const bound = heap.heap_size_limit * HEAP_BOUND_FRACTION;
+	if (heap.used_heap_size <= bound) return;
+	fullGc();
+	const used = v8.getHeapStatistics().used_heap_size;
+	if (used <= bound) return;
+	throw new Error(
+		`runInProcess: the heap holds ${Math.round(used / MB)} MB after a full ` +
+			`GC, over its ${Math.round(bound / MB)} MB bound, after ` +
+			`${esmGeneration.esmCalls} calls that loaded repo ES modules afresh. ` +
+			"Node never frees an ES module, nor its record of a CommonJS " +
+			"module one imported, so each such call's copies stay until the " +
+			"process ends and are the likely holder. Split this test file: " +
+			"each file runs in its own worker.",
+	);
+}
+
 function purgeCallerModules() {
 	for (const key of Object.keys(require.cache)) {
-		if (key === __filename) continue;
-		if (isRepoFilename(key)) delete require.cache[key];
+		if (key === __filename || !isRepoFilename(key)) continue;
+		const mod = require.cache[key];
+		delete require.cache[key];
+		// #6277
+		if (mod) mod.children = [];
 	}
 	startGeneration();
 }
@@ -636,6 +678,7 @@ function beginCall(script, args, options) {
 	try {
 		mutatePatches(snapshot, { script, args, options }, state);
 		purgeCallerModules();
+		refuseHeapPastBound();
 		const entry = buildEntry(script);
 		require.cache[script] = entry;
 		return {

@@ -119,7 +119,7 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-guard-registry.js": String.raw`^(docs/|\.claude/|scripts/|\.husky/|self-plugin/|AGENTS\.md$|CLAUDE\.md$)`,
 	"scripts/check-guard-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(ts|sh)$`,
 	"scripts/check-jsdoc-any.mts": String.raw`\.js$`,
-	"scripts/check-host-root-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(js|sh)$`,
+	"scripts/check-host-root-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*(\.(js|cjs|cts|mjs|mts)|\.sh)$`,
 	"scripts/check-git-fixture-identity.js": "^scripts/.*$JS_TEST_ERE",
 	"scripts/check-test-env-writes.js": String.raw`$JS_TEST_ERE|^scripts/.*\.ts$`,
 	"scripts/check-ts-module-loads.mts": String.raw`\.ts$`,

@@ -4,14 +4,17 @@ const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { execGit } = require("./lib/git.js");
+const { NODE_EXT_SOURCE } = require("./lib/test-kind.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 
 /** @typedef {{ path: string, lines: number }} Silenced */
 
 const IN_SCOPE = [
-	/^scripts\/.+\.(?:js|mts)$/,
-	/^\.claude\/skills\/[^/]+\/scripts\/[^/]+\.(?:js|mts)$/,
+	new RegExp(String.raw`^scripts\/.+${NODE_EXT_SOURCE}$`),
+	new RegExp(
+		String.raw`^\.claude\/skills\/[^/]+\/scripts\/[^/]+${NODE_EXT_SOURCE}$`,
+	),
 ];
 
 const isInScope = (/** @type {string} */ p) =>
@@ -119,14 +122,14 @@ runCheck({
 
 		if (silenced.length === 0)
 			return {
-				okLine: `all ${paths.length} in-scope .js/.mts file(s) are type-checked; none carries \`// @ts-nocheck\`.`,
-				noun: "scripts/ .js/.mts file(s) that have silenced the type checker",
+				okLine: `all ${paths.length} in-scope program file(s) are type-checked; none carries \`// @ts-nocheck\`.`,
+				noun: "scripts/ program file(s) that have silenced the type checker",
 				count: 0,
 				data: { total: paths.length, silenced: [] },
 			};
 
 		ctx.say(
-			`${silenced.length} of ${paths.length} in-scope .js/.mts file(s) carry ` +
+			`${silenced.length} of ${paths.length} in-scope program file(s) carry ` +
 				"`// @ts-nocheck`, so tsc reads nothing in them:",
 		);
 		for (const s of silenced)
@@ -137,8 +140,8 @@ runCheck({
 		warnSilenced(ctx, silenced);
 
 		return {
-			okLine: `all ${paths.length} in-scope .js/.mts file(s) are type-checked; none carries \`// @ts-nocheck\`.`,
-			noun: "scripts/ .js/.mts file(s) that have silenced the type checker",
+			okLine: `all ${paths.length} in-scope program file(s) are type-checked; none carries \`// @ts-nocheck\`.`,
+			noun: "scripts/ program file(s) that have silenced the type checker",
 			count: silenced.length,
 			data: { total: paths.length, silenced },
 		};
