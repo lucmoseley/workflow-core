@@ -30,6 +30,7 @@ const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
+	isStrings,
 	stringMembers,
 	stringRecord,
 } = require("./lib/json-shape.mts");
@@ -827,9 +828,7 @@ function isRowTable(v) {
 	const isPlain = (/** @type {unknown} */ o) =>
 		typeof o === "object" && o !== null && !Array.isArray(o);
 	const isField = (/** @type {string} */ k, /** @type {unknown} */ f) =>
-		k === IF_KEY
-			? Array.isArray(f) && f.every((c) => typeof c === "string")
-			: typeof f === "string";
+		k === IF_KEY ? isStrings(f) : typeof f === "string";
 	return (
 		isPlain(v) &&
 		Object.values(/** @type {object} */ (v)).every(

@@ -5,13 +5,25 @@ const SPACE = " \t\n\v\f\r";
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
-/** @param {string} s */
-const isWordStart = (s) => s === "" || `${SPACE};&|()`.includes(s.slice(-1));
-
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
 		if (chars.includes(text.charAt(j))) return j;
+	return -1;
+}
+
+/** @param {string} text @param {number} from */
+function commentEnd(text, from) {
+	for (let j = from; j < text.length; j++) {
+		const c = text.charAt(j);
+		if (c === "`" || c === "\n") return j;
+		if (c === "\\") {
+			const d = text.charAt(j + 1);
+			if (d === "`") return j;
+			if (d === "\n") return j + 1;
+			j++;
+		}
+	}
 	return -1;
 }
 
@@ -69,6 +81,7 @@ class Lexer {
 	prefix = "";
 	escaped = false;
 	inComment = false;
+	inBackticks = false;
 	heredocLine = "";
 	/** @type {number[]} */
 	depth = [];
@@ -90,6 +103,7 @@ class Lexer {
 			prefix,
 			escaped,
 			inComment,
+			inBackticks,
 			heredocLine,
 		} = this;
 		return {
@@ -100,6 +114,7 @@ class Lexer {
 			prefix,
 			escaped,
 			inComment,
+			inBackticks,
 			heredocLine,
 			depth: [...this.depth],
 			term: [...this.term],
@@ -191,14 +206,9 @@ class Lexer {
 
 	/** @param {string} text @param {number} from */
 	lexTop(text, from) {
-		let i = from;
-		if (this.inComment) {
-			const nl = text.indexOf("\n", i);
-			if (nl < 0) return -1;
-			i = nl;
-			this.inComment = false;
-		}
-		const j = indexOfAny(text, `'"\\#({${MARK_BYTES}`, i);
+		const i = this.inComment ? this.skipComment(text, from) : from;
+		if (i < 0) return -1;
+		const j = indexOfAny(text, `'"\\#({\`${MARK_BYTES}`, i);
 		if (j < 0) {
 			this.out += text.slice(i);
 			return -1;
@@ -206,8 +216,11 @@ class Lexer {
 		const p = text.slice(i, j);
 		const c = text.charAt(j);
 		this.out += p;
-		if (c === "#") {
-			if (isWordStart(this.out)) this.inComment = true;
+		if (c === "`") {
+			this.inBackticks = !this.inBackticks;
+			this.out += c;
+		} else if (c === "#") {
+			if (this.isAtWordStart()) this.inComment = true;
 			else this.out += "#";
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexParen(text, j);
@@ -215,6 +228,22 @@ class Lexer {
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
+	}
+
+	/** @param {string} text @param {number} from */
+	skipComment(text, from) {
+		const end = this.inBackticks
+			? commentEnd(text, from)
+			: text.indexOf("\n", from);
+		if (end >= 0) this.inComment = false;
+		return end;
+	}
+
+	isAtWordStart() {
+		const last = this.out.slice(-1);
+		if (last === "" || `${SPACE};&|()`.includes(last)) return true;
+		if (!this.inBackticks || !this.out.endsWith("`")) return false;
+		return endRun(this.out.slice(0, -1), "\\").length % 2 === 0;
 	}
 
 	isDollarOpen() {
@@ -240,7 +269,7 @@ class Lexer {
 		const head = this.out.slice(0, -1);
 		const dollar = this.isDollarOpen();
 		const end =
-			text.charAt(j + 1) === "(" && (dollar || isWordStart(this.out))
+			text.charAt(j + 1) === "(" && (dollar || this.isAtWordStart())
 				? arithmeticEnd(text, j)
 				: -1;
 		if (end < 0) {

@@ -2,6 +2,7 @@ const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
 const { isNode, pairValue, repoPath } = require("./read-audit-paths.js");
 const { orFallback } = require("./caught.js");
+const { isStrings } = require("./json-shape.mts");
 
 const GUARD = path.join(__dirname, "host-git-guard", "git");
 
@@ -146,7 +147,7 @@ function isProvenance(value) {
 	const v = /** @type {Record<string, unknown>} */ (value);
 	if (!FLAGS.every((f) => typeof v[f] === "boolean")) return false;
 	const { steered } = v;
-	return Array.isArray(steered) && steered.every((s) => typeof s === "string");
+	return isStrings(steered);
 }
 
 module.exports = { buildVerdictOf, GUARD, isProvenance };
