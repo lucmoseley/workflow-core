@@ -5,7 +5,6 @@
  */
 
 const NOTICE_DIR = "after-commit";
-const LEDGER_DIR = "after-commit-runs";
 
 /**
  * @param {RedTry} red
@@ -33,7 +32,6 @@ function decide(_command, ctx) {
 
 module.exports = {
 	NOTICE_DIR,
-	LEDGER_DIR,
 	field: "command",
 	noun: "after-commit report",
 	decide,

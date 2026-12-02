@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	noteClaimed,
+	noted,
 	notePid,
 	noteRan,
 	noteReported,
@@ -133,5 +134,22 @@ describe("the after-commit run ledger (#6271)", () => {
 			text: expect.stringContaining("— replaced."),
 		});
 		expect(takeLeftover(file, "replaced")).toBeNull();
+	});
+
+	it("logs a ledger write that fails instead of swallowing it (#6219)", () => {
+		const file = open();
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		const said: string[] = [];
+
+		noted(
+			(what) => said.push(what),
+			"report",
+			() => noteReported(file),
+		);
+
+		expect(said).toEqual([
+			expect.stringMatching(/^the ledger's report went unwritten: /),
+		]);
 	});
 });

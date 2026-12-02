@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { LEDGER_DIR } from "./after-commit-notice.js";
 import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
-import { markersDir } from "./marker-root.js";
+import { AFTER_COMMIT_LEDGER_DIR, markersDir } from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
@@ -47,7 +46,7 @@ interface Ledger {
 }
 
 const ledgerDir = (canonical: string): string =>
-	path.join(markersDir(canonical), LEDGER_DIR);
+	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
 
 export function openLedger(
 	cwd: string,
@@ -108,6 +107,18 @@ export const noteReported = (file: string): void =>
 
 export const noteRan = (file: string, id: string): void =>
 	appendExisting(file, `${TAG.ran}${id}`);
+
+export function noted(
+	log: (what: string) => void,
+	what: string,
+	act: () => void,
+): void {
+	try {
+		act();
+	} catch (e) {
+		log(`the ledger's ${what} went unwritten: ${caught(e).message}`);
+	}
+}
 
 export const dropLedger = (file: string): void =>
 	ignoreFailure(() => fs.rmSync(file, { force: true }));

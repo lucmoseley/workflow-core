@@ -878,21 +878,25 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 	});
 
 	it.each([
-		["notice", "after-commit"],
-		["run ledger", "after-commit-runs"],
+		["notice", "after-commit", ".000001-1-1"],
+		[
+			"run ledger",
+			"after-commit-runs",
+			".7f3c2a1e-0b4d-4e8a-9c61-2d5f8e0a1b3c",
+		],
 	])(
 		"sweeps a dead session's aged after-commit %s and spares a live one's (#6219)",
-		(_kind, dir) => {
-			const notice = (sessionId: string) => {
-				const full = path.join(markersDir(), dir, `${sessionId}.000001-1-1`);
+		(_kind, dir, suffix) => {
+			const aged = (sessionId: string) => {
+				const full = path.join(markersDir(), dir, `${sessionId}${suffix}`);
 				fs.mkdirSync(path.dirname(full), { recursive: true });
-				fs.writeFileSync(full, "a notice");
+				fs.writeFileSync(full, "");
 				const when = new Date(Date.now() - 25 * 60 * 60 * 1000);
 				fs.utimesSync(full, when, when);
 				return full;
 			};
-			const dead = notice("ghost");
-			const spared = notice("nextdoor");
+			const dead = aged("ghost");
+			const spared = aged("nextdoor");
 			liveNextDoor("nextdoor");
 
 			markers.pruneMarkers();

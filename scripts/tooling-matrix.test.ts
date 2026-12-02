@@ -9,7 +9,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { rowsNamed } from "./lib/after-commit-rows.mts";
 import { copyBiomeConfig } from "./lib/biome-config-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	GATES,
 	PROFILE_GATES as PRECOMMIT_GATES,
