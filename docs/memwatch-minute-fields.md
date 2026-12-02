@@ -2,7 +2,7 @@
 
 Each field of the JSON line `~/memwatch.sh` appends to `~/memwatch-minute.jsonl` once a minute. The rules for reading it are in `docs/environment.md` §4; a `§` reference here is to that file.
 
-A field marked **delta** counts since the previous line, and is null on the first line after a start or where its counter went backwards.
+A field marked **delta** counts since the previous line, and is null on the first line after a start, where its counter went backwards, and, for the CPU fields, where the CPU total did not advance.
 
 | Field | What it holds |
 |---|---|
@@ -28,8 +28,8 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `win_avail_mb` | Windows' available memory (#3246) |
 | `win_commit_pct` | Windows' commit charge, of its commit limit |
 | `win_idle_s` | Seconds since the last keyboard or mouse input to Windows (`GetLastInputInfo`, for §6 *The away-only load*); null where that call fails, the other Windows fields standing |
-| `win_pages_in` | Pages read in for hard faults, since the previous Windows reading, on one line only; null where that reading is over 120 s old |
-| `win_pages_out` | Pages written out to free memory, since the previous Windows reading, on one line only; null where that reading is over 120 s old |
+| `win_pages_in` | Pages read in for hard faults, since the previous Windows reading, on one line only; null where that reading is over 120 s old or a counter went backwards |
+| `win_pages_out` | Pages written out to free memory, since the previous Windows reading, on one line only; null where that reading is over 120 s old or a counter went backwards |
 | `win_age_s` | Age of the Windows reading the line took |
 | `procs`, `node`, `vitest`, `lander` | Processes running at that instant: all, node, vitest, and `scripts/queue-lander.js` |
 | `guards` | Nodes running `scripts/guard-*.js` at that instant |
