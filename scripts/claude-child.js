@@ -24,10 +24,10 @@ const {
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
-} = require("./lib/desktop-child.js");
-const { startExecutor } = require("./lib/desktop-executor.js");
-const { createHelper } = require("./lib/desktop-helper.js");
-const { serveHelper } = require("./lib/desktop-server.js");
+} = require("./lib/desktop-child.mts");
+const { startExecutor } = require("./lib/desktop-executor.mts");
+const { createHelper } = require("./lib/desktop-helper.mts");
+const { serveHelper } = require("./lib/desktop-server.mts");
 const { spawnGitSync } = require("./lib/git.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { toWin } = require("./lib/windows-host.js");
@@ -43,7 +43,10 @@ const {
 	listHeld,
 	sweep,
 } = require("./lib/chrome-close.js");
-const { wakeChromeProfile } = require("./lib/chrome-profile.js");
+const {
+	readChromeProfiles,
+	wakeChromeProfile,
+} = require("./lib/chrome-profile.js");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseOrExit } = require("./lib/cli-args.js");
@@ -127,10 +130,9 @@ function promptOrFail(given) {
 
 /**
  * @param {string} name
- * @param {{keep?: boolean}} [opts]
  * @returns {string}
  */
-function emptyDir(name, { keep = false } = {}) {
+function readyDir(name) {
 	let dir = os.tmpdir();
 	try {
 		const { username, uid } = os.userInfo();
@@ -139,12 +141,27 @@ function emptyDir(name, { keep = false } = {}) {
 		const stat = fs.lstatSync(dir);
 		if (!stat.isDirectory() || stat.uid !== uid)
 			throw new Error("it is not this user's own directory");
-		if (!keep)
-			for (const entry of fs.readdirSync(dir))
-				fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
 	} catch (e) {
 		throw new Error(
 			`the child's working directory ${dir} could not be made ready (${caught(e).message}).`,
+			{ cause: e },
+		);
+	}
+	return dir;
+}
+
+/**
+ * @param {string} name
+ * @returns {string}
+ */
+function emptyDir(name) {
+	const dir = readyDir(name);
+	try {
+		for (const entry of fs.readdirSync(dir))
+			fs.rmSync(path.join(dir, entry), { recursive: true, force: true });
+	} catch (e) {
+		throw new Error(
+			`the child's working directory ${dir} could not be emptied (${caught(e).message}).`,
 			{ cause: e },
 		);
 	}
@@ -488,8 +505,20 @@ async function launchChrome(seat, flags) {
 function profileOrFail(given) {
 	if (given === undefined) return null;
 	if (typeof given !== "string" || !/^[A-Za-z0-9 ]+$/.test(given))
-		fail(
+		return fail(
 			"--browser-profile is a Chrome profile directory, such as 'Profile 3'.",
+			2,
+		);
+	const usersDir = process.env.BROWSER_GUARD_WINDOWS_USERS || "/mnt/c/Users";
+	const read = readChromeProfiles(usersDir);
+	if ("why" in read)
+		return fail(
+			`--browser-profile cannot be checked: ${read.why}, so no profile is known to be Chrome's.`,
+			2,
+		);
+	if (!Object.hasOwn(read.profiles, given))
+		return fail(
+			`--browser-profile '${given}' is not a profile in Chrome's Local State; its profiles are ${Object.keys(read.profiles).join(", ") || "none"}.`,
 			2,
 		);
 	return given;
@@ -507,14 +536,14 @@ function desktopRunDir(runId) {
 		}).status === 0;
 	const dir = ignored
 		? path.join(scratch, "desktop", runId)
-		: path.join(emptyDir("desktop", { keep: true }), runId);
+		: path.join(readyDir("desktop"), runId);
 	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 	return dir;
 }
 
 /** @param {string} runId */
 const desktopSocket = (runId) =>
-	path.join(emptyDir("desktop-sock", { keep: true }), `${runId}.sock`);
+	path.join(readyDir("desktop-sock"), `${runId}.sock`);
 
 /**
  * @param {string} seat
@@ -528,7 +557,7 @@ async function launchDesktop(seat, flags) {
 	const runDir = desktopRunDir(runId);
 	const launch = seatLaunch(seat, runDir);
 	if (typeof launch === "string") return fail(launch, 2);
-	const helperPath = path.join(__dirname, "desktop-helper.js");
+	const helperPath = path.join(__dirname, "desktop-helper.mts");
 	const { maxTurns: turns, limitMs } = desktopLimits(screens);
 	const sessionId = crypto.randomUUID();
 	/** @type {string[]} */
@@ -547,7 +576,7 @@ async function launchDesktop(seat, flags) {
 		refusedHelper: false,
 	};
 	let printed = false;
-	/** @param {Partial<import("./lib/desktop-child.js").DesktopEnd>} over */
+	/** @param {Partial<import("./lib/desktop-child.mts").DesktopEnd>} over */
 	const print = async (over) => {
 		if (printed) return;
 		printed = true;

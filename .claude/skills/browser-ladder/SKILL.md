@@ -165,7 +165,7 @@ tab rule under §Safety.
 
 Desktop acts run in a child holding only the desktop helper. You may start,
 wait for and focus apps yourself with the helper's direct verbs
-(`node scripts/desktop-helper.js` lists them); reading or acting on a screen
+(`node scripts/desktop-helper.mts` lists them); reading or acting on a screen
 is the child's. Brief it in numbered steps naming the typed fields to report,
 then run, as one bare command:
 
@@ -177,13 +177,13 @@ node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
 - **Read its stdout alone**: one JSON line. Its `result` holds the brief's
   fields plus `stopReason` (`done`, `repeat_screen`, `failed_twice`,
   `refused_tier`, `refused_helper`), `stepsDone` (last step done) and
-  `screenshot`, passed on unread. Name each window in `windowsLeftOpen` in
+  `screenshot`, passed on unread. Name each `windowsLeftOpen` window in
   your report.
 - **At most 6 screens per child**, 10 turns a screen plus 5.
 - **Continuation:** a fresh child whose brief starts at `stepsDone + 1` only
-  after `error_max_turns` with `stepsDone` higher than the run before. A run
+  after `error_max_turns` with `stepsDone` above the run before's. A run
   with no progress, or one stopped on `repeat_screen` or `failed_twice`, goes
-  into the `Tried:` list and climbs to the founder.
+  under `Tried:` and climbs to the founder.
 
 **A browser window through the desktop child** (`--browser-profile`), in
 two cases only (#6205):
@@ -204,7 +204,7 @@ A file upload through a dialog stays founder-only.
 |---|---|---|
 | Standing yes | Read a signed-in dashboard or console; read a public page; change a reversible setting only the founder sees, such as a console toggle | Act, then report on the ticket |
 | Founder sends | Anything a person outside reads (#1077 Q2 (A)): an email, a LinkedIn message or connection note, a contact or support-desk form, a partner or affiliate application, a government registration, a public profile edit. A push to `main` publishing the website is not one | You draft; he sends, under the send hand-over |
-| Founder only | (#1077 Q1 (A)) Pay, buy or subscribe; sign or accept terms; delete; install an app; accept an invite; grant access; OAuth Authorize; a CAPTCHA guarding an act he is taking; card entry; a one-time code; phone verification; signing a site in for the first time; uploading a local file; an act the auto-mode classifier refused, with the refused call and a narrower one under `Tried:`; a phone call, an in-person act, or an act in a phone app | He does it by hand (`rule:founder-handover`) |
+| Founder only | (#1077 Q1 (A)) Pay, buy or subscribe; sign or accept terms; delete; install or uninstall an app; accept an invite; grant access; OAuth Authorize; a CAPTCHA guarding an act he is taking; card entry; a one-time code; phone verification; signing a site in for the first time; uploading a local file; an act the auto-mode classifier refused, with the refused call and a narrower one under `Tried:`; a phone call, an in-person act, or an act in a phone app | He does it by hand (`rule:founder-handover`) |
 
 An act that fits two tiers takes the stricter. Desktop acts take the same
 tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds

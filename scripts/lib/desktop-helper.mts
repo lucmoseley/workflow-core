@@ -1,19 +1,24 @@
-const path = require("node:path");
-const {
-	MIN_IDLE_MS,
-	PATTERNS,
-	STATE_CAPS,
-	TREE_CAPS,
+import path from "node:path";
+import type { Executor } from "./desktop-executor.mts";
+import {
 	createStateStore,
 	dHash,
+	type InputKind,
 	isSparse,
+	MIN_IDLE_MS,
+	PATTERNS,
 	parseKey,
 	refusal,
+	type ScreenState,
+	STATE_CAPS,
+	TREE_CAPS,
+	type TreeElement,
 	treeKey,
-} = require("./desktop-rules.js");
+	type WindowFacts,
+} from "./desktop-rules.mts";
 
-const DIRECT_VERBS = new Set(["apps", "launch", "wait", "focus", "browser"]);
-const CHILD_VERBS = new Set([
+const DIRECT_VERBS = ["apps", "launch", "wait", "focus", "browser"];
+export const CHILD_VERBS = new Set([
 	"tree",
 	"act",
 	"click",
@@ -21,62 +26,93 @@ const CHILD_VERBS = new Set([
 	"key",
 	"screenshot",
 ]);
+export const VERBS = [...DIRECT_VERBS, ...CHILD_VERBS];
+// guess: a cold app start on a busy machine, #6308
 const WAIT_DEFAULT_MS = 15_000;
+// guess: four cold starts; a child waiting longer has lost the window, #6308
 const WAIT_CEILING_MS = 60_000;
+// guess: a window list measured 12–35 ms, so four a second stays cheap, #6308
 const WAIT_POLL_MS = 250;
 // guess: a long form field, #6308
 const TYPE_CEILING = 2000;
+// guess: half size still reads every control's label, at a quarter of the bytes, #6308
+const SCREENSHOT_SCALE = 0.5;
 const CHROME_EXE = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const FOUNDER_ACTIVE_WHY = `the founder's own input is under ${MIN_IDLE_MS / 1000} s old; wait, then try once more`;
 
-/**
- * @typedef {import("./desktop-executor.js").Executor} Executor
- * @typedef {{hwnd: number, pid?: number, process: string, className: string, aumid: string}} Window
- * @typedef {Record<string, unknown>} Args
- * @typedef {{ok: boolean, verb: string} & Record<string, unknown>} Result
- * @typedef {import("./desktop-rules.js").TreeElement & {path: string}} Element
- * @typedef {import("./desktop-rules.js").WindowFacts & {
- *   awareness?: string, windows?: Window[], appIds?: string[],
- *   elements?: Element[], truncated?: boolean, gray?: number[],
- *   width?: number, height?: number,
- *   savedWidth?: number, savedHeight?: number, focused?: boolean,
- *   why?: string, done?: number, stopped?: string | null, restored?: boolean,
- *   centre?: number[] | null, offscreen?: boolean}} ExecReply
- */
+export interface Window {
+	hwnd: number;
+	pid?: number;
+	process: string;
+	className: string;
+	aumid: string;
+}
+type Args = Record<string, unknown>;
+type Result = { ok: boolean; verb: string } & Record<string, unknown>;
+export type Element = TreeElement & {
+	path: string;
+	rect?: unknown;
+	className?: string;
+};
+export type ExecReply = WindowFacts & {
+	awareness?: string;
+	windows?: Window[];
+	appIds?: string[];
+	elements?: Element[];
+	truncated?: boolean;
+	gray?: number[];
+	width?: number;
+	height?: number;
+	savedWidth?: number;
+	savedHeight?: number;
+	focused?: boolean;
+	why?: string;
+	done?: number;
+	stopped?: string | null;
+	restored?: boolean;
+	tick?: number | null;
+	centre?: number[] | null;
+	offscreen?: boolean;
+};
+interface OpenedWindow {
+	hwnd: number;
+	process: string;
+}
+interface Launch {
+	before: Set<number>;
+	match: (w: Window) => boolean;
+}
 
-/** @param {unknown} v */
-const isText = (v) => typeof v === "string" && v !== "";
+const isText = (v: unknown) => typeof v === "string" && v !== "";
 
-/**
- * @param {{executor: Executor, runDir?: string | null,
- *   browserProfile?: string | null, toWin?: (p: string) => string,
- *   sleep?: (ms: number) => Promise<void>, now?: () => number}} opts
- */
-function createHelper({
+export function createHelper({
 	executor,
 	runDir = null,
 	browserProfile = null,
 	toWin = (p) => p,
 	sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 	now = Date.now,
+}: {
+	executor: Executor;
+	runDir?: string | null;
+	browserProfile?: string | null;
+	toWin?: (p: string) => string;
+	sleep?: (ms: number) => Promise<void>;
+	now?: () => number;
 }) {
 	const store = createStateStore();
-	/** @type {Map<number, {hwnd: number, process: string}>} */
-	const opened = new Map();
-	/** @type {{before: Set<number>} | null} */
-	let launched = null;
-	/** @type {string | null} */
-	let lastScreenshot = null;
+	const opened = new Map<number, OpenedWindow>();
+	const launches: Launch[] = [];
+	let lastScreenshot: string | null = null;
 	let shots = 0;
 	let refusedHelper = false;
-	/** @type {Promise<string | null> | null} */
-	let started = null;
+	let ownTick: number | null = null;
+	let started: Promise<string | null> | null = null;
 
-	/** @param {Record<string, unknown>} request */
-	async function call(request) {
+	async function call(request: Record<string, unknown>): Promise<ExecReply> {
 		const reply = await executor.call(request);
-		if (!reply.ok)
-			throw new Error(/** @type {{error: string}} */ (reply).error);
-		return /** @type {ExecReply} */ (reply);
+		if (!reply.ok) throw new Error(reply.error);
+		return reply as ExecReply;
 	}
 
 	function start() {
@@ -85,42 +121,52 @@ function createHelper({
 				r.awareness === "per-monitor-v2"
 					? null
 					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused, since a click could land off its control`,
-			(e) => `the DPI awareness could not be set (${e.message})`,
+			(e: Error) => `the DPI awareness could not be set (${e.message})`,
 		);
 		return started;
 	}
 
-	/** @returns {Promise<Window[]>} */
-	const windows = async () => (await call({ op: "windows" })).windows ?? [];
+	const readWindows = async (): Promise<Window[]> =>
+		(await call({ op: "windows" })).windows ?? [];
 
-	/** @param {unknown} hwnd */
-	async function windowOf(hwnd) {
+	async function readWindow(hwnd: unknown): Promise<Window | null> {
 		if (typeof hwnd !== "number" || !Number.isSafeInteger(hwnd) || hwnd <= 0)
 			return null;
-		return (await windows()).find((w) => w.hwnd === hwnd) ?? null;
+		return (await readWindows()).find((w) => w.hwnd === hwnd) ?? null;
 	}
 
-	/** @param {number} hwnd */
-	async function screenState(hwnd) {
+	async function readScreenState(hwnd: number): Promise<ScreenState> {
 		const elements =
 			(await call({ op: "tree", hwnd, ...STATE_CAPS })).elements ?? [];
-		if (!isSparse(elements))
-			return /** @type {const} */ ({ kind: "tree", key: treeKey(elements) });
-		const shot = await call({ op: "capture", hwnd, scale: 0.5 });
-		return /** @type {const} */ ({
-			kind: "dhash",
-			hash: dHash(shot.gray ?? []),
+		if (!isSparse(elements)) return { kind: "tree", key: treeKey(elements) };
+		const shot = await call({ op: "capture", hwnd, scale: SCREENSHOT_SCALE });
+		return { kind: "dhash", hash: dHash(shot.gray ?? []) };
+	}
+
+	const noteTick = (r: ExecReply) => {
+		if (typeof r.tick === "number") ownTick = r.tick;
+	};
+
+	async function noteLaunch(match: (w: Window) => boolean) {
+		launches.push({
+			before: new Set((await readWindows()).map((w) => w.hwnd)),
+			match,
 		});
 	}
 
-	/**
-	 * @param {string} verb
-	 * @param {Window} win
-	 * @param {"act" | "click" | "keys"} kind
-	 * @param {string} [elementPath]
-	 * @returns {Promise<{refused: Result} | {facts: ExecReply}>}
-	 */
-	async function gate(verb, win, kind, elementPath) {
+	const repeatRefusal = (verb: string): Result => ({
+		ok: false,
+		verb,
+		refused: "repeat_screen",
+		why: "this screen has come back twice; the helper takes no more input this run",
+	});
+
+	async function gate(
+		verb: string,
+		win: Window,
+		kind: InputKind,
+		elementPath?: string,
+	): Promise<{ refused: Result } | { facts: ExecReply }> {
 		if (store.stopped) return { refused: repeatRefusal(verb) };
 		const facts = await call({
 			op: "facts",
@@ -132,35 +178,24 @@ function createHelper({
 			refusedHelper = true;
 			return { refused: { ok: false, verb, refused: "refused_helper", why } };
 		}
-		if (store.record(await screenState(win.hwnd)).stopped)
+		if (store.record(await readScreenState(win.hwnd)).stopped)
 			return { refused: repeatRefusal(verb) };
 		return { facts };
 	}
 
-	/**
-	 * @param {string} verb
-	 * @returns {Result}
-	 */
-	const repeatRefusal = (verb) => ({
-		ok: false,
-		verb,
-		refused: "repeat_screen",
-		why: "this screen has come back twice; the helper takes no more input this run",
-	});
-
-	/**
-	 * @param {string} verb
-	 * @param {Window} win
-	 * @param {Record<string, unknown>[]} events
-	 * @returns {Promise<Result>}
-	 */
-	async function input(verb, win, events) {
+	async function input(
+		verb: string,
+		win: Window,
+		events: Record<string, unknown>[],
+	): Promise<Result> {
 		const r = await call({
 			op: "input",
 			hwnd: win.hwnd,
 			minIdleMs: MIN_IDLE_MS,
+			ownTick,
 			events,
 		});
+		noteTick(r);
 		const done = r.done;
 		if (r.stopped === null)
 			return { ok: true, verb, done, focusRestored: r.restored };
@@ -170,7 +205,7 @@ function createHelper({
 				verb,
 				refused: "founder_active",
 				done,
-				why: `the founder's own input is under ${MIN_IDLE_MS / 1000} s old; wait, then try once more`,
+				why: FOUNDER_ACTIVE_WHY,
 			};
 		return {
 			ok: false,
@@ -181,12 +216,9 @@ function createHelper({
 		};
 	}
 
-	/** @type {Record<string, (args: Args) => Promise<Result>>} */
-	const verbs = {
+	const verbs: Record<string, (args: Args) => Promise<Result>> = {
 		async apps({ match }) {
-			const all = /** @type {string[]} */ (
-				(await call({ op: "startApps" })).appIds
-			);
+			const all = (await call({ op: "startApps" })).appIds ?? [];
 			const needle = typeof match === "string" ? match.toLowerCase() : "";
 			return {
 				ok: true,
@@ -196,16 +228,16 @@ function createHelper({
 		},
 
 		async launch({ appId }) {
-			if (!isText(appId) || !isPlainId(String(appId)))
+			if (typeof appId !== "string" || appId === "" || !isPlainId(appId))
 				return { ok: false, verb: "launch", failed: "--app-id is required" };
 			const ids = (await call({ op: "startApps" })).appIds ?? [];
-			if (!ids.includes(String(appId)))
+			if (!ids.includes(appId))
 				return {
 					ok: false,
 					verb: "launch",
 					failed: `no Start entry has the AppID '${appId}'; list them with the apps verb`,
 				};
-			launched = { before: new Set((await windows()).map((w) => w.hwnd)) };
+			await noteLaunch((w) => w.aumid === appId);
 			await call({ op: "launch", appId });
 			return { ok: true, verb: "launch", appId };
 		},
@@ -221,12 +253,12 @@ function createHelper({
 			const want = isText(proc)
 				? { process: String(proc).toLowerCase() }
 				: { appId: String(appId) };
-			const before = launched?.before ?? null;
+			const before = launches.at(-1)?.before ?? null;
 			const deadline = now() + limit;
-			let hit = matchWindow(await windows(), want, before);
+			let hit = matchWindow(await readWindows(), want, before);
 			while (!hit && now() < deadline) {
 				await sleep(WAIT_POLL_MS);
-				hit = matchWindow(await windows(), want, before);
+				hit = matchWindow(await readWindows(), want, before);
 			}
 			if (!hit)
 				return {
@@ -245,30 +277,6 @@ function createHelper({
 			};
 		},
 
-		async focus({ hwnd }) {
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "focus", failed: "no such window" };
-			const r = await call({
-				op: "focus",
-				hwnd: win.hwnd,
-				minIdleMs: MIN_IDLE_MS,
-				keys: refusal(win, "keys") === null,
-			});
-			if (r.focused) return { ok: true, verb: "focus", hwnd: win.hwnd };
-			if (r.why === "idle")
-				return {
-					ok: false,
-					verb: "focus",
-					refused: "founder_active",
-					why: `the founder's own input is under ${MIN_IDLE_MS / 1000} s old; wait, then try once more`,
-				};
-			return {
-				ok: false,
-				verb: "focus",
-				failed: `the window did not come to the front (${r.why})`,
-			};
-		},
-
 		async browser({ url }) {
 			if (!browserProfile)
 				return {
@@ -283,8 +291,7 @@ function createHelper({
 					verb: "browser",
 					failed: "--url is an https:// address",
 				};
-			const before = new Set((await windows()).map((w) => w.hwnd));
-			launched = { before };
+			await noteLaunch((w) => w.process.toLowerCase() === "chrome.exe");
 			await call({
 				op: "chrome",
 				exe: CHROME_EXE,
@@ -293,10 +300,37 @@ function createHelper({
 			});
 			return { ok: true, verb: "browser", profile: browserProfile };
 		},
+	};
 
-		async tree({ hwnd, depth, max }) {
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "tree", failed: "no such window" };
+	const windowVerbs: Record<
+		string,
+		(args: Args, win: Window) => Promise<Result>
+	> = {
+		async focus(_args, win) {
+			const r = await call({
+				op: "focus",
+				hwnd: win.hwnd,
+				minIdleMs: MIN_IDLE_MS,
+				ownTick,
+				keys: refusal(win, "keys") === null,
+			});
+			noteTick(r);
+			if (r.focused) return { ok: true, verb: "focus", hwnd: win.hwnd };
+			if (r.why === "idle")
+				return {
+					ok: false,
+					verb: "focus",
+					refused: "founder_active",
+					why: FOUNDER_ACTIVE_WHY,
+				};
+			return {
+				ok: false,
+				verb: "focus",
+				failed: `the window did not come to the front (${r.why})`,
+			};
+		},
+
+		async tree({ depth, max }, win) {
 			const r = await call({
 				op: "tree",
 				hwnd: win.hwnd,
@@ -307,16 +341,14 @@ function createHelper({
 				ok: true,
 				verb: "tree",
 				truncated: r.truncated,
-				elements: (r.elements ?? []).map(
-					/** @param {Record<string, unknown>} e */ (e) => {
-						const { rect, className, depth: _d, ...kept } = e;
-						return kept;
-					},
-				),
+				elements: (r.elements ?? []).map((e) => {
+					const { rect: _r, className: _c, depth: _d, ...kept } = e;
+					return kept;
+				}),
 			};
 		},
 
-		async act({ hwnd, path: at, pattern, value }) {
+		async act({ path: at, pattern, value }, win) {
 			if (!PATTERNS.has(String(pattern)))
 				return {
 					ok: false,
@@ -327,8 +359,6 @@ function createHelper({
 				return { ok: false, verb: "act", failed: "--path is required" };
 			if (pattern === "SetValue" && typeof value !== "string")
 				return { ok: false, verb: "act", failed: "SetValue takes --value" };
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "act", failed: "no such window" };
 			const g = await gate("act", win, "act", at);
 			if ("refused" in g) return g.refused;
 			await call({
@@ -341,11 +371,9 @@ function createHelper({
 			return { ok: true, verb: "act" };
 		},
 
-		async click({ hwnd, path: at, right }) {
+		async click({ path: at, right }, win) {
 			if (typeof at !== "string")
 				return { ok: false, verb: "click", failed: "--path is required" };
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "click", failed: "no such window" };
 			const g = await gate("click", win, "click", at);
 			if ("refused" in g) return g.refused;
 			if (g.facts.offscreen || !g.facts.centre)
@@ -359,18 +387,16 @@ function createHelper({
 			]);
 		},
 
-		async type({ hwnd, text }) {
-			if (!isText(text) || String(text).length > TYPE_CEILING)
+		async type({ text }, win) {
+			if (typeof text !== "string" || text === "" || text.length > TYPE_CEILING)
 				return {
 					ok: false,
 					verb: "type",
 					failed: `--text is 1 to ${TYPE_CEILING} characters`,
 				};
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "type", failed: "no such window" };
 			const g = await gate("type", win, "keys");
 			if ("refused" in g) return g.refused;
-			const chars = Array.from(String(text).replace(/\r\n?/g, "\n"));
+			const chars = Array.from(text.replace(/\r\n?/g, "\n"));
 			return input(
 				"type",
 				win,
@@ -378,33 +404,28 @@ function createHelper({
 			);
 		},
 
-		async key({ hwnd, key }) {
+		async key({ key }, win) {
 			const parsed = parseKey(String(key ?? ""));
 			if ("why" in parsed)
 				return { ok: false, verb: "key", failed: parsed.why };
-			const win = await windowOf(hwnd);
-			if (!win) return { ok: false, verb: "key", failed: "no such window" };
 			const g = await gate("key", win, "keys");
 			if ("refused" in g) return g.refused;
 			return input("key", win, [{ kind: "key", ...parsed }]);
 		},
 
-		async screenshot({ hwnd }) {
+		async screenshot(_args, win) {
 			if (!runDir)
 				return {
 					ok: false,
 					verb: "screenshot",
 					failed: "screenshots are taken only inside the desktop child",
 				};
-			const win = await windowOf(hwnd);
-			if (!win)
-				return { ok: false, verb: "screenshot", failed: "no such window" };
 			shots++;
 			const file = path.join(runDir, `screen-${shots}.png`);
 			const r = await call({
 				op: "capture",
 				hwnd: win.hwnd,
-				scale: 0.5,
+				scale: SCREENSHOT_SCALE,
 				file: toWin(file),
 			});
 			lastScreenshot = file;
@@ -418,14 +439,42 @@ function createHelper({
 		},
 	};
 
+	const withWindow =
+		(verb: string, fn: (args: Args, win: Window) => Promise<Result>) =>
+		async (args: Args): Promise<Result> => {
+			const win = await readWindow(args.hwnd);
+			if (!win) return { ok: false, verb, failed: "no such window" };
+			return fn(args, win);
+		};
+	const allVerbs: Record<string, (args: Args) => Promise<Result>> = {
+		...verbs,
+		...Object.fromEntries(
+			Object.entries(windowVerbs).map(([verb, fn]) => [
+				verb,
+				withWindow(verb, fn),
+			]),
+		),
+	};
+
+	async function leftOpen(): Promise<OpenedWindow[]> {
+		const shown = await readWindows().then(
+			(ws) => ws,
+			() => null,
+		);
+		if (!shown) return [...opened.values()];
+		const left = new Map<number, OpenedWindow>();
+		for (const w of shown)
+			if (
+				opened.has(w.hwnd) ||
+				launches.some((l) => !l.before.has(w.hwnd) && l.match(w))
+			)
+				left.set(w.hwnd, { hwnd: w.hwnd, process: w.process });
+		return [...left.values()];
+	}
+
 	return {
-		/**
-		 * @param {string} verb
-		 * @param {Args} args
-		 * @returns {Promise<Result>}
-		 */
-		async run(verb, args) {
-			const fn = verbs[verb];
+		async run(verb: string, args: Args): Promise<Result> {
+			const fn = allVerbs[verb];
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
 			const broken = await start();
 			if (broken) return { ok: false, verb, refused: "dpi", why: broken };
@@ -441,13 +490,8 @@ function createHelper({
 		},
 
 		async summary() {
-			const all = [...opened.values()];
-			const shown = await windows().then(
-				(ws) => new Set(ws.map((w) => w.hwnd)),
-				() => null,
-			);
 			return {
-				windowsLeftOpen: shown ? all.filter((w) => shown.has(w.hwnd)) : all,
+				windowsLeftOpen: await leftOpen(),
 				screenshot: lastScreenshot,
 				repeatStopped: store.stopped,
 				refusedHelper,
@@ -456,12 +500,10 @@ function createHelper({
 	};
 }
 
-/** @param {string} id */
-const isPlainId = (id) =>
+const isPlainId = (id: string) =>
 	![...id].some((c) => c === '"' || (c.codePointAt(0) ?? 0) < 0x20);
 
-/** @param {unknown} timeoutMs */
-const waitLimit = (timeoutMs) =>
+const waitLimit = (timeoutMs: unknown) =>
 	Math.min(
 		typeof timeoutMs === "number" && timeoutMs > 0
 			? timeoutMs
@@ -469,12 +511,11 @@ const waitLimit = (timeoutMs) =>
 		WAIT_CEILING_MS,
 	);
 
-/**
- * @param {Window[]} all
- * @param {{process: string} | {appId: string}} want
- * @param {Set<number> | null} before
- */
-function matchWindow(all, want, before) {
+function matchWindow(
+	all: Window[],
+	want: { process: string } | { appId: string },
+	before: Set<number> | null,
+): Window | null {
 	const hits = all.filter((w) =>
 		"process" in want
 			? w.process.toLowerCase() === want.process
@@ -489,14 +530,7 @@ function matchWindow(all, want, before) {
 	);
 }
 
-/**
- * @param {unknown} given
- * @param {number} fallback
- * @param {number} ceiling
- */
-const bounded = (given, fallback, ceiling) =>
+const bounded = (given: unknown, fallback: number, ceiling: number) =>
 	typeof given === "number" && Number.isInteger(given) && given > 0
 		? Math.min(given, ceiling)
 		: fallback;
-
-module.exports = { CHILD_VERBS, DIRECT_VERBS, createHelper };

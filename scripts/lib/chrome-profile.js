@@ -74,11 +74,10 @@ function readLocalStates(usersDir) {
 const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /**
- * @param {string} email
  * @param {string} usersDir
- * @returns {{profile: string}|{why: string}}
+ * @returns {{profiles: Record<string, unknown>}|{why: string}}
  */
-function findChromeProfile(email, usersDir) {
+function readChromeProfiles(usersDir) {
 	const stores = readLocalStates(usersDir);
 	if (!Array.isArray(stores)) return stores;
 	const [store] = stores;
@@ -92,7 +91,18 @@ function findChromeProfile(email, usersDir) {
 	} catch (e) {
 		return { why: `Chrome's Local State is unreadable (${caught(e).message})` };
 	}
-	const matches = Object.entries(asObject(cache) ?? {}).filter(
+	return { profiles: asObject(cache) ?? {} };
+}
+
+/**
+ * @param {string} email
+ * @param {string} usersDir
+ * @returns {{profile: string}|{why: string}}
+ */
+function findChromeProfile(email, usersDir) {
+	const read = readChromeProfiles(usersDir);
+	if ("why" in read) return read;
+	const matches = Object.entries(read.profiles).filter(
 		([, v]) =>
 			asciiLower(String(asObject(v)?.user_name ?? "")) === asciiLower(email),
 	);
@@ -136,4 +146,4 @@ async function wakeOnce(seat, deps) {
 	);
 }
 
-module.exports = { wakeChromeProfile };
+module.exports = { readChromeProfiles, wakeChromeProfile };

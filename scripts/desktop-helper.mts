@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-const { scriptPath } = require("./lib/script-path.js");
-const { caught } = require("./lib/caught.js");
-const { parseOrExit } = require("./lib/cli-args.js");
-const { startExecutor } = require("./lib/desktop-executor.js");
-const { CHILD_VERBS, createHelper } = require("./lib/desktop-helper.js");
-const { askHelper } = require("./lib/desktop-server.js");
-const { writeFd } = require("./lib/write-fd.js");
+import { caught } from "./lib/caught.js";
+import { parseOrExit } from "./lib/cli-args.js";
+import { startExecutor } from "./lib/desktop-executor.mts";
+import { CHILD_VERBS, createHelper, VERBS } from "./lib/desktop-helper.mts";
+import { askHelper } from "./lib/desktop-server.mts";
+import { scriptPath } from "./lib/script-path.js";
+import { writeFd } from "./lib/write-fd.js";
 
-const ME = `node ${scriptPath("desktop-helper.js")}`;
+const ME = `node ${scriptPath("desktop-helper.mts")}`;
 const USAGE = [
 	`usage: ${ME} apps [--match <text>]`,
 	`       ${ME} launch --app-id <AppID>`,
@@ -23,8 +23,7 @@ const USAGE = [
 	`       ${ME} browser [--url <https://…>]`,
 ].join("\n");
 
-/** @type {Record<string, "value" | "boolean">} */
-const FLAGS = {
+const FLAGS: Record<string, "value" | "boolean"> = {
 	"--match": "value",
 	"--app-id": "value",
 	"--process": "value",
@@ -42,12 +41,12 @@ const FLAGS = {
 };
 const NUMBERS = new Set(["--timeout-ms", "--hwnd", "--depth", "--max"]);
 
-/** @param {Record<string, string | true>} flags */
-function argsOf(flags) {
-	/** @type {Record<string, unknown>} */
-	const args = {};
+function argsOf(flags: Record<string, string | true>): Record<string, unknown> {
+	const args: Record<string, unknown> = {};
 	for (const [flag, value] of Object.entries(flags)) {
-		const key = flag.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+		const key = flag
+			.slice(2)
+			.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 		args[key] =
 			NUMBERS.has(flag) && /^\d+$/.test(String(value)) ? Number(value) : value;
 	}
@@ -56,10 +55,7 @@ function argsOf(flags) {
 
 async function main() {
 	const commands = Object.fromEntries(
-		["apps", "launch", "wait", "focus", "browser", ...CHILD_VERBS].map((c) => [
-			c,
-			{ usage: USAGE, flags: FLAGS },
-		]),
+		VERBS.map((c) => [c, { usage: USAGE, flags: FLAGS }]),
 	);
 	const { command, flags } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
@@ -68,8 +64,7 @@ async function main() {
 	const verb = String(command);
 	const args = argsOf(flags);
 	const socket = process.env.WFC_DESKTOP_SOCKET;
-	/** @type {Record<string, unknown>} */
-	let reply;
+	let reply: Record<string, unknown>;
 	if (socket) reply = await askHelper(socket, { verb, args });
 	else if (CHILD_VERBS.has(verb) || verb === "browser") {
 		reply = {
@@ -90,7 +85,7 @@ async function main() {
 	process.exitCode ??= reply.ok ? 0 : 1;
 }
 
-main().catch((/** @type {unknown} */ e) => {
+main().catch((e: unknown) => {
 	writeFd(
 		1,
 		`${JSON.stringify({ ok: false, failed: `the desktop helper could not start (${caught(e).message})` })}\n`,

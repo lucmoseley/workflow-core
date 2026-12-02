@@ -1,21 +1,27 @@
-const { CHROME_TIMEOUT_MS_A_PAGE } = require("./child-spawn.js");
-const { launcherRow } = require("./chrome-child.js");
-const { STOP_REASONS } = require("./desktop-rules.js");
+import { orFallback } from "./caught.js";
+import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
+import {
+	launcherEnd,
+	launcherRow,
+	NO_FILE_URL_LINE,
+	NO_FORM_LINE,
+} from "./chrome-child.js";
+import { STOP_REASONS } from "./desktop-rules.mts";
+import { asObject } from "./json-shape.mts";
 
-const MAX_SCREENS = 6;
+// ruled, #1045 Q4
+export const MAX_SCREENS = 6;
+// ruled, #1045 Q4
+const TURNS_A_SCREEN = 10;
+// ruled, #1045 Q4
+const SPARE_TURNS = 5;
 
-/**
- * @param {number} screens
- */
-const desktopLimits = (screens) => ({
-	maxTurns: 10 * screens + 5,
+export const desktopLimits = (screens: number) => ({
+	maxTurns: TURNS_A_SCREEN * screens + SPARE_TURNS,
 	limitMs: CHROME_TIMEOUT_MS_A_PAGE * screens,
 });
 
-/**
- * @param {string} helper
- */
-const helperLines = (helper) => [
+const helperLines = (helper: string) => [
 	`Your only tool for the desktop is the desktop helper, run through Bash as \`node ${helper} <verb> …\`; each call prints one JSON line. Verbs:`,
 	"  apps [--match <text>] · launch --app-id <AppID> · wait (--process <name.exe> | --app-id <AppID>) [--timeout-ms <n>] · focus --hwnd <n>",
 	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]",
@@ -33,18 +39,14 @@ const STANDING_LINES = [
 
 const BROWSER_LINES = [
 	"Open a browser window only with `browser [--url <https://…>]`, which opens the Chrome profile this run names.",
-	"Never type into, submit or send a form, message or post a person will read.",
-	"Never navigate to a file:// URL.",
+	NO_FORM_LINE,
+	NO_FILE_URL_LINE,
 	"Close only the browser windows you opened.",
 ];
 
 const REPORT_LINE = `End with one JSON object and nothing else: the fields the brief names, typed where it can (yes/no, one of a closed set, a number), plus stopReason (${STOP_REASONS.join(", ")}), stepsDone (the number of the last brief step you completed) and screenshot (the file of your last screenshot, or null). Give no description of the screen and no window titles.`;
 
-/**
- * @param {string} helper
- * @param {boolean} browser
- */
-const desktopStandingLines = (helper, browser) =>
+export const desktopStandingLines = (helper: string, browser: boolean) =>
 	[
 		...helperLines(helper),
 		...STANDING_LINES,
@@ -52,55 +54,64 @@ const desktopStandingLines = (helper, browser) =>
 		REPORT_LINE,
 	].join("\n");
 
-/**
- * @param {unknown} text
- * @returns {{report: Record<string, unknown>} | {why: string}}
- */
-function readReport(text) {
+const STOP_REASON_SET = new Set<unknown>(STOP_REASONS);
+
+function readReport(
+	text: unknown,
+): { report: Record<string, unknown> } | { why: string } {
 	if (typeof text !== "string") return { why: "the child gave no report" };
 	const trimmed = text.trim().replace(/^```(?:json)?/, "");
 	const body = (
 		trimmed.endsWith("```") ? trimmed.slice(0, -3) : trimmed
 	).trim();
-	let report;
-	try {
-		report = JSON.parse(body);
-	} catch {
-		return { why: "the child's report was not one JSON object" };
-	}
-	if (!report || typeof report !== "object" || Array.isArray(report))
-		return { why: "the child's report was not one JSON object" };
-	if (!STOP_REASONS.includes(report.stopReason))
+	const parsed: unknown = orFallback(
+		(): unknown => JSON.parse(body),
+		undefined,
+	);
+	const report = asObject(parsed);
+	if (!report) return { why: "the child's report was not one JSON object" };
+	if (!STOP_REASON_SET.has(report.stopReason))
 		return {
 			why: `the child's stopReason ${JSON.stringify(report.stopReason)} is not one of ${STOP_REASONS.join(", ")}`,
 		};
-	if (!Number.isInteger(report.stepsDone) || report.stepsDone < 0)
+	const steps = report.stepsDone;
+	if (typeof steps !== "number" || !Number.isInteger(steps) || steps < 0)
 		return { why: "the child's stepsDone is not a whole number" };
 	return { report };
 }
 
-/**
- * @typedef {{hwnd: number, process: string}} OpenedWindow
- * @typedef {{
- *   sessionId: string,
- *   row: Record<string, unknown> | undefined,
- *   summary: {windowsLeftOpen: OpenedWindow[], screenshot: string | null,
- *     repeatStopped: boolean, refusedHelper: boolean},
- *   limitMs: number | undefined,
- *   killedBy: string | undefined,
- *   failed: string | undefined,
- *   said: string[],
- * }} DesktopEnd
- */
+interface OpenedWindow {
+	hwnd: number;
+	process: string;
+}
 
-/**
- * @param {DesktopEnd} end
- */
-function desktopOutcome(end) {
+interface DesktopSummary {
+	windowsLeftOpen: OpenedWindow[];
+	screenshot: string | null;
+	repeatStopped: boolean;
+	refusedHelper: boolean;
+}
+
+export interface DesktopEnd {
+	sessionId: string;
+	row: Record<string, unknown> | undefined;
+	summary: DesktopSummary;
+	limitMs: number | undefined;
+	killedBy: string | undefined;
+	failed: string | undefined;
+	said: string[];
+}
+
+const forcedStop = (summary: DesktopSummary) => {
+	if (summary.repeatStopped) return { stopReason: "repeat_screen" };
+	if (summary.refusedHelper) return { stopReason: "refused_helper" };
+	return {};
+};
+
+export function desktopOutcome(end: DesktopEnd) {
 	const { sessionId, row, summary } = end;
 	const said = [...end.said];
-	/** @type {Record<string, unknown>} */
-	let out;
+	let out: Record<string, unknown>;
 	if (row) {
 		const read = readReport(row.result);
 		if ("why" in read) said.push(read.why);
@@ -110,7 +121,7 @@ function desktopOutcome(end) {
 				"report" in read
 					? {
 							...read.report,
-							...(summary.repeatStopped ? { stopReason: "repeat_screen" } : {}),
+							...forcedStop(summary),
 							screenshot: summary.screenshot,
 						}
 					: null,
@@ -129,15 +140,7 @@ function desktopOutcome(end) {
 	};
 }
 
-/** @param {DesktopEnd} end */
-function launcherEnd({ failed, killedBy, limitMs }) {
-	if (failed) return "failed";
-	if (killedBy) return "killed";
-	return limitMs === undefined ? "no_result" : "time_limit";
-}
-
-/** @param {DesktopEnd} end */
-function endNotes({ row, limitMs, killedBy, failed }) {
+function endNotes({ row, limitMs, killedBy, failed }: DesktopEnd): string[] {
 	if (failed) return [failed];
 	if (killedBy) return [`the launcher was killed by ${killedBy}.`];
 	if (limitMs !== undefined)
@@ -148,11 +151,3 @@ function endNotes({ row, limitMs, killedBy, failed }) {
 		];
 	return row ? [] : ["the child ended with no result row."];
 }
-
-module.exports = {
-	MAX_SCREENS,
-	desktopLimits,
-	desktopOutcome,
-	desktopStandingLines,
-	readReport,
-};

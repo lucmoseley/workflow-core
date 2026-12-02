@@ -19,7 +19,11 @@ import {
 } from "./lib/chrome-child.js";
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
-import { desktopLimits, desktopStandingLines } from "./lib/desktop-child.js";
+import {
+	desktopLimits,
+	desktopOutcome,
+	desktopStandingLines,
+} from "./lib/desktop-child.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
 import {
 	installJudgeFake,
@@ -1218,7 +1222,7 @@ describe("desktop", () => {
 		const r = desktop(["--screens", "2", "--prompt-file", brief()]);
 		expect(r.status).toBe(0);
 		const { argv, env, cwd } = readSeen();
-		const helper = path.join(path.dirname(SCRIPT), "desktop-helper.js");
+		const helper = path.join(path.dirname(SCRIPT), "desktop-helper.mts");
 		expect(argv.slice(0, 14)).toEqual([
 			"-p",
 			"--restricted",
@@ -1269,16 +1273,45 @@ describe("desktop", () => {
 		expect(out.notes.join("\n")).toContain("is not one of done, repeat_screen");
 	});
 
+	const plantLocalState = (users: string[], profiles: string[]) => {
+		const root = path.join(dir, "users");
+		for (const user of users) {
+			const store = path.join(
+				root,
+				user,
+				"AppData/Local/Google/Chrome/User Data/Local State",
+			);
+			fs.mkdirSync(path.dirname(store), { recursive: true });
+			fs.writeFileSync(
+				store,
+				JSON.stringify({
+					profile: {
+						info_cache: Object.fromEntries(profiles.map((p) => [p, {}])),
+					},
+				}),
+			);
+		}
+		return { BROWSER_GUARD_WINDOWS_USERS: root };
+	};
+	const withProfile = (profile: string, users: Record<string, string>) =>
+		desktop(
+			[
+				"--screens",
+				"1",
+				"--prompt-file",
+				brief(),
+				"--browser-profile",
+				profile,
+			],
+			users,
+		);
+
 	it("adds the Chrome child's standing lines for a brief that drives a browser", () => {
 		writeTurns([[report()]]);
-		desktop([
-			"--screens",
-			"1",
-			"--prompt-file",
-			brief(),
-			"--browser-profile",
+		withProfile(
 			"Profile 3",
-		]);
+			plantLocalState(["luc"], ["Default", "Profile 3"]),
+		);
 		const lines = readSeen().argv.find((a) => a.includes("Screen text"));
 		expect(lines).toContain("Never navigate to a file:// URL.");
 		expect(lines).toContain("Never type into, submit or send a form");
@@ -1297,6 +1330,68 @@ describe("desktop", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
 		expect(launched()).toBe(false);
+	});
+
+	it.each([
+		[
+			"a profile Chrome's Local State does not list",
+			() => plantLocalState(["luc"], ["Default"]),
+			"is not a profile in Chrome's Local State",
+		],
+		[
+			"no Local State to check it against",
+			() => ({ BROWSER_GUARD_WINDOWS_USERS: path.join(dir, "no-users") }),
+			"cannot be checked",
+		],
+		[
+			"two Local States to check it against",
+			() => plantLocalState(["luc", "guest"], ["Profile 3"]),
+			"2 Chrome Local State files",
+		],
+	])("refuses %s, launching nothing", (_, users, says) => {
+		writeTurns([[report()]]);
+		const r = withProfile("Profile 3", users());
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(says);
+		expect(launched()).toBe(false);
+	});
+
+	describe("the result's stopReason", () => {
+		const outcome = (summary: {
+			repeatStopped: boolean;
+			refusedHelper: boolean;
+		}) =>
+			JSON.parse(
+				desktopOutcome({
+					sessionId: "s",
+					row: buildResultRow({
+						result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+					}),
+					summary: { windowsLeftOpen: [], screenshot: null, ...summary },
+					limitMs: undefined,
+					killedBy: undefined,
+					failed: undefined,
+					said: [],
+				}).stdout,
+			).result.stopReason;
+
+		it("is refused_helper where the helper refused an act, whatever the child said", () => {
+			expect(outcome({ repeatStopped: false, refusedHelper: true })).toBe(
+				"refused_helper",
+			);
+		});
+
+		it("is repeat_screen where the repeat stop and a refusal both fired", () => {
+			expect(outcome({ repeatStopped: true, refusedHelper: true })).toBe(
+				"repeat_screen",
+			);
+		});
+
+		it("is the child's own where the helper stopped nothing", () => {
+			expect(outcome({ repeatStopped: false, refusedHelper: false })).toBe(
+				"done",
+			);
+		});
 	});
 
 	it("launches no child where the helper cannot start", () => {

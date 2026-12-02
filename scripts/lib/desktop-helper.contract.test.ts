@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startExecutor } from "./desktop-executor.js";
+import { startExecutor } from "./desktop-executor.mts";
 import { writeDesktopPowershell } from "./desktop-powershell-fake";
 import {
 	itNamesItsRecorder,

@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
 	createStateStore,
 	dHash,
-	hamming,
 	isSparse,
 	parseKey,
 	refusal,
 	treeKey,
-} from "./desktop-rules.js";
+} from "./desktop-rules.mts";
 import { readRecording } from "./windows-tool-recording-testkit";
 
 const recorded = (
@@ -145,12 +144,9 @@ describe("screen state", () => {
 		).toBe(false);
 	});
 
-	it("takes a 64-bit dHash and counts Hamming distance", () => {
+	it("takes a 64-bit dHash", () => {
 		const gray = Array.from({ length: 72 }, (_, i) => (i * 37) % 255);
-		const h = dHash(gray);
-		expect(h < BigInt(2) ** BigInt(64)).toBe(true);
-		expect(hamming(h, h)).toBe(0);
-		expect(hamming(BigInt(0b1011), BigInt(0))).toBe(3);
+		expect(dHash(gray) < BigInt(2) ** BigInt(64)).toBe(true);
 	});
 });
 

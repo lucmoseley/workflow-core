@@ -1,4 +1,4 @@
-const crypto = require("node:crypto");
+import crypto from "node:crypto";
 
 // #6167
 const REFUSED_PROCESSES = new Set([
@@ -16,22 +16,31 @@ const REFUSED_CLASSES = new Set([
 	"ConsoleWindowClass",
 	"Credential Dialog Xaml Host",
 ]);
-const RUN_BOX_ID = "12298";
-const ADDRESS_BAR_IDS = new Set(["PART_AutoSuggestBox", "PART_BreadcrumbBar"]);
+export const RUN_BOX_ID = "12298";
+export const ADDRESS_BOX_ID = "PART_AutoSuggestBox";
+const ADDRESS_BAR_IDS = new Set([ADDRESS_BOX_ID, "PART_BreadcrumbBar"]);
 const ADDRESS_BAR_CLASSES = new Set(["Address Band Root", "Breadcrumb Parent"]);
 
 // #6169
-const MIN_IDLE_MS = 5000;
+export const MIN_IDLE_MS = 5000;
 // #6206
 const SPARSE_NAMED = 5;
 // #6206
 const DHASH_EQUAL_WITHIN = 4;
+// #6206
 const SIGHTINGS_TO_STOP = 3;
 
-const TREE_CAPS = { depth: 8, max: 200, depthCeiling: 15, maxCeiling: 400 };
-const STATE_CAPS = { depth: 12, max: 400 };
+// guess: a tree a child reads in one turn, capped where a reply grows past use, #6308
+export const TREE_CAPS = {
+	depth: 8,
+	max: 200,
+	depthCeiling: 15,
+	maxCeiling: 400,
+};
+// guess: deep and wide enough that a dialog's state change shows in the key, #6308
+export const STATE_CAPS = { depth: 12, max: 400 };
 
-const PATTERNS = new Set([
+export const PATTERNS = new Set([
 	"Invoke",
 	"Toggle",
 	"SelectionItem",
@@ -39,26 +48,31 @@ const PATTERNS = new Set([
 	"ExpandCollapse",
 ]);
 
-const STOP_REASONS = /** @type {const} */ ([
+export const STOP_REASONS = [
 	"done",
 	"repeat_screen",
 	"failed_twice",
 	"refused_tier",
 	"refused_helper",
-]);
+] as const;
 
-/**
- * @typedef {{type?: string, automationId?: string, className?: string}} Brief
- * @typedef {{process?: string, className?: string, childIds?: string[],
- *   focusChain?: Brief[], targetChain?: Brief[]}} WindowFacts
- */
+interface Brief {
+	type?: string;
+	automationId?: string;
+	className?: string;
+}
 
-/**
- * @param {WindowFacts} facts
- * @param {"act" | "click" | "keys"} kind
- * @returns {string | null}
- */
-function refusal(facts, kind) {
+export interface WindowFacts {
+	process?: string;
+	className?: string;
+	childIds?: string[];
+	focusChain?: Brief[];
+	targetChain?: Brief[];
+}
+
+export type InputKind = "act" | "click" | "keys";
+
+export function refusal(facts: WindowFacts, kind: InputKind) {
 	const proc = (facts.process ?? "").toLowerCase();
 	if (REFUSED_PROCESSES.has(proc))
 		return `${facts.process} windows take no input from the helper`;
@@ -83,7 +97,7 @@ function refusal(facts, kind) {
 	return null;
 }
 
-const VK = /** @type {Record<string, number>} */ ({
+const VK: Record<string, number> = {
 	enter: 0x0d,
 	tab: 0x09,
 	escape: 0x1b,
@@ -99,24 +113,22 @@ const VK = /** @type {Record<string, number>} */ ({
 	end: 0x23,
 	pageup: 0x21,
 	pagedown: 0x22,
-});
+};
 for (let i = 1; i <= 12; i++) VK[`f${i}`] = 0x6f + i;
 for (let c = 0x41; c <= 0x5a; c++) VK[String.fromCharCode(c + 32)] = c;
 for (let c = 0x30; c <= 0x39; c++) VK[String.fromCharCode(c)] = c;
-const MODS = /** @type {Record<string, number>} */ ({
+const MODS: Record<string, number> = {
 	ctrl: 0x11,
 	shift: 0x10,
 	alt: 0x12,
-});
+};
 
-/**
- * @param {string} spec
- * @returns {{vk: number, mods: number[]} | {why: string}}
- */
-function parseKey(spec) {
+export function parseKey(
+	spec: string,
+): { vk: number; mods: number[] } | { why: string } {
 	const parts = spec.toLowerCase().split("+");
 	const key = parts.pop() ?? "";
-	const mods = [];
+	const mods: number[] = [];
 	for (const m of parts) {
 		const vk = MODS[m];
 		if (vk === undefined)
@@ -129,16 +141,18 @@ function parseKey(spec) {
 	return { vk, mods };
 }
 
-/**
- * @typedef {{type?: string, name?: string, automationId?: string,
- *   enabled?: boolean, toggle?: string, selected?: boolean, expand?: string,
- *   depth?: number}} TreeElement
- */
+export interface TreeElement {
+	type?: string;
+	name?: string;
+	automationId?: string;
+	enabled?: boolean;
+	toggle?: string;
+	selected?: boolean;
+	expand?: string;
+	depth?: number;
+}
 
-/**
- * @param {TreeElement[]} elements
- */
-function treeKey(elements) {
+export function treeKey(elements: TreeElement[]): string {
 	const lines = elements.map((e) =>
 		JSON.stringify([
 			e.depth ?? 0,
@@ -154,17 +168,13 @@ function treeKey(elements) {
 	return crypto.createHash("sha256").update(lines.join("\n")).digest("hex");
 }
 
-/** @param {TreeElement[]} elements */
-const isSparse = (elements) =>
+export const isSparse = (elements: TreeElement[]): boolean =>
 	elements.filter((e) => (e.name ?? "") !== "").length < SPARSE_NAMED;
 
 const ZERO = BigInt(0);
 const ONE = BigInt(1);
 
-/**
- * @param {number[]} gray
- */
-function dHash(gray) {
+export function dHash(gray: number[]): bigint {
 	if (gray.length !== 72) throw new Error("a dHash takes 72 gray values");
 	let hash = BigInt(0);
 	for (let y = 0; y < 8; y++)
@@ -175,8 +185,7 @@ function dHash(gray) {
 	return hash;
 }
 
-/** @param {bigint} a @param {bigint} b */
-function hamming(a, b) {
+function hamming(a: bigint, b: bigint): number {
 	let x = a ^ b;
 	let n = 0;
 	while (x) {
@@ -186,25 +195,23 @@ function hamming(a, b) {
 	return n;
 }
 
-/** @typedef {{kind: "tree", key: string} | {kind: "dhash", hash: bigint}} ScreenState */
+export type ScreenState =
+	| { kind: "tree"; key: string }
+	| { kind: "dhash"; hash: bigint };
 
-/** @param {ScreenState} a @param {ScreenState} b */
-function sameState(a, b) {
+function sameState(a: ScreenState, b: ScreenState): boolean {
 	if (a.kind === "tree" && b.kind === "tree") return a.key === b.key;
 	if (a.kind === "dhash" && b.kind === "dhash")
 		return hamming(a.hash, b.hash) <= DHASH_EQUAL_WITHIN;
 	return false;
 }
 
-function createStateStore() {
-	/** @type {{state: ScreenState, sightings: number}[]} */
-	const seen = [];
-	/** @type {ScreenState | null} */
-	let last = null;
+export function createStateStore() {
+	const seen: { state: ScreenState; sightings: number }[] = [];
+	let last: ScreenState | null = null;
 	let stopped = false;
 	return {
-		/** @param {ScreenState} state */
-		record(state) {
+		record(state: ScreenState): { stopped: boolean } {
 			if (stopped) return { stopped };
 			if (last && sameState(last, state)) return { stopped };
 			last = state;
@@ -219,20 +226,3 @@ function createStateStore() {
 		},
 	};
 }
-
-module.exports = {
-	MIN_IDLE_MS,
-	PATTERNS,
-	SPARSE_NAMED,
-	STATE_CAPS,
-	STOP_REASONS,
-	TREE_CAPS,
-	createStateStore,
-	dHash,
-	hamming,
-	isSparse,
-	parseKey,
-	refusal,
-	sameState,
-	treeKey,
-};
