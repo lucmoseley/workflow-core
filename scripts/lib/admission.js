@@ -1651,7 +1651,7 @@ function parseAdmissionVerdict(stdout) {
 	if (v === null) throw new Error("no JSON object");
 	if (v.ok !== true) throw new Error(`not ok: ${String(v.error)}`);
 	if (!isAdmissionJson(v))
-		throw new Error("a field the refill loop reads is missing");
+		throw new Error("a field the refill loop reads is missing or mistyped");
 	return v;
 }
 

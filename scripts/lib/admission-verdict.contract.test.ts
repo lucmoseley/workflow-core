@@ -116,7 +116,7 @@ describe("parseAdmissionVerdict (#6235)", () => {
 		["no unlisted row", { memory: { ...memory, unlisted: undefined } }],
 	])("refuses a verdict with %s, so it reads as unread (#3531)", (_, over) => {
 		expect(() => parse({ ...ADMISSION_VERDICT, ...over })).toThrow(
-			"a field the refill loop reads is missing",
+			"a field the refill loop reads is missing or mistyped",
 		);
 	});
 });

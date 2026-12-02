@@ -52,8 +52,8 @@ describe("parseShortlist's write-sets (#4355)", () => {
 		]);
 	});
 
-	it.each(["takes", "labels"])(
-		"fails a shortlist whose row has no %s list (#6235)",
+	it.each(["number", "takes", "labels"])(
+		"fails a shortlist whose row has no %s (#6235)",
 		(field) => {
 			const out = parseShortlist(
 				JSON.stringify(
