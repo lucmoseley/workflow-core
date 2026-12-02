@@ -18,6 +18,7 @@ import { readText } from "./lib/file-read.js";
 import { chargeMb } from "./lib/launch-charge.js";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { rungMb } from "./lib/suite-ladder.js";
+import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
 const TSC_HOLDER_PID = 4242;
 // guess, #6226: room past the rung, so only the held slot can hold the type-check
@@ -45,6 +46,47 @@ describe("the after-commit type-check (#6226)", () => {
 			const said = await heard(repo.bash, "after-commit type-check ran RED at");
 			expect(said).toContain(RED_LINE);
 			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"voices a committed config that does not parse rather than skip the type-check silently (#6335)",
+		async () => {
+			const repo = buildHookedRepo();
+			const config = path.join(repo.root, CONFIG_PATH);
+			fs.mkdirSync(path.dirname(config), { recursive: true });
+			fs.writeFileSync(config, "{ not json");
+			repo.git("add", CONFIG_PATH);
+			repo.open();
+
+			const r = await repo.commitAndStart({ ext: "js" });
+			await repo.finished(r.sha);
+
+			const said = await heard(
+				repo.bash,
+				"the committed config could not be read",
+			);
+			expect(said).toContain(`${CONFIG_PATH} at ${r.sha} does not parse`);
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"stays silent on a commit whose config declares no type-check",
+		async () => {
+			const repo = buildHookedRepo();
+			const config = path.join(repo.root, CONFIG_PATH);
+			fs.mkdirSync(path.dirname(config), { recursive: true });
+			fs.writeFileSync(config, JSON.stringify({ commands: {} }));
+			repo.git("add", CONFIG_PATH);
+			repo.open();
+
+			const r = await repo.commitAndStart({ ext: "js" });
+			await repo.finished(r.sha);
+
+			expect(repo.bash()).not.toContain("type-check");
+			expect(fs.existsSync(repo.redFile)).toBe(false);
 		},
 		ONE_RUN_MS,
 	);
