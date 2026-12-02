@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ignoreFailure, orFallback } from "./caught.js";
 import { readText } from "./file-read.js";
-import { spawnGitSync } from "./git.js";
+import { gitCommonDir } from "./git.js";
 import { asObject } from "./json-shape.mts";
 
 export const RUN_FILE = "wfc-after-commit.json";
@@ -54,12 +54,8 @@ export function unrunIn(progress: string): string[] {
 }
 
 export function readGitDirs(root: string): string[] {
-	const r = spawnGitSync(
-		["rev-parse", "--path-format=absolute", "--git-common-dir"],
-		{ cwd: root, encoding: "utf8" },
-	);
-	if (r.status !== 0 || r.error) return [];
-	const common = String(r.stdout).trim();
+	const common = gitCommonDir(root);
+	if (!common) return [];
 	const linked = path.join(common, "worktrees");
 	return [
 		common,

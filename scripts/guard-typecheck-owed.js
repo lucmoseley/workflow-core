@@ -44,7 +44,7 @@ function waitOut(root, sid) {
  * @returns {string}
  */
 function buildStillRunningReason({ pid, commit }) {
-	return `Your commit ${short(commit)}'s after-commit type-check is still running after this Stop waited ${Math.round(waitMs() / 1000)} s for it, so whether it is RED is not yet known. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},1000)'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${RESEND}`;
+	return `Your commit ${short(commit)}'s after-commit type-check is still running. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},1000)'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${RESEND}`;
 }
 
 /**

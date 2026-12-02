@@ -1850,7 +1850,7 @@
 				{
 					"id": "typecheck-owed-live",
 					"kind": "block",
-					"text": "after-commit type-check is still running after this Stop waited"
+					"text": "after-commit type-check is still running. Wait for it"
 				}
 			]
 		},

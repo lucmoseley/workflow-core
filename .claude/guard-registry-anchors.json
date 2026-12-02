@@ -63,7 +63,7 @@
 	"scripts/guard-selection-sum.js": "a873552374650c47",
 	"scripts/guard-session-ceiling.js": "9e62728de7a2b9f9",
 	"scripts/guard-session-id-prose.js": "b7058b01c1ba5a52",
-	"scripts/guard-typecheck-owed.js": "9212dc6db84cbdca",
+	"scripts/guard-typecheck-owed.js": "72575e8e496e7b89",
 	"scripts/guard-uncommitted-work.js": "ab48956d37ceb96e",
 	"scripts/guard-unpushed-commits.js": "dd446381101edf84",
 	"scripts/in-flight-runs.js": "7940c0023b57c588",
