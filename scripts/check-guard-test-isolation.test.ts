@@ -181,7 +181,11 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("fails a node spawn of an .mts entry with no redirect, naming it (#6266)", () => {
-		nodeGuard("guard-m.mts");
+		nodeGuard("guard-n.js");
+		track(
+			"scripts/guard-m.mts",
+			'import { run } from "./lib/guard-entry.js";\nrun({});\n',
+		);
 		track(
 			"scripts/guard-m.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-m.mts");\nspawnSync(process.execPath, [GUARD], { env: process.env });\n',

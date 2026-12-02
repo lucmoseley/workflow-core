@@ -75,6 +75,7 @@ function parseSourcedBy(base, rel, text) {
 const DEP_KINDS = /** @type {import("./guard-reach.js").EdgeKind[]} */ ([
 	"source",
 	"require",
+	"import",
 	"run",
 	"manifest-core",
 ]);
@@ -93,7 +94,7 @@ function readOptsIn(base) {
  * @param {import("./guard-reach.js").Edge} edge
  */
 function isDep(edge) {
-	if (edge.kind === "require")
+	if (edge.kind === "require" || edge.kind === "import")
 		return (
 			edge.to.startsWith("scripts/lib/") && isJsExt(path.posix.extname(edge.to))
 		);

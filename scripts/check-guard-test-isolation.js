@@ -9,9 +9,6 @@ const {
 	isTestKind,
 	JS_EXT_SOURCE,
 } = require("./lib/test-kind.mts");
-
-const isNodeFile = (/** @type {string} */ rel) =>
-	isJsExt(path.posix.extname(rel));
 const { inertSpans } = require("./lib/js-lex.js");
 
 const { runCheck, errMessage } = require("./lib/check.js");
@@ -59,13 +56,16 @@ function hasFailOpenLogging(root, rel, cache, seen = new Set()) {
 	const answer = isNodeFile(rel)
 		? ENTRY_LOGGERS.includes(rel) ||
 			(path.posix.dirname(rel) === "scripts" && hasLogErrorCall(rel, text)) ||
-			hasLoggingDependency(rel, text, "require", scan)
+			hasLoggingDependency(rel, text, ["require", "import"], scan)
 		: parseEdges(rel, text, { kinds: ["source"] }).some((e) =>
 				e.to.endsWith("/guard-log.sh"),
-			) || hasLoggingDependency(rel, text, "source", scan);
+			) || hasLoggingDependency(rel, text, ["source"], scan);
 	cache.set(rel, answer);
 	return answer;
 }
+
+const isNodeFile = (/** @type {string} */ rel) =>
+	isJsExt(path.posix.extname(rel));
 
 const ENTRY_LOGGERS = [
 	"scripts/lib/entry-input.js",
@@ -93,11 +93,11 @@ const hasLogErrorCall = (
 /**
  * @param {string} rel
  * @param {string} text
- * @param {"require" | "source"} kind
+ * @param {import("./lib/guard-reach.js").EdgeKind[]} kinds
  * @param {{ root: string, cache: Map<string, boolean>, seen: Set<string> }} scan
  */
-function hasLoggingDependency(rel, text, kind, { root, cache, seen }) {
-	for (const { to } of parseEdges(rel, text, { kinds: [kind] }))
+function hasLoggingDependency(rel, text, kinds, { root, cache, seen }) {
+	for (const { to } of parseEdges(rel, text, { kinds }))
 		if (hasFailOpenLogging(root, to, cache, seen)) return true;
 	return false;
 }

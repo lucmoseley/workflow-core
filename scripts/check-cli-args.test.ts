@@ -162,6 +162,10 @@ describe("check-cli-args", () => {
 			"tidy.mts",
 			'import { parseOrExit } from "./lib/cli-args.js";\nparseOrExit(process.argv.slice(2), SPEC);\n',
 		);
+		script(
+			"sweep.js",
+			'const { parseOrExit } = require("./lib/cli-args.mts");\nparseOrExit(process.argv.slice(2), SPEC);\n',
+		);
 		const r = run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("default action: reap.mts.");

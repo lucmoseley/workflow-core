@@ -380,7 +380,7 @@ function readSourcedClosure(rel, text, readLib) {
 		[rel],
 		(paths) => paths.map((p) => (p === rel ? text : readLib(p))),
 		{
-			follow: ["source", "require"],
+			follow: ["source", "require", "import"],
 			keep: (edge, from) =>
 				edge.kind === "source" ||
 				(isNodeGuard(from) && edge.to.startsWith("scripts/lib/")),
