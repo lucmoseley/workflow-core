@@ -157,7 +157,7 @@ function isRulingsCommand(command, corpus) {
 	const parsed = parseCommand(command);
 	const read = (/** @type {string} */ w) => literal(w, parsed.spans).text;
 	/** @param {import("./shell-parse.js").ForLoop[]} loops */
-	const literalLists = (loops) => {
+	const literalLoopBindings = (loops) => {
 		/** @type {Map<string, string[]>} */
 		const bound = new Map();
 		for (const { name, list } of loops) {
@@ -180,7 +180,7 @@ function isRulingsCommand(command, corpus) {
 			let bound;
 			/** @type {Expand} */
 			const expand = (value) => {
-				bound ??= literalLists(cmd.loops());
+				bound ??= literalLoopBindings(cmd.loops());
 				return expandLoopVars(value, bound);
 			};
 			found = ghWords(cmd.words, parsed.spans).some((gh) => {

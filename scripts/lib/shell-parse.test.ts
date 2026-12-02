@@ -839,6 +839,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		]);
 	});
 
+	it.each([
+		"! function f { true; cd /usr; }; gh x",
+		"time function f { true; cd /usr; }; gh x",
+		"{ function f { true; cd /usr; }; }; gh x",
+		"true; then f() { cd /usr; }; gh x",
+	])(
+		"holds a cd in a function body defined past a reserved word unsure: %s (#6360)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
+
 	it("backgrounds a cd with the && or || list & closes (#5010)", () => {
 		expect(last("cd /usr || true & gh x")).toEqual(["/usr", "/start"]);
 		expect(last("cd /usr || true; gh x")).toEqual(["/usr"]);

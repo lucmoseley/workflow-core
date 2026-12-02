@@ -2055,9 +2055,6 @@ function parseGitRun(walk, run, { leading, scopes }, isDir) {
 	return { ...target, sub: spelt.text, args };
 }
 
-const COMPOUND_START =
-	/^\s*(?:if|while|until|for|select|case|function)(?:\s|$)/;
-
 /** @param {Parsed} parsed @param {number} segIdx */
 function nextInList({ lifted }, segIdx) {
 	let i = segIdx + 1;
@@ -2380,14 +2377,31 @@ function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
 	/** @type {string[]} */
 	const opens = [];
+	let defines = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
 		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
 		at = end;
 		if (words[at] !== "function" || words.length - at <= 2) break;
+		defines = true;
 		at += 2;
 	}
-	return { closes, opens, at, words: words.slice(at) };
+	return { closes, opens, defines, at, words: words.slice(at) };
+}
+
+/** @param {string} segment */
+function opensCompound(segment) {
+	const { opens, defines, words } = commandHead(
+		segment.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	const [head = ""] = words;
+	return (
+		defines ||
+		head === "function" ||
+		HEADER_OPENERS.has(head) ||
+		opens.some((o) => o !== "{")
+	);
 }
 
 /** @param {string} segment */
@@ -2723,7 +2737,7 @@ function isBraceGroupSure(parsed, segIdx) {
 const isSureOnceReached = (parsed, segIdx, own) =>
 	!isListBackgrounded(parsed, segIdx) &&
 	own.length <= 2 &&
-	!parsed.segments.some((s) => COMPOUND_START.test(s)) &&
+	!parsed.segments.some(opensCompound) &&
 	isBraceGroupSure(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
