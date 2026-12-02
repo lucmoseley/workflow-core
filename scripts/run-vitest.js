@@ -222,6 +222,27 @@ function readHeadSha(root) {
  */
 
 /**
+ * @param {import("node:child_process").ChildProcess} child
+ * @returns {child is import("node:child_process").ChildProcess & { stdout: import("node:stream").Readable, stderr: import("node:stream").Readable }}
+ */
+function hasPipes(child) {
+	return child.stdout !== null && child.stderr !== null;
+}
+
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {Parameters<SpawnVitest>[2]} options
+ * @returns {VitestChild}
+ */
+function spawnVitest(command, args, options) {
+	const child = spawnInRunScope(command, args, options);
+	if (hasPipes(child)) return child;
+	child.kill("SIGKILL");
+	throw new Error(`${command} spawned without its stdout and stderr pipes`);
+}
+
+/**
  * @param {string} file
  * @param {{ fs?: WrapperFs }} [options]
  * @returns {{ stream: LogStream|null, error: unknown }}
@@ -552,7 +573,7 @@ function withLaunch(options, fields) {
 function runOnce(
 	argv,
 	{
-		spawnFn = /** @type {SpawnVitest} */ (spawnInRunScope),
+		spawnFn = spawnVitest,
 		root = TREE_ROOT,
 		fs: fsImpl = fs,
 		bin = path.join(root, "node_modules", ".bin", "vitest"),

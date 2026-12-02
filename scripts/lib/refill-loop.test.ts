@@ -823,16 +823,16 @@ describe("the first overflow launch's record (#3767)", () => {
 		weekRead: { percent, atMs: NOW - 120_000 },
 		fits: null,
 	});
+	type PastLaunch = Pick<Launch, "seat"> &
+		Partial<
+			Pick<
+				Launch,
+				"reason" | "keyVar" | "launchedAt" | "relaunchedAt" | "movedAt"
+			>
+		>;
 	const settleOverflowLaunch = (
 		launch: "overflow" | "plan" | null,
-		past: {
-			seat: string;
-			reason?: string;
-			keyVar?: string;
-			launchedAt?: number;
-			relaunchedAt?: number;
-			movedAt?: number;
-		}[],
+		past: PastLaunch[],
 		readOmitted?: () => string[],
 		recordedAt?: number,
 	) => {
@@ -874,11 +874,17 @@ describe("the first overflow launch's record (#3767)", () => {
 					],
 					refused: [],
 				}),
-				past: past.map((l) => ({
-					issues: [],
-					launchedAt: pastAt,
-					...l,
-				})) as unknown as Tick["judged"],
+				past: past.map(
+					(l): Launch => ({
+						root: "/r/repo",
+						issues: [],
+						prompt: "/implement 1",
+						jobId: "job-past",
+						launchedAt: pastAt,
+						finishedAt: pastAt,
+						...l,
+					}),
+				),
 				...(recordedAt === undefined
 					? {}
 					: {
@@ -944,7 +950,7 @@ describe("the first overflow launch's record (#3767)", () => {
 	});
 
 	const movedAt = NOW - 600_000;
-	const moved = {
+	const moved: PastLaunch = {
 		seat: "/h/.claude2",
 		keyVar: key,
 		reason: "moved from ~/.claude2",
@@ -983,7 +989,7 @@ describe("the first overflow launch's record (#3767)", () => {
 
 	it("records nothing where a session already on a key resumes after a plan-seat launch (#4257)", () => {
 		const plan = { seat: "/h/.claude2", launchedAt: pastAt + 60_000 };
-		const resumed = {
+		const resumed: PastLaunch = {
 			seat: "/h/.claude2",
 			keyVar: key,
 			reason: "overflow",
