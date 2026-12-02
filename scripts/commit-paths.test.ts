@@ -17,6 +17,7 @@ import { plantSequencer, ROOT } from "./lib/precommit-gate-testkit";
 import { reviewTierStamp } from "./lib/review-tier-stamp.js";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { isNodePath } from "./lib/test-kind.mts";
 
 const SCRIPT = path.resolve(__dirname, "commit-paths.js");
 
@@ -911,7 +912,7 @@ describe("an adopter's plugin copy", () => {
 	it("runs as an adopter's plugin copy with Node alone, no node_modules anywhere above it (#587)", () => {
 		const plugin = path.join(sb.dir, "plugin", "scripts");
 		installLib(path.join(plugin, "lib"), {
-			keep: (f) => /\.(js|mts|json)$/.test(f),
+			keep: (f) => isNodePath(f) || f.endsWith(".json"),
 		});
 		fs.copyFileSync(
 			path.join(__dirname, "commit-paths.js"),

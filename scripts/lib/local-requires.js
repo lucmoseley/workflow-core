@@ -20,7 +20,7 @@ const localRequires = (text) => {
 };
 
 const TYPE_ONLY =
-	/^[ \t]*(?:import|export)[ \t]+type\b(?:(?!\n[ \t]*(?:import|export)\b)[^;])*;?/gm;
+	/^[ \t]*(?:import|export)[ \t]+type\b(?:[^;{\n]|\{[^}]*\})*;?/gm;
 
 /** @param {string} text @returns {string[]} */
 const typeOnlyStatements = (text) =>

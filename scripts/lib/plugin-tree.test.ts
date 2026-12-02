@@ -24,7 +24,7 @@ import {
 } from "./qualify-citations.js";
 import { escapeRe } from "./regex-group.mts";
 import { runInProcess } from "./run-in-process.js";
-import { isCollectedTestOrConftest } from "./test-kind.mts";
+import { isCollectedTestOrConftest, stripProgramExt } from "./test-kind.mts";
 
 const CORE = path.resolve(__dirname, "../..");
 const PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");
@@ -395,7 +395,7 @@ const readLeftBehindReferences = (root: string, out: string) => {
 			rel,
 			pattern: new RegExp(
 				`(?<![\\w-])${escapeRe(
-					path.basename(rel).replace(/\.(c|m)?(js|sh|py)$/, ""),
+					stripProgramExt(path.basename(rel)).replace(/\.py$/, ""),
 				)}(?![\\w-])`,
 			),
 		}));
