@@ -1219,7 +1219,7 @@ function eachSegment(walk, fn) {
 		if (arithScope(walk, segment)) return;
 		const cw = commandWords(segment, {
 			noRedirects: walk.noRedirects,
-			place: segmentPlace(walk.parsed, segIdx),
+			place: buildSegmentPlace(walk.parsed, segIdx),
 		});
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
@@ -1560,7 +1560,7 @@ function parseScript(script, spans) {
 		const ends = chainEndDepth(parsed, segIdx);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
 		const cw = commandWords(segment, {
-			place: segmentPlace(parsed, segIdx),
+			place: buildSegmentPlace(parsed, segIdx),
 		});
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
@@ -2342,7 +2342,7 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 	!lifted[segIdx + 1];
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {SegmentPlace} */
-const segmentPlace = (parsed, segIdx) => ({
+const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
 });
@@ -2638,7 +2638,7 @@ function joinPlaces(places, members) {
  */
 function chainCommand({ segment }, spans) {
 	const { words, starts, wi, assignEnd, ran } = commandWords(segment, {
-		place: { spans, subshellNext: false },
+		place: { ...UNPLACED_SEGMENT, spans },
 	});
 	if (!ran) return null;
 	const own = words.slice(wi);
@@ -3892,7 +3892,7 @@ const commitPathsArgs = (words, spans) =>
 module.exports = {
 	unwrap,
 	commandHead,
-	segmentPlace,
+	buildSegmentPlace,
 	unwrapArgv,
 	wrapperScript,
 	gitWords,

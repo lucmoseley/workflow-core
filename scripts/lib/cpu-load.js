@@ -2,7 +2,7 @@ const {
 	commandHead,
 	operatorAfter,
 	parseCommand,
-	segmentPlace,
+	buildSegmentPlace,
 	typedPlaces,
 	unmask,
 	unwrap,
@@ -498,7 +498,7 @@ function listCommands(parsed) {
 		last = after;
 		if (repeat) return;
 		const raw = ifsWords(segment);
-		const place = segmentPlace(parsed, i);
+		const place = buildSegmentPlace(parsed, i);
 		commands.push({ sep: after.op || "\n", raw, ...loopKeptHead(raw, place) });
 	});
 	return commands;
