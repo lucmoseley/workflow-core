@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { defineTemplate } from "./git-fixture";
 import { keptSpawn } from "./kept-spawn.js";
 import { adopterFixtures } from "./plugin-state-testkit.js";
 import { resolveCore } from "./resolve-core.js";
@@ -35,8 +36,12 @@ function resolveInPlainShell(
 	});
 }
 
+const mainRepo = defineTemplate((dir) => {
+	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+});
+
 function initRepo(root: string) {
-	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+	mainRepo.instantiate(root);
 	execFileSync("git", ["add", ".claude"], { cwd: root });
 	execFileSync(
 		"git",
