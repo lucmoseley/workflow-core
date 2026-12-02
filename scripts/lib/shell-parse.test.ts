@@ -456,7 +456,7 @@ describe("walkCommands", () => {
 		],
 		[
 			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
-			["function f@", "y", "x@", "git push", "in a", "y"],
+			["f@", "y", "x@", "git push", "in a", "y"],
 		],
 		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
 		["echo esac", ["echo esac"]],
@@ -4061,5 +4061,31 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 
 	it("walks the body's command from its own head", () => {
 		expect(walkMap("function f { gh x; }", (c) => c.words[0])).toEqual(["gh"]);
+	});
+});
+
+describe("a `function NAME` header walks as its name alone (#6427)", () => {
+	it.each([
+		["function f { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
+		[
+			"function f() { case a in a) x;; b) git push;; esac; }",
+			["f", "x", "git push"],
+		],
+		["function f() { x; }", ["f", "x"]],
+		["function f ( ) { x; }", ["f", "x"]],
+		["function f() ( x )", ["f", "x"]],
+		["function f\n{ x; }", ["f", "x"]],
+		["function a=b() { x; }", ["a=b", "x"]],
+		['echo "$(function f() { x; })"', ["f", "x", `echo ${sent}`]],
+	])(
+		"walks %s as the name alone, then its body's commands",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it("reads it as `f() { … }` reads", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("function f() { x; }")).toEqual(walked("f() { x; }"));
 	});
 });

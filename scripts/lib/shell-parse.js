@@ -342,7 +342,10 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart = bare || place.caseWord ? 0 : commandHead(words, place).at;
+	const { at: assignStart, keywordStripped } =
+		bare || place.caseWord
+			? { at: 0, keywordStripped: false }
+			: commandHead(words, place);
 	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
@@ -354,7 +357,12 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
+	while (
+		!keywordStripped &&
+		wi < words.length &&
+		ASSIGNMENT_RE.test(words[wi] ?? "")
+	)
+		wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
 	return {
@@ -2575,15 +2583,28 @@ function commandHead(words, place) {
 	/** @type {string[]} */
 	const opens = [];
 	let defines = false;
+	let keywordStripped = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
 		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
 		at = end;
-		if (words[at] !== "function" || words.length - at <= 2) break;
+		if (words[at] !== "function") break;
 		defines = true;
+		if (words.length - at === 2) {
+			keywordStripped = true;
+			at++;
+		}
+		if (words.length - at <= 2) break;
 		at += 2;
 	}
-	return { closes, opens, defines, at, words: words.slice(at) };
+	return {
+		closes,
+		opens,
+		defines,
+		keywordStripped,
+		at,
+		words: words.slice(at),
+	};
 }
 
 /** @param {string} segment */
@@ -2600,7 +2621,7 @@ function compoundWords(segment) {
 	);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
-	return { closes, opens, defines: defines || head === "function", words };
+	return { closes, opens, defines, words };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -2619,9 +2640,11 @@ function isFunctionParens(segments, from, to) {
 
 /** @param {string} before */
 function functionHead(before) {
-	const { words } = commandHead(before.trim().split(/\s+/), UNPLACED_SEGMENT);
-	const keyword = words[0] === "function";
-	return { keyword, name: keyword ? words.slice(1) : words };
+	const { keywordStripped, words } = commandHead(
+		before.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	return { keywordStripped, name: words };
 }
 
 /** @typedef {"function" | "extglob-dependent" | "none"} FunctionParens */
@@ -2636,10 +2659,10 @@ function functionParens(segments, close) {
 		return { kind: "none", name: "" };
 	const before = (segments[open - 1] ?? "").trimEnd();
 	if (SUBSTITUTION_SIGIL.test(before)) return { kind: "none", name: "" };
-	const { keyword, name: words } = functionHead(before);
+	const { keywordStripped, name: words } = functionHead(before);
 	const [name = ""] = words;
 	if (words.length !== 1 || name.includes("=")) return { kind: "none", name };
-	if (keyword || !UNESCAPED_EXTGLOB_SIGIL.test(name))
+	if (keywordStripped || !UNESCAPED_EXTGLOB_SIGIL.test(name))
 		return { kind: "function", name };
 	return { kind: "extglob-dependent", name };
 }
