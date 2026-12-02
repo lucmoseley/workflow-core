@@ -373,15 +373,22 @@ const RESERVED_WORDS = [
 /** @param {string[]} words @param {number} start */
 function skipReserved(words, start) {
 	let wi = start;
-	while (wi < words.length) {
-		const w = words[wi] ?? "";
-		if (w === "time") {
-			if (words[wi + 1] === "-p") wi++;
-			if (words[wi + 1] === "--") wi++;
-		} else if (!RESERVED_WORDS.includes(w)) break;
-		wi++;
-	}
+	for (let n = reservedWidth(words, wi); n > 0; n = reservedWidth(words, wi))
+		wi += n;
 	return wi;
+}
+
+/** @param {string[]} words @param {number} wi */
+function reservedWidth(words, wi) {
+	const w = words[wi];
+	if (w === "time") {
+		let n = 1;
+		if (words[wi + n] === "-p") n++;
+		if (words[wi + n] === "--") n++;
+		return n;
+	}
+	if (w === "coproc") return opensNamedCoproc(words[wi + 2]) ? 2 : 1;
+	return RESERVED_WORDS.includes(w ?? "") ? 1 : 0;
 }
 
 /** @param {string[]} words @param {number} start */
@@ -2298,6 +2305,11 @@ const CLOSERS = new Map([
 ]);
 
 const OPENERS = new Set([...CLOSERS.values()].flat());
+
+/** @param {string | undefined} word */
+function opensNamedCoproc(word) {
+	return word === "[[" || OPENERS.has(word ?? "");
+}
 
 /** @param {string} word */
 function closerOf(word) {

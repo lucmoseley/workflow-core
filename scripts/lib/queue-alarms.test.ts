@@ -113,11 +113,13 @@ it("fires on none where the newest run at main's sha passed, nor on a cancelled 
 
 it("reads a run row that lacks a run's fields as unreadable, never as fewer runs", () => {
 	quietRuns([{ databaseId: 10 }, buildRun(9, "failure")]);
-	expect(() => readFiringAlarms(work)).toThrow(/row 0 has no string createdAt/);
+	expect(() => readFiringAlarms(work)).toThrow(
+		/row 0: field createdAt is not a string/,
+	);
 
 	quietRuns([{ ...buildRun(10, "failure"), conclusion: 1 }]);
 	expect(() => readFiringAlarms(work)).toThrow(
-		/row 0 has no string or null conclusion/,
+		/row 0: field conclusion is not a string or null/,
 	);
 
 	quietRuns(["junk", buildRun(9, "failure")]);

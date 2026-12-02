@@ -62,7 +62,7 @@ it("reads a blocker row with no state as unreadable, never as not held (#6132)",
 	answeringPage([{ number: 2 }]);
 	expect(await readPaidHold({ number: 9, body: "" }, at)).toMatchObject({
 		ok: false,
-		what: expect.stringContaining("row 0 has no string state"),
+		what: expect.stringContaining("row 0: field state is not a string"),
 	});
 });
 

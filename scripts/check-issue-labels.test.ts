@@ -1175,7 +1175,7 @@ describe("reporting discipline", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1 has no string state)",
+			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1: field state is not a string)",
 		);
 	});
 
