@@ -20,6 +20,7 @@ import {
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
 import { writeClaudeStub } from "./lib/claude-stub";
 import {
+	type DesktopEnd,
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
@@ -1357,6 +1358,17 @@ describe("desktop", () => {
 		expect(launched()).toBe(false);
 	});
 
+	const buildDesktopEnd = (over: Partial<DesktopEnd>): DesktopEnd => ({
+		sessionId: "s",
+		row: undefined,
+		summary: emptySummary(),
+		limitMs: undefined,
+		killedBy: undefined,
+		failed: undefined,
+		said: [],
+		...over,
+	});
+
 	describe("the result's stopReason", () => {
 		const envelope = (summary: {
 			repeatStopped: boolean;
@@ -1364,17 +1376,14 @@ describe("desktop", () => {
 			notes?: string[];
 		}) =>
 			JSON.parse(
-				desktopOutcome({
-					sessionId: "s",
-					row: buildResultRow({
-						result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+				desktopOutcome(
+					buildDesktopEnd({
+						row: buildResultRow({
+							result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+						}),
+						summary: { ...emptySummary(), ...summary },
 					}),
-					summary: { ...emptySummary(), ...summary },
-					limitMs: undefined,
-					killedBy: undefined,
-					failed: undefined,
-					said: [],
-				}).stdout,
+				).stdout,
 			);
 		const outcome = (summary: {
 			repeatStopped: boolean;
@@ -1417,19 +1426,16 @@ describe("desktop", () => {
 				subtype: "error_max_turns",
 				is_error: true,
 			});
-			const out = desktopOutcome({
-				sessionId: "s",
-				row: cappedRow,
-				summary: {
-					...emptySummary(),
-					screenshot: "/run/screen-2.png",
-					stepsDone,
-				},
-				limitMs: undefined,
-				killedBy: undefined,
-				failed: undefined,
-				said: [],
-			});
+			const out = desktopOutcome(
+				buildDesktopEnd({
+					row: cappedRow,
+					summary: {
+						...emptySummary(),
+						screenshot: "/run/screen-2.png",
+						stepsDone,
+					},
+				}),
+			);
 			return { exit: out.exit, envelope: JSON.parse(out.stdout) };
 		};
 
@@ -1445,17 +1451,7 @@ describe("desktop", () => {
 
 		it("exits 1 on a reportless row though it is no error", () => {
 			const { result: _, ...quiet } = buildResultRow();
-			expect(
-				desktopOutcome({
-					sessionId: "s",
-					row: quiet,
-					summary: emptySummary(),
-					limitMs: undefined,
-					killedBy: undefined,
-					failed: undefined,
-					said: [],
-				}).exit,
-			).toBe(1);
+			expect(desktopOutcome(buildDesktopEnd({ row: quiet })).exit).toBe(1);
 		});
 
 		it("carries stepsDone 0 where the child never passed --done", () => {
