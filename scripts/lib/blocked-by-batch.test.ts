@@ -3,16 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EdgesRead } from "./blocked-by-batch.js";
 import { blockedByMany } from "./blocked-by-batch.js";
 import {
@@ -21,7 +12,7 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 } from "./gh-fake";
-import { type GhStubServer, serveGhStub, stubGhScript } from "./gh-stub";
+import { installGhStubServer } from "./gh-stub";
 import { readLinksMany } from "./link-batch.js";
 import { okOf } from "./present-testkit";
 
@@ -68,16 +59,12 @@ out(asRecorded("blockedByPage", [((fx.deps || {})[n] || []).map((e) => ({
 }))]) + "\n");
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(() => server.close());
+const stubGh = installGhStubServer(HANDLER);
 
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "blocked-by-batch-"));
-	vi.stubEnv("WFC_GH", stubGhScript(dir, server.script).gh);
+	vi.stubEnv("WFC_GH", stubGh(dir).gh);
 	vi.stubEnv("GH_STUB_DIR", dir);
 });
 afterEach(() => {

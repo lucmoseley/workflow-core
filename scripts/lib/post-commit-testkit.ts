@@ -4,10 +4,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, type Mock, vi } from "vitest";
 import {
-	AFTER_ROWS,
+	armedRows,
 	runAfterCommit as runAfterDispatcher,
 } from "./after-commit-rows.mts";
 import { scrubbedGitEnv } from "./git.js";
+import { noop } from "./noop.js";
 import { ROWS, runPostCommit as runDispatcher } from "./post-commit-rows.js";
 import type { Programs } from "./post-commit-steps.js";
 
@@ -109,26 +110,31 @@ export async function runPostCommit(
 	return { exit, stdout: out[1], stderr: out[2] };
 }
 
-export const IN_PROCESS_AFTER_ROWS = AFTER_ROWS.filter((r) =>
-	["new-shared-faults", "instruction-surface", "guard-registry"].includes(r.id),
-);
+const IN_PROCESS_AFTER_IDS = [
+	"new-shared-faults",
+	"instruction-surface",
+	"guard-registry",
+];
 
 export async function runAfterCommit(
 	io: Io,
-	rows: typeof AFTER_ROWS = IN_PROCESS_AFTER_ROWS,
+	ids: string[] = IN_PROCESS_AFTER_IDS,
+	committedTree = io.cwd,
 ): Promise<Result> {
 	const out = { 1: "", 2: "" };
+	const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+		cwd: io.cwd,
+		encoding: "utf8",
+		env: scrubbedGitEnv(io.env),
+	}).trim();
 	const exit = await runAfterDispatcher(io, {
-		commit: execFileSync("git", ["rev-parse", "HEAD"], {
-			cwd: io.cwd,
-			encoding: "utf8",
-			env: scrubbedGitEnv(io.env),
-		}).trim(),
-		rows,
+		commit,
+		rows: armedRows(io, commit).filter((r) => ids.includes(r.id)),
 		programs,
-		committedTree: () => {
-			throw new Error("these rows read no committed tree");
-		},
+		interrupted: async () => null,
+		ran: noop,
+		stopped: noop,
+		committedTree: () => committedTree,
 		write: (fd: number, text: string) => {
 			out[fd === 1 ? 1 : 2] += text;
 		},
@@ -139,12 +145,6 @@ export async function runAfterCommit(
 export function rowOf(id: string) {
 	const row = ROWS.find((r) => r.id === id);
 	if (!row) throw new Error(`post-commit-rows.js has no ${id} row`);
-	return row;
-}
-
-export function afterRowOf(id: string) {
-	const row = AFTER_ROWS.find((r) => r.id === id);
-	if (!row) throw new Error(`after-commit-rows.mts has no ${id} row`);
 	return row;
 }
 

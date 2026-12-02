@@ -16,7 +16,7 @@ import {
 } from "./lib/claim-store-testkit";
 import { writeClaudeStub } from "./lib/claude-stub";
 import ledger from "./lib/dispatch-ledger";
-import { stubGhScript } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-duplicate-dispatch.js");
@@ -46,24 +46,25 @@ const stubOracleDown = () => stubListing(null);
 
 const idle = ["Idle harness: nothing running"];
 
+const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "gh-calls"), argv.join(" ") + "\\n");
+const parents = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "parents.json"), "utf8"));
+const n = Number((argv[1] || "").match(/issues\\/(\\d+)\\/parent$/)?.[1]);
+const p = parents[n];
+if (p === "fail") { err("gh: Server Error (HTTP 502)\\n"); exit(1); }
+if (!p) { err("gh: No parent issue found (HTTP 404)\\n"); exit(1); }
+const { url, labels } = typeof p === "string" ? { url: p, labels: ["wayfinder:map"] } : p;
+out(JSON.stringify({ url, labels: labels.map((name) => ({ name })) }));
+`;
+
+const serveGh = installGhStubServer(HANDLER);
+
 function stubParents(
 	parents: Record<number, string | { url: string; labels: string[] }> = {},
 ) {
 	fs.writeFileSync(path.join(root, "parents.json"), JSON.stringify(parents));
-	return stubGhScript(
-		root,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
-fs.appendFileSync(${JSON.stringify(path.join(root, "gh-calls"))}, process.argv.slice(2).join(" ") + "\\n");
-const parents = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(root, "parents.json"))}, "utf8"));
-const n = Number((process.argv[3] || "").match(/issues\\/(\\d+)\\/parent$/)?.[1]);
-const p = parents[n];
-if (p === "fail") { process.stderr.write("gh: Server Error (HTTP 502)\\n"); process.exit(1); }
-if (!p) { process.stderr.write("gh: No parent issue found (HTTP 404)\\n"); process.exit(1); }
-const { url, labels } = typeof p === "string" ? { url: p, labels: ["wayfinder:map"] } : p;
-process.stdout.write(JSON.stringify({ url, labels: labels.map((name) => ({ name })) }));
-`,
-	).gh;
+	return serveGh(root).gh;
 }
 
 const readParentCalls = () =>
@@ -84,6 +85,7 @@ function runCli(args: string[], env: Record<string, string> = {}) {
 			WFC_DISPATCH_ROOT: root,
 			CLAUDE_PROJECT_DIR: root,
 			CLAUDE_CONFIG_DIR: configDir(),
+			GH_STUB_DIR: root,
 			WFC_GH: fs.existsSync(path.join(root, "bin", "gh"))
 				? path.join(root, "bin", "gh")
 				: stubParents(),

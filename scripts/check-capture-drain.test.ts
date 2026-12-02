@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { STALE_CAPTURE_DAYS } from "./lib/captures";
-import { GH_LOGGED_OUT_NODE, stubGhScript } from "./lib/gh-stub";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
 import { runInProcess } from "./lib/run-in-process";
 
 const MARKER = "**Captured fact:**";
@@ -45,14 +45,12 @@ const buildCapture = (
 const STATE = () => path.join(dir, "state.json");
 const CALL_LOG = () => path.join(dir, "calls.log");
 
-const stubGh = (fx: Fixture) => {
-	fs.writeFileSync(path.join(dir, "fixture.json"), JSON.stringify(fx));
-	const stub = `#!/usr/bin/env node
-const fs = require("node:fs");
-const fx = JSON.parse(fs.readFileSync(${JSON.stringify(path.join(dir, "fixture.json"))}, "utf8"));
-fs.appendFileSync(${JSON.stringify(CALL_LOG())}, process.argv.slice(2).join(" ") + "\\n");
-const die = (msg) => { process.stderr.write("gh: " + msg + "\\n"); process.exit(1); };
-if (fx.unreachable) { ${GH_LOGGED_OUT_NODE} }
+const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
+const fx = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "fixture.json"), "utf8"));
+fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls.log"), argv.join(" ") + "\\n");
+const die = (msg) => { err("gh: " + msg + "\\n"); exit(1); };
+if (fx.unreachable) { ${GH_LOGGED_OUT_HANDLER} }
 if (fx.broken) die("HTTP 422: Unprocessable Entity");
 const row = (c) => ({
   id: c.id,
@@ -64,9 +62,13 @@ const row = (c) => ({
 });
 // --slurp wraps each page's array; fx.pages models a genuinely paginated read.
 const pages = fx.pages || [fx.comments];
-process.stdout.write(JSON.stringify(pages.map((p) => p.map(row))) + "\\n");
+out(JSON.stringify(pages.map((p) => p.map(row))) + "\\n");
 `;
-	return stubGhScript(dir, stub);
+const serveGh = installGhStubServer(HANDLER);
+
+const stubGh = (fx: Fixture) => {
+	fs.writeFileSync(path.join(dir, "fixture.json"), JSON.stringify(fx));
+	return serveGh(dir);
 };
 
 const run = (
@@ -79,6 +81,7 @@ const run = (
 		env: {
 			...process.env,
 			...stub.env,
+			GH_STUB_DIR: dir,
 			WFC_CAPTURE_STATE: STATE(),
 			GITHUB_ACTIONS: "",
 			CLAUDE_PROJECT_DIR: dir,

@@ -21,6 +21,7 @@ import {
 	sweepIsolated,
 } from "./lib/isolated-worktree.js";
 import { asObject } from "./lib/json-shape.mts";
+import { signalStatus } from "./lib/signal-status.js";
 import { sleepSync } from "./lib/sleep-sync.mts";
 import { writeFd } from "./lib/write-fd.js";
 
@@ -170,6 +171,7 @@ async function runDetached({
 		return isolated;
 	};
 	const ran = new Set<string>();
+	const stopped = new Set<string>();
 	let said = "";
 	const report = () => {
 		if (said.trim())
@@ -191,9 +193,10 @@ async function runDetached({
 				interrupted: async () => {
 					const sig = await signalled();
 					if (sig !== null) return sig;
-					return supersededBy() === null ? null : 143;
+					return supersededBy() === null ? null : signalStatus("SIGTERM");
 				},
 				committedTree,
+				stopped: (id) => stopped.add(id),
 				ran: (id) => {
 					ran.add(id);
 					const doneFile = claimed?.doneFile;
@@ -206,15 +209,14 @@ async function runDetached({
 		);
 		report();
 		const unrun = unrunOf(armed, ran);
-		if (code !== 0 && unrun.length > 0) {
+		if (unrun.length > 0) {
 			const newer = supersededBy();
-			record(
-				didNotRun(
-					commit,
-					unrun,
-					newer ? replacedBy(newer) : `a signal stopped it (exit ${code})`,
-				),
-			);
+			let why = "a step threw, as the report above says";
+			if (newer) why = replacedBy(newer);
+			else if (code !== 0) why = `a signal stopped it (exit ${code})`;
+			else if (stopped.size > 0)
+				why = `a signal stopped ${[...stopped].join(", ")}'s own process`;
+			record(didNotRun(commit, unrun, why));
 		}
 	} catch (e) {
 		report();
@@ -244,9 +246,11 @@ if (import.meta.main) {
 		min: 1,
 		max: 1,
 	});
-	const exit = () => process.exit(0);
 	runDetached({ cwd: process.cwd(), env: process.env, commit }).then(
-		exit,
-		exit,
+		() => process.exit(0),
+		(e) => {
+			writeFd(2, `after-commit: the run threw: ${caught(e).message}\n`);
+			process.exit(0);
+		},
 	);
 }

@@ -4,10 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { buildHandlerPort } from "./gh-server-stub.js";
 import {
-	type GhStubServer,
+	installGhStubServer,
 	serveGhStub,
 	stubGhHandler,
 	stubGhScript,
@@ -20,13 +20,7 @@ if (argv[0] === "nul") { out("a\0b"); exit(0); }
 out("fell through\n");
 `;
 
-let server: GhStubServer;
-beforeAll(async () => {
-	server = await serveGhStub(HANDLER);
-});
-afterAll(async () => {
-	await server?.close();
-});
+const stubGh = installGhStubServer(HANDLER);
 
 let dir: string;
 beforeEach(() => {
@@ -35,7 +29,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const call = (args: string[], input?: string) =>
-	spawnSync(stubGhScript(dir, server.script).gh, args, {
+	spawnSync(stubGh(dir).gh, args, {
 		cwd: dir,
 		env: { ...process.env, SB: "a=b" },
 		encoding: "utf8",

@@ -49,16 +49,23 @@ const stampFile = (gate, gitDir, run) =>
 const writeStamp = (file, key) => fs.writeFileSync(file, `${key}\n`);
 
 /**
+ * @param {{env?: NodeJS.ProcessEnv}} opts
+ * @returns {string}
+ */
+const readHeadTree = (opts) =>
+	orFallback(
+		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
+		EMPTY_TREE,
+	);
+
+/**
  * @param {string} gate
  * @param {{env?: NodeJS.ProcessEnv}} [opts]
  * @returns {string}
  */
 function commitKey(gate, opts = {}) {
 	checkGate(gate);
-	const base = orFallback(
-		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
-		EMPTY_TREE,
-	);
+	const base = readHeadTree(opts);
 	const fields = git(
 		opts,
 		"diff-index",
@@ -129,10 +136,7 @@ function gatesKey(opts = {}) {
 	if (fs.existsSync(mergeHead))
 		throw new Error("a merge is in progress, and its readings judge refs too");
 	const index = git(opts, "write-tree").trim();
-	const head = orFallback(
-		() => git(opts, "rev-parse", "--verify", "-q", "HEAD^{tree}").trim(),
-		EMPTY_TREE,
-	);
+	const head = readHeadTree(opts);
 	const code = hookCodeIdentity(opts.core ?? coreRoot(opts.env));
 	return crypto
 		.createHash("sha256")
@@ -160,14 +164,15 @@ const writeGatesStamp = (file, key, ids) =>
 
 /**
  * @param {string} file
- * @param {string} key
+ * @param {() => string | null} key
  * @returns {Set<string>|null}
  */
 function readGatesStamp(file, key) {
 	const got = readText(file);
 	if (got.state !== "read") return null;
 	const [recorded, ...ids] = got.data.split("\n").filter(Boolean);
-	return recorded === key ? new Set(ids) : null;
+	const now = key();
+	return now !== null && recorded === now ? new Set(ids) : null;
 }
 
 /**

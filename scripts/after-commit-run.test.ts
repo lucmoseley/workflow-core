@@ -289,6 +289,26 @@ describe("the after-commit run", () => {
 		TWO_RUNS_MS,
 	);
 
+	it(
+		"names a type-check a signal from outside stopped as not run, though the run itself finished",
+		async () => {
+			const repo = buildHookedRepo({ typecheck: "kill -KILL $$" });
+			repo.open();
+
+			const r = repo.commit({ ext: "ts" });
+
+			const said = await heard(
+				repo.bash,
+				`${r.sha.slice(0, 9)} did not finish`,
+			);
+			expect(said).toContain(
+				"typecheck did not run — a signal stopped typecheck's own process",
+			);
+			expect(fs.existsSync(repo.redFile)).toBe(false);
+		},
+		ONE_RUN_MS,
+	);
+
 	it.each([
 		["txt", false],
 		["ts", true],
