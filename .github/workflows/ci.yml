@@ -183,6 +183,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:jsdoc-any
 
+      # The deepen of 50: guess, #6265.
+      - name: JSDoc any gate
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --quiet --no-tags --deepen=50 origin "$GITHUB_SHA"
+          if ! base=$(git merge-base HEAD origin/main); then
+            git fetch --quiet --no-tags --unshallow origin "$GITHUB_SHA" +refs/heads/main:refs/remotes/origin/main
+            base=$(git merge-base HEAD origin/main)
+          fi
+          echo "judging HEAD against its merge-base with main, $base"
+          node scripts/check-jsdoc-any.mts --against "$base" --head HEAD
+
       # The brand sheet's §11 banned tells, over every tracked copy string
       # under app/ (mantahostels#858). The pre-commit hook checks only the commit's own
       # staged paths, so this is where a tell that reached main in a file nobody

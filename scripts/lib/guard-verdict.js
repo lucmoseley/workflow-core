@@ -47,18 +47,24 @@ const spliceCmd = (segment, text) => text.split("@CMD@").join(unmask(segment));
  * @param {PathPorts} ctx
  * @param {string} segment
  * @param {string} reason
+ * @param {string} [verbatim]
  */
-const denyText = (ctx, segment, reason) =>
-	spliceCmd(segment, ctx.corePaths(reason));
+const denyText = (ctx, segment, reason, verbatim = "") =>
+	ctx
+		.corePaths(reason)
+		.replace(/@CMD@|@VERBATIM@/g, (marker) =>
+			marker === "@CMD@" ? unmask(segment) : verbatim,
+		);
 
 /**
  * @param {PathPorts} ctx
  * @param {string} segment
  * @param {string} reason
+ * @param {string} [verbatim]
  * @returns {never}
  */
-function deny(ctx, segment, reason) {
-	throw new Stop({ deny: denyText(ctx, segment, reason) });
+function deny(ctx, segment, reason, verbatim) {
+	throw new Stop({ deny: denyText(ctx, segment, reason, verbatim) });
 }
 
 /**

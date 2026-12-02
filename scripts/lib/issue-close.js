@@ -657,9 +657,10 @@ function judgeRefusalRule(run, close, rule) {
 		close.segment,
 		`${rule.opening}: @CMD@
 
-${read.refusal} Where it goes: ${ruleOrFallback(run.ctx, "close-outstanding-where", "the close's own --comment, else the newest comment")}
+@VERBATIM@ Where it goes: ${ruleOrFallback(run.ctx, "close-outstanding-where", "the close's own --comment, else the newest comment")}
 
 Re-run the close once ${rule.remedy} or the line is written — or, abandoning the issue, with --reason "not planned".`,
+		read.refusal,
 	);
 }
 
