@@ -9,12 +9,12 @@ function missingFiles(root) {
 	if (!root) return ["<the probe's own module>"];
 	const seen = new Set();
 	const missing = [];
-	const queue = [root];
-	for (let mod = queue.pop(); mod; mod = queue.pop()) {
+	const pending = [root];
+	for (let mod = pending.pop(); mod; mod = pending.pop()) {
 		if (seen.has(mod)) continue;
 		seen.add(mod);
 		if (!fs.existsSync(mod.filename)) missing.push(mod.filename);
-		queue.push(...mod.children);
+		pending.push(...mod.children);
 	}
 	return missing;
 }
@@ -26,6 +26,6 @@ fs.writeSync(
 		count: lib.count(),
 		resolves: fs.existsSync(require.resolve("./in-process-esm-lib.mts")),
 		keys: Object.keys(require.cache).every(fs.existsSync),
-		missingChildren: missingFiles(require.cache[__filename]),
+		missingFiles: missingFiles(require.cache[__filename]),
 	})}\n`,
 );

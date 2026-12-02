@@ -41,10 +41,10 @@
  *   1. A CLEAN MODULE REGISTRY. Re-created here by purging every cached repo
  *      module before each call, so module-level state (a memoised read, a lazy
  *      singleton) starts empty. node_modules is left cached — that is where
- *      the time saved lives. Node's ESM cache cannot be purged, so each purge
- *      also starts a new generation, under which repo ES modules load afresh;
- *      each call's ES modules stay in memory until the test process ends,
- *      and their `import.meta.url` and stack frames carry `?wfc-gen=<n>`.
+ *      the time saved lives. Each purge also starts a new generation, under
+ *      which repo ES modules load afresh; each call's ES modules stay in
+ *      memory until the test process ends, and their `import.meta.url` and
+ *      stack frames carry `?wfc-gen=<n>`.
  *      An ES module entry cannot be re-run, so it is refused: spawn it.
  *   2. A CLEAN PROCESS. Everything patched here is global for the duration, so
  *      the call must be the only thing running: no `describe.concurrent`, no
