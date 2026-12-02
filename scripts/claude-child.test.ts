@@ -20,7 +20,6 @@ import {
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
-	type DesktopEnd,
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
@@ -1358,6 +1357,7 @@ describe("desktop", () => {
 		expect(launched()).toBe(false);
 	});
 
+	type DesktopEnd = Parameters<typeof desktopOutcome>[0];
 	const buildDesktopEnd = (over: Partial<DesktopEnd>): DesktopEnd => ({
 		sessionId: "s",
 		row: undefined,

@@ -398,7 +398,7 @@ function chromeChild({
 		return { ...end, left: [], held: left };
 	};
 
-	const trapped = () => {
+	const keepForCloser = () => {
 		const left = keep();
 		try {
 			startTrapCloser(sessionId);
@@ -439,7 +439,7 @@ function chromeChild({
 			const { left, held } =
 				ending.kind === "ended"
 					? ending
-					: { left: ending.kind === "killed" ? trapped() : [], held: [] };
+					: { left: ending.kind === "killed" ? keepForCloser() : [], held: [] };
 			return chromeOutcome({
 				sessionId,
 				row,

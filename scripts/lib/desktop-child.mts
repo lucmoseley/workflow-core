@@ -96,7 +96,7 @@ function parseReport(text: unknown): ParsedReport {
 	return { kind: "report", report };
 }
 
-export interface DesktopEnd {
+interface DesktopEnd {
 	sessionId: string;
 	row: Record<string, unknown> | undefined;
 	summary: DesktopSummary;
