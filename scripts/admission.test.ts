@@ -1300,7 +1300,7 @@ describe("reclaimable pool (mantahostels#1288)", () => {
 		expect(json.suites).toBe(1);
 	});
 
-	it("credits the reclaim below the one-suite rung, where a first suite's pretest reap really fires", () => {
+	it("credits the reclaim below the one-suite rung, where a first suite's own reap really fires", () => {
 		const { json } = run({
 			mb: rung(1) - 300 + PAIR,
 			reaped: [{ pss: 300 }],
