@@ -1702,21 +1702,6 @@ describe("reading git rather than the working tree", () => {
 		},
 	);
 
-	it.each([
-		{ args: ["--at", "HEAD"] },
-		{ args: ["--only", "hooks"] },
-		{ args: ["--no-claim"] },
-		{ args: ["--touched-by", "HEAD", "--at", "HEAD"] },
-	])(
-		"refuses $args outside --rebaseline as a usage error naming --rebaseline (#6329)",
-		({ args }) => {
-			writeBaseline();
-			const r = run(...args);
-			expect(r.status).toBe(2);
-			expect(r.out).toMatch(/takes --rebaseline/);
-		},
-	);
-
 	it("refuses a settings file git has not been told about, rather than reading it from disk (#2052)", () => {
 		writeBaseline();
 		git("rm", "-q", "--cached", ".claude/settings.json");
@@ -2216,6 +2201,23 @@ describe("reading git rather than the working tree", () => {
 });
 
 describe("when it cannot run at all", () => {
+	it.each([
+		{ flag: "--at", args: ["--at", "HEAD"] },
+		{ flag: "--only", args: ["--only", "hooks"] },
+		{ flag: "--no-claim", args: ["--no-claim"] },
+		{ flag: "--at", args: ["--touched-by", "HEAD", "--at", "HEAD"] },
+	])(
+		'refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is "--at anchors against the tree the measurement was taken on" (#6329)',
+		({ flag, args }) => {
+			const r = run(...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(
+				`${flag} shapes a re-anchor, so it takes --rebaseline.`,
+			);
+			expect(r.out.includes("git worktree add")).toBe(flag === "--at");
+		},
+	);
+
 	it("is BROKEN with no baseline", () => {
 		const r = run();
 		expect(r.status).toBe(2);

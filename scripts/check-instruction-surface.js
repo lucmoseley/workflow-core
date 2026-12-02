@@ -1089,6 +1089,20 @@ function runTouched(ctx, root, file, baseline) {
 
 const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];
 
+/** @param {import("./lib/check").Ctx} ctx */
+function refuseRebaselineOnlyFlags(ctx) {
+	if (ctx.has("--rebaseline")) return;
+	const flag = REBASELINE_ONLY_FLAGS.find((f) => ctx.has(f));
+	if (!flag) return;
+	const checkout =
+		flag === "--at"
+			? " The check reads HEAD and the working tree, never another revision: to check an older tree, check it out (git worktree add) and run the check there."
+			: "";
+	ctx.usageError(
+		`${flag} shapes a re-anchor, so it takes --rebaseline.${checkout}`,
+	);
+}
+
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
@@ -1123,12 +1137,7 @@ function runChecks(ctx) {
 	if (!Number.isFinite(threshold) || threshold <= 0)
 		ctx.usageError(`--threshold must be a positive number, got ${threshold}`);
 
-	if (!ctx.has("--rebaseline"))
-		for (const flag of REBASELINE_ONLY_FLAGS)
-			if (ctx.has(flag))
-				ctx.usageError(
-					`${flag} shapes a re-anchor, so it takes --rebaseline; the check itself reads the working tree. To check an older tree, check it out (git worktree add) and run the check there.`,
-				);
+	refuseRebaselineOnlyFlags(ctx);
 
 	const baseline = readBaseline(ctx, file);
 
