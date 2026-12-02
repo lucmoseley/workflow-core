@@ -2010,7 +2010,7 @@
 		},
 		"C10": {
 			"span": "…, which warns, and exits 0, on a held file",
-			"printedBy": "session-arbiter.js claim, which prints buildContendedNotice and exits 0",
+			"printedBy": "session-arbiter.js claim, which prints buildContendedNotice and exits 3",
 			"route": "cli",
 			"needles": [
 				{

@@ -29,9 +29,10 @@ const { claimByArbiter } = coreLib("script-claim.js");
 /** @param {string} target */
 function claimTarget(target) {
 	const claim = claimByArbiter(target);
-	const said = claim.claimed
-		? claim.warning
-		: `no claim taken on ${target}: ${claim.why}`;
+	const said =
+		claim.outcome === "refused"
+			? `no claim taken on ${target}: ${claim.why}`
+			: claim.warning;
 	if (said) writeFd(2, `${said}\n`);
 }
 
