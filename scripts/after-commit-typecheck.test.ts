@@ -1,0 +1,91 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+	buildHookedRepo,
+	heard,
+	ONE_RUN_MS,
+	RED_LINE,
+	ROOT,
+	SETTLE_MS,
+	tmp,
+} from "./lib/after-commit-testkit";
+import { chargeMb } from "./lib/launch-charge.js";
+import { writePsStub } from "./lib/ps-stub";
+import { rungMb } from "./lib/suite-ladder.js";
+
+const TSC_HOLDER_PID = 4242;
+// guess, #6226: room past the rung, so only the held slot can hold the type-check
+const AMPLE_MARGIN_MB = 1024;
+const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
+const AMPLE_MB = rungMb(TSC_PEAK_MB) + AMPLE_MARGIN_MB;
+
+describe("the after-commit type-check (#6226)", () => {
+	it(
+		"hands a RED type-check of the committed tree over on the next Bash answer, owed at Stop until then",
+		async () => {
+			const repo = buildHookedRepo({
+				typecheck: `echo "${RED_LINE}"; exit 1`,
+			});
+			repo.open();
+
+			const r = await repo.commitAndStart({ ext: "js" });
+			await repo.finished(r.sha);
+
+			const record = fs.readFileSync(repo.redFile, "utf8");
+			const owed = repo.stop()?.reason ?? "";
+			expect(owed).toContain("after-commit type-check ran RED at");
+			expect(owed).toContain(RED_LINE);
+			fs.writeFileSync(repo.redFile, record);
+			const said = await heard(repo.bash, "after-commit type-check ran RED at");
+			expect(said).toContain(RED_LINE);
+			expect(repo.stop()).toBeNull();
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"holds the type-check while another tsc holds the slot, rather than run or skip it",
+		async () => {
+			const queue = path.join(ROOT, "scripts", "queue-run.js");
+			const holder = tmp("after-commit-slot-");
+			const ran = path.join(holder, "ran");
+			const said = path.join(holder, "said");
+			fs.writeFileSync(said, "");
+			const ps = writePsStub(
+				holder,
+				[`${TSC_HOLDER_PID} node /r/node_modules/.bin/tsc --noEmit`],
+				{ name: "ps-tsc" },
+			);
+			const meminfo = path.join(holder, "meminfo");
+			fs.writeFileSync(meminfo, `MemAvailable:    ${AMPLE_MB * 1024} kB\n`);
+			const repo = buildHookedRepo({
+				typecheck: `node ${queue} --tsc -- sh -c 'touch "$TC_RAN"' 2>"$TC_SAID"`,
+				extraEnv: {
+					WFC_PS: ps,
+					WFC_MEMINFO: meminfo,
+					TMPDIR: holder,
+					TC_RAN: ran,
+					TC_SAID: said,
+				},
+			});
+			repo.open();
+
+			const r = await repo.commitAndStart({ ext: "js" });
+			await repo.started(r.sha);
+			await vi.waitFor(
+				() =>
+					expect(fs.readFileSync(said, "utf8")).toContain(
+						`held on the count cap, PID ${TSC_HOLDER_PID}`,
+					),
+				{ timeout: SETTLE_MS },
+			);
+
+			expect(fs.existsSync(ran)).toBe(false);
+			expect(repo.readRun()?.commit).toBe(r.sha);
+		},
+		ONE_RUN_MS,
+	);
+});

@@ -799,7 +799,6 @@
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-paths.test.ts",
 			"scripts/husky-script-refs.test.ts",
@@ -858,7 +857,6 @@
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -4307,6 +4305,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/after-commit-run-self-hosted.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/after-commit-run.mts": [
 			"scripts/after-commit-run.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -4319,6 +4326,15 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/after-commit-run.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/after-commit-typecheck.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -5567,7 +5583,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-code-standards.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-code-standards.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -6628,7 +6643,6 @@
 		"scripts/check-guard-registry.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -7448,7 +7462,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-instruction-surface.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/arm-tasks.test.ts",
 			"scripts/check-instruction-surface.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -10273,7 +10286,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-user-settings-drift.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-user-settings-drift.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/gated-checks.test.ts",
@@ -13269,7 +13281,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/guard-typecheck-owed.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/guard-typecheck-owed.test.ts",
 			"scripts/hook-registrations.test.ts",
@@ -14622,7 +14633,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/after-commit-notice.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -21273,7 +21283,6 @@
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -22241,7 +22250,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/check.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -23169,7 +23177,6 @@
 		"scripts/lib/ci-runs.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -23354,7 +23361,6 @@
 		"scripts/lib/ci-workflow.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -26978,7 +26984,6 @@
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget.test.ts",
@@ -33204,7 +33209,6 @@
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -35160,7 +35164,6 @@
 		"scripts/lib/git-attributes.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -35570,7 +35573,6 @@
 		"scripts/lib/git-local-env.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -35707,7 +35709,6 @@
 		"scripts/lib/git-mode.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -35834,7 +35835,6 @@
 		"scripts/lib/git-objects.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -36248,7 +36248,6 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -36773,7 +36772,6 @@
 		],
 		"scripts/lib/guard-cores.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -36889,7 +36887,6 @@
 		],
 		"scripts/lib/guard-cores.json": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -37699,7 +37696,6 @@
 		],
 		"scripts/lib/guard-reach.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -39476,7 +39472,6 @@
 		],
 		"scripts/lib/hook-events.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -39580,7 +39575,6 @@
 		],
 		"scripts/lib/hook-limits.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -40223,7 +40217,6 @@
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-digest-render.test.ts",
@@ -43350,7 +43343,6 @@
 		],
 		"scripts/lib/js-lex.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -43492,7 +43484,6 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -47722,7 +47713,6 @@
 		"scripts/lib/module-retirement.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -48483,7 +48473,6 @@
 		"scripts/lib/node-options-pattern.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -48564,7 +48553,6 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -48981,7 +48969,6 @@
 		"scripts/lib/npm-options.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -53235,7 +53222,6 @@
 		"scripts/lib/precommit-gate.sh": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -56881,7 +56867,6 @@
 		"scripts/lib/read-fd.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -60115,7 +60100,6 @@
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -64080,7 +64064,6 @@
 		],
 		"scripts/lib/rule-emission-calls.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -69272,7 +69255,6 @@
 		"scripts/lib/staged.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -70011,7 +69993,6 @@
 		],
 		"scripts/lib/strip-comments.js": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -72339,7 +72320,6 @@
 		],
 		"scripts/lib/test-kind.mts": [
 			"scripts/adopter-landing.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -77306,7 +77286,6 @@
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -77886,7 +77865,6 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
-			"scripts/after-commit-run.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -80435,7 +80413,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/queue-run.js": [
-			"scripts/after-commit-run.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/guard-refusal-length.test.ts",
 			"scripts/guard-suite-concurrency.test.ts",
@@ -81378,7 +81356,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/report-new-shared-faults.js": [
-			"scripts/after-commit-run.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
