@@ -116,7 +116,7 @@ describe("lib/alarm-notice.js", () => {
 		});
 		expect(code).toBe(2);
 		expect(said.join("\n")).toContain(
-			"::error title=Notice broken::no run list for landing-quiet.yml",
+			"::error title=Notice broken::landing-quiet.yml's runs: not a list",
 		);
 	});
 
@@ -135,7 +135,9 @@ describe("lib/alarm-notice.js", () => {
 		});
 		expect(code).toBe(2);
 		expect(posted).toEqual([]);
-		expect(said.join("\n")).toContain("run 0 has no head_branch");
+		expect(said.join("\n")).toContain(
+			"landing-quiet.yml's runs: row 0: field head_branch is not a string or null",
+		);
 	});
 
 	it("fails as broken, posting nothing, where the comments run past the page cap", async () => {
