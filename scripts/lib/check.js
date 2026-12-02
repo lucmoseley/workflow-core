@@ -171,6 +171,7 @@ function exitFinished(code) {
 const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
+const { stripNodeExt } = require("./test-kind.mts");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
 const { envelope: hookEnvelope } = require("./hook-envelope.js");
@@ -1311,7 +1312,7 @@ function reportAgainst(
 function persistCrash(name, summary) {
 	try {
 		const notify = loadNotify();
-		const key = openedKey || name.replace(/\.js$/, "").replace(/^check-/, "");
+		const key = openedKey || stripNodeExt(name).replace(/^check-/, "");
 		const wrote = notify.writeReport(key, {
 			outcome: "BROKEN",
 			text: `${summary}\n`,

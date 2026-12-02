@@ -11,12 +11,16 @@ import type {
 	Sides,
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
-import { dataOrThrow, readText } from "./lib/file-read.js";
 import { spawnGitSync } from "./lib/git.js";
 import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
+import { relativeUnder } from "./lib/is-under.mts";
 import { isTestKind } from "./lib/test-kind.mts";
-import { type ReadConfig, tsconfigScope } from "./lib/tsconfig-scope.mts";
+import {
+	type ReadConfig,
+	readOnDisk,
+	tsconfigScope,
+} from "./lib/tsconfig-scope.mts";
 
 type Typescript = typeof Ts;
 
@@ -41,7 +45,7 @@ function scopeOf(
 ): InScope | { message: string } {
 	const scope = tsconfigScope(root, read);
 	return scope.ok
-		? (rel: string) => isProgram(rel) && scope.covers(rel)
+		? (rel: string) => isJsProgram(rel) && scope.covers(rel)
 		: { message: scope.message };
 }
 
@@ -158,7 +162,7 @@ function heldSites(
 	};
 }
 
-const isProgram = (rel: string): boolean =>
+const isJsProgram = (rel: string): boolean =>
 	rel.endsWith(".js") && !isTestKind(rel);
 
 function trackedScope(root: string, ctx: Ctx, inScope: InScope): string[] {
@@ -176,7 +180,7 @@ function readMaterialisedSide(root: string): string[] {
 		.readdirSync(root, { recursive: true, encoding: "utf8" })
 		.map((rel) => rel.split(path.sep).join("/"))
 		.filter(
-			(rel) => isProgram(rel) && fs.statSync(path.join(root, rel)).isFile(),
+			(rel) => isJsProgram(rel) && fs.statSync(path.join(root, rel)).isFile(),
 		)
 		.sort();
 }
@@ -191,21 +195,33 @@ function scopedFiles(root: string, ctx: Ctx): Scoped {
 		: { files: () => trackedScope(root, ctx, inScope) };
 }
 
-function judgedConfigReader(ctx: Ctx, root: string): ReadConfig {
-	const rev = ctx.value("--head") ?? "";
+const revResolves = (root: string, rev: string): boolean =>
+	spawnGitSync(["rev-parse", "--verify", "--quiet", `${rev}^{tree}`], {
+		cwd: root,
+	}).status === 0;
+
+function judgedConfigReader(rev: string, root: string): ReadConfig {
 	return (file) => {
-		const rel = path.relative(root, file).split(path.sep).join("/");
+		const under = relativeUnder(root, file);
+		if (under === null || under.split(path.sep).includes("node_modules"))
+			return readOnDisk(file);
+		const rel = under.split(path.sep).join("/");
 		const r = spawnGitSync(["show", `${rev}:${rel}`], {
 			cwd: root,
 			encoding: "utf8",
 		});
-		return r.status === 0 ? String(r.stdout) : dataOrThrow(readText(file));
+		return r.status === 0 ? String(r.stdout) : null;
 	};
 }
 
 const judgedScope = (ctx: Ctx): InScope | { message: string } => {
 	const root = worktreeRoot();
-	return scopeOf(root, judgedConfigReader(ctx, root));
+	const rev = ctx.value("--head") ?? "";
+	if (rev !== "" && !revResolves(root, rev))
+		ctx.broken(
+			`--head ${rev} names no revision git can read: pass a commit, branch or tag that resolves`,
+		);
+	return scopeOf(root, judgedConfigReader(rev, root));
 };
 
 const touchedMemo = new WeakMap<Ctx, string[]>();

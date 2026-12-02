@@ -328,6 +328,69 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 		expect(r.out).toContain("src/a.js:1");
 	});
 
+	it("counts a tsconfig absent from the index as absent, not the working copy's", async () => {
+		git("rm", "-q", "--cached", "tsconfig.json");
+		put("scripts/one.js", fn("@param {any} a"));
+		git("add", "scripts/one.js");
+
+		const r = await gate();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			`did not run: there is no tsconfig.json at ${root}`,
+		);
+	});
+
+	it("is BROKEN where --head names no revision", async () => {
+		const r = await runIn(["--against", "HEAD", "--head", "no-such-rev"]);
+
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"--head no-such-rev names no revision git can read: pass a commit, branch or tag that resolves",
+		);
+	});
+
+	it("reads an extends package under node_modules from disk", async () => {
+		put(
+			"node_modules/@fixture/base/tsconfig.json",
+			'{ "compilerOptions": { "checkJs": true } }\n',
+		);
+		put(
+			"tsconfig.json",
+			'{ "extends": "@fixture/base", "include": ["scripts/**/*.js"] }\n',
+		);
+		put("scripts/lib/added.js", fn("@param {any} a"));
+		git("add", "tsconfig.json", "scripts/lib/added.js");
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("scripts/lib/added.js:1");
+	});
+
+	it("reads an extends target outside the work tree from disk", async () => {
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-base-"));
+		try {
+			fs.writeFileSync(
+				path.join(outside, "base.json"),
+				'{ "compilerOptions": { "checkJs": true } }\n',
+			);
+			put(
+				"tsconfig.json",
+				`{ "extends": ${JSON.stringify(path.join(outside, "base.json"))}, "include": ["scripts/**/*.js"] }\n`,
+			);
+			put("scripts/lib/added.js", fn("@param {any} a"));
+			git("add", "-A");
+
+			const r = await gate();
+
+			expect(r.status).toBe(1);
+			expect(r.out).toContain("scripts/lib/added.js:1");
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
+	});
+
 	it("lists tracked files only, under --root too", async () => {
 		put("scripts/tracked.js", fn("@param {any} a"));
 		commitAll();

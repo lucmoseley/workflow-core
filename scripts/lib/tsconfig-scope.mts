@@ -88,7 +88,7 @@ function specPattern(spec: string, usage: Usage): string | null {
 	return usage === "include" ? `^${source}$` : `^${source}(?:$|/)`;
 }
 
-const readOnDisk: ReadConfig = (file) => dataOrThrow(readText(file));
+export const readOnDisk: ReadConfig = (file) => dataOrThrow(readText(file));
 
 function readConfigFile(
 	file: string,

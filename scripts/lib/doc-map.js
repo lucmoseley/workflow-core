@@ -16,7 +16,11 @@ const { parseIndexEntries } = require("./git-objects.js");
 const { readMergeHeadLines } = require("./merge-heads.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { brokenError } = require("./outcome-error.js");
-const { siblingTests } = require("./test-kind.mts");
+const {
+	isNodeProgramOf,
+	JS_EXT_SUFFIXES,
+	siblingTests,
+} = require("./test-kind.mts");
 const {
 	isOptionalString,
 	isOptionalStringOrNull,
@@ -1420,11 +1424,9 @@ function readTextLines(file) {
 
 /** @param {string} script */
 function selfFilter(script) {
-	const self = new Set([
-		`scripts/${script}.js`,
-		...siblingTests(`scripts/${script}`),
-	]);
-	return (/** @type {string} */ f) => self.has(f);
+	const stem = `scripts/${script}`;
+	const tests = new Set(siblingTests(stem));
+	return (/** @type {string} */ f) => isNodeProgramOf(f, stem) || tests.has(f);
 }
 
 const ENTRY_ID = /^B\d+$/;
@@ -2464,8 +2466,7 @@ const KIND_BY_EXT = {
 	".html": "HTML document",
 	".sh": "shell script",
 	".py": "Python script",
-	".js": "script",
-	".ts": "script",
+	...Object.fromEntries(JS_EXT_SUFFIXES.map((ext) => [ext, "script"])),
 	".yml": "workflow",
 	".yaml": "workflow",
 	".txt": "text file",
