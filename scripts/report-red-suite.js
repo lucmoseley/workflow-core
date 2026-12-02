@@ -62,34 +62,50 @@ const SUITE_JOB = SWEEP.job;
 /** @typedef {{headSha?: string, url?: string, createdAt?: string,
  *   workflow: Workflow}} Run */
 
+// measured 40 main runs in scheduled-checks.yml's newest 1000, #6399
+const LISTING_PAGES = 20;
+// GitHub REST per_page is max 100: https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+const LISTING_PAGE = 100;
+
+/**
+ * #6366
+ * @param {Workflow} workflow
+ * @param {number} limit
+ * @returns {Record<string, unknown>[]}
+ */
+function readMainRows(workflow, limit) {
+	const repo = codeRepoArgs()[1] ?? "{owner}/{repo}";
+	/** @type {Map<unknown, Record<string, unknown>>} */
+	const found = new Map();
+	for (let page = 1; page <= LISTING_PAGES && found.size < limit; page++) {
+		const rows = objectsOrThrow(
+			asObject(
+				ghJson([
+					"api",
+					`repos/${repo}/actions/workflows/${workflow.file}/runs?per_page=${LISTING_PAGE}&page=${page}`,
+				]),
+			)?.workflow_runs,
+			`${workflow.file}'s runs, page ${page}`,
+		);
+		for (const r of rows) if (r.head_branch === "main") found.set(r.id, r);
+		if (rows.length < LISTING_PAGE) break;
+	}
+	return [...found.values()].slice(0, limit);
+}
+
 /**
  * @param {Workflow} workflow
  * @param {number} limit
  * @returns {(Run & {verdict: string|null})[]}
  */
 function readRuns(workflow, limit) {
-	const rows = objectsOrThrow(
-		ghJson([
-			"run",
-			"list",
-			"--workflow",
-			workflow.file,
-			"--branch",
-			"main",
-			"--limit",
-			String(limit),
-			"--json",
-			"databaseId,headSha,url,createdAt",
-		]),
-		`${workflow.file}'s runs`,
-	);
-	return rows.map((r) => ({
-		headSha: stringOrUndefined(r.headSha),
-		url: stringOrUndefined(r.url),
-		createdAt: stringOrUndefined(r.createdAt),
+	return readMainRows(workflow, limit).map((r) => ({
+		headSha: stringOrUndefined(r.head_sha),
+		url: stringOrUndefined(r.html_url),
+		createdAt: stringOrUndefined(r.created_at),
 		workflow,
 		verdict: jobVerdict(
-			typeof r.databaseId === "number" ? r.databaseId : undefined,
+			typeof r.id === "number" ? r.id : undefined,
 			workflow.job,
 		),
 	}));

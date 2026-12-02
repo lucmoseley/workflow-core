@@ -136,6 +136,7 @@ describe("lib/alarm-notice.js", () => {
 							workflow_runs: [
 								{
 									id: 1,
+									head_branch: "main",
 									conclusion: "failure",
 									updated_at: at(1),
 									html_url: "u",

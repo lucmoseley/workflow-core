@@ -876,6 +876,50 @@ describe("live: computed answers", () => {
 		).toEqual(read(real.stdout));
 	});
 
+	it("gh-runs-fake.js answers report-red-suite.js's run listing in the real gh's shape, on the keys it reads (#6399)", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const { answerRunsRead } = await import("./gh-runs-fake.js");
+		const args = [
+			"api",
+			"repos/{owner}/{repo}/actions/workflows/scheduled-checks.yml/runs?per_page=1&page=1",
+		];
+		const read = (out: string) =>
+			shapeOf(
+				JSON.stringify({
+					workflow_runs: (
+						JSON.parse(out) as { workflow_runs: Record<string, unknown>[] }
+					).workflow_runs.map(
+						({ id, head_sha, html_url, created_at, head_branch }) => ({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+						}),
+					),
+				}),
+			);
+		const real = spawnSync(realGh as string, args, { encoding: "utf8" });
+		expect(real.status).toBe(0);
+		if (
+			(JSON.parse(real.stdout) as { workflow_runs: unknown[] }).workflow_runs
+				.length === 0
+		)
+			return skip("no scheduled-checks.yml run to compare a row against");
+		expect(
+			read(
+				answerRunsRead(args, {
+					"scheduled-checks.yml": [
+						{ databaseId: 1, headSha: "a", url: "u", createdAt: "d" },
+					],
+				}) as string,
+			),
+		).toEqual(read(real.stdout));
+	});
+
 	it("lib/idle-efforts.js's read answers alike from the real gh, the stub and the in-process fake", async ({
 		skip,
 	}) => {

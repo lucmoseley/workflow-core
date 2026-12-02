@@ -66,6 +66,7 @@ interface OpenIssue {
 }
 
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const RUNS_FAKE = path.join(__dirname, "lib", "gh-runs-fake.js");
 
 const GH_LOG = () => path.join(dir, "gh-calls.log");
 
@@ -82,6 +83,7 @@ interface Sweep {
 const HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
 const { answerIssuesRead } = require(${JSON.stringify(ISSUES_FAKE)});
+const { answerRunsRead } = require(${JSON.stringify(RUNS_FAKE)});
 const at = (name) => path.join(env.GH_STUB_DIR, name);
 const open = JSON.parse(fs.readFileSync(at("issues.json"), "utf8"));
 const sweep = JSON.parse(fs.readFileSync(at("sweep.json"), "utf8"));
@@ -94,8 +96,9 @@ if (issues !== null) {
   out(issues);
   exit(0);
 }
-if (argv[0] === "run" && argv[1] === "list" && sweep) {
-  out(JSON.stringify(sweep.runs));
+const runs = sweep && answerRunsRead(argv, { "scheduled-checks.yml": sweep.runs });
+if (runs) {
+  out(runs);
   exit(0);
 }
 if (argv[0] === "run" && argv[1] === "view" && sweep) {
@@ -455,7 +458,8 @@ describe("check-cleared-trackers", () => {
 		expect(calls.length).toBeGreaterThanOrEqual(3);
 		for (const c of calls)
 			expect(
-				(c.startsWith("api repos/") && c.includes(" -X GET ")) ||
+				(c.startsWith("api repos/") &&
+					(c.includes(" -X GET ") || c.includes("/actions/workflows/"))) ||
 					c.startsWith("issue list ") ||
 					c.startsWith("run "),
 			).toBe(true);
@@ -474,7 +478,10 @@ describe("check-cleared-trackers", () => {
 		);
 		expect(r.status).not.toBe(0);
 		const calls = ghCalls();
-		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(18);
+		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(19);
+		expect(calls.filter((c) => c.includes("/actions/workflows/"))).toHaveLength(
+			1,
+		);
 		expect(calls).toHaveLength(20);
 	});
 

@@ -18,19 +18,31 @@ export const fakeGitHub = (code: string, tracker: string, issue: number) => {
 	const commentsPath = `/repos/${tracker}/issues/${issue}/comments`;
 	const get = async (p: string): Promise<unknown> => {
 		const r = new RegExp(
-			`^/repos/${code}/actions/workflows/([\\w.-]+)/runs\\?branch=main&status=completed&per_page=100$`,
+			`^/repos/${code}/actions/workflows/([\\w.-]+)/runs\\?(.*)$`,
 		).exec(p);
-		if (r)
+		if (r) {
+			if (/(?:^|&)(?:branch|event|head_sha|status)=/.test(r[2] ?? ""))
+				return { workflow_runs: [] };
+			if (r[2] !== "per_page=100") throw new Error(`unstubbed ${p}`);
 			return {
-				workflow_runs: (runs[r[1] as AlarmFile] ?? []).map(
-					([conclusion, h], i) => ({
+				workflow_runs: [
+					{
+						id: 0,
+						head_branch: "lander/batch-0",
+						conclusion: "failure",
+						updated_at: at(0),
+						html_url: `https://github.com/${code}/actions/runs/0`,
+					},
+					...(runs[r[1] as AlarmFile] ?? []).map(([conclusion, h], i) => ({
 						id: i + 1,
+						head_branch: "main",
 						conclusion,
 						updated_at: at(h),
 						html_url: `https://github.com/${code}/actions/runs/${i + 1}`,
-					}),
-				),
+					})),
+				],
 			};
+		}
 		const c = new RegExp(
 			`^${commentsPath}\\?per_page=100&page=1(?:&since=([^&]+))?$`,
 		).exec(p);
