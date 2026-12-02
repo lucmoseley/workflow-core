@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { defineTemplate } from "./lib/git-fixture";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit";
@@ -59,8 +59,7 @@ describe("generate-test-read-edges.js", () => {
 		expect(run()).toMatch(/1 file\(s\) read by 1 of 2 test file\(s\)/);
 	});
 
-	it("defaults --root to the work tree's top when run from a subdirectory (#6141) — the pair of 'writes the manifest, listing the anchored reader'", () => {
-		vi.stubEnv("CLAUDE_PROJECT_DIR", undefined);
+	it("defaults --root to the git top-level of its cwd when run from a subdirectory, whatever CLAUDE_PROJECT_DIR names (#6141) — the pair of 'writes the manifest, listing the anchored reader'", () => {
 		const r = runInProcess(SCRIPT, [], { cwd: path.join(dir, "scripts") });
 		expect(r.status, r.stderr).toBe(0);
 		expect(readManifest()[DOC]).toEqual(["scripts/reader.test.ts"]);
