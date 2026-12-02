@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { rotateLog } from "./log-rotate.js";
+import { rotateLog, rotateOversized } from "./log-rotate.js";
 
 const LOG = "/nowhere/errors.log";
 
@@ -123,5 +123,37 @@ describe("against a real filesystem", () => {
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("what an unrotated log costs (#6404)", () => {
+	it("names the cost its caller gives, and none where it gives none", () => {
+		const io = () => fakeFs({ size: 200, renameThrows: errno("EACCES") });
+		expect(
+			rotateLog(LOG, 200, { fs: io(), limit: 100, cost: "it is read whole" }),
+		).toMatch(/ — it is read whole, and nothing is bounding its growth$/);
+		expect(rotateLog(LOG, 200, { fs: io(), limit: 100 })).toMatch(
+			/\), so nothing is bounding its growth$/,
+		);
+	});
+});
+
+describe("rotateOversized (#6404)", () => {
+	it("sizes the log itself, rotating one past the limit and leaving an absent one", () => {
+		const io = fakeFs({ size: 101 });
+		expect(rotateOversized(LOG, { fs: io, limit: 100 })).toBeNull();
+		expect(io.renames).toEqual([[LOG, `${LOG}.1`]]);
+		expect(
+			rotateOversized(LOG, { fs: fakeFs({ statThrows: errno("ENOENT") }) }),
+		).toBeNull();
+	});
+
+	it("reports a log it cannot size, never reading it as empty", () => {
+		const msg = rotateOversized(LOG, {
+			fs: fakeFs({ statThrows: errno("EACCES") }),
+			limit: 100,
+		});
+		expect(msg).toContain(LOG);
+		expect(msg).toContain("EACCES");
 	});
 });

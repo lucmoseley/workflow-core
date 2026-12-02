@@ -206,3 +206,23 @@ it("starts none where no queue ref waits and every drop is settled or ticketed",
 	);
 	expect(fs.existsSync(path.join(markers(), ".lander.log"))).toBe(false);
 });
+
+it("starts the lander though its log cannot be rotated, saying why on stderr (#6404)", async () => {
+	const main = git(remote, "rev-parse", "main");
+	git(work, "push", "-q", "origin", `${main}:refs/heads/dropped/gone`);
+	recordDrop(main);
+	fs.mkdirSync(path.join(markers(), ".lander.log.1", "held"), {
+		recursive: true,
+	});
+	fs.writeFileSync(path.join(markers(), ".lander.log"), "over the cap\n");
+	vi.stubEnv("WFC_ROTATE_AT", "1");
+
+	const r = start(["--tester", "true"]);
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stdout).toMatch(/ started the queue lander, /);
+	expect(r.stderr).toMatch(
+		/^start-lander: \S+\.lander\.log is 13 bytes and could not be rotated \(\w+\), so nothing is bounding its growth$/m,
+	);
+	expect(await waitFor(hasEveryLanderExited)).toBe(true);
+});

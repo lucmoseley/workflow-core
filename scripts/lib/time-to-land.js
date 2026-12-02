@@ -1,4 +1,5 @@
 const { readTail } = require("./file-read.js");
+const { generations } = require("./log-rotate.js");
 const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
 const { BASELINE_MS, percentile } = require("./queue-log.js");
@@ -67,17 +68,32 @@ function memberStays(rows) {
 	return stays;
 }
 
-/** @param {string} file @param {number} since @returns {string} */
-function readLogSince(file, since) {
+/**
+ * @param {string} file
+ * @param {number} since
+ * @returns {{text: string, reached: boolean}}
+ */
+function readOneSince(file, since) {
 	for (let want = FIRST_WINDOW_BYTES; ; want *= 2) {
 		const tail = readTail(file, want);
-		if (tail.state === "absent") return "";
+		if (tail.state === "absent") return { text: "", reached: false };
 		if (tail.state === "unreadable") throw tail.error;
 		const { text, partial } = tail.data;
 		const first = FIRST_STAMP.exec(text);
-		if (!partial || (first && Date.parse(String(first[1])) < since))
-			return text;
+		const reached = first !== null && Date.parse(String(first[1])) < since;
+		if (!partial || reached) return { text, reached };
 	}
+}
+
+/** @param {string} file @param {number} since @returns {string} */
+function readLogSince(file, since) {
+	let text = "";
+	for (const generation of generations(file).reverse()) {
+		const read = readOneSince(generation, since);
+		text = read.text + text;
+		if (read.reached) break;
+	}
+	return text;
 }
 
 /** @param {string} text @returns {LanderEvent[]} */
@@ -93,7 +109,7 @@ function parseLanderLog(text) {
 				rest: m[3] ?? "",
 			});
 	}
-	return events;
+	return events.sort((a, b) => a.t - b.t);
 }
 
 /**

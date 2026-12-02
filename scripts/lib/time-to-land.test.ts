@@ -127,6 +127,39 @@ describe("the lander log", () => {
 		});
 	});
 
+	it("reads back into the rotated generation only when the live log starts after the time asked (#6404)", () => {
+		const file = path.join(tmp, "lander.log");
+		fs.writeFileSync(
+			`${file}.1`,
+			`${line(-900, "exit older")}\n${line(-300, "exit old")}\n`,
+		);
+		fs.writeFileSync(file, `${line(-10, "test-sha aaa")}\n`);
+
+		expect(
+			parseLanderLog(readLogSince(file, NOW - 5 * S)).map((e) => e.rest),
+		).toEqual(["aaa"]);
+		expect(
+			parseLanderLog(readLogSince(file, NOW - 600 * S)).map((e) => e.rest),
+		).toEqual(["older", "old", "aaa"]);
+		fs.rmSync(file);
+		expect(
+			parseLanderLog(readLogSince(file, NOW - 600 * S)).map((e) => e.rest),
+		).toEqual(["older", "old"]);
+	});
+
+	it("puts a line a writer left in the rotated generation in time order among the live log's (#6404)", () => {
+		const file = path.join(tmp, "lander.log");
+		fs.writeFileSync(
+			`${file}.1`,
+			`${line(-20, "exit a")}\n${line(-5, "exit c")}\n`,
+		);
+		fs.writeFileSync(file, `${line(-10, "exit b")}\n`);
+
+		expect(
+			parseLanderLog(readLogSince(file, NOW - 60 * S)).map((e) => e.rest),
+		).toEqual(["a", "b", "c"]);
+	});
+
 	it("charges a red batch's steps to it, each to its next line, while the batch behind lands", () => {
 		const batches = replayBatches(
 			parseLanderLog(
