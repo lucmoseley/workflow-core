@@ -711,6 +711,50 @@ describe("walkCommands", () => {
 		);
 	});
 
+	it.each([
+		[
+			"a git line in its body",
+			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
+			["cat", "git"],
+		],
+		[
+			"a git command after it",
+			'echo "$(cat <<EOF\nhi\nEOF\n)" && git x',
+			["cat", "git"],
+		],
+		["a git line in its heredoc", 'echo "$(cat <<EOF\ngit y\nEOF\n)"', ["cat"]],
+	])(
+		"lifts a quoted $(…) holding a heredoc and %s whole (#6433)",
+		(_name, command, runs) => {
+			const heads = walkMap(command, (c) => c.words[0] ?? "");
+			expect(heads.filter((h) => h !== "echo")).toEqual(runs);
+			expect(heads).toContain("echo");
+		},
+	);
+
+	it("still splits a git line out of an open quote inside a quoted $(…) (#6433)", () => {
+		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toEqual([
+			"echo",
+			"git",
+			"echo",
+		]);
+	});
+
+	it.each([
+		["a (", 'echo "$(true # (\n)"; git push\necho ")"'],
+		["a quote", 'echo "$(true # it\'s\n)"; git push\necho "\'"'],
+	])(
+		"ends a quoted $(…) where bash does past a comment holding %s (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual([
+				"true",
+				"echo",
+				"git",
+				"echo",
+			]);
+		},
+	);
+
 	it("keeps backticks as typed in the masked text (#3375)", () => {
 		const parsed = parseCommand("echo `gh x` && echo `gh y");
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(

@@ -347,7 +347,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} i @param {number} n */
 	lexSubst(text, i, n) {
-		const j = indexOfAny(text, "()'\"\\<\n", i);
+		const j = indexOfAny(text, "()'\"\\<#\n", i);
 		if (j < 0) {
 			this.span += text.slice(i);
 			return -1;
@@ -355,6 +355,8 @@ class Lexer {
 		const p = text.slice(i, j);
 		const c = text.charAt(j);
 		const k = j + 1;
+		if (c === "#" && this.isAtWordStart(this.span + p))
+			return this.skipSubstComment(text, i);
 		this.span += p + c;
 		switch (c) {
 			case "(":
@@ -378,6 +380,13 @@ class Lexer {
 				this.openHeredocBody(n);
 		}
 		return k;
+	}
+
+	/** @param {string} text @param {number} i */
+	skipSubstComment(text, i) {
+		const end = text.indexOf("\n", i);
+		this.span += end < 0 ? text.slice(i) : text.slice(i, end);
+		return end;
 	}
 
 	/** @param {number} n */
@@ -441,6 +450,10 @@ class Lexer {
 		let i = from;
 		while (lx.frames && i >= 0 && i < text.length) i = lx.lexStep(text, i);
 		return lx.frames ? -1 : i;
+	}
+
+	inSubstitution() {
+		return this.frames.includes("C");
 	}
 
 	open() {
