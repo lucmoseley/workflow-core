@@ -400,7 +400,7 @@ describe("progress", () => {
 		expect((await helper.summary()).stepsDone).toBe(4);
 	});
 
-	it("records no --done once the helper has refused a window", async () => {
+	it("records no --done once the helper has refused a verb", async () => {
 		const helper = createHelper({ executor: fakeExecutor().executor });
 		expect(await helper.run("browser", {})).toMatchObject({
 			refused: "refused_helper",
