@@ -1,7 +1,5 @@
-# The desktop helper's executor: reports window facts and performs acts.
-# Every rule lives in scripts/lib/desktop-helper.mts; this file decides nothing.
 # Loaded once per run by `powershell.exe -Command -`; each request is one
-# `Invoke-Wfc '<base64 JSON>'` line, so no byte of data is ever parsed as code.
+# `Invoke-Wfc '<base64 JSON>'` line.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
