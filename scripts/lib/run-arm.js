@@ -12,7 +12,7 @@ const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
-const { asObject, isOptionalString } = require("./json-shape.mts");
+const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
 const {
 	geoComparison,
 	heterogeneity,
@@ -258,8 +258,7 @@ function isScore(value) {
 	const families = asObject(score?.families);
 	return (
 		typeof score?.score === "number" &&
-		Array.isArray(score.versions) &&
-		score.versions.every((v) => typeof v === "string") &&
+		isStrings(score.versions) &&
 		typeof score.assistantMessages === "number" &&
 		asObject(score.stop) !== null &&
 		asObject(score.deny) !== null &&

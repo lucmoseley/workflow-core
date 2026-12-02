@@ -6,6 +6,7 @@ const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
 const { readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
+const { isStrings } = require("./json-shape.mts");
 
 const ROUTING_FILE = path.join(__dirname, "model-routing.json");
 
@@ -66,12 +67,8 @@ function firstOf(checks) {
 function modelFault(alias, m, seen) {
 	if (!isObject(m) || typeof m.id !== "string" || m.id === "")
 		return `models.${alias} has no \`id\``;
-	if (
-		!Array.isArray(m.also) ||
-		m.also.some((/** @type {unknown} */ a) => typeof a !== "string")
-	)
-		return `models.${alias}.also is not a list of names`;
-	for (const name of [alias, m.id, .../** @type {string[]} */ (m.also)]) {
+	if (!isStrings(m.also)) return `models.${alias}.also is not a list of names`;
+	for (const name of [alias, m.id, ...m.also]) {
 		const owner = seen.get(name);
 		if (owner !== undefined && owner !== alias)
 			return `\`${name}\` names both ${owner} and ${alias}`;

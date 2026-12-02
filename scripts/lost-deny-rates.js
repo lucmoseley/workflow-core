@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { asObject, isOptionalString } = require("./lib/json-shape.mts");
+const {
+	asObject,
+	isOptionalString,
+	isStrings,
+} = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { caught } = require("./lib/caught.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -66,13 +70,6 @@ const CORE_HOST = coreHost(HOST);
 /** @param {string} key */
 const basenameOf = (key) => cutAt(key, " ")[0];
 
-/**
- * @param {unknown} v
- * @returns {v is string[]}
- */
-const isStringList = (v) =>
-	Array.isArray(v) && v.every((s) => typeof s === "string");
-
 const NEEDLE_KINDS = new Set(["block", "deny", "inject", "notice", "warn"]);
 
 /**
@@ -84,11 +81,11 @@ function isNeedle(v) {
 	return (
 		n !== null &&
 		typeof n.id === "string" &&
-		(typeof n.text === "string" || isStringList(n.text)) &&
+		(typeof n.text === "string" || isStrings(n.text)) &&
 		(n.kind === undefined || NEEDLE_KINDS.has(String(n.kind))) &&
 		isOptionalString(n.core) &&
-		(n.routes === undefined || isStringList(n.routes)) &&
-		(n.unless === undefined || isStringList(n.unless))
+		(n.routes === undefined || isStrings(n.routes)) &&
+		(n.unless === undefined || isStrings(n.unless))
 	);
 }
 

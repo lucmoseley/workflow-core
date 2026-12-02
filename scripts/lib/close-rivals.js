@@ -4,6 +4,7 @@ const {
 	CLOSE_RIVALS_RECORD_PREFIX,
 	RESEARCH_LADDER_PREFIX,
 } = require("./priced-options-limbs");
+const { isStrings } = require("./json-shape.mts");
 const {
 	RUNGS,
 	rungCounts,
@@ -176,9 +177,7 @@ function parseRefused({ number, bands, refusedAt: recorded, cites }, at) {
 		!bands.every(isBand)
 	)
 		return null;
-	const citesRead =
-		Array.isArray(cites) && cites.every((c) => typeof c === "string");
-	return { number, bands, refusedAt, ...(citesRead && { cites }) };
+	return { number, bands, refusedAt, ...(isStrings(cites) && { cites }) };
 }
 
 const limb = refusalLimb({
