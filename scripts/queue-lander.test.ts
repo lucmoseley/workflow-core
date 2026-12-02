@@ -24,6 +24,7 @@ import {
 	asAdopter,
 	commit,
 	git,
+	installStubTracker,
 	landerSandbox,
 	markers,
 	OWN_CORE,
@@ -31,7 +32,6 @@ import {
 	runLander,
 	stubRedWhile,
 	stubTester,
-	stubTracker,
 	tmp,
 	work,
 } from "./lib/lander-testkit";
@@ -46,6 +46,8 @@ import { copyRequireClosure } from "./lib/require-closure-testkit";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
+
+const stubTracker = installStubTracker();
 
 const require = createRequire(__filename);
 const {

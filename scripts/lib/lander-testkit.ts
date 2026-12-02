@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.js";
-import { stubGhScript } from "./gh-stub.js";
+import { installGhStubServer } from "./gh-stub.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -106,7 +106,7 @@ export function landerSandbox({ coreHost = false } = {}): void {
 		try {
 			if (fs.existsSync(unansweredLog()))
 				throw new Error(
-					`${NO_ARM} — add one to stubTracker in scripts/lib/lander-testkit.ts:\n${fs.readFileSync(unansweredLog(), "utf8")}`,
+					`${NO_ARM} — add one to TRACKER_HANDLER in scripts/lib/lander-testkit.ts:\n${fs.readFileSync(unansweredLog(), "utf8")}`,
 				);
 		} finally {
 			fs.rmSync(tmp, { recursive: true, force: true });
@@ -166,79 +166,92 @@ export const writeTrackerConfig = () => {
 	);
 };
 
-export const stubTracker = () => {
-	const store = path.join(tmp, "issues.json");
-	const refuseReland = path.join(tmp, "refuse-reland");
-	const unanswered = unansweredLog();
-	fs.writeFileSync(store, "[]");
-	const gh = stubGhScript(
-		tmp,
-		`#!/usr/bin/env node
-const fs = require("node:fs");
+const TRACKER_HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
 ${RECORDED_SHAPES}
-const a = process.argv.slice(2);
-const refuse = (why) => {
-	fs.appendFileSync(${JSON.stringify(unanswered)}, JSON.stringify(a) + (why ? " " + why : "") + "\\n");
-	process.stderr.write(${JSON.stringify(NO_ARM)} + ": gh " + a.join(" ") + "\\n");
-	process.exit(1);
+const at = (name) => path.join(env.GH_STUB_DIR, name);
+const a = argv;
+let leaving = false;
+const leave = (code) => {
+	leaving = true;
+	exit(code);
 };
-process.on("uncaughtException", (e) => refuse(String(e)));
+const refuse = (why) => {
+	fs.appendFileSync(at("unanswered-gh"), JSON.stringify(a) + (why ? " " + why : "") + "\\n");
+	err(${JSON.stringify(NO_ARM)} + ": gh " + a.join(" ") + "\\n");
+	leave(1);
+};
 const onlyFlags = (...modelled) => {
 	const unread = a.filter((w) => w.startsWith("--") && !["--repo", ...modelled].includes(w));
 	if (unread.length > 0) refuse("unmodelled " + unread.join(" "));
 };
-const read = () => JSON.parse(fs.readFileSync(${JSON.stringify(store)}, "utf8"));
-const write = (all) => fs.writeFileSync(${JSON.stringify(store)}, JSON.stringify(all));
-const out = (o) => process.stdout.write(o);
+const read = () => JSON.parse(fs.readFileSync(at("issues.json"), "utf8"));
+const write = (all) => fs.writeFileSync(at("issues.json"), JSON.stringify(all));
 const flag = (name) => a[a.indexOf(name) + 1];
 const is = (...words) => words.every((w, i) => a[i] === w);
-if (is("issue", "list")) {
-	const state = flag("--state");
-	const rows = read().filter((i) => state === "all" || i.state === state.toUpperCase());
-	out(asRecorded("issueListRows", rows.map((r) => askedFields(a, r))) + "\\n");
-} else if (is("api") && a[1].endsWith("/labels")) {
-	const labels = ["urgent", "bug", "takes:implement", "kind:ticket", "origin:lander-script", "origin:ci-red"].map((name) => ({ name }));
-	out(asRecorded("labelsPage", [labels]));
-} else if (is("issue", "create")) {
-	if (flag("--title").startsWith("Re-land") && fs.existsSync(${JSON.stringify(refuseReland)})) {
-		process.stderr.write("gh down\\n");
-		process.exit(1);
-	}
-	const all = read();
-	const number = 100 + all.length;
-	const labels = a.flatMap((w, i) => (w === "--label" ? [{ name: a[i + 1] }] : []));
-	all.push({ number, title: flag("--title"), state: "OPEN", labels, body: fs.readFileSync(0, "utf8") });
-	write(all);
-	out(buildCreateAnswer("o/here", number));
-} else if (is("issue", "view")) {
-	const row = askedFields(a, read().find((i) => String(i.number) === a[2]));
-	const text = asRecorded("issueView", row);
-	if (!a.includes("--jq")) out(text + "\\n");
-	else {
-		const jq = flag("--jq").match(/^\\.(\\w+)$/);
-		if (!jq) throw new Error("stub tracker reads no --jq filter but .<field>: " + flag("--jq"));
-		// gh's --jq prints a string raw and anything else as JSON.
-		const v = row[jq[1]] ?? null;
-		out((typeof v === "string" ? v : JSON.stringify(v)) + "\\n");
-	}
-} else if (is("issue", "close")) {
-	onlyFlags("--comment");
-	const all = read();
-	const issue = all.find((i) => String(i.number) === a[2]);
-	issue.state = "CLOSED";
-	issue.closing = flag("--comment");
-	write(all);
-} else if (is("issue", "edit")) {
-	onlyFlags("--body-file", "--add-label");
-	const all = read();
-	const issue = all.find((i) => String(i.number) === a[2]);
-	if (a.includes("--body-file")) issue.body = fs.readFileSync(flag("--body-file"), "utf8");
-	a.forEach((w, i) => w === "--add-label" && issue.labels.push({ name: a[i + 1] }));
-	write(all);
-} else refuse();
-`,
-	);
-	writeTrackerConfig();
-	const readStore = () => JSON.parse(fs.readFileSync(store, "utf8"));
-	return { store, refuseReland, gh, readStore };
+const answer = () => {
+	if (is("issue", "list")) {
+		const state = flag("--state");
+		const rows = read().filter((i) => state === "all" || i.state === state.toUpperCase());
+		out(asRecorded("issueListRows", rows.map((r) => askedFields(a, r))) + "\\n");
+	} else if (is("api") && a[1].endsWith("/labels")) {
+		const labels = ["urgent", "bug", "takes:implement", "kind:ticket", "origin:lander-script", "origin:ci-red"].map((name) => ({ name }));
+		out(asRecorded("labelsPage", [labels]));
+	} else if (is("issue", "create")) {
+		if (flag("--title").startsWith("Re-land") && fs.existsSync(at("refuse-reland"))) {
+			err("gh down\\n");
+			leave(1);
+		}
+		const all = read();
+		const number = 100 + all.length;
+		const labels = a.flatMap((w, i) => (w === "--label" ? [{ name: a[i + 1] }] : []));
+		all.push({ number, title: flag("--title"), state: "OPEN", labels, body: stdin });
+		write(all);
+		out(buildCreateAnswer("o/here", number));
+	} else if (is("issue", "view")) {
+		const row = askedFields(a, read().find((i) => String(i.number) === a[2]));
+		const text = asRecorded("issueView", row);
+		if (!a.includes("--jq")) out(text + "\\n");
+		else {
+			const jq = flag("--jq").match(/^\\.(\\w+)$/);
+			if (!jq) throw new Error("stub tracker reads no --jq filter but .<field>: " + flag("--jq"));
+			// gh's --jq prints a string raw and anything else as JSON.
+			const v = row[jq[1]] ?? null;
+			out((typeof v === "string" ? v : JSON.stringify(v)) + "\\n");
+		}
+	} else if (is("issue", "close")) {
+		onlyFlags("--comment");
+		const all = read();
+		const issue = all.find((i) => String(i.number) === a[2]);
+		issue.state = "CLOSED";
+		issue.closing = flag("--comment");
+		write(all);
+	} else if (is("issue", "edit")) {
+		onlyFlags("--body-file", "--add-label");
+		const all = read();
+		const issue = all.find((i) => String(i.number) === a[2]);
+		if (a.includes("--body-file")) issue.body = fs.readFileSync(path.resolve(cwd, flag("--body-file")), "utf8");
+		a.forEach((w, i) => w === "--add-label" && issue.labels.push({ name: a[i + 1] }));
+		write(all);
+	} else refuse();
 };
+try {
+	answer();
+} catch (e) {
+	if (leaving) throw e;
+	refuse(String(e));
+}
+`;
+
+export function installStubTracker() {
+	const serveGh = installGhStubServer(TRACKER_HANDLER);
+	return () => {
+		const store = path.join(tmp, "issues.json");
+		const refuseReland = path.join(tmp, "refuse-reland");
+		fs.writeFileSync(store, "[]");
+		const gh = serveGh(tmp);
+		writeTrackerConfig();
+		const readStore = () => JSON.parse(fs.readFileSync(store, "utf8"));
+		return { store, refuseReland, gh, readStore };
+	};
+}

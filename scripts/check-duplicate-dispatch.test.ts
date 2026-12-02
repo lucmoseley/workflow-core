@@ -85,7 +85,6 @@ function runCli(args: string[], env: Record<string, string> = {}) {
 			WFC_DISPATCH_ROOT: root,
 			CLAUDE_PROJECT_DIR: root,
 			CLAUDE_CONFIG_DIR: configDir(),
-			GH_STUB_DIR: root,
 			WFC_GH: fs.existsSync(path.join(root, "bin", "gh"))
 				? path.join(root, "bin", "gh")
 				: stubParents(),

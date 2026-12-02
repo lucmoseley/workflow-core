@@ -4,7 +4,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readBasisFaults } from "./basis-cited-read.js";
 import type { GhAnswer } from "./gh-fake";
-import { type CitedFixture, stubGhRoutes, stubGhScript } from "./gh-stub.js";
+import {
+	type CitedFixture,
+	installGhRoutesGraphql,
+	stubGhRoutes,
+	stubGhScript,
+} from "./gh-stub.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 let dir: string;
 let log: string;
@@ -34,7 +41,11 @@ const serving = (
 ) =>
 	vi.stubEnv(
 		"WFC_GH",
-		stubGhRoutes(dir, graphql ? { graphql } : {}, { log, cited }).gh,
+		stubGhRoutes(dir, graphql ? { graphql } : {}, {
+			log,
+			cited,
+			graphql: routesGraphql(),
+		}).gh,
 	);
 
 const queries = () =>

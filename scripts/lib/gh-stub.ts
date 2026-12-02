@@ -16,8 +16,13 @@ import {
 	subIssuesAnswer,
 } from "./gh-fake";
 import { shellQuote } from "./sh-quote.mts";
-import { buildCallAnswer, compileHandler, isStdinArg } from "./stub-server.js";
-import { installStubServer } from "./stub-server-kit";
+import {
+	buildCallAnswer,
+	buildServerClient,
+	compileHandler,
+	isStdinArg,
+} from "./stub-server.js";
+import { installStubServer, type StubServer } from "./stub-server-kit";
 
 export const GH_STUB_LABEL = "gh stub";
 
@@ -159,6 +164,20 @@ export interface CitedFixture {
 const lowerKeys = <T>(o: Record<string, T>) =>
 	Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase(), v]));
 
+const ROUTES_GRAPHQL_HANDLER = `${CITED_GRAPHQL_FAKE}
+${LINKS_GRAPHQL_FAKE}
+const { links, cited } = JSON.parse(require("node:fs").readFileSync(env.GH_ROUTES_GRAPHQL, "utf8"));
+const query = argv.find((a) => a.startsWith("query=")) ?? "";
+serveHandlerAnswer(
+	query.includes("issueOrPullRequest") && query.includes("comments(first: ")
+		? answerCited(argv, cited)
+		: answerLinks(argv, (repo, n) => links[repo.toLowerCase() + "#" + n] ?? null),
+);
+`;
+
+export const installGhRoutesGraphql = () =>
+	installStubServer(ROUTES_GRAPHQL_HANDLER, { label: GH_STUB_LABEL });
+
 export function stubGhRoutes(
 	dir: string,
 	routes: Record<string, RouteAnswer>,
@@ -168,35 +187,38 @@ export function stubGhRoutes(
 		failing = false,
 		cited = {},
 		checkoutRepos = {},
+		graphql,
 	}: {
 		log?: string;
 		bodies?: string;
 		failing?: boolean;
 		cited?: Record<string, Record<number, CitedFixture>>;
 		checkoutRepos?: Record<string, string>;
+		graphql?: StubServer;
 	} = {},
 ): StubGh {
 	const arms = Object.entries(routes).map(
 		([key, a]) =>
 			`  ${casePattern(key)})\n${ghServeLines(routeAnswer(a))}    ;;`,
 	);
-	if (!("graphql" in routes)) {
-		const file = path.join(dir, "gh-links.js");
-		fs.writeFileSync(
-			file,
-			`${CITED_GRAPHQL_FAKE}
-${LINKS_GRAPHQL_FAKE}
-const argv = process.argv.slice(2);
-const links = ${JSON.stringify(buildLinkNodes(routes))};
-const query = argv.find((a) => a.startsWith("query=")) ?? "";
-serveAnswer(
-	query.includes("issueOrPullRequest") && query.includes("comments(first: ")
-		? answerCited(argv, ${JSON.stringify(lowerKeys(cited))})
-		: answerLinks(argv, (repo, n) => links[repo.toLowerCase() + "#" + n] ?? null),
-);
-`,
+	if (!graphql && !("graphql" in routes))
+		arms.unshift(
+			`  graphql) echo 'gh route stub: graphql needs the graphql option, from installGhRoutesGraphql' >&2; exit 1 ;;`,
 		);
-		arms.unshift(`  graphql) exec node ${shellQuote(file)} "$@" ;;`);
+	if (graphql && !("graphql" in routes)) {
+		const data = path.join(dir, "gh-routes-graphql.json");
+		fs.writeFileSync(
+			data,
+			JSON.stringify({
+				links: buildLinkNodes(routes),
+				cited: lowerKeys(cited),
+			}),
+		);
+		const client = path.join(dir, "gh-routes-graphql");
+		fs.writeFileSync(client, graphql.script, { mode: 0o755 });
+		arms.unshift(
+			`  graphql) GH_ROUTES_GRAPHQL=${shellQuote(data)} exec ${shellQuote(client)} "$@" ;;`,
+		);
 	}
 	const repoArms = Object.entries(checkoutRepos)
 		.map(([at, repo]) => [fs.realpathSync(at), repo] as const)
@@ -240,21 +262,6 @@ esac
 	return stubGhScript(dir, script, { failing });
 }
 
-export function stubGhHandler(dir: string, handler: string): StubGh {
-	return stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const argv = process.argv.slice(2);
-const env = process.env;
-const cwd = process.cwd();
-const stdin = argv.some((x) => x === "-" || x.endsWith("@-")) ? require("node:fs").readFileSync(0, "utf8") : "";
-const out = (s) => process.stdout.write(s);
-const err = (s) => process.stderr.write(s);
-const exit = (code) => process.exit(code);
-${handler}`,
-	);
-}
-
 export function buildHandlerPort(
 	source: string,
 	{ env, cwd }: { env: Record<string, string | undefined>; cwd: string },
@@ -284,7 +291,14 @@ export function buildHandlerPort(
 
 export function installGhStubServer(handler: string): (dir: string) => StubGh {
 	const server = installStubServer(handler, { label: GH_STUB_LABEL });
-	return (dir) => stubGhScript(dir, server().script);
+	return (dir) =>
+		stubGhScript(
+			dir,
+			buildServerClient(server().port, {
+				label: GH_STUB_LABEL,
+				env: { GH_STUB_DIR: dir },
+			}),
+		);
 }
 
 export const HERE = "https://api.github.com/repos/o/here";

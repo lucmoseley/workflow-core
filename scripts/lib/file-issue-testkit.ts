@@ -3,9 +3,10 @@ import path from "node:path";
 import { vi } from "vitest";
 import { freshSandbox, issueClaims } from "./arbiter-testkit";
 import { type FileIssuePorts, fileIssue } from "./file-issue-core.js";
-import { fileIssueGh, NEW, stubFileIssueGh } from "./file-issue-gh-fake";
+import { fileIssueGh, NEW } from "./file-issue-gh-fake";
 import { answerLink } from "./file-issue-link-fake";
 import { readGateWrite } from "./gate-judge.js";
+import type { StubGh } from "./gh-stub";
 import { ORIGINS } from "./issue-origin";
 import { MARKERS_REL } from "./marker-root";
 import { runInProcess } from "./run-in-process";
@@ -101,7 +102,7 @@ const declare = (args: string[], bare: boolean) =>
 		? args
 		: [...args, ...DECLARED];
 
-export function fileIssueKit() {
+export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 	const sb = freshSandbox((s) => {
 		fs.mkdirSync(path.join(s.repo, ".claude"), { recursive: true });
 		fs.writeFileSync(
@@ -141,7 +142,13 @@ export function fileIssueKit() {
 		serve("repos/acme/widgets/issues/528/sub_issues", [[]]);
 	};
 
-	const ghStub = () => stubFileIssueGh(sb.dir);
+	const ghStub = () => {
+		if (!stubGh)
+			throw new Error(
+				"fileIssueKit: pass installFileIssueGh() to run file-issue.js against gh",
+			);
+		return stubGh(sb.dir);
+	};
 
 	const oracle = (ids: string[]) => {
 		const bin = at("claude-agents");

@@ -58,7 +58,7 @@ Outside it: a glob or pathspec match, such as the sensitive-paths match (#1654);
 
 **Every code kind but shell.** Code that blocks its thread for a wait calls `sleepSync` in `scripts/lib/sleep-sync.mts`. An `Atomics.wait` written outside it is the breach (#4029).
 
-Outside it: a stub program held in a string and run as its own process, such as the `Hold` stub in `scripts/lib/morning-review-fixture.ts`, which stays self-contained so it runs from wherever the test writes it.
+Outside it: a stub program held in a string and run as its own process, such as the held `file-morning-review.js` stub in `scripts/refill-loop-run.test.ts`, which stays self-contained so it runs from wherever the test writes it.
 
 ### §LG5 · A literal put into a regex goes through the one escaper — **hard**
 

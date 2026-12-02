@@ -5,12 +5,7 @@ import { afterAll, beforeAll, vi } from "vitest";
 import type { freshSandbox } from "./arbiter-testkit";
 import { incidentTitle } from "./earlyoom-kills.js";
 import { ghAnswerHandler, RECORDED_SHAPES } from "./gh-fake";
-import {
-	buildHandlerPort,
-	GH_STUB_LABEL,
-	stubGhHandler,
-	stubGhScript,
-} from "./gh-stub";
+import { buildHandlerPort, GH_STUB_LABEL, stubGhScript } from "./gh-stub";
 import {
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
@@ -18,7 +13,8 @@ import {
 } from "./journalctl-fake";
 import { asObject, stringMembers } from "./json-shape.mts";
 import { runInProcessAsync } from "./run-in-process";
-import { type StubServer, serveStub } from "./stub-server-kit";
+import { shellQuote } from "./sh-quote.mts";
+import { installStubServer, type StubServer } from "./stub-server-kit";
 
 const NOT_FOUND = path.join(__dirname, "fixtures/gh/not-found.json");
 const ISSUE_COMMENT = path.join(__dirname, "fixtures/gh/issue-comment.json");
@@ -152,26 +148,22 @@ function countFreeCore(dir: string) {
 	fs.writeFileSync(at, text.slice(0, table) + rows + text.slice(end));
 }
 
-let shared: { server: StubServer; core: string } | undefined;
+let shared: { server: () => StubServer; core: string } | undefined;
 let state: "unregistered" | "registered" | "closed" = "unregistered";
 function sharedState() {
 	if (state === "unregistered") {
 		state = "registered";
-		beforeAll(async () => {
+		const server = installStubServer(Handler, { label: GH_STUB_LABEL });
+		beforeAll(() => {
 			const core = fs.mkdtempSync(
 				path.join(os.tmpdir(), "morning-review-core-"),
 			);
 			countFreeCore(core);
-			shared = {
-				server: await serveStub(Handler, { label: GH_STUB_LABEL }),
-				core,
-			};
+			shared = { server, core };
 		});
-		afterAll(async () => {
+		afterAll(() => {
 			state = "closed";
-			if (!shared) return;
-			await shared.server.close();
-			fs.rmSync(shared.core, { recursive: true, force: true });
+			if (shared) fs.rmSync(shared.core, { recursive: true, force: true });
 		});
 	}
 	return () => {
@@ -179,20 +171,19 @@ function sharedState() {
 			throw new Error(
 				"the morning review fixture is not up: call it at a test file's top level",
 			);
-		return shared;
+		return { server: shared.server(), core: shared.core };
 	};
 }
 
-const Hold = `
-if (argv[0] === "issue" && argv[1] === "create") {
-	const at = (n) => require("node:path").join(env.STUB_DIR, n);
-	const fs = require("node:fs");
-	if (fs.existsSync(at("hold-create"))) {
-		fs.renameSync(at("hold-create"), at("holding"));
-		/* A guess: quick beside a node start, and idle between looks. */
-		while (!fs.existsSync(at("release"))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-	}
-}
+// guess: each look a sleep process under the read audit, so few of them, #6273
+const HELD_POLL_S = 0.1;
+
+// #6273
+const buildHeldGh = (client: string) => `#!/bin/sh
+if [ "$1 $2" = "issue create" ] && mv "$STUB_DIR/hold-create" "$STUB_DIR/holding" 2>/dev/null; then
+  until [ -e "$STUB_DIR/release" ]; do sleep ${HELD_POLL_S}; done
+fi
+exec ${shellQuote(client)} "$@"
 `;
 
 export function morningReviewFixture(
@@ -273,8 +264,13 @@ export function morningReviewFixture(
 		);
 	}
 
-	const heldGh = () =>
-		stubGhHandler(path.join(sb.dir, "held"), `{${Hold}}\n${Handler}`).env;
+	const heldGh = () => {
+		const held = path.join(sb.dir, "held");
+		fs.mkdirSync(held, { recursive: true });
+		const client = path.join(held, "client");
+		fs.writeFileSync(client, live().server.script, { mode: 0o755 });
+		return stubGhScript(held, buildHeldGh(client)).env;
+	};
 
 	const buildRunEnv = () => ({
 		...process.env,

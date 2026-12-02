@@ -7,10 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
 import { LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { stubGhScript } from "./lib/gh-stub";
+import { GH_STUB_LABEL, stubGhScript } from "./lib/gh-stub";
 import { initGitRepo } from "./lib/git-fixture";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { installStubServer } from "./lib/stub-server-kit";
 
 const SCRIPT = path.resolve(__dirname, "release-plugin.js");
 const PLUGIN_ROOT = ["$", "{CLAUDE_PLUGIN_ROOT}"].join("");
@@ -851,27 +852,30 @@ describe("release-plugin", () => {
 			}));
 	});
 
-	const buildLinkReadsStub = (record: string) => `${LINKS_GRAPHQL_FAKE}
+	const linkReads = installStubServer(
+		`${LINKS_GRAPHQL_FAKE}
 const fs = require("node:fs");
-const a = process.argv.slice(2);
+const a = argv;
 const j = a.join(" ");
-if (a[1] === "graphql") serveAnswer(answerLinks(a, () => ({})));
+if (a[1] === "graphql") serveHandlerAnswer(answerLinks(a, () => ({})));
 const id = /^repos\\/[^/]+\\/[^/]+\\/issues\\/(\\d+)$/.exec(a[1] ?? "");
-if (id && j.endsWith("--jq .id")) { const n = Number(id[1]); process.stdout.write((n === 100 ? 9100 : n * 100) + "\\n"); process.exit(0); }
+if (id && j.endsWith("--jq .id")) { const n = Number(id[1]); out((n === 100 ? 9100 : n * 100) + "\\n"); exit(0); }
 const list = /^repos\\/([^/]+\\/[^/]+)\\/issues\\/(\\d+)\\/dependencies\\/blocked_by$/.exec(a[1] ?? "");
-const posted = fs.readFileSync(${JSON.stringify(record)}, "utf8").split("\\n")
+const posted = fs.readFileSync(env.GH_LINK_RECORD, "utf8").split("\\n")
 	.map((l) => /^api --method POST (repos\\/[^ ]+\\/dependencies\\/blocked_by) -F issue_id=(\\d+)$/.exec(l))
 	.filter((m) => m && m[1] === a[1])
 	.map((m) => ({ number: m[2] === "9100" && !a[1].includes("/issues/100/") ? 100 : Number(m[2]) / 100, state: "open", repository_url: "https://api.github.com/repos/" + list[1] }));
-process.stdout.write(JSON.stringify([posted]));
-`;
+out(JSON.stringify([posted]));
+`,
+		{ label: GH_STUB_LABEL },
+	);
 
 	const bumpStub = (stubDir: string, record: string, listed = "[]") => {
-		const reads = path.join(stubDir, "link-reads.js");
-		fs.writeFileSync(reads, buildLinkReadsStub(record));
+		const reads = path.join(stubDir, "link-reads");
+		fs.writeFileSync(reads, linkReads().script, { mode: 0o755 });
 		return stubGhScript(
 			stubDir,
-			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(record)}\ncase "$*" in\n  "api graphql "*|*" --jq .id"|*"/dependencies/blocked_by --paginate --slurp") exec node ${shellQuote(reads)} "$@" ;;\n  *"repos/adopter-b/forbidden-repo/issues -f"*) echo "gh: HTTP 403: Resource not accessible" >&2; exit 1 ;;\n  *"repos/adopter-d/numberless-repo/issues -f"*) echo '{"id":9100}' ;;\n  *garbled-repo/issues\\?*) echo "<html>" ;;\n  *"/issues?"*) printf '%s' ${shellQuote(`[${listed}]`)} ;;\n  *"POST repos/"*"/issues -f"*) echo '{"number":100,"id":9100}' ;;\nesac\nexit 0\n`,
+			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(record)}\ncase "$*" in\n  "api graphql "*|*" --jq .id"|*"/dependencies/blocked_by --paginate --slurp") GH_LINK_RECORD=${shellQuote(record)} exec ${shellQuote(reads)} "$@" ;;\n  *"repos/adopter-b/forbidden-repo/issues -f"*) echo "gh: HTTP 403: Resource not accessible" >&2; exit 1 ;;\n  *"repos/adopter-d/numberless-repo/issues -f"*) echo '{"id":9100}' ;;\n  *garbled-repo/issues\\?*) echo "<html>" ;;\n  *"/issues?"*) printf '%s' ${shellQuote(`[${listed}]`)} ;;\n  *"POST repos/"*"/issues -f"*) echo '{"number":100,"id":9100}' ;;\nesac\nexit 0\n`,
 		);
 	};
 

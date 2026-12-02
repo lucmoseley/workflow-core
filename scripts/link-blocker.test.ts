@@ -77,7 +77,6 @@ const run = (
 		env: {
 			...process.env,
 			CLAUDE_PROJECT_DIR: dir,
-			GH_STUB_DIR: dir,
 			...stubGh(dir).env,
 			WFC_LINK_REPO: "o/r",
 			WFC_LINK_RETRIES: "2",

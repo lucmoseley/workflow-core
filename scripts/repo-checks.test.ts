@@ -199,7 +199,6 @@ function fixtureEnv(f: Fixture, dir: string, env: Record<string, string>) {
 	return {
 		...inherited,
 		CLAUDE_PROJECT_DIR: dir,
-		GH_STUB_DIR: f.base,
 		CLAUDE_CONFIG_DIR: f.config,
 		WFC_CLAUDE_CONFIG_A: f.config,
 		WFC_CLAUDE_CONFIG_B: f.config,
