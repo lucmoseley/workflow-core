@@ -173,7 +173,7 @@ function judge(run, cmd, parsed) {
 	for (const script of scriptTexts(run, cmd)) judgeScript(run, cmd, script);
 }
 
-const GLUED_SUBSTITUTION = "{_}";
+const EMPTYABLE_EXPANSION = "{_}";
 
 /** @type {WeakMap<Parsed, ReturnType<typeof substitutionSteps>>} */
 const STEPS = new WeakMap();
@@ -199,7 +199,7 @@ function judgeGluedAt(run, cmd, parsed) {
 	if (steps === undefined) return;
 	const glued = [cmd.segIdx, ...steps.map((s) => s.next)]
 		.map((m) => parsed.segments[m])
-		.join(GLUED_SUBSTITUTION);
+		.join(EMPTYABLE_EXPANSION);
 	judgeText(run, cmd, [glued]);
 }
 
