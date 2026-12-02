@@ -50,14 +50,15 @@ const {
 /** @typedef {import("./queue-lander.js").QueueTester} QueueTester */
 /** @typedef {import("./queue-lander.js").Placement} Placement */
 
+const MAIN = "refs/remotes/origin/main";
 // guess, #4571
 const APPEAR_MS = 3 * 60 * 1000;
 // guess, #2413
 const RUN_BOUND_MS = 30 * 60 * 1000;
 // guess, #5529
 const POLL_MS = 15 * 1000;
-// guess, #5529
-const RUN_LIST_LIMIT = 50;
+// guess, #6364: one page, over an hour of every lander branch's push runs
+const RUN_LIST_LIMIT = 100;
 /** @type {Workflows} */
 const CORE_WORKFLOWS = {
 	suite: SUITE_WORKFLOW,
@@ -131,6 +132,7 @@ const RUNNER_RERUNS = 2;
  *   & {
  *   push: (branch: string, sha: string) => void,
  *   runsOn: (branch: string) => Run[],
+ *   firesLikeMain: (sha: string) => boolean,
  *   cancel: (run: number) => void,
  * }} QueueReads
  */
@@ -533,32 +535,83 @@ function parseList(raw, isItem, what) {
 }
 
 /**
- * @param {string} workflow
+ * @param {unknown} v
+ * @returns {v is Run & {headBranch: string, event: string}}
+ */
+const isListedRun = (v) => {
+	const o = asObject(v);
+	return (
+		isRun(v) && typeof o?.headBranch === "string" && typeof o.event === "string"
+	);
+};
+
+/**
+ * @param {readonly (Run & {headBranch: string, event: string})[]} listed
  * @param {string} branch
- * @param {number} limit
- * @param {string[]} [filter]
  * @returns {Run[]}
  */
-const listRuns = (workflow, branch, limit, filter = []) =>
-	parseList(
-		JSON.parse(
-			gh([
-				"run",
-				"list",
-				"--workflow",
-				workflow,
-				"--branch",
-				branch,
-				...filter,
-				"--limit",
-				String(limit),
-				"--json",
-				"databaseId,headSha,attempt,conclusion",
-			]),
+const pushRunsOn = (listed, branch) =>
+	listed
+		.filter((r) => r.headBranch === branch && r.event === "push")
+		.map(({ databaseId, headSha, attempt, conclusion }) => ({
+			databaseId,
+			headSha,
+			attempt,
+			conclusion,
+		}));
+
+// #6366
+/**
+ * @param {string} workflow
+ * @param {string} branch
+ * @returns {Run[]}
+ */
+const listPushRuns = (workflow, branch) =>
+	pushRunsOn(
+		parseList(
+			JSON.parse(
+				gh([
+					"run",
+					"list",
+					"--workflow",
+					workflow,
+					"--limit",
+					String(RUN_LIST_LIMIT),
+					"--json",
+					"databaseId,headSha,attempt,conclusion,headBranch,event",
+				]),
+			),
+			isListedRun,
+			"runs",
 		),
-		isRun,
-		"runs",
+		branch,
 	);
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @returns {string|null}
+ */
+function blobAt(root, rev) {
+	const args = ["rev-parse", "--verify", "--quiet", rev];
+	try {
+		return execFileSync(
+			gitBinary(),
+			args,
+			gitSpawnOptions(
+				{
+					cwd: root,
+					encoding: /** @type {const} */ ("utf8"),
+					timeout: LANDER_GIT_TIMEOUT_MS,
+					stdio: ["ignore", "pipe", "ignore"],
+				},
+				args,
+			),
+		).trim();
+	} catch {
+		return null;
+	}
+}
 
 /**
  * @param {string} root
@@ -884,8 +937,11 @@ const liveQueueReads = (root, workflows) => ({
 	push: (branch, sha) => {
 		pushRemote(root, ["--force", `${sha}:refs/heads/${branch}`]);
 	},
-	runsOn: (branch) =>
-		listRuns(workflows.suite, branch, RUN_LIST_LIMIT, ["--event", "push"]),
+	runsOn: (branch) => listPushRuns(workflows.suite, branch),
+	firesLikeMain: (sha) => {
+		const file = `.github/workflows/${workflows.suite}`;
+		return blobAt(root, `${sha}:${file}`) === blobAt(root, `${MAIN}:${file}`);
+	},
 	cancel: (run) => {
 		gh(["run", "cancel", String(run)]);
 	},
@@ -970,7 +1026,13 @@ function queueTester({
 			reads.push(suiteRef(place), sha);
 		},
 		async verdict(place, sha, files = [], again = false) {
-			const v = await ask(place, sha, files, again);
+			const asked = await ask(place, sha, files, again);
+			const v =
+				asked.kind === "red" && asked.noRun && reads.firesLikeMain(sha)
+					? offActions(
+							`no run was listed at ${sha.slice(0, SHORT_SHA)} within ${APPEAR_MS / 60_000} min, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
+						)
+					: asked;
 			const why = fallback ? offActionsReason(v) : null;
 			if (fallback && why !== null) {
 				say(
@@ -1166,4 +1228,4 @@ function repushFailure({ reads, branch }, sha) {
 			};
 }
 
-module.exports = { adopterTester, queueTester };
+module.exports = { adopterTester, pushRunsOn, queueTester };
