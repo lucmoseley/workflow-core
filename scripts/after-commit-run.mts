@@ -100,13 +100,15 @@ function endOlder(older: RunRecord, commit: string, recordAs: RecordAs): void {
 	if (left) recordAs(left.sid, left.text);
 }
 
+interface RunArgs {
+	cwd: string;
+	env: NodeJS.ProcessEnv;
+	commit: string;
+	ledger: string;
+}
+
 function claimRun(
-	{
-		cwd,
-		env,
-		commit,
-		ledger,
-	}: { cwd: string; env: NodeJS.ProcessEnv; commit: string; ledger: string },
+	{ cwd, env, commit, ledger }: RunArgs,
 	recordAs: RecordAs,
 ): string | null {
 	noteClaimed(ledger);
@@ -127,12 +129,7 @@ async function runDetached({
 	env,
 	commit,
 	ledger,
-}: {
-	cwd: string;
-	env: NodeJS.ProcessEnv;
-	commit: string;
-	ledger: string;
-}): Promise<void> {
+}: RunArgs): Promise<void> {
 	noted(toLog, "pid", () => notePid(ledger, process.pid));
 	ignoreFailure(() => os.setPriority(NICENESS));
 	const recordAs: RecordAs = (sid, text) => {
