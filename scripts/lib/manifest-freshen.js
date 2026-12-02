@@ -99,7 +99,7 @@ function writeShared(home, text, { given, session, claimFn, err }) {
 	if (shared !== given) return "it holds an edit this run was not given";
 	const file = path.join(home, EDGES_FILE);
 	const claim = claimFn(file, session, home);
-	if (!claim.claimed) return claim.why;
+	if ("why" in claim) return claim.why;
 	if (claim.warning) err.write(`${claim.warning}\n`);
 	try {
 		fs.writeFileSync(file, text);

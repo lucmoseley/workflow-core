@@ -57,7 +57,7 @@ describe("claimDataFile", () => {
 		const result = claimDataFile(file);
 		restoreStderr();
 		const said = write.mock.calls.map((c) => c[0]).join("");
-		expect(result.claimed).toBe(true);
+		expect(result.claimed).toBe(false);
 		expect(said).toContain("is also held by session");
 		expect(said).toContain("map-holder");
 	});

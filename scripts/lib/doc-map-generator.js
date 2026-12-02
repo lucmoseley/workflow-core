@@ -37,17 +37,17 @@ function parseCliArgs(argv, extraValueFlags = []) {
  *
  * Fails open (mantahostels#1194): a claim the arbiter refuses costs the
  * content record and nothing else, and is never grounds to stop the write. A
- * claim on a file a live neighbour also holds succeeds, and the arbiter's
- * warning of the likely merge conflict is passed on (#4249, #4403).
+ * claim on a file a live neighbour also holds records nothing, and the
+ * arbiter's warning of the likely merge conflict is passed on (#4249, #4403).
  *
  * `generator: true` marks the caller as the §A generator, which is what lets a
  * claim on docs/doc-map.md's derived §A through (mantahostels#2422, and
  * doc-map-regions.js's `isGeneratorOnlyRegion`). It rides AFTER the subject so
  * the subject stays `$1` for a stub standing in for the arbiter.
  *
- * `claimed` says the arbiter exited 0, which a contended claim does too, though
- * it took nothing: a caller releases only on `claimed`, and the arbiter refuses
- * to release a subject a neighbour holds (mantahostels#2422).
+ * `claimed` says the arbiter recorded the claim: a caller releases only on
+ * `claimed`, and the arbiter refuses to release a subject a neighbour holds
+ * (mantahostels#2422).
  *
  * @param {string} dataFile
  * @param {{claimCmd?: string | null, generator?: boolean}} [opts]
@@ -55,9 +55,9 @@ function parseCliArgs(argv, extraValueFlags = []) {
  */
 function claimDataFile(dataFile, { claimCmd, generator = false } = {}) {
 	const claim = claimByArbiter(dataFile, { claimCmd, generator });
-	if (claim.claimed) {
+	if (!("why" in claim)) {
 		if (claim.warning) writeFd(2, `${claim.warning}\n`);
-		return { claimed: true };
+		return { claimed: claim.claimed };
 	}
 	writeFd(
 		2,

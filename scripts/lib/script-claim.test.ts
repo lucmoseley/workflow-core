@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CLAIM_HELD_EXIT } from "./arbiter-core";
 import { buildArbiterCli, freshSandbox, live } from "./arbiter-testkit";
 import { mkScratchDir } from "./git-fixture";
 import { claimByArbiter, releaseByArbiter } from "./script-claim";
@@ -26,23 +27,37 @@ describe("claimByArbiter", () => {
 		const claimCmd = stub('echo "$@" >&2');
 		expect(
 			claimByArbiter("docs/x.md", { claimCmd, session: "s1", generator: true }),
-		).toEqual({ claimed: true, warning: "docs/x.md s1 --generator" });
+		).toEqual({
+			claimed: true,
+			held: false,
+			warning: "docs/x.md s1 --generator",
+		});
 	});
 
 	it("is claimed with no warning where the arbiter is silent", () => {
 		expect(claimByArbiter("docs/x.md", { claimCmd: stub("exit 0") })).toEqual({
 			claimed: true,
+			held: false,
 		});
 	});
 
 	it("says why on a refusal, from its output or its exit code", () => {
 		expect(
 			claimByArbiter("docs/x.md", { claimCmd: stub("echo held >&2; exit 1") }),
-		).toEqual({ claimed: false, why: "held" });
-		expect(claimByArbiter("docs/x.md", { claimCmd: stub("exit 3") })).toEqual({
+		).toEqual({ claimed: false, held: false, why: "held" });
+		expect(claimByArbiter("docs/x.md", { claimCmd: stub("exit 4") })).toEqual({
 			claimed: false,
-			why: "the arbiter exited 3",
+			held: false,
+			why: "the arbiter exited 4",
 		});
+	});
+
+	it("is held, not refused, on the arbiter's held exit (#6293)", () => {
+		expect(
+			claimByArbiter("docs/x.md", {
+				claimCmd: stub(`echo neighbour >&2; exit ${CLAIM_HELD_EXIT}`),
+			}),
+		).toEqual({ claimed: false, held: true, warning: "neighbour" });
 	});
 
 	it("is not claimed where the arbiter outruns the timeout", () => {
@@ -70,7 +85,7 @@ describe("claimByArbiter", () => {
 	describe("against the real arbiter", () => {
 		const sb = freshSandbox();
 
-		it("is claimed, with the warning naming a live neighbour that holds the subject too", () => {
+		it("is held, with the warning naming a live neighbour that holds the subject", () => {
 			vi.stubEnv("CLAUDE_CODE_SESSION_ID", "claim-writer");
 			const file = path.join(sb.repo, "docs/x.md");
 			live(sb, "claim-holder");
@@ -78,8 +93,8 @@ describe("claimByArbiter", () => {
 				buildArbiterCli(sb).cli(["claim", file, "claim-holder"]).status,
 			).toBe(0);
 			const r = claimByArbiter(file, { cwd: sb.repo });
-			expect(r.claimed).toBe(true);
-			expect(r.claimed && r.warning).toContain("claim-holder");
+			expect(r.claimed).toBe(false);
+			expect(r.held && r.warning).toContain("claim-holder");
 		});
 	});
 });

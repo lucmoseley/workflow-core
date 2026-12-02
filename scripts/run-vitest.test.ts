@@ -5937,7 +5937,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						}),
 						claimFn: (file: string) => {
 							claimed.push(file);
-							return { claimed: true };
+							return { claimed: true, held: false };
 						},
 						spawnFn: (
 							_bin: string,
@@ -5984,7 +5984,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							root: dir,
 							loaded: new Map([[extractorFile, loaded]]),
 						},
-						claimFn: () => ({ claimed: true }),
+						claimFn: () => ({ claimed: true, held: false }),
 						queueDir: qdir(),
 						gateRead,
 						spawnFn: (
@@ -6735,11 +6735,13 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 	const read = (dir: string) =>
 		fs.readFileSync(path.join(dir, EDGES_FILE), "utf8");
 	const rendered = { "docs/a.md": ["a.test.ts"] };
-	type Claim = { claimed: true } | { claimed: false; why: string };
+	type Claim =
+		| { claimed: true; held: false }
+		| { claimed: false; held: false; why: string };
 
 	function freshen(
 		at: { root: string; home: string },
-		claim: () => Claim = () => ({ claimed: true }),
+		claim: () => Claim = () => ({ claimed: true, held: false }),
 	) {
 		const out: string[] = [];
 		const err: string[] = [];
@@ -6801,8 +6803,11 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 		expect(read(edited.root)).toContain('"docs/a.md"');
 		const failed = trees("stale", "stale");
 		expect(
-			freshen(failed, () => ({ claimed: false, why: "the arbiter exited 2" }))
-				.err,
+			freshen(failed, () => ({
+				claimed: false,
+				held: false,
+				why: "the arbiter exited 2",
+			})).err,
 		).toContain("the arbiter exited 2");
 		expect(read(failed.home)).toBe("stale");
 	});

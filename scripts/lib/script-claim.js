@@ -1,8 +1,9 @@
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const { CLAIM_HELD_EXIT } = require("./arbiter-core.js");
 
 /**
- * @typedef {{ claimed: true, warning?: string } | { claimed: false, why: string }} ClaimResult
+ * @typedef {{ claimed: true, held: false, warning?: string } | { claimed: false, held: true, warning: string } | { claimed: false, held: false, why: string }} ClaimResult
  */
 
 /**
@@ -59,9 +60,13 @@ function claimByArbiter(
 	});
 	if (r.status === 0) {
 		const warning = r.stderr?.trim();
-		return warning ? { claimed: true, warning } : { claimed: true };
+		return warning
+			? { claimed: true, held: false, warning }
+			: { claimed: true, held: false };
 	}
-	return { claimed: false, why: whyFailed(r) };
+	if (r.status === CLAIM_HELD_EXIT)
+		return { claimed: false, held: true, warning: whyFailed(r) };
+	return { claimed: false, held: false, why: whyFailed(r) };
 }
 
 /**
