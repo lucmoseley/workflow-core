@@ -31,7 +31,7 @@ import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import type { ClimbScope } from "./suite-queue.js";
 import { fakeTreePorts } from "./tree-ports-fake";
 import { ensureProof } from "./verdict-probe.js";
-import { WHOLE_SLOT_BOUND } from "./whole-slot-bound";
+import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture";
 import type { WindowsRead } from "./windows-memory.js";
 
 const gateOf = (v: Verdict | null | undefined) =>

@@ -68,7 +68,7 @@ describe("no file under scripts/ regresses to a known-bad spelling", () => {
 			path.join(__dirname, "..", "snapshot-memory.sh"),
 		);
 		expect(readSources()).toContain(
-			path.join(__dirname, "..", "proving-run.ts"),
+			path.join(__dirname, "..", "proving-run-harness.ts"),
 		);
 		expect(readSources()).toContain(
 			path.join(__dirname, "..", "..", ".husky", "pre-commit"),

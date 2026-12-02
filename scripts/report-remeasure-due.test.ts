@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
 import { installGhStubServer } from "./lib/gh-stub";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { gitTrimmedIn } from "./lib/repo-tree-testkit";
 import { runInProcess } from "./lib/run-in-process";

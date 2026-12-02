@@ -1,11 +1,12 @@
 // @vitest-environment node
 
-import { execFileSync, type spawn, spawnSync } from "node:child_process";
+import { execFileSync, type spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { emptyDataFile } from "./lib/doc-map-testkit";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
@@ -243,11 +244,6 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			fs.existsSync(leftoverRoot())
 				? fs.readdirSync(leftoverRoot()).filter((b) => b.startsWith(stem))
 				: [];
-
-		function deadPid(): number {
-			const r = spawnSync(process.execPath, ["-e", "process.exit(0)"]);
-			return r.pid as number;
-		}
 
 		function docMapRepo(prefix: string) {
 			const repo = buildTempRepo(prefix, temps);

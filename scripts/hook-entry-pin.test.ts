@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { allRegistrations } from "./lib/hook-wiring";
+import { allRegistrations } from "./lib/hook-wiring-testkit";
 
 const CHECKOUT = path.resolve(__dirname, "..");
 

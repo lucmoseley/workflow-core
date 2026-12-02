@@ -16,13 +16,14 @@ import type {
 import {
 	asWritten,
 	backgroundPlaces,
-	escapeShield,
 	joinPlaces,
 	normAbs,
+	operatorAfter,
 	parseCommand,
 	placeSegments,
 	reemit,
 	TEXT_ONLY_PORTS,
+	typedPlaces,
 	unmask,
 	unsetText,
 	unwrap,
@@ -33,6 +34,7 @@ import {
 	literal,
 	literalPlaces,
 	QUOTED,
+	SCOPE_MARK,
 	SENTINEL_BYTE,
 } from "./shell-words.js";
 
@@ -825,24 +827,10 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 });
 
-describe("escapeShield — one shield for every escape-aware split (#5116)", () => {
-	const shieldOf = escapeShield(";$");
-
-	it("hides an escaped character of its set and restores it", () => {
-		const { text, unshield } = shieldOf("a\\; b; \\$x \\&");
-		expect(text).not.toMatch(/\\[;$]/);
-		expect(text).toContain("b;");
-		expect(text).toContain("\\&");
-		expect(unshield(text)).toBe("a\\; b; \\$x \\&");
-	});
-
+describe("parseCommand — the escape shield's stand-ins (#5116)", () => {
 	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
-		const typed = "\\\ue000 \\\ue001";
-		const raw = `\ue000 ${typed} \\;`;
-		const { text, unshield } = shieldOf(raw);
-		expect(text).not.toContain("\\;");
-		expect(text.slice(0, -1)).toBe(`\ue000 ${typed} \\`);
-		expect(unshield(text)).toBe(raw);
+		const held = "\ue000 \\\ue000 \\\ue001 \\& \\; x";
+		expect(parseCommand(`${held}; y`).segments).toEqual([held, " y"]);
 	});
 });
 
@@ -878,6 +866,50 @@ describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
 			expect(typed.joins).toEqual(plain.joins);
 			expect(asWritten(typed.masked, typed.spans)).toBe(shape(mark));
 		}
+	});
+});
+
+describe("parseCommand — arithmetic is one word, never operators or scopes (#6163)", () => {
+	const sent = `${QUOTED}0\x01`;
+
+	it("reads `$((…))` as an expansion inside its word", () => {
+		const parsed = parseCommand("echo $(( a & b )); yes | head");
+		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
+		expect(parsed.joins).toEqual(["", "s", "p"]);
+		expect(parsed.spans).toEqual(["$(( a & b ))"]);
+	});
+
+	it("reads a leading `((…))`, and a `for ((…;…;…))` head, as one arithmetic word", () => {
+		expect(parseCommand("((1))").segments).toEqual([sent]);
+		const loop = parseCommand("for ((i=0;i<3;i++)); do :; done &");
+		expect(loop.segments).toEqual([`for ${sent}`, " do :", " done "]);
+		expect(loop.spans).toEqual(["((i=0;i<3;i++))"]);
+		expect(
+			typedPlaces(loop).map((p) => operatorAfter(loop.subject, p)?.op),
+		).toEqual([";", ";", "&"]);
+	});
+
+	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
+		expect(parseCommand("((a); (b))").spans).toEqual([]);
+		expect(parseCommand("x $((a); b)").spans).toEqual([]);
+	});
+
+	it("lifts a command substitution inside arithmetic into its own segments", () => {
+		const parsed = parseCommand("x=$(( `yes &` + 1 ))");
+		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
+			`${SCOPE_MARK}(`,
+			"yes ",
+			`${SCOPE_MARK})`,
+		]);
+	});
+
+	it("lifts a command substitution inside double-quoted arithmetic", () => {
+		const parsed = parseCommand('echo "$(( $(yes &) ))"');
+		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
+			`${SCOPE_MARK}(`,
+			"yes ",
+			`${SCOPE_MARK})`,
+		]);
 	});
 });
 
@@ -1244,7 +1276,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 		expect(redirs("[[ a > b && c < d ]]")).toBe(
 			"[[[][a][>][b]\n[c][<][d][]]]\n",
 		);
-		expect(redirs("echo $((x>5))")).toBe("[echo][$]\n[x>5]\n");
+		expect(redirs("echo $((x>5))")).toBe(`[echo][${QUOTED}0\x01]\n`);
 	});
 
 	it("redirects an unescaped > in [ and test, as bash does, and keeps an escaped one a word", () => {
@@ -1263,7 +1295,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 			"[echo][hi]\n  1 truncate out /start/out\n",
 		);
 		expect(redirs("echo $(( $(wc -l < f) > 5 ))", true)).toBe(
-			"[echo][$]\n[$]\n[wc][-l]\n  0 read f /start/f\n[>][5]\n",
+			`[wc][-l]\n  0 read f /start/f\n[echo][${QUOTED}0\x01]\n`,
 		);
 	});
 
@@ -3575,6 +3607,7 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			expect(ampsOf(command, "npm run test"), command).toEqual([before]);
 		for (const command of [
 			"sleep 1 & npm run test",
+			"npm run test -- --shard=$(( 1 & 1 ))",
 			"npm run test; echo &",
 			"npm run test 2>&1",
 			"npm run test &>log",

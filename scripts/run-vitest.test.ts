@@ -92,7 +92,7 @@ import {
 	readTreeSnapshot,
 	START_MARK_ENV,
 } from "./lib/tree-drift.js";
-import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound";
+import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture";
 import { main } from "./run-vitest.js";
 
 type Expand = NonNullable<NonNullable<Parameters<typeof main>[1]>["expand"]>;

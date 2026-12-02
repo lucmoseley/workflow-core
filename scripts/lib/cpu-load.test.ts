@@ -159,7 +159,7 @@ describe("an uncapped generator is refused (#2710)", () => {
 
 	it("names a busy loop by its header, and the string it ran in", () => {
 		expect(refusal("for ((;;)); do :; done &")).toBe(
-			refused8("while true; do …; done &"),
+			refused8("for ((;;)); do …; done &"),
 		);
 		expect(refusal("bash -c 'until false; do :; done &'")).toBe(
 			refused8('until false; do …; done & (in bash -c "…")'),
@@ -680,11 +680,34 @@ describe("the edges each rule turns on", () => {
 		expect(refusal("case a in a) :;; b) ; (yes &);; esac")).toContain(G);
 	});
 
-	it("rewrites `$((…))` to the 0 it shows, before any other arithmetic", () => {
+	it("shows `$((…))` as typed", () => {
 		expect(refusal("yes $((2+2)) >/dev/null &")).toBe(
-			refused8("yes 0 >/dev/null &"),
+			refused8("yes $((2+2)) >/dev/null &"),
 		);
 	});
+
+	it("reads a generator inside a double-quoted substitution (#6163)", () => {
+		expect(refusal('echo "$(yes >/dev/null &)"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+		expect(refusal('x="`yes >/dev/null &`"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+		expect(refusal('echo "$(( $(yes >/dev/null &) ))"')).toBe(
+			refused8("yes >/dev/null &"),
+		);
+	});
+
+	it.each([
+		"echo $(( 3 & 1 )); yes | head",
+		'echo "a & b"; yes | head',
+		"cat <<EOF\nyes >/dev/null &\nEOF",
+	])(
+		"reads no operator inside arithmetic, a quote or a heredoc body: %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
 
 	it("frames a `select` loop, so a cap started in it adds up", () => {
 		expect(refusal("select x in a; do taskset -c 0 yes & done")).toContain(

@@ -1,11 +1,13 @@
 // @vitest-environment node
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerSession } from "./lib/arbiter-testkit.js";
 import { coreFile } from "./lib/core-path-testkit";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture";
 import {
 	FILED_DIR,
@@ -124,8 +126,6 @@ const holdProcess = (cwd: string, marker = "held") => {
 	held.push(child);
 	return child.pid as number;
 };
-
-const deadPid = () => spawnSync("true").pid;
 
 const template = defineTemplate((dir) => {
 	const bare = path.join(dir, "origin.git");

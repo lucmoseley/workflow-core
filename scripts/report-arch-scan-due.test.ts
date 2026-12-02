@@ -9,7 +9,7 @@ import { coreFile } from "./lib/core-path-testkit";
 import { dataOrThrow, readText } from "./lib/file-read.js";
 import { GH_FAILING_SCRIPT } from "./lib/gh-stub";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { plantLiveLock } from "./lib/pid-lock-testkit";
 import { runInProcess } from "./lib/run-in-process";
 import { shellQuote } from "./lib/sh-quote.mts";

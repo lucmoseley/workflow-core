@@ -3,6 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
+	arithmeticOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -491,7 +492,7 @@ function liftSubstitutions(segment, spans) {
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
-		for (const { text: inner } of quotedSubstitutions(span)) {
+		for (const { text: inner } of spanSubstitutions(span)) {
 			const { masked } = maskSubject(inner, spans);
 			lifted.push(SCOPE_OPEN);
 			for (const seg of flatSegments(masked))
@@ -658,7 +659,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 		typedAt += lit.length;
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
-		for (const sub of quotedSubstitutions(span)) {
+		for (const sub of spanSubstitutions(span)) {
 			const inner = parseCommand(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
@@ -684,11 +685,12 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
  */
 
 /** @param {string} span @returns {Substitution[]} */
-function quotedSubstitutions(span) {
+function spanSubstitutions(span) {
 	/** @type {Substitution[]} */
 	const found = [];
-	if (!span.startsWith('"')) return found;
-	let i = 1;
+	const arithmetic = arithmeticOpenLength(span);
+	if (!arithmetic && !span.startsWith('"')) return found;
+	let i = arithmetic || 1;
 	while (i > 0 && i < span.length) {
 		const { next, sub } = scanSubstitution(span, i);
 		if (sub !== null) found.push(sub);
@@ -717,7 +719,7 @@ function scanSubstitution(span, i) {
 	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
 	const end = Lexer.substitutionEnd(span, i + 2);
 	if (end < 0) return { next: -1, sub: null };
-	if (span.charAt(i + 2) === "(") return { next: end, sub: null };
+	if (span.charAt(i + 2) === "(") return { next: i + 3, sub: null };
 	const text = span.slice(i + 2, end - 1);
 	return {
 		next: end,
@@ -865,12 +867,15 @@ function isScriptOpen(lx, spans) {
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
-/** @param {string} segment */
-function unmask(segment) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
-		text: `${lit}"…"`,
-		stepPast: idx !== null,
-	}));
+/** @param {string} segment @param {string[]} [spans] */
+function unmask(segment, spans = []) {
+	const { out, rest } = scanSentinels(segment, (lit, idx) => {
+		const span = idx === null ? "" : (spans[idx] ?? "");
+		return {
+			text: `${lit}${arithmeticOpenLength(span) ? span : '"…"'}`,
+			stepPast: idx !== null,
+		};
+	});
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -3843,7 +3848,6 @@ module.exports = {
 	substitutionSteps,
 	joinPlaces,
 	chainCommand,
-	escapeShield,
 	walkCommands,
 	TEXT_ONLY_PORTS,
 	unmask,

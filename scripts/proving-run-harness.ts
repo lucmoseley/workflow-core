@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { type RouteAnswer, stubGhHandler, stubGhRoutes } from "./lib/gh-stub";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { Session } from "./proving-session";
+import { Session } from "./proving-session-harness";
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 

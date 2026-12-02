@@ -31,7 +31,7 @@ import {
 	write,
 } from "./lib/concision-backstop-testkit";
 import { cutWorktree, mkDirOutsideRepo, mkScratchDir } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { installLib } from "./lib/lib-install-testkit";
 import { movePassMarkers } from "./lib/move-pass-markers.js";
 import { runInProcess } from "./lib/run-in-process.js";

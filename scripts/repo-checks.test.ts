@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub";
 import { initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
 import { fakeIssueBody } from "./lib/issue-body-testkit";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
 import { projectSlug } from "./lib/project-slug";
