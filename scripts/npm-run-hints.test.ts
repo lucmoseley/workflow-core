@@ -36,7 +36,7 @@ describe("reading a file's text for hints (#1289)", () => {
 		expect(
 			hintsIn(
 				"docs/agents/rules/x.txt",
-				"so `npm run\n  check:labels` and\n`npm run \nstatus` go",
+				"so `npm run\n  check:labels` and\n`npm run \r\nstatus` go\nvia npm run\n(see below)",
 			),
 		).toEqual([
 			"docs/agents/rules/x.txt:1: npm run check:labels",

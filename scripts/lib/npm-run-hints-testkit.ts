@@ -1,9 +1,10 @@
 import { buildCitableLineTest } from "./qualify-citations.js";
 import { requiredGroup } from "./regex-group.mts";
 
-const HINT = /npm run ([\w:-]*)/g;
-const LINE_END_RUN = /npm run[ \t]*$/;
-const LEADING_NAME = /^\s*([\w:-]*)/;
+const NAME = "[\\w:-]";
+const HINT = new RegExp(`npm run (${NAME}*)`, "g");
+const LINE_END_RUN = /npm run[ \t\r]*$/;
+const LEADING_NAME = new RegExp(`^\\s*(${NAME}+)`);
 
 const ADOPTER_DECLARES = new Set([
 	"test:changed",
@@ -24,14 +25,14 @@ const EXEMPT: Record<string, string[]> = {
 export function hintsIn(rel: string, text: string): string[] {
 	const comment = buildCitableLineTest(rel);
 	const lines = text.split("\n");
-	const joined = (line: string, i: number) => {
-		const next = lines[i + 1]?.match(LEADING_NAME)?.[1] ?? "";
-		return line.replace(LINE_END_RUN, `npm run ${next}`);
+	const withWrappedName = (line: string, i: number) => {
+		const next = lines[i + 1]?.match(LEADING_NAME)?.[1];
+		return next ? line.replace(LINE_END_RUN, `npm run ${next}`) : line;
 	};
 	return lines.flatMap((line, i) =>
 		comment?.(line)
 			? []
-			: [...joined(line, i).matchAll(HINT)]
+			: [...withWrappedName(line, i).matchAll(HINT)]
 					.map((m) => requiredGroup(m, 1, HINT))
 					.filter((name) => !ADOPTER_DECLARES.has(name))
 					.filter((name) => !EXEMPT[rel]?.includes(name))
