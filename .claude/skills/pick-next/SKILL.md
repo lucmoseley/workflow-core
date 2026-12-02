@@ -692,7 +692,7 @@ resident, whose memory `free -m` reads as used. **Reading `unknown (<reason>)`
 it counted nothing** (mantahostels#1237): the pool could not be sized, so the understatement
 could be any size, including none. **Do not reap here**: a reap fired at this point pays
 an oracle spawn against the very figure it is measuring (mantahostels#1029, mantahostels#653). It has a
-second trigger elsewhere — `npm run test`'s own `pretest` (mantahostels#1840) — so a session
+second trigger elsewhere — `run-vitest.js`'s own reap (mantahostels#1840) — so a session
 start is not the only one. **Nor is it a way to un-stale §4's reading** —
 at the 1-minute grace a band read outlasts the reaper's window
 (`references/measured-figures.md`). Size the set on the figure as read — §6's

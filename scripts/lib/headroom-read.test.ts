@@ -60,20 +60,20 @@ describe("the injected rule still carries its operative clauses", () => {
 
 	it.each([
 		[
-			"npm's `test` script, whose `pretest` hook",
-			"the run that reaps for itself, named in prose and never launched",
+			"every launch of `scripts/run-vitest.js`",
+			"the runner reaps for itself on every route (#6263)",
 		],
 		[
 			"node scripts/reap-finished-sessions.js",
 			"the one command the fragment prescribes",
 		],
 		[
-			"`test:changed`, whose `pretest:changed` runs the same reap",
-			"the narrowed run reaps for itself too (#633)",
+			"npm's `test` and `test:changed` scripts",
+			"the npm runs that reap for themselves, named in prose and never launched",
 		],
 		["330-450 MB", "what a finished session gives back"],
 		["FINISHED", "the limit that live neighbours are not reclaimed"],
-		["rung for the suite being started", "the band the pretest reap fires in"],
+		["rung for the suite being started", "the band the runner's reap fires in"],
 	])("names %s — %s", (clause) => {
 		carries(clause);
 	});
@@ -87,7 +87,7 @@ describe("the injected rule still carries its operative clauses", () => {
 	it("prescribes the hand reap above the self-reaping-run limb", () => {
 		const text = readRuleText("headroom-reap").replace(/\s+/g, " ");
 		const reap = text.indexOf("node scripts/reap-finished-sessions.js");
-		const script = text.indexOf("npm's `test` script");
+		const script = text.indexOf("every launch of `scripts/run-vitest.js`");
 		expect(reap).toBeGreaterThanOrEqual(0);
 		expect(script).toBeGreaterThanOrEqual(0);
 		expect(reap).toBeLessThan(script);
