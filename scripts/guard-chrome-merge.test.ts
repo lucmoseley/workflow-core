@@ -57,6 +57,14 @@ describe("a launch with stderr merged", () => {
 		["|& into a python3 -c reader", `${LAUNCH} |& python3 -c 'import json'`],
 		["behind a wrapper", `timeout 900 ${LAUNCH} 2>&1`],
 		[
+			"from a function body merged at its call (#6385)",
+			`function f { ${LAUNCH}; } 2>&1; f`,
+		],
+		[
+			"from a brace group after a function definition (#6385)",
+			`function g { :; }; { ${LAUNCH}; } 2>&1`,
+		],
+		[
 			"by absolute path",
 			"node /home/u/repo/scripts/claude-child.js chrome --pages 1 2>&1",
 		],

@@ -342,10 +342,7 @@ function commandWords(
 		tokens.map((t) => t.index),
 		noRedirects,
 	);
-	const assignStart =
-		bare || place.caseWord
-			? 0
-			: skipReserved(words, leadingClosers(words).at, place);
+	const assignStart = bare || place.caseWord ? 0 : commandHead(words, place).at;
 	if (place.caseWord || HEADER_OPENERS.has(words[assignStart] ?? ""))
 		return {
 			words,
