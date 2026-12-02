@@ -180,6 +180,41 @@ describe("remove-orphaned-worktree", () => {
 		expect(r.out).toContain("#7: closed as completed");
 	});
 
+	it("warns and leaves a `#N` filing where no tracker resolves, where a configured one closes it", async () => {
+		landOnOrigin();
+		const wt = worktree();
+		fileFor(wt, "#7 is unassigned.");
+
+		const r = await remove(wt);
+
+		expect(r.out).toContain(
+			"its orphaned-edit filing #7 names no repository, and no tracker resolves",
+		);
+		expect(r.status).toBe(1);
+		expect(ghCalls()).toEqual([]);
+	});
+
+	it("reads no filing from a killed write's aside, where its marker beside it closes", async () => {
+		landOnOrigin();
+		const wt = worktree();
+		const marker = fileFor(wt, "https://github.com/o/r/issues/7");
+		fs.writeFileSync(
+			`${marker}.99999999.0a1b2c3d.tmp`,
+			JSON.stringify({
+				worktree: ".claude/worktrees/w1",
+				dirt: [],
+				ref: "https://github.com/o/r/issues/9",
+				at: 2,
+			}),
+		);
+
+		const r = await remove(wt);
+
+		expect(r.status).toBe(0);
+		const closed = ghCalls().filter((c) => c.startsWith("issue close"));
+		expect(closed.map((c) => c.split(" ")[2])).toEqual(["7"]);
+	});
+
 	it("warns and leaves a filing whose ref names no issue", async () => {
 		landOnOrigin();
 		const wt = worktree();

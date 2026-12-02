@@ -33,6 +33,7 @@ const {
 	readWorktreeEdits,
 	readWorktreeFiling,
 	stateTag,
+	sweepDeadAsides,
 } = require("./lib/orphan-filings.js");
 const {
 	createFileExclusive,
@@ -706,6 +707,7 @@ async function whyNotFiledNow(f, root) {
  */
 async function fileOrphans(filings, { root, now }) {
 	const dir = filings.length > 0 ? filedDir(root) : null;
+	if (dir !== null) sweepDeadAsides(dir);
 	let ran = 0;
 	/** @type {Orphan[]} */
 	const triaged = [];
