@@ -131,6 +131,21 @@ describe("a write it refuses", () => {
 		);
 	});
 
+	it("echoes a held command substitution as one, never as a quoted string (#6496)", () => {
+		expect(
+			readDenyReason(
+				"g$(true)h -R anthropics/claude-code issue create -t x -b y",
+			),
+		).toBe(
+			`This writes to an Anthropic repo (anthropics/claude-code): g$(…)h -R anthropics/claude-code issue create -t x -b y\n\n${RULE}`,
+		);
+		expect(
+			readDenyReason(
+				"g`true`h -R anthropics/claude-code issue create -t x -b y",
+			),
+		).toContain("): g`…`h -R anthropics/claude-code issue create");
+	});
+
 	it("names the repo a URL or a GraphQL call spells, lowercased", () => {
 		expect(
 			readDenyReason(

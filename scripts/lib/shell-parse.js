@@ -1071,9 +1071,9 @@ function parseCommandLines(subject, lx) {
 			commandLines.push({ line, slots: [] });
 			return;
 		}
-		trackNesting(nests, lx.out);
+		const openParens = trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
-		const opened = openHeredocs(lx, inSubst);
+		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
@@ -1139,8 +1139,15 @@ function inSubstitution(nests) {
 	return sinceTick.some((n) => n.kind === "subst");
 }
 
-/** @param {Nest[]} nests @param {string} mask */
+/** @typedef {{ at: number, kind: Nest["kind"] }} OpenParen */
+
+/**
+ * @param {Nest[]} nests @param {string} mask
+ * @returns {OpenParen[]}
+ */
 function trackNesting(nests, mask) {
+	/** @type {Map<Nest, number>} */
+	const parenAt = new Map();
 	let from = 0;
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
@@ -1148,9 +1155,16 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
+		const top = nests.at(-1);
 		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
+		const pushed = nests.at(-1);
+		if (c === "(" && pushed && pushed !== top) parenAt.set(pushed, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
+	return nests.flatMap((n) => {
+		const at = parenAt.get(n);
+		return at === undefined ? [] : [{ at, kind: n.kind }];
+	});
 }
 
 /**
@@ -1219,11 +1233,11 @@ function heredocOpeners(mask, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
+ * @param {OpenParen[]} openParens
  * @returns {{ slots: HeredocBody[], heredocsRead: OpenerRead[] }}
  */
-function openHeredocs(lx, inSubst) {
+function openHeredocs(lx, inSubst, openParens) {
 	const mask = lx.out;
-	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
 	/** @type {OpenerRead[]} */
@@ -1236,14 +1250,13 @@ function openHeredocs(lx, inSubst) {
 		if (openedInBackticks && ticks.length > 0) continue;
 		const tickAfter = lx.inBackticks && !openedInBackticks;
 		const holdsFrom = Math.min(
-			...unclosed.filter(
-				(paren) =>
-					paren > at && SUBSTITUTION_SIGIL.test(mask.charAt(paren - 1)),
-			),
+			...openParens
+				.filter((paren) => paren.at > at && paren.kind === "subst")
+				.map((paren) => paren.at),
 			...(tickAfter ? ticks.slice(-1) : []),
 		);
 		const holding =
-			unclosed.filter((paren) => paren >= holdsFrom).length +
+			openParens.filter((paren) => paren.at >= holdsFrom).length +
 			(tickAfter ? 1 : 0);
 		heredocsRead.push({
 			heredoc: { term, dash, inSubst, openedInBackticks, slot },
@@ -1252,19 +1265,6 @@ function openHeredocs(lx, inSubst) {
 		});
 	}
 	return { slots, heredocsRead };
-}
-
-/** @param {string} mask */
-function unclosedParens(mask) {
-	/** @type {number[]} */
-	const opens = [];
-	for (let j = 0; j < mask.length; j++) {
-		const c = mask.charAt(j);
-		if (c === "\\") j++;
-		else if (c === "(") opens.push(j);
-		else if (c === ")") opens.pop();
-	}
-	return opens;
 }
 
 /** @param {string} text @param {number} from */
@@ -1484,15 +1484,20 @@ function isScriptOpen(lx, spans) {
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
-/** @param {string} segment @param {string[]} [spans] */
-function unmask(segment, spans = []) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => {
-		const span = idx === null ? "" : (spans[idx] ?? "");
-		return {
-			text: `${lit}${expansionOpenLength(span) ? span : '"…"'}`,
-			stepPast: idx !== null,
-		};
-	});
+/** @param {string} span */
+function spanShown(span) {
+	if (expansionOpenLength(span)) return span;
+	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("`")) return "`…`";
+	return '"…"';
+}
+
+/** @param {string} segment @param {string[]} spans */
+function unmask(segment, spans) {
+	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
+		text: `${lit}${spanShown(idx === null ? "" : (spans[idx] ?? ""))}`,
+		stepPast: idx !== null,
+	}));
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -1729,6 +1734,7 @@ function settleWord(word, scope) {
 /**
  * @typedef {object} Command
  * @property {string} segment
+ * @property {string[]} spans
  * @property {number} segIdx
  * @property {string[]} words
  * @property {number[]} starts
@@ -2206,6 +2212,7 @@ function walkCommands(parsed, fn, ports) {
 				absoluteIn(cwd, word, scope);
 			fn({
 				segment,
+				spans: scope.spans,
 				segIdx,
 				words: own,
 				starts: ran ? starts.slice(wi) : [],
@@ -2766,6 +2773,7 @@ const withoutName = (words, name, spans) =>
 /**
  * @typedef {object} GitCall
  * @property {string} segment
+ * @property {string[]} spans
  * @property {string} sub
  * @property {string} tree
  * @property {string[]} args
@@ -2838,6 +2846,7 @@ function judgeGit(walk, segment, git, { fn, ports, opts }) {
 		const call = (judged) =>
 			fn({
 				segment,
+				spans: walk.scope.spans,
 				sub,
 				tree: judged,
 				args,
@@ -4200,9 +4209,12 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 		[...written, ...command.texts].some((w) => w?.includes("BASH_ALIASES")) ||
 		evaluatesValue(
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
+			command.texts[command.at],
 		) ||
+		(parsed.expandingBodies.get(i) ?? []).some(expansionEvaluates) ||
 		runsUnshownCode(command.texts, command.at) ||
 		mayWriteHiddenName(command) ||
+		testsHiddenName(command) ||
 		evaluatesOnAssign(command)
 	);
 }
@@ -4220,31 +4232,101 @@ function arrayLiteral(parsed, i) {
 const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
-const VALUE_EVALUATIONS = [
+const EXPANSION_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
 	/@P\}/,
-	/\$\{\w+\[[^\]A-Za-z_$]*[A-Za-z_$]/,
-	/\$\{\w+:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
-	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
-	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
-	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
-	/\[\[\s(?:.*\s)?-v\s/,
+	/\$\{\w+\[(?:[^\]A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{[\w@*]+:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{\w+\[[@*]\]:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
 ];
 
-const ARITHMETIC_OPENERS = ["((", "$["];
+const ASSIGNMENT_EVALUATIONS = [
+	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
+	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
+];
 
-const ARITHMETIC_TEST =
-	/[A-Za-z_]\s+-(?:eq|ne|lt|le|gt|ge)\s|\s-(?:eq|ne|lt|le|gt|ge)\s+\$?\{?[A-Za-z_]/;
+const EXPANSION_OPENERS = [
+	{ open: "$((", nest: "(", close: ")" },
+	{ open: "$[", nest: "[", close: "]" },
+];
+
+const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
+
+const TEST_HEADS = new Set(["[[", "[", "test"]);
+
+const CONDITIONAL_HEAD = "[[";
+
+const ARITHMETIC_OPERATORS = new Set([
+	"-eq",
+	"-ne",
+	"-lt",
+	"-le",
+	"-gt",
+	"-ge",
+]);
+
+const INERT_OPERAND =
+	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
 
 /** @param {string} text */
-function evaluatesValue(text) {
-	if (VALUE_EVALUATIONS.some((re) => re.test(text))) return true;
-	if (text.includes("[[") && ARITHMETIC_TEST.test(text)) return true;
-	return ARITHMETIC_OPENERS.some((opener) => {
-		const at = text.indexOf(opener);
-		return at >= 0 && /[A-Za-z_$]/.test(text.slice(at + opener.length));
-	});
+function expansionEvaluates(text) {
+	const unescaped = text.replace(/\\[\\$]/g, "");
+	return (
+		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
+		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))
+	);
 }
+
+/** @param {string} text @param {string | null | undefined} head */
+function evaluatesValue(text, head) {
+	if (expansionEvaluates(text)) return true;
+	if (ASSIGNMENT_EVALUATIONS.some((re) => re.test(text))) return true;
+	if (arithmeticHoldsName(text, ARITHMETIC_COMMAND)) return true;
+	if (head !== CONDITIONAL_HEAD && !text.includes("]]")) return false;
+	const words = text.trim().split(/\s+/);
+	return words.some(
+		(word, k) =>
+			ARITHMETIC_OPERATORS.has(word) &&
+			[words[k - 1], words[k + 1]].some(
+				(operand) => !INERT_OPERAND.test(operand ?? ""),
+			),
+	);
+}
+
+/** @typedef {{ open: string, nest: string, close: string }} ArithmeticOpener */
+
+/** @param {string} text @param {ArithmeticOpener} opener */
+function arithmeticHoldsName(text, opener) {
+	const { open } = opener;
+	for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
+		const opensWord = open !== "((" || /^$|[\s(]$/.test(text.slice(at - 1, at));
+		if (opensWord && namedBeforeClose(text, at + open.length, opener))
+			return true;
+	}
+	return false;
+}
+
+/** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
+function namedBeforeClose(text, from, { nest, close }) {
+	let depth = 1;
+	for (let k = from; k < text.length && depth > 0; k++) {
+		const c = text[k] ?? "";
+		if (c === nest) depth++;
+		else if (c === close) depth--;
+		else if (/[A-Za-z_$]/.test(c)) return true;
+	}
+	return false;
+}
+
+/** @param {ReadCommand} command */
+function testsHiddenName({ texts, at }) {
+	if (!TEST_HEADS.has(texts[at] ?? "")) return false;
+	return texts.some((text, k) => text === "-v" && isHiddenName(texts[k + 1]));
+}
+
+/** @param {string | null | undefined} name */
+const isHiddenName = (name) =>
+	name === null || name === undefined || /\[[^\]]*[^\]\d]/.test(name);
 
 /** @param {(string | null)[]} texts @param {number} at */
 function runsUnshownCode(texts, at) {
@@ -4266,24 +4348,32 @@ const READ_VALUED_OPTIONS = "adinNptu";
 function mayWriteHiddenName({ words, texts, at, spans }) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
-	if (head === "printf") {
-		const v = args.indexOf("-v");
-		return v >= 0 && args[v + 1] === null;
-	}
-	if (head === "read") return readNames(args).includes(null);
-	if (head === "wait") {
-		const p = args.indexOf("-p");
-		return p >= 0 && args[p + 1] === null;
-	}
-	if (head === "test" || head === "[") return args.includes("-v");
-	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
-	return words
-		.slice(at + 1)
-		.some(
-			(word, k) =>
-				knownText(word.split("=", 1)[0] ?? "", spans) === null ||
-				(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(args[k] ?? "")),
+	const namesHidden = (/** @type {string} */ option) => {
+		const k = args.indexOf(option);
+		return k >= 0 && isHiddenName(args[k + 1]);
+	};
+	if (head === "printf") return namesHidden("-v");
+	if (head === "wait") return namesHidden("-p");
+	if (head === "read") return readNames(args).some(isHiddenName);
+	if (head === "unset")
+		return (
+			!args.includes("-f") &&
+			args.some(
+				(arg) => arg === null || (!arg.startsWith("-") && isHiddenName(arg)),
+			)
 		);
+	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
+	return words.slice(at + 1).some((word, k) => {
+		const arg = args[k] ?? null;
+		const name =
+			arg === null
+				? knownText(word.split("=", 1)[0] ?? "", spans)
+				: arg.split("=", 1)[0];
+		return (
+			isHiddenName(name) ||
+			(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
+		);
+	});
 }
 
 /** @param {(string | null)[]} args @returns {(string | null)[]} */

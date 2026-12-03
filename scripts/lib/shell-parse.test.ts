@@ -110,29 +110,40 @@ const seesEvil = (command: string) =>
 
 describe("unmask", () => {
 	it("puts a readable placeholder where a quoted span was", () => {
-		expect(unmask(`git checkout ${QUOTED}`)).toBe('git checkout "…"');
+		expect(unmask(`git checkout ${QUOTED}`, [])).toBe('git checkout "…"');
 	});
 
 	it("replaces every span, not just the first", () => {
-		expect(unmask(`a ${QUOTED} b ${QUOTED}`)).toBe('a "…" b "…"');
+		expect(unmask(`a ${QUOTED} b ${QUOTED}`, [])).toBe('a "…" b "…"');
 	});
 
 	it("drops the leading whitespace the segment flattening leaves", () => {
-		expect(unmask("   git status")).toBe("git status");
+		expect(unmask("   git status", [])).toBe("git status");
 	});
 
 	it("leaves a segment with no quoted span alone", () => {
-		expect(unmask("git status")).toBe("git status");
+		expect(unmask("git status", [])).toBe("git status");
 	});
 
 	it("eats the index the masker glues on, so no sentinel byte reaches a human (mantahostels#183)", () => {
-		const out = unmask(`cd ${QUOTED}12\x01 && git commit`);
+		const out = unmask(`cd ${QUOTED}12\x01 && git commit`, []);
 		expect(out).toBe('cd "…" && git commit');
 		expect(out.includes("\u0001")).toBe(false);
 	});
 
 	it("emits no trailing newline of its own", () => {
-		expect(unmask("x")).toBe("x");
+		expect(unmask("x", [])).toBe("x");
+	});
+
+	it("shows a held substitution as one, and a quoted span beside it as a quoted string (#6496)", () => {
+		expect(
+			unmask(`a${QUOTED}0\x01b ${QUOTED}1\x01 ${QUOTED}2\x01 ${QUOTED}3\x01`, [
+				"$(true)",
+				"`date`",
+				'"x y',
+				"$((1+2))",
+			]),
+		).toBe('a$(…)b `…` "…" $((1+2))');
 	});
 });
 
@@ -2119,6 +2130,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		`f() { cd /o; }; echo "${braced("!arr[@]")}"; x`,
 		'f() { cd /o; }; set -- "$@"; x',
 		"f() { cd /o; }; [[ $# -eq 0 ]]; x",
+		"f() { cd /o; }; echo $((1+2)) done; x",
+		'f() { cd /o; }; echo "((" a; x',
+		"f() { cd /o; }; echo $[1] a; x",
+		"f() { cd /o; }; [[ -v PATH ]]; x",
+		"f() { cd /o; }; [ -v PATH ]; x",
+		"f() { cd /o; }; grep -v foo y; x",
+		"f() { cd /o; }; unset x; x",
+		"f() { cd /o; }; [[ $? -ne 0 ]]; x",
+		'f() { cd /o; }; [ "$n" -gt 0 ]; x',
+		'f() { cd /o; }; test "$n" -eq 1; x',
+		`f() { cd /o; }; [[ ${braced("#a[@]")} -eq 0 ]]; x`,
+		`f() { cd /o; }; [[ ${braced("#s")} -gt 3 ]]; x`,
+		"f() { cd /o; }; printf -v 'a[0]' 1; x",
+		"f() { cd /o; }; [[ -v 'a[0]' ]]; x",
+		"f() { cd /o; }; cat <<EOF\n[[ $n -eq 1 ]]\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\na[i]=1\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n((count > 0))\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n\\$((n+1))\nEOF\nx",
+		`f() { cd /o; }; echo "${braced("@:$#")}"; x`,
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
 		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
@@ -2163,6 +2193,27 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; echo $(( (v) )); x",
 		'f() { cd /o; }; wait -p "$n" $!; x',
 		"f() { cd /o; }; a[v]=1; x",
+		'f() { cd /o; }; set "$o"; x',
+		'f() { cd /o; }; shopt -s "$o"; x',
+		'f() { cd /o; }; [[ "$v" -eq 1 ]]; x',
+		`f() { cd /o; }; [[ ${braced("v")} -eq 1 ]]; x`,
+		'f() { cd /o; }; [[ 1 -eq "$v" ]]; x',
+		"f() { cd /o; }; [[ 'v' -eq 1 ]]; x",
+		"f() { cd /o; }; [[ -v a[x] ]]; x",
+		"f() { cd /o; }; unset 'a[$i]'; x",
+		'f() { cd /o; }; unset "a[$i]"; x',
+		"f() { cd /o; }; unset a[i]; x",
+		"f() { cd /o; }; declare 'a[x]=1'; x",
+		"f() { cd /o; }; printf -v 'a[x]' 1; x",
+		"f() { cd /o; }; read -r 'a[x]'; x",
+		"f() { cd /o; }; [[ $1 -gt 0 ]]; x",
+		`f() { cd /o; }; echo "${braced("@:v")}"; x`,
+		"f() { cd /o; }; cat <<EOF\n$((v))\nEOF\nx",
+		'f() { cd /o; }; [[ -v "$n" ]]; x',
+		`f() { cd /o; }; echo "${braced("@:$#-n")}"; x`,
+		`f() { cd /o; }; echo "${braced("a[$#+i]")}"; x`,
+		"f() { cd /o; }; cat <<EOF\n\\\\$((n+1))\nEOF\nx",
+		"f() { cd /o; }; echo \\\\$((n+1)); x",
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {
@@ -4050,6 +4101,24 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			walkedRuns("cat <<EOF; y=`echo\ngit tag v1\necho`; git push\nhi\nEOF"),
 		).toEqual(["cat", "echo", "git tag v1", "echo", "git push"]);
 	});
+
+	it.each([
+		["a pattern", "y=$(case x in a) echo;;", ["cat", "echo"]],
+		["a pattern before a group", "y=$(case x in a) (echo);;", ["cat", "echo"]],
+		["an extglob pattern", "y=$(case x in @(a|b)) echo;;", ["cat", "echo"]],
+		[
+			"a pattern in a <(…)",
+			"cat <(case x in a) echo;;",
+			["cat", "cat", "echo"],
+		],
+	])(
+		"holds the body past %s's ) as it does past a $(…) opened after the opener (#6494)",
+		(_l, open, head) => {
+			expect(
+				walkedRuns(`cat <<A; ${open}\nesac; git tag v1)\nbody\nA`),
+			).toEqual([...head, "git tag v1"]);
+		},
+	);
 
 	it("reads a heredoc opened inside the substitution first", () => {
 		expect(

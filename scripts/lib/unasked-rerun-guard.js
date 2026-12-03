@@ -19,14 +19,14 @@ const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => true };
 /**
  * @param {string} command
  * @param {import("./shell-parse.js").WalkPorts} ports
- * @returns {{ segment: string, cwd: string } | null}
+ * @returns {{ segment: string, spans: string[], cwd: string } | null}
  */
 function bareSegment(command, ports) {
 	const parsed = parseCommand(command);
 	const { spans } = parsed;
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
-	/** @type {{ segment: string, cwd: string } | null} */
+	/** @type {{ segment: string, spans: string[], cwd: string } | null} */
 	let found = null;
 	walkCommands(
 		parsed,
@@ -39,7 +39,7 @@ function bareSegment(command, ports) {
 					(w) => w !== "--" && literal(w, spans).text !== "--queue",
 				);
 			});
-			if (bare) found = { segment: cmd.segment, cwd: bare.dirs()[0] };
+			if (bare) found = { segment: cmd.segment, spans, cwd: bare.dirs()[0] };
 		},
 		ports,
 	);
@@ -65,7 +65,7 @@ function decide(command, ctx) {
 			{
 				sessionId: ctx.session,
 				cwd: bare.cwd,
-				command: unmask(bare.segment),
+				command: unmask(bare.segment, bare.spans),
 			},
 			tree,
 		);

@@ -51,7 +51,7 @@ function decide(command, ctx) {
 	return {
 		deny: denyText(
 			ctx,
-			launch.segment,
+			launch,
 			`This launches a Chrome child with its stderr merged into stdout: @CMD@\n\n${REASON}`,
 		),
 	};

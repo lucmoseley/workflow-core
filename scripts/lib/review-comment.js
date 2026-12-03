@@ -20,7 +20,8 @@ function decide(command, ctx) {
 	return (
 		walkVerdict(
 			parsed,
-			({ words, cwd, segment }) => {
+			(cmd) => {
+				const { words, cwd } = cmd;
 				if (!isGh(words) || words[1] !== "issue" || words[2] !== "comment")
 					return;
 				const call = readIssueCall("comment", words.slice(3), {
@@ -43,7 +44,7 @@ function decide(command, ctx) {
 				if (refusal)
 					deny(
 						ctx,
-						segment,
+						cmd,
 						`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
 					);
 			},

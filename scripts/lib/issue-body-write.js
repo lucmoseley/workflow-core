@@ -7,11 +7,17 @@ const {
 	scanGraphql,
 } = require("./gh-api-call.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
-const { deny, ruleOrFallback, walkVerdict } = require("./guard-verdict.js");
-const { parseCommand, unmask } = require("./shell-parse.js");
+const {
+	deny,
+	ruleOrFallback,
+	shown,
+	walkVerdict,
+} = require("./guard-verdict.js");
+const { parseCommand } = require("./shell-parse.js");
 const { QUOTED, isGhCommand } = require("./shell-words.js");
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./kit-context.js").KitContext} BodyContext
  * @typedef {import("./shell-parse.js").Command} Command
  * @typedef {import("./shell-parse.js").Parsed} Parsed
@@ -36,10 +42,10 @@ function decide(command, ctx) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @returns {never}
  */
-function refuseClobber(run, segment) {
+function refuseClobber(run, echoed) {
 	const { ctx } = run;
 	const rule = ruleOrFallback(
 		ctx,
@@ -48,7 +54,7 @@ function refuseClobber(run, segment) {
 	);
 	return deny(
 		ctx,
-		segment,
+		echoed,
 		`This writes an issue body whole, erasing any parallel session's edit: @CMD@\n\n${rule}`,
 	);
 }
@@ -57,13 +63,13 @@ function refuseClobber(run, segment) {
  * @param {Run} run
  * @param {string} cannot
  * @param {string} fine
- * @param {string} segment
+ * @param {Echoed} echoed
  */
-function warnOnce(run, cannot, fine, segment) {
+function warnOnce(run, cannot, fine, echoed) {
 	if (run.warning) return;
 	run.warning = `${cannot}
 
-  ${unmask(segment)}
+  ${shown(echoed)}
 
 If it writes the body, it writes it whole and erases any parallel session's edit — GitHub offers no conditional write (mantahostels#128), and that is the 4 August 2026 loss on mantahostels#96. Route a body change through the helper instead:
   node ${run.ctx.scriptPath("issue-body.js")} append <n> --text "…"
@@ -108,51 +114,51 @@ function judge(run, cmd) {
 	if (!isGhCommand(head)) return;
 	if (sub === "issue") {
 		if (verb === "edit" && editsBody(cmd.words.slice(3)))
-			refuseClobber(run, cmd.segment);
-	} else if (sub === "api") judgeApi(run, cmd.segment, cmd.words.slice(2));
+			refuseClobber(run, cmd);
+	} else if (sub === "api") judgeApi(run, cmd, cmd.words.slice(2));
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} args
  */
-function judgeApi(run, segment, args) {
+function judgeApi(run, echoed, args) {
 	const call = scanApi(args, run.parsed.spans);
 	const graphql = scanGraphql(call.fields, run.parsed.spans);
-	const hiddenInput = judgeMutation(run, segment, graphql.query);
+	const hiddenInput = judgeMutation(run, echoed, graphql.query);
 	if (isGraphql(call.endpoint)) {
 		if (graphql.hidden || call.opaque || call.input || hiddenInput)
 			warnOnce(
 				run,
 				"This posts a GraphQL query the guard cannot read in full:",
 				"A read-only query is fine; carry on.",
-				segment,
+				echoed,
 			);
 		return;
 	}
-	judgePatch(run, segment, call);
+	judgePatch(run, echoed, call);
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} query
  * @returns {boolean}
  */
-function judgeMutation(run, segment, query) {
+function judgeMutation(run, echoed, query) {
 	const mutation = mutationArgs(query, "updateIssue");
 	if (mutation === null) return false;
-	if (mutation.includes("body:")) refuseClobber(run, segment);
+	if (mutation.includes("body:")) refuseClobber(run, echoed);
 	return mutation.includes("input:$");
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {import("./gh-api-call.js").ApiCall} call
  */
-function judgePatch(run, segment, call) {
+function judgePatch(run, echoed, call) {
 	const body = call.fields.some((f) => isBodyField(f, run.parsed.spans));
 	let hidden;
 	if (call.method.toUpperCase() === "PATCH") hidden = false;
@@ -163,13 +169,13 @@ function judgePatch(run, segment, call) {
 		hidden = true;
 	}
 
-	if (!hidden && body) refuseClobber(run, segment);
+	if (!hidden && body) refuseClobber(run, echoed);
 	if (!(body || call.opaque || call.input)) return;
 	warnOnce(
 		run,
 		"This PATCHes an issue resource directly, and the guard cannot see whether it writes the body:",
 		"A field-only PATCH — state, labels, assignees — is fine; carry on.",
-		segment,
+		echoed,
 	);
 }
 

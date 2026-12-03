@@ -35,6 +35,7 @@ const NPX_REMOVED = new Set(
 );
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./package-vetting.js").Call} Call
  * @typedef {object} NpmInstallPorts
  * @property {(pkg: string) => Call} npmView
@@ -102,11 +103,11 @@ const isScopedAs = (dep, bin) => dep.startsWith("@") && dep.endsWith(`/${bin}`);
 
 /**
  * @param {string} text
- * @param {string} segment
+ * @param {Echoed} echoed
  * @returns {Verdict}
  */
-const refuse = (text, segment) => ({
-	deny: spliceCmd(segment, text),
+const refuse = (text, echoed) => ({
+	deny: spliceCmd(echoed, text),
 });
 
 const DEP_FIELDS = [
@@ -420,18 +421,18 @@ function switchOf(config, name, value) {
 }
 
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} args
  * @param {string} cwd
  * @param {State} st
  * @returns {Verdict | null}
  */
-function judgeNpm(segment, args, cwd, st) {
+function judgeNpm(echoed, args, cwd, st) {
 	const named = args.map((w) => w.slice(w.lastIndexOf("=") + 1));
 	if (!named.some((w) => treeCommandOf(w) !== undefined)) return null;
 	const canon = npmCanon(args);
 	const store = storeWriteRefusal(canon, cwd, st);
-	if (store !== null) return refuse(store, segment);
+	if (store !== null) return refuse(store, echoed);
 	if (!named.some((w) => treeCommandOf(w) === "install")) return null;
 	const { sub, specs, ignore, helping } = readInstall(canon);
 	if (helping || treeCommandOf(sub) !== "install") return null;
@@ -442,7 +443,7 @@ function judgeNpm(segment, args, cwd, st) {
 	const { fresh, unvettable } = sortSpecs(specs, deps);
 	if (fresh.length + unvettable.length === 0) return null;
 
-	if (!ignore) return refuse(windowText(fresh, unvettable, st.ctx), segment);
+	if (!ignore) return refuse(windowText(fresh, unvettable, st.ctx), echoed);
 
 	if (st.ctx.allowNewPackage) return null;
 	const [first] = unvettable;
@@ -453,7 +454,7 @@ function judgeNpm(segment, args, cwd, st) {
 				"A path, a tarball URL, a `git:`/`github:` spec and an `npm:` alias",
 				st.ctx,
 			),
-			segment,
+			echoed,
 		);
 
 	const failed = legitimacy(
@@ -462,7 +463,7 @@ function judgeNpm(segment, args, cwd, st) {
 		(name) => registryVerdict(name, st.ctx),
 		NPM_TEXTS,
 	);
-	return failed === null ? null : refuse(failed, segment);
+	return failed === null ? null : refuse(failed, echoed);
 }
 
 /**
@@ -586,41 +587,41 @@ function packageOf(name, value) {
 }
 
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} args
  * @param {State} st
  * @returns {Verdict | null}
  */
-function judgeNpx(segment, args, st) {
+function judgeNpx(echoed, args, st) {
 	const words = args.map((w) => literal(w, st.spans).text);
-	return judgeBareExec(segment, npmCanon(npxPreparse(words)), st);
+	return judgeBareExec(echoed, npmCanon(npxPreparse(words)), st);
 }
 
 /**
  * #6066
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} args
  * @param {State} st
  * @returns {Verdict | null}
  */
-function judgeNpmExec(segment, args, st) {
+function judgeNpmExec(echoed, args, st) {
 	const canon = npmCanon(args.map((w) => literal(w, st.spans).text));
 	const verb = verbOf(canon);
 	if (verb === undefined || !isNpmExec(verb.value)) return null;
 	return judgeBareExec(
-		segment,
+		echoed,
 		canon.filter((_, at) => at !== verb.at),
 		st,
 	);
 }
 
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} canon
  * @param {State} st
  * @returns {Verdict | null}
  */
-function judgeBareExec(segment, canon, st) {
+function judgeBareExec(echoed, canon, st) {
 	const { bin, pkgs, helping } = readNpx(canon);
 	if (helping) return null;
 	const named = pkgs.length > 0 ? pkgs : [bin];
@@ -638,7 +639,7 @@ function judgeBareExec(segment, canon, st) {
 		if (!deps.includes(name))
 			return refuse(
 				bareNpxText(name, npxFix(name, binOwner(name, deps, st.ctx))),
-				segment,
+				echoed,
 			);
 	}
 	return null;
@@ -679,9 +680,8 @@ function decide(command, ctx) {
 			const name = path.basename(head);
 			if (name === "npm")
 				verdict =
-					judgeNpm(cmd.segment, args, cmd.cwd, st) ??
-					judgeNpmExec(cmd.segment, args, st);
-			else if (name === "npx") verdict = judgeNpx(cmd.segment, args, st);
+					judgeNpm(cmd, args, cmd.cwd, st) ?? judgeNpmExec(cmd, args, st);
+			else if (name === "npx") verdict = judgeNpx(cmd, args, st);
 		},
 		ctx,
 	);
