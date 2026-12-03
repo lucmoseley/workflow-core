@@ -1576,7 +1576,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, quote: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, quote: string, start: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
  */
 
 /** @type {MaskedLine} */
@@ -1591,11 +1591,11 @@ function buildScriptSplitter(lx, spans) {
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, quote, body, slots }) => {
+	const maskScript = ({ head, quote, start, body, slots }) => {
 		const raw = body.join("\n");
 		const { text, outer } =
 			quote === '"' ? expandDoubleQuoted(raw) : { text: raw, outer: [] };
-		const inner = maskSubject(text, spans);
+		const inner = maskSubject(start + text, spans);
 		return {
 			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
 			slots: [...slots, ...inner.bodies.inOrder, ...inner.bodies.stray],
@@ -1611,6 +1611,7 @@ function buildScriptSplitter(lx, spans) {
 			script = {
 				head: line.slice(0, opened),
 				quote: line.charAt(opened),
+				start: wrapperCdText(run, trackerSpans),
 				tracker,
 				body: [line.slice(opened + 1)],
 				slots: [...slots],
@@ -1738,6 +1739,18 @@ function outerExpansionEnd(raw, at) {
 	const end = Lexer.frameEnd(raw, at + 2, "P");
 	return end < 0 ? raw.length : end;
 }
+
+/**
+ * @param {string[]} run
+ * @param {string[]} spans
+ */
+const wrapperCdText = (run, spans) =>
+	buildStrippedRun(run, spans)
+		.chdirs.map(
+			({ dir, read }) =>
+				`cd ${read ? `'${dir.replaceAll("'", `'"'"'`)}'` : asWritten(dir, spans)};`,
+		)
+		.join("");
 
 /** @param {string} span */
 function spanShown(span) {

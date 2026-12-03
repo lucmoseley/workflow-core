@@ -8,6 +8,7 @@ import { COPY_WHY } from "./bg-resume-fake.ts";
 import { readRecentEntries } from "./dispatch-ledger.js";
 import {
 	DEFAULT_STAGGER_SECONDS,
+	LOOP_BARRED,
 	memberDropped,
 	memberRefused,
 } from "./dispatch-sessions.js";
@@ -151,6 +152,20 @@ describe("a refused member's reason (#2500)", () => {
 			}),
 		});
 		expect(r.tried).toEqual([]);
+	});
+
+	it("keeps a member the loop's own control refused untried, naming the bar (#6540)", () => {
+		const r = launchBatch([launch], {
+			...buildSeededIo([]),
+			run: () => ({
+				failed: null,
+				out: `${memberRefused(launch.prompt)}\n  ${LOOP_BARRED}a stop was requested`,
+			}),
+		});
+		expect(r.tried).toEqual([]);
+		expect(r.refused.map((f) => f.reason)).toEqual([
+			`${LOOP_BARRED}a stop was requested`,
+		]);
 	});
 
 	it("counts a member held on the allowance, slots left, as tried (#5125)", () => {
