@@ -2955,7 +2955,7 @@ function stepScript(state, cw, where) {
  * @returns {ScriptState}
  */
 function exportInScript(state, command, args, where) {
-	if (neverReached(where.parsed, where.segIdx)) return state;
+	if (isNeverReached(where.parsed, where.segIdx)) return state;
 	const { spans } = where;
 	const exported = exportArgs(args, spans);
 	const { set, lostTo } = assignedNames(
@@ -3029,7 +3029,7 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
  * @returns {ScriptState}
  */
 function cdInScript(state, own, where) {
-	if (neverReached(where.parsed, where.segIdx)) return { ...state, cdAt: -1 };
+	if (isNeverReached(where.parsed, where.segIdx)) return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
@@ -3588,29 +3588,32 @@ const opensList = (joins, segIdx) =>
  * #6569
  * @param {Parsed} parsed @param {number} segIdx
  */
-function followsSureCoproc(parsed, segIdx) {
-	const prev = prevInList(parsed, segIdx);
-	return extglobReadings(parsed).every((extglobOn) => {
-		const compounds = compoundSpans(parsed, extglobOn) ?? [];
-		const starts = commandStarts(parsed, extglobOn);
-		return coprocesses(parsed, compounds, starts).some(
-			({ from, end }) =>
-				end === prev &&
-				(from === end || compounds.some(([f, t]) => f === from && t === end)) &&
-				opensList(parsed.joins, from) &&
-				!isNegated(parsed.segments, from),
-		);
-	});
+const isAfterSureCoproc = (parsed, segIdx) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isAfterSureCoprocUnder(parsed, prevInList(parsed, segIdx), extglobOn),
+	);
+
+/** @param {Parsed} parsed @param {number} prev @param {boolean} extglobOn */
+function isAfterSureCoprocUnder(parsed, prev, extglobOn) {
+	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	const starts = commandStarts(parsed, extglobOn);
+	return coprocesses(parsed, compounds, starts).some(
+		({ from, end }) =>
+			end === prev &&
+			(from === end || compounds.some(([f, t]) => f === from && t === end)) &&
+			!isInList(parsed.joins[from]) &&
+			parsed.segments[from]?.trim().split(/\s+/)[0] === "coproc",
+	);
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-const surelyReached = (parsed, segIdx) =>
+const isSurelyReached = (parsed, segIdx) =>
 	opensList(parsed.joins, segIdx) ||
-	(parsed.joins[segIdx] === JOIN.AND && followsSureCoproc(parsed, segIdx));
+	(parsed.joins[segIdx] === JOIN.AND && isAfterSureCoproc(parsed, segIdx));
 
 /** @param {Parsed} parsed @param {number} segIdx */
-const neverReached = (parsed, segIdx) =>
-	parsed.joins[segIdx] === JOIN.OR && followsSureCoproc(parsed, segIdx);
+const isNeverReached = (parsed, segIdx) =>
+	parsed.joins[segIdx] === JOIN.OR && isAfterSureCoproc(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {number} cdAt */
 const isAfterCd = (parsed, segIdx, cdAt) =>
@@ -5429,7 +5432,7 @@ const isSureOnceReached = (parsed, segIdx, own) =>
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 function isSureMove(parsed, segIdx, own) {
 	return (
-		surelyReached(parsed, segIdx) && isSureOnceReached(parsed, segIdx, own)
+		isSurelyReached(parsed, segIdx) && isSureOnceReached(parsed, segIdx, own)
 	);
 }
 
@@ -5442,7 +5445,7 @@ function isSureMove(parsed, segIdx, own) {
  *   chained: boolean, depth: number, cdAt: number }}
  */
 function classifyCd(parsed, segIdx, own, cdAt) {
-	const opens = surelyReached(parsed, segIdx);
+	const opens = isSurelyReached(parsed, segIdx);
 	const afterFailed = isAfterCd(parsed, segIdx, cdAt);
 	return {
 		holds:
@@ -5471,7 +5474,7 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (neverReached(walk.parsed, segIdx)) {
+	if (isNeverReached(walk.parsed, segIdx)) {
 		walk.cdAt = -1;
 		return true;
 	}
@@ -5574,7 +5577,7 @@ function exportKind(head, rest) {
 function trackExport(walk, [head = "", ...rest], segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
-	if (neverReached(walk.parsed, segIdx)) return true;
+	if (isNeverReached(walk.parsed, segIdx)) return true;
 	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
 	const env = new Map(walk.gitEnv);
 	for (const { text, name, appends } of exportArgs(rest, walk.scope.spans)) {
