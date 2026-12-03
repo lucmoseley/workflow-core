@@ -1542,6 +1542,15 @@ describe("a gate line with no basis (#577)", () => {
 		expect((await faulted(fisher(50))).fault).toBe(false);
 	});
 
+	it("warns on a date gate that lapses before its own moment, until the date that holds has passed (#6365)", async () => {
+		const lapse = (d: string) =>
+			`**Gated until:** ${d} — ends ${d}T02:38Z\n**Gate basis:** #12 measured the weekly export`;
+		const { r, fault } = await faulted(lapse("2099-01-01"));
+		expect(fault).toBe(true);
+		expect(r.out).toContain("no earlier than 2099-01-02");
+		expect((await faulted(lapse("2020-01-01"))).fault).toBe(false);
+	});
+
 	it("passes either gate carrying a basis", async () => {
 		expect((await faulted(`${until}\n${basis}`)).fault).toBe(false);
 		expect((await faulted(`${on}\n${basis}`)).fault).toBe(false);
