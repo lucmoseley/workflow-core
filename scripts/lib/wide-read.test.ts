@@ -512,11 +512,55 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	it.each([
 		["cat part-[1-4].txt", "a bracket"],
 		["cat part-[!9].txt", "a negated bracket"],
-		['cat "part-1.txt part-*.txt"', "blanks split as an unquoted expansion"],
+		['cat "part-"*.txt', "a quoted prefix before an unquoted star"],
 	])("counts the glob %s — %s", (command) => {
 		expect(run(command).warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
+	});
+
+	it("counts a glob whose directory holds a quoted blank", () => {
+		fs.mkdirSync(path.join(repo, "sp ace"));
+		for (const n of [1, 2, 3, 4])
+			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
+		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
+			"`ls sp\\ ace/part-*.txt | wc -l`",
+		);
+	});
+
+	it("matches a quoted star in a glob word only as itself", () => {
+		for (const d of ["*", "a", "b", "c"]) {
+			fs.mkdirSync(path.join(repo, d));
+			fs.writeFileSync(path.join(repo, d, "part-1.txt"), "y");
+		}
+		expect(run("cat '*'/part-*.txt")).toEqual(silent);
+		expect(run("cat */part-*.txt").warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
+	});
+
+	it("matches a quoted star in a bracket only as itself", () => {
+		for (const name of ["p*.txt", "p1.txt", "p\\.txt"]) write(name, 1);
+		expect(run("cat p['*'1].txt")).toEqual(silent);
+	});
+
+	it("counts a glob after a character outside the basic plane", () => {
+		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
+		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
+	});
+
+	it.each([
+		["cat 'part-*.txt'", "single quotes"],
+		['cat "part-*.txt"', "double quotes"],
+		["cat part-\\*.txt", "a backslash"],
+		[
+			"sed -i '795s/ \\* @param {{ number: string, labels: string\\[\\] }} held/ * @param {{ number: string, labels: string[] }} issue/' part-1.txt; sed -n 795p part-1.txt",
+			"the quotes of a sed expression (#6527)",
+		],
+	])("stays silent on %s — a glob character behind %s", (command) => {
+		expect(run(command)).toEqual(silent);
 	});
 
 	it("matches one character with `?`, and a hidden file only by a dot-led pattern", () => {

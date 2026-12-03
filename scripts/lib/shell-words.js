@@ -187,6 +187,16 @@ function literal(word, spans) {
 /**
  * @param {string} word
  * @param {string[]} spans
+ * @returns {string | null}
+ */
+const literalGlob = (word, spans) => {
+	const { known, glob } = parseLiteral(word, spans);
+	return known ? glob : null;
+};
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
  */
 function literalPlaces(word, spans) {
 	const { text, places } = parseLiteral(word, spans);
@@ -264,10 +274,30 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
+		glob: isGlobPattern(bare) ? globPattern(seen, bare) : null,
 		places,
 	};
 }
 
+/**
+ * @param {string} text
+ * @param {string} bare
+ */
+function globPattern(text, bare) {
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		const quoted = bare.charAt(i) === "\0";
+		out += c === "\\" || (quoted && /[^\w./-]/.test(c)) ? `\\${c}` : c;
+	}
+	return out;
+}
+
+/** @param {string} pattern */
+const unescapeGlob = (pattern) => pattern.replace(/\\(.)/gs, "$1");
+
+/** @param {string} pattern */
+const holdsGlob = (pattern) => isGlobPattern(pattern.replace(/\\./gs, ""));
 /**
  * @param {string} word
  * @param {string[]} spans
@@ -1256,6 +1286,7 @@ module.exports = {
 	splitEnvString,
 	ASSIGNMENT_RE,
 	QUOTED,
+	SPAN_WORD,
 	SENTINEL_BYTE,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1268,6 +1299,9 @@ module.exports = {
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
+	literalGlob,
+	holdsGlob,
+	unescapeGlob,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,

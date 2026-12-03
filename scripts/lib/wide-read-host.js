@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { escapeRe } = require("./regex-group.mts");
-const { isGlobPattern } = require("./shell-words.js");
+const { holdsGlob, unescapeGlob } = require("./shell-words.js");
 
 // guess, #2787
 const CHUNK = 64 * 1024;
@@ -75,7 +75,7 @@ const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 function bracketAt(seg, i) {
 	const end = seg.indexOf("]", i + 2);
 	if (end < 0) return null;
-	let body = seg.slice(i + 1, end);
+	let body = unescapeGlob(seg.slice(i + 1, end));
 	const negate = body.startsWith("!") || body.startsWith("^");
 	if (negate) body = body.slice(1);
 	return {
@@ -94,9 +94,9 @@ function expandWord(word, cwd) {
 	for (const seg of word.split("/")) {
 		if (seg === "") continue;
 		found = found.flatMap((base) =>
-			isGlobPattern(seg)
+			holdsGlob(seg)
 				? readMatching(base, seg, cwd)
-				: [path.join(base, seg)],
+				: [path.join(base, unescapeGlob(seg))],
 		);
 	}
 	return found
@@ -124,23 +124,9 @@ function readMatching(base, seg, cwd) {
 		.map((n) => path.join(base, n));
 }
 
-/**
- * @param {string} lit
- * @param {string} cwd
- * @returns {string[]}
- */
-function glob(lit, cwd) {
-	return lit
-		.split(/[ \t\n]+/)
-		.filter(Boolean)
-		.flatMap((w) =>
-			isGlobPattern(w) ? expandWord(w, cwd) : [path.resolve(cwd, w)],
-		);
-}
-
 /** @returns {import("./wide-read.js").WideReadPorts} */
 function buildHostPorts() {
-	return { fileBytes, windowBytes, glob };
+	return { fileBytes, windowBytes, glob: expandWord };
 }
 
 module.exports = { buildHostPorts };

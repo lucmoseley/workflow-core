@@ -1,6 +1,7 @@
 const {
 	QUOTED,
 	SENTINEL_BYTE,
+	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
 	expansionOpenLength,
@@ -1155,10 +1156,12 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		const top = nests.at(-1);
-		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
-		const pushed = nests.at(-1);
-		if (c === "(" && pushed && pushed !== top) parenAt.set(pushed, j);
+		const paren = stepNesting(
+			nests,
+			c,
+			SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)),
+		);
+		if (paren) parenAt.set(paren, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
 	return nests.flatMap((n) => {
@@ -1170,6 +1173,7 @@ function trackNesting(nests, mask) {
 /**
  * @param {Nest[]} nests @param {string} c
  * @param {boolean} afterSigil
+ * @returns {Nest | null}
  */
 function stepNesting(nests, c, afterSigil) {
 	const body = nests.at(-1)?.body;
@@ -1179,15 +1183,19 @@ function stepNesting(nests, c, afterSigil) {
 	else if (c === "`") {
 		body?.markQuoted(c);
 		nests.push({ kind: "tick", body: new BodyWords() });
-	} else if (c === "(" && body?.feedOpenParen() !== "pattern")
-		nests.push({
+	} else if (c === "(" && body?.feedOpenParen() !== "pattern") {
+		/** @type {Nest} */
+		const paren = {
 			kind: afterSigil ? "subst" : "group",
 			body: new BodyWords(),
-		});
-	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
+		};
+		nests.push(paren);
+		return paren;
+	} else if (c === ")" && body?.feedCloseParen() !== "pattern") {
 		nests.pop();
 		nests.at(-1)?.body.feedChildClose();
 	}
+	return null;
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
@@ -1460,10 +1468,28 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 		});
 	});
 
+/** @param {string} prefix */
+function trimClosedPieces(prefix) {
+	let end = prefix.length;
+	let quoteNext = true;
+	while (end > 0) {
+		const span = prefix.lastIndexOf(QUOTED, end - 1);
+		const isSigil = quoteNext && prefix.charAt(end - 1) === "$";
+		quoteNext = span >= 0 && SPAN_WORD.test(prefix.slice(span, end));
+		if (quoteNext) end = span;
+		else if (isSigil) end -= 1;
+		else if (prefix.charAt(end - 2) === "\\") end -= 2;
+		else break;
+	}
+	return prefix.slice(0, end);
+}
+
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	const { words, wi, ran } = commandWords(
+		flatten(trimClosedPieces(lx.prefix)).at(-1) ?? "",
+	);
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
@@ -1479,8 +1505,9 @@ const isJoinHeld = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
-	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	const before = trimClosedPieces(lx.prefix);
+	if (!/[ \t]$/.test(before)) return false;
+	const { words, wi, ran } = commandWords(flatten(before).at(-1) ?? "");
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
