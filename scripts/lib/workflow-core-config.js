@@ -1352,25 +1352,12 @@ function coreHost(root) {
 
 /**
  * @param {string} name
- * @param {ConfigOpts} [opts]
+ * @param {ConfigOpts & {quiet?: boolean}} [opts]
  * @returns {string|null}
  */
 function readCommandFor(name, opts) {
 	if (!isCommand(name)) throw new Error(`no command "${name}"`);
 	return readConfig(opts).commands[name];
-}
-
-/**
- * @param {Command} name
- * @param {Parameters<typeof readConfig>[0]} opts
- * @returns {string|null}
- */
-function readDeclaredCommand(name, opts) {
-	try {
-		return readCommandFor(name, opts);
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -1537,7 +1524,6 @@ module.exports = {
 	firstModuleOff,
 	MANUAL_HALF,
 	readCommandFor,
-	readDeclaredCommand,
 	guardDisabled,
 	ladderPath,
 	declaresLadder,
