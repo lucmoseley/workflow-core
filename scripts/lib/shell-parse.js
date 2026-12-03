@@ -2421,9 +2421,9 @@ function enclosingOpens(parsed, segIdx) {
  */
 function enclosingTails(parsed, segIdx) {
 	const { segments, lifted } = parsed;
-	const tails = extglobReadings(parsed).flatMap((extglobOn) =>
-		compoundsAround(parsed, segIdx, extglobOn).map(([, to]) => to),
-	);
+	const tails = spansUnderEveryReading(parsed)
+		.filter(([from, to]) => from <= segIdx && segIdx <= to)
+		.map(([, to]) => to);
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
@@ -2808,19 +2808,35 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
+/** @type {WeakMap<Parsed, readonly boolean[]>} */
+const extglobReadingsMemo = new WeakMap();
+
 /** @param {Parsed} parsed @returns {readonly boolean[]} */
-function extglobReadings({ segments }) {
+function extglobReadings(parsed) {
+	const known = extglobReadingsMemo.get(parsed);
+	if (known) return known;
+	const { segments } = parsed;
 	const dependent = segments.some(
 		(segment, i) =>
 			segment === SCOPE_CLOSE &&
 			functionParens(segments, i).kind === "extglob-dependent",
 	);
-	return dependent ? EXTGLOB_STATES : [EXTGLOB_OFF];
+	const readings = dependent ? EXTGLOB_STATES : EXTGLOB_OFF_ONLY;
+	extglobReadingsMemo.set(parsed, readings);
+	return readings;
 }
+
+/** @param {Parsed} parsed */
+const spansUnderEveryReading = (parsed) =>
+	extglobReadings(parsed).flatMap(
+		(extglobOn) => compoundSpans(parsed, extglobOn) ?? [],
+	);
 
 const EXTGLOB_OFF = false;
 
 const EXTGLOB_STATES = Object.freeze([EXTGLOB_OFF, true]);
+
+const EXTGLOB_OFF_ONLY = Object.freeze([EXTGLOB_OFF]);
 
 /** @param {string} before */
 function functionHead(before) {
@@ -3149,14 +3165,12 @@ function compoundSpans(parsed, extglobOn) {
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
 function forLoopsAround(parsed, segIdx) {
 	const heads = new Set(
-		extglobReadings(parsed).flatMap((extglobOn) =>
-			(compoundSpans(parsed, extglobOn) ?? [])
-				.filter(
-					([from, to, opener]) =>
-						opener === "for" && from < segIdx && segIdx < to,
-				)
-				.map(([from]) => from),
-		),
+		spansUnderEveryReading(parsed)
+			.filter(
+				([from, to, opener]) =>
+					opener === "for" && from < segIdx && segIdx < to,
+			)
+			.map(([from]) => from),
 	);
 	return [...heads]
 		.sort((a, b) => a - b)
