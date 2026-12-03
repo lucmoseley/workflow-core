@@ -5865,6 +5865,47 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		]);
 	});
 
+	it.each([
+		`function f { cd ${WORKTREE}; }`,
+		`function f { cd ${WORKTREE}; true; }`,
+		`function f { builtin cd ${WORKTREE}; }`,
+		`function f { pushd ${WORKTREE}; }`,
+	])(
+		"walks the cd that opens %s as its body's, doubted only once called (#6497)",
+		(definition) => {
+			expect(judgedBareAndInC(`${definition}; git checkout x`)).toEqual([
+				[SHARED],
+				[SHARED],
+			]);
+			expect(judgedBareAndInC(`${definition}; f; git checkout x`)).toEqual([
+				["", SHARED],
+				["", SHARED],
+			]);
+		},
+	);
+
+	it.each([
+		`cd() { :; }; cd ${WORKTREE}; git checkout x`,
+		`function cd { :; }; cd ${WORKTREE}; git checkout x`,
+		`function cd { builtin cd ${WORKTREE}; }; cd /tmp; git checkout x`,
+	])(
+		"doubts the tree after a cd that may be shadowed, %s (#6497)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([
+				["", SHARED],
+				["", SHARED],
+			]);
+		},
+	);
+
+	it("keeps the body move of an uncalled function cd out, function cd { builtin cd …; } (#6497)", () => {
+		expect(
+			judgedBareAndInC(
+				`function cd { builtin cd ${WORKTREE}; }; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
 	it("reads a variable the command after a call surely sets, over the body's doubt, unlike f() { export GIT_DIR=…; }; f; git checkout x (#6473)", () => {
 		expect(
 			judgedBareAndInC(
