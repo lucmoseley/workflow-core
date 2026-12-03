@@ -2802,12 +2802,28 @@ function readParentStaged(dirty) {
 	if (staged.error) return { paths, error: staged.error };
 	const { index, whole } = staged;
 	if (whole.length === 0) return { paths, error: null };
-	for (const sha of parents) {
+	for (const sha of [...parents, ...readCleanMerge(parents)]) {
 		const tree = readTreeBlobs(sha, whole);
 		if (tree.error) return { paths, error: tree.error };
 		for (const p of whole) if (index.get(p) === tree.blobs.get(p)) paths.add(p);
 	}
 	return { paths, error: null };
+}
+
+/**
+ * @param {string[]} parents
+ * @returns {string[]}
+ */
+// #6504
+function readCleanMerge(parents) {
+	const [theirs] = parents;
+	if (parents.length !== 1 || theirs === undefined) return [];
+	const r = spawnGitSync(
+		["-C", root, "merge-tree", "--write-tree", "HEAD", theirs],
+		{ encoding: "utf8" },
+	);
+	const [tree] = r.stdout.split("\n");
+	return gitFailure(r) === null && tree ? [tree] : [];
 }
 
 /**

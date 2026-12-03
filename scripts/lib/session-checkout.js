@@ -1,3 +1,4 @@
+const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,7 +23,9 @@ const {
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
 const { relativeUnder } = require("./is-under.mts");
+const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
+const { short } = require("./lander-git.js");
 const { runStartLander } = require("./lander-start.js");
 const {
 	ownQueueRef,
@@ -180,24 +183,82 @@ function isMerging(dir) {
 	return r.operations.some((e) => e.operation === "merge");
 }
 
-/** @param {string} dir */
-// #3106 #6422
-function mergeMain(dir) {
-	if (
-		gitShown(["merge", "--no-commit", "--no-ff", VERIFIED_REF], dir).ok &&
-		gitShown(["commit", "--no-edit"], dir).ok
-	)
-		return;
+/**
+ * @typedef {{ at: string, guards: string[] }} Review
+ */
+
+/**
+ * @param {string} dir
+ * @param {Review | null} review
+ */
+// #3106 #6422 #6504
+function mergeMain(dir, review) {
+	const rev = review === null ? VERIFIED_REF : readMainCommit(dir, review.at);
+	const named = review === null ? VERIFIED_REF : short(rev);
+	if (gitShown(["merge", "--no-commit", "--no-ff", rev], dir).ok) {
+		if (review !== null) reanchorMerge(dir, review.guards);
+		if (gitShown(["commit", "--no-edit"], dir).ok) return;
+	}
 	if (!isMerging(dir))
 		throw new CheckoutError(
-			`git did not start the merge of ${VERIFIED_REF}, its output above — clear what it names, then land again`,
+			`git did not start the merge of ${named}, its output above — clear what it names, then land again`,
 		);
 	const conflicted = git(["diff", "--name-only", "--diff-filter=U"], dir);
 	throw new CheckoutError(
 		conflicted
-			? `merging ${VERIFIED_REF} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
-			: `the merge of ${VERIFIED_REF} was refused, its output above — fix the finding and \`git commit\` (it runs the same gates), or \`git merge --abort\`, then land again`,
+			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
+			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the same gates), or \`git merge --abort\`, then land again`,
 	);
+}
+
+/**
+ * @param {string} dir
+ * @param {string} at
+ * @returns {string}
+ */
+function readMainCommit(dir, at) {
+	const sha = spawnGitSync(
+		["rev-parse", "--verify", "--quiet", `${at}^{commit}`],
+		{
+			cwd: dir,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: GIT_TIMEOUT_MS,
+		},
+	).stdout?.trim();
+	if (!sha || !isAncestor(sha, VERIFIED_REF, dir))
+		throw new CheckoutError(
+			`--review names ${at}, which is no commit of ${VERIFIED_REF} — name the \`main\` sha the rows were re-read against`,
+		);
+	if (isAncestor(sha, "HEAD", dir))
+		throw new CheckoutError(
+			`HEAD holds ${short(sha)} already, so no merge of it is left to re-anchor in — run \`node ${scriptPath("check-guard-registry.js")} --review\` on the rows, commit, then land`,
+		);
+	return sha;
+}
+
+/**
+ * @param {string} dir
+ * @param {string[]} guards
+ */
+function reanchorMerge(dir, guards) {
+	const r = spawnSync(
+		process.execPath,
+		[scriptPath("check-guard-registry.js"), "--review", ...guards],
+		{
+			cwd: dir,
+			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
+	if (r.error) throw r.error;
+	const output = `${r.stdout}${r.stderr}`;
+	if (output) writeFd(2, output);
+	if (r.status !== 0 || !gitShown(["add", "--", ANCHORS], dir).ok)
+		throw new CheckoutError(
+			"the re-anchor in the merge was refused, its output above — clear what it names and `git commit`, or `git merge --abort`, then land again",
+		);
 }
 
 /**
@@ -216,17 +277,21 @@ function queueRefOrRefuse(dir, root) {
 
 /**
  * @param {string} cwd
+ * @param {Review | null} [review]
  * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null,
  *   coverage: import("./push-coverage.js").Coverage | null }}
  */
-function land(cwd) {
+function land(cwd, review = null) {
 	const dir = gitTopLevel(cwd, GIT_TIMEOUT_MS);
 	const root = rootOf(dir);
 	refuseUnlandable(dir, root);
 	const queue = queueRefOrRefuse(dir, root);
 	fetchShared(root);
 	const pushed = pushedRef({ tree: dir });
-	if (isAncestor("HEAD", VERIFIED_REF, dir) || isAncestor("HEAD", pushed, dir))
+	if (
+		isAncestor("HEAD", VERIFIED_REF, dir) ||
+		(review === null && isAncestor("HEAD", pushed, dir))
+	)
 		return {
 			dir,
 			queue,
@@ -238,8 +303,8 @@ function land(cwd) {
 		};
 	const { readUncovered } = require("./push-coverage.js");
 	const coverage = readUncovered(dir);
-	const merged = !isAncestor(VERIFIED_REF, "HEAD", dir);
-	if (merged) mergeMain(dir);
+	const merged = review !== null || !isAncestor(VERIFIED_REF, "HEAD", dir);
+	if (merged) mergeMain(dir, review);
 	const head = git(["rev-parse", "HEAD"], dir);
 	const push = pushQueueRef(dir, queue);
 	if (!push.ok && MOVED.test(push.output)) {

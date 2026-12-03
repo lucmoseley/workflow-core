@@ -1322,6 +1322,7 @@
 			"scripts/self-plugin-canary.test.ts",
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
+			"scripts/session-checkout.test.ts",
 			"scripts/start-lander.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/supervise-landing.test.ts",
@@ -7003,6 +7004,7 @@
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/review-hold-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-checkout.test.ts",
 			"scripts/tooling-matrix.test.ts",
 			"scripts/warm-caches-workflow.test.ts"
 		],

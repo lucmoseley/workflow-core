@@ -1,5 +1,7 @@
 const { short } = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
+const { requiredGroup } = require("./regex-group.mts");
+const { scriptPath } = require("./script-path.js");
 
 /** @param {readonly string[]} files */
 const buildFileList = (files) => files.map((f) => `- \`${f}\``).join("\n");
@@ -72,17 +74,98 @@ const buildCited = (red) => `${buildRuns(red)}${buildFailures(red)}`;
 const NO_RUN =
 	"no CI run fired for this tree, twice, where `main` passes, so its workflow's push triggers likely miss the lander's `lander/*` refs";
 
+const NOT_CARRIED = /^not carried (\S+) — (.+?)(\.|…)$/;
+const BOTH_SIDES = /^both sides changed (.+)$/;
+const ADDS = /^FAIL: (\d+) fault\(s\) this commit adds$/;
+
 /**
- * @param {Pick<import("./lander-records.js").Drop, "onto" | "cause">} d
+ * @param {string} line
+ * @returns {{ guard: string, files: string[], cut: boolean } | "other" | null}
+ */
+function parseNotCarried(line) {
+	const kept = NOT_CARRIED.exec(line);
+	if (kept === null) return null;
+	const both = BOTH_SIDES.exec(requiredGroup(kept, 2, NOT_CARRIED));
+	if (both === null) return "other";
+	const cut = requiredGroup(kept, 3, NOT_CARRIED) === "…";
+	const files = requiredGroup(both, 1, BOTH_SIDES).split(", ");
+	return {
+		guard: requiredGroup(kept, 1, NOT_CARRIED),
+		files: cut ? files.slice(0, -1) : files,
+		cut,
+	};
+}
+
+/**
+ * @param {string} line
+ * @returns {number | "other" | null}
+ */
+function parseFailCount(line) {
+	if (!line.startsWith("FAIL: ")) return null;
+	const counted = ADDS.exec(line);
+	return counted === null ? "other" : Number(requiredGroup(counted, 1, ADDS));
+}
+
+/**
+ * @param {string} reason
+ * @returns {{ guards: string[], files: string[], cut: boolean } | null}
+ */
+function parseBothSidesRows(reason) {
+	/** @type {string[]} */
+	const guards = [];
+	/** @type {Set<string>} */
+	const files = new Set();
+	let cut = false;
+	let adds = null;
+	for (const line of reason.split("\n")) {
+		if (line.startsWith("no row carried across this merge")) return null;
+		const counted = parseFailCount(line);
+		if (counted === "other") return null;
+		adds = counted ?? adds;
+		const row = parseNotCarried(line);
+		if (row === "other") return null;
+		if (row === null) continue;
+		guards.push(row.guard);
+		for (const f of row.files) files.add(f);
+		cut ||= row.cut;
+	}
+	return guards.length > 0 && adds === guards.length
+		? { guards, files: [...files], cut }
+		: null;
+}
+
+/**
+ * @param {Pick<import("./lander-records.js").Drop, "sha" | "onto">} d
+ * @param {string} reason
  * @returns {string}
  */
-function buildDropEvidence({ onto, cause }) {
+// #6504
+function buildReanchorRoute({ sha, onto }, reason) {
+	const rows = parseBothSidesRows(reason);
+	if (rows === null) return "";
+	const named = [
+		...rows.files.map((f) => `\`${f}\``),
+		...(rows.cut ? ["…"] : []),
+	];
+	const paths = rows.cut ? "" : ` -- ${rows.files.join(" ")}`;
+	return `
+
+Every row it did not carry went stale only because \`main\` changed ${named.join(", ")} after this branch last merged it, so no review covers both changes (#4514). Read \`main\`'s side, \`git log -p ${short(sha)}..${short(onto)}${paths}\`, and re-read each row's rules against it. Then one command merges ${short(onto)} alone, re-anchors just these rows in that merge and pushes:
+
+    node ${scriptPath("session-checkout.js")} land --review ${onto} ${rows.guards.join(" ")}`;
+}
+
+/**
+ * @param {Pick<import("./lander-records.js").Drop, "sha" | "onto" | "cause">} d
+ * @returns {string}
+ */
+function buildDropEvidence({ sha, onto, cause }) {
 	const alone = `merged alone onto \`main\` at ${onto}`;
 	switch (cause.kind) {
 		case "conflict":
 			return `${alone}, it conflicts with \`main\` in:\n${buildFileList(cause.files)}`;
 		case "refused":
-			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(cause.reason)}`;
+			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(cause.reason)}${buildReanchorRoute({ sha, onto }, cause.reason)}`;
 		case "red":
 			return `${alone} as ${cause.iso}, ${cause.noRun ? NO_RUN : `it ${buildFailed(cause, true)}${buildMainRed(cause)}${buildCited(cause)}`}`;
 		case "unrecorded":
