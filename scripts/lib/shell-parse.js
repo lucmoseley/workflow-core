@@ -3752,7 +3752,7 @@ function shellDefinitions(parsed) {
 	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
-	const apart = compoundsRunApartByReading(parsed);
+	const apartByReading = compoundsRunApartByReading(parsed);
 	const possibleRuns = possibleRunsOf(parsed, defs);
 	/** @type {ShellDefinitions} */
 	const out = {
@@ -3764,7 +3764,7 @@ function shellDefinitions(parsed) {
 			(_, i) =>
 				endsUntrusted ||
 				isHeldBy(loops, i, i) ||
-				apart.some((spans) => isHeldBy(spans, i, i)),
+				isHeldBy(apartByReading.flat(), i, i),
 		),
 		firstPossibleRun: firstPossibleRun(possibleRuns, inBody),
 		possibleRuns,
@@ -3778,7 +3778,8 @@ function shellDefinitions(parsed) {
 	defs.forEach((def, k) => {
 		if (!endsUntrusted && isSurelyRunApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
-		if (apart.every((spans) => isHeldBy(spans, def.at, def.end))) return;
+		if (apartByReading.every((spans) => isHeldBy(spans, def.at, def.end)))
+			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner, def.at)) {
