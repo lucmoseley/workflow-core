@@ -3,6 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
+	BACKTICK_ESCAPES,
 	isProcessSubstitution,
 	heldSpan,
 	expansionOpenLength,
@@ -1033,7 +1034,9 @@ function substitutionsFrom(text, start, quoted) {
 
 /** @param {string} body @param {boolean} quoted */
 const backtickCommand = (body, quoted) =>
-	body.replace(quoted ? /\\([$`\\"])/g : /\\([$`\\])/g, "$1");
+	body.replace(/\\([\s\S])/g, (pair, c) =>
+		`${BACKTICK_ESCAPES}${quoted ? '"' : ""}`.includes(c) ? c : pair,
+	);
 
 /**
  * @param {string} span

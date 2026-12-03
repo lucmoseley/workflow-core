@@ -105,6 +105,8 @@ const beforeFirst = (s, sep) => {
 
 const DOUBLE_ESCAPES = '$`"\\\n';
 
+const BACKTICK_ESCAPES = "$`\\";
+
 /**
  * Whether `c`, followed by `next`, is a backslash escaping it.
  * @param {string} c
@@ -1426,6 +1428,7 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
+	BACKTICK_ESCAPES,
 	isProcessSubstitution,
 	heldSpan,
 	expansionOpenLength,
