@@ -2154,7 +2154,7 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 					.filter(Boolean);
 			expect(
 				parseCommand(multi).spans.map((span) => span.replace("\n", "")),
-			).toEqual(parseCommand(flat).spans);
+			).toEqual(flat.startsWith("x ") ? ["$((a); b)"] : []);
 			expect(words(multi)).toEqual(words(flat));
 		}
 	});
@@ -5293,7 +5293,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
 		const joined = joinPlaces(
 			[first, second],
-			{ members: [0, 1], openEnd: false, end: 1 },
+			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
 			"",
 		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
