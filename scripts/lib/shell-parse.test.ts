@@ -1427,6 +1427,26 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			`function f { function cd { :; }; }; : <<"EOF"\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=/tmp",
 		],
+		[
+			`function f { function cd { :; }; }; { :; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; { cd /a; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; if :; then :; fi > ${braced(" f; ")}; cd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; case x in x) :;; esac <<<${braced(" f; ")}; cd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			"function f { function cd { :; }; }; { :; } > /dev/null; cd /tmp; gh x",
+			"gh=/tmp",
+		],
 	])(
 		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463, #6474)",
 		(command, placed) => {
