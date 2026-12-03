@@ -447,6 +447,58 @@ describe("dropTicketFiler", () => {
 		);
 	});
 
+	it("names the one command that settles a refusal whose every fault is a row both sides' library changes left stale, and none where another fault stands (#6504)", () => {
+		const settled = dropFiler(["Tidy"]);
+		const mixed = dropFiler(["Tidy"]);
+		const buildRefusal = (...extra: string[]) => ({
+			cause: {
+				kind: "refused" as const,
+				name: "wt-1",
+				reason: parseGateRefusal(
+					[
+						"not carried scripts/a.js — both sides changed scripts/lib/x.js.",
+						"not carried scripts/b.js — both sides changed scripts/lib/x.js, scripts/lib/y.js.",
+						"The fault(s) below are NOT in HEAD — this commit adds them:",
+						"  findings: scripts/a.js — the guard changed since the last review",
+						"  findings: scripts/b.js — the guard changed since the last review",
+						...extra,
+						"FAIL: 2 fault(s) this commit adds",
+					].join("\n"),
+				),
+			},
+		});
+
+		const cut = dropFiler(["Tidy"]);
+		settled.said(buildRefusal());
+		mixed.said(buildRefusal("FAIL: an earlier gate's verdict"));
+		cut.said({
+			cause: {
+				kind: "refused",
+				name: "wt-1",
+				reason: parseGateRefusal(
+					[
+						"not carried scripts/a.js — both sides changed scripts/lib/x.js.",
+						`not carried scripts/b.js — both sides changed ${Array.from({ length: 30 }, (_, i) => `scripts/lib/f${i}.js`).join(", ")}.`,
+						...Array.from({ length: 45 }, (_, i) => `  rule: ${i}`),
+						"FAIL: 2 fault(s) this commit adds",
+					].join("\n"),
+				),
+			},
+		});
+
+		expect(settled.files[0].input).toContain(
+			"\n```\n\nEvery row it did not carry went stale only because `main` changed `scripts/lib/x.js`, `scripts/lib/y.js` after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff -- scripts/lib/x.js scripts/lib/y.js`, and re-read each row's rules against it. Then one command merges fffffffff alone, re-anchors just these rows in that merge and pushes:\n\n" +
+				`    node scripts/session-checkout.js land --review ${M} scripts/a.js scripts/b.js\n`,
+		);
+		expect(mixed.files[0].input).not.toContain("land --review");
+		expect(cut.files[0].input).toContain(
+			"`scripts/lib/f12.js`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
+		);
+		expect(cut.files[0].input).toContain(
+			`land --review ${M} scripts/a.js scripts/b.js\n`,
+		);
+	});
+
 	it("names the type-check a red failed and its first errors, never the whole suite naming no file (#4800)", () => {
 		const f = dropFiler(["Tidy"]);
 		const iso = "c".repeat(40);

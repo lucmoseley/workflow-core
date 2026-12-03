@@ -4857,13 +4857,24 @@ const commandEnd = (parsed, segIdx, extglobOn) =>
  */
 function definitionEnd(parsed, at, definition) {
 	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
-	const body = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
-		.filter(([from]) => from === at)
-		.map(([, to]) => to)
-		.sort((a, b) => b - a)[definition.opensBefore];
+	const spans = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
+	const body =
+		spans
+			.filter(([from]) => from === at)
+			.map(([, to]) => to)
+			.sort((a, b) => b - a)[definition.opensBefore] ??
+		nextLineBodyEnd(parsed, spans, at);
 	return body === undefined
 		? commandEnd(parsed, at, EXTGLOB_OFF)
 		: extendEnd(parsed, body, EXTGLOB_OFF);
+}
+
+/** @param {Parsed} parsed @param {Compound[]} spans @param {number} at */
+function nextLineBodyEnd(parsed, spans, at) {
+	let next = at + 1;
+	while (next < parsed.segments.length - 1 && !parsed.segments[next]?.trim())
+		next++;
+	return spans.find(([from, , , body]) => from === next && body)?.[1];
 }
 
 /** @param {Parsed} parsed @param {number} from @param {boolean} extglobOn */

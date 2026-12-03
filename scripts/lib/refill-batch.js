@@ -9,6 +9,7 @@ const { carriedOnto, parkedCarryOf } = require("./refill-carry.js");
 const { seatIdOf } = require("./refill-seats.js");
 const {
 	DEFAULT_STAGGER_SECONDS,
+	LOOP_BARRED,
 	MEMBER_REFUSED_TAIL,
 	memberDropped,
 	memberRefused,
@@ -95,7 +96,8 @@ function buildWouldRunLine(call) {
 const SET_HEADER = /^\s*(REFUSED: |DROPPING |CAPPED: )/;
 const ADMISSION_HOLD = /^slots 0 — HOLD\b/;
 /** @param {string} reason */
-const isAdmissionHold = (reason) => ADMISSION_HOLD.test(reason);
+const isHeldRefusal = (reason) =>
+	ADMISSION_HOLD.test(reason) || reason.startsWith(LOOP_BARRED.trim());
 
 /**
  * @param {string} out
@@ -153,7 +155,7 @@ function launchBatch(batch, io) {
 		reason: parseRefusalReason(r.out, l.prompt, r.failed),
 	}));
 	const held = new Set(
-		refused.filter((f) => isAdmissionHold(f.reason)).map((f) => f.launch),
+		refused.filter((f) => isHeldRefusal(f.reason)).map((f) => f.launch),
 	);
 	const tried = (r.failed ? reached : batch).filter((l) => !held.has(l));
 	return { launched, refused, tried, ...r };

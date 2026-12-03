@@ -23,6 +23,7 @@ const {
 	runCore,
 	sleepArgs,
 } = fx;
+const readLaunches = () => readArgvLines().filter((l) => l.includes("--bg"));
 
 describe("the partial launch's edges", () => {
 	it("previews the partial set under --dry-run without starting it", async () => {
@@ -282,7 +283,6 @@ describe("--force and --force-memory split (#299)", () => {
 		stubClaude({ agentsJson: agentsListing(true) });
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
 	};
-	const readLaunches = () => readArgvLines().filter((l) => l.includes("--bg"));
 
 	it("--force alone leaves the memory re-read armed", async () => {
 		lowMemory();
@@ -418,6 +418,42 @@ describe("the launch stagger (mantahostels#2553)", () => {
 		expect(r.stderr).toContain("REFUSED: /wayfinder 1114");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);
 		expect(sleepArgs()).toEqual([]);
+	});
+});
+
+describe("the refill loop's control, re-read before each member (#6540)", () => {
+	const buildControl = (over: object = {}) =>
+		JSON.stringify({
+			runFrom: 0,
+			stopRequested: false,
+			seats: [],
+			scope: { mode: "normal", repos: [], goal: null },
+			...over,
+		});
+
+	it("launches no member after a launch hold lands mid-batch, naming the hold", async () => {
+		stubClaude({});
+		const file = path.join(fx.dir, "control.json");
+		fs.writeFileSync(file, buildControl());
+		const holder = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
+		const r = await runCore(
+			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
+			{ WFC_DISPATCH_LOOP_CONTROL: file },
+			{
+				sleep: () =>
+					fs.writeFileSync(
+						file,
+						buildControl({
+							launchHold: { holder, until: Date.now() + 60_000 },
+						}),
+					),
+			},
+		);
+		expect(r.code).toBe(0);
+		expect(readLaunches()).toHaveLength(1);
+		expect(r.stderr).toContain(
+			"REFUSED: /wayfinder 1114 — not launching this member.\n  the refill loop's control bars it: launches held by a manual /pick-next until ",
+		);
 	});
 });
 
