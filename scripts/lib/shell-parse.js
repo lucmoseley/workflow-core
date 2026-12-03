@@ -28,6 +28,7 @@ const {
 	holdRedirectOps,
 	releaseRedirectOps,
 	parseArithmeticCommand,
+	beforeFirst,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const {
@@ -323,9 +324,9 @@ function stripRedirects(words, starts, noRedirects) {
 	const outStarts = [];
 	let cond = isConditionalTail(words);
 	let i = 0;
-	while (i < words.length) {
+	for (let w = words[i]; w !== undefined; w = words[i]) {
 		const start = starts[i] ?? 0;
-		const w = words[i++] ?? "";
+		i++;
 		if (w === "[[") cond = true;
 		if (w === "]]") cond = false;
 		if (!cond) i = cutRedirects(w, words, i, { out, redirs });
@@ -372,7 +373,11 @@ function cutRedirects(word, words, start, { out, redirs }) {
 			out.push(w);
 			break;
 		}
-		const { fd, op, rest } = parseOperator(m[1] ?? "", m[2] ?? "", out);
+		const { fd, op, rest } = parseOperator(
+			requiredGroup(m, 1, REDIRECT_RE),
+			requiredGroup(m, 2, REDIRECT_RE),
+			out,
+		);
 		const t = parseTarget(rest, words, i);
 		if (!t) return words.length;
 		redirs.push({ fd, op, target: t.target });
@@ -408,14 +413,14 @@ function parseTarget(rest, words, i) {
 	if (rest) {
 		const r = REDIRECT_RE.exec(rest);
 		if (!r) return { target: rest, w: "", next: i };
-		const target = r[1] ?? "";
+		const target = requiredGroup(r, 1, REDIRECT_RE);
 		const w = rest.slice(target.length);
 		if (target.endsWith("&") && w.startsWith(">"))
 			return { target: target.slice(0, -1), w: `&${w}`, next: i };
 		return { target, w, next: i };
 	}
-	if (i >= words.length) return null;
-	const target = words[i] ?? "";
+	const target = words[i];
+	if (target === undefined) return null;
 	if ((target === "<" || target === ">") && i + 1 === words.length) return null;
 	return { target, w: "", next: i + 1 };
 }
@@ -449,11 +454,7 @@ function commandWords(
 		bare || place.caseWord
 			? { at: 0, namesOnly: false }
 			: commandHead(words, place);
-	if (
-		place.caseWord ||
-		namesOnly ||
-		HEADER_OPENERS.has(words[assignStart] ?? "")
-	)
+	if (place.caseWord || namesOnly || opensHeader(words[assignStart]))
 		return {
 			words,
 			starts,
@@ -464,7 +465,12 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	while (wi < words.length && ASSIGNMENT_RE.test(words[wi] ?? "")) wi++;
+	for (
+		let w = words[wi];
+		w !== undefined && ASSIGNMENT_RE.test(w);
+		w = words[wi]
+	)
+		wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
 	return {
@@ -506,8 +512,8 @@ function reservedWidth(words, wi, place) {
 function skipExec(words, start) {
 	if (words[start] !== "exec") return start;
 	let wi = start + 1;
-	while ((words[wi] ?? "").startsWith("-")) {
-		if ((words[wi] ?? "").endsWith("a")) wi++;
+	for (let w = words[wi]; w?.startsWith("-"); w = words[wi]) {
+		if (w.endsWith("a")) wi++;
 		wi++;
 	}
 	return wi;
@@ -1408,7 +1414,10 @@ function commandVerdicts(lx, spans) {
 function guardedWords(segment) {
 	const { words, wi, ran } = commandWords(segment, { bare: true });
 	const run = words.slice(wi);
-	return ran && GUARDED_HEADS.includes(basename(run[0] ?? "")) ? run : null;
+	const [head] = run;
+	return ran && head !== undefined && GUARDED_HEADS.includes(basename(head))
+		? run
+		: null;
 }
 
 /** @param {string} line @param {string[]} spans */
@@ -1493,8 +1502,10 @@ function isMessageOpen(lx) {
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
+	const head = words[wi];
 	return (
-		basename(words[wi] ?? "") === "gh" &&
+		head !== undefined &&
+		basename(head) === "gh" &&
 		["-b", "--body", "-t", "--title"].includes(word)
 	);
 }
@@ -1516,15 +1527,20 @@ function spanShown(span) {
 	if (expansionOpenLength(span)) return span;
 	if (span.startsWith("$(")) return "$(…)";
 	if (span.startsWith("`")) return "`…`";
-	return '"…"';
+	return QUOTE_SHOWN;
 }
+
+const QUOTE_SHOWN = '"…"';
 
 /** @param {string} segment @param {string[]} spans */
 function unmask(segment, spans) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
-		text: `${lit}${spanShown(idx === null ? "" : (spans[idx] ?? ""))}`,
-		stepPast: idx !== null,
-	}));
+	const { out, rest } = scanSentinels(segment, (lit, idx) => {
+		const span = idx === null ? undefined : spans[idx];
+		return {
+			text: lit + (span === undefined ? QUOTE_SHOWN : spanShown(span)),
+			stepPast: idx !== null,
+		};
+	});
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -2094,9 +2110,12 @@ function harvest(scope, { conditional }, words, segIdx) {
 	for (const w of words) {
 		const m = ASSIGNMENT.exec(w);
 		if (!m) continue;
-		const val = skipped ? null : assignedValue(m[2] ?? "", scope);
-		recordAssignment(scope, m[1] ?? "", val);
-		countHarvested(scope, m[1] ?? "");
+		const name = requiredGroup(m, 1, ASSIGNMENT);
+		const val = skipped
+			? null
+			: assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope);
+		recordAssignment(scope, name, val);
+		countHarvested(scope, name);
 	}
 }
 
@@ -2584,7 +2603,7 @@ function assignedNames(texts, empties) {
 	/** @type {string[]} */
 	const lostTo = [];
 	for (const t of texts) {
-		const name = (t.split("=", 1)[0] ?? "").replace(/\+$/, "");
+		const name = beforeFirst(t, "=").replace(/\+$/, "");
 		if (empties || /^[^=]*\+=/.test(t)) lostTo.push(name);
 		else if (t.includes("=")) set.push(name);
 	}
@@ -2629,8 +2648,7 @@ function stepScript(state, cw, where) {
 			? state
 			: cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
-	if (runs.every((run) => commandName(run.words[0] ?? "") === "git"))
-		return state;
+	if (runs.every(isGitRun)) return state;
 	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
@@ -2787,7 +2805,12 @@ const exportArgs = (args, spans) =>
 
 /** @param {string} w @param {string[]} spans */
 const assignedName = (w, spans) =>
-	(literal(w, spans).text.split("=", 1)[0] ?? "").replace(/\+$/, "");
+	beforeFirst(literal(w, spans).text, "=").replace(/\+$/, "");
+
+/** @param {{ words: string[] }} run */
+function isGitRun({ words: [head] }) {
+	return head !== undefined && commandName(head) === "git";
+}
 
 /**
  * @param {string[]} words
@@ -2951,9 +2974,7 @@ function parseGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
 				{ words: own, wrapperWords: [], chdirs: [], unread: [] },
 				...unwrapped.filter((run) => run.scriptWords !== null),
 			];
-	const gitRuns = runs.filter(
-		(run) => commandName(run.words[0] ?? "") === "git",
-	);
+	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(walk, run, { leading, scopes }, how.isDir);
 		return git ? [git] : [];
@@ -3461,7 +3482,7 @@ function enclosingTails(parsed, segIdx) {
 		if (
 			!lifted[open] &&
 			holdsCommands(segments, open) &&
-			!SUBSTITUTION_SIGIL.test(segments[open - 1] ?? "")
+			!SUBSTITUTION_SIGIL.test(textBefore(segments, open))
 		)
 			tails.push(closingBracket(parsed, open) + 1);
 	return tails;
@@ -3549,7 +3570,7 @@ function opensNamedCoproc(words, at, { spans, subshellNext }) {
 
 /** @param {Parsed} parsed @param {number} segIdx */
 const isSubshellNext = ({ segments, lifted }, segIdx) =>
-	/[\w \t]$/.test(segments[segIdx] ?? "") &&
+	/[\w \t]$/.test(segmentAt(segments, segIdx)) &&
 	segments[segIdx + 1] === SCOPE_OPEN &&
 	!lifted[segIdx + 1];
 
@@ -3641,15 +3662,19 @@ function scanCaseWords(parsed, extglobOn) {
 		commandNext: false,
 		extglobOn,
 	};
-	return parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
+	return parsed.segments.map((segment, i) =>
+		markCaseWord(scan, parsed, segment, i),
+	);
 }
 
-/** @param {CaseScan} scan @param {SegmentList} parsed @param {number} i */
-function markCaseWord(scan, { segments, joins }, i) {
-	const segment = segments[i] ?? "";
+/**
+ * @param {CaseScan} scan @param {SegmentList} parsed
+ * @param {string} segment @param {number} i
+ */
+function markCaseWord(scan, { segments, joins }, segment, i) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
-	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
+	if (segment === SCOPE_OPEN) return patternOpen(scan, textBefore(segments, i));
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
@@ -3754,9 +3779,10 @@ function leadingClosers(words) {
 	/** @type {string[]} */
 	const closes = [];
 	let at = 0;
-	for (let c = closerOf(words[at] ?? ""); c; c = closerOf(words[at] ?? "")) {
+	for (let w = words[at]; w !== undefined; w = words[++at]) {
+		const c = closerOf(w);
+		if (!c) break;
 		closes.push(c);
-		at++;
 	}
 	return { closes, at };
 }
@@ -3771,6 +3797,7 @@ function loopHeaderOpens(words, at) {
 }
 
 /** @typedef {{ form: "keyword", name: string, opensBefore: number }} KeywordDefinition */
+/** @typedef {Omit<KeywordDefinition, "name"> & { name: string | null }} KeywordHead */
 
 /** @param {string[]} words @param {SegmentPlace} place */
 function commandHead(words, place) {
@@ -3779,7 +3806,7 @@ function commandHead(words, place) {
 	const opens = [];
 	/** @type {Set<number>} */
 	const loopBraces = new Set();
-	/** @type {KeywordDefinition[]} */
+	/** @type {KeywordHead[]} */
 	const definitions = [];
 	let keywordStripped = false;
 	while (true) {
@@ -3796,7 +3823,7 @@ function commandHead(words, place) {
 		if (words[at] !== "function") break;
 		definitions.push({
 			form: "keyword",
-			name: words[at + 1] ?? "",
+			name: words[at + 1] ?? null,
 			opensBefore: opens.length,
 		});
 		if (words.length - at === 2) {
@@ -3841,8 +3868,22 @@ function compoundWords(segment) {
 }
 
 /** @param {string[]} segments @param {number} at */
+function segmentAt(segments, at) {
+	const segment = segments[at];
+	if (segment === undefined) throw new Error(`no segment ${at}`);
+	return segment;
+}
+
+/** @param {string[]} segments @param {number} at */
+const textBefore = (segments, at) =>
+	at === 0 ? "" : segmentAt(segments, at - 1);
+
+/** @param {string | undefined} word */
+const opensHeader = (word) => word !== undefined && HEADER_OPENERS.has(word);
+
+/** @param {string[]} segments @param {number} at */
 function holdsCommands(segments, at) {
-	const before = segments[at - 1] ?? "";
+	const before = textBefore(segments, at);
 	if (/[=]\s*$/.test(before)) return false;
 	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
 }
@@ -3916,7 +3957,7 @@ function functionParens(segments, close) {
 	const open = close - 2;
 	if (segments[open] !== SCOPE_OPEN || segments[open + 1]?.trim() !== "")
 		return { kind: "none", name: "" };
-	const before = (segments[open - 1] ?? "").trimEnd();
+	const before = textBefore(segments, open).trimEnd();
 	if (SUBSTITUTION_SIGIL.test(before)) return { kind: "none", name: "" };
 	const { keywordStripped, name: words } = functionHead(before);
 	const [name = ""] = words;
@@ -3945,7 +3986,9 @@ function segmentDefinitions(parsed) {
 				? functionParensName(segments, i + 3)
 				: "";
 		/** @type {SegmentDefinition[]} */
-		const named = definitions.filter(({ name }) => name);
+		const named = definitions.flatMap((d) =>
+			d.name ? [{ ...d, name: d.name }] : [],
+		);
 		if (!parens) return named;
 		const outer = keywordStripped ? named.slice(0, -1) : named;
 		return [...outer, { form: /** @type {const} */ ("parens"), name: parens }];
@@ -4170,7 +4213,7 @@ function isInSubshell(parsed, owner, at) {
 	const caseWords = caseWordMarks(parsed);
 	return segments.some((segment, i) => {
 		if (i <= owner.at || i >= at || segment !== SCOPE_OPEN) return false;
-		if (caseWords[i] || !COMMAND_START.test((segments[i - 1] ?? "").trimEnd()))
+		if (caseWords[i] || !COMMAND_START.test(textBefore(segments, i).trimEnd()))
 			return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
@@ -4249,7 +4292,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 /** @param {Parsed} parsed @param {number} i */
 function arrayLiteral(parsed, i) {
 	const { segments } = parsed;
-	if (segments[i + 1] !== SCOPE_OPEN || !/[=]\s*$/.test(segments[i] ?? ""))
+	if (segments[i + 1] !== SCOPE_OPEN || !/[=]\s*$/.test(segmentAt(segments, i)))
 		return "";
 	const close = closingBracket(parsed, i + 1);
 	return `(${segments.slice(i + 2, close).join(" ")})`;
@@ -4336,10 +4379,9 @@ function arithmeticHoldsName(text, opener) {
 /** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
 function namedBeforeClose(text, from, { nest, close }) {
 	let depth = 1;
-	for (let k = from; k < text.length && depth > 0; k++) {
-		const c = text[k] ?? "";
+	for (const c of text.slice(from)) {
 		if (c === nest) depth++;
-		else if (c === close) depth--;
+		else if (c === close && --depth === 0) return false;
 		else if (/[A-Za-z_$]/.test(c)) return true;
 	}
 	return false;
@@ -4347,7 +4389,8 @@ function namedBeforeClose(text, from, { nest, close }) {
 
 /** @param {ReadCommand} command */
 function testsHiddenName({ texts, at }) {
-	if (!TEST_HEADS.has(texts[at] ?? "")) return false;
+	const head = texts[at];
+	if (typeof head !== "string" || !TEST_HEADS.has(head)) return false;
 	return texts.some((text, k) => text === "-v" && isHiddenName(texts[k + 1]));
 }
 
@@ -4394,8 +4437,8 @@ function mayWriteHiddenName({ words, texts, at, spans }) {
 		const arg = args[k] ?? null;
 		const name =
 			arg === null
-				? knownText(word.split("=", 1)[0] ?? "", spans)
-				: arg.split("=", 1)[0];
+				? knownText(beforeFirst(word, "="), spans)
+				: beforeFirst(arg, "=");
 		return (
 			isHiddenName(name) ||
 			(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
@@ -4464,10 +4507,18 @@ const setsXtrace = (options) =>
 /** @param {(string | null)[]} words */
 function commandHeadAt(words) {
 	let at = 0;
-	while (BUILTIN_WRAPPERS.has(words[at] ?? "")) {
+	for (
+		let w = words[at];
+		typeof w === "string" && BUILTIN_WRAPPERS.has(w);
+		w = words[at]
+	) {
 		at++;
-		while ((words[at] ?? "").startsWith("-")) {
-			if (LOOKUP_OPTION.test(words[at] ?? "")) return words.length;
+		for (
+			let o = words[at];
+			typeof o === "string" && o.startsWith("-");
+			o = words[at]
+		) {
+			if (LOOKUP_OPTION.test(o)) return words.length;
 			at++;
 		}
 	}
@@ -4648,7 +4699,7 @@ function forLoopsAround(parsed, segIdx) {
 		.flatMap((from) => {
 			const chain = parsed.chains.get(from);
 			const header =
-				chain?.head === from ? chain.segment : (parsed.segments[from] ?? "");
+				chain?.head === from ? chain.segment : segmentAt(parsed.segments, from);
 			const { words, assignStart } = commandWords(header, {
 				place: buildSegmentPlace(parsed, from),
 			});
@@ -5407,7 +5458,8 @@ function writeTargets(words, redirects, ctx) {
 	const head = literal(command, ctx.spans);
 	if (!head.known) return rows;
 	const base = basename(head.text);
-	route = base === "git" ? `git ${args[0] ?? ""}` : base;
+	const [sub] = args;
+	route = base === "git" && sub !== undefined ? `git ${sub}` : base;
 	COMMAND_TARGETS.get(base)?.(args, add, ctx);
 	return rows;
 }
@@ -5978,7 +6030,9 @@ const shellStringIn = (st, w, spans) =>
  */
 function stripShell(st, at, spans) {
 	st.inEnv = false;
-	st.script = literal(st.ws[at] ?? "", spans).text;
+	const script = st.ws[at];
+	if (script === undefined) throw new Error(`no -c script at word ${at}`);
+	st.script = literal(script, spans).text;
 	runScript(
 		st,
 		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
