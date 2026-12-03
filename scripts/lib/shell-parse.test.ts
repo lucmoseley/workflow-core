@@ -878,6 +878,21 @@ describe("walkCommands", () => {
 			["cat", "git push"],
 		],
 		["a here-string", "cat <<<EOF\ngit push", ["cat", "git push"]],
+		[
+			"an EOF) line past an escaped ) in a bare $(…)",
+			"x=$(echo \\)\ncat <<EOF\nhi\nEOF)\ngit push",
+			["echo", "cat", "git push"],
+		],
+		[
+			"an EOF) line past a case pattern in a bare $(…)",
+			"x=$(case a in a) echo;; esac; cat <<EOF\nhi\nEOF)\ngit push",
+			["echo", "cat", "git push"],
+		],
+		[
+			"its bare delimiter after a $(…) closed past an escaped (",
+			"y=$(echo \\()\ncat <<EOF\nEOF)\ngit status\nEOF\ngit push",
+			["echo", "cat", "git push"],
+		],
 	])(
 		"ends a heredoc where bash does, at %s (#6439)",
 		(_name, command, runs) => {

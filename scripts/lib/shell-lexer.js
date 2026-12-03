@@ -80,7 +80,7 @@ function arithmeticEnd(text, open) {
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
-const HEREDOC_OPENER = /^<(-?)[ \t\n\v\f\r]*/;
+const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
 /** @param {string} text @param {number} j */
 function parseDelimiterPiece(text, j) {
@@ -443,11 +443,11 @@ class Lexer {
 			this.span += "<<";
 			return i + 2;
 		}
-		const m = HEREDOC_OPENER.exec(text.slice(i));
+		const m = HEREDOC_OPENER_REST.exec(text.slice(i));
 		if (this.term[n] || !m) return i;
 		const delimiter = parseHeredocDelimiter(text, i + m[0].length);
 		if (!delimiter) return i;
-		this.dash[n] = requiredGroup(m, 1, HEREDOC_OPENER);
+		this.dash[n] = requiredGroup(m, 1, HEREDOC_OPENER_REST);
 		this.term[n] = delimiter.word;
 		this.span += text.slice(i, delimiter.end);
 		return delimiter.end;
@@ -468,7 +468,7 @@ class Lexer {
 		const p = text.slice(i, j < 0 ? undefined : j);
 		const carried = this.heredocLine;
 		const line = carried + p;
-		const end = heredocEnd(line, this.heredocAt(n));
+		const end = heredocEnd(line, this.substHeredoc(n));
 		const delimiterOnly = end === line.length;
 		if (end < 0 || (delimiterOnly && j < 0)) {
 			this.span += p;
@@ -483,12 +483,12 @@ class Lexer {
 			this.span += `${p}\n`;
 			return j + 1;
 		}
-		const from = end - carried.length;
-		if (from >= 0) {
-			this.span += p.slice(0, from);
-			return i + from;
+		const endInPiece = end - carried.length;
+		if (endInPiece >= 0) {
+			this.span += p.slice(0, endInPiece);
+			return i + endInPiece;
 		}
-		this.span = this.span.slice(0, from);
+		this.span = this.span.slice(0, endInPiece);
 		this.lex(carried.slice(end));
 		return i;
 	}
@@ -516,15 +516,15 @@ class Lexer {
 	/** @param {string} line */
 	isHeredocEnd(line) {
 		if (!this.frames.endsWith("H")) return false;
-		const heredoc = this.heredocAt(this.frames.length - 1);
+		const heredoc = this.substHeredoc(this.frames.length - 1);
 		return heredocEnd(this.heredocLine + line, heredoc) >= 0;
 	}
 
 	/** @param {number} n @returns {Heredoc} */
-	heredocAt(n) {
+	substHeredoc(n) {
 		const term = this.term[n];
 		const dash = this.dash[n];
-		if (term === undefined || dash === undefined)
+		if (!term || dash === undefined)
 			throw new Error("a heredoc frame with no delimiter");
 		return { term, dash, inSubst: true };
 	}
