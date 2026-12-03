@@ -539,15 +539,32 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("matches a quoted star in a bracket only as itself", () => {
-		for (const name of ["p*.txt", "p1.txt", "p\\.txt"]) write(name, 1);
-		expect(run("cat p['*'1].txt")).toEqual(silent);
+	it.each([
+		["p['*'1].txt", "star", ["p*.txt", "p1.txt", "p\\.txt"]],
+		["p['!'a].txt", "bang", ["p!.txt", "pa.txt", "pb.txt", "pc.txt"]],
+		["p[a'-'z].txt", "dash", ["p-.txt", "pa.txt", "pb.txt", "pm.txt"]],
+	])(
+		"matches %s's quoted %s in a bracket only as itself",
+		(glob, _what, names) => {
+			for (const name of names) write(name, 1);
+			expect(run(`cat ${glob}`)).toEqual(silent);
+		},
+	);
+
+	it.each([
+		["p[']'ab].txt", "leading"],
+		["p['a]'b].txt", "inner"],
+	])("counts %s, a quoted %s bracket close read as a member", (glob) => {
+		for (const name of ["p].txt", "pa.txt", "pb.txt"]) write(name, 1);
+		expect(run(`cat ${glob}`).warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
 	});
 
 	it("counts a glob after a character outside the basic plane", () => {
 		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
 		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
-			`matches at least ${WIDE_MATCHES} files`,
+			"`ls \u{1F600}*.txt | wc -l`",
 		);
 	});
 

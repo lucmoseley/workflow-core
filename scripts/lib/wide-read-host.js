@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { escapeRe } = require("./regex-group.mts");
-const { holdsGlob, unescapeGlob } = require("./shell-words.js");
+const { globChars, holdsGlob, unescapeGlob } = require("./shell-words.js");
 
 // guess, #2787
 const CHUNK = 64 * 1024;
@@ -51,16 +51,15 @@ function windowBytes(p, first, last) {
 
 /** @param {string} seg */
 function segmentRe(seg) {
+	const chars = globChars(seg);
 	let re = "";
-	for (let i = 0; i < seg.length; i++) {
-		const c = seg.charAt(i);
-		const bracket = c === "[" ? bracketAt(seg, i) : null;
+	for (let i = 0; i < chars.length; i++) {
+		const { c, escaped } = chars[i] ?? { c: "", escaped: true };
+		const bracket = c === "[" && !escaped ? bracketAt(chars, i) : null;
 		if (bracket) {
 			re += bracket.re;
 			i = bracket.end;
-		} else if (c === "\\" && i + 1 < seg.length)
-			re += escapeRe(seg.charAt(++i));
-		else re += GLOB_CHARS[c] ?? escapeRe(c);
+		} else re += (!escaped && GLOB_CHARS[c]) || escapeRe(c);
 	}
 	return new RegExp(`^${re}$`);
 }
@@ -69,19 +68,22 @@ function segmentRe(seg) {
 const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 
 /**
- * @param {string} seg
- * @param {number} i
+ * @param {{ c: string, escaped: boolean }[]} chars
+ * @param {number} open
  */
-function bracketAt(seg, i) {
-	const end = seg.indexOf("]", i + 2);
-	if (end < 0) return null;
-	let body = unescapeGlob(seg.slice(i + 1, end));
-	const negate = body.startsWith("!") || body.startsWith("^");
-	if (negate) body = body.slice(1);
-	return {
-		re: `[${negate ? "^" : ""}${body.replace(/[\\\]]/g, "\\$&")}]`,
-		end,
-	};
+function bracketAt(chars, open) {
+	const lead = chars[open + 1];
+	const negate =
+		lead !== undefined && !lead.escaped && (lead.c === "!" || lead.c === "^");
+	const first = open + (negate ? 2 : 1);
+	let body = "";
+	for (let k = first; k < chars.length; k++) {
+		const { c, escaped } = chars[k] ?? { c: "", escaped: true };
+		if (c === "]" && !escaped && k > first)
+			return { re: `[${negate ? "^" : ""}${body}]`, end: k };
+		body += c === "-" && !escaped ? c : c.replace(/[\\\]^-]/, "\\$&");
+	}
+	return null;
 }
 
 /**

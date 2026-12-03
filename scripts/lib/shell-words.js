@@ -288,16 +288,36 @@ function globPattern(text, bare) {
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		const quoted = bare.charAt(i) === "\0";
-		out += c === "\\" || (quoted && /[^\w./-]/.test(c)) ? `\\${c}` : c;
+		out +=
+			c === "\\" || (quoted && /[^\w./\u0080-\uffff]/.test(c)) ? `\\${c}` : c;
+	}
+	return out;
+}
+
+/**
+ * @param {string} pattern
+ * @returns {{ c: string, escaped: boolean }[]}
+ */
+function globChars(pattern) {
+	const out = [];
+	for (let i = 0; i < pattern.length; i++) {
+		const escaped = pattern.charAt(i) === "\\" && i + 1 < pattern.length;
+		if (escaped) i++;
+		out.push({ c: pattern.charAt(i), escaped });
 	}
 	return out;
 }
 
 /** @param {string} pattern */
-const unescapeGlob = (pattern) => pattern.replace(/\\(.)/gs, "$1");
+const unescapeGlob = (pattern) =>
+	globChars(pattern)
+		.map(({ c }) => c)
+		.join("");
 
 /** @param {string} pattern */
-const holdsGlob = (pattern) => isGlobPattern(pattern.replace(/\\./gs, ""));
+const holdsGlob = (pattern) =>
+	globChars(pattern).some(({ c, escaped }) => !escaped && isGlobPattern(c));
+
 /**
  * @param {string} word
  * @param {string[]} spans
@@ -1299,6 +1319,7 @@ module.exports = {
 	parseArithmeticCommand,
 	isGlobPattern,
 	literalGlob,
+	globChars,
 	holdsGlob,
 	unescapeGlob,
 	scanSentinels,
