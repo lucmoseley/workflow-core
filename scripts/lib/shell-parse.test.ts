@@ -2140,6 +2140,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`echo "\\${braced("x@P")}"`, "gh=/tmp"],
 		[`echo "\\\\${braced("x@P")}"`, "gh="],
 		["echo a@P}", "gh=/tmp"],
+		[`echo \\${braced("x@P")}`, "gh=/tmp"],
+		[`echo \\\\${braced("x@P")}`, "gh="],
+		[`echo "${braced('a["]"]@P')}"`, "gh="],
+		[`echo "${braced("a[']']@P")}"`, "gh="],
+		[`echo "${braced('a["}"]@P')}"`, "gh="],
 	])(
 		"reads a prompt expansion only where its $ is unescaped, %j (#6555)",
 		(lead, placed) => {
