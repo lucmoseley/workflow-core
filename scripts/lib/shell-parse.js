@@ -1361,7 +1361,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let liftOwed = false;
 	/** @param {string} line @returns {LineVerdict} */
 	const lineVerdict = (line) => {
-		if (splitter.isSplitScriptOpen()) return SPLIT;
+		if (splitter.isSplitOpen()) return SPLIT;
 		return pending.length > 0 ? verdictOf(line) : KEPT;
 	};
 	lx.reset();
@@ -1575,6 +1575,8 @@ function isScriptOpen(lx, spans) {
 function buildScriptSplitter(lx, spans) {
 	/** @type {InstanceType<typeof Lexer> | null} */
 	let script = null;
+	const batch = new Lexer([]);
+	let fed = false;
 	/** @param {string} line @returns {string[]} */
 	const maskScriptOpening = (line) => {
 		const trackerSpans = [...spans];
@@ -1601,20 +1603,20 @@ function buildScriptSplitter(lx, spans) {
 		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
 	};
 	/** @param {PendingLine[]} lines @returns {{ texts: string[], slots: HeredocBody[] }[]} */
-	const mask = (lines) => {
-		const batch = new Lexer([]);
-		return lines.map(({ line, slots }, i) => {
-			if (i) batch.lex("\n");
+	const mask = (lines) =>
+		lines.map(({ line, slots }) => {
+			if (fed) batch.lex("\n");
+			fed = true;
 			const atTop = batch.frames === "";
-			const closed = atTop ? null : splitAtClose(batch, line);
+			const split = atTop ? null : splitAtClose(batch, line);
 			batch.lex(line);
 			if (script !== null || atTop) return { texts: maskLine(line), slots };
-			if (closed === null) return { texts: [maskText(lx, line)], slots };
-			const { inside, after } = closed;
+			if (split === null) return { texts: [maskText(lx, line)], slots };
+			const { inside, after } = split;
 			return { texts: [maskText(lx, inside), ...maskLine(after)], slots };
 		});
-	};
-	return { mask, isSplitScriptOpen: () => script !== null };
+	const isSplitOpen = () => script !== null || batch.frames !== "";
+	return { mask, isSplitOpen };
 }
 
 /**
@@ -1622,14 +1624,14 @@ function buildScriptSplitter(lx, spans) {
  * @returns {{ inside: string, after: string } | null}
  */
 function splitAtClose(batch, line) {
-	const probe = new Lexer([]);
-	probe.load(batch.save());
-	const closed = probe.lexFrameEnd(line, 0);
+	const closed = batch.clone().lexFrameEnd(line, 0);
 	if (closed < 0) return null;
-	const quoteCloser = "\"'`".includes(line.charAt(closed - 1));
+	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
+	const rest = line.slice(closed);
+	const endsWord = /^[ \t]*(?:[;&|()]|$)/.test(rest);
 	return {
-		inside: line.slice(0, quoteCloser ? closed - 1 : closed),
-		after: line.slice(closed),
+		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
+		after: endsWord ? rest : `""${rest}`,
 	};
 }
 

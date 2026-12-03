@@ -3779,7 +3779,7 @@ describe("logical lines (mantahostels#182)", () => {
 		).toEqual([
 			'node x.js -x "first line',
 			"git branch -f main HEAD~1 second",
-			" -- f",
+			`${sent} -- f`,
 		]);
 	});
 
@@ -3804,9 +3804,13 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
-		expect(
-			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
-		).toContain("git checkout -b evil");
+		expect(lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f")).toEqual(
+			[
+				`node x.js -x ${QUOTED}1${SENTINEL_BYTE}\\''s`,
+				"git checkout -b evil",
+				`${QUOTED}2${SENTINEL_BYTE} -- f`,
+			],
+		);
 	});
 
 	it("finds the message flag when the commit is not the first command", () => {
@@ -3902,13 +3906,17 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	it.each([
-		['watch -x "true\ngit push origin :main"'],
-		['flock "/l\ngit push origin :main" true'],
-		['flock /l -c x"true\ngit push origin :main"'],
+		['watch -x "true\ngit push origin :main"', ['watch -x "true']],
+		['flock "/l\ngit push origin :main" true', ['flock "/l'], [`${sent} true`]],
+		['flock /l -c x"true\ngit push origin :main"', ['flock /l -c x"true']],
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
-		(command) => {
-			expect(lines(command)).toContain("git push origin :main");
+		(command, head, tail = []) => {
+			expect(lines(command)).toEqual([
+				...head,
+				"git push origin :main",
+				...tail,
+			]);
 		},
 	);
 
@@ -6655,6 +6663,28 @@ describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 describe("a line the per-line fallback keeps from inside a quote (#6520)", () => {
 	it("walks the commands after the quote it began inside closes", () => {
 		expect(walkedRuns('x="a\nb"; git push; echo "\ngit s"')).toEqual([
+			"b",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("walks the commands after a # that continues the closed quote's word", () => {
+		expect(walkedRuns('x="a\nb"#c; git push; echo "\ngit s"')).toContain(
+			"git push",
+		);
+	});
+
+	it("reads the words after the close as the quoted command's arguments, not a command", () => {
+		expect(
+			walkedRuns('echo "a\nb" git push origin :main; echo "\ngit s"'),
+		).not.toContain("git push origin :main");
+	});
+
+	it("walks a line wholly inside a still-open quote as one command", () => {
+		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([
+			"git log",
 			"b",
 			"git push",
 			'echo "',
