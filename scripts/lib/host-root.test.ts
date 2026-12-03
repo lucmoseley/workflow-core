@@ -181,15 +181,36 @@ describe("the host seam", () => {
 			expect(r.children).toEqual(["git rev-parse"]);
 		});
 
-		it("asks git where the host's config sets core.worktree on its section's header line", () => {
-			fs.appendFileSync(
-				path.join(at.shared, ".git", "config"),
-				`[core] worktree = ${at.shared}\n`,
-			);
-			const r = costFrom(at.shared);
-			expect(r.stdout).toBe(at.shared);
-			expect(r.children).toEqual(["git rev-parse"]);
-		});
+		it.each([
+			[
+				"on its section's header line",
+				(c: string, tree: string) => `${c}[core] worktree = ${tree}\n`,
+			],
+			[
+				"after two headers on one line",
+				(c: string, tree: string) => `${c}[core][core] worktree = ${tree}\n`,
+			],
+			[
+				"behind a byte-order mark",
+				(c: string, tree: string) => `\uFEFF[core] worktree = ${tree}\n${c}`,
+			],
+			[
+				"as a bare worktreeConfig key",
+				(c: string) => `${c}[extensions]\n\tworktreeConfig\n`,
+			],
+		])(
+			"asks git where the host's config sets a worktree key %s",
+			(_, write) => {
+				const config = path.join(at.shared, ".git", "config");
+				fs.writeFileSync(
+					config,
+					write(fs.readFileSync(config, "utf8"), at.shared),
+				);
+				const r = costFrom(at.shared);
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual(["git rev-parse"]);
+			},
+		);
 
 		const pointerTo = (gitDir: string) => {
 			const host = path.join(dir, "pointer");

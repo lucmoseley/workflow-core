@@ -120,7 +120,7 @@ const hasGitFile = (dir) =>
 
 /** @param {string} gitDir */
 const isUnrelocated = (gitDir) =>
-	!/^[ \t]*(\[[^\]]*\][ \t]*)?worktree(config)?[ \t]*=/im.test(
+	!/\bworktree(config)?[ \t]*(=|$)/im.test(
 		fs.readFileSync(path.join(gitDir, "config"), "utf8"),
 	);
 
