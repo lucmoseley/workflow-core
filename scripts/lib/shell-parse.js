@@ -949,8 +949,8 @@ function parseCommandLines(subject, lx) {
 	let open = [];
 	/** @type {string[]} */
 	let body = [];
-	/** @type {Paren[]} */
-	const parens = [];
+	/** @type {Nest[]} */
+	const nests = [];
 	let held = "";
 	/** @param {Heredoc} heredoc */
 	const closeBody = (heredoc) => {
@@ -980,11 +980,8 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		trackParens(parens, lx.out);
-		const opened = openHeredocs(
-			lx,
-			parens.some((paren) => paren.subst),
-		);
+		trackNesting(nests, lx.out);
+		const opened = openHeredocs(lx, inSubstitution(nests));
 		bodies.push(...opened.slots);
 		open = opened.open;
 		commandLines.push(line);
@@ -1000,35 +997,66 @@ function parseCommandLines(subject, lx) {
  */
 function heredocBodyEnd(heredoc, raw) {
 	const tick = heredoc.openedInBackticks ? backtickEnd(raw, 0) : -1;
-	if (tick >= 0) return { end: tick - 1, text: raw.slice(0, tick - 1) };
-	const end = heredocEnd(raw, heredoc);
-	if (end >= 0) return { end, text: "" };
 	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
-	if (heredocEnd(raw, semi) >= 0) return { end: raw.length, text: "" };
-	return { end: -1, text: raw };
+	const ends = [
+		heredocEnd(raw, heredoc),
+		tick - 1,
+		heredocEnd(raw, semi) >= 0 ? raw.length : -1,
+	].filter((at) => at >= 0);
+	if (ends.length === 0) return { end: -1, text: raw };
+	const end = Math.min(...ends);
+	return { end, text: end === tick - 1 ? raw.slice(0, end) : "" };
 }
 
-/** @typedef {{ subst: boolean, body: InstanceType<typeof BodyWords> }} Paren */
+/**
+ * @typedef {{ kind: "subst" | "group" | "tick", body: InstanceType<typeof BodyWords> }} Nest
+ */
 
-/** @param {Paren[]} parens @param {string} mask */
-function trackParens(parens, mask) {
+/**
+ * @param {Nest[]} nests
+ * @returns {boolean}
+ */
+function inSubstitution(nests) {
+	const sinceTick = nests.slice(
+		nests.findLastIndex((n) => n.kind === "tick") + 1,
+	);
+	return sinceTick.some((n) => n.kind === "subst");
+}
+
+/** @param {Nest[]} nests @param {string} mask */
+function trackNesting(nests, mask) {
 	let from = 0;
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
 		if (c === "\\") j++;
-		if (!"()\n".includes(c)) continue;
-		const body = parens.at(-1)?.body;
-		body?.feed(mask.slice(from, j));
+		if (!"()`\n".includes(c)) continue;
+		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		if (c === "\n") body?.endWord(true);
-		else if (c === "(" && body?.feedOpenParen() !== "pattern")
-			parens.push({ subst: mask.charAt(j - 1) === "$", body: new BodyWords() });
-		else if (c === ")" && body?.feedCloseParen() !== "pattern") {
-			parens.pop();
-			parens.at(-1)?.body.feedChildClose();
-		}
+		stepNesting(nests, c, mask.charAt(j - 1) === "$");
 	}
-	parens.at(-1)?.body.feed(mask.slice(from));
+	nests.at(-1)?.body.feed(mask.slice(from));
+}
+
+/**
+ * @param {Nest[]} nests @param {string} c
+ * @param {boolean} afterDollar
+ */
+function stepNesting(nests, c, afterDollar) {
+	const body = nests.at(-1)?.body;
+	if (c === "\n") body?.endWord(true);
+	else if (c === "`" && nests.at(-1)?.kind === "tick") nests.pop();
+	else if (c === "`") {
+		body?.markQuoted(c);
+		nests.push({ kind: "tick", body: new BodyWords() });
+	} else if (c === "(" && body?.feedOpenParen() !== "pattern")
+		nests.push({
+			kind: afterDollar ? "subst" : "group",
+			body: new BodyWords(),
+		});
+	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
+		nests.pop();
+		nests.at(-1)?.body.feedChildClose();
+	}
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
@@ -3363,7 +3391,6 @@ function definedNames(parsed) {
  * @property {Map<string, string[]>} bodyDefs
  * @property {boolean[]} inBody
  * @property {Set<string>} bodyVisibleNames
- * @property {Set<string>} everyDefinedName
  * @property {boolean[]} inLoopOrApartCompound
  * @property {number} firstPossibleRun
  */
@@ -3388,24 +3415,27 @@ function shellDefinitions(parsed) {
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
-	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
-		LOOP_OPENERS.has(opener),
+	const readings = extglobReadings(parsed).map((extglobOn) =>
+		compoundSpans(parsed, extglobOn),
 	);
-	const apart = runApartCompounds(parsed);
+	const unpaired = readings.includes(null);
+	const loops = readings
+		.flatMap((spans) => spans ?? [])
+		.filter(([, , opener]) => LOOP_OPENERS.has(opener));
+	const apart = compoundsRunApart(parsed);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
 		bodyDefs: new Map(),
 		inBody,
 		bodyVisibleNames: new Set(),
-		everyDefinedName: new Set(defs.map(({ name }) => name)),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) => unpaired || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
 		),
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
-		if (isSurelyApart(parsed, def.end)) return;
+		if (!unpaired && isSurelyApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
@@ -3423,7 +3453,7 @@ function shellDefinitions(parsed) {
 const runApartMemo = new WeakMap();
 
 /** @param {Parsed} parsed */
-function runApartCompounds(parsed) {
+function compoundsRunApart(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
 	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
@@ -3507,12 +3537,12 @@ function isInSubshell(parsed, owner, at) {
  * @param {string} head
  */
 function isShadowed(functions, parsed, segIdx, head) {
-	const { inBody, bodyVisibleNames, inLoopOrApartCompound, everyDefinedName } =
+	const { inBody, bodyVisibleNames, inLoopOrApartCompound } =
 		shellDefinitions(parsed);
 	return (
 		functions.has(head) ||
-		(inBody[segIdx] === true && bodyVisibleNames.has(head)) ||
-		(inLoopOrApartCompound[segIdx] === true && everyDefinedName.has(head))
+		((inBody[segIdx] === true || inLoopOrApartCompound[segIdx] === true) &&
+			bodyVisibleNames.has(head))
 	);
 }
 
@@ -3715,10 +3745,11 @@ function definitionEnd(parsed, at, segment) {
 			EXTGLOB_OFF,
 		);
 	if (parens) return extendEnd(parsed, at, EXTGLOB_OFF);
-	const body = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
+	const closesOutermostFirst = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
 		.filter(([from]) => from === at)
 		.map(([, to]) => to)
-		.sort((a, b) => b - a)[segmentHead(segment).opensBeforeDefinition];
+		.sort((a, b) => b - a);
+	const body = closesOutermostFirst[segmentHead(segment).opensBeforeDefinition];
 	return body === undefined
 		? commandEnd(parsed, at, EXTGLOB_OFF)
 		: extendEnd(parsed, body, EXTGLOB_OFF);

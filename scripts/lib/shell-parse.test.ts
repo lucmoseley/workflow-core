@@ -947,6 +947,30 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("ends a $(…) heredoc in backticks at the EOF) before the backtick (#6462)", () => {
+		const command = "x=`echo $(cat <<EOF\nhi\nEOF) ; git tag a`\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a backtick heredoc inside $(…) only at its delimiter or backtick (#6462)", () => {
+		const command =
+			"x=$(echo `cat <<EOF\nhi\nEOF ) ; git tag c\nEOF`\n)\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).not.toContain("git tag c");
+		expect(walked).not.toContain("EOF");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a $(…) heredoc at EOF) past a backtick case subject (#6462)", () => {
+		const command =
+			"x=$(case `echo x` in x) echo\nesac\ncat <<EOF\nhi\nEOF) ; git tag a\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
 	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
 		expect(
 			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
@@ -1458,6 +1482,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
 		"{ f() { :; }; cd /tmp; gh x; } | cat",
+		"while :; do cd() { :; } & cd /tmp; gh x; break; done",
+		"for i in 1; do cd() { :; } | cat; cd /tmp; gh x; done",
+		"if :; then cd() { :; } & cd /tmp; gh x; fi | cat",
 	])(
 		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
 		(command) => {
@@ -1478,6 +1505,21 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"{ function cd { :; }; cd /tmp; gh x; } | cat",
 		"until false; do cd /tmp; gh x; cd() { :; }; done",
 		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for j in 1; { :; }",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for ((;;)) { break; }",
+		"cd() { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"function cd { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
+		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
+		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
 		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
 		"function cd { { :; } | cat; }; cd /tmp; gh x",
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
@@ -1486,7 +1528,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 	])(
-		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
 			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
