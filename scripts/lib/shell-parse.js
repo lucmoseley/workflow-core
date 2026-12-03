@@ -1274,8 +1274,9 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let pending = [];
 	const apart = linesApart(lx, spans);
 	const keepPerLine = () => {
-		for (const { line, slots } of pending) {
-			const texts = apart.mask(line);
+		const masked = apart.mask(pending.map(({ line }) => line));
+		for (const [i, { slots }] of pending.entries()) {
+			const texts = masked[i] ?? [];
 			kept.push(...texts);
 			const shown = slotsShown(texts.join("\n"), slots, spans);
 			bodies.inOrder.push(...shown.inOrder);
@@ -1503,7 +1504,17 @@ function linesApart(lx, spans) {
 		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
 		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
 	};
-	return { mask: maskLine, isScriptOpen: () => script !== null };
+	/** @param {string[]} lines @returns {string[][]} */
+	const mask = (lines) => {
+		const batch = new Lexer([]);
+		return lines.map((line, i) => {
+			if (i) batch.lex("\n");
+			const atTop = batch.frames === "";
+			batch.lex(line);
+			return script === null && !atTop ? [maskText(lx, line)] : maskLine(line);
+		});
+	};
+	return { mask, isScriptOpen: () => script !== null };
 }
 
 /** @param {string} segment @param {string[]} [spans] */

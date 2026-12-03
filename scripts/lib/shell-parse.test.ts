@@ -1514,6 +1514,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b\ntrue'"x"; gh x`, "gh=/start"],
 		["bash -c 'cd /b\ngh y'\\'; gh x", "gh=/start"],
 		[`bash -c 'cd /b\nbash -c "true\ngh y"\ngh z'; gh x`, "gh=/start"],
+		[`echo "x\nbash -c 'y\n"; gh z\ncd /c; echo '\n'\ngh x`, "gh=/c"],
+		[`echo 'x\nbash -c "y\n'; gh z\ncd /c; echo "\n"\ngh x`, "gh=/c"],
 	])(
 		"walks a split shell script's lines as a subshell of its own commands, %s (#6505)",
 		(command, placed) => {
