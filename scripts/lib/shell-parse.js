@@ -3605,8 +3605,7 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 		cw.ran &&
 		!isRunApart(parsed, i) &&
 		(hasFunsub(parsed, segment) ||
-			(!isPlainMove(cw.words.slice(cw.wi), parsed.spans, topNames) &&
-				!isExitTrap(cw.words.slice(cw.wi), parsed.spans, topNames)))
+			!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames))
 	);
 }
 
@@ -3680,31 +3679,16 @@ function withDefinitions(functions, parsed, segIdx) {
  * @param {string[]} spans
  * @param {ReadonlySet<string>} topNames
  */
-function isPlainMove(words, spans, topNames) {
+function isInertCommand(words, spans, topNames) {
 	const texts = knownTexts(words, spans);
 	if (!texts) return false;
-	const [head, arg] = texts;
+	const at = commandHeadAt(texts);
+	const head = texts[at];
 	return (
 		head !== undefined &&
-		movesCwd(head, arg) &&
-		!hasUserFunction(texts.slice(0, headLength(texts)), topNames)
-	);
-}
-
-/**
- * @param {string[]} words
- * @param {string[]} spans
- * @param {ReadonlySet<string>} topNames
- */
-function isExitTrap(words, spans, topNames) {
-	const texts = knownTexts(words, spans);
-	if (!texts) return false;
-	const at = headLength(texts);
-	const runs = texts.slice(0, at);
-	return (
-		runs.at(-1) === "trap" &&
-		!hasUserFunction(runs, topNames) &&
-		trapsOnlyExit(texts.slice(at))
+		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
+		(movesCwd(head, undefined) ||
+			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
 
@@ -3716,12 +3700,15 @@ function knownTexts(words, spans) {
 		: null;
 }
 
-/** @param {string[]} texts */
-const headLength = (texts) => (BUILTIN_WRAPPERS.has(texts[0] ?? "") ? 2 : 1);
-
-/** @param {string[]} runs @param {ReadonlySet<string>} topNames */
-const hasUserFunction = (runs, topNames) =>
-	runs.some((word) => topNames.has(word));
+/** @param {(string | null)[]} words */
+function commandHeadAt(words) {
+	let at = 0;
+	while (BUILTIN_WRAPPERS.has(words[at] ?? "")) {
+		at++;
+		while ((words[at] ?? "").startsWith("-")) at++;
+	}
+	return at;
+}
 
 /**
  * @param {Map<string, string[]>} bodyDefs
@@ -3746,11 +3733,7 @@ const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
  * @returns {ReadonlySet<string>}
  */
 function withCdMaybeRedefined(functions, own) {
-	let at = 0;
-	while (BUILTIN_WRAPPERS.has(own[at] ?? "")) {
-		at++;
-		while ((own[at] ?? "").startsWith("-")) at++;
-	}
+	const at = commandHeadAt(own);
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
 	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
