@@ -2301,6 +2301,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["coproc 1x { true; } && cd /usr; gh x", ["/usr", "/start"]],
 		["coproc 1x { true; } || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc $N { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
 	])(
 		"keeps doubt where a coprocess's status is not the list's: %s (#6569)",
 		(command, cwds) => {
@@ -6265,6 +6266,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 				`coproc true || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
 			),
 		).toEqual([[SHARED], [SHARED]]);
+		expect(
+			judgedBareAndInC(
+				`alias coproc=false\ncoproc true || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual(
+			judgedBareAndInC(
+				`alias coproc=false\nfalse || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		);
+		expect(
+			judgedBareAndInC(
+				`alias coproc=false\ncoproc true && export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual(
+			judgedBareAndInC(
+				`alias coproc=false\nfalse && export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		);
 	});
 
 	it("reads a variable a compound in this shell sets into a later git (#6461)", () => {
