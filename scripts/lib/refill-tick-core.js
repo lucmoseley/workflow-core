@@ -209,6 +209,7 @@ function stopNeverStarted(registry, jobs, stop) {
  *   levelMain: (root: string) => void,
  *   startWarmPass: (root: string) => void,
  *   startReapPass: (root: string) => void,
+ *   retireContainers: (root: string) => void,
  *   runMachineChild: (script: string, label: string) => void,
  *   tendHolds: (roots: string[], served: string[], now: number) => string[],
  *   recordListedOverflowSessions: (agents: AgentRecord[]) => void,
@@ -352,6 +353,8 @@ function tendCheckouts(io, served, launches, now) {
 	for (const root of configured) io.levelMain(root);
 	for (const root of configured) io.startWarmPass(root);
 	for (const root of configured) io.startReapPass(root);
+	// #6537
+	for (const root of served) if (io.hasConfig(root)) io.retireContainers(root);
 	for (const [script, label] of MACHINE_CHILDREN)
 		io.runMachineChild(script, label);
 	return io.tendHolds(roots, served, now);
@@ -795,6 +798,7 @@ const buildDryActs = (io) => ({
 	levelMain: doNothing,
 	startWarmPass: doNothing,
 	startReapPass: doNothing,
+	retireContainers: doNothing,
 	runMachineChild: doNothing,
 	tendHolds: () => [],
 	recordListedOverflowSessions: doNothing,
