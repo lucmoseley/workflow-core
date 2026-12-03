@@ -5092,9 +5092,14 @@ const runDepth = (parsed, segIdx) =>
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
-	return (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from < segIdx && segIdx <= to,
-	).length;
+	return Math.min(
+		...extglobReadings(parsed).map(
+			(extglobOn) =>
+				(compoundSpans(parsed, extglobOn) ?? []).filter(
+					([from, to]) => from < segIdx && segIdx <= to,
+				).length,
+		),
+	);
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */

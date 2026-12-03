@@ -1686,6 +1686,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it("makes the directory unknown past a function body whose end an extglob-named group moves, since that reading leaves its ends untrusted (#6513)", () => {
+		expect(cwds("g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}").at(-1)).toBe(
+			"gh=",
+		);
+	});
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -2164,6 +2170,32 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			expect(last(command)).toEqual(["/missing", "/start"]);
 		},
 	);
+
+	it("is settled by a chain ending outside a compound under either extglob reading (#6513)", () => {
+		expect(last("cd /missing && f@() { true; f@() } && gh x")).toEqual([
+			"",
+			"/missing",
+			"/start",
+		]);
+	});
+
+	it("is not settled by a chain ending inside a compound under every extglob reading (#6513)", () => {
+		expect(last("cd /missing && { f@() { :; f@() }; true; } && gh x")).toEqual([
+			"/missing",
+		]);
+	});
+
+	it("doubts a cd as deep as the deepest extglob reading puts it (#6513)", () => {
+		const runs = walkMap(
+			"f@() { cd /missing && { true; gh x; }; f@() }",
+			(c) => ({ head: c.words[0], cwds: c.cwds }),
+			{ cwd: "/start", isDir },
+		);
+		expect(runs.find((r) => r.head === "gh")?.cwds).toEqual([
+			"/missing",
+			"/start",
+		]);
+	});
 
 	it.each([
 		"cd /missing && { for i in 1; do true; done }; gh x; if true; then { true; }; fi",
@@ -2982,6 +3014,14 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
+	});
+
+	it("settles a -c string's chain at a ; only the extglob reading leaves outside a function body (#6513)", () => {
+		expect(
+			runDirs("flock /l -c 'cd /missing && f@() { true; f@() } && gh x'")?.at(
+				-1,
+			),
+		).toEqual(["/missing", "/start"]);
 	});
 
 	it.each([
