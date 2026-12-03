@@ -14,12 +14,14 @@ const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 const TSC_PEAK_RETAIN_MS = 30 * DAY_MS;
 const PEAK_FD = 3;
 
-// #6022
-const PEAK_SCRIPT = `"$@" ${PEAK_FD}>&- <&0 & c=$!
-for g in TERM HUP; do trap "kill -s $g $c 2>/dev/null" $g; done
-trap "kill -s TERM $c 2>/dev/null" INT
-s=0
-while kill -0 $c 2>/dev/null; do wait $c; s=$?; done
+// #6022 #6510
+const PEAK_SCRIPT = `pid= ready= pending=
+forward() { if [ -n "$pid" ] && [ -n "$ready" ] && [ -n "$pending" ]; then kill -s $pending $pid 2>/dev/null; pending=; fi; }
+trap 'pending=TERM; forward' TERM; trap 'pending=HUP; forward' HUP; trap 'pending=TERM; forward' INT; trap 'ready=1; forward' USR1
+{ kill -s USR1 $$; exec "$@"; } ${PEAK_FD}>&- <&0 & pid=$!
+forward
+while kill -0 $pid 2>/dev/null; do wait $pid; done
+wait $pid; s=$?
 IFS= read -r cg < /proc/self/cgroup
 d="/sys/fs/cgroup\${cg#0::}"
 cat "$d/memory.peak" >&${PEAK_FD} 2>/dev/null

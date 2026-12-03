@@ -27,32 +27,102 @@ const wrapper = (words: string[]) => {
 	return argv.slice(argv.indexOf("--") + 1);
 };
 
+interface Stall {
+	syscalls: string;
+	from?: number;
+	sendIn: string;
+}
+
+// guess, #6510
+const STALL_US = 300_000;
+// guess, #6510
+const SEND_POLLS = 200;
+// guess, #6510
+const SEND_POLL_MS = 10;
+
+const buildStalledArgv = ({ syscalls, from = 1 }: Stall, argv: string[]) => [
+	"strace",
+	"-o",
+	"/dev/null",
+	"-e",
+	`trace=${syscalls}`,
+	"-e",
+	`inject=${syscalls}:delay_exit=${STALL_US}:when=${from}+`,
+	...argv,
+];
+
+let straceStalls: boolean | null = null;
+const straceStallsOnce = () => {
+	straceStalls ??=
+		keptSpawn("boundary").spawnSync(
+			"strace",
+			buildStalledArgv({ syscalls: "kill", sendIn: "" }, ["true"]),
+			{ stdio: "ignore" },
+		).status === 0;
+	return straceStalls;
+};
+
+const TRAPS_TERM = [
+	"sh",
+	"-c",
+	'trap "echo got-term; exit 9" TERM; echo ready; sleep 5 >/dev/null & wait',
+];
+
 const runWrapped = (
 	words: string[],
 	{
 		signal,
 		scoped = false,
 		capMb = null,
-	}: { signal?: NodeJS.Signals; scoped?: boolean; capMb?: number | null } = {},
+		stall,
+	}: {
+		signal?: NodeJS.Signals;
+		scoped?: boolean;
+		capMb?: number | null;
+		stall?: Stall;
+	} = {},
 ) =>
-	new Promise<{ code: number | null; peak: string; out: string }>((resolve) => {
-		const [cmd = "", ...args] = scoped
-			? buildMeasuredArgv(words, capMb)
-			: wrapper(words);
-		const child = keptSpawn(signal ? "signal" : "fd").spawn(cmd, args, {
-			stdio: ["ignore", "pipe", "ignore", "pipe"],
-		});
-		let peak = "";
-		let out = "";
-		child.stdio[3]?.on("data", (d) => {
-			peak += String(d);
-		});
-		child.stdout?.on("data", (d) => {
-			out += String(d);
-			if (signal && out === "ready\n") child.kill(signal);
-		});
-		child.on("close", (code) => resolve({ code, peak, out }));
-	});
+	new Promise<{ code: number | null; peak: string; out: string }>(
+		(resolve, reject) => {
+			const argv = scoped ? buildMeasuredArgv(words, capMb) : wrapper(words);
+			const [cmd = "", ...args] = stall ? buildStalledArgv(stall, argv) : argv;
+			const child = keptSpawn(signal ? "signal" : "fd").spawn(cmd, args, {
+				stdio: ["ignore", "pipe", "ignore", "pipe"],
+			});
+			const wrapperPid = () =>
+				stall
+					? Number(
+							fs.readFileSync(
+								`/proc/${child.pid}/task/${child.pid}/children`,
+								"utf8",
+							),
+						)
+					: (child.pid ?? 0);
+			const send = async (sig: NodeJS.Signals) => {
+				const pid = wrapperPid();
+				for (let i = 0; stall && i < SEND_POLLS; i++) {
+					const wchan = fs.readFileSync(`/proc/${pid}/wchan`, "utf8");
+					if (wchan.startsWith(stall.sendIn)) {
+						process.kill(pid, sig);
+						return;
+					}
+					await new Promise((r) => setTimeout(r, SEND_POLL_MS));
+				}
+				if (stall) throw new Error(`the wrapper never sat in ${stall.sendIn}`);
+				process.kill(pid, sig);
+			};
+			let peak = "";
+			let out = "";
+			child.stdio[3]?.on("data", (d) => {
+				peak += String(d);
+			});
+			child.stdout?.on("data", (d) => {
+				out += String(d);
+				if (signal && out === "ready\n") send(signal).catch(reject);
+			});
+			child.on("close", (code) => resolve({ code, peak, out }));
+		},
+	);
 
 describe("the in-scope wrapper", () => {
 	it("passes the command's exit status through and keeps fd 3 from it", async () => {
@@ -67,30 +137,40 @@ describe("the in-scope wrapper", () => {
 	});
 
 	it("forwards SIGTERM to the command and exits on its status", async () => {
-		const r = await runWrapped(
-			[
-				"sh",
-				"-c",
-				'trap "echo got-term; exit 9" TERM; echo ready; sleep 5 >/dev/null & wait',
-			],
-			{ signal: "SIGTERM" },
-		);
+		const r = await runWrapped(TRAPS_TERM, { signal: "SIGTERM" });
 		expect(r.out).toBe("ready\ngot-term\n");
 		expect(r.code).toBe(9);
 	});
 
 	it("stops the command on SIGINT, which a background job of sh ignores, by sending it SIGTERM", async () => {
-		const r = await runWrapped(
-			[
-				"sh",
-				"-c",
-				'trap "echo got-term; exit 9" TERM; echo ready; sleep 5 >/dev/null & wait',
-			],
-			{ signal: "SIGINT" },
-		);
+		const r = await runWrapped(TRAPS_TERM, { signal: "SIGINT" });
 		expect(r.out).toBe("ready\ngot-term\n");
 		expect(r.code).toBe(9);
 	});
+
+	it.skipIf(!straceStallsOnce())(
+		'holds a signal that lands while the command is still being started, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped without strace)',
+		async () => {
+			const r = await runWrapped(TRAPS_TERM, {
+				signal: "SIGTERM",
+				stall: { syscalls: "clone,clone3", sendIn: "ptrace_stop" },
+			});
+			expect(r.out).toBe("ready\ngot-term\n");
+			expect(r.code).toBe(9);
+		},
+	);
+
+	it.skipIf(!straceStallsOnce())(
+		'exits on the command\'s status where the command exits during the forwarding trap, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped without strace)',
+		async () => {
+			const r = await runWrapped(TRAPS_TERM, {
+				signal: "SIGTERM",
+				stall: { syscalls: "kill", from: 2, sendIn: "sigsuspend" },
+			});
+			expect(r.out).toBe("ready\ngot-term\n");
+			expect(r.code).toBe(9);
+		},
+	);
 
 	it.skipIf(!managerAnswersOnce())(
 		"reads a positive memory.peak from a real user scope (skipped where no user manager answers)",
