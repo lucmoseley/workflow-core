@@ -4219,6 +4219,10 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=( #c)\ngit commit -mx'",
 		"a=($(echo) gh pr create -tx'",
 		"a=(\ngh pr create -tx'",
+		"a=($(case x in x) echo;; esac) git commit -mx'",
+		"a=(\n$(case x in x) echo;; esac) git commit -mx'",
+		"a=(\n`\necho`\ngit commit -mx'",
+		"a=(x `\necho` git commit -mx'",
 	])(
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {
@@ -4232,6 +4236,8 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=(git commit -m '",
 		"a=(x); git commit -mx'",
 		"a=($(git commit -mx'",
+		"a=($(case x in x) echo;; esac)); git commit -mx'",
+		"a=(`\necho`); git commit -mx'",
 	])(
 		"keeps the join where the array rule does not reach: %s (#6530)",
 		(opener) => {
