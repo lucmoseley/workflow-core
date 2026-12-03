@@ -2379,7 +2379,10 @@ function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
-	for (const [from] of compoundsAround(parsed, segIdx, extglobOn))
+	for (const [from] of spansAround(
+		compoundSpans(parsed, extglobOn) ?? [],
+		segIdx,
+	))
 		ends.push(
 			substitutionTail(
 				parsed,
@@ -2391,11 +2394,9 @@ function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 	return ends;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
-const compoundsAround = (parsed, segIdx, extglobOn) =>
-	(compoundSpans(parsed, extglobOn) ?? []).filter(
-		([from, to]) => from <= segIdx && segIdx <= to,
-	);
+/** @param {Compound[]} spans @param {number} segIdx */
+const spansAround = (spans, segIdx) =>
+	spans.filter(([from, to]) => from <= segIdx && segIdx <= to);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function enclosingOpens(parsed, segIdx) {
@@ -2421,9 +2422,9 @@ function enclosingOpens(parsed, segIdx) {
  */
 function enclosingTails(parsed, segIdx) {
 	const { segments, lifted } = parsed;
-	const tails = spansUnderEveryReading(parsed)
-		.filter(([from, to]) => from <= segIdx && segIdx <= to)
-		.map(([, to]) => to);
+	const tails = spansAround(spansUnderEveryReading(parsed), segIdx).map(
+		([, to]) => to,
+	);
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
