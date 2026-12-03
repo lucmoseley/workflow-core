@@ -3923,7 +3923,6 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
-		"node x.js -x It'\\''s",
 		"foo -xm '",
 		"parallel -qm '",
 		"git log -Sfrom '",
@@ -3933,14 +3932,25 @@ describe("logical lines (mantahostels#182)", () => {
 		"parallel -m x'",
 		"gh codespace ssh -- -t x'",
 		"find . -mtime'",
-		"node x.js -bIt'\\''s",
 	])(
 		"still splits an open quote on a flag that is not a message: %s (#6530)",
 		(opener) => {
-			const kept = lines(`${opener}\ngit checkout -b evil' -- f`);
-			expect(kept).toHaveLength(3);
-			expect(kept[1]).toBe("git checkout -b evil");
-			expect(kept[2]).toMatch(/ -- f$/);
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toEqual([
+				opener,
+				"git checkout -b evil",
+				`${opener.slice(0, -1)}${sent} -- f`,
+			]);
+		},
+	);
+
+	it.each([["node x.js -x "], ["node x.js -b"]])(
+		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
+		(head) => {
+			expect(lines(`${head}It'\\''s\ngit checkout -b evil' -- f`)).toEqual([
+				`${head}It${quotedWord(1)}'s`,
+				"git checkout -b evil",
+				`${head}It${quotedWord(2)}${quotedWord(3)} -- f`,
+			]);
 		},
 	);
 
@@ -6971,6 +6981,14 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 			]);
 		},
 	);
+
+	it("walks the repro after a split bash -c script hands its last line back", () => {
+		expect(
+			walkedRuns(
+				'bash -c \'cd /b\ngit y\ntrue\'; x="a\nb"; git push; echo "\ngit s"',
+			).slice(-4),
+		).toEqual(["b", "git push", 'echo "', "git s"]);
+	});
 
 	it("walks a line wholly inside a still-open quote as one command", () => {
 		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([

@@ -1702,21 +1702,12 @@ function buildFallbackSplitter(lx, spans) {
 		quotes.lex(line);
 		return { atTop, split };
 	};
-	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack */
-	const maskTopLine = (line, slots, handsBack) => {
-		const shown = maskLine(line, slots, handsBack);
-		if (handedBack !== null) {
-			quotes.reset();
-			hasLexedLine = false;
-		}
-		return shown;
-	};
 	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
 	const mask = (lines, final) => {
 		const masked = lines.map(({ line, slots }, i) => {
 			const { atTop, split } = lexQuotes(line);
 			if (script !== null || atTop)
-				return maskTopLine(line, slots, !final && i === lines.length - 1);
+				return maskLine(line, slots, !final && i === lines.length - 1);
 			if (split === null) return { texts: [maskText(lx, line)], slots };
 			const after = maskLine(split.after, slots, false);
 			return {
@@ -1726,6 +1717,10 @@ function buildFallbackSplitter(lx, spans) {
 		});
 		const back = handedBack;
 		handedBack = null;
+		if (back !== null) {
+			quotes.reset();
+			hasLexedLine = false;
+		}
 		return { masked, handedBack: back };
 	};
 	/** @returns {MaskedLine | null} */
