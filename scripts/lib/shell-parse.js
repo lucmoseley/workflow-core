@@ -38,8 +38,16 @@ const {
 	stepDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
-const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
+	Lexer,
+	SPACE,
+	backtickEnd,
+	parseHeredocDelimiter,
+	heredocEnd,
+} = require("./shell-lexer.js");
+const {
+	BodyWords,
 	COMMAND_OPENING_WORDS,
 	VARIABLE_LOOPS,
 	LOOP_BODIES,
@@ -632,9 +640,9 @@ function seekSegment(typed, { text, inDouble }, from, skips) {
 	/** @type {number | null} */
 	let at = from;
 	while (at !== null) {
-		const heredocEnd = skips.get(at);
-		if (heredocEnd !== undefined) {
-			at = heredocEnd;
+		const skipTo = skips.get(at);
+		if (skipTo !== undefined) {
+			at = skipTo;
 			continue;
 		}
 		const place = matchAt(typed, text, at, inDouble);
@@ -781,27 +789,71 @@ function parseCommandLines(subject, lx) {
 	const heredocLines = [];
 	/** @type {string[]} */
 	const commandLines = [];
-	let term = "";
+	/** @type {Heredoc | null} */
+	let heredoc = null;
+	/** @type {Paren[]} */
+	const parens = [];
 	let held = "";
+	/** @param {string} raw @param {number} idx */
+	const pastHeredoc = (raw, idx) => {
+		if (!heredoc) return raw;
+		const end = heredocBodyEnd(heredoc, raw);
+		const rest = end < 0 ? "" : raw.slice(end);
+		if (!rest) heredocLines.push(idx);
+		if (end >= 0) heredoc = null;
+		return rest || null;
+	};
 	subject.split("\n").forEach((raw, idx) => {
-		if (term) {
-			heredocLines.push(idx);
-			if (raw === term || raw === `${term};`) term = "";
-			return;
-		}
-		const line = held + raw;
+		const rest = pastHeredoc(raw, idx);
+		if (rest === null) return;
+		const line = held + rest;
 		held = "";
 		if (isLineContinued(lx, line)) {
 			held = line.slice(0, -1);
 			return;
 		}
 		lx.lex("\n");
-		term = parseHeredocTerm(lx.out, line);
-		if (term) lx.reset();
+		trackParens(parens, lx.out);
+		const inSubst = parens.some((paren) => paren.subst);
+		heredoc = parseHeredoc(lx.out, lx.spans, inSubst);
+		if (heredoc) lx.reset();
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
 	return { commandLines, heredocLines };
+}
+
+/** @typedef {import("./shell-lexer.js").Heredoc} Heredoc */
+
+/** @param {Heredoc} heredoc @param {string} raw */
+function heredocBodyEnd(heredoc, raw) {
+	const end = heredocEnd(raw, heredoc);
+	if (end >= 0) return end;
+	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
+	return heredocEnd(raw, semi) >= 0 ? raw.length : -1;
+}
+
+/** @typedef {{ subst: boolean, body: InstanceType<typeof BodyWords> }} Paren */
+
+/** @param {Paren[]} parens @param {string} mask */
+function trackParens(parens, mask) {
+	let from = 0;
+	for (let j = 0; j < mask.length; j++) {
+		const c = mask.charAt(j);
+		if (c === "\\") j++;
+		if (!"()\n".includes(c)) continue;
+		const body = parens.at(-1)?.body;
+		body?.feed(mask.slice(from, j));
+		from = j + 1;
+		if (c === "\n") body?.endWord(true);
+		else if (c === "(" && body?.feedOpenParen() !== "pattern")
+			parens.push({ subst: mask.charAt(j - 1) === "$", body: new BodyWords() });
+		else if (c === ")" && body?.feedCloseParen() !== "pattern") {
+			parens.pop();
+			parens.at(-1)?.body.feedChildClose();
+		}
+	}
+	parens.at(-1)?.body.feed(mask.slice(from));
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
@@ -817,13 +869,20 @@ function isLineContinued(lx, line) {
 /** @param {string} line */
 const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 
-/** @param {string} mask @param {string} line */
-function parseHeredocTerm(mask, line) {
-	const opener = /<<-?[ \t\n\v\f\r]*\\?([A-Za-z_][A-Za-z0-9_]*)/.exec(mask);
-	const quoted = mask.includes("<<")
-		? /<<-?[ \t\n\v\f\r]*['"]([A-Za-z_][A-Za-z0-9_]*)/.exec(line)
-		: null;
-	return opener?.[1] ?? quoted?.[1] ?? "";
+const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/;
+
+/**
+ * @param {string} mask @param {string[]} spans @param {boolean} inSubst
+ * @returns {Heredoc | null}
+ */
+function parseHeredoc(mask, spans, inSubst) {
+	const opener = HEREDOC_OPERATOR.exec(mask);
+	if (!opener) return null;
+	const after = asWritten(mask.slice(opener.index + opener[0].length), spans);
+	const delimiter = parseHeredocDelimiter(after, 0);
+	if (!delimiter) return null;
+	const dash = requiredGroup(opener, 1, HEREDOC_OPERATOR);
+	return { term: delimiter.word, dash, inSubst };
 }
 
 /**
@@ -885,6 +944,7 @@ function absorbVerdicts(lx, spans) {
 			held = isJoinHeld(lx, spans);
 		}
 		if (!isCommandAbsorbed(line, spans)) return "keep";
+		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
