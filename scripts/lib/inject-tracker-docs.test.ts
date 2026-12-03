@@ -1066,6 +1066,22 @@ describe("the standards base and local file (#965)", () => {
 		);
 	});
 
+	it("hands workflow-core's own base once the pinned core's is pruned (#6330), beside base only above", () => {
+		put(host, "docs/code-standards-base.md");
+		fs.mkdirSync(path.join(host, "self-plugin", "hooks"), { recursive: true });
+		fs.writeFileSync(
+			path.join(host, "self-plugin", "hooks", "hooks.json"),
+			"{}",
+		);
+		const before = readLog().split(basePath()).length;
+		const ctx = review();
+		expect(ctx).toContain(
+			"Hand the Standards axis the base `docs/code-standards-base.md`",
+		);
+		expect(ctx).not.toContain(basePath());
+		expect(readLog().split(basePath()).length).toBe(before);
+	});
+
 	it("names the host's GLOSSARY.md for base §G8 where it exists (#1373)", () => {
 		put(core, "docs/code-standards-base.md");
 		fs.writeFileSync(path.join(host, "GLOSSARY.md"), "# Glossary\n");

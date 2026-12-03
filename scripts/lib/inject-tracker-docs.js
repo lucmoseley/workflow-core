@@ -234,22 +234,19 @@ function readTier(ports, session, ns, cwd) {
  * @param {Ports} ports
  * @param {string} session
  * @param {string} pricedOptions
+ * @param {ReviewRoots} roots
  */
-function codeReviewRules(ports, session, pricedOptions) {
-	const { hostRoot } = require("./host-root.js");
-	const { coreRoot } = require("./script-path.js");
+function codeReviewRules(ports, session, pricedOptions, { core, host }) {
 	const rs = require("./review-standards.js");
 	const { reviewSuffix } = require("./review-suffix.js");
 	const { reviewAgentType } = require("./review-agent-type.js");
 	const { fragmentLookup } = require("./rule-text.js");
-	const host = hostRoot(undefined, { env: ports.env });
-	const core = coreRoot(ports.env);
 	const glossary = rs.standardsGlossary(host);
 	const read = fragmentLookup(host, ports.env);
 	return text.codeReviewRules(
 		{
 			standardsState: rs.standardsState(core, host),
-			standardsBase: rs.standardsShown(rs.standardsBase(core), host),
+			standardsBase: rs.standardsShown(rs.standardsBase(core, host), host),
 			glossary: glossary === null ? null : rs.standardsShown(glossary, host),
 			reviewType: reviewAgentType(host),
 			sidSuffix: session ? reviewSuffix(session) : "",
@@ -266,12 +263,24 @@ function codeReviewRules(ports, session, pricedOptions) {
 	);
 }
 
-/** @param {Ports} ports */
-function logMissingBase(ports) {
+/** @typedef {{core: string, host: string}} ReviewRoots */
+
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {ReviewRoots}
+ */
+function reviewRoots(env) {
 	const { coreRoot } = require("./script-path.js");
-	const missing = require("./review-standards.js").missingBase(
-		coreRoot(ports.env),
-	);
+	const { hostRoot } = require("./host-root.js");
+	return { core: coreRoot(env), host: hostRoot(undefined, { env }) };
+}
+
+/**
+ * @param {Ports} ports
+ * @param {ReviewRoots} roots
+ */
+function logMissingBase(ports, { core, host }) {
+	const missing = require("./review-standards.js").missingBase(core, host);
 	if (missing) ports.log(missing.what, missing.detail);
 }
 
@@ -349,9 +358,10 @@ function injectTrackerDocs(stdin, ports) {
 	const pricedOptions = pricedOptionsFor(ports.env);
 
 	if (matched === "code-review") {
-		logMissingBase(ports);
+		const roots = reviewRoots(ports.env);
+		logMissingBase(ports, roots);
 		if (!take()) return "";
-		const rules = codeReviewRules(ports, session, pricedOptions);
+		const rules = codeReviewRules(ports, session, pricedOptions, roots);
 		const { HOOK_PERSIST_CHARS } = require("./hook-limits.js");
 		return emit(
 			text.codeReviewContext(
