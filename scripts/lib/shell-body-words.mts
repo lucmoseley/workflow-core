@@ -56,6 +56,7 @@ export class BodyWords {
 	defining = false;
 	named = false;
 	inComment = false;
+	arithmetic = false;
 	loopHeader: LoopHeader = "none";
 
 	clone(): BodyWords {
@@ -76,7 +77,7 @@ export class BodyWords {
 	feed(text: string): void {
 		for (let j = 0; j < text.length && !this.inComment; j++) {
 			const c = text.charAt(j);
-			if (c === "#" && !this.word) this.inComment = true;
+			if (c === "#" && !this.word && !this.arithmetic) this.inComment = true;
 			else if (BLANKS.includes(c)) this.endWord();
 			else if (this.isEsacBeforeRedirect(c, text.charAt(j + 1))) {
 				this.endWord();

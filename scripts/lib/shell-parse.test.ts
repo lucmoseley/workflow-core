@@ -2008,6 +2008,15 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 		}
 	});
 
+	it("reads no comment inside arithmetic, so a `#` never swallows its close (#6304)", () => {
+		for (const subject of [
+			"echo $(( 1 #))\ntouch M",
+			"(( 1 #))\ntouch M",
+			"echo $((1 +\n 2 # x))\ntouch M",
+		])
+			expect(parseCommand(subject).segments.at(-1)).toBe("touch M");
+	});
+
 	it("keeps arithmetic open across a later line that runs git (#6304)", () => {
 		expect(
 			parseCommand("x=$((a\n)) ; git push -f").segments.map((s) => s.trim()),
