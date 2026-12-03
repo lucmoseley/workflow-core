@@ -814,7 +814,7 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		heredoc = openHeredoc(lx, line);
+		heredoc = openHeredoc(lx);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -837,14 +837,13 @@ const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 /** @typedef {{ term: string, openedInBackticks: boolean }} Heredoc */
 
 /**
- * @param {InstanceType<typeof Lexer>} lx @param {string} line
+ * @param {InstanceType<typeof Lexer>} lx
  * @returns {Heredoc | null}
  */
-function openHeredoc(lx, line) {
+function openHeredoc(lx) {
 	let mask = lx.out;
-	let text = line;
 	while (true) {
-		const term = parseHeredocTerm(mask, text);
+		const term = parseHeredocTerm(mask, lx.spans);
 		if (!term) return null;
 		const at = mask.indexOf("<<");
 		const ticks = backticksFrom(mask, at);
@@ -854,7 +853,6 @@ function openHeredoc(lx, line) {
 			return { term, openedInBackticks };
 		}
 		mask = mask.slice(backtickEnd(mask, at));
-		text = text.slice(Math.max(0, backtickEnd(text, text.indexOf("<<"))));
 	}
 }
 
@@ -866,13 +864,19 @@ function backticksFrom(text, from) {
 	return count;
 }
 
-/** @param {string} mask @param {string} line */
-function parseHeredocTerm(mask, line) {
-	const opener = /<<-?[ \t\n\v\f\r]*\\?([A-Za-z_][A-Za-z0-9_]*)/.exec(mask);
-	const quoted = mask.includes("<<")
-		? /<<-?[ \t\n\v\f\r]*['"]([A-Za-z_][A-Za-z0-9_]*)/.exec(line)
-		: null;
-	return opener?.[1] ?? quoted?.[1] ?? "";
+const HEREDOC_OPENER = new RegExp(
+	`<<-?[ \\t\\n\\v\\f\\r]*(?:\\\\?([A-Za-z_][A-Za-z0-9_]*)|${QUOTED}(\\d+)${SENTINEL_BYTE})`,
+);
+
+/** @param {string} mask @param {string[]} spans */
+function parseHeredocTerm(mask, spans) {
+	const opener = HEREDOC_OPENER.exec(mask);
+	if (!opener) return "";
+	if (opener[1]) return opener[1];
+	const quoted = /^['"]([A-Za-z_][A-Za-z0-9_]*)$/.exec(
+		spans[Number(opener[2])] ?? "",
+	);
+	return quoted?.[1] ?? "";
 }
 
 /**

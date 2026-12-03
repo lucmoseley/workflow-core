@@ -873,6 +873,14 @@ describe("walkCommands", () => {
 			"x=`cat <<A`; cat <<B\ngit tag v1\nB\ngit push",
 		],
 		[
+			"a quoted << before a closed backtick heredoc",
+			"echo '<<'; x=`cat <<'A'`; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted delimiter-like word before it",
+			"echo \"<<'Z'\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
 			"a closed backtick heredoc before a backtick one",
 			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
 		],
