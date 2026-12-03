@@ -2285,13 +2285,22 @@ function scriptMoves(state, saved, spans) {
 
 /** @param {ScriptState} state @param {ScriptMoves} moves @returns {ScriptState} */
 function doubtScriptMoves(state, { names, chdir }) {
-	const unread = names.filter((name) => GIT_ENV_NAME.test(name));
-	return {
-		...state,
-		chdirs: chdir ? [...state.chdirs, LOST_CHDIR] : state.chdirs,
-		lost: settleLost(state.lost, names, false),
-		unread: [...new Set([...state.unread, ...unread])],
-	};
+	return withUnread(
+		{
+			...state,
+			chdirs: chdir ? [...state.chdirs, LOST_CHDIR] : state.chdirs,
+			lost: settleLost(state.lost, names, false),
+		},
+		names.filter((name) => GIT_ENV_NAME.test(name)),
+	);
+}
+
+/** @param {ScriptState} state @param {string[]} names @returns {ScriptState} */
+function withUnread(state, names) {
+	const added = names.filter((n) => !state.unread.includes(n));
+	return added.length === 0
+		? state
+		: { ...state, unread: [...new Set([...state.unread, ...added])] };
 }
 
 /** @type {Chdir} */
@@ -2453,10 +2462,10 @@ function exportInScript(state, command, args, where) {
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
 	const next = { ...exportWords(state, command, args, spans), lost };
 	if (sure) return next;
-	const unread = exported
-		.map((a) => a.name)
-		.filter((name) => GIT_ENV_NAME.test(name));
-	return { ...next, unread: [...new Set([...next.unread, ...unread])] };
+	return withUnread(
+		next,
+		exported.map((a) => a.name).filter((name) => GIT_ENV_NAME.test(name)),
+	);
 }
 
 /**
@@ -2477,7 +2486,8 @@ function exportWords(state, { head, kind }, args, spans) {
 			if (head === "unset") locals.delete(name);
 			continue;
 		}
-		if (text !== name) locals.set(name, w);
+		if (arg.appends) locals.delete(name);
+		else if (text !== name) locals.set(name, w);
 		const value = exportedWord(state.lost, locals, arg);
 		if (value === null && GIT_ENV_NAME.test(name)) unread = [...unread, name];
 		exports = withExported(exports, name, value, spans);
@@ -2500,10 +2510,10 @@ function withExported(exports, name, value, spans) {
 /**
  * @param {string[]} lost
  * @param {Map<string, string>} locals
- * @param {{ w: string, text: string, name: string }} arg
+ * @param {ExportArg} arg
  */
-const exportedWord = (lost, locals, { w, text, name }) => {
-	if (text.startsWith(`${name}+=`)) return null;
+const exportedWord = (lost, locals, { w, text, name, appends }) => {
+	if (appends) return null;
 	if (text !== name) return w;
 	return lost.includes(name) ? null : locals.get(name);
 };
@@ -2555,25 +2565,22 @@ function cdInScript(state, own, where) {
  * @returns {ScriptState}
  */
 function markScriptUnread(state, words, assigning, spans) {
-	const named = repoVarsNamed(words, assigning, spans).filter(
-		(n) => !state.unread.includes(n),
-	);
-	return named.length === 0
-		? state
-		: { ...state, unread: [...state.unread, ...named] };
+	return withUnread(state, repoVarsNamed(words, assigning, spans));
 }
+
+/** @typedef {{ w: string, text: string, name: string, appends: boolean }} ExportArg */
 
 /**
  * @param {string[]} args
  * @param {string[]} spans
- * @returns {{ w: string, text: string, name: string }[]}
+ * @returns {ExportArg[]}
  */
 const exportArgs = (args, spans) =>
 	args.flatMap((w) => {
 		const text = literal(w, spans).text;
-		return text.startsWith("-")
-			? []
-			: [{ w, text, name: assignedName(w, spans) }];
+		if (text.startsWith("-")) return [];
+		const name = assignedName(w, spans);
+		return [{ w, text, name, appends: text.startsWith(`${name}+=`) }];
 	});
 
 /** @param {string} w @param {string[]} spans */
@@ -4528,9 +4535,9 @@ function trackExport(walk, [head = "", ...rest], segIdx) {
 	if (kind === null) return false;
 	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
 	const env = new Map(walk.gitEnv);
-	for (const { text, name } of exportArgs(rest, walk.scope.spans)) {
+	for (const { text, name, appends } of exportArgs(rest, walk.scope.spans)) {
 		if (!GIT_ENV_NAME.test(name)) continue;
-		if (!sure || text.startsWith(`${name}+=`)) env.set(name, null);
+		if (!sure || appends) env.set(name, null);
 		else if (kind === "drop") env.delete(name);
 		else
 			env.set(name, text === name ? `$${name}` : text.slice(name.length + 1));
