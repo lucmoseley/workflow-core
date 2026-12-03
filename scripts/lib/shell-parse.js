@@ -2250,7 +2250,23 @@ const isInList = (join) => join !== undefined && IN_LIST.includes(join);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 const isListBackgrounded = (parsed, segIdx) =>
-	listBackground(parsed, typedPlaces(parsed), parsed.subject, segIdx) !== null;
+	listBackground(buildTypedReading(parsed, EXTGLOB_OFF), segIdx) !== null;
+
+/**
+ * @typedef {object} TypedReading
+ * @property {Parsed} parsed
+ * @property {(Place | null)[]} places
+ * @property {string} text
+ * @property {boolean} extglobOn
+ */
+
+/** @param {Parsed} parsed @param {boolean} extglobOn @returns {TypedReading} */
+const buildTypedReading = (parsed, extglobOn) => ({
+	parsed,
+	places: typedPlaces(parsed),
+	text: parsed.subject,
+	extglobOn,
+});
 
 /** @type {WeakMap<Parsed, (Place | null)[]>} */
 const placeMemo = new WeakMap();
@@ -2338,13 +2354,8 @@ function endPlace(parsed, places, text, at) {
 	return close ? { to: from + close[0].length } : null;
 }
 
-/**
- * @param {Parsed} parsed
- * @param {(Place | null)[]} places
- * @param {string} text
- * @param {number} segIdx
- */
-function listBackground(parsed, places, text, segIdx) {
+/** @param {TypedReading} reading @param {number} segIdx */
+function listBackground({ parsed, places, text, extglobOn }, segIdx) {
 	let end = substitutionTail(parsed, places, text, segIdx);
 	while (true) {
 		const after = operatorAfter(text, endPlace(parsed, places, text, end));
@@ -2354,19 +2365,13 @@ function listBackground(parsed, places, text, segIdx) {
 			parsed,
 			places,
 			text,
-			commandEnd(parsed, nextInList(parsed, end)),
+			commandEnd(parsed, nextInList(parsed, end), extglobOn),
 		);
 	}
 }
 
-/**
- * @param {Parsed} parsed
- * @param {(Place | null)[]} places
- * @param {string} text
- * @param {number} segIdx
- * @returns {number[]}
- */
-function enclosingEnds(parsed, places, text, segIdx) {
+/** @param {TypedReading} reading @param {number} segIdx @returns {number[]} */
+function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 	const ends = enclosingOpens(parsed, segIdx).map((open) =>
 		parsed.lifted[open] &&
 		!(parsed.lifted[open - 1] && runsIntoScope(places, text, open - 1))
@@ -2374,14 +2379,21 @@ function enclosingEnds(parsed, places, text, segIdx) {
 			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
-	for (const [from] of compoundsAround(parsed, segIdx))
-		ends.push(substitutionTail(parsed, places, text, commandEnd(parsed, from)));
+	for (const [from] of compoundsAround(parsed, segIdx, extglobOn))
+		ends.push(
+			substitutionTail(
+				parsed,
+				places,
+				text,
+				commandEnd(parsed, from, extglobOn),
+			),
+		);
 	return ends;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-const compoundsAround = (parsed, segIdx) =>
-	(compoundSpans(parsed) ?? []).filter(
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+const compoundsAround = (parsed, segIdx, extglobOn) =>
+	(compoundSpans(parsed, extglobOn) ?? []).filter(
 		([from, to]) => from <= segIdx && segIdx <= to,
 	);
 
@@ -2409,7 +2421,9 @@ function enclosingOpens(parsed, segIdx) {
  */
 function enclosingTails(parsed, segIdx) {
 	const { segments, lifted } = parsed;
-	const tails = compoundsAround(parsed, segIdx).map(([, to]) => to);
+	const tails = extglobReadings(parsed).flatMap((extglobOn) =>
+		compoundsAround(parsed, segIdx, extglobOn).map(([, to]) => to),
+	);
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
@@ -2438,13 +2452,14 @@ function liftedHolder(parsed, open) {
  * @returns {{ from: number, to: number }[]}
  */
 function backgroundPlaces(parsed, segIdx) {
-	const places = typedPlaces(parsed);
-	const text = parsed.subject;
 	/** @type {Map<number, { from: number, to: number }>} */
 	const found = new Map();
-	for (const end of [segIdx, ...enclosingEnds(parsed, places, text, segIdx)]) {
-		const amp = listBackground(parsed, places, text, end);
-		if (amp) found.set(amp.from, { from: amp.from, to: amp.to });
+	for (const extglobOn of extglobReadings(parsed)) {
+		const reading = buildTypedReading(parsed, extglobOn);
+		for (const end of [segIdx, ...enclosingEnds(reading, segIdx)]) {
+			const amp = listBackground(reading, end);
+			if (amp) found.set(amp.from, { from: amp.from, to: amp.to });
+		}
 	}
 	return [...found.values()];
 }
@@ -2470,7 +2485,7 @@ function reemit(text, edits) {
 	return out + text.slice(at);
 }
 
-/** @type {WeakMap<Parsed, Compound[] | null>} */
+/** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
 /** @typedef {[from: number, to: number, opener: string]} Compound */
@@ -2506,9 +2521,13 @@ const isSubshellNext = ({ segments, lifted }, segIdx) =>
 	!lifted[segIdx + 1];
 
 /** @param {Parsed} parsed @param {number} segIdx */
-const isFunctionName = ({ segments }, segIdx) =>
-	segments[segIdx + 3] === SCOPE_CLOSE &&
-	functionParens(segments, segIdx + 3).kind === "function";
+const isFunctionName = ({ segments }, segIdx) => {
+	if (segments[segIdx + 3] !== SCOPE_CLOSE) return false;
+	const { kind } = functionParens(segments, segIdx + 3);
+	return EXTGLOB_STATES.every((extglobOn) =>
+		isFunctionDefinition(kind, extglobOn),
+	);
+};
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {SegmentPlace} */
 const buildSegmentPlace = (parsed, segIdx) => ({
@@ -2536,7 +2555,6 @@ const caseWordMemo = new WeakMap();
  * @property {number} depth
  * @property {boolean} commandNext
  * @property {boolean} extglobOn
- * @property {boolean} metExtglobDependent
  */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
@@ -2553,10 +2571,9 @@ const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
-	const extglobOff = scanCaseWords(parsed, false);
-	const marks = extglobOff.metExtglobDependent
-		? markedInBoth(extglobOff.marks, scanCaseWords(parsed, true).marks)
-		: extglobOff.marks;
+	const marks = extglobReadings(parsed)
+		.map((extglobOn) => scanCaseWords(parsed, extglobOn))
+		.reduce(markedInBoth);
 	caseWordMemo.set(parsed, marks);
 	return marks;
 }
@@ -2574,10 +2591,8 @@ function scanCaseWords(parsed, extglobOn) {
 		depth: 0,
 		commandNext: false,
 		extglobOn,
-		metExtglobDependent: false,
 	};
-	const marks = parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
-	return { marks, metExtglobDependent: scan.metExtglobDependent };
+	return parsed.segments.map((_, i) => markCaseWord(scan, parsed, i));
 }
 
 /** @param {CaseScan} scan @param {Parsed} parsed @param {number} i */
@@ -2587,11 +2602,8 @@ function markCaseWord(scan, { segments, joins }, i) {
 	scan.commandNext = false;
 	if (segment === SCOPE_OPEN) return patternOpen(scan, segments[i - 1] ?? "");
 	if (segment === SCOPE_CLOSE) {
-		const parens = functionParens(segments, i).kind;
-		const dependent = parens === "extglob-dependent";
-		if (dependent) scan.metExtglobDependent = true;
-		const isFunction = parens === "function" || (dependent && !scan.extglobOn);
-		return patternClose(scan, isFunction);
+		const { kind } = functionParens(segments, i);
+		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
 	}
 	const own = ownCase(scan);
 	if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
@@ -2773,16 +2785,42 @@ function holdsCommands(segments, at) {
 	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
 }
 
-/** @param {string[]} segments @param {number} from @param {number} to */
-function isFunctionParens(segments, from, to) {
-	return to === from + 2 && functionParensName(segments, to) !== "";
+/**
+ * @param {string[]} segments @param {number} from @param {number} to
+ * @param {boolean} extglobOn
+ */
+function isFunctionParens(segments, from, to, extglobOn) {
+	return (
+		to === from + 2 &&
+		isFunctionDefinition(functionParens(segments, to).kind, extglobOn) &&
+		functionParensName(segments, to) !== ""
+	);
 }
 
 /** @param {string[]} segments @param {number} close */
 function functionParensName(segments, close) {
 	const { kind, name } = functionParens(segments, close);
-	return kind !== "none" && FUNCTION_NAME.test(name) ? name : "";
+	const defines = EXTGLOB_STATES.some((on) => isFunctionDefinition(kind, on));
+	return defines && FUNCTION_NAME.test(name) ? name : "";
 }
+
+/** @param {FunctionParens} kind @param {boolean} extglobOn */
+const isFunctionDefinition = (kind, extglobOn) =>
+	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
+
+/** @param {Parsed} parsed @returns {readonly boolean[]} */
+function extglobReadings({ segments }) {
+	const dependent = segments.some(
+		(segment, i) =>
+			segment === SCOPE_CLOSE &&
+			functionParens(segments, i).kind === "extglob-dependent",
+	);
+	return dependent ? EXTGLOB_STATES : [EXTGLOB_OFF];
+}
+
+const EXTGLOB_OFF = false;
+
+const EXTGLOB_STATES = Object.freeze([EXTGLOB_OFF, true]);
 
 /** @param {string} before */
 function functionHead(before) {
@@ -2859,7 +2897,7 @@ function shellDefinitions(parsed) {
 	if (known) return known;
 	/** @type {Definition[]} */
 	const defs = definedNames(parsed).flatMap((name, at) =>
-		name ? [{ name, at, end: commandEnd(parsed, at) }] : [],
+		name ? [{ name, at, end: commandEnd(parsed, at, EXTGLOB_OFF) }] : [],
 	);
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
@@ -3045,8 +3083,8 @@ function trapsOnlyExit(args) {
 	);
 }
 
-/** @param {Parsed} parsed @returns {boolean[]} */
-function commandStarts(parsed) {
+/** @param {Parsed} parsed @param {boolean} extglobOn @returns {boolean[]} */
+function commandStarts(parsed, extglobOn) {
 	const { segments, joins } = parsed;
 	const caseWords = caseWordMarks(parsed);
 	/** @type {{ from: number, holds: boolean }[]} */
@@ -3064,7 +3102,8 @@ function commandStarts(parsed) {
 		if (segment === SCOPE_CLOSE) {
 			const closed = brackets.pop();
 			afterBracket =
-				closed !== undefined && !isFunctionParens(segments, closed.from, i);
+				closed !== undefined &&
+				!isFunctionParens(segments, closed.from, i, extglobOn);
 			return false;
 		}
 		const rest = joins[i] === JOIN.AFTER_CLOSE && afterBracket;
@@ -3072,11 +3111,19 @@ function commandStarts(parsed) {
 	});
 }
 
-/** @param {Parsed} parsed @returns {Compound[] | null} */
-function compoundSpans(parsed) {
-	const known = compoundMemo.get(parsed);
+/**
+ * @param {Parsed} parsed @param {boolean} extglobOn
+ * @returns {Compound[] | null}
+ */
+function compoundSpans(parsed, extglobOn) {
+	let byReading = compoundMemo.get(parsed);
+	if (!byReading) {
+		byReading = new Map();
+		compoundMemo.set(parsed, byReading);
+	}
+	const known = byReading.get(extglobOn);
 	if (known !== undefined) return known;
-	const starts = commandStarts(parsed);
+	const starts = commandStarts(parsed, extglobOn);
 	/** @type {[number, string][]} */
 	const open = [];
 	/** @type {Compound[] | null} */
@@ -3095,18 +3142,25 @@ function compoundSpans(parsed) {
 		for (const opener of opens) open.push([i, opener]);
 	}
 	if (open.length > 0) groups = null;
-	compoundMemo.set(parsed, groups);
+	byReading.set(extglobOn, groups);
 	return groups;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
 function forLoopsAround(parsed, segIdx) {
-	return (compoundSpans(parsed) ?? [])
-		.filter(
-			([from, to, opener]) => opener === "for" && from < segIdx && segIdx < to,
-		)
-		.sort(([a], [b]) => a - b)
-		.flatMap(([from]) => {
+	const heads = new Set(
+		extglobReadings(parsed).flatMap((extglobOn) =>
+			(compoundSpans(parsed, extglobOn) ?? [])
+				.filter(
+					([from, to, opener]) =>
+						opener === "for" && from < segIdx && segIdx < to,
+				)
+				.map(([from]) => from),
+		),
+	);
+	return [...heads]
+		.sort((a, b) => a - b)
+		.flatMap((from) => {
 			const { words, assignStart } = commandWords(parsed.segments[from] ?? "", {
 				place: buildSegmentPlace(parsed, from),
 			});
@@ -3119,48 +3173,49 @@ function forLoopsAround(parsed, segIdx) {
 
 /** @param {Parsed} parsed @param {number} segIdx */
 const runDepth = (parsed, segIdx) =>
-	(compoundSpans(parsed) ?? []).filter(
+	(compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
 		([from, to]) => from <= segIdx && segIdx < to,
 	).length;
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
-	return (compoundSpans(parsed) ?? []).filter(
+	return (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
 		([from, to]) => from < segIdx && segIdx <= to,
 	).length;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-function commandEnd(parsed, segIdx) {
-	let end = groupEnd(parsed, segIdx);
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+function commandEnd(parsed, segIdx, extglobOn) {
+	let end = groupEnd(parsed, segIdx, extglobOn);
 	for (
-		let next = stepPast(parsed, end);
+		let next = stepPast(parsed, end, extglobOn);
 		next !== end;
-		next = stepPast(parsed, end)
+		next = stepPast(parsed, end, extglobOn)
 	)
 		end = next;
 	return end;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-const groupEnd = (parsed, segIdx) =>
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+const groupEnd = (parsed, segIdx, extglobOn) =>
 	parsed.segments[segIdx] === SCOPE_OPEN
 		? closingBracket(parsed, segIdx)
-		: closingCompound(parsed, segIdx);
+		: closingCompound(parsed, segIdx, extglobOn);
 
-/** @param {Parsed} parsed @param {number} end */
-function stepPast(parsed, end) {
+/** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
+function stepPast(parsed, end, extglobOn) {
 	const { segments, joins } = parsed;
 	const next = end + 1;
-	if (joins[next] === JOIN.AFTER_CLOSE) return closingCompound(parsed, next);
+	if (joins[next] === JOIN.AFTER_CLOSE)
+		return closingCompound(parsed, next, extglobOn);
 	if (segments[next] !== SCOPE_OPEN || joins[next] !== JOIN.NONE) return end;
 	const close = closingBracket(parsed, next);
-	if (!isFunctionParens(segments, next, close))
+	if (!isFunctionParens(segments, next, close, extglobOn))
 		return segments[end]?.trim() ? close : end;
 	let body = close + 1;
 	while (body < segments.length - 1 && !segments[body]?.trim()) body++;
-	return groupEnd(parsed, body);
+	return groupEnd(parsed, body, extglobOn);
 }
 
 /** @param {Parsed} parsed @param {number} openIdx */
@@ -3323,10 +3378,10 @@ function chainCommand({ segment }, spans) {
 	};
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-function closingCompound(parsed, segIdx) {
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+function closingCompound(parsed, segIdx, extglobOn) {
 	let end = segIdx;
-	for (const [from, to] of compoundSpans(parsed) ?? [])
+	for (const [from, to] of compoundSpans(parsed, extglobOn) ?? [])
 		if (from === segIdx && to > end) end = to;
 	return end;
 }
@@ -3334,7 +3389,7 @@ function closingCompound(parsed, segIdx) {
 /** @param {Parsed} parsed @param {number} segIdx */
 function isBraceGroupSure(parsed, segIdx) {
 	const { joins, segments } = parsed;
-	const groups = compoundSpans(parsed);
+	const groups = compoundSpans(parsed, EXTGLOB_OFF);
 	if (!groups) return false;
 	return groups.every(([from, to, opener]) => {
 		if (opener !== "{" || segIdx < from || segIdx > to) return true;

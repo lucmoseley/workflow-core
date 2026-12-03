@@ -587,6 +587,20 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		["for i in a b; do f@() done; git push $i; done &", ["a", "b"]],
+		["for i in a; do f@() { :; }; git push; done", ["a"]],
+	])(
+		"finds the loop around a command past a NAME@() group under either extglob reading: %s (#6424)",
+		(command, list) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", [{ name: "i", list }]]]);
+		},
+	);
+
+	it.each([
 		"coproc NAME { git push; }",
 		"coproc NAME while git push; do :; done",
 		"coproc NAME if git push; then :; fi",
@@ -4429,6 +4443,17 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test &) ",
 		]);
 	});
+
+	it("finds the group's `&` past a NAME@() group under either extglob reading (#6424)", () => {
+		for (const command of [
+			"for i in a b; do f@() done; git push $i; done &",
+			"{ sleep 1 & f@() }; git push; } &",
+			"while :; do f@() done; git push; done &",
+		])
+			expect(ampsOf(command, "git push"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
 });
 
 describe("a `function NAME { … }` body's braces pair (#6385)", () => {
@@ -4436,6 +4461,7 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 		["function f { x; }", 0, [1]],
 		["function f { x; } 2>&1; f", 0, [1]],
 		["function g { :; }; { a; } 2>&1", 2, [3]],
+		["{ f@() }; git push; } 2>&1 | cat", 5, [6]],
 	])(
 		"ends the group around %s's segment %i at its closer",
 		(command, segIdx, tails) => {
