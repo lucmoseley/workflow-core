@@ -633,6 +633,27 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
+	it("counts a glob whose directory holds an escaped blank (#6560)", () => {
+		writeUnder("sp ace", (n) => `part-${n}.txt`);
+		expect(run("cat sp\\ ace/part-*.txt").warning).toContain(
+			"`ls sp' 'ace/part-*.txt | wc -l`",
+		);
+	});
+
+	it.each([
+		["b", silent],
+		["a b", "`ls a' 'b* | wc -l`"],
+	])(
+		"reads cat a\\ b* as one glob word, against files named %s<n> (#6560)",
+		(prefix, verdict) => {
+			for (let n = 1; n <= WIDE_MATCHES + 1; n++)
+				fs.writeFileSync(path.join(repo, `${prefix}${n}`), "y");
+			const got = run("cat a\\ b*");
+			if (typeof verdict === "string") expect(got.warning).toContain(verdict);
+			else expect(got).toEqual(verdict);
+		},
+	);
+
 	it("matches a quoted star in a glob word only as itself", () => {
 		for (const d of ["*", "a", "b", "c"]) {
 			fs.mkdirSync(path.join(repo, d));

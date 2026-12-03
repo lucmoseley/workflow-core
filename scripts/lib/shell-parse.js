@@ -2195,10 +2195,11 @@ function expandMasked(raw, scope, mode = "strict") {
  */
 function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
-	if (isBareSpan(recorded))
-		return hasExpansion(recorded) || isProcessSubstitution(recorded)
-			? null
-			: recorded;
+	if (isBareSpan(recorded)) {
+		if (isProcessSubstitution(recorded)) return null;
+		const { text, known } = literal(recorded, []);
+		return known ? text : null;
+	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
 		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");

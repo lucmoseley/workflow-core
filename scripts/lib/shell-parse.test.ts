@@ -1729,9 +1729,22 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		);
 	});
 
+	it.each([
+		["cd /e\\'f; gh x", "gh=/e'f"],
+		["cd a\\ b; gh x", "gh=/start/a b"],
+		["cd a\\b; gh x", "gh=/start/ab"],
+		["env -C /e\\ f bash -c 'true\ngh y'", "gh=/e f"],
+		["x=`cd a\\ b; gh y`", "gh=/start/a b"],
+	])(
+		"reads an unquoted backslash as quoting the character after it, %s (#6560)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("reads a split script's lines past its ANSI-C quote as the quote they sit in (#6519)", () => {
 		expect(cwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toBe(
-			"gh=/b/\\x2fc",
+			"gh=/b/x2fc",
 		);
 	});
 
@@ -2856,7 +2869,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 describe("parseCommand — the escape shield's stand-ins (#5116)", () => {
 	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
 		const held = "\ue000 \\\ue000 \\\ue001 \\& \\; x";
-		expect(parseCommand(`${held}; y`).segments).toEqual([held, " y"]);
+		const parsed = parseCommand(`${held}; y`);
+		expect(parsed.segments.map((s) => asWritten(s, parsed.spans))).toEqual([
+			held,
+			" y",
+		]);
 	});
 });
 
@@ -2967,7 +2984,7 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
 		expect(parseCommand("echo \\$$(( a & b ))").segments).toEqual([
-			`echo \\$${sent}`,
+			`echo ${sent}${quotedWord(1)}`,
 		]);
 		expect(parseCommand("echo $$((a&b))").spans).toEqual([]);
 	});
@@ -3029,7 +3046,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 
 	it("splits at an operator after an escaped `$` or a `$$`, and inside an unclosed expansion", () => {
 		expect(parseCommand(`echo \\${braced("x;y")}`).segments).toEqual([
-			`echo \\${open("x")}`,
+			`echo ${sent}{x`,
 			"y}",
 		]);
 		expect(parseCommand(`echo $${braced("x;y")}`).segments).toEqual([
@@ -3044,7 +3061,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 
 	it("opens an expansion on the `$` after an escaped one", () => {
 		expect(parseCommand(`echo \\$${braced("x;y")}`).segments).toEqual([
-			`echo \\$${sent}`,
+			`echo ${sent}${quotedWord(1)}`,
 		]);
 	});
 
@@ -3076,7 +3093,10 @@ describe("parseCommand — an escaped operator stays in its word (#5113)", () =>
 		["echo \\<& gh y", ["echo \\<", " gh y"]],
 		["echo >&2 x", ["echo >&2 x"]],
 	])("splits %s at its unescaped operators alone", (command, segments) => {
-		expect(parseCommand(command).segments).toEqual(segments);
+		const parsed = parseCommand(command);
+		expect(parsed.segments.map((s) => asWritten(s, parsed.spans))).toEqual(
+			segments,
+		);
 	});
 
 	it("sets the conditional at the first unescaped ||", () => {
@@ -3599,7 +3619,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 
 	it("redirects an unescaped > in [ and test, as bash does, and keeps an escaped one a word", () => {
 		expect(redirs("[ a > b ]")).toBe("[[][a][]]\n  1 truncate b /start/b\n");
-		expect(redirs("test a \\> b")).toBe("[test][a][\\>][b]\n");
+		expect(redirs("test a \\> b")).toBe(`[test][a][${sent}][b]\n`);
 	});
 
 	it("keeps a compound's redirect as a bare one once its closer walks no command (#6350)", () => {
@@ -4321,9 +4341,9 @@ describe("logical lines (mantahostels#182)", () => {
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
 		expect(lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f")).toEqual(
 			[
-				`node x.js -x ${QUOTED}1${SENTINEL_BYTE}\\''s`,
+				`node x.js -x ${quotedWord(2)}${quotedWord(3)}'s`,
 				"git checkout -b evil",
-				`node x.js -x ${QUOTED}2${SENTINEL_BYTE}\\'${QUOTED}3${SENTINEL_BYTE} -- f`,
+				`node x.js -x ${quotedWord(4)}${quotedWord(5)}${quotedWord(6)} -- f`,
 			],
 		);
 	});
@@ -7516,9 +7536,9 @@ describe("a quoted backtick substitution (#6521)", () => {
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			"echo",
-			'git a \\"',
+			`git a ${quotedWord(1)}`,
 			" git push",
-			' \\"',
+			` ${quotedWord(2)}`,
 			`${SCOPE_MARK})`,
 			`echo ${QUOTED}0\x01`,
 			" git s",

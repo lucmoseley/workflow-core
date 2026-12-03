@@ -370,8 +370,9 @@ class Lexer {
 		const c = text.charAt(i);
 		this.openBacktickCommand()?.lex(c);
 		if (this.frames) this.span += c;
-		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(`\\${c}`);
-		else if (c !== "\n") this.out += `\\${c}`;
+		else if (c === "\n") return i + 1;
+		else if (this.inBackticks && "$`\\".includes(c)) this.out += `\\${c}`;
+		else this.out += this.recordSpan(`\\${c}`);
 		return i + 1;
 	}
 
