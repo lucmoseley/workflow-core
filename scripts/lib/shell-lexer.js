@@ -836,6 +836,10 @@ class Lexer {
 		return this.frames.endsWith("E");
 	}
 
+	isInDoubleQuote() {
+		return this.frames.endsWith("D");
+	}
+
 	isOutermostAnsiCQuote() {
 		return this.frames.startsWith("E");
 	}
