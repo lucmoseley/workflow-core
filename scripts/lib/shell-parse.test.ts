@@ -1716,6 +1716,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh="],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh=/start"],
+	])(
+		"makes the directory unknown past a function body only where an extglob-named group moves its end, leaving that reading's ends untrusted, %s (#6513)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -2109,6 +2119,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	const isDir = (p: string) => !p.startsWith("/missing");
 	const last = (command: string, from = "/start") =>
 		walkMap(command, (c) => c.cwds, { cwd: from, isDir }).at(-1);
+	const ghCwds = (command: string) =>
+		walkMap(command, (c) => ({ head: c.words[0], cwds: c.cwds }), {
+			cwd: "/start",
+			isDir,
+		}).find((r) => r.head === "gh")?.cwds;
 
 	it("keeps where a cd that may not have run or failed left it", () => {
 		expect(last("cd /missing; gh x")).toEqual(["/missing", "/start"]);
@@ -2195,6 +2210,27 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
+	it("is settled, with the directory also unknown, by a chain only one extglob reading ends outside a compound (#6513)", () => {
+		expect(last("cd /missing && f@() { true; f@() } && gh x")).toEqual([
+			"",
+			"/missing",
+			"/start",
+		]);
+	});
+
+	it("is not settled by a chain ending inside a compound under every extglob reading (#6513)", () => {
+		expect(last("cd /missing && { f@() { :; f@() }; true; } && gh x")).toEqual([
+			"/missing",
+		]);
+	});
+
+	it("doubts a cd as deep as the deepest extglob reading puts it (#6513)", () => {
+		expect(ghCwds("f@() { cd /missing && { true; gh x; }; f@() }")).toEqual([
+			"/missing",
+			"/start",
+		]);
+	});
+
 	it.each([
 		"cd /missing && { for i in 1; do true; done }; gh x; if true; then { true; }; fi",
 		"cd /missing && { { true; } }; gh x",
@@ -2202,18 +2238,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	])(
 		"pairs a } after a closing word and a { after a reserved one, %s (#5095)",
 		(command) => {
-			const runs = walkMap(
-				command,
-				(c) => ({ head: c.words[0], cwds: c.cwds }),
-				{
-					cwd: "/start",
-					isDir,
-				},
-			);
-			expect(runs.find((r) => r.head === "gh")?.cwds).toEqual([
-				"/missing",
-				"/start",
-			]);
+			expect(ghCwds(command)).toEqual(["/missing", "/start"]);
 		},
 	);
 
@@ -3013,6 +3038,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
 	});
+
+	it.each([
+		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
+		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
+	])(
+		"settles a -c string's chain only at a ; some extglob reading leaves outside every compound, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", ["", "/x", "/start"]],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", ["/start"]],
+	])(
+		"makes a -c string's directory unknown past a function body only where an extglob-named group moves its end, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
