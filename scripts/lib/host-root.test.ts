@@ -132,9 +132,11 @@ describe("the host seam", () => {
 		const costFrom = (
 			tree: string,
 			extra: Record<string, string> = {},
-			args = "",
+			host?: string,
 		) => {
 			const probe = path.join(dir, "probe.js");
+			const args =
+				host === undefined ? "" : `undefined, ${JSON.stringify({ host })}`;
 			fs.writeFileSync(
 				probe,
 				`process.stdout.write(require(${JSON.stringify(SEAM)}).worktreeRoot(${args}))`,
@@ -155,11 +157,7 @@ describe("the host seam", () => {
 		});
 
 		it("answers a declared linked worktree from its .git file, starting no git", () => {
-			const r = costFrom(
-				at.wt,
-				{},
-				`undefined, { host: ${JSON.stringify(at.wt)} }`,
-			);
+			const r = costFrom(at.wt, {}, at.wt);
 			expect(r.stdout).toBe(at.wt);
 			expect(r.children).toEqual([]);
 		});
@@ -183,6 +181,17 @@ describe("the host seam", () => {
 			expect(r.children).toEqual(["git rev-parse"]);
 		});
 
+		it("asks git where the host's .git file points at a repository whose config sets core.worktree", () => {
+			const host = path.join(dir, "pointer");
+			fs.mkdirSync(host);
+			const gitDir = path.join(at.shared, ".git");
+			fs.writeFileSync(path.join(host, ".git"), `gitdir: ${gitDir}\n`);
+			spawnSync("git", ["-C", at.shared, "config", "core.worktree", at.shared]);
+			const r = costFrom(host, {}, host);
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual(["git rev-parse", "git rev-parse"]);
+		});
+
 		it("asks git where the host's .git has a HEAD git rejects, so git walks on to the enclosing one", () => {
 			const dotGit = path.join(at.shared, "sub", ".git");
 			for (const entry of ["objects", "refs"])
@@ -191,7 +200,7 @@ describe("the host seam", () => {
 			fs.writeFileSync(path.join(dotGit, "config"), "");
 			const r = costFrom(path.join(at.shared, "sub"));
 			expect(r.stdout).toBe(at.shared);
-			expect(r.children).toContain("git rev-parse");
+			expect(r.children).toEqual(["git rev-parse", "git rev-parse"]);
 		});
 
 		it("asks git where the host's .git holds no repository, so git walks on to the enclosing one", () => {
@@ -199,7 +208,7 @@ describe("the host seam", () => {
 			fs.mkdirSync(path.join(sub, ".git"), { recursive: true });
 			const r = costFrom(sub);
 			expect(r.stdout).toBe(at.shared);
-			expect(r.children).toContain("git rev-parse");
+			expect(r.children).toEqual(["git rev-parse", "git rev-parse"]);
 		});
 	});
 

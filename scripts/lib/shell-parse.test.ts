@@ -1940,8 +1940,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`trap y EXIT <<E\n${braced(" f; ")}\nE`, "gh="],
 		[`trap y EXIT <<E\n${braced("| f; ")}\nE`, "gh="],
 		[`trap y EXIT <<'E'\n${braced(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\${braced(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\\\${braced(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n\\\\\\${braced(" f; ")}\nE`, "gh=/tmp"],
+		["trap y EXIT <<E\n$\\\\{ f; }\nE", "gh=/tmp"],
 	])(
-		"reads a funsub in a heredoc body only where its delimiter is unquoted, %s (#6477)",
+		"reads a funsub in a heredoc body only where its delimiter is unquoted and its $ unescaped, %s (#6477, #6511)",
 		(lead, placed) => {
 			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
 				placed,
@@ -2287,6 +2291,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; cat <<EOF\na[i]=1\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n((count > 0))\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n\\$((n+1))\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n$\\\\((n+1))\nEOF\nx",
 		`f() { cd /o; }; echo "${braced("@:$#")}"; x`,
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
@@ -4448,13 +4453,23 @@ describe("a held substitution inside backticks (#6507)", () => {
 	it("takes no bound from backticks that closed before it", () => {
 		expect(
 			walkWritten("x=`echo $(echo `; git reset $(echo `true`; echo --hard)"),
-		).toContain("git reset $(echo `true`; echo --hard)");
+		).toEqual([
+			"echo",
+			"echo $(echo ",
+			"true",
+			"echo `true`",
+			"echo --hard",
+			"git reset $(echo `true`; echo --hard)",
+		]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
-		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toContain(
+		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toEqual([
+			"git push",
+			"git tag a",
 			"echo $(git push ; git tag a",
-		);
+			"git tag b",
+		]);
 	});
 });
 
@@ -6336,8 +6351,20 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 describe("joining a command's places across substitutions (#6174)", () => {
 	it("joins a place of 300k typed characters without overflowing the stack", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
-		const first = { from: 0, to: 300_001, backtick: true, textAt: long };
-		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
+		const first = {
+			from: 0,
+			to: 300_001,
+			backtick: true,
+			textAt: long,
+			backtickClose: undefined,
+		};
+		const second = {
+			from: 300_003,
+			to: 300_004,
+			backtick: true,
+			textAt: [9],
+			backtickClose: undefined,
+		};
 		const joined = joinPlaces(
 			[first, second],
 			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
@@ -6345,6 +6372,44 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
 		expect(joined?.textAt.slice(-3)).toEqual([300_001, 300_002, 9]);
+	});
+
+	it("keeps the last member's backtick bound (#6507)", () => {
+		const first = {
+			from: 0,
+			to: 1,
+			backtick: false,
+			textAt: [0, 1],
+			backtickClose: undefined,
+		};
+		const second = {
+			from: 3,
+			to: 4,
+			backtick: false,
+			textAt: [3, 4],
+			backtickClose: 9,
+		};
+		const closed = joinPlaces(
+			[first, second],
+			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			"",
+		);
+		expect(closed?.backtickClose).toBe(9);
+		const text = "`a $(b; c` d";
+		const open = joinPlaces(
+			[
+				{
+					from: 1,
+					to: 4,
+					backtick: false,
+					textAt: [1, 2, 3],
+					backtickClose: 8,
+				},
+			],
+			{ head: 0, members: [0], openEnd: true, end: 0 },
+			text,
+		);
+		expect(open).toMatchObject({ to: 8, backtickClose: 8 });
 	});
 });
 

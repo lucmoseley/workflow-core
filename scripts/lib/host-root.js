@@ -61,6 +61,20 @@ const GIT_CONFIG_INJECTORS = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
 const isAnyEnvSet = (names) =>
 	names.some((name) => process.env[name] !== undefined);
 
+/**
+ * @param {string} dir
+ * @returns {string | null}
+ */
+function pointedGitDir(dir) {
+	const pointer = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(
+		fs.readFileSync(path.join(dir, ".git"), "utf8"),
+	)?.[1];
+	if (!pointer) return null;
+	return fs.realpathSync.native(
+		path.isAbsolute(pointer) ? pointer : `${dir}/${pointer}`,
+	);
+}
+
 // #6014
 /**
  * @param {string} dir
@@ -69,13 +83,8 @@ const isAnyEnvSet = (names) =>
 function readCheckoutFromFiles(dir) {
 	if (isAnyEnvSet(GIT_LOCATORS)) return null;
 	return orFallback(() => {
-		const pointer = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(
-			fs.readFileSync(path.join(dir, ".git"), "utf8"),
-		)?.[1];
-		if (!pointer) return null;
-		const gitDir = fs.realpathSync.native(
-			path.isAbsolute(pointer) ? pointer : `${dir}/${pointer}`,
-		);
+		const gitDir = pointedGitDir(dir);
+		if (!gitDir) return null;
 		const common = /^([^\r\n]+)[\r\n]*$/.exec(
 			fs.readFileSync(path.join(gitDir, "commondir"), "utf8"),
 		)?.[1];
@@ -90,21 +99,56 @@ function readCheckoutFromFiles(dir) {
 }
 
 /**
+ * @param {string} dir
+ * @returns {boolean}
+ */
+const hasGitFile = (dir) =>
+	orFallback(() => fs.statSync(path.join(dir, ".git")).isFile(), false);
+
+/** @param {string} gitDir */
+const isUnrelocated = (gitDir) =>
+	!/^[ \t]*worktree(config)?[ \t]*=/im.test(
+		fs.readFileSync(path.join(gitDir, "config"), "utf8"),
+	);
+
+/**
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function isSelfRootedGitFile(dir) {
+	const gitDir = pointedGitDir(dir);
+	if (!gitDir || !hasAcceptedHead(gitDir)) return false;
+	const common = orFallback(
+		() => fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim(),
+		"",
+	);
+	const commonDir = common ? path.resolve(gitDir, common) : gitDir;
+	return (
+		!fs.existsSync(path.join(gitDir, "config.worktree")) &&
+		isUnrelocated(commonDir)
+	);
+}
+
+/**
  * @param {string} gitDir
  * @returns {boolean}
  */
-function isPlainRepoDir(gitDir) {
-	const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8");
-	if (!/^(ref: refs\/|[0-9a-f]{40,64}\s*$)/.test(head)) return false;
+function isSelfRootedGitDir(gitDir) {
+	if (!hasAcceptedHead(gitDir)) return false;
 	if (
 		!["objects", "refs"].every((entry) =>
 			fs.statSync(path.join(gitDir, entry)).isDirectory(),
 		)
 	)
 		return false;
-	const config = fs.readFileSync(path.join(gitDir, "config"), "utf8");
-	return !/^[ \t]*worktree(config)?[ \t]*=/im.test(config);
+	return isUnrelocated(gitDir);
 }
+
+/** @param {string} gitDir */
+const hasAcceptedHead = (gitDir) =>
+	/^(ref: refs\/|[0-9a-f]{40,64}\s*$)/.test(
+		fs.readFileSync(path.join(gitDir, "HEAD"), "utf8"),
+	);
 
 // #6515
 /**
@@ -116,10 +160,13 @@ function isOwnGitRoot(cwd, host) {
 	if (deref(cwd) !== host) return false;
 	if (isAnyEnvSet(GIT_LOCATORS) || isAnyEnvSet(GIT_CONFIG_INJECTORS))
 		return false;
-	return orFallback(() => {
-		const dotGit = path.join(host, ".git");
-		return fs.statSync(dotGit).isFile() || isPlainRepoDir(dotGit);
-	}, false);
+	return orFallback(
+		() =>
+			hasGitFile(host)
+				? isSelfRootedGitFile(host)
+				: isSelfRootedGitDir(path.join(host, ".git")),
+		false,
+	);
 }
 
 /**
@@ -162,10 +209,7 @@ function adoptHostRoot() {
  */
 function declaredHost(dir, timeoutMs, onTimeout) {
 	if (declaredMemo.key === dir) return declaredMemo.value;
-	const linked = orFallback(
-		() => fs.statSync(path.join(dir, ".git")).isFile(),
-		false,
-	);
+	const linked = hasGitFile(dir);
 	let value = dir;
 	if (linked) {
 		try {
