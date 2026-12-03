@@ -19,7 +19,7 @@ const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */
 const CLI = {
-	usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name> | launch-dir [--no-build] [--into <worktree>] <prompt> | warm | attach [<worktree>] | relink | land | reap | reopen <job-id>`,
+	usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name> | launch-dir [--no-build] [--into <worktree>] <prompt> | warm | attach [<worktree>] | relink | land [--review <main-sha> <guard>…] | reap | reopen <job-id>`,
 	commands: {
 		cut: {
 			usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name>`,
@@ -41,7 +41,9 @@ const CLI = {
 			usage: `usage: node ${scriptPath("session-checkout.js")} relink`,
 		},
 		land: {
-			usage: `usage: node ${scriptPath("session-checkout.js")} land`,
+			usage: `usage: node ${scriptPath("session-checkout.js")} land [--review <main-sha> <guard>…]`,
+			max: Number.POSITIVE_INFINITY,
+			flags: { "--review": "value" },
 		},
 		reap: {
 			usage: `usage: node ${scriptPath("session-checkout.js")} reap`,
@@ -123,7 +125,7 @@ const WARMED = {
 	building: ", which another process is building",
 };
 
-/** @type {Record<string, (named: string | undefined, flags: Record<string, string | true>) => number | void>} */
+/** @type {Record<string, (named: string | undefined, flags: Record<string, string | true>, positionals: string[]) => number | void>} */
 const RUN = {
 	cut: (named) => {
 		if (named === undefined) throw new Error("cut names no session");
@@ -167,17 +169,30 @@ const RUN = {
 				`session checkout: ${made.dir}'s lockfile changed, so it now uses ${made.store}\n`,
 			);
 	},
-	land: () => {
-		const made = land(process.cwd());
+	land: (_named, flags, guards) => {
+		const at = flags["--review"];
+		if ((typeof at === "string") !== guards.length > 0) {
+			writeFd(
+				2,
+				`land takes guards only with --review <main-sha>, and --review needs at least one guard\n\n${CLI.commands?.land?.usage}\n`,
+			);
+			return 2;
+		}
+		const review = typeof at === "string" ? { at, guards } : null;
+		const made = land(process.cwd(), review);
+		const mergedIn = review
+			? `, ${review.at} merged in first with ${guards.length} row(s) re-anchored`
+			: `, ${VERIFIED_REF} merged in first`;
 		writeFd(
 			2,
 			made.pushed
-				? `session checkout: pushed ${made.head} to ${made.queue}${made.merged ? `, ${VERIFIED_REF} merged in first` : ""}\n${made.lander}\nIt has not landed: the queue lander moves main to it once the full suite passes. ${renderLandHandOff(process.env)}\n`
+				? `session checkout: pushed ${made.head} to ${made.queue}${made.merged ? mergedIn : ""}\n${made.lander}\nIt has not landed: the queue lander moves main to it once the full suite passes. ${renderLandHandOff(process.env)}\n`
 				: `session checkout: nothing to land — every commit of ${made.dir}'s HEAD is on ${VERIFIED_REF} or ${REMOTE}/${made.queue} already\n`,
 		);
 		const { buildCoverageWarning } = require("./lib/push-coverage.js");
 		const warning = made.coverage && buildCoverageWarning(made.coverage);
 		if (warning) writeFd(2, `session checkout: ${warning}\n`);
+		return 0;
 	},
 	reap: () => {
 		const r = reap(process.cwd());
@@ -225,7 +240,9 @@ function main(argv = process.argv.slice(2)) {
 		const command = RUN[String(parsed.command)];
 		if (command === undefined)
 			throw new Error(`no run for command ${parsed.command}`);
-		return command(parsed.positionals[0], parsed.flags) ?? 0;
+		return (
+			command(parsed.positionals[0], parsed.flags, parsed.positionals) ?? 0
+		);
 	} catch (err) {
 		const why = caught(err).message.trim();
 		writeFd(

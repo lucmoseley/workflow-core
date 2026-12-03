@@ -175,9 +175,30 @@ const liveLaunchHold = (hold, now) =>
 const isLaunchBarred = ({ paused, launchHold }, now) =>
 	paused !== undefined || liveLaunchHold(launchHold, now) !== undefined;
 
+/**
+ * @param {{stopRequested?: boolean, paused?: Pause,
+ *   launchHold?: LaunchHold}|null} control
+ * @param {number} now
+ * @returns {string|null}
+ */
+function buildControlBarText(control, now) {
+	if (control === null) return "the loop's control file is unreadable";
+	if (isStopRequested(control)) return "a stop was requested";
+	if (control.paused) return buildPauseText(control.paused);
+	const hold = liveLaunchHold(control.launchHold, now);
+	return hold ? buildLaunchHoldText(hold) : null;
+}
+
+/** @param {string|null|undefined} holder */
+const isSessionHolder = (holder) =>
+	typeof holder === "string" && UUID.test(holder);
+
+/** @param {{stopRequested?: boolean}|null} control */
+const isStopRequested = (control) => control?.stopRequested !== false;
+
 /** @param {string|null} holder */
 const buildHolderName = (holder) =>
-	holder === null || UUID.test(holder) ? PICK_NEXT_HOLDER : holder;
+	holder === null || isSessionHolder(holder) ? PICK_NEXT_HOLDER : holder;
 
 /** @param {LaunchHold} hold */
 const buildLaunchHoldIdle = ({ holder, until }) =>
@@ -1202,7 +1223,10 @@ module.exports = {
 	NO_FREE_SLOT,
 	NO_PLAN_ROOM,
 	PAUSED,
+	buildControlBarText,
 	buildLaunchHoldText,
+	isSessionHolder,
+	isStopRequested,
 	liveLaunchHold,
 	isLaunchBarred,
 	RESUME_DUE_WAIT,
