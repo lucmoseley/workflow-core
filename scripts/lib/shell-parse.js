@@ -597,12 +597,11 @@ function withScratchSpans(spans, read) {
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
 	const lx = new Lexer(spans);
-	const { commandLines, lineIds, heredocLines, bodies } = withScratchSpans(
-		spans,
-		() => parseCommandLines(subject, lx),
+	const { commandLines, heredocLines, bodies } = withScratchSpans(spans, () =>
+		parseCommandLines(subject, lx),
 	);
 	const masked = trimEndRun(
-		joinLogicalLines(commandLines, lineIds, lx, spans).join("\n"),
+		joinLogicalLines(commandLines, lx, spans).join("\n"),
 		"\n",
 	);
 	return { masked, heredocLines, bodies };
@@ -929,19 +928,12 @@ function scanSubstitution(span, i) {
  * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
  */
 
-/**
- * @typedef {{ text: string, idx: number }} FedLine
- * @typedef {{ from: import("./shell-lexer.js").LexState, relexes: number, kept: number, lines: [FedLine, ...FedLine[]], out: string }} Replay
- */
-
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
 function parseCommandLines(subject, lx) {
 	/** @type {Map<number, number>} */
 	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
-	/** @type {number[]} */
-	const lineIds = [];
 	/** @type {HeredocBody[]} */
 	const bodies = [];
 	/** @type {Heredoc[]} */
@@ -983,65 +975,27 @@ function parseCommandLines(subject, lx) {
 		open = rest ? [] : open.slice(1);
 		return rest || null;
 	};
-	/** @type {Replay | null} */
-	let replay = null;
-	/** @param {string} rest @param {number} idx */
-	const lexLine = (rest, idx) => {
-		const fed = { text: rest, idx };
-		if (replay) replay.lines.push(fed);
-		else
-			replay = {
-				from: lx.save(),
-				relexes: lx.subshellOpeners.size,
-				kept: commandLines.length,
-				lines: [fed],
-				out: "",
-			};
+	subject.split("\n").forEach((raw, idx) => {
+		const rest = pastHeredoc(raw, idx);
+		if (rest === null) return;
 		const line = held + rest;
 		held = "";
-		lx.lineId = idx;
+		if (!lx.arith) lx.out = "";
 		if (isLineContinued(lx, line)) {
 			held = line.slice(0, -1);
 			return;
 		}
 		lx.lex("\n");
-		if (
-			lx.subshellOpeners.size > replay.relexes &&
-			commandLines.length > replay.kept
-		)
-			return rereadAsSubshells(replay);
 		commandLines.push(line);
-		lineIds.push(idx);
-		replay.out += lx.out;
 		if (lx.arith) return;
-		lx.out = replay.out;
-		replay = null;
 		trackNesting(nests, lx.out);
 		const opened = openHeredocs(lx, inSubstitution(nests));
 		bodies.push(...opened.slots);
 		open = opened.open;
-	};
-	/** @param {string} raw @param {number} idx */
-	const feedLine = (raw, idx) => {
-		const rest = pastHeredoc(raw, idx);
-		if (rest !== null) lexLine(rest, idx);
-	};
-	/** @param {Replay} rewound */
-	const rereadAsSubshells = ({ from, kept, lines: [first, ...after] }) => {
-		lx.load(from);
-		commandLines.length = kept;
-		lineIds.length = kept;
-		replay = null;
-		lexLine(first.text, first.idx);
-		for (const { text, idx } of after) feedLine(text, idx);
-	};
-	subject.split("\n").forEach(feedLine);
-	if (held) {
-		commandLines.push(held);
-		lineIds.push(lx.lineId);
-	}
+	});
+	if (held) commandLines.push(held);
 	open.forEach(closeBody);
-	return { commandLines, lineIds, heredocLines, bodies };
+	return { commandLines, heredocLines, bodies };
 }
 
 /** @param {Heredoc} heredoc @param {string} line */
@@ -1123,7 +1077,6 @@ function stepNesting(nests, c, afterDollar) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function isLineContinued(lx, line) {
 	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
-	lx.out = "";
 	lx.lex(line);
 	if (!lx.escaped || lx.frames.endsWith("E")) return false;
 	if (saved) lx.load(saved);
@@ -1211,48 +1164,38 @@ function backticksFrom(text, from) {
 
 /**
  * @param {string[]} commandLines
- * @param {number[]} lineIds
  * @param {InstanceType<typeof Lexer>} lx
  * @param {string[]} spans
  */
-function joinLogicalLines(commandLines, lineIds, lx, spans) {
+function joinLogicalLines(commandLines, lx, spans) {
 	/** @type {string[]} */
 	const kept = [];
-	/** @type {{ line: string, id: number }[]} */
+	/** @type {string[]} */
 	let pending = [];
 	const keepPerLine = () => {
-		for (const { line, id } of pending) {
-			lx.lineId = id;
-			kept.push(maskText(lx, line));
-		}
+		for (const line of pending) kept.push(maskText(lx, line));
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
 	lx.reset();
-	const numbered = commandLines.map((line, n) => ({
-		line,
-		id: lineIds[n] ?? 0,
-	}));
-	for (const next of numbered) {
-		const { line } = next;
+	for (const line of commandLines) {
 		if (pending.length > 0) {
 			lx.lex("\n");
 			const verdict = verdictOf(line);
 			if (verdict === "split") {
-				pending.push(next);
+				pending.push(line);
 				keepPerLine();
 				continue;
 			}
 			if (verdict === "checkLift") liftOwed = true;
 		}
-		pending.push(next);
-		lx.lineId = next.id;
+		pending.push(line);
 		lx.lex(line);
 		if (lx.open()) continue;
-		const lines = pending.map((p) => p.line);
-		if (liftOwed && !isEveryGuardedWalked(lx.out, lines, spans)) keepPerLine();
+		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
+			keepPerLine();
 		else {
 			kept.push(lx.out);
 			pending = [];
