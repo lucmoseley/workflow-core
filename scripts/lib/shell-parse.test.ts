@@ -4334,6 +4334,50 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		},
 	);
 
+	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
+		expect(
+			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s').segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			"cat <<EOF",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
+	it("reads each of a line's heredocs in a quoted backtick substitution as body (#6521)", () => {
+		expect(
+			parseCommand('x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s')
+				.segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			"cat <<A <<B",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
+	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
+		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
+			`${SCOPE_MARK}(`,
+			`git log ${QUOTED}1\x01`,
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
 	it("walks a quoted $(…) heredoc's body in its scope and a later body in its own (#6478)", () => {
 		expect(
 			parseCommand(
@@ -5997,11 +6041,17 @@ describe("a double-quoted span's substitutions run as commands of their own", ()
 		expect(parseCommand('echo "$("$G" status)"').segments).toHaveLength(4);
 	});
 
-	it("lifts a backtick pair, and nothing from one left open (#3375)", () => {
+	it("lifts a backtick pair, and reads one left open as an open $( (#3375, #6521)", () => {
 		expect(walkedRuns('echo "`pwd`"')).toEqual(["pwd", `echo ${QUOTED}0\x01`]);
-		expect(parseCommand('echo "a`b"').segments).toEqual([
-			`echo ${QUOTED}0\x01`,
+		expect(parseCommand('echo "a`b"; git push').segments).toEqual([
+			'echo "a$',
+			`${SCOPE_MARK}(`,
+			'b"',
+			" git push",
 		]);
+		expect(walkedRuns('echo "a`b"; git push')).toEqual(
+			walkedRuns('echo "a$(b"; git push'),
+		);
 	});
 
 	it("lifts no command out of a quoted $((…)) (#3375)", () => {
