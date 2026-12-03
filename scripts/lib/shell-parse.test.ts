@@ -1132,6 +1132,67 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"if true; then cd() { :; }; fi & cd /tmp",
+		"while false; do cd() { :; }; done | cat; cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"if true; then cd() { :; }; fi && cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; g; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; g; cd /tmp",
+		"for i in 1 2; do g; g() { f; }; done; f() { cd() { :; }; }; cd /tmp",
+		"for i in 1 2; do $x; h() { cd() { :; }; }; done; cd /tmp",
+		"f() { cd() { :; }; }; compgen -F f x; cd /tmp",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
+		"{ f() { :; }; cd /tmp; gh x; } | cat",
+	])(
+		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; if true; then f; cd /tmp; gh x; fi | cat",
+		"if true; then cd() { :; }; cd /tmp; gh x; fi | cat",
+		"while true; do cd() { :; }; cd /tmp; gh x; done | cat",
+		"g() { if :; then cd() { :; }; cd /tmp; gh x; fi & }; g",
+		"{ cd() { :; }; cd /tmp; gh x; } | cat",
+		"for i in 1 2; do cd /tmp; gh x; cd() { :; }; done",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi | cat",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi & wait",
+		"g() { cd /tmp; gh x; }; { cd() { :; }; g; } | cat",
+		"{ function cd { :; }; cd /tmp; gh x; } | cat",
+		"until false; do cd /tmp; gh x; cd() { :; }; done",
+		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
+		"function cd { { :; } | cat; }; cd /tmp; gh x",
+		"function cd { while :; do :; done & }; cd /tmp; gh x",
+		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
