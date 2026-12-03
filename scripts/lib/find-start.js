@@ -8,6 +8,8 @@ const {
 const { findStarts, literal } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
 
+/** @typedef {import("./guard-verdict.js").Echoed} Echoed */
+
 const REFUSAL = `Refused: \`@CMD@\` starts at \`/\`. A find over the whole disk under WSL2 ran to the 2-minute timeout in about half of 114 measured calls, and neither \`-maxdepth\` nor \`-xdev\` saved it (#1006). Cheapest route first:
 
 1. This plugin's own files: @ROOT@ — its scripts/ and docs/agents/ are there.
@@ -29,13 +31,12 @@ const REFUSAL = `Refused: \`@CMD@\` starts at \`/\`. A find over the whole disk 
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	/** @type {string | null} */
+	/** @type {Echoed | null} */
 	let refused = null;
 	walkCommands(
 		parsed,
 		(cmd) => {
-			if (refused === null && startsAtRoot(cmd, parsed.spans))
-				refused = cmd.segment;
+			if (refused === null && startsAtRoot(cmd, parsed.spans)) refused = cmd;
 		},
 		ctx,
 	);
@@ -45,10 +46,10 @@ function decide(command, ctx) {
 		ctx.log("the plugin root did not resolve — a find at / was allowed");
 		return null;
 	}
-	const shown = trimEndRun(/** @type {string} */ (refused), BASH_SPACE);
+	const { segment, spans } = /** @type {Echoed} */ (refused);
 	return {
 		deny: spliceCmd(
-			shown,
+			{ segment: trimEndRun(segment, BASH_SPACE), spans },
 			REFUSAL.replace("@ROOT@", () => root),
 		),
 	};

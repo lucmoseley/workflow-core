@@ -590,7 +590,7 @@ function denySecondNext(st, sub, what, segment) {
 	return {
 		deny: denyText(
 			st.ctx,
-			segment,
+			{ segment, spans: st.spans },
 			`A \`next ${sub}\`${what} is already running, so this would be a second: @CMD@\n\n${buildRule(st.ctx)}`,
 		),
 	};
@@ -625,7 +625,7 @@ function watchLimbOf(st, segment) {
 	const opener =
 		st.watcherSegment === segment
 			? "This opens a WATCHER"
-			: `Another segment of this command opens a WATCHER (\`${unmask(st.watcherSegment)}\`)`;
+			: `Another segment of this command opens a WATCHER (\`${unmask(st.watcherSegment, st.spans)}\`)`;
 	return `${opener}, which runs the whole suite now AND holds a full rung for as long as it stays open — it re-runs on any file save, and \`ps\` cannot tell an idle watcher from a running one, so it is counted the whole time. Close it (\`q\` in its terminal) when you stop iterating.`;
 }
 
@@ -772,8 +772,8 @@ function judgedOf(st, at, s, readMb) {
 			? "since this run is already narrowed as far as it goes"
 			: "or narrow the run",
 		tail: watchLimb
-			? `. ${watchLimb} The command: ${unmask(segment)}`
-			: `: ${unmask(segment)}`,
+			? `. ${watchLimb} The command: ${unmask(segment, st.spans)}`
+			: `: ${unmask(segment, st.spans)}`,
 		watchLimb,
 		waitLever: waitLeverOf(running),
 		refusable: test && !queued,
@@ -976,7 +976,10 @@ function judgeRun(st, cmd, { words, scriptWords }) {
 		(s.countOnly ? undefined : (memoryVerdict(st, j) ?? windowsVerdict(st, j)));
 	if (verdict !== undefined) return verdict;
 	return st.watcherSegment === cmd.segment
-		? buildWarnVerdict(st, `${j.watchLimb} The command: ${unmask(cmd.segment)}`)
+		? buildWarnVerdict(
+				st,
+				`${j.watchLimb} The command: ${unmask(cmd.segment, st.spans)}`,
+			)
 		: undefined;
 }
 

@@ -105,29 +105,40 @@ const seesEvil = (command: string) =>
 
 describe("unmask", () => {
 	it("puts a readable placeholder where a quoted span was", () => {
-		expect(unmask(`git checkout ${QUOTED}`)).toBe('git checkout "…"');
+		expect(unmask(`git checkout ${QUOTED}`, [])).toBe('git checkout "…"');
 	});
 
 	it("replaces every span, not just the first", () => {
-		expect(unmask(`a ${QUOTED} b ${QUOTED}`)).toBe('a "…" b "…"');
+		expect(unmask(`a ${QUOTED} b ${QUOTED}`, [])).toBe('a "…" b "…"');
 	});
 
 	it("drops the leading whitespace the segment flattening leaves", () => {
-		expect(unmask("   git status")).toBe("git status");
+		expect(unmask("   git status", [])).toBe("git status");
 	});
 
 	it("leaves a segment with no quoted span alone", () => {
-		expect(unmask("git status")).toBe("git status");
+		expect(unmask("git status", [])).toBe("git status");
 	});
 
 	it("eats the index the masker glues on, so no sentinel byte reaches a human (mantahostels#183)", () => {
-		const out = unmask(`cd ${QUOTED}12\x01 && git commit`);
+		const out = unmask(`cd ${QUOTED}12\x01 && git commit`, []);
 		expect(out).toBe('cd "…" && git commit');
 		expect(out.includes("\u0001")).toBe(false);
 	});
 
 	it("emits no trailing newline of its own", () => {
-		expect(unmask("x")).toBe("x");
+		expect(unmask("x", [])).toBe("x");
+	});
+
+	it("shows a held substitution as one, and a quoted span beside it as a quoted string (#6496)", () => {
+		expect(
+			unmask(`a${QUOTED}0\x01b ${QUOTED}1\x01 ${QUOTED}2\x01 ${QUOTED}3\x01`, [
+				"$(true)",
+				"`date`",
+				'"x y',
+				"$((1+2))",
+			]),
+		).toBe('a$(…)b `…` "…" $((1+2))');
 	});
 });
 

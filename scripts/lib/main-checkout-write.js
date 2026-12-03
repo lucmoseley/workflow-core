@@ -126,6 +126,7 @@ class GitUnanswered extends Error {}
 /**
  * @typedef {import("./core-contract.js").CoreContext} CoreContext
  * @typedef {import("./guard-entry.js").Decision} Decision
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./kit-context.js").KitContext["statKind"]} StatKindOf
  */
 
@@ -208,8 +209,8 @@ function runDir(words, cwd, ctx) {
 }
 
 /**
- * @typedef {{ kind: "rel", rel: string } | { kind: "git", git: string }
- *   | { kind: "interp", interp: string, dir: string }} Write
+ * @typedef {{ kind: "rel", rel: string } | { kind: "git", git: Echoed }
+ *   | { kind: "interp", interp: Echoed, dir: string }} Write
  */
 
 /**
@@ -235,20 +236,21 @@ function findWrite(subject, ctx) {
 			}
 			if (found) return;
 			const dir = interpreterDir(cmd, parsed.spans, ctx);
-			if (dir !== null) found = { kind: "interp", interp: cmd.segment, dir };
+			if (dir !== null) found = { kind: "interp", interp: cmd, dir };
 		},
 		{ ...ctx, bareRedirects: true },
 	);
 	if (found) return found;
 	walkGit(
 		parsed,
-		({ segment, sub, args, tree }) => {
+		(call) => {
+			const { sub, args, tree } = call;
 			if (
 				!found &&
 				!READ_ONLY[sub]?.(args) &&
 				!RESTORES[sub]?.(args, tree, ctx.statKind)
 			)
-				found = { kind: "git", git: segment };
+				found = { kind: "git", git: call };
 		},
 		ctx,
 		{ subs: WRITERS, noun: "main-checkout write", scope: "shared" },
@@ -257,7 +259,7 @@ function findWrite(subject, ctx) {
 }
 
 /**
- * @typedef {{ what: string, cmd: (subject: string) => string,
+ * @typedef {{ what: string, cmd: (subject: string) => Echoed,
  *   inOwn: (own: string) => string, back: (root: string) => string }} Refusal
  */
 
@@ -269,7 +271,7 @@ function findWrite(subject, ctx) {
 const REFUSALS = {
 	rel: (w) => ({
 		what: `This writes ${w.rel} in the main checkout`,
-		cmd: (subject) => subject,
+		cmd: (subject) => ({ segment: subject, spans: [] }),
 		inOwn: (own) => `make the edit there, at ${path.join(own, w.rel)}.`,
 		back: (root) =>
 			`, and a tracked file already dirtied there goes back to HEAD with \`git -C ${root} restore --source=HEAD --staged --worktree -- ${w.rel}\``,
