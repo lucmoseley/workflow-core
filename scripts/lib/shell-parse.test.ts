@@ -3827,6 +3827,60 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		},
 	);
 
+	it("walks a quoted $(…) heredoc's body in its scope and a later body in its own (#6478)", () => {
+		expect(
+			parseCommand(
+				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<B\n$(git b)\nB\ngit status',
+			).segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			"cat <<EOF",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			" cat <<B",
+			"git status",
+		]);
+	});
+
+	it.each([
+		["a quoted delimiter's", "<<'EOF'", "git push\n$(git a)", ["cat"]],
+		["an unquoted delimiter's", "<<EOF", "git push $(git a)", ["git a", "cat"]],
+	])(
+		"reads %s body lines in a quoted $(…) as data, past their substitutions (#6478)",
+		(_label, opener, body, inner) => {
+			expect(
+				walkedRuns(`x="$(cat ${opener}\n${body}\nEOF\n)"; git status`),
+			).toEqual([...inner, "git status"]);
+		},
+	);
+
+	it("gives no body to an opener the line reader read inside a quote (#6478)", () => {
+		const parsed = parseCommand(
+			'echo "a <<EOF\ngit push\n"; cat <<B\n$(git b)\nB\ngit status',
+		);
+		const at = parsed.segments.indexOf("git b");
+		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			" cat <<B",
+		]);
+	});
+
+	it("walks a body whose opener a line kept on its own hides in a quote (#6478)", () => {
+		expect(
+			walkedRuns(
+				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
+			),
+		).toContain("git z");
+	});
+
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
 		expect(
 			walkedRuns("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
