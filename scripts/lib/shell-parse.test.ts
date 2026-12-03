@@ -1060,6 +1060,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
 		"f() { cd() { :; }; }; pushd /a; cd /tmp",
 		"f() { cd() { :; }; }; f & cd /tmp",
+		"f() { ( cd() { :; } ); }; f; cd /tmp",
+		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1091,6 +1093,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
+		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
+		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
+		"pushd() { cd() { :; }; }; pushd /a; cd /tmp",
 		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
 		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",

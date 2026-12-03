@@ -2853,7 +2853,7 @@ function shellDefinitions(parsed) {
 		bodyDefs: new Map(),
 		liveNames: new Set(),
 		inBody,
-		firstPossibleRun: firstPossibleRun(parsed, inBody),
+		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
 		if (isSurelyApart(parsed, def.end)) return;
@@ -2869,18 +2869,37 @@ function shellDefinitions(parsed) {
 	return out;
 }
 
-/** @param {Parsed} parsed @param {boolean[]} inBody */
-function firstPossibleRun(parsed, inBody) {
+/** @param {Definition[]} defs */
+const topLevelNames = (defs) =>
+	new Set(
+		defs
+			.filter((def) => !defs.some((o) => o.at < def.at && def.at <= o.end))
+			.map(({ name }) => name),
+	);
+
+/**
+ * @param {Parsed} parsed
+ * @param {boolean[]} inBody
+ * @param {ReadonlySet<string>} topNames
+ */
+function firstPossibleRun(parsed, inBody, topNames) {
 	const names = definedNames(parsed);
 	const at = parsed.segments.findIndex(
 		(segment, i) =>
-			!names[i] && !inBody[i] && isPossibleRunSegment(parsed, segment, i),
+			!names[i] &&
+			!inBody[i] &&
+			isPossibleRunSegment(parsed, segment, i, topNames),
 	);
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
-/** @param {Parsed} parsed @param {string} segment @param {number} i */
-function isPossibleRunSegment(parsed, segment, i) {
+/**
+ * @param {Parsed} parsed
+ * @param {string} segment
+ * @param {number} i
+ * @param {ReadonlySet<string>} topNames
+ */
+function isPossibleRunSegment(parsed, segment, i, topNames) {
 	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
 	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
 		return true;
@@ -2890,9 +2909,11 @@ function isPossibleRunSegment(parsed, segment, i) {
 	return (
 		cw.ran &&
 		!isSurelyApart(parsed, i) &&
-		!isPlainMove(cw.words.slice(cw.wi), parsed.spans)
+		!isPlainMove(cw.words.slice(cw.wi), parsed.spans, topNames)
 	);
 }
+
+const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
 
 /**
  * @param {Parsed} parsed
@@ -2904,7 +2925,8 @@ function isInSubshell(parsed, owner, at) {
 	const caseWords = caseWordMarks(parsed);
 	return segments.some((segment, i) => {
 		if (i <= owner.at || i >= at || segment !== SCOPE_OPEN) return false;
-		if (caseWords[i] || segments[i - 1]?.trim() !== "") return false;
+		if (caseWords[i] || !COMMAND_START.test((segments[i - 1] ?? "").trimEnd()))
+			return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});
@@ -2940,13 +2962,21 @@ function withDefinitions(functions, parsed, segIdx) {
 	return reached.size > functions.size ? reached : functions;
 }
 
-/** @param {string[]} words @param {string[]} spans */
-function isPlainMove(words, spans) {
+const BUILTIN_RUNNERS = new Set(["builtin", "command"]);
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @param {ReadonlySet<string>} topNames
+ */
+function isPlainMove(words, spans, topNames) {
 	const literals = words.map((word) => literal(word, spans));
 	const [head, arg] = literals;
+	const runs = BUILTIN_RUNNERS.has(head?.text ?? "") ? [head, arg] : [head];
 	return (
 		head !== undefined &&
 		movesCwd(head.text, arg?.text) &&
+		!runs.some((word) => word !== undefined && topNames.has(word.text)) &&
 		literals.every(({ known }) => known) &&
 		!words.some(isGlobPattern)
 	);
