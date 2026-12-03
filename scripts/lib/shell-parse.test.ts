@@ -70,10 +70,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const walkedRuns = (command: string) =>
+	walkMap(command, (c) => c.words.join(" "));
+
 const substitutionRuns = (command: string) =>
-	walkMap(command, (c) => c.words.join(" ")).filter(
-		(run) => !run.startsWith(`echo ${QUOTED}`),
-	);
+	walkedRuns(command).filter((run) => !run.startsWith(`echo ${QUOTED}`));
 
 const bracket = (words: string[]) =>
 	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
@@ -378,7 +379,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a closer word off reserved position as a word: %s (#6350)",
 		(command, runs) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+			expect(walkedRuns(command)).toEqual(runs);
 		},
 	);
 
@@ -393,7 +394,7 @@ describe("walkCommands", () => {
 	])(
 		"walks no for, select or case header as a command: %s (#6360)",
 		(command, runs) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+			expect(walkedRuns(command)).toEqual(runs);
 		},
 	);
 
@@ -466,7 +467,7 @@ describe("walkCommands", () => {
 		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
 		["echo esac", ["echo esac"]],
 	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
-		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		expect(walkedRuns(command)).toEqual(runs);
 	});
 
 	it.each([
@@ -551,7 +552,7 @@ describe("walkCommands", () => {
 	])(
 		"still walks an arm past a parenthesis no case pattern opened: %s (#6378)",
 		(command, run) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toContain(run);
+			expect(walkedRuns(command)).toContain(run);
 		},
 	);
 
@@ -563,7 +564,7 @@ describe("walkCommands", () => {
 	])(
 		"reads an esac with a redirect glued on as esac: %s (#6406)",
 		(command) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+			expect(walkedRuns(command)).toContain("git push");
 		},
 	);
 
@@ -638,7 +639,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a named coprocess's body, not its name, as the command: %s (#6341)",
 		(command) => {
-			expect(walkMap(command, (c) => c.words.join(" "))[0]).toBe("git push");
+			expect(walkedRuns(command)[0]).toBe("git push");
 		},
 	);
 
@@ -657,7 +658,7 @@ describe("walkCommands", () => {
 	it.each(["coproc N (git push)", "coproc N(git push)"])(
 		"reads a named coprocess's subshell body, not its name, as the command: %s (#6343)",
 		(command) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(["git push"]);
+			expect(walkedRuns(command)).toEqual(["git push"]);
 		},
 	);
 
@@ -692,7 +693,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a `#` in backticks as bash does, a comment only to the closing backtick: %s (#6351)",
 		(command, commands) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+			expect(walkedRuns(command)).toEqual(commands);
 		},
 	);
 
@@ -702,7 +703,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a backticked comment at an escaped backtick or newline, over-reading where bash reads on: %s (#6351)",
 		(command, commands) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+			expect(walkedRuns(command)).toEqual(commands);
 		},
 	);
 
@@ -720,11 +721,8 @@ describe("walkCommands", () => {
 	);
 
 	it("reads a `((` hard against a word outside a coprocess as nested parentheses (#6344)", () => {
-		expect(walkMap("f((1))", (c) => c.words.join(" "))).toEqual(["f", "1"]);
-		expect(walkMap("xcoproc N((1))", (c) => c.words.join(" "))).toEqual([
-			"xcoproc N",
-			"1",
-		]);
+		expect(walkedRuns("f((1))")).toEqual(["f", "1"]);
+		expect(walkedRuns("xcoproc N((1))")).toEqual(["xcoproc N", "1"]);
 	});
 
 	it.each([
@@ -770,9 +768,7 @@ describe("walkCommands", () => {
 	);
 
 	it("reads an unnamed coprocess's first word as its command (#6341)", () => {
-		expect(walkMap("coproc git push", (c) => c.words.join(" "))).toEqual([
-			"git push",
-		]);
+		expect(walkedRuns("coproc git push")).toEqual(["git push"]);
 	});
 
 	it("runs nothing for an exec with no command", () => {
@@ -828,9 +824,7 @@ describe("walkCommands", () => {
 		["backticks inside quotes", 'x="`gh search issues y`"'],
 		["a $(…) nested in a quoted $(…)", 'x="$(echo "$(gh search issues y)")"'],
 	])("hands over the command inside %s (#3375)", (_name, command) => {
-		expect(walkMap(command, (c) => c.words.join(" "))).toContain(
-			"gh search issues y",
-		);
+		expect(walkedRuns(command)).toContain("gh search issues y");
 	});
 
 	it.each([
@@ -841,9 +835,7 @@ describe("walkCommands", () => {
 			"gh issue create --body \"$(cat <<'EOF'\ngh search issues y\nEOF\n)\"",
 		],
 	])("runs nothing from %s (#3375)", (_name, command) => {
-		expect(walkMap(command, (c) => c.words.join(" "))).not.toContain(
-			"gh search issues y",
-		);
+		expect(walkedRuns(command)).not.toContain("gh search issues y");
 	});
 
 	it.each([
@@ -882,9 +874,8 @@ describe("walkCommands", () => {
 
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
-			walkMap(
+			walkedRuns(
 				"git commit -m \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
-				(c) => c.words.join(" "),
 			),
 		).toContain("git push");
 	});
@@ -917,10 +908,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a heredoc in backticks at the backtick closing %s, as bash does (#6457)",
 		(_name, command) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toEqual([
-				"cat",
-				"git push",
-			]);
+			expect(walkedRuns(command)).toEqual(["cat", "git push"]);
 		},
 	);
 
@@ -972,7 +960,7 @@ describe("walkCommands", () => {
 	])(
 		"keeps a heredoc body as data with %s on its opener line (#6457)",
 		(_name, command) => {
-			const walked = walkMap(command, (c) => c.words.join(" "));
+			const walked = walkedRuns(command);
 			expect(walked).not.toContain("git tag v1");
 			expect(walked).toContain("git push");
 		},
@@ -980,7 +968,7 @@ describe("walkCommands", () => {
 
 	it("ends a $(…) heredoc in backticks at the EOF) before the backtick (#6462)", () => {
 		const command = "x=`echo $(cat <<EOF\nhi\nEOF) ; git tag a`\ngit push";
-		const walked = walkMap(command, (c) => c.words.join(" "));
+		const walked = walkedRuns(command);
 		expect(walked).toContain("git tag a");
 		expect(walked).toContain("git push");
 	});
@@ -988,7 +976,7 @@ describe("walkCommands", () => {
 	it("ends a backtick heredoc inside $(…) only at its delimiter or backtick (#6462)", () => {
 		const command =
 			"x=$(echo `cat <<EOF\nhi\nEOF ) ; git tag c\nEOF`\n)\ngit push";
-		const walked = walkMap(command, (c) => c.words.join(" "));
+		const walked = walkedRuns(command);
 		expect(walked).not.toContain("git tag c");
 		expect(walked).not.toContain("EOF");
 		expect(walked).toContain("git push");
@@ -997,15 +985,16 @@ describe("walkCommands", () => {
 	it("ends a $(…) heredoc at EOF) past a backtick case subject (#6462)", () => {
 		const command =
 			"x=$(case `echo x` in x) echo\nesac\ncat <<EOF\nhi\nEOF) ; git tag a\ngit push";
-		const walked = walkMap(command, (c) => c.words.join(" "));
+		const walked = walkedRuns(command);
 		expect(walked).toContain("git tag a");
 		expect(walked).toContain("git push");
 	});
 
 	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
-		expect(
-			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
-		).toEqual(["cat", "git push"]);
+		expect(walkedRuns("cat <<''\ngit tag v1\n\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
 	});
 
 	it("reads a here-string as no heredoc opener (#6457)", () => {
@@ -1159,7 +1148,7 @@ describe("walkCommands", () => {
 	])(
 		"splits out a git line after a missed heredoc with %s whose body opens a quoted $(, where a held body line is lifted whole (#6433)",
 		(_name, command) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+			expect(walkedRuns(command)).toContain("git push");
 		},
 	);
 
@@ -1182,7 +1171,7 @@ describe("walkCommands", () => {
 	])(
 		"splits out a misread guarded line though the block lifts %s command elsewhere, where a held body line is lifted whole (#6433)",
 		(_name, command, hidden) => {
-			expect(walkMap(command, (c) => c.words.join(" "))).toContain(hidden);
+			expect(walkedRuns(command)).toContain(hidden);
 		},
 	);
 
@@ -3485,19 +3474,17 @@ describe("heredoc openers (mantahostels#201)", () => {
 });
 
 describe("an unquoted heredoc body's substitutions (#6458)", () => {
-	const heads = (command: string) => walkMap(command, (c) => c.words.join(" "));
-
 	it.each([
 		["$(…)", "cat <<EOF\n$(git push)\nEOF"],
 		["a backtick", "cat <<EOF\n`git push`\nEOF"],
 		["a tab-stripped body", "cat <<-EOF\n\t$(git push)\n\tEOF"],
 		["an unterminated body", "cat <<EOF\n$(git push)"],
 	])("walks %s ahead of the command that reads it", (_label, command) => {
-		expect(heads(command)).toEqual(["git push", "cat"]);
+		expect(walkedRuns(command)).toEqual(["git push", "cat"]);
 	});
 
 	it("walks them inside an assignment's $(…)", () => {
-		expect(heads("x=$(cat <<EOF\n$(git push)\nEOF\n)")).toEqual([
+		expect(walkedRuns("x=$(cat <<EOF\n$(git push)\nEOF\n)")).toEqual([
 			"git push",
 			"cat",
 		]);
@@ -3505,7 +3492,7 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 
 	it("walks them before the rest of the opener's line", () => {
 		expect(
-			heads("cat <<EOF && git status\na $(git push) b\nEOF\necho hi"),
+			walkedRuns("cat <<EOF && git status\na $(git push) b\nEOF\necho hi"),
 		).toEqual(["git push", "cat", "git status", "echo hi"]);
 	});
 
@@ -3514,27 +3501,30 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		["partly quoted", 'cat <<E"O"F'],
 		["escaped", "cat <<\\EOF"],
 	])("leaves a %s delimiter's body as data", (_label, opener) => {
-		expect(heads(`${opener}\n$(git push)\nEOF\ngit status`)).toEqual([
+		expect(walkedRuns(`${opener}\n$(git push)\nEOF\ngit status`)).toEqual([
 			"cat",
 			"git status",
 		]);
 	});
 
 	it("ends a body at a delimiter that is no bare name", () => {
-		expect(heads("cat <<END-X\nhi\nEND-X\ngit push")).toEqual([
+		expect(walkedRuns("cat <<END-X\nhi\nEND-X\ngit push")).toEqual([
 			"cat",
 			"git push",
 		]);
 	});
 
 	it("opens no heredoc from a << inside $[…] arithmetic", () => {
-		expect(heads("echo $[1<<2]\ngit push")).toEqual(["echo $[1", "git push"]);
+		expect(walkedRuns("echo $[1<<2]\ngit push")).toEqual([
+			"echo $[1",
+			"git push",
+		]);
 	});
 
 	it("gives the body to its own opener past a heredoc a backtick closes", () => {
-		expect(heads("x=`cat <<EOF`; cat <<A\n$(git push)\nA\ngit status")).toEqual(
-			["cat", "git push", "cat", "git status"],
-		);
+		expect(
+			walkedRuns("x=`cat <<EOF`; cat <<A\n$(git push)\nA\ngit status"),
+		).toEqual(["cat", "git push", "cat", "git status"]);
 	});
 
 	it("gives each later body to its own opener past openers a backtick closes", () => {
@@ -3562,12 +3552,12 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	])(
 		"reads no body for a backtick-closed opener after a real one in %s",
 		(_label, line, runs) => {
-			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
+			expect(walkedRuns(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
 		},
 	);
 
 	it("leaves an escaped $( in the body as data", () => {
-		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
+		expect(walkedRuns("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
 	});
 
 	it.each([
@@ -3577,14 +3567,16 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		"reads an opener inside a %s left open before the outer one, as bash does",
 		(_label, inner, close) => {
 			expect(
-				heads(`cat <<'A'; ${inner}\n$(git b)\nB\n${close}\n$(git a)\nA\ngit c`),
+				walkedRuns(
+					`cat <<'A'; ${inner}\n$(git b)\nB\n${close}\n$(git a)\nA\ngit c`,
+				),
 			).toEqual(["cat", "git b", "cat", "git c"]);
 		},
 	);
 
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
 		expect(
-			heads("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
+			walkedRuns("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
 		).toEqual(["git a", "cat", "git status"]);
 	});
 
@@ -3595,6 +3587,53 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 			null,
 			null,
 			[0, 9],
+		]);
+	});
+});
+
+describe("a backslash-newline in a heredoc body (#6470)", () => {
+	it("joins it before matching an unquoted delimiter", () => {
+		expect(walkedRuns("cat <<EOF\nx \\\nEOF\ngit push\nEOF")).toEqual(["cat"]);
+	});
+
+	it("ends the body at a delimiter the join completes", () => {
+		expect(walkedRuns("cat <<EOF\n\\\nEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("strips a <<- body's tabs from the joined line only", () => {
+		expect(walkedRuns("cat <<-EOF\n\tx \\\n\tEOF\n\tEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("walks a substitution the join completes", () => {
+		expect(walkedRuns("cat <<EOF\n$(git \\\npush)\nEOF")).toEqual([
+			"git push",
+			"cat",
+		]);
+	});
+
+	it("leaves an even run of backslashes unjoined", () => {
+		expect(walkedRuns("cat <<EOF\nx \\\\\nEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("joins it inside an assignment's $(…)", () => {
+		expect(walkedRuns("x=$(cat <<EOF\nx \\\nEOF\ngit push\nEOF\n)")).toEqual([
+			"cat",
+		]);
+	});
+
+	it("leaves a quoted delimiter's backslash literal", () => {
+		expect(walkedRuns("cat <<'EOF'\nx \\\nEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
 		]);
 	});
 });
@@ -4909,22 +4948,20 @@ describe("redirections cut out of the words (#1488)", () => {
 });
 
 describe("a double-quoted span's substitutions run as commands of their own", () => {
-	const words = (command: string) => walkMap(command, (c) => c.words.join(" "));
-
 	it("lifts a $(…) past text before it, and one opening on a quote (#3375)", () => {
-		expect(words('echo "a $(git status)"')).toContain("git status");
+		expect(walkedRuns('echo "a $(git status)"')).toContain("git status");
 		expect(parseCommand('echo "$("$G" status)"').segments).toHaveLength(4);
 	});
 
 	it("lifts a backtick pair, and nothing from one left open (#3375)", () => {
-		expect(words('echo "`pwd`"')).toEqual(["pwd", `echo ${QUOTED}0\x01`]);
+		expect(walkedRuns('echo "`pwd`"')).toEqual(["pwd", `echo ${QUOTED}0\x01`]);
 		expect(parseCommand('echo "a`b"').segments).toEqual([
 			`echo ${QUOTED}0\x01`,
 		]);
 	});
 
 	it("lifts no command out of a quoted $((…)) (#3375)", () => {
-		expect(words('x="$((1 + 2))"')).toEqual([]);
+		expect(walkedRuns('x="$((1 + 2))"')).toEqual([]);
 	});
 });
 
@@ -5346,7 +5383,7 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 		["function a=b() { x; }", ["x"]],
 		['echo "$(function f() { x; })"', ["x", `echo ${sent}`]],
 	])("walks %s as its body's commands alone (#6430)", (command, runs) => {
-		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		expect(walkedRuns(command)).toEqual(runs);
 	});
 
 	it("walks a call of the defined name as a command (#6430)", () => {
