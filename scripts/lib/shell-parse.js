@@ -3204,9 +3204,15 @@ const IN_LIST = [JOIN.AND, JOIN.OR, JOIN.PIPE];
 /** @param {Join | undefined} join */
 const isInList = (join) => join !== undefined && IN_LIST.includes(join);
 
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+const isListBackgroundedUnder = (parsed, segIdx, extglobOn) =>
+	listBackground(buildTypedReading(parsed, extglobOn), segIdx) !== null;
+
 /** @param {Parsed} parsed @param {number} segIdx */
-const isListBackgrounded = (parsed, segIdx) =>
-	listBackground(buildTypedReading(parsed, EXTGLOB_OFF), segIdx) !== null;
+const isBackgroundedUnderSomeReading = (parsed, segIdx) =>
+	extglobReadings(parsed).some((extglobOn) =>
+		isListBackgroundedUnder(parsed, segIdx, extglobOn),
+	);
 
 /**
  * @typedef {object} TypedReading
@@ -3932,8 +3938,8 @@ function shellDefinitions(parsed) {
 	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
-	const apart = compoundsRunApart(parsed);
-	const possibleRuns = possibleRunsOf(parsed, defs);
+	const apartByReading = compoundsRunApartByReading(parsed);
+	const possibleRuns = possibleRunsOf(parsed, defs, inBody);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -3941,7 +3947,10 @@ function shellDefinitions(parsed) {
 		inBody,
 		bodyVisibleNames: new Set(),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => endsUntrusted || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) =>
+				endsUntrusted ||
+				isHeldBy(loops, i, i) ||
+				isHeldBy(apartByReading.flat(), i, i),
 		),
 		firstPossibleRun: firstPossibleRun(possibleRuns, inBody),
 		possibleRuns,
@@ -3953,9 +3962,10 @@ function shellDefinitions(parsed) {
 		})),
 	};
 	defs.forEach((def, k) => {
-		if (!endsUntrusted && isRunApart(parsed, def.end)) return;
+		if (!endsUntrusted && isSurelyRunApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
-		if (isHeldBy(apart, def.at, def.end)) return;
+		if (apartByReading.every((spans) => isHeldBy(spans, def.at, def.end)))
+			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner, def.at)) {
@@ -3967,15 +3977,17 @@ function shellDefinitions(parsed) {
 	return out;
 }
 
-/** @type {WeakMap<Parsed, Compound[]>} */
+/** @type {WeakMap<Parsed, Compound[][]>} */
 const runApartMemo = new WeakMap();
 
-/** @param {Parsed} parsed */
-function compoundsRunApart(parsed) {
+/** @param {Parsed} parsed @returns {Compound[][]} */
+function compoundsRunApartByReading(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
-	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
-		isRunApart(parsed, extendEnd(parsed, close, EXTGLOB_OFF)),
+	const apart = extglobReadings(parsed).map((extglobOn) =>
+		(compoundSpans(parsed, extglobOn) ?? []).filter(([, close]) =>
+			isRunApartUnder(parsed, extendEnd(parsed, close, extglobOn), extglobOn),
+		),
 	);
 	runApartMemo.set(parsed, apart);
 	return apart;
@@ -3993,15 +4005,25 @@ const topLevelNames = (defs) =>
 			.map(({ name }) => name),
 	);
 
-/** @param {Parsed} parsed @param {Definition[]} defs @returns {boolean[]} */
-function possibleRunsOf(parsed, defs) {
+/**
+ * #6499
+ * @param {Parsed} parsed @param {Definition[]} defs @param {boolean[]} inBody
+ * @returns {boolean[]}
+ */
+function possibleRunsOf(parsed, defs, inBody) {
 	if (defs.length === 0) return [];
-	const topNames = topLevelNames(defs);
-	return parsed.segments.map(
-		(segment, i) =>
-			!hasDefinitionAt(parsed, i) &&
-			isPossibleRunSegment(parsed, segment, i, topNames),
-	);
+	const allNames = new Set(defs.map(({ name }) => name));
+	let names = topLevelNames(defs);
+	let armed = false;
+	return parsed.segments.map((segment, i) => {
+		if (hasDefinitionAt(parsed, i)) return false;
+		const reach = segmentReach(parsed, segment, i, names);
+		const run =
+			reach === "call" || reach === "arms" || (armed && reach === "ran");
+		armed ||= reach === "arms";
+		if (run && !inBody[i]) names = allNames;
+		return run;
+	});
 }
 
 /** @param {boolean[]} possibleRuns @param {boolean[]} inBody */
@@ -4010,25 +4032,28 @@ function firstPossibleRun(possibleRuns, inBody) {
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
+/** @typedef {"none" | "ran" | "call" | "arms"} SegmentReach */
+
 /**
  * @param {Parsed} parsed
  * @param {string} segment
  * @param {number} i
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isPossibleRunSegment(parsed, segment, i, topNames) {
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
+function segmentReach(parsed, segment, i, names) {
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
 	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
-		return true;
+		return "call";
 	const place = buildSegmentPlace(parsed, i);
-	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return false;
+	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
+	if (isSurelyRunApart(parsed, i)) return "none";
+	if (hasFunsub(parsed, segment, i)) return "call";
+	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
 	const cw = commandWords(segment, { place });
-	return (
-		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment, i) ||
-			(cw.ran &&
-				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
-	);
+	return cw.ran
+		? commandReach(cw.words.slice(cw.wi), parsed.spans, names)
+		: "none";
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
@@ -4046,9 +4071,15 @@ const hasFunsub = (parsed, segment, i) =>
 		return !span.startsWith("'") && FUNSUB_OPEN.test(span);
 	});
 
+/** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
+const isRunApartUnder = (parsed, end, extglobOn) =>
+	isSurelyApart(parsed, end) || isListBackgroundedUnder(parsed, end, extglobOn);
+
 /** @param {Parsed} parsed @param {number} end */
-const isRunApart = (parsed, end) =>
-	isSurelyApart(parsed, end) || isListBackgrounded(parsed, end);
+const isSurelyRunApart = (parsed, end) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isRunApartUnder(parsed, end, extglobOn),
+	);
 
 const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
 
@@ -4105,30 +4136,25 @@ function withDefinitions(functions, parsed, segIdx) {
 /**
  * @param {string[]} words
  * @param {string[]} spans
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isInertCommand(words, spans, topNames) {
-	const texts = knownTexts(words, spans);
-	if (!texts) return false;
+function commandReach(words, spans, names) {
+	const texts = words.map((word) => {
+		const { known, text } = literal(word, spans);
+		return known && !isGlobPattern(word) ? text : null;
+	});
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	return (
-		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
-		(head === undefined ||
-			INERT_BUILTINS.has(head) ||
-			movesCwd(texts) ||
-			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
-	);
-}
-
-const INERT_BUILTINS = new Set([":", "true", "false"]);
-
-/** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
-function knownTexts(words, spans) {
-	const literals = words.map((word) => literal(word, spans));
-	return literals.every(({ known }) => known) && !words.some(isGlobPattern)
-		? literals.map(({ text }) => text)
-		: null;
+	if (head === undefined) return "ran";
+	if (texts.slice(0, at + 1).some((word) => word !== null && names.has(word)))
+		return "call";
+	const args = texts.slice(at + 1);
+	if (head === "trap")
+		return args.every((arg) => arg !== null) && trapsOnlyExit(args)
+			? "ran"
+			: "arms";
+	return head === null || CODE_RUNNERS.has(head) ? "arms" : "ran";
 }
 
 /** @param {(string | null)[]} words */
@@ -4161,7 +4187,18 @@ function withBodyDefinitions(bodyDefs, functions) {
 	return reached;
 }
 
-const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
+const CODE_RUNNERS = new Set([
+	"eval",
+	"source",
+	".",
+	"trap",
+	"enable",
+	"compgen",
+	"mapfile",
+	"readarray",
+	"fc",
+	"alias",
+]);
 
 /**
  * @param {ReadonlySet<string>} functions
@@ -4172,7 +4209,7 @@ function withCdMaybeRedefined(functions, own) {
 	const at = commandHeadAt(own);
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
-	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
+	if (head !== null && !CODE_RUNNERS.has(head)) return functions;
 	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
 	return new Set([...functions, "cd"]);
 }
@@ -4567,9 +4604,15 @@ function closingCompound(parsed, segIdx, extglobOn) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function isBraceGroupSure(parsed, segIdx) {
+const isBraceGroupSure = (parsed, segIdx) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isBraceGroupSureUnder(parsed, segIdx, extglobOn),
+	);
+
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+function isBraceGroupSureUnder(parsed, segIdx, extglobOn) {
 	const { joins, segments } = parsed;
-	const groups = compoundSpans(parsed, EXTGLOB_OFF);
+	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
 	return groups.every(([from, to, opener]) => {
 		if (opener !== "{" || segIdx < from || segIdx > to) return true;
@@ -4584,14 +4627,14 @@ function isBraceGroupSure(parsed, segIdx) {
 			!defined &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
-			!isListBackgrounded(parsed, to)
+			!isListBackgroundedUnder(parsed, to, extglobOn)
 		);
 	});
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 const isSureOnceReached = (parsed, segIdx, own) =>
-	!isListBackgrounded(parsed, segIdx) &&
+	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
 	!parsed.segments.some(isCompoundOpening) &&
 	isBraceGroupSure(parsed, segIdx);

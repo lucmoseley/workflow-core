@@ -1479,6 +1479,32 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"cd /tmp && { f@() }; : ; } & gh x",
+		"cd /tmp && { f@() { :; }; } & gh x",
+		"cd /tmp && f@() { :; } & gh x",
+		"g() { cd /tmp; }; g && { f@() }; : ; } & gh x",
+		"g() { cd /tmp; }; g && f@() { :; } & gh x",
+		"{ cd() { :; }; f@() { :; }; } & cd /tmp; gh x",
+		"{ f@() }; cd() { :; }; } & cd /tmp; gh x",
+	])(
+		"makes the directory unknown past a list only one extglob reading runs in the background, %s (#6493)",
+		(command) => {
+			expect(cwds(command).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		["cd /tmp && { f() { :; }; } & gh x", "gh=/start"],
+		["g() { cd /tmp; }; g && { h() { :; }; } & gh x", "gh=/start"],
+		["{ cd() { :; }; h() { :; }; } & cd /tmp; gh x", "gh=/tmp"],
+	])(
+		"keeps the directory past the same list with no extglob-named group, which every reading runs in the background, %s (#6493)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -1616,6 +1642,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; f & cd /tmp",
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1646,7 +1673,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
-		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
 		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
 		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
@@ -2050,6 +2076,30 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("makes the directory unknown after a call whose body may cd: f() { cd /usr; }; f; gh x (#6473)", () => {
 		expect(last("f() { cd /usr; }; f; gh x")).toContain("");
 	});
+	it.each([
+		"f() { cd /o; }; echo $(f) b; x",
+		'f() { cd /o; }; echo "$(f)" b; x',
+		"f() { cd /o; }; (f); x",
+		"f() { cd /o; }; echo b; x",
+	])(
+		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toEqual(["/w"]);
+		},
+	);
+	it.each([
+		"f() { cd /o; }; command f; x",
+		"f() { cd /o; }; $c; x",
+		"f() { cd /o; }; eval g; x",
+		"f() { cd /o; }; trap g DEBUG; echo; x",
+		"trap f DEBUG; f() { cd /o; }; echo; x",
+		"f() { cd /o; }\nalias y=f\ny\nx",
+	])(
+		"makes the directory unknown where a command may call the body: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toContain("");
+		},
+	);
 	it.each([
 		"{ if a; then cd /usr; fi; }; gh x",
 		"! if a; then cd /usr; fi; gh x",
@@ -5650,6 +5700,15 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		))
 			expect(judged).toContain("");
 	});
+
+	it.each(["echo $(f) b", 'echo "$(f)" b', "(f)", "echo b"])(
+		"keeps a body's cd out where the call runs apart or no command may call it, unlike f; git checkout x: %s (#6499)",
+		(between) => {
+			expect(
+				judgedBareAndInC(`f() { cd ${WORKTREE}; }; ${between}; git checkout x`),
+			).toEqual([[SHARED], [SHARED]]);
+		},
+	);
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([
