@@ -59,7 +59,6 @@ function readTouchedBy(root, rev, ceiling) {
 }
 
 /**
- * #6326
  * @param {string} root
  * @param {string} rev
  * @param {import("./git-ceiling.js").GitCeiling} ceiling

@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
-import { digestOf } from "./guard-digest.js";
+import { digestOf, isHashCandidate } from "./guard-digest.js";
+import { ANCHORS, IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
 
 const scratch = mkScratchDir("guard-digest-");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -377,5 +378,20 @@ describe("a guard's closure in a git checkout: the index's members, the disk's b
 		expect(d.digest).toBeNull();
 		expect(sorted(d.hashed)).toEqual(["scripts/g.js"]);
 		expect(d.absent.size).toBe(0);
+	});
+});
+
+describe("isHashCandidate", () => {
+	it("admits every path an anchored guard's digest hashes in this repo", () => {
+		const root = path.resolve(import.meta.dirname, "../..");
+		const anchors: Record<string, string> = JSON.parse(
+			fs.readFileSync(path.join(root, ANCHORS), "utf8"),
+		);
+		const missed = Object.keys(anchors).flatMap((g) =>
+			[...digestOf(root, g).hashed]
+				.filter((p) => p !== IMPLICIT_MANIFEST && !isHashCandidate(anchors, p))
+				.map((p) => `${g} hashes ${p}`),
+		);
+		expect(missed).toEqual([]);
 	});
 });

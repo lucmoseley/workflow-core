@@ -658,7 +658,8 @@ const {
 	digestIn,
 	digestOf,
 	isDep,
-	readOptsIn,
+	isHashCandidate,
+	readOptsOf,
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
@@ -2037,7 +2038,7 @@ function liveFiles(texts, wiring, base = root) {
 	const reached = walkReach(
 		wired,
 		(paths) => paths.map((p) => texts.get(p) ?? null),
-		{ follow: DEP_KINDS, keep: isDep, read: readOptsIn(base) },
+		{ follow: DEP_KINDS, keep: isDep, read: readOptsOf(base) },
 	);
 	return new Set(reached.keys());
 }
@@ -3485,7 +3486,10 @@ function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 		[...hashed].filter((p) =>
 			p === IMPLICIT_MANIFEST ? rowsChanged.has(g) : touched.has(p),
 		);
-	if (rowsChanged.size === 0 && ![...touched.keys()].some(mayBeHashed(anchors)))
+	if (
+		rowsChanged.size === 0 &&
+		![...touched.keys()].some((p) => isHashCandidate(anchors, p))
+	)
 		return { expired, gone };
 	/** @type {Map<string, Set<string>>} */
 	const onDisk = new Map();
@@ -3508,13 +3512,6 @@ function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 	}
 	return { expired, gone };
 }
-
-/**
- * @param {Record<string, string>} anchors
- * @returns {(p: string) => boolean}
- */
-const mayBeHashed = (anchors) => (p) =>
-	p in anchors || p.startsWith("scripts/") || p.split("/").includes("lib");
 
 /**
  * @param {Ctx} ctx
