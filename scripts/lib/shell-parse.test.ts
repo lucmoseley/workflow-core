@@ -2377,6 +2377,12 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
+	it("trusts a coprocess's status after a BASH_ALIASES write a subshell keeps (#6569)", () => {
+		expect(
+			last("(BASH_ALIASES[coproc]=false)\ncoproc true || cd /usr; gh x"),
+		).toEqual(["/start"]);
+	});
+
 	it("runs a cd after || only where the cd before it failed (#5010)", () => {
 		expect(last("cd /missing || cd /usr; gh x")).toEqual(["/usr", "/missing"]);
 		expect(last("cd /a || cd /missing; gh x")).toEqual(["/missing", "/a"]);
