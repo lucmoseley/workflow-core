@@ -3161,7 +3161,6 @@ function definedNames(parsed) {
  * @property {Map<string, string[]>} bodyDefs
  * @property {boolean[]} inBody
  * @property {Set<string>} bodyVisibleNames
- * @property {Set<string>} everyDefinedName
  * @property {boolean[]} inLoopOrApartCompound
  * @property {number} firstPossibleRun
  */
@@ -3186,24 +3185,27 @@ function shellDefinitions(parsed) {
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
-	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
-		LOOP_OPENERS.has(opener),
+	const readings = extglobReadings(parsed).map((extglobOn) =>
+		compoundSpans(parsed, extglobOn),
 	);
-	const apart = runApartCompounds(parsed);
+	const unpaired = readings.includes(null);
+	const loops = readings
+		.flatMap((spans) => spans ?? [])
+		.filter(([, , opener]) => LOOP_OPENERS.has(opener));
+	const apart = compoundsRunApart(parsed);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
 		bodyDefs: new Map(),
 		inBody,
 		bodyVisibleNames: new Set(),
-		everyDefinedName: new Set(defs.map(({ name }) => name)),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) => unpaired || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
 		),
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
-		if (isSurelyApart(parsed, def.end)) return;
+		if (!unpaired && isSurelyApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
@@ -3221,7 +3223,7 @@ function shellDefinitions(parsed) {
 const runApartMemo = new WeakMap();
 
 /** @param {Parsed} parsed */
-function runApartCompounds(parsed) {
+function compoundsRunApart(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
 	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
@@ -3305,12 +3307,12 @@ function isInSubshell(parsed, owner, at) {
  * @param {string} head
  */
 function isShadowed(functions, parsed, segIdx, head) {
-	const { inBody, bodyVisibleNames, inLoopOrApartCompound, everyDefinedName } =
+	const { inBody, bodyVisibleNames, inLoopOrApartCompound } =
 		shellDefinitions(parsed);
 	return (
 		functions.has(head) ||
-		(inBody[segIdx] === true && bodyVisibleNames.has(head)) ||
-		(inLoopOrApartCompound[segIdx] === true && everyDefinedName.has(head))
+		((inBody[segIdx] === true || inLoopOrApartCompound[segIdx] === true) &&
+			bodyVisibleNames.has(head))
 	);
 }
 
@@ -3513,10 +3515,11 @@ function definitionEnd(parsed, at, segment) {
 			EXTGLOB_OFF,
 		);
 	if (parens) return extendEnd(parsed, at, EXTGLOB_OFF);
-	const body = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
+	const closesOutermostFirst = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
 		.filter(([from]) => from === at)
 		.map(([, to]) => to)
-		.sort((a, b) => b - a)[segmentHead(segment).opensBeforeDefinition];
+		.sort((a, b) => b - a);
+	const body = closesOutermostFirst[segmentHead(segment).opensBeforeDefinition];
 	return body === undefined
 		? commandEnd(parsed, at, EXTGLOB_OFF)
 		: extendEnd(parsed, body, EXTGLOB_OFF);

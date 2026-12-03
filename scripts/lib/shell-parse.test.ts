@@ -1420,6 +1420,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
 		"{ f() { :; }; cd /tmp; gh x; } | cat",
+		"while :; do cd() { :; } & cd /tmp; gh x; break; done",
+		"for i in 1; do cd() { :; } | cat; cd /tmp; gh x; done",
+		"if :; then cd() { :; } & cd /tmp; gh x; fi | cat",
 	])(
 		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
 		(command) => {
@@ -1440,6 +1443,21 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"{ function cd { :; }; cd /tmp; gh x; } | cat",
 		"until false; do cd /tmp; gh x; cd() { :; }; done",
 		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for j in 1; { :; }",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for ((;;)) { break; }",
+		"cd() { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"function cd { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
+		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
+		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
 		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
 		"function cd { { :; } | cat; }; cd /tmp; gh x",
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
@@ -1448,7 +1466,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 	])(
-		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
 			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
