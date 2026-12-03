@@ -2092,11 +2092,50 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ cd /usr; }; if true; then true; fi; gh x")).toEqual([
-			"/usr",
-			"/start",
-		]);
 	});
+
+	it.each([
+		"{ cd /usr; }; if true; then true; fi; gh x",
+		"if c; then :; fi; cd /usr; gh x",
+		"while c; do :; done; cd /usr; gh x",
+		"[[ -d /a ]]; (( 1 )); cd /usr; gh x",
+		"function f { true; }; cd /usr; gh x",
+		"{ if c; then :; fi; cd /usr; }; gh x",
+	])(
+		"holds a cd no compound encloses, whatever compounds stand beside it, %s (#6501)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr"]);
+		},
+	);
+
+	it("doubts a cd inside a keyword-form function body as f() { …; } does (#6501)", () => {
+		const inBody = (command: string) =>
+			walkMap(command, (c) => [c.words.join(" "), c.cwds], {
+				cwd: "/start",
+				isDir,
+			}).find(([words]) => words === "gh x");
+		const body = "if c; then :; fi; cd /usr; gh x";
+		expect(inBody(`function f { ${body}; }; f`)).toEqual(
+			inBody(`f() { ${body}; }; f`),
+		);
+	});
+
+	it("doubts a cd in a keyword-form body whose { opens the next line (#6501)", () => {
+		expect(last("function f\n{ cd /usr; }; gh x")).toContain("/start");
+	});
+
+	it.each([
+		"if c; then cd /usr; fi; gh x",
+		"while c; do cd /usr; done; gh x",
+		"case x in x) cd /usr;; esac; gh x",
+		"for d in a; { cd /usr; }; gh x",
+		"function f { cd /usr; }; f; gh x",
+	])(
+		"doubts a cd a branch, loop or function body encloses, %s (#6501)",
+		(command) => {
+			expect(last(command)).toContain("/start");
+		},
+	);
 
 	it.each([
 		"f() { cd /usr; }; gh x",
@@ -5794,6 +5833,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			),
 		).toEqual([[SHARED], [SHARED]]);
 	});
+
+	it("doubts a variable a keyword-form body whose { opens the next line sets (#6501)", () => {
+		for (const judged of judgedBareAndInC(
+			`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		))
+			expect(judged.length).toBeGreaterThan(1);
+	});
+
+	it.each([
+		`function f { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${SHARED}/.git; if c; then :; fi; git checkout x`,
+		`while c; do :; done; export GIT_DIR=${SHARED}/.git; git checkout x`,
+	])(
+		"reads a variable an export no compound encloses sets, whatever compounds stand beside it, %s (#6501)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
 
 	it.each([
 		`f() { export GIT_DIR=${WORKTREE}/.git; }; f || export GIT_DIR=${SHARED}/.git; git checkout x`,

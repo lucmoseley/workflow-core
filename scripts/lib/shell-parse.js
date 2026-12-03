@@ -3805,12 +3805,6 @@ const segmentHead = (segment) =>
 	commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT);
 
 /** @param {string} segment */
-function isCompoundOpening(segment) {
-	const { opens, defines } = compoundWords(segment);
-	return defines || opens.some((o) => o !== "{");
-}
-
-/** @param {string} segment */
 function compoundWords(segment) {
 	const { closes, opens, loopBraces, bracedFirst, defines, words } =
 		segmentHead(segment);
@@ -4889,25 +4883,28 @@ function closingCompound(parsed, segIdx, extglobOn) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-const isBraceGroupSure = (parsed, segIdx) =>
+const isEnclosedSure = (parsed, segIdx) =>
 	extglobReadings(parsed).every((extglobOn) =>
-		isBraceGroupSureUnder(parsed, segIdx, extglobOn),
+		isEnclosedSureUnder(parsed, segIdx, extglobOn),
 	);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
-function isBraceGroupSureUnder(parsed, segIdx, extglobOn) {
+function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
 	const { joins, segments } = parsed;
 	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
 	return groups.every(([from, to, opener]) => {
-		if (opener !== "{" || segIdx < from || segIdx > to) return true;
+		if (segIdx < from || segIdx > to) return true;
+		if (opener !== "{") return false;
 		const before = joins[from];
 		let prev = prevInList(parsed, from);
 		while (prev >= 0 && segments[prev]?.trim() === "")
 			prev = prevInList(parsed, prev);
 		const defined =
-			(before === JOIN.NONE || before === JOIN.AFTER_CLOSE) &&
-			segments[prev] === SCOPE_CLOSE;
+			compoundWords(segments[from] ?? "").defines ||
+			((before === JOIN.NONE || before === JOIN.AFTER_CLOSE) &&
+				segments[prev] === SCOPE_CLOSE) ||
+			(prev >= 0 && compoundWords(segments[prev] ?? "").defines);
 		return (
 			!defined &&
 			!isInList(before) &&
@@ -4921,8 +4918,7 @@ function isBraceGroupSureUnder(parsed, segIdx, extglobOn) {
 const isSureOnceReached = (parsed, segIdx, own) =>
 	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
-	!parsed.segments.some(isCompoundOpening) &&
-	isBraceGroupSure(parsed, segIdx);
+	isEnclosedSure(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 function isSureMove(parsed, segIdx, own) {
