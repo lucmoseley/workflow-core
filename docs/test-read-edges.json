@@ -27969,7 +27969,6 @@
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/upgrade.test.ts"
 		],
@@ -32389,8 +32388,7 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/file-claim.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -38188,8 +38186,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/guard-cores.json": [
 			"scripts/adopter-landing.test.ts",
@@ -38306,8 +38303,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/score-session-breaches.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/score-session-breaches.test.ts"
 		],
 		"scripts/lib/guard-deny-rates.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -39147,8 +39143,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/guard-reach.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -40979,8 +40974,7 @@
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-limits.js": [
 			"scripts/adopter-landing.test.ts",
@@ -41096,8 +41090,7 @@
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-message.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -41848,7 +41841,6 @@
 			"scripts/refill-loop-status-load.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts",
@@ -44999,8 +44991,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/js-lex.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -66602,8 +66593,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/rule-emission.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -72809,8 +72799,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/refill-loop-status-load.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/strip-comments.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -75263,7 +75252,6 @@
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"

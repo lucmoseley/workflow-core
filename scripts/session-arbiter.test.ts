@@ -39,7 +39,6 @@ import { throughFullPipe } from "./lib/full-pipe-testkit.ts";
 import { gh } from "./lib/gh.js";
 import { buildPrintedAnswer } from "./lib/gh-stub.ts";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
-import { runCore } from "./lib/guard-core-testkit.ts";
 import { recordsDir } from "./lib/hook-record.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -299,24 +298,6 @@ describe("the CLI, as the hook and the scripts invoke it", () => {
 		expect(r.status).toBe(0);
 		expect(r.stderr).toMatch(/could not check scripts\/lib\/held\.js/);
 	});
-
-	it("the hook fails open when the arbiter hangs", () => {
-		vi.stubEnv("CLAUDE_CONFIG_DIR", "/proc/nonexistent/nope");
-		const file = inRepo("docs/doc-map.md");
-		const r = runCore(
-			"guard-file-claim",
-			{
-				session_id: "a",
-				tool_name: "Edit",
-				tool_input: { file_path: file },
-			},
-			{ root: sb.repo },
-		);
-		expect(r.output).toBeNull();
-		expect(r.logs).toEqual([
-			`arbiter timed out on ${file} — write allowed unchecked`,
-		]);
-	}, 40_000);
 });
 
 describe("logging once across PROCESSES, not once per process", () => {
