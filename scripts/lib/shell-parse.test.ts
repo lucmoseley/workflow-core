@@ -5127,6 +5127,31 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
 	});
 
+	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
+		const spans = (typed: string) =>
+			placeSegments(parseCommand(typed)).map((p) => p && [p.from, p.to]);
+		const command = "[[ a &&\n b ]] && gh x";
+		expect(walkMap(command, (c) => c.words)).toEqual([
+			["[[", "a", "&&", "b", "]]"],
+			["gh", "x"],
+		]);
+		expect(parseCommand(command).joins).toEqual(["", "a"]);
+		expect(spans(command)).toEqual([
+			[0, 14],
+			[16, 21],
+		]);
+		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
+		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
+		expect(spans("[[ a && # c\n b ]] && gh x")).toEqual([
+			[0, 18],
+			[20, 25],
+		]);
+		expect(spans("[[ a &&\n # c\n b ]] || gh x")).toEqual([
+			[0, 19],
+			[21, 26],
+		]);
+	});
+
 	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
 		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
 		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
