@@ -1727,10 +1727,18 @@ function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
-		stepSegment(walk, typed, segIdx, fn);
 		const { head, end } = chainAt(walk.parsed, segIdx);
-		if (end === segIdx && possibleRuns[head])
-			for (const moves of walk.bodyMoves) doubtMoves(walk, moves);
+		const calls =
+			end === segIdx && possibleRuns[head] && walk.bodyMoves.length > 0;
+		const before = calls ? apartSnapshot(walk) : null;
+		stepSegment(walk, typed, segIdx, fn);
+		if (before) {
+			const own = isSureMove(walk.parsed, head, [])
+				? walkMoves(walk, { ...before, ...ownSpan(head), end })
+				: null;
+			for (const moves of walk.bodyMoves)
+				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
+		}
 		leaveApart(walk, segIdx);
 	});
 }
@@ -1783,13 +1791,13 @@ const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 function leaveApart(walk, segIdx) {
 	for (const span of popEndingAt(walk.apart, segIdx)) {
 		const { from, end, last, body, vars, ...saved } = span;
-		const moves = last || body ? walkMoves(walk, span) : null;
-		if (last && moves) doubtMoves(walk, moves);
+		const moves = walkMoves(walk, span);
+		if (last) doubtMoves(walk, moves);
 		else {
 			Object.assign(walk, saved);
 			Object.assign(walk.scope, copyVars(vars));
 		}
-		if (body && moves) walk.bodyMoves.push(moves);
+		if (body) walk.bodyMoves.push(moves);
 	}
 }
 
@@ -1813,6 +1821,22 @@ function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 		cwd: moved ? walk.parsed.segments.slice(from, end + 1) : null,
 	};
 }
+
+/** @param {number} segIdx @returns {ApartSpan} */
+const ownSpan = (segIdx) => ({
+	from: segIdx,
+	end: segIdx,
+	last: false,
+	body: false,
+});
+
+/** @param {WalkMoves} moves @param {WalkMoves} own @returns {WalkMoves} */
+const withoutWalkMoves = (moves, own) => ({
+	vars: moves.vars.filter((name) => !own.vars.includes(name)),
+	exported: moves.exported,
+	gitEnv: moves.gitEnv.filter((name) => !own.gitEnv.includes(name)),
+	cwd: moves.cwd,
+});
 
 /** @param {Walk} walk @param {WalkMoves} moves */
 function doubtMoves(walk, moves) {
@@ -2199,19 +2223,60 @@ function parseScript(script, spans) {
 	const { possibleRuns } = shellDefinitions(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
+		const { head, end } = chainAt(parsed, segIdx);
+		const before =
+			end === segIdx && possibleRuns[head] && bodyMoves.length > 0
+				? scriptSnapshot(state)
+				: null;
 		stepScriptSegment(segment, segIdx);
-		if (possibleRuns[segIdx])
-			for (const moves of bodyMoves) state = doubtScriptMoves(state, moves);
-		for (const { from, end, last, body, ...saved } of popEndingAt(
-			apart,
-			segIdx,
-		)) {
-			const moves = scriptMoves(state, saved, spans);
-			state = last ? doubtScriptMoves(state, moves) : { ...state, ...saved };
-			if (body) bodyMoves.push(moves);
+		if (before) {
+			const where = { parsed, segIdx: head, spans };
+			state = doubtScriptCall(state, bodyMoves, before, where);
 		}
+		const left = leaveScriptSpans(state, popEndingAt(apart, segIdx), spans);
+		state = left.state;
+		bodyMoves.push(...left.bodies);
 	});
 	return out;
+}
+
+/**
+ * @param {ScriptState} state
+ * @param {ScriptMoves[]} bodyMoves
+ * @param {ScriptSnapshot} before
+ * @param {ScriptAt} where
+ * @returns {ScriptState}
+ */
+function doubtScriptCall(state, bodyMoves, before, where) {
+	const own = isSureAssignment(where)
+		? scriptMoves(state, before, where.spans).names
+		: [];
+	return bodyMoves.reduce(
+		(at, { names, chdir }) =>
+			doubtScriptMoves(at, {
+				names: names.filter((name) => !own.includes(name)),
+				chdir,
+			}),
+		state,
+	);
+}
+
+/**
+ * @param {ScriptState} state
+ * @param {(ScriptSnapshot & ApartSpan)[]} ended
+ * @param {string[]} spans
+ * @returns {{ state: ScriptState, bodies: ScriptMoves[] }}
+ */
+function leaveScriptSpans(state, ended, spans) {
+	let left = state;
+	/** @type {ScriptMoves[]} */
+	const bodies = [];
+	for (const { from, end, last, body, ...saved } of ended) {
+		const moves = scriptMoves(left, saved, spans);
+		left = last ? doubtScriptMoves(left, moves) : { ...left, ...saved };
+		if (body) bodies.push(moves);
+	}
+	return { state: left, bodies };
 }
 
 /**
