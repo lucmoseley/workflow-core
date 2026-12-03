@@ -590,6 +590,91 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
+	it.each([
+		["p?.txt", "a `?`", ["pé.txt", "p\u{1F600}.txt", "pa.txt"]],
+		["p[\u{1F600}ab].txt", "a bracket", ["pa.txt", "pb.txt", "p\u{1F600}.txt"]],
+		["p[[:digit:]].txt", "a POSIX class", ["p1.txt", "p2.txt", "p3.txt"]],
+	])(
+		"counts %s, %s matching whole characters, as bash 5 does (#6542)",
+		(glob, _what, names) => {
+			for (const name of names) write(name, 1);
+			expect(run(`cat ${glob}`).warning).toContain(
+				`matches at least ${WIDE_MATCHES} files`,
+			);
+		},
+	);
+
+	describe("a bracket's named members, against bash 5 under C.UTF-8 (#6542)", () => {
+		const measured = [
+			"p\t.txt",
+			"p .txt",
+			"p-.txt",
+			"p1.txt",
+			"p9.txt",
+			"pA.txt",
+			"p_.txt",
+			"pa.txt",
+			"pz.txt",
+			"pÉ.txt",
+			"pé.txt",
+			"p٣.txt",
+			"pａ.txt",
+			"p\u{1F600}.txt",
+		];
+		const glob = (pattern: string) =>
+			buildHostPorts()
+				.glob(pattern, repo)
+				?.map((f) => path.basename(f).slice(1, -4))
+				.join("");
+
+		beforeEach(() => {
+			for (const name of measured) write(name, 1);
+		});
+
+		it.each([
+			["alnum", "19AazÉé٣ａ"],
+			["alpha", "AazÉé٣ａ"],
+			["ascii", "\t -19A_az"],
+			["blank", "\t "],
+			["cntrl", "\t"],
+			["digit", "19"],
+			["graph", "-19A_azÉé٣\u{1F600}ａ"],
+			["lower", "azéａ"],
+			["print", " -19A_azÉé٣\u{1F600}ａ"],
+			["punct", "-_\u{1F600}"],
+			["space", "\t "],
+			["upper", "AÉ"],
+			["word", "19A_azÉé٣ａ"],
+			["xdigit", "19Aa"],
+			["foo", ""],
+		])("matches [[:%s:]] as bash does", (name, matched) => {
+			expect(glob(`p[[:${name}:]].txt`)).toBe(matched);
+		});
+
+		it.each([
+			["[![:digit:]]", "\t -A_azÉé٣\u{1F600}ａ", "a negated class"],
+			["[[:digit:]a]", "19a", "a class beside a character"],
+			["[[:digit:]-z]", "-19z", "a dash after a class, read as itself"],
+			[
+				"[a-[:digit:]z]",
+				"",
+				"a range ending in a class, which voids the bracket",
+			],
+			["[z-a1]", "1", "a reversed range, which matches nothing of its own"],
+			["[!z-a]", "\t -19A_azÉé٣\u{1F600}ａ", "a negated reversed range"],
+			["[[=a=]-z]", "-az", "a dash after an equivalence class"],
+			["[[.a.]-c]", "a", "a collating symbol opening a range"],
+			["[[.-.]]", "-", "a collating symbol naming the dash"],
+		])("matches p%s.txt as bash does — %s", (bracket, matched) => {
+			expect(glob(`p${bracket}.txt`)).toBe(matched);
+		});
+
+		it("counts no glob naming a collating symbol it cannot map", () => {
+			expect(buildHostPorts().glob("p[[.hyphen.]].txt", repo)).toBeNull();
+			expect(run("cat p[[.hyphen.]a-z].txt")).toEqual(silent);
+		});
+	});
+
 	it("matches nothing for a reversed range, as the shell does, against the bracket range above (#6527)", () => {
 		for (const name of ["pa.txt", "pb.txt", "pz.txt"]) write(name, 1);
 		expect(run("cat p[z-a].txt")).toEqual(silent);
