@@ -4786,6 +4786,29 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(heads("echo [[ a && b ]]")).toEqual(["echo", "b"]);
 	});
 
+	it("holds a test in a case arm, after `time -p` and after `coproc NAME`, never after a substitution's `)` (#6471)", () => {
+		const arm = "case x in a) [[ a && b ]] && gh x;; esac";
+		expect(walkMap(arm, (c) => c.words)).toContainEqual([
+			"[[",
+			"a",
+			"&&",
+			"b",
+			"]]",
+		]);
+		expect(walkMap(arm, (c) => c.words[0])).toContain("gh");
+		expect(parseCommand("time -p [[ a && b ]]").segments).toHaveLength(1);
+		expect(parseCommand("coproc C [[ a && b ]]").segments).toHaveLength(1);
+		expect(parseCommand("coproc C (x) [[ a && b ]]").segments).not.toHaveLength(
+			1,
+		);
+		expect(walkMap("echo $(x) [[ a && gh y ]]", (c) => c.words[0])).toContain(
+			"gh",
+		);
+		expect(walkMap("echo if [[ a && gh y ]]", (c) => c.words[0])).toContain(
+			"gh",
+		);
+	});
+
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
 		expect(parseCommand("(a) || b").conditional).toBe(5);
 	});
