@@ -1008,6 +1008,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /tmp || gh x | cat & gh y", "cd=/start gh=/tmp cat=/tmp gh=/start"],
 		["f() { cd /tmp; } & gh y", "cd=/start gh=/start"],
 		["cd /tmp; gh a && gh x & gh y", "cd=/start gh=/tmp gh=/tmp gh=/tmp"],
+		["case a in a) { cd /tmp; } & ;; esac; gh y", "cd=/start gh=/start"],
+		[
+			"case a in a) cd /tmp && gh x & ;; esac; gh y",
+			"cd=/start gh=/tmp gh=/start",
+		],
 	])(
 		"moves the directory only inside a backgrounded and-or list, %s (#6456)",
 		(command, placed) => {
@@ -1792,14 +1797,31 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
 		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
-		["bash -c 'cd /tmp && gh x & gh y'", "/start"],
 		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],
-		["bash -c 'cat | { cd /tmp; gh x; }; gh y'", ""],
-		["bash -c 'echo | cd /tmp; gh y'", ""],
 	])(
 		"moves a -c string's directory only inside a compound that runs apart, %s (#6456)",
 		(command, dir) => {
 			expect(runDirs(command)?.at(-1)?.[0]).toBe(dir);
+		},
+	);
+
+	it.each([
+		"bash -c 'cd /tmp && gh x & gh y'",
+		"bash -c 'case a in a) { cd /tmp; } & ;; esac; gh y'",
+	])(
+		"moves a -c string's directory only inside a backgrounded and-or list, %s (#6456)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe("/start");
+		},
+	);
+
+	it.each([
+		"bash -c 'cat | { cd /tmp; gh x; }; gh y'",
+		"bash -c 'echo | cd /tmp; gh y'",
+	])(
+		"makes a -c string's directory unknown after a pipeline's last member moves it, %s (#6456)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe("");
 		},
 	);
 

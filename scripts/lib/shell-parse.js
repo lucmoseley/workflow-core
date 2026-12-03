@@ -2329,15 +2329,14 @@ function apartSpans(parsed) {
 /** @param {Parsed} parsed @returns {ApartSpan[]} */
 function backgroundedLists(parsed) {
 	const places = typedPlaces(parsed);
-	/** @param {number} at */
-	const tail = (at) => substitutionTail(parsed, places, parsed.subject, at);
 	/** @type {ApartSpan[]} */
 	const spans = [];
 	const compounds = compoundSpans(parsed) ?? [];
+	const caseWords = caseWordMarks(parsed);
 	parsed.segments.forEach((segment, from) => {
 		if (
 			segment === SCOPE_CLOSE ||
-			parsed.joins[from] === JOIN.AFTER_CLOSE ||
+			(parsed.joins[from] === JOIN.AFTER_CLOSE && !caseWords[from - 1]) ||
 			compounds.some(([, to]) => to === from)
 		)
 			return;
@@ -2347,11 +2346,8 @@ function backgroundedLists(parsed) {
 			.map(([, to]) => to);
 		for (const first of new Set([from, ...inner, outer])) {
 			if (first === outer && isInList(parsed.joins[from])) continue;
-			let end = tail(first);
-			while (isInList(joinAfter(parsed, end)))
-				end = tail(commandEnd(parsed, nextInList(parsed, end)));
-			if (joinAfter(parsed, end) === JOIN.BACKGROUND)
-				spans.push({ from, end, last: false });
+			const { end, after } = listTail(parsed, places, parsed.subject, first);
+			if (after?.op === "&") spans.push({ from, end, last: false });
 		}
 	});
 	return spans;
@@ -2486,11 +2482,22 @@ function endPlace(parsed, places, text, at) {
  * @param {number} segIdx
  */
 function listBackground(parsed, places, text, segIdx) {
+	const { after } = listTail(parsed, places, text, segIdx);
+	return after?.op === "&" ? after : null;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {(Place | null)[]} places
+ * @param {string} text
+ * @param {number} segIdx
+ */
+function listTail(parsed, places, text, segIdx) {
 	let end = substitutionTail(parsed, places, text, segIdx);
 	while (true) {
 		const after = operatorAfter(text, endPlace(parsed, places, text, end));
-		if (after?.op === "&") return after;
-		if (!after || !LIST_OPERATORS.includes(after.op)) return null;
+		if (!after || after.op === "&" || !LIST_OPERATORS.includes(after.op))
+			return { end, after };
 		end = substitutionTail(
 			parsed,
 			places,
