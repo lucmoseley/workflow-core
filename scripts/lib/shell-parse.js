@@ -2841,7 +2841,6 @@ function definedNames(parsed) {
  * @property {Map<string, string[]>} bodyDefs
  * @property {boolean[]} inBody
  * @property {Set<string>} bodyVisibleNames
- * @property {Set<string>} everyDefinedName
  * @property {boolean[]} inLoopOrApartCompound
  * @property {number} firstPossibleRun
  */
@@ -2866,7 +2865,8 @@ function shellDefinitions(parsed) {
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
-	const loops = (compoundSpans(parsed) ?? []).filter(([, , opener]) =>
+	const spans = compoundSpans(parsed);
+	const loops = (spans ?? []).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
 	const apart = compoundsRunApart(parsed);
@@ -2876,9 +2876,9 @@ function shellDefinitions(parsed) {
 		bodyDefs: new Map(),
 		inBody,
 		bodyVisibleNames: new Set(),
-		everyDefinedName: new Set(defs.map(({ name }) => name)),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) =>
+				spans === null || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
 		),
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
@@ -2985,12 +2985,12 @@ function isInSubshell(parsed, owner, at) {
  * @param {string} head
  */
 function isShadowed(functions, parsed, segIdx, head) {
-	const { inBody, bodyVisibleNames, inLoopOrApartCompound, everyDefinedName } =
+	const { inBody, bodyVisibleNames, inLoopOrApartCompound } =
 		shellDefinitions(parsed);
 	return (
 		functions.has(head) ||
-		(inBody[segIdx] === true && bodyVisibleNames.has(head)) ||
-		(inLoopOrApartCompound[segIdx] === true && everyDefinedName.has(head))
+		((inBody[segIdx] === true || inLoopOrApartCompound[segIdx] === true) &&
+			bodyVisibleNames.has(head))
 	);
 }
 

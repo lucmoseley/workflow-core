@@ -1161,6 +1161,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
 		"{ f() { :; }; cd /tmp; gh x; } | cat",
+		"while :; do cd() { :; } & cd /tmp; gh x; break; done",
+		"for i in 1; do cd() { :; } | cat; cd /tmp; gh x; done",
+		"if :; then cd() { :; } & cd /tmp; gh x; fi | cat",
 	])(
 		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
 		(command) => {
@@ -1181,6 +1184,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"{ function cd { :; }; cd /tmp; gh x; } | cat",
 		"until false; do cd /tmp; gh x; cd() { :; }; done",
 		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for j in 1; { :; }",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for ((;;)) { break; }",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
