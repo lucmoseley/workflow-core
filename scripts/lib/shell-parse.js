@@ -1570,13 +1570,15 @@ function splitAtOpenWord(prefix) {
 	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
 }
 
-/** @param {string} shortRe @param {string} longRe @param {{ exact?: boolean }} [opts] */
-const proseFlags = (shortRe, longRe, { exact = false } = {}) => ({
+/** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
+const proseFlags = (shortRe, longRe, valueRe = "") => ({
 	flag: new RegExp(`^(?:-${shortRe}|--(?:${longRe}))$`),
-	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${exact ? "$" : ""}`),
+	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${valueRe}`),
+	value: new RegExp(`^${valueRe}`),
 });
 
-const ANY_PROSE_FLAGS = proseFlags("m", "message", { exact: true });
+const CLOSED_PIECES = `(?:\\$?${QUOTED}[0-9]+${SENTINEL_BYTE}|\\\\[\\s\\S])*\\$?$`;
+const ANY_PROSE_FLAGS = proseFlags("m", "message", CLOSED_PIECES);
 const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
 const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
 const GIT_MESSAGE_SUBCOMMANDS = new Set([
@@ -1589,8 +1591,10 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 
 /** @param {string[]} run @param {string[]} spans */
 function headProseFlags(run, spans) {
-	if (basename(run[0] ?? "") === "gh") return GH_PROSE_FLAGS;
-	const git = gitRunWords(run, spans);
+	const { ws } = buildStrippedRun(run, spans);
+	if (afterSlash(literal(ws[0] ?? "", spans).text) === "gh")
+		return ws.includes("--") ? undefined : GH_PROSE_FLAGS;
+	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
 		? GIT_PROSE_FLAGS
 		: undefined;
@@ -1602,9 +1606,13 @@ function isMessageOpen(lx) {
 	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const flag = wordSoFar.startsWith("-") ? "" : (words.at(-1) ?? "");
+	const flag = words.at(-1) ?? "";
+	const opensOwnFlag = wordSoFar.startsWith("-");
 	return [ANY_PROSE_FLAGS, headProseFlags(words.slice(wi), lx.spans)].some(
-		(p) => p !== undefined && (p.flag.test(flag) || p.attached.test(wordSoFar)),
+		(p) =>
+			p !== undefined &&
+			(p.attached.test(wordSoFar) ||
+				(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag))),
 	);
 }
 
