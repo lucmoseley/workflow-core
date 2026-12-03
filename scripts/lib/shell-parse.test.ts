@@ -6457,3 +6457,37 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 		expect(walked("function f() { x; }")).toEqual(walked("f() { x; }"));
 	});
 });
+
+describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
+	const scriptRuns = (command: string) =>
+		walkMap(command, (c) =>
+			c.runs().map((r) => [r.words.join(" "), r.scriptText] as const),
+		).flat();
+
+	it.each([
+		["bash <<'EOF'\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["env A=1 sh -s arg <<EOF\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["bash 3<<'A' <<'B'\nnope\nA\ngh x\ngit y\nB", "gh x\ngit y"],
+		["bash <<<'gh x; git y'", "gh x; git y"],
+	])("walks %j's body as the shell's commands", (command, script) => {
+		expect(scriptRuns(command)).toEqual([
+			["gh x", script],
+			["git y", script],
+		]);
+	});
+
+	it.each([
+		"cat <<'EOF'\ngh x\nEOF",
+		"bash run.sh <<'EOF'\ngh x\nEOF",
+		"bash <<'A' 3<<'B'\ntrue\nA\ngh x\nB",
+		"bash <<'EOF' <run.sh\ngh x\nEOF",
+	])("leaves %j's body unread", (command) => {
+		expect(scriptRuns(command).map(([words]) => words)).not.toContain("gh x");
+	});
+
+	it("hands a git in the body to walkGit", () => {
+		expect(walkGitRun("bash <<'EOF'\ngit checkout x\nEOF").calls).toHaveLength(
+			1,
+		);
+	});
+});

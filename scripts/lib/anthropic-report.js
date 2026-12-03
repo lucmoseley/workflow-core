@@ -167,7 +167,7 @@ function judge(run, cmd, parsed) {
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
 	judgeGluedAt(run, cmd, parsed);
-	for (const script of scriptTexts(run, cmd)) judgeScript(run, cmd, script);
+	for (const script of scriptTexts(cmd)) judgeScript(run, cmd, script);
 }
 
 const EMPTYABLE_EXPANSION = "{_}";
@@ -187,22 +187,11 @@ function judgeGluedAt(run, cmd, parsed) {
 	judgeText(run, cmd, [glued]);
 }
 
-/**
- * @param {Run} run
- * @param {Command} cmd
- */
-function scriptTexts(run, cmd) {
+/** @param {Command} cmd */
+function scriptTexts(cmd) {
 	const texts = cmd
 		.runs()
-		.flatMap(({ scriptWords }) =>
-			scriptWords === null
-				? []
-				: [
-						scriptWords
-							.map((i) => literal(cmd.words[i] ?? "", run.parsed.spans).text)
-							.join(" "),
-					],
-		);
+		.flatMap(({ scriptText }) => (scriptText === null ? [] : [scriptText]));
 	return [...new Set(texts)];
 }
 
@@ -218,8 +207,7 @@ function judgeScript(run, cmd, script) {
 		parsed,
 		(inner) => {
 			judgeGluedAt(run, inner, parsed);
-			for (const nested of scriptTexts(run, inner))
-				judgeScript(run, inner, nested);
+			for (const nested of scriptTexts(inner)) judgeScript(run, inner, nested);
 		},
 		{ ...run.ctx, cwd: cmd.cwd },
 	);

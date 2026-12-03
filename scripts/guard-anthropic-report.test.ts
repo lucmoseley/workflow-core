@@ -359,6 +359,35 @@ describe("a write inside a sh -c or bash -c string (#6047)", () => {
 	});
 });
 
+describe("a write in a heredoc or here-string a shell reads as its script (#6528)", () => {
+	it.each([
+		"bash <<'EOF2'\ngh -R anthropics/claude-code issue create -t x -b y\nEOF2",
+		"sh <<EOF\necho start\ngh issue create -R anthropics/claude-code\nEOF",
+		"bash <<<'gh -R anthropics/claude-code issue create -t x -b y'",
+		"sudo -u x bash -s arg <<'EOF'\ngh pr comment 5 -b x -R anthropics/claude-code\nEOF",
+		"bash 3<<'A' <<'B'\nx\nA\ngh issue create -R anthropics/claude-code\nB",
+	])("refuses %s", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("passes a body no shell reads as its script silent", () => {
+		expect(
+			emission("cat <<'EOF'\ngh issue create -R anthropics/claude-code\nEOF"),
+		).toBeNull();
+		expect(
+			emission(
+				"bash script.sh <<'EOF'\ngh issue create -R anthropics/claude-code\nEOF",
+			),
+		).toBeNull();
+		expect(
+			emission(
+				"bash <<'A' 3<<'B'\ntrue\nA\ngh issue create -R anthropics/claude-code\nB",
+			),
+		).toBeNull();
+		expect(emission("bash <<<'gh issue create -R o/r'")).toBeNull();
+	});
+});
+
 describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",
