@@ -1575,8 +1575,8 @@ function isScriptOpen(lx, spans) {
 function buildScriptSplitter(lx, spans) {
 	/** @type {InstanceType<typeof Lexer> | null} */
 	let script = null;
-	const batch = new Lexer([]);
-	let fed = false;
+	const quotes = new Lexer([]);
+	let hasLexedLine = false;
 	/** @param {string} line @returns {string[]} */
 	const maskScriptOpening = (line) => {
 		const trackerSpans = [...spans];
@@ -1605,33 +1605,34 @@ function buildScriptSplitter(lx, spans) {
 	/** @param {PendingLine[]} lines @returns {{ texts: string[], slots: HeredocBody[] }[]} */
 	const mask = (lines) =>
 		lines.map(({ line, slots }) => {
-			if (fed) batch.lex("\n");
-			fed = true;
-			const atTop = batch.frames === "";
-			const split = atTop ? null : splitAtClose(batch, line);
-			batch.lex(line);
+			if (hasLexedLine) quotes.lex("\n");
+			hasLexedLine = true;
+			const atTop = quotes.frames === "";
+			const split = atTop ? null : splitAtClose(quotes, line);
+			quotes.lex(line);
 			if (script !== null || atTop) return { texts: maskLine(line), slots };
 			if (split === null) return { texts: [maskText(lx, line)], slots };
 			const { inside, after } = split;
 			return { texts: [maskText(lx, inside), ...maskLine(after)], slots };
 		});
-	const isSplitOpen = () => script !== null || batch.frames !== "";
+	const isSplitOpen = () => script !== null || quotes.frames !== "";
 	return { mask, isSplitOpen };
 }
 
 /**
- * @param {InstanceType<typeof Lexer>} batch @param {string} line
+ * @param {InstanceType<typeof Lexer>} quotes @param {string} line
  * @returns {{ inside: string, after: string } | null}
  */
-function splitAtClose(batch, line) {
-	const closed = batch.clone().lexFrameEnd(line, 0);
+function splitAtClose(quotes, line) {
+	const closed = quotes.clone().lexFrameEnd(line, 0);
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
 	const endsWord = /^[ \t]*(?:[;&|()]|$)/.test(rest);
+	const opener = asWritten(flatten(quotes.prefix).at(-1) ?? "", quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: endsWord ? rest : `""${rest}`,
+		after: endsWord ? rest : `${opener}""${rest}`,
 	};
 }
 

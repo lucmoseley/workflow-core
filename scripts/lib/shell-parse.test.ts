@@ -3779,7 +3779,7 @@ describe("logical lines (mantahostels#182)", () => {
 		).toEqual([
 			'node x.js -x "first line',
 			"git branch -f main HEAD~1 second",
-			`${sent} -- f`,
+			`node x.js -x ${sent} -- f`,
 		]);
 	});
 
@@ -3808,7 +3808,7 @@ describe("logical lines (mantahostels#182)", () => {
 			[
 				`node x.js -x ${QUOTED}1${SENTINEL_BYTE}\\''s`,
 				"git checkout -b evil",
-				`${QUOTED}2${SENTINEL_BYTE} -- f`,
+				`node x.js -x ${QUOTED}2${SENTINEL_BYTE}\\'${QUOTED}3${SENTINEL_BYTE} -- f`,
 			],
 		);
 	});
@@ -3907,7 +3907,11 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it.each([
 		['watch -x "true\ngit push origin :main"', ['watch -x "true']],
-		['flock "/l\ngit push origin :main" true', ['flock "/l'], [`${sent} true`]],
+		[
+			'flock "/l\ngit push origin :main" true',
+			['flock "/l'],
+			[`flock ${sent} true`],
+		],
 		['flock /l -c x"true\ngit push origin :main"', ['flock /l -c x"true']],
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
@@ -6671,16 +6675,37 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	});
 
 	it("walks the commands after a # that continues the closed quote's word", () => {
-		expect(walkedRuns('x="a\nb"#c; git push; echo "\ngit s"')).toContain(
+		expect(walkedRuns('x="a\nb"#c; git push; echo "\ngit s"')).toEqual([
+			"b",
 			"git push",
-		);
+			'echo "',
+			"git s",
+		]);
 	});
 
-	it("reads the words after the close as the quoted command's arguments, not a command", () => {
-		expect(
-			walkedRuns('echo "a\nb" git push origin :main; echo "\ngit s"'),
-		).not.toContain("git push origin :main");
-	});
+	it.each([
+		['echo "a\nb" git push origin :main', "echo"],
+		['flock "/l\nb" git push origin :main', "flock"],
+	])(
+		"reads the words after the close as the opener's arguments: %s",
+		(command, head) => {
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toContainEqual(
+				`${head} ${QUOTED}1${SENTINEL_BYTE} git push origin :main`,
+			);
+		},
+	);
+
+	it.each([
+		['x="a\nb" git push origin :main'],
+		['>"a\nb" git push origin :main'],
+	])(
+		"walks the command after a closed quote its opener assigned or redirected: %s",
+		(command) => {
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toContain(
+				"git push origin :main",
+			);
+		},
+	);
 
 	it("walks a line wholly inside a still-open quote as one command", () => {
 		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([
@@ -6695,6 +6720,6 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	it("walks the commands after a multi-line quoted $(…) closes", () => {
 		expect(
 			walkedRuns('x="$(echo a\ngit log\n)"; git push; echo "\ngit s"'),
-		).toContain("git push");
+		).toEqual(["echo a", "git log", "git push", 'echo "', "git s"]);
 	});
 });
