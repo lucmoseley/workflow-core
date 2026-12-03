@@ -3610,6 +3610,10 @@ describe("logical lines (mantahostels#182)", () => {
 });
 
 describe("heredoc openers (mantahostels#201)", () => {
+	const at = (command: string) => [
+		...parseCommand(command).heredocLines.keys(),
+	];
+
 	it.each([
 		["a double-quoted string", 'echo "a\nb << EOF\nc"'],
 		["a single-quoted string", "echo 'a\nb << EOF\nc'"],
@@ -3620,14 +3624,56 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 
 	it("names each body and terminator line in heredocLines (#2384)", () => {
-		const at = (command: string) => [
-			...parseCommand(command).heredocLines.keys(),
-		];
 		expect(at("cat <<'EOF'\na & b\nEOF\nnpm test")).toEqual([1, 2]);
 		expect(at("gh api <<EOF\nx\nEOF\ngh api <<E2\ny\nE2")).toEqual([
 			1, 2, 4, 5,
 		]);
 		expect(at('echo "a\nb << EOF\nc"\ntrue')).toEqual([]);
+	});
+
+	it("starts a body opened on a `((` line that closes as subshells after the failing line, as bash does (#6479)", () => {
+		expect(at("((cat <<EOF\n x) ; y)\nEOF\nevil -x")).toEqual([2]);
+		expect(at("echo $((1 +\n 2)); ((cat <<EOF\n x) ; y)\nEOF\nevil")).toEqual([
+			3,
+		]);
+		expect(at("((cat <<EOF\n x) ; y) \\\n; z\nEOF\nevil")).toEqual([3]);
+		expect(at("cat <<A; ((x <<B\nab\nA\n y) ; z)\nB\nevil")).toEqual([4, 5]);
+		expect(
+			parseCommand('((cat <<EOF\n x) ; y)\nEOF\necho "a\nb" ; git push "c\nd"')
+				.segments.map((s) => s.trim())
+				.filter((s) => s.startsWith("git")),
+		).toEqual([`git push ${QUOTED}1${SENTINEL_BYTE}`]);
+	});
+
+	it("feeds a re-lexed `((` line's prefix to the nesting reader once (#6479)", () => {
+		expect(at("x=$(echo $((1 +\n 2) ) )\ncat <<EOF\nEOF)\nevil\nEOF")).toEqual([
+			3, 4, 5,
+		]);
+		expect(
+			at("x=$(echo $((1 +\n 2) ) ) \\\n; true\ncat <<EOF\nEOF)\nevil\nEOF"),
+		).toEqual([4, 5, 6]);
+	});
+
+	it("starts a body opened before multi-line arithmetic after the line it closes on (#6479)", () => {
+		const subject = "cat <<EOF; echo $((1 +\n 2)); touch M\nbody\nEOF";
+		expect(at(subject)).toEqual([2, 3]);
+		expect(parseCommand(subject).segments.at(-1)).toBe(" touch M");
+		const twin =
+			"((cat <<EOF\n echo A) ; echo B)\nbody\nEOF\n((cat <<EOF\n+1))\ngit push";
+		expect(at(twin)).toEqual([2, 3]);
+		expect(parseCommand(twin).segments.at(-1)).toBe("git push");
+	});
+
+	it("reads heredocs opened inside a plain subshell in the order they open (#6479)", () => {
+		expect(at("cat <<A; (cat <<B\nab\nA\nbb\nB\n)\necho EVIL")).toEqual([
+			1, 2, 3, 4,
+		]);
+	});
+
+	it("reads a process substitution's heredoc before the line's own, as $( does (#6479)", () => {
+		const subject = "cat <<A; cat <(cat <<B\nb\nB\n)\na\nA\ngit push";
+		expect(at(subject)).toEqual([1, 2, 4, 5]);
+		expect(parseCommand(subject).segments.at(-1)).toBe("git push");
 	});
 
 	it("still opens one from a << outside any string", () => {

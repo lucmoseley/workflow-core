@@ -1040,6 +1040,8 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
+		commandLines.push(line);
+		if (lx.arith) return;
 		trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst);
@@ -1062,7 +1064,6 @@ function parseCommandLines(subject, lx) {
 				.filter(({ deferred }) => !deferred)
 				.map(({ heredoc }) => heredoc),
 		];
-		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
 	open.forEach(closeBody);
@@ -1149,7 +1150,7 @@ function stepNesting(nests, c, afterSigil) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function isLineContinued(lx, line) {
 	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
-	lx.out = "";
+	if (!lx.arith) lx.out = "";
 	lx.lex(line);
 	if (!lx.escaped || lx.frames.endsWith("E")) return false;
 	if (saved) lx.load(saved);
