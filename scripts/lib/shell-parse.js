@@ -367,6 +367,10 @@ const REDIRECT_OPS = [
 	"<&",
 ];
 
+/** @param {readonly string[]} table @param {string} text @param {number} at */
+const operatorAt = (table, text, at) =>
+	table.find((op) => text.startsWith(op, at));
+
 /**
  * @param {string} word
  * @param {string[]} words
@@ -408,7 +412,7 @@ function parseOperator(before, from, out) {
 	}
 	if (!fd && /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/.test(pre)) fd = pre;
 	else if (pre) out.push(pre);
-	const op = REDIRECT_OPS.find((o) => rest.startsWith(o)) ?? rest.charAt(0);
+	const op = operatorAt(REDIRECT_OPS, rest, 0) ?? rest.charAt(0);
 	return { fd, op, rest: rest.slice(op.length) };
 }
 
@@ -3810,7 +3814,7 @@ function operatorAfter(text, place) {
 	const blanks = LEADING_BLANKS.exec(text.slice(place.to));
 	if (blanks === null) throw new Error("LEADING_BLANKS failed to match");
 	const from = place.to + blanks[0].length;
-	const op = OPERATORS.find((o) => text.startsWith(o, from)) ?? "";
+	const op = operatorAt(OPERATORS, text, from) ?? "";
 	return op === ""
 		? { op, from: place.to, to: place.to }
 		: { op, from, to: from + op.length };
@@ -5453,7 +5457,7 @@ function isLastTokenStart(segment) {
 
 /** @param {string} text @param {number} at */
 const operatorLength = (text, at) =>
-	OPERATOR_PREFIXES.find((op) => text.startsWith(op, at))?.length ?? 1;
+	operatorAt(OPERATOR_PREFIXES, text, at)?.length ?? 1;
 
 /** @param {Place} place */
 const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);

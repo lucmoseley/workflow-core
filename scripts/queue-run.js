@@ -39,6 +39,7 @@ const { unwrapArgv } = require("./lib/shell-parse.js");
 const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const {
 	TSC_SLOT_ENV,
+	capKillWhy,
 	coldLaunch,
 	defaultTscQueueDir,
 	memoryDenial,
@@ -370,7 +371,7 @@ function buildTscWait(options, words) {
 			const cold = coldLaunch(launched);
 			return {
 				options: { ...options, tscLaunch: cold },
-				why: `this warm type-check passed its ${launched.capMb} MB cap and was killed inside its own scope; queued again cold, charged ${cold.chargeMb} MB with no cap (#6090)`,
+				why: capKillWhy(launched.capMb, cold.chargeMb),
 			};
 		},
 	};
