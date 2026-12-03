@@ -559,11 +559,17 @@ function parseCommand(subject, spans = []) {
 	const bodyLifted = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
+	/** @type {Map<number, SubstitutionChain>} */
+	const chains = new Map();
 	let conditional = -1;
 	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
 		const { lifts, bodyLifts, expanding, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
+		run.forEach(({ chainFromHead }, n) => {
+			if (chainFromHead)
+				addChain(chains, shiftChain(chainFromHead, segments.length + n));
+		});
 		segments.push(...run.map((sub) => sub.segment));
 		joins.push(...run.map((sub) => sub.join));
 		lifted.push(...run.map((_, n) => n < run.length - 1));
@@ -586,8 +592,22 @@ function parseCommand(subject, spans = []) {
 		bodyLifted,
 		expandingBodies,
 	};
-	return Object.assign(base, { chains: buildChains(base, spans) });
+	addChains(base, spans, chains);
+	return Object.assign(base, { chains });
 }
+
+/** @param {Map<number, SubstitutionChain>} chains @param {SubstitutionChain} chain */
+function addChain(chains, chain) {
+	for (const m of [...chain.members, chain.end]) chains.set(m, chain);
+}
+
+/** @param {SubstitutionChain} chain @param {number} by @returns {SubstitutionChain} */
+const shiftChain = (chain, by) => ({
+	...chain,
+	head: chain.head + by,
+	members: chain.members.map((m) => m + by),
+	end: chain.end + by,
+});
 
 /** @typedef {{ segment: string, head: number }} ChainCommand */
 
@@ -634,7 +654,7 @@ function flatSegments(masked) {
 	return lines;
 }
 
-/** @typedef {{ segment: string, join: Join }} JoinedSegment */
+/** @typedef {{ segment: string, join: Join, chainFromHead?: SubstitutionChain }} JoinedSegment */
 
 /** @param {string} masked @returns {JoinedSegment[]} */
 function joinedSegments(masked) {
@@ -700,14 +720,20 @@ function liftInner(subs, spans) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	for (const { text: inner } of subs) {
-		const { masked, bodies } = maskSubject(inner, spans);
+		const body = parseCommand(inner, spans);
+		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
-		liftedRuns(masked, bodies, spans).forEach(
-			({ lifts, bodyLifts, own }, i) => {
-				const join = i === 0 ? JOIN.OPEN : own.join;
-				lifted.push(...lifts, ...bodyLifts, { ...own, join });
-			},
-		);
+		body.segments.forEach((segment, i) => {
+			const own = body.joins[i];
+			if (own === undefined) throw new Error("a segment with no join");
+			const join = i === firstOwn ? JOIN.OPEN : own;
+			const chain = body.chains.get(i);
+			lifted.push(
+				chain?.head === i
+					? { segment, join, chainFromHead: shiftChain(chain, -i) }
+					: { segment, join },
+			);
+		});
 		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
 	}
 	return lifted;
@@ -4650,13 +4676,11 @@ function substitutionSteps(parsed) {
 /**
  * @param {SegmentList} parsed
  * @param {string[]} spans
- * @returns {Map<number, SubstitutionChain>}
+ * @param {Map<number, SubstitutionChain>} chains
  */
-function buildChains(parsed, spans) {
-	/** @type {Map<number, SubstitutionChain>} */
-	const chains = new Map();
+function addChains(parsed, spans, chains) {
 	const steps = substitutionSteps(parsed);
-	if (steps.size === 0) return chains;
+	if (steps.size === 0) return;
 	const { subject } = parsed;
 	const places = placeSegments(parsed);
 	/** @param {number} at */
@@ -4667,11 +4691,8 @@ function buildChains(parsed, spans) {
 			from && end > 0 ? subject.slice(substitutionStart(from), end) : "$()";
 		return spans.push(typed) - 1;
 	};
-	for (const [head, chainSteps] of steps) {
-		const chain = buildChain(head, chainSteps, hold);
-		for (const m of [...chain.members, chain.end]) chains.set(m, chain);
-	}
-	return chains;
+	for (const [head, chainSteps] of steps)
+		addChain(chains, buildChain(head, chainSteps, hold));
 }
 
 /**
