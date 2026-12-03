@@ -6689,9 +6689,13 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	])(
 		"reads the words after the close as the opener's arguments: %s",
 		(command, head) => {
-			expect(walkedRuns(`${command}; echo "\ngit s"`)).toContainEqual(
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
+				command.slice(0, command.indexOf("\n")),
+				"b",
 				`${head} ${QUOTED}1${SENTINEL_BYTE} git push origin :main`,
-			);
+				'echo "',
+				"git s",
+			]);
 		},
 	);
 
@@ -6701,11 +6705,54 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	])(
 		"walks the command after a closed quote its opener assigned or redirected: %s",
 		(command) => {
-			expect(walkedRuns(`${command}; echo "\ngit s"`)).toContain(
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
+				"b",
 				"git push origin :main",
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	const q = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
+
+	it.each([["$(echo /l)"], ["`echo /l`"]])(
+		"rebuilds an opener whose quoted word holds a substitution: flock %s",
+		(sub) => {
+			expect(walkedRuns(`flock ${sub}"a\nb" git push; echo "\ngit s"`)).toEqual(
+				[
+					"echo /l",
+					`flock ${q(2)}"a`,
+					"b",
+					"echo /l",
+					`flock ${q(3)}${q(1)} git push`,
+					'echo "',
+					"git s",
+				],
 			);
 		},
 	);
+
+	it("rebuilds an assignment opener whose quoted word holds a substitution", () => {
+		expect(walkedRuns('x=$(echo hi)"a\nb" git push; echo "\ngit s"')).toEqual([
+			"echo hi",
+			"b",
+			"echo hi",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("reads the replayed opener's word as unknown, so a cd it repeats leaves the cwd unknown", () => {
+		expect(
+			walkMap(
+				'cd "rel\nb"x && git push; echo "\ngit s"',
+				(c) => `${c.words[0]}=${c.cwd}`,
+				{ cwd: "/start" },
+			).filter((run) => run.startsWith("git=")),
+		).toEqual(["git=", "git="]);
+	});
 
 	it("walks a line wholly inside a still-open quote as one command", () => {
 		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([

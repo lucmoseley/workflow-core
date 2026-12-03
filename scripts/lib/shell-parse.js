@@ -1344,7 +1344,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
-	const splitter = buildScriptSplitter(lx, spans);
+	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
@@ -1572,7 +1572,7 @@ function isScriptOpen(lx, spans) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function buildScriptSplitter(lx, spans) {
+function buildFallbackSplitter(lx, spans) {
 	/** @type {InstanceType<typeof Lexer> | null} */
 	let script = null;
 	const quotes = new Lexer([]);
@@ -1629,11 +1629,32 @@ function splitAtClose(quotes, line) {
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
 	const endsWord = /^[ \t]*(?:[;&|()]|$)/.test(rest);
-	const opener = asWritten(flatten(quotes.prefix).at(-1) ?? "", quotes.spans);
+	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: endsWord ? rest : `${opener}""${rest}`,
+		after: endsWord ? rest : `${opener}"$_"${rest}`,
 	};
+}
+
+/** @param {string} prefix */
+function lastCommandText(prefix) {
+	/** @type {{ tick: boolean, start: number }[]} */
+	const open = [];
+	let start = 0;
+	for (let i = 0; i < prefix.length; i++) {
+		const c = prefix.charAt(i);
+		if (c === "\\") i++;
+		else if (c === "(" || (c === "`" && !open.at(-1)?.tick)) {
+			open.push({ tick: c === "`", start });
+			start = i + 1;
+		} else if (c === ")" || c === "`") start = open.pop()?.start ?? i + 1;
+		else if (
+			";\n".includes(c) ||
+			("&|".includes(c) && !"<>".includes(prefix.charAt(i - 1)))
+		)
+			start = i + 1;
+	}
+	return prefix.slice(start);
 }
 
 /**
