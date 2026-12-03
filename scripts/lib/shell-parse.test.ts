@@ -1866,11 +1866,14 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"{ function f { true; cd /usr; }; }; gh x",
 		"true; then f() { cd /usr; }; gh x",
 	])(
-		"keeps the cd of a function body that goes uncalled out of a later command: %s (#6473)",
+		"keeps the cd of a function body that goes uncalled out of a later command, unlike the called f() { cd /usr; }; f; gh x: %s (#6360, #6473)",
 		(command) => {
 			expect(last(command)).toEqual(["/start"]);
 		},
 	);
+	it("makes the directory unknown after a call whose body may cd: f() { cd /usr; }; f; gh x (#6473)", () => {
+		expect(last("f() { cd /usr; }; f; gh x")).toContain("");
+	});
 	it.each([
 		"{ if a; then cd /usr; fi; }; gh x",
 		"! if a; then cd /usr; fi; gh x",
@@ -5308,6 +5311,25 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			["", SHARED],
 		]);
 	});
+
+	it("reads a variable the command after a call surely sets, over the body's doubt, unlike f() { export GIT_DIR=…; }; f; git checkout x (#6473)", () => {
+		expect(
+			judgedBareAndInC(
+				`f() { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
+	it.each([
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f || export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f; false && export GIT_DIR=${SHARED}/.git; git checkout x`,
+	])(
+		"keeps a called body's doubt over a set the command may skip, %s (#6473)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([
