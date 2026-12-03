@@ -140,6 +140,31 @@ describe("lib/alarm-notice.js", () => {
 		);
 	});
 
+	it("fails as broken, posting nothing, where a run row lacks a field the notice reads", async () => {
+		const posted: unknown[] = [];
+		const said: string[] = [];
+		const code = await runNotice({
+			...deps,
+			get: async () => ({
+				workflow_runs: [
+					{
+						id: 1,
+						head_branch: "main",
+						conclusion: "failure",
+						updated_at: at(1),
+					},
+				],
+			}),
+			post: async (_p, b) => posted.push(b),
+			say: (l) => said.push(l),
+		});
+		expect(code).toBe(2);
+		expect(posted).toEqual([]);
+		expect(said.join("\n")).toContain(
+			"landing-quiet.yml's runs: row 0: field html_url is not a string",
+		);
+	});
+
 	it("fails as broken, posting nothing, where the comments run past the page cap", async () => {
 		const posted: unknown[] = [];
 		const page = Array.from({ length: 100 }, () => ({

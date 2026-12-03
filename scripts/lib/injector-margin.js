@@ -76,7 +76,7 @@ function measure(t, ruleCap, root) {
 		const rules = t.codeReviewRules(
 			{
 				standardsState: rs.standardsState(root, root),
-				standardsBase: rs.standardsShown(rs.standardsBase(root), root),
+				standardsBase: rs.BASE_REL,
 				glossary: glossary === null ? null : rs.standardsShown(glossary, root),
 				reviewType: reviewAgentType(root),
 				sidSuffix: reviewSuffix(PROBE_SESSION_ID),
