@@ -4021,7 +4021,7 @@ function possibleRunsOf(parsed, defs, inBody) {
 		if (hasDefinitionAt(parsed, i)) return false;
 		const reach = segmentReach(parsed, segment, i, names);
 		const run =
-			reach === "call" || reach === "arms" || (armed && reach === "ran");
+			reach === "call" || reach === "arms" || (armed && reach === "plain");
 		armed ||= reach === "arms";
 		if (run && !inBody[i]) names = allNames;
 		return run;
@@ -4034,7 +4034,9 @@ function firstPossibleRun(possibleRuns, inBody) {
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
-/** @typedef {"none" | "ran" | "call" | "arms"} SegmentReach */
+/** @typedef {"none" | "plain" | "call" | "arms"} SegmentReach */
+
+const TEST_BRACKETS = new Set(["[", "[[", "]", "]]"]);
 
 /**
  * @param {Parsed} parsed
@@ -4045,17 +4047,28 @@ function firstPossibleRun(possibleRuns, inBody) {
  */
 function segmentReach(parsed, segment, i, names) {
 	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
-	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
-		return "call";
+	const { opens } = compoundWords(segment);
+	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
 	if (isSurelyRunApart(parsed, i)) return "none";
-	if (hasFunsub(parsed, segment, i)) return "call";
-	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
 	const cw = commandWords(segment, { place });
-	return cw.ran
-		? commandReach(cw.words.slice(cw.wi), parsed.spans, names)
-		: "none";
+	const own = cw.words.slice(cw.wi);
+	const command = {
+		words: own,
+		texts: own.map((word) =>
+			isGlobPattern(word) && !TEST_BRACKETS.has(word)
+				? null
+				: knownText(word, parsed.spans),
+		),
+		at: 0,
+		spans: parsed.spans,
+	};
+	command.at = commandHeadAt(command.texts);
+	if (armsLaterCommands(parsed, segment, i, { opens, cw, command }))
+		return "arms";
+	if (!cw.ran) return "none";
+	return callsDefined(command, names) ? "call" : "plain";
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
@@ -4136,28 +4149,174 @@ function withDefinitions(functions, parsed, segIdx) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
- * @param {ReadonlySet<string>} names
- * @returns {SegmentReach}
+ * @typedef {{ words: string[], texts: (string | null)[], at: number,
+ *   spans: string[] }} ReadCommand
  */
-function commandReach(words, spans, names) {
-	const texts = words.map((word) => {
-		const { known, text } = literal(word, spans);
-		return known && !isGlobPattern(word) ? text : null;
+
+/** @param {ReadCommand} command @param {ReadonlySet<string>} names */
+function callsDefined({ texts, at }, names) {
+	return (
+		texts[at] !== undefined &&
+		texts.slice(0, at + 1).some((word) => word !== null && names.has(word))
+	);
+}
+
+/**
+ * @param {Parsed} parsed @param {string} segment @param {number} i
+ * @param {{ opens: string[], cw: CommandWords, command: ReadCommand }} read
+ */
+function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
+	const { spans } = parsed;
+	const written = cw.words.map((word) => asWritten(word, spans));
+	return (
+		hasFunsub(parsed, segment, i) ||
+		(!opens.includes("case") && written.some((w) => FUNSUB_OPEN.test(w))) ||
+		[...written, ...command.texts].some((w) => w?.includes("BASH_ALIASES")) ||
+		evaluatesValue(
+			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
+		) ||
+		runsUnshownCode(command.texts, command.at) ||
+		mayWriteHiddenName(command) ||
+		evaluatesOnAssign(command)
+	);
+}
+
+/** @param {Parsed} parsed @param {number} i */
+function arrayLiteral(parsed, i) {
+	const { segments } = parsed;
+	if (segments[i + 1] !== SCOPE_OPEN || !/[=]\s*$/.test(segments[i] ?? ""))
+		return "";
+	const close = closingBracket(parsed, i + 1);
+	return `(${segments.slice(i + 2, close).join(" ")})`;
+}
+
+/** @param {string} span */
+const evaluatedSpan = (span) =>
+	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
+
+const VALUE_EVALUATIONS = [
+	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
+	/@P\}/,
+	/\$\{\w+\[[^\]A-Za-z_$]*[A-Za-z_$]/,
+	/\$\{\w+:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
+	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
+	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
+	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
+	/\[\[\s(?:.*\s)?-v\s/,
+];
+
+const ARITHMETIC_OPENERS = ["((", "$["];
+
+const ARITHMETIC_TEST =
+	/[A-Za-z_]\s+-(?:eq|ne|lt|le|gt|ge)\s|\s-(?:eq|ne|lt|le|gt|ge)\s+\$?\{?[A-Za-z_]/;
+
+/** @param {string} text */
+function evaluatesValue(text) {
+	if (VALUE_EVALUATIONS.some((re) => re.test(text))) return true;
+	if (text.includes("[[") && ARITHMETIC_TEST.test(text)) return true;
+	return ARITHMETIC_OPENERS.some((opener) => {
+		const at = text.indexOf(opener);
+		return at >= 0 && /[A-Za-z_$]/.test(text.slice(at + opener.length));
 	});
-	const at = commandHeadAt(texts);
+}
+
+/** @param {(string | null)[]} texts @param {number} at */
+function runsUnshownCode(texts, at) {
 	const head = texts[at];
-	if (head === undefined) return "ran";
-	if (texts.slice(0, at + 1).some((word) => word !== null && names.has(word)))
-		return "call";
+	if (head === undefined) return false;
 	const args = texts.slice(at + 1);
 	if (head === "trap")
-		return args.every((arg) => arg !== null) && trapsOnlyExit(args)
-			? "ran"
-			: "arms";
-	return head === null || CODE_RUNNERS.has(head) ? "arms" : "ran";
+		return !(args.every((arg) => arg !== null) && trapsOnlyExit(args));
+	return head === null || CODE_RUNNERS.has(head);
 }
+
+const NAME_DECLARERS = new Set(["declare", "typeset", "local"]);
+
+const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
+
+const READ_VALUED_OPTIONS = "adinNptu";
+
+/** @param {ReadCommand} command */
+function mayWriteHiddenName({ words, texts, at, spans }) {
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	if (head === "printf") {
+		const v = args.indexOf("-v");
+		return v >= 0 && args[v + 1] === null;
+	}
+	if (head === "read") return readNames(args).includes(null);
+	if (head === "wait") {
+		const p = args.indexOf("-p");
+		return p >= 0 && args[p + 1] === null;
+	}
+	if (head === "test" || head === "[") return args.includes("-v");
+	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
+	return words
+		.slice(at + 1)
+		.some(
+			(word, k) =>
+				knownText(word.split("=", 1)[0] ?? "", spans) === null ||
+				(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(args[k] ?? "")),
+		);
+}
+
+/** @param {(string | null)[]} args @returns {(string | null)[]} */
+function readNames(args) {
+	/** @type {(string | null)[]} */
+	const names = [];
+	for (let k = 0; k < args.length; k++) {
+		const arg = args[k] ?? null;
+		if (arg === null || arg === "--" || !arg.startsWith("-")) {
+			names.push(...args.slice(arg === "--" ? k + 1 : k));
+			break;
+		}
+		const valued = [...arg.slice(1)].findIndex((c) =>
+			READ_VALUED_OPTIONS.includes(c),
+		);
+		if (valued < 0) continue;
+		const value = arg.slice(valued + 2) || args[++k];
+		if (arg[valued + 1] === "a") names.push(value ?? null);
+	}
+	return names;
+}
+
+/** @param {ReadCommand} command */
+function evaluatesOnAssign({ texts, at }) {
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	if (head === "let") return true;
+	if (head === "set") return setsXtrace(optionWords(args));
+	if (head === "shopt")
+		return (
+			args.includes(null) ||
+			(args.some((arg) => /^-[a-z]*o/.test(arg ?? "")) &&
+				args.includes("xtrace"))
+		);
+	return (
+		typeof head === "string" &&
+		NAME_DECLARERS.has(head) &&
+		args.some((arg) => arg === null || /^-[^-]*i/.test(arg))
+	);
+}
+
+/** @param {(string | null)[]} args */
+function optionWords(args) {
+	const end = args.findIndex(
+		(arg, k) =>
+			arg === "--" ||
+			(arg !== null && !/^[-+]/.test(arg) && args[k - 1] !== "-o"),
+	);
+	return end < 0 ? args : args.slice(0, end);
+}
+
+/** @param {(string | null)[]} options */
+const setsXtrace = (options) =>
+	options.some(
+		(arg, k) =>
+			arg === null ||
+			/^-[A-Za-z]*x/.test(arg) ||
+			(/^-[A-Za-z]*o$/.test(arg) && options[k + 1] === "xtrace"),
+	);
 
 /** @param {(string | null)[]} words */
 function commandHeadAt(words) {
@@ -4208,11 +4367,8 @@ const CODE_RUNNERS = new Set([
  * @returns {ReadonlySet<string>}
  */
 function withCdMaybeRedefined(functions, own) {
-	const at = commandHeadAt(own);
-	const head = own[at];
-	if (head === undefined || functions.has("cd")) return functions;
-	if (head !== null && !CODE_RUNNERS.has(head)) return functions;
-	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
+	if (functions.has("cd") || !runsUnshownCode(own, commandHeadAt(own)))
+		return functions;
 	return new Set([...functions, "cd"]);
 }
 
