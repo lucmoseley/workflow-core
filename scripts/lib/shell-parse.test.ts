@@ -81,6 +81,11 @@ const walkWritten = (command: string): string[] => {
 	return out;
 };
 
+const gitLoops = (command: string) =>
+	walkMap(command, (c) => [c.words[0], c.loops()] as const).filter(
+		([head]) => head === "git",
+	);
+
 const walkedRuns = (command: string) =>
 	walkMap(command, (c) => c.words.join(" "));
 
@@ -420,8 +425,23 @@ describe("walkCommands", () => {
 		["rm -rf $(x)", ["x", "rm -rf $(x)"]],
 		["cd $(x); y", ["x", "cd $(x)", "y"]],
 		["echo `a``b` c", ["a", "b", "echo `a``b` c"]],
+		[
+			'echo "$(echo $(x) y)" z',
+			["x", "echo $(x) y", 'echo "$(echo $(x) y)" z'],
+		],
+		[
+			'echo "$(a "$(echo $(x) y)")"',
+			[
+				"x",
+				"echo $(x) y",
+				'a "$(echo $(x) y)"',
+				'echo "$(a "$(echo $(x) y)")"',
+			],
+		],
+		["cat <<EOF\n$(echo $(x) y) z\nEOF", ["x", "echo $(x) y", "cat"]],
+		['echo "`echo $(x) y`" z', ["x", "echo $(x) y", 'echo "`echo $(x) y`" z']],
 	])(
-		"walks the words past an unquoted substitution as its command's own: %s (#6381)",
+		"walks the words past an unquoted substitution as its command's own: %s (#6381, #6487)",
 		(command, runs) => {
 			expect(walkWritten(command)).toEqual(runs);
 		},
@@ -653,13 +673,27 @@ describe("walkCommands", () => {
 	])(
 		"finds the loop around a command in a brace-group body: %s (#6466)",
 		(command) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", [{ name: "i", list: ["a", "b"] }]]]);
+			expect(gitLoops(command)).toEqual([
+				["git", [{ name: "i", list: ["a", "b"] }]],
+			]);
 		},
 	);
+
+	it("finds a brace-body loop past a substitution in its word list as its do-done form does (#6466)", () => {
+		for (const header of [
+			"for i in $(echo x) a b",
+			"for i in a $(echo b) c",
+			"for i in a `echo b` c",
+			"for i in $(case x in a) echo b;; esac) c",
+		]) {
+			const doDone = gitLoops(`${header}; do git push $i; done`);
+			expect(
+				doDone.map(([, loops]) => loops.map((l) => l.name)),
+				header,
+			).toEqual([["i"]]);
+			expect(gitLoops(`${header}; { git push $i; }`), header).toEqual(doDone);
+		}
+	});
 
 	it.each([
 		["for i in a $(echo b) c; do git push $i; done", "$(echo b)"],
@@ -693,11 +727,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a brace group after a loop's own body as no loop: %s (#6466)",
 		(command) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", []]]);
+			expect(gitLoops(command)).toEqual([["git", []]]);
 		},
 	);
 
@@ -707,11 +737,7 @@ describe("walkCommands", () => {
 	])(
 		"finds the loop around a command past a NAME@() group under either extglob reading: %s (#6424)",
 		(command, list) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", [{ name: "i", list }]]]);
+			expect(gitLoops(command)).toEqual([["git", [{ name: "i", list }]]]);
 		},
 	);
 
@@ -1642,6 +1668,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; f & cd /tmp",
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1672,7 +1699,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
-		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
 		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
 		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
@@ -2076,6 +2102,73 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("makes the directory unknown after a call whose body may cd: f() { cd /usr; }; f; gh x (#6473)", () => {
 		expect(last("f() { cd /usr; }; f; gh x")).toContain("");
 	});
+	it.each([
+		"f() { cd /o; }; echo $(f) b; x",
+		'f() { cd /o; }; echo "$(f)" b; x',
+		"f() { cd /o; }; (f); x",
+		"f() { cd /o; }; echo b; x",
+		"f() { cd /o; }; command -v f; x",
+		`f() { cd /o; }; printf -v y '%s' "$z"; x`,
+		'f() { cd /o; }; read -r -p "$q" y; x',
+		"f() { cd /o; }; export PATH=$PATH:/x; x",
+		"f() { cd /o; }; echo $((1 + 2)); x",
+		"f() { cd /o; }; grep 'x[a-z]' y; x",
+		"f() { cd /o; }; ls a[bc]; x",
+		"f() { cd /o; }; echo '$((v))'; x",
+		"f() { cd /o; }; awk '{a[$1]++}' y; x",
+		`f() { cd /o; }; echo "${braced("!arr[@]")}"; x`,
+		'f() { cd /o; }; set -- "$@"; x',
+		"f() { cd /o; }; [[ $# -eq 0 ]]; x",
+		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
+	])(
+		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toEqual(["/w"]);
+		},
+	);
+	it.each([
+		"f() { cd /o; }; f; x",
+		"f() { cd /o; }; command f; x",
+		"f() { cd /o; }; $c; x",
+		"f() { cd /o; }; eval g; x",
+		"f() { cd /o; }; trap g DEBUG; echo; x",
+		"trap f DEBUG; f() { cd /o; }; echo; x",
+		"f() { cd /o; }\nalias y=f\ny\nx",
+		'shopt -s expand_aliases\nf() { cd /o; }\ndeclare "BASH_ALI""ASES[y]=f"\ny\nx',
+		`shopt -s expand_aliases\nf() { cd /o; }\nn=BASH_ALI\ndeclare -n r=${braced("n")}ASES\nr[y]=f\ny\nx`,
+		`f() { cd /o; }; printf -v 'a[${braced(" f; ")}]' 1; x`,
+		`f() { cd /o; }; v='a[${braced(" f; ")}]'; echo $((v)); x`,
+		`f() { cd /o; }; PS4='${braced(" f; ")}'; set -x; :; x`,
+		'f() { cd /o; }; read "$n"; x',
+		'f() { cd /o; }; read -a "$n"; x',
+		'f() { cd /o; }; printf -v "$n" f; x',
+		'f() { cd /o; }; export "$n=1"; x',
+		"f() { cd /o; }; declare -i v=w; x",
+		"f() { cd /o; }; x=$'a[\\x24{ f; }]'; echo $((x)); x",
+		"f() { cd /o; }; PS4=$'\\x24{ f; }'; set -x; :; x",
+		`f() { cd /o; }; p=$'\\x24{ f; }'; echo "${braced("p@P")}"; x`,
+		"f() { cd /o; }; read v <<< 'a'; echo $((v)); x",
+		`f() { cd /o; }; d=\\$; v="a[$d{ f; }]"; let v; x`,
+		`f() { cd /o; }; echo ${braced("!v")}; x`,
+		`f() { cd /o; }; echo ${braced("a[i]")}; x`,
+		"f() { cd /o; }; [[ $v -eq 1 ]]; x",
+		"f() { cd /o; }; echo $[v]; x",
+		"f() { cd /o; }; set -o xtrace; :; x",
+		"f() { cd /o; }; set -euox pipefail; :; x",
+		"f() { cd /o; }; shopt -so xtrace; :; x",
+		`f() { cd /o; }; echo "${braced("s:v")}"; x`,
+		`f() { cd /o; }; echo "${braced("a[@]:v")}"; x`,
+		"f() { cd /o; }; b=([v]=1); x",
+		'f() { cd /o; }; test -v "$n"; x',
+		"f() { cd /o; }; echo $(( (v) )); x",
+		'f() { cd /o; }; wait -p "$n" $!; x',
+		"f() { cd /o; }; a[v]=1; x",
+	])(
+		"makes the directory unknown where a command may call the body: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toContain("");
+		},
+	);
 	it.each([
 		"{ if a; then cd /usr; fi; }; gh x",
 		"! if a; then cd /usr; fi; gh x",
@@ -3853,6 +3946,60 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		},
 	);
 
+	it("walks a quoted $(…) heredoc's body in its scope and a later body in its own (#6478)", () => {
+		expect(
+			parseCommand(
+				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<B\n$(git b)\nB\ngit status',
+			).segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			"cat <<EOF",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			" cat <<B",
+			"git status",
+		]);
+	});
+
+	it.each([
+		["a quoted delimiter's", "<<'EOF'", "git push\n$(git a)", ["cat"]],
+		["an unquoted delimiter's", "<<EOF", "git push $(git a)", ["git a", "cat"]],
+	])(
+		"reads %s body lines in a quoted $(…) as data, past their substitutions (#6478)",
+		(_label, opener, body, inner) => {
+			expect(
+				walkedRuns(`x="$(cat ${opener}\n${body}\nEOF\n)"; git status`),
+			).toEqual([...inner, "git status"]);
+		},
+	);
+
+	it("gives no body to an opener the line reader read inside a quote (#6478)", () => {
+		const parsed = parseCommand(
+			'echo "a <<EOF\ngit push\n"; cat <<B\n$(git b)\nB\ngit status',
+		);
+		const at = parsed.segments.indexOf("git b");
+		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			" cat <<B",
+		]);
+	});
+
+	it("walks a body whose opener a line kept on its own hides in a quote (#6478)", () => {
+		expect(
+			walkedRuns(
+				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
+			),
+		).toContain("git z");
+	});
+
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
 		expect(
 			walkedRuns("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
@@ -5623,6 +5770,15 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			expect(judged).toContain("");
 	});
 
+	it.each(["echo $(f) b", 'echo "$(f)" b', "(f)", "echo b"])(
+		"keeps a body's cd out where the call runs apart or no command may call it, unlike f; git checkout x: %s (#6499)",
+		(between) => {
+			expect(
+				judgedBareAndInC(`f() { cd ${WORKTREE}; }; ${between}; git checkout x`),
+			).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([
 			[SHARED],
@@ -5873,7 +6029,7 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 		]);
 	});
 
-	it("finds a for loop's `&` whatever its body's brackets (#6466)", () => {
+	it("finds a for or select loop's `&` whatever its body's brackets (#6466)", () => {
 		for (const command of [
 			"for i in a b; do git push; done &",
 			"for i in a b; { git push; } &",
@@ -5882,6 +6038,11 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"select i in a; { git push; } &",
 			"for x { for y { git push; }; } &",
 			"for x do\n{ git push; }\ndone &",
+			"for i in $(echo a b); { git push; } &",
+			"for i in a $(echo b) c\n{ git push; } &",
+			"for i in `echo a b`; { git push; } &",
+			"for x in a; { for y in $(echo b); { git push; }; } &",
+			"for i in $(case x in a) echo b;; esac) c; { git push; } &",
 		])
 			expect(ampsOf(command, "git push"), command).toEqual([
 				command.slice(0, -1),
