@@ -2921,8 +2921,8 @@ function shellDefinitions(parsed) {
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
-	const loops = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([, , opener]) => LOOP_OPENERS.has(opener),
+	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
+		LOOP_OPENERS.has(opener),
 	);
 	const apart = runApartCompounds(parsed);
 	/** @type {ShellDefinitions} */
