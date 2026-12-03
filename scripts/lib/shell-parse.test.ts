@@ -2088,12 +2088,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 	it.each([
+		"f() { cd /o; }; f; x",
 		"f() { cd /o; }; command f; x",
 		"f() { cd /o; }; $c; x",
 		"f() { cd /o; }; eval g; x",
 		"f() { cd /o; }; trap g DEBUG; echo; x",
 		"trap f DEBUG; f() { cd /o; }; echo; x",
 		"f() { cd /o; }\nalias y=f\ny\nx",
+		'shopt -s expand_aliases\nf() { cd /o; }\ndeclare "BASH_ALI""ASES[y]=f"\ny\nx',
+		`shopt -s expand_aliases\nf() { cd /o; }\nn=BASH_ALI\ndeclare -n r=${braced("n")}ASES\nr[y]=f\ny\nx`,
+		`f() { cd /o; }; printf -v 'a[${braced(" f; ")}]' 1; x`,
+		`f() { cd /o; }; v='a[${braced(" f; ")}]'; echo $((v)); x`,
+		`f() { cd /o; }; PS4='${braced(" f; ")}'; set -x; :; x`,
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {

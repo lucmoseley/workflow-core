@@ -3946,7 +3946,7 @@ function possibleRunsOf(parsed, defs, inBody) {
 		if (hasDefinitionAt(parsed, i)) return false;
 		const reach = segmentReach(parsed, segment, i, names);
 		const run =
-			reach === "call" || reach === "arms" || (armed && reach === "ran");
+			reach === "call" || reach === "arms" || (armed && reach === "plain");
 		armed ||= reach === "arms";
 		if (run && !inBody[i]) names = allNames;
 		return run;
@@ -3959,7 +3959,7 @@ function firstPossibleRun(possibleRuns, inBody) {
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
-/** @typedef {"none" | "ran" | "call" | "arms"} SegmentReach */
+/** @typedef {"none" | "plain" | "call" | "arms"} SegmentReach */
 
 /**
  * @param {Parsed} parsed
@@ -3970,14 +3970,22 @@ function firstPossibleRun(possibleRuns, inBody) {
  */
 function segmentReach(parsed, segment, i, names) {
 	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
-	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
-		return "call";
+	const { opens } = compoundWords(segment);
+	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
 	if (isSurelyRunApart(parsed, i)) return "none";
-	if (hasFunsub(parsed, segment, i)) return "call";
-	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
+	if (
+		hasFunsub(parsed, segment, i) ||
+		asWritten(segment, parsed.spans).includes("BASH_ALIASES")
+	)
+		return "arms";
 	const cw = commandWords(segment, { place });
+	if (
+		!opens.includes("case") &&
+		cw.words.some((word) => FUNSUB_OPEN.test(asWritten(word, parsed.spans)))
+	)
+		return "arms";
 	return cw.ran
 		? commandReach(cw.words.slice(cw.wi), parsed.spans, names)
 		: "none";
@@ -4067,21 +4075,50 @@ function withDefinitions(functions, parsed, segIdx) {
  * @returns {SegmentReach}
  */
 function commandReach(words, spans, names) {
-	const texts = words.map((word) => {
-		const { known, text } = literal(word, spans);
-		return known && !isGlobPattern(word) ? text : null;
-	});
+	const texts = words.map((word) =>
+		isGlobPattern(word) ? null : knownText(word, spans),
+	);
 	const at = commandHeadAt(texts);
-	const head = texts[at];
-	if (head === undefined) return "ran";
 	if (texts.slice(0, at + 1).some((word) => word !== null && names.has(word)))
 		return "call";
+	return runsUnshownCode(texts, at) ||
+		writesUnreadName(words, texts, at, spans) ||
+		texts.some((word) => word?.includes("BASH_ALIASES"))
+		? "arms"
+		: "plain";
+}
+
+/** @param {(string | null)[]} texts @param {number} at */
+function runsUnshownCode(texts, at) {
+	const head = texts[at];
+	if (head === undefined) return false;
 	const args = texts.slice(at + 1);
 	if (head === "trap")
-		return args.every((arg) => arg !== null) && trapsOnlyExit(args)
-			? "ran"
-			: "arms";
-	return head === null || CODE_RUNNERS.has(head) ? "arms" : "ran";
+		return !(args.every((arg) => arg !== null) && trapsOnlyExit(args));
+	return head === null || CODE_RUNNERS.has(head);
+}
+
+const NAME_DECLARERS = new Set(["declare", "typeset", "local"]);
+
+const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
+
+/**
+ * @param {string[]} words @param {(string | null)[]} texts @param {number} at
+ * @param {string[]} spans
+ */
+function writesUnreadName(words, texts, at, spans) {
+	const head = texts[at] ?? "";
+	const args = texts.slice(at + 1);
+	if (head === "read" || (head === "printf" && args.includes("-v")))
+		return args.includes(null);
+	if (!ATTRIBUTE_SETTERS.has(head)) return false;
+	return words
+		.slice(at + 1)
+		.some(
+			(word, k) =>
+				knownText(word.split("=", 1)[0] ?? "", spans) === null ||
+				(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(args[k] ?? "")),
+		);
 }
 
 /** @param {(string | null)[]} words */
@@ -4133,11 +4170,8 @@ const CODE_RUNNERS = new Set([
  * @returns {ReadonlySet<string>}
  */
 function withCdMaybeRedefined(functions, own) {
-	const at = commandHeadAt(own);
-	const head = own[at];
-	if (head === undefined || functions.has("cd")) return functions;
-	if (head !== null && !CODE_RUNNERS.has(head)) return functions;
-	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
+	if (functions.has("cd") || !runsUnshownCode(own, commandHeadAt(own)))
+		return functions;
 	return new Set([...functions, "cd"]);
 }
 
