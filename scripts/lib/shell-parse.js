@@ -21,7 +21,7 @@ const {
 	dispatchingGhCall,
 	nodeScriptArgs,
 	shellStringAt,
-	awaitsShellString,
+	isShellStringAwaited,
 	SHELLS,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1562,11 +1562,11 @@ function buildScriptSplitter(lx, spans) {
 	let script = null;
 	/** @param {string} line @returns {string[]} */
 	const maskScriptOpening = (line) => {
-		const own = [...spans];
-		const tracker = new Lexer(own);
+		const trackerSpans = [...spans];
+		const tracker = new Lexer(trackerSpans);
 		const opened = tracker.lexOpenAt(line);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
-		if (run === null || !isShellScriptNext(run, own))
+		if (run === null || !isShellScriptNext(run, trackerSpans))
 			return [maskText(lx, line)];
 		script = tracker;
 		const head = maskText(lx, line.slice(0, opened));
@@ -1577,10 +1577,10 @@ function buildScriptSplitter(lx, spans) {
 		if (script === null) return maskScriptOpening(line);
 		script.lex("\n");
 		const closed = script.lexFrameEnd(line, 0);
-		const rest = closed < 0 ? -1 : script.lexWordEnd(line.slice(closed));
-		if (rest < 0) return [maskText(lx, line)];
+		const wordEnd = closed < 0 ? -1 : script.lexWordEnd(line.slice(closed));
+		if (wordEnd < 0) return [maskText(lx, line)];
 		script = null;
-		const end = closed + rest;
+		const end = closed + wordEnd;
 		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
 		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
 	};
@@ -5964,21 +5964,22 @@ function noteWrapper(st, left) {
 }
 
 /** @param {string[]} words @param {string[]} spans */
-function strippedRun(words, spans) {
+function buildStrippedRun(words, spans) {
 	const st = buildStrip(buildBareRun(words), [], []);
 	stripWrappers(st, [...spans]);
 	return st;
 }
 
 /** @param {string[]} words @param {string[]} spans */
-const isScriptNext = (words, spans) => strippedRun(words, spans).awaitsScript;
+const isScriptNext = (words, spans) =>
+	buildStrippedRun(words, spans).awaitsScript;
 
 /** @param {string[]} words @param {string[]} spans */
 function isShellScriptNext(words, spans) {
-	const [head = "", ...args] = strippedRun(words, spans).ws.map(
+	const [head = "", ...args] = buildStrippedRun(words, spans).ws.map(
 		(w) => literal(w, spans).text,
 	);
-	return awaitsShellString(afterSlash(head), args);
+	return isShellStringAwaited(afterSlash(head), args);
 }
 
 /**

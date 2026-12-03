@@ -615,9 +615,9 @@ class Lexer {
 		let opened = -1;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			const was = this.frames;
+			const framesBefore = this.frames;
 			const next = this.lexStep(text, i);
-			if (!was && this.frames) opened = next - 1;
+			if (!framesBefore && this.frames) opened = next - 1;
 			i = next;
 		}
 		return this.frames ? opened : -1;

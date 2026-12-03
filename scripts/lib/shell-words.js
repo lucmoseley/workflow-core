@@ -497,7 +497,7 @@ function shellStringAt(shell, words) {
 }
 
 /** @param {string} shell @param {string[]} words */
-const awaitsShellString = (shell, words) =>
+const isShellStringAwaited = (shell, words) =>
 	inlineOperandAt(shell, words) === words.length;
 
 /** @param {string} shell @param {string[]} words @returns {number | null} */
@@ -1375,7 +1375,7 @@ module.exports = {
 	isGhCommand,
 	programSource,
 	shellStringAt,
-	awaitsShellString,
+	isShellStringAwaited,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

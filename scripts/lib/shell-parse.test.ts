@@ -3829,6 +3829,12 @@ describe("logical lines (mantahostels#182)", () => {
 			"",
 			"\x02)",
 		]);
+		expect(runsOf('bash -c "true\ngit push origin :main"')).toContainEqual([
+			"git",
+			"push",
+			"origin",
+			":main",
+		]);
 	});
 
 	it.each([
