@@ -1303,8 +1303,7 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((segment, segIdx) => {
-		for (const unit of apartCompounds(walk.parsed).get(segIdx) ?? [])
-			walk.apart.push({ ...walkCwd(walk), ...unit });
+		pushApart(walk.apart, walk.parsed, segIdx, walkCwd(walk));
 		stepSegment(walk, segment, segIdx, fn);
 		leaveApart(walk, segIdx);
 	});
@@ -1328,7 +1327,7 @@ function stepSegment(walk, segment, segIdx, fn) {
 
 /**
  * @typedef {Pick<Walk, "dirs" | "cdAt" | "cwdNames" | "cwdLost">} WalkCwd
- * @typedef {WalkCwd & ApartCompound} ApartSaved
+ * @typedef {WalkCwd & ApartSpan} ApartSaved
  */
 
 /** @param {Walk} walk @returns {WalkCwd} */
@@ -1341,7 +1340,7 @@ const walkCwd = ({ dirs, cdAt, cwdNames, cwdLost }) => ({
 
 /** @param {Walk} walk @param {number} segIdx */
 function leaveApart(walk, segIdx) {
-	for (const { from, end, last, ...saved } of leftApart(walk.apart, segIdx)) {
+	for (const { from, end, last, ...saved } of popEndingAt(walk.apart, segIdx)) {
 		if (!last) Object.assign(walk, saved);
 		else if (walk.dirs.dirs.join("\0") !== saved.dirs.dirs.join("\0"))
 			loseLastPiped(walk, walk.parsed.segments.slice(from, end + 1));
@@ -1682,7 +1681,7 @@ function parseScript(script, spans) {
 	};
 	/** @type {ScriptState[]} */
 	const stack = [];
-	/** @type {(ScriptCwd & ApartCompound)[]} */
+	/** @type {(ScriptCwd & ApartSpan)[]} */
 	const apart = [];
 	/** @param {string} segment @param {number} segIdx */
 	const stepScriptSegment = (segment, segIdx) => {
@@ -1711,12 +1710,11 @@ function parseScript(script, spans) {
 			: assignAlone(state, cw.words, assigned, where);
 	};
 	parsed.segments.forEach((segment, segIdx) => {
-		for (const unit of apartCompounds(parsed).get(segIdx) ?? [])
-			apart.push({ ...scriptCwd(state), ...unit });
+		pushApart(apart, parsed, segIdx, scriptCwd(state));
 		stepScriptSegment(segment, segIdx);
-		for (const { from, end, last, ...saved } of leftApart(apart, segIdx)) {
+		for (const { from, end, last, ...saved } of popEndingAt(apart, segIdx)) {
 			if (!last) state = { ...state, ...saved };
-			else if (state.chdirs !== saved.chdirs)
+			else if (state.chdirs.length > saved.chdirs.length)
 				state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
 		}
 	});
@@ -1845,10 +1843,9 @@ function stepScript(state, cw, where) {
 	const { spans } = where;
 	const own = cw.words.slice(cw.wi);
 	const [head = "", ...rest] = own.map((w) => literal(w, spans).text);
-	const apart = runsApart(where.parsed, where.segIdx);
 	const kind = exportKind(head, rest);
 	if (kind !== null)
-		return apart
+		return runsApart(where.parsed, where.segIdx)
 			? state
 			: exportInScript(state, { head, kind }, own.slice(1), where);
 	if (movesCwd(head, rest[0])) {
@@ -2264,60 +2261,100 @@ function isSurelyApart(parsed, segIdx) {
 	return after === JOIN.PIPE || after === JOIN.BACKGROUND;
 }
 
+/** @param {Parsed} parsed @param {number} from @param {number} end */
+const isPipedIn = (parsed, from, end) =>
+	parsed.joins[from] === JOIN.PIPE && closingCompound(parsed, from) === end;
+
 /**
  * #6456
  * @param {Parsed} parsed
- * @param {number} segIdx
+ * @param {number} from
+ * @param {number} [end]
  */
-const isLastPiped = (parsed, segIdx) =>
-	parsed.joins[segIdx] === JOIN.PIPE &&
-	closingCompound(parsed, segIdx) === segIdx &&
-	!isSurelyApart(parsed, segIdx);
+const isLastPiped = (parsed, from, end = from) =>
+	isPipedIn(parsed, from, end) && !isSurelyApart(parsed, end);
 
-/** @typedef {{ from: number, end: number, last: boolean }} ApartCompound */
+/** @typedef {{ from: number, end: number, last: boolean }} ApartSpan */
 
 /**
- * @template {ApartCompound} T
+ * @template {ApartSpan} T
+ * @param {T[]} stack
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @param {Omit<T, keyof ApartSpan>} saved
+ */
+function pushApart(stack, parsed, segIdx, saved) {
+	for (const span of apartSpans(parsed).get(segIdx) ?? [])
+		stack.push(/** @type {T} */ ({ ...saved, ...span }));
+}
+
+/**
+ * @template {ApartSpan} T
  * @param {T[]} stack
  * @param {number} segIdx
  * @returns {T[]}
  */
-function leftApart(stack, segIdx) {
-	/** @type {T[]} */
-	const left = [];
-	for (let top = stack.at(-1); top?.end === segIdx; top = stack.at(-1))
-		left.push(/** @type {T} */ (stack.pop()));
+function popEndingAt(stack, segIdx) {
+	const left = stack.filter((span) => span.end === segIdx).reverse();
+	const kept = stack.filter((span) => span.end !== segIdx);
+	stack.splice(0, stack.length, ...kept);
 	return left;
 }
 
-/** @type {WeakMap<Parsed, Map<number, ApartCompound[]>>} */
+/** @type {WeakMap<Parsed, Map<number, ApartSpan[]>>} */
 const apartMemo = new WeakMap();
 
 /**
  * #6456
  * @param {Parsed} parsed
- * @returns {Map<number, ApartCompound[]>}
+ * @returns {Map<number, ApartSpan[]>}
  */
-function apartCompounds(parsed) {
+function apartSpans(parsed) {
 	const known = apartMemo.get(parsed);
 	if (known) return known;
-	/** @type {Map<number, ApartCompound[]>} */
+	/** @type {ApartSpan[]} */
+	const found = [];
+	for (const [from, end] of compoundSpans(parsed) ?? [])
+		if (isPipedIn(parsed, from, end) || joinAfter(parsed, end) === JOIN.PIPE)
+			found.push({ from, end, last: isLastPiped(parsed, from, end) });
+	found.push(...backgroundedLists(parsed));
+	/** @type {Map<number, ApartSpan[]>} */
 	const byFrom = new Map();
-	const spans = [...(compoundSpans(parsed) ?? [])].sort(
-		([a, x], [b, y]) => a - b || y - x,
-	);
-	for (const [from, end] of spans) {
-		const piped =
-			parsed.joins[from] === JOIN.PIPE && closingCompound(parsed, from) === end;
-		const apart = isSurelyApart(parsed, end);
-		if (!piped && !apart) continue;
-		byFrom.set(from, [
-			...(byFrom.get(from) ?? []),
-			{ from, end, last: !apart },
-		]);
-	}
+	for (const span of found.sort((x, y) => x.from - y.from || y.end - x.end))
+		byFrom.set(span.from, [...(byFrom.get(span.from) ?? []), span]);
 	apartMemo.set(parsed, byFrom);
 	return byFrom;
+}
+
+/** @param {Parsed} parsed @returns {ApartSpan[]} */
+function backgroundedLists(parsed) {
+	const places = typedPlaces(parsed);
+	/** @param {number} at */
+	const tail = (at) => substitutionTail(parsed, places, parsed.subject, at);
+	/** @type {ApartSpan[]} */
+	const spans = [];
+	const compounds = compoundSpans(parsed) ?? [];
+	parsed.segments.forEach((segment, from) => {
+		if (
+			segment === SCOPE_CLOSE ||
+			parsed.joins[from] === JOIN.AFTER_CLOSE ||
+			compounds.some(([, to]) => to === from)
+		)
+			return;
+		const outer = commandEnd(parsed, from);
+		const inner = compounds
+			.filter(([start]) => start === from)
+			.map(([, to]) => to);
+		for (const first of new Set([from, ...inner, outer])) {
+			if (first === outer && isInList(parsed.joins[from])) continue;
+			let end = tail(first);
+			while (isInList(joinAfter(parsed, end)))
+				end = tail(commandEnd(parsed, nextInList(parsed, end)));
+			if (joinAfter(parsed, end) === JOIN.BACKGROUND)
+				spans.push({ from, end, last: false });
+		}
+	});
+	return spans;
 }
 
 /** @param {Join[]} joins @param {number} segIdx */
