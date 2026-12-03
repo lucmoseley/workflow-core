@@ -4884,6 +4884,10 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		]);
 		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
 		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
+		const commented = (typed: string) =>
+			placeSegments(parseCommand(typed)).every((p) => p !== null);
+		expect(commented("[[ a && # c\n b ]] && gh x")).toBe(true);
+		expect(commented("[[ a &&\n # c\n b ]] || gh x")).toBe(true);
 	});
 
 	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {

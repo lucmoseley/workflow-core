@@ -222,10 +222,7 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
-/**
- * @param {string} text @param {boolean} [mark] @param {boolean} [ops]
- * @returns {string[]}
- */
+/** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
 	let inBackticks = false;
 	/** @param {Join} code */
@@ -250,7 +247,7 @@ function flatten(text, mark = false, ops = false) {
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
-	return `${releaseRedirectOps(flat)}\n`.split("\n").map(shield.unshield);
+	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
 
 /** @param {string} masked */
@@ -547,8 +544,7 @@ const isWriteRedirect = (kind) =>
 function parseCommand(subject, spans = []) {
 	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
 	const orAt = indexOfFirstOr(masked);
-	const before =
-		orAt >= 0 ? flatten(masked.slice(0, orAt), true).length - 1 : -1;
+	const before = orAt >= 0 ? flatten(masked.slice(0, orAt), true).length : -1;
 	/** @type {string[]} */
 	const segments = [];
 	/** @type {Join[]} */
@@ -813,6 +809,8 @@ function matchAt(typed, text, from, inDouble) {
 	let at = from;
 	for (let i = 0; i < typed.length; i++) {
 		while (text.startsWith("\\\n", at) && !typed.startsWith("\\\n", i)) at += 2;
+		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
+			at = text.indexOf("\n", at);
 		if (
 			inDouble &&
 			text.charAt(at) === "\\" &&
@@ -1277,9 +1275,7 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const lines = flatten(lx.prefix);
-	const last = lines.at(-2) ?? "";
-	const { words, wi, ran } = commandWords(last);
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
@@ -1296,8 +1292,7 @@ const isJoinHeld = (lx, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
 	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const lines = flatten(lx.prefix);
-	const { words, wi, ran } = commandWords(lines.at(-2) ?? "");
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
