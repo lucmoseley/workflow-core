@@ -5417,6 +5417,31 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		]);
 	});
 
+	it.each([
+		`export GIT_DIR=${WORKTREE}/.git; true || export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; true && export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; if c; then export GIT_DIR=${SHARED}/.git; fi; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; while c; do export GIT_DIR=${SHARED}/.git; done; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; true || GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; true || declare -x GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; true || unset GIT_DIR; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; if c; then export -n GIT_DIR; fi; git checkout x`,
+	])(
+		"doubts a variable an export, assignment or unset that may not run moves, unlike export GIT_DIR=…; git checkout x, %s (#6498)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
+
+	it("reads a variable an export that surely runs sets, unlike true || export GIT_DIR=…; git checkout x (#6498)", () => {
+		expect(
+			judgedBareAndInC(
+				`export GIT_DIR=${WORKTREE}/.git; export GIT_DIR=${SHARED}/.git; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
 	it("reads a named work tree, and no tree where git and common dirs are both named (#3997)", () => {
 		expect(trees(`git --work-tree ${WORKTREE} checkout x`)).toEqual([
 			WORKTREE,
