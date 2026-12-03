@@ -72,23 +72,28 @@ function segmentRe(seg) {
 /** @type {Record<string, string>} */
 const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 
-const ALNUM = String.raw`[\p{Alphabetic}\p{Nd}]`;
+const ALNUM_SET = String.raw`\p{Alphabetic}\p{Nd}`;
+const ALNUM = `[${ALNUM_SET}]`;
+const NO_BREAK = String.raw`[\u00A0\u2007\u202F]`;
+const SPACE = String.raw`(?!${NO_BREAK}|\uFEFF)\s`;
+const PRINT = String.raw`[^\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]`;
+const GRAPH = `(?!${SPACE})${PRINT}`;
 
-// bash 5's glibc C.UTF-8 classes, measured on #6542; past ASCII the Unicode properties approximate glibc's tables
+// measured, #6542
 const CLASSES = new Map([
 	["alnum", ALNUM],
 	["alpha", `(?![0-9])${ALNUM}`],
 	["ascii", String.raw`[\0-\x7F]`],
-	["blank", String.raw`[\t\p{Zs}]`],
-	["cntrl", String.raw`\p{Cc}`],
+	["blank", String.raw`(?!${NO_BREAK})[\t\p{Zs}]`],
+	["cntrl", String.raw`[\p{Cc}\u2028\u2029]`],
 	["digit", "[0-9]"],
-	["graph", String.raw`[^\p{C}\p{Z}]`],
+	["graph", GRAPH],
 	["lower", String.raw`\p{Lowercase}`],
-	["print", String.raw`[^\p{C}\p{Zl}\p{Zp}]`],
-	["punct", String.raw`(?!${ALNUM})[^\p{C}\p{Z}]`],
-	["space", String.raw`\s`],
+	["print", PRINT],
+	["punct", `(?!${ALNUM})${GRAPH}`],
+	["space", SPACE],
 	["upper", String.raw`\p{Uppercase}`],
-	["word", String.raw`[\p{Alphabetic}\p{Nd}_]`],
+	["word", `[${ALNUM_SET}_]`],
 	["xdigit", "[0-9A-Fa-f]"],
 ]);
 
@@ -112,9 +117,9 @@ function bracketAt(chars, open) {
 	const first = open + (negate ? 2 : 1);
 	/** @type {Member[]} */
 	const members = [];
-	for (let k = first; k < chars.length; ) {
+	for (let k = first; ; ) {
 		const c = chars[k];
-		if (c === undefined) break;
+		if (c === undefined) return null;
 		if (c.char === "]" && !c.escaped && k > first)
 			return { re: bracketRe(members, negate), end: k };
 		const named = c.char === "[" && !c.escaped ? namedAt(chars, k) : null;
@@ -126,20 +131,19 @@ function bracketAt(chars, open) {
 			k++;
 		}
 	}
-	return null;
 }
 
-const NOTHING = "(?!)";
+const VOID = "(?!)";
+const EMPTY_SET = "[]";
 
 /**
  * @param {Member[]} members
  * @param {boolean} negate
  */
 function bracketRe(members, negate) {
+	if (members.some((m) => m.kind === "unmapped")) return null;
 	const body = bracketBody(members);
-	return body === null || body === NOTHING || !negate
-		? body
-		: `(?!${body})[^/]`;
+	return body === VOID || !negate ? body : `(?!${body})[^/]`;
 }
 
 /**
@@ -151,17 +155,16 @@ function namedAt(chars, k) {
 	const delim = chars[k + 1];
 	if (delim === undefined || delim.escaped || !":=.".includes(delim.char))
 		return null;
-	for (let j = k + 2; j + 1 < chars.length; j++) {
-		const close = chars[j + 1];
-		if (chars[j]?.char !== delim.char || close?.char !== "]" || close.escaped)
-			continue;
+	for (let j = k + 2; ; j++) {
+		const [at, close] = chars.slice(j, j + 2);
+		if (at === undefined || close === undefined) return null;
+		if (at.char !== delim.char || close.char !== "]" || close.escaped) continue;
 		const name = chars
 			.slice(k + 2, j)
 			.map((c) => c.char)
 			.join("");
 		return { member: namedMember(delim.char, name), end: j + 1 };
 	}
-	return null;
 }
 
 /**
@@ -170,7 +173,7 @@ function namedAt(chars, k) {
  * @returns {Member}
  */
 function namedMember(delim, name) {
-	if (delim === ":") return { kind: "set", re: CLASSES.get(name) ?? NOTHING };
+	if (delim === ":") return { kind: "set", re: CLASSES.get(name) ?? VOID };
 	if ([...name].length !== 1) return { kind: "unmapped" };
 	return delim === "="
 		? { kind: "set", re: `[${classChar(name)}]` }
@@ -178,39 +181,52 @@ function namedMember(delim, name) {
 }
 
 /** @param {string} c */
+function codePoint(c) {
+	const point = c.codePointAt(0);
+	if (point === undefined)
+		throw new Error("a bracket range end holds no character");
+	return point;
+}
+
+/** @param {string} c */
 const classChar = (c) => c.replace(/[\\\]^-]/, "\\$&");
 
 /**
  * @param {Member[]} members
- * @returns {string | null}
+ * @returns {string}
  */
 function bracketBody(members) {
-	if (members.some((m) => m.kind === "unmapped")) return null;
 	/** @type {string[]} */
 	const sets = [];
 	let chars = "";
-	for (let n = 0; n < members.length; n++) {
+	for (let n = 0; ; n++) {
 		const from = members[n];
-		if (from?.kind === "set") sets.push(from.re);
-		if (from?.kind !== "char") continue;
-		const dash = members[n + 1];
-		const to = members[n + 2];
-		if (
-			dash?.kind !== "char" ||
-			dash.char !== "-" ||
-			dash.escaped ||
-			to === undefined
-		) {
+		if (from === undefined) break;
+		if (from.kind === "set") sets.push(from.re);
+		if (from.kind !== "char") continue;
+		const to = rangeEnd(members, n);
+		if (to === undefined) {
 			chars += classChar(from.char);
 			continue;
 		}
-		if (to.kind !== "char") return NOTHING;
+		if (to.kind !== "char") return VOID;
 		n += 2;
-		if (Number(from.char.codePointAt(0)) <= Number(to.char.codePointAt(0)))
+		if (codePoint(from.char) <= codePoint(to.char))
 			chars += `${classChar(from.char)}-${classChar(to.char)}`;
 	}
 	if (chars) sets.unshift(`[${chars}]`);
-	return sets.length > 0 ? `(?:${sets.join("|")})` : "[]";
+	return sets.length > 0 ? `(?:${sets.join("|")})` : EMPTY_SET;
+}
+
+/**
+ * @param {Member[]} members
+ * @param {number} n
+ */
+function rangeEnd(members, n) {
+	const dash = members[n + 1];
+	return dash?.kind === "char" && dash.char === "-" && !dash.escaped
+		? members[n + 2]
+		: undefined;
 }
 
 /**
