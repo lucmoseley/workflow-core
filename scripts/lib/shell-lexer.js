@@ -107,6 +107,9 @@ function parseHeredocDelimiter(text, from) {
 	return j > from ? { word, end: j } : null;
 }
 
+/** @param {string} written */
+const isExpandingDelimiter = (written) => !/['"\\]/.test(written);
+
 /** #6439 @param {string} line @param {Heredoc} heredoc */
 function heredocEnd(line, { term, dash, inSubst }) {
 	const body = dash ? line.replace(/^\t+/, "") : line;
@@ -131,6 +134,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {(Body | undefined)[]} bodies
  * @property {string[]} term
  * @property {string[]} dash
+ * @property {boolean[]} expands
  */
 
 const WORD_END = /[\s;&|<>()]/;
@@ -159,6 +163,8 @@ class Lexer {
 	term = [];
 	/** @type {string[]} */
 	dash = [];
+	/** @type {boolean[]} */
+	expands = [];
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -193,6 +199,7 @@ class Lexer {
 			bodies: this.bodies.map((b) => b?.clone()),
 			term: [...this.term],
 			dash: [...this.dash],
+			expands: [...this.expands],
 		};
 	}
 
@@ -203,6 +210,7 @@ class Lexer {
 			bodies: saved.bodies.map((b) => b?.clone()),
 			term: [...saved.term],
 			dash: [...saved.dash],
+			expands: [...saved.expands],
 		});
 	}
 
@@ -210,13 +218,15 @@ class Lexer {
 	 * @param {string} frame
 	 * @param {string} [term]
 	 * @param {string} [dash]
+	 * @param {boolean} [expands]
 	 */
-	push(frame, term = "", dash = "") {
+	push(frame, term = "", dash = "", expands = false) {
 		const n = this.frames.length;
 		this.frames += frame;
 		this.bodies[n] = frame === "C" ? new BodyWords() : undefined;
 		this.term[n] = term;
 		this.dash[n] = dash;
+		this.expands[n] = expands;
 	}
 
 	/** @param {boolean} arithmetic */
@@ -521,6 +531,9 @@ class Lexer {
 		if (!delimiter) return i;
 		this.dash[n] = requiredGroup(m, 1, HEREDOC_OPENER_REST);
 		this.term[n] = delimiter.word;
+		this.expands[n] = isExpandingDelimiter(
+			text.slice(i + m[0].length, delimiter.end),
+		);
 		this.span += text.slice(i, delimiter.end);
 		return delimiter.end;
 	}
@@ -529,7 +542,7 @@ class Lexer {
 	openHeredocBody(n) {
 		const term = this.term[n];
 		if (!term) return;
-		this.push("H", term, this.dash[n]);
+		this.push("H", term, this.dash[n], this.expands[n]);
 		this.term[n] = "";
 		this.heredocLine = "";
 	}
@@ -647,6 +660,12 @@ class Lexer {
 		return this.frames.endsWith("C");
 	}
 
+	/** @returns {{ expands: boolean } | null} */
+	heredocFrame() {
+		if (!this.frames.endsWith("H")) return null;
+		return { expands: this.expands[this.frames.length - 1] === true };
+	}
+
 	open() {
 		if (this.frames) return this.quote;
 		return this.escaped ? "\\" : "";
@@ -663,6 +682,7 @@ module.exports = {
 	Lexer,
 	SPACE,
 	backtickEnd,
+	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
 };

@@ -44,6 +44,7 @@ const {
 	Lexer,
 	SPACE,
 	backtickEnd,
+	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
 } = require("./shell-lexer.js");
@@ -619,13 +620,11 @@ function withScratchSpans(spans, read) {
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines, bodies } = withScratchSpans(spans, () =>
+	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
-	const masked = trimEndRun(
-		joinLogicalLines(commandLines, lx, spans).join("\n"),
-		"\n",
-	);
+	const { kept, bodies } = joinLogicalLines(commandLines, lx, spans);
+	const masked = trimEndRun(kept.join("\n"), "\n");
 	return { masked, heredocLines, bodies };
 }
 
@@ -659,16 +658,18 @@ const withLifted = (joined, spans) => [
  */
 
 /**
- * @param {string} masked @param {HeredocBody[]} bodies @param {string[]} spans
+ * @param {string} masked @param {ReadBodies} bodies @param {string[]} spans
  * @returns {LiftedRun[]}
  */
-function liftedRuns(masked, bodies, spans) {
+function liftedRuns(masked, { inOrder, stray }, spans) {
+	const segments = joinedSegments(masked);
 	let next = 0;
-	return joinedSegments(masked).map((own) => {
+	return segments.map((own, i) => {
 		const from = next;
 		next += heredocOpeners(own.segment, spans).length;
-		const expanding = bodies
-			.slice(from, next)
+		const unplaced =
+			i === segments.length - 1 ? [...inOrder.slice(next), ...stray] : [];
+		const expanding = [...inOrder.slice(from, next), ...unplaced]
 			.filter((body) => body.expands)
 			.map((body) => body.text);
 		return {
@@ -979,6 +980,8 @@ function scanSubstitution(span, i) {
 
 /**
  * @typedef {{ expands: boolean, text: string }} HeredocBody
+ * @typedef {{ line: string, slots: HeredocBody[] }} CommandLine
+ * @typedef {{ inOrder: HeredocBody[], stray: HeredocBody[] }} ReadBodies
  * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
  */
 
@@ -986,10 +989,8 @@ function scanSubstitution(span, i) {
 function parseCommandLines(subject, lx) {
 	/** @type {Map<number, number>} */
 	const heredocLines = new Map();
-	/** @type {string[]} */
+	/** @type {CommandLine[]} */
 	const commandLines = [];
-	/** @type {HeredocBody[]} */
-	const bodies = [];
 	/** @type {Heredoc[]} */
 	let open = [];
 	/** @type {Waiting[]} */
@@ -1041,12 +1042,14 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		commandLines.push(line);
-		if (lx.arith) return;
+		if (lx.arith) {
+			commandLines.push({ line, slots: [] });
+			return;
+		}
 		trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst);
-		bodies.push(...opened.slots);
+		commandLines.push({ line, slots: opened.slots });
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
 		const due = waiting.filter(isDue);
@@ -1066,9 +1069,9 @@ function parseCommandLines(subject, lx) {
 				.map(({ heredoc }) => heredoc),
 		];
 	});
-	if (held) commandLines.push(held);
+	if (held) commandLines.push({ line: held, slots: [] });
 	open.forEach(closeBody);
-	return { commandLines, heredocLines, bodies };
+	return { commandLines, heredocLines };
 }
 
 /** @param {Heredoc} heredoc @param {string} line */
@@ -1178,7 +1181,7 @@ function heredocOpeners(mask, spans) {
 				at: opener.index,
 				term: delimiter.word,
 				dash: requiredGroup(opener, 1, HEREDOC_OPERATOR),
-				expands: !/['"\\]/.test(written),
+				expands: isExpandingDelimiter(written),
 			},
 		];
 	});
@@ -1249,60 +1252,117 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @param {string[]} commandLines
+ * @typedef {{ expands: boolean } | null} BodyReading
+ * @typedef {CommandLine & { body: BodyReading }} PendingLine
+ */
+
+/** @type {HeredocBody} */
+const UNOPENED = Object.freeze({ expands: false, text: "" });
+
+/**
+ * @param {CommandLine[]} commandLines
  * @param {InstanceType<typeof Lexer>} lx
  * @param {string[]} spans
+ * @returns {{ kept: string[], bodies: ReadBodies }}
  */
 function joinLogicalLines(commandLines, lx, spans) {
 	/** @type {string[]} */
 	const kept = [];
-	/** @type {string[]} */
+	/** @type {ReadBodies} */
+	const bodies = { inOrder: [], stray: [] };
+	/** @type {PendingLine[]} */
 	let pending = [];
 	const apart = linesApart(lx, spans);
 	const keepPerLine = () => {
-		kept.push(...apart.mask(pending));
+		for (const { line, slots } of pending) {
+			const texts = apart.mask(line);
+			kept.push(...texts);
+			const shown = slotsShown(texts.join("\n"), slots, spans);
+			bodies.inOrder.push(...shown.inOrder);
+			bodies.stray.push(...shown.stray);
+		}
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
-	/** @param {string} line */
-	const splitsAt = (line) => {
-		if (apart.isScriptOpen()) return true;
-		if (pending.length === 0) return false;
-		lx.lex("\n");
-		const verdict = verdictOf(line);
-		if (verdict === "checkLift") liftOwed = true;
-		return verdict === "split";
+	/** @param {string} line @returns {LineVerdict} */
+	const lineVerdict = (line) => {
+		if (apart.isScriptOpen()) return SPLIT;
+		return pending.length > 0 ? verdictOf(line) : KEPT;
 	};
 	lx.reset();
-	for (const line of commandLines) {
-		if (splitsAt(line)) {
-			pending.push(line);
+	for (const { line, slots } of commandLines) {
+		const { verdict, body } = lineVerdict(line);
+		pending.push({ line, slots, body });
+		if (verdict === "split") {
 			keepPerLine();
 			continue;
 		}
-		pending.push(line);
+		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
 		if (lx.open()) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
 			kept.push(lx.out);
+			bodies.inOrder.push(...pending.flatMap((p) => p.slots));
 			pending = [];
 			lx.reset();
 		}
 		liftOwed = false;
 	}
 	keepPerLine();
-	return kept;
+	return { kept, bodies };
+}
+
+/**
+ * @param {string} text @param {HeredocBody[]} slots @param {string[]} spans
+ * @returns {ReadBodies}
+ */
+function slotsShown(text, slots, spans) {
+	const shown = flatSegments(text).reduce(
+		(n, segment) => n + heredocOpeners(segment, spans).length,
+		0,
+	);
+	const unopened = Math.max(0, shown - slots.length);
+	return {
+		inOrder: [...slots.slice(0, shown), ...new Array(unopened).fill(UNOPENED)],
+		stray: slots.slice(shown),
+	};
+}
+
+/**
+ * @typedef {"keep" | "split" | "checkLift"} Verdict
+ * @typedef {{ verdict: Verdict, body: BodyReading }} LineVerdict
+ */
+
+/** @type {LineVerdict} */
+const KEPT = Object.freeze({ verdict: "keep", body: null });
+
+/** @type {LineVerdict} */
+const SPLIT = Object.freeze({ verdict: "split", body: null });
+
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @returns {(line: string) => LineVerdict}
+ */
+function absorbVerdicts(lx, spans) {
+	const commandVerdict = commandVerdicts(lx, spans);
+	return (line) => {
+		lx.lex("\n");
+		const body = lx.isHeredocEnd(line) ? null : lx.heredocFrame();
+		if (!body) return { verdict: commandVerdict(line), body };
+		const runs = body.expands && isBodyAbsorbed(line, spans);
+		return { verdict: runs ? "checkLift" : "keep", body };
+	};
 }
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- * @returns {(line: string) => "keep" | "split" | "checkLift"}
+ * @returns {(line: string) => Verdict}
  */
-function absorbVerdicts(lx, spans) {
+function commandVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
 	return (line) => {
@@ -1333,14 +1393,27 @@ const isCommandAbsorbed = (line, spans) =>
 		),
 	);
 
+/** @param {JoinedSegment[]} segments @param {string[]} spans */
+const guardedOf = (segments, spans) =>
+	segments.flatMap(({ segment }) => {
+		const run = guardedWords(segment);
+		return run ? asWritten(run.join(" "), spans) : [];
+	});
+
 /** @param {string} masked @param {string[]} spans */
 const guardedRuns = (masked, spans) =>
-	joinedSegments(masked)
-		.flatMap((seg) => withLifted(seg, spans))
-		.flatMap(({ segment }) => {
-			const run = guardedWords(segment);
-			return run ? asWritten(run.join(" "), spans) : [];
-		});
+	guardedOf(
+		joinedSegments(masked).flatMap((seg) => withLifted(seg, spans)),
+		spans,
+	);
+
+/** @param {string} line @param {string[]} spans */
+const bodyRuns = (line, spans) =>
+	guardedOf(liftInner(substitutionsFrom(line, 0), spans), spans);
+
+/** @param {string} line @param {string[]} spans */
+const isBodyAbsorbed = (line, spans) =>
+	withScratchSpans(spans, () => bodyRuns(line, spans).length > 0);
 
 /** @param {string[]} unmatched @param {(run: string) => boolean} matches */
 function takeRun(unmatched, matches) {
@@ -1350,11 +1423,15 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
-/** @param {string} joined @param {string[]} lines @param {string[]} spans */
+/** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
 		const unmatched = guardedRuns(joined, spans);
-		return lines.every((line) => {
+		return lines.every(({ line, body }) => {
+			if (body)
+				return (body.expands ? bodyRuns(line, spans) : []).every((run) =>
+					takeRun(unmatched, (w) => w === run),
+				);
 			const lx = new Lexer(spans);
 			const runs = guardedRuns(maskText(lx, line), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
@@ -1426,11 +1503,7 @@ function linesApart(lx, spans) {
 		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
 		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
 	};
-	return {
-		/** @param {string[]} lines */
-		mask: (lines) => lines.flatMap(maskLine),
-		isScriptOpen: () => script !== null,
-	};
+	return { mask: maskLine, isScriptOpen: () => script !== null };
 }
 
 /** @param {string} segment @param {string[]} [spans] */
@@ -3181,9 +3254,15 @@ const IN_LIST = [JOIN.AND, JOIN.OR, JOIN.PIPE];
 /** @param {Join | undefined} join */
 const isInList = (join) => join !== undefined && IN_LIST.includes(join);
 
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+const isListBackgroundedUnder = (parsed, segIdx, extglobOn) =>
+	listBackground(buildTypedReading(parsed, extglobOn), segIdx) !== null;
+
 /** @param {Parsed} parsed @param {number} segIdx */
-const isListBackgrounded = (parsed, segIdx) =>
-	listBackground(buildTypedReading(parsed, EXTGLOB_OFF), segIdx) !== null;
+const isBackgroundedUnderSomeReading = (parsed, segIdx) =>
+	extglobReadings(parsed).some((extglobOn) =>
+		isListBackgroundedUnder(parsed, segIdx, extglobOn),
+	);
 
 /**
  * @typedef {object} TypedReading
@@ -3909,8 +3988,8 @@ function shellDefinitions(parsed) {
 	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
-	const apart = compoundsRunApart(parsed);
-	const possibleRuns = possibleRunsOf(parsed, defs);
+	const apartByReading = compoundsRunApartByReading(parsed);
+	const possibleRuns = possibleRunsOf(parsed, defs, inBody);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -3918,7 +3997,10 @@ function shellDefinitions(parsed) {
 		inBody,
 		bodyVisibleNames: new Set(),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => endsUntrusted || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) =>
+				endsUntrusted ||
+				isHeldBy(loops, i, i) ||
+				isHeldBy(apartByReading.flat(), i, i),
 		),
 		firstPossibleRun: firstPossibleRun(possibleRuns, inBody),
 		possibleRuns,
@@ -3930,9 +4012,10 @@ function shellDefinitions(parsed) {
 		})),
 	};
 	defs.forEach((def, k) => {
-		if (!endsUntrusted && isRunApart(parsed, def.end)) return;
+		if (!endsUntrusted && isSurelyRunApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
-		if (isHeldBy(apart, def.at, def.end)) return;
+		if (apartByReading.every((spans) => isHeldBy(spans, def.at, def.end)))
+			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner, def.at)) {
@@ -3944,15 +4027,17 @@ function shellDefinitions(parsed) {
 	return out;
 }
 
-/** @type {WeakMap<Parsed, Compound[]>} */
+/** @type {WeakMap<Parsed, Compound[][]>} */
 const runApartMemo = new WeakMap();
 
-/** @param {Parsed} parsed */
-function compoundsRunApart(parsed) {
+/** @param {Parsed} parsed @returns {Compound[][]} */
+function compoundsRunApartByReading(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
-	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
-		isRunApart(parsed, extendEnd(parsed, close, EXTGLOB_OFF)),
+	const apart = extglobReadings(parsed).map((extglobOn) =>
+		(compoundSpans(parsed, extglobOn) ?? []).filter(([, close]) =>
+			isRunApartUnder(parsed, extendEnd(parsed, close, extglobOn), extglobOn),
+		),
 	);
 	runApartMemo.set(parsed, apart);
 	return apart;
@@ -3970,15 +4055,25 @@ const topLevelNames = (defs) =>
 			.map(({ name }) => name),
 	);
 
-/** @param {Parsed} parsed @param {Definition[]} defs @returns {boolean[]} */
-function possibleRunsOf(parsed, defs) {
+/**
+ * #6499
+ * @param {Parsed} parsed @param {Definition[]} defs @param {boolean[]} inBody
+ * @returns {boolean[]}
+ */
+function possibleRunsOf(parsed, defs, inBody) {
 	if (defs.length === 0) return [];
-	const topNames = topLevelNames(defs);
-	return parsed.segments.map(
-		(segment, i) =>
-			!hasDefinitionAt(parsed, i) &&
-			isPossibleRunSegment(parsed, segment, i, topNames),
-	);
+	const allNames = new Set(defs.map(({ name }) => name));
+	let names = topLevelNames(defs);
+	let armed = false;
+	return parsed.segments.map((segment, i) => {
+		if (hasDefinitionAt(parsed, i)) return false;
+		const reach = segmentReach(parsed, segment, i, names);
+		const run =
+			reach === "call" || reach === "arms" || (armed && reach === "ran");
+		armed ||= reach === "arms";
+		if (run && !inBody[i]) names = allNames;
+		return run;
+	});
 }
 
 /** @param {boolean[]} possibleRuns @param {boolean[]} inBody */
@@ -3987,25 +4082,28 @@ function firstPossibleRun(possibleRuns, inBody) {
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
+/** @typedef {"none" | "ran" | "call" | "arms"} SegmentReach */
+
 /**
  * @param {Parsed} parsed
  * @param {string} segment
  * @param {number} i
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isPossibleRunSegment(parsed, segment, i, topNames) {
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
+function segmentReach(parsed, segment, i, names) {
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
 	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
-		return true;
+		return "call";
 	const place = buildSegmentPlace(parsed, i);
-	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return false;
+	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
+	if (isSurelyRunApart(parsed, i)) return "none";
+	if (hasFunsub(parsed, segment, i)) return "call";
+	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
 	const cw = commandWords(segment, { place });
-	return (
-		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment, i) ||
-			(cw.ran &&
-				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
-	);
+	return cw.ran
+		? commandReach(cw.words.slice(cw.wi), parsed.spans, names)
+		: "none";
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
@@ -4023,9 +4121,15 @@ const hasFunsub = (parsed, segment, i) =>
 		return !span.startsWith("'") && FUNSUB_OPEN.test(span);
 	});
 
+/** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
+const isRunApartUnder = (parsed, end, extglobOn) =>
+	isSurelyApart(parsed, end) || isListBackgroundedUnder(parsed, end, extglobOn);
+
 /** @param {Parsed} parsed @param {number} end */
-const isRunApart = (parsed, end) =>
-	isSurelyApart(parsed, end) || isListBackgrounded(parsed, end);
+const isSurelyRunApart = (parsed, end) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isRunApartUnder(parsed, end, extglobOn),
+	);
 
 const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
 
@@ -4082,31 +4186,25 @@ function withDefinitions(functions, parsed, segIdx) {
 /**
  * @param {string[]} words
  * @param {string[]} spans
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isInertCommand(words, spans, topNames) {
-	const texts = knownTexts(words, spans);
-	if (!texts) return false;
+function commandReach(words, spans, names) {
+	const texts = words.map((word) => {
+		const { known, text } = literal(word, spans);
+		return known && !isGlobPattern(word) ? text : null;
+	});
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	return (
-		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
-		(head === undefined ||
-			INERT_BUILTINS.has(head) ||
-			movesCwd(texts) ||
-			isShellScriptNext(words.slice(at), spans) ||
-			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
-	);
-}
-
-const INERT_BUILTINS = new Set([":", "true", "false"]);
-
-/** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
-function knownTexts(words, spans) {
-	const literals = words.map((word) => literal(word, spans));
-	return literals.every(({ known }) => known) && !words.some(isGlobPattern)
-		? literals.map(({ text }) => text)
-		: null;
+	if (head === undefined) return "ran";
+	if (texts.slice(0, at + 1).some((word) => word !== null && names.has(word)))
+		return "call";
+	const args = texts.slice(at + 1);
+	if (head === "trap")
+		return args.every((arg) => arg !== null) && trapsOnlyExit(args)
+			? "ran"
+			: "arms";
+	return head === null || CODE_RUNNERS.has(head) ? "arms" : "ran";
 }
 
 /** @param {(string | null)[]} words */
@@ -4139,7 +4237,18 @@ function withBodyDefinitions(bodyDefs, functions) {
 	return reached;
 }
 
-const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
+const CODE_RUNNERS = new Set([
+	"eval",
+	"source",
+	".",
+	"trap",
+	"enable",
+	"compgen",
+	"mapfile",
+	"readarray",
+	"fc",
+	"alias",
+]);
 
 /**
  * @param {ReadonlySet<string>} functions
@@ -4150,7 +4259,7 @@ function withCdMaybeRedefined(functions, own) {
 	const at = commandHeadAt(own);
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
-	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
+	if (head !== null && !CODE_RUNNERS.has(head)) return functions;
 	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
 	return new Set([...functions, "cd"]);
 }
@@ -4545,9 +4654,15 @@ function closingCompound(parsed, segIdx, extglobOn) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function isBraceGroupSure(parsed, segIdx) {
+const isBraceGroupSure = (parsed, segIdx) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isBraceGroupSureUnder(parsed, segIdx, extglobOn),
+	);
+
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+function isBraceGroupSureUnder(parsed, segIdx, extglobOn) {
 	const { joins, segments } = parsed;
-	const groups = compoundSpans(parsed, EXTGLOB_OFF);
+	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
 	return groups.every(([from, to, opener]) => {
 		if (opener !== "{" || segIdx < from || segIdx > to) return true;
@@ -4562,14 +4677,14 @@ function isBraceGroupSure(parsed, segIdx) {
 			!defined &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
-			!isListBackgrounded(parsed, to)
+			!isListBackgroundedUnder(parsed, to, extglobOn)
 		);
 	});
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 const isSureOnceReached = (parsed, segIdx, own) =>
-	!isListBackgrounded(parsed, segIdx) &&
+	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
 	!parsed.segments.some(isCompoundOpening) &&
 	isBraceGroupSure(parsed, segIdx);
