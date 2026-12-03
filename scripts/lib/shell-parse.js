@@ -847,7 +847,8 @@ function isMessageOpen(lx) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-const isJoinHeld = (lx, spans) => isMessageOpen(lx) || isScriptOpen(lx, spans);
+const isJoinHeld = (lx, spans) =>
+	lx.frames.startsWith("A") || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {

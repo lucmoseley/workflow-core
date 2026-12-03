@@ -893,6 +893,40 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 		expect(parseCommand("x $((a); b)").spans).toEqual([]);
 	});
 
+	it("reads arithmetic that closes on a later line as one word (#6304)", () => {
+		const parsed = parseCommand("echo $((1 +\n 2)); yes | head");
+		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
+		expect(parsed.spans).toEqual(["$((1 +\n 2))"]);
+		expect(parseCommand("((i <\n 3)) && echo hi").spans).toEqual([
+			"((i <\n 3))",
+		]);
+		expect(parseCommand("echo $((x<<y\n)); ls").segments).toEqual([
+			`echo ${sent}`,
+			" ls",
+		]);
+	});
+
+	it("reads a later-line close on a lone `)` as scopes, as if arithmetic never opened (#6304)", () => {
+		for (const [multi, flat] of [
+			["((a);\n (b))", "((a); (b))"],
+			["x $((a);\n b)", "x $((a); b)"],
+			["((cd x; make)\n (cd y; git push))", "((cd x; make) (cd y; git push))"],
+		]) {
+			const words = (subject: string) =>
+				parseCommand(subject)
+					.segments.map((s) => s.trim())
+					.filter(Boolean);
+			expect(parseCommand(multi).spans).toEqual([]);
+			expect(words(multi)).toEqual(words(flat));
+		}
+	});
+
+	it("keeps arithmetic open across a later line that runs git (#6304)", () => {
+		expect(
+			parseCommand("x=$((a\n)) ; git push -f").segments.map((s) => s.trim()),
+		).toEqual([`x=${sent}`, "git push -f"]);
+	});
+
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
 		expect(parseCommand("echo \\$$(( a & b ))").segments).toEqual([
 			`echo \\$${sent}`,

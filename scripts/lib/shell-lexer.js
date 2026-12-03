@@ -49,11 +49,21 @@ function parameterEnd(text, open) {
 
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
-/** @param {string} text @param {number} open */
-function arithmeticEnd(text, open) {
-	const inner = Lexer.substitutionEnd(text, open + 2);
-	return inner > 0 && text.charAt(inner) === ")" ? inner + 1 : -1;
-}
+/**
+ * @typedef {object} LexState
+ * @property {string} frames
+ * @property {string} out
+ * @property {string} span
+ * @property {string} quote
+ * @property {string} prefix
+ * @property {boolean} escaped
+ * @property {boolean} inComment
+ * @property {string} heredocLine
+ * @property {{ from: LexState, text: string } | null} arith
+ * @property {number[]} depth
+ * @property {string[]} term
+ * @property {string[]} dash
+ */
 
 class Lexer {
 	/** @param {string[]} spans */
@@ -70,6 +80,8 @@ class Lexer {
 	escaped = false;
 	inComment = false;
 	heredocLine = "";
+	/** @type {{ from: LexState, text: string } | null} */
+	arith = null;
 	/** @type {number[]} */
 	depth = [];
 	/** @type {string[]} */
@@ -81,6 +93,7 @@ class Lexer {
 		this.load(new Lexer(this.spans).save());
 	}
 
+	/** @returns {LexState} */
 	save() {
 		const {
 			frames,
@@ -91,6 +104,7 @@ class Lexer {
 			escaped,
 			inComment,
 			heredocLine,
+			arith,
 		} = this;
 		return {
 			frames,
@@ -101,13 +115,14 @@ class Lexer {
 			escaped,
 			inComment,
 			heredocLine,
+			arith,
 			depth: [...this.depth],
 			term: [...this.term],
 			dash: [...this.dash],
 		};
 	}
 
-	/** @param {ReturnType<Lexer["save"]>} saved */
+	/** @param {LexState} saved */
 	load(saved) {
 		Object.assign(this, {
 			...saved,
@@ -155,6 +170,8 @@ class Lexer {
 
 	/** @param {string} text */
 	lex(text) {
+		if (this.arith)
+			this.arith = { ...this.arith, text: this.arith.text + text };
 		let i = 0;
 		while (i >= 0 && i < text.length) i = this.lexStep(text, i);
 	}
@@ -172,6 +189,7 @@ class Lexer {
 			case "E":
 			case "D":
 				return this.lexQuoted(text, i, f);
+			case "A":
 			case "C":
 				return this.lexSubst(text, i, n);
 			default:
@@ -239,17 +257,52 @@ class Lexer {
 	lexParen(text, j) {
 		const head = this.out.slice(0, -1);
 		const dollar = this.isDollarOpen();
-		const end =
+		const inner =
 			text.charAt(j + 1) === "(" && (dollar || isWordStart(this.out))
-				? arithmeticEnd(text, j)
-				: -1;
-		if (end < 0) {
+				? Lexer.substitutionEnd(text, j + 2)
+				: 0;
+		const quote = `${dollar ? "$" : ""}((`;
+		if (inner < 0)
+			return this.openArithmetic(text, j, quote, dollar ? head : this.out);
+		if (inner === 0 || text.charAt(inner) !== ")") {
 			this.out += "(";
 			return j + 1;
 		}
 		if (dollar) this.out = head;
-		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
-		return end;
+		this.out += this.recordSpan(`${quote}${text.slice(j + 2, inner + 1)}`);
+		return inner + 1;
+	}
+
+	/** @param {string} text @param {number} j @param {string} quote @param {string} prefix */
+	openArithmetic(text, j, quote, prefix) {
+		this.arith = { from: this.save(), text: text.slice(j) };
+		this.out = prefix;
+		this.prefix = prefix;
+		this.quote = quote;
+		this.opens++;
+		this.push("A");
+		this.depth[0] = 2;
+		return j + 2;
+	}
+
+	relexAsSubshells() {
+		const { arith } = this;
+		if (!arith) throw new Error("an arithmetic frame holds no opener state");
+		this.load(arith.from);
+		this.out += "(";
+		this.lex(arith.text.slice(1));
+		return -1;
+	}
+
+	/** @param {string} text @param {number} k @param {number} n */
+	closeArithmetic(text, k, n) {
+		this.depth[n] = (this.depth[n] ?? 0) - 1;
+		if (this.depth[n] > 1) return k;
+		if (text.charAt(k) !== ")") return this.relexAsSubshells();
+		this.span += ")";
+		this.arith = null;
+		this.pop(")");
+		return k + 1;
 	}
 
 	/** @param {string} c @param {string} p */
@@ -313,6 +366,7 @@ class Lexer {
 				this.depth[n] = (this.depth[n] ?? 0) + 1;
 				break;
 			case ")":
+				if (this.frames === "A") return this.closeArithmetic(text, k, n);
 				this.closeSubst(n);
 				break;
 			case "\\":
@@ -325,6 +379,7 @@ class Lexer {
 				this.push("D");
 				break;
 			case "<":
+				if (this.frames === "A") break;
 				return this.lexHeredocOpener(text, k, n);
 			default:
 				this.openHeredocBody(n);
