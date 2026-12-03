@@ -44,7 +44,7 @@ export const SPEC: CheckSpec = {
 						.map((l) => `    ${l}\n`)
 						.join("") +
 					"  git's automatic gc skips while this log is younger than gc.logExpiry (default 1 day), and each later run rewrites it while the cause stands.\n" +
-					`  Clear it: \`${git} gc\` (packs, moves unreachable objects to a cruft pack, removes gc.log).\n` +
+					`  Clear it: \`${git} gc\`.\n` +
 					`  Keep auto gc from writing it again: \`${git} config gc.pruneExpire ${PRUNE_GRACE}\`.\n` +
 					"  Nothing was run; this check only reports.\n",
 			);
