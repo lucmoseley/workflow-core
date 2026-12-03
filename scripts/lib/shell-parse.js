@@ -1553,17 +1553,31 @@ function splitAtOpenWord(prefix) {
 	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
 }
 
-/** @param {string} short @param {string} long @param {string} [rest] */
-const proseFlags = (short, long, rest = "") => ({
-	flag: new RegExp(`^(?:-${short}|--(?:${long}))$`),
-	attached: new RegExp(`^(?:-${short}|--(?:${long})=)${rest}`),
+/** @param {string} shortRe @param {string} longRe @param {{ exact?: boolean }} [opts] */
+const proseFlags = (shortRe, longRe, { exact = false } = {}) => ({
+	flag: new RegExp(`^(?:-${shortRe}|--(?:${longRe}))$`),
+	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${exact ? "$" : ""}`),
 });
 
-const ANY_PROSE_FLAGS = proseFlags("m", "message", "$");
-const HEAD_PROSE_FLAGS = new Map([
-	["git", proseFlags("[A-Za-z]*m", "message")],
-	["gh", proseFlags("[bt]", "body|title")],
+const ANY_PROSE_FLAGS = proseFlags("m", "message", { exact: true });
+const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
+const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
+const GIT_MESSAGE_SUBCOMMANDS = new Set([
+	"commit",
+	"merge",
+	"notes",
+	"stash",
+	"tag",
 ]);
+
+/** @param {string[]} run @param {string[]} spans */
+function headProseFlags(run, spans) {
+	if (basename(run[0] ?? "") === "gh") return GH_PROSE_FLAGS;
+	const git = gitRunWords(run, spans);
+	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
+		? GIT_PROSE_FLAGS
+		: undefined;
+}
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
@@ -1571,11 +1585,8 @@ function isMessageOpen(lx) {
 	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const flag = words.at(-1) ?? "";
-	return [
-		ANY_PROSE_FLAGS,
-		HEAD_PROSE_FLAGS.get(basename(words[wi] ?? "")),
-	].some(
+	const flag = wordSoFar.startsWith("-") ? "" : (words.at(-1) ?? "");
+	return [ANY_PROSE_FLAGS, headProseFlags(words.slice(wi), lx.spans)].some(
 		(p) => p !== undefined && (p.flag.test(flag) || p.attached.test(wordSoFar)),
 	);
 }
