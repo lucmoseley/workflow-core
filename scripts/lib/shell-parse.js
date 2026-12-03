@@ -62,6 +62,7 @@ const {
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
+const { SHELL_VAR_NAME } = require("./shell-var-name.js");
 const {
 	CONFIG_FILE_VARS,
 	UNREAD_ALIAS,
@@ -3602,9 +3603,24 @@ function isAfterSureCoprocUnder(parsed, prev, extglobOn) {
 			end === prev &&
 			(from === end || compounds.some(([f, t]) => f === from && t === end)) &&
 			!isInList(parsed.joins[from]) &&
-			parsed.segments[from]?.trim().split(/\s+/)[0] === "coproc",
+			isBareCoproc(parsed.segments, from),
 	);
 }
+
+const COPROC_NAME = new RegExp(`^(?:${SHELL_VAR_NAME}|\\{)$`);
+
+/**
+ * #6569
+ * @param {string[]} segments @param {number} segIdx
+ */
+function isBareCoproc(segments, segIdx) {
+	const [head, name] = leadWords(segments, segIdx);
+	return head === "coproc" && (name === undefined || COPROC_NAME.test(name));
+}
+
+/** @param {string[]} segments @param {number} segIdx */
+const leadWords = (segments, segIdx) =>
+	(segments[segIdx] ?? "").trim().split(/\s+/);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 const isSurelyReached = (parsed, segIdx) =>
@@ -3621,14 +3637,8 @@ const isAfterCd = (parsed, segIdx, cdAt) =>
 
 /** @param {string[]} segments @param {number} segIdx */
 function isNegated(segments, segIdx) {
-	const segment = segments[segIdx];
-	if (segment === undefined) return false;
-	return (
-		segment
-			.trim()
-			.split(/\s+/)
-			.find((w) => w !== "{") === "!"
-	);
+	if (segments[segIdx] === undefined) return false;
+	return leadWords(segments, segIdx).find((w) => w !== "{") === "!";
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
