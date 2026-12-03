@@ -923,7 +923,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"cd() { :; } | cat; cd /tmp",
 		"echo | cd() { :; }; cd /tmp",
 		"f() { cd() { :; }; }; cd /tmp",
-		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
 		"f() ( cd() { :; } ); f; cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
@@ -941,10 +940,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
 		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
 		"shopt -s lastpipe; echo | cd() { :; }; cd /tmp",
+		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
+		"f() { cd() { :; }; }; {,f}; cd /tmp",
+		"f() { cd() { :; }; }; source x.sh; cd /tmp",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
+		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
+	])(
+		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
 	);
 
