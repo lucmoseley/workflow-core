@@ -109,7 +109,7 @@ afterEach(async () => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-it("starts one detached queue lander that lands the queue ref, and none beside it", async () => {
+it("starts one detached queue lander that lands the queue ref, and none beside it, which leaves the running lander's log unrotated (#6404)", async () => {
 	const sha = commit("work");
 	const release = path.join(tmp, "release");
 	const tester = gatedTester(release);
@@ -120,11 +120,13 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 		/^\S+Z started the queue lander, 1 queue ref\(s\) waiting: queue\/work, 0 drop\(s\) owed a decision \(launched by no session; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
 	await waitFor(() => fs.existsSync(landerPidFile()));
+	vi.stubEnv("WFC_ROTATE_AT", "1");
 
 	const second = start(["--tester", tester]);
 	expect(second.stdout).toMatch(
 		/^SKIP: a lander is already running \(pid \d+\)/,
 	);
+	expect(fs.existsSync(path.join(markers(), ".lander.log.1"))).toBe(false);
 
 	fs.writeFileSync(release, "");
 	expect(await waitFor(() => git(remote, "rev-parse", "main") === sha)).toBe(
@@ -205,4 +207,24 @@ it("starts none where no queue ref waits and every drop is settled or ticketed",
 		"SKIP: no queue ref waits and no drop is owed a decision\n",
 	);
 	expect(fs.existsSync(path.join(markers(), ".lander.log"))).toBe(false);
+});
+
+it("starts the lander though its log cannot be rotated, saying why on stderr (#6404)", async () => {
+	const main = git(remote, "rev-parse", "main");
+	git(work, "push", "-q", "origin", `${main}:refs/heads/dropped/gone`);
+	recordDrop(main);
+	fs.mkdirSync(path.join(markers(), ".lander.log.1", "held"), {
+		recursive: true,
+	});
+	fs.writeFileSync(path.join(markers(), ".lander.log"), "over the cap\n");
+	vi.stubEnv("WFC_ROTATE_AT", "1");
+
+	const r = start(["--tester", "true"]);
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stdout).toMatch(/ started the queue lander, /);
+	expect(r.stderr).toMatch(
+		/^start-lander: \S+\.lander\.log is 13 bytes and could not be rotated \(\w+\), so nothing is bounding its growth$/m,
+	);
+	expect(await waitFor(hasEveryLanderExited)).toBe(true);
 });

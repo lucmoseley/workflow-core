@@ -1,17 +1,39 @@
 const { QUOTED, SENTINEL_BYTE, MARK_BYTES } = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
+const { BodyWords } = require("./shell-body-words.mts");
+
+/** @typedef {InstanceType<typeof BodyWords>} Body */
 
 const SPACE = " \t\n\v\f\r";
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
-/** @param {string} s */
-const isWordStart = (s) => s === "" || `${SPACE};&|()`.includes(s.slice(-1));
+const COPROC_NAME_END = new RegExp(
+	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
+);
+
+const COMMAND_OPENER_END =
+	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
 		if (chars.includes(text.charAt(j))) return j;
+	return -1;
+}
+
+/** @param {string} text @param {number} from */
+function commentEnd(text, from) {
+	for (let j = from; j < text.length; j++) {
+		const c = text.charAt(j);
+		if (c === "`" || c === "\n") return j;
+		if (c === "\\") {
+			const d = text.charAt(j + 1);
+			if (d === "`") return j;
+			if (d === "\n") return j + 1;
+			j++;
+		}
+	}
 	return -1;
 }
 
@@ -69,9 +91,10 @@ class Lexer {
 	prefix = "";
 	escaped = false;
 	inComment = false;
+	inBackticks = false;
 	heredocLine = "";
-	/** @type {number[]} */
-	depth = [];
+	/** @type {(Body | undefined)[]} */
+	bodies = [];
 	/** @type {string[]} */
 	term = [];
 	/** @type {string[]} */
@@ -90,6 +113,7 @@ class Lexer {
 			prefix,
 			escaped,
 			inComment,
+			inBackticks,
 			heredocLine,
 		} = this;
 		return {
@@ -100,8 +124,9 @@ class Lexer {
 			prefix,
 			escaped,
 			inComment,
+			inBackticks,
 			heredocLine,
-			depth: [...this.depth],
+			bodies: this.bodies.map((b) => b?.clone()),
 			term: [...this.term],
 			dash: [...this.dash],
 		};
@@ -111,7 +136,7 @@ class Lexer {
 	load(saved) {
 		Object.assign(this, {
 			...saved,
-			depth: [...saved.depth],
+			bodies: saved.bodies.map((b) => b?.clone()),
 			term: [...saved.term],
 			dash: [...saved.dash],
 		});
@@ -125,7 +150,7 @@ class Lexer {
 	push(frame, term = "", dash = "") {
 		const n = this.frames.length;
 		this.frames += frame;
-		this.depth[n] = 1;
+		this.bodies[n] = frame === "C" ? new BodyWords() : undefined;
 		this.term[n] = term;
 		this.dash[n] = dash;
 	}
@@ -191,14 +216,9 @@ class Lexer {
 
 	/** @param {string} text @param {number} from */
 	lexTop(text, from) {
-		let i = from;
-		if (this.inComment) {
-			const nl = text.indexOf("\n", i);
-			if (nl < 0) return -1;
-			i = nl;
-			this.inComment = false;
-		}
-		const j = indexOfAny(text, `'"\\#({${MARK_BYTES}`, i);
+		const i = this.inComment ? this.skipComment(text, from) : from;
+		if (i < 0) return -1;
+		const j = indexOfAny(text, `'"\\#({\`${MARK_BYTES}`, i);
 		if (j < 0) {
 			this.out += text.slice(i);
 			return -1;
@@ -206,8 +226,11 @@ class Lexer {
 		const p = text.slice(i, j);
 		const c = text.charAt(j);
 		this.out += p;
-		if (c === "#") {
-			if (isWordStart(this.out)) this.inComment = true;
+		if (c === "`") {
+			this.inBackticks = !this.inBackticks;
+			this.out += c;
+		} else if (c === "#") {
+			if (this.isAtWordStart()) this.inComment = true;
 			else this.out += "#";
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexParen(text, j);
@@ -215,6 +238,28 @@ class Lexer {
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
+	}
+
+	/** @param {string} text @param {number} from */
+	skipComment(text, from) {
+		const end = this.inBackticks
+			? commentEnd(text, from)
+			: text.indexOf("\n", from);
+		if (end >= 0) this.inComment = false;
+		return end;
+	}
+
+	isAtWordStart(lexed = this.out) {
+		const last = lexed.slice(-1);
+		if (last === "" || `${SPACE};&|()`.includes(last)) return true;
+		if (!this.inBackticks || !lexed.endsWith("`")) return false;
+		return endRun(lexed.slice(0, -1), "\\").length % 2 === 0;
+	}
+
+	/** @param {RegExp} wordEnd */
+	isAfterWord(wordEnd) {
+		const m = wordEnd.exec(this.out);
+		return m !== null && this.isAtWordStart(this.out.slice(0, m.index));
 	}
 
 	isDollarOpen() {
@@ -239,8 +284,13 @@ class Lexer {
 	lexParen(text, j) {
 		const head = this.out.slice(0, -1);
 		const dollar = this.isDollarOpen();
+		const double = text.charAt(j + 1) === "(";
+		const afterOpener =
+			double &&
+			(this.isAfterWord(COPROC_NAME_END) ||
+				this.isAfterWord(COMMAND_OPENER_END));
 		const end =
-			text.charAt(j + 1) === "(" && (dollar || isWordStart(this.out))
+			double && (dollar || afterOpener || this.isAtWordStart())
 				? arithmeticEnd(text, j)
 				: -1;
 		if (end < 0) {
@@ -248,6 +298,7 @@ class Lexer {
 			return j + 1;
 		}
 		if (dollar) this.out = head;
+		if (afterOpener) this.out += " ";
 		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
 		return end;
 	}
@@ -300,42 +351,45 @@ class Lexer {
 	/** @param {string} text @param {number} i @param {number} n */
 	lexSubst(text, i, n) {
 		const j = indexOfAny(text, "()'\"\\<\n", i);
+		const body = this.bodies[n];
+		if (!body) throw new Error("a substitution frame with no body");
+		const p = text.slice(i, j < 0 ? undefined : j);
+		body.feed(p);
 		if (j < 0) {
-			this.span += text.slice(i);
+			this.span += p;
 			return -1;
 		}
-		const p = text.slice(i, j);
 		const c = text.charAt(j);
 		const k = j + 1;
 		this.span += p + c;
+		if (body.inComment && c !== "\n") return k;
 		switch (c) {
 			case "(":
-				this.depth[n] = (this.depth[n] ?? 0) + 1;
+				if (body.feedOpenParen() === "body") this.push("C");
 				break;
 			case ")":
-				this.closeSubst(n);
+				if (body.feedCloseParen() === "body") this.closeSubst(n);
 				break;
 			case "\\":
+				body.markQuoted(c);
 				this.escaped = true;
 				break;
 			case "'":
+				body.markQuoted(c);
 				this.single(p);
 				break;
 			case '"':
+				body.markQuoted(c);
 				this.push("D");
 				break;
 			case "<":
+				body.feed(c);
 				return this.lexHeredocOpener(text, k, n);
 			default:
+				body.endWord(true);
 				this.openHeredocBody(n);
 		}
 		return k;
-	}
-
-	/** @param {number} n */
-	closeSubst(n) {
-		this.depth[n] = (this.depth[n] ?? 0) - 1;
-		if (this.depth[n] === 0) this.frames = this.frames.slice(0, -1);
 	}
 
 	/** @param {string} text @param {number} i @param {number} n */
@@ -379,6 +433,12 @@ class Lexer {
 		if (this.dash[n]) line = line.replace(/^\t+/, "");
 		if (line === this.term[n]) this.frames = this.frames.slice(0, -1);
 		return j + 1;
+	}
+
+	/** @param {number} n */
+	closeSubst(n) {
+		this.frames = this.frames.slice(0, -1);
+		this.bodies[n - 1]?.feedChildClose();
 	}
 
 	/** @param {string} text @param {number} from */

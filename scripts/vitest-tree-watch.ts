@@ -37,15 +37,64 @@ function disarmAudit(recorded: RecordedRun | null) {
 	auditDir = null;
 }
 
-export function setup(project: { config?: { root?: string } }) {
+interface RunVitest {
+	pool?: { close?: unknown };
+	config?: { teardownTimeout?: number };
+}
+
+let vitestOfRun: RunVitest | null = null;
+
+const isRunVitest = (v: unknown): v is RunVitest =>
+	typeof v === "object" && v !== null;
+
+export function setup(project: {
+	config?: { root?: string };
+	vitest?: unknown;
+}) {
 	const root = project?.config?.root;
 	if (typeof root === "string" && root) treeRoot = root;
 	watch = watchRun(treeRoot);
 	armAudit();
+	vitestOfRun = isRunVitest(project?.vitest) ? project.vitest : null;
 }
 
-export function teardown() {
+/* `vitest` awaits the forks workers' exit only after globalSetup teardown, and
+ * `pool` is private to it; its own later `close()` finds nothing left. #6357 */
+export async function teardown() {
+	await closePoolFirst();
 	runTeardown();
+}
+
+async function closePoolFirst() {
+	if (vitestOfRun === null) return;
+	const close = vitestOfRun.pool?.close;
+	if (typeof close !== "function") {
+		process.stderr.write(
+			"vitest-tree-watch: vitest has no pool.close to await, so a worker may outlast teardownTimeout (#6357)\n",
+		);
+		return;
+	}
+	// guess, #6357
+	const timeout = vitestOfRun.config?.teardownTimeout;
+	const bound = (typeof timeout === "number" ? timeout : 10_000) / 2;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			close.call(vitestOfRun.pool),
+			new Promise((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error(`still closing after ${bound} ms`)),
+					bound,
+				);
+			}),
+		]);
+	} catch (e) {
+		process.stderr.write(
+			`vitest-tree-watch: the pool would not close before the recording (${caught(e).message}), so a worker may outlast teardownTimeout (#6357)\n`,
+		);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 function recordFiles(

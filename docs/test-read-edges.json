@@ -3275,6 +3275,7 @@
 			"scripts/lib/inject-tracker-docs.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/plugin-tree.test.ts",
+			"scripts/lib/review-rules.test.ts",
 			"scripts/precommit-declared-commands.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/tooling-matrix.test.ts"
@@ -19461,6 +19462,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/baseline-cache.mts": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22285,6 +22287,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/check-side.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22342,6 +22345,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/check-sink.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22635,6 +22639,7 @@
 		],
 		"scripts/lib/child-buffer.mts": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -24675,6 +24680,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/clock.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -25023,6 +25029,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/code-edges.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -25893,6 +25900,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/commit-sha.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -29481,6 +29489,61 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
+		"scripts/lib/dispatch-stages.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/dispatch-stages.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/dispatch-stages.test.ts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/lib/divergence-row-host.js": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -30849,6 +30912,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/envelope-frame-keys.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -31260,6 +31324,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fault-diff.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -31342,6 +31407,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fault-profiles.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -35167,6 +35233,36 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/lib/gh-runs-fake.js": [
+			"scripts/check-cleared-trackers.test.ts",
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/report-red-suite.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/lib/gh-stub.test.ts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -36425,6 +36521,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/git-tree.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -39592,6 +39689,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-envelope.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -42041,6 +42139,7 @@
 		],
 		"scripts/lib/is-under.mts": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -43897,6 +43996,7 @@
 			"scripts/lib/json-shape.test.ts",
 			"scripts/lib/landing-stall.test.ts",
 			"scripts/lib/meminfo.contract.test.ts",
+			"scripts/lib/model-table.test.ts",
 			"scripts/lib/post-commit-steps.contract.test.ts",
 			"scripts/lib/precommit-dispatch.test.ts",
 			"scripts/lib/precommit-gate-harness.test.ts",
@@ -43908,6 +44008,8 @@
 			"scripts/lib/pull-form.test.ts",
 			"scripts/lib/python-test-reads.test.ts",
 			"scripts/lib/queue-issue.test.ts",
+			"scripts/lib/read-audit-provenance.test.ts",
+			"scripts/lib/read-audit.test.ts",
 			"scripts/lib/refill-batch.test.ts",
 			"scripts/lib/refill-blocks.test.ts",
 			"scripts/lib/refill-budget.test.ts",
@@ -45107,6 +45209,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/landing-refs.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -46550,9 +46653,11 @@
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/lander-start.test.ts",
 			"scripts/lib/log-rotate.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
+			"scripts/measure-landing-pool.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -47777,6 +47882,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/merge-heads.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -49059,6 +49165,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/notify-report.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -49902,6 +50009,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/outcome-error.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -51404,6 +51512,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/persist-mode.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -52943,6 +53052,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/post-commit-steps.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -54668,6 +54778,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/program-scope.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -67295,6 +67406,43 @@
 			"scripts/session-checkout.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
+		"scripts/lib/self-plugin-paths.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-dispatch-cost.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/guard-dispatch-cost.test.ts",
+			"scripts/guard-priced-options.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/refill-code.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/refill-loop-run-holds.test.ts",
+			"scripts/refill-loop-run-outside.test.ts",
+			"scripts/refill-loop-run-recovery.test.ts",
+			"scripts/refill-loop-run.test.ts",
+			"scripts/refill-loop-status-load.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/lib/self-worked-parent.js": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -67611,6 +67759,7 @@
 		],
 		"scripts/lib/session-id.js": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -68567,6 +68716,44 @@
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/shell-body-words.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/guard-dispatch-cost.test.ts",
+			"scripts/guard-lost-verdict-cost.test.ts",
+			"scripts/guard-priced-options.test.ts",
+			"scripts/install-refill-boot-unit.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/refill-code.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-bash-guards-cost.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/refill-loop-run-holds.test.ts",
+			"scripts/refill-loop-run-outside.test.ts",
+			"scripts/refill-loop-run-recovery.test.ts",
+			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/shell-dirs.js": [
@@ -74488,6 +74675,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/tree-listing.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -74746,6 +74934,7 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -79337,6 +79526,16 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/worktree-transcript-readers.test.ts"
+		],
+		"scripts/measure-dispatch-overhead.mts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/measure-doc-read-rate/scan_doc_reads.py": [
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -84215,7 +84414,8 @@
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/lib/verdict-probe.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
-			"scripts/run-vitest.test.ts"
+			"scripts/run-vitest.test.ts",
+			"scripts/vitest-tree-watch.test.ts"
 		],
 		"vitest.setup.test.ts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",

@@ -13,6 +13,19 @@ const { caught } = require("./lib/caught.js");
 const { stringRecord } = require("./lib/json-shape.mts");
 
 const CHECKER = "guard-errors";
+const READ_COST = "it is read whole at every session start";
+
+/**
+ * @param {{ warn: (tag: string, message: string) => void, say: (text: string) => void }} ctx
+ * @param {string} logPath
+ * @param {number} size
+ */
+function rotateAndWarn(ctx, logPath, size) {
+	const problem = rotateLog(logPath, size, { cost: READ_COST });
+	if (!problem) return;
+	ctx.warn("LOG-ROTATION", problem);
+	ctx.say(`${problem}\n`);
+}
 
 /**
  * @param {string | null} raw
@@ -101,11 +114,7 @@ function reportRootlessFailOpens(ctx, { days, logPath }) {
 		const entries = recentRootless(whole, Date.now() - days * 86_400_000);
 		if (entries.length > 0) sayRootless(ctx, entries, logPath);
 	} finally {
-		const problem = rotateLog(logPath, whole.length);
-		if (problem) {
-			ctx.warn("LOG-ROTATION", problem);
-			ctx.say(`${problem}\n`);
-		}
+		rotateAndWarn(ctx, logPath, whole.length);
 	}
 }
 
@@ -348,11 +357,7 @@ runCheck({
 			return withInertStamp(out);
 		} finally {
 			if (reported && whole) {
-				const problem = rotateLog(logPath, whole.length);
-				if (problem) {
-					ctx.warn("LOG-ROTATION", problem);
-					ctx.say(`${problem}\n`);
-				}
+				rotateAndWarn(ctx, logPath, whole.length);
 			}
 		}
 	},

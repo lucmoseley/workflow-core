@@ -181,9 +181,13 @@ function isMerging(dir) {
 }
 
 /** @param {string} dir */
-// #3106
+// #3106 #6422
 function mergeMain(dir) {
-	if (gitShown(["merge", "--no-edit", VERIFIED_REF], dir).ok) return;
+	if (
+		gitShown(["merge", "--no-commit", "--no-ff", VERIFIED_REF], dir).ok &&
+		gitShown(["commit", "--no-edit"], dir).ok
+	)
+		return;
 	if (!isMerging(dir))
 		throw new CheckoutError(
 			`git did not start the merge of ${VERIFIED_REF}, its output above — clear what it names, then land again`,

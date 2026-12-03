@@ -946,6 +946,56 @@ describe("the adapters", () => {
 		expect(git(remote, "rev-parse", "main")).toBe(b);
 	});
 
+	describe("ruleFailures reads the push's rule-suite record (#6428)", () => {
+		let asked: string[] = [];
+		beforeEach(() => {
+			asked = [];
+		});
+		const suites =
+			(...evaluations: Record<string, string>[]) =>
+			(api: string) => {
+				asked.push(api);
+				return api.includes("?")
+					? [
+							{ id: 4, after_sha: "a1" },
+							{ id: 7, after_sha: "a1" },
+							{ id: 9, after_sha: "b1" },
+						]
+					: { id: 7, rule_evaluations: evaluations };
+			};
+
+		it("returns the failing rules of the sha's newest record, read from the code repo's main", () => {
+			const g = queueGit(work, {
+				readRuleSuite: suites(
+					{
+						rule_type: "required_status_checks",
+						result: "fail",
+						details: 'Required status check "Suite passed" is expected.',
+					},
+					{ rule_type: "non_fast_forward", result: "pass" },
+				),
+			});
+
+			expect(g.ruleFailures("a1")).toEqual([
+				{
+					rule: "required_status_checks",
+					details: 'Required status check "Suite passed" is expected.',
+				},
+			]);
+			expect(asked[0]).toMatch(
+				/rule-suites\?ref=refs\/heads\/main&rule_suite_result=fail&.*per_page=100/,
+			);
+			expect(asked[1]).toMatch(/rule-suites\/7$/);
+		});
+
+		it("returns null where no failed record names the sha", () => {
+			expect(
+				queueGit(work, { readRuleSuite: suites() }).ruleFailures("c1"),
+			).toBeNull();
+			expect(asked).toHaveLength(1);
+		});
+	});
+
 	it("pushes main only while each leased queue ref holds its leased sha, leaving the refs as they are (#5326)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = pushQueue("a", seed);

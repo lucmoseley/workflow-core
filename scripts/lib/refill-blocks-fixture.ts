@@ -12,7 +12,7 @@ export type ReapedJob = import("./reaped-jobs.js").ReapedJob;
 
 export const NO_HOLD: import("./admission.js").SwapHold = { held: false };
 
-export function buildRecord(over: Record<string, unknown> = {}): Launch {
+export function buildRecord(over: Partial<Launch> = {}): Launch {
 	return {
 		root: "/home/u/design-vault",
 		issues: [42],
@@ -22,7 +22,7 @@ export function buildRecord(over: Record<string, unknown> = {}): Launch {
 		launchedAt: NOW - 10 * MIN,
 		finishedAt: null,
 		...over,
-	} as Launch;
+	};
 }
 
 export const buildAgent = (id: string, state: string) => ({

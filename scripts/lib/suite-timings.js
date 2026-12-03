@@ -5,6 +5,7 @@ const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { gh, ghJson, retryingOnceSync } = require("./gh.js");
 const { resolveKey } = require("./workflow-core-config.js");
+const { notRunIds } = require("./test-file-timings.js");
 
 const SUITE_WORKFLOW = "scheduled-checks.yml";
 
@@ -13,6 +14,8 @@ const SOURCES_TRIED = 5;
 const RUNS_LISTED = 30;
 
 const META_PREFIX = "# ";
+
+const NOT_RUN = "notRun";
 
 /**
  * The slices https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/suite-file-timings.md tabulates, so a default run
@@ -41,23 +44,43 @@ function reportRoot(report, root, exists) {
 }
 
 /**
+ * @typedef {{ file: string, seconds: number|null, tests: number, status: string, notRun: string[] }} TimingRow
+ * @typedef {Omit<TimingRow, "notRun"> & { notRun: string[]|null }} ReadRow
+ */
+
+/**
+ * @param {unknown} raw
+ * @returns {{ titles: string[], state: string }}
+ */
+function parseCase(raw) {
+	const c = asObject(raw) ?? {};
+	const ancestors = Array.isArray(c.ancestorTitles) ? c.ancestorTitles : [];
+	return {
+		titles: [...ancestors, c.title ?? ""].map(String),
+		state: String(c.status),
+	};
+}
+
+/**
  * @param {{ testResults?: unknown }} report
  * @param {string} root
- * @returns {{ file: string, seconds: number|null, tests: number, status: string }[]}
+ * @returns {TimingRow[]}
  */
 function rowsFrom(report, root) {
 	const results = Array.isArray(report.testResults) ? report.testResults : [];
 	const rows = results.map((raw) => {
-		const r = /** @type {Record<string, unknown>} */ (raw);
+		const r = asObject(raw) ?? {};
 		const ms = r.duration;
+		const cases = Array.isArray(r.assertionResults) ? r.assertionResults : [];
 		return {
 			file: path.relative(root, String(r.name ?? "")),
 			seconds:
 				typeof ms === "number" && Number.isFinite(ms)
 					? Math.round(ms / 10) / 100
 					: null,
-			tests: Array.isArray(r.assertionResults) ? r.assertionResults.length : 0,
+			tests: cases.length,
 			status: String(r.status ?? "unknown"),
+			notRun: notRunIds(cases.map(parseCase)),
 		};
 	});
 	rows.sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
@@ -72,6 +95,8 @@ const NO_ARTEFACTS = /no valid artifacts found/i;
  * @returns {boolean}
  */
 function downloadReports(run, dir) {
+	// #6401
+	fs.rmSync(dir, { recursive: true, force: true });
 	try {
 		gh(["run", "download", run, "-p", "vitest-report-*", "-D", dir]);
 		return true;
@@ -257,10 +282,10 @@ function toCsv(rows, meta) {
 	const lines = Object.entries(meta).map(
 		([k, v]) => `${META_PREFIX}${k}: ${v}`,
 	);
-	lines.push("file,seconds,tests,status");
+	lines.push(`file,seconds,tests,status,${NOT_RUN}`);
 	for (const r of rows)
 		lines.push(
-			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status}`,
+			`${r.file},${r.seconds === null ? "" : r.seconds.toFixed(2)},${r.tests},${r.status},${r.notRun.join(" ")}`,
 		);
 	return `${lines.join("\n")}\n`;
 }
@@ -269,9 +294,10 @@ function toCsv(rows, meta) {
 function parseCsv(text) {
 	/** @type {Record<string, string>} */
 	const meta = {};
-	/** @type {{ file: string, seconds: number|null, tests: number, status: string }[]} */
+	/** @type {ReadRow[]} */
 	const rows = [];
-	let seenHeader = false;
+	/** @type {string[]|null} */
+	let header = null;
 	for (const line of text.split("\n")) {
 		if (!line.trim()) continue;
 		if (line.startsWith(META_PREFIX)) {
@@ -279,21 +305,31 @@ function parseCsv(text) {
 			if (at > 0) meta[line.slice(META_PREFIX.length, at)] = line.slice(at + 2);
 			continue;
 		}
-		if (!seenHeader) {
-			seenHeader = true;
+		if (header === null) {
+			header = line.split(",");
 			continue;
 		}
-		const [file, seconds, tests, status] = line.split(",");
-		if (file === undefined || status === undefined)
-			throw new Error(`dataset row has fewer than four fields: ${line}`);
-		rows.push({
-			file,
-			seconds: seconds === "" ? null : Number(seconds),
-			tests: Number(tests),
-			status,
-		});
+		rows.push(parseRow(line, header[4] === NOT_RUN));
 	}
 	return { meta, rows };
+}
+
+/**
+ * @param {string} line
+ * @param {boolean} namesNotRun
+ * @returns {ReadRow}
+ */
+function parseRow(line, namesNotRun) {
+	const [file, seconds, tests, status, notRun = ""] = line.split(",");
+	if (file === undefined || status === undefined)
+		throw new Error(`dataset row has fewer than four fields: ${line}`);
+	return {
+		file,
+		seconds: seconds === "" ? null : Number(seconds),
+		tests: Number(tests),
+		status,
+		notRun: namesNotRun ? notRun.split(" ").filter(Boolean) : null,
+	};
 }
 
 /** @param {ReturnType<typeof shares>} s */
