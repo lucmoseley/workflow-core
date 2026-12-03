@@ -1623,19 +1623,20 @@ describe("queue-run.js", () => {
 			]);
 		});
 
-		it("admits a TypeScript 7 launch on its own rung, logging its charge (#4892)", async () => {
+		it("admits a lighter compiler's launch on its own rung, logging its charge (#4892)", async () => {
 			const f = fixture();
-			const mb = rungMb(TSC7_PEAK_MB);
+			const lightPeakMb = TSC_PEAK_MB - 200;
+			const mb = rungMb(lightPeakMb);
 			expect(mb).toBeLessThan(tscRung);
 			machine(f.dir, ["bash -l"], mb);
-			main(typecheck, own(f, { tscLaunch: buildColdTsc(TSC7_PEAK_MB, 7) }));
+			main(typecheck, own(f, { tscLaunch: buildColdTsc(lightPeakMb, 7) }));
 			await tick();
 			expect(f.spawned).toHaveLength(1);
 			expect(f.readLog()).toEqual([
 				expect.objectContaining({
 					reason: "opened",
 					kind: "tsc",
-					chargeMb: TSC7_PEAK_MB,
+					chargeMb: lightPeakMb,
 				}),
 			]);
 		});
