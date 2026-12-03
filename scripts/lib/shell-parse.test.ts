@@ -4237,6 +4237,56 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		},
 	);
 
+	it.each([
+		["an unquoted ${…", braced("x:-\n"), ["echo ${x:-"]],
+		["an old-style $[…", "$[1+\n2]", ["echo $[1+", "2]"]],
+		["a $[… holding a nested [", "$[a[1\n]]", ["echo $[a[1", "]]"]],
+		["a ${… holding a $(…", braced("x:-$(echo\n)"), ["echo", `echo ${sent}`]],
+		[
+			"a ${… holding a backtick",
+			braced("x:-`echo }\n`"),
+			["echo }", `echo ${braced(`x:-${sent}`)}`],
+		],
+		["a ${… holding a $'…'", braced("x:-$'\\''\n"), ["echo ${x:-$'\\''"]],
+		[
+			"a ${… holding a $'…' across the line",
+			braced("x:-$'a\\'b\n'"),
+			["echo ${x:-$'a\\'b", "'}"],
+		],
+		[
+			"a ${… whose $'…' holds its closing brace",
+			braced("x:-$'a\\'}'\n"),
+			[`echo ${braced("x:-$'a\\'")}'`],
+		],
+		["a $[… holding a $'…'", "$[1+$'\\''\n]", ["echo $[1+$'\\''", "]"]],
+		[
+			"a ${… holding an escaped $ before a '",
+			braced("x:-\\$'\\'\n"),
+			["echo ${x:-\\$'\\'"],
+		],
+		[
+			"a $[… holding an escaped $ before a '",
+			"$[1+\\$'\\'\n]",
+			["echo $[1+\\$'\\'", "]"],
+		],
+	])(
+		"holds the body past %s left open on the opener's line (#6495)",
+		(_l, open, head) => {
+			expect(
+				walkedRuns(`cat <<A; echo ${open}; git tag v1\nbody\nA\ngit push`),
+			).toEqual(["cat", ...head, "git tag v1", "git push"]);
+		},
+	);
+
+	it.each([[braced("x")], ["$[1]"]])(
+		"reads the next line as body after a %s closed on the opener's line (#6495)",
+		(closed) => {
+			expect(
+				walkedRuns(`cat <<A; echo ${closed}\ngit tag v1\nA\ngit push`),
+			).toEqual(["cat", `echo ${closed}`, "git push"]);
+		},
+	);
+
 	it("starts the body after the line the substitution closes on", () => {
 		expect(
 			walkedRuns("cat <<EOF; y=`echo\ngit tag v1\necho`; git push\nhi\nEOF"),

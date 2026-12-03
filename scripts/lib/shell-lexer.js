@@ -48,27 +48,14 @@ function backtickEnd(text, from) {
 	return -1;
 }
 
-/** @param {string} text @param {number} j */
-function pastQuoting(text, j) {
-	const c = text.charAt(j);
-	if (c === "\\") return j + 2;
-	if (c === "'") return Lexer.frameEnd(text, j + 1, "S");
-	if (c === '"') return Lexer.frameEnd(text, j + 1, "D");
-	if (c === "`") return backtickEnd(text, j + 1);
-	if (text.startsWith("$(", j)) return Lexer.substitutionEnd(text, j + 2);
-	if (text.startsWith("${", j)) return parameterEnd(text, j + 1);
-	return j + 1;
-}
+/** @type {Record<string, string>} */
+const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
 
-/** @param {string} text @param {number} open */
-function parameterEnd(text, open) {
-	let j = open + 1;
-	while (j >= 0 && j < text.length) {
-		if (text.charAt(j) === "}") return j + 1;
-		j = pastQuoting(text, j);
-	}
-	return -1;
-}
+/** @type {Record<"P" | "B", { open: string, close: string, nests: string }>} */
+const EXPANSIONS = {
+	P: { open: "${", close: "}", nests: "" },
+	B: { open: "$[", close: "]", nests: "[" },
+};
 
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
@@ -238,8 +225,7 @@ class Lexer {
 
 	/** @param {string} p */
 	single(p) {
-		const dollars = endRun(p, "$").length;
-		this.push(dollars % 2 ? "E" : "S");
+		this.push(this.isDollarOpen(p) ? "E" : "S");
 	}
 
 	/** @param {string} recorded */
@@ -284,6 +270,11 @@ class Lexer {
 				return this.closeArithmetic(text, i);
 			case "C":
 				return this.lexSubst(text, i, n);
+			case "P":
+			case "B":
+				return this.lexExpansion(text, i, f);
+			case "T":
+				return this.lexBacktickBody(text, i);
 			default:
 				return this.lexHeredoc(text, i, n);
 		}
@@ -303,7 +294,7 @@ class Lexer {
 	lexTop(text, from) {
 		const i = this.inComment ? this.skipComment(text, from) : from;
 		if (i < 0) return -1;
-		const j = indexOfAny(text, `'"\\#({\`${MARK_BYTES}`, i);
+		const j = indexOfAny(text, `'"\\#({[\`${MARK_BYTES}`, i);
 		if (j < 0) {
 			this.out += text.slice(i);
 			return -1;
@@ -320,6 +311,7 @@ class Lexer {
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexParen(text, j);
 		else if (c === "{") return this.lexBrace(text, j);
+		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
@@ -347,15 +339,17 @@ class Lexer {
 		return m !== null && this.isAtWordStart(this.out.slice(0, m.index));
 	}
 
-	isDollarOpen() {
-		const dollars = endRun(this.out, "$").length;
-		const escaped = endRun(this.out.slice(0, -dollars), "\\").length % 2;
+	isDollarOpen(lexed = this.out) {
+		const dollars = endRun(lexed, "$").length;
+		const escaped = endRun(lexed.slice(0, -dollars), "\\").length % 2;
 		return dollars > 0 && (dollars - escaped) % 2 === 1;
 	}
 
 	/** @param {string} text @param {number} j */
 	lexBrace(text, j) {
-		const end = this.isDollarOpen() ? parameterEnd(text, j) : -1;
+		const dollar = this.isDollarOpen();
+		const end = dollar ? Lexer.frameEnd(text, j + 1, "P") : -1;
+		if (dollar && end < 0) return this.openExpansion(j, "P");
 		const body = end < 0 ? "" : text.slice(j, end);
 		if (!SPAN_FORCING.test(body)) {
 			this.out += "{";
@@ -363,6 +357,68 @@ class Lexer {
 		}
 		this.out = this.out.slice(0, -1) + this.recordSpan(`$${body}`);
 		return end;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexBracket(text, j) {
+		const open = this.isDollarOpen() && Lexer.frameEnd(text, j + 1, "B") < 0;
+		if (open) return this.openExpansion(j, "B");
+		this.out += "[";
+		return j + 1;
+	}
+
+	/** @param {number} j @param {"P" | "B"} frame */
+	openExpansion(j, frame) {
+		this.out = this.out.slice(0, -1);
+		this.openFrame(EXPANSIONS[frame].open, this.out);
+		this.push(frame);
+		return j + 1;
+	}
+
+	/** @param {string} text @param {number} i @param {"P" | "B"} f */
+	lexExpansion(text, i, f) {
+		const { close, nests } = EXPANSIONS[f];
+		const j = indexOfAny(text, `'"\\\`$${close}${nests}`, i);
+		if (j < 0) {
+			this.span += text.slice(i);
+			return -1;
+		}
+		const c = text.charAt(j);
+		this.span += text.slice(i, j);
+		if (c === close) {
+			this.pop(c);
+			return j + 1;
+		}
+		this.span += c;
+		const nested = c === "$" ? DOLLAR_FRAMES[text.charAt(j + 1)] : undefined;
+		if (nested) {
+			this.span += text.charAt(j + 1);
+			this.push(nested);
+			return j + 2;
+		}
+		if (c === "\\") this.escaped = true;
+		else if (c === "'") this.single(this.span.slice(0, -1));
+		else if (c === '"') this.push("D");
+		else if (c === "`") this.push("T");
+		else if (c === "[") this.push("B");
+		return j + 1;
+	}
+
+	/** @param {string} text @param {number} i */
+	lexBacktickBody(text, i) {
+		const j = indexOfAny(text, "`\\", i);
+		if (j < 0) {
+			this.span += text.slice(i);
+			return -1;
+		}
+		this.span += text.slice(i, j);
+		const c = text.charAt(j);
+		if (c === "`") this.pop(c);
+		else {
+			this.span += c;
+			this.escaped = true;
+		}
+		return j + 1;
 	}
 
 	/** @param {string} text @param {number} j */
