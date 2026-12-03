@@ -1353,7 +1353,6 @@ module.exports = {
 	splitEnvString,
 	ASSIGNMENT_RE,
 	QUOTED,
-	SPAN_WORD,
 	SENTINEL_BYTE,
 	SCOPE_MARK,
 	OP_MARK,
