@@ -1364,7 +1364,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
-	const splitter = buildScriptSplitter(lx, spans);
+	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
@@ -1385,7 +1385,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let liftOwed = false;
 	/** @param {string} line @returns {LineVerdict} */
 	const lineVerdict = (line) => {
-		if (splitter.isSplitScriptOpen()) return SPLIT;
+		if (splitter.isSplitOpen()) return SPLIT;
 		return pending.length > 0 ? verdictOf(line) : KEPT;
 	};
 	lx.reset();
@@ -1474,7 +1474,7 @@ function commandVerdicts(lx, spans) {
 			held = isJoinHeld(lx, spans);
 			inAnsiCScript = lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans);
 		}
-		const part = framedPart(lx, line, spans);
+		const part = framedPart(lx, line);
 		const read = inAnsiCScript ? decodeAnsiC(part) : part;
 		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
@@ -1483,15 +1483,12 @@ function commandVerdicts(lx, spans) {
 	};
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string} line @param {string[]} spans */
-const framedPart = (lx, line, spans) =>
-	withScratchSpans(spans, () => {
-		if (!lx.frames) return line;
-		const probe = new Lexer(spans);
-		probe.load(lx.save());
-		const end = probe.lexFrameEnd(line, 0);
-		return end < 0 ? line : line.slice(0, end);
-	});
+/** @param {InstanceType<typeof Lexer>} lx @param {string} line */
+const framedPart = (lx, line) => {
+	if (!lx.frames) return line;
+	const end = lx.clone().lexFrameEnd(line, 0);
+	return end < 0 ? line : line.slice(0, end);
+};
 
 /** @param {string} segment */
 function guardedWords(segment) {
@@ -1676,14 +1673,16 @@ function isScriptOpen(lx, spans) {
 /** @type {MaskedLine} */
 const HELD = Object.freeze({ texts: [], slots: [] });
 
-const AFTER_SCRIPT_WORD = /^[ \t]*[^ \t;&|)#]/;
+const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function buildScriptSplitter(lx, spans) {
+function buildFallbackSplitter(lx, spans) {
 	/** @type {OpenScript | null} */
 	let script = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
+	const quotes = new Lexer([]);
+	let hasLexedLine = false;
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, double, start, body, slots }) => {
 		const raw = body.join("\n");
@@ -1743,26 +1742,41 @@ function buildScriptSplitter(lx, spans) {
 		open.body.push(`${inQuote}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
-		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
+		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
 		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
 		return {
 			texts: [...shown.texts, ...after.texts],
 			slots: [...shown.slots, ...after.slots],
 		};
 	};
+	/** @param {string} line */
+	const lexQuotes = (line) => {
+		if (hasLexedLine) quotes.lex("\n");
+		hasLexedLine = true;
+		const atTop = quotes.frames === "";
+		const split = atTop ? null : splitAtClose(quotes, line);
+		quotes.lex(line);
+		return { atTop, split };
+	};
 	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
 	const mask = (lines, final) => {
-		const batch = new Lexer([]);
 		const masked = lines.map(({ line, slots }, i) => {
-			if (i) batch.lex("\n");
-			const atTop = batch.frames === "";
-			batch.lex(line);
-			if (script === null && !atTop)
-				return { texts: [maskText(lx, line)], slots };
-			return maskLine(line, slots, !final && i === lines.length - 1);
+			const { atTop, split } = lexQuotes(line);
+			if (script !== null || atTop)
+				return maskLine(line, slots, !final && i === lines.length - 1);
+			if (split === null) return { texts: [maskText(lx, line)], slots };
+			const after = maskLine(split.after, slots, false);
+			return {
+				texts: [maskText(lx, split.inside), ...after.texts],
+				slots: after.slots,
+			};
 		});
 		const back = handedBack;
 		handedBack = null;
+		if (back !== null) {
+			quotes.reset();
+			hasLexedLine = false;
+		}
 		return { masked, handedBack: back };
 	};
 	/** @returns {MaskedLine | null} */
@@ -1775,8 +1789,62 @@ function buildScriptSplitter(lx, spans) {
 	return {
 		mask,
 		drain,
-		isSplitScriptOpen: () => script !== null,
+		isSplitOpen: () => script !== null || quotes.frames !== "",
 	};
+}
+
+/**
+ * @param {InstanceType<typeof Lexer>} quotes @param {string} line
+ * @returns {{ inside: string, after: string } | null}
+ */
+function splitAtClose(quotes, line) {
+	const closed = quotes.clone().lexFrameEnd(line, 0);
+	if (closed < 0) return null;
+	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
+	const rest = line.slice(closed);
+	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
+	return {
+		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
+		after: COMMAND_GOES_ON.test(rest)
+			? `${opener}${UNRESOLVED_WORD}${rest}`
+			: rest,
+	};
+}
+
+/** #6520 */
+const UNRESOLVED_WORD = '"$_"';
+
+/** @typedef {{ tick: boolean, bare: boolean, start: number }} OpenerNest */
+
+/** @param {string} prefix */
+function lastCommandText(prefix) {
+	const held = holdRedirectOps(prefix);
+	/** @type {OpenerNest[]} */
+	const nests = [];
+	let start = 0;
+	for (let i = 0; i < held.length; i++) {
+		if (held.charAt(i) === "\\") i++;
+		else start = stepCommandStart(held, i, nests, start);
+	}
+	return releaseRedirectOps(held.slice(start));
+}
+
+/**
+ * @param {string} held @param {number} i
+ * @param {OpenerNest[]} nests @param {number} start
+ */
+function stepCommandStart(held, i, nests, start) {
+	const c = held.charAt(i);
+	if (c === "(" || (c === "`" && !nests.at(-1)?.tick)) {
+		const bare = c === "(" && !GROUP_WORD_SIGIL.test(held.charAt(i - 1));
+		nests.push({ tick: c === "`", bare, start });
+		return i + 1;
+	}
+	if (c === ")" || c === "`") {
+		const closed = nests.pop();
+		return closed && !closed.bare ? closed.start : i + 1;
+	}
+	return ";\n&|".includes(c) ? i + 1 : start;
 }
 
 /** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
@@ -4004,6 +4072,8 @@ const caseWordMemo = new WeakMap();
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
 const EXTGLOB_SIGIL_CLASS = "[@!?*+]";
+
+const GROUP_WORD_SIGIL = new RegExp(`[$<>=]|${EXTGLOB_SIGIL_CLASS}`);
 
 const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGIL_CLASS}$`);
 
