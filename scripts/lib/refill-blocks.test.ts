@@ -54,6 +54,13 @@ type StepResume<C extends import("./refill-blocks.js").StepCause> =
 type SwapHold = import("./admission.js").SwapHold;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
 
+const SWAP_HELD: SwapHold = {
+	held: true,
+	swapFreeMb: 300,
+	swapTotalMb: 2048,
+	availableMb: 1900,
+};
+
 const unrecorded = () => undefined;
 
 const ids = (ls: Launch[]) => ls.map((l) => l.jobId);
@@ -224,7 +231,15 @@ describe("which parks the loop stops (#2699)", () => {
 			/; labelled parked: #42; not labelled #43: HTTP 502$/,
 		);
 		const failed = blocks([parkedFor("PERMISSION", 0)], blocked, "away", {
-			io: { stop: () => ({ ok: false, why: "exit 1: boom" }) as never },
+			io: {
+				stop: () => ({
+					ok: false,
+					why: "exit 1: boom",
+					said: null,
+					timedOut: false,
+					noJob: false,
+				}),
+			},
 		});
 		expect(logs(failed.calls)).toEqual([
 			expect.stringMatching(
@@ -992,12 +1007,6 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 	});
 
 	describe("under the swap hold (#3093)", () => {
-		const Hold: SwapHold = {
-			held: true,
-			swapFreeMb: 300,
-			swapTotalMb: 2048,
-			availableMb: 1900,
-		};
 		const restartedAt = NOW - 2 * MIN;
 		const restarted: Partial<BlockIo> = {
 			idleSince: () =>
@@ -1043,7 +1052,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const r = idle(typed(1, 1), null, {
 				agents: listed,
 				io: restarted,
-				swapHold: Hold,
+				swapHold: SWAP_HELD,
 			});
 			expect(r.calls).toEqual([
 				"stop job42",
@@ -1065,7 +1074,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const r = idle(typed(2, 1), null, {
 				agents: listed,
 				io: restarted,
-				swapHold: Hold,
+				swapHold: SWAP_HELD,
 			});
 			expect(r.calls.slice(0, 2)).toEqual(["stop job42", "hand-off job42"]);
 			expect(r.out).toMatchObject({ finishedAt: NOW, handedOff: NOW });
@@ -1096,7 +1105,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 				const r = idle(buildRecord(), null, {
 					agents: listed,
 					io,
-					swapHold: Hold,
+					swapHold: SWAP_HELD,
 				});
 				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${fail.why}`]);
 				expect(r.out).not.toHaveProperty("stepResume");
@@ -1104,7 +1113,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 				const again = idle(r.out, null, {
 					agents: listed,
 					io: restarted,
-					swapHold: Hold,
+					swapHold: SWAP_HELD,
 				});
 				expect(again.calls[0]).toBe("stop job42");
 				expect(again.out?.stepResume?.at).toBe(NOW);
@@ -1115,7 +1124,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const unread = idle(buildRecord(), null, {
 				agents: null,
 				io: restarted,
-				swapHold: Hold,
+				swapHold: SWAP_HELD,
 			});
 			expect(unread.calls).toEqual([
 				`log not stopping ${why}: the listing is unread`,
@@ -1126,7 +1135,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 					...restarted,
 					resumeTargetOf: () => ({ sessionId: null, cwd: "/" }),
 				},
-				swapHold: Hold,
+				swapHold: SWAP_HELD,
 			});
 			expect(noId.calls).toEqual([
 				`log not stopping ${why}: no session id read to resume it by`,
@@ -1138,7 +1147,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 			const r = idle(held(), null, {
 				agents: stopped,
 				io: restarted,
-				swapHold: Hold,
+				swapHold: SWAP_HELD,
 			});
 			expect(r).toEqual({ out: held(), calls: [] });
 		});
@@ -1194,7 +1203,7 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 					agents: [],
 					now: NOW,
 					io,
-					swapHold: Hold,
+					swapHold: SWAP_HELD,
 				}),
 			).toEqual([]);
 		});
@@ -1514,7 +1523,7 @@ describe("causeReader's unread news (#3200)", () => {
 			readTail: () => tail,
 			log: (line) => whys.push(line.split(": ")[1].split(";")[0]),
 		});
-		const row = buildAgent("job42", "blocked") as never;
+		const row = buildAgent("job42", "blocked");
 		const read = (jobId: string) =>
 			causeOf({ ...buildRecord(), jobId }, row, "design-vault /implement 42");
 		read("job42");
@@ -1548,7 +1557,7 @@ describe("causeReader (#3200, #2358 F9)", () => {
 		});
 		const l = { ...buildRecord(), jobId: "job42" };
 		const name = "design-vault /implement 42";
-		const row = buildAgent("job42", "blocked") as never;
+		const row = buildAgent("job42", "blocked");
 		expect(causeOf(l, row, name).cause).toBe("UNKNOWN");
 		expect(causeOf(l, row, name).cause).toBe("UNKNOWN");
 		expect(lines).toHaveLength(1);
@@ -1821,9 +1830,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	it("waits out a swap hold like any other stopped session", () => {
 		const { io } = fakeIo();
 		const seen = { agents: [buildAgent("other", "working")], now: NOW, io };
-		expect(
-			resumableOf([due()], { ...seen, swapHold: { held: true } as never }),
-		).toEqual([]);
+		expect(resumableOf([due()], { ...seen, swapHold: SWAP_HELD })).toEqual([]);
 		expect(resumableOf([due()], { ...seen, swapHold: NO_HOLD })).toHaveLength(
 			1,
 		);
@@ -2222,7 +2229,7 @@ describe("the resume step across a kill before the state write (#4157)", () => {
 
 	it("counts a failed resume a try, and hands it off at the third", () => {
 		const what = `design-vault /implement 42, launched at ${new Date(NOW - 10 * MIN).toISOString()}`;
-		const failing = { resumeStopped: () => ({ failed: "exit 1" }) } as never;
+		const failing = { resumeStopped: () => ({ failed: "exit 1" }) };
 		const first = step(killed(), failing);
 		expect(first.lines).toContain(
 			`could not resume ${what}, try 1 of 3: exit 1`,
@@ -2314,7 +2321,7 @@ describe("the resume step for a session parked on a cleared repo hold (#3863)", 
 	});
 
 	it("counts a failed resume a try, its label kept, and hands it off at the third, its label off", () => {
-		const failing = { resumeStopped: () => ({ failed: "exit 1" }) } as never;
+		const failing = { resumeStopped: () => ({ failed: "exit 1" }) };
 		const first = step(parked(0), failing);
 		expect(first.lines.join("\n")).toMatch(/could not resume .*try 1 of 3/);
 		expect(first.out.launches[0]?.stepResume?.tries).toBe(1);
@@ -2979,12 +2986,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 			{
 				...buildTick(io, [buildAgent("job42", "working")]),
 				io: { ...io, idleSince: () => NOW - 30 * MIN },
-				swapHold: {
-					held: true,
-					swapFreeMb: 300,
-					swapTotalMb: 2048,
-					availableMb: 1900,
-				},
+				swapHold: SWAP_HELD,
 			},
 		);
 		expect(held?.stepResume?.cwd).toBe(Own);

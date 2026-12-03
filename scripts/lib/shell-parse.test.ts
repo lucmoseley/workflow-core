@@ -879,7 +879,7 @@ describe("walkCommands", () => {
 			"git push",
 		],
 	])(
-		"splits out a misread git line though the block lifts %s command elsewhere (#6433)",
+		"splits out a misread guarded line though the block lifts %s command elsewhere, where a held body line is lifted whole (#6433)",
 		(_name, command, hidden) => {
 			expect(walkMap(command, (c) => c.words.join(" "))).toContain(hidden);
 		},
