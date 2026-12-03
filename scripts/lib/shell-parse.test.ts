@@ -4870,6 +4870,22 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
 	});
 
+	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
+		const command = "[[ a &&\n b ]] && gh x";
+		const parsed = parseCommand(command);
+		expect(walkMap(command, (c) => c.words)).toEqual([
+			["[[", "a", "&&", "b", "]]"],
+			["gh", "x"],
+		]);
+		expect(parsed.joins).toEqual(["", "a"]);
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			[0, 14],
+			[16, 21],
+		]);
+		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
+		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
+	});
+
 	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
 		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
 		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
