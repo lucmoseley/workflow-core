@@ -110,7 +110,7 @@ function parseHeredocDelimiter(text, from) {
 		word += next.piece;
 		j = next.end;
 	}
-	return word ? { word, end: j } : null;
+	return j > from ? { word, end: j } : null;
 }
 
 /** #6439 @param {string} line @param {Heredoc} heredoc */
