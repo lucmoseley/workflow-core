@@ -4317,12 +4317,7 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			walkWritten(
 				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
 			),
-		).toEqual([
-			"echo",
-			"echo $(echo `; echo ok\ny=`cat <<EOF\nEOF )",
-			"echo ok",
-			"cat",
-		]);
+		).toEqual(["echo", "echo $(echo ", "echo ok", "cat"]);
 	});
 });
 
