@@ -1073,20 +1073,43 @@ function heredocOpeners(mask, spans) {
  */
 function openHeredocs(lx, inSubst) {
 	const mask = lx.out;
+	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
-	/** @type {Heredoc[]} */
-	const open = [];
+	/** @type {{ heredoc: Heredoc, depth: number }[]} */
+	const read = [];
 	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
 		const slot = { expands, text: "" };
 		slots.push(slot);
 		const ticks = backticksFrom(mask, at);
 		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
-		if (!openedInBackticks || ticks === 0)
-			open.push({ term, dash, inSubst, openedInBackticks, slot });
+		if (openedInBackticks && ticks > 0) continue;
+		const depth =
+			unclosed.filter((paren) => paren < at).length +
+			(openedInBackticks ? 1 : 0);
+		read.push({
+			heredoc: { term, dash, inSubst, openedInBackticks, slot },
+			depth,
+		});
 	}
-	if (open.length > 0) lx.reset(lx.inBackticks);
+	if (read.length > 0) lx.reset(lx.inBackticks);
+	const open = read
+		.sort((a, b) => b.depth - a.depth)
+		.map(({ heredoc }) => heredoc);
 	return { slots, open };
+}
+
+/** @param {string} mask */
+function unclosedParens(mask) {
+	/** @type {number[]} */
+	const opens = [];
+	for (let j = 0; j < mask.length; j++) {
+		const c = mask.charAt(j);
+		if (c === "\\") j++;
+		else if (c === "(") opens.push(j);
+		else if (c === ")") opens.pop();
+	}
+	return opens;
 }
 
 /** @param {string} text @param {number} from */

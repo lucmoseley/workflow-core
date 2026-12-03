@@ -3341,18 +3341,38 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	});
 
 	it.each([
-		["the same command", "cat <<A `cat <<B`"],
-		["a later command", "cat <<A; echo `cat <<B`"],
+		[
+			"the same command",
+			"cat <<A `cat <<B`",
+			["git a", "cat $", "cat", "git push"],
+		],
+		[
+			"a later command",
+			"cat <<A; echo `cat <<B`",
+			["git a", "cat", "echo $", "cat", "git push"],
+		],
 	])(
 		"reads no body for a backtick-closed opener after a real one in %s",
-		(_label, line) => {
-			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toContain("git push");
+		(_label, line, runs) => {
+			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
 		},
 	);
 
 	it("leaves an escaped $( in the body as data", () => {
 		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
 	});
+
+	it.each([
+		["$(", "x=$(cat <<B", ")"],
+		["a backtick", "x=`cat <<B", "`"],
+	])(
+		"reads an opener inside a %s left open before the outer one, as bash does",
+		(_label, inner, close) => {
+			expect(
+				heads(`cat <<'A'; ${inner}\n$(git b)\nB\n${close}\n$(git a)\nA\ngit c`),
+			).toEqual(["cat", "git b", "cat", "git c"]);
+		},
+	);
 
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
 		expect(
