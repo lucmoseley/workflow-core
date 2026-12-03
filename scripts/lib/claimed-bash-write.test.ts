@@ -696,7 +696,9 @@ describe("the inline-interpreter arm (mantahostels#2854)", () => {
 
 	it("drops a relative candidate where inline interpreters ran in two cwds", () => {
 		expect(
-			targets(`python3 -c "open('docs/x.md','w')"; cd /tmp && python3 -c "x"`),
+			targets(
+				`(cd /tmp && python3 -c "x"); python3 -c "open('docs/x.md','w')"`,
+			),
 		).toBe(null);
 	});
 
