@@ -1400,6 +1400,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		],
 		["{ cd /tmp; } && gh x | cat; gh y", "cd=/start gh=/tmp cat=/tmp gh=/tmp"],
 		["cd /tmp | cat; gh y", "cd=/start cat=/start gh=/start"],
+		["{ f@() }; cd /tmp; } & gh x", "f@=/start cd=/start gh="],
+		["{ f@() }; cd /tmp; } | cat; gh x", "f@=/start cd=/start cat= gh="],
+		[
+			"for i in a; do f@() done; cd /tmp; done | cat; gh x",
+			"f@=/start cd=/start cat= gh=",
+		],
+		[
+			"for i in a; do f@() done; cd /tmp; done & gh x",
+			"f@=/start cd=/start gh=",
+		],
+		[
+			"if :; then f@() fi; cd /tmp; fi & gh x",
+			":=/start f@=/start cd=/start gh=",
+		],
 	])(
 		"moves the directory only inside a compound that runs apart, %s (#6456)",
 		(command, placed) => {
@@ -1415,6 +1429,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cat | { cd /tmp; gh x; }; gh y", "cat=/start cd=/start gh=/tmp gh="],
 		["echo | cd /tmp; gh y", "echo=/start cd=/start gh="],
 		["echo | { gh x; }; gh y", "echo=/start gh=/start gh=/start"],
+		["cat | { f@() }; cd /tmp; }; gh x", "cat=/start f@=/start cd=/start gh="],
 	])(
 		"makes the directory unknown after a pipeline's last member moves it, which lastpipe runs in this shell, %s (#6456)",
 		(command, placed) => {

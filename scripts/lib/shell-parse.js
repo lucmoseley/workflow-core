@@ -2779,19 +2779,15 @@ function isSurelyApart(parsed, segIdx) {
 	return after === JOIN.PIPE || after === JOIN.BACKGROUND;
 }
 
-/** @param {Parsed} parsed @param {number} from @param {number} end */
-const isPipedIn = (parsed, from, end) =>
-	parsed.joins[from] === JOIN.PIPE &&
-	closingCompound(parsed, from, EXTGLOB_OFF) === end;
-
 /**
- * #6456
  * @param {Parsed} parsed
  * @param {number} from
  * @param {number} end
+ * @param {boolean} extglobOn
  */
-const isLastPiped = (parsed, from, end) =>
-	isPipedIn(parsed, from, end) && !isSurelyApart(parsed, end);
+const isPipedIn = (parsed, from, end, extglobOn) =>
+	parsed.joins[from] === JOIN.PIPE &&
+	closingCompound(parsed, from, extglobOn) === end;
 
 /** @typedef {{ from: number, end: number, last: boolean }} ApartSpan */
 
@@ -2833,18 +2829,20 @@ const apartMemo = new WeakMap();
 function apartSpans(parsed) {
 	const known = apartMemo.get(parsed);
 	if (known) return known;
-	/** @type {ApartSpan[]} */
-	const found = [];
-	const compounds = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
-	for (const [from, end] of [
-		...compounds,
-		...simpleCommands(parsed, compounds),
-	])
-		if (isPipedIn(parsed, from, end) || joinAfter(parsed, end) === JOIN.PIPE)
-			found.push({ from, end, last: isLastPiped(parsed, from, end) });
-	found.push(...backgroundedLists(parsed));
+	const readings = extglobReadings(parsed).map((extglobOn) =>
+		apartSpansUnder(parsed, extglobOn),
+	);
+	/** @type {Map<string, ApartSpan>} */
+	const merged = new Map();
+	for (const spans of readings)
+		for (const [key, span] of spans) {
+			const sure = readings.every((other) => other.has(key));
+			const last = !sure || span.last || merged.get(key)?.last === true;
+			merged.set(key, { ...span, last });
+		}
 	/** @type {Map<number, ApartSpan[]>} */
 	const byFrom = new Map();
+	const found = [...merged.values()];
 	for (const span of found.sort((x, y) => x.from - y.from || y.end - x.end))
 		byFrom.set(span.from, [...(byFrom.get(span.from) ?? []), span]);
 	apartMemo.set(parsed, byFrom);
@@ -2852,12 +2850,42 @@ function apartSpans(parsed) {
 }
 
 /**
+ * #6469
+ * @param {Parsed} parsed
+ * @param {boolean} extglobOn
+ * @returns {Map<string, ApartSpan>}
+ */
+function apartSpansUnder(parsed, extglobOn) {
+	/** @type {ApartSpan[]} */
+	const found = [];
+	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	for (const [from, end] of [
+		...compounds,
+		...simpleCommands(parsed, compounds, extglobOn),
+	]) {
+		const pipedIn = isPipedIn(parsed, from, end, extglobOn);
+		if (pipedIn || joinAfter(parsed, end) === JOIN.PIPE)
+			found.push({ from, end, last: pipedIn && !isSurelyApart(parsed, end) });
+	}
+	found.push(...backgroundedLists(parsed, extglobOn));
+	/** @type {Map<string, ApartSpan>} */
+	const byKey = new Map();
+	for (const span of found) {
+		const key = `${span.from}:${span.end}`;
+		const last = span.last && byKey.get(key)?.last !== false;
+		byKey.set(key, { ...span, last });
+	}
+	return byKey;
+}
+
+/**
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
+ * @param {boolean} extglobOn
  * @returns {[number, number][]}
  */
-const simpleCommands = (parsed, compounds) =>
-	commandStarts(parsed, EXTGLOB_OFF).flatMap((start, i) => {
+const simpleCommands = (parsed, compounds, extglobOn) =>
+	commandStarts(parsed, extglobOn).flatMap((start, i) => {
 		if (!start || compounds.some(([, to]) => to === i)) return [];
 		if (compounds.some(([from]) => from === i))
 			return joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
@@ -2865,16 +2893,20 @@ const simpleCommands = (parsed, compounds) =>
 		return members[0] === i ? [[i, end]] : [];
 	});
 
-/** @param {Parsed} parsed @returns {ApartSpan[]} */
-function backgroundedLists(parsed) {
-	const reading = buildTypedReading(parsed, EXTGLOB_OFF);
+/**
+ * @param {Parsed} parsed
+ * @param {boolean} extglobOn
+ * @returns {ApartSpan[]}
+ */
+function backgroundedLists(parsed, extglobOn) {
+	const reading = buildTypedReading(parsed, extglobOn);
 	/** @type {ApartSpan[]} */
 	const spans = [];
-	const compounds = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
-	const starts = commandStarts(parsed, EXTGLOB_OFF);
+	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	const starts = commandStarts(parsed, extglobOn);
 	parsed.segments.forEach((_, from) => {
 		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
-		const outer = commandEnd(parsed, from, EXTGLOB_OFF);
+		const outer = commandEnd(parsed, from, extglobOn);
 		const inner = compounds
 			.filter(([start]) => start === from)
 			.map(([, to]) => to);
