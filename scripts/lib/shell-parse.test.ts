@@ -1675,6 +1675,21 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
+		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],
+		["bash -c 'cd \\\n/b\ngh y'", "gh=/b"],
+		["bash -c 'cd /b\n# x\\\ncd /c\ngh y'", "gh=/c"],
+		["bash -c \"echo 'x\\\\\ncd /b'\ngh y\"", "gh=/start"],
+		["bash -c 'true\\\\\ncd /b\ngh y'", "gh=/b"],
+		["bash -c 'cd /b\\\nc\ngh y'", "gh=/bc"],
+	])(
+		"joins a backslash-newline in a split shell script into one line, %s (#6578)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
 		["bash -c $'true\ncd /b\ntrue'; gh x", "gh=/start"],
 		["bash -c $'cd /b\ngh y'", "gh=/b"],
 		["bash -c $'cd /b\ncd \\'/c\\'\ngh y'", "gh=/c"],
