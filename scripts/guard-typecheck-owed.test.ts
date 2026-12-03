@@ -7,11 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { notePid, noteRan, openLedger } from "./lib/after-commit-ledger.mts";
 import { recordRed, TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
+import { CHILD_KILL_MS, HANG_TIMEOUT_MS } from "./lib/child-work-testkit.ts";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import {
-	HANG_TIMEOUT_MS,
 	readStopGuardBlock,
 	readStopGuardBlockWithin,
 } from "./lib/stop-guard-testkit.ts";
@@ -36,8 +36,8 @@ const run = () =>
 
 const runners: ChildProcess[] = [];
 
-// guess, #6270: outlives the longest guard run a case allows
-const RUNNER_LIFE_S = (4 * HANG_TIMEOUT_MS) / 1000;
+// #6270
+const RUNNER_LIFE_S = CHILD_KILL_MS / 1000;
 
 const startRunner = (): number => {
 	const child = spawn("sh", ["-c", `sleep ${RUNNER_LIFE_S}; :`], {
