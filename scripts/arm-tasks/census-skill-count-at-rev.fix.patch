@@ -1,5 +1,5 @@
 diff --git a/scripts/check-instruction-surface.js b/scripts/check-instruction-surface.js
-index c6bf6d4fc61d95c98f75e2a2298af52b361113d8..2918b78b138f7f4b5af2e8cebe36fc9e1cc67aff 100644
+index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118d082ab60 100644
 --- a/scripts/check-instruction-surface.js
 +++ b/scripts/check-instruction-surface.js
 @@ -19,6 +19,8 @@ const {
