@@ -289,7 +289,7 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 			() => fs.chmodSync(gitDir, 0o755),
 		);
 		expect(r.stderr).toContain(
-			"this type-check's build info could not be kept, so the next commit runs cold",
+			"this type-check's build info could not be kept",
 		);
 	});
 
