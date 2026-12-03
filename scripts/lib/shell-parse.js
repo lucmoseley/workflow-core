@@ -4813,42 +4813,51 @@ const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
 const READ_VALUED_OPTIONS = "adinNptu";
 
 /** @param {ReadCommand} command */
-const mayWriteHiddenName = (command) => mayWriteName(command, isHiddenName);
+const mayWriteHiddenName = (command) =>
+	unsetsHiddenName(command) || mayWriteName(command, isHiddenName);
 
 /** @param {string | null | undefined} name */
 const isUnknownName = (name) => name === null || name === undefined;
+
+/** @param {ReadCommand} command */
+function unsetsHiddenName({ texts, at }) {
+	const args = texts.slice(at + 1);
+	return (
+		texts[at] === "unset" &&
+		!args.includes("-f") &&
+		args.some(
+			(arg) => arg === null || (!arg.startsWith("-") && isHiddenName(arg)),
+		)
+	);
+}
 
 /**
  * @param {ReadCommand} command
  * @param {(name: string | null | undefined) => boolean} isTarget
  */
-function mayWriteName({ words, texts, at, spans }, isTarget) {
+function mayWriteName(command, isTarget) {
+	const { texts, at } = command;
 	const head = texts[at];
 	const args = texts.slice(at + 1);
-	const names = (/** @type {string} */ option) => {
-		const k = args.findIndex(
-			(arg, j) =>
-				arg?.startsWith(option) ||
-				(arg === null && words[at + 1 + j]?.startsWith(option)),
-		);
-		if (k < 0) return false;
-		const given = args[k];
-		return isTarget(
-			given === option ? args[k + 1] : (given?.slice(option.length) ?? null),
-		);
+	const optionNames = (/** @type {string} */ letter) => {
+		const name = lastOptionValue(command, letter);
+		return name !== undefined && isTarget(name);
 	};
-	if (head === "printf") return names("-v");
-	if (head === "wait") return names("-p");
+	if (head === "printf") return optionNames("v");
+	if (head === "wait") return optionNames("p");
 	if (head === "read") return readNames(args).some(isTarget);
 	if (head === "getopts") return args.length > 1 && isTarget(args[1]);
-	if (head === "unset")
-		return (
-			!args.includes("-f") &&
-			args.some(
-				(arg) => arg === null || (!arg.startsWith("-") && isTarget(arg)),
-			)
-		);
+	return declaresName(command, isTarget);
+}
+
+/**
+ * @param {ReadCommand} command
+ * @param {(name: string | null | undefined) => boolean} isTarget
+ */
+function declaresName({ words, texts, at, spans }, isTarget) {
+	const head = texts[at];
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
+	const args = texts.slice(at + 1);
 	return words.slice(at + 1).some((word, k) => {
 		const arg = args[k] ?? null;
 		const name =
@@ -4859,6 +4868,32 @@ function mayWriteName({ words, texts, at, spans }, isTarget) {
 			isTarget(name) || (NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
 		);
 	});
+}
+
+/**
+ * @param {ReadCommand} command @param {string} letter
+ * @returns {string | null | undefined}
+ */
+function lastOptionValue(command, letter) {
+	const args = command.texts.slice(command.at + 1);
+	/** @type {string | null | undefined} */
+	let value;
+	for (let k = 0; k < args.length; k++) {
+		const given = optionWord(command, k);
+		if (given === null) break;
+		const flag = given.indexOf(letter, 1);
+		if (flag < 0) continue;
+		if (args[k] === null) return null;
+		value = given.slice(flag + 1) || (args[++k] ?? null);
+	}
+	return value;
+}
+
+/** @param {ReadCommand} command @param {number} k */
+function optionWord({ words, texts, at, spans }, k) {
+	const arg = texts[at + 1 + k] ?? null;
+	const given = arg ?? literal(words[at + 1 + k] ?? "", spans).head ?? "";
+	return arg === "--" || !given.startsWith("-") || given === "-" ? null : given;
 }
 
 /** @param {(string | null)[]} args @returns {(string | null)[]} */
