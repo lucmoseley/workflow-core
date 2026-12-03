@@ -2174,6 +2174,42 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[`echo \\${braced(" f ")}`, "gh=/tmp"],
+		[`echo "\\${braced(" f; ")}"`, "gh=/tmp"],
+		[`echo \\\\${braced(" f; ")}`, "gh="],
+		[`echo "\\\\${braced(" f; ")}"`, "gh="],
+		[`echo \\\\\\${braced(" f ")}`, "gh=/tmp"],
+		[`echo "\\\\\\${braced(" f; ")}"`, "gh=/tmp"],
+	])(
+		"reads a funsub on the command line only where its $ is unescaped, %s (#6555)",
+		(lead, placed) => {
+			expect(cwds(`f() { cd() { :; }; }; ${lead}; cd /tmp; gh x`).at(-1)).toBe(
+				placed,
+			);
+		},
+	);
+
+	it.each([
+		[`echo <<E\n\\${braced("x@P")}\nE`, "gh=/tmp"],
+		[`echo <<E\n\\\\${braced("x@P")}\nE`, "gh="],
+		[`echo "\\${braced("x@P")}"`, "gh=/tmp"],
+		[`echo "\\\\${braced("x@P")}"`, "gh="],
+		["echo a@P}", "gh=/tmp"],
+		[`echo \\${braced("x@P")}`, "gh=/tmp"],
+		[`echo \\\\${braced("x@P")}`, "gh="],
+		[`echo "${braced('a["]"]@P')}"`, "gh="],
+		[`echo "${braced("a[']']@P")}"`, "gh="],
+		[`echo "${braced('a["}"]@P')}"`, "gh="],
+	])(
+		"reads a prompt expansion only where its $ is unescaped, %j (#6555)",
+		(lead, placed) => {
+			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
+				placed,
+			);
+		},
+	);
+
+	it.each([
 		"command -p cd /tmp",
 		"command builtin cd /tmp",
 		"builtin -- cd /tmp",
@@ -4130,6 +4166,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"gh pr create --body=It'\\''s",
 		"gh pr create -tIt'\\''s",
 		"gh pr create --title=It'\\''s",
+		"gh pr create \"x\" -tIt'\\''s",
 		"git commit -m a\\ b'",
 	])(
 		"reads a command after an open quote as prose behind %s (#6530)",
@@ -4150,7 +4187,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"gh codespace ssh -- -t '",
 		"find . -mtime'",
 	])(
-		"still splits an open quote on a flag that is not a message: %s (#6530)",
+		"still splits an open quote on a flag that is not a message, unlike the prose table above: %s (#6530)",
 		(opener) => {
 			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toEqual([
 				opener,
@@ -4263,12 +4300,37 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
 	});
 
-	it("still splits an unquoted-start message word inside an array literal (#6530)", () => {
-		expect(
-			parseCommand("a=(git commit -m x'\ngit checkout -b evil'); eval \"$a\"")
-				.segments,
-		).toContainEqual(expect.stringMatching(/^git checkout -b evil/));
-	});
+	it.each([
+		"a=(git commit -m x'",
+		"a=($(echo) git commit -mx'",
+		"a=(`echo` git commit -mx'",
+		"a=(<(echo) git commit -mx'",
+		"a=(\ngit commit -mx'",
+		"a=(x\ngit commit -mx'",
+		"a=( #c)\ngit commit -mx'",
+		"a=($(echo) gh pr create -tx'",
+		"a=(\ngh pr create -tx'",
+	])(
+		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
+		(opener) => {
+			expect(
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`).segments,
+			).toContainEqual(expect.stringMatching(/^git checkout -b evil/));
+		},
+	);
+
+	it.each([
+		"a=(git commit -m '",
+		"a=(x); git commit -mx'",
+		"a=($(git commit -mx'",
+	])(
+		"keeps the join where the array rule does not reach: %s (#6530)",
+		(opener) => {
+			expect(
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`).segments,
+			).not.toContainEqual(expect.stringMatching(/^git checkout -b evil/));
+		},
+	);
 
 	it("keeps the join through a script whose word starts unquoted (#6530)", () => {
 		const command = 'flock /l -c x"true\ngit push origin :main"';
