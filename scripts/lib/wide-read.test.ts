@@ -519,6 +519,12 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
+	it("keeps a quoted hyphen outside a bracket unescaped in the hint", () => {
+		expect(run('cat "part-"*.txt').warning).toContain(
+			"`ls part-*.txt | wc -l`",
+		);
+	});
+
 	it("counts a glob whose directory holds a quoted blank", () => {
 		fs.mkdirSync(path.join(repo, "sp ace"));
 		for (const n of [1, 2, 3, 4])
@@ -539,16 +545,39 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("matches a quoted star in a bracket only as itself", () => {
-		for (const name of ["p*.txt", "p1.txt", "p\\.txt"]) write(name, 1);
-		expect(run("cat p['*'1].txt")).toEqual(silent);
+	it.each([
+		["p['*'1].txt", "star", ["p*.txt", "p1.txt", "p\\.txt"]],
+		["p['!'a].txt", "bang", ["p!.txt", "pa.txt", "pb.txt", "pc.txt"]],
+		["p[a'-'z].txt", "dash", ["p-.txt", "pa.txt", "pb.txt", "pm.txt"]],
+	])(
+		"matches %s's quoted %s in a bracket only as itself",
+		(glob, _what, names) => {
+			for (const name of names) write(name, 1);
+			expect(run(`cat ${glob}`)).toEqual(silent);
+		},
+	);
+
+	it.each([
+		["p[']'ab].txt", "leading"],
+		["p['a]'b].txt", "inner"],
+		["p[]ab].txt", "bare leading"],
+	])("counts %s, a quoted %s bracket close read as a member", (glob) => {
+		for (const name of ["p].txt", "pa.txt", "pb.txt"]) write(name, 1);
+		expect(run(`cat ${glob}`).warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
 	});
 
 	it("counts a glob after a character outside the basic plane", () => {
 		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
 		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
-			`matches at least ${WIDE_MATCHES} files`,
+			"`ls \u{1F600}*.txt | wc -l`",
 		);
+	});
+
+	it("matches nothing for a reversed range, as the shell does", () => {
+		for (const name of ["pa.txt", "pb.txt", "pz.txt"]) write(name, 1);
+		expect(run("cat p[z-a].txt")).toEqual(silent);
 	});
 
 	it.each([

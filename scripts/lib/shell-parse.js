@@ -747,7 +747,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[] }} Place
+ * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], within?: number }} Place
  */
 
 /**
@@ -798,6 +798,12 @@ function placeFrom(parsed, text, start, inDouble = false) {
 						cursor,
 						skips,
 					);
+		if (place) {
+			const ends = backtickEnds.filter(
+				/** @returns {end is number} */ (end) => end !== null && end > place.to,
+			);
+			if (ends.length > 0) place.within = Math.min(...ends) - 1;
+		}
 		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
 			...placeLifted(
@@ -2643,13 +2649,11 @@ function stepScript(state, cw, where) {
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
-	if (movesCwd([head, ...rest]))
-		return hasDefinitionAt(where.parsed, where.segIdx)
-			? state
-			: cdInScript(state, own, where);
+	const texts = [head, ...rest];
+	if (movesCwd(texts)) return cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return state;
-	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
 		: withCdMaybeRedefined(
@@ -4815,9 +4819,11 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
 /** @param {string} text @param {Place} place */
 function substitutionEnd(text, place) {
 	const start = substitutionStart(place);
-	return place.backtick
+	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
+	const { within } = place;
+	return within === undefined || (end >= 0 && end <= within) ? end : within;
 }
 
 /**
@@ -5054,7 +5060,6 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (hasDefinitionAt(walk.parsed, segIdx)) return true;
 	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
