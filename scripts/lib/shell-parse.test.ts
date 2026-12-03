@@ -1479,6 +1479,32 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"cd /tmp && { f@() }; : ; } & gh x",
+		"cd /tmp && { f@() { :; }; } & gh x",
+		"cd /tmp && f@() { :; } & gh x",
+		"g() { cd /tmp; }; g && { f@() }; : ; } & gh x",
+		"g() { cd /tmp; }; g && f@() { :; } & gh x",
+		"{ cd() { :; }; f@() { :; }; } & cd /tmp; gh x",
+		"{ f@() }; cd() { :; }; } & cd /tmp; gh x",
+	])(
+		"makes the directory unknown past a list only one extglob reading runs in the background, %s (#6493)",
+		(command) => {
+			expect(cwds(command).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		["cd /tmp && { f() { :; }; } & gh x", "gh=/start"],
+		["g() { cd /tmp; }; g && { h() { :; }; } & gh x", "gh=/start"],
+		["{ cd() { :; }; h() { :; }; } & cd /tmp; gh x", "gh=/tmp"],
+	])(
+		"keeps the directory past the same list with no extglob-named group, which every reading runs in the background, %s (#6493)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -1799,6 +1825,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6452)",
 		(lead) => {
 			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
+	it.each([
+		[`trap y EXIT <<E\n${braced(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n${braced("| f; ")}\nE`, "gh="],
+		[`trap y EXIT <<'E'\n${braced(" f; ")}\nE`, "gh=/tmp"],
+	])(
+		"reads a funsub in a heredoc body only where its delimiter is unquoted, %s (#6477)",
+		(lead, placed) => {
+			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
+				placed,
+			);
 		},
 	);
 

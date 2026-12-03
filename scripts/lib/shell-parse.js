@@ -3131,9 +3131,15 @@ const IN_LIST = [JOIN.AND, JOIN.OR, JOIN.PIPE];
 /** @param {Join | undefined} join */
 const isInList = (join) => join !== undefined && IN_LIST.includes(join);
 
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+const isListBackgroundedUnder = (parsed, segIdx, extglobOn) =>
+	listBackground(buildTypedReading(parsed, extglobOn), segIdx) !== null;
+
 /** @param {Parsed} parsed @param {number} segIdx */
-const isListBackgrounded = (parsed, segIdx) =>
-	listBackground(buildTypedReading(parsed, EXTGLOB_OFF), segIdx) !== null;
+const isBackgroundedUnderSomeReading = (parsed, segIdx) =>
+	extglobReadings(parsed).some((extglobOn) =>
+		isListBackgroundedUnder(parsed, segIdx, extglobOn),
+	);
 
 /**
  * @typedef {object} TypedReading
@@ -3859,7 +3865,7 @@ function shellDefinitions(parsed) {
 	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
-	const apart = compoundsRunApart(parsed);
+	const apartByReading = compoundsRunApartByReading(parsed);
 	const possibleRuns = possibleRunsOf(parsed, defs, inBody);
 	/** @type {ShellDefinitions} */
 	const out = {
@@ -3868,7 +3874,10 @@ function shellDefinitions(parsed) {
 		inBody,
 		bodyVisibleNames: new Set(),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => endsUntrusted || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) =>
+				endsUntrusted ||
+				isHeldBy(loops, i, i) ||
+				isHeldBy(apartByReading.flat(), i, i),
 		),
 		firstPossibleRun: firstPossibleRun(possibleRuns, inBody),
 		possibleRuns,
@@ -3880,9 +3889,10 @@ function shellDefinitions(parsed) {
 		})),
 	};
 	defs.forEach((def, k) => {
-		if (!endsUntrusted && isRunApart(parsed, def.end)) return;
+		if (!endsUntrusted && isSurelyRunApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
-		if (isHeldBy(apart, def.at, def.end)) return;
+		if (apartByReading.every((spans) => isHeldBy(spans, def.at, def.end)))
+			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner, def.at)) {
@@ -3894,15 +3904,17 @@ function shellDefinitions(parsed) {
 	return out;
 }
 
-/** @type {WeakMap<Parsed, Compound[]>} */
+/** @type {WeakMap<Parsed, Compound[][]>} */
 const runApartMemo = new WeakMap();
 
-/** @param {Parsed} parsed */
-function compoundsRunApart(parsed) {
+/** @param {Parsed} parsed @returns {Compound[][]} */
+function compoundsRunApartByReading(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
-	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
-		isRunApart(parsed, extendEnd(parsed, close, EXTGLOB_OFF)),
+	const apart = extglobReadings(parsed).map((extglobOn) =>
+		(compoundSpans(parsed, extglobOn) ?? []).filter(([, close]) =>
+			isRunApartUnder(parsed, extendEnd(parsed, close, extglobOn), extglobOn),
+		),
 	);
 	runApartMemo.set(parsed, apart);
 	return apart;
@@ -3962,7 +3974,7 @@ function segmentReach(parsed, segment, i, names) {
 		return "call";
 	const place = buildSegmentPlace(parsed, i);
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
-	if (isRunApart(parsed, i)) return "none";
+	if (isSurelyRunApart(parsed, i)) return "none";
 	if (hasFunsub(parsed, segment, i)) return "call";
 	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
 	const cw = commandWords(segment, { place });
@@ -3986,9 +3998,15 @@ const hasFunsub = (parsed, segment, i) =>
 		return !span.startsWith("'") && FUNSUB_OPEN.test(span);
 	});
 
+/** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
+const isRunApartUnder = (parsed, end, extglobOn) =>
+	isSurelyApart(parsed, end) || isListBackgroundedUnder(parsed, end, extglobOn);
+
 /** @param {Parsed} parsed @param {number} end */
-const isRunApart = (parsed, end) =>
-	isSurelyApart(parsed, end) || isListBackgrounded(parsed, end);
+const isSurelyRunApart = (parsed, end) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isRunApartUnder(parsed, end, extglobOn),
+	);
 
 const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
 
@@ -4513,9 +4531,15 @@ function closingCompound(parsed, segIdx, extglobOn) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function isBraceGroupSure(parsed, segIdx) {
+const isBraceGroupSure = (parsed, segIdx) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		isBraceGroupSureUnder(parsed, segIdx, extglobOn),
+	);
+
+/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
+function isBraceGroupSureUnder(parsed, segIdx, extglobOn) {
 	const { joins, segments } = parsed;
-	const groups = compoundSpans(parsed, EXTGLOB_OFF);
+	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
 	return groups.every(([from, to, opener]) => {
 		if (opener !== "{" || segIdx < from || segIdx > to) return true;
@@ -4530,14 +4554,14 @@ function isBraceGroupSure(parsed, segIdx) {
 			!defined &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
-			!isListBackgrounded(parsed, to)
+			!isListBackgroundedUnder(parsed, to, extglobOn)
 		);
 	});
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 const isSureOnceReached = (parsed, segIdx, own) =>
-	!isListBackgrounded(parsed, segIdx) &&
+	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
 	!parsed.segments.some(isCompoundOpening) &&
 	isBraceGroupSure(parsed, segIdx);
