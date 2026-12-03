@@ -71,7 +71,49 @@ const buildNotice = (text: string): AfterResult => ({
 	stderr: `after-commit: ${text}`,
 });
 
-function typecheckRow(io: AfterIo): AfterResult {
+// #6387
+async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
+	const { capKilledIn, seedStoreOf, seedTree, storeTree } = await import(
+		"./tsc-seed.mts"
+	);
+	const tree = io.committedTree();
+	const commit = io.readCommitted();
+	const store = seedStoreOf(io);
+	const faults: string[] = [];
+	const seeded = store ? seedTree(store, io, { commit, tree }) : null;
+	if (seeded?.outcome === "copy failed")
+		faults.push(`could not be seeded, so it ran cold: ${seeded.fault}`);
+	const since = Date.now();
+	const r = spawnIn(
+		"sh",
+		["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
+		tree,
+		io.env,
+	);
+	if (
+		store &&
+		!r.stopped &&
+		r.exit !== SUITE_NOT_RUN_EXIT &&
+		!capKilledIn(r.stdout)
+	) {
+		const fault = storeTree(store, {
+			commit,
+			tree,
+			env: io.env,
+			...(r.exit !== 0 && { since }),
+		});
+		if (fault)
+			faults.push(`could not be kept, so the next commit runs cold: ${fault}`);
+	}
+	return {
+		...r,
+		stderr: faults
+			.map((f) => `after-commit: this type-check's build info ${f}\n`)
+			.join(""),
+	};
+}
+
+async function typecheckRow(io: AfterIo): Promise<AfterResult> {
 	let command: string | null;
 	try {
 		command = readCommandFor("typecheck", {
@@ -84,13 +126,13 @@ function typecheckRow(io: AfterIo): AfterResult {
 		);
 	}
 	if (!command) return SILENT;
-	const r = spawnIn(
-		"sh",
-		["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
-		io.committedTree(),
-		io.env,
-	);
-	if (r.exit === 0) return r;
+	const r = await seededRun(io, command);
+	const told = verdictOf(io, command, r);
+	return { ...told, stderr: `${told.stderr}${r.stderr}` };
+}
+
+function verdictOf(io: AfterIo, command: string, r: AfterResult): AfterResult {
+	if (r.exit === 0) return { ...r, stderr: "" };
 	if (r.exit === SUITE_NOT_RUN_EXIT)
 		return buildNotice(
 			`\`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
