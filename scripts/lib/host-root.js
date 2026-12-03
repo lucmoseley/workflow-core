@@ -75,6 +75,24 @@ function pointedGitDir(dir) {
 	);
 }
 
+/**
+ * @param {string} gitDir
+ * @returns {string | null}
+ */
+function commonDirOf(gitDir) {
+	const common = orFallback(
+		() =>
+			/^([^\r\n]+)[\r\n]*$/.exec(
+				fs.readFileSync(path.join(gitDir, "commondir"), "utf8"),
+			)?.[1],
+		undefined,
+	);
+	if (!common) return null;
+	return fs.realpathSync.native(
+		path.isAbsolute(common) ? common : `${gitDir}/${common}`,
+	);
+}
+
 // #6014
 /**
  * @param {string} dir
@@ -85,13 +103,8 @@ function readCheckoutFromFiles(dir) {
 	return orFallback(() => {
 		const gitDir = pointedGitDir(dir);
 		if (!gitDir) return null;
-		const common = /^([^\r\n]+)[\r\n]*$/.exec(
-			fs.readFileSync(path.join(gitDir, "commondir"), "utf8"),
-		)?.[1];
-		if (!common) return null;
-		const commonDir = fs.realpathSync.native(
-			path.isAbsolute(common) ? common : `${gitDir}/${common}`,
-		);
+		const commonDir = commonDirOf(gitDir);
+		if (!commonDir) return null;
 		if (![gitDir, commonDir].every((d) => fs.existsSync(path.join(d, "HEAD"))))
 			return null;
 		return deref(checkoutOfCommonDir(commonDir) ?? dir);
@@ -107,7 +120,7 @@ const hasGitFile = (dir) =>
 
 /** @param {string} gitDir */
 const isUnrelocated = (gitDir) =>
-	!/^[ \t]*worktree(config)?[ \t]*=/im.test(
+	!/\bworktree(config)?[ \t]*(=|$)/im.test(
 		fs.readFileSync(path.join(gitDir, "config"), "utf8"),
 	);
 
@@ -118,11 +131,7 @@ const isUnrelocated = (gitDir) =>
 function isSelfRootedGitFile(dir) {
 	const gitDir = pointedGitDir(dir);
 	if (!gitDir || !hasAcceptedHead(gitDir)) return false;
-	const common = orFallback(
-		() => fs.readFileSync(path.join(gitDir, "commondir"), "utf8").trim(),
-		"",
-	);
-	const commonDir = common ? path.resolve(gitDir, common) : gitDir;
+	const commonDir = commonDirOf(gitDir) ?? gitDir;
 	return (
 		!fs.existsSync(path.join(gitDir, "config.worktree")) &&
 		isUnrelocated(commonDir)
