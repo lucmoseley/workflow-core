@@ -792,7 +792,7 @@ function parseCommandLines(subject, lx) {
 	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
-	/** @type {Heredoc | null} */
+	/** @type {OpenHeredoc | null} */
 	let heredoc = null;
 	/** @type {Paren[]} */
 	const parens = [];
@@ -817,7 +817,8 @@ function parseCommandLines(subject, lx) {
 		}
 		lx.lex("\n");
 		trackParens(parens, lx.out);
-		const inSubst = parens.some((paren) => paren.subst);
+		const sinceTick = parens.slice(parens.findLastIndex(isTick) + 1);
+		const inSubst = sinceTick.some((paren) => paren.kind === "subst");
 		heredoc = openHeredoc(lx, inSubst);
 		commandLines.push(line);
 	});
@@ -826,20 +827,27 @@ function parseCommandLines(subject, lx) {
 }
 
 /**
- * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean }} Heredoc
+ * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean }} OpenHeredoc
  */
 
-/** @param {Heredoc} heredoc @param {string} raw */
+/** @param {OpenHeredoc} heredoc @param {string} raw */
 function heredocBodyEnd(heredoc, raw) {
 	const tick = heredoc.openedInBackticks ? backtickEnd(raw, 0) : -1;
-	if (tick >= 0) return tick - 1;
-	const end = heredocEnd(raw, heredoc);
-	if (end >= 0) return end;
 	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
-	return heredocEnd(raw, semi) >= 0 ? raw.length : -1;
+	const ends = [
+		heredocEnd(raw, heredoc),
+		tick - 1,
+		heredocEnd(raw, semi) >= 0 ? raw.length : -1,
+	].filter((end) => end >= 0);
+	return ends.length > 0 ? Math.min(...ends) : -1;
 }
 
-/** @typedef {{ subst: boolean, body: InstanceType<typeof BodyWords> }} Paren */
+/**
+ * @typedef {{ kind: "subst" | "group" | "tick", body: InstanceType<typeof BodyWords> }} Paren
+ */
+
+/** @param {Paren} paren */
+const isTick = (paren) => paren.kind === "tick";
 
 /** @param {Paren[]} parens @param {string} mask */
 function trackParens(parens, mask) {
@@ -847,19 +855,32 @@ function trackParens(parens, mask) {
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
 		if (c === "\\") j++;
-		if (!"()\n".includes(c)) continue;
-		const body = parens.at(-1)?.body;
-		body?.feed(mask.slice(from, j));
+		if (!"()`\n".includes(c)) continue;
+		parens.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		if (c === "\n") body?.endWord(true);
-		else if (c === "(" && body?.feedOpenParen() !== "pattern")
-			parens.push({ subst: mask.charAt(j - 1) === "$", body: new BodyWords() });
-		else if (c === ")" && body?.feedCloseParen() !== "pattern") {
-			parens.pop();
-			parens.at(-1)?.body.feedChildClose();
-		}
+		stepParens(parens, c, mask.charAt(j - 1) === "$");
 	}
 	parens.at(-1)?.body.feed(mask.slice(from));
+}
+
+/**
+ * @param {Paren[]} parens @param {string} c
+ * @param {boolean} afterDollar
+ */
+function stepParens(parens, c, afterDollar) {
+	const body = parens.at(-1)?.body;
+	if (c === "\n") body?.endWord(true);
+	else if (c === "`" && parens.at(-1)?.kind === "tick") parens.pop();
+	else if (c === "`") parens.push({ kind: "tick", body: new BodyWords() });
+	else if (c === "(" && body?.feedOpenParen() !== "pattern")
+		parens.push({
+			kind: afterDollar ? "subst" : "group",
+			body: new BodyWords(),
+		});
+	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
+		parens.pop();
+		parens.at(-1)?.body.feedChildClose();
+	}
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
@@ -879,7 +900,7 @@ const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/;
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
- * @returns {Heredoc | null}
+ * @returns {OpenHeredoc | null}
  */
 function openHeredoc(lx, inSubst) {
 	let mask = lx.out;

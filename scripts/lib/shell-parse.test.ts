@@ -923,6 +923,22 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("ends a $(…) heredoc in backticks at the EOF) before the backtick (#6462)", () => {
+		const command = "x=`echo $(cat <<EOF\nhi\nEOF) ; git tag a`\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a backtick heredoc inside $(…) only at its delimiter or backtick (#6462)", () => {
+		const command =
+			"x=$(echo `cat <<EOF\nhi\nEOF ) ; git tag c\nEOF`\n)\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).not.toContain("git tag c");
+		expect(walked).not.toContain("EOF");
+		expect(walked).toContain("git push");
+	});
+
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
 		const placed = placeSegments(parseCommand(command)).map(
