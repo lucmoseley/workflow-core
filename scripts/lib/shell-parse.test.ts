@@ -2403,7 +2403,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 			"[[[][a][>][b][]]]\n  1 truncate out /start/out\n",
 		);
 		expect(redirs("[[ a > b && c < d ]]")).toBe(
-			"[[[][a][>][b]\n[c][<][d][]]]\n",
+			"[[[][a][>][b][&&][c][<][d][]]]\n",
 		);
 		expect(redirs("echo $((x>5))")).toBe(`[echo][${QUOTED}0\x01]\n`);
 	});
@@ -4470,6 +4470,36 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(
 			repoWalk(`cd ${WORKTREE} && (git checkout x)`).calls.map((c) => c.tree),
 		).toEqual([WORKTREE]);
+	});
+
+	it("keeps a `[[ … ]]` test whole, its `&&`, `||` and brackets splitting nothing (#6464)", () => {
+		expect(walkMap("cd /b && [[ a && b ]]", (c) => c.words)).toEqual([
+			["cd", "/b"],
+			["[[", "a", "&&", "b", "]]"],
+		]);
+		const parsed = parseCommand("[[ a || ( b ) ]] && gh x");
+		expect(parsed.segments).toEqual(["[[ a || ( b ) ]] ", " gh x"]);
+		expect(parsed.joins).toEqual(["", "a"]);
+		expect(parseCommand("if ! [[ a < b ]]; then c; fi").segments).toEqual([
+			"if ! [[ a < b ]]",
+			" then c",
+			" fi",
+		]);
+		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
+	});
+
+	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a ]]<f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a && gh x")).toEqual(["[[", "gh"]);
+	});
+
+	it("still walks a substitution inside a test, and splits a `[[` that is an argument (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a && $(cd x && git y) ]] && z")).toContain("git");
+		expect(heads("[[ -n <(gh x || b) ]]")).toContain("gh");
+		expect(heads("echo [[ a && b ]]")).toEqual(["echo", "b"]);
 	});
 
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
