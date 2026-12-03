@@ -761,7 +761,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose?: number }} Place
+ * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose: number | undefined }} Place
  */
 
 /**
@@ -946,9 +946,11 @@ function matchAt(typed, text, from, inDouble) {
 			i === typed.length - 1 &&
 			typed.charAt(i) === "$" &&
 			text.charAt(at) === "`";
-		return opensBacktick ? { from, to: at, backtick: true, textAt } : null;
+		return opensBacktick
+			? { from, to: at, backtick: true, textAt, backtickClose: undefined }
+			: null;
 	}
-	return { from, to: at, backtick: false, textAt };
+	return { from, to: at, backtick: false, textAt, backtickClose: undefined };
 }
 
 /**
@@ -2371,7 +2373,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					scope,
 					isDir: ports.isDir,
-					stdin: () => segmentStdin(walk, redirs, segIdx),
+					stdin: () => segmentStdin(walk, redirects(), segIdx),
 				}),
 				redirects,
 				writeTargets: (w = own, cwd = cwdOf(walk)) =>
@@ -2392,16 +2394,12 @@ function walkCommands(parsed, fn, ports) {
 }
 
 /**
- * #6528
  * @param {Walk} walk
- * @param {RedirectEntry[]} redirs
+ * @param {Redirect[]} redirects
  * @param {number} segIdx
  * @returns {string | null}
  */
-function segmentStdin(walk, redirs, segIdx) {
-	const redirects = parseRedirects(redirs, walk.scope, (w) =>
-		absolutePath(walk, w),
-	);
+function segmentStdin(walk, redirects, segIdx) {
 	const { spans } = walk.scope;
 	const fed = redirects.findLast((r) => r.fd === "0");
 	if (fed?.kind === "here-string") return literal(fed.target, spans).text;
@@ -3095,7 +3093,11 @@ function parseGitSegment(
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
-	const stdin = segmentStdin(walk, redirs, segIdx);
+	const stdin = segmentStdin(
+		walk,
+		parseRedirects(redirs, walk.scope, (w) => absolutePath(walk, w)),
+		segIdx,
+	);
 	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
 	const runs = how.unwrapped
 		? unwrapped
@@ -3320,9 +3322,10 @@ function apartSpansUnder(parsed, extglobOn) {
 	/** @type {ApartSpan[]} */
 	const found = [];
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	const starts = commandStarts(parsed, extglobOn);
 	for (const [from, end] of [
 		...compounds,
-		...simpleCommands(parsed, compounds, extglobOn),
+		...simpleCommands(parsed, compounds, starts),
 	]) {
 		const pipedIn = isPipedIn(parsed, from, end, extglobOn);
 		if (pipedIn || joinAfter(parsed, end) === JOIN.PIPE)
@@ -3333,8 +3336,8 @@ function apartSpansUnder(parsed, extglobOn) {
 				body: false,
 			});
 	}
-	found.push(...backgroundedLists(parsed, extglobOn));
-	found.push(...coprocesses(parsed, compounds, extglobOn));
+	found.push(...backgroundedLists(parsed, extglobOn, { compounds, starts }));
+	found.push(...coprocesses(parsed, compounds, starts));
 	/** @type {Map<string, ApartSpan>} */
 	const byKey = new Map();
 	for (const span of found) {
@@ -3348,33 +3351,40 @@ function apartSpansUnder(parsed, extglobOn) {
 /**
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
- * @param {boolean} extglobOn
+ * @param {boolean[]} starts
  * @returns {[number, number][]}
  */
-const simpleCommands = (parsed, compounds, extglobOn) =>
-	commandStarts(parsed, extglobOn).flatMap((start, i) => {
+const simpleCommands = (parsed, compounds, starts) =>
+	starts.flatMap((start, i) => {
 		if (!start || compounds.some(([, to]) => to === i)) return [];
 		if (compounds.some(([from]) => from === i))
 			return joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
-		const { head, end } = chainAt(parsed, i);
-		return head === i ? [[i, end]] : [];
+		return chainHeadedAt(parsed, i);
 	});
 
 /**
- * #6535
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {[number, number][]}
+ */
+function chainHeadedAt(parsed, segIdx) {
+	const { head, end } = chainAt(parsed, segIdx);
+	return head === segIdx ? [[segIdx, end]] : [];
+}
+
+/**
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
- * @param {boolean} extglobOn
+ * @param {boolean[]} starts
  * @returns {ApartSpan[]}
  */
-function coprocesses(parsed, compounds, extglobOn) {
-	const starts = commandStarts(parsed, extglobOn);
-	/** @type {[number, number][]} */
-	const commands = parsed.segments.flatMap((segment, i) => {
-		if (!starts[i] || !compoundWords(segment).coprocCommand) return [];
-		const { head, end } = chainAt(parsed, i);
-		return head === i ? [[i, end]] : [];
-	});
+function coprocesses(parsed, compounds, starts) {
+	const commands = parsed.segments.flatMap((segment, i) =>
+		starts[i] &&
+		segment.includes("coproc") &&
+		compoundWords(segment).coprocWrapsCommand
+			? chainHeadedAt(parsed, i)
+			: [],
+	);
 	return [...compounds.filter(([, , , , coproc]) => coproc), ...commands].map(
 		([from, end]) => ({ from, end, last: false, body: false }),
 	);
@@ -3383,14 +3393,13 @@ function coprocesses(parsed, compounds, extglobOn) {
 /**
  * @param {Parsed} parsed
  * @param {boolean} extglobOn
+ * @param {{ compounds: Compound[], starts: boolean[] }} found
  * @returns {ApartSpan[]}
  */
-function backgroundedLists(parsed, extglobOn) {
+function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 	const reading = buildTypedReading(parsed, extglobOn);
 	/** @type {ApartSpan[]} */
 	const spans = [];
-	const compounds = compoundSpans(parsed, extglobOn) ?? [];
-	const starts = commandStarts(parsed, extglobOn);
 	parsed.segments.forEach((_, from) => {
 		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
 		const outer = commandEnd(parsed, from, extglobOn);
@@ -4028,7 +4037,7 @@ function compoundWords(segment) {
 		loopBraces,
 		bodies,
 		coprocs,
-		coprocCommand: coprocs.has(opens.length),
+		coprocWrapsCommand: coprocs.has(opens.length),
 		bracedFirst,
 		awaits,
 		words,
@@ -4346,11 +4355,14 @@ function segmentReach(parsed, segment, i, names) {
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
+/** @param {string} text */
+const maskEscapes = (text) => text.replace(/\\[\\$]/g, "\0");
+
 /** @param {Parsed} parsed @param {string} segment @param {number} i */
 const hasFunsub = (parsed, segment, i) =>
 	FUNSUB_OPEN.test(segment) ||
 	(parsed.expandingBodies.get(i) ?? []).some((text) =>
-		FUNSUB_OPEN.test(text),
+		FUNSUB_OPEN.test(maskEscapes(text)),
 	) ||
 	spanIndices([segment], [false], 0).some((idx) => {
 		const span = parsed.spans[idx];
@@ -4508,7 +4520,7 @@ const INERT_OPERAND =
 
 /** @param {string} text */
 function expansionEvaluates(text) {
-	const unescaped = text.replace(/\\[\\$]/g, "");
+	const unescaped = maskEscapes(text);
 	return (
 		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
 		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))
@@ -6043,8 +6055,7 @@ function unwrapArgv(argv) {
  * @returns {Unwrapped}
  */
 function stripRun(run, { spans, judged, pending, stdin }) {
-	const st = buildStrip(run, judged, pending);
-	st.stdin = stdin;
+	const st = buildStrip(run, judged, pending, stdin);
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -6127,9 +6138,10 @@ const buildBareRun = (words) => ({
  * @param {Unwrapped} run
  * @param {string[]} judged
  * @param {Unwrapped[]} pending
+ * @param {string | null} [stdin]
  * @returns {Strip}
  */
-const buildStrip = (run, judged, pending) => ({
+const buildStrip = (run, judged, pending, stdin = null) => ({
 	ws: [...run.words],
 	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
 	judged,
@@ -6146,7 +6158,7 @@ const buildStrip = (run, judged, pending) => ({
 	watched: run.watched,
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
-	stdin: null,
+	stdin,
 	pending,
 });
 
