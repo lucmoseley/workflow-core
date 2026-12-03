@@ -4062,6 +4062,24 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		).toEqual(["cat", "echo", "git tag v1", "echo", "git push"]);
 	});
 
+	it.each([
+		["a pattern", "y=$(case x in a) echo;;", ["cat", "echo"]],
+		["a pattern before a group", "y=$(case x in a) (echo);;", ["cat", "echo"]],
+		["an extglob pattern", "y=$(case x in @(a|b)) echo;;", ["cat", "echo"]],
+		[
+			"a pattern in a <(…)",
+			"cat <(case x in a) echo;;",
+			["cat", "cat", "echo"],
+		],
+	])(
+		"holds the body past %s's ) as it does past a $(…) opened after the opener (#6494)",
+		(_l, open, head) => {
+			expect(
+				walkedRuns(`cat <<A; ${open}\nesac; git tag v1)\nbody\nA`),
+			).toEqual([...head, "git tag v1"]);
+		},
+	);
+
 	it("reads a heredoc opened inside the substitution first", () => {
 		expect(
 			walkedRuns("cat <<A; y=$(cat <<B\nb\nB\ngit tag v1\n)\na\nA"),
