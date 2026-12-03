@@ -2107,6 +2107,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		`f() { cd /o; }; [[ ${braced("#s")} -gt 3 ]]; x`,
 		"f() { cd /o; }; printf -v 'a[0]' 1; x",
 		"f() { cd /o; }; [[ -v 'a[0]' ]]; x",
+		"f() { cd /o; }; cat <<EOF\n[[ $n -eq 1 ]]\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\na[i]=1\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n((count > 0))\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n\\$((n+1))\nEOF\nx",
+		`f() { cd /o; }; echo "${braced("@:$#")}"; x`,
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
 		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",

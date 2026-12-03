@@ -4176,9 +4176,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
 			command.texts[command.at],
 		) ||
-		(parsed.expandingBodies.get(i) ?? []).some((body) =>
-			evaluatesValue(body, undefined),
-		) ||
+		(parsed.expandingBodies.get(i) ?? []).some(expansionEvaluates) ||
 		runsUnshownCode(command.texts, command.at) ||
 		mayWriteHiddenName(command) ||
 		testsHiddenName(command) ||
@@ -4199,20 +4197,25 @@ function arrayLiteral(parsed, i) {
 const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
-const VALUE_EVALUATIONS = [
+const EXPANSION_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
 	/@P\}/,
-	/\$\{\w+\[[^\]A-Za-z_$]*[A-Za-z_$]/,
-	/\$\{[\w@*]+:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
-	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
+	/\$\{\w+\[[^\]A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{[\w@*]+:(?![-=+?])[^}A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
+];
+
+const ASSIGNMENT_EVALUATIONS = [
 	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
 	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
 ];
 
-const ARITHMETIC_OPENERS = [
-	{ open: "((", nest: "(", close: ")" },
+const EXPANSION_OPENERS = [
+	{ open: "$((", nest: "(", close: ")" },
 	{ open: "$[", nest: "[", close: "]" },
 ];
+
+const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
 
 const TEST_HEADS = new Set(["[[", "[", "test"]);
 
@@ -4230,11 +4233,20 @@ const ARITHMETIC_OPERATORS = new Set([
 const INERT_OPERAND =
 	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
 
+/** @param {string} text */
+function expansionEvaluates(text) {
+	const unescaped = text.replaceAll("\\$", "");
+	return (
+		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
+		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))
+	);
+}
+
 /** @param {string} text @param {string | null | undefined} head */
 function evaluatesValue(text, head) {
-	if (VALUE_EVALUATIONS.some((re) => re.test(text))) return true;
-	if (ARITHMETIC_OPENERS.some((opener) => arithmeticHoldsName(text, opener)))
-		return true;
+	if (expansionEvaluates(text)) return true;
+	if (ASSIGNMENT_EVALUATIONS.some((re) => re.test(text))) return true;
+	if (arithmeticHoldsName(text, ARITHMETIC_COMMAND)) return true;
 	if (head !== CONDITIONAL_HEAD && !text.includes("]]")) return false;
 	const words = text.trim().split(/\s+/);
 	return words.some(
@@ -4252,8 +4264,7 @@ function evaluatesValue(text, head) {
 function arithmeticHoldsName(text, opener) {
 	const { open } = opener;
 	for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
-		const opensWord =
-			open !== "((" || /^$|[\s$(]$/.test(text.slice(at - 1, at));
+		const opensWord = open !== "((" || /^$|[\s(]$/.test(text.slice(at - 1, at));
 		if (opensWord && namedBeforeClose(text, at + open.length, opener))
 			return true;
 	}
