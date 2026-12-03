@@ -6944,6 +6944,22 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		},
 	);
 
+	it.each([["@"], ["?"]])(
+		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
+		(glob) => {
+			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
+			expect(parseCommand(command).segments.slice(6)).toEqual([
+				`flock -w ${glob}`,
+				`${SCOPE_MARK}(`,
+				"5",
+				`${SCOPE_MARK})`,
+				` ${quotedWord(1)} git push`,
+				' echo "',
+				"git s",
+			]);
+		},
+	);
+
 	it("rebuilds an assignment opener whose quoted word holds a substitution", () => {
 		expect(walkedRuns('x=$(echo hi)"a\nb" git push; echo "\ngit s"')).toEqual([
 			"echo hi",

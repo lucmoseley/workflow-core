@@ -1779,7 +1779,7 @@ function lastCommandText(prefix) {
 function stepCommandStart(held, i, nests, start) {
 	const c = held.charAt(i);
 	if (c === "(" || (c === "`" && !nests.at(-1)?.tick)) {
-		const bare = c === "(" && !/[$<>=]/.test(held.charAt(i - 1));
+		const bare = c === "(" && !/[$<>=@?*+!]/.test(held.charAt(i - 1));
 		nests.push({ tick: c === "`", bare, start });
 		return i + 1;
 	}
