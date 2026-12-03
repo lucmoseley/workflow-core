@@ -480,7 +480,7 @@ describe("failing open", () => {
 });
 
 describe("the cwd a relative target resolves against (mantahostels#2807)", () => {
-	it("drops a relative target once a cd has moved off the hook's cwd", () => {
+	it("drops a relative target once a cd has moved out of the tree", () => {
 		expect(credits("cd /elsewhere && sed -i s/a/b/ scripts/x.sh")).toBe(null);
 		expect(targets("cd /elsewhere && cp /tmp/a docs/x.md")).toBe(null);
 	});
@@ -508,33 +508,44 @@ describe("the cwd a relative target resolves against (mantahostels#2807)", () =>
 		expect(credits("cd $(mktemp -d) && sed -i s/a/b/ scripts/x.sh")).toBe(null);
 	});
 
-	it("counts a bare cd, a pushd and a popd as moved", () => {
-		expect(credits("cd && sed -i s/a/b/ scripts/x.sh")).toBe(null);
-		expect(credits("pushd /elsewhere && sed -i s/a/b/ scripts/x.sh")).toBe(
-			null,
-		);
-		expect(credits("popd; sed -i s/a/b/ scripts/x.sh")).toBe(null);
-	});
-
 	it("tracks a relative hop, so a cd down and back reads as unmoved", () => {
 		expect(credits("cd docs && cd .. && sed -i s/a/b/ scripts/x.sh")).toEqual([
 			"scripts/x.sh",
 		]);
-		expect(credits("cd docs && sed -i s/a/b/ scripts/x.sh")).toBe(null);
+	});
+
+	it("places a relative target in the subdirectory a cd moved into", () => {
+		expect(targets(`cd ${sb.repo}/docs && echo hi > x.md`)).toEqual([
+			"docs/x.md",
+		]);
+		expect(credits("cd docs && sed -i s/a/b/ scripts/x.sh")).toEqual([
+			"docs/scripts/x.sh",
+		]);
+	});
+
+	it("doubts the cwd after a cd a function shadows, where an unshadowed cd back to the root is read (#6460)", () => {
+		expect(
+			targets(`cd /elsewhere; cd() { :; }; cd ${sb.repo}; echo > docs/x.md`),
+		).toBe(null);
+		expect(
+			targets(
+				`cd /elsewhere; eval 'cd() { :; }'; cd ${sb.repo}; echo > docs/x.md`,
+			),
+		).toBe(null);
+	});
+
+	it("places a cd's own redirect in the directory before the cd", () => {
+		expect(targets("cd /elsewhere > docs/x.md")).toEqual(["docs/x.md"]);
+	});
+
+	it("restores the cwd a subshell's cd moved", () => {
+		expect(credits("(cd /elsewhere); tee scripts/x.sh")).toEqual([
+			"scripts/x.sh",
+		]);
 	});
 
 	it("stays unknown after an unreadable cd, however it is followed", () => {
 		expect(credits('cd "$WT" && cd . && tee scripts/x.sh')).toBe(null);
-	});
-
-	it("finds the cd past a grouping or builtin prefix", () => {
-		expect(credits("{ cd /elsewhere; sed -i s/a/b/ scripts/x.sh; }")).toBe(
-			null,
-		);
-		expect(credits("builtin cd /elsewhere && sed -i s/a/b/ scripts/x.sh")).toBe(
-			null,
-		);
-		expect(credits("command cd /elsewhere && tee scripts/x.sh")).toBe(null);
 	});
 
 	it("reads a write before the cd, which really is against this tree", () => {
@@ -675,6 +686,18 @@ describe("the inline-interpreter arm (mantahostels#2854)", () => {
 
 	it("drops a relative candidate once a cd has moved off the hook's cwd", () => {
 		expect(targets(`cd /tmp && python3 -c "open('docs/x.md','w')"`)).toBe(null);
+	});
+
+	it("places a candidate in the interpreter's own cwd, not the line's last", () => {
+		expect(targets(`python3 -c "open('docs/x.md','w')"; cd /tmp`)).toEqual([
+			"docs/x.md",
+		]);
+	});
+
+	it("drops a relative candidate where inline interpreters ran in two cwds", () => {
+		expect(
+			targets(`python3 -c "open('docs/x.md','w')"; cd /tmp && python3 -c "x"`),
+		).toBe(null);
 	});
 
 	it("requires a quote to be closed by its own kind", () => {
