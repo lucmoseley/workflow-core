@@ -41,6 +41,7 @@ import {
 
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
+const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -6686,13 +6687,19 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	it.each([
 		['echo "a\nb" git push origin :main', "echo"],
 		['flock "/l\nb" git push origin :main', "flock"],
+		['flock &>/dev/null "a\nb" git push origin :main', "flock"],
+		['true &> f flock "a\nb" git push origin :main', "true flock"],
 	])(
 		"reads the words after the close as the opener's arguments: %s",
 		(command, head) => {
+			const opening = command.slice(
+				command.indexOf('"'),
+				command.indexOf("\n"),
+			);
 			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
-				command.slice(0, command.indexOf("\n")),
+				`${head} ${opening}`,
 				"b",
-				`${head} ${QUOTED}1${SENTINEL_BYTE} git push origin :main`,
+				`${head} ${quotedWord(1)} git push origin :main`,
 				'echo "',
 				"git s",
 			]);
@@ -6714,18 +6721,16 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		},
 	);
 
-	const q = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
-
 	it.each([["$(echo /l)"], ["`echo /l`"]])(
 		"rebuilds an opener whose quoted word holds a substitution: flock %s",
 		(sub) => {
 			expect(walkedRuns(`flock ${sub}"a\nb" git push; echo "\ngit s"`)).toEqual(
 				[
 					"echo /l",
-					`flock ${q(2)}"a`,
+					`flock ${quotedWord(2)}"a`,
 					"b",
 					"echo /l",
-					`flock ${q(3)}${q(1)} git push`,
+					`flock ${quotedWord(3)}${quotedWord(1)} git push`,
 					'echo "',
 					"git s",
 				],
@@ -6752,6 +6757,18 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 				{ cwd: "/start" },
 			).filter((run) => run.startsWith("git=")),
 		).toEqual(["git=", "git="]);
+	});
+
+	it("reads a parenthesised case pattern before the opener as no subshell", () => {
+		expect(
+			walkedRuns('case x in (b) flock "a\nb" git push;; esac; echo "\ngit s"'),
+		).toEqual([
+			'flock "a',
+			"b",
+			`flock ${quotedWord(1)} git push`,
+			'echo "',
+			"git s",
+		]);
 	});
 
 	it("walks a line wholly inside a still-open quote as one command", () => {

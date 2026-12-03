@@ -1632,29 +1632,46 @@ function splitAtClose(quotes, line) {
 	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: endsWord ? rest : `${opener}"$_"${rest}`,
+		after: endsWord ? rest : `${opener}${UNRESOLVED_WORD}${rest}`,
 	};
 }
 
+/** #6520 */
+const UNRESOLVED_WORD = '"$_"';
+
+const CASE_PATTERN_OPEN = /(?:(?:^|[ \t\n;])in|;;&?|;&)[ \t\n]*$/;
+
+/** @typedef {{ tick: boolean, pattern: boolean, start: number }} OpenerNest */
+
 /** @param {string} prefix */
 function lastCommandText(prefix) {
-	/** @type {{ tick: boolean, start: number }[]} */
+	const held = holdRedirectOps(prefix);
+	/** @type {OpenerNest[]} */
 	const open = [];
 	let start = 0;
-	for (let i = 0; i < prefix.length; i++) {
-		const c = prefix.charAt(i);
-		if (c === "\\") i++;
-		else if (c === "(" || (c === "`" && !open.at(-1)?.tick)) {
-			open.push({ tick: c === "`", start });
-			start = i + 1;
-		} else if (c === ")" || c === "`") start = open.pop()?.start ?? i + 1;
-		else if (
-			";\n".includes(c) ||
-			("&|".includes(c) && !/[<>]/.test(prefix.charAt(i - 1)))
-		)
-			start = i + 1;
+	for (let i = 0; i < held.length; i++) {
+		if (held.charAt(i) === "\\") i++;
+		else start = nextCommandStart(held, i, open, start);
 	}
 	return prefix.slice(start);
+}
+
+/**
+ * @param {string} held @param {number} i
+ * @param {OpenerNest[]} open @param {number} start
+ */
+function nextCommandStart(held, i, open, start) {
+	const c = held.charAt(i);
+	if (c === "(" || (c === "`" && !open.at(-1)?.tick)) {
+		const pattern = c === "(" && CASE_PATTERN_OPEN.test(held.slice(0, i));
+		open.push({ tick: c === "`", pattern, start });
+		return i + 1;
+	}
+	if (c === ")" || c === "`") {
+		const closed = open.pop();
+		return closed && !closed.pattern ? closed.start : i + 1;
+	}
+	return ";\n&|".includes(c) ? i + 1 : start;
 }
 
 /**
