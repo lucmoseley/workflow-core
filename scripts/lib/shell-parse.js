@@ -98,16 +98,107 @@ function escapeShield(chars) {
 			while (text.includes(String.fromCharCode(code))) code++;
 			return String.fromCharCode(code++);
 		});
+		const standInRe = new RegExp(`[${standIns.join("")}]`, "g");
+		/** @param {string} c */
+		const standIn = (c) => standIns[chars.indexOf(c)] ?? c;
 		return {
-			text: swapPairs(text, (c) => standIns[chars.indexOf(c)] ?? c),
+			text: swapPairs(text, standIn),
+			/** @param {string} held @param {number[]} at */
+			hold: (held, at) => {
+				const units = held.split("");
+				for (const i of at) {
+					const unit = units[i];
+					if (unit !== undefined) units[i] = standIn(unit);
+				}
+				return units.join("");
+			},
 			/** @param {string} held */
 			unshield: (held) =>
-				swapPairs(held, (c) => chars.charAt(standIns.indexOf(c)) || c),
+				held.replace(standInRe, (c) => chars.charAt(standIns.indexOf(c))),
 		};
 	};
 }
 
 const FLATTEN_SHIELD = escapeShield("()&|;<>");
+
+const TEST_HELD = "&|()<>";
+
+const TEST_OPEN = /\[\[(?=[ \t\n])/g;
+
+const TEST_CLOSE_END = /^(?:[ \t\n;&|()<>]|$)/;
+
+const WORD_STOPS = " \t\n;&|()`";
+
+/** @param {string} text @param {number} at @returns {boolean} */
+function isCommandPlace(text, at) {
+	let end = at;
+	while (end > 0 && " \t".includes(text.charAt(end - 1))) end--;
+	if (end === 0 || ";&|(`\n".includes(text.charAt(end - 1))) return true;
+	let start = end;
+	while (start > 0 && !WORD_STOPS.includes(text.charAt(start - 1))) start--;
+	return (
+		COMMAND_OPENING_WORDS.includes(text.slice(start, end)) &&
+		isCommandPlace(text, start)
+	);
+}
+
+// https://www.gnu.org/software/bash/manual/bash.html#index-_005b_005b
+/**
+ * @param {string} text
+ * @returns {number[]}
+ */
+function testOperators(text) {
+	/** @type {number[]} */
+	const held = [];
+	for (const open of text.matchAll(TEST_OPEN))
+		if (isCommandPlace(text, open.index))
+			held.push(...testBodyOperators(text, open.index + 2));
+	return held;
+}
+
+/**
+ * @typedef {object} TestScan
+ * @property {number[]} held
+ * @property {("sub" | "group")[]} stack
+ * @property {boolean} inBackticks
+ */
+
+/** @param {string} text @param {number} from @returns {number[]} */
+function testBodyOperators(text, from) {
+	/** @type {TestScan} */
+	const scan = { held: [], stack: [], inBackticks: false };
+	for (let i = from; i < text.length; i++) {
+		if (text.charAt(i) === "\\") i++;
+		else if (isTestClose(text, i, scan)) return scan.held;
+		else stepTest(text, i, scan);
+	}
+	return [];
+}
+
+/** @param {string} text @param {number} i @param {TestScan} scan */
+const isTestClose = (text, i, { stack, inBackticks }) =>
+	!inBackticks &&
+	stack.length === 0 &&
+	text.startsWith("]]", i) &&
+	/[ \t\n]/.test(text.charAt(i - 1)) &&
+	TEST_CLOSE_END.test(text.slice(i + 2, i + 3));
+
+/** @param {string} text @param {number} i @param {TestScan} scan */
+function stepTest(text, i, scan) {
+	const { held, stack } = scan;
+	const c = text.charAt(i);
+	const atTest = !scan.inBackticks && !stack.includes("sub");
+	if (c === "`") scan.inBackticks = !scan.inBackticks;
+	else if (c === "(" && /[$<>]/.test(text.charAt(i - 1))) {
+		if (held.at(-1) === i - 1) held.pop();
+		stack.push("sub");
+	} else if (c === "(") {
+		stack.push("group");
+		if (atTest) held.push(i);
+	} else if (c === ")") {
+		if (stack.pop() === "group" && atTest) held.push(i);
+	} else if (atTest && TEST_HELD.includes(c)) held.push(i);
+}
 
 // lucmoseley/mantahostels#2346
 const GUARDED_HEADS = ["git", "gh"];
@@ -138,7 +229,8 @@ function flatten(text, mark = false, ops = false) {
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
-	const joined = shield.text
+	const joined = shield
+		.hold(shield.text, testOperators(shield.text))
 		.replace(/\\[\s\S]|`/g, (m) => {
 			if (m !== "`") return m;
 			inBackticks = !inBackticks;
@@ -161,8 +253,9 @@ function flatten(text, mark = false, ops = false) {
 
 /** @param {string} masked */
 const indexOfFirstOr = (masked) => {
+	const held = testOperators(masked);
 	for (const m of masked.matchAll(/\\[\s\S]|\|\|/g))
-		if (m[0] === "||") return m.index;
+		if (m[0] === "||" && !held.includes(m.index)) return m.index;
 	return -1;
 };
 
