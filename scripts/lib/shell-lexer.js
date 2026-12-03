@@ -455,6 +455,10 @@ class Lexer {
 		return lx.frames ? -1 : i;
 	}
 
+	inSubstitutionBody() {
+		return this.frames.endsWith("C");
+	}
+
 	open() {
 		if (this.frames) return this.quote;
 		return this.escaped ? "\\" : "";

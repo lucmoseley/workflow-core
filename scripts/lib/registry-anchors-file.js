@@ -1,5 +1,3 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const { asObject } = require("./json-shape.mts");
 
 const ANCHORS = ".claude/guard-registry-anchors.json";
@@ -41,21 +39,16 @@ function buildAnchorsText(rows) {
 const manifestCache = new Map();
 
 /**
- * @param {string} base
+ * @param {string} key
+ * @param {string} text
  * @param {string} rel
  * @returns {Record<string, unknown> | null}
  */
-function implicitRowIn(base, rel) {
-	let text;
-	try {
-		text = fs.readFileSync(path.join(base, IMPLICIT_MANIFEST), "utf8");
-	} catch {
-		return null;
-	}
-	let known = manifestCache.get(base);
+function implicitRowOfText(key, text, rel) {
+	let known = manifestCache.get(key);
 	if (known?.text !== text) {
 		known = { text, rows: parseManifest(text) };
-		manifestCache.set(base, known);
+		manifestCache.set(key, known);
 	}
 	return rowOf(known.rows, rel);
 }
@@ -117,7 +110,7 @@ module.exports = {
 	ANCHORS,
 	IMPLICIT_MANIFEST,
 	buildAnchorsText,
-	implicitRowIn,
+	implicitRowOfText,
 	hashedRowForm,
 	implicitRowsChanged,
 	parseRows,

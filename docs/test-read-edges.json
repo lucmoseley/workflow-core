@@ -135,6 +135,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/lib/guard-digest.test.ts",
 			"scripts/lib/registry-anchors-merge.test.ts",
 			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
