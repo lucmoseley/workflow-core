@@ -531,6 +531,12 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
+	const writeUnder = (dirName: string, nameOf: (n: number) => string) => {
+		fs.mkdirSync(path.join(repo, dirName));
+		for (let n = 1; n <= WIDE_MATCHES + 1; n++)
+			fs.writeFileSync(path.join(repo, dirName, nameOf(n)), "y");
+	};
+
 	const parseHintWord = (warning: string | null) =>
 		/`ls ([\s\S]*?) \| wc -l`/.exec(warning ?? "")?.[1] ?? "";
 	const readBashExpansion = (word: string) =>
@@ -585,10 +591,43 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		},
 	);
 
+	it.each([
+		["a=~", "cat a=~/f*"],
+		["~", "cat ~/f*"],
+		["~:x", "cat ~:x/f*"],
+		["a=x:~", "cat a=x:~/f*"],
+		["a1=~", "cat a[1]=~/f*"],
+		["a+=~", "cat a+=~/f*"],
+		["a[]=~", 'cat a[""]=~/f*'],
+	])(
+		"stays silent on a glob under %s, which the shell tilde-expands (#6574)",
+		(dirName, command) => {
+			writeUnder(dirName, (n) => `f${n}`);
+			expect(run(command)).toEqual(silent);
+		},
+	);
+
+	it.each([
+		["x.y=~", "cat x.y=~/f*"],
+		["a:~", "cat a:~/f*"],
+		["a=b=~", "cat a=b=~/f*"],
+		["a=~", "cat a=\\~/f*"],
+		["a=~", "cat a=~''/f*"],
+		["a=x:~", "cat a=x':'~/f*"],
+		["a1=~", "cat a[1]''=~/f*"],
+		["a=~", "cat a''=~/f*"],
+	])(
+		"counts a glob under %s, whose tilde the shell keeps: %s (#6574)",
+		(dirName, command) => {
+			writeUnder(dirName, (n) => `f${n}`);
+			expect(run(command).warning).toContain(
+				`matches at least ${WIDE_MATCHES} files`,
+			);
+		},
+	);
+
 	it("counts a glob whose directory holds a quoted blank", () => {
-		fs.mkdirSync(path.join(repo, "sp ace"));
-		for (const n of [1, 2, 3, 4])
-			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
+		writeUnder("sp ace", (n) => `part-${n}.txt`);
 		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
 			"`ls 'sp ace'/part-*.txt | wc -l`",
 		);

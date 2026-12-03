@@ -21,6 +21,7 @@ import {
 	programSource,
 	scanFlags,
 	stepGitOptions,
+	tildeLiteral,
 } from "./shell-words.js";
 
 const each = <T>(
@@ -270,6 +271,34 @@ describe("literal reads $'…' and $\"…\" (#5951)", () => {
 		expect(known("echo $'$x'")).toBe(true);
 		expect(known('echo $"$x"')).toBe(false);
 	});
+});
+
+describe("tildeLiteral (#6574)", () => {
+	const read = (command: string) =>
+		one(command, (c, spans) => tildeLiteral(c.words[1] ?? "", spans));
+
+	it.each([
+		["cat ~/b.md", "~/b.md"],
+		["cat ~", "~"],
+		["cat ~u/b.md", "~u/b.md"],
+	])("flags the leading tilde prefix of %s", (command, text) => {
+		expect(read(command)).toEqual({ text, tilde: true });
+	});
+
+	it.each([
+		['cat ~""/b.md', "~/b.md"],
+		["cat \\~/b.md", "~/b.md"],
+		["cat b.md", "b.md"],
+	])("reads %s as known text with no tilde to expand", (command, text) => {
+		expect(read(command)).toEqual({ text, tilde: false });
+	});
+
+	it.each(["cat ~/$x", "cat ~/{a,b}", "cat a=~/b.md"])(
+		"returns null for %s, which expands past a leading tilde",
+		(command) => {
+			expect(read(command)).toBeNull();
+		},
+	);
 });
 
 describe("stepGitOptions (#5076)", () => {
