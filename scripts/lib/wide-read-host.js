@@ -98,14 +98,17 @@ function bracketAt(chars, open) {
 
 /** @param {import("./shell-words.js").GlobChar[]} members */
 const hasReversedRange = (members) =>
-	members.some(
-		({ char, escaped }, n) =>
+	members.some(({ char, escaped }, n) => {
+		const from = members[n - 1];
+		const to = members[n + 1];
+		return (
 			char === "-" &&
 			!escaped &&
-			n > 0 &&
-			n < members.length - 1 &&
-			members[n - 1].char > members[n + 1].char,
-	);
+			from !== undefined &&
+			to !== undefined &&
+			from.char > to.char
+		);
+	});
 
 /**
  * @param {string} word
