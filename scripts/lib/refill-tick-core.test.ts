@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { parseAdmissionVerdict } from "./admission.js";
 import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
 import { fakeIo as blockFake } from "./refill-blocks-fixture.ts";
@@ -29,8 +30,20 @@ type BlockIo = import("./refill-blocks.js").BlockIo;
 type LoopState = import("./refill-state.js").LoopState;
 type Control = import("./refill-loop.js").Control;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
+type AdmissionJson = import("./admission.js").AdmissionJson;
+type AgentRecord = import("./agent-liveness.js").AgentRecord;
+type Reading = import("./block-cause.js").Reading;
+type RegistryListing = import("./registry-agents.js").RegistryListing;
+type SeatList = import("./refill-seats.js").SeatList;
+type OverflowSeat = import("./refill-seats.js").OverflowSeat;
+type JobState = ReturnType<BlockIo["jobStateOf"]>;
 
 const DV = "/home/u/design-vault";
+
+const UNREAD: Reading = { cause: "UNKNOWN", why: "unread" };
+
+const admitted = (over: Partial<AdmissionJson> = {}) =>
+	parseAdmissionVerdict(JSON.stringify({ ...ADMISSION_VERDICT, ...over }));
 
 const NO_THROUGHPUT = {
 	byRoot: {},
@@ -192,7 +205,7 @@ function fakeIo(
 		readProgress: recorded("readProgress", () => ({ acts: {} })),
 		readLoopLastActAt: () => ({}),
 		readThroughput: () => NO_THROUGHPUT,
-		readCause: () => null as never,
+		readCause: () => UNREAD,
 		tendClosedParks: recorded("tendClosedParks", () => undefined),
 		actOnOutside: recorded("actOnOutside", () => undefined),
 		releaseAwayParks: recorded("releaseAwayParks", (launches) => launches),
@@ -205,7 +218,7 @@ function fakeIo(
 		})),
 		readSeats: recorded("readSeats", () => ({ seats: [sized], probes: [] })),
 		probeDueSeats: recorded("probeDueSeats", () => []),
-		seatBudget: () => ({ why: "none" }) as never,
+		seatBudget: () => ({ why: "none" }),
 		startDueConsoleReads: recorded("startDueConsoleReads", () => undefined),
 		capSizer: () => () => null,
 		readGateJudgements: () => [],
@@ -251,7 +264,7 @@ function fakeIo(
 
 const buildOpening = (c: Control | null, damaged: string | null = null) => ({
 	control: { control: c, damaged },
-	declared: { seats: [], errors: [] } as never,
+	declared: { seats: [], errors: [] },
 	typedSeat: null,
 });
 
@@ -327,15 +340,14 @@ const KILLED_RESUME = buildRecord({
 
 const ANSWERED_PARK = {
 	read: {
-		readParkMarkers: () =>
-			[
-				{
-					sessionId: "s-parked",
-					issues: [9],
-					job: null,
-					writtenAt: NOW - 5 * MIN,
-				},
-			] as never,
+		readParkMarkers: () => [
+			{
+				sessionId: "s-parked",
+				issues: [9],
+				job: null,
+				writtenAt: NOW - 5 * MIN,
+			},
+		],
 		findParkTranscript: () => ({ file: "/t", mtimeMs: NOW }),
 		readMainChain: () => [
 			{
@@ -371,12 +383,12 @@ const buildListedAs = (...rows: [string, string][]) => ({
 		id,
 		kind: "background",
 		state,
-	})) as never,
+	})),
 	why: null,
 });
 
 const LISTED_BLOCKS: Partial<TickIo> = {
-	readCause: () => ({ cause: "API_ERROR", sub: "transient" }) as never,
+	readCause: () => ({ cause: "API_ERROR", sub: "transient" }),
 	readListing: () =>
 		buildListedAs(["api", "blocked"], ["idle", "idle"], ["ended", "working"]),
 };
@@ -446,7 +458,7 @@ describe("the tick's step order (#4212)", () => {
 	});
 
 	it("puts the batch on record before its launcher, then drops the markers and appends the row after the tick's write", async () => {
-		const marker = { at: NOW - MIN, bootId: "b" } as never;
+		const marker = { at: NOW - MIN, bootId: "b" };
 		const { io, calls, writes } = fakeIo(stateOf(), {
 			readManagerRestart: () => marker,
 		});
@@ -796,18 +808,21 @@ describe("a copy's unretired original through the tick (#4646)", () => {
 });
 
 describe("a limit-held launch through the tick (#3735)", () => {
-	const held = buildRecord({
-		seat: SEAT,
-		parked: true,
-		block: { cause: "LIMIT", since: NOW - 60 * MIN },
-		limitHeld: {
-			at: NOW - 60 * MIN,
-			sessionId: "s-job42",
-			cwd: "/home/u/design-vault",
-			limit: { bar: "weekly", resets: "2026-11-01T00:00:00.000Z" },
-			ledgerHeldUntil: NOW + 60 * MIN,
-		},
-	});
+	const limitHeld: LimitHeld = {
+		at: NOW - 60 * MIN,
+		sessionId: "s-job42",
+		cwd: "/home/u/design-vault",
+		limit: { bar: "weekly", resets: "2026-11-01T00:00:00.000Z" },
+		ledgerHeldUntil: NOW + 60 * MIN,
+	};
+	const held = {
+		...buildRecord({
+			seat: SEAT,
+			parked: true,
+			block: { cause: "LIMIT", since: NOW - 60 * MIN },
+		}),
+		limitHeld,
+	};
 	const spent = {
 		readSeats: () => ({
 			seats: [{ ...sized, week: 100, weekFull: true, fits: null }],
@@ -831,7 +846,7 @@ describe("a limit-held launch through the tick (#3735)", () => {
 		);
 		expect(stopped.decision).toMatchObject({
 			stop: "explicit",
-			detail: expect.stringContaining(buildHeldStopText(held as never)),
+			detail: expect.stringContaining(buildHeldStopText(held)),
 		});
 	});
 
@@ -843,7 +858,7 @@ describe("a limit-held launch through the tick (#3735)", () => {
 				readLoopLastActAt: (launches) => actedAt(launches, NOW),
 				readFreeSlots: () => ({
 					slots: 1,
-					admission: ADMISSION_VERDICT as never,
+					admission: admitted(),
 				}),
 				appendTick: (r) => {
 					records.push(r);
@@ -903,7 +918,7 @@ describe("the tick's concurrency row (#3770)", () => {
 		const { io } = fakeIo(stateOf(), {
 			readFreeSlots: () => ({
 				slots: 1,
-				admission: { ...ADMISSION_VERDICT, slots: 1 } as never,
+				admission: admitted({ slots: 1 }),
 			}),
 			appendTick: (tickRecord) => {
 				records.push(tickRecord);
@@ -1297,7 +1312,7 @@ describe("a launch hold through the tick (#4354)", () => {
 			readListing: () => ({ agents, why: null }),
 			readFreeSlots: () => ({
 				slots: 3,
-				admission: { ...ADMISSION_VERDICT, slots: 3 } as never,
+				admission: admitted({ slots: 3 }),
 			}),
 			appendTick: (tickRecord) => {
 				records.push(tickRecord);
@@ -1390,11 +1405,11 @@ describe("the loop's wait on a full week (#3859)", () => {
 });
 
 describe("the hold notices' agent read (#3871)", () => {
-	const noticedAgents = async (registry: object) => {
+	const noticedAgents = async (registry: RegistryListing) => {
 		const seen: unknown[] = [];
 		const { io } = fakeIo(stateOf(), {
 			readListing: () => ({ agents: null, why: "unread" }),
-			readRegistry: () => registry as never,
+			readRegistry: () => registry,
 			sendHoldNotices: (_roots, s) => {
 				seen.push(s.agents);
 			},
@@ -1553,14 +1568,20 @@ describe("a workspace its seat does not trust, through the tick (#5921)", () => 
 });
 
 describe("an overflow session's listed id (#3701)", () => {
-	const overflow = { kind: "overflow", dir: "/k", keyVar: "K2" };
+	const overflow: OverflowSeat = {
+		kind: "overflow",
+		dir: "/k",
+		keyVar: "K2",
+		grantUsd: 0,
+		cycleDay: 1,
+	};
 	const recordedWith = async (
-		declared: { seats: object[]; errors: string[] },
-		agents: object[] | null,
+		declared: SeatList,
+		agents: AgentRecord[] | null,
 	) => {
 		const recorded: unknown[] = [];
 		const { io } = fakeIo(stateOf(), {
-			readListing: () => ({ agents: agents as never, why: null }),
+			readListing: () => ({ agents, why: null }),
 			recordListedOverflowSessions: (a) => {
 				recorded.push(a);
 			},
@@ -1568,11 +1589,13 @@ describe("an overflow session's listed id (#3701)", () => {
 		await runTick(io, {
 			dryRun: false,
 			now: NOW,
-			opening: { ...buildOpening(buildControl()), declared: declared as never },
+			opening: { ...buildOpening(buildControl()), declared },
 		});
 		return recorded;
 	};
-	const listed = [{ id: "j", sessionId: "s", kind: "background" }];
+	const listed: AgentRecord[] = [
+		{ id: "j", sessionId: "s", kind: "background" },
+	];
 
 	it("records the ids the listing shows where an overflow seat is declared soundly", async () => {
 		expect(
@@ -1713,7 +1736,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 			job = buildDoneJob(),
 			rows = stoppedRows(stopAt(6)),
 			replied = false,
-		}: { job?: unknown; rows?: unknown; replied?: boolean } = {},
+		}: { job?: JobState; rows?: unknown; replied?: boolean } = {},
 	) =>
 		fakeIo(
 			stateOf({ launches: [launch] }),
@@ -1722,7 +1745,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 				frontier: [],
 				block: {
 					syntheticStopOf: () => syntheticStopAt({ job, rows }),
-					jobStateOf: () => job as never,
+					jobStateOf: () => job,
 					hasRepliedSince: () => replied,
 				},
 			},
@@ -1842,7 +1865,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 							job: buildDoneJob(),
 							rows: stoppedRows(stopAt(6)),
 						}),
-					jobStateOf: () => buildDoneJob() as never,
+					jobStateOf: () => buildDoneJob(),
 					probeNetwork: () => "offline",
 				},
 			},
@@ -1929,7 +1952,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 	});
 
 	it("types the resume into a session it did not launch, off the job store whatever the listing's state reads", async () => {
-		const outside = {
+		const outside: AgentRecord = {
 			sessionId: "s-out",
 			id: "out1",
 			name: "founder-session",
@@ -1941,11 +1964,10 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 		const { io, calls, lines } = fakeIo(
 			stateOf({ launches: [] }),
 			{
-				readListing: () => ({ agents: [outside] as never, why: null }),
-				readRegistry: () =>
-					({ seats: [SEAT], faults: [], agents: [outside] }) as never,
+				readListing: () => ({ agents: [outside], why: null }),
+				readRegistry: () => ({ seats: [SEAT], faults: [], agents: [outside] }),
 				actOnOutside: (launches, registry, seen) =>
-					actOnOutside(launches, registry, () => null as never, seen),
+					actOnOutside(launches, registry, () => UNREAD, seen),
 			},
 			{
 				frontier: [],
@@ -1955,7 +1977,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 							job: buildDoneJob(),
 							rows: stoppedRows(stopAt(6)),
 						}),
-					jobStateOf: () => buildDoneJob() as never,
+					jobStateOf: () => buildDoneJob(),
 				},
 			},
 		);
@@ -1972,10 +1994,9 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 			stateOf({ launches: [] }),
 			{
 				readListing: () => ({ agents: [], why: null }),
-				readRegistry: () =>
-					({ seats: [SEAT], faults: [], agents: [] }) as never,
+				readRegistry: () => ({ seats: [SEAT], faults: [], agents: [] }),
 				actOnOutside: (launches, registry, seen) =>
-					actOnOutside(launches, registry, () => null as never, seen),
+					actOnOutside(launches, registry, () => UNREAD, seen),
 			},
 			{
 				frontier: [],
@@ -1995,7 +2016,7 @@ describe("a launch the harness ended on a synthetic reply, through the tick (#53
 					}),
 					syntheticStopOf: () =>
 						syntheticStopAt({ job: stopped, rows: stoppedRows(stopAt(20)) }),
-					jobStateOf: () => stopped as never,
+					jobStateOf: () => stopped,
 				},
 			},
 		);

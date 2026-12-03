@@ -26,6 +26,8 @@ import {
 	stoppedRows,
 } from "./synthetic-stop-fixture.ts";
 
+type JobState = ReturnType<BlockIo["jobStateOf"]>;
+
 const SEAT = "/home/u/.claude";
 const buildRow = (state = "blocked") => ({
 	sessionId: "sess-f1",
@@ -553,11 +555,11 @@ it("takes up no copy's unretired original as a session of its own", () => {
 	expect(l.calls.filter((c) => c.startsWith("type"))).toEqual([]);
 });
 
-function syntheticLoop(start: { job: unknown; rows: unknown }) {
+function syntheticLoop(start: { job: JobState; rows: unknown }) {
 	const read = { ...start };
 	const l = loop({
 		syntheticStopOf: () => syntheticStopAt(read),
-		jobStateOf: () => read.job as never,
+		jobStateOf: () => read.job,
 	});
 	return { ...l, read };
 }
@@ -646,7 +648,7 @@ it("acts on nothing where the outside session's transcript is unread", () => {
 	expect(l.calls).not.toContain("stop f1");
 });
 
-function reapedLoop(start: { job: unknown; rows: unknown }) {
+function reapedLoop(start: { job: JobState; rows: unknown }) {
 	const read = { ...start };
 	let readings = 0;
 	const { io, calls, reaped } = fakeIo({
@@ -654,7 +656,7 @@ function reapedLoop(start: { job: unknown; rows: unknown }) {
 			readings++;
 			return syntheticStopAt(read);
 		},
-		jobStateOf: () => read.job as never,
+		jobStateOf: () => read.job,
 	});
 	const tick = (now: number, launches: Launch[] = []) =>
 		actOnOutside(launches, [], () => TRANSIENT, {
