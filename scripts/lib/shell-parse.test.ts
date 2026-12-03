@@ -931,8 +931,8 @@ describe("walkCommands", () => {
 			"grep x <<<\"$y\"; cat <<'B'\ngit tag v1\nB\ngit push",
 		],
 		[
-			"an unusable quoted delimiter before it",
-			'x=`cat <<"$X"`; cat <<B\ngit tag v1\nB\ngit push',
+			"an empty quoted delimiter closed before it",
+			"x=`cat <<''`; cat <<B\ngit tag v1\nB\ngit push",
 		],
 		[
 			"a closed backtick heredoc before a backtick one",
@@ -946,6 +946,12 @@ describe("walkCommands", () => {
 			expect(walked).toContain("git push");
 		},
 	);
+
+	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
+		expect(
+			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
+		).toEqual(["cat", "git push"]);
+	});
 
 	it("reads a here-string as no heredoc opener (#6457)", () => {
 		expect(walkMap("cat <<< hi\ngit push", (c) => c.words[0])).toEqual([

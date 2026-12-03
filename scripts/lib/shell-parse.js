@@ -866,7 +866,6 @@ function backticksFrom(text, from) {
 
 const HEREDOC_OPENER = new RegExp(
 	`(?<!<)<<(?!<)-?[ \\t\\n\\v\\f\\r]*(?:\\\\?([A-Za-z_][A-Za-z0-9_]*)|${QUOTED}(\\d+)${SENTINEL_BYTE})`,
-	"g",
 );
 
 /**
@@ -874,11 +873,10 @@ const HEREDOC_OPENER = new RegExp(
  * @returns {{ term: string, at: number } | null}
  */
 function parseHeredocTerm(mask, spans) {
-	for (const opener of mask.matchAll(HEREDOC_OPENER)) {
-		const term = opener[1] ?? quotedWord(spans[Number(opener[2])] ?? "");
-		if (term) return { term, at: opener.index };
-	}
-	return null;
+	const opener = HEREDOC_OPENER.exec(mask);
+	if (!opener) return null;
+	const term = opener[1] ?? quotedWord(spans[Number(opener[2])] ?? "");
+	return { term, at: opener.index };
 }
 
 /** @param {string} span */
