@@ -285,19 +285,47 @@ function parseLiteral(word, spans) {
  */
 function globPattern(text, bare) {
 	let out = "";
+	let inBracket = false;
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		const quoted = bare.charAt(i) === "\0";
-		out += c === "\\" || (quoted && /[^\w./-]/.test(c)) ? `\\${c}` : c;
+		if (!quoted && c === "[") inBracket = true;
+		if (!quoted && c === "]") inBracket = false;
+		const special = /[^\w./\u0080-\uffff-]/.test(c) || (inBracket && c === "-");
+		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
+	}
+	return out;
+}
+
+/** @typedef {{ char: string, escaped: boolean }} GlobChar */
+
+/**
+ * @param {string} pattern
+ * @returns {GlobChar[]}
+ */
+function globChars(pattern) {
+	/** @type {GlobChar[]} */
+	const out = [];
+	for (let i = 0; i < pattern.length; i++) {
+		const escaped = pattern.charAt(i) === "\\" && i + 1 < pattern.length;
+		if (escaped) i++;
+		out.push({ char: pattern.charAt(i), escaped });
 	}
 	return out;
 }
 
 /** @param {string} pattern */
-const unescapeGlob = (pattern) => pattern.replace(/\\(.)/gs, "$1");
+const unescapeGlob = (pattern) =>
+	globChars(pattern)
+		.map(({ char }) => char)
+		.join("");
 
 /** @param {string} pattern */
-const holdsGlob = (pattern) => isGlobPattern(pattern.replace(/\\./gs, ""));
+const holdsGlob = (pattern) =>
+	globChars(pattern).some(
+		({ char, escaped }) => !escaped && isGlobPattern(char),
+	);
+
 /**
  * @param {string} word
  * @param {string[]} spans
@@ -1300,6 +1328,7 @@ module.exports = {
 	parseArithmeticCommand,
 	isGlobPattern,
 	literalGlob,
+	globChars,
 	holdsGlob,
 	unescapeGlob,
 	scanSentinels,
