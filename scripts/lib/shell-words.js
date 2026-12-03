@@ -280,28 +280,21 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
-		glob: isGlobPattern(bare)
-			? {
-					pattern: globPattern(seen, bare),
-					runs: globRuns(seen, bare, empties),
-				}
-			: null,
+		glob: isGlobPattern(bare) ? globFrom(globRuns(seen, bare, empties)) : null,
 		places,
 	};
 }
 
-/**
- * @param {string} text
- * @param {string} bare
- */
-function globPattern(text, bare) {
+/** @param {GlobRun[]} runs @returns {LiteralGlob} */
+const globFrom = (runs) => ({ pattern: globPattern(runs), runs });
+
+/** @param {GlobRun[]} runs */
+function globPattern(runs) {
 	let out = "";
-	for (let i = 0; i < text.length; i++) {
-		const c = text.charAt(i);
-		const quoted = bare.charAt(i) === "\0";
-		const special = /[^\w./\u0080-\uffff]/.test(c);
-		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
-	}
+	for (const { text, quoted } of runs)
+		for (const c of text)
+			out +=
+				c === "\\" || (quoted && /[^\w./\u0080-\uffff]/.test(c)) ? `\\${c}` : c;
 	return out;
 }
 

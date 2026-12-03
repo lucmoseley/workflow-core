@@ -193,7 +193,13 @@ function judgeSed(lits, t) {
  */
 function judgeGlob(globs, run, t) {
 	for (const { pattern, runs } of globs) {
-		if (/^\\?-/.test(pattern)) continue;
+		if (
+			runs
+				.map((r) => r.text)
+				.join("")
+				.startsWith("-")
+		)
+			continue;
 		const { n, total } = countGlob(pattern, run, t);
 		if (n < t.matches && total < t.bytes) continue;
 		const word = runs

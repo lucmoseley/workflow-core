@@ -520,7 +520,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("reads a quoted leading dash to cat as a flag, as a bare one", () => {
+	it("reads a quoted leading dash to cat as a flag, against the quoted-prefix glob it counts (#6543)", () => {
 		for (const name of ["-1.txt", "-2.txt", "-3.txt"]) write(name, 1);
 		expect(run('cat "-"*.txt')).toEqual(silent);
 	});
@@ -531,9 +531,9 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	const hintWord = (warning: string | null) =>
+	const parseHintWord = (warning: string | null) =>
 		/`ls ([\s\S]*?) \| wc -l`/.exec(warning ?? "")?.[1] ?? "";
-	const shellExpands = (word: string) =>
+	const readBashExpansion = (word: string) =>
 		execFileSync("bash", ["-c", `printf '%s\\0' ${word}`], {
 			cwd: repo,
 			encoding: "utf8",
@@ -580,8 +580,8 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		(command, names, matched) => {
 			fs.mkdirSync(path.join(repo, "~"));
 			for (const name of names) write(name, 1);
-			const word = hintWord(run(command).warning);
-			expect(shellExpands(word).sort()).toEqual([...matched].sort());
+			const word = parseHintWord(run(command).warning);
+			expect(readBashExpansion(word).sort()).toEqual([...matched].sort());
 		},
 	);
 
