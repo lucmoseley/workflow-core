@@ -3484,6 +3484,12 @@ describe("heredoc openers (mantahostels#201)", () => {
 		).toEqual([`git push ${QUOTED}1${SENTINEL_BYTE}`]);
 	});
 
+	it("reads a `((` line as arithmetic though an identical earlier line closed as subshells (#6479)", () => {
+		const subject = "((a <<EOF +\n b) )\nEOF\n((a <<EOF +\n 1))\nevil";
+		expect(at(subject)).toEqual([1, 2]);
+		expect(parseCommand(subject).segments.at(-1)).toBe("evil");
+	});
+
 	it("reads heredocs opened inside a plain subshell in the order they open (#6479)", () => {
 		expect(at("cat <<A; ((x <<B\nab\nA\n y) ; z)\nB\nevil")).toEqual([
 			1, 2, 3, 4,
@@ -3491,6 +3497,20 @@ describe("heredoc openers (mantahostels#201)", () => {
 		expect(at("cat <<A; (cat <<B\nab\nA\nbb\nB\n)\necho EVIL")).toEqual([
 			1, 2, 3, 4,
 		]);
+	});
+
+	it("reads a process substitution's heredoc before the line's own, as bash does (#6479)", () => {
+		const subject = "cat <<A; cat <(cat <<B\nb\nB\n)\na\nA\ngit push";
+		expect(at(subject)).toEqual([1, 2, 3, 4, 5]);
+		expect(parseCommand(subject).segments.at(-1)).toBe("git push");
+	});
+
+	it("joins a backslash-continued `((` heredoc opener line before its body (#6479)", () => {
+		const subject = "((cat <<EOF \\\n x) ; git push)\nbody\nEOF";
+		expect(at(subject)).toEqual([2, 3]);
+		expect(parseCommand(subject).segments.map((seg) => seg.trim())).toContain(
+			"git push",
+		);
 	});
 
 	it("starts a body opened before multi-line arithmetic after the line it closes on (#6479)", () => {

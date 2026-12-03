@@ -140,6 +140,7 @@ class Lexer {
 		this.opens = 0;
 		/** @type {Set<string>} */
 		this.subshellOpeners = new Set();
+		this.lineId = 0;
 	}
 
 	frames = "";
@@ -383,7 +384,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} j @param {string} quote @param {string} prefix */
 	openArithmetic(text, j, quote, prefix) {
-		const opener = `${j}:${text}`;
+		const opener = `${this.lineId}:${j}:${text}`;
 		if (this.subshellOpeners.has(opener)) return this.lexLiteralParen(j);
 		this.arith = { from: this.save(), text: text.slice(j), opener };
 		this.out = prefix;

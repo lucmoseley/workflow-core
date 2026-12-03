@@ -597,11 +597,12 @@ function withScratchSpans(spans, read) {
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines, bodies } = withScratchSpans(spans, () =>
-		parseCommandLines(subject, lx),
+	const { commandLines, lineIds, heredocLines, bodies } = withScratchSpans(
+		spans,
+		() => parseCommandLines(subject, lx),
 	);
 	const masked = trimEndRun(
-		joinLogicalLines(commandLines, lx, spans).join("\n"),
+		joinLogicalLines(commandLines, lineIds, lx, spans).join("\n"),
 		"\n",
 	);
 	return { masked, heredocLines, bodies };
@@ -939,6 +940,8 @@ function parseCommandLines(subject, lx) {
 	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
+	/** @type {number[]} */
+	const lineIds = [];
 	/** @type {HeredocBody[]} */
 	const bodies = [];
 	/** @type {Heredoc[]} */
@@ -984,18 +987,19 @@ function parseCommandLines(subject, lx) {
 	let replay = null;
 	/** @param {string} rest @param {number} idx */
 	const lexLine = (rest, idx) => {
-		const read = { text: rest, idx };
-		if (replay) replay.lines.push(read);
+		const fed = { text: rest, idx };
+		if (replay) replay.lines.push(fed);
 		else
 			replay = {
 				from: lx.save(),
 				relexes: lx.subshellOpeners.size,
 				kept: commandLines.length,
-				lines: [read],
+				lines: [fed],
 				out: "",
 			};
 		const line = held + rest;
 		held = "";
+		lx.lineId = idx;
 		if (isLineContinued(lx, line)) {
 			held = line.slice(0, -1);
 			return;
@@ -1007,6 +1011,7 @@ function parseCommandLines(subject, lx) {
 		)
 			return rereadAsSubshells(replay);
 		commandLines.push(line);
+		lineIds.push(idx);
 		replay.out += lx.out;
 		if (lx.arith) return;
 		lx.out = replay.out;
@@ -1021,18 +1026,22 @@ function parseCommandLines(subject, lx) {
 		const rest = pastHeredoc(raw, idx);
 		if (rest !== null) lexLine(rest, idx);
 	};
-	/** @param {Replay} replay */
+	/** @param {Replay} rewound */
 	const rereadAsSubshells = ({ from, kept, lines: [first, ...after] }) => {
 		lx.load(from);
 		commandLines.length = kept;
+		lineIds.length = kept;
 		replay = null;
 		lexLine(first.text, first.idx);
 		for (const { text, idx } of after) feedLine(text, idx);
 	};
 	subject.split("\n").forEach(feedLine);
-	if (held) commandLines.push(held);
+	if (held) {
+		commandLines.push(held);
+		lineIds.push(lx.lineId);
+	}
 	open.forEach(closeBody);
-	return { commandLines, heredocLines, bodies };
+	return { commandLines, lineIds, heredocLines, bodies };
 }
 
 /** @param {Heredoc} heredoc @param {string} line */
@@ -1189,7 +1198,7 @@ function unclosedSubstitutions(mask) {
 		else if (c === "(") opens.push(j);
 		else if (c === ")") opens.pop();
 	}
-	return opens.filter((j) => mask.charAt(j - 1) === "$");
+	return opens.filter((j) => "$<>".includes(mask.charAt(j - 1)));
 }
 
 /** @param {string} text @param {number} from */
@@ -1202,38 +1211,48 @@ function backticksFrom(text, from) {
 
 /**
  * @param {string[]} commandLines
+ * @param {number[]} lineIds
  * @param {InstanceType<typeof Lexer>} lx
  * @param {string[]} spans
  */
-function joinLogicalLines(commandLines, lx, spans) {
+function joinLogicalLines(commandLines, lineIds, lx, spans) {
 	/** @type {string[]} */
 	const kept = [];
-	/** @type {string[]} */
+	/** @type {{ line: string, id: number }[]} */
 	let pending = [];
 	const keepPerLine = () => {
-		for (const line of pending) kept.push(maskText(lx, line));
+		for (const { line, id } of pending) {
+			lx.lineId = id;
+			kept.push(maskText(lx, line));
+		}
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
 	lx.reset();
-	for (const line of commandLines) {
+	const numbered = commandLines.map((line, n) => ({
+		line,
+		id: lineIds[n] ?? 0,
+	}));
+	for (const next of numbered) {
+		const { line } = next;
 		if (pending.length > 0) {
 			lx.lex("\n");
 			const verdict = verdictOf(line);
 			if (verdict === "split") {
-				pending.push(line);
+				pending.push(next);
 				keepPerLine();
 				continue;
 			}
 			if (verdict === "checkLift") liftOwed = true;
 		}
-		pending.push(line);
+		pending.push(next);
+		lx.lineId = next.id;
 		lx.lex(line);
 		if (lx.open()) continue;
-		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
-			keepPerLine();
+		const lines = pending.map((p) => p.line);
+		if (liftOwed && !isEveryGuardedWalked(lx.out, lines, spans)) keepPerLine();
 		else {
 			kept.push(lx.out);
 			pending = [];
