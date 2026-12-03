@@ -1408,6 +1408,15 @@ describe("a launch hold through the tick (#4354)", () => {
 			}
 		});
 
+		it("names the release a dry run previews, writing none", async () => {
+			const { io, calls, lines } = fakeIo(stateOf(), buildListing([]));
+			await tickOf(io, held(), true);
+			expect(calls).not.toContain("changeControl");
+			expect(lines).toContain(
+				`launch hold would be released: its holder ${Holder} is gone`,
+			);
+		});
+
 		it("leaves a named holder's hold alone, whatever the listing shows", async () => {
 			const control = buildControl({
 				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },

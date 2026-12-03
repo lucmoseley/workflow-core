@@ -870,7 +870,7 @@ class Dispatch {
 		}
 		await this.refuseIfInteropWedged();
 		await this.refuseIfKernelUnhealthy();
-		if (this.isLoopBarred(prompt)) return;
+		if (this.refuseIfLoopBarred(prompt)) return;
 		const dir = await this.launchDir(prompt);
 		if (dir === null) return;
 		const launched = await this.launchAndRecord(model, prompt, {
@@ -883,13 +883,14 @@ class Dispatch {
 	}
 
 	/** @param {string} prompt */
-	isLoopBarred(prompt) {
+	refuseIfLoopBarred(prompt) {
 		if (!this.loopControl) return false;
 		const { buildControlBarText } = require("./refill-decide.js");
+		const { now } = require("./clock.js");
 		const { parseControl } = require("./refill-loop.js");
 		const { readJsonOutcome } = require("./refill-json.js");
 		const { value } = readJsonOutcome(this.loopControl);
-		const bar = buildControlBarText(parseControl(value), Date.now());
+		const bar = buildControlBarText(parseControl(value), now(this.env));
 		if (bar === null) return false;
 		this.err(`${memberRefused(prompt)}\n  ${LOOP_BARRED}${bar}\n`);
 		return true;

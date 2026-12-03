@@ -183,15 +183,22 @@ const isLaunchBarred = ({ paused, launchHold }, now) =>
  */
 function buildControlBarText(control, now) {
 	if (control === null) return "the loop's control file is unreadable";
-	if (control.stopRequested !== false) return "a stop was requested";
+	if (isStopRequested(control)) return "a stop was requested";
 	if (control.paused) return buildPauseText(control.paused);
 	const hold = liveLaunchHold(control.launchHold, now);
 	return hold ? buildLaunchHoldText(hold) : null;
 }
 
+/** @param {string|null|undefined} holder */
+const isSessionHolder = (holder) =>
+	typeof holder === "string" && UUID.test(holder);
+
+/** @param {{stopRequested?: boolean}|null} control */
+const isStopRequested = (control) => control?.stopRequested !== false;
+
 /** @param {string|null} holder */
 const buildHolderName = (holder) =>
-	holder === null || UUID.test(holder) ? PICK_NEXT_HOLDER : holder;
+	holder === null || isSessionHolder(holder) ? PICK_NEXT_HOLDER : holder;
 
 /** @param {LaunchHold} hold */
 const buildLaunchHoldIdle = ({ holder, until }) =>
@@ -1218,6 +1225,8 @@ module.exports = {
 	PAUSED,
 	buildControlBarText,
 	buildLaunchHoldText,
+	isSessionHolder,
+	isStopRequested,
 	liveLaunchHold,
 	isLaunchBarred,
 	RESUME_DUE_WAIT,

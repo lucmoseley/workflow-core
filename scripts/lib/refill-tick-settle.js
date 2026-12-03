@@ -8,6 +8,7 @@ const {
 	isParkRoutingMode,
 	buildControlBarText,
 	isLaunchBarred,
+	isStopRequested,
 } = require("./refill-decide.js");
 const { buildErrorText } = require("./caught.js");
 const { buildGoalProgress } = require("./refill-goal.js");
@@ -118,9 +119,6 @@ function keptLaunches(launches) {
 	return launches.filter((l) => isLive(l) || capped.has(l));
 }
 
-/** @param {Control|null} control */
-const isStopRequested = (control) => control?.stopRequested !== false;
-
 /**
  * @param {Control|null} control
  * @param {number} now
@@ -136,12 +134,11 @@ const isControlBarred = (control, now) =>
  */
 function launchUntilBarred(batches, barOf, launch) {
 	/** @type {Outcome} */
-	const outcome = { launched: [], refused: [], unreached: [], barredBy: null };
+	const outcome = { launched: [], refused: [], barred: null };
 	for (const [i, batch] of batches.entries()) {
 		const bar = barOf();
 		if (bar !== null) {
-			outcome.unreached = batches.slice(i).flat();
-			outcome.barredBy = bar;
+			outcome.barred = { by: bar, unreached: batches.slice(i).flat() };
 			break;
 		}
 		const r = launch(batch);
@@ -201,8 +198,8 @@ function clashNotes(skipped) {
 }
 
 /**
- * @typedef {BatchOutcome & {unreached: import("./refill-decide.js").Launch[],
- *   barredBy: string|null}} Outcome
+ * @typedef {BatchOutcome & {barred: {by: string,
+ *   unreached: import("./refill-decide.js").Launch[]}|null}} Outcome
  */
 
 /** @param {Outcome} o */
@@ -213,8 +210,10 @@ const buildOutcomeLine = (o) =>
 			([reason, rs]) =>
 				`refused ${buildLaunchesLine(rs.map((r) => r.launch))}: ${reason}`,
 		),
-		...(o.unreached.length > 0
-			? [`not dispatched ${buildLaunchesLine(o.unreached)}: ${o.barredBy}`]
+		...(o.barred
+			? [
+					`not dispatched ${buildLaunchesLine(o.barred.unreached)}: ${o.barred.by}`,
+				]
 			: []),
 	].join("; ");
 

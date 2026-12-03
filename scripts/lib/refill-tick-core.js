@@ -21,6 +21,7 @@ const {
 	decideTick,
 	isFrontierDependent,
 	isLaunchBarred,
+	isSessionHolder,
 	liveLaunchHold,
 	readParkers,
 	UNREAD,
@@ -35,7 +36,6 @@ const {
 const { settleTick } = require("./refill-tick-settle.js");
 const { killSettled, withoutLaunching } = require("./refill-state.js");
 const { buildDriftLines } = require("./registry-agents.js");
-const { UUID } = require("./session-uuid.js");
 const {
 	loggedOutAfter,
 	overflowReadings,
@@ -279,23 +279,26 @@ const settleOptedOut = (io, dryRun, control) =>
 		},
 	);
 
+/** @param {RegistryListing} registry */
+const isRegistryRead = (registry) =>
+	registry.seats.length > 0 && registry.faults.length === 0;
+
 /**
  * @param {import("./refill-decide.js").LaunchHold|undefined} hold
  * @param {AgentRecord[]|null} agents
  * @param {RegistryListing} registry
  * @returns {string|null}
  */
-function readHolderEnded(hold, agents, registry) {
+function endedHolderState(hold, agents, registry) {
 	const holder = hold?.holder;
-	if (!holder || !UUID.test(holder) || agents === null) return null;
+	if (!isSessionHolder(holder) || agents === null) return null;
 	const row = agents.find((a) => a.sessionId === holder);
 	if (row)
 		return isTerminalAgent(row) && row.tempo !== "active"
 			? (row.state ?? null)
 			: null;
-	const registryRead =
-		registry.seats.length > 0 && registry.faults.length === 0;
-	return registryRead && !registry.agents.some((a) => a.sessionId === holder)
+	return isRegistryRead(registry) &&
+		!registry.agents.some((a) => a.sessionId === holder)
 		? "gone"
 		: null;
 }
@@ -309,8 +312,12 @@ function readHolderEnded(hold, agents, registry) {
  */
 function settleEndedHold(io, dryRun, control, { agents, registry, now }) {
 	const hold = liveLaunchHold(control.launchHold, now);
-	const ended = readHolderEnded(hold, agents, registry);
+	const ended = endedHolderState(hold, agents, registry);
 	if (!hold || ended === null) return control;
+	if (dryRun)
+		io.log(
+			`launch hold would be released: its holder ${hold.holder} is ${ended}`,
+		);
 	const settled = settleUnderLock(
 		io,
 		control,
@@ -496,11 +503,7 @@ function readTickListing(io, dryRun, state, registry) {
  */
 const noticeAgentsOf = (agents, registry) =>
 	agents ??
-	(registry.seats.length > 0 &&
-	registry.faults.length === 0 &&
-	registry.agents.length === 0
-		? []
-		: null);
+	(isRegistryRead(registry) && registry.agents.length === 0 ? [] : null);
 
 /** @param {{seats: string[]}|null} parsed */
 const isSeatListRead = (parsed) => parsed !== null && parsed.seats.length > 0;
