@@ -622,6 +622,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			"p\u{663}.txt",
 			"p\u{2007}.txt",
 			"p\u{2028}.txt",
+			"p\u{2029}.txt",
 			"p\u{202F}.txt",
 			"p\u{3000}.txt",
 			"p\u{1F600}.txt",
@@ -643,7 +644,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			["alpha", "Aaz\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["ascii", "\t -19A_az"],
 			["blank", "\t \u{3000}"],
-			["cntrl", "\t\u{85}\u{2028}"],
+			["cntrl", "\t\u{85}\u{2028}\u{2029}"],
 			["digit", "19"],
 			[
 				"graph",
@@ -655,7 +656,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				" -19A_az\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
 			],
 			["punct", "-_\u{A0}\u{2007}\u{202F}\u{1F600}\u{FEFF}"],
-			["space", "\t \u{2028}\u{3000}"],
+			["space", "\t \u{2028}\u{2029}\u{3000}"],
 			["upper", "A\u{C9}"],
 			["word", "19A_az\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["xdigit", "19Aa"],
@@ -667,7 +668,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		it.each([
 			[
 				"[![:digit:]]",
-				"\t -A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"\t -A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{2029}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
 				"a negated class",
 			],
 			["[[:digit:]a]", "19a", "a class beside a character"],
@@ -680,7 +681,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			["[z-a1]", "1", "a reversed range, which matches nothing of its own"],
 			[
 				"[!z-a]",
-				"\t -19A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"\t -19A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{2029}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
 				"a negated reversed range",
 			],
 			["[[=a=]-z]", "-az", "a dash after an equivalence class"],
