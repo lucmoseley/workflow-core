@@ -1,9 +1,10 @@
 const {
 	QUOTED,
 	SENTINEL_BYTE,
-	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
+	isProcessSubstitution,
+	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
@@ -1544,36 +1545,56 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 		});
 	});
 
+const SPACE_OR_TAB = " \t";
+
+/** @param {string} text @param {number} i */
+const isWordBreakAt = (text, i) =>
+	SPACE_OR_TAB.includes(text.charAt(i)) &&
+	!hasOddTrailingBackslashes(text.slice(0, i));
+
 /** @param {string} prefix */
-function trimClosedPieces(prefix) {
-	let end = prefix.length;
-	let quoteNext = true;
-	while (end > 0) {
-		const span = prefix.lastIndexOf(QUOTED, end - 1);
-		const isSigil = quoteNext && prefix.charAt(end - 1) === "$";
-		quoteNext = span >= 0 && SPAN_WORD.test(prefix.slice(span, end));
-		if (quoteNext) end = span;
-		else if (isSigil) end -= 1;
-		else if (prefix.charAt(end - 2) === "\\") end -= 2;
-		else break;
-	}
-	return prefix.slice(0, end);
+function splitAtOpenWord(prefix) {
+	const segment = flatten(prefix).at(-1) ?? "";
+	let start = segment.length;
+	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
+	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+}
+
+/** @param {string} shortRe @param {string} longRe @param {{ exact?: boolean }} [opts] */
+const proseFlags = (shortRe, longRe, { exact = false } = {}) => ({
+	flag: new RegExp(`^(?:-${shortRe}|--(?:${longRe}))$`),
+	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${exact ? "$" : ""}`),
+});
+
+const ANY_PROSE_FLAGS = proseFlags("m", "message", { exact: true });
+const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
+const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
+const GIT_MESSAGE_SUBCOMMANDS = new Set([
+	"commit",
+	"merge",
+	"notes",
+	"stash",
+	"tag",
+]);
+
+/** @param {string[]} run @param {string[]} spans */
+function headProseFlags(run, spans) {
+	if (basename(run[0] ?? "") === "gh") return GH_PROSE_FLAGS;
+	const git = gitRunWords(run, spans);
+	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
+		? GIT_PROSE_FLAGS
+		: undefined;
 }
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { words, wi, ran } = commandWords(
-		flatten(trimClosedPieces(lx.prefix)).at(-1) ?? "",
-	);
+	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
+	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
-	if (word === "-m" || word === "--message") return true;
-	const head = words[wi];
-	return (
-		head !== undefined &&
-		basename(head) === "gh" &&
-		["-b", "--body", "-t", "--title"].includes(word)
+	const flag = wordSoFar.startsWith("-") ? "" : (words.at(-1) ?? "");
+	return [ANY_PROSE_FLAGS, headProseFlags(words.slice(wi), lx.spans)].some(
+		(p) => p !== undefined && (p.flag.test(flag) || p.attached.test(wordSoFar)),
 	);
 }
 
@@ -1583,9 +1604,7 @@ const isJoinHeld = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
 function quoteOpenerRun(lx) {
-	const before = trimClosedPieces(lx.prefix);
-	if (!/[ \t]$/.test(before)) return null;
-	const { words, wi, ran } = commandWords(flatten(before).at(-1) ?? "");
+	const { words, wi, ran } = commandWords(splitAtOpenWord(lx.prefix).before);
 	return ran ? words.slice(wi) : null;
 }
 
@@ -1768,7 +1787,8 @@ const wrapperCdText = (run, spans) =>
 /** @param {string} span */
 function spanShown(span) {
 	if (expansionOpenLength(span)) return span;
-	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("$(") || isProcessSubstitution(span))
+		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
 	return QUOTE_SHOWN;
 }
@@ -1976,7 +1996,10 @@ function expandMasked(raw, scope, mode = "strict") {
  */
 function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
-	if (isBareSpan(recorded)) return hasExpansion(recorded) ? null : recorded;
+	if (isBareSpan(recorded))
+		return hasExpansion(recorded) || isProcessSubstitution(recorded)
+			? null
+			: recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
 		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
@@ -5134,10 +5157,29 @@ function closingBracket(parsed, openIdx) {
 
 /** @param {string} segment */
 function isSubstitutionOpener(segment) {
+	if (/[<>]$/.test(segment)) return isLastTokenStart(segment);
 	const dollars = endRun(segment, "$").length;
-	const escapes = endRun(segment.slice(0, segment.length - dollars), "\\");
-	return (dollars - (escapes.length % 2)) % 2 === 1;
+	const escaped = hasOddTrailingBackslashes(
+		segment.slice(0, segment.length - dollars),
+	);
+	return (dollars - (escaped ? 1 : 0)) % 2 === 1;
 }
+
+const OPERATOR_PREFIXES = [...REDIRECT_OPS, ...LIST_OPERATORS];
+
+/** @param {string} segment */
+function isLastTokenStart(segment) {
+	const last = segment.length - 1;
+	let at = last;
+	while (at > 0 && "<>&|".includes(segment.charAt(at - 1))) at--;
+	if (hasOddTrailingBackslashes(segment.slice(0, at))) at++;
+	while (at < last) at += operatorLength(segment, at);
+	return at === last;
+}
+
+/** @param {string} text @param {number} at */
+const operatorLength = (text, at) =>
+	OPERATOR_PREFIXES.find((op) => text.startsWith(op, at))?.length ?? 1;
 
 /** @param {Place} place */
 const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
@@ -5744,9 +5786,12 @@ function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 	const kind = copy ? copy.kind : (REDIRECT_KINDS.get(op) ?? "");
 	let fd = copy ? copy.fd : written;
 	if (!fd) fd = op.startsWith("<") ? "0" : "1";
-	const path =
-		kind === "read" || isWriteRedirect(kind) ? resolveAbs(target) : "";
-	return { fd, kind, target, path };
+	if (kind !== "read" && !isWriteRedirect(kind))
+		return { fd, kind, target, path: "" };
+	const held = heldSpan(target, scope.spans);
+	if (held !== undefined && isProcessSubstitution(held))
+		return { fd, kind: "pipe", target, path: "" };
+	return { fd, kind, target, path: resolveAbs(target) };
 }
 
 const REDIRECT_KINDS = new Map([
