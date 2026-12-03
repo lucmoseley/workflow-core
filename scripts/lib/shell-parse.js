@@ -4,6 +4,8 @@ const {
 	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
+	isProcessSubstitution,
+	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
@@ -1761,7 +1763,8 @@ const wrapperCdText = (run, spans) =>
 /** @param {string} span */
 function spanShown(span) {
 	if (expansionOpenLength(span)) return span;
-	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("$(") || isProcessSubstitution(span))
+		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
 	return QUOTE_SHOWN;
 }
@@ -1969,7 +1972,10 @@ function expandMasked(raw, scope, mode = "strict") {
  */
 function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
-	if (isBareSpan(recorded)) return hasExpansion(recorded) ? null : recorded;
+	if (isBareSpan(recorded))
+		return hasExpansion(recorded) || isProcessSubstitution(recorded)
+			? null
+			: recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
 		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
@@ -5127,10 +5133,29 @@ function closingBracket(parsed, openIdx) {
 
 /** @param {string} segment */
 function isSubstitutionOpener(segment) {
+	if (/[<>]$/.test(segment)) return isLastTokenStart(segment);
 	const dollars = endRun(segment, "$").length;
-	const escapes = endRun(segment.slice(0, segment.length - dollars), "\\");
-	return (dollars - (escapes.length % 2)) % 2 === 1;
+	const escaped = hasOddTrailingBackslashes(
+		segment.slice(0, segment.length - dollars),
+	);
+	return (dollars - (escaped ? 1 : 0)) % 2 === 1;
 }
+
+const OPERATOR_PREFIXES = [...REDIRECT_OPS, ...LIST_OPERATORS];
+
+/** @param {string} segment */
+function isLastTokenStart(segment) {
+	const last = segment.length - 1;
+	let at = last;
+	while (at > 0 && "<>&|".includes(segment.charAt(at - 1))) at--;
+	if (hasOddTrailingBackslashes(segment.slice(0, at))) at++;
+	while (at < last) at += operatorLength(segment, at);
+	return at === last;
+}
+
+/** @param {string} text @param {number} at */
+const operatorLength = (text, at) =>
+	OPERATOR_PREFIXES.find((op) => text.startsWith(op, at))?.length ?? 1;
 
 /** @param {Place} place */
 const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
@@ -5737,9 +5762,12 @@ function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 	const kind = copy ? copy.kind : (REDIRECT_KINDS.get(op) ?? "");
 	let fd = copy ? copy.fd : written;
 	if (!fd) fd = op.startsWith("<") ? "0" : "1";
-	const path =
-		kind === "read" || isWriteRedirect(kind) ? resolveAbs(target) : "";
-	return { fd, kind, target, path };
+	if (kind !== "read" && !isWriteRedirect(kind))
+		return { fd, kind, target, path: "" };
+	const held = heldSpan(target, scope.spans);
+	if (held !== undefined && isProcessSubstitution(held))
+		return { fd, kind: "pipe", target, path: "" };
+	return { fd, kind, target, path: resolveAbs(target) };
 }
 
 const REDIRECT_KINDS = new Map([

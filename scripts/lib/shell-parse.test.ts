@@ -145,6 +145,11 @@ describe("unmask", () => {
 			]),
 		).toBe('a$(…)b `…` "…" $((1+2))');
 	});
+	it("shows a held process substitution as `<(…)` or `>(…)` (#6509)", () => {
+		expect(
+			unmask(`${QUOTED}0\x01 ${QUOTED}1\x01`, ["<(git push)", ">(tee x)"]),
+		).toBe("<(…) >(…)");
+	});
 });
 
 describe("normAbs (mantahostels#3315)", () => {
@@ -458,6 +463,25 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["echo <(git push) rm", ["git push", "echo <(git push) rm"]],
+		["cat >(tee x) y", ["tee x", "cat >(tee x) y"]],
+		["diff <(a) <(b) z", ["a", "b", "diff <(a) <(b) z"]],
+		["cat 2>(x) y", ["x", "cat 2>(x) y"]],
+		["echo hi ><(git push) rm", ["git push", "echo hi rm"]],
+		["cat <><(x) rm", ["x", "cat rm"]],
+		["echo >>>(x) rm", ["x", "echo rm"]],
+		["echo >>(x) rm", ["echo", "x", "rm"]],
+		["echo &>(x) rm", ["echo", "x", "rm"]],
+		["cat <<<(x) rm", ["cat", "x", "rm"]],
+		["echo $(a <(b) c) d", ["b", "a <(b) c", "echo $(a <(b) c) d"]],
+	])(
+		"walks the words past a process substitution as its command's own: %s (#6509)",
+		(command, runs) => {
+			expect(walkWritten(command)).toEqual(runs);
+		},
+	);
+
 	it("keeps an assignment a substitution splits off its command (#6381)", () => {
 		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
 	});
@@ -517,7 +541,10 @@ describe("walkCommands", () => {
 			"echo $( (x) ) case a in; git push",
 			["x", "echo $( (x) ) case a in", "git push"],
 		],
-		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
+		[
+			"cat <( (x) ) case a in\ngit push",
+			["x", "cat <( (x) ) case a in", "git push"],
+		],
 		["x@() case a in; git push", ["x@", "git push"]],
 		["echo $( x@() case a in; git push)", ["echo $", "x@", "git push"]],
 		[
@@ -733,6 +760,25 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["for i in a <(echo b) c; do git push $i; done", ["a", "<(echo b)", "c"]],
+		["for i in <(echo b); { git push $i; }", ["<(echo b)"]],
+	])(
+		"reads a loop's whole word list past a process substitution in its header: %s (#6509)",
+		(command, list) => {
+			const parsed = parseCommand(command);
+			const lists = gitLoops(command).flatMap(([, around]) =>
+				around.map((loop) => loop.list),
+			);
+			expect(
+				lists.map((found) => found.map((w) => asWritten(w, parsed.spans))),
+			).toEqual([list]);
+			expect(lists[0]?.map((w) => literal(w, parsed.spans).known)).toEqual(
+				list.map((w) => !w.startsWith("<(")),
+			);
+		},
+	);
+
+	it.each([
 		"for i in a b; do :; done\n{ git push; }",
 		"for x do\n{ :; }\ndone; { git push; }",
 	])(
@@ -888,7 +934,7 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
-		["coproc N <(ls)", ["N", "ls"]],
+		["coproc N <(ls)", ["ls", "N"]],
 		["coproc N $(ls)", ["ls", "N"]],
 		['coproc N "x"', ["N"]],
 		["coproc N; (ls)", ["N", "ls"]],
@@ -3207,10 +3253,25 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 		);
 	});
 
-	it("keeps a process substitution's split, dropping its bare operator", () => {
-		expect(redirs("diff <(a) <(b)")).toBe("[diff]\n[a]\n[b]\n");
-		expect(redirs("cmd 2> >(tee e)")).toBe("[cmd]\n[tee][e]\n");
-		expect(redirs("done < <(ls)", true)).toBe("[ls]\n");
+	it("reads a process substitution as one word, and a redirect onto one as a pipe (#6509)", () => {
+		expect(redirs("diff <(a) <(b)")).toBe(
+			`[a]\n[b]\n[diff][${QUOTED}0\x01][${QUOTED}1\x01]\n`,
+		);
+		expect(redirs("cmd 2> >(tee e)")).toBe(
+			"[tee][e]\n[cmd]\n  2 pipe >(tee e) <none>\n",
+		);
+		expect(redirs("done < <(ls)", true)).toBe(
+			"[ls]\n[]\n  0 pipe <(ls) <none>\n",
+		);
+		expect(redirs("echo hi 2><(tee e) rm")).toBe(
+			"[tee][e]\n[echo][hi][rm]\n  2 pipe <(tee e) <none>\n",
+		);
+	});
+
+	it("keeps a here-string onto a process substitution a here-string, as bash feeds it the substitution's path as text (#6509)", () => {
+		expect(redirs("cat <<< <(ls)")).toBe(
+			"[ls]\n[cat]\n  0 here-string <(ls) <none>\n",
+		);
 	});
 
 	it("reads a spaced nested subshell as commands, and a command substitution inside arithmetic as one", () => {
@@ -4306,19 +4367,19 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	it.each([
 		["a backtick", "y=`echo", "echo`", []],
 		["a $(…)", "y=$(echo", "echo)", []],
-		["a <(…)", "cat <(echo", "echo)", ["cat"]],
+		["a <(…)", "cat <(echo", "echo)", ["cat <(echo\ngit tag v1\nEOF\necho)"]],
 	])(
 		"reads %s opened after the opener before the body",
-		(_l, open, close, head) => {
+		(_l, open, close, outer) => {
 			expect(
-				walkedRuns(`cat <<EOF; ${open}\ngit tag v1\nEOF\n${close}; git push`),
+				walkWritten(`cat <<EOF; ${open}\ngit tag v1\nEOF\n${close}; git push`),
 			).toEqual([
 				"cat",
-				...head,
 				"echo",
 				"git tag v1",
 				"EOF",
 				"echo",
+				...outer,
 				"git push",
 			]);
 		},
@@ -4387,14 +4448,15 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		[
 			"a pattern in a <(…)",
 			"cat <(case x in a) echo;;",
-			["cat", "cat", "echo"],
+			["cat", "echo"],
+			["cat <(case x in a) echo;;\nesac; git tag v1)"],
 		],
 	])(
 		"holds the body past %s's ) as it does past a $(…) opened after the opener (#6494)",
-		(_l, open, head) => {
+		(_l, open, head, outer = []) => {
 			expect(
-				walkedRuns(`cat <<A; ${open}\nesac; git tag v1)\nbody\nA`),
-			).toEqual([...head, "git tag v1"]);
+				walkWritten(`cat <<A; ${open}\nesac; git tag v1)\nbody\nA`),
+			).toEqual([...head, "git tag v1", ...outer]);
 		},
 	);
 
@@ -4425,8 +4487,8 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		"ends a body inside %s(…) where one inside $(…) ends",
 		(sigil) => {
 			expect(
-				walkedRuns(`cat ${sigil}(cat <<EOF\nx\nEOF )\ngit tag v1\n)`),
-			).toEqual(["cat", "cat", "git tag v1"]);
+				walkWritten(`cat ${sigil}(cat <<EOF\nx\nEOF )\ngit tag v1\n)`),
+			).toEqual(["cat", `cat ${sigil}(cat <<EOF\nx\nEOF )`, "git tag v1"]);
 		},
 	);
 
