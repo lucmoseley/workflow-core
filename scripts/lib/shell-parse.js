@@ -2250,7 +2250,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 		walk.functions = withCdMaybeRedefined(
 			walk.functions,
 			cw,
-			readCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
+			buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 				headText(w, walk.scope),
 			),
 		);
@@ -2890,7 +2890,7 @@ function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
 	const redefined = withCdMaybeRedefined(
 		stepped.functions,
 		cw,
-		readCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans)),
+		buildReadCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans)),
 	);
 	return redefined === stepped.functions
 		? stepped
@@ -4557,18 +4557,14 @@ function segmentReach(parsed, segment, i, names) {
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
 	if (isSurelyRunApart(parsed, i)) return "none";
 	const cw = commandWords(segment, { place });
-	const own = cw.words.slice(cw.wi);
-	const command = {
-		words: own,
-		texts: own.map((word) =>
+	const command = buildReadCommand(
+		cw.words.slice(cw.wi),
+		parsed.spans,
+		(word) =>
 			isGlobPattern(word) && !TEST_BRACKETS.has(word)
 				? null
 				: knownText(word, parsed.spans),
-		),
-		at: 0,
-		spans: parsed.spans,
-	};
-	command.at = commandHeadAt(command.texts);
+	);
 	if (armsLaterCommands(parsed, segment, i, { opens, cw, command }))
 		return "arms";
 	if (!cw.ran) return "none";
@@ -4678,7 +4674,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 	return (
 		hasFunsub(parsed, segment, i) ||
 		(!opens.includes("case") && written.some((w) => FUNSUB_OPEN.test(w))) ||
-		mayWriteAliases(written, command) ||
+		mayWriteAliases(cw, command) ||
 		evaluatesValue(
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
 			command.texts[command.at],
@@ -4817,21 +4813,39 @@ const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
 const READ_VALUED_OPTIONS = "adinNptu";
 
 /** @param {ReadCommand} command */
-function mayWriteHiddenName({ words, texts, at, spans }) {
+const mayWriteHiddenName = (command) => mayWriteName(command, isHiddenName);
+
+/** @param {string | null | undefined} name */
+const isUnknownName = (name) => name === null || name === undefined;
+
+/**
+ * @param {ReadCommand} command
+ * @param {(name: string | null | undefined) => boolean} isTarget
+ */
+function mayWriteName({ words, texts, at, spans }, isTarget) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
-	const namesHidden = (/** @type {string} */ option) => {
-		const k = args.indexOf(option);
-		return k >= 0 && isHiddenName(args[k + 1]);
+	const names = (/** @type {string} */ option) => {
+		const k = args.findIndex(
+			(arg, j) =>
+				arg?.startsWith(option) ||
+				(arg === null && words[at + 1 + j]?.startsWith(option)),
+		);
+		if (k < 0) return false;
+		const given = args[k];
+		return isTarget(
+			given === option ? args[k + 1] : (given?.slice(option.length) ?? null),
+		);
 	};
-	if (head === "printf") return namesHidden("-v");
-	if (head === "wait") return namesHidden("-p");
-	if (head === "read") return readNames(args).some(isHiddenName);
+	if (head === "printf") return names("-v");
+	if (head === "wait") return names("-p");
+	if (head === "read") return readNames(args).some(isTarget);
+	if (head === "getopts") return args.length > 1 && isTarget(args[1]);
 	if (head === "unset")
 		return (
 			!args.includes("-f") &&
 			args.some(
-				(arg) => arg === null || (!arg.startsWith("-") && isHiddenName(arg)),
+				(arg) => arg === null || (!arg.startsWith("-") && isTarget(arg)),
 			)
 		);
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
@@ -4842,8 +4856,7 @@ function mayWriteHiddenName({ words, texts, at, spans }) {
 				? knownText(beforeFirst(word, "="), spans)
 				: beforeFirst(arg, "=");
 		return (
-			isHiddenName(name) ||
-			(NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
+			isTarget(name) || (NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
 		);
 	});
 }
@@ -4962,7 +4975,7 @@ const CODE_RUNNERS = new Set([
  * @param {(word: string) => string | null} text
  * @returns {ReadCommand}
  */
-function readCommand(words, spans, text) {
+function buildReadCommand(words, spans, text) {
 	const texts = words.map(text);
 	return { words, texts, at: commandHeadAt(texts), spans };
 }
@@ -4974,45 +4987,20 @@ function readCommand(words, spans, text) {
  * @returns {ReadonlySet<string>}
  */
 function withCdMaybeRedefined(functions, cw, command) {
-	if (functions.has("cd")) return functions;
-	const written = cw.words.map((w) => asWritten(w, command.spans));
 	if (
-		!runsUnshownCode(command.texts, command.at) &&
-		!mayWriteAliases(written, command)
+		functions.has("cd") ||
+		(!runsUnshownCode(command.texts, command.at) &&
+			!mayWriteAliases(cw, command))
 	)
 		return functions;
 	return new Set([...functions, "cd"]);
 }
 
-/** #6604 @param {string[]} written @param {ReadCommand} command */
-const mayWriteAliases = (written, command) =>
-	[...written, ...command.texts].some((w) => w?.includes("BASH_ALIASES")) ||
-	mayWriteUnknownName(command);
-
-/** @param {ReadCommand} command */
-function mayWriteUnknownName({ words, texts, at, spans }) {
-	const head = texts[at];
-	const args = texts.slice(at + 1);
-	const unknownValue = (/** @type {string} */ option) => {
-		const k = args.indexOf(option);
-		return k >= 0 && args[k + 1] === null;
-	};
-	if (head === "printf") return unknownValue("-v");
-	if (head === "wait") return unknownValue("-p");
-	if (head === "read") return readNames(args).includes(null);
-	if (head === "getopts") return args.slice(1).includes(null);
-	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
-	return words.slice(at + 1).some((word, k) => {
-		const arg = args[k] ?? null;
-		const name =
-			arg === null
-				? knownText(beforeFirst(word, "="), spans)
-				: beforeFirst(arg, "=");
-		return (
-			name === null || (NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
-		);
-	});
-}
+/** @param {CommandWords} cw @param {ReadCommand} command */
+const mayWriteAliases = (cw, command) =>
+	[...cw.words.map((w) => asWritten(w, command.spans)), ...command.texts].some(
+		(w) => w?.includes("BASH_ALIASES"),
+	) || mayWriteName(command, isUnknownName);
 
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
 
