@@ -2246,7 +2246,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
 	if (cw.ran && !runsApart(parsed, head))
-		walk.functions = withMaybeRedefined(
+		walk.functions = withUnshownRedefined(
 			walk.functions,
 			cw.words.slice(cw.wi).map((w) => headText(w, walk.scope)),
 		);
@@ -2992,7 +2992,7 @@ function stepScript(state, cw, where) {
 	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
-		: withMaybeRedefined(
+		: withUnshownRedefined(
 				state.functions,
 				own.map((w) => knownText(w, spans)),
 			);
@@ -3649,6 +3649,7 @@ const opensList = (joins, segIdx) =>
  */
 const isAfterSureCoproc = (parsed, segIdx, functions) =>
 	!functions.has("coproc") &&
+	!parsed.subject.includes("BASH_ALIASES") &&
 	extglobReadings(parsed).every((extglobOn) =>
 		isAfterSureCoprocUnder(parsed, prevInList(parsed, segIdx), extglobOn),
 	);
@@ -5017,7 +5018,7 @@ const UNSHOWN_REDEFINABLE = ["cd", "coproc"];
  * @param {(string | null)[]} own
  * @returns {ReadonlySet<string>}
  */
-function withMaybeRedefined(functions, own) {
+function withUnshownRedefined(functions, own) {
 	if (
 		UNSHOWN_REDEFINABLE.every((name) => functions.has(name)) ||
 		!runsUnshownCode(own, commandHeadAt(own))

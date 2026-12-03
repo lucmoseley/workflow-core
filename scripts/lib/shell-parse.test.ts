@@ -2302,6 +2302,14 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["coproc 1x { true; } || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc $N { true; } || cd /usr; gh x", ["/usr", "/start"]],
 		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
+		[
+			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["/usr", "/start"],
+		],
+		[
+			"BASH_ALIASES[coproc]=false\ncoproc true && cd /usr; gh x",
+			["/usr", "/start"],
+		],
 	])(
 		"keeps doubt where a coprocess's status is not the list's: %s (#6569)",
 		(command, cwds) => {
