@@ -1,5 +1,6 @@
 const { QUOTED, SENTINEL_BYTE, MARK_BYTES } = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
+const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
 
 /** @typedef {InstanceType<typeof BodyWords>} Body */
@@ -75,6 +76,50 @@ const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 function arithmeticEnd(text, open) {
 	const inner = Lexer.substitutionEnd(text, open + 2);
 	return inner > 0 && text.charAt(inner) === ")" ? inner + 1 : -1;
+}
+
+/** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
+
+const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
+
+/** @param {string} text @param {number} j */
+function parseDelimiterPiece(text, j) {
+	const c = text.charAt(j);
+	if (c === "'") {
+		const end = text.indexOf("'", j + 1) + 1;
+		return end > j ? { piece: text.slice(j + 1, end - 1), end } : null;
+	}
+	if (c === '"') {
+		const end = Lexer.frameEnd(text, j + 1, "D");
+		const inner = text.slice(j + 1, end - 1);
+		return end > j
+			? { piece: inner.replace(/\\([\\"$`\n])/g, "$1"), end }
+			: null;
+	}
+	const end = j + (c === "\\" ? 2 : 1);
+	return { piece: text.slice(end - 1, end), end };
+}
+
+/** @param {string} text @param {number} from */
+function parseHeredocDelimiter(text, from) {
+	let word = "";
+	let j = from;
+	while (j < text.length && !`${SPACE};&|()<>`.includes(text.charAt(j))) {
+		const next = parseDelimiterPiece(text, j);
+		if (!next) return null;
+		word += next.piece;
+		j = next.end;
+	}
+	return word ? { word, end: j } : null;
+}
+
+/** #6439 @param {string} line @param {Heredoc} heredoc */
+function heredocEnd(line, { term, dash, inSubst }) {
+	const body = dash ? line.replace(/^\t+/, "") : line;
+	const at = line.length - body.length + term.length;
+	if (body === term) return at;
+	const closes = body.startsWith(term) && body.slice(term.length).includes(")");
+	return inSubst && closes ? at : -1;
 }
 
 class Lexer {
@@ -399,15 +444,14 @@ class Lexer {
 			this.span += "<<";
 			return i + 2;
 		}
-		const m =
-			/^<(-?)[ \t\n\v\f\r]*\\?(['"]?)([A-Za-z_][A-Za-z0-9_]*)(['"]?)/.exec(
-				text.slice(i),
-			);
-		if (this.term[n] || !m || m[2] !== m[4]) return i;
-		this.dash[n] = m[1] ?? "";
-		this.term[n] = m[3] ?? "";
-		this.span += m[0];
-		return i + m[0].length;
+		const m = HEREDOC_OPENER_REST.exec(text.slice(i));
+		if (this.term[n] || !m) return i;
+		const delimiter = parseHeredocDelimiter(text, i + m[0].length);
+		if (!delimiter) return i;
+		this.dash[n] = requiredGroup(m, 1, HEREDOC_OPENER_REST);
+		this.term[n] = delimiter.word;
+		this.span += text.slice(i, delimiter.end);
+		return delimiter.end;
 	}
 
 	/** @param {number} n */
@@ -422,18 +466,32 @@ class Lexer {
 	/** @param {string} text @param {number} i @param {number} n */
 	lexHeredoc(text, i, n) {
 		const j = text.indexOf("\n", i);
-		if (j < 0) {
-			this.span += text.slice(i);
-			this.heredocLine += text.slice(i);
-			return -1;
+		const p = text.slice(i, j < 0 ? undefined : j);
+		const carried = this.heredocLine;
+		const line = carried + p;
+		const end = heredocEnd(line, this.substHeredoc(n));
+		const delimiterOnly = end === line.length;
+		if (end < 0 || (delimiterOnly && j < 0)) {
+			this.span += p;
+			this.heredocLine = j < 0 ? line : "";
+			if (j < 0) return -1;
+			this.span += "\n";
+			return j + 1;
 		}
-		const p = text.slice(i, j);
-		this.span += `${p}\n`;
-		let line = this.heredocLine + p;
+		this.frames = this.frames.slice(0, -1);
 		this.heredocLine = "";
-		if (this.dash[n]) line = line.replace(/^\t+/, "");
-		if (line === this.term[n]) this.frames = this.frames.slice(0, -1);
-		return j + 1;
+		if (delimiterOnly) {
+			this.span += `${p}\n`;
+			return j + 1;
+		}
+		const endInPiece = end - carried.length;
+		if (endInPiece >= 0) {
+			this.span += p.slice(0, endInPiece);
+			return i + endInPiece;
+		}
+		this.span = this.span.slice(0, endInPiece);
+		this.lex(carried.slice(end));
+		return i;
 	}
 
 	/** @param {number} n */
@@ -456,6 +514,22 @@ class Lexer {
 		return lx.frames ? -1 : i;
 	}
 
+	/** @param {string} line */
+	isHeredocEnd(line) {
+		if (!this.frames.endsWith("H")) return false;
+		const heredoc = this.substHeredoc(this.frames.length - 1);
+		return heredocEnd(this.heredocLine + line, heredoc) >= 0;
+	}
+
+	/** @param {number} n @returns {Heredoc} */
+	substHeredoc(n) {
+		const term = this.term[n];
+		const dash = this.dash[n];
+		if (!term || dash === undefined)
+			throw new Error("a heredoc frame with no delimiter");
+		return { term, dash, inSubst: true };
+	}
+
 	inSubstitutionBody() {
 		return this.frames.endsWith("C");
 	}
@@ -472,4 +546,10 @@ class Lexer {
 	}
 }
 
-module.exports = { Lexer, SPACE, backtickEnd };
+module.exports = {
+	Lexer,
+	SPACE,
+	backtickEnd,
+	parseHeredocDelimiter,
+	heredocEnd,
+};
