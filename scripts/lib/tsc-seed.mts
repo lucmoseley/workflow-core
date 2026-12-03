@@ -124,7 +124,6 @@ export function seedTree(
 	return copyInto(store, tree, entry.files);
 }
 
-// #6387
 function readWrittenBuildInfo(
 	tree: string,
 	env: NodeJS.ProcessEnv,

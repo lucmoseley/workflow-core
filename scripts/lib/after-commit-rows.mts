@@ -82,7 +82,7 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	const faults: string[] = [];
 	const seeded = store ? seedTree(store, io, { commit, tree }) : null;
 	if (seeded?.outcome === "copy failed")
-		faults.push(`could not be seeded, so it ran cold: ${seeded.fault}`);
+		faults.push(`could not be seeded: ${seeded.fault}`);
 	const since = Date.now();
 	const r = spawnIn(
 		"sh",
@@ -102,8 +102,7 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 			env: io.env,
 			...(r.exit !== 0 && { since }),
 		});
-		if (fault)
-			faults.push(`could not be kept, so the next commit runs cold: ${fault}`);
+		if (fault) faults.push(`could not be kept: ${fault}`);
 	}
 	return {
 		...r,
