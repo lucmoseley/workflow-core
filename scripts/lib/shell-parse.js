@@ -794,8 +794,8 @@ function parseCommandLines(subject, lx) {
 	const commandLines = [];
 	/** @type {OpenHeredoc | null} */
 	let heredoc = null;
-	/** @type {Paren[]} */
-	const parens = [];
+	/** @type {Nest[]} */
+	const nests = [];
 	let held = "";
 	/** @param {string} raw @param {number} idx */
 	const pastHeredoc = (raw, idx) => {
@@ -816,10 +816,8 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		trackParens(parens, lx.out);
-		const sinceTick = parens.slice(parens.findLastIndex(isTick) + 1);
-		const inSubst = sinceTick.some((paren) => paren.kind === "subst");
-		heredoc = openHeredoc(lx, inSubst);
+		trackNesting(nests, lx.out);
+		heredoc = openHeredoc(lx, inSubstitution(nests));
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -843,43 +841,53 @@ function heredocBodyEnd(heredoc, raw) {
 }
 
 /**
- * @typedef {{ kind: "subst" | "group" | "tick", body: InstanceType<typeof BodyWords> }} Paren
+ * @typedef {{ kind: "subst" | "group" | "tick", body: InstanceType<typeof BodyWords> }} Nest
  */
 
-/** @param {Paren} paren */
-const isTick = (paren) => paren.kind === "tick";
+/**
+ * @param {Nest[]} nests
+ * @returns {boolean}
+ */
+function inSubstitution(nests) {
+	const sinceTick = nests.slice(
+		nests.findLastIndex((n) => n.kind === "tick") + 1,
+	);
+	return sinceTick.some((n) => n.kind === "subst");
+}
 
-/** @param {Paren[]} parens @param {string} mask */
-function trackParens(parens, mask) {
+/** @param {Nest[]} nests @param {string} mask */
+function trackNesting(nests, mask) {
 	let from = 0;
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
 		if (c === "\\") j++;
 		if (!"()`\n".includes(c)) continue;
-		parens.at(-1)?.body.feed(mask.slice(from, j));
+		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		stepParens(parens, c, mask.charAt(j - 1) === "$");
+		stepNesting(nests, c, mask.charAt(j - 1) === "$");
 	}
-	parens.at(-1)?.body.feed(mask.slice(from));
+	nests.at(-1)?.body.feed(mask.slice(from));
 }
 
 /**
- * @param {Paren[]} parens @param {string} c
+ * @param {Nest[]} nests @param {string} c
  * @param {boolean} afterDollar
  */
-function stepParens(parens, c, afterDollar) {
-	const body = parens.at(-1)?.body;
+function stepNesting(nests, c, afterDollar) {
+	const body = nests.at(-1)?.body;
 	if (c === "\n") body?.endWord(true);
-	else if (c === "`" && parens.at(-1)?.kind === "tick") parens.pop();
-	else if (c === "`") parens.push({ kind: "tick", body: new BodyWords() });
-	else if (c === "(" && body?.feedOpenParen() !== "pattern")
-		parens.push({
+	else if (c === "`" && nests.at(-1)?.kind === "tick") nests.pop();
+	else if (c === "`") {
+		body?.markQuoted(c);
+		nests.push({ kind: "tick", body: new BodyWords() });
+	} else if (c === "(" && body?.feedOpenParen() !== "pattern")
+		nests.push({
 			kind: afterDollar ? "subst" : "group",
 			body: new BodyWords(),
 		});
 	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
-		parens.pop();
-		parens.at(-1)?.body.feedChildClose();
+		nests.pop();
+		nests.at(-1)?.body.feedChildClose();
 	}
 }
 

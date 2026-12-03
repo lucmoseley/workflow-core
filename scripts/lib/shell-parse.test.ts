@@ -939,6 +939,14 @@ describe("walkCommands", () => {
 		expect(walked).toContain("git push");
 	});
 
+	it("ends a $(…) heredoc at EOF) past a backtick case subject (#6462)", () => {
+		const command =
+			"x=$(case `echo x` in x) echo\nesac\ncat <<EOF\nhi\nEOF) ; git tag a\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
 		const placed = placeSegments(parseCommand(command)).map(
