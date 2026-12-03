@@ -662,6 +662,32 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["for i in a $(echo b) c; do git push $i; done", "$(echo b)"],
+		["for i in a `echo b` c; do git push $i; done", "`echo b`"],
+	])(
+		"reads a loop's whole word list past a substitution in its header: %s (#6381)",
+		(command, held) => {
+			const parsed = parseCommand(command);
+			const loops: { name: string; list: string[] }[][] = [];
+			walkCommands(
+				parsed,
+				(c) => {
+					if (c.words[0] === "git") loops.push(c.loops());
+				},
+				buildPorts(),
+			);
+			expect(
+				loops.map((around) =>
+					around.map(({ name, list }) => ({
+						name,
+						list: list.map((w) => asWritten(w, parsed.spans)),
+					})),
+				),
+			).toEqual([[{ name: "i", list: ["a", held, "c"] }]]);
+		},
+	);
+
+	it.each([
 		"for i in a b; do :; done\n{ git push; }",
 		"for x do\n{ :; }\ndone; { git push; }",
 	])(

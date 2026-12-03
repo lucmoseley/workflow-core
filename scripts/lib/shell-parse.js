@@ -4219,7 +4219,10 @@ function forLoopsAround(parsed, segIdx) {
 	return [...heads]
 		.sort((a, b) => a - b)
 		.flatMap((from) => {
-			const { words, assignStart } = commandWords(parsed.segments[from] ?? "", {
+			const chain = parsed.chains.get(from);
+			const header =
+				chain?.head === from ? chain.segment : (parsed.segments[from] ?? "");
+			const { words, assignStart } = commandWords(header, {
 				place: buildSegmentPlace(parsed, from),
 			});
 			const [opener, name, keyword, ...list] = words.slice(assignStart);
