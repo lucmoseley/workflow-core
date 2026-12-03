@@ -1660,7 +1660,7 @@ function isScriptOpen(lx, spans) {
 /** @type {MaskedLine} */
 const HELD = Object.freeze({ texts: [], slots: [] });
 
-const WORD_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
+const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function buildFallbackSplitter(lx, spans) {
@@ -1729,7 +1729,7 @@ function buildFallbackSplitter(lx, spans) {
 		open.body.push(`${inQuote}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
-		const asNoopArgs = WORD_GOES_ON.test(rest) ? ";:" : "";
+		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
 		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
 		return {
 			texts: [...shown.texts, ...after.texts],
@@ -1792,7 +1792,7 @@ function splitAtClose(quotes, line) {
 	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: WORD_GOES_ON.test(rest)
+		after: COMMAND_GOES_ON.test(rest)
 			? `${opener}${UNRESOLVED_WORD}${rest}`
 			: rest,
 	};
