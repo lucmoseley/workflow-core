@@ -73,6 +73,7 @@ function heldRevs(reflog, earliest) {
  * @returns {string}
  */
 function shimText(rel) {
+	// #6303
 	return isNodePath(rel)
 		? `// ${MARK}: a live session still runs this retired hook script's line.\nprocess.stdin.resume();\n`
 		: `#!/usr/bin/env bash\n# ${MARK}: a live session still runs this retired hook script's line.\ncat >/dev/null\nexit 0\n`;

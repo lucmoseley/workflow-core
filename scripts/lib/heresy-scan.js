@@ -3,7 +3,7 @@ const path = require("node:path");
 const { dataOrThrow, readText } = require("./file-read.js");
 const { worktreeRoot } = require("./host-root.js");
 const { blankComments } = require("./strip-comments.js");
-const { isNodePath, isJsTestFile } = require("./test-kind.mts");
+const { isProgramKind } = require("./test-kind.mts");
 
 /** @typedef {import("./check").Ctx} Ctx */
 
@@ -87,7 +87,7 @@ function listTreeFiles(root, dirs) {
  */
 const readPrograms = (root, dirs, include) =>
 	listTreeFiles(root, dirs)
-		.filter((rel) => isNodePath(rel) && !isJsTestFile(rel) && include(rel))
+		.filter((rel) => isProgramKind(rel) && include(rel))
 		.sort();
 
 /**
