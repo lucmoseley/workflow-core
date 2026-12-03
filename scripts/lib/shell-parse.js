@@ -3832,7 +3832,7 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 	const cw = commandWords(segment, { place });
 	return (
 		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, i) ||
+		(hasFunsub(parsed, segment, i) ||
 			(cw.ran &&
 				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
 	);
@@ -3840,19 +3840,18 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
-/** @param {Parsed} parsed @param {number} i */
-function hasFunsub(parsed, i) {
-	const segment = parsed.segments[i] ?? "";
-	return (
-		FUNSUB_OPEN.test(segment) ||
-		(parsed.expandingBodies.get(i) ?? []).some((text) =>
-			FUNSUB_OPEN.test(text),
-		) ||
-		spanIndices([segment], [false], 0).some((idx) =>
-			FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
-		)
-	);
-}
+/** @param {Parsed} parsed @param {string} segment @param {number} i */
+const hasFunsub = (parsed, segment, i) =>
+	FUNSUB_OPEN.test(segment) ||
+	(parsed.expandingBodies.get(i) ?? []).some((text) =>
+		FUNSUB_OPEN.test(text),
+	) ||
+	spanIndices([segment], [false], 0).some((idx) => {
+		const span = parsed.spans[idx];
+		if (span === undefined)
+			throw new Error(`segment ${i} names no span ${idx}`);
+		return !span.startsWith("'") && FUNSUB_OPEN.test(span);
+	});
 
 /** @param {Parsed} parsed @param {number} end */
 const isRunApart = (parsed, end) =>
