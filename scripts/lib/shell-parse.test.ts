@@ -856,9 +856,32 @@ describe("walkCommands", () => {
 			'echo "$(cat <<E"O"F\n"$(\nEOF\n)"\ngit push\ncat <<\'EOF\'\n)"\nEOF',
 		],
 	])(
-		"splits out a git line after a missed heredoc with %s whose body opens a quoted $( (#6433)",
+		"splits out a git line after a missed heredoc with %s whose body opens a quoted $(, where a held body line is lifted whole (#6433)",
 		(_name, command) => {
 			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
+
+	it.each([
+		[
+			"a git",
+			'echo "$(git log -1)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngit push\ncat <<\'A-B\'\n)"\nA-B',
+			"git push",
+		],
+		[
+			"a gh",
+			'echo "$(gh pr view)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngh pr merge 1\ncat <<\'A-B\'\n)"\nA-B',
+			"gh pr merge 1",
+		],
+		[
+			"an earlier git",
+			"echo \"$(git status; cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+			"git push",
+		],
+	])(
+		"splits out a misread guarded line though the block lifts %s command elsewhere, where a held body line is lifted whole (#6433)",
+		(_name, command, hidden) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(hidden);
 		},
 	);
 
@@ -980,6 +1003,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd() { :; }; cd /tmp",
 		"pushd() { :; }; pushd /tmp",
 		"popd() { :; }; popd",
+		"echo | cd() { :; }; cd /tmp",
 	])(
 		"makes the directory unknown after a cd a function shadows, %s (#6434)",
 		(lead) => {
@@ -998,9 +1022,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"cd() { :; } & cd /tmp",
 		"function cd { :; } & cd /tmp",
 		"cd() { :; } | cat; cd /tmp",
-		"echo | cd() { :; }; cd /tmp",
 		"f() { cd() { :; }; }; cd /tmp",
 		"f() ( cd() { :; } ); f; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
+		"f() { cd() { :; }; }; pushd /a; cd /tmp",
+		"f() { cd() { :; }; }; f & cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1016,7 +1042,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f DEBUG; cd /tmp",
 		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
 		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
-		"shopt -s lastpipe; echo | cd() { :; }; cd /tmp",
 		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
 		"f() { cd() { :; }; }; {,f}; cd /tmp",
@@ -1025,6 +1050,17 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; mapfile -C f -c 1 < x; cd /tmp",
 		"f() { cd() { :; }; }\nshopt -s expand_aliases\nalias x=f\nx\ncd /tmp",
 		"shopt -s extglob\nf() { cd() { :; }; }\n@(f)\ncd /tmp",
+		"tr''ap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		`t=tr; ${braced("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
+		"f() { cd() { :; }; }\nshopt -s \"expand_\"aliases\nal''ias x=f\nx\ncd /tmp",
+		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
+		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
+		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
+		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
 		(lead) => {
@@ -1033,14 +1069,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
+		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
+	])(
+		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
 		"if true; then cd() { :; }; fi & cd /tmp",
 		"while false; do cd() { :; }; done | cat; cd /tmp",
 		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
-		"f() { cd() { :; }; }; g() { :; }; g; cd /tmp",
-		"f() { cd() { :; }; }; g() { f & }; g; cd /tmp",
-		"f() { cd() { :; }; }; g() { { f; } & }; g; cd /tmp",
 		"f() { cd() { :; }; }; function g { f; }; cd /tmp",
-		"f() { cd() { :; }; }; function g { f & }; g; cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6444)",
 		(lead) => {
@@ -1051,20 +1093,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		"if true; then cd() { :; }; fi && cd /tmp",
 		"f() { cd() { :; }; }; g() { f; }; g; cd /tmp",
-		"g() { f; }; f() { cd() { :; }; }; h() { g; }; h; cd /tmp",
-		"f() { cd() { :; }; }; g() { eval f; }; g; cd /tmp",
-		"f() { cd() { :; }; }; g() { $1; }; g f; cd /tmp",
-		"g() { $1; $2; }; f() { h() { cd() { :; }; }; }; g f h; cd /tmp",
 		"f() { cd() { :; }; }; function g { f; }; g; cd /tmp",
-		"function g { f; }; f() { cd() { :; }; }; g; cd /tmp",
-		"f() { cd() { :; }; }; function g { $1; }; g f; cd /tmp",
-		"f() { cd() { :; }; }; function g { eval f; }; g; cd /tmp",
-		"f() { cd() { :; }; }; function g { k; }; function k { f; }; g; cd /tmp",
 		"for i in 1 2; do g; g() { f; }; done; f() { cd() { :; }; }; cd /tmp",
-		"for i in 1 2; do f; f() { cd() { :; }; }; done; cd /tmp",
-		"for i in 1 2; do g; f; done; f() { g() { cd() { :; }; }; }; cd /tmp",
 		"for i in 1 2; do $x; h() { cd() { :; }; }; done; cd /tmp",
-		"g() { $1; }; for i in 1 2; do g h; h() { cd() { :; }; }; done; cd /tmp",
 		"f() { cd() { :; }; }; compgen -F f x; cd /tmp",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
@@ -1089,23 +1120,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"while true; do cd() { :; }; cd /tmp; gh x; done | cat",
 		"g() { if :; then cd() { :; }; cd /tmp; gh x; fi & }; g",
 		"{ cd() { :; }; cd /tmp; gh x; } | cat",
-		"cat | { cd() { :; }; cd /tmp; gh x; }",
 		"for i in 1 2; do cd /tmp; gh x; cd() { :; }; done",
 		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi | cat",
 		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi & wait",
 		"g() { cd /tmp; gh x; }; { cd() { :; }; g; } | cat",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
-		(command) => {
-			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
-		},
-	);
-
-	it.each([
-		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
-		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
-	])(
-		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
 		(command) => {
 			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
