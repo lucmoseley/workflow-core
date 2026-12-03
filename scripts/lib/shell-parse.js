@@ -35,6 +35,7 @@ const {
 	isEscape,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
+const { decodeAnsiC } = require("./ansi-c.js");
 const {
 	dirsAfter,
 	moveDir,
@@ -230,19 +231,24 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
+/** @param {string} text */
+function backticksAsSubstitutions(text) {
+	let inBackticks = false;
+	return text.replace(/\\[\s\S]|`/g, (m) => {
+		if (m !== "`") return m;
+		inBackticks = !inBackticks;
+		return inBackticks ? "$(" : ")";
+	});
+}
+
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
-	let inBackticks = false;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
-	const joined = shield
-		.hold(shield.text, testOperators(shield.text))
-		.replace(/\\[\s\S]|`/g, (m) => {
-			if (m !== "`") return m;
-			inBackticks = !inBackticks;
-			return inBackticks ? "$(" : ")";
-		})
+	const joined = backticksAsSubstitutions(
+		shield.hold(shield.text, testOperators(shield.text)),
+	)
 		.replace(/&&/g, join(JOIN.AND))
 		.replace(/\|\|/g, join(JOIN.OR));
 	const flat = holdRedirectOps(joined)
@@ -1246,7 +1252,7 @@ function isLineContinued(lx, line) {
 	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
 	if (!lx.arith) lx.out = "";
 	lx.lex(line);
-	if (!lx.escaped || lx.frames.endsWith("E")) return false;
+	if (!lx.escaped || lx.inAnsiCQuote()) return false;
 	if (saved) lx.load(saved);
 	return true;
 }
@@ -1328,7 +1334,7 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @typedef {CommandLine & { body: { expands: boolean } | null }} PendingLine
+ * @typedef {CommandLine & { body: { expands: boolean } | null, inBackticks: boolean }} PendingLine
  */
 
 /** @type {HeredocBody} */
@@ -1361,7 +1367,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending = [];
 		lx.reset();
 		if (handedBack === null) return;
-		pending.push({ ...handedBack, body: null });
+		pending.push({ ...handedBack, body: null, inBackticks: false });
 		lx.lex(handedBack.line);
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
@@ -1374,7 +1380,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	lx.reset();
 	for (const { line, slots } of commandLines) {
 		const { verdict, body } = lineVerdict(line);
-		pending.push({ line, slots, body });
+		pending.push({ line, slots, body, inBackticks: lx.inBacktickFrame() });
 		if (verdict === "split") {
 			keepPerLine();
 			continue;
@@ -1449,13 +1455,17 @@ function absorbVerdicts(lx, spans) {
 function commandVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
+	let inAnsiCScript = false;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans);
+			inAnsiCScript = lx.inAnsiCQuote() && isShellScriptOpen(lx, spans);
 		}
-		if (!isCommandAbsorbed(framedPart(lx, line, spans), spans)) return "keep";
+		const part = framedPart(lx, line, spans);
+		const read = inAnsiCScript ? decodeAnsiC(part) : part;
+		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
@@ -1520,21 +1530,33 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
+/** @param {string} line */
+function inBacktickLine(line) {
+	const end = backtickEnd(line, 0);
+	const command = end < 0 ? line : line.slice(0, end - 1);
+	const rest = end < 0 ? "" : `)${line.slice(end)}`;
+	return `$(${command.replace(/\\([`$\\])/g, "$1")}${rest}`;
+}
+
 /** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
 		const unmatched = guardedRuns(joined, spans);
-		return lines.every(({ line, body }) => {
+		return lines.every(({ line, body, inBackticks }) => {
 			if (body)
 				return (body.expands ? bodyRuns(line, spans) : []).every((run) =>
 					takeRun(unmatched, (w) => w === run),
 				);
 			const lx = new Lexer(spans);
-			const runs = guardedRuns(maskText(lx, line), spans);
+			const alone = inBackticks ? inBacktickLine(line) : line;
+			const runs = guardedRuns(maskText(lx, alone), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
 			return (
 				runs.every((run) => takeRun(unmatched, (w) => w === run)) &&
-				(cut === undefined || takeRun(unmatched, (w) => w.startsWith(cut)))
+				(cut === undefined ||
+					takeRun(unmatched, (w) =>
+						backticksAsSubstitutions(w).startsWith(cut),
+					))
 			);
 		});
 	});
@@ -1611,6 +1633,12 @@ function quoteOpenerRun(lx) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isShellScriptOpen(lx, spans) {
+	const run = quoteOpenerRun(lx);
+	return run !== null && isShellScriptNext(run, spans);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
 	const run = quoteOpenerRun(lx);
 	return run !== null && isScriptNext(run, spans);
@@ -1656,7 +1684,7 @@ function buildScriptSplitter(lx, spans) {
 				double: line.charAt(opened) === '"',
 				start: wrapperCdText(run, trackerSpans),
 				tracker,
-				body: [line.slice(opened + 1)],
+				body: [scriptDecoder(tracker)(line.slice(opened + 1))],
 				slots: [...slots],
 			};
 			return HELD;
@@ -1672,17 +1700,23 @@ function buildScriptSplitter(lx, spans) {
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
+		const decode = scriptDecoder(open.tracker);
 		const closed = open.tracker.lexFrameEnd(line, 0);
-		const wordEnd =
-			closed < 0 ? -1 : open.tracker.lexWordEnd(line.slice(closed));
+		if (closed < 0) {
+			open.body.push(decode(line));
+			open.slots.push(...slots);
+			return HELD;
+		}
+		const inQuote = decode(line.slice(0, closed - 1));
+		const wordEnd = open.tracker.lexWordEnd(line.slice(closed));
 		if (wordEnd < 0) {
-			open.body.push(line);
+			open.body.push(inQuote + line.slice(closed - 1));
 			open.slots.push(...slots);
 			return HELD;
 		}
 		script = null;
 		const end = closed + wordEnd;
-		open.body.push(`${line.slice(0, closed - 1)}${line.slice(closed, end)}`);
+		open.body.push(`${inQuote}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
@@ -1720,6 +1754,10 @@ function buildScriptSplitter(lx, spans) {
 		isSplitScriptOpen: () => script !== null,
 	};
 }
+
+/** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
+const scriptDecoder = (tracker) =>
+	tracker.opensInAnsiCQuote() ? decodeAnsiC : (text) => text;
 
 /** @param {string} raw */
 function expandDoubleQuoted(raw) {
@@ -5109,18 +5147,28 @@ function forLoopsAround(parsed, segIdx) {
 		});
 }
 
+/**
+ * @param {Parsed} parsed
+ * @param {(compound: Compound) => boolean} isEnclosing
+ */
+const readingDepths = (parsed, isEnclosing) =>
+	extglobReadings(parsed).map(
+		(extglobOn) =>
+			(compoundSpans(parsed, extglobOn) ?? []).filter(isEnclosing).length,
+	);
+
 /** @param {Parsed} parsed @param {number} segIdx */
 const runDepth = (parsed, segIdx) =>
-	(compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from <= segIdx && segIdx < to,
-	).length;
+	Math.max(
+		...readingDepths(parsed, ([from, to]) => from <= segIdx && segIdx < to),
+	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
-	return (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from < segIdx && segIdx <= to,
-	).length;
+	return Math.min(
+		...readingDepths(parsed, ([from, to]) => from < segIdx && segIdx <= to),
+	);
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
