@@ -1072,9 +1072,9 @@ function parseCommandLines(subject, lx) {
 			commandLines.push({ line, slots: [] });
 			return;
 		}
-		trackNesting(nests, lx.out);
+		const openParens = trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
-		const opened = openHeredocs(lx, inSubst);
+		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
@@ -1140,8 +1140,15 @@ function inSubstitution(nests) {
 	return sinceTick.some((n) => n.kind === "subst");
 }
 
-/** @param {Nest[]} nests @param {string} mask */
+/** @typedef {{ at: number, kind: Nest["kind"] }} OpenParen */
+
+/**
+ * @param {Nest[]} nests @param {string} mask
+ * @returns {OpenParen[]}
+ */
 function trackNesting(nests, mask) {
+	/** @type {Map<Nest, number>} */
+	const parenAt = new Map();
 	let from = 0;
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
@@ -1149,9 +1156,16 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
+		const top = nests.at(-1);
 		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
+		const pushed = nests.at(-1);
+		if (c === "(" && pushed && pushed !== top) parenAt.set(pushed, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
+	return nests.flatMap((n) => {
+		const at = parenAt.get(n);
+		return at === undefined ? [] : [{ at, kind: n.kind }];
+	});
 }
 
 /**
@@ -1220,11 +1234,11 @@ function heredocOpeners(mask, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
+ * @param {OpenParen[]} openParens
  * @returns {{ slots: HeredocBody[], heredocsRead: OpenerRead[] }}
  */
-function openHeredocs(lx, inSubst) {
+function openHeredocs(lx, inSubst, openParens) {
 	const mask = lx.out;
-	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
 	/** @type {OpenerRead[]} */
@@ -1237,14 +1251,13 @@ function openHeredocs(lx, inSubst) {
 		if (openedInBackticks && ticks.length > 0) continue;
 		const tickAfter = lx.inBackticks && !openedInBackticks;
 		const holdsFrom = Math.min(
-			...unclosed.filter(
-				(paren) =>
-					paren > at && SUBSTITUTION_SIGIL.test(mask.charAt(paren - 1)),
-			),
+			...openParens
+				.filter((paren) => paren.at > at && paren.kind === "subst")
+				.map((paren) => paren.at),
 			...(tickAfter ? ticks.slice(-1) : []),
 		);
 		const holding =
-			unclosed.filter((paren) => paren >= holdsFrom).length +
+			openParens.filter((paren) => paren.at >= holdsFrom).length +
 			(tickAfter ? 1 : 0);
 		heredocsRead.push({
 			heredoc: { term, dash, inSubst, openedInBackticks, slot },
@@ -1253,19 +1266,6 @@ function openHeredocs(lx, inSubst) {
 		});
 	}
 	return { slots, heredocsRead };
-}
-
-/** @param {string} mask */
-function unclosedParens(mask) {
-	/** @type {number[]} */
-	const opens = [];
-	for (let j = 0; j < mask.length; j++) {
-		const c = mask.charAt(j);
-		if (c === "\\") j++;
-		else if (c === "(") opens.push(j);
-		else if (c === ")") opens.pop();
-	}
-	return opens;
 }
 
 /** @param {string} text @param {number} from */
