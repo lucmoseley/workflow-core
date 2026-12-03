@@ -17,7 +17,6 @@ const { isTreeMember } = require("./tree-members.js");
 const DIGEST_CHARS = 16;
 
 /**
- * #6326
  * @typedef {object} TreeView
  * @property {string} key
  * @property {(rel: string) => boolean} has
@@ -82,7 +81,7 @@ const sourcedCache = new Map();
  */
 function parseSourcedBy(view, rel, text) {
 	const kept = parseEdges(rel, text, {
-		...readOptsOf(view),
+		...readOptsIn(view),
 		kinds: DEP_KINDS,
 	}).filter(isDep);
 	const deps = [...new Set(kept.map((e) => e.to))];
@@ -108,12 +107,12 @@ const DEP_KINDS = /** @type {import("./guard-reach.js").EdgeKind[]} */ ([
 /**
  * @param {string} base
  */
-const readOptsIn = (base) => readOptsOf(buildDiskView(base));
+const readOptsOf = (base) => readOptsIn(buildDiskView(base));
 
 /**
  * @param {TreeView} view
  */
-function readOptsOf(view) {
+function readOptsIn(view) {
 	return { isFile: view.has, manifest: view.manifest };
 }
 
@@ -263,11 +262,20 @@ function depInput(view, lib, acc, { stack, onlyRun }) {
 	return onlyRun ? null : `\0${lib}\0`;
 }
 
+/**
+ * #6326
+ * @param {Record<string, string>} anchors
+ * @param {string} p
+ */
+const isHashCandidate = (anchors, p) =>
+	p in anchors || p.startsWith("scripts/") || p.split("/").includes("lib");
+
 module.exports = {
 	DEP_KINDS,
 	ReadFault,
 	digestIn,
 	digestOf,
 	isDep,
-	readOptsIn,
+	isHashCandidate,
+	readOptsOf,
 };

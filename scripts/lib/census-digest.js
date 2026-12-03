@@ -134,7 +134,7 @@ function prefetchAcross(reads) {
 		readBatch(snap, batch, bytes);
 }
 
-// guess, #6326: " blob " (6) + at most 20 size digits + 2 newlines = 28, rounded up
+// guess, #6326
 const BATCH_ANSWER_OVERHEAD = 32;
 
 /** @param {string} oid */
