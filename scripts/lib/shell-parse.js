@@ -980,7 +980,6 @@ function parseCommandLines(subject, lx) {
 		if (rest === null) return;
 		const line = held + rest;
 		held = "";
-		if (!lx.arith) lx.out = "";
 		if (isLineContinued(lx, line)) {
 			held = line.slice(0, -1);
 			return;
@@ -1077,6 +1076,7 @@ function stepNesting(nests, c, afterDollar) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function isLineContinued(lx, line) {
 	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
+	if (!lx.arith) lx.out = "";
 	lx.lex(line);
 	if (!lx.escaped || lx.frames.endsWith("E")) return false;
 	if (saved) lx.load(saved);
@@ -1151,7 +1151,7 @@ function unclosedSubstitutions(mask) {
 		else if (c === "(") opens.push(j);
 		else if (c === ")") opens.pop();
 	}
-	return opens.filter((j) => "$<>".includes(mask.charAt(j - 1)));
+	return opens.filter((j) => j > 0 && "$<>".includes(mask.charAt(j - 1)));
 }
 
 /** @param {string} text @param {number} from */
