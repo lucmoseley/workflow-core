@@ -917,6 +917,37 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});
 
+	it.each([
+		"cd() { :; } & cd /tmp",
+		"function cd { :; } & cd /tmp",
+		"cd() { :; } | cat; cd /tmp",
+		"echo | cd() { :; }; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
+		"f() ( cd() { :; } ); f; cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; f; cd /tmp",
+		'f() { cd() { :; }; }; "f"; cd /tmp',
+		"f() { cd() { :; }; }; \\f; cd /tmp",
+		"f() { cd() { :; }; }; eval f; cd /tmp",
+		"f() { cd() { :; }; }; trap f DEBUG; cd /tmp",
+		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
+		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
+		"shopt -s lastpipe; echo | cd() { :; }; cd /tmp",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
@@ -1535,6 +1566,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
+	});
+
+	it("moves a -c string's later run through a cd only a background definition shadows (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'cd() { :; } & cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("doubts a -c string's later run once a called body has shadowed cd (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'f() { cd() { :; }; }; f; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
 	});
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
