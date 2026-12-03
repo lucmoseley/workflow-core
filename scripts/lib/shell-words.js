@@ -280,16 +280,18 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
-		glob: isGlobPattern(bare) ? globFrom(globRuns(seen, bare, empties)) : null,
+		glob: isGlobPattern(bare)
+			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
+			: null,
 		places,
 	};
 }
 
 /** @param {GlobRun[]} runs @returns {LiteralGlob} */
-const globFrom = (runs) => ({ pattern: globPattern(runs), runs });
+const buildLiteralGlob = (runs) => ({ pattern: buildGlobPattern(runs), runs });
 
 /** @param {GlobRun[]} runs */
-function globPattern(runs) {
+function buildGlobPattern(runs) {
 	let out = "";
 	for (const { text, quoted } of runs)
 		for (const c of text)
@@ -304,7 +306,7 @@ function globPattern(runs) {
  * @param {number[]} empties
  * @returns {GlobRun[]}
  */
-function globRuns(text, bare, empties) {
+function buildGlobRuns(text, bare, empties) {
 	/** @type {GlobRun[]} */
 	const runs = [];
 	/** @param {string} c @param {boolean} quoted */
