@@ -17,6 +17,7 @@ import {
 	type Placement,
 	type QueueAction,
 	type QueueLanderDeps,
+	type RuleFailure,
 	runQueueLander,
 	type TrackerDroppedRef,
 	type Verdict,
@@ -114,6 +115,8 @@ interface Options {
 	beforeDelete?: (branch: string, remote: Remote) => void;
 	beforePush?: (sha: string, remote: Remote) => void;
 	refuse?: (sha: string) => string | undefined;
+	ruleFailures?: (sha: string) => readonly RuleFailure[] | null;
+	waitsAdvanceClock?: boolean;
 	fileFault?: () => Error | undefined;
 	runs?: readonly { at: string; sha: string }[];
 	unlisted?: (sha: string) => number;
@@ -179,6 +182,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		for (const r of runs) if (r.sha === sha) r.done = true;
 	};
 	const tracker = [...(o.trackerDropped ?? [])];
+	let waited = 0;
 	const deps: QueueLanderDeps = {
 		git: {
 			refs: () => {
@@ -215,6 +219,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				remote.main = sha;
 				return { kind: "pushed" };
 			},
+			ruleFailures: (sha) => o.ruleFailures?.(sha) ?? null,
 			deleteRef: (branch, sha, on) => {
 				call("deleteRef");
 				o.beforeDelete?.(branch, remote);
@@ -408,13 +413,15 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		owningSessionStateOf: (name) => o.owningSessionState?.(name) ?? "stopped",
 		lock: { acquire: () => o.acquired ?? true, release: () => undefined },
 		beat: (batch) => beats.push(batch),
-		wait: async () => undefined,
+		wait: async (ms) => {
+			if (o.waitsAdvanceClock) waited += ms;
+		},
 		log: (a) => {
 			if (actions.push(a) > MAX_ACTIONS)
 				throw new Error(`runaway: ${kinds(actions.slice(-6)).join(", ")}`);
 		},
 		say: (line) => said.push(line),
-		now: () => o.now ?? NOW,
+		now: () => (o.now ?? NOW) + waited,
 		...(o.mainMoved && { mainMoved: o.mainMoved }),
 	};
 	const end = await runQueueLander(deps);
@@ -430,6 +437,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		events,
 		depths,
 		tracker,
+		waited,
 	};
 }
 
@@ -3469,6 +3477,137 @@ describe("a push main refuses", () => {
 		});
 		expect(remote.main).toBe("m0");
 		expect(remote.refs.size).toBe(1);
+	});
+
+	const Unreported = {
+		rule: "required_status_checks",
+		details: 'Required status check "Suite passed" is expected.',
+	};
+	const tipA = () =>
+		buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1, onMain: true } });
+
+	it("pushes the same tip again while main's ruleset awaits an unreported check, landing it once the check reports, its members never retaken (#6428)", async () => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+		let pushes = 0;
+
+		const { end, actions, pushed, said } = await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => (++pushes <= 2 ? Ruleset : undefined),
+			ruleFailures: (sha) => (sha === "a1" ? [Unreported] : null),
+		});
+
+		expect(pushed).toEqual(["a1", "a1", "a1"]);
+		expect(remote.main).toBe("a1");
+		expect(disk.refused.size).toBe(0);
+		expect(kinds(actions).filter((k) => k === "take-batch")).toHaveLength(1);
+		expect(disk.log.filter((l) => l.startsWith("take "))).toEqual([
+			"take a@a1",
+		]);
+		expect(
+			said.filter((l) => l.startsWith("main's ruleset awaits")),
+		).toHaveLength(2);
+		expect(end).toEqual(NO_QUEUE);
+	});
+
+	it("reads the rule-suite record once more where it is not yet written, retrying the tip when it then shows the check awaited (#6428)", async () => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+		let pushes = 0;
+		let reads = 0;
+
+		await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => (++pushes === 1 ? Ruleset : undefined),
+			ruleFailures: () => (++reads === 1 ? null : [Unreported]),
+		});
+
+		expect(reads).toBe(2);
+		expect(remote.main).toBe("a1");
+		expect(disk.refused.size).toBe(0);
+	});
+
+	it.each([
+		[
+			"another rule failed beside the check",
+			[Unreported, { rule: "deletion", details: "" }],
+		],
+		[
+			"the check failed rather than went unreported",
+			[
+				{
+					...Unreported,
+					details: 'Required status check "Suite passed" is failing.',
+				},
+			],
+		],
+		["no record is written for the push", null],
+	])("holds a tip as refused at once where %s (#6428)", async (_, fails) => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+
+		const { pushed } = await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => Ruleset,
+			ruleFailures: () => fails,
+		});
+
+		expect(pushed).toEqual(["a1"]);
+		expect(disk.refused.get("a1")).toBe(Ruleset);
+	});
+
+	it("holds a tip as refused at once, saying why, where its rule-suite record is unreadable (#6428)", async () => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+
+		const { pushed, said } = await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => Ruleset,
+			ruleFailures: () => {
+				throw new Error("HTTP 403: Upgrade to GitHub Pro");
+			},
+		});
+
+		expect(pushed).toEqual(["a1"]);
+		expect(disk.refused.get("a1")).toBe(Ruleset);
+		expect(said).toContainEqual(
+			expect.stringContaining("rule-suite record for a1 unread"),
+		);
+	});
+
+	it("reads no rule-suite record where the refusal names no ruleset (#6428)", async () => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+		let reads = 0;
+
+		await land(remote, disk, {
+			requiresRun: true,
+			refuse: () =>
+				"! [remote rejected] a1 -> main (protected branch hook declined)",
+			ruleFailures: () => {
+				reads++;
+				return [Unreported];
+			},
+		});
+
+		expect(reads).toBe(0);
+	});
+
+	it("holds a tip as refused once main's ruleset has awaited its check past the bound (#6428)", async () => {
+		const remote = tipA();
+		const disk = buildFreshDisk();
+
+		const { end, waited } = await land(remote, disk, {
+			requiresRun: true,
+			refuse: () => Ruleset,
+			ruleFailures: () => [Unreported],
+			waitsAdvanceClock: true,
+		});
+
+		expect(waited).toBe(30 * 60 * 1000);
+		expect(disk.refused.get("a1")).toBe(Ruleset);
+		expect(batchIn(disk)?.hold).toMatchObject({ kind: "refused", sha: "a1" });
+		expect(end).toMatchObject({ kind: "exit" });
 	});
 
 	it("takes a refused sha off the green ledger before anything else, where a crash left its batch unheld and main moved since (#4501)", async () => {

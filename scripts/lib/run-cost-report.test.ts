@@ -15,7 +15,7 @@ import {
 } from "vitest";
 import { coreFile } from "./core-path-testkit.ts";
 import { buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
-import { reportForRun } from "./run-cost-report.js";
+import { reportForRun, reportForVitestTimings } from "./run-cost-report.js";
 import { runInProcess } from "./run-in-process.js";
 
 const PROGRAM = path.join(__dirname, "run-cost-report.js");
@@ -54,12 +54,14 @@ beforeAll(() => {
 	);
 	fs.writeFileSync(
 		record,
-		"# run: 41\n# sha: a21957804bab1b9a5f2cad86422dda877968fdae\nfile,seconds,tests,status\nold.test.ts,8.00,3,passed\nsame.test.ts,5.00,2,passed\ncited.test.ts,4.00,1,passed\n",
+		"# run: 41\n# sha: a21957804bab1b9a5f2cad86422dda877968fdae\nfile,seconds,tests,status,notRun\nold.test.ts,8.00,3,passed,\nsame.test.ts,5.00,2,passed,\ncited.test.ts,4.00,1,passed,\nlive.contract.test.ts,0.50,6,passed,live1 live2\nfull.test.ts,4.00,1,passed,\n",
 	);
 	git("init", "-q", "-b", "main");
 	put("old.test.ts");
 	put("bare.test.ts");
 	put("same.test.ts");
+	put("live.contract.test.ts");
+	put("full.test.ts");
 	fs.writeFileSync(
 		path.join(repo, "kept.test.py"),
 		"#!/usr/bin/env python3\n\n# acme/tracker#432 #733\n# full-sweep-only: #5\nimport os\n# #99\n",
@@ -72,6 +74,8 @@ beforeAll(() => {
 	fs.appendFileSync(path.join(repo, "old.test.ts"), "y\n");
 	fs.appendFileSync(path.join(repo, "bare.test.ts"), "y\n");
 	fs.appendFileSync(path.join(repo, "kept.test.py"), "y = 1\n");
+	fs.appendFileSync(path.join(repo, "live.contract.test.ts"), "y\n");
+	fs.appendFileSync(path.join(repo, "full.test.ts"), "y\n");
 	put("committed.test.ts");
 	put("a.test.ts");
 	put("b.test.ts");
@@ -108,9 +112,11 @@ describe("reportForRun", () => {
 			unit = undefined as "seconds" | "worker-seconds" | undefined,
 			machine = {} as Partial<typeof LOADED>,
 			found = None as Found,
+			notRun = {} as Record<string, string[]>,
 		} = {},
 	) =>
 		reportForRun(repo, timings, {
+			notRun,
 			machine: { ...LOADED, ...machine },
 			findTicket: () => found,
 			...(unit ? { unit } : {}),
@@ -149,6 +155,68 @@ describe("reportForRun", () => {
 			`RUN COST: old.test.ts took 20.1 s, 2.51x its 8.0 s on ${CI_RUN} — grown past the 2.5x noise band: make it cheaper, or say why in its header (base §X8 (5)).`,
 			`RUN COST: 1 of 1 new or changed test file(s) over the 10 s budget, 1 grown past 2.5x their CI record and 0 pre-existing without one, against ${base}; load 1.50 (1 min), 4.0 GB available. A report, never a refusal (mantahostels#2255).`,
 		]);
+	});
+
+	it("never calls a file grown whose live cases CI skipped, as gh.contract.test.ts's are: the two times are not like for like (#6398)", () => {
+		expect(
+			report(
+				{ "live.contract.test.ts": 53.7 },
+				{ notRun: { "live.contract.test.ts": [] } },
+			),
+		).toEqual([
+			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases; its speed-up's open ticket: none: no open issue's title names it.`,
+			`RUN COST: 1 of 1 new or changed test file(s) over the 10 s budget, 0 grown past 2.5x their CI record and 0 pre-existing without one and 1 not like for like with their CI row, against ${base}; load 1.50 (1 min), 4.0 GB available. A report, never a refusal (mantahostels#2255).`,
+		]);
+	});
+
+	it("never calls a name-filtered run grown that ran CI's skipped live cases, however many others it skipped (#6410)", () => {
+		expect(
+			report(
+				{ "live.contract.test.ts": 53.7 },
+				{
+					notRun: {
+						"live.contract.test.ts": ["off1", "off2", "off3", "off4"],
+					},
+				},
+			)[0],
+		).toContain(
+			`unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases;`,
+		);
+	});
+
+	it("judges a file whose run skipped every case CI skipped, so its growth still shows", () => {
+		for (const notRun of [
+			["live1", "live2"],
+			["live1", "live2", "off1"],
+		])
+			expect(
+				report(
+					{ "live.contract.test.ts": 12 },
+					{ notRun: { "live.contract.test.ts": notRun } },
+				)[0],
+			).toContain("24.00x its 0.5 s");
+	});
+
+	it("calls a file unjudged where this run named none of its cases not run, as a runner of the CLI's does, never grown", () => {
+		expect(report({ "live.contract.test.ts": 53.7 })[0]).toContain(
+			`unjudged, ${CI_RUN} not running 2 of its cases and this run naming none of its own, so the two may have timed different cases;`,
+		);
+	});
+
+	it("judges a file whose CI row ran every case, whatever this run skipped", () => {
+		expect(report({ "full.test.ts": 30 })[0]).toContain("7.50x its 4.0 s");
+	});
+
+	it("calls a file unjudged where its CI record names no cases not run, as one written before #6410 does, never grown", () => {
+		const old = path.join(path.dirname(record), "old.csv");
+		fs.writeFileSync(
+			old,
+			"# run: 41\n# sha: a21957804bab1b9a5f2cad86422dda877968fdae\nfile,seconds,tests,status,skipped\nfull.test.ts,4.00,1,passed,0\n",
+		);
+		vi.stubEnv("WFC_SHARD_TIMINGS", old);
+		expect(report({ "full.test.ts": 30 })[0]).toContain(
+			`unjudged, ${CI_RUN} naming none of its cases that did not run, so the two may have timed different cases;`,
+		);
 	});
 
 	it("never calls a file under the budget grown, however far past its record", () => {
@@ -322,6 +390,59 @@ describe("reportForRun", () => {
 		};
 		expect(report({ "a.test.ts": 1 }, { machine: { freemem } })).toEqual([
 			"RUN COST: the report failed and printed nothing else; the suite's verdict stands (#1880): no meminfo",
+		]);
+	});
+});
+
+describe("reportForVitestTimings", () => {
+	let scratch: string;
+
+	beforeEach(() => {
+		for (const key of Object.keys(process.env))
+			if (key.startsWith("GIT_")) vi.stubEnv(key, undefined);
+		vi.stubEnv("CI", "");
+		vi.stubEnv("WFC_SHARD_TIMINGS", record);
+		vi.stubEnv("WFC_GH", "/nonexistent/gh");
+		scratch = fs.mkdtempSync(path.join(os.tmpdir(), "run-cost-record-"));
+		return () => fs.rmSync(scratch, { recursive: true, force: true });
+	});
+
+	const recordOf = (body: string) => {
+		const file = path.join(scratch, "timings.json");
+		fs.writeFileSync(file, body);
+		return reportForVitestTimings(repo, file);
+	};
+
+	it("reads each file's cases not run beside its seconds, judging growth like for like", () => {
+		expect(
+			recordOf(
+				JSON.stringify({
+					seconds: { "live.contract.test.ts": 12 },
+					notRun: { "live.contract.test.ts": ["live1", "live2"] },
+				}),
+			)[0],
+		).toContain("live.contract.test.ts took 12.0 s, 24.00x its 0.5 s");
+	});
+
+	it.each([
+		[
+			"an array",
+			"[]",
+			"the timings are not a JSON object of seconds and cases not run",
+		],
+		[
+			"cases not run that are not an object",
+			JSON.stringify({ seconds: {}, notRun: [] }),
+			"the cases not run are not a JSON object of file to list of case ids",
+		],
+		[
+			"cases not run that are not a list of ids",
+			JSON.stringify({ seconds: {}, notRun: { "a.test.ts": 2 } }),
+			"a.test.ts's cases not run are not a list of case ids",
+		],
+	])("fails open on %s, naming the fault", (_what, body, fault) => {
+		expect(recordOf(body)).toEqual([
+			`RUN COST: the report failed and printed nothing else; the suite's verdict stands (#1880): ${fault}`,
 		]);
 	});
 });

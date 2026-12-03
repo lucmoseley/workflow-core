@@ -15,6 +15,7 @@ const SCRIPT = path.join(__dirname, "report-red-suite.js");
 const { issuesPage } = require(
 	path.join(__dirname, "lib", "gh-issues-fake.js"),
 );
+const RUNS_FAKE = path.join(__dirname, "lib", "gh-runs-fake.js");
 const TITLE = "The scheduled full-suite run is red on main";
 const SUITE_JOB = "Full suite";
 const CI_JOB = "Tests and guards";
@@ -149,13 +150,15 @@ function fixture(opts: {
 			"#!/bin/sh",
 			`{ echo '===CALL==='; for a in "$@"; do echo "$a"; done; } >> ${shellQuote(argvLog)}`,
 			'if [ "$1" = "api" ]; then',
+			'  case "$2" in */actions/workflows/*)',
+			`    if [ -f ${shellQuote(root)}/raw-runs.json ]; then cat ${shellQuote(root)}/raw-runs.json; exit 0; fi`,
+			`    printf '{"scheduled-checks.yml":%s,"workflow-core-ci.yml":%s}' "$(cat ${shellQuote(root)}/runList.json)" "$(cat ${shellQuote(root)}/runList-ci.json)" > ${shellQuote(root)}/runs-by-file.json`,
+			`    exec node ${shellQuote(RUNS_FAKE)} ${shellQuote(root)}/runs-by-file.json "$@" ;;`,
+			"  esac",
 			`  case " $* " in *" state=closed "*) state=closed ;; *) state=open ;; esac`,
 			`  cat ${shellQuote(root)}/issues-"$state".json`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(path.join(root, "issueView.json"))}`,
-			'elif [ "$1" = "run" ] && [ "$2" = "list" ]; then',
-			'  case " $* " in *" workflow-core-ci.yml "*) list=runList-ci ;; *) list=runList ;; esac',
-			`  cat ${shellQuote(root)}/"$list".json`,
 			'elif [ "$1" = "run" ] && [ "$2" = "view" ]; then',
 			`  cat ${shellQuote(root)}/jobs-"$3".json`,
 			'elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then',
@@ -187,6 +190,12 @@ function fixture(opts: {
 				: [],
 	};
 }
+
+const listingsOf = (f: Fixture) =>
+	f
+		.ghCalls()
+		.filter((c) => c[0] === "api" && /\/actions\/workflows\//.test(c[1] ?? ""))
+		.map((c) => c[1] ?? "");
 
 const callOf = (f: Fixture, sub: string) =>
 	f.ghCalls().find((c) => c[0] === "issue" && c[1] === sub);
@@ -322,6 +331,78 @@ describe("which sweep it files for (#1963)", () => {
 		const runCalls = f.ghCalls().filter((c) => c[0] === "run");
 		expect(runCalls.length).toBeGreaterThan(0);
 		for (const c of runCalls) expect(c.join(" ")).toContain("--repo o/code");
+		const lists = listingsOf(f);
+		expect(lists.length).toBeGreaterThan(0);
+		for (const c of lists) expect(c).toMatch(/^repos\/o\/code\//);
+	});
+
+	it("finds main's red run off the unfiltered listing, past a page of other branches' runs (#6399)", () => {
+		const f = fixture({ commits: 2 });
+		const lander = Array.from({ length: 100 }, (_, i) => ({
+			databaseId: 1000 + i,
+			headSha: "d".repeat(40),
+			url: `lander-${i}`,
+			createdAt: "2026-08-30T10:00:00Z",
+			headBranch: "lander/iso-suite-base",
+		}));
+		fs.writeFileSync(
+			path.join(f.root, "runList.json"),
+			JSON.stringify([
+				...lander,
+				{
+					databaseId: 1,
+					headSha: f.shas[1],
+					url: RED_URL,
+					createdAt: "2026-08-29T15:00:00Z",
+				},
+			]),
+		);
+		expect(run(f)).toContain("Filed");
+		expect((callOf(f, "create") as string[]).join("\n")).toContain(RED_URL);
+		for (const c of listingsOf(f)) {
+			expect(c).not.toMatch(/[?&](?:branch|event|head_sha)=/);
+		}
+		expect(
+			f.ghCalls().filter((c) => c[0] === "run" && c[1] === "view"),
+		).toEqual([expect.arrayContaining(["view", "1"])]);
+	});
+
+	it("skips a run whose head_branch is null, as GitHub's schema allows (#6399)", () => {
+		const f = fixture({ commits: 2 });
+		fs.writeFileSync(
+			path.join(f.root, "runList.json"),
+			JSON.stringify([
+				{
+					databaseId: 5,
+					headSha: "e".repeat(40),
+					url: "unbranched",
+					createdAt: "2026-08-30T10:00:00Z",
+					headBranch: null,
+				},
+				{
+					databaseId: 1,
+					headSha: f.shas[1],
+					url: RED_URL,
+					createdAt: "2026-08-29T15:00:00Z",
+				},
+			]),
+		);
+		expect(run(f)).toContain("Filed");
+		expect((callOf(f, "create") as string[]).join("\n")).toContain(RED_URL);
+	});
+
+	it("fails, filing nothing, on a run row that lacks head_branch (#6399)", () => {
+		const f = fixture({ commits: 2 });
+		fs.writeFileSync(
+			path.join(f.root, "raw-runs.json"),
+			JSON.stringify({
+				workflow_runs: [{ id: 1, head_sha: f.shas[1], html_url: RED_URL }],
+			}),
+		);
+		const r = runInProcess(SCRIPT, [], { cwd: f.root, env: f.env });
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("field head_branch is not a string or null");
+		expect(callOf(f, "create")).toBeUndefined();
 	});
 });
 
@@ -524,10 +605,8 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 		expect(create).toContain(CI_URL);
 		expect(create).toContain("- **Workflow:** `workflow-core-ci.yml`");
 		expect(create).toContain("`workflow-core CI` run");
-		const lists = f
-			.ghCalls()
-			.filter((c) => c[0] === "run" && c[1] === "list")
-			.map((c) => c.join(" "));
+		const lists = listingsOf(f);
+		expect(lists.length).toBeGreaterThan(0);
 		expect(lists.every((c) => c.includes("workflow-core-ci.yml"))).toBe(true);
 	});
 
@@ -575,6 +654,7 @@ describe("the shipped CI workflow's runs (#5383)", () => {
 		const f = fixture({ commits: 2, tracks: [] });
 		expect(run(f)).toContain("nothing to read");
 		expect(f.ghCalls().filter((c) => c[0] === "run")).toEqual([]);
+		expect(listingsOf(f)).toEqual([]);
 	});
 });
 

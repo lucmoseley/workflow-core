@@ -1,14 +1,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { objectsOrThrow, isStringOrNull } = require("./json-shape.mts");
-const { malformedAnswerError } = require("./outcome-error");
+const { objectsOrThrow } = require("./json-shape.mts");
 
 const ALARMS = /** @type {const} */ ([
 	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
 	{ name: "Queue ref waiting 2h", file: "queue-wait.yml" },
 ]);
 
-// guess, #4772
+// guess, #4772; 95 of 99 and 65 of 65 listed are main's scheduled, measured, #6399
 const RUN_LIMIT = 24;
 
 /**
@@ -19,8 +18,11 @@ const RUN_LIMIT = 24;
 
 const ALARM_RUN_FIELDS = /** @type {const} */ ({
 	databaseId: "number",
+	headBranch: "string",
+	event: "string",
 	createdAt: "string",
 	headSha: "string",
+	conclusion: "stringOrNull",
 });
 
 /**
@@ -80,6 +82,7 @@ function readFiringAlarms(root) {
 	const { VERIFIED_BRANCH } = require("./landing-refs.js");
 	const { codeRepoArgs } = require("./workflow-core-config.js");
 	const alarms = present.flatMap(({ name, file }) => {
+		// #6366
 		const runs = objectsOrThrow(
 			JSON.parse(
 				gh(
@@ -88,29 +91,18 @@ function readFiringAlarms(root) {
 						"list",
 						"--workflow",
 						file,
-						"--branch",
-						VERIFIED_BRANCH,
-						"--event",
-						"schedule",
 						"--limit",
 						String(RUN_LIMIT),
 						"--json",
-						"databaseId,conclusion,createdAt,headSha",
+						"databaseId,headBranch,event,conclusion,createdAt,headSha",
 						...codeRepoArgs({ root }),
 					],
 					{ cwd: root },
 				),
 			),
-			`${name}'s scheduled runs`,
+			`${name}'s runs`,
 			ALARM_RUN_FIELDS,
-		).map((r, i) => {
-			const { conclusion } = r;
-			if (!isStringOrNull(conclusion))
-				throw malformedAnswerError(
-					`${name}'s scheduled runs: row ${i}: field conclusion is not a string or null`,
-				);
-			return { ...r, conclusion };
-		});
+		).filter((r) => r.headBranch === VERIFIED_BRANCH && r.event === "schedule");
 		const firing = firingAlarm(name, runs, main);
 		return firing === null ? [] : [firing];
 	});

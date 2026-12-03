@@ -147,7 +147,7 @@ function routeSource({
 	if (!shared && session !== null && kind === "touched")
 		return { source: "own", sessionId: session };
 	return {
-		source: otherSource({ fullShaped, full, changed, rest }),
+		source: argvSource({ fullShaped, full, changed, rest }),
 		sessionId: session,
 	};
 }
@@ -156,7 +156,7 @@ function routeSource({
  * @param {{ fullShaped: boolean, full: boolean, changed: ReturnType<typeof changedFlag>, rest: string[] }} route
  * @returns {"full"|"diff"|"changed"|"adopt"|"named"}
  */
-function otherSource({ fullShaped, full, changed, rest }) {
+function argvSource({ fullShaped, full, changed, rest }) {
 	if (fullShaped) return full ? "full" : "diff";
 	if (changed) return "changed";
 	return adoptFlag(rest) ? "adopt" : "named";

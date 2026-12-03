@@ -7,10 +7,11 @@ const { now } = require("./check.js");
 const { caught, parseErrorText } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { gitCommonDirOrThrow } = require("./git.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
+const { ghJson } = require("./gh.js");
 const { PushRefused } = require("./network-fault.js");
 const {
 	HOOK_GRACE_MS,
@@ -56,7 +57,7 @@ const {
 const { TransientFault, fileSetKey } = require("./queue-lander.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
-const { isStringList, parseVerdict } = require("./lander-records.js");
+const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
 const { CoreUnresolved, resolveTreeCore } = require("./tree-core.js");
 const { readTrackerRemotes } = require("./tracker-remotes.js");
@@ -74,6 +75,10 @@ const VERDICT_RETAIN_MS = 14 * DAY_MS;
 const DROPPED_HEADS = `refs/heads/${DROPPED_PREFIX}`;
 const REMOTE_REJECTED = /^ ! \[remote rejected\].*/m;
 const REJECTED_REF = /^ ! \[(?:remote )?rejected\]\s+\S+ -> (\S+) /gm;
+// guess, #6428
+const RULE_SUITE_PERIOD = "hour";
+// per_page's maximum: https://docs.github.com/en/rest/repos/rule-suites
+const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
@@ -89,6 +94,7 @@ class GateTimeout extends Error {}
  * @typedef {import("./lander-records.js").Member} Member
  * @typedef {import("./queue-lander.js").MergeResult} MergeResult
  * @typedef {import("./queue-lander.js").QueueGit} QueueGit
+ * @typedef {import("./queue-lander.js").RuleFailure} RuleFailure
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
  * @typedef {import("./queue-lander.js").VerdictLedger} VerdictLedger
  * @typedef {import("./queue-lander.js").RefusedRecord} RefusedRecord
@@ -164,6 +170,7 @@ function readOtherTrackerRemotes(root) {
  * @param {number} [options.gateGraceMs]
  * @param {boolean} [options.suiteRepeats]
  * @param {() => void} [options.beat]
+ * @param {(api: string) => unknown} [options.readRuleSuite]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -175,6 +182,7 @@ function queueGit(
 		suiteRepeats = false,
 		gateGraceMs = HOOK_GRACE_MS,
 		beat = noop,
+		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
@@ -355,6 +363,7 @@ function queueGit(
 				return { kind: "refused", line: refused[0].trim() };
 			}
 		},
+		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		isTwinnedOn: (sha, of) => isTwinnedOn(root, sha, of),
 		deleteRef: (branch, sha, remote) => {
@@ -765,7 +774,7 @@ function verdictLedger(file) {
 			const key = fileSetKey(files);
 			const rows = readJsonl(file)?.rows ?? [];
 			for (const row of rows.toReversed()) {
-				if (row.sha !== sha || !isStringList(row.files)) continue;
+				if (row.sha !== sha || !isStrings(row.files)) continue;
 				if (fileSetKey(row.files) !== key || (row.pass ?? 1) !== pass) continue;
 				const verdict = parseVerdict(row.verdict);
 				if (verdict) return { verdict, at: parseLedgerTime(row.at) };
@@ -787,6 +796,35 @@ function verdictLedger(file) {
 			);
 		},
 	};
+}
+
+/**
+ * @param {(api: string) => unknown} read
+ * @param {string} root
+ * @param {string} sha
+ * @returns {RuleFailure[]|null}
+ */
+function readRuleFailures(read, root, sha) {
+	const repo = resolveKey("codeRepo", { root }) || "{owner}/{repo}";
+	const base = `repos/${repo}/rulesets/rule-suites`;
+	const listed = read(
+		`${base}?ref=refs/heads/${VERIFIED_BRANCH}&rule_suite_result=fail&time_period=${RULE_SUITE_PERIOD}&per_page=${RULE_SUITE_PAGE}`,
+	);
+	const ids = (Array.isArray(listed) ? listed : [])
+		.map((r) => asObject(r))
+		.filter((r) => r?.after_sha === sha && typeof r.id === "number")
+		.map((r) => Number(r?.id));
+	if (ids.length === 0) return null;
+	const evaluations = asObject(
+		read(`${base}/${Math.max(...ids)}`),
+	)?.rule_evaluations;
+	return (Array.isArray(evaluations) ? evaluations : [])
+		.map((e) => asObject(e))
+		.filter((e) => e?.result === "fail")
+		.map((e) => ({
+			rule: String(e?.rule_type ?? ""),
+			details: String(e?.details ?? ""),
+		}));
 }
 
 /**

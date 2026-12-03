@@ -6,6 +6,7 @@ const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { landerLock, queueLanderFiles } = require("./lib/lander-files.js");
 const { readOwedDrops } = require("./lib/lander-records.js");
 const {
+	boundLanderLog,
 	landerLog,
 	launcherName,
 	readCodeRef,
@@ -67,6 +68,8 @@ function main(argv = process.argv.slice(2)) {
 			by =
 				flagValue(parsed.flags, "--launched-by") ??
 				launcherName(() => listedAgents({ requireSelf: false }));
+			const rotateProblem = boundLanderLog(root);
+			if (rotateProblem) writeFd(2, `start-lander: ${rotateProblem}\n`);
 			return spawnDetachedRun({
 				root,
 				script: path.join(__dirname, "queue-lander.js"),

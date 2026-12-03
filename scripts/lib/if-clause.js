@@ -1,12 +1,26 @@
-const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
+// #6332
 /**
  * @param {string} glob
- * @returns {RegExp}
+ * @returns {(text: string) => boolean}
  */
-function globToRegExp(glob) {
-	const body = String(glob).split("*").map(escapeRe).join("[\\s\\S]*");
-	return new RegExp(`^${body}$`);
+function buildGlobMatcher(glob) {
+	const [head = "", ...rest] = String(glob).split("*");
+	const tail = rest.pop();
+	if (tail === undefined) return (text) => text === head;
+	return (text) => {
+		const end = text.length - tail.length;
+		if (end < head.length || !text.startsWith(head) || !text.endsWith(tail))
+			return false;
+		let at = head.length;
+		for (const part of rest) {
+			const i = text.indexOf(part, at);
+			if (i < 0 || i + part.length > end) return false;
+			at = i + part.length;
+		}
+		return true;
+	};
 }
 
 const IF_CLAUSE_RE = /^([A-Za-z]\w*)\(([\s\S]*)\)$/;
@@ -81,6 +95,9 @@ function expansionReadings(text, brk = " ") {
 	return readAt(text, brk, { depth: 0 });
 }
 
+const EXPANSION_OPENER_RE = /[$`]/;
+const EXPANSION_START_RE = new RegExp(EXPANSION_OPENER_RE.source, "g");
+
 /** @param {string} text @param {string} brk @param {Nest} nest */
 function readAt(text, brk, nest) {
 	const out = { empty: "", broken: "", fallback: "" };
@@ -88,11 +105,13 @@ function readAt(text, brk, nest) {
 	while (i < text.length) {
 		const found = expansionAt(text, i, nest);
 		if (found === null) {
-			const c = text.charAt(i);
-			out.empty += c;
-			out.broken += c;
-			out.fallback += c;
-			i++;
+			EXPANSION_START_RE.lastIndex = i + 1;
+			const next = EXPANSION_START_RE.exec(text)?.index ?? text.length;
+			const plain = text.slice(i, next);
+			out.empty += plain;
+			out.broken += plain;
+			out.fallback += plain;
+			i = next;
 			continue;
 		}
 		out.broken += brk;
@@ -111,8 +130,8 @@ function readAt(text, brk, nest) {
  */
 function expansionAt(text, i, nest) {
 	const c = text.charAt(i);
+	if (!EXPANSION_OPENER_RE.test(c)) return null;
 	if (c === "`") return { end: closeAt(text, i + 1, "`", nest), operand: null };
-	if (c !== "$") return null;
 	const next = text.charAt(i + 1);
 	if (next === "(")
 		return { end: closeAt(text, i + 2, ")", nest), operand: null };
@@ -308,22 +327,38 @@ function unquotedPiece([single, ansi, double, escaped = ""]) {
 function clausesAdmit(clauses, tool, subject) {
 	const own = clauses.flatMap((c) => {
 		const parsed = parseIfClause(c);
-		if (!parsed) return [/^/];
-		return parsed.tool === tool ? [globToRegExp(parsed.glob)] : [];
+		if (!parsed) return [() => true];
+		return parsed.tool === tool ? [buildGlobMatcher(parsed.glob)] : [];
 	});
 	if (own.length === 0) return true;
-	const texts = [
-		subject,
-		...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map((s) =>
-			s.replace(PREFIX_RE, ""),
-		),
-	].flatMap(readings);
-	return own.some((re) => texts.some((t) => re.test(t)));
+	const texts = commandTexts(subject);
+	return own.some((admits) => texts.some(admits));
+}
+
+/** @type {{ subject: string, texts: string[] } | null} */
+let lastRead = null;
+
+// #6332
+/**
+ * @param {string} subject
+ */
+function commandTexts(subject) {
+	if (lastRead?.subject !== subject)
+		lastRead = {
+			subject,
+			texts: [
+				subject,
+				...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map((s) =>
+					s.replace(PREFIX_RE, ""),
+				),
+			].flatMap(readings),
+		};
+	return lastRead.texts;
 }
 
 module.exports = {
 	expansionReadings,
 	clausesAdmit,
-	globToRegExp,
+	buildGlobMatcher,
 	parseIfClause,
 };

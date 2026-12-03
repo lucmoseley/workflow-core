@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, isNumberOrNull } = require("./json-shape.mts");
+const { asObject, isNumberOrNull, isStrings } = require("./json-shape.mts");
 const { markersDir } = require("./marker-root.js");
 
 /**
@@ -31,9 +31,7 @@ const isReasoned = (row) => {
 	return (
 		typeof row.reason === "string" &&
 		detail !== null &&
-		(detail.takes === undefined ||
-			(Array.isArray(detail.takes) &&
-				detail.takes.every((t) => typeof t === "string")))
+		(detail.takes === undefined || isStrings(detail.takes))
 	);
 };
 
@@ -46,8 +44,7 @@ function isSnapshot(v) {
 	return (
 		typeof s?.generatedAt === "string" &&
 		typeof s.repo === "string" &&
-		(s.argv === undefined ||
-			(Array.isArray(s.argv) && s.argv.every((a) => typeof a === "string"))) &&
+		(s.argv === undefined || isStrings(s.argv)) &&
 		isRowsOrAbsent(s.excluded, isReasoned) &&
 		isRowsOrAbsent(s.notLaunched, isReasoned) &&
 		isRowsOrAbsent(s.waiting, (row) => isNumberOrNull(row.days)) &&

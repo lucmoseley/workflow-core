@@ -1,13 +1,13 @@
 const crypto = require("node:crypto");
-const fs = require("node:fs");
 const path = require("node:path");
 
 const { manifestAt, readManifest } = require("./guard-cores.js");
+const { dataOrThrow, readBytes } = require("./file-read.js");
 const { COMMENT_LEAD, parseHeaderLines } = require("./guard-header.js");
 const { parseEdges } = require("./guard-reach.js");
 const {
 	IMPLICIT_MANIFEST,
-	implicitRowIn,
+	implicitRowOfText,
 	hashedRowForm,
 } = require("./registry-anchors-file.js");
 const { isJsPath, PROGRAM_EXT_SOURCE } = require("./test-kind.mts");
@@ -17,31 +17,54 @@ const { isTreeMember } = require("./tree-members.js");
 const DIGEST_CHARS = 16;
 
 /**
+ * @typedef {object} TreeView
+ * @property {string} key
+ * @property {(rel: string) => boolean} has
+ * @property {(rel: string) => Buffer | null} read
+ * @property {() => import("./guard-cores.js").Manifest} manifest
+ */
+
+class ReadFault extends Error {}
+
+/**
  * @param {string} base
+ * @returns {TreeView}
+ */
+function buildDiskView(base) {
+	return {
+		key: base,
+		has: (rel) => isTreeMember(base, rel),
+		read: (rel) => dataOrThrow(readBytes(path.join(base, rel))),
+		manifest: () => readManifest(manifestAt(base)),
+	};
+}
+
+/**
+ * @param {TreeView} view
  * @param {string} rel
  * @param {string} text
  * @param {boolean} withRuns
  */
-function sourcedBy(base, rel, text, withRuns) {
-	const { deps, runs } = parsedSources(base, rel, text);
+function sourcedBy(view, rel, text, withRuns) {
+	const { deps, runs } = parsedSources(view, rel, text);
 	return withRuns ? [...deps] : deps.filter((p) => !runs.has(p));
 }
 
 /**
- * @param {string} base
+ * @param {TreeView} view
  * @param {string} rel
  * @param {string} text
  */
-function parsedSources(base, rel, text) {
-	const key = `${base}\0${rel}`;
+function parsedSources(view, rel, text) {
+	const key = `${view.key}\0${rel}`;
 	const known = sourcedCache.get(key);
 	if (known?.text === text) return known;
 	const header = parseHeaderLines(text);
 	const parsed = {
 		text,
-		...parseSourcedBy(base, rel, text),
+		...parseSourcedBy(view, rel, text),
 		named: isGateStack(header)
-			? headerNamed(header).filter((p) => isTreeMember(base, p))
+			? headerNamed(header).filter((p) => view.has(p))
 			: null,
 	};
 	sourcedCache.set(key, parsed);
@@ -52,13 +75,13 @@ function parsedSources(base, rel, text) {
 const sourcedCache = new Map();
 
 /**
- * @param {string} base
+ * @param {TreeView} view
  * @param {string} rel
  * @param {string} text
  */
-function parseSourcedBy(base, rel, text) {
+function parseSourcedBy(view, rel, text) {
 	const kept = parseEdges(rel, text, {
-		...readOptsIn(base),
+		...readOptsIn(view),
 		kinds: DEP_KINDS,
 	}).filter(isDep);
 	const deps = [...new Set(kept.map((e) => e.to))];
@@ -84,11 +107,13 @@ const DEP_KINDS = /** @type {import("./guard-reach.js").EdgeKind[]} */ ([
 /**
  * @param {string} base
  */
-function readOptsIn(base) {
-	return {
-		isFile: (/** @type {string} */ p) => isTreeMember(base, p),
-		manifest: () => readManifest(manifestAt(base)),
-	};
+const readOptsOf = (base) => readOptsIn(buildDiskView(base));
+
+/**
+ * @param {TreeView} view
+ */
+function readOptsIn(view) {
+	return { isFile: view.has, manifest: view.manifest };
 }
 
 /**
@@ -134,23 +159,31 @@ function headerNamed(header) {
  * @returns {Digest}
  */
 function digestOf(base, rel) {
+	return digestIn(buildDiskView(base), rel);
+}
+
+/**
+ * @param {TreeView} view
+ * @param {string} rel
+ * @returns {Digest}
+ */
+function digestIn(view, rel) {
 	const out = { hashed: new Set(), absent: new Set() };
-	const closure = hashClosure(base, rel, out, false);
+	const closure = hashClosure(view, rel, out, false);
 	const digest =
-		closure === null ? null : withImplicitRow(base, rel, closure, out);
+		closure === null ? null : withImplicitRow(view, rel, closure, out);
 	return { digest, ...out };
 }
 
 /**
- * @param {string} base
+ * @param {TreeView} view
  * @param {string} rel
  * @param {string} closure
  * @param {{ hashed: Set<string> }} acc
  */
-function withImplicitRow(base, rel, closure, acc) {
-	const row = isTreeMember(base, IMPLICIT_MANIFEST)
-		? implicitRowIn(base, rel)
-		: null;
+function withImplicitRow(view, rel, closure, acc) {
+	const text = view.has(IMPLICIT_MANIFEST) ? readImplicitText(view) : null;
+	const row = text === null ? null : implicitRowOfText(view.key, text, rel);
 	if (row === null) return closure;
 	acc.hashed.add(IMPLICIT_MANIFEST);
 	return crypto
@@ -162,26 +195,40 @@ function withImplicitRow(base, rel, closure, acc) {
 }
 
 /**
- * @param {string} base
+ * @param {TreeView} view
+ * @returns {string | null}
+ */
+function readImplicitText(view) {
+	try {
+		return view.read(IMPLICIT_MANIFEST)?.toString("utf8") ?? null;
+	} catch (e) {
+		if (e instanceof ReadFault) throw e;
+		return null;
+	}
+}
+
+/**
+ * @param {TreeView} view
  * @param {string} rel
  * @param {{ hashed: Set<string>, absent: Set<string> }} acc
  * @param {boolean} inStack
  * @returns {string | null}
  */
-function hashClosure(base, rel, acc, inStack) {
+function hashClosure(view, rel, acc, inStack) {
 	if (acc.hashed.has(rel)) return null;
 	acc.hashed.add(rel);
 	// #4517
-	if (!isTreeMember(base, rel)) return null;
+	if (!view.has(rel)) return null;
 	try {
-		const bytes = fs.readFileSync(path.join(base, rel));
+		const bytes = view.read(rel);
+		if (bytes === null) return null;
 		const text = bytes.toString("utf8");
 		const hash = crypto.createHash("sha256").update(bytes);
-		const parsed = parsedSources(base, rel, text);
+		const parsed = parsedSources(view, rel, text);
 		const named = inStack ? null : parsed.named;
 		const stack = inStack || named !== null;
-		for (const lib of sourcedBy(base, rel, text, !stack).sort()) {
-			const input = depInput(base, lib, acc, {
+		for (const lib of sourcedBy(view, rel, text, !stack).sort()) {
+			const input = depInput(view, lib, acc, {
 				stack,
 				onlyRun: parsed.runs.has(lib),
 			});
@@ -190,28 +237,45 @@ function hashClosure(base, rel, acc, inStack) {
 		for (const p of named ?? []) {
 			acc.hashed.add(p);
 			hash.update(`\0${p}\0`);
-			if (fs.existsSync(path.join(base, p)))
-				hash.update(fs.readFileSync(path.join(base, p)));
+			const namedBytes = view.read(p);
+			if (namedBytes !== null) hash.update(namedBytes);
 		}
 		return hash.digest("hex").slice(0, DIGEST_CHARS);
-	} catch {
+	} catch (e) {
+		if (e instanceof ReadFault) throw e;
 		return null;
 	}
 }
 
 /**
- * @param {string} base
+ * @param {TreeView} view
  * @param {string} lib
  * @param {{ hashed: Set<string>, absent: Set<string> }} acc
  * @param {{ stack: boolean, onlyRun: boolean }} how
  * @returns {string | null}
  */
-function depInput(base, lib, acc, { stack, onlyRun }) {
-	if (isTreeMember(base, lib))
-		return `\0${lib}\0${hashClosure(base, lib, acc, stack) || ""}`;
+function depInput(view, lib, acc, { stack, onlyRun }) {
+	if (view.has(lib))
+		return `\0${lib}\0${hashClosure(view, lib, acc, stack) || ""}`;
 	acc.hashed.add(lib);
 	acc.absent.add(lib);
 	return onlyRun ? null : `\0${lib}\0`;
 }
 
-module.exports = { DEP_KINDS, digestOf, isDep, readOptsIn };
+/**
+ * #6326
+ * @param {Record<string, string>} anchors
+ * @param {string} p
+ */
+const isHashCandidate = (anchors, p) =>
+	p in anchors || p.startsWith("scripts/") || p.split("/").includes("lib");
+
+module.exports = {
+	DEP_KINDS,
+	ReadFault,
+	digestIn,
+	digestOf,
+	isDep,
+	isHashCandidate,
+	readOptsOf,
+};

@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 
 const TIMINGS_ENV = "WFC_RUN_TIMINGS_FILE";
@@ -7,12 +8,37 @@ const SLOWEST_KEPT = 10;
 
 /** @typedef {{ file: string, seconds: number }} SlowFile */
 
+const RAN = new Set(["passed", "failed"]);
+
+// guess, #6410
+const CASE_ID_HEX = 12;
+
+/**
+ * @param {Iterable<{ titles: readonly string[], state: string }>} cases
+ * @returns {string[]}
+ */
+function notRunIds(cases) {
+	const ids = new Set();
+	for (const { titles, state } of cases)
+		if (!RAN.has(state))
+			ids.add(
+				crypto
+					.createHash("sha256")
+					.update(JSON.stringify(titles))
+					.digest("hex")
+					.slice(0, CASE_ID_HEX),
+			);
+	return [...ids].sort();
+}
+
 /** @param {{ write: (s: string) => unknown }} [err] */
 function createTimings(err = process.stderr) {
 	/** @type {Map<string, number>} */
 	const queued = new Map();
 	/** @type {Map<string, number>} */
 	const seconds = new Map();
+	/** @type {Map<string, string[]>} */
+	const notRun = new Map();
 	return {
 		/**
 		 * @param {string|undefined} moduleId
@@ -24,12 +50,14 @@ function createTimings(err = process.stderr) {
 		/**
 		 * @param {string|undefined} moduleId
 		 * @param {number} atMs
+		 * @param {string[]} notRunCases
 		 */
-		end(moduleId, atMs) {
+		end(moduleId, atMs, notRunCases) {
 			const from = moduleId ? queued.get(moduleId) : undefined;
 			if (!moduleId || from === undefined) return;
 			queued.delete(moduleId);
 			seconds.set(moduleId, (atMs - from) / 1000);
+			notRun.set(moduleId, notRunCases);
 		},
 		/** @returns {SlowFile[]} */
 		slowest() {
@@ -44,7 +72,10 @@ function createTimings(err = process.stderr) {
 			try {
 				fs.writeFileSync(
 					file,
-					`${JSON.stringify(Object.fromEntries(seconds))}\n`,
+					`${JSON.stringify({
+						seconds: Object.fromEntries(seconds),
+						notRun: Object.fromEntries(notRun),
+					})}\n`,
 				);
 			} catch (error) {
 				err.write(
@@ -69,4 +100,4 @@ function clear(file, err = process.stderr) {
 	}
 }
 
-module.exports = { TIMINGS_ENV, clear, createTimings };
+module.exports = { TIMINGS_ENV, clear, createTimings, notRunIds };
