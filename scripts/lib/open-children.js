@@ -23,7 +23,7 @@ function openChildrenRefusal(n, home, kids) {
 	return `#${n} has ${children.length} open sub-issue${children.length === 1 ? "" : "s"}:
 ${children.map((c) => `  - ${c.ref} (${c.title})`).join("\n")}
 
-A parent closes only once every child has — pick-next passes its urgent, bug and goal tiers to its open children, which lose them the moment it closes. Either leave #${n} open, labelled takes:children (scripts/retire-stale-containers.js moves it to takes:triage when the last child closes), or close each child first. A not-planned close is refused the same way.`;
+A parent closes only once every child has — pick-next passes its urgent, bug and goal tiers to its open children, which lose them the moment it closes. Either leave #${n} open, labelled takes:children (closing its last child through resolve-ticket.js moves it to takes:triage; a close elsewhere waits for the refill loop's next container sweep in a repo it serves), or close each child first. A not-planned close is refused the same way.`;
 }
 
 module.exports = { openChildrenRefusal };

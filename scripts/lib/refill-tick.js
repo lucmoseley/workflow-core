@@ -85,6 +85,7 @@ const {
 	isOptedOut,
 } = require("./refill-repos.js");
 const { startLevelling } = require("./level-main.js");
+const { buildSweepLine, containerSweepGate } = require("./container-retag.mts");
 const loop = require("./refill-loop.js");
 const core = require("./refill-tick-core.js");
 const { buildLaunchesLine } = require("./refill-tick-settle.js");
@@ -202,6 +203,22 @@ const startReapPass = (root) =>
 		[path.join(SCRIPTS, "session-checkout.js"), "reap"],
 		root,
 	);
+
+const isContainerSweepDue = containerSweepGate();
+
+/** @param {string} root */
+function retireContainers(root) {
+	if (!isContainerSweepDue(root, Date.now())) return;
+	const line = buildSweepLine(
+		root,
+		runChild(
+			process.execPath,
+			[path.join(SCRIPTS, "retire-stale-containers.js"), "--json"],
+			inCheckout(root),
+		),
+	);
+	if (line) log(line);
+}
 
 /**
  * @param {string} script
@@ -844,6 +861,7 @@ const productionIo = {
 	levelMain,
 	startReapPass,
 	startWarmPass,
+	retireContainers,
 	runMachineChild,
 	tendHolds: (roots, served, now) => tendHolds(roots, served, now, { log }),
 	readListing: (trusted) =>
