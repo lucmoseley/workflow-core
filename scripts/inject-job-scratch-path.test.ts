@@ -59,7 +59,7 @@ const run = (
 	return r.stdout;
 };
 
-const payload = (extra: object = {}) =>
+const buildPayload = (extra: object = {}) =>
 	JSON.stringify({
 		hook_event_name: "SessionStart",
 		source: "startup",
@@ -68,36 +68,44 @@ const payload = (extra: object = {}) =>
 		...extra,
 	});
 
-const contextOf = (stdout: string): string =>
+const parseContext = (stdout: string): string =>
 	JSON.parse(stdout).hookSpecificOutput.additionalContext;
 
 describe("in a background job", () => {
 	it.each(["startup", "resume", "compact"])(
 		"at %s, names the job's tmp/ as not for scratch, the tree's .claude/tmp/ as the place, and the session's own name suffix",
 		(source) => {
-			const out = JSON.parse(run(payload({ source })));
+			const out = JSON.parse(run(buildPayload({ source })));
 			expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");
 			const told: string = out.hookSpecificOutput.additionalContext;
 			expect(told).toContain(
 				`your preamble names ${jobDir}/tmp/, but a write straight into it is refused`,
 			);
 			expect(told).toContain(`Write scratch to ${main}/.claude/tmp/ instead`);
-			expect(told).toContain("before the extension: notes-abcdef12.md.");
+			expect(told).toContain(
+				`ending in "-" and the session id's first 8 characters before the extension: notes-abcdef12.md.`,
+			);
 			expect(told).toContain("may use a subfolder of that tmp/ (tmp/<name>/)");
 		},
 	);
 
 	it("from a linked worktree, names that worktree's .claude/tmp/, not the main checkout's", () => {
-		const told = contextOf(run(payload({ cwd: linked })));
+		const told = parseContext(run(buildPayload({ cwd: linked })));
 		expect(told).toContain(`Write scratch to ${linked}/.claude/tmp/ instead`);
 		expect(told).not.toContain(`${main}/.claude/tmp/`);
 	});
 
-	it("with no session id in the payload, gives the general placeholder", () => {
-		const told = contextOf(run(payload({ session_id: undefined })));
+	it("names the job folder as the preamble spells it, not a resolved form", () => {
+		const spelled = `${tmp}/seat/../seat/jobs/5565a780/`;
+		const told = parseContext(run(buildPayload(), { CLAUDE_JOB_DIR: spelled }));
 		expect(told).toContain(
-			"notes-<first eight characters of your session id>.md",
+			`your preamble names ${tmp}/seat/../seat/jobs/5565a780/tmp/,`,
 		);
+	});
+
+	it("with no session id in the payload, gives the general placeholder", () => {
+		const told = parseContext(run(buildPayload({ session_id: undefined })));
+		expect(told).toContain("notes-<first 8 characters of your session id>.md");
 	});
 
 	it(`stays within ${CEILING_BYTES} bytes at a ${ROOT_CHARS}-character root, placeholder included`, () => {
@@ -107,7 +115,7 @@ describe("in a background job", () => {
 		const root = path.join(dest, "shared");
 		expect(root).toHaveLength(ROOT_CHARS);
 		for (const extra of [{}, { session_id: undefined }]) {
-			const told = contextOf(run(payload({ cwd: root, ...extra })));
+			const told = parseContext(run(buildPayload({ cwd: root, ...extra })));
 			expect(told).toContain(`${root}/.claude/tmp/`);
 			expect(Buffer.byteLength(told)).toBeLessThanOrEqual(CEILING_BYTES);
 		}
@@ -116,11 +124,11 @@ describe("in a background job", () => {
 
 describe("silent", () => {
 	it("with CLAUDE_JOB_DIR unset (an interactive or print-mode session)", () => {
-		expect(run(payload(), {})).toBe("");
+		expect(run(buildPayload(), {})).toBe("");
 	});
 
 	it("with CLAUDE_JOB_DIR empty", () => {
-		expect(run(payload(), { CLAUDE_JOB_DIR: "" })).toBe("");
+		expect(run(buildPayload(), { CLAUDE_JOB_DIR: "" })).toBe("");
 	});
 
 	it.each([
@@ -135,7 +143,7 @@ describe("silent", () => {
 
 	it("where the job directory cannot be read, logging it", () => {
 		const gone = path.join(tmp, "seat", "jobs", "gone");
-		expect(run(payload(), { CLAUDE_JOB_DIR: gone })).toBe("");
+		expect(run(buildPayload(), { CLAUDE_JOB_DIR: gone })).toBe("");
 		expect(readGuardErrorsLog(config)).toContain(
 			"inject-job-scratch-path job directory unreadable",
 		);
@@ -144,7 +152,7 @@ describe("silent", () => {
 	it("where no tree root resolves, logging it", () => {
 		const loose = path.join(tmp, "loose");
 		fs.mkdirSync(loose);
-		expect(run(payload({ cwd: loose }), undefined, loose)).toBe("");
+		expect(run(buildPayload({ cwd: loose }), undefined, loose)).toBe("");
 		expect(readGuardErrorsLog(config)).toContain(
 			"inject-job-scratch-path tree root unresolved",
 		);
