@@ -1577,6 +1577,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b\ngh y' x 'y\ncd /c'; gh x`, "gh=/b gh=/start"],
 		[`bash -c 'cd /b\ngh y' gh z`, "gh=/b"],
 		['bash -c "cd /b\nls \\\n/x; gh y"', "gh=/b"],
+		["bash -c 'cat <<E\ncd /q\nE\ngh y'", "gh=/start"],
+		[`bash -c 'echo "a\ncd /q"\ngh y'`, "gh=/start"],
 	])(
 		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522)",
 		(command, placed) => {
