@@ -289,6 +289,17 @@ const buildTscLaunch = (major, capMb) => ({
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
 const coldLaunch = ({ major }) => buildTscLaunch(major, null);
+
+const CAP_KILL_LEAD = "this warm type-check passed its ";
+const CAP_KILL_TAIL = " MB cap and was killed inside its own scope";
+
+/** @param {number | null} capMb @param {number} coldMb */
+const capKillWhy = (capMb, coldMb) =>
+	`${CAP_KILL_LEAD}${capMb}${CAP_KILL_TAIL}; queued again cold, charged ${coldMb} MB with no cap (#6090)`;
+
+const CAP_KILL_SAID = new RegExp(
+	`${escapeRe(CAP_KILL_LEAD)}\\d+${escapeRe(CAP_KILL_TAIL)}`,
+);
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
 	const bin = findBin(dir, "tsc");
@@ -358,8 +369,11 @@ function tscLaunchBin(words) {
 }
 
 module.exports = {
+	CAP_KILL_SAID,
+	CHECKOUT_TSCONFIGS,
 	TSC_QUEUE_NAME,
 	TSC_MAX,
+	capKillWhy,
 	TSC_SLOT_ENV,
 	defaultTscQueueDir,
 	isCutTscRunner,

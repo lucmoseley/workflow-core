@@ -63,6 +63,22 @@ const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
+const DELIMITER_STOP = `${SPACE};&|()<>`;
+
+const SUBST_SIGILS = "$<>";
+
+// #6554
+const OPEN_DELIMITER_AT_SIGIL = new RegExp(
+	`^<<(?!<)-?[${SPACE}]*(?:\\\\[^]|[^${DELIMITER_STOP}\\\\])*[${SUBST_SIGILS}]$`,
+);
+
+// #6554
+const PRINTED_SUBST_BODY = /^[\w./=:,+@%^-]+(?: [\w./=:,+@%^-]+)*$/;
+
+/** @param {string} text @param {number} j */
+const isSubstitutionOpen = (text, j) =>
+	SUBST_SIGILS.includes(text.charAt(j)) && text.charAt(j + 1) === "(";
+
 /** @param {string} text @param {number} j */
 function parseDelimiterPiece(text, j) {
 	const c = text.charAt(j);
@@ -77,6 +93,17 @@ function parseDelimiterPiece(text, j) {
 			? { piece: inner.replace(/\\([\\"$`\n])/g, "$1"), end }
 			: null;
 	}
+	if (text.startsWith("$((", j)) {
+		const inner = Lexer.arithmeticBodyEnd(text, j + 3);
+		if (text.charAt(inner) === ")")
+			return { piece: text.slice(j, inner + 1), end: inner + 1 };
+	}
+	if (isSubstitutionOpen(text, j)) {
+		const end = Lexer.substitutionEnd(text, j + 2);
+		const closesAsWritten =
+			end > j && PRINTED_SUBST_BODY.test(text.slice(j + 2, end - 1));
+		return closesAsWritten ? { piece: text.slice(j, end), end } : null;
+	}
 	const end = j + (c === "\\" ? 2 : 1);
 	return { piece: text.slice(end - 1, end), end };
 }
@@ -85,7 +112,10 @@ function parseDelimiterPiece(text, j) {
 function parseHeredocDelimiter(text, from) {
 	let word = "";
 	let j = from;
-	while (j < text.length && !`${SPACE};&|()<>`.includes(text.charAt(j))) {
+	while (
+		j < text.length &&
+		(!DELIMITER_STOP.includes(text.charAt(j)) || isSubstitutionOpen(text, j))
+	) {
 		const next = parseDelimiterPiece(text, j);
 		if (!next) return null;
 		word += next.piece;
@@ -192,6 +222,12 @@ class Lexer {
 			expands: [...this.expands],
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 		};
+	}
+
+	clone() {
+		const copy = new Lexer([...this.spans]);
+		copy.load(this.save());
+		return copy;
 	}
 
 	/** @param {LexState} saved */
@@ -333,7 +369,7 @@ class Lexer {
 			if (this.isAtWordStart()) this.inComment = true;
 			else this.out += "#";
 		} else if (c === "\\") this.escaped = true;
-		else if (c === "(") return this.lexParen(text, j);
+		else if (c === "(") return this.lexOpenParen(text, j);
 		else if (c === "{") return this.lexBrace(text, j);
 		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
@@ -465,6 +501,29 @@ class Lexer {
 		if (text.charAt(inner) !== ")") return this.lexLiteralParen(j);
 		this.out = prefix + this.recordSpan(quote + text.slice(j + 2, inner + 1));
 		return inner + 1;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexOpenParen(text, j) {
+		const end = this.isAtDelimiterSigil()
+			? Lexer.substitutionEnd(text, j + 1)
+			: -1;
+		if (end < 0) return this.lexParen(text, j);
+		const sigil = this.out.slice(-1);
+		this.out =
+			this.out.slice(0, -1) + this.recordSpan(sigil + text.slice(j, end));
+		return end;
+	}
+
+	isAtDelimiterSigil() {
+		const opener = this.out.lastIndexOf("<<");
+		const before = this.out.slice(0, opener);
+		return (
+			opener >= 0 &&
+			!before.endsWith("<") &&
+			endRun(before, "\\").length % 2 === 0 &&
+			OPEN_DELIMITER_AT_SIGIL.test(this.out.slice(opener))
+		);
 	}
 
 	/** @param {number} j */
