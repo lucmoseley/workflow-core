@@ -64,7 +64,7 @@ const commitAndMeasure = (rel: string, body: string) => {
 };
 
 describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", () => {
-	it("starts these children for a commit that reaches no measured guard", () => {
+	it("costs a commit that reaches no measured guard these modules and starts", () => {
 		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));
 		expect(r.stderr).toMatch(/^OK: /m);
 		// #1497
