@@ -26,7 +26,19 @@ export const REDIRECT_START = /[<>]|&>/;
 const isRedirectStart = (c: string, next: string): boolean =>
 	(c + next).search(REDIRECT_START) === 0;
 
-type Next = "command" | "name" | "argument";
+type Next = "command" | "coproc" | "compound" | "name" | "argument";
+
+const WORD_AFTER: Readonly<Record<Next, Next>> = {
+	command: "argument",
+	coproc: "compound",
+	compound: "argument",
+	name: "command",
+	argument: "argument",
+};
+
+const COMMAND_STARTS: readonly Next[] = ["command", "coproc"];
+
+const COMMAND_PLACES: readonly Next[] = [...COMMAND_STARTS, "compound"];
 
 type LoopHeader = "none" | "opener" | "variable";
 
@@ -111,6 +123,14 @@ export class BodyWords {
 		return !own || own.at === "arm";
 	}
 
+	isCommandPlace(): boolean {
+		return (
+			!this.word &&
+			this.isAtCommandLevel() &&
+			COMMAND_PLACES.includes(this.next)
+		);
+	}
+
 	endWord(newline = false): void {
 		const { word, bare } = this;
 		this.resetWord();
@@ -147,11 +167,12 @@ export class BodyWords {
 
 	takeCommandWord(word: string | null): void {
 		const { next, timeOptions, loopHeader } = this;
-		this.named = next === "command" && FUNCTION_NAME.test(word ?? "");
-		this.next = next === "name" ? "command" : "argument";
+		const atCommand = COMMAND_STARTS.includes(next);
+		this.named = atCommand && FUNCTION_NAME.test(word ?? "");
+		this.next = WORD_AFTER[next];
 		this.timeOptions = [];
 		this.takeLoopHeaderWord(loopHeader, word);
-		if (next !== "command" || word === null) return;
+		if (!atCommand || word === null) return;
 		const option = timeOptions.indexOf(word);
 		if (option >= 0) {
 			this.next = "command";
@@ -162,7 +183,7 @@ export class BodyWords {
 		else if (word === "function") this.next = "name";
 		else if (VARIABLE_LOOPS.includes(word)) this.loopHeader = "opener";
 		else if (COMMAND_OPENING_WORDS.includes(word)) {
-			this.next = "command";
+			this.next = word === "coproc" ? "coproc" : "command";
 			if (word === "time") this.timeOptions = TIME_OPTIONS;
 		}
 	}

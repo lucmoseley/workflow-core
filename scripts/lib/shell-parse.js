@@ -135,21 +135,6 @@ const TEST_OPEN = /\[\[(?=[ \t\n])/g;
 
 const TEST_CLOSE_END = /^(?:[ \t\n;&|()<>]|$)/;
 
-const WORD_STOPS = " \t\n;&|()`";
-
-/** @param {string} text @param {number} at @returns {boolean} */
-function isCommandPlace(text, at) {
-	let end = at;
-	while (end > 0 && " \t".includes(text.charAt(end - 1))) end--;
-	if (end === 0 || ";&|(`\n".includes(text.charAt(end - 1))) return true;
-	let start = end;
-	while (start > 0 && !WORD_STOPS.includes(text.charAt(start - 1))) start--;
-	return (
-		COMMAND_OPENING_WORDS.includes(text.slice(start, end)) &&
-		isCommandPlace(text, start)
-	);
-}
-
 // https://www.gnu.org/software/bash/manual/bash.html#index-_005b_005b
 /**
  * @param {string} text
@@ -158,9 +143,15 @@ function isCommandPlace(text, at) {
 function testOperators(text) {
 	/** @type {number[]} */
 	const held = [];
-	for (const open of text.matchAll(TEST_OPEN))
-		if (isCommandPlace(text, open.index))
+	/** @type {Nest[]} */
+	const nests = [{ kind: "group", body: new BodyWords() }];
+	let from = 0;
+	for (const open of text.matchAll(TEST_OPEN)) {
+		trackNesting(nests, text.slice(from, open.index));
+		from = open.index;
+		if (nests.at(-1)?.body.isCommandPlace())
 			held.push(...testBodyOperators(text, open.index + 2));
+	}
 	return held;
 }
 
