@@ -1065,16 +1065,16 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		stepNesting(nests, c, mask.charAt(j - 1) === "$");
+		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
 }
 
 /**
  * @param {Nest[]} nests @param {string} c
- * @param {boolean} afterDollar
+ * @param {boolean} afterSigil
  */
-function stepNesting(nests, c, afterDollar) {
+function stepNesting(nests, c, afterSigil) {
 	const body = nests.at(-1)?.body;
 	if (c === "\n") body?.endWord(true);
 	else if (c === "`" && nests.some((n) => n.kind === "tick"))
@@ -1084,7 +1084,7 @@ function stepNesting(nests, c, afterDollar) {
 		nests.push({ kind: "tick", body: new BodyWords() });
 	} else if (c === "(" && body?.feedOpenParen() !== "pattern")
 		nests.push({
-			kind: afterDollar ? "subst" : "group",
+			kind: afterSigil ? "subst" : "group",
 			body: new BodyWords(),
 		});
 	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
@@ -1154,9 +1154,10 @@ function openHeredocs(lx, inSubst) {
 		const tickAfter = lx.inBackticks && !openedInBackticks;
 		const holdsFrom = Math.min(
 			...unclosed.filter(
-				(paren) => paren > at && "$<>".includes(mask.charAt(paren - 1)),
+				(paren) =>
+					paren > at && SUBSTITUTION_SIGIL.test(mask.charAt(paren - 1)),
 			),
-			tickAfter ? (ticks.at(-1) ?? at) : Number.POSITIVE_INFINITY,
+			...(tickAfter ? ticks.slice(-1) : []),
 		);
 		const holding =
 			unclosed.filter((paren) => paren >= holdsFrom).length +
