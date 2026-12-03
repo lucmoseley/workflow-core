@@ -4197,12 +4197,18 @@ function arrayLiteral(parsed, i) {
 const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
+const NUMERIC_SPECIAL = "[#?$!]";
+
+/** @param {string} stop */
+const reachesName = (stop) =>
+	`(?:[^${stop}A-Za-z_$]|\\$${NUMERIC_SPECIAL})*(?:[A-Za-z_]|\\$(?!${NUMERIC_SPECIAL}))`;
+
 const EXPANSION_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
 	/@P\}/,
-	/\$\{\w+\[[^\]A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
-	/\$\{[\w@*]+:(?![-=+?])[^}A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
-	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	new RegExp(`\\$\\{\\w+\\[${reachesName("\\]")}`),
+	new RegExp(`\\$\\{[\\w@*]+:(?![-=+?])${reachesName("}")}`),
+	new RegExp(`\\$\\{\\w+\\[[@*]\\]:(?![-=+?])${reachesName("}")}`),
 ];
 
 const ASSIGNMENT_EVALUATIONS = [
@@ -4230,12 +4236,13 @@ const ARITHMETIC_OPERATORS = new Set([
 	"-ge",
 ]);
 
-const INERT_OPERAND =
-	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
+const INERT_OPERAND = new RegExp(
+	`^(?:\\d+|"?\\$(?:${NUMERIC_SPECIAL}|\\{${NUMERIC_SPECIAL}\\}|\\{#\\w+(?:\\[[@*]\\])?\\})"?)$`,
+);
 
 /** @param {string} text */
 function expansionEvaluates(text) {
-	const unescaped = text.replaceAll("\\$", "");
+	const unescaped = text.replace(/\\[\\$]/g, "");
 	return (
 		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
 		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))

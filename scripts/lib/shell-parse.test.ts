@@ -2173,6 +2173,10 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		`f() { cd /o; }; echo "${braced("@:v")}"; x`,
 		"f() { cd /o; }; cat <<EOF\n$((v))\nEOF\nx",
 		'f() { cd /o; }; [[ -v "$n" ]]; x',
+		`f() { cd /o; }; echo "${braced("@:$#-n")}"; x`,
+		`f() { cd /o; }; echo "${braced("a[$#+i]")}"; x`,
+		"f() { cd /o; }; cat <<EOF\n\\\\$((n+1))\nEOF\nx",
+		"f() { cd /o; }; echo \\\\$((n+1)); x",
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {
