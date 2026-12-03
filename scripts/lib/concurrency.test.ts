@@ -1001,7 +1001,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(unreadListing).listingReadAt).toBeNull();
 	});
 
-	it("reads an unreadable record as unread (#6541)", () => {
+	it("reads an unreadable record as unread", () => {
 		fs.mkdirSync(path.join(dir, "concurrency.jsonl"));
 		expect(readConcurrencyStatus(T0)).toEqual(Unread);
 	});

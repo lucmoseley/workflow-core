@@ -260,8 +260,9 @@ describe("the panel's rows", () => {
 			"4 working · 0 idle · room for 0",
 		);
 		expect(line1({ live: 7, ceiling: null, working: 2 })).toBe(
-			"2 working · 5 idle · room for ?",
+			"2 working · 5 idle",
 		);
+		expect(line1({ live: null, ceiling: null, working: 2 })).toBe("2 working");
 	});
 
 	it("says an unread session list and when it was last read, never bare ? counts (#6541)", () => {
