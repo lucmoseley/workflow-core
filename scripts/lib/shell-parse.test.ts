@@ -392,15 +392,15 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
-		["echo $(git push) rm", ["echo $(git push) rm", "git push"]],
-		["x=$(a) y", ["y", "a"]],
+		["echo $(git push) rm", ["git push", "echo $(git push) rm"]],
+		["x=$(a) y", ["a", "y"]],
 		["for f in a $(git push) rm; do x; done", ["git push", "x"]],
 		["case $(git push) in a) x;; esac", ["git push", "x"]],
-		["git $(x) push", ["git $(x) push", "x"]],
-		["echo `a` b", ["echo `a` b", "a"]],
-		["echo $(a)b $(c) d", ["echo $(a)b $(c) d", "a", "c"]],
-		["rm -rf $(x)", ["rm -rf $(x)", "x"]],
-		["cd $(x); y", ["cd $(x)", "x", "y"]],
+		["git $(x) push", ["x", "git $(x) push"]],
+		["echo `a` b", ["a", "echo `a` b"]],
+		["echo $(a)b $(c) d", ["a", "c", "echo $(a)b $(c) d"]],
+		["rm -rf $(x)", ["x", "rm -rf $(x)"]],
+		["cd $(x); y", ["x", "cd $(x)", "y"]],
 	])(
 		"walks the words past an unquoted substitution as its command's own: %s (#6381)",
 		(command, runs) => {
@@ -416,7 +416,15 @@ describe("walkCommands", () => {
 	);
 
 	it("keeps an assignment a substitution splits off its command (#6381)", () => {
-		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([1, 0]);
+		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
+	});
+
+	it("walks a split command after its substitution's commands, as the shell runs them (#6381)", () => {
+		expect(
+			walkMap("x=$(git push) cd /o; z", (c) => `${c.words[0]}@${c.cwd}`, {
+				cwd: "/w",
+			}),
+		).toEqual(["git@/w", "cd@/w", "z@/o"]);
 	});
 
 	it("reads a split command's list join past its substitution (#6381)", () => {
@@ -482,7 +490,7 @@ describe("walkCommands", () => {
 
 	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
-		["coproc N $(ls)", ["N", "ls"]],
+		["coproc N $(ls)", ["ls", "N"]],
 		['coproc N "x"', ["N"]],
 		["coproc N; (ls)", ["N", "ls"]],
 	])(
@@ -1061,7 +1069,9 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 
 	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
 		expect(parseCommand("((a); (b))").spans).toEqual([]);
-		expect(parseCommand("x $((a); b)").spans).toEqual(["$((a); b)"]);
+		const split = parseCommand("x $((a); b)");
+		expect(split.spans).toEqual(["$((a); b)"]);
+		expect(split.chains.get(0)?.segment).toBe(`x ${sent}`);
 	});
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
@@ -3785,7 +3795,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
 		const joined = joinPlaces(
 			[first, second],
-			{ members: [0, 1], openEnd: false },
+			{ members: [0, 1], openEnd: false, end: 1 },
 			"",
 		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);

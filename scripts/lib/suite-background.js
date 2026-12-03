@@ -10,6 +10,7 @@ const {
 	BASH_SPACE,
 	asWritten,
 	backgroundPlaces,
+	chainAt,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
@@ -165,7 +166,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
  * @property {Chain} chain
  * @property {number[] | null} textAt
- * @typedef {Pick<import("./shell-parse.js").SubstitutionChain, "members" | "openEnd">} Chain
+ * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: import("./shell-words.js").Unwrapped, wordIndices: number[] }} ScriptRun
  * @typedef {object} ScriptRead
@@ -461,14 +462,13 @@ function findLaunches(parsed, ctx, launchPorts) {
 	walkCommands(
 		parsed,
 		(walked) => {
-			const joined = chains.get(walked.segIdx);
-			const chain = joined ?? { members: [walked.segIdx], openEnd: false };
+			const chain = chainAt(parsed, walked.segIdx);
 			const cmd = {
 				...walked,
 				chain,
 				textAt: joinPlaces(places, chain, text)?.textAt ?? null,
 			};
-			if (joined === undefined) noteDisown(cmd, walked.segIdx);
+			if (!chains.has(walked.segIdx)) noteDisown(cmd, walked.segIdx);
 			judge(cmd);
 		},
 		ctx,

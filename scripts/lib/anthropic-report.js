@@ -11,7 +11,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { chainAt, parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	literal,
 	oneField,
@@ -178,7 +178,7 @@ const EMPTYABLE_EXPANSION = "{_}";
  * @param {Parsed} parsed
  */
 function judgeGluedAt(run, cmd, parsed) {
-	const members = parsed.chains.get(cmd.segIdx)?.members ?? [];
+	const { members } = chainAt(parsed, cmd.segIdx);
 	if (members.length < 2) return;
 	const glued = members
 		.map((m) => parsed.segments[m])

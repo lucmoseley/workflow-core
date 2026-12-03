@@ -444,6 +444,7 @@ const isWriteRedirect = (kind) =>
  * @property {Join[]} joins
  * @property {boolean[]} lifted
  * @property {Map<number, SubstitutionChain>} chains
+ * @typedef {Omit<Parsed, "chains">} SegmentList
  */
 
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
@@ -473,8 +474,8 @@ function parseCommand(subject, spans = []) {
 		lifted.push(...subs.map(() => true), false);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
-	/** @type {Parsed} */
-	const parsed = {
+	/** @type {SegmentList} */
+	const base = {
 		subject,
 		spans,
 		masked,
@@ -483,21 +484,21 @@ function parseCommand(subject, spans = []) {
 		conditional,
 		joins,
 		lifted,
-		chains: new Map(),
 	};
-	parsed.chains = holdChains(parsed);
-	return parsed;
+	return { ...base, chains: buildChains(base, spans) };
 }
 
 /**
  * @param {Parsed} parsed
  * @param {number} segIdx
- * @returns {string | null}
+ * @param {string} typed
+ * @returns {{ segment: string, head: number } | null}
  */
-function commandSegment({ segments, chains }, segIdx) {
+function commandAt({ chains }, segIdx, typed) {
 	const chain = chains.get(segIdx);
-	if (!chain) return segments[segIdx] ?? "";
-	return chain.members[0] === segIdx ? chain.segment : null;
+	if (!chain) return { segment: typed, head: segIdx };
+	const [head = segIdx] = chain.members;
+	return chain.end === segIdx ? { segment: chain.segment, head } : null;
 }
 
 /** @param {string} subject @param {string[]} spans */
@@ -547,7 +548,7 @@ function liftSubstitutions(segment, spans) {
  */
 
 /**
- * @param {Parsed} parsed
+ * @param {SegmentList} parsed
  * @param {string} [text]
  * @returns {(Place | null)[]}
  */
@@ -555,7 +556,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
 	placeFrom(parsed, text, 0);
 
 /**
- * @param {Parsed} parsed
+ * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
  * @param {boolean} [inDouble]
@@ -1237,15 +1238,16 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((typed, segIdx) => {
-		if (arithScope(walk, typed)) return;
-		const segment = commandSegment(walk.parsed, segIdx);
-		if (segment === null) return;
+		const scoped = arithScope(walk, typed);
+		const command = commandAt(walk.parsed, segIdx, typed);
+		if (command === null || (scoped && command.head === segIdx)) return;
+		const { segment, head } = command;
 		const cw = commandWords(segment, {
 			noRedirects: walk.noRedirects,
-			place: buildSegmentPlace(walk.parsed, segIdx),
+			place: buildSegmentPlace(walk.parsed, head),
 		});
-		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
-		fn(segment, cw, segIdx);
+		if (!runsApart(walk.parsed, head)) harvestSegment(walk, cw, head);
+		fn(segment, cw, head);
 	});
 }
 
@@ -1566,27 +1568,21 @@ function parseScript(script, spans) {
 	};
 	/** @type {ScriptState[]} */
 	const stack = [];
-	parsed.segments.forEach((segment, segIdx) => {
-		if (segment === SCOPE_OPEN) {
+	parsed.segments.forEach((typed, segIdx) => {
+		if (typed === SCOPE_OPEN) {
 			stack.push(state);
 			state = { ...openChainScope(state), subshellOpened: true };
 			return;
 		}
-		if (segment === SCOPE_CLOSE) {
-			const outer = stack.pop();
-			if (outer)
-				state = {
-					...outer,
-					lost: settleLost(outer.lost, changedNames(state, outer), false),
-				};
-			return;
-		}
-		const ends = chainEndDepth(parsed, segIdx);
+		const closed = typed === SCOPE_CLOSE;
+		if (closed) state = closeScriptScope(state, stack.pop());
+		const command = commandAt(parsed, segIdx, typed);
+		if (command === null || (closed && command.head === segIdx)) return;
+		const { segment, head } = command;
+		const ends = chainEndDepth(parsed, head);
 		if (ends !== undefined) state = settleScriptChain(state, ends);
-		const command = commandSegment(parsed, segIdx);
-		if (command === null) return;
-		const cw = commandWords(command, {
-			place: buildSegmentPlace(parsed, segIdx),
+		const cw = commandWords(segment, {
+			place: buildSegmentPlace(parsed, head),
 		});
 		const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 		if (cw.ran)
@@ -1596,13 +1592,26 @@ function parseScript(script, spans) {
 				chdirs: state.chdirs,
 				unread: state.unread,
 			});
-		const where = { parsed, segIdx, spans };
+		const where = { parsed, segIdx: head, spans };
 		state = cw.ran
 			? stepScript(state, cw, where)
 			: assignAlone(state, cw.words, assigned, where);
 	});
 	return out;
 }
+
+/**
+ * @param {ScriptState} state
+ * @param {ScriptState | undefined} outer
+ * @returns {ScriptState}
+ */
+const closeScriptScope = (state, outer) =>
+	outer
+		? {
+				...outer,
+				lost: settleLost(outer.lost, changedNames(state, outer), false),
+			}
+		: state;
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
 function settleScriptChain(state, depth) {
@@ -2076,12 +2085,21 @@ function parseGitRun(walk, run, { leading, scopes }, isDir) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function nextInList({ lifted, chains }, segIdx) {
+function nextInList(parsed, segIdx) {
+	const { lifted } = parsed;
 	if (lifted[segIdx]) return segIdx + 1;
-	let i = (chains.get(segIdx)?.members.at(-1) ?? segIdx) + 1;
+	let i = chainAt(parsed, segIdx).end + 1;
 	while (lifted[i]) i++;
 	return i;
 }
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @returns {Chain}
+ */
+const chainAt = ({ chains }, segIdx) =>
+	chains.get(segIdx) ?? { members: [segIdx], openEnd: false, end: segIdx };
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function prevInList({ lifted }, segIdx) {
@@ -2587,15 +2605,16 @@ function substitutionEnd(text, place) {
 }
 
 /**
- * @typedef {object} SubstitutionChain
+ * @typedef {object} Chain
  * @property {number[]} members
- * @property {string} segment
  * @property {boolean} openEnd
+ * @property {number} end
+ * @typedef {Chain & { segment: string }} SubstitutionChain
  * @typedef {{ at: number, open: number, close: number, next: number | null }} SubstitutionStep
  */
 
 /**
- * @param {Parsed} parsed
+ * @param {SegmentList} parsed
  * @returns {Map<number, SubstitutionStep[]>}
  */
 function substitutionSteps(parsed) {
@@ -2619,16 +2638,17 @@ function substitutionSteps(parsed) {
 }
 
 /**
- * @param {Parsed} parsed
+ * @param {SegmentList} parsed
+ * @param {string[]} spans
  * @returns {Map<number, SubstitutionChain>}
  */
-function holdChains(parsed) {
+function buildChains(parsed, spans) {
 	/** @type {Map<number, SubstitutionChain>} */
 	const chains = new Map();
 	const steps = substitutionSteps(parsed);
 	if (steps.size === 0) return chains;
-	const { segments, subject, spans } = parsed;
-	const places = typedPlaces(parsed);
+	const { segments, subject } = parsed;
+	const places = placeSegments(parsed);
 	/** @param {number} at */
 	const hold = (at) => {
 		const from = places[at];
@@ -2638,26 +2658,40 @@ function holdChains(parsed) {
 		return spans.push(typed) - 1;
 	};
 	for (const [head, chainSteps] of steps) {
-		const members = [head];
-		let segment = "";
-		for (const { at, next } of chainSteps) {
-			segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${hold(at)}${SENTINEL_BYTE}`;
-			if (next !== null) members.push(next);
-		}
-		const openEnd = chainSteps.at(-1)?.next === null;
-		const tail = openEnd ? "" : (segments[members.at(-1) ?? head] ?? "");
-		const chain = { members, segment: segment + tail, openEnd };
-		for (const m of members) chains.set(m, chain);
+		const chain = buildChain(segments, head, chainSteps, hold);
+		for (const m of [...chain.members, chain.end]) chains.set(m, chain);
 	}
 	return chains;
 }
 
-/** @param {Parsed} parsed @param {number} at */
+/**
+ * @param {string[]} segments
+ * @param {number} head
+ * @param {SubstitutionStep[]} steps
+ * @param {(at: number) => number} hold
+ * @returns {SubstitutionChain}
+ */
+function buildChain(segments, head, steps, hold) {
+	const members = [head];
+	let segment = "";
+	for (const { at, next } of steps) {
+		segment += `${(segments[at] ?? "").slice(0, -1)}${QUOTED}${hold(at)}${SENTINEL_BYTE}`;
+		if (next !== null) members.push(next);
+	}
+	const last = steps.at(-1);
+	const openEnd = last?.next === null;
+	const end = openEnd ? (last?.close ?? head) : (members.at(-1) ?? head);
+	const tail = openEnd ? "" : (segments[end] ?? "");
+	return { members, segment: segment + tail, openEnd, end };
+}
+
+/** @param {SegmentList} parsed @param {number} at */
 function substitutionAfter({ segments, joins, lifted }, at) {
 	const open = at + 1;
 	if (!isSubstitutionOpener(segments[at] ?? "")) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
 	const close = closingBracket(segments, open);
+	if (segments[close] !== SCOPE_CLOSE) return null;
 	let next = close + 1;
 	while (lifted[next]) next++;
 	if (next >= segments.length) return { at, open, close, next: null };
@@ -2666,7 +2700,7 @@ function substitutionAfter({ segments, joins, lifted }, at) {
 
 /**
  * @param {(Place | null)[]} places
- * @param {Pick<SubstitutionChain, "members" | "openEnd">} chain
+ * @param {Chain} chain
  * @param {string} text
  * @returns {Place | null}
  */
@@ -3953,6 +3987,7 @@ module.exports = {
 	backgroundPlaces,
 	reemit,
 	joinPlaces,
+	chainAt,
 	walkCommands,
 	TEXT_ONLY_PORTS,
 	unmask,
