@@ -465,6 +465,24 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		['echo "$(for i do case a in a) git push;; esac; done)"', ["git push"]],
+		[
+			'echo "$(for ((i=0;i<1;i++)) { case a in a) git push;; esac; })"',
+			["git push"],
+		],
+		['echo "$(echo for i do case a in a) b"', ["echo for i do case a in a"]],
+	])(
+		"reads a for header's body on its own line inside a substitution: %s (#6454)",
+		(command, runs) => {
+			expect(
+				walkMap(command, (c) => c.words.join(" ")).filter(
+					(run) => !run.startsWith(`echo ${QUOTED}`),
+				),
+			).toEqual(runs);
+		},
+	);
+
+	it.each([
 		['echo "$(case a in a) git push;; esac)"', ["git push"]],
 		['echo "$(case a in (a) x;; b) git push;; esac)"', ["x", "git push"]],
 		['echo "$(case a in a) x;; b) git push;; esac)"', ["x", "git push"]],
@@ -1290,6 +1308,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"holds a cd unsure in a compound reached past a reserved word: %s (#6360)",
 		(command) => {
 			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
+	it.each([
+		["for x in a; do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for i do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) { cd /tmp; git push; }", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) do cd /tmp; done; git push", ["/tmp", "/start"]],
+		["select i do cd /tmp; git push; done", ["/tmp", "/start"]],
+	])(
+		"moves the cwd on a cd in every for form's body: %s (#6454)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
 		},
 	);
 	it.each(["time { true; cd /usr; }; gh x", "! { true; cd /usr; }; gh x"])(

@@ -41,6 +41,8 @@ const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const {
 	COMMAND_OPENING_WORDS,
+	NAMED_LOOPS,
+	LOOP_BODIES,
 	REDIRECT_START,
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
@@ -2674,6 +2676,14 @@ function leadingClosers(words) {
 	return { closes, at };
 }
 
+/** @param {string[]} words @param {number} at */
+function loopHeaderOpens(words, at) {
+	const end = at + 3;
+	const [opener = "", , body = ""] = words.slice(at, end);
+	if (!NAMED_LOOPS.includes(opener) || !LOOP_BODIES.includes(body)) return null;
+	return { opens: body === "{" ? [opener, body] : [opener], end };
+}
+
 /** @param {string[]} words @param {SegmentPlace} place */
 function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
@@ -2686,6 +2696,12 @@ function commandHead(words, place) {
 		const end = skipReserved(words, at, place);
 		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
 		at = end;
+		const loop = loopHeaderOpens(words, at);
+		if (loop) {
+			opens.push(...loop.opens);
+			at = loop.end;
+			continue;
+		}
 		if (words[at] !== "function") break;
 		defines = true;
 		definedName = words[at + 1] ?? "";
