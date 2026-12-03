@@ -4893,21 +4893,20 @@ describe("the flatten splits brackets, backticks and joins", () => {
 	});
 
 	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
+		const spans = (typed: string) =>
+			placeSegments(parseCommand(typed)).map((p) => p && [p.from, p.to]);
 		const command = "[[ a &&\n b ]] && gh x";
-		const parsed = parseCommand(command);
 		expect(walkMap(command, (c) => c.words)).toEqual([
 			["[[", "a", "&&", "b", "]]"],
 			["gh", "x"],
 		]);
-		expect(parsed.joins).toEqual(["", "a"]);
-		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+		expect(parseCommand(command).joins).toEqual(["", "a"]);
+		expect(spans(command)).toEqual([
 			[0, 14],
 			[16, 21],
 		]);
 		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
 		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
-		const spans = (typed: string) =>
-			placeSegments(parseCommand(typed)).map((p) => p && [p.from, p.to]);
 		expect(spans("[[ a && # c\n b ]] && gh x")).toEqual([
 			[0, 18],
 			[20, 25],
