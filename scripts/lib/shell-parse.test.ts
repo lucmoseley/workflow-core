@@ -1566,6 +1566,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["env -C /e bash -c 'true\ngh y'", "gh=/e"],
 		["env -C /e env --chdir=f bash -c 'true\ngh y'", "gh=/e/f"],
 		[`env -C '/e f' bash -c 'true\ngh y'`, "gh=/e f"],
+		[`env -C "/e'f" bash -c 'true\ngh y'`, "gh=/e'f"],
 		[`env -C "$D" bash -c 'true\ngh y'`, "gh="],
 		[`D=/d; env -C "$D" bash -c 'true\ngh y'`, "gh=/d"],
 		["env -C -e bash -c 'true\ngh y'", "gh="],

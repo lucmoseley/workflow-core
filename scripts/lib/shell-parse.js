@@ -42,7 +42,6 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { shellQuote } = require("./sh-quote.mts");
 const {
 	Lexer,
 	SPACE,
@@ -1609,7 +1608,7 @@ const wrapperCdText = (run, spans) =>
 	buildStrippedRun(run, spans)
 		.chdirs.map(
 			({ dir, read }) =>
-				`cd ${read ? shellQuote(dir) : asWritten(dir, spans)};`,
+				`cd ${read ? `'${dir.replaceAll("'", `'"'"'`)}'` : asWritten(dir, spans)};`,
 		)
 		.join("");
 
