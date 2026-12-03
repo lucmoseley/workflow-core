@@ -3513,13 +3513,12 @@ function shellDefinitions(parsed) {
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
-	const readings = extglobReadings(parsed).map((extglobOn) =>
-		compoundSpans(parsed, extglobOn),
+	const readings = extglobReadings(parsed);
+	const endsUntrusted =
+		readings.length > 1 || compoundSpans(parsed, EXTGLOB_OFF) === null;
+	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
+		LOOP_OPENERS.has(opener),
 	);
-	const unpaired = readings.includes(null);
-	const loops = readings
-		.flatMap((spans) => spans ?? [])
-		.filter(([, , opener]) => LOOP_OPENERS.has(opener));
 	const apart = compoundsRunApart(parsed);
 	/** @type {ShellDefinitions} */
 	const out = {
@@ -3528,12 +3527,12 @@ function shellDefinitions(parsed) {
 		inBody,
 		bodyVisibleNames: new Set(),
 		inLoopOrApartCompound: parsed.segments.map(
-			(_, i) => unpaired || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
+			(_, i) => endsUntrusted || isHeldBy(loops, i, i) || isHeldBy(apart, i, i),
 		),
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
-		if (!unpaired && isSurelyApart(parsed, def.end)) return;
+		if (!endsUntrusted && isSurelyApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);

@@ -1512,6 +1512,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
 		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
 		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
+		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"f@() { :; }; cd() { :; } & cd /tmp; gh x",
+		"cd() { :; } & { f@() }; cd /tmp; gh x",
+		"cd() { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done",
+		"for i in 1; do cd() { f@() } & f@() { :; }; cd /tmp; gh x; done",
+		"{ cd() { f@() } & f@() { :; }; cd /tmp; gh x; } | cat",
+		"cd() { f!() } & f!() { :; }; while :; do cd /tmp; gh x; break; done",
+		"cd() { f@() } & f@() { :; }; cd /tmp; gh x",
+		"cd() { f@() } | f@() { :; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; cd() { f@() } & f@() { :; }; g",
+		"{ cd() { :; }; f@() } | f@() { :; }; cd /tmp; gh x",
+		"f@() { : ; cd() { :; }; f@() } & cd /tmp; gh x",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
@@ -1525,8 +1538,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
 		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
 		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
-		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
-		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 	])(
 		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
