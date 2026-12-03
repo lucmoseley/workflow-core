@@ -181,11 +181,41 @@ describe("the host seam", () => {
 			expect(r.children).toEqual(["git rev-parse"]);
 		});
 
-		it("asks git where the host's .git file points at a repository whose config sets core.worktree", () => {
+		it("asks git where the host's config sets core.worktree on its section's header line", () => {
+			fs.appendFileSync(
+				path.join(at.shared, ".git", "config"),
+				`[core] worktree = ${at.shared}\n`,
+			);
+			const r = costFrom(at.shared);
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual(["git rev-parse"]);
+		});
+
+		const pointerTo = (gitDir: string) => {
 			const host = path.join(dir, "pointer");
 			fs.mkdirSync(host);
-			const gitDir = path.join(at.shared, ".git");
 			fs.writeFileSync(path.join(host, ".git"), `gitdir: ${gitDir}\n`);
+			return host;
+		};
+
+		it("answers a host whose .git file points at a repository of its own, starting no git", () => {
+			const host = pointerTo(path.join(at.shared, ".git"));
+			const r = costFrom(host, {}, host);
+			expect(r.stdout).toBe(host);
+			expect(r.children).toEqual([]);
+		});
+
+		it("asks git where the pointed repository keeps a config.worktree", () => {
+			const gitDir = path.join(at.shared, ".git");
+			fs.writeFileSync(path.join(gitDir, "config.worktree"), "");
+			const host = pointerTo(gitDir);
+			const r = costFrom(host, {}, host);
+			expect(r.stdout).toBe(host);
+			expect(r.children).toEqual(["git rev-parse"]);
+		});
+
+		it("asks git where the host's .git file points at a repository whose config sets core.worktree", () => {
+			const host = pointerTo(path.join(at.shared, ".git"));
 			spawnSync("git", ["-C", at.shared, "config", "core.worktree", at.shared]);
 			const r = costFrom(host, {}, host);
 			expect(r.stdout).toBe(at.shared);
