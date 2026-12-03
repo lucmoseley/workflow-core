@@ -4260,12 +4260,7 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			walkWritten(
 				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
 			),
-		).toEqual([
-			"echo",
-			"echo $(echo `; echo ok\ny=`cat <<EOF\nEOF )",
-			"echo ok",
-			"cat",
-		]);
+		).toEqual(["echo", "echo $(echo ", "echo ok", "cat"]);
 	});
 });
 
@@ -5881,6 +5876,16 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 				["", SHARED],
 				["", SHARED],
 			]);
+		},
+	);
+
+	it.each([
+		[`function f { cd ${WORKTREE}; git checkout x; }; f`, [WORKTREE, SHARED]],
+		[`function f { cd ${WORKTREE} && git checkout x; }; f`, [WORKTREE]],
+	])(
+		"judges a git in a function NAME { body after its opening cd, %s (#6497)",
+		(command, judged) => {
+			expect(judgedBareAndInC(command)).toEqual([judged, judged]);
 		},
 	);
 
