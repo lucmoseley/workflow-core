@@ -6069,7 +6069,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		).toEqual([[SHARED], [SHARED]]);
 	});
 
-	it("keeps the export of an uncalled keyword-form body whose { opens the next line out, unlike the called function f\\n{ export GIT_DIR=…; }; f; git checkout x (#6534)", () => {
+	it("keeps the export of an uncalled keyword-form body whose { opens the next line out (#6534)", () => {
 		expect(
 			judgedBareAndInC(
 				`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
@@ -6081,7 +6081,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		for (const judged of judgedBareAndInC(
 			`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; f; git checkout x`,
 		))
-			expect(judged.length).toBeGreaterThan(1);
+			expect(judged).toContain("");
 	});
 
 	it.each([
