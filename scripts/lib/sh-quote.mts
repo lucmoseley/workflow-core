@@ -1,5 +1,7 @@
 export function shellQuote(s: string): string {
-	return /^(?!~)(?!.*[=:]~)[\w@%+=:,./~-]+$/.test(s)
-		? s
-		: `'${s.replace(/'/g, `'\\''`)}'`;
+	return /^(?!~)(?!.*[=:]~)[\w@%+=:,./~-]+$/.test(s) ? s : shellQuoteAlways(s);
+}
+
+export function shellQuoteAlways(s: string): string {
+	return `'${s.replace(/'/g, `'\\''`)}'`;
 }

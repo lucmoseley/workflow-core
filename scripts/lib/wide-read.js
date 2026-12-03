@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
+const { shellQuoteAlways } = require("./sh-quote.mts");
 
 /**
  * @typedef {object} WideReadPorts
@@ -185,17 +186,20 @@ function judgeSed(lits, t) {
 }
 
 /**
- * @param {string[]} patterns
+ * @param {import("./shell-words.js").LiteralGlob[]} globs
  * @param {DumperRun} run
  * @param {Thresholds} t
  * @returns {string | null}
  */
-function judgeGlob(patterns, run, t) {
-	for (const pattern of patterns) {
-		if (pattern.startsWith("-")) continue;
+function judgeGlob(globs, run, t) {
+	for (const { pattern, runs } of globs) {
+		if (/^\\?-/.test(pattern)) continue;
 		const { n, total } = countGlob(pattern, run, t);
-		if (n >= t.matches || total >= t.bytes)
-			return `This glob's match count is unknown to you but not to the shell: \`${pattern}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${cutNote(total, t)} Count first (\`ls ${pattern} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
+		if (n < t.matches && total < t.bytes) continue;
+		const word = runs
+			.map((r) => (r.quoted ? shellQuoteAlways(r.text) : r.text))
+			.join("");
+		return `This glob's match count is unknown to you but not to the shell: \`${word}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${cutNote(total, t)} Count first (\`ls ${word} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
 	}
 	return null;
 }

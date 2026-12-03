@@ -108,6 +108,8 @@ const isEscape = (c, next, double) =>
 	c === "\\" && next !== "" && (!double || DOUBLE_ESCAPES.includes(next));
 
 /** @typedef {[from: number, to: number]} CharPlace */
+/** @typedef {{ text: string, quoted: boolean }} GlobRun */
+/** @typedef {{ pattern: string, runs: GlobRun[] }} LiteralGlob */
 
 /**
  * @param {string} s
@@ -187,7 +189,7 @@ function literal(word, spans) {
 /**
  * @param {string} word
  * @param {string[]} spans
- * @returns {string | null}
+ * @returns {LiteralGlob | null}
  */
 const literalGlob = (word, spans) => {
 	const { known, glob } = parseLiteral(word, spans);
@@ -229,6 +231,8 @@ function parseLiteral(word, spans) {
 			r.places.map((p) => p && [p[0] + base, p[1] + base]),
 		);
 	};
+	/** @type {number[]} */
+	const empties = [];
 	const { rest } = scanSentinels(word, (lit, idx) => {
 		const found = idx === null ? undefined : spans[idx];
 		if (found === undefined) {
@@ -239,6 +243,7 @@ function parseLiteral(word, spans) {
 		}
 		const quote = decodeDollarQuote(lit, found);
 		appendDecoded(quote.lit, false);
+		const spanFrom = seen.length;
 		typed += lit.length;
 		const { recorded } = quote;
 		const span = recorded.slice(1);
@@ -261,6 +266,7 @@ function parseLiteral(word, spans) {
 			typed -= 1;
 		}
 		typed += found.length + (isBareSpan(found) ? 0 : 1);
+		if (seen.length === spanFrom && !isBareSpan(found)) empties.push(spanFrom);
 		return { text: "", stepPast: true };
 	});
 	appendDecoded(rest, false);
@@ -274,7 +280,12 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
-		glob: isGlobPattern(bare) ? globPattern(seen, bare) : null,
+		glob: isGlobPattern(bare)
+			? {
+					pattern: globPattern(seen, bare),
+					runs: globRuns(seen, bare, empties),
+				}
+			: null,
 		places,
 	};
 }
@@ -284,13 +295,11 @@ function parseLiteral(word, spans) {
  * @param {string} bare
  */
 function globPattern(text, bare) {
-	const inBracket = bracketMask(text, bare);
 	let out = "";
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		const quoted = bare.charAt(i) === "\0";
-		const special =
-			/[^\w./\u0080-\uffff-]/.test(c) || (inBracket[i] && c === "-");
+		const special = /[^\w./\u0080-\uffff]/.test(c);
 		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
 	}
 	return out;
@@ -299,24 +308,23 @@ function globPattern(text, bare) {
 /**
  * @param {string} text
  * @param {string} bare
- * @returns {boolean[]}
+ * @param {number[]} empties
+ * @returns {GlobRun[]}
  */
-function bracketMask(text, bare) {
-	/** @param {number} i */
-	const bareAt = (i) => i < text.length && bare.charAt(i) !== "\0";
-	const mask = [];
-	let inBracket = false;
-	let membersFrom = 0;
-	for (let i = 0; i < text.length; i++) {
-		const c = bareAt(i) ? text.charAt(i) : "";
-		if (c === "[" && !inBracket) {
-			inBracket = true;
-			const negate = bareAt(i + 1) && /[!^]/.test(text.charAt(i + 1));
-			membersFrom = i + (negate ? 2 : 1);
-		} else if (c === "]" && i > membersFrom) inBracket = false;
-		mask.push(inBracket);
+function globRuns(text, bare, empties) {
+	/** @type {GlobRun[]} */
+	const runs = [];
+	/** @param {string} c @param {boolean} quoted */
+	const push = (c, quoted) => {
+		const last = runs.at(-1);
+		if (last && last.quoted === quoted) last.text += c;
+		else runs.push({ text: c, quoted });
+	};
+	for (let i = 0; i <= text.length; i++) {
+		if (empties.includes(i)) push("", true);
+		if (i < text.length) push(text.charAt(i), bare.charAt(i) === "\0");
 	}
-	return mask;
+	return runs;
 }
 
 /** @typedef {{ char: string, escaped: boolean }} GlobChar */
