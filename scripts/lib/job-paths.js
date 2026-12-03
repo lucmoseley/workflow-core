@@ -61,8 +61,10 @@ function readJobRef(env) {
 const rosterPath = (seat) => path.join(seat, "daemon", "roster.json");
 
 // measured 8-character jobs/<id> names, #2954
+const SHORT_ID_LENGTH = 8;
+
 /** @param {string} sessionId */
-const shortJobId = (sessionId) => sessionId.slice(0, 8);
+const shortJobId = (sessionId) => sessionId.slice(0, SHORT_ID_LENGTH);
 
 // #4704
 const ABSENT = new Set(["ENOENT", "ENOTDIR"]);
@@ -130,5 +132,6 @@ module.exports = {
 	readJobRecordAt,
 	readJobRecordIn,
 	rosterPath,
+	SHORT_ID_LENGTH,
 	shortJobId,
 };

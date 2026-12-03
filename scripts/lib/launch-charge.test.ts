@@ -24,11 +24,11 @@ describe("lib/launch-charge.js", () => {
 		["`next build`", { kind: "next-build" }, 979],
 		["pre-commit's dispatcher", { kind: "precommit-dispatch" }, 500],
 		["a TypeScript 5 type-check (#4849)", { kind: "tsc", major: 5 }, 2045],
-		["a TypeScript 7 type-check (#6114)", { kind: "tsc", major: 7 }, 1958],
+		["a TypeScript 7 type-check (#6353)", { kind: "tsc", major: 7 }, 2050],
 		[
-			"a warm TypeScript 7 type-check, its cap (#6090)",
+			"a warm TypeScript 7 type-check, its cap (#6353)",
 			{ kind: "tsc", major: 7, warm: true },
-			1600,
+			1750,
 		],
 		[
 			"a warm type-check on a major with no warm figure, cold",
@@ -38,13 +38,13 @@ describe("lib/launch-charge.js", () => {
 		[
 			"a warm type-check on an unread compiler, the highest cold",
 			{ kind: "tsc", warm: true },
-			2045,
+			2050,
 		],
-		["a type-check on an unread compiler, the highest", { kind: "tsc" }, 2045],
+		["a type-check on an unread compiler, the highest", { kind: "tsc" }, 2050],
 		[
 			"a type-check on a major unmeasured, the highest",
 			{ kind: "tsc", major: 6 },
-			2045,
+			2050,
 		],
 		[
 			"a lander's whole run, a shard's (#4771)",
