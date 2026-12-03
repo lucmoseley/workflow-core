@@ -1639,37 +1639,35 @@ function splitAtClose(quotes, line) {
 /** #6520 */
 const UNRESOLVED_WORD = '"$_"';
 
-const CASE_PATTERN_OPEN = /(?:(?:^|[ \t\n;])in|;;&?|;&)[ \t\n]*$/;
-
-/** @typedef {{ tick: boolean, pattern: boolean, start: number }} OpenerNest */
+/** @typedef {{ tick: boolean, bare: boolean, start: number }} OpenerNest */
 
 /** @param {string} prefix */
 function lastCommandText(prefix) {
 	const held = holdRedirectOps(prefix);
 	/** @type {OpenerNest[]} */
-	const open = [];
+	const nests = [];
 	let start = 0;
 	for (let i = 0; i < held.length; i++) {
 		if (held.charAt(i) === "\\") i++;
-		else start = nextCommandStart(held, i, open, start);
+		else start = stepCommandStart(held, i, nests, start);
 	}
-	return prefix.slice(start);
+	return releaseRedirectOps(held.slice(start));
 }
 
 /**
  * @param {string} held @param {number} i
- * @param {OpenerNest[]} open @param {number} start
+ * @param {OpenerNest[]} nests @param {number} start
  */
-function nextCommandStart(held, i, open, start) {
+function stepCommandStart(held, i, nests, start) {
 	const c = held.charAt(i);
-	if (c === "(" || (c === "`" && !open.at(-1)?.tick)) {
-		const pattern = c === "(" && CASE_PATTERN_OPEN.test(held.slice(0, i));
-		open.push({ tick: c === "`", pattern, start });
+	if (c === "(" || (c === "`" && !nests.at(-1)?.tick)) {
+		const bare = c === "(" && !/[$<>=]/.test(held.charAt(i - 1));
+		nests.push({ tick: c === "`", bare, start });
 		return i + 1;
 	}
 	if (c === ")" || c === "`") {
-		const closed = open.pop();
-		return closed && !closed.pattern ? closed.start : i + 1;
+		const closed = nests.pop();
+		return closed && !closed.bare ? closed.start : i + 1;
 	}
 	return ";\n&|".includes(c) ? i + 1 : start;
 }

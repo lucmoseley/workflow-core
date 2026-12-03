@@ -6759,17 +6759,22 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		).toEqual(["git=", "git="]);
 	});
 
-	it("reads a parenthesised case pattern before the opener as no subshell", () => {
-		expect(
-			walkedRuns('case x in (b) flock "a\nb" git push;; esac; echo "\ngit s"'),
-		).toEqual([
-			'flock "a',
-			"b",
-			`flock ${quotedWord(1)} git push`,
-			'echo "',
-			"git s",
-		]);
-	});
+	it.each([[" "], ["\n"]])(
+		"reads a parenthesised case pattern before the opener as no subshell, after in%j",
+		(gap) => {
+			expect(
+				walkedRuns(
+					`case x in${gap}(b) flock "a\nb" git push;; esac; echo "\ngit s"`,
+				),
+			).toEqual([
+				'flock "a',
+				"b",
+				`flock ${quotedWord(1)} git push`,
+				'echo "',
+				"git s",
+			]);
+		},
+	);
 
 	it("walks a line wholly inside a still-open quote as one command", () => {
 		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([
