@@ -508,9 +508,8 @@ describe("hook registrations", () => {
 		).toBe("number");
 	});
 
-	// #6217
 	it.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
-		"%s runs the job scratch-path notice at every SessionStart source, fail-open and short",
+		"%s runs the job scratch-path notice at every SessionStart source, fail-open and short (#6217)",
 		(file) => {
 			const settings = JSON.parse(
 				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
