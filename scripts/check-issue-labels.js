@@ -13,6 +13,7 @@ const { worktreeRoot } = require("./lib/host-root");
 const {
 	resolveGate,
 	citedSays,
+	isLapseOwed,
 	lapseSays,
 	recomputedSays,
 	judgeOverrideOf,
@@ -28,7 +29,7 @@ const {
 	refLabel,
 } = require("./lib/issue-ref.mts");
 const { readShipped } = require("./lib/shipped-tickets");
-const { witaDay } = require("./lib/wita");
+const { now } = require("./lib/clock");
 const {
 	isHeldWithoutReads,
 	readIssueStrict,
@@ -428,10 +429,7 @@ function raiseBasisFault(f, raise) {
 			`\`**Gate basis:**\` whose own figures do not give its window — "${f.text}"${recomputedSays(f)}`,
 			"re-gate to the window the basis's own figures give, or correct the figures",
 		);
-	else if (
-		f.kind === "early-lapse" &&
-		Date.parse(`${f.lapse?.holds}T00:00:00Z`) > witaDay()
-	)
+	else if (isLapseOwed(f, now()))
 		raise(
 			"WARN",
 			"NO-GATE-BASIS",

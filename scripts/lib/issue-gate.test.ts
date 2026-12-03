@@ -826,10 +826,25 @@ describe("basisFaults — a date gate that lapses before its own moment (#6365)"
 		"2026-12-02T22:01 UTC",
 		"2026-12-02T22:01+0000",
 		"2026-12-03T06:01:18+08:00",
+		"2026-12-03T06:01 UTC+8",
+		"2026-12-03T06:01 WITA",
 	])("reads the moment written as %s", (moment) => {
 		expect(
 			lapses(`**Gated until:** 2026-12-03 — ends ${moment}\n${basis}`)[0],
 		).toMatchObject({ lapse: { moment, holds: "2026-12-04" } });
+	});
+
+	it("reads a UTC offset as part of the moment, not as bare UTC", () => {
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T22:01 UTC+8\n${basis}`,
+			),
+		).toEqual([]);
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T22:01 UTC-05:00\n${basis}`,
+			)[0],
+		).toMatchObject({ lapse: { holds: "2026-12-04" } });
 	});
 
 	it("leaves a moment with no zone unread, since its day is ambiguous", () => {

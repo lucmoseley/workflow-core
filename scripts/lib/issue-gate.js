@@ -691,11 +691,17 @@ function wordedBasisFaults(body, own, follow) {
 }
 
 const MOMENT_RE =
-	/\b(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:(Z)|([+-]\d{2}):?(\d{2})| ?(UTC))(?![\w:])/gi;
+	/\b(?<day>\d{4}-\d{2}-\d{2})[T ](?<time>\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:Z|(?<sign>[+-])(?<hh>\d{2}):?(?<mm>\d{2})| ?UTC(?:(?<utcSign>[+-])(?<utcHh>\d{1,2})(?::?(?<utcMm>\d{2}))?)?| ?(?<wita>WITA))(?![\w:+-])/gi;
 
 /** @param {RegExpMatchArray} t */
-const momentAt = (t) =>
-	Date.parse(`${t[1]}T${t[2]}${t[4] === undefined ? "Z" : `${t[4]}:${t[5]}`}`);
+function momentAt(t) {
+	const g = t.groups ?? {};
+	const sign = g.sign ?? g.utcSign ?? (g.wita ? "+" : undefined);
+	const hh = g.hh ?? g.utcHh ?? (g.wita ? "8" : "0");
+	const mm = g.mm ?? g.utcMm ?? "00";
+	const zone = sign ? `${sign}${hh.padStart(2, "0")}:${mm}` : "Z";
+	return Date.parse(`${g.day}T${g.time}${zone}`);
+}
 
 /**
  * @param {string} text
@@ -1047,6 +1053,14 @@ const recomputedSays = ({ recomputed: r }) =>
 		? ` (it states n = ${r.stated}, where ${r.says} gives n = ${r.computed})`
 		: "";
 
+/**
+ * @param {BasisFault} f
+ * @param {number} [at]
+ */
+const isLapseOwed = (f, at = Date.now()) =>
+	f.kind === "early-lapse" &&
+	Date.parse(`${f.lapse?.holds}T00:00:00Z`) > witaDay(at);
+
 /** @param {BasisFault} f */
 const lapseSays = ({ lapse: l }) =>
 	l
@@ -1241,6 +1255,7 @@ module.exports = {
 	citedKey,
 	isNewlyGated,
 	isLiveQuote,
+	isLapseOwed,
 	lapseSays,
 	untouchedBases,
 	wordedBasisFaults,
