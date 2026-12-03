@@ -20,6 +20,7 @@ const {
 	dispatchingGhCall,
 	nodeScriptArgs,
 	shellStringAt,
+	awaitsShellString,
 	SHELLS,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1296,23 +1297,31 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
-	/** @param {string} text @param {HeredocBody[]} slots */
-	const keep = (text, slots) => {
-		kept.push(text);
-		const shown = slotsShown(text, slots, spans);
+	const apart = linesApart(lx, spans);
+	/** @param {string[]} texts @param {HeredocBody[]} slots */
+	const keep = (texts, slots) => {
+		kept.push(...texts);
+		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
 	};
 	const keepPerLine = () => {
-		for (const { line, slots } of pending) keep(maskText(lx, line), slots);
+		const masked = apart.mask(pending.map(({ line }) => line));
+		for (const [i, { slots }] of pending.entries())
+			keep(masked[i] ?? [], slots);
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
+	/** @param {string} line @returns {LineVerdict} */
+	const lineVerdict = (line) => {
+		if (apart.isScriptOpen()) return SPLIT;
+		return pending.length > 0 ? verdictOf(line) : KEPT;
+	};
 	lx.reset();
 	for (const { line, slots } of commandLines) {
-		const { verdict, body } = pending.length > 0 ? verdictOf(line) : KEPT;
+		const { verdict, body } = lineVerdict(line);
 		pending.push({ line, slots, body });
 		if (verdict === "split") {
 			keepPerLine();
@@ -1325,7 +1334,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 			keepPerLine();
 		else {
 			keep(
-				lx.out,
+				[lx.out],
 				pending.flatMap((p) => p.slots),
 			);
 			pending = [];
@@ -1360,6 +1369,9 @@ function slotsShown(text, slots, spans) {
 
 /** @type {LineVerdict} */
 const KEPT = Object.freeze({ verdict: "keep", body: null });
+
+/** @type {LineVerdict} */
+const SPLIT = Object.freeze({ verdict: "split", body: null });
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
@@ -1477,11 +1489,61 @@ function isMessageOpen(lx) {
 const isJoinHeld = (lx, spans) =>
 	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
+/** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
+function quoteOpenerRun(lx) {
+	if (!/[ \t]$/.test(lx.prefix)) return null;
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	return ran ? words.slice(wi) : null;
+}
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
-	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
-	return ran && isScriptNext(words.slice(wi), spans);
+	const run = quoteOpenerRun(lx);
+	return run !== null && isScriptNext(run, spans);
+}
+
+/**
+ * #6505
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ */
+function linesApart(lx, spans) {
+	/** @type {InstanceType<typeof Lexer> | null} */
+	let script = null;
+	/** @param {string} line @returns {string[]} */
+	const maskScriptOpening = (line) => {
+		const own = [...spans];
+		const tracker = new Lexer(own);
+		const opened = tracker.lexOpenAt(line);
+		const run = opened < 0 ? null : quoteOpenerRun(tracker);
+		if (run === null || !isShellScriptNext(run, own))
+			return [maskText(lx, line)];
+		script = tracker;
+		const head = maskText(lx, line.slice(0, opened));
+		return [`${head};(${maskText(lx, line.slice(opened + 1))}`];
+	};
+	/** @param {string} line @returns {string[]} */
+	const maskLine = (line) => {
+		if (script === null) return maskScriptOpening(line);
+		script.lex("\n");
+		const closed = script.lexFrameEnd(line, 0);
+		const rest = closed < 0 ? -1 : script.lexWordEnd(line.slice(closed));
+		if (rest < 0) return [maskText(lx, line)];
+		script = null;
+		const end = closed + rest;
+		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
+		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
+	};
+	/** @param {string[]} lines @returns {string[][]} */
+	const mask = (lines) => {
+		const batch = new Lexer([]);
+		return lines.map((line, i) => {
+			if (i) batch.lex("\n");
+			const atTop = batch.frames === "";
+			batch.lex(line);
+			return script === null && !atTop ? [maskText(lx, line)] : maskLine(line);
+		});
+	};
+	return { mask, isScriptOpen: () => script !== null };
 }
 
 /** @param {string} segment @param {string[]} [spans] */
@@ -5693,10 +5755,21 @@ function noteWrapper(st, left) {
 }
 
 /** @param {string[]} words @param {string[]} spans */
-function isScriptNext(words, spans) {
+function strippedRun(words, spans) {
 	const st = buildStrip(buildBareRun(words), [], []);
 	stripWrappers(st, [...spans]);
-	return st.awaitsScript;
+	return st;
+}
+
+/** @param {string[]} words @param {string[]} spans */
+const isScriptNext = (words, spans) => strippedRun(words, spans).awaitsScript;
+
+/** @param {string[]} words @param {string[]} spans */
+function isShellScriptNext(words, spans) {
+	const [head = "", ...args] = strippedRun(words, spans).ws.map(
+		(w) => literal(w, spans).text,
+	);
+	return awaitsShellString(afterSlash(head), args);
 }
 
 /**
