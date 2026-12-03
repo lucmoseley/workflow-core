@@ -37,6 +37,34 @@ const commitIn = (dir: string, message: string) => {
 
 export const commit = (message: string) => commitIn(work, message);
 
+export const pushQueue = (name: string, from: string, write?: () => void) => {
+	git(work, "checkout", "-q", "--detach", from);
+	write?.();
+	const sha = commit(name);
+	git(work, "push", "-q", "origin", `${sha}:refs/heads/queue/${name}`);
+	return sha;
+};
+
+export const remoteHeads = () =>
+	git(remote, "for-each-ref", "--format=%(refname)", "refs/heads/");
+
+export const stubHooks = (names: string[], preCommit = "") => {
+	const hooks = path.resolve(
+		work,
+		git(work, "rev-parse", "--git-common-dir"),
+		"hooks",
+	);
+	const log = path.join(hooks, "calls.log");
+	fs.mkdirSync(hooks, { recursive: true });
+	for (const hook of names)
+		fs.writeFileSync(
+			path.join(hooks, hook),
+			`#!/bin/sh\necho "${hook} $*" >> '${log}'\n${hook === "pre-commit" ? preCommit : ""}`,
+			{ mode: 0o755 },
+		);
+	return () => fs.readFileSync(log, "utf8").trim().split("\n");
+};
+
 export const markers = () => path.join(work, ".claude", "tmp", "markers");
 
 export const levelled = () => path.join(tmp, "levelled");
