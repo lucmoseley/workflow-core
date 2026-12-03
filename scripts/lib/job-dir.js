@@ -38,4 +38,4 @@ function jobRel(p, { pwd, jobDir }) {
 	return SHAPE_REL_RE.exec(abs)?.[1] ?? null;
 }
 
-module.exports = { isJobDir, jobRel };
+module.exports = { isJobDir, jobRel, trimSlash };
