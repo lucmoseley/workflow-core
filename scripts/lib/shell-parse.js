@@ -2358,7 +2358,10 @@ function eachSegment(walk, fn) {
 		stepSegment(walk, typed, segIdx, fn);
 		if (call && before) {
 			const { head, end } = call;
-			const own = isSureAssignment({ parsed: walk.parsed, segIdx: head })
+			const own = isSureAssignment(
+				{ parsed: walk.parsed, segIdx: head },
+				walk.functions,
+			)
 				? walkMoves(walk, { ...before, ...ownSpan(head, end) })
 				: null;
 			for (const moves of walk.bodyMoves)
@@ -2390,7 +2393,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
 	if (!runsApart(parsed, head))
-		walk.functions = withCdMaybeRedefined(
+		walk.functions = withUnshownRedefined(
 			walk.functions,
 			cw,
 			buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
@@ -2895,7 +2898,7 @@ function parseScript(script, spans) {
  * @returns {ScriptState}
  */
 function doubtScriptCall(state, bodyMoves, before, where) {
-	const own = isSureAssignment(where)
+	const own = isSureAssignment(where, state.functions)
 		? scriptMoves(state, before, where.spans).names
 		: [];
 	return bodyMoves.reduce(
@@ -3030,7 +3033,7 @@ function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
 	if (runsApart(parsed, head)) return stepped;
-	const redefined = withCdMaybeRedefined(
+	const redefined = withUnshownRedefined(
 		stepped.functions,
 		cw,
 		buildReadCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans)),
@@ -3076,7 +3079,7 @@ function assignAlone(state, words, assigned, where) {
 		false,
 	);
 	const lost = settleLost(
-		settleLost(state.lost, set, isSureAssignment(where)),
+		settleLost(state.lost, set, isSureAssignment(where, state.functions)),
 		lostTo,
 		false,
 	);
@@ -3115,8 +3118,12 @@ const changedNames = (inner, outer) => [
 	),
 ];
 
-/** @param {Pick<ScriptAt, "parsed" | "segIdx">} where */
-const isSureAssignment = ({ parsed, segIdx }) => isSureMove(parsed, segIdx, []);
+/**
+ * @param {Pick<ScriptAt, "parsed" | "segIdx">} where
+ * @param {ReadonlySet<string>} functions
+ */
+const isSureAssignment = ({ parsed, segIdx }, functions) =>
+	isSureMove(parsed, segIdx, [], functions);
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -3158,13 +3165,14 @@ function stepScript(state, cw, where) {
  * @returns {ScriptState}
  */
 function exportInScript(state, command, args, where) {
+	if (isNeverReached(where.parsed, where.segIdx, state.functions)) return state;
 	const { spans } = where;
 	const exported = exportArgs(args, spans);
 	const { set, lostTo } = assignedNames(
 		exported.map((a) => a.text),
 		command.kind === "drop" && command.head === "unset",
 	);
-	const sure = isSureAssignment(where);
+	const sure = isSureAssignment(where, state.functions);
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
 	const next = { ...exportWords(state, command, args, spans), lost };
 	if (sure) return next;
@@ -3231,6 +3239,8 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
  * @returns {ScriptState}
  */
 function cdInScript(state, own, where) {
+	if (isNeverReached(where.parsed, where.segIdx, state.functions))
+		return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
@@ -3244,7 +3254,7 @@ function cdInScript(state, own, where) {
 		where.parsed,
 		where.segIdx,
 		own,
-		state.cdAt,
+		state,
 	);
 	/** @type {Map<string, string | null>} */
 	const vars = new Map(state.locals);
@@ -3785,20 +3795,70 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 const opensList = (joins, segIdx) =>
 	joins[segIdx] !== JOIN.AND && joins[segIdx] !== JOIN.OR;
 
+/**
+ * #6569
+ * @param {Parsed} parsed @param {number} segIdx
+ * @param {ReadonlySet<string>} functions
+ */
+const isAfterSureCoproc = (parsed, segIdx, functions) =>
+	!functions.has("coproc") &&
+	extglobReadings(parsed).every((extglobOn) =>
+		isAfterSureCoprocUnder(parsed, prevInList(parsed, segIdx), extglobOn),
+	);
+
+/** @param {Parsed} parsed @param {number} prev @param {boolean} extglobOn */
+function isAfterSureCoprocUnder(parsed, prev, extglobOn) {
+	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	const starts = commandStarts(parsed, extglobOn);
+	return coprocesses(parsed, compounds, starts).some(
+		({ from, end }) =>
+			end === prev &&
+			(from === end || compounds.some(([f, t]) => f === from && t === end)) &&
+			!isInList(parsed.joins[from]) &&
+			isBareCoproc(parsed.segments, from),
+	);
+}
+
+/**
+ * #6569
+ * @param {string[]} segments @param {number} segIdx
+ */
+function isBareCoproc(segments, segIdx) {
+	const [head, next] = leadWords(segments, segIdx);
+	return (
+		head === "coproc" &&
+		(next === undefined || next === "{" || NAME_RE.test(next))
+	);
+}
+
+/** @param {string[]} segments @param {number} segIdx */
+const leadWords = (segments, segIdx) =>
+	(segments[segIdx] ?? "").trim().split(/\s+/);
+
+/**
+ * @param {Parsed} parsed @param {number} segIdx
+ * @param {ReadonlySet<string>} functions
+ */
+const isSurelyReached = (parsed, segIdx, functions) =>
+	opensList(parsed.joins, segIdx) ||
+	(parsed.joins[segIdx] === JOIN.AND &&
+		isAfterSureCoproc(parsed, segIdx, functions));
+
+/**
+ * @param {Parsed} parsed @param {number} segIdx
+ * @param {ReadonlySet<string>} functions
+ */
+const isNeverReached = (parsed, segIdx, functions) =>
+	parsed.joins[segIdx] === JOIN.OR &&
+	isAfterSureCoproc(parsed, segIdx, functions);
+
 /** @param {Parsed} parsed @param {number} segIdx @param {number} cdAt */
 const isAfterCd = (parsed, segIdx, cdAt) =>
 	parsed.joins[segIdx] === JOIN.OR && cdAt === prevInList(parsed, segIdx);
 
 /** @param {string[]} segments @param {number} segIdx */
 function isNegated(segments, segIdx) {
-	const segment = segments[segIdx];
-	if (segment === undefined) return false;
-	return (
-		segment
-			.trim()
-			.split(/\s+/)
-			.find((w) => w !== "{") === "!"
-	);
+	return leadWords(segments, segIdx).find((w) => w !== "{") === "!";
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -5151,6 +5211,9 @@ const CODE_RUNNERS = new Set([
 	"alias",
 ]);
 
+/** #6569 */
+const UNSHOWN_REDEFINABLE = ["cd", "coproc"];
+
 /**
  * @param {string[]} words @param {string[]} spans
  * @param {(word: string) => string | null} text
@@ -5167,14 +5230,14 @@ function buildReadCommand(words, spans, text) {
  * @param {ReadCommand} command
  * @returns {ReadonlySet<string>}
  */
-function withCdMaybeRedefined(functions, cw, command) {
+function withUnshownRedefined(functions, cw, command) {
 	if (
-		functions.has("cd") ||
+		UNSHOWN_REDEFINABLE.every((name) => functions.has(name)) ||
 		(!runsUnshownCode(command.texts, command.at) &&
 			!mayWriteAliases(cw, command))
 	)
 		return functions;
-	return new Set([...functions, "cd"]);
+	return new Set([...functions, ...UNSHOWN_REDEFINABLE]);
 }
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
@@ -5681,10 +5744,14 @@ const isSureOnceReached = (parsed, segIdx, own) =>
 	own.length <= 2 &&
 	isEnclosedSure(parsed, segIdx);
 
-/** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
-function isSureMove(parsed, segIdx, own) {
+/**
+ * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
+ * @param {ReadonlySet<string>} functions
+ */
+function isSureMove(parsed, segIdx, own, functions) {
 	return (
-		opensList(parsed.joins, segIdx) && isSureOnceReached(parsed, segIdx, own)
+		isSurelyReached(parsed, segIdx, functions) &&
+		isSureOnceReached(parsed, segIdx, own)
 	);
 }
 
@@ -5692,12 +5759,12 @@ function isSureMove(parsed, segIdx, own) {
  * @param {Parsed} parsed
  * @param {number} segIdx
  * @param {string[]} own
- * @param {number} cdAt
+ * @param {{ cdAt: number, functions: ReadonlySet<string> }} at
  * @returns {{ holds: "if-dir" | "maybe", afterFailed: boolean,
  *   chained: boolean, depth: number, cdAt: number }}
  */
-function classifyCd(parsed, segIdx, own, cdAt) {
-	const opens = opensList(parsed.joins, segIdx);
+function classifyCd(parsed, segIdx, own, { cdAt, functions }) {
+	const opens = isSurelyReached(parsed, segIdx, functions);
 	const afterFailed = isAfterCd(parsed, segIdx, cdAt);
 	return {
 		holds:
@@ -5726,8 +5793,12 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
+	if (isNeverReached(walk.parsed, segIdx, walk.functions)) {
+		walk.cdAt = -1;
+		return true;
+	}
 	const resolved = moveCwd(walk, own, segIdx);
-	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
+	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
 	return true;
@@ -5825,7 +5896,11 @@ function exportKind(head, rest) {
 function trackExport(walk, [head = "", ...rest], segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
-	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
+	if (isNeverReached(walk.parsed, segIdx, walk.functions)) return true;
+	const sure = isSureAssignment(
+		{ parsed: walk.parsed, segIdx },
+		walk.functions,
+	);
 	const env = new Map(walk.gitEnv);
 	for (const { text, name, appends } of exportArgs(rest, walk.scope.spans)) {
 		if (!GIT_ENV_NAME.test(name)) continue;
