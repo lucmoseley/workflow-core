@@ -492,8 +492,12 @@ function settleKilled(io, read, { served, acts }) {
 function readTickListing(io, dryRun, state, registry) {
 	const trusted = !dryRun && Boolean(isEmptyListingTrusted(state, registry));
 	const read = io.readListing(trusted);
-	if (read.why && (trusted || (!dryRun && state.sameBootRestart)))
-		io.log(`a restart's killed launches wait on the listing: ${read.why}`);
+	if (read.why)
+		io.log(
+			trusted || (!dryRun && state.sameBootRestart)
+				? `a restart's killed launches wait on the listing: ${read.why}`
+				: `the session listing is unread: ${read.why}`,
+		);
 	return read.agents ?? null;
 }
 

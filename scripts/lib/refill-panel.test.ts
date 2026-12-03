@@ -245,37 +245,40 @@ function heldUntil() {
 }
 
 describe("the panel's rows", () => {
-	it("reads line 1 as the working, idle and room counts, and an unread count as ? (#4747, #5158)", () => {
-		const line1 = (concurrency: object) =>
-			summary(
-				rowsOf({
-					status: { ...RUNNING, concurrency: { ...concurrency, waiting: [] } },
-				}),
-			)[2][0];
+	const line1 = (concurrency: object) =>
+		summary(
+			rowsOf({
+				status: { ...RUNNING, concurrency: { waiting: [], ...concurrency } },
+			}),
+		)[2][0];
+
+	it("reads line 1 as the working, idle and room counts (#4747, #5158)", () => {
 		expect(line1({ live: 7, ceiling: 9, working: 2 })).toBe(
 			"2 working · 5 idle · room for 2",
 		);
 		expect(line1({ live: 3, ceiling: 2, working: 4 })).toBe(
 			"4 working · 0 idle · room for 0",
 		);
-		expect(line1({ live: 7, ceiling: 9, working: null })).toBe(
-			"? working · ? idle · room for 2",
-		);
 		expect(line1({ live: 7, ceiling: null, working: 2 })).toBe(
 			"2 working · 5 idle · room for ?",
 		);
-		expect(line1({ live: null, ceiling: null, working: null })).toBe(
-			"? working · ? idle · room for ?",
+	});
+
+	it("says an unread session list and when it was last read, never bare ? counts (#6541)", () => {
+		const unread = { working: null, printRuns: null, waiting: null };
+		const readAt = new Date(2026, 10, 2, 13, 12).getTime();
+		expect(
+			line1({ ...unread, live: 3, ceiling: 6, listingReadAt: readAt }),
+		).toBe("Session list unread since 13:12 · room for 3");
+		expect(line1({ ...unread, live: 3, ceiling: 6, listingReadAt: null })).toBe(
+			"Session list unread · room for 3",
 		);
+		expect(
+			line1({ ...unread, live: null, ceiling: null, listingReadAt: null }),
+		).toBe("Session list unread");
 	});
 
 	it("counts claude --print runs on their own, never as idle (#5973)", () => {
-		const line1 = (concurrency: object) =>
-			summary(
-				rowsOf({
-					status: { ...RUNNING, concurrency: { ...concurrency, waiting: [] } },
-				}),
-			)[2][0];
 		expect(line1({ live: 5, ceiling: 5, working: 2, printRuns: 3 })).toBe(
 			"2 working · 3 print runs · 0 idle · room for 0",
 		);
@@ -285,32 +288,26 @@ describe("the panel's rows", () => {
 		expect(line1({ live: 7, ceiling: 9, working: 2, printRuns: 0 })).toBe(
 			"2 working · 5 idle · room for 2",
 		);
-		expect(line1({ live: 7, ceiling: 9, working: null, printRuns: null })).toBe(
-			"? working · ? idle · room for 2",
-		);
 	});
 
-	it("names each other seat's sessions in needs input on line 1, by the alias that opens it, else the seat, none where none waits, and `?` off an unread listing (#5293)", () => {
-		const line1 = (waiting: object[] | null) =>
-			summary(
-				rowsOf({
-					status: {
-						...RUNNING,
-						concurrency: { live: 7, ceiling: 9, working: 2, waiting },
-					},
-				}),
-			)[2][0];
-		expect(line1([])).toBe("2 working · 5 idle · room for 2");
+	it("names each other seat's sessions in needs input on line 1, by the alias that opens it, else the seat, none where none waits or none is recorded (#5293, #6541)", () => {
+		const counted = { live: 7, ceiling: 9, working: 2 };
+		expect(line1({ ...counted, waiting: [] })).toBe(
+			"2 working · 5 idle · room for 2",
+		);
 		expect(
-			line1([
-				{ seat: "/x/.claude2", count: 5, cwd: null, alias: "manta2" },
-				{ seat: "/nowhere/.claude9", count: 1, cwd: null, alias: null },
-			]),
+			line1({
+				...counted,
+				waiting: [
+					{ seat: "/x/.claude2", count: 5, cwd: null, alias: "manta2" },
+					{ seat: "/nowhere/.claude9", count: 1, cwd: null, alias: null },
+				],
+			}),
 		).toBe(
 			"2 working · 5 idle · room for 2 · 5 need input on manta2 · 1 needs input on /nowhere/.claude9",
 		);
-		expect(line1(null)).toBe(
-			"2 working · 5 idle · room for 2 · ? need input elsewhere",
+		expect(line1({ ...counted, waiting: null })).toBe(
+			"2 working · 5 idle · room for 2",
 		);
 	});
 
@@ -325,11 +322,10 @@ describe("the panel's rows", () => {
 			ceiling: null,
 			working: null,
 			waiting: null,
+			listingReadAt: null,
 		};
 		const unread = rowsOf({ status: { ...RUNNING, lastTick, concurrency } });
-		expect(unread[2].text).toBe(
-			"? working · ? idle · room for ? · ? need input elsewhere",
-		);
+		expect(unread[2].text).toBe("Session list unread");
 		expect(unread[3].text).toBe("");
 	});
 
