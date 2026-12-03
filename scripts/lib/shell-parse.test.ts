@@ -1003,6 +1003,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd() { :; }; cd /tmp",
 		"pushd() { :; }; pushd /tmp",
 		"popd() { :; }; popd",
+		"echo | cd() { :; }; cd /tmp",
 	])(
 		"makes the directory unknown after a cd a function shadows, %s (#6434)",
 		(lead) => {
@@ -1046,6 +1047,66 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("(cd() { :; }); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 		expect(cwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});
+
+	it.each([
+		"cd() { :; } & cd /tmp",
+		"function cd { :; } & cd /tmp",
+		"cd() { :; } | cat; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp",
+		"f() ( cd() { :; } ); f; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
+		"f() { cd() { :; }; }; pushd /a; cd /tmp",
+		"f() { cd() { :; }; }; f & cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; f; cd /tmp",
+		'f() { cd() { :; }; }; "f"; cd /tmp',
+		"f() { cd() { :; }; }; \\f; cd /tmp",
+		"f() { cd() { :; }; }; eval f; cd /tmp",
+		"f() { cd() { :; }; }; trap f DEBUG; cd /tmp",
+		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
+		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
+		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
+		"f() { cd() { :; }; }; {,f}; cd /tmp",
+		"f() { cd() { :; }; }; source x.sh; cd /tmp",
+		"trap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		"f() { cd() { :; }; }; mapfile -C f -c 1 < x; cd /tmp",
+		"f() { cd() { :; }; }\nshopt -s expand_aliases\nalias x=f\nx\ncd /tmp",
+		"shopt -s extglob\nf() { cd() { :; }; }\n@(f)\ncd /tmp",
+		"tr''ap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		`t=tr; ${braced("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
+		"f() { cd() { :; }; }\nshopt -s \"expand_\"aliases\nal''ias x=f\nx\ncd /tmp",
+		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
+		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
+		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
+		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
+		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
+	])(
+		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
 
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
@@ -1680,6 +1741,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
 		).toEqual(["/"]);
+	});
+
+	it("moves a -c string's later run through a cd only a background definition shadows (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'cd() { :; } & cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("doubts a -c string's later run once a called body has shadowed cd (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'f() { cd() { :; }; }; f; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
 	});
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {

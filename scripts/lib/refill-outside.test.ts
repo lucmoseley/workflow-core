@@ -11,6 +11,7 @@ import {
 	type BlockIo,
 	buildRecord,
 	fakeIo,
+	type JobState,
 	type Launch,
 	logs,
 	MIN,
@@ -25,8 +26,6 @@ import {
 	buildSyntheticRow,
 	stoppedRows,
 } from "./synthetic-stop-fixture.ts";
-
-type JobState = ReturnType<BlockIo["jobStateOf"]>;
 
 const SEAT = "/home/u/.claude";
 const buildRow = (state = "blocked") => ({

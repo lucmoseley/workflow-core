@@ -1,13 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { parseAdmissionVerdict } from "./admission.js";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
+import { ADMISSION_VERDICT, buildAdmission } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
-import { fakeIo as blockFake } from "./refill-blocks-fixture.ts";
+import {
+	fakeIo as blockFake,
+	type JobState,
+	NO_HOLD,
+} from "./refill-blocks-fixture.ts";
 import { buildHeldStopText } from "./refill-limits.js";
 import {
 	buildNormalConfig,
 	buildRecord,
+	buildRow,
 	type Launch,
 	MIN,
 	NOW,
@@ -30,20 +34,16 @@ type BlockIo = import("./refill-blocks.js").BlockIo;
 type LoopState = import("./refill-state.js").LoopState;
 type Control = import("./refill-loop.js").Control;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
-type AdmissionJson = import("./admission.js").AdmissionJson;
+type MergedRow = import("./refill-decide.js").MergedRow;
 type AgentRecord = import("./agent-liveness.js").AgentRecord;
 type Reading = import("./block-cause.js").Reading;
 type RegistryListing = import("./registry-agents.js").RegistryListing;
 type SeatList = import("./refill-seats.js").SeatList;
 type OverflowSeat = import("./refill-seats.js").OverflowSeat;
-type JobState = ReturnType<BlockIo["jobStateOf"]>;
 
 const DV = "/home/u/design-vault";
 
 const UNREAD: Reading = { cause: "UNKNOWN", why: "unread" };
-
-const admitted = (over: Partial<AdmissionJson> = {}) =>
-	parseAdmissionVerdict(JSON.stringify({ ...ADMISSION_VERDICT, ...over }));
 
 const NO_THROUGHPUT = {
 	byRoot: {},
@@ -107,29 +107,16 @@ const sized = {
 	fits: 9,
 };
 
-const buildRow = (number: number) => ({
-	root: WFC,
-	number,
-	urgent: false,
-	goal: false,
-	stallDays: 0,
-	asksQuestions: false,
-	reach: 0,
-	collision: "comment-only",
-	takes: ["implement"],
-	labels: ["takes:implement"],
-});
-
 class Killed extends Error {}
 
 function fakeIo(
 	initial: LoopState,
 	over: Partial<TickIo> = {},
 	{
-		frontier = [buildRow(1)],
+		frontier = [buildRow(WFC, 1)],
 		block = {},
 	}: {
-		frontier?: ReturnType<typeof buildRow>[];
+		frontier?: MergedRow[];
 		block?: Partial<BlockIo>;
 	} = {},
 ) {
@@ -199,8 +186,7 @@ function fakeIo(
 				]),
 			) as unknown as BlockIo;
 		},
-		readSwapHold: () =>
-			({ held: false }) as unknown as ReturnType<TickIo["readSwapHold"]>,
+		readSwapHold: () => NO_HOLD,
 		sendHoldNotices: recorded("sendHoldNotices", () => undefined),
 		readProgress: recorded("readProgress", () => ({ acts: {} })),
 		readLoopLastActAt: () => ({}),
@@ -230,7 +216,7 @@ function fakeIo(
 			bumpsUnread: [],
 			held: [],
 			goal: null,
-		})) as unknown as TickIo["readFrontier"],
+		})),
 		readParkMarkers: () => [],
 		isUntrusted: () => false,
 		launchBatch: recorded("launchBatch", (batch) => ({
@@ -738,7 +724,7 @@ describe("the unproven cap through the tick (#4223)", () => {
 				}),
 				...over,
 			},
-			{ frontier: [{ ...buildRow(1), root: HELD_LAUNCH.root }] },
+			{ frontier: [{ ...buildRow(WFC, 1), root: HELD_LAUNCH.root }] },
 		);
 		const { decision } = await tickOf(io);
 		return {
@@ -858,7 +844,7 @@ describe("a limit-held launch through the tick (#3735)", () => {
 				readLoopLastActAt: (launches) => actedAt(launches, NOW),
 				readFreeSlots: () => ({
 					slots: 1,
-					admission: admitted(),
+					admission: buildAdmission(),
 				}),
 				appendTick: (r) => {
 					records.push(r);
@@ -918,7 +904,7 @@ describe("the tick's concurrency row (#3770)", () => {
 		const { io } = fakeIo(stateOf(), {
 			readFreeSlots: () => ({
 				slots: 1,
-				admission: admitted({ slots: 1 }),
+				admission: buildAdmission({ slots: 1 }),
 			}),
 			appendTick: (tickRecord) => {
 				records.push(tickRecord);
@@ -965,7 +951,10 @@ describe("the room a stopping tick reads (#4071)", () => {
 
 describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4147)", () => {
 	const Seat2 = "/home/u/.claude4";
-	const parkedRow = { ...buildRow(5), labels: ["takes:implement", "parked"] };
+	const parkedRow = {
+		...buildRow(WFC, 5),
+		labels: ["takes:implement", "parked"],
+	};
 	const buildParker = (keyVar?: string) => ({
 		issues: [5],
 		sessionId: "s-job5",
@@ -1312,7 +1301,7 @@ describe("a launch hold through the tick (#4354)", () => {
 			readListing: () => ({ agents, why: null }),
 			readFreeSlots: () => ({
 				slots: 3,
-				admission: admitted({ slots: 3 }),
+				admission: buildAdmission({ slots: 3 }),
 			}),
 			appendTick: (tickRecord) => {
 				records.push(tickRecord);
@@ -1516,9 +1505,9 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 			},
 			{
 				frontier: [
-					{ ...buildRow(1), root: outside },
-					{ ...buildRow(2), root: outside },
-					buildRow(3),
+					{ ...buildRow(WFC, 1), root: outside },
+					{ ...buildRow(WFC, 2), root: outside },
+					buildRow(WFC, 3),
 				],
 			},
 		);
@@ -1547,9 +1536,9 @@ describe("a workspace its seat does not trust, through the tick (#5921)", () => 
 			},
 			{
 				frontier: [
-					{ ...buildRow(11), root: outside },
-					{ ...buildRow(12), root: outside },
-					buildRow(3),
+					{ ...buildRow(WFC, 11), root: outside },
+					{ ...buildRow(WFC, 12), root: outside },
+					buildRow(WFC, 3),
 				],
 			},
 		);

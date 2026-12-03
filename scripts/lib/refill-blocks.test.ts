@@ -38,12 +38,14 @@ import {
 	blocks,
 	buildAgent,
 	buildRecord,
+	buildStopFailure,
 	fakeIo,
 	type Launch,
 	logs,
 	MIN,
 	NO_HOLD,
 	NOW,
+	SWAP_HELD,
 } from "./refill-blocks-fixture.ts";
 import { actOnLimits } from "./refill-limits.js";
 import { judgedLaunches } from "./refill-loop.js";
@@ -53,13 +55,6 @@ type StepResume<C extends import("./refill-blocks.js").StepCause> =
 	import("./refill-blocks.js").StepResume<C>;
 type SwapHold = import("./admission.js").SwapHold;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
-
-const SWAP_HELD: SwapHold = {
-	held: true,
-	swapFreeMb: 300,
-	swapTotalMb: 2048,
-	availableMb: 1900,
-};
 
 const unrecorded = () => undefined;
 
@@ -232,13 +227,7 @@ describe("which parks the loop stops (#2699)", () => {
 		);
 		const failed = blocks([parkedFor("PERMISSION", 0)], blocked, "away", {
 			io: {
-				stop: () => ({
-					ok: false,
-					why: "exit 1: boom",
-					said: null,
-					timedOut: false,
-					noJob: false,
-				}),
+				stop: () => buildStopFailure("exit 1: boom"),
 			},
 		});
 		expect(logs(failed.calls)).toEqual([
@@ -512,13 +501,11 @@ describe("the loop's resumes after a transient API stop (#2705)", () => {
 	it("parks a held one whose stop finds no job, but fails a live one's", () => {
 		const noJob = {
 			io: {
-				stop: () => ({
-					ok: false as const,
-					why: "exit 1: No job matching 'p'.",
-					said: "No job matching 'p'.",
-					timedOut: false,
-					noJob: true,
-				}),
+				stop: () =>
+					buildStopFailure("exit 1: No job matching 'p'.", {
+						said: "No job matching 'p'.",
+						noJob: true,
+					}),
 			},
 		};
 		const capped = resuming({
@@ -1094,20 +1081,20 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("logs a stop that fails, holds nothing and tries again next tick", () => {
-			for (const fail of [
+			for (const { why: reason, ...flags } of [
 				{ why: "timed out", timedOut: true, noJob: false },
 				{ why: "No job matching 'job42'", timedOut: false, noJob: true },
 			]) {
 				const io: Partial<BlockIo> = {
 					...restarted,
-					stop: () => ({ ok: false, said: null, ...fail }),
+					stop: () => buildStopFailure(reason, flags),
 				};
 				const r = idle(buildRecord(), null, {
 					agents: listed,
 					io,
 					swapHold: SWAP_HELD,
 				});
-				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${fail.why}`]);
+				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${reason}`]);
 				expect(r.out).not.toHaveProperty("stepResume");
 				expect(isHeld(r.out)).toBe(false);
 				const again = idle(r.out, null, {
@@ -1155,9 +1142,13 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		const resumeDue = (
 			launches: Launch[],
 			{
-				agents = [buildAgent("job42", "stopped")] as Agents,
-				io: over = {} as Partial<BlockIo>,
+				agents = [buildAgent("job42", "stopped")],
+				io: over = {},
 				isStopped = (): boolean => false,
+			}: {
+				agents?: Agents;
+				io?: Partial<BlockIo>;
+				isStopped?: () => boolean;
 			} = {},
 		) => {
 			const { io, calls } = fakeIo(over);
@@ -1613,13 +1604,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("keeps a session whose stop failed for the next tick, not yet due", () => {
 		const { out, calls } = queue([buildAgent("p", "blocked")], {
-			stop: () => ({
-				ok: false,
-				why: "refused",
-				said: null,
-				timedOut: false,
-				noJob: false,
-			}),
+			stop: () => buildStopFailure("refused"),
 		});
 		expect(out.launches).toEqual([]);
 		expect(out.settled).toEqual([{ hold, jobs: [] }]);
