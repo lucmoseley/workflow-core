@@ -1697,7 +1697,7 @@ function eachSegment(walk, fn) {
 		const before = calls ? apartSnapshot(walk) : null;
 		stepSegment(walk, segment, segIdx, fn);
 		if (before) {
-			const own = isSureMove(walk.parsed, segIdx, [])
+			const own = isSureAssignment({ parsed: walk.parsed, segIdx })
 				? walkMoves(walk, { ...before, ...ownSpan(segIdx) })
 				: null;
 			for (const moves of walk.bodyMoves)
