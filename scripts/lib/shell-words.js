@@ -76,9 +76,6 @@ const absolute = (p, pwd) =>
 /** @param {string} s */
 const isGlobPattern = (s) => /[*?[]/.test(s);
 
-/** @param {string} word */
-const shellExpands = (word) => word.startsWith("~") || isGlobPattern(word);
-
 /**
  * @param {string} text
  * @param {(lit: string, idx: number | null) => { text: string, stepPast: boolean }} onSpan
@@ -176,6 +173,39 @@ function hasBraceSplit(bare, open) {
 	return false;
 }
 
+/**
+ * Bash's tilde rule, assignment-shaped arguments included: https://www.gnu.org/software/bash/manual/html_node/Tilde-Expansion.html
+ * @param {string} bare
+ * @param {number[]} empties
+ */
+function tildeAt(bare, empties) {
+	/** @param {number} i */
+	const isExpandingTilde = (i) => {
+		if (bare.charAt(i) !== "~") return false;
+		const end = bare.slice(i).search(/[/:]/);
+		const stop = end < 0 ? bare.length : i + end;
+		return (
+			!bare.slice(i, stop).includes("\0") &&
+			!empties.some((k) => k >= i && k <= stop)
+		);
+	};
+	if (isExpandingTilde(0)) return 0;
+	const assign = /^([A-Za-z_]\w*)(\[[^\]]*\])?\+?=/.exec(bare);
+	if (assign === null) return -1;
+	const [prefix, varName = "", subscript = ""] = assign;
+	const subscriptEnd = varName.length + subscript.length;
+	const isQuotedOutsideSubscript = (/** @type {number} */ k) =>
+		k < prefix.length && (k <= varName.length || k >= subscriptEnd);
+	if (empties.some(isQuotedOutsideSubscript)) return -1;
+	for (let i = prefix.length; i < bare.length; i++)
+		if (
+			(i === prefix.length || bare.charAt(i - 1) === ":") &&
+			isExpandingTilde(i)
+		)
+			return i;
+	return -1;
+}
+
 /** @param {string} lit @param {string} recorded */
 function decodeDollarQuote(lit, recorded) {
 	const dollar =
@@ -193,6 +223,16 @@ function decodeDollarQuote(lit, recorded) {
 function literal(word, spans) {
 	const { text, known, head } = parseLiteral(word, spans);
 	return { text, known, head };
+}
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ * @returns {{ text: string, tilde: boolean } | null}
+ */
+function tildeLiteral(word, spans) {
+	const { text, known, tildeLead } = parseLiteral(word, spans);
+	return known || tildeLead ? { text, tilde: tildeLead } : null;
 }
 
 /**
@@ -284,15 +324,19 @@ function parseLiteral(word, spans) {
 		return { text: "", stepPast: true };
 	});
 	appendDecoded(rest, false);
-	const brace = braceAt(bare);
 	// tsc narrows a closure-written variable to its assigned type, blind to the closures' writes: https://github.com/microsoft/TypeScript/issues/9998
 	const exprHead = /** @type {string | null} */ (head);
-	const braceFirst =
-		brace >= 0 && (exprHead === null || brace < exprHead.length);
-	const unknownHead = braceFirst ? seen.slice(0, brace) : exprHead;
+	const tilde = tildeAt(bare, empties);
+	const brace = braceAt(bare);
+	const firstUnknown = [brace, tilde]
+		.filter((at) => at >= 0 && (exprHead === null || at < exprHead.length))
+		.sort((a, b) => a - b)[0];
+	const unknownHead =
+		firstUnknown === undefined ? exprHead : seen.slice(0, firstUnknown);
 	return {
 		text: seen,
 		known: unknownHead === null,
+		tildeLead: tilde === 0 && brace < 0 && exprHead === null,
 		head: unknownHead ?? seen,
 		glob: isGlobPattern(bare)
 			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
@@ -712,7 +756,7 @@ const runText = (run, segment) =>
  */
 function scanWrapperFlag(wrapper, [flag, next], spans) {
 	/** @param {string} w */
-	const whole = (w) => literal(w, spans).known && !shellExpands(w);
+	const whole = (w) => literal(w, spans).known && !isGlobPattern(w);
 	/** @type {WrapperOption[]} */
 	const options = [];
 	const after = next === undefined ? undefined : literal(next, spans).text;
@@ -1385,6 +1429,7 @@ module.exports = {
 	parseArithmeticCommand,
 	isGlobPattern,
 	literalGlob,
+	tildeLiteral,
 	parseGlobChars,
 	hasGlob,
 	unescapeGlob,
