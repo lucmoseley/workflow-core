@@ -1570,7 +1570,8 @@ function buildScriptSplitter(lx, spans) {
 			return [maskText(lx, line)];
 		script = tracker;
 		const head = maskText(lx, line.slice(0, opened));
-		return [`${head};(${maskText(lx, line.slice(opened + 1))}`];
+		const start = wrapperCdText(run, trackerSpans);
+		return [`${head};(${maskText(lx, start + line.slice(opened + 1))}`];
 	};
 	/** @param {string} line @returns {string[]} */
 	const maskLine = (line) => {
@@ -1598,6 +1599,18 @@ function buildScriptSplitter(lx, spans) {
 	};
 	return { mask, isSplitScriptOpen: () => script !== null };
 }
+
+/**
+ * @param {string[]} run
+ * @param {string[]} spans
+ */
+const wrapperCdText = (run, spans) =>
+	buildStrippedRun(run, spans)
+		.chdirs.map(
+			({ dir, read }) =>
+				`cd ${read ? `'${dir.replaceAll("'", `'"'"'`)}'` : asWritten(dir, spans)};`,
+		)
+		.join("");
 
 /** @param {string} span */
 function spanShown(span) {
