@@ -1031,10 +1031,11 @@ describe("set (#3856)", () => {
 
 	it("carries the newest tick's concurrency in status --json (#4062)", async () => {
 		writeControl();
+		const at = new Date().toISOString();
 		fs.writeFileSync(
 			path.join(dir, "concurrency.jsonl"),
 			`${JSON.stringify({
-				at: new Date().toISOString(),
+				at,
 				live: 9,
 				ceiling: 9,
 				working: 6,
@@ -1050,6 +1051,7 @@ describe("set (#3856)", () => {
 			working: 6,
 			printRuns: 2,
 			waiting: [],
+			listingReadAt: Date.parse(at),
 		});
 	});
 
