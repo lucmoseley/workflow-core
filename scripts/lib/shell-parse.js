@@ -2727,15 +2727,18 @@ function holdsCommands(segments, at) {
  * @param {boolean} extglobOn
  */
 function isFunctionParens(segments, from, to, extglobOn) {
-	if (to !== from + 2) return false;
-	const { kind, name } = functionParens(segments, to);
-	return isFunctionDefinition(kind, extglobOn) && FUNCTION_NAME.test(name);
+	return (
+		to === from + 2 &&
+		isFunctionDefinition(functionParens(segments, to).kind, extglobOn) &&
+		functionParensName(segments, to) !== ""
+	);
 }
 
 /** @param {string[]} segments @param {number} close */
 function functionParensName(segments, close) {
 	const { kind, name } = functionParens(segments, close);
-	return kind !== "none" && FUNCTION_NAME.test(name) ? name : "";
+	const defines = EXTGLOB_STATES.some((on) => isFunctionDefinition(kind, on));
+	return defines && FUNCTION_NAME.test(name) ? name : "";
 }
 
 /** @param {FunctionParens} kind @param {boolean} extglobOn */
@@ -2854,8 +2857,11 @@ function commandStarts(parsed, extglobOn) {
  * @returns {Compound[] | null}
  */
 function compoundSpans(parsed, extglobOn) {
-	const byReading = compoundMemo.get(parsed) ?? new Map();
-	compoundMemo.set(parsed, byReading);
+	let byReading = compoundMemo.get(parsed);
+	if (!byReading) {
+		byReading = new Map();
+		compoundMemo.set(parsed, byReading);
+	}
 	const known = byReading.get(extglobOn);
 	if (known !== undefined) return known;
 	const starts = commandStarts(parsed, extglobOn);
