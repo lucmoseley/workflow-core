@@ -4176,8 +4176,12 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
 			command.texts[command.at],
 		) ||
+		(parsed.expandingBodies.get(i) ?? []).some((body) =>
+			evaluatesValue(body, undefined),
+		) ||
 		runsUnshownCode(command.texts, command.at) ||
 		mayWriteHiddenName(command) ||
+		testsHiddenName(command) ||
 		evaluatesOnAssign(command)
 	);
 }
@@ -4199,7 +4203,7 @@ const VALUE_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
 	/@P\}/,
 	/\$\{\w+\[[^\]A-Za-z_$]*[A-Za-z_$]/,
-	/\$\{\w+:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
+	/\$\{[\w@*]+:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
 	/\$\{\w+\[[@*]\]:(?![-=+?])[^}A-Za-z_$]*[A-Za-z_$]/,
 	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
 	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
@@ -4212,6 +4216,8 @@ const ARITHMETIC_OPENERS = [
 
 const TEST_HEADS = new Set(["[[", "[", "test"]);
 
+const CONDITIONAL_HEAD = "[[";
+
 const ARITHMETIC_OPERATORS = new Set([
 	"-eq",
 	"-ne",
@@ -4221,24 +4227,22 @@ const ARITHMETIC_OPERATORS = new Set([
 	"-ge",
 ]);
 
-const INERT_OPERAND = /^(?:\d+|"?\$(?:[#?$!0-9]|\{[#?$!0-9]\})"?)$/;
-
-const PLAIN_NAME = /^"?[A-Za-z_]\w*"?$/;
+const INERT_OPERAND =
+	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
 
 /** @param {string} text @param {string | null | undefined} head */
 function evaluatesValue(text, head) {
 	if (VALUE_EVALUATIONS.some((re) => re.test(text))) return true;
 	if (ARITHMETIC_OPENERS.some((opener) => arithmeticHoldsName(text, opener)))
 		return true;
-	if (!TEST_HEADS.has(head ?? "") && !text.includes("]]")) return false;
+	if (head !== CONDITIONAL_HEAD && !text.includes("]]")) return false;
 	const words = text.trim().split(/\s+/);
 	return words.some(
 		(word, k) =>
-			(ARITHMETIC_OPERATORS.has(word) &&
-				[words[k - 1], words[k + 1]].some(
-					(operand) => !INERT_OPERAND.test(operand ?? ""),
-				)) ||
-			(word === "-v" && !PLAIN_NAME.test(words[k + 1] ?? "")),
+			ARITHMETIC_OPERATORS.has(word) &&
+			[words[k - 1], words[k + 1]].some(
+				(operand) => !INERT_OPERAND.test(operand ?? ""),
+			),
 	);
 }
 
@@ -4266,6 +4270,12 @@ function namedBeforeClose(text, from, { nest, close }) {
 		else if (/[A-Za-z_$]/.test(c)) return true;
 	}
 	return false;
+}
+
+/** @param {ReadCommand} command */
+function testsHiddenName({ texts, at }) {
+	if (!TEST_HEADS.has(texts[at] ?? "")) return false;
+	return texts.some((text, k) => text === "-v" && isHiddenName(texts[k + 1]));
 }
 
 /** @param {string | null | undefined} name */

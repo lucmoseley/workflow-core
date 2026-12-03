@@ -2101,6 +2101,12 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; grep -v foo y; x",
 		"f() { cd /o; }; unset x; x",
 		"f() { cd /o; }; [[ $? -ne 0 ]]; x",
+		'f() { cd /o; }; [ "$n" -gt 0 ]; x',
+		'f() { cd /o; }; test "$n" -eq 1; x',
+		`f() { cd /o; }; [[ ${braced("#a[@]")} -eq 0 ]]; x`,
+		`f() { cd /o; }; [[ ${braced("#s")} -gt 3 ]]; x`,
+		"f() { cd /o; }; printf -v 'a[0]' 1; x",
+		"f() { cd /o; }; [[ -v 'a[0]' ]]; x",
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
 		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
@@ -2158,6 +2164,10 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; declare 'a[x]=1'; x",
 		"f() { cd /o; }; printf -v 'a[x]' 1; x",
 		"f() { cd /o; }; read -r 'a[x]'; x",
+		"f() { cd /o; }; [[ $1 -gt 0 ]]; x",
+		`f() { cd /o; }; echo "${braced("@:v")}"; x`,
+		"f() { cd /o; }; cat <<EOF\n$((v))\nEOF\nx",
+		'f() { cd /o; }; [[ -v "$n" ]]; x',
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {
