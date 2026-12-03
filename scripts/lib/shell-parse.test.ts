@@ -6991,6 +6991,14 @@ describe("a quoted backtick substitution (#6521)", () => {
 			'x="$(echo\ngit a `git push` d)"; git s',
 		],
 		[
+			'git commit -m "`echo\ngit a \\"; git push; \\"`"',
+			'git commit -m "$(echo\ngit a "; git push; ")"',
+		],
+		[
+			"git commit -m \"`echo\ngit a '\\`b\\`'`\"",
+			"git commit -m \"$(echo\ngit a '`b`')\"",
+		],
+		[
 			'git commit -m "`echo\ngit a \\`git push\\` d`"',
 			'git commit -m "$(echo\ngit a `git push` d)"',
 		],
