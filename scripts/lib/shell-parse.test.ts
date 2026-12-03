@@ -1879,6 +1879,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
 		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
 		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],
+		["bash -c 'case a in a) { cd /tmp; } & ;; esac; gh y'", "/start"],
 	])(
 		"moves a -c string's directory only inside a compound that runs apart, %s (#6456)",
 		(command, dir) => {
