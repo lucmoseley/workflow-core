@@ -82,7 +82,7 @@ export class BodyWords {
 	}
 
 	isEsacBeforeRedirect(c: string, next: string): boolean {
-		return isRedirectStart(c, next) && this.bare && this.word === "esac";
+		return this.word === "esac" && this.bare && isRedirectStart(c, next);
 	}
 
 	isRedirect(c: string, next: string): boolean {

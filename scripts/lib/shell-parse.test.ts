@@ -543,6 +543,8 @@ describe("walkCommands", () => {
 	it.each([
 		"case a in a) x;; esac>f; git push",
 		"case a in a) x;; esac&>f; git push",
+		"case a in a) x;; esac<f; git push",
+		"case a in a) x;; esac>&2; git push",
 	])(
 		"reads an esac with a redirect glued on as esac: %s (#6406)",
 		(command) => {
