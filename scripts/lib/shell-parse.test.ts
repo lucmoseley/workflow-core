@@ -6954,6 +6954,35 @@ describe("a quoted backtick substitution (#6521)", () => {
 		},
 	);
 
+	it.each([
+		'echo `echo git a \\"; git push; \\"`; git s',
+		`echo \${x:-\`echo git a \\"; git push; \\"\`}; git s`,
+		`echo "\${x:-\`echo git a \\"; git push; \\"\`}"; git s`,
+		`echo \${x:-\`echo\ngit a \\"; git push; \\"\`}; git s`,
+		`echo "\${x:-\`echo\ngit a \\"; git push; \\"\`}"; git s`,
+	])(
+		'keeps \\" in backticks not directly in double quotes, walking the run it ends in %j (#6521)',
+		(command) => {
+			expect(parseCommand(command).segments).toContain(" git push");
+		},
+	);
+
+	it("reads a backtick span in a quoted parameter expansion as that expansion's, joining its lines (#6521)", () => {
+		expect(
+			parseCommand(`echo "\${x:-\`echo\ngit a \\"; git push; \\"\`}"; git s`)
+				.segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			"echo",
+			'git a \\"',
+			" git push",
+			' \\"',
+			`${SCOPE_MARK})`,
+			`echo ${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
 	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
 		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
 			`${SCOPE_MARK}(`,
