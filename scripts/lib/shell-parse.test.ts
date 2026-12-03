@@ -3041,6 +3041,74 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 });
 
+describe("an unquoted heredoc body's substitutions (#6458)", () => {
+	const heads = (command: string) => walkMap(command, (c) => c.words.join(" "));
+
+	it.each([
+		["$(…)", "cat <<EOF\n$(git push)\nEOF"],
+		["a backtick", "cat <<EOF\n`git push`\nEOF"],
+		["a tab-stripped body", "cat <<-EOF\n\t$(git push)\n\tEOF"],
+		["an unterminated body", "cat <<EOF\n$(git push)"],
+	])("walks %s ahead of the command that reads it", (_label, command) => {
+		expect(heads(command)).toEqual(["git push", "cat"]);
+	});
+
+	it("walks them inside an assignment's $(…)", () => {
+		expect(heads("x=$(cat <<EOF\n$(git push)\nEOF\n)")).toEqual([
+			"git push",
+			"cat",
+		]);
+	});
+
+	it("walks them before the rest of the opener's line", () => {
+		expect(
+			heads("cat <<EOF && git status\na $(git push) b\nEOF\necho hi"),
+		).toEqual(["git push", "cat", "git status", "echo hi"]);
+	});
+
+	it.each([
+		["single-quoted", "cat <<'EOF'"],
+		["partly quoted", 'cat <<E"O"F'],
+		["escaped", "cat <<\\EOF"],
+	])("leaves a %s delimiter's body as data", (_label, opener) => {
+		expect(heads(`${opener}\n$(git push)\nEOF\ngit status`)).toEqual([
+			"cat",
+			"git status",
+		]);
+	});
+
+	it("ends a body at a delimiter that is no bare name", () => {
+		expect(heads("cat <<END-X\nhi\nEND-X\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("opens no heredoc from a << inside $[…] arithmetic", () => {
+		expect(heads("echo $[1<<2]\ngit push")).toContain("git push");
+	});
+
+	it("leaves an escaped $( in the body as data", () => {
+		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
+	});
+
+	it("reads each opener's body in turn, expanding only the unquoted one", () => {
+		expect(
+			heads("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
+		).toEqual(["git a", "cat", "git status"]);
+	});
+
+	it("places the opener's own segment past the lifted body", () => {
+		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF");
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			null,
+			null,
+			null,
+			[0, 9],
+		]);
+	});
+});
+
 const BROKEN = `${DIR}/broken-repo`;
 
 const treeClass: GitWalkPorts["treeClass"] = fakeTreeClassifier({
