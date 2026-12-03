@@ -1367,7 +1367,7 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		expect(reason).toContain("#14 (child 14)");
 		expect(reason).not.toContain("#13");
 		expect(reason).toContain("takes:children");
-		expect(reason).toContain("retire-stale-containers.js");
+		expect(reason).toContain("resolve-ticket.js");
 	});
 
 	it("refuses a not-planned close the same way", () => {

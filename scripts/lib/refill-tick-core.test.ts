@@ -64,6 +64,7 @@ const ACTS = {
 	levelMain: true,
 	startWarmPass: true,
 	startReapPass: true,
+	retireContainers: true,
 	runMachineChild: true,
 	tendHolds: true,
 	recordListedOverflowSessions: true,
@@ -161,6 +162,7 @@ function fakeIo(
 		levelMain: recorded("levelMain", () => undefined),
 		startWarmPass: recorded("startWarmPass", () => undefined),
 		startReapPass: recorded("startReapPass", () => undefined),
+		retireContainers: recorded("retireContainers", () => undefined),
 		runMachineChild: recorded("runMachineChild", () => undefined),
 		tendHolds: recorded("tendHolds", () => []),
 		readListing: recorded("readListing", () => ({ agents: [], why: null })),
@@ -1581,6 +1583,7 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 				levelMain: (root) => acts.push(`level ${root}`),
 				startWarmPass: (root) => acts.push(`warm ${root}`),
 				startReapPass: (root) => acts.push(`reap ${root}`),
+				retireContainers: (root) => acts.push(`containers ${root}`),
 				runMachineChild: (script) => acts.push(`run ${script}`),
 				tendHolds: (roots) => {
 					holdRoots.push(roots);
@@ -1594,11 +1597,53 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 			`level ${WFC}`,
 			`warm ${WFC}`,
 			`reap ${WFC}`,
+			`containers ${WFC}`,
 			"run file-memory-kill-tickets.js",
 			"run file-process-runaway-tickets.js",
 			"run repair-sweep-slot.js",
 		]);
 		expect(holdRoots).toEqual([[WFC, gone]]);
+	});
+
+	it("retags a served root's childless container before the frontier read, so the same tick launches it (#6537)", async () => {
+		const launched: number[][] = [];
+		const tickWith = async (retire: boolean) => {
+			let takes = "children";
+			const { io } = fakeIo(stateOf(), {
+				retireContainers: (root) => {
+					if (retire && root === WFC) takes = "triage";
+				},
+				readFrontier: async () => ({
+					frontier: [buildRow(WFC, 514, takes)],
+					retroBundles: [],
+					failed: [],
+					bumpsUnread: [],
+					held: [],
+					goal: null,
+				}),
+				launchBatch: (batch) => {
+					launched.push(batch.flatMap((l) => l.issues));
+					return { launched: [], refused: [] };
+				},
+			});
+			return (await tickOf(io)).decision;
+		};
+		const kept = await tickWith(false);
+		expect(launched).toEqual([]);
+		expect("skipped" in kept && kept.skipped.map((k) => k.number)).toEqual([
+			514,
+		]);
+		await tickWith(true);
+		expect(launched).toEqual([[514]]);
+	});
+
+	it("sweeps no root a dry run reads", async () => {
+		const swept: string[] = [];
+		const { io } = fakeIo(stateOf(), {
+			retireContainers: (root) => swept.push(root),
+		});
+		await tickOf(io, buildControl(), true);
+		expect(swept).toEqual([]);
 	});
 
 	it("warms a refused launch's root that no landing root covers, once, so its next launch meets a store (#5908)", async () => {

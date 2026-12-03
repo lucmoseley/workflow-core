@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // #5865
 const { runCheck } = require("./lib/check");
-const { scriptPath } = require("./lib/script-path.js");
 const {
 	recordRun,
 	JOB_RETIRE_STALE_CONTAINERS,
@@ -14,12 +13,15 @@ const {
 	parseGhFailureReason,
 	raiseGhFailure,
 } = require("./lib/gh");
+const { localParentOf, readSubIssues } = require("./lib/issue-tree");
 const {
-	isOpenChild,
-	localParentOf,
-	readSubIssues,
-} = require("./lib/issue-tree");
-
+	CONTAINER,
+	TRIAGE,
+	buildRetagArgs,
+	buildSpecReviewReason,
+	buildTriageReason,
+	hasOpenChild,
+} = require("./lib/container-retag.mts");
 const { takesLabel } = require("./lib/takes-label");
 const {
 	asObject,
@@ -28,15 +30,8 @@ const {
 	stringOrUndefined,
 } = require("./lib/json-shape.mts");
 
-const CONTAINER = takesLabel("children");
-const TRIAGE = takesLabel("triage");
 const TO_TICKETS = takesLabel("to-tickets");
 const MAP = "wayfinder:map";
-const SPEC = "kind:spec";
-
-/** @param {number} n */
-const buildSpecReviewReason = (n) =>
-	`its every ticket has closed, so /triage reviews its combined commits first (node ${scriptPath("spec-commits.js")} ${n}, adding --since <sha> where an earlier triage comment carries a **Reviewed through:** line), then decides whether it is discharged.`;
 
 /**
  * @typedef {{
@@ -113,9 +108,7 @@ function runBody(ctx) {
 			iss,
 			CONTAINER,
 			TRIAGE,
-			namesOf(iss).includes(SPEC)
-				? buildSpecReviewReason(iss.number)
-				: "its last child has closed, so /triage decides whether it is discharged.",
+			buildTriageReason(iss.number, namesOf(iss).map(String)),
 		);
 
 	const toTickets = open.filter(isToTicketsCandidate);
@@ -193,7 +186,7 @@ function findStale(open, openChildren, warnUnreadable) {
 			warnUnreadable(iss, e, CONTAINER);
 			continue;
 		}
-		if (!kids.some(isOpenChild)) stale.push(iss);
+		if (!hasOpenChild(kids)) stale.push(iss);
 	}
 	return stale;
 }
@@ -226,15 +219,7 @@ function makeRetag(ctx, dryRun, retagged, would) {
  */
 function applyRetag(ctx, iss, { from, to, why }) {
 	try {
-		gh([
-			"issue",
-			"edit",
-			String(iss.number),
-			"--add-label",
-			to,
-			"--remove-label",
-			from,
-		]);
+		gh(buildRetagArgs(iss.number, from, to));
 		return true;
 	} catch {
 		if (settledElsewhere(iss.number, from, to)) return true;
@@ -291,7 +276,7 @@ function retagToTickets(toTickets, retag, warnUnreadable, retagged) {
 			continue;
 		}
 		if (kids.length === 0) continue;
-		const anyOpen = kids.some(isOpenChild);
+		const anyOpen = hasOpenChild(kids);
 		retag(
 			iss,
 			TO_TICKETS,

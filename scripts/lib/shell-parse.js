@@ -486,15 +486,21 @@ function commandWords(
 	};
 }
 
-/** @param {string[]} words @param {number} start @param {SegmentPlace} place */
-function skipReserved(words, start, place) {
+/**
+ * @param {string[]} words @param {number} start @param {SegmentPlace} place
+ * @param {{ opens: string[], coprocs: Set<number> }} marks
+ */
+function skipReserved(words, start, place, { opens, coprocs }) {
 	let wi = start;
 	for (
 		let n = reservedWidth(words, wi, place);
 		n > 0;
 		n = reservedWidth(words, wi, place)
-	)
+	) {
+		if (words[wi] === "coproc") coprocs.add(opens.length);
+		opens.push(...words.slice(wi, wi + n).filter((w) => OPENERS.has(w)));
 		wi += n;
+	}
 	return wi;
 }
 
@@ -3328,6 +3334,7 @@ function apartSpansUnder(parsed, extglobOn) {
 			});
 	}
 	found.push(...backgroundedLists(parsed, extglobOn));
+	found.push(...coprocesses(parsed, compounds, extglobOn));
 	/** @type {Map<string, ApartSpan>} */
 	const byKey = new Map();
 	for (const span of found) {
@@ -3352,6 +3359,26 @@ const simpleCommands = (parsed, compounds, extglobOn) =>
 		const { head, end } = chainAt(parsed, i);
 		return head === i ? [[i, end]] : [];
 	});
+
+/**
+ * #6535
+ * @param {Parsed} parsed
+ * @param {Compound[]} compounds
+ * @param {boolean} extglobOn
+ * @returns {ApartSpan[]}
+ */
+function coprocesses(parsed, compounds, extglobOn) {
+	const starts = commandStarts(parsed, extglobOn);
+	/** @type {[number, number][]} */
+	const commands = parsed.segments.flatMap((segment, i) => {
+		if (!starts[i] || !compoundWords(segment).coprocCommand) return [];
+		const { head, end } = chainAt(parsed, i);
+		return head === i ? [[i, end]] : [];
+	});
+	return [...compounds.filter(([, , , , coproc]) => coproc), ...commands].map(
+		([from, end]) => ({ from, end, last: false, body: false }),
+	);
+}
 
 /**
  * @param {Parsed} parsed
@@ -3665,7 +3692,7 @@ function reemit(text, edits) {
 /** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
-/** @typedef {[from: number, to: number, opener: string, body: boolean]} Compound */
+/** @typedef {[from: number, to: number, opener: string, body: boolean, coproc: boolean]} Compound */
 
 const CLOSERS = new Map([
 	["}", ["{"]],
@@ -3931,11 +3958,11 @@ function commandHead(words, place) {
 	const loopBraces = new Set();
 	/** @type {KeywordHead[]} */
 	const definitions = [];
+	/** @type {Set<number>} */
+	const coprocs = new Set();
 	let keywordStripped = false;
 	while (true) {
-		const end = skipReserved(words, at, place);
-		opens.push(...words.slice(at, end).filter((w) => OPENERS.has(w)));
-		at = end;
+		at = skipReserved(words, at, place, { opens, coprocs });
 		const loop = loopHeaderOpens(words, at);
 		if (loop) {
 			opens.push(loop.opener);
@@ -3960,6 +3987,7 @@ function commandHead(words, place) {
 		closes,
 		opens,
 		loopBraces,
+		coprocs,
 		bracedFirst: words[0] === "{",
 		definitions,
 		keywordStripped,
@@ -3981,13 +4009,30 @@ function awaitedNext(head, pendingBody) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, loopBraces, bracedFirst, definitions, words } =
-		segmentHead(segment);
+	const {
+		closes,
+		opens,
+		loopBraces,
+		coprocs,
+		bracedFirst,
+		definitions,
+		words,
+	} = segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
 	const bodies = new Set(definitions.map((d) => d.opensBefore));
 	const awaits = awaitedNext(head, bodies.has(opens.length));
-	return { closes, opens, loopBraces, bodies, bracedFirst, awaits, words };
+	return {
+		closes,
+		opens,
+		loopBraces,
+		bodies,
+		coprocs,
+		coprocCommand: coprocs.has(opens.length),
+		bracedFirst,
+		awaits,
+		words,
+	};
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -4745,7 +4790,7 @@ function compoundSpans(parsed, extglobOn) {
 	return groups;
 }
 
-/** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined, body: boolean }} CompoundOpen */
+/** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined, body: boolean, coproc: boolean }} CompoundOpen */
 
 /** @typedef {"none" | "loop" | "body"} BodyAwaited */
 
@@ -4764,12 +4809,12 @@ function pairCompounds(parsed, starts) {
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
-		const { closes, opens, loopBraces, bodies, bracedFirst, awaits } =
+		const { closes, opens, loopBraces, bodies, coprocs, bracedFirst, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
 		if (bracedFirst) markAwaited(awaitedByDepth.at(-1), { loopBraces, bodies });
-		openCompounds(open, i, opens, { loopBraces, bodies });
+		openCompounds(open, i, opens, { loopBraces, bodies, coprocs });
 		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
 	return open.length > 0 ? null : groups;
@@ -4793,15 +4838,16 @@ function stepAwaitedDepth(awaitedByDepth, segment) {
 
 /**
  * @param {CompoundOpen[]} open @param {number} at @param {string[]} opens
- * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
+ * @param {{ loopBraces: Set<number>, bodies: Set<number>, coprocs: Set<number> }} marks
  */
-function openCompounds(open, at, opens, { loopBraces, bodies }) {
+function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
 	for (const [n, opener] of opens.entries())
 		open.push({
 			at,
 			opener,
 			loop: loopBraces.has(n) ? open.at(-1) : undefined,
 			body: bodies.has(n),
+			coproc: coprocs.has(n),
 		});
 }
 
@@ -4812,10 +4858,10 @@ function openCompounds(open, at, opens, { loopBraces, bodies }) {
 function closeCompound(open, groups, closer, at) {
 	const top = open.pop();
 	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
-	groups.push([top.at, at, top.opener, top.body]);
+	groups.push([top.at, at, top.opener, top.body, top.coproc]);
 	if (top.loop) {
 		open.pop();
-		groups.push([top.loop.at, at, top.loop.opener, false]);
+		groups.push([top.loop.at, at, top.loop.opener, false, top.loop.coproc]);
 	}
 	return true;
 }
