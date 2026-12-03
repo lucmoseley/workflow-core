@@ -981,7 +981,7 @@ it("lands with --review: merges the named main sha, not origin/main past it, re-
 	expect(isFresh(dir)).toBe(true);
 });
 
-it("refuses a --review land naming no guard, a guard without --review, a sha off main, or one HEAD holds", () => {
+it("refuses a --review land naming no guard, a guard without --review, a sha off main, no commit at all, or one HEAD holds", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	const mine = commitIn(dir, { "mine.txt": "m" }, "mine");
@@ -990,6 +990,8 @@ it("refuses a --review land naming no guard, a guard without --review, a sha off
 	const bare = run(dir, "land", "--review", held);
 	const unflagged = run(dir, "land", GUARD);
 	const off = run(dir, "land", "--review", mine, GUARD);
+	const tree = git(dir, "rev-parse", "HEAD^{tree}");
+	const notCommit = run(dir, "land", "--review", tree, GUARD);
 	const holds = run(dir, "land", "--review", held, GUARD);
 
 	for (const r of [bare, unflagged]) {
@@ -1001,10 +1003,13 @@ it("refuses a --review land naming no guard, a guard without --review, a sha off
 	expect(off.stderr).toContain(
 		`--review names ${mine}, which is no commit of origin/main`,
 	);
+	expect(notCommit.stderr).toContain(
+		`--review names ${tree}, which is no commit of origin/main`,
+	);
 	expect(holds.stderr).toContain(
 		`HEAD holds ${held.slice(0, 9)} already, so no merge of it is left to re-anchor in`,
 	);
-	for (const r of [off, holds]) expect(r.status).toBe(1);
+	for (const r of [off, notCommit, holds]) expect(r.status).toBe(1);
 	expect(queueTip()).toBe("");
 });
 
