@@ -4353,11 +4353,14 @@ function segmentReach(parsed, segment, i, names) {
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
+/** @param {string} text */
+const maskEscapes = (text) => text.replace(/\\[\\$]/g, "\0");
+
 /** @param {Parsed} parsed @param {string} segment @param {number} i */
 const hasFunsub = (parsed, segment, i) =>
 	FUNSUB_OPEN.test(segment) ||
 	(parsed.expandingBodies.get(i) ?? []).some((text) =>
-		FUNSUB_OPEN.test(text),
+		FUNSUB_OPEN.test(maskEscapes(text)),
 	) ||
 	spanIndices([segment], [false], 0).some((idx) => {
 		const span = parsed.spans[idx];
@@ -4515,7 +4518,7 @@ const INERT_OPERAND =
 
 /** @param {string} text */
 function expansionEvaluates(text) {
-	const unescaped = text.replace(/\\[\\$]/g, "");
+	const unescaped = maskEscapes(text);
 	return (
 		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
 		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))
