@@ -21,7 +21,7 @@ const { malformedAnswerError } = require("./outcome-error");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
- *   body: string, parentPath: string|null, isPullRequest: boolean,
+ *   repo: string, body: string, parentPath: string|null, isPullRequest: boolean,
  *   createdAt: string}} Issue
  */
 
@@ -137,6 +137,7 @@ function readIssueAt(apiPath, run) {
 		number,
 		title: typeof title === "string" ? title : "",
 		state,
+		repo: /^repos\/(.+)\/issues\/\d+$/.exec(apiPath)?.[1] ?? "",
 		labels: labelNames(raw.labels),
 		body: typeof body === "string" ? body : "",
 		parentPath:

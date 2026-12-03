@@ -66,6 +66,12 @@ if (a[0] === "api") {
 	if (a[1] === "repos/acme/widgets/issues/534") say(issue());
 	if (a[1] === "repos/acme/widgets/issues/534/sub_issues")
 		say([JSON.parse(optional("subs.json") ?? "[]")]);
+	if (a[1] === "repos/acme/widgets/issues/528/sub_issues") {
+		if (fs.existsSync(f("parent-subs-fail"))) no("HTTP 502: Bad Gateway");
+		const closed = issue().state === "closed" && !fs.existsSync(f("parent-subs-stale"));
+		say([JSON.parse(optional("parent-subs.json") ?? "[]").map((k) =>
+			k.number === 534 && closed ? { ...k, state: "closed" } : k)]);
+	}
 	if (a[1] === "repos/acme/widgets/issues/534/comments") {
 		if (fs.existsSync(f("comments-fail"))) no("HTTP 502: Bad Gateway");
 		say([comments()]);
@@ -84,6 +90,14 @@ if (a[0] === "issue" && a[1] === "close") {
 	say("");
 }
 if (a[0] === "issue" && a[1] === "view" && a[2] === "528") say({ body: fs.readFileSync(f("map.md"), "utf8") });
+if (a[0] === "issue" && a[1] === "edit" && a[2] === "528" && a.includes("--add-label")) {
+	const p = JSON.parse(fs.readFileSync(f("parent.json"), "utf8"));
+	const drop = a[a.indexOf("--remove-label") + 1];
+	const add = a[a.indexOf("--add-label") + 1];
+	p.labels = [...p.labels.filter((l) => l.name !== drop), { name: add }];
+	fs.writeFileSync(f("parent.json"), JSON.stringify(p));
+	say("");
+}
 if (a[0] === "issue" && a[1] === "edit" && a[2] === "528") {
 	if (fs.existsSync(f("edit-fails"))) no("HTTP 502: Bad Gateway");
 	fs.writeFileSync(f("map.md"), fs.readFileSync(path.resolve(cwd, a[a.indexOf("--body-file") + 1]), "utf8"));
@@ -212,6 +226,9 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 			expect(r.stderr).toContain("acme/other#9 (child 9)");
 			expect(r.stderr).not.toContain("#535");
 			expect(r.stderr).toContain("takes:children");
+			expect(r.stderr).toContain(
+				"closing its last child through resolve-ticket.js moves it to takes:triage; a close elsewhere waits for the refill loop's next container sweep",
+			);
 			untouched();
 		},
 	);
@@ -222,6 +239,75 @@ describe("the open sub-issues it refuses to strand (#3637)", () => {
 		const r = run(DECISION);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(read("issue.json")).state).toBe("closed");
+	});
+});
+
+describe("the takes:children parent its close leaves childless (#6537)", () => {
+	const buildKid = (number: number, kidState: string) => ({
+		number,
+		state: kidState,
+		title: `child ${number}`,
+		html_url: `https://github.com/acme/widgets/issues/${number}`,
+	});
+	const readParentLabels = () =>
+		(JSON.parse(read("parent.json")).labels as { name: string }[]).map(
+			(l) => l.name,
+		);
+
+	it.each([
+		[["takes:children"], "its last child has closed, so /triage decides"],
+		[["takes:children", "kind:spec"], "spec-commits.js 528"],
+	])(
+		"retags a %j parent takes:triage in the same call, printing why",
+		(labels, why) => {
+			setUp({ parentLabels: labels });
+			put("parent-subs.json", [buildKid(533, "closed"), buildKid(534, "open")]);
+			const r = run([]);
+			expect(r.status).toBe(0);
+			expect(readParentLabels()).toEqual([
+				...labels.filter((l) => l !== "takes:children"),
+				"takes:triage",
+			]);
+			expect(r.stdout).toContain("parent #528: takes:children → takes:triage");
+			expect(r.stdout).toContain(why);
+		},
+	);
+
+	it("takes the child it just closed as closed where the sub-issue read still lists it open", () => {
+		setUp({ parentLabels: ["takes:children"] });
+		put("parent-subs.json", [buildKid(534, "open")]);
+		put("parent-subs-stale", "");
+		expect(run([]).status).toBe(0);
+		expect(readParentLabels()).toEqual(["takes:triage"]);
+	});
+
+	it("leaves a parent that still has another open child", () => {
+		setUp({ parentLabels: ["takes:children"] });
+		put("parent-subs.json", [buildKid(533, "open"), buildKid(534, "open")]);
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(readParentLabels()).toEqual(["takes:children"]);
+		expect(readWrites().filter((c) => c.startsWith("issue edit"))).toEqual([]);
+	});
+
+	it("leaves a parent that is no container", () => {
+		setUp({ parentLabels: ["takes:triage"] });
+		put("parent-subs.json", [buildKid(534, "open")]);
+		expect(run([]).status).toBe(0);
+		expect(readCalls().some((c) => c.includes("528/sub_issues"))).toBe(false);
+	});
+
+	it("exits 1 after the close where the parent's children cannot be read, printing the retag to run", () => {
+		setUp({ parentLabels: ["takes:children"] });
+		put("parent-subs-fail", "");
+		const r = run([]);
+		expect(r.status).toBe(1);
+		expect(JSON.parse(read("issue.json")).state).toBe("closed");
+		expect(readParentLabels()).toEqual(["takes:children"]);
+		expect(r.stderr).toContain(
+			"gh issue edit 528 --repo acme/widgets --add-label takes:triage --remove-label takes:children",
+		);
+		expect(claimed()).toBe(false);
 	});
 });
 

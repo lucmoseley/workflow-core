@@ -12,6 +12,13 @@ const { ticketedRefusal } = require("./lib/ticketed-tags.js");
 const { openChildrenRefusal } = require("./lib/open-children.js");
 const { isOpenChild, readSubIssues } = require("./lib/issue-tree.js");
 const {
+	CONTAINER,
+	TRIAGE,
+	buildRetagArgs,
+	buildTriageReason,
+	hasOpenChild,
+} = require("./lib/container-retag.mts");
+const {
 	censusRefusal,
 	readExpiredRows,
 	hasCensusLine,
@@ -351,19 +358,26 @@ function checkOutstandingOrFail(comment, repo, n) {
 /**
  * @param {Issue} issue
  * @param {number} n
- * @param {string | undefined} decision
  * @returns {Issue | null}
  */
-function readMapOrFail(issue, n, decision) {
-	let parent;
+function readParentOrFail(issue, n) {
 	try {
-		parent = readParent(issue);
+		return readParent(issue);
 	} catch (e) {
-		io.fail(
+		return io.fail(
 			`could not read #${n}'s parent (${issue.parentPath}) (${parseErrLine(e)}). Nothing written.`,
 			1,
 		);
 	}
+}
+
+/**
+ * @param {Issue | null} parent
+ * @param {number} n
+ * @param {string | undefined} decision
+ * @returns {Issue | null}
+ */
+function checkMapOrFail(parent, n, decision) {
 	const map = parent?.labels.includes("wayfinder:map") ? parent : null;
 	if (!map) return map;
 	if (!decision)
@@ -457,6 +471,32 @@ function closeOrFail(repo, n, reason) {
 	io.out(`#${n}: closed as ${reason}.\n`);
 }
 
+/**
+ * @param {Issue} issue
+ * @param {Issue | null} parent
+ * @param {string} repo
+ * @returns {0 | 1}
+ */
+function retireParentContainer(issue, parent, repo) {
+	if (!parent?.labels.includes(CONTAINER) || !parent.repo) return 0;
+	const retag = buildRetagArgs(parent.number, CONTAINER, TRIAGE, parent.repo);
+	try {
+		const kids = readSubIssues(parent.number, parent.repo);
+		if (hasOpenChild(kids, `https://github.com/${repo}/issues/${issue.number}`))
+			return 0;
+		gh(retag);
+	} catch (e) {
+		io.warn(
+			`parent #${parent.number} may have no open child left, but it stays ${CONTAINER} (${parseErrLine(e)}). Once none is open: gh ${retag.join(" ")}`,
+		);
+		return 1;
+	}
+	io.out(
+		`parent #${parent.number}: ${CONTAINER} → ${TRIAGE} — ${buildTriageReason(parent.number, parent.labels)}\n`,
+	);
+	return 0;
+}
+
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
@@ -486,7 +526,8 @@ function main() {
 		checkOutstandingOrFail(comment, repo, n);
 
 	const decision = a.decision?.trim();
-	const map = readMapOrFail(issue, n, decision);
+	const parent = readParentOrFail(issue, n);
+	const map = checkMapOrFail(parent, n, decision);
 
 	if (issue.state === "closed") {
 		io.out(`#${n} is already closed — comment and close skipped.\n`);
@@ -496,7 +537,8 @@ function main() {
 		recordOwnAct("close", repo, n);
 	}
 
-	let code = releaseOwnClaim(io, n);
+	let code = retireParentContainer(issue, parent, repo);
+	if (releaseOwnClaim(io, n) !== 0) code = 1;
 	if (releaseCleanFileClaims(io) !== 0) code = 1;
 
 	if (map) {
