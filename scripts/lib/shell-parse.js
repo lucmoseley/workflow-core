@@ -2255,7 +2255,7 @@ function stepScript(state, cw, where) {
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
 	if (movesCwd([head, ...rest]))
-		return definesAt(where.parsed, where.segIdx)
+		return hasDefinitionAt(where.parsed, where.segIdx)
 			? state
 			: cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
@@ -3492,7 +3492,7 @@ function segmentDefinitions(parsed) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function definesAt(parsed, segIdx) {
+function hasDefinitionAt(parsed, segIdx) {
 	const definitions = segmentDefinitions(parsed)[segIdx];
 	if (definitions === undefined)
 		throw new Error(`no segment ${segIdx} to read definitions from`);
@@ -3598,7 +3598,7 @@ const topLevelNames = (defs) =>
 function firstPossibleRun(parsed, inBody, topNames) {
 	const at = parsed.segments.findIndex(
 		(segment, i) =>
-			!definesAt(parsed, i) &&
+			!hasDefinitionAt(parsed, i) &&
 			!inBody[i] &&
 			isPossibleRunSegment(parsed, segment, i, topNames),
 	);
@@ -4204,7 +4204,7 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (definesAt(walk.parsed, segIdx)) return true;
+	if (hasDefinitionAt(walk.parsed, segIdx)) return true;
 	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);

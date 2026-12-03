@@ -1380,7 +1380,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
-	it("keeps a user cd whose segment also opens an extglob-named function (#6463)", () => {
+	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
 		expect(cwds(command).at(-1)).toBe("gh=");
