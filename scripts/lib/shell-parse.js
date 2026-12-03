@@ -43,6 +43,7 @@ const {
 	Lexer,
 	SPACE,
 	backtickEnd,
+	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
 } = require("./shell-lexer.js");
@@ -618,13 +619,11 @@ function withScratchSpans(spans, read) {
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines, bodies } = withScratchSpans(spans, () =>
+	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
-	const masked = trimEndRun(
-		joinLogicalLines(commandLines, lx, spans).join("\n"),
-		"\n",
-	);
+	const { kept, bodies } = joinLogicalLines(commandLines, lx, spans);
+	const masked = trimEndRun(kept.join("\n"), "\n");
 	return { masked, heredocLines, bodies };
 }
 
@@ -658,16 +657,18 @@ const withLifted = (joined, spans) => [
  */
 
 /**
- * @param {string} masked @param {HeredocBody[]} bodies @param {string[]} spans
+ * @param {string} masked @param {ReadBodies} bodies @param {string[]} spans
  * @returns {LiftedRun[]}
  */
-function liftedRuns(masked, bodies, spans) {
+function liftedRuns(masked, { inOrder, stray }, spans) {
+	const segments = joinedSegments(masked);
 	let next = 0;
-	return joinedSegments(masked).map((own) => {
+	return segments.map((own, i) => {
 		const from = next;
 		next += heredocOpeners(own.segment, spans).length;
-		const expanding = bodies
-			.slice(from, next)
+		const unplaced =
+			i === segments.length - 1 ? [...inOrder.slice(next), ...stray] : [];
+		const expanding = [...inOrder.slice(from, next), ...unplaced]
 			.filter((body) => body.expands)
 			.map((body) => body.text);
 		return {
@@ -978,6 +979,8 @@ function scanSubstitution(span, i) {
 
 /**
  * @typedef {{ expands: boolean, text: string }} HeredocBody
+ * @typedef {{ line: string, slots: HeredocBody[] }} CommandLine
+ * @typedef {{ inOrder: HeredocBody[], stray: HeredocBody[] }} ReadBodies
  * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
  */
 
@@ -985,10 +988,8 @@ function scanSubstitution(span, i) {
 function parseCommandLines(subject, lx) {
 	/** @type {Map<number, number>} */
 	const heredocLines = new Map();
-	/** @type {string[]} */
+	/** @type {CommandLine[]} */
 	const commandLines = [];
-	/** @type {HeredocBody[]} */
-	const bodies = [];
 	/** @type {Heredoc[]} */
 	let open = [];
 	/** @type {Waiting[]} */
@@ -1040,12 +1041,14 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		commandLines.push(line);
-		if (lx.arith) return;
+		if (lx.arith) {
+			commandLines.push({ line, slots: [] });
+			return;
+		}
 		trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst);
-		bodies.push(...opened.slots);
+		commandLines.push({ line, slots: opened.slots });
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
 		const due = waiting.filter(isDue);
@@ -1065,9 +1068,9 @@ function parseCommandLines(subject, lx) {
 				.map(({ heredoc }) => heredoc),
 		];
 	});
-	if (held) commandLines.push(held);
+	if (held) commandLines.push({ line: held, slots: [] });
 	open.forEach(closeBody);
-	return { commandLines, heredocLines, bodies };
+	return { commandLines, heredocLines };
 }
 
 /** @param {Heredoc} heredoc @param {string} line */
@@ -1177,7 +1180,7 @@ function heredocOpeners(mask, spans) {
 				at: opener.index,
 				term: delimiter.word,
 				dash: requiredGroup(opener, 1, HEREDOC_OPERATOR),
-				expands: !/['"\\]/.test(written),
+				expands: isExpandingDelimiter(written),
 			},
 		];
 	});
@@ -1248,55 +1251,110 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @param {string[]} commandLines
+ * @typedef {CommandLine & { body: { expands: boolean } | null }} PendingLine
+ */
+
+/** @type {HeredocBody} */
+const UNOPENED = Object.freeze({ expands: false, text: "" });
+
+/**
+ * @param {CommandLine[]} commandLines
  * @param {InstanceType<typeof Lexer>} lx
  * @param {string[]} spans
+ * @returns {{ kept: string[], bodies: ReadBodies }}
  */
 function joinLogicalLines(commandLines, lx, spans) {
 	/** @type {string[]} */
 	const kept = [];
-	/** @type {string[]} */
+	/** @type {ReadBodies} */
+	const bodies = { inOrder: [], stray: [] };
+	/** @type {PendingLine[]} */
 	let pending = [];
+	/** @param {string} text @param {HeredocBody[]} slots */
+	const keep = (text, slots) => {
+		kept.push(text);
+		const shown = slotsShown(text, slots, spans);
+		bodies.inOrder.push(...shown.inOrder);
+		bodies.stray.push(...shown.stray);
+	};
 	const keepPerLine = () => {
-		for (const line of pending) kept.push(maskText(lx, line));
+		for (const { line, slots } of pending) keep(maskText(lx, line), slots);
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
 	lx.reset();
-	for (const line of commandLines) {
-		if (pending.length > 0) {
-			lx.lex("\n");
-			const verdict = verdictOf(line);
-			if (verdict === "split") {
-				pending.push(line);
-				keepPerLine();
-				continue;
-			}
-			if (verdict === "checkLift") liftOwed = true;
+	for (const { line, slots } of commandLines) {
+		const { verdict, body } = pending.length > 0 ? verdictOf(line) : KEPT;
+		pending.push({ line, slots, body });
+		if (verdict === "split") {
+			keepPerLine();
+			continue;
 		}
-		pending.push(line);
+		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
 		if (lx.open()) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
-			kept.push(lx.out);
+			keep(
+				lx.out,
+				pending.flatMap((p) => p.slots),
+			);
 			pending = [];
 			lx.reset();
 		}
 		liftOwed = false;
 	}
 	keepPerLine();
-	return kept;
+	return { kept, bodies };
+}
+
+/**
+ * @param {string} text @param {HeredocBody[]} slots @param {string[]} spans
+ * @returns {ReadBodies}
+ */
+function slotsShown(text, slots, spans) {
+	const shown = flatSegments(text).reduce(
+		(n, segment) => n + heredocOpeners(segment, spans).length,
+		0,
+	);
+	const unopened = Math.max(0, shown - slots.length);
+	return {
+		inOrder: [...slots.slice(0, shown), ...new Array(unopened).fill(UNOPENED)],
+		stray: slots.slice(shown),
+	};
+}
+
+/**
+ * @typedef {"keep" | "split" | "checkLift"} Verdict
+ * @typedef {{ verdict: Verdict, body: { expands: boolean } | null }} LineVerdict
+ */
+
+/** @type {LineVerdict} */
+const KEPT = Object.freeze({ verdict: "keep", body: null });
+
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @returns {(line: string) => LineVerdict}
+ */
+function absorbVerdicts(lx, spans) {
+	const commandVerdict = commandVerdicts(lx, spans);
+	return (line) => {
+		lx.lex("\n");
+		const body = lx.isHeredocEnd(line) ? null : lx.heredocFrame();
+		if (!body) return { verdict: commandVerdict(line), body };
+		const runs = body.expands && isBodyAbsorbed(line, spans);
+		return { verdict: runs ? "checkLift" : "keep", body };
+	};
 }
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- * @returns {(line: string) => "keep" | "split" | "checkLift"}
+ * @returns {(line: string) => Verdict}
  */
-function absorbVerdicts(lx, spans) {
+function commandVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
 	return (line) => {
@@ -1327,14 +1385,27 @@ const isCommandAbsorbed = (line, spans) =>
 		),
 	);
 
+/** @param {JoinedSegment[]} segments @param {string[]} spans */
+const guardedOf = (segments, spans) =>
+	segments.flatMap(({ segment }) => {
+		const run = guardedWords(segment);
+		return run ? asWritten(run.join(" "), spans) : [];
+	});
+
 /** @param {string} masked @param {string[]} spans */
 const guardedRuns = (masked, spans) =>
-	joinedSegments(masked)
-		.flatMap((seg) => withLifted(seg, spans))
-		.flatMap(({ segment }) => {
-			const run = guardedWords(segment);
-			return run ? asWritten(run.join(" "), spans) : [];
-		});
+	guardedOf(
+		joinedSegments(masked).flatMap((seg) => withLifted(seg, spans)),
+		spans,
+	);
+
+/** @param {string} line @param {string[]} spans */
+const bodyRuns = (line, spans) =>
+	guardedOf(liftInner(substitutionsFrom(line, 0), spans), spans);
+
+/** @param {string} line @param {string[]} spans */
+const isBodyAbsorbed = (line, spans) =>
+	withScratchSpans(spans, () => bodyRuns(line, spans).length > 0);
 
 /** @param {string[]} unmatched @param {(run: string) => boolean} matches */
 function takeRun(unmatched, matches) {
@@ -1344,11 +1415,15 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
-/** @param {string} joined @param {string[]} lines @param {string[]} spans */
+/** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
 		const unmatched = guardedRuns(joined, spans);
-		return lines.every((line) => {
+		return lines.every(({ line, body }) => {
+			if (body)
+				return (body.expands ? bodyRuns(line, spans) : []).every((run) =>
+					takeRun(unmatched, (w) => w === run),
+				);
 			const lx = new Lexer(spans);
 			const runs = guardedRuns(maskText(lx, line), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
