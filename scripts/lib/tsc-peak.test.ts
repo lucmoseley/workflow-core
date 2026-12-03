@@ -40,7 +40,10 @@ const SEND_POLLS = 200;
 // guess, #6510
 const SEND_POLL_MS = 10;
 
-const buildStalledArgv = ({ syscalls, from = 1 }: Stall, argv: string[]) => [
+const buildStalledArgv = (
+	{ syscalls, from = 1 }: Pick<Stall, "syscalls" | "from">,
+	argv: string[],
+) => [
 	"strace",
 	"-o",
 	"/dev/null",
@@ -56,10 +59,29 @@ const straceStallsOnce = () => {
 	straceStalls ??=
 		keptSpawn("boundary").spawnSync(
 			"strace",
-			buildStalledArgv({ syscalls: "kill", sendIn: "" }, ["true"]),
+			buildStalledArgv({ syscalls: "kill" }, ["true"]),
 			{ stdio: "ignore" },
 		).status === 0;
 	return straceStalls;
+};
+
+const sendStalled = async (
+	stracePid: number,
+	{ sendIn }: Stall,
+	sig: NodeJS.Signals,
+) => {
+	const pid = Number(
+		fs.readFileSync(`/proc/${stracePid}/task/${stracePid}/children`, "utf8"),
+	);
+	for (let i = 0; i < SEND_POLLS; i++) {
+		if (fs.readFileSync(`/proc/${pid}/wchan`, "utf8").startsWith(sendIn)) {
+			process.kill(pid, sig);
+			return;
+		}
+		await new Promise((r) => setTimeout(r, SEND_POLL_MS));
+	}
+	process.kill(pid, "SIGKILL");
+	throw new Error(`the wrapper never sat in ${sendIn}`);
 };
 
 const TRAPS_TERM = [
@@ -89,27 +111,9 @@ const runWrapped = (
 			const child = keptSpawn(signal ? "signal" : "fd").spawn(cmd, args, {
 				stdio: ["ignore", "pipe", "ignore", "pipe"],
 			});
-			const wrapperPid = () =>
-				stall
-					? Number(
-							fs.readFileSync(
-								`/proc/${child.pid}/task/${child.pid}/children`,
-								"utf8",
-							),
-						)
-					: (child.pid ?? 0);
 			const send = async (sig: NodeJS.Signals) => {
-				const pid = wrapperPid();
-				for (let i = 0; stall && i < SEND_POLLS; i++) {
-					const wchan = fs.readFileSync(`/proc/${pid}/wchan`, "utf8");
-					if (wchan.startsWith(stall.sendIn)) {
-						process.kill(pid, sig);
-						return;
-					}
-					await new Promise((r) => setTimeout(r, SEND_POLL_MS));
-				}
-				if (stall) throw new Error(`the wrapper never sat in ${stall.sendIn}`);
-				process.kill(pid, sig);
+				if (stall) await sendStalled(child.pid ?? 0, stall, sig);
+				else child.kill(sig);
 			};
 			let peak = "";
 			let out = "";
@@ -118,7 +122,11 @@ const runWrapped = (
 			});
 			child.stdout?.on("data", (d) => {
 				out += String(d);
-				if (signal && out === "ready\n") send(signal).catch(reject);
+				if (signal && out === "ready\n")
+					send(signal).catch((e) => {
+						child.kill("SIGKILL");
+						reject(e);
+					});
 			});
 			child.on("close", (code) => resolve({ code, peak, out }));
 		},
