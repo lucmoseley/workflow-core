@@ -4991,6 +4991,7 @@
 			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/test-kind.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/check-adopter-boundary.js": [
@@ -83999,6 +84000,7 @@
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
+			"scripts/lib/test-kind.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-checkout.test.ts",

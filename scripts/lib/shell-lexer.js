@@ -72,12 +72,6 @@ function parameterEnd(text, open) {
 
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
-/** @param {string} text @param {number} open */
-function arithmeticEnd(text, open) {
-	const inner = Lexer.substitutionEnd(text, open + 2);
-	return inner > 0 && text.charAt(inner) === ")" ? inner + 1 : -1;
-}
-
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
@@ -122,6 +116,23 @@ function heredocEnd(line, { term, dash, inSubst }) {
 	return inSubst && closes ? at : -1;
 }
 
+/**
+ * @typedef {object} LexState
+ * @property {string} frames
+ * @property {string} out
+ * @property {string} span
+ * @property {string} quote
+ * @property {string} prefix
+ * @property {boolean} escaped
+ * @property {boolean} inComment
+ * @property {boolean} inBackticks
+ * @property {string} heredocLine
+ * @property {{ from: LexState, text: string } | null} arith
+ * @property {(Body | undefined)[]} bodies
+ * @property {string[]} term
+ * @property {string[]} dash
+ */
+
 class Lexer {
 	/** @param {string[]} spans */
 	constructor(spans) {
@@ -138,6 +149,8 @@ class Lexer {
 	inComment = false;
 	inBackticks = false;
 	heredocLine = "";
+	/** @type {{ from: LexState, text: string } | null} */
+	arith = null;
 	/** @type {(Body | undefined)[]} */
 	bodies = [];
 	/** @type {string[]} */
@@ -150,6 +163,7 @@ class Lexer {
 		this.inBackticks = inBackticks;
 	}
 
+	/** @returns {LexState} */
 	save() {
 		const {
 			frames,
@@ -161,6 +175,7 @@ class Lexer {
 			inComment,
 			inBackticks,
 			heredocLine,
+			arith,
 		} = this;
 		return {
 			frames,
@@ -172,13 +187,14 @@ class Lexer {
 			inComment,
 			inBackticks,
 			heredocLine,
+			arith,
 			bodies: this.bodies.map((b) => b?.clone()),
 			term: [...this.term],
 			dash: [...this.dash],
 		};
 	}
 
-	/** @param {ReturnType<Lexer["save"]>} saved */
+	/** @param {LexState} saved */
 	load(saved) {
 		Object.assign(this, {
 			...saved,
@@ -226,6 +242,8 @@ class Lexer {
 
 	/** @param {string} text */
 	lex(text) {
+		if (this.arith)
+			this.arith = { ...this.arith, text: this.arith.text + text };
 		let i = 0;
 		while (i >= 0 && i < text.length) i = this.lexStep(text, i);
 	}
@@ -243,6 +261,8 @@ class Lexer {
 			case "E":
 			case "D":
 				return this.lexQuoted(text, i, f);
+			case "A":
+				return this.closeArithmetic(text, i);
 			case "C":
 				return this.lexSubst(text, i, n);
 			default:
@@ -335,18 +355,54 @@ class Lexer {
 			double &&
 			(this.isAfterWord(COPROC_NAME_END) ||
 				this.isAfterWord(COMMAND_OPENER_END));
-		const end =
+		const inner =
 			double && (dollar || afterOpener || this.isAtWordStart())
-				? arithmeticEnd(text, j)
-				: -1;
-		if (end < 0) {
+				? Lexer.substitutionEnd(text, j + 2)
+				: 0;
+		if (inner === 0 || (inner > 0 && text.charAt(inner) !== ")")) {
 			this.out += "(";
 			return j + 1;
 		}
-		if (dollar) this.out = head;
-		if (afterOpener) this.out += " ";
-		this.out += this.recordSpan(`${dollar ? "$" : ""}${text.slice(j, end)}`);
-		return end;
+		const quote = `${dollar ? "$" : ""}((`;
+		const prefix = `${dollar ? head : this.out}${afterOpener ? " " : ""}`;
+		if (inner < 0) return this.openArithmetic(text, j, quote, prefix);
+		this.out = prefix + this.recordSpan(quote + text.slice(j + 2, inner + 1));
+		return inner + 1;
+	}
+
+	/** @param {string} text @param {number} j @param {string} quote @param {string} prefix */
+	openArithmetic(text, j, quote, prefix) {
+		this.arith = { from: this.save(), text: text.slice(j) };
+		this.out = prefix;
+		this.prefix = prefix;
+		this.quote = quote;
+		this.opens++;
+		this.push("A");
+		this.push("C");
+		return j + 2;
+	}
+
+	/** @param {string} text @param {number} i */
+	closeArithmetic(text, i) {
+		if (text.charAt(i) !== ")") return this.relexAsSubshells();
+		this.arith = null;
+		this.span += ")";
+		this.pop(")");
+		return i + 1;
+	}
+
+	relexAsSubshells() {
+		const { arith } = this;
+		if (!arith) throw new Error("an arithmetic frame holds no opener state");
+		this.load(arith.from);
+		this.out += "(";
+		this.lex(arith.text.slice(1));
+		return -1;
+	}
+
+	/** @param {number} n */
+	isArithmeticBody(n) {
+		return n === 1 && this.frames.startsWith("A");
 	}
 
 	/** @param {string} c @param {string} p */
@@ -430,7 +486,7 @@ class Lexer {
 				break;
 			case "<":
 				body.feed(c);
-				return this.lexHeredocOpener(text, k, n);
+				return this.isArithmeticBody(n) ? k : this.lexHeredocOpener(text, k, n);
 			default:
 				body.endWord(true);
 				this.openHeredocBody(n);

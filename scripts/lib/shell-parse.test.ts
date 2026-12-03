@@ -1551,6 +1551,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f EXIT; cd /tmp",
 		"f() { cd() { :; }; }; trap -- f 0 EXIT; cd /tmp",
 		"f() { cd() { :; }; }; builtin trap f EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command -p trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command builtin trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command -v cd; cd /tmp",
 		"if true; then cd() { :; }; fi && : & cd /tmp",
 		"cd() { :; } && : & cd /tmp",
 		"f() { cd() { :; }; }; f && : & cd /tmp",
@@ -1568,7 +1571,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f; cd /tmp",
 		"f() { cd() { :; }; }; trap() { f; }; trap x EXIT; cd /tmp",
 		"f() { cd() { :; }; }; command() { f; }; command trap x EXIT; cd /tmp",
-		"f() { cd() { :; }; }; command -p trap x EXIT; cd /tmp",
 		`f() { cd() { :; }; }; trap y EXIT >"${braced(" f; ")}"; cd /tmp`,
 		`f() { cd() { :; }; }; x=${braced(" f; ")} trap y EXIT; cd /tmp`,
 		`f() { cd() { :; }; }; cd /x >"${braced("| f; ")}"; cd /tmp`,
@@ -1580,6 +1582,28 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6452)",
 		(lead) => {
 			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
+	it.each([
+		"command -p cd /tmp",
+		"command builtin cd /tmp",
+		"builtin -- cd /tmp",
+		"command pushd /tmp",
+	])(
+		"makes the directory unknown after a cd behind wrappers or their options, %s (#6452)",
+		(lead) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
+	it.each([
+		["command -v cd", "git=/start"],
+		["cd /tmp; command -pV cd", "git=/tmp"],
+	])(
+		"keeps the directory through a command lookup, which runs nothing, %s (#6452)",
+		(lead, cwd) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe(cwd);
 		},
 	);
 
@@ -1978,6 +2002,40 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
 		expect(parseCommand("((a); (b))").spans).toEqual([]);
 		expect(parseCommand("x $((a); b)").spans).toEqual([]);
+	});
+
+	it("reads arithmetic that closes on a later line as one word (#6304)", () => {
+		const parsed = parseCommand("echo $((1 +\n 2)); yes | head");
+		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
+		expect(parsed.spans).toEqual(["$((1 +\n 2))"]);
+		expect(parseCommand("((i <\n 3)) && echo hi").spans).toEqual([
+			"((i <\n 3))",
+		]);
+		expect(parseCommand("echo $((x<<y\n)); ls").segments).toEqual([
+			`echo ${sent}`,
+			" ls",
+		]);
+	});
+
+	it("reads a later-line close on a lone `)` as scopes, as if arithmetic never opened (#6304)", () => {
+		for (const [multi, flat] of [
+			["((a);\n (b))", "((a); (b))"],
+			["x $((a);\n b)", "x $((a); b)"],
+			["((cd x; make)\n (cd y; git push))", "((cd x; make) (cd y; git push))"],
+		]) {
+			const words = (subject: string) =>
+				parseCommand(subject)
+					.segments.map((s) => s.trim())
+					.filter(Boolean);
+			expect(parseCommand(multi).spans).toEqual([]);
+			expect(words(multi)).toEqual(words(flat));
+		}
+	});
+
+	it("keeps arithmetic open across a later line that runs git (#6304)", () => {
+		expect(
+			parseCommand("x=$((a\n)) ; git push -f").segments.map((s) => s.trim()),
+		).toEqual([`x=${sent}`, "git push -f"]);
 	});
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
