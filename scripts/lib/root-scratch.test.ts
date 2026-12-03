@@ -230,6 +230,14 @@ describe("a redirect into a repo-root dotfile", () => {
 			"a QUOTED backtick substitution",
 		],
 		[
+			"node scripts/x.js > .a$(date +%s).out",
+			"a bare command substitution, which #6381 holds in its word",
+		],
+		[
+			"node scripts/x.js > .a`date +%s`.out",
+			"a bare backtick substitution, held the same way",
+		],
+		[
 			'node scripts/x.js > ".a2357.$c.json"',
 			"a double-quoted target whose span the split blanked",
 		],
@@ -350,8 +358,6 @@ describe("what it stays silent on", () => {
 		['[[ "$a" > .i2340.out ]]', "a string comparison inside a conditional"],
 		["node scripts/x.js < .i2340.out", "a read, not a write"],
 		["gh issue view 2340", "no redirect at all"],
-		["node scripts/x.js > .a$(date +%s).out", "a bare command substitution"],
-		["node scripts/x.js > .a`date +%s`.out", "a bare backtick substitution"],
 	])("%s — %s", (command) => {
 		expect(denies(command)).toBe(false);
 	});

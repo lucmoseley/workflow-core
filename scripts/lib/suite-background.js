@@ -10,13 +10,12 @@ const {
 	BASH_SPACE,
 	asWritten,
 	backgroundPlaces,
-	chainCommand,
+	chainAt,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
 	placeSegments,
 	reemit,
-	substitutionChains,
 	typedPlaces,
 	unwrap,
 	walkCommands,
@@ -165,9 +164,10 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {number[]} starts
  * @property {string[]} leading
  * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
- * @property {number[]} members
+ * @property {Chain} chain
  * @property {number[] | null} textAt
- * @typedef {{ members: number[], to: string }} Timed
+ * @typedef {import("./shell-parse.js").Chain} Chain
+ * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: import("./shell-words.js").Unwrapped, wordIndices: number[] }} ScriptRun
  * @typedef {object} ScriptRead
  * @property {import("./shell-words.js").Unwrapped} run
@@ -186,7 +186,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  */
 function findLaunches(parsed, ctx, launchPorts) {
 	const text = parsed.subject;
-	const { spans, chains } = substitutionChains(parsed);
+	const { spans, chains } = parsed;
 	const places = typedPlaces(parsed);
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
@@ -220,7 +220,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
 	 */
 	const noteDetachers = (cmd, launches) => {
-		const [head] = cmd.members;
+		const [head] = cmd.chain.members;
 		if (head === undefined)
 			throw new Error("noteDetachers: a command with no segment");
 		for (const amp of backgroundPlaces(parsed, head)) {
@@ -375,7 +375,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 				"swapWords could not place the words — the deny re-issues them as typed",
 			);
 		timed.push({
-			members: cmd.members,
+			chain: cmd.chain,
 			to: asWritten(swapped ?? cmd.segment, spans),
 		});
 	};
@@ -435,7 +435,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 			snapshot = false;
 			noteDetachers(cmd, [{ run: first }]);
 			timed.push({
-				members: cmd.members,
+				chain: cmd.chain,
 				to: asWritten(cmd.segment, spans),
 			});
 		}
@@ -459,31 +459,17 @@ function findLaunches(parsed, ctx, launchPorts) {
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
-	/** @type {Set<import("./shell-parse.js").SubstitutionChain>} */
-	const judged = new Set();
 	walkCommands(
 		parsed,
 		(walked) => {
-			const chain = chains.get(walked.segIdx);
-			if (chain === undefined) {
-				const cmd = {
-					...walked,
-					members: [walked.segIdx],
-					textAt: places[walked.segIdx]?.textAt ?? null,
-				};
-				noteDisown(cmd, walked.segIdx);
-				judge(cmd);
-				return;
-			}
-			if (judged.has(chain)) return;
-			judged.add(chain);
-			const cmd = chainCommand(chain, spans);
-			if (cmd)
-				judge({
-					...cmd,
-					members: chain.members,
-					textAt: joinPlaces(places, chain.members)?.textAt ?? null,
-				});
+			const chain = chainAt(parsed, walked.segIdx);
+			const cmd = {
+				...walked,
+				chain,
+				textAt: joinPlaces(places, chain, text)?.textAt ?? null,
+			};
+			if (!chains.has(walked.segIdx)) noteDisown(cmd, walked.segIdx);
+			judge(cmd);
 		},
 		ctx,
 	);
@@ -633,7 +619,7 @@ function applyTimed({ text, parsed }, timed, ctx) {
 	const edits = [];
 	let end = text.length;
 	for (const edit of timed
-		.map((t) => placedEdit(text, joinPlaces(places, t.members), t.to))
+		.map((t) => placedEdit(text, joinPlaces(places, t.chain, text), t.to))
 		.sort((x, y) => (y?.from ?? -1) - (x?.from ?? -1))) {
 		if (edit === null || edit.to > end) {
 			ctx.log(
