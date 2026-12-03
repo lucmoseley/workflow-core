@@ -33,7 +33,7 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
-	DOUBLE_ESCAPES,
+	isEscape,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const {
@@ -1356,14 +1356,13 @@ function joinLogicalLines(commandLines, lx, spans) {
 		bodies.stray.push(...shown.stray);
 	};
 	const keepPerLine = (final = false) => {
-		for (const { texts, slots } of splitter.mask(pending, final))
-			keep(texts, slots);
+		const { masked, handedBack } = splitter.mask(pending, final);
+		for (const { texts, slots } of masked) keep(texts, slots);
 		pending = [];
 		lx.reset();
-		const back = splitter.takeHandedBack();
-		if (back === null) return;
-		pending.push({ ...back, body: null });
-		lx.lex(back.line);
+		if (handedBack === null) return;
+		pending.push({ ...handedBack, body: null });
+		lx.lex(handedBack.line);
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
@@ -1593,7 +1592,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, quote: string, start: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, double: boolean, start: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
  */
 
 /** @type {MaskedLine} */
@@ -1608,10 +1607,11 @@ function buildScriptSplitter(lx, spans) {
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, quote, start, body, slots }) => {
+	const maskScript = ({ head, double, start, body, slots }) => {
 		const raw = body.join("\n");
-		const { text, outer } =
-			quote === '"' ? expandDoubleQuoted(raw) : { text: raw, outer: [] };
+		const { text, outer } = double
+			? expandDoubleQuoted(raw)
+			: { text: raw, outer: [] };
 		const inner = maskSubject(start + text, spans);
 		return {
 			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
@@ -1627,7 +1627,7 @@ function buildScriptSplitter(lx, spans) {
 		if (run !== null && isShellScriptNext(run, trackerSpans)) {
 			script = {
 				head: line.slice(0, opened),
-				quote: line.charAt(opened),
+				double: line.charAt(opened) === '"',
 				start: wrapperCdText(run, trackerSpans),
 				tracker,
 				body: [line.slice(opened + 1)],
@@ -1659,17 +1659,17 @@ function buildScriptSplitter(lx, spans) {
 		open.body.push(`${line.slice(0, closed - 1)}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
-		const words = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
-		const after = maskOpening(`)${words}${rest}`, slots, handsBack);
+		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
+		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
 		return {
 			texts: [...shown.texts, ...after.texts],
 			slots: [...shown.slots, ...after.slots],
 		};
 	};
-	/** @param {PendingLine[]} lines @param {boolean} final @returns {MaskedLine[]} */
+	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
 	const mask = (lines, final) => {
 		const batch = new Lexer([]);
-		return lines.map(({ line, slots }, i) => {
+		const masked = lines.map(({ line, slots }, i) => {
 			if (i) batch.lex("\n");
 			const atTop = batch.frames === "";
 			batch.lex(line);
@@ -1677,6 +1677,9 @@ function buildScriptSplitter(lx, spans) {
 				return { texts: [maskText(lx, line)], slots };
 			return maskLine(line, slots, !final && i === lines.length - 1);
 		});
+		const back = handedBack;
+		handedBack = null;
+		return { masked, handedBack: back };
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
@@ -1685,16 +1688,9 @@ function buildScriptSplitter(lx, spans) {
 		script = null;
 		return shown;
 	};
-	/** @returns {CommandLine | null} */
-	const takeHandedBack = () => {
-		const line = handedBack;
-		handedBack = null;
-		return line;
-	};
 	return {
 		mask,
 		drain,
-		takeHandedBack,
 		isSplitScriptOpen: () => script !== null,
 	};
 }
@@ -1738,22 +1734,17 @@ function expandedAt(raw, at) {
 /** @param {string} next */
 function unescapedInDouble(next) {
 	if (next === "\n") return "";
-	return next && DOUBLE_ESCAPES.includes(next) ? next : `\\${next}`;
+	return isEscape("\\", next, true) ? next : `\\${next}`;
 }
 
 /** @param {string} raw @param {number} at */
 function outerExpansionEnd(raw, at) {
-	if (raw.charAt(at) === "`") {
-		const end = backtickEnd(raw, at + 1);
-		return end < 0 ? raw.length : end;
-	}
 	const next = raw.charAt(at + 1);
-	if (next === "(") {
-		const end = Lexer.substitutionEnd(raw, at + 2);
-		return end < 0 ? raw.length : end;
-	}
-	if (next !== "{") return -1;
-	const end = Lexer.frameEnd(raw, at + 2, "P");
+	let end;
+	if (raw.charAt(at) === "`") end = backtickEnd(raw, at + 1);
+	else if (next === "(") end = Lexer.substitutionEnd(raw, at + 2);
+	else if (next === "{") end = Lexer.frameEnd(raw, at + 2, "P");
+	else return -1;
 	return end < 0 ? raw.length : end;
 }
 
