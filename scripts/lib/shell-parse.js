@@ -230,24 +230,19 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
-/** @param {string} text */
-function backticksAsSubstitutions(text) {
-	let inBackticks = false;
-	return text.replace(/\\[\s\S]|`/g, (m) => {
-		if (m !== "`") return m;
-		inBackticks = !inBackticks;
-		return inBackticks ? "$(" : ")";
-	});
-}
-
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
+	let inBackticks = false;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
-	const joined = backticksAsSubstitutions(
-		shield.hold(shield.text, testOperators(shield.text)),
-	)
+	const joined = shield
+		.hold(shield.text, testOperators(shield.text))
+		.replace(/\\[\s\S]|`/g, (m) => {
+			if (m !== "`") return m;
+			inBackticks = !inBackticks;
+			return inBackticks ? "$(" : ")";
+		})
 		.replace(/&&/g, join(JOIN.AND))
 		.replace(/\|\|/g, join(JOIN.OR))
 		.replace(/\|&/g, join(JOIN.PIPE));
@@ -1025,6 +1020,9 @@ function substitutionsFrom(text, start) {
 	return found;
 }
 
+/** @param {string} body */
+const backtickCommand = (body) => body.replace(/\\([$`\\"])/g, "$1");
+
 /**
  * @param {string} span
  * @param {number} i
@@ -1036,7 +1034,7 @@ function scanSubstitution(span, i) {
 	if (c === "`") {
 		const next = backtickEnd(span, i + 1);
 		if (next < 0) return { next: -1, sub: null };
-		const text = span.slice(i + 1, next - 1).replace(/\\([$`\\"])/g, "$1");
+		const text = backtickCommand(span.slice(i + 1, next - 1));
 		return {
 			next,
 			sub: { text, from: i + 1, to: next - 1, backtick: true },
@@ -1530,13 +1528,18 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
-/** @param {string} line */
-function inBacktickLine(line) {
+/** @param {string} line @returns {string} */
+function asSubstitutionLine(line) {
 	const end = backtickEnd(line, 0);
 	const command = end < 0 ? line : line.slice(0, end - 1);
 	const rest = end < 0 ? "" : `)${line.slice(end)}`;
-	return `$(${command.replace(/\\([`$\\])/g, "$1")}${rest}`;
+	return `$(${backtickCommand(command)}${rest}`;
 }
+
+/** @param {string} run @param {string} cut */
+const isCutOf = (run, cut) =>
+	run.startsWith(cut) ||
+	(cut.endsWith("$") && run.startsWith(`${cut.slice(0, -1)}\``));
 
 /** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
@@ -1548,15 +1551,12 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 					takeRun(unmatched, (w) => w === run),
 				);
 			const lx = new Lexer(spans);
-			const alone = inBackticks ? inBacktickLine(line) : line;
+			const alone = inBackticks ? asSubstitutionLine(line) : line;
 			const runs = guardedRuns(maskText(lx, alone), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
 			return (
 				runs.every((run) => takeRun(unmatched, (w) => w === run)) &&
-				(cut === undefined ||
-					takeRun(unmatched, (w) =>
-						backticksAsSubstitutions(w).startsWith(cut),
-					))
+				(cut === undefined || takeRun(unmatched, (w) => isCutOf(w, cut)))
 			);
 		});
 	});
