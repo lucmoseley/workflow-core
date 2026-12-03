@@ -1081,20 +1081,20 @@ describe("the resumed-idle launches the loop acts on (#2659, #2978)", () => {
 		});
 
 		it("logs a stop that fails, holds nothing and tries again next tick", () => {
-			for (const fail of [
+			for (const { why: reason, ...flags } of [
 				{ why: "timed out", timedOut: true, noJob: false },
 				{ why: "No job matching 'job42'", timedOut: false, noJob: true },
 			]) {
 				const io: Partial<BlockIo> = {
 					...restarted,
-					stop: () => buildStopFailure(fail.why, fail),
+					stop: () => buildStopFailure(reason, flags),
 				};
 				const r = idle(buildRecord(), null, {
 					agents: listed,
 					io,
 					swapHold: SWAP_HELD,
 				});
-				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${fail.why}`]);
+				expect(logs(r.calls)).toEqual([`could not stop ${why}: ${reason}`]);
 				expect(r.out).not.toHaveProperty("stepResume");
 				expect(isHeld(r.out)).toBe(false);
 				const again = idle(r.out, null, {
