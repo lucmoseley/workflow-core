@@ -16,6 +16,7 @@ import {
 import { renderCiWorkflow } from "./lib/adopter-ci.js";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { renderLanderWorkflows } from "./lib/lander-workflows.js";
 import { noop } from "./lib/noop.js";
 import { buildTree } from "./lib/plugin-tree.js";
@@ -155,7 +156,7 @@ describe("the Node every core-owned workflow sets up", () => {
 		it("is the same range the checkout renders", () => {
 			const { WFC_SCRIPT_ROOT: _, ...withoutScriptRoot } = process.env;
 			expect(fs.existsSync(path.join(plugin, "package.json"))).toBe(false);
-			const shipped = execFileSync(
+			const shipped = keptSpawn("boundary").execFileSync(
 				process.execPath,
 				[
 					"-e",

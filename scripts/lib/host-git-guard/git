@@ -55,6 +55,18 @@ for a in "$@"; do
   esac
 done
 args=("${@:i+1}")
+lead=()
+((i > 0)) && lead=("${@:1:i-1}")
+
+unset hgg_common hgg_host
+read_common() {
+  [[ -v hgg_common ]] ||
+    hgg_common=$("$real" "${lead[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+}
+read_host() {
+  [[ -v hgg_host ]] || hgg_host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+    "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
+}
 
 audit_log=
 log_call() {
@@ -83,16 +95,15 @@ run() {
 if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$sub" != init && "$sub" != clone ]]; then
   under=
   [[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && under=1
-  for a in "${@:1:i-1}"; do [[ "$a" == -C || "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
+  for a in "${lead[@]}"; do [[ "$a" == -C || "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
     [[ -n "$top" && ("$PWD" == "$top" || "$PWD" == "$top"/*) ]] && under=1
   done
   if [[ -n "$under" ]]; then
-    common=$("$real" "${@:1:i-1}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-    host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
-      "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
-    if [[ -n "$common" && "$common" == "$host" ]]; then
+    read_common
+    read_host
+    if [[ -n "$hgg_common" && "$hgg_common" == "$hgg_host" ]]; then
       audit_log="$WFC_READ_AUDIT/$WFC_READ_AUDIT_OWNER.git"
       steered="${GIT_DIR:+1}${GIT_WORK_TREE:+1}${GIT_COMMON_DIR:+1}${GIT_INDEX_FILE:+1}"
       git_env=()
@@ -116,31 +127,6 @@ case "$sub" in
     ;;
   init) [[ " ${args[*]} " == *" --separate-git-dir"[\ =]* ]] || run "$@" ;;
 esac
-
-host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
-  "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
-[[ -n "$host" ]] || run "$@"
-if [[ "$sub" == init ]]; then
-  target=.
-  skip=
-  for w in "${args[@]}"; do
-    if [[ -n "$skip" ]]; then
-      skip=
-      continue
-    fi
-    case "$w" in
-      -b | --initial-branch | --template | --object-format | --ref-format | --separate-git-dir) skip=1 ;;
-      -*) ;;
-      *) target="$w" ;;
-    esac
-  done
-  mapfile -t at < <("$real" "${@:1:i-1}" -C "$target" rev-parse \
-    --path-format=absolute --git-common-dir --show-prefix 2>/dev/null)
-  [[ "${at[0]}" == "$host" && -z "${at[1]}" ]] || run "$@"
-else
-  common=$("$real" "${@:1:i-1}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-  [[ "$common" == "$host" ]] || run "$@"
-fi
 
 ambiguous_reads() {
   local pos=() flags=() valued=() w skip=''
@@ -207,6 +193,31 @@ ambiguous_reads() {
 }
 
 ambiguous_reads "${args[@]}" && run "$@"
-echo "host-git-guard: refused \`git $sub\` on the host repository ($host)." \
+
+read_host
+[[ -n "$hgg_host" ]] || run "$@"
+if [[ "$sub" == init ]]; then
+  target=.
+  skip=
+  for w in "${args[@]}"; do
+    if [[ -n "$skip" ]]; then
+      skip=
+      continue
+    fi
+    case "$w" in
+      -b | --initial-branch | --template | --object-format | --ref-format | --separate-git-dir) skip=1 ;;
+      -*) ;;
+      *) target="$w" ;;
+    esac
+  done
+  mapfile -t at < <("$real" "${lead[@]}" -C "$target" rev-parse \
+    --path-format=absolute --git-common-dir --show-prefix 2>/dev/null)
+  [[ "${at[0]}" == "$hgg_host" && -z "${at[1]}" ]] || run "$@"
+else
+  read_common
+  [[ "$hgg_common" == "$hgg_host" ]] || run "$@"
+fi
+
+echo "host-git-guard: refused \`git $sub\` on the host repository ($hgg_host)." \
   "A test writes only to a repository of its own (#3161)." >&2
 exit 128

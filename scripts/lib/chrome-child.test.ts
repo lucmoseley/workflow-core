@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+	type ChromeEnded,
 	chromeOutcome,
 	chromeStandingLines,
 	createCloseReader,
@@ -115,16 +116,20 @@ describe("createTabTally", () => {
 
 describe("chromeOutcome", () => {
 	const Session = "0b8e1c2a-0000-4000-8000-000000000000";
-	const ended = {
-		sessionId: Session,
-		left: [],
-		held: [],
+	const ran: ChromeEnded = {
+		kind: "ended",
+		cappedAtMs: undefined,
 		status: 0,
 		signal: null,
 		stopped: false,
-		limitMs: undefined,
-		killedBy: undefined,
-		failed: undefined,
+	};
+	const stoppedRun: ChromeEnded = { ...ran, stopped: true };
+	const ended = {
+		sessionId: Session,
+		row: undefined,
+		left: [],
+		held: [],
+		ending: ran,
 		said: [],
 		closeCommand: `claude-child.js chrome-close --session ${Session}`,
 	};
@@ -137,7 +142,11 @@ describe("chromeOutcome", () => {
 	};
 
 	it("prints the result row with no tab left, saying nothing, at the child's status", () => {
-		const out = chromeOutcome({ ...ended, result, status: 3 });
+		const out = chromeOutcome({
+			...ended,
+			row: result,
+			ending: { ...ran, status: 3 },
+		});
 		expect(line(out)).toEqual({
 			...result,
 			sessionId: Session,
@@ -152,9 +161,9 @@ describe("chromeOutcome", () => {
 	it("names each tab left, in the row and on stderr, the note mirrored word for word", () => {
 		const out = chromeOutcome({
 			...ended,
-			result,
+			row: result,
 			left: [NEW_TAB],
-			stopped: true,
+			ending: stoppedRun,
 		});
 		const row = line(out);
 		expect(row.tabsLeftOpen).toEqual([NEW_TAB]);
@@ -169,9 +178,9 @@ describe("chromeOutcome", () => {
 	it("holds one hand-over tab out of tabsLeftOpen and out of the fault's wording", () => {
 		const out = chromeOutcome({
 			...ended,
-			result,
+			row: result,
 			held: [NEW_TAB],
-			stopped: true,
+			ending: stoppedRun,
 		});
 		const row = line(out);
 		expect(row.tabsLeftOpen).toEqual([]);
@@ -186,9 +195,9 @@ describe("chromeOutcome", () => {
 		const other = { tabId: 2, title: "B", url: "https://example.com/" };
 		const out = chromeOutcome({
 			...ended,
-			result,
+			row: result,
 			held: [NEW_TAB, other],
-			stopped: true,
+			ending: stoppedRun,
 		});
 		expect(out.stderr).toContain("a hand-over leaves one tab");
 		expect(out.stderr).not.toMatch(LeftOpen);
@@ -198,9 +207,9 @@ describe("chromeOutcome", () => {
 	it("fails a stopped child whose result was an error", () => {
 		const out = chromeOutcome({
 			...ended,
-			result: { ...result, subtype: "error_max_turns", is_error: true },
+			row: { ...result, subtype: "error_max_turns", is_error: true },
 			left: [NEW_TAB],
-			stopped: true,
+			ending: stoppedRun,
 		});
 		expect(out.exit).toBe(1);
 	});
@@ -208,7 +217,7 @@ describe("chromeOutcome", () => {
 	it("mirrors what the launcher noted along the way into notes and stderr", () => {
 		const out = chromeOutcome({
 			...ended,
-			result,
+			row: result,
 			said: ["could not update the child's record (EACCES)."],
 		});
 		const note = "claude-child: could not update the child's record (EACCES).";
@@ -216,47 +225,89 @@ describe("chromeOutcome", () => {
 		expect(out.stderr).toBe(`${note}\n`);
 	});
 
-	it.each([
+	it.each<
+		[string, Parameters<typeof chromeOutcome>[0]["ending"], string, string]
+	>([
 		[
 			"a child that gave no row after its interrupt",
-			{ status: null, signal: "SIGTERM", stopped: true, limitMs: 1500 },
+			{
+				kind: "ended",
+				cappedAtMs: 1500,
+				status: null,
+				signal: "SIGTERM",
+				stopped: true,
+			},
 			"launcher_time_limit",
 			"claude-child: the child gave no result row after its interrupt at its 1500 ms limit, and was stopped.",
 		],
 		[
 			"a child killed from outside",
-			{ status: null, signal: "SIGKILL" },
+			{ ...ran, status: null, signal: "SIGKILL" },
 			"launcher_no_result",
 			"claude-child: the child was killed by SIGKILL.",
 		],
 		[
 			"a child that ended clean with no result row",
-			{},
+			ran,
 			"launcher_no_result",
 			"claude-child: the child ended with no result row.",
 		],
 		[
 			"a launch that failed before the child ran",
-			{ status: null, failed: "the child did not finish (spawn ENOENT)." },
+			{ kind: "failed", why: "the child did not finish (spawn ENOENT)." },
 			"launcher_failed",
 			"claude-child: the child did not finish (spawn ENOENT).",
 		],
 		[
 			"a launcher killed by a signal",
-			{ status: null, killedBy: "SIGTERM" },
+			{ kind: "killed", signal: "SIGTERM" },
 			"launcher_killed",
 			`claude-child: the launcher was killed by SIGTERM; a closer resumes session ${Session} to close the child's tabs.`,
 		],
-	])("fails %s with a launcher row, saying which", (_, over, subtype, note) => {
-		const out = chromeOutcome({ ...ended, result: undefined, ...over });
-		expect(line(out)).toMatchObject({
-			type: "result",
-			subtype,
-			result: null,
+	])(
+		"fails %s with a launcher row, saying which",
+		(_, ending, subtype, note) => {
+			const out = chromeOutcome({ ...ended, ending });
+			expect(line(out)).toMatchObject({
+				type: "result",
+				subtype,
+				result: null,
+				sessionId: Session,
+				notes: [note],
+			});
+			expect(out.stderr).toBe(`${note}\n`);
+			expect(out.exit).toBe(1);
+		},
+	);
+
+	it("prints the row of a child interrupted at its limit, saying so, at the stopped row's own exit", () => {
+		const out = chromeOutcome({
+			...ended,
+			row: result,
+			ending: { ...stoppedRun, cappedAtMs: 1500 },
+		});
+		const note =
+			"claude-child: the child was interrupted at its 1500 ms limit.";
+		expect(line(out)).toEqual({
+			...result,
 			sessionId: Session,
+			tabsLeftOpen: [],
+			heldTab: null,
 			notes: [note],
 		});
-		expect(out.stderr).toBe(`${note}\n`);
+		expect(out.exit).toBe(0);
+	});
+
+	it("prints the row of a child whose launcher was killed after it, failing the run", () => {
+		const out = chromeOutcome({
+			...ended,
+			row: result,
+			ending: { kind: "killed", signal: "SIGINT" },
+		});
+		expect(line(out)).toMatchObject({
+			...result,
+			notes: [expect.stringContaining("killed by SIGINT")],
+		});
 		expect(out.exit).toBe(1);
 	});
 });

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 
 const HOOK = path.resolve(__dirname, "clear-rule-latch.sh");
 
@@ -118,7 +119,7 @@ describe("clear-rule-latch.sh", () => {
 
 	describe("agrees with the entry's latch on where the latch is", () => {
 		const readLatchPath = (projectDir: string) =>
-			spawnSync("node", ["-e", MARKER_OF_ONE], {
+			keptSpawn("boundary").spawnSync("node", ["-e", MARKER_OF_ONE], {
 				encoding: "utf8",
 				env: buildEnv(projectDir),
 			}).stdout;
@@ -156,11 +157,15 @@ describe("clear-rule-latch.sh", () => {
 			};
 			delete unset.CLAUDE_PROJECT_DIR;
 
-			const at = spawnSync("node", ["-e", MARKER_OF_ONE], {
-				encoding: "utf8",
-				cwd: sub,
-				env: unset,
-			}).stdout;
+			const at = keptSpawn("boundary").spawnSync(
+				"node",
+				["-e", MARKER_OF_ONE],
+				{
+					encoding: "utf8",
+					cwd: sub,
+					env: unset,
+				},
+			).stdout;
 			expect(at).toBe(
 				path.join(
 					root,

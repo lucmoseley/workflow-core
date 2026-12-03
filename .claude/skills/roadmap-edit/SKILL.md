@@ -134,10 +134,10 @@ never skip them.
    ```bash
    node scripts/session-arbiter.js claim docs/reference-roadmap.html
    ```
-   A warning that it is also held by another session means your merge at
-   landing will likely conflict on it (#4249): proceed, and resolve that
-   conflict when you land. A non-zero exit is a fault in the arbiter, not a
-   neighbour: report it, naming the card and the edit, and proceed.
+   Exit 3, warning that it is also held by another session, means your merge
+   at landing will likely conflict on it (#4249): proceed, and resolve that
+   conflict when you land. Any other non-zero exit is a fault in the arbiter,
+   not a neighbour: report it, naming the card and the edit, and proceed.
    `git show` failing is a hard stop, not a retry: no baseline means step 6's
    scope diff is unverifiable.
 

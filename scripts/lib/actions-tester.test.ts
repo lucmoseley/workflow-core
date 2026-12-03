@@ -9,6 +9,7 @@ import {
 	adopterTester,
 	type Job,
 	queueTester,
+	type Rival,
 	type Run,
 } from "./actions-tester.js";
 import { RECORDED_SHAPES } from "./gh-fake.js";
@@ -39,19 +40,19 @@ const print = (kind, v) => out(asRecorded(kind, v));
 if (a.stub === "failedRun") {
 	out(argv[1] === "list" ? asRecorded("runList", a.list) : argv.includes("--log-failed") ? a.log : asRecorded("runJobs", a.jobs));
 } else if (a.stub === "isoSuite") {
+	const filtered = ["--branch", "--event", "--commit"].some((f) => argv.includes(f));
 	if (argv[0] === "run" && argv[1] === "cancel") {
 		fs.writeFileSync(at("cancelled"), argv[2]);
 	} else if (argv[0] === "workflow") {
 		const field = (k) => argv.find((x) => x.startsWith(k + "=")).slice(k.length + 1);
 		fs.writeFileSync(at("nonce"), field("sha") + " " + field("nonce"));
 	} else if (argv[1] === "list" && argv.includes("named-rerun.yml")) {
+		if (filtered) exit(1);
 		print("runList", [{ databaseId: 8, conclusion: "success",
 			displayTitle: "named-rerun " + fs.readFileSync(at("nonce"), "utf8") }]);
 	} else if (argv[1] === "list") {
-		const branch = argv[argv.indexOf("--branch") + 1];
-		if (branch === "lander/iso-suite-0") print("runList", a.suite);
-		else if (branch !== "lander/batch-1") exit(1);
-		else print("runList", a.list);
+		if (filtered) exit(1);
+		print("runList", [...a.suite, ...a.list]);
 	} else print("runJobs", a.jobs);
 } else if (a.stub === "adopter") {
 	fs.appendFileSync(at("argv.log"), argv.join(" ") + "\\n");
@@ -85,6 +86,13 @@ const buildRun = (
 	conclusion: string | null,
 	{ headSha = SHA, attempt = 1 } = {},
 ): Run => ({ databaseId: id, headSha, attempt, conclusion });
+
+const STARTED = "2026-12-02T19:00:00Z";
+const buildPushTo = (headBranch: string) => ({
+	headBranch,
+	event: "push",
+	startedAt: STARTED,
+});
 
 const shards = (...conclusions: (string | null)[]): Job[] =>
 	conclusions.map((conclusion, i) => ({
@@ -155,6 +163,8 @@ const verdictOf = (r: ReturnType<typeof reads>) =>
 			...r,
 			push: () => undefined,
 			runsOn: () => r.runs(),
+			runsAt: () => [],
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 			namedRuns: () => [],
 			dispatch: () => undefined,
@@ -301,6 +311,8 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 				...r,
 				push: () => undefined,
 				runsOn: () => r.runs(),
+				runsAt: () => [],
+				hasMainSuite: () => false,
 				cancel: () => undefined,
 				namedRuns: () => [],
 				dispatch: () => undefined,
@@ -509,8 +521,82 @@ it("pushes the ref again over a failed run whose only failed job is Suite passed
 	expect(await verdictOf(r)).toEqual({
 		kind: "unknown",
 		reason:
-			"run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+			"run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
 	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+});
+
+it("reads a run red only at Suite passed again after the ref is pushed again as a red at that job, never a repeated no verdict (#6416)", async () => {
+	const r = reads(
+		[
+			() => [buildRun(5, "failure")],
+			() => [buildRun(9, "failure"), buildRun(5, "failure")],
+		],
+		[...shards("success"), { name: "Suite passed", conclusion: "failure" }],
+	);
+	expect(await verdictOf(r)).toEqual({
+		kind: "red",
+		files: [],
+		run: 9,
+		jobs: ["Suite passed"],
+	});
+	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	expect(r.reran).toEqual([]);
+});
+
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(4, "failure")],
+		() => [buildRun(4, "failure", { attempt: 2 })],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure" },
+	];
+	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "red",
+		files: [],
+		run: 4,
+		jobs: ["Suite passed"],
+	});
+	expect(r.reran).toEqual([4]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
+	const unready: Job = {
+		name: "Suite passed",
+		conclusion: "failure",
+		steps: [{ name: "Set up job", conclusion: "failure" }],
+	};
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = (_run: number) => [
+		...shards("success"),
+		r.reran.length === 0 ? unready : SUITE_PASSED,
+	];
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 5 });
+	expect(r.reran).toEqual([5]);
+	expect(r.repushed).toEqual([]);
+});
+
+it("pushes the ref again over a run red only at Suite passed after a runner rerun, never reading that one run as red (#6416)", async () => {
+	const r = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(5, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(5, "failure", { attempt: 2 })],
+	]);
+	const red: Job = { name: "Suite passed", conclusion: "failure" };
+	r.jobsOf = (run: number) => {
+		if (run === 9) return [...shards("success"), SUITE_PASSED];
+		return r.reran.length === 0
+			? [...unreadied("Install test tools"), red]
+			: [...shards("success"), red];
+	};
+	expect(await verdictOf(r)).toEqual({ kind: "green", run: 9 });
+	expect(r.reran).toEqual([5]);
 	expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
 });
 
@@ -614,7 +700,12 @@ it("reads a failed run through gh and the tree through git", async () => {
 		encoding: "utf8",
 	}).trim();
 	const answers = {
-		list: [buildRun(7, "failure", { headSha: sha })],
+		list: [
+			{
+				...buildRun(7, "failure", { headSha: sha }),
+				...buildPushTo("lander/batch-0"),
+			},
+		],
 		jobs: {
 			jobs: [{ name: "Full suite / Vitest (2/6)", conclusion: "failure" }],
 		},
@@ -691,6 +782,8 @@ const askNamed = (
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			runsAt: () => [],
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		wait: time.wait,
@@ -736,6 +829,8 @@ it("judges only the files the tree at the sha holds, green with no dispatch wher
 			repush: () => true,
 			push: () => undefined,
 			runsOn: () => [],
+			runsAt: () => [],
+			hasMainSuite: () => false,
 			cancel: () => undefined,
 		},
 		...clock(),
@@ -866,8 +961,10 @@ const queueReads = (
 	listings: (() => Run[])[],
 	{
 		runsOn = (_: string): Run[] => [],
+		runsAt = (_: string): Rival[] => [],
 		named = "success" as string | null,
 		listed = true,
+		mainSuite = false,
 	} = {},
 ) => {
 	const r = reads(listings, [
@@ -888,6 +985,8 @@ const queueReads = (
 		},
 		runsOn: (branch: string) =>
 			branch === "lander/batch-0" ? r.runs() : runsOn(branch),
+		runsAt,
+		hasMainSuite: () => mainSuite,
 		cancel: (id: number) => {
 			cancelled.push(id);
 		},
@@ -917,6 +1016,49 @@ const wallClock = () => {
 
 const queueOf = (r: ReturnType<typeof queueReads>, root = namedRoot()) =>
 	queueTester({ root, reads: r, ...wallClock() });
+
+it("reads a batch green only once every run at the sha, from any branch or event, has concluded and none started later ended otherwise, as main's ruleset reads it (#6417)", async () => {
+	const buildRival = (
+		id: number,
+		conclusion: string | null,
+		startedAt: string,
+	) => ({
+		databaseId: id,
+		conclusion,
+		startedAt,
+	});
+	const read = buildRival(4, "success", "2026-12-02T19:17:00Z");
+	const olderRed = buildRival(2, "failure", "2026-12-02T18:29:00Z");
+	const waits = queueReads([() => [buildRun(4, "success")]], {
+		runsAt: () =>
+			waits.calls() < 3
+				? [read, olderRed, buildRival(9, null, "2026-12-02T19:32:00Z")]
+				: [read, olderRed, buildRival(9, "success", "2026-12-02T19:32:00Z")],
+	});
+	expect(await queueOf(waits).verdict(BATCH0, SHA)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+	expect(waits.calls()).toBe(3);
+
+	const rerunRed = queueReads([() => [buildRun(4, "success")]], {
+		runsAt: () => [read, buildRival(2, "failure", "2026-12-02T19:29:00Z")],
+	});
+	expect(await queueOf(rerunRed).verdict(BATCH0, SHA)).toEqual({
+		kind: "unknown",
+		reason:
+			"run 4 passed, but run 2 at the sha, started later, ended failure, and main's ruleset reads the newest",
+	});
+
+	const base = queueReads([], {
+		runsOn: () => [buildRun(4, "success")],
+		runsAt: () => [read, buildRival(9, null, "2026-12-02T19:32:00Z")],
+	});
+	expect(await queueOf(base).verdict(BASE, SHA)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+});
 
 it("reads the whole suite at a batch slot off the push run on its lander/batch-<k> ref, pushing the sha there first, a file list empty or absent (#4458, #4556, #4910)", async () => {
 	const r = queueReads([() => [buildRun(1, "success")]]);
@@ -1242,11 +1384,106 @@ it("pushes the ref again for the whole suite asked again over a run at the sha t
 
 	const none = queueReads([], { runsOn: () => [earlier] });
 	expect(await queueOf(none).verdict(BASE, SHA, [], true)).toEqual({
+		kind: "unknown",
+		reason: `run 7 at ${SHA.slice(0, 9)} was asked again, and no run followed ${SuiteBase} pushed again`,
+	});
+	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
+});
+
+const REFUSED =
+	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
+
+it('reads no run after a push again over a run listed at the sha as Actions\', never a red: a rerun refused, or the whole suite asked again; paired with "pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts" (#6400)', async () => {
+	const buildRefusedReads = (runnerFault: boolean) => {
+		const r = queueReads([() => [buildRun(4, "failure")]]);
+		r.jobsOf = () =>
+			runnerFault
+				? unreadied("Install test tools", "failure")
+				: [...shards("failure", "success"), SUITE_PASSED];
+		r.rerun = () => {
+			throw new Error(REFUSED);
+		};
+		return r;
+	};
+	const asks: [
+		ReturnType<typeof queueReads>,
+		() => Promise<unknown>,
+		RegExp,
+	][] = [];
+	const failed = buildRefusedReads(false);
+	asks.push([
+		failed,
+		() => queueOf(failed).verdict(BATCH0, SHA, [], true),
+		/^run 4 failed and GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	const runner = buildRefusedReads(true);
+	asks.push([
+		runner,
+		() => queueOf(runner).verdict(BATCH0, SHA),
+		/^run 4's .*Install test tools.*; GitHub would not rerun it, and no run followed lander\/batch-0 pushed again$/,
+	]);
+	for (const [r, ask, reason] of asks) {
+		expect(await ask()).toEqual({
+			kind: "unknown",
+			reason: expect.stringMatching(reason),
+		});
+		expect(r.repushed).toEqual([`lander/batch-0@${SHA}`]);
+	}
+	const asked: unknown[][] = [];
+	const local = queueTester({
+		root: namedRoot(),
+		reads: buildRefusedReads(false),
+		fallback: {
+			verdict: async (...a: unknown[]) => {
+				asked.push(a);
+				return { kind: "green" };
+			},
+		},
+		say: noop,
+		...wallClock(),
+	});
+	expect(await local.verdict(BATCH0, SHA, [], true)).toEqual({ kind: "green" });
+	expect(asked).toEqual([[BATCH0, SHA, [], true]]);
+});
+
+it("pushes again once, then reads a run that never appeared as Actions behind, not a red, where the tree's suite workflow is main's (#6364)", async () => {
+	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
+	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+	});
+	const asked: unknown[][] = [];
+	const local = queueTester({
+		root: namedRoot(),
+		reads: queueReads([], { runsOn: () => [], mainSuite: true }),
+		fallback: {
+			verdict: async (...a: unknown[]) => {
+				asked.push(a);
+				return { kind: "green" };
+			},
+		},
+		say: noop,
+		...wallClock(),
+	});
+	expect(await local.verdict(BASE, SHA)).toEqual({ kind: "green" });
+	expect(asked).toEqual([[BASE, SHA, [], false]]);
+	expect(behind.repushed).toEqual([`lander/iso-suite-base@${SHA}`]);
+	const dropped = queueReads([], {
+		runsOn: () =>
+			dropped.repushed.length === 0 ? [] : [buildRun(9, "success")],
+		mainSuite: true,
+	});
+	expect(await queueOf(dropped).verdict(BASE, SHA)).toEqual({
+		kind: "green",
+		run: 9,
+	});
+	const changed = queueReads([], { runsOn: () => [] });
+	expect(await queueOf(changed).verdict(BASE, SHA)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
 	});
-	expect(none.repushed).toEqual([`${SuiteBase}@${SHA}`]);
+	expect(changed.repushed).toEqual([]);
 });
 
 it("never reads the whole suite asked again off a run older than the branch's newest at the ask, though none was at the sha (#4524)", async () => {
@@ -1325,9 +1562,6 @@ it("reads a ref moved, refused or cut off by the network on pushing it again as 
 		}),
 	).toMatchObject({ kind: "unknown", transient: true });
 });
-
-const REFUSED =
-	"run 42671573799 cannot be rerun; This workflow run cannot be retried";
 
 it("pushes the ref again where GitHub refuses to rerun a failed batch run, judging only the newer run that push starts (#4822)", async () => {
 	for (const files of [[], ["scripts/lib/a.test.ts"]]) {
@@ -1492,10 +1726,36 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	const cancelFile = path.join(tmp, "cancelled");
 	const answers = {
 		list: [
-			{ ...buildRun(3, "success"), headSha: batch },
-			{ ...buildRun(4, null), headSha: OTHER },
+			{
+				...buildRun(3, "success"),
+				headSha: batch,
+				...buildPushTo("lander/batch-1"),
+			},
+			{
+				...buildRun(4, null),
+				headSha: OTHER,
+				...buildPushTo("lander/batch-1"),
+			},
+			{
+				...buildRun(5, null),
+				headSha: OTHER,
+				...buildPushTo("lander/batch-2"),
+			},
+			{
+				...buildRun(10, "failure"),
+				headSha: iso,
+				headBranch: "lander/iso-suite-0",
+				event: "workflow_dispatch",
+				startedAt: STARTED,
+			},
 		],
-		suite: [{ ...buildRun(9, "success"), headSha: iso }],
+		suite: [
+			{
+				...buildRun(9, "success"),
+				headSha: iso,
+				...buildPushTo("lander/iso-suite-0"),
+			},
+		],
 		jobs: { jobs: [...shards("success"), SUITE_PASSED, NAMED_OK] },
 	};
 	stubGh(tmp, { stub: "isoSuite", ...answers });
@@ -1541,7 +1801,22 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		kind: "unknown",
 		reason: "named-rerun.yml's 12-a-day cap is spent",
 	});
-	expect(await tester.verdict(Iso0, iso, [], true)).toEqual({
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+	});
+	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
+	fs.writeFileSync(
+		path.join(work, ".github/workflows/scheduled-checks.yml"),
+		"on: push\n",
+	);
+	git(work, "add", ".");
+	commit("workflow");
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
+	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "red",
 		files: [],
 		noRun: true,
@@ -1886,7 +2161,23 @@ it("tests locally an adopter's whole run that judges no code after the ref is pu
 	const b = adopterOf(none);
 	expect(await b.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
 	expect(b.lines).toEqual([
-		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed listing no failed job, which judges no code, and no run followed lander/batch-0 pushed again",
+		"lander: batch 0 at aaaaaaaaa tested locally: run 5 failed only at its Suite passed job, and no run followed lander/batch-0 pushed again",
+	]);
+});
+
+it("tests locally an adopter's run red only at Suite passed after the ref is pushed again, its Suite passed judging no code (#6416)", async () => {
+	const r = queueReads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "failure"), buildRun(5, "failure")],
+	]);
+	r.jobsOf = () => [
+		...shards("success"),
+		{ name: "Suite passed", conclusion: "failure", steps: [] },
+	];
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({ kind: "green" });
+	expect(a.lines).toEqual([
+		"lander: batch 0 at aaaaaaaaa tested locally: run 9 failed only at its Suite passed job, after lander/batch-0 was pushed again",
 	]);
 });
 
@@ -2011,6 +2302,42 @@ describe("the adopter tester's live adapters", () => {
 		tmp = repo;
 	});
 
+	it("reads a batch green as unknown where a run at the sha on another branch and event started later and failed, as main's ruleset reads it (#6417)", async () => {
+		const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: repo,
+			encoding: "utf8",
+		}).trim();
+		stubGh(repo, {
+			stub: "adopter",
+			list: [
+				{
+					...buildRun(5, "success"),
+					headSha: sha,
+					...buildPushTo("lander/batch-0"),
+				},
+				{
+					...buildRun(3, "failure", { attempt: 2 }),
+					headSha: sha,
+					headBranch: "main",
+					event: "schedule",
+					startedAt: "2026-12-02T19:30:00Z",
+				},
+			],
+		});
+		const tester = adopterTester({
+			root: repo,
+			fallback: { verdict: async () => ({ kind: "green" }) },
+			say: noop,
+			record: noop,
+			...clock(),
+		});
+		expect(await tester.verdict(BATCH0, sha)).toEqual({
+			kind: "unknown",
+			reason:
+				"run 5 passed, but run 3 at the sha, started later, ended failure, and main's ruleset reads the newest",
+		});
+	});
+
 	it("pushes, lists and dispatches the adopter's core-owned lander workflows through the live adapters (#5511)", async () => {
 		const sha = execFileSync("git", ["rev-parse", "HEAD"], {
 			cwd: repo,
@@ -2019,7 +2346,13 @@ describe("the adopter tester's live adapters", () => {
 		const argvLog = path.join(repo, "argv.log");
 		stubGh(repo, {
 			stub: "adopter",
-			list: [{ ...buildRun(5, "success"), headSha: sha }],
+			list: [
+				{
+					...buildRun(5, "success"),
+					headSha: sha,
+					...buildPushTo("lander/batch-0"),
+				},
+			],
 		});
 		const asked: unknown[][] = [];
 		const tester = adopterTester({
@@ -2043,7 +2376,7 @@ describe("the adopter tester's live adapters", () => {
 		});
 		const argv = fs.readFileSync(argvLog, "utf8");
 		expect(argv).toContain(
-			"run list --workflow workflow-core-lander.yml --branch lander/batch-0",
+			"run list --workflow workflow-core-lander.yml --limit 100 --json databaseId,headSha,attempt,conclusion,headBranch,event,startedAt",
 		);
 		expect(argv).toContain("workflow run workflow-core-named-rerun.yml");
 		expect(argv).not.toMatch(/scheduled-checks\.yml| named-rerun\.yml/);

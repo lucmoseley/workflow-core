@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
-import { digestOf } from "./guard-digest.js";
+import { digestOf, isHashCandidate } from "./guard-digest.js";
+import { IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
 
 const scratch = mkScratchDir("guard-digest-");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -223,6 +224,16 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 		expect(sorted(unrowed.hashed)).toEqual(["scripts/post-write.sh"]);
 		expect(unrowed.digest).not.toBe(base.digest);
 	});
+
+	it("digests with no row where the implicit-behaviours manifest will not read (#6326)", () => {
+		const root = plainTree({ "scripts/post-write.sh": "exit 0\n" });
+		const unrowed = digestOf(root, "scripts/post-write.sh");
+		fs.mkdirSync(path.join(root, ".claude/implicit-behaviours.json"), {
+			recursive: true,
+		});
+		const unreadable = digestOf(root, "scripts/post-write.sh");
+		expect(unreadable.digest).toBe(unrowed.digest);
+	});
 });
 
 describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
@@ -367,5 +378,23 @@ describe("a guard's closure in a git checkout: the index's members, the disk's b
 		expect(d.digest).toBeNull();
 		expect(sorted(d.hashed)).toEqual(["scripts/g.js"]);
 		expect(d.absent.size).toBe(0);
+	});
+});
+
+describe("the hash-candidate gate against this repo's anchored guards (#6362)", () => {
+	it("admits every path an anchored guard's digest hashes in this repo", () => {
+		const root = path.resolve(import.meta.dirname, "../..");
+		const anchors: Record<string, string> = JSON.parse(
+			fs.readFileSync(
+				path.join(root, ".claude/guard-registry-anchors.json"),
+				"utf8",
+			),
+		);
+		const missed = Object.keys(anchors).flatMap((g) =>
+			[...digestOf(root, g).hashed]
+				.filter((p) => p !== IMPLICIT_MANIFEST && !isHashCandidate(anchors, p))
+				.map((p) => `${g} hashes ${p}`),
+		);
+		expect(missed).toEqual([]);
 	});
 });

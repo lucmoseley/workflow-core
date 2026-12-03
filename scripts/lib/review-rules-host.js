@@ -20,11 +20,11 @@ function buildHostPorts({ root }) {
 		reviewStandards: (coreRoot) => ({
 			state: standards.standardsState(coreRoot, root),
 			baseShown: standards.standardsShown(
-				standards.standardsBase(coreRoot),
+				standards.standardsBase(coreRoot, root),
 				root,
 			),
 			glossaryLine: standards.standardsGlossaryLine(root),
-			missingBase: standards.missingBase(coreRoot),
+			missingBase: standards.missingBase(coreRoot, root),
 		}),
 	};
 }

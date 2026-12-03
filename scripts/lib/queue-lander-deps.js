@@ -11,7 +11,7 @@ const {
 	landerLock,
 	queueLanderFiles,
 } = require("./lander-files.js");
-const { short } = require("./lander-git.js");
+const { pause, short } = require("./lander-git.js");
 const { readRunCode, readSupersededFiles } = require("./lander-code.js");
 const { startLevelling } = require("./level-main.js");
 const { readWholeRuns } = require("./lander-run-record.js");
@@ -178,6 +178,7 @@ function buildLanderDeps(
 		owningSessionStateOf: (name) => readOwningSessionState(root, name),
 		lock: landerLock(root),
 		beat,
+		wait: pause,
 		log: (action) =>
 			say(`${new Date(now()).toISOString()} ${buildQueueActionLine(action)}`),
 		mainMoved: (sha) => afterMainMove(root, { say, code, beat }, sha),

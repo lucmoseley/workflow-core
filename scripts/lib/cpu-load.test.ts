@@ -254,6 +254,25 @@ describe("a function body is judged where it is defined (#6307)", () => {
 	);
 });
 
+describe("a function definition's name is no command it runs (#6430)", () => {
+	it.each([
+		"yes() { :; }",
+		"yes () { :; }",
+		"function yes() { :; }",
+		"function yes\n{ :; }",
+		"yes() ( : )",
+	])("passes %s", (command) => {
+		expect(refusal(command)).toBeNull();
+	});
+
+	it.each(["yes() { :; }; yes", "function yes() { :; }; yes"])(
+		"refuses %s, which calls it",
+		(command) => {
+			expect(refusal(command)).toContain(G);
+		},
+	);
+});
+
 describe("what counts as a generator", () => {
 	it.each([
 		["yes | tee f", G],
@@ -371,6 +390,11 @@ describe("what counts as a generator", () => {
 			refusal("case $x in a) case $y in b) :;; esac;; esac; stress &"),
 		).toContain(G);
 		expect(refusal("case $x in\n a) yes &\n ;;\nesac")).toContain(G);
+	});
+
+	it("runs nothing in a case header continued past a substitution (#6378)", () => {
+		expect(refusal("case $(a) in\n yes) echo;;\nesac")).toBeNull();
+		expect(refusal("case $(a) in\n a) yes &\n;;\nesac")).toContain(G);
 	});
 });
 
@@ -697,7 +721,7 @@ describe("the edges each rule turns on", () => {
 		expect(refusal("esac;; yes &")).toContain(G);
 		expect(refusal("echo;; yes &")).toContain(G);
 		expect(refusal("case $x in a) echo; echo; yes & ;; esac")).toContain(G);
-		expect(refusal("case $x in a) echo ;& yes & ;; esac")).toContain(G);
+		expect(refusal("case $x in a) echo ;& b) yes & ;; esac")).toContain(G);
 		expect(refusal("case $x in a) echo & ; yes & ;; esac")).toContain(G);
 		expect(refusal("case a in a) :;; esac; echo ;; yes &")).toContain(G);
 		expect(
@@ -808,4 +832,41 @@ describe("a script run from a session in its own worktree (#4242)", () => {
 		fs.writeFileSync(path.join(at.worktree, "load.sh"), "echo hi\n");
 		expect(verdict()).toBeUndefined();
 	});
+});
+
+it("refuses a named coprocess's busy body (#6341)", () => {
+	expect(refusal("coproc NAME { yes; }")).toContain(G);
+});
+
+it("refuses a named coprocess's busy subshell body (#6343)", () => {
+	expect(refusal("coproc N (yes)")).toContain(G);
+});
+
+it.each(["coproc yes (:)", "coproc yes(:)", "coproc yes ((1))"])(
+	"reads a coprocess's name as no command before a subshell or arithmetic body: %s (#6343)",
+	(command) => {
+		expect(refusal(command)).toBeNull();
+	},
+);
+
+describe("a command's head is read past shell-parse's reserved words (#6309)", () => {
+	it.each([
+		"coproc yes",
+		"time -p yes &",
+		"while true; do { :; }; done &",
+		"if true; then while true; do :; done & fi",
+		"case x in x) while true; do :; done & ;; esac",
+		"time -- yes &",
+		"while true; do if :; then :; fi; done &",
+		"while true; do if true; then :; fi; done &",
+	])("refuses %s", (command) => {
+		expect(refusal(command)).toContain(G);
+	});
+
+	it.each(["while ! true; do :; done &", "until ! false; do :; done &"])(
+		"passes %s",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
 });

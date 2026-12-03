@@ -61,6 +61,7 @@ import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { MEMORY_ENV } from "./lib/run-memory.js";
+import type { ClaimResult } from "./lib/script-claim.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	CEILING_CLOSE,
@@ -2131,7 +2132,7 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 		fs.writeFileSync(path.join(tree, "reader.test.ts"), "// reader\n");
 		fs.writeFileSync(
 			path.join(ghDir, "timings.csv"),
-			"# run: 41\n# sha: a21957804bab\nfile,seconds,tests,status\nreader.test.ts,5.00,1,passed\n",
+			"# run: 41\n# sha: a21957804bab\nfile,seconds,tests,status,notRun\nreader.test.ts,5.00,1,passed,\n",
 		);
 		git("add", ".");
 		git("commit", "-q", "-m", "tests");
@@ -2180,11 +2181,12 @@ describe("the run-cost report after the suite's summary (#1883)", () => {
 	}
 
 	const timed = (seconds: Record<string, number>) =>
-		JSON.stringify(
-			Object.fromEntries(
+		JSON.stringify({
+			seconds: Object.fromEntries(
 				Object.entries(seconds).map(([f, s]) => [path.join(tree, f), s]),
 			),
-		);
+			notRun: {},
+		});
 
 	beforeEach(() => {
 		vi.stubEnv("CI", "");
@@ -5610,7 +5612,8 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						fs.writeFileSync(
 							opts.env[TIMINGS_ENV],
 							JSON.stringify({
-								[path.join(opts.cwd, "brand-new.test.ts")]: 12,
+								seconds: { [path.join(opts.cwd, "brand-new.test.ts")]: 12 },
+								notRun: {},
 							}),
 						);
 						return fakeChild({ code: 0 });
@@ -5937,7 +5940,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						}),
 						claimFn: (file: string) => {
 							claimed.push(file);
-							return { claimed: true };
+							return { outcome: "claimed" };
 						},
 						spawnFn: (
 							_bin: string,
@@ -5984,7 +5987,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							root: dir,
 							loaded: new Map([[extractorFile, loaded]]),
 						},
-						claimFn: () => ({ claimed: true }),
+						claimFn: () => ({ outcome: "claimed" }),
 						queueDir: qdir(),
 						gateRead,
 						spawnFn: (
@@ -6735,11 +6738,9 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 	const read = (dir: string) =>
 		fs.readFileSync(path.join(dir, EDGES_FILE), "utf8");
 	const rendered = { "docs/a.md": ["a.test.ts"] };
-	type Claim = { claimed: true } | { claimed: false; why: string };
-
 	function freshen(
 		at: { root: string; home: string },
-		claim: () => Claim = () => ({ claimed: true }),
+		claim: () => ClaimResult = () => ({ outcome: "claimed" }),
 	) {
 		const out: string[] = [];
 		const err: string[] = [];
@@ -6801,8 +6802,10 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 		expect(read(edited.root)).toContain('"docs/a.md"');
 		const failed = trees("stale", "stale");
 		expect(
-			freshen(failed, () => ({ claimed: false, why: "the arbiter exited 2" }))
-				.err,
+			freshen(failed, () => ({
+				outcome: "refused",
+				why: "the arbiter exited 2",
+			})).err,
 		).toContain("the arbiter exited 2");
 		expect(read(failed.home)).toBe("stale");
 	});

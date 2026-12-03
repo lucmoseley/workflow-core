@@ -2,7 +2,7 @@
 
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStrings } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { parseResumed } = require("./lib/bg-resume.js");
 const { caught } = require("./lib/caught.js");
@@ -343,8 +343,7 @@ function isRecording(v) {
 	return (
 		r !== null &&
 		typeof r.harness === "string" &&
-		Array.isArray(r.printed) &&
-		r.printed.every((l) => typeof l === "string") &&
+		isStrings(r.printed) &&
 		Array.isArray(limits) &&
 		limits.every(isLimit) &&
 		(r.sessionBar === undefined ||

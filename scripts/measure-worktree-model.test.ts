@@ -127,3 +127,31 @@ it("refuses a window that ends before it starts", async () => {
 	expect(r.status).toBe(2);
 	expect(r.stderr).toContain("--since the earlier");
 });
+
+it("reads not-moved lines from the lander log's rotated generation, then its live one (#6404)", async () => {
+	const markers = path.join(main, ".claude", "tmp", "markers");
+	fs.mkdirSync(markers, { recursive: true });
+	const at = new Date(Date.parse(since) + 2000).toISOString();
+	fs.writeFileSync(
+		path.join(markers, ".lander.log.1"),
+		`${at} level main\nrefused: rotated away\n`,
+	);
+	const later = new Date(Date.parse(since) + 3000).toISOString();
+	fs.writeFileSync(
+		path.join(markers, ".lander.log"),
+		`${later} level main\nrefused: still live\n`,
+	);
+
+	const r = await run(
+		"--until",
+		new Date(Date.now() + 60_000).toISOString(),
+		"--json",
+	);
+
+	const out = JSON.parse(r.stdout);
+	expect(out.refusals.map((f: { line: string }) => f.line)).toEqual([
+		"refused: rotated away",
+		"refused: still live",
+	]);
+	expect(out.absentLogs).not.toContain(path.join(markers, ".lander.log"));
+});

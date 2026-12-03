@@ -79,11 +79,14 @@ function seedSelfHosted(root: string): void {
 	write("scripts/check-code-standards.js", "");
 }
 
-export const writeTypecheck = (root: string, typecheck: string) => {
+export const writeConfig = (root: string, text: string) => {
 	const file = path.join(root, CONFIG_PATH);
 	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, JSON.stringify({ commands: { typecheck } }));
+	fs.writeFileSync(file, text);
 };
+
+export const writeTypecheck = (root: string, typecheck: string) =>
+	writeConfig(root, JSON.stringify({ commands: { typecheck } }));
 
 const runners: number[] = [];
 

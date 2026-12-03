@@ -185,7 +185,7 @@ describe("check-compaction-backstop.js", () => {
 		]);
 		expect(status).toBe(2);
 		expect(`${stdout}${stderr}`).toContain(
-			`#${SPEC}'s sub-issues: row 2 has no string state`,
+			`#${SPEC}'s sub-issues: row 2: field state is not a string`,
 		);
 	});
 

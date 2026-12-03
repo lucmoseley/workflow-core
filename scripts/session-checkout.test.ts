@@ -627,13 +627,13 @@ const queueTip = (name = "one") =>
 		encoding: "utf8",
 	}).stdout.trim();
 
-it("lands a worktree: merges the moved origin/main, the merge commit running pre-merge-commit, and pushes its queue ref, leaving main to the lander", () => {
+it("lands a worktree: merges the moved origin/main, the merge commit running pre-commit, and pushes its queue ref, leaving main to the lander", () => {
 	const ran = path.join(tmp, "merge-hook-ran");
-	installHooks({ "pre-merge-commit": `echo ran >> ${shellQuote(ran)}` });
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	const mine = commitIn(dir, { "mine.txt": "m" }, "mine");
 	const theirs = landOnOrigin({ "theirs.txt": "t" });
+	installHooks({ "pre-commit": `echo ran >> ${shellQuote(ran)}` });
 
 	const r = run(dir, "land");
 
@@ -792,7 +792,7 @@ it("refuses to land from a linked worktree outside the worktrees folder, which h
 });
 
 it("re-points a landed worktree at the store for the lockfile its merge brought in, and a checkout back at the old one's (#4702)", () => {
-	installRealHooks(".husky/post-merge", ".husky/post-checkout");
+	installRealHooks(".husky/post-commit", ".husky/post-checkout");
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	const mine = commitIn(dir, { "mine.txt": "m" }, "mine");
@@ -955,12 +955,27 @@ it("refuses to land a worktree with uncommitted changes, naming them, and pushes
 	expect(queueTip()).toBe("");
 });
 
+it("lands the index a merge's gate restaged, as `git commit` on that merge would, without refusing it, where a gate that refuses still leaves the merge in progress (#6422)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	installHooks({
+		"pre-commit": "echo carried > carried.txt && git add carried.txt",
+	});
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(git(origin, "show", "queue/one:carried.txt")).toBe("carried");
+});
+
 it("leaves a merge a gate refused in progress, saying to fix the finding and commit, and pushes nothing", () => {
-	installHooks({ "pre-merge-commit": "echo gate says no >&2; exit 1" });
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(dir, { "mine.txt": "m" }, "mine");
 	const theirs = landOnOrigin({ "theirs.txt": "t" });
+	installHooks({ "pre-commit": "echo gate says no >&2; exit 1" });
 
 	const r = run(dir, "land");
 

@@ -5,6 +5,7 @@ const { readText } = require("./file-read.js");
 const {
 	asObject,
 	isStringOrNull,
+	isStrings,
 	isOptionalNumber,
 	isOptionalString,
 } = require("./json-shape.mts");
@@ -109,10 +110,6 @@ const PHASES = Object.freeze(
  * @property {(drops: readonly Drop[]) => void} write
  */
 
-/** @param {unknown} list @returns {list is string[]} */
-const isStringList = (list) =>
-	Array.isArray(list) && list.every((f) => typeof f === "string");
-
 /** @param {unknown} list @returns {list is number[]} */
 const isNumberList = (list) =>
 	Array.isArray(list) && list.every((n) => typeof n === "number");
@@ -151,7 +148,7 @@ const parseGreen = (o) => ({
 	kind: "green",
 	...(typeof o.run === "number" ? { run: o.run } : {}),
 	...(typeof o.named === "number" ? { named: o.named } : {}),
-	...(isStringList(o.cleared) && o.cleared.length > 0
+	...(isStrings(o.cleared) && o.cleared.length > 0
 		? { cleared: o.cleared }
 		: {}),
 });
@@ -182,17 +179,17 @@ function parseVerdict(v) {
 	const o = asObject(v);
 	if (o?.kind === "green")
 		return /** @type {Extract<Verdict, {kind: "green"}>} */ (parseGreen(o));
-	if (o?.kind === "red" && isStringList(o.files)) {
+	if (o?.kind === "red" && isStrings(o.files)) {
 		const failures = parseFailures(o.failures);
 		return {
 			kind: "red",
 			files: o.files,
 			...(typeof o.run === "number" ? { run: o.run } : {}),
-			...(isStringList(o.jobs) ? { jobs: o.jobs } : {}),
+			...(isStrings(o.jobs) ? { jobs: o.jobs } : {}),
 			...(failures.length > 0 ? { failures } : {}),
 			...(o.retried === true ? { retried: true } : {}),
 			...(o.noRun === true ? { noRun: true } : {}),
-			...(isStringList(o.typecheck) ? { typecheck: o.typecheck } : {}),
+			...(isStrings(o.typecheck) ? { typecheck: o.typecheck } : {}),
 		};
 	}
 	return null;
@@ -201,9 +198,7 @@ function parseVerdict(v) {
 /** @param {unknown} b @returns {b is Blame} */
 const isBlame = (b) => {
 	const o = asObject(b);
-	return (
-		isStringList(o?.files) && isStringList(o?.base) && isStringList(o?.members)
-	);
+	return isStrings(o?.files) && isStrings(o?.base) && isStrings(o?.members);
 };
 
 /** @param {unknown} i @returns {i is Isolated} */
@@ -221,7 +216,7 @@ const isSerial = (s) => {
 	const o = asObject(s);
 	const step = asObject(o?.step);
 	return (
-		isStringList(o?.landed) &&
+		isStrings(o?.landed) &&
 		(o?.step === null ||
 			(typeof step?.name === "string" &&
 				typeof step.sha === "string" &&
@@ -235,7 +230,7 @@ const isHold = (h) => {
 	if (typeof o?.main !== "string") return false;
 	if (o.kind === "base")
 		return (
-			isStringList(o.files) &&
+			isStrings(o.files) &&
 			(o.ticket === null || Number.isInteger(o.ticket)) &&
 			(o.retakeAt === undefined || Number.isFinite(o.retakeAt))
 		);
@@ -253,7 +248,7 @@ const isHold = (h) => {
 const parseBaseVerdict = (x) => {
 	const o = asObject(x);
 	const verdict = parseVerdict(o?.verdict);
-	return typeof o?.sha === "string" && isStringList(o.files) && verdict
+	return typeof o?.sha === "string" && isStrings(o.files) && verdict
 		? { sha: o.sha, files: o.files, verdict }
 		: null;
 };
@@ -284,11 +279,11 @@ function parseBatch(parsed) {
 		!Array.isArray(members) ||
 		!members.every(isMember) ||
 		typeof onto !== "string" ||
-		!isStringList(deferred) ||
-		!isStringList(b.dropped) ||
+		!isStrings(deferred) ||
+		!isStrings(b.dropped) ||
 		!isStringOrNull(integration) ||
 		!isPhase(phase) ||
-		!isStringList(ahead) ||
+		!isStrings(ahead) ||
 		!(b.blame === null || isBlame(b.blame)) ||
 		!Array.isArray(isolated) ||
 		!isolated.every(isIsolated) ||
@@ -339,24 +334,24 @@ const isCause = (u) => {
 	if (typeof o?.name !== "string") return false;
 	const marksValid =
 		(o.noRun === undefined || o.noRun === true) &&
-		(o.typecheck === undefined || isStringList(o.typecheck)) &&
+		(o.typecheck === undefined || isStrings(o.typecheck)) &&
 		(o.runs === undefined || isNumberList(o.runs)) &&
 		(o.failures === undefined || isQuotedFailureList(o.failures));
 	/** @type {Record<Cause["kind"], () => boolean>} */
 	const valid = {
-		conflict: () => isStringList(o.files),
+		conflict: () => isStrings(o.files),
 		refused: () => typeof o.reason === "string",
 		red: () =>
-			isStringList(o.files) &&
+			isStrings(o.files) &&
 			typeof o.iso === "string" &&
 			isOptionalNumber(o.mainRun) &&
-			(o.mainRed === undefined || isStringList(o.mainRed)) &&
+			(o.mainRed === undefined || isStrings(o.mainRed)) &&
 			marksValid,
 		unrecorded: () => true,
 		collision: () =>
-			isStringList(o.files) &&
+			isStrings(o.files) &&
 			typeof o.step === "string" &&
-			isStringList(o.after) &&
+			isStrings(o.after) &&
 			marksValid,
 	};
 	return Object.hasOwn(valid, String(o.kind))
@@ -516,7 +511,6 @@ const redPathAtRest = () => ({
 module.exports = {
 	dropRecord,
 	readOwedDrops,
-	isStringList,
 	parseVerdict,
 	pipelineRecord,
 	readDropFile,
