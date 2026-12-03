@@ -2772,10 +2772,11 @@ function definedNames(parsed) {
  * @property {Map<string, string[]>} bodyDefs
  * @property {Map<string, Set<Callee>>} bodyCalls
  * @property {Set<string>} liveNames
+ * @property {Set<string>} bodyVisibleNames
  * @property {boolean[]} inBody
- * @property {Set<string>} allNames
+ * @property {Set<string>} everyDefinedName
  * @property {boolean[]} inLoop
- * @property {boolean[]} inAnyDefinitionReach
+ * @property {boolean[]} inLoopOrApartCompound
  * @property {boolean} lastpipe
  * @property {boolean} runsAnywhere
  */
@@ -2796,6 +2797,7 @@ const FUNCTION_RUNNERS = new Set([
 	"builtin",
 	"time",
 	"mapfile",
+	"compgen",
 	"readarray",
 ]);
 
@@ -2821,32 +2823,31 @@ function shellDefinitions(parsed) {
 	const owners = segments.map((_, i) =>
 		defs.findLast(({ at, end }) => at < i && i <= end),
 	);
-	const compounds = compoundSpans(parsed) ?? [];
-	const loops = compounds.filter(([, , opener]) => LOOP_OPENERS.has(opener));
-	const apart = compounds.filter(([open, close]) =>
-		isRunApart(parsed, open, extendEnd(parsed, close), lastpipe),
+	const loops = (compoundSpans(parsed) ?? []).filter(([, , opener]) =>
+		LOOP_OPENERS.has(opener),
 	);
-	/** @param {Compound[]} spans @param {number} i */
-	const isHeldBy = (spans, i) =>
-		spans.some(([open, close]) => open <= i && i <= close);
-	const inLoop = segments.map((_, i) => isHeldBy(loops, i));
+	const apart = runApartCompounds(parsed, lastpipe);
+	const inLoop = segments.map((_, i) => isHeldBy(loops, i, i));
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
 		bodyDefs: new Map(),
 		bodyCalls: new Map(),
 		liveNames: new Set(),
+		bodyVisibleNames: new Set(),
 		inBody: owners.map((owner) => owner !== undefined),
-		allNames: new Set(defs.map(({ name }) => name)),
+		everyDefinedName: new Set(defs.map(({ name }) => name)),
 		inLoop,
-		inAnyDefinitionReach: inLoop.map(
-			(looped, i) => looped || isHeldBy(apart, i),
+		inLoopOrApartCompound: inLoop.map(
+			(looped, i) => looped || isHeldBy(apart, i, i),
 		),
 		lastpipe,
 		runsAnywhere,
 	};
 	for (const def of defs) {
-		if (isRunApartOrEnclosed(parsed, def.at, def.end, lastpipe)) continue;
+		if (isRunApart(parsed, def.at, def.end, lastpipe)) continue;
+		out.bodyVisibleNames.add(def.name);
+		if (isHeldBy(apart, def.at, def.end)) continue;
 		out.liveNames.add(def.name);
 		const owner = owners[def.at];
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
@@ -2929,12 +2930,25 @@ function isRunApart(parsed, from, to, lastpipe) {
  */
 const isRunApartOrEnclosed = (parsed, from, to, lastpipe) =>
 	isRunApart(parsed, from, to, lastpipe) ||
-	(compoundSpans(parsed) ?? []).some(
-		([open, close]) =>
-			open <= from &&
-			to <= close &&
-			isRunApart(parsed, open, extendEnd(parsed, close), lastpipe),
+	isHeldBy(runApartCompounds(parsed, lastpipe), from, to);
+
+/** @type {WeakMap<Parsed, Compound[]>} */
+const runApartMemo = new WeakMap();
+
+/** @param {Parsed} parsed @param {boolean} lastpipe */
+function runApartCompounds(parsed, lastpipe) {
+	const known = runApartMemo.get(parsed);
+	if (known) return known;
+	const apart = (compoundSpans(parsed) ?? []).filter(([open, close]) =>
+		isRunApart(parsed, open, extendEnd(parsed, close), lastpipe),
 	);
+	runApartMemo.set(parsed, apart);
+	return apart;
+}
+
+/** @param {Compound[]} spans @param {number} from @param {number} to */
+const isHeldBy = (spans, from, to) =>
+	spans.some(([open, close]) => open <= from && to <= close);
 
 /** @param {Parsed} parsed @param {number} from @param {number} to */
 const isInSubshell = (parsed, from, to) =>
@@ -2953,12 +2967,12 @@ const isInSubshell = (parsed, from, to) =>
  * @param {string} head
  */
 function isShadowed(functions, parsed, segIdx, head) {
-	const { inBody, liveNames, inAnyDefinitionReach, allNames } =
+	const { inBody, bodyVisibleNames, inLoopOrApartCompound, everyDefinedName } =
 		shellDefinitions(parsed);
 	return (
 		functions.has(head) ||
-		(inBody[segIdx] === true && liveNames.has(head)) ||
-		(inAnyDefinitionReach[segIdx] === true && allNames.has(head))
+		(inBody[segIdx] === true && bodyVisibleNames.has(head)) ||
+		(inLoopOrApartCompound[segIdx] === true && everyDefinedName.has(head))
 	);
 }
 
@@ -2976,15 +2990,14 @@ function withDefinitions(functions, parsed, segIdx, cw) {
 	const defined = own ? new Set([...functions, own]) : functions;
 	const callee = calledName(parsed, segIdx, cw, defs.lastpipe);
 	if (callee === undefined) return defined;
+	const laterPass = defs.inLoop[segIdx] ? [...defs.everyDefinedName] : [];
 	const runs =
 		defs.runsAnywhere || callee === ANY_FUNCTION
-			? [...defined]
+			? [...defined, ...laterPass]
 			: [callee].filter(
-					(name) =>
-						functions.has(name) ||
-						(defs.inLoop[segIdx] === true && defs.allNames.has(name)),
+					(name) => functions.has(name) || laterPass.includes(name),
 				);
-	const reached = withBodyDefinitions(defs, defined, runs);
+	const reached = withBodyDefinitions(defs, defined, runs, laterPass);
 	return reached.size > functions.size ? reached : functions;
 }
 
@@ -2992,9 +3005,15 @@ function withDefinitions(functions, parsed, segIdx, cw) {
  * @param {ShellDefinitions} defs
  * @param {ReadonlySet<string>} functions
  * @param {string[]} runs
+ * @param {string[]} laterPass
  * @returns {Set<string>}
  */
-function withBodyDefinitions({ bodyDefs, bodyCalls }, functions, runs) {
+function withBodyDefinitions(
+	{ bodyDefs, bodyCalls },
+	functions,
+	runs,
+	laterPass,
+) {
 	const reached = new Set(functions);
 	const called = new Set(runs);
 	let callsAnyFunction = false;
@@ -3003,7 +3022,8 @@ function withBodyDefinitions({ bodyDefs, bodyCalls }, functions, runs) {
 		for (const callee of bodyCalls.get(name) ?? [])
 			if (callee === ANY_FUNCTION) callsAnyFunction = true;
 			else called.add(callee);
-		if (callsAnyFunction) for (const next of reached) called.add(next);
+		if (callsAnyFunction)
+			for (const next of [...reached, ...laterPass]) called.add(next);
 	}
 	return reached;
 }

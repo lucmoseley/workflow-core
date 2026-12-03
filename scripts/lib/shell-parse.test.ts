@@ -1063,10 +1063,23 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"for i in 1 2; do g; g() { f; }; done; f() { cd() { :; }; }; cd /tmp",
 		"for i in 1 2; do f; f() { cd() { :; }; }; done; cd /tmp",
 		"for i in 1 2; do g; f; done; f() { g() { cd() { :; }; }; }; cd /tmp",
+		"for i in 1 2; do $x; h() { cd() { :; }; }; done; cd /tmp",
+		"g() { $1; }; for i in 1 2; do g h; h() { cd() { :; }; }; done; cd /tmp",
+		"f() { cd() { :; }; }; compgen -F f x; cd /tmp",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
+		"{ f() { :; }; cd /tmp; gh x; } | cat",
+	])(
+		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=/tmp");
 		},
 	);
 
@@ -1078,6 +1091,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"{ cd() { :; }; cd /tmp; gh x; } | cat",
 		"cat | { cd() { :; }; cd /tmp; gh x; }",
 		"for i in 1 2; do cd /tmp; gh x; cd() { :; }; done",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi | cat",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi & wait",
+		"g() { cd /tmp; gh x; }; { cd() { :; }; g; } | cat",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
