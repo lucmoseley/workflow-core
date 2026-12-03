@@ -3748,7 +3748,7 @@ function commandHead(words, place) {
 		closes,
 		opens,
 		loopBraces,
-		bracedFirst: closes.length === 0 && words[0] === "{",
+		bracedFirst: words[0] === "{",
 		defines: definitions.length > 0,
 		definitions,
 		keywordStripped,
@@ -4283,18 +4283,27 @@ function pairCompounds(parsed, starts) {
 	const open = [];
 	/** @type {Compound[]} */
 	const groups = [];
-	let awaited = false;
+	const caseWords = caseWordMarks(parsed);
+	const awaitedByDepth = [false];
 	for (const [i, segment] of parsed.segments.entries()) {
+		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
 		const { closes, opens, loopBraces, bracedFirst, awaitsBody } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (awaited && bracedFirst) loopBraces.add(0);
+		if (awaitedByDepth.at(-1) && bracedFirst) loopBraces.add(0);
 		openCompounds(open, i, opens, loopBraces);
-		awaited = awaitsBody;
+		awaitedByDepth[awaitedByDepth.length - 1] = awaitsBody;
 	}
 	return open.length > 0 ? null : groups;
+}
+
+/** @param {boolean[]} awaitedByDepth @param {string} segment */
+function stepAwaitedDepth(awaitedByDepth, segment) {
+	if (segment === SCOPE_OPEN) awaitedByDepth.push(false);
+	if (segment === SCOPE_CLOSE && awaitedByDepth.length > 1)
+		awaitedByDepth.pop();
 }
 
 /**

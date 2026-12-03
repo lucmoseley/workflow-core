@@ -81,6 +81,11 @@ const walkWritten = (command: string): string[] => {
 	return out;
 };
 
+const gitLoops = (command: string) =>
+	walkMap(command, (c) => [c.words[0], c.loops()] as const).filter(
+		([head]) => head === "git",
+	);
+
 const walkedRuns = (command: string) =>
 	walkMap(command, (c) => c.words.join(" "));
 
@@ -653,13 +658,27 @@ describe("walkCommands", () => {
 	])(
 		"finds the loop around a command in a brace-group body: %s (#6466)",
 		(command) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", [{ name: "i", list: ["a", "b"] }]]]);
+			expect(gitLoops(command)).toEqual([
+				["git", [{ name: "i", list: ["a", "b"] }]],
+			]);
 		},
 	);
+
+	it("finds a brace-body loop past a substitution in its word list as its do-done form does (#6466)", () => {
+		for (const header of [
+			"for i in $(echo x) a b",
+			"for i in a $(echo b) c",
+			"for i in a `echo b` c",
+			"for i in $(case x in a) echo b;; esac) c",
+		]) {
+			const doDone = gitLoops(`${header}; do git push $i; done`);
+			expect(
+				doDone.map(([, loops]) => loops.map((l) => l.name)),
+				header,
+			).toEqual([["i"]]);
+			expect(gitLoops(`${header}; { git push $i; }`), header).toEqual(doDone);
+		}
+	});
 
 	it.each([
 		["for i in a $(echo b) c; do git push $i; done", "$(echo b)"],
@@ -693,11 +712,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a brace group after a loop's own body as no loop: %s (#6466)",
 		(command) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", []]]);
+			expect(gitLoops(command)).toEqual([["git", []]]);
 		},
 	);
 
@@ -707,11 +722,7 @@ describe("walkCommands", () => {
 	])(
 		"finds the loop around a command past a NAME@() group under either extglob reading: %s (#6424)",
 		(command, list) => {
-			expect(
-				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
-					([head]) => head === "git",
-				),
-			).toEqual([["git", [{ name: "i", list }]]]);
+			expect(gitLoops(command)).toEqual([["git", [{ name: "i", list }]]]);
 		},
 	);
 
@@ -5960,7 +5971,7 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 		]);
 	});
 
-	it("finds a for loop's `&` whatever its body's brackets (#6466)", () => {
+	it("finds a for or select loop's `&` whatever its body's brackets (#6466)", () => {
 		for (const command of [
 			"for i in a b; do git push; done &",
 			"for i in a b; { git push; } &",
@@ -5969,6 +5980,11 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"select i in a; { git push; } &",
 			"for x { for y { git push; }; } &",
 			"for x do\n{ git push; }\ndone &",
+			"for i in $(echo a b); { git push; } &",
+			"for i in a $(echo b) c\n{ git push; } &",
+			"for i in `echo a b`; { git push; } &",
+			"for x in a; { for y in $(echo b); { git push; }; } &",
+			"for i in $(case x in a) echo b;; esac) c; { git push; } &",
 		])
 			expect(ampsOf(command, "git push"), command).toEqual([
 				command.slice(0, -1),
