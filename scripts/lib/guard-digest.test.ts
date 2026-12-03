@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { digestOf, isHashCandidate } from "./guard-digest.js";
-import { ANCHORS, IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
+import { IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
 
 const scratch = mkScratchDir("guard-digest-");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -381,11 +381,14 @@ describe("a guard's closure in a git checkout: the index's members, the disk's b
 	});
 });
 
-describe("isHashCandidate", () => {
+describe("the hash-candidate gate against this repo's anchored guards (#6362)", () => {
 	it("admits every path an anchored guard's digest hashes in this repo", () => {
 		const root = path.resolve(import.meta.dirname, "../..");
 		const anchors: Record<string, string> = JSON.parse(
-			fs.readFileSync(path.join(root, ANCHORS), "utf8"),
+			fs.readFileSync(
+				path.join(root, ".claude/guard-registry-anchors.json"),
+				"utf8",
+			),
 		);
 		const missed = Object.keys(anchors).flatMap((g) =>
 			[...digestOf(root, g).hashed]
