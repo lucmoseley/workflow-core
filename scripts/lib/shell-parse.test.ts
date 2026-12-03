@@ -1561,6 +1561,31 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		['bash -c "cd /b\necho $(gh y)\ntrue"', "gh=/start"],
+		['bash -c "cd /b\necho `gh y`\ntrue"', "gh=/start"],
+		['bash -c "cd /b\ntrue $(gh y)"', "gh=/start"],
+		['bash -c "cd /b\necho \\$(gh y)\ntrue"', "gh=/b"],
+		['bash -c "cd \\"/b\\"\ngh y"', "gh=/b"],
+		[
+			`bash -c 'cd /b\nbash -c "cd /c\ngh y"\ngh z'; gh x`,
+			"gh=/c gh=/b gh=/start",
+		],
+		[`bash -c 'cd /b\ntrue' 'x\ncd /c'; gh x`, "gh=/start"],
+		[`bash -c 'cd /b\ngh y' 'x\ncd /c'; gh x`, "gh=/b gh=/start"],
+		["echo 'x\ncd /c'; gh x", "gh=/start"],
+		[`bash -c 'cd /b\ngh y' cd /c; gh x`, "gh=/b gh=/start"],
+		[`bash -c 'cd /b\ngh y' x 'y\ncd /c'; gh x`, "gh=/b gh=/start"],
+		[`bash -c 'cd /b\ngh y' gh z`, "gh=/b"],
+		['bash -c "cd /b\nls \\\n/x; gh y"', "gh=/b"],
+	])(
+		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522)",
+		(command, placed) => {
+			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
+			expect(ghs.join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
 		"cd /tmp && { f@() }; : ; } & gh x",
 		"cd /tmp && { f@() { :; }; } & gh x",
 		"cd /tmp && f@() { :; } & gh x",
@@ -4238,36 +4263,36 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	);
 
 	it.each([
-		["an unquoted ${…", braced("x:-\n"), ["echo ${x:-"]],
-		["an old-style $[…", "$[1+\n2]", ["echo $[1+", "2]"]],
-		["a $[… holding a nested [", "$[a[1\n]]", ["echo $[a[1", "]]"]],
+		["an unquoted ${…", braced("x:-\n"), [`echo ${sent}`]],
+		["an old-style $[…", "$[1+\n2]", [`echo ${sent}`]],
+		["a $[… holding a nested [", "$[a[1\n]]", [`echo ${sent}`]],
 		["a ${… holding a $(…", braced("x:-$(echo\n)"), ["echo", `echo ${sent}`]],
 		[
 			"a ${… holding a backtick",
 			braced("x:-`echo }\n`"),
-			["echo }", `echo ${braced(`x:-${sent}`)}`],
+			["echo }", `echo ${sent}`],
 		],
-		["a ${… holding a $'…'", braced("x:-$'\\''\n"), ["echo ${x:-$'\\''"]],
+		["a ${… holding a $'…'", braced("x:-$'\\''\n"), [`echo ${sent}`]],
 		[
 			"a ${… holding a $'…' across the line",
 			braced("x:-$'a\\'b\n'"),
-			["echo ${x:-$'a\\'b", "'}"],
+			[`echo ${sent}`],
 		],
 		[
 			"a ${… whose $'…' holds its closing brace",
 			braced("x:-$'a\\'}'\n"),
-			[`echo ${braced("x:-$'a\\'")}'`],
+			[`echo ${sent}`],
 		],
-		["a $[… holding a $'…'", "$[1+$'\\''\n]", ["echo $[1+$'\\''", "]"]],
+		["a $[… holding a $'…'", "$[1+$'\\''\n]", [`echo ${sent}`]],
 		[
 			"a ${… holding an escaped $ before a '",
 			braced("x:-\\$'\\'\n"),
-			["echo ${x:-\\$'\\'"],
+			[`echo ${sent}`],
 		],
 		[
 			"a $[… holding an escaped $ before a '",
 			"$[1+\\$'\\'\n]",
-			["echo $[1+\\$'\\'", "]"],
+			[`echo ${sent}`],
 		],
 	])(
 		"holds the body past %s left open on the opener's line (#6495)",
