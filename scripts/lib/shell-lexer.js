@@ -69,11 +69,43 @@ const SUBST_SIGILS = "$<>";
 
 // #6554
 const OPEN_DELIMITER_AT_SIGIL = new RegExp(
-	`^<<(?!<)-?[${SPACE}]*(?:\\\\[^]|[^${DELIMITER_STOP}\\\\])*[${SUBST_SIGILS}]$`,
+	`^<<-?[${SPACE}]*(?:\\\\[^]|[^${DELIMITER_STOP}\\\\])*[${SUBST_SIGILS}]$`,
 );
 
 // #6554
-const PRINTED_SUBST_BODY = /^[\w./=:,+@%^-]+(?: [\w./=:,+@%^-]+)*$/;
+const PRINTED_WORD = "[\\w./=:,+@%^-]+";
+
+const PRINTED_SUBST_BODY = new RegExp(`^${PRINTED_WORD}(?: ${PRINTED_WORD})*$`);
+
+const RESHAPED_HEAD = /^(?:time|coproc)(?: |$)/;
+
+const NESTED_SUBST = /[$<>]\(/;
+
+/** @param {string} text @param {number} j */
+function printedSubstitutionEnd(text, j) {
+	if (text.startsWith("$((", j)) {
+		const inner = Lexer.arithmeticBodyEnd(text, j + 3);
+		if (text.charAt(inner) === ")")
+			return NESTED_SUBST.test(text.slice(j + 3, inner)) ? -1 : inner + 1;
+	}
+	const end = Lexer.substitutionEnd(text, j + 2);
+	if (end < 0) return -1;
+	const body = text.slice(j + 2, end - 1);
+	const printed = PRINTED_SUBST_BODY.test(body) && !RESHAPED_HEAD.test(body);
+	return printed ? end : -1;
+}
+
+/** @param {string} inner */
+function isQuotedPrintedAsWritten(inner) {
+	for (let k = inner.indexOf("$("); k >= 0; k = inner.indexOf("$(", k)) {
+		if (endRun(inner.slice(0, k), "\\").length % 2 === 1) k += 2;
+		else {
+			k = printedSubstitutionEnd(inner, k);
+			if (k < 0) return false;
+		}
+	}
+	return true;
+}
 
 /** @param {string} text @param {number} j */
 const isSubstitutionOpen = (text, j) =>
@@ -89,20 +121,13 @@ function parseDelimiterPiece(text, j) {
 	if (c === '"') {
 		const end = Lexer.frameEnd(text, j + 1, "D");
 		const inner = text.slice(j + 1, end - 1);
-		return end > j
+		return end > j && isQuotedPrintedAsWritten(inner)
 			? { piece: inner.replace(/\\([\\"$`\n])/g, "$1"), end }
 			: null;
 	}
-	if (text.startsWith("$((", j)) {
-		const inner = Lexer.arithmeticBodyEnd(text, j + 3);
-		if (text.charAt(inner) === ")")
-			return { piece: text.slice(j, inner + 1), end: inner + 1 };
-	}
 	if (isSubstitutionOpen(text, j)) {
-		const end = Lexer.substitutionEnd(text, j + 2);
-		const closesAsWritten =
-			end > j && PRINTED_SUBST_BODY.test(text.slice(j + 2, end - 1));
-		return closesAsWritten ? { piece: text.slice(j, end), end } : null;
+		const end = printedSubstitutionEnd(text, j);
+		return end < 0 ? null : { piece: text.slice(j, end), end };
 	}
 	const end = j + (c === "\\" ? 2 : 1);
 	return { piece: text.slice(end - 1, end), end };
@@ -516,6 +541,8 @@ class Lexer {
 	}
 
 	isAtDelimiterSigil() {
+		const sigil = this.out.slice(-1);
+		if (!sigil || !SUBST_SIGILS.includes(sigil)) return false;
 		const opener = this.out.lastIndexOf("<<");
 		const before = this.out.slice(0, opener);
 		return (

@@ -1434,6 +1434,22 @@ describe("walkCommands", () => {
 			"a body past a redirect bash re-prints",
 			"cat <<$(a>&2)\n$(a 1>&2)\ngit push",
 		],
+		[
+			"a body past a coproc bash re-prints",
+			"cat <<$(coproc a)\n$(coproc COPROC a)\ngit push",
+		],
+		[
+			"a body past a time bash re-prints",
+			"cat <<>(time time a)\n>(time a)\ngit push",
+		],
+		[
+			"a body past arithmetic bash re-prints",
+			"cat <<$(( $(a;b) ))\n$(( $(a; b) ))\ngit push",
+		],
+		[
+			"a body past a quoted delimiter bash re-prints",
+			'cat <<"$(a;b)"\n$(a; b)\ngit push',
+		],
 	])("still walks %s (#6554)", (_name, command) => {
 		expect(shown(command)).toContain("[push]");
 	});
