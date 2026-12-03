@@ -5,7 +5,7 @@ import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
-import { Lexer } from "./shell-lexer.js";
+import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import type {
 	Command,
 	GitCall,
@@ -828,23 +828,110 @@ describe("walkCommands", () => {
 
 	it.each([
 		[
-			"an EOF) line bash ends it on",
+			"an EOF) line in a commit message",
+			"git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\"\ngit push",
+			["cat", "git commit", "git push"],
+		],
+		[
+			"an EOF) line in a quoted $(…)",
 			"x=\"$(cat <<'EOF'\na\nEOF)\"\ngit tag v9\ngh issue comment 1 --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
-			["git tag v9", "gh issue comment 1"],
+			["cat", "git tag", "cat", "gh issue"],
+		],
+		[
+			"an EOF) line in a bare $(…)",
+			"x=$(cat <<'EOF'\na\nEOF)\ngit tag v9",
+			["cat", "git tag"],
+		],
+		[
+			"an EOF) line then a command",
+			'echo "$(cat <<EOF\nhi\nEOF)" ; git a\ngit push',
+			["cat", "echo", "git a", "git push"],
+		],
+		[
+			"a line opening with the delimiter and a quoted )",
+			'x=$(cat <<EOF\nhi\nEOF "a)"\nEOF\n)\ngit push',
+			["cat", "a)", "EOF", "git push"],
+		],
+		[
+			"a part-quoted delimiter in a quoted $(…)",
+			'echo "$(cat <<E"O"F\ndon\'t\nEOF\n)"\ngit push\necho "it\'s)"',
+			["cat", "echo", "git push", "echo"],
 		],
 		[
 			"a part-quoted delimiter",
-			'echo "$(cat <<E"O"F\ndon\'t\nEOF\n)"\ngit push\necho "it\'s)"',
-			["git push"],
+			'cat <<E"O"F\ndon\'t\nEOF\ngit push',
+			["cat", "git push"],
 		],
+		[
+			"a <<- delimiter",
+			"cat <<-EOF\n\thi\n\tEOF\ngit push",
+			["cat", "git push"],
+		],
+		[
+			"a <<- delimiter in a bare $(…)",
+			"x=$(cat <<-EOF\n\thi\n\tEOF\n)\ngit push",
+			["cat", "git push"],
+		],
+		[
+			"a <<- delimiter in a quoted $(…)",
+			'x="$(cat <<-EOF\n\thi\n\tEOF\n)"\ngit push',
+			["cat", "git push"],
+		],
+		["a here-string", "cat <<<EOF\ngit push", ["cat", "git push"]],
 	])(
-		"splits out a git line the lexer misreads as heredoc text, with %s (#6433)",
+		"ends a heredoc where bash does, at %s (#6439)",
 		(_name, command, runs) => {
-			const walked = walkMap(command, (c) => c.words.join(" "));
-			for (const run of runs)
-				expect(walked.some((w) => w.startsWith(run))).toBe(true);
+			const { spans } = parseCommand(command);
+			const head = (argv: string[]) =>
+				argv
+					.slice(0, ["git", "gh"].includes(argv[0] ?? "") ? 2 : 1)
+					.map((w) => literal(w, spans).text)
+					.join(" ");
+			expect(walkMap(command, (c) => head(c.words))).toEqual(runs);
 		},
 	);
+
+	const inSubst = { term: "EOF", dash: "", inSubst: true };
+
+	it.each(["EOF)", "EOFX )"])(
+		"ends a heredoc in a $(…) body on %j (#6439)",
+		(line) => {
+			expect(heredocEnd(line, inSubst)).toBe(3);
+		},
+	);
+
+	it.each(["\tEOF)", "EOF(", "EOFfoo", "EOF ; x"])(
+		"keeps a heredoc in a $(…) body open past %j (#6439)",
+		(line) => {
+			expect(heredocEnd(line, inSubst)).toBe(-1);
+		},
+	);
+
+	it("ends a substitution's heredoc on a line lexed in pieces as on one lexed whole (#6439)", () => {
+		const lexed = (pieces: string[]) => {
+			const lx = new Lexer([]);
+			for (const piece of pieces) lx.lex(piece);
+			return { frames: lx.frames, out: lx.out, spans: lx.spans };
+		};
+		const whole = lexed(['x="$(cat <<EOF\nhi\nEOF )" ; y\n']);
+		expect(whole.frames).toBe("");
+		expect(lexed(['x="$(cat <<EOF\nhi\n', "EOF ", ')" ; y\n'])).toEqual(whole);
+	});
+
+	it("ends a top-level heredoc only on its delimiter line (#6439)", () => {
+		const topLevel = { term: "EOF", dash: "", inSubst: false };
+		expect(heredocEnd("EOF)", topLevel)).toBe(-1);
+		expect(heredocEnd("\t\tEOF", { ...topLevel, dash: "-" })).toBe(5);
+	});
+
+	it.each([
+		['E"O"F rest', "EOF", 5],
+		["'E O'", "E O", 5],
+		['"E\\"F"', 'E"F', 6],
+		["\\EOF)", "EOF", 4],
+	])("reads the heredoc delimiter %j as %j (#6439)", (text, word, end) => {
+		expect(parseHeredocDelimiter(text, 0)).toEqual({ word, end });
+	});
 
 	it.each([
 		[
