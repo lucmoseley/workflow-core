@@ -70,6 +70,15 @@ function parameterEnd(text, open) {
 	return -1;
 }
 
+/** @type {Record<string, string>} */
+const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
+
+/** @type {Record<string, { close: string, nests: string }>} */
+const EXPANSIONS = {
+	P: { close: "}", nests: "" },
+	B: { close: "]", nests: "[" },
+};
+
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
@@ -282,6 +291,11 @@ class Lexer {
 				return this.closeArithmetic(text, i);
 			case "C":
 				return this.lexSubst(text, i, n);
+			case "P":
+			case "B":
+				return this.lexExpansion(text, i, f);
+			case "T":
+				return this.lexBacktickBody(text, i);
 			default:
 				return this.lexHeredoc(text, i, n);
 		}
@@ -301,7 +315,7 @@ class Lexer {
 	lexTop(text, from) {
 		const i = this.inComment ? this.skipComment(text, from) : from;
 		if (i < 0) return -1;
-		const j = indexOfAny(text, `'"\\#({\`${MARK_BYTES}`, i);
+		const j = indexOfAny(text, `'"\\#({[\`${MARK_BYTES}`, i);
 		if (j < 0) {
 			this.out += text.slice(i);
 			return -1;
@@ -318,6 +332,7 @@ class Lexer {
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexParen(text, j);
 		else if (c === "{") return this.lexBrace(text, j);
+		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
@@ -353,7 +368,9 @@ class Lexer {
 
 	/** @param {string} text @param {number} j */
 	lexBrace(text, j) {
-		const end = this.isDollarOpen() ? parameterEnd(text, j) : -1;
+		const dollar = this.isDollarOpen();
+		const end = dollar ? parameterEnd(text, j) : -1;
+		if (dollar && end < 0) return this.openExpansion(j, "P");
 		const body = end < 0 ? "" : text.slice(j, end);
 		if (!SPAN_FORCING.test(body)) {
 			this.out += "{";
@@ -361,6 +378,70 @@ class Lexer {
 		}
 		this.out = this.out.slice(0, -1) + this.recordSpan(`$${body}`);
 		return end;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexBracket(text, j) {
+		const open = this.isDollarOpen() && Lexer.frameEnd(text, j + 1, "B") < 0;
+		if (open) return this.openExpansion(j, "B");
+		this.out += "[";
+		return j + 1;
+	}
+
+	/** @param {number} j @param {"P" | "B"} frame */
+	openExpansion(j, frame) {
+		this.out = this.out.slice(0, -1);
+		this.openFrame(frame === "P" ? "${" : "$[", this.out);
+		this.push(frame);
+		return j + 1;
+	}
+
+	/** @param {string} text @param {number} i @param {string} f */
+	lexExpansion(text, i, f) {
+		const expansion = EXPANSIONS[f];
+		if (!expansion) throw new Error("an expansion frame with no closer");
+		const { close, nests } = expansion;
+		const j = indexOfAny(text, `'"\\\`$${close}${nests}`, i);
+		if (j < 0) {
+			this.span += text.slice(i);
+			return -1;
+		}
+		const c = text.charAt(j);
+		this.span += text.slice(i, j);
+		if (c === close) {
+			this.pop(c);
+			return j + 1;
+		}
+		this.span += c;
+		const nested = c === "$" ? DOLLAR_FRAMES[text.charAt(j + 1)] : undefined;
+		if (nested) {
+			this.span += text.charAt(j + 1);
+			this.push(nested);
+			return j + 2;
+		}
+		if (c === "\\") this.escaped = true;
+		else if (c === "'") this.single(this.span.slice(0, -1));
+		else if (c === '"') this.push("D");
+		else if (c === "`") this.push("T");
+		else if (c === "[") this.push("B");
+		return j + 1;
+	}
+
+	/** @param {string} text @param {number} i */
+	lexBacktickBody(text, i) {
+		const j = indexOfAny(text, "`\\", i);
+		if (j < 0) {
+			this.span += text.slice(i);
+			return -1;
+		}
+		this.span += text.slice(i, j);
+		const c = text.charAt(j);
+		if (c === "`") this.pop(c);
+		else {
+			this.span += c;
+			this.escaped = true;
+		}
+		return j + 1;
 	}
 
 	/** @param {string} text @param {number} j */
