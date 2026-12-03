@@ -1,3 +1,4 @@
+import { orFallback } from "./caught.js";
 import { isOpenChild } from "./issue-tree.js";
 import { asObject, objectsIn } from "./json-shape.mts";
 import { scriptPath } from "./script-path.js";
@@ -15,18 +16,27 @@ export const buildTriageReason = (n: number, labels: string[]) =>
 		? buildSpecReviewReason(n)
 		: "its last child has closed, so /triage decides whether it is discharged.";
 
+export interface IssueRef {
+	repo: string;
+	number: number;
+}
+
+const isIssue = (k: Record<string, unknown>, ref: IssueRef) =>
+	k.number === ref.number &&
+	typeof k.html_url === "string" &&
+	k.html_url.endsWith(`/${ref.repo}/issues/${ref.number}`);
+
 export const hasOpenChild = (
 	kids: Record<string, unknown>[],
-	justClosedUrl?: string,
+	justClosed?: IssueRef,
 ) =>
 	kids.some(
 		(k) =>
-			isOpenChild(k) &&
-			(justClosedUrl === undefined || k.html_url !== justClosedUrl),
+			isOpenChild(k) && (justClosed === undefined || !isIssue(k, justClosed)),
 	);
 
 // guess, #6537
-export const CONTAINER_SWEEP_MS = 5 * 60 * 1000;
+const CONTAINER_SWEEP_MS = 5 * 60 * 1000;
 
 export function containerSweepGate(cadenceMs = CONTAINER_SWEEP_MS) {
 	const sweptAt = new Map<string, number>();
@@ -58,12 +68,10 @@ export function buildSweepLine(
 	root: string,
 	ran: { stdout: string; out: string; failed: string | null },
 ): string | null {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(ran.stdout);
-	} catch {
-		parsed = null;
-	}
+	const parsed: unknown = orFallback(
+		(): unknown => JSON.parse(ran.stdout),
+		null,
+	);
 	const envelope = asObject(parsed) ?? {};
 	const moves = objectsIn(envelope.retagged).map(
 		(r) => `#${String(r.number)} ${String(r.from)} → ${String(r.to)}`,

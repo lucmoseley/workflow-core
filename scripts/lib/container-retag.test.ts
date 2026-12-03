@@ -82,8 +82,23 @@ describe("the container sweep's cadence in each root (#6537)", () => {
 describe("whether a container still has an open child", () => {
 	it("counts an open child that carries no URL, and leaves out only the one just closed", () => {
 		const url = "https://github.com/acme/widgets/issues/7";
+		const seven = { repo: "acme/widgets", number: 7 };
 		expect(hasOpenChild([{ state: "open" }])).toBe(true);
-		expect(hasOpenChild([{ state: "open", html_url: url }], url)).toBe(false);
+		expect(
+			hasOpenChild([{ state: "open", number: 7, html_url: url }], seven),
+		).toBe(false);
+		expect(
+			hasOpenChild(
+				[
+					{
+						state: "open",
+						number: 7,
+						html_url: "https://github.com/acme/other/issues/7",
+					},
+				],
+				seven,
+			),
+		).toBe(true);
 		expect(hasOpenChild([{ state: "closed" }])).toBe(false);
 	});
 });

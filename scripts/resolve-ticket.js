@@ -478,12 +478,17 @@ function closeOrFail(repo, n, reason) {
  * @returns {0 | 1}
  */
 function retireParentContainer(issue, parent, repo) {
-	if (!parent?.labels.includes(CONTAINER) || !parent.repo) return 0;
+	if (!parent?.labels.includes(CONTAINER)) return 0;
+	if (!parent.repo) {
+		io.warn(
+			`parent #${parent.number} is ${CONTAINER}, but its repo could not be read, so it was not retagged; the refill loop's container sweep or the next session start retags it.`,
+		);
+		return 1;
+	}
 	const retag = buildRetagArgs(parent.number, CONTAINER, TRIAGE, parent.repo);
 	try {
 		const kids = readSubIssues(parent.number, parent.repo);
-		if (hasOpenChild(kids, `https://github.com/${repo}/issues/${issue.number}`))
-			return 0;
+		if (hasOpenChild(kids, { repo, number: issue.number })) return 0;
 		gh(retag);
 	} catch (e) {
 		io.warn(
