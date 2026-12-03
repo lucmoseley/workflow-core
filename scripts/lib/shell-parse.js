@@ -3691,7 +3691,7 @@ function chainHeadedAt(parsed, segIdx) {
  */
 function coprocesses(parsed, compounds, starts) {
 	const commands = parsed.segments.flatMap((segment, i) =>
-		starts[i] &&
+		entryAt(starts, i, "command-start mark") &&
 		segment.includes("coproc") &&
 		compoundWords(segment).coprocWrapsCommand
 			? chainHeadedAt(parsed, i)
@@ -3713,7 +3713,11 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 	/** @type {ApartSpan[]} */
 	const spans = [];
 	parsed.segments.forEach((_, from) => {
-		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
+		if (
+			!entryAt(starts, from, "command-start mark") ||
+			compounds.some(([, to]) => to === from)
+		)
+			return;
 		const outer = commandEnd(parsed, from, extglobOn);
 		const inner = compounds
 			.filter(([start]) => start === from)
@@ -5245,7 +5249,8 @@ function pairCompounds(parsed, starts) {
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!entryAt(caseWords, i, "case-word mark"))
 			stepAwaitedDepth(awaitedByDepth, segment);
-		if (!starts[i] || segment.trim() === "") continue;
+		if (!entryAt(starts, i, "command-start mark") || segment.trim() === "")
+			continue;
 		const { closes, opens, loopBraces, bodies, coprocs, bracedFirst, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
