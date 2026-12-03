@@ -747,7 +747,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[] }} Place
+ * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], within?: number }} Place
  */
 
 /**
@@ -798,6 +798,12 @@ function placeFrom(parsed, text, start, inDouble = false) {
 						cursor,
 						skips,
 					);
+		if (place) {
+			const ends = backtickEnds.filter(
+				/** @returns {end is number} */ (end) => end !== null && end > place.to,
+			);
+			if (ends.length > 0) place.within = Math.min(...ends) - 1;
+		}
 		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
 			...placeLifted(
@@ -4815,9 +4821,11 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
 /** @param {string} text @param {Place} place */
 function substitutionEnd(text, place) {
 	const start = substitutionStart(place);
-	return place.backtick
+	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
+	const { within } = place;
+	return within === undefined || (end >= 0 && end <= within) ? end : within;
 }
 
 /**
