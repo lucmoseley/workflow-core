@@ -28,14 +28,14 @@ it("names the touched tests the pass store holds no pass for, of all it touched,
 		select: () => ({ files: ["a.test.ts", "b.test.ts", "c.test.ts"] }),
 		look: storeCovering(["b.test.ts"]),
 		storeRoot: "/root",
-		readTestCommand: () => "bash test/all.sh",
+		readTestCommand: () => "`bash test/all.sh`",
 	});
 
 	expect(c).toEqual({
 		files: ["a.test.ts", "c.test.ts"],
 		touched: 3,
 		notice: null,
-		command: "bash test/all.sh",
+		command: "`bash test/all.sh`",
 	});
 	expect(buildCoverageWarning(c)).toBe(
 		[
@@ -95,6 +95,31 @@ it("carries the pass store's own fault notice under the files it then counts unc
 			"Run them with `NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js`. The push stands: the lander still runs the full suite.",
 		].join("\n"),
 	);
+});
+
+it("names the config's error, not the core runner, where the config does not parse (#6359)", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "push-coverage-config-"));
+	try {
+		fs.mkdirSync(path.join(dir, ".claude"));
+		fs.writeFileSync(
+			path.join(dir, ".claude/workflow-core.json"),
+			"{ not json",
+		);
+		const warning = buildCoverageWarning(
+			readUncovered(dir, {
+				select: () => ({ files: ["a.test.ts"] }),
+				look: storeCovering([]),
+				storeRoot: "/root",
+			}),
+		);
+
+		expect(warning).toMatch(
+			/Run them with the declared test command \(unknown: \S*\.claude\/workflow-core\.json does not parse: .*\)\. The push stands/,
+		);
+		expect(warning).not.toContain("run-vitest.js");
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 it("says a selection it could not read, rather than throwing", () => {
