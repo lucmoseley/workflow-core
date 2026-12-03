@@ -1,3 +1,4 @@
+const { objectsOrThrow } = require("./json-shape.mts");
 const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const { ALARMS } = require("./queue-alarms.js");
 
@@ -9,9 +10,16 @@ const COMMENT_PAGE = 100;
 // guess, #5529
 const COMMENT_PAGES = 10;
 
+const LISTED_RUN_FIELDS = /** @type {const} */ ({
+	head_branch: "stringOrNull",
+	id: "number",
+	conclusion: "stringOrNull",
+	updated_at: "string",
+	html_url: "string",
+});
+
 /**
- * @typedef {{id: number, head_branch: string, conclusion: string|null,
- *   updated_at: string, html_url: string}} Run
+ * @typedef {import("./json-shape.mts").RowOf<typeof LISTED_RUN_FIELDS>} Run
  * @typedef {{created_at: string, body?: string, user?: {login?: string}}} Comment
  * @typedef {import("./actions-api.js").Get} Get
  * @typedef {import("./actions-api.js").Post} Post
@@ -81,17 +89,11 @@ async function runNotice({
 			const listed = await get(
 				`/repos/${codeRepo}/actions/workflows/${file}/runs?per_page=${RUN_PAGE}`,
 			);
-			const runs = /** @type {{workflow_runs?: unknown}} */ (listed)
-				?.workflow_runs;
-			if (!Array.isArray(runs)) throw new Error(`no run list for ${file}`);
-			const unbranched = runs.findIndex(
-				(r) =>
-					!(typeof r === "object" && r !== null && "head_branch" in r) ||
-					(r.head_branch !== null && typeof r.head_branch !== "string"),
+			const runs = objectsOrThrow(
+				/** @type {{workflow_runs?: unknown}} */ (listed)?.workflow_runs,
+				`${file}'s runs`,
+				LISTED_RUN_FIELDS,
 			);
-			if (unbranched !== -1)
-				throw new Error(`${file}'s run ${unbranched} has no head_branch`);
-			/** @type {Run[]} */
 			const decisive = runs.filter(
 				(r) =>
 					r.head_branch === VERIFIED_BRANCH &&

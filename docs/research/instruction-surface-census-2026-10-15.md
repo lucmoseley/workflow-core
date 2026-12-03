@@ -21,7 +21,7 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 - **Timing across 71 guards: at need 64 · at need but also firing on a wrong trigger 3 · too late 3 · never fires on the common path 1.**
 - **Self-sufficient: yes 67 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`, which warns the founder's screen and never the session).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
-- **Only three guards print a literal `rule:<id>`** (`guard-inventory.js`, `guard-unpushed-commits.js`, and `inject-tracker-docs.sh`'s fetch-by-id index; `guard-vitest-wrapper.sh` on its short repeat only).
+- **Fourteen guards print a literal `rule:<id>`**, by their anchors rows and their code at `9ba87ccd7`: `guard-inventory.js`, `guard-unpushed-commits.js`, `guard-held-ticket.js`, `guard-exhausted-map.js`, `guard-priced-options.js`, `guard-session-ceiling.js`, `concision-backstop.sh`, `inject-tracker-docs.js`'s fetch-by-id index, the cores `agent-poll.js`, `dispatch-rewrite.js`, `push-rules.js` and `issue-create-label.js`, `guard-jev-advisory.js`'s fix-or-file notice, and `vitest-wrapper.js` on its short repeat only. Each names a rule by id, as a pointer or a label; a guard that prints a rule file whole, as `pip-install.js`, `check-weakens-line.js` and `citation-write.js` do, prints its text without the id. Part 2's per-guard entries are the October record and may disagree.
 
 ## Timing failures and defects the measurement found
 
@@ -40,20 +40,6 @@ Each is filed for fixing at #1717.
 - `guard-branch-publish.sh` does not unwrap `env`, `timeout` or `command` before `git push`, though its header says it does.
 - `guard-recursive-dot-read.sh` warns about a permission prompt auto mode never shows, and misses a search with no path (`rg PAT`).
 - `guard-tracker-rules.sh` injects the job-dir rule on every `gh` call when the working directory sits under a job tree: `gjd_is_job_dir` in `scripts/lib/guard-job-dir.sh` resolves every relative word of the command against the current directory.
-
-**Printed text that is wrong or contradicts the pool:**
-
-- `guard-sweep-fire.sh`'s deny names the uncounted `gh api … /dispatches` route as a way round the budget.
-- `check-roadmap-valid.js`'s FAIL text says to `git add` the roadmap, against the commit-pathspec rule.
-- `guard-branch.sh` and `guard-pull-form.sh` give different worktree locations (`$CLAUDE_JOB_DIR/tmp/<name>` against `.claude/worktrees/reconcile`).
-- `inject-tracker-docs.sh` hands `/implement` the wayfinder-only `**Bound:**` line.
-- `guard-priced-options.js`, once its session ceiling is spent, refuses a malformed round sent after fewer than 10 tool calls only as under-researched, so a re-send after one tool call passes still malformed.
-- `guard-echo-call.sh` tells a subagent to end its turn, which ends its work for good.
-- `guard-check-sh.sh`'s header and its injected text disagree on what `check:sh` does with no shellcheck installed; `guard-unasked-rerun.sh`'s text and header disagree on whether uncommitted files are judged.
-- `guard-rm-unchecked.sh`'s header lists `bash -c 'rm -rf "$x"'` among the shapes it leaves alone; fed it, the guard refuses (#2628).
-- `write-self-plugin-marker.sh` puts bash's "Permission denied" on stderr when the markers directory is unwritable, its `2>/dev/null` coming after the failing redirection (#2626).
-- `guard-root-scratch.sh`'s header names `.sweep-autofire`, `.codereview-nagged-*` and `.concision-base-*` as gitignored root markers; none is ignored, so writing one is refused.
-- Smaller: `guard-self-match.sh` says "same as `pgrep -f` above" with nothing above; `guard-wide-read.sh`'s `cat` example has a stray backslash; `guard-ugrep-pattern.sh`'s re-spelling adds `-o`, which changes the output; `guard-npm-install.sh`'s bare-`npx` deny does not name `@biomejs/biome`; `guard-issue-create-label.sh`'s corrected command drops the session's `kind:` label; `guard-last30days.sh` still argues from a "150k budget".
 
 **Near a cap:** `guard-review-rules.sh` printed 3,951 B against its 4,000 B ceiling in the sandbox; the margin depends on the checkout's absolute path.
 
