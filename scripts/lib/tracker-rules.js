@@ -1,4 +1,4 @@
-const { SPACE, bodyFileWord, bodyWord, newBody } = require("./gh-body.js");
+const { SPACE, bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { expandHome } = require("./home-path.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
@@ -90,12 +90,8 @@ const opensNotReady = (words, { parsed, ctx, cmd }) => {
 	scanFlags(
 		"-b --body -F --body-file -R --repo",
 		words.slice(2),
-		(kind, name, value) => {
-			if (kind !== "opt") return;
-			if (name === "-b" || name === "--body")
-				bodyWord(body, value, parsed.spans);
-			else if (name === "-F" || name === "--body-file")
-				bodyFileWord(body, value, env);
+		(kind, name, value, joined) => {
+			if (kind === "opt") bodyFlag(body, { name, value, joined }, env);
 		},
 	);
 	if (body.fault)
