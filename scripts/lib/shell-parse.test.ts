@@ -844,6 +844,22 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		[
+			"a non-identifier delimiter",
+			"echo \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+		],
+		[
+			"a part-quoted delimiter",
+			'echo "$(cat <<E"O"F\n"$(\nEOF\n)"\ngit push\ncat <<\'EOF\'\n)"\nEOF',
+		],
+	])(
+		"splits out a git line after a missed heredoc with %s whose body opens a quoted $( (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
+
 	it("keeps backticks as typed in the masked text (#3375)", () => {
 		const parsed = parseCommand("echo `gh x` && echo `gh y");
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(
