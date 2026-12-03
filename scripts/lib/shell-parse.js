@@ -188,7 +188,7 @@ function stepTest(text, i, scan) {
 	const c = text.charAt(i);
 	const atTest = !scan.inBackticks && !stack.includes("sub");
 	if (c === "`") scan.inBackticks = !scan.inBackticks;
-	else if (c === "(" && /[$<>]/.test(text.charAt(i - 1))) {
+	else if (c === "(" && SUBSTITUTION_SIGIL.test(text.charAt(i - 1))) {
 		if (held.at(-1) === i - 1) held.pop();
 		stack.push("sub");
 	} else if (c === "(") {
@@ -3068,7 +3068,7 @@ function enclosingTails(parsed, segIdx) {
 		if (
 			!lifted[open] &&
 			holdsCommands(segments, open) &&
-			!/[$<>]$/.test(segments[open - 1] ?? "")
+			!SUBSTITUTION_SIGIL.test(segments[open - 1] ?? "")
 		)
 			tails.push(closingBracket(parsed, open) + 1);
 	return tails;

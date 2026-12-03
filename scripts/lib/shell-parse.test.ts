@@ -3633,13 +3633,14 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		).toEqual(["cat", "echo", "git push"]);
 	});
 
-	it("ends a body inside <(…) where one inside $(…) ends", () => {
-		expect(walkedRuns("cat <(cat <<EOF\nx\nEOF )\ngit tag v1\n)")).toEqual([
-			"cat",
-			"cat",
-			"git tag v1",
-		]);
-	});
+	it.each(["<", ">"])(
+		"ends a body inside %s(…) where one inside $(…) ends",
+		(sigil) => {
+			expect(
+				walkedRuns(`cat ${sigil}(cat <<EOF\nx\nEOF )\ngit tag v1\n)`),
+			).toEqual(["cat", "cat", "git tag v1"]);
+		},
+	);
 
 	it("holds the body inside backticks too", () => {
 		expect(walkedRuns("x=`cat <<A; y=$(echo\nb\n)\na\nA`")).toEqual([
