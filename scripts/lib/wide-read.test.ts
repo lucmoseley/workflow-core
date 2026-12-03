@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -519,18 +520,77 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("keeps a quoted hyphen outside a bracket unescaped in the hint, as the quoted-prefix glob above (#6527)", () => {
+	it("reads a quoted leading dash to cat as a flag, against the quoted-prefix glob it counts (#6543)", () => {
+		for (const name of ["-1.txt", "-2.txt", "-3.txt"]) write(name, 1);
+		expect(run('cat "-"*.txt')).toEqual(silent);
+	});
+
+	it("single-quotes a quoted run in the hint, whatever it holds (#6543)", () => {
 		expect(run('cat "part-"*.txt').warning).toContain(
-			"`ls part-*.txt | wc -l`",
+			"`ls 'part-'*.txt | wc -l`",
 		);
 	});
+
+	const parseHintWord = (warning: string | null) =>
+		/`ls ([\s\S]*?) \| wc -l`/.exec(warning ?? "")?.[1] ?? "";
+	const readBashExpansion = (word: string) =>
+		execFileSync("bash", ["-c", `printf '%s\\0' ${word}`], {
+			cwd: repo,
+			encoding: "utf8",
+		})
+			.split("\0")
+			.slice(0, -1);
+
+	it.each([
+		[
+			'cat "a\nb"*.txt',
+			["a\nb1.txt", "a\nb2.txt", "a\nb3.txt"],
+			["a\nb1.txt", "a\nb2.txt", "a\nb3.txt"],
+		],
+		[
+			"cat p[a'-'c].txt",
+			["p-.txt", "pa.txt", "pc.txt", "pb.txt"],
+			["p-.txt", "pa.txt", "pc.txt"],
+		],
+		[
+			'cat {p","q}*.txt',
+			["{p,q}1.txt", "{p,q}2.txt", "{p,q}3.txt", "p1.txt", "q1.txt"],
+			["{p,q}1.txt", "{p,q}2.txt", "{p,q}3.txt"],
+		],
+		[
+			'cat a"="~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		['cat ""#*', ["#1", "#2", "#3"], ["#1", "#2", "#3"]],
+		['cat ~""/f*', ["~/f1", "~/f2", "~/f3"], ["~/f1", "~/f2", "~/f3"]],
+		[
+			'cat a=""~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		[
+			'cat a""=~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		['cat ""~/f*', ["~/f1", "~/f2", "~/f3"], ["~/f1", "~/f2", "~/f3"]],
+	])(
+		"prints a hint %s whose word the shell expands as the typed one (#6543)",
+		(command, names, matched) => {
+			fs.mkdirSync(path.join(repo, "~"));
+			for (const name of names) write(name, 1);
+			const word = parseHintWord(run(command).warning);
+			expect(readBashExpansion(word).sort()).toEqual([...matched].sort());
+		},
+	);
 
 	it("counts a glob whose directory holds a quoted blank", () => {
 		fs.mkdirSync(path.join(repo, "sp ace"));
 		for (const n of [1, 2, 3, 4])
 			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
 		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
-			"`ls sp\\ ace/part-*.txt | wc -l`",
+			"`ls 'sp ace'/part-*.txt | wc -l`",
 		);
 	});
 
@@ -586,7 +646,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	it("counts a glob after a character outside the basic plane", () => {
 		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
 		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
-			"`ls \u{1F600}*.txt | wc -l`",
+			"`ls '\u{1F600}'*.txt | wc -l`",
 		);
 	});
 
