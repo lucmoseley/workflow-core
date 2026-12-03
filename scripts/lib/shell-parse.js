@@ -914,21 +914,27 @@ const guardedRuns = (masked, spans) =>
 			return run ? asWritten(run.join(" "), spans) : [];
 		});
 
-/** @param {string[]} walked @param {string} run */
-function takeRun(walked, run) {
-	const at = walked.indexOf(run);
+/** @param {string[]} unmatched @param {(run: string) => boolean} matches */
+function takeRun(unmatched, matches) {
+	const at = unmatched.findIndex(matches);
 	if (at < 0) return false;
-	walked.splice(at, 1);
+	unmatched.splice(at, 1);
 	return true;
 }
 
 /** @param {string} joined @param {string[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
-		const walked = guardedRuns(joined, spans);
-		return lines
-			.flatMap((line) => guardedRuns(maskText(new Lexer(spans), line), spans))
-			.every((run) => takeRun(walked, run));
+		const unmatched = guardedRuns(joined, spans);
+		return lines.every((line) => {
+			const lx = new Lexer(spans);
+			const runs = guardedRuns(maskText(lx, line), spans);
+			const cut = lx.open() ? runs.pop() : undefined;
+			return (
+				runs.every((run) => takeRun(unmatched, (w) => w === run)) &&
+				(cut === undefined || takeRun(unmatched, (w) => w.startsWith(cut)))
+			);
+		});
 	});
 
 /** @param {InstanceType<typeof Lexer>} lx */

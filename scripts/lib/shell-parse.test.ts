@@ -820,6 +820,30 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["&& git push", "git push"],
+		["; git push", "git push"],
+		["&& gh pr create", "gh pr"],
+	])(
+		"keeps a git commit's heredoc message whole past %s on its closing line (#6459)",
+		(tail, after) => {
+			expect(
+				walkMap(`git commit -m "$(cat <<'EOF'\nmsg\nEOF\n)" ${tail}`, (c) =>
+					c.words.slice(0, 2).join(" "),
+				),
+			).toEqual(["cat", "git commit", after]);
+		},
+	);
+
+	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
+		expect(
+			walkMap(
+				"git commit -m \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+				(c) => c.words.join(" "),
+			),
+		).toContain("git push");
+	});
+
 	it("still splits a git line out of an open quote inside a quoted $(…) (#6433)", () => {
 		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toContain(
 			"git",
