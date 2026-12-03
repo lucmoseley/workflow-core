@@ -5411,19 +5411,23 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`export GIT_DIR=${WORKTREE}/.git; true || unset GIT_DIR; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; if c; then export -n GIT_DIR; fi; git checkout x`,
 	])(
-		"doubts a variable an export, assignment or unset that may not run moves, unlike export GIT_DIR=…; git checkout x, %s (#6498)",
+		"doubts a variable an export or unset that may not run moves, unlike export GIT_DIR=…; git checkout x, %s (#6498)",
 		(command) => {
 			for (const judged of judgedBareAndInC(command))
 				expect(judged).toContain("");
 		},
 	);
 
-	it("doubts a variable an export appends to, unlike export GIT_DIR=…; git checkout x (#6498)", () => {
-		for (const judged of judgedBareAndInC(
-			`export GIT_DIR=${WORKTREE}/.git; export GIT_DIR+=x; git checkout x`,
-		))
-			expect(judged).toContain("");
-	});
+	it.each([
+		`export GIT_DIR=${WORKTREE}/.git; export GIT_DIR+=x; git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git; export GIT_DIR+=x; export GIT_DIR; git checkout x`,
+	])(
+		"doubts a variable an export appends to, unlike export GIT_DIR=…; git checkout x, %s (#6498)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
 
 	it("reads a variable an export that surely runs sets, unlike true || export GIT_DIR=…; git checkout x (#6498)", () => {
 		expect(
