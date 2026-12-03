@@ -2510,17 +2510,19 @@ function stepScript(state, cw, where) {
  */
 function exportInScript(state, command, args, where) {
 	const { spans } = where;
-	const texts = exportArgs(args, spans).map((a) => a.text);
-	const { set, lostTo } =
-		command.kind === "export"
-			? assignedNames(texts, false)
-			: assignedNames(texts, command.head === "unset");
-	const lost = settleLost(
-		settleLost(state.lost, set, isSureAssignment(where)),
-		lostTo,
-		false,
+	const named = exportArgs(args, spans);
+	const { set, lostTo } = assignedNames(
+		named.map((a) => a.text),
+		command.kind === "drop" && command.head === "unset",
 	);
-	return { ...exportWords(state, command, args, spans), lost };
+	const sure = isSureAssignment(where);
+	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
+	const next = { ...exportWords(state, command, args, spans), lost };
+	if (sure) return next;
+	return doubtScriptMoves(next, {
+		names: named.map((a) => a.name),
+		chdir: false,
+	});
 }
 
 /**
@@ -2793,7 +2795,7 @@ function parseGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
 	}
 	const own = words.slice(wi);
 	if (stepCwd(walk, own, segIdx, how.isDir)) return [];
-	if (trackExport(walk, own)) return [];
+	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
 	const unwrapped = unwrap(own, walk.scope.spans);
@@ -4651,15 +4653,17 @@ function exportKind(head, rest) {
 	return rest.includes("-n") ? "drop" : "export";
 }
 
-/** @param {Walk} walk @param {string[]} words */
-function trackExport(walk, [head = "", ...rest]) {
+/** @param {Walk} walk @param {string[]} words @param {number} segIdx */
+function trackExport(walk, [head = "", ...rest], segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
+	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
 	const env = new Map(walk.gitEnv);
 	for (const { text } of exportArgs(rest, walk.scope.spans)) {
 		const [name = ""] = text.split("=", 1);
 		if (!GIT_ENV_NAME.test(name)) continue;
-		if (kind === "drop") env.delete(name);
+		if (!sure) env.set(name, null);
+		else if (kind === "drop") env.delete(name);
 		else
 			env.set(name, text === name ? `$${name}` : text.slice(name.length + 1));
 	}
