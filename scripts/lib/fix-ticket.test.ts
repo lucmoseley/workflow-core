@@ -492,7 +492,7 @@ describe("dropTicketFiler", () => {
 		);
 		expect(mixed.files[0].input).not.toContain("land --review");
 		expect(cut.files[0].input).toContain(
-			"`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
+			"`scripts/lib/f12.js`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
 		);
 		expect(cut.files[0].input).toContain(
 			`land --review ${M} scripts/a.js scripts/b.js\n`,
