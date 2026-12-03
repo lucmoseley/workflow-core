@@ -1155,12 +1155,12 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		const pushed = stepNesting(
+		const paren = stepNesting(
 			nests,
 			c,
 			SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)),
 		);
-		if (pushed) parenAt.set(pushed, j);
+		if (paren) parenAt.set(paren, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
 	return nests.flatMap((n) => {
