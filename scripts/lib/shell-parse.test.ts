@@ -1597,6 +1597,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["command -v cd", "git=/start"],
+		["cd /tmp; command -pV cd", "git=/tmp"],
+	])(
+		"keeps the directory through a command lookup, which runs nothing, %s (#6452)",
+		(lead, cwd) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe(cwd);
+		},
+	);
+
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
