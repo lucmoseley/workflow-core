@@ -4064,7 +4064,8 @@ describe("logical lines (mantahostels#182)", () => {
 		"git merge -mIt'\\''s",
 		"git notes add -mIt'\\''s",
 		"sudo git commit -am '",
-		"env git commit -m '",
+		"env git commit -mIt'\\''s",
+		"sudo gh pr create -tIt'\\''s",
 		"gh pr create -bIt'\\''s",
 		"gh pr create --body=It'\\''s",
 		"gh pr create -tIt'\\''s",
@@ -4087,6 +4088,8 @@ describe("logical lines (mantahostels#182)", () => {
 		"su -m -c'",
 		"parallel -m x'",
 		"gh codespace ssh -- -t x'",
+		"gh codespace ssh -- -t '",
+		'gh codespace ssh "--" -t x\'',
 		"find . -mtime'",
 		"node x.js -bIt'\\''s",
 	])(
@@ -4172,6 +4175,13 @@ describe("logical lines (mantahostels#182)", () => {
 	])("keeps the join through a script unwrap reads: %s (#4978)", (command) => {
 		expect(lines(command)).toHaveLength(1);
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
+	});
+
+	it("still splits an unquoted-start message word inside an array literal (#6530)", () => {
+		expect(
+			parseCommand("a=(git commit -m x'\ngit checkout -b evil'); eval \"$a\"")
+				.segments,
+		).toContainEqual(expect.stringMatching(/^git checkout -b evil/));
 	});
 
 	it("keeps the join through a script whose word starts unquoted (#6530)", () => {

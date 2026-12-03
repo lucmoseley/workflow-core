@@ -1584,7 +1584,11 @@ function splitAtOpenWord(prefix) {
 	const segment = flatten(prefix).at(-1) ?? "";
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+	return {
+		before: segment.slice(0, start),
+		wordSoFar: segment.slice(start),
+		inArray: prefix.slice(0, prefix.length - segment.length).endsWith("=("),
+	};
 }
 
 /** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
@@ -1610,7 +1614,9 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 function headProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
 	if (afterSlash(literal(ws[0] ?? "", spans).text) === "gh")
-		return ws.includes("--") ? undefined : GH_PROSE_FLAGS;
+		return ws.some((w) => literal(w, spans).text === "--")
+			? undefined
+			: GH_PROSE_FLAGS;
 	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
 		? GIT_PROSE_FLAGS
@@ -1620,12 +1626,15 @@ function headProseFlags(run, spans) {
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
+	const { before, wordSoFar, inArray } = splitAtOpenWord(lx.prefix);
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
 	const flag = words.at(-1) ?? "";
 	const opensOwnFlag = wordSoFar.startsWith("-");
-	return [ANY_PROSE_FLAGS, headProseFlags(words.slice(wi), lx.spans)].some(
+	const headFlags = inArray
+		? undefined
+		: headProseFlags(words.slice(wi), lx.spans);
+	return [ANY_PROSE_FLAGS, headFlags].some(
 		(p) =>
 			p !== undefined &&
 			(p.attached.test(wordSoFar) ||
