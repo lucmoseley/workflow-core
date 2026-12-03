@@ -4713,6 +4713,95 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
 
+	const judgedBareAndInC = (command: string) =>
+		[command, `bash -c '${command}'`].map((run) =>
+			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
+				(c) => c.tree,
+			),
+		);
+
+	it.each([
+		`{ export GIT_DIR=${WORKTREE}/.git; } | cat; git checkout x`,
+		`{ GIT_DIR=${WORKTREE}/.git; export GIT_DIR; } | cat; git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } & git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git && true & git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git | cat; git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git | cat; }; git checkout x`,
+		`if export GIT_DIR=${WORKTREE}/.git | cat; then git checkout x; fi`,
+	])(
+		"keeps a variable a command that runs apart sets out of a later git, %s (#6461)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
+	it("reads a variable a compound in this shell sets into a later git (#6461)", () => {
+		expect(
+			judgedBareAndInC(`{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`),
+		).toEqual([
+			[WORKTREE, SHARED],
+			[WORKTREE, SHARED],
+		]);
+	});
+
+	it("adds no doubt after a pipeline's last member that sets nothing (#6461)", () => {
+		expect(judgedBareAndInC("echo | { true; }; git checkout x")).toEqual([
+			[SHARED],
+			[SHARED],
+		]);
+	});
+
+	it.each([
+		`{ cd ${WORKTREE} | cat; }; git checkout x`,
+		`if cd ${WORKTREE} | cat; then git checkout x; fi`,
+		`while cd ${WORKTREE} | cat; do git checkout x; done`,
+		`until cd ${WORKTREE} | cat; do git checkout x; done`,
+		`case a in a) cd ${WORKTREE} | cat; git checkout x ;; esac`,
+	])(
+		"keeps a cd piped out of a compound's first command out of a later git, %s (#6461)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
+	it.each([
+		`X=${WORKTREE}; echo | export X; bash -c 'cd $X; git checkout x'`,
+		`export X=${WORKTREE}; echo | export -n X; bash -c 'cd $X; git checkout x'`,
+	])(
+		"doubts a variable whose export a pipeline's last member changes, for a nested shell, %s (#6461)",
+		(command) => {
+			const { calls } = walkGitRun(command, {
+				scope: "repo",
+				strict: true,
+				unwrap: true,
+			});
+			expect(calls.map((c) => c.tree)).toContain("");
+		},
+	);
+
+	it("keeps a variable a compound that runs apart unsets for a later git (#6461)", () => {
+		expect(
+			judgedBareAndInC(
+				`export GIT_DIR=${WORKTREE}/.git; { unset GIT_DIR; } | cat; git checkout x`,
+			),
+		).toEqual([
+			[WORKTREE, SHARED],
+			[WORKTREE, SHARED],
+		]);
+	});
+
+	it.each([
+		`echo | export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+		`echo | { export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		`echo | GIT_DIR=${WORKTREE}/.git; export GIT_DIR; git checkout x`,
+	])(
+		"doubts a variable a pipeline's last member sets, which lastpipe runs in this shell, %s (#6461)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
+
 	it("reads a named work tree, and no tree where git and common dirs are both named (#3997)", () => {
 		expect(trees(`git --work-tree ${WORKTREE} checkout x`)).toEqual([
 			WORKTREE,
