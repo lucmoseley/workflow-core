@@ -761,7 +761,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose?: number }} Place
+ * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose: number | undefined }} Place
  */
 
 /**
@@ -946,9 +946,11 @@ function matchAt(typed, text, from, inDouble) {
 			i === typed.length - 1 &&
 			typed.charAt(i) === "$" &&
 			text.charAt(at) === "`";
-		return opensBacktick ? { from, to: at, backtick: true, textAt } : null;
+		return opensBacktick
+			? { from, to: at, backtick: true, textAt, backtickClose: undefined }
+			: null;
 	}
-	return { from, to: at, backtick: false, textAt };
+	return { from, to: at, backtick: false, textAt, backtickClose: undefined };
 }
 
 /**
@@ -5150,7 +5152,7 @@ function joinPlaces(places, { members, openEnd }, text) {
 			to: last.to,
 			backtick: last.backtick,
 			textAt,
-			backtickClose: last.backtickClose,
+			backtickClose: undefined,
 		};
 	}
 	const end = substitutionEnd(text, last);
@@ -5161,7 +5163,7 @@ function joinPlaces(places, { members, openEnd }, text) {
 		to: end,
 		backtick: false,
 		textAt,
-		backtickClose: last.backtickClose,
+		backtickClose: undefined,
 	};
 }
 

@@ -4448,13 +4448,23 @@ describe("a held substitution inside backticks (#6507)", () => {
 	it("takes no bound from backticks that closed before it", () => {
 		expect(
 			walkWritten("x=`echo $(echo `; git reset $(echo `true`; echo --hard)"),
-		).toContain("git reset $(echo `true`; echo --hard)");
+		).toEqual([
+			"echo",
+			"echo $(echo ",
+			"true",
+			"echo `true`",
+			"echo --hard",
+			"git reset $(echo `true`; echo --hard)",
+		]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
-		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toContain(
+		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toEqual([
+			"git push",
+			"git tag a",
 			"echo $(git push ; git tag a",
-		);
+			"git tag b",
+		]);
 	});
 });
 
@@ -6336,8 +6346,20 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 describe("joining a command's places across substitutions (#6174)", () => {
 	it("joins a place of 300k typed characters without overflowing the stack", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
-		const first = { from: 0, to: 300_001, backtick: true, textAt: long };
-		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
+		const first = {
+			from: 0,
+			to: 300_001,
+			backtick: true,
+			textAt: long,
+			backtickClose: undefined,
+		};
+		const second = {
+			from: 300_003,
+			to: 300_004,
+			backtick: true,
+			textAt: [9],
+			backtickClose: undefined,
+		};
 		const joined = joinPlaces(
 			[first, second],
 			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
