@@ -2086,6 +2086,14 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'f() { cd /o; }; read -r -p "$q" y; x',
 		"f() { cd /o; }; export PATH=$PATH:/x; x",
 		"f() { cd /o; }; echo $((1 + 2)); x",
+		"f() { cd /o; }; grep 'x[a-z]' y; x",
+		"f() { cd /o; }; ls a[bc]; x",
+		"f() { cd /o; }; echo '$((v))'; x",
+		"f() { cd /o; }; awk '{a[$1]++}' y; x",
+		`f() { cd /o; }; echo "${braced("!arr[@]")}"; x`,
+		'f() { cd /o; }; set -- "$@"; x',
+		"f() { cd /o; }; [[ $# -eq 0 ]]; x",
+		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
 		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
 		(command) => {
@@ -2118,6 +2126,17 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		`f() { cd /o; }; echo ${braced("!v")}; x`,
 		`f() { cd /o; }; echo ${braced("a[i]")}; x`,
 		"f() { cd /o; }; [[ $v -eq 1 ]]; x",
+		"f() { cd /o; }; echo $[v]; x",
+		"f() { cd /o; }; set -o xtrace; :; x",
+		"f() { cd /o; }; set -euox pipefail; :; x",
+		"f() { cd /o; }; shopt -so xtrace; :; x",
+		`f() { cd /o; }; echo "${braced("s:v")}"; x`,
+		`f() { cd /o; }; echo "${braced("a[@]:v")}"; x`,
+		"f() { cd /o; }; b=([v]=1); x",
+		'f() { cd /o; }; test -v "$n"; x',
+		"f() { cd /o; }; echo $(( (v) )); x",
+		'f() { cd /o; }; wait -p "$n" $!; x',
+		"f() { cd /o; }; a[v]=1; x",
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {
