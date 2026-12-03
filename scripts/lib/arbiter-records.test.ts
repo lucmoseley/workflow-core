@@ -13,7 +13,7 @@ import {
 	proc,
 	records,
 	store,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 
 const observations: typeof import("./arbiter-observations.js") = createRequire(
 	import.meta.url,

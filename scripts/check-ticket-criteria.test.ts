@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { catFixture, type StubGh, stubGhScript } from "./lib/gh-stub";
+import { catFixture, type StubGh, stubGhScript } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-ticket-criteria.js");
@@ -257,7 +257,7 @@ describe("flags and environment", () => {
 				{ number: 62, title: null } as unknown as Issue,
 			]),
 		);
-		expect(r.out).toContain("row 1 has no string title");
+		expect(r.out).toContain("row 1: field title is not a string");
 		expect(r.out).not.toContain("OK:");
 		expect(r.status).toBe(2);
 	});

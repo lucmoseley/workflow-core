@@ -3,12 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenLog } from "./guard-log-fixture";
+import { readFailOpenLog } from "./guard-log-fixture.ts";
 import {
 	guardDirs,
 	guardOutput,
 	readHookLines,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { dirPath, recordRun } from "./lib/test-log.js";
 
 const SCRIPT = "scripts/guard-lost-verdict.js";

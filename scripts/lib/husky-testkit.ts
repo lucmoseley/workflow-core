@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterAll, beforeEach, vi } from "vitest";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 
 const require = createRequire(import.meta.url);
 

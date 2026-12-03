@@ -5,12 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./lib/gh-stub";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { textModuleSource, writeTextModule } from "./lib/tracker-text-fixture";
+import {
+	textModuleSource,
+	writeTextModule,
+} from "./lib/tracker-text-fixture.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
 const LEDGER = "docs/pool-admission-ledger.json";

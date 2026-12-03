@@ -9,13 +9,12 @@ import { readGitLocalEnvVars } from "./scripts/lib/git-local-env.js";
 import { claimFile } from "./scripts/lib/run-memory.js";
 import { MODULES, readConfig } from "./scripts/lib/workflow-core-config.js";
 
-process.env.NODE_COMPILE_CACHE ??= path.join(
-	process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
-	"node-compile-cache",
-);
-
 const runTempRoot = inject("wfcTempRoot");
-if (runTempRoot) process.env.TMPDIR = runTempRoot;
+if (runTempRoot) {
+	/* #6257 */
+	process.env.NODE_COMPILE_CACHE = path.join(runTempRoot, "node-compile-cache");
+	process.env.TMPDIR = runTempRoot;
+}
 
 (
 	globalThis as { __wfcReadAudit?: { claim: (file: string) => void } }
@@ -113,6 +112,7 @@ process.env.WFC_SECRETS_FILE = path.join(testSecretsDir, "secrets.env");
 afterAll(() => fs.rmSync(testSecretsDir, { recursive: true, force: true }));
 
 process.env.WFC_SHARD_TIMINGS = path.join(testSecretsDir, "no-timings.csv");
+process.env.WFC_REAP_SCRIPT = path.join(testSecretsDir, "no-reaper.js");
 
 process.env.WFC_RULES_DIR ??= path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

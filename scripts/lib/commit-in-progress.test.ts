@@ -11,7 +11,7 @@ import {
 	defineTemplate,
 	mkDirOutsideRepo,
 	mkScratchDir,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 
 const committed = defineTemplate(committedRepoTemplate);
 

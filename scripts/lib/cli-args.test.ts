@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CliExit, flagValue, parse, parseOrCode } from "./cli-args.js";
-import { throughFullPipe } from "./full-pipe-testkit";
+import { throughFullPipe } from "./full-pipe-testkit.ts";
 
 type CliSpec = import("./cli-args.js").CliSpec;
 

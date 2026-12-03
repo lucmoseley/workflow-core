@@ -44,12 +44,12 @@ import {
 	untilVerdict,
 	WIDE_MISSING,
 	waitFor,
-} from "./lib/bg-run-testkit";
+} from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { monotonicMs } from "./lib/clock.js";
 import { readText } from "./lib/file-read.js";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { isDead } from "./lib/process-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { isDead } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 

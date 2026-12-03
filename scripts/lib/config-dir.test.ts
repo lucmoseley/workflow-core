@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configDirFrom } from "./config-dir.js";
+import { keptSpawn } from "./kept-spawn.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const LIB = __dirname;
@@ -34,7 +35,7 @@ const shell = (lib: string, env: NodeJS.ProcessEnv) => {
 };
 
 const run = (env: NodeJS.ProcessEnv) => {
-	const js = spawnSync(
+	const js = keptSpawn("boundary").spawnSync(
 		process.execPath,
 		[
 			"-e",

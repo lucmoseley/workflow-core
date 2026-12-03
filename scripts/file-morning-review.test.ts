@@ -3,11 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox } from "./lib/arbiter-testkit";
-import { coreFile } from "./lib/core-path-testkit";
+import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { morningReviewFixture } from "./lib/morning-review-fixture";
-import { WSL_KERNEL, writeOsrelease, writeWsl } from "./lib/wsl-fake";
+import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
+import { WSL_KERNEL, writeOsrelease, writeWsl } from "./lib/wsl-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "file-morning-review.js");
 

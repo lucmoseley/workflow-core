@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { stubGhScript } from "./gh-stub";
+import { stubGhScript } from "./gh-stub.ts";
 import { readIssueStrict, readPaidHold } from "./issue-hold.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -62,7 +62,7 @@ it("reads a blocker row with no state as unreadable, never as not held (#6132)",
 	answeringPage([{ number: 2 }]);
 	expect(await readPaidHold({ number: 9, body: "" }, at)).toMatchObject({
 		ok: false,
-		what: expect.stringContaining("row 0 has no string state"),
+		what: expect.stringContaining("row 0: field state is not a string"),
 	});
 });
 

@@ -320,7 +320,7 @@ const GATES = [
 			scope: "whole-repo",
 			cite: "(#6135)",
 			cost:
-				"reports every untyped or hand-shaped .ts module load in the scheduled " +
+				"reports every untyped, hand-shaped, mismatched or extensionless .ts module load in the scheduled " +
 				"sweeps, and refuses only a commit that raises a touched .ts file's count",
 		},
 		floor: true,
@@ -490,10 +490,10 @@ const GATES = [
 		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
-		refusals: ["spawns node on the program under test"],
+		refusals: ["spawns node"],
 		identity: ["severity", "tag", "file", "call", "nth"],
 		notice: {
-			scope: "every test's spawn of node on the program under test",
+			scope: "every test's spawn of node",
 			cite: "(#3458)",
 			cost: "refuses every other session's commit staging a test until that spawn runs in-process or states why",
 		},

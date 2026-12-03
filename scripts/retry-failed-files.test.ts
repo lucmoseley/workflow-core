@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "retry-failed-files.js");

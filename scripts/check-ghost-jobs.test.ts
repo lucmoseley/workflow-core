@@ -9,19 +9,19 @@ import {
 	type AgentsAnswer,
 	buildAgentsBranch,
 	buildListedRow,
-} from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+} from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
-import { present } from "./lib/present-testkit";
+import { present } from "./lib/present-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
-import { spawnLoopHolder } from "./lib/refill-loop-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { spawnLoopHolder } from "./lib/refill-loop-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildFounderRow,
 	buildSyntheticRow,
 	STOP_AT,
 	stoppedRows,
-} from "./lib/synthetic-stop-fixture";
+} from "./lib/synthetic-stop-fixture.ts";
 
 const SCRIPT = path.join(__dirname, "check-ghost-jobs.js");
 

@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { endedPid } from "./arbiter-testkit";
+import { endedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { periodicReading } from "./periodic-reading.js";
-import { plantDeadLock, plantLiveLock } from "./pid-lock-testkit";
+import { plantDeadLock, plantLiveLock } from "./pid-lock-testkit.ts";
 
 const SCRIPT = "report-under-test.js";
 const DAY_MS = 86_400_000;

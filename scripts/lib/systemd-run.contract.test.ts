@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { MANAGER_TIMEOUT_MS, systemdRun } from "./systemd-bins.js";
-import { writeSystemdRun } from "./systemd-run-fake";
+import { writeSystemdRun } from "./systemd-run-fake.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "systemd-run-contract-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));

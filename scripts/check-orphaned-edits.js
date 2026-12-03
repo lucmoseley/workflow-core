@@ -29,16 +29,23 @@ const {
 	FILED_DIR,
 	buildWaysOut,
 	markerName,
+	readMarker,
 	readWorktreeEdits,
 	readWorktreeFiling,
 	stateTag,
 } = require("./lib/orphan-filings.js");
+const {
+	createFileExclusive,
+	sweepDeadAsides,
+	writeFileAtomic,
+} = require("./lib/atomic-write.js");
+const { pidAlive } = require("./lib/arbiter-proc.js");
+const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
 const { capMs } = require("./lib/cap-ms.js");
 const store = require("./lib/arbiter-store");
-const { caught, orFallback } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
@@ -102,13 +109,18 @@ const ageText = (ms) => describeAgeText(ms, { minutesUnder: NEVER });
 /** @param {number} hours */
 const describeAge = (hours) => ageText(hours * HOUR_MS);
 
-/**
- * @param {string} root
- */
-function filedDir(root) {
+/** @type {import("./lib/atomic-write.js").AsideSweep} */
+const NOTHING_SWEPT = { kind: "swept", stuck: [] };
+
+/** @param {string} root */
+const filedDirPath = (root) => {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	if (!common) return null;
-	const dir = path.join(common, FILED_DIR);
+	return common ? path.join(common, FILED_DIR) : null;
+};
+
+/** @param {string | null} dir */
+function mkdirOrNull(dir) {
+	if (dir === null) return null;
 	try {
 		fs.mkdirSync(dir, { recursive: true });
 		return dir;
@@ -145,12 +157,16 @@ const describeLocation = (o) =>
 /**
  * @param {string} dir
  * @param {Filing} f
+ * @param {number} now
  * @returns {{taken: string|null, status: string}}
  */
-function takeFiling(dir, f) {
+function takeFiling(dir, f, now) {
 	const marker = path.join(dir, markerName(f));
 	try {
-		fs.closeSync(fs.openSync(marker, "wx"));
+		createFileExclusive(
+			marker,
+			`${JSON.stringify(buildMarkerRecord(f, null, now))}\n`,
+		);
 		return { taken: marker, status: "" };
 	} catch (e) {
 		const { code, message } = caught(e);
@@ -164,10 +180,7 @@ function takeFiling(dir, f) {
  * @param {string} marker
  */
 function readFiledStatus(marker) {
-	const ref = orFallback(() => {
-		const filed = asObject(JSON.parse(fs.readFileSync(marker, "utf8")))?.ref;
-		return typeof filed === "string" ? filed : "";
-	}, "");
+	const ref = readMarker(marker)?.ref;
 	return ref
 		? `already filed: ${ref}`
 		: "filing in progress or interrupted — search the tracker before filing by hand";
@@ -179,7 +192,7 @@ function readFiledStatus(marker) {
  * @returns {Promise<Orphan[]>}
  */
 async function readUnfiledOrphans(filings, root) {
-	const dir = filings.length > 0 ? filedDir(root) : null;
+	const dir = filings.length > 0 ? mkdirOrNull(filedDirPath(root)) : null;
 	/** @type {Orphan[]} */
 	const out = [];
 	for (const f of filings) {
@@ -371,12 +384,16 @@ function fileOne(f, root, supersedes) {
 	let res = spawnFiler(args);
 	const hint = res.status === 2 ? readDistinctFromHint(res.stderr || "") : null;
 	if (hint) res = spawnFiler([...args, "--distinct-from", hint]);
-	if (res.status === 0)
-		return {
-			ref: (res.stdout || "").trim().split("\n").pop() || "filed",
-			error: null,
-			mayHaveFiled: true,
-		};
+	if (res.status === 0) {
+		const filed = findFiledLine(res.stdout || "");
+		return filed
+			? { ref: filed.url, error: null, mayHaveFiled: true }
+			: {
+					ref: null,
+					error: "the filer exited 0 but printed no Filed #<n> line",
+					mayHaveFiled: true,
+				};
+	}
 	const why =
 		res.error?.message ||
 		(res.stderr || "").trim().split("\n").pop() ||
@@ -641,7 +658,7 @@ function whyUnfileable(f, dir) {
 
 /**
  * @param {Filing} f
- * @param {string} ref
+ * @param {string|null} ref
  * @param {number} now
  */
 const buildMarkerRecord = (f, ref, now) =>
@@ -668,7 +685,7 @@ function fileUnderMarker(f, taken, { root, now }) {
 		return `filing failed, retried next run: ${res.error}`;
 	}
 	try {
-		fs.writeFileSync(
+		writeFileAtomic(
 			taken,
 			`${JSON.stringify(buildMarkerRecord(f, res.ref, now))}\n`,
 		);
@@ -692,10 +709,13 @@ async function whyNotFiledNow(f, root) {
 /**
  * @param {Filing[]} filings
  * @param {{root: string, now: number}} opts
- * @returns {Promise<{filings: number, orphans: Orphan[]}>}
+ * @returns {Promise<{filings: number, orphans: Orphan[], swept: import("./lib/atomic-write.js").AsideSweep}>}
  */
 async function fileOrphans(filings, { root, now }) {
-	const dir = filings.length > 0 ? filedDir(root) : null;
+	const filedDir = filedDirPath(root);
+	const swept =
+		filedDir === null ? NOTHING_SWEPT : sweepDeadAsides(filedDir, pidAlive);
+	const dir = filings.length > 0 ? mkdirOrNull(filedDir) : null;
 	let ran = 0;
 	/** @type {Orphan[]} */
 	const triaged = [];
@@ -717,7 +737,7 @@ async function fileOrphans(filings, { root, now }) {
 			record(f, skip);
 			continue;
 		}
-		const { taken, status } = takeFiling(dir, f);
+		const { taken, status } = takeFiling(dir, f, now);
 		if (taken === null) {
 			record(f, status);
 			continue;
@@ -725,7 +745,7 @@ async function fileOrphans(filings, { root, now }) {
 		ran++;
 		record(f, fileUnderMarker(f, taken, { root, now }));
 	}
-	return { filings: ran, orphans: triaged };
+	return { filings: ran, orphans: triaged, swept };
 }
 
 /**
@@ -864,8 +884,19 @@ async function run(ctx) {
 		: {
 				filings: 0,
 				orphans: await readUnfiledOrphans(grouped.filings, root),
+				swept: NOTHING_SWEPT,
 			};
 	const { filings } = filed;
+	const { swept } = filed;
+	if (swept.kind === "unreadable")
+		ctx.say(
+			`UNSWEPT-ASIDE — ${swept.dir}: this run could not read the filed-markers directory, so swept no dead writer's aside in it; restore its read permission`,
+		);
+	else
+		for (const p of swept.stuck)
+			ctx.say(
+				`UNSWEPT-ASIDE — ${p}: a dead writer's marker aside this run could not remove; remove it by hand`,
+			);
 	const orphans = [...filed.orphans, ...grouped.unfiled];
 
 	const threshold = describeThreshold(hours, cutOver);
@@ -882,6 +913,7 @@ async function run(ctx) {
 			deleted,
 			unreadWorktrees: linked === null ? null : unread,
 			filings,
+			asideSweep: filed.swept,
 			worktreeThresholdHours: hours,
 			mainCutOver: cutOver,
 		},

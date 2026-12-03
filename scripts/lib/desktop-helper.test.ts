@@ -9,9 +9,9 @@ import { createHelper } from "./desktop-helper.mts";
 import {
 	fakeDesktopExecutor,
 	writeDesktopPowershell,
-} from "./desktop-powershell-fake";
+} from "./desktop-powershell-fake.ts";
 import { askHelper, serveHelper } from "./desktop-server.mts";
-import { readRecording } from "./windows-tool-recording-testkit";
+import { readRecording } from "./windows-tool-recording-testkit.ts";
 
 type Reply = Record<string, unknown>;
 
@@ -69,7 +69,7 @@ function fakeExecutor(over: Record<string, (q: Reply) => Reply> = {}) {
 	const { requests, executor } = fakeDesktopExecutor(SCENARIO, {
 		facts: (q) =>
 			q.hwnd === TERMINAL.hwnd
-				? TERMINAL
+				? { ...TERMINAL, ...(q.path === undefined ? {} : { targetChain: [] }) }
 				: {
 						...APP,
 						childIds: [],
@@ -380,6 +380,33 @@ describe("progress", () => {
 		const helper = createHelper({ executor: fakeExecutor().executor });
 		expect(await helper.run("act", buildAct(4, "Scroll"))).toMatchObject({
 			ok: false,
+		});
+		expect((await helper.summary()).stepsDone).toBe(0);
+	});
+
+	it("records no --done once the repeat stop has ended input", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		const A = named(6);
+		const B = named(6, { name: "other" });
+		for (const [i, tree] of [A, B, A, B, A].entries()) {
+			f.trees[0] = tree;
+			await helper.run("act", buildAct(i + 1));
+		}
+		expect((await helper.summary()).repeatStopped).toBe(true);
+		expect(await helper.run("tree", { hwnd: 100, done: 9 })).toMatchObject({
+			ok: true,
+		});
+		expect((await helper.summary()).stepsDone).toBe(4);
+	});
+
+	it("records no --done once the helper has refused a verb", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect(await helper.run("browser", {})).toMatchObject({
+			refused: "refused_helper",
+		});
+		expect(await helper.run("tree", { hwnd: 100, done: 2 })).toMatchObject({
+			ok: true,
 		});
 		expect((await helper.summary()).stepsDone).toBe(0);
 	});

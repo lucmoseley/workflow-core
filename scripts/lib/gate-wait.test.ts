@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Admission, GateDenial } from "./gate-wait.js";
 import { waitForGate } from "./gate-wait.js";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 import type { PartAdmission } from "./part-suite-peak.js";
 import { queueSeat } from "./suite-queue.js";
 

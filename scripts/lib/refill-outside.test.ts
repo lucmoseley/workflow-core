@@ -1,21 +1,23 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import { COPY_WHY } from "./bg-resume-fake";
+import type { AgentRecord } from "./agent-liveness.js";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { nextTryAt, RESUME_CAP } from "./block-act.js";
 import { type Reading, syntheticStopAt } from "./block-cause.js";
 import { API_PROMPT } from "./loop-prompts.js";
-import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake";
+import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake.ts";
 import { logNetWaits } from "./refill-blocks.js";
 import {
 	type BlockIo,
 	buildRecord,
 	fakeIo,
+	type JobState,
 	type Launch,
 	logs,
 	MIN,
 	NO_HOLD,
 	NOW,
-} from "./refill-blocks-fixture";
+} from "./refill-blocks-fixture.ts";
 import { actOnOutside } from "./refill-outside.js";
 import { escapeRe } from "./regex-group.mts";
 import {
@@ -23,7 +25,7 @@ import {
 	buildFounderRow,
 	buildSyntheticRow,
 	stoppedRows,
-} from "./synthetic-stop-fixture";
+} from "./synthetic-stop-fixture.ts";
 
 const SEAT = "/home/u/.claude";
 const buildRow = (state = "blocked") => ({
@@ -48,8 +50,13 @@ function loop(over: Partial<BlockIo> = {}) {
 			{
 				rows = [buildRow()],
 				reading = TRANSIENT,
-				launches = [] as Launch[],
+				launches = [],
 				barred = false,
+			}: {
+				rows?: AgentRecord[];
+				reading?: Reading;
+				launches?: Launch[];
+				barred?: boolean;
 			} = {},
 		) {
 			const seen = {
@@ -547,11 +554,11 @@ it("takes up no copy's unretired original as a session of its own", () => {
 	expect(l.calls.filter((c) => c.startsWith("type"))).toEqual([]);
 });
 
-function syntheticLoop(start: { job: unknown; rows: unknown }) {
+function syntheticLoop(start: { job: JobState; rows: unknown }) {
 	const read = { ...start };
 	const l = loop({
 		syntheticStopOf: () => syntheticStopAt(read),
-		jobStateOf: () => read.job as never,
+		jobStateOf: () => read.job,
 	});
 	return { ...l, read };
 }
@@ -640,7 +647,7 @@ it("acts on nothing where the outside session's transcript is unread", () => {
 	expect(l.calls).not.toContain("stop f1");
 });
 
-function reapedLoop(start: { job: unknown; rows: unknown }) {
+function reapedLoop(start: { job: JobState; rows: unknown }) {
 	const read = { ...start };
 	let readings = 0;
 	const { io, calls, reaped } = fakeIo({
@@ -648,7 +655,7 @@ function reapedLoop(start: { job: unknown; rows: unknown }) {
 			readings++;
 			return syntheticStopAt(read);
 		},
-		jobStateOf: () => read.job as never,
+		jobStateOf: () => read.job,
 	});
 	const tick = (now: number, launches: Launch[] = []) =>
 		actOnOutside(launches, [], () => TRANSIENT, {
@@ -757,7 +764,7 @@ it("takes up no loop launch the reaper stopped", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "f1" } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "f1" })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });
@@ -798,7 +805,7 @@ it("takes up no reaped job of a launch's past session", () => {
 		rows: stoppedRows(minutesAgo(20)),
 	});
 	l.entry(NOW - MIN);
-	l.tick(NOW, [{ jobId: "c3", pastSessionIds: ["sess-f1"] } as Launch]);
+	l.tick(NOW, [buildRecord({ jobId: "c3", pastSessionIds: ["sess-f1"] })]);
 	expect(l.readings()).toBe(0);
 	expect(l.calls).not.toContain("resume f1");
 });

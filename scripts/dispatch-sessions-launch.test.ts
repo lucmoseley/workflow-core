@@ -8,12 +8,12 @@ import {
 	ADMITTED_AUTH,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./lib/auth-status-fake";
+} from "./lib/auth-status-fake.ts";
 import {
 	dispatchFixture,
 	ROUTING,
 	SCRIPT,
-} from "./lib/dispatch-sessions-testkit";
+} from "./lib/dispatch-sessions-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

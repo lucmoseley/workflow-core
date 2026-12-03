@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type StubGh, stubGhScript } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { type StubGh, stubGhScript } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "check-gates.js");
@@ -457,7 +457,7 @@ describe("modes", () => {
 			}),
 		);
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("row 0 has no string state");
+		expect(r.out).toContain("row 0: field state is not a string");
 		expect(r.out).not.toContain("not an open or");
 	});
 
@@ -505,7 +505,7 @@ describe("modes", () => {
 			]),
 		);
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("row 1 has no string state");
+		expect(r.out).toContain("row 1: field state is not a string");
 		expect(r.out).not.toContain("OK:");
 	});
 

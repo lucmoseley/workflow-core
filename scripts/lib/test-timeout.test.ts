@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, mkScratchDir } from "./git-fixture";
-import { runCore } from "./guard-core-testkit";
+import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import { runCore } from "./guard-core-testkit.ts";
 
 const PACKAGE = {
 	scripts: {

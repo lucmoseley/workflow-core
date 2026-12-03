@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { REPO_CHECKS } from "./lib/repo-checks-registry";
+import { REPO_CHECKS } from "./lib/repo-checks-registry.js";
 
 const ROOT = path.resolve(__dirname, "..");
 

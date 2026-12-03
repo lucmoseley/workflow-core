@@ -1,9 +1,14 @@
 // @vitest-environment node
+import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readChromeLaunches, writeFakeChrome } from "./chrome-fake";
+import {
+	readChromeLaunches,
+	untilLauncherExits,
+	writeFakeChrome,
+} from "./chrome-fake.ts";
 import { wakeChromeProfile } from "./chrome-profile.js";
 
 let dir = "";
@@ -11,8 +16,12 @@ let users = "";
 let seat = "";
 let exe = "";
 
-// guess, #6128
-const PAIR_WAIT_MS = 500;
+let pairWaitsDone = 0;
+
+const countedPairWait = async (child: ChildProcess) => {
+	await untilLauncherExits(child);
+	pairWaitsDone += 1;
+};
 
 const writeLocalState = (user: string, cache: Record<string, object>) => {
 	const store = path.join(users, user, "AppData/Local/Google/Chrome/User Data");
@@ -36,6 +45,7 @@ beforeEach(() => {
 	seat = path.join(dir, ".claude2");
 	fs.mkdirSync(seat);
 	exe = writeFakeChrome(dir, 0);
+	pairWaitsDone = 0;
 });
 
 afterEach(() => {
@@ -45,7 +55,7 @@ afterEach(() => {
 const buildDeps = () => ({
 	usersDir: users,
 	chromeExe: exe,
-	pairWaitMs: PAIR_WAIT_MS,
+	pairWait: countedPairWait,
 });
 
 describe("wakeChromeProfile", () => {
@@ -55,9 +65,8 @@ describe("wakeChromeProfile", () => {
 			Default: { user_name: "other@example.com" },
 			"Profile 1": { user_name: "Seat@Example.com" },
 		});
-		const started = Date.now();
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
-		expect(Date.now() - started).toBeGreaterThanOrEqual(PAIR_WAIT_MS - 10);
+		expect(pairWaitsDone).toBe(1);
 		expect(readChromeLaunches(dir)).toEqual([
 			"--profile-directory=Profile 1 --no-startup-window",
 		]);
@@ -70,6 +79,38 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			"Chrome's launcher exited 3",
 		);
+	});
+
+	it("ends the pairing wait once the launcher fails", async () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
+		writeFakeChrome(dir, 3);
+		let waitSignal: AbortSignal | undefined;
+		const why = await wakeChromeProfile(seat, {
+			...buildDeps(),
+			pairWait: (_child, signal) => {
+				waitSignal = signal;
+				return new Promise((resolve) =>
+					signal.addEventListener("abort", resolve),
+				);
+			},
+		});
+		expect(why).toBe("Chrome's launcher exited 3");
+		expect(waitSignal?.aborted).toBe(true);
+	});
+
+	it("says why where the pairing wait fails", async () => {
+		writeSeatAccount("seat@example.com");
+		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
+		expect(
+			await wakeChromeProfile(seat, {
+				...buildDeps(),
+				pairWait: async (child) => {
+					await untilLauncherExits(child);
+					throw new Error("boom");
+				},
+			}),
+		).toBe("the pairing wait failed (boom)");
 	});
 
 	it("loads a seat's profile once a process", async () => {

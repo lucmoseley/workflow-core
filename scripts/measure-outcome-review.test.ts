@@ -6,17 +6,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readText } from "./lib/file-read";
-import { SEARCH_CAP } from "./lib/gh";
-import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake";
-import { stubGhHandler } from "./lib/gh-stub";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { readText } from "./lib/file-read.js";
+import { SEARCH_CAP } from "./lib/gh.js";
+import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildBashCall,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "measure-outcome-review.js");
 const TRACKER = "o/t";
@@ -36,6 +36,51 @@ const FIXED = 40;
 const NOW = d(60);
 const SIG = { kind: "regex", pattern: "BOOM", scope: "both" };
 const emptyRepo = defineTemplate(emptyRepoTemplate);
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const { issues, upstream, failingView, failingList, failingCommits, failingLog } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
+const notFound = ${JSON.stringify(GH_NOT_FOUND)};
+const forbidden = ${JSON.stringify(FORBIDDEN)};
+const commitRow = ${JSON.stringify(COMMIT_ROW)};
+const overwriteRecorded = (o, keys, v) => { const at = keys.slice(0, -1).reduce((x, k) => x?.[k], o); if (at && keys.at(-1) in at) at[keys.at(-1)] = v; };
+const rowOf = (c) => { const r = structuredClone(commitRow); overwriteRecorded(r, ["sha"], c.sha); overwriteRecorded(r, ["commit", "message"], c.message); overwriteRecorded(r, ["commit", "committer", "date"], c.at); return r; };
+const flag = (f) => argv[argv.indexOf(f) + 1];
+const inRepo = issues.filter((i) => (i.repo ?? ${JSON.stringify(TRACKER)}) === flag("--repo"));
+const created = (i) => i.createdAt ?? ${JSON.stringify(d(0))};
+const row = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", createdAt: created(i), closedAt: i.closedAt ?? "", labels: (i.labels ?? []).map((name) => ({ name })), comments: (i.comments ?? []).map((body) => ({ body })) });
+const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
+if (api && api[2] === "commits") {
+  const q = new URLSearchParams(api[3]);
+  if (q.get("since")) fs.appendFileSync(path.join(env.GH_STUB_DIR, "sinces"), api[1] + " " + q.get("since") + "\\n");
+  if (api[1] === failingCommits) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  const from = q.get("since") ? Date.parse(q.get("since")) : -Infinity, to = Date.parse(q.get("until"));
+  const main = (upstream.commits[api[1]] ?? []).map((c, seq) => ({ ...c, seq }))
+    .filter((c) => Date.parse(c.at) >= from && Date.parse(c.at) <= to)
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.seq - a.seq)
+    .slice(0, Number(q.get("per_page")))
+    .map(rowOf);
+  out(JSON.stringify(argv.includes("--slurp") ? [main] : main));
+} else if (api) {
+  if (api[1] === failingLog) { out(forbidden.stdout); err(forbidden.stderr); exit(forbidden.status); }
+  const log = upstream.logs[api[1]];
+  if (log === undefined) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  out(log);
+} else if (argv[0] === "issue" && argv[1] === "view") {
+  if (failingView) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  const i = inRepo.find((x) => x.number === Number(argv[2]));
+  if (!i) { err("no such issue\\n"); exit(1); }
+  out(JSON.stringify({ state: i.state ?? "CLOSED", createdAt: created(i) }));
+} else if (argv[0] === "issue" && argv[1] === "list" && flag("--repo") === failingList) {
+  out(notFound.stdout); err(notFound.stderr); exit(notFound.status);
+} else if (argv[0] === "issue" && argv[1] === "list" && argv.includes("--label")) {
+  const closedOnly = flag("--state") === "closed";
+  const from = argv.includes("--search") ? Date.parse(flag("--search").match(/^created:>=(\\S+)$/)[1]) : -Infinity;
+  out(JSON.stringify(inRepo.filter((i) => (i.labels ?? []).includes(flag("--label")) && (!closedOnly || i.closedAt) && Date.parse(created(i)) >= from).map(row)));
+} else if (argv[0] === "issue" && argv[1] === "list" && flag("--state") === "closed") {
+  out(JSON.stringify(inRepo.filter((i) => i.closedAt).map(row)));
+} else { err("unrouted: " + argv.join(" ") + "\\n"); exit(1); }
+`);
 
 let home = "";
 afterEach(() => {
@@ -201,56 +246,18 @@ function scratch() {
 			failingCommits?: string;
 			failingLog?: string;
 		} = {}) {
-			const handler = `
-const fs = require("node:fs");
-const issues = ${JSON.stringify(issues)};
-const upstream = ${JSON.stringify(upstream)};
-const notFound = ${JSON.stringify(GH_NOT_FOUND)};
-const forbidden = ${JSON.stringify(FORBIDDEN)};
-const commitRow = ${JSON.stringify(COMMIT_ROW)};
-const overwriteRecorded = (o, keys, v) => { const at = keys.slice(0, -1).reduce((x, k) => x?.[k], o); if (at && keys.at(-1) in at) at[keys.at(-1)] = v; };
-const rowOf = (c) => { const r = structuredClone(commitRow); overwriteRecorded(r, ["sha"], c.sha); overwriteRecorded(r, ["commit", "message"], c.message); overwriteRecorded(r, ["commit", "committer", "date"], c.at); return r; };
-const failingView = ${failingView};
-const failingList = ${JSON.stringify(failingList)};
-const failingCommits = ${JSON.stringify(failingCommits)};
-const failingLog = ${JSON.stringify(failingLog)};
-const flag = (f) => argv[argv.indexOf(f) + 1];
-const inRepo = issues.filter((i) => (i.repo ?? ${JSON.stringify(TRACKER)}) === flag("--repo"));
-const created = (i) => i.createdAt ?? ${JSON.stringify(d(0))};
-const row = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", createdAt: created(i), closedAt: i.closedAt ?? "", labels: (i.labels ?? []).map((name) => ({ name })), comments: (i.comments ?? []).map((body) => ({ body })) });
-const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
-if (api && api[2] === "commits") {
-  const q = new URLSearchParams(api[3]);
-  if (q.get("since")) fs.appendFileSync(${JSON.stringify(path.join(home, "sinces"))}, api[1] + " " + q.get("since") + "\\n");
-  if (api[1] === failingCommits) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
-  const from = q.get("since") ? Date.parse(q.get("since")) : -Infinity, to = Date.parse(q.get("until"));
-  const main = (upstream.commits[api[1]] ?? []).map((c, seq) => ({ ...c, seq }))
-    .filter((c) => Date.parse(c.at) >= from && Date.parse(c.at) <= to)
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.seq - a.seq)
-    .slice(0, Number(q.get("per_page")))
-    .map(rowOf);
-  out(JSON.stringify(argv.includes("--slurp") ? [main] : main));
-} else if (api) {
-  if (api[1] === failingLog) { out(forbidden.stdout); err(forbidden.stderr); exit(forbidden.status); }
-  const log = upstream.logs[api[1]];
-  if (log === undefined) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
-  out(log);
-} else if (argv[0] === "issue" && argv[1] === "view") {
-  if (failingView) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
-  const i = inRepo.find((x) => x.number === Number(argv[2]));
-  if (!i) { err("no such issue\\n"); exit(1); }
-  out(JSON.stringify({ state: i.state ?? "CLOSED", createdAt: created(i) }));
-} else if (argv[0] === "issue" && argv[1] === "list" && flag("--repo") === failingList) {
-  out(notFound.stdout); err(notFound.stderr); exit(notFound.status);
-} else if (argv[0] === "issue" && argv[1] === "list" && argv.includes("--label")) {
-  const closedOnly = flag("--state") === "closed";
-  const from = argv.includes("--search") ? Date.parse(flag("--search").match(/^created:>=(\\S+)$/)[1]) : -Infinity;
-  out(JSON.stringify(inRepo.filter((i) => (i.labels ?? []).includes(flag("--label")) && (!closedOnly || i.closedAt) && Date.parse(created(i)) >= from).map(row)));
-} else if (argv[0] === "issue" && argv[1] === "list" && flag("--state") === "closed") {
-  out(JSON.stringify(inRepo.filter((i) => i.closedAt).map(row)));
-} else { err("unrouted: " + argv.join(" ") + "\\n"); exit(1); }
-`;
-			const { env } = stubGhHandler(home, handler);
+			fs.writeFileSync(
+				path.join(home, "gh-fixture.json"),
+				JSON.stringify({
+					issues,
+					upstream,
+					failingView,
+					failingList,
+					failingCommits,
+					failingLog,
+				}),
+			);
+			const { env } = serveGh(home);
 			const r = runInProcess(
 				SCRIPT,
 				[

@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { asObject, isOptionalString } = require("./json-shape.mts");
+const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
@@ -38,8 +38,7 @@ function isCoreRow(v) {
 				(/** @type {string} */ m) => m === o.module,
 			)) &&
 		isOptionalString(o.host) &&
-		(o.if === undefined ||
-			(Array.isArray(o.if) && o.if.every((c) => typeof c === "string"))) &&
+		(o.if === undefined || isStrings(o.if)) &&
 		(o.denyTiming === undefined || o.denyTiming === "delayed")
 	);
 }

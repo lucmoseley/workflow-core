@@ -3,7 +3,7 @@ const { parseJsonl, readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 const {
 	execProgram,
 	gitBinary,
@@ -104,13 +104,12 @@ const SUITES = [
 	{
 		id: "vitest",
 		name: "VITEST",
-		gate: () =>
-			require("./vitest-runner.js").declaredTestCommand({ quiet: true }),
+		gate: () => require("./vitest-runner.js").nameTestCommand({ quiet: true }),
 	},
 	{
 		id: "pytest",
 		name: "PYTEST",
-		gate: () => "npm run test:py",
+		gate: () => "`npm run test:py`",
 		touches:
 			/\.py$|^(pytest\.ini|requirements-dev\.txt|scripts\/run-pytest\.js)$/,
 	},
@@ -391,10 +390,10 @@ function attestedFields(attestation) {
 	if (closure === "*") return { closure, ...based };
 	return {
 		closure,
-		...(isStringList(selected) ? { selected } : {}),
+		...(isStrings(selected) ? { selected } : {}),
 		...(Array.isArray(changedPaths) ? { changedPaths } : {}),
 		...based,
-		...(isImportMap(imports) && isStringList(roots) ? { imports, roots } : {}),
+		...(isImportMap(imports) && isStrings(roots) ? { imports, roots } : {}),
 		...(Array.isArray(cached) ? { cached } : {}),
 	};
 }
@@ -407,7 +406,7 @@ const isImportMap = (value) =>
 	value != null &&
 	typeof value === "object" &&
 	!Array.isArray(value) &&
-	Object.values(value).every(isStringList);
+	Object.values(value).every(isStrings);
 
 /**
  * @typedef {Marker & {closure: string[], selected: string[],
@@ -420,22 +419,15 @@ const isImportMap = (value) =>
  */
 const isPerTest = (m) =>
 	Array.isArray(m.closure) &&
-	isStringList(m.selected) &&
+	isStrings(m.selected) &&
 	isImportMap(m.imports) &&
-	isStringList(m.roots);
+	isStrings(m.roots);
 
 /**
  * @param {unknown} closure
  * @returns {closure is "*"|string[]}
  */
-const isClosure = (closure) => closure === "*" || isStringList(closure);
-
-/**
- * @param {unknown} value
- * @returns {value is string[]}
- */
-const isStringList = (value) =>
-	Array.isArray(value) && value.every((p) => typeof p === "string");
+const isClosure = (closure) => closure === "*" || isStrings(closure);
 
 /**
  * @param {number|null} startedAtMs
@@ -733,7 +725,7 @@ function shaView(sha, by) {
 		docsOf: () => read().byTest,
 		readersOf: (p) => {
 			const readers = read().edges[p];
-			return isStringList(readers) ? readers : [];
+			return isStrings(readers) ? readers : [];
 		},
 		tracked: (paths) =>
 			paths.length === 0

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { stubGhHandler } from "./lib/gh-stub";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = resolve(__dirname, "suite-timings.js");
@@ -33,7 +33,7 @@ const report = (files: [string, number][]) =>
 			name: `${REPO}/${name}`,
 			duration: ms,
 			status: "passed",
-			assertionResults: [{}],
+			assertionResults: [{ status: "passed" }],
 		})),
 	});
 
@@ -65,7 +65,7 @@ describe("extract", () => {
 		expect(`${r.stdout}${r.stderr}`).toContain("2 files → ");
 		expect(`${r.stdout}${r.stderr}`).toContain("file-seconds: 4");
 		expect(readFileSync(target, "utf8")).toBe(
-			"# sha: abc\nfile,seconds,tests,status\na.test.ts,3.00,1,passed\nb.test.ts,1.00,1,passed\n",
+			"# sha: abc\nfile,seconds,tests,status,notRun\na.test.ts,3.00,1,passed,\nb.test.ts,1.00,1,passed,\n",
 		);
 	});
 
@@ -88,7 +88,7 @@ describe("extract", () => {
 		const r = run("extract", reports, target);
 		expect(r.status).toBe(0);
 		expect(readFileSync(target, "utf8")).toBe(
-			"file,seconds,tests,status\npackage.json,3.00,1,passed\nscripts/suite-timings.js,1.00,1,passed\n",
+			"file,seconds,tests,status,notRun\npackage.json,3.00,1,passed,\nscripts/suite-timings.js,1.00,1,passed,\n",
 		);
 	});
 
@@ -105,7 +105,7 @@ describe("extract", () => {
 		const target = join(dir, "out.csv");
 		expect(run("extract", source, target).status).toBe(0);
 		expect(readFileSync(target, "utf8")).toBe(
-			"file,seconds,tests,status\npackage.json,3.00,1,passed\nscripts/suite-timings.test.ts,1.00,1,passed\n",
+			"file,seconds,tests,status,notRun\npackage.json,3.00,1,passed,\nscripts/suite-timings.test.ts,1.00,1,passed,\n",
 		);
 	});
 
@@ -154,12 +154,42 @@ describe("shares", () => {
 describe("latest (#4574)", () => {
 	const Planning = "900";
 	const Created = "2026-11-06T10:00:00Z";
-	const Empty = "# run: none\nfile,seconds,tests,status\n";
+	const Empty = "# run: none\nfile,seconds,tests,status,notRun\n";
+
+	const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const at = (f) => path.join(env.GH_STUB_DIR, f);
+if (fs.existsSync(at("failing"))) { err("HTTP 502: Bad Gateway"); exit(1); }
+const flag = (name) => argv[argv.indexOf(name) + 1];
+if (argv[0] === "api" && argv[1].endsWith("/actions/runs/${Planning}")) {
+	out(JSON.stringify({ id: ${Planning}, created_at: "${Created}" }));
+	exit(0);
+}
+if (argv[0] === "api" && argv[1].includes("/workflows/scheduled-checks.yml/runs?")) {
+	out(JSON.stringify({ workflow_runs: JSON.parse(fs.readFileSync(at("listing.json"), "utf8")) }));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	const to = path.resolve(cwd, flag("-D"));
+	if (fs.existsSync(to) && fs.readdirSync(to).length > 0) {
+		err("error extracting zip archive: file exists"); exit(1);
+	}
+	const from = path.join(env.GH_STUB_DIR, "runs", argv[2]);
+	if (!fs.existsSync(from)) { err("no valid artifacts found to download"); exit(1); }
+	fs.cpSync(from, to, { recursive: true });
+	if (fs.existsSync(at("flaky")) && !fs.existsSync(at("flaked"))) {
+		fs.writeFileSync(at("flaked"), ""); err("connection reset by peer"); exit(1);
+	}
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`);
 
 	const stub = (
 		runs: { id: number; created_at: string; updated_at: string }[],
 		reports: Record<string, [string, number][]>,
 		failing = false,
+		flaky = false,
 	) => {
 		for (const [id, files] of Object.entries(reports)) {
 			mkdirSync(join(dir, "runs", id, "vitest-report-1"), { recursive: true });
@@ -174,28 +204,10 @@ describe("latest (#4574)", () => {
 			conclusion: "success",
 			head_sha: `sha${r.id}`,
 		}));
-		return stubGhHandler(
-			dir,
-			`const fs = require("node:fs");
-if (${failing}) { err("HTTP 502: Bad Gateway"); exit(1); }
-const at = (flag) => argv[argv.indexOf(flag) + 1];
-if (argv[0] === "api" && argv[1].endsWith("/actions/runs/${Planning}")) {
-	out(JSON.stringify({ id: ${Planning}, created_at: "${Created}" }));
-	exit(0);
-}
-if (argv[0] === "api" && argv[1].includes("/workflows/scheduled-checks.yml/runs?")) {
-	out(JSON.stringify({ workflow_runs: ${JSON.stringify(listing)} }));
-	exit(0);
-}
-if (argv[0] === "run" && argv[1] === "download") {
-	const from = ${JSON.stringify(join(dir, "runs"))} + "/" + argv[2];
-	if (!fs.existsSync(from)) { err("no valid artifacts found to download"); exit(1); }
-	fs.cpSync(from, at("-D"), { recursive: true });
-	exit(0);
-}
-err("unrouted: " + argv.join(" "));
-exit(1);`,
-		);
+		writeFileSync(join(dir, "listing.json"), JSON.stringify(listing));
+		if (failing) writeFileSync(join(dir, "failing"), "");
+		if (flaky) writeFileSync(join(dir, "flaky"), "");
+		return serveGh(dir);
 	};
 
 	const latest = (gh: { env: Record<string, string> }, target: string) =>
@@ -230,7 +242,7 @@ exit(1);`,
 		expect(r.status).toBe(0);
 		expect(`${r.stdout}${r.stderr}`).toContain("1 files from run 2 → ");
 		expect(readFileSync(target, "utf8")).toBe(
-			"# run: 2\n# sha: sha2\nfile,seconds,tests,status\npackage.json,2.00,1,passed\n",
+			"# run: 2\n# sha: sha2\nfile,seconds,tests,status,notRun\npackage.json,2.00,1,passed,\n",
 		);
 	});
 
@@ -255,6 +267,25 @@ exit(1);`,
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("1 files from run 1 → ");
 		expect(readFileSync(target, "utf8")).toContain("# run: 1\n");
+	});
+
+	it("retries a download that failed half-extracted into an emptied directory (#6401)", () => {
+		const gh = stub(
+			[
+				{
+					id: 2,
+					created_at: "2026-11-06T09:50:00Z",
+					updated_at: "2026-11-06T09:53:00Z",
+				},
+			],
+			{ "2": [["package.json", 2000]] },
+			false,
+			true,
+		);
+		const target = join(dir, "out.csv");
+		const r = latest(gh, target);
+		expect(r.stderr).toBe("");
+		expect(readFileSync(target, "utf8")).toContain("# run: 2\n");
 	});
 
 	it("writes an empty dataset where GitHub fails, saying so", () => {

@@ -4,9 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildStopBranch, recorded, type StopAnswer } from "./agents-stop-fake";
+import {
+	buildStopBranch,
+	recorded,
+	type StopAnswer,
+} from "./agents-stop-fake.ts";
 import { stopOn, stopSession } from "./claude-stop.js";
-import { writeClaudeStub } from "./claude-stub";
+import { writeClaudeStub } from "./claude-stub.ts";
 
 let root: string;
 let seats: string[];

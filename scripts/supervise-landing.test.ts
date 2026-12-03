@@ -6,9 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import { installGhStubServer } from "./lib/gh-stub.js";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { heartbeatWriter } from "./lib/lander-files.js";
-import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit";
+import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SUPERVISE = path.resolve(__dirname, "supervise-landing.js");
@@ -161,7 +161,7 @@ beforeEach(() => {
 	fs.writeFileSync(store, "[]");
 	runs = path.join(tmp, "runs.json");
 	fs.writeFileSync(runs, "[]");
-	ghEnv = { ...serveGh(tmp).env, GH_STUB_DIR: tmp };
+	ghEnv = serveGh(tmp).env;
 });
 
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -393,6 +393,8 @@ it("files one urgent alarm ticket for two failed Landing quiet 14h runs at main'
 	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
 	const buildFailed = (id: number, headSha: string) => ({
 		databaseId: id,
+		headBranch: "main",
+		event: "schedule",
 		conclusion: "failure",
 		createdAt: new Date(Date.now() - (60 - id) * MIN).toISOString(),
 		headSha,

@@ -23,10 +23,10 @@ const {
 	presentEntries,
 	buildRefusedMessage,
 } = require("./lib/orphaned-worktree-refusals.js");
-const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	buildWaysOut,
 	dropWorktreeFilings,
+	parseFilingRef,
 	readWorktreeRefs,
 } = require("./lib/orphan-filings.js");
 const { readOwnedByLive, treeOfKey } = require("./lib/orphan-owners.js");
@@ -36,6 +36,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { releaseOwnClaim, scriptIo } = require("./lib/tracker-ops.js");
+const { requireKey } = require("./lib/workflow-core-config.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
 
 const LANDED_REF = VERIFIED_REF;
@@ -191,7 +192,24 @@ function removeWorktree(root, target) {
 		throw new Error(`git worktree remove exited ${r.status}: ${r.stderr}`);
 }
 
-const ISSUE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)$/;
+/**
+ * @param {string} ref
+ * @returns {{ok: true, repo: string, number: number} | {ok: false, why: string}}
+ */
+function resolveFiling(ref) {
+	const parsed = parseFilingRef(ref);
+	if (parsed === null) return { ok: false, why: "is no issue URL or #<n>" };
+	if (parsed.repo !== null)
+		return { ok: true, repo: parsed.repo, number: parsed.number };
+	try {
+		return { ok: true, repo: requireKey("tracker"), number: parsed.number };
+	} catch (e) {
+		return {
+			ok: false,
+			why: `names no repository, and no tracker resolves (${caught(e).message.trim()})`,
+		};
+	}
+}
 
 /**
  * @param {string} ref
@@ -199,15 +217,15 @@ const ISSUE_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)$/;
  * @returns {0|1}
  */
 function closeFiling(ref, target) {
-	const m = ISSUE_URL.exec(ref);
-	if (!m) {
+	const filing = resolveFiling(ref);
+	if (!filing.ok) {
 		io.warn(
-			`its orphaned-edit filing ${ref} is no issue URL — close it by hand.`,
+			`its orphaned-edit filing ${ref} ${filing.why} — close it by hand.`,
 		);
 		return 1;
 	}
-	const repo = requiredGroup(m, 1, ISSUE_URL);
-	const n = requiredGroup(m, 2, ISSUE_URL);
+	const { repo } = filing;
+	const n = String(filing.number);
 	const comment = `Removed \`${target}\` with \`${scriptPath("remove-orphaned-worktree.js")}\`: its \`HEAD\` and every change in it were on \`${LANDED_REF}\`, nothing untracked stood in it, and no live process or session held it.`;
 	try {
 		gh([
@@ -240,9 +258,9 @@ function closeFiling(ref, target) {
 		);
 		return 1;
 	}
-	recordOwnAct("close", repo, Number(n));
+	recordOwnAct("close", repo, filing.number);
 	io.out(`${ref}: closed as completed.\n`);
-	return releaseOwnClaim(io, Number(n)) === 0 ? 0 : 1;
+	return releaseOwnClaim(io, filing.number) === 0 ? 0 : 1;
 }
 
 async function main() {

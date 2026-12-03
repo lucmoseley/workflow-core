@@ -1,3 +1,4 @@
+const { caught } = require("./caught.js");
 const { scriptPath } = require("./script-path.js");
 
 // guess, #6140
@@ -11,11 +12,20 @@ const vitestRunner = (env = process.env) =>
 	`${HEAP_CAP} node ${scriptPath("run-vitest.js", env)}`;
 
 /**
- * @param {Parameters<typeof import("./workflow-core-config.js").readDeclaredCommand>[1]} opts
+ * @param {Parameters<typeof import("./workflow-core-config.js").readCommandFor>[1]} opts
  * @returns {string}
  */
-const declaredTestCommand = (opts) =>
-	require("./workflow-core-config.js").readDeclaredCommand("test", opts) ??
-	vitestRunner(opts?.env);
+function nameTestCommand(opts) {
+	let declared;
+	try {
+		declared = require("./workflow-core-config.js").readCommandFor(
+			"test",
+			opts,
+		);
+	} catch (err) {
+		return `the declared test command (unknown: ${caught(err).message.replace(/\.$/, "")})`;
+	}
+	return `\`${declared ?? vitestRunner(opts?.env)}\``;
+}
 
-module.exports = { HEAP_CAP, declaredTestCommand, vitestRunner };
+module.exports = { HEAP_CAP, nameTestCommand, vitestRunner };

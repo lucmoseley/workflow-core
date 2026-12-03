@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { gitIn } from "./lib/repo-tree-testkit";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { gitIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-restatement-edges.js");

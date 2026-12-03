@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_NOT_FOUND, type GhAnswer } from "./lib/gh-fake";
-import { stubGhRoutes } from "./lib/gh-stub";
+import { GH_NOT_FOUND, type GhAnswer } from "./lib/gh-fake.ts";
+import { stubGhRoutes } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildLatestAnswer,
@@ -14,7 +14,7 @@ import {
 	writeOsrelease,
 	writeWsl,
 	wslCallLogPath,
-} from "./lib/wsl-fake";
+} from "./lib/wsl-fake.ts";
 
 const SCRIPT = path.join(__dirname, "check-wsl-currency.js");
 

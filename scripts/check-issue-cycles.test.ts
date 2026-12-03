@@ -10,9 +10,16 @@ import {
 	GH_VALIDATION_FAILED,
 	type GhAnswer,
 	readGhAnswer,
-} from "./lib/gh-fake";
-import { buildPage, type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+} from "./lib/gh-fake.ts";
+import {
+	buildPage,
+	installGhRoutesGraphql,
+	type RouteAnswer,
+	stubGhRoutes,
+} from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 const SCRIPT = path.resolve(__dirname, "check-issue-cycles.js");
 const FORBIDDEN = path.join(__dirname, "lib/fixtures/gh/checks-forbidden.json");
@@ -74,7 +81,7 @@ const stubGh = ({
 	unreachable,
 	blockersUnreachable,
 }: Fixture) => {
-	const log = { log: CALL_LOG() };
+	const log = { log: CALL_LOG(), graphql: routesGraphql() };
 	if (unreachable) return stubGhRoutes(dir, { "*": GH_LOGGED_OUT }, log);
 	const routes: Record<string, RouteAnswer> = {};
 	if (blockersUnreachable) routes.graphql = GH_LOGGED_OUT;

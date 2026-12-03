@@ -2,9 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { adoptWith } from "./init-adopter-fixture";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture";
-import { gitIn } from "./lib/repo-tree-testkit";
+import { adoptWith } from "./init-adopter-fixture.ts";
+import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { gitIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const CORE = path.resolve(__dirname, "..");

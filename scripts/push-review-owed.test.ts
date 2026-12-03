@@ -3,8 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { code, ME, PAST_FLOOR, reviewFixture } from "./lib/push-review-fixture";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import {
+	code,
+	ME,
+	PAST_FLOOR,
+	reviewFixture,
+} from "./lib/push-review-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const {

@@ -13,7 +13,7 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { guardOutput, spawnGuard } from "./lib/pretool-guard-testkit";
+import { guardOutput, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "practice-guard.sh");
 const CRAFTS = path.resolve(__dirname, "..", "docs", "practice-crafts.md");

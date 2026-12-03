@@ -10,11 +10,11 @@ import {
 	buildJobRow,
 	buildStopBranch,
 	type Row,
-} from "./agents-stop-fake";
+} from "./agents-stop-fake.ts";
 import { stopOn } from "./claude-stop.js";
-import { writeClaudeStub } from "./claude-stub";
-import { mkScratchDir } from "./git-fixture";
-import { createRescuePorts } from "./rescue-ports-fake";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { mkScratchDir } from "./git-fixture.ts";
+import { createRescuePorts } from "./rescue-ports-fake.ts";
 
 const TIMEOUT_MS = 10_000;
 

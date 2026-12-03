@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { labelPlan } from "./adopter-skeleton.js";
 import { CI_WORKFLOW } from "./ci-workflow.js";
 import { bringCoreFiles, skeletonPaths } from "./core-owned-files.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { SESSION_COST_TABLE } from "./session-spend.js";
 import { upgrade } from "./upgrade-walk.js";
 

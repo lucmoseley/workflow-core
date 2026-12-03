@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import audit from "./lib/escape-audit.js";
-import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "audit-escape-lines.js");
 const ENV_KEYS = [

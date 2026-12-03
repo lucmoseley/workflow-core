@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { withHostConfig } from "./lib/config-testkit";
-import { stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
+import { withHostConfig } from "./lib/config-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

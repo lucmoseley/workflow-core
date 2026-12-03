@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { gitOrNull } = require("./git.js");
+const { rotateOversized } = require("./log-rotate.js");
 const { markersDir } = require("./marker-root.js");
 const { readJsonSafe } = require("./plugin-state.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
@@ -106,6 +107,9 @@ function launcherName(
 
 /** @param {string} root */
 const landerLog = (root) => path.join(markersDir(root), ".lander.log");
+
+/** @param {string} root @returns {string|null} */
+const boundLanderLog = (root) => rotateOversized(landerLog(root));
 
 // guess, #4239
 const START_TIMEOUT_MS = 60_000;
@@ -236,6 +240,7 @@ function spawnDetachedRun({
 }
 
 module.exports = {
+	boundLanderLog,
 	startLander,
 	buildStartedLine,
 	readCodeRef,

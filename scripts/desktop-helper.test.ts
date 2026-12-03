@@ -3,12 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
+import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import { serveHelper } from "./lib/desktop-server.mts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const SCRIPT = path.join(__dirname, "desktop-helper.mts");
-const scenario = {
+const SCENARIO = {
 	dpiUnaware: { awareness: "unaware" },
 	dpiAware: { awareness: "per-monitor-v2" },
 	captureUnaware: {},
@@ -21,7 +21,7 @@ let dir = "";
 let fake: ReturnType<typeof writeDesktopPowershell>;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-helper-program-"));
-	fake = writeDesktopPowershell(path.join(dir, "ps"), scenario);
+	fake = writeDesktopPowershell(path.join(dir, "ps"), SCENARIO);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readDispatchedCores } from "./guard-cores.js";
-import { requireClosure } from "./require-closure-testkit";
+import { requireClosure } from "./require-closure-testkit.ts";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 // guess, #4129

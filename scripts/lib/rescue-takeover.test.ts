@@ -11,10 +11,10 @@ import {
 	issueClaims,
 	live,
 	store,
-} from "./arbiter-testkit";
-import dispatchLedger from "./dispatch-ledger";
+} from "./arbiter-testkit.ts";
+import dispatchLedger from "./dispatch-ledger.js";
 import { projectSlug } from "./project-slug.js";
-import { rescueCoreKit } from "./rescue-core-testkit";
+import { rescueCoreKit } from "./rescue-core-testkit.ts";
 import {
 	buildHolderRow,
 	EXIT,
@@ -25,7 +25,7 @@ import {
 	said,
 	WEEKLY_LIMIT_LINE,
 	withTracker,
-} from "./rescue-testkit";
+} from "./rescue-testkit.ts";
 
 const N = 621;
 

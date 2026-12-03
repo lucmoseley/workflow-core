@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { setTimeout: sleep } = require("node:timers/promises");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
@@ -11,30 +12,44 @@ const { CHROME_EXE } = require("./windows-host.js");
 const PAIR_WAIT_MS = 5000;
 
 /**
- * @typedef {{usersDir: string, chromeExe: string, pairWaitMs: number}} WakeDeps
+ * @typedef {(child: import("node:child_process").ChildProcess, signal: AbortSignal) => Promise<unknown>} PairWait
+ * @typedef {{usersDir: string, chromeExe: string, pairWait: PairWait}} WakeDeps
  */
 
 /**
  * @param {string} exe
  * @param {string[]} args
- * @param {number} waitMs
+ * @param {PairWait} pairWait
  * @returns {Promise<string|null>}
  */
-function launchOutliving(exe, args, waitMs) {
+function launchOutliving(exe, args, pairWait) {
 	return new Promise((resolve) => {
+		const settled = new AbortController();
 		/** @param {string|null} why */
 		const settle = (why) => {
-			clearTimeout(timer);
+			settled.abort();
 			resolve(why);
 		};
-		const timer = setTimeout(() => settle(null), waitMs);
 		// #6128
-		spawnOutliving(exe, args, { owner: null, ceilingS: null, stdio: "ignore" })
+		const child = spawnOutliving(exe, args, {
+			owner: null,
+			ceilingS: null,
+			stdio: "ignore",
+		})
 			.on("error", (e) => settle(`Chrome did not start (${e.message})`))
 			.on("exit", (code, signal) => {
 				if (code !== 0) settle(`Chrome's launcher exited ${code ?? signal}`);
-			})
-			.unref();
+			});
+		child.unref();
+		pairWait(child, settled.signal).then(
+			() => settle(null),
+			(e) =>
+				settle(
+					settled.signal.aborted
+						? null
+						: `the pairing wait failed (${caught(e).message})`,
+				),
+		);
 	});
 }
 
@@ -44,7 +59,7 @@ const DEFAULT_DEPS = {
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
-	pairWaitMs: PAIR_WAIT_MS,
+	pairWait: (_child, signal) => sleep(PAIR_WAIT_MS, undefined, { signal }),
 };
 
 /**
@@ -142,7 +157,7 @@ async function wakeOnce(seat, deps) {
 	return launchOutliving(
 		deps.chromeExe,
 		[`--profile-directory=${found.profile}`, "--no-startup-window"],
-		deps.pairWaitMs,
+		deps.pairWait,
 	);
 }
 

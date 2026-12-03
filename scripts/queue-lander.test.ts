@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture";
+import { bareRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	build,
 	buildOwnClaimsEnv,
@@ -14,7 +14,7 @@ import {
 	reviewIn,
 	run as runRegistry,
 	SELF_PLUGIN_HOOKS,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 import {
 	dropRecord,
 	pipelineRecord,
@@ -24,6 +24,7 @@ import {
 	asAdopter,
 	commit,
 	git,
+	installStubTracker,
 	landerSandbox,
 	markers,
 	OWN_CORE,
@@ -31,10 +32,9 @@ import {
 	runLander,
 	stubRedWhile,
 	stubTester,
-	stubTracker,
 	tmp,
 	work,
-} from "./lib/lander-testkit";
+} from "./lib/lander-testkit.ts";
 import {
 	queueGit,
 	queueLogger,
@@ -42,10 +42,12 @@ import {
 	verdictLedger,
 } from "./lib/queue-lander-adapters.js";
 import { logEnqueue, queueLogFile } from "./lib/queue-log.js";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { restoreStderr, spyStderr } from "./lib/write-fd-testkit";
+import { restoreStderr, spyStderr } from "./lib/write-fd-testkit.ts";
+
+const stubTracker = installStubTracker();
 
 const require = createRequire(__filename);
 const {
@@ -942,6 +944,56 @@ describe("the adapters", () => {
 		const c = commit("c");
 		expect(() => g.pushMain(c, [])).toThrow();
 		expect(git(remote, "rev-parse", "main")).toBe(b);
+	});
+
+	describe("ruleFailures reads the push's rule-suite record (#6428)", () => {
+		let asked: string[] = [];
+		beforeEach(() => {
+			asked = [];
+		});
+		const suites =
+			(...evaluations: Record<string, string>[]) =>
+			(api: string) => {
+				asked.push(api);
+				return api.includes("?")
+					? [
+							{ id: 4, after_sha: "a1" },
+							{ id: 7, after_sha: "a1" },
+							{ id: 9, after_sha: "b1" },
+						]
+					: { id: 7, rule_evaluations: evaluations };
+			};
+
+		it("returns the failing rules of the sha's newest record, read from the code repo's main", () => {
+			const g = queueGit(work, {
+				readRuleSuite: suites(
+					{
+						rule_type: "required_status_checks",
+						result: "fail",
+						details: 'Required status check "Suite passed" is expected.',
+					},
+					{ rule_type: "non_fast_forward", result: "pass" },
+				),
+			});
+
+			expect(g.ruleFailures("a1")).toEqual([
+				{
+					rule: "required_status_checks",
+					details: 'Required status check "Suite passed" is expected.',
+				},
+			]);
+			expect(asked[0]).toMatch(
+				/rule-suites\?ref=refs\/heads\/main&rule_suite_result=fail&.*per_page=100/,
+			);
+			expect(asked[1]).toMatch(/rule-suites\/7$/);
+		});
+
+		it("returns null where no failed record names the sha", () => {
+			expect(
+				queueGit(work, { readRuleSuite: suites() }).ruleFailures("c1"),
+			).toBeNull();
+			expect(asked).toHaveLength(1);
+		});
 	});
 
 	it("pushes main only while each leased queue ref holds its leased sha, leaving the refs as they are (#5326)", () => {

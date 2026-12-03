@@ -5,20 +5,23 @@ import path from "node:path";
 import { expect } from "vitest";
 import { renderHookShim } from "./adopter-skeleton.js";
 import { writeStamp } from "./commit-key.js";
-import { defineTemplate } from "./git-fixture";
-import { installHuskyShim } from "./husky-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { installHuskyShim } from "./husky-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
-import { registerTempCleanup } from "./precommit-gate-harness";
+import { registerTempCleanup } from "./precommit-gate-harness.js";
 import {
 	CORE_ROOT,
 	coreCall,
 	cutHookBlock as cut,
 	hookLine,
 	ROOT,
-} from "./precommit-gate-testkit";
-import { gitIn } from "./repo-tree-testkit";
-import { copyRequireClosure, launchedScripts } from "./require-closure-testkit";
-import { runInProcess } from "./run-in-process";
+} from "./precommit-gate-testkit.ts";
+import { gitIn } from "./repo-tree-testkit.ts";
+import {
+	copyRequireClosure,
+	launchedScripts,
+} from "./require-closure-testkit.ts";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 export const temps = registerTempCleanup();

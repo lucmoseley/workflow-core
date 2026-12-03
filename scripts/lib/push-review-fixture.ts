@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
-import { ledgerHead } from "./arbiter-testkit";
-import { readShellConst } from "./const-testkit";
-import { declareArea } from "./declare-area-testkit";
-import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture";
+import { ledgerHead } from "./arbiter-testkit.ts";
+import { readShellConst } from "./const-testkit.ts";
+import { declareArea } from "./declare-area-testkit.ts";
+import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture.ts";
 import { reviewOwed } from "./push-review.js";
 
 const ARBITER = path.resolve(__dirname, "..", "session-arbiter.js");

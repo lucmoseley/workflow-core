@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { defineTemplate } from "./lib/git-fixture";
-import { writePsStub } from "./lib/ps-stub";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { writePsStub } from "./lib/ps-stub.ts";
 import { coreRoot } from "./lib/script-path.js";
 
 const ownBytes = (text: string, ...quoted: string[]) =>

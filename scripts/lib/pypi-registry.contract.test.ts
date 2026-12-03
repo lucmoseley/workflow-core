@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { denyOf } from "./decision-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./pip-install.js";
 import { buildHostPorts } from "./pip-install-host.js";
 import {
@@ -17,8 +17,8 @@ import {
 	statsAnswer,
 	statusAnswer,
 	writePyPIStub,
-} from "./pypi-registry-fake";
-import { fakeTreePorts } from "./tree-ports-fake";
+} from "./pypi-registry-fake.ts";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 type Port = "pypi" | "status" | "stats";
 type Real = "live" | "cut" | "absent";
@@ -187,34 +187,92 @@ const fakeAnswer = (port: Port, c: (typeof CASES)[number]) =>
 
 let liveSkip: { reason: string | undefined } | undefined;
 function liveSkipReason(): string | undefined {
-	for (const url of Object.values(URLS).map((at) => at("playwright")))
-		if (!isAnswered(url, { okOnly: true }))
+	for (const url of Object.values(URLS).map((at) => at("playwright"))) {
+		const code = readHttpStatus(url);
+		const reason = unavailableReason(url, code);
+		if (reason) return reason;
+		if (code === null || code >= 400)
 			return `PyPI or pypistats is unreachable: ${url}`;
+	}
 	return undefined;
 }
 
-function isAnswered(url: string, { okOnly = false } = {}): boolean {
-	const { status } = spawnSync(
+function readHttpStatus(url: string): number | null {
+	const { status, stdout } = spawnSync(
 		"curl",
-		[
-			...(okOnly ? ["-f"] : []),
-			"-sS",
-			"-o",
-			"/dev/null",
-			"--max-time",
-			"8",
-			url,
-		],
-		{ stdio: "ignore" },
+		// guess, #5232
+		["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "8", url],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 	);
-	return status === 0;
+	return status === 0 ? Number(stdout) : null;
 }
 
-function silenceReason(port: Port, pkg: string, real: Get): string | undefined {
-	if ("missing" in real || real.code !== null) return undefined;
-	const url = URLS[port](pkg);
-	return isAnswered(url) ? undefined : `no answer from ${url}`;
+// guess, #6276
+const UNAVAILABLE = new Set([429, 503]);
+
+function unavailableReason(
+	url: string,
+	code: number | null,
+): string | undefined {
+	return code !== null && UNAVAILABLE.has(code)
+		? `${url} is unavailable or throttling: HTTP ${code}`
+		: undefined;
 }
+
+function comparisonSkipReason(
+	port: Port,
+	pkg: string,
+	real: Get,
+): string | undefined {
+	if ("missing" in real) return undefined;
+	const url = URLS[port](pkg);
+	if (real.code !== null) return unavailableReason(url, real.code);
+	return readHttpStatus(url) === null ? `no answer from ${url}` : undefined;
+}
+
+function checkPort(
+	port: Port,
+	c: (typeof CASES)[number],
+	real: Get,
+	skip: (reason: string) => void,
+): void {
+	const fake = fakeAnswer(port, c);
+	expect(verdictOf(port, c.pkg, fake)).toEqual(
+		c.verdict === null ? null : expect.stringMatching(c.verdict),
+	);
+	const alike = (answer: Get) => {
+		expect(shapeOf(answer)).toEqual(shapeOf(fake));
+		expect(verdictOf(port, c.pkg, answer)).toEqual(
+			verdictOf(port, c.pkg, fake),
+		);
+	};
+	alike(stubAnswer(port, c));
+	const reason =
+		c.real === "live" ? comparisonSkipReason(port, c.pkg, real) : undefined;
+	if (reason) skip(reason);
+	else alike(real);
+}
+
+describe("which live answers skip the comparison (#6276)", () => {
+	const known = CASES.find((c) => c.what === "a known package");
+	if (!known) throw new Error("no known-package case");
+
+	it.each([429, 503])("skips, naming why, an HTTP %i", (code) => {
+		const skip = vi.fn();
+		checkPort("stats", known, { code, body: "text" }, skip);
+		expect(skip).toHaveBeenCalledWith(
+			`${URLS.stats(known.pkg)} is unavailable or throttling: HTTP ${code}`,
+		);
+	});
+
+	it("compares, and fails on, any other answer that differs", () => {
+		const skip = vi.fn();
+		expect(() =>
+			checkPort("stats", known, { code: 500, body: "text" }, skip),
+		).toThrow(/expected .* to deeply equal/);
+		expect(skip).not.toHaveBeenCalled();
+	});
+});
 
 describe.each(CASES)("$what", (c) => {
 	it.for(c.ports)(
@@ -226,22 +284,7 @@ describe.each(CASES)("$what", (c) => {
 				liveSkip ??= { reason: liveSkipReason() };
 				if (liveSkip.reason) return ctx.skip(liveSkip.reason);
 			}
-			const fake = fakeAnswer(port, c);
-			expect(verdictOf(port, c.pkg, fake)).toEqual(
-				c.verdict === null ? null : expect.stringMatching(c.verdict),
-			);
-			const alike = (answer: Get) => {
-				expect(shapeOf(answer)).toEqual(shapeOf(fake));
-				expect(verdictOf(port, c.pkg, answer)).toEqual(
-					verdictOf(port, c.pkg, fake),
-				);
-			};
-			const real = realAnswer(port, c);
-			alike(stubAnswer(port, c));
-			const silence =
-				c.real === "live" ? silenceReason(port, c.pkg, real) : undefined;
-			if (silence) return ctx.skip(silence);
-			alike(real);
+			checkPort(port, c, realAnswer(port, c), (reason) => ctx.skip(reason));
 		},
 	);
 });

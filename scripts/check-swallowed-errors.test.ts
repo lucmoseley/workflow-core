@@ -8,9 +8,9 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
-import { ROOT } from "./lib/precommit-gate-testkit";
-import { writeHostConfig } from "./lib/ruff-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
+import { writeHostConfig } from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const temps = registerTempCleanup();

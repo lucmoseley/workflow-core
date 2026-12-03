@@ -6,7 +6,7 @@ import { callCostAsync } from "./lib/call-cost-harness.js";
 import {
 	type CommitFixture,
 	defineCommitFixture,
-} from "./lib/hook-cost-testkit";
+} from "./lib/hook-cost-testkit.ts";
 
 const HUSKY = path.resolve(__dirname, "..", ".husky");
 
@@ -164,6 +164,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/scratch-dir.js",
 			"lib/script-path.js",
 			"lib/script-runners.js",
+			"lib/self-plugin-paths.mts",
 			"lib/sensitive-paths.js",
 			"lib/session-id.js",
 			"lib/session-spend.js",
@@ -480,11 +481,13 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/scratch-dir.js",
 			"lib/script-path.js",
 			"lib/seat-claude.js",
+			"lib/self-plugin-paths.mts",
 			"lib/session-id.js",
 			"lib/sh-quote.mts",
 			"lib/signal-status.js",
 			"lib/sleep-sync.mts",
 			"lib/suite-output.js",
+			"lib/swept-marker-prefixes.json",
 			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/trim-run.mts",
@@ -515,7 +518,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"sh -c",
 			"git -C",
 			"git reflog",
-			"git rev-parse",
 			"git diff-tree",
 			"git rev-parse",
 			"node after-commit-run.mts",

@@ -16,7 +16,7 @@ import {
 	syntheticDocMap,
 	syntheticPaths,
 	syntheticSidecar,
-} from "./doc-map-testkit";
+} from "./doc-map-testkit.ts";
 
 const doc = (...lines: string[]) => lines.join("\n");
 

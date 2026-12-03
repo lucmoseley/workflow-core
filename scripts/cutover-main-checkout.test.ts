@@ -8,10 +8,10 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	type Row,
-} from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { coreFile } from "./lib/core-path-testkit";
-import { defineTemplate } from "./lib/git-fixture";
+} from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "cutover-main-checkout.js");

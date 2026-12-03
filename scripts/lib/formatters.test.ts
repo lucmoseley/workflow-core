@@ -5,8 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RUFF_INSTALL, SHFMT_INSTALL, shellFiles } from "./formatters.js";
-import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
-import { ROOT } from "./precommit-gate-testkit";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./precommit-gate-harness.js";
+import { ROOT } from "./precommit-gate-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const temps = registerTempCleanup();

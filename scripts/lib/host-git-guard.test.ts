@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { initGitRepo } from "./git-fixture";
+import { initGitRepo } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const repoRoot = path.resolve(

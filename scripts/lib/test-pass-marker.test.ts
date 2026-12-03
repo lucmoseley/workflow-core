@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./git-fixture";
-import { stubLaunch } from "./suite-handoff-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { stubLaunch } from "./suite-handoff-testkit.ts";
 import {
 	attestationOf,
 	attestedReading,
@@ -441,14 +441,14 @@ describe("what a session reads off an attested suite", () => {
 	});
 
 	describe("the command its dirty-tree warning says clears it (#6140)", () => {
-		const dirtyIn = (commands: Record<string, string> | null) => {
+		const dirtyIn = (config: string | null) => {
 			const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dirty-clear-"));
 			try {
-				if (commands) {
+				if (config !== null) {
 					fs.mkdirSync(path.join(dir, ".claude"));
 					fs.writeFileSync(
 						path.join(dir, ".claude/workflow-core.json"),
-						JSON.stringify({ commands }),
+						config,
 					);
 				}
 				vi.stubEnv("CLAUDE_PROJECT_DIR", dir);
@@ -462,16 +462,40 @@ describe("what a session reads off an attested suite", () => {
 		};
 
 		it("names the declared commands.test", () => {
-			expect(dirtyIn({ test: "bash test/all.sh" })).toContain(
-				"Clear: bash test/all.sh on a still tree.",
+			expect(
+				dirtyIn(JSON.stringify({ commands: { test: "bash test/all.sh" } })),
+			).toContain("Clear: `bash test/all.sh` on a still tree.");
+		});
+
+		it.each([
+			["no config", null],
+			["a config declaring no test command", JSON.stringify({ commands: {} })],
+		])("names the core runner given %s", (_, config) => {
+			expect(dirtyIn(config)).toMatch(
+				/Clear: `NODE_OPTIONS=--max-old-space-size=2048 node \S*run-vitest\.js` on a still tree\./,
 			);
 		});
 
-		it("names the core runner where none is declared", () => {
-			expect(dirtyIn(null)).toMatch(
-				/Clear: NODE_OPTIONS=--max-old-space-size=2048 node \S*run-vitest\.js on a still tree\./,
-			);
-		});
+		it.each([
+			["does not parse", "{ not json", /does not parse: .*/],
+			[
+				"declares a contract it cannot read",
+				JSON.stringify({ contract: 99 }),
+				/declares contract 99, .*run its upgrade/,
+			],
+		])(
+			"names the config's error, not the core runner, where the config %s (#6359)",
+			(_, config, error) => {
+				const said = dirtyIn(config);
+				expect(said).toMatch(
+					new RegExp(
+						`Clear: the declared test command \\(unknown: \\S*\\.claude/workflow-core\\.json ${error.source}\\) on a still tree\\.`,
+					),
+				);
+				expect(said).not.toContain(".) on a still tree");
+				expect(said).not.toContain("run-vitest.js");
+			},
+		);
 	});
 });
 

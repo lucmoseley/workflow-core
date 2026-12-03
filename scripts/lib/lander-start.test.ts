@@ -4,9 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { committedRepoTemplate, defineTemplate } from "./git-fixture";
+import { committedRepoTemplate, defineTemplate } from "./git-fixture.ts";
 import {
+	boundLanderLog,
 	buildStartedLine,
+	landerLog,
 	launcherName,
 	parseStartedCode,
 	readCodeRef,
@@ -317,5 +319,26 @@ describe("readCodeRef (#5174)", () => {
 		expect(parseStartedCode(line)).toBe("v2.3.0");
 		expect(parseStartedCode(line.replace("; code v2.3.0", ""))).toBeNull();
 		expect(parseStartedCode(line.replace("v2.3.0", "unread"))).toBeNull();
+	});
+});
+
+describe("boundLanderLog (#6404)", () => {
+	it("moves a log past the cap aside as its one older generation, and leaves one under it", () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lander-start-"));
+		vi.stubEnv("WFC_ROTATE_AT", "10");
+		try {
+			const log = landerLog(tmp);
+			expect(boundLanderLog(tmp)).toBeNull();
+			fs.writeFileSync(log, "0123456789");
+			expect(boundLanderLog(tmp)).toBeNull();
+			expect(fs.existsSync(`${log}.1`)).toBe(false);
+			fs.writeFileSync(`${log}.1`, "oldest");
+			fs.appendFileSync(log, "!");
+			expect(boundLanderLog(tmp)).toBeNull();
+			expect(fs.existsSync(log)).toBe(false);
+			expect(fs.readFileSync(`${log}.1`, "utf8")).toBe("0123456789!");
+		} finally {
+			fs.rmSync(tmp, { recursive: true, force: true });
+		}
 	});
 });

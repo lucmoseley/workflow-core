@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { adopterFixtures } from "./plugin-state-testkit.js";
 import { resolveCore } from "./resolve-core.js";
@@ -29,7 +29,7 @@ function resolveInPlainShell(
 	const script = `process.stdout.write(require(${JSON.stringify(
 		path.join(__dirname, "resolve-core.js"),
 	)}).resolveCore(${root ? JSON.stringify({ root }) : ""}))`;
-	return execFileSync(process.execPath, ["-e", script], {
+	return keptSpawn("boundary").execFileSync(process.execPath, ["-e", script], {
 		cwd,
 		env: { PATH: process.env.PATH, HOME: home, ...env },
 		encoding: "utf8",

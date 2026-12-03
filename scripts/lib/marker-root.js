@@ -26,12 +26,15 @@ const REVIEW_IN_FLIGHT_PREFIX = ".codereview-inflight-";
 
 const AFTER_COMMIT_LEDGER_DIR = "after-commit-runs";
 
+const AFTER_COMMIT_LOG_DIR = "after-commit-logs";
+
 function markersDir(root = hostRoot()) {
 	return ensure(path.join(root, MARKERS_REL));
 }
 
 module.exports = {
 	AFTER_COMMIT_LEDGER_DIR,
+	AFTER_COMMIT_LOG_DIR,
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,

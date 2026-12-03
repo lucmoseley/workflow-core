@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { seenFrom } from "./core-path-testkit";
-import { cutWorktree, defineTemplate, mkScratchDir } from "./git-fixture";
+import { seenFrom } from "./core-path-testkit.ts";
+import { cutWorktree, defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { readRuleText } from "./rule-text.js";
 import {
 	corePath,
@@ -15,7 +15,7 @@ import {
 	resolveScriptPaths,
 	scriptPath,
 } from "./script-path.js";
-import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit";
+import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const SH = path.join(__dirname, "script-path.sh");

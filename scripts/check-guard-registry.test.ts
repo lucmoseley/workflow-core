@@ -16,8 +16,8 @@ import {
 	removeTemps,
 	run,
 	SELF_PLUGIN_HOOKS,
-} from "./lib/guard-registry-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/guard-registry-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
 

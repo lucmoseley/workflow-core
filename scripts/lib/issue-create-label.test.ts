@@ -7,31 +7,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf, preludeOf } from "./decision-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
+import { denyOf, preludeOf } from "./decision-testkit.ts";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
 	readJudgeCalls,
-} from "./gate-judge-fake";
+} from "./gate-judge-fake.ts";
 import { recordReading } from "./gate-projection.js";
-import { ghFake, readGhAnswer } from "./gh-fake";
+import { ghFake, readGhAnswer } from "./gh-fake.ts";
 import {
 	buildToolCall,
 	latchesAt,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { isAdmitted, readManifest } from "./guard-cores.js";
 import { decide } from "./issue-create-label.js";
 import { buildHostPorts } from "./issue-create-label-host.js";
-import { UNFILLED_DESTINATION } from "./issue-gate";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { UNFILLED_DESTINATION } from "./issue-gate.js";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
-import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label";
+import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 
@@ -2311,5 +2312,26 @@ describe("the model reading's one bound for a call (#4969)", () => {
 			`${FALLBACK_LEAD} (too little of the hook's time was left for it)`,
 		);
 		expect(readJudgeCalls(fake.log)).toHaveLength(1);
+	});
+});
+
+describe("the core judges a body whose gate lines hold long blank stretches (#6284)", () => {
+	it("denies it within the hang timeout", () => {
+		const out = runWorkWithinHangTimeout({
+			setup: `const { decide } = require(${JSON.stringify(path.join(__dirname, "issue-create-label.js"))});
+const { buildHostPorts } = require(${JSON.stringify(path.join(__dirname, "issue-create-label-host.js"))});
+const { fakeKitContext } = require(${JSON.stringify(path.join(__dirname, "kit-context-fake.ts"))});
+const { resolveScriptPaths, scriptPath } = require(${JSON.stringify(path.join(__dirname, "script-path.js"))});
+const blanks = " ".repeat(100000);
+const body = "**Gated until:** 2026-01-01 — a" + blanks + "b\\n" +
+	"**Gated on:** 3 days pass after the launch" + blanks + "b — abandon if: c\\n" +
+	"**Gate basis:** the launch" + blanks + "date";
+const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: resolveScriptPaths, ...buildHostPorts(), gh: () => { throw new Error("the case reached gh"); } });`,
+			work: `process.stdout.write(JSON.stringify(decide("gh issue create --title t --label takes:implement --body '" + body + "'", ctx)));`,
+		});
+		expect(out.status, out.stderr).toBe(0);
+		expect(denyOf(JSON.parse(out.stdout))).toContain(
+			'It carries "3 days", a window the `**Gate basis:**` line does not name; and the basis',
+		);
 	});
 });

@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, store } from "./arbiter-testkit";
-import { defineTemplate, initGitRepo } from "./git-fixture";
+import { freshSandbox, store } from "./arbiter-testkit.ts";
+import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 import { renderFreshEdges } from "./manifest-freshen.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 import { launchSnapshotTree } from "./tree-drift.js";
 
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");

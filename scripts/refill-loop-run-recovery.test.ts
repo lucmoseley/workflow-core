@@ -4,14 +4,14 @@ import type { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake";
-import { buildJobRow, type Row } from "./lib/agents-stop-fake";
+import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake.ts";
+import { buildJobRow, type Row } from "./lib/agents-stop-fake.ts";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
-import { FAKE_COPY } from "./lib/bg-resume-fake";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { FAKE_COPY } from "./lib/bg-resume-fake.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { API_PROMPT, BOOT_PROMPT, IDLE_PROMPT } from "./lib/loop-prompts.js";
-import { buildMeminfo } from "./lib/meminfo-fake";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import { MODEL } from "./lib/refill-decide.js";
 import {
 	arbiterAs,
@@ -42,14 +42,14 @@ import {
 	untilLoopEnded,
 	writesCopyRecord,
 	writesWokenRecord,
-} from "./lib/refill-loop-run-testkit";
+} from "./lib/refill-loop-run-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	type SystemctlAnswers,
 	systemctlCalls,
 	writeSystemctl,
-} from "./lib/systemctl-fake";
+} from "./lib/systemctl-fake.ts";
 
 refillSandbox();
 

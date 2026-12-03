@@ -12,13 +12,13 @@ import {
 	type RmKind,
 	recorded,
 	writeLaunchAnswer,
-} from "./bg-launch-fake";
+} from "./bg-launch-fake.ts";
 import { bgLaunchId } from "./bg-launch-id.js";
 import {
 	buildBgBranch,
 	claudeLiveSkipReason,
 	writeClaudeStub,
-} from "./claude-stub";
+} from "./claude-stub.ts";
 import { buildSeatEnv, runClaude } from "./seat-claude.js";
 import { shellQuote } from "./sh-quote.mts";
 

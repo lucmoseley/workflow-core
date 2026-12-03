@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
-import { registerTempCleanup } from "./lib/precommit-gate-harness";
-import { ROOT } from "./lib/precommit-gate-testkit";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { CITATION_CEILING } from "./lib/qualify-citations.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

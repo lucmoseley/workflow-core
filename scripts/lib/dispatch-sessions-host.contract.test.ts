@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { hostPorts } from "./dispatch-sessions-host.js";
-import { dispatchFixture } from "./dispatch-sessions-testkit";
+import { dispatchFixture } from "./dispatch-sessions-testkit.ts";
 
 const fx = dispatchFixture();
 

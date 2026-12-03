@@ -1,19 +1,19 @@
 diff --git a/scripts/check-vendored-skills.test.ts b/scripts/check-vendored-skills.test.ts
-index 04daeb84a..43c0bf275
+index 5c138ee6e..3877a658a 100644
 --- a/scripts/check-vendored-skills.test.ts
 +++ b/scripts/check-vendored-skills.test.ts
-@@ -11,6 +11,7 @@ import {
+@@ -10,6 +10,7 @@ import { GH_NOT_FOUND, GH_VALIDATION_FAILED } from "./lib/gh-fake.ts";
+ import {
  	buildPrintedAnswer,
  	buildRefusedAnswer,
++	installGhStubServer,
  	type RouteAnswer,
-+	stubGhHandler,
  	stubGhRoutes,
- } from "./lib/gh-stub";
- import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+ } from "./lib/gh-stub.ts";
 @@ -20,6 +21,7 @@ import {
  	registerTempCleanup,
  	stagedRepo,
- } from "./lib/precommit-gate-harness";
+ } from "./lib/precommit-gate-harness.js";
 +import { escapeRe } from "./lib/regex-group.mts";
  import { runInProcess } from "./lib/run-in-process.js";
  
@@ -124,18 +124,26 @@ index 04daeb84a..43c0bf275
  	});
  
  	it("reads a licence holding a ## heading of its own whole, ending its section only at the next source's heading (#2378)", () => {
-@@ -797,8 +802,12 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
+@@ -797,8 +802,20 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
  	});
  });
  
 -const stubGh = (root: string, { routes, log }: Gh) =>
 -	stubGhRoutes(root, routes, { log }).gh;
++const serveHandler =
++	installGhStubServer(`const file = require("node:path").join(env.GH_STUB_DIR, "gh-handler.js");
++delete require.cache[file];
++require(file)(argv, out, err, exit);`);
 +
-+const stubGh = (root: string, gh: Gh) =>
-+	("handler" in gh
-+		? stubGhHandler(root, gh.handler)
-+		: stubGhRoutes(root, gh.routes, { log: gh.log })
-+	).gh;
++const stubGh = (root: string, gh: Gh) => {
++	if (!("handler" in gh))
++		return stubGhRoutes(root, gh.routes, { log: gh.log }).gh;
++	fs.writeFileSync(
++		path.join(root, "gh-handler.js"),
++		`module.exports = (argv, out, err, exit) => {\n${gh.handler}};\n`,
++	);
++	return serveHandler(root).gh;
++};
  
  function runUpstream(root: string, gh: Gh, extra: string[] = []) {
  	const r = runInProcess(

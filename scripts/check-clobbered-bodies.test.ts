@@ -4,9 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { withHostConfig } from "./lib/config-testkit";
-import { installGhStubServer, type StubGh, stubGhScript } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { withHostConfig } from "./lib/config-testkit.ts";
+import {
+	installGhStubServer,
+	type StubGh,
+	stubGhScript,
+} from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-clobbered-bodies.js");
 
@@ -873,7 +877,7 @@ describe("it cannot run", () => {
 		const r = run([], stubGh([CLOBBER], { isNodeTorn: true }));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0 has no string title)",
+			"BROKEN: GitHub answered, but the answer was malformed (issues: row 0: field title is not a string)",
 		);
 		expect(r.out).not.toContain("the gh call failed");
 	});

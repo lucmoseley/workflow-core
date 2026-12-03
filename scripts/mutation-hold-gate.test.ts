@@ -40,9 +40,9 @@ import {
 	WIRING,
 	write,
 	writeHook,
-} from "./lib/mutation-hold-testkit";
-import { HOOK, ROOT } from "./lib/precommit-gate-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/mutation-hold-testkit.ts";
+import { HOOK, ROOT } from "./lib/precommit-gate-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 mutationHoldFixture();

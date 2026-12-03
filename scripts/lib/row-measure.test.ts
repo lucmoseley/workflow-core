@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./git-fixture";
-import { watched } from "./pass-store-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { watched } from "./pass-store-testkit.ts";
 import type { RecordedRun } from "./row-measure.js";
 import {
 	batchesOf,

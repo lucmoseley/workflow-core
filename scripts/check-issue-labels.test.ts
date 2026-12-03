@@ -8,26 +8,29 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import HUMAN_BODIES from "./fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { OVERRIDE_LINE, OVERRIDE_REASON } from "./lib/gate-judge-fake";
+import { OVERRIDE_LINE, OVERRIDE_REASON } from "./lib/gate-judge-fake.ts";
 import {
 	GH_NOT_FOUND,
 	type SubIssuesAnswer,
 	subIssuesAnswer,
-} from "./lib/gh-fake";
+} from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	type CitedFixture,
 	HERE,
+	installGhRoutesGraphql,
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
 	THERE,
-} from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { overrideFingerprint } from "./lib/issue-gate";
+} from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { overrideFingerprint } from "./lib/issue-gate.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { TITLE as DRAIN_QUEUE_TITLE } from "./report-doc-map-budget.js";
 import { TITLE as ROADMAP_CENSUS_TITLE } from "./report-roadmap-ceilings.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 const SCRIPT = path.resolve(__dirname, "check-issue-labels.js");
 
@@ -141,7 +144,12 @@ const stubGh = (
 	routes["repos/{owner}/{repo}/issues?*"] = buildPage("issuesPage", rows);
 	const callLog = path.join(dir, "calls.log");
 	return {
-		...stubGhRoutes(dir, routes, { log: callLog, failing, cited }),
+		...stubGhRoutes(dir, routes, {
+			log: callLog,
+			failing,
+			cited,
+			graphql: routesGraphql(),
+		}),
 		callLog,
 	};
 };
@@ -1167,7 +1175,7 @@ describe("reporting discipline", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1 has no string state)",
+			"BROKEN: GitHub answered, but the answer was malformed (the open issues: row 1: field state is not a string)",
 		);
 	});
 
@@ -1532,6 +1540,15 @@ describe("a gate line with no basis (#577)", () => {
 			"re-gate to the window the basis's own figures give, or correct the figures",
 		);
 		expect((await faulted(fisher(50))).fault).toBe(false);
+	});
+
+	it("warns on a date gate that lapses before its own moment, until the date that holds has passed (#6365)", async () => {
+		const lapse = (d: string) =>
+			`**Gated until:** ${d} — ends ${d}T02:38Z\n**Gate basis:** #12 measured the weekly export`;
+		const { r, fault } = await faulted(lapse("2099-01-01"));
+		expect(fault).toBe(true);
+		expect(r.out).toContain("no earlier than 2099-01-02");
+		expect((await faulted(lapse("2020-01-01"))).fault).toBe(false);
 	});
 
 	it("passes either gate carrying a basis", async () => {

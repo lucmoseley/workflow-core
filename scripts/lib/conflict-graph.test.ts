@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionsListed } from "./agent-liveness.js";
 import { claimIssue } from "./arbiter-store.js";
-import { buildLockRecord } from "./arbiter-testkit";
+import { buildLockRecord } from "./arbiter-testkit.ts";
 import type { Candidate, HeldFile } from "./conflict-graph.js";
 import { buildGraph, readHeldFiles, writeSetsFor } from "./conflict-graph.js";
 

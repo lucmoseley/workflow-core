@@ -5,13 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { installGhStubServer } from "./lib/gh-stub";
-import { defineTemplate, initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { fakeIssueBody } from "./lib/issue-body-testkit";
-import { gitTrimmedIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "report-remeasure-due.js");
 const TITLE = "Re-measure focused against identical review runs";
@@ -163,7 +163,6 @@ function run(fx: ReturnType<typeof fixture>, env: Record<string, string> = {}) {
 		env: {
 			...process.env,
 			WFC_GH: fx.gh,
-			GH_STUB_DIR: fx.root,
 			WFC_ISSUE_BODY: fx.issueBody.script,
 			WFC_NOW: NOW,
 			HOME: fx.root,

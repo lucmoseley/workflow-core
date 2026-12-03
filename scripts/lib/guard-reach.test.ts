@@ -1,12 +1,12 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Manifest } from "./guard-cores.js";
 import type { Edge, EdgeKind, ReadOpts } from "./guard-reach.js";
 import { parseEdges, walkReach, walkReachAll } from "./guard-reach.js";
+import { keptSpawn } from "./kept-spawn.js";
 
 const ROOT = path.join(__dirname, "..", "..");
 
@@ -126,7 +126,7 @@ describe("a long line of heads that reach nothing", () => {
 		["require", 'require("./'.repeat(60_000)],
 		["require", '{ = require("./a")'.repeat(30_000)],
 	])("reads %s edges in linear time", (kind, text) => {
-		const r = spawnSync(
+		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const MARKER = "**Captured fact:**";
 
@@ -80,7 +80,6 @@ const run = (fx: Fixture, args: string[]) => {
 		env: {
 			...process.env,
 			...stub.env,
-			GH_STUB_DIR: dir,
 			CLAUDE_PROJECT_DIR: dir,
 		},
 	});

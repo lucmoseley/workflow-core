@@ -353,6 +353,10 @@ jq -c . "$R/record.json" >> docs/data/retro-runs.jsonl
 node scripts/commit-paths.js -m "<what changed>" -m "<why, then the tally>" -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json
 ```
 
+Exit 3, warning that a live session also holds the file, means your merge at
+landing will likely conflict on it (#4249): append anyway, and resolve that
+conflict when you land.
+
 Push by the repo's push rule.
 
 ## 8. Close

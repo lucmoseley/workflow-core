@@ -6,14 +6,14 @@ const { ignoreFailure } = require("./caught.js");
  * @returns {((what: unknown, detail?: string) => void) | null}
  */
 function failOpenLogger(where) {
-	let store;
+	let core;
 	try {
-		store = require("./arbiter-store");
+		core = require("./arbiter-core.js");
 	} catch {
 		return null;
 	}
 	return (what, detail) =>
-		ignoreFailure(() => store.logError(where, what, detail));
+		ignoreFailure(() => core.logError(where, what, detail));
 }
 
 /**

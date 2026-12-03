@@ -1,5 +1,5 @@
 import path from "node:path";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 export const SCRIPT = path.join(__dirname, "..", "report-new-shared-faults.js");
 export const CHECKERS_ENV = "WFC_SHARED_FAULT_CHECKERS";

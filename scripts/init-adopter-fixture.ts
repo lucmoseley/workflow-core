@@ -5,12 +5,12 @@ import path from "node:path";
 import { afterAll, expect, vi } from "vitest";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
 import { skeletonPaths } from "./lib/core-owned-files.js";
-import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture";
+import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import { adopt } from "./lib/init-adopter-core.js";
 import { resolveConfigDir } from "./lib/plugin-state.js";
 import { gateTmpdir } from "./lib/precommit-gate-harness.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { withOnlyEnv } from "./lib/scoped-env-testkit";
+import { withOnlyEnv } from "./lib/scoped-env-testkit.ts";
 import { upgrade } from "./lib/upgrade-walk.js";
 
 export const SKELETON_PATHS = skeletonPaths(

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readStallNow, writeKernelConfig } from "./kernel-stall-fixture";
+import { readStallNow, writeKernelConfig } from "./kernel-stall-fixture.ts";
 
 const REAL = "/proc/config.gz";
 

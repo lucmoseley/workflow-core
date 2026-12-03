@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { commandPath } from "./command-path-testkit";
+import { commandPath } from "./command-path-testkit.ts";
 
 const STUB = String.raw`const fs = require("node:fs");
 const argv = process.argv.slice(2);

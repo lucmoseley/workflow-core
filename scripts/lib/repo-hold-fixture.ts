@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { defineTemplate, initGitRepo } from "./git-fixture";
+import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 
 export const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 export const ISSUE = 77;

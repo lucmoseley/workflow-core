@@ -3,13 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { suiteRungMb, WHOLE_SUITE_WORKERS } from "./lib/admission.js";
-import { writePsStub } from "./lib/ps-stub";
-import { runInProcess } from "./lib/run-in-process.js";
-import { EARLYOOM_FLOOR_MB } from "./lib/suite-ladder.js";
-
-const SCRIPT = path.join(__dirname, "pretest-reap.js");
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { suiteRungMb, WHOLE_SUITE_WORKERS } from "./admission.js";
+import { writePsStub } from "./ps-stub.ts";
+import { EARLYOOM_FLOOR_MB } from "./suite-ladder.js";
+import { reapBeforeSuite } from "./suite-reap.mts";
 
 const rungMb = (n: number) => suiteRungMb(n * WHOLE_SUITE_WORKERS);
 const R1 = rungMb(1);
@@ -21,7 +19,7 @@ const VITEST = "node /r/node_modules/.bin/vitest run";
 
 let dir: string;
 beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "pretest-reap-"));
+	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-reap-"));
 });
 afterEach(() => {
 	totalLine = "";
@@ -66,27 +64,22 @@ process.stdout.write("reap: 1 of 1 session(s) returned 400 MB.\\n");
 					...Array.from({ length: opts.suites ?? 0 }, () => VITEST),
 					...(opts.ps ?? []),
 				]);
-	const r = runInProcess(SCRIPT, [], {
-		env: {
-			...process.env,
-			WFC_MEMINFO: meminfo,
-			WFC_PS: ps,
-			WFC_REAP_SCRIPT: reaper,
-		},
-	});
+	vi.stubEnv("WFC_MEMINFO", meminfo);
+	vi.stubEnv("WFC_PS", ps);
+	vi.stubEnv("WFC_REAP_SCRIPT", reaper);
+	const lines: string[] = [];
+	reapBeforeSuite({ log: (line: string) => lines.push(line) });
 	const reaps = fs.existsSync(count)
 		? fs.readFileSync(count, "utf8").length
 		: 0;
-	const lines = r.stdout.split("\n").filter((l) => l !== "");
-	return { code: r.status, lines, reaps, text: r.stdout };
+	return { lines, reaps, text: lines.join("\n") };
 }
 
-describe("pretest-reap.js", () => {
+describe("reapBeforeSuite", () => {
 	it("reaps nothing and says nothing above the rung", () => {
 		const r = run({ mbs: [R1] });
 		expect(r.reaps).toBe(0);
 		expect(r.lines).toEqual([]);
-		expect(r.code).toBe(0);
 	});
 
 	it("reaps below the rung and reports the recovered headroom", () => {
@@ -95,22 +88,19 @@ describe("pretest-reap.js", () => {
 		expect(r.text).toContain(`${R1 - 700} MB available, under ${ONE}`);
 		expect(r.text).toContain("returned 400 MB");
 		expect(r.text).toContain(`${R1 + 100} MB available now — above ${ONE}`);
-		expect(r.code).toBe(0);
 	});
 
 	it("warns rather than refuses when the reap leaves it short, naming the MB left, the threshold and the earlyoom risk", () => {
 		const r = run({ mbs: [R1 - 1300, R1 - 1000] });
 		expect(r.text).toContain(`still ${R1 - 1000} MB available, under ${ONE}`);
 		expect(r.text).toContain("earlyoom may kill it");
-		expect(r.code).toBe(0);
 	});
 
 	it("runs the suite anyway when memory cannot be read", () => {
 		const r = run({ unreadable: true });
 		expect(r.reaps).toBe(0);
-		expect(r.text).toContain("pretest: available memory unread (");
+		expect(r.text).toContain("suite reap: available memory unread (");
 		expect(r.text).toContain("suite runs anyway");
-		expect(r.code).toBe(0);
 	});
 
 	it("runs the suite anyway when the reaper throws", () => {
@@ -118,7 +108,6 @@ describe("pretest-reap.js", () => {
 		expect(r.reaps).toBe(1);
 		expect(r.text).toContain("reap: did not run — Command failed");
 		expect(r.text).not.toContain("boom");
-		expect(r.code).toBe(0);
 	});
 
 	it.each([
@@ -132,12 +121,10 @@ describe("pretest-reap.js", () => {
 			const short = run({ mbs: [mb - 1, mb + 100], suites });
 			expect(short.reaps).toBe(1);
 			expect(short.text).toContain(`${mb - 1} MB available, under ${name}`);
-			expect(short.code).toBe(0);
 
 			const at = run({ mbs: [mb], suites });
 			expect(at.reaps).toBe(0);
 			expect(at.lines).toEqual([]);
-			expect(at.code).toBe(0);
 		},
 	);
 
@@ -187,39 +174,17 @@ describe("pretest-reap.js", () => {
 		expect(r.text).toContain(
 			`still ${R2 - 300} MB available, under the ${R2} MB rung for suite 2 of 3`,
 		);
-		expect(r.code).toBe(0);
 	});
 
 	it("falls back to the one-suite rung, saying so, when the count is unread", () => {
 		const green = run({ mbs: [R1 + 500], suites: null });
 		expect(green.reaps).toBe(0);
 		expect(green.lines).toEqual([
-			`pretest: running suites unread (ps: cannot read /proc) — judging against ${ONE}`,
+			`suite reap: running suites unread (ps: cannot read /proc) — judging against ${ONE}`,
 		]);
-		expect(green.code).toBe(0);
 
 		const short = run({ mbs: [R1 - 500, R1 + 100], suites: null });
 		expect(short.reaps).toBe(1);
 		expect(short.text).toContain(`under ${ONE}`);
-		expect(short.code).toBe(0);
-	});
-});
-
-describe("package.json wiring (#633)", () => {
-	const pkg = JSON.parse(
-		fs.readFileSync(path.resolve(__dirname, "..", "package.json"), "utf8"),
-	);
-
-	it.each(["test", "test:changed"])(
-		"runs the reap before `npm run %s`",
-		(name) => {
-			expect(pkg.scripts[`pre${name}`]).toBe("node scripts/pretest-reap.js");
-		},
-	);
-
-	it("leaves `test:changed` itself the plain `--changed` run", () => {
-		expect(pkg.scripts["test:changed"]).toMatch(
-			/node scripts\/run-vitest\.js --changed$/,
-		);
 	});
 });

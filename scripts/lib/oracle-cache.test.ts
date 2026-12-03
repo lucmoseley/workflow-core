@@ -14,7 +14,7 @@ import {
 	readAgentsForDisplay,
 	sharedSessionIds,
 } from "./agent-liveness.js";
-import { withStopClockLeft } from "./hook-deadline-testkit";
+import { withStopClockLeft } from "./hook-deadline-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { acquire, release, waitForLeader, write } from "./oracle-cache.js";
 import { shellQuote } from "./sh-quote.mts";

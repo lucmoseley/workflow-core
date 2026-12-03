@@ -4,10 +4,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { denyOf, latchWritesOf } from "./decision-testkit";
-import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { denyOf, latchWritesOf } from "./decision-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 import { decide } from "./unchecked-rm.js";
 

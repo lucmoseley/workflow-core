@@ -6,8 +6,8 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ENVELOPE_FRAME_KEYS } from "./envelope-frame-keys";
-import { defineTemplate } from "./git-fixture";
+import { ENVELOPE_FRAME_KEYS } from "./envelope-frame-keys.js";
+import { defineTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { localRequires } from "./local-requires.js";
 import {
@@ -15,9 +15,9 @@ import {
 	readReport as readNotifyReport,
 	readRun,
 } from "./notify-report.js";
-import { runRecordFile } from "./notify-report-testkit";
-import { copyRequireClosure } from "./require-closure-testkit";
-import { runInProcess, runInProcessAsync } from "./run-in-process";
+import { runRecordFile } from "./notify-report-testkit.ts";
+import { copyRequireClosure } from "./require-closure-testkit.ts";
+import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 
 const LIB = path.resolve(__dirname, "check.js");
 const REPO = path.resolve(__dirname, "..", "..");

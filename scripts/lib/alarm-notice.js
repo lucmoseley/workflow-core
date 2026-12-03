@@ -1,17 +1,25 @@
+const { objectsOrThrow } = require("./json-shape.mts");
 const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const { ALARMS } = require("./queue-alarms.js");
 
 const BOT = "github-actions[bot]";
-// guess, #5529
+// guess, #5529; 99 of 99 and 65 of 65 listed are main's, measured, #6399
 const RUN_PAGE = 100;
 // GitHub REST per_page is max 100: https://docs.github.com/en/rest/issues/comments#list-issue-comments
 const COMMENT_PAGE = 100;
 // guess, #5529
 const COMMENT_PAGES = 10;
 
+const LISTED_RUN_FIELDS = /** @type {const} */ ({
+	head_branch: "stringOrNull",
+	id: "number",
+	conclusion: "stringOrNull",
+	updated_at: "string",
+	html_url: "string",
+});
+
 /**
- * @typedef {{id: number, conclusion: string|null, updated_at: string,
- *   html_url: string}} Run
+ * @typedef {import("./json-shape.mts").RowOf<typeof LISTED_RUN_FIELDS>} Run
  * @typedef {{created_at: string, body?: string, user?: {login?: string}}} Comment
  * @typedef {import("./actions-api.js").Get} Get
  * @typedef {import("./actions-api.js").Post} Post
@@ -77,15 +85,19 @@ async function runNotice({
 	const commentsPath = `/repos/${noticeRepo}/issues/${issue}/comments`;
 	try {
 		for (const { name, file } of ALARMS) {
+			// #6366
 			const listed = await get(
-				`/repos/${codeRepo}/actions/workflows/${file}/runs?branch=${VERIFIED_BRANCH}&status=completed&per_page=${RUN_PAGE}`,
+				`/repos/${codeRepo}/actions/workflows/${file}/runs?per_page=${RUN_PAGE}`,
 			);
-			const runs = /** @type {{workflow_runs?: unknown}} */ (listed)
-				?.workflow_runs;
-			if (!Array.isArray(runs)) throw new Error(`no run list for ${file}`);
-			/** @type {Run[]} */
+			const runs = objectsOrThrow(
+				/** @type {{workflow_runs?: unknown}} */ (listed)?.workflow_runs,
+				`${file}'s runs`,
+				LISTED_RUN_FIELDS,
+			);
 			const decisive = runs.filter(
-				(r) => r.conclusion === "success" || r.conclusion === "failure",
+				(r) =>
+					r.head_branch === VERIFIED_BRANCH &&
+					(r.conclusion === "success" || r.conclusion === "failure"),
 			);
 			const red = decisive[0];
 			if (red === undefined || red.conclusion === "success") {

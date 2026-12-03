@@ -6,11 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compactPayloads } from "./compact-payload-fixture.js";
-import { seenFrom } from "./core-path-testkit";
-import { initGitRepo } from "./git-fixture";
+import { seenFrom } from "./core-path-testkit.ts";
+import { initGitRepo } from "./git-fixture.ts";
 import { HOOK_PERSIST_CHARS as PERSIST_CHARS } from "./hook-limits.js";
 import { injectTrackerDocs } from "./inject-tracker-docs.js";
-import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit";
+import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit.ts";
 import { TIGHT_HEADROOM_CHARS } from "./injector-margin.js";
 import { readRuleText as readRuleTextAt } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
@@ -1064,6 +1064,22 @@ describe("the standards base and local file (#965)", () => {
 		expect(ctx).not.toContain(
 			"No standards file: docs/code-standards.md is absent.",
 		);
+	});
+
+	it("hands workflow-core's own base once the pinned core's is pruned (#6330), beside base only above", () => {
+		put(host, "docs/code-standards-base.md");
+		fs.mkdirSync(path.join(host, "self-plugin", "hooks"), { recursive: true });
+		fs.writeFileSync(
+			path.join(host, "self-plugin", "hooks", "hooks.json"),
+			"{}",
+		);
+		const before = readLog().split(basePath()).length;
+		const ctx = review();
+		expect(ctx).toContain(
+			"Hand the Standards axis the base `docs/code-standards-base.md`",
+		);
+		expect(ctx).not.toContain(basePath());
+		expect(readLog().split(basePath()).length).toBe(before);
 	});
 
 	it("names the host's GLOSSARY.md for base §G8 where it exists (#1373)", () => {

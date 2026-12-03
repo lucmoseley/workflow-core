@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { caught } from "./lib/caught.js";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { isJsTestFile } from "./lib/test-kind.mts";
 
 const ROOT = path.resolve(__dirname, "..");

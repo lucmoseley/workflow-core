@@ -21,7 +21,7 @@ import {
 	SOURCE_IGNORE,
 	sandbox,
 	statusOf,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

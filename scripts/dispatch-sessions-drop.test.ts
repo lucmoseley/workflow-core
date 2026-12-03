@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { dispatchFixture } from "./lib/dispatch-sessions-testkit";
+import { dispatchFixture } from "./lib/dispatch-sessions-testkit.ts";
 
 const fx = dispatchFixture();
 const { stubClaude, readArgvLines, runCore, run } = fx;

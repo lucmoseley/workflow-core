@@ -5,10 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { denyOf } from "./decision-testkit";
-import { defineTemplate } from "./git-fixture";
-import { type CoreRun, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { denyOf } from "./decision-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
+import { type CoreRun, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 import {
 	AUTOFIRE_DAILY_CAP,
@@ -19,7 +19,7 @@ import {
 } from "./sweep-budget.js";
 import { decide } from "./sweep-fire.js";
 import { buildHostPorts } from "./sweep-fire-host.js";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const FIRE = "gh workflow run scheduled-checks.yml";
 const NOON = "2026-08-31T12:00:00Z";

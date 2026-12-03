@@ -1356,14 +1356,6 @@
 		"route": "`npm run gen:rule-fragments`, re-rendered from the anchored region in `docs/agents/issue-tracker.md`. `--check` gates it in .husky/pre-commit.",
 		"consumes": null
 	},
-	"docs/agents/rules/gh-job-dir-unreadable.txt": {
-		"section": "Agent-skill configuration",
-		"class": "generated-only",
-		"classQualifier": null,
-		"role": null,
-		"route": "`npm run gen:rule-fragments`, re-rendered from the anchored region in `docs/agents/issue-tracker.md`. `--check` gates it in .husky/pre-commit.",
-		"consumes": null
-	},
 	"docs/agents/rules/hot-path-cost.txt": {
 		"section": "Agent-skill configuration",
 		"class": "generated-only",
@@ -1421,6 +1413,14 @@
 		"consumes": null
 	},
 	"docs/agents/rules/issue-title-card-id.txt": {
+		"section": "Agent-skill configuration",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": null,
+		"route": "`npm run gen:rule-fragments`, re-rendered from the anchored region in `docs/agents/issue-tracker.md`. `--check` gates it in .husky/pre-commit.",
+		"consumes": null
+	},
+	"docs/agents/rules/job-dir-path-unresolved.txt": {
 		"section": "Agent-skill configuration",
 		"class": "generated-only",
 		"classQualifier": null,
@@ -2268,7 +2268,7 @@
 		"section": "Research runs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The census `scripts/check-instruction-surface.js` reads (#1604): 47 always-loaded rules (38 printed by nothing at need), 63 hook entries, 71 guards each fed a triggering payload, 41 skill directories. Its first section lists the guard defects the measurement found, filed at #1717.",
+		"role": "The census `scripts/check-instruction-surface.js` reads (#1604): 54 always-loaded rules (41 printed by nothing at need), 68 hook entries, 71 guards each fed a triggering payload, 41 skill directories. Its first section lists the guard defects the measurement found, filed at #1717.",
 		"route": "Replaced whole by the next census; anchored by scripts/instruction-surface-anchors.json",
 		"consumes": null,
 		"reader": "agent"

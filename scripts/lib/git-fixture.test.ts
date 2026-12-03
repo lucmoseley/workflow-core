@@ -14,7 +14,7 @@ import {
 	mkScratchDir,
 	resolveScratchBase,
 	scratchBase,
-} from "./git-fixture";
+} from "./git-fixture.ts";
 
 let root: string;
 

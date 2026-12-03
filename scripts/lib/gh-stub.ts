@@ -1,8 +1,6 @@
-import { spawn } from "node:child_process";
+import type { ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll } from "vitest";
 import {
 	asRecorded,
 	CITED_GRAPHQL_FAKE,
@@ -16,9 +14,27 @@ import {
 	readGhAnswer,
 	type SubIssuesAnswer,
 	subIssuesAnswer,
-} from "./gh-fake";
-import { buildServerClient } from "./gh-server-stub.js";
+} from "./gh-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
+import {
+	buildCallAnswer,
+	buildServerClient,
+	compileHandler,
+	isStdinArg,
+} from "./stub-server.js";
+import {
+	installStubServer,
+	type StubServer,
+	serveStub,
+} from "./stub-server-kit.ts";
+
+const GH_STUB_LABEL = "gh stub";
+
+export const serveGhServer = (handler: string): Promise<StubServer> =>
+	serveStub(handler, { label: GH_STUB_LABEL });
+
+export const installGhServer = (handler: string): (() => StubServer) =>
+	installStubServer(handler, { label: GH_STUB_LABEL });
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
 
@@ -158,6 +174,20 @@ export interface CitedFixture {
 const lowerKeys = <T>(o: Record<string, T>) =>
 	Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase(), v]));
 
+const ROUTES_GRAPHQL_HANDLER = `${CITED_GRAPHQL_FAKE}
+${LINKS_GRAPHQL_FAKE}
+const { links, cited } = JSON.parse(require("node:fs").readFileSync(env.GH_ROUTES_GRAPHQL, "utf8"));
+const query = argv.find((a) => a.startsWith("query=")) ?? "";
+serveHandlerAnswer(
+	query.includes("issueOrPullRequest") && query.includes("comments(first: ")
+		? answerCited(argv, cited)
+		: answerLinks(argv, (repo, n) => links[repo.toLowerCase() + "#" + n] ?? null),
+);
+`;
+
+export const installGhRoutesGraphql = () =>
+	installGhServer(ROUTES_GRAPHQL_HANDLER);
+
 export function stubGhRoutes(
 	dir: string,
 	routes: Record<string, RouteAnswer>,
@@ -167,35 +197,38 @@ export function stubGhRoutes(
 		failing = false,
 		cited = {},
 		checkoutRepos = {},
+		graphql,
 	}: {
 		log?: string;
 		bodies?: string;
 		failing?: boolean;
 		cited?: Record<string, Record<number, CitedFixture>>;
 		checkoutRepos?: Record<string, string>;
+		graphql?: StubServer;
 	} = {},
 ): StubGh {
 	const arms = Object.entries(routes).map(
 		([key, a]) =>
 			`  ${casePattern(key)})\n${ghServeLines(routeAnswer(a))}    ;;`,
 	);
-	if (!("graphql" in routes)) {
-		const file = path.join(dir, "gh-links.js");
-		fs.writeFileSync(
-			file,
-			`${CITED_GRAPHQL_FAKE}
-${LINKS_GRAPHQL_FAKE}
-const argv = process.argv.slice(2);
-const links = ${JSON.stringify(buildLinkNodes(routes))};
-const query = argv.find((a) => a.startsWith("query=")) ?? "";
-serveAnswer(
-	query.includes("issueOrPullRequest") && query.includes("comments(first: ")
-		? answerCited(argv, ${JSON.stringify(lowerKeys(cited))})
-		: answerLinks(argv, (repo, n) => links[repo.toLowerCase() + "#" + n] ?? null),
-);
-`,
+	if (!graphql && !("graphql" in routes))
+		arms.unshift(
+			`  graphql) echo 'gh route stub: graphql needs the graphql option, from installGhRoutesGraphql' >&2; exit 1 ;;`,
 		);
-		arms.unshift(`  graphql) exec node ${shellQuote(file)} "$@" ;;`);
+	if (graphql && !("graphql" in routes)) {
+		const data = path.join(dir, "gh-routes-graphql.json");
+		fs.writeFileSync(
+			data,
+			JSON.stringify({
+				links: buildLinkNodes(routes),
+				cited: lowerKeys(cited),
+			}),
+		);
+		const client = path.join(dir, "gh-routes-graphql");
+		fs.writeFileSync(client, graphql.script, { mode: 0o755 });
+		arms.unshift(
+			`  graphql) GH_ROUTES_GRAPHQL=${shellQuote(data)} exec ${shellQuote(client)} "$@" ;;`,
+		);
 	}
 	const repoArms = Object.entries(checkoutRepos)
 		.map(([at, repo]) => [fs.realpathSync(at), repo] as const)
@@ -239,80 +272,43 @@ esac
 	return stubGhScript(dir, script, { failing });
 }
 
-export function stubGhHandler(dir: string, handler: string): StubGh {
-	return stubGhScript(
-		dir,
-		`#!/usr/bin/env node
-const argv = process.argv.slice(2);
-const env = process.env;
-const cwd = process.cwd();
-const stdin = argv.some((x) => x === "-" || x.endsWith("@-")) ? require("node:fs").readFileSync(0, "utf8") : "";
-const out = (s) => process.stdout.write(s);
-const err = (s) => process.stderr.write(s);
-const exit = (code) => process.exit(code);
-${handler}`,
-	);
-}
-
-export interface GhStubServer {
-	port: number;
-	script: string;
-	close: () => Promise<void>;
-}
-
-export async function serveGhStub(handler: string): Promise<GhStubServer> {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-server-stub-"));
-	const file = path.join(dir, "handler.js");
-	fs.writeFileSync(file, handler);
-	const child = spawn(
-		process.execPath,
-		[path.join(__dirname, "gh-server-stub.js"), file],
-		{ stdio: ["pipe", "pipe", "inherit"] },
-	);
-	const exited = new Promise<void>((resolve) =>
-		child.once("close", () => resolve()),
-	);
-	const close = async () => {
-		child.stdin.end();
-		child.kill();
-		await exited;
-		fs.rmSync(dir, { recursive: true, force: true });
-	};
-	const port = await new Promise<number>((resolve, reject) => {
-		child.once("error", reject);
-		child.once("exit", (code) =>
-			reject(new Error(`gh-server-stub exited ${code} before listening`)),
-		);
-		child.stdout.once("data", (b: Buffer) => {
-			const n = Number(String(b));
-			if (Number.isInteger(n) && n > 0) resolve(n);
-			else reject(new Error(`gh-server-stub printed no port: ${String(b)}`));
+export function buildHandlerPort(
+	source: string,
+	{ env, cwd }: { env: Record<string, string | undefined>; cwd: string },
+): (args: string[], opts?: ExecFileSyncOptions) => string {
+	const handler = compileHandler(source);
+	return (args, opts = {}) => {
+		const piped = args.some(isStdinArg);
+		const stdin = piped ? String(opts.input ?? "") : "";
+		const answered = buildCallAnswer(handler, {
+			argv: args,
+			env,
+			cwd,
+			stdin,
 		});
-	}).catch(async (e) => {
-		await close();
-		throw e;
-	});
-	return { port, script: buildServerClient(port), close };
-}
-
-export function installStubServer(handler: string): () => GhStubServer {
-	let server: GhStubServer | undefined;
-	beforeAll(async () => {
-		server = await serveGhStub(handler);
-	});
-	afterAll(() => server?.close());
-	return () => {
-		if (!server)
+		if (answered === null)
 			throw new Error(
-				"installStubServer: the server is not up — call it at a test file's top level",
+				`${GH_STUB_LABEL}: the handler held gh ${args.join(" ")} unanswered`,
 			);
-		return server;
+		const { status, stdout, stderr } = answered;
+		if (status === 0) return stdout;
+		throw Object.assign(
+			new Error(`Command failed: gh ${args.join(" ")}\n${stderr}`),
+			{ status, stdout, stderr, signal: null },
+		);
 	};
 }
 
 export function installGhStubServer(handler: string): (dir: string) => StubGh {
-	const server = installStubServer(handler);
-	return (dir) => stubGhScript(dir, server().script);
+	const server = installGhServer(handler);
+	return (dir) =>
+		stubGhScript(
+			dir,
+			buildServerClient(server().port, {
+				label: GH_STUB_LABEL,
+				env: { GH_STUB_DIR: dir },
+			}),
+		);
 }
 
 export const HERE = "https://api.github.com/repos/o/here";

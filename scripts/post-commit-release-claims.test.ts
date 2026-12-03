@@ -10,7 +10,7 @@ import {
 	freshSandbox,
 	gitRepo,
 	live,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 import { scrubbedGitEnv } from "./lib/git.js";
 import { buildRunIo, releaseClaimsRow } from "./lib/post-commit-steps.js";
 import {
@@ -26,12 +26,12 @@ import {
 	SILENT,
 	STEPS,
 	stubProgram,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
-import { commitOverSequencer } from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-harness.js";
+import { commitOverSequencer } from "./lib/precommit-gate-testkit.ts";
 
 const temps = registerTempCleanup();
 
@@ -83,6 +83,26 @@ describe(".husky/post-commit's release-on-commit step", () => {
 			headOf(repo),
 			"app/page.tsx",
 			"docs/doc-map.md",
+		]);
+	});
+
+	it("hands the arbiter a merge's paths, read against its first parent (#6345)", () => {
+		const repo = hookRepo("post-commit-release-merge-", ["docs/doc-map.md"]);
+		repo.git("checkout", "-qb", "side");
+		fs.writeFileSync(path.join(repo.root, "docs", "side.md"), "x");
+		repo.git("add", "-A");
+		repo.git("commit", "-qm", "side");
+		repo.git("checkout", "-q", "-");
+		fs.writeFileSync(path.join(repo.root, "docs", "main.md"), "x");
+		repo.git("add", "-A");
+		repo.git("commit", "-qm", "main");
+		repo.git("merge", "--no-ff", "-qm", "merge side", "side");
+
+		expect(runStep(repo.root).argv).toEqual([
+			"release-committed",
+			"--commit",
+			headOf(repo),
+			"docs/side.md",
 		]);
 	});
 

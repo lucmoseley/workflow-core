@@ -11,8 +11,8 @@ import {
 	readRange,
 	renderRange,
 } from "./commit-range.js";
-import { writeFaultyGit } from "./git-fault-fake";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 
 type Read = ReturnType<typeof readRange>;
 type Listed = Extract<Read, { ok: true }>;

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_FAILING_SCRIPT, stubGhHandler } from "./lib/gh-stub";
+import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -13,6 +13,26 @@ const ROOT = hostRoot();
 const SLOW = "scripts/check-file-ci-time.test.ts";
 const FAST = "scripts/lib/file-ci-time.test.ts";
 const SPOTTY = "scripts/lib/suite-timings.js";
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const at = (f) => path.join(env.GH_STUB_DIR, f);
+fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
+const flag = (name) => argv[argv.indexOf(name) + 1];
+if (argv[0] === "run" && argv[1] === "list") {
+	const limit = Number(flag("--limit"));
+	const lander = Array.from({ length: limit }, (_, i) => ({ databaseId: 200 + i, headBranch: "lander/batch" }));
+	const all = [...lander, ...JSON.parse(fs.readFileSync(at("main.json"), "utf8"))];
+	const branch = argv.includes("--branch") ? flag("--branch") : null;
+	out(JSON.stringify((branch ? all.filter((r) => r.headBranch === branch) : all).slice(0, limit)));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	fs.cpSync(at(argv[2]), path.resolve(cwd, flag("-D")), { recursive: true });
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`);
 
 let dir: string;
 beforeEach(() => {
@@ -158,26 +178,8 @@ describe("check-file-ci-time.js", () => {
 			databaseId: Number(id),
 			headBranch: "main",
 		}));
-		const stub = stubGhHandler(
-			dir,
-			`const fs = require("node:fs");
-fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(argv) + "\\n");
-const at = (flag) => argv[argv.indexOf(flag) + 1];
-if (argv[0] === "run" && argv[1] === "list") {
-	const limit = Number(at("--limit"));
-	const lander = Array.from({ length: limit }, (_, i) => ({ databaseId: 200 + i, headBranch: "lander/batch" }));
-	const all = [...lander, ...${JSON.stringify(main)}];
-	const branch = argv.includes("--branch") ? at("--branch") : null;
-	out(JSON.stringify((branch ? all.filter((r) => r.headBranch === branch) : all).slice(0, limit)));
-	exit(0);
-}
-if (argv[0] === "run" && argv[1] === "download") {
-	fs.cpSync(${JSON.stringify(dir)} + "/" + argv[2], at("-D"), { recursive: true });
-	exit(0);
-}
-err("unrouted: " + argv.join(" "));
-exit(1);`,
-		);
+		fs.writeFileSync(path.join(dir, "main.json"), JSON.stringify(main));
+		const stub = serveGh(dir);
 		const r = runInProcess(SCRIPT, [], {
 			env: { ...process.env, ...stub.env },
 		});

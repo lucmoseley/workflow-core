@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
-import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
+import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { useScratchCore } from "./lib/scratch-core-testkit";
+import { useScratchCore } from "./lib/scratch-core-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "check-hook-liveness.js");
 

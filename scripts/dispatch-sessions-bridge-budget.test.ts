@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { dispatchFixture } from "./lib/dispatch-sessions-testkit";
+import { dispatchFixture } from "./lib/dispatch-sessions-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

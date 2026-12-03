@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
-import { digestOf } from "./guard-digest.js";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { digestOf, isHashCandidate } from "./guard-digest.js";
+import { IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
 
 const scratch = mkScratchDir("guard-digest-");
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -77,6 +78,24 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 		expect(digestOf(tree("1\n"), "scripts/g.js").digest).not.toBe(
 			digestOf(tree("2\n"), "scripts/g.js").digest,
 		);
+	});
+
+	it("holds on an edit to a JSON data file a lib requires, and moves on one to the lib (#6280)", () => {
+		const lib = 'module.exports = require("./list.json");\n';
+		const tree = (list: string, a = lib) =>
+			plainTree({
+				"scripts/g.js": 'require("./lib/a.js");\n',
+				"scripts/lib/a.js": a,
+				"scripts/lib/list.json": list,
+			});
+		const d = digestOf(tree('[".a-"]\n'), "scripts/g.js");
+		expect(d.hashed.has("scripts/lib/list.json")).toBe(false);
+		expect(digestOf(tree('[".a-", ".b-"]\n'), "scripts/g.js").digest).toBe(
+			d.digest,
+		);
+		expect(
+			digestOf(tree('[".a-"]\n', `${lib}// edited\n`), "scripts/g.js").digest,
+		).not.toBe(d.digest);
 	});
 
 	it("moves on an edit to a lib an .mts guard imports (#6266)", () => {
@@ -204,6 +223,16 @@ describe("a guard's closure, read on disk in a plain directory", () => {
 		expect(reordered.digest).toBe(base.digest);
 		expect(sorted(unrowed.hashed)).toEqual(["scripts/post-write.sh"]);
 		expect(unrowed.digest).not.toBe(base.digest);
+	});
+
+	it("digests with no row where the implicit-behaviours manifest will not read (#6326)", () => {
+		const root = plainTree({ "scripts/post-write.sh": "exit 0\n" });
+		const unrowed = digestOf(root, "scripts/post-write.sh");
+		fs.mkdirSync(path.join(root, ".claude/implicit-behaviours.json"), {
+			recursive: true,
+		});
+		const unreadable = digestOf(root, "scripts/post-write.sh");
+		expect(unreadable.digest).toBe(unrowed.digest);
 	});
 });
 
@@ -349,5 +378,23 @@ describe("a guard's closure in a git checkout: the index's members, the disk's b
 		expect(d.digest).toBeNull();
 		expect(sorted(d.hashed)).toEqual(["scripts/g.js"]);
 		expect(d.absent.size).toBe(0);
+	});
+});
+
+describe("the hash-candidate gate against this repo's anchored guards (#6362)", () => {
+	it("admits every path an anchored guard's digest hashes in this repo", () => {
+		const root = path.resolve(import.meta.dirname, "../..");
+		const anchors: Record<string, string> = JSON.parse(
+			fs.readFileSync(
+				path.join(root, ".claude/guard-registry-anchors.json"),
+				"utf8",
+			),
+		);
+		const missed = Object.keys(anchors).flatMap((g) =>
+			[...digestOf(root, g).hashed]
+				.filter((p) => p !== IMPLICIT_MANIFEST && !isHashCandidate(anchors, p))
+				.map((p) => `${g} hashes ${p}`),
+		);
+		expect(missed).toEqual([]);
 	});
 });

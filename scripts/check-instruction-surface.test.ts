@@ -12,10 +12,10 @@ import {
 	expect,
 	it,
 } from "vitest";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { gitIn, writeIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-instruction-surface.js");
 
@@ -1827,6 +1827,22 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain("--rebaseline --only scripts/guard-two.sh");
 			expect(r.out).toContain("one aimed at what you changed");
 			expect(r.out).not.toMatch(/guard-one\.sh/);
+		});
+
+		it("names a measured guard a merge brought in from its second parent (#6345)", () => {
+			writeBaseline();
+			commit("anchor");
+			git("checkout", "-qb", "side");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			commit("reword");
+			git("checkout", "-q", "-");
+			write("docs/note.md", "unrelated\n");
+			commit("unrelated");
+			git("merge", "--no-ff", "-q", "-m", "merge side", "side");
+			const r = run("--touched-by", "HEAD");
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+			expect(r.out).toContain("--rebaseline --only scripts/guard-two.sh");
 		});
 
 		it("owes every change since the anchor where the row was stale before the commit", () => {

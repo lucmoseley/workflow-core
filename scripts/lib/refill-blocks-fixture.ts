@@ -1,4 +1,4 @@
-import { COPY_WHY } from "./bg-resume-fake";
+import { COPY_WHY } from "./bg-resume-fake.ts";
 import { actOnBlocks, logNetWaits } from "./refill-blocks.js";
 
 export const MIN = 60 * 1000;
@@ -10,9 +10,34 @@ export type Agents = import("./refill-blocks.js").Tick["agents"];
 export type Outside = import("./refill-outside.js").Outside;
 export type ReapedJob = import("./reaped-jobs.js").ReapedJob;
 
-export const NO_HOLD: import("./admission.js").SwapHold = { held: false };
+export type JobState = ReturnType<BlockIo["jobStateOf"]>;
+type SwapHold = import("./admission.js").SwapHold;
+type StopFailure = Extract<
+	import("./claude-stop.js").StopOutcome,
+	{ ok: false }
+>;
 
-export function buildRecord(over: Record<string, unknown> = {}): Launch {
+export const NO_HOLD: SwapHold = { held: false };
+export const SWAP_HELD: SwapHold = {
+	held: true,
+	swapFreeMb: 300,
+	swapTotalMb: 2048,
+	availableMb: 1900,
+};
+
+export const buildStopFailure = (
+	why: string,
+	over: Partial<StopFailure> = {},
+): StopFailure => ({
+	ok: false,
+	why,
+	said: null,
+	timedOut: false,
+	noJob: false,
+	...over,
+});
+
+export function buildRecord(over: Partial<Launch> = {}): Launch {
 	return {
 		root: "/home/u/design-vault",
 		issues: [42],
@@ -22,7 +47,7 @@ export function buildRecord(over: Record<string, unknown> = {}): Launch {
 		launchedAt: NOW - 10 * MIN,
 		finishedAt: null,
 		...over,
-	} as Launch;
+	};
 }
 
 export const buildAgent = (id: string, state: string) => ({

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { hintsIn } from "./lib/npm-run-hints-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { hintsIn } from "./lib/npm-run-hints-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 describe("reading a file's text for hints (#1289)", () => {
 	it("flags a printed hint, `npm run test` among them (#6140), and passes a comment and an exemption", () => {
@@ -30,6 +30,21 @@ describe("reading a file's text for hints (#1289)", () => {
 		expect(
 			hintsIn("docs/agents/rules/x.txt", "# run `npm run status`"),
 		).toEqual(["docs/agents/rules/x.txt:1: npm run status"]);
+	});
+
+	it("flags a hint whose name wraps onto the next line at the first line, and passes a wrapped comment (#6259)", () => {
+		expect(
+			hintsIn(
+				"docs/agents/rules/x.txt",
+				"so `npm run\n  check:labels` and\n`npm run \r\nstatus` go\nvia npm run\n(see below)",
+			),
+		).toEqual([
+			"docs/agents/rules/x.txt:1: npm run check:labels",
+			"docs/agents/rules/x.txt:3: npm run status",
+		]);
+		expect(
+			hintsIn("scripts/x.js", "// see `npm run\n// check:labels`\nf();"),
+		).toEqual([]);
 	});
 });
 

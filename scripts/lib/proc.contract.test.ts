@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { readTreePssKb } from "./admission.js";
 import { readProcCwd } from "./claude-sessions.js";
 import { sample } from "./cpu-sample.js";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 import {
 	buildLaunchEntry,
 	buildLoadavgLine,
@@ -18,7 +18,7 @@ import {
 	writeCwd,
 	writeEnviron,
 	writeGuestDisk,
-} from "./proc-fake";
+} from "./proc-fake.ts";
 import { FIELD, parseStatFields } from "./proc-stat.js";
 import {
 	ageSeconds,

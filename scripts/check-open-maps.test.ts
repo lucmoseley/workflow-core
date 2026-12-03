@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-open-maps.js");
@@ -77,7 +77,7 @@ const stubGh = (fx: Fixture) => {
 const run = (fx: Fixture, args: string[] = []) => {
 	const stub = stubGh(fx);
 	const r = runInProcess(SCRIPT, args, {
-		env: { ...process.env, ...stub.env, GH_STUB_DIR: dir, GITHUB_ACTIONS: "" },
+		env: { ...process.env, ...stub.env, GITHUB_ACTIONS: "" },
 	});
 	const log = CALL_LOG();
 	return {
@@ -213,7 +213,7 @@ describe("undischarged maps", () => {
 			],
 		});
 		expect(r.out).toContain("UNREADABLE-MAP");
-		expect(r.out).toContain("row 1 has no number number");
+		expect(r.out).toContain("row 1: field number is not a number");
 		expect(r.out).not.toContain("UNDISCHARGED-MAP");
 	});
 

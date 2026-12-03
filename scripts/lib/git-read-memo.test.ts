@@ -13,8 +13,8 @@ import {
 	gitOutcome,
 	spawnGitSync,
 } from "./git.js";
-import { resolveRealGit, writeFaultyGit } from "./git-fault-fake";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { resolveRealGit, writeFaultyGit } from "./git-fault-fake.ts";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const {

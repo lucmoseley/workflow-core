@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { markersDir } from "./marker-root.js";
 import { readRuleText } from "./rule-text.js";
 
@@ -141,13 +141,13 @@ const MAPPED: [string, string[], string][] = [
 	],
 	[
 		"gh issue comment 2592 --body-file $CLAUDE_JOB_DIR/tmp/body.md",
-		["gh-job-dir-unreadable", "citation-number-first"],
-		"a comment whose body file `gh` cannot read",
+		["job-dir-path-unresolved", "citation-number-first"],
+		"a comment whose body file sits under the job directory",
 	],
 	[
 		"gh issue create --title t --body-file /home/x/.claude/jobs/abc/tmp/b.md",
 		[
-			"gh-job-dir-unreadable",
+			"job-dir-path-unresolved",
 			"create-command-shape",
 			"takes-value-vocabulary",
 			"issue-parent-unplaced",
@@ -158,27 +158,27 @@ const MAPPED: [string, string[], string][] = [
 	],
 	[
 		"gh api --method PATCH repos/o/r/issues/comments/1 -F body=@$CLAUDE_JOB_DIR/tmp/b.md",
-		["gh-job-dir-unreadable"],
+		["job-dir-path-unresolved"],
 		"the `-F body=@<path>` spelling, which names no `--body-file` flag",
 	],
 	[
 		"cat $CLAUDE_JOB_DIR/tmp/body.md | gh issue comment 2592 --body-file -",
-		["gh-job-dir-unreadable", "citation-number-first"],
+		["job-dir-path-unresolved", "citation-number-first"],
 		"the PIPED spelling, whose path is in a segment `gh` does not appear in",
 	],
 	[
 		"gh issue edit 2592 --body-file $CLAUDE_JOB_DIR/tmp/b.md",
-		["gh-job-dir-unreadable", "issue-body-raw-write"],
-		"a body write whose file `gh` cannot read",
+		["job-dir-path-unresolved", "issue-body-raw-write"],
+		"a body write whose file sits under the job directory",
 	],
 	[
 		'gh issue close 2592 --comment "$(cat $CLAUDE_JOB_DIR/tmp/b.md)"',
 		[
-			"gh-job-dir-unreadable",
+			"job-dir-path-unresolved",
 			"close-outstanding-line",
 			"ticket-criteria-unticked",
 		],
-		"the documented resolution route, whose comment substitutes an unreadable file",
+		"the documented resolution route, whose comment substitutes a file under the job directory",
 	],
 	[
 		"gh issue edit 2497 --body=new",
@@ -345,7 +345,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 				"gh -R o/r issue comment 5 --body-file $CLAUDE_JOB_DIR/tmp/b.md",
 			),
 		);
-		expect(idsIn(out.additionalContext)).toContain("gh-job-dir-unreadable");
+		expect(idsIn(out.additionalContext)).toContain("job-dir-path-unresolved");
 	});
 
 	it("follows a `-c` string's `cd` into the job tree (#5012)", () => {
@@ -357,7 +357,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 			),
 			{ cwd: dir, env: { CLAUDE_JOB_DIR: job } },
 		);
-		expect(idsIn(out.additionalContext)).toContain("gh-job-dir-unreadable");
+		expect(idsIn(out.additionalContext)).toContain("job-dir-path-unresolved");
 	});
 
 	it.each([
@@ -403,7 +403,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 				{ cwd: dir, env: { HOME: "" } },
 			);
 			expect(idsIn(out?.additionalContext ?? "")).toContain(
-				"gh-job-dir-unreadable",
+				"job-dir-path-unresolved",
 			);
 		});
 
@@ -414,7 +414,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 				),
 				{ cwd: dir, env: { CLAUDE_JOB_DIR: jobTree() } },
 			);
-			expect(idsIn(out.additionalContext)).toContain("gh-job-dir-unreadable");
+			expect(idsIn(out.additionalContext)).toContain("job-dir-path-unresolved");
 		});
 
 		it.each([
@@ -430,7 +430,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 			"cat tmp/b.md | gh issue comment 5 --body-file -",
 			'gh issue close 5 --comment "$(cat tmp/b.md)"',
 		])("%s draws the job-dir rule", (command) => {
-			expect(idsInJobTree(command)).toContain("gh-job-dir-unreadable");
+			expect(idsInJobTree(command)).toContain("job-dir-path-unresolved");
 		});
 
 		it.each([
@@ -455,7 +455,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 			"sed -n 1p tmp/b.md | gh issue comment 5 --body-file -",
 			"gh issue comment 5 --body-file - < tmp/b.md",
 		])("%s draws no job-dir rule", (command) => {
-			expect(idsInJobTree(command)).not.toContain("gh-job-dir-unreadable");
+			expect(idsInJobTree(command)).not.toContain("job-dir-path-unresolved");
 		});
 	});
 
@@ -720,7 +720,7 @@ describe("what it cannot resolve, it records and allows", () => {
 		vi.stubEnv("WFC_RULES_DIR", fs.mkdtempSync(path.join(dir, "store-")));
 		const out = emission(buildBash(CREATE));
 		expect(out.permissionDecision).toBe("deny");
-		expect(out.permissionDecisionReason).toContain("gh-job-dir-unreadable");
+		expect(out.permissionDecisionReason).toContain("job-dir-path-unresolved");
 		expect(out.permissionDecisionReason).toMatch(/^guard-tracker-rules: /);
 	});
 });
@@ -863,7 +863,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 			ids(`gh issue comment 1 --body-file ${job}/b.md`, {
 				env: { CLAUDE_JOB_DIR: job },
 			}),
-		).toEqual(["gh-job-dir-unreadable", "citation-number-first"]);
+		).toEqual(["job-dir-path-unresolved", "citation-number-first"]);
 	});
 });
 

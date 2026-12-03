@@ -5,10 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { API_PROMPT, scriptPrompt } from "./lib/loop-prompts.js";
-import { runInProcess } from "./lib/run-in-process";
-import { seatDirs } from "./lib/seat-testkit";
+import { runInProcess } from "./lib/run-in-process.js";
+import { seatDirs } from "./lib/seat-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "pick-retro-sessions.js");

@@ -180,10 +180,10 @@ node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
   `screenshot`, passed on unread. Name each `windowsLeftOpen` window in
   your report.
 - **At most 6 screens per child.**
-- **Continuation:** a fresh child whose brief starts at `stepsDone + 1` only
-  after `error_max_turns` with `stepsDone` above the run before's. A run
-  with no progress, or one stopped on `repeat_screen` or `failed_twice`, goes
-  under `Tried:` and climbs to the founder.
+- **Continuation:** a fresh child whose brief keeps the step numbers and
+  starts at `stepsDone + 1`, only after `error_max_turns` with `stepsDone`
+  above the run before's. A run with no progress, or carrying any
+  `stopReason` but `done`, goes under `Tried:` and climbs to the founder.
 
 **A browser window through the desktop child** (`--browser-profile`), in
 two cases only (#6205):

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { isGroupDead } from "./process-fixture";
+import { isGroupDead } from "./process-fixture.ts";
 import { KILLED_EXIT, RUN_BUDGETED, TIMEOUT_EXIT } from "./run-budgeted.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";

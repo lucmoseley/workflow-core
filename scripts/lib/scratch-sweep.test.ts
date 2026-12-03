@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process.js";
 import { earliestStart, sweepScratch, writtenAtMs } from "./scratch-sweep.js";

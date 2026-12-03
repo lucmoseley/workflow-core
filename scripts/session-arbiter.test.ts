@@ -13,7 +13,7 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import {
 	AS_ROOT,
 	commitAll,
@@ -31,15 +31,15 @@ import {
 	removeSandbox,
 	SCRIPT,
 	store,
-} from "./lib/arbiter-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { commandPath } from "./lib/command-path-testkit";
-import { coreFile } from "./lib/core-path-testkit";
-import { throughFullPipe } from "./lib/full-pipe-testkit";
+} from "./lib/arbiter-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { commandPath } from "./lib/command-path-testkit.ts";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { throughFullPipe } from "./lib/full-pipe-testkit.ts";
 import { gh } from "./lib/gh.js";
-import { buildPrintedAnswer } from "./lib/gh-stub";
-import { writeFaultyGit } from "./lib/git-fault-fake";
-import { runCore } from "./lib/guard-core-testkit";
+import { buildPrintedAnswer } from "./lib/gh-stub.ts";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
+import { runCore } from "./lib/guard-core-testkit.ts";
 import { recordsDir } from "./lib/hook-record.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -50,9 +50,9 @@ import {
 	PROGRAMS,
 	releaseClaimsRow,
 } from "./lib/post-commit-steps.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { writeSystemdRun } from "./lib/systemd-run-fake";
+import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -234,18 +234,44 @@ describe("the CLI, as the hook and the scripts invoke it", () => {
 		expect(store.readHeldBy("alice")).toEqual(["docs/doc-map.md"]);
 	});
 
-	it("lets a script go on with exit 0 on a held file, warning and naming the holder (#4249)", () => {
+	it("exits 3 on a held file, saying nothing was recorded and naming the holder (#4249, #6293)", () => {
 		registerSession(sb, "alice", process.pid);
 		store.acquire("docs/roadmap-digest.md", store.identify("alice"));
 		registerSession(sb, "bob", process.pid);
 
 		const held = cli(["claim", inRepo("docs/roadmap-digest.md"), "bob"]);
-		expect(held.status).toBe(0);
+		expect(held.status).toBe(3);
+		expect(held.stderr).toContain(
+			"no claim recorded on docs/roadmap-digest.md",
+		);
 		expect(held.stderr).toContain(
 			"docs/roadmap-digest.md is also held by session alice",
 		);
+		expect(store.readHeldBy("bob")).toEqual([]);
 
 		expect(cli(["claim", inRepo("docs/free.md"), "bob"]).status).toBe(0);
+	});
+
+	it("speaks on a held detect-only path too, which a write never warns of (#6293)", () => {
+		registerSession(sb, "alice", process.pid);
+		store.acquire("scripts/lib/held.js", store.identify("alice"));
+		registerSession(sb, "bob", process.pid);
+
+		const held = cli(["claim", inRepo("scripts/lib/held.js"), "bob"]);
+		expect(held.status).toBe(3);
+		expect(held.stderr).toContain(
+			"scripts/lib/held.js is also held by session alice",
+		);
+
+		const set = cli(
+			["claim-all", inRepo("scripts/lib/held.js"), inRepo("docs/free.md")],
+			{
+				CLAUDE_CODE_SESSION_ID: "bob",
+			},
+		);
+		expect(set.status).toBe(3);
+		expect(set.stderr).toContain("no claim recorded on scripts/lib/held.js");
+		expect(store.readHeldBy("bob")).toEqual(["docs/free.md"]);
 	});
 
 	it("exits 2 with usage on an unknown subcommand", () => {
@@ -264,6 +290,14 @@ describe("the CLI, as the hook and the scripts invoke it", () => {
 		expect(json.hookSpecificOutput.additionalContext).toMatch(
 			/store is unreadable/,
 		);
+	});
+
+	it("says a claim on a detect-only path went unchecked where its registry is unreachable (#6293)", () => {
+		const r = cli(["claim", inRepo("scripts/lib/held.js"), "a"], {
+			CLAUDE_CONFIG_DIR: "/dev/null/nope",
+		});
+		expect(r.status).toBe(0);
+		expect(r.stderr).toMatch(/could not check scripts\/lib\/held\.js/);
 	});
 
 	it("the hook fails open when the arbiter hangs", () => {
@@ -652,7 +686,7 @@ describe("naming a holder by its session name, not its id (mantahostels#1196)", 
 			["bob", "Implement 1104"],
 		]);
 		const r = runAs(["claim", inRepo(rel)], "bob");
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toContain("Wayfinder 1162");
 		expect(r.stderr).toContain("alice");
 	});
@@ -663,7 +697,7 @@ describe("naming a holder by its session name, not its id (mantahostels#1196)", 
 			["bob", "Implement 1104"],
 		]);
 		const r = runAs(["claim", inRepo(rel)], "bob");
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toMatch(
 			/Wayfinder 1162 \(id alice, pid \d+\) since \d{4}-\d{2}-\d{2}T/,
 		);
@@ -682,7 +716,7 @@ describe("naming a holder by its session name, not its id (mantahostels#1196)", 
 		registerSession(sb, "alice", process.ppid, { name: "Wayfinder 1162" });
 		failClaude();
 		const r = runAs(["claim", inRepo(rel)], "bob");
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toMatch(/Wayfinder 1162 \(id alice, pid \d+\)/);
 	});
 
@@ -716,7 +750,7 @@ describe("naming a holder by its session name, not its id (mantahostels#1196)", 
 			["bob", "Implement 1104"],
 		]);
 		const r = runAs(["claim", inRepo(rel)], "bob");
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toContain("alice");
 		expect(r.stderr).not.toContain("Wayfinder 1162");
 	});
@@ -1497,7 +1531,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 		).toContain("Released");
 	});
 
-	it("lets a script claim a detect-only path, and never aborts it there", () => {
+	it("lets a script claim a detect-only path, and names its holder to a second claimant (#6293)", () => {
 		fs.writeFileSync(inRepo("scripts/tool.js"), "alice's\n");
 		expect(cli(["claim", inRepo("scripts/tool.js"), "alice"]).status).toBe(0);
 		expect(listedPaths().includes("scripts/tool.js")).toBe(true);
@@ -1507,11 +1541,11 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 		registerSession(sb, "bob", process.pid);
 
 		const r = cli(["claim", inRepo("scripts/tool.js"), "bob"]);
-		expect(r.status).toBe(0);
-		expect(r.stderr).not.toContain("is held by session");
+		expect(r.status).toBe(3);
+		expect(r.stderr).toContain("is also held by session");
 
 		const guarded = cli(["claim", inRepo("docs/doc-map.md"), "bob"]);
-		expect(guarded.status).toBe(0);
+		expect(guarded.status).toBe(3);
 		expect(guarded.stderr).toContain("is also held by session");
 	});
 
@@ -3159,7 +3193,7 @@ describe("warns when a regioned path is claimed with no region (mantahostels#185
 	it("warns that it takes the whole file even where a neighbour holds it", () => {
 		store.acquire(docMap, live(sb, "bob"));
 		const r = claim(docMap);
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toContain(whole);
 	});
 
@@ -3900,7 +3934,7 @@ describe("one claim store across seats (#383)", () => {
 		).toBe(0);
 
 		const r = runOn(seat(".claude3"), "bob", ["claim", file, "bob"]);
-		expect(r.status).toBe(0);
+		expect(r.status).toBe(3);
 		expect(r.stderr).toContain("also held by session alice");
 		expect(
 			runOn(seat(".claude3"), "bob", ["claim", inRepo("docs/other.md"), "bob"])
