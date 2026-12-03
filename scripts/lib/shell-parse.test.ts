@@ -4107,6 +4107,27 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			["echo }", `echo ${braced(`x:-${sent}`)}`],
 		],
 		["a ${… holding a $'…'", braced("x:-$'\\''\n"), ["echo ${x:-$'\\''"]],
+		[
+			"a ${… holding a $'…' across the line",
+			braced("x:-$'a\\'b\n'"),
+			["echo ${x:-$'a\\'b", "'}"],
+		],
+		[
+			"a ${… whose $'…' holds its closing brace",
+			braced("x:-$'a\\'}'\n"),
+			[`echo ${braced("x:-$'a\\'")}'`],
+		],
+		["a $[… holding a $'…'", "$[1+$'\\''\n]", ["echo $[1+$'\\''", "]"]],
+		[
+			"a ${… holding an escaped $ before a '",
+			braced("x:-\\$'\\'\n"),
+			["echo ${x:-\\$'\\'"],
+		],
+		[
+			"a $[… holding an escaped $ before a '",
+			"$[1+\\$'\\'\n]",
+			["echo $[1+\\$'\\'", "]"],
+		],
 	])(
 		"holds the body past %s left open on the opener's line (#6495)",
 		(_l, open, head) => {
