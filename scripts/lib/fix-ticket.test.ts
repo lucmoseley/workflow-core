@@ -475,11 +475,14 @@ describe("dropTicketFiler", () => {
 			cause: {
 				kind: "refused",
 				name: "wt-1",
-				reason: [
-					"not carried scripts/a.js — both sides changed scripts/lib/x.js.",
-					"not carried scripts/b.js — both sides changed scripts/lib/x.js, scripts/lib/y…",
-					"FAIL: 2 fault(s) this commit adds",
-				].join("\n"),
+				reason: parseGateRefusal(
+					[
+						"not carried scripts/a.js — both sides changed scripts/lib/x.js.",
+						`not carried scripts/b.js — both sides changed ${Array.from({ length: 30 }, (_, i) => `scripts/lib/f${i}.js`).join(", ")}.`,
+						...Array.from({ length: 45 }, (_, i) => `  rule: ${i}`),
+						"FAIL: 2 fault(s) this commit adds",
+					].join("\n"),
+				),
 			},
 		});
 
@@ -489,7 +492,7 @@ describe("dropTicketFiler", () => {
 		);
 		expect(mixed.files[0].input).not.toContain("land --review");
 		expect(cut.files[0].input).toContain(
-			"changed `scripts/lib/x.js`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
+			"`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
 		);
 		expect(cut.files[0].input).toContain(
 			`land --review ${M} scripts/a.js scripts/b.js\n`,

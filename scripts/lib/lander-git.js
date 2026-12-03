@@ -38,10 +38,12 @@ const ADDED_FAULTS = /^The fault\(s\) below are NOT in /;
 const VERDICT_LINE =
 	/^(?:not carried |no row carried across this merge: |FAIL: )/;
 
+const CUT_MARK = "…";
+
 /** @param {string} line */
 const cutLine = (line) =>
 	line.length > VERDICT_LINE_MAX
-		? `${line.slice(0, VERDICT_LINE_MAX - 1)}…`
+		? `${line.slice(0, VERDICT_LINE_MAX - 1)}${CUT_MARK}`
 		: line;
 
 /** @param {string} text */
@@ -337,5 +339,6 @@ module.exports = {
 	readRemoteHeads,
 	remote,
 	short,
+	CUT_MARK,
 	withThrowawayTree,
 };

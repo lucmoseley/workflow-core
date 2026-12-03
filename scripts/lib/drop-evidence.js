@@ -1,4 +1,4 @@
-const { short } = require("./lander-git.js");
+const { CUT_MARK, short } = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { scriptPath } = require("./script-path.js");
@@ -74,7 +74,7 @@ const buildCited = (red) => `${buildRuns(red)}${buildFailures(red)}`;
 const NO_RUN =
 	"no CI run fired for this tree, twice, where `main` passes, so its workflow's push triggers likely miss the lander's `lander/*` refs";
 
-const NOT_CARRIED = /^not carried (\S+) — (.+?)(\.|…)$/;
+const NOT_CARRIED = new RegExp(`^not carried (\\S+) — (.+?)(\\.|${CUT_MARK})$`);
 const BOTH_SIDES = /^both sides changed (.+)$/;
 const ADDS = /^FAIL: (\d+) fault\(s\) this commit adds$/;
 
@@ -87,7 +87,7 @@ function parseNotCarried(line) {
 	if (kept === null) return null;
 	const both = BOTH_SIDES.exec(requiredGroup(kept, 2, NOT_CARRIED));
 	if (both === null) return "other";
-	const cut = requiredGroup(kept, 3, NOT_CARRIED) === "…";
+	const cut = requiredGroup(kept, 3, NOT_CARRIED) === CUT_MARK;
 	const files = requiredGroup(both, 1, BOTH_SIDES).split(", ");
 	return {
 		guard: requiredGroup(kept, 1, NOT_CARRIED),
@@ -145,7 +145,7 @@ function buildReanchorRoute({ sha, onto }, reason) {
 	if (rows === null) return "";
 	const named = [
 		...rows.files.map((f) => `\`${f}\``),
-		...(rows.cut ? ["…"] : []),
+		...(rows.cut ? [CUT_MARK] : []),
 	];
 	const paths = rows.cut ? "" : ` -- ${rows.files.join(" ")}`;
 	return `
