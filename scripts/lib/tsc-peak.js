@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { chargeMb } = require("./launch-charge.js");
+const { chargeMb, warmTscMb } = require("./launch-charge.js");
 const { readJsonl } = require("./jsonl.js");
 const { SCRATCH_DIR, isScratch } = require("./scratch-dir.js");
 const { unwrapArgv } = require("./shell-parse.js");
@@ -183,7 +183,9 @@ const outgrown = (
 
 /** @param {readonly TscPeak[]} rows */
 function capKills(rows) {
-	const capped = rows.filter((r) => typeof r.capMb === "number");
+	const capped = rows.filter(
+		(r) => typeof r.capMb === "number" && r.capMb === warmTscMb(r.major),
+	);
 	return {
 		capped: capped.length,
 		killed: capped.filter((r) => r.capKilled === true).length,

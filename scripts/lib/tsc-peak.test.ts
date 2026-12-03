@@ -16,6 +16,8 @@ import {
 } from "./tsc-peak.js";
 import { managerAnswersOnce } from "./user-scope.js";
 
+const WARM_CAP = chargeMb({ kind: "tsc", major: 7, warm: true });
+
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-peak-"));
@@ -273,19 +275,19 @@ describe("outgrown", () => {
 	it("flags any run whose peak is above its own charge today, capped or not", () => {
 		const buildCappedRow = (peakMb: number) => ({
 			...buildRow(peakMb, false),
-			capMb: 1600,
+			capMb: WARM_CAP,
 		});
 		const cold = chargeMb({ kind: "tsc", major: 7 });
 		const rows = [
 			buildRow(cold + 1, true),
 			buildRow(cold, true),
-			buildCappedRow(1601),
-			buildCappedRow(1600),
+			buildCappedRow(WARM_CAP + 1),
+			buildCappedRow(WARM_CAP),
 			buildRow(2000, true, 5),
 		];
 		expect(outgrown(rows)).toEqual([
 			{ ...rows[0], nowMb: cold },
-			{ ...rows[2], nowMb: 1600 },
+			{ ...rows[2], nowMb: WARM_CAP },
 		]);
 	});
 
@@ -301,14 +303,25 @@ describe("outgrown", () => {
 });
 
 describe("capKills", () => {
-	it("counts only the runs that ran under a cap, and those it killed", () => {
-		const capped = { ...buildRow(900, false), capMb: 1600, capKilled: false };
+	it("counts only the runs under the cap in force, and those it killed (#6377)", () => {
+		const capped = {
+			...buildRow(900, false),
+			capMb: WARM_CAP,
+			capKilled: false,
+		};
+		const retired = {
+			...capped,
+			peakMb: WARM_CAP - 150,
+			capMb: WARM_CAP - 150,
+		};
 		expect(
 			capKills([
 				buildRow(900, false),
 				buildRow(1800, true),
 				capped,
-				{ ...capped, peakMb: 1600, capKilled: true },
+				{ ...capped, peakMb: WARM_CAP, capKilled: true },
+				{ ...retired, capKilled: true },
+				{ ...capped, major: null, capKilled: true },
 			]),
 		).toEqual({ capped: 2, killed: 1 });
 	});

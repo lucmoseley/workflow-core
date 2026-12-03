@@ -1857,6 +1857,39 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});
 
+	it.each([
+		"BASH_ALIASES[cd]=false; cd /usr",
+		"BASH_ALIASES+=([cd]=false); cd /usr",
+		"declare BASH_ALIASES[cd]=false; cd /usr",
+		"readonly 'BASH_ALIASES[cd]=false'; cd /usr",
+		"printf -v BASH_ALIASES[cd] false; cd /usr",
+		"read BASH_ALIASES[cd] <<<false; cd /usr",
+		'n=BASH_ALIASES; printf -v "$n[cd]" false; cd /usr',
+		`printf -v "${braced("UNSET_6604")}[cd]" false; cd /usr`,
+		`read "${braced("UNSET_6604")}" <<<false; cd /usr`,
+		'read -a "$UNSET_6604" <<<false; cd /usr',
+		'wait -p "$UNSET_6604"; cd /usr',
+		`declare -n r=${braced("UNSET_6604")}; r[cd]=false; cd /usr`,
+		'declare "$UNSET_6604"; cd /usr',
+		'getopts a "$UNSET_6604"; cd /usr',
+		`: ${braced("BASH_ALIASES[cd]:=false")}; cd /usr`,
+		"(( BASH_ALIASES[cd]=0 )); cd /usr",
+	])(
+		"makes the directory unknown after a cd a write that may reach BASH_ALIASES precedes, %s (#6604)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd after a write that names its target and misses BASH_ALIASES (#6604)", () => {
+		expect(cwds("x[cd]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
 	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
 		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
 		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
@@ -2142,6 +2175,14 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("false && cd /a; gh x")).toEqual(["/a", "/start"]);
 		expect(last("cd /missing || true; gh x")).toEqual(["/missing", "/start"]);
 		expect(last("cd /a; gh x")).toEqual(["/a"]);
+	});
+
+	it("leaves the directory unknown after a coprocess's || cd once a computed name may write BASH_ALIASES (#6604)", () => {
+		expect(
+			last(
+				`n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /usr; gh x`,
+			),
+		).toEqual(["", "/start"]);
 	});
 
 	it("is sure of a cd for what a && chains off it, not after", () => {
@@ -2988,6 +3029,23 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["", "/start"]);
 		expect(
 			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("does not move a -c string's later run through a cd a write to BASH_ALIASES precedes (#6604)", () => {
+		expect(
+			runDirs("flock /l -c 'BASH_ALIASES[cd]=false; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(
+				`flock /l -c 'n=BASH_ALIASES; printf -v "$n[cd]" false; cd /; find . -x'`,
+			)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c 'read "$X" <<<false; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs("flock /l -c 'printf -v y false; cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
 	});
 

@@ -2242,10 +2242,13 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	if (cw.ran && !runsApart(parsed, head))
+	if (!runsApart(parsed, head))
 		walk.functions = withCdMaybeRedefined(
 			walk.functions,
-			cw.words.slice(cw.wi).map((w) => headText(w, walk.scope)),
+			cw,
+			readCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
+				headText(w, walk.scope),
+			),
 		);
 }
 
@@ -2876,9 +2879,18 @@ function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
 			unread: next.unread,
 		});
 	const where = { parsed, segIdx: head, spans };
-	return cw.ran
+	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
+	if (runsApart(parsed, head)) return stepped;
+	const redefined = withCdMaybeRedefined(
+		stepped.functions,
+		cw,
+		readCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans)),
+	);
+	return redefined === stepped.functions
+		? stepped
+		: { ...stepped, functions: redefined };
 }
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
@@ -2983,14 +2995,8 @@ function stepScript(state, cw, where) {
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return state;
 	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
-	const functions = runsApart(where.parsed, where.segIdx)
-		? state.functions
-		: withCdMaybeRedefined(
-				state.functions,
-				own.map((w) => knownText(w, spans)),
-			);
 	return markScriptUnread(
-		{ ...state, functions, lost: settleLost(state.lost, named, false) },
+		{ ...state, lost: settleLost(state.lost, named, false) },
 		cw.words,
 		false,
 		spans,
@@ -4668,7 +4674,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 	return (
 		hasFunsub(parsed, segment, i) ||
 		(!opens.includes("case") && written.some((w) => FUNSUB_OPEN.test(w))) ||
-		[...written, ...command.texts].some((w) => w?.includes("BASH_ALIASES")) ||
+		mayWriteAliases(written, command) ||
 		evaluatesValue(
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
 			command.texts[command.at],
@@ -4948,14 +4954,60 @@ const CODE_RUNNERS = new Set([
 ]);
 
 /**
+ * @param {string[]} words @param {string[]} spans
+ * @param {(word: string) => string | null} text
+ * @returns {ReadCommand}
+ */
+function readCommand(words, spans, text) {
+	const texts = words.map(text);
+	return { words, texts, at: commandHeadAt(texts), spans };
+}
+
+/**
  * @param {ReadonlySet<string>} functions
- * @param {(string | null)[]} own
+ * @param {CommandWords} cw
+ * @param {ReadCommand} command
  * @returns {ReadonlySet<string>}
  */
-function withCdMaybeRedefined(functions, own) {
-	if (functions.has("cd") || !runsUnshownCode(own, commandHeadAt(own)))
+function withCdMaybeRedefined(functions, cw, command) {
+	if (functions.has("cd")) return functions;
+	const written = cw.words.map((w) => asWritten(w, command.spans));
+	if (
+		!runsUnshownCode(command.texts, command.at) &&
+		!mayWriteAliases(written, command)
+	)
 		return functions;
 	return new Set([...functions, "cd"]);
+}
+
+/** #6604 @param {string[]} written @param {ReadCommand} command */
+const mayWriteAliases = (written, command) =>
+	[...written, ...command.texts].some((w) => w?.includes("BASH_ALIASES")) ||
+	mayWriteUnknownName(command);
+
+/** @param {ReadCommand} command */
+function mayWriteUnknownName({ words, texts, at, spans }) {
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	const unknownValue = (/** @type {string} */ option) => {
+		const k = args.indexOf(option);
+		return k >= 0 && args[k + 1] === null;
+	};
+	if (head === "printf") return unknownValue("-v");
+	if (head === "wait") return unknownValue("-p");
+	if (head === "read") return readNames(args).includes(null);
+	if (head === "getopts") return args.slice(1).includes(null);
+	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
+	return words.slice(at + 1).some((word, k) => {
+		const arg = args[k] ?? null;
+		const name =
+			arg === null
+				? knownText(beforeFirst(word, "="), spans)
+				: beforeFirst(arg, "=");
+		return (
+			name === null || (NAME_DECLARERS.has(head) && /^-[^-]*n/.test(arg ?? ""))
+		);
+	});
 }
 
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);

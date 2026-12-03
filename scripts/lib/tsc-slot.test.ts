@@ -204,16 +204,17 @@ describe("lib/tsc-slot.js", () => {
 	});
 
 	it("holds a launch on its own compiler's rung (#4892)", () => {
-		const rung7 = rungMb(TSC_PEAKS_MB[7]);
-		expect(rung7).toBeLessThan(rung5);
+		const lightPeakMb = TSC_PEAKS_MB[5] - 200;
+		const lightRung = rungMb(lightPeakMb);
+		expect(lightRung).toBeLessThan(rung5);
 		expect(
-			tscDenial(rows("bash -l"), rung7, 0, { peakMb: TSC_PEAKS_MB[7] }),
+			tscDenial(rows("bash -l"), lightRung, 0, { peakMb: lightPeakMb }),
 		).toBeNull();
 		expect(
-			tscDenial(rows("bash -l"), rung7 - 1, 0, { peakMb: TSC_PEAKS_MB[7] }),
-		).toEqual({ limb: "memory", mb: rung7 - 1, rungMb: rung7 });
+			tscDenial(rows("bash -l"), lightRung - 1, 0, { peakMb: lightPeakMb }),
+		).toEqual({ limb: "memory", mb: lightRung - 1, rungMb: lightRung });
 		expect(
-			tscDenial(rows("bash -l"), rung7, 0, { peakMb: TSC_PEAKS_MB[5] }),
+			tscDenial(rows("bash -l"), lightRung, 0, { peakMb: TSC_PEAKS_MB[5] }),
 		).toMatchObject({
 			limb: "memory",
 			rungMb: rung5,
@@ -344,7 +345,8 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		"-c",
 		"tsc --noEmit --checkers $C && tsc -p tsconfig.strict.json --noEmit && node scripts/typecheck-mods.js",
 	];
-	const Warm = { major: 7, warm: true, chargeMb: 1600, capMb: 1600 };
+	const warmMb = chargeMb({ kind: "tsc", major: 7, warm: true });
+	const Warm = { major: 7, warm: true, chargeMb: warmMb, capMb: warmMb };
 	const Cold = {
 		major: 7,
 		warm: false,
@@ -422,7 +424,7 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		});
 	});
 
-	it("charges a warm launch 1,600 MB, held as its cap", () => {
+	it("charges a warm launch its warm charge, held as its cap", () => {
 		within(({ dir }) => {
 			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Warm);
 		});
