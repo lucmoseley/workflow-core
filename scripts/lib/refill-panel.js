@@ -280,8 +280,20 @@ const buildTurningWord = (on) => `turning ${on ? "on" : "off"}…`;
  * @param {number|null} from
  * @param {number|null} less
  */
-const gapOf = (from, less) =>
-	from === null || less === null ? "?" : Math.max(0, from - less);
+/**
+ * @param {number|null} from
+ * @param {number|null} less
+ * @param {(gap: number) => string} label
+ */
+const buildGapSegment = (from, less, label) =>
+	from === null || less === null ? [] : [label(Math.max(0, from - less))];
+
+/**
+ * @param {number|null} ceiling
+ * @param {number|null} live
+ */
+const buildRoomSegment = (ceiling, live) =>
+	buildGapSegment(ceiling, live, (gap) => `room for ${gap}`);
 
 /** @param {number|null} printRuns */
 const buildPrintRunSegment = (printRuns) =>
@@ -296,9 +308,7 @@ function buildUnreadText({ live, ceiling, listingReadAt }, now) {
 		listingReadAt === null
 			? "Session list unread"
 			: `Session list unread since ${buildClock(listingReadAt, now)}`,
-		...(live === null || ceiling === null
-			? []
-			: [`room for ${gapOf(ceiling, live)}`]),
+		...buildRoomSegment(ceiling, live),
 	].join(" · ");
 }
 
@@ -310,8 +320,12 @@ const buildCountedText = ({ printRuns, live, ceiling, waiting }, working) =>
 	[
 		`${working} working`,
 		...buildPrintRunSegment(printRuns),
-		`${gapOf(live, working + (printRuns ?? 0))} idle`,
-		`room for ${gapOf(ceiling, live)}`,
+		...buildGapSegment(
+			live,
+			working + (printRuns ?? 0),
+			(gap) => `${gap} idle`,
+		),
+		...buildRoomSegment(ceiling, live),
 		...(waiting ?? []).map(
 			(w) =>
 				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
