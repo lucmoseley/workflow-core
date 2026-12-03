@@ -938,6 +938,8 @@ function parseCommandLines(subject, lx) {
 	const bodies = [];
 	/** @type {Heredoc[]} */
 	let open = [];
+	/** @type {{ heredoc: Heredoc, depth: number }[]} */
+	let waiting = [];
 	/** @type {string[]} */
 	let body = [];
 	/** @type {Nest[]} */
@@ -986,9 +988,28 @@ function parseCommandLines(subject, lx) {
 		}
 		lx.lex("\n");
 		trackNesting(nests, lx.out);
-		const opened = openHeredocs(lx, inSubstitution(nests));
+		const inSubst = inSubstitution(nests);
+		const opened = openHeredocs(lx, inSubst);
 		bodies.push(...opened.slots);
-		open = opened.open;
+		const isDue = (/** @type {{ depth: number }} */ { depth }) =>
+			depth >= nests.length && lx.frames === "";
+		const due = waiting.filter(isDue);
+		waiting = [
+			...waiting.filter((d) => !isDue(d)),
+			...opened.read
+				.filter(({ deferred }) => deferred)
+				.map(({ heredoc, nestsAfter }) => ({
+					heredoc,
+					depth: nests.length - nestsAfter,
+				})),
+		];
+		open = [
+			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
+			...opened.read
+				.filter(({ deferred }) => !deferred)
+				.map(({ heredoc }) => heredoc),
+		];
+		if (open.length > 0) lx.reset(lx.inBackticks);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -1057,7 +1078,8 @@ function trackNesting(nests, mask) {
 function stepNesting(nests, c, afterDollar) {
 	const body = nests.at(-1)?.body;
 	if (c === "\n") body?.endWord(true);
-	else if (c === "`" && nests.at(-1)?.kind === "tick") nests.pop();
+	else if (c === "`" && nests.some((n) => n.kind === "tick"))
+		nests.splice(nests.findLastIndex((n) => n.kind === "tick"));
 	else if (c === "`") {
 		body?.markQuoted(c);
 		nests.push({ kind: "tick", body: new BodyWords() });
@@ -1109,15 +1131,19 @@ function heredocOpeners(mask, spans) {
 }
 
 /**
+ * @typedef {{ heredoc: Heredoc, nestsAfter: number, deferred: boolean }} Opened
+ */
+
+/**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
- * @returns {{ slots: HeredocBody[], open: Heredoc[] }}
+ * @returns {{ slots: HeredocBody[], read: Opened[] }}
  */
 function openHeredocs(lx, inSubst) {
 	const mask = lx.out;
 	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
-	/** @type {{ heredoc: Heredoc, depth: number }[]} */
+	/** @type {Opened[]} */
 	const read = [];
 	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
 		const slot = { expands, text: "" };
@@ -1125,19 +1151,18 @@ function openHeredocs(lx, inSubst) {
 		const ticks = backticksFrom(mask, at);
 		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
 		if (openedInBackticks && ticks > 0) continue;
-		const depth =
-			unclosed.filter((paren) => paren < at).length +
-			(openedInBackticks ? 1 : 0);
+		const parensAfter = unclosed.filter((paren) => paren > at);
+		const tickAfter = lx.inBackticks && !openedInBackticks;
 		read.push({
 			heredoc: { term, dash, inSubst, openedInBackticks, slot },
-			depth,
+			nestsAfter: parensAfter.length + (tickAfter ? 1 : 0),
+			deferred:
+				tickAfter ||
+				lx.frames !== "" ||
+				parensAfter.some((paren) => "$<>".includes(mask.charAt(paren - 1))),
 		});
 	}
-	if (read.length > 0) lx.reset(lx.inBackticks);
-	const open = read
-		.sort((a, b) => b.depth - a.depth)
-		.map(({ heredoc }) => heredoc);
-	return { slots, open };
+	return { slots, read };
 }
 
 /** @param {string} mask */
