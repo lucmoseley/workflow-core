@@ -3425,7 +3425,7 @@ function shellDefinitions(parsed) {
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
-		if (!unpaired && isSurelyApart(parsed, def.end)) return;
+		if (!unpaired && isRunApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
@@ -3447,7 +3447,7 @@ function compoundsRunApart(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
 	const apart = (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(([, close]) =>
-		isSurelyApart(parsed, extendEnd(parsed, close, EXTGLOB_OFF)),
+		isRunApart(parsed, extendEnd(parsed, close, EXTGLOB_OFF)),
 	);
 	runApartMemo.set(parsed, apart);
 	return apart;
@@ -3496,10 +3496,25 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 	const cw = commandWords(segment, { place });
 	return (
 		cw.ran &&
-		!isSurelyApart(parsed, i) &&
-		!isPlainMove(cw.words.slice(cw.wi), parsed.spans, topNames)
+		!isRunApart(parsed, i) &&
+		(hasFunsub(parsed, segment) ||
+			(!isPlainMove(cw.words.slice(cw.wi), parsed.spans, topNames) &&
+				!isExitTrap(cw.words.slice(cw.wi), parsed.spans, topNames)))
 	);
 }
+
+const FUNSUB_OPEN = /\$\{[\s|]/;
+
+/** @param {Parsed} parsed @param {string} segment */
+const hasFunsub = (parsed, segment) =>
+	FUNSUB_OPEN.test(segment) ||
+	spanIndices([segment], [false], 0).some((idx) =>
+		FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
+	);
+
+/** @param {Parsed} parsed @param {number} end */
+const isRunApart = (parsed, end) =>
+	isSurelyApart(parsed, end) || isListBackgrounded(parsed, end);
 
 const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
 
@@ -3553,25 +3568,53 @@ function withDefinitions(functions, parsed, segIdx) {
 	return reached.size > functions.size ? reached : functions;
 }
 
-const BUILTIN_RUNNERS = new Set(["builtin", "command"]);
-
 /**
  * @param {string[]} words
  * @param {string[]} spans
  * @param {ReadonlySet<string>} topNames
  */
 function isPlainMove(words, spans, topNames) {
-	const literals = words.map((word) => literal(word, spans));
-	const [head, arg] = literals;
-	const runs = BUILTIN_RUNNERS.has(head?.text ?? "") ? [head, arg] : [head];
+	const texts = knownTexts(words, spans);
+	if (!texts) return false;
+	const [head, arg] = texts;
 	return (
 		head !== undefined &&
-		movesCwd(head.text, arg?.text) &&
-		!runs.some((word) => word !== undefined && topNames.has(word.text)) &&
-		literals.every(({ known }) => known) &&
-		!words.some(isGlobPattern)
+		movesCwd(head, arg) &&
+		!hasUserFunction(texts.slice(0, headLength(texts)), topNames)
 	);
 }
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @param {ReadonlySet<string>} topNames
+ */
+function isExitTrap(words, spans, topNames) {
+	const texts = knownTexts(words, spans);
+	if (!texts) return false;
+	const at = headLength(texts);
+	const runs = texts.slice(0, at);
+	return (
+		runs.at(-1) === "trap" &&
+		!hasUserFunction(runs, topNames) &&
+		trapsOnlyExit(texts.slice(at))
+	);
+}
+
+/** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
+function knownTexts(words, spans) {
+	const literals = words.map((word) => literal(word, spans));
+	return literals.every(({ known }) => known) && !words.some(isGlobPattern)
+		? literals.map(({ text }) => text)
+		: null;
+}
+
+/** @param {string[]} texts */
+const headLength = (texts) => (BUILTIN_WRAPPERS.has(texts[0] ?? "") ? 2 : 1);
+
+/** @param {string[]} runs @param {ReadonlySet<string>} topNames */
+const hasUserFunction = (runs, topNames) =>
+	runs.some((word) => topNames.has(word));
 
 /**
  * @param {Map<string, string[]>} bodyDefs
