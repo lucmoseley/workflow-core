@@ -1248,10 +1248,15 @@ describe("a paused tick (#3856)", () => {
 });
 
 describe("a launch hold through the tick (#4354)", () => {
-	const buildHold = (until: number) => ({
-		holder: "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30",
-		until,
-	});
+	const Holder = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
+	const buildHold = (until: number) => ({ holder: Holder, until });
+	const HolderRuns: Partial<TickIo> = {
+		readRegistry: () => ({
+			seats: [SEAT],
+			faults: [],
+			agents: [{ sessionId: Holder, pid: 7, seat: SEAT }],
+		}),
+	};
 
 	it("keeps the housekeeping, launches nothing and logs the hold as its idle reason", async () => {
 		const gone = buildRecord({
@@ -1262,7 +1267,7 @@ describe("a launch hold through the tick (#4354)", () => {
 		});
 		const { io, calls, lines, disk } = fakeIo(
 			stateOf({ launches: [gone, ENDED_HOLD] }),
-			LISTED_BLOCKS,
+			{ ...LISTED_BLOCKS, ...HolderRuns },
 		);
 		const r = await tickOf(
 			io,
@@ -1300,6 +1305,7 @@ describe("a launch hold through the tick (#4354)", () => {
 		const records: object[] = [];
 		const agents = [{ sessionId: "s0", state: "working" }];
 		const { io, calls } = fakeIo(stateOf(), {
+			...HolderRuns,
 			readListing: () => ({ agents, why: null }),
 			readFreeSlots: () => ({
 				slots: 3,
@@ -1333,8 +1339,113 @@ describe("a launch hold through the tick (#4354)", () => {
 		expect(calls).toContain("launchBatch");
 	});
 
+	describe("a hold whose holder session has ended (#6540)", () => {
+		const held = () => buildControl({ launchHold: buildHold(NOW + 20 * MIN) });
+		const tickWith = async (over: Partial<TickIo>, control = held()) => {
+			const file = controlFileFake(control);
+			const { io, calls, lines } = fakeIo(stateOf(), {
+				changeControl: file.changeControl,
+				...over,
+			});
+			const r = await tickOf(io, control);
+			return { r, calls, lines, onDisk: file.read() };
+		};
+		const buildListing = (agents: AgentRecord[]) => ({
+			readListing: () => ({ agents, why: null }),
+		});
+
+		it("releases it at the next tick where the listing shows the holder done, naming the holder, and launches", async () => {
+			const { calls, lines, onDisk } = await tickWith(
+				buildListing([
+					{
+						sessionId: Holder,
+						kind: "background",
+						state: "done",
+						tempo: "idle",
+					},
+				]),
+			);
+			expect(onDisk.launchHold).toBeUndefined();
+			expect(lines).toContain(
+				`launch hold released: its holder ${Holder} is done`,
+			);
+			expect(calls).toContain("launchBatch");
+		});
+
+		it("releases it where neither the listing nor the session registry knows the holder", async () => {
+			const { lines, onDisk } = await tickWith(buildListing([]));
+			expect(onDisk.launchHold).toBeUndefined();
+			expect(lines).toContain(
+				`launch hold released: its holder ${Holder} is gone`,
+			);
+		});
+
+		it("keeps it while the holder works, or the registry alone still shows its process", async () => {
+			for (const over of [
+				buildListing([
+					{ sessionId: Holder, kind: "background", state: "working" },
+				]),
+				{ ...buildListing([]), ...HolderRuns },
+			]) {
+				const { calls, onDisk } = await tickWith(over);
+				expect(onDisk.launchHold?.holder).toBe(Holder);
+				expect(calls).not.toContain("launchBatch");
+			}
+		});
+
+		it("keeps it where the listing or the registry cannot be read", async () => {
+			for (const over of [
+				{ readListing: () => ({ agents: null, why: "the listing failed" }) },
+				{
+					...buildListing([]),
+					readRegistry: () => ({
+						seats: [SEAT],
+						faults: ["a seat would not read"],
+						agents: [],
+					}),
+				},
+			]) {
+				const { onDisk } = await tickWith(over);
+				expect(onDisk.launchHold?.holder).toBe(Holder);
+			}
+		});
+
+		it("names the release a dry run previews, writing none", async () => {
+			const { io, calls, lines } = fakeIo(stateOf(), buildListing([]));
+			await tickOf(io, held(), true);
+			expect(calls).not.toContain("changeControl");
+			expect(lines).toContain(
+				`launch hold would be released: its holder ${Holder} is gone`,
+			);
+		});
+
+		it("leaves a named holder's hold alone, whatever the listing shows", async () => {
+			const control = buildControl({
+				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
+			});
+			const { calls, onDisk } = await tickWith(buildListing([]), control);
+			expect(onDisk.launchHold?.holder).toBe("page-combining-trial");
+			expect(calls).not.toContain("launchBatch");
+		});
+	});
+
+	it("stands down where a hold lands after the tick began, before its dispatch (#6540)", async () => {
+		const { io, calls, lines } = fakeIo(stateOf(), {
+			readControl: () => ({
+				control: buildControl({ launchHold: buildHold(NOW + 20 * MIN) }),
+				damaged: null,
+			}),
+		});
+		await tickOf(io, buildControl());
+		expect(calls).toContain("readFrontier");
+		expect(calls).not.toContain("launchBatch");
+		expect(lines.join("\n")).toMatch(
+			/not dispatched .*: launches held by a manual \/pick-next until /,
+		);
+	});
+
 	it("names the founder's pause, not the hold, where both stand", async () => {
-		const { io, lines } = fakeIo(stateOf());
+		const { io, lines } = fakeIo(stateOf(), HolderRuns);
 		await tickOf(
 			io,
 			buildControl({

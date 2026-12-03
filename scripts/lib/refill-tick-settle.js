@@ -6,7 +6,9 @@ const {
 	isClashSkip,
 	isUntrustedSkip,
 	isParkRoutingMode,
+	buildControlBarText,
 	isLaunchBarred,
+	isStopRequested,
 } = require("./refill-decide.js");
 const { buildErrorText } = require("./caught.js");
 const { buildGoalProgress } = require("./refill-goal.js");
@@ -117,28 +119,26 @@ function keptLaunches(launches) {
 	return launches.filter((l) => isLive(l) || capped.has(l));
 }
 
-/** @param {Control|null} control */
-const isStopRequested = (control) => control?.stopRequested !== false;
-
 /**
  * @param {Control|null} control
  * @param {number} now
  */
 const isControlBarred = (control, now) =>
-	isStopRequested(control) || isLaunchBarred(control ?? {}, now);
+	buildControlBarText(control, now) !== null;
 
 /**
  * @param {import("./refill-decide.js").Launch[][]} batches
- * @param {() => boolean} isBarred
+ * @param {() => string|null} barOf
  * @param {(batch: import("./refill-decide.js").Launch[]) => BatchOutcome} launch
  * @returns {Outcome}
  */
-function launchUntilBarred(batches, isBarred, launch) {
+function launchUntilBarred(batches, barOf, launch) {
 	/** @type {Outcome} */
-	const outcome = { launched: [], refused: [], unreached: [] };
+	const outcome = { launched: [], refused: [], barred: null };
 	for (const [i, batch] of batches.entries()) {
-		if (isBarred()) {
-			outcome.unreached = batches.slice(i).flat();
+		const bar = barOf();
+		if (bar !== null) {
+			outcome.barred = { by: bar, unreached: batches.slice(i).flat() };
 			break;
 		}
 		const r = launch(batch);
@@ -198,7 +198,8 @@ function clashNotes(skipped) {
 }
 
 /**
- * @typedef {BatchOutcome & {unreached: import("./refill-decide.js").Launch[]}} Outcome
+ * @typedef {BatchOutcome & {barred: {by: string,
+ *   unreached: import("./refill-decide.js").Launch[]}|null}} Outcome
  */
 
 /** @param {Outcome} o */
@@ -209,9 +210,9 @@ const buildOutcomeLine = (o) =>
 			([reason, rs]) =>
 				`refused ${buildLaunchesLine(rs.map((r) => r.launch))}: ${reason}`,
 		),
-		...(o.unreached.length > 0
+		...(o.barred
 			? [
-					`not dispatched ${buildLaunchesLine(o.unreached)}: a stop or a pause landed first`,
+					`not dispatched ${buildLaunchesLine(o.barred.unreached)}: ${o.barred.by}`,
 				]
 			: []),
 	].join("; ");
@@ -444,7 +445,7 @@ function settleTick(
 	} = resumeDecided(decision, judged, io, record);
 	const outcome = launchUntilBarred(
 		buildLaunchBatches(decision, waiting),
-		() => isControlBarred(io.readControl().control, io.now()),
+		() => buildControlBarText(io.readControl().control, io.now()),
 		(batch) => {
 			record([...afterResumes, ...launchedSoFar], { at: io.now(), batch });
 			const r = io.launchBatch(batch);

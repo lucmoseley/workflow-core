@@ -13,6 +13,7 @@ const MEMBER_REFUSED_TAIL = "— not launching this member.";
 const memberRefused = (/** @type {string} */ prompt) =>
 	`REFUSED: ${prompt} ${MEMBER_REFUSED_TAIL}`;
 const memberDropped = (/** @type {string} */ prompt) => `dropped: ${prompt}`;
+const LOOP_BARRED = "the refill loop's control bars it: ";
 
 /** @typedef {{model: string, prompt: string}} Member */
 
@@ -195,9 +196,11 @@ class Dispatch {
 		this.seatReason = e.WFC_SEAT_REASON || "own seat";
 		this.seatKey = e.WFC_SEAT_KEY || "";
 		this.noBuild = e.WFC_DISPATCH_NO_BUILD || "";
+		this.loopControl = e.WFC_DISPATCH_LOOP_CONTROL || "";
 		delete e.WFC_SEAT_REASON;
 		delete e.WFC_SEAT_KEY;
 		delete e.WFC_DISPATCH_NO_BUILD;
+		delete e.WFC_DISPATCH_LOOP_CONTROL;
 		this.seatDir = e.CLAUDE_CONFIG_DIR || `${e.HOME || ""}/.claude`;
 		this.seatLabel = "";
 		this.overflow = false;
@@ -867,6 +870,7 @@ class Dispatch {
 		}
 		await this.refuseIfInteropWedged();
 		await this.refuseIfKernelUnhealthy();
+		if (this.refuseIfLoopBarred(prompt)) return;
 		const dir = await this.launchDir(prompt);
 		if (dir === null) return;
 		const launched = await this.launchAndRecord(model, prompt, {
@@ -876,6 +880,20 @@ class Dispatch {
 			budget,
 		});
 		if (launched && more) await this.ports.sleep(this.staggerSeconds);
+	}
+
+	/** @param {string} prompt */
+	refuseIfLoopBarred(prompt) {
+		if (!this.loopControl) return false;
+		const { buildControlBarText } = require("./refill-decide.js");
+		const { now } = require("./clock.js");
+		const { parseControl } = require("./refill-loop.js");
+		const { readJsonOutcome } = require("./refill-json.js");
+		const { value } = readJsonOutcome(this.loopControl);
+		const bar = buildControlBarText(parseControl(value), now(this.env));
+		if (bar === null) return false;
+		this.err(`${memberRefused(prompt)}\n  ${LOOP_BARRED}${bar}\n`);
+		return true;
 	}
 
 	/** @param {string} prompt */
@@ -1203,6 +1221,7 @@ function jqString(v) {
 }
 
 module.exports = {
+	LOOP_BARRED,
 	MEMBER_REFUSED_TAIL,
 	memberDropped,
 	memberRefused,

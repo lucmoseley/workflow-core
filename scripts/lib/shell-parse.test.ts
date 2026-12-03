@@ -1561,6 +1561,33 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["env -C /e bash -c 'cd b\ngh y'", "gh=/e/b"],
+		["sudo -D /e bash -c 'cd b\ngh y'", "gh=/e/b"],
+		["env -C /e bash -c 'true\ngh y'", "gh=/e"],
+		["env -C /e env --chdir=f bash -c 'true\ngh y'", "gh=/e/f"],
+		[`env -C '/e f' bash -c 'true\ngh y'`, "gh=/e f"],
+		[`env -C "/e'f" bash -c 'true\ngh y'`, "gh=/e'f"],
+		[`env -C "$D" bash -c 'true\ngh y'`, "gh="],
+		[`D=/d; env -C "$D" bash -c 'true\ngh y'`, "gh=/d"],
+		["env -C -e bash -c 'true\ngh y'", "gh="],
+		["env -C /e bash -c 'cd b\ntrue'; gh x", "gh=/start"],
+	])(
+		"walks a split shell script's lines from the directory its wrappers move to, %s (#6518)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it("reports the cd a split script's subshell opens on as a command of its own (#6518)", () => {
+		expect(cwds("env -C /e bash -c 'cd b\ngh y'")).toEqual([
+			"env=/start",
+			"cd=/start",
+			"cd=/e",
+			"gh=/e/b",
+		]);
+	});
+
+	it.each([
 		"cd /tmp && { f@() }; : ; } & gh x",
 		"cd /tmp && { f@() { :; }; } & gh x",
 		"cd /tmp && f@() { :; } & gh x",
@@ -6474,5 +6501,39 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 	it("reads it as `f() { … }` reads", () => {
 		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
 		expect(walked("function f() { x; }")).toEqual(walked("f() { x; }"));
+	});
+});
+
+describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
+	const scriptRuns = (command: string) =>
+		walkMap(command, (c) =>
+			c.runs().map((r) => [r.words.join(" "), r.scriptText] as const),
+		).flat();
+
+	it.each([
+		["bash <<'EOF'\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["env A=1 sh -s arg <<EOF\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["bash 3<<'A' <<'B'\nnope\nA\ngh x\ngit y\nB", "gh x\ngit y"],
+		["bash <<<'gh x; git y'", "gh x; git y"],
+	])("walks %j's body as the shell's commands", (command, script) => {
+		expect(scriptRuns(command)).toEqual([
+			["gh x", script],
+			["git y", script],
+		]);
+	});
+
+	it.each([
+		"cat <<'EOF'\ngh x\nEOF",
+		"bash run.sh <<'EOF'\ngh x\nEOF",
+		"bash <<'A' 3<<'B'\ntrue\nA\ngh x\nB",
+		"bash <<'EOF' <run.sh\ngh x\nEOF",
+	])("leaves %j's body unread", (command) => {
+		expect(scriptRuns(command).map(([words]) => words)).not.toContain("gh x");
+	});
+
+	it("hands a git in the body to walkGit", () => {
+		expect(walkGitRun("bash <<'EOF'\ngit checkout x\nEOF").calls).toHaveLength(
+			1,
+		);
 	});
 });
