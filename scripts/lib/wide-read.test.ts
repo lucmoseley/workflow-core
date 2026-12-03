@@ -615,12 +615,18 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			"p_.txt",
 			"pa.txt",
 			"pz.txt",
-			"p\u00A0.txt",
-			"pÉ.txt",
-			"pé.txt",
-			"p٣.txt",
-			"pａ.txt",
+			"p\u{85}.txt",
+			"p\u{A0}.txt",
+			"p\u{C9}.txt",
+			"p\u{E9}.txt",
+			"p\u{663}.txt",
+			"p\u{2007}.txt",
+			"p\u{2028}.txt",
+			"p\u{202F}.txt",
+			"p\u{3000}.txt",
 			"p\u{1F600}.txt",
+			"p\u{FEFF}.txt",
+			"p\u{FF41}.txt",
 		];
 		const glob = (pattern: string) =>
 			buildHostPorts()
@@ -633,19 +639,25 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		});
 
 		it.each([
-			["alnum", "19AazÉé٣ａ"],
-			["alpha", "AazÉé٣ａ"],
+			["alnum", "19Aaz\u{C9}\u{E9}\u{663}\u{FF41}"],
+			["alpha", "Aaz\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["ascii", "\t -19A_az"],
-			["blank", "\t "],
-			["cntrl", "\t"],
+			["blank", "\t \u{3000}"],
+			["cntrl", "\t\u{85}\u{2028}"],
 			["digit", "19"],
-			["graph", "-19A_az\u00A0Éé٣\u{1F600}ａ"],
-			["lower", "azéａ"],
-			["print", " -19A_az\u00A0Éé٣\u{1F600}ａ"],
-			["punct", "-_\u00A0\u{1F600}"],
-			["space", "\t "],
-			["upper", "AÉ"],
-			["word", "19A_azÉé٣ａ"],
+			[
+				"graph",
+				"-19A_az\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{202F}\u{1F600}\u{FEFF}\u{FF41}",
+			],
+			["lower", "az\u{E9}\u{FF41}"],
+			[
+				"print",
+				" -19A_az\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+			],
+			["punct", "-_\u{A0}\u{2007}\u{202F}\u{1F600}\u{FEFF}"],
+			["space", "\t \u{2028}\u{3000}"],
+			["upper", "A\u{C9}"],
+			["word", "19A_az\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["xdigit", "19Aa"],
 			["foo", ""],
 		])("matches [[:%s:]] as bash does", (name, matched) => {
@@ -653,7 +665,11 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		});
 
 		it.each([
-			["[![:digit:]]", "\t -A_az\u00A0Éé٣\u{1F600}ａ", "a negated class"],
+			[
+				"[![:digit:]]",
+				"\t -A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"a negated class",
+			],
 			["[[:digit:]a]", "19a", "a class beside a character"],
 			["[[:digit:]-z]", "-19z", "a dash after a class, read as itself"],
 			[
@@ -662,7 +678,11 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				"a range ending in a class, which voids the bracket",
 			],
 			["[z-a1]", "1", "a reversed range, which matches nothing of its own"],
-			["[!z-a]", "\t -19A_az\u00A0Éé٣\u{1F600}ａ", "a negated reversed range"],
+			[
+				"[!z-a]",
+				"\t -19A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"a negated reversed range",
+			],
 			["[[=a=]-z]", "-az", "a dash after an equivalence class"],
 			["[[.a.]-c]", "a", "a collating symbol opening a range"],
 			["[[.-.]]", "-", "a collating symbol naming the dash"],

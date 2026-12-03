@@ -79,7 +79,7 @@ const SPACE = String.raw`(?!${NO_BREAK}|\uFEFF)\s`;
 const PRINT = String.raw`[^\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]`;
 const GRAPH = `(?!${SPACE})${PRINT}`;
 
-// measured, #6542
+// #6542
 const CLASSES = new Map([
 	["alnum", ALNUM],
 	["alpha", `(?![0-9])${ALNUM}`],
