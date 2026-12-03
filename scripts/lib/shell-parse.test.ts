@@ -5480,7 +5480,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		"X=$(f) f",
 		"X=$(true) Y=$(true) f",
 	])(
-		"keeps a called body's doubt where a substitution splits, ends or heads the call %s (#6381, #6473)",
+		"keeps a called body's doubt where a substitution splits, ends or heads the call, %s (#6381, #6473)",
 		(call) => {
 			for (const judged of judgedBareAndInC(
 				`f() { export GIT_DIR=${WORKTREE}/.git; }; ${call}; git checkout x`,
@@ -5488,6 +5488,13 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 				expect(judged).toContain("");
 		},
 	);
+
+	it("keeps a called body's cd doubt where a substitution heads the call (#6381, #6473)", () => {
+		for (const judged of judgedBareAndInC(
+			`f() { cd ${WORKTREE}; }; X=$(true) f; git checkout x`,
+		))
+			expect(judged).toContain("");
+	});
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([

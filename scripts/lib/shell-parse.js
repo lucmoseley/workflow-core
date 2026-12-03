@@ -1733,15 +1733,16 @@ function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
-		const chain = chainAt(walk.parsed, segIdx);
-		const { head, end } = chain;
-		const calls =
-			end === segIdx &&
-			mayRunChain(possibleRuns, chain) &&
-			walk.bodyMoves.length > 0;
-		const before = calls ? apartSnapshot(walk) : null;
+		const call = callEndingAt(
+			walk.parsed,
+			possibleRuns,
+			segIdx,
+			walk.bodyMoves,
+		);
+		const before = call ? apartSnapshot(walk) : null;
 		stepSegment(walk, typed, segIdx, fn);
-		if (before) {
+		if (call && before) {
+			const { head, end } = call;
 			const own = isSureAssignment({ parsed: walk.parsed, segIdx: head })
 				? walkMoves(walk, { ...before, ...ownSpan(head, end) })
 				: null;
@@ -2232,15 +2233,11 @@ function parseScript(script, spans) {
 	const { possibleRuns } = shellDefinitions(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
-		const chain = chainAt(parsed, segIdx);
-		const { head, end } = chain;
-		const before =
-			end === segIdx && mayRunChain(possibleRuns, chain) && bodyMoves.length > 0
-				? scriptSnapshot(state)
-				: null;
+		const call = callEndingAt(parsed, possibleRuns, segIdx, bodyMoves);
+		const before = call ? scriptSnapshot(state) : null;
 		stepScriptSegment(segment, segIdx);
-		if (before) {
-			const where = { parsed, segIdx: head, spans };
+		if (call && before) {
+			const where = { parsed, segIdx: call.head, spans };
 			state = doubtScriptCall(state, bodyMoves, before, where);
 		}
 		const left = leaveScriptSpans(state, popEndingAt(apart, segIdx), spans);
@@ -2909,9 +2906,19 @@ const chainAt = ({ chains }, segIdx) =>
 		end: segIdx,
 	};
 
-/** @param {boolean[]} possibleRuns @param {Chain} chain */
-const mayRunChain = (possibleRuns, { members }) =>
-	members.some((m) => possibleRuns[m]);
+/**
+ * @param {Parsed} parsed @param {boolean[]} possibleRuns
+ * @param {number} segIdx @param {unknown[]} bodyMoves
+ * @returns {Chain | null}
+ */
+function callEndingAt(parsed, possibleRuns, segIdx, bodyMoves) {
+	const chain = chainAt(parsed, segIdx);
+	return chain.end === segIdx &&
+		bodyMoves.length > 0 &&
+		chain.members.some((m) => possibleRuns[m])
+		? chain
+		: null;
+}
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function prevInList({ lifted }, segIdx) {
