@@ -230,7 +230,7 @@ function maskText(lx, text) {
 }
 
 /** @param {string} text */
-function ticksAsSubstitutions(text) {
+function backticksAsSubstitutions(text) {
 	let inBackticks = false;
 	return text.replace(/\\[\s\S]|`/g, (m) => {
 		if (m !== "`") return m;
@@ -244,7 +244,7 @@ function flatten(text, mark = false, ops = false) {
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
-	const joined = ticksAsSubstitutions(
+	const joined = backticksAsSubstitutions(
 		shield.hold(shield.text, testOperators(shield.text)),
 	)
 		.replace(/&&/g, join(JOIN.AND))
@@ -1378,7 +1378,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	lx.reset();
 	for (const { line, slots } of commandLines) {
 		const { verdict, body } = lineVerdict(line);
-		pending.push({ line, slots, body, inBackticks: lx.frames.endsWith("T") });
+		pending.push({ line, slots, body, inBackticks: lx.inBacktickFrame() });
 		if (verdict === "split") {
 			keepPerLine();
 			continue;
@@ -1524,6 +1524,14 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
+/** @param {string} line */
+function inBacktickLine(line) {
+	const end = backtickEnd(line, 0);
+	const command = end < 0 ? line : line.slice(0, end - 1);
+	const rest = end < 0 ? "" : `)${line.slice(end)}`;
+	return `$(${command.replace(/\\([`$\\])/g, "$1")}${rest}`;
+}
+
 /** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
@@ -1534,13 +1542,15 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 					takeRun(unmatched, (w) => w === run),
 				);
 			const lx = new Lexer(spans);
-			const alone = inBackticks ? `\`${line}` : line;
+			const alone = inBackticks ? inBacktickLine(line) : line;
 			const runs = guardedRuns(maskText(lx, alone), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
 			return (
 				runs.every((run) => takeRun(unmatched, (w) => w === run)) &&
 				(cut === undefined ||
-					takeRun(unmatched, (w) => ticksAsSubstitutions(w).startsWith(cut)))
+					takeRun(unmatched, (w) =>
+						backticksAsSubstitutions(w).startsWith(cut),
+					))
 			);
 		});
 	});

@@ -745,8 +745,12 @@ class Lexer {
 		return this.backtickCommands[this.frames.length - 1];
 	}
 
+	inBacktickFrame() {
+		return this.frames.endsWith("T");
+	}
+
 	inSubstitutionBody() {
-		return this.frames.endsWith("C") || this.frames.endsWith("T");
+		return this.frames.endsWith("C") || this.inBacktickFrame();
 	}
 
 	/** @returns {{ expands: boolean } | null} */
