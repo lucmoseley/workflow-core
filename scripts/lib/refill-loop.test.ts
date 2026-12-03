@@ -1435,7 +1435,7 @@ describe("a tick's log line (#2362)", () => {
 			}),
 		});
 		expect(line).toBe(
-			"launch wfc /implement 1 on /s2 (soonest reset); not dispatched mh /implement 2: a stop or a pause landed first",
+			"launch wfc /implement 1 on /s2 (soonest reset); not dispatched mh /implement 2: a stop was requested",
 		);
 	});
 
@@ -1825,7 +1825,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		expect(prompts(r.state)).toEqual(["/implement 1"]);
 		expect(r.state?.stopped).toBeNull();
 		expect(r.state?.lastTick?.summary).toContain(
-			"not dispatched repo2 /implement 2: a stop or a pause landed first",
+			`not dispatched repo2 /implement 2: paused by founder at ${new Date(60).toISOString()}`,
 		);
 		expect(r.result).toBe(r.decision);
 	});

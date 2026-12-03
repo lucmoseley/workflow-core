@@ -1,3 +1,4 @@
+const { isTerminalAgent } = require("./agent-liveness.js");
 const { buildErrorText } = require("./caught.js");
 const { buildTickRecord } = require("./concurrency.js");
 const { neverStartedJobs } = require("./hung-jobs.js");
@@ -34,6 +35,7 @@ const {
 const { settleTick } = require("./refill-tick-settle.js");
 const { killSettled, withoutLaunching } = require("./refill-state.js");
 const { buildDriftLines } = require("./registry-agents.js");
+const { UUID } = require("./session-uuid.js");
 const {
 	loggedOutAfter,
 	overflowReadings,
@@ -276,6 +278,55 @@ const settleOptedOut = (io, dryRun, control) =>
 			},
 		},
 	);
+
+/**
+ * @param {import("./refill-decide.js").LaunchHold|undefined} hold
+ * @param {AgentRecord[]|null} agents
+ * @param {RegistryListing} registry
+ * @returns {string|null}
+ */
+function readHolderEnded(hold, agents, registry) {
+	const holder = hold?.holder;
+	if (!holder || !UUID.test(holder) || agents === null) return null;
+	const row = agents.find((a) => a.sessionId === holder);
+	if (row)
+		return isTerminalAgent(row) && row.tempo !== "active"
+			? (row.state ?? null)
+			: null;
+	const registryRead =
+		registry.seats.length > 0 && registry.faults.length === 0;
+	return registryRead && !registry.agents.some((a) => a.sessionId === holder)
+		? "gone"
+		: null;
+}
+
+/**
+ * @param {TickIo} io
+ * @param {boolean} dryRun
+ * @param {Control} control
+ * @param {{agents: AgentRecord[]|null, registry: RegistryListing, now: number}} seen
+ * @returns {Control}
+ */
+function settleEndedHold(io, dryRun, control, { agents, registry, now }) {
+	const hold = liveLaunchHold(control.launchHold, now);
+	const ended = readHolderEnded(hold, agents, registry);
+	if (!hold || ended === null) return control;
+	const settled = settleUnderLock(
+		io,
+		control,
+		({ launchHold, ...rest }) =>
+			launchHold?.holder === hold.holder && launchHold.until === hold.until
+				? rest
+				: null,
+		{
+			dryRun,
+			what: "an ended holder's launch hold release",
+			said: () =>
+				io.log(`launch hold released: its holder ${hold.holder} is ${ended}`),
+		},
+	);
+	return settled ?? control;
+}
 
 /** @type {[string, string][]} */
 const MACHINE_CHILDREN = [
@@ -891,10 +942,10 @@ async function runTick(adapter, { dryRun, now, opening }) {
 	const { control: stored, damaged } = opening.control;
 	const { declared, typedSeat } = opening;
 	const parsed = settleOptedOut(io, dryRun, stored);
-	const control = parsed ?? buildStandInControl(io, dryRun, now);
+	const opened = parsed ?? buildStandInControl(io, dryRun, now);
 	io.reap();
 	const managerRestart = dryRun ? null : io.readManagerRestart();
-	const served = io.servedRoots(control.scope).roots;
+	const served = io.servedRoots(opened.scope).roots;
 	const state = withManagerRestart(
 		settleKilled(io, io.readState(), { served, acts }),
 		managerRestart,
@@ -906,6 +957,11 @@ async function runTick(adapter, { dryRun, now, opening }) {
 	const agents = readTickListing(io, dryRun, state, registry);
 	if (agents)
 		for (const line of buildDriftLines(agents, registry.agents)) io.log(line);
+	const control = settleEndedHold(io, dryRun, opened, {
+		agents,
+		registry,
+		now,
+	});
 	const launchHold = control.paused
 		? undefined
 		: liveLaunchHold(control.launchHold, now);

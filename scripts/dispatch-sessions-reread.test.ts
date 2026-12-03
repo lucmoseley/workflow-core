@@ -421,6 +421,42 @@ describe("the launch stagger (mantahostels#2553)", () => {
 	});
 });
 
+describe("the refill loop's control, re-read before each member (#6540)", () => {
+	const control = (over: object = {}) =>
+		JSON.stringify({
+			runFrom: 0,
+			stopRequested: false,
+			seats: [],
+			scope: { mode: "normal", repos: [], goal: null },
+			...over,
+		});
+	const launchedCount = () =>
+		readArgvLines().filter((l) => l.includes("--bg")).length;
+
+	it("launches no member after a launch hold lands mid-batch, naming the hold", async () => {
+		stubClaude({});
+		const file = path.join(fx.dir, "control.json");
+		fs.writeFileSync(file, control());
+		const holder = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
+		const r = await runCore(
+			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
+			{ WFC_DISPATCH_LOOP_CONTROL: file },
+			{
+				sleep: () =>
+					fs.writeFileSync(
+						file,
+						control({ launchHold: { holder, until: Date.now() + 60_000 } }),
+					),
+			},
+		);
+		expect(r.code).toBe(0);
+		expect(launchedCount()).toBe(1);
+		expect(r.stderr).toContain(
+			"REFUSED: /wayfinder 1114 — not launching this member.\n  the refill loop's control bars it: launches held by a manual /pick-next until ",
+		);
+	});
+});
+
 describe("the lander read on the re-read (#2889)", () => {
 	const refused = async () => {
 		stubClaude({ agentsJson: agentsListing(true) });
