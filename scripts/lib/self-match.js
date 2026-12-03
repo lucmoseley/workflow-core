@@ -1,5 +1,5 @@
-const { denyText } = require("./guard-verdict.js");
-const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
+const { denyText, shown } = require("./guard-verdict.js");
+const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { compileEre } = require("./posix-ere.js");
 const { SHELL_NAME, pgrepSelects, readPgrepArgs } = require("./pgrep-args.js");
@@ -8,8 +8,9 @@ const { SHELL_NAME, pgrepSelects, readPgrepArgs } = require("./pgrep-args.js");
  * @typedef {import("./core-contract.js").CoreContext} CoreContext
  * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {"line" | "name" | "inverted"} Kind
- * @typedef {{ segment: string, cmd: string, kind: Kind, pattern: string,
+ * @typedef {{ echoed: Echoed, cmd: string, kind: Kind, pattern: string,
  *   mode: string }} Finding
  */
 
@@ -289,7 +290,7 @@ function judgePgrep(st, c, cmd, spans) {
 	if (kind === null || (st.namesShell && kind !== "inverted")) return;
 	const tested = kind === "line" && a.pattern !== "" && lit.known;
 	st.found.push({
-		segment: c.segment,
+		echoed: c,
 		cmd,
 		kind,
 		pattern: tested ? lit.text : "",
@@ -325,15 +326,14 @@ function pgrepKind(a, lit) {
 /**
  * @param {State} st
  * @param {string} subject
- * @returns {{ deny: string, segment: string } | { warning: string }}
+ * @returns {{ deny: string, echoed: Echoed } | { warning: string }}
  */
 function verdict(st, subject) {
 	let warning = "";
 	for (const f of st.found) {
 		if (f.mode !== "?" && !couldMatch(f.pattern, f.mode, subject)) continue;
-		if (f.cmd === "pkill")
-			return { segment: f.segment, deny: pkillDeny(f.kind) };
-		if (warning === "") warning = pgrepWarning(f.kind, unmask(f.segment));
+		if (f.cmd === "pkill") return { echoed: f.echoed, deny: pkillDeny(f.kind) };
+		if (warning === "") warning = pgrepWarning(f.kind, shown(f.echoed));
 	}
 	if (warning === "" && st.psPiped && !psGrepsMiss(st, subject))
 		warning = PS_GREP_WARNING;
@@ -380,7 +380,7 @@ function decide(whole, ctx) {
 	const st = newState(whole);
 	walkCommands(parsed, (c) => judge(st, c, parsed.spans), ctx);
 	const v = verdict(st, `/bin/bash -c ${whole}${st.argvText}`);
-	if ("deny" in v) return { deny: denyText(ctx, v.segment, v.deny) };
+	if ("deny" in v) return { deny: denyText(ctx, v.echoed, v.deny) };
 	if (st.claudeNamed && whole.includes("/proc/") && COMM_PATH.test(whole))
 		st.commCount = true;
 	if (st.commCount)

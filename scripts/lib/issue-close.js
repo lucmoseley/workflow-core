@@ -13,6 +13,7 @@ const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
 const { trimEndRun } = require("./trim-run.mts");
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {{ refusal: string } | { outOfBudget: true }} RefusalRead
  * @typedef {object} ClosePorts
  * @property {(args: string[], timeoutMs: number) => string} gh
@@ -65,7 +66,7 @@ const CRITERIA_HEADING_RE = new RegExp(
  * @property {string} fetched
  * @property {Issue | null} issue
  * @typedef {object} Close
- * @property {string} segment
+ * @property {Echoed} echoed
  * @property {string} issue
  * @property {boolean} hasReason
  * @property {string} reason
@@ -114,7 +115,7 @@ function judge(run, cmd) {
 				run,
 				scanClose(
 					run,
-					runText(unwrapped, cmd.segment),
+					{ segment: runText(unwrapped, cmd.segment), spans: cmd.spans },
 					gh.args.slice(2),
 					gh.repo,
 				),
@@ -216,15 +217,15 @@ const CLOSE_READS = new Map([
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} words
  * @param {GhRepo | null} repo
  * @returns {Close}
  */
-function scanClose(run, segment, words, repo) {
+function scanClose(run, echoed, words, repo) {
 	/** @type {Close} */
 	const close = {
-		segment,
+		echoed,
 		issue: "",
 		hasReason: false,
 		reason: "",
@@ -378,7 +379,7 @@ function cardFault(run, close) {
 function denyCard(run, close, id, state) {
 	return deny(
 		run.ctx,
-		close.segment,
+		close.echoed,
 		`This closes the issue for roadmap card \`${id}\`, and that card is still \`${state}\`, not \`done\`: @CMD@
 
 Close it with **/card-close ${close.issue}** instead.
@@ -425,7 +426,7 @@ function judgeChildren(run, close, notPlanned) {
 	);
 	deny(
 		run.ctx,
-		close.segment,
+		close.echoed,
 		`This close leaves a sub-issue open: @CMD@
 
 ${refusal}`,
@@ -451,7 +452,7 @@ function judgeCriteria(run, close) {
 	if (!unmet) return true;
 	return deny(
 		run.ctx,
-		close.segment,
+		close.echoed,
 		`This closes #${close.issue} over acceptance criteria neither ticked nor waived: @CMD@
 
 ${unmet
@@ -476,7 +477,7 @@ function judgeTicketedTags(run, close) {
 	if (refusal)
 		deny(
 			run.ctx,
-			close.segment,
+			close.echoed,
 			`This close posts a whole-spec review that tickets a finding naming no exception: @CMD@
 
 ${refusal}`,
@@ -536,7 +537,7 @@ function judgeOutstanding(run, close) {
 	}
 	deny(
 		run.ctx,
-		close.segment,
+		close.echoed,
 		`This close does not say what is still outstanding in the form this guard reads: @CMD@
 
 Read: ${from}.
@@ -654,7 +655,7 @@ function judgeRefusalRule(run, close, rule) {
 	if (!issue) return unread();
 	deny(
 		run.ctx,
-		close.segment,
+		close.echoed,
 		`${rule.opening}: @CMD@
 
 @VERBATIM@ Where it goes: ${ruleOrFallback(run.ctx, "close-outstanding-where", "the close's own --comment, else the newest comment")}

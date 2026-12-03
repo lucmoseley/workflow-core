@@ -1543,15 +1543,20 @@ function buildScriptSplitter(lx, spans) {
 	return { mask, isSplitScriptOpen: () => script !== null };
 }
 
-/** @param {string} segment @param {string[]} [spans] */
-function unmask(segment, spans = []) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => {
-		const span = idx === null ? "" : (spans[idx] ?? "");
-		return {
-			text: `${lit}${expansionOpenLength(span) ? span : '"…"'}`,
-			stepPast: idx !== null,
-		};
-	});
+/** @param {string} span */
+function spanShown(span) {
+	if (expansionOpenLength(span)) return span;
+	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("`")) return "`…`";
+	return '"…"';
+}
+
+/** @param {string} segment @param {string[]} spans */
+function unmask(segment, spans) {
+	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
+		text: `${lit}${spanShown(idx === null ? "" : (spans[idx] ?? ""))}`,
+		stepPast: idx !== null,
+	}));
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -1788,6 +1793,7 @@ function settleWord(word, scope) {
 /**
  * @typedef {object} Command
  * @property {string} segment
+ * @property {string[]} spans
  * @property {number} segIdx
  * @property {string[]} words
  * @property {number[]} starts
@@ -2265,6 +2271,7 @@ function walkCommands(parsed, fn, ports) {
 				absoluteIn(cwd, word, scope);
 			fn({
 				segment,
+				spans: scope.spans,
 				segIdx,
 				words: own,
 				starts: ran ? starts.slice(wi) : [],
@@ -2825,6 +2832,7 @@ const withoutName = (words, name, spans) =>
 /**
  * @typedef {object} GitCall
  * @property {string} segment
+ * @property {string[]} spans
  * @property {string} sub
  * @property {string} tree
  * @property {string[]} args
@@ -2897,6 +2905,7 @@ function judgeGit(walk, segment, git, { fn, ports, opts }) {
 		const call = (judged) =>
 			fn({
 				segment,
+				spans: walk.scope.spans,
 				sub,
 				tree: judged,
 				args,

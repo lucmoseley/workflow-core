@@ -20,6 +20,8 @@ const WALK = {
 
 const ctx = { corePaths: (t: string) => t.replaceAll("@P@", "/root") };
 
+const buildEchoed = (segment: string) => ({ segment, spans: [] });
+
 describe("walkVerdict", () => {
 	it("answers the first Stop's decision, judging no command after it", () => {
 		const seen: string[] = [];
@@ -27,7 +29,7 @@ describe("walkVerdict", () => {
 			parseCommand("echo a; echo b; echo c"),
 			(cmd: Command) => {
 				seen.push(cmd.words[1] ?? "");
-				if (cmd.words[1] === "b") deny(ctx, cmd.segment, "no: @CMD@");
+				if (cmd.words[1] === "b") deny(ctx, cmd, "no: @CMD@");
 			},
 			WALK,
 		);
@@ -70,32 +72,39 @@ describe("walkVerdict", () => {
 
 describe("denyText", () => {
 	it("splices a segment holding & or $& as typed, never as a replacement pattern", () => {
-		expect(denyText(ctx, "foo & bar $& baz", "ran: @CMD@")).toBe(
+		expect(denyText(ctx, buildEchoed("foo & bar $& baz"), "ran: @CMD@")).toBe(
 			"ran: foo & bar $& baz",
 		);
 	});
 
 	it("splices a segment holding a backslash as typed", () => {
-		expect(denyText(ctx, "a\\b", "ran: @CMD@")).toBe("ran: a\\b");
+		expect(denyText(ctx, buildEchoed("a\\b"), "ran: @CMD@")).toBe("ran: a\\b");
 	});
 
 	it("splices the segment as unmask shows it, after the path rewrite", () => {
-		const segments: string[] = [];
+		const echoed: Command[] = [];
 		walkCommands(
 			parseCommand("gh issue edit 1 --body @P@ 'quoted'"),
 			(c: Command) => {
-				segments.push(c.segment);
+				echoed.push(c);
 			},
 			WALK,
 		);
-		expect(denyText(ctx, segments[0] ?? "", "@P@ refuses @CMD@ @CMD@")).toBe(
+		expect(
+			denyText(ctx, echoed[0] ?? buildEchoed(""), "@P@ refuses @CMD@ @CMD@"),
+		).toBe(
 			'/root refuses gh issue edit 1 --body @P@ "…" gh issue edit 1 --body @P@ "…"',
 		);
 	});
 
 	it("splices the verbatim text unrespelled, and neither splice into the other (#6310)", () => {
 		expect(
-			denyText(ctx, "echo @VERBATIM@", "@P@ @CMD@ / @VERBATIM@", "@P@ @CMD@"),
+			denyText(
+				ctx,
+				buildEchoed("echo @VERBATIM@"),
+				"@P@ @CMD@ / @VERBATIM@",
+				"@P@ @CMD@",
+			),
 		).toBe("/root echo @VERBATIM@ / @P@ @CMD@");
 	});
 });

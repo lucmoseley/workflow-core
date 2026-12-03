@@ -168,7 +168,7 @@ function decide(command, ctx) {
 		);
 	if (!refused) return null;
 	const { reason, segment } = /** @type {Refusal} */ (refused);
-	return { deny: denyText(ctx, segment, reason) };
+	return { deny: denyText(ctx, { segment, spans: parsed.spans }, reason) };
 }
 
 /** @param {string} ref */
@@ -453,7 +453,7 @@ function judgeMerge(ctx, spans, { segment, repo, repoEnv, cwd, args }) {
 	if (disable) return null;
 	/** @param {string} what */
 	const unchecked = (what) => {
-		ctx.log(`${what} — merge allowed unchecked`, unmask(segment));
+		ctx.log(`${what} — merge allowed unchecked`, unmask(segment, spans));
 		return null;
 	};
 	let selector = "";

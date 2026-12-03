@@ -18,6 +18,7 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {{ missing: true } | { code: number | null, body: string }} Http
  * @typedef {object} PipInstallPorts
  * @property {(name: string) => Http} pypi
@@ -54,9 +55,9 @@ ${vettedRule(ctx)}`;
 
 /**
  * @param {string} text
- * @param {string} segment
+ * @param {Echoed} echoed
  */
-const refuse = (text, segment) => ({ deny: spliceCmd(segment, text) });
+const refuse = (text, echoed) => ({ deny: spliceCmd(echoed, text) });
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*/;
 const ARCHIVE_RE = /\.(whl|zip|tar|tgz|tar\.gz|tar\.bz2|tar\.xz)$/i;
@@ -897,12 +898,12 @@ function parseInstall(words, ctx) {
 
 /**
  * @param {Install} install
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {() => Set<string>} declared
  * @param {PipInstallContext} ctx
  * @returns {{ deny: string } | null}
  */
-function judge(install, segment, declared, ctx) {
+function judge(install, echoed, declared, ctx) {
 	if (install.specs.length + install.local.length === 0) return null;
 	/** @type {string[]} */
 	const fresh = [];
@@ -917,7 +918,7 @@ function judge(install, segment, declared, ctx) {
 	if (fresh.length + unvettable.length === 0) return null;
 
 	if (!install.shut)
-		return refuse(windowText(fresh, unvettable, install.tool, ctx), segment);
+		return refuse(windowText(fresh, unvettable, install.tool, ctx), echoed);
 
 	if (ctx.allowNewPackage) return null;
 	const [first] = unvettable;
@@ -928,7 +929,7 @@ function judge(install, segment, declared, ctx) {
 				"A local path, a wheel or sdist file, a VCS or other URL and a `name @ url` direct reference",
 				ctx,
 			),
-			segment,
+			echoed,
 		);
 	const failed = legitimacy(
 		fresh,
@@ -936,7 +937,7 @@ function judge(install, segment, declared, ctx) {
 		(name, spent) => registryVerdict(name, ctx, spent),
 		PYPI_TEXTS,
 	);
-	return failed === null ? null : refuse(failed, segment);
+	return failed === null ? null : refuse(failed, echoed);
 }
 
 /**
@@ -960,8 +961,7 @@ function decide(command, ctx) {
 			if (verdict !== null) return;
 			const words = cmd.words.map((w) => literal(w, parsed.spans).text);
 			const install = parseInstall(words, ctx);
-			if (install !== null)
-				verdict = judge(install, cmd.segment, declared, ctx);
+			if (install !== null) verdict = judge(install, cmd, declared, ctx);
 		},
 		ctx,
 	);
