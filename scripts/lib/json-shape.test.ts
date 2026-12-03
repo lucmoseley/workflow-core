@@ -116,13 +116,16 @@ describe("objectsOrThrow with a field spec", () => {
 		).toThrow("open issues: row 1: field title is not a string");
 	});
 
-	it("takes a string-or-null field holding either, and names one holding another kind", () => {
+	it("takes a string-or-null field holding either, and names one holding another kind or missing", () => {
 		expect(
 			objectsOrThrow([{ c: null }, { c: "x" }], "runs", { c: "stringOrNull" }),
 		).toEqual([{ c: null }, { c: "x" }]);
 		expect(() =>
 			objectsOrThrow([{ c: 1 }], "runs", { c: "stringOrNull" }),
 		).toThrow("runs: row 0: field c is not a string or null");
+		expect(() => objectsOrThrow([{}], "runs", { c: "stringOrNull" })).toThrow(
+			"runs: row 0: field c is not a string or null",
+		);
 	});
 
 	it("checks the row shape before the fields", () => {
