@@ -2179,6 +2179,21 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
+	it.each([
+		["function f\n{ cd /usr; }; gh x", ["/start"]],
+		["function f\n\n# c\n{ cd /usr; }; gh x", ["/start"]],
+		["{ function f\n{ true; }; cd /usr; }; gh x", ["/usr"]],
+	])(
+		"reads a keyword-form body whose { opens the next line as the same-line form, %s (#6534)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
+	it("doubts the directory after a call of a keyword-form body whose { opens the next line (#6534)", () => {
+		expect(last("function f\n{ cd /usr; }; f; gh x")).toContain("/start");
+	});
+
 	it("doubts a cd inside a keyword-form function body as f() { …; } does (#6501)", () => {
 		const inBody = (command: string) =>
 			walkMap(command, (c) => [c.words.join(" "), c.cwds], {
@@ -2189,10 +2204,6 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(inBody(`function f { ${body}; }; f`)).toEqual(
 			inBody(`f() { ${body}; }; f`),
 		);
-	});
-
-	it("doubts a cd in a keyword-form body whose { opens the next line (#6501)", () => {
-		expect(last("function f\n{ cd /usr; }; gh x")).toContain("/start");
 	});
 
 	it.each([
@@ -6084,11 +6095,19 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		).toEqual([[SHARED], [SHARED]]);
 	});
 
-	it("doubts a variable a keyword-form body whose { opens the next line sets (#6501)", () => {
+	it("keeps the export of an uncalled keyword-form body whose { opens the next line out (#6534)", () => {
+		expect(
+			judgedBareAndInC(
+				`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
+	it("doubts the export of a called keyword-form body whose { opens the next line (#6534)", () => {
 		for (const judged of judgedBareAndInC(
-			`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+			`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; f; git checkout x`,
 		))
-			expect(judged.length).toBeGreaterThan(1);
+			expect(judged).toContain("");
 	});
 
 	it.each([
