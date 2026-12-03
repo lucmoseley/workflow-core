@@ -1155,10 +1155,12 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
-		const top = nests.at(-1);
-		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
-		const pushed = nests.at(-1);
-		if (c === "(" && pushed && pushed !== top) parenAt.set(pushed, j);
+		const pushed = stepNesting(
+			nests,
+			c,
+			SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)),
+		);
+		if (pushed) parenAt.set(pushed, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
 	return nests.flatMap((n) => {
@@ -1170,6 +1172,7 @@ function trackNesting(nests, mask) {
 /**
  * @param {Nest[]} nests @param {string} c
  * @param {boolean} afterSigil
+ * @returns {Nest | null}
  */
 function stepNesting(nests, c, afterSigil) {
 	const body = nests.at(-1)?.body;
@@ -1179,15 +1182,19 @@ function stepNesting(nests, c, afterSigil) {
 	else if (c === "`") {
 		body?.markQuoted(c);
 		nests.push({ kind: "tick", body: new BodyWords() });
-	} else if (c === "(" && body?.feedOpenParen() !== "pattern")
-		nests.push({
+	} else if (c === "(" && body?.feedOpenParen() !== "pattern") {
+		/** @type {Nest} */
+		const paren = {
 			kind: afterSigil ? "subst" : "group",
 			body: new BodyWords(),
-		});
-	else if (c === ")" && body?.feedCloseParen() !== "pattern") {
+		};
+		nests.push(paren);
+		return paren;
+	} else if (c === ")" && body?.feedCloseParen() !== "pattern") {
 		nests.pop();
 		nests.at(-1)?.body.feedChildClose();
 	}
+	return null;
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
