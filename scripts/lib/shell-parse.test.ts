@@ -2081,6 +2081,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'f() { cd /o; }; echo "$(f)" b; x',
 		"f() { cd /o; }; (f); x",
 		"f() { cd /o; }; echo b; x",
+		"f() { cd /o; }; command -v f; x",
+		`f() { cd /o; }; printf -v y '%s' "$z"; x`,
+		'f() { cd /o; }; read -r -p "$q" y; x',
+		"f() { cd /o; }; export PATH=$PATH:/x; x",
+		"f() { cd /o; }; echo $((1 + 2)); x",
 	])(
 		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
 		(command) => {
@@ -2100,6 +2105,19 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		`f() { cd /o; }; printf -v 'a[${braced(" f; ")}]' 1; x`,
 		`f() { cd /o; }; v='a[${braced(" f; ")}]'; echo $((v)); x`,
 		`f() { cd /o; }; PS4='${braced(" f; ")}'; set -x; :; x`,
+		'f() { cd /o; }; read "$n"; x',
+		'f() { cd /o; }; read -a "$n"; x',
+		'f() { cd /o; }; printf -v "$n" f; x',
+		'f() { cd /o; }; export "$n=1"; x',
+		"f() { cd /o; }; declare -i v=w; x",
+		"f() { cd /o; }; x=$'a[\\x24{ f; }]'; echo $((x)); x",
+		"f() { cd /o; }; PS4=$'\\x24{ f; }'; set -x; :; x",
+		`f() { cd /o; }; p=$'\\x24{ f; }'; echo "${braced("p@P")}"; x`,
+		"f() { cd /o; }; read v <<< 'a'; echo $((v)); x",
+		`f() { cd /o; }; d=\\$; v="a[$d{ f; }]"; let v; x`,
+		`f() { cd /o; }; echo ${braced("!v")}; x`,
+		`f() { cd /o; }; echo ${braced("a[i]")}; x`,
+		"f() { cd /o; }; [[ $v -eq 1 ]]; x",
 	])(
 		"makes the directory unknown where a command may call the body: %s (#6499)",
 		(command) => {
