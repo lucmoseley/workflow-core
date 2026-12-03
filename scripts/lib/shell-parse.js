@@ -2778,7 +2778,7 @@ function definedNames(parsed) {
  * @property {Set<string>} liveNames
  * @property {boolean[]} inBody
  * @property {boolean} lastpipe
- * @property {boolean} runsAnywhere
+ * @property {number} runsFrom
  */
 
 /** @typedef {{ name: string, at: number, end: number }} Definition */
@@ -2796,19 +2796,63 @@ const FUNCTION_RUNNERS = new Set([
 	"time",
 	"mapfile",
 	"readarray",
+	"alias",
 ]);
 
-const HIDDEN_RUNNER = /\b(?:trap|alias|expand_aliases|extglob)\b/;
+const HIDDEN_RUNNER =
+	/\b(?:trap|alias|expand_aliases|extglob|posix|BASH_ALIASES)\b/;
+
+/** @typedef {{ lastpipe: boolean, runsFrom: number }} RunnerScan */
+
+/** @param {Parsed} parsed @returns {RunnerScan} */
+function scanRunners(parsed) {
+	/** @type {RunnerScan} */
+	const scan = { lastpipe: false, runsFrom: Number.POSITIVE_INFINITY };
+	parsed.segments.forEach((segment, i) => {
+		const seen = scanSegment(parsed, segment, i);
+		if (seen.lastpipe) scan.lastpipe = true;
+		if (seen.hidden) scan.runsFrom = 0;
+		else if (seen.runs) scan.runsFrom = Math.min(scan.runsFrom, i);
+	});
+	return scan;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {string} segment
+ * @param {number} i
+ * @returns {{ hidden: boolean, lastpipe: boolean, runs: boolean }}
+ */
+function scanSegment(parsed, segment, i) {
+	const none = { hidden: false, lastpipe: false, runs: false };
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return none;
+	const place = buildSegmentPlace(parsed, i);
+	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return none;
+	const cw = commandWords(segment, { place });
+	const words = cw.words.map((word) => literal(word, parsed.spans));
+	const head = cw.ran ? cw.words[cw.wi] : undefined;
+	const headText = cw.ran ? words[cw.wi]?.text : undefined;
+	return {
+		hidden: words.some(({ text }) => HIDDEN_RUNNER.test(text)),
+		lastpipe:
+			words.some(({ text }) => /\blastpipe\b/.test(text)) ||
+			(headText === "shopt" && words.some(({ known }) => !known)),
+		runs: head !== undefined && isIndirectRunner(head, parsed.spans),
+	};
+}
+
+/** @param {string} word @param {string[]} spans */
+function isIndirectRunner(word, spans) {
+	const { text, known } = literal(word, spans);
+	return !known || isGlobPattern(word) || FUNCTION_RUNNERS.has(text);
+}
 
 /** @param {Parsed} parsed @returns {ShellDefinitions} */
 function shellDefinitions(parsed) {
 	const known = shellDefinitionsMemo.get(parsed);
 	if (known) return known;
 	const { segments } = parsed;
-	const lastpipe = segments.some((segment) => /\blastpipe\b/.test(segment));
-	const runsAnywhere = [...segments, ...parsed.spans].some((text) =>
-		HIDDEN_RUNNER.test(text),
-	);
+	const { lastpipe, runsFrom } = scanRunners(parsed);
 	/** @type {Definition[]} */
 	const defs = definedNames(parsed).flatMap((name, at) =>
 		name ? [{ name, at, end: commandEnd(parsed, at) }] : [],
@@ -2822,7 +2866,7 @@ function shellDefinitions(parsed) {
 			defs.some(({ at, end }) => at < i && i <= end),
 		),
 		lastpipe,
-		runsAnywhere,
+		runsFrom,
 	};
 	defs.forEach((def, k) => {
 		if (isRunApart(parsed, def.at, def.end, lastpipe)) return;
@@ -2903,16 +2947,9 @@ function isPossibleFunctionRun(functions, parsed, segIdx, cw) {
 	const head = cw.words[cw.wi];
 	if (!cw.ran || head === undefined || definedNames(parsed)[segIdx])
 		return false;
-	const { lastpipe, runsAnywhere } = shellDefinitions(parsed);
+	const { lastpipe, runsFrom } = shellDefinitions(parsed);
 	if (isRunApart(parsed, segIdx, segIdx, lastpipe)) return false;
-	const { text, known } = literal(head, parsed.spans);
-	return (
-		runsAnywhere ||
-		!known ||
-		isGlobPattern(head) ||
-		functions.has(text) ||
-		FUNCTION_RUNNERS.has(text)
-	);
+	return segIdx >= runsFrom || functions.has(literal(head, parsed.spans).text);
 }
 
 /**

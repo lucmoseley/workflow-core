@@ -1025,6 +1025,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; mapfile -C f -c 1 < x; cd /tmp",
 		"f() { cd() { :; }; }\nshopt -s expand_aliases\nalias x=f\nx\ncd /tmp",
 		"shopt -s extglob\nf() { cd() { :; }; }\n@(f)\ncd /tmp",
+		"tr''ap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		`t=tr; ${braced("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
+		"f() { cd() { :; }; }\nshopt -s \"expand_\"aliases\nal''ias x=f\nx\ncd /tmp",
+		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
+		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
 		(lead) => {
