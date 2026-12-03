@@ -881,6 +881,22 @@ describe("walkCommands", () => {
 			"echo \"<<'Z'\"; cat <<'B'\ngit tag v1\nB\ngit push",
 		],
 		[
+			"a quoted non-identifier delimiter",
+			"cat <<'END-MSG'\ngit tag v1\nEND-MSG\ngit push",
+		],
+		[
+			"a double-quoted delimiter holding an escape",
+			'cat <<"E\\"F"\ngit tag v1\nE"F\ngit push',
+		],
+		[
+			"a here-string before it",
+			"grep x <<<\"$y\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"an unusable quoted delimiter before it",
+			'x=`cat <<"$X"`; cat <<B\ngit tag v1\nB\ngit push',
+		],
+		[
 			"a closed backtick heredoc before a backtick one",
 			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
 		],
@@ -892,6 +908,13 @@ describe("walkCommands", () => {
 			expect(walked).toContain("git push");
 		},
 	);
+
+	it("reads a here-string as no heredoc opener (#6457)", () => {
+		expect(walkMap("cat <<< hi\ngit push", (c) => c.words[0])).toEqual([
+			"cat",
+			"git",
+		]);
+	});
 
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";

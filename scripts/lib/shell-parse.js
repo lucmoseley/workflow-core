@@ -843,9 +843,9 @@ const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 function openHeredoc(lx) {
 	let mask = lx.out;
 	while (true) {
-		const term = parseHeredocTerm(mask, lx.spans);
-		if (!term) return null;
-		const at = mask.indexOf("<<");
+		const opener = parseHeredocTerm(mask, lx.spans);
+		if (!opener) return null;
+		const { term, at } = opener;
 		const ticks = backticksFrom(mask, at);
 		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
 		if (!openedInBackticks || ticks === 0) {
@@ -865,18 +865,26 @@ function backticksFrom(text, from) {
 }
 
 const HEREDOC_OPENER = new RegExp(
-	`<<-?[ \\t\\n\\v\\f\\r]*(?:\\\\?([A-Za-z_][A-Za-z0-9_]*)|${QUOTED}(\\d+)${SENTINEL_BYTE})`,
+	`(?<!<)<<(?!<)-?[ \\t\\n\\v\\f\\r]*(?:\\\\?([A-Za-z_][A-Za-z0-9_]*)|${QUOTED}(\\d+)${SENTINEL_BYTE})`,
+	"g",
 );
 
-/** @param {string} mask @param {string[]} spans */
+/**
+ * @param {string} mask @param {string[]} spans
+ * @returns {{ term: string, at: number } | null}
+ */
 function parseHeredocTerm(mask, spans) {
-	const opener = HEREDOC_OPENER.exec(mask);
-	if (!opener) return "";
-	if (opener[1]) return opener[1];
-	const quoted = /^['"]([A-Za-z_][A-Za-z0-9_]*)$/.exec(
-		spans[Number(opener[2])] ?? "",
-	);
-	return quoted?.[1] ?? "";
+	for (const opener of mask.matchAll(HEREDOC_OPENER)) {
+		const term = opener[1] ?? quotedWord(spans[Number(opener[2])] ?? "");
+		if (term) return { term, at: opener.index };
+	}
+	return null;
+}
+
+/** @param {string} span */
+function quotedWord(span) {
+	const word = span.slice(1);
+	return span.startsWith('"') ? word.replace(/\\([$`"\\])/g, "$1") : word;
 }
 
 /**
