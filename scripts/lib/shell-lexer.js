@@ -745,6 +745,14 @@ class Lexer {
 		return this.backtickCommands[this.frames.length - 1];
 	}
 
+	inAnsiCQuote() {
+		return this.frames.endsWith("E");
+	}
+
+	opensInAnsiCQuote() {
+		return this.frames.startsWith("E");
+	}
+
 	inSubstitutionBody() {
 		return this.frames.endsWith("C") || this.frames.endsWith("T");
 	}

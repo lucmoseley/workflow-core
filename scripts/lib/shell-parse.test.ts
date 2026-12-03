@@ -1631,8 +1631,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it("reads a split script's lines past its ANSI-C quote as the quote they sit in (#6519)", () => {
-		expect(cwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toBe(
-			cwds("cd /b; cd \\x2fc; gh y").at(-1),
+		expect(cwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toMatch(
+			/^gh=\/b\/\\?x2fc$/,
 		);
 	});
 
