@@ -337,10 +337,11 @@ function bracketMask(text, bare) {
 function parseGlobChars(pattern) {
 	/** @type {GlobChar[]} */
 	const out = [];
-	for (let i = 0; i < pattern.length; i++) {
-		const escaped = pattern.charAt(i) === "\\" && i + 1 < pattern.length;
+	const points = [...pattern];
+	for (let i = 0; i < points.length; i++) {
+		const escaped = points[i] === "\\" && i + 1 < points.length;
 		if (escaped) i++;
-		out.push({ char: pattern.charAt(i), escaped });
+		out.push({ char: points[i] ?? "", escaped });
 	}
 	return out;
 }
