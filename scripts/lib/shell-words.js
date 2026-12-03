@@ -285,25 +285,31 @@ function parseLiteral(word, spans) {
  */
 function globPattern(text, bare) {
 	let out = "";
+	let inBracket = false;
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		const quoted = bare.charAt(i) === "\0";
-		out +=
-			c === "\\" || (quoted && /[^\w./\u0080-\uffff]/.test(c)) ? `\\${c}` : c;
+		if (!quoted && c === "[") inBracket = true;
+		if (!quoted && c === "]") inBracket = false;
+		const special = /[^\w./\u0080-\uffff-]/.test(c) || (inBracket && c === "-");
+		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
 	}
 	return out;
 }
 
+/** @typedef {{ char: string, escaped: boolean }} GlobChar */
+
 /**
  * @param {string} pattern
- * @returns {{ c: string, escaped: boolean }[]}
+ * @returns {GlobChar[]}
  */
 function globChars(pattern) {
+	/** @type {GlobChar[]} */
 	const out = [];
 	for (let i = 0; i < pattern.length; i++) {
 		const escaped = pattern.charAt(i) === "\\" && i + 1 < pattern.length;
 		if (escaped) i++;
-		out.push({ c: pattern.charAt(i), escaped });
+		out.push({ char: pattern.charAt(i), escaped });
 	}
 	return out;
 }
@@ -311,12 +317,14 @@ function globChars(pattern) {
 /** @param {string} pattern */
 const unescapeGlob = (pattern) =>
 	globChars(pattern)
-		.map(({ c }) => c)
+		.map(({ char }) => char)
 		.join("");
 
 /** @param {string} pattern */
 const holdsGlob = (pattern) =>
-	globChars(pattern).some(({ c, escaped }) => !escaped && isGlobPattern(c));
+	globChars(pattern).some(
+		({ char, escaped }) => !escaped && isGlobPattern(char),
+	);
 
 /**
  * @param {string} word

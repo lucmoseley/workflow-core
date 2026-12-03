@@ -53,35 +53,42 @@ function windowBytes(p, first, last) {
 function segmentRe(seg) {
 	const chars = globChars(seg);
 	let re = "";
-	for (let i = 0; i < chars.length; i++) {
-		const { c, escaped } = chars[i] ?? { c: "", escaped: true };
-		const bracket = c === "[" && !escaped ? bracketAt(chars, i) : null;
+	let closed = -1;
+	for (const [i, { char, escaped }] of chars.entries()) {
+		if (i <= closed) continue;
+		const bracket = char === "[" && !escaped ? bracketAt(chars, i) : null;
 		if (bracket) {
 			re += bracket.re;
-			i = bracket.end;
-		} else re += (!escaped && GLOB_CHARS[c]) || escapeRe(c);
+			closed = bracket.end;
+		} else re += (!escaped && GLOB_CHARS[char]) || escapeRe(char);
 	}
-	return new RegExp(`^${re}$`);
+	try {
+		return new RegExp(`^${re}$`);
+	} catch (e) {
+		if (e instanceof SyntaxError) return /(?!)/;
+		throw e;
+	}
 }
 
 /** @type {Record<string, string>} */
 const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 
 /**
- * @param {{ c: string, escaped: boolean }[]} chars
+ * @param {import("./shell-words.js").GlobChar[]} chars
  * @param {number} open
  */
 function bracketAt(chars, open) {
 	const lead = chars[open + 1];
 	const negate =
-		lead !== undefined && !lead.escaped && (lead.c === "!" || lead.c === "^");
+		lead !== undefined &&
+		!lead.escaped &&
+		(lead.char === "!" || lead.char === "^");
 	const first = open + (negate ? 2 : 1);
 	let body = "";
-	for (let k = first; k < chars.length; k++) {
-		const { c, escaped } = chars[k] ?? { c: "", escaped: true };
-		if (c === "]" && !escaped && k > first)
-			return { re: `[${negate ? "^" : ""}${body}]`, end: k };
-		body += c === "-" && !escaped ? c : c.replace(/[\\\]^-]/, "\\$&");
+	for (const [n, { char, escaped }] of chars.slice(first).entries()) {
+		if (char === "]" && !escaped && n > 0)
+			return { re: `[${negate ? "^" : ""}${body}]`, end: first + n };
+		body += char === "-" && !escaped ? char : char.replace(/[\\\]^-]/, "\\$&");
 	}
 	return null;
 }
