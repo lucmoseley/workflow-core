@@ -2444,19 +2444,19 @@ function stepScript(state, cw, where) {
  */
 function exportInScript(state, command, args, where) {
 	const { spans } = where;
-	const named = exportArgs(args, spans);
+	const exported = exportArgs(args, spans);
 	const { set, lostTo } = assignedNames(
-		named.map((a) => a.text),
+		exported.map((a) => a.text),
 		command.kind === "drop" && command.head === "unset",
 	);
 	const sure = isSureAssignment(where);
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
 	const next = { ...exportWords(state, command, args, spans), lost };
 	if (sure) return next;
-	return doubtScriptMoves(next, {
-		names: named.map((a) => a.name),
-		chdir: false,
-	});
+	const unread = exported
+		.map((a) => a.name)
+		.filter((name) => GIT_ENV_NAME.test(name));
+	return { ...next, unread: [...new Set([...next.unread, ...unread])] };
 }
 
 /**
@@ -2503,6 +2503,7 @@ function withExported(exports, name, value, spans) {
  * @param {{ w: string, text: string, name: string }} arg
  */
 const exportedWord = (lost, locals, { w, text, name }) => {
+	if (text.startsWith(`${name}+=`)) return null;
 	if (text !== name) return w;
 	return lost.includes(name) ? null : locals.get(name);
 };
@@ -4527,10 +4528,9 @@ function trackExport(walk, [head = "", ...rest], segIdx) {
 	if (kind === null) return false;
 	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
 	const env = new Map(walk.gitEnv);
-	for (const { text } of exportArgs(rest, walk.scope.spans)) {
-		const [name = ""] = text.split("=", 1);
+	for (const { text, name } of exportArgs(rest, walk.scope.spans)) {
 		if (!GIT_ENV_NAME.test(name)) continue;
-		if (!sure) env.set(name, null);
+		if (!sure || text.startsWith(`${name}+=`)) env.set(name, null);
 		else if (kind === "drop") env.delete(name);
 		else
 			env.set(name, text === name ? `$${name}` : text.slice(name.length + 1));

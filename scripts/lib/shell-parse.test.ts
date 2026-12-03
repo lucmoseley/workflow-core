@@ -5452,7 +5452,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`export GIT_DIR=${WORKTREE}/.git; true && export GIT_DIR=${SHARED}/.git; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; if c; then export GIT_DIR=${SHARED}/.git; fi; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; while c; do export GIT_DIR=${SHARED}/.git; done; git checkout x`,
-		`export GIT_DIR=${WORKTREE}/.git; true || GIT_DIR=${SHARED}/.git; git checkout x`,
+		`GIT_DIR=${SHARED}/.git; true || export GIT_DIR; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; true || declare -x GIT_DIR=${SHARED}/.git; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; true || unset GIT_DIR; git checkout x`,
 		`export GIT_DIR=${WORKTREE}/.git; if c; then export -n GIT_DIR; fi; git checkout x`,
@@ -5463,6 +5463,13 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 				expect(judged).toContain("");
 		},
 	);
+
+	it("doubts a variable an export appends to, unlike export GIT_DIR=…; git checkout x (#6498)", () => {
+		for (const judged of judgedBareAndInC(
+			`export GIT_DIR=${WORKTREE}/.git; export GIT_DIR+=x; git checkout x`,
+		))
+			expect(judged).toContain("");
+	});
 
 	it("reads a variable an export that surely runs sets, unlike true || export GIT_DIR=…; git checkout x (#6498)", () => {
 		expect(
