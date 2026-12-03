@@ -938,7 +938,7 @@ function parseCommandLines(subject, lx) {
 	const bodies = [];
 	/** @type {Heredoc[]} */
 	let open = [];
-	/** @type {{ heredoc: Heredoc, depth: number }[]} */
+	/** @type {Waiting[]} */
 	let waiting = [];
 	/** @type {string[]} */
 	let body = [];
@@ -991,25 +991,24 @@ function parseCommandLines(subject, lx) {
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst);
 		bodies.push(...opened.slots);
-		const isDue = (/** @type {{ depth: number }} */ { depth }) =>
+		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
 		const due = waiting.filter(isDue);
 		waiting = [
 			...waiting.filter((d) => !isDue(d)),
-			...opened.read
+			...opened.heredocsRead
 				.filter(({ deferred }) => deferred)
-				.map(({ heredoc, nestsAfter }) => ({
+				.map(({ heredoc, holding }) => ({
 					heredoc,
-					depth: nests.length - nestsAfter,
+					depth: nests.length - holding,
 				})),
 		];
 		open = [
 			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
-			...opened.read
+			...opened.heredocsRead
 				.filter(({ deferred }) => !deferred)
 				.map(({ heredoc }) => heredoc),
 		];
-		if (open.length > 0) lx.reset(lx.inBackticks);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -1131,38 +1130,44 @@ function heredocOpeners(mask, spans) {
 }
 
 /**
- * @typedef {{ heredoc: Heredoc, nestsAfter: number, deferred: boolean }} Opened
+ * @typedef {{ heredoc: Heredoc, holding: number, deferred: boolean }} OpenerRead
+ * @typedef {{ heredoc: Heredoc, depth: number }} Waiting
  */
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
- * @returns {{ slots: HeredocBody[], read: Opened[] }}
+ * @returns {{ slots: HeredocBody[], heredocsRead: OpenerRead[] }}
  */
 function openHeredocs(lx, inSubst) {
 	const mask = lx.out;
 	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
-	/** @type {Opened[]} */
-	const read = [];
+	/** @type {OpenerRead[]} */
+	const heredocsRead = [];
 	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
 		const slot = { expands, text: "" };
 		slots.push(slot);
 		const ticks = backticksFrom(mask, at);
-		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
-		if (openedInBackticks && ticks > 0) continue;
-		const parensAfter = unclosed.filter((paren) => paren > at);
+		const openedInBackticks = lx.inBackticks !== (ticks.length % 2 === 1);
+		if (openedInBackticks && ticks.length > 0) continue;
 		const tickAfter = lx.inBackticks && !openedInBackticks;
-		read.push({
+		const holdsFrom = Math.min(
+			...unclosed.filter(
+				(paren) => paren > at && "$<>".includes(mask.charAt(paren - 1)),
+			),
+			tickAfter ? (ticks.at(-1) ?? at) : Number.POSITIVE_INFINITY,
+		);
+		const holding =
+			unclosed.filter((paren) => paren >= holdsFrom).length +
+			(tickAfter ? 1 : 0);
+		heredocsRead.push({
 			heredoc: { term, dash, inSubst, openedInBackticks, slot },
-			nestsAfter: parensAfter.length + (tickAfter ? 1 : 0),
-			deferred:
-				tickAfter ||
-				lx.frames !== "" ||
-				parensAfter.some((paren) => "$<>".includes(mask.charAt(paren - 1))),
+			holding,
+			deferred: holding > 0 || lx.frames !== "",
 		});
 	}
-	return { slots, read };
+	return { slots, heredocsRead };
 }
 
 /** @param {string} mask */
@@ -1180,10 +1185,11 @@ function unclosedParens(mask) {
 
 /** @param {string} text @param {number} from */
 function backticksFrom(text, from) {
-	let count = 0;
+	/** @type {number[]} */
+	const at = [];
 	for (let j = backtickEnd(text, from); j >= 0; j = backtickEnd(text, j))
-		count++;
-	return count;
+		at.push(j - 1);
+	return at;
 }
 
 /**

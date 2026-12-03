@@ -3584,14 +3584,25 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	});
 
 	it.each([
-		["a backtick", "y=`echo", "echo`"],
-		["a $(…)", "y=$(echo", "echo)"],
-		["a <(…)", "cat <(echo", "echo)"],
-	])("reads %s opened after the opener before the body", (_l, open, close) => {
-		expect(
-			walkedRuns(`cat <<EOF; ${open}\ngit tag v1\nEOF\n${close}; git push`),
-		).toContain("git tag v1");
-	});
+		["a backtick", "y=`echo", "echo`", []],
+		["a $(…)", "y=$(echo", "echo)", []],
+		["a <(…)", "cat <(echo", "echo)", ["cat"]],
+	])(
+		"reads %s opened after the opener before the body",
+		(_l, open, close, head) => {
+			expect(
+				walkedRuns(`cat <<EOF; ${open}\ngit tag v1\nEOF\n${close}; git push`),
+			).toEqual([
+				"cat",
+				...head,
+				"echo",
+				"git tag v1",
+				"EOF",
+				"echo",
+				"git push",
+			]);
+		},
+	);
 
 	it("starts the body after the line the substitution closes on", () => {
 		expect(
@@ -3613,8 +3624,21 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		]);
 	});
 
+	it.each([
+		["$(…)", "$(echo\n)"],
+		["backtick", "`echo\n`"],
+	])("releases the body when a %s inside a group closes", (_l, sub) => {
+		expect(
+			walkedRuns(`cat <<A; (y=${sub}\ngit tag v1\nA\n); git push`),
+		).toEqual(["cat", "echo", "git push"]);
+	});
+
 	it("holds the body inside backticks too", () => {
-		expect(walkedRuns("x=`cat <<A; y=$(echo\nb\n)\na\nA`")).toContain("b");
+		expect(walkedRuns("x=`cat <<A; y=$(echo\nb\n)\na\nA`")).toEqual([
+			"cat",
+			"echo",
+			"b",
+		]);
 	});
 
 	it("reads a quote left open as it reads one with no heredoc", () => {
@@ -3625,16 +3649,13 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		]);
 		expect(
 			walkedRuns("cat <<EOF 'x\nbody\nEOF\necho a \\\ngit checkout evil"),
-		).toEqual([
-			"cat 'x",
-			...walkedRuns("'x\nbody\nEOF\necho a \\\ngit checkout evil").slice(1),
-		]);
+		).toEqual(["cat 'x", "body", "EOF", "echo a", "git checkout evil"]);
 	});
 
 	it("reads two openers on one line inside backticks in order", () => {
 		expect(
 			walkedRuns("x=`echo $(cat <<A) ; cat <<EOF\nA\nhi\nEOF`\ngit tag b"),
-		).not.toContain("hi");
+		).toEqual(["echo $", "cat", "cat", "git tag b"]);
 	});
 
 	it("closes backticks at a backtick inside a $(…) they hold", () => {
@@ -3642,7 +3663,7 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			walkedRuns(
 				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
 			),
-		).not.toContain("git tag c");
+		).toEqual(["echo $", "echo", "echo ok", "cat"]);
 	});
 });
 
