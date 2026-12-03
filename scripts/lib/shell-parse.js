@@ -794,14 +794,13 @@ function parseCommandLines(subject, lx) {
 	const commandLines = [];
 	/** @type {Heredoc | null} */
 	let heredoc = null;
-	let inBackticks = false;
 	/** @type {Paren[]} */
 	const parens = [];
 	let held = "";
 	/** @param {string} raw @param {number} idx */
 	const pastHeredoc = (raw, idx) => {
 		if (!heredoc) return raw;
-		const end = heredocBodyEnd(heredoc, raw, inBackticks);
+		const end = heredocBodyEnd(heredoc, raw);
 		heredocLines.set(idx, end < 0 ? raw.length : end);
 		if (end < 0) return null;
 		heredoc = null;
@@ -819,20 +818,20 @@ function parseCommandLines(subject, lx) {
 		lx.lex("\n");
 		trackParens(parens, lx.out);
 		const inSubst = parens.some((paren) => paren.subst);
-		({ heredoc, inBackticks } = openHeredoc(lx, inSubst));
+		heredoc = openHeredoc(lx, inSubst);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
 	return { commandLines, heredocLines };
 }
 
-/** @typedef {import("./shell-lexer.js").Heredoc} Heredoc */
-
 /**
- * @param {Heredoc} heredoc @param {string} raw @param {boolean} inBackticks
+ * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean }} Heredoc
  */
-function heredocBodyEnd(heredoc, raw, inBackticks) {
-	const tick = inBackticks ? backtickEnd(raw, 0) : -1;
+
+/** @param {Heredoc} heredoc @param {string} raw */
+function heredocBodyEnd(heredoc, raw) {
+	const tick = heredoc.openedInBackticks ? backtickEnd(raw, 0) : -1;
 	if (tick >= 0) return tick - 1;
 	const end = heredocEnd(raw, heredoc);
 	if (end >= 0) return end;
@@ -880,27 +879,36 @@ const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/;
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
- * @returns {{ heredoc: Heredoc | null, inBackticks: boolean }}
+ * @returns {Heredoc | null}
  */
 function openHeredoc(lx, inSubst) {
-	const opener = HEREDOC_OPERATOR.exec(lx.out);
-	const heredoc = opener && parseHeredoc(lx.out, opener, lx.spans, inSubst);
-	if (!opener || !heredoc) return { heredoc: null, inBackticks: false };
-	const ticks = ticksAfter(lx.out.slice(opener.index));
-	const inBackticks = lx.inBackticks !== (ticks % 2 === 1);
-	if (inBackticks && ticks > 0) return { heredoc: null, inBackticks };
-	lx.reset(lx.inBackticks);
-	return { heredoc, inBackticks };
+	let mask = lx.out;
+	while (true) {
+		const opener = HEREDOC_OPERATOR.exec(mask);
+		const heredoc = opener && parseHeredoc(mask, opener, lx.spans, inSubst);
+		if (!opener || !heredoc) return null;
+		const ticks = backticksFrom(mask, opener.index);
+		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
+		if (!openedInBackticks || ticks === 0) {
+			lx.reset(lx.inBackticks);
+			return { ...heredoc, openedInBackticks };
+		}
+		mask = mask.slice(backtickEnd(mask, opener.index));
+	}
 }
 
-/** @param {string} mask */
-const ticksAfter = (mask) =>
-	(mask.match(/\\[\s\S]|`/g) ?? []).filter((m) => m === "`").length;
+/** @param {string} text @param {number} from */
+function backticksFrom(text, from) {
+	let count = 0;
+	for (let j = backtickEnd(text, from); j >= 0; j = backtickEnd(text, j))
+		count++;
+	return count;
+}
 
 /**
  * @param {string} mask @param {RegExpExecArray} opener @param {string[]} spans
  * @param {boolean} inSubst
- * @returns {Heredoc | null}
+ * @returns {import("./shell-lexer.js").Heredoc | null}
  */
 function parseHeredoc(mask, opener, spans, inSubst) {
 	const after = asWritten(mask.slice(opener.index + opener[0].length), spans);
