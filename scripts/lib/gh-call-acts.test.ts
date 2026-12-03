@@ -42,18 +42,18 @@ describe("recordedActs (#6035)", () => {
 
 describe("readIssueCall", () => {
 	it.each([
-		["--body-file=~/b.md", "cwd"],
-		["-F~/b.md", "cwd"],
-		["--body-file ~/b.md", "home"],
-		["-F ~/b.md", "home"],
+		["--body-file=~/b.md", "the cwd"],
+		["-F~/b.md", "the cwd"],
+		["--body-file ~/b.md", "HOME"],
+		["-F ~/b.md", "HOME"],
 	])(
-		"reads %s from the %s, as bash expands a tilde only at a word's start (#6611)",
+		"reads %s from %s, as bash leaves a tilde joined to --body-file= or -F unexpanded (#6611)",
 		(word, from) => {
 			const subject = `gh issue comment 1 ${word}`;
 			const parsed = parseCommand(subject);
 			const files: Record<string, string> = {
-				"/w/~/b.md": "cwd\n",
-				"/h/b.md": "home\n",
+				"/w/~/b.md": "the cwd\n",
+				"/h/b.md": "HOME\n",
 			};
 			const call = readIssueCall("comment", ["1", ...word.split(" ")], {
 				spans: parsed.spans,
