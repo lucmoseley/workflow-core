@@ -856,6 +856,37 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["its delimiter line", "x=`cat <<EOF\ngit tag v1\nEOF`\ngit push"],
+		["a body line", "x=`cat <<EOF\ngit tag v1\nE`\ngit push"],
+		["its opener line", "x=`cat <<EOF`\ngit push"],
+	])(
+		"ends a heredoc in backticks at the backtick closing %s, as bash does (#6457)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual([
+				"cat",
+				"git push",
+			]);
+		},
+	);
+
+	it("keeps a heredoc body outside backticks as data past a backtick in it (#6457)", () => {
+		expect(
+			walkMap("cat <<EOF\na`\ngit tag v1\nEOF\ngit push", (c) =>
+				c.words.join(" "),
+			),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
+		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
+		const placed = placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+		expect(placed).toContain(" git push");
+		expect(placed).toContain("git tag v1");
+	});
+
+	it.each([
 		[
 			"an EOF) line bash ends it on",
 			"x=\"$(cat <<'EOF'\na\nEOF)\"\ngit tag v9\ngh issue comment 1 --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
@@ -3012,7 +3043,9 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 
 	it("names each body and terminator line in heredocLines (#2384)", () => {
-		const at = (command: string) => parseCommand(command).heredocLines;
+		const at = (command: string) => [
+			...parseCommand(command).heredocLines.keys(),
+		];
 		expect(at("cat <<'EOF'\na & b\nEOF\nnpm test")).toEqual([1, 2]);
 		expect(at("gh api <<EOF\nx\nEOF\ngh api <<E2\ny\nE2")).toEqual([
 			1, 2, 4, 5,
