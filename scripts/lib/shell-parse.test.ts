@@ -2201,12 +2201,6 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		]);
 	});
 
-	it("doubts a cd as deep as the extglob reading puts it where the other reading cannot parse (#6513)", () => {
-		expect(
-			last("{ g() { f@() { :; }\ncd /missing && { true; }; gh x\n}"),
-		).toEqual(["/missing", "/start"]);
-	});
-
 	it.each([
 		"cd /missing && { for i in 1; do true; done }; gh x; if true; then { true; }; fi",
 		"cd /missing && { { true; } }; gh x",

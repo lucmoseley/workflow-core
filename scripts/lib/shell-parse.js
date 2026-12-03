@@ -5085,12 +5085,12 @@ function forLoopsAround(parsed, segIdx) {
 
 /**
  * @param {Parsed} parsed
- * @param {(span: [number, number]) => boolean} encloses
+ * @param {(compound: Compound) => boolean} isEnclosing
  */
-const readingDepths = (parsed, encloses) =>
+const readingDepths = (parsed, isEnclosing) =>
 	extglobReadings(parsed).map(
 		(extglobOn) =>
-			(compoundSpans(parsed, extglobOn) ?? []).filter(encloses).length,
+			(compoundSpans(parsed, extglobOn) ?? []).filter(isEnclosing).length,
 	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
