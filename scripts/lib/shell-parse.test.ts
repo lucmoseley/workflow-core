@@ -5944,14 +5944,35 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`export GIT_DIR=${WORKTREE}/.git | cat; git checkout x`,
 		`{ export GIT_DIR=${WORKTREE}/.git | cat; }; git checkout x`,
 		`if export GIT_DIR=${WORKTREE}/.git | cat; then git checkout x; fi`,
-		`coproc NAME { export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
-		`coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`,
 	])(
 		"keeps a variable a command that runs apart sets out of a later git, %s (#6461)",
 		(command) => {
 			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
 		},
 	);
+
+	it.each([
+		`coproc NAME { export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		`coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+		`coproc cd ${WORKTREE}; git checkout x`,
+		`coproc { cd ${WORKTREE}; }; git checkout x`,
+	])(
+		"keeps a coprocess's cd or export out of a later git, %s (#6535)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
+	it("reads an export after a coprocess's command into a later git (#6535)", () => {
+		expect(
+			judgedBareAndInC(
+				`coproc true; export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual([
+			[WORKTREE, SHARED],
+			[WORKTREE, SHARED],
+		]);
+	});
 
 	it("reads a variable a compound in this shell sets into a later git (#6461)", () => {
 		expect(

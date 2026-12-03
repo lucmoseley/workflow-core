@@ -3320,9 +3320,10 @@ function apartSpansUnder(parsed, extglobOn) {
 	/** @type {ApartSpan[]} */
 	const found = [];
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
+	const starts = commandStarts(parsed, extglobOn);
 	for (const [from, end] of [
 		...compounds,
-		...simpleCommands(parsed, compounds, extglobOn),
+		...simpleCommands(parsed, compounds, starts),
 	]) {
 		const pipedIn = isPipedIn(parsed, from, end, extglobOn);
 		if (pipedIn || joinAfter(parsed, end) === JOIN.PIPE)
@@ -3334,7 +3335,7 @@ function apartSpansUnder(parsed, extglobOn) {
 			});
 	}
 	found.push(...backgroundedLists(parsed, extglobOn));
-	found.push(...coprocesses(parsed, compounds, extglobOn));
+	found.push(...coprocesses(parsed, compounds, starts));
 	/** @type {Map<string, ApartSpan>} */
 	const byKey = new Map();
 	for (const span of found) {
@@ -3348,33 +3349,40 @@ function apartSpansUnder(parsed, extglobOn) {
 /**
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
- * @param {boolean} extglobOn
+ * @param {boolean[]} starts
  * @returns {[number, number][]}
  */
-const simpleCommands = (parsed, compounds, extglobOn) =>
-	commandStarts(parsed, extglobOn).flatMap((start, i) => {
+const simpleCommands = (parsed, compounds, starts) =>
+	starts.flatMap((start, i) => {
 		if (!start || compounds.some(([, to]) => to === i)) return [];
 		if (compounds.some(([from]) => from === i))
 			return joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
-		const { head, end } = chainAt(parsed, i);
-		return head === i ? [[i, end]] : [];
+		return chainHeadedAt(parsed, i);
 	});
 
 /**
- * #6535
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {[number, number][]}
+ */
+function chainHeadedAt(parsed, segIdx) {
+	const { head, end } = chainAt(parsed, segIdx);
+	return head === segIdx ? [[segIdx, end]] : [];
+}
+
+/**
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
- * @param {boolean} extglobOn
+ * @param {boolean[]} starts
  * @returns {ApartSpan[]}
  */
-function coprocesses(parsed, compounds, extglobOn) {
-	const starts = commandStarts(parsed, extglobOn);
-	/** @type {[number, number][]} */
-	const commands = parsed.segments.flatMap((segment, i) => {
-		if (!starts[i] || !compoundWords(segment).coprocCommand) return [];
-		const { head, end } = chainAt(parsed, i);
-		return head === i ? [[i, end]] : [];
-	});
+function coprocesses(parsed, compounds, starts) {
+	const commands = parsed.segments.flatMap((segment, i) =>
+		starts[i] &&
+		segment.includes("coproc") &&
+		compoundWords(segment).coprocWrapsCommand
+			? chainHeadedAt(parsed, i)
+			: [],
+	);
 	return [...compounds.filter(([, , , , coproc]) => coproc), ...commands].map(
 		([from, end]) => ({ from, end, last: false, body: false }),
 	);
@@ -4028,7 +4036,7 @@ function compoundWords(segment) {
 		loopBraces,
 		bodies,
 		coprocs,
-		coprocCommand: coprocs.has(opens.length),
+		coprocWrapsCommand: coprocs.has(opens.length),
 		bracedFirst,
 		awaits,
 		words,
