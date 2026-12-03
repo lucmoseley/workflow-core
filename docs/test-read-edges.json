@@ -47532,6 +47532,7 @@
 			"scripts/guard-typecheck-owed.test.ts",
 			"scripts/guard-uncommitted-work.test.ts",
 			"scripts/guard-unpushed-commits.test.ts",
+			"scripts/lib/dispatch-stages.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/issue-create-label.test.ts",
