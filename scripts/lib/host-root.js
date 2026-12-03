@@ -55,13 +55,19 @@ function readCheckoutFromGit(cwd, timeoutMs) {
 
 const GIT_LOCATORS = ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"];
 
+const GIT_CONFIG_INJECTORS = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+
+/** @param {readonly string[]} names */
+const isAnyEnvSet = (names) =>
+	names.some((name) => process.env[name] !== undefined);
+
 // #6014
 /**
  * @param {string} dir
  * @returns {string | null}
  */
 function readCheckoutFromFiles(dir) {
-	if (GIT_LOCATORS.some((name) => process.env[name] !== undefined)) return null;
+	if (isAnyEnvSet(GIT_LOCATORS)) return null;
 	return orFallback(() => {
 		const pointer = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(
 			fs.readFileSync(path.join(dir, ".git"), "utf8"),
@@ -81,6 +87,39 @@ function readCheckoutFromFiles(dir) {
 			return null;
 		return deref(checkoutOfCommonDir(commonDir) ?? dir);
 	}, null);
+}
+
+/**
+ * @param {string} gitDir
+ * @returns {boolean}
+ */
+function isPlainRepoDir(gitDir) {
+	const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8");
+	if (!/^(ref: refs\/|[0-9a-f]{40,64}\s*$)/.test(head)) return false;
+	if (
+		!["objects", "refs"].every((entry) =>
+			fs.statSync(path.join(gitDir, entry)).isDirectory(),
+		)
+	)
+		return false;
+	const config = fs.readFileSync(path.join(gitDir, "config"), "utf8");
+	return !/^[ \t]*worktree(config)?[ \t]*=/im.test(config);
+}
+
+// #6515
+/**
+ * @param {string} cwd
+ * @param {string} host
+ * @returns {boolean}
+ */
+function isOwnGitRoot(cwd, host) {
+	if (deref(cwd) !== host) return false;
+	if (isAnyEnvSet(GIT_LOCATORS) || isAnyEnvSet(GIT_CONFIG_INJECTORS))
+		return false;
+	return orFallback(() => {
+		const dotGit = path.join(host, ".git");
+		return fs.statSync(dotGit).isFile() || isPlainRepoDir(dotGit);
+	}, false);
 }
 
 /**
@@ -187,6 +226,7 @@ function worktreeRoot(
 		}
 	}
 	const host = given ? deref(stripSlash(given)) : hostRoot(cwd);
+	if (isOwnGitRoot(cwd, host)) return keep(host);
 	try {
 		const bound = { timeout: timeoutMs };
 		const [rawTop = "", common = ""] = revParseWithCommonDirOrThrow(
