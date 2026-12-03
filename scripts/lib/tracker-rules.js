@@ -153,6 +153,18 @@ const JOB_DIR_WRITES = [
 	["issue", "close"],
 ];
 
+const LABEL_WRITES = [
+	["issue", "edit"],
+	["pr", "edit"],
+];
+
+/** @type {[Predicate, string][]} */
+const LABEL_RULES = [
+	[editsLabels, "triage-role-labels"],
+	[labelsUrgent, "urgent-label"],
+	[labelsWaiting, "waiting-external-vocabulary"],
+];
+
 /** @type {TriggerRow[]} */
 const TRIGGERS = [
 	[
@@ -184,12 +196,12 @@ const TRIGGERS = [
 	[[], readsCheckRuns, ["gh-cli-limits"]],
 	[["run", "list"], namesCommit, ["gh-cli-limits"]],
 	[["issue", "view"], readsComments, ["gh-cli-limits"]],
-	[["issue", "edit"], editsLabels, ["triage-role-labels"]],
-	[["issue", "edit"], labelsUrgent, ["urgent-label"]],
-	[["issue", "edit"], labelsWaiting, ["waiting-external-vocabulary"]],
-	[["pr", "edit"], editsLabels, ["triage-role-labels"]],
-	[["pr", "edit"], labelsUrgent, ["urgent-label"]],
-	[["pr", "edit"], labelsWaiting, ["waiting-external-vocabulary"]],
+	...LABEL_WRITES.flatMap((subcmd) =>
+		LABEL_RULES.map(
+			/** @returns {TriggerRow} */
+			([pred, id]) => [subcmd, pred, [id]],
+		),
+	),
 ];
 
 const API_BODY_FLAGS = "-F --field --input";
