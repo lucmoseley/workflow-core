@@ -1395,8 +1395,60 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["function f { cd() { :; }; }; f; cd /tmp; gh x", "gh="],
 		["function f { function cd { :; }; }; cd /tmp; gh x", "gh=/tmp"],
 		["function f { cd() { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+		[
+			"if function f { function cd { :; }; }; then :; fi; cd /tmp; gh x",
+			"gh=/tmp",
+		],
+		[
+			"if function f { function cd { :; }; }; then :; fi; f; cd /tmp; gh x",
+			"gh=",
+		],
+		[
+			"function f { function cd { :; }; }; true; false; cd /tmp; gh x",
+			"gh=/tmp",
+		],
+		[
+			"true() { f; }; function f { function cd { :; }; }; true; cd /tmp; gh x",
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<EOF\n${braced("|f;")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; cd /a <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<"EOF"\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=/tmp",
+		],
+		[
+			`function f { function cd { :; }; }; { :; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; { cd /a; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; if :; then :; fi > ${braced(" f; ")}; cd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; case x in x) :;; esac <<<${braced(" f; ")}; cd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			"function f { function cd { :; }; }; { :; } > /dev/null; cd /tmp; gh x",
+			"gh=/tmp",
+		],
 	])(
-		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463)",
+		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463, #6474)",
 		(command, placed) => {
 			expect(cwds(command).at(-1)).toBe(placed);
 		},
@@ -1866,11 +1918,14 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"{ function f { true; cd /usr; }; }; gh x",
 		"true; then f() { cd /usr; }; gh x",
 	])(
-		"keeps the cd of a function body that goes uncalled out of a later command: %s (#6473)",
+		"keeps the cd of a function body that goes uncalled out of a later command, unlike the called f() { cd /usr; }; f; gh x: %s (#6360, #6473)",
 		(command) => {
 			expect(last(command)).toEqual(["/start"]);
 		},
 	);
+	it("makes the directory unknown after a call whose body may cd: f() { cd /usr; }; f; gh x (#6473)", () => {
+		expect(last("f() { cd /usr; }; f; gh x")).toContain("");
+	});
 	it.each([
 		"{ if a; then cd /usr; fi; }; gh x",
 		"! if a; then cd /usr; fi; gh x",
@@ -3500,7 +3555,7 @@ describe("heredoc openers (mantahostels#201)", () => {
 
 	it("reads a process substitution's heredoc before the line's own, as $( does (#6479)", () => {
 		const subject = "cat <<A; cat <(cat <<B\nb\nB\n)\na\nA\ngit push";
-		expect(at(subject)).toEqual([1, 2, 3, 4, 5]);
+		expect(at(subject)).toEqual([1, 2, 4, 5]);
 		expect(parseCommand(subject).segments.at(-1)).toBe("git push");
 	});
 
@@ -3656,6 +3711,106 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 			null,
 			[0, 9],
 		]);
+	});
+});
+
+describe("a heredoc body after a construct its opener's line leaves open (#6467)", () => {
+	it("reads every opener on a line in order", () => {
+		expect(
+			walkedRuns("cat <<A <<B\ngit tag v1\nA\ngit tag v2\nB\ngit push"),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it.each([
+		["a backtick", "y=`echo", "echo`", []],
+		["a $(…)", "y=$(echo", "echo)", []],
+		["a <(…)", "cat <(echo", "echo)", ["cat"]],
+	])(
+		"reads %s opened after the opener before the body",
+		(_l, open, close, head) => {
+			expect(
+				walkedRuns(`cat <<EOF; ${open}\ngit tag v1\nEOF\n${close}; git push`),
+			).toEqual([
+				"cat",
+				...head,
+				"echo",
+				"git tag v1",
+				"EOF",
+				"echo",
+				"git push",
+			]);
+		},
+	);
+
+	it("starts the body after the line the substitution closes on", () => {
+		expect(
+			walkedRuns("cat <<EOF; y=`echo\ngit tag v1\necho`; git push\nhi\nEOF"),
+		).toEqual(["cat", "echo", "git tag v1", "echo", "git push"]);
+	});
+
+	it("reads a heredoc opened inside the substitution first", () => {
+		expect(
+			walkedRuns("cat <<A; y=$(cat <<B\nb\nB\ngit tag v1\n)\na\nA"),
+		).toEqual(["cat", "cat", "git tag v1"]);
+	});
+
+	it("reads the held body before a later opener's on the closing line", () => {
+		expect(walkedRuns("cat <<A; y=$(echo\n); cat <<B\na\nA\nb\nB")).toEqual([
+			"cat",
+			"echo",
+			"cat",
+		]);
+	});
+
+	it.each([
+		["$(…)", "$(echo\n)"],
+		["backtick", "`echo\n`"],
+	])("releases the body when a %s inside a group closes", (_l, sub) => {
+		expect(
+			walkedRuns(`cat <<A; (y=${sub}\ngit tag v1\nA\n); git push`),
+		).toEqual(["cat", "echo", "git push"]);
+	});
+
+	it.each(["<", ">"])(
+		"ends a body inside %s(…) where one inside $(…) ends",
+		(sigil) => {
+			expect(
+				walkedRuns(`cat ${sigil}(cat <<EOF\nx\nEOF )\ngit tag v1\n)`),
+			).toEqual(["cat", "cat", "git tag v1"]);
+		},
+	);
+
+	it("holds the body inside backticks too", () => {
+		expect(walkedRuns("x=`cat <<A; y=$(echo\nb\n)\na\nA`")).toEqual([
+			"cat",
+			"echo",
+			"b",
+		]);
+	});
+
+	it("reads a quote left open as it reads one with no heredoc", () => {
+		const quote = '"a\ngit tag v1\n"; git push';
+		expect(walkedRuns(`cat <<EOF; y=${quote}\nEOF`)).toEqual([
+			"cat",
+			...walkedRuns(`y=${quote}`),
+		]);
+		expect(
+			walkedRuns("cat <<EOF 'x\nbody\nEOF\necho a \\\ngit checkout evil"),
+		).toEqual(["cat 'x", "body", "EOF", "echo a", "git checkout evil"]);
+	});
+
+	it("reads two openers on one line inside backticks in order", () => {
+		expect(
+			walkedRuns("x=`echo $(cat <<A) ; cat <<EOF\nA\nhi\nEOF`\ngit tag b"),
+		).toEqual(["echo $", "cat", "cat", "git tag b"]);
+	});
+
+	it("closes backticks at a backtick inside a $(…) they hold", () => {
+		expect(
+			walkedRuns(
+				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
+			),
+		).toEqual(["echo $", "echo", "echo ok", "cat"]);
 	});
 });
 
@@ -4938,6 +5093,31 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
 	});
 
+	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
+		const spans = (typed: string) =>
+			placeSegments(parseCommand(typed)).map((p) => p && [p.from, p.to]);
+		const command = "[[ a &&\n b ]] && gh x";
+		expect(walkMap(command, (c) => c.words)).toEqual([
+			["[[", "a", "&&", "b", "]]"],
+			["gh", "x"],
+		]);
+		expect(parseCommand(command).joins).toEqual(["", "a"]);
+		expect(spans(command)).toEqual([
+			[0, 14],
+			[16, 21],
+		]);
+		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
+		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
+		expect(spans("[[ a && # c\n b ]] && gh x")).toEqual([
+			[0, 18],
+			[20, 25],
+		]);
+		expect(spans("[[ a &&\n # c\n b ]] || gh x")).toEqual([
+			[0, 19],
+			[21, 26],
+		]);
+	});
+
 	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
 		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
 		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
@@ -5038,12 +5218,6 @@ describe("a line continued or skipped as a heredoc body (#490)", () => {
 		expect(seesEvil('"a" \\\nb\ncat <<EOF\ngit checkout evil\nEOF')).toBe(
 			false,
 		);
-	});
-
-	it("drops a quote the heredoc opener's line leaves open (#490)", () => {
-		expect(
-			seesEvil("cat <<EOF 'x\nbody\nEOF\necho a \\\ngit checkout evil"),
-		).toBe(false);
 	});
 });
 
@@ -5235,6 +5409,25 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			["", SHARED],
 		]);
 	});
+
+	it("reads a variable the command after a call surely sets, over the body's doubt, unlike f() { export GIT_DIR=…; }; f; git checkout x (#6473)", () => {
+		expect(
+			judgedBareAndInC(
+				`f() { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
+	it.each([
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f || export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f; false && export GIT_DIR=${SHARED}/.git; git checkout x`,
+	])(
+		"keeps a called body's doubt over a set the command may skip, %s (#6473)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([
