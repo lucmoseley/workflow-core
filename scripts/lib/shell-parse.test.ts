@@ -1686,11 +1686,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
-	it("makes the directory unknown past a function body whose end an extglob-named group moves, since that reading leaves its ends untrusted (#6513)", () => {
-		expect(cwds("g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}").at(-1)).toBe(
-			"gh=",
-		);
-	});
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh="],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh=/start"],
+	])(
+		"makes the directory unknown past a function body only where an extglob-named group moves its end, leaving that reading's ends untrusted, %s (#6513)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
 
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
@@ -2085,6 +2089,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	const isDir = (p: string) => !p.startsWith("/missing");
 	const last = (command: string, from = "/start") =>
 		walkMap(command, (c) => c.cwds, { cwd: from, isDir }).at(-1);
+	const ghCwds = (command: string) =>
+		walkMap(command, (c) => ({ head: c.words[0], cwds: c.cwds }), {
+			cwd: "/start",
+			isDir,
+		}).find((r) => r.head === "gh")?.cwds;
 
 	it("keeps where a cd that may not have run or failed left it", () => {
 		expect(last("cd /missing; gh x")).toEqual(["/missing", "/start"]);
@@ -2186,12 +2195,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it("doubts a cd as deep as the deepest extglob reading puts it (#6513)", () => {
-		const runs = walkMap(
-			"f@() { cd /missing && { true; gh x; }; f@() }",
-			(c) => ({ head: c.words[0], cwds: c.cwds }),
-			{ cwd: "/start", isDir },
-		);
-		expect(runs.find((r) => r.head === "gh")?.cwds).toEqual([
+		expect(ghCwds("f@() { cd /missing && { true; gh x; }; f@() }")).toEqual([
 			"/missing",
 			"/start",
 		]);
@@ -2204,18 +2208,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	])(
 		"pairs a } after a closing word and a { after a reserved one, %s (#5095)",
 		(command) => {
-			const runs = walkMap(
-				command,
-				(c) => ({ head: c.words[0], cwds: c.cwds }),
-				{
-					cwd: "/start",
-					isDir,
-				},
-			);
-			expect(runs.find((r) => r.head === "gh")?.cwds).toEqual([
-				"/missing",
-				"/start",
-			]);
+			expect(ghCwds(command)).toEqual(["/missing", "/start"]);
 		},
 	);
 
