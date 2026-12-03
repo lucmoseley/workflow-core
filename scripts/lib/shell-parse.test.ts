@@ -6368,6 +6368,44 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
 		expect(joined?.textAt.slice(-3)).toEqual([300_001, 300_002, 9]);
 	});
+
+	it("keeps the last member's backtick bound (#6507)", () => {
+		const first = {
+			from: 0,
+			to: 1,
+			backtick: false,
+			textAt: [0, 1],
+			backtickClose: undefined,
+		};
+		const second = {
+			from: 3,
+			to: 4,
+			backtick: false,
+			textAt: [3, 4],
+			backtickClose: 9,
+		};
+		const closed = joinPlaces(
+			[first, second],
+			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			"",
+		);
+		expect(closed?.backtickClose).toBe(9);
+		const text = "`a $(b; c` d";
+		const open = joinPlaces(
+			[
+				{
+					from: 1,
+					to: 4,
+					backtick: false,
+					textAt: [1, 2, 3],
+					backtickClose: 8,
+				},
+			],
+			{ head: 0, members: [0], openEnd: true, end: 0 },
+			text,
+		);
+		expect(open).toMatchObject({ to: 8, backtickClose: 8 });
+	});
 });
 
 describe("re-emitting the typed text with edits at parsed places (#6139)", () => {

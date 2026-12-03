@@ -5152,7 +5152,7 @@ function joinPlaces(places, { members, openEnd }, text) {
 			to: last.to,
 			backtick: last.backtick,
 			textAt,
-			backtickClose: undefined,
+			backtickClose: last.backtickClose,
 		};
 	}
 	const end = substitutionEnd(text, last);
@@ -5163,7 +5163,7 @@ function joinPlaces(places, { members, openEnd }, text) {
 		to: end,
 		backtick: false,
 		textAt,
-		backtickClose: undefined,
+		backtickClose: last.backtickClose,
 	};
 }
 
