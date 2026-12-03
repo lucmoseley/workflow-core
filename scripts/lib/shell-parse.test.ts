@@ -1010,6 +1010,26 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"eval 'cd() { :; }'; cd /tmp",
+		"eval 'echo hi'; cd /tmp",
+		"source ./defs; cd /tmp",
+		". ./defs; cd /tmp",
+		"builtin eval 'cd() { :; }'; cd /tmp",
+		"command source ./defs; cd /tmp",
+	])(
+		"makes the directory unknown after a cd that an eval or source before it may define, %s (#6451)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd no eval or source before it may define (#6451)", () => {
+		expect(cwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+	});
+
 	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
 		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
 		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
@@ -1635,6 +1655,9 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
+		expect(
+			runDirs(`flock /l -c 'eval "cd() { :; }"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
 	});
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
@@ -2811,6 +2834,13 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		expect(repoWalk(`cd ${WORKTREE}; git checkout x`).out).toContain(
 			`[checkout][${WORKTREE}]`,
 		);
+	});
+
+	it("judges a git run where it stood before a cd an eval may define (#6451)", () => {
+		const { calls } = repoWalk(
+			`eval 'cd() { :; }'; cd ${WORKTREE}; git checkout x`,
+		);
+		expect(calls.map((call) => call.tree)).toEqual([SHARED]);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {

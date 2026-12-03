@@ -1308,6 +1308,11 @@ function eachSegment(walk, fn) {
 		const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
+		if (cw.ran && !runsApart(walk.parsed, segIdx))
+			walk.functions = withUnseenDefinitions(
+				walk.functions,
+				cw.words.slice(cw.wi),
+			);
 	});
 }
 
@@ -1788,8 +1793,11 @@ function stepScript(state, cw, where) {
 	if (runs.every((run) => commandName(run.words[0] ?? "") === "git"))
 		return state;
 	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const functions = apart
+		? state.functions
+		: withUnseenDefinitions(state.functions, [head, ...rest]);
 	return markScriptUnread(
-		{ ...state, lost: settleLost(state.lost, named, false) },
+		{ ...state, functions, lost: settleLost(state.lost, named, false) },
 		cw.words,
 		false,
 		spans,
@@ -2801,6 +2809,21 @@ function withDefinition(functions, parsed, segIdx) {
 	const name = definedNames(parsed)[segIdx];
 	if (!name) return functions;
 	return new Set([...functions, name]);
+}
+
+const UNSEEN_DEFINERS = new Set(["eval", "source", "."]);
+
+/**
+ * @param {ReadonlySet<string>} functions
+ * @param {string[]} own
+ * @returns {ReadonlySet<string>}
+ */
+function withUnseenDefinitions(functions, own) {
+	let at = 0;
+	while (own[at] === "builtin" || own[at] === "command") at++;
+	if (!UNSEEN_DEFINERS.has(own[at] ?? "") || functions.has("cd"))
+		return functions;
+	return new Set([...functions, "cd"]);
 }
 
 /** @param {Parsed} parsed @returns {boolean[]} */
