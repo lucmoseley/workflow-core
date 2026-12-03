@@ -202,35 +202,42 @@ const TRIGGERS = [
 
 const API_BODY_FLAGS = "-F --field --input";
 
-/** @param {string[]} args @param {string[]} spans */
+/** @typedef {{ text: string, tilde: boolean }} BodyPath */
+
+/** @param {string[]} args @param {string[]} spans @returns {BodyPath[]} */
 function ghBodyPaths(args, spans) {
-	/** @type {string[]} */
+	/** @type {BodyPath[]} */
 	const found = [];
+	/** @param {string} value @param {boolean} joined */
+	const take = (value, joined) =>
+		found.push({ text: lit(value, spans), tilde: !joined });
 	const [group = "", sub = ""] = args;
 	if (group === "api") {
-		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, name, value) => {
+		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, name, value, joined) => {
 			if (kind !== "opt") return;
 			const text = lit(value, spans);
-			if (name === "--input") found.push(text);
+			if (name === "--input") take(value, joined);
 			else if (text.includes("=@"))
-				found.push(text.slice(text.indexOf("=@") + 2));
+				found.push({ text: text.slice(text.indexOf("=@") + 2), tilde: false });
 		});
 	} else if (group === "issue" && Object.hasOwn(ISSUE_VALUE_FLAGS, sub)) {
 		const spec =
 			ISSUE_VALUE_FLAGS[/** @type {keyof typeof ISSUE_VALUE_FLAGS} */ (sub)];
-		scanFlags(spec, args.slice(2), (kind, name, value) => {
+		scanFlags(spec, args.slice(2), (kind, name, value, joined) => {
 			if (kind === "opt" && (name === "-F" || name === "--body-file"))
-				found.push(lit(value, spans));
+				take(value, joined);
 		});
 	}
 	return found;
 }
 
-/** @param {string[]} words @param {string[]} spans */
+/** @param {string[]} words @param {string[]} spans @returns {BodyPath[]} */
 function bodyPathWords(words, spans) {
 	const [head = "", ...args] = words;
 	if (basename(lit(head, spans)) === "cat")
-		return args.map((w) => lit(w, spans)).filter((t) => !t.startsWith("-"));
+		return args
+			.map((w) => ({ text: lit(w, spans), tilde: true }))
+			.filter(({ text }) => !text.startsWith("-"));
 	const gh = ghCall(words, spans);
 	return gh ? ghBodyPaths(gh.args, spans) : [];
 }
@@ -247,11 +254,14 @@ function scanJobDir(parsed, ctx) {
 			for (const run of cmd.runs()) {
 				const [cwd] = run.dirs();
 				const where = { pwd: cwd || ctx.fallbackCwd, jobDir };
-				seen ||= bodyPathWords(run.words, parsed.spans).some((text) => {
-					if (text.startsWith("$") && !text.includes("CLAUDE_JOB_DIR"))
-						return false;
-					return isJobDir(expandHome(text, home) ?? text.slice(1), where);
-				});
+				seen ||= bodyPathWords(run.words, parsed.spans).some(
+					({ text, tilde }) => {
+						if (text.startsWith("$") && !text.includes("CLAUDE_JOB_DIR"))
+							return false;
+						const read = tilde ? expandHome(text, home) : text;
+						return isJobDir(read ?? text.slice(1), where);
+					},
+				);
 			}
 		},
 		ctx,
