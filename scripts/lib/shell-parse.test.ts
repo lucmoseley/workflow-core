@@ -1807,11 +1807,13 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it.each([
 		"bash -c 'cd /tmp && gh x & gh y'",
-		"bash -c 'case a in a) { cd /tmp; } & ;; esac; gh y'",
+		"bash -c 'case a in a) cd /tmp && gh x & ;; esac; gh y'",
 	])(
 		"moves a -c string's directory only inside a backgrounded and-or list, %s (#6456)",
 		(command) => {
-			expect(runDirs(command)?.at(-1)?.[0]).toBe("/start");
+			const dirs = runDirs(command);
+			expect(dirs?.at(-2)?.[0]).toBe("/tmp");
+			expect(dirs?.at(-1)?.[0]).toBe("/start");
 		},
 	);
 

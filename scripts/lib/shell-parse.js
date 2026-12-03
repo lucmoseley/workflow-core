@@ -2332,14 +2332,9 @@ function backgroundedLists(parsed) {
 	/** @type {ApartSpan[]} */
 	const spans = [];
 	const compounds = compoundSpans(parsed) ?? [];
-	const caseWords = caseWordMarks(parsed);
-	parsed.segments.forEach((segment, from) => {
-		if (
-			segment === SCOPE_CLOSE ||
-			(parsed.joins[from] === JOIN.AFTER_CLOSE && !caseWords[from - 1]) ||
-			compounds.some(([, to]) => to === from)
-		)
-			return;
+	const starts = commandStarts(parsed);
+	parsed.segments.forEach((_, from) => {
+		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
 		const outer = commandEnd(parsed, from);
 		const inner = compounds
 			.filter(([start]) => start === from)
