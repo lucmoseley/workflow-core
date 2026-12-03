@@ -2,6 +2,7 @@ const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -57,7 +58,7 @@ const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 /** @param {string} word @param {string[]} spans */
 function heldSpan(word, spans) {
 	const held = SPAN_WORD.exec(word);
-	return held ? spans[Number(held[1])] : undefined;
+	return held ? spans[Number(requiredGroup(held, 1, SPAN_WORD))] : undefined;
 }
 
 /** @param {string} word @param {string[]} spans */
