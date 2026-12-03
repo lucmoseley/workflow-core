@@ -546,6 +546,7 @@ const isWriteRedirect = (kind) =>
  * @property {string} masked
  * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
+ * @property {Map<number, number>} bodyLifted
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -553,7 +554,7 @@ const isWriteRedirect = (kind) =>
 
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
 function parseCommand(subject, spans = []) {
-	const { masked, heredocLines } = maskSubject(subject, spans);
+	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
 	const orAt = indexOfFirstOr(masked);
 	const before =
 		orAt >= 0
@@ -565,13 +566,17 @@ function parseCommand(subject, spans = []) {
 	const joins = [];
 	/** @type {boolean[]} */
 	const lifted = [];
+	/** @type {Map<number, number>} */
+	const bodyLifted = new Map();
 	let conditional = -1;
-	joinedSegments(masked).forEach(({ segment, join }, i) => {
+	liftedRuns(masked, bodies, spans).forEach(({ lifts, bodyLifts, own }, i) => {
 		if (i === before) conditional = segments.length;
-		const own = withLifted({ segment, join }, spans);
-		segments.push(...own.map((sub) => sub.segment));
-		joins.push(...own.map((sub) => sub.join));
-		lifted.push(...own.map((_, n) => n < own.length - 1));
+		const run = [...lifts, ...bodyLifts, own];
+		segments.push(...run.map((sub) => sub.segment));
+		joins.push(...run.map((sub) => sub.join));
+		lifted.push(...run.map((_, n) => n < run.length - 1));
+		if (bodyLifts.length > 0)
+			bodyLifted.set(segments.length - 1, bodyLifts.length);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	return {
@@ -583,6 +588,7 @@ function parseCommand(subject, spans = []) {
 		conditional,
 		joins,
 		lifted,
+		bodyLifted,
 	};
 }
 
@@ -600,14 +606,14 @@ function withScratchSpans(spans, read) {
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
+	const { commandLines, heredocLines, bodies } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
 	const masked = trimEndRun(
 		joinLogicalLines(commandLines, lx, spans).join("\n"),
 		"\n",
 	);
-	return { masked, heredocLines };
+	return { masked, heredocLines, bodies };
 }
 
 /** @param {string} masked */
@@ -632,24 +638,59 @@ const withLifted = (joined, spans) => [
 	joined,
 ];
 
+/**
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], own: JoinedSegment }} LiftedRun
+ */
+
+/**
+ * @param {string} masked @param {HeredocBody[]} bodies @param {string[]} spans
+ * @returns {LiftedRun[]}
+ */
+function liftedRuns(masked, bodies, spans) {
+	let next = 0;
+	return joinedSegments(masked).map((own) => {
+		const from = next;
+		next += heredocOpeners(own.segment, spans).length;
+		return {
+			lifts: liftSubstitutions(own.segment, spans),
+			bodyLifts: bodies
+				.slice(from, next)
+				.flatMap((body) =>
+					body.expands ? liftInner(substitutionsFrom(body.text, 0), spans) : [],
+				),
+			own,
+		};
+	});
+}
+
 /** @param {string} segment @param {string[]} spans @returns {JoinedSegment[]} */
 function liftSubstitutions(segment, spans) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
-		if (span === undefined) return { text: "", stepPast: true };
-		for (const { text: inner } of spanSubstitutions(span)) {
-			const { masked } = maskSubject(inner, spans);
-			lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
-			joinedSegments(masked).forEach(({ segment: seg, join }, i) => {
-				const opening = i === 0 ? JOIN.OPEN : join;
-				lifted.push(...withLifted({ segment: seg, join: opening }, spans));
-			});
-			lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
-		}
+		if (span !== undefined)
+			lifted.push(...liftInner(spanSubstitutions(span), spans));
 		return { text: "", stepPast: true };
 	});
+	return lifted;
+}
+
+/** @param {Substitution[]} subs @param {string[]} spans @returns {JoinedSegment[]} */
+function liftInner(subs, spans) {
+	/** @type {JoinedSegment[]} */
+	const lifted = [];
+	for (const { text: inner } of subs) {
+		const { masked, bodies } = maskSubject(inner, spans);
+		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
+		liftedRuns(masked, bodies, spans).forEach(
+			({ lifts, bodyLifts, own }, i) => {
+				const join = i === 0 ? JOIN.OPEN : own.join;
+				lifted.push(...lifts, ...bodyLifts, { ...own, join });
+			},
+		);
+		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
+	}
 	return lifted;
 }
 
@@ -673,7 +714,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @returns {(Place | null)[]}
  */
 function placeFrom(parsed, text, start, inDouble = false) {
-	const { segments, lifted, spans } = parsed;
+	const { segments, lifted, spans, bodyLifted } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
 	/** @type {(Place | null)[]} */
@@ -698,8 +739,15 @@ function placeFrom(parsed, text, start, inDouble = false) {
 						cursor,
 						skips,
 					);
+		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
-			...placeLifted(segment, { spans, text, inDouble }, place, liftedCount),
+			...placeLifted(
+				segment,
+				{ spans, text, inDouble },
+				place,
+				liftedCount - bodyLiftCount,
+			),
+			...new Array(bodyLiftCount).fill(null),
 			place,
 		);
 		cursor = place?.to ?? null;
@@ -838,13 +886,18 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 
 /** @param {string} span @returns {Substitution[]} */
 function spanSubstitutions(span) {
+	const expansion = expansionOpenLength(span);
+	if (!expansion && !span.startsWith('"')) return [];
+	return substitutionsFrom(span, expansion || 1);
+}
+
+/** @param {string} text @param {number} start @returns {Substitution[]} */
+function substitutionsFrom(text, start) {
 	/** @type {Substitution[]} */
 	const found = [];
-	const expansion = expansionOpenLength(span);
-	if (!expansion && !span.startsWith('"')) return found;
-	let i = expansion || 1;
-	while (i > 0 && i < span.length) {
-		const { next, sub } = scanSubstitution(span, i);
+	let i = start;
+	while (i >= 0 && i < text.length) {
+		const { next, sub } = scanSubstitution(text, i);
 		if (sub !== null) found.push(sub);
 		i = next;
 	}
@@ -879,25 +932,43 @@ function scanSubstitution(span, i) {
 	};
 }
 
+/**
+ * @typedef {{ expands: boolean, text: string }} HeredocBody
+ * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
+ */
+
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
 function parseCommandLines(subject, lx) {
 	/** @type {Map<number, number>} */
 	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
-	/** @type {OpenHeredoc | null} */
-	let heredoc = null;
+	/** @type {HeredocBody[]} */
+	const bodies = [];
+	/** @type {Heredoc[]} */
+	let open = [];
+	/** @type {string[]} */
+	let body = [];
 	/** @type {Nest[]} */
 	const nests = [];
 	let held = "";
+	/** @param {Heredoc} heredoc */
+	const closeBody = (heredoc) => {
+		heredoc.slot.text = body.join("\n");
+		body = [];
+	};
 	/** @param {string} raw @param {number} idx */
 	const pastHeredoc = (raw, idx) => {
+		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const end = heredocBodyEnd(heredoc, raw);
+		const { end, text } = heredocBodyEnd(heredoc, raw);
 		heredocLines.set(idx, end < 0 ? raw.length : end);
+		if (text) body.push(heredoc.dash ? text.replace(/^\t+/, "") : text);
 		if (end < 0) return null;
-		heredoc = null;
-		return raw.slice(end) || null;
+		closeBody(heredoc);
+		const rest = raw.slice(end);
+		open = rest ? [] : open.slice(1);
+		return rest || null;
 	};
 	subject.split("\n").forEach((raw, idx) => {
 		const rest = pastHeredoc(raw, idx);
@@ -910,18 +981,20 @@ function parseCommandLines(subject, lx) {
 		}
 		lx.lex("\n");
 		trackNesting(nests, lx.out);
-		heredoc = openHeredoc(lx, inSubstitution(nests));
+		const opened = openHeredocs(lx, inSubstitution(nests));
+		bodies.push(...opened.slots);
+		open = opened.open;
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
-	return { commandLines, heredocLines };
+	open.forEach(closeBody);
+	return { commandLines, heredocLines, bodies };
 }
 
 /**
- * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean }} OpenHeredoc
+ * @param {Heredoc} heredoc @param {string} raw
+ * @returns {{ end: number, text: string }}
  */
-
-/** @param {OpenHeredoc} heredoc @param {string} raw */
 function heredocBodyEnd(heredoc, raw) {
 	const tick = heredoc.openedInBackticks ? backtickEnd(raw, 0) : -1;
 	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
@@ -929,8 +1002,10 @@ function heredocBodyEnd(heredoc, raw) {
 		heredocEnd(raw, heredoc),
 		tick - 1,
 		heredocEnd(raw, semi) >= 0 ? raw.length : -1,
-	].filter((end) => end >= 0);
-	return ends.length > 0 ? Math.min(...ends) : -1;
+	].filter((at) => at >= 0);
+	if (ends.length === 0) return { end: -1, text: raw };
+	const end = Math.min(...ends);
+	return { end, text: end === tick - 1 ? raw.slice(0, end) : "" };
 }
 
 /**
@@ -997,26 +1072,72 @@ function isLineContinued(lx, line) {
 /** @param {string} line */
 const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 
-const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/;
+const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/g;
+
+/** @param {string} mask @param {string[]} spans */
+function heredocOpeners(mask, spans) {
+	const unarithmetic = mask.replace(/\$\[[^\]]*\]?/g, (m) =>
+		" ".repeat(m.length),
+	);
+	return [...unarithmetic.matchAll(HEREDOC_OPERATOR)].flatMap((opener) => {
+		const after = asWritten(mask.slice(opener.index + opener[0].length), spans);
+		const delimiter = parseHeredocDelimiter(after, 0);
+		if (!delimiter) return [];
+		const written = after.slice(0, delimiter.end);
+		return [
+			{
+				at: opener.index,
+				term: delimiter.word,
+				dash: requiredGroup(opener, 1, HEREDOC_OPERATOR),
+				expands: !/['"\\]/.test(written),
+			},
+		];
+	});
+}
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
- * @returns {OpenHeredoc | null}
+ * @returns {{ slots: HeredocBody[], open: Heredoc[] }}
  */
-function openHeredoc(lx, inSubst) {
-	let mask = lx.out;
-	while (true) {
-		const opener = HEREDOC_OPERATOR.exec(mask);
-		const heredoc = opener && parseHeredoc(mask, opener, lx.spans, inSubst);
-		if (!opener || !heredoc) return null;
-		const ticks = backticksFrom(mask, opener.index);
+function openHeredocs(lx, inSubst) {
+	const mask = lx.out;
+	const unclosed = unclosedParens(mask);
+	/** @type {HeredocBody[]} */
+	const slots = [];
+	/** @type {{ heredoc: Heredoc, depth: number }[]} */
+	const read = [];
+	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
+		const slot = { expands, text: "" };
+		slots.push(slot);
+		const ticks = backticksFrom(mask, at);
 		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
-		if (!openedInBackticks || ticks === 0) {
-			lx.reset(lx.inBackticks);
-			return { ...heredoc, openedInBackticks };
-		}
-		mask = mask.slice(backtickEnd(mask, opener.index));
+		if (openedInBackticks && ticks > 0) continue;
+		const depth =
+			unclosed.filter((paren) => paren < at).length +
+			(openedInBackticks ? 1 : 0);
+		read.push({
+			heredoc: { term, dash, inSubst, openedInBackticks, slot },
+			depth,
+		});
 	}
+	if (read.length > 0) lx.reset(lx.inBackticks);
+	const open = read
+		.sort((a, b) => b.depth - a.depth)
+		.map(({ heredoc }) => heredoc);
+	return { slots, open };
+}
+
+/** @param {string} mask */
+function unclosedParens(mask) {
+	/** @type {number[]} */
+	const opens = [];
+	for (let j = 0; j < mask.length; j++) {
+		const c = mask.charAt(j);
+		if (c === "\\") j++;
+		else if (c === "(") opens.push(j);
+		else if (c === ")") opens.pop();
+	}
+	return opens;
 }
 
 /** @param {string} text @param {number} from */
@@ -1025,19 +1146,6 @@ function backticksFrom(text, from) {
 	for (let j = backtickEnd(text, from); j >= 0; j = backtickEnd(text, j))
 		count++;
 	return count;
-}
-
-/**
- * @param {string} mask @param {RegExpExecArray} opener @param {string[]} spans
- * @param {boolean} inSubst
- * @returns {import("./shell-lexer.js").Heredoc | null}
- */
-function parseHeredoc(mask, opener, spans, inSubst) {
-	const after = asWritten(mask.slice(opener.index + opener[0].length), spans);
-	const delimiter = parseHeredocDelimiter(after, 0);
-	if (!delimiter) return null;
-	const dash = requiredGroup(opener, 1, HEREDOC_OPERATOR);
-	return { term: delimiter.word, dash, inSubst };
 }
 
 /**
