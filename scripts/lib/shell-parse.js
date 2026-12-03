@@ -3686,9 +3686,10 @@ function isInertCommand(words, spans, topNames) {
 	const at = commandHeadAt(texts);
 	const head = texts[at];
 	return (
-		head !== undefined &&
 		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
-		(movesCwd(texts) || (head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
+		(head === undefined ||
+			movesCwd(texts) ||
+			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
 
@@ -3705,10 +3706,15 @@ function commandHeadAt(words) {
 	let at = 0;
 	while (BUILTIN_WRAPPERS.has(words[at] ?? "")) {
 		at++;
-		while ((words[at] ?? "").startsWith("-")) at++;
+		while ((words[at] ?? "").startsWith("-")) {
+			if (LOOKUP_OPTION.test(words[at] ?? "")) return words.length;
+			at++;
+		}
 	}
 	return at;
 }
+
+const LOOKUP_OPTION = /^-[^-]*[vV]/;
 
 /**
  * @param {Map<string, string[]>} bodyDefs
