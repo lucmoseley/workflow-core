@@ -587,6 +587,20 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		["for i in a b; do f@() done; git push $i; done &", ["a", "b"]],
+		["for i in a; do f@() { :; }; git push; done", ["a"]],
+	])(
+		"finds the loop around a command past a NAME@() group under either extglob reading: %s (#6424)",
+		(command, list) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", [{ name: "i", list }]]]);
+		},
+	);
+
+	it.each([
 		"coproc NAME { git push; }",
 		"coproc NAME while git push; do :; done",
 		"coproc NAME if git push; then :; fi",
@@ -840,6 +854,59 @@ describe("walkCommands", () => {
 			]);
 		},
 	);
+
+	it.each([
+		["its delimiter line", "x=`cat <<EOF\ngit tag v1\nEOF`\ngit push"],
+		["a body line", "x=`cat <<EOF\ngit tag v1\nE`\ngit push"],
+		["its opener line", "x=`cat <<EOF`\ngit push"],
+	])(
+		"ends a heredoc in backticks at the backtick closing %s, as bash does (#6457)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual([
+				"cat",
+				"git push",
+			]);
+		},
+	);
+
+	it("keeps a heredoc body outside backticks as data past a backtick in it (#6457)", () => {
+		expect(
+			walkMap("cat <<EOF\na`\ngit tag v1\nEOF\ngit push", (c) =>
+				c.words.join(" "),
+			),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it.each([
+		[
+			"a substitution after its opener",
+			"cat <<EOF `date`\ngit tag v1\nEOF\ngit push",
+		],
+		[
+			"a closed backtick heredoc before it",
+			"x=`cat <<A`; cat <<B\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a closed backtick heredoc before a backtick one",
+			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
+		],
+	])(
+		"keeps a heredoc body as data with %s on its opener line (#6457)",
+		(_name, command) => {
+			const walked = walkMap(command, (c) => c.words.join(" "));
+			expect(walked).not.toContain("git tag v1");
+			expect(walked).toContain("git push");
+		},
+	);
+
+	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
+		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
+		const placed = placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+		expect(placed).toContain(" git push");
+		expect(placed).toContain("git tag v1");
+	});
 
 	it.each([
 		[
@@ -1252,6 +1319,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
 		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
 		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
+		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
@@ -2996,7 +3065,9 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 
 	it("names each body and terminator line in heredocLines (#2384)", () => {
-		const at = (command: string) => parseCommand(command).heredocLines;
+		const at = (command: string) => [
+			...parseCommand(command).heredocLines.keys(),
+		];
 		expect(at("cat <<'EOF'\na & b\nEOF\nnpm test")).toEqual([1, 2]);
 		expect(at("gh api <<EOF\nx\nEOF\ngh api <<E2\ny\nE2")).toEqual([
 			1, 2, 4, 5,
@@ -3086,6 +3157,12 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 
 	it("opens no heredoc from a << inside $[…] arithmetic", () => {
 		expect(heads("echo $[1<<2]\ngit push")).toContain("git push");
+	});
+
+	it("gives the body to its own opener past a heredoc a backtick closes", () => {
+		expect(heads("x=`cat <<EOF`; cat <<A\n$(git push)\nA\ngit status")).toEqual(
+			["cat", "git push", "cat", "git status"],
+		);
 	});
 
 	it("leaves an escaped $( in the body as data", () => {
@@ -4654,6 +4731,17 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test &) ",
 		]);
 	});
+
+	it("finds the group's `&` past a NAME@() group under either extglob reading (#6424)", () => {
+		for (const command of [
+			"for i in a b; do f@() done; git push $i; done &",
+			"{ sleep 1 & f@() }; git push; } &",
+			"while :; do f@() done; git push; done &",
+		])
+			expect(ampsOf(command, "git push"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
 });
 
 describe("a `function NAME { … }` body's braces pair (#6385)", () => {
@@ -4661,6 +4749,7 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 		["function f { x; }", 0, [1]],
 		["function f { x; } 2>&1; f", 0, [1]],
 		["function g { :; }; { a; } 2>&1", 2, [3]],
+		["{ f@() }; git push; } 2>&1 | cat", 5, [6]],
 	])(
 		"ends the group around %s's segment %i at its closer",
 		(command, segIdx, tails) => {
