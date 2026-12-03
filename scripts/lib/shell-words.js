@@ -189,7 +189,10 @@ function literal(word, spans) {
  * @param {string[]} spans
  * @returns {string | null}
  */
-const literalGlob = (word, spans) => parseLiteral(word, spans).glob;
+const literalGlob = (word, spans) => {
+	const { known, glob } = parseLiteral(word, spans);
+	return known ? glob : null;
+};
 
 /**
  * @param {string} word
@@ -280,15 +283,21 @@ function parseLiteral(word, spans) {
  * @param {string} text
  * @param {string} bare
  */
-const globPattern = (text, bare) =>
-	[...text]
-		.map((c, i) =>
-			c === "\\" || (bare.charAt(i) === "\0" && isGlobPattern(c))
-				? `\\${c}`
-				: c,
-		)
-		.join("");
+function globPattern(text, bare) {
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		const quoted = bare.charAt(i) === "\0";
+		out += c === "\\" || (quoted && /[^\w./-]/.test(c)) ? `\\${c}` : c;
+	}
+	return out;
+}
 
+/** @param {string} pattern */
+const unescapeGlob = (pattern) => pattern.replace(/\\(.)/gs, "$1");
+
+/** @param {string} pattern */
+const holdsGlob = (pattern) => isGlobPattern(pattern.replace(/\\./gs, ""));
 /**
  * @param {string} word
  * @param {string[]} spans
@@ -1290,6 +1299,8 @@ module.exports = {
 	parseArithmeticCommand,
 	isGlobPattern,
 	literalGlob,
+	holdsGlob,
+	unescapeGlob,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,

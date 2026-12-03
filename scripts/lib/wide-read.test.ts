@@ -524,7 +524,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		for (const n of [1, 2, 3, 4])
 			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
 		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
-			`matches at least ${WIDE_MATCHES} files`,
+			"`ls sp\\ ace/part-*.txt | wc -l`",
 		);
 	});
 
@@ -535,6 +535,18 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		}
 		expect(run("cat '*'/part-*.txt")).toEqual(silent);
 		expect(run("cat */part-*.txt").warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
+	});
+
+	it("matches a quoted star in a bracket only as itself", () => {
+		for (const name of ["p*.txt", "p1.txt", "p\\.txt"]) write(name, 1);
+		expect(run("cat p['*'1].txt")).toEqual(silent);
+	});
+
+	it("counts a glob after a character outside the basic plane", () => {
+		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
+		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
 	});

@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { escapeRe } = require("./regex-group.mts");
-const { isGlobPattern } = require("./shell-words.js");
+const { holdsGlob, unescapeGlob } = require("./shell-words.js");
 
 // guess, #2787
 const CHUNK = 64 * 1024;
@@ -75,7 +75,7 @@ const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 function bracketAt(seg, i) {
 	const end = seg.indexOf("]", i + 2);
 	if (end < 0) return null;
-	let body = seg.slice(i + 1, end);
+	let body = unescapeGlob(seg.slice(i + 1, end));
 	const negate = body.startsWith("!") || body.startsWith("^");
 	if (negate) body = body.slice(1);
 	return {
@@ -94,9 +94,9 @@ function expandWord(word, cwd) {
 	for (const seg of word.split("/")) {
 		if (seg === "") continue;
 		found = found.flatMap((base) =>
-			isGlobPattern(seg.replace(/\\./g, ""))
+			holdsGlob(seg)
 				? readMatching(base, seg, cwd)
-				: [path.join(base, seg.replace(/\\(.)/g, "$1"))],
+				: [path.join(base, unescapeGlob(seg))],
 		);
 	}
 	return found

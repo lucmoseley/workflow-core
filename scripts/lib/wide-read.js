@@ -6,7 +6,7 @@ const { literal, literalGlob } = require("./shell-words.js");
  * @typedef {object} WideReadPorts
  * @property {(p: string) => number | null} fileBytes
  * @property {(p: string, first: number, last: number) => number | null} windowBytes
- * @property {(lit: string, cwd: string) => string[]} glob
+ * @property {(pattern: string, cwd: string) => string[]} glob
  * @typedef {import("./kit-context.js").KitContext
  *   & Pick<import("./guard-host-ports.js").CorePorts, "env">
  *   & WideReadPorts} WideReadContext
@@ -108,9 +108,7 @@ function judgeRun(words, spans, run, t) {
 	const own = OWN_LIMB[name]?.(lits, run, t);
 	if (own) out.push(own);
 	const globbed = judgeGlob(
-		args.flatMap((w) =>
-			literal(w, spans).known ? (literalGlob(w, spans) ?? []) : [],
-		),
+		args.flatMap((w) => literalGlob(w, spans) ?? []),
 		run,
 		t,
 	);
@@ -187,31 +185,31 @@ function judgeSed(lits, t) {
 }
 
 /**
- * @param {string[]} globWords
+ * @param {string[]} patterns
  * @param {DumperRun} run
  * @param {Thresholds} t
  * @returns {string | null}
  */
-function judgeGlob(globWords, run, t) {
-	for (const lit of globWords) {
-		if (lit.startsWith("-")) continue;
-		const { n, total } = countGlob(lit, run, t);
+function judgeGlob(patterns, run, t) {
+	for (const pattern of patterns) {
+		if (pattern.startsWith("-")) continue;
+		const { n, total } = countGlob(pattern, run, t);
 		if (n >= t.matches || total >= t.bytes)
-			return `This glob's match count is unknown to you but not to the shell: \`${lit}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${cutNote(total, t)} Count first (\`ls ${lit} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
+			return `This glob's match count is unknown to you but not to the shell: \`${pattern}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${cutNote(total, t)} Count first (\`ls ${pattern} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
 	}
 	return null;
 }
 
 /**
- * @param {string} lit
+ * @param {string} pattern
  * @param {DumperRun} run
  * @param {Thresholds} t
  */
-function countGlob(lit, { ctx, cwd }, t) {
+function countGlob(pattern, { ctx, cwd }, t) {
 	let total = 0;
 	let n = 0;
-	if (!cwd && !path.isAbsolute(lit)) return { n, total };
-	for (const match of ctx.glob(lit, cwd)) {
+	if (!cwd && !path.isAbsolute(pattern)) return { n, total };
+	for (const match of ctx.glob(pattern, cwd)) {
 		const bytes = ctx.fileBytes(match);
 		if (bytes === null) continue;
 		total += bytes;
