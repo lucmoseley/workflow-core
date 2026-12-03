@@ -1259,7 +1259,7 @@ function isLineContinued(lx, line) {
 	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
 	if (!lx.arith) lx.out = "";
 	lx.lex(line);
-	if (!lx.escaped || lx.inAnsiCQuote()) return false;
+	if (!lx.escaped || lx.isInAnsiCQuote()) return false;
 	if (saved) lx.load(saved);
 	return true;
 }
@@ -1468,7 +1468,7 @@ function commandVerdicts(lx, spans) {
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans);
-			inAnsiCScript = lx.inAnsiCQuote() && isShellScriptOpen(lx, spans);
+			inAnsiCScript = lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans);
 		}
 		const part = framedPart(lx, line, spans);
 		const read = inAnsiCScript ? decodeAnsiC(part) : part;
@@ -1768,7 +1768,7 @@ function buildScriptSplitter(lx, spans) {
 
 /** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
 const scriptDecoder = (tracker) =>
-	tracker.opensInAnsiCQuote() ? decodeAnsiC : (text) => text;
+	tracker.isOutermostAnsiCQuote() ? decodeAnsiC : (text) => text;
 
 /** @param {string} raw */
 function expandDoubleQuoted(raw) {

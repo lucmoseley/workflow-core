@@ -746,11 +746,11 @@ class Lexer {
 		return this.backtickCommands[this.frames.length - 1];
 	}
 
-	inAnsiCQuote() {
+	isInAnsiCQuote() {
 		return this.frames.endsWith("E");
 	}
 
-	opensInAnsiCQuote() {
+	isOutermostAnsiCQuote() {
 		return this.frames.startsWith("E");
 	}
 
