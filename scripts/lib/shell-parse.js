@@ -2702,11 +2702,11 @@ function stepScript(state, cw, where) {
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
-	const words = [head, ...rest];
-	if (movesCwd(words)) return cdInScript(state, own, where);
+	const texts = [head, ...rest];
+	if (movesCwd(texts)) return cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return state;
-	const named = words.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
 		: withCdMaybeRedefined(

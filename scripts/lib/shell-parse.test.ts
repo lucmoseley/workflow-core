@@ -5942,6 +5942,16 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 	);
 
 	it.each([
+		[`function f { cd ${WORKTREE}; git checkout x; }; f`, [WORKTREE, SHARED]],
+		[`function f { cd ${WORKTREE} && git checkout x; }; f`, [WORKTREE]],
+	])(
+		"judges a git in a function NAME { body after its opening cd, %s (#6497)",
+		(command, judged) => {
+			expect(judgedBareAndInC(command)).toEqual([judged, judged]);
+		},
+	);
+
+	it.each([
 		`cd() { :; }; cd ${WORKTREE}; git checkout x`,
 		`function cd { :; }; cd ${WORKTREE}; git checkout x`,
 		`function cd { builtin cd ${WORKTREE}; }; cd /tmp; git checkout x`,
