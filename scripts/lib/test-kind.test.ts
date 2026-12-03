@@ -7,8 +7,10 @@ import { GATES } from "./precommit-gates.js";
 import {
 	buildInfixTestName,
 	COLLECTED_TEST,
+	isCheckerScript,
 	isCollectedTestOrConftest,
 	isJsTestFile,
+	isProgramKind,
 	isTestKind,
 	isTestKindOrCollectedTest,
 	JS_TEST_FILE,
@@ -83,6 +85,48 @@ describe("isTestKind", () => {
 		"lib/inspect.ts",
 	])("calls %s code", (rel) => {
 		expect(isTestKind(rel)).toBe(false);
+	});
+});
+
+describe("isProgramKind", () => {
+	it.each([
+		"scripts/check-code-standards.js",
+		"scripts/lib/test-kind.mts",
+		"scripts/lib/read.mjs",
+		"scripts/a.cjs",
+		"scripts/vitest-json-reporter.ts",
+		"scripts/census/vitest.config.ts",
+		".claude/skills/research/scripts/fetch.mts",
+		".claude/skills/research/scripts/deep/walk.js",
+	])("routes %s to base §0's program row", (rel) => {
+		expect(isProgramKind(rel)).toBe(true);
+	});
+
+	it.each([
+		"scripts/a.test.ts",
+		"scripts/lib/fixtures/probe.js",
+		"scripts/lib/thing-testkit.ts",
+		"scripts/run.sh",
+		"scripts/a.tsx",
+		".claude/skills/research/hooks/register.ts",
+		"lib/inspect.ts",
+		"app/scripts/x.js",
+	])("routes %s elsewhere", (rel) => {
+		expect(isProgramKind(rel)).toBe(false);
+	});
+});
+
+describe("isCheckerScript", () => {
+	it.each([
+		["scripts/check-a.js", true],
+		["scripts/check-a.mts", true],
+		["scripts/check-a.ts", true],
+		["scripts/check-a.test.ts", false],
+		["scripts/lib/check-a.js", false],
+		["scripts/check-a.sh", false],
+		["scripts/check-a.jsx", false],
+	])("calls %s a checker: %s", (rel, want) => {
+		expect(isCheckerScript(rel)).toBe(want);
 	});
 });
 
