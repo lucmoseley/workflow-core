@@ -122,6 +122,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string[]} term
  * @property {string[]} dash
  * @property {boolean[]} expands
+ * @property {(LexState | undefined)[]} backtickCommands
  */
 
 const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
@@ -152,6 +153,8 @@ class Lexer {
 	dash = [];
 	/** @type {boolean[]} */
 	expands = [];
+	/** #6521 @type {(Lexer | undefined)[]} */
+	backtickCommands = [];
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -187,6 +190,7 @@ class Lexer {
 			term: [...this.term],
 			dash: [...this.dash],
 			expands: [...this.expands],
+			backtickCommands: this.backtickCommands.map((t) => t?.save()),
 		};
 	}
 
@@ -204,7 +208,24 @@ class Lexer {
 			term: [...saved.term],
 			dash: [...saved.dash],
 			expands: [...saved.expands],
+			backtickCommands: saved.backtickCommands.map(
+				(t) => t && Lexer.buildLoaded(t),
+			),
 		});
+	}
+
+	/** @param {LexState} saved */
+	static buildLoaded(saved) {
+		const lx = new Lexer([]);
+		lx.load(saved);
+		return lx;
+	}
+
+	/** @param {boolean} arithmetic */
+	static buildSubst(arithmetic) {
+		const lx = new Lexer([]);
+		lx.pushSubst(arithmetic);
+		return lx;
 	}
 
 	/**
@@ -217,6 +238,8 @@ class Lexer {
 		const n = this.frames.length;
 		this.frames += frame;
 		this.bodies[n] = frame === "C" ? new BodyWords() : undefined;
+		this.backtickCommands[n] =
+			frame === "T" ? Lexer.buildSubst(false) : undefined;
 		this.term[n] = term;
 		this.dash[n] = dash;
 		this.expands[n] = expands;
@@ -280,7 +303,7 @@ class Lexer {
 			case "B":
 				return this.lexExpansion(text, i, f);
 			case "T":
-				return this.lexBacktickBody(text, i);
+				return this.lexBacktickBody(text, i, n);
 			default:
 				return this.lexHeredoc(text, i, n);
 		}
@@ -290,6 +313,7 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
+		this.openBacktickCommand()?.lex(c);
 		if (this.frames) this.span += c;
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(`\\${c}`);
 		else if (c !== "\n") this.out += `\\${c}`;
@@ -410,18 +434,20 @@ class Lexer {
 		return j + 1;
 	}
 
-	/** @param {string} text @param {number} i */
-	lexBacktickBody(text, i) {
+	/** @param {string} text @param {number} i @param {number} n */
+	lexBacktickBody(text, i, n) {
+		const command = this.backtickCommands[n];
+		if (!command) throw new Error("a backtick frame with no command");
 		const j = indexOfAny(text, "`\\", i);
-		if (j < 0) {
-			this.span += text.slice(i);
-			return -1;
-		}
-		this.span += text.slice(i, j);
+		const p = text.slice(i, j < 0 ? undefined : j);
+		this.span += p;
+		command.lex(p);
+		if (j < 0) return -1;
 		const c = text.charAt(j);
 		if (c === "`") this.pop(c);
 		else {
 			this.span += c;
+			command.lex(c);
 			this.escaped = true;
 		}
 		return j + 1;
@@ -514,7 +540,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} i @param {string} f */
 	lexQuoted(text, i, f) {
-		const j = indexOfAny(text, f === "E" ? "'\\" : '"\\$', i);
+		const j = indexOfAny(text, f === "E" ? "'\\" : '"\\$`', i);
 		if (j < 0) {
 			this.span += text.slice(i);
 			return -1;
@@ -532,6 +558,9 @@ class Lexer {
 				this.push("C");
 				return k + 1;
 			}
+		} else if (c === "`") {
+			this.span += c;
+			this.push("T");
 		} else this.pop(c);
 		return k;
 	}
@@ -660,9 +689,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} from */
 	static arithmeticBodyEnd(text, from) {
-		const lx = new Lexer([]);
-		lx.pushSubst(true);
-		return lx.lexFrameEnd(text, from);
+		return Lexer.buildSubst(true).lexFrameEnd(text, from);
 	}
 
 	/** @param {string} text @param {number} from */
@@ -702,8 +729,10 @@ class Lexer {
 		return this.frames || this.escaped ? -1 : text.length;
 	}
 
-	/** @param {string} line */
+	/** @param {string} line @returns {boolean} */
 	isHeredocEnd(line) {
+		const command = this.openBacktickCommand();
+		if (command) return command.isHeredocEnd(line);
 		if (!this.frames.endsWith("H")) return false;
 		const heredoc = this.substHeredoc(this.frames.length - 1);
 		return heredocEnd(this.heredocLine + line, heredoc) >= 0;
@@ -718,12 +747,18 @@ class Lexer {
 		return { term, dash, inSubst: true };
 	}
 
+	openBacktickCommand() {
+		return this.backtickCommands[this.frames.length - 1];
+	}
+
 	inSubstitutionBody() {
-		return this.frames.endsWith("C");
+		return this.frames.endsWith("C") || this.frames.endsWith("T");
 	}
 
 	/** @returns {{ expands: boolean } | null} */
 	heredocFrame() {
+		const command = this.openBacktickCommand();
+		if (command) return command.heredocFrame();
 		if (!this.frames.endsWith("H")) return null;
 		const expands = this.expands[this.frames.length - 1];
 		if (expands === undefined)

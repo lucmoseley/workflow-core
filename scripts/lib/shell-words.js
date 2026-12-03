@@ -37,6 +37,9 @@ const releaseRedirectOps = (text) =>
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
+/** @param {string} recorded */
+const isProcessSubstitution = (recorded) => /^[<>]\(/.test(recorded);
+
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
 const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$\\{`);
@@ -52,8 +55,12 @@ const expansionOpenLength = (recorded) =>
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
 /** @param {string} word @param {string[]} spans */
+const heldSpan = (word, spans) =>
+	spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)];
+
+/** @param {string} word @param {string[]} spans */
 function parseArithmeticCommand(word, spans) {
-	const span = spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)] ?? "";
+	const span = heldSpan(word, spans) ?? "";
 	return arithmeticOpenLength(span) === 2 ? span.slice(2, -2) : null;
 }
 
@@ -242,8 +249,10 @@ function parseLiteral(word, spans) {
 		typed += lit.length;
 		const { recorded } = quote;
 		const span = recorded.slice(1);
-		if (isBareSpan(recorded)) appendDecoded(recorded, false);
-		else if (recorded !== found)
+		if (isBareSpan(recorded)) {
+			if (isProcessSubstitution(recorded)) head ??= seen;
+			appendDecoded(recorded, false);
+		} else if (recorded !== found)
 			append(
 				span,
 				"\0".repeat(span.length),
@@ -1345,6 +1354,7 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	isEscape,
 	gitRunWords,
 	WRAPPERS,
 	afterSlash,
@@ -1352,7 +1362,6 @@ module.exports = {
 	splitEnvString,
 	ASSIGNMENT_RE,
 	QUOTED,
-	SPAN_WORD,
 	SENTINEL_BYTE,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1362,6 +1371,8 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
+	isProcessSubstitution,
+	heldSpan,
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,

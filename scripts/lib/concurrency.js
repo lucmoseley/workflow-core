@@ -1,5 +1,5 @@
 const { heldFields } = require("./admission-figures.js");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
@@ -489,16 +489,21 @@ function readRecords() {
 	return { ticks, minutes: readMinuteLines(unreadable), unreadable };
 }
 
-/** @returns {TickRecord|null} */
-function readNewestTick() {
-	try {
-		return /** @type {TickRecord|null} */ (
-			readLastJsonlRow(concurrencyFiles().record) ?? null
-		);
-	} catch {
-		return null;
-	}
-}
+/**
+ * @param {import("./jsonl.js").Match} [match]
+ * @returns {TickRecord|null}
+ */
+const readNewestTick = (match) =>
+	orFallback(
+		() =>
+			/** @type {TickRecord|null} */ (
+				readLastJsonlRow(concurrencyFiles().record, match) ?? null
+			),
+		null,
+	);
+
+/** @param {Record<string, unknown>|TickRecord} row */
+const isListingRead = (row) => typeof row.working === "number";
 
 /** @param {number} now */
 function readConcurrencyStatus(now) {
@@ -515,7 +520,18 @@ function readConcurrencyStatus(now) {
 		working: tick?.working ?? null,
 		printRuns: tick?.printRuns ?? null,
 		waiting: tick?.waiting ?? null,
+		listingReadAt: readListingReadAt(newest),
 	};
+}
+
+/**
+ * @param {TickRecord|null} newest
+ * @returns {number|null}
+ */
+function readListingReadAt(newest) {
+	const read =
+		newest && isListingRead(newest) ? newest : readNewestTick(isListingRead);
+	return read ? Date.parse(read.at) : null;
 }
 
 /**

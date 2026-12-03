@@ -1,9 +1,10 @@
 const {
 	QUOTED,
 	SENTINEL_BYTE,
-	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
+	isProcessSubstitution,
+	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
 	decodeDollarQuote,
@@ -31,6 +32,7 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	isEscape,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const {
@@ -1352,10 +1354,14 @@ function joinLogicalLines(commandLines, lx, spans) {
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
 	};
-	const keepPerLine = () => {
-		for (const { texts, slots } of splitter.mask(pending)) keep(texts, slots);
+	const keepPerLine = (final = false) => {
+		const { masked, handedBack } = splitter.mask(pending, final);
+		for (const { texts, slots } of masked) keep(texts, slots);
 		pending = [];
 		lx.reset();
+		if (handedBack === null) return;
+		pending.push({ ...handedBack, body: null });
+		lx.lex(handedBack.line);
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
@@ -1387,7 +1393,9 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		liftOwed = false;
 	}
-	keepPerLine();
+	keepPerLine(true);
+	const unclosed = splitter.drain();
+	if (unclosed) keep(unclosed.texts, unclosed.slots);
 	return { kept, bodies };
 }
 
@@ -1446,12 +1454,22 @@ function commandVerdicts(lx, spans) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans);
 		}
-		if (!isCommandAbsorbed(line, spans)) return "keep";
+		if (!isCommandAbsorbed(framedPart(lx, line, spans), spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string} line @param {string[]} spans */
+const framedPart = (lx, line, spans) =>
+	withScratchSpans(spans, () => {
+		if (!lx.frames) return line;
+		const probe = new Lexer(spans);
+		probe.load(lx.save());
+		const end = probe.lexFrameEnd(line, 0);
+		return end < 0 ? line : line.slice(0, end);
+	});
 
 /** @param {string} segment */
 function guardedWords(segment) {
@@ -1520,36 +1538,64 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 		});
 	});
 
+const SPACE_OR_TAB = " \t";
+
+/** @param {string} text @param {number} i */
+const isWordBreakAt = (text, i) =>
+	SPACE_OR_TAB.includes(text.charAt(i)) &&
+	!hasOddTrailingBackslashes(text.slice(0, i));
+
 /** @param {string} prefix */
-function trimClosedPieces(prefix) {
-	let end = prefix.length;
-	let quoteNext = true;
-	while (end > 0) {
-		const span = prefix.lastIndexOf(QUOTED, end - 1);
-		const isSigil = quoteNext && prefix.charAt(end - 1) === "$";
-		quoteNext = span >= 0 && SPAN_WORD.test(prefix.slice(span, end));
-		if (quoteNext) end = span;
-		else if (isSigil) end -= 1;
-		else if (prefix.charAt(end - 2) === "\\") end -= 2;
-		else break;
-	}
-	return prefix.slice(0, end);
+function splitAtOpenWord(prefix) {
+	const segment = flatten(prefix).at(-1) ?? "";
+	let start = segment.length;
+	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
+	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+}
+
+/** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
+const proseFlags = (shortRe, longRe, valueRe = "") => ({
+	flag: new RegExp(`^(?:-${shortRe}|--(?:${longRe}))$`),
+	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${valueRe}`),
+	value: new RegExp(`^${valueRe}`),
+});
+
+const CLOSED_PIECES = `(?:\\$?${QUOTED}[0-9]+${SENTINEL_BYTE}|\\\\[\\s\\S])*\\$?$`;
+const ANY_PROSE_FLAGS = proseFlags("m", "message", CLOSED_PIECES);
+const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
+const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
+const GIT_MESSAGE_SUBCOMMANDS = new Set([
+	"commit",
+	"merge",
+	"notes",
+	"stash",
+	"tag",
+]);
+
+/** @param {string[]} run @param {string[]} spans */
+function headProseFlags(run, spans) {
+	const { ws } = buildStrippedRun(run, spans);
+	if (afterSlash(literal(ws[0] ?? "", spans).text) === "gh")
+		return ws.includes("--") ? undefined : GH_PROSE_FLAGS;
+	const git = gitRunWords(ws, spans);
+	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
+		? GIT_PROSE_FLAGS
+		: undefined;
 }
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { words, wi, ran } = commandWords(
-		flatten(trimClosedPieces(lx.prefix)).at(-1) ?? "",
-	);
+	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
+	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
-	if (word === "-m" || word === "--message") return true;
-	const head = words[wi];
-	return (
-		head !== undefined &&
-		basename(head) === "gh" &&
-		["-b", "--body", "-t", "--title"].includes(word)
+	const flag = words.at(-1) ?? "";
+	const opensOwnFlag = wordSoFar.startsWith("-");
+	return [ANY_PROSE_FLAGS, headProseFlags(words.slice(wi), lx.spans)].some(
+		(p) =>
+			p !== undefined &&
+			(p.attached.test(wordSoFar) ||
+				(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag))),
 	);
 }
 
@@ -1559,9 +1605,7 @@ const isJoinHeld = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
 function quoteOpenerRun(lx) {
-	const before = trimClosedPieces(lx.prefix);
-	if (!/[ \t]$/.test(before)) return null;
-	const { words, wi, ran } = commandWords(flatten(before).at(-1) ?? "");
+	const { words, wi, ran } = commandWords(splitAtOpenWord(lx.prefix).before);
 	return ran ? words.slice(wi) : null;
 }
 
@@ -1571,52 +1615,131 @@ function isScriptOpen(lx, spans) {
 	return run !== null && isScriptNext(run, spans);
 }
 
+/**
+ * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
+ * @typedef {{ head: string, double: boolean, start: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
+ */
+
+/** @type {MaskedLine} */
+const HELD = Object.freeze({ texts: [], slots: [] });
+
+const AFTER_SCRIPT_WORD = /^[ \t]*[^ \t;&|)#]/;
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function buildFallbackSplitter(lx, spans) {
-	/** @type {InstanceType<typeof Lexer> | null} */
+	/** @type {OpenScript | null} */
 	let script = null;
+	/** @type {CommandLine | null} */
+	let handedBack = null;
 	const quotes = new Lexer([]);
 	let hasLexedLine = false;
-	/** @param {string} line @returns {string[]} */
-	const maskScriptOpening = (line) => {
+	/** @param {OpenScript} open @returns {MaskedLine} */
+	const maskScript = ({ head, double, start, body, slots }) => {
+		const raw = body.join("\n");
+		const { text, outer } = double
+			? expandDoubleQuoted(raw)
+			: { text: raw, outer: [] };
+		const inner = maskSubject(start + text, spans);
+		return {
+			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
+			slots: [...slots, ...inner.bodies.inOrder, ...inner.bodies.stray],
+		};
+	};
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskOpening = (line, slots, handsBack) => {
 		const trackerSpans = [...spans];
 		const tracker = new Lexer(trackerSpans);
 		const opened = tracker.lexOpenAt(line);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
-		if (run === null || !isShellScriptNext(run, trackerSpans))
-			return [maskText(lx, line)];
-		script = tracker;
-		const head = maskText(lx, line.slice(0, opened));
-		const start = wrapperCdText(run, trackerSpans);
-		return [`${head};(${maskText(lx, start + line.slice(opened + 1))}`];
+		if (run !== null && isShellScriptNext(run, trackerSpans)) {
+			script = {
+				head: line.slice(0, opened),
+				double: line.charAt(opened) === '"',
+				start: wrapperCdText(run, trackerSpans),
+				tracker,
+				body: [line.slice(opened + 1)],
+				slots: [...slots],
+			};
+			return HELD;
+		}
+		if (opened >= 0 && handsBack) {
+			handedBack = { line, slots };
+			return HELD;
+		}
+		return { texts: [maskText(lx, line)], slots };
 	};
-	/** @param {string} line @returns {string[]} */
-	const maskLine = (line) => {
-		if (script === null) return maskScriptOpening(line);
-		script.lex("\n");
-		const closed = script.lexFrameEnd(line, 0);
-		const wordEnd = closed < 0 ? -1 : script.lexWordEnd(line.slice(closed));
-		if (wordEnd < 0) return [maskText(lx, line)];
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskLine = (line, slots, handsBack) => {
+		if (script === null) return maskOpening(line, slots, false);
+		const open = script;
+		open.tracker.lex("\n");
+		const closed = open.tracker.lexFrameEnd(line, 0);
+		const wordEnd =
+			closed < 0 ? -1 : open.tracker.lexWordEnd(line.slice(closed));
+		if (wordEnd < 0) {
+			open.body.push(line);
+			open.slots.push(...slots);
+			return HELD;
+		}
 		script = null;
 		const end = closed + wordEnd;
-		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
-		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
+		open.body.push(`${line.slice(0, closed - 1)}${line.slice(closed, end)}`);
+		const shown = maskScript(open);
+		const rest = line.slice(end);
+		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
+		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
+		return {
+			texts: [...shown.texts, ...after.texts],
+			slots: [...shown.slots, ...after.slots],
+		};
 	};
-	/** @param {PendingLine[]} lines @returns {{ texts: string[], slots: HeredocBody[] }[]} */
-	const mask = (lines) =>
-		lines.map(({ line, slots }) => {
-			if (hasLexedLine) quotes.lex("\n");
-			hasLexedLine = true;
-			const atTop = quotes.frames === "";
-			const split = atTop ? null : splitAtClose(quotes, line);
-			quotes.lex(line);
-			if (script !== null || atTop) return { texts: maskLine(line), slots };
+	/** @param {string} line */
+	const lexQuotes = (line) => {
+		if (hasLexedLine) quotes.lex("\n");
+		hasLexedLine = true;
+		const atTop = quotes.frames === "";
+		const split = atTop ? null : splitAtClose(quotes, line);
+		quotes.lex(line);
+		return { atTop, split };
+	};
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack */
+	const maskTopLine = (line, slots, handsBack) => {
+		const shown = maskLine(line, slots, handsBack);
+		if (handedBack !== null) {
+			quotes.reset();
+			hasLexedLine = false;
+		}
+		return shown;
+	};
+	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
+	const mask = (lines, final) => {
+		const masked = lines.map(({ line, slots }, i) => {
+			const { atTop, split } = lexQuotes(line);
+			if (script !== null || atTop)
+				return maskTopLine(line, slots, !final && i === lines.length - 1);
 			if (split === null) return { texts: [maskText(lx, line)], slots };
-			const { inside, after } = split;
-			return { texts: [maskText(lx, inside), ...maskLine(after)], slots };
+			const after = maskLine(split.after, slots, false);
+			return {
+				texts: [maskText(lx, split.inside), ...after.texts],
+				slots: after.slots,
+			};
 		});
-	const isSplitOpen = () => script !== null || quotes.frames !== "";
-	return { mask, isSplitOpen };
+		const back = handedBack;
+		handedBack = null;
+		return { masked, handedBack: back };
+	};
+	/** @returns {MaskedLine | null} */
+	const drain = () => {
+		if (script === null) return null;
+		const shown = maskScript(script);
+		script = null;
+		return shown;
+	};
+	return {
+		mask,
+		drain,
+		isSplitOpen: () => script !== null || quotes.frames !== "",
+	};
 }
 
 /**
@@ -1672,6 +1795,59 @@ function stepCommandStart(held, i, nests, start) {
 	return ";\n&|".includes(c) ? i + 1 : start;
 }
 
+/** @param {string} raw */
+function expandDoubleQuoted(raw) {
+	let text = "";
+	/** @type {string[]} */
+	const outer = [];
+	let i = 0;
+	for (let at = specialFrom(raw, 0); at >= 0; at = specialFrom(raw, i)) {
+		const step = expandedAt(raw, at);
+		text += raw.slice(i, at) + step.text;
+		if (step.runs !== null) outer.push(step.runs);
+		i = step.end;
+	}
+	return { text: text + raw.slice(i), outer };
+}
+
+/** @param {string} raw @param {number} from */
+function specialFrom(raw, from) {
+	const j = raw.slice(from).search(/[\\$`]/);
+	return j < 0 ? -1 : from + j;
+}
+
+/** @param {string} raw @param {number} at @returns {{ text: string, end: number, runs: string | null }} */
+function expandedAt(raw, at) {
+	const c = raw.charAt(at);
+	const next = raw.charAt(at + 1);
+	if (c === "\\")
+		return { text: unescapedInDouble(next), end: at + 2, runs: null };
+	const end = outerExpansionEnd(raw, at);
+	if (end < 0) return { text: c, end: at + 1, runs: null };
+	const expansion = raw.slice(at, end);
+	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
+	return runs
+		? { text: "$()", end, runs: expansion }
+		: { text: expansion, end, runs: null };
+}
+
+/** @param {string} next */
+function unescapedInDouble(next) {
+	if (next === "\n") return "";
+	return isEscape("\\", next, true) ? next : `\\${next}`;
+}
+
+/** @param {string} raw @param {number} at */
+function outerExpansionEnd(raw, at) {
+	const next = raw.charAt(at + 1);
+	let end;
+	if (raw.charAt(at) === "`") end = backtickEnd(raw, at + 1);
+	else if (next === "(") end = Lexer.substitutionEnd(raw, at + 2);
+	else if (next === "{") end = Lexer.frameEnd(raw, at + 2, "P");
+	else return -1;
+	return end < 0 ? raw.length : end;
+}
+
 /**
  * @param {string[]} run
  * @param {string[]} spans
@@ -1687,7 +1863,8 @@ const wrapperCdText = (run, spans) =>
 /** @param {string} span */
 function spanShown(span) {
 	if (expansionOpenLength(span)) return span;
-	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("$(") || isProcessSubstitution(span))
+		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
 	return QUOTE_SHOWN;
 }
@@ -1895,7 +2072,10 @@ function expandMasked(raw, scope, mode = "strict") {
  */
 function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
-	if (isBareSpan(recorded)) return hasExpansion(recorded) ? null : recorded;
+	if (isBareSpan(recorded))
+		return hasExpansion(recorded) || isProcessSubstitution(recorded)
+			? null
+			: recorded;
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
 		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
@@ -5053,10 +5233,29 @@ function closingBracket(parsed, openIdx) {
 
 /** @param {string} segment */
 function isSubstitutionOpener(segment) {
+	if (/[<>]$/.test(segment)) return isLastTokenStart(segment);
 	const dollars = endRun(segment, "$").length;
-	const escapes = endRun(segment.slice(0, segment.length - dollars), "\\");
-	return (dollars - (escapes.length % 2)) % 2 === 1;
+	const escaped = hasOddTrailingBackslashes(
+		segment.slice(0, segment.length - dollars),
+	);
+	return (dollars - (escaped ? 1 : 0)) % 2 === 1;
 }
+
+const OPERATOR_PREFIXES = [...REDIRECT_OPS, ...LIST_OPERATORS];
+
+/** @param {string} segment */
+function isLastTokenStart(segment) {
+	const last = segment.length - 1;
+	let at = last;
+	while (at > 0 && "<>&|".includes(segment.charAt(at - 1))) at--;
+	if (hasOddTrailingBackslashes(segment.slice(0, at))) at++;
+	while (at < last) at += operatorLength(segment, at);
+	return at === last;
+}
+
+/** @param {string} text @param {number} at */
+const operatorLength = (text, at) =>
+	OPERATOR_PREFIXES.find((op) => text.startsWith(op, at))?.length ?? 1;
 
 /** @param {Place} place */
 const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
@@ -5663,9 +5862,12 @@ function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 	const kind = copy ? copy.kind : (REDIRECT_KINDS.get(op) ?? "");
 	let fd = copy ? copy.fd : written;
 	if (!fd) fd = op.startsWith("<") ? "0" : "1";
-	const path =
-		kind === "read" || isWriteRedirect(kind) ? resolveAbs(target) : "";
-	return { fd, kind, target, path };
+	if (kind !== "read" && !isWriteRedirect(kind))
+		return { fd, kind, target, path: "" };
+	const held = heldSpan(target, scope.spans);
+	if (held !== undefined && isProcessSubstitution(held))
+		return { fd, kind: "pipe", target, path: "" };
+	return { fd, kind, target, path: resolveAbs(target) };
 }
 
 const REDIRECT_KINDS = new Map([

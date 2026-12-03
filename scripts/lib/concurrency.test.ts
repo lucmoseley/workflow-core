@@ -941,6 +941,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 		working: null,
 		printRuns: null,
 		waiting: null,
+		listingReadAt: null,
 	};
 	const line = (over: object = {}, ago = MIN) =>
 		JSON.stringify({
@@ -980,7 +981,29 @@ describe("what status --json carries for the panel (#4062)", () => {
 			working: 6,
 			printRuns: 2,
 			waiting: null,
+			listingReadAt: T0 - MIN,
 		});
+	});
+
+	it("dates an unread listing by the newest tick that read it, stale or not, else none (#6541)", () => {
+		const unreadListing = line({ live: 3, working: null, printRuns: null });
+		expect(
+			statusOf(
+				line({}, 4 * MIN),
+				line({ working: null }, 2 * MIN),
+				unreadListing,
+			),
+		).toMatchObject({ live: 3, working: null, listingReadAt: T0 - 4 * MIN });
+		expect(statusOf(line({}, STALE_MS + MIN))).toEqual({
+			...Unread,
+			listingReadAt: T0 - STALE_MS - MIN,
+		});
+		expect(statusOf(unreadListing).listingReadAt).toBeNull();
+	});
+
+	it("reads an unreadable record as unread", () => {
+		fs.mkdirSync(path.join(dir, "concurrency.jsonl"));
+		expect(readConcurrencyStatus(T0)).toEqual(Unread);
 	});
 
 	it("reads a tick recorded before the print-run count as unread on it (#5973)", () => {
@@ -998,7 +1021,10 @@ describe("what status --json carries for the panel (#4062)", () => {
 
 	it("trusts a tick up to the staleness bound, and not past it", () => {
 		expect(statusOf(line({}, STALE_MS)).live).toBe(9);
-		expect(statusOf(line({}, STALE_MS + 1))).toEqual(Unread);
+		expect(statusOf(line({}, STALE_MS + 1))).toEqual({
+			...Unread,
+			listingReadAt: T0 - STALE_MS - 1,
+		});
 	});
 
 	it("takes a launch-held tick's counts, its loop still running (#5905)", () => {
@@ -1008,7 +1034,10 @@ describe("what status --json carries for the panel (#4062)", () => {
 
 	it("reads a stop tick as unread", () => {
 		const stop = { binding: { limit: "loop not running", why: "w" } };
-		expect(statusOf(line(stop))).toEqual(Unread);
+		expect(statusOf(line(stop))).toEqual({
+			...Unread,
+			listingReadAt: T0 - MIN,
+		});
 	});
 
 	it("falls back to the tick before a torn last line", () => {

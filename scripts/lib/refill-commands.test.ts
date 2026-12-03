@@ -42,6 +42,7 @@ const NO_CONCURRENCY = {
 	working: null,
 	printRuns: null,
 	waiting: [],
+	listingReadAt: null,
 };
 
 describe("what status prints", () => {
