@@ -1708,6 +1708,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[`trap y EXIT <<E\n${braced(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n${braced("| f; ")}\nE`, "gh="],
+		[`trap y EXIT <<'E'\n${braced(" f; ")}\nE`, "gh=/tmp"],
+	])(
+		"reads a funsub in a heredoc body only where its delimiter is unquoted, %s (#6477)",
+		(lead, placed) => {
+			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
+				placed,
+			);
+		},
+	);
+
+	it.each([
 		"command -p cd /tmp",
 		"command builtin cd /tmp",
 		"builtin -- cd /tmp",
