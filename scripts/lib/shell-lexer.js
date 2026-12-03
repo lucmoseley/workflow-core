@@ -194,6 +194,12 @@ class Lexer {
 		};
 	}
 
+	clone() {
+		const copy = new Lexer([...this.spans]);
+		copy.load(this.save());
+		return copy;
+	}
+
 	/** @param {LexState} saved */
 	load(saved) {
 		Object.assign(this, {
@@ -746,11 +752,11 @@ class Lexer {
 		return this.backtickCommands[this.frames.length - 1];
 	}
 
-	inAnsiCQuote() {
+	isInAnsiCQuote() {
 		return this.frames.endsWith("E");
 	}
 
-	opensInAnsiCQuote() {
+	isOutermostAnsiCQuote() {
 		return this.frames.startsWith("E");
 	}
 
