@@ -127,9 +127,9 @@ function escapeShield(chars) {
 	};
 }
 
-const FLATTEN_SHIELD = escapeShield("()&|;<>");
+const FLATTEN_SHIELD = escapeShield("()&|;<>\n");
 
-const TEST_HELD = "&|()<>";
+const TEST_HELD = "&|()<>\n";
 
 const TEST_OPEN = /\[\[(?=[ \t\n])/g;
 
@@ -222,7 +222,7 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
-/** @param {string} text @param {boolean} [mark] @param {boolean} [ops] */
+/** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
 	let inBackticks = false;
 	/** @param {Join} code */
@@ -247,7 +247,7 @@ function flatten(text, mark = false, ops = false) {
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
-	return `${shield.unshield(releaseRedirectOps(flat))}\n`;
+	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
 
 /** @param {string} masked */
@@ -263,21 +263,19 @@ function parseJoins(masked) {
 	/** @type {Join} */
 	let carry = JOIN.NONE;
 	let closed = false;
-	return flatten(masked, true, true)
-		.split("\n")
-		.map((line) => {
-			const code = line.startsWith(OP_MARK) ? parseOpCode(line) : JOIN.NONE;
-			const afterClose = closed && !code;
-			const lineEnd = afterClose ? JOIN.AFTER_CLOSE : JOIN.NONE;
-			closed = line === SCOPE_CLOSE;
-			if (line.slice(code ? 2 : 0).trim() === "") {
-				carry ||= code;
-				return lineEnd || carry;
-			}
-			const joined = code || carry || lineEnd;
-			carry = JOIN.NONE;
-			return joined;
-		});
+	return flatten(masked, true, true).map((line) => {
+		const code = line.startsWith(OP_MARK) ? parseOpCode(line) : JOIN.NONE;
+		const afterClose = closed && !code;
+		const lineEnd = afterClose ? JOIN.AFTER_CLOSE : JOIN.NONE;
+		closed = line === SCOPE_CLOSE;
+		if (line.slice(code ? 2 : 0).trim() === "") {
+			carry ||= code;
+			return lineEnd || carry;
+		}
+		const joined = code || carry || lineEnd;
+		carry = JOIN.NONE;
+		return joined;
+	});
 }
 
 /** @param {string} line @returns {Join} */
@@ -439,8 +437,7 @@ function commandWords(
 	segment,
 	{ bare = false, noRedirects = false, place = UNPLACED_SEGMENT } = {},
 ) {
-	const line = segment.split("\n")[0] ?? "";
-	const tokens = [...line.matchAll(IFS_WORD)];
+	const tokens = [...segment.matchAll(IFS_WORD)];
 	const { words, starts, redirs } = stripRedirects(
 		tokens.map((t) => t[0]),
 		tokens.map((t) => t.index),
@@ -538,6 +535,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
+ * @property {Map<number, string[]>} expandingBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -547,10 +545,7 @@ const isWriteRedirect = (kind) =>
 function parseCommand(subject, spans = []) {
 	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
 	const orAt = indexOfFirstOr(masked);
-	const before =
-		orAt >= 0
-			? (flatten(masked.slice(0, orAt), true).match(/\n/g)?.length ?? 0)
-			: -1;
+	const before = orAt >= 0 ? flatten(masked.slice(0, orAt), true).length : -1;
 	/** @type {string[]} */
 	const segments = [];
 	/** @type {Join[]} */
@@ -559,8 +554,11 @@ function parseCommand(subject, spans = []) {
 	const lifted = [];
 	/** @type {Map<number, number>} */
 	const bodyLifted = new Map();
+	/** @type {Map<number, string[]>} */
+	const expandingBodies = new Map();
 	let conditional = -1;
-	liftedRuns(masked, bodies, spans).forEach(({ lifts, bodyLifts, own }, i) => {
+	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
+		const { lifts, bodyLifts, expanding, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
 		segments.push(...run.map((sub) => sub.segment));
@@ -568,6 +566,8 @@ function parseCommand(subject, spans = []) {
 		lifted.push(...run.map((_, n) => n < run.length - 1));
 		if (bodyLifts.length > 0)
 			bodyLifted.set(segments.length - 1, bodyLifts.length);
+		if (expanding.length > 0)
+			expandingBodies.set(segments.length - 1, expanding);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	return {
@@ -580,6 +580,7 @@ function parseCommand(subject, spans = []) {
 		joins,
 		lifted,
 		bodyLifted,
+		expandingBodies,
 	};
 }
 
@@ -608,8 +609,11 @@ function maskSubject(subject, spans) {
 }
 
 /** @param {string} masked */
-const flatSegments = (masked) =>
-	trimEndRun(flatten(masked, true), "\n").split("\n");
+function flatSegments(masked) {
+	const lines = flatten(masked, true);
+	while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+	return lines;
+}
 
 /** @typedef {{ segment: string, join: Join }} JoinedSegment */
 
@@ -630,7 +634,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -642,13 +646,16 @@ function liftedRuns(masked, bodies, spans) {
 	return joinedSegments(masked).map((own) => {
 		const from = next;
 		next += heredocOpeners(own.segment, spans).length;
+		const expanding = bodies
+			.slice(from, next)
+			.filter((body) => body.expands)
+			.map((body) => body.text);
 		return {
 			lifts: liftSubstitutions(own.segment, spans),
-			bodyLifts: bodies
-				.slice(from, next)
-				.flatMap((body) =>
-					body.expands ? liftInner(substitutionsFrom(body.text, 0), spans) : [],
-				),
+			bodyLifts: expanding.flatMap((text) =>
+				liftInner(substitutionsFrom(text, 0), spans),
+			),
+			expanding,
 			own,
 		};
 	});
@@ -812,6 +819,8 @@ function matchAt(typed, text, from, inDouble) {
 	let at = from;
 	for (let i = 0; i < typed.length; i++) {
 		while (text.startsWith("\\\n", at) && !typed.startsWith("\\\n", i)) at += 2;
+		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
+			at = text.indexOf("\n", at);
 		if (
 			inDouble &&
 			text.charAt(at) === "\\" &&
@@ -1308,9 +1317,7 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const lines = flatten(lx.prefix).split("\n");
-	const last = lines.at(-2) ?? "";
-	const { words, wi, ran } = commandWords(last);
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
@@ -1327,8 +1334,7 @@ const isJoinHeld = (lx, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
 	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const lines = flatten(lx.prefix).split("\n");
-	const { words, wi, ran } = commandWords(lines.at(-2) ?? "");
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
@@ -3823,21 +3829,28 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return false;
 	const cw = commandWords(segment, { place });
 	return (
-		cw.ran &&
 		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment) ||
-			!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames))
+		(hasFunsub(parsed, i) ||
+			(cw.ran &&
+				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
 	);
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
-/** @param {Parsed} parsed @param {string} segment */
-const hasFunsub = (parsed, segment) =>
-	FUNSUB_OPEN.test(segment) ||
-	spanIndices([segment], [false], 0).some((idx) =>
-		FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
+/** @param {Parsed} parsed @param {number} i */
+function hasFunsub(parsed, i) {
+	const segment = parsed.segments[i] ?? "";
+	return (
+		FUNSUB_OPEN.test(segment) ||
+		(parsed.expandingBodies.get(i) ?? []).some((text) =>
+			FUNSUB_OPEN.test(text),
+		) ||
+		spanIndices([segment], [false], 0).some((idx) =>
+			FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
+		)
 	);
+}
 
 /** @param {Parsed} parsed @param {number} end */
 const isRunApart = (parsed, end) =>
@@ -3908,10 +3921,13 @@ function isInertCommand(words, spans, topNames) {
 	return (
 		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
 		(head === undefined ||
+			INERT_BUILTINS.has(head) ||
 			movesCwd(texts) ||
 			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
+
+const INERT_BUILTINS = new Set([":", "true", "false"]);
 
 /** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
 function knownTexts(words, spans) {
