@@ -116,7 +116,10 @@ function escapeShield(chars) {
 		});
 		const standInRe = new RegExp(`[${standIns.join("")}]`, "g");
 		/** @param {string} c */
-		const standIn = (c) => standIns[chars.indexOf(c)] ?? c;
+		const standIn = (c) => {
+			const at = chars.indexOf(c);
+			return at < 0 ? c : entryAt(standIns, at, "stand-in");
+		};
 		return {
 			text: swapPairs(text, standIn),
 			/** @param {string} held @param {number[]} at */
@@ -298,7 +301,7 @@ const CHAIN_HELD = [JOIN.AND, JOIN.PIPE, JOIN.OPEN, JOIN.AFTER_CLOSE];
 
 /** @param {Join[]} joins @param {number} segIdx */
 const isChainEnd = (joins, segIdx) =>
-	!CHAIN_HELD.includes(joins[segIdx] ?? JOIN.NONE);
+	!CHAIN_HELD.includes(entryAt(joins, segIdx, "join"));
 
 /**
  * @typedef {object} CommandWords
@@ -1628,7 +1631,7 @@ function isMessageOpen(lx) {
 	const { before, wordSoFar, inArray } = splitAtOpenWord(lx.prefix);
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const flag = words.at(-1);
+	const flag = entryAt(words, words.length - 1, "command word");
 	const opensOwnFlag = wordSoFar.startsWith("-");
 	const headFlags = inArray
 		? undefined
@@ -1637,10 +1640,7 @@ function isMessageOpen(lx) {
 		(p) =>
 			p !== undefined &&
 			(p.attached.test(wordSoFar) ||
-				(!opensOwnFlag &&
-					p.value.test(wordSoFar) &&
-					flag !== undefined &&
-					p.flag.test(flag))),
+				(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag))),
 	);
 }
 
@@ -2532,8 +2532,7 @@ const countHarvested = (scope, name) =>
  * @param {number} segIdx
  */
 function harvestExport(scope, parsed, own, segIdx) {
-	const [head, ...rest] = own;
-	if (head === undefined) return;
+	const { head, rest } = splitHead(own, "harvestExport");
 	const kind = exportKind(head, rest);
 	if (kind === null) return;
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
@@ -2580,8 +2579,10 @@ function leadingScopes(walk, leading, segIdx) {
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function moveCwd(walk, words, segIdx) {
-	const [head, arg] = words;
-	if (head === undefined) throw new Error("moveCwd: no command word");
+	const {
+		head,
+		rest: [arg],
+	} = splitHead(words, "moveCwd");
 	if (
 		losesCwd(words) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, head) ||
@@ -3072,8 +3073,10 @@ const settleLost = (lost, names, sure) =>
 function stepScript(state, cw, where) {
 	const { spans } = where;
 	const own = cw.words.slice(cw.wi);
-	const [head, ...rest] = own.map((w) => literal(w, spans).text);
-	if (head === undefined) throw new Error("stepScript: no command word");
+	const { head, rest } = splitHead(
+		own.map((w) => literal(w, spans).text),
+		"stepScript",
+	);
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
@@ -3520,7 +3523,7 @@ function callEndingAt(parsed, possibleRuns, segIdx, bodyMoves) {
 	const chain = chainAt(parsed, segIdx);
 	return chain.end === segIdx &&
 		bodyMoves.length > 0 &&
-		chain.members.some((m) => possibleRuns[m])
+		chain.members.some((m) => entryAt(possibleRuns, m, "possible-run mark"))
 		? chain
 		: null;
 }
@@ -3795,6 +3798,8 @@ const OPERATORS = ["&&", "||", "|&", ";;", "|", "&", ";", "\n", ")", "`"];
 
 const LIST_OPERATORS = ["&&", "||", "|&", "|"];
 
+const LEADING_BLANKS = /^(?:\\\n|[ \t])*/;
+
 /**
  * @param {string} text
  * @param {{ to: number } | null | undefined} place
@@ -3802,8 +3807,9 @@ const LIST_OPERATORS = ["&&", "||", "|&", "|"];
  */
 function operatorAfter(text, place) {
 	if (!place) return null;
-	const from =
-		place.to + (/^(?:\\\n|[ \t])*/.exec(text.slice(place.to))?.[0].length ?? 0);
+	const blanks = LEADING_BLANKS.exec(text.slice(place.to));
+	if (blanks === null) throw new Error("LEADING_BLANKS failed to match");
+	const from = place.to + blanks[0].length;
 	const op = OPERATORS.find((o) => text.startsWith(o, from)) ?? "";
 	return op === ""
 		? { op, from: place.to, to: place.to }
@@ -3923,7 +3929,7 @@ function enclosingOpens(parsed, segIdx) {
 	const opens = [];
 	let depth = 0;
 	for (let i = segIdx - 1; i >= 0; i--) {
-		if (caseWords[i]) continue;
+		if (entryAt(caseWords, i, "case-word mark")) continue;
 		if (segments[i] === SCOPE_CLOSE) depth++;
 		else if (segments[i] !== SCOPE_OPEN) continue;
 		else if (depth > 0) depth--;
@@ -4051,7 +4057,7 @@ const isFunctionName = ({ segments }, segIdx) => {
 const buildSegmentPlace = (parsed, segIdx) => ({
 	spans: parsed.spans,
 	subshellNext: isSubshellNext(parsed, segIdx),
-	caseWord: caseWordMarks(parsed)[segIdx] === true,
+	caseWord: entryAt(caseWordMarks(parsed), segIdx, "case-word mark"),
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
@@ -4112,11 +4118,15 @@ function caseWordReadings(parsed) {
 
 /** @param {SegmentList} parsed @param {number} at */
 const isMaybeCaseWord = (parsed, at) =>
-	caseWordReadings(parsed).some((marks) => marks[at] === true);
+	caseWordReadings(parsed).some((marks) =>
+		entryAt(marks, at, "case-word mark"),
+	);
 
 /** @param {boolean[]} offMarks @param {boolean[]} onMarks */
 function markedInBoth(offMarks, onMarks) {
-	return offMarks.map((caseWord, i) => caseWord && onMarks[i] === true);
+	return offMarks.map(
+		(caseWord, i) => caseWord && entryAt(onMarks, i, "case-word mark"),
+	);
 }
 
 /** @param {SegmentList} parsed @param {boolean} extglobOn */
@@ -4365,6 +4375,17 @@ function entryAt(list, at, what) {
 	const entry = list[at];
 	if (entry === undefined) throw new Error(`no ${what} at ${at}`);
 	return entry;
+}
+
+/**
+ * @template T
+ * @param {readonly T[]} words @param {string} who
+ * @returns {{ head: T, rest: T[] }}
+ */
+function splitHead(words, who) {
+	const [head, ...rest] = words;
+	if (head === undefined) throw new Error(`${who}: no command word`);
+	return { head, rest };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -4625,14 +4646,16 @@ function possibleRunsOf(parsed, defs, inBody) {
 		const run =
 			reach === "call" || reach === "arms" || (armed && reach === "plain");
 		armed ||= reach === "arms";
-		if (run && !inBody[i]) names = allNames;
+		if (run && !entryAt(inBody, i, "body mark")) names = allNames;
 		return run;
 	});
 }
 
 /** @param {boolean[]} possibleRuns @param {boolean[]} inBody */
 function firstPossibleRun(possibleRuns, inBody) {
-	const at = possibleRuns.findIndex((run, i) => run && !inBody[i]);
+	const at = possibleRuns.findIndex(
+		(run, i) => run && !entryAt(inBody, i, "body mark"),
+	);
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
@@ -4709,7 +4732,10 @@ function isInSubshell(parsed, owner, at) {
 	const caseWords = caseWordMarks(parsed);
 	return segments.some((segment, i) => {
 		if (i <= owner.at || i >= at || segment !== SCOPE_OPEN) return false;
-		if (caseWords[i] || !COMMAND_START.test(textBefore(segments, i).trimEnd()))
+		if (
+			entryAt(caseWords, i, "case-word mark") ||
+			!COMMAND_START.test(textBefore(segments, i).trimEnd())
+		)
 			return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
@@ -4727,7 +4753,8 @@ function isShadowed(functions, parsed, segIdx, head) {
 		shellDefinitions(parsed);
 	return (
 		functions.has(head) ||
-		((inBody[segIdx] === true || inLoopOrApartCompound[segIdx] === true) &&
+		((entryAt(inBody, segIdx, "body mark") ||
+			entryAt(inLoopOrApartCompound, segIdx, "loop or apart mark")) &&
 			bodyVisibleNames.has(head))
 	);
 }
@@ -4743,7 +4770,8 @@ function withDefinitions(functions, parsed, segIdx) {
 	const own = defs.shellLevelDefs.get(segIdx);
 	const defined = own ? new Set([...functions, own]) : functions;
 	const reached =
-		segIdx >= defs.firstPossibleRun && !defs.inBody[segIdx]
+		segIdx >= defs.firstPossibleRun &&
+		!entryAt(defs.inBody, segIdx, "body mark")
 			? withBodyDefinitions(defs.bodyDefs, defined)
 			: defined;
 	return reached.size > functions.size ? reached : functions;
@@ -5157,7 +5185,7 @@ function commandStarts(parsed, extglobOn) {
 	const brackets = [];
 	let afterBracket = false;
 	return segments.map((segment, i) => {
-		if (caseWords[i]) {
+		if (entryAt(caseWords, i, "case-word mark")) {
 			afterBracket = false;
 			return false;
 		}
@@ -5211,13 +5239,18 @@ function pairCompounds(parsed, starts) {
 	/** @type {BodyAwaited[]} */
 	const awaitedByDepth = ["none"];
 	for (const [i, segment] of parsed.segments.entries()) {
-		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
+		if (!entryAt(caseWords, i, "case-word mark"))
+			stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
 		const { closes, opens, loopBraces, bodies, coprocs, bracedFirst, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (bracedFirst) markAwaited(awaitedByDepth.at(-1), { loopBraces, bodies });
+		if (bracedFirst)
+			markAwaited(
+				entryAt(awaitedByDepth, awaitedByDepth.length - 1, "awaited depth"),
+				{ loopBraces, bodies },
+			);
 		openCompounds(open, i, opens, { loopBraces, bodies, coprocs });
 		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
@@ -5225,7 +5258,7 @@ function pairCompounds(parsed, starts) {
 }
 
 /**
- * @param {BodyAwaited | undefined} awaited
+ * @param {BodyAwaited} awaited
  * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
  */
 function markAwaited(awaited, { loopBraces, bodies }) {
@@ -5389,7 +5422,7 @@ function closingBracket(parsed, openIdx) {
 	const caseWords = caseWordMarks(parsed);
 	let depth = 1;
 	for (let i = openIdx + 1; i < segments.length; i++) {
-		if (caseWords[i]) continue;
+		if (entryAt(caseWords, i, "case-word mark")) continue;
 		if (segments[i] === SCOPE_OPEN) depth++;
 		else if (segments[i] === SCOPE_CLOSE && --depth === 0) return i;
 	}
@@ -5778,8 +5811,7 @@ function exportKind(head, rest) {
 
 /** @param {Walk} walk @param {string[]} own @param {number} segIdx */
 function trackExport(walk, own, segIdx) {
-	const [head, ...rest] = own;
-	if (head === undefined) return false;
+	const { head, rest } = splitHead(own, "trackExport");
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
 	const sure = isSureAssignment({ parsed: walk.parsed, segIdx });
