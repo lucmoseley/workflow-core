@@ -1470,7 +1470,7 @@ function commandVerdicts(lx, spans) {
 			held = isJoinHeld(lx, spans);
 			inAnsiCScript = lx.inAnsiCQuote() && isShellScriptOpen(lx, spans);
 		}
-		const part = framedPart(lx, line, spans);
+		const part = framedPart(lx, line);
 		const read = inAnsiCScript ? decodeAnsiC(part) : part;
 		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
@@ -1479,15 +1479,12 @@ function commandVerdicts(lx, spans) {
 	};
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string} line @param {string[]} spans */
-const framedPart = (lx, line, spans) =>
-	withScratchSpans(spans, () => {
-		if (!lx.frames) return line;
-		const probe = new Lexer(spans);
-		probe.load(lx.save());
-		const end = probe.lexFrameEnd(line, 0);
-		return end < 0 ? line : line.slice(0, end);
-	});
+/** @param {InstanceType<typeof Lexer>} lx @param {string} line */
+const framedPart = (lx, line) => {
+	if (!lx.frames) return line;
+	const end = lx.clone().lexFrameEnd(line, 0);
+	return end < 0 ? line : line.slice(0, end);
+};
 
 /** @param {string} segment */
 function guardedWords(segment) {
@@ -1663,7 +1660,7 @@ function isScriptOpen(lx, spans) {
 /** @type {MaskedLine} */
 const HELD = Object.freeze({ texts: [], slots: [] });
 
-const AFTER_SCRIPT_WORD = /^[ \t]*[^ \t;&|)#]/;
+const WORD_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function buildFallbackSplitter(lx, spans) {
@@ -1732,7 +1729,7 @@ function buildFallbackSplitter(lx, spans) {
 		open.body.push(`${inQuote}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
-		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
+		const asNoopArgs = WORD_GOES_ON.test(rest) ? ";:" : "";
 		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
 		return {
 			texts: [...shown.texts, ...after.texts],
@@ -1792,11 +1789,12 @@ function splitAtClose(quotes, line) {
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
-	const endsWord = /^[ \t]*(?:[;&|()]|$)/.test(rest);
 	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: endsWord ? rest : `${opener}${UNRESOLVED_WORD}${rest}`,
+		after: WORD_GOES_ON.test(rest)
+			? `${opener}${UNRESOLVED_WORD}${rest}`
+			: rest,
 	};
 }
 
@@ -1825,7 +1823,7 @@ function lastCommandText(prefix) {
 function stepCommandStart(held, i, nests, start) {
 	const c = held.charAt(i);
 	if (c === "(" || (c === "`" && !nests.at(-1)?.tick)) {
-		const bare = c === "(" && !/[$<>=@?*+!]/.test(held.charAt(i - 1));
+		const bare = c === "(" && !GROUP_WORD_SIGIL.test(held.charAt(i - 1));
 		nests.push({ tick: c === "`", bare, start });
 		return i + 1;
 	}
@@ -4061,6 +4059,8 @@ const caseWordMemo = new WeakMap();
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
 const EXTGLOB_SIGIL_CLASS = "[@!?*+]";
+
+const GROUP_WORD_SIGIL = new RegExp(`[$<>=]|${EXTGLOB_SIGIL_CLASS}`);
 
 const EXTGLOB_SIGIL = new RegExp(`${EXTGLOB_SIGIL_CLASS}$`);
 
