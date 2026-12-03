@@ -721,11 +721,8 @@ describe("walkCommands", () => {
 	);
 
 	it("reads a `((` hard against a word outside a coprocess as nested parentheses (#6344)", () => {
-		expect(walkMap("f((1))", (c) => c.words.join(" "))).toEqual(["f", "1"]);
-		expect(walkMap("xcoproc N((1))", (c) => c.words.join(" "))).toEqual([
-			"xcoproc N",
-			"1",
-		]);
+		expect(walkedRuns("f((1))")).toEqual(["f", "1"]);
+		expect(walkedRuns("xcoproc N((1))")).toEqual(["xcoproc N", "1"]);
 	});
 
 	it.each([
@@ -771,9 +768,7 @@ describe("walkCommands", () => {
 	);
 
 	it("reads an unnamed coprocess's first word as its command (#6341)", () => {
-		expect(walkMap("coproc git push", (c) => c.words.join(" "))).toEqual([
-			"git push",
-		]);
+		expect(walkedRuns("coproc git push")).toEqual(["git push"]);
 	});
 
 	it("runs nothing for an exec with no command", () => {
@@ -879,9 +874,8 @@ describe("walkCommands", () => {
 
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
-			walkMap(
+			walkedRuns(
 				"git commit -m \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
-				(c) => c.words.join(" "),
 			),
 		).toContain("git push");
 	});
@@ -997,9 +991,10 @@ describe("walkCommands", () => {
 	});
 
 	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
-		expect(
-			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
-		).toEqual(["cat", "git push"]);
+		expect(walkedRuns("cat <<''\ngit tag v1\n\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
 	});
 
 	it("reads a here-string as no heredoc opener (#6457)", () => {
@@ -1380,10 +1375,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"pushd() { :; }; pushd /tmp",
 		"popd() { :; }; popd",
 		"echo | cd() { :; }; cd /tmp",
+		"function cd { function b { :; }; }; cd /tmp",
+		"function cd { b() { :; }; }; cd /tmp",
 	])(
-		"makes the directory unknown after a cd a function shadows, %s (#6434)",
+		"makes the directory unknown after a cd a function shadows, %s (#6434, #6463)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
+		const command =
+			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
+		expect(cwds(command).at(-1)).toBe("gh=");
+	});
+
+	it.each([
+		["function f { function cd { :; }; }; f; cd /tmp; gh x", "gh="],
+		["function f { cd() { :; }; }; f; cd /tmp; gh x", "gh="],
+		["function f { function cd { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+		["function f { cd() { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+	])(
+		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
 		},
 	);
 
