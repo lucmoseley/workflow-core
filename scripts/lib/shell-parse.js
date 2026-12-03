@@ -244,7 +244,8 @@ function flatten(text, mark = false, ops = false) {
 			return inBackticks ? "$(" : ")";
 		})
 		.replace(/&&/g, join(JOIN.AND))
-		.replace(/\|\|/g, join(JOIN.OR));
+		.replace(/\|\|/g, join(JOIN.OR))
+		.replace(/\|&/g, join(JOIN.PIPE));
 	const flat = holdRedirectOps(joined)
 		.replace(/[()]/g, (b) =>
 			mark
@@ -253,7 +254,7 @@ function flatten(text, mark = false, ops = false) {
 		)
 		.replace(/;;&?|;&/g, join(JOIN.ARM_END))
 		.replace(/;/g, join(JOIN.SEMI))
-		.replace(/\|&?/g, join(JOIN.PIPE))
+		.replace(/\|/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
 	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
