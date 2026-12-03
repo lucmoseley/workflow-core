@@ -2649,13 +2649,11 @@ function stepScript(state, cw, where) {
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
-	if (movesCwd([head, ...rest]))
-		return hasDefinitionAt(where.parsed, where.segIdx)
-			? state
-			: cdInScript(state, own, where);
+	const words = [head, ...rest];
+	if (movesCwd(words)) return cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return state;
-	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const named = words.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
 		: withCdMaybeRedefined(
@@ -5062,7 +5060,6 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (hasDefinitionAt(walk.parsed, segIdx)) return true;
 	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
