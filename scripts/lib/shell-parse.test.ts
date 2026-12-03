@@ -2189,7 +2189,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 				`n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /usr; gh x`,
 			),
 		).toEqual(["", "/start"]);
-		expect(last("coproc true || cd /usr; gh x")).toEqual(["/usr", "/start"]);
+		expect(last("coproc true || cd /usr; gh x")).toEqual(["/start"]);
 	});
 
 	it("is sure of a cd for what a && chains off it, not after", () => {
@@ -2337,6 +2337,45 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("{ coproc true; cd /usr; }; gh x")).toEqual(["/usr"]);
 		expect(last("coproc { true; }; cd /usr; gh x")).toEqual(["/usr"]);
 	});
+
+	it("reads a coprocess's status as 0 for the cd chained after it (#6569)", () => {
+		expect(last("coproc true && cd /usr; gh x")).toEqual(["/usr"]);
+		expect(last("coproc { false; } && cd /usr; gh x")).toEqual(["/usr"]);
+		expect(last("coproc cd /a || cd /b; gh x")).toEqual(["/start"]);
+		expect(last("coproc N { cd /a; } || cd /b; gh x")).toEqual(["/start"]);
+		expect(last("coproc true && cd /missing || cd /usr; gh x")).toEqual([
+			"/usr",
+			"/missing",
+		]);
+	});
+
+	it.each([
+		["false && coproc true && cd /usr; gh x", ["/usr", "/start"]],
+		["false && coproc true || cd /usr; gh x", ["/usr", "/start"]],
+		["! coproc true && cd /usr; gh x", ["/usr", "/start"]],
+		["coproc true | false && cd /usr; gh x", ["/usr", "/start"]],
+		["! false | coproc { true; } && cd /usr; gh x", ["/usr", "/start"]],
+		["! true | coproc { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["time ! coproc false && cd /usr; gh x", ["/usr", "/start"]],
+		["time ! coproc true || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x { true; } && cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc $N { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
+		[
+			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["", "/start"],
+		],
+		[
+			"BASH_ALIASES[coproc]=false\ncoproc true && cd /usr; gh x",
+			["", "/start"],
+		],
+	])(
+		"keeps doubt where a coprocess's status is not the list's: %s (#6569)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
 
 	it("runs a cd after || only where the cd before it failed (#5010)", () => {
 		expect(last("cd /missing || cd /usr; gh x")).toEqual(["/usr", "/missing"]);
@@ -3122,6 +3161,15 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
+	});
+
+	it("reads a coprocess's status as 0 for the cd chained after it in a -c script (#6569)", () => {
+		expect(
+			runDirs("flock /l -c 'coproc true && cd /usr; gh x'")?.at(-1),
+		).toEqual(["/usr"]);
+		expect(
+			runDirs("flock /l -c 'coproc cd /a || cd /b; gh x'")?.at(-1),
+		).toEqual(["/start"]);
 	});
 
 	it.each([
@@ -6306,6 +6354,39 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			[WORKTREE, SHARED],
 			[WORKTREE, SHARED],
 		]);
+	});
+
+	it("reads a coprocess's status as 0 for the export chained after it (#6569)", () => {
+		expect(
+			judgedBareAndInC(
+				`coproc true && export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual(
+			judgedBareAndInC(`export GIT_DIR=${WORKTREE}/.git; git checkout x`),
+		);
+		expect(
+			judgedBareAndInC(
+				`coproc true || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+		expect(
+			judgedBareAndInC(
+				`alias coproc=false\ncoproc true || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual(
+			judgedBareAndInC(
+				`alias coproc=false\nfalse || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		);
+		expect(
+			judgedBareAndInC(
+				`alias coproc=false\ncoproc true && export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual(
+			judgedBareAndInC(
+				`alias coproc=false\nfalse && export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		);
 	});
 
 	it("reads a variable a compound in this shell sets into a later git (#6461)", () => {
