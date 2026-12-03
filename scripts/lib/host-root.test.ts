@@ -128,6 +128,81 @@ describe("the host seam", () => {
 		).toBe("a\n");
 	});
 
+	describe("the cost of a session sitting in its own host, paid on every arbiter call (#6515)", () => {
+		const costFrom = (
+			tree: string,
+			extra: Record<string, string> = {},
+			args = "",
+		) => {
+			const probe = path.join(dir, "probe.js");
+			fs.writeFileSync(
+				probe,
+				`process.stdout.write(require(${JSON.stringify(SEAM)}).worktreeRoot(${args}))`,
+			);
+			const env = Object.fromEntries(
+				Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+			);
+			return callCost(probe, [], {
+				cwd: tree,
+				env: { ...env, CLAUDE_PROJECT_DIR: tree, ...extra },
+			});
+		};
+
+		it("answers the host from its own .git directory, starting no git", () => {
+			const r = costFrom(at.shared);
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual([]);
+		});
+
+		it("answers a declared linked worktree from its .git file, starting no git", () => {
+			const r = costFrom(
+				at.wt,
+				{},
+				`undefined, { host: ${JSON.stringify(at.wt)} }`,
+			);
+			expect(r.stdout).toBe(at.wt);
+			expect(r.children).toEqual([]);
+		});
+
+		it.each([
+			["GIT_DIR", () => path.join(at.shared, ".git")],
+			["GIT_CONFIG_COUNT", () => "0"],
+		])(
+			"asks git where %s is set, since it can move the tree",
+			(name, value) => {
+				const r = costFrom(at.shared, { [name]: value() });
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual(["git rev-parse"]);
+			},
+		);
+
+		it("asks git where the host's config sets core.worktree", () => {
+			spawnSync("git", ["-C", at.shared, "config", "core.worktree", at.shared]);
+			const r = costFrom(at.shared);
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual(["git rev-parse"]);
+		});
+
+		it("asks git where the host's .git has a HEAD git rejects, so git walks on to the enclosing one", () => {
+			const dotGit = path.join(at.shared, "sub", ".git");
+			for (const entry of ["objects", "refs"])
+				fs.mkdirSync(path.join(dotGit, entry), { recursive: true });
+			fs.writeFileSync(path.join(dotGit, "HEAD"), "not a ref\n");
+			fs.writeFileSync(path.join(dotGit, "config"), "");
+			const r = costFrom(path.join(at.shared, "sub"));
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toContain("git rev-parse");
+		});
+
+		it("asks git where the host's .git holds no repository, so git walks on to the enclosing one", () => {
+			const sub = path.join(at.shared, "sub");
+			fs.mkdirSync(path.join(sub, ".git"), { recursive: true });
+			const r = costFrom(sub);
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toContain("git rev-parse");
+		});
+	});
+
 	describe("hostRoot, one store for a worktree session's hooks and Bash (#4493)", () => {
 		const readFromHost = (cwd: string, projectDir: string | undefined) =>
 			readThrough(

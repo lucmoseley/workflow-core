@@ -2371,7 +2371,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					scope,
 					isDir: ports.isDir,
-					stdin: () => segmentStdin(walk, redirs, segIdx),
+					stdin: () => segmentStdin(walk, redirects(), segIdx),
 				}),
 				redirects,
 				writeTargets: (w = own, cwd = cwdOf(walk)) =>
@@ -2392,16 +2392,12 @@ function walkCommands(parsed, fn, ports) {
 }
 
 /**
- * #6528
  * @param {Walk} walk
- * @param {RedirectEntry[]} redirs
+ * @param {Redirect[]} redirects
  * @param {number} segIdx
  * @returns {string | null}
  */
-function segmentStdin(walk, redirs, segIdx) {
-	const redirects = parseRedirects(redirs, walk.scope, (w) =>
-		absolutePath(walk, w),
-	);
+function segmentStdin(walk, redirects, segIdx) {
 	const { spans } = walk.scope;
 	const fed = redirects.findLast((r) => r.fd === "0");
 	if (fed?.kind === "here-string") return literal(fed.target, spans).text;
@@ -3095,7 +3091,11 @@ function parseGitSegment(
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
-	const stdin = segmentStdin(walk, redirs, segIdx);
+	const stdin = segmentStdin(
+		walk,
+		parseRedirects(redirs, walk.scope, (w) => absolutePath(walk, w)),
+		segIdx,
+	);
 	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
 	const runs = how.unwrapped
 		? unwrapped
@@ -6053,8 +6053,7 @@ function unwrapArgv(argv) {
  * @returns {Unwrapped}
  */
 function stripRun(run, { spans, judged, pending, stdin }) {
-	const st = buildStrip(run, judged, pending);
-	st.stdin = stdin;
+	const st = buildStrip(run, judged, pending, stdin);
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -6137,9 +6136,10 @@ const buildBareRun = (words) => ({
  * @param {Unwrapped} run
  * @param {string[]} judged
  * @param {Unwrapped[]} pending
+ * @param {string | null} [stdin]
  * @returns {Strip}
  */
-const buildStrip = (run, judged, pending) => ({
+const buildStrip = (run, judged, pending, stdin = null) => ({
 	ws: [...run.words],
 	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
 	judged,
@@ -6156,7 +6156,7 @@ const buildStrip = (run, judged, pending) => ({
 	watched: run.watched,
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
-	stdin: null,
+	stdin,
 	pending,
 });
 

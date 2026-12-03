@@ -649,7 +649,6 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/write-fd.js",
 		]);
 		expect(r.children).toEqual([
-			"git rev-parse",
 			"git ls-files",
 			"git hash-object",
 			"git rev-parse",
@@ -830,6 +829,6 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/write-fd.js",
 			"lib/write-scan.js",
 		]);
-		expect(r.children).toEqual(["git rev-parse", "git rev-parse"]);
+		expect(r.children).toEqual(["git rev-parse"]);
 	});
 });
