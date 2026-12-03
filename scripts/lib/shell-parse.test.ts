@@ -2180,7 +2180,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
-	it("is settled by a chain ending outside a compound under either extglob reading (#6513)", () => {
+	it("is settled, with the directory also unknown, by a chain only one extglob reading ends outside a compound (#6513)", () => {
 		expect(last("cd /missing && f@() { true; f@() } && gh x")).toEqual([
 			"",
 			"/missing",
@@ -2199,6 +2199,12 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/missing",
 			"/start",
 		]);
+	});
+
+	it("doubts a cd as deep as the extglob reading puts it where the other reading cannot parse (#6513)", () => {
+		expect(
+			last("{ g() { f@() { :; }\ncd /missing && { true; }; gh x\n}"),
+		).toEqual(["/missing", "/start"]);
 	});
 
 	it.each([
@@ -3009,13 +3015,25 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["/usr", "/missing"]);
 	});
 
-	it("settles a -c string's chain at a ; only the extglob reading leaves outside a function body (#6513)", () => {
-		expect(
-			runDirs("flock /l -c 'cd /missing && f@() { true; f@() } && gh x'")?.at(
-				-1,
-			),
-		).toEqual(["/missing", "/start"]);
-	});
+	it.each([
+		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
+		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
+	])(
+		"settles a -c string's chain only at a ; some extglob reading leaves outside every compound, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", ["", "/x", "/start"]],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", ["/start"]],
+	])(
+		"makes a -c string's directory unknown past a function body only where an extglob-named group moves its end, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
