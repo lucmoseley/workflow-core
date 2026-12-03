@@ -721,11 +721,8 @@ describe("walkCommands", () => {
 	);
 
 	it("reads a `((` hard against a word outside a coprocess as nested parentheses (#6344)", () => {
-		expect(walkMap("f((1))", (c) => c.words.join(" "))).toEqual(["f", "1"]);
-		expect(walkMap("xcoproc N((1))", (c) => c.words.join(" "))).toEqual([
-			"xcoproc N",
-			"1",
-		]);
+		expect(walkedRuns("f((1))")).toEqual(["f", "1"]);
+		expect(walkedRuns("xcoproc N((1))")).toEqual(["xcoproc N", "1"]);
 	});
 
 	it.each([
@@ -771,9 +768,7 @@ describe("walkCommands", () => {
 	);
 
 	it("reads an unnamed coprocess's first word as its command (#6341)", () => {
-		expect(walkMap("coproc git push", (c) => c.words.join(" "))).toEqual([
-			"git push",
-		]);
+		expect(walkedRuns("coproc git push")).toEqual(["git push"]);
 	});
 
 	it("runs nothing for an exec with no command", () => {
@@ -879,9 +874,8 @@ describe("walkCommands", () => {
 
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
-			walkMap(
+			walkedRuns(
 				"git commit -m \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
-				(c) => c.words.join(" "),
 			),
 		).toContain("git push");
 	});
@@ -997,9 +991,10 @@ describe("walkCommands", () => {
 	});
 
 	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
-		expect(
-			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
-		).toEqual(["cat", "git push"]);
+		expect(walkedRuns("cat <<''\ngit tag v1\n\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
 	});
 
 	it("reads a here-string as no heredoc opener (#6457)", () => {
