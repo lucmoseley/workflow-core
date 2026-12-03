@@ -3807,16 +3807,39 @@ const isAfterSureCoproc = (parsed, segIdx, functions) =>
 	);
 
 /** @param {Parsed} parsed @param {number} prev @param {boolean} extglobOn */
-function isAfterSureCoprocUnder(parsed, prev, extglobOn) {
+const isAfterSureCoprocUnder = (parsed, prev, extglobOn) =>
+	sureCoprocEnds(parsed, extglobOn).has(prev);
+
+/** @type {WeakMap<Parsed, Map<boolean, ReadonlySet<number>>>} */
+const sureCoprocEndsMemo = new WeakMap();
+
+/**
+ * @param {Parsed} parsed @param {boolean} extglobOn
+ * @returns {ReadonlySet<number>}
+ */
+function sureCoprocEnds(parsed, extglobOn) {
+	let byReading = sureCoprocEndsMemo.get(parsed);
+	if (!byReading) {
+		byReading = new Map();
+		sureCoprocEndsMemo.set(parsed, byReading);
+	}
+	const known = byReading.get(extglobOn);
+	if (known) return known;
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
 	const starts = commandStarts(parsed, extglobOn);
-	return coprocesses(parsed, compounds, starts).some(
-		({ from, end }) =>
-			end === prev &&
-			(from === end || compounds.some(([f, t]) => f === from && t === end)) &&
-			!isInList(parsed.joins[from]) &&
-			isBareCoproc(parsed.segments, from),
+	const ends = new Set(
+		coprocesses(parsed, compounds, starts)
+			.filter(
+				({ from, end }) =>
+					(from === end ||
+						compounds.some(([f, t]) => f === from && t === end)) &&
+					!isInList(parsed.joins[from]) &&
+					isBareCoproc(parsed.segments, from),
+			)
+			.map(({ end }) => end),
 	);
+	byReading.set(extglobOn, ends);
+	return ends;
 }
 
 /**
