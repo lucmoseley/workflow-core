@@ -2775,6 +2775,7 @@ function definedNames(parsed) {
  * @typedef {object} ShellDefinitions
  * @property {Map<number, string>} shellLevelDefs
  * @property {Map<string, string[]>} bodyDefs
+ * @property {Map<string, Set<Callee>>} bodyCalls
  * @property {Set<string>} liveNames
  * @property {boolean[]} inBody
  * @property {boolean} lastpipe
@@ -2782,6 +2783,8 @@ function definedNames(parsed) {
  */
 
 /** @typedef {{ name: string, at: number, end: number }} Definition */
+
+/** @typedef {string | typeof ANY_FUNCTION} Callee */
 
 /** @type {WeakMap<Parsed, ShellDefinitions>} */
 const shellDefinitionsMemo = new WeakMap();
@@ -2800,6 +2803,8 @@ const FUNCTION_RUNNERS = new Set([
 
 const HIDDEN_RUNNER = /\b(?:trap|alias|expand_aliases|extglob)\b/;
 
+const ANY_FUNCTION = Symbol("any function");
+
 /** @param {Parsed} parsed @returns {ShellDefinitions} */
 function shellDefinitions(parsed) {
 	const known = shellDefinitionsMemo.get(parsed);
@@ -2811,21 +2816,23 @@ function shellDefinitions(parsed) {
 	);
 	/** @type {Definition[]} */
 	const defs = definedNames(parsed).flatMap((name, at) =>
-		name ? [{ name, at, end: commandEnd(parsed, at) }] : [],
+		name ? [{ name, at, end: definitionEnd(parsed, at) }] : [],
+	);
+	const owners = segments.map((_, i) =>
+		defs.findLast(({ at, end }) => at < i && i <= end),
 	);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
 		bodyDefs: new Map(),
+		bodyCalls: new Map(),
 		liveNames: new Set(),
-		inBody: segments.map((_, i) =>
-			defs.some(({ at, end }) => at < i && i <= end),
-		),
+		inBody: owners.map((owner) => owner !== undefined),
 		lastpipe,
 		runsAnywhere,
 	};
 	defs.forEach((def, k) => {
-		if (isRunApart(parsed, def.at, def.end, lastpipe)) return;
+		if (isRunApartOrEnclosed(parsed, def.at, def.end, lastpipe)) return;
 		out.liveNames.add(def.name);
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
@@ -2834,8 +2841,58 @@ function shellDefinitions(parsed) {
 			out.bodyDefs.set(owner.name, [...names, def.name]);
 		}
 	});
+	segments.forEach((segment, i) => {
+		const opened = defs.find(({ at }) => at === i && opensOwnBody(segment));
+		const owner = opened ?? owners[i];
+		if (!owner || isInSubshell(parsed, owner.at, i)) return;
+		const cw = commandWords(segment, { place: buildSegmentPlace(parsed, i) });
+		const callee = opened
+			? headCallee(parsed, i, cw, lastpipe)
+			: calledName(parsed, i, cw, lastpipe);
+		if (callee === undefined) return;
+		const calls = out.bodyCalls.get(owner.name) ?? new Set();
+		out.bodyCalls.set(owner.name, calls.add(callee));
+	});
 	shellDefinitionsMemo.set(parsed, out);
 	return out;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @param {CommandWords} cw
+ * @param {boolean} lastpipe
+ * @returns {Callee | undefined}
+ */
+function calledName(parsed, segIdx, cw, lastpipe) {
+	if (definedNames(parsed)[segIdx]) return;
+	return headCallee(parsed, segIdx, cw, lastpipe);
+}
+
+/** @param {string} segment */
+function opensOwnBody(segment) {
+	const { definedName, keywordStripped, words } = commandHead(
+		segment.trim().split(/\s+/),
+		UNPLACED_SEGMENT,
+	);
+	return definedName !== "" && !keywordStripped && words.length > 0;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ * @param {CommandWords} cw
+ * @param {boolean} lastpipe
+ * @returns {Callee | undefined}
+ */
+function headCallee(parsed, segIdx, cw, lastpipe) {
+	const head = cw.words[cw.wi];
+	if (!cw.ran || head === undefined) return;
+	if (isRunApartOrEnclosed(parsed, segIdx, segIdx, lastpipe)) return;
+	const { text, known } = literal(head, parsed.spans);
+	return !known || isGlobPattern(head) || FUNCTION_RUNNERS.has(text)
+		? ANY_FUNCTION
+		: text;
 }
 
 /**
@@ -2852,6 +2909,21 @@ function isRunApart(parsed, from, to, lastpipe) {
 		after === JOIN.BACKGROUND
 	);
 }
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} from
+ * @param {number} to
+ * @param {boolean} lastpipe
+ */
+const isRunApartOrEnclosed = (parsed, from, to, lastpipe) =>
+	isRunApart(parsed, from, to, lastpipe) ||
+	(compoundSpans(parsed) ?? []).some(
+		([open, close]) =>
+			open <= from &&
+			to <= close &&
+			isRunApart(parsed, open, extendEnd(parsed, close), lastpipe),
+	);
 
 /** @param {Parsed} parsed @param {number} from @param {number} to */
 const isInSubshell = (parsed, from, to) =>
@@ -2885,47 +2957,35 @@ function isShadowed(functions, parsed, segIdx, head) {
  */
 function withDefinitions(functions, parsed, segIdx, cw) {
 	const defs = shellDefinitions(parsed);
+	if (defs.inBody[segIdx]) return functions;
 	const own = defs.shellLevelDefs.get(segIdx);
 	const defined = own ? new Set([...functions, own]) : functions;
-	const reached = isPossibleFunctionRun(functions, parsed, segIdx, cw)
-		? withBodyDefinitions(defs.bodyDefs, defined)
-		: defined;
+	const callee = calledName(parsed, segIdx, cw, defs.lastpipe);
+	if (callee === undefined) return defined;
+	const runs =
+		defs.runsAnywhere || callee === ANY_FUNCTION
+			? [...defined]
+			: [callee].filter((name) => functions.has(name));
+	const reached = withBodyDefinitions(defs, defined, runs);
 	return reached.size > functions.size ? reached : functions;
 }
 
 /**
+ * @param {ShellDefinitions} defs
  * @param {ReadonlySet<string>} functions
- * @param {Parsed} parsed
- * @param {number} segIdx
- * @param {CommandWords} cw
- */
-function isPossibleFunctionRun(functions, parsed, segIdx, cw) {
-	const head = cw.words[cw.wi];
-	if (!cw.ran || head === undefined || definedNames(parsed)[segIdx])
-		return false;
-	const { lastpipe, runsAnywhere } = shellDefinitions(parsed);
-	if (isRunApart(parsed, segIdx, segIdx, lastpipe)) return false;
-	const { text, known } = literal(head, parsed.spans);
-	return (
-		runsAnywhere ||
-		!known ||
-		isGlobPattern(head) ||
-		functions.has(text) ||
-		FUNCTION_RUNNERS.has(text)
-	);
-}
-
-/**
- * @param {Map<string, string[]>} bodyDefs
- * @param {ReadonlySet<string>} functions
+ * @param {string[]} runs
  * @returns {Set<string>}
  */
-function withBodyDefinitions(bodyDefs, functions) {
+function withBodyDefinitions({ bodyDefs, bodyCalls }, functions, runs) {
 	const reached = new Set(functions);
-	for (let size = -1; size !== reached.size; ) {
-		size = reached.size;
-		for (const name of [...reached])
-			for (const inner of bodyDefs.get(name) ?? []) reached.add(inner);
+	const ran = new Set(runs);
+	let runsAny = false;
+	for (const name of ran) {
+		for (const inner of bodyDefs.get(name) ?? []) reached.add(inner);
+		for (const callee of bodyCalls.get(name) ?? [])
+			if (callee === ANY_FUNCTION) runsAny = true;
+			else ran.add(callee);
+		if (runsAny) for (const next of reached) ran.add(next);
 	}
 	return reached;
 }
@@ -3017,8 +3077,28 @@ function chainEndDepth(parsed, segIdx) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function commandEnd(parsed, segIdx) {
-	let end = groupEnd(parsed, segIdx);
+const commandEnd = (parsed, segIdx) =>
+	extendEnd(parsed, groupEnd(parsed, segIdx));
+
+/**
+ * @param {Parsed} parsed
+ * @param {number} at
+ */
+function definitionEnd(parsed, at) {
+	const { segments } = parsed;
+	const parens =
+		segments[at + 1] === SCOPE_OPEN &&
+		isFunctionParens(segments, at + 1, closingBracket(parsed, at + 1));
+	if (parens) return extendEnd(parsed, at);
+	const closes = (compoundSpans(parsed) ?? [])
+		.filter(([from]) => from === at)
+		.map(([, to]) => to);
+	return extendEnd(parsed, closes.length > 0 ? Math.min(...closes) : at);
+}
+
+/** @param {Parsed} parsed @param {number} groupClose */
+function extendEnd(parsed, groupClose) {
+	let end = groupClose;
 	for (
 		let next = stepPast(parsed, end);
 		next !== end;

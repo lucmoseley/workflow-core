@@ -1033,6 +1033,41 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		"if true; then cd() { :; }; fi & cd /tmp",
+		"while false; do cd() { :; }; done | cat; cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
+		"f() { cd() { :; }; }; g() { :; }; g; cd /tmp",
+		"f() { cd() { :; }; }; g() { f & }; g; cd /tmp",
+		"f() { cd() { :; }; }; g() { { f; } & }; g; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; cd /tmp",
+		"f() { cd() { :; }; }; function g { f & }; g; cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"if true; then cd() { :; }; fi && cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; g; cd /tmp",
+		"g() { f; }; f() { cd() { :; }; }; h() { g; }; h; cd /tmp",
+		"f() { cd() { :; }; }; g() { eval f; }; g; cd /tmp",
+		"f() { cd() { :; }; }; g() { $1; }; g f; cd /tmp",
+		"g() { $1; $2; }; f() { h() { cd() { :; }; }; }; g f h; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; g; cd /tmp",
+		"function g { f; }; f() { cd() { :; }; }; g; cd /tmp",
+		"f() { cd() { :; }; }; function g { $1; }; g f; cd /tmp",
+		"f() { cd() { :; }; }; function g { eval f; }; g; cd /tmp",
+		"f() { cd() { :; }; }; function g { k; }; function k { f; }; g; cd /tmp",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
 		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
 		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
 	])(
