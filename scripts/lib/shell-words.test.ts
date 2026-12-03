@@ -275,7 +275,7 @@ describe("literal reads $'…' and $\"…\" (#5951)", () => {
 
 describe("tildeLiteral (#6574)", () => {
 	const read = (command: string) =>
-		one(command, (c, spans) => tildeLiteral(c.words[1] ?? "", spans));
+		one(command, (c, spans) => tildeLiteral(c.words[1] ?? "", spans, false));
 
 	it.each([
 		["cat ~/b.md", "~/b.md"],
@@ -297,6 +297,21 @@ describe("tildeLiteral (#6574)", () => {
 		"returns null for %s, which expands past a leading tilde",
 		(command) => {
 			expect(read(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		["--body-file=~/b.md", "flags the leading tilde prefix of cat ~/b.md"],
+		["--body-file=a=~/b.md", "returns null for cat a=~/b.md"],
+	])(
+		"reads the value joined in %s with no tilde to expand; its unjoined pair %s (#6611)",
+		(word) => {
+			const flag = "--body-file=";
+			expect(
+				one(`gh ${word}`, (c, spans) =>
+					tildeLiteral((c.words[1] ?? "").slice(flag.length), spans, true),
+				),
+			).toEqual({ text: word.slice(flag.length), tilde: false });
 		},
 	);
 });
@@ -1077,6 +1092,25 @@ describe("scanFlags", () => {
 		});
 		return out;
 	};
+
+	it("reports a value as joined only where it shares its flag's word (#6611)", () => {
+		const seen: string[] = [];
+		scanFlags(
+			"-F --body-file -x?",
+			["--body-file=a", "-Fb", "-F=c", "-xd", "--body-file", "e", "-F", "f"],
+			(_kind, name, value, joined) => {
+				seen.push(`${name}|${value}|${joined}`);
+			},
+		);
+		expect(seen).toEqual([
+			"--body-file|a|true",
+			"-F|b|true",
+			"-F|c|true",
+			"-x|d|true",
+			"--body-file|e|false",
+			"-F|f|false",
+		]);
+	});
 
 	it("ends the options at --end-of-options under git's reading alone (#4008)", () => {
 		const read = (gitLong?: (flag: string) => string) => {

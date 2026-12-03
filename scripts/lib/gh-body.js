@@ -74,11 +74,26 @@ function bodyWord(body, word, spans) {
 
 /**
  * @param {Body} body
+ * @param {import("./shell-words.js").FlagWord} word
+ * @param {BodyEnv} env
+ * @returns {boolean}
+ */
+function bodyFlag(body, { name, value, joined }, env) {
+	if (name === "-b" || name === "--body") bodyWord(body, value, env.spans);
+	else if (name === "-F" || name === "--body-file")
+		bodyFileWord(body, value, env, joined);
+	else return false;
+	return true;
+}
+
+/**
+ * @param {Body} body
  * @param {string} word
  * @param {BodyEnv} env
+ * @param {boolean} joined
  */
-function bodyFileWord(body, word, env) {
-	const read = tildeLiteral(word, env.spans);
+function bodyFileWord(body, word, env, joined) {
+	const read = tildeLiteral(word, env.spans, joined);
 	const at = read && trimEndRun(read.text, "\n");
 	body.fromFile = at !== "";
 	if (at === "") {
@@ -279,4 +294,4 @@ function closing(lines, from, term) {
 	return -1;
 }
 
-module.exports = { SPACE, captured, newBody, bodyWord, bodyFileWord };
+module.exports = { SPACE, captured, newBody, bodyFlag, bodyWord };

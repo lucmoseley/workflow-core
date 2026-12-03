@@ -18,7 +18,7 @@ const {
 } = require("./gh-api-call.js");
 const {
 	SPACE,
-	bodyFileWord,
+	bodyFlag,
 	bodyWord,
 	captured,
 	newBody,
@@ -121,6 +121,7 @@ const API_FORM_COST =
  * @property {number} leftMs
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
+ * @typedef {import("./shell-words.js").FlagWord} FlagWord
  */
 
 /**
@@ -254,7 +255,8 @@ function judgeCreate(run, cmd, args, repo) {
 	const scanned = scanFlags(
 		ISSUE_VALUE_FLAGS.create,
 		args,
-		(kind, name, value) => createWord(scan, kind, name, value),
+		(kind, name, value, joined) =>
+			createWord(scan, kind, { name, value, joined }),
 	);
 	if (!scanned) return;
 	if (scan.unreadable)
@@ -274,12 +276,6 @@ const readLabel = (scan, value) => {
 		scan.unreadable = "could not read a --label value on a gh issue create";
 };
 /** @type {(scan: CreateScan, value: string) => void} */
-const readBody = (scan, value) =>
-	bodyWord(scan.made.body, value, scan.run.parsed.spans);
-/** @type {(scan: CreateScan, value: string) => void} */
-const readBodyFile = (scan, value) =>
-	bodyFileWord(scan.made.body, value, scan.env);
-/** @type {(scan: CreateScan, value: string) => void} */
 const readRepo = (scan, value) => {
 	const repo = captured(value, scan.run.parsed.spans);
 	if (repo === null) scan.made.repoHidden = true;
@@ -289,10 +285,6 @@ const readRepo = (scan, value) => {
 const CREATE_READS = new Map([
 	["--label", readLabel],
 	["-l", readLabel],
-	["--body", readBody],
-	["-b", readBody],
-	["--body-file", readBodyFile],
-	["-F", readBodyFile],
 	["--repo", readRepo],
 	["-R", readRepo],
 ]);
@@ -300,13 +292,15 @@ const CREATE_READS = new Map([
 /**
  * @param {CreateScan} scan
  * @param {string} kind
- * @param {string} name
- * @param {string} value
+ * @param {FlagWord} word
  */
-function createWord(scan, kind, name, value) {
+function createWord(scan, kind, word) {
+	const { name, value } = word;
 	if (name === "--help" || name === "-h") return false;
-	if (kind === "opt") CREATE_READS.get(name)?.(scan, value);
-	else if (kind === "dangling" && CREATE_READS.get(name) === readLabel)
+	if (kind === "opt") {
+		if (!bodyFlag(scan.made.body, word, scan.env))
+			CREATE_READS.get(name)?.(scan, value);
+	} else if (kind === "dangling" && CREATE_READS.get(name) === readLabel)
 		scan.unreadable = "a gh issue create ends in a --label with no value";
 	else if (kind === "arg" && /[$`]/.test(value))
 		scan.unreadable = "could not read the arguments of a gh issue create";

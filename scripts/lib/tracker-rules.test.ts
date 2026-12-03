@@ -847,6 +847,23 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		).toEqual(["blocked-ticket-gate", "citation-number-first"]);
 	});
 
+	it("reads a `~` joined to its body-file flag against the cwd, where a body file under `~` reads through the command's HOME (#6611)", () => {
+		const home = { cwd: root, env: { HOME: dir } };
+		let session = 0;
+		const gated = (flag: string) =>
+			idsIn(
+				emission(
+					buildBash(`gh issue comment 1 ${flag}~/b.md`, `s${session++}`),
+					home,
+				).additionalContext,
+			).includes("blocked-ticket-gate");
+		fs.writeFileSync(path.join(dir, "b.md"), "**Blocked** on #7\n");
+		for (const flag of ["--body-file=", "-F"]) expect(gated(flag)).toBe(false);
+		fs.mkdirSync(path.join(root, "~"));
+		fs.writeFileSync(path.join(root, "~", "b.md"), "**Blocked** on #7\n");
+		for (const flag of ["--body-file=", "-F"]) expect(gated(flag)).toBe(true);
+	});
+
 	it("logs a body file it cannot read, and judges the rest of the call", () => {
 		fs.mkdirSync(path.join(dir, "b.md"));
 		expect(

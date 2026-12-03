@@ -1142,6 +1142,19 @@ describe("the blank-body limb (mantahostels#3443)", () => {
 		);
 	});
 
+	it("reads a `~/` joined to its --body-file flag against the cwd, where an unquoted `~/` --body-file reads under HOME (#6611)", () => {
+		vi.stubEnv("HOME", elsewhere);
+		fs.writeFileSync(path.join(elsewhere, "present.md"), "why\n");
+		for (const flag of ["--body-file=", "-F"])
+			expect(readDenyReason(`${create} ${flag}~/present.md`)).toContain(
+				`${blank} is read from a file that does not exist: \`~/present.md\``,
+			);
+		fs.mkdirSync(path.join(shared, "~"), { recursive: true });
+		fs.writeFileSync(path.join(shared, "~", "present.md"), "why\n");
+		for (const flag of ["--body-file=", "-F"])
+			expect(verdict(`${create} ${flag}~/present.md`)).toBe("allow");
+	});
+
 	it("reads a `~/` --body-file under an empty HOME as bash does (#4611)", () => {
 		vi.stubEnv("HOME", "");
 		expect(readDenyReason(`${create} --body-file ~/gone.md`)).toContain(
