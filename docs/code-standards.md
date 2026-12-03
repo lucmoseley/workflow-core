@@ -23,7 +23,7 @@ The core's own primitives, beside the base's table.
 
 | Job | Primitive | Exemplar | Rule | Enforcing check |
 |---|---|---|---|---|
-| Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
+| Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`, or `shellQuoteAlways` there for a run spliced into a live glob word; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
 | Reading a file that may be absent | `readText` or `readBytes` in `scripts/lib/file-read.js`, answering absent, read or unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
@@ -38,7 +38,7 @@ The core's own primitives, beside the base's table.
 
 ### §LG1 · A word quoted for a shell goes through the one quoter — **hard**
 
-**Every code kind.** Code that writes a word into a command a shell will read quotes it with `shellQuote` or, in bash, `sp_shell_word`. Its own regex, escape or hand-written quotes are the breach (#3609).
+**Every code kind.** Code that writes a word into a command a shell will read quotes it with `shellQuote`, `shellQuoteAlways` for a quoted run spliced beside a live glob's bare characters, or, in bash, `sp_shell_word`. Its own regex, escape or hand-written quotes are the breach (#3609).
 
 Outside it: an expansion in a shell script, which is §S1; quoting for anything other than a shell, such as `scripts/lib/systemd-user-units.js`'s systemd `Environment=` line; `scripts/self-plugin-canary.sh`'s marked copy, which prints when `script-path.sh` cannot load (#3798); and `scripts/run-pinned-guards.js`'s marked copy, which must load when no repo lib does (#4227).
 

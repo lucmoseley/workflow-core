@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { shellQuote } from "./sh-quote.mts";
+import { shellQuote, shellQuoteAlways } from "./sh-quote.mts";
 
 const roundTrip = (shell: string, words: string[]) =>
 	execFileSync(
@@ -47,5 +47,12 @@ describe("shellQuote", () => {
 		}
 		const words = ["~/x", "a=~/x", "HEAD~1", "PATH=a:~/b"];
 		expect(roundTrip("bash", words)).toEqual(words);
+	});
+});
+
+describe("shellQuoteAlways", () => {
+	it("single-quotes a word even of safe characters", () => {
+		expect(shellQuoteAlways("a-z")).toBe("'a-z'");
+		expect(shellQuoteAlways("it's")).toBe(`'it'\\''s'`);
 	});
 });

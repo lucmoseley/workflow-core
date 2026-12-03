@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -519,18 +520,77 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("keeps a quoted hyphen outside a bracket unescaped in the hint, as the quoted-prefix glob above (#6527)", () => {
+	it("reads a quoted leading dash to cat as a flag, against the quoted-prefix glob it counts (#6543)", () => {
+		for (const name of ["-1.txt", "-2.txt", "-3.txt"]) write(name, 1);
+		expect(run('cat "-"*.txt')).toEqual(silent);
+	});
+
+	it("single-quotes a quoted run in the hint, whatever it holds (#6543)", () => {
 		expect(run('cat "part-"*.txt').warning).toContain(
-			"`ls part-*.txt | wc -l`",
+			"`ls 'part-'*.txt | wc -l`",
 		);
 	});
+
+	const parseHintWord = (warning: string | null) =>
+		/`ls ([\s\S]*?) \| wc -l`/.exec(warning ?? "")?.[1] ?? "";
+	const readBashExpansion = (word: string) =>
+		execFileSync("bash", ["-c", `printf '%s\\0' ${word}`], {
+			cwd: repo,
+			encoding: "utf8",
+		})
+			.split("\0")
+			.slice(0, -1);
+
+	it.each([
+		[
+			'cat "a\nb"*.txt',
+			["a\nb1.txt", "a\nb2.txt", "a\nb3.txt"],
+			["a\nb1.txt", "a\nb2.txt", "a\nb3.txt"],
+		],
+		[
+			"cat p[a'-'c].txt",
+			["p-.txt", "pa.txt", "pc.txt", "pb.txt"],
+			["p-.txt", "pa.txt", "pc.txt"],
+		],
+		[
+			'cat {p","q}*.txt',
+			["{p,q}1.txt", "{p,q}2.txt", "{p,q}3.txt", "p1.txt", "q1.txt"],
+			["{p,q}1.txt", "{p,q}2.txt", "{p,q}3.txt"],
+		],
+		[
+			'cat a"="~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		['cat ""#*', ["#1", "#2", "#3"], ["#1", "#2", "#3"]],
+		['cat ~""/f*', ["~/f1", "~/f2", "~/f3"], ["~/f1", "~/f2", "~/f3"]],
+		[
+			'cat a=""~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		[
+			'cat a""=~*.txt',
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+			["a=~1.txt", "a=~2.txt", "a=~3.txt"],
+		],
+		['cat ""~/f*', ["~/f1", "~/f2", "~/f3"], ["~/f1", "~/f2", "~/f3"]],
+	])(
+		"prints a hint %s whose word the shell expands as the typed one (#6543)",
+		(command, names, matched) => {
+			fs.mkdirSync(path.join(repo, "~"));
+			for (const name of names) write(name, 1);
+			const word = parseHintWord(run(command).warning);
+			expect(readBashExpansion(word).sort()).toEqual([...matched].sort());
+		},
+	);
 
 	it("counts a glob whose directory holds a quoted blank", () => {
 		fs.mkdirSync(path.join(repo, "sp ace"));
 		for (const n of [1, 2, 3, 4])
 			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
 		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
-			"`ls sp\\ ace/part-*.txt | wc -l`",
+			"`ls 'sp ace'/part-*.txt | wc -l`",
 		);
 	});
 
@@ -586,7 +646,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	it("counts a glob after a character outside the basic plane", () => {
 		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
 		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
-			"`ls \u{1F600}*.txt | wc -l`",
+			"`ls '\u{1F600}'*.txt | wc -l`",
 		);
 	});
 
@@ -615,12 +675,19 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			"p_.txt",
 			"pa.txt",
 			"pz.txt",
-			"p\u00A0.txt",
-			"pÉ.txt",
-			"pé.txt",
-			"p٣.txt",
-			"pａ.txt",
+			"p\u{85}.txt",
+			"p\u{A0}.txt",
+			"p\u{C9}.txt",
+			"p\u{E9}.txt",
+			"p\u{663}.txt",
+			"p\u{2007}.txt",
+			"p\u{2028}.txt",
+			"p\u{2029}.txt",
+			"p\u{202F}.txt",
+			"p\u{3000}.txt",
 			"p\u{1F600}.txt",
+			"p\u{FEFF}.txt",
+			"p\u{FF41}.txt",
 		];
 		const glob = (pattern: string) =>
 			buildHostPorts()
@@ -633,19 +700,25 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		});
 
 		it.each([
-			["alnum", "19AazÉé٣ａ"],
-			["alpha", "AazÉé٣ａ"],
+			["alnum", "19Aaz\u{C9}\u{E9}\u{663}\u{FF41}"],
+			["alpha", "Aaz\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["ascii", "\t -19A_az"],
-			["blank", "\t "],
-			["cntrl", "\t"],
+			["blank", "\t \u{3000}"],
+			["cntrl", "\t\u{85}\u{2028}\u{2029}"],
 			["digit", "19"],
-			["graph", "-19A_az\u00A0Éé٣\u{1F600}ａ"],
-			["lower", "azéａ"],
-			["print", " -19A_az\u00A0Éé٣\u{1F600}ａ"],
-			["punct", "-_\u00A0\u{1F600}"],
-			["space", "\t "],
-			["upper", "AÉ"],
-			["word", "19A_azÉé٣ａ"],
+			[
+				"graph",
+				"-19A_az\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{202F}\u{1F600}\u{FEFF}\u{FF41}",
+			],
+			["lower", "az\u{E9}\u{FF41}"],
+			[
+				"print",
+				" -19A_az\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+			],
+			["punct", "-_\u{A0}\u{2007}\u{202F}\u{1F600}\u{FEFF}"],
+			["space", "\t \u{2028}\u{2029}\u{3000}"],
+			["upper", "A\u{C9}"],
+			["word", "19A_az\u{C9}\u{E9}\u{663}\u{FF41}"],
 			["xdigit", "19Aa"],
 			["foo", ""],
 		])("matches [[:%s:]] as bash does", (name, matched) => {
@@ -653,7 +726,11 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		});
 
 		it.each([
-			["[![:digit:]]", "\t -A_az\u00A0Éé٣\u{1F600}ａ", "a negated class"],
+			[
+				"[![:digit:]]",
+				"\t -A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{2029}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"a negated class",
+			],
 			["[[:digit:]a]", "19a", "a class beside a character"],
 			["[[:digit:]-z]", "-19z", "a dash after a class, read as itself"],
 			[
@@ -662,7 +739,11 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				"a range ending in a class, which voids the bracket",
 			],
 			["[z-a1]", "1", "a reversed range, which matches nothing of its own"],
-			["[!z-a]", "\t -19A_az\u00A0Éé٣\u{1F600}ａ", "a negated reversed range"],
+			[
+				"[!z-a]",
+				"\t -19A_az\u{85}\u{A0}\u{C9}\u{E9}\u{663}\u{2007}\u{2028}\u{2029}\u{202F}\u{3000}\u{1F600}\u{FEFF}\u{FF41}",
+				"a negated reversed range",
+			],
 			["[[=a=]-z]", "-az", "a dash after an equivalence class"],
 			["[[.a.]-c]", "a", "a collating symbol opening a range"],
 			["[[.-.]]", "-", "a collating symbol naming the dash"],
