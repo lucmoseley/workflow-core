@@ -1868,6 +1868,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		`printf -v "${braced("UNSET_6604")}[cd]" false; cd /usr`,
 		`read "${braced("UNSET_6604")}" <<<false; cd /usr`,
 		'read -a "$UNSET_6604" <<<false; cd /usr',
+		'printf -v"$UNSET_6604" false; cd /usr',
 		'wait -p "$UNSET_6604"; cd /usr',
 		`declare -n r=${braced("UNSET_6604")}; r[cd]=false; cd /usr`,
 		'declare "$UNSET_6604"; cd /usr',
@@ -2183,6 +2184,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 				`n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /usr; gh x`,
 			),
 		).toEqual(["", "/start"]);
+		expect(last("coproc true || cd /usr; gh x")).toEqual(["/usr", "/start"]);
 	});
 
 	it("is sure of a cd for what a && chains off it, not after", () => {
@@ -3043,6 +3045,11 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["", "/start"]);
 		expect(
 			runDirs(`flock /l -c 'read "$X" <<<false; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(
+				`flock /l -c 'n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /; find . -x'`,
+			)?.at(-1),
 		).toEqual(["", "/start"]);
 		expect(
 			runDirs("flock /l -c 'printf -v y false; cd /; find . -x'")?.at(-1),
