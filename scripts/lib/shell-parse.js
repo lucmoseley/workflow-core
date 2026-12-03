@@ -20,6 +20,7 @@ const {
 	dispatchingGhCall,
 	nodeScriptArgs,
 	shellStringAt,
+	awaitsShellString,
 	SHELLS,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1257,24 +1258,29 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const kept = [];
 	/** @type {string[]} */
 	let pending = [];
+	const apart = linesApart(lx, spans);
 	const keepPerLine = () => {
-		for (const line of pending) kept.push(maskText(lx, line));
+		kept.push(...apart.mask(pending));
 		pending = [];
 		lx.reset();
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
 	let liftOwed = false;
+	/** @param {string} line */
+	const splitsAt = (line) => {
+		if (apart.isScriptOpen()) return true;
+		if (pending.length === 0) return false;
+		lx.lex("\n");
+		const verdict = verdictOf(line);
+		if (verdict === "checkLift") liftOwed = true;
+		return verdict === "split";
+	};
 	lx.reset();
 	for (const line of commandLines) {
-		if (pending.length > 0) {
-			lx.lex("\n");
-			const verdict = verdictOf(line);
-			if (verdict === "split") {
-				pending.push(line);
-				keepPerLine();
-				continue;
-			}
-			if (verdict === "checkLift") liftOwed = true;
+		if (splitsAt(line)) {
+			pending.push(line);
+			keepPerLine();
+			continue;
 		}
 		pending.push(line);
 		lx.lex(line);
@@ -1376,11 +1382,55 @@ function isMessageOpen(lx) {
 const isJoinHeld = (lx, spans) =>
 	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
+/** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
+function quoteOpenerRun(lx) {
+	if (!/[ \t]$/.test(lx.prefix)) return null;
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	return ran ? words.slice(wi) : null;
+}
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
-	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
-	return ran && isScriptNext(words.slice(wi), spans);
+	const run = quoteOpenerRun(lx);
+	return run !== null && isScriptNext(run, spans);
+}
+
+/**
+ * #6505
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ */
+function linesApart(lx, spans) {
+	/** @type {InstanceType<typeof Lexer> | null} */
+	let script = null;
+	/** @param {string} line @returns {string[]} */
+	const maskScriptOpening = (line) => {
+		const own = [...spans];
+		const tracker = new Lexer(own);
+		const opened = tracker.lexOpenAt(line);
+		const run = opened < 0 ? null : quoteOpenerRun(tracker);
+		if (run === null || !isShellScriptNext(run, own))
+			return [maskText(lx, line)];
+		script = tracker;
+		const head = maskText(lx, line.slice(0, opened));
+		return [`${head};(${maskText(lx, line.slice(opened + 1))}`];
+	};
+	/** @param {string} line @returns {string[]} */
+	const maskLine = (line) => {
+		if (script === null) return maskScriptOpening(line);
+		script.lex("\n");
+		const closed = script.lexFrameEnd(line, 0);
+		const rest = closed < 0 ? -1 : script.lexWordEnd(line.slice(closed));
+		if (rest < 0) return [maskText(lx, line)];
+		script = null;
+		const end = closed + rest;
+		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
+		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
+	};
+	return {
+		/** @param {string[]} lines */
+		mask: (lines) => lines.flatMap(maskLine),
+		isScriptOpen: () => script !== null,
+	};
 }
 
 /** @param {string} segment @param {string[]} [spans] */
@@ -4044,6 +4094,7 @@ function isInertCommand(words, spans, topNames) {
 		(head === undefined ||
 			INERT_BUILTINS.has(head) ||
 			movesCwd(texts) ||
+			isShellScriptNext(words.slice(at), spans) ||
 			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
@@ -5389,10 +5440,21 @@ function noteWrapper(st, left) {
 }
 
 /** @param {string[]} words @param {string[]} spans */
-function isScriptNext(words, spans) {
+function strippedRun(words, spans) {
 	const st = buildStrip(buildBareRun(words), [], []);
 	stripWrappers(st, [...spans]);
-	return st.awaitsScript;
+	return st;
+}
+
+/** @param {string[]} words @param {string[]} spans */
+const isScriptNext = (words, spans) => strippedRun(words, spans).awaitsScript;
+
+/** @param {string[]} words @param {string[]} spans */
+function isShellScriptNext(words, spans) {
+	const [head = "", ...args] = strippedRun(words, spans).ws.map(
+		(w) => literal(w, spans).text,
+	);
+	return awaitsShellString(afterSlash(head), args);
 }
 
 /**

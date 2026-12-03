@@ -1479,6 +1479,48 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[
+			"bash -c 'function f { function cd { :; }; }; cd /a; f\ncd /tmp; gh x'",
+			"gh=",
+		],
+		[
+			'bash -c "function f { function cd { :; }; }; cd /a; f\ncd /tmp; gh x"',
+			"gh=",
+		],
+		[
+			"bash -c 'function f { function cd { :; }; }; cd /a\ncd /tmp; gh x'",
+			"gh=/tmp",
+		],
+		[
+			'bash -c "function f { function cd { :; }; }; cd /a\ncd /tmp; gh x"',
+			"gh=/tmp",
+		],
+		["bash -c 'cd() { :; }\ncd /tmp; gh x'", "gh="],
+		["bash -c 'cd /a\ncd b; gh x'", "gh=/a/b"],
+		["sudo /bin/sh -c 'cd /a\ncd b; gh x'", "gh=/a/b"],
+		["echo 'cd /a\ncd b; gh x'", "gh=/start/b"],
+		["bash -c 'cd /b\ntrue'; gh x", "gh=/start"],
+		["bash -c 'cd /b\ngh y' && gh x", "gh=/start"],
+		["bash -c 'cd /b\ngh y' | gh x", "gh=/start"],
+		["bash -c 'true\ncd /b\ntrue'; gh x", "gh=/start"],
+		['sh -c "cd /b\ntrue" && gh x', "gh=/start"],
+		["bash -c 'cd() { :; }\ntrue'; cd /b; gh x", "gh=/b"],
+		["bash -c 'cd /b\necho x # it'\\''s\ngh y'; gh x", "gh=/start"],
+		[`bash -c 'cd /b\n# it'"'"'s\ngh y'; gh x`, "gh=/start"],
+		[`bash -c "cd '/b'\ngh y"`, "gh=/b"],
+		[`bash -c 'echo ")"; cd /b\ntrue'; gh x`, "gh=/start"],
+		[`bash -c 'cd /b; echo ")"\ngh y'`, "gh=/b"],
+		[`bash -c 'cd /b\ntrue'"x"; gh x`, "gh=/start"],
+		["bash -c 'cd /b\ngh y'\\'; gh x", "gh=/start"],
+		[`bash -c 'cd /b\nbash -c "true\ngh y"\ngh z'; gh x`, "gh=/start"],
+	])(
+		"walks a split shell script's lines as a subshell of its own commands, %s (#6505)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -3525,8 +3567,21 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
 	});
 
+	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
+		expect(
+			parseCommand('bash -c "true\ngit push origin :main"').segments,
+		).toEqual([
+			"bash -c ",
+			"",
+			"\x02(",
+			"true",
+			"git push origin :main",
+			"",
+			"\x02)",
+		]);
+	});
+
 	it.each([
-		['bash -c "true\ngit push origin :main"'],
 		['watch -x "true\ngit push origin :main"'],
 		['flock "/l\ngit push origin :main" true'],
 		['flock /l -c x"true\ngit push origin :main"'],
