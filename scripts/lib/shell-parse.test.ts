@@ -2102,6 +2102,23 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("cd /a | true; gh x")).toEqual(["/start"]);
 	});
 
+	it.each([
+		"coproc cd /usr; gh x",
+		"coproc { cd /usr; }; gh x",
+		"coproc NAME { cd /usr; }; gh x",
+		"coproc NAME if true; then cd /usr; fi; gh x",
+		"{ coproc cd /usr; }; gh x",
+		"coproc for i in a; do cd /usr; done; gh x",
+	])("is not moved by a cd in a coprocess: %s (#6535)", (command) => {
+		expect(last(command)).toEqual(["/start"]);
+	});
+
+	it("is moved by a cd after a coprocess's command (#6535)", () => {
+		expect(last("coproc true; cd /usr; gh x")).toEqual(["/usr"]);
+		expect(last("{ coproc true; cd /usr; }; gh x")).toEqual(["/usr"]);
+		expect(last("coproc { true; }; cd /usr; gh x")).toEqual(["/usr"]);
+	});
+
 	it("runs a cd after || only where the cd before it failed (#5010)", () => {
 		expect(last("cd /missing || cd /usr; gh x")).toEqual(["/usr", "/missing"]);
 		expect(last("cd /a || cd /missing; gh x")).toEqual(["/missing", "/a"]);
@@ -5900,6 +5917,8 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`export GIT_DIR=${WORKTREE}/.git | cat; git checkout x`,
 		`{ export GIT_DIR=${WORKTREE}/.git | cat; }; git checkout x`,
 		`if export GIT_DIR=${WORKTREE}/.git | cat; then git checkout x; fi`,
+		`coproc NAME { export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		`coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`,
 	])(
 		"keeps a variable a command that runs apart sets out of a later git, %s (#6461)",
 		(command) => {
