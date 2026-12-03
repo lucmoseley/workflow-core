@@ -3521,7 +3521,7 @@ function reemit(text, edits) {
 /** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
-/** @typedef {[from: number, to: number, opener: string, body?: boolean]} Compound */
+/** @typedef {[from: number, to: number, opener: string, body: boolean]} Compound */
 
 const CLOSERS = new Map([
 	["}", ["{"]],
@@ -3823,10 +3823,10 @@ function commandHead(words, place) {
 const segmentHead = (segment) =>
 	commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT);
 
-/** @param {string} head @param {boolean} bodyless @returns {Awaited} */
-function awaitedNext(head, bodyless) {
+/** @param {string} head @param {boolean} pendingBody @returns {BodyAwaited} */
+function awaitedNext(head, pendingBody) {
 	if (VARIABLE_LOOPS.includes(head)) return "loop";
-	return bodyless ? "body" : false;
+	return pendingBody ? "body" : "none";
 }
 
 /** @param {string} segment */
@@ -4573,7 +4573,7 @@ function compoundSpans(parsed, extglobOn) {
 
 /** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined, body: boolean }} CompoundOpen */
 
-/** @typedef {false | "loop" | "body"} Awaited */
+/** @typedef {"none" | "loop" | "body"} BodyAwaited */
 
 /**
  * @param {Parsed} parsed @param {boolean[]} starts
@@ -4585,8 +4585,8 @@ function pairCompounds(parsed, starts) {
 	/** @type {Compound[]} */
 	const groups = [];
 	const caseWords = caseWordMarks(parsed);
-	/** @type {Awaited[]} */
-	const awaitedByDepth = [false];
+	/** @type {BodyAwaited[]} */
+	const awaitedByDepth = ["none"];
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
@@ -4602,7 +4602,7 @@ function pairCompounds(parsed, starts) {
 }
 
 /**
- * @param {Awaited | undefined} awaited
+ * @param {BodyAwaited | undefined} awaited
  * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
  */
 function markAwaited(awaited, { loopBraces, bodies }) {
@@ -4610,9 +4610,9 @@ function markAwaited(awaited, { loopBraces, bodies }) {
 	if (awaited === "body") bodies.add(0);
 }
 
-/** @param {Awaited[]} awaitedByDepth @param {string} segment */
+/** @param {BodyAwaited[]} awaitedByDepth @param {string} segment */
 function stepAwaitedDepth(awaitedByDepth, segment) {
-	if (segment === SCOPE_OPEN) awaitedByDepth.push(false);
+	if (segment === SCOPE_OPEN) awaitedByDepth.push("none");
 	if (segment === SCOPE_CLOSE && awaitedByDepth.length > 1)
 		awaitedByDepth.pop();
 }
@@ -4641,7 +4641,7 @@ function closeCompound(open, groups, closer, at) {
 	groups.push([top.at, at, top.opener, top.body]);
 	if (top.loop) {
 		open.pop();
-		groups.push([top.loop.at, at, top.loop.opener]);
+		groups.push([top.loop.at, at, top.loop.opener, false]);
 	}
 	return true;
 }
