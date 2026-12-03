@@ -1003,6 +1003,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd() { :; }; cd /tmp",
 		"pushd() { :; }; pushd /tmp",
 		"popd() { :; }; popd",
+		"echo | cd() { :; }; cd /tmp",
 	])(
 		"makes the directory unknown after a cd a function shadows, %s (#6434)",
 		(lead) => {
@@ -1024,6 +1025,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; cd /tmp",
 		"f() ( cd() { :; } ); f; cd /tmp",
 		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
+		"f() { cd() { :; }; }; pushd /a; cd /tmp",
+		"f() { cd() { :; }; }; f & cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1039,7 +1042,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f DEBUG; cd /tmp",
 		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
 		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
-		"shopt -s lastpipe; echo | cd() { :; }; cd /tmp",
 		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
 		"f() { cd() { :; }; }; {,f}; cd /tmp",
@@ -1054,8 +1056,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
 		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
-		"source x.sh; echo | cd() { :; }; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
+		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
