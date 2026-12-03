@@ -2869,7 +2869,7 @@ function shellDefinitions(parsed) {
 	const loops = (compoundSpans(parsed) ?? []).filter(([, , opener]) =>
 		LOOP_OPENERS.has(opener),
 	);
-	const apart = runApartCompounds(parsed);
+	const apart = compoundsRunApart(parsed);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -2901,7 +2901,7 @@ function shellDefinitions(parsed) {
 const runApartMemo = new WeakMap();
 
 /** @param {Parsed} parsed */
-function runApartCompounds(parsed) {
+function compoundsRunApart(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
 	const apart = (compoundSpans(parsed) ?? []).filter(([, close]) =>
@@ -3174,10 +3174,11 @@ function definitionEnd(parsed, at, segment) {
 		segments[at + 1] === SCOPE_OPEN &&
 		isFunctionParens(segments, at + 1, closingBracket(parsed, at + 1));
 	if (parens) return extendEnd(parsed, at);
-	const body = (compoundSpans(parsed) ?? [])
+	const closesOutermostFirst = (compoundSpans(parsed) ?? [])
 		.filter(([from]) => from === at)
 		.map(([, to]) => to)
-		.sort((a, b) => b - a)[segmentHead(segment).opensBeforeDefinition];
+		.sort((a, b) => b - a);
+	const body = closesOutermostFirst[segmentHead(segment).opensBeforeDefinition];
 	return body === undefined ? commandEnd(parsed, at) : extendEnd(parsed, body);
 }
 

@@ -1181,13 +1181,21 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"{ function cd { :; }; cd /tmp; gh x; } | cat",
 		"until false; do cd /tmp; gh x; cd() { :; }; done",
 		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
 		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
 		"function cd { { :; } | cat; }; cd /tmp; gh x",
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
 		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
 		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
 	])(
-		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
 			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
