@@ -135,21 +135,6 @@ const TEST_OPEN = /\[\[(?=[ \t\n])/g;
 
 const TEST_CLOSE_END = /^(?:[ \t\n;&|()<>]|$)/;
 
-const WORD_STOPS = " \t\n;&|()`";
-
-/** @param {string} text @param {number} at @returns {boolean} */
-function isCommandPlace(text, at) {
-	let end = at;
-	while (end > 0 && " \t".includes(text.charAt(end - 1))) end--;
-	if (end === 0 || ";&|(`\n".includes(text.charAt(end - 1))) return true;
-	let start = end;
-	while (start > 0 && !WORD_STOPS.includes(text.charAt(start - 1))) start--;
-	return (
-		COMMAND_OPENING_WORDS.includes(text.slice(start, end)) &&
-		isCommandPlace(text, start)
-	);
-}
-
 // https://www.gnu.org/software/bash/manual/bash.html#index-_005b_005b
 /**
  * @param {string} text
@@ -158,9 +143,15 @@ function isCommandPlace(text, at) {
 function testOperators(text) {
 	/** @type {number[]} */
 	const held = [];
-	for (const open of text.matchAll(TEST_OPEN))
-		if (isCommandPlace(text, open.index))
+	/** @type {Nest[]} */
+	const nests = [{ kind: "group", body: new BodyWords() }];
+	let from = 0;
+	for (const open of text.matchAll(TEST_OPEN)) {
+		trackNesting(nests, text.slice(from, open.index));
+		from = open.index;
+		if (nests.at(-1)?.body.isCommandPlace())
 			held.push(...testBodyOperators(text, open.index + 2));
+	}
 	return held;
 }
 
@@ -3335,7 +3326,7 @@ function loopHeaderOpens(words, at) {
 	const [opener = "", , body = ""] = words.slice(at, end);
 	if (!VARIABLE_LOOPS.includes(opener) || !LOOP_BODIES.includes(body))
 		return null;
-	return { opens: body === "{" ? [opener, body] : [opener], end };
+	return { opener, braceBody: body === "{", end };
 }
 
 /** @param {string[]} words @param {SegmentPlace} place */
@@ -3343,6 +3334,8 @@ function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
 	/** @type {string[]} */
 	const opens = [];
+	/** @type {Set<number>} */
+	const loopBraces = new Set();
 	let defines = false;
 	let definedName = "";
 	let opensBeforeDefinition = 0;
@@ -3353,7 +3346,8 @@ function commandHead(words, place) {
 		at = end;
 		const loop = loopHeaderOpens(words, at);
 		if (loop) {
-			opens.push(...loop.opens);
+			opens.push(loop.opener);
+			if (loop.braceBody) loopBraces.add(opens.push("{") - 1);
 			at = loop.end;
 			continue;
 		}
@@ -3371,6 +3365,8 @@ function commandHead(words, place) {
 	return {
 		closes,
 		opens,
+		loopBraces,
+		bracedFirst: closes.length === 0 && words[0] === "{",
 		defines,
 		definedName,
 		opensBeforeDefinition,
@@ -3393,10 +3389,12 @@ function isCompoundOpening(segment) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, defines, words } = segmentHead(segment);
+	const { closes, opens, loopBraces, bracedFirst, defines, words } =
+		segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
-	return { closes, opens, defines, words };
+	const awaitsBody = VARIABLE_LOOPS.includes(head);
+	return { closes, opens, loopBraces, bracedFirst, awaitsBody, defines, words };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -3820,27 +3818,62 @@ function compoundSpans(parsed, extglobOn) {
 	}
 	const known = byReading.get(extglobOn);
 	if (known !== undefined) return known;
-	const starts = commandStarts(parsed, extglobOn);
-	/** @type {[number, string][]} */
-	const open = [];
-	/** @type {Compound[] | null} */
-	let groups = [];
-	scan: for (const [i, segment] of parsed.segments.entries()) {
-		if (!starts[i]) continue;
-		const { closes, opens } = compoundWords(segment);
-		for (const closer of closes) {
-			const top = open.pop();
-			if (!top || !CLOSERS.get(closer)?.includes(top[1])) {
-				groups = null;
-				break scan;
-			}
-			groups.push([top[0], i, top[1]]);
-		}
-		for (const opener of opens) open.push([i, opener]);
-	}
-	if (open.length > 0) groups = null;
+	const groups = pairCompounds(parsed, commandStarts(parsed, extglobOn));
 	byReading.set(extglobOn, groups);
 	return groups;
+}
+
+/** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined }} CompoundOpen */
+
+/**
+ * @param {Parsed} parsed @param {boolean[]} starts
+ * @returns {Compound[] | null}
+ */
+function pairCompounds(parsed, starts) {
+	/** @type {CompoundOpen[]} */
+	const open = [];
+	/** @type {Compound[]} */
+	const groups = [];
+	let awaited = false;
+	for (const [i, segment] of parsed.segments.entries()) {
+		if (!starts[i] || segment.trim() === "") continue;
+		const { closes, opens, loopBraces, bracedFirst, awaitsBody } =
+			compoundWords(segment);
+		for (const closer of closes)
+			if (!closeCompound(open, groups, closer, i)) return null;
+		if (awaited && bracedFirst) loopBraces.add(0);
+		openCompounds(open, i, opens, loopBraces);
+		awaited = awaitsBody;
+	}
+	return open.length > 0 ? null : groups;
+}
+
+/**
+ * @param {CompoundOpen[]} open @param {number} at @param {string[]} opens
+ * @param {Set<number>} loopBraces
+ */
+function openCompounds(open, at, opens, loopBraces) {
+	for (const [n, opener] of opens.entries())
+		open.push({
+			at,
+			opener,
+			loop: loopBraces.has(n) ? open.at(-1) : undefined,
+		});
+}
+
+/**
+ * @param {CompoundOpen[]} open @param {Compound[]} groups
+ * @param {string} closer @param {number} at
+ */
+function closeCompound(open, groups, closer, at) {
+	const top = open.pop();
+	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
+	groups.push([top.at, at, top.opener]);
+	if (top.loop) {
+		open.pop();
+		groups.push([top.loop.at, at, top.loop.opener]);
+	}
+	return true;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */

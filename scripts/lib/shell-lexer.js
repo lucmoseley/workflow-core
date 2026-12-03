@@ -149,7 +149,7 @@ class Lexer {
 	inComment = false;
 	inBackticks = false;
 	heredocLine = "";
-	/** @type {{ from: LexState, text: string } | null} */
+	/** @type {LexState["arith"]} */
 	arith = null;
 	/** @type {(Body | undefined)[]} */
 	bodies = [];
@@ -215,6 +215,13 @@ class Lexer {
 		this.bodies[n] = frame === "C" ? new BodyWords() : undefined;
 		this.term[n] = term;
 		this.dash[n] = dash;
+	}
+
+	/** @param {boolean} arithmetic */
+	pushSubst(arithmetic) {
+		this.push("C");
+		const body = this.bodies.at(-1);
+		if (body) body.arithmetic = arithmetic;
 	}
 
 	/** @param {string} p */
@@ -355,31 +362,38 @@ class Lexer {
 			double &&
 			(this.isAfterWord(COPROC_NAME_END) ||
 				this.isAfterWord(COMMAND_OPENER_END));
-		const inner =
-			double && (dollar || afterOpener || this.isAtWordStart())
-				? Lexer.substitutionEnd(text, j + 2)
-				: 0;
-		if (inner === 0 || (inner > 0 && text.charAt(inner) !== ")")) {
-			this.out += "(";
-			return j + 1;
-		}
+		if (!double || !(dollar || afterOpener || this.isAtWordStart()))
+			return this.lexLiteralParen(j);
+		const inner = Lexer.arithmeticBodyEnd(text, j + 2);
 		const quote = `${dollar ? "$" : ""}((`;
 		const prefix = `${dollar ? head : this.out}${afterOpener ? " " : ""}`;
 		if (inner < 0) return this.openArithmetic(text, j, quote, prefix);
+		if (text.charAt(inner) !== ")") return this.lexLiteralParen(j);
 		this.out = prefix + this.recordSpan(quote + text.slice(j + 2, inner + 1));
 		return inner + 1;
+	}
+
+	/** @param {number} j */
+	lexLiteralParen(j) {
+		this.out += "(";
+		return j + 1;
 	}
 
 	/** @param {string} text @param {number} j @param {string} quote @param {string} prefix */
 	openArithmetic(text, j, quote, prefix) {
 		this.arith = { from: this.save(), text: text.slice(j) };
 		this.out = prefix;
+		this.openFrame(quote, prefix);
+		this.push("A");
+		this.pushSubst(true);
+		return j + 2;
+	}
+
+	/** @param {string} quote @param {string} prefix */
+	openFrame(quote, prefix) {
 		this.prefix = prefix;
 		this.quote = quote;
 		this.opens++;
-		this.push("A");
-		this.push("C");
-		return j + 2;
 	}
 
 	/** @param {string} text @param {number} i */
@@ -402,14 +416,12 @@ class Lexer {
 
 	/** @param {number} n */
 	isArithmeticBody(n) {
-		return n === 1 && this.frames.startsWith("A");
+		return this.frames.charAt(n - 1) === "A";
 	}
 
 	/** @param {string} c @param {string} p */
 	openQuote(c, p) {
-		this.prefix = this.out;
-		this.quote = c;
-		this.opens++;
+		this.openFrame(c, this.out);
 		if (c === '"') this.push("D");
 		else this.single(p);
 	}
@@ -467,7 +479,8 @@ class Lexer {
 		if (body.inComment && c !== "\n") return k;
 		switch (c) {
 			case "(":
-				if (body.feedOpenParen() === "body") this.push("C");
+				if (body.feedOpenParen() === "body")
+					this.pushSubst(body.arithmetic && !this.span.endsWith("$("));
 				break;
 			case ")":
 				if (body.feedCloseParen() === "body") this.closeSubst(n);
@@ -565,9 +578,21 @@ class Lexer {
 	static frameEnd(text, from, frame) {
 		const lx = new Lexer([]);
 		lx.push(frame);
+		return lx.lexFrameEnd(text, from);
+	}
+
+	/** @param {string} text @param {number} from */
+	static arithmeticBodyEnd(text, from) {
+		const lx = new Lexer([]);
+		lx.pushSubst(true);
+		return lx.lexFrameEnd(text, from);
+	}
+
+	/** @param {string} text @param {number} from */
+	lexFrameEnd(text, from) {
 		let i = from;
-		while (lx.frames && i >= 0 && i < text.length) i = lx.lexStep(text, i);
-		return lx.frames ? -1 : i;
+		while (this.frames && i >= 0 && i < text.length) i = this.lexStep(text, i);
+		return this.frames ? -1 : i;
 	}
 
 	/** @param {string} line */

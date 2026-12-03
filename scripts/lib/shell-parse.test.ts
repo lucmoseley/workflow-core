@@ -588,6 +588,36 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		"for i in a b; do git push $i; done &",
+		"for i in a b; { git push $i; } &",
+		"for i in a b\n{ git push $i; }",
+		"for i in a b; { { git push $i; }; }",
+	])(
+		"finds the loop around a command in a brace-group body: %s (#6466)",
+		(command) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", [{ name: "i", list: ["a", "b"] }]]]);
+		},
+	);
+
+	it.each([
+		"for i in a b; do :; done\n{ git push; }",
+		"for x do\n{ :; }\ndone; { git push; }",
+	])(
+		"reads a brace group after a loop's own body as no loop: %s (#6466)",
+		(command) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", []]]);
+		},
+	);
+
+	it.each([
 		["for i in a b; do f@() done; git push $i; done &", ["a", "b"]],
 		["for i in a; do f@() { :; }; git push; done", ["a"]],
 	])(
@@ -2024,6 +2054,15 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 			expect(parseCommand(multi).spans).toEqual([]);
 			expect(words(multi)).toEqual(words(flat));
 		}
+	});
+
+	it("reads no comment inside arithmetic, so a `#` never swallows its close (#6304)", () => {
+		for (const subject of [
+			"echo $(( 1 #))\ntouch M",
+			"(( 1 #))\ntouch M",
+			"echo $((1 +\n 2 # x))\ntouch M",
+		])
+			expect(parseCommand(subject).segments.at(-1)).toBe("touch M");
 	});
 
 	it("keeps arithmetic open across a later line that runs git (#6304)", () => {
@@ -4830,6 +4869,29 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(heads("echo [[ a && b ]]")).toEqual(["echo", "b"]);
 	});
 
+	it("holds a test in a case arm, after `time -p` and after `coproc NAME`, never after a substitution's `)` (#6471)", () => {
+		const arm = "case x in a) [[ a && b ]] && gh x;; esac";
+		expect(walkMap(arm, (c) => c.words)).toContainEqual([
+			"[[",
+			"a",
+			"&&",
+			"b",
+			"]]",
+		]);
+		expect(walkMap(arm, (c) => c.words[0])).toContain("gh");
+		expect(parseCommand("time -p [[ a && b ]]").segments).toHaveLength(1);
+		expect(parseCommand("coproc C [[ a && b ]]").segments).toHaveLength(1);
+		expect(parseCommand("coproc C (x) [[ a && b ]]").segments).not.toHaveLength(
+			1,
+		);
+		expect(walkMap("echo $(x) [[ a && gh y ]]", (c) => c.words[0])).toContain(
+			"gh",
+		);
+		expect(walkMap("echo if [[ a && gh y ]]", (c) => c.words[0])).toContain(
+			"gh",
+		);
+	});
+
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
 		expect(parseCommand("(a) || b").conditional).toBe(5);
 	});
@@ -5245,6 +5307,21 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test ",
 			"(npm run test &) ",
 		]);
+	});
+
+	it("finds a for loop's `&` whatever its body's brackets (#6466)", () => {
+		for (const command of [
+			"for i in a b; do git push; done &",
+			"for i in a b; { git push; } &",
+			"for ((i=0;i<2;i++)) { git push; } &",
+			"for i in a b\n\n{ git push; } &",
+			"select i in a; { git push; } &",
+			"for x { for y { git push; }; } &",
+			"for x do\n{ git push; }\ndone &",
+		])
+			expect(ampsOf(command, "git push"), command).toEqual([
+				command.slice(0, -1),
+			]);
 	});
 
 	it("finds the group's `&` past a NAME@() group under either extglob reading (#6424)", () => {
