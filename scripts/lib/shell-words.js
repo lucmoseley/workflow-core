@@ -284,17 +284,39 @@ function parseLiteral(word, spans) {
  * @param {string} bare
  */
 function globPattern(text, bare) {
+	const inBracket = bracketMask(text, bare);
 	let out = "";
-	let inBracket = false;
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		const quoted = bare.charAt(i) === "\0";
-		if (!quoted && c === "[") inBracket = true;
-		if (!quoted && c === "]") inBracket = false;
-		const special = /[^\w./\u0080-\uffff-]/.test(c) || (inBracket && c === "-");
+		const special =
+			/[^\w./\u0080-\uffff-]/.test(c) || (inBracket[i] && c === "-");
 		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
 	}
 	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {string} bare
+ * @returns {boolean[]}
+ */
+function bracketMask(text, bare) {
+	/** @param {number} i */
+	const bareAt = (i) => i < text.length && bare.charAt(i) !== "\0";
+	const mask = [];
+	let inBracket = false;
+	let membersFrom = 0;
+	for (let i = 0; i < text.length; i++) {
+		const c = bareAt(i) ? text.charAt(i) : "";
+		if (c === "[" && !inBracket) {
+			inBracket = true;
+			const negate = bareAt(i + 1) && /[!^]/.test(text.charAt(i + 1));
+			membersFrom = i + (negate ? 2 : 1);
+		} else if (c === "]" && i > membersFrom) inBracket = false;
+		mask.push(inBracket);
+	}
+	return mask;
 }
 
 /** @typedef {{ char: string, escaped: boolean }} GlobChar */
@@ -303,7 +325,7 @@ function globPattern(text, bare) {
  * @param {string} pattern
  * @returns {GlobChar[]}
  */
-function globChars(pattern) {
+function parseGlobChars(pattern) {
 	/** @type {GlobChar[]} */
 	const out = [];
 	for (let i = 0; i < pattern.length; i++) {
@@ -316,13 +338,13 @@ function globChars(pattern) {
 
 /** @param {string} pattern */
 const unescapeGlob = (pattern) =>
-	globChars(pattern)
+	parseGlobChars(pattern)
 		.map(({ char }) => char)
 		.join("");
 
 /** @param {string} pattern */
-const holdsGlob = (pattern) =>
-	globChars(pattern).some(
+const hasGlob = (pattern) =>
+	parseGlobChars(pattern).some(
 		({ char, escaped }) => !escaped && isGlobPattern(char),
 	);
 
@@ -1328,8 +1350,8 @@ module.exports = {
 	parseArithmeticCommand,
 	isGlobPattern,
 	literalGlob,
-	globChars,
-	holdsGlob,
+	parseGlobChars,
+	hasGlob,
 	unescapeGlob,
 	scanSentinels,
 	beforeFirst,
