@@ -1434,6 +1434,22 @@ describe("walkCommands", () => {
 			"a body past a redirect bash re-prints",
 			"cat <<$(a>&2)\n$(a 1>&2)\ngit push",
 		],
+		[
+			"a body past a coproc bash re-prints",
+			"cat <<$(coproc a)\n$(coproc COPROC a)\ngit push",
+		],
+		[
+			"a body past a time bash re-prints",
+			"cat <<>(time time a)\n>(time a)\ngit push",
+		],
+		[
+			"a body past arithmetic bash re-prints",
+			"cat <<$(( $(a;b) ))\n$(( $(a; b) ))\ngit push",
+		],
+		[
+			"a body past a quoted delimiter bash re-prints",
+			'cat <<"$(a;b)"\n$(a; b)\ngit push',
+		],
 	])("still walks %s (#6554)", (_name, command) => {
 		expect(shown(command)).toContain("[push]");
 	});
@@ -4334,6 +4350,16 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=( #c)\ngit commit -mx'",
 		"a=($(echo) gh pr create -tx'",
 		"a=(\ngh pr create -tx'",
+		"a=($(case x in x) echo;; esac) git commit -mx'",
+		"a=(\n$(case x in x) echo;; esac) git commit -mx'",
+		"a=(\n`\necho`\ngit commit -mx'",
+		"a=(x `\necho` git commit -mx'",
+		"a=($(if t; then case x in x) echo;; esac; fi) git commit -mx'",
+		"a=($(for i in 1; do case x in x) echo;; esac; done) git commit -mx'",
+		"a=($(case x in x) echo esac;; y) echo;; esac) git commit -mx'",
+		"a=(case x y\ngit commit -mx'",
+		"a=(\ncase\ngit commit -mx'",
+		"a=(x\ncase x\ngit commit -mx'",
 	])(
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {
@@ -4347,6 +4373,9 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=(git commit -m '",
 		"a=(x); git commit -mx'",
 		"a=($(git commit -mx'",
+		"a=($(case x in x) echo;; esac)); git commit -mx'",
+		"a=(`\necho`); git commit -mx'",
+		"a=(case); echo esac; git commit -mx'",
 	])(
 		"keeps the join where the array rule does not reach: %s (#6530)",
 		(opener) => {
