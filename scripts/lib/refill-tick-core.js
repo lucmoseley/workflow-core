@@ -314,10 +314,8 @@ function settleEndedHold(io, dryRun, control, { agents, registry, now }) {
 	const hold = liveLaunchHold(control.launchHold, now);
 	const ended = endedHolderState(hold, agents, registry);
 	if (!hold || ended === null) return control;
-	if (dryRun)
-		io.log(
-			`launch hold would be released: its holder ${hold.holder} is ${ended}`,
-		);
+	const why = `its holder ${hold.holder} is ${ended}`;
+	if (dryRun) io.log(`launch hold would be released: ${why}`);
 	const settled = settleUnderLock(
 		io,
 		control,
@@ -328,8 +326,7 @@ function settleEndedHold(io, dryRun, control, { agents, registry, now }) {
 		{
 			dryRun,
 			what: "an ended holder's launch hold release",
-			said: () =>
-				io.log(`launch hold released: its holder ${hold.holder} is ${ended}`),
+			said: () => io.log(`launch hold released: ${why}`),
 		},
 	);
 	return settled ?? control;
