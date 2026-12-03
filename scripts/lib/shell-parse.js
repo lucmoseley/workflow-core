@@ -2681,6 +2681,7 @@ function commandHead(words, place) {
 	const opens = [];
 	let defines = false;
 	let definedName = "";
+	let opensBeforeDefinition = 0;
 	let keywordStripped = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
@@ -2689,6 +2690,7 @@ function commandHead(words, place) {
 		if (words[at] !== "function") break;
 		defines = true;
 		definedName = words[at + 1] ?? "";
+		opensBeforeDefinition = opens.length;
 		if (words.length - at === 2) {
 			keywordStripped = true;
 			at++;
@@ -2701,12 +2703,17 @@ function commandHead(words, place) {
 		opens,
 		defines,
 		definedName,
+		opensBeforeDefinition,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
 		at,
 		words: words.slice(at),
 	};
 }
+
+/** @param {string} segment */
+const segmentHead = (segment) =>
+	commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT);
 
 /** @param {string} segment */
 function isCompoundOpening(segment) {
@@ -2716,10 +2723,7 @@ function isCompoundOpening(segment) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, defines, words } = commandHead(
-		segment.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
+	const { closes, opens, defines, words } = segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
 	return { closes, opens, defines, words };
@@ -2745,10 +2749,7 @@ function functionParensName(segments, close) {
 
 /** @param {string} before */
 function functionHead(before) {
-	const { keywordStripped, words } = commandHead(
-		before.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
+	const { keywordStripped, words } = segmentHead(before);
 	return { keywordStripped, name: words };
 }
 
@@ -2787,10 +2788,7 @@ function definedNames(parsed) {
 			segments[i + 3] === SCOPE_CLOSE
 				? functionParensName(segments, i + 3)
 				: "";
-		return (
-			parens ||
-			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName
-		);
+		return parens || segmentHead(segment).definedName;
 	});
 	definedMemo.set(parsed, names);
 	return names;
@@ -2818,10 +2816,12 @@ const LOOP_OPENERS = new Set(["for", "while", "until", "select"]);
 function shellDefinitions(parsed) {
 	const known = shellDefinitionsMemo.get(parsed);
 	if (known) return known;
+	const defined = definedNames(parsed);
 	/** @type {Definition[]} */
-	const defs = definedNames(parsed).flatMap((name, at) =>
-		name ? [{ name, at, end: definitionEnd(parsed, at) }] : [],
-	);
+	const defs = parsed.segments.flatMap((segment, at) => {
+		const name = defined[at];
+		return name ? [{ name, at, end: definitionEnd(parsed, at, segment) }] : [];
+	});
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
@@ -3095,27 +3095,23 @@ function chainEndDepth(parsed, segIdx) {
 const commandEnd = (parsed, segIdx) =>
 	extendEnd(parsed, groupEnd(parsed, segIdx));
 
-/** @param {Parsed} parsed @param {number} at */
-function definitionEnd(parsed, at) {
+/** @param {Parsed} parsed @param {number} at @param {string} segment */
+function definitionEnd(parsed, at, segment) {
 	const { segments } = parsed;
 	const parens =
 		segments[at + 1] === SCOPE_OPEN &&
 		isFunctionParens(segments, at + 1, closingBracket(parsed, at + 1));
 	if (parens) return extendEnd(parsed, at);
-	const words = (segments[at] ?? "").trim().split(/\s+/);
-	const opensBefore = words
-		.slice(0, Math.max(words.lastIndexOf("function"), 0))
-		.filter((word) => OPENERS.has(word)).length;
 	const body = (compoundSpans(parsed) ?? [])
 		.filter(([from]) => from === at)
 		.map(([, to]) => to)
-		.sort((a, b) => b - a)[opensBefore];
+		.sort((a, b) => b - a)[segmentHead(segment).opensBeforeDefinition];
 	return body === undefined ? commandEnd(parsed, at) : extendEnd(parsed, body);
 }
 
-/** @param {Parsed} parsed @param {number} groupClose */
-function extendEnd(parsed, groupClose) {
-	let end = groupClose;
+/** @param {Parsed} parsed @param {number} from */
+function extendEnd(parsed, from) {
+	let end = from;
 	for (
 		let next = stepPast(parsed, end);
 		next !== end;
