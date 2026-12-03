@@ -828,42 +828,88 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending = [];
 		lx.reset();
 	};
-	let heldAt = "";
-	let held = false;
+	const readLine = lineReader(lx, spans);
+	let bodyAbsorbed = false;
 	lx.reset();
 	for (const line of commandLines) {
 		if (pending.length > 0) {
-			const at = `${lx.opens}${lx.frames ? "open" : ""}`;
-			if (heldAt !== at) {
-				heldAt = at;
-				held = isJoinHeld(lx, spans);
-			}
-			if (!held && isCommandAbsorbed(line, spans)) {
+			lx.lex("\n");
+			const read = readLine(line);
+			if (read === "split") {
 				pending.push(line);
 				keepPerLine();
 				continue;
 			}
-			lx.lex("\n");
+			if (read === "body") bodyAbsorbed = true;
 		}
 		pending.push(line);
 		lx.lex(line);
 		if (lx.open()) continue;
-		kept.push(lx.out);
-		pending = [];
-		lx.reset();
+		if (bodyAbsorbed && !walksEveryGuarded(lx.out, pending, spans))
+			keepPerLine();
+		else {
+			kept.push(lx.out);
+			pending = [];
+			lx.reset();
+		}
+		bodyAbsorbed = false;
 	}
 	keepPerLine();
 	return kept;
 }
 
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @returns {(line: string) => "join" | "split" | "body"}
+ */
+function lineReader(lx, spans) {
+	let heldAt = "";
+	let held = false;
+	return (line) => {
+		const at = `${lx.opens}${lx.frames}`;
+		if (heldAt !== at) {
+			heldAt = at;
+			held = isJoinHeld(lx, spans);
+		}
+		if (!isCommandAbsorbed(line, spans)) return "join";
+		if (!held) return "split";
+		return lx.inSubstitutionBody() ? "body" : "join";
+	};
+}
+
+/** @param {string} segment */
+function guardedHead(segment) {
+	const { words, wi, ran } = commandWords(segment, { bare: true });
+	const head = basename(words[wi] ?? "");
+	return ran && GUARDED_HEADS.includes(head) ? head : null;
+}
+
 /** @param {string} line @param {string[]} spans */
-function isCommandAbsorbed(line, spans) {
-	const masked = maskText(new Lexer(spans), line);
-	for (const seg of flatten(masked).split("\n")) {
-		const { words, wi, ran } = commandWords(seg, { bare: true });
-		if (ran && GUARDED_HEADS.includes(basename(words[wi] ?? ""))) return true;
-	}
-	return false;
+const lineGuardedHeads = (line, spans) =>
+	flatten(maskText(new Lexer(spans), line))
+		.split("\n")
+		.flatMap((seg) => guardedHead(seg) ?? []);
+
+/** @param {string} line @param {string[]} spans */
+const isCommandAbsorbed = (line, spans) =>
+	lineGuardedHeads(line, spans).length > 0;
+
+/** @param {string} joined @param {string[]} lines @param {string[]} spans */
+function walksEveryGuarded(joined, lines, spans) {
+	const start = spans.length;
+	const walked = flatSegments(joined)
+		.flatMap((segment) => [
+			...liftSubstitutions(segment, spans).map((lifted) => lifted.segment),
+			segment,
+		])
+		.flatMap((segment) => guardedHead(segment) ?? []);
+	const owed = lines.flatMap((line) => lineGuardedHeads(line, spans));
+	spans.length = start;
+	return GUARDED_HEADS.every(
+		(head) =>
+			walked.filter((h) => h === head).length >=
+			owed.filter((h) => h === head).length,
+	);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx */
@@ -882,7 +928,8 @@ function isMessageOpen(lx) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-const isJoinHeld = (lx, spans) => isMessageOpen(lx) || isScriptOpen(lx, spans);
+const isJoinHeld = (lx, spans) =>
+	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {

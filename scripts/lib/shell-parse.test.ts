@@ -543,6 +543,8 @@ describe("walkCommands", () => {
 	it.each([
 		"case a in a) x;; esac>f; git push",
 		"case a in a) x;; esac&>f; git push",
+		"case a in a) x;; esac<f; git push",
+		"case a in a) x;; esac>&2; git push",
 	])(
 		"reads an esac with a redirect glued on as esac: %s (#6406)",
 		(command) => {
@@ -784,6 +786,81 @@ describe("walkCommands", () => {
 			"gh search issues y",
 		);
 	});
+
+	it.each([
+		[
+			"a git line in its body",
+			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
+			["cat", "git", "echo"],
+		],
+		[
+			"a git command after it",
+			'echo "$(cat <<EOF\nhi\nEOF\n)" && git x',
+			["cat", "echo", "git"],
+		],
+	])(
+		"lifts a quoted $(…) holding a heredoc and %s whole (#6433)",
+		(_name, command, heads) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual(heads);
+		},
+	);
+
+	it("still splits a git line out of an open quote inside a quoted $(…) (#6433)", () => {
+		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toContain(
+			"git",
+		);
+	});
+
+	it.each([
+		["a (", 'echo "$(true # (\n)"; git push\necho ")"'],
+		["a quote", 'echo "$(true # it\'s\n)"; git push\necho "\'"'],
+	])(
+		"ends a quoted $(…) where bash does past a comment holding %s (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual([
+				"true",
+				"echo",
+				"git",
+				"echo",
+			]);
+		},
+	);
+
+	it.each([
+		[
+			"an EOF) line bash ends it on",
+			"x=\"$(cat <<'EOF'\na\nEOF)\"\ngit tag v9\ngh issue comment 1 --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
+			["git tag v9", "gh issue comment 1"],
+		],
+		[
+			"a part-quoted delimiter",
+			'echo "$(cat <<E"O"F\ndon\'t\nEOF\n)"\ngit push\necho "it\'s)"',
+			["git push"],
+		],
+	])(
+		"splits out a git line the lexer misreads as heredoc text, with %s (#6433)",
+		(_name, command, runs) => {
+			const walked = walkMap(command, (c) => c.words.join(" "));
+			for (const run of runs)
+				expect(walked.some((w) => w.startsWith(run))).toBe(true);
+		},
+	);
+
+	it.each([
+		[
+			"a non-identifier delimiter",
+			"echo \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+		],
+		[
+			"a part-quoted delimiter",
+			'echo "$(cat <<E"O"F\n"$(\nEOF\n)"\ngit push\ncat <<\'EOF\'\n)"\nEOF',
+		],
+	])(
+		"splits out a git line after a missed heredoc with %s whose body opens a quoted $( (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
 
 	it("keeps backticks as typed in the masked text (#3375)", () => {
 		const parsed = parseCommand("echo `gh x` && echo `gh y");
