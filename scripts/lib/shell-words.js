@@ -1341,6 +1341,7 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	DOUBLE_ESCAPES,
 	gitRunWords,
 	WRAPPERS,
 	afterSlash,
