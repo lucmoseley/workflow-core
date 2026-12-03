@@ -9,6 +9,7 @@ import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-tsc-charge.js");
 const CHARGE = chargeMb({ kind: "tsc", major: 7 });
+const WARM_CAP = chargeMb({ kind: "tsc", major: 7, warm: true });
 
 let host: string;
 beforeEach(() => {
@@ -85,9 +86,9 @@ describe("check-tsc-charge", () => {
 
 	describe("the share of capped warm runs the cap killed (#6090)", () => {
 		const buildCapped = (killed: boolean) => ({
-			...buildRow(killed ? 1600 : 900, false),
-			chargeMb: 1600,
-			capMb: 1600,
+			...buildRow(killed ? WARM_CAP : 900, false),
+			chargeMb: WARM_CAP,
+			capMb: WARM_CAP,
 			capKilled: killed,
 		});
 		const runs = (n: number, killed: number) =>

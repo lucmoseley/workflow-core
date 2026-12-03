@@ -19,14 +19,14 @@ const NEXT_BUILD_PEAK_MB = 979;
 // measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
 
-// measured 2,045 MB (TypeScript 5) and 1,958 MB (7, the highest of 79 cold commands.typecheck runs) cgroup memory.peak, #4849 #6114
+// measured 2,045 MB (TypeScript 5) and 2,034 MB (7, the highest of 1,122 cold runs in .tsc-peaks.jsonl, rounded up) cgroup memory.peak, #4849 #6377
 const TSC_PEAKS_MB = new Map([
 	[5, 2045],
-	[7, 1958],
+	[7, 2050],
 ]);
 const TSC_PEAK_MB = Math.max(...TSC_PEAKS_MB.values());
-// measured 1,585 MB, the highest of 144 warm runs, rounded up, #6080
-const TSC_WARM_PEAKS_MB = new Map([[7, 1600]]);
+// measured 1,585 MB warm max (#6080) plus the 150 MB the cold p90 grew to 1,957 MB in .tsc-peaks.jsonl, rounded up, #6353 #6377
+const TSC_WARM_PEAKS_MB = new Map([[7, 1750]]);
 
 // measured 937 MB, the highest of 341 named runs, #3973
 const LANDER_CHARGE_MB = { whole: SUITE_PEAK_MB, named: 940 };
