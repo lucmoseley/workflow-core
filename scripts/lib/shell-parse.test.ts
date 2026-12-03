@@ -1517,6 +1517,50 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[
+			"bash -c 'function f { function cd { :; }; }; cd /a; f\ncd /tmp; gh x'",
+			"gh=",
+		],
+		[
+			'bash -c "function f { function cd { :; }; }; cd /a; f\ncd /tmp; gh x"',
+			"gh=",
+		],
+		[
+			"bash -c 'function f { function cd { :; }; }; cd /a\ncd /tmp; gh x'",
+			"gh=/tmp",
+		],
+		[
+			'bash -c "function f { function cd { :; }; }; cd /a\ncd /tmp; gh x"',
+			"gh=/tmp",
+		],
+		["bash -c 'cd() { :; }\ncd /tmp; gh x'", "gh="],
+		["bash -c 'cd /a\ncd b; gh x'", "gh=/a/b"],
+		["sudo /bin/sh -c 'cd /a\ncd b; gh x'", "gh=/a/b"],
+		["echo 'cd /a\ncd b; gh x'", "gh=/start/b"],
+		["bash -c 'cd /b\ntrue'; gh x", "gh=/start"],
+		["bash -c 'cd /b\ngh y' && gh x", "gh=/start"],
+		["bash -c 'cd /b\ngh y' | gh x", "gh=/start"],
+		["bash -c 'true\ncd /b\ntrue'; gh x", "gh=/start"],
+		['sh -c "cd /b\ntrue" && gh x', "gh=/start"],
+		["bash -c 'cd() { :; }\ntrue'; cd /b; gh x", "gh=/b"],
+		["bash -c 'cd /b\necho x # it'\\''s\ngh y'; gh x", "gh=/start"],
+		[`bash -c 'cd /b\n# it'"'"'s\ngh y'; gh x`, "gh=/start"],
+		[`bash -c "cd '/b'\ngh y"`, "gh=/b"],
+		[`bash -c 'echo ")"; cd /b\ntrue'; gh x`, "gh=/start"],
+		[`bash -c 'cd /b; echo ")"\ngh y'`, "gh=/b"],
+		[`bash -c 'cd /b\ntrue'"x"; gh x`, "gh=/start"],
+		["bash -c 'cd /b\ngh y'\\'; gh x", "gh=/start"],
+		[`bash -c 'cd /b\nbash -c "true\ngh y"\ngh z'; gh x`, "gh=/start"],
+		[`echo "x\nbash -c 'y\n"; gh z\ncd /c; echo '\n'\ngh x`, "gh=/c"],
+		[`echo 'x\nbash -c "y\n'; gh z\ncd /c; echo "\n"\ngh x`, "gh=/c"],
+	])(
+		"walks a split shell script's lines as a subshell of its own commands, %s (#6505)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
 		"cd /tmp && { f@() }; : ; } & gh x",
 		"cd /tmp && { f@() { :; }; } & gh x",
 		"cd /tmp && f@() { :; } & gh x",
@@ -2092,11 +2136,51 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ cd /usr; }; if true; then true; fi; gh x")).toEqual([
-			"/usr",
-			"/start",
-		]);
 	});
+
+	it.each([
+		"{ cd /usr; }; if true; then true; fi; gh x",
+		"if c; then :; fi; cd /usr; gh x",
+		"while c; do :; done; cd /usr; gh x",
+		"[[ -d /a ]]; (( 1 )); cd /usr; gh x",
+		"function f { true; }; cd /usr; gh x",
+		"{ if c; then :; fi; cd /usr; }; gh x",
+		"{ function f { true; }; cd /usr; }; gh x",
+	])(
+		"holds a cd no compound encloses, whatever compounds stand beside it, %s (#6501)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr"]);
+		},
+	);
+
+	it("doubts a cd inside a keyword-form function body as f() { …; } does (#6501)", () => {
+		const inBody = (command: string) =>
+			walkMap(command, (c) => [c.words.join(" "), c.cwds], {
+				cwd: "/start",
+				isDir,
+			}).find(([words]) => words === "gh x");
+		const body = "if c; then :; fi; cd /usr; gh x";
+		expect(inBody(`function f { ${body}; }; f`)).toEqual(
+			inBody(`f() { ${body}; }; f`),
+		);
+	});
+
+	it("doubts a cd in a keyword-form body whose { opens the next line (#6501)", () => {
+		expect(last("function f\n{ cd /usr; }; gh x")).toContain("/start");
+	});
+
+	it.each([
+		"if c; then cd /usr; fi; gh x",
+		"while c; do cd /usr; done; gh x",
+		"case x in x) cd /usr;; esac; gh x",
+		"for d in a; { cd /usr; }; gh x",
+		"function f { cd /usr; }; f; gh x",
+	])(
+		"doubts a cd a branch, loop or function body encloses, %s (#6501)",
+		(command) => {
+			expect(last(command)).toContain("/start");
+		},
+	);
 
 	it.each([
 		"f() { cd /usr; }; gh x",
@@ -2718,6 +2802,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'f() { cd() { :; }; }; f; cd /; find . -x'")?.at(-1),
 		).toEqual(["", "/start"]);
 	});
+
+	it("walks a -c string's moves past a '\\'' quote in it (#6506)", () => {
+		const runs = walkMap(
+			"flock /l -c 'function f { function cd { :; }; }; cd /a; : '\\''x'\\''; f\ncd /tmp; gh x'",
+			(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			{ isDir },
+		).at(-1);
+		expect(runs).toContain("f=/a");
+		expect(runs?.at(-1)).toBe("gh=");
+	});
+
+	it.each([
+		"flock /l -c 'cd /a; '$'x\ngh x'",
+		`flock /l -c $'cd /a; '"x\ngh x"`,
+	])(
+		"walks a -c string's moves past a $'…' piece in it, %s (#6506)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
+		},
+	);
 
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
 		expect(runDirs("cd /missing; env -C a gh x")).toEqual([
@@ -3623,6 +3727,24 @@ describe("logical lines (mantahostels#182)", () => {
 		).toEqual([]);
 	});
 
+	it.each([
+		["-m", "git commit -m 'It'\\''s"],
+		["--message=", "git commit --message='It'\\''s"],
+	])(
+		"reads a command after a '\\'' quote in a %s argument as prose (#6506)",
+		(_label, opener) => {
+			expect(
+				checkouts(`${opener}\n\ngit checkout -b x is denied.' -- a.md`),
+			).toEqual([]);
+		},
+	);
+
+	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
+		expect(
+			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
+		).toHaveLength(2);
+	});
+
 	it("finds the message flag when the commit is not the first command", () => {
 		expect(
 			checkouts(
@@ -3695,8 +3817,21 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
 	});
 
+	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
+		expect(
+			parseCommand('bash -c "true\ngit push origin :main"').segments,
+		).toEqual([
+			"bash -c ",
+			"",
+			"\x02(",
+			"true",
+			"git push origin :main",
+			"",
+			"\x02)",
+		]);
+	});
+
 	it.each([
-		['bash -c "true\ngit push origin :main"'],
 		['watch -x "true\ngit push origin :main"'],
 		['flock "/l\ngit push origin :main" true'],
 		['flock /l -c x"true\ngit push origin :main"'],
@@ -4232,12 +4367,33 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			walkWritten(
 				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
 			),
-		).toEqual([
+		).toEqual(["echo", "echo $(echo ", "echo ok", "cat"]);
+	});
+});
+
+describe("a held substitution inside backticks (#6507)", () => {
+	it("ends at the backticks' close", () => {
+		expect(walkWritten("x=`echo $(echo `; echo ok")).toEqual([
 			"echo",
-			"echo $(echo `; echo ok\ny=`cat <<EOF\nEOF )",
+			"echo $(echo ",
 			"echo ok",
-			"cat",
 		]);
+	});
+
+	it("holds a substitution that closes before them whole", () => {
+		expect(walkWritten("x=`cd $(y)z; w`")).toEqual(["y", "cd $(y)z", "w"]);
+	});
+
+	it("takes no bound from backticks that closed before it", () => {
+		expect(
+			walkWritten("x=`echo $(echo `; git reset $(echo `true`; echo --hard)"),
+		).toContain("git reset $(echo `true`; echo --hard)");
+	});
+
+	it("holds an unclosed substitution up to their close", () => {
+		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toContain(
+			"echo $(git push ; git tag a",
+		);
 	});
 });
 
@@ -5837,6 +5993,57 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		]);
 	});
 
+	it.each([
+		`function f { cd ${WORKTREE}; }`,
+		`function f { cd ${WORKTREE}; true; }`,
+		`function f { builtin cd ${WORKTREE}; }`,
+		`function f { pushd ${WORKTREE}; }`,
+	])(
+		"walks the cd that opens %s as its body's, doubted only once called (#6497)",
+		(definition) => {
+			expect(judgedBareAndInC(`${definition}; git checkout x`)).toEqual([
+				[SHARED],
+				[SHARED],
+			]);
+			expect(judgedBareAndInC(`${definition}; f; git checkout x`)).toEqual([
+				["", SHARED],
+				["", SHARED],
+			]);
+		},
+	);
+
+	it.each([
+		[`function f { cd ${WORKTREE}; git checkout x; }; f`, [WORKTREE, SHARED]],
+		[`function f { cd ${WORKTREE} && git checkout x; }; f`, [WORKTREE]],
+	])(
+		"judges a git in a function NAME { body after its opening cd, %s (#6497)",
+		(command, judged) => {
+			expect(judgedBareAndInC(command)).toEqual([judged, judged]);
+		},
+	);
+
+	it.each([
+		`cd() { :; }; cd ${WORKTREE}; git checkout x`,
+		`function cd { :; }; cd ${WORKTREE}; git checkout x`,
+		`function cd { builtin cd ${WORKTREE}; }; cd /tmp; git checkout x`,
+	])(
+		"doubts the tree after a cd that may be shadowed, %s (#6497)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([
+				["", SHARED],
+				["", SHARED],
+			]);
+		},
+	);
+
+	it("keeps the body move of an uncalled function cd out, function cd { builtin cd …; } (#6497)", () => {
+		expect(
+			judgedBareAndInC(
+				`function cd { builtin cd ${WORKTREE}; }; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
 	it("reads a variable the command after a call surely sets, over the body's doubt, unlike f() { export GIT_DIR=…; }; f; git checkout x (#6473)", () => {
 		expect(
 			judgedBareAndInC(
@@ -5844,6 +6051,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			),
 		).toEqual([[SHARED], [SHARED]]);
 	});
+
+	it("doubts a variable a keyword-form body whose { opens the next line sets (#6501)", () => {
+		for (const judged of judgedBareAndInC(
+			`function f\n{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		))
+			expect(judged.length).toBeGreaterThan(1);
+	});
+
+	it.each([
+		`function f { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`export GIT_DIR=${SHARED}/.git; if c; then :; fi; git checkout x`,
+		`while c; do :; done; export GIT_DIR=${SHARED}/.git; git checkout x`,
+	])(
+		"reads a variable an export no compound encloses sets, whatever compounds stand beside it, %s (#6501)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
 
 	it.each([
 		`f() { export GIT_DIR=${WORKTREE}/.git; }; f || export GIT_DIR=${SHARED}/.git; git checkout x`,

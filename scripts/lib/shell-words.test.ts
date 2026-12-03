@@ -865,6 +865,12 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		);
 	});
 
+	it("holds a cd after a closed if as if-dir, unlike one inside it (#6501)", () => {
+		expect(read(`flock /l -c "if c; then :; fi; cd /a; git x"`).at(-1)).toBe(
+			"[git][x]||[/a if-dir]",
+		);
+	});
+
 	it("exports a name alone with the value the script gave it (#4863)", () => {
 		expect(
 			read(`flock /l -c "export A=1; export A; gh a; B=2; export B; gh b"`),

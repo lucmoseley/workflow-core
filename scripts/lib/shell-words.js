@@ -187,6 +187,16 @@ function literal(word, spans) {
 /**
  * @param {string} word
  * @param {string[]} spans
+ * @returns {string | null}
+ */
+const literalGlob = (word, spans) => {
+	const { known, glob } = parseLiteral(word, spans);
+	return known ? glob : null;
+};
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
  */
 function literalPlaces(word, spans) {
 	const { text, places } = parseLiteral(word, spans);
@@ -264,9 +274,79 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
+		glob: isGlobPattern(bare) ? globPattern(seen, bare) : null,
 		places,
 	};
 }
+
+/**
+ * @param {string} text
+ * @param {string} bare
+ */
+function globPattern(text, bare) {
+	const inBracket = bracketMask(text, bare);
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		const quoted = bare.charAt(i) === "\0";
+		const special =
+			/[^\w./\u0080-\uffff-]/.test(c) || (inBracket[i] && c === "-");
+		out += c === "\\" || (quoted && special) ? `\\${c}` : c;
+	}
+	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {string} bare
+ * @returns {boolean[]}
+ */
+function bracketMask(text, bare) {
+	/** @param {number} i */
+	const bareAt = (i) => i < text.length && bare.charAt(i) !== "\0";
+	const mask = [];
+	let inBracket = false;
+	let membersFrom = 0;
+	for (let i = 0; i < text.length; i++) {
+		const c = bareAt(i) ? text.charAt(i) : "";
+		if (c === "[" && !inBracket) {
+			inBracket = true;
+			const negate = bareAt(i + 1) && /[!^]/.test(text.charAt(i + 1));
+			membersFrom = i + (negate ? 2 : 1);
+		} else if (c === "]" && i > membersFrom) inBracket = false;
+		mask.push(inBracket);
+	}
+	return mask;
+}
+
+/** @typedef {{ char: string, escaped: boolean }} GlobChar */
+
+/**
+ * @param {string} pattern
+ * @returns {GlobChar[]}
+ */
+function parseGlobChars(pattern) {
+	/** @type {GlobChar[]} */
+	const out = [];
+	for (let i = 0; i < pattern.length; i++) {
+		const escaped = pattern.charAt(i) === "\\" && i + 1 < pattern.length;
+		if (escaped) i++;
+		out.push({ char: pattern.charAt(i), escaped });
+	}
+	return out;
+}
+
+/** @param {string} pattern */
+const unescapeGlob = (pattern) =>
+	parseGlobChars(pattern)
+		.map(({ char }) => char)
+		.join("");
+
+/** @param {string} pattern */
+const hasGlob = (pattern) =>
+	parseGlobChars(pattern).some(
+		({ char, escaped }) => !escaped && isGlobPattern(char),
+	);
 
 /**
  * @param {string} word
@@ -412,9 +492,19 @@ function programSource(interpreter, words) {
  * @returns {number | null}
  */
 function shellStringAt(shell, words) {
+	const at = inlineOperandAt(shell, words);
+	return at !== null && at < words.length ? at : null;
+}
+
+/** @param {string} shell @param {string[]} words */
+const awaitsShellString = (shell, words) =>
+	inlineOperandAt(shell, words) === words.length;
+
+/** @param {string} shell @param {string[]} words @returns {number | null} */
+function inlineOperandAt(shell, words) {
 	if (!SHELLS.includes(shell)) return null;
 	const { at, inline } = shellOperandAt(words);
-	return inline && at < words.length ? at : null;
+	return inline ? at : null;
 }
 
 /**
@@ -1256,6 +1346,7 @@ module.exports = {
 	splitEnvString,
 	ASSIGNMENT_RE,
 	QUOTED,
+	SPAN_WORD,
 	SENTINEL_BYTE,
 	SCOPE_MARK,
 	OP_MARK,
@@ -1268,7 +1359,12 @@ module.exports = {
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
+	literalGlob,
+	parseGlobChars,
+	hasGlob,
+	unescapeGlob,
 	scanSentinels,
+	beforeFirst,
 	decodeDollarQuote,
 	literal,
 	literalPlaces,
@@ -1279,6 +1375,7 @@ module.exports = {
 	isGhCommand,
 	programSource,
 	shellStringAt,
+	awaitsShellString,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

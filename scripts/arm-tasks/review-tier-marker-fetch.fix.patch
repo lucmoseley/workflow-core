@@ -19,9 +19,9 @@ diff --git a/docs/test-read-edges.json b/docs/test-read-edges.json
 index e12d36090..01d98cb08 100644
 --- a/docs/test-read-edges.json
 +++ b/docs/test-read-edges.json
-@@ -64345,6 +64345,7 @@
- 			"scripts/lib/issue-create-label.test.ts",
+@@ -66595,6 +66595,7 @@
  			"scripts/lib/project-slug-scan.test.ts",
+ 			"scripts/lib/queue-lander-adapters.test.ts",
  			"scripts/lib/resume-io.contract.test.ts",
 +			"scripts/lib/review-tier.test.ts",
  			"scripts/lib/rule-text.test.ts",

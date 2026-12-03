@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { escapeRe } = require("./regex-group.mts");
-const { isGlobPattern } = require("./shell-words.js");
+const { parseGlobChars, hasGlob, unescapeGlob } = require("./shell-words.js");
 
 // guess, #2787
 const CHUNK = 64 * 1024;
@@ -51,16 +51,16 @@ function windowBytes(p, first, last) {
 
 /** @param {string} seg */
 function segmentRe(seg) {
+	const chars = parseGlobChars(seg);
 	let re = "";
-	for (let i = 0; i < seg.length; i++) {
-		const c = seg.charAt(i);
-		const bracket = c === "[" ? bracketAt(seg, i) : null;
+	let closed = -1;
+	for (const [i, { char, escaped }] of chars.entries()) {
+		if (i <= closed) continue;
+		const bracket = char === "[" && !escaped ? bracketAt(chars, i) : null;
 		if (bracket) {
 			re += bracket.re;
-			i = bracket.end;
-		} else if (c === "\\" && i + 1 < seg.length)
-			re += escapeRe(seg.charAt(++i));
-		else re += GLOB_CHARS[c] ?? escapeRe(c);
+			closed = bracket.end;
+		} else re += (!escaped && GLOB_CHARS[char]) || escapeRe(char);
 	}
 	return new RegExp(`^${re}$`);
 }
@@ -69,20 +69,46 @@ function segmentRe(seg) {
 const GLOB_CHARS = { "*": "[^/]*", "?": "[^/]" };
 
 /**
- * @param {string} seg
- * @param {number} i
+ * @param {import("./shell-words.js").GlobChar[]} chars
+ * @param {number} open
  */
-function bracketAt(seg, i) {
-	const end = seg.indexOf("]", i + 2);
-	if (end < 0) return null;
-	let body = seg.slice(i + 1, end);
-	const negate = body.startsWith("!") || body.startsWith("^");
-	if (negate) body = body.slice(1);
+function bracketAt(chars, open) {
+	const lead = chars[open + 1];
+	const negate =
+		lead !== undefined &&
+		!lead.escaped &&
+		(lead.char === "!" || lead.char === "^");
+	const first = open + (negate ? 2 : 1);
+	const members = chars.slice(first);
+	const n = members.findIndex(
+		({ char, escaped }, k) => char === "]" && !escaped && k > 0,
+	);
+	if (n < 0) return null;
+	const inside = members.slice(0, n);
+	const body = inside
+		.map(({ char, escaped }) =>
+			char === "-" && !escaped ? char : char.replace(/[\\\]^-]/, "\\$&"),
+		)
+		.join("");
 	return {
-		re: `[${negate ? "^" : ""}${body.replace(/[\\\]]/g, "\\$&")}]`,
-		end,
+		re: hasReversedRange(inside) ? "(?!)" : `[${negate ? "^" : ""}${body}]`,
+		end: first + n,
 	};
 }
+
+/** @param {import("./shell-words.js").GlobChar[]} members */
+const hasReversedRange = (members) =>
+	members.some(({ char, escaped }, n) => {
+		const from = members[n - 1];
+		const to = members[n + 1];
+		return (
+			char === "-" &&
+			!escaped &&
+			from !== undefined &&
+			to !== undefined &&
+			from.char > to.char
+		);
+	});
 
 /**
  * @param {string} word
@@ -94,9 +120,9 @@ function expandWord(word, cwd) {
 	for (const seg of word.split("/")) {
 		if (seg === "") continue;
 		found = found.flatMap((base) =>
-			isGlobPattern(seg)
+			hasGlob(seg)
 				? readMatching(base, seg, cwd)
-				: [path.join(base, seg)],
+				: [path.join(base, unescapeGlob(seg))],
 		);
 	}
 	return found
@@ -124,23 +150,9 @@ function readMatching(base, seg, cwd) {
 		.map((n) => path.join(base, n));
 }
 
-/**
- * @param {string} lit
- * @param {string} cwd
- * @returns {string[]}
- */
-function glob(lit, cwd) {
-	return lit
-		.split(/[ \t\n]+/)
-		.filter(Boolean)
-		.flatMap((w) =>
-			isGlobPattern(w) ? expandWord(w, cwd) : [path.resolve(cwd, w)],
-		);
-}
-
 /** @returns {import("./wide-read.js").WideReadPorts} */
 function buildHostPorts() {
-	return { fileBytes, windowBytes, glob };
+	return { fileBytes, windowBytes, glob: expandWord };
 }
 
 module.exports = { buildHostPorts };

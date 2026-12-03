@@ -512,11 +512,99 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	it.each([
 		["cat part-[1-4].txt", "a bracket"],
 		["cat part-[!9].txt", "a negated bracket"],
-		['cat "part-1.txt part-*.txt"', "blanks split as an unquoted expansion"],
+		['cat "part-"*.txt', "a quoted prefix before an unquoted star"],
 	])("counts the glob %s — %s", (command) => {
 		expect(run(command).warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
+	});
+
+	it("keeps a quoted hyphen outside a bracket unescaped in the hint, as the quoted-prefix glob above (#6527)", () => {
+		expect(run('cat "part-"*.txt').warning).toContain(
+			"`ls part-*.txt | wc -l`",
+		);
+	});
+
+	it("counts a glob whose directory holds a quoted blank", () => {
+		fs.mkdirSync(path.join(repo, "sp ace"));
+		for (const n of [1, 2, 3, 4])
+			fs.writeFileSync(path.join(repo, "sp ace", `part-${n}.txt`), "y");
+		expect(run('cat "sp ace"/part-*.txt').warning).toContain(
+			"`ls sp\\ ace/part-*.txt | wc -l`",
+		);
+	});
+
+	it("matches a quoted star in a glob word only as itself", () => {
+		for (const d of ["*", "a", "b", "c"]) {
+			fs.mkdirSync(path.join(repo, d));
+			fs.writeFileSync(path.join(repo, d, "part-1.txt"), "y");
+		}
+		expect(run("cat '*'/part-*.txt")).toEqual(silent);
+		expect(run("cat */part-*.txt").warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
+	});
+
+	it.each([
+		["p['*'1].txt", "star", ["p*.txt", "p1.txt", "p\\.txt"]],
+		["p['!'a].txt", "bang", ["p!.txt", "pa.txt", "pb.txt", "pc.txt"]],
+		["p[a'-'z].txt", "dash", ["p-.txt", "pa.txt", "pb.txt", "pm.txt"]],
+		[
+			"p[]'-'a].txt",
+			"dash after a leading close",
+			["p^.txt", "p_.txt", "p`.txt", "pa.txt"],
+		],
+	])(
+		"matches %s's quoted %s in a bracket only as itself, against the bracket globs above (#6527)",
+		(glob, _what, names) => {
+			for (const name of names) write(name, 1);
+			expect(run(`cat ${glob}`)).toEqual(silent);
+		},
+	);
+
+	it.each([
+		["p[']'ab].txt", "a quoted leading"],
+		["p['a]'b].txt", "a quoted inner"],
+		["p[]ab].txt", "a bare leading"],
+	])(
+		"counts %s, %s bracket close read as a member, as the bracket globs above (#6527)",
+		(glob) => {
+			for (const name of ["p].txt", "pa.txt", "pb.txt"]) write(name, 1);
+			expect(run(`cat ${glob}`).warning).toContain(
+				`matches at least ${WIDE_MATCHES} files`,
+			);
+		},
+	);
+
+	it("counts a negated bracket whose quoted dash follows a leading close, as the bracket globs above (#6527)", () => {
+		for (const name of ["p^.txt", "p_.txt", "p`.txt"]) write(name, 1);
+		expect(run("cat p[!]'-'a].txt").warning).toContain(
+			`matches at least ${WIDE_MATCHES} files`,
+		);
+	});
+
+	it("counts a glob after a character outside the basic plane", () => {
+		for (const n of [1, 2, 3]) write(`\u{1F600}${n}.txt`, 1);
+		expect(run('cat "\u{1F600}"*.txt').warning).toContain(
+			"`ls \u{1F600}*.txt | wc -l`",
+		);
+	});
+
+	it("matches nothing for a reversed range, as the shell does, against the bracket range above (#6527)", () => {
+		for (const name of ["pa.txt", "pb.txt", "pz.txt"]) write(name, 1);
+		expect(run("cat p[z-a].txt")).toEqual(silent);
+	});
+
+	it.each([
+		["cat 'part-*.txt'", "single quotes"],
+		['cat "part-*.txt"', "double quotes"],
+		["cat part-\\*.txt", "a backslash"],
+		[
+			"sed -i '795s/ \\* @param {{ number: string, labels: string\\[\\] }} held/ * @param {{ number: string, labels: string[] }} issue/' part-1.txt; sed -n 795p part-1.txt",
+			"the quotes of a sed expression (#6527)",
+		],
+	])("stays silent on %s — a glob character behind %s", (command) => {
+		expect(run(command)).toEqual(silent);
 	});
 
 	it("matches one character with `?`, and a hidden file only by a dot-led pattern", () => {
