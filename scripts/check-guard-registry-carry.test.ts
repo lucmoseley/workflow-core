@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildDropEvidence } from "./lib/drop-evidence.js";
 import {
 	ANCHORS,
 	buildOwnClaimsEnv,
@@ -18,6 +19,7 @@ import {
 	templateOf,
 } from "./lib/guard-registry-testkit.ts";
 import { parseGateRefusal } from "./lib/lander-git.js";
+import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
 
@@ -198,6 +200,13 @@ describe("a merge carries a row whose sides changed different files of its closu
 		);
 		expect(kept).toMatch(/\nThe fault\(s\) below are NOT in .+:\n {2}\S.+\n/);
 		expect(kept).toMatch(/\nFAIL: /);
+		expect(
+			buildDropEvidence({
+				sha: "a".repeat(40),
+				onto: "f".repeat(40),
+				cause: { kind: "refused", name: "side", reason: kept },
+			}),
+		).toContain(`land --review ${"f".repeat(40)} ${GUARD}`);
 	});
 
 	it("refuses an octopus merge with no row carried, in a line the queue lander's fix ticket keeps", () => {
@@ -357,5 +366,51 @@ describe("a merge carries a row whose sides changed different files of its closu
 			`not carried ${ADDED} — both sides changed ${LIB_A}`,
 		);
 		expect(r.json).toHaveProperty("carried", []);
+	});
+});
+
+describe("a named --review inside a merge of two changes to one library (#6504)", () => {
+	const bothChanged = () => {
+		const repo = mergeRepo();
+		const [first, ...rest] = LIB_A_BODY;
+		repo.change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
+		repo.change("side", {
+			[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
+		});
+		repo.git("merge", "--no-ff", "--no-commit", "side");
+		return repo;
+	};
+	const review = (root: string) =>
+		runInProcess(
+			path.join(root, "scripts", "check-guard-registry.js"),
+			["--review", GUARD],
+			{ cwd: root, env: buildEnv(root) },
+		);
+
+	it("anchors the row with no claim, the library staged as git's clean merge wrote it", () => {
+		const { root, git, tryGit, hooks, fresh } = bothChanged();
+		hooks();
+
+		const r = review(root);
+		git("add", ANCHORS);
+		const committed = tryGit("commit", "--no-edit");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("1 path(s) re-anchored");
+		expect(committed.status, committed.stderr).toBe(0);
+		expect(fresh()).toBe(true);
+	});
+
+	it("still refuses a library edited past the merge's bytes, which no committed tree holds", () => {
+		const { root } = bothChanged();
+		fs.appendFileSync(path.join(root, LIB_A), "edited() { :; }\n");
+		execFileSync("git", ["add", LIB_A], { cwd: root });
+
+		const r = review(root);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain(`not anchored ${GUARD} — ${LIB_A} is dirty`);
+		expect(r.stdout).toContain("0 path(s) re-anchored");
+		expect(r.stdout).toContain(`claim ${LIB_A} if yours`);
 	});
 });

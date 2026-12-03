@@ -87,7 +87,10 @@ const removeTree = (dir: string) => {
 	fs.rmSync(dir, { recursive: true, force: true });
 };
 
-const landOnOrigin = (files: Record<string, string>) => {
+const landOnOrigin = (
+	files: Record<string, string>,
+	{ review = false } = {},
+) => {
 	const other = path.join(tmp, "other");
 	if (fs.existsSync(other)) {
 		git(other, "fetch", "-q", "origin");
@@ -96,6 +99,13 @@ const landOnOrigin = (files: Record<string, string>) => {
 		git(tmp, "clone", "-q", "-b", "main", origin, other);
 		git(other, "config", "user.email", "t@t");
 		git(other, "config", "user.name", "t");
+	}
+	if (review) {
+		for (const [name, text] of Object.entries(files)) {
+			fs.mkdirSync(path.dirname(path.join(other, name)), { recursive: true });
+			fs.writeFileSync(path.join(other, name), text);
+		}
+		reviewIn(other);
 	}
 	const sha = commitIn(other, files, "landed elsewhere");
 	git(other, "push", "-q", "origin", "HEAD:main");
@@ -900,6 +910,107 @@ it("settles a registry-anchor conflict through the per-row merge driver, with no
 	expect(git(origin, "show", `queue/one:${anchors}`)).toBe(
 		write({ a: "a1", b: "b2" }).trim(),
 	);
+});
+
+const GUARD = "scripts/guard-pair.sh";
+const LIB = "scripts/lib/a.sh";
+const libBody = (first: string, last: string) =>
+	[first, "", "", "", "", "", last, ""].join("\n");
+
+const reviewIn = (cwd: string) => {
+	const r = runInProcess(core("check-guard-registry.js"), ["--review", GUARD], {
+		cwd,
+		env: { ...buildEnv(), CLAUDE_PROJECT_DIR: cwd },
+	});
+	expect(r.status, r.stdout).toBe(0);
+};
+
+const isFresh = (cwd: string) => {
+	const r = runInProcess(core("check-guard-registry.js"), ["--json"], {
+		cwd,
+		env: { ...buildEnv(), CLAUDE_PROJECT_DIR: cwd },
+	});
+	const { warnings } = JSON.parse(r.stdout) as {
+		warnings: { guard: string }[];
+	};
+	return !warnings.some((w) => w.guard === GUARD);
+};
+
+it("lands with --review: merges the named main sha, not origin/main past it, re-anchoring the named guard whose library both sides changed (#6504)", () => {
+	const anchors = ".claude/guard-registry-anchors.json";
+	landOnOrigin({ ".gitattributes": `${anchors} merge=registry-anchors\n` });
+	git(
+		main,
+		"config",
+		"merge.registry-anchors.driver",
+		`node ${shellQuote(DRIVER)} %O %A %B`,
+	);
+	landOnOrigin(
+		{
+			"CLAUDE.md": `<!-- guard-registry:begin -->\n\n- Pairs hold. **Enforced** (#4514): \`${GUARD}\` denies it.\n\n<!-- guard-registry:end -->\n`,
+			[GUARD]: '#!/bin/sh\nsource "$(dirname "$0")/lib/a.sh"\nexit 2\n',
+			[LIB]: libBody("a1() { :; }", "a2() { :; }"),
+		},
+		{ review: true },
+	);
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	fs.writeFileSync(
+		path.join(dir, LIB),
+		libBody("a1() { :; }", "mine() { :; }"),
+	);
+	reviewIn(dir);
+	const mine = commitIn(dir, {}, "mine");
+	const read = landOnOrigin(
+		{ [LIB]: libBody("theirs() { :; }", "a2() { :; }") },
+		{ review: true },
+	);
+	const past = landOnOrigin({
+		[LIB]: libBody("later() { :; }", "a2() { :; }"),
+	});
+
+	const r = run(dir, "land", "--review", read, GUARD);
+
+	expect(r.status, r.stderr).toBe(0);
+	const head = git(dir, "rev-parse", "HEAD");
+	expect(parents(dir, head)).toEqual([mine, read]);
+	expect(queueTip()).toBe(head);
+	expect(mainTip()).toBe(past);
+	expect(r.stderr).toContain("1 path(s) re-anchored");
+	expect(git(dir, "status", "--porcelain")).toBe("");
+	expect(isFresh(dir)).toBe(true);
+});
+
+it("refuses a --review land naming no guard, a guard without --review, a sha off main, no commit at all, or one HEAD holds", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	const mine = commitIn(dir, { "mine.txt": "m" }, "mine");
+	const held = git(dir, "rev-parse", "HEAD~1");
+
+	const bare = run(dir, "land", "--review", held);
+	const unflagged = run(dir, "land", GUARD);
+	const off = run(dir, "land", "--review", mine, GUARD);
+	const tree = git(dir, "rev-parse", "HEAD^{tree}");
+	const notCommit = run(dir, "land", "--review", tree, GUARD);
+	const holds = run(dir, "land", "--review", held, GUARD);
+
+	for (const r of [bare, unflagged]) {
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"land takes guards only with --review <main-sha>, and --review needs at least one guard",
+		);
+	}
+	expect(off.stderr).toContain(
+		`--review names ${mine}, which is no commit of origin/main`,
+	);
+	expect(notCommit.stderr).toContain(
+		`--review names ${tree}, which is no commit of origin/main`,
+	);
+	expect(holds.stderr).toContain(
+		`HEAD holds ${held.slice(0, 9)} already, so no merge of it is left to re-anchor in`,
+	);
+	for (const r of [off, notCommit, holds]) expect(r.status).toBe(1);
+	expect(queueTip()).toBe("");
 });
 
 it("leaves any other conflict for the session to resolve and commit, naming the files, then lands", () => {
