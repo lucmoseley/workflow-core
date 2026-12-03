@@ -3540,6 +3540,52 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	});
 });
 
+describe("a backslash-newline in a heredoc body (#6470)", () => {
+	const heads = (command: string) => walkMap(command, (c) => c.words.join(" "));
+
+	it("joins it before matching an unquoted delimiter", () => {
+		expect(heads("cat <<EOF\nx \\\nEOF\ngit push\nEOF")).toEqual(["cat"]);
+	});
+
+	it("ends the body at a delimiter the join completes", () => {
+		expect(heads("cat <<EOF\n\\\nEOF\ngit push")).toEqual(["cat", "git push"]);
+	});
+
+	it("strips a <<- body's tabs from the joined line only", () => {
+		expect(heads("cat <<-EOF\n\tx \\\n\tEOF\n\tEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("walks a substitution the join completes", () => {
+		expect(heads("cat <<EOF\n$(git \\\npush)\nEOF")).toEqual([
+			"git push",
+			"cat",
+		]);
+	});
+
+	it("leaves an even run of backslashes unjoined", () => {
+		expect(heads("cat <<EOF\nx \\\\\nEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("joins it inside an assignment's $(…)", () => {
+		expect(heads("x=$(cat <<EOF\nx \\\nEOF\ngit push\nEOF\n)")).toEqual([
+			"cat",
+		]);
+	});
+
+	it("leaves a quoted delimiter's backslash literal", () => {
+		expect(heads("cat <<'EOF'\nx \\\nEOF\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+});
+
 const BROKEN = `${DIR}/broken-repo`;
 
 const treeClass: GitWalkPorts["treeClass"] = fakeTreeClassifier({

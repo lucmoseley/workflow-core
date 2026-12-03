@@ -952,8 +952,11 @@ function parseCommandLines(subject, lx) {
 	/** @type {Nest[]} */
 	const nests = [];
 	let held = "";
+	let pending = "";
 	/** @param {Heredoc} heredoc */
 	const closeBody = (heredoc) => {
+		if (pending) body.push(pending);
+		pending = "";
 		heredoc.slot.text = body.join("\n");
 		body = [];
 	};
@@ -961,12 +964,23 @@ function parseCommandLines(subject, lx) {
 	const pastHeredoc = (raw, idx) => {
 		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const { end, text } = heredocBodyEnd(heredoc, raw);
-		heredocLines.set(idx, end < 0 ? raw.length : end);
-		if (text) body.push(heredoc.dash ? text.replace(/^\t+/, "") : text);
+		const carried = pending;
+		const line = carried + raw;
+		const joined = continuedBodyLine(heredoc, line);
+		pending = joined ?? "";
+		if (joined !== null) {
+			heredocLines.set(idx, raw.length);
+			return null;
+		}
+		const { end, text } = heredocBodyEnd(heredoc, line);
+		heredocLines.set(
+			idx,
+			end < 0 ? raw.length : Math.max(0, end - carried.length),
+		);
+		if (text) body.push(text);
 		if (end < 0) return null;
 		closeBody(heredoc);
-		const rest = raw.slice(end);
+		const rest = line.slice(end);
 		open = rest ? [] : open.slice(1);
 		return rest || null;
 	};
@@ -991,6 +1005,12 @@ function parseCommandLines(subject, lx) {
 	return { commandLines, heredocLines, bodies };
 }
 
+/** @param {Heredoc} heredoc @param {string} line */
+function continuedBodyLine(heredoc, line) {
+	const joins = heredoc.slot.expands && hasOddTrailingBackslashes(line);
+	return joins ? line.slice(0, -1) : null;
+}
+
 /**
  * @param {Heredoc} heredoc @param {string} raw
  * @returns {{ end: number, text: string }}
@@ -1003,9 +1023,11 @@ function heredocBodyEnd(heredoc, raw) {
 		tick - 1,
 		heredocEnd(raw, semi) >= 0 ? raw.length : -1,
 	].filter((at) => at >= 0);
-	if (ends.length === 0) return { end: -1, text: raw };
+	/** @param {string} text */
+	const body = (text) => (heredoc.dash ? text.replace(/^\t+/, "") : text);
+	if (ends.length === 0) return { end: -1, text: body(raw) };
 	const end = Math.min(...ends);
-	return { end, text: end === tick - 1 ? raw.slice(0, end) : "" };
+	return { end, text: end === tick - 1 ? body(raw.slice(0, end)) : "" };
 }
 
 /**
