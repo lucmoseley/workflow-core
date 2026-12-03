@@ -1651,9 +1651,14 @@ function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((segment, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
+		const calls = possibleRuns[segIdx] && walk.bodyMoves.length > 0;
+		const before = calls ? apartSnapshot(walk) : null;
 		stepSegment(walk, segment, segIdx, fn);
-		if (possibleRuns[segIdx])
-			for (const moves of walk.bodyMoves) doubtMoves(walk, moves);
+		if (before) {
+			const own = walkMoves(walk, { ...before, ...ownSpan(segIdx) });
+			for (const moves of walk.bodyMoves)
+				doubtMoves(walk, withoutWalkMoves(moves, own));
+		}
 		leaveApart(walk, segIdx);
 	});
 }
@@ -1699,13 +1704,13 @@ const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 function leaveApart(walk, segIdx) {
 	for (const span of popEndingAt(walk.apart, segIdx)) {
 		const { from, end, last, body, vars, ...saved } = span;
-		const moves = last || body ? walkMoves(walk, span) : null;
-		if (last && moves) doubtMoves(walk, moves);
+		const moves = walkMoves(walk, span);
+		if (last) doubtMoves(walk, moves);
 		else {
 			Object.assign(walk, saved);
 			Object.assign(walk.scope, copyVars(vars));
 		}
-		if (body && moves) walk.bodyMoves.push(moves);
+		if (body) walk.bodyMoves.push(moves);
 	}
 }
 
@@ -1729,6 +1734,22 @@ function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 		cwd: moved ? walk.parsed.segments.slice(from, end + 1) : null,
 	};
 }
+
+/** @param {number} segIdx @returns {ApartSpan} */
+const ownSpan = (segIdx) => ({
+	from: segIdx,
+	end: segIdx,
+	last: false,
+	body: false,
+});
+
+/** @param {WalkMoves} moves @param {WalkMoves} own @returns {WalkMoves} */
+const withoutWalkMoves = (moves, own) => ({
+	vars: moves.vars.filter((name) => !own.vars.includes(name)),
+	exported: moves.exported,
+	gitEnv: moves.gitEnv.filter((name) => !own.gitEnv.includes(name)),
+	cwd: moves.cwd,
+});
 
 /** @param {Walk} walk @param {WalkMoves} moves */
 function doubtMoves(walk, moves) {
@@ -2131,19 +2152,52 @@ function parseScript(script, spans) {
 	const { possibleRuns } = shellDefinitions(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
+		const before =
+			possibleRuns[segIdx] && bodyMoves.length > 0
+				? scriptSnapshot(state)
+				: null;
 		stepScriptSegment(segment, segIdx);
-		if (possibleRuns[segIdx])
-			for (const moves of bodyMoves) state = doubtScriptMoves(state, moves);
-		for (const { from, end, last, body, ...saved } of popEndingAt(
-			apart,
-			segIdx,
-		)) {
-			const moves = scriptMoves(state, saved, spans);
-			state = last ? doubtScriptMoves(state, moves) : { ...state, ...saved };
-			if (body) bodyMoves.push(moves);
-		}
+		if (before) state = doubtScriptCall(state, bodyMoves, before, spans);
+		const ended = popEndingAt(apart, segIdx);
+		state = leaveScriptSpans(state, ended, bodyMoves, spans);
 	});
 	return out;
+}
+
+/**
+ * @param {ScriptState} state
+ * @param {ScriptMoves[]} bodyMoves
+ * @param {ScriptSnapshot} before
+ * @param {string[]} spans
+ * @returns {ScriptState}
+ */
+function doubtScriptCall(state, bodyMoves, before, spans) {
+	const own = scriptMoves(state, before, spans).names;
+	return bodyMoves.reduce(
+		(at, { names, chdir }) =>
+			doubtScriptMoves(at, {
+				names: names.filter((name) => !own.includes(name)),
+				chdir,
+			}),
+		state,
+	);
+}
+
+/**
+ * @param {ScriptState} state
+ * @param {(ScriptSnapshot & ApartSpan)[]} ended
+ * @param {ScriptMoves[]} bodyMoves
+ * @param {string[]} spans
+ * @returns {ScriptState}
+ */
+function leaveScriptSpans(state, ended, bodyMoves, spans) {
+	let left = state;
+	for (const { from, end, last, body, ...saved } of ended) {
+		const moves = scriptMoves(left, saved, spans);
+		left = last ? doubtScriptMoves(left, moves) : { ...left, ...saved };
+		if (body) bodyMoves.push(moves);
+	}
+	return left;
 }
 
 /**
