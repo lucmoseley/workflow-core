@@ -1328,6 +1328,17 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		[">(x y) rest", ">(x y)", 6],
+		["a<(x)b)", "a<(x)b", 6],
+		["$(x)", "$(x)", 4],
+	])(
+		"reads the heredoc delimiter %j as %j, its substitution whole (#6554)",
+		(text, word, end) => {
+			expect(parseHeredocDelimiter(text, 0)).toEqual({ word, end });
+		},
+	);
+
+	it.each([
 		[
 			"a non-identifier delimiter",
 			"echo \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
@@ -1381,6 +1392,50 @@ describe("walkCommands", () => {
 		const out = shown("gh api <<'EOF'\ngit checkout evil\nEOF\ngh issue list");
 		expect(out).not.toContain("[evil]");
 		expect(out).toContain("[list]");
+	});
+
+	it.each([
+		["<<>(x)", ">(x)"],
+		["<<-<(x)", "<(x)"],
+		["<< <(x y)", "<(x y)"],
+		["<<a>(x)", "a>(x)"],
+		["<<$(x)", "$(x)"],
+		["<<$((x))", "$((x))"],
+		["<<$((x + 1))", "$((x + 1))"],
+	])(
+		"reads %s's delimiter as one word, its body as data (#6554)",
+		(op, term) => {
+			const command = `cat ${op}\ngit push\n${term}\nls`;
+			expect(walkMap(command, (c) => c.words)).toEqual([["cat"], ["ls"]]);
+		},
+	);
+
+	it.each([
+		['"$(cat <<>(x)\ngit push\n>(x)\n)"'],
+		["$(cat <<>(x)\ngit push\n>(x)\n)"],
+	])("reads a >(…) delimiter as a word inside %s (#6554)", (command) => {
+		expect(shown(`echo ${command}`)).not.toContain("[push]");
+	});
+
+	it.each([
+		[
+			"a process substitution after a heredoc's delimiter",
+			"cat <<EOF <(git push)\nbody\nEOF",
+		],
+		["a here-string's command substitution", "cat <<<$(git push)"],
+		["a here-string's process substitution", "cat <<< <(git push)"],
+		["a substitution after an escaped <<", "cat \\<<$(git push)"],
+		["a substitution after an escaped <<-", "echo x\\<<-<(git push)"],
+		[
+			"a body past a delimiter bash re-prints",
+			"cat <<>(a;b)\n>(a; b)\ngit push\n>(a;b)",
+		],
+		[
+			"a body past a redirect bash re-prints",
+			"cat <<$(a>&2)\n$(a 1>&2)\ngit push",
+		],
+	])("still walks %s (#6554)", (_name, command) => {
+		expect(shown(command)).toContain("[push]");
 	});
 
 	it("lets a callback accumulate across segments", () => {
