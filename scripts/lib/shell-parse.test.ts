@@ -3438,6 +3438,10 @@ describe("logical lines (mantahostels#182)", () => {
 });
 
 describe("heredoc openers (mantahostels#201)", () => {
+	const at = (command: string) => [
+		...parseCommand(command).heredocLines.keys(),
+	];
+
 	it.each([
 		["a double-quoted string", 'echo "a\nb << EOF\nc"'],
 		["a single-quoted string", "echo 'a\nb << EOF\nc'"],
@@ -3448,14 +3452,51 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 
 	it("names each body and terminator line in heredocLines (#2384)", () => {
-		const at = (command: string) => [
-			...parseCommand(command).heredocLines.keys(),
-		];
 		expect(at("cat <<'EOF'\na & b\nEOF\nnpm test")).toEqual([1, 2]);
 		expect(at("gh api <<EOF\nx\nEOF\ngh api <<E2\ny\nE2")).toEqual([
 			1, 2, 4, 5,
 		]);
 		expect(at('echo "a\nb << EOF\nc"\ntrue')).toEqual([]);
+	});
+
+	it("starts a body opened on a `((` line that closes as subshells after that line (#6479)", () => {
+		expect(at("((cat <<EOF\n x) ; y)\nEOF\nevil -x")).toEqual([1, 2]);
+		expect(at("echo $((1 +\n 2)); ((cat <<EOF\n x) ; y)\nEOF\nevil")).toEqual([
+			2, 3,
+		]);
+		expect(at("x=$(echo $((1 +\n 2) ) )\ncat <<EOF\nEOF)\nevil\nEOF")).toEqual([
+			3, 4, 5,
+		]);
+	});
+
+	it("rereads a `((` line held by a trailing backslash as subshells (#6479)", () => {
+		expect(at("((cat <<EOF\n x) ; y) \\\n; z\nEOF\nevil")).toEqual([1, 2, 3]);
+		expect(
+			at("x=$(echo $((1 +\n 2) ) ) \\\n; true\ncat <<EOF\nEOF)\nevil\nEOF"),
+		).toEqual([4, 5, 6]);
+	});
+
+	it("keeps the command after a reread `((` heredoc a command (#6479)", () => {
+		expect(
+			parseCommand('((cat <<EOF\n x) ; y)\nEOF\necho "a\nb" ; git push "c\nd"')
+				.segments.map((s) => s.trim())
+				.filter((s) => s.startsWith("git")),
+		).toEqual([`git push ${QUOTED}1${SENTINEL_BYTE}`]);
+	});
+
+	it("reads heredocs opened inside a plain subshell in the order they open (#6479)", () => {
+		expect(at("cat <<A; ((x <<B\nab\nA\n y) ; z)\nB\nevil")).toEqual([
+			1, 2, 3, 4,
+		]);
+		expect(at("cat <<A; (cat <<B\nab\nA\nbb\nB\n)\necho EVIL")).toEqual([
+			1, 2, 3, 4,
+		]);
+	});
+
+	it("starts a body opened before multi-line arithmetic after the line it closes on (#6479)", () => {
+		const subject = "cat <<EOF; echo $((1 +\n 2)); touch M\nbody\nEOF";
+		expect(at(subject)).toEqual([2, 3]);
+		expect(parseCommand(subject).segments.at(-1)).toBe(" touch M");
 	});
 
 	it("still opens one from a << outside any string", () => {

@@ -928,6 +928,11 @@ function scanSubstitution(span, i) {
  * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
  */
 
+/**
+ * @typedef {{ text: string, idx: number }} FedLine
+ * @typedef {{ from: import("./shell-lexer.js").LexState, relexes: number, kept: number, lines: [FedLine, ...FedLine[]], out: string }} Replay
+ */
+
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
 function parseCommandLines(subject, lx) {
 	/** @type {Map<number, number>} */
@@ -975,9 +980,20 @@ function parseCommandLines(subject, lx) {
 		open = rest ? [] : open.slice(1);
 		return rest || null;
 	};
-	subject.split("\n").forEach((raw, idx) => {
-		const rest = pastHeredoc(raw, idx);
-		if (rest === null) return;
+	/** @type {Replay | null} */
+	let replay = null;
+	/** @param {string} rest @param {number} idx */
+	const lexLine = (rest, idx) => {
+		const read = { text: rest, idx };
+		if (replay) replay.lines.push(read);
+		else
+			replay = {
+				from: lx.save(),
+				relexes: lx.subshellOpeners.size,
+				kept: commandLines.length,
+				lines: [read],
+				out: "",
+			};
 		const line = held + rest;
 		held = "";
 		if (isLineContinued(lx, line)) {
@@ -985,12 +1001,35 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
+		if (
+			lx.subshellOpeners.size > replay.relexes &&
+			commandLines.length > replay.kept
+		)
+			return rereadAsSubshells(replay);
+		commandLines.push(line);
+		replay.out += lx.out;
+		if (lx.arith) return;
+		lx.out = replay.out;
+		replay = null;
 		trackNesting(nests, lx.out);
 		const opened = openHeredocs(lx, inSubstitution(nests));
 		bodies.push(...opened.slots);
 		open = opened.open;
-		commandLines.push(line);
-	});
+	};
+	/** @param {string} raw @param {number} idx */
+	const feedLine = (raw, idx) => {
+		const rest = pastHeredoc(raw, idx);
+		if (rest !== null) lexLine(rest, idx);
+	};
+	/** @param {Replay} replay */
+	const rereadAsSubshells = ({ from, kept, lines: [first, ...after] }) => {
+		lx.load(from);
+		commandLines.length = kept;
+		replay = null;
+		lexLine(first.text, first.idx);
+		for (const { text, idx } of after) feedLine(text, idx);
+	};
+	subject.split("\n").forEach(feedLine);
 	if (held) commandLines.push(held);
 	open.forEach(closeBody);
 	return { commandLines, heredocLines, bodies };
@@ -1114,7 +1153,7 @@ function heredocOpeners(mask, spans) {
  */
 function openHeredocs(lx, inSubst) {
 	const mask = lx.out;
-	const unclosed = unclosedParens(mask);
+	const unclosed = unclosedSubstitutions(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
 	/** @type {{ heredoc: Heredoc, depth: number }[]} */
@@ -1141,7 +1180,7 @@ function openHeredocs(lx, inSubst) {
 }
 
 /** @param {string} mask */
-function unclosedParens(mask) {
+function unclosedSubstitutions(mask) {
 	/** @type {number[]} */
 	const opens = [];
 	for (let j = 0; j < mask.length; j++) {
@@ -1150,7 +1189,7 @@ function unclosedParens(mask) {
 		else if (c === "(") opens.push(j);
 		else if (c === ")") opens.pop();
 	}
-	return opens;
+	return opens.filter((j) => mask.charAt(j - 1) === "$");
 }
 
 /** @param {string} text @param {number} from */

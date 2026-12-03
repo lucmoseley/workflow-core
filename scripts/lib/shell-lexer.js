@@ -127,7 +127,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {boolean} inComment
  * @property {boolean} inBackticks
  * @property {string} heredocLine
- * @property {{ from: LexState, text: string } | null} arith
+ * @property {{ from: LexState, text: string, opener: string } | null} arith
  * @property {(Body | undefined)[]} bodies
  * @property {string[]} term
  * @property {string[]} dash
@@ -138,6 +138,8 @@ class Lexer {
 	constructor(spans) {
 		this.spans = spans;
 		this.opens = 0;
+		/** @type {Set<string>} */
+		this.subshellOpeners = new Set();
 	}
 
 	frames = "";
@@ -381,7 +383,9 @@ class Lexer {
 
 	/** @param {string} text @param {number} j @param {string} quote @param {string} prefix */
 	openArithmetic(text, j, quote, prefix) {
-		this.arith = { from: this.save(), text: text.slice(j) };
+		const opener = `${j}:${text}`;
+		if (this.subshellOpeners.has(opener)) return this.lexLiteralParen(j);
+		this.arith = { from: this.save(), text: text.slice(j), opener };
 		this.out = prefix;
 		this.openFrame(quote, prefix);
 		this.push("A");
@@ -408,6 +412,7 @@ class Lexer {
 	relexAsSubshells() {
 		const { arith } = this;
 		if (!arith) throw new Error("an arithmetic frame holds no opener state");
+		this.subshellOpeners.add(arith.opener);
 		this.load(arith.from);
 		this.out += "(";
 		this.lex(arith.text.slice(1));
