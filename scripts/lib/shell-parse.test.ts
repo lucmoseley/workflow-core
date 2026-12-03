@@ -1013,6 +1013,72 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		["{ cd /tmp; } && gh x & gh y", "cd=/start gh=/tmp gh=/start"],
+		[
+			"if true; then cd /tmp; fi && gh x & gh y",
+			"true=/start cd=/start gh=/tmp gh=/start",
+		],
+		["cd /tmp && gh x & gh y", "cd=/start gh=/tmp gh=/start"],
+		["cd /tmp && ( gh x ) & gh y", "cd=/start gh=/tmp gh=/start"],
+		["cd /tmp || gh x | cat & gh y", "cd=/start gh=/tmp cat=/tmp gh=/start"],
+		["f() { cd /tmp; } & gh y", "cd=/start gh=/start"],
+		["cd /tmp; gh a && gh x & gh y", "cd=/start gh=/tmp gh=/tmp gh=/tmp"],
+		["case a in a) { cd /tmp; } & ;; esac; gh y", "cd=/start gh=/start"],
+		[
+			"case a in a) cd /tmp && gh x & ;; esac; gh y",
+			"cd=/start gh=/tmp gh=/start",
+		],
+	])(
+		"moves the directory only inside a backgrounded and-or list, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		[
+			"{ cd /tmp; gh x; } | cat; gh y",
+			"cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["if true; then cd /tmp; fi & gh y", "true=/start cd=/start gh=/start"],
+		[
+			"while true; do cd /tmp; done | cat; gh y",
+			"true=/start cd=/start cat=/start gh=/start",
+		],
+		["{ cd /tmp; } > /dev/null | cat; gh y", "cd=/start cat=/start gh=/start"],
+		[
+			"cat | { { cd /tmp; }; gh x; } | cat; gh y",
+			"cat=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		[
+			"gh a | if cd /tmp; then gh x; fi | cat; gh y",
+			"gh=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["{ cd /tmp; } && gh x | cat; gh y", "cd=/start gh=/tmp cat=/tmp gh=/tmp"],
+		["cd /tmp | cat; gh y", "cd=/start cat=/start gh=/start"],
+	])(
+		"moves the directory only inside a compound that runs apart, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		[
+			"shopt -s lastpipe; echo | { cd /tmp; }; gh y",
+			"shopt=/start echo=/start cd=/start gh=",
+		],
+		["cat | { cd /tmp; gh x; }; gh y", "cat=/start cd=/start gh=/tmp gh="],
+		["echo | cd /tmp; gh y", "echo=/start cd=/start gh="],
+		["echo | { gh x; }; gh y", "echo=/start gh=/start gh=/start"],
+	])(
+		"makes the directory unknown after a pipeline's last member moves it, which lastpipe runs in this shell, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
 		"cd() { :; }; cd /tmp",
 		"function cd { :; }; cd /tmp",
 		"function cd() { :; }; cd /tmp",
@@ -1258,7 +1324,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("keeps a carried && across a blank line, which ends no chain of its own (#5099)", () => {
 		expect(last("cd /missing && true &&\n\ngh x")).toEqual(["/missing"]);
 		expect(last("cd /missing\n\ngh x")).toEqual(["/missing", "/start"]);
-		expect(last("cd /a &&\n\ntrue & gh x")).toEqual(["/a", "/start"]);
+		expect(last("cd /a &&\n\ntrue & gh x")).toEqual(["/start"]);
 	});
 
 	it("is not settled outside a subshell by a chain ending inside it (#5093)", () => {
@@ -1396,12 +1462,13 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ true; cd /usr; } && true & gh x")).toEqual([
+		expect(last("{ true; cd /usr; } && true & gh x")).toEqual(["/start"]);
+		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/start"]);
+		expect(last("true | { true; cd /usr; }; gh x")).toEqual([
+			"",
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/usr", "/start"]);
-		expect(last("true | { true; cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
 		expect(last("f() { cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
 		expect(last("{ cd /usr; }; if true; then true; fi; gh x")).toEqual([
 			"/usr",
@@ -1445,7 +1512,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	);
 
 	it("backgrounds a cd with the && or || list & closes (#5010)", () => {
-		expect(last("cd /usr || true & gh x")).toEqual(["/usr", "/start"]);
+		expect(last("cd /usr || true & gh x")).toEqual(["/start"]);
 		expect(last("cd /usr || true; gh x")).toEqual(["/usr"]);
 	});
 
@@ -1455,11 +1522,8 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/missing",
 		]);
 		expect(last('cd /usr | gh x "$(true)"; gh y')).toEqual(["/start"]);
-		expect(last('cd /usr && gh x "$(true)" & gh y')).toEqual([
-			"/usr",
-			"/start",
-		]);
-		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/usr", "/start"]);
+		expect(last('cd /usr && gh x "$(true)" & gh y')).toEqual(["/start"]);
+		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/start"]);
 		expect(last('{ gh "$(x)"; cd /usr; }; gh y')).toEqual(["/usr"]);
 		expect(last('cd /missing || X="$(y)" cd /a; gh x')).toEqual([
 			"/a",
@@ -1467,11 +1531,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		]);
 		expect(last('cd /usr | gh "$(echo a\\))"; gh y')).toEqual(["/start"]);
 		expect(last('cd /usr && gh "$(a)" && gh "$(b)" & gh y')).toEqual([
-			"/usr",
 			"/start",
 		]);
 		expect(last('cd /usr && gh "$(a)" || gh "$(b)" & gh y')).toEqual([
-			"/usr",
 			"/start",
 		]);
 		expect(last('cd /usr; gh "$(x)" & gh y')).toEqual(["/usr"]);
@@ -1479,19 +1541,19 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it("backgrounds a cd's list past the ( … ) in it (#5107)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && (true) & gh y")).toEqual(both);
-		expect(last("cd /usr && ( (true) ) & gh y")).toEqual(both);
-		expect(last("cd /usr && (true)& gh y")).toEqual(both);
-		expect(last("cd /usr && (true) >o & gh y")).toEqual(both);
-		expect(last("cd /usr && (true) || (false) & gh y")).toEqual(both);
-		expect(last('cd /usr && (a "$(b)") & gh y')).toEqual(both);
-		expect(last("cd /usr && echo $(a) & gh y")).toEqual(both);
-		expect(last("cd /usr && echo $(a)$(b) & gh y")).toEqual(both);
-		expect(last("cd /usr && diff <(a) b & gh y")).toEqual(both);
-		expect(last("{ true; cd /usr; } && (true) & gh y")).toEqual(both);
-		expect(last("cd /usr && true | cat & gh y")).toEqual(both);
-		expect(last("cd /usr && (true) | cat & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && (true) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ( (true) ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true)& gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) || (false) & gh y")).toEqual(atStart);
+		expect(last('cd /usr && (a "$(b)") & gh y')).toEqual(atStart);
+		expect(last("cd /usr && echo $(a) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo $(a)$(b) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && diff <(a) b & gh y")).toEqual(atStart);
+		expect(last("{ true; cd /usr; } && (true) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && true | cat & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) | cat & gh y")).toEqual(atStart);
 		expect(last("cd /usr && true | cat; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && (true); gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && (true)\n(a) & gh y")).toEqual(["/usr"]);
@@ -1500,49 +1562,49 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it("backgrounds a cd's list past the { …; } group in it (#5112)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && { true; } & gh y")).toEqual(both);
-		expect(last("cd /usr && { { a; }; b; } & gh y")).toEqual(both);
-		expect(last("cd /usr && { true; } >o & gh y")).toEqual(both);
-		expect(last("cd /usr && { a; } | b & gh y")).toEqual(both);
-		expect(last("cd /usr && { (a); } & gh y")).toEqual(both);
-		expect(last("cd /usr && { a; } || { b; } & gh y")).toEqual(both);
-		expect(last("cd /usr && f() { a; } & gh y")).toEqual(both);
-		expect(last("cd /usr && f() { a; } >o & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && { true; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { { a; }; b; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { true; } >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { a; } | b & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { (a); } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { a; } || { b; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f() { a; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f() { a; } >o & gh y")).toEqual(atStart);
 		expect(last("cd /usr && { true; }; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && f() { a; }; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && { true; }\n{ a; } & gh y")).toEqual(["/usr"]);
 	});
 
 	it("backgrounds a cd's list past an if, loop or case in it (#5117)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && ! if a; then b; fi & gh y")).toEqual(both);
-		expect(last("cd /usr && time while a; do b; done & gh y")).toEqual(both);
-		expect(last("cd /usr && ! for i in a; do b; done & gh y")).toEqual(both);
-		expect(last("cd /usr && ! case a in a) b;; esac & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && ! if a; then b; fi & gh y")).toEqual(atStart);
+		expect(last("cd /usr && time while a; do b; done & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ! for i in a; do b; done & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ! case a in a) b;; esac & gh y")).toEqual(atStart);
 	});
 
 	it("backgrounds a cd's list past a function's ( … ) body or one past blank lines (#5118)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && f() ( a ) & gh y")).toEqual(both);
-		expect(last("cd /usr && f ( ) ( (a) ) >o & gh y")).toEqual(both);
-		expect(last("cd /usr && f()\n\n( a ) & gh y")).toEqual(both);
-		expect(last("cd /usr && f()\n{ a; } & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && f() ( a ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f ( ) ( (a) ) >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f()\n\n( a ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f()\n{ a; } & gh y")).toEqual(atStart);
 		expect(last("cd /usr && f() ( a ); gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && echo $()\n(a) & gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && a=()\n(a) & gh y")).toEqual(["/usr"]);
 	});
 
 	it("reads an escaped operator as a word, not a bracket or a split (#5113)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && echo \\) & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\( & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && echo \\) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\( & gh y")).toEqual(atStart);
 		expect(last("(cd /usr; echo \\)); gh y")).toEqual(["/start"]);
 		expect(last("(cd /usr; echo \\(); gh y")).toEqual(["/start"]);
 		expect(last("(cd /usr; echo \\) \\(; gh y)")).toEqual(["/usr"]);
-		expect(last("cd /usr && echo \\& & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\; & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\| & gh y")).toEqual(both);
+		expect(last("cd /usr && echo \\& & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\; & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\| & gh y")).toEqual(atStart);
 		expect(last("(cd /usr; echo \\\\); gh y")).toEqual(["/start"]);
 	});
 });
@@ -1891,6 +1953,40 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
 	});
+
+	it.each([
+		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
+		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
+		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],
+		["bash -c 'case a in a) { cd /tmp; } & ;; esac; gh y'", "/start"],
+	])(
+		"moves a -c string's directory only inside a compound that runs apart, %s (#6456)",
+		(command, dir) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe(dir);
+		},
+	);
+
+	it.each([
+		"bash -c 'cd /tmp && gh x & gh y'",
+		"bash -c 'case a in a) cd /tmp && gh x & ;; esac; gh y'",
+	])(
+		"moves a -c string's directory only inside a backgrounded and-or list, %s (#6456)",
+		(command) => {
+			const dirs = runDirs(command);
+			expect(dirs?.at(-2)?.[0]).toBe("/tmp");
+			expect(dirs?.at(-1)?.[0]).toBe("/start");
+		},
+	);
+
+	it.each([
+		"bash -c 'cat | { cd /tmp; gh x; }; gh y'",
+		"bash -c 'echo | cd /tmp; gh y'",
+	])(
+		"makes a -c string's directory unknown after a pipeline's last member moves it, %s (#6456)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe("");
+		},
+	);
 
 	it.each([
 		["env -C $X find . -x", [["/x"]]],
