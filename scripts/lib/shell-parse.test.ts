@@ -849,6 +849,14 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("keeps a git commit's heredoc message whole when its closing line ends the $(…) (#6459)", () => {
+		expect(
+			walkMap("git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\"; git push", (c) =>
+				c.words.slice(0, 2).join(" "),
+			),
+		).toEqual(["cat", "git commit", "git push"]);
+	});
+
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
 			walkMap(
@@ -1512,6 +1520,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
 		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
 		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
+		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"f@() { :; }; cd() { :; } & cd /tmp; gh x",
+		"cd() { :; } & { f@() }; cd /tmp; gh x",
+		"cd() { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done",
+		"for i in 1; do cd() { f@() } & f@() { :; }; cd /tmp; gh x; done",
+		"{ cd() { f@() } & f@() { :; }; cd /tmp; gh x; } | cat",
+		"cd() { f!() } & f!() { :; }; while :; do cd /tmp; gh x; break; done",
+		"cd() { f@() } & f@() { :; }; cd /tmp; gh x",
+		"cd() { f@() } | f@() { :; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; cd() { f@() } & f@() { :; }; g",
+		"{ cd() { :; }; f@() } | f@() { :; }; cd /tmp; gh x",
+		"f@() { : ; cd() { :; }; f@() } & cd /tmp; gh x",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
@@ -1525,8 +1546,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"function cd { while :; do :; done & }; cd /tmp; gh x",
 		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
 		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
-		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
-		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
 	])(
 		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
@@ -3352,6 +3371,121 @@ describe("heredoc openers (mantahostels#201)", () => {
 
 	it("leaves an unterminated heredoc swallowing its tail, as the shell does", () => {
 		expect(checkouts("gh api <<EOF\ngit checkout -b evil")).toEqual([]);
+	});
+});
+
+describe("an unquoted heredoc body's substitutions (#6458)", () => {
+	const heads = (command: string) => walkMap(command, (c) => c.words.join(" "));
+
+	it.each([
+		["$(…)", "cat <<EOF\n$(git push)\nEOF"],
+		["a backtick", "cat <<EOF\n`git push`\nEOF"],
+		["a tab-stripped body", "cat <<-EOF\n\t$(git push)\n\tEOF"],
+		["an unterminated body", "cat <<EOF\n$(git push)"],
+	])("walks %s ahead of the command that reads it", (_label, command) => {
+		expect(heads(command)).toEqual(["git push", "cat"]);
+	});
+
+	it("walks them inside an assignment's $(…)", () => {
+		expect(heads("x=$(cat <<EOF\n$(git push)\nEOF\n)")).toEqual([
+			"git push",
+			"cat",
+		]);
+	});
+
+	it("walks them before the rest of the opener's line", () => {
+		expect(
+			heads("cat <<EOF && git status\na $(git push) b\nEOF\necho hi"),
+		).toEqual(["git push", "cat", "git status", "echo hi"]);
+	});
+
+	it.each([
+		["single-quoted", "cat <<'EOF'"],
+		["partly quoted", 'cat <<E"O"F'],
+		["escaped", "cat <<\\EOF"],
+	])("leaves a %s delimiter's body as data", (_label, opener) => {
+		expect(heads(`${opener}\n$(git push)\nEOF\ngit status`)).toEqual([
+			"cat",
+			"git status",
+		]);
+	});
+
+	it("ends a body at a delimiter that is no bare name", () => {
+		expect(heads("cat <<END-X\nhi\nEND-X\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("opens no heredoc from a << inside $[…] arithmetic", () => {
+		expect(heads("echo $[1<<2]\ngit push")).toEqual(["echo $[1", "git push"]);
+	});
+
+	it("gives the body to its own opener past a heredoc a backtick closes", () => {
+		expect(heads("x=`cat <<EOF`; cat <<A\n$(git push)\nA\ngit status")).toEqual(
+			["cat", "git push", "cat", "git status"],
+		);
+	});
+
+	it("gives each later body to its own opener past openers a backtick closes", () => {
+		const parsed = parseCommand(
+			"x=`cat <<A <<B\nhi\nA`; cat <<C\n$(git push)\nC\ngit status",
+		);
+		const at = parsed.segments.indexOf("git push");
+		expect(parsed.segments.slice(at + 1, at + 3)).toEqual([
+			`${SCOPE_MARK})`,
+			" cat <<C",
+		]);
+	});
+
+	it.each([
+		[
+			"the same command",
+			"cat <<A `cat <<B`",
+			["git a", "cat $", "cat", "git push"],
+		],
+		[
+			"a later command",
+			"cat <<A; echo `cat <<B`",
+			["git a", "cat", "echo $", "cat", "git push"],
+		],
+	])(
+		"reads no body for a backtick-closed opener after a real one in %s",
+		(_label, line, runs) => {
+			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
+		},
+	);
+
+	it("leaves an escaped $( in the body as data", () => {
+		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
+	});
+
+	it.each([
+		["$(", "x=$(cat <<B", ")"],
+		["a backtick", "x=`cat <<B", "`"],
+	])(
+		"reads an opener inside a %s left open before the outer one, as bash does",
+		(_label, inner, close) => {
+			expect(
+				heads(`cat <<'A'; ${inner}\n$(git b)\nB\n${close}\n$(git a)\nA\ngit c`),
+			).toEqual(["cat", "git b", "cat", "git c"]);
+		},
+	);
+
+	it("reads each opener's body in turn, expanding only the unquoted one", () => {
+		expect(
+			heads("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
+		).toEqual(["git a", "cat", "git status"]);
+	});
+
+	it("places the opener's own segment past the lifted body", () => {
+		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF");
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			null,
+			null,
+			null,
+			[0, 9],
+		]);
 	});
 });
 
