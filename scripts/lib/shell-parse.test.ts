@@ -482,6 +482,18 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("reads `|&>(…)` as a pipe into a process substitution, where `echo &>(x) rm` above stays a redirect (#6553)", () => {
+		expect(walkWritten("echo |&>(git push) rm")).toEqual([
+			"echo",
+			"git push",
+			">(git push) rm",
+		]);
+	});
+
+	it("walks `|&` as a pipe between two commands (#6553)", () => {
+		expect(walkWritten("a |& b")).toEqual(["a", "b"]);
+	});
+
 	it("keeps an assignment a substitution splits off its command (#6381)", () => {
 		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
 	});
