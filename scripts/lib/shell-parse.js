@@ -1364,10 +1364,13 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
+	/** @type {readonly boolean[]} */
+	let outerScopes = [];
 	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
+		outerScopes = arrayLiteralScopes(`${texts.join("\n")}\n`, outerScopes);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
@@ -1381,7 +1384,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending.push({ ...handedBack, body: null, backticks: null });
 		lx.lex(handedBack.line);
 	};
-	const verdictOf = absorbVerdicts(lx, spans);
+	const verdictOf = absorbVerdicts(lx, spans, () => outerScopes);
 	let liftOwed = false;
 	/** @param {string} line @returns {LineVerdict} */
 	const lineVerdict = (line) => {
@@ -1446,10 +1449,11 @@ const SPLIT = Object.freeze({ verdict: "split", body: null });
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @param {() => readonly boolean[]} outer
  * @returns {(line: string) => LineVerdict}
  */
-function absorbVerdicts(lx, spans) {
-	const commandVerdict = commandVerdicts(lx, spans);
+function absorbVerdicts(lx, spans, outer) {
+	const commandVerdict = commandVerdicts(lx, spans, outer);
 	return (line) => {
 		lx.lex("\n");
 		const body = lx.isHeredocEnd(line) ? null : lx.heredocFrame();
@@ -1461,9 +1465,10 @@ function absorbVerdicts(lx, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @param {() => readonly boolean[]} outer
  * @returns {(line: string) => Verdict}
  */
-function commandVerdicts(lx, spans) {
+function commandVerdicts(lx, spans, outer) {
 	let heldAt = "";
 	let held = false;
 	let inAnsiCScript = false;
@@ -1471,7 +1476,7 @@ function commandVerdicts(lx, spans) {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
-			held = isJoinHeld(lx, spans);
+			held = isJoinHeld(lx, spans, outer());
 			inAnsiCScript = lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans);
 		}
 		const part = framedPart(lx, line);
@@ -1580,15 +1585,34 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
-/** @param {string} prefix */
-function splitAtOpenWord(prefix) {
+const ARRAY_ASSIGN_END = /(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
+
+/** @param {string} text @param {readonly boolean[]} outer */
+function arrayLiteralScopes(text, outer) {
+	const scopes = [...outer];
+	let inBackticks = false;
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "\\") i++;
+		else if (c === "`") {
+			inBackticks = !inBackticks;
+			if (inBackticks) scopes.push(false);
+			else scopes.pop();
+		} else if (c === "(") scopes.push(ARRAY_ASSIGN_END.test(text.slice(0, i)));
+		else if (c === ")") scopes.pop();
+	}
+	return scopes;
+}
+
+/** @param {string} prefix @param {readonly boolean[]} [outer] */
+function splitAtOpenWord(prefix, outer = []) {
 	const segment = flatten(prefix).at(-1) ?? "";
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
 	return {
 		before: segment.slice(0, start),
 		wordSoFar: segment.slice(start),
-		inArray: prefix.slice(0, prefix.length - segment.length).endsWith("=("),
+		inArray: arrayLiteralScopes(prefix, outer).at(-1) === true,
 	};
 }
 
@@ -1624,10 +1648,10 @@ function headProseFlags(run, spans) {
 		: undefined;
 }
 
-/** @param {InstanceType<typeof Lexer>} lx */
-function isMessageOpen(lx) {
+/** @param {InstanceType<typeof Lexer>} lx @param {readonly boolean[]} outer */
+function isMessageOpen(lx, outer) {
 	if (!lx.frames) return false;
-	const { before, wordSoFar, inArray } = splitAtOpenWord(lx.prefix);
+	const { before, wordSoFar, inArray } = splitAtOpenWord(lx.prefix, outer);
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
 	const flag = words.at(-1) ?? "";
@@ -1643,9 +1667,11 @@ function isMessageOpen(lx) {
 	);
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-const isJoinHeld = (lx, spans) =>
-	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {readonly boolean[]} outer */
+const isJoinHeld = (lx, spans, outer) =>
+	lx.inSubstitutionBody() ||
+	isMessageOpen(lx, outer) ||
+	isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
 function quoteOpenerRun(lx) {
