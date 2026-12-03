@@ -6,7 +6,7 @@ const { literal, literalGlob } = require("./shell-words.js");
  * @typedef {object} WideReadPorts
  * @property {(p: string) => number | null} fileBytes
  * @property {(p: string, first: number, last: number) => number | null} windowBytes
- * @property {(pattern: string, cwd: string) => string[]} glob
+ * @property {(pattern: string, cwd: string) => string[] | null} glob
  * @typedef {import("./kit-context.js").KitContext
  *   & Pick<import("./guard-host-ports.js").CorePorts, "env">
  *   & WideReadPorts} WideReadContext
@@ -209,7 +209,7 @@ function countGlob(pattern, { ctx, cwd }, t) {
 	let total = 0;
 	let n = 0;
 	if (!cwd && !path.isAbsolute(pattern)) return { n, total };
-	for (const match of ctx.glob(pattern, cwd)) {
+	for (const match of ctx.glob(pattern, cwd) ?? []) {
 		const bytes = ctx.fileBytes(match);
 		if (bytes === null) continue;
 		total += bytes;
