@@ -3180,7 +3180,7 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	});
 
 	it("opens no heredoc from a << inside $[…] arithmetic", () => {
-		expect(heads("echo $[1<<2]\ngit push")).toContain("git push");
+		expect(heads("echo $[1<<2]\ngit push")).toEqual(["echo $[1", "git push"]);
 	});
 
 	it("gives the body to its own opener past a heredoc a backtick closes", () => {
@@ -3188,6 +3188,27 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 			["cat", "git push", "cat", "git status"],
 		);
 	});
+
+	it("gives each later body to its own opener past openers a backtick closes", () => {
+		const parsed = parseCommand(
+			"x=`cat <<A <<B\nhi\nA`; cat <<C\n$(git push)\nC\ngit status",
+		);
+		const at = parsed.segments.indexOf("git push");
+		expect(parsed.segments.slice(at + 1, at + 3)).toEqual([
+			`${SCOPE_MARK})`,
+			" cat <<C",
+		]);
+	});
+
+	it.each([
+		["the same command", "cat <<A `cat <<B`"],
+		["a later command", "cat <<A; echo `cat <<B`"],
+	])(
+		"reads no body for a backtick-closed opener after a real one in %s",
+		(_label, line) => {
+			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toContain("git push");
+		},
+	);
 
 	it("leaves an escaped $( in the body as data", () => {
 		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
