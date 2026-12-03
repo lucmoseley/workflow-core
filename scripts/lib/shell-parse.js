@@ -5268,10 +5268,10 @@ function closeCompound(open, groups, closer, at) {
 	return true;
 }
 
-/** @param {CompoundOpen} opened @param {number} at @returns {Compound} */
-const closedCompound = ({ at: from, opener, body, coproc }, at) => [
+/** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
+const closedCompound = ({ at: from, opener, body, coproc }, to) => [
 	from,
-	at,
+	to,
 	opener,
 	body,
 	coproc,
