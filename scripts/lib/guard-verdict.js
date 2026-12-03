@@ -3,6 +3,7 @@ const { unmask, walkCommands } = require("./shell-parse.js");
 /**
  * @typedef {import("./guard-entry.js").Decision} Decision
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {Pick<Command, "segment" | "spans">} Echoed
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-parse.js").WalkPorts} WalkPorts
  * @typedef {{ corePaths: (text: string) => string }} PathPorts
@@ -37,34 +38,37 @@ function walkVerdict(parsed, judge, ctx) {
 	return stopped;
 }
 
+/** @param {Echoed} echoed */
+const shown = ({ segment, spans }) => unmask(segment, spans);
+
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} text
  */
-const spliceCmd = (segment, text) => text.split("@CMD@").join(unmask(segment));
+const spliceCmd = (echoed, text) => text.split("@CMD@").join(shown(echoed));
 
 /**
  * @param {PathPorts} ctx
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} reason
  * @param {string} [verbatim]
  */
-const denyText = (ctx, segment, reason, verbatim = "") =>
+const denyText = (ctx, echoed, reason, verbatim = "") =>
 	ctx
 		.corePaths(reason)
 		.replace(/@CMD@|@VERBATIM@/g, (marker) =>
-			marker === "@CMD@" ? unmask(segment) : verbatim,
+			marker === "@CMD@" ? shown(echoed) : verbatim,
 		);
 
 /**
  * @param {PathPorts} ctx
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} reason
  * @param {string} [verbatim]
  * @returns {never}
  */
-function deny(ctx, segment, reason, verbatim) {
-	throw new Stop({ deny: denyText(ctx, segment, reason, verbatim) });
+function deny(ctx, echoed, reason, verbatim) {
+	throw new Stop({ deny: denyText(ctx, echoed, reason, verbatim) });
 }
 
 /**
@@ -97,6 +101,7 @@ module.exports = {
 	denyText,
 	open,
 	ruleOrFallback,
+	shown,
 	spliceCmd,
 	walkVerdict,
 };

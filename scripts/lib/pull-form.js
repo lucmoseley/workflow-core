@@ -595,8 +595,10 @@ function decide(command, ctx) {
 	};
 	for (const [judge, noun, scope, subs] of WALKS) {
 		const refused = firstRefusal(parsed, j, judge, { subs, noun, scope });
-		if (refused)
-			return { deny: denyText(ctx, refused.segment, refused.reason) };
+		if (refused) {
+			const echoed = { segment: refused.segment, spans: parsed.spans };
+			return { deny: denyText(ctx, echoed, refused.reason) };
+		}
 	}
 	return null;
 }

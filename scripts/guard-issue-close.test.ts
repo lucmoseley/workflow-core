@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenRecords } from "./guard-log-fixture.ts";
-import { digestOf } from "./lib/census-digest.js";
+import { digestAt, readSnapshot } from "./lib/census-digest.js";
 import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake.ts";
 import { installGhServer, stubGhScript } from "./lib/gh-stub.ts";
@@ -182,7 +182,11 @@ describe("the adapters, crossed for real", () => {
 		commit("#!/bin/sh\necho rule one\n", "seed");
 		fs.writeFileSync(
 			path.join(dir, "scripts/instruction-surface-anchors.json"),
-			JSON.stringify({ guards: { [guard]: { digest: digestOf(dir, guard) } } }),
+			JSON.stringify({
+				guards: {
+					[guard]: { digest: digestAt(readSnapshot(dir, "HEAD"), guard) },
+				},
+			}),
 		);
 		commit("#!/bin/sh\necho rule one, reworded\n", "Reword the guard (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");

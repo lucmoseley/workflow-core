@@ -10,8 +10,11 @@ const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const {
 	DEFAULT_ANCHORS,
 	DigestUnavailable,
-	readCommittedBytes,
-	digestOf,
+	readAt,
+	readSnapshot,
+	prefetchAcross,
+	prefetchReach,
+	digestAt,
 	guardsChangedBy,
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
@@ -21,7 +24,7 @@ const { GIT_MODE } = require("./lib/git-mode.js");
 const { claimDataFile } = require("./lib/doc-map-generator");
 const {
 	readOwnHookSources,
-	readOwnHooks,
+	hooksOf,
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const { CeilingPassed } = require("./lib/git-ceiling.js");
@@ -49,15 +52,24 @@ const { buildHookCommandLine } = require("./lib/rule-emission");
  * }} Baseline
  */
 /** @typedef {import("./lib/check").Ctx} Ctx */
+/** @typedef {import("./lib/census-digest").Snapshot} Snapshot */
+/**
+ * @typedef {{
+ *   root: string,
+ *   isRepo: () => boolean,
+ *   readSnapAt: (rev?: string) => Snapshot,
+ *   readHookSourcesAt: (rev?: string) => ReturnType<typeof readOwnHookSources>,
+ * }} Tree
+ */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;
 
-/** @type {Record<string, (root: string, rev: string | undefined) => object>} */
+/** @type {Record<string, (tree: Tree, rev: string | undefined) => object>} */
 const COUNTERS = {
-	hooks: (root, rev) => hookCountsPlain(root, rev),
-	skills: (root, rev) => skillCounts(root, rev),
+	hooks: (tree, rev) => hookCountsPlain(tree, rev),
+	skills: (tree, rev) => skillCounts(tree, rev),
 };
 
 const REQUIRED_SECTIONS = [
@@ -89,46 +101,88 @@ const verdictOf = (anchor) =>
 	`timing "${anchor.verdict}", self-sufficient "${anchor.selfSufficient ?? "unrecorded"}"`;
 
 /**
+ * #6512
  * @param {string} root
- * @param {string} [rev]
+ * @returns {Tree}
+ */
+function openTree(root) {
+	/** @type {boolean | undefined} */
+	let repo;
+	const isRepo = () => {
+		repo ??= isGitRepo(root);
+		return repo;
+	};
+	/** @type {Map<string, Snapshot>} */
+	const snaps = new Map();
+	/** @type {Map<string, ReturnType<typeof readOwnHookSources>>} */
+	const hookSources = new Map();
+	return {
+		root,
+		isRepo,
+		readSnapAt(rev = "HEAD") {
+			let snap = snaps.get(rev);
+			if (snap === undefined) {
+				snap = readSnapshot(root, rev);
+				snaps.set(rev, snap);
+			}
+			return snap;
+		},
+		readHookSourcesAt(rev = "HEAD") {
+			let sources = hookSources.get(rev);
+			if (sources === undefined) {
+				sources = readOwnHookSources(root, {
+					rev: isRepo() ? rev : undefined,
+				});
+				hookSources.set(rev, sources);
+			}
+			return sources;
+		},
+	};
+}
+
+/**
+ * @param {Tree} tree
+ * @param {string} rev
  * @returns {{rev: string | undefined}}
  */
-function readAt(root, rev = "HEAD") {
-	return { rev: isGitRepo(root) ? rev : undefined };
+function revAt(tree, rev) {
+	return { rev: tree.isRepo() ? rev : undefined };
 }
 
 /**
  * @param {BrokenCtx} ctx
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} [rev]
  * @returns {Record<string, unknown>}
  */
-function readHooks(ctx, root, rev = "HEAD") {
-	const at = readAt(root, rev);
-	let hooks;
+function readHooks(ctx, tree, rev = "HEAD") {
+	let sources;
 	try {
-		hooks = readOwnHooks(root, at);
+		sources = tree.readHookSourcesAt(rev);
 	} catch (e) {
 		return ctx.broken(`${errMessage(e)}. Nothing counted.`);
 	}
-	if (hooks === null)
+	const hooks = hooksOf(sources);
+	if (hooks === null) {
+		const at = revAt(tree, rev);
 		return ctx.broken(
-			`no ${ownHooksFile(root, at)} ${at.rev ? `at ${rev} ` : ""}under ${root}. Nothing counted.`,
+			`no ${ownHooksFile(tree.root, at)} ${at.rev ? `at ${rev} ` : ""}under ${tree.root}. Nothing counted.`,
 		);
+	}
 	return hooks;
 }
 
 /**
  * @param {BrokenCtx} ctx
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} [rev]
  * @returns {HookCounts}
  */
-function hookCounts(ctx, root, rev) {
+function hookCounts(ctx, tree, rev) {
 	/** @type {Record<string, number>} */
 	const byEvent = {};
 	let total = 0;
-	for (const [event, groups] of Object.entries(readHooks(ctx, root, rev))) {
+	for (const [event, groups] of Object.entries(readHooks(ctx, tree, rev))) {
 		const n = (Array.isArray(groups) ? groups : []).reduce(
 			(sum, g) => sum + (Array.isArray(g?.hooks) ? g.hooks.length : 0),
 			0,
@@ -141,14 +195,14 @@ function hookCounts(ctx, root, rev) {
 
 /**
  * @param {BrokenCtx} ctx
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} [rev]
  * @returns {Record<string, string>}
  */
-function readHookCommands(ctx, root, rev) {
+function readHookCommands(ctx, tree, rev) {
 	/** @type {Record<string, string>} */
 	const out = {};
-	for (const [event, groups] of Object.entries(readHooks(ctx, root, rev))) {
+	for (const [event, groups] of Object.entries(readHooks(ctx, tree, rev))) {
 		for (const [key, line] of eventHookCommands(event, groups)) out[key] = line;
 	}
 	return out;
@@ -191,21 +245,16 @@ function buildHookKey(event, hook, line) {
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} [rev]
  * @returns {SkillCounts}
  */
-function skillCounts(root, rev = "HEAD") {
-	let listing;
-	try {
-		listing = listTree(rev, [".claude/skills/"], {
-			cwd: root,
-			recursive: false,
-		});
-	} catch (e) {
-		if (!isGitRepo(root)) return diskSkillCounts(root);
-		throw e;
-	}
+function skillCounts({ root, isRepo }, rev = "HEAD") {
+	if (!isRepo()) return diskSkillCounts(root);
+	const listing = listTree(rev, [".claude/skills/"], {
+		cwd: root,
+		recursive: false,
+	});
 	const listed = listing
 		.filter((e) => e.mode === GIT_MODE.tree || e.mode === GIT_MODE.symlink)
 		.map((e) => ({ link: e.mode === GIT_MODE.symlink, rel: e.path }));
@@ -290,30 +339,36 @@ function tallySkills(entries) {
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {Record<string, number>} baselined
  * @param {string} [rev]
  * @returns {Record<string, number | null>}
  */
-function readPoolSizes(root, baselined, rev) {
+function readPoolSizes(tree, baselined, rev) {
+	const snap = tree.readSnapAt(rev);
+	const rels = Object.keys(baselined);
+	prefetchAcross([[snap, rels]]);
 	/** @type {Record<string, number | null>} */
 	const out = {};
-	for (const rel of Object.keys(baselined)) {
-		const bytes = readCommittedBytes(root, rel, rev);
+	for (const rel of rels) {
+		const bytes = readAt(snap, rel);
 		out[rel] = bytes === null ? null : bytes.length;
 	}
 	return out;
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {Record<string, GuardAnchor>} guards
  * @returns {Record<string, string | null>}
  */
-function guardDigests(root, guards) {
+function guardDigests(tree, guards) {
+	const snap = tree.readSnapAt();
+	const rels = Object.keys(guards);
+	prefetchReach([[snap, rels]]);
 	/** @type {Record<string, string | null>} */
 	const out = {};
-	for (const rel of Object.keys(guards)) out[rel] = digestOf(root, rel);
+	for (const rel of rels) out[rel] = digestAt(snap, rel);
 	return out;
 }
 
@@ -362,24 +417,29 @@ function readBaseline(ctx, file) {
 /** @typedef {{ rev?: string, only?: Set<string> | null }} RebaselineScope */
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {RebaselineScope} scope
  * @returns {{ rows: Record<string, GuardAnchor>, anchored: string[], goneNamed: string[] }}
  */
-function rebaselineGuards(root, baseline, { rev, only }) {
+function rebaselineGuards(tree, baseline, { rev, only }) {
 	/** @type {Record<string, GuardAnchor>} */
 	const guards = {};
 	/** @type {string[]} */
 	const anchored = [];
 	/** @type {string[]} */
 	const goneNamed = [];
+	const snap = tree.readSnapAt(rev);
+	const scoped = Object.keys(baseline.guards).filter(
+		(rel) => !only || only.has(rel),
+	);
+	prefetchReach([[snap, scoped]]);
 	for (const [rel, anchor] of Object.entries(baseline.guards)) {
-		if (only && !only.has(rel)) {
+		if (!scoped.includes(rel)) {
 			guards[rel] = anchor;
 			continue;
 		}
-		const digest = digestOf(root, rel, rev);
+		const digest = digestAt(snap, rel);
 		if (digest === null) {
 			if (only) goneNamed.push(rel);
 			continue;
@@ -391,17 +451,17 @@ function rebaselineGuards(root, baseline, { rev, only }) {
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {RebaselineScope} scope
  * @returns {{ rows: Record<string, number>, anchored: string[], goneNamed: string[] }}
  */
-function rebaselinePoolFiles(root, baseline, { rev, only }) {
+function rebaselinePoolFiles(tree, baseline, { rev, only }) {
 	if (!only)
 		return {
 			rows: /** @type {Record<string, number>} */ (
 				Object.fromEntries(
-					Object.entries(readPoolSizes(root, baseline.poolFiles, rev)).filter(
+					Object.entries(readPoolSizes(tree, baseline.poolFiles, rev)).filter(
 						([, bytes]) => bytes !== null,
 					),
 				)
@@ -419,7 +479,7 @@ function rebaselinePoolFiles(root, baseline, { rev, only }) {
 			[...only]
 				.filter((k) => k in baseline.poolFiles)
 				.map((k) => {
-					const bytes = readCommittedBytes(root, k, rev);
+					const bytes = readAt(tree.readSnapAt(rev), k);
 					if (bytes === null) {
 						goneNamed.push(k);
 						return [k, undefined];
@@ -467,18 +527,18 @@ function knownButGone(baseline, only, settled) {
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} file
  * @param {Baseline} baseline
  * @param {{ claim: boolean, rev?: string, only?: Set<string> | null }} opts
  * @returns {{ next: Baseline, anchored: Set<string>, goneNamed: Set<string> }}
  */
-function rebaseline(root, file, baseline, { claim, rev, only }) {
+function rebaseline(tree, file, baseline, { claim, rev, only }) {
 	const scope = { rev, only };
 
-	const guards = rebaselineGuards(root, baseline, scope);
-	const poolFiles = rebaselinePoolFiles(root, baseline, scope);
-	const liveHookCommands = readHookCommandsPlain(root, rev);
+	const guards = rebaselineGuards(tree, baseline, scope);
+	const poolFiles = rebaselinePoolFiles(tree, baseline, scope);
+	const liveHookCommands = readHookCommandsPlain(tree, rev);
 	const hookCommands = rebaselineHookCommands(
 		baseline,
 		liveHookCommands,
@@ -506,7 +566,7 @@ function rebaseline(root, file, baseline, { claim, rev, only }) {
 		...Object.fromEntries(
 			Object.entries(COUNTERS).map(([k, count]) => [
 				k,
-				only && !only.has(k) ? baseline[k] : count(root, rev),
+				only && !only.has(k) ? baseline[k] : count(tree, rev),
 			]),
 		),
 	};
@@ -522,17 +582,17 @@ const plainCtx = {
 };
 
 function hookCountsPlain(
-	/** @type {string} */ root,
+	/** @type {Tree} */ tree,
 	/** @type {string | undefined} */ rev,
 ) {
-	return hookCounts(plainCtx, root, rev);
+	return hookCounts(plainCtx, tree, rev);
 }
 
 function readHookCommandsPlain(
-	/** @type {string} */ root,
+	/** @type {Tree} */ tree,
 	/** @type {string | undefined} */ rev,
 ) {
-	return readHookCommands(plainCtx, root, rev);
+	return readHookCommands(plainCtx, tree, rev);
 }
 
 // #6079, #6099
@@ -606,11 +666,12 @@ function readCommitInProgress(root) {
 
 /**
  * @param {Ctx} ctx
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} file
  * @param {Baseline} baseline
  */
-function runRebaseline(ctx, root, file, baseline) {
+function runRebaseline(ctx, tree, file, baseline) {
+	const { root } = tree;
 	const only = ctx.has("--only")
 		? new Set(
 				ctx
@@ -621,16 +682,16 @@ function runRebaseline(ctx, root, file, baseline) {
 			)
 		: null;
 	if (only && only.size === 0) ctx.usageError("--only named no key.");
-	const pending = isGitRepo(root) ? readCommitInProgress(root) : null;
+	const pending = tree.isRepo() ? readCommitInProgress(root) : null;
 	if (pending)
 		ctx.usageError(
 			`${/^[aeiou]/.test(pending.what) ? "an" : "a"} ${pending.what} is in progress (${pending.marker}), and the commit it makes does not exist yet: a re-anchor now would record an older tree, and that commit would carry expired rows. Make that commit first (${pending.finish}), then re-anchor and commit ${path.relative(root, file)} (#6079).`,
 		);
 	const rev = ctx.value("--at", "HEAD");
-	if (isGitRepo(root) && readCommitOrBroken(rev, root) === null)
+	if (tree.isRepo() && readCommitOrBroken(rev, root) === null)
 		ctx.usageError(`--at ${rev} names no commit git can resolve.`);
-	if (only) refuseUnknownOnlyKeys(ctx, root, baseline, { only, rev });
-	const { next, anchored, goneNamed } = rebaseline(root, file, baseline, {
+	if (only) refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev });
+	const { next, anchored, goneNamed } = rebaseline(tree, file, baseline, {
 		claim: !ctx.has("--no-claim"),
 		rev,
 		only,
@@ -645,17 +706,17 @@ function runRebaseline(ctx, root, file, baseline) {
 
 /**
  * @param {Ctx} ctx
- * @param {string} root
+ * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {{ only: Set<string>, rev: string }} scope
  */
-function refuseUnknownOnlyKeys(ctx, root, baseline, { only, rev }) {
+function refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev }) {
 	const known = new Set([
 		...Object.keys(COUNTERS),
 		...Object.keys(baseline.guards),
 		...Object.keys(baseline.hookCommands),
 		...Object.keys(baseline.poolFiles),
-		...Object.keys(readHookCommandsPlain(root, rev)),
+		...Object.keys(readHookCommandsPlain(tree, rev)),
 	]);
 	const unknown = [...only].filter((k) => !known.has(k));
 	if (unknown.length > 0)
@@ -934,6 +995,14 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 			if (rel !== changed)
 				through.set(rel, [...(through.get(rel) ?? []), changed]);
 		}
+	if (reached.size === 0)
+		return { guards: {}, digests: {}, before: {}, through };
+	const at = readSnapshot(root, rev, { ceiling });
+	const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
+	prefetchReach([
+		[at, [...reached]],
+		[parent, [...reached]],
+	]);
 	/** @type {Record<string, GuardAnchor>} */
 	const guards = {};
 	/** @type {Record<string, string | null>} */
@@ -942,9 +1011,8 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 	const before = {};
 	for (const [rel, anchor] of Object.entries(anchored)) {
 		if (!reached.has(rel)) continue;
-		const now =
-			touched.get(rel) === "D" ? null : digestOf(root, rel, rev, { ceiling });
-		const was = digestOf(root, rel, `${rev}^`, { ceiling, disk: false });
+		const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
+		const was = digestAt(parent, rel);
 		if (now === was) continue;
 		guards[rel] = anchor;
 		digests[rel] = now;
@@ -1056,7 +1124,8 @@ function runChecks(ctx) {
 	const baseline = readBaseline(ctx, file);
 
 	if (ctx.has("--touched-by")) return runTouched(ctx, root, file, baseline);
-	if (ctx.has("--rebaseline")) return runRebaseline(ctx, root, file, baseline);
+	const tree = openTree(root);
+	if (ctx.has("--rebaseline")) return runRebaseline(ctx, tree, file, baseline);
 
 	/** @type {string[]} */
 	const lines = [];
@@ -1066,11 +1135,11 @@ function runChecks(ctx) {
 		lines.push(`  ${tag}  ${message}`);
 	};
 
-	const hooks = hookCounts(ctx, root);
-	const hookCommands = readHookCommands(ctx, root);
-	const skills = skillCounts(root);
-	const pool = readPoolSizes(root, baseline.poolFiles);
-	const digests = guardDigests(root, baseline.guards);
+	const hooks = hookCounts(ctx, tree);
+	const hookCommands = readHookCommands(ctx, tree);
+	const skills = skillCounts(tree);
+	const pool = readPoolSizes(tree, baseline.poolFiles);
+	const digests = guardDigests(tree, baseline.guards);
 
 	const data = {
 		hooks: { live: hooks, baseline: baseline.hooks },
@@ -1084,7 +1153,8 @@ function runChecks(ctx) {
 		raise,
 		hooks,
 		baseline,
-		readOwnHookSources(root, readAt(root))
+		tree
+			.readHookSourcesAt()
 			.map((source) => path.relative(root, source.file))
 			.join(" and "),
 	);

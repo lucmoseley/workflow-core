@@ -21,6 +21,7 @@ const MOVE_FLAGS = [
 ];
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {object} BranchPorts
  * @property {(dir: string, name: string) => boolean} isBranch
  * @property {(p: string) => boolean} exists
@@ -46,12 +47,13 @@ function decide(command, ctx) {
 	let refusal = null;
 	walkGit(
 		parsed,
-		({ segment, sub, tree, args, emptyVars }) => {
+		(call) => {
+			const { sub, tree, args, emptyVars } = call;
 			if (refusal !== null || (sub !== "worktree" && readCutOverOnce())) return;
 			const verdict = judge(sub, tree, args, ctx);
 			if (verdict === "rule") ruleSubject = true;
 			else if (verdict !== "allow")
-				refusal = refusalText(verdict, unsetText(emptyVars), segment, ctx);
+				refusal = refusalText(verdict, unsetText(emptyVars), call, ctx);
 		},
 		ctx,
 		{
@@ -134,10 +136,10 @@ function isFileRestore(tree, positional, ctx) {
 /**
  * @param {"worktree" | "move"} kind
  * @param {string} unset
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {BranchContext} ctx
  */
-function refusalText(kind, unset, segment, ctx) {
+function refusalText(kind, unset, echoed, ctx) {
 	const rule = ruleOrFallback(
 		ctx,
 		"branch-shared-tree",
@@ -147,7 +149,7 @@ function refusalText(kind, unset, segment, ctx) {
 		kind === "worktree"
 			? `${WORKTREE_FRAMING}\n\n${unset}${rule}`
 			: `${MOVE_FRAMING}\n\n${unset}${rule}\n\n${RESTORE_HINT}`;
-	return denyText(ctx, segment, text);
+	return denyText(ctx, echoed, text);
 }
 
 module.exports = { field: "command", noun: "command", decide };

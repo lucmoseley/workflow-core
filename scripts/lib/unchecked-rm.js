@@ -214,7 +214,7 @@ function refusalText(reason, ctx) {
 		"An rm Claude Code cannot check is a permission prompt no allow entry clears",
 	);
 	const text = `Refused once: Claude Code's built-in removal check would prompt on this command — ${reason}. Re-send it unchanged and it goes through to that check.\n\n${rule}`;
-	return denyText(ctx, "", text);
+	return denyText(ctx, { segment: "", spans: [] }, text);
 }
 
 module.exports = { field: "command", noun: "command", decide };

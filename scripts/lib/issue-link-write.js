@@ -61,7 +61,7 @@ function judgeApi(parsed, ctx, cmd) {
 	if (mutation)
 		deny(
 			ctx,
-			cmd.segment,
+			cmd,
 			`This adds a link through GraphQL's ${mutation}: @CMD@\n\n${WHY}\nMake it with ${mutation === "addBlockedBy" ? blockerForm(ctx, "<blocked>") : subIssueForm(ctx, "<parent>", false)}.`,
 		);
 	const method = literal(call.method, parsed.spans).text.toUpperCase();
@@ -74,7 +74,7 @@ function judgeApi(parsed, ctx, cmd) {
 	if (blocked)
 		deny(
 			ctx,
-			cmd.segment,
+			cmd,
 			`This POSTs a blocker link by raw gh api: @CMD@\n\n${WHY}\nMake it with ${blockerForm(ctx, qualified(repo, blocked))}.`,
 		);
 	const parent = SUB_ISSUE.exec(endpoint)?.[1];
@@ -84,7 +84,7 @@ function judgeApi(parsed, ctx, cmd) {
 		);
 		deny(
 			ctx,
-			cmd.segment,
+			cmd,
 			`This POSTs a sub-issue link by raw gh api: @CMD@\n\n${WHY}\nMake it with ${repo ? `WFC_LINK_REPO=${repo} ` : ""}${subIssueForm(ctx, parent, replace)}.`,
 		);
 	}
@@ -111,7 +111,7 @@ function judgeIssueFlags(ctx, cmd, verb) {
 		: "<n>";
 	deny(
 		ctx,
-		cmd.segment,
+		cmd,
 		`This makes a link through gh issue ${verb} ${flag}: @CMD@\n\n${WHY}\nMake it with ${issueFlagForm(ctx, verb, flag, n)}.`,
 	);
 }

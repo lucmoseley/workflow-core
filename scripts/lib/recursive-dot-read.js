@@ -99,7 +99,7 @@ function decide(raw, ctx) {
  * @param {string} mode
  * @returns {import("./core-contract.js").CoreDecision | null}
  */
-function rewrite({ root, tree, showsPrompt, ctx, judgement }, mode) {
+function rewrite({ root, tree, showsPrompt, ctx, spans, judgement }, mode) {
 	const { base } = judgement;
 	if (tree === null) return null;
 	const expansion = expand(tree, ctx);
@@ -133,7 +133,7 @@ It covers ${root}/.env, named by the \`Read(./.env)\` deny rule in
 .claude/settings.json, so this session's \`${mode || "default"}\` permission mode
 shows a permission prompt whether or not a .env exists (mantahostels#2717).
 Auto mode shows none (#482).`;
-	const warning = ctx.corePaths(`${trimEndRun(unmask(rewritten), "\n")}
+	const warning = ctx.corePaths(`${trimEndRun(unmask(rewritten, spans), "\n")}
 
 That is your search with its root expanded; yours runs as written.${why}
 

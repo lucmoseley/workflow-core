@@ -403,7 +403,14 @@ function readOwnHookSources(root, { rev, core = coreRoot() } = {}) {
  * @returns {Hooks | null}
  */
 function readOwnHooks(root, opts = {}) {
-	const sources = readOwnHookSources(root, opts);
+	return hooksOf(readOwnHookSources(root, opts));
+}
+
+/**
+ * @param {ReturnType<typeof readHookSources>} sources
+ * @returns {Hooks | null}
+ */
+function hooksOf(sources) {
 	if (sources.every(({ settings }) => settings === null)) return null;
 	return mergeHooks(sources).hooks;
 }
@@ -498,6 +505,7 @@ module.exports = {
 	isCoreRoot,
 	isToolCovered,
 	mergeHooks,
+	hooksOf,
 	readOwnHookSources,
 	readOwnHooks,
 	readSettingsAt,

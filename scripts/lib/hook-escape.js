@@ -15,6 +15,7 @@ const ASSIGNMENT_RE = /^[A-Za-z_].*=/s;
 const FRAMING = "This command sets a git-hook escape: @CMD@";
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./kit-context.js").KitContext} HookEscapeContext
  */
 
@@ -26,12 +27,12 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
 function decide(command, ctx) {
 	if (!MENTION_RE.test(unquotedText(command))) return null;
 	const parsed = parseCommand(command);
-	/** @type {string | null} */
+	/** @type {Echoed | null} */
 	let refused = null;
 	walkCommands(
 		parsed,
 		(cmd) => {
-			if (refused === null && setsEscape(cmd)) refused = cmd.segment;
+			if (refused === null && setsEscape(cmd)) refused = cmd;
 		},
 		ctx,
 	);
@@ -82,16 +83,16 @@ const flagExports = (w, exporting) =>
 	w.includes("x") || (exporting && !w.includes("n"));
 
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {HookEscapeContext} ctx
  */
-function refusalText(segment, ctx) {
+function refusalText(echoed, ctx) {
 	const rule = ruleOrFallback(
 		ctx,
 		"hook-escape",
 		"A git-hook WFC_ALLOW_* escape is the founder's to set, never an agent's (#916)",
 	);
-	return denyText(ctx, segment, `${FRAMING}\n\n${rule}`);
+	return denyText(ctx, echoed, `${FRAMING}\n\n${rule}`);
 }
 
 module.exports = { field: "command", noun: "command", decide };

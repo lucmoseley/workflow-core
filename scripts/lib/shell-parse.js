@@ -559,11 +559,17 @@ function parseCommand(subject, spans = []) {
 	const bodyLifted = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
+	/** @type {Map<number, SubstitutionChain>} */
+	const chains = new Map();
 	let conditional = -1;
 	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
 		const { lifts, bodyLifts, expanding, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
+		run.forEach(({ chainFromHead }, n) => {
+			if (chainFromHead)
+				addChain(chains, shiftChain(chainFromHead, segments.length + n));
+		});
 		segments.push(...run.map((sub) => sub.segment));
 		joins.push(...run.map((sub) => sub.join));
 		lifted.push(...run.map((_, n) => n < run.length - 1));
@@ -586,8 +592,22 @@ function parseCommand(subject, spans = []) {
 		bodyLifted,
 		expandingBodies,
 	};
-	return Object.assign(base, { chains: buildChains(base, spans) });
+	addChains(base, spans, chains);
+	return Object.assign(base, { chains });
 }
+
+/** @param {Map<number, SubstitutionChain>} chains @param {SubstitutionChain} chain */
+function addChain(chains, chain) {
+	for (const m of [...chain.members, chain.end]) chains.set(m, chain);
+}
+
+/** @param {SubstitutionChain} chain @param {number} by @returns {SubstitutionChain} */
+const shiftChain = (chain, by) => ({
+	...chain,
+	head: chain.head + by,
+	members: chain.members.map((m) => m + by),
+	end: chain.end + by,
+});
 
 /** @typedef {{ segment: string, head: number }} ChainCommand */
 
@@ -634,7 +654,7 @@ function flatSegments(masked) {
 	return lines;
 }
 
-/** @typedef {{ segment: string, join: Join }} JoinedSegment */
+/** @typedef {{ segment: string, join: Join, chainFromHead?: SubstitutionChain }} JoinedSegment */
 
 /** @param {string} masked @returns {JoinedSegment[]} */
 function joinedSegments(masked) {
@@ -700,14 +720,20 @@ function liftInner(subs, spans) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	for (const { text: inner } of subs) {
-		const { masked, bodies } = maskSubject(inner, spans);
+		const body = parseCommand(inner, spans);
+		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
-		liftedRuns(masked, bodies, spans).forEach(
-			({ lifts, bodyLifts, own }, i) => {
-				const join = i === 0 ? JOIN.OPEN : own.join;
-				lifted.push(...lifts, ...bodyLifts, { ...own, join });
-			},
-		);
+		body.segments.forEach((segment, i) => {
+			const own = body.joins[i];
+			if (own === undefined) throw new Error("a segment with no join");
+			const join = i === firstOwn ? JOIN.OPEN : own;
+			const chain = body.chains.get(i);
+			lifted.push(
+				chain?.head === i
+					? { segment, join, chainFromHead: shiftChain(chain, -i) }
+					: { segment, join },
+			);
+		});
 		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
 	}
 	return lifted;
@@ -1045,9 +1071,9 @@ function parseCommandLines(subject, lx) {
 			commandLines.push({ line, slots: [] });
 			return;
 		}
-		trackNesting(nests, lx.out);
+		const openParens = trackNesting(nests, lx.out);
 		const inSubst = inSubstitution(nests);
-		const opened = openHeredocs(lx, inSubst);
+		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "";
@@ -1113,8 +1139,15 @@ function inSubstitution(nests) {
 	return sinceTick.some((n) => n.kind === "subst");
 }
 
-/** @param {Nest[]} nests @param {string} mask */
+/** @typedef {{ at: number, kind: Nest["kind"] }} OpenParen */
+
+/**
+ * @param {Nest[]} nests @param {string} mask
+ * @returns {OpenParen[]}
+ */
 function trackNesting(nests, mask) {
+	/** @type {Map<Nest, number>} */
+	const parenAt = new Map();
 	let from = 0;
 	for (let j = 0; j < mask.length; j++) {
 		const c = mask.charAt(j);
@@ -1122,9 +1155,16 @@ function trackNesting(nests, mask) {
 		if (!"()`\n".includes(c)) continue;
 		nests.at(-1)?.body.feed(mask.slice(from, j));
 		from = j + 1;
+		const top = nests.at(-1);
 		stepNesting(nests, c, SUBSTITUTION_SIGIL.test(mask.charAt(j - 1)));
+		const pushed = nests.at(-1);
+		if (c === "(" && pushed && pushed !== top) parenAt.set(pushed, j);
 	}
 	nests.at(-1)?.body.feed(mask.slice(from));
+	return nests.flatMap((n) => {
+		const at = parenAt.get(n);
+		return at === undefined ? [] : [{ at, kind: n.kind }];
+	});
 }
 
 /**
@@ -1193,11 +1233,11 @@ function heredocOpeners(mask, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
+ * @param {OpenParen[]} openParens
  * @returns {{ slots: HeredocBody[], heredocsRead: OpenerRead[] }}
  */
-function openHeredocs(lx, inSubst) {
+function openHeredocs(lx, inSubst, openParens) {
 	const mask = lx.out;
-	const unclosed = unclosedParens(mask);
 	/** @type {HeredocBody[]} */
 	const slots = [];
 	/** @type {OpenerRead[]} */
@@ -1210,14 +1250,13 @@ function openHeredocs(lx, inSubst) {
 		if (openedInBackticks && ticks.length > 0) continue;
 		const tickAfter = lx.inBackticks && !openedInBackticks;
 		const holdsFrom = Math.min(
-			...unclosed.filter(
-				(paren) =>
-					paren > at && SUBSTITUTION_SIGIL.test(mask.charAt(paren - 1)),
-			),
+			...openParens
+				.filter((paren) => paren.at > at && paren.kind === "subst")
+				.map((paren) => paren.at),
 			...(tickAfter ? ticks.slice(-1) : []),
 		);
 		const holding =
-			unclosed.filter((paren) => paren >= holdsFrom).length +
+			openParens.filter((paren) => paren.at >= holdsFrom).length +
 			(tickAfter ? 1 : 0);
 		heredocsRead.push({
 			heredoc: { term, dash, inSubst, openedInBackticks, slot },
@@ -1226,19 +1265,6 @@ function openHeredocs(lx, inSubst) {
 		});
 	}
 	return { slots, heredocsRead };
-}
-
-/** @param {string} mask */
-function unclosedParens(mask) {
-	/** @type {number[]} */
-	const opens = [];
-	for (let j = 0; j < mask.length; j++) {
-		const c = mask.charAt(j);
-		if (c === "\\") j++;
-		else if (c === "(") opens.push(j);
-		else if (c === ")") opens.pop();
-	}
-	return opens;
 }
 
 /** @param {string} text @param {number} from */
@@ -1458,15 +1484,20 @@ function isScriptOpen(lx, spans) {
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
-/** @param {string} segment @param {string[]} [spans] */
-function unmask(segment, spans = []) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => {
-		const span = idx === null ? "" : (spans[idx] ?? "");
-		return {
-			text: `${lit}${expansionOpenLength(span) ? span : '"…"'}`,
-			stepPast: idx !== null,
-		};
-	});
+/** @param {string} span */
+function spanShown(span) {
+	if (expansionOpenLength(span)) return span;
+	if (span.startsWith("$(")) return "$(…)";
+	if (span.startsWith("`")) return "`…`";
+	return '"…"';
+}
+
+/** @param {string} segment @param {string[]} spans */
+function unmask(segment, spans) {
+	const { out, rest } = scanSentinels(segment, (lit, idx) => ({
+		text: `${lit}${spanShown(idx === null ? "" : (spans[idx] ?? ""))}`,
+		stepPast: idx !== null,
+	}));
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
@@ -1703,6 +1734,7 @@ function settleWord(word, scope) {
 /**
  * @typedef {object} Command
  * @property {string} segment
+ * @property {string[]} spans
  * @property {number} segIdx
  * @property {string[]} words
  * @property {number[]} starts
@@ -2180,6 +2212,7 @@ function walkCommands(parsed, fn, ports) {
 				absoluteIn(cwd, word, scope);
 			fn({
 				segment,
+				spans: scope.spans,
 				segIdx,
 				words: own,
 				starts: ran ? starts.slice(wi) : [],
@@ -2740,6 +2773,7 @@ const withoutName = (words, name, spans) =>
 /**
  * @typedef {object} GitCall
  * @property {string} segment
+ * @property {string[]} spans
  * @property {string} sub
  * @property {string} tree
  * @property {string[]} args
@@ -2812,6 +2846,7 @@ function judgeGit(walk, segment, git, { fn, ports, opts }) {
 		const call = (judged) =>
 			fn({
 				segment,
+				spans: walk.scope.spans,
 				sub,
 				tree: judged,
 				args,
@@ -3748,7 +3783,7 @@ function commandHead(words, place) {
 		closes,
 		opens,
 		loopBraces,
-		bracedFirst: closes.length === 0 && words[0] === "{",
+		bracedFirst: words[0] === "{",
 		defines: definitions.length > 0,
 		definitions,
 		keywordStripped,
@@ -4520,18 +4555,27 @@ function pairCompounds(parsed, starts) {
 	const open = [];
 	/** @type {Compound[]} */
 	const groups = [];
-	let awaited = false;
+	const caseWords = caseWordMarks(parsed);
+	const awaitedByDepth = [false];
 	for (const [i, segment] of parsed.segments.entries()) {
+		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
 		const { closes, opens, loopBraces, bracedFirst, awaitsBody } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (awaited && bracedFirst) loopBraces.add(0);
+		if (awaitedByDepth.at(-1) && bracedFirst) loopBraces.add(0);
 		openCompounds(open, i, opens, loopBraces);
-		awaited = awaitsBody;
+		awaitedByDepth[awaitedByDepth.length - 1] = awaitsBody;
 	}
 	return open.length > 0 ? null : groups;
+}
+
+/** @param {boolean[]} awaitedByDepth @param {string} segment */
+function stepAwaitedDepth(awaitedByDepth, segment) {
+	if (segment === SCOPE_OPEN) awaitedByDepth.push(false);
+	if (segment === SCOPE_CLOSE && awaitedByDepth.length > 1)
+		awaitedByDepth.pop();
 }
 
 /**
@@ -4722,13 +4766,11 @@ function substitutionSteps(parsed) {
 /**
  * @param {SegmentList} parsed
  * @param {string[]} spans
- * @returns {Map<number, SubstitutionChain>}
+ * @param {Map<number, SubstitutionChain>} chains
  */
-function buildChains(parsed, spans) {
-	/** @type {Map<number, SubstitutionChain>} */
-	const chains = new Map();
+function addChains(parsed, spans, chains) {
 	const steps = substitutionSteps(parsed);
-	if (steps.size === 0) return chains;
+	if (steps.size === 0) return;
 	const { subject } = parsed;
 	const places = placeSegments(parsed);
 	/** @param {number} at */
@@ -4739,11 +4781,8 @@ function buildChains(parsed, spans) {
 			from && end > 0 ? subject.slice(substitutionStart(from), end) : "$()";
 		return spans.push(typed) - 1;
 	};
-	for (const [head, chainSteps] of steps) {
-		const chain = buildChain(head, chainSteps, hold);
-		for (const m of [...chain.members, chain.end]) chains.set(m, chain);
-	}
-	return chains;
+	for (const [head, chainSteps] of steps)
+		addChain(chains, buildChain(head, chainSteps, hold));
 }
 
 /**

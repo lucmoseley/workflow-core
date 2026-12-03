@@ -1,11 +1,6 @@
-const {
-	ghWords,
-	parseCommand,
-	unmask,
-	walkCommands,
-} = require("./shell-parse.js");
+const { ghWords, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
-const { ruleOrFallback } = require("./guard-verdict.js");
+const { ruleOrFallback, shown } = require("./guard-verdict.js");
 const { trimEndRun } = require("./trim-run.mts");
 
 /**
@@ -55,17 +50,17 @@ function isSweepRun(args, spans) {
 
 /**
  * @param {{ spent: number, cap: number, day: string }} spend
- * @param {string} segment
+ * @param {import("./guard-verdict.js").Echoed} echoed
  * @param {CoreContext & { spendSweep: (env: CoreContext["env"]) => Spend }} ctx
  */
-function refusal({ spent, cap, day }, segment, ctx) {
+function refusal({ spent, cap, day }, echoed, ctx) {
 	const rule = ruleOrFallback(
 		ctx,
 		"sweep-fire-budget",
 		"A hand-fired sweep spends the same three-a-day budget the autofire spends",
 	);
 	return ctx.corePaths(
-		`Today's sweep budget is gone: ${spent} of ${cap} already fired on ${day} (UTC), so the next unit is available on the day after ${day}.\n\n${rule}\n\nThe command: ${trimEndRun(unmask(segment), "\n")}`,
+		`Today's sweep budget is gone: ${spent} of ${cap} already fired on ${day} (UTC), so the next unit is available on the day after ${day}.\n\n${rule}\n\nThe command: ${trimEndRun(shown(echoed), "\n")}`,
 	);
 }
 
@@ -94,7 +89,7 @@ function decide(command, ctx) {
 					);
 					return;
 				}
-				if (spend.out) verdict = { deny: refusal(spend, cmd.segment, ctx) };
+				if (spend.out) verdict = { deny: refusal(spend, cmd, ctx) };
 			}
 		},
 		ctx,

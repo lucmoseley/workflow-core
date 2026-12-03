@@ -29,9 +29,10 @@ const {
 	deny,
 	open,
 	ruleOrFallback,
+	shown,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, unmask } = require("./shell-parse.js");
+const { parseCommand } = require("./shell-parse.js");
 const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
 const {
 	CLOSE_WHEN_LINE,
@@ -58,6 +59,7 @@ const {
  * @property {() => number} now
  * @typedef {import("./kit-context.js").KitContext & LabelPorts} LabelContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./guard-entry.js").Decision} Decision
  * @typedef {import("./gh-body.js").Body} Body
  * @typedef {import("./gh-body.js").BodyEnv} BodyEnv
@@ -257,8 +259,8 @@ function judgeCreate(run, cmd, args, repo) {
 	if (!scanned) return;
 	if (scan.unreadable)
 		open(run.ctx, `${scan.unreadable} — create allowed unchecked`);
-	judgeBody(run, cmd.segment, made);
-	judgeLabels(run, cmd.segment, made);
+	judgeBody(run, cmd, made);
+	judgeLabels(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 	if (made.body.fault)
 		open(run.ctx, `${made.body.fault} — create allowed unchecked`);
@@ -313,44 +315,44 @@ function createWord(scan, kind, name, value) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {Creation} made
  */
-function judgeBody(run, segment, { body, route, repo }) {
+function judgeBody(run, echoed, { body, route, repo }) {
 	if (body.missing)
 		denyBlank(
 			run,
-			segment,
+			echoed,
 			`is read from a file that does not exist: \`${body.missing}\``,
 			route,
 		);
 	if (!body.given || body.hidden) return;
 	if (!/[^ \t\n\v\f\r]/.test(body.text))
-		denyBlank(run, segment, "is empty", route);
+		denyBlank(run, echoed, "is empty", route);
 	const selfReview = selfReviewRefusal(body.text);
 	if (selfReview)
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This files an issue whose body reviews its own gate-judge override: @CMD@
 
 It carries ${selfReview}`,
 		);
-	judgeBasis(run, segment, body.text);
-	judgeCheck(run, segment, body.text, repo);
+	judgeBasis(run, echoed, body.text);
+	judgeCheck(run, echoed, body.text, repo);
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} wrong
  * @param {Route} route
  * @returns {never}
  */
-function denyBlank(run, segment, wrong, route) {
+function denyBlank(run, echoed, wrong, route) {
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This files an issue whose body ${wrong}: @CMD@
 
 ${route.blank}`,
@@ -359,10 +361,10 @@ ${route.blank}`,
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} text
  */
-function judgeBasis(run, segment, text) {
+function judgeBasis(run, echoed, text) {
 	const startedAt = run.ctx.now();
 	const { refusal, advice } = readGateWrite(text, {
 		route: "create-guard",
@@ -376,7 +378,7 @@ function judgeBasis(run, segment, text) {
 	}
 	deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This files an issue whose body sets a wait with nothing behind it: @CMD@
 
 Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.
@@ -387,11 +389,11 @@ It carries ${refusal}`,
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} text
  * @param {string} repo
  */
-function judgeCheck(run, segment, text, repo) {
+function judgeCheck(run, echoed, text, repo) {
 	const { refusals, warnings } = addedCheckVerdict("", text, {
 		run: false,
 		repo: repo || undefined,
@@ -399,7 +401,7 @@ function judgeCheck(run, segment, text, repo) {
 	if (refusals.length > 0)
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This files a gate its \`check:\` refuses: @CMD@
 
 Nothing filed: ${refusals.join(" ")}`,
@@ -409,38 +411,38 @@ Nothing filed: ${refusals.join(" ")}`,
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {Creation} made
  */
-function judgeLabels(run, segment, made) {
+function judgeLabels(run, echoed, made) {
 	const takes = made.labels.filter((l) => l.startsWith("takes:"));
 	for (const label of takes) {
 		const value = label.slice("takes:".length);
 		if (!TAKES_VALUES.includes(value))
-			denyInvalid(run, segment, value, made.route.cost);
+			denyInvalid(run, echoed, value, made.route.cost);
 	}
 	const [pair] = contradictionsIn(made.labels, NEW_ISSUE);
-	if (pair) denyPair(run, segment, "creates an issue carrying", pair);
-	if (takes.includes("takes:human")) return judgeHumanBody(run, segment, made);
+	if (pair) denyPair(run, echoed, "creates an issue carrying", pair);
+	if (takes.includes("takes:human")) return judgeHumanBody(run, echoed, made);
 	if (takes.length > 0) return;
 	const { fix, flag, key } = made.route;
-	const shown = ["takes:triage", ...made.labels]
+	const labelFlags = ["takes:triage", ...made.labels]
 		.map((l) => ` ${flag} ${shellQuote(`${key}${l}`)}`)
 		.join("");
-	denyMissing(run, segment, `${fix}${shown}`);
+	denyMissing(run, echoed, `${fix}${labelFlags}`);
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} verb
  * @param {import("./label-contradictions.js").Contradiction} pair
  * @returns {never}
  */
-function denyPair(run, segment, verb, pair) {
+function denyPair(run, echoed, verb, pair) {
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This ${verb} a contradicted label pair: @CMD@
 
 ${describePair(pair)}; ${PAIR_FIX}. Nothing changed.`,
@@ -449,14 +451,14 @@ ${describePair(pair)}; ${PAIR_FIX}. Nothing changed.`,
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} fix
  * @returns {never}
  */
-function denyMissing(run, segment, fix) {
+function denyMissing(run, echoed, fix) {
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This creates an issue with no \`takes:\` label: @CMD@
 
 ${labelRule(run.ctx)}
@@ -473,15 +475,15 @@ Or file, label and place it in one checked call: node ${run.ctx.scriptPath("file
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} value
  * @param {string} cost
  * @returns {never}
  */
-function denyInvalid(run, segment, value, cost) {
+function denyInvalid(run, echoed, value, cost) {
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This creates an issue with a \`takes:\` label that does not exist — \`takes:${value}\`: @CMD@
 
 ${cost}
@@ -522,12 +524,12 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {Creation} made
  */
-function judgeHumanBody(run, segment, made) {
+function judgeHumanBody(run, echoed, made) {
 	if (made.body.hidden)
-		denyUnreadBody(run, segment, {
+		denyUnreadBody(run, echoed, {
 			wrong: "creates a `takes:human` issue whose body this guard cannot read",
 			cite: "(#668)",
 			passing: `Re-spell it so the body is read, from a quoted heredoc:
@@ -536,19 +538,19 @@ function judgeHumanBody(run, segment, made) {
   <the body, with its **Outside Claude Code:** and **Close when:** lines>
   BODY`,
 		});
-	judgeHumanText(run, segment, made.body.text, "creates a `takes:human` issue");
+	judgeHumanText(run, echoed, made.body.text, "creates a `takes:human` issue");
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {{ wrong: string, cite: string, passing: string }} refusal
  * @returns {never}
  */
-function denyUnreadBody(run, segment, { wrong, cite, passing }) {
+function denyUnreadBody(run, echoed, { wrong, cite, passing }) {
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This ${wrong}: @CMD@
 
 A \`takes:human\` body must name its outside act, and a body the guard cannot read is one nobody checked ${cite}. ${passing}
@@ -559,16 +561,16 @@ ${humanRule(run.ctx)}`,
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} body
  * @param {string} verb
  */
-function judgeHumanText(run, segment, body, verb) {
+function judgeHumanText(run, echoed, body, verb) {
 	const found = outsideLineFault(body);
 	if (found?.fault === "NO-OUTSIDE-ACT")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose body names no act performed outside Claude Code: @CMD@
 
 ${humanRule(run.ctx)}`,
@@ -576,7 +578,7 @@ ${humanRule(run.ctx)}`,
 	if (found?.fault === "BARRED-NOT-IMPOSSIBLE")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose Outside line names a prohibition rather than an act: @CMD@
 
   ${found.line}
@@ -596,7 +598,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels
 	if (found?.fault === "REPO-FILE-ACT")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose outside act produces a file in this repository: @CMD@
 
   ${found.line}
@@ -613,7 +615,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels
 	if (found?.fault === "SURFACE-UNTRIED" || found?.fault === "REFUSED-UNTRIED")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose Outside line ${UNTRIED_FAULTS[found.fault].says}: @CMD@
 
   ${found.line}
@@ -625,7 +627,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#4142, ruled
 	if (found?.fault === "OBSERVE-ONLY")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose Outside line's only founder part is to observe a result: @CMD@
 
   ${found.line}
@@ -637,7 +639,7 @@ ${ruleOrFallback(run.ctx, "observe-first", "A check by eye or ear is the session
 	if (found?.fault === "NOT-A-FOUNDER-ACT")
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose Outside line names none of the founder's own acts: @CMD@
 
   ${found.line}
@@ -656,7 +658,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#1077, #1097
 	if (!CLOSE_WHEN_LINE.test(body))
 		deny(
 			run.ctx,
-			segment,
+			echoed,
 			`This ${verb} whose body has no **Close when:** line: @CMD@
 
 Every founder errand says when it is finished (#983). Add it to the body, on its own line:
@@ -702,7 +704,7 @@ function judgeSecondMap(run, cmd, made) {
 	if (v)
 		deny(
 			run.ctx,
-			cmd.segment,
+			cmd,
 			`This creates a second wayfinder map while the first is unfilled: @CMD@
 
 ${v.refusal}`,
@@ -721,7 +723,7 @@ function judgeEdit(run, cmd, args, repo) {
 	const human = isHumanRelabel(edit);
 	if (!human && !hasPairLabel(edit.labels)) return;
 	const [added] = pairsIn(edit.labels).filter((c) => !c.when);
-	if (added) denyPair(run, cmd.segment, "adds", added);
+	if (added) denyPair(run, cmd, "adds", added);
 	const noun = nounOf(edit);
 	if (edit.unreadable) open(run.ctx, unreadNumber(noun));
 	if (edit.repoHidden)
@@ -730,15 +732,10 @@ function judgeEdit(run, cmd, args, repo) {
 			`could not read which repo a gh issue edit names — ${noun} allowed unchecked`,
 		);
 	if (human && edit.body.given) {
-		if (edit.body.hidden) denyUnreadRelabel(run, cmd.segment);
+		if (edit.body.hidden) denyUnreadRelabel(run, cmd);
 		const word = edit.numbers[0];
 		const first = (word && issueWord(word, run.parsed.spans)?.number) || word;
-		judgeHumanText(
-			run,
-			cmd.segment,
-			edit.body.text,
-			`${APPLIES_HUMAN}${first ?? "?"}`,
-		);
+		judgeHumanText(run, cmd, edit.body.text, `${APPLIES_HUMAN}${first ?? "?"}`);
 	}
 	for (const entry of edit.numbers.entries())
 		judgeEditNumber(run, cmd, edit, entry);
@@ -766,34 +763,29 @@ function judgeEditNumber(run, cmd, edit, [i, word]) {
 			`could not tell which directory a gh issue edit runs in — #${ref.number}'s ${noun} allowed unchecked`,
 		);
 	const bodyUnread = isHumanRelabel(edit) && !edit.body.given;
-	const held = fetchIssue(run, cmd, ref.number, repo);
-	if (held === null)
+	const issue = fetchIssue(run, cmd, ref.number, repo);
+	if (issue === null)
 		return open(
 			run.ctx,
 			`could not fetch #${ref.number}'s ${bodyUnread ? "body and labels" : "labels"} for a ${noun} — relabel allowed unchecked`,
 		);
 	if (bodyUnread)
-		judgeHumanText(
-			run,
-			cmd.segment,
-			held.body,
-			`${APPLIES_HUMAN}${ref.number}`,
-		);
+		judgeHumanText(run, cmd, issue.body, `${APPLIES_HUMAN}${ref.number}`);
 	if (edit.removeHidden)
 		return open(
 			run.ctx,
 			`could not read a --remove-label value on a gh issue edit — #${ref.number}'s label pair allowed unchecked`,
 		);
-	judgeEditPair(run, cmd.segment, edit, { ...held, number: ref.number });
+	judgeEditPair(run, cmd, edit, { ...issue, number: ref.number });
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {Edit} edit
- * @param {{ number: string, labels: string[] }} held
+ * @param {{ number: string, labels: string[] }} issue
  */
-function judgeEditPair(run, segment, edit, { number, labels }) {
+function judgeEditPair(run, echoed, edit, { number, labels }) {
 	const after = [
 		...labels.filter((l) => !edit.removed.includes(l)),
 		...edit.labels,
@@ -805,7 +797,7 @@ function judgeEditPair(run, segment, edit, { number, labels }) {
 			run.ctx.log(
 				`${pair.takes} with ${pair.has} on #${number} turns on its open children, which a relabel does not read — allowed unchecked`,
 			);
-		else denyPair(run, segment, `leaves #${number} carrying`, pair);
+		else denyPair(run, echoed, `leaves #${number} carrying`, pair);
 	}
 }
 
@@ -940,12 +932,12 @@ function fetchIssue(run, cmd, number, repo) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @returns {never}
  */
-function denyUnreadRelabel(run, segment) {
+function denyUnreadRelabel(run, echoed) {
 	const issueBody = run.ctx.scriptPath("issue-body.js");
-	return denyUnreadBody(run, segment, {
+	return denyUnreadBody(run, echoed, {
 		wrong:
 			"applies `takes:human` while rewriting the body in a way this guard cannot read",
 		cite: "(#669)",
@@ -969,7 +961,7 @@ function judgeApi(run, cmd, args) {
 	if (method === "" && !defaultsToPost(call)) return;
 	if (method && method.toUpperCase() !== "POST") return;
 	if (endpoint !== null && isGraphql(endpoint))
-		return judgeGraphql(run, cmd.segment, call);
+		return judgeGraphql(run, cmd, call);
 	if (endpoint !== null && !isIssueCollection(endpoint)) return;
 	if (method === null || endpoint === null || call.input)
 		return open(
@@ -999,8 +991,8 @@ function judgeApi(run, cmd, args) {
 		},
 	};
 	readApiFields(run, call, made);
-	judgeBody(run, cmd.segment, made);
-	judgeLabels(run, cmd.segment, made);
+	judgeBody(run, cmd, made);
+	judgeLabels(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 }
 
@@ -1042,50 +1034,50 @@ function readApiField(run, field, magic, made) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {import("./gh-api-call.js").ApiCall} call
  */
-function judgeGraphql(run, segment, call) {
+function judgeGraphql(run, echoed, call) {
 	const { query, hidden } = scanGraphql(call.fields, run.parsed.spans);
 	const args = mutationArgs(query, "createIssue");
 	if (args === null) return;
 	if (hidden || call.opaque || call.input)
 		return warnOnce(
 			run,
-			segment,
+			echoed,
 			"part of the query is out of sight, so the guard cannot see whether it applies a label",
 		);
 	if ((args.match(/"/g)?.length ?? 0) % 2)
 		return warnOnce(
 			run,
-			segment,
+			echoed,
 			"a bracket inside a string literal cut the mutation's arguments short, so the guard cannot see whether a label follows it",
 		);
 	if (args.includes("input:$"))
 		return warnOnce(
 			run,
-			segment,
+			echoed,
 			"the mutation's input arrives whole as a variable, so the guard can see no field names at all",
 		);
 	if (!args.includes("labelIds:[]") && args.includes("labelIds:"))
 		return warnOnce(
 			run,
-			segment,
+			echoed,
 			"GraphQL takes label NODE IDS rather than names, so nothing on the command says whether any of these `labelIds` is a `takes:` value",
 		);
-	denyMissing(run, segment, GRAPHQL_FIX);
+	denyMissing(run, echoed, GRAPHQL_FIX);
 }
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} cannot
  */
-function warnOnce(run, segment, cannot) {
+function warnOnce(run, echoed, cannot) {
 	if (run.warning) return;
 	run.warning = `This files a GitHub issue through GraphQL, and ${cannot}:
 
-  ${unmask(segment)}
+  ${shown(echoed)}
 
 Every open issue carries exactly one \`takes:\` value, naming the command that opens it. ${ruleOrFallback(run.ctx, "takes-label-unrouted", "Without one, /pick-next shows `none` in its TAKES column")}
 

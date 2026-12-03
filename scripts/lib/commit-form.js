@@ -18,6 +18,7 @@ const {
 } = require("./shell-words.js");
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {"cached" | "others" | "others-standard"} LsMode
  * @typedef {object} CommitFormPorts
  * @property {string} root
@@ -203,10 +204,10 @@ function skipsHooks(sub, args) {
 /**
  * @param {string} reason
  * @param {string} unset
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {CommitFormContext} ctx
  */
-function commitDenyText(reason, unset, segment, ctx) {
+function commitDenyText(reason, unset, echoed, ctx) {
 	let r = reason;
 	if (unset) {
 		const cut = r.indexOf("\n\n");
@@ -215,7 +216,7 @@ function commitDenyText(reason, unset, segment, ctx) {
 				? `${r}\n\n${unset}`
 				: `${r.slice(0, cut)}\n\n${unset}${r.slice(cut + 2)}`;
 	}
-	return denyText(ctx, segment, r.replace(/\n$/, ""));
+	return denyText(ctx, echoed, r.replace(/\n$/, ""));
 }
 
 /**
@@ -499,11 +500,12 @@ function readPushedHead(j, tree) {
  * @param {Judging} j
  * @param {import("./shell-parse.js").GitCall} call
  */
-function judge(j, { segment, sub, tree, args, emptyVars }) {
+function judge(j, call) {
+	const { sub, tree, args, emptyVars } = call;
 	if (j.denied !== null) return;
 	/** @param {string} reason */
 	const deny = (reason) => {
-		j.denied = commitDenyText(reason, unsetText(emptyVars), segment, j.ctx);
+		j.denied = commitDenyText(reason, unsetText(emptyVars), call, j.ctx);
 	};
 	if (sub in NV_SPELLINGS) {
 		if (skipsHooks(/** @type {keyof typeof NV_SPELLINGS} */ (sub), args))
