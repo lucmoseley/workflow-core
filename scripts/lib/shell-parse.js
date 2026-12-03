@@ -1471,8 +1471,7 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	/** @type {(text: string) => string} */
-	let decode = (text) => text;
+	let decode = asWrittenInQuote;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
@@ -1490,13 +1489,18 @@ function commandVerdicts(lx, spans, keptScopes) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(text: string) => string} */
 function openScriptDecoder(lx, spans) {
-	if (lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans)) return decodeAnsiC;
-	if (lx.isInDoubleQuote() && isShellScriptOpen(lx, spans))
-		return decodeDoubleEscapes;
-	return (text) => text;
+	let decode = asWrittenInQuote;
+	if (lx.isInAnsiCQuote()) decode = decodeAnsiC;
+	else if (lx.isInDoubleQuote()) decode = decodeDoubleEscapes;
+	return decode === asWrittenInQuote || isShellScriptOpen(lx, spans)
+		? decode
+		: asWrittenInQuote;
 }
 
-/** #6580 @param {string} text */
+/** @param {string} text */
+const asWrittenInQuote = (text) => text;
+
+/** @param {string} text */
 const decodeDoubleEscapes = (text) =>
 	text.replace(/\\([\s\S])/g, (_, next) => unescapedInDouble(next));
 
@@ -1915,7 +1919,7 @@ function stepCommandStart(held, i, nests, start) {
 
 /** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
 const scriptDecoder = (tracker) =>
-	tracker.isOutermostAnsiCQuote() ? decodeAnsiC : (text) => text;
+	tracker.isOutermostAnsiCQuote() ? decodeAnsiC : asWrittenInQuote;
 
 /** @param {string} raw */
 function expandDoubleQuoted(raw) {
