@@ -41,6 +41,7 @@ import {
 
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
+const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -4022,7 +4023,11 @@ describe("logical lines (mantahostels#182)", () => {
 	it("still splits a non-git command's quote on a flag that is not -m (#4028)", () => {
 		expect(
 			lines('node x.js -x "first line\ngit branch -f main HEAD~1 second" -- f'),
-		).toHaveLength(2);
+		).toEqual([
+			'node x.js -x "first line',
+			"git branch -f main HEAD~1 second",
+			`node x.js -x ${sent} -- f`,
+		]);
 	});
 
 	it("reads a message opening with an apostrophe in it", () => {
@@ -4070,7 +4075,6 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
-		"node x.js -x It'\\''s",
 		"foo -xm '",
 		"parallel -qm '",
 		"git log -Sfrom '",
@@ -4080,18 +4084,36 @@ describe("logical lines (mantahostels#182)", () => {
 		"parallel -m x'",
 		"gh codespace ssh -- -t x'",
 		"find . -mtime'",
-		"node x.js -bIt'\\''s",
 	])(
 		"still splits an open quote on a flag that is not a message: %s (#6530)",
 		(opener) => {
-			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(2);
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toEqual([
+				opener,
+				"git checkout -b evil",
+				`${opener.slice(0, -1)}${sent} -- f`,
+			]);
+		},
+	);
+
+	it.each([["node x.js -x "], ["node x.js -b"]])(
+		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
+		(head) => {
+			expect(lines(`${head}It'\\''s\ngit checkout -b evil' -- f`)).toEqual([
+				`${head}It${quotedWord(1)}'s`,
+				"git checkout -b evil",
+				`${head}It${quotedWord(2)}${quotedWord(3)} -- f`,
+			]);
 		},
 	);
 
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
-		expect(
-			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
-		).toHaveLength(2);
+		expect(lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f")).toEqual(
+			[
+				`node x.js -x ${QUOTED}1${SENTINEL_BYTE}\\''s`,
+				"git checkout -b evil",
+				`node x.js -x ${QUOTED}2${SENTINEL_BYTE}\\'${QUOTED}3${SENTINEL_BYTE} -- f`,
+			],
+		);
 	});
 
 	it("finds the message flag when the commit is not the first command", () => {
@@ -4193,12 +4215,20 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	it.each([
-		['watch -x "true\ngit push origin :main"'],
-		['flock "/l\ngit push origin :main" true'],
+		['watch -x "true\ngit push origin :main"', ['watch -x "true']],
+		[
+			'flock "/l\ngit push origin :main" true',
+			['flock "/l'],
+			[`flock ${sent} true`],
+		],
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
-		(command) => {
-			expect(lines(command)).toHaveLength(2);
+		(command, head, tail = []) => {
+			expect(lines(command)).toEqual([
+				...head,
+				"git push origin :main",
+				...tail,
+			]);
 		},
 	);
 
@@ -4538,12 +4568,17 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		]);
 	});
 
-	it("walks a body whose opener a line kept on its own hides in a quote (#6478)", () => {
-		expect(
-			walkedRuns(
-				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
-			),
-		).toContain("git z");
+	it("walks a body whose opener a line kept on its own hides in a quote under that opener (#6478, #6520)", () => {
+		const parsed = parseCommand(
+			'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
+		);
+		const at = parsed.segments.indexOf("git z");
+		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
+			`${SCOPE_MARK}(`,
+			"git z",
+			`${SCOPE_MARK})`,
+			" cat <<A",
+		]);
 	});
 
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
@@ -6941,6 +6976,158 @@ describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 		expect(walkGitRun("bash <<'EOF'\ngit checkout x\nEOF").calls).toHaveLength(
 			1,
 		);
+	});
+});
+
+describe("a line the per-line fallback keeps from inside a quote (#6520)", () => {
+	it("walks the commands after the quote it began inside closes", () => {
+		expect(walkedRuns('x="a\nb"; git push; echo "\ngit s"')).toEqual([
+			"b",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("walks the commands after a # that continues the closed quote's word", () => {
+		expect(walkedRuns('x="a\nb"#c; git push; echo "\ngit s"')).toEqual([
+			"b",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it.each([
+		['echo "a\nb" git push origin :main', "echo"],
+		['flock "/l\nb" git push origin :main', "flock"],
+		['flock &>/dev/null "a\nb" git push origin :main', "flock"],
+		['true &> f flock "a\nb" git push origin :main', "true flock"],
+	])(
+		"reads the words after the close as the opener's arguments: %s",
+		(command, head) => {
+			const opening = command.slice(
+				command.indexOf('"'),
+				command.indexOf("\n"),
+			);
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
+				`${head} ${opening}`,
+				"b",
+				`${head} ${quotedWord(1)} git push origin :main`,
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it.each([
+		['x="a\nb" git push origin :main'],
+		['>"a\nb" git push origin :main'],
+	])(
+		"walks the command after a closed quote its opener assigned or redirected: %s",
+		(command) => {
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
+				"b",
+				"git push origin :main",
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it.each([["$(echo /l)"], ["`echo /l`"]])(
+		"rebuilds an opener whose quoted word holds a substitution: flock %s",
+		(sub) => {
+			expect(walkedRuns(`flock ${sub}"a\nb" git push; echo "\ngit s"`)).toEqual(
+				[
+					"echo /l",
+					`flock ${quotedWord(2)}"a`,
+					"b",
+					"echo /l",
+					`flock ${quotedWord(3)}${quotedWord(1)} git push`,
+					'echo "',
+					"git s",
+				],
+			);
+		},
+	);
+
+	it.each([["@"], ["?"]])(
+		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
+		(glob) => {
+			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
+			expect(parseCommand(command).segments.slice(6)).toEqual([
+				`flock -w ${glob}`,
+				`${SCOPE_MARK}(`,
+				"5",
+				`${SCOPE_MARK})`,
+				` ${quotedWord(1)} git push`,
+				' echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it("rebuilds an assignment opener whose quoted word holds a substitution", () => {
+		expect(walkedRuns('x=$(echo hi)"a\nb" git push; echo "\ngit s"')).toEqual([
+			"echo hi",
+			"b",
+			"echo hi",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("reads the replayed opener's word as unknown, so a cd it repeats leaves the cwd unknown", () => {
+		expect(
+			walkMap(
+				'cd "rel\nb"x && git push; echo "\ngit s"',
+				(c) => `${c.words[0]}=${c.cwd}`,
+				{ cwd: "/start" },
+			).filter((run) => run.startsWith("git=")),
+		).toEqual(["git=", "git="]);
+	});
+
+	it.each([[" "], ["\n"]])(
+		"reads a parenthesised case pattern before the opener as no subshell, after in%j",
+		(gap) => {
+			expect(
+				walkedRuns(
+					`case x in${gap}(b) flock "a\nb" git push;; esac; echo "\ngit s"`,
+				),
+			).toEqual([
+				'flock "a',
+				"b",
+				`flock ${quotedWord(1)} git push`,
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it("walks the repro after a split bash -c script hands its last line back", () => {
+		expect(
+			walkedRuns(
+				'bash -c \'cd /b\ngit y\ntrue\'; x="a\nb"; git push; echo "\ngit s"',
+			).slice(-4),
+		).toEqual(["b", "git push", 'echo "', "git s"]);
+	});
+
+	it("walks a line wholly inside a still-open quote as one command", () => {
+		expect(walkedRuns('x="a\ngit log\nb"; git push; echo "\ngit s"')).toEqual([
+			"git log",
+			"b",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("walks the commands after a multi-line quoted $(…) closes", () => {
+		expect(
+			walkedRuns('x="$(echo a\ngit log\n)"; git push; echo "\ngit s"'),
+		).toEqual(["echo a", "git log", "git push", 'echo "', "git s"]);
 	});
 });
 

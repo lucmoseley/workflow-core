@@ -194,6 +194,12 @@ class Lexer {
 		};
 	}
 
+	clone() {
+		const copy = new Lexer([...this.spans]);
+		copy.load(this.save());
+		return copy;
+	}
+
 	/** @param {LexState} saved */
 	load(saved) {
 		Object.assign(this, {
