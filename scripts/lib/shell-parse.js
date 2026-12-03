@@ -63,7 +63,6 @@ const {
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
-const { SHELL_VAR_NAME } = require("./shell-var-name.js");
 const {
 	CONFIG_FILE_VARS,
 	UNREAD_ALIAS,
@@ -3667,8 +3666,6 @@ function isAfterSureCoprocUnder(parsed, prev, extglobOn) {
 	);
 }
 
-const COPROC_NAME = new RegExp(`^${SHELL_VAR_NAME}$`);
-
 /**
  * #6569
  * @param {string[]} segments @param {number} segIdx
@@ -3677,7 +3674,7 @@ function isBareCoproc(segments, segIdx) {
 	const [head, next] = leadWords(segments, segIdx);
 	return (
 		head === "coproc" &&
-		(next === undefined || next === "{" || COPROC_NAME.test(next))
+		(next === undefined || next === "{" || NAME_RE.test(next))
 	);
 }
 
