@@ -443,7 +443,7 @@ const isWriteRedirect = (kind) =>
  * @property {string} subject
  * @property {string[]} spans
  * @property {string} masked
- * @property {number[]} heredocLines
+ * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {number} conditional
  * @property {Join[]} joins
@@ -574,10 +574,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
 function placeFrom(parsed, text, start, inDouble = false) {
 	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const skips = heredocSkips(
-		text,
-		parsed.heredocLines.map((n) => n + firstLine),
-	);
+	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
@@ -609,13 +606,19 @@ function placeFrom(parsed, text, start, inDouble = false) {
 	return places;
 }
 
-/** @param {string} text @param {number[]} lines @returns {Map<number, number>} */
-function heredocSkips(text, lines) {
+/**
+ * @param {string} text
+ * @param {Map<number, number>} heredocLines
+ * @param {number} firstLine
+ * @returns {Map<number, number>}
+ */
+function heredocSkips(text, heredocLines, firstLine) {
 	/** @type {Map<number, number>} */
 	const skips = new Map();
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
-		if (line !== "" && lines.includes(n)) skips.set(start, start + line.length);
+		const end = heredocLines.get(n - firstLine) ?? 0;
+		if (end > 0) skips.set(start, start + end);
 		start += line.length + 1;
 	});
 	return skips;
@@ -775,19 +778,34 @@ function scanSubstitution(span, i) {
 	};
 }
 
+/**
+ * @param {string} raw @param {Heredoc} heredoc
+ * @returns {string | null}
+ */
+function heredocLineEnd(raw, { term, openedInBackticks }) {
+	const tick = openedInBackticks ? backtickEnd(raw, 0) : -1;
+	if (tick >= 0) return raw.slice(tick - 1);
+	return raw === term || raw === `${term};` ? "" : null;
+}
+
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
 function parseCommandLines(subject, lx) {
-	/** @type {number[]} */
-	const heredocLines = [];
+	/** @type {Map<number, number>} */
+	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
-	let term = "";
+	/** @type {Heredoc | null} */
+	let heredoc = null;
 	let held = "";
-	subject.split("\n").forEach((raw, idx) => {
-		if (term) {
-			heredocLines.push(idx);
-			if (raw === term || raw === `${term};`) term = "";
-			return;
+	subject.split("\n").forEach((whole, idx) => {
+		let raw = whole;
+		if (heredoc) {
+			const rest = heredocLineEnd(raw, heredoc);
+			heredocLines.set(idx, raw.length - (rest?.length ?? 0));
+			if (rest === null) return;
+			heredoc = null;
+			if (!rest) return;
+			raw = rest;
 		}
 		const line = held + raw;
 		held = "";
@@ -796,8 +814,7 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		term = parseHeredocTerm(lx.out, line);
-		if (term) lx.reset();
+		heredoc = openHeredoc(lx, line);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -816,6 +833,38 @@ function isLineContinued(lx, line) {
 
 /** @param {string} line */
 const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
+
+/** @typedef {{ term: string, openedInBackticks: boolean }} Heredoc */
+
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string} line
+ * @returns {Heredoc | null}
+ */
+function openHeredoc(lx, line) {
+	let mask = lx.out;
+	let text = line;
+	while (true) {
+		const term = parseHeredocTerm(mask, text);
+		if (!term) return null;
+		const at = mask.indexOf("<<");
+		const ticks = backticksFrom(mask, at);
+		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
+		if (!openedInBackticks || ticks === 0) {
+			lx.reset(lx.inBackticks);
+			return { term, openedInBackticks };
+		}
+		mask = mask.slice(backtickEnd(mask, at));
+		text = text.slice(Math.max(0, backtickEnd(text, text.indexOf("<<"))));
+	}
+}
+
+/** @param {string} text @param {number} from */
+function backticksFrom(text, from) {
+	let count = 0;
+	for (let j = backtickEnd(text, from); j >= 0; j = backtickEnd(text, j))
+		count++;
+	return count;
+}
 
 /** @param {string} mask @param {string} line */
 function parseHeredocTerm(mask, line) {
