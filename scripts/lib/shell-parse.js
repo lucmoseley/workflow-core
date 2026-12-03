@@ -1870,7 +1870,7 @@ function leadingScopes(walk, leading, segIdx) {
 function moveCwd(walk, words, segIdx) {
 	const [head = "", arg] = words;
 	if (
-		losesCwd(head, arg) ||
+		losesCwd(words) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, head)
 	) {
 		loseCwd(walk, words);
@@ -1892,16 +1892,17 @@ function moveCwd(walk, words, segIdx) {
 	return r;
 }
 
-/** @param {string} head @param {string | undefined} arg */
-const movesCwd = (head, arg) => head === "cd" || losesCwd(head, arg);
+/** @param {(string | null)[]} words */
+const movesCwd = (words) => words[0] === "cd" || losesCwd(words);
 
 const BUILTIN_WRAPPERS = new Set(["builtin", "command"]);
 
-/** @param {string} head @param {string | undefined} arg */
-const losesCwd = (head, arg) =>
-	head === "pushd" ||
-	head === "popd" ||
-	(BUILTIN_WRAPPERS.has(head) && arg === "cd");
+/** @param {(string | null)[]} words */
+function losesCwd(words) {
+	const at = commandHeadAt(words);
+	const head = words[at];
+	return head === "pushd" || head === "popd" || (at > 0 && head === "cd");
+}
 
 /** @param {Walk} walk @param {string[]} words */
 function loseCwd(walk, words) {
@@ -2262,7 +2263,7 @@ function stepScript(state, cw, where) {
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
-	if (movesCwd(head, rest[0]))
+	if (movesCwd([head, ...rest]))
 		return definedNames(where.parsed)[where.segIdx]
 			? state
 			: cdInScript(state, own, where);
@@ -3605,8 +3606,7 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 		cw.ran &&
 		!isRunApart(parsed, i) &&
 		(hasFunsub(parsed, segment) ||
-			(!isPlainMove(cw.words.slice(cw.wi), parsed.spans, topNames) &&
-				!isExitTrap(cw.words.slice(cw.wi), parsed.spans, topNames)))
+			!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames))
 	);
 }
 
@@ -3680,31 +3680,16 @@ function withDefinitions(functions, parsed, segIdx) {
  * @param {string[]} spans
  * @param {ReadonlySet<string>} topNames
  */
-function isPlainMove(words, spans, topNames) {
+function isInertCommand(words, spans, topNames) {
 	const texts = knownTexts(words, spans);
 	if (!texts) return false;
-	const [head, arg] = texts;
+	const at = commandHeadAt(texts);
+	const head = texts[at];
 	return (
-		head !== undefined &&
-		movesCwd(head, arg) &&
-		!hasUserFunction(texts.slice(0, headLength(texts)), topNames)
-	);
-}
-
-/**
- * @param {string[]} words
- * @param {string[]} spans
- * @param {ReadonlySet<string>} topNames
- */
-function isExitTrap(words, spans, topNames) {
-	const texts = knownTexts(words, spans);
-	if (!texts) return false;
-	const at = headLength(texts);
-	const runs = texts.slice(0, at);
-	return (
-		runs.at(-1) === "trap" &&
-		!hasUserFunction(runs, topNames) &&
-		trapsOnlyExit(texts.slice(at))
+		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
+		(head === undefined ||
+			movesCwd(texts) ||
+			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
 
@@ -3716,12 +3701,20 @@ function knownTexts(words, spans) {
 		: null;
 }
 
-/** @param {string[]} texts */
-const headLength = (texts) => (BUILTIN_WRAPPERS.has(texts[0] ?? "") ? 2 : 1);
+/** @param {(string | null)[]} words */
+function commandHeadAt(words) {
+	let at = 0;
+	while (BUILTIN_WRAPPERS.has(words[at] ?? "")) {
+		at++;
+		while ((words[at] ?? "").startsWith("-")) {
+			if (LOOKUP_OPTION.test(words[at] ?? "")) return words.length;
+			at++;
+		}
+	}
+	return at;
+}
 
-/** @param {string[]} runs @param {ReadonlySet<string>} topNames */
-const hasUserFunction = (runs, topNames) =>
-	runs.some((word) => topNames.has(word));
+const LOOKUP_OPTION = /^-[^-]*[vV]/;
 
 /**
  * @param {Map<string, string[]>} bodyDefs
@@ -3746,11 +3739,7 @@ const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
  * @returns {ReadonlySet<string>}
  */
 function withCdMaybeRedefined(functions, own) {
-	let at = 0;
-	while (BUILTIN_WRAPPERS.has(own[at] ?? "")) {
-		at++;
-		while ((own[at] ?? "").startsWith("-")) at++;
-	}
+	const at = commandHeadAt(own);
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
 	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
@@ -4170,8 +4159,7 @@ function settleCwdDoubt(walk, segIdx) {
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	const [head = "", arg] = own;
-	if (!movesCwd(head, arg)) return false;
+	if (!movesCwd(own)) return false;
 	if (definedNames(walk.parsed)[segIdx]) return true;
 	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);

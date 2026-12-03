@@ -1551,6 +1551,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f EXIT; cd /tmp",
 		"f() { cd() { :; }; }; trap -- f 0 EXIT; cd /tmp",
 		"f() { cd() { :; }; }; builtin trap f EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command -p trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command builtin trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command -v cd; cd /tmp",
 		"if true; then cd() { :; }; fi && : & cd /tmp",
 		"cd() { :; } && : & cd /tmp",
 		"f() { cd() { :; }; }; f && : & cd /tmp",
@@ -1568,7 +1571,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f; cd /tmp",
 		"f() { cd() { :; }; }; trap() { f; }; trap x EXIT; cd /tmp",
 		"f() { cd() { :; }; }; command() { f; }; command trap x EXIT; cd /tmp",
-		"f() { cd() { :; }; }; command -p trap x EXIT; cd /tmp",
 		`f() { cd() { :; }; }; trap y EXIT >"${braced(" f; ")}"; cd /tmp`,
 		`f() { cd() { :; }; }; x=${braced(" f; ")} trap y EXIT; cd /tmp`,
 		`f() { cd() { :; }; }; cd /x >"${braced("| f; ")}"; cd /tmp`,
@@ -1580,6 +1582,28 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6452)",
 		(lead) => {
 			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
+	it.each([
+		"command -p cd /tmp",
+		"command builtin cd /tmp",
+		"builtin -- cd /tmp",
+		"command pushd /tmp",
+	])(
+		"makes the directory unknown after a cd behind wrappers or their options, %s (#6452)",
+		(lead) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
+	it.each([
+		["command -v cd", "git=/start"],
+		["cd /tmp; command -pV cd", "git=/tmp"],
+	])(
+		"keeps the directory through a command lookup, which runs nothing, %s (#6452)",
+		(lead, cwd) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe(cwd);
 		},
 	);
 

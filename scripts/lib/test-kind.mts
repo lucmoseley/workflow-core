@@ -104,16 +104,21 @@ export function spellSiblingTests(stem: string): string {
 
 export const isTestKind = (rel: string): boolean => TEST_KIND.test(rel);
 
+// #6303
+const PROGRAM_KIND = new RegExp(
+	String.raw`^(?:\.claude\/skills\/[^/]+\/)?scripts\/.+\.(?:${JS_EXTENSIONS.filter((ext) => !ext.endsWith("x")).join("|")})$`,
+);
+export const isProgramKind = (rel: string): boolean =>
+	PROGRAM_KIND.test(rel) && !isTestKind(rel);
+
 const GUARD_SCRIPT = new RegExp(
 	String.raw`^scripts\/guard-[^/]+${PROGRAM_EXT_SOURCE}$`,
 );
 export const isGuardScript = (rel: string): boolean =>
 	GUARD_SCRIPT.test(rel) && !isTestKind(rel);
-const CHECKER_SCRIPT = new RegExp(
-	String.raw`^scripts\/check-[^/]+${NODE_EXT_SOURCE}$`,
-);
+const CHECKER_NAME = /^scripts\/check-[^/]+$/;
 export const isCheckerScript = (rel: string): boolean =>
-	CHECKER_SCRIPT.test(rel) && !isTestKind(rel);
+	CHECKER_NAME.test(rel) && isProgramKind(rel);
 
 export const isCollectedTestOrConftest = (rel: string): boolean =>
 	COLLECTED_TEST.test(rel) || CONFTEST.test(rel);

@@ -7,7 +7,7 @@ const { runCheck, errMessage, baselineOf } = require("./lib/check");
 const { readText: readFile } = require("./lib/file-read.js");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { JS_COMMENT, LINE_START, headerOf } = require("./lib/script-header.js");
-const { isTestKind, JS_EXT_SOURCE } = require("./lib/test-kind.mts");
+const { isProgramKind, isTestKind } = require("./lib/test-kind.mts");
 const { pythonRouteDrift } = require("./lib/python-routes.js");
 const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { parseNewSide } = require("./lib/hunk-header.js");
@@ -308,9 +308,6 @@ function readText(rel) {
 	}
 }
 
-const EXPORT_SCOPE = new RegExp(
-	String.raw`^(?:scripts\/|\.claude\/skills\/[^/]+\/scripts\/)[\w./-]+${JS_EXT_SOURCE}$`,
-);
 const ESM_MODULE = /\.m?ts$/;
 const ESM_DECLARED_EXPORT =
 	/^export\s+(?:declare\s+)?(?:async\s+)?(?:function(?:\s*\*\s*|\s+)|(?:const|let|var|class|enum|type|interface)\s+)([A-Za-z_$][\w$]*)/gm;
@@ -366,7 +363,7 @@ function readExportBlocks(tracked) {
 	/** @type {ExportBlock[]} */
 	const out = [];
 	for (const rel of [...tracked.set].sort()) {
-		if (!EXPORT_SCOPE.test(rel) || isTestKind(rel)) continue;
+		if (!isProgramKind(rel)) continue;
 		const text = readText(rel);
 		if (text === null) continue;
 		const block = exportBlockOf(rel, text);
