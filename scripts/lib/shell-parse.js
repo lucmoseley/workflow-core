@@ -538,6 +538,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
+ * @property {Map<number, string[]>} expandingBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -561,8 +562,11 @@ function parseCommand(subject, spans = []) {
 	const lifted = [];
 	/** @type {Map<number, number>} */
 	const bodyLifted = new Map();
+	/** @type {Map<number, string[]>} */
+	const expandingBodies = new Map();
 	let conditional = -1;
-	liftedRuns(masked, bodies, spans).forEach(({ lifts, bodyLifts, own }, i) => {
+	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
+		const { lifts, bodyLifts, expanding, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
 		segments.push(...run.map((sub) => sub.segment));
@@ -570,6 +574,8 @@ function parseCommand(subject, spans = []) {
 		lifted.push(...run.map((_, n) => n < run.length - 1));
 		if (bodyLifts.length > 0)
 			bodyLifted.set(segments.length - 1, bodyLifts.length);
+		if (expanding.length > 0)
+			expandingBodies.set(segments.length - 1, expanding);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	/** @type {SegmentList} */
@@ -583,6 +589,7 @@ function parseCommand(subject, spans = []) {
 		joins,
 		lifted,
 		bodyLifted,
+		expandingBodies,
 	};
 	return Object.assign(base, { chains: buildChains(base, spans) });
 }
@@ -650,7 +657,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -662,13 +669,16 @@ function liftedRuns(masked, bodies, spans) {
 	return joinedSegments(masked).map((own) => {
 		const from = next;
 		next += heredocOpeners(own.segment, spans).length;
+		const expanding = bodies
+			.slice(from, next)
+			.filter((body) => body.expands)
+			.map((body) => body.text);
 		return {
 			lifts: liftSubstitutions(own.segment, spans),
-			bodyLifts: bodies
-				.slice(from, next)
-				.flatMap((body) =>
-					body.expands ? liftInner(substitutionsFrom(body.text, 0), spans) : [],
-				),
+			bodyLifts: expanding.flatMap((text) =>
+				liftInner(substitutionsFrom(text, 0), spans),
+			),
+			expanding,
 			own,
 		};
 	});
@@ -1727,14 +1737,17 @@ function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
-		const { head, end } = chainAt(walk.parsed, segIdx);
+		const chain = chainAt(walk.parsed, segIdx);
+		const { head, end } = chain;
 		const calls =
-			end === segIdx && possibleRuns[head] && walk.bodyMoves.length > 0;
+			end === segIdx &&
+			mayRunChain(possibleRuns, chain) &&
+			walk.bodyMoves.length > 0;
 		const before = calls ? apartSnapshot(walk) : null;
 		stepSegment(walk, typed, segIdx, fn);
 		if (before) {
 			const own = isSureAssignment({ parsed: walk.parsed, segIdx: head })
-				? walkMoves(walk, { ...before, ...ownSpan(head), end })
+				? walkMoves(walk, { ...before, ...ownSpan(head, end) })
 				: null;
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
@@ -1822,10 +1835,10 @@ function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 	};
 }
 
-/** @param {number} segIdx @returns {ApartSpan} */
-const ownSpan = (segIdx) => ({
-	from: segIdx,
-	end: segIdx,
+/** @param {number} from @param {number} end @returns {ApartSpan} */
+const ownSpan = (from, end) => ({
+	from,
+	end,
 	last: false,
 	body: false,
 });
@@ -2223,9 +2236,10 @@ function parseScript(script, spans) {
 	const { possibleRuns } = shellDefinitions(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
-		const { head, end } = chainAt(parsed, segIdx);
+		const chain = chainAt(parsed, segIdx);
+		const { head, end } = chain;
 		const before =
-			end === segIdx && possibleRuns[head] && bodyMoves.length > 0
+			end === segIdx && mayRunChain(possibleRuns, chain) && bodyMoves.length > 0
 				? scriptSnapshot(state)
 				: null;
 		stepScriptSegment(segment, segIdx);
@@ -2898,6 +2912,10 @@ const chainAt = ({ chains }, segIdx) =>
 		openEnd: false,
 		end: segIdx,
 	};
+
+/** @param {boolean[]} possibleRuns @param {Chain} chain */
+const mayRunChain = (possibleRuns, { members }) =>
+	members.some((m) => possibleRuns[m]);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function prevInList({ lifted }, segIdx) {
@@ -3919,21 +3937,28 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return false;
 	const cw = commandWords(segment, { place });
 	return (
-		cw.ran &&
 		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment) ||
-			!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames))
+		(hasFunsub(parsed, i) ||
+			(cw.ran &&
+				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
 	);
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
-/** @param {Parsed} parsed @param {string} segment */
-const hasFunsub = (parsed, segment) =>
-	FUNSUB_OPEN.test(segment) ||
-	spanIndices([segment], [false], 0).some((idx) =>
-		FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
+/** @param {Parsed} parsed @param {number} i */
+function hasFunsub(parsed, i) {
+	const segment = parsed.segments[i] ?? "";
+	return (
+		FUNSUB_OPEN.test(segment) ||
+		(parsed.expandingBodies.get(i) ?? []).some((text) =>
+			FUNSUB_OPEN.test(text),
+		) ||
+		spanIndices([segment], [false], 0).some((idx) =>
+			FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
+		)
 	);
+}
 
 /** @param {Parsed} parsed @param {number} end */
 const isRunApart = (parsed, end) =>
@@ -4004,10 +4029,13 @@ function isInertCommand(words, spans, topNames) {
 	return (
 		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
 		(head === undefined ||
+			INERT_BUILTINS.has(head) ||
 			movesCwd(texts) ||
 			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
+
+const INERT_BUILTINS = new Set([":", "true", "false"]);
 
 /** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
 function knownTexts(words, spans) {
