@@ -1940,8 +1940,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`trap y EXIT <<E\n${braced(" f; ")}\nE`, "gh="],
 		[`trap y EXIT <<E\n${braced("| f; ")}\nE`, "gh="],
 		[`trap y EXIT <<'E'\n${braced(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\${braced(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\\\${braced(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n\\\\\\${braced(" f; ")}\nE`, "gh=/tmp"],
+		["trap y EXIT <<E\n$\\\\{ f; }\nE", "gh=/tmp"],
 	])(
-		"reads a funsub in a heredoc body only where its delimiter is unquoted, %s (#6477)",
+		"reads a funsub in a heredoc body only where its delimiter is unquoted and its $ unescaped, %s (#6477, #6511)",
 		(lead, placed) => {
 			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
 				placed,
@@ -2287,6 +2291,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; cat <<EOF\na[i]=1\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n((count > 0))\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n\\$((n+1))\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n$\\\\((n+1))\nEOF\nx",
 		`f() { cd /o; }; echo "${braced("@:$#")}"; x`,
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
