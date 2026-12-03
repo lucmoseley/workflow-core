@@ -1026,17 +1026,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"e=eval; $e 'cd() { :; }'; cd /tmp",
 		"$UNSET_6451 'cd() { :; }'; cd /tmp",
 		"trap 'cd() { :; }' DEBUG; cd /tmp",
+		"trap 'cd() { :; }' EXIT DEBUG; cd /tmp",
 		"enable -f ./x.so cd; cd /tmp",
 	])(
-		"makes the directory unknown after a cd that an eval or source before it may define, %s (#6451)",
+		"makes the directory unknown after a cd a command before it may redefine — eval, source, trap, enable or a head the walk cannot read — %s (#6451)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
-	it("moves on a cd no eval or source before it may define (#6451)", () => {
+	it("moves on a cd no command before it may redefine, an EXIT trap included (#6451)", () => {
 		expect(cwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
 		expect(cwds("e=echo; $e hi; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap 'rm -f t' EXIT; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap -- 'rm -f t' 0; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 		expect(cwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});

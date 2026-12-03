@@ -1318,8 +1318,13 @@ function eachSegment(walk, fn) {
 
 /** @param {string} word @param {Scope} scope */
 function headText(word, scope) {
-	const lit = literal(word, scope.spans);
-	return lit.known ? lit.text : resolveWord(word, scope);
+	return knownText(word, scope.spans) ?? resolveWord(word, scope);
+}
+
+/** @param {string} word @param {string[]} spans */
+function knownText(word, spans) {
+	const lit = literal(word, spans);
+	return lit.known ? lit.text : null;
 }
 
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
@@ -1809,10 +1814,7 @@ function stepScript(state, cw, where) {
 		? state.functions
 		: withCdMaybeRedefined(
 				state.functions,
-				own.map((w) => {
-					const lit = literal(w, spans);
-					return lit.known ? lit.text : null;
-				}),
+				own.map((w) => knownText(w, spans)),
 			);
 	return markScriptUnread(
 		{ ...state, functions, lost: settleLost(state.lost, named, false) },
@@ -2981,7 +2983,19 @@ function withCdMaybeRedefined(functions, own) {
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
 	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
+	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
 	return new Set([...functions, "cd"]);
+}
+
+const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
+
+/** @param {(string | null)[]} args */
+function trapsOnlyExit(args) {
+	const [, ...signals] = args[0] === "--" ? args.slice(1) : args;
+	return (
+		signals.length > 0 &&
+		signals.every((sig) => sig !== null && EXIT_SIGNALS.has(sig))
+	);
 }
 
 /** @param {Parsed} parsed @returns {boolean[]} */
