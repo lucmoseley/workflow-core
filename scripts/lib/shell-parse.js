@@ -4655,17 +4655,18 @@ const FUNSUB_OPEN = /\$\{[\s|]/;
 /** @param {string} text */
 const maskEscapes = (text) => text.replace(/\\[\\$]/g, "\0");
 
+/** @param {string} text */
+const hasLiveFunsubOpener = (text) => FUNSUB_OPEN.test(maskEscapes(text));
+
 /** @param {Parsed} parsed @param {string} segment @param {number} i */
 const hasFunsub = (parsed, segment, i) =>
-	FUNSUB_OPEN.test(segment) ||
-	(parsed.expandingBodies.get(i) ?? []).some((text) =>
-		FUNSUB_OPEN.test(maskEscapes(text)),
-	) ||
+	hasLiveFunsubOpener(segment) ||
+	(parsed.expandingBodies.get(i) ?? []).some(hasLiveFunsubOpener) ||
 	spanIndices([segment], [false], 0).some((idx) => {
 		const span = parsed.spans[idx];
 		if (span === undefined)
 			throw new Error(`segment ${i} names no span ${idx}`);
-		return !span.startsWith("'") && FUNSUB_OPEN.test(span);
+		return !span.startsWith("'") && hasLiveFunsubOpener(span);
 	});
 
 /** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
@@ -4752,7 +4753,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 	const written = cw.words.map((word) => asWritten(word, spans));
 	return (
 		hasFunsub(parsed, segment, i) ||
-		(!opens.includes("case") && written.some((w) => FUNSUB_OPEN.test(w))) ||
+		(!opens.includes("case") && written.some(hasLiveFunsubOpener)) ||
 		mayWriteAliases(cw, command) ||
 		evaluatesValue(
 			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
@@ -4781,7 +4782,7 @@ const evaluatedSpan = (span) =>
 
 const EXPANSION_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
-	/@P\}/,
+	/\$\{[\w@*!#]+(?:\[[^\]]*\])?@P\}/,
 	/\$\{\w+\[(?:[^\]A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
 	/\$\{[\w@*]+:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
 	/\$\{\w+\[[@*]\]:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
