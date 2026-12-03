@@ -731,7 +731,10 @@ describe("basisFaults — the warrant a basis carries (#4946)", () => {
 		const follow: Follow = { tracker: "o/r", issues: new Map(), trace };
 		for (const n of ["4961", "4967", "4972", "4852"] as const) {
 			const { body } = MEASURED[n];
-			expect(basisFaults(body, Number(n), follow), n).toEqual([]);
+			expect(
+				basisFaults(body, Number(n), follow).map((f) => f.kind),
+				n,
+			).toEqual(n === "4972" ? ["early-lapse"] : []);
 		}
 		expect(trace).toEqual([]);
 	});
@@ -788,6 +791,103 @@ describe("basisFaults — a window its own figures do not give (#5406)", () => {
 		expect(
 			mismatches(body(107).replace("107 VM", "108 VM"), body(107)),
 		).toHaveLength(1);
+	});
+});
+
+describe("basisFaults — a date gate that lapses before its own moment (#6365)", () => {
+	const basis =
+		"**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)";
+	const lapses = (text: string, before?: string) =>
+		faultsAdded(wordedBasisFaults(text), { body: text, before }).filter(
+			(f: { kind: string }) => f.kind === "early-lapse",
+		);
+
+	it("refuses a date whose WITA start falls before the UTC moment its reason names, naming the date that holds", () => {
+		const body = `**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n${basis}`;
+		const [f] = lapses(body);
+		expect(f).toMatchObject({
+			lapse: { moment: "2026-12-02T22:01:18Z", holds: "2026-12-04" },
+		});
+		expect(basisRefusal([f])).toContain(
+			"the date that holds is no earlier than 2026-12-04",
+		);
+	});
+
+	it("reads a moment in the basis line, and one with an offset", () => {
+		const body =
+			"**Gated until:** 2026-12-03 — x\n**Gate basis:** ends 2026-12-02T23:00:00+08:00, 24h after the record (#6222)";
+		expect(lapses(body)).toHaveLength(0);
+		const late = body.replace("02T23:00:00+08:00", "03T09:00:00+08:00");
+		expect(lapses(late)[0]).toMatchObject({ lapse: { holds: "2026-12-04" } });
+	});
+
+	it.each([
+		"2026-12-02 22:01Z",
+		"2026-12-02T22:01 UTC",
+		"2026-12-02T22:01+0000",
+		"2026-12-03T06:01:18+08:00",
+		"2026-12-03T06:01 UTC+8",
+		"2026-12-03T06:01 WITA",
+	])("reads the moment written as %s", (moment) => {
+		expect(
+			lapses(`**Gated until:** 2026-12-03 — ends ${moment}\n${basis}`)[0],
+		).toMatchObject({ lapse: { moment, holds: "2026-12-04" } });
+	});
+
+	it("reads a UTC offset as part of the moment, not as bare UTC", () => {
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T22:01 UTC+8\n${basis}`,
+			),
+		).toEqual([]);
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T22:01 UTC-05:00\n${basis}`,
+			)[0],
+		).toMatchObject({ lapse: { holds: "2026-12-04" } });
+	});
+
+	it("leaves a moment with no zone unread, since its day is ambiguous", () => {
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T22:01:18\n${basis}`,
+			),
+		).toEqual([]);
+	});
+
+	it("passes a date that holds past the moment, and a moment on the WITA midnight", () => {
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-04 — the window ends at 2026-12-02T22:01:18Z\n${basis}`,
+			),
+		).toEqual([]);
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends 2026-12-02T16:00:00Z\n${basis}`,
+			),
+		).toEqual([]);
+	});
+
+	it("flags it with no basis line too, and ignores a moment in a code span", () => {
+		expect(
+			lapses("**Gated until:** 2026-12-03 — ends 2026-12-02T22:01:18Z"),
+		).toHaveLength(1);
+		expect(
+			lapses(
+				`**Gated until:** 2026-12-03 — ends \`2026-12-02T22:01:18Z\`\n${basis}`,
+			),
+		).toEqual([]);
+	});
+
+	it("catches the measured #4530 gate, whose week ended at 02:38Z on its date", () => {
+		expect(lapses(MEASURED["4530-gated"].body)[0]).toMatchObject({
+			lapse: { moment: "2026-11-13T02:38Z", holds: "2026-11-14" },
+		});
+	});
+
+	it("holds one an edit leaves untouched", () => {
+		const body = `**Gated until:** 2026-12-03 — ends 2026-12-02T22:01:18Z\n${basis}`;
+		expect(lapses(`${body}\nA note.`, body)).toEqual([]);
 	});
 });
 
@@ -990,22 +1090,22 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 	);
 
 	it.each([
-		["4961-filed", 4961],
-		["4530-gated", 4530],
-	])("faults %s for no warrant, following nothing", (n, own) => {
+		["4961-filed", 4961, ["no-warrant"]],
+		["4530-gated", 4530, ["no-warrant", "early-lapse"]],
+	])("faults %s for no warrant, following nothing", (n, own, kinds) => {
 		const r = judge(fixtures[n].body, own);
-		expect(r.faults.map((f: { kind: string }) => f.kind)).toEqual([
-			"no-warrant",
-		]);
+		expect(r.faults.map((f: { kind: string }) => f.kind)).toEqual(kinds);
 		expect(reasons(r.faults)).toEqual([]);
 		expect(r.read).toEqual([]);
 	});
 
 	it.each(["4961", "4791", "3432", "4781", "4967", "4972", "4852"])(
-		"passes #%s, following nothing",
+		"owes #%s no warrant, following nothing",
 		(n) => {
 			const r = judge(fixtures[n].body, Number(n));
-			expect(r.faults).toEqual([]);
+			expect(r.faults.map((f: { kind: string }) => f.kind)).toEqual(
+				n === "4972" ? ["early-lapse"] : [],
+			);
 			expect(r.read).toEqual([]);
 		},
 	);
