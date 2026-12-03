@@ -104,8 +104,9 @@ bodies are 70–670 lines of bespoke judgement.
    as one outside git's index has no digest (#4517):
    `git add -N scripts/guard-<name>.sh`, then
    `node scripts/check-guard-registry.js --review scripts/guard-<name>.sh`.
-   A later commit that changes the guard, or a file its digest hashes, is told
-   at post-commit to re-read and re-anchor it (`--touched-by`, #2375). A merge
+   A later commit that changes the guard, or a file its digest hashes, while
+   its entry is current, is told at post-commit to re-read and re-anchor it
+   (`--touched-by`, #2375, #6326). A merge
    whose two sides changed different files of that digest carries the entry
    itself (#4514).
    A file that runs a stack of independent gates, as `.husky/pre-commit` does,

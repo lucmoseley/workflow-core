@@ -1,5 +1,13 @@
-const { GIT_MAX_BUFFER } = require("./census-digest.js");
+const {
+	GIT_MAX_BUFFER,
+	prefetchAcross,
+	readAt,
+	readManifestAt,
+	readSnapshot,
+} = require("./census-digest.js");
 const { buildGitCeiling } = require("./git-ceiling.js");
+const { MANIFEST_REL, readManifest } = require("./guard-cores.js");
+const { ReadFault } = require("./guard-digest.js");
 
 // #2210 measured 0.5s for the census over a commit adding two rule files; ~60x that
 const TOUCHED_BY_CEILING_MS = 30_000;
@@ -50,4 +58,72 @@ function readTouchedBy(root, rev, ceiling) {
 	return touched;
 }
 
-module.exports = { TOUCHED_BY_CEILING_MS, readTouchedBy, touchedByCeiling };
+/**
+ * #6326
+ * @param {string} root
+ * @param {string} rev
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ */
+function readCommittedPair(root, rev, ceiling) {
+	const at = readSnapshot(root, rev, { disk: false, ceiling });
+	const parent = readSnapshot(root, `${rev}^`, { disk: false, ceiling });
+	if (parent.tree === null && hasParent(root, rev, ceiling))
+		throw new Error(
+			`${rev}^ will not read, though ${rev} has a parent (a shallow clone?): fetch it with  git fetch --deepen=1  and run again`,
+		);
+	return {
+		at: buildCommittedView(at, rev),
+		parent: buildCommittedView(parent, `${rev}^`),
+		warm: (/** @type {string[]} */ rels) =>
+			prefetchAcross([
+				[at, rels],
+				[parent, rels],
+			]),
+	};
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ */
+function hasParent(root, rev, ceiling) {
+	const commit = String(
+		ceiling.git(
+			["-C", root, "cat-file", "commit", rev],
+			{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+			`git cat-file commit ${rev}`,
+		),
+	);
+	return /^parent /m.test(commit.slice(0, commit.indexOf("\n\n")));
+}
+
+/**
+ * @param {import("./census-digest.js").Snapshot} snap
+ * @param {string} rev
+ * @returns {import("./guard-digest.js").TreeView}
+ */
+function buildCommittedView(snap, rev) {
+	/** @type {<T>(what: string, read: () => T) => T} */
+	const faulting = (what, read) => {
+		try {
+			return read();
+		} catch (e) {
+			throw new ReadFault(`cannot read ${what} at ${rev}`, { cause: e });
+		}
+	};
+	return {
+		key: `${snap.root}\0${snap.commit}`,
+		has: (rel) => snap.tree?.has(rel) ?? false,
+		read: (rel) => faulting(rel, () => readAt(snap, rel)),
+		manifest: () =>
+			faulting(MANIFEST_REL, () => readManifestAt(snap)) ?? readManifest(),
+	};
+}
+
+module.exports = {
+	TOUCHED_BY_CEILING_MS,
+	readCommittedPair,
+	readTouchedBy,
+	touchedByCeiling,
+};
