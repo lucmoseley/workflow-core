@@ -4223,6 +4223,12 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=(\n$(case x in x) echo;; esac) git commit -mx'",
 		"a=(\n`\necho`\ngit commit -mx'",
 		"a=(x `\necho` git commit -mx'",
+		"a=($(if t; then case x in x) echo;; esac; fi) git commit -mx'",
+		"a=($(for i in 1; do case x in x) echo;; esac; done) git commit -mx'",
+		"a=($(case x in x) echo esac;; y) echo;; esac) git commit -mx'",
+		"a=(case x y\ngit commit -mx'",
+		"a=(\ncase\ngit commit -mx'",
+		"a=(x\ncase x\ngit commit -mx'",
 	])(
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {
@@ -4238,6 +4244,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=($(git commit -mx'",
 		"a=($(case x in x) echo;; esac)); git commit -mx'",
 		"a=(`\necho`); git commit -mx'",
+		"a=(case); echo esac; git commit -mx'",
 	])(
 		"keeps the join where the array rule does not reach: %s (#6530)",
 		(opener) => {

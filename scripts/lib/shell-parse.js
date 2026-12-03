@@ -1364,7 +1364,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
-	/** @type {readonly ParenScope[]} */
+	/** @type {readonly OpenScope[]} */
 	let outerScopes = [];
 	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
@@ -1449,7 +1449,7 @@ const SPLIT = Object.freeze({ verdict: "split", body: null });
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- * @param {() => readonly ParenScope[]} keptScopes
+ * @param {() => readonly OpenScope[]} keptScopes
  * @returns {(line: string) => LineVerdict}
  */
 function absorbVerdicts(lx, spans, keptScopes) {
@@ -1465,7 +1465,7 @@ function absorbVerdicts(lx, spans, keptScopes) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- * @param {() => readonly ParenScope[]} keptScopes
+ * @param {() => readonly OpenScope[]} keptScopes
  * @returns {(line: string) => Verdict}
  */
 function commandVerdicts(lx, spans, keptScopes) {
@@ -1587,10 +1587,15 @@ const isWordBreakAt = (text, i) =>
 
 const ARRAY_ASSIGN_END = /(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
 
-/** @typedef {"array" | "group" | "backtick" | "case"} ParenScope */
+/** @typedef {"array" | "group" | "backtick" | "case"} OpenScope */
 
-const COMMAND_START_END = /(?:^|[\n;&|(`])[ \t]*$/;
-const WORD_START_END = /(?:^|[\s;&|(`])$/;
+/** @param {string} head */
+const isCommandStartAfter = (head) => {
+	let end = head.length;
+	while (end > 0 && SPACE_OR_TAB.includes(head.charAt(end - 1))) end--;
+	const text = head.slice(0, end);
+	return /[\n(`]$/.test(text) || COMMAND_START.test(text);
+};
 
 /** @param {string} text @param {number} i @param {string} word */
 const isWordAt = (text, i, word) =>
@@ -1598,8 +1603,8 @@ const isWordAt = (text, i, word) =>
 	/^(?:$|[\s;&|)`])/.test(text.charAt(i + word.length));
 
 /**
- * @param {string} text @param {number} i @param {ParenScope | undefined} top
- * @returns {ParenScope | "pop" | null}
+ * @param {string} text @param {number} i @param {OpenScope | undefined} top
+ * @returns {OpenScope | "pop" | null}
  */
 function scopeChange(text, i, top) {
 	const c = text.charAt(i);
@@ -1607,18 +1612,16 @@ function scopeChange(text, i, top) {
 	if (c === "(")
 		return ARRAY_ASSIGN_END.test(text.slice(0, i)) ? "array" : "group";
 	if (c === ")") return top === "case" ? null : "pop";
-	if (isWordAt(text, i, "case") && COMMAND_START_END.test(text.slice(0, i)))
-		return "case";
-	const esac =
-		top === "case" &&
-		isWordAt(text, i, "esac") &&
-		WORD_START_END.test(text.slice(0, i));
-	return esac ? "pop" : null;
+	const word = ["case", "esac"].find((w) => isWordAt(text, i, w));
+	if (!word || top === "array" || !isCommandStartAfter(text.slice(0, i)))
+		return null;
+	if (word === "case") return "case";
+	return top === "case" ? "pop" : null;
 }
 
-/** @param {string} text @param {readonly ParenScope[]} outer */
+/** @param {string} text @param {readonly OpenScope[]} outer */
 function openScopes(text, outer) {
-	/** @type {ParenScope[]} */
+	/** @type {OpenScope[]} */
 	const scopes = [...outer];
 	for (let i = 0; i < text.length; i++) {
 		if (text.charAt(i) === "\\") {
@@ -1672,7 +1675,7 @@ function headProseFlags(run, spans) {
 		: undefined;
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {readonly ParenScope[]} outer */
+/** @param {InstanceType<typeof Lexer>} lx @param {readonly OpenScope[]} outer */
 function isMessageOpen(lx, outer) {
 	if (!lx.frames) return false;
 	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
@@ -1692,7 +1695,7 @@ function isMessageOpen(lx, outer) {
 	);
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {readonly ParenScope[]} outer */
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {readonly OpenScope[]} outer */
 const isJoinHeld = (lx, spans, outer) =>
 	lx.inSubstitutionBody() ||
 	isMessageOpen(lx, outer) ||
