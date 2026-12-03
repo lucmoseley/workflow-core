@@ -1634,7 +1634,7 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((segment, segIdx) => {
-		pushApart(walk.apart, walk.parsed, segIdx, walkCwd(walk));
+		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
 		stepSegment(walk, segment, segIdx, fn);
 		leaveApart(walk, segIdx);
 	});
@@ -1652,7 +1652,7 @@ function stepSegment(walk, segment, segIdx, fn) {
 	if (arithScope(walk, segment)) return;
 	walk.functions = withDefinitions(walk.functions, walk.parsed, segIdx);
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
-	if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
+	harvestSegment(walk, cw, segIdx);
 	fn(segment, cw, segIdx);
 	if (cw.ran && !runsApart(walk.parsed, segIdx))
 		walk.functions = withCdMaybeRedefined(
@@ -1662,26 +1662,57 @@ function stepSegment(walk, segment, segIdx, fn) {
 }
 
 /**
- * @typedef {Pick<Walk, "dirs" | "cdAt" | "cwdNames" | "cwdLost">} WalkCwd
- * @typedef {WalkCwd & ApartSpan} ApartSaved
+ * @typedef {Pick<Walk, "dirs" | "cdAt" | "cwdNames" | "cwdLost" | "gitEnv">
+ *   & { vars: ScopeVars }} ApartSnapshot
+ * @typedef {ApartSnapshot & ApartSpan} ApartSaved
  */
 
-/** @param {Walk} walk @returns {WalkCwd} */
-const walkCwd = ({ dirs, cdAt, cwdNames, cwdLost }) => ({
+/** @param {Walk} walk @returns {ApartSnapshot} */
+const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 	dirs,
 	cdAt,
 	cwdNames,
 	cwdLost,
+	gitEnv,
+	vars: copyVars(scope),
 });
 
 /** @param {Walk} walk @param {number} segIdx */
 function leaveApart(walk, segIdx) {
-	for (const { from, end, last, ...saved } of popEndingAt(walk.apart, segIdx)) {
-		if (!last) Object.assign(walk, saved);
-		else if (walk.dirs.dirs.join("\0") !== saved.dirs.dirs.join("\0"))
+	for (const span of popEndingAt(walk.apart, segIdx)) {
+		const { from, end, last, vars, ...saved } = span;
+		if (!last) {
+			Object.assign(walk, saved);
+			Object.assign(walk.scope, vars);
+			continue;
+		}
+		if (walk.dirs.dirs.join("\0") !== saved.dirs.dirs.join("\0"))
 			loseLastPiped(walk, walk.parsed.segments.slice(from, end + 1));
+		doubtLastPiped(walk, span);
 	}
 }
+
+/** @param {Walk} walk @param {ApartSnapshot} saved */
+function doubtLastPiped(walk, { gitEnv, vars }) {
+	const { scope } = walk;
+	for (const name of differing(vars.locals, scope.locals))
+		recordAssignment(scope, name, null);
+	for (const name of vars.exported.symmetricDifference(scope.exported))
+		recordAssignment(scope, name, null);
+	for (const name of vars.exported) scope.exported.add(name);
+	const env = new Map(walk.gitEnv);
+	for (const name of differing(gitEnv, walk.gitEnv)) env.set(name, null);
+	walk.gitEnv = env;
+}
+
+/**
+ * @param {ReadonlyMap<string, unknown>} before
+ * @param {ReadonlyMap<string, unknown>} after
+ */
+const differing = (before, after) =>
+	[...new Set([...before.keys(), ...after.keys()])].filter(
+		(name) => before.get(name) !== after.get(name),
+	);
 
 /** @type {import("./shell-dirs.js").Move} */
 const LOST_MOVE = { resolved: null, holds: "maybe" };
@@ -2030,7 +2061,7 @@ function parseScript(script, spans) {
 	};
 	/** @type {ScriptState[]} */
 	const stack = [];
-	/** @type {(ScriptCwd & ApartSpan)[]} */
+	/** @type {(ScriptSnapshot & ApartSpan)[]} */
 	const apart = [];
 	/** @param {string} segment @param {number} segIdx */
 	const stepScriptSegment = (segment, segIdx) => {
@@ -2059,21 +2090,58 @@ function parseScript(script, spans) {
 			: assignAlone(state, cw.words, assigned, where);
 	};
 	parsed.segments.forEach((segment, segIdx) => {
-		pushApart(apart, parsed, segIdx, scriptCwd(state));
+		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
 		stepScriptSegment(segment, segIdx);
-		for (const { from, end, last, ...saved } of popEndingAt(apart, segIdx)) {
-			if (!last) state = { ...state, ...saved };
-			else if (state.chdirs.length > saved.chdirs.length)
-				state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
-		}
+		for (const { from, end, last, ...saved } of popEndingAt(apart, segIdx))
+			state = last
+				? leaveLastPiped(state, saved, spans)
+				: { ...state, ...saved };
 	});
 	return out;
 }
 
-/** @typedef {Pick<ScriptState, "chdirs" | "pending" | "cdAt">} ScriptCwd */
+/**
+ * @typedef {Pick<ScriptState, "chdirs" | "pending" | "cdAt" | "exports"
+ *   | "locals" | "lost" | "unread">} ScriptSnapshot
+ */
 
-/** @param {ScriptState} state @returns {ScriptCwd} */
-const scriptCwd = ({ chdirs, pending, cdAt }) => ({ chdirs, pending, cdAt });
+/** @param {ScriptState} state @returns {ScriptSnapshot} */
+const scriptSnapshot = ({
+	chdirs,
+	pending,
+	cdAt,
+	exports,
+	locals,
+	lost,
+	unread,
+}) => ({ chdirs, pending, cdAt, exports, locals, lost, unread });
+
+/**
+ * @param {ScriptState} state
+ * @param {ScriptSnapshot} saved
+ * @param {string[]} spans
+ * @returns {ScriptState}
+ */
+function leaveLastPiped(state, saved, spans) {
+	const chdirs =
+		state.chdirs.length > saved.chdirs.length
+			? [...state.chdirs, LOST_CHDIR]
+			: state.chdirs;
+	const exportsByName = (/** @type {string[]} */ exports) =>
+		new Map(exports.map((w) => [assignedName(w, spans), w]));
+	const moved = [
+		...state.lost.filter((name) => !saved.lost.includes(name)),
+		...differing(saved.locals, state.locals),
+		...differing(exportsByName(saved.exports), exportsByName(state.exports)),
+	];
+	const unread = moved.filter((name) => GIT_ENV_NAME.test(name));
+	return {
+		...state,
+		chdirs,
+		lost: settleLost(state.lost, moved, false),
+		unread: [...new Set([...state.unread, ...unread])],
+	};
+}
 
 /** @type {Chdir} */
 const LOST_CHDIR = { dir: "-", read: true, holds: "maybe" };
@@ -2173,8 +2241,7 @@ const changedNames = (inner, outer) => [
 ];
 
 /** @param {Pick<ScriptAt, "parsed" | "segIdx">} where */
-const isSureAssignment = ({ parsed, segIdx }) =>
-	isSureMove(parsed, segIdx, []) && !runsApart(parsed, segIdx);
+const isSureAssignment = ({ parsed, segIdx }) => isSureMove(parsed, segIdx, []);
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -2192,28 +2259,18 @@ function stepScript(state, cw, where) {
 	const { spans } = where;
 	const own = cw.words.slice(cw.wi);
 	const [head = "", ...rest] = own.map((w) => literal(w, spans).text);
-	const apart = runsApart(where.parsed, where.segIdx);
 	const kind = exportKind(head, rest);
 	if (kind !== null)
-		return apart
+		return exportInScript(state, { head, kind }, own.slice(1), where);
+	if (movesCwd(head, rest[0]))
+		return definedNames(where.parsed)[where.segIdx]
 			? state
-			: exportInScript(state, { head, kind }, own.slice(1), where);
-	if (movesCwd(head, rest[0])) {
-		if (
-			isSurelyApart(where.parsed, where.segIdx) ||
-			definedNames(where.parsed)[where.segIdx]
-		)
-			return state;
-		const moved = cdInScript(state, own, where);
-		return isLastPiped(where.parsed, where.segIdx)
-			? { ...moved, chdirs: [...moved.chdirs, LOST_CHDIR] }
-			: moved;
-	}
+			: cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
 	if (runs.every((run) => commandName(run.words[0] ?? "") === "git"))
 		return state;
 	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
-	const functions = apart
+	const functions = runsApart(where.parsed, where.segIdx)
 		? state.functions
 		: withCdMaybeRedefined(
 				state.functions,
@@ -2259,7 +2316,8 @@ function exportInScript(state, command, args, where) {
 function exportWords(state, { head, kind }, args, spans) {
 	let { exports, unread } = state;
 	const locals = new Map(state.locals);
-	for (const { w, text, name } of exportArgs(args, spans)) {
+	for (const arg of exportArgs(args, spans)) {
+		const { w, text, name } = arg;
 		unread = unread.filter((n) => n !== name);
 		if (kind === "drop") {
 			exports = withoutName(exports, name, spans);
@@ -2267,12 +2325,34 @@ function exportWords(state, { head, kind }, args, spans) {
 			continue;
 		}
 		if (text !== name) locals.set(name, w);
-		const value = text === name ? locals.get(name) : w;
-		if (value !== undefined)
-			exports = [...withoutName(exports, name, spans), value];
+		const value = exportedWord(state.lost, locals, arg);
+		if (value === null && GIT_ENV_NAME.test(name)) unread = [...unread, name];
+		exports = withExported(exports, name, value, spans);
 	}
 	return { ...state, exports, unread, locals };
 }
+
+/**
+ * @param {string[]} exports
+ * @param {string} name
+ * @param {string | null | undefined} value
+ * @param {string[]} spans
+ */
+function withExported(exports, name, value, spans) {
+	if (value === undefined) return exports;
+	const kept = withoutName(exports, name, spans);
+	return value === null ? kept : [...kept, value];
+}
+
+/**
+ * @param {string[]} lost
+ * @param {Map<string, string>} locals
+ * @param {{ w: string, text: string, name: string }} arg
+ */
+const exportedWord = (lost, locals, { w, text, name }) => {
+	if (text !== name) return w;
+	return lost.includes(name) ? null : locals.get(name);
+};
 
 /**
  * @param {ScriptState} state
@@ -2626,9 +2706,9 @@ const isPipedIn = (parsed, from, end) =>
  * #6456
  * @param {Parsed} parsed
  * @param {number} from
- * @param {number} [end]
+ * @param {number} end
  */
-const isLastPiped = (parsed, from, end = from) =>
+const isLastPiped = (parsed, from, end) =>
 	isPipedIn(parsed, from, end) && !isSurelyApart(parsed, end);
 
 /** @typedef {{ from: number, end: number, last: boolean }} ApartSpan */
@@ -2638,10 +2718,12 @@ const isLastPiped = (parsed, from, end = from) =>
  * @param {T[]} stack
  * @param {Parsed} parsed
  * @param {number} segIdx
- * @param {Omit<T, keyof ApartSpan>} saved
+ * @param {() => Omit<T, keyof ApartSpan>} snapshot
  */
-function pushApart(stack, parsed, segIdx, saved) {
-	for (const span of apartSpans(parsed).get(segIdx) ?? [])
+function pushApart(stack, parsed, segIdx, snapshot) {
+	const spans = apartSpans(parsed).get(segIdx) ?? [];
+	const saved = spans.length > 0 ? snapshot() : null;
+	for (const span of spans)
 		stack.push(/** @type {T} */ ({ ...saved, ...span }));
 }
 
@@ -2671,7 +2753,11 @@ function apartSpans(parsed) {
 	if (known) return known;
 	/** @type {ApartSpan[]} */
 	const found = [];
-	for (const [from, end] of compoundSpans(parsed, EXTGLOB_OFF) ?? [])
+	const compounds = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
+	for (const [from, end] of [
+		...compounds,
+		...simpleCommands(parsed, compounds),
+	])
 		if (isPipedIn(parsed, from, end) || joinAfter(parsed, end) === JOIN.PIPE)
 			found.push({ from, end, last: isLastPiped(parsed, from, end) });
 	found.push(...backgroundedLists(parsed));
@@ -2682,6 +2768,18 @@ function apartSpans(parsed) {
 	apartMemo.set(parsed, byFrom);
 	return byFrom;
 }
+
+/**
+ * @param {Parsed} parsed
+ * @param {Compound[]} compounds
+ * @returns {[number, number][]}
+ */
+const simpleCommands = (parsed, compounds) =>
+	commandStarts(parsed, EXTGLOB_OFF).flatMap((start, i) => {
+		if (!start || compounds.some(([, to]) => to === i)) return [];
+		const opens = compounds.some(([from]) => from === i);
+		return !opens || joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
+	});
 
 /** @param {Parsed} parsed @returns {ApartSpan[]} */
 function backgroundedLists(parsed) {
@@ -4033,16 +4131,10 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const [head = "", arg] = own;
 	if (!movesCwd(head, arg)) return false;
 	if (definedNames(walk.parsed)[segIdx]) return true;
-	const { cwdNames, cwdLost } = walk;
 	const resolved = moveCwd(walk, own, segIdx);
-	if (isSurelyApart(walk.parsed, segIdx)) {
-		Object.assign(walk, { cwdNames, cwdLost });
-		return true;
-	}
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
-	if (isLastPiped(walk.parsed, segIdx)) loseLastPiped(walk, own);
 	return true;
 }
 
