@@ -1650,7 +1650,7 @@ function lastCommandText(prefix) {
 		} else if (c === ")" || c === "`") start = open.pop()?.start ?? i + 1;
 		else if (
 			";\n".includes(c) ||
-			("&|".includes(c) && !"<>".includes(prefix.charAt(i - 1)))
+			("&|".includes(c) && !/[<>]/.test(prefix.charAt(i - 1)))
 		)
 			start = i + 1;
 	}
