@@ -547,9 +547,10 @@ class Lexer {
 			this.escaped = true;
 		} else if (c === "$") {
 			this.span += c;
-			if (text.charAt(k) === "(") {
-				this.span += "(";
-				this.push("C");
+			const nested = { "(": "C", "{": "P" }[text.charAt(k)];
+			if (nested) {
+				this.span += text.charAt(k);
+				this.push(nested);
 				return k + 1;
 			}
 		} else if (c === "`") {
@@ -755,6 +756,12 @@ class Lexer {
 
 	inBacktickFrame() {
 		return this.frames.endsWith("T");
+	}
+
+	/** @returns {{ quoted: boolean } | null} */
+	backtickFrame() {
+		if (!this.inBacktickFrame()) return null;
+		return { quoted: this.frames.endsWith("DT") };
 	}
 
 	inSubstitutionBody() {
