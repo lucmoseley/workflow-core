@@ -172,7 +172,7 @@ function batchesUnder(unread, cap) {
  * @param {number} bytes
  */
 function readBatch(snap, unread, bytes) {
-	const what = `git cat-file --batch of ${[...unread.values()].join(", ")}`;
+	const what = `git cat-file --batch of ${[...new Set(unread.values())].join(", ")}`;
 	const out = /** @type {Buffer} */ (
 		snap.ceiling.git(
 			["-C", snap.root, "cat-file", "--batch"],
@@ -274,7 +274,9 @@ function prefetchReach(reads) {
 	prefetchAcross(reads.map(([snap, rels]) => [snap, [...rels, MANIFEST_REL]]));
 	const starts = reads.map(([snap, rels]) => [
 		...rels,
-		...rels.flatMap((rel) => readHosts(snap, rel)),
+		...rels
+			.filter((rel) => readAt(snap, rel) !== null)
+			.flatMap((rel) => readHosts(snap, rel)),
 	]);
 	const reached = walkReachAll(
 		starts,
@@ -527,17 +529,6 @@ function readComposed(snap, rel, code, ruleFiles) {
 }
 
 /**
- * @param {string} root
- * @param {string} rel
- * @param {string} [rev]
- * @param {CensusReadOpts} [opts]
- * @returns {string | null}
- */
-function digestOf(root, rel, rev, opts) {
-	return digestAt(readSnapshot(root, rev ?? "HEAD", opts), rel);
-}
-
-/**
  * @param {Snapshot} snap
  * @param {string} rel
  * @returns {string | null}
@@ -765,11 +756,11 @@ module.exports = {
 	GIT_MAX_BUFFER,
 	censusRefusal,
 	prefetchAcross,
+	prefetchReach,
 	readAt,
-	readCommittedBytes,
 	readManifestAt,
 	readSnapshot,
-	digestOf,
+	digestAt,
 	readExpiredRows,
 	guardsChangedBy,
 	hasCensusLine,

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { digestOf } from "./census-digest.js";
+import { digestAt, readSnapshot } from "./census-digest.js";
 import { denyOf } from "./decision-testkit.ts";
 import {
 	type GhAnswer,
@@ -863,7 +863,11 @@ describe("the census rows it reads", () => {
 		fs.writeFileSync(
 			path.join(shared, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
-				guards: { [guardRel]: { digest: digestOf(shared, guardRel) } },
+				guards: {
+					[guardRel]: {
+						digest: digestAt(readSnapshot(shared, "HEAD"), guardRel),
+					},
+				},
 			}),
 		);
 		git("add", "-A");
@@ -910,7 +914,11 @@ describe("the census rows it reads", () => {
 		fs.writeFileSync(
 			path.join(shared, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
-				guards: { [wrapper]: { digest: digestOf(shared, wrapper) } },
+				guards: {
+					[wrapper]: {
+						digest: digestAt(readSnapshot(shared, "HEAD"), wrapper),
+					},
+				},
 			}),
 		);
 		git("add", "-A");
@@ -964,7 +972,9 @@ describe("the census rows it reads", () => {
 		fs.writeFileSync(
 			path.join(shared, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
-				guards: { [core]: { digest: digestOf(shared, core) } },
+				guards: {
+					[core]: { digest: digestAt(readSnapshot(shared, "HEAD"), core) },
+				},
 			}),
 		);
 		git("add", "-A");

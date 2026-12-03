@@ -19,7 +19,8 @@ import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const {
-	digestOf,
+	digestAt,
+	readSnapshot,
 }: typeof import("./lib/census-digest.js") = require("./lib/census-digest.js");
 
 const SCRIPT = path.resolve(__dirname, "resolve-ticket.js");
@@ -779,7 +780,10 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			path.join(root, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
 				guards: {
-					[guardRel]: { digest: digestOf(root, guardRel), verdict: "v" },
+					[guardRel]: {
+						digest: digestAt(readSnapshot(root, "HEAD"), guardRel),
+						verdict: "v",
+					},
 				},
 			}),
 		);
@@ -856,7 +860,10 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
 				guards: {
-					[guardRel]: { digest: digestOf(sb.repo, guardRel), verdict: "v" },
+					[guardRel]: {
+						digest: digestAt(readSnapshot(sb.repo, "HEAD"), guardRel),
+						verdict: "v",
+					},
 				},
 			}),
 		);
@@ -909,7 +916,10 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 				guards: Object.fromEntries(
 					[guardRel, core].map((rel) => [
 						rel,
-						{ digest: digestOf(sb.repo, rel), verdict: "v" },
+						{
+							digest: digestAt(readSnapshot(sb.repo, "HEAD"), rel),
+							verdict: "v",
+						},
 					]),
 				),
 			}),

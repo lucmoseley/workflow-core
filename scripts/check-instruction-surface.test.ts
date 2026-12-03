@@ -1210,6 +1210,23 @@ describe("the behavioural verdicts", () => {
 		expect(r.out).toMatch(/GUARD-GONE/);
 		expect(r.out).toMatch(/guard-one\.sh/);
 	});
+
+	it("warns GUARD-GONE for a gone JavaScript guard without reading a malformed guard-cores manifest", () => {
+		writeBaseline({
+			guards: {
+				...buildBaseline().guards,
+				"scripts/guard-gone.js": {
+					digest: "",
+					verdict: "at need",
+					selfSufficient: "yes",
+				},
+			},
+		});
+		write("scripts/lib/guard-cores.json", "{ not json");
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.out).toMatch(/GUARD-GONE\s+scripts\/guard-gone\.js/);
+	});
 });
 
 describe("re-baselining", () => {
