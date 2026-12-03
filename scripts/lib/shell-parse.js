@@ -127,9 +127,9 @@ function escapeShield(chars) {
 	};
 }
 
-const FLATTEN_SHIELD = escapeShield("()&|;<>");
+const FLATTEN_SHIELD = escapeShield("()&|;<>\n");
 
-const TEST_HELD = "&|()<>";
+const TEST_HELD = "&|()<>\n";
 
 const TEST_OPEN = /\[\[(?=[ \t\n])/g;
 
@@ -222,7 +222,7 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
-/** @param {string} text @param {boolean} [mark] @param {boolean} [ops] */
+/** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
 	let inBackticks = false;
 	/** @param {Join} code */
@@ -247,7 +247,7 @@ function flatten(text, mark = false, ops = false) {
 		.replace(/;/g, join(JOIN.SEMI))
 		.replace(/\|&?/g, join(JOIN.PIPE))
 		.replace(/&/g, join(JOIN.BACKGROUND));
-	return `${shield.unshield(releaseRedirectOps(flat))}\n`;
+	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
 
 /** @param {string} masked */
@@ -263,21 +263,19 @@ function parseJoins(masked) {
 	/** @type {Join} */
 	let carry = JOIN.NONE;
 	let closed = false;
-	return flatten(masked, true, true)
-		.split("\n")
-		.map((line) => {
-			const code = line.startsWith(OP_MARK) ? parseOpCode(line) : JOIN.NONE;
-			const afterClose = closed && !code;
-			const lineEnd = afterClose ? JOIN.AFTER_CLOSE : JOIN.NONE;
-			closed = line === SCOPE_CLOSE;
-			if (line.slice(code ? 2 : 0).trim() === "") {
-				carry ||= code;
-				return lineEnd || carry;
-			}
-			const joined = code || carry || lineEnd;
-			carry = JOIN.NONE;
-			return joined;
-		});
+	return flatten(masked, true, true).map((line) => {
+		const code = line.startsWith(OP_MARK) ? parseOpCode(line) : JOIN.NONE;
+		const afterClose = closed && !code;
+		const lineEnd = afterClose ? JOIN.AFTER_CLOSE : JOIN.NONE;
+		closed = line === SCOPE_CLOSE;
+		if (line.slice(code ? 2 : 0).trim() === "") {
+			carry ||= code;
+			return lineEnd || carry;
+		}
+		const joined = code || carry || lineEnd;
+		carry = JOIN.NONE;
+		return joined;
+	});
 }
 
 /** @param {string} line @returns {Join} */
@@ -439,8 +437,7 @@ function commandWords(
 	segment,
 	{ bare = false, noRedirects = false, place = UNPLACED_SEGMENT } = {},
 ) {
-	const line = segment.split("\n")[0] ?? "";
-	const tokens = [...line.matchAll(IFS_WORD)];
+	const tokens = [...segment.matchAll(IFS_WORD)];
 	const { words, starts, redirs } = stripRedirects(
 		tokens.map((t) => t[0]),
 		tokens.map((t) => t.index),
@@ -548,10 +545,7 @@ const isWriteRedirect = (kind) =>
 function parseCommand(subject, spans = []) {
 	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
 	const orAt = indexOfFirstOr(masked);
-	const before =
-		orAt >= 0
-			? (flatten(masked.slice(0, orAt), true).match(/\n/g)?.length ?? 0)
-			: -1;
+	const before = orAt >= 0 ? flatten(masked.slice(0, orAt), true).length : -1;
 	/** @type {string[]} */
 	const segments = [];
 	/** @type {Join[]} */
@@ -615,8 +609,11 @@ function maskSubject(subject, spans) {
 }
 
 /** @param {string} masked */
-const flatSegments = (masked) =>
-	trimEndRun(flatten(masked, true), "\n").split("\n");
+function flatSegments(masked) {
+	const lines = flatten(masked, true);
+	while (lines.length > 1 && lines.at(-1) === "") lines.pop();
+	return lines;
+}
 
 /** @typedef {{ segment: string, join: Join }} JoinedSegment */
 
@@ -822,6 +819,8 @@ function matchAt(typed, text, from, inDouble) {
 	let at = from;
 	for (let i = 0; i < typed.length; i++) {
 		while (text.startsWith("\\\n", at) && !typed.startsWith("\\\n", i)) at += 2;
+		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
+			at = text.indexOf("\n", at);
 		if (
 			inDouble &&
 			text.charAt(at) === "\\" &&
@@ -1318,9 +1317,7 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const lines = flatten(lx.prefix).split("\n");
-	const last = lines.at(-2) ?? "";
-	const { words, wi, ran } = commandWords(last);
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
@@ -1337,8 +1334,7 @@ const isJoinHeld = (lx, spans) =>
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
 	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const lines = flatten(lx.prefix).split("\n");
-	const { words, wi, ran } = commandWords(lines.at(-2) ?? "");
+	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
