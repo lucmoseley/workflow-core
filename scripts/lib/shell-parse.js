@@ -1309,11 +1309,17 @@ function eachSegment(walk, fn) {
 		if (!runsApart(walk.parsed, segIdx)) harvestSegment(walk, cw, segIdx);
 		fn(segment, cw, segIdx);
 		if (cw.ran && !runsApart(walk.parsed, segIdx))
-			walk.functions = withUnseenDefinitions(
+			walk.functions = withCdMaybeRedefined(
 				walk.functions,
-				cw.words.slice(cw.wi),
+				cw.words.slice(cw.wi).map((w) => headText(w, walk.scope)),
 			);
 	});
+}
+
+/** @param {string} word @param {Scope} scope */
+function headText(word, scope) {
+	const lit = literal(word, scope.spans);
+	return lit.known ? lit.text : resolveWord(word, scope);
 }
 
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
@@ -1473,11 +1479,13 @@ function moveCwd(walk, words) {
 /** @param {string} head @param {string | undefined} arg */
 const movesCwd = (head, arg) => head === "cd" || losesCwd(head, arg);
 
+const BUILTIN_WRAPPERS = new Set(["builtin", "command"]);
+
 /** @param {string} head @param {string | undefined} arg */
 const losesCwd = (head, arg) =>
 	head === "pushd" ||
 	head === "popd" ||
-	((head === "builtin" || head === "command") && arg === "cd");
+	(BUILTIN_WRAPPERS.has(head) && arg === "cd");
 
 /** @param {Walk} walk @param {string[]} words */
 function loseCwd(walk, words) {
@@ -1795,7 +1803,13 @@ function stepScript(state, cw, where) {
 	const named = [head, ...rest].flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	const functions = apart
 		? state.functions
-		: withUnseenDefinitions(state.functions, [head, ...rest]);
+		: withCdMaybeRedefined(
+				state.functions,
+				own.map((w) => {
+					const lit = literal(w, spans);
+					return lit.known ? lit.text : null;
+				}),
+			);
 	return markScriptUnread(
 		{ ...state, functions, lost: settleLost(state.lost, named, false) },
 		cw.words,
@@ -2811,18 +2825,22 @@ function withDefinition(functions, parsed, segIdx) {
 	return new Set([...functions, name]);
 }
 
-const UNSEEN_DEFINERS = new Set(["eval", "source", "."]);
+const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
 
 /**
  * @param {ReadonlySet<string>} functions
- * @param {string[]} own
+ * @param {(string | null)[]} own
  * @returns {ReadonlySet<string>}
  */
-function withUnseenDefinitions(functions, own) {
+function withCdMaybeRedefined(functions, own) {
 	let at = 0;
-	while (own[at] === "builtin" || own[at] === "command") at++;
-	if (!UNSEEN_DEFINERS.has(own[at] ?? "") || functions.has("cd"))
-		return functions;
+	while (BUILTIN_WRAPPERS.has(own[at] ?? "")) {
+		at++;
+		while ((own[at] ?? "").startsWith("-")) at++;
+	}
+	const head = own[at];
+	if (head === undefined || functions.has("cd")) return functions;
+	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
 	return new Set([...functions, "cd"]);
 }
 
