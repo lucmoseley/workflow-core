@@ -1870,6 +1870,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		`read "${braced("UNSET_6604")}" <<<false; cd /usr`,
 		'read -a "$UNSET_6604" <<<false; cd /usr',
 		'printf -v"$UNSET_6604" false; cd /usr',
+		'printf "-v$UNSET_6604" false; cd /usr',
+		'printf -v x -v "$UNSET_6604" false; cd /usr',
+		'wait -np "$UNSET_6604"; cd /usr',
 		'wait -p "$UNSET_6604"; cd /usr',
 		`declare -n r=${braced("UNSET_6604")}; r[cd]=false; cd /usr`,
 		'declare "$UNSET_6604"; cd /usr',
@@ -1887,6 +1890,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("x[cd]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
+		expect(cwds('printf "$f" a b; cd /usr; gh x').at(-1)).toBe("gh=/usr");
 		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
@@ -2529,6 +2534,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; [[ 'v' -eq 1 ]]; x",
 		"f() { cd /o; }; [[ -v a[x] ]]; x",
 		"f() { cd /o; }; unset 'a[$i]'; x",
+		"f() { cd /o; }; getopts a 'a[$i]'; x",
+		"f() { cd /o; }; printf -v'a[$i]' 1; x",
+		'f() { cd /o; }; wait -np "$n" $!; x',
 		'f() { cd /o; }; unset "a[$i]"; x',
 		"f() { cd /o; }; unset a[i]; x",
 		"f() { cd /o; }; declare 'a[x]=1'; x",
