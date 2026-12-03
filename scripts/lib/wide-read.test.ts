@@ -615,6 +615,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			"p_.txt",
 			"pa.txt",
 			"pz.txt",
+			"p\u00A0.txt",
 			"pÉ.txt",
 			"pé.txt",
 			"p٣.txt",
@@ -638,10 +639,10 @@ describe("the cases a mutant must not survive (#2791)", () => {
 			["blank", "\t "],
 			["cntrl", "\t"],
 			["digit", "19"],
-			["graph", "-19A_azÉé٣\u{1F600}ａ"],
+			["graph", "-19A_az\u00A0Éé٣\u{1F600}ａ"],
 			["lower", "azéａ"],
-			["print", " -19A_azÉé٣\u{1F600}ａ"],
-			["punct", "-_\u{1F600}"],
+			["print", " -19A_az\u00A0Éé٣\u{1F600}ａ"],
+			["punct", "-_\u00A0\u{1F600}"],
 			["space", "\t "],
 			["upper", "AÉ"],
 			["word", "19A_azÉé٣ａ"],
@@ -652,7 +653,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		});
 
 		it.each([
-			["[![:digit:]]", "\t -A_azÉé٣\u{1F600}ａ", "a negated class"],
+			["[![:digit:]]", "\t -A_az\u00A0Éé٣\u{1F600}ａ", "a negated class"],
 			["[[:digit:]a]", "19a", "a class beside a character"],
 			["[[:digit:]-z]", "-19z", "a dash after a class, read as itself"],
 			[
@@ -661,7 +662,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				"a range ending in a class, which voids the bracket",
 			],
 			["[z-a1]", "1", "a reversed range, which matches nothing of its own"],
-			["[!z-a]", "\t -19A_azÉé٣\u{1F600}ａ", "a negated reversed range"],
+			["[!z-a]", "\t -19A_az\u00A0Éé٣\u{1F600}ａ", "a negated reversed range"],
 			["[[=a=]-z]", "-az", "a dash after an equivalence class"],
 			["[[.a.]-c]", "a", "a collating symbol opening a range"],
 			["[[.-.]]", "-", "a collating symbol naming the dash"],

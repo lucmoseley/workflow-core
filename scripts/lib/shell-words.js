@@ -329,10 +329,14 @@ function parseGlobChars(pattern) {
 	/** @type {GlobChar[]} */
 	const out = [];
 	const points = [...pattern];
-	for (let i = 0; i < points.length; i++) {
-		const escaped = points[i] === "\\" && i + 1 < points.length;
-		if (escaped) i++;
-		out.push({ char: points[i] ?? "", escaped });
+	let escaping = false;
+	for (const [i, char] of points.entries()) {
+		if (!escaping && char === "\\" && i + 1 < points.length) {
+			escaping = true;
+			continue;
+		}
+		out.push({ char, escaped: escaping });
+		escaping = false;
 	}
 	return out;
 }
