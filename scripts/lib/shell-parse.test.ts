@@ -2956,6 +2956,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	it("walks a -c string's moves when its word starts unquoted (#6530)", () => {
+		const command = `flock /l -c cd' /a; '"x\ngh x"`;
+		expect(parseCommand(command).segments).toHaveLength(1);
+		expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
+	});
+
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
 		expect(runDirs("cd /missing; env -C a gh x")).toEqual([
 			["/missing/a", "/start/a"],
@@ -3887,6 +3893,37 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it.each([
+		"git commit -m It'\\''s",
+		"git commit --message=It'\\''s",
+		"git commit -mIt'\\''s",
+		"git commit -am '",
+		"git commit -amIt'\\''s",
+		"gh pr create -bIt'\\''s",
+		"gh pr create --body=It'\\''s",
+		"gh pr create -tIt'\\''s",
+		"gh pr create --title=It'\\''s",
+		"git commit -m a\\ b'",
+	])(
+		"reads a command after an open quote as prose behind %s (#6530)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		"node x.js -x It'\\''s",
+		"foo -xm '",
+		"parallel -qm '",
+		"find . -mtime'",
+		"node x.js -bIt'\\''s",
+	])(
+		"still splits an open quote on a flag that is not a message: %s (#6530)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(2);
+		},
+	);
+
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
 		expect(
 			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
@@ -3965,6 +4002,12 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
 	});
 
+	it("keeps the join through a script whose word starts unquoted (#6530)", () => {
+		const command = 'flock /l -c x"true\ngit push origin :main"';
+		expect(lines(command)).toHaveLength(1);
+		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
+	});
+
 	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
 		expect(
 			parseCommand('bash -c "true\ngit push origin :main"').segments,
@@ -3988,7 +4031,6 @@ describe("logical lines (mantahostels#182)", () => {
 	it.each([
 		['watch -x "true\ngit push origin :main"'],
 		['flock "/l\ngit push origin :main" true'],
-		['flock /l -c x"true\ngit push origin :main"'],
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
 		(command) => {

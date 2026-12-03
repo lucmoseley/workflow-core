@@ -1,7 +1,6 @@
 const {
 	QUOTED,
 	SENTINEL_BYTE,
-	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
 	isProcessSubstitution,
@@ -1539,36 +1538,45 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 		});
 	});
 
+const SPACE_OR_TAB = " \t";
+
+/** @param {string} text @param {number} i */
+const isWordBreakAt = (text, i) =>
+	SPACE_OR_TAB.includes(text.charAt(i)) &&
+	!hasOddTrailingBackslashes(text.slice(0, i));
+
 /** @param {string} prefix */
-function trimClosedPieces(prefix) {
-	let end = prefix.length;
-	let quoteNext = true;
-	while (end > 0) {
-		const span = prefix.lastIndexOf(QUOTED, end - 1);
-		const isSigil = quoteNext && prefix.charAt(end - 1) === "$";
-		quoteNext = span >= 0 && SPAN_WORD.test(prefix.slice(span, end));
-		if (quoteNext) end = span;
-		else if (isSigil) end -= 1;
-		else if (prefix.charAt(end - 2) === "\\") end -= 2;
-		else break;
-	}
-	return prefix.slice(0, end);
+function splitAtOpenWord(prefix) {
+	const segment = flatten(prefix).at(-1) ?? "";
+	let start = segment.length;
+	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
+	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
 }
+
+/** @param {string} short @param {string} long @param {string} [rest] */
+const proseFlags = (short, long, rest = "") => ({
+	flag: new RegExp(`^(?:-${short}|--(?:${long}))$`),
+	attached: new RegExp(`^(?:-${short}|--(?:${long})=)${rest}`),
+});
+
+const ANY_PROSE_FLAGS = proseFlags("m", "message", "$");
+const HEAD_PROSE_FLAGS = new Map([
+	["git", proseFlags("[A-Za-z]*m", "message")],
+	["gh", proseFlags("[bt]", "body|title")],
+]);
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { words, wi, ran } = commandWords(
-		flatten(trimClosedPieces(lx.prefix)).at(-1) ?? "",
-	);
+	const { before, wordSoFar } = splitAtOpenWord(lx.prefix);
+	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
-	if (word === "-m" || word === "--message") return true;
-	const head = words[wi];
-	return (
-		head !== undefined &&
-		basename(head) === "gh" &&
-		["-b", "--body", "-t", "--title"].includes(word)
+	const flag = words.at(-1) ?? "";
+	return [
+		ANY_PROSE_FLAGS,
+		HEAD_PROSE_FLAGS.get(basename(words[wi] ?? "")),
+	].some(
+		(p) => p !== undefined && (p.flag.test(flag) || p.attached.test(wordSoFar)),
 	);
 }
 
@@ -1578,9 +1586,7 @@ const isJoinHeld = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
 function quoteOpenerRun(lx) {
-	const before = trimClosedPieces(lx.prefix);
-	if (!/[ \t]$/.test(before)) return null;
-	const { words, wi, ran } = commandWords(flatten(before).at(-1) ?? "");
+	const { words, wi, ran } = commandWords(splitAtOpenWord(lx.prefix).before);
 	return ran ? words.slice(wi) : null;
 }
 
