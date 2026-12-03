@@ -4259,6 +4259,30 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		]);
 	});
 
+	it.each([
+		['x="`git a\ngit b`"; git s', 'x="$(git a\ngit b)"; git s'],
+		[
+			'x="`cat <<EOF\nhi\nEOF\ngit b`"; git s',
+			'x="$(cat <<EOF\nhi\nEOF\ngit b)"; git s',
+		],
+		['git commit -m "a `b\ngit push`"', 'git commit -m "a $(b\ngit push)"'],
+		[
+			'gh issue create --body "see `foo\ngit push` here"; git s',
+			'gh issue create --body "see $(foo\ngit push) here"; git s',
+		],
+		[
+			'gh issue comment 1 --body "`cat <<EOF\n$(git a)\nEOF\n`"; git s',
+			'gh issue comment 1 --body "$(cat <<EOF\n$(git a)\nEOF\n)"; git s',
+		],
+	])(
+		"reads the multi-line quoted backtick span in %j as its $(…) twin (#6521, #6582)",
+		(ticks, dollar) => {
+			expect(parseCommand(ticks).segments).toEqual(
+				parseCommand(dollar).segments,
+			);
+		},
+	);
+
 	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
 		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
 			`${SCOPE_MARK}(`,
