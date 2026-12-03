@@ -5,6 +5,7 @@ import path from "node:path";
 import { prefixedFailOpenLogger } from "./lib/fail-open-logger.js";
 import { envelope } from "./lib/hook-envelope.js";
 import { sessionDir, sessionTree } from "./lib/host-root.js";
+import { trimSlash } from "./lib/job-dir.js";
 import { readJobDir, SHORT_ID_LENGTH, shortJobId } from "./lib/job-paths.js";
 import { asObject } from "./lib/json-shape.mts";
 import { readFdAll } from "./lib/read-fd.js";
@@ -70,7 +71,7 @@ function main(raw: string): void {
 	const id = payload.session_id;
 	const sid =
 		typeof id === "string" && id !== "" ? shortJobId(id) : SID_PLACEHOLDER;
-	const jobDir = declared.endsWith("/") ? declared.slice(0, -1) : declared;
+	const jobDir = trimSlash(declared);
 	writeFd(
 		1,
 		JSON.stringify(
