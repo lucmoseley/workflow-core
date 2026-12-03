@@ -835,27 +835,20 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
-		["&& git push", "git push"],
-		["; git push", "git push"],
-		["&& gh pr create", "gh pr"],
+		['EOF⏎)" && git push', '\nEOF\n)" && git push', "git push"],
+		['EOF⏎)"; git push', '\nEOF\n)"; git push', "git push"],
+		['EOF⏎)" && gh pr create', '\nEOF\n)" && gh pr create', "gh pr"],
+		['EOF)"; git push', '\nEOF)"; git push', "git push"],
 	])(
-		"keeps a git commit's heredoc message whole past %s on its closing line (#6459)",
-		(tail, after) => {
+		"keeps a git commit's heredoc message whole past a closing line of %s (#6459)",
+		(_name, ending, after) => {
 			expect(
-				walkMap(`git commit -m "$(cat <<'EOF'\nmsg\nEOF\n)" ${tail}`, (c) =>
+				walkMap(`git commit -m "$(cat <<'EOF'\nmsg${ending}`, (c) =>
 					c.words.slice(0, 2).join(" "),
 				),
 			).toEqual(["cat", "git commit", after]);
 		},
 	);
-
-	it("keeps a git commit's heredoc message whole when its closing line ends the $(…) (#6459)", () => {
-		expect(
-			walkMap("git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\"; git push", (c) =>
-				c.words.slice(0, 2).join(" "),
-			),
-		).toEqual(["cat", "git commit", "git push"]);
-	});
 
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
