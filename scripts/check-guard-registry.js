@@ -22,6 +22,7 @@ const {
 const { CeilingPassed } = require("./lib/git-ceiling.js");
 const {
 	TOUCHED_BY_CEILING_MS,
+	readCommittedPair,
 	readTouchedBy,
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
@@ -653,9 +654,12 @@ const {
 const { walkReach } = require("./lib/guard-reach.js");
 const {
 	DEP_KINDS,
+	ReadFault,
+	digestIn,
 	digestOf,
 	isDep,
-	readOptsIn,
+	isHashCandidate,
+	readOptsOf,
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
@@ -2034,7 +2038,7 @@ function liveFiles(texts, wiring, base = root) {
 	const reached = walkReach(
 		wired,
 		(paths) => paths.map((p) => texts.get(p) ?? null),
-		{ follow: DEP_KINDS, keep: isDep, read: readOptsIn(base) },
+		{ follow: DEP_KINDS, keep: isDep, read: readOptsOf(base) },
 	);
 	return new Set(reached.keys());
 }
@@ -3373,6 +3377,16 @@ function readAnchorsAt(ctx, ceiling, rev) {
 			`${rev}:${ANCHORS}`,
 		]),
 	);
+	return parseAnchorsAt(ctx, rev, text);
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {string} rev
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
+function parseAnchorsAt(ctx, rev, text) {
 	const wayOut = `restore it, re-anchor with  ${reviewCommand()}  and commit ${ANCHORS}.`;
 	return (
 		parseRows(text) ??
@@ -3413,9 +3427,13 @@ function brokenOnFault(ctx, what, read) {
 	try {
 		return read();
 	} catch (e) {
-		if (e instanceof CeilingPassed) return ctx.broken(e.message);
+		const cause = e instanceof ReadFault ? e.cause : e;
+		if (cause instanceof CeilingPassed) return ctx.broken(cause.message);
+		const why = caught(cause).message.split("\n")[0];
 		return ctx.broken(
-			`git cannot ${what}: ${caught(e).message.split("\n")[0]}`,
+			e instanceof ReadFault
+				? `${e.message}: ${why}`
+				: `git cannot ${what}: ${why}`,
 		);
 	}
 }
@@ -3445,28 +3463,94 @@ function readRowsChangedBy(ctx, ceiling, rev, touched) {
 }
 
 /**
+ * @typedef {object} Sides
+ * @property {(rels: string[]) => void} warm
+ * @property {(g: string) => import("./lib/guard-digest.js").Digest} at
+ * @property {(g: string, anchor: string | undefined) => boolean} wasFresh
+ */
+
+/**
+ * #6326
  * @param {Map<string, string>} touched
  * @param {Record<string, string>} anchors
  * @param {Set<string>} rowsChanged
+ * @param {() => Sides} sidesOf
  */
-function expiredBy(touched, anchors, rowsChanged) {
+function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 	/** @type {{ guard: string, via: string[] }[]} */
 	const expired = [];
 	/** @type {string[]} */
 	const gone = [];
-	for (const g of Object.keys(anchors).sort()) {
-		if (touched.get(g) === "D") {
-			gone.push(g);
-			continue;
-		}
-		const { digest: d, hashed } = digestOf(root, g);
-		const via = [...hashed].filter((p) =>
+	/** @param {Set<string>} hashed @param {string} g */
+	const reachedBy = (hashed, g) =>
+		[...hashed].filter((p) =>
 			p === IMPLICIT_MANIFEST ? rowsChanged.has(g) : touched.has(p),
 		);
-		if (d !== null && d !== anchors[g] && via.length > 0)
+	if (
+		rowsChanged.size === 0 &&
+		![...touched.keys()].some((p) => isHashCandidate(anchors, p))
+	)
+		return { expired, gone };
+	/** @type {Map<string, Set<string>>} */
+	const onDisk = new Map();
+	for (const g of Object.keys(anchors).sort()) {
+		if (touched.get(g) === "D") gone.push(g);
+		else onDisk.set(g, digestOf(root, g).hashed);
+	}
+	const { warm, at, wasFresh } = sidesOf();
+	warm([...new Set([...onDisk.values()].flatMap((h) => [...h]))]);
+	for (const g of onDisk.keys()) {
+		const { digest: d, hashed } = at(g);
+		const via = reachedBy(hashed, g);
+		if (
+			d !== null &&
+			d !== anchors[g] &&
+			via.length > 0 &&
+			wasFresh(g, anchors[g])
+		)
 			expired.push({ guard: g, via: via.filter((p) => p !== g) });
 	}
 	return { expired, gone };
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @param {string} rev
+ * @returns {() => Sides}
+ */
+function buildSidesReader(ctx, ceiling, rev) {
+	/**
+	 * @param {import("./lib/guard-digest.js").TreeView} view
+	 * @param {string} at
+	 * @param {string} g
+	 */
+	const digestAt = (view, at, g) =>
+		brokenOnFault(ctx, `read ${g} at ${at}`, () => digestIn(view, g));
+	return () => {
+		const {
+			at: now,
+			parent: before,
+			warm,
+		} = brokenOnFault(ctx, `read ${rev} and its parent`, () =>
+			readCommittedPair(root, rev, ceiling),
+		);
+		const anchored = brokenOnFault(ctx, `read ${ANCHORS} at ${rev}^`, () =>
+			before.read(ANCHORS),
+		);
+		const anchorsBefore =
+			anchored === null
+				? {}
+				: parseAnchorsAt(ctx, `${rev}^`, anchored.toString("utf8"));
+		return {
+			warm: (rels) =>
+				brokenOnFault(ctx, `read ${rev} and its parent`, () => warm(rels)),
+			at: (g) => digestAt(now, rev, g),
+			wasFresh: (g, anchor) =>
+				anchorsBefore[g] !== anchor ||
+				digestAt(before, `${rev}^`, g).digest === anchorsBefore[g],
+		};
+	};
 }
 
 /**
@@ -3547,6 +3631,7 @@ function runTouched(ctx) {
 		touched,
 		anchors,
 		readRowsChangedBy(ctx, ceiling, rev, touched),
+		buildSidesReader(ctx, ceiling, rev),
 	);
 	if (found.expired.length === 0 && found.gone.length === 0)
 		return {
