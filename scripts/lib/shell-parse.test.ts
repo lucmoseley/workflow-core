@@ -849,6 +849,14 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("keeps a git commit's heredoc message whole when its closing line ends the $(…) (#6459)", () => {
+		expect(
+			walkMap("git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\"; git push", (c) =>
+				c.words.slice(0, 2).join(" "),
+			),
+		).toEqual(["cat", "git commit", "git push"]);
+	});
+
 	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
 		expect(
 			walkMap(
