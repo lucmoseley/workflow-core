@@ -2591,6 +2591,7 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 
 describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js --tsc` (#3163)", () => {
 	const tscRung = rungMb(TSC_PEAKS_MB[5]);
+	const lightPeakMb = TSC_PEAKS_MB[5] - 200;
 	const running = psListing([
 		"bash -l",
 		"node /r/node_modules/.bin/tsc --noEmit",
@@ -2628,44 +2629,41 @@ describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js -
 	});
 
 	it("holds a launch on its own compiler's rung (#4892)", () => {
-		const reading = between(rungMb(TSC_PEAKS_MB[7]), tscRung);
+		const reading = between(rungMb(lightPeakMb), tscRung);
 		const on = (tscPeakMb: number) =>
 			outcome(judge("tsc --noEmit", reading, psWith(0), { tscPeakMb }).verdict);
-		expect(on(TSC_PEAKS_MB[7])).toBe("allow");
+		expect(on(lightPeakMb)).toBe("allow");
 		expect(on(TSC_PEAKS_MB[5])).not.toBe("allow");
 	});
 
 	describe("charges the compiler of the directory it launches in (#5216)", () => {
-		const reading = between(rungMb(TSC_PEAKS_MB[7]), tscRung);
-		const sevenSession = {
-			"/repo": TSC_PEAKS_MB[7],
-			"/other": TSC_PEAKS_MB[5],
-		};
-		const fiveSession = { "/repo": TSC_PEAKS_MB[5], "/other": TSC_PEAKS_MB[7] };
+		const reading = between(rungMb(lightPeakMb), tscRung);
+		const lightSession = { "/repo": lightPeakMb, "/other": TSC_PEAKS_MB[5] };
+		const heavySession = { "/repo": TSC_PEAKS_MB[5], "/other": lightPeakMb };
 		const on = (command: string, tscPeaks: Record<string, number>) =>
 			outcome(
 				judge(command, reading, psWith(0), {
 					tscPeaks,
-					tscPeakMb: TSC_PEAKS_MB[7],
+					tscPeakMb: lightPeakMb,
 				}).verdict,
 			);
 
-		it("a `cd` into a 5.x tree from a 7.0 session is charged 5.x", () => {
-			expect(on("cd /other && npx tsc --noEmit", sevenSession)).toBe("deny");
+		it("a `cd` into a heavier compiler's tree from a lighter one's session is charged the heavier", () => {
+			expect(on("cd /other && npx tsc --noEmit", lightSession)).toBe("deny");
 		});
 
 		it("a `cd` that may have failed is charged the heavier of both trees", () => {
-			expect(on("cd /other && npx tsc --noEmit", fiveSession)).toBe("allow");
-			expect(on("cd /other; npx tsc --noEmit", fiveSession)).toBe("deny");
+			expect(on("cd /other && npx tsc --noEmit", heavySession)).toBe("allow");
+			expect(on("cd /other; npx tsc --noEmit", heavySession)).toBe("deny");
 		});
 
 		it("no `cd` is charged the session tree's compiler", () => {
-			expect(on("npx tsc --noEmit", sevenSession)).toBe("allow");
-			expect(on("npx tsc --noEmit", fiveSession)).toBe("deny");
+			expect(on("npx tsc --noEmit", lightSession)).toBe("allow");
+			expect(on("npx tsc --noEmit", heavySession)).toBe("deny");
 		});
 
 		it("a directory the walk cannot name is charged the session tree, logged", () => {
-			expect(on('cd "$DIR" && npx tsc --noEmit', fiveSession)).toBe("deny");
+			expect(on('cd "$DIR" && npx tsc --noEmit', heavySession)).toBe("deny");
 			expect(readRecords()).toContain("a `tsc` launch's directory unknown");
 		});
 	});
