@@ -145,8 +145,9 @@ class Lexer {
 	/** @type {string[]} */
 	dash = [];
 
-	reset() {
+	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
+		this.inBackticks = inBackticks;
 	}
 
 	save() {

@@ -451,7 +451,7 @@ const isWriteRedirect = (kind) =>
  * @property {string} subject
  * @property {string[]} spans
  * @property {string} masked
- * @property {number[]} heredocLines
+ * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {number} conditional
  * @property {Join[]} joins
@@ -582,10 +582,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
 function placeFrom(parsed, text, start, inDouble = false) {
 	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const skips = heredocSkips(
-		text,
-		parsed.heredocLines.map((n) => n + firstLine),
-	);
+	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
@@ -617,13 +614,19 @@ function placeFrom(parsed, text, start, inDouble = false) {
 	return places;
 }
 
-/** @param {string} text @param {number[]} lines @returns {Map<number, number>} */
-function heredocSkips(text, lines) {
+/**
+ * @param {string} text
+ * @param {Map<number, number>} heredocLines
+ * @param {number} firstLine
+ * @returns {Map<number, number>}
+ */
+function heredocSkips(text, heredocLines, firstLine) {
 	/** @type {Map<number, number>} */
 	const skips = new Map();
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
-		if (line !== "" && lines.includes(n)) skips.set(start, start + line.length);
+		const end = heredocLines.get(n - firstLine) ?? 0;
+		if (end > 0) skips.set(start, start + end);
 		start += line.length + 1;
 	});
 	return skips;
@@ -785,23 +788,24 @@ function scanSubstitution(span, i) {
 
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
 function parseCommandLines(subject, lx) {
-	/** @type {number[]} */
-	const heredocLines = [];
+	/** @type {Map<number, number>} */
+	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
 	/** @type {Heredoc | null} */
 	let heredoc = null;
+	let inBackticks = false;
 	/** @type {Paren[]} */
 	const parens = [];
 	let held = "";
 	/** @param {string} raw @param {number} idx */
 	const pastHeredoc = (raw, idx) => {
 		if (!heredoc) return raw;
-		const end = heredocBodyEnd(heredoc, raw);
-		const rest = end < 0 ? "" : raw.slice(end);
-		if (!rest) heredocLines.push(idx);
-		if (end >= 0) heredoc = null;
-		return rest || null;
+		const end = heredocBodyEnd(heredoc, raw, inBackticks);
+		heredocLines.set(idx, end < 0 ? raw.length : end);
+		if (end < 0) return null;
+		heredoc = null;
+		return raw.slice(end) || null;
 	};
 	subject.split("\n").forEach((raw, idx) => {
 		const rest = pastHeredoc(raw, idx);
@@ -815,8 +819,7 @@ function parseCommandLines(subject, lx) {
 		lx.lex("\n");
 		trackParens(parens, lx.out);
 		const inSubst = parens.some((paren) => paren.subst);
-		heredoc = parseHeredoc(lx.out, lx.spans, inSubst);
-		if (heredoc) lx.reset();
+		({ heredoc, inBackticks } = openHeredoc(lx, inSubst));
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -825,8 +828,12 @@ function parseCommandLines(subject, lx) {
 
 /** @typedef {import("./shell-lexer.js").Heredoc} Heredoc */
 
-/** @param {Heredoc} heredoc @param {string} raw */
-function heredocBodyEnd(heredoc, raw) {
+/**
+ * @param {Heredoc} heredoc @param {string} raw @param {boolean} inBackticks
+ */
+function heredocBodyEnd(heredoc, raw, inBackticks) {
+	const tick = inBackticks ? backtickEnd(raw, 0) : -1;
+	if (tick >= 0) return tick - 1;
 	const end = heredocEnd(raw, heredoc);
 	if (end >= 0) return end;
 	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
@@ -872,12 +879,30 @@ const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t\n\v\f\r]*/;
 
 /**
- * @param {string} mask @param {string[]} spans @param {boolean} inSubst
+ * @param {InstanceType<typeof Lexer>} lx @param {boolean} inSubst
+ * @returns {{ heredoc: Heredoc | null, inBackticks: boolean }}
+ */
+function openHeredoc(lx, inSubst) {
+	const opener = HEREDOC_OPERATOR.exec(lx.out);
+	const heredoc = opener && parseHeredoc(lx.out, opener, lx.spans, inSubst);
+	if (!opener || !heredoc) return { heredoc: null, inBackticks: false };
+	const ticks = ticksAfter(lx.out.slice(opener.index));
+	const inBackticks = lx.inBackticks !== (ticks % 2 === 1);
+	if (inBackticks && ticks > 0) return { heredoc: null, inBackticks };
+	lx.reset(lx.inBackticks);
+	return { heredoc, inBackticks };
+}
+
+/** @param {string} mask */
+const ticksAfter = (mask) =>
+	(mask.match(/\\[\s\S]|`/g) ?? []).filter((m) => m === "`").length;
+
+/**
+ * @param {string} mask @param {RegExpExecArray} opener @param {string[]} spans
+ * @param {boolean} inSubst
  * @returns {Heredoc | null}
  */
-function parseHeredoc(mask, spans, inSubst) {
-	const opener = HEREDOC_OPERATOR.exec(mask);
-	if (!opener) return null;
+function parseHeredoc(mask, opener, spans, inSubst) {
 	const after = asWritten(mask.slice(opener.index + opener[0].length), spans);
 	const delimiter = parseHeredocDelimiter(after, 0);
 	if (!delimiter) return null;
