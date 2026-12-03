@@ -287,22 +287,45 @@ const gapOf = (from, less) =>
 const buildPrintRunSegment = (printRuns) =>
 	printRuns ? [`${printRuns} print run${printRuns === 1 ? "" : "s"}`] : [];
 
-/** @param {PanelStatus} status */
-const buildCountText = ({
-	concurrency: { working, printRuns, live, ceiling, waiting },
-}) =>
-	[
-		`${working ?? "?"} working`,
-		...buildPrintRunSegment(printRuns),
-		`${gapOf(live, working === null ? null : working + (printRuns ?? 0))} idle`,
-		`room for ${gapOf(ceiling, live)}`,
-		...(waiting === null
-			? ["? need input elsewhere"]
-			: waiting.map(
-					(w) =>
-						`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
-				)),
+/**
+ * @param {PanelStatus["concurrency"]} concurrency
+ * @param {number} now
+ */
+function buildUnreadText({ live, ceiling, listingReadAt }, now) {
+	return [
+		listingReadAt === null
+			? "Session list unread"
+			: `Session list unread since ${buildClock(listingReadAt, now)}`,
+		...(live === null || ceiling === null
+			? []
+			: [`room for ${gapOf(ceiling, live)}`]),
 	].join(" · ");
+}
+
+/**
+ * @param {PanelStatus["concurrency"]} concurrency
+ * @param {number} working
+ */
+const buildCountedText = ({ printRuns, live, ceiling, waiting }, working) =>
+	[
+		`${working} working`,
+		...buildPrintRunSegment(printRuns),
+		`${gapOf(live, working + (printRuns ?? 0))} idle`,
+		`room for ${gapOf(ceiling, live)}`,
+		...(waiting ?? []).map(
+			(w) =>
+				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
+		),
+	].join(" · ");
+
+/**
+ * @param {PanelStatus} status
+ * @param {number} now
+ */
+const buildCountText = ({ concurrency }, now) =>
+	concurrency.working === null
+		? buildUnreadText(concurrency, now)
+		: buildCountedText(concurrency, concurrency.working);
 
 /**
  * @param {PanelStatus} status
@@ -344,7 +367,7 @@ function buildObservedLines(status, now) {
 			{ text: "Stopping: sessions running finish", role: "secondary" },
 		];
 	return [
-		{ text: buildCountText(status), role: "value" },
+		{ text: buildCountText(status, now), role: "value" },
 		{
 			text: buildWaitingRowText(status, now),
 			role: "secondary",

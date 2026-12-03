@@ -1580,7 +1580,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["bash -c 'cat <<E\ncd /q\nE\ngh y'", "gh=/start"],
 		[`bash -c 'echo "a\ncd /q"\ngh y'`, "gh=/start"],
 	])(
-		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522)",
+		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522, #6551)",
 		(command, placed) => {
 			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
 			expect(ghs.join(" ")).toBe(placed);

@@ -692,6 +692,18 @@ describe("a restart's killed launches on the tick (#3880, #3971)", () => {
 	});
 });
 
+describe("an unread listing on the tick (#6541)", () => {
+	it("logs why the session listing is unread, no restart pending, where a restart's killed launches log their own wait (#3880)", async () => {
+		const { io, lines } = fakeIo(stateOf(), {
+			readListing: () => ({ agents: null, why: "the listing failed" }),
+		});
+		await tickOf(io);
+		expect(lines).toContain(
+			"the session listing is unread: the listing failed",
+		);
+	});
+});
+
 describe("the unproven cap through the tick (#4223)", () => {
 	const running = [1, 2, 3].map((n) =>
 		buildRecord({ jobId: `job${n}`, launchedAt: NOW - 30_000 }),
