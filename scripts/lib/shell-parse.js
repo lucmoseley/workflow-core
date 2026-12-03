@@ -748,7 +748,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], within?: number }} Place
+ * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose?: number }} Place
  */
 
 /**
@@ -793,18 +793,15 @@ function placeFrom(parsed, text, start, inDouble = false) {
 		const place =
 			cursor === null
 				? null
-				: seekSegment(
-						asWritten(segment, spans),
-						{ text, inDouble },
-						cursor,
-						skips,
+				: withBacktickClose(
+						seekSegment(
+							asWritten(segment, spans),
+							{ text, inDouble },
+							cursor,
+							skips,
+						),
+						backtickEnds,
 					);
-		if (place) {
-			const ends = backtickEnds.filter(
-				/** @returns {end is number} */ (end) => end !== null && end > place.to,
-			);
-			if (ends.length > 0) place.within = Math.min(...ends) - 1;
-		}
 		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
 			...placeLifted(
@@ -819,6 +816,21 @@ function placeFrom(parsed, text, start, inDouble = false) {
 		cursor = place?.to ?? null;
 	});
 	return places;
+}
+
+/**
+ * @param {Place | null} place
+ * @param {(number | null)[]} backtickEnds
+ * @returns {Place | null}
+ */
+function withBacktickClose(place, backtickEnds) {
+	if (!place) return null;
+	const ends = backtickEnds.filter(
+		/** @returns {end is number} */ (end) => end !== null && end > place.to,
+	);
+	return ends.length > 0
+		? { ...place, backtickClose: Math.min(...ends) - 1 }
+		: place;
 }
 
 /**
@@ -4881,8 +4893,8 @@ function substitutionEnd(text, place) {
 	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
-	const { within } = place;
-	return within === undefined || (end >= 0 && end <= within) ? end : within;
+	const close = place.backtickClose;
+	return close === undefined || (end >= 0 && end <= close) ? end : close;
 }
 
 /**
@@ -5021,12 +5033,24 @@ function joinPlaces(places, { members, openEnd }, text) {
 	}
 	if (!openEnd) {
 		for (const at of last.textAt) textAt.push(at);
-		return { from: first.from, to: last.to, backtick: last.backtick, textAt };
+		return {
+			from: first.from,
+			to: last.to,
+			backtick: last.backtick,
+			textAt,
+			backtickClose: last.backtickClose,
+		};
 	}
 	const end = substitutionEnd(text, last);
 	if (end < 0) return null;
 	through(last, end);
-	return { from: first.from, to: end, backtick: false, textAt };
+	return {
+		from: first.from,
+		to: end,
+		backtick: false,
+		textAt,
+		backtickClose: last.backtickClose,
+	};
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */

@@ -4321,6 +4321,32 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	});
 });
 
+describe("a held substitution inside backticks (#6507)", () => {
+	it("ends at the backticks' close", () => {
+		expect(walkWritten("x=`echo $(echo `; echo ok")).toEqual([
+			"echo",
+			"echo $(echo ",
+			"echo ok",
+		]);
+	});
+
+	it("holds a substitution that closes before them whole", () => {
+		expect(walkWritten("x=`cd $(y)z; w`")).toEqual(["y", "cd $(y)z", "w"]);
+	});
+
+	it("takes no bound from backticks that closed before it", () => {
+		expect(
+			walkWritten("x=`echo $(echo `; git reset $(echo `true`; echo --hard)"),
+		).toContain("git reset $(echo `true`; echo --hard)");
+	});
+
+	it("holds an unclosed substitution up to their close", () => {
+		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toContain(
+			"echo $(git push ; git tag a",
+		);
+	});
+});
+
 describe("a backslash-newline in a heredoc body (#6470)", () => {
 	it("joins it before matching an unquoted delimiter", () => {
 		expect(walkedRuns("cat <<EOF\nx \\\nEOF\ngit push\nEOF")).toEqual(["cat"]);
