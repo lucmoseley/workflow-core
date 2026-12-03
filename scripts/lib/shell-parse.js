@@ -3334,7 +3334,7 @@ function apartSpansUnder(parsed, extglobOn) {
 				body: false,
 			});
 	}
-	found.push(...backgroundedLists(parsed, extglobOn));
+	found.push(...backgroundedLists(parsed, extglobOn, { compounds, starts }));
 	found.push(...coprocesses(parsed, compounds, starts));
 	/** @type {Map<string, ApartSpan>} */
 	const byKey = new Map();
@@ -3391,14 +3391,13 @@ function coprocesses(parsed, compounds, starts) {
 /**
  * @param {Parsed} parsed
  * @param {boolean} extglobOn
+ * @param {{ compounds: Compound[], starts: boolean[] }} found
  * @returns {ApartSpan[]}
  */
-function backgroundedLists(parsed, extglobOn) {
+function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 	const reading = buildTypedReading(parsed, extglobOn);
 	/** @type {ApartSpan[]} */
 	const spans = [];
-	const compounds = compoundSpans(parsed, extglobOn) ?? [];
-	const starts = commandStarts(parsed, extglobOn);
 	parsed.segments.forEach((_, from) => {
 		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
 		const outer = commandEnd(parsed, from, extglobOn);
