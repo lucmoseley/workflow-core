@@ -47,8 +47,10 @@ function commitWithConfig(config: string | undefined) {
 	};
 }
 
+const buildHookIo = (root: string) => ({ cwd: root, env: hookEnv() });
+
 const runTypecheckRow = (root: string) =>
-	runAfterCommit({ cwd: root, env: hookEnv() }, [TYPECHECK_ROW]);
+	runAfterCommit(buildHookIo(root), [TYPECHECK_ROW]);
 
 describe("the after-commit type-check row's committed config", () => {
 	it("reports a RED type-check of a sessionless commit as a notice", async () => {
@@ -72,8 +74,9 @@ describe("the after-commit type-check row's committed config", () => {
 		["a config declaring no type-check", JSON.stringify({ commands: {} })],
 	])("stays silent on a commit with %s", async (_, config) => {
 		const { root, sha } = commitWithConfig(config);
-		const io = { cwd: root, env: hookEnv() };
-		expect(armedRows(io, sha).map((row) => row.id)).toContain(TYPECHECK_ROW);
+		expect(armedRows(buildHookIo(root), sha).map((row) => row.id)).toContain(
+			TYPECHECK_ROW,
+		);
 		expect(await runTypecheckRow(root)).toEqual({
 			exit: 0,
 			stdout: "",
