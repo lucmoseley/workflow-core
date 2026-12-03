@@ -190,7 +190,7 @@ class Lexer {
 			term: [...this.term],
 			dash: [...this.dash],
 			expands: [...this.expands],
-			backtickCommands: this.backtickCommands.map((t) => t?.save()),
+			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 		};
 	}
 
@@ -203,7 +203,7 @@ class Lexer {
 			dash: [...saved.dash],
 			expands: [...saved.expands],
 			backtickCommands: saved.backtickCommands.map(
-				(t) => t && Lexer.buildLoaded(t),
+				(command) => command && Lexer.buildLoaded(command),
 			),
 		});
 	}
@@ -297,7 +297,7 @@ class Lexer {
 			case "B":
 				return this.lexExpansion(text, i, f);
 			case "T":
-				return this.lexBacktickBody(text, i, n);
+				return this.lexBacktickBody(text, i);
 			default:
 				return this.lexHeredoc(text, i, n);
 		}
@@ -428,9 +428,9 @@ class Lexer {
 		return j + 1;
 	}
 
-	/** @param {string} text @param {number} i @param {number} n */
-	lexBacktickBody(text, i, n) {
-		const command = this.backtickCommands[n];
+	/** @param {string} text @param {number} i */
+	lexBacktickBody(text, i) {
+		const command = this.openBacktickCommand();
 		if (!command) throw new Error("a backtick frame with no command");
 		const j = indexOfAny(text, "`\\", i);
 		const p = text.slice(i, j < 0 ? undefined : j);
@@ -745,8 +745,12 @@ class Lexer {
 		return this.backtickCommands[this.frames.length - 1];
 	}
 
+	inBacktickFrame() {
+		return this.frames.endsWith("T");
+	}
+
 	inSubstitutionBody() {
-		return this.frames.endsWith("C") || this.frames.endsWith("T");
+		return this.frames.endsWith("C") || this.inBacktickFrame();
 	}
 
 	/** @returns {{ expands: boolean } | null} */
