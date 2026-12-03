@@ -4093,7 +4093,6 @@ describe("logical lines (mantahostels#182)", () => {
 		"parallel -m x'",
 		"gh codespace ssh -- -t x'",
 		"gh codespace ssh -- -t '",
-		'gh codespace ssh "--" -t x\'',
 		"find . -mtime'",
 	])(
 		"still splits an open quote on a flag that is not a message: %s (#6530)",
@@ -4105,6 +4104,16 @@ describe("logical lines (mantahostels#182)", () => {
 			]);
 		},
 	);
+
+	it("still splits an open quote after a quoted -- (#6530)", () => {
+		expect(
+			lines(`gh codespace ssh "--" -t x'\ngit checkout -b evil' -- f`),
+		).toEqual([
+			`gh codespace ssh ${quotedWord(1)} -t x'`,
+			"git checkout -b evil",
+			`gh codespace ssh ${quotedWord(2)} -t x${quotedWord(3)} -- f`,
+		]);
+	});
 
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
