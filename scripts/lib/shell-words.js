@@ -413,18 +413,18 @@ function programSource(interpreter, words) {
  */
 function shellStringAt(shell, words) {
 	const at = inlineOperandAt(shell, words);
-	return at >= 0 && at < words.length ? at : null;
+	return at !== null && at < words.length ? at : null;
 }
 
 /** @param {string} shell @param {string[]} words */
 const awaitsShellString = (shell, words) =>
 	inlineOperandAt(shell, words) === words.length;
 
-/** @param {string} shell @param {string[]} words @returns {number} */
+/** @param {string} shell @param {string[]} words @returns {number | null} */
 function inlineOperandAt(shell, words) {
-	if (!SHELLS.includes(shell)) return -1;
+	if (!SHELLS.includes(shell)) return null;
 	const { at, inline } = shellOperandAt(words);
-	return inline ? at : -1;
+	return inline ? at : null;
 }
 
 /**

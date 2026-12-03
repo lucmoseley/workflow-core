@@ -137,7 +137,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {boolean[]} expands
  */
 
-const WORD_END = /[\s;&|<>()]/;
+const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 
 class Lexer {
 	/** @param {string[]} spans */
@@ -610,7 +610,7 @@ class Lexer {
 		return this.frames ? -1 : i;
 	}
 
-	/** #6505 @param {string} text */
+	/** @param {string} text */
 	lexOpenAt(text) {
 		let opened = -1;
 		let i = 0;
@@ -623,7 +623,7 @@ class Lexer {
 		return this.frames ? opened : -1;
 	}
 
-	/** #6505 @param {string} text */
+	/** @param {string} text */
 	lexWordEnd(text) {
 		let i = 0;
 		while (i >= 0 && i < text.length) {

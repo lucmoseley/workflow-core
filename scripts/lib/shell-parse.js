@@ -1297,7 +1297,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
-	const apart = linesApart(lx, spans);
+	const splitter = buildScriptSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
@@ -1306,9 +1306,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		bodies.stray.push(...shown.stray);
 	};
 	const keepPerLine = () => {
-		const masked = apart.mask(pending.map(({ line }) => line));
-		for (const [i, { slots }] of pending.entries())
-			keep(masked[i] ?? [], slots);
+		for (const { texts, slots } of splitter.mask(pending)) keep(texts, slots);
 		pending = [];
 		lx.reset();
 	};
@@ -1316,7 +1314,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let liftOwed = false;
 	/** @param {string} line @returns {LineVerdict} */
 	const lineVerdict = (line) => {
-		if (apart.isScriptOpen()) return SPLIT;
+		if (splitter.isSplitScriptOpen()) return SPLIT;
 		return pending.length > 0 ? verdictOf(line) : KEPT;
 	};
 	lx.reset();
@@ -1502,11 +1500,8 @@ function isScriptOpen(lx, spans) {
 	return run !== null && isScriptNext(run, spans);
 }
 
-/**
- * #6505
- * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- */
-function linesApart(lx, spans) {
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function buildScriptSplitter(lx, spans) {
 	/** @type {InstanceType<typeof Lexer> | null} */
 	let script = null;
 	/** @param {string} line @returns {string[]} */
@@ -1533,17 +1528,19 @@ function linesApart(lx, spans) {
 		const inner = `${line.slice(0, closed - 1)}${line.slice(closed, end)}`;
 		return [maskText(lx, inner), ...maskScriptOpening(`)${line.slice(end)}`)];
 	};
-	/** @param {string[]} lines @returns {string[][]} */
+	/** @param {PendingLine[]} lines @returns {{ texts: string[], slots: HeredocBody[] }[]} */
 	const mask = (lines) => {
 		const batch = new Lexer([]);
-		return lines.map((line, i) => {
+		return lines.map(({ line, slots }, i) => {
 			if (i) batch.lex("\n");
 			const atTop = batch.frames === "";
 			batch.lex(line);
-			return script === null && !atTop ? [maskText(lx, line)] : maskLine(line);
+			const texts =
+				script === null && !atTop ? [maskText(lx, line)] : maskLine(line);
+			return { texts, slots };
 		});
 	};
-	return { mask, isScriptOpen: () => script !== null };
+	return { mask, isSplitScriptOpen: () => script !== null };
 }
 
 /** @param {string} segment @param {string[]} [spans] */
