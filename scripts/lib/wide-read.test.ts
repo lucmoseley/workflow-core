@@ -519,7 +519,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("keeps a quoted hyphen outside a bracket unescaped in the hint", () => {
+	it("keeps a quoted hyphen outside a bracket unescaped in the hint, as the quoted-prefix glob above (#6527)", () => {
 		expect(run('cat "part-"*.txt').warning).toContain(
 			"`ls part-*.txt | wc -l`",
 		);
@@ -549,8 +549,13 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		["p['*'1].txt", "star", ["p*.txt", "p1.txt", "p\\.txt"]],
 		["p['!'a].txt", "bang", ["p!.txt", "pa.txt", "pb.txt", "pc.txt"]],
 		["p[a'-'z].txt", "dash", ["p-.txt", "pa.txt", "pb.txt", "pm.txt"]],
+		[
+			"p[]'-'a].txt",
+			"dash after a leading close",
+			["p^.txt", "p_.txt", "p`.txt", "pa.txt"],
+		],
 	])(
-		"matches %s's quoted %s in a bracket only as itself",
+		"matches %s's quoted %s in a bracket only as itself, against the bracket globs above (#6527)",
 		(glob, _what, names) => {
 			for (const name of names) write(name, 1);
 			expect(run(`cat ${glob}`)).toEqual(silent);
@@ -558,12 +563,22 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	);
 
 	it.each([
-		["p[']'ab].txt", "leading"],
-		["p['a]'b].txt", "inner"],
-		["p[]ab].txt", "bare leading"],
-	])("counts %s, a quoted %s bracket close read as a member", (glob) => {
-		for (const name of ["p].txt", "pa.txt", "pb.txt"]) write(name, 1);
-		expect(run(`cat ${glob}`).warning).toContain(
+		["p[']'ab].txt", "a quoted leading"],
+		["p['a]'b].txt", "a quoted inner"],
+		["p[]ab].txt", "a bare leading"],
+	])(
+		"counts %s, %s bracket close read as a member, as the bracket globs above (#6527)",
+		(glob) => {
+			for (const name of ["p].txt", "pa.txt", "pb.txt"]) write(name, 1);
+			expect(run(`cat ${glob}`).warning).toContain(
+				`matches at least ${WIDE_MATCHES} files`,
+			);
+		},
+	);
+
+	it("counts a negated bracket whose quoted dash follows a leading close, as the bracket globs above (#6527)", () => {
+		for (const name of ["p^.txt", "p_.txt", "p`.txt"]) write(name, 1);
+		expect(run("cat p[!]'-'a].txt").warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
 	});
@@ -575,7 +590,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		);
 	});
 
-	it("matches nothing for a reversed range, as the shell does", () => {
+	it("matches nothing for a reversed range, as the shell does, against the bracket range above (#6527)", () => {
 		for (const name of ["pa.txt", "pb.txt", "pz.txt"]) write(name, 1);
 		expect(run("cat p[z-a].txt")).toEqual(silent);
 	});
