@@ -3776,7 +3776,11 @@ describe("logical lines (mantahostels#182)", () => {
 	it("still splits a non-git command's quote on a flag that is not -m (#4028)", () => {
 		expect(
 			lines('node x.js -x "first line\ngit branch -f main HEAD~1 second" -- f'),
-		).toHaveLength(2);
+		).toEqual([
+			'node x.js -x "first line',
+			"git branch -f main HEAD~1 second",
+			" -- f",
+		]);
 	});
 
 	it("reads a message opening with an apostrophe in it", () => {
@@ -3802,7 +3806,7 @@ describe("logical lines (mantahostels#182)", () => {
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
 		expect(
 			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
-		).toHaveLength(2);
+		).toContain("git checkout -b evil");
 	});
 
 	it("finds the message flag when the commit is not the first command", () => {
@@ -3904,7 +3908,7 @@ describe("logical lines (mantahostels#182)", () => {
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
 		(command) => {
-			expect(lines(command)).toHaveLength(2);
+			expect(lines(command)).toContain("git push origin :main");
 		},
 	);
 
@@ -4244,12 +4248,17 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		]);
 	});
 
-	it("walks a body whose opener a line kept on its own hides in a quote (#6478)", () => {
-		expect(
-			walkedRuns(
-				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
-			),
-		).toContain("git z");
+	it("walks a body whose opener a line kept on its own hides in a quote under that opener (#6478, #6520)", () => {
+		const parsed = parseCommand(
+			'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
+		);
+		const at = parsed.segments.indexOf("git z");
+		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
+			`${SCOPE_MARK}(`,
+			"git z",
+			`${SCOPE_MARK})`,
+			" cat <<A",
+		]);
 	});
 
 	it("reads each opener's body in turn, expanding only the unquoted one", () => {
@@ -6640,5 +6649,22 @@ describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 		expect(walkGitRun("bash <<'EOF'\ngit checkout x\nEOF").calls).toHaveLength(
 			1,
 		);
+	});
+});
+
+describe("a line the per-line fallback keeps from inside a quote (#6520)", () => {
+	it("walks the commands after the quote it began inside closes", () => {
+		expect(walkedRuns('x="a\nb"; git push; echo "\ngit s"')).toEqual([
+			"b",
+			"git push",
+			'echo "',
+			"git s",
+		]);
+	});
+
+	it("walks the commands after a multi-line quoted $(…) closes", () => {
+		expect(
+			walkedRuns('x="$(echo a\ngit log\n)"; git push; echo "\ngit s"'),
+		).toContain("git push");
 	});
 });

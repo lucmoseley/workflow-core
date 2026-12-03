@@ -1606,13 +1606,31 @@ function buildScriptSplitter(lx, spans) {
 		return lines.map(({ line, slots }, i) => {
 			if (i) batch.lex("\n");
 			const atTop = batch.frames === "";
+			const closed = atTop ? null : splitAtClose(batch, line);
 			batch.lex(line);
-			const texts =
-				script === null && !atTop ? [maskText(lx, line)] : maskLine(line);
-			return { texts, slots };
+			if (script !== null || atTop) return { texts: maskLine(line), slots };
+			if (closed === null) return { texts: [maskText(lx, line)], slots };
+			const { inside, after } = closed;
+			return { texts: [maskText(lx, inside), ...maskLine(after)], slots };
 		});
 	};
 	return { mask, isSplitScriptOpen: () => script !== null };
+}
+
+/**
+ * @param {InstanceType<typeof Lexer>} batch @param {string} line
+ * @returns {{ inside: string, after: string } | null}
+ */
+function splitAtClose(batch, line) {
+	const probe = new Lexer([]);
+	probe.load(batch.save());
+	const closed = probe.lexFrameEnd(line, 0);
+	if (closed < 0) return null;
+	const quoteCloser = "\"'`".includes(line.charAt(closed - 1));
+	return {
+		inside: line.slice(0, quoteCloser ? closed - 1 : closed),
+		after: line.slice(closed),
+	};
 }
 
 /**
