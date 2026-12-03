@@ -1687,6 +1687,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh="],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", "gh=/start"],
+	])(
+		"makes the directory unknown past a function body only where an extglob-named group moves its end, leaving that reading's ends untrusted, %s (#6513)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
@@ -2080,6 +2090,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	const isDir = (p: string) => !p.startsWith("/missing");
 	const last = (command: string, from = "/start") =>
 		walkMap(command, (c) => c.cwds, { cwd: from, isDir }).at(-1);
+	const ghCwds = (command: string) =>
+		walkMap(command, (c) => ({ head: c.words[0], cwds: c.cwds }), {
+			cwd: "/start",
+			isDir,
+		}).find((r) => r.head === "gh")?.cwds;
 
 	it("keeps where a cd that may not have run or failed left it", () => {
 		expect(last("cd /missing; gh x")).toEqual(["/missing", "/start"]);
@@ -2166,6 +2181,27 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
+	it("is settled, with the directory also unknown, by a chain only one extglob reading ends outside a compound (#6513)", () => {
+		expect(last("cd /missing && f@() { true; f@() } && gh x")).toEqual([
+			"",
+			"/missing",
+			"/start",
+		]);
+	});
+
+	it("is not settled by a chain ending inside a compound under every extglob reading (#6513)", () => {
+		expect(last("cd /missing && { f@() { :; f@() }; true; } && gh x")).toEqual([
+			"/missing",
+		]);
+	});
+
+	it("doubts a cd as deep as the deepest extglob reading puts it (#6513)", () => {
+		expect(ghCwds("f@() { cd /missing && { true; gh x; }; f@() }")).toEqual([
+			"/missing",
+			"/start",
+		]);
+	});
+
 	it.each([
 		"cd /missing && { for i in 1; do true; done }; gh x; if true; then { true; }; fi",
 		"cd /missing && { { true; } }; gh x",
@@ -2173,18 +2209,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	])(
 		"pairs a } after a closing word and a { after a reserved one, %s (#5095)",
 		(command) => {
-			const runs = walkMap(
-				command,
-				(c) => ({ head: c.words[0], cwds: c.cwds }),
-				{
-					cwd: "/start",
-					isDir,
-				},
-			);
-			expect(runs.find((r) => r.head === "gh")?.cwds).toEqual([
-				"/missing",
-				"/start",
-			]);
+			expect(ghCwds(command)).toEqual(["/missing", "/start"]);
 		},
 	);
 
@@ -2984,6 +3009,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
 	});
+
+	it.each([
+		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
+		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
+	])(
+		"settles a -c string's chain only at a ; some extglob reading leaves outside every compound, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		["g() { f@() { :; }\nh() { cd /x; }\nh; gh x\n}", ["", "/x", "/start"]],
+		["g() { f() { :; }\nh() { cd /x; }\nh; gh x\n}", ["/start"]],
+	])(
+		"makes a -c string's directory unknown past a function body only where an extglob-named group moves its end, %s (#6513)",
+		(script, dirs) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
@@ -4369,50 +4414,6 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 			).toEqual(["cat", "git b", "cat", "git c"]);
 		},
 	);
-
-	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
-		expect(
-			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s').segments,
-		).toEqual([
-			`${SCOPE_MARK}(`,
-			`${SCOPE_MARK}(`,
-			"git a",
-			`${SCOPE_MARK})`,
-			"cat <<EOF",
-			`${SCOPE_MARK})`,
-			`x=${QUOTED}0\x01`,
-			" git s",
-		]);
-	});
-
-	it("reads each of a line's heredocs in a quoted backtick substitution as body (#6521)", () => {
-		expect(
-			parseCommand('x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s')
-				.segments,
-		).toEqual([
-			`${SCOPE_MARK}(`,
-			`${SCOPE_MARK}(`,
-			"git a",
-			`${SCOPE_MARK})`,
-			`${SCOPE_MARK}(`,
-			"git b",
-			`${SCOPE_MARK})`,
-			"cat <<A <<B",
-			`${SCOPE_MARK})`,
-			`x=${QUOTED}0\x01`,
-			" git s",
-		]);
-	});
-
-	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
-		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
-			`${SCOPE_MARK}(`,
-			`git log ${QUOTED}1\x01`,
-			`${SCOPE_MARK})`,
-			`x=${QUOTED}0\x01`,
-			" git s",
-		]);
-	});
 
 	it("walks a quoted $(…) heredoc's body in its scope and a later body in its own (#6478)", () => {
 		expect(
@@ -7020,5 +7021,97 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		expect(
 			walkedRuns('x="$(echo a\ngit log\n)"; git push; echo "\ngit s"'),
 		).toEqual(["echo a", "git log", "git push", 'echo "', "git s"]);
+	});
+});
+
+describe("a quoted backtick substitution (#6521)", () => {
+	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
+		expect(
+			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s').segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			"cat <<EOF",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
+	it("reads each of a line's heredocs in a quoted backtick substitution as body (#6521)", () => {
+		expect(
+			parseCommand('x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s')
+				.segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			`${SCOPE_MARK}(`,
+			"git a",
+			`${SCOPE_MARK})`,
+			`${SCOPE_MARK}(`,
+			"git b",
+			`${SCOPE_MARK})`,
+			"cat <<A <<B",
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
+	it.each([
+		['x="`git a\ngit b`"; git s', 'x="$(git a\ngit b)"; git s'],
+		[
+			'x="`cat <<EOF\nhi\nEOF\ngit b`"; git s',
+			'x="$(cat <<EOF\nhi\nEOF\ngit b)"; git s',
+		],
+		['git commit -m "a `b\ngit push`"', 'git commit -m "a $(b\ngit push)"'],
+		[
+			'gh issue create --body "see `foo\ngit push` here"; git s',
+			'gh issue create --body "see $(foo\ngit push) here"; git s',
+		],
+		[
+			'x="`echo\ngit a \\`git push\\` d`"; git s',
+			'x="$(echo\ngit a `git push` d)"; git s',
+		],
+		[
+			'git commit -m "`echo\ngit a \\`git push\\` d`"',
+			'git commit -m "$(echo\ngit a `git push` d)"',
+		],
+		[
+			'gh issue comment 1 --body "`cat <<EOF\n$(git a)\nEOF\n`"; git s',
+			'gh issue comment 1 --body "$(cat <<EOF\n$(git a)\nEOF\n)"; git s',
+		],
+	])(
+		"reads the multi-line quoted backtick span in %j as its $(…) twin (#6521, #6582)",
+		(backticks, dollar) => {
+			expect(parseCommand(backticks).segments).toEqual(
+				parseCommand(dollar).segments,
+			);
+		},
+	);
+
+	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
+		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
+			`${SCOPE_MARK}(`,
+			`git log ${QUOTED}1\x01`,
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
+	});
+
+	it("joins a multi-line backtick span in a message quote, walking its commands (#6582)", () => {
+		expect(
+			parseCommand('gh issue create --body "see `foo\ngit push` here"; git s')
+				.segments,
+		).toEqual([
+			`${SCOPE_MARK}(`,
+			"foo",
+			"git push",
+			`${SCOPE_MARK})`,
+			`gh issue create --body ${QUOTED}0\x01`,
+			" git s",
+		]);
 	});
 });

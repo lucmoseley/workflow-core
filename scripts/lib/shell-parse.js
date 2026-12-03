@@ -229,19 +229,24 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
+/** @param {string} text */
+function backticksAsSubstitutions(text) {
+	let inBackticks = false;
+	return text.replace(/\\[\s\S]|`/g, (m) => {
+		if (m !== "`") return m;
+		inBackticks = !inBackticks;
+		return inBackticks ? "$(" : ")";
+	});
+}
+
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
-	let inBackticks = false;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
-	const joined = shield
-		.hold(shield.text, testOperators(shield.text))
-		.replace(/\\[\s\S]|`/g, (m) => {
-			if (m !== "`") return m;
-			inBackticks = !inBackticks;
-			return inBackticks ? "$(" : ")";
-		})
+	const joined = backticksAsSubstitutions(
+		shield.hold(shield.text, testOperators(shield.text)),
+	)
 		.replace(/&&/g, join(JOIN.AND))
 		.replace(/\|\|/g, join(JOIN.OR));
 	const flat = holdRedirectOps(joined)
@@ -1327,7 +1332,7 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @typedef {CommandLine & { body: { expands: boolean } | null }} PendingLine
+ * @typedef {CommandLine & { body: { expands: boolean } | null, inBackticks: boolean }} PendingLine
  */
 
 /** @type {HeredocBody} */
@@ -1360,7 +1365,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending = [];
 		lx.reset();
 		if (handedBack === null) return;
-		pending.push({ ...handedBack, body: null });
+		pending.push({ ...handedBack, body: null, inBackticks: false });
 		lx.lex(handedBack.line);
 	};
 	const verdictOf = absorbVerdicts(lx, spans);
@@ -1373,7 +1378,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	lx.reset();
 	for (const { line, slots } of commandLines) {
 		const { verdict, body } = lineVerdict(line);
-		pending.push({ line, slots, body });
+		pending.push({ line, slots, body, inBackticks: lx.inBacktickFrame() });
 		if (verdict === "split") {
 			keepPerLine();
 			continue;
@@ -1519,21 +1524,33 @@ function takeRun(unmatched, matches) {
 	return true;
 }
 
+/** @param {string} line */
+function inBacktickLine(line) {
+	const end = backtickEnd(line, 0);
+	const command = end < 0 ? line : line.slice(0, end - 1);
+	const rest = end < 0 ? "" : `)${line.slice(end)}`;
+	return `$(${command.replace(/\\([`$\\])/g, "$1")}${rest}`;
+}
+
 /** @param {string} joined @param {PendingLine[]} lines @param {string[]} spans */
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
 		const unmatched = guardedRuns(joined, spans);
-		return lines.every(({ line, body }) => {
+		return lines.every(({ line, body, inBackticks }) => {
 			if (body)
 				return (body.expands ? bodyRuns(line, spans) : []).every((run) =>
 					takeRun(unmatched, (w) => w === run),
 				);
 			const lx = new Lexer(spans);
-			const runs = guardedRuns(maskText(lx, line), spans);
+			const alone = inBackticks ? inBacktickLine(line) : line;
+			const runs = guardedRuns(maskText(lx, alone), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
 			return (
 				runs.every((run) => takeRun(unmatched, (w) => w === run)) &&
-				(cut === undefined || takeRun(unmatched, (w) => w.startsWith(cut)))
+				(cut === undefined ||
+					takeRun(unmatched, (w) =>
+						backticksAsSubstitutions(w).startsWith(cut),
+					))
 			);
 		});
 	});
@@ -5136,18 +5153,28 @@ function forLoopsAround(parsed, segIdx) {
 		});
 }
 
+/**
+ * @param {Parsed} parsed
+ * @param {(compound: Compound) => boolean} isEnclosing
+ */
+const readingDepths = (parsed, isEnclosing) =>
+	extglobReadings(parsed).map(
+		(extglobOn) =>
+			(compoundSpans(parsed, extglobOn) ?? []).filter(isEnclosing).length,
+	);
+
 /** @param {Parsed} parsed @param {number} segIdx */
 const runDepth = (parsed, segIdx) =>
-	(compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from <= segIdx && segIdx < to,
-	).length;
+	Math.max(
+		...readingDepths(parsed, ([from, to]) => from <= segIdx && segIdx < to),
+	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
-	return (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from < segIdx && segIdx <= to,
-	).length;
+	return Math.min(
+		...readingDepths(parsed, ([from, to]) => from < segIdx && segIdx <= to),
+	);
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
