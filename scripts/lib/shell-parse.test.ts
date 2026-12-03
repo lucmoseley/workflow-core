@@ -2101,6 +2101,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"[[ -d /a ]]; (( 1 )); cd /usr; gh x",
 		"function f { true; }; cd /usr; gh x",
 		"{ if c; then :; fi; cd /usr; }; gh x",
+		"{ function f { true; }; cd /usr; }; gh x",
 	])(
 		"holds a cd no compound encloses, whatever compounds stand beside it, %s (#6501)",
 		(command) => {

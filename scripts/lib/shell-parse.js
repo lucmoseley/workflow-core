@@ -3521,7 +3521,7 @@ function reemit(text, edits) {
 /** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
-/** @typedef {[from: number, to: number, opener: string]} Compound */
+/** @typedef {[from: number, to: number, opener: string, body?: boolean]} Compound */
 
 const CLOSERS = new Map([
 	["}", ["{"]],
@@ -3811,7 +3811,6 @@ function commandHead(words, place) {
 		opens,
 		loopBraces,
 		bracedFirst: words[0] === "{",
-		defines: definitions.length > 0,
 		definitions,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
@@ -3824,14 +3823,21 @@ function commandHead(words, place) {
 const segmentHead = (segment) =>
 	commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT);
 
+/** @param {string} head @param {boolean} bodyless @returns {Awaited} */
+function awaitedNext(head, bodyless) {
+	if (VARIABLE_LOOPS.includes(head)) return "loop";
+	return bodyless ? "body" : false;
+}
+
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, loopBraces, bracedFirst, defines, words } =
+	const { closes, opens, loopBraces, bracedFirst, definitions, words } =
 		segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
-	const awaitsBody = VARIABLE_LOOPS.includes(head);
-	return { closes, opens, loopBraces, bracedFirst, awaitsBody, defines, words };
+	const bodies = new Set(definitions.map((d) => d.opensBefore));
+	const awaits = awaitedNext(head, bodies.has(opens.length));
+	return { closes, opens, loopBraces, bodies, bracedFirst, awaits, words };
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -4565,7 +4571,9 @@ function compoundSpans(parsed, extglobOn) {
 	return groups;
 }
 
-/** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined }} CompoundOpen */
+/** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined, body: boolean }} CompoundOpen */
+
+/** @typedef {false | "loop" | "body"} Awaited */
 
 /**
  * @param {Parsed} parsed @param {boolean[]} starts
@@ -4577,22 +4585,32 @@ function pairCompounds(parsed, starts) {
 	/** @type {Compound[]} */
 	const groups = [];
 	const caseWords = caseWordMarks(parsed);
+	/** @type {Awaited[]} */
 	const awaitedByDepth = [false];
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
-		const { closes, opens, loopBraces, bracedFirst, awaitsBody } =
+		const { closes, opens, loopBraces, bodies, bracedFirst, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (awaitedByDepth.at(-1) && bracedFirst) loopBraces.add(0);
-		openCompounds(open, i, opens, loopBraces);
-		awaitedByDepth[awaitedByDepth.length - 1] = awaitsBody;
+		if (bracedFirst) markAwaited(awaitedByDepth.at(-1), { loopBraces, bodies });
+		openCompounds(open, i, opens, { loopBraces, bodies });
+		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
 	return open.length > 0 ? null : groups;
 }
 
-/** @param {boolean[]} awaitedByDepth @param {string} segment */
+/**
+ * @param {Awaited | undefined} awaited
+ * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
+ */
+function markAwaited(awaited, { loopBraces, bodies }) {
+	if (awaited === "loop") loopBraces.add(0);
+	if (awaited === "body") bodies.add(0);
+}
+
+/** @param {Awaited[]} awaitedByDepth @param {string} segment */
 function stepAwaitedDepth(awaitedByDepth, segment) {
 	if (segment === SCOPE_OPEN) awaitedByDepth.push(false);
 	if (segment === SCOPE_CLOSE && awaitedByDepth.length > 1)
@@ -4601,14 +4619,15 @@ function stepAwaitedDepth(awaitedByDepth, segment) {
 
 /**
  * @param {CompoundOpen[]} open @param {number} at @param {string[]} opens
- * @param {Set<number>} loopBraces
+ * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
  */
-function openCompounds(open, at, opens, loopBraces) {
+function openCompounds(open, at, opens, { loopBraces, bodies }) {
 	for (const [n, opener] of opens.entries())
 		open.push({
 			at,
 			opener,
 			loop: loopBraces.has(n) ? open.at(-1) : undefined,
+			body: bodies.has(n),
 		});
 }
 
@@ -4619,7 +4638,7 @@ function openCompounds(open, at, opens, loopBraces) {
 function closeCompound(open, groups, closer, at) {
 	const top = open.pop();
 	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
-	groups.push([top.at, at, top.opener]);
+	groups.push([top.at, at, top.opener, top.body]);
 	if (top.loop) {
 		open.pop();
 		groups.push([top.loop.at, at, top.loop.opener]);
@@ -4913,7 +4932,7 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
 	const { joins, segments } = parsed;
 	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
-	return groups.every(([from, to, opener]) => {
+	return groups.every(([from, to, opener, body]) => {
 		if (segIdx < from || segIdx > to) return true;
 		if (opener !== "{") return false;
 		const before = joins[from];
@@ -4921,10 +4940,9 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
 		while (prev >= 0 && segments[prev]?.trim() === "")
 			prev = prevInList(parsed, prev);
 		const defined =
-			compoundWords(segments[from] ?? "").defines ||
+			body ||
 			((before === JOIN.NONE || before === JOIN.AFTER_CLOSE) &&
-				segments[prev] === SCOPE_CLOSE) ||
-			(prev >= 0 && compoundWords(segments[prev] ?? "").defines);
+				segments[prev] === SCOPE_CLOSE);
 		return (
 			!defined &&
 			!isInList(before) &&
