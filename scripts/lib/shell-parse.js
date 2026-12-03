@@ -2545,14 +2545,14 @@ function exportWords(state, { head, kind }, args, spans) {
 	let { exports, unread } = state;
 	const locals = new Map(state.locals);
 	for (const arg of exportArgs(args, spans)) {
-		const { w, text, name } = arg;
+		const { w, text, name, appends } = arg;
 		unread = unread.filter((n) => n !== name);
 		if (kind === "drop") {
 			exports = withoutName(exports, name, spans);
 			if (head === "unset") locals.delete(name);
 			continue;
 		}
-		if (arg.appends) locals.delete(name);
+		if (appends) locals.delete(name);
 		else if (text !== name) locals.set(name, w);
 		const value = exportedWord(state.lost, locals, arg);
 		if (value === null && GIT_ENV_NAME.test(name)) unread = [...unread, name];
