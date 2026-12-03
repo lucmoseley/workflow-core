@@ -38,10 +38,7 @@ const gateOf = (v: Verdict | null | undefined) =>
 	v && "gate" in v ? v.gate : undefined;
 type Plain = { plain: boolean } | { fault: string };
 
-const TSC_PEAKS_MB = {
-	5: chargeMb({ kind: "tsc", major: 5 }),
-	7: chargeMb({ kind: "tsc", major: 7 }),
-};
+const TSC5_PEAK_MB = chargeMb({ kind: "tsc", major: 5 });
 
 interface Weight {
 	resolvedFiles: number | null;
@@ -133,7 +130,7 @@ function harness(over: Over) {
 		windowsMemory: () => over.windows ?? { state: "absent" },
 		climbMb: (scope: ClimbScope) => over.climb?.[scope] ?? 0,
 		tscLaunchPeakMb: (dir: string) =>
-			over.tscPeaks?.[dir] ?? over.tscPeakMb ?? TSC_PEAKS_MB[5],
+			over.tscPeaks?.[dir] ?? over.tscPeakMb ?? TSC5_PEAK_MB,
 		psRows: () => {
 			const text = over.ps === undefined ? psWith(0) : over.ps;
 			return text
@@ -2590,8 +2587,8 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 });
 
 describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js --tsc` (#3163)", () => {
-	const tscRung = rungMb(TSC_PEAKS_MB[5]);
-	const lightPeakMb = TSC_PEAKS_MB[5] - 200;
+	const tscRung = rungMb(TSC5_PEAK_MB);
+	const lightPeakMb = TSC5_PEAK_MB - 200;
 	const running = psListing([
 		"bash -l",
 		"node /r/node_modules/.bin/tsc --noEmit",
@@ -2629,17 +2626,18 @@ describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js -
 	});
 
 	it("holds a launch on its own compiler's rung (#4892)", () => {
+		expect(rungMb(lightPeakMb)).toBeLessThan(tscRung);
 		const reading = between(rungMb(lightPeakMb), tscRung);
 		const on = (tscPeakMb: number) =>
 			outcome(judge("tsc --noEmit", reading, psWith(0), { tscPeakMb }).verdict);
 		expect(on(lightPeakMb)).toBe("allow");
-		expect(on(TSC_PEAKS_MB[5])).not.toBe("allow");
+		expect(on(TSC5_PEAK_MB)).not.toBe("allow");
 	});
 
 	describe("charges the compiler of the directory it launches in (#5216)", () => {
 		const reading = between(rungMb(lightPeakMb), tscRung);
-		const lightSession = { "/repo": lightPeakMb, "/other": TSC_PEAKS_MB[5] };
-		const heavySession = { "/repo": TSC_PEAKS_MB[5], "/other": lightPeakMb };
+		const lightSession = { "/repo": lightPeakMb, "/other": TSC5_PEAK_MB };
+		const heavySession = { "/repo": TSC5_PEAK_MB, "/other": lightPeakMb };
 		const on = (command: string, tscPeaks: Record<string, number>) =>
 			outcome(
 				judge(command, reading, psWith(0), {

@@ -98,7 +98,7 @@ describe("check-tsc-charge", () => {
 			const r = run(runs(10, 1));
 			expect(envelope(r).outcome).toBe("OK");
 			expect(r.stdout).toContain(
-				"the cap killed 1 of 10 capped warm run(s) (10.0%)",
+				"the cap killed 1 of 10 warm run(s) under the cap in force (10.0%)",
 			);
 		});
 
@@ -107,7 +107,7 @@ describe("check-tsc-charge", () => {
 			const e = envelope(r);
 			expect(e.outcome).toBe("WARN");
 			expect(JSON.stringify(e)).toContain(
-				"the cap killed 3 of 59 capped warm run(s) (5.1%), past 5% over at least 59",
+				"the cap killed 3 of 59 warm run(s) under the cap in force (5.1%), past 5% over at least 59",
 			);
 		});
 

@@ -45,7 +45,7 @@ runCheck({
 		const over = outgrown(read.rows);
 		const kills = capKills(read.rows);
 		const share = kills.capped === 0 ? 0 : kills.killed / kills.capped;
-		const killLine = `the cap killed ${kills.killed} of ${kills.capped} capped warm run(s) (${(share * 100).toFixed(1)}%)`;
+		const killLine = `the cap killed ${kills.killed} of ${kills.capped} warm run(s) under the cap in force (${(share * 100).toFixed(1)}%)`;
 		const killing =
 			kills.capped >= KILL_SHARE_MIN_RUNS && share > KILL_SHARE_WARN;
 		const data = { runs: read.rows.length, cold, ...kills };
