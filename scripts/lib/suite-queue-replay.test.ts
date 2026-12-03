@@ -309,6 +309,7 @@ describe("a `tsc` wait, on the type-check slot's gate (#3163)", () => {
 
 	it("charges each logged type-check the peak of the compiler it ran", () => {
 		const lightPeak = peak5 - 200;
+		expect(rungMb(lightPeak)).toBeLessThan(rung5);
 		const between = 10_000 - (rungMb(lightPeak) + rung5) / 2;
 		const limbsOf = (logged?: number, reason = "refused") =>
 			hoursOf(
