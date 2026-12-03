@@ -837,16 +837,16 @@ describe("walkCommands", () => {
 	it.each([
 		['EOF⏎)" && git push', '\nEOF\n)" && git push', "git push"],
 		['EOF⏎)"; git push', '\nEOF\n)"; git push', "git push"],
-		['EOF⏎)" && gh pr create', '\nEOF\n)" && gh pr create', "gh pr"],
+		['EOF⏎)" && gh pr create', '\nEOF\n)" && gh pr create', "gh pr create"],
 		['EOF)"; git push', '\nEOF)"; git push', "git push"],
 	])(
 		"keeps a git commit's heredoc message whole past a closing line of %s (#6459)",
 		(_name, ending, after) => {
 			expect(
 				walkMap(`git commit -m "$(cat <<'EOF'\nmsg${ending}`, (c) =>
-					c.words.slice(0, 2).join(" "),
+					c.words.join(" "),
 				),
-			).toEqual(["cat", "git commit", after]);
+			).toEqual(["cat", `git commit -m ${sent}`, after]);
 		},
 	);
 
