@@ -76,7 +76,7 @@ if (a[0] === "api") {
 		if (fs.existsSync(f("comments-fail"))) no("HTTP 502: Bad Gateway");
 		say([comments()]);
 	}
-	const parent = a[1] === "repos/acme/widgets/issues/528" ? optional("parent.json") : null;
+	const parent = a[1] === "repos/acme/widgets/issues/528" || a[1] === "acme/528" ? optional("parent.json") : null;
 	if (parent !== null) say({ ...JSON.parse(parent), body: fs.readFileSync(f("map.md"), "utf8") });
 	no("HTTP 404: Not Found");
 }
@@ -247,7 +247,7 @@ describe("the takes:children parent its close leaves childless (#6537)", () => {
 		number,
 		state: kidState,
 		title: `child ${number}`,
-		html_url: `https://github.com/acme/widgets/issues/${number}`,
+		url: `https://api.github.com/repos/acme/widgets/issues/${number}`,
 	});
 	const readParentLabels = () =>
 		(JSON.parse(read("parent.json")).labels as { name: string }[]).map(
@@ -295,6 +295,22 @@ describe("the takes:children parent its close leaves childless (#6537)", () => {
 		put("parent-subs.json", [buildKid(534, "open")]);
 		expect(run([]).status).toBe(0);
 		expect(readCalls().some((c) => c.includes("528/sub_issues"))).toBe(false);
+	});
+
+	it("exits 1 after the close where the parent's repo cannot be read, saying it was not retagged", () => {
+		setUp({ parentLabels: ["takes:children"] });
+		const issue = JSON.parse(read("issue.json"));
+		put("issue.json", {
+			...issue,
+			parent_issue_url: "https://api.github.com/acme/528",
+		});
+		const r = run([]);
+		expect(r.status).toBe(1);
+		expect(JSON.parse(read("issue.json")).state).toBe("closed");
+		expect(readParentLabels()).toEqual(["takes:children"]);
+		expect(r.stderr).toContain(
+			"its repo could not be read, so it was not retagged",
+		);
 	});
 
 	it("exits 1 after the close where the parent's children cannot be read, printing the retag to run", () => {

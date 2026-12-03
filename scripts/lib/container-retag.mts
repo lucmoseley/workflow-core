@@ -1,4 +1,5 @@
 import { orFallback } from "./caught.js";
+import { type IssueRef, isSameRepo, parseIssueRef } from "./issue-ref.mts";
 import { isOpenChild } from "./issue-tree.js";
 import { asObject, objectsIn } from "./json-shape.mts";
 import { scriptPath } from "./script-path.js";
@@ -16,15 +17,10 @@ export const buildTriageReason = (n: number, labels: string[]) =>
 		? buildSpecReviewReason(n)
 		: "its last child has closed, so /triage decides whether it is discharged.";
 
-export interface IssueRef {
-	repo: string;
-	number: number;
-}
-
-const isIssue = (k: Record<string, unknown>, ref: IssueRef) =>
-	k.number === ref.number &&
-	typeof k.html_url === "string" &&
-	k.html_url.endsWith(`/${ref.repo}/issues/${ref.number}`);
+const isIssue = (k: Record<string, unknown>, ref: IssueRef) => {
+	const kid = parseIssueRef(typeof k.url === "string" ? k.url : null);
+	return kid?.number === ref.number && isSameRepo(kid.repo, ref.repo);
+};
 
 export const hasOpenChild = (
 	kids: Record<string, unknown>[],
