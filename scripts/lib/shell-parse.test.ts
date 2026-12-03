@@ -1395,8 +1395,40 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["function f { cd() { :; }; }; f; cd /tmp; gh x", "gh="],
 		["function f { function cd { :; }; }; cd /tmp; gh x", "gh=/tmp"],
 		["function f { cd() { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+		[
+			"if function f { function cd { :; }; }; then :; fi; cd /tmp; gh x",
+			"gh=/tmp",
+		],
+		[
+			"if function f { function cd { :; }; }; then :; fi; f; cd /tmp; gh x",
+			"gh=",
+		],
+		[
+			"function f { function cd { :; }; }; true; false; cd /tmp; gh x",
+			"gh=/tmp",
+		],
+		[
+			"true() { f; }; function f { function cd { :; }; }; true; cd /tmp; gh x",
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<EOF\n${braced("|f;")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; cd /a <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=",
+		],
+		[
+			`function f { function cd { :; }; }; : <<"EOF"\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			"gh=/tmp",
+		],
 	])(
-		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463)",
+		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463, #6474)",
 		(command, placed) => {
 			expect(cwds(command).at(-1)).toBe(placed);
 		},

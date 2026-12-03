@@ -538,6 +538,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
+ * @property {Map<number, string[]>} expandedBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -559,8 +560,11 @@ function parseCommand(subject, spans = []) {
 	const lifted = [];
 	/** @type {Map<number, number>} */
 	const bodyLifted = new Map();
+	/** @type {Map<number, string[]>} */
+	const expandedBodies = new Map();
 	let conditional = -1;
-	liftedRuns(masked, bodies, spans).forEach(({ lifts, bodyLifts, own }, i) => {
+	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
+		const { lifts, bodyLifts, expanded, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
 		segments.push(...run.map((sub) => sub.segment));
@@ -568,6 +572,7 @@ function parseCommand(subject, spans = []) {
 		lifted.push(...run.map((_, n) => n < run.length - 1));
 		if (bodyLifts.length > 0)
 			bodyLifted.set(segments.length - 1, bodyLifts.length);
+		if (expanded.length > 0) expandedBodies.set(segments.length - 1, expanded);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	return {
@@ -580,6 +585,7 @@ function parseCommand(subject, spans = []) {
 		joins,
 		lifted,
 		bodyLifted,
+		expandedBodies,
 	};
 }
 
@@ -630,7 +636,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanded: string[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -642,13 +648,16 @@ function liftedRuns(masked, bodies, spans) {
 	return joinedSegments(masked).map((own) => {
 		const from = next;
 		next += heredocOpeners(own.segment, spans).length;
+		const expanded = bodies
+			.slice(from, next)
+			.filter((body) => body.expands)
+			.map((body) => body.text);
 		return {
 			lifts: liftSubstitutions(own.segment, spans),
-			bodyLifts: bodies
-				.slice(from, next)
-				.flatMap((body) =>
-					body.expands ? liftInner(substitutionsFrom(body.text, 0), spans) : [],
-				),
+			bodyLifts: expanded.flatMap((text) =>
+				liftInner(substitutionsFrom(text, 0), spans),
+			),
+			expanded,
 			own,
 		};
 	});
@@ -3730,16 +3739,17 @@ function isPossibleRunSegment(parsed, segment, i, topNames) {
 	return (
 		cw.ran &&
 		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment) ||
+		(hasFunsub(parsed, segment, i) ||
 			!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames))
 	);
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
 
-/** @param {Parsed} parsed @param {string} segment */
-const hasFunsub = (parsed, segment) =>
+/** @param {Parsed} parsed @param {string} segment @param {number} i */
+const hasFunsub = (parsed, segment, i) =>
 	FUNSUB_OPEN.test(segment) ||
+	(parsed.expandedBodies.get(i) ?? []).some((text) => FUNSUB_OPEN.test(text)) ||
 	spanIndices([segment], [false], 0).some((idx) =>
 		FUNSUB_OPEN.test(parsed.spans[idx] ?? ""),
 	);
@@ -3813,10 +3823,13 @@ function isInertCommand(words, spans, topNames) {
 	return (
 		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
 		(head === undefined ||
+			INERT_BUILTINS.has(head) ||
 			movesCwd(texts) ||
 			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
 	);
 }
+
+const INERT_BUILTINS = new Set([":", "true", "false"]);
 
 /** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
 function knownTexts(words, spans) {
