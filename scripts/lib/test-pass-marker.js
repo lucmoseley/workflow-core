@@ -104,13 +104,12 @@ const SUITES = [
 	{
 		id: "vitest",
 		name: "VITEST",
-		gate: () =>
-			require("./vitest-runner.js").declaredTestCommand({ quiet: true }),
+		gate: () => require("./vitest-runner.js").nameTestCommand({ quiet: true }),
 	},
 	{
 		id: "pytest",
 		name: "PYTEST",
-		gate: () => "npm run test:py",
+		gate: () => "`npm run test:py`",
 		touches:
 			/\.py$|^(pytest\.ini|requirements-dev\.txt|scripts\/run-pytest\.js)$/,
 	},
