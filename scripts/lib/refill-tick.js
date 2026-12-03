@@ -310,7 +310,7 @@ function probeDueSeats(seats, triedAt) {
 function launchBatch(batch) {
 	const r = refillBatch.launchBatch(batch, {
 		dispatcher: DISPATCHER,
-		env: process.env,
+		env: { ...process.env, WFC_DISPATCH_LOOP_CONTROL: files.control },
 		run: (call) =>
 			runChild(call.file, call.args, {
 				cwd: call.cwd,
