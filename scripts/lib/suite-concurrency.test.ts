@@ -1656,6 +1656,19 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 });
 
 describe("the wrapper form is in scope, so it is not a bypass (mantahostels#2015)", () => {
+	it("denies a launch in a heredoc or here-string a shell runs as its script (#6528)", () => {
+		expect(
+			gatedVerdict(
+				["bash <<'EOF'", "npm run test", "EOF"].join("\n"),
+				1000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toBe("deny");
+		expect(
+			gatedVerdict("bash <<< 'npm run test'", 1000, NEIGHBOURS_AT_CAP),
+		).toBe("deny");
+	});
+
 	it("denies a whole-suite `node scripts/run-vitest.js --changed` — `npm run test` renamed", () => {
 		expect(
 			gatedVerdict(
@@ -3174,16 +3187,6 @@ describe("charges a queued whole non-vitest run no more than its repo's measured
 });
 
 describe("its deliberate limits", () => {
-	it("walks past a launch in a shell's heredoc, unjudged (mantahostels#2629)", () => {
-		expect(
-			gatedVerdict(
-				["bash <<'EOF'", "npm run test", "EOF"].join("\n"),
-				1000,
-				NEIGHBOURS_AT_CAP,
-			),
-		).toBe("allow");
-	});
-
 	it("judges `npm test -- --watch` as a one-shot, on the script name alone", () => {
 		expect(readDenyReason("npm test -- --watch", 1000).split("\n")[0]).toBe(
 			"Run instead: npm test -- --watch --queue",
