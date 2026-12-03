@@ -10,7 +10,7 @@ const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const {
 	DEFAULT_ANCHORS,
 	DigestUnavailable,
-	readAt: readSnapshotAt,
+	readAt,
 	readSnapshot,
 	prefetchAcross,
 	prefetchReach,
@@ -351,7 +351,7 @@ function readPoolSizes(tree, baselined, rev) {
 	/** @type {Record<string, number | null>} */
 	const out = {};
 	for (const rel of rels) {
-		const bytes = readSnapshotAt(snap, rel);
+		const bytes = readAt(snap, rel);
 		out[rel] = bytes === null ? null : bytes.length;
 	}
 	return out;
@@ -479,7 +479,7 @@ function rebaselinePoolFiles(tree, baseline, { rev, only }) {
 			[...only]
 				.filter((k) => k in baseline.poolFiles)
 				.map((k) => {
-					const bytes = readSnapshotAt(tree.readSnapAt(rev), k);
+					const bytes = readAt(tree.readSnapAt(rev), k);
 					if (bytes === null) {
 						goneNamed.push(k);
 						return [k, undefined];

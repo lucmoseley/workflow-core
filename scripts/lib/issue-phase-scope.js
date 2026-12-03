@@ -16,6 +16,7 @@ const {
 } = require("./shell-words.js");
 
 /**
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./kit-context.js").KitContext
  *   & Pick<import("./core-contract.js").CoreContext, "tree">} PhaseContext
  * @typedef {import("./shell-parse.js").Command} Command
@@ -115,7 +116,7 @@ function judgeCreate(run, cmd, args) {
 		(kind, name, value) => createWord(scan, kind, name, value),
 	);
 	if (!scanned) return;
-	if (scan.title) judgeTitle(run, cmd.segment, scan.title);
+	if (scan.title) judgeTitle(run, cmd, scan.title);
 	if (scan.unreadable)
 		open(run.ctx, `${scan.unreadable} — create allowed unchecked`);
 }
@@ -167,7 +168,7 @@ function judgeApi(run, cmd, args) {
 			"could not read a field name on a gh api issue creation — create allowed unchecked",
 		);
 	const title = apiTitle(run, call.fields);
-	if (title) judgeTitle(run, cmd.segment, title);
+	if (title) judgeTitle(run, cmd, title);
 }
 
 /**
@@ -239,10 +240,10 @@ function isCalled(text, card) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} title
  */
-function judgeTitle(run, segment, title) {
+function judgeTitle(run, echoed, title) {
 	const card = cardOf(title);
 	if (card === null) return;
 	const phase = phaseOf(run, card);
@@ -254,7 +255,7 @@ function judgeTitle(run, segment, title) {
 			`${REGISTER} is ${register.state} — issue creation for ${card} allowed unchecked`,
 		);
 	if (isCalled(register.data, card)) return;
-	deny(run.ctx, segment, uncalledReason(card, phase));
+	deny(run.ctx, echoed, uncalledReason(card, phase));
 }
 
 /**

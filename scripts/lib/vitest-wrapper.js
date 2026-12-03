@@ -1,5 +1,7 @@
-const { ruleOrFallback } = require("./guard-verdict.js");
+const { ruleOrFallback, shown } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
+
+/** @typedef {import("./guard-verdict.js").Echoed} Echoed */
 
 const STANDING_LINE =
 	"A vitest run outside `scripts/run-vitest.js` has no stall watchdog (`rule:vitest-wrapper`).";
@@ -55,16 +57,17 @@ function vitestArgs(words) {
 }
 
 /**
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string[]} args
  * @param {WrapperContext} ctx
  */
-function body(segment, args, ctx) {
+function body(echoed, args, ctx) {
 	const forwarded =
 		args[0] === "run" || args[0] === "--run" ? args.slice(1) : args;
 	let suggestion = `${HEAP_CAP} node ${ctx.scriptPath("run-vitest.js")}`;
-	if (forwarded.length > 0) suggestion += ` ${unmask(forwarded.join(" "))}`;
-	return `This command: ${unmask(segment)}\nWrapped:      ${suggestion}`;
+	if (forwarded.length > 0)
+		suggestion += ` ${unmask(forwarded.join(" "), echoed.spans)}`;
+	return `This command: ${shown(echoed)}\nWrapped:      ${suggestion}`;
 }
 
 /** @param {WrapperContext} ctx */
@@ -82,19 +85,20 @@ const wrapperRule = (ctx) =>
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	/** @type {{ segment: string, args: string[] }[]} */
+	/** @type {{ echoed: Echoed, args: string[] }[]} */
 	const hits = [];
 	walkCommands(
 		parseCommand(command),
-		({ segment, words }) => {
-			const args = vitestArgs(words);
-			if (args !== null && !isUnservable(args)) hits.push({ segment, args });
+		(cmd) => {
+			const args = vitestArgs(cmd.words);
+			if (args !== null && !isUnservable(args))
+				hits.push({ echoed: cmd, args });
 		},
 		ctx,
 	);
 	const [hit] = hits;
 	if (hit === undefined) return null;
-	const text = body(hit.segment, hit.args, ctx);
+	const text = body(hit.echoed, hit.args, ctx);
 	if (ctx.told("vitest-wrapper"))
 		return { context: `${STANDING_LINE}\n\n${text}` };
 	return {

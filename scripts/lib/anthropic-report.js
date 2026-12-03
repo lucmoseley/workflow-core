@@ -27,6 +27,7 @@ const { trimEndRun } = require("./trim-run.mts");
  * @property {(cwd: string) => string} remotes
  * @typedef {import("./kit-context.js").KitContext & ReportPorts} ReportContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
  * @typedef {import("./shell-words.js").GhCall} GhCall
@@ -102,11 +103,11 @@ function decide(command, ctx) {
 
 /**
  * @param {Run} run
- * @param {string} segment
+ * @param {Echoed} echoed
  * @param {string} repo
  * @returns {never}
  */
-function refuseRepo(run, segment, repo) {
+function refuseRepo(run, echoed, repo) {
 	const rule = ruleOrFallback(
 		run.ctx,
 		"anthropic-report",
@@ -114,7 +115,7 @@ function refuseRepo(run, segment, repo) {
 	);
 	return deny(
 		run.ctx,
-		segment,
+		echoed,
 		`This writes to an Anthropic repo (${repo}): @CMD@\n\n${rule}`,
 	);
 }
@@ -304,7 +305,7 @@ function judgeFlagForm(
 			run.ctx,
 			`could not read the --repo of a gh ${write.sub === null ? group : `${group} ${write.sub}`} — allowed unchecked for an Anthropic repo`,
 		);
-	if (anthropicRepo(scan.repo)) scan.policy.named(run, cmd.segment, scan.repo);
+	if (anthropicRepo(scan.repo)) scan.policy.named(run, cmd, scan.repo);
 }
 
 /**
@@ -317,7 +318,7 @@ function judgeUnnamedWrite(scan, { sub, presumed }) {
 	if (sub !== null || presumed === "after-gh")
 		return judgeUnnamed(run, cmd, policy.unnamed);
 	const lead = argAt(scan, 0);
-	if (anthropicRepo(lead)) return policy.named(run, cmd.segment, lead);
+	if (anthropicRepo(lead)) return policy.named(run, cmd, lead);
 	const flagged = args.some((_, i) =>
 		WRITE_FLAGS.has(argAt(scan, i).split("=")[0] ?? ""),
 	);
@@ -346,7 +347,7 @@ function readArg(scan, i) {
 	if (repoStep !== null) return repoStep;
 	if (TEXT_FLAGS.has(word)) return i + 1 < scan.args.length ? 2 : 0;
 	const url = word.startsWith("-") ? null : urlRepo(word);
-	if (url) scan.policy.named(scan.run, scan.cmd.segment, url);
+	if (url) scan.policy.named(scan.run, scan.cmd, url);
 	return 1;
 }
 
@@ -441,24 +442,24 @@ function judgeUnnamed(run, cmd, onRepo) {
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
 		);
 	if (env !== "") {
-		if (anthropicRepo(env)) onRepo(run, cmd.segment, env);
+		if (anthropicRepo(env)) onRepo(run, cmd, env);
 		return;
 	}
 	const repo = cloneRepo(run, cmd);
-	if (repo) onRepo(run, cmd.segment, repo);
+	if (repo) onRepo(run, cmd, repo);
 }
 
-/** @typedef {(run: Run, segment: string, repo: string) => never} OnRepo */
+/** @typedef {(run: Run, echoed: Echoed, repo: string) => never} OnRepo */
 
 /** @typedef {{ named: OnRepo, unnamed: OnRepo }} Policy */
 
 /**
  * @param {Run} run
- * @param {string} _segment
+ * @param {Echoed} _echoed
  * @param {string} repo
  * @returns {never}
  */
-function logPresumed(run, _segment, repo) {
+function logPresumed(run, _echoed, repo) {
 	return open(
 		run.ctx,
 		`could not read whether an unsettled word supplies a gh group or subcommand — allowed unchecked for ${repo}`,
@@ -531,7 +532,7 @@ function judgeApi(run, cmd, { args: words, presumed }) {
 	if (/^(\{owner\}|:owner)$/.test(owner))
 		return judgeUnnamed(run, cmd, policy.unnamed);
 	if (anthropicRepo(`${owner}/${name}`))
-		policy.named(run, cmd.segment, `${owner}/${name}`);
+		policy.named(run, cmd, `${owner}/${name}`);
 }
 
 /**
@@ -562,8 +563,7 @@ function judgeGraphql(run, cmd, args, call) {
 		.join("");
 	const m = NAMES_ANTHROPICS_RE.exec(text.toLowerCase());
 	if (!m) return;
-	if (mutation)
-		refuseRepo(run, cmd.segment, requiredGroup(m, 2, NAMES_ANTHROPICS_RE));
+	if (mutation) refuseRepo(run, cmd, requiredGroup(m, 2, NAMES_ANTHROPICS_RE));
 	return open(
 		run.ctx,
 		"a gh api graphql call naming anthropics carries a query the guard cannot read — allowed unchecked",
