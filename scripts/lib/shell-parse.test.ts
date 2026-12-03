@@ -2291,6 +2291,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; cat <<EOF\na[i]=1\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n((count > 0))\nEOF\nx",
 		"f() { cd /o; }; cat <<EOF\n\\$((n+1))\nEOF\nx",
+		"f() { cd /o; }; cat <<EOF\n$\\\\((n+1))\nEOF\nx",
 		`f() { cd /o; }; echo "${braced("@:$#")}"; x`,
 		`f() { cd /o; }; echo "${braced("s:-d")}"; x`,
 	])(
