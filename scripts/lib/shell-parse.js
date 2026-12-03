@@ -5083,18 +5083,28 @@ function forLoopsAround(parsed, segIdx) {
 		});
 }
 
+/**
+ * @param {Parsed} parsed
+ * @param {(compound: Compound) => boolean} isEnclosing
+ */
+const readingDepths = (parsed, isEnclosing) =>
+	extglobReadings(parsed).map(
+		(extglobOn) =>
+			(compoundSpans(parsed, extglobOn) ?? []).filter(isEnclosing).length,
+	);
+
 /** @param {Parsed} parsed @param {number} segIdx */
 const runDepth = (parsed, segIdx) =>
-	(compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from <= segIdx && segIdx < to,
-	).length;
+	Math.max(
+		...readingDepths(parsed, ([from, to]) => from <= segIdx && segIdx < to),
+	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
-	return (compoundSpans(parsed, EXTGLOB_OFF) ?? []).filter(
-		([from, to]) => from < segIdx && segIdx <= to,
-	).length;
+	return Math.min(
+		...readingDepths(parsed, ([from, to]) => from < segIdx && segIdx <= to),
+	);
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
