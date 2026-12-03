@@ -1616,6 +1616,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; f & cd /tmp",
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1646,7 +1647,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
-		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
 		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
 		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
@@ -2037,6 +2037,30 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("makes the directory unknown after a call whose body may cd: f() { cd /usr; }; f; gh x (#6473)", () => {
 		expect(last("f() { cd /usr; }; f; gh x")).toContain("");
 	});
+	it.each([
+		"f() { cd /o; }; echo $(f) b; x",
+		'f() { cd /o; }; echo "$(f)" b; x',
+		"f() { cd /o; }; (f); x",
+		"f() { cd /o; }; echo b; x",
+	])(
+		"keeps the directory where a called body's cd runs apart or no command may call it, unlike f() { cd /o; }; f; x: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toEqual(["/w"]);
+		},
+	);
+	it.each([
+		"f() { cd /o; }; command f; x",
+		"f() { cd /o; }; $c; x",
+		"f() { cd /o; }; eval g; x",
+		"f() { cd /o; }; trap g DEBUG; echo; x",
+		"trap f DEBUG; f() { cd /o; }; echo; x",
+		"f() { cd /o; }\nalias y=f\ny\nx",
+	])(
+		"makes the directory unknown where a command may call the body: %s (#6499)",
+		(command) => {
+			expect(last(command, "/w")).toContain("");
+		},
+	);
 	it.each([
 		"{ if a; then cd /usr; fi; }; gh x",
 		"! if a; then cd /usr; fi; gh x",
@@ -5583,6 +5607,15 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		))
 			expect(judged).toContain("");
 	});
+
+	it.each(["echo $(f) b", 'echo "$(f)" b', "(f)", "echo b"])(
+		"keeps a body's cd out where the call runs apart or no command may call it, unlike f; git checkout x: %s (#6499)",
+		(between) => {
+			expect(
+				judgedBareAndInC(`f() { cd ${WORKTREE}; }; ${between}; git checkout x`),
+			).toEqual([[SHARED], [SHARED]]);
+		},
+	);
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([

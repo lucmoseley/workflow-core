@@ -3860,7 +3860,7 @@ function shellDefinitions(parsed) {
 		LOOP_OPENERS.has(opener),
 	);
 	const apart = compoundsRunApart(parsed);
-	const possibleRuns = possibleRunsOf(parsed, defs);
+	const possibleRuns = possibleRunsOf(parsed, defs, inBody);
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -3920,15 +3920,25 @@ const topLevelNames = (defs) =>
 			.map(({ name }) => name),
 	);
 
-/** @param {Parsed} parsed @param {Definition[]} defs @returns {boolean[]} */
-function possibleRunsOf(parsed, defs) {
+/**
+ * #6499
+ * @param {Parsed} parsed @param {Definition[]} defs @param {boolean[]} inBody
+ * @returns {boolean[]}
+ */
+function possibleRunsOf(parsed, defs, inBody) {
 	if (defs.length === 0) return [];
-	const topNames = topLevelNames(defs);
-	return parsed.segments.map(
-		(segment, i) =>
-			!hasDefinitionAt(parsed, i) &&
-			isPossibleRunSegment(parsed, segment, i, topNames),
-	);
+	const allNames = new Set(defs.map(({ name }) => name));
+	let names = topLevelNames(defs);
+	let armed = false;
+	return parsed.segments.map((segment, i) => {
+		if (hasDefinitionAt(parsed, i)) return false;
+		const reach = segmentReach(parsed, segment, i, names);
+		const run =
+			reach === "call" || reach === "arms" || (armed && reach === "ran");
+		armed ||= reach === "arms";
+		if (run && !inBody[i]) names = allNames;
+		return run;
+	});
 }
 
 /** @param {boolean[]} possibleRuns @param {boolean[]} inBody */
@@ -3937,25 +3947,28 @@ function firstPossibleRun(possibleRuns, inBody) {
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
 }
 
+/** @typedef {"none" | "ran" | "call" | "arms"} SegmentReach */
+
 /**
  * @param {Parsed} parsed
  * @param {string} segment
  * @param {number} i
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isPossibleRunSegment(parsed, segment, i, topNames) {
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
+function segmentReach(parsed, segment, i, names) {
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
 	if (compoundWords(segment).opens.some((o) => LOOP_OPENERS.has(o)))
-		return true;
+		return "call";
 	const place = buildSegmentPlace(parsed, i);
-	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return false;
+	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
+	if (isRunApart(parsed, i)) return "none";
+	if (hasFunsub(parsed, segment, i)) return "call";
+	if (asWritten(segment, parsed.spans).includes("BASH_ALIASES")) return "arms";
 	const cw = commandWords(segment, { place });
-	return (
-		!isRunApart(parsed, i) &&
-		(hasFunsub(parsed, segment, i) ||
-			(cw.ran &&
-				!isInertCommand(cw.words.slice(cw.wi), parsed.spans, topNames)))
-	);
+	return cw.ran
+		? commandReach(cw.words.slice(cw.wi), parsed.spans, names)
+		: "none";
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
@@ -4032,30 +4045,25 @@ function withDefinitions(functions, parsed, segIdx) {
 /**
  * @param {string[]} words
  * @param {string[]} spans
- * @param {ReadonlySet<string>} topNames
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
  */
-function isInertCommand(words, spans, topNames) {
-	const texts = knownTexts(words, spans);
-	if (!texts) return false;
+function commandReach(words, spans, names) {
+	const texts = words.map((word) => {
+		const { known, text } = literal(word, spans);
+		return known && !isGlobPattern(word) ? text : null;
+	});
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	return (
-		!texts.slice(0, at + 1).some((word) => topNames.has(word)) &&
-		(head === undefined ||
-			INERT_BUILTINS.has(head) ||
-			movesCwd(texts) ||
-			(head === "trap" && trapsOnlyExit(texts.slice(at + 1))))
-	);
-}
-
-const INERT_BUILTINS = new Set([":", "true", "false"]);
-
-/** @param {string[]} words @param {string[]} spans @returns {string[] | null} */
-function knownTexts(words, spans) {
-	const literals = words.map((word) => literal(word, spans));
-	return literals.every(({ known }) => known) && !words.some(isGlobPattern)
-		? literals.map(({ text }) => text)
-		: null;
+	if (head === undefined) return "ran";
+	if (texts.slice(0, at + 1).some((word) => word !== null && names.has(word)))
+		return "call";
+	const args = texts.slice(at + 1);
+	if (head === "trap")
+		return args.every((arg) => arg !== null) && trapsOnlyExit(args)
+			? "ran"
+			: "arms";
+	return head === null || CODE_RUNNERS.has(head) ? "arms" : "ran";
 }
 
 /** @param {(string | null)[]} words */
@@ -4088,7 +4096,18 @@ function withBodyDefinitions(bodyDefs, functions) {
 	return reached;
 }
 
-const CD_REDEFINERS = new Set(["eval", "source", ".", "trap", "enable"]);
+const CODE_RUNNERS = new Set([
+	"eval",
+	"source",
+	".",
+	"trap",
+	"enable",
+	"compgen",
+	"mapfile",
+	"readarray",
+	"fc",
+	"alias",
+]);
 
 /**
  * @param {ReadonlySet<string>} functions
@@ -4099,7 +4118,7 @@ function withCdMaybeRedefined(functions, own) {
 	const at = commandHeadAt(own);
 	const head = own[at];
 	if (head === undefined || functions.has("cd")) return functions;
-	if (head !== null && !CD_REDEFINERS.has(head)) return functions;
+	if (head !== null && !CODE_RUNNERS.has(head)) return functions;
 	if (head === "trap" && trapsOnlyExit(own.slice(at + 1))) return functions;
 	return new Set([...functions, "cd"]);
 }
