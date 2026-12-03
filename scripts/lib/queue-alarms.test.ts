@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { installGhStubServer } from "./gh-stub";
-import { defineTemplate } from "./git-fixture";
+import { installGhStubServer } from "./gh-stub.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import { readFiringAlarms } from "./queue-alarms.js";
 
 const OLD = "b".repeat(40);
@@ -19,8 +19,15 @@ let runs: string;
 const git = (cwd: string, args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-const buildRun = (hour: number, conclusion: string, headSha = main) => ({
+const buildRun = (
+	hour: number,
+	conclusion: string,
+	headSha = main,
+	{ headBranch = "main", event = "schedule" } = {},
+) => ({
 	databaseId: hour,
+	headBranch,
+	event,
 	conclusion,
 	createdAt: new Date(Date.UTC(2026, 10, 7, hour)).toISOString(),
 	headSha,
@@ -50,7 +57,8 @@ const a = argv;
 fs.appendFileSync(path.join(env.GH_STUB_DIR, "calls.log"), a.join(" ") + "\\n");
 if (a[0] !== "run" || a[1] !== "list") exit(1);
 const all = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "runs.json"), "utf8"));
-out(JSON.stringify(all[a[a.indexOf("--workflow") + 1]] ?? []));
+const stale = ["--branch", "--event", "--commit"].some((f) => a.includes(f));
+out(JSON.stringify(stale ? [] : (all[a[a.indexOf("--workflow") + 1]] ?? [])));
 `);
 
 beforeEach(() => {
@@ -62,7 +70,6 @@ beforeEach(() => {
 	runs = path.join(tmp, "runs.json");
 	main = git(work, ["rev-parse", "HEAD"]);
 	vi.stubEnv("WFC_GH", serveGh(tmp).gh);
-	vi.stubEnv("GH_STUB_DIR", tmp);
 });
 
 afterEach(() => {
@@ -75,8 +82,10 @@ it("reads no run, nor main, where the checkout has no alarm workflow", () => {
 	expect(fs.existsSync(log)).toBe(false);
 });
 
-it("fires on the failed scheduled runs on main at the remote's main, newest first, counting them", () => {
+it("fires on the failed scheduled runs on main at the remote's main, newest first, counting them, off the unfiltered listing", () => {
 	quietRuns([
+		buildRun(11, "failure", main, { headBranch: "lander/x" }),
+		buildRun(10, "success", main, { event: "workflow_dispatch" }),
 		buildRun(9, "failure"),
 		buildRun(8, "failure"),
 		buildRun(7, "failure", OLD),
@@ -94,7 +103,7 @@ it("fires on the failed scheduled runs on main at the remote's main, newest firs
 		],
 	});
 	expect(fs.readFileSync(log, "utf8")).toMatch(
-		/^run list --workflow landing-quiet\.yml --branch main --event schedule /,
+		/^run list --workflow landing-quiet\.yml --limit /,
 	);
 });
 
@@ -113,12 +122,17 @@ it("fires on none where the newest run at main's sha passed, nor on a cancelled 
 });
 
 it("reads a run row that lacks a run's fields as unreadable, never as fewer runs", () => {
-	quietRuns([{ databaseId: 10 }, buildRun(9, "failure")]);
-	expect(() => readFiringAlarms(work)).toThrow(/row 0 has no string createdAt/);
+	quietRuns([
+		{ databaseId: 10, headBranch: "main", event: "schedule" },
+		buildRun(9, "failure"),
+	]);
+	expect(() => readFiringAlarms(work)).toThrow(
+		/row 0: field createdAt is not a string/,
+	);
 
 	quietRuns([{ ...buildRun(10, "failure"), conclusion: 1 }]);
 	expect(() => readFiringAlarms(work)).toThrow(
-		/row 0 has no string or null conclusion/,
+		"Landing quiet 14h's runs: row 0: field conclusion is not a string or null",
 	);
 
 	quietRuns(["junk", buildRun(9, "failure")]);

@@ -9,22 +9,22 @@ import {
 	buildStopBranch,
 	type Row,
 	recorded,
-} from "./agents-stop-fake";
+} from "./agents-stop-fake.ts";
 import { readJobStates, start } from "./arm-claude.js";
 import {
 	createArmClaudeFake,
 	FAKE_VERSION,
 	launchedJob,
-} from "./arm-claude-fake";
-import { REFUSED_AUTH } from "./auth-status-fake";
-import { buildAnswerBranch, buildRecordedAnswer } from "./bg-launch-fake";
+} from "./arm-claude-fake.ts";
+import { REFUSED_AUTH } from "./auth-status-fake.ts";
+import { buildAnswerBranch, buildRecordedAnswer } from "./bg-launch-fake.ts";
 import { spawnRaw } from "./child-spawn.js";
 import { type StopOutcome, stopOn } from "./claude-stop.js";
 import {
 	buildVersionBranch,
 	claudeLiveSkipReason,
 	writeClaudeStub,
-} from "./claude-stub";
+} from "./claude-stub.ts";
 import { readClaudeVersionOrWhy } from "./claude-version.js";
 import { launchAuthRefusal } from "./launch-auth.js";
 

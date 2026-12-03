@@ -4,19 +4,19 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { commandPath } from "./lib/command-path-testkit";
+import { commandPath } from "./lib/command-path-testkit.ts";
 import {
 	cutGateFragment,
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 import {
 	HOOK_BOUND_LIB,
 	LIB,
 	LIB_COMMANDS,
 	ROOT,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();

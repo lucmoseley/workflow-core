@@ -15,7 +15,7 @@ import {
 	committedRepoTemplate,
 	defineTemplate,
 	emptyRepoTemplate,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { shellQuote } from "./lib/sh-quote.mts";

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { buildAuthStatusBranch } from "./auth-status-fake";
+import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { LIVE_CALL_TIMEOUT_MS } from "./headless-options.js";
 import { shellQuote } from "./sh-quote.mts";
 

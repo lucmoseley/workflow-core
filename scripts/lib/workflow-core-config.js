@@ -4,6 +4,7 @@ const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
+const { isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
 const writeFd = (fd, text) => require("./write-fd.js").writeFd(fd, text);
@@ -148,6 +149,19 @@ const unsetCommands = () =>
 /** @typedef {typeof CI_TOOLS[number]} CiTool */
 /** @typedef {{runner: CiRunner, timeoutMinutes?: number}} Ci */
 /** @typedef {typeof PYTHON_KINDS[number]} PythonKind */
+
+/** @type {readonly string[]} */
+const MODULE_NAMES = MODULES;
+
+/** @type {readonly string[]} */
+const COMMAND_NAMES = COMMANDS;
+
+/** @param {string} name @returns {name is Module} */
+const isModule = (name) => MODULE_NAMES.includes(name);
+
+/** @param {string} name @returns {name is Command} */
+const isCommand = (name) => COMMAND_NAMES.includes(name);
+
 /**
  * @typedef {object} ConfigOpts
  * @property {string} [root]
@@ -270,17 +284,13 @@ function isFounderNotice(v) {
 const isString = (v) => typeof v === "string";
 
 /** @param {unknown} v @returns {v is string[]} */
-const isStringArray = (v) =>
-	Array.isArray(v) && v.every((x) => typeof x === "string");
-
-/** @param {unknown} v @returns {v is string[]} */
 const isCommandList = (v) =>
 	Array.isArray(v) &&
 	v.length > 0 &&
 	v.every((x) => typeof x === "string" && x.trim() !== "" && !x.includes("\n"));
 
 /** @param {unknown} v @returns {v is string[]} */
-const isTokenList = (v) => isStringArray(v) && v.every((x) => /^\S+$/.test(x));
+const isTokenList = (v) => isStrings(v) && v.every((x) => /^\S+$/.test(x));
 
 /** @param {unknown} v @returns {v is CiTool[]} */
 const isCiToolList = (v) =>
@@ -490,10 +500,8 @@ function readCommands(cfg) {
 		/** @type {Record<string, unknown>} */ (cfg.raw.commands),
 	)) {
 		if (k === TEST_CANARY) continue;
-		if (!COMMANDS.includes(/** @type {Command} */ (k)))
-			warnUnknownKey(cfg, `commands.${k}`);
-		else if (typeof v === "string" && v.trim())
-			commands[/** @type {Command} */ (k)] = v;
+		if (!isCommand(k)) warnUnknownKey(cfg, `commands.${k}`);
+		else if (typeof v === "string" && v.trim()) commands[k] = v;
 		else if (v !== null)
 			warnReadAsDefault(cfg, `commands.${k}`, "a command string or null");
 	}
@@ -530,8 +538,7 @@ function readModules(cfg, env) {
 	const injected = env.WFC_MODULES;
 	if (injected !== undefined) {
 		for (const m of injected.split(",").filter(Boolean)) {
-			if (MODULES.includes(/** @type {Module} */ (m)))
-				modules.push(/** @type {Module} */ (m));
+			if (isModule(m)) modules.push(m);
 			else cfg.warnings.push(`unknown module "${m}" in WFC_MODULES`);
 		}
 		return modules;
@@ -629,7 +636,7 @@ function readAlwaysLoaded(cfg, env) {
 	const injectedPool = env.WFC_ALWAYS_LOADED;
 	const alwaysLoaded =
 		injectedPool === undefined
-			? readKey(cfg, "alwaysLoaded", isStringArray, "an array of strings")
+			? readKey(cfg, "alwaysLoaded", isStrings, "an array of strings")
 			: injectedPool.split(",").filter(Boolean);
 	if (alwaysLoaded?.some((p) => !isRepoPath(p))) {
 		warnReadAsDefault(cfg, "alwaysLoaded", "an array of repo-relative paths");
@@ -674,10 +681,7 @@ const isNonEmptyString = (v) => typeof v === "string" && v !== "";
 
 /** @param {unknown} v @returns {v is StatusCheck} */
 const isStatusCheck = (v) =>
-	isStringArray(v) &&
-	v.length >= 2 &&
-	isNonEmptyString(v[0]) &&
-	isRepoPath(v[1]);
+	isStrings(v) && v.length >= 2 && isNonEmptyString(v[0]) && isRepoPath(v[1]);
 
 /**
  * @param {RawConfig} cfg
@@ -789,7 +793,7 @@ function readSensitivePath(cfg, entry, at, names) {
 		focus: checkField("focus", isNonEmptyString, nonEmpty)
 			? /** @type {string} */ (focus)
 			: DEFAULT_FOCUS,
-		examples: checkField("examples", isStringArray, "an array of strings")
+		examples: checkField("examples", isStrings, "an array of strings")
 			? /** @type {string[]} */ (examples)
 			: [],
 		live: checkField("live", isBoolean, "a boolean") && live === true,
@@ -820,7 +824,7 @@ function keptGlobs(cfg, at, globs) {
  * @returns {string[]|undefined}
  */
 function readCorpus(cfg) {
-	const corpus = readKey(cfg, "corpus", isStringArray, "an array of strings");
+	const corpus = readKey(cfg, "corpus", isStrings, "an array of strings");
 	if (corpus?.some((t) => !TRACKER_SHAPE.test(t))) {
 		warnReadAsDefault(cfg, "corpus", "an array of owner/name trackers");
 		return;
@@ -871,7 +875,7 @@ function readConfig({
 	const str = (/** @type {string} */ key) =>
 		readKey(cfg, key, isString, "a string");
 	const stringArray = (/** @type {string} */ key) =>
-		readKey(cfg, key, isStringArray, "an array of strings");
+		readKey(cfg, key, isStrings, "an array of strings");
 
 	const commands = readCommands(cfg);
 	const testCanary = readTestCanary(cfg);
@@ -1114,6 +1118,24 @@ function deriveLogin() {
 }
 
 /**
+ * @overload
+ * @param {"corpus"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string[]}
+ */
+/**
+ * @overload
+ * @param {"name"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string}
+ */
+/**
+ * @overload
+ * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string|undefined}
+ */
+/**
  * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"|"corpus"} key
  * @param {ConfigOpts} [opts]
  * @returns {string|string[]|undefined}
@@ -1257,18 +1279,6 @@ const buildModuleOffLine = (module) =>
 const buildCommandUndeclaredLine = (name) =>
 	`commands.${name} is undeclared in ${CONFIG_PATH}`;
 
-/** @type {readonly string[]} */
-const MODULE_NAMES = MODULES;
-
-/** @type {readonly string[]} */
-const COMMAND_NAMES = COMMANDS;
-
-/** @param {string} name @returns {name is Module} */
-const isModule = (name) => MODULE_NAMES.includes(name);
-
-/** @param {string} name @returns {name is Command} */
-const isCommand = (name) => COMMAND_NAMES.includes(name);
-
 /**
  * @param {string} module
  * @param {ConfigOpts | undefined} opts
@@ -1342,25 +1352,12 @@ function coreHost(root) {
 
 /**
  * @param {string} name
- * @param {ConfigOpts} [opts]
+ * @param {ConfigOpts & {quiet?: boolean}} [opts]
  * @returns {string|null}
  */
 function readCommandFor(name, opts) {
 	if (!isCommand(name)) throw new Error(`no command "${name}"`);
 	return readConfig(opts).commands[name];
-}
-
-/**
- * @param {Command} name
- * @param {Parameters<typeof readConfig>[0]} opts
- * @returns {string|null}
- */
-function readDeclaredCommand(name, opts) {
-	try {
-		return readCommandFor(name, opts);
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -1434,14 +1431,12 @@ if (require.main === module) {
 	const [verb, name, ...more] = process.argv.slice(2);
 	if (verb === "module" && name) {
 		const wanted = [name, ...more];
-		const unknown = wanted.find(
-			(m) => !MODULES.includes(/** @type {Module} */ (m)),
-		);
-		if (unknown) {
+		const unknown = wanted.find((m) => !isModule(m));
+		if (unknown !== undefined) {
 			writeFd(2, `BROKEN: no module "${unknown}"\n`);
 			process.exit(2);
 		}
-		exitUnlessModule(/** @type {Module[]} */ (wanted), undefined, 1);
+		exitUnlessModule(wanted.filter(isModule), undefined, 1);
 		process.exit(0);
 	}
 	if (verb === "manual-render" && !name) {
@@ -1492,23 +1487,22 @@ if (require.main === module) {
 		writeFd(1, `${c.retro.weeklyCount}\n`);
 		process.exit(0);
 	}
-	if (verb !== "command" || !COMMANDS.includes(/** @type {Command} */ (name))) {
+	if (verb !== "command" || name === undefined || !isCommand(name)) {
 		writeFd(
 			2,
 			`usage: node workflow-core-config.js command <${COMMANDS.join("|")}> | module <${MODULES.join("|")}>... | manual-render | pick-next-ranking | corpus | retro-count\n`,
 		);
 		process.exit(2);
 	}
-	const command = /** @type {Command} */ (name);
 	let declared;
 	try {
-		declared = readCommandFor(command);
+		declared = readCommandFor(name);
 	} catch (e) {
 		writeFd(2, `BROKEN: ${caught(e).message}\n`);
 		process.exit(2);
 	}
 	if (declared === null) {
-		writeFd(2, `SKIP: ${buildCommandUndeclaredLine(command)}\n`);
+		writeFd(2, `SKIP: ${buildCommandUndeclaredLine(name)}\n`);
 		process.exit(1);
 	}
 	writeFd(1, `${declared}\n`);
@@ -1530,7 +1524,6 @@ module.exports = {
 	firstModuleOff,
 	MANUAL_HALF,
 	readCommandFor,
-	readDeclaredCommand,
 	guardDisabled,
 	ladderPath,
 	declaresLadder,

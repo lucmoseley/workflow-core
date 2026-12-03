@@ -15,11 +15,11 @@ import {
 	SILENT,
 	STEPS,
 	stubProgram,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-} from "./lib/precommit-gate-harness";
+} from "./lib/precommit-gate-harness.js";
 
 const temps = registerTempCleanup();
 const ROOT = path.join(__dirname, "..");

@@ -30,7 +30,7 @@ on:
 # REPOSITORY's default token, which is read-write on a repo nobody has narrowed
 # — and that default is unreadable from an agent session (the PAT answers 403 on
 # actions/permissions/workflow), so silence here could not even be checked.
-# contents: read is all the checkout needs (mantahostels#1209); the Vitest
+# contents: read is all the checkout needs (mantahostels#1209); the Timings
 # job alone adds `actions: read`, to read the runs it plans by.
 permissions:
   contents: read
@@ -262,6 +262,33 @@ jobs:
           "$dir/claude" --version
           WFC_CLAUDE_BIN="$dir/claude" node scripts/run-mod-tests.js --all
 
+  # The per-file times every shard packs by: the newest green suite run's
+  # reports, chosen by this run's creation (#4574), read once so every shard
+  # plans from the same file (#6401).
+  timings:
+    name: Timings
+    if: ${{ github.repository == 'lucmoseley/workflow-core' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "^24.12.0"
+      - name: Read the newest green run's timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/suite-timings.js latest "$RUNNER_TEMP/shard-timings.csv" --before-run "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-timings
+          path: ${{ runner.temp }}/shard-timings.csv
+          if-no-files-found: error
+          # read only within its own run
+          retention-days: 1
+
   # One job per shard; the matrix's length is the shard count, read back
   # through `strategy`. Ten (#4575): one run at 12 was no faster beyond 8's
   # own p10-p90 spread, and two overlapping batch runs at 12 would use 30
@@ -272,10 +299,10 @@ jobs:
   # A batch is green only where every shard is.
   vitest:
     name: Vitest (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: timings
     if: ${{ github.repository == 'lucmoseley/workflow-core' }}
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
     # No pass-store row and no read audit: the store goes with the runner
     # unread (#5138, lib/pass-store.js's `isRowlessRun`).
@@ -301,14 +328,12 @@ jobs:
       - name: Write the husky shims
         run: npm run prepare
 
-      # Full history and Shard timings run in the background, beside Install
-      # test tools, and their steps of those names wait for them (#5138).
-      # Each writes its exit code to `$RUNNER_TEMP/<name>.rc` once done, by
-      # `mv`, so a reader never sees it half-written.
-      - name: Start full history and shard timings
+      # Full history runs in the background, beside Install test tools, and
+      # its step of that name waits for it (#5138). It writes its exit code to
+      # `$RUNNER_TEMP/<name>.rc` once done, by `mv`, so a reader never sees it
+      # half-written.
+      - name: Start full history
         if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           start() {
             name=$1
@@ -320,7 +345,6 @@ jobs:
             ) > /dev/null 2>&1 &
           }
           start history git fetch --quiet --no-tags --unshallow origin "$GITHUB_SHA"
-          start timings node scripts/suite-timings.js latest "$RUNNER_TEMP/shard-timings.csv" --before-run "$GITHUB_RUN_ID"
 
       - name: Install test tools
         if: ${{ !cancelled() }}
@@ -342,19 +366,14 @@ jobs:
           cat "$RUNNER_TEMP/history.log"
           exit "$(cat "$RUNNER_TEMP/history.rc" 2> /dev/null || echo 1)"
 
-      # The per-file times this shard packs by: the newest green suite run's
-      # reports, chosen by this run's creation so every shard plans from the
-      # same run (#4574). Uploaded with the report below, where
-      # scheduled-checks.yml's verdict compares the shards'; a hand-run of
-      # this file has no verdict job, so nothing compares them there. Its
-      # wait is Full history's, on the same guess.
+      # Uploaded with the report below, where scheduled-checks.yml's verdict
+      # compares the shards'.
       - name: Shard timings
         if: ${{ !cancelled() }}
-        run: |
-          for _ in $(seq 300); do [ -f "$RUNNER_TEMP/timings.rc" ] && break; sleep 1; done
-          [ -f "$RUNNER_TEMP/timings.rc" ] || echo "the timings had not finished after 300 s"
-          cat "$RUNNER_TEMP/timings.log"
-          exit "$(cat "$RUNNER_TEMP/timings.rc" 2> /dev/null || echo 1)"
+        uses: actions/download-artifact@v4
+        with:
+          name: shard-timings
+          path: ${{ runner.temp }}
 
       # The guard port programme reads the Vitest step's time with load1 and
       # `free -m` beside it (#2733, #2783); the runner records neither otherwise.

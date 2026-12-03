@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { LOW_TOP } from "./close-rivals";
+import { LOW_TOP } from "./close-rivals.js";
 
 type Band = [number, number, number];
 

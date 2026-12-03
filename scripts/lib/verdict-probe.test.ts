@@ -126,16 +126,18 @@ describe("the proof record", () => {
 		},
 	);
 
-	function nodeRunner(exitOnRed: number) {
+	function nodeRunner(exitOnRed: number, tree = root) {
+		fs.mkdirSync(path.join(tree, "tests"), { recursive: true });
+		fs.copyFileSync(path.join(root, CANARY), path.join(tree, CANARY));
 		fs.writeFileSync(
-			path.join(root, "runner.js"),
+			path.join(tree, "runner.js"),
 			`process.exit(require("./decide.js")(process.argv[2]));\n`,
 		);
 		fs.writeFileSync(
-			path.join(root, "decide.js"),
+			path.join(tree, "decide.js"),
 			`module.exports = (f) => { if (!process.env.WFC_VERDICT_PROBE) return 0; console.log(" FAIL  " + f); return ${exitOnRed}; };\n`,
 		);
-		return { root, command: "node runner.js", canary: CANARY, markers };
+		return { root: tree, command: "node runner.js", canary: CANARY, markers };
 	}
 
 	it("reprobes a failed record once a module the runner requires is fixed (#5327)", () => {
@@ -173,6 +175,48 @@ describe("the proof record", () => {
 		expect(ensureProof(at)).toEqual({ state: "fresh" });
 		fs.appendFileSync(path.join(root, "reporter.ts"), "// prints no FAIL\n");
 		expect(proofState(at)).toEqual({ state: "stale" });
+	});
+
+	it("shares a proof between worktrees whose runner bytes match, and refuses it where a runner file differs (#6252)", () => {
+		expect(ensureProof(nodeRunner(1))).toEqual({ state: "fresh" });
+		const second = fs.mkdtempSync(path.join(os.tmpdir(), "verdict-probe-"));
+		try {
+			const there = nodeRunner(1, second);
+			expect(proofState(there)).toEqual({ state: "fresh" });
+			fs.appendFileSync(path.join(second, "decide.js"), "// differs\n");
+			expect(proofState(there)).toEqual({ state: "stale" });
+		} finally {
+			fs.rmSync(second, { recursive: true, force: true });
+		}
+	});
+
+	it("reprobes a passed record once a module the runner loads from outside its checkout changes (#6252)", () => {
+		const outside = path.join(
+			path.dirname(root),
+			`${path.basename(root)}-x.js`,
+		);
+		try {
+			fs.writeFileSync(outside, "// v1\n");
+			fs.writeFileSync(
+				path.join(root, "loads-outside.js"),
+				`require("../${path.basename(outside)}");\n`,
+			);
+			const at = {
+				root,
+				command: "node loads-outside.js",
+				canary: CANARY,
+				markers,
+			};
+			const run = (_line: string, { env }: { env: NodeJS.ProcessEnv }) =>
+				env.WFC_VERDICT_PROBE
+					? { code: 1, out: ` FAIL  ${CANARY}` }
+					: { code: 0, out: "" };
+			expect(ensureProof({ ...at, run })).toEqual({ state: "fresh" });
+			fs.writeFileSync(outside, "// v2\n");
+			expect(proofState(at)).toEqual({ state: "stale" });
+		} finally {
+			fs.rmSync(outside, { force: true });
+		}
 	});
 
 	it("keys a runner the command reaches in the core, where the working copy lacks it (#5327)", () => {

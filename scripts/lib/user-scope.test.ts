@@ -5,8 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { outlivingEnv } from "./session-id.js";
-import { writeSystemdRun } from "./systemd-run-fake";
+import { writeSystemdRun } from "./systemd-run-fake.ts";
 import {
 	endRunScope,
 	hasOwnScopeHitCap,
@@ -112,18 +113,22 @@ describe("the outliving launch", () => {
 		const fake = writeSystemdRun(dir, { answers });
 		const driver = `const { spawnOutliving } = require(${JSON.stringify(path.join(__dirname, "user-scope.js"))});
 spawnOutliving(${JSON.stringify(recorder)}, ["job"], { stdio: "ignore", ...${opts} }).on("exit", () => {});`;
-		const r = spawnSync(process.execPath, ["-e", driver], {
-			encoding: "utf8",
-			env: {
-				...process.env,
-				WFC_SYSTEMD_RUN: fake.bin,
-				CLAUDE_CODE_SESSION_ID: "starter",
-				CLAUDE_JOB_DIR: "/the/job",
-				WFC_REPORT_OWNER: "inherited",
-				CLAUDE_PID: "4242",
-				...extra,
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			["-e", driver],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					WFC_SYSTEMD_RUN: fake.bin,
+					CLAUDE_CODE_SESSION_ID: "starter",
+					CLAUDE_JOB_DIR: "/the/job",
+					WFC_REPORT_OWNER: "inherited",
+					CLAUDE_PID: "4242",
+					...extra,
+				},
 			},
-		});
+		);
 		expect(r.status, r.stderr).toBe(0);
 		return {
 			ran: fs.readFileSync(rec, "utf8").trim(),

@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process.js";
 

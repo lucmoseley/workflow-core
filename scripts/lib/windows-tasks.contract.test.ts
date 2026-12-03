@@ -11,10 +11,10 @@ import {
 	epoch,
 	writeAwayLoadGate,
 	writeMemwatchReading,
-} from "./away-load-fixture";
+} from "./away-load-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcessAsync } from "./run-in-process.js";
-import { writeWindowsTasks } from "./windows-tasks-fake";
+import { writeWindowsTasks } from "./windows-tasks-fake.ts";
 
 const AWAY_LOAD = path.join(__dirname, "..", "away-load.js");
 const WIN = "/mnt/c/Windows/System32";

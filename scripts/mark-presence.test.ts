@@ -4,10 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { API_PROMPT, IDLE_PROMPT, scriptPrompt } from "./lib/loop-prompts.js";
 import { ASK, SCRIPTED_PROMPT } from "./lib/recorder-prompts.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const HOOK = path.join(__dirname, "mark-presence.js");
 

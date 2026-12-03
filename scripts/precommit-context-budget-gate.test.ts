@@ -4,22 +4,25 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Ctx } from "./lib/check";
+import type { Ctx } from "./lib/check.js";
 import {
 	materialisePathspecs,
 	TRACKER_TEXT,
-} from "./lib/context-budget-pathspecs";
-import { registerTempCleanup, stagedRepo } from "./lib/precommit-gate-harness";
+} from "./lib/context-budget-pathspecs.js";
+import {
+	registerTempCleanup,
+	stagedRepo,
+} from "./lib/precommit-gate-harness.js";
 import {
 	dispatchStubbed,
 	patternRow,
 	ROOT,
-} from "./lib/precommit-gate-testkit";
+} from "./lib/precommit-gate-testkit.ts";
 import {
 	CAP_SOURCE,
 	readSourcedClosure,
 	WIRED_SCRIPT_RE,
-} from "./lib/rule-emission";
+} from "./lib/rule-emission.js";
 
 const CHECKER = "scripts/check-context-budget.js";
 const VENDORED_SOURCE = ".agents/skills";

@@ -27,7 +27,7 @@ import {
 	sandbox,
 	statusOf,
 	TIDES_BLOCK,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

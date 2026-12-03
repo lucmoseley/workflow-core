@@ -3,12 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
+import { freshSandbox, issueClaims } from "./lib/arbiter-testkit.ts";
 import { recordCompactions } from "./lib/compaction-set.js";
-import { GH_NOT_FOUND } from "./lib/gh-fake";
-import { type RouteAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { GH_NOT_FOUND } from "./lib/gh-fake.ts";
+import { type RouteAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { charge } from "./lib/hook-block.js";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-held-ticket.js");
 const ME = "sess-me";

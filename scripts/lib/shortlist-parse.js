@@ -2,9 +2,13 @@ const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-decide.js").HeldBy} HeldBy */
+/**
+ * @typedef {import("./frontier-order.js").FrontierRow & {takes: string[],
+ *   labels: string[], parkedAt?: string|null}} ShortlistRow
+ */
 
 /**
- * @param {import("./frontier-order.js").FrontierRow[]} rows
+ * @param {ShortlistRow[]} rows
  * @param {{candidates: {number: number, writeSet: string[]}[],
  *   inFlight: ({candidate: number} & HeldBy)[]}} graph
  */
@@ -33,9 +37,19 @@ function withWriteSets(rows, graph) {
 
 /**
  * @typedef {Omit<import("./refill-frontier.js").Shortlist, "rows"> & {
- *   frontier: import("./frontier-order.js").FrontierRow[],
+ *   frontier: ShortlistRow[],
  *   conflictGraph: Parameters<typeof withWriteSets>[1]}} ShortlistJson
  */
+
+/** @param {unknown} value */
+function isShortlistRow(value) {
+	const row = asObject(value);
+	return (
+		typeof row?.number === "number" &&
+		Array.isArray(row.takes) &&
+		Array.isArray(row.labels)
+	);
+}
 
 /**
  * @param {unknown} value
@@ -46,6 +60,7 @@ function isShortlistJson(value) {
 	const graph = asObject(out?.conflictGraph);
 	return (
 		Array.isArray(out?.frontier) &&
+		out.frontier.every(isShortlistRow) &&
 		Array.isArray(out.pulledIn) &&
 		Array.isArray(out.pulledInUnread) &&
 		Array.isArray(graph?.candidates) &&
@@ -70,7 +85,10 @@ function parseShortlist(stdout) {
 		const graph = asObject(fields.conflictGraph);
 		if (!Array.isArray(graph?.candidates) || !Array.isArray(graph.inFlight))
 			throw new Error("no conflictGraph candidates or inFlight list");
-		if (!isShortlistJson(out)) throw new Error("no frontier list");
+		if (!isShortlistJson(out))
+			throw new Error(
+				"no frontier list, or a row without number, takes or labels",
+			);
 		return {
 			rows: withWriteSets(out.frontier, out.conflictGraph),
 			retroBundles: out.retroBundles,

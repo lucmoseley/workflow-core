@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import {
 	allCommands,
 	simpleCommands,
@@ -150,7 +150,7 @@ describe("tokenise — a brace expansion's cap (#4088)", () => {
 			import { tokenise } from ${JSON.stringify(new URL("./shell-tokens.js", import.meta.url).href)};
 			console.log(JSON.stringify(tokenise(${JSON.stringify(buildBraces(24))}).map((w) => w.pieces)));
 		`;
-		const child = spawnSync(
+		const child = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			// #4088 guess
 			["--max-old-space-size=64", "--input-type=module", "-e", script],

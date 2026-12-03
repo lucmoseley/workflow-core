@@ -17,12 +17,12 @@ import {
 	isCoreFor,
 	readDispatchRows,
 } from "./guard-cores.js";
-import { readGuardErrorsLog } from "./guard-errors-log-testkit";
+import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
 import { readHookPersistChars } from "./rule-emission.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 let dir: string;

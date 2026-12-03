@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { seenFrom } from "./lib/core-path-testkit";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import { readRuleText } from "./lib/rule-text.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const CHECKER = "scripts/check-research-added.js";
 const SCRIPT = path.join(__dirname, "check-research-added.js");

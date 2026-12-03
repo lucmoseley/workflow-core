@@ -22,6 +22,7 @@ const {
 const { CeilingPassed } = require("./lib/git-ceiling.js");
 const {
 	TOUCHED_BY_CEILING_MS,
+	readCommittedPair,
 	readTouchedBy,
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
@@ -30,6 +31,7 @@ const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
+	isStrings,
 	stringMembers,
 	stringRecord,
 } = require("./lib/json-shape.mts");
@@ -652,9 +654,12 @@ const {
 const { walkReach } = require("./lib/guard-reach.js");
 const {
 	DEP_KINDS,
+	ReadFault,
+	digestIn,
 	digestOf,
 	isDep,
-	readOptsIn,
+	isHashCandidate,
+	readOptsOf,
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
@@ -827,9 +832,7 @@ function isRowTable(v) {
 	const isPlain = (/** @type {unknown} */ o) =>
 		typeof o === "object" && o !== null && !Array.isArray(o);
 	const isField = (/** @type {string} */ k, /** @type {unknown} */ f) =>
-		k === IF_KEY
-			? Array.isArray(f) && f.every((c) => typeof c === "string")
-			: typeof f === "string";
+		k === IF_KEY ? isStrings(f) : typeof f === "string";
 	return (
 		isPlain(v) &&
 		Object.values(/** @type {object} */ (v)).every(
@@ -1138,6 +1141,7 @@ const {
 	ANCHORS,
 	IMPLICIT_MANIFEST,
 	buildAnchorsText,
+	implicitRowsChanged,
 	parseRows,
 } = require("./lib/registry-anchors-file.js");
 
@@ -2034,7 +2038,7 @@ function liveFiles(texts, wiring, base = root) {
 	const reached = walkReach(
 		wired,
 		(paths) => paths.map((p) => texts.get(p) ?? null),
-		{ follow: DEP_KINDS, keep: isDep, read: readOptsIn(base) },
+		{ follow: DEP_KINDS, keep: isDep, read: readOptsOf(base) },
 	);
 	return new Set(reached.keys());
 }
@@ -2310,6 +2314,7 @@ function readHeldElsewhere(targets, ours) {
 	const found = {
 		held: new Map(),
 		taken: new Map(),
+		claimedElsewhere: new Map(),
 		mine: null,
 		othersLive: null,
 		heldRead: false,
@@ -2335,6 +2340,7 @@ function readHeldElsewhere(targets, ours) {
  * @typedef {{
  *   held: Map<string, HeldEntry>,
  *   taken: Map<string, HeldEntry>,
+ *   claimedElsewhere: Map<string, string>,
  *   mine: Set<string> | null,
  *   othersLive: boolean | null,
  *   heldRead: boolean,
@@ -2372,6 +2378,25 @@ function parseInjectedLocks(text) {
 }
 
 /**
+ * @param {import("./lib/tree-drift.js").Lock[]} locks
+ * @param {string} self
+ * @param {Set<string>} wanted
+ * @param {(id: string | null) => string} nameFor
+ * @returns {Map<string, string>}
+ */
+function claimsByNeighbours(locks, self, wanted, nameFor) {
+	const { splitSubject } = require("./lib/arbiter-core.js");
+	/** @type {Map<string, string>} */
+	const elsewhere = new Map();
+	for (const l of locks) {
+		if (!l?.alive || l.unreadable || !l.path || l.sessionId === self) continue;
+		const { rel } = splitSubject(l.path);
+		if (wanted.has(rel)) elsewhere.set(rel, nameFor(l.sessionId ?? null));
+	}
+	return elsewhere;
+}
+
+/**
  * @param {HeldRead} found
  * @param {import("./lib/tree-drift.js").Snapshot | null} snap
  * @param {Set<string>} wanted
@@ -2396,6 +2421,7 @@ function sortClaims(found, snap, wanted, ours) {
 	const inHere = locks.filter(
 		(l) => !l || l.unreadable || core.recordTree(l) === here,
 	);
+	found.claimedElsewhere = claimsByNeighbours(locks, self, wanted, nameFor);
 	for (const e of (snap && neighbourDirty(snap, inHere, self)) ?? []) {
 		if (!wanted.has(e.path)) continue;
 		const entry = { holder: nameFor(e.sessionId), dead: e.dead };
@@ -2656,6 +2682,7 @@ function reanchor(request, describedBy, implicitScripts, anchors) {
 		anchors,
 		hashedBy,
 		held,
+		claimedElsewhere: read.claimedElsewhere,
 		unclaimed,
 		next: reviewPaths.length > 0 ? { ...anchors } : {},
 		missing: [],
@@ -2852,6 +2879,7 @@ function readTreeBlobs(sha, paths) {
  *   anchors: Record<string, string>,
  *   hashedBy: Map<string, Set<string>>,
  *   held: Map<string, HeldEntry>,
+ *   claimedElsewhere: Map<string, string>,
  *   unclaimed: Set<string>,
  *   next: Record<string, string>,
  *   missing: string[],
@@ -2974,7 +3002,7 @@ function buildStaleAtHeadRow(s) {
  * @returns {string[]}
  */
 function buildReviewSummary(
-	{ written, skipped, anyHeld, anyGone, unclaimedSeen },
+	{ written, skipped, anyHeld, anyGone, unclaimedSeen, claimedElsewhere },
 	carried,
 ) {
 	const lines = [
@@ -2995,23 +3023,34 @@ function buildReviewSummary(
 				? "A holder marked GONE will never release: commit or revert the file."
 				: "Re-run once the holder releases.",
 		);
-	if (unclaimedSeen.size > 0) lines.push(buildUnclaimedLine(unclaimedSeen));
+	if (unclaimedSeen.size > 0)
+		lines.push(buildUnclaimedLine(unclaimedSeen, claimedElsewhere));
 	return lines;
 }
 
 /**
  * @param {Set<string>} unclaimed
+ * @param {Map<string, string>} claimedElsewhere
  * @returns {string}
  */
-function buildUnclaimedLine(unclaimed) {
+function buildUnclaimedLine(unclaimed, claimedElsewhere) {
 	const { isWatched } = require("./lib/arbiter-core.js");
 	const paths = [...unclaimed].sort(byCodeUnit);
-	const watched = paths.filter(isWatched);
 	const unwatched = paths.filter((p) => !isWatched(p));
+	const neighbours = paths.filter(
+		(p) => isWatched(p) && claimedElsewhere.has(p),
+	);
+	const claimable = paths.filter(
+		(p) => isWatched(p) && !claimedElsewhere.has(p),
+	);
 	const routes = [];
-	if (watched.length > 0)
+	if (claimable.length > 0)
 		routes.push(
-			`claim ${watched.join(", ")} if yours (${buildArbiterCommand`claim <path>`})`,
+			`claim ${claimable.join(", ")} if yours (${buildArbiterCommand`claim <path>`})`,
+		);
+	for (const p of neighbours)
+		routes.push(
+			`${p} is claimed by live session ${claimedElsewhere.get(p)}, so \`claim\` cannot take it: if the dirty bytes here are yours, re-run with --own ${p}`,
 		);
 	if (unwatched.length > 0)
 		routes.push(
@@ -3338,6 +3377,16 @@ function readAnchorsAt(ctx, ceiling, rev) {
 			`${rev}:${ANCHORS}`,
 		]),
 	);
+	return parseAnchorsAt(ctx, rev, text);
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {string} rev
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
+function parseAnchorsAt(ctx, rev, text) {
 	const wayOut = `restore it, re-anchor with  ${reviewCommand()}  and commit ${ANCHORS}.`;
 	return (
 		parseRows(text) ??
@@ -3378,33 +3427,130 @@ function brokenOnFault(ctx, what, read) {
 	try {
 		return read();
 	} catch (e) {
-		if (e instanceof CeilingPassed) return ctx.broken(e.message);
+		const cause = e instanceof ReadFault ? e.cause : e;
+		if (cause instanceof CeilingPassed) return ctx.broken(cause.message);
+		const why = caught(cause).message.split("\n")[0];
 		return ctx.broken(
-			`git cannot ${what}: ${caught(e).message.split("\n")[0]}`,
+			e instanceof ReadFault
+				? `${e.message}: ${why}`
+				: `git cannot ${what}: ${why}`,
 		);
 	}
 }
 
 /**
+ * @param {Ctx} ctx
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @param {string} rev
+ * @param {Map<string, string>} touched
+ * @returns {Set<string>}
+ */
+function readRowsChangedBy(ctx, ceiling, rev, touched) {
+	const status = touched.get(IMPLICIT_MANIFEST);
+	if (status === undefined) return new Set();
+	/** @param {string} at */
+	const textAt = (at) =>
+		String(
+			gitUnder(ctx, ceiling, `read ${IMPLICIT_MANIFEST} at ${at}`, [
+				"show",
+				`${at}:${IMPLICIT_MANIFEST}`,
+			]),
+		);
+	return implicitRowsChanged(
+		status === "A" ? null : textAt(`${rev}^`),
+		status === "D" ? null : textAt(rev),
+	);
+}
+
+/**
+ * @typedef {object} Sides
+ * @property {(rels: string[]) => void} warm
+ * @property {(g: string) => import("./lib/guard-digest.js").Digest} at
+ * @property {(g: string, anchor: string | undefined) => boolean} wasFresh
+ */
+
+/**
+ * #6326
  * @param {Map<string, string>} touched
  * @param {Record<string, string>} anchors
+ * @param {Set<string>} rowsChanged
+ * @param {() => Sides} sidesOf
  */
-function expiredBy(touched, anchors) {
+function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 	/** @type {{ guard: string, via: string[] }[]} */
 	const expired = [];
 	/** @type {string[]} */
 	const gone = [];
+	/** @param {Set<string>} hashed @param {string} g */
+	const reachedBy = (hashed, g) =>
+		[...hashed].filter((p) =>
+			p === IMPLICIT_MANIFEST ? rowsChanged.has(g) : touched.has(p),
+		);
+	if (
+		rowsChanged.size === 0 &&
+		![...touched.keys()].some((p) => isHashCandidate(anchors, p))
+	)
+		return { expired, gone };
+	/** @type {Map<string, Set<string>>} */
+	const onDisk = new Map();
 	for (const g of Object.keys(anchors).sort()) {
-		if (touched.get(g) === "D") {
-			gone.push(g);
-			continue;
-		}
-		const { digest: d, hashed } = digestOf(root, g);
-		const via = [...hashed].filter((p) => touched.has(p));
-		if (d !== null && d !== anchors[g] && via.length > 0)
+		if (touched.get(g) === "D") gone.push(g);
+		else onDisk.set(g, digestOf(root, g).hashed);
+	}
+	const { warm, at, wasFresh } = sidesOf();
+	warm([...new Set([...onDisk.values()].flatMap((h) => [...h]))]);
+	for (const g of onDisk.keys()) {
+		const { digest: d, hashed } = at(g);
+		const via = reachedBy(hashed, g);
+		if (
+			d !== null &&
+			d !== anchors[g] &&
+			via.length > 0 &&
+			wasFresh(g, anchors[g])
+		)
 			expired.push({ guard: g, via: via.filter((p) => p !== g) });
 	}
 	return { expired, gone };
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @param {string} rev
+ * @returns {() => Sides}
+ */
+function buildSidesReader(ctx, ceiling, rev) {
+	/**
+	 * @param {import("./lib/guard-digest.js").TreeView} view
+	 * @param {string} at
+	 * @param {string} g
+	 */
+	const digestAt = (view, at, g) =>
+		brokenOnFault(ctx, `read ${g} at ${at}`, () => digestIn(view, g));
+	return () => {
+		const {
+			at: now,
+			parent: before,
+			warm,
+		} = brokenOnFault(ctx, `read ${rev} and its parent`, () =>
+			readCommittedPair(root, rev, ceiling),
+		);
+		const anchored = brokenOnFault(ctx, `read ${ANCHORS} at ${rev}^`, () =>
+			before.read(ANCHORS),
+		);
+		const anchorsBefore =
+			anchored === null
+				? {}
+				: parseAnchorsAt(ctx, `${rev}^`, anchored.toString("utf8"));
+		return {
+			warm: (rels) =>
+				brokenOnFault(ctx, `read ${rev} and its parent`, () => warm(rels)),
+			at: (g) => digestAt(now, rev, g),
+			wasFresh: (g, anchor) =>
+				anchorsBefore[g] !== anchor ||
+				digestAt(before, `${rev}^`, g).digest === anchorsBefore[g],
+		};
+	};
 }
 
 /**
@@ -3481,7 +3627,12 @@ function runTouched(ctx) {
 	const touched = brokenOnFault(ctx, `list what ${rev} changed`, () =>
 		readTouchedBy(root, rev, ceiling),
 	);
-	const found = expiredBy(touched, anchors);
+	const found = expiredBy(
+		touched,
+		anchors,
+		readRowsChangedBy(ctx, ceiling, rev, touched),
+		buildSidesReader(ctx, ceiling, rev),
+	);
 	if (found.expired.length === 0 && found.gone.length === 0)
 		return {
 			okLine: `${rev} left every anchored guard's registry prose as anchored.`,

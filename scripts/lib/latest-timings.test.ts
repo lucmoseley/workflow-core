@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { latestTimings } from "./latest-timings.js";
 
 let repo: string;
@@ -29,7 +29,7 @@ const CHECK_MS = 6 * HOUR;
 const RETRY_MS = HOUR / 2;
 const STALE_MS = 24 * HOUR;
 const row = (seconds: number) => [
-	{ file: "a.test.ts", seconds, tests: 1, status: "passed" },
+	{ file: "a.test.ts", seconds, tests: 1, status: "passed", notRun: [] },
 ];
 
 const github = (run: number, rows = row(2)) => {
@@ -52,7 +52,7 @@ describe("latestTimings", () => {
 			failed: null,
 		});
 		expect(fs.readFileSync(path.join(cache, "7.csv"), "utf8")).toBe(
-			"# run: 7\n# sha: sha7\nfile,seconds,tests,status\na.test.ts,2.00,1,passed\n",
+			"# run: 7\n# sha: sha7\nfile,seconds,tests,status,notRun\na.test.ts,2.00,1,passed,\n",
 		);
 	});
 

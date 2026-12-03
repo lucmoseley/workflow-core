@@ -3,26 +3,28 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { runEventCores } from "./lib/guard-core-testkit";
+import { runEventCores } from "./lib/guard-core-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { queueLanderFiles } from "./lib/lander-files.js";
 import {
 	commit,
 	git,
+	installStubTracker,
 	landerSandbox,
 	levelled,
 	levelStub,
 	remote,
-	stubTracker,
 	tmp,
 	work,
-} from "./lib/lander-testkit";
-import { buildBashPayload } from "./lib/pretool-guard-testkit";
+} from "./lib/lander-testkit.ts";
+import { buildBashPayload } from "./lib/pretool-guard-testkit.ts";
 import { runQueueLander } from "./lib/queue-lander.js";
 import { buildLanderDeps } from "./lib/queue-lander-deps.js";
 import { queueLogFile } from "./lib/queue-log.js";
 import { readRuleText } from "./lib/rule-text.js";
-import { admitted, peakHeld } from "./lib/suite-slot-fake";
+import { admitted, peakHeld } from "./lib/suite-slot-fake.ts";
+
+const stubTracker = installStubTracker();
 
 landerSandbox();
 

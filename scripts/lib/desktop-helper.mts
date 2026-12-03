@@ -1,6 +1,11 @@
 import path from "node:path";
 import { caught } from "./caught.js";
-import type { Executor } from "./desktop-executor.mts";
+import {
+	callExecutor,
+	type ExecReply,
+	type Executor,
+	type Window,
+} from "./desktop-executor.mts";
 import {
 	createStateStore,
 	dHash,
@@ -13,10 +18,9 @@ import {
 	type ScreenState,
 	STATE_CAPS,
 	TREE_CAPS,
-	type TreeElement,
 	treeKey,
-	type WindowFacts,
 } from "./desktop-rules.mts";
+import { CHROME_EXE } from "./windows-host.js";
 
 const DIRECT_VERBS = ["apps", "launch", "wait", "focus"];
 export const CHILD_VERBS = new Set([
@@ -39,47 +43,30 @@ const WAIT_POLL_MS = 250;
 const TYPE_CEILING = 2000;
 // guess: half size still reads every control's label, at a quarter of the bytes, #6308
 const SCREENSHOT_SCALE = 0.5;
-const CHROME_EXE = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const FOUNDER_ACTIVE_WHY = `the founder's own input is under ${MIN_IDLE_MS / 1000} s old; wait, then try once more`;
 
-export interface Window {
-	hwnd: number;
-	pid?: number;
-	process: string;
-	className: string;
-	aumid: string;
-}
 type Args = Record<string, unknown>;
 type Result = { ok: boolean; verb: string } & Record<string, unknown>;
-export type Element = TreeElement & {
-	path: string;
-	rect?: unknown;
-	className?: string;
-};
-export type ExecReply = WindowFacts & {
-	awareness?: string;
-	windows?: Window[];
-	appIds?: string[];
-	elements?: Element[];
-	truncated?: boolean;
-	gray?: number[];
-	width?: number;
-	height?: number;
-	savedWidth?: number;
-	savedHeight?: number;
-	focused?: boolean;
-	why?: string;
-	done?: number;
-	stopped?: string | null;
-	restored?: boolean;
-	tick?: number | null;
-	centre?: number[] | null;
-	offscreen?: boolean;
-};
 interface OpenedWindow {
 	hwnd: number;
 	process: string;
 }
+export interface DesktopSummary {
+	windowsLeftOpen: OpenedWindow[];
+	screenshot: string | null;
+	repeatStopped: boolean;
+	refusedHelper: boolean;
+	notes: string[];
+	stepsDone: number;
+}
+export const emptySummary = (): DesktopSummary => ({
+	windowsLeftOpen: [],
+	screenshot: null,
+	repeatStopped: false,
+	refusedHelper: false,
+	notes: [],
+	stepsDone: 0,
+});
 interface Launch {
 	before: Set<number>;
 	match: (w: Window) => boolean;
@@ -87,6 +74,31 @@ interface Launch {
 }
 
 const isText = (v: unknown) => typeof v === "string" && v !== "";
+
+const founderActive = (verb: string, extra: Args = {}): Result => ({
+	ok: false,
+	verb,
+	refused: "founder_active",
+	...extra,
+	why: FOUNDER_ACTIVE_WHY,
+});
+
+export async function pollUntil<T>(
+	read: () => Promise<T | null>,
+	limitMs: number,
+	{
+		sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+		now = Date.now,
+	}: { sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+): Promise<T | null> {
+	const deadline = now() + limitMs;
+	let hit = await read();
+	while (hit === null && now() < deadline) {
+		await sleep(WAIT_POLL_MS);
+		hit = await read();
+	}
+	return hit;
+}
 
 export function createHelper({
 	executor,
@@ -107,23 +119,26 @@ export function createHelper({
 	const opened = new Map<number, OpenedWindow>();
 	const launches: Launch[] = [];
 	let lastScreenshot: string | null = null;
+	let lastWindow: number | null = null;
+	const notes: string[] = [];
 	let shots = 0;
 	let refusedHelper = false;
+	let stepsDone = 0;
 	let ownTick: number | null = null;
 	let started: Promise<string | null> | null = null;
 
-	async function call(request: Record<string, unknown>): Promise<ExecReply> {
-		const reply = await executor.call(request);
-		if (!reply.ok) throw new Error(reply.error);
-		return reply as ExecReply;
-	}
+	const call = (request: Record<string, unknown>) =>
+		callExecutor(executor, request);
+	const note = (line: string) => {
+		if (!notes.includes(line)) notes.push(line);
+	};
 
 	function start() {
 		started ??= call({ op: "dpi", set: true }).then(
 			(r) =>
 				r.awareness === "per-monitor-v2"
 					? null
-					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused, since a click could land off its control`,
+					: `the DPI awareness read back as ${r.awareness}, not per-monitor-v2; every verb is refused`,
 			(e: unknown) =>
 				`the DPI awareness could not be set (${caught(e).message})`,
 		);
@@ -205,13 +220,7 @@ export function createHelper({
 		if (r.stopped === null)
 			return { ok: true, verb, done, focusRestored: r.restored };
 		if (r.stopped === "idle" || r.stopped === "founder_input")
-			return {
-				ok: false,
-				verb,
-				refused: "founder_active",
-				done,
-				why: FOUNDER_ACTIVE_WHY,
-			};
+			return founderActive(verb, { done });
 		return {
 			ok: false,
 			verb,
@@ -260,12 +269,11 @@ export function createHelper({
 				: { appId: String(appId) };
 			const launch = launches.at(-1);
 			const before = launch?.before ?? null;
-			const deadline = now() + limit;
-			let hit = matchWindow(await readWindows(), want, before);
-			while (!hit && now() < deadline) {
-				await sleep(WAIT_POLL_MS);
-				hit = matchWindow(await readWindows(), want, before);
-			}
+			const hit = await pollUntil(
+				async () => matchWindow(await readWindows(), want, before),
+				limit,
+				{ sleep, now },
+			);
 			if (!hit)
 				return {
 					ok: false,
@@ -302,7 +310,7 @@ export function createHelper({
 			await noteLaunch((w) => w.process.toLowerCase() === "chrome.exe");
 			await call({
 				op: "chrome",
-				exe: CHROME_EXE,
+				exe: toWin(CHROME_EXE),
 				profile: browserProfile,
 				...(url === undefined ? {} : { url }),
 			});
@@ -324,13 +332,7 @@ export function createHelper({
 			});
 			noteTick(r);
 			if (r.focused) return { ok: true, verb: "focus", hwnd: win.hwnd };
-			if (r.why === "idle")
-				return {
-					ok: false,
-					verb: "focus",
-					refused: "founder_active",
-					why: FOUNDER_ACTIVE_WHY,
-				};
+			if (r.why === "idle") return founderActive("focus");
 			return {
 				ok: false,
 				verb: "focus",
@@ -452,7 +454,9 @@ export function createHelper({
 		async (args: Args): Promise<Result> => {
 			const win = await readWindow(args.hwnd);
 			if (!win) return { ok: false, verb, failed: "no such window" };
-			return fn(args, win);
+			const result = await fn(args, win);
+			if (result.ok) lastWindow = win.hwnd;
+			return result;
 		};
 	const allVerbs: Record<string, (args: Args) => Promise<Result>> = {
 		...verbs,
@@ -480,32 +484,73 @@ export function createHelper({
 	}
 
 	async function readShown(): Promise<Window[] | null> {
-		return readWindows().then(
-			(ws) => ws,
-			() => null,
-		);
+		try {
+			return await readWindows();
+		} catch (e) {
+			note(
+				`the window list could not be read (${caught(e).message}), so windowsLeftOpen may miss a window the child opened or list one already closed.`,
+			);
+			return null;
+		}
 	}
 
-	async function leftOpen(): Promise<OpenedWindow[]> {
+	async function claimPending() {
+		if (launches.every((l) => l.claimed !== null)) return;
 		const shown = await readShown();
+		if (shown) claimFirstSightings(shown);
+	}
+
+	function listLeftOpen(shown: Window[] | null): OpenedWindow[] {
 		if (!shown) return [...opened.values()];
 		claimFirstSightings(shown);
 		const here = new Set(shown.map((w) => w.hwnd));
 		return [...opened.values()].filter((w) => here.has(w.hwnd));
 	}
 
+	async function captureEndState(
+		shown: Window[] | null,
+	): Promise<string | null> {
+		if (!runDir || lastWindow === null) return lastScreenshot;
+		const hwnd = lastWindow;
+		if (shown && !shown.some((w) => w.hwnd === hwnd)) {
+			note(
+				`the window the child last acted on (${hwnd}) has closed, so the screenshot is the child's last, not the end state.`,
+			);
+			return lastScreenshot;
+		}
+		const file = path.join(runDir, "final.png");
+		try {
+			await call({
+				op: "capture",
+				hwnd,
+				scale: SCREENSHOT_SCALE,
+				file: toWin(file),
+			});
+			return file;
+		} catch (e) {
+			note(
+				`the end-state screenshot failed (${caught(e).message}), so the screenshot is the child's last.`,
+			);
+			return lastScreenshot;
+		}
+	}
+
 	return {
 		async run(verb: string, args: Args): Promise<Result> {
 			const fn = allVerbs[verb];
 			if (!fn) return { ok: false, verb, failed: `no verb ${verb}` };
+			const { done, ...rest } = args;
+			const step = parseStep(done);
+			if (step === null)
+				return { ok: false, verb, failed: "--done is a step number from 1" };
 			const broken = await start();
 			if (broken) return { ok: false, verb, refused: "dpi", why: broken };
-			if (launches.some((l) => l.claimed === null)) {
-				const shown = await readShown();
-				if (shown) claimFirstSightings(shown);
-			}
+			await claimPending();
 			try {
-				return await fn(args);
+				const result = await fn(rest);
+				if (result.ok && !store.stopped && !refusedHelper)
+					stepsDone = Math.max(stepsDone, step);
+				return result;
 			} catch (e) {
 				return {
 					ok: false,
@@ -515,16 +560,26 @@ export function createHelper({
 			}
 		},
 
-		async summary() {
+		async summary(): Promise<DesktopSummary> {
+			const shown = await readShown();
 			return {
-				windowsLeftOpen: await leftOpen(),
-				screenshot: lastScreenshot,
+				windowsLeftOpen: listLeftOpen(shown),
+				screenshot: await captureEndState(shown),
 				repeatStopped: store.stopped,
 				refusedHelper,
+				notes: [...notes],
+				stepsDone,
 			};
 		},
 	};
 }
+
+const parseStep = (done: unknown): number | null => {
+	if (done === undefined) return 0;
+	return typeof done === "number" && Number.isSafeInteger(done) && done > 0
+		? done
+		: null;
+};
 
 const isPlainId = (id: string) =>
 	![...id].some((c) => c === '"' || (c.codePointAt(0) ?? 0) < 0x20);

@@ -18,6 +18,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
  * @typedef {{ parsed: Parsed, ctx: TrackerContext, jobDirSeen: boolean,
  *  cmd: Command }} Call
  * @typedef {(words: string[], call: Call) => boolean} Predicate
+ * @typedef {[string[], Predicate | null, string[]]} TriggerRow
  */
 
 const PRELUDE_LATCH = "tracker-rules-prelude";
@@ -144,7 +145,27 @@ const labelsUrgent = (words, { parsed }) =>
 const labelsWaiting = (words, { parsed }) =>
 	labelEdits(words, parsed.spans).some((l) => l.startsWith("waiting:"));
 
-/** @type {[string[], Predicate | null, string[]][]} */
+const JOB_DIR_WRITES = [
+	["issue", "comment"],
+	["issue", "create"],
+	["api"],
+	["issue", "edit"],
+	["issue", "close"],
+];
+
+const LABEL_WRITES = [
+	["issue", "edit"],
+	["pr", "edit"],
+];
+
+/** @type {[Predicate, string][]} */
+const LABEL_RULES = [
+	[editsLabels, "triage-role-labels"],
+	[labelsUrgent, "urgent-label"],
+	[labelsWaiting, "waiting-external-vocabulary"],
+];
+
+/** @type {TriggerRow[]} */
 const TRIGGERS = [
 	[
 		["issue", "create"],
@@ -167,21 +188,20 @@ const TRIGGERS = [
 	[["issue", "comment"], null, ["citation-number-first"]],
 	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
-	[["issue", "comment"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "create"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["api"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "edit"], jobDirPath, ["gh-job-dir-unreadable"]],
-	[["issue", "close"], jobDirPath, ["gh-job-dir-unreadable"]],
+	...JOB_DIR_WRITES.map(
+		/** @returns {TriggerRow} */
+		(subcmd) => [subcmd, jobDirPath, ["job-dir-path-unresolved"]],
+	),
 	[["pr", "checks"], null, ["gh-cli-limits"]],
 	[[], readsCheckRuns, ["gh-cli-limits"]],
 	[["run", "list"], namesCommit, ["gh-cli-limits"]],
 	[["issue", "view"], readsComments, ["gh-cli-limits"]],
-	[["issue", "edit"], editsLabels, ["triage-role-labels"]],
-	[["issue", "edit"], labelsUrgent, ["urgent-label"]],
-	[["issue", "edit"], labelsWaiting, ["waiting-external-vocabulary"]],
-	[["pr", "edit"], editsLabels, ["triage-role-labels"]],
-	[["pr", "edit"], labelsUrgent, ["urgent-label"]],
-	[["pr", "edit"], labelsWaiting, ["waiting-external-vocabulary"]],
+	...LABEL_WRITES.flatMap((subcmd) =>
+		LABEL_RULES.map(
+			/** @returns {TriggerRow} */
+			([pred, id]) => [subcmd, pred, [id]],
+		),
+	),
 ];
 
 const API_BODY_FLAGS = "-F --field --input";
@@ -290,7 +310,7 @@ function decide(command, ctx) {
 		: { prelude: ctx.corePaths(PRELUDE), latchAfter: PRELUDE_LATCH };
 	const decision = {
 		injectRules: [
-			"gh-job-dir-unreadable",
+			"job-dir-path-unresolved",
 			"issue-body-success-signal",
 			"gh-cli-limits",
 			"urgent-label",

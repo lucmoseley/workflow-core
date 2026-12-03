@@ -97,13 +97,18 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 
 	const stepsBefore = readStepsOwed(root);
 	const walkLines = /** @type {string[]} */ ([]);
-	const result = upgrade({
+	const walked = upgradeOrReset("the walk", {
 		root,
 		pluginRoot,
 		out: (l) => walkLines.push(l),
 		measureCore,
 		labels,
 	});
+	if (walked.threw !== null) {
+		say(walked.threw);
+		return { action: "broken", lines };
+	}
+	const { result } = walked;
 
 	if (result.status === 2) {
 		say(`migration walk: ${result.reason}`);
@@ -162,13 +167,48 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 }
 
 /**
+ * @param {string} subject
+ * @param {Parameters<typeof upgrade>[0]} at
+ * @returns {{result: ReturnType<typeof upgrade>, threw: null}|
+ *   {result: null, threw: string}}
+ */
+function upgradeOrReset(subject, at) {
+	try {
+		return { result: upgrade(at), threw: null };
+	} catch (err) {
+		const threw = `migration walk: ${subject} threw — ${reasonOf(err)}.`;
+		return { result: null, threw: resetAfter(at.root, threw) };
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {string} failed
+ * @returns {string}
+ */
+function resetAfter(root, failed) {
+	const fault = resetFault(root);
+	return fault === null
+		? `${failed} Its output was reset; the next session's exit walks again.`
+		: `${failed} Resetting its output failed — ${fault}; ${CLEAR_BY_HAND}`;
+}
+
+/** @param {string} root @returns {string|null} */
+function resetFault(root) {
+	try {
+		resetToClean(root);
+		return null;
+	} catch (err) {
+		return reasonOf(err);
+	}
+}
+
+/**
  * @param {{root: string, written: string[], message: string}} at
  * @returns {string|null}
  */
 function anchorAndCommit({ root, written, message }) {
-	const left =
-		"Nothing committed; the walk's output is left in the tree for inspection, " +
-		"and the next session's exit will not retry until it is cleared by hand.";
+	const left = `Nothing committed; the walk's output is left in the tree for inspection, and ${CLEAR_BY_HAND}`;
 	try {
 		git(["add", "--", ...written], root);
 	} catch (err) {
@@ -225,8 +265,11 @@ function anchorWalkOutput(root, written) {
  */
 function replayFailure({ root, pluginRoot, measureCore, labels }) {
 	const lastVerified = readWalkedTo(root);
-	resetToClean(root);
-	const replay = upgrade({
+	const through = lastVerified ?? "the start";
+	const fault = resetFault(root);
+	if (fault !== null)
+		return `migration walk: resetting the walk's output before the half-way replay through ${through} failed — ${fault}; ${CLEAR_BY_HAND}`;
+	const replayed = upgradeOrReset(`the half-way replay through ${through}`, {
 		root,
 		pluginRoot,
 		ceiling: lastVerified,
@@ -234,11 +277,13 @@ function replayFailure({ root, pluginRoot, measureCore, labels }) {
 		measureCore,
 		labels,
 	});
+	if (replayed.threw !== null) return replayed.threw;
+	const replay = replayed.result;
 	if (replay.status === 0) return null;
-	return (
-		`migration walk: the half-way replay through ${lastVerified ?? "the start"} ` +
-		`did not reproduce cleanly (${replay.reason ?? replay.status}) — ` +
-		"leaving the tree as the replay left it for inspection."
+	return resetAfter(
+		root,
+		`migration walk: the half-way replay through ${through} ` +
+			`did not reproduce cleanly (${replay.reason ?? replay.status}).`,
 	);
 }
 
@@ -272,6 +317,9 @@ function buildCommitMessage(walkedTo, owedNow, owedBefore) {
 			: [];
 	return [summary, ...body].join("\n");
 }
+
+const CLEAR_BY_HAND =
+	"the next session's exit will not retry until the tree is cleared by hand.";
 
 const REFUSAL_CAUSE = {
 	commit:

@@ -5,13 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { PROFILES } from "./lib/fault-profiles.js";
 import {
 	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import {
 	hookEnv,
 	linkedCommit,
@@ -25,16 +25,16 @@ import {
 	runPostCommit,
 	STEPS,
 	stubProgram,
-} from "./lib/post-commit-testkit";
+} from "./lib/post-commit-testkit.ts";
 import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
-import { commitOverSequencer } from "./lib/precommit-gate-testkit";
+import { commitOverSequencer } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import {
 	CHECKERS_ENV,
 	lines,
 	run,
 	SCRIPT,
-} from "./lib/report-new-shared-faults-testkit";
+} from "./lib/report-new-shared-faults-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { NOTICES } from "./lib/shared-fault-notices.js";
 

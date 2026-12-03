@@ -19,8 +19,8 @@ import {
 	transcriptMatches,
 	transcriptMentions,
 } from "./guard-fires.js";
-import { buildDenyRecord } from "./guard-fires-testkit";
-import { present } from "./present-testkit";
+import { buildDenyRecord } from "./guard-fires-testkit.ts";
+import { present } from "./present-testkit.ts";
 
 const recordFires = (record: unknown, subjects: Subject[]) =>
 	transcriptFires(JSON.stringify(record), subjects, "main");

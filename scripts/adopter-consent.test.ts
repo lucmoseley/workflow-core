@@ -14,7 +14,7 @@ import {
 	committedRepoTemplate,
 	cutWorktree,
 	defineTemplate,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 
 const repos = defineTemplate(committedRepoTemplate);
 

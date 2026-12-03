@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { ignoreFailure } = require("./lib/caught.js");
+const { prefixedFailOpenLogger } = require("./lib/fail-open-logger.js");
 const hookBlock = require("./lib/hook-block");
 const { readMessageText } = require("./lib/hook-message");
 const {
@@ -160,18 +160,7 @@ function compactionParagraph(count) {
 	return `${buildCompactionSentence(count)} The standing-context figure restarted from the compaction's summary, so it understates what this session has carried.`;
 }
 
-/**
- * @param {string} what
- * @param {unknown} err
- */
-function logFailOpen(what, err) {
-	ignoreFailure(() =>
-		require("./lib/arbiter-core").logError(
-			`guard-session-ceiling ${what}`,
-			err,
-		),
-	);
-}
+const logFailOpen = prefixedFailOpenLogger("guard-session-ceiling");
 
 /**
  * @param {string} sid

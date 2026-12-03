@@ -14,9 +14,9 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { inProcess, spawned } from "./lib/check-in-process-testkit";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture";
-import { copyRequireClosure } from "./lib/require-closure-testkit";
+import { inProcess, spawned } from "./lib/check-in-process-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-jsdoc-any.mts");
 
@@ -278,6 +278,7 @@ describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs 
 		expect(r.out).toContain(
 			"goes from 1 to 2 JSDoc `any`, adding scripts/held.js:6 `@returns {*}`.",
 		);
+		expect(r.out).toContain("Write `unknown` and narrow it before use");
 	});
 
 	it("passes a batch merge whose member adds none to a file already holding one", async () => {

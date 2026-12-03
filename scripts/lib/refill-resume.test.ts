@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FAKE_COPY } from "./bg-resume-fake";
+import { FAKE_COPY } from "./bg-resume-fake.ts";
 import { buildCarriedNote } from "./carry-job-files.js";
 import { MODEL } from "./refill-decide.js";
 import { resumeSteps } from "./refill-resume.js";
@@ -16,7 +16,7 @@ import {
 	type Picks,
 	SAVED_FLAGS,
 	SESSION,
-} from "./resume-io-fake";
+} from "./resume-io-fake.ts";
 
 type JobLaunch = import("./refill-blocks.js").JobLaunch;
 

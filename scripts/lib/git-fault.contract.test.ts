@@ -8,8 +8,8 @@ import {
 	type GitFaultMatch,
 	resolveRealGit,
 	writeFaultyGit,
-} from "./git-fault-fake";
-import { initGitRepo, mkScratchDir } from "./git-fixture";
+} from "./git-fault-fake.ts";
+import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 
 let repo: string;
 const dirs: string[] = [];

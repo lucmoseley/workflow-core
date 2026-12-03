@@ -4,7 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { asidePid, writeFileAtomic } from "./atomic-write.js";
+import {
+	asidePid,
+	createFileExclusive,
+	sweepDeadAsides,
+	writeFileAtomic,
+} from "./atomic-write.js";
 
 let dir: string;
 let file: string;
@@ -67,6 +72,82 @@ describe("writeFileAtomic", () => {
 		}
 		expect(fs.readFileSync(nested, "utf8")).toBe("s");
 		expect(fs.statSync(nested).mode & 0o777).toBe(0o640);
+	});
+});
+
+describe("createFileExclusive", () => {
+	it("creates the file whole and leaves no aside", () => {
+		const fresh = path.join(dir, "fresh.json");
+		createFileExclusive(fresh, "whole\n");
+		expect(fs.readFileSync(fresh, "utf8")).toBe("whole\n");
+		expect(fs.readdirSync(dir).sort()).toEqual(["fresh.json", "record.json"]);
+	});
+
+	it("throws EEXIST over an existing file, leaving it and no aside", () => {
+		expect(() => createFileExclusive(file, "new\n")).toThrow(
+			expect.objectContaining({ code: "EEXIST" }),
+		);
+		expect(fs.readFileSync(file, "utf8")).toBe("old\n");
+		expect(fs.readdirSync(dir)).toEqual(["record.json"]);
+	});
+});
+
+describe("sweepDeadAsides", () => {
+	it("removes a dead writer's aside file, keeping a live writer's, a directory and the target", () => {
+		const dead = `${file}.99999999.0a1b2c3d.tmp`;
+		const live = `${file}.${process.pid}.0a1b2c3d.tmp`;
+		const deadDir = `${file}.99999998.0a1b2c3d.tmp`;
+		fs.writeFileSync(dead, "x");
+		fs.writeFileSync(live, "x");
+		fs.mkdirSync(deadDir);
+		expect(sweepDeadAsides(dir, (pid) => pid === process.pid)).toEqual({
+			kind: "swept",
+			stuck: [],
+		});
+		expect(fs.readdirSync(dir).sort()).toEqual(
+			[path.basename(deadDir), path.basename(live), "record.json"].sort(),
+		);
+	});
+});
+
+describe("sweepDeadAsides' unremovable asides", () => {
+	it.skipIf(process.getuid?.() === 0)(
+		"returns a dead aside it cannot remove",
+		() => {
+			const dead = `${file}.99999999.0a1b2c3d.tmp`;
+			fs.writeFileSync(dead, "x");
+			fs.chmodSync(dir, 0o555);
+			try {
+				expect(sweepDeadAsides(dir, () => false)).toEqual({
+					kind: "swept",
+					stuck: [dead],
+				});
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
+	it.skipIf(process.getuid?.() === 0)(
+		"names a directory it cannot read",
+		() => {
+			fs.chmodSync(dir, 0o333);
+			try {
+				expect(sweepDeadAsides(dir, () => false)).toEqual({
+					kind: "unreadable",
+					dir,
+				});
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
+	it("reads a missing directory as swept, with nothing stuck", () => {
+		expect(sweepDeadAsides(path.join(dir, "absent"), () => false)).toEqual({
+			kind: "swept",
+			stuck: [],
+		});
 	});
 });
 

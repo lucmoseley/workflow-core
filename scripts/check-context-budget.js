@@ -73,7 +73,7 @@ const {
 } = require("./lib/rendered-injection.js");
 const { loadTextModule } = require("./lib/load-text-module.js");
 const { reviewSuffix } = require("./lib/review-suffix.js");
-const { standardsBase, standardsShown } = require("./lib/review-standards.js");
+const { BASE_REL } = require("./lib/review-standards.js");
 const { readConfig, resolveKey } = require("./lib/workflow-core-config.js");
 const { ghJson } = require("./lib/gh.js");
 const {
@@ -490,10 +490,8 @@ const STANDARDS_STATES = /** @type {const} */ ([
 	"neither",
 	"both",
 ]);
-const { coreRoot, CORE_DIRS } = require("./lib/script-path.js");
+const { CORE_DIRS } = require("./lib/script-path.js");
 
-const CORE_DIR = coreRoot();
-const STANDARDS_SHOWN = standardsShown(standardsBase(CORE_DIR), CORE_DIR);
 const GLOSSARY_SHOWN = "GLOSSARY.md";
 
 /** @param {string[]} xs */
@@ -531,7 +529,7 @@ function injectorParts(t, fragment) {
 			STANDARDS_STATES.map((standardsState) =>
 				t.codeReviewParts({
 					standardsState,
-					standardsBase: STANDARDS_SHOWN,
+					standardsBase: BASE_REL,
 					glossary: GLOSSARY_SHOWN,
 					reviewType: MEASURED_REVIEW_TYPE,
 					sidSuffix: reviewSuffix(PROBE_SESSION_ID),
@@ -1223,7 +1221,7 @@ const GH_TIMEOUT_MS = 15_000;
  * @returns {Map<number, string> | { error: string }}
  */
 function readTicketStates(tickets) {
-	const [owner, name] = String(resolveKey("tracker") ?? "").split("/");
+	const [owner, name] = (resolveKey("tracker") ?? "").split("/");
 	const fields = tickets
 		.map((n) => `i${n}: issue(number: ${n}) { state }`)
 		.join(" ");

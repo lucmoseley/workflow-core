@@ -7,13 +7,13 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { MAX_BLOCKS } from "./lib/hook-block.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
-import { runInProcess, runInProcessAsync } from "./lib/run-in-process";
+import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { copyLibs, readProgramLibs } from "./lib-closure-fixture";
+import { copyLibs, readProgramLibs } from "./lib-closure-fixture.ts";
 
 const GUARD = path.join(__dirname, "guard-jev-advisory.js");
 const REPORTER = path.join(__dirname, "check-jev-flags.js");

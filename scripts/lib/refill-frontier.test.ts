@@ -16,7 +16,7 @@ import {
 } from "./refill-frontier.js";
 import type { Goal, GoalForm } from "./refill-goal.js";
 import { buildLaunchLine } from "./refill-loop.js";
-import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
 
 let home: string;
 let served: string;

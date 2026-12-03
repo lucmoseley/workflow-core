@@ -4,10 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, live, store } from "./lib/arbiter-testkit";
-import { defineTemplate } from "./lib/git-fixture";
-import { gitIn } from "./lib/repo-tree-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { freshSandbox, live, store } from "./lib/arbiter-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { gitIn } from "./lib/repo-tree-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const GUARD = path.resolve(__dirname, "guard-dispatch.js");
 const BACKSTOP = path.resolve(__dirname, "concision-backstop.sh");

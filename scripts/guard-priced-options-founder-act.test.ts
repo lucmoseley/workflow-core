@@ -5,15 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import {
 	readStopGuardBlockWithin,
 	readStopGuardReason,
-} from "./lib/stop-guard-testkit";
-import { failOpenLog } from "./lib/transcript-testkit";
-import { readProgramLibs } from "./lib-closure-fixture";
+} from "./lib/stop-guard-testkit.ts";
+import { failOpenLog } from "./lib/transcript-testkit.ts";
+import { readProgramLibs } from "./lib-closure-fixture.ts";
 
 const ROOT = path.resolve(__dirname, "..");
 const GUARD = path.join(__dirname, "guard-priced-options.js");

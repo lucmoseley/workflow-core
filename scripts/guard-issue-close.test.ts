@@ -4,23 +4,30 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFailOpenRecords } from "./guard-log-fixture";
+import { readFailOpenRecords } from "./guard-log-fixture.ts";
 import { digestOf } from "./lib/census-digest.js";
-import { coreFile, seenFrom } from "./lib/core-path-testkit";
-import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake";
-import { stubGhScript } from "./lib/gh-stub";
-import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture";
+import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
+import { asRecorded, GRAPHQL_FAKE } from "./lib/gh-fake.ts";
+import { installGhServer, stubGhScript } from "./lib/gh-stub.ts";
+import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
 	dispatchCoreOutput,
 	guardDirs,
-} from "./lib/pretool-guard-testkit";
+} from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-issue-close";
 
 const CARD_TITLE = "id-match — Build the hostel ID-matching layer";
+
+const graphqlServer = installGhServer(
+	`${GRAPHQL_FAKE}
+const closed = JSON.parse(require("node:fs").readFileSync(env.GH_GRAPHQL_CLOSED, "utf8"));
+serveHandlerAnswer(answerGraphql(argv, closed, []));
+`,
+);
 
 let dir: string;
 let config: string;
@@ -51,14 +58,13 @@ function ghServing({
 			createdAt: "2000-01-01T00:00:00Z",
 		}),
 	);
-	const gql = path.join(dir, "gql.js");
-	fs.writeFileSync(
-		gql,
-		`${GRAPHQL_FAKE}\nserveAnswer(answerGraphql(process.argv, ${JSON.stringify(closed)}, []));\n`,
-	);
+	const closedFile = path.join(dir, "closed.json");
+	fs.writeFileSync(closedFile, JSON.stringify(closed));
+	const gql = path.join(dir, "gql");
+	fs.writeFileSync(gql, graphqlServer().script, { mode: 0o755 });
 	return stubGhScript(
 		dir,
-		`#!/bin/sh\nif [ "$1" = api ]; then exec node ${shellQuote(gql)} "$@"; fi\ncat ${shellQuote(payload)}\n`,
+		`#!/bin/sh\nif [ "$1" = api ]; then GH_GRAPHQL_CLOSED=${shellQuote(closedFile)} exec ${shellQuote(gql)} "$@"; fi\ncat ${shellQuote(payload)}\n`,
 	).env;
 }
 

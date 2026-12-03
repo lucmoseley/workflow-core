@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,10 +20,15 @@ import {
 	readLockAt,
 	registerSession,
 	store,
-} from "./arbiter-testkit";
-import { cutWorktree, defineTemplate, emptyRepoTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import {
+	cutWorktree,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
-import { writeIn } from "./repo-tree-testkit";
+import { writeIn } from "./repo-tree-testkit.ts";
 import { sleepSync } from "./sleep-sync.mts";
 
 const sb = freshSandbox();
@@ -947,7 +952,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 		);
 		const ready = path.join(sb.dir, "child-ready");
 		const go = path.join(sb.dir, "go");
-		const child = spawn(
+		const child = keptSpawn("concurrent").spawn(
 			process.execPath,
 			[
 				"-e",

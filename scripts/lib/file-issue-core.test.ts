@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
-import { issueClaims, store } from "./arbiter-testkit";
+import { issueClaims, store } from "./arbiter-testkit.ts";
 import { FileIssueCrash } from "./file-issue-core.js";
-import { NEW } from "./file-issue-gh-fake";
+import { NEW } from "./file-issue-gh-fake.ts";
 import {
 	ASSIGN_CALL,
 	buildIssue,
@@ -20,7 +20,8 @@ import {
 	ME,
 	type Row,
 	TRACKER,
-} from "./file-issue-testkit";
+} from "./file-issue-testkit.ts";
+import { findFiledLine } from "./filed-line.js";
 import {
 	callLogPath,
 	installJudgeFake,
@@ -28,11 +29,11 @@ import {
 	MODEL_LEAD,
 	OVERRIDE_LINE,
 	REVIEWED_LINE,
-} from "./gate-judge-fake";
-import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate";
+} from "./gate-judge-fake.ts";
+import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
-import { readRuleText } from "./rule-text";
-import { TRIED_MIN } from "./takes-label";
+import { readRuleText } from "./rule-text.js";
+import { TRIED_MIN } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 
@@ -790,7 +791,7 @@ describe("rule:size-line before a takes:implement filing (#4450)", () => {
 		const r = run(filing(["takes:implement"]), { stdin: LANDER });
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(
-			"Could not list #528's sub-issues (#528's sub-issues: row 0 has no string state) — filing without the shared-file check.",
+			"Could not list #528's sub-issues (#528's sub-issues: row 0: field state is not a string) — filing without the shared-file check.",
 		);
 	});
 
@@ -1481,6 +1482,7 @@ describe("assignment", () => {
 		const r = run(filing(["takes:implement"]));
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(`#${NEW} is unassigned.`);
+		expect(findFiledLine(r.stdout)?.url).toMatch(new RegExp(`/issues/${NEW}$`));
 		expect(readGhCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
 		expect(readCreates()[0]).not.toContain("assignee");
 		expect(issueClaims.readIssueClaims(NEW)).toEqual([]);

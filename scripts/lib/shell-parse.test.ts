@@ -5,7 +5,7 @@ import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
-import { Lexer } from "./shell-lexer.js";
+import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import type {
 	Command,
 	GitCall,
@@ -16,6 +16,7 @@ import type {
 import {
 	asWritten,
 	backgroundPlaces,
+	enclosingTails,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -68,6 +69,11 @@ const walkMap = <T>(
 	);
 	return out;
 };
+
+const substitutionRuns = (command: string) =>
+	walkMap(command, (c) => c.words.join(" ")).filter(
+		(run) => !run.startsWith(`echo ${QUOTED}`),
+	);
 
 const bracket = (words: string[]) =>
 	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
@@ -350,6 +356,395 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["if true; then echo; fi", "fi"],
+		["while :; do x; done", "done"],
+		["case a in a) x ;; esac", "esac"],
+		["{ x; }", "}"],
+		["{ x; } 2>/dev/null | y", "}"],
+		["if a; then if b; then c; fi; fi && d", "fi"],
+	])(
+		"walks no compound's closing word as a command: %s (#6350)",
+		(command, closer) => {
+			const heads = walkMap(command, (c) => c.words[0]);
+			expect(heads).not.toContain(closer);
+		},
+	);
+
+	it.each([
+		["echo fi", ["echo fi"]],
+		["echo done } esac", ["echo done } esac"]],
+		["x=1 fi", ["fi"]],
+	])(
+		"reads a closer word off reserved position as a word: %s (#6350)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["for i in a; do x; done", ["x"]],
+		["select i in a; do x; done", ["x"]],
+		["case a in a) x ;; esac", ["x"]],
+		["while :; do for i in a; do x; done; done", [":", "x"]],
+		["for f in $(git push); do x; done", ["git push", "x"]],
+		["echo for", ["echo for"]],
+		["x=1 for i", ["for i"]],
+	])(
+		"walks no for, select or case header as a command: %s (#6360)",
+		(command, runs) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["case a in a) x ;; b) git push ;; esac", ["x", "git push"]],
+		["case a in (a) git push;; esac", ["git push"]],
+		["case $(a) in\n a) x;;\nesac", ["a", "x"]],
+		["case a in a|b) x;; esac", ["x"]],
+		["case a in a) x;& b) y;;& c) z; esac", ["x", "y", "z"]],
+		["case a in a) x;\n y;; b) z;; esac", ["x", "y", "z"]],
+		["case a in a) case b in b) y;; esac;; c) z;; esac", ["y", "z"]],
+		["case a in $(p)) y;; esac", ["p", "y"]],
+		["x=$(case a in a) y;; b) z;; esac); w", ["y", "z", "w"]],
+		["case a in(a) git push;; esac", ["git push"]],
+		["case a\nin\na) x;;\nb) git push;;\nesac", ["x", "git push"]],
+		["case a\nin a) x;; b) git push;; esac", ["x", "git push"]],
+		["case a\nin\n(a) x;; esac\ngit push", ["x", "git push"]],
+		["case\na\nin\na) git push;; esac", ["git push"]],
+		["case in in in) git push;; esac", ["git push"]],
+		[
+			"case $(case y in a|esac) git push;; esac) in a) b;; esac",
+			["git push", "b"],
+		],
+		[
+			"case q in $(case y in (esac) git push;; esac)) b;; esac",
+			["git push", "b"],
+		],
+		["case x in (a|esac) z;; b) w;; esac", ["z", "w"]],
+		["case a in esac; git push", ["git push"]],
+		[
+			"shopt -s extglob\ncase a in +(a|b)) x;; c) y;; esac",
+			["shopt -s extglob", "x", "y"],
+		],
+		["case a in @($(p))) y;; esac", ["p", "y"]],
+		[
+			"case $( f() { case a in a) y;; esac; git push; }) in a) y;; esac",
+			["y", "git push", "y"],
+		],
+		["f() { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
+		["f() { case a in (a) git push;; esac; }", ["git push"]],
+		["echo $( (x) ) case a in; git push", ["echo $", "x", "git push"]],
+		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
+		["x@() case a in; git push", ["x@", "git push"]],
+		["echo $( x@() case a in; git push)", ["echo $", "x@", "git push"]],
+		[
+			"case $( f@() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["f@", "y", "git push", "y"],
+		],
+		[
+			"case $( x\\@() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["y", "git push", "y"],
+		],
+		[
+			"case $( f$x() { case a in a) y;; esac; }; git push ) in a) y;; esac",
+			["y", "git push", "y"],
+		],
+		[
+			"case $( x@() case a in b ) in x) y;; esac; git push",
+			["x@", "in x", "y", "git push"],
+		],
+		["a=() case b in; git push", ["git push"]],
+		[
+			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
+			["y", "echo @", "git push", "y"],
+		],
+		[
+			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
+			["y", "x@", "git push", "in a", "y"],
+		],
+		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
+		["echo esac", ["echo esac"]],
+	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
+		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+	});
+
+	it.each([
+		['echo "$(for i do case a in a) git push;; esac; done)"', ["git push"]],
+		[
+			'echo "$(for ((i=0;i<1;i++)) { case a in a) git push;; esac; })"',
+			["git push"],
+		],
+		['echo "$(echo for i do case a in a) b"', ["echo for i do case a in a"]],
+	])(
+		"reads a for header that opens its body on the same line, inside a substitution: %s (#6454)",
+		(command, runs) => {
+			expect(substitutionRuns(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
+		['echo "$(case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(case a in (a) x;; b) git push;; esac)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; b) git push;; esac)"', ["x", "git push"]],
+		['echo "`case a in a) x;; b) git push;; esac`"', ["x", "git push"]],
+		[
+			'echo "$(case a in a) case b in b) y;; esac;; c) git push;; esac)"',
+			["y", "git push"],
+		],
+		['echo "$(case a in a) x; esac; git push)"', ["x", "git push"]],
+		['echo "$(case a\nin\na) x;;\nb) y;;\nesac)"', ["x", "y"]],
+		['echo "$(case $(p) in a) git push;; esac)"', ["p", "git push"]],
+		['echo "$(case a in @(a|b)) git push;; esac)"', ["git push"]],
+		['echo "$(case a in a|esac) git push;; esac)"', ["git push"]],
+		['echo "$(case a in "a") git push;; esac)"', ["git push"]],
+		['echo "$( (case a in a) x;; esac); git push)"', ["x", "git push"]],
+		['echo "$(echo case a in a) b"', ["echo case a in a"]],
+		[
+			'echo "$(cat >| case a in b)"; git push; echo "y)"',
+			["cat a in b", "git push"],
+		],
+		[
+			'echo "$(cat >&case a in b)"; git push; echo "y)"',
+			["cat a in b", "git push"],
+		],
+		['echo "$(f() { case a in a) git push;; esac; }; f)"', ["git push", "f"]],
+		['echo "$(function f { case a in a) git push;; esac; })"', ["git push"]],
+		['echo "$(f () { case a in a) git push;; esac; }; f)"', ["git push", "f"]],
+		[
+			'echo "$(case a in a) x;; # c\n esac)"; git push; echo "y)"',
+			["x", "git push"],
+		],
+		['echo "$(case a in # c\n esac)"; git push; echo "y)"', ["git push"]],
+		[
+			'echo "$(true # x; case y in\n z)"; git push; echo "w)"',
+			["true", "z", "git push"],
+		],
+		['echo "$(x # a (b) \'c\n y)"', ["x", "y"]],
+		['echo "$(coproc case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(time case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(time -p -- case a in a) git push;; esac)"', ["git push"]],
+		['echo "$(echo time case a in a) b"', ["echo time case a in a"]],
+		['echo "$(for case in a; do x; done) b"', ["x"]],
+		[
+			'echo "$(case a in a) x;; esac>f)"; git push; echo ")"',
+			["x", "git push"],
+		],
+		['echo "$(case a in a) x;; esac>f; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac<f; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac>&2; git push)"', ["x", "git push"]],
+		['echo "$(case a in a) x;; esac&>f; git push)"', ["x", "git push"]],
+		['echo "$(a) b"', ["a"]],
+		['x="$(y)"', ["y"]],
+	])(
+		"ends a quoted substitution past a case inside it: %s (#6406)",
+		(command, runs) => {
+			expect(substitutionRuns(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["shopt -s extglob\ncase a in @(a)) x;; c) git push;; esac", "git push"],
+		["x) y;; c) git push", "git push"],
+		["case a in [)]) x;; b) git push;; esac", "git push"],
+		["x=1 case a in a) x;; b) git push;; esac", "git push"],
+	])(
+		"still walks an arm past a parenthesis no case pattern opened: %s (#6378)",
+		(command, run) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(run);
+		},
+	);
+
+	it.each([
+		"case a in a) x;; esac>f; git push",
+		"case a in a) x;; esac&>f; git push",
+		"case a in a) x;; esac<f; git push",
+		"case a in a) x;; esac>&2; git push",
+	])(
+		"reads an esac with a redirect glued on as esac: %s (#6406)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
+
+	it("names each command's enclosing for loops, outermost first (#6360)", () => {
+		expect(
+			walkMap("for o in a b; do for r in c; do x; done; y; done; z", (c) => [
+				c.words[0],
+				c.loops(),
+			]),
+		).toEqual([
+			[
+				"x",
+				[
+					{ name: "o", list: ["a", "b"] },
+					{ name: "r", list: ["c"] },
+				],
+			],
+			["y", [{ name: "o", list: ["a", "b"] }]],
+			["z", []],
+		]);
+	});
+
+	it.each([
+		["for i in a b; do f@() done; git push $i; done &", ["a", "b"]],
+		["for i in a; do f@() { :; }; git push; done", ["a"]],
+	])(
+		"finds the loop around a command past a NAME@() group under either extglob reading: %s (#6424)",
+		(command, list) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", [{ name: "i", list }]]]);
+		},
+	);
+
+	it.each([
+		"coproc NAME { git push; }",
+		"coproc NAME while git push; do :; done",
+		"coproc NAME if git push; then :; fi",
+		"coproc NAME until git push; do :; done",
+	])(
+		"reads a named coprocess's body, not its name, as the command: %s (#6341)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))[0]).toBe("git push");
+		},
+	);
+
+	it.each([
+		"coproc NAME for i in a; do git push; done",
+		"coproc NAME select i in a; do git push; done",
+		"coproc NAME case a in a) git push ;; esac",
+		"coproc NAME [[ -n a ]]",
+	])(
+		"never reads a named coprocess's name as a command: %s (#6341)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words[0])).not.toContain("NAME");
+		},
+	);
+
+	it.each(["coproc N (git push)", "coproc N(git push)"])(
+		"reads a named coprocess's subshell body, not its name, as the command: %s (#6343)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(["git push"]);
+		},
+	);
+
+	const words = (command: string) => walkMap(command, (c) => c.words);
+
+	it("reads a named coprocess's arithmetic body as a bare `((…))` is read (#6343)", () => {
+		expect(words("coproc N ((1))")).toEqual(words("((1))"));
+	});
+
+	it("reads `((…))` right after an opening backtick as arithmetic (#6351)", () => {
+		expect(words("echo `((1))`")).toEqual(words("echo ` ((1))`"));
+		expect(words("echo `a`((1))")).toEqual([["echo", "$"], ["a"], ["1"]]);
+	});
+
+	it.each([
+		["echo A `#x` B; rm f", ["echo A $", "B", "rm f"]],
+		["echo `echo a #x` B; rm f", ["echo $", "echo a", "B", "rm f"]],
+		["echo `#x\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+		["echo `echo a``#x`; rm f", ["echo $", "echo a", "$", "rm f"]],
+		["echo `echo a`#x; rm f", ["echo $", "echo a", "#x", "rm f"]],
+		["echo \\`#x; rm f", ["echo \\`#x", "rm f"]],
+		["echo #`x`; rm f", ["echo"]],
+		[
+			"echo `echo \\`#x\\`; rm g`; rm f",
+			["echo $", "echo \\`#x\\`", "rm g", "rm f"],
+		],
+		["echo `echo \\`#x\\` b`; rm f", ["echo $", "echo \\`#x\\` b", "rm f"]],
+		[
+			"echo `echo \\`echo c #x\\`; rm g`; rm f",
+			["echo $", "echo \\`echo c \\`", "rm g", "rm f"],
+		],
+	])(
+		"reads a `#` in backticks as bash does, a comment only to the closing backtick: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
+
+	it.each([
+		["echo `echo a #x \\` b`; rm f", ["echo $", "echo a \\` b", "rm f"]],
+		["echo `#x \\\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+	])(
+		"ends a backticked comment at an escaped backtick or newline, over-reading where bash reads on: %s (#6351)",
+		(command, commands) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual(commands);
+		},
+	);
+
+	it.each([
+		["coproc N((1))", "coproc N ((1))"],
+		["echo `coproc N((1))`", "echo `coproc N ((1))`"],
+		['coproc "N"((1))', 'coproc "N" ((1))'],
+		["coproc `f`((1))", "coproc `f` ((1))"],
+		["coproc N\\ M((1))", "coproc N\\ M ((1))"],
+	])(
+		"reads a named coprocess's arithmetic body hard against its name as one spaced from it: %s (#6344)",
+		(tight, spaced) => {
+			expect(words(tight)).toEqual(words(spaced));
+		},
+	);
+
+	it("reads a `((` hard against a word outside a coprocess as nested parentheses (#6344)", () => {
+		expect(walkMap("f((1))", (c) => c.words.join(" "))).toEqual(["f", "1"]);
+		expect(walkMap("xcoproc N((1))", (c) => c.words.join(" "))).toEqual([
+			"xcoproc N",
+			"1",
+		]);
+	});
+
+	it.each([
+		["while((1)); do ls; done", "while ((1)); do ls; done"],
+		["until((0)); do ls; done", "until ((0)); do ls; done"],
+		["if((1)); then ls; fi", "if ((1)); then ls; fi"],
+		[
+			"if false; then ls; elif((1)); then ls; fi",
+			"if false; then ls; elif ((1)); then ls; fi",
+		],
+		["if true; then((1)); fi", "if true; then ((1)); fi"],
+		["if false; then ls; else((1)); fi", "if false; then ls; else ((1)); fi"],
+		["for i in a; do((1)); done", "for i in a; do ((1)); done"],
+		["!((1))", "! ((1))"],
+		["{((1)); }", "{ ((1)); }"],
+		["time((1))", "time ((1))"],
+		["echo `while((1)); do ls; done`", "echo `while ((1)); do ls; done`"],
+		["for((i=0;i<1;i++)); do ls; done", "for ((i=0;i<1;i++)); do ls; done"],
+		["coproc((1))", "coproc ((1))"],
+		["echo while((rm x))", "echo while ((rm x))"],
+	])(
+		"reads a `((` hard against a command-opening reserved word as one spaced from it: %s (#6421)",
+		(tight, spaced) => {
+			expect(words(tight)).toEqual(words(spaced));
+		},
+	);
+
+	it("reads a `((` hard against a word that only ends in a reserved word as nested parentheses (#6421)", () => {
+		expect(words("xwhile((1))")).toEqual([["xwhile"], ["1"]]);
+		expect(words("a!((1))")).toEqual([["a!"], ["1"]]);
+	});
+
+	it.each([
+		["coproc N <(ls)", ["N", "ls"]],
+		["coproc N $(ls)", ["N", "ls"]],
+		['coproc N "x"', ["N"]],
+		["coproc N; (ls)", ["N", "ls"]],
+	])(
+		"reads the name as the command where no body follows it: %s (#6343)",
+		(command, heads) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual(heads);
+		},
+	);
+
+	it("reads an unnamed coprocess's first word as its command (#6341)", () => {
+		expect(walkMap("coproc git push", (c) => c.words.join(" "))).toEqual([
+			"git push",
+		]);
+	});
+
 	it("runs nothing for an exec with no command", () => {
 		expect(shown("exec")).toBe("");
 	});
@@ -421,6 +816,346 @@ describe("walkCommands", () => {
 		);
 	});
 
+	it.each([
+		[
+			"a git line in its body",
+			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
+			["cat", "git", "echo"],
+		],
+		[
+			"a git command after it",
+			'echo "$(cat <<EOF\nhi\nEOF\n)" && git x',
+			["cat", "echo", "git"],
+		],
+	])(
+		"lifts a quoted $(…) holding a heredoc and %s whole (#6433)",
+		(_name, command, heads) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual(heads);
+		},
+	);
+
+	it.each([
+		['EOF⏎)" && git push', '\nEOF\n)" && git push', "git push"],
+		['EOF⏎)"; git push', '\nEOF\n)"; git push', "git push"],
+		['EOF⏎)" && gh pr create', '\nEOF\n)" && gh pr create', "gh pr create"],
+		['EOF)"; git push', '\nEOF)"; git push', "git push"],
+	])(
+		"keeps a git commit's heredoc message whole past a closing line of %s (#6459)",
+		(_name, ending, after) => {
+			expect(
+				walkMap(`git commit -m "$(cat <<'EOF'\nmsg${ending}`, (c) =>
+					c.words.join(" "),
+				),
+			).toEqual(["cat", `git commit -m ${sent}`, after]);
+		},
+	);
+
+	it("splits out a git line hidden behind a held git commit message (#6459)", () => {
+		expect(
+			walkMap(
+				"git commit -m \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+				(c) => c.words.join(" "),
+			),
+		).toContain("git push");
+	});
+
+	it("still splits a git line out of an open quote inside a quoted $(…) (#6433)", () => {
+		expect(walkMap("echo \"$(echo '\ngit x')\"", (c) => c.words[0])).toContain(
+			"git",
+		);
+	});
+
+	it.each([
+		["a (", 'echo "$(true # (\n)"; git push\necho ")"'],
+		["a quote", 'echo "$(true # it\'s\n)"; git push\necho "\'"'],
+	])(
+		"ends a quoted $(…) where bash does past a comment holding %s (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words[0])).toEqual([
+				"true",
+				"echo",
+				"git",
+				"echo",
+			]);
+		},
+	);
+
+	it.each([
+		["its delimiter line", "x=`cat <<EOF\ngit tag v1\nEOF`\ngit push"],
+		["a body line", "x=`cat <<EOF\ngit tag v1\nE`\ngit push"],
+		["its opener line", "x=`cat <<EOF`\ngit push"],
+	])(
+		"ends a heredoc in backticks at the backtick closing %s, as bash does (#6457)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toEqual([
+				"cat",
+				"git push",
+			]);
+		},
+	);
+
+	it("keeps a heredoc body outside backticks as data past a backtick in it (#6457)", () => {
+		expect(
+			walkMap("cat <<EOF\na`\ngit tag v1\nEOF\ngit push", (c) =>
+				c.words.join(" "),
+			),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it.each([
+		[
+			"a substitution after its opener",
+			"cat <<EOF `date`\ngit tag v1\nEOF\ngit push",
+		],
+		[
+			"a closed backtick heredoc before it",
+			"x=`cat <<A`; cat <<B\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted << before a closed backtick heredoc",
+			"echo '<<'; x=`cat <<'A'`; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted delimiter-like word before it",
+			"echo \"<<'Z'\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted non-identifier delimiter",
+			"cat <<'END-MSG'\ngit tag v1\nEND-MSG\ngit push",
+		],
+		[
+			"a double-quoted delimiter holding an escape",
+			'cat <<"E\\"F"\ngit tag v1\nE"F\ngit push',
+		],
+		[
+			"a here-string before it",
+			"grep x <<<\"$y\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"an empty quoted delimiter closed before it",
+			"x=`cat <<''`; cat <<B\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a closed backtick heredoc before a backtick one",
+			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
+		],
+	])(
+		"keeps a heredoc body as data with %s on its opener line (#6457)",
+		(_name, command) => {
+			const walked = walkMap(command, (c) => c.words.join(" "));
+			expect(walked).not.toContain("git tag v1");
+			expect(walked).toContain("git push");
+		},
+	);
+
+	it("ends a $(…) heredoc in backticks at the EOF) before the backtick (#6462)", () => {
+		const command = "x=`echo $(cat <<EOF\nhi\nEOF) ; git tag a`\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a backtick heredoc inside $(…) only at its delimiter or backtick (#6462)", () => {
+		const command =
+			"x=$(echo `cat <<EOF\nhi\nEOF ) ; git tag c\nEOF`\n)\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).not.toContain("git tag c");
+		expect(walked).not.toContain("EOF");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a $(…) heredoc at EOF) past a backtick case subject (#6462)", () => {
+		const command =
+			"x=$(case `echo x` in x) echo\nesac\ncat <<EOF\nhi\nEOF) ; git tag a\ngit push";
+		const walked = walkMap(command, (c) => c.words.join(" "));
+		expect(walked).toContain("git tag a");
+		expect(walked).toContain("git push");
+	});
+
+	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
+		expect(
+			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it("reads a here-string as no heredoc opener (#6457)", () => {
+		expect(walkMap("cat <<< hi\ngit push", (c) => c.words[0])).toEqual([
+			"cat",
+			"git",
+		]);
+	});
+
+	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
+		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
+		const placed = placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+		expect(placed).toContain(" git push");
+		expect(placed).toContain("git tag v1");
+	});
+
+	it.each([
+		[
+			"an EOF) line in a commit message",
+			"git commit -m \"$(cat <<'EOF'\nmsg\nEOF)\"\ngit push",
+			["cat", "git commit", "git push"],
+		],
+		[
+			"an EOF) line in a quoted $(…)",
+			"x=\"$(cat <<'EOF'\na\nEOF)\"\ngit tag v9\ngh issue comment 1 --body \"$(cat <<'EOF'\nb\nEOF\n)\"",
+			["cat", "git tag", "cat", "gh issue"],
+		],
+		[
+			"an EOF) line in a bare $(…)",
+			"x=$(cat <<'EOF'\na\nEOF)\ngit tag v9",
+			["cat", "git tag"],
+		],
+		[
+			"an EOF) line then a command",
+			'echo "$(cat <<EOF\nhi\nEOF)" ; git a\ngit push',
+			["cat", "echo", "git a", "git push"],
+		],
+		[
+			"a line opening with the delimiter and a quoted )",
+			'x=$(cat <<EOF\nhi\nEOF "a)"\nEOF\n)\ngit push',
+			["cat", "a)", "EOF", "git push"],
+		],
+		[
+			"a part-quoted delimiter in a quoted $(…)",
+			'echo "$(cat <<E"O"F\ndon\'t\nEOF\n)"\ngit push\necho "it\'s)"',
+			["cat", "echo", "git push", "echo"],
+		],
+		[
+			"a part-quoted delimiter",
+			'cat <<E"O"F\ndon\'t\nEOF\ngit push',
+			["cat", "git push"],
+		],
+		[
+			"a <<- delimiter",
+			"cat <<-EOF\n\thi\n\tEOF\ngit push",
+			["cat", "git push"],
+		],
+		[
+			"a <<- delimiter in a bare $(…)",
+			"x=$(cat <<-EOF\n\thi\n\tEOF\n)\ngit push",
+			["cat", "git push"],
+		],
+		[
+			"a <<- delimiter in a quoted $(…)",
+			'x="$(cat <<-EOF\n\thi\n\tEOF\n)"\ngit push',
+			["cat", "git push"],
+		],
+		["a here-string", "cat <<<EOF\ngit push", ["cat", "git push"]],
+		[
+			"an EOF) line past an escaped ) in a bare $(…)",
+			"x=$(echo \\)\ncat <<EOF\nhi\nEOF)\ngit push",
+			["echo", "cat", "git push"],
+		],
+		[
+			"an EOF) line past a case pattern in a bare $(…)",
+			"x=$(case a in a) echo;; esac; cat <<EOF\nhi\nEOF)\ngit push",
+			["echo", "cat", "git push"],
+		],
+		[
+			"its bare delimiter after a $(…) closed past an escaped (",
+			"y=$(echo \\()\ncat <<EOF\nEOF)\ngit status\nEOF\ngit push",
+			["echo", "cat", "git push"],
+		],
+	])(
+		"ends a heredoc where bash does, at %s (#6439)",
+		(_name, command, runs) => {
+			const { spans } = parseCommand(command);
+			const head = (argv: string[]) =>
+				argv
+					.slice(0, ["git", "gh"].includes(argv[0] ?? "") ? 2 : 1)
+					.map((w) => literal(w, spans).text)
+					.join(" ");
+			expect(walkMap(command, (c) => head(c.words))).toEqual(runs);
+		},
+	);
+
+	const inSubst = { term: "EOF", dash: "", inSubst: true };
+
+	it.each(["EOF)", "EOFX )"])(
+		"ends a heredoc in a $(…) body on %j (#6439)",
+		(line) => {
+			expect(heredocEnd(line, inSubst)).toBe(3);
+		},
+	);
+
+	it.each(["\tEOF)", "EOF(", "EOFfoo", "EOF ; x"])(
+		"keeps a heredoc in a $(…) body open past %j (#6439)",
+		(line) => {
+			expect(heredocEnd(line, inSubst)).toBe(-1);
+		},
+	);
+
+	it("ends a substitution's heredoc on a line lexed in pieces as on one lexed whole (#6439)", () => {
+		const lexed = (pieces: string[]) => {
+			const lx = new Lexer([]);
+			for (const piece of pieces) lx.lex(piece);
+			return { frames: lx.frames, out: lx.out, spans: lx.spans };
+		};
+		const whole = lexed(['x="$(cat <<EOF\nhi\nEOF )" ; y\n']);
+		expect(whole.frames).toBe("");
+		expect(lexed(['x="$(cat <<EOF\nhi\n', "EOF ", ')" ; y\n'])).toEqual(whole);
+	});
+
+	it("ends a top-level heredoc only on its delimiter line (#6439)", () => {
+		const topLevel = { term: "EOF", dash: "", inSubst: false };
+		expect(heredocEnd("EOF)", topLevel)).toBe(-1);
+		expect(heredocEnd("\t\tEOF", { ...topLevel, dash: "-" })).toBe(5);
+	});
+
+	it.each([
+		['E"O"F rest', "EOF", 5],
+		["'E O'", "E O", 5],
+		['"E\\"F"', 'E"F', 6],
+		["\\EOF)", "EOF", 4],
+		["'' rest", "", 2],
+	])("reads the heredoc delimiter %j as %j (#6439)", (text, word, end) => {
+		expect(parseHeredocDelimiter(text, 0)).toEqual({ word, end });
+	});
+
+	it.each([
+		[
+			"a non-identifier delimiter",
+			"echo \"$(cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+		],
+		[
+			"a part-quoted delimiter",
+			'echo "$(cat <<E"O"F\n"$(\nEOF\n)"\ngit push\ncat <<\'EOF\'\n)"\nEOF',
+		],
+	])(
+		"splits out a git line after a missed heredoc with %s whose body opens a quoted $(, where a held body line is lifted whole (#6433)",
+		(_name, command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
+
+	it.each([
+		[
+			"a git",
+			'echo "$(git log -1)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngit push\ncat <<\'A-B\'\n)"\nA-B',
+			"git push",
+		],
+		[
+			"a gh",
+			'echo "$(gh pr view)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngh pr merge 1\ncat <<\'A-B\'\n)"\nA-B',
+			"gh pr merge 1",
+		],
+		[
+			"an earlier git",
+			"echo \"$(git status; cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+			"git push",
+		],
+	])(
+		"splits out a misread guarded line though the block lifts %s command elsewhere, where a held body line is lifted whole (#6433)",
+		(_name, command, hidden) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(hidden);
+		},
+	);
+
 	it("keeps backticks as typed in the masked text (#3375)", () => {
 		const parsed = parseCommand("echo `gh x` && echo `gh y");
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(
@@ -465,6 +1200,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it("seeds from the payload's cwd, else this process's own", () => {
 		expect(cwds("gh x")).toEqual(["gh=/start"]);
 		expect(cwds("gh x", null)).toEqual([`gh=${SHARED}`]);
+	});
+
+	it("keeps a quoted substitution's cd off a pipeline or background neighbour (#6406)", () => {
+		expect(cwds('echo "$(cd /x | git push)"')).toContain("git=/start");
+		expect(cwds('echo "$(cd /x & git push)"')).toContain("git=/start");
+		expect(cwds('echo "$(cd /x && git push)"')).toContain("git=/x");
 	});
 
 	it("moves after a cd, absolute or relative, and not before the cd's own callback", () => {
@@ -527,6 +1268,321 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 	});
 
+	it.each([
+		["{ cd /tmp; } && gh x & gh y", "cd=/start gh=/tmp gh=/start"],
+		[
+			"if true; then cd /tmp; fi && gh x & gh y",
+			"true=/start cd=/start gh=/tmp gh=/start",
+		],
+		["cd /tmp && gh x & gh y", "cd=/start gh=/tmp gh=/start"],
+		["cd /tmp && ( gh x ) & gh y", "cd=/start gh=/tmp gh=/start"],
+		["cd /tmp || gh x | cat & gh y", "cd=/start gh=/tmp cat=/tmp gh=/start"],
+		["f() { cd /tmp; } & gh y", "cd=/start gh=/start"],
+		["cd /tmp; gh a && gh x & gh y", "cd=/start gh=/tmp gh=/tmp gh=/tmp"],
+		["case a in a) { cd /tmp; } & ;; esac; gh y", "cd=/start gh=/start"],
+		[
+			"case a in a) cd /tmp && gh x & ;; esac; gh y",
+			"cd=/start gh=/tmp gh=/start",
+		],
+	])(
+		"moves the directory only inside a backgrounded and-or list, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		[
+			"{ cd /tmp; gh x; } | cat; gh y",
+			"cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["if true; then cd /tmp; fi & gh y", "true=/start cd=/start gh=/start"],
+		[
+			"while true; do cd /tmp; done | cat; gh y",
+			"true=/start cd=/start cat=/start gh=/start",
+		],
+		["{ cd /tmp; } > /dev/null | cat; gh y", "cd=/start cat=/start gh=/start"],
+		[
+			"cat | { { cd /tmp; }; gh x; } | cat; gh y",
+			"cat=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		[
+			"gh a | if cd /tmp; then gh x; fi | cat; gh y",
+			"gh=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["{ cd /tmp; } && gh x | cat; gh y", "cd=/start gh=/tmp cat=/tmp gh=/tmp"],
+		["cd /tmp | cat; gh y", "cd=/start cat=/start gh=/start"],
+	])(
+		"moves the directory only inside a compound that runs apart, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		[
+			"shopt -s lastpipe; echo | { cd /tmp; }; gh y",
+			"shopt=/start echo=/start cd=/start gh=",
+		],
+		["cat | { cd /tmp; gh x; }; gh y", "cat=/start cd=/start gh=/tmp gh="],
+		["echo | cd /tmp; gh y", "echo=/start cd=/start gh="],
+		["echo | { gh x; }; gh y", "echo=/start gh=/start gh=/start"],
+	])(
+		"makes the directory unknown after a pipeline's last member moves it, which lastpipe runs in this shell, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		"cd() { :; }; cd /tmp",
+		"function cd { :; }; cd /tmp",
+		"function cd() { :; }; cd /tmp",
+		"pushd() { :; }; pushd /tmp",
+		"popd() { :; }; popd",
+		"echo | cd() { :; }; cd /tmp",
+	])(
+		"makes the directory unknown after a cd a function shadows, %s (#6434)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"eval 'cd() { :; }'; cd /tmp",
+		"eval 'echo hi'; cd /tmp",
+		"source ./defs; cd /tmp",
+		". ./defs; cd /tmp",
+		"builtin eval 'cd() { :; }'; cd /tmp",
+		"command source ./defs; cd /tmp",
+		"command -p eval 'cd() { :; }'; cd /tmp",
+		"command -- eval 'cd() { :; }'; cd /tmp",
+		`"eval" 'cd() { :; }'; cd /tmp`,
+		"\\eval 'cd() { :; }'; cd /tmp",
+		"\\source ./defs; cd /tmp",
+		"e=eval; $e 'cd() { :; }'; cd /tmp",
+		"$UNSET_6451 'cd() { :; }'; cd /tmp",
+		"trap 'cd() { :; }' DEBUG; cd /tmp",
+		"trap 'cd() { :; }' EXIT DEBUG; cd /tmp",
+		"enable -f ./x.so cd; cd /tmp",
+	])(
+		"makes the directory unknown after a cd a command before it may redefine — eval, source, trap, enable or a head the walk cannot read — %s (#6451)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd no command before it may redefine, an EXIT trap included (#6451)", () => {
+		expect(cwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("e=echo; $e hi; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap 'rm -f t' EXIT; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap -- 'rm -f t' 0; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+	});
+
+	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
+		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
+		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("(cd() { :; }); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+	});
+
+	it.each([
+		"cd() { :; } & cd /tmp",
+		"function cd { :; } & cd /tmp",
+		"cd() { :; } | cat; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp",
+		"f() ( cd() { :; } ); f; cd /tmp",
+		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
+		"f() { cd() { :; }; }; pushd /a; cd /tmp",
+		"f() { cd() { :; }; }; f & cd /tmp",
+		"f() { ( cd() { :; } ); }; f; cd /tmp",
+		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; f; cd /tmp",
+		'f() { cd() { :; }; }; "f"; cd /tmp',
+		"f() { cd() { :; }; }; \\f; cd /tmp",
+		"f() { cd() { :; }; }; eval f; cd /tmp",
+		"f() { cd() { :; }; }; trap f DEBUG; cd /tmp",
+		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
+		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
+		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
+		"f() { cd() { :; }; }; {,f}; cd /tmp",
+		"f() { cd() { :; }; }; source x.sh; cd /tmp",
+		"trap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		"f() { cd() { :; }; }; mapfile -C f -c 1 < x; cd /tmp",
+		"f() { cd() { :; }; }\nshopt -s expand_aliases\nalias x=f\nx\ncd /tmp",
+		"shopt -s extglob\nf() { cd() { :; }; }\n@(f)\ncd /tmp",
+		"tr''ap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		`t=tr; ${braced("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
+		"f() { cd() { :; }; }\nshopt -s \"expand_\"aliases\nal''ias x=f\nx\ncd /tmp",
+		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
+		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
+		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
+		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
+		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
+		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
+		"pushd() { cd() { :; }; }; pushd /a; cd /tmp",
+		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
+		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
+		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; g() { f; cd /tmp; gh x; }; g",
+		"f() { cd() { :; }; }; g() { cd /tmp; gh x; }; f; g",
+	])(
+		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"if true; then cd() { :; }; fi & cd /tmp",
+		"while false; do cd() { :; }; done | cat; cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"if true; then cd() { :; }; fi && cd /tmp",
+		"f() { cd() { :; }; }; g() { f; }; g; cd /tmp",
+		"f() { cd() { :; }; }; function g { f; }; g; cd /tmp",
+		"for i in 1 2; do g; g() { f; }; done; f() { cd() { :; }; }; cd /tmp",
+		"for i in 1 2; do $x; h() { cd() { :; }; }; done; cd /tmp",
+		"f() { cd() { :; }; }; compgen -F f x; cd /tmp",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"for i in 1 2; do cd /tmp; gh x; f() { :; }; done",
+		"{ f() { :; }; cd /tmp; gh x; } | cat",
+		"while :; do cd() { :; } & cd /tmp; gh x; break; done",
+		"for i in 1; do cd() { :; } | cat; cd /tmp; gh x; done",
+		"if :; then cd() { :; } & cd /tmp; gh x; fi | cat",
+	])(
+		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; if true; then f; cd /tmp; gh x; fi | cat",
+		"if true; then cd() { :; }; cd /tmp; gh x; fi | cat",
+		"while true; do cd() { :; }; cd /tmp; gh x; done | cat",
+		"g() { if :; then cd() { :; }; cd /tmp; gh x; fi & }; g",
+		"{ cd() { :; }; cd /tmp; gh x; } | cat",
+		"for i in 1 2; do cd /tmp; gh x; cd() { :; }; done",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi | cat",
+		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi & wait",
+		"g() { cd /tmp; gh x; }; { cd() { :; }; g; } | cat",
+		"{ function cd { :; }; cd /tmp; gh x; } | cat",
+		"until false; do cd /tmp; gh x; cd() { :; }; done",
+		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for j in 1; { :; }",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for ((;;)) { break; }",
+		"cd() { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"function cd { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
+		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
+		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
+		"for i in 1 2; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"while :; do f@() done; cd /tmp; gh x; cd() { :; }; done",
+		"f@() { :; }; cd() { :; } & cd /tmp; gh x",
+		"cd() { :; } & { f@() }; cd /tmp; gh x",
+		"cd() { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done",
+		"for i in 1; do cd() { f@() } & f@() { :; }; cd /tmp; gh x; done",
+		"{ cd() { f@() } & f@() { :; }; cd /tmp; gh x; } | cat",
+		"cd() { f!() } & f!() { :; }; while :; do cd /tmp; gh x; break; done",
+		"cd() { f@() } & f@() { :; }; cd /tmp; gh x",
+		"cd() { f@() } | f@() { :; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; cd() { f@() } & f@() { :; }; g",
+		"{ cd() { :; }; f@() } | f@() { :; }; cd /tmp; gh x",
+		"f@() { : ; cd() { :; }; f@() } & cd /tmp; gh x",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
+		"function cd { { :; } | cat; }; cd /tmp; gh x",
+		"function cd { while :; do :; done & }; cd /tmp; gh x",
+		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
+	])(
+		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; trap 'echo' EXIT; cd /tmp",
+		"f() { cd() { :; }; }; trap f EXIT; cd /tmp",
+		"f() { cd() { :; }; }; trap -- f 0 EXIT; cd /tmp",
+		"f() { cd() { :; }; }; builtin trap f EXIT; cd /tmp",
+		"if true; then cd() { :; }; fi && : & cd /tmp",
+		"cd() { :; } && : & cd /tmp",
+		"f() { cd() { :; }; }; f && : & cd /tmp",
+		"f() { cd() { :; }; }; : || f & cd /tmp",
+	])(
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6452)",
+		(lead) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=/tmp");
+		},
+	);
+
+	it.each([
+		"trap f DEBUG; f() { cd() { :; }; }; cd /tmp",
+		"f() { cd() { :; }; }; trap f EXIT INT; cd /tmp",
+		"f() { cd() { :; }; }; trap f; cd /tmp",
+		"f() { cd() { :; }; }; trap() { f; }; trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command() { f; }; command trap x EXIT; cd /tmp",
+		"f() { cd() { :; }; }; command -p trap x EXIT; cd /tmp",
+		`f() { cd() { :; }; }; trap y EXIT >"${braced(" f; ")}"; cd /tmp`,
+		`f() { cd() { :; }; }; x=${braced(" f; ")} trap y EXIT; cd /tmp`,
+		`f() { cd() { :; }; }; cd /x >"${braced("| f; ")}"; cd /tmp`,
+		`f() { cd() { :; }; }; trap "${braced("x")}" EXIT; cd /tmp`,
+		"f() { cd() { :; }; }; trap x EXI?; cd /tmp",
+		"if true; then cd() { :; }; fi && : | cat; cd /tmp",
+		"f() { cd() { :; }; }; f && :; cd /tmp",
+	])(
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6452)",
+		(lead) => {
+			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+		},
+	);
+
 	it('keeps the directory through cd "", which stays put (#301)', () => {
 		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
@@ -574,7 +1630,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("keeps a carried && across a blank line, which ends no chain of its own (#5099)", () => {
 		expect(last("cd /missing && true &&\n\ngh x")).toEqual(["/missing"]);
 		expect(last("cd /missing\n\ngh x")).toEqual(["/missing", "/start"]);
-		expect(last("cd /a &&\n\ntrue & gh x")).toEqual(["/a", "/start"]);
+		expect(last("cd /a &&\n\ntrue & gh x")).toEqual(["/start"]);
 	});
 
 	it("is not settled outside a subshell by a chain ending inside it (#5093)", () => {
@@ -712,12 +1768,13 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ true; cd /usr; } && true & gh x")).toEqual([
+		expect(last("{ true; cd /usr; } && true & gh x")).toEqual(["/start"]);
+		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/start"]);
+		expect(last("true | { true; cd /usr; }; gh x")).toEqual([
+			"",
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/usr", "/start"]);
-		expect(last("true | { true; cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
 		expect(last("f() { cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
 		expect(last("{ cd /usr; }; if true; then true; fi; gh x")).toEqual([
 			"/usr",
@@ -725,8 +1782,43 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		]);
 	});
 
+	it.each([
+		"! function f { true; cd /usr; }; gh x",
+		"time function f { true; cd /usr; }; gh x",
+		"{ function f { true; cd /usr; }; }; gh x",
+		"true; then f() { cd /usr; }; gh x",
+		"{ if a; then cd /usr; fi; }; gh x",
+		"! if a; then cd /usr; fi; gh x",
+		"time if a; then cd /usr; fi; gh x",
+		"{ while a; do cd /usr; done; }; gh x",
+		"{ for i in a; do cd /usr; done; }; gh x",
+	])(
+		"holds a cd unsure in a compound reached past a reserved word: %s (#6360)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
+	it.each([
+		["for x in a; do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for i do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) { cd /tmp; git push; }", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) do cd /tmp; done; git push", ["/tmp", "/start"]],
+		["select i do cd /tmp; git push; done", ["/tmp", "/start"]],
+	])(
+		"moves the cwd on a cd in every for form's body: %s (#6454)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+	it.each(["time { true; cd /usr; }; gh x", "! { true; cd /usr; }; gh x"])(
+		"holds a cd sure in a plain group past a reserved word: %s (#6360)",
+		(command) => {
+			expect(last(command)).toEqual(["/usr"]);
+		},
+	);
+
 	it("backgrounds a cd with the && or || list & closes (#5010)", () => {
-		expect(last("cd /usr || true & gh x")).toEqual(["/usr", "/start"]);
+		expect(last("cd /usr || true & gh x")).toEqual(["/start"]);
 		expect(last("cd /usr || true; gh x")).toEqual(["/usr"]);
 	});
 
@@ -736,11 +1828,8 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/missing",
 		]);
 		expect(last('cd /usr | gh x "$(true)"; gh y')).toEqual(["/start"]);
-		expect(last('cd /usr && gh x "$(true)" & gh y')).toEqual([
-			"/usr",
-			"/start",
-		]);
-		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/usr", "/start"]);
+		expect(last('cd /usr && gh x "$(true)" & gh y')).toEqual(["/start"]);
+		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/start"]);
 		expect(last('{ gh "$(x)"; cd /usr; }; gh y')).toEqual(["/usr"]);
 		expect(last('cd /missing || X="$(y)" cd /a; gh x')).toEqual([
 			"/a",
@@ -748,11 +1837,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		]);
 		expect(last('cd /usr | gh "$(echo a\\))"; gh y')).toEqual(["/start"]);
 		expect(last('cd /usr && gh "$(a)" && gh "$(b)" & gh y')).toEqual([
-			"/usr",
 			"/start",
 		]);
 		expect(last('cd /usr && gh "$(a)" || gh "$(b)" & gh y')).toEqual([
-			"/usr",
 			"/start",
 		]);
 		expect(last('cd /usr; gh "$(x)" & gh y')).toEqual(["/usr"]);
@@ -760,19 +1847,19 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it("backgrounds a cd's list past the ( … ) in it (#5107)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && (true) & gh y")).toEqual(both);
-		expect(last("cd /usr && ( (true) ) & gh y")).toEqual(both);
-		expect(last("cd /usr && (true)& gh y")).toEqual(both);
-		expect(last("cd /usr && (true) >o & gh y")).toEqual(both);
-		expect(last("cd /usr && (true) || (false) & gh y")).toEqual(both);
-		expect(last('cd /usr && (a "$(b)") & gh y')).toEqual(both);
-		expect(last("cd /usr && echo $(a) & gh y")).toEqual(both);
-		expect(last("cd /usr && echo $(a)$(b) & gh y")).toEqual(both);
-		expect(last("cd /usr && diff <(a) b & gh y")).toEqual(both);
-		expect(last("{ true; cd /usr; } && (true) & gh y")).toEqual(both);
-		expect(last("cd /usr && true | cat & gh y")).toEqual(both);
-		expect(last("cd /usr && (true) | cat & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && (true) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ( (true) ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true)& gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) || (false) & gh y")).toEqual(atStart);
+		expect(last('cd /usr && (a "$(b)") & gh y')).toEqual(atStart);
+		expect(last("cd /usr && echo $(a) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo $(a)$(b) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && diff <(a) b & gh y")).toEqual(atStart);
+		expect(last("{ true; cd /usr; } && (true) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && true | cat & gh y")).toEqual(atStart);
+		expect(last("cd /usr && (true) | cat & gh y")).toEqual(atStart);
 		expect(last("cd /usr && true | cat; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && (true); gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && (true)\n(a) & gh y")).toEqual(["/usr"]);
@@ -781,49 +1868,49 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it("backgrounds a cd's list past the { …; } group in it (#5112)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && { true; } & gh y")).toEqual(both);
-		expect(last("cd /usr && { { a; }; b; } & gh y")).toEqual(both);
-		expect(last("cd /usr && { true; } >o & gh y")).toEqual(both);
-		expect(last("cd /usr && { a; } | b & gh y")).toEqual(both);
-		expect(last("cd /usr && { (a); } & gh y")).toEqual(both);
-		expect(last("cd /usr && { a; } || { b; } & gh y")).toEqual(both);
-		expect(last("cd /usr && f() { a; } & gh y")).toEqual(both);
-		expect(last("cd /usr && f() { a; } >o & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && { true; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { { a; }; b; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { true; } >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { a; } | b & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { (a); } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && { a; } || { b; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f() { a; } & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f() { a; } >o & gh y")).toEqual(atStart);
 		expect(last("cd /usr && { true; }; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && f() { a; }; gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && { true; }\n{ a; } & gh y")).toEqual(["/usr"]);
 	});
 
 	it("backgrounds a cd's list past an if, loop or case in it (#5117)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && ! if a; then b; fi & gh y")).toEqual(both);
-		expect(last("cd /usr && time while a; do b; done & gh y")).toEqual(both);
-		expect(last("cd /usr && ! for i in a; do b; done & gh y")).toEqual(both);
-		expect(last("cd /usr && ! case a in a) b;; esac & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && ! if a; then b; fi & gh y")).toEqual(atStart);
+		expect(last("cd /usr && time while a; do b; done & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ! for i in a; do b; done & gh y")).toEqual(atStart);
+		expect(last("cd /usr && ! case a in a) b;; esac & gh y")).toEqual(atStart);
 	});
 
 	it("backgrounds a cd's list past a function's ( … ) body or one past blank lines (#5118)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && f() ( a ) & gh y")).toEqual(both);
-		expect(last("cd /usr && f ( ) ( (a) ) >o & gh y")).toEqual(both);
-		expect(last("cd /usr && f()\n\n( a ) & gh y")).toEqual(both);
-		expect(last("cd /usr && f()\n{ a; } & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && f() ( a ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f ( ) ( (a) ) >o & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f()\n\n( a ) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && f()\n{ a; } & gh y")).toEqual(atStart);
 		expect(last("cd /usr && f() ( a ); gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && echo $()\n(a) & gh y")).toEqual(["/usr"]);
 		expect(last("cd /usr && a=()\n(a) & gh y")).toEqual(["/usr"]);
 	});
 
 	it("reads an escaped operator as a word, not a bracket or a split (#5113)", () => {
-		const both = ["/usr", "/start"];
-		expect(last("cd /usr && echo \\) & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\( & gh y")).toEqual(both);
+		const atStart = ["/start"];
+		expect(last("cd /usr && echo \\) & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\( & gh y")).toEqual(atStart);
 		expect(last("(cd /usr; echo \\)); gh y")).toEqual(["/start"]);
 		expect(last("(cd /usr; echo \\(); gh y")).toEqual(["/start"]);
 		expect(last("(cd /usr; echo \\) \\(; gh y)")).toEqual(["/usr"]);
-		expect(last("cd /usr && echo \\& & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\; & gh y")).toEqual(both);
-		expect(last("cd /usr && echo \\| & gh y")).toEqual(both);
+		expect(last("cd /usr && echo \\& & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\; & gh y")).toEqual(atStart);
+		expect(last("cd /usr && echo \\| & gh y")).toEqual(atStart);
 		expect(last("(cd /usr; echo \\\\); gh y")).toEqual(["/start"]);
 	});
 });
@@ -1112,6 +2199,45 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(runDirs(command)).toEqual(dirs);
 	});
 
+	it("does not move a -c string's later run through a cd a function shadows (#6434)", () => {
+		expect(
+			runDirs("flock /l -c 'cd() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(runDirs("flock /l -c 'cd() { :; }; find . -x'")?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(
+			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("does not move a -c string's later run through a cd an eval may define, and moves it where none ran (#6451)", () => {
+		expect(
+			runDirs(`flock /l -c 'eval "cd() { :; }"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c '"eval" "cd() { :; }"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c 'eval "echo hi"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("moves a -c string's later run through a cd only a background definition shadows (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'cd() { :; } & cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("doubts a -c string's later run once a called body has shadowed cd (#6437)", () => {
+		expect(
+			runDirs("flock /l -c 'f() { cd() { :; }; }; f; cd /; find . -x'")?.at(-1),
+		).toEqual(["", "/start"]);
+	});
+
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
 		expect(runDirs("cd /missing; env -C a gh x")).toEqual([
 			["/missing/a", "/start/a"],
@@ -1133,6 +2259,40 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
 	});
+
+	it.each([
+		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
+		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
+		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],
+		["bash -c 'case a in a) { cd /tmp; } & ;; esac; gh y'", "/start"],
+	])(
+		"moves a -c string's directory only inside a compound that runs apart, %s (#6456)",
+		(command, dir) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe(dir);
+		},
+	);
+
+	it.each([
+		"bash -c 'cd /tmp && gh x & gh y'",
+		"bash -c 'case a in a) cd /tmp && gh x & ;; esac; gh y'",
+	])(
+		"moves a -c string's directory only inside a backgrounded and-or list, %s (#6456)",
+		(command) => {
+			const dirs = runDirs(command);
+			expect(dirs?.at(-2)?.[0]).toBe("/tmp");
+			expect(dirs?.at(-1)?.[0]).toBe("/start");
+		},
+	);
+
+	it.each([
+		"bash -c 'cat | { cd /tmp; gh x; }; gh y'",
+		"bash -c 'echo | cd /tmp; gh y'",
+	])(
+		"makes a -c string's directory unknown after a pipeline's last member moves it, %s (#6456)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe("");
+		},
+	);
 
 	it.each([
 		["env -C $X find . -x", [["/x"]]],
@@ -1354,7 +2514,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 			"[[[][a][>][b][]]]\n  1 truncate out /start/out\n",
 		);
 		expect(redirs("[[ a > b && c < d ]]")).toBe(
-			"[[[][a][>][b]\n[c][<][d][]]]\n",
+			"[[[][a][>][b][&&][c][<][d][]]]\n",
 		);
 		expect(redirs("echo $((x>5))")).toBe(`[echo][${QUOTED}0\x01]\n`);
 	});
@@ -1364,10 +2524,19 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 		expect(redirs("test a \\> b")).toBe("[test][a][\\>][b]\n");
 	});
 
+	it("keeps a compound's redirect as a bare one once its closer walks no command (#6350)", () => {
+		expect(redirs("{ x; } > out", true)).toBe(
+			"[x]\n[]\n  1 truncate out /start/out\n",
+		);
+		expect(redirs("while a; do b; done >> log", true)).toBe(
+			"[a]\n[b]\n[]\n  1 append log /start/log\n",
+		);
+	});
+
 	it("keeps a process substitution's split, dropping its bare operator", () => {
 		expect(redirs("diff <(a) <(b)")).toBe("[diff]\n[a]\n[b]\n");
 		expect(redirs("cmd 2> >(tee e)")).toBe("[cmd]\n[tee][e]\n");
-		expect(redirs("done < <(ls)", true)).toBe("[done]\n[ls]\n");
+		expect(redirs("done < <(ls)", true)).toBe("[ls]\n");
 	});
 
 	it("reads a spaced nested subshell as commands, and a command substitution inside arithmetic as one", () => {
@@ -2151,7 +3320,9 @@ describe("heredoc openers (mantahostels#201)", () => {
 	});
 
 	it("names each body and terminator line in heredocLines (#2384)", () => {
-		const at = (command: string) => parseCommand(command).heredocLines;
+		const at = (command: string) => [
+			...parseCommand(command).heredocLines.keys(),
+		];
 		expect(at("cat <<'EOF'\na & b\nEOF\nnpm test")).toEqual([1, 2]);
 		expect(at("gh api <<EOF\nx\nEOF\ngh api <<E2\ny\nE2")).toEqual([
 			1, 2, 4, 5,
@@ -2193,6 +3364,121 @@ describe("heredoc openers (mantahostels#201)", () => {
 
 	it("leaves an unterminated heredoc swallowing its tail, as the shell does", () => {
 		expect(checkouts("gh api <<EOF\ngit checkout -b evil")).toEqual([]);
+	});
+});
+
+describe("an unquoted heredoc body's substitutions (#6458)", () => {
+	const heads = (command: string) => walkMap(command, (c) => c.words.join(" "));
+
+	it.each([
+		["$(…)", "cat <<EOF\n$(git push)\nEOF"],
+		["a backtick", "cat <<EOF\n`git push`\nEOF"],
+		["a tab-stripped body", "cat <<-EOF\n\t$(git push)\n\tEOF"],
+		["an unterminated body", "cat <<EOF\n$(git push)"],
+	])("walks %s ahead of the command that reads it", (_label, command) => {
+		expect(heads(command)).toEqual(["git push", "cat"]);
+	});
+
+	it("walks them inside an assignment's $(…)", () => {
+		expect(heads("x=$(cat <<EOF\n$(git push)\nEOF\n)")).toEqual([
+			"git push",
+			"cat",
+		]);
+	});
+
+	it("walks them before the rest of the opener's line", () => {
+		expect(
+			heads("cat <<EOF && git status\na $(git push) b\nEOF\necho hi"),
+		).toEqual(["git push", "cat", "git status", "echo hi"]);
+	});
+
+	it.each([
+		["single-quoted", "cat <<'EOF'"],
+		["partly quoted", 'cat <<E"O"F'],
+		["escaped", "cat <<\\EOF"],
+	])("leaves a %s delimiter's body as data", (_label, opener) => {
+		expect(heads(`${opener}\n$(git push)\nEOF\ngit status`)).toEqual([
+			"cat",
+			"git status",
+		]);
+	});
+
+	it("ends a body at a delimiter that is no bare name", () => {
+		expect(heads("cat <<END-X\nhi\nEND-X\ngit push")).toEqual([
+			"cat",
+			"git push",
+		]);
+	});
+
+	it("opens no heredoc from a << inside $[…] arithmetic", () => {
+		expect(heads("echo $[1<<2]\ngit push")).toEqual(["echo $[1", "git push"]);
+	});
+
+	it("gives the body to its own opener past a heredoc a backtick closes", () => {
+		expect(heads("x=`cat <<EOF`; cat <<A\n$(git push)\nA\ngit status")).toEqual(
+			["cat", "git push", "cat", "git status"],
+		);
+	});
+
+	it("gives each later body to its own opener past openers a backtick closes", () => {
+		const parsed = parseCommand(
+			"x=`cat <<A <<B\nhi\nA`; cat <<C\n$(git push)\nC\ngit status",
+		);
+		const at = parsed.segments.indexOf("git push");
+		expect(parsed.segments.slice(at + 1, at + 3)).toEqual([
+			`${SCOPE_MARK})`,
+			" cat <<C",
+		]);
+	});
+
+	it.each([
+		[
+			"the same command",
+			"cat <<A `cat <<B`",
+			["git a", "cat $", "cat", "git push"],
+		],
+		[
+			"a later command",
+			"cat <<A; echo `cat <<B`",
+			["git a", "cat", "echo $", "cat", "git push"],
+		],
+	])(
+		"reads no body for a backtick-closed opener after a real one in %s",
+		(_label, line, runs) => {
+			expect(heads(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
+		},
+	);
+
+	it("leaves an escaped $( in the body as data", () => {
+		expect(heads("cat <<EOF\n\\$(git push)\nEOF")).toEqual(["cat"]);
+	});
+
+	it.each([
+		["$(", "x=$(cat <<B", ")"],
+		["a backtick", "x=`cat <<B", "`"],
+	])(
+		"reads an opener inside a %s left open before the outer one, as bash does",
+		(_label, inner, close) => {
+			expect(
+				heads(`cat <<'A'; ${inner}\n$(git b)\nB\n${close}\n$(git a)\nA\ngit c`),
+			).toEqual(["cat", "git b", "cat", "git c"]);
+		},
+	);
+
+	it("reads each opener's body in turn, expanding only the unquoted one", () => {
+		expect(
+			heads("cat <<A <<'B'\n$(git a)\nA\n$(git b)\nB\ngit status"),
+		).toEqual(["git a", "cat", "git status"]);
+	});
+
+	it("places the opener's own segment past the lifted body", () => {
+		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF");
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			null,
+			null,
+			null,
+			[0, 9],
+		]);
 	});
 });
 
@@ -2269,6 +3555,24 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 
 	it("still filters out an unrelated repository", () => {
 		expect(repoWalk("git checkout x", ELSEWHERE).out).toBe("");
+	});
+
+	it("judges a git run where it stood before a cd a function shadows (#6434)", () => {
+		const { calls } = repoWalk(`cd() { :; }; cd ${WORKTREE}; git checkout x`);
+		expect(calls.map((call) => call.tree)).toEqual([SHARED]);
+		expect(repoWalk(`cd ${WORKTREE}; git checkout x`).out).toContain(
+			`[checkout][${WORKTREE}]`,
+		);
+	});
+
+	it("judges a git run where it stood before a cd an eval may define, and where the cd took it after none (#6451)", () => {
+		const { calls } = repoWalk(
+			`eval 'cd() { :; }'; cd ${WORKTREE}; git checkout x`,
+		);
+		expect(calls.map((call) => call.tree)).toEqual([SHARED]);
+		expect(
+			repoWalk(`cd ${WORKTREE}; eval 'echo hi'; git checkout x`).out,
+		).toContain(`[checkout][${WORKTREE}]`);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
@@ -3394,6 +4698,36 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		).toEqual([WORKTREE]);
 	});
 
+	it("keeps a `[[ … ]]` test whole, its `&&`, `||` and brackets splitting nothing (#6464)", () => {
+		expect(walkMap("cd /b && [[ a && b ]]", (c) => c.words)).toEqual([
+			["cd", "/b"],
+			["[[", "a", "&&", "b", "]]"],
+		]);
+		const parsed = parseCommand("[[ a || ( b ) ]] && gh x");
+		expect(parsed.segments).toEqual(["[[ a || ( b ) ]] ", " gh x"]);
+		expect(parsed.joins).toEqual(["", "a"]);
+		expect(parseCommand("if ! [[ a < b ]]; then c; fi").segments).toEqual([
+			"if ! [[ a < b ]]",
+			" then c",
+			" fi",
+		]);
+		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
+	});
+
+	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a ]]<f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a && gh x")).toEqual(["[[", "gh"]);
+	});
+
+	it("still walks a substitution inside a test, and splits a `[[` that is an argument (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a && $(cd x && git y) ]] && z")).toContain("git");
+		expect(heads("[[ -n <(gh x || b) ]]")).toContain("gh");
+		expect(heads("echo [[ a && b ]]")).toEqual(["echo", "b"]);
+	});
+
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
 		expect(parseCommand("(a) || b").conditional).toBe(5);
 	});
@@ -3531,6 +4865,95 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 				}),
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
+
+	const judgedBareAndInC = (command: string) =>
+		[command, `bash -c '${command}'`].map((run) =>
+			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
+				(c) => c.tree,
+			),
+		);
+
+	it.each([
+		`{ export GIT_DIR=${WORKTREE}/.git; } | cat; git checkout x`,
+		`{ GIT_DIR=${WORKTREE}/.git; export GIT_DIR; } | cat; git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } & git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git && true & git checkout x`,
+		`export GIT_DIR=${WORKTREE}/.git | cat; git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git | cat; }; git checkout x`,
+		`if export GIT_DIR=${WORKTREE}/.git | cat; then git checkout x; fi`,
+	])(
+		"keeps a variable a command that runs apart sets out of a later git, %s (#6461)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
+	it("reads a variable a compound in this shell sets into a later git (#6461)", () => {
+		expect(
+			judgedBareAndInC(`{ export GIT_DIR=${WORKTREE}/.git; }; git checkout x`),
+		).toEqual([
+			[WORKTREE, SHARED],
+			[WORKTREE, SHARED],
+		]);
+	});
+
+	it("adds no doubt after a pipeline's last member that sets nothing (#6461)", () => {
+		expect(judgedBareAndInC("echo | { true; }; git checkout x")).toEqual([
+			[SHARED],
+			[SHARED],
+		]);
+	});
+
+	it.each([
+		`{ cd ${WORKTREE} | cat; }; git checkout x`,
+		`if cd ${WORKTREE} | cat; then git checkout x; fi`,
+		`while cd ${WORKTREE} | cat; do git checkout x; done`,
+		`until cd ${WORKTREE} | cat; do git checkout x; done`,
+		`case a in a) cd ${WORKTREE} | cat; git checkout x ;; esac`,
+	])(
+		"keeps a cd piped out of a compound's first command out of a later git, %s (#6461)",
+		(command) => {
+			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
+		},
+	);
+
+	it.each([
+		`X=${WORKTREE}; echo | export X; bash -c 'cd $X; git checkout x'`,
+		`export X=${WORKTREE}; echo | export -n X; bash -c 'cd $X; git checkout x'`,
+	])(
+		"doubts a variable whose export a pipeline's last member changes, for a nested shell, %s (#6461)",
+		(command) => {
+			const { calls } = walkGitRun(command, {
+				scope: "repo",
+				strict: true,
+				unwrap: true,
+			});
+			expect(calls.map((c) => c.tree)).toContain("");
+		},
+	);
+
+	it("keeps a variable a compound that runs apart unsets for a later git (#6461)", () => {
+		expect(
+			judgedBareAndInC(
+				`export GIT_DIR=${WORKTREE}/.git; { unset GIT_DIR; } | cat; git checkout x`,
+			),
+		).toEqual([
+			[WORKTREE, SHARED],
+			[WORKTREE, SHARED],
+		]);
+	});
+
+	it.each([
+		`echo | export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+		`echo | { export GIT_DIR=${WORKTREE}/.git; }; git checkout x`,
+		`echo | GIT_DIR=${WORKTREE}/.git; export GIT_DIR; git checkout x`,
+	])(
+		"doubts a variable a pipeline's last member sets, which lastpipe runs in this shell, %s (#6461)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
 
 	it("reads a named work tree, and no tree where git and common dirs are both named (#3997)", () => {
 		expect(trees(`git --work-tree ${WORKTREE} checkout x`)).toEqual([
@@ -3677,6 +5100,17 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 		return backgroundPlaces(parsed, at).map((a) => command.slice(0, a.from));
 	};
 
+	it("pairs no case pattern's `)` with the subshell around it (#6386)", () => {
+		for (const command of [
+			"( case x in x) npm run test;; esac ) &",
+			"( case x in (x) npm run test;; esac ) &",
+			"( case x in x) (npm run test);; esac ) &",
+		])
+			expect(ampsOf(command, "npm run test"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
+
 	it("finds the `&` ending the command's own list, past pipes and && links", () => {
 		for (const [command, before] of [
 			["npm run test &", "npm run test "],
@@ -3711,5 +5145,63 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test ",
 			"(npm run test &) ",
 		]);
+	});
+
+	it("finds the group's `&` past a NAME@() group under either extglob reading (#6424)", () => {
+		for (const command of [
+			"for i in a b; do f@() done; git push $i; done &",
+			"{ sleep 1 & f@() }; git push; } &",
+			"while :; do f@() done; git push; done &",
+		])
+			expect(ampsOf(command, "git push"), command).toEqual([
+				command.slice(0, -1),
+			]);
+	});
+});
+
+describe("a `function NAME { … }` body's braces pair (#6385)", () => {
+	it.each([
+		["function f { x; }", 0, [1]],
+		["function f { x; } 2>&1; f", 0, [1]],
+		["function g { :; }; { a; } 2>&1", 2, [3]],
+		["{ f@() }; git push; } 2>&1 | cat", 5, [6]],
+	])(
+		"ends the group around %s's segment %i at its closer",
+		(command, segIdx, tails) => {
+			expect(enclosingTails(parseCommand(command), segIdx)).toEqual(tails);
+		},
+	);
+
+	it("walks the body's command from its own head", () => {
+		expect(walkMap("function f { gh x; }", (c) => c.words[0])).toEqual(["gh"]);
+	});
+});
+
+describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
+	it.each([
+		["function f { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
+		[
+			"function f() { case a in a) x;; b) git push;; esac; }",
+			["x", "git push"],
+		],
+		["function f() { x; }", ["x"]],
+		["function f ( ) { x; }", ["x"]],
+		["function f() ( x )", ["x"]],
+		["function f\n{ x; }", ["x"]],
+		["function a=b() { x; }", ["x"]],
+		['echo "$(function f() { x; })"', ["x", `echo ${sent}`]],
+	])("walks %s as its body's commands alone (#6430)", (command, runs) => {
+		expect(walkMap(command, (c) => c.words.join(" "))).toEqual(runs);
+	});
+
+	it("walks a call of the defined name as a command (#6430)", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("f() { x; }; f")).toEqual(["x", "f"]);
+		expect(walked("function f() { x; }; f")).toEqual(["x", "f"]);
+	});
+
+	it("reads it as `f() { … }` reads", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("function f() { x; }")).toEqual(walked("f() { x; }"));
 	});
 });

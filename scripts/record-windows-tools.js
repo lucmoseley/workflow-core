@@ -7,7 +7,8 @@ const { caught } = require("./lib/caught.js");
 const { readSize } = require("./lib/file-size.js");
 const scan = require("./lib/pfn-scan.js");
 const { diagDir, fetchSymbols, spawnCdb } = require("./lib/pfn-scan-host.js");
-const { startExecutor } = require("./lib/desktop-executor.mts");
+const { callExecutor, startExecutor } = require("./lib/desktop-executor.mts");
+const { pollUntil } = require("./lib/desktop-helper.mts");
 const {
 	ADDRESS_BOX_ID,
 	RUN_BOX_ID,
@@ -169,31 +170,25 @@ function recordWslpath() {
 	};
 }
 
-// guess: ten seconds for a dialog to open, polled four times a second, #6308
-const NEW_WINDOW_TRIES = 40;
-// guess: a window list measured 12–35 ms, so four a second stays cheap, #6308
-const NEW_WINDOW_POLL_MS = 250;
+// guess: ten seconds for a dialog to open, #6308
+const NEW_WINDOW_WAIT_MS = 10_000;
 // guess: Explorer fills its address bar and search box within 1.5 s of showing, #6308
 const EXPLORER_SETTLE_MS = 1500;
 
 /**
- * @typedef {import("./lib/desktop-helper.mts").ExecReply} Reply
- * @typedef {import("./lib/desktop-helper.mts").Window} Win
- * @typedef {import("./lib/desktop-helper.mts").Element} Element
+ * @typedef {import("./lib/desktop-executor.mts").ExecReply} Reply
+ * @typedef {import("./lib/desktop-executor.mts").Window} Win
+ * @typedef {import("./lib/desktop-executor.mts").Element} Element
  */
 
 /**
  * @param {import("./lib/desktop-executor.mts").Executor} ex
  * @param {Record<string, unknown>} request
  */
-async function ask(ex, request) {
-	const reply = await ex.call(request);
-	if (!reply.ok)
-		throw new Error(
-			`${request.op}: ${/** @type {{error: string}} */ (reply).error}`,
-		);
-	return /** @type {Reply} */ (reply);
-}
+const ask = (ex, request) =>
+	callExecutor(ex, request).catch((e) => {
+		throw new Error(`${request.op}: ${caught(e).message}`);
+	});
 
 /** @param {Reply} capture */
 const sizeOf = ({ width, height }) => ({ width, height });
@@ -203,15 +198,16 @@ const sizeOf = ({ width, height }) => ({ width, height });
  * @param {(w: Win) => boolean} match
  * @param {Set<number>} before
  */
-async function newWindow(ex, match, before) {
-	for (let i = 0; i < NEW_WINDOW_TRIES; i++) {
-		const hit = ((await ask(ex, { op: "windows" })).windows ?? []).find(
-			(/** @type {Win} */ w) => !before.has(w.hwnd) && match(w),
-		);
-		if (hit) return hit;
-		await new Promise((r) => setTimeout(r, NEW_WINDOW_POLL_MS));
-	}
-	throw new Error("the window this recorder opened did not appear");
+async function readNewWindow(ex, match, before) {
+	const hit = await pollUntil(
+		async () =>
+			((await ask(ex, { op: "windows" })).windows ?? []).find(
+				(w) => !before.has(w.hwnd) && match(w),
+			) ?? null,
+		NEW_WINDOW_WAIT_MS,
+	);
+	if (!hit) throw new Error("the window this recorder opened did not appear");
+	return hit;
 }
 
 /**
@@ -219,7 +215,7 @@ async function newWindow(ex, match, before) {
  * @param {number} hwnd
  * @param {string} automationId
  */
-async function factsAt(ex, hwnd, automationId) {
+async function readFactsAt(ex, hwnd, automationId) {
 	const { elements = [] } = await ask(ex, {
 		op: "tree",
 		hwnd,
@@ -254,10 +250,14 @@ async function recordDesktopHelper() {
 			"-Command",
 			"(New-Object -ComObject Shell.Application).FileRun()",
 		]);
-		const run = await newWindow(ex, (w) => w.className === "#32770", before);
+		const run = await readNewWindow(
+			ex,
+			(w) => w.className === "#32770",
+			before,
+		);
 		mine.push(run.hwnd);
 		spawnSync("/mnt/c/Windows/explorer.exe", ["C:\\Windows"]);
-		const explorer = await newWindow(
+		const explorer = await readNewWindow(
 			ex,
 			(w) => w.className === "CabinetWClass",
 			before,
@@ -270,9 +270,9 @@ async function recordDesktopHelper() {
 			captureUnaware: unaware,
 			captureAware: aware,
 			terminal: await ask(ex, { op: "facts", hwnd: term.hwnd }),
-			runDialog: await factsAt(ex, run.hwnd, RUN_BOX_ID),
-			explorerAddressBar: await factsAt(ex, explorer.hwnd, ADDRESS_BOX_ID),
-			explorerSearchBox: await factsAt(
+			runDialog: await readFactsAt(ex, run.hwnd, RUN_BOX_ID),
+			explorerAddressBar: await readFactsAt(ex, explorer.hwnd, ADDRESS_BOX_ID),
+			explorerSearchBox: await readFactsAt(
 				ex,
 				explorer.hwnd,
 				"FileExplorerSearchBox",

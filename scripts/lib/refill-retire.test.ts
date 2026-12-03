@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { relaunched } from "./refill-block-core.js";
-import { buildRecord, fakeIo, logs } from "./refill-blocks-fixture";
+import { buildRecord, fakeIo, logs } from "./refill-blocks-fixture.ts";
 import { retireOriginals } from "./refill-retire.js";
 
 type JobLaunch = import("./refill-blocks.js").JobLaunch;

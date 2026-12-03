@@ -2,9 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MemoryBreakdown } from "./admission.js";
+import type { AdmissionJson, MemoryBreakdown } from "./admission.js";
 import {
-	type AdmissionVerdict,
 	buildBlockText,
 	buildTickRecord,
 	buildVerdict,
@@ -23,7 +22,7 @@ import {
 	PROBE_HOLD_WAIT,
 	type TickInput,
 } from "./refill-decide.js";
-import { buildSizedSeat } from "./refill-loop-fixture";
+import { buildSizedSeat } from "./refill-loop-fixture.ts";
 import type { WindowsRead } from "./windows-memory.js";
 
 const T0 = Date.parse("2026-10-28T00:00:00Z");
@@ -137,9 +136,7 @@ const MEMORY: MemoryBreakdown = {
 	},
 };
 
-const buildAdmission = (
-	over: Partial<AdmissionVerdict> = {},
-): AdmissionVerdict => ({
+const buildAdmission = (over: Partial<AdmissionJson> = {}): AdmissionJson => ({
 	ok: true,
 	slots: 0,
 	admit: false,
@@ -769,64 +766,6 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		expect(r.memory?.unlisted).toEqual({ ...unlisted, unknown: null });
 	});
 
-	const noFit = {
-		limit: "memory",
-		why: "admission's verdict carried no slot count or breakdown, so its fit is unknown",
-	};
-	it.each<{
-		name: string;
-		over: Partial<AdmissionVerdict>;
-		live: number | null;
-		ceiling: number | null;
-		failing: { limit: string; why: string }[];
-	}>([
-		{
-			name: "no slots",
-			over: { slots: undefined },
-			live: 6,
-			ceiling: null,
-			failing: [noFit],
-		},
-		{
-			name: "no memory slots",
-			over: { memorySlots: undefined },
-			live: 6,
-			ceiling: 7,
-			failing: [noFit],
-		},
-		{
-			name: "no memory breakdown",
-			over: { memory: undefined },
-			live: null,
-			ceiling: null,
-			failing: [noFit],
-		},
-		{
-			name: "no load or CPU reading",
-			over: { load: undefined, cpu: undefined },
-			live: 6,
-			ceiling: 7,
-			failing: [
-				{
-					limit: "CPU",
-					why: "admission's verdict carried no load or CPU reading, so it is unknown",
-				},
-			],
-		},
-	])(
-		"reads a verdict with $name as unknown, never NaN or a throw (#3531)",
-		({ over, live, ceiling, failing }) => {
-			const r = record({
-				input: buildInput(),
-				decision: buildIdle("no free slot"),
-				admission: buildAdmission({ slots: 1, ...over }),
-			});
-			expect(r.live).toBe(live);
-			expect(r.ceiling).toBe(ceiling);
-			expect([r.binding, ...r.also].filter(Boolean)).toEqual(failing);
-		},
-	);
-
 	it("counts each seat's sessions in needs input but the last-typed seat's, null off an unread listing (#5293)", () => {
 		const waiting = (
 			rows: import("./agent-liveness.js").AgentRecord[] | null,
@@ -986,7 +925,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			ceiling: null,
 			binding: {
 				limit: "memory",
-				why: "admission.js did not read, so no slot is admitted",
+				why: "admission.js gave no usable verdict, so no slot is admitted",
 			},
 			also: [],
 			memory: null,

@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildAuthStatusHandlerBranch } from "./auth-status-fake";
-import { buildServerClient } from "./gh-server-stub.js";
-import { installStubServer } from "./gh-stub";
-import { recorded as headless } from "./headless-run-fake";
+import { buildAuthStatusHandlerBranch } from "./auth-status-fake.ts";
+import { recorded as headless } from "./headless-run-fake.ts";
 import { hostRoot } from "./host-root.js";
 import { overrideFingerprint } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
+import { buildServerClient } from "./stub-server.js";
+import { installStubServer } from "./stub-server-kit.ts";
 
 export const MODEL_LEAD = "faults the model reading of this body raises";
 export const OVERRIDE_LEAD = "Gate judge override honoured";
@@ -111,8 +111,10 @@ export interface JudgeFake {
 	};
 }
 
+const JUDGE_LABEL = "claude judge fake";
+
 export function installJudgeFake(): JudgeFake {
-	const server = installStubServer(JUDGE_HANDLER);
+	const server = installStubServer(JUDGE_HANDLER, { label: JUDGE_LABEL });
 	const write = (file: string, log: string, plan: JudgeFakePlan) => {
 		const planFile = `${file}.plan.json`;
 		fs.writeFileSync(
@@ -127,7 +129,7 @@ export function installJudgeFake(): JudgeFake {
 		fs.writeFileSync(
 			file,
 			buildServerClient(server().port, {
-				label: "claude judge fake",
+				label: JUDGE_LABEL,
 				stdin: "always",
 				env: { WFC_JUDGE_FAKE_PLAN: planFile },
 			}),

@@ -168,30 +168,33 @@ const named = (t) =>
 	`${t.title ? `"${t.title}"` : "an untitled tab"} (${t.url})`;
 
 /**
+ * @typedef {{kind: "failed", why: string}
+ *   | {kind: "killed", signal: NodeJS.Signals}} CutShort
+ * @typedef {{kind: "ended", cappedAtMs: number | undefined}} Ended
+ * @typedef {Ended & {status: number | null, signal: string | null,
+ *   stopped: boolean}} ChromeEnded
+ */
+
+/**
  * @param {{
  *   sessionId: string,
- *   result: Record<string, unknown> | undefined,
+ *   row: Record<string, unknown> | undefined,
  *   left: OpenTab[],
  *   held: OpenTab[],
- *   status: number | null,
- *   signal: string | null,
- *   stopped: boolean,
- *   limitMs: number | undefined,
- *   killedBy: string | undefined,
- *   failed: string | undefined,
+ *   ending: CutShort | ChromeEnded,
  *   said: string[],
  *   closeCommand: string,
  * }} end
  * @returns {{stdout: string, stderr: string, exit: number, notes: string[]}}
  */
 function chromeOutcome(end) {
-	const { sessionId, result, left, held } = end;
+	const { sessionId, row, left, held } = end;
 	const notes = [...end.said, ...tabNotes(end), ...endNotes(end)].map(
 		(line) => `claude-child: ${line}`,
 	);
 	return {
 		stdout: `${JSON.stringify({
-			...(result ?? launcherRow(launcherEnd(end))),
+			...(row ?? launcherRow(launcherEnd(end.ending))),
 			sessionId,
 			tabsLeftOpen: left,
 			heldTab: held.at(-1) ?? null,
@@ -228,46 +231,51 @@ function tabNotes({ sessionId, left, held, closeCommand }) {
  * @param {ChromeEnd} end
  * @returns {string[]}
  */
-function endNotes({
-	sessionId,
-	result,
-	signal,
-	stopped,
-	limitMs,
-	killedBy,
-	failed,
-}) {
-	if (failed) return [failed];
-	if (killedBy)
+function endNotes({ sessionId, row, ending }) {
+	if (ending.kind === "killed")
 		return [
-			`the launcher was killed by ${killedBy}; a closer resumes session ${sessionId} to close the child's tabs.`,
+			`the launcher was killed by ${ending.signal}; a closer resumes session ${sessionId} to close the child's tabs.`,
 		];
-	if (limitMs !== undefined && !result)
-		return [
-			`the child gave no result row after its interrupt at its ${limitMs} ms limit, and was stopped.`,
-		];
-	if (limitMs !== undefined)
-		return [`the child was interrupted at its ${limitMs} ms limit.`];
-	if (signal && !stopped) return [`the child was killed by ${signal}.`];
-	if (!result) return ["the child ended with no result row."];
-	return [];
+	if (
+		ending.kind === "ended" &&
+		ending.cappedAtMs === undefined &&
+		ending.signal &&
+		!ending.stopped
+	)
+		return [`the child was killed by ${ending.signal}.`];
+	return launcherNotes(row, ending);
 }
 
 /**
- * @param {{failed: string | undefined, killedBy: string | undefined, limitMs: number | undefined}} end
+ * @param {Record<string, unknown> | undefined} row
+ * @param {{kind: "failed", why: string} | Ended} ending
+ * @returns {string[]}
+ */
+function launcherNotes(row, ending) {
+	if (ending.kind === "failed") return [ending.why];
+	if (ending.cappedAtMs !== undefined)
+		return [
+			row
+				? `the child was interrupted at its ${ending.cappedAtMs} ms limit.`
+				: `the child gave no result row after its interrupt at its ${ending.cappedAtMs} ms limit, and was stopped.`,
+		];
+	return row ? [] : ["the child ended with no result row."];
+}
+
+/**
+ * @param {CutShort | Ended} ending
  * @returns {"time_limit" | "killed" | "no_result" | "failed"}
  */
-function launcherEnd({ failed, killedBy, limitMs }) {
-	if (failed) return "failed";
-	if (killedBy) return "killed";
-	return limitMs === undefined ? "no_result" : "time_limit";
+function launcherEnd(ending) {
+	if (ending.kind !== "ended") return ending.kind;
+	return ending.cappedAtMs === undefined ? "no_result" : "time_limit";
 }
 
 /** @param {ChromeEnd} end */
-function exitOf({ result, stopped, status }) {
-	if (!result) return 1;
-	if (stopped) return result.is_error === true ? 1 : 0;
-	return status ?? 1;
+function exitOf({ row, ending }) {
+	if (!row || ending.kind !== "ended") return 1;
+	if (ending.stopped) return row.is_error === true ? 1 : 0;
+	return ending.status ?? 1;
 }
 
 module.exports = {
@@ -281,6 +289,7 @@ module.exports = {
 	createCloseReader,
 	createTabTally,
 	launcherEnd,
+	launcherNotes,
 	launcherRow,
 	named,
 };

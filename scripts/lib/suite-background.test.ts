@@ -4,13 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
+import { freshSandbox } from "./arbiter-testkit.ts";
 import {
 	buildToolCall,
 	runCore,
 	splitCheckout,
 	writeHostConfig,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 
 let dir: string;
 
@@ -609,6 +609,13 @@ describe("lib/suite-background.js", () => {
 		expect(
 			cutFixLine(readDenyReason(substituted("echo x", "; npm run test &"))),
 		).toBe(`${SNAPSHOT_OPENER}${substituted("echo x", "; npm run test")}`);
+	});
+
+	it("refuses a detachment past a tab-indented `<<-` terminator (#6439)", () => {
+		const heredoc = ["cat <<-EOF", "\tbody", "\tEOF"].join("\n");
+		expect(cutFixLine(readDenyReason(`${heredoc}\nnpm run test &`))).toBe(
+			`${SNAPSHOT_OPENER}${heredoc}\nnpm run test`,
+		);
 	});
 
 	it("re-issues a typed mark-digit-mark as typed beside a heredoc, as the heredoc case above (#5898)", () => {
@@ -1284,12 +1291,6 @@ describe("its deliberate limits", () => {
 		"tmux new-session -d 'npm run test'",
 	])("passes a detachment through `%s` unseen", (command) => {
 		expect(verdict(command)).toBe("allow");
-	});
-
-	it("reads a detachment past a tab-indented `<<-` terminator as heredoc body", () => {
-		expect(
-			verdict(["cat <<-EOF", "\tbody", "\tEOF", "npm run test &"].join("\n")),
-		).toBe("allow");
 	});
 
 	it("passes a suite run by a shell function called with `&` unseen", () => {

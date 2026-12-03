@@ -1,6 +1,8 @@
 const {
+	commandHead,
 	operatorAfter,
 	parseCommand,
+	buildSegmentPlace,
 	typedPlaces,
 	unmask,
 	unwrap,
@@ -39,7 +41,7 @@ const BUSY_BODY = [
 	"continue",
 ];
 
-const RESERVED = ["do", "then", "else", "elif", "!", "{", "}", "if", "time"];
+const LOOPS = ["while", "until", "for", "select"];
 
 const SHELLS = [...SHELL_NAMES, "ksh"];
 
@@ -456,30 +458,25 @@ const isRelevant = (words) =>
 	});
 
 /**
- * @typedef {{ sep: string, raw: string[], words: string[] }} Command
+ * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean }} Command
  * @typedef {object} ScanState
  * @property {Command[]} commands
  * @property {string[]} spans
  * @property {number} depth
  * @property {string} suffix
  * @property {Scan} scan
- * @property {number} caseDepth
- * @property {boolean} pattern
- * @property {string} prev
  * @property {Verdict | null} capped
  * @property {{ busy: boolean, head: string }[]} frames
  */
 
 const UNPLACED = { op: "", from: -1, to: -1 };
 
-/** @param {string[]} words */
-function commandHead(words) {
-	let head = words;
-	while (true) {
-		if (head[0] === "function" && head.length > 2) head = head.slice(2);
-		else if (RESERVED.includes(head[0] ?? "")) head = head.slice(1);
-		else return head;
-	}
+/** @param {string[]} raw @param {import("./shell-parse.js").SegmentPlace} place */
+function loopKeptHead(raw, place) {
+	const { closes, at, words, namesOnly } = commandHead(raw, place);
+	if (namesOnly) return { closes, words: [] };
+	const loopAt = raw.slice(0, at).findLastIndex((w) => LOOPS.includes(w));
+	return { closes, words: loopAt === -1 ? words : raw.slice(loopAt) };
 }
 
 /**
@@ -499,35 +496,20 @@ function listCommands(parsed) {
 		last = after;
 		if (repeat) return;
 		const raw = ifsWords(segment);
-		commands.push({ sep: after.op || "\n", raw, words: commandHead(raw) });
+		const place = buildSegmentPlace(parsed, i);
+		commands.push({
+			sep: after.op || "\n",
+			raw,
+			caseWord: place.caseWord,
+			...loopKeptHead(raw, place),
+		});
 	});
 	return commands;
 }
 
-/**
- * @param {ScanState} st
- * @param {string[]} words
- * @param {string} sep
- */
-function skipsCase(st, words, sep) {
-	const first = words[0] ?? "";
-	if (st.caseDepth && first === "esac") {
-		st.caseDepth -= 1;
-		st.pattern = false;
-		st.prev = sep;
-		return true;
-	}
-	if (st.caseDepth && st.prev === ";;") st.pattern = true;
-	st.prev = sep;
-	if (st.pattern) {
-		if (sep === ")") st.pattern = false;
-		return true;
-	}
-	if (first !== "case") return false;
-	st.caseDepth += 1;
-	st.pattern = sep !== ")";
-	return true;
-}
+/** @param {Command} command */
+const isCaseSyntax = ({ caseWord, closes, words }) =>
+	caseWord || words[0] === "case" || closes.includes("esac");
 
 /**
  * @param {string[]} words
@@ -545,20 +527,18 @@ function isBusyHead(words, spans) {
 
 /**
  * @param {ScanState} st
- * @param {string[]} words
- * @param {string} sep
+ * @param {Command} command
  * @returns {Verdict | null | undefined}
  */
-function loopWord(st, words, sep) {
-	const first = words[0] ?? "";
-	if (["while", "until", "for", "select"].includes(first)) {
+function loopWord(st, { sep, closes, words }) {
+	if (LOOPS.includes(words[0] ?? "")) {
 		st.frames.push({
 			busy: isBusyHead(words, st.spans),
 			head: words.join(" "),
 		});
 		return null;
 	}
-	if (first !== "done") return;
+	if (!closes.includes("done")) return;
 	const top = st.frames.pop();
 	if (!top) return null;
 	const parent = st.frames.at(-1);
@@ -594,11 +574,12 @@ function commandAt(st, { sep, words }, idx) {
  */
 function scanCommand(st, command, idx) {
 	const { sep, words } = command;
-	if (skipsCase(st, words, sep)) return null;
+	if (isCaseSyntax(command)) return null;
 	const first = words[0] ?? "";
-	if (words.length === 0 || first.startsWith("#")) return null;
-	const loop = loopWord(st, words, sep);
+	if (first.startsWith("#")) return null;
+	const loop = loopWord(st, command);
 	if (loop !== undefined) return loop;
+	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
 	if (
 		top &&
@@ -633,9 +614,6 @@ function scanSubject(text, depth, file, scan) {
 		depth,
 		suffix: file ? ` (in ${file})` : "",
 		scan,
-		caseDepth: 0,
-		pattern: false,
-		prev: "",
 		capped: null,
 		frames: [],
 	};

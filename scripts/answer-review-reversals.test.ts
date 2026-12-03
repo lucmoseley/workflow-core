@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { endedPid, freshSandbox } from "./lib/arbiter-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
+import { endedPid, freshSandbox } from "./lib/arbiter-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { localDate } from "./lib/local-date.js";
 import { buildReviewTitle } from "./lib/morning-review.js";
-import { morningReviewFixture } from "./lib/morning-review-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "answer-review-reversals.js");
 const FILING = path.resolve(__dirname, "file-morning-review.js");

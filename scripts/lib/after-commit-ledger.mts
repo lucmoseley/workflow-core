@@ -5,16 +5,23 @@ import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { readText } from "./file-read.js";
 import { SHORT_SHA } from "./git.js";
-import { AFTER_COMMIT_LEDGER_DIR, markersDir } from "./marker-root.js";
+import {
+	AFTER_COMMIT_LEDGER_DIR,
+	AFTER_COMMIT_LOG_DIR,
+	markersDir,
+} from "./marker-root.js";
 import { repoRoot } from "./test-pass-marker.js";
 
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;
 const UNSESSIONED = "_";
 const TAKEN = ".taken-";
+// guess, #6290: a load failure's headline and first frames, not its whole stack
+const QUOTED_LINES = 20;
+// guess, #6290: a source line Node echoes from a minified module stays one line
+const QUOTED_LINE_CHARS = 200;
 const TAG = {
 	commit: "commit ",
-	log: "log ",
 	pid: "pid ",
 	start: "start ",
 	armed: "armed ",
@@ -37,7 +44,6 @@ export const unrunOf = (armed: string[], finished: Set<string>): string[] =>
 
 interface Ledger {
 	commit: string;
-	log: string | null;
 	pid: number | null;
 	start: string | null;
 	armed: string[];
@@ -46,30 +52,47 @@ interface Ledger {
 	ran: Set<string>;
 }
 
+const ledgersIn = (markers: string): string =>
+	path.join(markers, AFTER_COMMIT_LEDGER_DIR);
+
+const logsIn = (markers: string): string =>
+	path.join(markers, AFTER_COMMIT_LOG_DIR);
+
 const ledgerDir = (canonical: string): string =>
-	path.join(markersDir(canonical), AFTER_COMMIT_LEDGER_DIR);
+	ledgersIn(markersDir(canonical));
+
+export const logOf = (ledger: string): string =>
+	path.join(logsIn(path.dirname(path.dirname(ledger))), path.basename(ledger));
+
+const ownedBy = (name: string, owner: string): boolean =>
+	name.startsWith(`${owner}.`);
+
+function dropOrphanLogs(markers: string, owner: string): void {
+	const ledgers = ledgersIn(markers);
+	const logs = logsIn(markers);
+	for (const name of fs.readdirSync(logs)) {
+		if (ownedBy(name, owner) && !fs.existsSync(path.join(ledgers, name)))
+			ignoreFailure(() => fs.rmSync(path.join(logs, name), { force: true }));
+	}
+}
 
 export function openLedger(
 	cwd: string,
 	sid: string | null,
-	{
-		commit,
-		armed,
-		log,
-	}: { commit: string; armed: string[]; log: string | null },
+	{ commit, armed }: { commit: string; armed: string[] },
 ): string {
 	const canonical = repoRoot(cwd);
 	if (!canonical) throw new Error("git names no canonical checkout");
-	const dir = ledgerDir(canonical);
+	const markers = markersDir(canonical);
+	const dir = ledgersIn(markers);
 	fs.mkdirSync(dir, { recursive: true });
-	const file = path.join(dir, `${sid ?? UNSESSIONED}.${randomUUID()}`);
+	fs.mkdirSync(logsIn(markers), { recursive: true });
+	const owner = sid ?? UNSESSIONED;
+	dropOrphanLogs(markers, owner);
+	const file = path.join(dir, `${owner}.${randomUUID()}`);
 	fs.writeFileSync(
 		file,
-		[
-			`${TAG.commit}${commit}`,
-			...(log ? [`${TAG.log}${log}`] : []),
-			...armed.map((id) => `${TAG.armed}${id}`),
-		]
+		[`${TAG.commit}${commit}`, ...armed.map((id) => `${TAG.armed}${id}`)]
 			.map((l) => `${l}\n`)
 			.join(""),
 		{ flag: "wx" },
@@ -130,7 +153,6 @@ function parseLedger(text: string): Ledger {
 		lines.filter((l) => l.startsWith(tag)).map((l) => l.slice(tag.length));
 	return {
 		commit: values(TAG.commit)[0] ?? "",
-		log: values(TAG.log)[0] ?? null,
 		pid: Number(values(TAG.pid)[0]) || null,
 		start: values(TAG.start)[0] ?? null,
 		armed: values(TAG.armed),
@@ -153,11 +175,17 @@ function stillRunning({ pid, start }: Ledger): boolean {
 	return start ? readProcStartOf(pid) === start : pidAlive(pid);
 }
 
-function take(file: string): Ledger | null {
+interface Taken {
+	ledger: Ledger;
+	log: ReturnType<typeof readText>;
+}
+
+function take(file: string): Taken | null {
 	const taken = `${file}${TAKEN}${process.pid}`;
+	const log = readText(logOf(file));
 	try {
 		fs.renameSync(file, taken);
-		return parseLedger(fs.readFileSync(taken, "utf8"));
+		return { ledger: parseLedger(fs.readFileSync(taken, "utf8")), log };
 	} catch (e) {
 		if (caught(e).code === "ENOENT") return null;
 		throw e;
@@ -169,13 +197,34 @@ function take(file: string): Ledger | null {
 const KILLED =
 	"it ended before it finished, killed from outside or stopped with the machine";
 
-function deathNotice(ledger: Ledger, why: string | undefined): string | null {
+function quoted(output: string): string {
+	const lines = output.split("\n");
+	const shown = lines
+		.slice(0, QUOTED_LINES)
+		.map((l) =>
+			l.length > QUOTED_LINE_CHARS ? `${l.slice(0, QUOTED_LINE_CHARS)}…` : l,
+		);
+	if (lines.length > QUOTED_LINES) shown.push("…");
+	return `\nIts output:\n${shown.map((l) => `    ${l}`).join("\n")}`;
+}
+
+function deathNotice(
+	{ ledger, log }: Taken,
+	why: string | undefined,
+): string | null {
 	if (ledger.reported) return null;
 	const unrun = unrunOf(ledger.armed, ledger.ran);
-	let reason = why ?? KILLED;
-	if (!why && !ledger.claimed)
-		reason = `it died before it began${ledger.log ? `; ${ledger.log} says why` : ""}`;
-	return didNotRun(ledger.commit, unrun, reason);
+	if (why || ledger.claimed)
+		return didNotRun(ledger.commit, unrun, why ?? KILLED);
+	if (log.state === "unreadable")
+		return didNotRun(
+			ledger.commit,
+			unrun,
+			`it died before it began, and its log could not be read: ${log.message}`,
+		);
+	const notice = didNotRun(ledger.commit, unrun, "it died before it began");
+	const output = log.state === "read" ? log.data.trim() : "";
+	return output ? `${notice}${quoted(output)}` : notice;
 }
 
 interface Leftover {
@@ -187,8 +236,8 @@ export function takeLeftover(
 	file: string,
 	why: string | undefined,
 ): Leftover | null {
-	const ledger = take(file);
-	const text = ledger && deathNotice(ledger, why);
+	const taken = take(file);
+	const text = taken && deathNotice(taken, why);
 	return text ? { sid: sessionOf(file), text } : null;
 }
 
@@ -226,7 +275,7 @@ function readLedgerFiles(
 }
 
 const belongsTo = (file: string, sid: string): boolean =>
-	path.basename(file).startsWith(`${sid}.`);
+	ownedBy(path.basename(file), sid);
 
 export function reapDead(
 	canonical: string,

@@ -26,16 +26,16 @@ import {
 	LINKS_GRAPHQL_FAKE,
 	RECORDED_SHAPES,
 	readGhAnswer,
-} from "./gh-fake";
+} from "./gh-fake.ts";
 import {
 	buildLinkReadArms,
 	buildPrintedAnswer,
-	type GhStubServer,
-	serveGhStub,
+	serveGhServer,
 	stubGhRoutes,
 	stubGhScript,
-} from "./gh-stub";
+} from "./gh-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
+import type { StubServer } from "./stub-server-kit.ts";
 import { RELEASE_READS } from "./wsl-currency.js";
 
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");
@@ -200,7 +200,7 @@ const stubbed = (fixture: string) =>
 		.gh;
 
 async function throughServed(fixture: string, args: string[]) {
-	const server = await serveGhStub(ghAnswerHandler(fixture));
+	const server = await serveGhServer(ghAnswerHandler(fixture));
 	try {
 		return await throughSeam(
 			stubGhScript(fs.mkdtempSync(path.join(dir, "served-")), server.script).gh,
@@ -473,7 +473,7 @@ describe("live: read-only calls", () => {
 				"--limit",
 				"1",
 				"--json",
-				"databaseId,headSha,attempt,conclusion,displayTitle",
+				"databaseId,headSha,attempt,conclusion,displayTitle,headBranch,event,startedAt",
 			],
 		},
 		{
@@ -559,12 +559,12 @@ describe("live: computed answers", () => {
 		missingRepos: string[],
 	) => GhAnswer;
 
-	const servers: GhStubServer[] = [];
+	const servers: StubServer[] = [];
 	afterEach(async () => {
 		await Promise.all(servers.splice(0).map((s) => s.close()));
 	});
 	const computedStub = async (source: string, call: string, log: string) => {
-		const server = await serveGhStub(
+		const server = await serveGhServer(
 			`${source}\nrequire("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(argv) + "\\n");\nserveHandlerAnswer(${call});\n`,
 		);
 		servers.push(server);
@@ -874,6 +874,71 @@ describe("live: computed answers", () => {
 				]) as string,
 			),
 		).toEqual(read(real.stdout));
+	});
+
+	it("gh-runs-fake.js answers the run listing in the real gh's shape, on the keys report-red-suite.js and alarm-notice.js read (#6399)", async ({
+		skip,
+	}) => {
+		liveSkip ??= { reason: liveSkipReason() };
+		if (liveSkip.reason) return skip(liveSkip.reason);
+		const { answerRunsRead } = await import("./gh-runs-fake.js");
+		const listing =
+			"repos/{owner}/{repo}/actions/workflows/scheduled-checks.yml/runs?per_page=10&page=1";
+		const read = (rows: Record<string, unknown>[]) =>
+			shapeOf(
+				JSON.stringify(
+					rows.map(
+						({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+							conclusion,
+							updated_at,
+						}) => ({
+							id,
+							head_sha,
+							html_url,
+							created_at,
+							head_branch,
+							conclusion,
+							updated_at,
+						}),
+					),
+				),
+			);
+		const rowsOf = (out: string) =>
+			(JSON.parse(out) as { workflow_runs: Record<string, unknown>[] })
+				.workflow_runs;
+		const real = spawnSync(realGh as string, ["api", listing], {
+			encoding: "utf8",
+		});
+		expect(real.status).toBe(0);
+		const settled = rowsOf(real.stdout).find(
+			(r) =>
+				typeof r.conclusion === "string" && typeof r.head_branch === "string",
+		);
+		if (settled === undefined)
+			return skip("no settled scheduled-checks.yml run among the newest 10");
+		expect(
+			read(
+				rowsOf(
+					answerRunsRead(["api", listing], {
+						"scheduled-checks.yml": [
+							{
+								databaseId: 1,
+								headSha: "a",
+								url: "u",
+								createdAt: "d",
+								conclusion: "success",
+								updatedAt: "d",
+							},
+						],
+					}) as string,
+				),
+			),
+		).toEqual(read([settled]));
 	});
 
 	it("lib/idle-efforts.js's read answers alike from the real gh, the stub and the in-process fake", async ({

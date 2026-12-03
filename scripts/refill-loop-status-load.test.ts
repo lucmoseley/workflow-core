@@ -208,6 +208,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/seat-aliases.js",
 			"lib/seat-claude.js",
 			"lib/seat-reading.js",
+			"lib/self-plugin-paths.mts",
 			"lib/session-id.js",
 			"lib/session-spend.js",
 			"lib/session-uuid.js",

@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { buildJobRow } from "./lib/agents-stop-fake";
+import { buildJobRow } from "./lib/agents-stop-fake.ts";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { API_PROMPT } from "./lib/loop-prompts.js";
-import { NET_PROBE_OFFLINE_LINE } from "./lib/net-probe-fake";
+import { NET_PROBE_OFFLINE_LINE } from "./lib/net-probe-fake.ts";
 import {
 	at,
 	buildBlockedJobRecord,
@@ -17,7 +17,7 @@ import {
 	repo,
 	seat,
 	setOffline,
-} from "./lib/refill-loop-run-testkit";
+} from "./lib/refill-loop-run-testkit.ts";
 
 refillSandbox();
 

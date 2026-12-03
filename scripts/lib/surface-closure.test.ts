@@ -165,3 +165,27 @@ describe("the render's helper-surface closure", () => {
 		);
 	});
 });
+
+describe("a shipped script's reach past what the plugin ships (#6300)", () => {
+	it("refuses a script off the helper surface requiring the core's package.json, naming both and leaving no tree", () => {
+		write("package.json", JSON.stringify({ engines: { node: ">=24.0.0" } }));
+		write(
+			"scripts/lib/ci.js",
+			'const floor = require("../../package.json").engines.node;\n',
+		);
+		expect(() => buildTree(root, out)).toThrow(
+			"scripts/lib/ci.js reaches package.json, which the plugin never ships, so it breaks once installed",
+		);
+		expect(fs.existsSync(out)).toBe(false);
+	});
+
+	it("renders a script requiring the engines.json the build itself writes", () => {
+		write("package.json", JSON.stringify({ engines: { node: ">=24.0.0" } }));
+		write(
+			"scripts/lib/ci.js",
+			'const floor = require("../../engines.json").engines.node;\n',
+		);
+		buildTree(root, out);
+		expect(fs.existsSync(path.join(out, "engines.json"))).toBe(true);
+	});
+});

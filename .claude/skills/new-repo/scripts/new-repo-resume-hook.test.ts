@@ -11,7 +11,7 @@ import {
 	newRepoSuite,
 	RUN_TIMEOUT_MS,
 	statusOf,
-} from "./new-repo-testkit";
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 

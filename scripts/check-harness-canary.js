@@ -11,7 +11,7 @@ const { caught, ignoreFailure } = require("./lib/caught.js");
 const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseJsonl } = require("./lib/jsonl.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStrings } = require("./lib/json-shape.mts");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { readClaudeVersion } = require("./lib/claude-version.js");
 const { configDir } = require("./lib/config-dir.js");
@@ -59,8 +59,7 @@ function isVerdict(v) {
 		typeof r?.version === "string" &&
 		typeof r.verdict === "string" &&
 		VERDICTS.has(r.verdict) &&
-		Array.isArray(r.reasons) &&
-		r.reasons.every((x) => typeof x === "string") &&
+		isStrings(r.reasons) &&
 		typeof r.at === "string"
 	);
 }

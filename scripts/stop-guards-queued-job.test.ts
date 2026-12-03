@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { cutWorktree, defineTemplate } from "./lib/git-fixture";
+import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { projectSlug } from "./lib/project-slug.js";
 

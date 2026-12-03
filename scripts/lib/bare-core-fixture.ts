@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { mkScratchDir } from "./git-fixture";
+import { mkScratchDir } from "./git-fixture.ts";
 
 let bareCore: string | null = null;
 

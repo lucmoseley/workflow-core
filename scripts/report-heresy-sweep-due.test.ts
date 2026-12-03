@@ -4,11 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
-import { initGitRepo } from "./lib/git-fixture";
-import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit";
-import { plantLiveLock } from "./lib/pid-lock-testkit";
-import { runInProcess } from "./lib/run-in-process";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { initGitRepo } from "./lib/git-fixture.ts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
+import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "report-heresy-sweep-due.js");
 const TITLE = "Heresy sweep due";

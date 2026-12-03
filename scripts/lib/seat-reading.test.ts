@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readAllowance, STALE_MS } from "./allowance";
+import { readAllowance, STALE_MS } from "./allowance.js";
 import { decideTick, FULL, hasRoom } from "./refill-decide.js";
-import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture";
+import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture.ts";
 import { seatIdOf } from "./refill-seats.js";
 import {
 	buildLoggedOutLines,
@@ -24,7 +24,7 @@ import {
 
 const AT_WEEK_CEILING = ceilingsOf({}).week;
 
-import { buildUsageCache } from "./usage-probe-fake";
+import { buildUsageCache } from "./usage-probe-fake.ts";
 
 const NO_TRIES = { triedAt: {}, now: NOW };
 

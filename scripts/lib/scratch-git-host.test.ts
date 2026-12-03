@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writeFaultyGit } from "./git-fault-fake";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+import { writeFaultyGit } from "./git-fault-fake.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { buildHostPorts } from "./scratch-git-host.js";
 
 describe("isTracked", () => {

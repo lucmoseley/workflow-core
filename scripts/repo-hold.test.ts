@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
-import { parseHoldId } from "./lib/repo-hold-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { parseHoldId } from "./lib/repo-hold-fixture.ts";
 import { raiseHold } from "./lib/repo-holds.js";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 

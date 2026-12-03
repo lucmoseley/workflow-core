@@ -11,25 +11,26 @@ import {
 	buildAuthStatusBranch,
 	REFUSED_AUTH,
 	writeSeatHelper,
-} from "./lib/auth-status-fake";
+} from "./lib/auth-status-fake.ts";
 import {
 	CLOSE_PROMPT,
 	chromeStandingLines,
 	TRIM_PROMPT,
 } from "./lib/chrome-child.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
+import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
 } from "./lib/desktop-child.mts";
-import { writeDesktopPowershell } from "./lib/desktop-powershell-fake";
+import { emptySummary } from "./lib/desktop-helper.mts";
+import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import {
 	installJudgeFake,
 	type JudgeFakePlan,
 	readJudgeCalls,
-} from "./lib/gate-judge-fake";
+} from "./lib/gate-judge-fake.ts";
 import { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } from "./lib/gate-judge-mode.js";
 import {
 	buildHeadlessBranch,
@@ -37,7 +38,7 @@ import {
 	readHeadlessCalls,
 	readStreamEvents,
 	writeHeadlessFake,
-} from "./lib/headless-run-fake";
+} from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const judgeFake = installJudgeFake();
@@ -962,7 +963,7 @@ describe("chrome-close", () => {
 		it("skips a record another closer holds", () => {
 			writeRecordFile();
 			resumeWith([CLOSED_ROW, buildResultRow()]);
-			const holder = spawn(
+			const holder = keptSpawn("concurrent").spawn(
 				process.execPath,
 				["-e", "setTimeout(() => {}, 20000)", "claude-child.js"],
 				{ stdio: "ignore" },
@@ -1248,7 +1249,7 @@ describe("desktop", () => {
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
 	});
 
-	it("returns the single-line envelope with windowsLeftOpen, the typed result and the helper's own screenshot", () => {
+	it("returns the single-line envelope with windowsLeftOpen and the typed result, its screenshot the helper's and null where the child acted on no window", () => {
 		writeTurns([[report()]]);
 		const out = row(desktop(["--screens", "1", "--prompt-file", brief()]));
 		expect(out).toMatchObject({
@@ -1356,24 +1357,102 @@ describe("desktop", () => {
 		expect(launched()).toBe(false);
 	});
 
+	type DesktopEnd = Parameters<typeof desktopOutcome>[0];
+	const buildDesktopEnd = (over: Partial<DesktopEnd>): DesktopEnd => ({
+		sessionId: "s",
+		row: undefined,
+		summary: emptySummary(),
+		ending: { kind: "ended", cappedAtMs: undefined },
+		said: [],
+		...over,
+	});
+
+	describe("the end state", () => {
+		const reported = buildResultRow({
+			result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+		});
+		it.each<{
+			name: string;
+			over: Partial<DesktopEnd>;
+			launcher: string | undefined;
+			note: string;
+			exit: number;
+		}>([
+			{
+				name: "a helper or child that failed",
+				over: {
+					ending: { kind: "failed", why: "the child did not finish (x)." },
+				},
+				launcher: "launcher_failed",
+				note: "the child did not finish (x).",
+				exit: 1,
+			},
+			{
+				name: "a launcher killed before any row",
+				over: { ending: { kind: "killed", signal: "SIGTERM" } },
+				launcher: "launcher_killed",
+				note: "the launcher was killed by SIGTERM.",
+				exit: 1,
+			},
+			{
+				name: "a launcher killed after the child's row",
+				over: { row: reported, ending: { kind: "killed", signal: "SIGHUP" } },
+				launcher: undefined,
+				note: "the launcher was killed by SIGHUP.",
+				exit: 1,
+			},
+			{
+				name: "a child capped with no row",
+				over: { ending: { kind: "ended", cappedAtMs: 900 } },
+				launcher: "launcher_time_limit",
+				note: "the child gave no result row after its interrupt at its 900 ms limit, and was stopped.",
+				exit: 1,
+			},
+			{
+				name: "a child capped whose row still came",
+				over: { row: reported, ending: { kind: "ended", cappedAtMs: 900 } },
+				launcher: undefined,
+				note: "the child was interrupted at its 900 ms limit.",
+				exit: 0,
+			},
+			{
+				name: "a child that ended uncapped with no row",
+				over: {},
+				launcher: "launcher_no_result",
+				note: "the child ended with no result row.",
+				exit: 1,
+			},
+		])("reports $name", ({ over, launcher, note, exit }) => {
+			const out = desktopOutcome(buildDesktopEnd(over));
+			const envelope = JSON.parse(out.stdout);
+			if (launcher)
+				expect(envelope).toMatchObject({ subtype: launcher, result: null });
+			else expect(envelope.result).toMatchObject({ stopReason: "done" });
+			expect(envelope.notes).toEqual([`claude-child: ${note}`]);
+			expect(out.exit).toBe(exit);
+		});
+	});
+
 	describe("the result's stopReason", () => {
+		const envelope = (summary: {
+			repeatStopped: boolean;
+			refusedHelper: boolean;
+			notes?: string[];
+		}) =>
+			JSON.parse(
+				desktopOutcome(
+					buildDesktopEnd({
+						row: buildResultRow({
+							result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
+						}),
+						summary: { ...emptySummary(), ...summary },
+					}),
+				).stdout,
+			);
 		const outcome = (summary: {
 			repeatStopped: boolean;
 			refusedHelper: boolean;
-		}) =>
-			JSON.parse(
-				desktopOutcome({
-					sessionId: "s",
-					row: buildResultRow({
-						result: JSON.stringify({ stopReason: "done", stepsDone: 1 }),
-					}),
-					summary: { windowsLeftOpen: [], screenshot: null, ...summary },
-					limitMs: undefined,
-					killedBy: undefined,
-					failed: undefined,
-					said: [],
-				}).stdout,
-			).result.stopReason;
+		}) => envelope(summary).result.stopReason;
 
 		it("is refused_helper where the helper refused an act, whatever the child said", () => {
 			expect(outcome({ repeatStopped: false, refusedHelper: true })).toBe(
@@ -1391,6 +1470,56 @@ describe("desktop", () => {
 			expect(outcome({ repeatStopped: false, refusedHelper: false })).toBe(
 				"done",
 			);
+		});
+
+		it("carries the helper's own notes into the envelope's notes", () => {
+			const { notes } = envelope({
+				repeatStopped: false,
+				refusedHelper: false,
+				notes: ["the window list could not be read (x)."],
+			});
+			expect(notes).toContain(
+				"claude-child: the window list could not be read (x).",
+			);
+		});
+	});
+
+	describe("a row with no report", () => {
+		const capped = (stepsDone: number) => {
+			const { result: _, ...cappedRow } = buildResultRow({
+				subtype: "error_max_turns",
+				is_error: true,
+			});
+			const out = desktopOutcome(
+				buildDesktopEnd({
+					row: cappedRow,
+					summary: {
+						...emptySummary(),
+						screenshot: "/run/screen-2.png",
+						stepsDone,
+					},
+				}),
+			);
+			return { exit: out.exit, envelope: JSON.parse(out.stdout) };
+		};
+
+		it("carries the helper's last completed step as result.stepsDone on a turn-capped run", () => {
+			const { exit, envelope } = capped(3);
+			expect(exit).toBe(1);
+			expect(envelope).toMatchObject({
+				subtype: "error_max_turns",
+				result: { stepsDone: 3, screenshot: "/run/screen-2.png" },
+			});
+			expect(envelope.result).not.toHaveProperty("stopReason");
+		});
+
+		it("exits 1 on a reportless row though it is no error", () => {
+			const { result: _, ...quiet } = buildResultRow();
+			expect(desktopOutcome(buildDesktopEnd({ row: quiet })).exit).toBe(1);
+		});
+
+		it("carries stepsDone 0 where the child never passed --done", () => {
+			expect(capped(0).envelope.result).toMatchObject({ stepsDone: 0 });
 		});
 	});
 

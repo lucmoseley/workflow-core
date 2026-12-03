@@ -3,19 +3,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parseAdmissionVerdict } from "./admission.js";
 import {
 	buildIsolatedEnv,
 	SELF,
 	writeHostRepo,
 	writeProcRoot,
-} from "./admission-testkit";
-import { ADMISSION_VERDICT } from "./admission-verdict-fake";
-import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake";
-import { writeClaudeStub } from "./claude-stub";
-import { buildMeminfo } from "./meminfo-fake";
-import { writePsStub } from "./ps-stub";
+} from "./admission-testkit.ts";
+import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
+import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
+import { buildMeminfo } from "./meminfo-fake.ts";
+import { writePsStub } from "./ps-stub.ts";
 import { FREE_SLOT_ARGS } from "./refill-tick-core.js";
-import { runInProcess } from "./run-in-process";
+import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "..", "admission.js");
 
@@ -85,5 +86,37 @@ describe("the admission stub's verdict against the real admission.js (#3331)", (
 		expect(Object.keys(fake).length).toBeGreaterThan(0);
 		for (const [field, type] of Object.entries(fake))
 			expect({ field, type: real[field] }).toEqual({ field, type });
+	});
+});
+
+describe("parseAdmissionVerdict (#6235)", () => {
+	const parse = (v: unknown) => parseAdmissionVerdict(JSON.stringify(v));
+
+	it("reads the real verdict and the stub's", () => {
+		expect(parse(realVerdict()).ok).toBe(true);
+		expect(parse(ADMISSION_VERDICT).slots).toBe(ADMISSION_VERDICT.slots);
+	});
+
+	it("names a refused verdict's own error", () => {
+		expect(() => parse({ ok: false, error: "memory unreadable" })).toThrow(
+			"not ok: memory unreadable",
+		);
+	});
+
+	const { memory } = ADMISSION_VERDICT;
+	it.each([
+		["no slots", { slots: undefined }],
+		["no memory slots", { memorySlots: undefined }],
+		["no held list", { held: undefined }],
+		["a held entry that is no object", { held: [null] }],
+		["no load reading", { load: undefined }],
+		["no CPU reading", { cpu: undefined }],
+		["no memory breakdown", { memory: undefined }],
+		["no live row", { memory: { ...memory, live: undefined } }],
+		["no unlisted row", { memory: { ...memory, unlisted: undefined } }],
+	])("refuses a verdict with %s, so it reads as unread (#3531)", (_, over) => {
+		expect(() => parse({ ...ADMISSION_VERDICT, ...over })).toThrow(
+			"a field the refill loop reads is missing or mistyped",
+		);
 	});
 });

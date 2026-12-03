@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isCoreFor, readDispatchRows } from "./guard-cores.js";
-import { hookIsWired, readCoreHooks } from "./hook-wiring-testkit";
+import { hookIsWired, readCoreHooks } from "./hook-wiring-testkit.ts";
 import {
 	buildHookCommandLine,
 	reachableByTool,

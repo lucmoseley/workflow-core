@@ -24,7 +24,7 @@ import {
 	buildPausedWaitText,
 	decideTick,
 } from "./refill-decide.js";
-import { buildSizedSeat, ticked } from "./refill-loop-fixture";
+import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
 import type { Hold } from "./refill-state.js";
 
 const LIMIT_PARK_CAP = 2;
@@ -929,7 +929,7 @@ describe("parseIssueNodes", () => {
 			],
 			[
 				{ totalCount: 1, nodes: [{}] },
-				"#7's blockers: row 0 has no string state",
+				"#7's blockers: row 0: field state is not a string",
 			],
 			[{ nodes: [] }, "#7's blockers: no totalCount"],
 			[undefined, "#7's blockers: not a list"],
@@ -950,7 +950,7 @@ describe("parseIssueNodes", () => {
 		).toThrow("#7's labels: row 0 is not an object");
 		expect(() =>
 			parse(buildNode({ subIssues: { nodes: [{ state: "OPEN" }] } })),
-		).toThrow("#7's sub-issues: row 0 has no number number");
+		).toThrow("#7's sub-issues: row 0: field number is not a number");
 	});
 
 	it("throws on a page that names no issues, never reading it as none", () => {

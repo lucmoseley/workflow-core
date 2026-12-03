@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { clausesAdmit } from "./if-clause.js";
+import { keptSpawn } from "./kept-spawn.js";
 
 const param = (name: string) => `$${"{"}${name}}`;
 
@@ -33,7 +33,7 @@ describe("clausesAdmit", () => {
 	});
 
 	it("reads a long run of quotes with no command after it (#2188)", () => {
-		const r = spawnSync(
+		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",
@@ -137,7 +137,7 @@ describe("clausesAdmit", () => {
 	])(
 		"reads %s without overflow or a super-linear scan (#5980)",
 		(_, subject) => {
-			const r = spawnSync(
+			const r = keptSpawn("timeout").spawnSync(
 				process.execPath,
 				[
 					"-e",
@@ -151,6 +151,17 @@ describe("clausesAdmit", () => {
 			expect(r.status).toBe(0);
 		},
 	);
+
+	it.each([
+		["Bash(git status)", "git status", true],
+		["Bash(git status)", "git status -s", false],
+		["Bash(ab*ba)", "aba", false],
+		["Bash(ab*ba)", "abba", true],
+		["Bash(*a*b*)", "xbxa", false],
+		["Bash(*a*b*)", "xaxbx", true],
+	])("reads glob %s on %j as %s", (clause, subject, admits) => {
+		expect(clausesAdmit([clause], "Bash", subject)).toBe(admits);
+	});
 
 	it("matches a glob across lines", () => {
 		expect(clausesAdmit(["Bash(*npm *)"], "Bash", "ls\nnpm test")).toBe(true);

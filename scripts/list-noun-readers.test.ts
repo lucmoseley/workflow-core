@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const CLI = path.resolve(__dirname, "list-noun-readers.js");
 const emptyRepo = defineTemplate(emptyRepoTemplate);

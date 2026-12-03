@@ -11,21 +11,24 @@ import {
 	registerSession,
 	SCRIPT,
 	store,
-} from "./lib/arbiter-testkit";
-import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake";
+} from "./lib/arbiter-testkit.ts";
+import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
+	installGhRoutesGraphql,
 	type RouteAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import {
 	committedRepoTemplate,
 	cutWorktree,
 	defineTemplate,
 	emptyRepoTemplate,
-} from "./lib/git-fixture";
+} from "./lib/git-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
+
+const routesGraphql = installGhRoutesGraphql();
 
 const FRONTIER = path.join(__dirname, "wayfinder-frontier.js");
 const emptyRepo = defineTemplate(emptyRepoTemplate);
@@ -75,7 +78,10 @@ function fakeGh(routes: Record<string, unknown>, fails: string[] = []) {
 	for (const [p, rows] of Object.entries(routes))
 		if (!fails.includes(p)) table[p] = pageOf(p, rows);
 	table["*"] = GH_NOT_FOUND;
-	return stubGhRoutes(sb.dir, table, { log: ghLog() }).gh;
+	return stubGhRoutes(sb.dir, table, {
+		log: ghLog(),
+		graphql: routesGraphql(),
+	}).gh;
 }
 
 function pageOf(p: string, rows: unknown): RouteAnswer {

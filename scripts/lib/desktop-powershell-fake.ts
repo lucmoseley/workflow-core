@@ -1,15 +1,44 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeFakeBin } from "./fake-bin";
+import type { Executor } from "./desktop-executor.mts";
+import { writeFakeBin } from "./fake-bin.ts";
 import { readJsonl } from "./jsonl.js";
+import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";
 
+type Reply = Record<string, unknown>;
+type ExecutorReply = Awaited<ReturnType<Executor["call"]>>;
+
 export interface DesktopScenario {
-	dpiUnaware: Record<string, unknown>;
-	dpiAware: Record<string, unknown>;
-	captureUnaware: Record<string, unknown>;
-	captureAware: Record<string, unknown>;
-	replies?: Record<string, Record<string, unknown>>;
+	dpiUnaware: Reply;
+	dpiAware: Reply;
+	captureUnaware: Reply;
+	captureAware: Reply;
+	replies?: Record<string, Reply>;
+}
+
+export function answerDesktop(
+	scenario: DesktopScenario,
+	state: { aware: boolean },
+	req: Reply,
+): ExecutorReply {
+	if (req.op === "dpi") {
+		if (req.set) state.aware = true;
+		return {
+			ok: true,
+			...(state.aware ? scenario.dpiAware : scenario.dpiUnaware),
+		};
+	}
+	if (req.op === "capture")
+		return {
+			ok: true,
+			...(state.aware ? scenario.captureAware : scenario.captureUnaware),
+		};
+	if (req.op === "echo") return { ok: true, text: req.text };
+	const reply = scenario.replies?.[String(req.op)];
+	return reply
+		? { ok: true, ...reply }
+		: { ok: false, error: `no op ${req.op}` };
 }
 
 const FAKE = `
@@ -23,7 +52,8 @@ if (JSON.stringify(argv) !== JSON.stringify(want)) {
 }
 const scenario = JSON.parse(fs.readFileSync(scenarioFile, "utf8"));
 const END = "@@wfc-desktop-end@@";
-let aware = false;
+const state = { aware: false };
+const answerDesktop = ${answerDesktop.toString()};
 const out = (s) => process.stdout.write(s + "\\r\\n");
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
 	if (/^try \\{ \\. \\(\\[scriptblock\\]::Create\\(\\[Text\\.Encoding\\]::UTF8\\.GetString\\(\\[Convert\\]::FromBase64String\\('[A-Za-z0-9+/=]+'\\)\\)\\)\\) \\} catch \\{/.test(line)) return out(END);
@@ -34,14 +64,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 	}
 	const req = JSON.parse(Buffer.from(m[1], "base64").toString("utf8"));
 	fs.appendFileSync(requestsFile, JSON.stringify(req) + "\\n");
-	let reply;
-	if (req.op === "dpi") {
-		if (req.set) aware = true;
-		reply = aware ? scenario.dpiAware : scenario.dpiUnaware;
-	} else if (req.op === "capture") reply = aware ? scenario.captureAware : scenario.captureUnaware;
-	else if (req.op === "echo") reply = { ok: true, text: req.text };
-	else reply = (scenario.replies || {})[req.op] || { ok: false, error: "no op " + req.op };
-	out(JSON.stringify({ ok: true, ...reply }));
+	out(JSON.stringify(answerDesktop(scenario, state, req)));
 	out(END);
 });
 `;
@@ -61,4 +84,21 @@ export function writeDesktopPowershell(dir: string, scenario: DesktopScenario) {
 	const readRequests = (): Record<string, unknown>[] =>
 		readJsonl(requests)?.rows ?? [];
 	return { bin, readRequests };
+}
+
+export function fakeDesktopExecutor(
+	scenario: DesktopScenario,
+	answers: Record<string, (q: Reply) => Reply> = {},
+) {
+	const requests: Reply[] = [];
+	const state = { aware: false };
+	const executor: Executor = {
+		async call(q) {
+			requests.push(q);
+			const fn = answers[String(q.op)];
+			return fn ? { ok: true, ...fn(q) } : answerDesktop(scenario, state, q);
+		},
+		close: noop,
+	};
+	return { requests, executor };
 }

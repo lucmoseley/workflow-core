@@ -5,8 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture";
-import { present } from "./lib/present-testkit";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { present } from "./lib/present-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { bodyHash, cacheDir, readEntry } from "./lib/write-set-cache.js";
 

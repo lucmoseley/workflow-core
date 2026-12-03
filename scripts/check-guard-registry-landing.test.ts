@@ -6,11 +6,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
+	ACTING_ROW,
 	ANCHORS,
 	build,
+	buildEventWiring,
+	buildImplicitRows,
 	buildOwnClaimsEnv,
 	committedRepo,
 	hooksWiring,
+	IMPLICIT_MANIFEST,
 	region,
 	removeTemps,
 	reviewEnv,
@@ -20,9 +24,9 @@ import {
 	TWO_GUARDS,
 	templateOf,
 	temps,
-} from "./lib/guard-registry-testkit";
+} from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
 
@@ -93,8 +97,24 @@ describe("--against HEAD, the shape .husky/pre-commit's guard-registry gate runs
 });
 
 describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
-	function anchoredRepo() {
-		const root = committedRepo(TWO_GUARDS, (r) => reviewIn(r));
+	const sourcesDeny = '#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\n';
+	const SharedLib: typeof TWO_GUARDS = {
+		...TWO_GUARDS,
+		files: {
+			...TWO_GUARDS.files,
+			"scripts/guard-amend.sh": `${sourcesDeny}exit 2\n`,
+		},
+	};
+
+	const twoGuardsRepo = templateOf(() =>
+		committedRepo(TWO_GUARDS, (r) => reviewIn(r)),
+	);
+	const sharedLibRepo = templateOf(() =>
+		committedRepo(SharedLib, (r) => reviewIn(r)),
+	);
+
+	function anchoredRepo(make = twoGuardsRepo) {
+		const root = make();
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const commit = (rel: string, body: string | null, also: string[] = []) => {
@@ -103,7 +123,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			git("add", "-A", "--", rel, ...also);
 			git("commit", "-qm", `change ${rel}`, "--", rel, ...also);
 		};
-		return { root, commit };
+		return { root, git, commit };
 	}
 
 	const touched = (root: string) =>
@@ -124,6 +144,40 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		expect(r.report).toContain(
 			"node scripts/check-guard-registry.js --review <guard-path>",
 		);
+	});
+
+	it("names a guard whose library a merge brought in from its second parent (#6345)", () => {
+		const { root, git, commit } = anchoredRepo();
+		git("checkout", "-qb", "side");
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		git("checkout", "-q", "-");
+		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+		commit("docs/note.md", "unrelated\n");
+		git("merge", "--no-ff", "-qm", "merge side", "side");
+		const r = touched(root);
+		expect(r.code).toBe(0);
+		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
+			["STALE-PROSE", "scripts/guard-branch.sh"],
+		]);
+		expect(r.report).toContain(
+			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
+		);
+		expect(r.report).toContain(
+			"node scripts/check-guard-registry.js --review <guard-path>",
+		);
+	});
+
+	it("is OK for a merge whose second parent brought only files no guard hashes (#6345)", () => {
+		const { root, git, commit } = anchoredRepo();
+		git("checkout", "-qb", "side");
+		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+		commit("docs/note.md", "unrelated\n");
+		git("checkout", "-q", "-");
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		git("merge", "--no-ff", "-qm", "merge side", "side");
+		const r = touched(root);
+		expect(r.code).toBe(0);
+		expect(r.json.warnings).toEqual([]);
 	});
 
 	it("is OK where the commit re-anchored what it changed", () => {
@@ -193,6 +247,80 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		).toEqual(["scripts/guard-branch.sh"]);
 	});
 
+	it("names only the guard a shared library's commit expired, not one stale before it (#6326)", () => {
+		const { root, commit } = anchoredRepo(sharedLibRepo);
+		commit("scripts/guard-amend.sh", `${sourcesDeny}exit 1\n`);
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		const r = touched(root);
+		expect(r.code).toBe(0);
+		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
+			["STALE-PROSE", "scripts/guard-branch.sh"],
+		]);
+	});
+
+	it("judges reach on the commit, not on an uncommitted edit that drops a guard's library (#6326)", () => {
+		const { root, commit } = anchoredRepo();
+		fs.writeFileSync(
+			path.join(root, "scripts/guard-branch.sh"),
+			"#!/bin/sh\nexit 2\n",
+		);
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		expect(touched(root).json.warnings.map((w) => w.guard)).toEqual([
+			"scripts/guard-branch.sh",
+		]);
+	});
+
+	it("names a guard stale before the commit where the commit rewrote its anchor to a wrong digest (#6326)", () => {
+		const { root, commit } = anchoredRepo(sharedLibRepo);
+		commit("scripts/guard-amend.sh", `${sourcesDeny}exit 1\n`);
+		const anchors = JSON.parse(
+			fs.readFileSync(path.join(root, ANCHORS), "utf8"),
+		);
+		fs.writeFileSync(path.join(root, "scripts/lib/deny.sh"), "deny() { :; }\n");
+		commit(
+			ANCHORS,
+			`${JSON.stringify({ ...anchors, "scripts/guard-amend.sh": "0000000000000000" })}\n`,
+			["scripts/lib/deny.sh"],
+		);
+		const r = touched(root);
+		expect(r.json.warnings.map((w) => w.guard)).toEqual([
+			"scripts/guard-amend.sh",
+			"scripts/guard-branch.sh",
+		]);
+	});
+
+	it("is BROKEN where the commit's parent will not read, as in a shallow clone (#6326)", () => {
+		const { root, commit } = anchoredRepo();
+		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
+		const shallow = fs.mkdtempSync(path.join(os.tmpdir(), "shallow-"));
+		temps.push(shallow);
+		execFileSync("git", [
+			"clone",
+			"-q",
+			"--depth",
+			"1",
+			`file://${root}`,
+			shallow,
+		]);
+		const r = run(shallow, ["--touched-by", "HEAD", "--root", shallow]);
+		expect(r.code).toBe(2);
+		expect(JSON.stringify(r.json)).toContain(
+			"a shallow clone?): fetch it with  git fetch --deepen=1  and run again",
+		);
+	});
+
+	it("reads a commit whose guards' files pass one git read's buffer (#6326)", () => {
+		const { root, commit } = anchoredRepo(sharedLibRepo);
+		const big = `deny() { exit 0; }\n${"#".repeat(9 * 1024 * 1024)}\n`;
+		commit("scripts/lib/deny.sh", big);
+		const r = touched(root);
+		expect(r.code).toBe(0);
+		expect(r.json.warnings.map((w) => w.guard)).toEqual([
+			"scripts/guard-amend.sh",
+			"scripts/guard-branch.sh",
+		]);
+	});
+
 	it("is BROKEN, in the words .husky/post-commit prints aloud, past its git ceiling (#2210)", () => {
 		const { root, commit } = anchoredRepo();
 		commit("scripts/guard-amend.sh", "#!/bin/sh\nexit 1\n");
@@ -247,6 +375,107 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		expect(r.report).toContain(
 			"node scripts/check-guard-registry.js --review <guard-path>",
 		);
+	});
+
+	describe("through the implicit-behaviours manifest (#6261)", () => {
+		const buildRow = (does: string) => ({ ...ACTING_ROW, IMPLICIT: does });
+		const rows = {
+			"scripts/act.sh": buildRow("acts on a session."),
+			"scripts/other.sh": buildRow("acts on another session."),
+		};
+
+		const otherStaleRepo = templateOf(() => {
+			const root = committedRepo(
+				{
+					claude: region("- A rule. **Unenforceable**: nothing can check it."),
+					files: {
+						"scripts/act.sh": "#!/bin/sh\nexit 0\n",
+						"scripts/other.sh": "#!/bin/sh\nexit 0\n",
+						...buildImplicitRows(rows),
+						[SELF_PLUGIN_HOOKS]: buildEventWiring(
+							"PostToolUse",
+							"scripts/act.sh",
+							"scripts/other.sh",
+						),
+					},
+				},
+				(r) => reviewIn(r),
+			);
+			fs.writeFileSync(
+				path.join(root, "scripts/other.sh"),
+				"#!/bin/sh\nexit 1\n",
+			);
+			execFileSync("git", ["commit", "-qam", "unanchored other.sh"], {
+				cwd: root,
+			});
+			return root;
+		});
+
+		function editRepo() {
+			const root = otherStaleRepo();
+			const git = (...args: string[]) =>
+				execFileSync("git", args, { cwd: root, encoding: "utf8" });
+			const write = (rel: string, body: string) =>
+				fs.writeFileSync(path.join(root, rel), body);
+			const commit = (...rels: string[]) => {
+				git("add", "--", ...rels);
+				git("commit", "-qm", "x", "--", ...rels);
+			};
+			return { root, git, write, commit };
+		}
+
+		it("names no other row where the commit adds one row and re-anchors it", () => {
+			const { root, git, write, commit } = editRepo();
+			write("scripts/new.sh", "#!/bin/sh\nexit 0\n");
+			git("add", "--", "scripts/new.sh");
+			write(
+				IMPLICIT_MANIFEST,
+				JSON.stringify({
+					...rows,
+					"scripts/new.sh": buildRow("acts on a new session."),
+				}),
+			);
+			write(
+				SELF_PLUGIN_HOOKS,
+				buildEventWiring(
+					"PostToolUse",
+					"scripts/act.sh",
+					"scripts/other.sh",
+					"scripts/new.sh",
+				),
+			);
+			reviewIn(root, ["scripts/new.sh"], buildOwnClaimsEnv(root));
+			commit("scripts/new.sh", IMPLICIT_MANIFEST, SELF_PLUGIN_HOOKS, ANCHORS);
+			const r = touched(root);
+			expect(r.code).toBe(0);
+			expect(r.json.warnings).toEqual([]);
+			expect(run(root).json.warnings.map((w) => w.guard)).toEqual([
+				"scripts/other.sh",
+			]);
+		});
+
+		it("names the row the commit rewrote and left unanchored, through the manifest", () => {
+			const { root, write, commit } = editRepo();
+			write(
+				IMPLICIT_MANIFEST,
+				JSON.stringify({
+					...rows,
+					"scripts/act.sh": buildRow("acts on a session, now differently."),
+				}),
+			);
+			commit(IMPLICIT_MANIFEST);
+			const r = touched(root);
+			expect(r.code).toBe(0);
+			expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
+				["STALE-PROSE", "scripts/act.sh"],
+			]);
+			expect(r.report).toContain(
+				`STALE-PROSE  scripts/act.sh (through ${IMPLICIT_MANIFEST})`,
+			);
+			expect(r.report).toContain(
+				"node scripts/check-guard-registry.js --review <guard-path>",
+			);
+		});
 	});
 
 	it("refuses --review beside it", () => {

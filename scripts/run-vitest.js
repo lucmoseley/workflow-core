@@ -48,7 +48,7 @@ const {
 } = require("./lib/test-log.js");
 const inflight = require("./lib/test-inflight.js");
 const timings = require("./lib/test-file-timings.js");
-const { reportForFile } = require("./lib/run-cost-report.js");
+const { reportForVitestTimings } = require("./lib/run-cost-report.js");
 const {
 	SEAT_ENV,
 	armSeatSignals,
@@ -98,6 +98,7 @@ const {
 const { spawnInRunScope, endRunScope } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { narrowingRefusal } = require("./lib/narrowing-refusal.js");
+const { reapBeforeSuite } = require("./lib/suite-reap.mts");
 const {
 	SelectionFailed,
 	changedFlag,
@@ -119,7 +120,7 @@ const {
 /** @typedef {import("./lib/launch-route.js").LaunchRoute} LaunchRoute */
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
-const { declaredTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
+const { nameTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { yieldToWhole } = require("./lib/cpu-yield.js");
@@ -220,6 +221,27 @@ function readHeadSha(root) {
 /**
  * @typedef {(command: string, args: string[], options: { cwd: string, stdio: ["inherit", "pipe", "pipe"], env: Record<string, string>, detached: boolean }) => VitestChild} SpawnVitest
  */
+
+/**
+ * @param {import("node:child_process").ChildProcess} child
+ * @returns {child is import("node:child_process").ChildProcess & { stdout: import("node:stream").Readable, stderr: import("node:stream").Readable }}
+ */
+function hasPipes(child) {
+	return child.stdout !== null && child.stderr !== null;
+}
+
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {Parameters<SpawnVitest>[2]} options
+ * @returns {VitestChild}
+ */
+function spawnVitest(command, args, options) {
+	const child = spawnInRunScope(command, args, options);
+	if (hasPipes(child)) return child;
+	child.kill("SIGKILL");
+	throw new Error(`${command} spawned without its stdout and stderr pipes`);
+}
 
 /**
  * @param {string} file
@@ -420,7 +442,13 @@ function vitestEnv({
 			base,
 		}),
 		...(process.stdout.isTTY ? { FORCE_COLOR: "1" } : {}),
-		...(tmpRoot === null ? {} : { TMPDIR: tmpRoot }),
+		...(tmpRoot === null
+			? {}
+			: {
+					TMPDIR: tmpRoot,
+					/* #6257 */
+					NODE_COMPILE_CACHE: path.join(tmpRoot, "node-compile-cache"),
+				}),
 		[runMemory.MEMORY_ENV]: memoryFile,
 		...(startMark === null ? {} : { [START_MARK_ENV]: String(startMark) }),
 	};
@@ -437,7 +465,7 @@ function vitestEnv({
 function readRunCostLines(root, file, err) {
 	if (!fs.existsSync(file)) return [];
 	try {
-		return reportForFile(root, file);
+		return reportForVitestTimings(root, file);
 	} finally {
 		timings.clear(file, err);
 	}
@@ -552,7 +580,7 @@ function withLaunch(options, fields) {
 function runOnce(
 	argv,
 	{
-		spawnFn = /** @type {SpawnVitest} */ (spawnInRunScope),
+		spawnFn = spawnVitest,
 		root = TREE_ROOT,
 		fs: fsImpl = fs,
 		bin = path.join(root, "node_modules", ".bin", "vitest"),
@@ -1555,8 +1583,7 @@ function ownProbeSet(route, options) {
 	const { root = TREE_ROOT, err = process.stderr } = options;
 	if (route.source !== "own") return null;
 	if (options.launch?.touchedBase === "head") return null;
-	const sessionId = /** @type {string} */ (route.sessionId);
-	const set = ownDefaultWork(root, sessionId, options);
+	const set = ownDefaultWork(root, route.sessionId, options);
 	if (set)
 		return { ...set, label: `this session's own work since ${set.base}` };
 	err.write(
@@ -1904,7 +1931,7 @@ function buildCommittedNote(route, opts) {
 	const base = readDefaultChangedBase(root, execFn);
 	const own = readOwnPathsAt(root, base, withSession(route, opts));
 	if (!own || own.kept.length === 0) return null;
-	return `UNPUSHED WORK NOT SELECTED — \`--changed\` reads only uncommitted files, so none of your ${own.kept.length} unpushed commit(s) since ${shortSha(base)} is tested here. \`${declaredTestCommand({ root })}\` tests them, narrowed to your own work (#2182).\n`;
+	return `UNPUSHED WORK NOT SELECTED — \`--changed\` reads only uncommitted files, so none of your ${own.kept.length} unpushed commit(s) since ${shortSha(base)} is tested here. ${nameTestCommand({ root })} tests them, narrowed to your own work (#2182).\n`;
 }
 
 /**
@@ -1918,7 +1945,7 @@ function buildNeighbourRangeNote(route, opts) {
 	const root = opts.root ?? TREE_ROOT;
 	const own = readOwnWorkAt(root, ref, withSession(route, opts));
 	if (!own) return null;
-	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run \`${declaredTestCommand({ root })}\` (#2182).\n`;
+	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run ${nameTestCommand({ root })} (#2182).\n`;
 }
 
 /** @param {string} emptySource */
@@ -2188,6 +2215,7 @@ if (require.main === module) {
 		sweepAtStart();
 		sweepDeadRunRoots("vitest");
 		readAudit.sweep(os.tmpdir());
+		reapBeforeSuite();
 		openWrapperMemory(argv);
 		const dropRunRecord = openRunRecord(argv);
 		process.once("exit", dropRunRecord);

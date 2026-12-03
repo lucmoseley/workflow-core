@@ -4,16 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit";
-import { fakeKitContext } from "./kit-context-fake";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { fakeKitContext } from "./kit-context-fake.ts";
 import { decide } from "./review-rules.js";
 import { buildHostPorts } from "./review-rules-host.js";
 import { readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { reportForRun } from "./run-cost-report.js";
 import { ticketedRefusal } from "./ticketed-tags.js";
-import { fakeTreePorts } from "./tree-ports-fake";
+import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const RULE_CAP = readRuleCap();
 const RUN_COST_PREFIX = "RUN COST:";
@@ -246,6 +246,19 @@ describe("the standards base and local file (#965)", () => {
 			else expect(log).toBe("");
 		},
 	);
+
+	it("names workflow-core's own base, not the pinned core's, so it outlives the pin (#6330), beside the adopter case below", () => {
+		withBase();
+		withBase(dir);
+		fs.mkdirSync(path.join(dir, "self-plugin", "hooks"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "self-plugin", "hooks", "hooks.json"),
+			"{}",
+		);
+		const ctx = context("code-review");
+		expect(ctx).toContain("Its standards base: `docs/code-standards-base.md`.");
+		expect(ctx).not.toContain(core);
+	});
 
 	it("names the resolved base path in an adopter, never a symlink spelling", () => {
 		const link = path.join(core, "link");

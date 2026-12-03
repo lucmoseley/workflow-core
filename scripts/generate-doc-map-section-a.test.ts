@@ -11,13 +11,13 @@ import {
 	gitRepo,
 	listedLocks,
 	live,
-} from "./lib/arbiter-testkit";
+} from "./lib/arbiter-testkit.ts";
 import {
 	syntheticDocMap,
 	syntheticPaths,
 	syntheticSidecar,
 	writeSidecar,
-} from "./lib/doc-map-testkit";
+} from "./lib/doc-map-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 

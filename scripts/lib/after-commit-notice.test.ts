@@ -4,15 +4,15 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	buildHostPorts,
 	recordOrReturn,
 	recordRed,
 	takeRed,
 } from "./after-commit-notice-host.mts";
-import { defineTemplate } from "./git-fixture";
-import { runCore, splitCheckout } from "./guard-core-testkit";
+import { defineTemplate } from "./git-fixture.ts";
+import { runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const OTHER = "99999999-2222-3333-4444-555555555555";
@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -152,6 +153,21 @@ describe("after-commit notices", () => {
 		recordNotice(root, SID, "mine");
 		expect(bash(SID, { agent_id: "abc" })).toBe("");
 		expect(bash(SID)).toContain("mine");
+	});
+
+	it("leaves a notice still being written to its writer, and hands it over once written (#6337)", () => {
+		const takeNotices = buildHostPorts({ root, log }).takeNotices;
+		const rename = fs.renameSync;
+		const mid: string[][] = [];
+		vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+			if (String(from).endsWith(".tmp") && !String(to).includes(".taken-"))
+				mid.push(takeNotices(SID));
+			rename(from, to);
+		});
+		expect(recordNotice(root, SID, "replaced by a newer run")).toBe("");
+		expect(mid).toEqual([[]]);
+		vi.restoreAllMocks();
+		expect(takeNotices(SID)).toEqual(["replaced by a newer run"]);
 	});
 
 	it("cuts a long notice and says so", () => {

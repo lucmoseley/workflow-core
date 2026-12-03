@@ -3,16 +3,26 @@ const { ignoreFailure } = require("./caught.js");
 /**
  * lucmoseley/mantahostels#1253
  * @param {string} where
- * @returns {((what: string) => void) | null}
+ * @returns {((what: unknown, detail?: string) => void) | null}
  */
 function failOpenLogger(where) {
-	let store;
+	let core;
 	try {
-		store = require("./arbiter-store");
+		core = require("./arbiter-core.js");
 	} catch {
 		return null;
 	}
-	return (what) => ignoreFailure(() => store.logError(where, what));
+	return (what, detail) =>
+		ignoreFailure(() => core.logError(where, what, detail));
 }
 
-module.exports = { failOpenLogger };
+/**
+ * #6228
+ * @param {string} name
+ * @returns {(what: string, err: unknown) => void}
+ */
+function prefixedFailOpenLogger(name) {
+	return (what, err) => failOpenLogger(`${name} ${what}`)?.(err);
+}
+
+module.exports = { failOpenLogger, prefixedFailOpenLogger };

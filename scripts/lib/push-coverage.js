@@ -2,7 +2,7 @@ const { caught } = require("./caught.js");
 const { lookup } = require("./pass-store.js");
 const { repoRoot } = require("./test-pass-marker.js");
 const { selectTouched } = require("./touched-tests.js");
-const { declaredTestCommand } = require("./vitest-runner.js");
+const { nameTestCommand } = require("./vitest-runner.js");
 
 /**
  * @typedef {{ files: [], touched: number, notice: string|null }
@@ -23,7 +23,7 @@ function readUncovered(
 		select = selectTouched,
 		look = lookup,
 		storeRoot = repoRoot(dir) || null,
-		readTestCommand = (root) => declaredTestCommand({ root }),
+		readTestCommand = (root) => nameTestCommand({ root }),
 	} = {},
 ) {
 	let files;
@@ -60,7 +60,7 @@ function buildCoverageWarning(c) {
 		`warning: no local pass covers ${c.files.length} of the ${c.touched} test file${c.touched === 1 ? "" : "s"} your work touches, so the lander runs ${c.files.length === 1 ? "it" : "them"} first, and a red there costs a lander run and a drop (#5016):`,
 		...c.files.map((f) => `  ${f}`),
 		...(c.notice ? [c.notice] : []),
-		`Run them with \`${c.command}\`. The push stands: the lander still runs the full suite.`,
+		`Run them with ${c.command}. The push stands: the lander still runs the full suite.`,
 	].join("\n");
 }
 

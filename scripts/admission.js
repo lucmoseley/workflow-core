@@ -208,7 +208,7 @@ function buildReportLines({ verdict, host, live, allowance }) {
 		}${
 			verdict.suites > 0 &&
 			verdict.availableMb - verdict.reservedMb < SUITE_RESTING_MB[1]
-				? " — a run through a package script whose `pretest` runs `pretest-reap.js` reaps first; a build and a bare `vitest run` collect no credit"
+				? " — a `run-vitest.js` run reaps first; a build and a bare `vitest run` collect no credit"
 				: ""
 		}`,
 		...(allowance.warning ? [`allowance          ${allowance.warning}`] : []),

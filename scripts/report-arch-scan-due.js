@@ -354,11 +354,7 @@ function readScanState() {
 		null,
 	);
 	const buildRef =
-		build &&
-		buildTicketRefRe(
-			build.number,
-			/** @type {string | undefined} */ (resolveKey("tracker")),
-		);
+		build && buildTicketRefRe(build.number, resolveKey("tracker"));
 	const landed = build?.closedAt
 		? readLandedAfter(build.closedAt, end.sha)
 		: null;

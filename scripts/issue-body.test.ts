@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { store as arbiter, freshSandbox } from "./lib/arbiter-testkit";
+import { store as arbiter, freshSandbox } from "./lib/arbiter-testkit.ts";
 import {
 	callLogPath,
 	FALLBACK_LEAD,
@@ -16,12 +16,12 @@ import {
 	OVERRIDE_REASON,
 	REVIEWED_LINE,
 	readJudgeCalls,
-} from "./lib/gate-judge-fake";
-import { asRecorded } from "./lib/gh-fake";
-import { installGhStubServer, stubGhScript } from "./lib/gh-stub";
+} from "./lib/gate-judge-fake.ts";
+import { asRecorded } from "./lib/gh-fake.ts";
+import { installGhStubServer, stubGhScript } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
-import { readRuleText } from "./lib/rule-text";
-import { runInProcess } from "./lib/run-in-process";
+import { readRuleText } from "./lib/rule-text.js";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const judgeFake = installJudgeFake();

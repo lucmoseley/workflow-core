@@ -4,6 +4,8 @@ const powershellBin = () =>
 	process.env.WFC_POWERSHELL ||
 	"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
 
+const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
+
 const schtasksBin = () =>
 	process.env.WFC_SCHTASKS || "/mnt/c/Windows/System32/schtasks.exe";
 
@@ -30,4 +32,4 @@ const toWin = (p) => wslpath("-w", p);
 /** @param {string} p */
 const toWsl = (p) => wslpath("-u", p);
 
-module.exports = { powershellBin, runTask, toWin, toWsl };
+module.exports = { CHROME_EXE, powershellBin, runTask, toWin, toWsl };

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findEndedSessions } from "./ended-sessions.js";
-import { makeProcRoot, type ProcSpec, writeEnviron } from "./proc-fake";
+import { makeProcRoot, type ProcSpec, writeEnviron } from "./proc-fake.ts";
 import { readProcTable } from "./proc-table.js";
 
 const LEADER = 5000;

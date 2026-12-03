@@ -16,8 +16,8 @@ import {
 	readBreakAt,
 	readLockAt,
 	store,
-} from "./arbiter-testkit";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture";
+} from "./arbiter-testkit.ts";
+import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {

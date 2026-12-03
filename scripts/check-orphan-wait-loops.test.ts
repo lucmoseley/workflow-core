@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeProcRoot, type ProcSpec, USER_HZ } from "./lib/proc-fake";
+import { makeProcRoot, type ProcSpec, USER_HZ } from "./lib/proc-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { watcherArgv } from "./lib/session-scope.js";
 

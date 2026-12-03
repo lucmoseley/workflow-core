@@ -1,5 +1,5 @@
 /* #5805 */
-import { writeFakeBin } from "./fake-bin";
+import { writeFakeBin } from "./fake-bin.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const GUID = "C88DB430-8AC3-0EFB-3914-4EB14B6C6330";

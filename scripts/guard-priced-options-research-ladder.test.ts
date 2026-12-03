@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit";
+import { coreFile } from "./lib/core-path-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
 import {
@@ -12,17 +12,17 @@ import {
 	limbOf,
 	RESEARCH_LADDER_PREFIX,
 } from "./lib/priced-options-limbs.js";
-import { LADDER, sessionCounters } from "./lib/priced-options-testkit";
+import { LADDER, sessionCounters } from "./lib/priced-options-testkit.ts";
 import { logPath } from "./lib/refusal-log.js";
 import { escapeRe } from "./lib/regex-group.mts";
-import { readStopGuardReason } from "./lib/stop-guard-testkit";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 import {
 	buildToolCall,
 	LATER,
 	researchCalls,
 	transcriptRecords,
 	writeTranscript,
-} from "./lib/transcript-testkit";
+} from "./lib/transcript-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
 
@@ -261,6 +261,21 @@ describe("qualifying calls", () => {
 			"rulings",
 			"for r in other core\ndo\n  gh search issues --repo acme/$" +
 				"{r} x\ndone",
+		],
+		[
+			"a -R built from two nested loops' variables (#6360)",
+			"rulings",
+			"for o in acme; do for r in core; do gh issue list -R $o/$r --state all -S x; done; done",
+		],
+		[
+			"a loop variable inside a body that defines a function (#6360)",
+			"rulings",
+			"for r in core; do f() { :; }; gh issue list -R acme/$r --state all -S x; done",
+		],
+		[
+			"a loop variable beside a function keyword definition (#6360)",
+			"rulings",
+			"for r in core; do gh issue list -R acme/$r --state all -S x; done; if true; then function f { :; }; fi",
 		],
 	])("counts %s", (_name, rung, command) => {
 		refuseOnce();

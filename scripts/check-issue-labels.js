@@ -13,6 +13,8 @@ const { worktreeRoot } = require("./lib/host-root");
 const {
 	resolveGate,
 	citedSays,
+	isLapseOwed,
+	lapseSays,
 	recomputedSays,
 	judgeOverrideOf,
 	overrideFingerprint,
@@ -27,6 +29,7 @@ const {
 	refLabel,
 } = require("./lib/issue-ref.mts");
 const { readShipped } = require("./lib/shipped-tickets");
+const { now } = require("./lib/clock");
 const {
 	isHeldWithoutReads,
 	readIssueStrict,
@@ -397,28 +400,42 @@ function checkGates(iss, raise, faults) {
 			`**${marker}:** line with no \`**Gate basis:**\` — nothing says what data sets its date or window`,
 			`add a \`**Gate basis:**\` line directly beneath the ${marker} line, to the template in docs/agents/issue-tracker.md §Gating an issue`,
 		);
-	for (const f of faults)
-		if (f.kind === "unnamed-window")
-			raise(
-				"WARN",
-				"NO-GATE-BASIS",
-				`writes the window "${f.text}", which its \`**Gate basis:**\` does not name`,
-				"name the window in the basis, with the data that sets it",
-			);
-		else if (f.kind === "no-warrant")
-			raise(
-				"WARN",
-				"NO-GATE-BASIS",
-				`\`**Gate basis:**\` with no warrant — "${f.text}"${citedSays(f)}`,
-				"rewrite the basis to carry one of the three warrants in docs/agents/issue-tracker.md §Gating an issue",
-			);
-		else if (f.kind === "window-mismatch")
-			raise(
-				"WARN",
-				"NO-GATE-BASIS",
-				`\`**Gate basis:**\` whose own figures do not give its window — "${f.text}"${recomputedSays(f)}`,
-				"re-gate to the window the basis's own figures give, or correct the figures",
-			);
+	for (const f of faults) raiseBasisFault(f, raise);
+}
+
+/**
+ * @param {import("./lib/issue-gate").BasisFault} f
+ * @param {Raise} raise
+ */
+function raiseBasisFault(f, raise) {
+	if (f.kind === "unnamed-window")
+		raise(
+			"WARN",
+			"NO-GATE-BASIS",
+			`writes the window "${f.text}", which its \`**Gate basis:**\` does not name`,
+			"name the window in the basis, with the data that sets it",
+		);
+	else if (f.kind === "no-warrant")
+		raise(
+			"WARN",
+			"NO-GATE-BASIS",
+			`\`**Gate basis:**\` with no warrant — "${f.text}"${citedSays(f)}`,
+			"rewrite the basis to carry one of the three warrants in docs/agents/issue-tracker.md §Gating an issue",
+		);
+	else if (f.kind === "window-mismatch")
+		raise(
+			"WARN",
+			"NO-GATE-BASIS",
+			`\`**Gate basis:**\` whose own figures do not give its window — "${f.text}"${recomputedSays(f)}`,
+			"re-gate to the window the basis's own figures give, or correct the figures",
+		);
+	else if (isLapseOwed(f, now()))
+		raise(
+			"WARN",
+			"NO-GATE-BASIS",
+			`\`**Gated until:**\` date lapses at its WITA day's start, before the moment it names — "${f.text}"${lapseSays(f)}`,
+			"re-gate to the date that holds, or to a `**Gated on:**` line with a time check",
+		);
 }
 
 /**

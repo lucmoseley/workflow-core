@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { issueClaims } from "./lib/arbiter-testkit";
-import { NEW } from "./lib/file-issue-gh-fake";
+import { issueClaims } from "./lib/arbiter-testkit.ts";
+import { installFileIssueGh, NEW } from "./lib/file-issue-gh-fake.ts";
 import {
 	ASSIGN_CALL,
 	declarationFixtures,
@@ -14,7 +14,7 @@ import {
 	listed,
 	ME,
 	TRACKER,
-} from "./lib/file-issue-testkit";
+} from "./lib/file-issue-testkit.ts";
 import {
 	callLogPath,
 	FALLBACK_LEAD,
@@ -24,14 +24,14 @@ import {
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
 	OVERRIDE_REASON,
-} from "./lib/gate-judge-fake";
-import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture";
+} from "./lib/gate-judge-fake.ts";
+import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
 import { readJsonl } from "./lib/jsonl.js";
-import { TAKES_VALUES } from "./lib/takes-label";
+import { TAKES_VALUES } from "./lib/takes-label.js";
 
 const judgeFake = installJudgeFake();
 
-const kit = fileIssueKit();
+const kit = fileIssueKit(installFileIssueGh());
 const {
 	sb,
 	at,

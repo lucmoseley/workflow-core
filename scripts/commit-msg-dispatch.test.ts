@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROWS } from "./lib/commit-msg-rows.js";
-import { installCommitMsgHook } from "./lib/commit-msg-testkit";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture";
+import { installCommitMsgHook } from "./lib/commit-msg-testkit.ts";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 
 const ROOT = path.join(__dirname, "..");
 

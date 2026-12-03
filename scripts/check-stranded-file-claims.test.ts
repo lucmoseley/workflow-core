@@ -10,10 +10,10 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./lib/agents-stop-fake";
-import { buildLockRecord, freshSandbox, store } from "./lib/arbiter-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { defineTemplate } from "./lib/git-fixture";
+} from "./lib/agents-stop-fake.ts";
+import { buildLockRecord, freshSandbox, store } from "./lib/arbiter-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-stranded-file-claims.js");

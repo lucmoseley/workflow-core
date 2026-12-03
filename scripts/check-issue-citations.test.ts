@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { withHostConfig } from "./lib/config-testkit";
+import { withHostConfig } from "./lib/config-testkit.ts";
 import {
 	buildPage,
 	buildPrintedAnswer,
@@ -12,9 +12,9 @@ import {
 	type RouteAnswer,
 	type StubGh,
 	stubGhRoutes,
-} from "./lib/gh-stub";
+} from "./lib/gh-stub.ts";
 import { MARKERS_REL } from "./lib/marker-root.js";
-import { runInProcessAsync } from "./lib/run-in-process";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-issue-citations.js");
 const URL_ = (n: number) => `https://github.com/owner/repo/issues/${n}`;
@@ -297,6 +297,24 @@ describe("number-less blockers", () => {
 			},
 		]);
 		expect((await run([], stub)).status).toBe(0);
+	});
+
+	it("ignores a bullet whose prose opens on the word Blocking, which names no blocker (#6238)", async () => {
+		const body =
+			"- **Blocking a session on a Node below the floor.** The report warns.";
+		const r = await run([], stubGh([{ number: 73, body }]));
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("OK:");
+	});
+
+	it.each([
+		"Blocking: the scope ticket.",
+		"Blocking these two tickets: the scope ticket.",
+	])("still flags `%s`, a Blocking label naming no number", async (body) => {
+		const r = await run([], stubGh([{ number: 74, body }]));
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("NO-NUMBER");
+		expect(r.out).toContain(body);
 	});
 });
 

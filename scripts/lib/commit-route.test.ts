@@ -12,8 +12,11 @@ import {
 	routeName,
 	scanRefusal,
 } from "./commit-route.js";
-import { buildTempRepo, registerTempCleanup } from "./precommit-gate-harness";
-import { ROOT } from "./precommit-gate-testkit";
+import {
+	buildTempRepo,
+	registerTempCleanup,
+} from "./precommit-gate-harness.js";
+import { ROOT } from "./precommit-gate-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const MODULE = path.join(ROOT, "scripts", "lib", "commit-route.js");

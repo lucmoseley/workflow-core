@@ -3,15 +3,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPrintedAnswer } from "./lib/gh-stub";
-import { Arena } from "./proving-run-harness";
-import { GUARDS, guardExists } from "./proving-session-harness";
+import { buildPrintedAnswer } from "./lib/gh-stub.ts";
+import { Arena, installIssueStub } from "./proving-run-harness.ts";
+import { GUARDS, guardExists } from "./proving-session-harness.ts";
 
 const whenBuilt = (
 	guard: string,
 	name: string,
 	body: () => void | Promise<void>,
 ) => it.skipIf(!guardExists(guard))(name, body);
+
+const issueServer = installIssueStub();
 
 let a: Arena;
 let alice: ReturnType<Arena["session"]>;
@@ -212,7 +214,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 	const mapBody = "## Decisions so far\n\n- #123 — the shared parser\n";
 
 	it("before: a second writer erases the first, leaving no sign it happened", () => {
-		a.issueStub(mapBody);
+		a.issueStub(issueServer(), mapBody);
 		const alicesBase = a.readIssueBodyText();
 		const bobsBase = a.readIssueBodyText();
 		a.writeIssueBody(`${alicesBase}- #128 — alice's entry\n`);
@@ -248,7 +250,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 	};
 
 	it("after: eight concurrent appends all survive, serialised by the local lock", async () => {
-		a.issueStub(mapBody);
+		a.issueStub(issueServer(), mapBody);
 		const results = await race(8);
 		expect(results.filter((r) => r.status !== 0)).toEqual([]);
 		survived(8);
@@ -256,7 +258,10 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 
 	const rivalBody = `${mapBody}- #999 — the rival's entry\n`;
 	const lockFree = (intrudeAfterCall: number) => {
-		a.issueStub(mapBody, 0, { afterCall: intrudeAfterCall, body: rivalBody });
+		a.issueStub(issueServer(), mapBody, 0, {
+			afterCall: intrudeAfterCall,
+			body: rivalBody,
+		});
 		return a
 			.session("writer")
 			.issueBody(
@@ -287,7 +292,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 	}, 60_000);
 
 	it("after: concurrent lock-free writers never error or duplicate", async () => {
-		a.issueStub(mapBody, 150);
+		a.issueStub(issueServer(), mapBody, 150);
 		a.extraEnv.WFC_ISSUE_LOCK_WAIT_MS = "0";
 		const results = await race(4, ["--attempts", "12"]);
 		expect(results.filter((r) => r.status !== 0)).toEqual([]);

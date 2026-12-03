@@ -1621,7 +1621,42 @@ function selectionAdmission({ listed, reclaimable, reserves }) {
  * }} AdmissionJson
  */
 
+const MEMORY_ROWS = ["live", "finished", "pool", "other", "unlisted"];
+
+/**
+ * @param {Record<string, unknown>} v
+ * @returns {v is Record<string, unknown> & AdmissionJson}
+ */
+function isAdmissionJson(v) {
+	const memory = asObject(v.memory);
+	return (
+		v.ok === true &&
+		typeof v.slots === "number" &&
+		typeof v.memorySlots === "number" &&
+		Array.isArray(v.held) &&
+		v.held.every((h) => asObject(h) !== null) &&
+		asObject(v.load) !== null &&
+		asObject(v.cpu) !== null &&
+		memory !== null &&
+		MEMORY_ROWS.every((row) => asObject(memory[row]) !== null)
+	);
+}
+
+/**
+ * @param {string} stdout
+ * @returns {AdmissionJson}
+ */
+function parseAdmissionVerdict(stdout) {
+	const v = asObject(JSON.parse(stdout));
+	if (v === null) throw new Error("no JSON object");
+	if (v.ok !== true) throw new Error(`not ok: ${String(v.error)}`);
+	if (!isAdmissionJson(v))
+		throw new Error("a field the refill loop reads is missing or mistyped");
+	return v;
+}
+
 module.exports = {
+	parseAdmissionVerdict,
 	machineAdmission,
 	selectionAdmission,
 	buildSessionDrawLine,

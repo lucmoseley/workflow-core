@@ -6,10 +6,12 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { startExecutor } from "./desktop-executor.mts";
 import { createHelper } from "./desktop-helper.mts";
-import { writeDesktopPowershell } from "./desktop-powershell-fake";
+import {
+	fakeDesktopExecutor,
+	writeDesktopPowershell,
+} from "./desktop-powershell-fake.ts";
 import { askHelper, serveHelper } from "./desktop-server.mts";
-import { noop } from "./noop.js";
-import { readRecording } from "./windows-tool-recording-testkit";
+import { readRecording } from "./windows-tool-recording-testkit.ts";
 
 type Reply = Record<string, unknown>;
 
@@ -41,18 +43,33 @@ const named = (n: number, over: Reply = {}) =>
 		...over,
 	}));
 
+const CAPTURE = {
+	savedWidth: 400,
+	savedHeight: 300,
+	gray: new Array(72).fill(9),
+};
+const SCENARIO = {
+	dpiUnaware: recorded.dpiUnaware ?? {},
+	dpiAware: recorded.dpiAware ?? {},
+	captureUnaware: { ...recorded.captureUnaware, ...CAPTURE },
+	captureAware: { ...recorded.captureAware, ...CAPTURE },
+	replies: {
+		windows: { windows: [APP, TERMINAL] },
+		startApps: { appIds: [APP.aumid, "Other!App"] },
+		launch: {},
+		chrome: {},
+		focus: { focused: true, tapped: false },
+		act: {},
+		input: { done: 1, stopped: null, restored: true },
+	},
+};
+
 function fakeExecutor(over: Record<string, (q: Reply) => Reply> = {}) {
-	const requests: Reply[] = [];
 	const trees: Reply[][] = [named(6)];
-	const answer: Record<string, (q: Reply) => Reply> = {
-		dpi: () => ({ awareness: "per-monitor-v2" }),
-		windows: () => ({ windows: [APP, TERMINAL] }),
-		startApps: () => ({ appIds: [APP.aumid, "Other!App"] }),
-		launch: () => ({}),
-		focus: () => ({ focused: true, tapped: false }),
+	const { requests, executor } = fakeDesktopExecutor(SCENARIO, {
 		facts: (q) =>
 			q.hwnd === TERMINAL.hwnd
-				? TERMINAL
+				? { ...TERMINAL, ...(q.path === undefined ? {} : { targetChain: [] }) }
 				: {
 						...APP,
 						childIds: [],
@@ -62,31 +79,9 @@ function fakeExecutor(over: Record<string, (q: Reply) => Reply> = {}) {
 						offscreen: false,
 					},
 		tree: () => ({ elements: trees[0], truncated: false }),
-		capture: () => ({
-			width: 800,
-			height: 600,
-			savedWidth: 400,
-			savedHeight: 300,
-			gray: new Array(72).fill(9),
-		}),
-		act: () => ({}),
-		input: () => ({ done: 1, stopped: null, restored: true }),
 		...over,
-	};
-	return {
-		requests,
-		trees,
-		executor: {
-			async call(q: Reply) {
-				requests.push(q);
-				const fn = answer[String(q.op)];
-				return fn
-					? { ok: true as const, ...fn(q) }
-					: { ok: false as const, error: `no op ${q.op}` };
-			},
-			close: noop,
-		},
-	};
+	});
+	return { requests, trees, executor };
 }
 
 const ops = (rs: Reply[]) => rs.map((r) => r.op);
@@ -168,10 +163,7 @@ describe("direct verbs", () => {
 			aumid: "",
 		};
 		let shown: Reply[] = [TERMINAL, { ...Chrome, hwnd: 299 }];
-		const f = fakeExecutor({
-			windows: () => ({ windows: shown }),
-			chrome: () => ({}),
-		});
+		const f = fakeExecutor({ windows: () => ({ windows: shown }) });
 		const helper = createHelper({
 			executor: f.executor,
 			browserProfile: "Profile 3",
@@ -366,6 +358,70 @@ describe("screen state and the repeat stop", () => {
 	});
 });
 
+describe("progress", () => {
+	const buildAct = (done: unknown, pattern = "Invoke") => ({
+		hwnd: 100,
+		path: "1",
+		pattern,
+		done,
+	});
+
+	it("keeps the highest --done of a call that came back ok", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect((await helper.summary()).stepsDone).toBe(0);
+		expect(await helper.run("act", buildAct(3))).toMatchObject({ ok: true });
+		expect(await helper.run("tree", { hwnd: 100, done: 2 })).toMatchObject({
+			ok: true,
+		});
+		expect((await helper.summary()).stepsDone).toBe(3);
+	});
+
+	it("records no --done on a call that failed", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect(await helper.run("act", buildAct(4, "Scroll"))).toMatchObject({
+			ok: false,
+		});
+		expect((await helper.summary()).stepsDone).toBe(0);
+	});
+
+	it("records no --done once the repeat stop has ended input", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		const A = named(6);
+		const B = named(6, { name: "other" });
+		for (const [i, tree] of [A, B, A, B, A].entries()) {
+			f.trees[0] = tree;
+			await helper.run("act", buildAct(i + 1));
+		}
+		expect((await helper.summary()).repeatStopped).toBe(true);
+		expect(await helper.run("tree", { hwnd: 100, done: 9 })).toMatchObject({
+			ok: true,
+		});
+		expect((await helper.summary()).stepsDone).toBe(4);
+	});
+
+	it("records no --done once the helper has refused a verb", async () => {
+		const helper = createHelper({ executor: fakeExecutor().executor });
+		expect(await helper.run("browser", {})).toMatchObject({
+			refused: "refused_helper",
+		});
+		expect(await helper.run("tree", { hwnd: 100, done: 2 })).toMatchObject({
+			ok: true,
+		});
+		expect((await helper.summary()).stepsDone).toBe(0);
+	});
+
+	it.each([0, "two"])("refuses --done %s, running nothing", async (done) => {
+		const f = fakeExecutor();
+		const helper = createHelper({ executor: f.executor });
+		expect(await helper.run("act", buildAct(done))).toMatchObject({
+			ok: false,
+			failed: "--done is a step number from 1",
+		});
+		expect(ops(f.requests)).not.toContain("act");
+	});
+});
+
 describe("child verbs", () => {
 	it("tree passes capped depth and size and drops rectangles", async () => {
 		const f = fakeExecutor();
@@ -414,9 +470,78 @@ describe("child verbs", () => {
 			scale: 0.5,
 			file: "W:/scratch/run/screen-1.png",
 		});
-		expect((await helper.summary()).screenshot).toBe(
-			"/scratch/run/screen-1.png",
+	});
+
+	it("ends with a screenshot of the last window a verb acted on, taken into the run folder", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({
+			executor: f.executor,
+			runDir: "/scratch/run",
+			toWin: (p) => `W:${p}`,
+		});
+		await helper.run("screenshot", { hwnd: 100 });
+		await helper.run("act", { hwnd: 100, path: "1", pattern: "Invoke" });
+		expect((await helper.summary()).screenshot).toBe("/scratch/run/final.png");
+		expect(f.requests.at(-1)).toEqual({
+			op: "capture",
+			hwnd: 100,
+			scale: 0.5,
+			file: "W:/scratch/run/final.png",
+		});
+	});
+
+	it("keeps the child's last screenshot, with a note, where the last window acted on has closed", async () => {
+		let shown: Reply[] = [APP, TERMINAL];
+		const f = fakeExecutor({ windows: () => ({ windows: shown }) });
+		const helper = createHelper({
+			executor: f.executor,
+			runDir: "/scratch/run",
+		});
+		await helper.run("screenshot", { hwnd: 100 });
+		shown = [TERMINAL];
+		const summary = await helper.summary();
+		expect(summary.screenshot).toBe("/scratch/run/screen-1.png");
+		expect(summary.notes.join("\n")).toContain("has closed");
+	});
+
+	it("takes no end-state screenshot of a window whose every verb was refused", async () => {
+		const f = fakeExecutor();
+		const helper = createHelper({
+			executor: f.executor,
+			runDir: "/scratch/run",
+		});
+		await helper.run("key", { hwnd: 200, key: "enter" });
+		expect((await helper.summary()).screenshot).toBeNull();
+		expect(ops(f.requests)).not.toContain("capture");
+	});
+
+	it("notes a window list it could not read, and lists every window it opened as left open", async () => {
+		let shown: Reply[] | null = [TERMINAL];
+		const f = fakeExecutor({
+			windows: () =>
+				shown ? { windows: shown } : { ok: false, error: "UIA is wedged" },
+		});
+		const helper = createHelper({ executor: f.executor });
+		await helper.run("launch", { appId: APP.aumid });
+		shown = [TERMINAL, APP];
+		await helper.run("wait", { appId: APP.aumid });
+		shown = null;
+		const summary = await helper.summary();
+		expect(summary.windowsLeftOpen).toEqual([
+			{ hwnd: 100, process: "Notepad.exe" },
+		]);
+		expect(summary.notes.join("\n")).toContain(
+			"the window list could not be read (UIA is wedged)",
 		);
+	});
+
+	it("fails a verb whose executor reply has the wrong shape, rather than reading it", async () => {
+		const f = fakeExecutor({ windows: () => ({ windows: [{ hwnd: "100" }] }) });
+		const r = await createHelper({ executor: f.executor }).run("focus", {
+			hwnd: 100,
+		});
+		expect(r).toMatchObject({ ok: false, verb: "focus" });
+		expect(String(r.failed)).toContain("the executor's windows");
 	});
 
 	it("claims only a launch's first new window, never a later one the founder opens", async () => {
@@ -427,10 +552,7 @@ describe("child verbs", () => {
 			aumid: "",
 		};
 		let shown: Reply[] = [TERMINAL];
-		const f = fakeExecutor({
-			windows: () => ({ windows: shown }),
-			chrome: () => ({}),
-		});
+		const f = fakeExecutor({ windows: () => ({ windows: shown }) });
 		const helper = createHelper({
 			executor: f.executor,
 			browserProfile: "Profile 3",
@@ -445,7 +567,7 @@ describe("child verbs", () => {
 	});
 
 	it("opens Chrome only in the run's named profile, and a run naming none is a helper refusal", async () => {
-		const f = fakeExecutor({ chrome: () => ({}) });
+		const f = fakeExecutor();
 		const bare = createHelper({ executor: f.executor });
 		expect(await bare.run("browser", {})).toMatchObject({
 			ok: false,

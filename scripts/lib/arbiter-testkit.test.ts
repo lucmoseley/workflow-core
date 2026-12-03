@@ -9,7 +9,7 @@ import {
 	removeSandbox,
 	SANDBOX_RM_ATTEMPTS,
 	SANDBOX_RM_DELAY_MS,
-} from "./arbiter-testkit";
+} from "./arbiter-testkit.ts";
 import { ledgerPath } from "./dispatch-ledger.js";
 import { noop } from "./noop.js";
 

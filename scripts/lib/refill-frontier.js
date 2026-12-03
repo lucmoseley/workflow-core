@@ -23,7 +23,10 @@ const PICK_NEXT = path.join(__dirname, "..", "pick-next.js");
 // measured 208.7 s and 276.9 s under load, #2677
 const SHORTLIST_TIMEOUT_MS = FALLBACK_MS;
 
-/** @typedef {import("./frontier-order.js").RepoFrontier} RepoFrontier */
+/**
+ * @typedef {import("./frontier-order.js").RepoFrontier<
+ *   Omit<import("./refill-decide.js").MergedRow, "root">>} RepoFrontier
+ */
 
 /**
  * @typedef {object} PulledRow

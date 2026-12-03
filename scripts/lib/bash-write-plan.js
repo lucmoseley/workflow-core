@@ -11,20 +11,6 @@ const CODE_RE = new RegExp(`\\.(${CODE_EXT.join("|")})$`);
 
 const TIER1 = /^(docs\/|\.claude\/|CLAUDE\.md$|AGENTS\.md$)/;
 
-const CD_PREFIX = new Set([
-	"{",
-	"(",
-	"do",
-	"then",
-	"else",
-	"elif",
-	"builtin",
-	"command",
-	"eval",
-	"time",
-	"!",
-]);
-
 const INTERPRETER = /^(python|python[0-9].*|node|nodejs)$/;
 
 const RESTORE_ROUTES = ["cp", "mv", "git restore", "git checkout"];
@@ -71,22 +57,21 @@ function inlineInterp(prog, args, redirects) {
 
 /**
  * @typedef {{ abs: string, rel: string }} Place
- * @typedef {{ spans: string[], seed: string, cwd: string, tree: () => Tree,
- *   out: Writes }} Reading
+ * @typedef {{ spans: string[], tree: () => Tree, out: Writes }} Reading
  */
 
 /**
  * @param {string} word
  * @param {Reading} rd
- * @param {boolean} away
+ * @param {string} dir
  * @returns {Place | null}
  */
-function place(word, rd, away) {
+function place(word, rd, dir) {
 	const lit = literal(word, rd.spans);
 	if (!lit.known || !lit.text || lit.text.startsWith("-")) return null;
 	const text = lit.text.replace(/^\.\//, "");
-	if (!text.startsWith("/") && away) return null;
-	const abs = text.startsWith("/") ? text : `${rd.seed}/${text}`;
+	if (!text.startsWith("/") && !dir) return null;
+	const abs = text.startsWith("/") ? text : `${normAbs(dir)}/${text}`;
 	const rel = relPath(abs, rd.tree().root);
 	return rel === null ? null : { abs, rel };
 }
@@ -122,23 +107,12 @@ function commandName(word, spans) {
 }
 
 /**
- * @param {string[]} words
- * @param {Reading} rd
+ * @param {Iterable<string>} dirs
+ * @returns {string}
  */
-function cdStep(words, rd) {
-	const lits = words.map((w) => literal(w, rd.spans));
-	const at = lits.findIndex((l) => !CD_PREFIX.has(l.text));
-	const head = lits[at]?.text ?? "";
-	if (head === "pushd" || head === "popd") {
-		rd.cwd = "";
-		return true;
-	}
-	if (head !== "cd" && head !== "\\cd") return false;
-	const dest = lits[at + 1];
-	if (!dest?.known || !dest.text) rd.cwd = "";
-	else if (dest.text.startsWith("/")) rd.cwd = normAbs(dest.text);
-	else if (rd.cwd) rd.cwd = normAbs(`${rd.cwd}/${dest.text}`);
-	return true;
+function onlyDir(dirs) {
+	const all = [...dirs];
+	return all.length === 1 ? (all[0] ?? "") : "";
 }
 
 /**
@@ -147,16 +121,15 @@ function cdStep(words, rd) {
  * @returns {boolean}
  */
 function readCommand(cmd, rd) {
-	if (cdStep(cmd.words, rd)) return false;
-	const away = rd.cwd !== rd.seed;
+	const dir = onlyDir(cmd.cwds);
 	const rows = cmd.writeTargets();
 	for (const t of rows)
 		addTarget(
-			place(t.target, rd, away),
+			place(t.target, rd, dir),
 			t.mode === "delete" ? "delete" : "write",
 			rd.out,
 		);
-	noteRestores(cmd.words, rows, rd, away);
+	noteRestores(cmd.words, rows, rd, dir);
 	const prog = commandName(cmd.words[0] ?? "", rd.spans);
 	return (
 		INTERPRETER.test(prog) &&
@@ -176,31 +149,26 @@ function readCommand(cmd, rd) {
  */
 function writes(subject, ctx, tree) {
 	const parsed = parseCommand(subject);
-	const seed = normAbs(
-		typeof ctx.cwd === "string" && ctx.cwd.startsWith("/")
-			? ctx.cwd
-			: ctx.fallbackCwd,
-	);
 	/** @type {Reading} */
 	const rd = {
 		spans: parsed.spans,
-		seed,
-		cwd: seed,
 		tree,
 		out: { targets: [], credit: [], select: [], deleted: [], restored: [] },
 	};
-	let inline = false;
+	/** @type {Set<string>} */
+	const inlineDirs = new Set();
 	walkCommands(
 		parsed,
 		(cmd) => {
-			if (readCommand(cmd, rd)) inline = true;
+			if (readCommand(cmd, rd)) inlineDirs.add(onlyDir(cmd.cwds));
 		},
 		{ ...ctx, bareRedirects: true },
 	);
-	if (inline) {
+	if (inlineDirs.size > 0) {
 		const raw = { ...rd, spans: [] };
+		const dir = onlyDir(inlineDirs);
 		for (const tok of quotedTokens(subject))
-			addTarget(place(tok, raw, rd.cwd !== seed), "candidate", rd.out);
+			addTarget(place(tok, raw, dir), "candidate", rd.out);
 	}
 	return rd.out;
 }
@@ -209,12 +177,12 @@ function writes(subject, ctx, tree) {
  * @param {string[]} words
  * @param {import("./shell-parse.js").WriteTarget[]} rows
  * @param {Reading} rd
- * @param {boolean} away
+ * @param {string} dir
  */
-function noteRestores(words, rows, rd, away) {
+function noteRestores(words, rows, rd, dir) {
 	/** @param {string} word */
 	const note = (word) => {
-		const at = place(word, rd, away);
+		const at = place(word, rd, dir);
 		if (at) rd.out.restored.push(at.rel);
 	};
 	for (const t of rows)

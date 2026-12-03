@@ -4,7 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCost } from "./lib/call-cost-harness.js";
-import { type CostFixture, defineCostFixture } from "./lib/hook-cost-testkit";
+import {
+	type CostFixture,
+	defineCostFixture,
+} from "./lib/hook-cost-testkit.ts";
 
 const costFixture = defineCostFixture();
 
@@ -67,6 +70,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/regex-group.mts",
 			"lib/repo-path.js",
 			"lib/review-suffix.js",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
@@ -115,6 +119,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/review-suffix.js",
 			"lib/script-path.js",
 			"lib/sh-quote.mts",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
@@ -158,6 +163,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/regex-group.mts",
 			"lib/repo-path.js",
 			"lib/review-suffix.js",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
@@ -199,6 +205,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/regex-group.mts",
 			"lib/repo-path.js",
 			"lib/review-suffix.js",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runInProcess } from "./run-in-process.js";
-import { writeSystemctl } from "./systemctl-fake";
+import { writeSystemctl } from "./systemctl-fake.ts";
 import { systemctl } from "./systemd-bins.js";
 
 const PROPERTIES = ["Restart", "OOMScoreAdjust", "StartLimitIntervalUSec"];

@@ -1,21 +1,21 @@
 // @vitest-environment node
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { writeCostTable } from "./lib/cost-table-testkit";
+import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { writeCostTable } from "./lib/cost-table-testkit.ts";
 import { readText } from "./lib/file-read.js";
-import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { withPanelSource } from "./lib/refill-commands.js";
-import { writeCheckout } from "./lib/refill-loop-fixture";
+import { writeCheckout } from "./lib/refill-loop-fixture.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { ceilingsOf } from "./lib/seat-reading.js";
 import { SESSION_COST_TABLE } from "./lib/session-spend.js";
-import { buildUsageCache } from "./lib/usage-probe-fake";
+import { buildUsageCache } from "./lib/usage-probe-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "refill-loop.js");
 
@@ -59,9 +59,13 @@ const readControl = () =>
 	);
 
 const spawnIdle = (name = "refill-loop.js") =>
-	spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", name], {
-		stdio: "ignore",
-	});
+	keptSpawn("concurrent").spawn(
+		process.execPath,
+		["-e", "setInterval(() => {}, 1000)", name],
+		{
+			stdio: "ignore",
+		},
+	);
 
 function holdPidfile(name = "refill-loop.js") {
 	fakeLoop = spawnIdle(name);

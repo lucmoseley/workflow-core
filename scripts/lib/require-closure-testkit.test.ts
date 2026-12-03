@@ -1,10 +1,13 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { copyRequireClosure, launchedScripts } from "./require-closure-testkit";
+import { keptSpawn } from "./kept-spawn.js";
+import {
+	copyRequireClosure,
+	launchedScripts,
+} from "./require-closure-testkit.ts";
 
 let tmp: string;
 beforeEach(() => {
@@ -16,7 +19,7 @@ it("copies the live config reader whole enough to load on its own", () => {
 	copyRequireClosure(tmp, path.resolve(__dirname, "../.."), [
 		"scripts/lib/workflow-core-config.js",
 	]);
-	const out = execFileSync(
+	const out = keptSpawn("boundary").execFileSync(
 		process.execPath,
 		[
 			"-e",

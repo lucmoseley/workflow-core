@@ -4,7 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCost } from "./lib/call-cost-harness.js";
-import { type CostFixture, defineCostFixture } from "./lib/hook-cost-testkit";
+import {
+	type CostFixture,
+	defineCostFixture,
+} from "./lib/hook-cost-testkit.ts";
 
 const ENTRY = path.join(__dirname, "guard-dispatch.js");
 
@@ -132,6 +135,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/script-runs.js",
 			"lib/self-match.js",
 			"lib/sh-quote.mts",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-guard-host.js",
 			"lib/shell-guard.js",
@@ -233,6 +237,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/scratch-remedy.js",
 			"lib/script-path.js",
 			"lib/sh-quote.mts",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-guard-host.js",
 			"lib/shell-guard.js",
@@ -341,7 +346,9 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/scratch-overwrite.js",
 			"lib/scratch-remedy.js",
 			"lib/script-path.js",
+			"lib/self-plugin-paths.mts",
 			"lib/sh-quote.mts",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-guard-host.js",
 			"lib/shell-guard.js",
@@ -466,9 +473,11 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/run-ledger.js",
 			"lib/safe-id.js",
 			"lib/seat-claude.js",
+			"lib/self-plugin-paths.mts",
 			"lib/session-id.js",
 			"lib/signal-status.js",
 			"lib/status-core-rows.js",
+			"lib/swept-marker-prefixes.json",
 			"lib/test-pass-marker.js",
 			"lib/transcript.js",
 			"lib/ugrep-pattern.js",
@@ -621,12 +630,14 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/seat-claude.js",
 			"lib/session-id.js",
 			"lib/sh-quote.mts",
+			"lib/shell-body-words.mts",
 			"lib/shell-dirs.js",
 			"lib/shell-lexer.js",
 			"lib/shell-parse.js",
 			"lib/shell-words.js",
 			"lib/signal-status.js",
 			"lib/sleep-sync.mts",
+			"lib/swept-marker-prefixes.json",
 			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/tree-or.js",
@@ -799,6 +810,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/scratch-dir.js",
 			"lib/script-path.js",
 			"lib/seat-claude.js",
+			"lib/self-plugin-paths.mts",
 			"lib/session-id.js",
 			"lib/sh-quote.mts",
 			"lib/shell-script-lexer.js",
@@ -807,6 +819,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/staged.js",
 			"lib/strip-comments.js",
 			"lib/suite-apparatus.js",
+			"lib/swept-marker-prefixes.json",
 			"lib/test-kind.mts",
 			"lib/test-pass-marker.js",
 			"lib/tree-or.js",

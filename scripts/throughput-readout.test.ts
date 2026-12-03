@@ -5,19 +5,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { writeJobRecord } from "./lib/background-start-testkit";
+import { writeJobRecord } from "./lib/background-start-testkit.ts";
 import { appendTick } from "./lib/concurrency.js";
 import { record } from "./lib/dispatch-ledger.js";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
 	stubGhRoutes,
-} from "./lib/gh-stub";
-import { defineTemplate, initGitRepo } from "./lib/git-fixture";
+} from "./lib/gh-stub.ts";
+import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { jobDirPath } from "./lib/job-paths.js";
 import { markersDir } from "./lib/marker-root.js";
 import { queueExitLogger } from "./lib/queue-exit-log.js";
-import { runInProcess } from "./lib/run-in-process";
+import { runInProcess } from "./lib/run-in-process.js";
 import { appendLedgerLine } from "./lib/run-ledger.js";
 
 const SCRIPT = path.join(__dirname, "throughput-readout.js");

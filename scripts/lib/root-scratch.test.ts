@@ -5,14 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { freshSandbox } from "./arbiter-testkit";
-import { defineTemplate } from "./git-fixture";
+import { freshSandbox } from "./arbiter-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	buildToolCall,
 	type CoreRun,
 	runCore,
 	splitCheckout,
-} from "./guard-core-testkit";
+} from "./guard-core-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 let dir: string;

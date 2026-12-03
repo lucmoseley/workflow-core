@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	build,
 	committedRepo,
@@ -17,10 +17,17 @@ import {
 	run,
 	SELF_PLUGIN_HOOKS,
 	temps,
-} from "./lib/guard-registry-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/guard-registry-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
+beforeEach(() => {
+	const config = fs.mkdtempSync(
+		path.join(os.tmpdir(), "guard-registry-config-"),
+	);
+	temps.push(config);
+	vi.stubEnv("CLAUDE_CONFIG_DIR", config);
+});
 afterEach(removeTemps);
 
 describe("the rule-text store", () => {

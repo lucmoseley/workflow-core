@@ -13,9 +13,9 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildStopBranch,
-} from "./lib/agents-stop-fake";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { runInProcessAsync } from "./lib/run-in-process";
+} from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = join(__dirname, "rescue-sessions.js");
 

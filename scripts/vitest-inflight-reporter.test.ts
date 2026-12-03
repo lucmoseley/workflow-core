@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { takeRunReport } from "./lib/suite-handoff.js";
-import { TIMINGS_ENV } from "./lib/test-file-timings.js";
+import { notRunIds, TIMINGS_ENV } from "./lib/test-file-timings.js";
 import { INFLIGHT_ENV, lastBeat, readRecord } from "./lib/test-inflight.js";
 import { main } from "./run-vitest.js";
 
@@ -61,7 +61,7 @@ it.each([
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-beat-")));
 	const file = path.join(dir, "inflight.json");
 	vi.stubEnv(INFLIGHT_ENV, file);
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	reporter.onTestRunStart();
 	const past = new Date(Date.now() - 60_000);
@@ -76,7 +76,7 @@ it("records the files the run scheduled as it starts (#2696)", async () => {
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-sched-")));
 	const file = path.join(dir, "inflight.json");
 	vi.stubEnv(INFLIGHT_ENV, file);
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	const a = path.join(dir, "a.test.ts");
 	const b = path.join(dir, "b.test.ts");
@@ -86,15 +86,30 @@ it("records the files the run scheduled as it starts (#2696)", async () => {
 	expect(readRecord(file).scheduled).toEqual([a, b]);
 });
 
-it("leaves each file's queued-to-end seconds where the wrapper names a file", async () => {
+it("leaves each file's queued-to-end seconds and its cases that did not run, named by their suite titles as CI's JSON report names them, where the wrapper names a file", async () => {
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-span-")));
 	const file = path.join(dir, "timings.json");
 	vi.stubEnv(INFLIGHT_ENV, path.join(dir, "inflight.json"));
 	vi.stubEnv(TIMINGS_ENV, file);
 	vi.useFakeTimers({ toFake: ["performance"] });
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
-	const module = { moduleId: path.join(dir, "a.test.ts") };
+	const states = ["passed", "failed", "skipped", "pending"];
+	const moduleNode = { type: "module", name: "a.test.ts" };
+	const outer = { type: "suite", name: "outer", parent: moduleNode };
+	const inner = { type: "suite", name: "inner", parent: outer };
+	const module = {
+		moduleId: path.join(dir, "a.test.ts"),
+		children: {
+			allTests: () =>
+				states.map((state) => ({
+					type: "test",
+					name: state,
+					parent: state === "pending" ? moduleNode : inner,
+					result: () => ({ state }),
+				})),
+		},
+	};
 
 	reporter.onTestRunStart();
 	reporter.onTestModuleQueued(module);
@@ -104,7 +119,13 @@ it("leaves each file's queued-to-end seconds where the wrapper names a file", as
 	reporter.onTestRunEnd();
 
 	expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({
-		[module.moduleId]: 12.5,
+		seconds: { [module.moduleId]: 12.5 },
+		notRun: {
+			[module.moduleId]: notRunIds([
+				{ titles: ["outer", "inner", "skipped"], state: "skipped" },
+				{ titles: ["pending"], state: "pending" },
+			]),
+		},
 	});
 });
 
@@ -113,7 +134,7 @@ it("hands the run's slowest files to the pass marker's run report", async () => 
 	vi.stubEnv(INFLIGHT_ENV, path.join(dir, "inflight.json"));
 	vi.stubEnv(TIMINGS_ENV, "");
 	vi.useFakeTimers({ toFake: ["performance"] });
-	const { default: Reporter } = await import("./vitest-inflight-reporter");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
 	const reporter = new Reporter();
 	reporter.onInit({ config: { root: dir } });
 	const module = { moduleId: path.join(dir, "lib", "a.test.ts") };

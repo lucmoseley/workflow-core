@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { decide } from "./failed-call-rules.js";
-import { fakeKitContext } from "./kit-context-fake";
-import { readRuleText } from "./rule-text";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 
 const SILENT_KILL = readRuleText("silent-kill");
 const SKILL_REFUSED = readRuleText("skill-refused");

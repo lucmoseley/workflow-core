@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import type { LockRecord } from "./arbiter-records.js";
-import { proc } from "./arbiter-testkit";
+import { proc } from "./arbiter-testkit.ts";
 import { ignoreFailure } from "./caught.js";
 
 describe("procStart — the kernel token that makes a recycled pid detectable", () => {

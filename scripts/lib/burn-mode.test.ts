@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBurnState } from "./burn-mode";
-import { runInProcess } from "./run-in-process";
+import { readBurnState } from "./burn-mode.js";
+import { runInProcess } from "./run-in-process.js";
 
 const LIB = path.resolve(__dirname, "burn-mode.js");
 const FIXTURE = path.resolve(

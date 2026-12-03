@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
-import { defineTemplate } from "./git-fixture";
+import { defineTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
-import { gitTrimmedIn } from "./repo-tree-testkit";
+import { gitTrimmedIn } from "./repo-tree-testkit.ts";
 
 const CODE_LIB = path.resolve(__dirname, "guard-code.js");
 const HOOKS = "self-plugin/hooks/hooks.json";

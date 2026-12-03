@@ -8,15 +8,15 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 	buildUnrecordedRow,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import {
 	writeAdopterCheckout as writeCheckout,
 	writeIssueClaim,
 	writeTornClaim,
-} from "./lib/claim-store-testkit";
-import { writeClaudeStub } from "./lib/claude-stub";
-import ledger from "./lib/dispatch-ledger";
-import { installGhStubServer } from "./lib/gh-stub";
+} from "./lib/claim-store-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import ledger from "./lib/dispatch-ledger.js";
+import { installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-duplicate-dispatch.js");
@@ -85,7 +85,6 @@ function runCli(args: string[], env: Record<string, string> = {}) {
 			WFC_DISPATCH_ROOT: root,
 			CLAUDE_PROJECT_DIR: root,
 			CLAUDE_CONFIG_DIR: configDir(),
-			GH_STUB_DIR: root,
 			WFC_GH: fs.existsSync(path.join(root, "bin", "gh"))
 				? path.join(root, "bin", "gh")
 				: stubParents(),

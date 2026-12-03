@@ -8,48 +8,51 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	buildCard,
 	roadmapHtml,
-} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture";
+} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
 import {
 	LABEL as BAND_LABEL,
 	TITLE as BAND_TITLE,
 	TOP_TITLE,
-} from "./check-band-drift";
+} from "./check-band-drift.js";
 import {
 	BAND_BASELINE,
 	MIN_BAND_SAMPLE,
 	MIN_TOP_SAMPLE,
 	TOP_BASELINE,
-} from "./lib/band-baseline";
+} from "./lib/band-baseline.js";
 import {
 	bandQuestions,
 	topQuestions,
 	writeTranscript,
-} from "./lib/band-drift-fixture";
-import { installGhStubServer, stubGhScript } from "./lib/gh-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/band-drift-fixture.ts";
+import { installGhStubServer, stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 import {
 	LABEL as CYCLE_LABEL,
 	TITLE as CYCLE_TITLE,
-} from "./report-cycle-review-due";
+} from "./report-cycle-review-due.js";
 import {
 	BUDGET_WORDS,
 	LABEL as MAP_LABEL,
 	TITLE as MAP_TITLE,
-} from "./report-doc-map-budget";
+} from "./report-doc-map-budget.js";
 import {
 	LABEL as MANUAL_LABEL,
 	TITLE as MANUAL_TITLE,
-} from "./report-manual-staleness";
+} from "./report-manual-staleness.js";
 import {
 	LABEL as REDSUITE_LABEL,
 	TITLE as REDSUITE_TITLE,
-} from "./report-red-suite";
-import { LABEL as RETRO_LABEL, TITLE as RETRO_TITLE } from "./report-retro-due";
+} from "./report-red-suite.js";
+import {
+	LABEL as RETRO_LABEL,
+	TITLE as RETRO_TITLE,
+} from "./report-retro-due.js";
 import {
 	LABEL as ROADMAP_LABEL,
 	TITLE as ROADMAP_TITLE,
-} from "./report-roadmap-ceilings";
+} from "./report-roadmap-ceilings.js";
 
 const SCRIPT = path.resolve(__dirname, "check-cleared-trackers.js");
 const TODAY = "2026-08-28";
@@ -63,6 +66,7 @@ interface OpenIssue {
 }
 
 const ISSUES_FAKE = path.join(__dirname, "lib", "gh-issues-fake.js");
+const RUNS_FAKE = path.join(__dirname, "lib", "gh-runs-fake.js");
 
 const GH_LOG = () => path.join(dir, "gh-calls.log");
 
@@ -79,6 +83,7 @@ interface Sweep {
 const HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
 const { answerIssuesRead } = require(${JSON.stringify(ISSUES_FAKE)});
+const { answerRunsRead } = require(${JSON.stringify(RUNS_FAKE)});
 const at = (name) => path.join(env.GH_STUB_DIR, name);
 const open = JSON.parse(fs.readFileSync(at("issues.json"), "utf8"));
 const sweep = JSON.parse(fs.readFileSync(at("sweep.json"), "utf8"));
@@ -91,8 +96,9 @@ if (issues !== null) {
   out(issues);
   exit(0);
 }
-if (argv[0] === "run" && argv[1] === "list" && sweep) {
-  out(JSON.stringify(sweep.runs));
+const runs = sweep && answerRunsRead(argv, { "scheduled-checks.yml": sweep.runs });
+if (runs) {
+  out(runs);
   exit(0);
 }
 if (argv[0] === "run" && argv[1] === "view" && sweep) {
@@ -183,7 +189,6 @@ const run = (
 		env: {
 			...process.env,
 			...gh.env,
-			GH_STUB_DIR: dir,
 			CYCLE_TODAY: TODAY,
 			RETRO_TODAY: TODAY,
 			WFC_MANUAL_FRESHNESS_MODULE: FRESHNESS_STUB(),
@@ -453,7 +458,7 @@ describe("check-cleared-trackers", () => {
 		expect(calls.length).toBeGreaterThanOrEqual(3);
 		for (const c of calls)
 			expect(
-				(c.startsWith("api repos/") && c.includes(" -X GET ")) ||
+				(c.startsWith("api repos/") && / -X GET(?: |$)/.test(c)) ||
 					c.startsWith("issue list ") ||
 					c.startsWith("run "),
 			).toBe(true);
@@ -472,7 +477,10 @@ describe("check-cleared-trackers", () => {
 		);
 		expect(r.status).not.toBe(0);
 		const calls = ghCalls();
-		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(18);
+		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(19);
+		expect(calls.filter((c) => c.includes("/actions/workflows/"))).toHaveLength(
+			1,
+		);
 		expect(calls).toHaveLength(20);
 	});
 

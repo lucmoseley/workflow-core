@@ -14,7 +14,6 @@ const seatReading = require("./seat-reading.js");
 const { probeNetwork } = require("./net-probe.js");
 const { buildTypedAttach } = require("./claude-attach.js");
 const { buildErrorText, caught, readLogged } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
 const { childFailure } = require("./child-failure.js");
 const { runTickChild: runChild } = require("./child-spawn.js");
 const { checkoutPeakMb } = require("./tsc-slot.js");
@@ -28,7 +27,7 @@ const {
 	release,
 } = require("./dispatch-ledger.js");
 const { readJobs } = require("./hung-jobs.js");
-const { readSwapHold } = require("./admission.js");
+const { parseAdmissionVerdict, readSwapHold } = require("./admission.js");
 const {
 	resumedIdleSince,
 	syntheticStopAt,
@@ -219,13 +218,6 @@ function runMachineChild(script, label) {
 }
 
 /**
- * @param {Record<string, unknown>} v
- * @returns {v is Record<string, unknown> & import("./admission.js").AdmissionJson}
- */
-const isAdmissionJson = (v) =>
-	v.ok === true && typeof v.slots === "number" && asObject(v.memory) !== null;
-
-/**
  * @param {string|undefined} root
  * @returns {{slots: number,
  *   admission: import("./admission.js").AdmissionJson | null}}
@@ -237,13 +229,12 @@ function readFreeSlots(root) {
 		root ? inCheckout(root) : {},
 	);
 	try {
-		const verdict = asObject(JSON.parse(r.stdout));
-		if (verdict === null) throw new Error("no JSON object");
-		return isAdmissionJson(verdict)
-			? { slots: verdict.slots || 0, admission: verdict }
-			: { slots: 0, admission: null };
-	} catch {
-		log(`admission unreadable: ${r.failed ?? ""} ${r.out.split("\n")[0]}`);
+		const admission = parseAdmissionVerdict(r.stdout);
+		return { slots: admission.slots, admission };
+	} catch (err) {
+		log(
+			`admission unreadable: ${caught(err).message}; ${r.failed ?? ""} ${r.out.split("\n")[0]}`,
+		);
 		return { slots: 0, admission: null };
 	}
 }

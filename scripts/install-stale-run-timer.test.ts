@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runInProcess } from "./lib/run-in-process.js";
-import { systemctlCalls, writeSystemctl } from "./lib/systemctl-fake";
+import { systemctlCalls, writeSystemctl } from "./lib/systemctl-fake.ts";
 
 const SCRIPT = path.resolve(__dirname, "install-stale-run-timer.js");
 const SERVICE_TEMPLATE = path.resolve(

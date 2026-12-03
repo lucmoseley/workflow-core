@@ -9,11 +9,11 @@ import {
 	buildAgentsBranch,
 	buildJobRow,
 	type Row,
-} from "./lib/agents-stop-fake";
+} from "./lib/agents-stop-fake.ts";
 import { ignoreFailure } from "./lib/caught.js";
-import { writeClaudeStub } from "./lib/claude-stub";
-import { defineTemplate } from "./lib/git-fixture";
-import { runInProcess } from "./lib/run-in-process";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "write-review-marker.js");
 const COMMIT_PATHS = path.resolve(__dirname, "commit-paths.js");

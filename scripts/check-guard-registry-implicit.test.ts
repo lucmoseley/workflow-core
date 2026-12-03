@@ -8,6 +8,7 @@ import {
 	ACTING_ROW,
 	ANCHORS,
 	build,
+	buildEventWiring,
 	buildImplicitRows,
 	IMPLICIT_MANIFEST,
 	type Result,
@@ -16,8 +17,8 @@ import {
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-} from "./lib/guard-registry-testkit";
-import { runInProcess } from "./lib/run-in-process";
+} from "./lib/guard-registry-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
 
@@ -25,22 +26,6 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	const script = "#!/bin/sh\n# Does a thing.\nexit 0\n";
 	const rowFor = (rel: string, row: Record<string, string> = ACTING_ROW) =>
 		buildImplicitRows({ [rel]: row });
-
-	function wiredAt(event: string, ...scripts: string[]): string {
-		return JSON.stringify({
-			hooks: {
-				[event]: [
-					{
-						matcher: "Bash",
-						hooks: scripts.map((s) => ({
-							type: "command",
-							command: `"$CLAUDE_PROJECT_DIR"/${s}`,
-						})),
-					},
-				],
-			},
-		});
-	}
 
 	const rules = region("- A rule. **Unenforceable**: nothing can check it.");
 
@@ -61,7 +46,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			claude: rules,
 			files: {
 				"scripts/post-write.sh": "#!/bin/sh\n# Formats things.\nexit 0\n",
-				[SELF_PLUGIN_HOOKS]: wiredAt("PostToolUse", "scripts/post-write.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
+					"PostToolUse",
+					"scripts/post-write.sh",
+				),
 			},
 		});
 		const r = run(root);
@@ -76,7 +64,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/post-write.sh": script,
 				...buildImplicitRows({ "scripts/post-write.sh": {} }),
-				[SELF_PLUGIN_HOOKS]: wiredAt("PostToolUse", "scripts/post-write.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
+					"PostToolUse",
+					"scripts/post-write.sh",
+				),
 			},
 		});
 		expect(run(root).kinds).toEqual(["UNANNOTATED"]);
@@ -121,7 +112,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			claude: rules,
 			files: {
 				...rowFor("scripts/gone.sh"),
-				[SELF_PLUGIN_HOOKS]: wiredAt("PostToolUse", "scripts/gone.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("PostToolUse", "scripts/gone.sh"),
 			},
 		});
 		const r = run(root);
@@ -135,7 +126,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/post-write.sh": script,
 				...rowFor("scripts/post-write.sh"),
-				[SELF_PLUGIN_HOOKS]: wiredAt("PostToolUse", "scripts/post-write.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
+					"PostToolUse",
+					"scripts/post-write.sh",
+				),
 			},
 		});
 		expect(run(root).code).toBe(0);
@@ -224,7 +218,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/guard-file-claim.sh": script,
 				...rowFor("scripts/guard-file-claim.sh"),
-				[SELF_PLUGIN_HOOKS]: wiredAt(
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
 					"PreToolUse",
 					"scripts/guard-file-claim.sh",
 				),
@@ -244,7 +238,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/self-plugin-canary.sh": script,
 				...rowFor("scripts/self-plugin-canary.sh"),
-				".claude/settings.json": wiredAt(
+				".claude/settings.json": buildEventWiring(
 					"PreToolUse",
 					"scripts/self-plugin-canary.sh",
 				),
@@ -266,7 +260,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 					IMPLICIT: ACTING_ROW.IMPLICIT,
 					TREE: ACTING_ROW.TREE,
 				}),
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
 		const r = run(root);
@@ -283,7 +277,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/x.sh": script,
 				...rowFor("scripts/x.sh", { ...ACTING_ROW, DEFEAT: "" }),
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
 		const r = run(root);
@@ -302,7 +296,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 					DEFEAT: "none",
 					TREE: ACTING_ROW.TREE,
 				}),
-				[SELF_PLUGIN_HOOKS]: wiredAt(
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
 					"UserPromptSubmit",
 					"scripts/name-session.sh",
 				),
@@ -320,7 +314,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 					...ACTING_ROW,
 					JUSTIFIED: "necessary — obviously.",
 				}),
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
 		const r = run(root);
@@ -334,7 +328,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/x.sh": script,
 				...rowFor("scripts/x.sh", { ...ACTING_ROW, JUSTIFIED: "fail-safe" }),
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
 		expect(run(root).kinds).toEqual(["BAD-JUSTIFICATION"]);
@@ -347,7 +341,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/x.sh": script,
 				...rowFor("scripts/x.sh", treeless),
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
 		const r = run(root);
@@ -362,7 +356,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 				files: {
 					"scripts/x.sh": script,
 					...rowFor("scripts/x.sh", { ...ACTING_ROW, TREE: line }),
-					[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/x.sh"),
+					[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 				},
 			});
 			expect(run(root).kinds, line).toEqual(["BAD-TREE"]);
@@ -376,7 +370,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 			files: {
 				"scripts/guard-dispatch.js": "#!/usr/bin/env node\n",
 				...rowFor("scripts/guard-dispatch.js", treeless),
-				[SELF_PLUGIN_HOOKS]: wiredAt("PreToolUse", "scripts/guard-dispatch.js"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
+					"PreToolUse",
+					"scripts/guard-dispatch.js",
+				),
 			},
 		});
 		expect(run(root).kinds).not.toContain("NO-TREE");
@@ -496,7 +493,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 		const root = build({
 			claude: rules,
 			files: {
-				[SELF_PLUGIN_HOOKS]: wiredAt("Stop", "scripts/gone.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/gone.sh"),
 			},
 		});
 		const r = run(root);

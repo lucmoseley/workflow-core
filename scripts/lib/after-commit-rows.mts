@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
+import { caught } from "./caught.js";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import type {
@@ -25,7 +26,7 @@ import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
-import { readDeclaredCommand } from "./workflow-core-config.js";
+import { readCommandFor } from "./workflow-core-config.js";
 
 type AfterIo = RunIo & {
 	committedTree: () => string;
@@ -64,8 +65,24 @@ function spawnIn(
 	return { exit: r.status ?? 2, stdout: r.stdout, stderr: r.stderr };
 }
 
+const buildNotice = (text: string): AfterResult => ({
+	exit: 0,
+	stdout: "",
+	stderr: `after-commit: ${text}`,
+});
+
 function typecheckRow(io: AfterIo): AfterResult {
-	const command = readDeclaredCommand("typecheck", { root: io.cwd });
+	let command: string | null;
+	try {
+		command = readCommandFor("typecheck", {
+			root: io.cwd,
+			rev: io.readCommitted(),
+		});
+	} catch (err) {
+		return buildNotice(
+			`the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
+		);
+	}
 	if (!command) return SILENT;
 	const r = spawnIn(
 		"sh",
@@ -75,24 +92,20 @@ function typecheckRow(io: AfterIo): AfterResult {
 	);
 	if (r.exit === 0) return r;
 	if (r.exit === SUITE_NOT_RUN_EXIT)
-		return {
-			exit: 0,
-			stdout: "",
-			stderr: `after-commit: \`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
-		};
+		return buildNotice(
+			`\`${command}\` was refused before it ran (exit ${SUITE_NOT_RUN_EXIT}), so nothing type-checked this commit:\n${r.stdout}`,
+		);
 	const sid = fromEnv(io.env);
 	if (sid) {
 		recordRed(io.cwd, sid, { command, output: r.stdout });
 		return SILENT;
 	}
-	return {
-		exit: 0,
-		stdout: "",
-		stderr: `after-commit: \`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
-	};
+	return buildNotice(
+		`\`${command}\` is RED on the committed tree — reporting only, the commit stands. ci.yml's Typecheck step is the gate.\n${r.stdout}`,
+	);
 }
 
-const checkerRow = (
+const buildCheckerRow = (
 	id: string,
 	script: string,
 	at: (io: AfterIo) => { args: string[]; cwd: string },
@@ -156,7 +169,7 @@ const AFTER_ROWS: AfterRow[] = [
 		policy: "warn",
 		run: typecheckRow,
 	},
-	checkerRow(
+	buildCheckerRow(
 		"user-settings-drift",
 		"scripts/check-user-settings-drift.js",
 		(io) => ({
@@ -164,10 +177,14 @@ const AFTER_ROWS: AfterRow[] = [
 			cwd: io.cwd,
 		}),
 	),
-	checkerRow("code-standards", "scripts/check-code-standards.js", (io) => ({
-		args: ["--touching", parentOf(io), "--warn"],
-		cwd: io.committedTree(),
-	})),
+	buildCheckerRow(
+		"code-standards",
+		"scripts/check-code-standards.js",
+		(io) => ({
+			args: ["--touching", parentOf(io), "--warn"],
+			cwd: io.committedTree(),
+		}),
+	),
 ];
 
 function readCommitPaths(io: HookIo, commit: string): StagedEntry[] {

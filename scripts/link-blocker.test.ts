@@ -4,11 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { store as arbiter } from "./lib/arbiter-testkit";
+import { store as arbiter } from "./lib/arbiter-testkit.ts";
 import { readText } from "./lib/file-read.js";
-import { asRecorded, LINK_READ_FAKE, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installGhStubServer } from "./lib/gh-stub";
-import { runInProcessAsync } from "./lib/run-in-process";
+import {
+	asRecorded,
+	LINK_READ_FAKE,
+	LINKS_GRAPHQL_FAKE,
+} from "./lib/gh-fake.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "link-blocker.js");
 const API = "https://api.github.com/repos";
@@ -77,7 +81,6 @@ const run = (
 		env: {
 			...process.env,
 			CLAUDE_PROJECT_DIR: dir,
-			GH_STUB_DIR: dir,
 			...stubGh(dir).env,
 			WFC_LINK_REPO: "o/r",
 			WFC_LINK_RETRIES: "2",

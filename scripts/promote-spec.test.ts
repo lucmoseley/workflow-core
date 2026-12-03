@@ -3,10 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { freshSandbox, issueClaims } from "./lib/arbiter-testkit";
-import { LINK_READ_FAKE, LINK_READS, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { installGhStubServer } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import { freshSandbox, issueClaims } from "./lib/arbiter-testkit.ts";
+import {
+	LINK_READ_FAKE,
+	LINK_READS,
+	LINKS_GRAPHQL_FAKE,
+} from "./lib/gh-fake.ts";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "promote-spec.js");
 const ME = "sess-me";
@@ -187,7 +191,7 @@ describe("a sub-issue row with no state", () => {
 		const r = run();
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(`could not list the sub-issues of #${BRIEF}`);
-		expect(r.stderr).toContain("has no string state");
+		expect(r.stderr).toContain("field state is not a string");
 		untouched();
 	});
 });

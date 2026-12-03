@@ -1,15 +1,11 @@
 // @vitest-environment node
-import {
-	type ChildProcess,
-	execFileSync,
-	spawn,
-	spawnSync,
-} from "node:child_process";
+import { type ChildProcess, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture";
+import { defineTemplate } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildReport, level, renderOutcome } from "./lib/level-main.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -427,7 +423,7 @@ it("levels against the last fetched origin/main where the fetch fails, and says 
 it("does nothing while another pass holds the lock, and sweeps what a killed pass left", () => {
 	landOnMain({ "hook.js": "v2\n" });
 	const before = git(main, "rev-parse", "HEAD");
-	sleeper = spawn(
+	sleeper = keptSpawn("concurrent").spawn(
 		process.execPath,
 		["-e", "setTimeout(() => {}, 60000)", "level-main.js"],
 		{ stdio: "ignore" },

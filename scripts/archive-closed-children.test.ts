@@ -4,9 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LINK_READ_FAKE, LINK_READS, LINKS_GRAPHQL_FAKE } from "./lib/gh-fake";
-import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub";
-import { runInProcess } from "./lib/run-in-process";
+import {
+	LINK_READ_FAKE,
+	LINK_READS,
+	LINKS_GRAPHQL_FAKE,
+} from "./lib/gh-fake.ts";
+import { GH_LOGGED_OUT_HANDLER, installGhStubServer } from "./lib/gh-stub.ts";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "archive-closed-children.js");
 
@@ -510,7 +514,9 @@ describe("failure handling", () => {
 			],
 		});
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("#8's sub-issues: row 1 has no string state");
+		expect(r.out).toContain(
+			"#8's sub-issues: row 1: field state is not a string",
+		);
 		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
 	});
 
@@ -529,7 +535,7 @@ describe("failure handling", () => {
 		});
 		expect(r.status).toBe(2);
 		expect(r.out).toContain(
-			'the issues titled "Archive: closed children of #8": row 0 has no string state',
+			'the issues titled "Archive: closed children of #8": row 0: field state is not a string',
 		);
 		expect(r.out).toContain("No child was archived");
 		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);

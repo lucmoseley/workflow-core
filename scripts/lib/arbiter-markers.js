@@ -3,6 +3,7 @@ const core = require("./arbiter-core.js");
 const hookRecord = require("./hook-record.js");
 const {
 	AFTER_COMMIT_LEDGER_DIR,
+	AFTER_COMMIT_LOG_DIR,
 	MARKERS_REL,
 	markersDir,
 	PASS_MARKER_PREFIXES,
@@ -16,47 +17,12 @@ const { readSessionsResumeExpected } = require("./resume-expected.js");
 const { readLinkedWorktrees } = require("./worktree-paths.js");
 
 const MARKER_PREFIXES = [
-	".concision-base-",
-	".concision-nagged-",
-	".codereview-nagged-",
 	REVIEW_IN_FLIGHT_PREFIX,
 	...PASS_MARKER_PREFIXES,
 	...pricedOptionsPrefixes,
-	".selection-sum-nagged-",
-	".selection-sum-shape-nagged-",
-	".uncommitted-nagged-",
-	".held-clean-nagged-",
-	".session-ceiling-nagged-windup-",
-	".session-ceiling-nagged-hard-",
-	".session-ceiling-nagged-turns-",
-	".session-ceiling-compactions-",
-	".scratch-written-",
-	".compaction-trigger-",
 	SELF_PLUGIN_PREFIX,
-	".lost-deny-nagged-",
-	".lost-deny-seen-",
-	".automode-refusal-nagged-",
-	".automode-refusal-seen-",
-	".typecheck-owed-nagged-",
-	".typecheck-live-nagged-",
-	".typecheck-red-",
-	".unpushed-nagged-",
-	".unpushed-seen-",
-	".exhausted-map-nagged-",
-	".held-ticket-nagged-",
-	".paste-self-match-nagged-",
-	".session-id-prose-nagged-",
-	".parked-blocked-",
-	".jev-advisory-nagged-",
-	".jev-advisory-outage-",
-	".jev-advisory-malformed-",
-	".jev-advisory-refused-",
-	".fix-or-file-nagged-",
-	".fix-or-file-pending-nagged-",
-	".inventory-nagged-",
-	".inventory-draft-nagged-",
-	".needs-input-checklist-",
-	".unasked-rerun-refused-",
+	// #6280
+	...require("./swept-marker-prefixes.json"),
 ];
 
 const BREADCRUMB_PREFIX = ".hook-ran-";
@@ -116,7 +82,7 @@ function pruneMarkers() {
 		f.startsWith(RULE_LATCH_PREFIX) ? liveBreadcrumb(f, live) : true,
 	);
 	const { NOTICE_DIR } = require("./after-commit-notice.js");
-	for (const dir of [NOTICE_DIR, AFTER_COMMIT_LEDGER_DIR])
+	for (const dir of [NOTICE_DIR, AFTER_COMMIT_LEDGER_DIR, AFTER_COMMIT_LOG_DIR])
 		core.sweepAged(path.join(markers, dir), MARKER_AGE_MS, (f) =>
 			live.has(f.split(".")[0] ?? ""),
 		);
