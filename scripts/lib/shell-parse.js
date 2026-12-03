@@ -984,8 +984,11 @@ function parseCommandLines(subject, lx) {
 	/** @type {Nest[]} */
 	const nests = [];
 	let held = "";
+	let pending = "";
 	/** @param {Heredoc} heredoc */
 	const closeBody = (heredoc) => {
+		if (pending) body.push(pending);
+		pending = "";
 		heredoc.slot.text = body.join("\n");
 		body = [];
 	};
@@ -993,12 +996,23 @@ function parseCommandLines(subject, lx) {
 	const pastHeredoc = (raw, idx) => {
 		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const { end, text } = heredocBodyEnd(heredoc, raw);
-		heredocLines.set(idx, end < 0 ? raw.length : end);
-		if (text) body.push(heredoc.dash ? text.replace(/^\t+/, "") : text);
+		const carried = pending;
+		const line = carried + raw;
+		const joined = continuedBodyLine(heredoc, line);
+		pending = joined ?? "";
+		if (joined !== null) {
+			heredocLines.set(idx, raw.length);
+			return null;
+		}
+		const { end, text } = heredocBodyEnd(heredoc, line);
+		heredocLines.set(
+			idx,
+			end < 0 ? raw.length : Math.max(0, end - carried.length),
+		);
+		if (text) body.push(text);
 		if (end < 0) return null;
 		closeBody(heredoc);
-		const rest = raw.slice(end);
+		const rest = line.slice(end);
 		open = rest ? [] : open.slice(1);
 		return rest || null;
 	};
@@ -1023,6 +1037,12 @@ function parseCommandLines(subject, lx) {
 	return { commandLines, heredocLines, bodies };
 }
 
+/** @param {Heredoc} heredoc @param {string} line */
+function continuedBodyLine(heredoc, line) {
+	const joins = heredoc.slot.expands && hasOddTrailingBackslashes(line);
+	return joins ? line.slice(0, -1) : null;
+}
+
 /**
  * @param {Heredoc} heredoc @param {string} raw
  * @returns {{ end: number, text: string }}
@@ -1035,9 +1055,11 @@ function heredocBodyEnd(heredoc, raw) {
 		tick - 1,
 		heredocEnd(raw, semi) >= 0 ? raw.length : -1,
 	].filter((at) => at >= 0);
-	if (ends.length === 0) return { end: -1, text: raw };
+	/** @param {string} text */
+	const body = (text) => (heredoc.dash ? text.replace(/^\t+/, "") : text);
+	if (ends.length === 0) return { end: -1, text: body(raw) };
 	const end = Math.min(...ends);
-	return { end, text: end === tick - 1 ? raw.slice(0, end) : "" };
+	return { end, text: end === tick - 1 ? body(raw.slice(0, end)) : "" };
 }
 
 /**
@@ -2314,7 +2336,7 @@ function stepScript(state, cw, where) {
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
 	if (movesCwd([head, ...rest]))
-		return definedNames(where.parsed)[where.segIdx]
+		return hasDefinitionAt(where.parsed, where.segIdx)
 			? state
 			: cdInScript(state, own, where);
 	const runs = unwrap(own, spans);
@@ -3393,6 +3415,8 @@ function loopHeaderOpens(words, at) {
 	return { opener, braceBody: body === "{", end };
 }
 
+/** @typedef {{ form: "keyword", name: string, opensBefore: number }} KeywordDefinition */
+
 /** @param {string[]} words @param {SegmentPlace} place */
 function commandHead(words, place) {
 	let { closes, at } = leadingClosers(words);
@@ -3400,9 +3424,8 @@ function commandHead(words, place) {
 	const opens = [];
 	/** @type {Set<number>} */
 	const loopBraces = new Set();
-	let defines = false;
-	let definedName = "";
-	let opensBeforeDefinition = 0;
+	/** @type {KeywordDefinition[]} */
+	const definitions = [];
 	let keywordStripped = false;
 	while (true) {
 		const end = skipReserved(words, at, place);
@@ -3416,9 +3439,11 @@ function commandHead(words, place) {
 			continue;
 		}
 		if (words[at] !== "function") break;
-		defines = true;
-		definedName = words[at + 1] ?? "";
-		opensBeforeDefinition = opens.length;
+		definitions.push({
+			form: "keyword",
+			name: words[at + 1] ?? "",
+			opensBefore: opens.length,
+		});
 		if (words.length - at === 2) {
 			keywordStripped = true;
 			at++;
@@ -3431,9 +3456,8 @@ function commandHead(words, place) {
 		opens,
 		loopBraces,
 		bracedFirst: closes.length === 0 && words[0] === "{",
-		defines,
-		definedName,
-		opensBeforeDefinition,
+		defines: definitions.length > 0,
+		definitions,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
 		at,
@@ -3549,23 +3573,38 @@ function functionParens(segments, close) {
 
 const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
-/** @type {WeakMap<Parsed, string[]>} */
-const definedMemo = new WeakMap();
+/** @typedef {KeywordDefinition | { form: "parens", name: string }} SegmentDefinition */
 
-/** @param {Parsed} parsed @returns {string[]} */
-function definedNames(parsed) {
-	const known = definedMemo.get(parsed);
+/** @type {WeakMap<Parsed, SegmentDefinition[][]>} */
+const definitionsMemo = new WeakMap();
+
+/** @param {Parsed} parsed @returns {SegmentDefinition[][]} */
+function segmentDefinitions(parsed) {
+	const known = definitionsMemo.get(parsed);
 	if (known) return known;
 	const { segments } = parsed;
-	const names = segments.map((segment, i) => {
+	const all = segments.map((segment, i) => {
+		const { definitions, keywordStripped } = segmentHead(segment);
 		const parens =
 			segments[i + 3] === SCOPE_CLOSE
 				? functionParensName(segments, i + 3)
 				: "";
-		return parens || segmentHead(segment).definedName;
+		/** @type {SegmentDefinition[]} */
+		const named = definitions.filter(({ name }) => name);
+		if (!parens) return named;
+		const outer = keywordStripped ? named.slice(0, -1) : named;
+		return [...outer, { form: /** @type {const} */ ("parens"), name: parens }];
 	});
-	definedMemo.set(parsed, names);
-	return names;
+	definitionsMemo.set(parsed, all);
+	return all;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx */
+function hasDefinitionAt(parsed, segIdx) {
+	const definitions = segmentDefinitions(parsed)[segIdx];
+	if (definitions === undefined)
+		throw new Error(`no segment ${segIdx} to read definitions from`);
+	return definitions.length > 0;
 }
 
 /**
@@ -3589,12 +3628,14 @@ const LOOP_OPENERS = new Set(["for", "while", "until", "select"]);
 function shellDefinitions(parsed) {
 	const known = shellDefinitionsMemo.get(parsed);
 	if (known) return known;
-	const defined = definedNames(parsed);
 	/** @type {Definition[]} */
-	const defs = parsed.segments.flatMap((segment, at) => {
-		const name = defined[at];
-		return name ? [{ name, at, end: definitionEnd(parsed, at, segment) }] : [];
-	});
+	const defs = segmentDefinitions(parsed).flatMap((definitions, at) =>
+		definitions.map((definition) => ({
+			name: definition.name,
+			at,
+			end: definitionEnd(parsed, at, definition),
+		})),
+	);
 	const inBody = parsed.segments.map((_, i) =>
 		defs.some(({ at, end }) => at < i && i <= end),
 	);
@@ -3653,7 +3694,7 @@ const isHeldBy = (spans, from, to) =>
 const topLevelNames = (defs) =>
 	new Set(
 		defs
-			.filter((def) => !defs.some((o) => o.at < def.at && def.at <= o.end))
+			.filter((def, k) => !defs.slice(0, k).some((o) => def.at <= o.end))
 			.map(({ name }) => name),
 	);
 
@@ -3663,10 +3704,9 @@ const topLevelNames = (defs) =>
  * @param {ReadonlySet<string>} topNames
  */
 function firstPossibleRun(parsed, inBody, topNames) {
-	const names = definedNames(parsed);
 	const at = parsed.segments.findIndex(
 		(segment, i) =>
-			!names[i] &&
+			!hasDefinitionAt(parsed, i) &&
 			!inBody[i] &&
 			isPossibleRunSegment(parsed, segment, i, topNames),
 	);
@@ -3981,23 +4021,16 @@ function chainEndDepth(parsed, segIdx) {
 const commandEnd = (parsed, segIdx, extglobOn) =>
 	extendEnd(parsed, groupEnd(parsed, segIdx, extglobOn), extglobOn);
 
-/** @param {Parsed} parsed @param {number} at @param {string} segment */
-function definitionEnd(parsed, at, segment) {
-	const { segments } = parsed;
-	const parens =
-		segments[at + 1] === SCOPE_OPEN &&
-		isFunctionParens(
-			segments,
-			at + 1,
-			closingBracket(parsed, at + 1),
-			EXTGLOB_OFF,
-		);
-	if (parens) return extendEnd(parsed, at, EXTGLOB_OFF);
-	const closesOutermostFirst = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
+/**
+ * @param {Parsed} parsed @param {number} at
+ * @param {SegmentDefinition} definition
+ */
+function definitionEnd(parsed, at, definition) {
+	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
+	const body = (compoundSpans(parsed, EXTGLOB_OFF) ?? [])
 		.filter(([from]) => from === at)
 		.map(([, to]) => to)
-		.sort((a, b) => b - a);
-	const body = closesOutermostFirst[segmentHead(segment).opensBeforeDefinition];
+		.sort((a, b) => b - a)[definition.opensBefore];
 	return body === undefined
 		? commandEnd(parsed, at, EXTGLOB_OFF)
 		: extendEnd(parsed, body, EXTGLOB_OFF);
@@ -4295,7 +4328,7 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (definedNames(walk.parsed)[segIdx]) return true;
+	if (hasDefinitionAt(walk.parsed, segIdx)) return true;
 	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk.cdAt);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
