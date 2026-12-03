@@ -587,6 +587,36 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		"for i in a b; do git push $i; done &",
+		"for i in a b; { git push $i; } &",
+		"for i in a b\n{ git push $i; }",
+		"for i in a b; { { git push $i; }; }",
+	])(
+		"finds the loop around a command in a brace-group body: %s (#6466)",
+		(command) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", [{ name: "i", list: ["a", "b"] }]]]);
+		},
+	);
+
+	it.each([
+		"for i in a b; do :; done\n{ git push; }",
+		"for x do\n{ :; }\ndone; { git push; }",
+	])(
+		"reads a brace group after a loop's own body as no loop: %s (#6466)",
+		(command) => {
+			expect(
+				walkMap(command, (c) => [c.words[0], c.loops()]).filter(
+					([head]) => head === "git",
+				),
+			).toEqual([["git", []]]);
+		},
+	);
+
+	it.each([
 		["for i in a b; do f@() done; git push $i; done &", ["a", "b"]],
 		["for i in a; do f@() { :; }; git push; done", ["a"]],
 	])(
@@ -5203,6 +5233,21 @@ describe("the `&` that backgrounds a command, read where it was typed (#6139)", 
 			"(npm run test ",
 			"(npm run test &) ",
 		]);
+	});
+
+	it("finds a for loop's `&` whatever its body's brackets (#6466)", () => {
+		for (const command of [
+			"for i in a b; do git push; done &",
+			"for i in a b; { git push; } &",
+			"for ((i=0;i<2;i++)) { git push; } &",
+			"for i in a b\n\n{ git push; } &",
+			"select i in a; { git push; } &",
+			"for x { for y { git push; }; } &",
+			"for x do\n{ git push; }\ndone &",
+		])
+			expect(ampsOf(command, "git push"), command).toEqual([
+				command.slice(0, -1),
+			]);
 	});
 
 	it("finds the group's `&` past a NAME@() group under either extglob reading (#6424)", () => {
