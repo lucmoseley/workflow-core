@@ -5,6 +5,7 @@ import {
 	asObject,
 	isOptionalNumber,
 	isOptionalString,
+	isStrings,
 	labelNames,
 	namedLabels,
 	objectOrThrow,
@@ -15,6 +16,7 @@ import {
 	stringOrNull,
 	stringOrUndefined,
 	stringRecord,
+	stringsOrNull,
 } from "./json-shape.mts";
 import { isMalformedAnswer } from "./outcome-error.js";
 
@@ -46,7 +48,7 @@ describe("objectOrThrow", () => {
 		});
 		expect(() =>
 			objectOrThrow({ title: 1 }, "#5", { title: "string" }),
-		).toThrow("#5 has no string title");
+		).toThrow("#5: field title is not a string");
 		expect(() => objectOrThrow([], "#5")).toThrow("#5 is not an object");
 	});
 });
@@ -90,7 +92,7 @@ describe("objectsOrThrow with a field spec", () => {
 			objectsOrThrow([{ state: "open" }, { state: 3 }], "#7's blockers", {
 				state: "string",
 			}),
-		).toThrow("#7's blockers: row 1 has no string state");
+		).toThrow("#7's blockers: row 1: field state is not a string");
 	});
 
 	it("throws on a number field holding another kind, naming the row, kind and field", () => {
@@ -98,7 +100,7 @@ describe("objectsOrThrow with a field spec", () => {
 			objectsOrThrow([{ number: 1 }, { number: "2" }], "open issues", {
 				number: "number",
 			}),
-		).toThrow("open issues: row 1 has no number number");
+		).toThrow("open issues: row 1: field number is not a number");
 	});
 
 	it("throws on a missing field, naming the row, kind and field", () => {
@@ -111,7 +113,19 @@ describe("objectsOrThrow with a field spec", () => {
 					title: "string",
 				},
 			),
-		).toThrow("open issues: row 1 has no string title");
+		).toThrow("open issues: row 1: field title is not a string");
+	});
+
+	it("takes a string-or-null field holding either, and names one holding another kind or missing", () => {
+		expect(
+			objectsOrThrow([{ c: null }, { c: "x" }], "runs", { c: "stringOrNull" }),
+		).toEqual([{ c: null }, { c: "x" }]);
+		expect(() =>
+			objectsOrThrow([{ c: 1 }], "runs", { c: "stringOrNull" }),
+		).toThrow("runs: row 0: field c is not a string or null");
+		expect(() => objectsOrThrow([{}], "runs", { c: "stringOrNull" })).toThrow(
+			"runs: row 0: field c is not a string or null",
+		);
 	});
 
 	it("checks the row shape before the fields", () => {
@@ -135,6 +149,15 @@ describe("objectsOrThrow with a field spec", () => {
 			thrown = e;
 		}
 		expect(isMalformedAnswer(thrown)).toBe(true);
+	});
+});
+
+describe("isStrings", () => {
+	it("holds a list of strings only, the empty list included", () => {
+		expect(isStrings(["a", ""])).toBe(true);
+		expect(isStrings([])).toBe(true);
+		expect(isStrings(["a", 1])).toBe(false);
+		expect(isStrings("a")).toBe(false);
 	});
 });
 
@@ -173,6 +196,14 @@ describe("string narrowers", () => {
 			expect(stringOrUndefined(v)).toBeUndefined();
 			expect(stringOrEmpty(v)).toBe("");
 		}
+	});
+});
+
+describe("stringsOrNull", () => {
+	it("keeps a list of strings and gives null for anything else", () => {
+		expect(stringsOrNull(["a", ""])).toEqual(["a", ""]);
+		for (const v of [null, undefined, "a", ["a", 3], {}])
+			expect(stringsOrNull(v)).toBeNull();
 	});
 });
 

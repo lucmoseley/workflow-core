@@ -9,6 +9,7 @@ const {
 const fs = require("node:fs");
 const path = require("node:path");
 const store = require("./lib/arbiter-store.js");
+const { CLAIM_HELD_EXIT } = require("./lib/arbiter-core.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const waitMod = require("./lib/arbiter-wait.js");
 const toolRecord = require("./lib/arbiter-tool-record.js");
@@ -281,20 +282,26 @@ function cmdCheck(filePath, sessionId, { anchor, anchorLength, newIds } = {}) {
 	const { subjects, notes } = claimSubjects(file, anchor, anchorLength);
 
 	const me = store.identify(sessionId);
-	const { taken, contended, notices } = takeSet(subjects, me);
+	const { taken, contended, unknown, broken } = takeSet(subjects, me);
 	const primary = taken[0];
 	if (primary === undefined)
 		throw new Error(`takeSet took nothing of ${subjects.join(", ")}`);
 
-	notes.push(...notices.broken);
+	notes.push(...broken);
 	const names = sessionNames(null);
 	notes.push(
-		...contended.map((c) => buildContendedNotice(c.rel, c.lock, names)),
+		...contended
+			.filter((c) => store.isWarned(c.rel))
+			.map((c) => buildContendedNotice(c.rel, c.lock, names)),
 	);
 	const held = taken.filter((t) => isRealClaim(t.verdict)).map((t) => t.rel);
 	notes.push(...subjectNotes(file, held, anchor, primary.verdict));
 	notes.push(...writeClobberNotes(primary, me.sessionId));
-	notes.push(...uncheckedNotes(notices.unchecked));
+	notes.push(
+		...uncheckedNotes(
+			unknown.filter((t) => store.isWarned(t.rel)).map((t) => t.rel),
+		),
+	);
 
 	notes.push(...unallocatedEntryNotes(file, newIds, me.sessionId));
 	notes.push(...dirtyUnclaimedNotes(primary));
@@ -485,16 +492,14 @@ function cmdClaim(filePath, sessionId, generator = false) {
 	// lucmoseley/mantahostels#1313
 	if (refuseClaimSubject(rel, generator)) return 2;
 	const me = store.identify(sessionId);
-	const { contended, notices } = takeSet([rel], me);
-	sayEach(notices.broken);
-	sayContended(contended);
-	sayEach(
-		notices.unchecked.map((r) =>
-			buildUncheckedLine(r, "this write is unprotected and no claim was taken"),
-		),
+	const outcome = takeSet([rel], me);
+	sayEach(outcome.broken);
+	const code = reportClaimCli(
+		outcome,
+		"this write is unprotected and no claim was taken",
 	);
 	store.recordWrite(filePath, sessionId);
-	return 0;
+	return code;
 }
 
 /** @param {string} rel @param {boolean} generator */
@@ -540,10 +545,10 @@ const isRealClaim = (verdict) =>
 
 /**
  * @typedef {{rel: string, verdict: string, lock: any}} Acquired
- * @typedef {{broken: string[], unchecked: string[]}} ClaimNotices
+ * @typedef {{rels: string[], taken: Acquired[], contended: Acquired[], unknown: Acquired[], broken: string[]}} TakenSet
  * @param {string[]} rels
  * @param {Identity} me
- * @returns {{rels: string[], taken: Acquired[], contended: Acquired[], notices: ClaimNotices}}
+ * @returns {TakenSet}
  */
 function takeSet(rels, me) {
 	const order = [...new Set(rels)].sort();
@@ -560,21 +565,26 @@ function takeSet(rels, me) {
 	return {
 		rels: order,
 		taken,
-		contended: taken.filter(
-			(t) => t.verdict === "held" && store.isWarned(t.rel),
-		),
-		notices: {
-			broken,
-			unchecked: taken
-				.filter((t) => t.verdict === "unknown" && store.isWarned(t.rel))
-				.map((t) => t.rel),
-		},
+		contended: taken.filter((t) => t.verdict === "held"),
+		unknown: taken.filter((t) => t.verdict === "unknown"),
+		broken,
 	};
 }
 
-/** @param {Acquired[]} contended */
-function sayContended(contended) {
-	sayEach(contended.map((c) => buildContendedNotice(c.rel, c.lock)));
+/**
+ * @param {TakenSet} outcome
+ * @param {string} uncheckedConsequence
+ * @returns {number}
+ */
+function reportClaimCli({ contended, unknown }, uncheckedConsequence) {
+	sayEach(
+		contended.map(
+			(c) =>
+				`no claim recorded on ${c.rel} (exit ${CLAIM_HELD_EXIT}). ${buildContendedNotice(c.rel, c.lock)}`,
+		),
+	);
+	sayEach(unknown.map((t) => buildUncheckedLine(t.rel, uncheckedConsequence)));
+	return contended.length > 0 ? CLAIM_HELD_EXIT : 0;
 }
 
 /** @param {string[]} filePaths @param {string} sessionId */
@@ -611,19 +621,14 @@ function cmdClaimAll(filePaths, sessionId) {
 	}
 
 	const me = store.identify(sessionId);
-	const { contended, notices } = takeSet(rels, me);
-	sayEach(notices.broken);
-	sayContended(contended);
-	sayEach(
-		notices.unchecked.map((r) =>
-			buildUncheckedLine(
-				r,
-				"no claim was taken on it and this subject is unprotected, though the rest of the set stands",
-			),
-		),
+	const outcome = takeSet(rels, me);
+	sayEach(outcome.broken);
+	const code = reportClaimCli(
+		outcome,
+		"no claim was taken on it and this subject is unprotected, though the rest of the set stands",
 	);
 	for (const rel of rels) store.recordWrite(rel, sessionId);
-	return 0;
+	return code;
 }
 
 function issueClaimsReading() {
@@ -1638,11 +1643,11 @@ function cmdAllocEntry(filePath, sessionId) {
 	let n = first;
 	for (let tries = 0; tries < 64; tries++, n++) {
 		const subject = store.subjectFor(rel, `B${n}`);
-		const { taken, notices } = takeSet([subject], me);
+		const { taken, broken } = takeSet([subject], me);
 		const [t] = taken;
 		if (!t) throw new Error(`takeSet took nothing of ${subject}`);
 		const { verdict, lock } = t;
-		sayEach(notices.broken);
+		sayEach(broken);
 		if (isRealClaim(verdict)) {
 			writeStdout(`B${n}\n`);
 			writeStderr(

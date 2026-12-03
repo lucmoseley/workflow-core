@@ -17,8 +17,9 @@ const { hostRoot } = require("./host-root.js");
 const { writeFd } = require("./write-fd.js");
 const {
 	asObject,
-	isOptionalStringOrNull,
 	isOptionalString,
+	isOptionalStringOrNull,
+	isStrings,
 } = require("./json-shape.mts");
 const { malformedAnswerError } = require("./outcome-error.js");
 
@@ -90,8 +91,7 @@ function isFinding(v) {
 				typeof link.linkText === "string"
 			);
 		}) &&
-		(o.lines === undefined ||
-			(Array.isArray(o.lines) && o.lines.every((l) => typeof l === "string")))
+		(o.lines === undefined || isStrings(o.lines))
 	);
 }
 

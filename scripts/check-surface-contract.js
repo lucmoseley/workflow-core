@@ -5,7 +5,7 @@ const { runCheck } = require("./lib/check");
 const { TAG_RE, isMajorBump, readLatestTag } = require("./lib/release-tags.js");
 const { MIGRATIONS_DIR } = require("./lib/workflow-core-config.js");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStrings } = require("./lib/json-shape.mts");
 const { execGit } = require("./lib/git.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
@@ -22,13 +22,7 @@ const MANIFEST = "scripts/lib/helper-surface.json";
  */
 function isEntryPoints(v) {
 	const entries = asObject(v);
-	return (
-		entries !== null &&
-		Object.values(entries).every(
-			(names) =>
-				Array.isArray(names) && names.every((n) => typeof n === "string"),
-		)
-	);
+	return entries !== null && Object.values(entries).every(isStrings);
 }
 
 /** @param {unknown} list */

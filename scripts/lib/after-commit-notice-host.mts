@@ -55,13 +55,20 @@ function noticeDir(root: string): string | null {
 
 let written = 0;
 
+const buildNoticeName = (sid: string, at: string, n: number): string =>
+	`${sid}.${at}-${process.pid}-${n}`;
+
+const isNotice = (name: string, sid: string): boolean =>
+	name.startsWith(`${sid}.`) &&
+	/^\d+-\d+-\d+$/.test(name.slice(sid.length + 1));
+
 function recordNotice(root: string, sid: string, text: string): void {
 	const dir = noticeDir(root);
 	if (!dir) throw new Error("git names no canonical checkout");
 	const at = String(Date.now()).padStart(SORTABLE_STAMP_DIGITS, "0");
 	written += 1;
 	writeFileAtomic(
-		path.join(dir, `${sid}.${at}-${process.pid}-${written}`),
+		path.join(dir, buildNoticeName(sid, at, written)),
 		text.length > NOTICE_CAP
 			? `${text.slice(0, NOTICE_CAP)}\n… cut here at ${NOTICE_CAP} characters.`
 			: text,
@@ -95,7 +102,7 @@ function takeNotices(
 		return [];
 	}
 	const notices: string[] = [];
-	for (const name of names.filter((n) => n.startsWith(`${sid}.`)).sort()) {
+	for (const name of names.filter((n) => isNotice(n, sid)).sort()) {
 		const file = path.join(dir, name);
 		const taken = `${file}.taken-${process.pid}`;
 		try {

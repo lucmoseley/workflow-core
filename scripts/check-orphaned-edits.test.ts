@@ -506,8 +506,7 @@ describe("check-orphaned-edits", () => {
 		expect(r.status).toBe(0);
 	});
 
-	it("sweeps a marker aside whose writer is dead, where a live writer's stays", async () => {
-		dirty("a.txt", 30);
+	it("sweeps a marker aside whose writer is dead, with no orphan to file, where a live writer's stays", async () => {
 		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 		fs.mkdirSync(dir, { recursive: true });
 		const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
@@ -521,6 +520,48 @@ describe("check-orphaned-edits", () => {
 		expect(fs.existsSync(dead)).toBe(false);
 		expect(fs.existsSync(live)).toBe(true);
 	});
+
+	it.skipIf(AS_ROOT)(
+		"reports a dead writer's aside it cannot remove, as an UNSWEPT-ASIDE line and as --json's asideSweep",
+		async () => {
+			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+			fs.mkdirSync(dir, { recursive: true });
+			const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
+			fs.writeFileSync(dead, "{}");
+			fs.chmodSync(dir, 0o555);
+			try {
+				const r = await run();
+				expect(r.status).toBe(0);
+				expect(r.out).toContain("UNSWEPT-ASIDE");
+				expect(r.out).toContain(dead);
+				expect(JSON.parse((await run(["--json"])).stdout).asideSweep).toEqual({
+					kind: "swept",
+					stuck: [dead],
+				});
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
+
+	it.skipIf(AS_ROOT)(
+		"prints an UNSWEPT-ASIDE line naming a filed-markers directory it cannot read",
+		async () => {
+			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
+			fs.mkdirSync(dir, { recursive: true });
+			fs.chmodSync(dir, 0o333);
+			try {
+				const r = await run();
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					`UNSWEPT-ASIDE — ${dir}: this run could not read`,
+				);
+				expect(r.out).toContain("restore its read permission");
+			} finally {
+				fs.chmodSync(dir, 0o755);
+			}
+		},
+	);
 
 	it("refuses a negative --hours as a bad invocation", async () => {
 		const r = await run(["--hours", "-1"], false);

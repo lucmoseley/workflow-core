@@ -41,14 +41,16 @@ const KIT_LIBS = new Set([
 	"shell-words.js",
 ]);
 /**
- * @typedef {{ root: string, tree: Map<string, string> | null, disk: boolean,
- *   ceiling: import("./git-ceiling.js").GitCeiling }} Snapshot
+ * @typedef {{ root: string, commit: string | null, tree: Map<string, string> | null,
+ *   disk: boolean, ceiling: import("./git-ceiling.js").GitCeiling }} Snapshot
  */
 
 /** @type {Map<string, Map<string, string>>} */
 const treeByCommit = new Map();
 /** @type {Map<string, Buffer>} */
 const bytesByBlob = new Map();
+/** @type {Map<string, number>} */
+const sizeByBlob = new Map();
 /** @type {Map<string, string[]>} */
 const ruleFilesByBlob = new Map();
 /** @type {Map<string, string | Buffer>} */
@@ -87,22 +89,25 @@ function readSnapshot(root, rev, { disk = true, ceiling = NO_CEILING } = {}) {
 		}
 	};
 	const r = readCommit(read, rev);
-	if (!r.ok || r.sha === null) return { root, tree: null, disk, ceiling };
+	if (!r.ok || r.sha === null)
+		return { root, commit: null, tree: null, disk, ceiling };
 	const commit = r.sha;
 	let tree = treeByCommit.get(commit);
 	if (tree === undefined) {
 		tree = new Map();
 		for (const entry of git(
-			["ls-tree", "-r", "-z", "--full-tree", commit],
+			["ls-tree", "-r", "-l", "-z", "--full-tree", commit],
 			`git ls-tree ${rev}`,
 		).split("\0")) {
 			const tab = entry.indexOf("\t");
-			const [, type, oid] = entry.slice(0, tab).split(" ");
-			if (type === "blob" && oid) tree.set(entry.slice(tab + 1), oid);
+			const [, type, oid, size] = entry.slice(0, tab).split(/ +/);
+			if (type !== "blob" || !oid) continue;
+			tree.set(entry.slice(tab + 1), oid);
+			sizeByBlob.set(oid, Number(size));
 		}
 		treeByCommit.set(commit, tree);
 	}
-	return { root, tree, disk, ceiling };
+	return { root, commit, tree, disk, ceiling };
 }
 
 /**
@@ -124,14 +129,56 @@ function prefetchAcross(reads) {
 				unread.set(oid, rel);
 		}
 	const snap = reads[0]?.[0];
-	if (unread.size === 0 || snap === undefined) return;
+	if (snap === undefined) return;
+	for (const { batch, bytes } of batchesUnder(unread, GIT_MAX_BUFFER))
+		readBatch(snap, batch, bytes);
+}
+
+// guess, #6326
+const BATCH_ANSWER_OVERHEAD = 32;
+
+/** @param {string} oid */
+const answerBytes = (oid) =>
+	(sizeByBlob.get(oid) ?? 0) + oid.length + BATCH_ANSWER_OVERHEAD;
+
+/**
+ * #6326
+ * @param {Map<string, string>} unread
+ * @param {number} cap
+ * @returns {{ batch: Map<string, string>, bytes: number }[]}
+ */
+function batchesUnder(unread, cap) {
+	/** @type {{ batch: Map<string, string>, bytes: number }[]} */
+	const batches = [];
+	let batch = new Map();
+	let bytes = 0;
+	for (const [oid, rel] of unread) {
+		const answer = answerBytes(oid);
+		if (batch.size > 0 && bytes + answer > cap) {
+			batches.push({ batch, bytes });
+			batch = new Map();
+			bytes = 0;
+		}
+		batch.set(oid, rel);
+		bytes += answer;
+	}
+	if (batch.size > 0) batches.push({ batch, bytes });
+	return batches;
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {Map<string, string>} unread
+ * @param {number} bytes
+ */
+function readBatch(snap, unread, bytes) {
 	const what = `git cat-file --batch of ${[...unread.values()].join(", ")}`;
 	const out = /** @type {Buffer} */ (
 		snap.ceiling.git(
 			["-C", snap.root, "cat-file", "--batch"],
 			{
 				input: `${[...unread.keys()].join("\n")}\n`,
-				maxBuffer: GIT_MAX_BUFFER,
+				maxBuffer: Math.max(GIT_MAX_BUFFER, bytes),
 				stdio: ["pipe", "pipe", "ignore"],
 			},
 			what,
@@ -717,7 +764,11 @@ module.exports = {
 	DigestUnavailable,
 	GIT_MAX_BUFFER,
 	censusRefusal,
+	prefetchAcross,
+	readAt,
 	readCommittedBytes,
+	readManifestAt,
+	readSnapshot,
 	digestOf,
 	readExpiredRows,
 	guardsChangedBy,

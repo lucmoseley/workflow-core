@@ -517,6 +517,8 @@ function subjectsOverlap(a, b) {
 const under = (prefixes, rel) =>
 	prefixes.some((p) => (p.endsWith("/") ? rel.startsWith(p) : rel === p));
 
+const CLAIM_HELD_EXIT = 3;
+
 /** @param {string} rel */
 function isWarned(rel) {
 	const p = subjectPath(rel);
@@ -925,6 +927,7 @@ module.exports = {
 	gitIn,
 	identify,
 	isWarned,
+	CLAIM_HELD_EXIT,
 	isWatched,
 	isReleasable,
 	keyFor,

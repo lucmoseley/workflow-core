@@ -291,6 +291,50 @@ describe("dropTicketFiler", () => {
 		expect(flag(f.files[0].args, "--parent")).toBe("12");
 	});
 
+	it("files under the trailing (#n) a subject closes on, not an earlier ticket it names, where the queue's name carries none (#6420)", () => {
+		const f = dropFiler(
+			["Re-measure the cpu-load guard after merging #6343 (#6342)"],
+			{ 6342: "closed", 6343: "closed" },
+		);
+
+		f.said();
+
+		expect(f.reopened).toEqual([6342]);
+		expect(flag(f.files[0].args, "--parent")).toBe("6342");
+	});
+
+	it("takes a trailing (#n) on an older commit over a cite mid-subject on a newer one, and a first cite where no subject closes on one", () => {
+		const trailing = dropFiler(["Tidy after #5", "Add the widget (#12)"], {
+			5: "open",
+			12: "open",
+		});
+		const first = dropFiler(["Tidy after #5 and #6"], { 5: "open" });
+
+		trailing.said();
+		first.said();
+
+		expect(flag(trailing.files[0].args, "--parent")).toBe("12");
+		expect(flag(first.files[0].args, "--parent")).toBe("5");
+	});
+
+	it("files under the ticket an implement-<n>- queue name carries over any its commits cite, naming the name where that ticket cannot be read (#6420)", () => {
+		const name = "implement-6342-d5c548";
+		const f = dropFiler(
+			["Re-measure the cpu-load guard after merging #6343 (#6343)"],
+			{ 6342: "closed", 6343: "closed" },
+		);
+		const unread = dropFiler(["Add the widget (#12)"], { 12: "open" });
+
+		f.said({ name });
+		unread.said({ name });
+
+		expect(f.reopened).toEqual([6342]);
+		expect(flag(f.files[0].args, "--parent")).toBe("6342");
+		expect(flag(unread.files[0].args, "--standalone")).toBe(
+			`#6342, which the name queue/${name} cites, could not be read or reopened: no issue #6342`,
+		);
+	});
+
 	it("files standalone, naming the refusal, where file-issue refuses it under the cited ticket", () => {
 		const f = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
 			refuseParent: "#12 is a wayfinder map's child",

@@ -528,6 +528,27 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		);
 	});
 
+	it("routes a dirty input a live neighbour claims in another tree to --own, never to a claim that cannot take it (#6293)", () => {
+		const root = twoGuards();
+		reviewIn(root);
+		const before = readAnchors(root);
+		dirty(root, "guard-a.sh");
+		const elsewhere = {
+			...buildLock("scripts/guard-a.sh"),
+			tree: "/elsewhere/worktree",
+		};
+		const out = reviewIn(root, [], buildEnv([elsewhere]));
+		expect(out).toContain("is dirty and not claimed by this session");
+		expect(out).toContain("`claim` cannot take it");
+		expect(out).toContain("re-run with --own scripts/guard-a.sh");
+		expect(out).not.toContain("claim scripts/guard-a.sh if yours");
+		expect(readAnchors(root)).toEqual(before);
+		reviewIn(root, ["--own", "scripts/guard-a.sh"], buildEnv([elsewhere]));
+		expect(readAnchors(root)["scripts/guard-a.sh"]).not.toBe(
+			before["scripts/guard-a.sh"],
+		);
+	});
+
 	it("--sole-writer reads every dirty input as the caller's, as init-adopter's fresh tree needs", () => {
 		const root = twoGuards();
 		reviewIn(root);

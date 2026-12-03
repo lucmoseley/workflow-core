@@ -247,6 +247,19 @@ describe("the standards base and local file (#965)", () => {
 		},
 	);
 
+	it("names workflow-core's own base, not the pinned core's, so it outlives the pin (#6330), beside the adopter case below", () => {
+		withBase();
+		withBase(dir);
+		fs.mkdirSync(path.join(dir, "self-plugin", "hooks"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "self-plugin", "hooks", "hooks.json"),
+			"{}",
+		);
+		const ctx = context("code-review");
+		expect(ctx).toContain("Its standards base: `docs/code-standards-base.md`.");
+		expect(ctx).not.toContain(core);
+	});
+
 	it("names the resolved base path in an adopter, never a symlink spelling", () => {
 		const link = path.join(core, "link");
 		fs.symlinkSync(path.join(ROOT, "scripts"), link);

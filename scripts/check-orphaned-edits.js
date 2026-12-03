@@ -33,12 +33,13 @@ const {
 	readWorktreeEdits,
 	readWorktreeFiling,
 	stateTag,
-	sweepDeadAsides,
 } = require("./lib/orphan-filings.js");
 const {
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 } = require("./lib/atomic-write.js");
+const { pidAlive } = require("./lib/arbiter-proc.js");
 const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
@@ -108,13 +109,18 @@ const ageText = (ms) => describeAgeText(ms, { minutesUnder: NEVER });
 /** @param {number} hours */
 const describeAge = (hours) => ageText(hours * HOUR_MS);
 
-/**
- * @param {string} root
- */
-function filedDir(root) {
+/** @type {import("./lib/atomic-write.js").AsideSweep} */
+const NOTHING_SWEPT = { kind: "swept", stuck: [] };
+
+/** @param {string} root */
+const filedDirPath = (root) => {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	if (!common) return null;
-	const dir = path.join(common, FILED_DIR);
+	return common ? path.join(common, FILED_DIR) : null;
+};
+
+/** @param {string | null} dir */
+function mkdirOrNull(dir) {
+	if (dir === null) return null;
 	try {
 		fs.mkdirSync(dir, { recursive: true });
 		return dir;
@@ -186,7 +192,7 @@ function readFiledStatus(marker) {
  * @returns {Promise<Orphan[]>}
  */
 async function readUnfiledOrphans(filings, root) {
-	const dir = filings.length > 0 ? filedDir(root) : null;
+	const dir = filings.length > 0 ? mkdirOrNull(filedDirPath(root)) : null;
 	/** @type {Orphan[]} */
 	const out = [];
 	for (const f of filings) {
@@ -703,11 +709,13 @@ async function whyNotFiledNow(f, root) {
 /**
  * @param {Filing[]} filings
  * @param {{root: string, now: number}} opts
- * @returns {Promise<{filings: number, orphans: Orphan[]}>}
+ * @returns {Promise<{filings: number, orphans: Orphan[], swept: import("./lib/atomic-write.js").AsideSweep}>}
  */
 async function fileOrphans(filings, { root, now }) {
-	const dir = filings.length > 0 ? filedDir(root) : null;
-	if (dir !== null) sweepDeadAsides(dir);
+	const filedDir = filedDirPath(root);
+	const swept =
+		filedDir === null ? NOTHING_SWEPT : sweepDeadAsides(filedDir, pidAlive);
+	const dir = filings.length > 0 ? mkdirOrNull(filedDir) : null;
 	let ran = 0;
 	/** @type {Orphan[]} */
 	const triaged = [];
@@ -737,7 +745,7 @@ async function fileOrphans(filings, { root, now }) {
 		ran++;
 		record(f, fileUnderMarker(f, taken, { root, now }));
 	}
-	return { filings: ran, orphans: triaged };
+	return { filings: ran, orphans: triaged, swept };
 }
 
 /**
@@ -876,8 +884,19 @@ async function run(ctx) {
 		: {
 				filings: 0,
 				orphans: await readUnfiledOrphans(grouped.filings, root),
+				swept: NOTHING_SWEPT,
 			};
 	const { filings } = filed;
+	const { swept } = filed;
+	if (swept.kind === "unreadable")
+		ctx.say(
+			`UNSWEPT-ASIDE — ${swept.dir}: this run could not read the filed-markers directory, so swept no dead writer's aside in it; restore its read permission`,
+		);
+	else
+		for (const p of swept.stuck)
+			ctx.say(
+				`UNSWEPT-ASIDE — ${p}: a dead writer's marker aside this run could not remove; remove it by hand`,
+			);
 	const orphans = [...filed.orphans, ...grouped.unfiled];
 
 	const threshold = describeThreshold(hours, cutOver);
@@ -894,6 +913,7 @@ async function run(ctx) {
 			deleted,
 			unreadWorktrees: linked === null ? null : unread,
 			filings,
+			asideSweep: filed.swept,
 			worktreeThresholdHours: hours,
 			mainCutOver: cutOver,
 		},

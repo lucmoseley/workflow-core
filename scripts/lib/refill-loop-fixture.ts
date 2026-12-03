@@ -56,7 +56,7 @@ export function writeCheckout(
 	return root;
 }
 
-export function buildRecord(over: Record<string, unknown> = {}) {
+export function buildRecord(over: Partial<Launch> = {}): Launch {
 	return {
 		root: "/home/u/design-vault",
 		issues: [42],

@@ -186,7 +186,7 @@ describe("walkAndCommit", () => {
 		expect(readRemoteHead()).not.toBe(localHead);
 	});
 
-	it("never pushes, on the half-way path", () => {
+	const secondNoteFailingAs = (verify: string) => {
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
 			version: "3.0.0",
@@ -199,8 +199,12 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v3.0.0.md",
-			note("v3.0.0", { contract: 3 }, "exit 1"),
+			note("v3.0.0", { contract: 3 }, verify),
 		);
+	};
+
+	it("never pushes, on the half-way path", () => {
+		secondNoteFailingAs("exit 1");
 
 		const before = readRemoteHead();
 		walkAndCommit({ root, pluginRoot });
@@ -234,20 +238,7 @@ describe("walkAndCommit", () => {
 	});
 
 	it("a failing note's Verify leaves none of its own writes committed, and notes before it stay committed", () => {
-		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
-			name: "workflow-core",
-			version: "3.0.0",
-		});
-		write(
-			pluginRoot,
-			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, "true"),
-		);
-		write(
-			pluginRoot,
-			"migrations/v3.0.0.md",
-			note("v3.0.0", { contract: 3 }, "exit 1"),
-		);
+		secondNoteFailingAs("exit 1");
 
 		const before = readLog(root).length;
 		const lines: string[] = [];
@@ -262,7 +253,7 @@ describe("walkAndCommit", () => {
 		expect(git(["status", "--porcelain"], root).trim()).toBe("");
 	});
 
-	it("a walk that throws after writing resets the tree, so the next exit is not deferred (#6297)", () => {
+	const throwingNote = (verify: string) => {
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
 			version: "2.0.0",
@@ -270,23 +261,39 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note(
-				"v2.0.0",
-				{ contract: 2 },
-				"printf '{' > .claude/workflow-core.json; touch stray.txt",
-			),
+			note("v2.0.0", { contract: 2 }, verify),
 		);
+	};
+
+	it("a walk that throws after writing resets the tree, so the next exit walks again rather than deferring — the throwing pair of 'a clean tree with notes to walk produces exactly one commit' (#6297)", () => {
+		throwingNote("printf '{' > .claude/workflow-core.json; touch stray.txt");
 
 		const before = readLog(root).length;
 		const lines: string[] = [];
 		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
 		expect(r.action).toBe("broken");
-		expect(lines.join("\n")).toMatch(/the walk threw — .*does not parse/);
+		expect(lines.join("\n")).toMatch(
+			/the walk threw — .*does not parse.*output was reset/,
+		);
 		expect(readLog(root)).toHaveLength(before);
 		expect(git(["status", "--porcelain"], root)).toBe("");
+		expect(walkAndCommit({ root, pluginRoot }).action).toBe("broken");
 	});
 
-	it("a half-way replay that throws resets the tree too (#6297)", () => {
+	it("a walk that throws and cannot reset says the tree is left for clearing by hand — the unresettable pair of 'a walk that throws after writing resets the tree' (#6297)", () => {
+		throwingNote(
+			"printf '{' > .claude/workflow-core.json; touch .git/index.lock",
+		);
+
+		const lines: string[] = [];
+		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
+		expect(r.action).toBe("broken");
+		expect(lines.join("\n")).toMatch(
+			/the walk threw — .*Resetting its output failed — .*index\.lock/s,
+		);
+	});
+
+	const replayFailingAs = (onReplay: string) => {
 		const failedOnce = path.join(path.dirname(root), "failed-once");
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
@@ -298,7 +305,7 @@ describe("walkAndCommit", () => {
 			note(
 				"v2.0.0",
 				{ contract: 2 },
-				`if [ -f '${failedOnce}' ]; then printf '{' > .claude/workflow-core.json; fi`,
+				`if [ -f '${failedOnce}' ]; then ${onReplay}; fi`,
 			),
 		);
 		write(
@@ -306,12 +313,56 @@ describe("walkAndCommit", () => {
 			"migrations/v3.0.0.md",
 			note("v3.0.0", { contract: 3 }, `touch '${failedOnce}'; exit 1`),
 		);
+	};
+
+	it("a half-way replay that throws resets the tree — the throwing pair of 'a failing note's Verify leaves none of its own writes committed' (#6297)", () => {
+		replayFailingAs("printf '{' > .claude/workflow-core.json");
 
 		const lines: string[] = [];
 		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
 		expect(r.action).toBe("broken");
-		expect(lines.join("\n")).toMatch(/the walk threw — .*does not parse/);
+		expect(lines.join("\n")).toMatch(
+			/the half-way replay through v2\.0\.0 threw — .*does not parse.*output was reset/,
+		);
 		expect(git(["status", "--porcelain"], root)).toBe("");
+	});
+
+	it("a half-way replay that fails its Verify resets the tree, so the next exit walks again rather than deferring — the failing pair of 'a half-way replay that throws resets the tree' (#6338)", () => {
+		replayFailingAs("touch stray.txt; exit 1");
+
+		const before = readLog(root).length;
+		const lines: string[] = [];
+		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
+		expect(r.action).toBe("broken");
+		expect(lines.join("\n")).toMatch(
+			/the half-way replay through v2\.0\.0 did not reproduce cleanly .*Its output was reset/s,
+		);
+		expect(readLog(root)).toHaveLength(before);
+		expect(git(["status", "--porcelain"], root)).toBe("");
+		expect(walkAndCommit({ root, pluginRoot }).action).toBe("up-to-date");
+		expect(readLog(root)).toHaveLength(before);
+	});
+
+	it("a half-way replay that fails and cannot reset says the tree is left for clearing by hand — the unresettable pair of 'a half-way replay that fails its Verify resets the tree' (#6338)", () => {
+		replayFailingAs("touch .git/index.lock; exit 1");
+
+		const lines: string[] = [];
+		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
+		expect(r.action).toBe("broken");
+		expect(lines.join("\n")).toMatch(
+			/did not reproduce cleanly .*Resetting its output failed — .*index\.lock.*cleared by hand/s,
+		);
+	});
+
+	it("a reset before the half-way replay that fails reports a broken walk rather than throwing — the unresettable pair of 'a failing note's Verify leaves none of its own writes committed' (#6338)", () => {
+		secondNoteFailingAs("touch .git/index.lock; exit 1");
+
+		const lines: string[] = [];
+		const r = walkAndCommit({ root, pluginRoot, out: (l) => lines.push(l) });
+		expect(r.action).toBe("broken");
+		expect(lines.join("\n")).toMatch(
+			/resetting the walk's output before the half-way replay through v2\.0\.0 failed — .*index\.lock.*cleared by hand/s,
+		);
 	});
 
 	it("walkedTo in the commit matches the last note the committed tree actually carries, on the half-way path", () => {

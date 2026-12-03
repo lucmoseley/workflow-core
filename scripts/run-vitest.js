@@ -48,7 +48,7 @@ const {
 } = require("./lib/test-log.js");
 const inflight = require("./lib/test-inflight.js");
 const timings = require("./lib/test-file-timings.js");
-const { reportForFile } = require("./lib/run-cost-report.js");
+const { reportForVitestTimings } = require("./lib/run-cost-report.js");
 const {
 	SEAT_ENV,
 	armSeatSignals,
@@ -120,7 +120,7 @@ const {
 /** @typedef {import("./lib/launch-route.js").LaunchRoute} LaunchRoute */
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
-const { declaredTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
+const { nameTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { yieldToWhole } = require("./lib/cpu-yield.js");
@@ -465,7 +465,7 @@ function vitestEnv({
 function readRunCostLines(root, file, err) {
 	if (!fs.existsSync(file)) return [];
 	try {
-		return reportForFile(root, file);
+		return reportForVitestTimings(root, file);
 	} finally {
 		timings.clear(file, err);
 	}
@@ -1583,8 +1583,7 @@ function ownProbeSet(route, options) {
 	const { root = TREE_ROOT, err = process.stderr } = options;
 	if (route.source !== "own") return null;
 	if (options.launch?.touchedBase === "head") return null;
-	const sessionId = /** @type {string} */ (route.sessionId);
-	const set = ownDefaultWork(root, sessionId, options);
+	const set = ownDefaultWork(root, route.sessionId, options);
 	if (set)
 		return { ...set, label: `this session's own work since ${set.base}` };
 	err.write(
@@ -1932,7 +1931,7 @@ function buildCommittedNote(route, opts) {
 	const base = readDefaultChangedBase(root, execFn);
 	const own = readOwnPathsAt(root, base, withSession(route, opts));
 	if (!own || own.kept.length === 0) return null;
-	return `UNPUSHED WORK NOT SELECTED — \`--changed\` reads only uncommitted files, so none of your ${own.kept.length} unpushed commit(s) since ${shortSha(base)} is tested here. \`${declaredTestCommand({ root })}\` tests them, narrowed to your own work (#2182).\n`;
+	return `UNPUSHED WORK NOT SELECTED — \`--changed\` reads only uncommitted files, so none of your ${own.kept.length} unpushed commit(s) since ${shortSha(base)} is tested here. ${nameTestCommand({ root })} tests them, narrowed to your own work (#2182).\n`;
 }
 
 /**
@@ -1946,7 +1945,7 @@ function buildNeighbourRangeNote(route, opts) {
 	const root = opts.root ?? TREE_ROOT;
 	const own = readOwnWorkAt(root, ref, withSession(route, opts));
 	if (!own) return null;
-	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run \`${declaredTestCommand({ root })}\` (#2182).\n`;
+	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run ${nameTestCommand({ root })} (#2182).\n`;
 }
 
 /** @param {string} emptySource */

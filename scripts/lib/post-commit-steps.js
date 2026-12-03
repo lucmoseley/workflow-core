@@ -211,6 +211,7 @@ function releaseClaimsRow(io, programs) {
 		"--name-only",
 		"-r",
 		"--root",
+		"--diff-merges=first-parent",
 		committed,
 	]);
 	if (!listed) return SILENT;

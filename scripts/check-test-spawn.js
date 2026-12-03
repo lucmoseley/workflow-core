@@ -5,7 +5,6 @@ const path = require("node:path");
 const { listTreeFiles, saySites } = require("./lib/heresy-scan.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { REASONS } = require("./lib/kept-spawn.js");
-const { programSource } = require("./lib/shell-words.js");
 const { scanJs } = require("./lib/strip-comments.js");
 const { isJsTestFile } = require("./lib/test-kind.mts");
 
@@ -16,7 +15,7 @@ const ROOTS = ["scripts", ".claude/skills"];
 const NODE = String.raw`(?:"node"|'node'|\`node\`|process\.execPath)`;
 const SPAWN = new RegExp(
 	[
-		String.raw`\b(?:spawnSync|spawn|execFileSync|execFile)\s*\(\s*${NODE}(\s*,)?`,
+		String.raw`\b(?:spawnSync|spawn|execFileSync|execFile)\s*\(\s*${NODE}`,
 		String.raw`\b(?:execSync|exec)\s*\(\s*["'\`]node\s`,
 		String.raw`\bfork\s*\(`,
 	].join("|"),
@@ -24,9 +23,9 @@ const SPAWN = new RegExp(
 );
 const HELPER = /\bkeptSpawn\(\s*["'`](\w*)["'`]\s*\)\s*\.\s*$/;
 
-const WHY = "spawns node on the program under test";
-const NOUN = "spawn(s) of node on the program under test";
-const FIX = `run it through \`runInProcess\` in the plugin's scripts/lib/run-in-process.js, \`runInProcessAsync\` for an async entry, as its header's contract states; or, where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as \`keptSpawn("<reason>").spawnSync(process.execPath, …)\` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of ${REASONS.join(", ")} (#5483).`;
+const WHY = "spawns node";
+const NOUN = "spawn(s) of node";
+const FIX = `run it through \`runInProcess\` in the plugin's scripts/lib/run-in-process.js, \`runInProcessAsync\` for an async entry, as its header's contract states; for inline \`-e\` code, import the module it loads and call it in the test; or, where §X3 keeps a spawn, call it through scripts/lib/kept-spawn.js as \`keptSpawn("<reason>").spawnSync(process.execPath, …)\` (or .spawn, .execFile, .execFileSync, which a fork or exec of node is rewritten as), the reason one of ${REASONS.join(", ")} (#5483).`;
 
 /**
  * @param {string} source
@@ -44,30 +43,7 @@ function parseSource(source) {
 			const nl = source.indexOf("\n", at);
 			return nl === -1 ? source.length : nl;
 		},
-		closeOf(/** @type {number} */ open) {
-			let depth = 0;
-			for (let i = open; i < source.length; i++) {
-				const ch = source[i] ?? "";
-				if (isMasked(i)) continue;
-				if ("([{".includes(ch)) depth++;
-				else if (")]}".includes(ch) && --depth === 0) return i + 1;
-			}
-			return source.length;
-		},
 	};
-}
-
-/**
- * @param {string} args
- * @param {boolean} isArgv
- */
-function nodeWords(args, isArgv) {
-	if (!isArgv)
-		return (args.match(/["'`]node\s+([^"'`]*)/)?.[1] ?? "").split(/\s+/);
-	const array = args.match(/\[([^\]]*)/)?.[1] ?? "";
-	return [...array.matchAll(/["'`]([^"'`]*)["'`]|[^,\s][^,]*/g)].map((w) =>
-		(w[1] ?? w[0]).trim(),
-	);
 }
 
 /**
@@ -86,13 +62,6 @@ function unstatedSpawns(source) {
 			kept &&
 			!src.isMasked(kept.index ?? 0) &&
 			REASONS.some((r) => r === kept[1])
-		)
-			continue;
-		const open = source.indexOf("(", at);
-		const close = src.closeOf(open);
-		if (
-			programSource("node", nodeWords(source.slice(open, close), Boolean(m[1])))
-				?.source === "inline"
 		)
 			continue;
 		const lineStart = src.lineStartOf(at);
@@ -137,7 +106,7 @@ const SPEC = {
 		}
 		saySites(ctx, NOUN, [`Fix: ${FIX}`]);
 		return {
-			okLine: `${files.length} test file(s), none spawning node on the program under test without a stated reason.`,
+			okLine: `${files.length} test file(s), none spawning node without a stated reason.`,
 			noun: NOUN,
 			count: ctx.findings.length,
 			data: { scanned: files.length },

@@ -1,4 +1,4 @@
-import type { AdmissionJson } from "./admission.js";
+import { type AdmissionJson, parseAdmissionVerdict } from "./admission.js";
 
 export const ADMISSION_VERDICT = {
 	ok: true,
@@ -63,3 +63,6 @@ export const ADMISSION_VERDICT = {
 	| "load"
 	| "cpu"
 > & { memory: object };
+
+export const buildAdmission = (over: Partial<AdmissionJson> = {}) =>
+	parseAdmissionVerdict(JSON.stringify({ ...ADMISSION_VERDICT, ...over }));

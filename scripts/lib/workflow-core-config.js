@@ -4,6 +4,7 @@ const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
+const { isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
 const writeFd = (fd, text) => require("./write-fd.js").writeFd(fd, text);
@@ -283,17 +284,13 @@ function isFounderNotice(v) {
 const isString = (v) => typeof v === "string";
 
 /** @param {unknown} v @returns {v is string[]} */
-const isStringArray = (v) =>
-	Array.isArray(v) && v.every((x) => typeof x === "string");
-
-/** @param {unknown} v @returns {v is string[]} */
 const isCommandList = (v) =>
 	Array.isArray(v) &&
 	v.length > 0 &&
 	v.every((x) => typeof x === "string" && x.trim() !== "" && !x.includes("\n"));
 
 /** @param {unknown} v @returns {v is string[]} */
-const isTokenList = (v) => isStringArray(v) && v.every((x) => /^\S+$/.test(x));
+const isTokenList = (v) => isStrings(v) && v.every((x) => /^\S+$/.test(x));
 
 /** @param {unknown} v @returns {v is CiTool[]} */
 const isCiToolList = (v) =>
@@ -639,7 +636,7 @@ function readAlwaysLoaded(cfg, env) {
 	const injectedPool = env.WFC_ALWAYS_LOADED;
 	const alwaysLoaded =
 		injectedPool === undefined
-			? readKey(cfg, "alwaysLoaded", isStringArray, "an array of strings")
+			? readKey(cfg, "alwaysLoaded", isStrings, "an array of strings")
 			: injectedPool.split(",").filter(Boolean);
 	if (alwaysLoaded?.some((p) => !isRepoPath(p))) {
 		warnReadAsDefault(cfg, "alwaysLoaded", "an array of repo-relative paths");
@@ -684,10 +681,7 @@ const isNonEmptyString = (v) => typeof v === "string" && v !== "";
 
 /** @param {unknown} v @returns {v is StatusCheck} */
 const isStatusCheck = (v) =>
-	isStringArray(v) &&
-	v.length >= 2 &&
-	isNonEmptyString(v[0]) &&
-	isRepoPath(v[1]);
+	isStrings(v) && v.length >= 2 && isNonEmptyString(v[0]) && isRepoPath(v[1]);
 
 /**
  * @param {RawConfig} cfg
@@ -799,7 +793,7 @@ function readSensitivePath(cfg, entry, at, names) {
 		focus: checkField("focus", isNonEmptyString, nonEmpty)
 			? /** @type {string} */ (focus)
 			: DEFAULT_FOCUS,
-		examples: checkField("examples", isStringArray, "an array of strings")
+		examples: checkField("examples", isStrings, "an array of strings")
 			? /** @type {string[]} */ (examples)
 			: [],
 		live: checkField("live", isBoolean, "a boolean") && live === true,
@@ -830,7 +824,7 @@ function keptGlobs(cfg, at, globs) {
  * @returns {string[]|undefined}
  */
 function readCorpus(cfg) {
-	const corpus = readKey(cfg, "corpus", isStringArray, "an array of strings");
+	const corpus = readKey(cfg, "corpus", isStrings, "an array of strings");
 	if (corpus?.some((t) => !TRACKER_SHAPE.test(t))) {
 		warnReadAsDefault(cfg, "corpus", "an array of owner/name trackers");
 		return;
@@ -881,7 +875,7 @@ function readConfig({
 	const str = (/** @type {string} */ key) =>
 		readKey(cfg, key, isString, "a string");
 	const stringArray = (/** @type {string} */ key) =>
-		readKey(cfg, key, isStringArray, "an array of strings");
+		readKey(cfg, key, isStrings, "an array of strings");
 
 	const commands = readCommands(cfg);
 	const testCanary = readTestCanary(cfg);
@@ -1358,25 +1352,12 @@ function coreHost(root) {
 
 /**
  * @param {string} name
- * @param {ConfigOpts} [opts]
+ * @param {ConfigOpts & {quiet?: boolean}} [opts]
  * @returns {string|null}
  */
 function readCommandFor(name, opts) {
 	if (!isCommand(name)) throw new Error(`no command "${name}"`);
 	return readConfig(opts).commands[name];
-}
-
-/**
- * @param {Command} name
- * @param {Parameters<typeof readConfig>[0]} opts
- * @returns {string|null}
- */
-function readDeclaredCommand(name, opts) {
-	try {
-		return readCommandFor(name, opts);
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -1543,7 +1524,6 @@ module.exports = {
 	firstModuleOff,
 	MANUAL_HALF,
 	readCommandFor,
-	readDeclaredCommand,
 	guardDisabled,
 	ladderPath,
 	declaresLadder,

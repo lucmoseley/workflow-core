@@ -439,7 +439,13 @@ describe("rotation — bounding a log nothing else trims (mantahostels#181)", ()
 
 		expect(envelope.outcome).toBe("WARN");
 		expect(envelope.findings).toContainEqual(
-			expect.objectContaining({ severity: "WARN", tag: "LOG-ROTATION" }),
+			expect.objectContaining({
+				severity: "WARN",
+				tag: "LOG-ROTATION",
+				message: expect.stringContaining(
+					"it is read whole at every session start",
+				),
+			}),
 		);
 		expect(r.status).toBe(0);
 		expect(fs.existsSync(logPath())).toBe(true);

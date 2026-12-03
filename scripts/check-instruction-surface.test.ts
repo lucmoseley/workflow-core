@@ -1829,6 +1829,22 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).not.toMatch(/guard-one\.sh/);
 		});
 
+		it("names a measured guard a merge brought in from its second parent (#6345)", () => {
+			writeBaseline();
+			commit("anchor");
+			git("checkout", "-qb", "side");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
+			commit("reword");
+			git("checkout", "-q", "-");
+			write("docs/note.md", "unrelated\n");
+			commit("unrelated");
+			git("merge", "--no-ff", "-q", "-m", "merge side", "side");
+			const r = run("--touched-by", "HEAD");
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+			expect(r.out).toContain("--rebaseline --only scripts/guard-two.sh");
+		});
+
 		it("owes every change since the anchor where the row was stale before the commit", () => {
 			writeBaseline();
 			commit("anchor");

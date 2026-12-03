@@ -1,8 +1,10 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
-const { escapeRe } = require("./regex-group.mts");
+const { caught, ignoreFailure } = require("./caught.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+
+const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
 
 /**
  * @typedef {object} AtomicWriteOptions
@@ -28,7 +30,7 @@ function asidePath(file, pid, tag) {
  */
 function asidePid(base, name) {
 	const escaped = escapeRe(base);
-	const m = name.match(new RegExp(`^${escaped}\\.(\\d+)\\.[0-9a-f]{8}\\.tmp$`));
+	const m = name.match(new RegExp(`^${escaped}${ASIDE_TAIL.source}`));
 	return m ? Number(m[1]) : null;
 }
 
@@ -103,10 +105,44 @@ function createFileExclusive(file, data) {
 	}
 }
 
+/**
+ * @typedef {{kind: "unreadable", dir: string} | {kind: "swept", stuck: string[]}} AsideSweep
+ */
+
+/**
+ * @param {string} dir
+ * @param {(pid: number) => boolean} pidAlive
+ * @returns {AsideSweep}
+ */
+function sweepDeadAsides(dir, pidAlive) {
+	let names;
+	try {
+		names = fs.readdirSync(dir);
+	} catch (error) {
+		return caught(error).code === "ENOENT"
+			? { kind: "swept", stuck: [] }
+			: { kind: "unreadable", dir };
+	}
+	/** @type {string[]} */
+	const stuck = [];
+	for (const name of names) {
+		const m = ASIDE_TAIL.exec(name);
+		if (!m || pidAlive(Number(requiredGroup(m, 1, ASIDE_TAIL)))) continue;
+		const file = path.join(dir, name);
+		try {
+			if (fs.lstatSync(file).isFile()) fs.rmSync(file);
+		} catch (error) {
+			if (caught(error).code !== "ENOENT") stuck.push(file);
+		}
+	}
+	return { kind: "swept", stuck };
+}
+
 module.exports = {
 	asidePath,
 	asidePid,
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 	writeStreamAtomic,
 };

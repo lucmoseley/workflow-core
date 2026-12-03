@@ -116,7 +116,52 @@ describe("lib/alarm-notice.js", () => {
 		});
 		expect(code).toBe(2);
 		expect(said.join("\n")).toContain(
-			"::error title=Notice broken::no run list for landing-quiet.yml",
+			"::error title=Notice broken::landing-quiet.yml's runs: not a list",
+		);
+	});
+
+	it("fails as broken, posting nothing, where a run row carries no head_branch (#6399)", async () => {
+		const posted: unknown[] = [];
+		const said: string[] = [];
+		const code = await runNotice({
+			...deps,
+			get: async () => ({
+				workflow_runs: [
+					{ id: 1, conclusion: "failure", updated_at: at(1), html_url: "u" },
+				],
+			}),
+			post: async (_p, b) => posted.push(b),
+			say: (l) => said.push(l),
+		});
+		expect(code).toBe(2);
+		expect(posted).toEqual([]);
+		expect(said.join("\n")).toContain(
+			"landing-quiet.yml's runs: row 0: field head_branch is not a string or null",
+		);
+	});
+
+	it("fails as broken, posting nothing, where a run row lacks a field the notice reads", async () => {
+		const posted: unknown[] = [];
+		const said: string[] = [];
+		const code = await runNotice({
+			...deps,
+			get: async () => ({
+				workflow_runs: [
+					{
+						id: 1,
+						head_branch: "main",
+						conclusion: "failure",
+						updated_at: at(1),
+					},
+				],
+			}),
+			post: async (_p, b) => posted.push(b),
+			say: (l) => said.push(l),
+		});
+		expect(code).toBe(2);
+		expect(posted).toEqual([]);
+		expect(said.join("\n")).toContain(
+			"landing-quiet.yml's runs: row 0: field html_url is not a string",
 		);
 	});
 
@@ -136,6 +181,7 @@ describe("lib/alarm-notice.js", () => {
 							workflow_runs: [
 								{
 									id: 1,
+									head_branch: "main",
 									conclusion: "failure",
 									updated_at: at(1),
 									html_url: "u",
