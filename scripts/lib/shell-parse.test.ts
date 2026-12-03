@@ -420,8 +420,23 @@ describe("walkCommands", () => {
 		["rm -rf $(x)", ["x", "rm -rf $(x)"]],
 		["cd $(x); y", ["x", "cd $(x)", "y"]],
 		["echo `a``b` c", ["a", "b", "echo `a``b` c"]],
+		[
+			'echo "$(echo $(x) y)" z',
+			["x", "echo $(x) y", 'echo "$(echo $(x) y)" z'],
+		],
+		[
+			'echo "$(a "$(echo $(x) y)")"',
+			[
+				"x",
+				"echo $(x) y",
+				'a "$(echo $(x) y)"',
+				'echo "$(a "$(echo $(x) y)")"',
+			],
+		],
+		["cat <<EOF\n$(echo $(x) y) z\nEOF", ["x", "echo $(x) y", "cat"]],
+		['echo "`echo $(x) y`" z', ["x", "echo $(x) y", 'echo "`echo $(x) y`" z']],
 	])(
-		"walks the words past an unquoted substitution as its command's own: %s (#6381)",
+		"walks the words past an unquoted substitution as its command's own: %s (#6381, #6487)",
 		(command, runs) => {
 			expect(walkWritten(command)).toEqual(runs);
 		},
