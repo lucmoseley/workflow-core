@@ -11,6 +11,7 @@ import { buildHeldStopText } from "./refill-limits.js";
 import {
 	buildNormalConfig,
 	buildRecord,
+	buildRow,
 	type Launch,
 	MIN,
 	NOW,
@@ -106,33 +107,16 @@ const sized = {
 	fits: 9,
 };
 
-const buildRow = (number: number): MergedRow => ({
-	root: WFC,
-	number,
-	bug: false,
-	depth: 0,
-	closes: 0,
-	agePoints: 0,
-	urgent: false,
-	goal: false,
-	stallDays: 0,
-	asksQuestions: false,
-	reach: 0,
-	collision: "comment-only",
-	takes: ["implement"],
-	labels: ["takes:implement"],
-});
-
 class Killed extends Error {}
 
 function fakeIo(
 	initial: LoopState,
 	over: Partial<TickIo> = {},
 	{
-		frontier = [buildRow(1)],
+		frontier = [buildRow(WFC, 1)],
 		block = {},
 	}: {
-		frontier?: ReturnType<typeof buildRow>[];
+		frontier?: MergedRow[];
 		block?: Partial<BlockIo>;
 	} = {},
 ) {
@@ -740,7 +724,7 @@ describe("the unproven cap through the tick (#4223)", () => {
 				}),
 				...over,
 			},
-			{ frontier: [{ ...buildRow(1), root: HELD_LAUNCH.root }] },
+			{ frontier: [{ ...buildRow(WFC, 1), root: HELD_LAUNCH.root }] },
 		);
 		const { decision } = await tickOf(io);
 		return {
@@ -967,7 +951,10 @@ describe("the room a stopping tick reads (#4071)", () => {
 
 describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4147)", () => {
 	const Seat2 = "/home/u/.claude4";
-	const parkedRow = { ...buildRow(5), labels: ["takes:implement", "parked"] };
+	const parkedRow = {
+		...buildRow(WFC, 5),
+		labels: ["takes:implement", "parked"],
+	};
 	const buildParker = (keyVar?: string) => ({
 		issues: [5],
 		sessionId: "s-job5",
@@ -1518,9 +1505,9 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 			},
 			{
 				frontier: [
-					{ ...buildRow(1), root: outside },
-					{ ...buildRow(2), root: outside },
-					buildRow(3),
+					{ ...buildRow(WFC, 1), root: outside },
+					{ ...buildRow(WFC, 2), root: outside },
+					buildRow(WFC, 3),
 				],
 			},
 		);
@@ -1549,9 +1536,9 @@ describe("a workspace its seat does not trust, through the tick (#5921)", () => 
 			},
 			{
 				frontier: [
-					{ ...buildRow(11), root: outside },
-					{ ...buildRow(12), root: outside },
-					buildRow(3),
+					{ ...buildRow(WFC, 11), root: outside },
+					{ ...buildRow(WFC, 12), root: outside },
+					buildRow(WFC, 3),
 				],
 			},
 		);
