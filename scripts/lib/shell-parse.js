@@ -779,11 +779,11 @@ function scanSubstitution(span, i) {
 }
 
 /**
- * @param {string} raw @param {string} term @param {boolean} inBackticks
+ * @param {string} raw @param {Heredoc} heredoc
  * @returns {string | null}
  */
-function heredocLineEnd(raw, term, inBackticks) {
-	const tick = inBackticks ? backtickEnd(raw, 0) : -1;
+function heredocLineEnd(raw, { term, openedInBackticks }) {
+	const tick = openedInBackticks ? backtickEnd(raw, 0) : -1;
 	if (tick >= 0) return raw.slice(tick - 1);
 	return raw === term || raw === `${term};` ? "" : null;
 }
@@ -794,16 +794,16 @@ function parseCommandLines(subject, lx) {
 	const heredocLines = new Map();
 	/** @type {string[]} */
 	const commandLines = [];
-	let term = "";
-	let inBackticks = false;
+	/** @type {Heredoc | null} */
+	let heredoc = null;
 	let held = "";
 	subject.split("\n").forEach((whole, idx) => {
 		let raw = whole;
-		if (term) {
-			const rest = heredocLineEnd(raw, term, inBackticks);
+		if (heredoc) {
+			const rest = heredocLineEnd(raw, heredoc);
 			heredocLines.set(idx, raw.length - (rest?.length ?? 0));
 			if (rest === null) return;
-			term = "";
+			heredoc = null;
 			if (!rest) return;
 			raw = rest;
 		}
@@ -814,7 +814,7 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		lx.lex("\n");
-		({ term, inBackticks } = openHeredoc(lx, line));
+		heredoc = openHeredoc(lx, line);
 		commandLines.push(line);
 	});
 	if (held) commandLines.push(held);
@@ -834,25 +834,37 @@ function isLineContinued(lx, line) {
 /** @param {string} line */
 const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
 
+/** @typedef {{ term: string, openedInBackticks: boolean }} Heredoc */
+
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string} line
- * @returns {{ term: string, inBackticks: boolean }}
+ * @returns {Heredoc | null}
  */
 function openHeredoc(lx, line) {
-	const term = parseHeredocTerm(lx.out, line);
-	if (!term) return { term, inBackticks: false };
-	const ticks = ticksAfterOpener(lx.out);
-	const inBackticks = lx.inBackticks !== (ticks % 2 === 1);
-	if (inBackticks && ticks > 0) return { term: "", inBackticks };
-	lx.reset(lx.inBackticks);
-	return { term, inBackticks };
+	let mask = lx.out;
+	let text = line;
+	while (true) {
+		const term = parseHeredocTerm(mask, text);
+		if (!term) return null;
+		const at = mask.indexOf("<<");
+		const ticks = backticksFrom(mask, at);
+		const openedInBackticks = lx.inBackticks !== (ticks % 2 === 1);
+		if (!openedInBackticks || ticks === 0) {
+			lx.reset(lx.inBackticks);
+			return { term, openedInBackticks };
+		}
+		mask = mask.slice(backtickEnd(mask, at));
+		text = text.slice(Math.max(0, backtickEnd(text, text.indexOf("<<"))));
+	}
 }
 
-/** @param {string} mask */
-const ticksAfterOpener = (mask) =>
-	(mask.slice(mask.indexOf("<<")).match(/\\[\s\S]|`/g) ?? []).filter(
-		(m) => m === "`",
-	).length;
+/** @param {string} text @param {number} from */
+function backticksFrom(text, from) {
+	let count = 0;
+	for (let j = backtickEnd(text, from); j >= 0; j = backtickEnd(text, j))
+		count++;
+	return count;
+}
 
 /** @param {string} mask @param {string} line */
 function parseHeredocTerm(mask, line) {

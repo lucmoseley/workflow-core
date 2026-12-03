@@ -863,6 +863,28 @@ describe("walkCommands", () => {
 		).toEqual(["cat", "git push"]);
 	});
 
+	it.each([
+		[
+			"a substitution after its opener",
+			"cat <<EOF `date`\ngit tag v1\nEOF\ngit push",
+		],
+		[
+			"a closed backtick heredoc before it",
+			"x=`cat <<A`; cat <<B\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a closed backtick heredoc before a backtick one",
+			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
+		],
+	])(
+		"keeps a heredoc body as data with %s on its opener line (#6457)",
+		(_name, command) => {
+			const walked = walkMap(command, (c) => c.words.join(" "));
+			expect(walked).not.toContain("git tag v1");
+			expect(walked).toContain("git push");
+		},
+	);
+
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
 		const placed = placeSegments(parseCommand(command)).map(
