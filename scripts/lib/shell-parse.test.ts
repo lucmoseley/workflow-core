@@ -2758,6 +2758,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["", "/start"]);
 	});
 
+	it("walks a -c string's moves past a '\\'' quote in it (#6506)", () => {
+		const runs = walkMap(
+			"flock /l -c 'function f { function cd { :; }; }; cd /a; : '\\''x'\\''; f\ncd /tmp; gh x'",
+			(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			{ isDir },
+		).at(-1);
+		expect(runs).toContain("f=/a");
+		expect(runs?.at(-1)).toBe("gh=");
+	});
+
+	it.each([
+		"flock /l -c 'cd /a; '$'x\ngh x'",
+		`flock /l -c $'cd /a; '"x\ngh x"`,
+	])(
+		"walks a -c string's moves past a $'…' piece in it, %s (#6506)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
+		},
+	);
+
 	it("keeps the command's doubted directories, and a -c string's own doubts", () => {
 		expect(runDirs("cd /missing; env -C a gh x")).toEqual([
 			["/missing/a", "/start/a"],
@@ -3660,6 +3680,24 @@ describe("logical lines (mantahostels#182)", () => {
 				'git commit -m "It\'s a subject\n\ngit checkout -b x is denied." -- a.md',
 			),
 		).toEqual([]);
+	});
+
+	it.each([
+		["-m", "git commit -m 'It'\\''s"],
+		["--message=", "git commit --message='It'\\''s"],
+	])(
+		"reads a command after a '\\'' quote in a %s argument as prose (#6506)",
+		(_label, opener) => {
+			expect(
+				checkouts(`${opener}\n\ngit checkout -b x is denied.' -- a.md`),
+			).toEqual([]);
+		},
+	);
+
+	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
+		expect(
+			lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
+		).toHaveLength(2);
 	});
 
 	it("finds the message flag when the commit is not the first command", () => {

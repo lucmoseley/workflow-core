@@ -1,6 +1,7 @@
 const {
 	QUOTED,
 	SENTINEL_BYTE,
+	SPAN_WORD,
 	hasExpansion,
 	isBareSpan,
 	expansionOpenLength,
@@ -1467,10 +1468,28 @@ const isEveryGuardedWalked = (joined, lines, spans) =>
 		});
 	});
 
+/** @param {string} prefix */
+function trimClosedPieces(prefix) {
+	let end = prefix.length;
+	let quoteNext = true;
+	while (end > 0) {
+		const span = prefix.lastIndexOf(QUOTED, end - 1);
+		const isSigil = quoteNext && prefix.charAt(end - 1) === "$";
+		quoteNext = span >= 0 && SPAN_WORD.test(prefix.slice(span, end));
+		if (quoteNext) end = span;
+		else if (isSigil) end -= 1;
+		else if (prefix.charAt(end - 2) === "\\") end -= 2;
+		else break;
+	}
+	return prefix.slice(0, end);
+}
+
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	const { words, wi, ran } = commandWords(
+		flatten(trimClosedPieces(lx.prefix)).at(-1) ?? "",
+	);
 	if (!ran) return false;
 	const word = (words.at(-1) ?? "").replace(/[=]$/, "");
 	if (word === "-m" || word === "--message") return true;
@@ -1486,8 +1505,9 @@ const isJoinHeld = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
-	if (!/[ \t]$/.test(lx.prefix)) return false;
-	const { words, wi, ran } = commandWords(flatten(lx.prefix).at(-1) ?? "");
+	const before = trimClosedPieces(lx.prefix);
+	if (!/[ \t]$/.test(before)) return false;
+	const { words, wi, ran } = commandWords(flatten(before).at(-1) ?? "");
 	return ran && isScriptNext(words.slice(wi), spans);
 }
 
