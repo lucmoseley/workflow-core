@@ -11,11 +11,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const {
-	parseCommand,
-	substitutionSteps,
-	walkCommands,
-} = require("./shell-parse.js");
+const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	literal,
 	oneField,
@@ -175,19 +171,6 @@ function judge(run, cmd, parsed) {
 
 const EMPTYABLE_EXPANSION = "{_}";
 
-/** @type {WeakMap<Parsed, ReturnType<typeof substitutionSteps>>} */
-const STEPS = new WeakMap();
-
-/** @param {Parsed} parsed */
-function stepsOf(parsed) {
-	let steps = STEPS.get(parsed);
-	if (steps === undefined) {
-		steps = substitutionSteps(parsed);
-		STEPS.set(parsed, steps);
-	}
-	return steps;
-}
-
 /**
  * #5980
  * @param {Run} run
@@ -195,9 +178,9 @@ function stepsOf(parsed) {
  * @param {Parsed} parsed
  */
 function judgeGluedAt(run, cmd, parsed) {
-	const steps = stepsOf(parsed).get(cmd.segIdx);
-	if (steps === undefined) return;
-	const glued = [cmd.segIdx, ...steps.map((s) => s.next)]
+	const members = parsed.chains.get(cmd.segIdx)?.members ?? [];
+	if (members.length < 2) return;
+	const glued = members
 		.map((m) => parsed.segments[m])
 		.join(EMPTYABLE_EXPANSION);
 	judgeText(run, cmd, [glued]);

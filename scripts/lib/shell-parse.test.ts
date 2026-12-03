@@ -391,6 +391,40 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["echo $(git push) rm", ["echo $(git push) rm", "git push"]],
+		["x=$(a) y", ["y", "a"]],
+		["for f in a $(git push) rm; do x; done", ["git push", "x"]],
+		["case $(git push) in a) x;; esac", ["git push", "x"]],
+		["git $(x) push", ["git $(x) push", "x"]],
+		["echo `a` b", ["echo `a` b", "a"]],
+		["echo $(a)b $(c) d", ["echo $(a)b $(c) d", "a", "c"]],
+		["rm -rf $(x)", ["rm -rf $(x)", "x"]],
+		["cd $(x); y", ["cd $(x)", "x", "y"]],
+	])(
+		"walks the words past an unquoted substitution as its command's own: %s (#6381)",
+		(command, runs) => {
+			const parsed = parseCommand(command);
+			const out: string[] = [];
+			walkCommands(
+				parsed,
+				(c) => out.push(asWritten(c.words.join(" "), parsed.spans)),
+				buildPorts({}),
+			);
+			expect(out).toEqual(runs);
+		},
+	);
+
+	it("keeps an assignment a substitution splits off its command (#6381)", () => {
+		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([1, 0]);
+	});
+
+	it("reads a split command's list join past its substitution (#6381)", () => {
+		expect(
+			walkMap("cd /tmp $(true) | cat; x", (c) => c.cwd, { cwd: "/w" }),
+		).toEqual(["/w", "/w", "/w", "/w"]);
+	});
+
 	it("names each command's enclosing for loops, outermost first (#6360)", () => {
 		expect(
 			walkMap("for o in a b; do for r in c; do x; done; y; done; z", (c) => [
@@ -1027,7 +1061,7 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 
 	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
 		expect(parseCommand("((a); (b))").spans).toEqual([]);
-		expect(parseCommand("x $((a); b)").spans).toEqual([]);
+		expect(parseCommand("x $((a); b)").spans).toEqual(["$((a); b)"]);
 	});
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
@@ -1475,7 +1509,9 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(redirs("cd sub && echo > x")).toContain("1 truncate x /start/sub/x");
 		expect(redirs('D=/d; echo > "$D/x"')).toContain("1 truncate $D/x /d/x");
-		expect(redirs("echo > $(mktemp)", true)).toContain("1 truncate $ <none>");
+		expect(redirs("echo > $(mktemp)", true)).toContain(
+			"1 truncate $(mktemp) <none>",
+		);
 		expect(redirs("echo > $UNSET_FOR_TEST/x")).toContain(
 			"1 truncate $UNSET_FOR_TEST/x <none>",
 		);
@@ -3747,7 +3783,11 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
 		const first = { from: 0, to: 300_001, backtick: true, textAt: long };
 		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
-		const joined = joinPlaces([first, second], [0, 1]);
+		const joined = joinPlaces(
+			[first, second],
+			{ members: [0, 1], openEnd: false },
+			"",
+		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
 		expect(joined?.textAt.slice(-3)).toEqual([300_001, 300_002, 9]);
 	});
