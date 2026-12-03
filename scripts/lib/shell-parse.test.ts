@@ -70,6 +70,17 @@ const walkMap = <T>(
 	return out;
 };
 
+const walkWritten = (command: string): string[] => {
+	const parsed = parseCommand(command);
+	const out: string[] = [];
+	walkCommands(
+		parsed,
+		(cmd) => out.push(asWritten(cmd.words.join(" "), parsed.spans)),
+		buildPorts(),
+	);
+	return out;
+};
+
 const walkedRuns = (command: string) =>
 	walkMap(command, (c) => c.words.join(" "));
 
@@ -399,6 +410,42 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["echo $(git push) rm", ["git push", "echo $(git push) rm"]],
+		["x=$(a) y", ["a", "y"]],
+		["for f in a $(git push) rm; do x; done", ["git push", "x"]],
+		["case $(git push) in a) x;; esac", ["git push", "x"]],
+		["git $(x) push", ["x", "git $(x) push"]],
+		["echo `a` b", ["a", "echo `a` b"]],
+		["echo $(a)b $(c) d", ["a", "c", "echo $(a)b $(c) d"]],
+		["rm -rf $(x)", ["x", "rm -rf $(x)"]],
+		["cd $(x); y", ["x", "cd $(x)", "y"]],
+		["echo `a``b` c", ["a", "b", "echo `a``b` c"]],
+	])(
+		"walks the words past an unquoted substitution as its command's own: %s (#6381)",
+		(command, runs) => {
+			expect(walkWritten(command)).toEqual(runs);
+		},
+	);
+
+	it("keeps an assignment a substitution splits off its command (#6381)", () => {
+		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
+	});
+
+	it("walks a split command after its substitution's commands, as the shell runs them (#6381)", () => {
+		expect(
+			walkMap("x=$(git push) cd /o; z", (c) => `${c.words[0]}@${c.cwd}`, {
+				cwd: "/w",
+			}),
+		).toEqual(["git@/w", "cd@/w", "z@/o"]);
+	});
+
+	it("reads a split command's list join past its substitution (#6381)", () => {
+		expect(
+			walkMap("cd /tmp $(true) | cat; x", (c) => c.cwd, { cwd: "/w" }),
+		).toEqual(["/w", "/w", "/w", "/w"]);
+	});
+
+	it.each([
 		["case a in a) x ;; b) git push ;; esac", ["x", "git push"]],
 		["case a in (a) git push;; esac", ["git push"]],
 		["case $(a) in\n a) x;;\nesac", ["a", "x"]],
@@ -435,7 +482,10 @@ describe("walkCommands", () => {
 		],
 		["f() { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
 		["f() { case a in (a) git push;; esac; }", ["git push"]],
-		["echo $( (x) ) case a in; git push", ["echo $", "x", "git push"]],
+		[
+			"echo $( (x) ) case a in; git push",
+			["x", "echo $( (x) ) case a in", "git push"],
+		],
 		["cat <( (x) ) case a in\ngit push", ["cat", "x", "git push"]],
 		["x@() case a in; git push", ["x@", "git push"]],
 		["echo $( x@() case a in; git push)", ["echo $", "x@", "git push"]],
@@ -467,7 +517,15 @@ describe("walkCommands", () => {
 		["x\\\\@() case a in; git push", ["x\\\\@", "git push"]],
 		["echo esac", ["echo esac"]],
 	])("walks no case pattern as a command: %s (#6378)", (command, runs) => {
-		expect(walkedRuns(command)).toEqual(runs);
+		expect(walkWritten(command)).toEqual(runs);
+	});
+
+	it("walks a command a case pattern's `)` may end a substitution before (#6381)", () => {
+		expect(
+			walkWritten(
+				"case $( f@() { case a in a) git push;; esac; }; x ) in a) y;; esac",
+			),
+		).toContain("git push");
 	});
 
 	it.each([
@@ -604,6 +662,32 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["for i in a $(echo b) c; do git push $i; done", "$(echo b)"],
+		["for i in a `echo b` c; do git push $i; done", "`echo b`"],
+	])(
+		"reads a loop's whole word list past a substitution in its header: %s (#6381)",
+		(command, held) => {
+			const parsed = parseCommand(command);
+			const loops: { name: string; list: string[] }[][] = [];
+			walkCommands(
+				parsed,
+				(c) => {
+					if (c.words[0] === "git") loops.push(c.loops());
+				},
+				buildPorts(),
+			);
+			expect(
+				loops.map((around) =>
+					around.map(({ name, list }) => ({
+						name,
+						list: list.map((w) => asWritten(w, parsed.spans)),
+					})),
+				),
+			).toEqual([[{ name: "i", list: ["a", held, "c"] }]]);
+		},
+	);
+
+	it.each([
 		"for i in a b; do :; done\n{ git push; }",
 		"for x do\n{ :; }\ndone; { git push; }",
 	])(
@@ -670,40 +754,51 @@ describe("walkCommands", () => {
 
 	it("reads `((…))` right after an opening backtick as arithmetic (#6351)", () => {
 		expect(words("echo `((1))`")).toEqual(words("echo ` ((1))`"));
-		expect(words("echo `a`((1))")).toEqual([["echo", "$"], ["a"], ["1"]]);
+		expect(walkWritten("echo `a`((1))")).toEqual(["a", "echo `a`", "1"]);
 	});
 
 	it.each([
-		["echo A `#x` B; rm f", ["echo A $", "B", "rm f"]],
-		["echo `echo a #x` B; rm f", ["echo $", "echo a", "B", "rm f"]],
-		["echo `#x\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
-		["echo `echo a``#x`; rm f", ["echo $", "echo a", "$", "rm f"]],
-		["echo `echo a`#x; rm f", ["echo $", "echo a", "#x", "rm f"]],
+		["echo A `#x` B; rm f", ["echo A `#x` B", "rm f"]],
+		["echo `echo a #x` B; rm f", ["echo a", "echo `echo a #x` B", "rm f"]],
+		["echo `#x\nrm b`; rm f", ["rm b", "echo `#x\nrm b`", "rm f"]],
+		["echo `echo a``#x`; rm f", ["echo a", "echo `echo a``#x`", "rm f"]],
+		["echo `echo a`#x; rm f", ["echo a", "echo `echo a`#x", "rm f"]],
 		["echo \\`#x; rm f", ["echo \\`#x", "rm f"]],
 		["echo #`x`; rm f", ["echo"]],
 		[
 			"echo `echo \\`#x\\`; rm g`; rm f",
-			["echo $", "echo \\`#x\\`", "rm g", "rm f"],
+			["echo \\`#x\\`", "rm g", "echo `echo \\`#x\\`; rm g`", "rm f"],
 		],
-		["echo `echo \\`#x\\` b`; rm f", ["echo $", "echo \\`#x\\` b", "rm f"]],
+		[
+			"echo `echo \\`#x\\` b`; rm f",
+			["echo \\`#x\\` b", "echo `echo \\`#x\\` b`", "rm f"],
+		],
 		[
 			"echo `echo \\`echo c #x\\`; rm g`; rm f",
-			["echo $", "echo \\`echo c \\`", "rm g", "rm f"],
+			[
+				"echo \\`echo c \\`",
+				"rm g",
+				"echo `echo \\`echo c #x\\`; rm g`",
+				"rm f",
+			],
 		],
 	])(
 		"reads a `#` in backticks as bash does, a comment only to the closing backtick: %s (#6351)",
 		(command, commands) => {
-			expect(walkedRuns(command)).toEqual(commands);
+			expect(walkWritten(command)).toEqual(commands);
 		},
 	);
 
 	it.each([
-		["echo `echo a #x \\` b`; rm f", ["echo $", "echo a \\` b", "rm f"]],
-		["echo `#x \\\nrm b`; rm f", ["echo $", "rm b", "rm f"]],
+		[
+			"echo `echo a #x \\` b`; rm f",
+			["echo a \\` b", "echo `echo a #x \\` b`", "rm f"],
+		],
+		["echo `#x \\\nrm b`; rm f", ["rm b", "echo `#x \\\nrm b`", "rm f"]],
 	])(
 		"ends a backticked comment at an escaped backtick or newline, over-reading where bash reads on: %s (#6351)",
 		(command, commands) => {
-			expect(walkedRuns(command)).toEqual(commands);
+			expect(walkWritten(command)).toEqual(commands);
 		},
 	);
 
@@ -757,7 +852,7 @@ describe("walkCommands", () => {
 
 	it.each([
 		["coproc N <(ls)", ["N", "ls"]],
-		["coproc N $(ls)", ["N", "ls"]],
+		["coproc N $(ls)", ["ls", "N"]],
 		['coproc N "x"', ["N"]],
 		["coproc N; (ls)", ["N", "ls"]],
 	])(
@@ -2146,7 +2241,9 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 
 	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
 		expect(parseCommand("((a); (b))").spans).toEqual([]);
-		expect(parseCommand("x $((a); b)").spans).toEqual([]);
+		const split = parseCommand("x $((a); b)");
+		expect(split.spans).toEqual(["$((a); b)"]);
+		expect(split.chains.get(0)?.segment).toBe(`x ${sent}`);
 	});
 
 	it("reads arithmetic that closes on a later line as one word (#6304)", () => {
@@ -2172,7 +2269,9 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 				parseCommand(subject)
 					.segments.map((s) => s.trim())
 					.filter(Boolean);
-			expect(parseCommand(multi).spans).toEqual([]);
+			expect(
+				parseCommand(multi).spans.map((span) => span.replace("\n", "")),
+			).toEqual(flat.startsWith("x ") ? ["$((a); b)"] : []);
 			expect(words(multi)).toEqual(words(flat));
 		}
 	});
@@ -2710,7 +2809,9 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(redirs("cd sub && echo > x")).toContain("1 truncate x /start/sub/x");
 		expect(redirs('D=/d; echo > "$D/x"')).toContain("1 truncate $D/x /d/x");
-		expect(redirs("echo > $(mktemp)", true)).toContain("1 truncate $ <none>");
+		expect(redirs("echo > $(mktemp)", true)).toContain(
+			"1 truncate $(mktemp) <none>",
+		);
 		expect(redirs("echo > $UNSET_FOR_TEST/x")).toContain(
 			"1 truncate $UNSET_FOR_TEST/x <none>",
 		);
@@ -3694,17 +3795,17 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		[
 			"the same command",
 			"cat <<A `cat <<B`",
-			["git a", "cat $", "cat", "git push"],
+			["git a", "cat", "cat `cat <<B`", "git push"],
 		],
 		[
 			"a later command",
 			"cat <<A; echo `cat <<B`",
-			["git a", "cat", "echo $", "cat", "git push"],
+			["git a", "cat", "cat", "echo `cat <<B`", "git push"],
 		],
 	])(
 		"reads no body for a backtick-closed opener after a real one in %s",
 		(_label, line, runs) => {
-			expect(walkedRuns(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
+			expect(walkWritten(`${line}\n$(git a)\nA\ngit push`)).toEqual(runs);
 		},
 	);
 
@@ -3830,16 +3931,21 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 
 	it("reads two openers on one line inside backticks in order", () => {
 		expect(
-			walkedRuns("x=`echo $(cat <<A) ; cat <<EOF\nA\nhi\nEOF`\ngit tag b"),
-		).toEqual(["echo $", "cat", "cat", "git tag b"]);
+			walkWritten("x=`echo $(cat <<A) ; cat <<EOF\nA\nhi\nEOF`\ngit tag b"),
+		).toEqual(["cat", "echo $(cat <<A)", "cat", "git tag b"]);
 	});
 
 	it("closes backticks at a backtick inside a $(…) they hold", () => {
 		expect(
-			walkedRuns(
+			walkWritten(
 				"x=`echo $(echo `; echo ok\ny=`cat <<EOF\nEOF ) ; git tag c\nEOF`",
 			),
-		).toEqual(["echo $", "echo", "echo ok", "cat"]);
+		).toEqual([
+			"echo",
+			"echo $(echo `; echo ok\ny=`cat <<EOF\nEOF )",
+			"echo ok",
+			"cat",
+		]);
 	});
 });
 
@@ -5458,6 +5564,39 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		},
 	);
 
+	it("reads a sure set a substitution splits after a call, over the body's doubt (#6381, #6473)", () => {
+		expect(
+			judgedBareAndInC(
+				`f() { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git $(true); git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
+
+	it.each([
+		"f $(true) y",
+		"f $(true)",
+		"f $(f) y",
+		"f $(f)",
+		"X=$(true) f",
+		"X=$(f) f",
+		"X=$(true) Y=$(true) f",
+	])(
+		"keeps a called body's doubt where a substitution splits, ends or heads the call, %s (#6381, #6473)",
+		(call) => {
+			for (const judged of judgedBareAndInC(
+				`f() { export GIT_DIR=${WORKTREE}/.git; }; ${call}; git checkout x`,
+			))
+				expect(judged).toContain("");
+		},
+	);
+
+	it("keeps a called body's cd doubt where a substitution heads the call (#6381, #6473)", () => {
+		for (const judged of judgedBareAndInC(
+			`f() { cd ${WORKTREE}; }; X=$(true) f; git checkout x`,
+		))
+			expect(judged).toContain("");
+	});
+
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([
 			[SHARED],
@@ -5581,7 +5720,11 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
 		const first = { from: 0, to: 300_001, backtick: true, textAt: long };
 		const second = { from: 300_003, to: 300_004, backtick: true, textAt: [9] };
-		const joined = joinPlaces([first, second], [0, 1]);
+		const joined = joinPlaces(
+			[first, second],
+			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			"",
+		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
 		expect(joined?.textAt.slice(-3)).toEqual([300_001, 300_002, 9]);
 	});
