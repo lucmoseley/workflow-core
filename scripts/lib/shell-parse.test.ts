@@ -1371,10 +1371,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"pushd() { :; }; pushd /tmp",
 		"popd() { :; }; popd",
 		"echo | cd() { :; }; cd /tmp",
+		"function cd { function b { :; }; }; cd /tmp",
+		"function cd { b() { :; }; }; cd /tmp",
 	])(
-		"makes the directory unknown after a cd a function shadows, %s (#6434)",
+		"makes the directory unknown after a cd a function shadows, %s (#6434, #6463)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("keeps a user cd whose segment also opens an extglob-named function (#6463)", () => {
+		const command =
+			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
+		expect(cwds(command).at(-1)).toBe("gh=");
+	});
+
+	it.each([
+		["function f { function cd { :; }; }; f; cd /tmp; gh x", "gh="],
+		["function f { cd() { :; }; }; f; cd /tmp; gh x", "gh="],
+		["function f { function cd { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+		["function f { cd() { :; }; }; cd /tmp; gh x", "gh=/tmp"],
+	])(
+		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
 		},
 	);
 
