@@ -911,6 +911,30 @@ describe("walkCommands", () => {
 			"x=`cat <<A`; cat <<B\ngit tag v1\nB\ngit push",
 		],
 		[
+			"a quoted << before a closed backtick heredoc",
+			"echo '<<'; x=`cat <<'A'`; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted delimiter-like word before it",
+			"echo \"<<'Z'\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"a quoted non-identifier delimiter",
+			"cat <<'END-MSG'\ngit tag v1\nEND-MSG\ngit push",
+		],
+		[
+			"a double-quoted delimiter holding an escape",
+			'cat <<"E\\"F"\ngit tag v1\nE"F\ngit push',
+		],
+		[
+			"a here-string before it",
+			"grep x <<<\"$y\"; cat <<'B'\ngit tag v1\nB\ngit push",
+		],
+		[
+			"an empty quoted delimiter closed before it",
+			"x=`cat <<''`; cat <<B\ngit tag v1\nB\ngit push",
+		],
+		[
 			"a closed backtick heredoc before a backtick one",
 			"x=`cat <<A`; y=`cat <<B\ngit tag v1\nB`\ngit push",
 		],
@@ -922,6 +946,19 @@ describe("walkCommands", () => {
 			expect(walked).toContain("git push");
 		},
 	);
+
+	it("ends a heredoc with an empty quoted delimiter at a blank line (#6457)", () => {
+		expect(
+			walkMap("cat <<''\ngit tag v1\n\ngit push", (c) => c.words.join(" ")),
+		).toEqual(["cat", "git push"]);
+	});
+
+	it("reads a here-string as no heredoc opener (#6457)", () => {
+		expect(walkMap("cat <<< hi\ngit push", (c) => c.words[0])).toEqual([
+			"cat",
+			"git",
+		]);
+	});
 
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
@@ -1050,6 +1087,7 @@ describe("walkCommands", () => {
 		["'E O'", "E O", 5],
 		['"E\\"F"', 'E"F', 6],
 		["\\EOF)", "EOF", 4],
+		["'' rest", "", 2],
 	])("reads the heredoc delimiter %j as %j (#6439)", (text, word, end) => {
 		expect(parseHeredocDelimiter(text, 0)).toEqual({ word, end });
 	});
@@ -2385,7 +2423,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 			"[[[][a][>][b][]]]\n  1 truncate out /start/out\n",
 		);
 		expect(redirs("[[ a > b && c < d ]]")).toBe(
-			"[[[][a][>][b]\n[c][<][d][]]]\n",
+			"[[[][a][>][b][&&][c][<][d][]]]\n",
 		);
 		expect(redirs("echo $((x>5))")).toBe(`[echo][${QUOTED}0\x01]\n`);
 	});
@@ -4547,6 +4585,36 @@ describe("the flatten splits brackets, backticks and joins", () => {
 		expect(
 			repoWalk(`cd ${WORKTREE} && (git checkout x)`).calls.map((c) => c.tree),
 		).toEqual([WORKTREE]);
+	});
+
+	it("keeps a `[[ … ]]` test whole, its `&&`, `||` and brackets splitting nothing (#6464)", () => {
+		expect(walkMap("cd /b && [[ a && b ]]", (c) => c.words)).toEqual([
+			["cd", "/b"],
+			["[[", "a", "&&", "b", "]]"],
+		]);
+		const parsed = parseCommand("[[ a || ( b ) ]] && gh x");
+		expect(parsed.segments).toEqual(["[[ a || ( b ) ]] ", " gh x"]);
+		expect(parsed.joins).toEqual(["", "a"]);
+		expect(parseCommand("if ! [[ a < b ]]; then c; fi").segments).toEqual([
+			"if ! [[ a < b ]]",
+			" then c",
+			" fi",
+		]);
+		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
+	});
+
+	it("ends a test at a `]]` a redirect is glued to, and holds nothing in an unclosed one (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a ]]>f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a ]]<f && gh x && [[ b ]]")).toContain("gh");
+		expect(heads("[[ a && gh x")).toEqual(["[[", "gh"]);
+	});
+
+	it("still walks a substitution inside a test, and splits a `[[` that is an argument (#6464)", () => {
+		const heads = (command: string) => walkMap(command, (c) => c.words[0]);
+		expect(heads("[[ a && $(cd x && git y) ]] && z")).toContain("git");
+		expect(heads("[[ -n <(gh x || b) ]]")).toContain("gh");
+		expect(heads("echo [[ a && b ]]")).toEqual(["echo", "b"]);
 	});
 
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
