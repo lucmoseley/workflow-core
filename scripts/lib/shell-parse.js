@@ -4197,18 +4197,12 @@ function arrayLiteral(parsed, i) {
 const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
-const NUMERIC_SPECIAL = "[#?$!]";
-
-/** @param {string} stop */
-const reachesName = (stop) =>
-	`(?:[^${stop}A-Za-z_$]|\\$${NUMERIC_SPECIAL})*(?:[A-Za-z_]|\\$(?!${NUMERIC_SPECIAL}))`;
-
 const EXPANSION_EVALUATIONS = [
 	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
 	/@P\}/,
-	new RegExp(`\\$\\{\\w+\\[${reachesName("\\]")}`),
-	new RegExp(`\\$\\{[\\w@*]+:(?![-=+?])${reachesName("}")}`),
-	new RegExp(`\\$\\{\\w+\\[[@*]\\]:(?![-=+?])${reachesName("}")}`),
+	/\$\{\w+\[(?:[^\]A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{[\w@*]+:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
+	/\$\{\w+\[[@*]\]:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
 ];
 
 const ASSIGNMENT_EVALUATIONS = [
@@ -4236,9 +4230,8 @@ const ARITHMETIC_OPERATORS = new Set([
 	"-ge",
 ]);
 
-const INERT_OPERAND = new RegExp(
-	`^(?:\\d+|"?\\$(?:${NUMERIC_SPECIAL}|\\{${NUMERIC_SPECIAL}\\}|\\{#\\w+(?:\\[[@*]\\])?\\})"?)$`,
-);
+const INERT_OPERAND =
+	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
 
 /** @param {string} text */
 function expansionEvaluates(text) {
