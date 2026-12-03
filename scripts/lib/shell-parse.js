@@ -2800,7 +2800,6 @@ function definedNames(parsed) {
  * @typedef {object} ShellDefinitions
  * @property {Map<number, string>} shellLevelDefs
  * @property {Map<string, string[]>} bodyDefs
- * @property {Set<string>} liveNames
  * @property {boolean[]} inBody
  * @property {Set<string>} bodyVisibleNames
  * @property {Set<string>} everyDefinedName
@@ -2834,7 +2833,6 @@ function shellDefinitions(parsed) {
 	const out = {
 		shellLevelDefs: new Map(),
 		bodyDefs: new Map(),
-		liveNames: new Set(),
 		inBody,
 		bodyVisibleNames: new Set(),
 		everyDefinedName: new Set(defs.map(({ name }) => name)),
@@ -2847,7 +2845,6 @@ function shellDefinitions(parsed) {
 		if (isSurelyApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
-		out.liveNames.add(def.name);
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner, def.at)) {
@@ -3075,10 +3072,15 @@ function definitionEnd(parsed, at) {
 		segments[at + 1] === SCOPE_OPEN &&
 		isFunctionParens(segments, at + 1, closingBracket(parsed, at + 1));
 	if (parens) return extendEnd(parsed, at);
-	const closes = (compoundSpans(parsed) ?? [])
+	const words = (segments[at] ?? "").trim().split(/\s+/);
+	const opensBefore = words
+		.slice(0, Math.max(words.lastIndexOf("function"), 0))
+		.filter((word) => OPENERS.has(word)).length;
+	const body = (compoundSpans(parsed) ?? [])
 		.filter(([from]) => from === at)
-		.map(([, to]) => to);
-	return extendEnd(parsed, closes.length > 0 ? Math.min(...closes) : at);
+		.map(([, to]) => to)
+		.sort((a, b) => b - a)[opensBefore];
+	return body === undefined ? commandEnd(parsed, at) : extendEnd(parsed, body);
 }
 
 /** @param {Parsed} parsed @param {number} groupClose */

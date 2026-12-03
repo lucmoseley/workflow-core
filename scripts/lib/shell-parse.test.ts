@@ -1124,6 +1124,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi | cat",
 		"g() { cd /tmp; gh x; }; if true; then cd() { :; }; g; fi & wait",
 		"g() { cd /tmp; gh x; }; { cd() { :; }; g; } | cat",
+		"{ function cd { :; }; cd /tmp; gh x; } | cat",
+		"until false; do cd /tmp; gh x; cd() { :; }; done",
+		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
+		"function cd { if :; then :; fi | cat; }; cd /tmp; gh x",
+		"function cd { { :; } | cat; }; cd /tmp; gh x",
+		"function cd { while :; do :; done & }; cd /tmp; gh x",
+		"function cd { case a in a) :;; esac | cat; }; cd /tmp; gh x",
+		"g() { cd /tmp; gh x; }; function cd { { :; } & }; g",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
