@@ -483,12 +483,23 @@ function parseCommand(subject, spans = []) {
 	};
 }
 
+/**
+ * @template T
+ * @param {string[]} spans @param {() => T} read
+ */
+function withScratchSpans(spans, read) {
+	const start = spans.length;
+	const result = read();
+	spans.length = start;
+	return result;
+}
+
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
-	const start = spans.length;
 	const lx = new Lexer(spans);
-	const { commandLines, heredocLines } = parseCommandLines(subject, lx);
-	spans.length = start;
+	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
+		parseCommandLines(subject, lx),
+	);
 	const masked = trimEndRun(
 		joinLogicalLines(commandLines, lx, spans).join("\n"),
 		"\n",
@@ -828,31 +839,31 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending = [];
 		lx.reset();
 	};
-	const readLine = lineReader(lx, spans);
-	let bodyAbsorbed = false;
+	const verdictOf = absorbVerdicts(lx, spans);
+	let liftOwed = false;
 	lx.reset();
 	for (const line of commandLines) {
 		if (pending.length > 0) {
 			lx.lex("\n");
-			const read = readLine(line);
-			if (read === "split") {
+			const verdict = verdictOf(line);
+			if (verdict === "split") {
 				pending.push(line);
 				keepPerLine();
 				continue;
 			}
-			if (read === "body") bodyAbsorbed = true;
+			if (verdict === "checkLift") liftOwed = true;
 		}
 		pending.push(line);
 		lx.lex(line);
 		if (lx.open()) continue;
-		if (bodyAbsorbed && !walksEveryGuarded(lx.out, pending, spans))
+		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
 			kept.push(lx.out);
 			pending = [];
 			lx.reset();
 		}
-		bodyAbsorbed = false;
+		liftOwed = false;
 	}
 	keepPerLine();
 	return kept;
@@ -860,9 +871,9 @@ function joinLogicalLines(commandLines, lx, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
- * @returns {(line: string) => "join" | "split" | "body"}
+ * @returns {(line: string) => "keep" | "split" | "checkLift"}
  */
-function lineReader(lx, spans) {
+function absorbVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
 	return (line) => {
@@ -871,9 +882,9 @@ function lineReader(lx, spans) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans);
 		}
-		if (!isCommandAbsorbed(line, spans)) return "join";
+		if (!isCommandAbsorbed(line, spans)) return "keep";
 		if (!held) return "split";
-		return lx.inSubstitutionBody() ? "body" : "join";
+		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
 
@@ -886,30 +897,38 @@ function guardedHead(segment) {
 
 /** @param {string} line @param {string[]} spans */
 const lineGuardedHeads = (line, spans) =>
-	flatten(maskText(new Lexer(spans), line))
-		.split("\n")
-		.flatMap((seg) => guardedHead(seg) ?? []);
+	withScratchSpans(spans, () =>
+		flatSegments(maskText(new Lexer(spans), line)).flatMap(
+			(seg) => guardedHead(seg) ?? [],
+		),
+	);
 
 /** @param {string} line @param {string[]} spans */
 const isCommandAbsorbed = (line, spans) =>
 	lineGuardedHeads(line, spans).length > 0;
 
+/** @param {string} masked @param {string[]} spans */
+const guardedRuns = (masked, spans) =>
+	joinedSegments(masked)
+		.flatMap((seg) => withLifted(seg, spans))
+		.flatMap(({ segment }) => {
+			if (!guardedHead(segment)) return [];
+			const { words, wi } = commandWords(segment, { bare: true });
+			return asWritten(words.slice(wi).join(" "), spans);
+		});
+
 /** @param {string} joined @param {string[]} lines @param {string[]} spans */
-function walksEveryGuarded(joined, lines, spans) {
-	const start = spans.length;
-	const walked = flatSegments(joined)
-		.flatMap((segment) => [
-			...liftSubstitutions(segment, spans).map((lifted) => lifted.segment),
-			segment,
-		])
-		.flatMap((segment) => guardedHead(segment) ?? []);
-	const owed = lines.flatMap((line) => lineGuardedHeads(line, spans));
-	spans.length = start;
-	return GUARDED_HEADS.every(
-		(head) =>
-			walked.filter((h) => h === head).length >=
-			owed.filter((h) => h === head).length,
-	);
+function isEveryGuardedWalked(joined, lines, spans) {
+	return withScratchSpans(spans, () => {
+		const walked = guardedRuns(joined, spans);
+		return lines
+			.flatMap((line) => guardedRuns(maskText(new Lexer(spans), line), spans))
+			.every((run) => {
+				const at = walked.indexOf(run);
+				if (at >= 0) walked.splice(at, 1);
+				return at >= 0;
+			});
+	});
 }
 
 /** @param {InstanceType<typeof Lexer>} lx */

@@ -856,9 +856,32 @@ describe("walkCommands", () => {
 			'echo "$(cat <<E"O"F\n"$(\nEOF\n)"\ngit push\ncat <<\'EOF\'\n)"\nEOF',
 		],
 	])(
-		"splits out a git line after a missed heredoc with %s whose body opens a quoted $( (#6433)",
+		"splits out a git line after a missed heredoc with %s whose body opens a quoted $(, where a held body line is lifted whole (#6433)",
 		(_name, command) => {
 			expect(walkMap(command, (c) => c.words.join(" "))).toContain("git push");
+		},
+	);
+
+	it.each([
+		[
+			"a git",
+			'echo "$(git log -1)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngit push\ncat <<\'A-B\'\n)"\nA-B',
+			"git push",
+		],
+		[
+			"a gh",
+			'echo "$(gh pr view)" "$(cat <<\'A-B\'\n"$(\nA-B\n)"\ngh pr merge 1\ncat <<\'A-B\'\n)"\nA-B',
+			"gh pr merge 1",
+		],
+		[
+			"an earlier git",
+			"echo \"$(git status; cat <<'A-B'\n\"$(\nA-B\n)\"\ngit push\ncat <<'A-B'\n)\"\nA-B",
+			"git push",
+		],
+	])(
+		"splits out a misread git line though the block lifts %s command elsewhere (#6433)",
+		(_name, command, hidden) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(hidden);
 		},
 	);
 

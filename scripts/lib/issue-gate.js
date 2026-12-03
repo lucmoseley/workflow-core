@@ -1,7 +1,7 @@
 const { createHash } = require("node:crypto");
 const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path");
-const { witaDay } = require("./wita");
+const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
 const { REF_FORMS, refKey, scanIssueRefs } = require("./issue-ref.mts");
@@ -621,9 +621,10 @@ function followCited(text, m, own, follow) {
 }
 
 /**
- * @typedef {{kind: "no-basis"|"unnamed-window"|"no-warrant"|"window-mismatch",
+ * @typedef {{kind: "no-basis"|"unnamed-window"|"no-warrant"|"window-mismatch"|"early-lapse",
  *   text: string, cited?: {ref: string, reason: CitedReason}[],
- *   recomputed?: {stated: string, computed: string, says: string}}} BasisFault
+ *   recomputed?: {stated: string, computed: string, says: string},
+ *   lapse?: {moment: string, holds: string}}} BasisFault
  * @typedef {BasisFault & {words: string, window?: string}} WordedFault
  */
 
@@ -651,12 +652,15 @@ function wordedBasisFaults(body, own, follow) {
 			firstLiveMatch(GATE_RE, text) || firstLiveMatch(GATE_ON_RE, text);
 		const line = gate?.[0].trim();
 		return [
-			...(line ? [{ text: line, words: line }] : []),
-			...liveWaits(text).map((m) => ({
-				text: m[0],
-				words: sentenceOf(text, m),
-			})),
-		].map((f) => ({ kind: "no-basis", ...f }));
+			...[
+				...(line ? [{ text: line, words: line }] : []),
+				...liveWaits(text).map((m) => ({
+					text: m[0],
+					words: sentenceOf(text, m),
+				})),
+			].map((f) => ({ kind: /** @type {const} */ ("no-basis"), ...f })),
+			...earlyLapseFaults(text),
+		];
 	}
 	const named = new Set(
 		bases.flatMap((m) =>
@@ -679,7 +683,57 @@ function wordedBasisFaults(body, own, follow) {
 			const fault = warrantFault(text, m, own, follow);
 			if (fault) faults.set(fault.text.toLowerCase(), fault);
 		}
-	return [...faults.values(), ...windowFaults(bases)];
+	return [
+		...faults.values(),
+		...windowFaults(bases),
+		...earlyLapseFaults(text),
+	];
+}
+
+const MOMENT_RE =
+	/\b(?<day>\d{4}-\d{2}-\d{2})[T ](?<time>\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:Z|(?<sign>[+-])(?<hh>\d{2}):?(?<mm>\d{2})| ?UTC(?:(?<utcSign>[+-])(?<utcHh>\d{1,2})(?::?(?<utcMm>\d{2}))?)?| ?(?<wita>WITA))(?![\w:+-])/gi;
+
+/** @param {RegExpMatchArray} t */
+function momentAt(t) {
+	const g = t.groups ?? {};
+	const sign = g.sign ?? g.utcSign ?? (g.wita ? "+" : undefined);
+	const hh = g.hh ?? g.utcHh ?? (g.wita ? "8" : "0");
+	const mm = g.mm ?? g.utcMm ?? "00";
+	const zone = sign ? `${sign}${hh.padStart(2, "0")}:${mm}` : "Z";
+	return Date.parse(`${g.day}T${g.time}${zone}`);
+}
+
+/**
+ * @param {string} text
+ * @returns {WordedFault[]}
+ */
+function earlyLapseFaults(text) {
+	const gate = firstLiveMatch(GATE_RE, text);
+	const parsed = gateOf(text);
+	if (!gate || !parsed || parsed.malformed) return [];
+	const lapsesAt = witaDayStart(Date.parse(`${parsed.iso}T00:00:00Z`));
+	const late = [gate, ...liveBases(text)]
+		.flatMap((m) =>
+			[...m[0].matchAll(MOMENT_RE)]
+				.filter((t) => !inCodeSpan(text, (m.index ?? 0) + (t.index ?? 0)))
+				.map((t) => ({ written: t[0], at: momentAt(t) })),
+		)
+		.filter((t) => t.at > lapsesAt)
+		.sort((a, b) => b.at - a.at);
+	const [last] = late;
+	if (!last) return [];
+	const line = gate[0].trim();
+	const holds = new Date(witaDay(last.at - 1) + 864e5)
+		.toISOString()
+		.slice(0, 10);
+	return [
+		{
+			kind: "early-lapse",
+			text: line,
+			words: line,
+			lapse: { moment: last.written, holds },
+		},
+	];
 }
 
 /**
@@ -885,6 +939,10 @@ function faultsAdded(faults, { body, before }) {
 			return owedWarrant && untouched.has(f.words.toLowerCase());
 		if (f.kind === "window-mismatch")
 			return untouched.has(f.words.toLowerCase());
+		if (f.kind === "early-lapse")
+			return earlyLapseFaults(b).some(
+				(was) => was.text === f.text && was.lapse?.moment === f.lapse?.moment,
+			);
 		return (
 			isLiveQuote(b, f.words, f.window ?? "", facts.isLiveAt) &&
 			(f.kind === "unnamed-window" || facts.bases.length === 0)
@@ -995,6 +1053,20 @@ const recomputedSays = ({ recomputed: r }) =>
 		? ` (it states n = ${r.stated}, where ${r.says} gives n = ${r.computed})`
 		: "";
 
+/**
+ * @param {BasisFault} f
+ * @param {number} [at]
+ */
+const isLapseOwed = (f, at = Date.now()) =>
+	f.kind === "early-lapse" &&
+	Date.parse(`${f.lapse?.holds}T00:00:00Z`) > witaDay(at);
+
+/** @param {BasisFault} f */
+const lapseSays = ({ lapse: l }) =>
+	l
+		? ` (it names ${l.moment}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`
+		: "";
+
 /** @param {BasisFault} f */
 function citedSays(f) {
 	if (!f.cited?.length) return "";
@@ -1010,6 +1082,8 @@ const FAULT_SAYS = {
 		`the ${many ? "bases" : "basis"} ${quoted}, which ${many ? "carry" : "carries"} no warrant`,
 	"window-mismatch": (quoted, many) =>
 		`the ${many ? "bases" : "basis"} ${quoted}, whose own figures do not give the window ${many ? "they state" : "it states"}`,
+	"early-lapse": (quoted) =>
+		`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
 };
 
 /**
@@ -1025,7 +1099,10 @@ function basisRefusal(faults, reading) {
 			: [
 					say(
 						of
-							.map((f) => `"${f.text}"${citedSays(f)}${recomputedSays(f)}`)
+							.map(
+								(f) =>
+									`"${f.text}"${citedSays(f)}${recomputedSays(f)}${lapseSays(f)}`,
+							)
 							.join(", "),
 						of.length > 1,
 					),
@@ -1178,6 +1255,8 @@ module.exports = {
 	citedKey,
 	isNewlyGated,
 	isLiveQuote,
+	isLapseOwed,
+	lapseSays,
 	untouchedBases,
 	wordedBasisFaults,
 	parseAddedGateLines,
