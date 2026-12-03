@@ -70,6 +70,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const substitutionRuns = (command: string) =>
+	walkMap(command, (c) => c.words.join(" ")).filter(
+		(run) => !run.startsWith(`echo ${QUOTED}`),
+	);
+
 const bracket = (words: string[]) =>
 	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
 
@@ -472,13 +477,9 @@ describe("walkCommands", () => {
 		],
 		['echo "$(echo for i do case a in a) b"', ["echo for i do case a in a"]],
 	])(
-		"reads a for header's body on its own line inside a substitution: %s (#6454)",
+		"reads a for header that opens its body on the same line, inside a substitution: %s (#6454)",
 		(command, runs) => {
-			expect(
-				walkMap(command, (c) => c.words.join(" ")).filter(
-					(run) => !run.startsWith(`echo ${QUOTED}`),
-				),
-			).toEqual(runs);
+			expect(substitutionRuns(command)).toEqual(runs);
 		},
 	);
 
@@ -538,11 +539,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a quoted substitution past a case inside it: %s (#6406)",
 		(command, runs) => {
-			expect(
-				walkMap(command, (c) => c.words.join(" ")).filter(
-					(run) => !run.startsWith(`echo ${QUOTED}`),
-				),
-			).toEqual(runs);
+			expect(substitutionRuns(command)).toEqual(runs);
 		},
 	);
 

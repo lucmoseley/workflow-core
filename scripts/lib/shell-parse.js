@@ -41,7 +41,7 @@ const { endRun, trimEndRun } = require("./trim-run.mts");
 const { Lexer, SPACE, backtickEnd } = require("./shell-lexer.js");
 const {
 	COMMAND_OPENING_WORDS,
-	NAMED_LOOPS,
+	VARIABLE_LOOPS,
 	LOOP_BODIES,
 	REDIRECT_START,
 	TIME_OPTIONS,
@@ -2704,7 +2704,8 @@ function leadingClosers(words) {
 function loopHeaderOpens(words, at) {
 	const end = at + 3;
 	const [opener = "", , body = ""] = words.slice(at, end);
-	if (!NAMED_LOOPS.includes(opener) || !LOOP_BODIES.includes(body)) return null;
+	if (!VARIABLE_LOOPS.includes(opener) || !LOOP_BODIES.includes(body))
+		return null;
 	return { opens: body === "{" ? [opener, body] : [opener], end };
 }
 
