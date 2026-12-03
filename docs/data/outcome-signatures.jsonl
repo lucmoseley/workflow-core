@@ -127,3 +127,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#6458","filedAt":"2026-12-03T01:26:23.284Z","signature":null,"why":"A parser misread that hides a command from the walk; no session record shows it, only a probe of parseCommand/walkCommands against bash 5.2"}
 {"issue":"lucmoseley/workflow-core-tracker#6459","filedAt":"2026-12-03T01:26:42.833Z","signature":null,"why":"A parser misread that hides a command from the walk; no session record shows it, only a probe of parseCommand/walkCommands against bash 5.2"}
 {"issue":"lucmoseley/workflow-core-tracker#6497","filedAt":"2026-12-03T06:25:03.153Z","signature":null,"why":"a parser verdict on a shell construct, read by probe; no agent transcript carries it as a recurring act"}
+{"issue":"lucmoseley/workflow-core-tracker#6498","filedAt":"2026-12-03T06:33:44.754Z","signature":null,"why":"a parser verdict on a shell construct, read by probe; no agent transcript carries it as a recurring act"}

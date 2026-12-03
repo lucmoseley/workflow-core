@@ -5193,13 +5193,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		]);
 	});
 
-	it("reads a variable the command after a call sets, over the body's doubt (#6473)", () => {
+	it("reads a variable the command after a call surely sets, over the body's doubt, unlike f() { export GIT_DIR=…; }; f; git checkout x (#6473)", () => {
 		expect(
 			judgedBareAndInC(
 				`f() { export GIT_DIR=${WORKTREE}/.git; }; f; export GIT_DIR=${SHARED}/.git; git checkout x`,
 			),
 		).toEqual([[SHARED], [SHARED]]);
 	});
+
+	it.each([
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f || export GIT_DIR=${SHARED}/.git; git checkout x`,
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; f; false && export GIT_DIR=${SHARED}/.git; git checkout x`,
+	])(
+		"keeps a called body's doubt over a set the command may skip, %s (#6473)",
+		(command) => {
+			for (const judged of judgedBareAndInC(command))
+				expect(judged).toContain("");
+		},
+	);
 
 	it("adds no doubt for a called body that sets no repository variable (#6473)", () => {
 		expect(judgedBareAndInC("f() { X=1; }; f; git checkout x")).toEqual([

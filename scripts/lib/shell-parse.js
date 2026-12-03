@@ -1655,9 +1655,11 @@ function eachSegment(walk, fn) {
 		const before = calls ? apartSnapshot(walk) : null;
 		stepSegment(walk, segment, segIdx, fn);
 		if (before) {
-			const own = walkMoves(walk, { ...before, ...ownSpan(segIdx) });
+			const own = isSureMove(walk.parsed, segIdx, [])
+				? walkMoves(walk, { ...before, ...ownSpan(segIdx) })
+				: null;
 			for (const moves of walk.bodyMoves)
-				doubtMoves(walk, withoutWalkMoves(moves, own));
+				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		}
 		leaveApart(walk, segIdx);
 	});
@@ -2157,9 +2159,11 @@ function parseScript(script, spans) {
 				? scriptSnapshot(state)
 				: null;
 		stepScriptSegment(segment, segIdx);
-		if (before) state = doubtScriptCall(state, bodyMoves, before, spans);
-		const ended = popEndingAt(apart, segIdx);
-		state = leaveScriptSpans(state, ended, bodyMoves, spans);
+		const where = { parsed, segIdx, spans };
+		if (before) state = doubtScriptCall(state, bodyMoves, before, where);
+		const left = leaveScriptSpans(state, popEndingAt(apart, segIdx), spans);
+		state = left.state;
+		bodyMoves.push(...left.bodies);
 	});
 	return out;
 }
@@ -2168,11 +2172,13 @@ function parseScript(script, spans) {
  * @param {ScriptState} state
  * @param {ScriptMoves[]} bodyMoves
  * @param {ScriptSnapshot} before
- * @param {string[]} spans
+ * @param {ScriptAt} where
  * @returns {ScriptState}
  */
-function doubtScriptCall(state, bodyMoves, before, spans) {
-	const own = scriptMoves(state, before, spans).names;
+function doubtScriptCall(state, bodyMoves, before, where) {
+	const own = isSureAssignment(where)
+		? scriptMoves(state, before, where.spans).names
+		: [];
 	return bodyMoves.reduce(
 		(at, { names, chdir }) =>
 			doubtScriptMoves(at, {
@@ -2186,18 +2192,19 @@ function doubtScriptCall(state, bodyMoves, before, spans) {
 /**
  * @param {ScriptState} state
  * @param {(ScriptSnapshot & ApartSpan)[]} ended
- * @param {ScriptMoves[]} bodyMoves
  * @param {string[]} spans
- * @returns {ScriptState}
+ * @returns {{ state: ScriptState, bodies: ScriptMoves[] }}
  */
-function leaveScriptSpans(state, ended, bodyMoves, spans) {
+function leaveScriptSpans(state, ended, spans) {
 	let left = state;
+	/** @type {ScriptMoves[]} */
+	const bodies = [];
 	for (const { from, end, last, body, ...saved } of ended) {
 		const moves = scriptMoves(left, saved, spans);
 		left = last ? doubtScriptMoves(left, moves) : { ...left, ...saved };
-		if (body) bodyMoves.push(moves);
+		if (body) bodies.push(moves);
 	}
-	return left;
+	return { state: left, bodies };
 }
 
 /**
