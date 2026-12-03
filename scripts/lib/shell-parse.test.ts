@@ -1186,6 +1186,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"select i in a; do cd /tmp; gh x; cd() { :; }; done",
 		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for j in 1; { :; }",
 		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { :; }; done; for ((;;)) { break; }",
+		"cd() { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"function cd { : & }; for ((;;)) { break; }; cd /tmp; gh x",
+		"for i in 1 2; do cd /tmp; gh x; cd /; cd() { : & }; done; for ((;;)) { break; }",
+		"cd() for ((;;)) { : & break; }; cd /tmp; gh x",
+		"cd() for ((i=0;i<1;i++)) { : | cat; }; cd /tmp; gh x",
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {

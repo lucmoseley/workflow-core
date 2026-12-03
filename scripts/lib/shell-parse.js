@@ -2883,7 +2883,7 @@ function shellDefinitions(parsed) {
 		firstPossibleRun: firstPossibleRun(parsed, inBody, topLevelNames(defs)),
 	};
 	defs.forEach((def, k) => {
-		if (isSurelyApart(parsed, def.end)) return;
+		if (spans !== null && isSurelyApart(parsed, def.end)) return;
 		out.bodyVisibleNames.add(def.name);
 		if (isHeldBy(apart, def.at, def.end)) return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
