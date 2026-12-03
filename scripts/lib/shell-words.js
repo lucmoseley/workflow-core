@@ -187,6 +187,13 @@ function literal(word, spans) {
 /**
  * @param {string} word
  * @param {string[]} spans
+ * @returns {string | null}
+ */
+const literalGlob = (word, spans) => parseLiteral(word, spans).glob;
+
+/**
+ * @param {string} word
+ * @param {string[]} spans
  */
 function literalPlaces(word, spans) {
 	const { text, places } = parseLiteral(word, spans);
@@ -264,9 +271,23 @@ function parseLiteral(word, spans) {
 		text: seen,
 		known: unknownHead === null,
 		head: unknownHead ?? seen,
+		glob: isGlobPattern(bare) ? globPattern(seen, bare) : null,
 		places,
 	};
 }
+
+/**
+ * @param {string} text
+ * @param {string} bare
+ */
+const globPattern = (text, bare) =>
+	[...text]
+		.map((c, i) =>
+			c === "\\" || (bare.charAt(i) === "\0" && isGlobPattern(c))
+				? `\\${c}`
+				: c,
+		)
+		.join("");
 
 /**
  * @param {string} word
@@ -1268,6 +1289,7 @@ module.exports = {
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
+	literalGlob,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,

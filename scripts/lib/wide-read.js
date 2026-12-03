@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { isGlobPattern, literal } = require("./shell-words.js");
+const { literal, literalGlob } = require("./shell-words.js");
 
 /**
  * @typedef {object} WideReadPorts
@@ -107,7 +107,13 @@ function judgeRun(words, spans, run, t) {
 	const out = [];
 	const own = OWN_LIMB[name]?.(lits, run, t);
 	if (own) out.push(own);
-	const globbed = judgeGlob(lits, run, t);
+	const globbed = judgeGlob(
+		args.flatMap((w) =>
+			literal(w, spans).known ? (literalGlob(w, spans) ?? []) : [],
+		),
+		run,
+		t,
+	);
 	if (globbed) out.push(globbed);
 	return out;
 }
@@ -181,14 +187,14 @@ function judgeSed(lits, t) {
 }
 
 /**
- * @param {string[]} lits
+ * @param {string[]} globWords
  * @param {DumperRun} run
  * @param {Thresholds} t
  * @returns {string | null}
  */
-function judgeGlob(lits, run, t) {
-	for (const lit of lits) {
-		if (!lit || lit.startsWith("-") || !isGlobPattern(lit)) continue;
+function judgeGlob(globWords, run, t) {
+	for (const lit of globWords) {
+		if (lit.startsWith("-")) continue;
 		const { n, total } = countGlob(lit, run, t);
 		if (n >= t.matches || total >= t.bytes)
 			return `This glob's match count is unknown to you but not to the shell: \`${lit}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${cutNote(total, t)} Count first (\`ls ${lit} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;

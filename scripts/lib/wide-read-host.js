@@ -94,9 +94,9 @@ function expandWord(word, cwd) {
 	for (const seg of word.split("/")) {
 		if (seg === "") continue;
 		found = found.flatMap((base) =>
-			isGlobPattern(seg)
+			isGlobPattern(seg.replace(/\\./g, ""))
 				? readMatching(base, seg, cwd)
-				: [path.join(base, seg)],
+				: [path.join(base, seg.replace(/\\(.)/g, "$1"))],
 		);
 	}
 	return found
@@ -124,23 +124,9 @@ function readMatching(base, seg, cwd) {
 		.map((n) => path.join(base, n));
 }
 
-/**
- * @param {string} lit
- * @param {string} cwd
- * @returns {string[]}
- */
-function glob(lit, cwd) {
-	return lit
-		.split(/[ \t\n]+/)
-		.filter(Boolean)
-		.flatMap((w) =>
-			isGlobPattern(w) ? expandWord(w, cwd) : [path.resolve(cwd, w)],
-		);
-}
-
 /** @returns {import("./wide-read.js").WideReadPorts} */
 function buildHostPorts() {
-	return { fileBytes, windowBytes, glob };
+	return { fileBytes, windowBytes, glob: expandWord };
 }
 
 module.exports = { buildHostPorts };
