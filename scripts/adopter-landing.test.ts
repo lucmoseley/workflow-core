@@ -14,6 +14,7 @@ import {
 	levelled,
 	levelStub,
 	remote,
+	remoteHeads,
 	tmp,
 	work,
 } from "./lib/lander-testkit.ts";
@@ -114,9 +115,6 @@ const cores = (
 	return runEventCores(payload, { root: work, env: { TMPDIR: tmp }, event })
 		.output;
 };
-
-const remoteHeads = () =>
-	git(remote, "for-each-ref", "--format=%(refname)", "refs/heads/");
 
 const enqueued = () =>
 	fs
