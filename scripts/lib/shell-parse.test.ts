@@ -4634,6 +4634,8 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`{ cd ${WORKTREE} | cat; }; git checkout x`,
 		`if cd ${WORKTREE} | cat; then git checkout x; fi`,
 		`while cd ${WORKTREE} | cat; do git checkout x; done`,
+		`until cd ${WORKTREE} | cat; do git checkout x; done`,
+		`case a in a) cd ${WORKTREE} | cat; git checkout x ;; esac`,
 	])(
 		"keeps a cd piped out of a compound's first command out of a later git, %s (#6461)",
 		(command) => {

@@ -1467,16 +1467,13 @@ function doubtLastPiped(walk, { gitEnv, vars }) {
 	const { scope } = walk;
 	for (const name of differing(vars.locals, scope.locals))
 		recordAssignment(scope, name, null);
-	for (const name of differing(setMap(vars.exported), setMap(scope.exported)))
+	for (const name of vars.exported.symmetricDifference(scope.exported))
 		recordAssignment(scope, name, null);
 	for (const name of vars.exported) scope.exported.add(name);
 	const env = new Map(walk.gitEnv);
 	for (const name of differing(gitEnv, walk.gitEnv)) env.set(name, null);
 	walk.gitEnv = env;
 }
-
-/** @param {ReadonlySet<string>} names */
-const setMap = (names) => new Map([...names].map((name) => [name, true]));
 
 /**
  * @param {ReadonlyMap<string, unknown>} before
