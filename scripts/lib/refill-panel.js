@@ -279,10 +279,6 @@ const buildTurningWord = (on) => `turning ${on ? "on" : "off"}…`;
 /**
  * @param {number|null} from
  * @param {number|null} less
- */
-/**
- * @param {number|null} from
- * @param {number|null} less
  * @param {(gap: number) => string} label
  */
 const buildGapSegment = (from, less, label) =>
