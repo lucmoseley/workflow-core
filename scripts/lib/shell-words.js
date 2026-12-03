@@ -470,9 +470,19 @@ function programSource(interpreter, words) {
  * @returns {number | null}
  */
 function shellStringAt(shell, words) {
+	const at = inlineOperandAt(shell, words);
+	return at !== null && at < words.length ? at : null;
+}
+
+/** @param {string} shell @param {string[]} words */
+const awaitsShellString = (shell, words) =>
+	inlineOperandAt(shell, words) === words.length;
+
+/** @param {string} shell @param {string[]} words @returns {number | null} */
+function inlineOperandAt(shell, words) {
 	if (!SHELLS.includes(shell)) return null;
 	const { at, inline } = shellOperandAt(words);
-	return inline && at < words.length ? at : null;
+	return inline ? at : null;
 }
 
 /**
@@ -1343,6 +1353,7 @@ module.exports = {
 	isGhCommand,
 	programSource,
 	shellStringAt,
+	awaitsShellString,
 	SHELLS,
 	stepGitOptions,
 	ghCall,
