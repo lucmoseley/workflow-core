@@ -70,6 +70,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const substitutionRuns = (command: string) =>
+	walkMap(command, (c) => c.words.join(" ")).filter(
+		(run) => !run.startsWith(`echo ${QUOTED}`),
+	);
+
 const bracket = (words: string[]) =>
 	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
 
@@ -465,6 +470,20 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		['echo "$(for i do case a in a) git push;; esac; done)"', ["git push"]],
+		[
+			'echo "$(for ((i=0;i<1;i++)) { case a in a) git push;; esac; })"',
+			["git push"],
+		],
+		['echo "$(echo for i do case a in a) b"', ["echo for i do case a in a"]],
+	])(
+		"reads a for header that opens its body on the same line, inside a substitution: %s (#6454)",
+		(command, runs) => {
+			expect(substitutionRuns(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
 		['echo "$(case a in a) git push;; esac)"', ["git push"]],
 		['echo "$(case a in (a) x;; b) git push;; esac)"', ["x", "git push"]],
 		['echo "$(case a in a) x;; b) git push;; esac)"', ["x", "git push"]],
@@ -520,11 +539,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a quoted substitution past a case inside it: %s (#6406)",
 		(command, runs) => {
-			expect(
-				walkMap(command, (c) => c.words.join(" ")).filter(
-					(run) => !run.startsWith(`echo ${QUOTED}`),
-				),
-			).toEqual(runs);
+			expect(substitutionRuns(command)).toEqual(runs);
 		},
 	);
 
@@ -1077,6 +1092,39 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"eval 'cd() { :; }'; cd /tmp",
+		"eval 'echo hi'; cd /tmp",
+		"source ./defs; cd /tmp",
+		". ./defs; cd /tmp",
+		"builtin eval 'cd() { :; }'; cd /tmp",
+		"command source ./defs; cd /tmp",
+		"command -p eval 'cd() { :; }'; cd /tmp",
+		"command -- eval 'cd() { :; }'; cd /tmp",
+		`"eval" 'cd() { :; }'; cd /tmp`,
+		"\\eval 'cd() { :; }'; cd /tmp",
+		"\\source ./defs; cd /tmp",
+		"e=eval; $e 'cd() { :; }'; cd /tmp",
+		"$UNSET_6451 'cd() { :; }'; cd /tmp",
+		"trap 'cd() { :; }' DEBUG; cd /tmp",
+		"trap 'cd() { :; }' EXIT DEBUG; cd /tmp",
+		"enable -f ./x.so cd; cd /tmp",
+	])(
+		"makes the directory unknown after a cd a command before it may redefine — eval, source, trap, enable or a head the walk cannot read — %s (#6451)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd no command before it may redefine, an EXIT trap included (#6451)", () => {
+		expect(cwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("e=echo; $e hi; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap 'rm -f t' EXIT; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("trap -- 'rm -f t' 0; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+	});
+
 	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
 		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
 		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
@@ -1093,6 +1141,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; cd /tmp; gh y; eval f",
 		"f() { cd() { :; }; }; pushd /a; cd /tmp",
 		"f() { cd() { :; }; }; f & cd /tmp",
+		"f() { ( cd() { :; } ); }; f; cd /tmp",
+		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
 		(lead) => {
@@ -1124,6 +1174,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s last''pipe; f() { cd() { :; }; }; echo | f; cd /tmp",
 		"f() { cd() { :; }; }\nhistory -s f\nfc -s f\ncd /tmp",
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { cd() { :; }; }; command() { f; }; command cd /a; cd /tmp",
+		"f() { cd() { :; }; }; builtin() { f; }; builtin cd /a; cd /tmp",
+		"f() { cd() { :; }; }; pushd() { f; }; pushd /a; cd /tmp",
+		"pushd() { cd() { :; }; }; pushd /a; cd /tmp",
 		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
 		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
@@ -1357,6 +1411,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"holds a cd unsure in a compound reached past a reserved word: %s (#6360)",
 		(command) => {
 			expect(last(command)).toEqual(["/usr", "/start"]);
+		},
+	);
+	it.each([
+		["for x in a; do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for i do cd /tmp; git push; done", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) { cd /tmp; git push; }", ["/tmp", "/start"]],
+		["for ((i=0;i<2;i++)) do cd /tmp; done; git push", ["/tmp", "/start"]],
+		["select i do cd /tmp; git push; done", ["/tmp", "/start"]],
+	])(
+		"moves the cwd on a cd in every for form's body: %s (#6454)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
 		},
 	);
 	it.each(["time { true; cd /usr; }; gh x", "! { true; cd /usr; }; gh x"])(
@@ -1757,6 +1823,21 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		]);
 		expect(
 			runDirs("flock /l -c 'f() { :; }; cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("does not move a -c string's later run through a cd an eval may define, and moves it where none ran (#6451)", () => {
+		expect(
+			runDirs(`flock /l -c 'eval "cd() { :; }"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c '"eval" "cd() { :; }"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c 'eval "echo hi"; cd /; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(
+			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
 		).toEqual(["/"]);
 	});
 
@@ -2979,6 +3060,16 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		expect(repoWalk(`cd ${WORKTREE}; git checkout x`).out).toContain(
 			`[checkout][${WORKTREE}]`,
 		);
+	});
+
+	it("judges a git run where it stood before a cd an eval may define, and where the cd took it after none (#6451)", () => {
+		const { calls } = repoWalk(
+			`eval 'cd() { :; }'; cd ${WORKTREE}; git checkout x`,
+		);
+		expect(calls.map((call) => call.tree)).toEqual([SHARED]);
+		expect(
+			repoWalk(`cd ${WORKTREE}; eval 'echo hi'; git checkout x`).out,
+		).toContain(`[checkout][${WORKTREE}]`);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {

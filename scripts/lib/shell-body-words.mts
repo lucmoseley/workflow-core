@@ -16,6 +16,9 @@ export const COMMAND_OPENING_WORDS = [
 	"coproc",
 ];
 
+export const VARIABLE_LOOPS = ["for", "select"];
+export const LOOP_BODIES = ["do", "{"];
+
 export const TIME_OPTIONS = ["-p", "--"];
 
 export const REDIRECT_START = /[<>]|&>/;
@@ -24,6 +27,8 @@ const isRedirectStart = (c: string, next: string): boolean =>
 	(c + next).search(REDIRECT_START) === 0;
 
 type Next = "command" | "name" | "argument";
+
+type LoopHeader = "none" | "opener" | "variable";
 
 type ParenRole = "body" | "pattern";
 
@@ -51,6 +56,7 @@ export class BodyWords {
 	defining = false;
 	named = false;
 	inComment = false;
+	loopHeader: LoopHeader = "none";
 
 	clone(): BodyWords {
 		return Object.assign(new BodyWords(), {
@@ -114,6 +120,7 @@ export class BodyWords {
 	endLine(): void {
 		this.inComment = false;
 		this.named = false;
+		this.loopHeader = "none";
 		if (this.isAtCommandLevel()) this.next = "command";
 	}
 
@@ -138,10 +145,11 @@ export class BodyWords {
 	}
 
 	takeCommandWord(word: string | null): void {
-		const { next, timeOptions } = this;
+		const { next, timeOptions, loopHeader } = this;
 		this.named = next === "command" && FUNCTION_NAME.test(word ?? "");
 		this.next = next === "name" ? "command" : "argument";
 		this.timeOptions = [];
+		this.takeLoopHeaderWord(loopHeader, word);
 		if (next !== "command" || word === null) return;
 		const option = timeOptions.indexOf(word);
 		if (option >= 0) {
@@ -151,10 +159,17 @@ export class BodyWords {
 			this.cases.push({ at: "header", subjectRead: false });
 		else if (word === "esac" && this.ownCase()) this.closeCase();
 		else if (word === "function") this.next = "name";
+		else if (VARIABLE_LOOPS.includes(word)) this.loopHeader = "opener";
 		else if (COMMAND_OPENING_WORDS.includes(word)) {
 			this.next = "command";
 			if (word === "time") this.timeOptions = TIME_OPTIONS;
 		}
+	}
+
+	takeLoopHeaderWord(previous: LoopHeader, word: string | null): void {
+		this.loopHeader = previous === "opener" ? "variable" : "none";
+		if (previous === "variable" && LOOP_BODIES.includes(word ?? ""))
+			this.next = "command";
 	}
 
 	closeCase(): void {
@@ -165,6 +180,7 @@ export class BodyWords {
 	feedOperator(text: string, j: number): number {
 		this.endWord();
 		this.named = false;
+		this.loopHeader = "none";
 		const own = this.ownCase();
 		if (own?.at === "pattern") return 0;
 		const run = /^;;&?|^;&/.exec(text.slice(j))?.[0];
@@ -177,6 +193,8 @@ export class BodyWords {
 	}
 
 	feedOpenParen(): ParenRole {
+		if (this.loopHeader === "opener" && !this.word)
+			this.loopHeader = "variable";
 		const own = this.ownCase();
 		if (own?.at === "pattern") {
 			const leading = own.atStart && !this.word;
