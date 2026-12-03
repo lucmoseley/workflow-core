@@ -19462,6 +19462,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/baseline-cache.mts": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22286,6 +22287,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/check-side.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22343,6 +22345,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/check-sink.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -22636,6 +22639,7 @@
 		],
 		"scripts/lib/child-buffer.mts": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -24676,6 +24680,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/clock.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -25024,6 +25029,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/code-edges.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -25894,6 +25900,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/commit-sha.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -30905,6 +30912,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/envelope-frame-keys.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -31316,6 +31324,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fault-diff.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -31398,6 +31407,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/fault-profiles.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -36511,6 +36521,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/git-tree.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -39678,6 +39689,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-envelope.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -42127,6 +42139,7 @@
 		],
 		"scripts/lib/is-under.mts": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -45196,6 +45209,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/landing-refs.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -47868,6 +47882,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/merge-heads.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -49150,6 +49165,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/notify-report.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -49993,6 +50009,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/outcome-error.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -51495,6 +51512,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/persist-mode.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -53034,6 +53052,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/post-commit-steps.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -54759,6 +54778,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/program-scope.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -67739,6 +67759,7 @@
 		],
 		"scripts/lib/session-id.js": [
 			"scripts/admission.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -74654,6 +74675,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/tree-listing.js": [
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -74912,6 +74934,7 @@
 			"scripts/admission.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
+			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
