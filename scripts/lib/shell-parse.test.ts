@@ -998,6 +998,49 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		[
+			"{ cd /tmp; gh x; } | cat; gh y",
+			"cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["if true; then cd /tmp; fi & gh y", "true=/start cd=/start gh=/start"],
+		[
+			"while true; do cd /tmp; done | cat; gh y",
+			"true=/start cd=/start cat=/start gh=/start",
+		],
+		["{ cd /tmp; } > /dev/null | cat; gh y", "cd=/start cat=/start gh=/start"],
+		[
+			"cat | { { cd /tmp; }; gh x; } | cat; gh y",
+			"cat=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		[
+			"gh a | if cd /tmp; then gh x; fi | cat; gh y",
+			"gh=/start cd=/start gh=/tmp cat=/start gh=/start",
+		],
+		["{ cd /tmp; } && gh x | cat; gh y", "cd=/start gh=/tmp cat=/tmp gh=/tmp"],
+		["cd /tmp | cat; gh y", "cd=/start cat=/start gh=/start"],
+	])(
+		"moves the directory only inside a compound that runs apart, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		[
+			"shopt -s lastpipe; echo | { cd /tmp; }; gh y",
+			"shopt=/start echo=/start cd=/start gh=",
+		],
+		["cat | { cd /tmp; gh x; }; gh y", "cat=/start cd=/start gh=/tmp gh="],
+		["echo | cd /tmp; gh y", "echo=/start cd=/start gh="],
+		["echo | { gh x; }; gh y", "echo=/start gh=/start gh=/start"],
+	])(
+		"makes the directory unknown after a pipeline's last member moves it, which lastpipe runs in this shell, %s (#6456)",
+		(command, placed) => {
+			expect(cwds(command).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
 		"cd() { :; }; cd /tmp",
 		"function cd { :; }; cd /tmp",
 		"function cd() { :; }; cd /tmp",
@@ -1267,8 +1310,12 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/usr", "/start"]);
-		expect(last("true | { true; cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
+		expect(last("{ true; cd /usr; } | cat; gh x")).toEqual(["/start"]);
+		expect(last("true | { true; cd /usr; }; gh x")).toEqual([
+			"",
+			"/usr",
+			"/start",
+		]);
 		expect(last("f() { cd /usr; }; gh x")).toEqual(["/usr", "/start"]);
 		expect(last("{ cd /usr; }; if true; then true; fi; gh x")).toEqual([
 			"/usr",
@@ -1314,7 +1361,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			"/usr",
 			"/start",
 		]);
-		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/usr", "/start"]);
+		expect(last('{ cd /usr; } | gh "$(x)"; gh y')).toEqual(["/start"]);
 		expect(last('{ gh "$(x)"; cd /usr; }; gh y')).toEqual(["/usr"]);
 		expect(last('cd /missing || X="$(y)" cd /a; gh x')).toEqual([
 			"/a",
@@ -1731,6 +1778,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'cd /missing || cd /usr; gh x'")?.at(-1),
 		).toEqual(["/usr", "/missing"]);
 	});
+
+	it.each([
+		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
+		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
+		["bash -c 'cat | { cd /tmp; gh x; }; gh y'", ""],
+		["bash -c 'echo | cd /tmp; gh y'", ""],
+	])(
+		"moves a -c string's directory only inside a compound that runs apart, %s (#6456)",
+		(command, dir) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe(dir);
+		},
+	);
 
 	it.each([
 		["env -C $X find . -x", [["/x"]]],
