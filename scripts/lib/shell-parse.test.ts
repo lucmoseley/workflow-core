@@ -1607,6 +1607,36 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["bash -c $'true\ncd /b\ntrue'; gh x", "gh=/start"],
+		["bash -c $'cd /b\ngh y'", "gh=/b"],
+		["bash -c $'cd /b\ncd \\'/c\\'\ngh y'", "gh=/c"],
+		["bash -c $'true\ncd /b\\ncd c\ngh y'", "gh=/b/c"],
+		["bash -c $'cd /b\ncd \\'c\\''; gh x", "gh=/start"],
+		["bash -c $'cd /b\\ncd c\ntrue\ngh y'", "gh=/b/c"],
+		["bash -c $'true\ncd /b\\ngh y'", "gh=/b"],
+		["bash -c $'true\ntrue; cd /c\\x3b gh y'", "gh=/c"],
+		["bash -c $'cd /b\ntrue'$'\ncd \\'/c\\'\ngh y'", "gh=/c"],
+		["echo $'x\ncd /c\\x3b gh y'; gh z", "gh=/start"],
+	])(
+		"walks a split ANSI-C quoted shell script as a subshell of its decoded lines, %s (#6519)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it("decodes a split ANSI-C script's closing line when its word runs on past the line (#6519)", () => {
+		expect(cwds(`bash -c $'cd /b\ncd \\'/c\\'; gh y'"a\nb"`)).toContain(
+			"gh=/c",
+		);
+	});
+
+	it("reads a split script's lines past its ANSI-C quote as the quote they sit in (#6519)", () => {
+		expect(cwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toBe(
+			cwds("cd /b; cd \\x2fc; gh y").at(-1),
+		);
+	});
+
+	it.each([
 		['bash -c "cd /b\necho $(gh y)\ntrue"', "gh=/start"],
 		['bash -c "cd /b\necho `gh y`\ntrue"', "gh=/start"],
 		['bash -c "cd /b\ntrue $(gh y)"', "gh=/start"],

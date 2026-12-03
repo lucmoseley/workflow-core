@@ -718,7 +718,7 @@ class Lexer {
 			const quoted = indexOfAny(text, "'\"\\`", i);
 			if (quoted < 0 || (end >= 0 && i + end < quoted))
 				return end < 0 ? text.length : i + end;
-			i = this.lexStep(text, quoted);
+			i = this.lexStep(text, i);
 		}
 		return this.frames || this.escaped ? -1 : text.length;
 	}

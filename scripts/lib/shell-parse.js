@@ -35,6 +35,7 @@ const {
 	isEscape,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
+const { decodeAnsiC } = require("./ansi-c.js");
 const {
 	dirsAfter,
 	moveDir,
@@ -1448,13 +1449,17 @@ function absorbVerdicts(lx, spans) {
 function commandVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
+	let inAnsiCScript = false;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans);
+			inAnsiCScript = lx.frames.endsWith("E") && isShellScriptOpen(lx, spans);
 		}
-		if (!isCommandAbsorbed(framedPart(lx, line, spans), spans)) return "keep";
+		const part = framedPart(lx, line, spans);
+		const read = inAnsiCScript ? decodeAnsiC(part) : part;
+		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
@@ -1602,6 +1607,12 @@ function quoteOpenerRun(lx) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isShellScriptOpen(lx, spans) {
+	const run = quoteOpenerRun(lx);
+	return run !== null && isShellScriptNext(run, spans);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpen(lx, spans) {
 	const run = quoteOpenerRun(lx);
 	return run !== null && isScriptNext(run, spans);
@@ -1647,7 +1658,7 @@ function buildScriptSplitter(lx, spans) {
 				double: line.charAt(opened) === '"',
 				start: wrapperCdText(run, trackerSpans),
 				tracker,
-				body: [line.slice(opened + 1)],
+				body: [scriptDecoder(tracker)(line.slice(opened + 1))],
 				slots: [...slots],
 			};
 			return HELD;
@@ -1663,17 +1674,23 @@ function buildScriptSplitter(lx, spans) {
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
+		const decode = scriptDecoder(open.tracker);
 		const closed = open.tracker.lexFrameEnd(line, 0);
-		const wordEnd =
-			closed < 0 ? -1 : open.tracker.lexWordEnd(line.slice(closed));
+		if (closed < 0) {
+			open.body.push(decode(line));
+			open.slots.push(...slots);
+			return HELD;
+		}
+		const inQuote = decode(line.slice(0, closed - 1));
+		const wordEnd = open.tracker.lexWordEnd(line.slice(closed));
 		if (wordEnd < 0) {
-			open.body.push(line);
+			open.body.push(inQuote + line.slice(closed - 1));
 			open.slots.push(...slots);
 			return HELD;
 		}
 		script = null;
 		const end = closed + wordEnd;
-		open.body.push(`${line.slice(0, closed - 1)}${line.slice(closed, end)}`);
+		open.body.push(`${inQuote}${line.slice(closed, end)}`);
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = AFTER_SCRIPT_WORD.test(rest) ? ";:" : "";
@@ -1711,6 +1728,10 @@ function buildScriptSplitter(lx, spans) {
 		isSplitScriptOpen: () => script !== null,
 	};
 }
+
+/** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
+const scriptDecoder = (tracker) =>
+	tracker.frames.startsWith("E") ? decodeAnsiC : (text) => text;
 
 /** @param {string} raw */
 function expandDoubleQuoted(raw) {
