@@ -889,47 +889,45 @@ function absorbVerdicts(lx, spans) {
 }
 
 /** @param {string} segment */
-function guardedHead(segment) {
+function guardedWords(segment) {
 	const { words, wi, ran } = commandWords(segment, { bare: true });
-	const head = basename(words[wi] ?? "");
-	return ran && GUARDED_HEADS.includes(head) ? head : null;
+	const run = words.slice(wi);
+	return ran && GUARDED_HEADS.includes(basename(run[0] ?? "")) ? run : null;
 }
 
 /** @param {string} line @param {string[]} spans */
-const lineGuardedHeads = (line, spans) =>
+const isCommandAbsorbed = (line, spans) =>
 	withScratchSpans(spans, () =>
-		flatSegments(maskText(new Lexer(spans), line)).flatMap(
-			(seg) => guardedHead(seg) ?? [],
+		flatSegments(maskText(new Lexer(spans), line)).some(
+			(seg) => guardedWords(seg) !== null,
 		),
 	);
-
-/** @param {string} line @param {string[]} spans */
-const isCommandAbsorbed = (line, spans) =>
-	lineGuardedHeads(line, spans).length > 0;
 
 /** @param {string} masked @param {string[]} spans */
 const guardedRuns = (masked, spans) =>
 	joinedSegments(masked)
 		.flatMap((seg) => withLifted(seg, spans))
 		.flatMap(({ segment }) => {
-			if (!guardedHead(segment)) return [];
-			const { words, wi } = commandWords(segment, { bare: true });
-			return asWritten(words.slice(wi).join(" "), spans);
+			const run = guardedWords(segment);
+			return run ? asWritten(run.join(" "), spans) : [];
 		});
 
+/** @param {string[]} walked @param {string} run */
+function takeRun(walked, run) {
+	const at = walked.indexOf(run);
+	if (at < 0) return false;
+	walked.splice(at, 1);
+	return true;
+}
+
 /** @param {string} joined @param {string[]} lines @param {string[]} spans */
-function isEveryGuardedWalked(joined, lines, spans) {
-	return withScratchSpans(spans, () => {
+const isEveryGuardedWalked = (joined, lines, spans) =>
+	withScratchSpans(spans, () => {
 		const walked = guardedRuns(joined, spans);
 		return lines
 			.flatMap((line) => guardedRuns(maskText(new Lexer(spans), line), spans))
-			.every((run) => {
-				const at = walked.indexOf(run);
-				if (at >= 0) walked.splice(at, 1);
-				return at >= 0;
-			});
+			.every((run) => takeRun(walked, run));
 	});
-}
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
