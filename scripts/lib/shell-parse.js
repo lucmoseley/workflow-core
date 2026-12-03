@@ -2362,7 +2362,7 @@ function enclosingTails(parsed, segIdx) {
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
-			holdsCommands(segments, open) &&
+			isCommandHolder(segments, open) &&
 			!/[$<>]$/.test(segments[open - 1] ?? "")
 		)
 			tails.push(closingBracket(parsed, open) + 1);
@@ -2684,6 +2684,10 @@ function commandHead(words, place) {
 }
 
 /** @param {string} segment */
+const segmentHead = (segment) =>
+	commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT);
+
+/** @param {string} segment */
 function isCompoundOpening(segment) {
 	const { opens, defines } = compoundWords(segment);
 	return defines || opens.some((o) => o !== "{");
@@ -2691,17 +2695,14 @@ function isCompoundOpening(segment) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const { closes, opens, defines, words } = commandHead(
-		segment.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
+	const { closes, opens, defines, words } = segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
 	return { closes, opens, defines, words };
 }
 
 /** @param {string[]} segments @param {number} at */
-function holdsCommands(segments, at) {
+function isCommandHolder(segments, at) {
 	const before = segments[at - 1] ?? "";
 	if (/[=]\s*$/.test(before)) return false;
 	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
@@ -2720,10 +2721,7 @@ function functionParensName(segments, close) {
 
 /** @param {string} before */
 function functionHead(before) {
-	const { keywordStripped, words } = commandHead(
-		before.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
+	const { keywordStripped, words } = segmentHead(before);
 	return { keywordStripped, name: words };
 }
 
@@ -2762,10 +2760,7 @@ function definedNames(parsed) {
 			segments[i + 3] === SCOPE_CLOSE
 				? functionParensName(segments, i + 3)
 				: "";
-		return (
-			parens ||
-			commandHead(segment.trim().split(/\s+/), UNPLACED_SEGMENT).definedName
-		);
+		return parens || segmentHead(segment).definedName;
 	});
 	definedMemo.set(parsed, names);
 	return names;
@@ -2778,6 +2773,9 @@ function definedNames(parsed) {
  * @property {Map<string, Set<Callee>>} bodyCalls
  * @property {Set<string>} liveNames
  * @property {boolean[]} inBody
+ * @property {Set<string>} allNames
+ * @property {boolean[]} inLoop
+ * @property {boolean[]} inAnyDefinitionReach
  * @property {boolean} lastpipe
  * @property {boolean} runsAnywhere
  */
@@ -2805,6 +2803,8 @@ const HIDDEN_RUNNER = /\b(?:trap|alias|expand_aliases|extglob)\b/;
 
 const ANY_FUNCTION = Symbol("any function");
 
+const LOOP_OPENERS = new Set(CLOSERS.get("done"));
+
 /** @param {Parsed} parsed @returns {ShellDefinitions} */
 function shellDefinitions(parsed) {
 	const known = shellDefinitionsMemo.get(parsed);
@@ -2821,6 +2821,15 @@ function shellDefinitions(parsed) {
 	const owners = segments.map((_, i) =>
 		defs.findLast(({ at, end }) => at < i && i <= end),
 	);
+	const compounds = compoundSpans(parsed) ?? [];
+	const loops = compounds.filter(([, , opener]) => LOOP_OPENERS.has(opener));
+	const apart = compounds.filter(([open, close]) =>
+		isRunApart(parsed, open, extendEnd(parsed, close), lastpipe),
+	);
+	/** @param {Compound[]} spans @param {number} i */
+	const isHeldBy = (spans, i) =>
+		spans.some(([open, close]) => open <= i && i <= close);
+	const inLoop = segments.map((_, i) => isHeldBy(loops, i));
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -2828,21 +2837,26 @@ function shellDefinitions(parsed) {
 		bodyCalls: new Map(),
 		liveNames: new Set(),
 		inBody: owners.map((owner) => owner !== undefined),
+		allNames: new Set(defs.map(({ name }) => name)),
+		inLoop,
+		inAnyDefinitionReach: inLoop.map(
+			(looped, i) => looped || isHeldBy(apart, i),
+		),
 		lastpipe,
 		runsAnywhere,
 	};
-	defs.forEach((def, k) => {
-		if (isRunApartOrEnclosed(parsed, def.at, def.end, lastpipe)) return;
+	for (const def of defs) {
+		if (isRunApartOrEnclosed(parsed, def.at, def.end, lastpipe)) continue;
 		out.liveNames.add(def.name);
-		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
+		const owner = owners[def.at];
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
 		else if (!isInSubshell(parsed, owner.at, def.at)) {
 			const names = out.bodyDefs.get(owner.name) ?? [];
 			out.bodyDefs.set(owner.name, [...names, def.name]);
 		}
-	});
+	}
 	segments.forEach((segment, i) => {
-		const opened = defs.find(({ at }) => at === i && opensOwnBody(segment));
+		const opened = defs.find(({ at }) => at === i && hasInlineBody(segment));
 		const owner = opened ?? owners[i];
 		if (!owner || isInSubshell(parsed, owner.at, i)) return;
 		const cw = commandWords(segment, { place: buildSegmentPlace(parsed, i) });
@@ -2870,11 +2884,8 @@ function calledName(parsed, segIdx, cw, lastpipe) {
 }
 
 /** @param {string} segment */
-function opensOwnBody(segment) {
-	const { definedName, keywordStripped, words } = commandHead(
-		segment.trim().split(/\s+/),
-		UNPLACED_SEGMENT,
-	);
+function hasInlineBody(segment) {
+	const { definedName, keywordStripped, words } = segmentHead(segment);
 	return definedName !== "" && !keywordStripped && words.length > 0;
 }
 
@@ -2942,9 +2953,12 @@ const isInSubshell = (parsed, from, to) =>
  * @param {string} head
  */
 function isShadowed(functions, parsed, segIdx, head) {
-	const { inBody, liveNames } = shellDefinitions(parsed);
+	const { inBody, liveNames, inAnyDefinitionReach, allNames } =
+		shellDefinitions(parsed);
 	return (
-		functions.has(head) || (inBody[segIdx] === true && liveNames.has(head))
+		functions.has(head) ||
+		(inBody[segIdx] === true && liveNames.has(head)) ||
+		(inAnyDefinitionReach[segIdx] === true && allNames.has(head))
 	);
 }
 
@@ -2965,7 +2979,11 @@ function withDefinitions(functions, parsed, segIdx, cw) {
 	const runs =
 		defs.runsAnywhere || callee === ANY_FUNCTION
 			? [...defined]
-			: [callee].filter((name) => functions.has(name));
+			: [callee].filter(
+					(name) =>
+						functions.has(name) ||
+						(defs.inLoop[segIdx] === true && defs.allNames.has(name)),
+				);
 	const reached = withBodyDefinitions(defs, defined, runs);
 	return reached.size > functions.size ? reached : functions;
 }
@@ -2978,14 +2996,14 @@ function withDefinitions(functions, parsed, segIdx, cw) {
  */
 function withBodyDefinitions({ bodyDefs, bodyCalls }, functions, runs) {
 	const reached = new Set(functions);
-	const ran = new Set(runs);
-	let runsAny = false;
-	for (const name of ran) {
+	const called = new Set(runs);
+	let callsAnyFunction = false;
+	for (const name of called) {
 		for (const inner of bodyDefs.get(name) ?? []) reached.add(inner);
 		for (const callee of bodyCalls.get(name) ?? [])
-			if (callee === ANY_FUNCTION) runsAny = true;
-			else ran.add(callee);
-		if (runsAny) for (const next of reached) ran.add(next);
+			if (callee === ANY_FUNCTION) callsAnyFunction = true;
+			else called.add(callee);
+		if (callsAnyFunction) for (const next of reached) called.add(next);
 	}
 	return reached;
 }
@@ -3003,7 +3021,7 @@ function commandStarts(parsed) {
 			return false;
 		}
 		if (segment === SCOPE_OPEN) {
-			brackets.push({ from: i, holds: holdsCommands(segments, i) });
+			brackets.push({ from: i, holds: isCommandHolder(segments, i) });
 			return false;
 		}
 		if (segment === SCOPE_CLOSE) {

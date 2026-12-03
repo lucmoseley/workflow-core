@@ -1060,10 +1060,28 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; function g { $1; }; g f; cd /tmp",
 		"f() { cd() { :; }; }; function g { eval f; }; g; cd /tmp",
 		"f() { cd() { :; }; }; function g { k; }; function k { f; }; g; cd /tmp",
+		"for i in 1 2; do g; g() { f; }; done; f() { cd() { :; }; }; cd /tmp",
+		"for i in 1 2; do f; f() { cd() { :; }; }; done; cd /tmp",
+		"for i in 1 2; do g; f; done; f() { g() { cd() { :; }; }; }; cd /tmp",
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"f() { cd() { :; }; }; if true; then f; cd /tmp; gh x; fi | cat",
+		"if true; then cd() { :; }; cd /tmp; gh x; fi | cat",
+		"while true; do cd() { :; }; cd /tmp; gh x; done | cat",
+		"g() { if :; then cd() { :; }; cd /tmp; gh x; fi & }; g",
+		"{ cd() { :; }; cd /tmp; gh x; } | cat",
+		"cat | { cd() { :; }; cd /tmp; gh x; }",
+		"for i in 1 2; do cd /tmp; gh x; cd() { :; }; done",
+	])(
+		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
+		(command) => {
+			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
 	);
 
