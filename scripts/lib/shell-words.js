@@ -1303,6 +1303,7 @@ module.exports = {
 	holdsGlob,
 	unescapeGlob,
 	scanSentinels,
+	beforeFirst,
 	decodeDollarQuote,
 	literal,
 	literalPlaces,
