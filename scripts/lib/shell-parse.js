@@ -1252,8 +1252,7 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @typedef {{ expands: boolean } | null} BodyReading
- * @typedef {CommandLine & { body: BodyReading }} PendingLine
+ * @typedef {CommandLine & { body: { expands: boolean } | null }} PendingLine
  */
 
 /** @type {HeredocBody} */
@@ -1273,15 +1272,17 @@ function joinLogicalLines(commandLines, lx, spans) {
 	/** @type {PendingLine[]} */
 	let pending = [];
 	const apart = linesApart(lx, spans);
+	/** @param {string[]} texts @param {HeredocBody[]} slots */
+	const keep = (texts, slots) => {
+		kept.push(...texts);
+		const shown = slotsShown(texts.join("\n"), slots, spans);
+		bodies.inOrder.push(...shown.inOrder);
+		bodies.stray.push(...shown.stray);
+	};
 	const keepPerLine = () => {
 		const masked = apart.mask(pending.map(({ line }) => line));
-		for (const [i, { slots }] of pending.entries()) {
-			const texts = masked[i] ?? [];
-			kept.push(...texts);
-			const shown = slotsShown(texts.join("\n"), slots, spans);
-			bodies.inOrder.push(...shown.inOrder);
-			bodies.stray.push(...shown.stray);
-		}
+		for (const [i, { slots }] of pending.entries())
+			keep(masked[i] ?? [], slots);
 		pending = [];
 		lx.reset();
 	};
@@ -1306,8 +1307,10 @@ function joinLogicalLines(commandLines, lx, spans) {
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
-			kept.push(lx.out);
-			bodies.inOrder.push(...pending.flatMap((p) => p.slots));
+			keep(
+				[lx.out],
+				pending.flatMap((p) => p.slots),
+			);
 			pending = [];
 			lx.reset();
 		}
@@ -1335,7 +1338,7 @@ function slotsShown(text, slots, spans) {
 
 /**
  * @typedef {"keep" | "split" | "checkLift"} Verdict
- * @typedef {{ verdict: Verdict, body: BodyReading }} LineVerdict
+ * @typedef {{ verdict: Verdict, body: { expands: boolean } | null }} LineVerdict
  */
 
 /** @type {LineVerdict} */

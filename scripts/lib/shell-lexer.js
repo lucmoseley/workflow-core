@@ -663,7 +663,10 @@ class Lexer {
 	/** @returns {{ expands: boolean } | null} */
 	heredocFrame() {
 		if (!this.frames.endsWith("H")) return null;
-		return { expands: this.expands[this.frames.length - 1] === true };
+		const expands = this.expands[this.frames.length - 1];
+		if (expands === undefined)
+			throw new Error("a heredoc frame with no expansion record");
+		return { expands };
 	}
 
 	open() {
