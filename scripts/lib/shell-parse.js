@@ -23,6 +23,7 @@ const {
 	shellStringAt,
 	isShellStringAwaited,
 	SHELLS,
+	programSource,
 	SCOPE_MARK,
 	OP_MARK,
 	WORD_BREAK,
@@ -546,6 +547,7 @@ const isWriteRedirect = (kind) =>
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
  * @property {Map<number, string[]>} expandingBodies
+ * @property {Map<number, string[]>} heredocBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -568,11 +570,13 @@ function parseCommand(subject, spans = []) {
 	const bodyLifted = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
+	/** @type {Map<number, string[]>} */
+	const heredocBodies = new Map();
 	/** @type {Map<number, SubstitutionChain>} */
 	const chains = new Map();
 	let conditional = -1;
 	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
-		const { lifts, bodyLifts, expanding, own } = liftedRun;
+		const { lifts, bodyLifts, expanding, heredocs, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
 		run.forEach(({ chainFromHead }, n) => {
@@ -586,6 +590,7 @@ function parseCommand(subject, spans = []) {
 			bodyLifted.set(segments.length - 1, bodyLifts.length);
 		if (expanding.length > 0)
 			expandingBodies.set(segments.length - 1, expanding);
+		if (heredocs.length > 0) heredocBodies.set(segments.length - 1, heredocs);
 	});
 	if (before >= 0 && conditional < 0) conditional = segments.length;
 	/** @type {SegmentList} */
@@ -600,6 +605,7 @@ function parseCommand(subject, spans = []) {
 		lifted,
 		bodyLifted,
 		expandingBodies,
+		heredocBodies,
 	};
 	addChains(base, spans, chains);
 	return Object.assign(base, { chains });
@@ -682,7 +688,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], heredocs: string[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -706,6 +712,7 @@ function liftedRuns(masked, { inOrder, stray }, spans) {
 				liftInner(substitutionsFrom(text, 0), spans),
 			),
 			expanding,
+			heredocs: inOrder.slice(from, next).map((body) => body.text),
 			own,
 		};
 	});
@@ -2498,6 +2505,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					scope,
 					isDir: ports.isDir,
+					stdin: () => segmentStdin(walk, redirs, segIdx),
 				}),
 				redirects,
 				writeTargets: (w = own, cwd = cwdOf(walk)) =>
@@ -2518,12 +2526,33 @@ function walkCommands(parsed, fn, ports) {
 }
 
 /**
+ * #6528
+ * @param {Walk} walk
+ * @param {RedirectEntry[]} redirs
+ * @param {number} segIdx
+ * @returns {string | null}
+ */
+function segmentStdin(walk, redirs, segIdx) {
+	const redirects = parseRedirects(redirs, walk.scope, (w) =>
+		absolutePath(walk, w),
+	);
+	const { spans } = walk.scope;
+	const fed = redirects.findLast((r) => r.fd === "0");
+	if (fed?.kind === "here-string") return literal(fed.target, spans).text;
+	if (fed?.kind !== "heredoc") return null;
+	const nth = redirects
+		.slice(0, redirects.indexOf(fed))
+		.filter((r) => r.kind === "heredoc").length;
+	return walk.parsed.heredocBodies.get(segIdx)?.[nth] ?? null;
+}
+
+/**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ scope: Scope, isDir: (path: string) => boolean }} at
+ * @param {{ scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
-function commandRuns(words, cwds, { scope, isDir }) {
+function commandRuns(words, cwds, { scope, isDir, stdin }) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
@@ -2542,7 +2571,7 @@ function commandRuns(words, cwds, { scope, isDir }) {
 		const key = judged.join(" ");
 		const known = byJudged.get(key);
 		if (known) return known;
-		const [first, ...later] = unwrap(words, scope.spans, judged);
+		const [first, ...later] = unwrap(words, scope.spans, judged, stdin());
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
 		byJudged.set(key, runs);
@@ -3184,7 +3213,12 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @param {{ unwrapped: boolean, isDir: (path: string) => boolean }} how
  * @returns {(GitTarget & { sub: string, args: string[] })[]}
  */
-function parseGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
+function parseGitSegment(
+	walk,
+	{ words, wi, assignEnd, redirs, ran },
+	segIdx,
+	how,
+) {
 	settleCwdDoubt(walk, segIdx);
 	if (!ran) {
 		markRepoVarsUnread(walk, words, true);
@@ -3195,7 +3229,8 @@ function parseGitSegment(walk, { words, wi, assignEnd, ran }, segIdx, how) {
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
-	const unwrapped = unwrap(own, walk.scope.spans);
+	const stdin = segmentStdin(walk, redirs, segIdx);
+	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
 	const runs = how.unwrapped
 		? unwrapped
 		: [
@@ -6067,16 +6102,22 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
+ * @param {string | null} [stdin]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
-function unwrap(words, spans, judged = []) {
+function unwrap(words, spans, judged = [], stdin = null) {
 	/** @type {Unwrapped[]} */
 	const pending = [];
-	const first = stripRun(buildBareRun(words), { spans, judged, pending });
+	const first = stripRun(buildBareRun(words), {
+		spans,
+		judged,
+		pending,
+		stdin,
+	});
 	/** @type {Unwrapped[]} */
 	const later = [];
 	for (let run = pending.shift(); run !== undefined; run = pending.shift())
-		later.push(stripRun(run, { spans, judged, pending }));
+		later.push(stripRun(run, { spans, judged, pending, stdin: null }));
 	return [first, ...later];
 }
 
@@ -6092,11 +6133,12 @@ function unwrapArgv(argv) {
 
 /**
  * @param {Unwrapped} run
- * @param {{ spans: string[], judged: string[], pending: Unwrapped[] }} with
+ * @param {{ spans: string[], judged: string[], pending: Unwrapped[], stdin: string | null }} with
  * @returns {Unwrapped}
  */
-function stripRun(run, { spans, judged, pending }) {
+function stripRun(run, { spans, judged, pending, stdin }) {
 	const st = buildStrip(run, judged, pending);
+	st.stdin = stdin;
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -6106,6 +6148,7 @@ function stripRun(run, { spans, judged, pending }) {
 		unread: st.unread,
 		watched: st.watched,
 		scriptWords: st.scriptWords,
+		scriptText: st.scriptText,
 	};
 }
 
@@ -6171,6 +6214,7 @@ const buildBareRun = (words) => ({
 	unread: [],
 	watched: false,
 	scriptWords: null,
+	scriptText: null,
 });
 
 /**
@@ -6195,6 +6239,8 @@ const buildStrip = (run, judged, pending) => ({
 	unread: [...run.unread],
 	watched: run.watched,
 	scriptWords: run.scriptWords,
+	scriptText: run.scriptText,
+	stdin: null,
 	pending,
 });
 
@@ -6249,6 +6295,8 @@ const resetsEnv = (w, flags) =>
  * @property {boolean} awaitsScript
  * @property {string | null} script
  * @property {number[] | null} scriptWords
+ * @property {string | null} scriptText
+ * @property {string | null} stdin
  */
 
 /**
@@ -6272,8 +6320,8 @@ function stripOne(st, first, spans) {
 		return "next";
 	}
 	if (st.judged.includes(w)) return "done";
-	const at = shellStringIn(st, w, spans);
-	if (at !== null) return stripShell(st, at + 1, spans);
+	const shell = stripShellIn(st, w, spans);
+	if (shell !== null) return shell;
 	const wrapper = WRAPPERS.get(w);
 	if (!wrapper) return "done";
 	st.inEnv = w === "env" || w === "sudo";
@@ -6316,6 +6364,46 @@ function stripShell(st, at, spans) {
 		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
 		spans,
 	);
+	return "next";
+}
+
+/**
+ * @param {Strip} st
+ * @param {string} w
+ * @param {string[]} spans
+ * @returns {"next" | null}
+ */
+function stripShellIn(st, w, spans) {
+	const at = shellStringIn(st, w, spans);
+	if (at !== null) return stripShell(st, at + 1, spans);
+	const stdin = stdinScriptOf(st, w, spans);
+	return stdin === null ? null : stripStdinShell(st, stdin, spans);
+}
+
+/**
+ * @param {Strip} st @param {string} w @param {string[]} spans
+ * @returns {string | null}
+ */
+const stdinScriptOf = (st, w, spans) =>
+	SHELLS.includes(w) &&
+	programSource(
+		w,
+		st.ws.slice(1).map((x) => literal(x, spans).text),
+	)?.source === "stdin"
+		? st.stdin
+		: null;
+
+/**
+ * @param {Strip} st
+ * @param {string} stdin
+ * @param {string[]} spans
+ * @returns {"next"}
+ */
+function stripStdinShell(st, stdin, spans) {
+	st.inEnv = false;
+	st.stdin = null;
+	st.script = stdin;
+	runScript(st, { script: stdin, from: [] }, spans);
 	return "next";
 }
 
@@ -6371,6 +6459,7 @@ function stepAfterFlags(st, wrapper, spans) {
  */
 function runScript(st, { script, from }, spans) {
 	st.scriptWords ??= from;
+	st.scriptText ??= script;
 	noteWrapper(st, []);
 	/** @type {Unwrapped[]} */
 	const runs = parseScript(script, spans).map((cmd) => ({
@@ -6384,6 +6473,7 @@ function runScript(st, { script, from }, spans) {
 		unread: [...st.unread, ...cmd.unread],
 		watched: st.watched,
 		scriptWords: st.scriptWords,
+		scriptText: st.scriptText,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	}));
 	const [first, ...later] = runs;

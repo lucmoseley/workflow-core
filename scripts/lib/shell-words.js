@@ -652,6 +652,7 @@ const WRAPPERS = new Map([
  * @property {string[]} unread
  * @property {boolean} watched
  * @property {number[] | null} scriptWords
+ * @property {string | null} scriptText
  * @property {true} [envReset]
  */
 
