@@ -20,7 +20,7 @@ const FOURFOLD_FROM_BYTES = 100_000;
 const SMALL_COMMAND_BYTES = 3000;
 // guess, #6688: the fill falls short by less than one repeated word
 const MIN_FILL = 0.99;
-// guess, #6688: the least of two runs drops one GC pause
+// guess, #6688: the least of two interleaved runs drops one GC pause or load swing
 const RUNS = 2;
 
 describe("measureStages", () => {
@@ -56,9 +56,10 @@ describe("a Bash core's decide on a bash -c command of many -c words", () => {
 	it("grows linearly across a fourfold step, #6688", () => {
 		const out = runWorkWithinHangTimeout({
 			setup: `const { buildBashCWordsCommand, measureCores } = require(${JSON.stringify(path.join(__dirname, "dispatch-stages.mts"))});
-const decideMs = (bytes) => Math.min(...Array.from({ length: ${RUNS} }, () => measureCores(buildBashCWordsCommand(bytes), "guard-issue-body").cores[0].decideMs));
+const decideMs = (bytes) => measureCores(buildBashCWordsCommand(bytes), "guard-issue-body").cores[0].decideMs;
 decideMs(${WARM_BYTES});`,
-			work: `process.stdout.write(JSON.stringify([decideMs(${FOURFOLD_FROM_BYTES}), decideMs(${4 * FOURFOLD_FROM_BYTES})]));`,
+			work: `const pairs = Array.from({ length: ${RUNS} }, () => [decideMs(${FOURFOLD_FROM_BYTES}), decideMs(${4 * FOURFOLD_FROM_BYTES})]);
+process.stdout.write(JSON.stringify([0, 1].map((i) => Math.min(...pairs.map((p) => p[i])))));`,
 		});
 		expect(out.status, out.stderr).toBe(0);
 		const [smallMs, largeMs] = JSON.parse(out.stdout);

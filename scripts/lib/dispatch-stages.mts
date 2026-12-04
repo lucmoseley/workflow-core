@@ -67,7 +67,7 @@ export function measureCores(command: string, only?: string) {
 		hook_event_name: "PreToolUse",
 		tool_name: "Bash",
 		tool_input: { command },
-		session_id: "measure-dispatch-overhead",
+		session_id: "measure-cores",
 		cwd: process.cwd(),
 	};
 	const root = hostRoot(process.cwd());
