@@ -30,7 +30,8 @@ HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
 COMMIT_CLASS = "commit"
 SCRATCH_REPO = re.compile(rf"^git\s+init{END_WORD}")
-NO_GATE = re.compile(r"\s(?:--no-verify|-n)(?!\S)|core\.hooksPath=")
+NO_GATE = re.compile(r"\s(?:--no-verify|-[a-zA-Z]*n[a-zA-Z]*)(?!\S)|core\.hooksPath=")
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
 def past_heredocs(cmd, i, words):
@@ -124,7 +125,9 @@ def test_kind(cmd):
     if not tests:
         return None
     gated = not any(SCRATCH_REPO.match(seg) for seg in segs)
-    if gated and any(COMMIT.match(seg) and not NO_GATE.search(seg) for seg in segs):
+    if gated and any(
+        COMMIT.match(seg) and not NO_GATE.search(QUOTED.sub("", seg)) for seg in segs
+    ):
         return COMMIT_CLASS
     if any(TYPECHECK.match(seg) for seg in segs):
         return "tsc"
