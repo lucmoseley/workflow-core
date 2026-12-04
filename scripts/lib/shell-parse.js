@@ -38,6 +38,7 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	PARALLEL_NAMES,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
@@ -1797,9 +1798,6 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"stash",
 	"tag",
 ]);
-
-/** #6588 */
-const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {

@@ -4467,7 +4467,7 @@ describe("logical lines (mantahostels#182)", () => {
 		["/usr/bin/parallel -m'", "' ::: a"],
 		["sem -m '", "'"],
 	])(
-		"walks a shell-run word after GNU parallel's -m: %s, where node x.js -m stays one segment (#6588)",
+		"walks a shell-run word after GNU parallel's -m: %s (#6588)",
 		(open, close) => {
 			expect(
 				walkedRuns(`${open}true\ngit push origin :main${close}`),
