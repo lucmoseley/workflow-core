@@ -3529,6 +3529,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
+		['bash -c "cd /b; echo $(gh y)"', "gh=/start"],
+		['bash -c "cd /b; echo \\$(gh y)"', "gh=/b"],
+		['bash -c "cd /b; echo `gh y`"', "gh=/start"],
+		['bash -c "cd /b;"$(gh y)', "gh=/start"],
+		['flock /l -c "cd /b; echo $(gh y)"', "gh=/start"],
+		["bash -c $(gh y)", "gh=/start"],
+		['watch "cd /b; gh $(x)"', "gh=/b"],
+		["bash -c cd\\ /b\\;gh\\ y", "gh=/b"],
+		["watch cd /b\\; gh y", "gh=/b"],
+	])(
+		"runs an outer substitution of a one-line -c string only outside the script, %s (#6642)",
+		(command, placed) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
 		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
 		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],

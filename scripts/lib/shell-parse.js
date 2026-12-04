@@ -2157,8 +2157,11 @@ function expandedAt(raw, at, double) {
 			runs: null,
 		};
 	const name = c === "$" ? NAME_PREFIX_RE.exec(raw.slice(at + 1)) : null;
-	if (name !== null)
-		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
+	if (name !== null) {
+		const end = at + 1 + name[0].length;
+		const text = end < raw.length ? `$${name[0]}` : `\${${name[0]}}`;
+		return { text, end, runs: null };
+	}
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
@@ -7198,6 +7201,14 @@ const shellStringIn = (st, w, spans) =>
 		: null;
 
 /**
+ * #6642
+ * @param {string[]} words
+ * @param {string[]} spans
+ */
+const receivedScript = (words, spans) =>
+	words.map((w) => closedPiecesValue(w, "", spans).text).join(" ");
+
+/**
  * #6047
  * @param {Strip} st
  * @param {number} at
@@ -7208,7 +7219,7 @@ function stripShell(st, at, spans) {
 	st.inEnv = false;
 	const script = st.ws[at];
 	if (script === undefined) throw new Error(`no -c script at word ${at}`);
-	st.script = literal(script, spans).text;
+	st.script = receivedScript([script], spans);
 	runScript(
 		st,
 		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
@@ -7265,8 +7276,6 @@ function stripStdinShell(st, stdin, spans) {
  */
 function stepAfterFlags(st, wrapper, spans) {
 	const [head, ...tail] = st.ws;
-	/** @param {string[]} ws */
-	const read = (ws) => ws.map((w) => literal(w, spans).text).join(" ");
 	if (wrapper.command === "flock-command" && head !== undefined) {
 		const f = literal(head, spans).text;
 		if (f === "-c" || f === "--command") {
@@ -7275,7 +7284,7 @@ function stepAfterFlags(st, wrapper, spans) {
 				st.awaitsScript = true;
 				return "cut";
 			}
-			st.script = read([string]);
+			st.script = receivedScript([string], spans);
 			runScript(
 				st,
 				{ script: st.script, from: typedIndices(st.wordAt.slice(1, 2)) },
@@ -7290,7 +7299,7 @@ function stepAfterFlags(st, wrapper, spans) {
 			return "cut";
 		}
 		if (!st.execs) {
-			st.script = read(st.ws);
+			st.script = receivedScript(st.ws, spans);
 			runScript(
 				st,
 				{ script: st.script, from: typedIndices(st.wordAt) },
