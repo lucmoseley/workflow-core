@@ -773,17 +773,11 @@ function maskSubject(subject, spans) {
 /** @param {string} masked @param {string[]} spans @param {boolean} nested */
 function relexBackticks(masked, spans, nested) {
 	let out = "";
-	for (let i = 0; i < masked.length; i++) {
-		const c = masked.charAt(i);
-		if (c !== "`") {
-			const step = c === "\\" ? masked.slice(i, i + 2) : c;
-			out += step;
-			i += step.length - 1;
-			continue;
-		}
-		const end = backtickEnd(masked, i + 1);
+	let from = 0;
+	for (const { at, end } of topBackticks(masked)) {
+		out += masked.slice(from, at);
 		const raw = asWritten(
-			masked.slice(i + 1, end < 0 ? undefined : end - 1),
+			masked.slice(at + 1, end < 0 ? undefined : end - 1),
 			spans,
 		);
 		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
@@ -794,10 +788,27 @@ function relexBackticks(masked, spans, nested) {
 		);
 		const closed = end >= 0 || nested;
 		out += `$(${body}${closed ? ")".repeat(unclosedParens(body) + 1) : ""}`;
-		if (end < 0) break;
-		i = end - 1;
+		if (end < 0) return out;
+		from = end;
 	}
-	return out;
+	return out + masked.slice(from);
+}
+
+/**
+ * @param {string} text
+ * @returns {Generator<{ at: number, end: number }>}
+ */
+function* topBackticks(text) {
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "\\") i++;
+		else if (c === "`") {
+			const end = backtickEnd(text, i + 1);
+			yield { at: i, end };
+			if (end < 0) return;
+			i = end - 1;
+		}
+	}
 }
 
 /** @param {string} masked */
@@ -2159,23 +2170,15 @@ function buildFallbackSplitter(lx, spans) {
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
-		const { tick, parens } = scopeClosers(sinceQuoteOpen, [
-			...subshellStart,
-			inside,
-			...subshellEnd,
-			...closers,
-		]);
-		const closing = [
-			...subshellStart,
-			inside,
-			...subshellEnd,
-			...(tick ? ["`"] : []),
-			...closers,
-		];
+		const closing = closeQuoteScopes(
+			sinceQuoteOpen,
+			[...subshellStart, inside, ...subshellEnd],
+			closers,
+		);
 		const after = maskLine(split.after, slots, false);
 		restartQuoteOpening(split.after, after.texts);
 		return {
-			texts: [...closing, ...(parens ? [parens] : []), ...after.texts],
+			texts: [...closing, ...after.texts],
 			slots: after.slots,
 		};
 	};
@@ -2236,32 +2239,34 @@ function buildFallbackSplitter(lx, spans) {
 function buildQuoteOpening(line, texts) {
 	const at = new Lexer([]).lexOpenAt(line, 1);
 	const head = at < 0 ? "" : maskText(new Lexer([]), line.slice(0, at));
+	const keptAt = new Lexer([]).lexOpenAt(texts.join("\n"), 1);
 	return {
 		kept: [...texts],
 		scopesBefore: openScopeCount([head]),
-		headLength: head.length,
+		headLength: Math.max(0, keptAt),
 	};
 }
 
-/** #6649 @param {QuoteOpening} opening @param {string[]} closing */
-function scopeClosers({ kept, scopesBefore, headLength }, closing) {
-	const masked = [...kept, ...closing].join("\n");
+/**
+ * #6649
+ * @param {QuoteOpening} opening @param {string[]} body @param {string[]} closers
+ */
+function closeQuoteScopes({ kept, scopesBefore, headLength }, body, closers) {
+	const masked = [...kept, ...body, ...closers].join("\n");
 	const left = openScopeCount([masked]) - scopesBefore;
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
-	return { tick, parens: ")".repeat(Math.max(0, left - (tick ? 1 : 0))) };
+	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
+	return [
+		...body,
+		...(tick ? ["`"] : []),
+		...closers,
+		...(parens ? [parens] : []),
+	];
 }
 
 /** @param {string} masked */
 function unclosedBacktickAt(masked) {
-	for (let i = 0; i < masked.length; i++) {
-		const c = masked.charAt(i);
-		if (c === "\\") i++;
-		else if (c === "`") {
-			const end = backtickEnd(masked, i + 1);
-			if (end < 0) return i;
-			i = end - 1;
-		}
-	}
+	for (const { at, end } of topBackticks(masked)) if (end < 0) return at;
 	return -1;
 }
 
