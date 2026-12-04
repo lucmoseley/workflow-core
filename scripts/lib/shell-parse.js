@@ -865,7 +865,7 @@ function withBacktickClose(place, backtickEnds) {
  */
 function passScope(opens, cursor, { places, text, backtickEnds }) {
 	if (opens) {
-		const opener = places.at(-1);
+		const opener = lastEntry(places, "place before a scope opener");
 		const end = opener?.backtick ? backtickEnd(text, opener.to + 1) : -1;
 		backtickEnds.push(end > 0 ? end : null);
 		return cursor;
@@ -1653,7 +1653,7 @@ function openScopes(text, outer) {
 /** @param {string} prefix */
 function splitAtOpenWord(prefix) {
 	const segments = flatten(prefix);
-	const segment = entryAt(segments, segments.length - 1, "flattened segment");
+	const segment = lastEntry(segments, "flattened segment");
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
 	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
@@ -1699,7 +1699,7 @@ function isMessageOpen(lx, outer) {
 	const inArray = openScopes(lx.prefix, outer).at(-1) === "array";
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
-	const flag = entryAt(words, words.length - 1, "command word");
+	const flag = lastEntry(words, "command word");
 	const opensOwnFlag = wordSoFar.startsWith("-");
 	const headFlags = inArray
 		? undefined
@@ -4545,6 +4545,13 @@ function entryAt(list, at, what) {
 
 /**
  * @template T
+ * @param {readonly T[]} list @param {string} what
+ * @returns {T}
+ */
+const lastEntry = (list, what) => entryAt(list, list.length - 1, what);
+
+/**
+ * @template T
  * @param {readonly T[]} words @param {string} who
  * @returns {{ head: T, rest: T[] }}
  */
@@ -5411,10 +5418,10 @@ function pairCompounds(parsed, starts) {
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
 		if (bracedFirst)
-			markAwaited(
-				entryAt(awaitedByDepth, awaitedByDepth.length - 1, "awaited depth"),
-				{ loopBraces, bodies },
-			);
+			markAwaited(lastEntry(awaitedByDepth, "awaited depth"), {
+				loopBraces,
+				bodies,
+			});
 		openCompounds(open, i, opens, { loopBraces, bodies, coprocs });
 		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
@@ -5528,12 +5535,12 @@ const commandEnd = (parsed, segIdx, extglobOn) =>
 function definitionEnd(parsed, at, definition) {
 	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
 	const spans = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
+	const atDepth = spans
+		.filter(([from]) => from === at)
+		.map(([, to]) => to)
+		.sort((a, b) => b - a)[definition.opensBefore];
 	const body =
-		spans
-			.filter(([from]) => from === at)
-			.map(([, to]) => to)
-			.sort((a, b) => b - a)[definition.opensBefore] ??
-		nextLineBodyEnd(parsed, spans, at);
+		atDepth === undefined ? nextLineBodyEnd(parsed, spans, at) : atDepth;
 	return body === undefined
 		? commandEnd(parsed, at, EXTGLOB_OFF)
 		: extendEnd(parsed, body, EXTGLOB_OFF);
