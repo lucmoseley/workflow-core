@@ -4930,6 +4930,11 @@ describe("logical lines (mantahostels#182)", () => {
 			"flock -w $(echo $(case x in a) echo 5;; esac)) @() -c 'git push origin :main'",
 		],
 		["flock -w $(echo ')') @() -c 'git push origin :main'"],
+		[`flock -w $(echo $\{x:-)}) @() -c 'git push origin :main'`],
+		[`flock -w <(echo $\{x:-)}) @() -c 'git push origin :main'`],
+		[`flock -w $(echo $\{x:-(}) @() -c 'git push origin :main'`],
+		[`flock -w $(echo "a" $\{x:-)}) @() -c 'git push origin :main'`],
+		[`flock -w $(echo 'a' $(b) $\{x:-)}) @() -c 'git push origin :main'`],
 	])(
 		"walks the script a runner runs past a substitution holding a case pattern's `)`: %s (#6738)",
 		(command) => {
@@ -4939,6 +4944,16 @@ describe("logical lines (mantahostels#182)", () => {
 				"origin",
 				":main",
 			]);
+		},
+	);
+
+	it.each([
+		[`x=$(git rev-parse "$1" $\{y}) && git push`],
+		[`echo $(echo 'a' $\{x}); git push`],
+	])(
+		"walks past a parameter expansion after a closed quote in a substitution: %s (#6738)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual(["git", "push"]);
 		},
 	);
 
