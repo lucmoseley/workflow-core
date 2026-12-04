@@ -71,7 +71,7 @@ function escapeSetter(command, spans, ctx) {
 	let refused = null;
 	/**
 	 * @param {import("./shell-parse.js").Command} cmd
-	 * @param {{ text: string | null, callerScope: import("./shell-parse.js").ScopeVars | undefined }} script
+	 * @param {import("./shell-parse.js").RunScript} script
 	 */
 	const isEscapingText = (cmd, { text, callerScope }) => {
 		if (text !== null)

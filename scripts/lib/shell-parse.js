@@ -2597,7 +2597,7 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
- * @property {Set<string>} [inherited] #6828
+ * @property {Set<string>} [inherited]
  */
 
 /**
@@ -2815,9 +2815,35 @@ function expandSpan(recorded, scope, mode = "strict") {
 	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
-		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
+		return expandDoubleQuoted(
+			span,
+			scope,
+			mode === "strict" ? "strict" : "quoted",
+		);
 	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
 	return span;
+}
+
+const BACKSLASH_PAIR = /\\([\s\S])/g;
+
+/**
+ * #6828
+ * @param {string} span @param {Scope} scope @param {ExpandMode} mode
+ * @returns {string | null}
+ */
+function expandDoubleQuoted(span, scope, mode) {
+	let out = "";
+	let from = 0;
+	for (const m of span.matchAll(BACKSLASH_PAIR)) {
+		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
+		if (!DOUBLE_ESCAPES.includes(c)) continue;
+		const part = expandVars(span.slice(from, m.index), scope, mode);
+		if (part === null) return null;
+		out += part + (c === "\n" ? "" : c);
+		from = m.index + m[0].length;
+	}
+	const tail = expandVars(span.slice(from), scope, mode);
+	return tail === null ? null : out + tail;
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -3300,21 +3326,18 @@ const inheritedVars = (caller) => ({
 
 /**
  * #6828
- * @param {Scope} scope @param {string[]} leading @returns {ScopeVars}
+ * @param {Walk} walk @param {string[]} leading @param {number} segIdx
+ * @returns {ScopeVars}
  */
-function withPrefixAssignments(scope, leading) {
-	const vars = copyVars(scope);
-	for (const w of leading) {
-		const m = ASSIGNMENT.exec(w);
-		if (m === null) continue;
-		const name = requiredGroup(m, 1, ASSIGNMENT);
-		const val = assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope);
-		vars.locals.delete(name);
-		vars.dead.delete(name);
-		if (val === null) vars.dead.add(name);
-		else vars.locals.set(name, val);
-	}
-	return vars;
+function evalScopeAt(walk, leading, segIdx) {
+	const scope = {
+		...walk.scope,
+		...inheritedVars(walk.scope),
+		harvested: new Map(walk.scope.harvested),
+	};
+	harvest(scope, walk.parsed, leading, segIdx);
+	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
+	return copyVars(scope);
 }
 
 /** @param {Walk} walk */
@@ -3630,7 +3653,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
-				evalScope: () => withPrefixAssignments(scope, leading),
+				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -6381,20 +6404,29 @@ function mapfileName(args) {
 function writtenNames(cw, command) {
 	if (cw.ran) return commandWrites(command);
 	const { words, assignStart, assignEnd } = cw;
-	/** @type {WrittenNames} */
-	const out = { harvested: [], unmodelled: [] };
-	for (const w of words.slice(assignStart, assignEnd)) {
-		const at = parseAssignment(w);
-		if (at === null) continue;
-		const name = w.slice(0, at.nameEnd);
-		if (ASSIGNMENT.test(w) || parseArrayAssignment(w, command.spans))
-			out.harvested.push(name);
-		else out.unmodelled.push(name);
-	}
+	const out = assignmentWrites(
+		words.slice(assignStart, assignEnd),
+		command.spans,
+	);
 	const opener = words[assignStart];
 	const head = opener === undefined ? null : knownText(opener, command.spans);
 	if (head !== null && LOOP_NAMERS.has(head))
 		out.unmodelled.push(loopName(words[assignStart + 1], command.spans));
+	return out;
+}
+
+/** @param {string[]} words @param {string[]} spans @returns {WrittenNames} */
+function assignmentWrites(words, spans) {
+	/** @type {WrittenNames} */
+	const out = { harvested: [], unmodelled: [] };
+	for (const w of words) {
+		const at = parseAssignment(w);
+		if (at === null) continue;
+		const name = w.slice(0, at.nameEnd);
+		if (ASSIGNMENT.test(w) || parseArrayAssignment(w, spans))
+			out.harvested.push(name);
+		else out.unmodelled.push(name);
+	}
 	return out;
 }
 
@@ -8654,11 +8686,13 @@ function scriptInVariable(run, cmd, spans) {
 	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
 }
 
+/** @typedef {{ text: string | null, callerScope: ScopeVars | undefined }} RunScript */
+
 /**
  * #6828
  * @param {CommandRun} run
  * @param {Command} cmd
- * @returns {{ text: string | null, callerScope: ScopeVars | undefined }[]}
+ * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
@@ -8706,7 +8740,6 @@ module.exports = {
 	unwrapArgv,
 	wrapperScript,
 	gitWords,
-	evalText,
 	ghWords,
 	runScripts,
 	settledWordText,
