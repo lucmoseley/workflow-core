@@ -864,16 +864,17 @@ describe("walkCommands", () => {
 		["echo #`x`; rm f", ["echo"]],
 		[
 			"echo `echo \\`#x\\`; rm g`; rm f",
-			["echo \\`#x\\`", "rm g", "echo `echo \\`#x\\`; rm g`", "rm f"],
+			["echo $()", "rm g", "echo `echo \\`#x\\`; rm g`", "rm f"],
 		],
 		[
 			"echo `echo \\`#x\\` b`; rm f",
-			["echo \\`#x\\` b", "echo `echo \\`#x\\` b`", "rm f"],
+			["echo $() b", "echo `echo \\`#x\\` b`", "rm f"],
 		],
 		[
 			"echo `echo \\`echo c #x\\`; rm g`; rm f",
 			[
-				"echo \\`echo c \\`",
+				"echo c",
+				"echo $()",
 				"rm g",
 				"echo `echo \\`echo c #x\\`; rm g`",
 				"rm f",
@@ -889,7 +890,7 @@ describe("walkCommands", () => {
 	it.each([
 		[
 			"echo `echo a #x \\` b`; rm f",
-			["echo a \\` b", "echo `echo a #x \\` b`", "rm f"],
+			["b", "echo a $()", "echo `echo a #x \\` b`", "rm f"],
 		],
 		["echo `#x \\\nrm b`; rm f", ["rm b", "echo `#x \\\nrm b`", "rm f"]],
 	])(
@@ -7700,6 +7701,45 @@ describe("a quoted backtick substitution (#6521)", () => {
 			`x=${QUOTED}0\x01`,
 			" git s",
 		]);
+	});
+
+	it.each([
+		["echo `echo \\`gh z\\``", "echo $(echo $(gh z))"],
+		["echo `echo \\$(gh z)`", "echo $(echo $(gh z))"],
+		["x=`cd \\$HOME; gh y`", "x=$(cd $HOME; gh y)"],
+		["echo `echo \\\\`; gh q", "echo $(echo \\\\); gh q"],
+		[
+			"echo `echo \\`true || D=/tmp; cd $D; gh z\\``",
+			"echo $(echo $(true || D=/tmp; cd $D; gh z))",
+		],
+	])(
+		"reads %j's unquoted backtick body after bash's backslash pass, as its $(…) twin (#6636)",
+		(backticks, dollar) => {
+			const read = (command: string) => {
+				const { segments, joins, conditional } = parseCommand(command);
+				return { segments, joins, conditional };
+			};
+			expect(read(backticks)).toEqual(read(dollar));
+		},
+	);
+
+	it.each(["echo `gh z`", "echo `echo \\`gh z\\``"])(
+		"walks the command in %j, plain or in an escaped backtick in unquoted backticks (#6636)",
+		(command) => {
+			expect(walkedRuns(command)).toContain("gh z");
+		},
+	);
+
+	it("walks a run after an || inside an escaped backtick to the unknown directory its $(…) twin gives (#6636)", () => {
+		const ghDir = (command: string) =>
+			walkMap(command, (c) => [c.words.join(" "), c.cwd] as const).find(
+				([run]) => run === "gh z",
+			);
+		const dollar = ghDir("echo $(echo $(true || D=/tmp; cd $D; gh z))");
+		expect(dollar).toEqual(["gh z", ""]);
+		expect(ghDir("echo `echo \\`true || D=/tmp; cd $D; gh z\\``")).toEqual(
+			dollar,
+		);
 	});
 
 	it("joins a multi-line backtick span in a message quote, walking its commands (#6582)", () => {

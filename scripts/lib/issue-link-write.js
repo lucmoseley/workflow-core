@@ -47,7 +47,10 @@ function judge(parsed, ctx, cmd) {
 		const [sub, verb] = gh.args;
 		const echoed = { segment, spans: cmd.spans };
 		if (sub === "issue" && (verb === "edit" || verb === "create"))
-			judgeIssueFlags(ctx, echoed, gh.args.slice(2), verb);
+			judgeIssueFlags(ctx, echoed, gh.args.slice(2), {
+				verb,
+				repo: gh.repo?.known ? gh.repo.text : null,
+			});
 		if (sub === "api") judgeApi(parsed, ctx, echoed, gh.args.slice(1));
 	}
 }
@@ -100,12 +103,17 @@ const ISSUE_LINK_FLAGS = {
 };
 
 /**
+ * @typedef {{ verb: "edit" | "create", repo: string | null }} IssueCall
+ */
+
+/**
  * @param {LinkContext} ctx
  * @param {Echoed} echoed
  * @param {string[]} args
- * @param {"edit" | "create"} verb
+ * @param {IssueCall} call
  */
-function judgeIssueFlags(ctx, echoed, args, verb) {
+function judgeIssueFlags(ctx, echoed, args, call) {
+	const { verb } = call;
 	const flag = ISSUE_LINK_FLAGS[verb].find((f) =>
 		args.some((w) => w === f || w.startsWith(`${f}=`)),
 	);
@@ -116,7 +124,7 @@ function judgeIssueFlags(ctx, echoed, args, verb) {
 	deny(
 		ctx,
 		echoed,
-		`This makes a link through gh issue ${verb} ${flag}: @CMD@\n\n${WHY}\nMake it with ${issueFlagForm(ctx, verb, flag, n)}.`,
+		`This makes a link through gh issue ${verb} ${flag}: @CMD@\n\n${WHY}\nMake it with ${issueFlagForm(ctx, call, flag, n)}.`,
 	);
 }
 
@@ -125,21 +133,23 @@ const REF_FORMS =
 
 /**
  * @param {LinkContext} ctx
- * @param {"edit" | "create"} verb
+ * @param {IssueCall} call
  * @param {string} flag
  * @param {string} n
  */
-function issueFlagForm(ctx, verb, flag, n) {
+function issueFlagForm(ctx, { verb, repo }, flag, n) {
 	const filer = `node ${ctx.scriptPath("file-issue.js")}`;
+	const linkRepo = repo ? `WFC_LINK_REPO=${repo} ` : "";
 	if (verb === "create")
 		return flag === "--parent"
 			? `${filer} --parent <parent> …, which files and links in one call`
 			: `${filer} …, then ${blockerForm(ctx, flag === "--blocked-by" ? "<new>" : "<blocked>")}`;
-	if (flag === "--add-blocked-by") return blockerForm(ctx, n);
+	if (flag === "--add-blocked-by") return blockerForm(ctx, qualified(repo, n));
 	if (flag === "--add-blocking")
-		return `node ${ctx.scriptPath("link-blocker.js")} <blocked> ${n} — ${REF_FORMS}; it resolves the id and verifies the edge in a separate read`;
-	if (flag === "--add-sub-issue") return subIssueForm(ctx, n, false);
-	return `${ctx.scriptPath("link-sub-issue.sh")} <parent> ${n} --replace-parent — --replace-parent only where #${n} already has a parent`;
+		return `node ${ctx.scriptPath("link-blocker.js")} <blocked> ${qualified(repo, n)} — ${REF_FORMS}; it resolves the id and verifies the edge in a separate read`;
+	if (flag === "--add-sub-issue")
+		return `${linkRepo}${subIssueForm(ctx, n, false)}`;
+	return `${linkRepo}${ctx.scriptPath("link-sub-issue.sh")} <parent> ${n} --replace-parent — --replace-parent only where ${repo ?? ""}#${n} already has a parent`;
 }
 
 /**

@@ -232,19 +232,64 @@ function maskText(lx, text) {
 	return lx.masked();
 }
 
+// #6636
+/** @param {string} body */
+function dropComments(body) {
+	let out = "";
+	let wordStart = true;
+	for (let i = 0; i < body.length; i++) {
+		const c = body.charAt(i);
+		if (c === "#" && wordStart) {
+			const eol = body.indexOf("\n", i);
+			if (eol < 0) break;
+			i = eol - 1;
+			continue;
+		}
+		out += c === "\\" ? body.slice(i, ++i + 1) : c;
+		wordStart = c !== "\\" && `${SPACE};&|()`.includes(c);
+	}
+	return out;
+}
+
+/** @param {string} body */
+const withLoneBackslashEscaped = (body) =>
+	/(?:^|[^\\])(?:\\\\)*\\$/.test(body) ? `${body}\\` : body;
+
+/** @param {string} text @param {boolean} nested @returns {string} */
+function buildDollarText(text, nested) {
+	let out = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "`") {
+			const end = backtickEnd(text, i + 1);
+			out += buildDollarSubstitution(
+				text.slice(i + 1, end < 0 ? undefined : end - 1),
+				{
+					nested,
+					closed: end >= 0,
+				},
+			);
+			if (end < 0) break;
+			i = end - 1;
+		} else out += c === "\\" ? text.slice(i, ++i + 1) : c;
+	}
+	return out;
+}
+
+/** @param {string} raw @param {{ nested: boolean, closed: boolean }} at */
+function buildDollarSubstitution(raw, { nested, closed }) {
+	const command = backtickCommand(nested ? dropComments(raw) : raw, false);
+	const body = buildDollarText(withLoneBackslashEscaped(command), true);
+	return `$(${body}${closed || nested ? ")" : ""}`;
+}
+
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
-	let inBackticks = false;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
-	const shield = FLATTEN_SHIELD(text);
+	const shield = FLATTEN_SHIELD(buildDollarText(text, false));
 	const joined = shield
 		.hold(shield.text, testOperators(shield.text))
-		.replace(/\\[\s\S]|`/g, (m) => {
-			if (m !== "`") return m;
-			inBackticks = !inBackticks;
-			return inBackticks ? "$(" : ")";
-		})
 		.replace(/&&/g, join(JOIN.AND))
 		.replace(/\|\|/g, join(JOIN.OR))
 		.replace(/\|&/g, join(JOIN.PIPE));
@@ -260,14 +305,6 @@ function flatten(text, mark = false, ops = false) {
 		.replace(/&/g, join(JOIN.BACKGROUND));
 	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
-
-/** @param {string} masked */
-const indexOfFirstOr = (masked) => {
-	const held = testOperators(masked);
-	for (const m of masked.matchAll(/\\[\s\S]|\|\|/g))
-		if (m[0] === "||" && !held.includes(m.index)) return m.index;
-	return -1;
-};
 
 /** @param {string} masked @returns {Join[]} */
 function parseJoins(masked) {
@@ -573,8 +610,8 @@ const isWriteRedirect = (kind) =>
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
 function parseCommand(subject, spans = []) {
 	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
-	const orAt = indexOfFirstOr(masked);
-	const before = orAt >= 0 ? flatten(masked.slice(0, orAt), true).length : -1;
+	const lineJoins = parseJoins(masked);
+	const before = lineJoins.indexOf(JOIN.OR);
 	/** @type {string[]} */
 	const segments = [];
 	/** @type {Join[]} */
@@ -590,7 +627,7 @@ function parseCommand(subject, spans = []) {
 	/** @type {Map<number, SubstitutionChain>} */
 	const chains = new Map();
 	let conditional = -1;
-	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
+	liftedRuns(masked, lineJoins, bodies, spans).forEach((liftedRun, i) => {
 		const { lifts, bodyLifts, expanding, heredocs, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
@@ -686,9 +723,8 @@ function flatSegments(masked) {
 
 /** @typedef {{ segment: string, join: Join, chainFromHead?: SubstitutionChain }} JoinedSegment */
 
-/** @param {string} masked @returns {JoinedSegment[]} */
-function joinedSegments(masked) {
-	const lineJoins = parseJoins(masked);
+/** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
+function joinedSegments(masked, lineJoins) {
 	return flatSegments(masked).map((segment, i) => {
 		const join = lineJoins[i];
 		if (join === undefined) throw new Error("a segment with no join");
@@ -707,11 +743,11 @@ const withLifted = (joined, spans) => [
  */
 
 /**
- * @param {string} masked @param {ReadBodies} bodies @param {string[]} spans
+ * @param {string} masked @param {Join[]} lineJoins @param {ReadBodies} bodies @param {string[]} spans
  * @returns {LiftedRun[]}
  */
-function liftedRuns(masked, { inOrder, stray }, spans) {
-	const segments = joinedSegments(masked);
+function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
+	const segments = joinedSegments(masked, lineJoins);
 	let next = 0;
 	return segments.map((own, i) => {
 		const from = next;
@@ -1540,7 +1576,9 @@ const guardedOf = (segments, spans) =>
 /** @param {string} masked @param {string[]} spans */
 const guardedRuns = (masked, spans) =>
 	guardedOf(
-		joinedSegments(masked).flatMap((seg) => withLifted(seg, spans)),
+		joinedSegments(masked, parseJoins(masked)).flatMap((seg) =>
+			withLifted(seg, spans),
+		),
 		spans,
 	);
 
