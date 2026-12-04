@@ -369,6 +369,56 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 });
 
+describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-anchored (#6684)", () => {
+	const sideDeletesGuard = ({ root, git }: ReturnType<typeof mergeRepo>) => {
+		git("checkout", "-q", "side");
+		fs.rmSync(path.join(root, GUARD));
+		fs.writeFileSync(path.join(root, "CLAUDE.md"), region());
+		fs.writeFileSync(path.join(root, SELF_PLUGIN_HOOKS), hooksWiring());
+		reviewIn(root, [GUARD], buildOwnClaimsEnv(root));
+		git("add", "-A");
+		git("commit", "-qm", "side deletes the guard");
+		git("checkout", "-q", "main");
+	};
+
+	it("commits the merge with the row gone, where the anchors driver kept HEAD's re-anchor", () => {
+		const repo = mergeRepo();
+		const { root, git, tryGit, change, hooks } = repo;
+		sideDeletesGuard(repo);
+		change("main", { [LIB_A]: lines("a() { exit 1; }") });
+		hooks();
+
+		git("merge", "--no-ff", "--no-commit", "side");
+		expect(readAnchors(root)).toHaveProperty([GUARD]);
+		const r = tryGit("commit", "--no-edit");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(`dropped ${GUARD}'s row in the merge`);
+		expect(JSON.parse(git("show", `HEAD:${ANCHORS}`))).not.toHaveProperty([
+			GUARD,
+		]);
+		expect(git("status", "--porcelain")).toBe("");
+	});
+
+	it("refuses a plain `git merge` at pre-merge-commit, and `git commit --no-edit` finishes it with the row dropped", () => {
+		const repo = mergeRepo();
+		const { git, tryGit, change, hooks } = repo;
+		sideDeletesGuard(repo);
+		change("main", { [LIB_A]: lines("a() { exit 1; }") });
+		hooks();
+
+		const merged = tryGit("merge", "--no-ff", "--no-edit", "side");
+		expect(merged.status).not.toBe(0);
+		expect(merged.stderr).toContain(`drops ${GUARD}'s row in the merge`);
+
+		const r = tryGit("commit", "--no-edit");
+		expect(r.status, r.stderr).toBe(0);
+		expect(JSON.parse(git("show", `HEAD:${ANCHORS}`))).not.toHaveProperty([
+			GUARD,
+		]);
+	});
+});
+
 describe("a named --review inside a merge of two changes to one library (#6504)", () => {
 	const bothChanged = () => {
 		const repo = mergeRepo();

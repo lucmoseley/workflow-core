@@ -3106,24 +3106,27 @@ function settleStale(ctx, added, sides) {
 	const { rev: tip, head: pushed } = againstRevs(ctx);
 	const carry =
 		stale.length > 0 && !pushed ? carryMerge(ctx, stale, sides) : null;
-	const carried = new Set(carry?.carried ?? []);
-	const isCarried = (/** @type {FaultItem} */ f) =>
-		carried.has(staleOf(f)?.guard ?? "");
+	const settled = new Set([
+		...(carry?.carried ?? []),
+		...(carry?.dropped ?? []),
+	]);
+	const isSettled = (/** @type {FaultItem} */ f) =>
+		settled.has(staleOf(f)?.guard ?? "");
 	const { refuse, remedy } = settleOwed(
 		ctx,
-		added.filter((f) => !isCarried(f)),
-		stale.filter((w) => !carried.has(w.guard)),
+		added.filter((f) => !isSettled(f)),
+		stale.filter((w) => !settled.has(w.guard)),
 		{ tip, pushed },
 	);
-	const data = { carried: [...carried] };
-	if (carried.size === 0 || carry?.lands) return { refuse, remedy, data };
+	const data = { carried: carry?.carried ?? [] };
+	if (settled.size === 0 || carry?.lands) return { refuse, remedy, data };
 	return {
-		refuse: [...added.filter(isCarried), ...refuse],
+		refuse: [...added.filter(isSettled), ...refuse],
 		remedy: [
 			...remedy,
 			"",
-			`${carried.size} row(s) above carry across this merge, each side having changed different files of its closure (#4514),`,
-			"  but git wrote this merge's tree before this hook ran. Finish the merge with them carried:",
+			`${settled.size} row(s) above settle across this merge (#4514),`,
+			"  but git wrote this merge's tree before this hook ran. Finish the merge with them settled:",
 			"    git commit --no-edit",
 		],
 		data,
@@ -3134,7 +3137,7 @@ function settleStale(ctx, added, sides) {
  * @param {Ctx} ctx
  * @param {StaleWarning[]} stale
  * @param {import("./lib/check.js").Sides} sides
- * @returns {{ carried: string[], lands: boolean } | null}
+ * @returns {{ carried: string[], dropped: string[], lands: boolean } | null}
  */
 function carryMerge(ctx, stale, sides) {
 	const merge = readMerge(root);
@@ -3153,7 +3156,7 @@ function carryMerge(ctx, stale, sides) {
 						.map((w) => w.guard),
 				)
 			: null;
-	const { carried, kept, none } = judgeCarry(root, merge, stale, {
+	const { carried, dropped, kept, none } = judgeCarry(root, merge, stale, {
 		oursStale: staleOn(sides.baseline),
 		readTheirsFresh: (rev) => {
 			const r = sides.read(rev);
@@ -3164,19 +3167,28 @@ function carryMerge(ctx, stale, sides) {
 	});
 	if (none) ctx.say(`no row carried across this merge: ${none}.`);
 	for (const k of kept) ctx.say(`not carried ${k.guard} — ${k.why}.`);
-	if (carried.length === 0) return { carried: [], lands: merge.lands };
+	if (carried.length === 0 && dropped.length === 0)
+		return { carried: [], dropped: [], lands: merge.lands };
 	if (merge.lands) {
-		const failed = writeCarried(root, ANCHORS, carried);
+		const failed = writeCarried(root, ANCHORS, { carried, dropped });
 		if (failed) {
 			ctx.say(`no row carried across this merge: ${failed}.`);
-			return { carried: [], lands: true };
+			return { carried: [], dropped: [], lands: true };
 		}
 	}
 	for (const c of carried)
 		ctx.say(
 			`${merge.lands ? "carried" : "carries"} ${c.guard} across the merge, anchored ${c.digest}: each side changed different files of its closure (#4514).`,
 		);
-	return { carried: carried.map((c) => c.guard), lands: merge.lands };
+	for (const g of dropped)
+		ctx.say(
+			`${merge.lands ? "dropped" : "drops"} ${g}'s row in the merge: one parent holds none, and no rule or wiring names it.`,
+		);
+	return {
+		carried: carried.map((c) => c.guard),
+		dropped,
+		lands: merge.lands,
+	};
 }
 
 /**
