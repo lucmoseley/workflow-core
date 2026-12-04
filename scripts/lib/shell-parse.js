@@ -3,6 +3,10 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
+	BACKTICK_ESCAPES,
+	DOUBLE_BACKTICK_ESCAPES,
+	DOUBLE_ESCAPES,
+	unescapeAmong,
 	isProcessSubstitution,
 	heldSpan,
 	expansionOpenLength,
@@ -32,7 +36,6 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
-	isEscape,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
@@ -1069,7 +1072,7 @@ function substitutionsFrom(text, start, quoted) {
 
 /** @param {string} body @param {boolean} quoted */
 const backtickCommand = (body, quoted) =>
-	body.replace(quoted ? /\\([$`\\"])/g : /\\([$`\\])/g, "$1");
+	unescapeAmong(body, quoted ? DOUBLE_BACKTICK_ESCAPES : BACKTICK_ESCAPES);
 
 /**
  * @param {string} span
@@ -1534,8 +1537,7 @@ function openScriptDecoder(lx, spans) {
 const undecoded = (text) => text;
 
 /** @param {string} text */
-const decodeDoubleEscapes = (text) =>
-	text.replace(/\\([\s\S])/g, (_, next) => unescapedInDouble(next));
+const decodeDoubleEscapes = (text) => unescapeAmong(text, DOUBLE_ESCAPES);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 const framedPart = (lx, line) => {
@@ -1996,7 +1998,11 @@ function expandedAt(raw, at) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
 	if (c === "\\")
-		return { text: unescapedInDouble(next), end: at + 2, runs: null };
+		return {
+			text: unescapeAmong(`\\${next}`, DOUBLE_ESCAPES),
+			end: at + 2,
+			runs: null,
+		};
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
@@ -2004,12 +2010,6 @@ function expandedAt(raw, at) {
 	return runs
 		? { text: "$()", end, runs: expansion }
 		: { text: expansion, end, runs: null };
-}
-
-/** @param {string} next */
-function unescapedInDouble(next) {
-	if (next === "\n") return "";
-	return isEscape("\\", next, true) ? next : `\\${next}`;
 }
 
 /** @param {string} raw @param {number} at */
@@ -2037,7 +2037,7 @@ const wrapperCdText = (run, spans) =>
 
 /** @param {string} span */
 function spanShown(span) {
-	if (expansionOpenLength(span)) return span;
+	if (span.startsWith("\\") || expansionOpenLength(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
@@ -2247,10 +2247,11 @@ function expandMasked(raw, scope, mode = "strict") {
  */
 function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
-	if (isBareSpan(recorded))
-		return hasExpansion(recorded) || isProcessSubstitution(recorded)
-			? null
-			: recorded;
+	if (isBareSpan(recorded)) {
+		if (isProcessSubstitution(recorded)) return null;
+		const { text, known } = literal(recorded, []);
+		return known ? text : null;
+	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
 		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
