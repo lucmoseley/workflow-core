@@ -45,7 +45,7 @@ function isBacktickOpen(lexed) {
 }
 
 const COMMAND_OPENER_END =
-	/(?:while|until|if|elif|then|do|else|for|time(?: -p)?(?: --)?|coproc|!|\{)$/;
+	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -688,7 +688,8 @@ class Lexer {
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
 		if (last === ")") return !isExpansionClose(before);
-		if (last === "`") return isBacktickOpen(before);
+		if (last === "`")
+			return isBacktickOpen(before) || this.isAtWordStart(before);
 		const opener = COMMAND_OPENER_END.exec(before);
 		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
 	}

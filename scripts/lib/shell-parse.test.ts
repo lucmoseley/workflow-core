@@ -4894,6 +4894,9 @@ describe("logical lines (mantahostels#182)", () => {
 		["coproc NAME { !(git push); }"],
 		["time -p !(git push)"],
 		["time -p f@() { git push; }; f@"],
+		["time  -p !(git push)"],
+		["time\t-p\t-- !(git push)"],
+		["time  -p f@() { git push; }; f@"],
 		["if !(git push); then :; fi"],
 	])(
 		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
