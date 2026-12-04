@@ -3842,6 +3842,7 @@ function walkCommands(parsed, fn, ports) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					leading,
+					parsed: walk.parsed,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -4000,10 +4001,10 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 /**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ leading: string[], scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
+ * @param {{ leading: string[], parsed: Parsed, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
-function commandRuns(words, cwds, { leading, scope, isDir, stdin }) {
+function commandRuns(words, cwds, { leading, parsed, scope, isDir, stdin }) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
@@ -4026,7 +4027,8 @@ function commandRuns(words, cwds, { leading, scope, isDir, stdin }) {
 			stdin: stdin(),
 			lastpipeEnv:
 				hasLastpipeAssignment(leading, scope.spans) ||
-				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)),
+				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
+				isLastpipeEnvExportedIn(parsed),
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
@@ -4930,28 +4932,49 @@ const lastpipeMemo = new WeakMap();
 function isLastpipeMaybeOn(parsed) {
 	const known = lastpipeMemo.get(parsed);
 	if (known !== undefined) return known;
+	const exports = isLastpipeEnvExportedIn(parsed);
 	let may = parsed.launchedLastpipe === true;
-	let exports = false;
-	let launches = false;
 	for (let i = 0; !may && i < parsed.segments.length; i++) {
-		const segment = parsed.segments[i];
-		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) continue;
-		const cw = segmentWords(parsed, i);
-		const command = buildReadCommand(
-			cw.words.slice(cw.wi),
-			parsed.spans,
-			unglobbedText(parsed.spans),
-		);
-		const launch = scriptLaunchOf(command, cw.words.slice(0, cw.wi));
-		exports ||= exportsLastpipeEnv(command);
-		launches ||= launch !== null;
+		const read = readSegmentCommand(parsed, i);
+		if (read === null) continue;
+		const launch = scriptLaunchOf(read.command, read.prefix);
 		may =
-			isShoptLastpipe(command) ||
+			isShoptLastpipe(read.command) ||
 			launch === "lastpipe" ||
-			(exports && launches);
+			(exports && launch !== null);
 	}
 	lastpipeMemo.set(parsed, may);
 	return may;
+}
+
+/** @type {WeakMap<Parsed, boolean>} */
+const lastpipeExportMemo = new WeakMap();
+
+/** @param {Parsed} parsed */
+function isLastpipeEnvExportedIn(parsed) {
+	const known = lastpipeExportMemo.get(parsed);
+	if (known !== undefined) return known;
+	const exports = parsed.segments.some((_, i) => {
+		const read = readSegmentCommand(parsed, i);
+		return read !== null && exportsLastpipeEnv(read.command);
+	});
+	lastpipeExportMemo.set(parsed, exports);
+	return exports;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx */
+function readSegmentCommand(parsed, segIdx) {
+	const segment = parsed.segments[segIdx];
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return null;
+	const cw = segmentWords(parsed, segIdx);
+	return {
+		command: buildReadCommand(
+			cw.words.slice(cw.wi),
+			parsed.spans,
+			unglobbedText(parsed.spans),
+		),
+		prefix: cw.words.slice(0, cw.wi),
+	};
 }
 
 /** @param {ReadCommand} command */

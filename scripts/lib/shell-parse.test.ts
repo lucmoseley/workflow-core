@@ -4124,6 +4124,27 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	const coprocCd =
 		"'echo | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x'";
 	it.each([
+		`f() { bash -c ${aliasCdOneLine}; }; export BASH_ENV=/rc; f`,
+		`for i in 1 2; do bash -c ${aliasCdOneLine}; export BASH_ENV=/rc; done`,
+	])(
+		"reads a BASH_ENV export anywhere in the walk as reaching a launch before it, %s (#6737)",
+		(command) => {
+			const launched = walkMap(command, (c) => c.runs().map((r) => r.dirs()), {
+				isDir,
+			})[0];
+			expect(launched?.at(-1)).toEqual(["", "/start"]);
+		},
+	);
+
+	it("doubts an inlined script that exports BASH_ENV though it launches nothing more, an accepted over-doubt (#6737)", () => {
+		expect(
+			runDirs(
+				"bash -c 'export BASH_ENV=/rc\necho | alias cd=false\ncd /usr; gh x'",
+			)?.at(-1),
+		).toEqual(["", "/start"]);
+	});
+
+	it.each([
 		[`bash -O lastpipe -c ${aliasCd}`, ["", "/start"]],
 		[`bash -O lastpipe -c ${coprocCd}`, ["", "/start"]],
 		[`env BASHOPTS=lastpipe bash -c ${aliasCd}`, ["", "/start"]],
@@ -4157,10 +4178,6 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[
 			`bash -c 'export PATH=$PATH:/x\necho | alias cd=false\ncd /usr; gh x'`,
 			["/usr"],
-		],
-		[
-			`bash -c 'export BASH_ENV=/rc\necho | alias cd=false\ncd /usr; gh x'`,
-			["", "/start"],
 		],
 		[
 			`bash -c 'bash -O lastpipe f.sh\necho | alias cd=false\ncd /usr; gh x'`,
