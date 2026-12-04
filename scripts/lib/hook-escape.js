@@ -1,5 +1,6 @@
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { isAssignment } = require("./shell-words.js");
 
 const ESCAPE_NAMES = "WFC_ALLOW_BRANCH|WFC_ALLOW_GATE_INPUT_DELETE";
 
@@ -10,7 +11,6 @@ const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
 const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
 const QUOTED_OR_ESCAPED_RE = /'[^']*'?|"(?:\\[\s\S]?|[^"\\])*"?|\\[\s\S]?/g;
 const EXPORTERS = ["export", "declare", "typeset"];
-const ASSIGNMENT_RE = /^[A-Za-z_].*=/s;
 
 const FRAMING = "This command sets a git-hook escape: @CMD@";
 
@@ -49,7 +49,7 @@ function setsEscape({ leading, runs }) {
 	if (leading.some((w) => ASSIGNS_RE.test(w))) return true;
 	return runs().some(
 		({ words: run, wrapperWords }) =>
-			leadingSets(wrapperWords) ||
+			wrapperWords.some((w) => ASSIGNS_RE.test(w)) ||
 			(run.length > 0 && (leadingSets(run) || exportsEscape(run))),
 	);
 }
@@ -57,7 +57,7 @@ function setsEscape({ leading, runs }) {
 /** @param {string[]} words */
 function leadingSets(words) {
 	for (const w of words) {
-		if (!ASSIGNMENT_RE.test(w)) return false;
+		if (!isAssignment(w)) return false;
 		if (ASSIGNS_RE.test(w)) return true;
 	}
 	return false;

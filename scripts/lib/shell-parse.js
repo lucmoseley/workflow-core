@@ -18,7 +18,7 @@ const {
 	commandName,
 	stepGitOptions,
 	isGlobPattern,
-	ASSIGNMENT_RE,
+	isAssignment,
 	WRAPPERS,
 	afterSlash,
 	scanWrapperFlag,
@@ -540,11 +540,7 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	for (
-		let w = words[wi];
-		w !== undefined && ASSIGNMENT_RE.test(w);
-		w = words[wi]
-	)
+	for (let w = words[wi]; w !== undefined && isAssignment(w); w = words[wi])
 		wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
@@ -7021,11 +7017,11 @@ const resetsEnv = (w, flags) =>
 function stripOne(st, first, spans) {
 	const { text } = literal(first, spans);
 	if (st.inEnv && text.includes("=")) {
-		st.wrapperWords.push(ASSIGNMENT_RE.test(first) ? first : text);
+		st.wrapperWords.push(isAssignment(first) ? first : text);
 		drop(st, 1);
 		return "next";
 	}
-	const w = ASSIGNMENT_RE.test(text) ? text : afterSlash(text);
+	const w = isAssignment(text) ? text : afterSlash(text);
 	if (w === "bg-run.sh") {
 		if (st.ws[1] !== "run" || st.ws.length < 3) return "done";
 		st.inEnv = false;
