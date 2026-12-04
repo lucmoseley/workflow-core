@@ -416,7 +416,6 @@ const writtenCommands = (tokens) => allCommands(tokens, false);
 const isUnreadWord = (w) => isOpaque(w) || w.bashOnly;
 
 module.exports = {
-	DOUBLE_ESCAPES,
 	tokenise,
 	isOpaque,
 	isUnreadWord,
