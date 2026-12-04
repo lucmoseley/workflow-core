@@ -2090,8 +2090,6 @@ function specialFrom(raw, from) {
 	return j < 0 ? -1 : from + j;
 }
 
-const OUTER_NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
-
 /** @param {string} raw @param {number} at @param {boolean} double @returns {{ text: string, end: number, runs: string | null }} */
 function expandedAt(raw, at, double) {
 	const c = raw.charAt(at);
@@ -2104,7 +2102,7 @@ function expandedAt(raw, at, double) {
 			end: at + 2,
 			runs: null,
 		};
-	const name = c === "$" ? OUTER_NAME.exec(raw.slice(at + 1)) : null;
+	const name = c === "$" ? NAME_PREFIX_RE.exec(raw.slice(at + 1)) : null;
 	if (name !== null)
 		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
 	const end = outerExpansionEnd(raw, at);
