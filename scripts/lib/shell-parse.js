@@ -15,6 +15,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	unexpandedText,
 	typedWord,
 	commandName,
 	stepGitOptions,
@@ -6409,13 +6410,8 @@ const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 /** @param {ReadCommand} command @returns {string[] | null} */
 function literalAliasNames({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
-	const args = texts.slice(at + 1);
-	if (
-		args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)) ||
-		words
-			.slice(at + 1)
-			.some((word) => !literal(word, spans).known || isGlobPattern(word))
-	)
+	const args = words.slice(at + 1).map((word) => unexpandedText(word, spans));
+	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
 		.filter((arg) => arg.includes("="))
