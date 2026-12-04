@@ -10,24 +10,24 @@ import { gitIn } from "./lib/repo-tree-testkit.ts";
 import {
 	dirtyCheckout,
 	execFn,
-	headText,
+	HEAD_TEXT,
 	ledger,
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import {
 	buildLedgerOf,
 	buildLiveLock,
-	cleanEach,
 	FULL_FLAG,
 	fakeChild,
 	fakeFs,
+	isolateEach,
 	sink,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
 import { TIMINGS_ENV } from "./lib/test-file-timings.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
@@ -101,7 +101,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			it("carries a file the session renamed with git mv and then edited, or deleted with rm, and reads a deletion a neighbour holds at HEAD (#1791)", async () => {
 				const dir = dirtyCheckout();
 				const added = ["old.test.ts", "rm-gone.txt", "theirs-gone.txt"];
-				for (const f of added) fs.writeFileSync(path.join(dir, f), headText);
+				for (const f of added) fs.writeFileSync(path.join(dir, f), HEAD_TEXT);
 				gitIn(dir, "add", ...added);
 				gitIn(dir, "commit", "-q", "-m", "three more");
 				gitIn(dir, "mv", "old.test.ts", "new.test.ts");

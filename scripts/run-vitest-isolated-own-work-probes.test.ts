@@ -13,15 +13,15 @@ import {
 } from "./lib/run-vitest-own-work-testkit.ts";
 import {
 	buildLedgerOf,
-	cleanEach,
 	declaringCommands,
+	isolateEach,
 	qdir,
 	repoWithDeps,
 	SHARED_FLAG,
 } from "./lib/run-vitest-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("own work only: a run leaves a neighbour's commits to its own certificate (#1216)", () => {

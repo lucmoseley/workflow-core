@@ -14,12 +14,12 @@ import {
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import {
 	buildLedgerOf,
-	cleanEach,
 	execAnswering,
 	fakeChild,
 	fakeExec,
 	fakeFs,
-	isolatedFlag,
+	ISOLATED_FLAG,
+	isolateEach,
 	qdir,
 	repo,
 	repoWithDeps,
@@ -29,7 +29,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
@@ -116,7 +116,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			] as const;
 			const routes = [
 				["shared", [SHARED_FLAG, "--changed"]],
-				["isolated", [isolatedFlag, "--changed", "HEAD"]],
+				["isolated", [ISOLATED_FLAG, "--changed", "HEAD"]],
 				["the queue", ["--queue", SHARED_FLAG, "--changed"]],
 			] as const;
 

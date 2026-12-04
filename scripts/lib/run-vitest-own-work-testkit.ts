@@ -77,23 +77,25 @@ const cwdOf = (opts: object): string => {
 export const execFn = (file: string, args: string[], opts: object) => {
 	if (args[0] !== "list") return cp.execFileSync(file, args, opts);
 	const cwd = cwdOf(opts);
-	const changed = args.indexOf("--changed");
-	const ref = args[changed + 1];
-	const config = args[args.indexOf("--config") + 1] ?? "";
-	const asked: string[] =
-		changed === -1
-			? JSON.parse(
-					(/related: (\[[^\]]*\])/.exec(fs.readFileSync(config, "utf8")) ??
-						[])[1] ?? "[]",
-				).map((p: string) => path.relative(cwd, p))
-			: gitIn(
-					cwd,
-					"diff",
-					"--name-only",
-					ref === undefined || ref.startsWith("--") ? "HEAD" : ref,
-				)
-					.split("\n")
-					.filter(Boolean);
+	const argAfter = (flag: string) => {
+		const value = args[args.indexOf(flag) + 1];
+		if (value === undefined) throw new Error(`execFn: ${flag} has no value`);
+		return value;
+	};
+	const asked: string[] = args.includes("--changed")
+		? gitIn(
+				cwd,
+				"diff",
+				"--name-only",
+				argAfter("--changed").startsWith("--") ? "HEAD" : argAfter("--changed"),
+			)
+				.split("\n")
+				.filter(Boolean)
+		: JSON.parse(
+				(/related: (\[[^\]]*\])/.exec(
+					fs.readFileSync(argAfter("--config"), "utf8"),
+				) ?? [])[1] ?? "[]",
+			).map((p: string) => path.relative(cwd, p));
 	return `${asked
 		.filter((p) => p.endsWith(".js"))
 		.map((p) => p.replace(/\.js$/, ".test.js"))

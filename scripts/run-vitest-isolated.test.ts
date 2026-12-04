@@ -13,10 +13,10 @@ import { present } from "./lib/present-testkit.ts";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import {
 	buildLedgerOf,
-	cleanEach,
 	fakeChild,
 	fakeFs,
 	isolatedDir,
+	isolateEach,
 	repoWithDeps,
 	sink,
 	worktreeOf,
@@ -25,7 +25,7 @@ import { markerFrom, repoRoot } from "./lib/test-pass-marker.js";
 import { drift, readTreeSnapshot } from "./lib/tree-drift.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the worktree it runs in", () => {

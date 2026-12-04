@@ -6,14 +6,18 @@ import { describe, expect, it } from "vitest";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import {
 	dirtyCheckout,
-	headText,
+	HEAD_TEXT,
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
-import { cleanEach, fakeChild, worktreeOf } from "./lib/run-vitest-testkit.ts";
+import {
+	fakeChild,
+	isolateEach,
+	worktreeOf,
+} from "./lib/run-vitest-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 import { endOfRunTreeIdentity } from "./lib/tree-drift.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
@@ -34,7 +38,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				]);
 				expect(seen.read("mine.txt")).toBe("mine\n");
 				expect(seen.read("gone.txt")).toBe(null);
-				expect(seen.read("held.txt")).toBe(headText);
+				expect(seen.read("held.txt")).toBe(HEAD_TEXT);
 				expect(seen.read("orphan.txt")).toBe("orphan\n");
 				expect(out).toContain(
 					"reading a launch snapshot of this tree that carries 4 uncommitted file(s)",

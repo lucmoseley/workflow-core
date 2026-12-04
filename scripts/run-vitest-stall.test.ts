@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { noop } from "./lib/noop.js";
 import {
-	cleanEach,
+	isolateEach,
 	parkedChild,
 	repo,
 	sink,
@@ -14,7 +14,7 @@ import {
 import { readFailures } from "./lib/test-pass-marker.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("the stall watchdog", () => {
 	async function parked(root: string, inflightFile?: string) {

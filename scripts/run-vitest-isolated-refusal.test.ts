@@ -11,18 +11,18 @@ import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildLedgerOf,
 	buildLiveLock,
-	cleanEach,
 	dirs,
 	fakeChild,
 	fakeFs,
-	isolatedFlag,
+	ISOLATED_FLAG,
+	isolateEach,
 	repoWithDeps,
 	sink,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the dirty-tree refusal", () => {
@@ -390,7 +390,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("refuses a bare --changed, which selects nothing at HEAD", async () => {
 			let spawned = false;
 			const err = sink();
-			const code = await main([isolatedFlag, "--changed"], {
+			const code = await main([ISOLATED_FLAG, "--changed"], {
 				root: repoWithDeps(),
 				pid: 4262,
 				ledger: buildLedgerOf([]),
@@ -411,7 +411,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			const dir = repoWithDeps();
 			let spawned = false;
 			const err = sink();
-			const code = await main([isolatedFlag, ...argv(dir)], {
+			const code = await main([ISOLATED_FLAG, ...argv(dir)], {
 				root: dir,
 				pid: 4263,
 				ledger: buildLedgerOf([]),

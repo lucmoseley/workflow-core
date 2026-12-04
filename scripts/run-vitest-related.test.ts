@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { expandChanged } from "./lib/changed-selection.js";
 import { noop } from "./lib/noop.js";
 import { present } from "./lib/present-testkit.ts";
-import { cleanEach, repo } from "./lib/run-vitest-testkit.ts";
+import { isolateEach, repo } from "./lib/run-vitest-testkit.ts";
 
-cleanEach();
+isolateEach();
 
 describe("the paths vitest's related walk is handed, widened over require (#6638)", () => {
 	const probe = "/tmp/wfc-vitest-probe-6638.mts";

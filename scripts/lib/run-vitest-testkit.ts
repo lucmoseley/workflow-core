@@ -27,13 +27,11 @@ export type Expand = NonNullable<
 	NonNullable<Parameters<typeof main>[1]>["expand"]
 >;
 
-export const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 export const PACKAGE_JSON = "package.json";
 
 export const SHARED_FLAG = "--shared";
 export const WHOLE = [SHARED_FLAG, "--full=coverage"];
 export const FULL_FLAG = "--full";
-export const EMPTY_SELECTION_FILTER = "wfc-empty-selection";
 
 export const REPO_ROOT = path.resolve(__dirname, "..", "..");
 // guess: well past a real child's few seconds, #2284
@@ -164,7 +162,7 @@ export function parkedChild() {
 	return child;
 }
 
-type SpawnCall = Parameters<SpawnVitest>;
+export type SpawnCall = Parameters<SpawnVitest>;
 
 export function spawnReturning(opts: FakeChildOptions) {
 	const calls: SpawnCall[] = [];
@@ -181,9 +179,6 @@ export function firstCall(calls: SpawnCall[]) {
 	const [, args, { env }] = call;
 	return { args, env };
 }
-
-export const firstCallIfAny = (calls: SpawnCall[]) =>
-	calls.length > 0 ? firstCall(calls) : { args: undefined, env: undefined };
 
 export function fakeFs(base: typeof fs = fs) {
 	const written: Record<string, Buffer[]> = {};
@@ -210,80 +205,6 @@ export function fakeFs(base: typeof fs = fs) {
 		},
 	};
 }
-
-export const world = (
-	before: { changed: string[]; selects: string[] },
-	after: { changed: string[]; selects: string[] },
-) => {
-	let moved = false;
-	const listed: string[][] = [];
-	const fn = (file: string, args: string[]) => {
-		const now = moved ? after : before;
-		if (file === "git") {
-			if (args[0] === "rev-parse") return moved ? "bbb\n" : "aaa\n";
-			if (args[0] === "diff") return `${now.changed.join("\n")}\n`;
-			return "";
-		}
-		listed.push(args);
-		return `${now.selects.join("\n")}\n`;
-	};
-	return {
-		fn,
-		listed,
-		move: () => {
-			moved = true;
-		},
-	};
-};
-
-export const refillWorld = () => {
-	let listed = 0;
-	let moved = false;
-	const fn = (_file: string, args: string[]) => {
-		if (args[0] === "rev-parse") return moved ? "bbb\n" : "aaa\n";
-		if (args[0] === "diff")
-			return moved ? "docs/fixture-untested.md\n" : "docs/fixture-doc.md\n";
-		if (args[0] !== "list") return "";
-		listed += 1;
-		return listed === 2 ? "\n" : "a.test.ts\n";
-	};
-	return {
-		fn,
-		move: () => {
-			moved = true;
-		},
-	};
-};
-
-export const pushWorld = (ref = "origin/main") => {
-	let pushed = false;
-	const diffs: Record<string, string> = {
-		staleBase: "docs/fixture-doc.md",
-		pushedBase: "docs/fixture-untested.md",
-	};
-	const answers = new Map<string, (args: string[]) => string>([
-		[
-			"rev-parse",
-			(args) =>
-				args.includes(ref)
-					? `${pushed ? "pushedTip" : "staleTip"}\n`
-					: "head\n",
-		],
-		["merge-base", () => `${pushed ? "pushedBase" : "staleBase"}\n`],
-		["diff", (args) => `${diffs[args.at(-1) ?? ""] ?? "scripts/lib/x.js"}\n`],
-	]);
-	const fn = (_file: string, args: string[]) => {
-		const answer = answers.get(args[0] ?? "");
-		if (answer) return answer(args);
-		return args.includes("staleBase") ? "a.test.ts\n" : "\n";
-	};
-	return {
-		fn,
-		push: () => {
-			pushed = true;
-		},
-	};
-};
 
 export async function underOuterLaunch<T>(
 	launch: Record<string, unknown>,
@@ -357,8 +278,8 @@ export const isolatedDir = (made: ReturnType<typeof createIsolated>) => {
 	return made.dir;
 };
 
-export const isolatedFlag = "--isolated";
-const worktreeDir = path.join(".claude", "worktrees");
+export const ISOLATED_FLAG = "--isolated";
+const WORKTREE_DIR = path.join(".claude", "worktrees");
 
 export const repoWithDepsTemplate = defineTemplate((dir) => {
 	const hooks = path.join(dir, "no-hooks");
@@ -406,9 +327,7 @@ export const buildLiveLock = (
 });
 
 export const worktreeOf = (dir: string, pid: number) =>
-	path.join(dir, worktreeDir, `isolated-${pid}`);
-
-export const fullWithCause = `${FULL_FLAG}=coverage`;
+	path.join(dir, WORKTREE_DIR, `isolated-${pid}`);
 
 export function npmRun(args: string[], baked = "") {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runvitest-npm-"));
@@ -454,7 +373,7 @@ export function npmRun(args: string[], baked = "") {
 	);
 }
 
-export function cleanEach() {
+export function isolateEach() {
 	beforeEach(() => {
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "");
 	});

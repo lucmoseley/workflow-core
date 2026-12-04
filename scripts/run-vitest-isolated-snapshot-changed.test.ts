@@ -8,12 +8,12 @@ import { gitIn } from "./lib/repo-tree-testkit.ts";
 import {
 	buildReaders,
 	dirtyCheckout,
-	headText,
+	HEAD_TEXT,
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import {
-	cleanEach,
 	fakeChild,
+	isolateEach,
 	qdir,
 	WHOLE_SLOT_TESTS,
 	wholeRepo,
@@ -22,7 +22,7 @@ import {
 import { readLaunch } from "./lib/suite-handoff.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
@@ -37,7 +37,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					});
 					expect(code).toBe(0);
 					expect(seen.cwd).toBe(worktreeOf(dir, 5413));
-					expect(seen.read("held.txt")).toBe(headText);
+					expect(seen.read("held.txt")).toBe(HEAD_TEXT);
 					expect(seen.read("orphan.txt")).toBe("orphan\n");
 					expect(present(readLaunch(seen.env).changedPaths).sort()).toEqual([
 						"brand-new.test.ts",

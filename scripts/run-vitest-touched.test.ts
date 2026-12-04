@@ -6,22 +6,40 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import {
-	cleanEach,
 	dirs,
 	FULL_FLAG,
+	isolateEach,
 	qdir,
 	readJsonl,
 } from "./lib/run-vitest-testkit.ts";
 import {
-	boundReaders,
-	boundTemplate,
 	launch,
 	touchedRepo,
 	touchedTemplate,
 } from "./lib/run-vitest-touched-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
+import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture.ts";
 
-cleanEach();
+isolateEach();
+
+const BOUND_READERS = Array.from(
+	{ length: WHOLE_SLOT_BOUND },
+	(_, i) => `lib/r${String(i).padStart(3, "0")}.test.ts`,
+);
+
+const boundTemplate = defineTemplate((dir) => {
+	touchedTemplate.instantiate(dir);
+	for (const f of BOUND_READERS)
+		fs.writeFileSync(path.join(dir, f), 'import a from "./a.js";\n');
+	for (const args of [
+		["add", "."],
+		["commit", "-qm", "readers"],
+	])
+		cp.execFileSync("git", args, {
+			cwd: dir,
+			stdio: "ignore",
+		});
+});
 
 describe("the bare run takes only the touched tests (#2930)", () => {
 	it("hands a selection over the bound's 120 files to the run's record with boundedFrom and every file left out, its planned count 120 (#5878)", async () => {
@@ -38,7 +56,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 			touched: true,
 			resolvedFiles: 120,
 			boundedFrom: 122,
-			leftOut: boundReaders.slice(-2),
+			leftOut: BOUND_READERS.slice(-2),
 		});
 	});
 

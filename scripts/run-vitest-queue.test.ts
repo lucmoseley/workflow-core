@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-	cleanEach,
 	dirs,
 	fakeFs,
 	firstCall,
+	isolateEach,
 	qdir,
 	REAL_CHILD_TIMEOUT_MS,
 	readJsonl,
@@ -23,7 +23,7 @@ import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { queueSeat } from "./lib/suite-queue.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--queue`, which waits for the suite-count cap (mantahostels#2024)", () => {
 	const quiet = { write: () => true };

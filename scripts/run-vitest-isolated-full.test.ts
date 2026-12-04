@@ -3,13 +3,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildLedgerOf,
-	cleanEach,
 	type Expand,
 	FULL_FLAG,
 	fakeChild,
 	fakeFs,
-	fullWithCause,
-	isolatedFlag,
+	ISOLATED_FLAG,
+	isolateEach,
 	qdir,
 	repoWithDeps,
 	SHARED_FLAG,
@@ -24,14 +23,16 @@ import {
 } from "./lib/test-pass-marker.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
+
+const FULL_WITH_CAUSE = `${FULL_FLAG}=coverage`;
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("`--full`, the expand half of mantahostels#2278's default flip (mantahostels#3206)", () => {
 		it("never reaches vitest", async () => {
 			const dir = repoWithDeps();
 			let args: string[] = [];
-			await main([fullWithCause], {
+			await main([FULL_WITH_CAUSE], {
 				root: dir,
 				pid: 4266,
 				ledger: buildLedgerOf([]),
@@ -44,13 +45,13 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				},
 			});
 			expect(args).not.toContain(FULL_FLAG);
-			expect(args).not.toContain(fullWithCause);
+			expect(args).not.toContain(FULL_WITH_CAUSE);
 		});
 
 		it('writes the certificate\'s scope carrying full: "flag" (mantahostels#3207)', async () => {
 			const dir = repoWithDeps();
 			let env: Record<string, string> = {};
-			await main([fullWithCause], {
+			await main([FULL_WITH_CAUSE], {
 				root: dir,
 				pid: 4268,
 				ledger: buildLedgerOf([]),
@@ -73,7 +74,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("isolates on --full=<cause>", async () => {
 			const dir = repoWithDeps();
 			let cwd = "";
-			await main([fullWithCause], {
+			await main([FULL_WITH_CAUSE], {
 				root: dir,
 				pid: 4267,
 				ledger: buildLedgerOf([]),
@@ -91,7 +92,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("composes with --queue", async () => {
 			const dir = repoWithDeps();
 			let args: string[] = [];
-			await main(["--queue", fullWithCause], {
+			await main(["--queue", FULL_WITH_CAUSE], {
 				root: dir,
 				pid: 4256,
 				ledger: buildLedgerOf([]),
@@ -106,14 +107,14 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				},
 			});
 			expect(args).not.toContain(FULL_FLAG);
-			expect(args).not.toContain(fullWithCause);
+			expect(args).not.toContain(FULL_WITH_CAUSE);
 			expect(args).not.toContain("--queue");
 		});
 
 		it("composes with --isolated", async () => {
 			const dir = repoWithDeps();
 			let cwd = "";
-			await main([isolatedFlag, fullWithCause], {
+			await main([ISOLATED_FLAG, FULL_WITH_CAUSE], {
 				root: dir,
 				pid: 4257,
 				ledger: buildLedgerOf([]),
@@ -131,7 +132,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("composes with --shared, which escapes isolation exactly as it does without --full", async () => {
 			const dir = repoWithDeps();
 			let cwd = "";
-			await main([SHARED_FLAG, fullWithCause], {
+			await main([SHARED_FLAG, FULL_WITH_CAUSE], {
 				root: dir,
 				out: sink(),
 				err: sink(),

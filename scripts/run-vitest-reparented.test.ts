@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { isDead } from "./lib/process-fixture.ts";
 import {
-	cleanEach,
+	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
 	repo,
 	WHOLE,
@@ -15,7 +15,7 @@ import { shellQuote } from "./lib/sh-quote.mts";
 import { sweepAtStart } from "./lib/suite-ceiling.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("a reparented worker with no user scope", {
 	timeout: REAL_CHILD_TIMEOUT_MS,

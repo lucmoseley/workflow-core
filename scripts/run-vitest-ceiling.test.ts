@@ -5,8 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { noop } from "./lib/noop.js";
 import {
-	CEILING_ENV,
-	cleanEach,
+	isolateEach,
 	parkedChild,
 	repo,
 	SHARED_FLAG,
@@ -17,7 +16,9 @@ import { CEILING_CLOSE, CEILING_MS } from "./lib/suite-ceiling.js";
 import { readFailures } from "./lib/test-pass-marker.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
+
+const CEILING_ENV = "WFC_SUITE_CEILING_MS";
 
 describe("the suite ceiling", () => {
 	async function run(

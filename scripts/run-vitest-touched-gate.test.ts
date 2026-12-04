@@ -7,7 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
 import { noop } from "./lib/noop.js";
 import {
-	cleanEach,
+	isolateEach,
 	parkedChild,
 	qdir,
 	readJsonl,
@@ -16,7 +16,7 @@ import { launch, touchedRepo } from "./lib/run-vitest-touched-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 import { readFailures } from "./lib/test-pass-marker.js";
 
-cleanEach();
+isolateEach();
 
 describe("the bare run takes only the touched tests (#2930)", () => {
 	describe("a queued touched run killed on the fake clock (#5875)", () => {

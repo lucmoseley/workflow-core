@@ -8,15 +8,15 @@ import { describe, expect, it } from "vitest";
 import { buildIsolatedEnv } from "./lib/admission-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
-	cleanEach,
 	dirs,
+	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
 	REPO_ROOT,
 	WHOLE,
 } from "./lib/run-vitest-testkit.ts";
 import { dirPath } from "./lib/test-log.js";
 
-cleanEach();
+isolateEach();
 
 describe("a real subprocess, piped and read slowly", {
 	timeout: REAL_CHILD_TIMEOUT_MS,

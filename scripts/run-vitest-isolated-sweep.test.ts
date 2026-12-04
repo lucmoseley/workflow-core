@@ -10,12 +10,12 @@ import {
 import { gitIn } from "./lib/repo-tree-testkit.ts";
 import {
 	buildLedgerOf,
-	cleanEach,
 	FULL_FLAG,
 	fakeChild,
 	fakeFs,
+	ISOLATED_FLAG,
 	isolatedDir,
-	isolatedFlag,
+	isolateEach,
 	repoWithDeps,
 	SHARED_FLAG,
 	sink,
@@ -23,7 +23,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the leftover sweep", () => {
@@ -69,7 +69,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("never reaches vitest", async () => {
 			const dir = repoWithDeps();
 			let args: string[] = [];
-			await main([isolatedFlag], {
+			await main([ISOLATED_FLAG], {
 				root: dir,
 				pid: 4252,
 				ledger: buildLedgerOf([]),
@@ -81,7 +81,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					return fakeChild({ code: 0 });
 				},
 			});
-			expect(args).not.toContain(isolatedFlag);
+			expect(args).not.toContain(ISOLATED_FLAG);
 		});
 	});
 
@@ -105,7 +105,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("--shared wins even against an explicit --isolated, where the run executes", async () => {
 			const dir = repoWithDeps();
 			let cwd = "";
-			await main([`${FULL_FLAG}=coverage`, isolatedFlag, SHARED_FLAG], {
+			await main([`${FULL_FLAG}=coverage`, ISOLATED_FLAG, SHARED_FLAG], {
 				root: dir,
 				out: sink(),
 				err: sink(),
@@ -121,7 +121,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("--isolated runs a narrowed run in the frozen worktree", async () => {
 			const dir = repoWithDeps();
 			let cwd = "";
-			await main([isolatedFlag, "-t", "corpus"], {
+			await main([ISOLATED_FLAG, "-t", "corpus"], {
 				root: dir,
 				pid: 4272,
 				ledger: buildLedgerOf([]),

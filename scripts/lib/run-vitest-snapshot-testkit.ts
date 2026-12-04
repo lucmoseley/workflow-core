@@ -13,13 +13,13 @@ import {
 } from "./run-vitest-testkit.ts";
 import { endOfRunTreeIdentity } from "./tree-drift.js";
 
-export const headText = "committed\n";
-const sharedLinks = new Set(["node_modules"]);
+export const HEAD_TEXT = "committed\n";
+const SHARED_LINKS = new Set(["node_modules"]);
 
 export function dirtyCheckout({ linked = false } = {}) {
 	const checkout = repoWithDeps();
 	const files = ["mine.txt", "gone.txt", "held.txt", "orphan.txt"];
-	for (const f of files) fs.writeFileSync(path.join(checkout, f), headText);
+	for (const f of files) fs.writeFileSync(path.join(checkout, f), HEAD_TEXT);
 	gitIn(checkout, "add", ...files);
 	gitIn(checkout, "commit", "-q", "-m", "four files");
 	fs.appendFileSync(
@@ -96,7 +96,7 @@ export async function runSeeing(
 				.split("\n")
 				.filter(Boolean)
 				.map((line) => line.slice(3))
-				.filter((p) => !sharedLinks.has(p))
+				.filter((p) => !SHARED_LINKS.has(p))
 				.sort();
 			const contents = new Map(
 				["mine.txt", "gone.txt", "held.txt", "orphan.txt"].map((f) => {

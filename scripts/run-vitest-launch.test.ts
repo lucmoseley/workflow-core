@@ -16,11 +16,11 @@ import {
 import { stubGhScript } from "./lib/gh-stub.ts";
 import {
 	childEnv,
-	cleanEach,
 	dirs,
 	fakeChild,
 	fakeExec,
 	fakeFs,
+	isolateEach,
 	qdir,
 	repo,
 	SHARED_FLAG,
@@ -32,7 +32,7 @@ import { TIMINGS_ENV } from "./lib/test-file-timings.js";
 import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture.ts";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("the run-cost report after the suite's summary (#1883)", () => {
 	const costPrefix = "RUN COST:";

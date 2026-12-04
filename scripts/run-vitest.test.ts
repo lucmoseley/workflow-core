@@ -10,11 +10,11 @@ import { present } from "./lib/present-testkit.ts";
 import { writeEnviron } from "./lib/proc-fake.ts";
 import {
 	childEnv,
-	cleanEach,
 	type Expand,
 	fakeChild,
 	fakeFs,
 	firstCall,
+	isolateEach,
 	PACKAGE_JSON,
 	REPO_ROOT,
 	renderFails,
@@ -31,7 +31,7 @@ import { INFLIGHT_ENV } from "./lib/test-inflight.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
 
 describe("the exit code", () => {
 	it("is the child's own", async () => {

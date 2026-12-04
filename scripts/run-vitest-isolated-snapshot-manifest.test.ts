@@ -9,11 +9,11 @@ import {
 	dirtyCheckout,
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
-import { cleanEach, fakeChild, qdir } from "./lib/run-vitest-testkit.ts";
+import { fakeChild, isolateEach, qdir } from "./lib/run-vitest-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 
-cleanEach();
+isolateEach();
 
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {

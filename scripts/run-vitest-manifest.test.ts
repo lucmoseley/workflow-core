@@ -11,11 +11,11 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { mkScratchDir } from "./lib/git-fixture.ts";
 import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
-import { cleanEach, dirs } from "./lib/run-vitest-testkit.ts";
+import { dirs, isolateEach } from "./lib/run-vitest-testkit.ts";
 import type { ClaimResult } from "./lib/script-claim.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 
-cleanEach();
+isolateEach();
 
 describe("the read-edge manifest a snapshot run brings up to date first (#1860)", () => {
 	function trees(snapshot: string | null, shared: string | null) {

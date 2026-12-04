@@ -64,21 +64,3 @@ export const launch = async (
 	});
 	return { code, out: out.text, spawned };
 };
-
-export const boundReaders = Array.from(
-	{ length: 121 },
-	(_, i) => `lib/r${String(i).padStart(3, "0")}.test.ts`,
-);
-export const boundTemplate = defineTemplate((dir) => {
-	touchedTemplate.instantiate(dir);
-	for (const f of boundReaders)
-		fs.writeFileSync(path.join(dir, f), 'import a from "./a.js";\n');
-	for (const args of [
-		["add", "."],
-		["commit", "-qm", "readers"],
-	])
-		cp.execFileSync("git", args, {
-			cwd: dir,
-			stdio: "ignore",
-		});
-});

@@ -11,26 +11,22 @@ import type { PartAdmission } from "./lib/part-suite-peak.js";
 import { present } from "./lib/present-testkit.ts";
 import { render as renderReadEdges } from "./lib/read-edges-render.js";
 import { MEMORY_ENV } from "./lib/run-memory.js";
+import type { SpawnCall } from "./lib/run-vitest-testkit.ts";
 import {
-	cleanEach,
 	dirs,
-	EMPTY_SELECTION_FILTER,
 	FULL_FLAG,
 	fakeFs,
 	firstCall,
-	firstCallIfAny,
+	isolateEach,
 	PACKAGE_JSON,
-	pushWorld,
 	qdir,
 	REPO_ROOT,
 	readJsonl,
-	refillWorld,
 	renderFails,
 	repo,
 	SHARED_FLAG,
 	spawnReturning,
 	underOuterLaunch,
-	world,
 } from "./lib/run-vitest-testkit.ts";
 import { launchEnv, readLaunch } from "./lib/suite-handoff.js";
 import type { GateReads } from "./lib/suite-queue.js";
@@ -38,7 +34,86 @@ import { EDGES_FILE, isFullRun } from "./lib/test-pass-marker.js";
 import { START_MARK_ENV } from "./lib/tree-drift.js";
 import { main } from "./run-vitest.js";
 
-cleanEach();
+isolateEach();
+
+const EMPTY_SELECTION_FILTER = "wfc-empty-selection";
+
+const firstCallIfAny = (calls: SpawnCall[]) =>
+	calls.length > 0 ? firstCall(calls) : { args: undefined, env: undefined };
+
+const world = (
+	before: { changed: string[]; selects: string[] },
+	after: { changed: string[]; selects: string[] },
+) => {
+	let moved = false;
+	const listed: string[][] = [];
+	const fn = (file: string, args: string[]) => {
+		const now = moved ? after : before;
+		if (file === "git") {
+			if (args[0] === "rev-parse") return moved ? "bbb\n" : "aaa\n";
+			if (args[0] === "diff") return `${now.changed.join("\n")}\n`;
+			return "";
+		}
+		listed.push(args);
+		return `${now.selects.join("\n")}\n`;
+	};
+	return {
+		fn,
+		listed,
+		move: () => {
+			moved = true;
+		},
+	};
+};
+
+const refillWorld = () => {
+	let listed = 0;
+	let moved = false;
+	const fn = (_file: string, args: string[]) => {
+		if (args[0] === "rev-parse") return moved ? "bbb\n" : "aaa\n";
+		if (args[0] === "diff")
+			return moved ? "docs/fixture-untested.md\n" : "docs/fixture-doc.md\n";
+		if (args[0] !== "list") return "";
+		listed += 1;
+		return listed === 2 ? "\n" : "a.test.ts\n";
+	};
+	return {
+		fn,
+		move: () => {
+			moved = true;
+		},
+	};
+};
+
+const pushWorld = (ref = "origin/main") => {
+	let pushed = false;
+	const diffs: Record<string, string> = {
+		staleBase: "docs/fixture-doc.md",
+		pushedBase: "docs/fixture-untested.md",
+	};
+	const answers = new Map<string, (args: string[]) => string>([
+		[
+			"rev-parse",
+			(args) =>
+				args.includes(ref)
+					? `${pushed ? "pushedTip" : "staleTip"}\n`
+					: "head\n",
+		],
+		["merge-base", () => `${pushed ? "pushedBase" : "staleBase"}\n`],
+		["diff", (args) => `${diffs[args.at(-1) ?? ""] ?? "scripts/lib/x.js"}\n`],
+	]);
+	const fn = (_file: string, args: string[]) => {
+		const answer = answers.get(args[0] ?? "");
+		if (answer) return answer(args);
+		return args.includes("staleBase") ? "a.test.ts\n" : "\n";
+	};
+	return {
+		fn,
+		push: () => {
+			pushed = true;
+		},
+	};
+};
 
 describe("`--changed`, expanded against the read graph (mantahostels#2095)", () => {
 	const fullSuiteCost = /~\d+s wall run/;

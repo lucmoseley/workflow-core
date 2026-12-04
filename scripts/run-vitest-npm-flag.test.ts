@@ -2,12 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	cleanEach,
+	isolateEach,
 	npmRun,
 	REAL_CHILD_TIMEOUT_MS,
 } from "./lib/run-vitest-testkit.ts";
 
-cleanEach();
+isolateEach();
 
 describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 	timeout: REAL_CHILD_TIMEOUT_MS,
