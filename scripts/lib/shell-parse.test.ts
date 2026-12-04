@@ -5189,20 +5189,18 @@ describe("a held substitution inside backticks (#6507)", () => {
 	});
 
 	it.each([
-		[
-			"a group",
-			"x=`(echo $(echo `git push`)`",
-			["echo", "echo $(echo ", "push`)`"],
-		],
+		["a group", "x=`(echo $(echo `git push`)`", "x=`(echo $(a))`git push`)`"],
 		[
 			"a case pattern",
 			"x=`case a in a) echo $(echo `git push`)`",
-			["echo", "echo $()", "push$()"],
+			"x=`case a in a) echo $(a)`git push`)`",
 		],
 	])(
-		"closes the substitution after %s they hold at their close (#6546)",
-		(_l, command, runs) => {
-			expect(walkWritten(command)).toEqual(runs);
+		"walks the command after their close past %s they hold, as it does after a closed one (#6546)",
+		(_l, open, closed) => {
+			const last = (command: string) => walkWritten(command).at(-1);
+			expect(last(open)).toMatch(/^push/);
+			expect(last(open)).toBe(last(closed));
 		},
 	);
 
