@@ -2810,7 +2810,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias $n=true\ncd /a; gh x",
 		"alias -x cd=true\ncd /a; gh x",
 	])(
-		"redefines cd and coproc after an alias whose operands are not all shown: %s (#6650)",
+		"redefines cd and coproc after an alias whose operands are not all read: %s (#6650)",
 		(command) => {
 			expect(last(command)).toEqual(["", "/start"]);
 		},
@@ -2826,6 +2826,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias x='#'\nx '\nalias cd=true\ncd /a #'\ncd /a; gh x",
 		"alias y=then\nif true; y alias cd=false; fi\ncd /a; gh x",
 		"alias ll='ls -l'\nll\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\n(x)\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\n(true; x)\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\ntrue | (x)\ncd /a; gh x",
 	])(
 		"redefines cd and coproc once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
 		(command) => {
@@ -3831,6 +3834,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(cwds);
 		},
 	);
+
+	it("keeps cd redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
+		expect(runDirs("flock /l -c 'alias x=\n(x)\ncd /a; gh x'")?.at(-1)).toEqual(
+			["", "/start"],
+		);
+	});
 
 	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
 		const script = (lead: string) =>
