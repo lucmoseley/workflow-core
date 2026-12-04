@@ -1681,20 +1681,20 @@ function scopeChange(text, i, top) {
  * @param {(openedAt: number, closedAt: number) => void} [onClose]
  */
 function openScopes(text, outer, onClose) {
-	/** @type {{ scope: OpenScope, openedAt?: number }[]} */
-	const open = outer.map((scope) => ({ scope }));
+	/** @type {{ scope: OpenScope, openedAt: number | undefined }[]} */
+	const unclosed = outer.map((scope) => ({ scope, openedAt: undefined }));
 	for (let i = 0; i < text.length; i++) {
 		if (text.charAt(i) === "\\") {
 			i++;
 			continue;
 		}
-		const change = scopeChange(text, i, open.at(-1)?.scope);
+		const change = scopeChange(text, i, unclosed.at(-1)?.scope);
 		if (change === "pop") {
-			const openedAt = open.pop()?.openedAt;
+			const openedAt = unclosed.pop()?.openedAt;
 			if (openedAt !== undefined) onClose?.(openedAt, i);
-		} else if (change !== null) open.push({ scope: change, openedAt: i });
+		} else if (change !== null) unclosed.push({ scope: change, openedAt: i });
 	}
-	return open.map(({ scope }) => scope);
+	return unclosed.map(({ scope }) => scope);
 }
 
 /** @param {string} text */
