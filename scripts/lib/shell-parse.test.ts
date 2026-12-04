@@ -4841,6 +4841,7 @@ describe("logical lines (mantahostels#182)", () => {
 		["echo @(<(git push))"],
 		["cat @(a|>(git push))"],
 		["f*( ) { git push; }; f*"],
+		["if :; then f@() { git push; }; fi"],
 		["if !(git push); then :; fi"],
 	])(
 		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
@@ -4850,12 +4851,39 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
-		["echo then @() x", ["echo", "then", "@()", "x"]],
-		["echo then !(5) x", ["echo", "then", "!(5)", "x"]],
+		["flock -w $(echo 5) @() -c 'git push origin :main'"],
+		["flock -w `echo 5` @() -c 'git push origin :main'"],
+		[`flock -w \${t} @() -c 'git push origin :main'`],
+		["flock -w $(echo 5) !(5) -c 'git push origin :main'"],
+		["flock -w x} @() -c 'git push origin :main'"],
 	])(
-		"reads a group after a reserved word in argument position as one word: %s (#6596)",
-		(command, words) => {
-			expect(runsOf(command)).toEqual([words]);
+		"walks the script a runner runs past a group after a closed expansion: %s (#6596)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
+		["echo then @() x", [["echo", "then", "@()", "x"]]],
+		["echo then !(5) x", [["echo", "then", "!(5)", "x"]]],
+		["echo { @() x", [["echo", "{", "@()", "x"]]],
+		["echo {then @() x", [["echo", "{then", "@()", "x"]]],
+		[
+			"echo a; dothen @() x",
+			[
+				["echo", "a"],
+				["dothen", "@()", "x"],
+			],
+		],
+	])(
+		"reads a group off a command start as one word, where `if !(git push)` and `then f@()` split: %s (#6596)",
+		(command, runs) => {
+			expect(runsOf(command)).toEqual(runs);
 		},
 	);
 

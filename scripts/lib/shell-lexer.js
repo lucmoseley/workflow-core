@@ -20,7 +20,19 @@ const COPROC_NAME_END = new RegExp(
 	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
 );
 
-const COMMAND_STOP = ";&|(){}`\n";
+const COMMAND_STOP = ";&|(\n";
+
+/** @param {string} lexed */
+function closesExpansion(lexed) {
+	let depth = 0;
+	for (let i = lexed.length - 1; i > 0; i--) {
+		const c = lexed.charAt(i);
+		if (c === ")") depth++;
+		else if (c === "(" && --depth === 0)
+			return SUBST_SIGILS.includes(lexed.charAt(i - 1));
+	}
+	return false;
+}
 
 const COMMAND_OPENER_END =
 	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
@@ -627,14 +639,14 @@ class Lexer {
 
 	/**
 	 * #6596 @param {string} text @param {number} j
-	 * @returns {{ end: number, open: boolean } | null}
+	 * @returns {{ open: true } | { open: false, end: number } | null}
 	 */
 	extglobGroup(text, j) {
 		if (!this.isAtExtglobSigil()) return null;
 		const end = Lexer.frameEnd(text, j + 1, "G");
 		const body = text.slice(j + 1, end < 0 ? text.length : end - 1);
 		if (body.trim() === "" && this.isInCommandName()) return null;
-		return { end, open: end < 0 };
+		return end < 0 ? { open: true } : { open: false, end };
 	}
 
 	/** @param {number} j */
@@ -663,11 +675,13 @@ class Lexer {
 		let end = lexed.length;
 		while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
 		const before = lexed.slice(0, end);
-		if (before === "" || COMMAND_STOP.includes(before.slice(-1))) return true;
+		const last = before.slice(-1);
+		if (last === "" || COMMAND_STOP.includes(last)) return true;
+		if (last === ")") return !closesExpansion(before);
 		const opener = COMMAND_OPENER_END.exec(before);
-		return (
-			opener !== null && this.isAtCommandStart(before.slice(0, opener.index))
-		);
+		if (opener === null) return false;
+		const prefix = before.slice(0, opener.index);
+		return this.isAtWordStart(prefix) && this.isAtCommandStart(prefix);
 	}
 
 	isAtDelimiterSigil() {
