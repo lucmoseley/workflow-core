@@ -18,6 +18,7 @@ import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const {
+	derivedValue,
 	withGitReadMemo,
 	withoutGitReadMemo,
 }: typeof import("./git-read-memo.js") = require("./git-read-memo.js");
@@ -153,6 +154,23 @@ describe("one memo's reads", () => {
 			head();
 		});
 		expect(spawned()).toHaveLength(1);
+	});
+
+	it("keeps a derived value for the memo's life, dropping it with its reads on a write", () => {
+		let built = 0;
+		const value = () => derivedValue("k", () => ++built);
+		expect(value()).toBeNull();
+		const seen = withGitReadMemo(() => {
+			const first = value();
+			const nested = withGitReadMemo(value);
+			gitOrNull(["rev-parse", "HEAD"], { cwd: repo });
+			const afterRead = value();
+			fs.writeFileSync(path.join(repo, "b.md"), "b\n");
+			gitOrNull(["add", "b.md"], { cwd: repo });
+			return [first, nested, afterRead, value()];
+		});
+		expect(seen).toEqual([1, 1, 1, 2]);
+		expect(withGitReadMemo(value)).toBe(3);
 	});
 
 	it("runs every read inside withoutGitReadMemo, and keeps on after it", () => {
