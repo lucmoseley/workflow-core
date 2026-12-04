@@ -24,6 +24,8 @@ const {
 	splitEnvString,
 	gitRunWords,
 	dispatchingGhCall,
+	ghCall,
+	runText,
 	nodeScriptArgs,
 	shellStringAt,
 	isShellStringAwaited,
@@ -7156,6 +7158,25 @@ const ghWords = (words, spans) =>
 		return gh ? [{ ...gh, wrapperWords }] : [];
 	});
 
+/**
+ * @typedef {object} GhRun
+ * @property {import("./shell-words.js").GhCall} gh
+ * @property {string} segment
+ * @property {string} cwd
+ */
+
+/**
+ * @param {Command} cmd
+ * @returns {GhRun[]}
+ */
+const ghRuns = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const gh = ghCall(run.words, cmd.spans);
+		return gh
+			? [{ gh, segment: runText(run, cmd.segment), cwd: run.dirs()[0] }]
+			: [];
+	});
+
 /** @param {string[]} words @param {string[]} spans @returns {string[][]} */
 const commitPathsArgs = (words, spans) =>
 	unwrap(words, spans).flatMap((run) => {
@@ -7171,6 +7192,7 @@ module.exports = {
 	wrapperScript,
 	gitWords,
 	ghWords,
+	ghRuns,
 	commitPathsArgs,
 	parseCommand,
 	placeSegments,

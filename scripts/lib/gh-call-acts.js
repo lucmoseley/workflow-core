@@ -5,12 +5,7 @@ const {
 	scanApi,
 } = require("./gh-api-call.js");
 const { bodyFlag, newBody } = require("./gh-body.js");
-const {
-	ISSUE_VALUE_FLAGS,
-	isGh,
-	issueWord,
-	repoOf,
-} = require("./gh-issue-ref.js");
+const { ISSUE_VALUE_FLAGS, issueWord, repoOf } = require("./gh-issue-ref.js");
 const { buildAct } = require("./act-line.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { literal, scanFlags } = require("./shell-words.js");
@@ -24,7 +19,7 @@ const { literal, scanFlags } = require("./shell-words.js");
  * @property {(path: string) => string | undefined} readFile
  * @property {(act: string, sessionId: string) => void} recordAct
  * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
- * @typedef {{ words: string[], cwd: string }} GhCallSite
+ * @typedef {Pick<import("./shell-parse.js").GhRun, "gh" | "cwd">} GhCallSite
  */
 
 const NO_POST = new Set([
@@ -39,9 +34,17 @@ const NO_POST = new Set([
 const BLOCKED_BY =
 	/^repos\/([^/]+)\/([^/]+)\/issues\/([0-9]+)\/dependencies\/blocked_by$/;
 
+/** @typedef {"close" | "comment" | "edit"} IssueSub */
+
+/** @param {string | undefined} sub @returns {sub is IssueSub} */
+const isIssueSub = (sub) =>
+	sub === "close" || sub === "comment" || sub === "edit";
+
 /**
  * @typedef {object} IssueCall
- * @property {string} repo
+ * @property {IssueSub} sub
+ * @property {import("./shell-words.js").GhRepo | null} named
+ * @property {string} urlRepo
  * @property {string[]} issues
  * @property {string[]} takes
  * @property {boolean} blocked
@@ -50,16 +53,15 @@ const BLOCKED_BY =
  */
 
 /**
- * @param {IssueCall & { flagRepo: string, sub: string }} call
+ * @param {IssueCall} call
  * @param {import("./shell-words.js").FlagWord} word
  * @param {import("./gh-body.js").BodyEnv} env
  */
 function readOpt(call, word, env) {
 	const { name, value } = word;
 	const lit = literal(value, env.spans);
-	if (name === "-R" || name === "--repo") {
-		if (lit.known) call.flagRepo = repoOf(lit.text);
-	} else if (name === "--add-label") {
+	if (name === "-R" || name === "--repo") call.named = lit;
+	else if (name === "--add-label") {
 		if (lit.known)
 			call.takes.push(...lit.text.split(",").filter((p) => /^takes:./.test(p)));
 	} else if (name === "--add-blocked-by") call.blocked = true;
@@ -71,21 +73,23 @@ const COMMENT_SPELLING = {
 	what: "gh issue comment",
 };
 
+/** @typedef {Omit<import("./gh-body.js").BodyEnv, "subcmd" | "what">} CallSite */
+
 /**
- * @param {"close" | "comment" | "edit"} sub
- * @param {string[]} args
- * @param {import("./gh-body.js").BodyEnv} env
- * @returns {IssueCall}
+ * @param {import("./shell-words.js").GhCall} gh
+ * @param {CallSite} at
+ * @returns {IssueCall | null}
  */
-function readIssueCall(sub, args, env) {
-	let urlRepo = "";
+function readIssueCall(gh, at) {
+	const env = { ...at, ...COMMENT_SPELLING };
+	const [group, sub, ...args] = gh.args;
+	if (group !== "issue" || !isIssueSub(sub)) return null;
+	/** @type {IssueCall} */
 	const call = {
-		repo: "",
-		flagRepo: "",
 		sub,
-		/** @type {string[]} */
+		named: gh.repo,
+		urlRepo: "",
 		issues: [],
-		/** @type {string[]} */
 		takes: [],
 		blocked: false,
 		noPost: false,
@@ -97,12 +101,32 @@ function readIssueCall(sub, args, env) {
 		else if (kind === "arg") {
 			const ref = issueWord(value, env.spans);
 			if (!ref) return;
-			if (ref.repo) urlRepo = ref.repo;
+			if (ref.repo) call.urlRepo = ref.repo;
 			call.issues.push(ref.number);
 		}
 	});
-	call.repo = call.flagRepo || urlRepo;
 	return call;
+}
+
+/**
+ * @param {import("./shell-words.js").GhCall} gh
+ * @param {CallSite} at
+ */
+const readComment = (gh, at) =>
+	gh.args[0] === "issue" && gh.args[1] === "comment"
+		? readIssueCall(gh, at)
+		: null;
+
+/**
+ * #6663
+ * @param {IssueCall} call
+ * @param {() => string} cwdRepo
+ * @returns {string}
+ */
+function issueRepo({ urlRepo, named }, cwdRepo) {
+	if (urlRepo) return urlRepo;
+	if (named === null) return cwdRepo();
+	return named.known ? repoOf(named.text) : "";
 }
 
 /**
@@ -142,13 +166,13 @@ function isAlreadyClosed(output, named) {
 }
 
 /**
- * @param {"close" | "comment" | "edit"} sub
  * @param {IssueCall} call
+ * @param {string} repo
  * @param {string} output
  * @returns {{ act: string, body?: string }[]}
  */
-function issueActs(sub, call, output) {
-	const { repo, issues, body } = call;
+function issueActs(call, repo, output) {
+	const { sub, issues, body } = call;
 	if (sub === "close")
 		return issues
 			.filter((n) => !isAlreadyClosed(output, `${repo}#${n} `))
@@ -171,30 +195,23 @@ function issueActs(sub, call, output) {
  * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {{ act: string, body?: string }[]}
  */
-function commandActs({ words, cwd }, { subject, spans, output, ctx }) {
-	if (!isGh(words)) return [];
+function commandActs({ gh, cwd }, { subject, spans, output, ctx }) {
 	const cwdRepo = () => repoOf(ctx.originUrl(cwd || ctx.fallbackCwd));
-	if (words[1] === "api") {
-		const edge = blockedByPost(words.slice(2), spans, cwdRepo);
+	if (gh.args[0] === "api") {
+		const edge = blockedByPost(gh.args.slice(1), spans, cwdRepo);
 		return edge ? [{ act: buildAct("block", edge.repo, edge.n) }] : [];
 	}
-	const sub = words[2];
-	if (
-		words[1] !== "issue" ||
-		(sub !== "close" && sub !== "comment" && sub !== "edit")
-	)
-		return [];
-	const call = readIssueCall(sub, words.slice(3), {
+	const call = readIssueCall(gh, {
 		spans,
 		subject,
-		...COMMENT_SPELLING,
 		cwd,
 		home: ctx.home,
 		readFile: ctx.readFile,
 	});
+	if (!call) return [];
 	if (call.body.fault) ctx.log(`${call.body.fault} — no round recorded`);
-	call.repo ||= cwdRepo();
-	return call.repo ? issueActs(sub, call, output) : [];
+	const repo = issueRepo(call, cwdRepo);
+	return repo ? issueActs(call, repo, output) : [];
 }
 
 /**
@@ -208,4 +225,4 @@ function recordedActs(call, at) {
 		.map(({ act }) => act);
 }
 
-module.exports = { COMMENT_SPELLING, readIssueCall, recordedActs };
+module.exports = { readComment, recordedActs };

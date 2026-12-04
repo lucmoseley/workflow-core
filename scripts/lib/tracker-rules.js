@@ -4,7 +4,7 @@ const { expandHome } = require("./home-path.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 const { ghCall, literal, scanFlags } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
 const { URGENT_LABEL } = require("./urgent-label.js");
@@ -272,13 +272,10 @@ function scanJobDir(parsed, ctx) {
 /** @param {Command} cmd @param {Set<string>} matched @param {Omit<Call, "cmd">} call */
 function judge(cmd, matched, call) {
 	const { spans } = call.parsed;
-	for (const { words, dirs } of cmd.runs()) {
-		if (runsIssueBody(words, spans)) matched.add("issue-body-success-signal");
-		const gh = ghCall(words, spans);
-		if (!gh) continue;
-		const [cwd] = dirs();
+	if (cmd.runs().some(({ words }) => runsIssueBody(words, spans)))
+		matched.add("issue-body-success-signal");
+	for (const { gh, cwd } of ghRuns(cmd))
 		matchRows(gh.args, { ...call, cmd: { ...cmd, cwd } }, matched);
-	}
 }
 
 /** @param {string[]} args @param {Call} call @param {Set<string>} matched */

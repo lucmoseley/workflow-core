@@ -1,7 +1,6 @@
-const { COMMENT_SPELLING, readIssueCall } = require("./gh-call-acts.js");
-const { isGh } = require("./gh-issue-ref.js");
+const { readComment } = require("./gh-call-acts.js");
 const { deny, walkVerdict } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
+const { ghRuns, parseCommand } = require("./shell-parse.js");
 
 /**
  * @typedef {object} ReviewCommentPorts
@@ -21,36 +20,42 @@ function decide(command, ctx) {
 		walkVerdict(
 			parsed,
 			(cmd) => {
-				const { words, cwd } = cmd;
-				if (!isGh(words) || words[1] !== "issue" || words[2] !== "comment")
-					return;
-				const call = readIssueCall("comment", words.slice(3), {
-					spans: parsed.spans,
-					subject: command,
-					...COMMENT_SPELLING,
-					cwd,
-					home: ctx.home,
-					readFile: ctx.readFile,
-				});
-				if (call.noPost || !call.body.given) return;
-				if (call.body.fault || call.body.hidden) {
-					ctx.log(
-						`${call.body.fault || "body hidden"} — review comment's TICKETED lines unchecked`,
-					);
-					return;
-				}
-				const { ticketedRefusal } = require("./ticketed-tags.js");
-				const refusal = ticketedRefusal(call.body.text);
-				if (refusal)
-					deny(
-						ctx,
-						cmd,
-						`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
-					);
+				for (const run of ghRuns(cmd))
+					judgeComment(run, { command, spans: cmd.spans }, ctx);
 			},
 			ctx,
 		) ?? null
 	);
+}
+
+/**
+ * @param {import("./shell-parse.js").GhRun} run
+ * @param {{ command: string, spans: string[] }} at
+ * @param {ReviewCommentContext} ctx
+ */
+function judgeComment({ gh, segment, cwd }, { command, spans }, ctx) {
+	const call = readComment(gh, {
+		spans,
+		subject: command,
+		cwd,
+		home: ctx.home,
+		readFile: ctx.readFile,
+	});
+	if (!call || call.noPost || !call.body.given) return;
+	if (call.body.fault || call.body.hidden) {
+		ctx.log(
+			`${call.body.fault || "body hidden"} — review comment's TICKETED lines unchecked`,
+		);
+		return;
+	}
+	const { ticketedRefusal } = require("./ticketed-tags.js");
+	const refusal = ticketedRefusal(call.body.text);
+	if (refusal)
+		deny(
+			ctx,
+			{ segment, spans },
+			`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
+		);
 }
 
 module.exports = { field: "command", noun: "command", decide };
