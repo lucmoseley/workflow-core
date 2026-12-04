@@ -7748,7 +7748,14 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		const paths = walkMap('echo hi > "out\nb"; git push; echo "\ngit s"', (c) =>
 			c.writeTargets().map((t) => t.path),
 		).flat();
-		expect(paths.some((p) => p.includes('"'))).toBe(false);
+		expect(paths).toEqual([""]);
+	});
+
+	it("still resolves a write target whose escaped quote is part of the path (#6587)", () => {
+		const paths = walkMap('echo hi > a\\"b; git push', (c) =>
+			c.writeTargets().map((t) => t.path),
+		).flat();
+		expect(paths).toEqual(['/start/a"b']);
 	});
 
 	it("still walks a cd whose escaped quote is part of the path (#6587)", () => {
