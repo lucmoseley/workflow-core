@@ -8528,6 +8528,68 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 	);
 });
 
+describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc paren (#6649)", () => {
+	it.each([
+		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"'],
+		['echo "$(cd /tmp # `\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<\'E\'\n$(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n$((\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n\'$(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\nit\'s $(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n\'(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n"(\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\nit\'s `\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\nx $(echo \'a\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && echo \'x\ny `\' && flock "a\nb" true)"'],
+		[
+			'echo "$(cd /tmp && case x in a) echo \'`\';; esac && flock "a\nb" true)"',
+		],
+	])(
+		"closes every scope that text leaves open, so a cd inside it leaves the cwd after it: %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
+
+	it.each([
+		['(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)', ["/x"]],
+		[
+			'echo $(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x; (cd /y && echo "$(cd /tmp && flock "a\nb" true)"; git status); git log)',
+			["/y", "/x"],
+		],
+		[
+			'(cd /x && echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+	])(
+		"leaves open a scope the line opened before the quote: %j",
+		(command, inside) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual([
+				...inside.map((cwd) => `git@${cwd}`),
+				"git@/start",
+				"git@/start",
+			]);
+		},
+	);
+});
+
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
