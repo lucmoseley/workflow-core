@@ -63,6 +63,10 @@ const INTEGER_WRITES = [
 	"typeset -i n; declare n=$X",
 	"declare -i n; read n",
 	"declare -i $Y; m=$X",
+	"declare -i n; for n in $X; do :; done",
+	"declare -i n; select n in $X; do break; done",
+	`declare -i n; : ${braced("n:=$X")}`,
+	`declare -i n; : ${braced("n=$X")}`,
 ];
 
 const DIR = "/fx";
@@ -4050,6 +4054,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it("moves a -c string's later run through a cd after arithmetic on known numbers (#6608)", () => {
 		expect(
 			runDirs("flock /l -c 'n=1; n=$((n+1)); cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("moves a -c string's later run through a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(
+			runDirs("flock /l -c 'declare -i n; n=5; cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
 	});
 
