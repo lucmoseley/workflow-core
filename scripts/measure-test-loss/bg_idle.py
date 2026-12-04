@@ -4,23 +4,37 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
-from blocked import kind_of, test_segment
+from blocked import COMMIT_CLASS, is_wait, test_kind
 from corpus import epoch
 
 ASSISTANT = '"role":"assistant"'
+RESULT = '"tool_result"'
 # guess, #2812
 ROLE_WITHIN = 600
 NOTICE = "<task-notification>"
 
 
+def union_s(spans):
+    total, reach = 0.0, None
+    for a, b in sorted(spans):
+        if reach is None or a > reach:
+            total += b - a
+            reach = b
+        elif b > reach:
+            total += b - reach
+            reach = b
+    return total
+
+
 def scan_file(path, repo, start, end, *, tally):
     launches = {}
     fgtests = {}
+    open_waits = {}
+    waits = []
+    covered_to = ""
     last_asst = None
     rows = []
-    for line, r in corpus.records_with_lines(
-        path, tally, (ASSISTANT, '"backgroundTaskId"', NOTICE)
-    ):
+    for line, r in corpus.records_with_lines(path, tally, (ASSISTANT, RESULT, NOTICE)):
         if ASSISTANT in line[:ROLE_WITHIN]:
             if not r.get("timestamp"):
                 continue
@@ -28,45 +42,56 @@ def scan_file(path, repo, start, end, *, tally):
             content = (r.get("message") or {}).get("content")
             if '"tool_use"' in line and isinstance(content, list):
                 for c in content:
-                    if (
+                    if not (
                         isinstance(c, dict)
                         and c.get("type") == "tool_use"
                         and c.get("name") == "Bash"
                     ):
-                        inp = c.get("input") or {}
-                        s = test_segment(str(inp.get("command", "")))
-                        if s and inp.get("run_in_background"):
-                            launches[c["id"]] = (r["timestamp"], kind_of(s), "bg")
-                        elif s:
-                            fgtests[c["id"]] = kind_of(s)
-        elif '"backgroundTaskId"' in line and fgtests and '"tool_result"' in line:
+                        continue
+                    inp = c.get("input") or {}
+                    cmd = str(inp.get("command", ""))
+                    k = test_kind(cmd)
+                    if k == COMMIT_CLASS:
+                        continue
+                    if k and inp.get("run_in_background"):
+                        launches[c["id"]] = (r["timestamp"], k, "bg")
+                    elif k:
+                        fgtests[c["id"]] = k
+                    elif is_wait(cmd) and not inp.get("run_in_background"):
+                        open_waits[c["id"]] = r["timestamp"]
+            continue
+        if RESULT in line and (fgtests or open_waits) and r.get("timestamp"):
             tur = r.get("toolUseResult")
-            if not (isinstance(tur, dict) and tur.get("backgroundTaskId")):
-                continue
-            for c in (r.get("message") or {}).get("content") or []:
-                if (
-                    isinstance(c, dict)
-                    and c.get("type") == "tool_result"
-                    and c.get("tool_use_id") in fgtests
-                ):
-                    launches[c["tool_use_id"]] = (
-                        r["timestamp"],
-                        fgtests.pop(c["tool_use_id"]),
-                        "autobg",
-                    )
-        elif NOTICE in line and launches:
+            moved = isinstance(tur, dict) and bool(tur.get("backgroundTaskId"))
+            content = (r.get("message") or {}).get("content")
+            for c in content if isinstance(content, list) else []:
+                if not (isinstance(c, dict) and c.get("type") == "tool_result"):
+                    continue
+                i = c.get("tool_use_id")
+                if i in open_waits:
+                    a = max(open_waits.pop(i), covered_to)
+                    if a < r["timestamp"]:
+                        waits.append((a, r["timestamp"]))
+                elif i in fgtests:
+                    k = fgtests.pop(i)
+                    if moved:
+                        launches[i] = (r["timestamp"], k, "autobg")
+        if NOTICE in line and launches:
             mt = re.search(r'"timestamp":"([^"]+)"', line)
             for i in re.findall(r"<tool-use-id>([^<]+)</tool-use-id>", line):
                 if i in launches and mt:
                     t0, k, how = launches.pop(i)
+                    tn = mt.group(1)
+                    inside = [w for w in waits if w[0] >= t0 and w[1] <= tn]
+                    waits = [w for w in waits if w not in inside]
+                    tail = last_asst and last_asst >= t0
+                    if tail:
+                        covered_to = max(covered_to, tn)
                     if not (start <= t0 <= end):
                         continue
-                    tn = mt.group(1)
-                    idle = (
-                        epoch(tn) - epoch(last_asst)
-                        if last_asst and last_asst >= t0
-                        else 0.0
-                    )
+                    spans = [(epoch(a), epoch(b)) for a, b in inside]
+                    if tail:
+                        spans.append((epoch(last_asst), epoch(tn)))
                     rows.append(
                         {
                             "repo": repo,
@@ -76,7 +101,7 @@ def scan_file(path, repo, start, end, *, tally):
                             "kind": k,
                             "how": how,
                             "run_s": epoch(tn) - epoch(t0),
-                            "idle_s": max(0.0, idle),
+                            "idle_s": union_s(spans),
                         }
                     )
     return rows

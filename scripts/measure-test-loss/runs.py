@@ -41,6 +41,19 @@ def kind_with_lander_rerun(r):
     )
 
 
+def canary_of(markers):
+    cfg = os.path.join(markers, "..", "..", "workflow-core.json")
+    if not os.path.exists(cfg):
+        return None
+    try:
+        with open(cfg) as f:
+            return json.load(f).get("testCanary")
+    except (OSError, ValueError) as e:
+        fail_open(e, f"unread {cfg}: canary runs kept")
+        return None
+
+
+canary = canary_of(d)
 seen = {}
 p = os.path.join(d, ".test-runs.jsonl")
 if not os.path.exists(p):
@@ -53,7 +66,7 @@ for line in open(p, errors="replace"):
         continue
     if not r.get("startedAt") or r.get("durationMs") is None:
         continue
-    if not (start <= r["at"] <= end):
+    if not (start <= r["at"] <= end) or (canary and r.get("argv") == [canary]):
         continue
     r["_v"] = r["verdict"]
     r["_k"] = kind_with_lander_rerun(r)
