@@ -621,11 +621,20 @@ function followCited(text, m, own, follow) {
 }
 
 /**
- * @typedef {{kind: "no-basis"|"unnamed-window"|"no-warrant"|"window-mismatch"|"early-lapse",
- *   text: string, cited?: {ref: string, reason: CitedReason}[],
- *   recomputed?: {stated: string, computed: string, says: string},
- *   lapse?: {moment: string, holds: string}}} BasisFault
+ * @typedef {{kind: "no-basis", text: string}} NoBasisFault
+ * @typedef {{kind: "unnamed-window", text: string}} UnnamedWindowFault
+ * @typedef {{kind: "no-warrant", text: string,
+ *   cited: {ref: string, reason: CitedReason}[]}} NoWarrantFault
+ * @typedef {{kind: "window-mismatch", text: string,
+ *   recomputed: {stated: string, computed: string, says: string}}} WindowMismatchFault
+ * @typedef {{kind: "early-lapse", text: string,
+ *   lapse: {moment: string, holds: string}}} EarlyLapseFault
+ * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault} BasisFault
  * @typedef {BasisFault & {words: string, window?: string}} WordedFault
+ */
+/**
+ * @template F
+ * @typedef {F extends unknown ? Omit<F, "words"|"window"> : never} BareFault
  */
 
 /**
@@ -746,7 +755,8 @@ function earlyLapseFaults(text) {
 function warrantFault(text, m, own, follow) {
 	const basis = requiredGroup(m, 1, BASIS_RE);
 	const warrant = warrantOf(basis, own);
-	if (!warrant) return { kind: "no-warrant", text: basis, words: basis };
+	if (!warrant)
+		return { kind: "no-warrant", text: basis, cited: [], words: basis };
 	if (warrant !== "issue" || !follow || follow.skip?.has(basis.toLowerCase()))
 		return null;
 	const cited = followCited(text, m, own, follow);
@@ -926,7 +936,7 @@ function parseBacktickRuns(block, from) {
  * @template {WordedFault} F
  * @param {F[]} faults
  * @param {BasisWrite} write
- * @returns {Omit<F, "words"|"window">[]}
+ * @returns {BareFault<F>[]}
  */
 function faultsAdded(faults, { body, before }) {
 	if (before === undefined) return faults.map(bareFault);
@@ -941,7 +951,10 @@ function faultsAdded(faults, { body, before }) {
 			return untouched.has(f.words.toLowerCase());
 		if (f.kind === "early-lapse")
 			return earlyLapseFaults(b).some(
-				(was) => was.text === f.text && was.lapse?.moment === f.lapse?.moment,
+				(was) =>
+					was.kind === "early-lapse" &&
+					was.text === f.text &&
+					was.lapse.moment === f.lapse.moment,
 			);
 		return (
 			isLiveQuote(b, f.words, f.window ?? "", facts.isLiveAt) &&
@@ -954,9 +967,10 @@ function faultsAdded(faults, { body, before }) {
 /**
  * @template {WordedFault} F
  * @param {F} f
- * @returns {Omit<F, "words"|"window">}
+ * @returns {BareFault<F>}
  */
-const bareFault = ({ words: _words, window: _window, ...f }) => f;
+const bareFault = ({ words: _words, window: _window, ...f }) =>
+	/** @type {BareFault<F>} */ (f);
 
 /**
  * @param {string} before
@@ -1047,44 +1061,90 @@ const CITED_SAYS = {
 	"no-round": "where that question round is not found",
 };
 
+/**
+ * @param {EarlyLapseFault} f
+ * @param {number} at
+ */
+const isLapseOwed = (f, at) =>
+	Date.parse(`${f.lapse.holds}T00:00:00Z`) > witaDay(at);
+
+/**
+ * @template {BasisFault} F
+ * @typedef {{
+ *   refusal(quoted: string, many: boolean): string,
+ *   detail(f: F): string,
+ *   warn(f: F, at: {marker: string, now: number}): {says: string, fix: string}|null,
+ * }} FaultText
+ */
+
+/** @type {{[K in BasisFault["kind"]]: FaultText<Extract<BasisFault, {kind: K}>>}} */
+const FAULT_TEXT = {
+	"no-basis": {
+		refusal: (quoted) => `${quoted} with no \`**Gate basis:**\` line`,
+		detail: () => "",
+		warn: (_f, { marker }) => ({
+			says: `**${marker}:** line with no \`**Gate basis:**\` — nothing says what data sets its date or window`,
+			fix: `add a \`**Gate basis:**\` line directly beneath the ${marker} line, to the template in ${docPath("agents/issue-tracker.md")} §Gating an issue`,
+		}),
+	},
+	"unnamed-window": {
+		refusal: (quoted, many) =>
+			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
+		detail: () => "",
+		warn: (f) => ({
+			says: `writes the window "${f.text}", which its \`**Gate basis:**\` does not name`,
+			fix: "name the window in the basis, with the data that sets it",
+		}),
+	},
+	"no-warrant": {
+		refusal: (quoted, many) =>
+			`the ${many ? "bases" : "basis"} ${quoted}, which ${many ? "carry" : "carries"} no warrant`,
+		detail: (f) =>
+			f.cited.length === 0
+				? ""
+				: ` (it cites ${f.cited.map((c) => `${c.ref}, ${CITED_SAYS[c.reason]}`).join("; and ")})`,
+		warn: (f) => ({
+			says: `\`**Gate basis:**\` with no warrant — ${quotedFault(f)}`,
+			fix: `rewrite the basis to carry one of the three warrants in ${docPath("agents/issue-tracker.md")} §Gating an issue`,
+		}),
+	},
+	"window-mismatch": {
+		refusal: (quoted, many) =>
+			`the ${many ? "bases" : "basis"} ${quoted}, whose own figures do not give the window ${many ? "they state" : "it states"}`,
+		detail: ({ recomputed: r }) =>
+			` (it states n = ${r.stated}, where ${r.says} gives n = ${r.computed})`,
+		warn: (f) => ({
+			says: `\`**Gate basis:**\` whose own figures do not give its window — ${quotedFault(f)}`,
+			fix: "re-gate to the window the basis's own figures give, or correct the figures",
+		}),
+	},
+	"early-lapse": {
+		refusal: (quoted) =>
+			`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
+		detail: ({ lapse: l }) =>
+			` (it names ${l.moment}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`,
+		warn: (f, { now }) =>
+			isLapseOwed(f, now)
+				? {
+						says: `\`**Gated until:**\` date lapses at its WITA day's start, before the moment it names — ${quotedFault(f)}`,
+						fix: "re-gate to the date that holds, or to a `**Gated on:**` line with a time check",
+					}
+				: null,
+	},
+};
+
 /** @param {BasisFault} f */
-const recomputedSays = ({ recomputed: r }) =>
-	r
-		? ` (it states n = ${r.stated}, where ${r.says} gives n = ${r.computed})`
-		: "";
+const faultText = (f) =>
+	/** @type {FaultText<BasisFault>} */ (FAULT_TEXT[f.kind]);
+
+/** @param {BasisFault} f */
+const quotedFault = (f) => `"${f.text}"${faultText(f).detail(f)}`;
 
 /**
  * @param {BasisFault} f
- * @param {number} [at]
+ * @param {{marker: string, now: number}} at
  */
-const isLapseOwed = (f, at = Date.now()) =>
-	f.kind === "early-lapse" &&
-	Date.parse(`${f.lapse?.holds}T00:00:00Z`) > witaDay(at);
-
-/** @param {BasisFault} f */
-const lapseSays = ({ lapse: l }) =>
-	l
-		? ` (it names ${l.moment}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`
-		: "";
-
-/** @param {BasisFault} f */
-function citedSays(f) {
-	if (!f.cited?.length) return "";
-	return ` (it cites ${f.cited.map((c) => `${c.ref}, ${CITED_SAYS[c.reason]}`).join("; and ")})`;
-}
-
-/** @type {Record<BasisFault["kind"], (quoted: string, many: boolean) => string>} */
-const FAULT_SAYS = {
-	"no-basis": (quoted) => `${quoted} with no \`**Gate basis:**\` line`,
-	"unnamed-window": (quoted, many) =>
-		`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
-	"no-warrant": (quoted, many) =>
-		`the ${many ? "bases" : "basis"} ${quoted}, which ${many ? "carry" : "carries"} no warrant`,
-	"window-mismatch": (quoted, many) =>
-		`the ${many ? "bases" : "basis"} ${quoted}, whose own figures do not give the window ${many ? "they state" : "it states"}`,
-	"early-lapse": (quoted) =>
-		`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
-};
+const basisWarn = (f, at) => faultText(f).warn(f, at);
 
 /**
  * @param {BasisFault[]} faults
@@ -1092,21 +1152,11 @@ const FAULT_SAYS = {
  * @returns {string}
  */
 function basisRefusal(faults, reading) {
-	const says = Object.entries(FAULT_SAYS).flatMap(([kind, say]) => {
+	const says = Object.entries(FAULT_TEXT).flatMap(([kind, text]) => {
 		const of = faults.filter((f) => f.kind === kind);
 		return of.length === 0
 			? []
-			: [
-					say(
-						of
-							.map(
-								(f) =>
-									`"${f.text}"${citedSays(f)}${recomputedSays(f)}${lapseSays(f)}`,
-							)
-							.join(", "),
-						of.length > 1,
-					),
-				];
+			: [text.refusal(of.map(quotedFault).join(", "), of.length > 1)];
 	});
 	return `${says.join("; and ")}${reading ? `, as ${reading} read it` : ""}. ${basisRule()}`;
 }
@@ -1241,8 +1291,7 @@ module.exports = {
 	basisFaults,
 	faultsAdded,
 	basisRefusal,
-	citedSays,
-	recomputedSays,
+	basisWarn,
 	basisRule,
 	gateFacts,
 	judgeOverrideOf,
@@ -1255,8 +1304,6 @@ module.exports = {
 	citedKey,
 	isNewlyGated,
 	isLiveQuote,
-	isLapseOwed,
-	lapseSays,
 	untouchedBases,
 	wordedBasisFaults,
 	parseAddedGateLines,

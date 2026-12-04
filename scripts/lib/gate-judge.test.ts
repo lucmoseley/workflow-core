@@ -169,7 +169,7 @@ describe("a judged basis", () => {
 		(cls) => {
 			const basis = "the ticket asks for 500 ticks.";
 			expect(judged(basis, cls)).toEqual([
-				{ kind: "no-warrant", text: basis, by: "model", class: cls },
+				{ kind: "no-warrant", text: basis, cited: [], by: "model", class: cls },
 			]);
 		},
 	);
@@ -187,7 +187,13 @@ describe("a judged basis", () => {
 	it("classed inherited is a no-warrant fault where it cites only its own number", () => {
 		const basis = "the 500 ticks #12 asks for.";
 		expect(judged(basis, "inherited", 12)).toEqual([
-			{ kind: "no-warrant", text: basis, by: "model", class: "inherited" },
+			{
+				kind: "no-warrant",
+				text: basis,
+				cited: [],
+				by: "model",
+				class: "inherited",
+			},
 		]);
 	});
 
@@ -201,7 +207,13 @@ describe("a judged basis", () => {
 			),
 		);
 		expect(r.faults).toEqual([
-			{ kind: "no-warrant", text: basis, by: "model", class: "restated" },
+			{
+				kind: "no-warrant",
+				text: basis,
+				cited: [],
+				by: "model",
+				class: "restated",
+			},
 		]);
 		expect(r.dropped).toBe(0);
 	});
@@ -439,6 +451,7 @@ describe("an edit", () => {
 			{
 				kind: "no-warrant",
 				text: "the body sets 500 ticks.",
+				cited: [],
 				by: "model",
 				class: "restated",
 			},
@@ -462,6 +475,7 @@ describe("an edit", () => {
 			{
 				kind: "no-warrant",
 				text: "500 ticks, the count #7 set.",
+				cited: [],
 				by: "model",
 				class: "asserted",
 			},
@@ -540,7 +554,12 @@ describe("the edit rule, one for both readings (#5080)", () => {
 	it("refuses an old unwarranted basis once the edit writes the first window it owes a warrant for", () => {
 		const before = "Build it.\n**Gate basis:** the body sets a week";
 		expect(judge(`${before}\n${Read}`, NOTHING, { before }).faults).toEqual([
-			{ kind: "no-warrant", text: "the body sets a week", by: "patterns" },
+			{
+				kind: "no-warrant",
+				text: "the body sets a week",
+				cited: [],
+				by: "patterns",
+			},
 		]);
 	});
 
@@ -560,7 +579,7 @@ describe("the edit rule, one for both readings (#5080)", () => {
 
 	it("holds an untouched legacy basis, and judges a rewritten one or any under a moved or added gate", () => {
 		const fault = (text: string) => [
-			{ kind: "no-warrant", text, by: "patterns" },
+			{ kind: "no-warrant", text, cited: [], by: "patterns" },
 		];
 		const legacy =
 			"**Gated until:** 2099-01-01 — a week after it lands\n**Gate basis:** the body sets a week";
@@ -593,7 +612,9 @@ describe("the edit rule, one for both readings (#5080)", () => {
 	it("judges a basis whose text is a window the old body wrote", () => {
 		const bare =
 			"**Gated until:** 2099-01-01 — a week after it lands\n**Gate basis:** a week";
-		const fault = [{ kind: "no-warrant", text: "a week", by: "patterns" }];
+		const fault = [
+			{ kind: "no-warrant", text: "a week", cited: [], by: "patterns" },
+		];
 		expect(
 			judge(bare.replace("2099-01-01", "2099-02-01"), NOTHING, { before: bare })
 				.faults,
