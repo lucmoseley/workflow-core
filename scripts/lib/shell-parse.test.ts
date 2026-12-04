@@ -2200,6 +2200,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"n=1; echo $(( n + X )); cd /usr",
 		"n=m; echo $(( n )); cd /usr",
 		"let $X; cd /usr",
+		"n=1; n=$X m=$((n)); cd /usr",
 		"declare -i n=$X; cd /usr",
 	])(
 		"makes the directory unknown after a cd when arithmetic on a value the walk does not know precedes it, %s (#6608)",
@@ -2213,6 +2214,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("n=1; let n=n+1; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("declare -i n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("let n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds(`a=(1); : ${braced("a[0]")}; cd /usr; gh x`).at(-1)).toBe(
 			"gh=/usr",
 		);
@@ -3556,6 +3558,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		"echo $(( $X )); cd /; find . -x",
 		"[[ 1 -eq $X ]]; cd /; find . -x",
+		"n=1; n=$X m=$((n)); cd /; find . -x",
 		`a=(1); : ${braced("a[$X]")}; cd /; find . -x`,
 	])(
 		"does not move a -c string's later run through a cd when arithmetic on an unknown value precedes it, %s (#6608)",

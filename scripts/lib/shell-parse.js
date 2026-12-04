@@ -5499,7 +5499,7 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 		isEvaluatingSegment(
 			parsed,
 			{ segment, at: i, head: command.texts[command.at] },
-			isNoNumberName,
+			() => false,
 		) ||
 		runsUnshownCode(command.texts, command.at) ||
 		mayWriteHiddenName(command) ||
@@ -5522,9 +5522,6 @@ const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
 /** @typedef {(name: string) => boolean} IsNumberName */
-
-/** @type {IsNumberName} */
-const isNoNumberName = () => false;
 
 const KNOWN_NUMBER = /^(?:[+-]?\d+)?$/;
 
@@ -5646,13 +5643,11 @@ function isEvaluatingCommand({ texts, at }, isNumberName) {
 	const args = texts.slice(at + 1);
 	const evaluates = (/** @type {string | null} */ arg) =>
 		arg === null || !isInertArithmetic(arg, isNumberName);
-	if (head === "let") return args.some(evaluates);
-	if (
-		typeof head !== "string" ||
-		!NAME_DECLARERS.has(head) ||
-		!args.some((arg) => arg === null || /^-[^-]*i/.test(arg))
-	)
-		return false;
+	if (head === "let")
+		return args.some((arg) =>
+			evaluates(arg?.replace(/^[A-Za-z_]\w*=(?!=)/, "") ?? null),
+		);
+	if (!isIntegerDeclaration(head, args)) return false;
 	return args.some(
 		(arg) =>
 			arg === null ||
@@ -5841,12 +5836,14 @@ function evaluatesOnAssign({ texts, at }) {
 			(args.some((arg) => arg !== null && /^-[a-z]*o/.test(arg)) &&
 				args.includes("xtrace"))
 		);
-	return (
-		typeof head === "string" &&
-		NAME_DECLARERS.has(head) &&
-		args.some((arg) => arg === null || /^-[^-]*i/.test(arg))
-	);
+	return isIntegerDeclaration(head, args);
 }
+
+/** @param {string | null | undefined} head @param {(string | null)[]} args */
+const isIntegerDeclaration = (head, args) =>
+	typeof head === "string" &&
+	NAME_DECLARERS.has(head) &&
+	args.some((arg) => arg === null || /^-[^-]*i/.test(arg));
 
 /** @param {(string | null)[]} args */
 function optionWords(args) {
@@ -5947,13 +5944,21 @@ function mayRedefineUnshownAt(parsed, { segment, head, cw }, reading) {
 		parsed.spans,
 		reading.text,
 	);
+	const reassigned = new Set(
+		cw.words
+			.slice(cw.assignStart, cw.assignEnd - 1)
+			.map((w) => beforeFirst(assignedName(w, parsed.spans), "[")),
+	);
+	/** @type {IsNumberName} */
+	const isNumberName = (name) =>
+		!reassigned.has(name) && reading.isNumberName(name);
 	return (
 		mayRedefineUnshown(cw, command) ||
-		isEvaluatingCommand(command, reading.isNumberName) ||
+		isEvaluatingCommand(command, isNumberName) ||
 		isEvaluatingSegment(
 			parsed,
 			{ segment, at: head, head: command.texts[command.at] },
-			reading.isNumberName,
+			isNumberName,
 		)
 	);
 }
