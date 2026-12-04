@@ -1,0 +1,185 @@
+// @vitest-environment node
+
+import { once } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { chromeStandingLines } from "./lib/chrome-child.js";
+import {
+	buildRunEnv,
+	CLOSED_ROW,
+	childDirFixture,
+	chrome,
+	dir,
+	Open8,
+	oneLine,
+	prompt,
+	readSeen,
+	records,
+	run,
+	SCRIPT,
+	SessionRe,
+	seat,
+	sentTexts,
+	signals,
+	stdinClosed,
+	writeStub,
+	writeTurns,
+} from "./lib/claude-child-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
+import {
+	buildHeadlessBranch,
+	buildResultRow,
+} from "./lib/headless-run-fake.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
+
+childDirFixture();
+
+describe("chrome", () => {
+	it("gives the child the Chrome tools only, file_upload barred, 10 turns a page plus 5, its own session id, the prompt as one stream message", () => {
+		writeTurns([[buildResultRow()]]);
+		const r = run([
+			"chrome",
+			"--config-dir",
+			seat,
+			"--pages",
+			"2",
+			"--prompt-file",
+			prompt(),
+		]);
+		expect(r.status).toBe(0);
+		const { argv, sessionId, env } = readSeen();
+		expect(argv.slice(0, -2)).toEqual([
+			"-p",
+			"--chrome",
+			"--tools",
+			"",
+			"--allowedTools",
+			"mcp__claude-in-chrome__*",
+			"--disallowedTools",
+			"mcp__claude-in-chrome__file_upload",
+			"--max-turns",
+			"25",
+			"--input-format",
+			"stream-json",
+			"--output-format",
+			"stream-json",
+			"--verbose",
+			"--append-system-prompt",
+			chromeStandingLines(false),
+		]);
+		expect(argv.at(-2)).toBe("--session-id");
+		expect(sessionId).toMatch(SessionRe);
+		expect(oneLine(r).sessionId).toBe(sessionId);
+		expect(sentTexts()).toEqual(["Read example.com and report.\n"]);
+		expect(env.CLAUDE_CONFIG_DIR).toBe(seat);
+	});
+
+	it("gives a --hand-over child the hand-over standing line", () => {
+		writeTurns([[buildResultRow()]]);
+		expect(chrome({}, ["--hand-over"]).status).toBe(0);
+		expect(readSeen().argv).toContain(chromeStandingLines(true));
+	});
+
+	it("lets a child that closed its group exit cleanly, its record deleted", () => {
+		writeTurns([
+			[
+				{ type: "system", subtype: "init" },
+				Open8,
+				CLOSED_ROW,
+				buildResultRow({ result: "read it" }),
+			],
+		]);
+		const r = chrome();
+		expect(r.status).toBe(0);
+		expect(r.stderr).toBe("");
+		expect(oneLine(r)).toMatchObject({
+			subtype: "success",
+			result: "read it",
+			tabsLeftOpen: [],
+			heldTab: null,
+			notes: [],
+		});
+		expect(sentTexts()).toHaveLength(1);
+		expect(stdinClosed()).toBe(true);
+		expect(signals()).toEqual([]);
+		expect(records()).toEqual([]);
+	});
+
+	it("on SIGTERM stops the child, keeps the record, starts an outliving closer and still prints its line", async () => {
+		writeTurns([[Open8]]);
+		const trapLog = path.join(dir, "trap.log");
+		const wrap = path.join(dir, "wrap.sh");
+		fs.writeFileSync(wrap, `#!/bin/bash\necho "$*" >> ${trapLog}\n`, {
+			mode: 0o755,
+		});
+		const launcher = keptSpawn("fd").spawn(
+			process.execPath,
+			[
+				SCRIPT,
+				"chrome",
+				"--config-dir",
+				seat,
+				"--pages",
+				"1",
+				"--prompt-file",
+				prompt(),
+			],
+			{
+				env: buildRunEnv({ WFC_USER_MANAGER: "yes", WFC_SYSTEMD_RUN: wrap }),
+				stdio: ["ignore", "pipe", "pipe"],
+			},
+		);
+		let stdout = "";
+		launcher.stdout.on("data", (d) => {
+			stdout += d;
+		});
+		await vi.waitFor(
+			() => {
+				if (sentTexts().length === 0) throw new Error("not yet sent");
+			},
+			{ timeout: 5000, interval: 50 },
+		);
+		launcher.kill("SIGTERM");
+		const [status] = await once(launcher, "exit");
+		expect(status).toBe(1);
+		const row = oneLine({ stdout });
+		expect(row).toMatchObject({
+			type: "result",
+			subtype: "launcher_killed",
+			result: null,
+		});
+		await vi.waitFor(() => {
+			if (signals().length === 0) throw new Error("no signal yet");
+		});
+		expect(signals()).toEqual(["SIGTERM"]);
+		expect(records()).toEqual([`${row.sessionId}.json`]);
+		await vi.waitFor(() => {
+			if (!fs.existsSync(trapLog)) throw new Error("no closer yet");
+		});
+		expect(fs.readFileSync(trapLog, "utf8")).toContain(
+			`chrome-close --session ${row.sessionId} --trap`,
+		);
+	});
+
+	it("sends a child stdout line that is no JSON row to stderr, printing its own row", () => {
+		writeStub(1);
+		const r = chrome();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("child said hello\n");
+		expect(oneLine(r)).toMatchObject({ subtype: "launcher_no_result" });
+	});
+
+	it("names the signal that killed the child, keeping its record for the sweep", () => {
+		writeClaudeStub(path.join(dir, "claude"), [
+			buildHeadlessBranch(path.join(dir, "claude-p"), "kill -KILL $$;"),
+		]);
+		const r = chrome();
+		expect(r.status).toBe(1);
+		const row = oneLine(r);
+		expect(row.notes).toEqual([
+			"claude-child: the child was killed by SIGKILL.",
+		]);
+		expect(records()).toEqual([`${row.sessionId}.json`]);
+	});
+});
