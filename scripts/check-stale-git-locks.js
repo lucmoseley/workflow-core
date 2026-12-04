@@ -3,9 +3,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
-const { hostRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
-const { gitCommonDirOrThrow } = require("./lib/git.js");
+const { describeAge } = require("./lib/age-text.js");
+const { commonDirOrSkip } = require("./lib/common-dir-check.mts");
 
 // guess: no git operation here runs an hour; an editor-held lock can, #1193
 const STALE_GIT_LOCK_MS = 60 * 60 * 1000;
@@ -35,31 +35,11 @@ function walk(common, rel, out) {
 	}
 }
 
-/** @param {import("./lib/check").Ctx} ctx */
-function readCommonDir(ctx) {
-	try {
-		return gitCommonDirOrThrow(hostRoot());
-	} catch (e) {
-		const err = caught(e);
-		if (err.code !== undefined) ctx.broken(`git could not run: ${err.message}`);
-		const stderr = err.stderr ?? "";
-		if (/not a git repository/i.test(stderr))
-			ctx.skip("no git repository here, so there are no git locks to read.");
-		ctx.broken(`git rev-parse failed: ${stderr.trim()}`);
-	}
-}
-
-/** @param {number} ms */
-function formatAge(ms) {
-	const h = ms / 3_600_000;
-	return h < 48 ? `${h.toFixed(1)}h` : `${(h / 24).toFixed(1)}d`;
-}
-
 runCheck({
 	name: "stale-git-locks",
 	usage: "node check-stale-git-locks.js [--json]",
 	run(ctx) {
-		const common = readCommonDir(ctx);
+		const common = commonDirOrSkip(ctx, "git lock");
 		/** @type {string[]} */
 		const locks = [];
 		walk(common, "", locks);
@@ -76,7 +56,7 @@ runCheck({
 		for (const { rel, ms } of stale)
 			ctx.warn(
 				"STALE-GIT-LOCK",
-				`${path.join(common, rel)} is ${formatAge(ms)} old`,
+				`${path.join(common, rel)} is ${describeAge(ms)} old`,
 				{ path: rel, ageMs: Math.round(ms) },
 				rel,
 			);
@@ -84,7 +64,7 @@ runCheck({
 			ctx.say(
 				`STALE-GIT-LOCK — ${stale.length} lock(s) in ${common} older than an hour:\n` +
 					stale
-						.map(({ rel, ms }) => `    ${rel}  (${formatAge(ms)})\n`)
+						.map(({ rel, ms }) => `    ${rel}  (${describeAge(ms)})\n`)
 						.join("") +
 					"  A git killed mid-write leaves these, and they fail gc, reflog expiry or the ref they guard.\n" +
 					"  Check no git is running (`pgrep -a git`, and any terminal mid-commit), then `rm` each.\n" +

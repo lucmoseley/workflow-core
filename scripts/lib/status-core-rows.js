@@ -34,6 +34,7 @@ const CHECKS = [
 	["citation-ceiling", "check-citation-ceiling.js"],
 	["orphaned-edits", "check-orphaned-edits.js"],
 	["git-locks", "check-stale-git-locks.js"],
+	["gc-log", "check-gc-log.mts"],
 	["orphan-reaps", "check-orphan-reaps.js"],
 	["husky-shim", "check-husky-shim.js"],
 	["primitives", "check-primitives.js"],
