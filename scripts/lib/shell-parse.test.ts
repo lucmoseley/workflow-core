@@ -53,6 +53,18 @@ const writtenSegments = (command: string) => {
 	const { segments, spans } = parseCommand(command);
 	return segments.map((s) => asWritten(s, spans));
 };
+const INTEGER_WRITES = [
+	"declare -i n; n=$X",
+	"local -i n; n=$X",
+	"declare -i n=1; n+=$X",
+	"declare -i a=($X)",
+	"declare -ai a=($X)",
+	"declare -ia a=(1); a+=($X)",
+	"typeset -i n; declare n=$X",
+	"declare -i n; read n",
+	"declare -i $Y; m=$X",
+];
+
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -2528,6 +2540,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(INTEGER_WRITES)(
+		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(cwds(`${lead}; cd /usr; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(cwds("declare -i n; n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
 	it("moves on a cd after arithmetic on values the walk knows to be numbers (#6608)", () => {
 		expect(cwds("n=1; n=$((n+1)); cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe("gh=/usr");
@@ -4009,6 +4035,15 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 				"",
 				"/start",
 			]);
+		},
+	);
+
+	it.each(INTEGER_WRITES)(
+		"does not move a -c string's later run through a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(runDirs(`flock /l -c '${lead}; cd /; find . -x'`)?.at(-1)).toEqual(
+				["", "/start"],
+			);
 		},
 	);
 
