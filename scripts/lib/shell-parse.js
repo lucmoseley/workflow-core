@@ -55,6 +55,7 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
+const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
 	SPACE,
@@ -6728,13 +6729,21 @@ function substitutionEnd(text, place) {
 }
 
 /**
+ * @param {string} text @param {Place} place @param {boolean} array
+ */
+const heldEnd = (text, place, array) =>
+	array
+		? Lexer.frameEnd(text, place.to + 1, "G")
+		: substitutionEnd(text, place);
+
+/**
  * @typedef {object} Chain
  * @property {number} head
  * @property {number[]} members
  * @property {boolean} openEnd
  * @property {number} end
  * @typedef {Chain & { segment: string }} SubstitutionChain
- * @typedef {{ at: number, opener: string, close: number, next: number | null, tail: string }} SubstitutionStep
+ * @typedef {{ at: number, opener: string, array: boolean, close: number, next: number | null, tail: string }} SubstitutionStep
  */
 
 /**
@@ -6771,13 +6780,13 @@ function addChains(parsed, spans, chains) {
 	if (steps.size === 0) return;
 	const { subject } = parsed;
 	const places = placeSegments(parsed);
-	/** @param {number} at */
-	const hold = (at) => {
+	/** @param {number} at @param {boolean} array */
+	const hold = (at, array) => {
 		const from = places[at];
-		const end = from ? substitutionEnd(subject, from) : -1;
-		const typed =
-			from && end > 0 ? subject.slice(substitutionStart(from), end) : "$()";
-		return spans.push(typed) - 1;
+		const end = from ? heldEnd(subject, from, array) : -1;
+		if (!from || end <= 0) return spans.push(array ? "()" : "$()") - 1;
+		const start = array ? from.to : substitutionStart(from);
+		return spans.push(subject.slice(start, end)) - 1;
 	};
 	for (const [head, chainSteps] of steps)
 		addChain(chains, buildChain(head, chainSteps, hold));
@@ -6786,7 +6795,7 @@ function addChains(parsed, spans, chains) {
 /**
  * @param {number} head
  * @param {SubstitutionStep[]} steps
- * @param {(at: number) => number} hold
+ * @param {(at: number, array: boolean) => number} hold
  * @returns {SubstitutionChain}
  */
 function buildChain(head, steps, hold) {
@@ -6794,8 +6803,10 @@ function buildChain(head, steps, hold) {
 	if (!last) throw new Error("a substitution chain holds no step");
 	const members = [head];
 	let segment = "";
-	for (const { at, opener, next } of steps) {
-		segment += `${opener.slice(0, -1)}${QUOTED}${hold(at)}${SENTINEL_BYTE}`;
+	for (const { at, opener, array, next } of steps) {
+		const kept = array ? opener : opener.slice(0, -1);
+		const wordEnd = array ? " " : "";
+		segment += `${kept}${QUOTED}${hold(at, array)}${SENTINEL_BYTE}${wordEnd}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;
@@ -6808,7 +6819,9 @@ function substitutionAfter(parsed, at) {
 	const { segments, joins, lifted } = parsed;
 	const opener = segments[at];
 	const open = at + 1;
-	if (opener === undefined || !isSubstitutionOpener(opener)) return null;
+	if (opener === undefined) return null;
+	const array = ARRAY_ASSIGN_END.test(opener);
+	if (!array && !isSubstitutionOpener(opener)) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
 	const close = closingBracket(parsed, open);
 	if (segments[close] !== SCOPE_CLOSE || isMaybeCaseWord(parsed, close))
@@ -6816,9 +6829,10 @@ function substitutionAfter(parsed, at) {
 	let next = close + 1;
 	while (lifted[next]) next++;
 	const tail = segments[next];
-	if (tail === undefined) return { at, opener, close, next: null, tail: "" };
+	if (tail === undefined)
+		return { at, opener, array, close, next: null, tail: "" };
 	return joins[next] === JOIN.AFTER_CLOSE
-		? { at, opener, close, next, tail }
+		? { at, opener, array, close, next, tail }
 		: null;
 }
 

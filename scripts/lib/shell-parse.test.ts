@@ -513,6 +513,50 @@ describe("walkCommands", () => {
 		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
 	});
 
+	const pushLeading = (command: string) => {
+		const { spans } = parseCommand(command);
+		return walkMap(command, (c) => [
+			c.words.join(" "),
+			c.leading.map((w) => asWritten(w, spans)),
+		]).filter(([run]) => run === "git push");
+	};
+
+	it.each([
+		["a=(1 2) git push", ["a=(1 2)"]],
+		["a=(1 2)git push", ["a=(1 2)"]],
+		["x=1 a+=(1) b=() y=2 git push", ["x=1", "a+=(1)", "b=()", "y=2"]],
+		["b=$(c) a=(x) git push", ["b=$(c)", "a=(x)"]],
+		['a=(x) b="$(c)" git push', ["a=(x)", 'b="$(c)"']],
+		["a=($(echo x) 2) git push", ["a=($(echo x) 2)"]],
+	])(
+		"keeps a compound assignment prefix among the leading assignments: %s (#6787)",
+		(command, leading) => {
+			expect(pushLeading(command)).toEqual([["git push", leading]]);
+		},
+	);
+
+	it.each(["a=(1 2); git push", "a=(1 2)\ngit push", "(a) git push"])(
+		"keeps no compound assignment a separator ends: %s (#6787)",
+		(command) => {
+			expect(pushLeading(command)).toEqual([["git push", []]]);
+		},
+	);
+
+	it("keeps a compound assignment prefix inside a bash -c script (#6787)", () => {
+		const command = "bash -c 'x=1 a=(1) git push'";
+		const { spans } = parseCommand(command);
+		expect(
+			walkMap(command, (c) =>
+				unwrap(c.words, spans).map((r) => [
+					r.words.map((w) => asWritten(w, spans)).join(" "),
+					r.wrapperWords.map((w) => asWritten(w, spans)),
+				]),
+			)
+				.flat()
+				.filter(([run]) => run === "git push"),
+		).toEqual([["git push", ["x=1", "a=(1)"]]]);
+	});
+
 	it.each([
 		["x=a\\ b git push", ["x=a\\ b"], ["git", "push"]],
 		["x=a\\  git push", ["x=a\\ "], ["git", "push"]],
@@ -667,7 +711,7 @@ describe("walkCommands", () => {
 			"case $( x@() case a in b ) in x) y;; esac; git push",
 			["x@", "in x", "y", "git push"],
 		],
-		["a=() case b in; git push", ["git push"]],
+		["a=() case b in; git push", ["case b in", "git push"]],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
 			["y", "echo @() case a in", "git push", "y"],
