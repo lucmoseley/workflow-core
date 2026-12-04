@@ -2596,6 +2596,7 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
+ * @property {Set<string>} [inherited] #6828
  */
 
 /**
@@ -2867,6 +2868,7 @@ function settleWord(word, scope) {
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
+ * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
  */
 
@@ -2884,6 +2886,7 @@ function settleWord(word, scope) {
  * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {ScopeVars} [callerScope]
  */
 
 /** @type {WalkPorts} */
@@ -3275,14 +3278,43 @@ function arithScope(walk, segment) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "inherited">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
 	locals: new Map(scope.locals),
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
+	inherited: new Set(scope.inherited),
 });
+
+/**
+ * #6828
+ * @param {ScopeVars} caller @returns {ScopeVars}
+ */
+const inheritedVars = (caller) => ({
+	...copyVars(caller),
+	inherited: new Set([...caller.locals.keys(), ...caller.dead]),
+});
+
+/**
+ * #6828
+ * @param {Scope} scope @param {string[]} leading @returns {ScopeVars}
+ */
+function withPrefixAssignments(scope, leading) {
+	const vars = copyVars(scope);
+	for (const w of leading) {
+		const m = ASSIGNMENT.exec(w);
+		if (m === null) continue;
+		const name = requiredGroup(m, 1, ASSIGNMENT);
+		const val = assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope);
+		vars.locals.delete(name);
+		vars.dead.delete(name);
+		if (val === null) vars.dead.add(name);
+		else vars.locals.set(name, val);
+	}
+	return vars;
+}
 
 /** @param {Walk} walk */
 function openScope(walk) {
@@ -3558,6 +3590,7 @@ function walkCommands(parsed, fn, ports) {
 			: ports.fallbackCwd;
 	const walk = buildWalk(parsed, ports.vars, seed, false);
 	const { scope } = walk;
+	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
 	/** @param {string} word */
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
@@ -3596,6 +3629,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
+				evalScope: () => withPrefixAssignments(scope, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -7729,6 +7763,10 @@ function assignedValue(raw, scope) {
 
 /** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */
 function recordAssignment(scope, name, val) {
+	if (scope.inherited?.delete(name)) {
+		scope.locals.delete(name);
+		scope.dead.delete(name);
+	}
 	const prior = scope.locals.get(name);
 	if (val === null || (prior !== undefined && !isSameValue(prior, val))) {
 		scope.locals.delete(name);
@@ -8616,6 +8654,25 @@ function scriptInVariable(run, cmd, spans) {
 }
 
 /**
+ * #6828
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {{ text: string | null, callerScope: ScopeVars | undefined }[]}
+ */
+function runScripts(run, cmd) {
+	const evaled = evalText(run.words, cmd, cmd.spans);
+	const script = scriptInVariable(run, cmd, cmd.spans);
+	return [
+		...(evaled === NOT_EVAL
+			? []
+			: [{ text: evaled, callerScope: cmd.evalScope() }]),
+		...(script === NOT_IN_VARIABLE
+			? []
+			: [{ text: script, callerScope: undefined }]),
+	];
+}
+
+/**
  * @typedef {object} GhRun
  * @property {import("./shell-words.js").GhCall} gh
  * @property {string} segment
@@ -8650,7 +8707,7 @@ module.exports = {
 	gitWords,
 	evalText,
 	ghWords,
-	scriptInVariable,
+	runScripts,
 	settledWordText,
 	ghRuns,
 	commitPathsArgs,

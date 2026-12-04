@@ -10,10 +10,9 @@ const { remoteRewindRule } = require("./main-rewind.js");
 const { readPush } = require("./push-dests.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
-	evalText,
 	ghWords,
 	parseCommand,
-	scriptInVariable,
+	runScripts,
 	unmask,
 	walkCommands,
 	walkGit,
@@ -344,12 +343,12 @@ function judgeGh(ctx, cmd) {
 		if (refusal) return refusal;
 	}
 	for (const run of cmd.runs()) {
-		for (const text of [
-			evalText(run.words, cmd, cmd.spans),
-			scriptInVariable(run, cmd, cmd.spans),
-		]) {
-			if (typeof text !== "string") continue;
-			const refusal = judgeScriptText(ctx, text, cmd.cwd);
+		for (const { text, callerScope } of runScripts(run, cmd)) {
+			if (text === null) continue;
+			const refusal = judgeScriptText(ctx, text, {
+				cwd: cmd.cwd,
+				callerScope,
+			});
 			if (refusal) return { ...refusal, segment: cmd.segment };
 		}
 	}
@@ -357,10 +356,11 @@ function judgeGh(ctx, cmd) {
 }
 
 /**
- * @param {BranchPublishContext} ctx @param {string} text @param {string} cwd
+ * @param {BranchPublishContext} ctx @param {string} text
+ * @param {{ cwd: string, callerScope: import("./shell-parse.js").ScopeVars | undefined }} where
  * @returns {Refusal | null}
  */
-function judgeScriptText(ctx, text, cwd) {
+function judgeScriptText(ctx, text, where) {
 	/** @type {Refusal | null} */
 	let refused = null;
 	walkCommands(
@@ -368,7 +368,7 @@ function judgeScriptText(ctx, text, cwd) {
 		(inner) => {
 			refused ??= judgeGh(ctx, inner);
 		},
-		{ ...ctx, cwd },
+		{ ...ctx, ...where },
 	);
 	return refused;
 }
