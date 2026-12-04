@@ -663,6 +663,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, HeldChain>} chains
  * @property {Map<number, (string | null)[]>} unreadSplices
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
+ * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
 /** #6697 @param {string} subject @param {string[]} [spans] @returns {Parsed} */
@@ -905,17 +906,11 @@ function maskSubject(subject, spans) {
 /** @param {string} masked @param {string[]} spans @param {boolean} nested */
 function relexBackticks(masked, spans, nested) {
 	let out = "";
-	for (let i = 0; i < masked.length; i++) {
-		const c = masked.charAt(i);
-		if (c !== "`") {
-			const step = c === "\\" ? masked.slice(i, i + 2) : c;
-			out += step;
-			i += step.length - 1;
-			continue;
-		}
-		const end = backtickEnd(masked, i + 1);
+	let from = 0;
+	for (const { at, end } of topBackticks(masked)) {
+		out += masked.slice(from, at);
 		const raw = asWritten(
-			masked.slice(i + 1, end < 0 ? undefined : end - 1),
+			masked.slice(at + 1, end < 0 ? undefined : end - 1),
 			spans,
 		);
 		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
@@ -926,10 +921,27 @@ function relexBackticks(masked, spans, nested) {
 		);
 		const closed = end >= 0 || nested;
 		out += `$(${body}${closed ? ")".repeat(unclosedParens(body) + 1) : ""}`;
-		if (end < 0) break;
-		i = end - 1;
+		if (end < 0) return out;
+		from = end;
 	}
-	return out;
+	return out + masked.slice(from);
+}
+
+/**
+ * @param {string} text
+ * @returns {Generator<{ at: number, end: number }>}
+ */
+function* topBackticks(text) {
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "\\") i++;
+		else if (c === "`") {
+			const end = backtickEnd(text, i + 1);
+			yield { at: i, end };
+			if (end < 0) return;
+			i = end - 1;
+		}
+	}
 }
 
 /** @param {string} masked */
@@ -2191,6 +2203,16 @@ function buildFallbackSplitter(lx, spans) {
 	/** @type {{ walk: InstanceType<typeof Lexer>, floor: number } | null} */
 	let overRead = null;
 	let continuesLine = false;
+	/** @type {string[]} */
+	let sinceQuoteOpen = [];
+	/** @param {string[]} texts */
+	const restartQuoteOpening = (texts) => {
+		sinceQuoteOpen = [...texts];
+	};
+	/** @param {string[]} texts */
+	const keepSinceQuoteOpen = (texts) => {
+		sinceQuoteOpen.push(...texts);
+	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
 		const { text, outer } = recordScriptSplices(tracker, wordFrom);
@@ -2299,25 +2321,27 @@ function buildFallbackSplitter(lx, spans) {
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
+		const closing = closeQuoteScopes(
+			sinceQuoteOpen,
+			[...subshellStart, inside, ...subshellEnd],
+			closers,
+		);
 		const after = maskLine(split.after, slots, false);
+		restartQuoteOpening(after.texts);
 		return {
-			texts: [
-				...subshellStart,
-				inside,
-				...subshellEnd,
-				...closers,
-				...after.texts,
-			],
+			texts: [...closing, ...after.texts],
 			slots: after.slots,
 		};
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskOne = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
-		const shown =
-			script !== null || held !== null || atTop
-				? maskLine(line, slots, handsBack)
-				: maskInQuote(line, slots, floor, split);
+		const byLine = script !== null || held !== null || atTop;
+		const shown = byLine
+			? maskLine(line, slots, handsBack)
+			: maskInQuote(line, slots, floor, split);
+		if (atTop) restartQuoteOpening(shown.texts);
+		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
@@ -2375,6 +2399,45 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 		after.lex(line);
 		return isInScriptSubstitution(after, spans);
 	};
+}
+
+/**
+ * #6649
+ * @param {string[]} kept @param {string[]} body @param {string[]} closers
+ */
+function closeQuoteScopes(kept, body, closers) {
+	const joined = kept.join("\n");
+	const headLength = Math.max(0, new Lexer([]).lexOpenAt(joined, 1));
+	const masked = [...kept, ...body, ...closers].join("\n");
+	const left =
+		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
+	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
+	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
+	return [
+		...body,
+		...(tick ? ["`"] : []),
+		...closers,
+		...(parens ? [parens] : []),
+	];
+}
+
+/** @param {string} masked */
+function unclosedBacktickAt(masked) {
+	for (const { at, end } of topBackticks(masked)) if (end < 0) return at;
+	return -1;
+}
+
+/** @param {string} masked */
+function openScopeCount(masked) {
+	const read = { segments: flatten(masked, true), joins: parseJoins(masked) };
+	const caseWords = caseWordMarks(read);
+	let open = 0;
+	read.segments.forEach((segment, i) => {
+		if (entryAt(caseWords, i, "case-word mark")) return;
+		if (segment === SCOPE_OPEN) open++;
+		else if (segment === SCOPE_CLOSE) open--;
+	});
+	return open;
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -5234,7 +5297,7 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
-/** @type {WeakMap<SegmentList, boolean[]>} */
+/** @type {WeakMap<SegmentRead, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
 /**
@@ -5266,7 +5329,7 @@ const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
 	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
 );
 
-/** @param {SegmentList} parsed @returns {boolean[]} */
+/** @param {SegmentRead} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
@@ -5275,10 +5338,10 @@ function caseWordMarks(parsed) {
 	return marks;
 }
 
-/** @type {WeakMap<SegmentList, boolean[][]>} */
+/** @type {WeakMap<SegmentRead, boolean[][]>} */
 const caseReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {boolean[][]} */
+/** @param {SegmentRead} parsed @returns {boolean[][]} */
 function caseWordReadings(parsed) {
 	const known = caseReadingsMemo.get(parsed);
 	if (known) return known;
@@ -5302,7 +5365,7 @@ function markedInBoth(offMarks, onMarks) {
 	);
 }
 
-/** @param {SegmentList} parsed @param {boolean} extglobOn */
+/** @param {SegmentRead} parsed @param {boolean} extglobOn */
 function scanCaseWords(parsed, extglobOn) {
 	/** @type {CaseScan} */
 	const scan = {
@@ -5317,7 +5380,7 @@ function scanCaseWords(parsed, extglobOn) {
 }
 
 /**
- * @param {CaseScan} scan @param {SegmentList} parsed
+ * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
 function markCaseWord(scan, { segments, joins }, segment, i) {
@@ -5604,10 +5667,10 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
-/** @type {WeakMap<SegmentList, readonly boolean[]>} */
+/** @type {WeakMap<SegmentRead, readonly boolean[]>} */
 const extglobReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {readonly boolean[]} */
+/** @param {SegmentRead} parsed @returns {readonly boolean[]} */
 function extglobReadings(parsed) {
 	const known = extglobReadingsMemo.get(parsed);
 	if (known) return known;
