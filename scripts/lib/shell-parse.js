@@ -1751,7 +1751,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open()) continue;
+		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2036,9 +2036,8 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
-/** @param {InstanceType<typeof Lexer>} lx */
-function splitAtOpenWord(lx) {
-	const { prefix } = lx;
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
+function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const units = prefix.split("");
 	for (const [first, last] of lx.closedSubstitutions())
 		units.fill("_", first, last + 1);
@@ -2139,15 +2138,23 @@ function isMessageOpen(lx) {
 const isJoinHeld = (lx, spans) =>
 	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
-/** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
-function quoteOpenerRun(lx) {
-	const { words, wi, ran } = commandWords(splitAtOpenWord(lx).before);
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
+function quoteOpenerRun(lx, prefix) {
+	const { words, wi, ran } = commandWords(splitAtOpenWord(lx, prefix).before);
 	return ran ? words.slice(wi) : null;
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isShellScriptOpen(lx, spans) {
-	const run = quoteOpenerRun(lx);
+/** #6698 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isInScriptSubstitution(lx, spans) {
+	const lexed = lx.masked();
+	return lx
+		.openSubstitutionStarts()
+		.some((at) => isShellScriptOpen(lx, spans, lexed.slice(0, at)));
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
+function isShellScriptOpen(lx, spans, prefix) {
+	const run = quoteOpenerRun(lx, prefix);
 	return run !== null && scriptStart(run, spans) !== null;
 }
 
@@ -2160,7 +2167,7 @@ function isScriptOpen(lx, spans) {
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
- * @typedef {{ tracker: InstanceType<typeof Lexer>, depth: number, lines: string[], slots: HeredocBody[] }} OpenMessage
+ * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
  */
 
 /** @type {MaskedLine} */
@@ -2172,8 +2179,8 @@ const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 function buildFallbackSplitter(lx, spans) {
 	/** @type {OpenScript | null} */
 	let script = null;
-	/** @type {OpenMessage | null} */
-	let message = null;
+	/** @type {HeldWord | null} */
+	let held = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
@@ -2213,29 +2220,29 @@ function buildFallbackSplitter(lx, spans) {
 			handedBack = { line, slots };
 			return HELD;
 		}
-		if (opened >= 0 && isMessageOpen(tracker)) {
-			const depth = tracker.frames.length - 1;
-			message = { tracker, depth, lines: [line], slots: [...slots] };
+		const isOpenAfter = buildHeldWordTest(tracker, opened >= 0, trackerSpans);
+		if (isOpenAfter !== null) {
+			held = { tracker, isOpenAfter, lines: [line], slots: [...slots] };
 			return HELD;
 		}
 		return { texts: [maskText(lx, line)], slots };
 	};
-	/** #6595 @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
-	const maskMessage = (line, slots) => {
-		const open = /** @type {OpenMessage} */ (message);
+	/** @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
+	const maskHeld = (line, slots) => {
+		const open = /** @type {HeldWord} */ (held);
 		open.tracker.lex("\n");
 		open.lines.push(line);
 		open.slots.push(...slots);
-		if (open.tracker.clone().lexFrameEnd(line, 0, open.depth) < 0) {
+		if (open.isOpenAfter(line)) {
 			open.tracker.lex(line);
 			return HELD;
 		}
-		message = null;
+		held = null;
 		return maskOpening(open.lines.join("\n"), open.slots, false);
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskLine = (line, slots, handsBack) => {
-		if (message !== null) return maskMessage(line, slots);
+		if (held !== null) return maskHeld(line, slots);
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
@@ -2305,7 +2312,7 @@ function buildFallbackSplitter(lx, spans) {
 	const maskOne = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
 		const shown =
-			script !== null || message !== null || atTop
+			script !== null || held !== null || atTop
 				? maskLine(line, slots, handsBack)
 				: maskInQuote(line, slots, floor, split);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
@@ -2332,9 +2339,9 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
-		if (message !== null) {
-			const { lines, slots } = message;
-			message = null;
+		if (held !== null) {
+			const { lines, slots } = held;
+			held = null;
 			return { texts: lines.map((line) => maskText(lx, line)), slots };
 		}
 		if (script === null) return null;
@@ -2345,8 +2352,25 @@ function buildFallbackSplitter(lx, spans) {
 	return {
 		mask,
 		drain,
-		isSplitOpen: () =>
-			script !== null || message !== null || quotes.frames !== "",
+		isSplitOpen: () => script !== null || held !== null || quotes.frames !== "",
+	};
+}
+
+/**
+ * #6595 #6698
+ * @param {InstanceType<typeof Lexer>} tracker @param {boolean} quoteOpen @param {string[]} spans
+ * @returns {((line: string) => boolean) | null}
+ */
+function buildHeldWordTest(tracker, quoteOpen, spans) {
+	if (quoteOpen && isMessageOpen(tracker)) {
+		const depth = tracker.frames.length - 1;
+		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
+	}
+	if (!isInScriptSubstitution(tracker, spans)) return null;
+	return (line) => {
+		const after = tracker.clone();
+		after.lex(line);
+		return isInScriptSubstitution(after, spans);
 	};
 }
 
@@ -8465,25 +8489,25 @@ function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
+ * @param {Command} cmd
  * @returns {{ sub: string, args: string[] }[]}
  */
-const gitWords = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const git = gitRunWords(run.words, spans);
+const gitWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const git = gitRunWords(run.words, cmd.spans);
 		return git ? [git] : [];
 	});
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[] })[]}
+ * @param {Command} cmd
+ * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
  */
-const ghWords = (words, spans) =>
-	unwrap(words, spans).flatMap(({ words: ws, wrapperWords }) => {
-		const gh = dispatchingGhCall(ws, spans);
-		return gh ? [{ ...gh, wrapperWords }] : [];
+const ghWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const gh = dispatchingGhCall(run.words, cmd.spans);
+		return gh
+			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			: [];
 	});
 
 /**
@@ -8505,10 +8529,10 @@ const ghRuns = (cmd) =>
 			: [];
 	});
 
-/** @param {string[]} words @param {string[]} spans @returns {string[][]} */
-const commitPathsArgs = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const args = nodeScriptArgs(run.words, spans, "commit-paths.js");
+/** @param {Command} cmd @returns {string[][]} */
+const commitPathsArgs = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const args = nodeScriptArgs(run.words, cmd.spans, "commit-paths.js");
 		return args ? [args] : [];
 	});
 
