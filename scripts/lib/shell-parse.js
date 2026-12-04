@@ -2339,9 +2339,10 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {boolean} aliasWritten
  * @property {GitEnv} gitEnv
  * @property {ReadonlySet<string>} functions
+ * @property {boolean} coprocRedefinable
  * @property {{ dirs: import("./shell-dirs.js").DirsState, names: string[],
  *   noRedirects: boolean, gitEnv: GitEnv, functions: ReadonlySet<string>,
- *   vars: ScopeVars }[]} stack
+ *   coprocRedefinable: boolean, vars: ScopeVars }[]} stack
  * @property {ApartSaved[]} apart
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
@@ -2377,6 +2378,7 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
 	aliasWritten: false,
 	gitEnv: new Map(),
 	functions: new Set(),
+	coprocRedefinable: false,
 	stack: [],
 	apart: [],
 	bodyMoves: [],
@@ -2394,7 +2396,7 @@ function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, {
 			snapshot: () => apartSnapshot(walk),
-			functions: walk.functions,
+			coprocRedefinable: walk.coprocRedefinable,
 		});
 		const call = callEndingAt(
 			walk.parsed,
@@ -2408,7 +2410,7 @@ function eachSegment(walk, fn) {
 			const { head, end } = call;
 			const own = isSureAssignment(
 				{ parsed: walk.parsed, segIdx: head },
-				walk.functions,
+				walk.coprocRedefinable,
 			)
 				? walkMoves(walk, { ...before, ...ownSpan(head, end) })
 				: null;
@@ -2440,14 +2442,19 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	if (!runsApart(parsed, head))
-		walk.functions = withUnshownRedefined(
-			walk.functions,
+	if (
+		!walk.coprocRedefinable &&
+		!runsApart(parsed, head) &&
+		mayRedefineUnshown(
 			cw,
 			buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 				headText(w, walk.scope),
 			),
-		);
+		)
+	) {
+		walk.functions = withUnshownRedefined(walk.functions);
+		walk.coprocRedefinable = true;
+	}
 }
 
 /**
@@ -2588,9 +2595,18 @@ const copyVars = (scope) => ({
 
 /** @param {Walk} walk */
 function openScope(walk) {
-	const { dirs, cwdNames: names, noRedirects, gitEnv, functions } = walk;
+	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
+	const { functions, coprocRedefinable } = walk;
 	const vars = copyVars(walk.scope);
-	walk.stack.push({ dirs, names, noRedirects, gitEnv, functions, vars });
+	walk.stack.push({
+		dirs,
+		names,
+		noRedirects,
+		gitEnv,
+		functions,
+		coprocRedefinable,
+		vars,
+	});
 	walk.dirs = openChainScope(dirs);
 	if (walk.arLast === "open-empty") {
 		walk.noRedirects = true;
@@ -2610,6 +2626,7 @@ function closeScope(walk) {
 		walk.noRedirects = back.noRedirects;
 		walk.gitEnv = back.gitEnv;
 		walk.functions = back.functions;
+		walk.coprocRedefinable = back.coprocRedefinable;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -2885,6 +2902,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
  * @property {string[]} lost
  * @property {string[]} unread
  * @property {ReadonlySet<string>} functions
+ * @property {boolean} coprocRedefinable
  * @property {number} cdAt
  */
 
@@ -2903,6 +2921,7 @@ function parseScript(script, spans) {
 		lost: [],
 		unread: [],
 		functions: new Set(),
+		coprocRedefinable: false,
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -2925,7 +2944,7 @@ function parseScript(script, spans) {
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, {
 			snapshot: () => scriptSnapshot(state),
-			functions: state.functions,
+			coprocRedefinable: state.coprocRedefinable,
 		});
 		const call = callEndingAt(parsed, possibleRuns, segIdx, bodyMoves);
 		const before = call ? scriptSnapshot(state) : null;
@@ -2949,7 +2968,7 @@ function parseScript(script, spans) {
  * @returns {ScriptState}
  */
 function doubtScriptCall(state, bodyMoves, before, where) {
-	const own = isSureAssignment(where, state.functions)
+	const own = isSureAssignment(where, state.coprocRedefinable)
 		? scriptMoves(state, before, where.spans).names
 		: [];
 	return bodyMoves.reduce(
@@ -3083,15 +3102,22 @@ function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	if (runsApart(parsed, head)) return stepped;
-	const redefined = withUnshownRedefined(
-		stepped.functions,
-		cw,
-		buildReadCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans)),
-	);
-	return redefined === stepped.functions
-		? stepped
-		: { ...stepped, functions: redefined };
+	if (
+		stepped.coprocRedefinable ||
+		runsApart(parsed, head) ||
+		!mayRedefineUnshown(
+			cw,
+			buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
+				knownText(w, spans),
+			),
+		)
+	)
+		return stepped;
+	return {
+		...stepped,
+		functions: withUnshownRedefined(stepped.functions),
+		coprocRedefinable: true,
+	};
 }
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
@@ -3130,7 +3156,11 @@ function assignAlone(state, words, assigned, where) {
 		false,
 	);
 	const lost = settleLost(
-		settleLost(state.lost, set, isSureAssignment(where, state.functions)),
+		settleLost(
+			state.lost,
+			set,
+			isSureAssignment(where, state.coprocRedefinable),
+		),
 		lostTo,
 		false,
 	);
@@ -3171,10 +3201,10 @@ const changedNames = (inner, outer) => [
 
 /**
  * @param {Pick<ScriptAt, "parsed" | "segIdx">} where
- * @param {ReadonlySet<string>} functions
+ * @param {boolean} coprocRedefinable
  */
-const isSureAssignment = ({ parsed, segIdx }, functions) =>
-	isSureMove(parsed, segIdx, [], functions);
+const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
+	isSureMove(parsed, segIdx, [], coprocRedefinable);
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -3216,14 +3246,15 @@ function stepScript(state, cw, where) {
  * @returns {ScriptState}
  */
 function exportInScript(state, command, args, where) {
-	if (isNeverReached(where.parsed, where.segIdx, state.functions)) return state;
+	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
+		return state;
 	const { spans } = where;
 	const exported = exportArgs(args, spans);
 	const { set, lostTo } = assignedNames(
 		exported.map((a) => a.text),
 		command.kind === "drop" && command.head === "unset",
 	);
-	const sure = isSureAssignment(where, state.functions);
+	const sure = isSureAssignment(where, state.coprocRedefinable);
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
 	const next = { ...exportWords(state, command, args, spans), lost };
 	if (sure) return next;
@@ -3290,7 +3321,7 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
  * @returns {ScriptState}
  */
 function cdInScript(state, own, where) {
-	if (isNeverReached(where.parsed, where.segIdx, state.functions))
+	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
 		return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
@@ -3687,13 +3718,13 @@ const isPipedIn = (parsed, from, end, extglobOn) =>
  * @param {T[]} stack
  * @param {Parsed} parsed
  * @param {number} segIdx
- * @param {{ snapshot: () => Omit<T, keyof ApartSpan>, functions: ReadonlySet<string> }} walker
+ * @param {{ snapshot: () => Omit<T, keyof ApartSpan>, coprocRedefinable: boolean }} walker
  */
-function pushApart(stack, parsed, segIdx, { snapshot, functions }) {
+function pushApart(stack, parsed, segIdx, { snapshot, coprocRedefinable }) {
 	const spans = apartSpans(parsed).get(segIdx) ?? [];
 	const saved = spans.length > 0 ? snapshot() : null;
 	for (const { coproc, ...span } of spans) {
-		const last = span.last || (coproc && functions.has("coproc"));
+		const last = span.last || (coproc && coprocRedefinable);
 		stack.push(/** @type {T} */ ({ ...saved, ...span, last }));
 	}
 }
@@ -3856,10 +3887,10 @@ const opensList = (joins, segIdx) =>
 /**
  * #6569
  * @param {Parsed} parsed @param {number} segIdx
- * @param {ReadonlySet<string>} functions
+ * @param {boolean} coprocRedefinable
  */
-const isAfterSureCoproc = (parsed, segIdx, functions) =>
-	!functions.has("coproc") &&
+const isAfterSureCoproc = (parsed, segIdx, coprocRedefinable) =>
+	!coprocRedefinable &&
 	extglobReadings(parsed).every((extglobOn) =>
 		sureCoprocEnds(parsed, extglobOn).has(prevInList(parsed, segIdx)),
 	);
@@ -3927,20 +3958,20 @@ const leadWords = (segments, segIdx) =>
 
 /**
  * @param {Parsed} parsed @param {number} segIdx
- * @param {ReadonlySet<string>} functions
+ * @param {boolean} coprocRedefinable
  */
-const isSurelyReached = (parsed, segIdx, functions) =>
+const isSurelyReached = (parsed, segIdx, coprocRedefinable) =>
 	opensList(parsed.joins, segIdx) ||
 	(parsed.joins[segIdx] === JOIN.AND &&
-		isAfterSureCoproc(parsed, segIdx, functions));
+		isAfterSureCoproc(parsed, segIdx, coprocRedefinable));
 
 /**
  * @param {Parsed} parsed @param {number} segIdx
- * @param {ReadonlySet<string>} functions
+ * @param {boolean} coprocRedefinable
  */
-const isNeverReached = (parsed, segIdx, functions) =>
+const isNeverReached = (parsed, segIdx, coprocRedefinable) =>
 	parsed.joins[segIdx] === JOIN.OR &&
-	isAfterSureCoproc(parsed, segIdx, functions);
+	isAfterSureCoproc(parsed, segIdx, coprocRedefinable);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {number} cdAt */
 const isAfterCd = (parsed, segIdx, cdAt) =>
@@ -5308,21 +5339,15 @@ function buildReadCommand(words, spans, text) {
 	return { words, texts, at: commandHeadAt(texts), spans };
 }
 
-/**
- * @param {ReadonlySet<string>} functions
- * @param {CommandWords} cw
- * @param {ReadCommand} command
- * @returns {ReadonlySet<string>}
- */
-function withUnshownRedefined(functions, cw, command) {
-	if (
-		UNSHOWN_REDEFINABLE.every((name) => functions.has(name)) ||
-		(!runsUnshownCode(command.texts, command.at) &&
-			!mayWriteAliases(cw, command))
-	)
-		return functions;
-	return new Set([...functions, ...UNSHOWN_REDEFINABLE]);
-}
+/** @param {CommandWords} cw @param {ReadCommand} command */
+const mayRedefineUnshown = (cw, command) =>
+	runsUnshownCode(command.texts, command.at) || mayWriteAliases(cw, command);
+
+/** @param {ReadonlySet<string>} functions @returns {ReadonlySet<string>} */
+const withUnshownRedefined = (functions) =>
+	UNSHOWN_REDEFINABLE.every((name) => functions.has(name))
+		? functions
+		: new Set([...functions, ...UNSHOWN_REDEFINABLE]);
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>
@@ -5832,11 +5857,11 @@ const isSureOnceReached = (parsed, segIdx, own) =>
 
 /**
  * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
- * @param {ReadonlySet<string>} functions
+ * @param {boolean} coprocRedefinable
  */
-function isSureMove(parsed, segIdx, own, functions) {
+function isSureMove(parsed, segIdx, own, coprocRedefinable) {
 	return (
-		isSurelyReached(parsed, segIdx, functions) &&
+		isSurelyReached(parsed, segIdx, coprocRedefinable) &&
 		isSureOnceReached(parsed, segIdx, own)
 	);
 }
@@ -5845,12 +5870,12 @@ function isSureMove(parsed, segIdx, own, functions) {
  * @param {Parsed} parsed
  * @param {number} segIdx
  * @param {string[]} own
- * @param {{ cdAt: number, functions: ReadonlySet<string> }} at
+ * @param {{ cdAt: number, coprocRedefinable: boolean }} at
  * @returns {{ holds: "if-dir" | "maybe", afterFailed: boolean,
  *   chained: boolean, depth: number, cdAt: number }}
  */
-function classifyCd(parsed, segIdx, own, { cdAt, functions }) {
-	const opens = isSurelyReached(parsed, segIdx, functions);
+function classifyCd(parsed, segIdx, own, { cdAt, coprocRedefinable }) {
+	const opens = isSurelyReached(parsed, segIdx, coprocRedefinable);
 	const afterFailed = isAfterCd(parsed, segIdx, cdAt);
 	return {
 		holds:
@@ -5879,7 +5904,7 @@ function settleCwdDoubt(walk, segIdx) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!movesCwd(own)) return false;
-	if (isNeverReached(walk.parsed, segIdx, walk.functions)) {
+	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
 	}
@@ -5982,10 +6007,10 @@ function exportKind(head, rest) {
 function trackExport(walk, [head = "", ...rest], segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
-	if (isNeverReached(walk.parsed, segIdx, walk.functions)) return true;
+	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) return true;
 	const sure = isSureAssignment(
 		{ parsed: walk.parsed, segIdx },
-		walk.functions,
+		walk.coprocRedefinable,
 	);
 	const env = new Map(walk.gitEnv);
 	for (const { text, name, appends } of exportArgs(rest, walk.scope.spans)) {
