@@ -1762,6 +1762,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it("keeps a quote's over-read guarded line in the walk, at the over-read's own cwd (#6592)", () => {
+		expect(cwds("echo 'x\ncd /c; gh y'; gh z")).toEqual([
+			"echo=/start",
+			"cd=/start",
+			"gh=/c",
+			"gh=/start",
+		]);
+	});
+
 	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],

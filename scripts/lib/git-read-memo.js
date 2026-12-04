@@ -41,6 +41,9 @@ const REPLAYED_OPTIONS = new Set([
 /** @type {Map<string, Kept> | null} */
 let kept = null;
 
+/** @type {WeakMap<Map<string, Kept>, Map<string, unknown>>} */
+const derived = new WeakMap();
+
 /** @param {readonly string[]} args */
 function isGitRead(args) {
 	let i = 0;
@@ -180,6 +183,24 @@ function consultMemo(args, opts, spawn) {
 
 function dropKeptReads() {
 	kept?.clear();
+	if (kept) derived.get(kept)?.clear();
+}
+
+/**
+ * @template T
+ * @param {string} key
+ * @param {() => T} init
+ * @returns {T | null}
+ */
+function derivedValue(key, init) {
+	if (!kept) return null;
+	let store = derived.get(kept);
+	if (!store) {
+		store = new Map();
+		derived.set(kept, store);
+	}
+	if (!store.has(key)) store.set(key, init());
+	return /** @type {T} */ (store.get(key));
 }
 
 /** @param {Error} e */
@@ -188,6 +209,7 @@ const isTimeout = (e) =>
 
 module.exports = {
 	consultMemo,
+	derivedValue,
 	dropKeptReads,
 	withGitReadMemo,
 	withoutGitReadMemo,

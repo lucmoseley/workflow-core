@@ -2134,16 +2134,16 @@ function buildFallbackSplitter(lx, spans, keptScopes) {
 		if (opens) overRead = { scopes: new Array(floor).fill("group"), floor };
 		const open = overRead;
 		/** @param {string} text */
-		const ownScopes = (text) => {
+		const maskInOverRead = (text) => {
 			if (open === null) return maskText(lx, text);
-			const held = heldInScopes(maskText(lx, text), open.scopes);
+			const held = breakStrayCloses(maskText(lx, text), open.scopes);
 			open.scopes = held.scopes;
 			return held.text;
 		};
 		if (split === null)
-			return { texts: [...subshellStart, ownScopes(line)], slots };
+			return { texts: [...subshellStart, maskInOverRead(line)], slots };
 		overRead = null;
-		const inside = ownScopes(split.inside);
+		const inside = maskInOverRead(split.inside);
 		const subshellEnd =
 			open === null
 				? []
@@ -2227,7 +2227,7 @@ function hasBodyContinuation(line, backtickPasses) {
  * #6592
  * @param {string} masked @param {readonly OpenScope[]} outer
  */
-function heldInScopes(masked, outer) {
+function breakStrayCloses(masked, outer) {
 	const units = masked.split("");
 	const scopes = openScopes(masked.replaceAll("`", " "), outer, {
 		onStray: (i) => {
