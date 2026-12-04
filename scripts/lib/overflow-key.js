@@ -128,20 +128,32 @@ function buildOverflowLaunch(keyVar, env) {
 const OVERFLOW_KEY_VAR = "WFC_OVERFLOW_KEY_VAR";
 
 /**
+ * #6831
+ * @param {string} seat
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{keyVar: string|null}|{why: string}}
+ */
+function readJobSeatKey(seat, env) {
+	const keyVar = env[OVERFLOW_KEY_VAR];
+	if (!keyVar) return { keyVar: null };
+	const list = readDeclaredSeats();
+	if (list.errors.length > 0) return { why: list.errors.join("; ") };
+	const own = findOverflowSeat(list, keyVar);
+	if (!own) return { why: `no overflow seat has key=${keyVar}` };
+	return { keyVar: own.dir === seatDir(seat, homeDir()) ? keyVar : null };
+}
+
+/**
  * #6819
  * @param {string} seat
  * @param {NodeJS.ProcessEnv} env
  * @returns {{settings?: string, env: NodeJS.ProcessEnv}|{why: string}}
  */
 function buildChildLaunch(seat, env) {
-	const keyVar = env[OVERFLOW_KEY_VAR];
-	if (!keyVar) return { env };
-	const list = readDeclaredSeats();
-	if (list.errors.length > 0) return { why: list.errors.join("; ") };
-	const own = findOverflowSeat(list, keyVar);
-	if (!own) return { why: `no overflow seat has key=${keyVar}` };
-	if (own.dir !== seatDir(seat, homeDir())) return { env };
-	const built = buildOverflowLaunch(keyVar, env);
+	const job = readJobSeatKey(seat, env);
+	if ("why" in job) return job;
+	if (job.keyVar === null) return { env };
+	const built = buildOverflowLaunch(job.keyVar, env);
 	if ("why" in built) return built;
 	return { settings: built.settings, env: built.env };
 }
@@ -150,6 +162,7 @@ module.exports = {
 	buildChildLaunch,
 	buildKeyHelper,
 	buildOverflowLaunch,
+	readJobSeatKey,
 	OVERFLOW_KEY_VAR,
 };
 

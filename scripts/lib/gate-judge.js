@@ -273,6 +273,7 @@ function readingFaults(body, reading, own) {
 					/** @type {ModelFault} */ ({
 						kind: "no-warrant",
 						text: b.basis,
+						cited: [],
 						by: "model",
 						class: b.class,
 						words: b.basis,
