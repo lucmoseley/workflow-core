@@ -4073,9 +4073,8 @@ const LEADING_BLANKS = /^(?:\\\n|[ \t])*/;
  */
 function operatorAfter(text, place) {
 	if (!place) return null;
-	const blanks = LEADING_BLANKS.exec(text.slice(place.to));
-	if (blanks === null) throw new Error("LEADING_BLANKS failed to match");
-	const from = place.to + blanks[0].length;
+	const rest = text.slice(place.to);
+	const from = place.to + rest.length - rest.replace(LEADING_BLANKS, "").length;
 	const op = operatorAt(OPERATORS, text, from);
 	return op === undefined
 		? { op: "", from: place.to, to: place.to }
@@ -4129,10 +4128,9 @@ function endPlace(parsed, places, text, at) {
 	if (segments[at] === "" && joins[at] === JOIN.AFTER_CLOSE)
 		return endPlace(parsed, places, text, at - 1);
 	if (segments[at] !== SCOPE_CLOSE) return places[at] ?? null;
-	let inner = at - 1;
-	while (inner >= 0 && !places[inner]) inner--;
-	const from = places[inner]?.to;
-	if (from === undefined) return null;
+	const inner = places.slice(0, at).findLast((place) => place != null);
+	if (!inner) return null;
+	const from = inner.to;
 	const close = /^[\s;&]*[)`]/.exec(text.slice(from));
 	return close ? { to: from + close[0].length } : null;
 }
@@ -4742,7 +4740,12 @@ function functionHead(before) {
  */
 function functionParens(segments, close) {
 	const open = close - 2;
-	if (segments[open] !== SCOPE_OPEN || segments[open + 1]?.trim() !== "")
+	const inside = segments[open + 1];
+	if (
+		segments[open] !== SCOPE_OPEN ||
+		inside === undefined ||
+		inside.trim() !== ""
+	)
 		return { kind: "none", name: "" };
 	const before = textBefore(segments, open).trimEnd();
 	if (SUBSTITUTION_SIGIL.test(before)) return { kind: "none", name: "" };
@@ -5649,7 +5652,10 @@ function definitionEnd(parsed, at, definition) {
 /** @param {Parsed} parsed @param {Compound[]} spans @param {number} at */
 function nextLineBodyEnd(parsed, spans, at) {
 	let next = at + 1;
-	while (next < parsed.segments.length - 1 && !parsed.segments[next]?.trim())
+	while (
+		next < parsed.segments.length - 1 &&
+		!segmentAt(parsed.segments, next).trim()
+	)
 		next++;
 	return spans.find(([from, , , body]) => from === next && body)?.[1];
 }
@@ -5681,9 +5687,10 @@ function stepPast(parsed, end, extglobOn) {
 	if (segments[next] !== SCOPE_OPEN || joins[next] !== JOIN.NONE) return end;
 	const close = closingBracket(parsed, next);
 	if (!isFunctionParens(segments, next, close, extglobOn))
-		return segments[end]?.trim() ? close : end;
+		return segmentAt(segments, end).trim() ? close : end;
 	let body = close + 1;
-	while (body < segments.length - 1 && !segments[body]?.trim()) body++;
+	while (body < segments.length - 1 && !segmentAt(segments, body).trim())
+		body++;
 	return groupEnd(parsed, body, extglobOn);
 }
 
@@ -5919,7 +5926,7 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
 		if (opener !== "{") return false;
 		const before = joins[from];
 		let prev = prevInList(parsed, from);
-		while (prev >= 0 && segments[prev]?.trim() === "")
+		while (prev >= 0 && segmentAt(segments, prev).trim() === "")
 			prev = prevInList(parsed, prev);
 		const defined =
 			body ||
