@@ -42,6 +42,12 @@ const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 /** @param {string} recorded */
 const isProcessSubstitution = (recorded) => /^[<>]\(/.test(recorded);
 
+const EXTGLOB_SIGILS = "@!?*+";
+
+/** @param {string} recorded */
+const isExtglobGroup = (recorded) =>
+	EXTGLOB_SIGILS.includes(recorded.charAt(0)) && recorded.charAt(1) === "(";
+
 /** @param {string} recorded */
 const isEscapeSpan = (recorded) => recorded.startsWith("\\");
 
@@ -301,7 +307,8 @@ function parseLiteral(word, spans, expandTilde = true) {
 	const appendSpan = (recorded, found) => {
 		const span = recorded.slice(1);
 		if (isBareSpan(recorded)) {
-			if (isProcessSubstitution(recorded)) head ??= seen;
+			if (isProcessSubstitution(recorded) || isExtglobGroup(recorded))
+				head ??= seen;
 			appendDecoded(recorded, false);
 		} else if (recorded !== found)
 			append(
@@ -1449,6 +1456,8 @@ module.exports = {
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
+	isExtglobGroup,
+	EXTGLOB_SIGILS,
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,

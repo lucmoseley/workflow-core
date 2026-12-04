@@ -982,7 +982,10 @@ describe("walkCommands", () => {
 
 	it("reads a `((` hard against a word that only ends in a reserved word as nested parentheses (#6421)", () => {
 		expect(words("xwhile((1))")).toEqual([["xwhile"], ["1"]]);
-		expect(words("a!((1))")).toEqual([["a!"], ["1"]]);
+	});
+
+	it("reads a `((` hard against a word ending in `!` as one extglob word, where `!((1))` at a word's start stays arithmetic (#6596)", () => {
+		expect(walkWritten("a!((1))")).toEqual(["a!((1))"]);
 	});
 
 	it.each([
@@ -4715,6 +4718,42 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	it.each([
+		["flock -w @(5) /l git push origin :main"],
+		["flock -w +(5|6) /l git push origin :main"],
+		["flock -w @($(true)) /l git push origin :main"],
+		["flock -w !(5) /l git push origin :main"],
+	])(
+		"walks the command a runner runs past an extglob group in its option, as extglob reads the line: %s (#6596)",
+		(command) => {
+			expect(runsOf(command).at(-1)).toEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
+		["echo @(<(git push))"],
+		["cat @(a|>(git push))"],
+		["f*( ) { git push; }; f*"],
+		["if !(git push); then :; fi"],
+	])(
+		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual(["git", "push"]);
+		},
+	);
+
+	it("walks a substitution inside an extglob group (#6596)", () => {
+		expect(runsOf("echo @($(git push)) a")).toEqual([
+			["git", "push"],
+			["echo", "@($(git push))", "a"],
+		]);
+	});
+
+	it.each([
 		"a=(git commit -m x'",
 		"a=($(echo) git commit -mx'",
 		"a=(`echo` git commit -mx'",
@@ -7733,15 +7772,13 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	);
 
 	it.each([["@"], ["?"]])(
-		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
+		"rebuilds an opener whose word holds an extglob group: flock -w %s(5) (#6596)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
-			expect(parseCommand(command).segments.slice(6)).toEqual([
-				`flock -w ${glob}`,
-				`${SCOPE_MARK}(`,
-				"5",
-				`${SCOPE_MARK})`,
-				` ${quotedWord(1)} git push`,
+			expect(parseCommand(command).segments).toEqual([
+				`flock -w ${quotedWord(2)} "/l`,
+				"b",
+				`flock -w ${quotedWord(3)} ${quotedWord(4)} git push`,
 				' echo "',
 				"git s",
 			]);
