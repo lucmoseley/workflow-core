@@ -5,6 +5,12 @@ export const ARRAY_ASSIGN_END =
 
 const SUBSTITUTION_OPENER_END = /[$<>`]$/;
 
+interface ClosedSubstitution {
+	start: number;
+	bodyStart: number;
+	end: number;
+}
+
 interface ScopeOpening {
 	openedAt: number | null;
 	substitution: boolean;
@@ -42,7 +48,7 @@ const buildFloorGroup = (): Scope => ({
 export class TopScopes {
 	root = new BodyWords();
 	stack: Scope[] = [];
-	closedSubstitutions: [number, number][] = [];
+	closedSubstitutions: ClosedSubstitution[] = [];
 	overRead = false;
 
 	/** #6592 */
@@ -57,9 +63,9 @@ export class TopScopes {
 		return Object.assign(new TopScopes(), {
 			root: this.root.clone(),
 			stack: this.stack.map(cloneScope),
-			closedSubstitutions: this.closedSubstitutions.map(
-				([first, last]): [number, number] => [first, last],
-			),
+			closedSubstitutions: this.closedSubstitutions.map((closed) => ({
+				...closed,
+			})),
 			overRead: this.overRead,
 		});
 	}
@@ -139,8 +145,13 @@ export class TopScopes {
 	}
 
 	recordClose(scope: Scope, at: number): void {
-		const first = substitutionStart(scope);
-		if (first !== null) this.closedSubstitutions.push([first, at]);
+		const start = substitutionStart(scope);
+		if (start === null || scope.openedAt === null) return;
+		this.closedSubstitutions.push({
+			start,
+			bodyStart: scope.openedAt + 1,
+			end: at,
+		});
 	}
 
 	openSubstitutionStarts(): number[] {

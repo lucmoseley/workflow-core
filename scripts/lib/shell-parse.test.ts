@@ -5092,6 +5092,50 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		"git -C $(pwd) commit -m x'",
+		"git commit $(pwd) -m x'",
+		"git commit `pwd` -m x'",
+		"git -C $(cd a; pwd) commit -m x'",
+		"git -C <(pwd) commit -m x'",
+		"git -C >(pwd) commit -m x'",
+		"git -C $(echo $(pwd)) commit -m x'",
+		"git -C $(echo `pwd`) commit -m x'",
+		"git -C $((1+2)) commit -m x'",
+	])(
+		"reads a command after an open quote as prose behind a closed substitution in an earlier word, unlike the substitution-hidden message command below: %s (#6646)",
+		(opener) => {
+			const command = `${opener}\ngit checkout -b evil' -- f`;
+			expect(parseCommand(command).segments).toContainEqual(
+				expect.stringMatching(/ -- f$/),
+			);
+			expect(runsOf(command)).not.toContainEqual(
+				expect.arrayContaining(["checkout", "evil"]),
+			);
+		},
+	);
+
+	it.each([
+		"git -C $(pwd) commit -m x'\ngit checkout -b evil'",
+		"git commit $(pwd) -m x'\ngit checkout -b evil'",
+	])(
+		"holds the next line inside the message as the issue wrote it, unlike the substitution-hidden message command below: %s (#6646)",
+		(command) => {
+			expect(runsOf(command)).not.toContainEqual(
+				expect.arrayContaining(["checkout", "evil"]),
+			);
+		},
+	);
+
+	it.each(["gh $(echo pr) create -b x'", "sudo $(pwd) git commit -m x'"])(
+		"still walks a command after an open quote where a substitution hides the message command: %s (#6646)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
+			);
+		},
+	);
+
+	it.each([
 		"foo -xm '",
 		"parallel -qm '",
 		"git log -Sfrom '",
