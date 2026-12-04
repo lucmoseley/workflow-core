@@ -9,7 +9,8 @@ const MENTION_RE = new RegExp(
 );
 const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
 const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
-const QUOTED_OR_ESCAPED_RE = /'[^']*'?|"(?:\\[\s\S]?|[^"\\])*"?|\\[\s\S]?/g;
+const QUOTED_OR_ESCAPED_RE =
+	/\$\$|\$'(?:\\[\s\S]?|[^'\\])*'?|'[^']*'?|"(?:\\[\s\S]?|[^"\\])*"?|\\[\s\S]?/g;
 const EXPORTERS = ["export", "declare", "typeset"];
 
 const FRAMING = "This command sets a git-hook escape: @CMD@";
