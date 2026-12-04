@@ -45,7 +45,7 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 } = require("./shell-words.js");
-const { NAME, isName } = require("./assignment-word.js");
+const { NAME, NAME_PREFIX, isName } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const {
@@ -1312,14 +1312,14 @@ function parseCommandLines(subject, lx) {
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
-		const inWord = lx.isAtSubscriptLevel();
+		const atSubscriptLevel = lx.isAtSubscriptLevel();
 		const isDue = (/** @type {Waiting} */ { depth }) =>
-			depth >= nests.length && lx.frames === "" && !inWord;
+			depth >= nests.length && lx.frames === "" && !atSubscriptLevel;
 		const due = waiting.filter(isDue);
 		waiting = [
 			...waiting.filter((d) => !isDue(d)),
 			...opened.heredocsRead
-				.filter(({ deferred }) => deferred || inWord)
+				.filter(({ deferred }) => deferred || atSubscriptLevel)
 				.map(({ heredoc, holding }) => ({
 					heredoc,
 					depth: nests.length - holding,
@@ -1328,7 +1328,7 @@ function parseCommandLines(subject, lx) {
 		open = [
 			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
 			...opened.heredocsRead
-				.filter(({ deferred }) => !deferred && !inWord)
+				.filter(({ deferred }) => !deferred && !atSubscriptLevel)
 				.map(({ heredoc }) => heredoc),
 		];
 	});
@@ -2002,7 +2002,7 @@ function isMessageOpen(lx) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.subscripts.length > 0 ||
+	lx.isInSubscript() ||
 	lx.inSubstitutionBody() ||
 	isMessageOpen(lx) ||
 	isScriptOpen(lx, spans);
@@ -2402,7 +2402,7 @@ function expandedAt(raw, at, double) {
 			end: at + 2,
 			runs: null,
 		};
-	const name = c === "$" ? NAME_PREFIX_RE.exec(raw.slice(at + 1)) : null;
+	const name = c === "$" ? NAME_PREFIX.exec(raw.slice(at + 1)) : null;
 	if (name !== null)
 		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
 	const end = outerExpansionEnd(raw, at);
@@ -2519,12 +2519,10 @@ function parseVarRef(s) {
 		if (close < 0) return null;
 		return { name: s.slice(1, close), rest: s.slice(close + 1) };
 	}
-	const m = NAME_PREFIX_RE.exec(s);
+	const m = NAME_PREFIX.exec(s);
 	if (!m) return null;
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
-
-const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
 /**
  * #6006

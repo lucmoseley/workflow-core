@@ -1,6 +1,6 @@
 const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 
-const ASSIGNMENT_NAME = new RegExp(`^${NAME}`);
+const NAME_PREFIX = new RegExp(`^${NAME}`);
 
 const WHOLE_NAME = new RegExp(`^${NAME}$`);
 
@@ -44,7 +44,7 @@ function closesSpan(scan, c, open, close) {
  * @returns {{ nameEnd: number, subscriptEnd: number, valueStart: number } | null}
  */
 function parseAssignment(word) {
-	const nameEnd = ASSIGNMENT_NAME.exec(word)?.[0].length ?? 0;
+	const nameEnd = NAME_PREFIX.exec(word)?.[0].length ?? 0;
 	const subscriptEnd =
 		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "[", "]") : nameEnd;
 	if (nameEnd === 0 || subscriptEnd === -1) return null;
@@ -54,4 +54,4 @@ function parseAssignment(word) {
 		: null;
 }
 
-module.exports = { parseAssignment, NAME, isName };
+module.exports = { parseAssignment, NAME, NAME_PREFIX, isName };

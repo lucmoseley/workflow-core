@@ -119,7 +119,7 @@ const FRAME_OPENERS = {
 	E: "$'",
 };
 
-const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
+const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
@@ -244,10 +244,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {Subscript[]} subscripts
  */
 
-/**
- * #6664
- * @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript
- */
+/** @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript */
 
 const WORD_END = new RegExp(`[${METACHARACTERS}]`);
 
@@ -385,7 +382,7 @@ class Lexer {
 	substitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
-	/** #6664 @type {Subscript[]} */
+	/** @type {Subscript[]} */
 	subscripts = [];
 	replayed = false;
 
@@ -726,7 +723,8 @@ class Lexer {
 		const end = dollar ? Lexer.frameEnd(text, j + 1, "P") : -1;
 		if (dollar && end < 0) return this.openExpansion(j, "P");
 		const body = end < 0 ? "" : text.slice(j, end);
-		if (!SPAN_FORCING.test(body)) {
+		const hidesBracket = this.isAtSubscriptLevel() && /[[\]]/.test(body);
+		if (!SPAN_FORCING.test(body) && !hidesBracket) {
 			this.addTop("{");
 			return j + 1;
 		}
@@ -1403,9 +1401,13 @@ class Lexer {
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
+	isInSubscript() {
+		return this.subscripts.length > 0;
+	}
+
 	open() {
 		if (this.frames) return this.quote;
-		if (this.subscripts.length > 0) return "[";
+		if (this.isInSubscript()) return "[";
 		return this.escaped ? "\\" : "";
 	}
 
