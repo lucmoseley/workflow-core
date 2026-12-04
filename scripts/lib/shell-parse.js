@@ -684,7 +684,7 @@ function parseCommand(subject, spans = []) {
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
  * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
- * @typedef {{ found: Splice[], isProbe: boolean, textOf: (s: Splice, n: number) => string }} SplicePass
+ * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[] }} SplicePass
  */
 
 /** @type {SplicePass | null} */
@@ -693,8 +693,8 @@ let splicePass = null;
 /** @returns {SplicePass} */
 const buildProbePass = () => ({
 	found: [],
-	isProbe: true,
 	textOf: (_s, n) => markText(SPLICE_MARK, n),
+	outerOf: (n) => [` ${markText(PROBE_MARK, n)}`],
 });
 
 /**
@@ -704,8 +704,8 @@ const buildProbePass = () => ({
  */
 const buildSplicePass = (values, unread) => ({
 	found: [],
-	isProbe: false,
 	textOf: (s, n) => splicedText(values, s) ?? unread(s, n),
+	outerOf: () => [],
 });
 
 /** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
@@ -2583,7 +2583,7 @@ function recordScriptSplices(tracker, wordFrom) {
 	const value = scriptWordValue(tracker, wordFrom, (word) => {
 		const splice = { ...word, key: `${plain}\0${k++}` };
 		const n = pass.found.push(splice) - 1;
-		if (pass.isProbe) probes.push(` ${markText(PROBE_MARK, n)}`);
+		probes.push(...pass.outerOf(n));
 		return pass.textOf(splice, n);
 	});
 	return { text: value.text, outer: [...value.outer, ...probes] };
