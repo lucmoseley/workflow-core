@@ -710,12 +710,16 @@ describe("{command:<name>} names the host's own command (#742)", () => {
 		expect(r.stdout).toBe("Run:\n  git push");
 		expect(r.stderr).toMatch(/does not parse/);
 		const write = vi
-			.spyOn(process.stderr, "write")
-			.mockImplementation(() => true);
+			.spyOn(fs, "writeSync")
+			.mockImplementation(
+				(_fd, data, offset) => Buffer.byteLength(data) - Number(offset ?? 0),
+			);
 		try {
 			expect(readRuleText("recipe")).toBe("Run:\n  git push");
-			expect(String(write.mock.calls[0]?.[0])).toMatch(
-				/does not parse.*\{command:\} line dropped/,
+			expect(
+				write.mock.calls.map(([fd, data]) => `${fd} ${String(data)}`),
+			).toContainEqual(
+				expect.stringMatching(/^2 .*does not parse.*\{command:\} line dropped/),
 			);
 		} finally {
 			write.mockRestore();
