@@ -106,6 +106,17 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 			expect(denial(command)).toContain(FRAMING);
 		},
 	);
+
+	it.each([
+		"x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
+		"echo $'a\\'b'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"echo \\$'x'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"echo $$'\\'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"echo $$'\\'; x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
+		'echo "$\'"; WFC_ALLOW_BRANCH=1 git commit -m x -- a',
+	])("%s, its $'…' and $$ read as bash reads them (#6671)", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
 });
 
 describe("what it does not judge", () => {
@@ -170,6 +181,13 @@ describe("what it does not judge", () => {
 			expect(denial(command)).toBeNull();
 		},
 	);
+
+	it.each([
+		"echo $'\\' WFC_ALLOW_BRANCH=1 git commit'",
+		"echo $$$'\\' WFC_ALLOW_BRANCH=1 git'",
+	])("%s, whose mention bash reads inside a quote (#6671)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
 });
 
 describe("the refusal's text", () => {

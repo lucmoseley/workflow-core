@@ -25,6 +25,7 @@ const {
 	LANDER_GIT_TIMEOUT_MS,
 	createRemoteRef,
 	deleteRemoteRef,
+	isAbsorbedOn,
 	isAncestor,
 	isTwinnedOn,
 	parseGateRefusal,
@@ -56,6 +57,7 @@ const {
 } = require("./queue-log.js");
 const { TransientFault, fileSetKey } = require("./queue-lander.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
+const { ANCHORS } = require("./registry-anchors-file.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
@@ -81,6 +83,8 @@ const RULE_SUITE_PERIOD = "hour";
 const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
+
+const ANCHOR_FILES = [ANCHORS, "scripts/instruction-surface-anchors.json"];
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 
@@ -186,6 +190,7 @@ function queueGit(
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
+	const derived = new Set([...regenerated.keys(), ...ANCHOR_FILES]);
 	/**
 	 * @param {string} dir
 	 * @returns {(rel: string) => string}
@@ -365,7 +370,8 @@ function queueGit(
 		},
 		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
-		isTwinnedOn: (sha, of) => isTwinnedOn(root, sha, of),
+		isLandedOn: (sha, of) =>
+			isTwinnedOn(root, sha, of) || isAbsorbedOn(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
 			const gone = deleteRemoteRef(root, branch, sha, remote);
 			if (gone && trackerDropped !== null)
