@@ -1510,7 +1510,6 @@ module.exports = {
 	carriesVar,
 	commandName,
 	typedWord,
-	isGhCommand,
 	programSource,
 	shellStringAt,
 	isShellStringAwaited,
