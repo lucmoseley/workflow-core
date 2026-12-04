@@ -112,9 +112,9 @@ describe("a shared script parse", () => {
 						chdirs: [],
 						unread: [],
 						stdin: null,
-						lastpipeEnv: false,
 					},
 				],
+				lastpipeEnv: false,
 				spansAfter: spans,
 			}));
 			walkCommands(

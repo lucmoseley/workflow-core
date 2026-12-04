@@ -4032,7 +4032,6 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {string | null} stdin
- * @property {boolean} lastpipeEnv
  */
 
 /**
@@ -4062,19 +4061,19 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @param {string[]} spans
  * @param {string | null} stdin
  * @param {boolean} launchedLastpipe
- * @returns {ScriptCommand[]}
+ * @returns {ScriptParse}
  */
 function parseScript(script, spans, stdin, launchedLastpipe) {
-	const { commands, spansAfter } = memoScriptParse(
+	const { commands, lastpipeEnv, spansAfter } = memoScriptParse(
 		[script, spans, stdin, launchedLastpipe],
 		() => ({
-			commands: parseScriptCommands(script, spans, stdin, launchedLastpipe),
+			...parseScriptCommands(script, spans, stdin, launchedLastpipe),
 			spansAfter: [...spans],
 		}),
 	);
 	spans.length = 0;
 	for (const span of spansAfter) spans.push(span);
-	return commands.map((cmd) => ({
+	const copies = commands.map((cmd) => ({
 		...cmd,
 		words: [...cmd.words],
 		leading: [...cmd.leading],
@@ -4084,9 +4083,13 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 		})),
 		unread: [...cmd.unread],
 	}));
+	return { commands: copies, lastpipeEnv };
 }
 
-/** @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptCommand[]} */
+/**
+ * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
+ * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
+ */
 function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 	const parsed = parseCommand(script, spans);
 	if (launchedLastpipe) parsed.launchedLastpipe = true;
@@ -4154,7 +4157,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return out;
+	return { commands: out, lastpipeEnv: isLastpipeEnvExportedIn(parsed) };
 }
 
 /**
@@ -4303,7 +4306,6 @@ function stepScriptCommand(
 				segIdx: head,
 				inherited: stdin,
 			}),
-			lastpipeEnv: isLastpipeEnvExportedIn(parsed),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const rebinding = rebindingAt(
@@ -8928,13 +8930,15 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
 	noteWrapper(st, []);
-	/** @type {PendingRun[]} */
-	const runs = parseScript(
+	const parsedScript = parseScript(
 		script,
 		spans,
 		st.stdin,
 		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans),
-	).map((cmd) => ({
+	);
+	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
+	/** @type {PendingRun[]} */
+	const runs = parsedScript.commands.map((cmd) => ({
 		words: cmd.words,
 		wrapperWords: [...st.wrapperWords, ...cmd.leading],
 		typedWrappers: st.typedWrappers,
@@ -8948,15 +8952,13 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		scriptText: st.scriptText,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
-		...((st.lastpipeEnv || cmd.lastpipeEnv) && {
-			lastpipeEnv: /** @type {const} */ (true),
-		}),
+		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 	}));
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
 		Object.assign(st, {
-			lastpipeEnv: first.lastpipeEnv ?? false,
+			lastpipeEnv,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
