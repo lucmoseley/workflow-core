@@ -113,6 +113,16 @@ describe("a pull request is denied", () => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
+	it.each([
+		`bash -c 'x="gh pr create --fill"; $x'`,
+		`bash -c "x=gh; \\$x pr create --fill"`,
+		`bash -c 'bash -c "x=\\"gh pr create --fill\\"; \\$x"'`,
+		"bash <<'OUT'\nx='gh pr create --fill'; $x\nOUT",
+		`flock /tmp/l -c 'x="gh pr create --fill"; $x'`,
+	])("%s, a shell script reading its own assignments (#6840)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
@@ -181,6 +191,25 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
 	});
 
+	it("looks the PR up from the directory a wrapper runs a -c script in (#6840)", () => {
+		denial(
+			`env -C ${elsewhere} bash -c 'x=gh; $x pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+		expect(readCalls()).not.toContain(`${shared}: pr view 12`);
+	});
+
+	it("reads a -c script's first command's own prefix as that command's alone (#6840)", () => {
+		const why = denial(
+			`bash -c 'GH_REPO=o/r true; gh pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(why).toContain(readRuleText("dependabot-merge"));
+	});
+
 	it.each([
 		"gh pr merge 12 --squash",
 		"gh pr merge --disable-auto 12",
@@ -200,6 +229,12 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			"echo true",
 		],
 		['gh pr merge "$N"', "unreadable pr merge selector", "echo true"],
+		[`GH_REPO=o/r bash -c 'gh pr merge 12'`, "GH_REPO override", "echo true"],
+		[
+			`env GH_REPO=o/r bash -c 'x=gh; $x pr merge 12'`,
+			"GH_REPO override",
+			"echo true",
+		],
 	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
 		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
 		expect(logs.join("\n")).toContain(record);
@@ -214,6 +249,7 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr view 12"; eval '$x'`,
 		`x="gh pr create --fill"; eval "echo \\$x"`,
 		`x="gh pr create --fill"; bash -c '$x'`,
+		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
 		"gh pr view 12",
 		"gh pr create --help",

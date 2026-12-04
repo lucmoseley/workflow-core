@@ -2900,7 +2900,8 @@ function settleWord(word, scope) {
 
 /**
  * @typedef {Unwrapped & {
- *   dirs: () => import("./shell-dirs.js").Dirs }} CommandRun
+ *   dirs: () => import("./shell-dirs.js").Dirs,
+ *   entryDirs: () => import("./shell-dirs.js").Dirs | null }} CommandRun
  */
 
 /**
@@ -3809,6 +3810,8 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 				dirs ??= runCwd(cwds, run.chdirs, scope, isDir);
 				return dirs;
 			},
+			entryDirs: () =>
+				run.scriptEntry && runCwd(cwds, run.scriptEntry.chdirs, scope, isDir),
 		};
 	};
 	return (judged = []) => {
@@ -8170,6 +8173,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
+ * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
  */
 
 /** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
@@ -8224,6 +8228,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 	};
 }
 
@@ -8291,6 +8296,7 @@ const buildBareRun = (words) => ({
 	watched: false,
 	scriptWords: null,
 	scriptText: null,
+	scriptEntry: null,
 });
 
 /**
@@ -8317,6 +8323,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	watched: run.watched,
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
+	scriptEntry: run.scriptEntry,
 	stdin,
 	pending,
 });
@@ -8373,6 +8380,7 @@ const resetsEnv = (w, flags) =>
  * @property {string | null} script
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
+ * @property {ScriptEntry | null} scriptEntry
  * @property {string | null} stdin
  */
 
@@ -8537,6 +8545,10 @@ function stepAfterFlags(st, wrapper, spans) {
 function runScript(st, { script, from }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
+	st.scriptEntry ??= {
+		wrapperWords: [...st.wrapperWords],
+		chdirs: [...st.chdirs],
+	};
 	noteWrapper(st, []);
 	/** @type {PendingRun[]} */
 	const runs = parseScript(script, spans, st.stdin).map((cmd) => ({
@@ -8551,6 +8563,7 @@ function runScript(st, { script, from }, spans) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	}));
@@ -8683,7 +8696,33 @@ function scriptInVariable(run, cmd, spans) {
 	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
 }
 
-/** @typedef {{ text: string | null, callerScope: ScopeVars | undefined }} RunScript */
+/**
+ * @typedef {object} RunScript
+ * @property {string | null} text
+ * @property {ScopeVars | undefined} callerScope
+ * @property {string[]} wrapperWords
+ * @property {string} cwd
+ */
+
+/**
+ * #6840
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function firstRunScript(run, cmd) {
+	const { scriptText, scriptEntry } = run;
+	if (scriptText === null || scriptEntry === null) return [];
+	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	return [
+		{
+			text: scriptText,
+			callerScope: undefined,
+			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			cwd: run.entryDirs()?.[0] ?? cmd.cwd,
+		},
+	];
+}
 
 /**
  * #6828
@@ -8694,13 +8733,17 @@ function scriptInVariable(run, cmd, spans) {
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
+	const context = {
+		wrapperWords: [...cmd.leading, ...run.wrapperWords],
+		cwd: run.dirs()[0] ?? cmd.cwd,
+	};
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope() }]),
+			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
 		...(script === NOT_IN_VARIABLE
-			? []
-			: [{ text: script, callerScope: undefined }]),
+			? firstRunScript(run, cmd)
+			: [{ text: script, callerScope: undefined, ...context }]),
 	];
 }
 
