@@ -24,6 +24,11 @@ function main() {
 		reportCores(flagValue(flags, "--bytes"));
 		return;
 	}
+	if (flagValue(flags, "--bytes") !== undefined) {
+		writeFd(2, "--bytes sizes the --cores payload; pass --cores with it\n");
+		process.exitCode = 2;
+		return;
+	}
 	const sizes =
 		flagValue(flags, "--sizes")?.split(",").map(parseByteCount) ?? STAGE_SIZES;
 	if (!sizes.every((n) => n !== undefined)) {
