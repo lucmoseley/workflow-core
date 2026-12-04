@@ -177,9 +177,11 @@ const BINDING = /^(?:type\s+)?([\w$]+)(?:\s*(?:\bas\b|:)\s*([\w$]+))?$/;
 
 const EXPORT_LIST = /\b(?:export\s*|module\.exports\s*=\s*)\{([^}]*)\}/g;
 
-const PARAM_LIST = /\(([^()]*)\)\s*(?:=>|\{)/g;
+const DESTRUCTURE = /\b(?:const|let|var)\s*[{[]/g;
 
-const NOT_PARAMS = new Set(["if", "while", "switch", "with", "return"]);
+const BODY_AFTER_TYPE = /[=]>|[{;]/;
+
+const NOT_PARAMS = new Set(["if", "for", "while", "switch", "with", "return"]);
 
 /** @param {string} list @returns {{ name: string, local: string }[]} */
 const bindingsOf = (list) =>
@@ -191,15 +193,17 @@ const bindingsOf = (list) =>
 	});
 
 /** @param {string} text @param {string} name @returns {boolean} */
-function exportsOwn(text, name) {
+function hasOwnExport(text, name) {
 	const n = escapeRe(name);
 	if (new RegExp(`^[ \\t]*export[ \\t]+const[ \\t]+${n}\\b`, "m").test(text))
 		return true;
 	if (new RegExp(`\\bexports\\.${n}\\s*=\\s*${n}\\b`).test(text)) return true;
-	return [...text.matchAll(EXPORT_LIST)].some((m) =>
-		bindingsOf(requiredGroup(m, 1, EXPORT_LIST)).some(
-			(b) => b.name === name && b.local === name,
-		),
+	return [...text.matchAll(EXPORT_LIST)].some(
+		(m) =>
+			!/^\s*from\b/.test(text.slice((m.index ?? 0) + m[0].length)) &&
+			bindingsOf(requiredGroup(m, 1, EXPORT_LIST)).some(
+				(b) => b.name === name && b.local === name,
+			),
 	);
 }
 
@@ -214,7 +218,7 @@ function exportedLiteral(text, name) {
 		"m",
 	);
 	const m = decl.exec(text);
-	return m && exportsOwn(text, name) ? requiredGroup(m, 2, decl) : null;
+	return m && hasOwnExport(text, name) ? requiredGroup(m, 2, decl) : null;
 }
 
 /** @param {string} code @param {number} at @returns {string} */
@@ -226,20 +230,48 @@ function wordBefore(code, at) {
 	return code.slice(start, end);
 }
 
+/** @param {string} code @param {number} at @returns {boolean} */
+function opensBody(code, at) {
+	let i = at;
+	while (/\s/.test(code.charAt(i))) i++;
+	if (code.charAt(i) === ":") {
+		const stop = code.slice(i).search(BODY_AFTER_TYPE);
+		if (stop === -1) return false;
+		i += stop;
+	}
+	return code.startsWith("=>", i) || code.charAt(i) === "{";
+}
+
+/** @param {string} code @param {RegExp} own @returns {boolean} */
+function bindsInParams(code, own) {
+	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
+		if (NOT_PARAMS.has(wordBefore(code, i))) continue;
+		const close = closeOf(code, i);
+		if (close === -1 || !opensBody(code, close)) continue;
+		if (own.test(code.slice(i + 1, close - 1))) return true;
+	}
+	return false;
+}
+
+/** @param {string} code @param {RegExp} own @returns {boolean} */
+const bindsInDestructure = (code, own) =>
+	[...code.matchAll(DESTRUCTURE)].some((m) => {
+		const open = (m.index ?? 0) + m[0].length - 1;
+		const close = closeOf(code, open);
+		return close !== -1 && own.test(code.slice(open + 1, close - 1));
+	});
+
 /** @param {string} code @param {string} name @returns {boolean} */
 function isRebound(code, name) {
 	const n = escapeRe(name);
 	const own = new RegExp(`(?:^|[^\\w$.])${n}(?![\\w$])`);
-	if (
-		new RegExp(
-			`\\b(?:const|let|var)\\s+${n}(?![\\w$])|\\b(?:const|let|var)\\s*[{[][^=]*?[^\\w$.]${n}(?![\\w$])|(?:^|[^\\w$.])${n}\\s*=>`,
-		).test(code)
-	)
-		return true;
-	return [...code.matchAll(PARAM_LIST)].some(
-		(m) =>
-			!NOT_PARAMS.has(wordBefore(code, m.index ?? 0)) &&
-			own.test(requiredGroup(m, 1, PARAM_LIST)),
+	const bound = new RegExp(
+		`\\b(?:const|let|var)\\s+${n}(?![\\w$])|(?:^|[^\\w$.])${n}\\s*(?:=>|:|=(?![=>]))`,
+	);
+	return (
+		bound.test(code) ||
+		bindsInDestructure(code, own) ||
+		bindsInParams(code, own)
 	);
 }
 
@@ -255,7 +287,6 @@ const namedLoads = (code) =>
 	);
 
 /**
- * #6443
  * @param {string} source
  * @param {string} self
  * @param {TrackedPaths} tracked
@@ -1185,7 +1216,7 @@ const SHAPE = {
  * @param {{ seen?: (p: string) => boolean, consts?: Map<string, string> }} [known]
  * @returns {SiteScan}
  */
-const siteScan = (
+const buildSiteScan = (
 	file,
 	source,
 	tracked,
@@ -2069,7 +2100,7 @@ function listingCallShape(test, m) {
 function unseenSitesFor(source, tracked, self, { seen, consts }) {
 	if (!READ_OR_LIST.test(source)) return [];
 	if (!ANCHOR.test(source) && !DIRNAME.test(source)) return [];
-	const scan = siteScan(self, source, tracked, { seen, consts });
+	const scan = buildSiteScan(self, source, tracked, { seen, consts });
 	const found = [
 		...[...source.matchAll(READ_CALL)].map((m) => readCallShape(scan, m)),
 		...[...source.matchAll(GIT_LISTING)].map((m) => listingCallShape(scan, m)),
@@ -2182,8 +2213,7 @@ function programsCalled(scan, open) {
 function programLibReads(file, source, tracked, read) {
 	if (!source.includes(PROGRAM_LIBS)) return { reads: [], warnings: [] };
 	const code = blankComments(source);
-	/** @type {SiteScan} */
-	const scan = siteScan(file, code, tracked);
+	const scan = buildSiteScan(file, code, tracked);
 	const dir = {
 		read: (/** @type {string} */ rel) => read(`${PROGRAM_DIR}/${rel}`),
 		exists: (/** @type {string} */ rel) => tracked.has(`${PROGRAM_DIR}/${rel}`),
@@ -2288,7 +2318,7 @@ function fileReadsOf(file, source, tracked, read) {
  * @returns {string[]}
  */
 function nodeReadsOf(file, source, tracked, consts) {
-	const scan = siteScan(file, source, tracked, { consts });
+	const scan = buildSiteScan(file, source, tracked, { consts });
 	const out = new Set();
 	for (const m of source.matchAll(READ_CALL)) {
 		if (requiredGroup(m, 1, READ_CALL).startsWith("readdir")) continue;

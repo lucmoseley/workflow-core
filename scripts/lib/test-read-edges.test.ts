@@ -1702,6 +1702,14 @@ describe("a read through an imported path constant (#6443)", () => {
 			expect(sites).toEqual([]);
 		});
 
+	it("keeps the edge when the test only loops over the imported name", () => {
+		const test = `import { ANCHORS } from "./consts.js";\n${root}for (let i = 0; i < ANCHORS.length; i++) {}\nfs.readFileSync(path.join(root, ANCHORS));\n`;
+		expect(scanOf(test, `export const ANCHORS = "${DOC}";\n`)).toEqual({
+			reads: [DOC],
+			sites: [],
+		});
+	});
+
 	it("reads an exported declaration in an ES module", () => {
 		const test = `import { ANCHORS } from "./consts.js";\n${root}fs.readFileSync(path.join(root, ANCHORS));\n`;
 		expect(scanOf(test, `export const ANCHORS = "${DOC}";\n`)).toEqual({
@@ -1735,6 +1743,31 @@ describe("a read through an imported path constant (#6443)", () => {
 			"a parameter that shadows the import",
 			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
 			"const f = (ANCHORS: string) => fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a parameter with a return type that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"function f(ANCHORS: string): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); }",
+		],
+		[
+			"a parameter list holding nested parentheses that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = (cb: () => void, ANCHORS) => fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a destructure with a default that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const { a = 1, ANCHORS } = pick(); fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a second declarator that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const a = 1, ANCHORS = pick(); fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a module that re-exports the name from elsewhere",
+			`const ANCHORS = "${DOC}";\nexport { ANCHORS } from "./other.js";\n`,
+			"fs.readFileSync(path.join(root, ANCHORS));",
 		],
 		[
 			"a loop binding that shadows the import",
