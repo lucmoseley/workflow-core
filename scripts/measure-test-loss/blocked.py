@@ -29,6 +29,8 @@ WAIT = re.compile(
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
 COMMIT_CLASS = "commit"
+SCRATCH_REPO = re.compile(rf"^git\s+init{END_WORD}")
+NO_GATE = re.compile(r"\s(?:--no-verify|-n)(?!\S)|core\.hooksPath=")
 
 
 def past_heredocs(cmd, i, words):
@@ -43,10 +45,21 @@ def past_heredocs(cmd, i, words):
 
 
 def segments(cmd):
-    out, cur, quote, words, i = [], [], None, [], 0
+    out, cur, quote, words, i, opened_with, arith = [], [], None, [], 0, 0, 0
     while i < len(cmd):
         ch = cmd[i]
-        if quote == '"' and ch == "<" and (m := HEREDOC.match(cmd, i)):
+        if quote != "'" and cmd.startswith("$((", i):
+            arith += 1
+            cur.append("$((")
+            i += 2
+        elif quote != "'" and arith and cmd.startswith("))", i):
+            arith -= 1
+            cur.append("))")
+            i += 1
+        elif quote != "'" and cmd.startswith("<<<", i):
+            cur.append("<<<")
+            i += 2
+        elif quote != "'" and not arith and ch == "<" and (m := HEREDOC.match(cmd, i)):
             words.append(m.group(2))
             cur.append(m.group(0))
             i = m.end() - 1
@@ -61,8 +74,10 @@ def segments(cmd):
                 i += 1
             elif ch == quote:
                 quote = None
+                del words[opened_with:]
         elif ch in "'\"":
             quote = ch
+            opened_with = len(words)
             cur.append(ch)
         elif ch == "\\":
             cur.append(cmd[i : i + 2])
@@ -70,13 +85,6 @@ def segments(cmd):
         elif ch == "#" and (not cur or cur[-1].isspace()):
             nl = cmd.find("\n", i)
             i = (len(cmd) if nl == -1 else nl) - 1
-        elif cmd.startswith("<<<", i):
-            cur.append("<<<")
-            i += 2
-        elif ch == "<" and (m := HEREDOC.match(cmd, i)):
-            words.append(m.group(2))
-            cur.append(m.group(0))
-            i = m.end() - 1
         elif ch == "\n" or ch in ";|" or cmd.startswith("&&", i):
             out.append("".join(cur))
             cur = []
@@ -90,13 +98,6 @@ def segments(cmd):
         i += 1
     out.append("".join(cur))
     return [PREFIX.sub("", seg.strip()) for seg in out if seg.strip()]
-
-
-def test_segment(cmd):
-    for s in segments(cmd):
-        if HEAD.match(s):
-            return s
-    return None
 
 
 def is_wait(cmd):
@@ -118,15 +119,16 @@ def kind_of(s):
 
 
 def test_kind(cmd):
-    s = test_segment(cmd)
-    if not s:
-        return None
     segs = segments(cmd)
-    if any(COMMIT.match(seg) for seg in segs):
+    tests = [seg for seg in segs if HEAD.match(seg)]
+    if not tests:
+        return None
+    gated = not any(SCRATCH_REPO.match(seg) for seg in segs)
+    if gated and any(COMMIT.match(seg) and not NO_GATE.search(seg) for seg in segs):
         return COMMIT_CLASS
     if any(TYPECHECK.match(seg) for seg in segs):
         return "tsc"
-    return kind_of(s)
+    return kind_of(tests[0])
 
 
 def refused(result):
