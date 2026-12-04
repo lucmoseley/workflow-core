@@ -1763,7 +1763,7 @@ function quoteOpenerRun(lx) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isShellScriptOpen(lx, spans) {
 	const run = quoteOpenerRun(lx);
-	return run !== null && isShellScriptNext(run, spans);
+	return run !== null && scriptStart(run, spans) !== null;
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
@@ -1808,11 +1808,12 @@ function buildFallbackSplitter(lx, spans) {
 		const tracker = new Lexer(trackerSpans);
 		const opened = tracker.lexOpenAt(line);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
-		if (run !== null && isShellScriptNext(run, trackerSpans)) {
+		const start = run === null ? null : scriptStart(run, trackerSpans);
+		if (start !== null) {
 			script = {
 				head: line.slice(0, opened),
 				double: line.charAt(opened) === '"',
-				start: wrapperCdText(run, trackerSpans),
+				start,
 				tracker,
 				body: [scriptDecoder(tracker)(line.slice(opened + 1))],
 				slots: [...slots],
@@ -1898,6 +1899,17 @@ function buildFallbackSplitter(lx, spans) {
 		drain,
 		isSplitOpen: () => script !== null || quotes.frames !== "",
 	};
+}
+
+/** @param {string[]} run @param {string[]} spans @returns {string | null} */
+function scriptStart(run, spans) {
+	if (isShellScriptNext(run, spans)) return wrapperCdText(run, spans);
+	const [head, ...rest] = buildStrippedRun(run, spans).ws;
+	return head !== undefined &&
+		!literal(head, spans).known &&
+		rest.some((_, i) => isShellScriptNext(rest.slice(i), spans))
+		? `cd ${UNRESOLVED_WORD};`
+		: null;
 }
 
 /**
