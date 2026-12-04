@@ -17,6 +17,7 @@ import {
 	writeTypecheck,
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
+import { readJsonl } from "./lib/jsonl.js";
 import { chargeMb } from "./lib/launch-charge.js";
 import { hookEnv, runAfterCommit } from "./lib/post-commit-testkit.ts";
 import {
@@ -24,6 +25,7 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
+import { queueExitLogPath } from "./lib/queue-exit-log.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
@@ -170,6 +172,32 @@ describe("the after-commit type-check (#6226)", () => {
 
 			expect(fs.existsSync(ran)).toBe(false);
 			expect(repo.readRun()?.commit).toBe(r.sha);
+		},
+		ONE_RUN_MS,
+	);
+
+	it(
+		"marks its queued type-check's exit row background (#6384)",
+		async () => {
+			const queue = path.join(ROOT, "scripts", "queue-run.js");
+			const holder = tmp("after-commit-background-");
+			const ps = writePsStub(holder, [], { name: "ps-none" });
+			const meminfo = path.join(holder, "meminfo");
+			fs.writeFileSync(meminfo, `MemAvailable:    ${AMPLE_MB * 1024} kB\n`);
+			const repo = buildHookedRepo({
+				typecheck: `node ${queue} --tsc -- true`,
+				extraEnv: { WFC_PS: ps, WFC_MEMINFO: meminfo, TMPDIR: holder },
+			});
+			repo.open();
+
+			const r = await repo.commitAndStart({ ext: "js" });
+			await repo.finished(r.sha);
+
+			const log = queueExitLogPath(repo.root);
+			if (log === null) throw new Error("no canonical checkout for the log");
+			expect(readJsonl(log)?.rows).toEqual([
+				expect.objectContaining({ kind: "tsc", background: true }),
+			]);
 		},
 		ONE_RUN_MS,
 	);
