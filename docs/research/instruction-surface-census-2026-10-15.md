@@ -27,21 +27,12 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 Each is filed for fixing at #1717.
 
-**Never fires, or fires late:**
+**Fires late**, by their anchors rows and code at `e234279a9`:
 
-- `guard-registry-atomicity.sh` never fires on the route CLAUDE.md mandates. Its wiring is `if: Bash(git *)`, and `node scripts/commit-paths.js … -- <paths>` has no segment starting with `git`.
-- `guard-agent-poll.sh`'s deny still lands on the 3rd look (the 2nd for a no-op), as in August.
-- `guard-scratch-overwrite.sh` only warns, so the `Write` it rides on overwrites the neighbour's bytes before the session reads the warning.
-- `guard-lost-deny.js` reports at the next Stop, after the escaped call already ran; by construction, the earliest point it can.
+- `scripts/lib/agent-poll.js`'s deny still lands on the 3rd look (the 2nd for a no-op), as in August.
+- `scripts/guard-lost-deny.js` reports at the next Stop, after the escaped call already ran; by construction, the earliest point it can.
 
-**Wrong trigger:**
-
-- `guard-wait-loop.sh`'s no-ceiling warn fires on loop text inside quoted arguments.
-- `guard-branch-publish.sh` does not unwrap `env`, `timeout` or `command` before `git push`, though its header says it does.
-- `guard-recursive-dot-read.sh` warns about a permission prompt auto mode never shows, and misses a search with no path (`rg PAT`).
-- `guard-tracker-rules.sh` injects the job-dir rule on every `gh` call when the working directory sits under a job tree: `gjd_is_job_dir` in `scripts/lib/guard-job-dir.sh` resolves every relative word of the command against the current directory.
-
-**Near a cap:** `guard-review-rules.sh` printed 3,951 B against its 4,000 B ceiling in the sandbox; the margin depends on the checkout's absolute path.
+**Near a cap:** `scripts/lib/review-rules.js` printed 3,887 B of context against its 4,000 B `RULE_CAP` at `e234279a9`, in this repo's linked worktree. The absolute path no longer reaches the text, but the review agent type's name and the glossary line still move the margin. Past the cap the last rules are left unprinted until a later load of the skill.
 
 **Pool rules still unprinted that a guard sits next to:** a plain-prose choice owes the priced form (`guard-jev-advisory.js` tells the founder, never the session); a value called house is unsourced until traced (`rule:house-decision` lacks the tracing half).
 
