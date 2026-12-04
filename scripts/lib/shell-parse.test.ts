@@ -156,6 +156,11 @@ describe("unmask", () => {
 			unmask(`${QUOTED}0\x01 ${QUOTED}1\x01`, ["<(git push)", ">(tee x)"]),
 		).toBe("<(…) >(…)");
 	});
+	it("shows a held extglob group as its sigil and a parenthesis (#6596)", () => {
+		expect(unmask(`${QUOTED}0\x01 ${QUOTED}1\x01`, ["@(5)", "!(a|b)"])).toBe(
+			"@(…) !(…)",
+		);
+	});
 });
 
 describe("normAbs (mantahostels#3315)", () => {
@@ -617,7 +622,7 @@ describe("walkCommands", () => {
 		["a=() case b in; git push", ["git push"]],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
-			["y", "echo @", "git push", "y"],
+			["y", "echo @() case a in", "git push", "y"],
 		],
 		[
 			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
@@ -982,7 +987,10 @@ describe("walkCommands", () => {
 
 	it("reads a `((` hard against a word that only ends in a reserved word as nested parentheses (#6421)", () => {
 		expect(words("xwhile((1))")).toEqual([["xwhile"], ["1"]]);
-		expect(words("a!((1))")).toEqual([["a!"], ["1"]]);
+	});
+
+	it("reads a `((` hard against a word ending in `!` as one extglob word, where `!((1))` at a word's start stays arithmetic (#6596)", () => {
+		expect(walkWritten("a!((1))")).toEqual(["a!((1))"]);
 	});
 
 	it.each([
@@ -4917,6 +4925,95 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	it.each([
+		["flock -w @(5) /l git push origin :main"],
+		["flock -w +(5|6) /l git push origin :main"],
+		["flock -w @($(true)) /l git push origin :main"],
+		["flock -w !(5) /l git push origin :main"],
+		["flock -w @() /l git push origin :main"],
+		["flock -w @( ) /l git push origin :main"],
+		["flock -w @(5\n) /l git push origin :main"],
+		["flock -w @(5|\n6) /l git push origin :main"],
+		["flock -w a{@() /l git push origin :main"],
+		["flock -w a}@() /l git push origin :main"],
+		["flock -w `true`@() /l git push origin :main"],
+	])(
+		"walks the command a runner runs past an extglob group in its option, as extglob reads the line: %s (#6596)",
+		(command) => {
+			expect(runsOf(command).at(-1)).toEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
+		["echo @(<(git push))"],
+		["cat @(a|>(git push))"],
+		["f*( ) { git push; }; f*"],
+		["if :; then f@() { git push; }; fi"],
+		["echo `!(git push)`"],
+		["echo `if !(git push); then :; fi`"],
+		["echo `{ f@() { git push; }; f@; }`"],
+		["function f { !(git push); }; f"],
+		["function f { f@() { git push; }; f@; }; f"],
+		["coproc NAME { !(git push); }"],
+		["time -p !(git push)"],
+		["time -p f@() { git push; }; f@"],
+		["time  -p !(git push)"],
+		["time\t-p\t-- !(git push)"],
+		["time  -p f@() { git push; }; f@"],
+		["if !(git push); then :; fi"],
+	])(
+		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual(["git", "push"]);
+		},
+	);
+
+	it.each([
+		["flock -w $(echo 5) @() -c 'git push origin :main'"],
+		["flock -w `echo 5` @() -c 'git push origin :main'"],
+		[`flock -w \${t} @() -c 'git push origin :main'`],
+		["flock -w $(echo 5) !(5) -c 'git push origin :main'"],
+		["flock -w x} @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a group after a closed expansion: %s (#6596)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
+		["echo {then @() x", [["echo", "{then", "@()", "x"]]],
+		[
+			"echo a; dothen @() x",
+			[
+				["echo", "a"],
+				["dothen", "@()", "x"],
+			],
+		],
+	])(
+		"reads a group off a command start as one word, where `if !(git push)` and `then f@()` split: %s (#6596)",
+		(command, runs) => {
+			expect(runsOf(command)).toEqual(runs);
+		},
+	);
+
+	it("walks a substitution inside an extglob group (#6596)", () => {
+		expect(runsOf("echo @($(git push)) a")).toEqual([
+			["git", "push"],
+			["echo", "@($(git push))", "a"],
+		]);
+	});
+
+	it.each([
 		"a=(git commit -m x'",
 		"a=($(echo) git commit -mx'",
 		"a=(`echo` git commit -mx'",
@@ -7937,18 +8034,18 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	);
 
 	it.each([["@"], ["?"]])(
-		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
+		"rebuilds an opener whose word holds an extglob group: flock -w %s(5) (#6596)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
 			const segments = parseCommand(command).segments.filter(
 				(seg) => seg !== "",
 			);
-			expect(segments.slice(segments.lastIndexOf(`flock -w ${glob}`))).toEqual([
-				`flock -w ${glob}`,
+			expect(segments).toEqual([
+				`flock -w ${quotedWord(2)} "/l`,
 				`${SCOPE_MARK}(`,
-				"5",
+				"b",
 				`${SCOPE_MARK})`,
-				` ${quotedWord(1)} git push`,
+				`flock -w ${quotedWord(3)} ${quotedWord(4)} git push`,
 				' echo "',
 				`${SCOPE_MARK}(`,
 				"git s",

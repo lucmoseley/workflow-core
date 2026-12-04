@@ -7,6 +7,8 @@ const {
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
+	isExtglobGroup,
+	EXTGLOB_SIGILS,
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
@@ -812,7 +814,7 @@ function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
 		return {
 			lifts: liftSubstitutions(own.segment, spans),
 			bodyLifts: expanding.flatMap((text) =>
-				liftInner(substitutionsFrom(text, 0, false), spans),
+				liftInner(substitutionsFrom(text, 0, { quoted: false }), spans),
 			),
 			expanding,
 			heredocs: inOrder.slice(from, next).map((body) => body.text),
@@ -1148,13 +1150,19 @@ function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
 
 /** @param {string} span @returns {Substitution[]} */
 function spanSubstitutions(span) {
+	if (isExtglobGroup(span))
+		return substitutionsFrom(span, 2, { quoted: false, processes: true });
 	const expansion = expansionOpenLength(span);
 	if (!expansion && !span.startsWith('"')) return [];
-	return substitutionsFrom(span, expansion || 1, !expansion);
+	return substitutionsFrom(span, expansion || 1, { quoted: !expansion });
 }
 
-/** @param {string} text @param {number} start @param {boolean} quoted @returns {Substitution[]} */
-function substitutionsFrom(text, start, quoted) {
+/**
+ * @param {string} text @param {number} start
+ * @param {{ quoted: boolean, processes?: boolean }} reading
+ * @returns {Substitution[]}
+ */
+function substitutionsFrom(text, start, { quoted, processes = false }) {
 	/** @type {Substitution[]} */
 	const found = [];
 	let i = start;
@@ -1166,7 +1174,10 @@ function substitutionsFrom(text, start, quoted) {
 			continue;
 		}
 		if (braces > 0 && text.charAt(i) === "}") braces--;
-		const { next, sub } = scanSubstitution(text, i, quoted && braces === 0);
+		const { next, sub } = scanSubstitution(text, i, {
+			quoted: quoted && braces === 0,
+			processes: processes && braces === 0,
+		});
 		if (sub !== null) found.push(sub);
 		i = next;
 	}
@@ -1180,10 +1191,10 @@ const backtickCommand = (body, quoted) =>
 /**
  * @param {string} span
  * @param {number} i
- * @param {boolean} quoted
+ * @param {{ quoted: boolean, processes: boolean }} at
  * @returns {{ next: number, sub: Substitution | null }}
  */
-function scanSubstitution(span, i, quoted) {
+function scanSubstitution(span, i, { quoted, processes }) {
 	const c = span.charAt(i);
 	if (c === "\\") return { next: i + 2, sub: null };
 	if (c === "`") {
@@ -1195,10 +1206,11 @@ function scanSubstitution(span, i, quoted) {
 			sub: { text, from: i + 1, to: next - 1, backtick: true },
 		};
 	}
-	if (!span.startsWith("$(", i)) return { next: i + 1, sub: null };
+	const process = processes && isProcessSubstitution(span.slice(i, i + 2));
+	if (!process && !span.startsWith("$(", i)) return { next: i + 1, sub: null };
 	const end = Lexer.substitutionEnd(span, i + 2);
 	if (end < 0) return { next: -1, sub: null };
-	if (span.charAt(i + 2) === "(") return { next: i + 3, sub: null };
+	if (!process && span.charAt(i + 2) === "(") return { next: i + 3, sub: null };
 	const text = span.slice(i + 2, end - 1);
 	return {
 		next: end,
@@ -1759,7 +1771,10 @@ const guardedRuns = (masked, spans) =>
 
 /** @param {string} line @param {string[]} spans */
 const bodyRuns = (line, spans) =>
-	guardedOf(liftInner(substitutionsFrom(line, 0, false), spans), spans);
+	guardedOf(
+		liftInner(substitutionsFrom(line, 0, { quoted: false }), spans),
+		spans,
+	);
 
 /** @param {string} line @param {string[]} spans */
 const isBodyAbsorbed = (line, spans) =>
@@ -2446,6 +2461,7 @@ function spanShown(span) {
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
+	if (isExtglobGroup(span)) return `${span.slice(0, 2)}…)`;
 	return QUOTE_SHOWN;
 }
 
@@ -4820,7 +4836,7 @@ const caseWordMemo = new WeakMap();
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
 
-const EXTGLOB_SIGIL_CLASS = "[@!?*+]";
+const EXTGLOB_SIGIL_CLASS = `[${EXTGLOB_SIGILS}]`;
 
 const GROUP_WORD_SIGIL = new RegExp(`[$<>=]|${EXTGLOB_SIGIL_CLASS}`);
 
