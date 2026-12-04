@@ -125,13 +125,15 @@ const backtickEscapes = (quoted) =>
 
 /** @typedef {{ text: string, escaped: boolean }} EscapeRun */
 
+const BACKSLASH_PAIR = /\\([\s\S])/g;
+
 /** @param {string} text @param {string} escapable @returns {EscapeRun[]} */
 function escapeRuns(text, escapable) {
 	/** @type {EscapeRun[]} */
 	const runs = [];
 	let from = 0;
-	for (const m of text.matchAll(/\\([\s\S])/g)) {
-		const c = m[1] ?? "";
+	for (const m of text.matchAll(BACKSLASH_PAIR)) {
+		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
 		if (!escapable.includes(c)) continue;
 		runs.push(
 			{ text: text.slice(from, m.index), escaped: false },
