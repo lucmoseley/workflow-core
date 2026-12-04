@@ -16,7 +16,6 @@ import {
 	commitPathsParse,
 	findStarts,
 	gitValueFlags,
-	isGhCommand,
 	literal,
 	programSource,
 	scanFlags,
@@ -48,19 +47,18 @@ const one = <T>(command: string, fn: (cmd: Command, spans: string[]) => T) => {
 const bracket = (words: string[], spans: string[]) =>
 	words.map((w) => `[${literal(w, spans).text}]`).join("");
 
-describe("commandName and isGhCommand (#2885)", () => {
+describe("commandName (#2885)", () => {
 	it.each([
-		["gh", "gh", true],
-		["/usr/bin/gh", "gh", true],
-		["gh/", "gh", true],
-		["/usr/bin/gh//", "gh", true],
-		["ghx", "ghx", false],
-		["/gh/x", "x", false],
-		["/", "/", false],
-		["", "", false],
-	])("%j reads as %j, gh: %j", (word, name, gh) => {
+		["gh", "gh"],
+		["/usr/bin/gh", "gh"],
+		["gh/", "gh"],
+		["/usr/bin/gh//", "gh"],
+		["ghx", "ghx"],
+		["/gh/x", "x"],
+		["/", "/"],
+		["", ""],
+	])("%j reads as %j", (word, name) => {
 		expect(commandName(word)).toBe(name);
-		expect(isGhCommand(word)).toBe(gh);
 	});
 });
 
