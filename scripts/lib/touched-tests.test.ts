@@ -18,7 +18,6 @@ import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { runInTree } from "./isolated-worktree.js";
 import { objectOrThrow, stringMembers } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
-import { readUncovered } from "./push-coverage.js";
 import type { TouchedBase } from "./test-pass-marker.js";
 import { selectTouched } from "./touched-tests.js";
 
@@ -787,7 +786,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 			`NO TOUCHED TESTS — no test file is edited, imports or reads a file this merge's own content over HEAD ${head.slice(0, 12)} and the merged-in ${main.slice(0, 12)} changed, so nothing ran.`,
 		);
 		expect(banner).toContain(
-			"Tests reading one side's change through the other's are left to the bare touched-test run before landing, the push-coverage warning and the lander's full suite (#2930, #5334).",
+			"Tests reading one side's change through the other's are left to the lander's full suite (#2930, #5334).",
 		);
 	});
 
@@ -813,7 +812,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 		]);
 	});
 
-	it("takes the same merge content on pytest's route, naming only the nets that reach pytest", () => {
+	it("takes the same merge content on pytest's route, naming the lander's full suite as the net", () => {
 		const { changed, banner } = selectTouched(copy("pytest").dir, {
 			from: "head",
 			env: {},
@@ -824,7 +823,7 @@ describe("a merge's own content under `head` (#5334)", () => {
 		expect(changed).toEqual(["scripts/m/scan.py"]);
 		expect(banner).toContain("this merge's own content over HEAD");
 		expect(banner).toContain(
-			"Tests reading one side's change through the other's are left to the bare `npm run test:py` before landing and the lander's full suite (#2930, #5334).",
+			"Tests reading one side's change through the other's are left to the lander's full suite (#2930, #5334).",
 		);
 	});
 
@@ -1171,20 +1170,5 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 			expect(r.files).toEqual(span(120));
 			expect(r.leftOut).toEqual(span(10, 120));
 		});
-	});
-
-	it("never lists a bounded-out file as uncovered on push", () => {
-		const coverage = readUncovered(tree, {
-			select: () => pick(["hub.md"], { "hub.md": span(130) }),
-			look: (files: string[]) => ({
-				cached: [],
-				run: files,
-				refused: [],
-				notice: null,
-			}),
-		});
-		if ("why" in coverage) throw new Error(coverage.why);
-		expect(coverage).toMatchObject({ touched: 120 });
-		expect(coverage.files).not.toContain(plainTest(125));
 	});
 });

@@ -8,7 +8,6 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { OWN_LOOKUP } from "./lib/husky-shim.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "..");
 const HUSKY = path.join(ROOT, "node_modules", "husky", "bin.js");
@@ -174,37 +173,58 @@ describe("install-hooks.js", () => {
 		);
 	});
 
-	it("defines the registry anchors' merge driver absolute into the canonical checkout from a worktree too (#4171)", () => {
-		expect(install(wt).status).toBe(0);
-		expect(git(wt, "config", "merge.registry-anchors.driver")).toBe(
-			`node ${shellQuote(path.join(fs.realpathSync(shared), "scripts", "merge-registry-anchors.js"))} %O %A %B`,
+	const anchors = () => path.join(wt, ".claude", "guard-registry-anchors.json");
+	const commitAnchors = (rows: Record<string, string>, msg: string) => {
+		fs.mkdirSync(path.dirname(anchors()), { recursive: true });
+		fs.writeFileSync(anchors(), `${JSON.stringify(rows, null, "\t")}\n`);
+		git(wt, "add", "-A");
+		git(wt, "-c", "core.hooksPath=/dev/null", "commit", "-qm", msg);
+		return git(wt, "rev-parse", "HEAD");
+	};
+	const mergeFromSubdir = (rev: string) =>
+		spawnSync(
+			"git",
+			["-c", "core.hooksPath=/dev/null", "merge", "--no-edit", rev],
+			{ cwd: path.join(wt, "scripts"), encoding: "utf8" },
 		);
-		expect(git(wt, "config", "merge.registry-anchors.name")).not.toBe("");
-	});
 
 	it("merges a registry row both sides moved with no conflict, keeping the current side's digest (#4171)", () => {
-		const anchors = path.join(wt, ".claude", "guard-registry-anchors.json");
-		const save = (rows: Record<string, string>, msg: string) => {
-			fs.mkdirSync(path.dirname(anchors), { recursive: true });
-			fs.writeFileSync(anchors, `${JSON.stringify(rows, null, "\t")}\n`);
-			git(wt, "add", "-A");
-			git(wt, "-c", "core.hooksPath=/dev/null", "commit", "-qm", msg);
-			return git(wt, "rev-parse", "HEAD");
-		};
-		const base = save({ "a.js": "a0", "b.js": "b0" }, "base");
-		const side = save({ "a.js": "a1", "b.js": "b0", "c.js": "c1" }, "side");
-		git(wt, "checkout", "-q", "--detach", base);
-		save({ "a.js": "a2", "b.js": "b2" }, "ours");
-
-		const r = spawnSync(
-			"git",
-			["-c", "core.hooksPath=/dev/null", "merge", "--no-edit", side],
-			{ cwd: wt, encoding: "utf8" },
+		const base = commitAnchors({ "a.js": "a0", "b.js": "b0" }, "base");
+		const side = commitAnchors(
+			{ "a.js": "a1", "b.js": "b0", "c.js": "c1" },
+			"side",
 		);
+		git(wt, "checkout", "-q", "--detach", base);
+		commitAnchors({ "a.js": "a2", "b.js": "b2" }, "ours");
+
+		const r = mergeFromSubdir(side);
 		expect(r.status, r.stdout + r.stderr).toBe(0);
-		expect(fs.readFileSync(anchors, "utf8")).toBe(
+		expect(fs.readFileSync(anchors(), "utf8")).toBe(
 			`${JSON.stringify({ "a.js": "a2", "b.js": "b2", "c.js": "c1" }, null, "\t")}\n`,
 		);
+	});
+
+	it("runs the merging branch's own driver, not the canonical checkout's (#6743)", () => {
+		const base = commitAnchors({ "a.js": "a0" }, "base");
+		const side = commitAnchors({ "a.js": "a1" }, "side");
+		git(wt, "checkout", "-q", "--detach", base);
+		fs.writeFileSync(
+			path.join(wt, "scripts", "merge-registry-anchors.js"),
+			'require("node:fs").writeFileSync(process.argv[3], "{\\"branch\\": \\"driver\\"}\\n");\n',
+		);
+		commitAnchors({ "a.js": "a2" }, "ours, with its own driver");
+		fs.writeFileSync(
+			path.join(shared, "scripts", "merge-registry-anchors.js"),
+			'process.stderr.write("canonical driver\\n");\nprocess.exit(1);\n',
+		);
+
+		const r = mergeFromSubdir(side);
+		expect(r.stderr).not.toContain("canonical driver");
+		expect(r.status, r.stdout + r.stderr).toBe(0);
+		expect(JSON.parse(fs.readFileSync(anchors(), "utf8"))).toEqual({
+			branch: "driver",
+		});
+		expect(git(wt, "config", "merge.registry-anchors.name")).not.toBe("");
 	});
 
 	it("leaves an already-patched shim byte-identical on a rerun", () => {

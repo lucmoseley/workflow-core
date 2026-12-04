@@ -157,11 +157,27 @@ describe("what the refusal says to do once the run moves", () => {
 		expect(reason({})).toContain("end the turn with NO tool call");
 	});
 
-	it("tells a background job to hold the turn on the in-flight wait", () => {
+	it("tells a background job to hold the turn on the in-flight wait only for a verdict that chooses its next edit", () => {
 		expect(reason({ env: { CLAUDE_JOB_DIR: dir } })).toContain(
-			"hold the turn on `node scripts/in-flight-runs.js wait`",
+			"hold the turn on `node scripts/in-flight-runs.js wait` in the foreground with `timeout: 600000`, and only for a run whose verdict chooses your next edit.",
 		);
 	});
+
+	it.each([
+		["an interactive session", false],
+		["a background job", true],
+	])(
+		"tells %s to keep working, never poll, and run no verify run",
+		(_who, job) => {
+			const said = reason(job ? { env: { CLAUDE_JOB_DIR: dir } } : {});
+			expect(said).toContain(
+				"Then keep working on independent work, never polling;",
+			);
+			expect(said).toContain(
+				"A run meant only to verify finished work is not run: push, and the lander's full run is the gate (`rule:push-cadence`).",
+			);
+		},
+	);
 
 	it("tells a subagent to wait inside its turn", () => {
 		expect(reason({ agent: "a1" })).toContain("You are a subagent");
