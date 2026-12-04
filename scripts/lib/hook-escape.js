@@ -8,6 +8,7 @@ const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
 const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
+const QUOTE_MARKS_RE = /\\\n|\$(?=['"])|['"\\]/g;
 const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
 const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
 const QUOTED_OR_ESCAPED_RE =
@@ -27,7 +28,11 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	if (!MENTION_RE.test(command) && !EVAL_RE.test(command)) return null;
+	if (
+		!MENTION_RE.test(command) &&
+		!EVAL_RE.test(command.replace(QUOTE_MARKS_RE, ""))
+	)
+		return null;
 	const refused = escapeSetter(command, [], ctx);
 	return refused === null ? null : { deny: refusalText(refused, ctx) };
 }
@@ -42,6 +47,8 @@ function decide(command, ctx) {
 function escapeSetter(command, spans, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
 	const parsed = parseCommand(command, spans);
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const isJudged = (cmd) => bare || parsed.lifted[cmd.segIdx] === true;
 	/** @type {Echoed | null} */
 	let refused = null;
 	/** @param {import("./shell-parse.js").Command} cmd @param {string | null} text */
@@ -57,7 +64,7 @@ function escapeSetter(command, spans, ctx) {
 	const isSettingRun = (cmd, run) => {
 		const read = evalText(run.words, cmd, parsed.spans);
 		return (
-			((bare || run.scriptText !== null) && isEscapeRun(run)) ||
+			((isJudged(cmd) || run.scriptText !== null) && isEscapeRun(run)) ||
 			(read !== NOT_EVAL && isEscapingEval(cmd, read))
 		);
 	};
@@ -66,7 +73,7 @@ function escapeSetter(command, spans, ctx) {
 		(cmd) => {
 			if (
 				refused === null &&
-				((bare && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
+				((isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
 					cmd.runs().some((run) => isSettingRun(cmd, run)))
 			)
 				refused = cmd;
