@@ -54,7 +54,7 @@ describe("a background job ending on `waiting:`", () => {
 			"run each wait with `run_in_background` (its exit wakes you) and\nkeep working",
 		);
 		expect(reason).toContain(
-			`a moved test run: \`node ${coreFile("scripts/in-flight-runs.js")} wait\``,
+			`a moved test run, launched for a verdict that chooses your next edit:\n  \`node ${coreFile("scripts/in-flight-runs.js")} wait\``,
 		);
 		expect(reason).toContain(
 			`${coreFile("scripts/bg-run.sh")} wait <name> 540`,

@@ -27,7 +27,7 @@ import { shellQuote } from "./lib/sh-quote.mts";
 
 const CORE = "guard-push-rules";
 
-const CADENCE = "PUSH YOUR QUEUE REF ONCE THE TESTS YOU TOUCHED PASS";
+const CADENCE = "PUSH YOUR QUEUE REF AS SOON AS THE WORK IS COMMITTED";
 
 const emission = (
 	at: { shared: string; config: string },

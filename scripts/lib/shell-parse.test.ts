@@ -8435,6 +8435,45 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 	});
 });
 
+describe("a quote the per-line fallback sees close inside a quoted backtick substitution (#6644)", () => {
+	it.each([
+		['echo "`flock "a\nb" git push`"', 'flock "$_" git push'],
+		['echo "`x="a\nb" git push`"', "git push"],
+		["echo \"`flock 'a\nb' git push`\"", 'flock "$_" git push'],
+		['x="`flock "a\nb" git push`"', 'flock "$_" git push'],
+		['echo "`flock \\"a\nb\\" git push`"', 'flock "$_" git push'],
+	])(
+		"replays the inner opener's command after the inner quote closes: %j",
+		(command, replayed) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs).toContain(replayed);
+			expect(runs).not.toContainEqual(expect.stringMatching(/^b\S/));
+		},
+	);
+
+	it("replays a backtick nested in a quoted $(…)", () => {
+		expect(
+			walkedRuns('echo "$(echo "`flock "a\nb" git push`")"; echo "\ngit s"'),
+		).toContain(`flock ${quotedWord(3)} git push`);
+	});
+
+	it.each([
+		['echo "`cd /tmp && flock "a\nb" true`"'],
+		['echo "`(cd /tmp; flock "a\nb" true`"'],
+	])(
+		"closes the substitution's scope, so a cd inside it leaves the cwd after it: %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
+});
+
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
