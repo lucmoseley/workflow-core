@@ -3047,10 +3047,10 @@ function expandHead(cw, scope) {
 	const head = cw.words[cw.wi];
 	if (!cw.ran || head === undefined || knownText(head, scope.spans) !== null)
 		return cw;
-	const fields = settleWord(head, scope)
-		?.split(WORD_BREAK)
-		.filter((f) => f !== "");
-	if (!fields || fields.length === 0) return cw;
+	const settled = settleWord(head, scope);
+	if (settled === null || settled === head) return cw;
+	const fields = settled.split(WORD_BREAK).filter((f) => f !== "");
+	if (fields.length === 0) return cw;
 	const held = fields.map((f) =>
 		knownText(f, []) === f
 			? f

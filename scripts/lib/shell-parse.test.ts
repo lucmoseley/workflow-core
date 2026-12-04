@@ -9431,6 +9431,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 		`a=(gh "pr x"); $a; "\${a[1]}"`,
 		`"\${b[@]}" pr`,
 		'x="gh pr"; "$x" create',
+		"{gh,pr} create",
 	])(
 		"leaves the head of %s as written, the array or value unknown",
 		(command) => {
