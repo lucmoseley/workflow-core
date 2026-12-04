@@ -97,6 +97,24 @@ const run = (
 		env: buildRunEnv(extra),
 	});
 
+const buildOverflowJobEnv = (jobSeat = "~/.claude") => {
+	fs.writeFileSync(
+		path.join(seat, "refill-seats"),
+		`${jobSeat}\n${jobSeat} api key=WFC_K grant=200 cycle-day=20\n`,
+	);
+	const secrets = path.join(dir, "secrets.env");
+	fs.writeFileSync(secrets, "WFC_K=sk-fake-overflow-key\n");
+	return {
+		HOME: dir,
+		WFC_SECRETS_FILE: secrets,
+		WFC_OVERFLOW_KEY_VAR: "WFC_K",
+		WFC_FAKE_AUTH_NO_LOGIN: "1",
+	};
+};
+
+const OVERFLOW_REFUSAL =
+	/is this overflow job's seat \(key=WFC_K\), and `claude auth status` there reads authMethod "none"/;
+
 const NOW = "2026-11-17T12:00:00.000Z";
 
 const CLOSED_ROW = buildToolResultRow(
@@ -605,6 +623,23 @@ describe("chrome", () => {
 		expect(records()).toEqual([`${row.sessionId}.json`]);
 	});
 
+	it("refuses on an overflow job's seat with no login, naming the seat and why the job's key cannot stand in (#6831)", () => {
+		writeTurns([[buildResultRow()]]);
+		const r = chrome(buildOverflowJobEnv());
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
+		expect(r.stderr).toContain("keeps --chrome off on an API key");
+		expect(r.stderr).not.toContain("the seat is not logged in");
+		expect(launched()).toBe(false);
+	});
+
+	it("says the seat is not logged in off an overflow job", () => {
+		const r = chrome({ WFC_FAKE_AUTH_NO_LOGIN: "1" });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("the seat is not logged in");
+		expect(launched()).toBe(false);
+	});
+
 	it("says so where the child cannot start", () => {
 		const vanishing = path.join(dir, "vanishing");
 		fs.writeFileSync(
@@ -787,6 +822,22 @@ describe("chrome-close", () => {
 			lastReason: "not-connected",
 		});
 		expect(stdinClosed()).toBe(false);
+	});
+
+	it("refuses a resume on an overflow job's seat with no login, naming the seat (#6831)", () => {
+		writeRecordFile();
+		resumeWith([CLOSED_ROW, buildResultRow()]);
+		const r = run(["chrome-close", "--session", Id], {
+			TMPDIR: dir,
+			WFC_NOW: NOW,
+			...buildOverflowJobEnv("~/.claude2"),
+		});
+		expect(line(r).outcome).toBe("failed");
+		expect(storedRecord().lastReason).toMatch(OVERFLOW_REFUSAL);
+		expect(storedRecord().lastReason).not.toContain(
+			"the seat is not logged in",
+		);
+		expect(launched()).toBe(false);
 	});
 
 	it("counts an attempt for any other failure", () => {
@@ -1152,6 +1203,14 @@ describe("the launch's auth (#2236)", () => {
 		expect(launched()).toBe(false);
 	});
 
+	it("refuses /usage on an overflow job's seat with no login, naming the seat (#6831)", () => {
+		const r = run(["usage", "--config-dir", seat], buildOverflowJobEnv());
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
+		expect(r.stderr).toContain("plan bars");
+		expect(launched()).toBe(false);
+	});
+
 	it.each(ADMITTED_AUTH)("launches on %s", (_name, env) => {
 		expect(run(["usage", "--config-dir", seat], env).status).toBe(0);
 		expect(launched()).toBe(true);
@@ -1247,6 +1306,18 @@ describe("desktop", () => {
 		);
 		expect(env.WFC_DESKTOP_SOCKET).toMatch(/\.sock$/);
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
+	});
+
+	it("bills an overflow job's key on the job's own seat, whose login is gone (#6831)", () => {
+		writeTurns([[report()]]);
+		const r = desktop(
+			["--screens", "1", "--prompt-file", brief()],
+			buildOverflowJobEnv(),
+		);
+		expect(r.status).toBe(0);
+		const { argv } = readSeen();
+		const settings = argv[argv.indexOf("--settings") + 1] ?? "";
+		expect(JSON.parse(settings).apiKeyHelper).toContain("WFC_K");
 	});
 
 	it("returns the single-line envelope with windowsLeftOpen and the typed result, its screenshot the helper's and null where the child acted on no window", () => {
