@@ -45,7 +45,7 @@ const SEGMENT_RE = /&&|\|\||[;|&\n(`]|\$\(/;
 const KEYWORD_RE = /\s*(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)/y;
 
 const ASSIGNMENT_VALUE_RE =
-	/(?:"(?:[^"\\]|\\.)*"|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|\$(?!')|[^\s"'\\$])*(?=\s)/y;
+	/(?:"(?:[^"\\]|\\.)*"|\$\$|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|\$(?![$'])|[^\s"'\\$])*(?=\s)/y;
 
 /**
  * #6670
@@ -70,6 +70,7 @@ function afterPrefix(segment) {
 
 /** @type {Array<[open: string, body: string, close: string]>} */
 const QUOTE_ARMS = [
+	["\\$\\$", "", ""],
 	["'", "[^']*", "'?"],
 	["\\$'", "(?:\\\\[\\s\\S]|[^'\\\\])*", "'?"],
 	['\\$?"', '(?:\\\\[\\s\\S]|[^"\\\\])*', '"?'],
@@ -272,6 +273,9 @@ function stepSplit(split) {
 	if (c === "\\") {
 		f.buf += text.slice(i, i + 2);
 		split.i++;
+	} else if (text.startsWith("$$", i)) {
+		f.buf += "$$";
+		split.i++;
 	} else if (text.startsWith("$(", i)) {
 		f.buf += SUBSTITUTION;
 		split.stack.push(buildFrame(")"));
@@ -332,8 +336,11 @@ function stepBare(split, f, c) {
 
 /** @param {Split} split @param {Frame} f @param {string} c */
 function openQuote(split, f, c) {
-	if (c === "'") f.quote = split.text.charAt(split.i - 1) === "$" ? "$'" : "'";
-	else if (c === '"') f.quote = c;
+	if (c === "$" && split.text.charAt(split.i + 1) === "'") {
+		f.buf += "'";
+		split.i++;
+		f.quote = "$'";
+	} else if (c === "'" || c === '"') f.quote = c;
 }
 
 /** @param {Split} split */
@@ -351,7 +358,8 @@ function cut(split, f) {
 }
 
 /** @param {Array<string | undefined>} groups */
-function unquotedPiece([single, ansi, double, escaped = ""]) {
+function unquotedPiece([processId, single, ansi, double, escaped = ""]) {
+	if (processId !== undefined) return "$$";
 	if (single !== undefined) return single;
 	if (ansi !== undefined) return require("./ansi-c.js").decodeAnsiC(ansi);
 	if (double !== undefined)
