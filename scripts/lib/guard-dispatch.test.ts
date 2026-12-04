@@ -17,6 +17,7 @@ import {
 	isCoreFor,
 	readDispatchRows,
 } from "./guard-cores.js";
+import { admittedCores } from "./guard-dispatch.js";
 import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch } from "./guard-judge.js";
@@ -230,6 +231,28 @@ describe("every enabled core runs, none stopping the rest", () => {
 			})?.permissionDecision,
 		).toBe("deny");
 	});
+
+	const ghNarrowed = readDispatchRows("PreToolUse")
+		.filter((r) => r.if?.some((c) => /\bgh /.test(c)))
+		.map((r) => r.name);
+
+	it.each([
+		'bash -c "gh issue edit 5 --body x"',
+		"bash -c '\"gh\" issue edit 5 --body x'",
+		"bash -c \"'gh' issue edit 5 --body x\"",
+		"bash -c 'g\"\"h issue edit 5 --body x'",
+	])(
+		"dispatches every gh-narrowed core on a -c script's gh call (#6668): %j",
+		(command) => {
+			const call = buildPayload({ tool_input: { command } });
+			expect(ghNarrowed).toContain("guard-issue-body");
+			expect(
+				admittedCores("PreToolUse", call)
+					.map((c) => c.name)
+					.filter((n) => ghNarrowed.includes(n)),
+			).toEqual(ghNarrowed);
+		},
+	);
 
 	it("fits a later core's rules into what the entry has left, deferring them unlatched", () => {
 		fragment("alpha", 60);
