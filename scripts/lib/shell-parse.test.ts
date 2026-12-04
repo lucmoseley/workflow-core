@@ -7334,7 +7334,15 @@ describe("commandWords skips what runs ahead of the command", () => {
 		expect(seesEvil('echo "a\nexec git checkout evil\nb"')).toBe(false);
 	});
 
-	it.each(["{ git checkout evil", "then git checkout evil"])(
+	it.each([
+		"{ git checkout evil",
+		"then git checkout evil",
+		"(exec git checkout evil",
+		"(if git checkout evil",
+		"; exec git checkout evil",
+		"| exec git checkout evil",
+		"&& then git checkout evil",
+	])(
 		"reads a quoted line opening a reserved word as prose, unlike one after a separator in the line: %s (#6732)",
 		(line) => {
 			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(false);

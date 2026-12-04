@@ -1782,13 +1782,9 @@ const framedPart = (lx, line) => {
 
 /**
  * @param {string} segment @param {string[]} spans
- * @param {{ inScript?: boolean, bare?: boolean }} [opts]
+ * @param {{ inScript: boolean, bare: boolean }} opts
  */
-function guardedWords(
-	segment,
-	spans,
-	{ inScript = false, bare = !inScript } = {},
-) {
+function guardedWords(segment, spans, { inScript, bare }) {
 	const { words, wi, ran } = commandWords(segment, { bare });
 	const run = words.slice(wi);
 	if (!ran) return null;
@@ -1813,17 +1809,26 @@ const isCommandAbsorbed = (line, spans) =>
 	);
 
 /** #6732 @param {string} masked @param {string[]} spans @param {boolean} inScript */
-const isMaskedAbsorbed = (masked, spans, inScript) =>
-	flatSegments(masked).some(
-		(seg, i) =>
-			guardedWords(seg, spans, { inScript, bare: !inScript && i === 0 }) !==
-			null,
+function isMaskedAbsorbed(masked, spans, inScript) {
+	const segments = flatSegments(masked);
+	const opening = segments.findIndex(
+		(seg) =>
+			!seg.startsWith(SCOPE_MARK) &&
+			commandWords(seg, { bare: true }).words.length > 0,
 	);
+	return segments.some(
+		(seg, i) =>
+			guardedWords(seg, spans, {
+				inScript,
+				bare: !inScript && i <= opening,
+			}) !== null,
+	);
+}
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
 const guardedOf = (segments, spans) =>
 	segments.flatMap(({ segment }) => {
-		const run = guardedWords(segment, spans);
+		const run = guardedWords(segment, spans, { inScript: false, bare: true });
 		return run ? asWritten(run.join(" "), spans) : [];
 	});
 
