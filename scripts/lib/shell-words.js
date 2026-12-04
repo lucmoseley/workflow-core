@@ -643,6 +643,43 @@ function shellOperandAt(words) {
 }
 
 /**
+ * #6737
+ * @param {(string | null)[]} flags
+ */
+function isLastpipeMaybeFlagged(flags) {
+	let may = false;
+	for (let i = 0; i < flags.length; i++) {
+		const flag = flags[i];
+		if (flag === null) return true;
+		if (flag === undefined || flag === "--" || !isOption(SHELL_FLAGS, flag))
+			break;
+		may ||= isStartupSourced(flag);
+		const valued = valuedOptionsIn(flag);
+		for (const [k, name] of valued.entries())
+			if (name === "-O")
+				may = turnsLastpipe(may, flag.startsWith("-"), flags[i + 1 + k]);
+		i += valued.length;
+	}
+	return may;
+}
+
+/** @param {string} flag */
+const isStartupSourced = (flag) =>
+	/^-[^-]*[il]/.test(flag) ||
+	["--login", "--rcfile", "--init-file"].includes(flag);
+
+/** @param {string} flag @returns {string[]} */
+const valuedOptionsIn = (flag) =>
+	(flag.startsWith("--")
+		? [flag]
+		: [...flag.slice(1)].map((c) => `-${c}`)
+	).filter((name) => SHELL_FLAGS.valued.has(name));
+
+/** @param {boolean} may @param {boolean} on @param {string | null | undefined} name */
+const turnsLastpipe = (may, on, name) =>
+	on ? may || name === null || name === "lastpipe" : may && name !== "lastpipe";
+
+/**
  * @param {InterpreterFlags} flags
  * @param {string} word
  */
@@ -769,6 +806,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {true} [envReset]
+ * @property {true} [lastpipeEnv]
  */
 
 /**
@@ -1532,6 +1570,7 @@ module.exports = {
 	programSource,
 	shellStringAt,
 	isShellStringAwaited,
+	isLastpipeMaybeFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

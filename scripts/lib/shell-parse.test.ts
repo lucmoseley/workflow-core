@@ -4119,6 +4119,47 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(runDirs(script(""))?.at(-1)).toEqual(["/usr"]);
 	});
 
+	const aliasCd = "'echo | alias cd=false\ncd /usr; gh x'";
+	const aliasCdOneLine = "'echo | alias cd=false; cd /usr; gh x'";
+	const coprocCd =
+		"'echo | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x'";
+	it.each([
+		[`bash -O lastpipe -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O lastpipe -c ${coprocCd}`, ["", "/start"]],
+		[`env BASHOPTS=lastpipe bash -c ${aliasCd}`, ["", "/start"]],
+		[`env BASH_ENV=/rc bash -c ${aliasCd}`, ["", "/start"]],
+		[`BASH_ENV=/rc bash -c ${aliasCd}`, ["", "/start"]],
+		[`BASH_ENV=/rc bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`BASHOPTS=lastpipe bash -c ${aliasCd}`, ["", "/start"]],
+		[`env "BASHOPTS=$o" bash -c ${aliasCd}`, ["", "/start"]],
+		[`sh -c "BASHOPTS=lastpipe bash -c ${aliasCd}"`, ["", "/start"]],
+		[`bash -l -c ${aliasCd}`, ["", "/start"]],
+		[`bash -i -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash --rcfile /rc -c ${aliasCd}`, ["", "/start"]],
+		[`bash -o errexit -c ${aliasCd}`, ["/usr"]],
+		[`env BASHOPTS=lastpipe sh -c "bash -c ${aliasCd}"`, ["", "/start"]],
+		[`env BASHOPTS=$o bash -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O $o -c ${aliasCd}`, ["", "/start"]],
+		[`bash -xO lastpipe -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O lastpipe <<< ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash <<< ${aliasCdOneLine}`, ["/usr"]],
+		[`bash -O lastpipe -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`env BASHOPTS=lastpipe bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, ["/usr"]],
+		[`bash -c ${aliasCd}`, ["/usr"]],
+		[`bash -c ${coprocCd}`, ["/start"]],
+		[`bash -O extglob -c ${aliasCd}`, ["/usr"]],
+		[`bash +O lastpipe -c ${aliasCd}`, ["/usr"]],
+		[`env BASHOPTS=extglob bash -c ${aliasCd}`, ["/usr"]],
+		[`env FOO=$o bash -c ${aliasCd}`, ["/usr"]],
+		[`bash -O lastpipe +O lastpipe -c ${aliasCd}`, ["/usr"]],
+	])(
+		"reads a launched script's pipeline's last member as this shell's only where its launcher may turn lastpipe on, %s (#6737)",
+		(command, dirs) => {
+			expect(runDirs(command)?.at(-1)).toEqual(dirs);
+		},
+	);
+
 	it.each([
 		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
 		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
