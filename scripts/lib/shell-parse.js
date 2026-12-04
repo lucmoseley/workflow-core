@@ -1697,7 +1697,7 @@ function scopeChange(text, i, top) {
 
 /**
  * @param {string} text @param {readonly OpenScope[]} outer
- * @param {(openedAt: number, closedAt: number) => void} [onClose]
+ * @param {(scope: OpenScope, openedAt: number, closedAt: number) => void} [onClose]
  */
 function openScopes(text, outer, onClose) {
 	/** @type {{ scope: OpenScope, openedAt: number | undefined }[]} */
@@ -1709,8 +1709,9 @@ function openScopes(text, outer, onClose) {
 		}
 		const change = scopeChange(text, i, unclosed.at(-1)?.scope);
 		if (change === "pop") {
-			const openedAt = unclosed.pop()?.openedAt;
-			if (openedAt !== undefined) onClose?.(openedAt, i);
+			const closed = unclosed.pop();
+			if (closed?.openedAt !== undefined)
+				onClose?.(closed.scope, closed.openedAt, i);
 		} else if (change !== null) unclosed.push({ scope: change, openedAt: i });
 	}
 	return unclosed.map(({ scope }) => scope);
@@ -1719,8 +1720,8 @@ function openScopes(text, outer, onClose) {
 /** @param {string} text */
 function blankClosedSubstitutions(text) {
 	const units = text.split("");
-	openScopes(text, [], (openedAt, closedAt) => {
-		const start = text.charAt(openedAt) === "`" ? openedAt : openedAt - 1;
+	openScopes(text, [], (scope, openedAt, closedAt) => {
+		const start = scope === "backtick" ? openedAt : openedAt - 1;
 		if (/[$<>`]/.test(text.charAt(start))) units.fill("_", start, closedAt + 1);
 	});
 	return units.join("");
