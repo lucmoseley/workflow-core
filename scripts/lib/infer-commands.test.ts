@@ -834,6 +834,7 @@ describe("the check-staged CLI on #3545's fail-open shapes", () => {
 		"FOO=1 $(printf x)",
 		"xargs $(printf x) < f",
 		"parallel < f",
+		"sem < f",
 		"eval 'bi''ome check' --staged",
 	])("refuses %j, naming an explicit biome-staged.js", (command) => {
 		const r = run(command);
