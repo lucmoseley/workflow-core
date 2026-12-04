@@ -1937,6 +1937,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["echo 'x\ncase a) the first\nb) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase a in esac) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncd /c; gh y\n`case a in a) b'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; cd /d\ngh z", "gh=/d"],
+	])(
+		"keeps an over-read cd inside the quote where the over-read holds a case bash cannot parse, %s (#6716)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("closes the case an over-read leaves open at the quote's close (#6623)", () => {
 		expect(
 			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b'; gh z").segments,
