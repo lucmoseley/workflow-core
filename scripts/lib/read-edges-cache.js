@@ -2,15 +2,19 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { pidAlive } = require("./arbiter-proc.js");
+const { sweepDeadAsides, writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
+const { newFrame } = require("./derive-ledger.js");
 const { GIT_TIMEOUT_MS, gitCommonDir } = require("./git.js");
+const { loadedSources } = require("./loaded-graph.js");
+const { coreRoot } = require("./script-path.js");
 
 const FORMAT = 1;
 
 // guess, #6740: one version file per deriver code change; four cover worktrees on neighbouring bases
 const KEPT_VERSIONS = 4;
-
-const REQUIRE = /\brequire\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
 
 /**
  * @typedef {import("./derive-ledger.js").ListFilter} ListFilter
@@ -34,20 +38,19 @@ let version;
 /** @returns {string} */
 function codeVersion() {
 	if (version !== undefined) return version;
+	const loaded = loadedSources(
+		[__filename, require.resolve("./test-read-edges.js")],
+		coreRoot(),
+	);
+	if (
+		!loaded.has(
+			path.relative(coreRoot(), require.resolve("./test-read-edges.js")),
+		)
+	)
+		throw new Error("derive cache: the deriver's module graph is not loaded");
 	const hash = crypto.createHash("sha1").update(`format ${FORMAT}\n`);
-	const seen = new Set();
-	const queue = [__filename, path.join(__dirname, "test-read-edges.js")];
-	while (queue.length > 0) {
-		const file = /** @type {string} */ (queue.pop());
-		if (seen.has(file)) continue;
-		seen.add(file);
-		const source = fs.readFileSync(file, "utf8");
-		hash.update(`${path.relative(__dirname, file)}\0${source}\0`);
-		for (const m of source.matchAll(REQUIRE)) {
-			const dep = path.resolve(path.dirname(file), m[1] ?? "");
-			if (fs.existsSync(dep)) queue.push(dep);
-		}
-	}
+	for (const [rel, source] of [...loaded].sort(([x], [y]) => (x < y ? -1 : 1)))
+		hash.update(`${rel}\0${source}\0`);
 	version = hash.digest("hex").slice(0, 16);
 	return version;
 }
@@ -141,9 +144,14 @@ function decode(raw) {
 		const depthPaths = ids(depthIds, `${t}'s depth paths`);
 		if (depthPaths.length !== at.length)
 			throw new Error(`${t}'s depths do not pair with their paths`);
+		/** @type {[number, number][]} */
+		const depths = depthPaths.flatMap((i, n) => {
+			const d = at[n];
+			return d === undefined ? [] : [[i, d]];
+		});
 		rows.set(t, {
 			found: ids(found, `${t}'s readers`),
-			depths: depthPaths.map((i, n) => [i, at[n] ?? 0]),
+			depths,
 			reads: ids(reads, `${t}'s reads`),
 			checks: ids(checks, `${t}'s checks`),
 			warnings: list(warnings, `${t}'s warnings`).map((w) =>
@@ -173,7 +181,12 @@ function encode(entries, stateOf) {
 	const paths = [...all].sort();
 	const index = new Map(paths.map((p, i) => [p, i]));
 	/** @param {string} p */
-	const id = (p) => /** @type {number} */ (index.get(p));
+	const id = (p) => {
+		const i = index.get(p);
+		if (i === undefined)
+			throw new Error(`derive cache: ${p} is in no path table`);
+		return i;
+	};
 	/** @type {Record<string, unknown[]>} */
 	const tests = {};
 	for (const [t, e] of entries) {
@@ -199,12 +212,15 @@ function encode(entries, stateOf) {
  */
 function load(file) {
 	const none = { paths: [], states: [], rows: new Map() };
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch {
+	const got = readText(file);
+	if (got.state === "absent")
 		return { ...none, why: `no derive cache at ${file} yet` };
-	}
+	if (got.state === "unreadable")
+		return {
+			...none,
+			why: `the derive cache at ${file} would not read (${got.message})`,
+		};
+	const text = got.data;
 	try {
 		return { ...decode(JSON.parse(text)), why: null };
 	} catch (err) {
@@ -217,10 +233,14 @@ function load(file) {
 
 /** @param {string} dir @param {string} keep */
 function prune(dir, keep) {
+	sweepDeadAsides(dir, pidAlive);
 	const held = fs
 		.readdirSync(dir)
 		.filter((f) => f.endsWith(".json") && f !== keep)
-		.map((f) => ({ f, at: fs.statSync(path.join(dir, f)).mtimeMs }))
+		.flatMap((f) => {
+			const stat = fs.statSync(path.join(dir, f), { throwIfNoEntry: false });
+			return stat ? [{ f, at: stat.mtimeMs }] : [];
+		})
 		.sort((a, b) => b.at - a.at);
 	for (const { f } of held.slice(KEPT_VERSIONS - 1))
 		fs.rmSync(path.join(dir, f), { force: true });
@@ -273,11 +293,17 @@ function openDeriveCache(root, { tracked, read, filterOf, say }) {
 		return s;
 	};
 
+	/** @param {number} i */
+	const pathAt = (i) => {
+		const p = paths[i];
+		if (p === undefined) throw new Error(`derive cache: no path at index ${i}`);
+		return p;
+	};
 	const checked = new Int8Array(paths.length);
 	/** @param {number} i */
 	const holdsAt = (i) => {
 		if (checked[i] === 0) {
-			const p = /** @type {string} */ (paths[i]);
+			const p = pathAt(i);
 			const state = states[i];
 			const ok =
 				typeof state === "string"
@@ -292,8 +318,6 @@ function openDeriveCache(root, { tracked, read, filterOf, say }) {
 		row.reads.every(holdsAt) &&
 		row.checks.every(holdsAt) &&
 		row.lists.every(([key, s]) => listShaOf(key) === s);
-	/** @param {number} i */
-	const pathAt = (i) => /** @type {string} */ (paths[i]);
 
 	/** @type {import("./test-read-edges.js").DeriveCache} */
 	const cache = {
@@ -315,12 +339,7 @@ function openDeriveCache(root, { tracked, read, filterOf, say }) {
 				found: new Set(found),
 				depths: new Map(depths),
 				sites: [],
-				frame: {
-					files: new Set(),
-					has: new Map(),
-					lists: new Map(),
-					warnings: new Set(row.warnings),
-				},
+				frame: { ...newFrame(), warnings: new Set(row.warnings) },
 			};
 		},
 		keep(t, d) {
@@ -350,19 +369,19 @@ function openDeriveCache(root, { tracked, read, filterOf, say }) {
 		if (!changed && fresh.size === loaded.rows.size) return;
 		readAny = new Set([...fresh.values()].flatMap((e) => e.reads));
 		try {
-			fs.mkdirSync(dir, { recursive: true });
-			const tmp = `${file}.${process.pid}.tmp`;
-			fs.writeFileSync(tmp, JSON.stringify(encode(fresh, stateOf)));
-			fs.renameSync(tmp, file);
-			prune(dir, path.basename(file));
+			writeFileAtomic(file, JSON.stringify(encode(fresh, stateOf)), {
+				mkdir: true,
+			});
 		} catch (err) {
 			say(
 				`the derive cache at ${file} could not be written (${caught(err).message}), so the next render derives every test again`,
 			);
+			return;
 		}
+		prune(dir, path.basename(file));
 	};
 
 	return { cache, save };
 }
 
-module.exports = { openDeriveCache, codeVersion };
+module.exports = { openDeriveCache };

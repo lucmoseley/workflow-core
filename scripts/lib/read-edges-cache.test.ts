@@ -98,6 +98,20 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(after.text).toBe(uncached());
 	});
 
+	it.each([
+		["removed", () => gitIn(dir, "rm", "-qf", "docs/list/x.md")],
+		["renamed", () => gitIn(dir, "mv", "docs/list/x.md", "docs/list/z.md")],
+	])(
+		"re-derives the tests that list a directory once an entry is %s",
+		(_, change) => {
+			rendered();
+			change();
+			const after = rendered();
+			expect(after.derived).toEqual([LISTER]);
+			expect(after.text).toBe(uncached());
+		},
+	);
+
 	it("re-derives a test once a path it found missing is added", () => {
 		rendered();
 		writeIn(dir, "scripts/one.ts", "export {};\n");
@@ -127,6 +141,17 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		said = [];
 		expect(rendered().derived).toEqual([LISTER, ONE, THREE, TWO]);
 		expect(said).toHaveLength(1);
+	});
+
+	it("still renders where the cache cannot be written, saying so", () => {
+		fs.mkdirSync(path.join(dir, ".git", "workflow-core"), { recursive: true });
+		fs.writeFileSync(path.join(dir, ".git", "workflow-core", "read-edges"), "");
+		const first = rendered();
+		expect(first.text).toBe(uncached());
+		expect(said.at(-1)).toMatch(
+			/could not be written .*, so the next render derives every test again/,
+		);
+		expect(rendered().derived).toEqual([LISTER, ONE, THREE, TWO]);
 	});
 
 	it("leaves a render listing unseen sites uncached", () => {

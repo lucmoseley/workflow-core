@@ -347,10 +347,10 @@ describe("the verdict, spent", () => {
 		expect(denyOf(out)?.startsWith(`${JUDGE_DENY}\n\n`)).toBe(true);
 	});
 
-	it("owes only the touched tests before a push (#2936)", () => {
+	it("points the push at the lander's full suite (#6740)", () => {
 		const out = run("npm run test");
 		expect(denyOf(out)).toContain(
-			"Before a push, run the tests you touched; the lander runs the full suite.",
+			"Push once the work is committed; the lander runs the full suite.",
 		);
 	});
 

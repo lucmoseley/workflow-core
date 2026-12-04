@@ -58,15 +58,13 @@ function newLedger() {
 	};
 }
 
-/** @extends {Set<string>} */
-class TracedSet extends Set {
+class TracedPaths {
 	/**
 	 * @param {Set<string>} base
 	 * @param {ReadLedger} ledger
 	 * @param {ListFilter} filterOf
 	 */
 	constructor(base, ledger, filterOf) {
-		super();
 		this.base = base;
 		this.ledger = ledger;
 		this.filterOf = filterOf;
@@ -74,32 +72,11 @@ class TracedSet extends Set {
 		this.listed = new Map();
 	}
 
-	/**
-	 * @override
-	 * @param {string} p
-	 */
+	/** @param {string} p */
 	has(p) {
 		const answer = this.base.has(p);
 		this.ledger.has(p, answer);
 		return answer;
-	}
-
-	/**
-	 * @override
-	 * @returns {number}
-	 */
-	get size() {
-		throw new Error("derive ledger: a derivation read the tracked set's size");
-	}
-
-	/**
-	 * @override
-	 * @returns {SetIterator<string>}
-	 */
-	[Symbol.iterator]() {
-		throw new Error(
-			"derive ledger: a derivation iterated the tracked set whole — list it through listTracked",
-		);
 	}
 
 	/** @param {ListSpec} spec @returns {string[]} */
@@ -115,14 +92,16 @@ class TracedSet extends Set {
 	}
 }
 
+/** @typedef {Set<string> | TracedPaths} TrackedPaths */
+
 /**
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {ListSpec} spec
  * @param {ListFilter} filterOf
  * @returns {string[]}
  */
 const listTracked = (tracked, spec, filterOf) =>
-	tracked instanceof TracedSet
+	tracked instanceof TracedPaths
 		? tracked.list(spec)
 		: [...tracked].filter(filterOf(spec));
 
@@ -155,4 +134,4 @@ function traced(ledger, fn) {
 	};
 }
 
-module.exports = { TracedSet, listTracked, newLedger, traced };
+module.exports = { TracedPaths, listTracked, newFrame, newLedger, traced };

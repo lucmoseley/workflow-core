@@ -25,7 +25,7 @@ const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
 const {
-	TracedSet,
+	TracedPaths,
 	listTracked,
 	newLedger,
 	traced,
@@ -77,14 +77,14 @@ const RESOLVE_ORDER = [...JS_EXT_SUFFIXES].sort(
 const TYPE_QUERY = /\btypeof\s+import\(\s*["'`][^"'`]+["'`]\s*\)/g;
 
 /**
- * @typedef {{ tracked: Set<string>, self: string, root: boolean,
+ * @typedef {{ tracked: TrackedPaths, self: string, root: boolean,
  *  sibling: boolean, imported: Set<string>, found: Set<string> }} EdgeScan
  */
 
 /** @param {EdgeScan} scan @param {string} p */
 const isCandidate = (scan, p) => p !== scan.self && !scan.imported.has(p);
 
-/** @param {string} test @param {Set<string>} tracked @returns {string[]} */
+/** @param {string} test @param {TrackedPaths} tracked @returns {string[]} */
 function ownModules(test, tracked) {
 	const stem = test.replace(JS_TEST_FILE, "");
 	return OWN_MODULE_SUFFIXES.map((e) => stem + e).filter((p) => tracked.has(p));
@@ -117,7 +117,7 @@ function resolveDirPath(base, spec) {
 /**
  * @param {string} fromFile
  * @param {string} spec
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {string | null}
  */
 function resolveImport(fromFile, spec, tracked) {
@@ -136,7 +136,7 @@ function resolveImport(fromFile, spec, tracked) {
 /**
  * @param {string} source
  * @param {string} self
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {RegExp} [re]
  * @returns {Set<string>}
  */
@@ -152,7 +152,7 @@ function importedHelpers(source, self, tracked, re = IMPORT) {
 /**
  * @param {string} source
  * @param {string} self
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {Set<string>}
  */
 const vitestImports = (source, self, tracked) =>
@@ -629,6 +629,8 @@ function listingMatcher(specs, dir) {
 	return (p) => included.some((t) => t(p)) && !excluded.some((t) => t(p));
 }
 
+/** @typedef {import("./derive-ledger.js").TrackedPaths} TrackedPaths */
+
 /** @type {import("./derive-ledger.js").ListFilter} */
 const filterOf = (spec) => {
 	if ("prefix" in spec) return (p) => p.startsWith(spec.prefix);
@@ -736,7 +738,7 @@ function addPathspecEdges(scan, specs, dir) {
 
 /**
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {string} self
  * @returns {string[]}
  */
@@ -761,7 +763,7 @@ const LOADS_PRAGMA = pragmaLine(String.raw`\/\/|\/?\*`, LOADS_BODY);
 
 /**
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {string} self
  * @returns {string[]}
  */
@@ -769,7 +771,7 @@ function declaredReads(source, tracked, self) {
 	return declaredPaths(source, self).filter((p) => tracked.has(p));
 }
 
-/** @param {string} source @param {Set<string>} tracked @param {string} self @returns {string[]} */
+/** @param {string} source @param {TrackedPaths} tracked @param {string} self @returns {string[]} */
 function untrackedLoads(source, tracked, self) {
 	return declaredPaths(source, self)
 		.filter((p) => !tracked.has(p))
@@ -793,7 +795,7 @@ const RULE_ID = /["'`](?:rule:)?([a-z0-9][a-z0-9-]*)["'`]/g;
 
 /**
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {string} self
  * @returns {string[]}
  */
@@ -821,7 +823,7 @@ const DISPATCHERS = [
 const QUOTED_NAME = /["'`]([a-z0-9][a-z0-9-]*)["'`]/g;
 
 /**
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @returns {Map<string, string>}
  */
@@ -841,13 +843,14 @@ function readCoresByName(tracked, read) {
 }
 
 /**
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @param {<T>(fn: (p: string) => T) => (p: string) => T} memo
  * @returns {(t: string, source: string, found: Set<string>) => string[]}
  */
 function buildCoreEdges(tracked, read, memo) {
 	const cores = memo(() => readCoresByName(tracked, read));
+	if (tracked.has(MANIFEST_REL)) cores(MANIFEST_REL);
 	/** @param {string} source @param {Set<string>} reached */
 	const named = (source, reached) => {
 		if (!DISPATCHERS.some((d) => reached.has(d))) return [];
@@ -1004,7 +1007,7 @@ function isExcusedSource(source, at, tail) {
 /**
  * @param {string} file
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {{ deps: string[], warnings: string[] }}
  */
 function scriptDeps(file, source, tracked) {
@@ -1059,7 +1062,7 @@ const SHAPE = {
 
 /**
  * @typedef {{ source: string, spans: [number, number][], dir: string,
- *  tracked: Set<string>, seen: (p: string) => boolean, site: number,
+ *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
  *  decls: Map<string, string[]> }} SiteScan
  */
 
@@ -1907,7 +1910,7 @@ function listingCallShape(test, m) {
 
 /**
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {string} self
  * @param {(p: string) => boolean} seen
  * @returns {Site[]}
@@ -1953,7 +1956,7 @@ const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
 
 /**
  * @typedef {{ reads: string[], imports: string[] }} HelperScan
- * @typedef {{ tracked: Set<string>, read: (p: string) => string,
+ * @typedef {{ tracked: TrackedPaths, read: (p: string) => string,
  *  programReads: (p: string) => string[],
  *  helperScan: (p: string) => HelperScan }} TestScan
  */
@@ -1981,7 +1984,7 @@ function helperReads(t, source, { tracked, helperScan }) {
 
 /**
  * @param {string} helper
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @param {(p: string) => string[]} programReads
  * @returns {HelperScan}
@@ -2020,7 +2023,7 @@ function programsCalled(scan, open) {
  * #5855
  * @param {string} file
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @returns {{ reads: string[], warnings: string[] }}
  */
@@ -2094,7 +2097,7 @@ const PATCH_TARGET = /^(?:---|\+\+\+) [ab]\/([^\t\n]+)/gm;
 
 /**
  * @param {Set<string>} reads
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @returns {string[]}
  */
@@ -2108,7 +2111,7 @@ const readPatchTargets = (reads, tracked, read) =>
 const SHELL_PATH =
 	/(?:^|[\s="'(:<>|;])(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\/)?(?:\.\/)?([A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]*[A-Za-z0-9_-]|[A-Za-z0-9_-]+\.[A-Za-z0-9]+)/g;
 
-/** @param {string} source @param {Set<string>} tracked @returns {string[]} */
+/** @param {string} source @param {TrackedPaths} tracked @returns {string[]} */
 function shellReadsOf(source, tracked) {
 	const out = new Set();
 	for (const m of shellOperands(source).matchAll(SHELL_PATH)) {
@@ -2121,7 +2124,7 @@ function shellReadsOf(source, tracked) {
 /**
  * @param {string} file
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {string[]}
  */
 function fileReadsOf(file, source, tracked) {
@@ -2133,7 +2136,7 @@ function fileReadsOf(file, source, tracked) {
 /**
  * @param {string} file
  * @param {string} source
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {string[]}
  */
 function nodeReadsOf(file, source, tracked) {
@@ -2200,7 +2203,7 @@ function addNearestReaders(byDoc, byClosure, esm) {
  */
 
 /**
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} given
  * @param {import("./derive-ledger.js").ReadLedger} ledger
  * @returns {(t: string, opts?: { sites?: boolean }) => Derivation}
@@ -2290,7 +2293,7 @@ function buildManifest(tracked, read, { sites = false, cache = null } = {}) {
 	const kept = sites ? null : cache;
 	const ledger = newLedger();
 	const derive = buildDeriver(
-		kept ? new TracedSet(tracked, ledger, filterOf) : tracked,
+		kept ? new TracedPaths(tracked, ledger, filterOf) : tracked,
 		read,
 		ledger,
 	);
@@ -2383,7 +2386,7 @@ function closureDepths(test, reads, loads, scriptReads) {
 
 /**
  * @param {string[]} tests
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @returns {Set<string>}
  */
@@ -2412,7 +2415,7 @@ function testsReading(changed, edges) {
 /**
  * @param {string} source
  * @param {string} self
- * @param {Set<string>} tracked
+ * @param {TrackedPaths} tracked
  * @returns {Set<string>}
  */
 const directImports = (source, self, tracked) =>
