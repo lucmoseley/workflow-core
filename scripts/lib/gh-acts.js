@@ -24,11 +24,14 @@ function decide(subject, ctx) {
 	walkCommands(
 		parsed,
 		(cmd) => {
-			// #6035
-			if (!isGh(cmd.words)) return;
-			const at = { subject, spans: parsed.spans, output, ctx };
-			for (const act of require("./gh-call-acts.js").recordedActs(cmd, at))
-				ctx.recordAct(act, sessionId);
+			for (const run of cmd.runs()) {
+				// #6035
+				if (!isGh(run.words)) continue;
+				const at = { subject, spans: parsed.spans, output, ctx };
+				const call = { words: run.words, cwd: run.dirs()[0] };
+				for (const act of require("./gh-call-acts.js").recordedActs(call, at))
+					ctx.recordAct(act, sessionId);
+			}
 		},
 		ctx,
 	);

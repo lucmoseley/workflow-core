@@ -239,6 +239,21 @@ describe("block", () => {
 	});
 });
 
+describe("a gh call the walked command wraps (#6637)", () => {
+	it("records the same close and block lines as the plain calls in close and block, inside a one-line bash -c script or behind env", () => {
+		run('bash -c "gh issue close 12"');
+		run(
+			"bash -c 'gh api -X POST repos/far/away/issues/5/dependencies/blocked_by -F issue_id=99'",
+		);
+		run("env gh issue edit 7 --add-blocked-by 200");
+		expect(readActs()).toEqual([
+			"close owner/repo#12",
+			"block far/away#5",
+			"block owner/repo#7",
+		]);
+	});
+});
+
 describe("the repo a line names", () => {
 	const elsewhereRepo = defineTemplate((at) => {
 		emptyRepoTemplate(at);
@@ -253,6 +268,18 @@ describe("the repo a line names", () => {
 		const other = elsewhereRepo.instantiate(path.join(sb.dir, "other"));
 		run(`cd ${other} && gh issue close 4`);
 		expect(readActs()).toEqual(["close else/where#4"]);
+	});
+
+	it("reads the directory a one-line bash -c script's own cd moves into (#6637)", () => {
+		const other = elsewhereRepo.instantiate(path.join(sb.dir, "other"));
+		run(`bash -c 'cd ${other} && gh issue close 4'`);
+		expect(readActs()).toEqual(["close else/where#4"]);
+	});
+
+	it("takes the fallback, as a plain unread cd does, not the outer cd, where the script's own cd is unread (#6637)", () => {
+		const other = elsewhereRepo.instantiate(path.join(sb.dir, "other"));
+		run(`cd ${other} && bash -c 'cd "$X" && gh issue close 4'`);
+		expect(readActs()).toEqual(["close owner/repo#4"]);
 	});
 
 	it("records nothing where no repo can be named", () => {

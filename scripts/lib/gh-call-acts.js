@@ -24,6 +24,7 @@ const { literal, scanFlags } = require("./shell-words.js");
  * @property {(path: string) => string | undefined} readFile
  * @property {(act: string, sessionId: string) => void} recordAct
  * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
+ * @typedef {{ words: string[], cwd: string }} GhCallSite
  */
 
 const NO_POST = new Set([
@@ -166,7 +167,7 @@ function issueActs(sub, call, output) {
 }
 
 /**
- * @param {import("./shell-parse.js").Command} cmd
+ * @param {GhCallSite} call
  * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {{ act: string, body?: string }[]}
  */
@@ -197,12 +198,12 @@ function commandActs({ words, cwd }, { subject, spans, output, ctx }) {
 }
 
 /**
- * @param {import("./shell-parse.js").Command} cmd
+ * @param {GhCallSite} call
  * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {string[]}
  */
-function recordedActs(cmd, at) {
-	return commandActs(cmd, at)
+function recordedActs(call, at) {
+	return commandActs(call, at)
 		.filter(({ body }) => body === undefined || hasRoundMarker(body))
 		.map(({ act }) => act);
 }
