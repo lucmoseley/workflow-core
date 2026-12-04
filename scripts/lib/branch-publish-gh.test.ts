@@ -1,0 +1,354 @@
+// @vitest-environment node
+
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { renderSessionRules } from "./adopter-skeleton.js";
+import {
+	branchPublishFixture,
+	denial,
+	dir,
+	elsewhere,
+	ghAnswering,
+	logs,
+	readCalls,
+	shared,
+} from "./branch-publish-testkit.ts";
+import { stubGhScript } from "./gh-stub.ts";
+import { loadCores } from "./guard-core-load.js";
+import { readRuleText } from "./rule-text.js";
+import { shellQuote } from "./sh-quote.mts";
+
+branchPublishFixture();
+
+describe("a pull request is denied", () => {
+	it.each([
+		"gh pr create",
+		"gh pr create --fill --base main",
+		"gh pr new -t x -b y",
+		"gh -R owner/repo pr create --fill",
+		"gh pr -R owner/repo create --fill",
+		'gh pr "create" --fill',
+		"gh 'pr' create --fill",
+		"timeout 30 gh pr create --fill",
+		"/usr/bin/gh pr create",
+		"git status && gh pr create --fill",
+		"gh api repos/o/r/pulls -f title=x -f head=feature-x -f base=main",
+		"gh api /repos/o/r/pulls --method POST --input body.json",
+		"gh api -X POST repos/o/r/pulls",
+		"gh api 'repos/o/r/pulls?x=y' -f title=x",
+		"gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'",
+	])("%s", (command) => {
+		const why = denial(command);
+		expect(why).toContain("opens a pull request");
+		expect(why).toContain(readRuleText("branch-publish"));
+	});
+
+	it.each([
+		`a=(gh pr); "\${a[@]}" create --fill`,
+		`a=(gh pr); ${"$"}{a[@]} create --fill`,
+		`a=(gh pr); a+=(create); "\${a[@]}"`,
+		`a=(gh pr); eval "\${a[@]}" create --fill`,
+		'x="gh pr create --fill"; $x',
+		'x="gh pr create --fill"; eval "$x"',
+		'eval "gh pr create --fill"',
+		'x="gh pr create --fill"; bash -c "$x"',
+	])("%s, a command held in an array or a variable (#6818)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
+		`x="gh pr create --fill"; eval '$x'`,
+		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
+		`x="gh pr create --fill"; eval 'eval "$x"'`,
+		`x="gh pr create --fill" eval '$x'`,
+		`x="gh pr view 1"; x=gh y=$x eval '$y pr create --fill'`,
+		`x="gh pr view 1"; eval 'x="gh pr create --fill"; $x'`,
+		`x=1; eval 'x="gh pr create --fill"; $x'`,
+		`a=(1); eval 'a=(gh pr); "\${a[@]}" create --fill'`,
+		`x=$(date); eval 'x="gh pr create --fill"; $x'`,
+		`x="gh pr view 1"; eval "x=\\"gh pr create --fill\\"; \\$x"`,
+		`x="gh pr view 1"; eval 'eval "x=\\"gh pr create --fill\\"; \\$x"'`,
+	])("%s, eval text reading the outer shell's variables (#6828)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it("bash fed gh pr create by a heredoc (#6689)", () => {
+		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
+		expect(why).toContain("opens a pull request");
+		expect(why).toContain(readRuleText("branch-publish"));
+	});
+});
+
+describe("a merge of a Dependabot pull request is denied with the Dependabot rule (#2020)", () => {
+	it.each([
+		"gh pr merge dependabot/npm_and_yarn/next-16.3.8 --squash",
+		"gh pr merge 'dependabot/github_actions/x' --auto",
+	])("%s, from the branch named alone", (command) => {
+		const why = denial(command, shared, ghAnswering("exit 1"));
+		expect(why).toContain("merges a Dependabot pull request");
+		expect(why).toContain(readRuleText("dependabot-merge"));
+		expect(readCalls()).toBe("");
+	});
+
+	it.each([
+		["gh pr merge 12 --squash", "pr view 12 --json"],
+		["gh -R o/r pr merge 12", "pr view 12 -R o/r --json"],
+		["gh --repo=o/r pr merge 12", "pr view 12 -R o/r --json"],
+		["gh -Ro/r pr merge 12", "pr view 12 -R o/r --json"],
+		["gh pr -R o/r merge 12", "pr view 12 -R o/r --json"],
+		["gh pr --repo=o/r merge 12", "pr view 12 -R o/r --json"],
+		[`gh "-Ro/r" pr merge 12`, "pr view 12 -R o/r --json"],
+		["gh \\-Ro/r pr merge 12", "pr view 12 -R o/r --json"],
+		[`gh pr "--repo=o/r" merge 12`, "pr view 12 -R o/r --json"],
+		["gh pr merge -b 'a body' 12 --repo o/r", "pr view 12 -R o/r --json"],
+		["gh pr merge --squash", "pr view --json"],
+		[
+			"timeout 30 gh pr merge https://github.com/o/r/pull/3",
+			"pr view https://github.com/o/r/pull/3 --json",
+		],
+	])("%s, from the PR gh pr view reads as Dependabot's", (command, view) => {
+		const why = denial(command, shared, ghAnswering("echo true"));
+		expect(why).toContain(readRuleText("dependabot-merge"));
+		expect(readCalls()).toContain(view);
+	});
+
+	it("looks the PR up from the directory the command runs in", () => {
+		denial(
+			`cd ${elsewhere} && gh pr merge 12`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
+
+	it("looks the PR up from the directory a heredoc-fed shell runs it in (#6689)", () => {
+		denial(
+			`bash <<OUT\ncd ${elsewhere} && gh pr merge 12\nOUT`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
+
+	it.each([
+		"gh pr merge 12 --squash",
+		"gh pr merge --disable-auto 12",
+		"gh pr merge --help",
+		"echo gh pr merge 12",
+	])("%s passes silently where it is not Dependabot's merge", (command) => {
+		expect(denial(command, shared, ghAnswering("echo false"))).toBeNull();
+		expect(logs).toEqual([]);
+	});
+
+	it.each([
+		["gh pr merge 12", "could not be looked up", "exit 1"],
+		["GH_REPO=o/r gh pr merge 12", "GH_REPO override", "echo true"],
+		[
+			"GH_REPO=o/r gh -R a/b pr merge 12 --repo=",
+			"GH_REPO override",
+			"echo true",
+		],
+		['gh pr merge "$N"', "unreadable pr merge selector", "echo true"],
+	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
+		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
+		expect(logs.join("\n")).toContain(record);
+	});
+});
+
+describe("what it leaves alone on gh", () => {
+	it.each([
+		"gh pr list --state all",
+		`a=(gh pr); "\${a[@]}" list`,
+		'eval "gh pr view 12"',
+		`x="gh pr view 12"; eval '$x'`,
+		`x="gh pr create --fill"; eval "echo \\$x"`,
+		`x="gh pr create --fill"; bash -c '$x'`,
+		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
+		"gh pr view 12",
+		"gh pr create --help",
+		"gh api repos/o/r/pulls",
+		"gh api repos/o/r/pulls --jq '.[].title'",
+		"gh api repos/o/r/pulls/3/comments -f body=x",
+		"gh api graphql -f query='{ viewer { login } }'",
+		"gh issue create -t x -b y",
+		"echo gh pr create",
+		"grep -n 'gh pr create' CLAUDE.md",
+	])("%s", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+});
+
+describe("an adopter", () => {
+	it("is handed the rule by the guard, not its rendered session rules", () => {
+		const text = renderSessionRules({
+			modules: [],
+			founder: "A Founder",
+			pluginRoot: path.resolve(__dirname, "..", ".."),
+		});
+		expect(text).not.toContain("`rule:branch-publish`");
+		expect(denial("gh pr create --fill")).toContain("NEVER A PULL REQUEST");
+	});
+
+	it("runs the core from the dispatcher's manifest, on Bash, failing closed", () => {
+		const row = loadCores("PreToolUse").find(
+			(c) => c.name === "guard-branch-publish",
+		);
+		expect(row).toMatchObject({ tools: "Bash", failure: "closed" });
+	});
+});
+
+describe("the cases a mutant must not survive (#2792)", () => {
+	const noRules = () => {
+		vi.stubEnv("WFC_RULES_DIR", path.join(dir, "no-rules"));
+		vi.stubEnv("WFC_RULES_FALLBACK_DIR", path.join(dir, "no-rules"));
+	};
+
+	it.each([
+		['git push origin "$B"', "pushes to a ref this guard cannot read"],
+		['git push origin --delete "$B"', "deletes a ref this guard cannot read"],
+	])("refuses %s, recording nothing: it %s", (command, what) => {
+		expect(denial(command)).toContain(what);
+		expect(logs).toEqual([]);
+	});
+
+	it.each([
+		"git push origin --delete refs/heads/main",
+		"git push origin :refs/heads/main",
+	])("%s is denied as a deletion of main", (command) => {
+		expect(denial(command)).toContain("deletes `main` on the remote");
+	});
+
+	it("reads a -R stuck on between pr and its verb", () => {
+		denial("gh pr -Ro/r merge 12", shared, ghAnswering("echo true"));
+		expect(readCalls()).toContain("pr view 12 -R o/r --json");
+	});
+
+	it("takes merge's own --repo over the one before pr", () => {
+		denial(
+			"gh -R a/b pr merge 12 --repo o/r",
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain("pr view 12 -R o/r --json");
+	});
+
+	it("runs the lookup with exactly the argv the verdict needs", () => {
+		const { env } = stubGhScript(
+			dir,
+			`#!/bin/sh\nprintf '%s\\n' "$*" > ${shellQuote(dir)}/gh-calls\necho true\n`,
+		);
+		denial("gh pr merge 12", shared, env);
+		expect(readCalls()).toBe(
+			`pr view 12 --json headRefName,author --jq (.headRefName | startswith("dependabot/")) or (.author.login | test("^(app/)?dependabot(\\\\[bot\\\\])?$"))\n`,
+		);
+	});
+
+	it("passes --disable-auto even where the PR is Dependabot's, looking nothing up", () => {
+		expect(
+			denial("gh pr merge --disable-auto 12", shared, ghAnswering("echo true")),
+		).toBeNull();
+		expect(readCalls()).toBe("");
+	});
+
+	it.each([
+		['gh pr merge 12 -R "$R"', "unreadable pr merge repo"],
+		['cd "$D" && gh pr merge 12', "pr merge in an unknown directory"],
+	])("allows %s unlooked-up, and records it as %s", (command, record) => {
+		expect(denial(command, shared, ghAnswering("echo true"))).toBeNull();
+		expect(logs).toEqual([`${record} — merge allowed unchecked`]);
+		expect(readCalls()).toBe("");
+	});
+
+	it("denies a POST to pulls carried by --input alone", () => {
+		expect(denial("gh api repos/o/r/pulls --input body.json")).toContain(
+			"through the REST API",
+		);
+	});
+
+	it.each([
+		"gh api -X post repos/o/r/pulls",
+		"gh api repos/o/r/pulls -f title=x stray",
+	])(
+		"%s is denied: the method in any case, the endpoint the first bare word",
+		(command) => {
+			expect(denial(command)).toContain("through the REST API");
+		},
+	);
+
+	it("passes a merge whose lookup answers nothing, recording nothing", () => {
+		expect(denial("gh pr merge 12", shared, ghAnswering("true"))).toBeNull();
+		expect(logs).toEqual([]);
+	});
+
+	it("reads the PR from merge's first bare word", () => {
+		expect(
+			denial("gh pr merge 12 dependabot/x", shared, ghAnswering("echo false")),
+		).toBeNull();
+		expect(readCalls()).toContain("pr view 12 --json");
+	});
+
+	it.each([
+		[
+			"git push origin feature-x && git push origin feature-y",
+			"This publishes a branch other than main, feature-x: git push origin feature-x ",
+		],
+		[
+			"gh pr create && gh api -X POST repos/o/r/pulls",
+			"This opens a pull request: gh pr create ",
+		],
+	])("names the first of two refusals in %s", (command, first) => {
+		expect(denial(command)?.split("\n")[0]).toBe(first);
+	});
+
+	it("passes a GET to pulls that carries a field", () => {
+		expect(denial("gh api -X GET repos/o/r/pulls -f state=open")).toBeNull();
+	});
+
+	it("shows a quoted word masked and the segment unpadded in the refusal", () => {
+		expect(
+			denial('git status && gh pr create --title "x y"')?.split("\n")[0],
+		).toBe('This opens a pull request: gh pr create --title "…"');
+	});
+
+	it("judges every push before any gh call, as the bash guard's walks ran", () => {
+		expect(
+			denial("gh pr create --fill && git push origin feature-x"),
+		).toContain("a branch other than main, feature-x");
+	});
+
+	it("records nothing a walk meets after the refusal", () => {
+		expect(
+			denial('git push origin feature-x && git -C "$W" push'),
+		).not.toBeNull();
+		expect(logs).toEqual([]);
+	});
+
+	it.each([
+		[
+			"gh pr create",
+			"This opens a pull request: gh pr create\n\nThis session runs outside a worktree under SHARED/.claude/worktrees/, so it has no queue ref. Launch it in its own worktree with `scripts/start-session.sh <session-name>`, which cuts `.claude/worktrees/<session-name>/` and starts the session there; its queue ref is then `queue/<session-name>`.\n\nWork lands through your session's queue ref — never a push to `main`, no other branch on the remote, and never a pull request; the rule could not be read from docs/agents/rules/branch-publish.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
+		],
+		[
+			"git push origin main",
+			"This pushes to main, which only the lander moves: git push origin main\n\nThis session runs outside a worktree under SHARED/.claude/worktrees/, so it has no queue ref. Launch it in its own worktree with `scripts/start-session.sh <session-name>`, which cuts `.claude/worktrees/<session-name>/` and starts the session there; its queue ref is then `queue/<session-name>`.\n\nWork lands through your session's queue ref — never a push to `main`, no other branch on the remote, and never a pull request; the rule could not be read from docs/agents/rules/branch-publish.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
+		],
+		[
+			"git push origin HEAD:lander/batch-0",
+			"This pushes to `lander/batch-0`, which only the lander writes: git push origin HEAD:lander/batch-0\n\nThis session runs outside a worktree under SHARED/.claude/worktrees/, so it has no queue ref. Launch it in its own worktree with `scripts/start-session.sh <session-name>`, which cuts `.claude/worktrees/<session-name>/` and starts the session there; its queue ref is then `queue/<session-name>`.\n\nPush your work to your session's own queue ref, a creation or a fast-forward, never forced; the rule could not be read from docs/agents/rules/queue-ref.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
+		],
+		[
+			"git push --force origin main",
+			"This force-pushes `main`: git push --force origin main\n\nThis session runs outside a worktree under SHARED/.claude/worktrees/, so it has no queue ref. Launch it in its own worktree with `scripts/start-session.sh <session-name>`, which cuts `.claude/worktrees/<session-name>/` and starts the session there; its queue ref is then `queue/<session-name>`.\n\nOnly the queue lander moves `main`, and never backwards; the rule could not be read from docs/agents/rules/main-remote-rewind.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
+		],
+		[
+			"gh pr merge dependabot/x",
+			"This merges a Dependabot pull request: gh pr merge dependabot/x\n\nNever merge a Dependabot pull request; the rule could not be read from docs/agents/rules/dependabot-merge.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
+		],
+	])(
+		"still refuses %s where the store cannot give its rule, naming the file",
+		(command, reason) => {
+			noRules();
+			expect(denial(command)).toBe(reason.replace("SHARED", shared));
+		},
+	);
+});
