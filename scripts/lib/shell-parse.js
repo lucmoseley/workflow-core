@@ -1480,8 +1480,7 @@ function lexJoiningWidth(lx, line) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function joiningWidthAfterPass(lx, line) {
 	if (hasOddTrailingBackslashes(line)) return 1;
-	const isLiteral =
-		lx.inComment || lx.frames.endsWith("S") || lx.isInAnsiCQuote();
+	const isLiteral = lx.inComment || lx.isInSingleQuote() || lx.isInAnsiCQuote();
 	return !isLiteral && hasBodyContinuation(line, 1) ? 2 : 0;
 }
 
