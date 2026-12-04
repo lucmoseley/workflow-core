@@ -4755,6 +4755,9 @@ describe("logical lines (mantahostels#182)", () => {
 		["flock -w @( ) /l git push origin :main"],
 		["flock -w @(5\n) /l git push origin :main"],
 		["flock -w @(5|\n6) /l git push origin :main"],
+		["flock -w a{@() /l git push origin :main"],
+		["flock -w a}@() /l git push origin :main"],
+		["flock -w `true`@() /l git push origin :main"],
 	])(
 		"walks the command a runner runs past an extglob group in its option, as extglob reads the line: %s (#6596)",
 		(command) => {
@@ -4776,6 +4779,16 @@ describe("logical lines (mantahostels#182)", () => {
 		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
 		(command) => {
 			expect(runsOf(command)).toContainEqual(["git", "push"]);
+		},
+	);
+
+	it.each([
+		["echo then @() x", ["echo", "then", "@()", "x"]],
+		["echo then !(5) x", ["echo", "then", "!(5)", "x"]],
+	])(
+		"reads a group after a reserved word in argument position as one word: %s (#6596)",
+		(command, words) => {
+			expect(runsOf(command)).toEqual([words]);
 		},
 	);
 

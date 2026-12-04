@@ -22,10 +22,6 @@ const COPROC_NAME_END = new RegExp(
 
 const COMMAND_STOP = ";&|(){}`\n";
 
-const WORD_BREAKS = " \t;&|(){}`\n<>";
-
-const OPEN_GROUP = -2;
-
 const COMMAND_OPENER_END =
 	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
 
@@ -614,12 +610,9 @@ class Lexer {
 
 	/** @param {string} text @param {number} j */
 	lexOpenParen(text, j) {
-		const group = this.extglobGroupEnd(text, j);
-		if (group === OPEN_GROUP) return this.openGroup(j);
-		const end =
-			group < 0 && this.isAtDelimiterSigil()
-				? Lexer.substitutionEnd(text, j + 1)
-				: group;
+		const group = this.extglobGroup(text, j);
+		if (group?.open) return this.openGroup(j);
+		const end = group ? group.end : this.delimiterSubstitutionEnd(text, j);
 		if (end < 0) return this.lexParen(text, j);
 		const sigil = this.out.slice(-1);
 		this.out =
@@ -627,13 +620,21 @@ class Lexer {
 		return end;
 	}
 
-	/** #6596 @param {string} text @param {number} j */
-	extglobGroupEnd(text, j) {
-		if (!this.isAtExtglobSigil()) return -1;
+	/** @param {string} text @param {number} j */
+	delimiterSubstitutionEnd(text, j) {
+		return this.isAtDelimiterSigil() ? Lexer.substitutionEnd(text, j + 1) : -1;
+	}
+
+	/**
+	 * #6596 @param {string} text @param {number} j
+	 * @returns {{ end: number, open: boolean } | null}
+	 */
+	extglobGroup(text, j) {
+		if (!this.isAtExtglobSigil()) return null;
 		const end = Lexer.frameEnd(text, j + 1, "G");
 		const body = text.slice(j + 1, end < 0 ? text.length : end - 1);
-		if (body.trim() === "" && this.isInCommandWord()) return -1;
-		return end < 0 ? OPEN_GROUP : end;
+		if (body.trim() === "" && this.isInCommandName()) return null;
+		return { end, open: end < 0 };
 	}
 
 	/** @param {number} j */
@@ -645,10 +646,9 @@ class Lexer {
 		return j + 1;
 	}
 
-	isInCommandWord() {
+	isInCommandName() {
 		let start = this.out.length - 1;
-		while (start > 0 && !WORD_BREAKS.includes(this.out.charAt(start - 1)))
-			start--;
+		while (start > 0 && !WORD_END.test(this.out.charAt(start - 1))) start--;
 		return this.isAtCommandStart(this.out.slice(0, start));
 	}
 
@@ -658,14 +658,16 @@ class Lexer {
 		return sigil !== "!" || !this.isAtCommandStart(this.out.slice(0, -1));
 	}
 
-	/** @param {string} lexed */
+	/** @param {string} lexed @returns {boolean} */
 	isAtCommandStart(lexed) {
 		let end = lexed.length;
 		while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
 		const before = lexed.slice(0, end);
 		if (before === "" || COMMAND_STOP.includes(before.slice(-1))) return true;
 		const opener = COMMAND_OPENER_END.exec(before);
-		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
+		return (
+			opener !== null && this.isAtCommandStart(before.slice(0, opener.index))
+		);
 	}
 
 	isAtDelimiterSigil() {
