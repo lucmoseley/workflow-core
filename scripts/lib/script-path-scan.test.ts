@@ -29,6 +29,7 @@ describe("messages a shipped script prints", () => {
 		/^const RECORDED_BY = "node scripts\/record-claude-plugin\.js";$/,
 		/^\t\trecordedBy: `node scripts\/record-windows-tools\.js \$\{tool\}`,$/,
 		/^\t\t"writing, amending or reading a spec, .*`node scripts\/promote-spec\.js <brief>`",$/,
+		/^\t"node scripts\/merge-registry-anchors\.js %O %A %B",$/,
 	];
 
 	const guardFiles = fs
