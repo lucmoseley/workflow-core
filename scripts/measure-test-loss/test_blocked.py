@@ -33,6 +33,8 @@ def test_text_inside_a_heredoc_a_quote_a_comment_or_a_file_name_runs_no_test(cmd
         "cat <<EOF > x\nhi\nEOF\nnpm run test -- a.test.ts",
         'python3 -c "x = 1 << shift"\nnpm run test -- a.test.ts',
         "git init t && git -C t -c user.email=a@b commit -m x && npm run test -- a.test.ts",
+        "git commit --no-verify -m x && npm run test -- a.test.ts",
+        "echo $((x << shift))\nnpm run test -- a.test.ts",
     ],
 )
 def test_a_test_after_a_heredoc_a_quoted_shift_or_a_scratch_commit_still_counts(cmd):
@@ -64,6 +66,7 @@ def test_a_type_check_alone_by_npm_is_no_test_call():
         "npm run test -- a.test.ts && git commit -m done",
         "npm run test -- a.test.ts && git -c core.editor=true commit -m x",
         "npm run test -- a.test.ts && git -C ../wt commit -m x",
+        "git commit -m x > log; npm run test -- a.test.ts",
     ],
 )
 def test_a_call_that_commits_is_the_commit_class(cmd):

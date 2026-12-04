@@ -84,17 +84,18 @@ def scan_file(path, repo, start, end, *, tally):
                     tn = mt.group(1)
                     inside = [w for w in waits if w[0] >= t0 and w[1] <= tn]
                     waits = [w for w in waits if w not in inside]
-                    tail = (
+                    tail_from = (
                         max(last_asst, covered_to)
                         if last_asst and last_asst >= t0
                         else None
                     )
-                    covered_to = max(covered_to, tn) if tail else covered_to
+                    if tail_from:
+                        covered_to = max(covered_to, tn)
                     if not (start <= t0 <= end):
                         continue
                     spans = [(epoch(a), epoch(b)) for a, b in inside]
-                    if tail and tail < tn:
-                        spans.append((epoch(tail), epoch(tn)))
+                    if tail_from and tail_from < tn:
+                        spans.append((epoch(tail_from), epoch(tn)))
                     rows.append(
                         {
                             "repo": repo,
