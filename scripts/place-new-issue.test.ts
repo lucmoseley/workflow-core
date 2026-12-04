@@ -83,13 +83,7 @@ const run = ({
 		},
 	});
 	const stdout = r.stdout ?? "";
-	let context = "";
-	try {
-		context = JSON.parse(stdout).hookSpecificOutput.additionalContext;
-	} catch {
-		context = "";
-	}
-	return { status: r.status ?? -1, stdout, context };
+	return { status: r.status ?? -1, stdout, context: stdout };
 };
 
 beforeEach(() => {
@@ -124,11 +118,6 @@ describe("placement prompt", () => {
 			},
 		});
 		expect(r.context).toContain("#130");
-	});
-
-	it("injects nothing on a command that is not `gh issue create`", () => {
-		const r = run({ command: "grep -r 'gh issue create' scripts/" });
-		expect(r.stdout.trim()).toBe("");
 	});
 
 	it("puts the placement question only once per prompt", () => {
@@ -202,8 +191,7 @@ describe("takes: is asked per issue, not per prompt", () => {
 				CLAUDE_JOB_DIR: sessionOn(130),
 			},
 		});
-		const context = JSON.parse(r.stdout ?? "{}").hookSpecificOutput
-			.additionalContext;
+		const context = r.stdout ?? "";
 		expect(context).toContain("#137 carries no takes:");
 		expect(context).not.toContain("#900");
 	});
@@ -355,13 +343,7 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 			},
 		});
 		const stdout = r.stdout ?? "";
-		let context = "";
-		try {
-			context = JSON.parse(stdout).hookSpecificOutput.additionalContext;
-		} catch {
-			context = "";
-		}
-		return { status: r.status ?? -1, stdout, context };
+		return { status: r.status ?? -1, stdout, context: stdout };
 	};
 
 	const jobStub =
@@ -408,19 +390,6 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 		expect(r.context).toContain("output file");
 	});
 
-	it("stays silent on a command that creates nothing", () => {
-		expect(runWithOutput("ls -la", "a.txt b.txt").stdout.trim()).toBe("");
-		expect(runWithOutput("npm run test", "42 passed").stdout.trim()).toBe("");
-	});
-
-	it("stays silent on a command that merely mentions the string", () => {
-		const r = runWithOutput(
-			"grep -r 'gh issue create' scripts/",
-			"scripts/x.sh",
-		);
-		expect(r.stdout.trim()).toBe("");
-	});
-
 	it("asks for placement once per prompt, but for a label every time", () => {
 		const promptId = "shared-prompt";
 		const call = () => {
@@ -441,11 +410,7 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 					CLAUDE_JOB_DIR: sessionOn(130),
 				},
 			});
-			try {
-				return JSON.parse(r.stdout ?? "").hookSpecificOutput.additionalContext;
-			} catch {
-				return "";
-			}
+			return r.stdout ?? "";
 		};
 		const first = call();
 		expect(first).toContain("Place it too");

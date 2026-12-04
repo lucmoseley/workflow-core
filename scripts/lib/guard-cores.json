@@ -527,6 +527,33 @@
 			"failure": "open",
 			"tree": "host",
 			"host": "after-commit-notice-host.mts"
+		},
+		{
+			"name": "record-issue-claims",
+			"core": "issue-claim-hook.js",
+			"tools": "Bash",
+			"if": ["Bash(gh *)"],
+			"failure": "open",
+			"tree": "host",
+			"host": "gh-recorder-host.js"
+		},
+		{
+			"name": "record-acts",
+			"core": "gh-acts.js",
+			"tools": "Bash",
+			"if": ["Bash(*gh *)"],
+			"failure": "open",
+			"tree": "host",
+			"host": "gh-recorder-host.js"
+		},
+		{
+			"name": "place-new-issue",
+			"core": "issue-placement.js",
+			"tools": "Bash",
+			"if": ["Bash(gh *)"],
+			"failure": "open",
+			"tree": "host",
+			"host": "issue-placement-host.js"
 		}
 	]
 }
