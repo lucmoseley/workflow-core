@@ -3445,16 +3445,16 @@ function parseScript(script, spans) {
 		if (typed === SCOPE_OPEN) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
 		if (command === null) return;
-		const stepped = stepScriptCommand(state, command, {
+		const step = stepScriptCommand(state, command, {
 			parsed,
 			spans,
 			out,
 			scope: scriptScope,
 		});
-		state = stepped.state;
-		if (stepped.rebinding.spliced)
+		state = step.state;
+		if (step.rebinding.spliced)
 			stack.forEach((outer, k) => {
-				stack[k] = { ...outer, ...withRebinding(outer, stepped.rebinding) };
+				stack[k] = { ...outer, ...withRebinding(outer, step.rebinding) };
 			});
 	};
 	/** @type {ScriptMoves[]} */

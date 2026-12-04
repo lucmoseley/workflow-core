@@ -3835,7 +3835,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
-	it("keeps cd and coproc redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
+	it("keeps cd redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
 		expect(runDirs("flock /l -c 'alias x=\n(x)\ncd /a; gh x'")?.at(-1)).toEqual(
 			["", "/start"],
 		);
