@@ -2080,6 +2080,7 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 			.join("")
 			.slice(segmentStart, segmentStart + wordStart),
 		wordSoFar: prefix.slice(segmentStart + wordStart),
+		segmentStart,
 	};
 }
 
@@ -2168,10 +2169,9 @@ function isMessageOpen(lx) {
 
 const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
 const EVALUATING_OPTION =
-	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[ilx])/;
+	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[ilx]|xtrace$)/;
 
-const SHELL_HOOK_ON_LINE =
-	/ENV|PS4|SHELLOPTS|BASH_FUNC|xtrace|allexport|\(\s*\)|\bfunction\b|\b(?:export|declare|typeset|readonly)\s+-\w*f|\bset\s+[-+]\w*a/;
+const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "time", "nice"]);
 
 const INERT_COMMANDS = new Set([
 	"cd",
@@ -2192,28 +2192,20 @@ const runsOnlyInertCommands = (text) =>
 		return head === "" || INERT_COMMANDS.has(head);
 	});
 
-/** @param {string} masked @param {string[]} spans */
-const mentionsShellHook = (masked, spans) =>
-	SHELL_HOOK_ON_LINE.test(asWritten(masked, spans).replace(/['"\\]/g, ""));
-
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
-	const run = quoteOpenerRun(lx, prefix);
-	const awaited = run?.findIndex((_, i) =>
-		isShellScriptNext(run.slice(0, i), spans),
-	);
-	if (run === null || awaited === undefined || awaited < 0) return false;
-	if (mentionsShellHook(prefix ?? lx.masked(), spans)) return false;
-	const texts = run.map((w) => literal(w, spans).text);
-	const head = texts
-		.slice(0, awaited)
-		.findLastIndex((t) => SHELLS.includes(afterSlash(t)));
-	const at = shellStringAt(
-		afterSlash(texts[head] ?? ""),
-		texts.slice(head + 1),
-	);
+	const { before, segmentStart } = splitAtOpenWord(lx, prefix);
+	if ((prefix ?? lx.prefix).slice(0, segmentStart).trim() !== "") return false;
+	const { words, wi, ran } = commandWords(before);
+	if (!ran || wi !== 0) return false;
+	const texts = words.map((w) => literal(w, spans).text);
+	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
+	const shell = afterSlash(texts[head] ?? "");
+	const at = SHELLS.includes(shell)
+		? shellStringAt(shell, texts.slice(head + 1))
+		: null;
 	if (at === null) return false;
-	const script = run[head + 1 + at];
+	const script = words[head + 1 + at];
 	if (script === undefined) return false;
 	const options = texts.slice(head + 1, head + 1 + at);
 	if (options.some((o) => EVALUATING_OPTION.test(o))) return false;
