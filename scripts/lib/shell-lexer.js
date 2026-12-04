@@ -59,7 +59,7 @@ const EXPANSIONS = {
 
 const QUOTE_FRAMES = "SDE";
 
-const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`);
+const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`, "g");
 
 /** @type {Record<string, string>} */
 const FRAME_CLOSERS = {
@@ -200,13 +200,26 @@ const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
 	const lx = new Lexer([]);
+	const heredocs = Lexer.buildSubst(false);
+	let heredocClosers = "";
 	for (const [i, line] of text.split("\n").entries()) {
-		if (i > 0) lx.lex("\n");
+		if (i > 0) {
+			lx.lex("\n");
+			heredocs.lex("\n");
+		}
+		const inHeredoc = heredocs.frames.endsWith("H");
+		heredocs.lex(line);
 		lx.lex(line);
-		if (QUOTE_FRAMES_RE.test(lx.frames)) lx.reset(lx.inBackticks);
+		const unquoted = lx.frames.replace(QUOTE_FRAMES_RE, "");
+		if (!inHeredoc || unquoted === lx.frames) continue;
+		const kept = closersOf(unquoted, []);
+		if (kept === null) return null;
+		heredocClosers = `${kept}${heredocClosers}`;
+		lx.reset(lx.inBackticks);
 	}
 	const closers = closersOf(lx.frames, []);
-	return closers === null ? null : `${closers}${lx.inBackticks ? "`" : ""}`;
+	if (closers === null) return null;
+	return `${closers}${heredocClosers}${lx.inBackticks ? "`" : ""}`;
 }
 
 /** @param {string} frames @param {string[]} bodies @returns {string | null} */
