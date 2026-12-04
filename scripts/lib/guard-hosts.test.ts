@@ -39,6 +39,8 @@ const HOSTS = {
 		m.buildHostPorts,
 	"founder-wording-host.js": (m: typeof import("./founder-wording-host.js")) =>
 		m.buildHostPorts,
+	"gh-recorder-host.js": (m: typeof import("./gh-recorder-host.js")) =>
+		m.buildHostPorts,
 	"image-budget-host.js": (m: typeof import("./image-budget-host.js")) =>
 		m.buildHostPorts,
 	"issue-close-host.js": (m: typeof import("./issue-close-host.js")) =>
@@ -46,6 +48,8 @@ const HOSTS = {
 	"issue-create-label-host.js": (
 		m: typeof import("./issue-create-label-host.js"),
 	) => m.buildHostPorts,
+	"issue-placement-host.js": (m: typeof import("./issue-placement-host.js")) =>
+		m.buildHostPorts,
 	"npm-install-host.js": (m: typeof import("./npm-install-host.js")) =>
 		m.buildHostPorts,
 	"pip-install-host.js": (m: typeof import("./pip-install-host.js")) =>

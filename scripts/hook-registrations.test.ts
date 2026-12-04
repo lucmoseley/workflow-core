@@ -64,34 +64,6 @@ const REGISTRATIONS: Registration[] = [
 		],
 	},
 	{
-		event: "PostToolUse",
-		id: "scripts/place-new-issue.sh",
-		narrowing: "Bash(gh *)",
-		matcher: "Bash",
-		covers: ["Bash"],
-	},
-	{
-		event: "PostToolUse",
-		id: "scripts/record-issue-claim.js",
-		narrowing: "Bash(gh *)",
-		matcher: "Bash",
-		covers: ["Bash"],
-	},
-	{
-		event: "PostToolUse",
-		id: "scripts/release-issue-claim.js",
-		narrowing: "Bash(gh *)",
-		matcher: "Bash",
-		covers: ["Bash"],
-	},
-	{
-		event: "PostToolUse",
-		id: "scripts/record-acts.js",
-		narrowing: "Bash(*gh *)",
-		matcher: "Bash",
-		covers: ["Bash"],
-	},
-	{
 		// #289
 		event: "PostToolUse",
 		id: "scripts/record-divergence.js",

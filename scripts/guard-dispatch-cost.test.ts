@@ -664,6 +664,40 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		]);
 	});
 
+	it("costs a Bash call running gh these modules beyond a plain one, and starts (#6684)", () => {
+		const response = {
+			stdout: "",
+			stderr: "",
+			interrupted: false,
+			isImage: false,
+		};
+		const plain = dispatch({
+			hook_event_name: "PostToolUse",
+			...ls,
+			tool_response: response,
+		});
+		const r = dispatch({
+			hook_event_name: "PostToolUse",
+			tool_name: "Bash",
+			tool_input: { command: "gh issue view 7" },
+			tool_response: response,
+		});
+		expect(r.modules.filter((m) => !plain.modules.includes(m))).toEqual([
+			"lib/body-file.js",
+			"lib/gh-acts.js",
+			"lib/gh-api-call.js",
+			"lib/gh-body.js",
+			"lib/gh-call-acts.js",
+			"lib/gh-issue-ref.js",
+			"lib/gh-recorder-host.js",
+			"lib/issue-claim-hook.js",
+			"lib/issue-placement-host.js",
+			"lib/issue-placement.js",
+			"lib/round-marker.js",
+		]);
+		expect(r.children).toEqual(plain.children);
+	});
+
 	it("costs a plain Write these modules and starts", () => {
 		const call = buildWrite();
 		fs.writeFileSync(call.tool_input.file_path, call.tool_input.content);
