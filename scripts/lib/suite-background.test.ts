@@ -1101,6 +1101,9 @@ describe("lib/suite-background.js", () => {
 				'echo "`npm run test -- -t \\$x`"',
 			],
 			["timeout 590 npm \\\nrun test", "npm \\\nrun test"],
+			["timeout 590 npm run \\\ntest", "npm run \\\ntest"],
+			["timeout 590 \\\nnpm run \\\ntest", "npm run \\\ntest"],
+			["timeout \\\n590 npm run test", "npm run test"],
 			[
 				'echo "x $(echo a \\\n&& timeout 590 npm run test)"',
 				'echo "x $(echo a \\\n&& npm run test)"',
