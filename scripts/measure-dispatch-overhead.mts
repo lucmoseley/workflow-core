@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { flagValue, parseOrExit } from "./lib/cli-args.js";
 import {
-	buildScriptsCommand,
+	buildBashCWordsCommand,
 	measureCores,
 	measureStages,
-	SCRIPTS_COMMAND_BYTES,
+	readBytesFlag,
 	STAGE_SIZES,
 	timed,
 	WARM_BYTES,
@@ -48,14 +48,15 @@ function main() {
 }
 
 function reportCores(bytesFlag: string | undefined) {
-	const bytes =
-		bytesFlag === undefined ? SCRIPTS_COMMAND_BYTES : Number(bytesFlag);
-	if (!Number.isInteger(bytes) || bytes <= 0) {
+	const bytes = readBytesFlag(bytesFlag);
+	if (bytes === undefined) {
 		writeFd(2, "--bytes takes a positive whole byte count\n");
 		process.exitCode = 2;
 		return;
 	}
-	const { admitMs, cores, verdict } = measureCores(buildScriptsCommand(bytes));
+	const { admitMs, cores, verdict } = measureCores(
+		buildBashCWordsCommand(bytes),
+	);
 	const total = cores.reduce((sum, c) => sum + c.decideMs, 0);
 	const lines = [
 		`${bytes} B bash -c payload: admission ${admitMs.toFixed(0)} ms, ${cores.length} cores' decide ${total.toFixed(0)} ms, verdict ${verdict ?? "none"}`,

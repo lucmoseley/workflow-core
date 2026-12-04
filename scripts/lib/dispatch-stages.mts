@@ -11,9 +11,9 @@ export const STAGE_SIZES = [3000, 30_000, 300_000];
 // guess, #6332
 export const WARM_BYTES = 1000;
 // measured, the 350 KB incident payload, #6688
-export const SCRIPTS_COMMAND_BYTES = 350_000;
-const SCRIPT_FLAG = "x -c y ";
-const SCRIPTS_TAIL = "; gh issue edit 5 --body x";
+export const BASH_C_COMMAND_BYTES = 350_000;
+const C_WORD = "x -c y ";
+const BASH_C_TAIL = "; gh issue edit 5 --body x";
 
 // #6284
 function buildLargeCommand(bytes: number, mark = "a") {
@@ -22,12 +22,15 @@ function buildLargeCommand(bytes: number, mark = "a") {
 	return `gh issue create --title t --body "${mark}${run}b${run}c${run}d" --label kind:ticket`;
 }
 
-export function buildScriptsCommand(bytes: number) {
-	const frame = (run: string) => `bash -c "${run}${SCRIPTS_TAIL}"`;
+export function buildBashCWordsCommand(bytes: number) {
+	const frame = (run: string) => `bash -c "${run}${BASH_C_TAIL}"`;
 	const room = bytes - frame("").length;
-	return frame(
-		SCRIPT_FLAG.repeat(Math.max(0, Math.floor(room / SCRIPT_FLAG.length))),
-	);
+	return frame(C_WORD.repeat(Math.max(0, Math.floor(room / C_WORD.length))));
+}
+
+export function readBytesFlag(flag: string | undefined) {
+	const bytes = flag === undefined ? BASH_C_COMMAND_BYTES : Number(flag);
+	return Number.isInteger(bytes) && bytes > 0 ? bytes : undefined;
 }
 
 export function timed(work: () => unknown) {

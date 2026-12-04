@@ -2,9 +2,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import {
-	buildScriptsCommand,
+	BASH_C_COMMAND_BYTES,
+	buildBashCWordsCommand,
 	measureCores,
 	measureStages,
+	readBytesFlag,
 	STAGE_SIZES,
 	WARM_BYTES,
 } from "./dispatch-stages.mts";
@@ -28,14 +30,20 @@ describe("measureStages", () => {
 	});
 });
 
+describe("readBytesFlag", () => {
+	it("defaults to the incident payload's size and refuses a size that is no positive whole number", () => {
+		expect(readBytesFlag(undefined)).toBe(BASH_C_COMMAND_BYTES);
+		expect(readBytesFlag("175000")).toBe(175_000);
+		for (const bad of ["0", "-5", "1.5", "lots"])
+			expect(readBytesFlag(bad)).toBeUndefined();
+	});
+});
+
 describe("measureCores", () => {
 	it("times each admitted core's decide on a bash -c command, whose gh issue edit --body it still denies", () => {
-		const command = buildScriptsCommand(SMALL_COMMAND_BYTES);
+		const command = buildBashCWordsCommand(SMALL_COMMAND_BYTES);
 		expect(command.length).toBeLessThanOrEqual(SMALL_COMMAND_BYTES);
-		const paddingUnit = "x -c y ";
-		expect(SMALL_COMMAND_BYTES - command.length).toBeLessThan(
-			paddingUnit.length,
-		);
+		expect(command.length).toBeGreaterThan(0.99 * SMALL_COMMAND_BYTES);
 		const { cores, verdict } = measureCores(command, "guard-issue-body");
 		expect(cores.map((c) => c.name)).toEqual(["guard-issue-body"]);
 		expect(verdict).toBe("deny");
@@ -46,8 +54,8 @@ describe("measureCores", () => {
 describe("a Bash core's decide on a bash -c command of many -c words", () => {
 	it("grows linearly across a fourfold step, #6688 (a quadratic noteWrapper took the dispatch past its hook timeout)", () => {
 		const out = runWorkWithinHangTimeout({
-			setup: `const { buildScriptsCommand, measureCores } = require(${JSON.stringify(path.join(__dirname, "dispatch-stages.mts"))});
-const decideMs = (bytes) => Math.min(...Array.from({ length: ${RUNS} }, () => measureCores(buildScriptsCommand(bytes), "guard-issue-body").cores[0].decideMs));
+			setup: `const { buildBashCWordsCommand, measureCores } = require(${JSON.stringify(path.join(__dirname, "dispatch-stages.mts"))});
+const decideMs = (bytes) => Math.min(...Array.from({ length: ${RUNS} }, () => measureCores(buildBashCWordsCommand(bytes), "guard-issue-body").cores[0].decideMs));
 decideMs(${WARM_BYTES});`,
 			work: `process.stdout.write(JSON.stringify([decideMs(${FOURFOLD_FROM_BYTES}), decideMs(${4 * FOURFOLD_FROM_BYTES})]));`,
 		});
