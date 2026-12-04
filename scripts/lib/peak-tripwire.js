@@ -200,7 +200,7 @@ function findTrip(since, { readIncidents, readRunFiles }) {
 	const unmatched = sinceCursor.find(
 		({ kill, testUnjoined }) =>
 			testUnjoined !== null &&
-			require("./earlyoom-kills.js").mayBeTestRun(kill),
+			require("./earlyoom-kills.js").isUnjoinedTestCandidate(kill),
 	);
 	if (unmatched === undefined) return null;
 	const { pid, name, at } = unmatched.kill;

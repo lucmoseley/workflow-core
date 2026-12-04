@@ -662,6 +662,7 @@ const isWriteRedirect = (kind) =>
  * @property {boolean[]} lifted
  * @property {Map<number, HeldChain>} chains
  * @typedef {Omit<Parsed, "chains">} SegmentList
+ * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
@@ -775,17 +776,11 @@ function maskSubject(subject, spans) {
 /** @param {string} masked @param {string[]} spans @param {boolean} nested */
 function relexBackticks(masked, spans, nested) {
 	let out = "";
-	for (let i = 0; i < masked.length; i++) {
-		const c = masked.charAt(i);
-		if (c !== "`") {
-			const step = c === "\\" ? masked.slice(i, i + 2) : c;
-			out += step;
-			i += step.length - 1;
-			continue;
-		}
-		const end = backtickEnd(masked, i + 1);
+	let from = 0;
+	for (const { at, end } of topBackticks(masked)) {
+		out += masked.slice(from, at);
 		const raw = asWritten(
-			masked.slice(i + 1, end < 0 ? undefined : end - 1),
+			masked.slice(at + 1, end < 0 ? undefined : end - 1),
 			spans,
 		);
 		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
@@ -796,10 +791,27 @@ function relexBackticks(masked, spans, nested) {
 		);
 		const closed = end >= 0 || nested;
 		out += `$(${body}${closed ? ")".repeat(unclosedParens(body) + 1) : ""}`;
-		if (end < 0) break;
-		i = end - 1;
+		if (end < 0) return out;
+		from = end;
 	}
-	return out;
+	return out + masked.slice(from);
+}
+
+/**
+ * @param {string} text
+ * @returns {Generator<{ at: number, end: number }>}
+ */
+function* topBackticks(text) {
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (c === "\\") i++;
+		else if (c === "`") {
+			const end = backtickEnd(text, i + 1);
+			yield { at: i, end };
+			if (end < 0) return;
+			i = end - 1;
+		}
+	}
 }
 
 /** @param {string} masked */
@@ -1624,7 +1636,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open()) continue;
+		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -1909,9 +1921,8 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
-/** @param {InstanceType<typeof Lexer>} lx */
-function splitAtOpenWord(lx) {
-	const { prefix } = lx;
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
+function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const units = prefix.split("");
 	for (const [first, last] of lx.closedSubstitutions())
 		units.fill("_", first, last + 1);
@@ -2012,15 +2023,23 @@ function isMessageOpen(lx) {
 const isJoinHeld = (lx, spans) =>
 	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
 
-/** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
-function quoteOpenerRun(lx) {
-	const { words, wi, ran } = commandWords(splitAtOpenWord(lx).before);
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
+function quoteOpenerRun(lx, prefix) {
+	const { words, wi, ran } = commandWords(splitAtOpenWord(lx, prefix).before);
 	return ran ? words.slice(wi) : null;
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isShellScriptOpen(lx, spans) {
-	const run = quoteOpenerRun(lx);
+/** #6698 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isInScriptSubstitution(lx, spans) {
+	const lexed = lx.masked();
+	return lx
+		.openSubstitutionStarts()
+		.some((at) => isShellScriptOpen(lx, spans, lexed.slice(0, at)));
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
+function isShellScriptOpen(lx, spans, prefix) {
+	const run = quoteOpenerRun(lx, prefix);
 	return run !== null && scriptStart(run, spans) !== null;
 }
 
@@ -2033,7 +2052,7 @@ function isScriptOpen(lx, spans) {
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
- * @typedef {{ tracker: InstanceType<typeof Lexer>, depth: number, lines: string[], slots: HeredocBody[] }} OpenMessage
+ * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
  */
 
 /** @type {MaskedLine} */
@@ -2045,8 +2064,8 @@ const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 function buildFallbackSplitter(lx, spans) {
 	/** @type {OpenScript | null} */
 	let script = null;
-	/** @type {OpenMessage | null} */
-	let message = null;
+	/** @type {HeldWord | null} */
+	let held = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
@@ -2054,6 +2073,16 @@ function buildFallbackSplitter(lx, spans) {
 	/** @type {{ walk: InstanceType<typeof Lexer>, floor: number } | null} */
 	let overRead = null;
 	let continuesLine = false;
+	/** @type {string[]} */
+	let sinceQuoteOpen = [];
+	/** @param {string[]} texts */
+	const restartQuoteOpening = (texts) => {
+		sinceQuoteOpen = [...texts];
+	};
+	/** @param {string[]} texts */
+	const keepSinceQuoteOpen = (texts) => {
+		sinceQuoteOpen.push(...texts);
+	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
 		const { text, outer } = scriptWordValue(tracker, wordFrom);
@@ -2086,29 +2115,29 @@ function buildFallbackSplitter(lx, spans) {
 			handedBack = { line, slots };
 			return HELD;
 		}
-		if (opened >= 0 && isMessageOpen(tracker)) {
-			const depth = tracker.frames.length - 1;
-			message = { tracker, depth, lines: [line], slots: [...slots] };
+		const isOpenAfter = buildHeldWordTest(tracker, opened >= 0, trackerSpans);
+		if (isOpenAfter !== null) {
+			held = { tracker, isOpenAfter, lines: [line], slots: [...slots] };
 			return HELD;
 		}
 		return { texts: [maskText(lx, line)], slots };
 	};
-	/** #6595 @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
-	const maskMessage = (line, slots) => {
-		const open = /** @type {OpenMessage} */ (message);
+	/** @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
+	const maskHeld = (line, slots) => {
+		const open = /** @type {HeldWord} */ (held);
 		open.tracker.lex("\n");
 		open.lines.push(line);
 		open.slots.push(...slots);
-		if (open.tracker.clone().lexFrameEnd(line, 0, open.depth) < 0) {
+		if (open.isOpenAfter(line)) {
 			open.tracker.lex(line);
 			return HELD;
 		}
-		message = null;
+		held = null;
 		return maskOpening(open.lines.join("\n"), open.slots, false);
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskLine = (line, slots, handsBack) => {
-		if (message !== null) return maskMessage(line, slots);
+		if (held !== null) return maskHeld(line, slots);
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
@@ -2162,25 +2191,27 @@ function buildFallbackSplitter(lx, spans) {
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
+		const closing = closeQuoteScopes(
+			sinceQuoteOpen,
+			[...subshellStart, inside, ...subshellEnd],
+			closers,
+		);
 		const after = maskLine(split.after, slots, false);
+		restartQuoteOpening(after.texts);
 		return {
-			texts: [
-				...subshellStart,
-				inside,
-				...subshellEnd,
-				...closers,
-				...after.texts,
-			],
+			texts: [...closing, ...after.texts],
 			slots: after.slots,
 		};
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskOne = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
-		const shown =
-			script !== null || message !== null || atTop
-				? maskLine(line, slots, handsBack)
-				: maskInQuote(line, slots, floor, split);
+		const byLine = script !== null || held !== null || atTop;
+		const shown = byLine
+			? maskLine(line, slots, handsBack)
+			: maskInQuote(line, slots, floor, split);
+		if (atTop) restartQuoteOpening(shown.texts);
+		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
@@ -2205,9 +2236,9 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
-		if (message !== null) {
-			const { lines, slots } = message;
-			message = null;
+		if (held !== null) {
+			const { lines, slots } = held;
+			held = null;
 			return { texts: lines.map((line) => maskText(lx, line)), slots };
 		}
 		if (script === null) return null;
@@ -2218,9 +2249,65 @@ function buildFallbackSplitter(lx, spans) {
 	return {
 		mask,
 		drain,
-		isSplitOpen: () =>
-			script !== null || message !== null || quotes.frames !== "",
+		isSplitOpen: () => script !== null || held !== null || quotes.frames !== "",
 	};
+}
+
+/**
+ * #6595 #6698
+ * @param {InstanceType<typeof Lexer>} tracker @param {boolean} quoteOpen @param {string[]} spans
+ * @returns {((line: string) => boolean) | null}
+ */
+function buildHeldWordTest(tracker, quoteOpen, spans) {
+	if (quoteOpen && isMessageOpen(tracker)) {
+		const depth = tracker.frames.length - 1;
+		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
+	}
+	if (!isInScriptSubstitution(tracker, spans)) return null;
+	return (line) => {
+		const after = tracker.clone();
+		after.lex(line);
+		return isInScriptSubstitution(after, spans);
+	};
+}
+
+/**
+ * #6649
+ * @param {string[]} kept @param {string[]} body @param {string[]} closers
+ */
+function closeQuoteScopes(kept, body, closers) {
+	const joined = kept.join("\n");
+	const headLength = Math.max(0, new Lexer([]).lexOpenAt(joined, 1));
+	const masked = [...kept, ...body, ...closers].join("\n");
+	const left =
+		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
+	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
+	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
+	return [
+		...body,
+		...(tick ? ["`"] : []),
+		...closers,
+		...(parens ? [parens] : []),
+	];
+}
+
+/** @param {string} masked */
+function unclosedBacktickAt(masked) {
+	for (const { at, end } of topBackticks(masked)) if (end < 0) return at;
+	return -1;
+}
+
+/** @param {string} masked */
+function openScopeCount(masked) {
+	const read = { segments: flatten(masked, true), joins: parseJoins(masked) };
+	const caseWords = caseWordMarks(read);
+	let open = 0;
+	read.segments.forEach((segment, i) => {
+		if (entryAt(caseWords, i, "case-word mark")) return;
+		if (segment === SCOPE_OPEN) open++;
+		else if (segment === SCOPE_CLOSE) open--;
+	});
+	return open;
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -5029,7 +5116,7 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
-/** @type {WeakMap<SegmentList, boolean[]>} */
+/** @type {WeakMap<SegmentRead, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
 /**
@@ -5061,7 +5148,7 @@ const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
 	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
 );
 
-/** @param {SegmentList} parsed @returns {boolean[]} */
+/** @param {SegmentRead} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
@@ -5070,10 +5157,10 @@ function caseWordMarks(parsed) {
 	return marks;
 }
 
-/** @type {WeakMap<SegmentList, boolean[][]>} */
+/** @type {WeakMap<SegmentRead, boolean[][]>} */
 const caseReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {boolean[][]} */
+/** @param {SegmentRead} parsed @returns {boolean[][]} */
 function caseWordReadings(parsed) {
 	const known = caseReadingsMemo.get(parsed);
 	if (known) return known;
@@ -5097,7 +5184,7 @@ function markedInBoth(offMarks, onMarks) {
 	);
 }
 
-/** @param {SegmentList} parsed @param {boolean} extglobOn */
+/** @param {SegmentRead} parsed @param {boolean} extglobOn */
 function scanCaseWords(parsed, extglobOn) {
 	/** @type {CaseScan} */
 	const scan = {
@@ -5112,7 +5199,7 @@ function scanCaseWords(parsed, extglobOn) {
 }
 
 /**
- * @param {CaseScan} scan @param {SegmentList} parsed
+ * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
 function markCaseWord(scan, { segments, joins }, segment, i) {
@@ -5399,10 +5486,10 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
-/** @type {WeakMap<SegmentList, readonly boolean[]>} */
+/** @type {WeakMap<SegmentRead, readonly boolean[]>} */
 const extglobReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {readonly boolean[]} */
+/** @param {SegmentRead} parsed @returns {readonly boolean[]} */
 function extglobReadings(parsed) {
 	const known = extglobReadingsMemo.get(parsed);
 	if (known) return known;
@@ -8272,25 +8359,25 @@ function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
+ * @param {Command} cmd
  * @returns {{ sub: string, args: string[] }[]}
  */
-const gitWords = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const git = gitRunWords(run.words, spans);
+const gitWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const git = gitRunWords(run.words, cmd.spans);
 		return git ? [git] : [];
 	});
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[] })[]}
+ * @param {Command} cmd
+ * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
  */
-const ghWords = (words, spans) =>
-	unwrap(words, spans).flatMap(({ words: ws, wrapperWords }) => {
-		const gh = dispatchingGhCall(ws, spans);
-		return gh ? [{ ...gh, wrapperWords }] : [];
+const ghWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const gh = dispatchingGhCall(run.words, cmd.spans);
+		return gh
+			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			: [];
 	});
 
 /**
@@ -8312,10 +8399,10 @@ const ghRuns = (cmd) =>
 			: [];
 	});
 
-/** @param {string[]} words @param {string[]} spans @returns {string[][]} */
-const commitPathsArgs = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const args = nodeScriptArgs(run.words, spans, "commit-paths.js");
+/** @param {Command} cmd @returns {string[][]} */
+const commitPathsArgs = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const args = nodeScriptArgs(run.words, cmd.spans, "commit-paths.js");
 		return args ? [args] : [];
 	});
 

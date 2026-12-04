@@ -278,7 +278,7 @@ function findGateRun(k, boot, seats) {
 }
 
 /** #6149 @param {Kill} k */
-const mayBeTestRun = (k) =>
+const isUnjoinedTestCandidate = (k) =>
 	k.kind !== "test run" && kindOf(k.name) === "node or python process";
 
 /**
@@ -542,7 +542,7 @@ module.exports = {
 	byKind,
 	incidentTitle,
 	isOver,
-	mayBeTestRun,
+	isUnjoinedTestCandidate,
 	readIncidentTickets,
 	readIncidents,
 };

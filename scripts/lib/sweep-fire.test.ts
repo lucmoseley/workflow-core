@@ -116,6 +116,11 @@ describe("what counts as firing the sweep", () => {
 		expect(spent()).toBe(1);
 	});
 
+	it("spends a unit on a gh workflow run a heredoc feeds to bash (#6689)", () => {
+		expect(denial("bash <<OUT\ngh workflow run ci.yml\nOUT")).toBeNull();
+		expect(spent()).toBe(1);
+	});
+
 	it("spends once per segment of a compound command", () => {
 		expect(denial(`${FIRE} && ${FIRE}`)).toBeNull();
 		expect(spent()).toBe(2);

@@ -635,6 +635,47 @@ describe("write-secret", () => {
 		expect(fs.readFileSync(target, "utf8")).toBe("B=2\n");
 	});
 
+	it("refuses with exit 2, reading nothing, where stderr's reader has gone before the hidden prompt, unlike a prompt shown (#6432)", async () => {
+		seed("A=1\n");
+		let rawMode = false;
+		const tty = Object.assign(new PassThrough(), {
+			setRawMode(raw: boolean) {
+				rawMode ||= raw;
+				return tty;
+			},
+		});
+		const attempted: string[] = [];
+		const closeStderrOnTtyCheck = () => {
+			const captured = fs.writeSync;
+			vi.spyOn(fs, "writeSync").mockImplementation((fd, ...rest) => {
+				if (fd === 2) {
+					attempted.push(String(rest[0]));
+					throw Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+				}
+				return (captured as (...a: unknown[]) => number)(fd, ...rest);
+			});
+			return true;
+		};
+		Object.defineProperty(tty, "isTTY", { get: closeStderrOnTtyCheck });
+		const real = Object.getOwnPropertyDescriptor(process, "stdin");
+		if (real === undefined) throw new Error("process.stdin has no descriptor");
+		Object.defineProperty(process, "stdin", { value: tty, configurable: true });
+		try {
+			const r = await runInProcessAsync(SCRIPT, ["K"], {
+				cwd: host,
+				env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+			});
+			expect(r.status).toBe(2);
+		} finally {
+			Object.defineProperty(process, "stdin", real);
+		}
+		expect(rawMode).toBe(false);
+		expect(attempted).toContain(
+			refused("its prompt could not be shown (EPIPE)."),
+		);
+		expect(read()).toBe("A=1\n");
+	});
+
 	it("refuses an empty value without creating the file", () => {
 		const r = run(["K"], "");
 		expect(r.status).toBe(2);

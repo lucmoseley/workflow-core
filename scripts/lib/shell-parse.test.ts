@@ -1990,8 +1990,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b; '$(gh x ')')"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '"<(gh x)\ngh y"`, ["gh=/b", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x "\n")"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x <<'E'\nE\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x \`\n\`)"true\ngh y"`, ["gh=/start", "gh=/b"]],
 	])(
-		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550)",
+		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550, #6698)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
@@ -8754,6 +8758,67 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 					{ isDir: () => true },
 				).filter((run) => run.startsWith("git")),
 			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
+});
+
+describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
+	it.each([
+		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
+		['echo "$(cd /tmp # `\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<\'E\'\n$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n$((\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n\'$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nit\'s $(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n\'(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n"(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nit\'s `\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nx $(echo \'a\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && echo \'x\ny `\' && flock "a\nb" true)"', []],
+		[
+			'echo "$(cd /tmp && case x in a) echo \'`\';; esac && flock "a\nb" true)"',
+			[],
+		],
+		['echo "`cd /tmp && echo \'(\' && flock "a\nb" true`"', []],
+		['echo "`cd /tmp # (\nflock "a\nb" true`"', []],
+		['echo "`cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true`"', []],
+		['(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)', ["/x"]],
+		[
+			'echo $(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x; (cd /y && echo "$(cd /tmp && flock "a\nb" true)"; git status); git log)',
+			["/y", "/x"],
+		],
+		[
+			'(cd /x && echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+		['(cd /x && echo "`cd /tmp # (\nflock "a\nb" true`"; git status)', ["/x"]],
+		[
+			'(cd /x && echo `echo "$(cd /tmp # (\nflock "a\nb" true)"`; git status)',
+			["/x"],
+		],
+		[
+			"(cd /x && echo 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' \"`cd /tmp # (\nflock \"a\nb\" true`\"; git status)",
+			["/x"],
+		],
+	])(
+		"closes the scopes that text leaves open and no scope opened before the quote, as the plain row of #6586 does: %j",
+		(command, enclosing) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual([
+				...enclosing.map((cwd) => `git@${cwd}`),
+				"git@/start",
+				"git@/start",
+			]);
 		},
 	);
 });

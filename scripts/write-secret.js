@@ -521,13 +521,14 @@ function sweepAside(aside, pid) {
 	}
 	try {
 		fs.rmSync(aside);
-		writeFd(2, `write-secret: removed ${aside}, ${LEFT}.\n`);
 	} catch (e) {
 		writeFd(
 			2,
 			`write-secret: warning — ${aside}, ${LEFT}, could not be removed (${caught(e).code ?? "error"}). Delete it by hand.\n`,
 		);
+		return;
 	}
+	writeFd(2, `write-secret: removed ${aside}, ${LEFT}.\n`);
 }
 
 /** @returns {string | null} */
@@ -704,19 +705,26 @@ function storeValue(file, name, value) {
  * @param {boolean} replaced
  */
 function reportStored(file, name, replaced) {
+	/** @type {string} */
+	let fault;
 	try {
-		writeFd(
-			1,
-			`write-secret: ${replaced ? "replaced" : "added"} ${name} in ${file}\n`,
-		);
-	} catch (e) {
-		ignoreFailure(() =>
+		if (
 			writeFd(
-				2,
-				`write-secret: ${name} is stored in ${file}, but its success line could not be printed (${caught(e).code ?? "error"}).\n`,
-			),
-		);
+				1,
+				`write-secret: ${replaced ? "replaced" : "added"} ${name} in ${file}\n`,
+			)
+		)
+			return;
+		fault = "EPIPE";
+	} catch (e) {
+		fault = caught(e).code ?? "error";
 	}
+	ignoreFailure(() =>
+		writeFd(
+			2,
+			`write-secret: ${name} is stored in ${file}, but its success line could not be printed (${fault}).\n`,
+		),
+	);
 }
 
 /**
@@ -773,7 +781,8 @@ function main(argv) {
 		}
 		return upsertEnv(file, name, piped, false);
 	}
-	writeFd(2, `Value for ${name} (typing hidden, Enter to finish): `);
+	if (!writeFd(2, `Value for ${name} (typing hidden, Enter to finish): `))
+		return refuse(file, "its prompt could not be shown (EPIPE).", 2);
 	return readHidden(process.stdin).then(
 		(raw) => {
 			writeFd(2, "\n");

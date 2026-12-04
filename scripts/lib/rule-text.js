@@ -12,6 +12,7 @@ const {
 } = require("./script-path.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { writeFd } = require("./write-fd.js");
 
 const RULES_DIR = "docs/agents/rules";
 
@@ -241,7 +242,8 @@ function expandCommands(text, root, env) {
 	try {
 		commands = readConfig({ root, env, quiet: true }).commands;
 	} catch (e) {
-		process.stderr.write(
+		writeFd(
+			2,
 			`WARN rule-text: ${caught(e).message} — every {command:} line dropped\n`,
 		);
 	}

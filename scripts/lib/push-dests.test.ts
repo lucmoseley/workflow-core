@@ -3,7 +3,12 @@
 import { describe, expect, it } from "vitest";
 import { fakeSymbolicName } from "./git-tree-fake.js";
 import { readPush } from "./push-dests.js";
-import { gitWords, parseCommand } from "./shell-parse.js";
+import {
+	gitWords,
+	parseCommand,
+	TEXT_ONLY_PORTS,
+	walkCommands,
+} from "./shell-parse.js";
 
 interface Row {
 	kind: string;
@@ -31,8 +36,9 @@ const detached = (src: string) => detachedName(TREE, src);
 
 function read(command: string, names = onTopic): Read {
 	const parsed = parseCommand(command);
-	const words = (parsed.segments[0] ?? "").split(" ").filter(Boolean);
-	const [git] = gitWords(words, parsed.spans);
+	const gits: ReturnType<typeof gitWords> = [];
+	walkCommands(parsed, (cmd) => gits.push(...gitWords(cmd)), TEXT_ONLY_PORTS);
+	const [git] = gits;
 	if (git?.sub !== "push") throw new Error(`not a push: ${command}`);
 	return readPush(git.args, parsed.spans, names);
 }
