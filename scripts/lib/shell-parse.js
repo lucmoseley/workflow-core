@@ -58,7 +58,6 @@ const {
 	Lexer,
 	SPACE,
 	backtickEnd,
-	closersAfter,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
@@ -2685,9 +2684,11 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {GitEnv} gitEnv
  * @property {ReadonlySet<string>} functions
  * @property {boolean} coprocRedefinable
+ * @property {ReadonlySet<string>} aliases
  * @property {{ dirs: import("./shell-dirs.js").DirsState, names: string[],
  *   noRedirects: boolean, gitEnv: GitEnv, functions: ReadonlySet<string>,
- *   coprocRedefinable: boolean, vars: ScopeVars }[]} stack
+ *   coprocRedefinable: boolean, aliases: ReadonlySet<string>,
+ *   vars: ScopeVars }[]} stack
  * @property {ApartSaved[]} apart
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
@@ -2732,6 +2733,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	gitEnv: new Map(),
 	functions: new Set(),
 	coprocRedefinable: false,
+	aliases: new Set(),
 	stack: [],
 	apart: [],
 	bodyMoves: [],
@@ -2799,6 +2801,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 		{
 			text: (w) => headText(w, walk.scope),
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
+			aliases: walk.aliases,
 		},
 	);
 	harvestSegment(walk, cw, head);
@@ -2945,7 +2948,7 @@ const copyVars = (scope) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable } = walk;
+	const { functions, coprocRedefinable, aliases } = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -2954,6 +2957,7 @@ function openScope(walk) {
 		gitEnv,
 		functions,
 		coprocRedefinable,
+		aliases,
 		vars,
 	});
 	walk.dirs = openChainScope(dirs);
@@ -2976,6 +2980,7 @@ function closeScope(walk) {
 		walk.gitEnv = back.gitEnv;
 		walk.functions = back.functions;
 		walk.coprocRedefinable = back.coprocRedefinable;
+		walk.aliases = back.aliases;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -3337,6 +3342,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
  * @property {string[]} unread
  * @property {ReadonlySet<string>} functions
  * @property {boolean} coprocRedefinable
+ * @property {ReadonlySet<string>} aliases
  * @property {number} cdAt
  */
 
@@ -3357,6 +3363,7 @@ function parseScript(script, spans) {
 		unread: [],
 		functions: new Set(),
 		coprocRedefinable: false,
+		aliases: new Set(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -3550,6 +3557,7 @@ function stepScriptCommand(
 		{
 			text: (w) => knownText(w, spans),
 			isNumberName: (name) => isScriptNumberName(next, name, spans),
+			aliases: next.aliases,
 		},
 	);
 	const stepped = cw.ran
@@ -5987,16 +5995,22 @@ const mayRedefineUnshown = (cw, command) =>
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName }} reading
- * @returns {readonly string[]}
+ * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName,
+ *   aliases: ReadonlySet<string> }} reading
+ * @returns {Redefined}
  */
 function redefinedAt(parsed, { segment, head, cw }, reading) {
-	if (runsApart(parsed, head)) return [];
 	const command = buildReadCommand(
 		cw.words.slice(cw.wi),
 		parsed.spans,
 		reading.text,
 	);
+	const callsAlias = [
+		...cw.words.slice(0, cw.wi).map(reading.text),
+		...command.texts.slice(0, command.at + 1),
+	].some((word) => word !== null && reading.aliases.has(word));
+	if (callsAlias) return { names: UNSHOWN_REDEFINABLE, aliases: [] };
+	if (runsApart(parsed, head)) return { names: [], aliases: [] };
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -6005,6 +6019,7 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 	/** @type {IsNumberName} */
 	const isNumberName = (name) =>
 		!reassigned.has(name) && reading.isNumberName(name);
+	const aliases = literalAliasNames(command);
 	if (
 		isEvaluatingCommand(command, isNumberName) ||
 		isEvaluatingSegment(
@@ -6013,72 +6028,52 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 			isNumberName,
 		)
 	)
-		return UNSHOWN_REDEFINABLE;
-	const aliased = inertAliasNames(command);
-	if (aliased !== null)
-		return UNSHOWN_REDEFINABLE.filter((name) => aliased.includes(name));
-	return mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [];
+		return { names: UNSHOWN_REDEFINABLE, aliases: aliases ?? [] };
+	if (aliases !== null)
+		return {
+			names: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
+			aliases,
+		};
+	return {
+		names: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
+		aliases: [],
+	};
 }
+
+/** @typedef {{ names: readonly string[], aliases: readonly string[] }} Redefined */
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 
 /** @param {ReadCommand} command @returns {string[] | null} */
-function inertAliasNames({ texts, at }) {
+function literalAliasNames({ texts, at }) {
 	if (texts[at] !== "alias") return null;
 	const args = texts.slice(at + 1);
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
-	const defined = /** @type {string[]} */ (args).filter((arg) =>
-		arg.includes("="),
-	);
-	return defined.every((arg) => isInertCode(arg.slice(arg.indexOf("=") + 1)))
-		? defined.map((arg) => beforeFirst(arg, "="))
-		: null;
+	return /** @type {string[]} */ (args)
+		.filter((arg) => arg.includes("="))
+		.map((arg) => beforeFirst(arg, "="));
 }
-
-const COMPOUND_WORDS = new Set([
-	...COMMAND_OPENING_WORDS,
-	...OPENERS,
-	...CLOSERS.keys(),
-	"function",
-]);
-
-/** @param {string} code */
-function isInertCode(code) {
-	if (
-		closersAfter(code) !== "" ||
-		ODD_TRAILING_BACKSLASH.test(code) ||
-		SPLICING_OPERATOR.test(maskSubject(code, []).masked)
-	)
-		return false;
-	const parsed = parseCommand(code);
-	return parsed.segments.every((segment, i) => {
-		const { opens, closes, words } = compoundWords(segment);
-		return (
-			segment !== SCOPE_OPEN &&
-			segment !== SCOPE_CLOSE &&
-			opens.length === 0 &&
-			closes.length === 0 &&
-			!COMPOUND_WORDS.has(words[0] ?? "") &&
-			!hasDefinitionAt(parsed, i) &&
-			segmentReach(parsed, segment, i, new Set()) !== "arms"
-		);
-	});
-}
-
-const SPLICING_OPERATOR = /;;|;&|<</;
-
-const ODD_TRAILING_BACKSLASH = /(?<!\\)(?:\\\\)*\\$/;
 
 /**
- * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean }} state
- * @param {readonly string[]} names
+ * @param {ReadonlySet<string>} set @param {readonly string[]} names
+ * @returns {ReadonlySet<string>}
  */
-const withRedefined = ({ functions, coprocRedefinable }, names) => ({
-	functions: names.every((name) => functions.has(name))
-		? functions
-		: new Set([...functions, ...names]),
-	coprocRedefinable: coprocRedefinable || names.includes("coproc"),
+const withNames = (set, names) =>
+	names.every((name) => set.has(name)) ? set : new Set([...set, ...names]);
+
+/**
+ * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
+ *   aliases: ReadonlySet<string> }} state
+ * @param {Redefined} redefined
+ */
+const withRedefined = (
+	{ functions, coprocRedefinable, aliases },
+	redefined,
+) => ({
+	functions: withNames(functions, redefined.names),
+	coprocRedefinable: coprocRedefinable || redefined.names.includes("coproc"),
+	aliases: withNames(aliases, redefined.aliases),
 });
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
