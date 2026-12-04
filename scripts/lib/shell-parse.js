@@ -1921,18 +1921,32 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
+const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
+const SIGIL_READ_AS_WORD = "$";
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
 function splitAtOpenWord(lx, prefix = lx.prefix) {
-	const units = prefix.split("");
-	for (const [first, last] of lx.closedSubstitutions())
-		units.fill("_", first, last + 1);
-	const segment = lastEntry(flatten(units.join("")), "flattened segment");
-	let start = segment.length;
-	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	const at = prefix.length - segment.length + start;
+	const substitutionsBlanked = prefix.split("");
+	const bodiesBlanked = prefix.split("");
+	for (const { start, bodyStart, end } of lx.closedSubstitutions()) {
+		if (start >= prefix.length) continue;
+		substitutionsBlanked.fill("_", start, end + 1);
+		bodiesBlanked.fill("_", bodyStart, end);
+		if (PROCESS_SUBSTITUTION_SIGIL.test(prefix.charAt(start)))
+			bodiesBlanked[start] = SIGIL_READ_AS_WORD;
+	}
+	const segment = lastEntry(
+		flatten(substitutionsBlanked.join("")),
+		"flattened segment",
+	);
+	let wordStart = segment.length;
+	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
+	const segmentStart = prefix.length - segment.length;
 	return {
-		before: lastEntry(flatten(prefix.slice(0, at)), "flattened segment"),
-		wordSoFar: prefix.slice(at),
+		before: bodiesBlanked
+			.join("")
+			.slice(segmentStart, segmentStart + wordStart),
+		wordSoFar: prefix.slice(segmentStart + wordStart),
 	};
 }
 

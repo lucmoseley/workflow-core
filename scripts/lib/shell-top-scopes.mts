@@ -5,6 +5,12 @@ export const ARRAY_ASSIGN_END =
 
 const SUBSTITUTION_OPENER_END = /[$<>`]$/;
 
+interface ClosedSubstitution {
+	start: number;
+	bodyStart: number;
+	end: number;
+}
+
 interface ScopeOpening {
 	openedAt: number | null;
 	substitution: boolean;
@@ -22,13 +28,16 @@ const cloneScope = (scope: Scope): Scope =>
 const scopeWords = (scope: Scope): BodyWords | null =>
 	scope.kind === "array" ? null : scope.words;
 
-const substitutionStart = ({
+const substitutionSpan = ({
 	kind,
 	openedAt,
 	substitution,
-}: Scope): number | null => {
+}: Scope): { start: number; bodyStart: number } | null => {
 	if (openedAt === null || !substitution) return null;
-	return kind === "backtick" ? openedAt : openedAt - 1;
+	return {
+		start: kind === "backtick" ? openedAt : openedAt - 1,
+		bodyStart: openedAt + 1,
+	};
 };
 
 const buildFloorGroup = (): Scope => ({
@@ -42,7 +51,7 @@ const buildFloorGroup = (): Scope => ({
 export class TopScopes {
 	root = new BodyWords();
 	stack: Scope[] = [];
-	closedSubstitutions: [number, number][] = [];
+	closedSubstitutions: ClosedSubstitution[] = [];
 	overRead = false;
 
 	/** #6592 */
@@ -57,9 +66,9 @@ export class TopScopes {
 		return Object.assign(new TopScopes(), {
 			root: this.root.clone(),
 			stack: this.stack.map(cloneScope),
-			closedSubstitutions: this.closedSubstitutions.map(
-				([first, last]): [number, number] => [first, last],
-			),
+			closedSubstitutions: this.closedSubstitutions.map((closed) => ({
+				...closed,
+			})),
 			overRead: this.overRead,
 		});
 	}
@@ -139,12 +148,12 @@ export class TopScopes {
 	}
 
 	recordClose(scope: Scope, at: number): void {
-		const first = substitutionStart(scope);
-		if (first !== null) this.closedSubstitutions.push([first, at]);
+		const span = substitutionSpan(scope);
+		if (span !== null) this.closedSubstitutions.push({ ...span, end: at });
 	}
 
 	openSubstitutionStarts(): number[] {
-		return this.stack.flatMap((scope) => substitutionStart(scope) ?? []);
+		return this.stack.flatMap((scope) => substitutionSpan(scope)?.start ?? []);
 	}
 
 	/** #6592 */
