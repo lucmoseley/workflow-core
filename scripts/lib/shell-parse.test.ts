@@ -1990,8 +1990,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b; '$(gh x ')')"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '"<(gh x)\ngh y"`, ["gh=/b", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x "\n")"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x <<'E'\nE\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x \`\n\`)"true\ngh y"`, ["gh=/start", "gh=/b"]],
 	])(
-		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550)",
+		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550, #6698)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},

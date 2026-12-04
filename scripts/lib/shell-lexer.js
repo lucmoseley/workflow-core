@@ -357,6 +357,10 @@ class Lexer {
 		return this.scopes.closedSubstitutions;
 	}
 
+	openSubstitutionStarts() {
+		return this.scopes.openSubstitutionStarts();
+	}
+
 	/** @param {number} floor */
 	closersAbove(floor) {
 		return this.scopes.closersAbove(floor);
