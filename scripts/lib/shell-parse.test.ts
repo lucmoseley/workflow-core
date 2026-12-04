@@ -1809,9 +1809,33 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it("decodes a split ANSI-C script's closing line when its word runs on past the line (#6519)", () => {
-		expect(cwds(`bash -c $'cd /b\ncd \\'/c\\'; gh y'"a\nb"`)).toContain(
-			"gh=/c",
-		);
+		const gh = walkMap(`bash -c $'cd /b\ncd \\'/c\\'; gh y'"a\nb"`, (c) => ({
+			words: c.words.map((w) => literal(w, c.spans).text),
+			cwd: c.cwd,
+		})).filter((c) => c.words[0] === "gh");
+		expect(gh).toEqual([{ words: ["gh", "ya"], cwd: "/c" }]);
+	});
+
+	it.each([
+		[`bash -c $'cd /b\ncd c'"\ncd d\ngh y"`, "gh=/b/c/d"],
+		[`bash -c "cd /b\ntrue"$'\ncd \\x2fc\ngh y'`, "gh=/c"],
+		[`bash -c 'cd /b\n'"gh y"`, "gh=/b"],
+		[`X=/c; bash -c 'cd /b\n'"cd $X\ngh y"`, "gh=/c"],
+		[`bash -c 'cd /b\n'"gh y"; gh x`, "gh=/start"],
+	])(
+		"unquotes each quote a split shell script's word runs on into by its own kind, %s (#6591)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it("walks no command out of the quote characters between a split script's quotes (#6591)", () => {
+		expect(cwds(`bash -c 'cd /b\n'"true\ngh y"`)).toEqual([
+			"bash=/start",
+			"cd=/start",
+			"true=/b",
+			"gh=/b",
+		]);
 	});
 
 	it.each([
