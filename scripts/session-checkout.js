@@ -189,9 +189,6 @@ const RUN = {
 				? `session checkout: pushed ${made.head} to ${made.queue}${made.merged ? mergedIn : ""}\n${made.lander}\nIt has not landed: the queue lander moves main to it once the full suite passes. ${renderLandHandOff(process.env)}\n`
 				: `session checkout: nothing to land — every commit of ${made.dir}'s HEAD is on ${VERIFIED_REF} or ${REMOTE}/${made.queue} already\n`,
 		);
-		const { buildCoverageWarning } = require("./lib/push-coverage.js");
-		const warning = made.coverage && buildCoverageWarning(made.coverage);
-		if (warning) writeFd(2, `session checkout: ${warning}\n`);
 		return 0;
 	},
 	reap: () => {
