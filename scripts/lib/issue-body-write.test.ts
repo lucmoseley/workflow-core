@@ -77,6 +77,10 @@ describe("a raw body write through gh issue edit is denied", () => {
 			"addressed by URL rather than number",
 		],
 		['gh issue edit 96 97 --body "x"', "several issues at once"],
+		[
+			"a[1 2]=1 gh issue edit 5 --body new",
+			"behind a subscript holding a blank (#6664)",
+		],
 		['gh issue edit 132 -R owner/repo -b "x"', "another repo"],
 		['/usr/bin/gh issue edit 132 --body "x"', "an absolute path to gh"],
 		['GH_TOKEN=x gh issue edit 132 --body "x"', "behind an env assignment"],

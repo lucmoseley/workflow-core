@@ -1,4 +1,11 @@
-const ASSIGNMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
+const NAME = "[A-Za-z_][A-Za-z0-9_]*";
+
+const ASSIGNMENT_NAME = new RegExp(`^${NAME}`);
+
+const WHOLE_NAME = new RegExp(`^${NAME}$`);
+
+/** @param {string} text */
+const isName = (text) => WHOLE_NAME.test(text);
 
 /**
  * #6583
@@ -47,4 +54,4 @@ function parseAssignment(word) {
 		: null;
 }
 
-module.exports = { parseAssignment };
+module.exports = { parseAssignment, NAME, isName };
