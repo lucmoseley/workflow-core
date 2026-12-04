@@ -9,6 +9,7 @@ const {
 } = require("./gate-check.js");
 const { readJson, writeJson } = require("./refill-json.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
+const { asObject } = require("./json-shape.mts");
 
 // guess, #2279
 const GATE_SWEEP_MS = 30 * 60 * 1000;
@@ -68,10 +69,7 @@ const buildUncheckedPrompt = (row) =>
 const buildStateSeen = (state) => `[${state}]`;
 
 /** @param {unknown} raw @returns {Record<string, unknown>} */
-const recordOf = (raw) =>
-	typeof raw === "object" && raw !== null
-		? /** @type {Record<string, unknown>} */ (raw)
-		: {};
+const recordOf = (raw) => asObject(raw) ?? {};
 
 /** @param {unknown} raw @returns {Judgement[]} */
 function judgementsOf(raw) {

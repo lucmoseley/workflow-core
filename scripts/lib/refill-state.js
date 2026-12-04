@@ -1,12 +1,13 @@
 const { recordJobs } = require("./loop-jobs.js");
 const { parseOverflowStart } = require("./overflow-notice.js");
 const { REFILL_STATE_FILE, refillPath } = require("./refill-dir.js");
-const { parseGoalProgress, parseStrings } = require("./refill-goal.js");
+const { parseGoalProgress } = require("./refill-goal.js");
 const { readJson, writeJson } = require("./refill-json.js");
 const {
 	isNumberOrNull,
 	isObject,
 	isStringOrNull,
+	stringMembers,
 } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
@@ -177,7 +178,7 @@ function parseState(raw, log = () => undefined) {
 		handedOff: parseLaunchCount(r.handedOff),
 		overflowStart: parseOverflowStart(r.overflowStart),
 		goalProgress: parseGoalProgress(r.goalProgress),
-		probeBrokenRoots: parseStrings(r.probeBrokenRoots),
+		probeBrokenRoots: stringMembers(r.probeBrokenRoots),
 		seatTriedAt: parseSeatTimes(r.seatTriedAt),
 		loggedOut: parseSeatTimes(r.loggedOut),
 		...(typeof r.bootedAt === "number" ? { bootedAt: r.bootedAt } : {}),

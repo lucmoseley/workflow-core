@@ -52,10 +52,7 @@ function implicitRowOfText(key, text, rel) {
  * @returns {Record<string, unknown> | null}
  */
 function rowOf(rows, rel) {
-	const row = rows[rel];
-	return row !== null && typeof row === "object"
-		? /** @type {Record<string, unknown>} */ (row)
-		: null;
+	return asObject(rows[rel]);
 }
 
 /**

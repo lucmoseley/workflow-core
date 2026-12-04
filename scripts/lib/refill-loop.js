@@ -17,9 +17,9 @@ const {
 	markParked,
 } = require("./refill-blocks.js");
 const { limitWaitOf } = require("./refill-limits.js");
-const { parseGoal, parseStrings } = require("./refill-goal.js");
+const { parseGoal } = require("./refill-goal.js");
 const { buildSeatName } = require("./refill-seats.js");
-const { isObject } = require("./json-shape.mts");
+const { isObject, stringMembers } = require("./json-shape.mts");
 
 /**
  * @typedef {object} Control
@@ -83,7 +83,7 @@ function parseScope(raw) {
 	const r = isObject(raw) ? raw : {};
 	return {
 		mode: r.mode === "normal" ? "normal" : "away",
-		repos: parseStrings(r.repos),
+		repos: stringMembers(r.repos),
 		goal: parseGoal(r),
 	};
 }
@@ -137,7 +137,7 @@ function parseControl(raw) {
 		...parsePause(raw.paused),
 		...parseLaunchHold(raw.launchHold),
 		...parseAway(raw.away),
-		seats: parseStrings(raw.seats),
+		seats: stringMembers(raw.seats),
 		scope: parseScope(raw.scope),
 	};
 }

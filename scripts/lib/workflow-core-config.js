@@ -266,9 +266,7 @@ const isNonNegativeNumber = (v) =>
 /** @param {unknown} v @returns {v is FounderNotice} */
 function isFounderNotice(v) {
 	if (!isObject(v)) return false;
-	const { workflow, repo, mention } = /** @type {Record<string, unknown>} */ (
-		v
-	);
+	const { workflow, repo, mention } = v;
 	return (
 		[workflow, repo, mention].every((x) => typeof x === "string" && x !== "") &&
 		String(repo).includes("/") &&
@@ -281,9 +279,9 @@ const isString = (v) => typeof v === "string";
 
 /** @param {unknown} v @returns {v is string[]} */
 const isCommandList = (v) =>
-	Array.isArray(v) &&
+	isStrings(v) &&
 	v.length > 0 &&
-	v.every((x) => typeof x === "string" && x.trim() !== "" && !x.includes("\n"));
+	v.every((x) => x.trim() !== "" && !x.includes("\n"));
 
 /** @param {unknown} v @returns {v is string[]} */
 const isTokenList = (v) => isStrings(v) && v.every((x) => /^\S+$/.test(x));
@@ -309,14 +307,13 @@ const isLandingTester = (v) =>
 /** @param {unknown} v @returns {v is Ci} */
 function isCi(v) {
 	if (!isObject(v)) return false;
-	const o = /** @type {Record<string, unknown>} */ (v);
 	return (
-		Object.keys(o).every((k) => k === "runner" || k === "timeoutMinutes") &&
-		CI_RUNNERS.includes(/** @type {CiRunner} */ (o.runner)) &&
-		(o.timeoutMinutes === undefined ||
-			(isPositiveInt(o.timeoutMinutes) &&
-				(o.runner !== "ubuntu-slim" ||
-					Number(o.timeoutMinutes) <= SLIM_MAX_MINUTES)))
+		Object.keys(v).every((k) => k === "runner" || k === "timeoutMinutes") &&
+		CI_RUNNERS.includes(/** @type {CiRunner} */ (v.runner)) &&
+		(v.timeoutMinutes === undefined ||
+			(isPositiveInt(v.timeoutMinutes) &&
+				(v.runner !== "ubuntu-slim" ||
+					Number(v.timeoutMinutes) <= SLIM_MAX_MINUTES)))
 	);
 }
 
@@ -576,15 +573,14 @@ function readOverrides(cfg) {
 		warnReadAsDefault(cfg, "overrides", "an object");
 		return overrides;
 	}
-	const obj = /** @type {Record<string, unknown>} */ (o);
+	const obj = o;
 	for (const k of Object.keys(obj)) {
 		if (k !== "skills" && k !== "output_style")
 			warnUnknownKey(cfg, `overrides.${k}`);
 	}
-	if (isObject(obj.skills))
-		overrides.skills = /** @type {Record<string, string>} */ (obj.skills);
+	if (isStringRecord(obj.skills)) overrides.skills = obj.skills;
 	else if ("skills" in obj)
-		warnReadAsDefault(cfg, "overrides.skills", "an object");
+		warnReadAsDefault(cfg, "overrides.skills", "an object of strings");
 	overrides.output_style = readOutputStyle(cfg, obj);
 	return overrides;
 }
@@ -596,7 +592,7 @@ function readOverrides(cfg) {
 function readManualRender(cfg) {
 	if (!("manualRender" in cfg.raw)) return;
 	const m = cfg.raw.manualRender;
-	const obj = isObject(m) ? /** @type {Record<string, unknown>} */ (m) : {};
+	const obj = isObject(m) ? m : {};
 	const { command, outputs } = obj;
 	const isValid =
 		typeof command === "string" &&
@@ -962,8 +958,7 @@ function readConfig({
 	const archScan = /** @type {{exclude?: string[]}|undefined} */ (
 		readSubObject(cfg, "archScan", {
 			exclude: [
-				(v) =>
-					Array.isArray(v) && v.every((p) => typeof p === "string" && p !== ""),
+				(v) => isStrings(v) && v.every((p) => p !== ""),
 				"an array of non-empty strings",
 			],
 		})

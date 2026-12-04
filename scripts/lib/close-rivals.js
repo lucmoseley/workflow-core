@@ -4,7 +4,7 @@ const {
 	CLOSE_RIVALS_RECORD_PREFIX,
 	RESEARCH_LADDER_PREFIX,
 } = require("./priced-options-limbs");
-const { isStrings } = require("./json-shape.mts");
+const { isObject, isStrings } = require("./json-shape.mts");
 const {
 	RUNGS,
 	rungCounts,
@@ -20,7 +20,6 @@ const {
 	splitQuestions,
 } = require("./round-marker");
 const {
-	isObject,
 	RESEND_ONLY,
 	isPassed,
 	lastRefusal,

@@ -234,7 +234,6 @@ const RESEND_ONLY = "RE-SEND ONLY THE CORRECTED QUESTION, not the whole round.";
 module.exports = {
 	RESEND_ONLY,
 	refusalLimb,
-	isObject,
 	isPassed,
 	passedNumbers,
 	lastRefusal,

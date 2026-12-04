@@ -30,10 +30,6 @@ const { isObject, isStringOrNull } = require("./json-shape.mts");
 /** @type {readonly GoalForm[]} */
 const FORMS = ["issues", "drain", "unblock", "topic"];
 
-/** @param {unknown} raw */
-const parseStrings = (raw) =>
-	Array.isArray(raw) ? raw.filter((s) => typeof s === "string") : [];
-
 /** @param {{repo: string|null, number: number}} ref */
 const buildRefText = ({ repo, number }) => `${repo ?? ""}#${number}`;
 
@@ -327,7 +323,6 @@ module.exports = {
 	buildProgressText,
 	buildShortlistGoal,
 	buildGoalRefusal,
-	parseStrings,
 	isSameGoal,
 	parseAskedRefs,
 	parseGoal,

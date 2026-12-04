@@ -34,7 +34,7 @@ const { listingId } = require("./listing-id.js");
 const { pathKind } = require("./path-kind.js");
 const { buildGitRunner, keyOf } = require("./read-audit-git.js");
 const idSeam = require("./session-id.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 
 const STORE = ".test-file-results";
 
@@ -273,10 +273,10 @@ function buildCommitAt(git, treeish) {
 function isTreeHolding({ listings, dirs, git }, at) {
 	const lists = asIds(listings);
 	const calls = asIds(git);
-	if (!lists || !calls || !Array.isArray(dirs)) return false;
+	if (!lists || !calls || !isStrings(dirs)) return false;
 	return (
 		[...lists].every(([dir, id]) => at.listing(dir) === id) &&
-		dirs.every((dir) => typeof dir === "string" && at.isDir(dir)) &&
+		dirs.every((dir) => at.isDir(dir)) &&
 		[...calls].every(([key, id]) => at.git(key) === id)
 	);
 }
