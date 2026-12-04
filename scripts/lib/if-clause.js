@@ -344,17 +344,40 @@ let lastRead = null;
  */
 function commandTexts(subject) {
 	if (lastRead?.subject !== subject)
-		lastRead = {
-			subject,
-			texts: [
-				subject,
-				...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map((s) =>
-					s.replace(PREFIX_RE, ""),
-				),
-			].flatMap(readings),
-		};
+		lastRead = { subject, texts: commandReadings(subject, 0) };
 	return lastRead.texts;
 }
+
+/**
+ * @param {string} subject
+ * @param {number} depth
+ * @returns {string[]}
+ */
+function commandReadings(subject, depth) {
+	const texts = [
+		subject,
+		...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map((s) =>
+			s.replace(PREFIX_RE, ""),
+		),
+	].flatMap(readings);
+	if (depth >= MAX_DEPTH) return texts;
+	for (const script of inlineScripts(subject))
+		texts.push(...commandReadings(script, depth + 1));
+	return texts;
+}
+
+const QUOTED_PIECE = QUOTING_RE.source.replace(/(?<!\\)\((?!\?)/g, "(?:");
+
+const INLINE_SCRIPT_RE = new RegExp(
+	`(?<!\\S)-[A-Za-z]*c[A-Za-z]*\\s+(?:-\\S*\\s+)*((?:${QUOTED_PIECE}|[^\\s'"\\\\])+)`,
+	"g",
+);
+
+/** @param {string} subject */
+const inlineScripts = (subject) =>
+	[...subject.matchAll(INLINE_SCRIPT_RE)].map((m) =>
+		unquote(requiredGroup(m, 1, INLINE_SCRIPT_RE)),
+	);
 
 module.exports = {
 	expansionReadings,
