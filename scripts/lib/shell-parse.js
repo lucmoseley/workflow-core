@@ -691,7 +691,7 @@ function parseCommand(subject, spans = []) {
 /**
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
- * @typedef {{ value: string | null, fromEnv: boolean }} Probed
+ * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
  * @typedef {{ found: Splice[], isProbe: boolean, textOf: (s: Splice, n: number) => string }} SplicePass
  */
 
@@ -744,8 +744,11 @@ const marksIn = (text, re, found) =>
 	);
 
 /** @param {Map<string, Probed>} values @param {Splice} s */
-const splicedText = (values, s) =>
-	scriptSafeText(values.get(s.key)?.value ?? null, s.double);
+function splicedText(values, s) {
+	const probed = values.get(s.key);
+	const value = probed?.kind === "local" ? probed.value : null;
+	return scriptSafeText(value, s.double);
+}
 
 /** @param {string | null} value @param {boolean} double */
 function scriptSafeText(value, double) {
@@ -761,23 +764,25 @@ function probedValues(parsed, found) {
 	eachSegment(walk, (segment) => {
 		const text = asWritten(segment, parsed.spans);
 		for (const { key, name } of marksIn(text, PROBE_RE, found)) {
-			const probed = probedValue(name, walk.scope);
+			const probed = probeSplice(name, walk.scope);
 			const had = values.get(key);
 			const agrees =
-				had === undefined ||
-				(had.value === probed.value && had.fromEnv === probed.fromEnv);
-			values.set(key, agrees ? probed : { value: null, fromEnv: false });
+				had === undefined || JSON.stringify(had) === JSON.stringify(probed);
+			values.set(key, agrees ? probed : UNREAD);
 		}
 	});
 	return values;
 }
 
+/** @type {Probed} */
+const UNREAD = { kind: "unread" };
+
 /** @param {string | null} name @param {Scope} scope @returns {Probed} */
-function probedValue(name, scope) {
-	if (name === null || scope.dead.has(name))
-		return { value: null, fromEnv: false };
-	if (!scope.locals.has(name)) return { value: null, fromEnv: true };
-	return { value: scope.locals.get(name) || null, fromEnv: false };
+function probeSplice(name, scope) {
+	if (name === null || scope.dead.has(name)) return UNREAD;
+	if (!scope.locals.has(name)) return { kind: "env" };
+	const value = scope.locals.get(name);
+	return value ? { kind: "local", value } : UNREAD;
 }
 
 /**
@@ -789,7 +794,7 @@ function splicesBySegment(parsed, found, values) {
 	parsed.segments.forEach((segment, segIdx) => {
 		const names = marksIn(asWritten(segment, parsed.spans), SPLICE_RE, found)
 			.filter((s) => splicedText(values, s) === null)
-			.map((s) => (values.get(s.key)?.fromEnv ? s.name : null));
+			.map((s) => (values.get(s.key)?.kind === "env" ? s.name : null));
 		if (names.length > 0) bySegment.set(segIdx, names);
 	});
 	return bySegment;
@@ -7347,14 +7352,16 @@ const cwdOf = (walk) => walk.dirs.dirs[0];
 /** @param {Parsed} parsed @param {number} segIdx @param {Scope} scope */
 const isSpliceUnread = (parsed, segIdx, scope) =>
 	(parsed.unreadSplices.get(segIdx) ?? []).some(
-		(name) => name === null || !envWord(name, scope),
+		(name) => name === null || !isEnvWord(name, scope),
 	);
 
 /** @param {string} name @param {Scope} scope */
-const envWord = (name, scope) =>
-	!scope.locals.has(name) &&
-	!scope.dead.has(name) &&
-	literalValue(scope.vars[name] ?? "", scope, "strict");
+function isEnvWord(name, scope) {
+	const value = scope.vars[name];
+	if (value === undefined || scope.locals.has(name) || scope.dead.has(name))
+		return false;
+	return Boolean(literalValue(value, scope, "strict"));
+}
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
 function doubtSplicedCwd(walk, segIdx, segment) {
