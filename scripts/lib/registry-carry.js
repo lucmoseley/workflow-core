@@ -5,7 +5,11 @@ const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 const { parseIndexEntries } = require("./git-objects.js");
 const { caught } = require("./caught.js");
 const { githeadShas, readMergeHeadLines } = require("./merge-heads.js");
-const { buildAnchorsText, parseRows } = require("./registry-anchors-file.js");
+const {
+	ANCHORS,
+	buildAnchorsText,
+	parseRows,
+} = require("./registry-anchors-file.js");
 
 const CARRIED_KINDS = new Set(["UNANCHORED", "STALE-PROSE"]);
 
@@ -13,6 +17,7 @@ const CARRIED_KINDS = new Set(["UNANCHORED", "STALE-PROSE"]);
  * @typedef {{ theirs: string[], lands: boolean }} Merge
  * @typedef {{ guard: string, digest: string }} Carried
  * @typedef {{ guard: string, why: string }} Kept
+ * @typedef {{ carried: Carried[], dropped: string[], kept: Kept[], none: string | null, notDropped: string | null }} Judged
  * @typedef {{ kind: string, guard: string, digest?: string, hashes?: string[] }} Row
  * @typedef {Row & { digest: string, hashes: string[] }} Candidate
  */
@@ -110,15 +115,50 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 	});
 }
 
+// #6684
+/**
+ * @param {string} root
+ * @param {{ base: string, theirs: string }} revs
+ * @param {Row[]} stale
+ * @returns {{ dropped: string[], notDropped: string | null }}
+ */
+function judgeDropped(root, { base, theirs }, stale) {
+	const orphans = stale.filter((w) => w.kind === "ORPHAN-ANCHOR");
+	if (orphans.length === 0) return { dropped: [], notDropped: null };
+	/** @type {Record<string, string>[]} */
+	const sides = [];
+	for (const rev of [base, "HEAD", theirs]) {
+		const r = git(root, ["show", `${rev}:${ANCHORS}`]);
+		const rows = r.error ? null : parseRows(r.out);
+		if (rows === null)
+			return { dropped: [], notDropped: `${rev}'s anchors went unread` };
+		sides.push(rows);
+	}
+	const [o = {}, a = {}, b = {}] = sides;
+	const dropped = orphans
+		.map((w) => w.guard)
+		.filter((g) => g in o && g in a !== g in b);
+	return { dropped, notDropped: null };
+}
+
 /**
  * @param {string} root
  * @param {Merge} merge
  * @param {Row[]} stale
  * @param {{ oursStale: Set<string> | null, readTheirsFresh: (rev: string) => Set<string> | null }} parents
- * @returns {{ carried: Carried[], kept: Kept[], none: string | null }}
+ * @returns {Judged}
  */
 function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
+	/** @type {Judged} */
+	const settled = {
+		carried: [],
+		dropped: [],
+		kept: [],
+		none: null,
+		notDropped: null,
+	};
 	const nothing = (/** @type {string} */ why) => ({
+		...settled,
 		carried: [],
 		kept: [],
 		none: why,
@@ -134,39 +174,40 @@ function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
 	const [base] = baseList;
 	if (baseList.length !== 1 || base === undefined)
 		return nothing(`the merge has ${baseList.length} merge bases`);
+	Object.assign(settled, judgeDropped(root, { base, theirs }, stale));
 	if (oursStale === null) return nothing("HEAD's rows went unread");
 
-	/** @type {Kept[]} */
-	const kept = [];
 	const rows = stale.filter(isCandidate).filter((w) => {
 		if (!oursStale.has(w.guard)) return true;
-		kept.push({ guard: w.guard, why: "it is not fresh on HEAD" });
+		settled.kept.push({ guard: w.guard, why: "it is not fresh on HEAD" });
 		return false;
 	});
-	if (rows.length === 0) return { carried: [], kept, none: null };
+	if (rows.length === 0) return settled;
 
-	const survivors = dropBothChanged(root, { base, theirs }, rows, kept);
+	const survivors = dropBothChanged(root, { base, theirs }, rows, settled.kept);
 	if (typeof survivors === "string") return nothing(survivors);
-	if (survivors.length === 0) return { carried: [], kept, none: null };
+	if (survivors.length === 0) return settled;
 
 	const theirsFresh = readTheirsFresh(theirs);
 	if (theirsFresh === null) return nothing(`${theirs}'s rows went unread`);
-	/** @type {Carried[]} */
-	const carried = [];
 	for (const w of survivors)
 		if (theirsFresh.has(w.guard))
-			carried.push({ guard: w.guard, digest: w.digest });
-		else kept.push({ guard: w.guard, why: `it is not fresh on ${theirs}` });
-	return { carried, kept, none: null };
+			settled.carried.push({ guard: w.guard, digest: w.digest });
+		else
+			settled.kept.push({
+				guard: w.guard,
+				why: `it is not fresh on ${theirs}`,
+			});
+	return settled;
 }
 
 /**
  * @param {string} root
- * @param {string} rel
- * @param {Carried[]} carried
+ * @param {{ carried: Carried[], dropped: string[] }} settled
  * @returns {string | null}
  */
-function writeCarried(root, rel, carried) {
+function writeSettled(root, { carried, dropped }) {
+	const rel = ANCHORS;
 	const listed = git(root, [
 		"--literal-pathspecs",
 		"ls-files",
@@ -193,6 +234,7 @@ function writeCarried(root, rel, carried) {
 		const rows = parseRows(text);
 		if (rows === null) return null;
 		for (const c of carried) rows[c.guard] = c.digest;
+		for (const g of dropped) delete rows[g];
 		return buildAnchorsText(rows);
 	};
 	const next = patch(staged.out);
@@ -215,4 +257,4 @@ function writeCarried(root, rel, carried) {
 	return null;
 }
 
-module.exports = { judgeCarry, readMerge, writeCarried };
+module.exports = { judgeCarry, readMerge, writeSettled };

@@ -590,7 +590,7 @@ that is judged as the session runs, not at dispatch:
   you, writes the arbiter claim that makes the assignee readable as live
   (mantahostels#645), and takes `parked` off (#2703), which no bare `gh issue
   edit --add-assignee` does. The release at the member's close is made for you
-  — `scripts/release-issue-claim.js` drops the claim off a `gh
+  — the dispatch's `record-issue-claims` core drops the claim off a `gh
   issue close <n>` run through the Bash tool (mantahostels#706); run `release-issue <n>`
   by hand on a close made from the web UI, by a script or through `gh api`,
   one carrying `--repo`, or one whose issue number is a shell variable.

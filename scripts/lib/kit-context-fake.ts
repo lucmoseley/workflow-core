@@ -23,6 +23,7 @@ export function fakeKitContext<P extends object = object>(
 		agent: "",
 		agentLabel: "main",
 		permissionMode: undefined,
+		promptId: undefined,
 		ruleText: readRuleText,
 		corePaths: (text) => text,
 		scriptPath: (name) => `scripts/${name}`,
