@@ -78,7 +78,8 @@ export const execFn = (file: string, args: string[], opts: object) => {
 	if (args[0] !== "list") return cp.execFileSync(file, args, opts);
 	const cwd = cwdOf(opts);
 	const argAfter = (flag: string) => {
-		const value = args[args.indexOf(flag) + 1];
+		const at = args.indexOf(flag);
+		const value = at === -1 ? undefined : args[at + 1];
 		if (value === undefined) throw new Error(`execFn: ${flag} has no value`);
 		return value;
 	};
