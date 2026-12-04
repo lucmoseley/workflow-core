@@ -162,7 +162,7 @@ function decide(command, ctx) {
 		walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, parsed.spans, cmd);
+				refused ??= judgeGh(quiet, cmd);
 			},
 			quiet,
 		);
@@ -333,13 +333,12 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {string[]} spans
  * @param {import("./shell-parse.js").Command} cmd
  * @returns {Refusal | null}
  */
-function judgeGh(ctx, spans, { segment, words, leading, cwd }) {
-	for (const gh of ghWords(words, spans)) {
-		const refusal = judgeGhRun(ctx, spans, gh, { segment, leading, cwd });
+function judgeGh(ctx, cmd) {
+	for (const gh of ghWords(cmd)) {
+		const refusal = judgeGhRun(ctx, gh, cmd);
 		if (refusal) return refusal;
 	}
 	return null;
@@ -347,12 +346,11 @@ function judgeGh(ctx, spans, { segment, words, leading, cwd }) {
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {string[]} spans
- * @param {import("./shell-words.js").GhCall & { wrapperWords: string[] }} gh
- * @param {{ segment: string, leading: string[], cwd: string }} cmd
+ * @param {import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string }} gh
+ * @param {{ segment: string, leading: string[], spans: string[] }} cmd
  * @returns {Refusal | null}
  */
-function judgeGhRun(ctx, spans, gh, { segment, leading, cwd }) {
+function judgeGhRun(ctx, gh, { segment, leading, spans }) {
 	const repoEnv = carriesVar("GH_REPO", leading, gh.wrapperWords);
 	/** @param {string | undefined} w */
 	const lit = (w) => literal(w ?? "", spans).text;
@@ -369,7 +367,7 @@ function judgeGhRun(ctx, spans, gh, { segment, leading, cwd }) {
 		segment,
 		repo: pr.repo,
 		repoEnv,
-		cwd,
+		cwd: gh.cwd,
 		args: pr.args.slice(1),
 	});
 }

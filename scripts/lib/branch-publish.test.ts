@@ -83,6 +83,12 @@ describe("a pull request is denied", () => {
 		expect(why).toContain("opens a pull request");
 		expect(why).toContain(readRuleText("branch-publish"));
 	});
+
+	it("bash fed gh pr create by a heredoc (#6689)", () => {
+		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
+		expect(why).toContain("opens a pull request");
+		expect(why).toContain(readRuleText("branch-publish"));
+	});
 });
 
 describe("a merge of a Dependabot pull request is denied with the Dependabot rule (#2020)", () => {
@@ -131,6 +137,15 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 	it("looks the PR up from the directory the command runs in", () => {
 		denial(
 			`cd ${elsewhere} && gh pr merge 12`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
+
+	it("looks the PR up from the directory a heredoc-fed shell runs it in (#6689)", () => {
+		denial(
+			`bash <<OUT\ncd ${elsewhere} && gh pr merge 12\nOUT`,
 			shared,
 			ghAnswering("echo true"),
 		);
