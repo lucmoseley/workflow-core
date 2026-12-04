@@ -39,6 +39,17 @@ describe("standing gc.log (#6253)", () => {
 		expect(fs.existsSync(at)).toBe(true);
 	});
 
+	it("names the gc command but no pruneExpire for a log another failure wrote", async () => {
+		fs.writeFileSync(
+			path.join(repo, ".git", "gc.log"),
+			"fatal: failed to run repack\n",
+		);
+		const r = await run();
+		expect(r.stderr).toContain("STANDING-GC-LOG");
+		expect(r.stderr).toMatch(/git -C \S+ gc`/);
+		expect(r.stderr).not.toContain("gc.pruneExpire");
+	});
+
 	it("is quiet when no gc.log stands", async () => {
 		const r = await run(["--json"]);
 		expect(r.exit).toBe(0);
@@ -59,6 +70,6 @@ describe("standing gc.log (#6253)", () => {
 			env: { ...process.env, CLAUDE_PROJECT_DIR: repo, GITHUB_ACTIONS: "" },
 		});
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain("gc.log");
+		expect(r.stdout).toContain("STANDING-GC-LOG");
 	});
 });

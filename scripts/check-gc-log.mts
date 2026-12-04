@@ -11,23 +11,26 @@ import { shellQuote } from "./lib/sh-quote.mts";
 
 // measured, #6253: 402 of 3016 unreachable loose objects were over 12h old
 const PRUNE_GRACE = "12.hours.ago";
+const LOG_NAME = "gc.log";
+const LOOSE_OBJECTS = /unreachable loose objects/;
 
-function standingLog(log: string, text: string) {
+function readStandingLog(log: string, text: string) {
 	const stat = fs.statSync(log, { throwIfNoEntry: false });
 	return stat === undefined
 		? null
 		: { text: text.trim(), ms: Date.now() - stat.mtimeMs };
 }
 
-const SPEC: CheckSpec = {
+export const SPEC: CheckSpec = {
 	name: "gc-log",
 	usage: "node check-gc-log.mts [--json]",
 	run(ctx) {
-		const common = commonDirOrSkip(ctx, "gc.log");
-		const log = path.join(common, "gc.log");
+		const common = commonDirOrSkip(ctx, LOG_NAME);
+		const log = path.join(common, LOG_NAME);
 		const read = readText(log);
 		if (read.state === "unreadable") ctx.broken(`${log}: ${read.message}`);
-		const found = read.state === "read" ? standingLog(log, read.data) : null;
+		const found =
+			read.state === "read" ? readStandingLog(log, read.data) : null;
 		if (found !== null) {
 			const age = describeAge(found.ms);
 			const git = `git -C ${shellQuote(common)}`;
@@ -35,7 +38,7 @@ const SPEC: CheckSpec = {
 				"STANDING-GC-LOG",
 				`${log} is ${age} old`,
 				{ path: log, ageMs: Math.round(found.ms), text: found.text },
-				"gc.log",
+				LOG_NAME,
 			);
 			ctx.say(
 				`STANDING-GC-LOG — ${log} (${age} old) reads:\n` +
@@ -45,7 +48,9 @@ const SPEC: CheckSpec = {
 						.join("") +
 					"  git's automatic gc skips while this log is younger than gc.logExpiry (default 1 day), and each later run rewrites it while the cause stands.\n" +
 					`  Clear it: \`${git} gc\`.\n` +
-					`  Keep auto gc from writing it again: \`${git} config gc.pruneExpire ${PRUNE_GRACE}\`.\n` +
+					(LOOSE_OBJECTS.test(found.text)
+						? `  Keep auto gc from writing it again: \`${git} config gc.pruneExpire ${PRUNE_GRACE}\`.\n`
+						: "") +
 					"  Nothing was run; this check only reports.\n",
 			);
 		}
