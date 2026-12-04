@@ -4115,7 +4115,8 @@ const LEADING_BLANKS = /^(?:\\\n|[ \t])*/;
 function operatorAfter(text, place) {
 	if (!place) return null;
 	const rest = text.slice(place.to);
-	const from = place.to + rest.length - rest.replace(LEADING_BLANKS, "").length;
+	const blanks = rest.length - rest.replace(LEADING_BLANKS, "").length;
+	const from = place.to + blanks;
 	const op = operatorAt(OPERATORS, text, from);
 	return op === undefined
 		? { op: "", from: place.to, to: place.to }
@@ -4169,9 +4170,9 @@ function endPlace(parsed, places, text, at) {
 	if (segments[at] === "" && joins[at] === JOIN.AFTER_CLOSE)
 		return endPlace(parsed, places, text, at - 1);
 	if (segments[at] !== SCOPE_CLOSE) return places[at] ?? null;
-	const inner = places.slice(0, at).findLast((place) => place != null);
-	if (!inner) return null;
-	const from = inner.to;
+	const lastPlace = places.slice(0, at).findLast((place) => place != null);
+	if (!lastPlace) return null;
+	const from = lastPlace.to;
 	const close = /^[\s;&]*[)`]/.exec(text.slice(from));
 	return close ? { to: from + close[0].length } : null;
 }
