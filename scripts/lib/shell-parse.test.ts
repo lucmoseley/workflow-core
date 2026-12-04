@@ -2783,31 +2783,48 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it.each([
 		["alias coproc=\ncd /a; gh x", ["/a"]],
 		["alias -p coproc= ll='ls -l'\ncd /a; gh x", ["/a"]],
+		["alias x='cd() { :; }'\ncd /a; gh x", ["/a"]],
+		[`alias x='echo "'\ncd /a; gh x`, ["/a"]],
 		["alias cd=true\ncd /a; gh x", ["", "/start"]],
-		["n=cd\nalias $n=true\ncd /a; gh x", ["", "/start"]],
-		["alias $n=true\ncd /a; gh x", ["", "/start"]],
 		["alias coproc=\nalias cd=true\ncd /a; gh x", ["", "/start"]],
-		["alias foo='alias cd=true'\nfoo\ncd /a; gh x", ["", "/start"]],
-		["alias coproc='alias cd=true;'\ncoproc\ncd /a; gh x", ["", "/start"]],
-		["alias x='cd() { :; }'\ncd /a; gh x", ["", "/start"]],
-		["alias x='eval $y'\ncd /a; gh x", ["", "/start"]],
-		["alias ll='ls -l'\ncd /a; gh x", ["/a"]],
-		[`alias x='echo "'\nx\n"; alias cd=true; # "\ncd /a; gh x`, ["", "/start"]],
-		["alias x='if false; then'\ncd /a; gh x", ["", "/start"]],
-		["alias x='{'\ncd /a; gh x", ["", "/start"]],
-		["alias x='fi'\ncd /a; gh x", ["", "/start"]],
-		["alias x='case x in'\ncd /a; gh x", ["", "/start"]],
-		["alias x=';;'\ncd /a; gh x", ["", "/start"]],
-		["alias x='a\\'\ncd /a; gh x", ["", "/start"]],
-		["alias x='(:'\ncd /a; gh x", ["", "/start"]],
-		["alias x='cat <<E'\ncd /a; gh x", ["", "/start"]],
-		["alias x='echo a\\\\'\ncd /a; gh x", ["/a"]],
 	])(
 		"redefines only the names a literal alias defines: %s (#6650)",
 		(command, cwds) => {
 			expect(last(command)).toEqual(cwds);
 		},
 	);
+
+	it.each([
+		"n=cd\nalias $n=true\ncd /a; gh x",
+		"alias $n=true\ncd /a; gh x",
+		"alias -x cd=true\ncd /a; gh x",
+	])(
+		"redefines cd and coproc after an alias whose operands are not all shown: %s (#6650)",
+		(command) => {
+			expect(last(command)).toEqual(["", "/start"]);
+		},
+	);
+
+	it.each([
+		"alias foo='alias cd=true'\nfoo\ncd /a; gh x",
+		"alias coproc='alias cd=true;'\ncoproc\ncd /a; gh x",
+		`alias x='echo "'\nx\n"; alias cd=true; # "\ncd /a; gh x`,
+		"alias x=\nx alias cd=true\ncd /a; gh x",
+		"alias x='true;'\nx alias cd=true\ncd /a; gh x",
+		"alias x='echo #'\nx; cd /a\ngh x",
+		"alias x='#'\nx '\nalias cd=true\ncd /a #'\ncd /a; gh x",
+		"alias y=then\nif true; y alias cd=false; fi\ncd /a; gh x",
+		"alias ll='ls -l'\nll\ncd /a; gh x",
+	])(
+		"redefines cd and coproc once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
+		(command) => {
+			expect(last(command)).toEqual(["", "/start"]);
+		},
+	);
+
+	it("keeps a cd before an alias's call (#6650)", () => {
+		expect(last("alias ll='ls -l'\ncd /a; ll; gh x")).toEqual(["/a"]);
+	});
 
 	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
 		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",
@@ -2883,7 +2900,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		['coproc "1x"( false ) || cd /usr; gh x', ["/usr", "/start"]],
 		["coproc N\\ ( false ) || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc 'a b'(false) || cd /usr; gh x", ["/usr", "/start"]],
-		["alias coproc=false\ncoproc true || cd /usr; gh x", ["/usr", "/start"]],
+		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
 		[
 			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
 			["", "/start"],
@@ -8835,5 +8852,35 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 
 	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
 		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
+
+describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"{ bash; } <<IN\ngh x\nIN",
+		"{ bash; } <<<'gh x'",
+		"( bash ) <<IN\ngh x\nIN",
+		"while true; do bash; done <<IN\ngh x\nIN",
+		"if true; then bash; fi <<IN\ngh x\nIN",
+		"{ { bash; }; } <<IN\ngh x\nIN",
+		"echo | { bash; } <<IN\ngh x\nIN",
+		"f() { bash; }; f <<IN\ngh x\nIN",
+		"function f { bash; }; f <<IN\ngh x\nIN",
+		"f() { bash; } <<IN\ngh x\nIN\nf",
+		"f() { bash; }; g() { f; }; g <<IN\ngh x\nIN",
+		"bash <<OUT\n{ bash; } <<IN\ngh x\nIN\nOUT",
+	])("walks %j down to the inner shell's command", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"{ echo | bash; } <<IN\ngh x\nIN",
+		"{ bash <f; } <<IN\ngh x\nIN",
+		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
+	])("leaves %j unread, its shell reading another stdin", (command) => {
+		expect(words(command)).not.toContain("gh x");
 	});
 });

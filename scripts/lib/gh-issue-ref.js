@@ -40,10 +40,7 @@ function repoOf(text) {
 	return m ? `${m[1]}/${m[2]}` : "";
 }
 
-/** @param {{ payload: Record<string, unknown>, envSession: string }} ctx */
-function sessionOf(ctx) {
-	const own = ctx.payload.session_id;
-	return typeof own === "string" && own ? own : ctx.envSession;
-}
+/** @param {{ session: string, env: Record<string, string | undefined> }} ctx */
+const sessionOf = (ctx) => ctx.session || ctx.env.CLAUDE_CODE_SESSION_ID || "";
 
 module.exports = { ISSUE_VALUE_FLAGS, issueWord, repoOf, sessionOf };

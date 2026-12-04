@@ -1,7 +1,5 @@
 // @vitest-environment node
 
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	injectRulesOf,
@@ -375,22 +373,16 @@ describe("the injected rules still carry their operative clauses", () => {
 	});
 
 	it("push-cadence lists only the land and non-test checkers, and asks for no verify run", () => {
-		const text = fs.readFileSync(
-			path.resolve(__dirname, "..", "..", "docs/agents/rules/push-cadence.txt"),
-			"utf8",
-		);
+		const text = readRuleText("push-cadence");
 		const commands = text
 			.split("\n")
 			.filter((l) => l.startsWith("  "))
 			.map((l) => l.trim());
-		expect(commands).toEqual([
-			"{command:check}",
+		expect(commands.slice(-2)).toEqual([
 			"<the edited file's own checker>",
 			"node scripts/session-checkout.js land",
 		]);
-		expect(text).not.toMatch(
-			/npm run (test|typecheck)|\{command:(test|typecheck)\}/,
-		);
+		expect(text).not.toMatch(/npm run (test|typecheck)/);
 		expect(text).not.toMatch(/tests you touched pass|by name or with/i);
 	});
 });

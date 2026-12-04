@@ -7,7 +7,7 @@ A red run whose every failure was already red on its base stands in for a
 certificate here alone (#3633): the refusal names it a red and each failing
 file with the record showing it red on the base. It never licenses a push.
 
-Before a push, run the tests you touched; the lander runs the full suite.
+Push once the work is committed; the lander runs the full suite.
 Re-typing the refused command runs it — a reason you can name is reason enough.
 
 Never refused: a run naming files or a filter, `--full=<cause>`, a run in a
