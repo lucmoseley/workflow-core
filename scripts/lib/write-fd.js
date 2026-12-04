@@ -37,6 +37,7 @@ function pauseOrThrow(stall, fault) {
  * A reader that has gone (EPIPE) gets none of the rest, and nothing is thrown.
  * @param {number} fd
  * @param {string} text
+ * @returns {boolean} false where the write met EPIPE, its reader gone
  */
 function writeFd(fd, text) {
 	const bytes = Buffer.from(text);
@@ -47,7 +48,7 @@ function writeFd(fd, text) {
 			wrote = fs.writeSync(fd, bytes, done);
 		} catch (e) {
 			const { code } = caught(e);
-			if (code === "EPIPE") return;
+			if (code === "EPIPE") return false;
 			if (code !== "EAGAIN") throw e;
 			pauseOrThrow(writeStall, e);
 			continue;
@@ -62,6 +63,7 @@ function writeFd(fd, text) {
 			);
 		}
 	}
+	return true;
 }
 
 /**
