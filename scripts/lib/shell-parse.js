@@ -2030,9 +2030,24 @@ const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
 const STARTUP_FILE_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[il])/;
 
+const INERT_COMMANDS = new Set([
+	"cd",
+	"pwd",
+	"true",
+	"false",
+	":",
+	"echo",
+	"ls",
+	"mkdir",
+	"exit",
+]);
+
 /** @param {string} text */
-const namesCodeRunner = (text) =>
-	text.split(/[\s;&|]+/).some((w) => CODE_RUNNERS.has(w));
+const runsOnlyInertCommands = (text) =>
+	text.split(/[;&|\n]+/).every((segment) => {
+		const head = segment.trim().split(/[ \t]+/)[0] ?? "";
+		return head === "" || INERT_COMMANDS.has(head);
+	});
 
 /** @param {string} masked @param {string[]} spans */
 const mentionsEnvFile = (masked, spans) =>
@@ -2056,12 +2071,13 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 		afterSlash(texts[head] ?? ""),
 		texts.slice(head + 1),
 	);
-	const script = at === null ? undefined : run[head + 1 + at];
-	if (script === undefined || at === null) return false;
+	if (at === null) return false;
+	const script = run[head + 1 + at];
+	if (script === undefined) return false;
 	const options = texts.slice(head + 1, head + 1 + at);
 	if (options.some((o) => STARTUP_FILE_OPTION.test(o))) return false;
 	const { text, known } = literal(script, spans);
-	return known && PLAIN_SCRIPT.test(text) && !namesCodeRunner(text);
+	return known && PLAIN_SCRIPT.test(text) && runsOnlyInertCommands(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */

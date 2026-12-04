@@ -2116,10 +2116,13 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`env BASH_E\\NV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c 'enable -f ./x.so x' x "a\ngh y"`, ["gh=/start"]],
 		[`bash -e -o pipefail -c 'cd /b' x "a\ngh y"`, []],
+		[`bash -c 'let BASH_ARGV0' 'a[$(true\ngh y)]'`, ["gh=/start"]],
+		[`bash -c 'for PS4; do set -x; :; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b; mkdir c && cd c; pwd' x "a\ngh y"`, []],
 		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c -x 'cd /b' "a\ngh y"`, []],
 	])(
-		"holds a quoted argument after a -c script only where the script is plain text naming no argument reader, the shell reads no startup file and the line names no ENV, %s (#6811)",
+		"holds a quoted argument after a -c script only where the script is plain text running only inert commands, the shell reads no startup file and the line names no ENV, %s (#6811)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
