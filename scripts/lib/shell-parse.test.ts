@@ -1821,6 +1821,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b\nbash -c "gh y\ntrue"'`, "gh y=/b"],
 		[`bash -c $'cd /b; bash -c "gh y\ntrue"'`, "gh y=/b"],
 		["bash -c 'cd /b; { gh y\ntrue; }'", "gh y=/b"],
+		["bash -c 'cd /b\ncat <<E\n$(env gh y)\nE'", "env gh y=/b"],
 	])(
 		"walks a split shell script whose guarded command sits on its opening line, behind a wrapper or in a nested -c, %s (#6597)",
 		(command, placed) => {

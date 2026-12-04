@@ -1620,15 +1620,15 @@ function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
 	/** @type {(line: string) => boolean} */
-	let absorbs = () => false;
+	let isAbsorbed = () => false;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			absorbs = openAbsorber(lx, spans);
+			isAbsorbed = openAbsorber(lx, spans);
 		}
-		if (!absorbs(line)) return "keep";
+		if (!isAbsorbed(line)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
@@ -1645,7 +1645,7 @@ function openAbsorber(lx, spans) {
 		isScriptTextAbsorbed(scriptLinePart(lx, line, decode), spans);
 }
 
-/** #6597 @param {InstanceType<typeof Lexer>} lx */
+/** @param {InstanceType<typeof Lexer>} lx */
 function openingScriptText(lx) {
 	const { wordSoFar } = splitAtOpenWord(lx.prefix);
 	return withScratchSpans(
@@ -1656,14 +1656,13 @@ function openingScriptText(lx) {
 
 /** #6597 @param {string} text @param {string[]} spans @returns {boolean} */
 function isScriptTextAbsorbed(text, spans) {
-	if (isCommandAbsorbed(text, spans, true)) return true;
 	return withScratchSpans(spans, () => {
 		const inner = new Lexer(spans);
-		inner.lex(text);
 		return (
-			inner.frames !== "" &&
-			isShellScriptOpen(inner, spans) &&
-			isScriptTextAbsorbed(openingScriptText(inner), spans)
+			isMaskedAbsorbed(maskText(inner, text), spans, true) ||
+			(inner.frames !== "" &&
+				isShellScriptOpen(inner, spans) &&
+				isScriptTextAbsorbed(openingScriptText(inner), spans))
 		);
 	});
 }
@@ -1730,12 +1729,16 @@ const unwrappedHeads = (run, spans) =>
 		head === undefined ? [] : [head],
 	);
 
-/** @param {string} line @param {string[]} spans @param {boolean} [inScript] */
-const isCommandAbsorbed = (line, spans, inScript = false) =>
+/** @param {string} line @param {string[]} spans */
+const isCommandAbsorbed = (line, spans) =>
 	withScratchSpans(spans, () =>
-		flatSegments(maskText(new Lexer(spans), line)).some(
-			(seg) => guardedWords(seg, spans, inScript) !== null,
-		),
+		isMaskedAbsorbed(maskText(new Lexer(spans), line), spans, false),
+	);
+
+/** @param {string} masked @param {string[]} spans @param {boolean} inScript */
+const isMaskedAbsorbed = (masked, spans, inScript) =>
+	flatSegments(masked).some(
+		(seg) => guardedWords(seg, spans, inScript) !== null,
 	);
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
