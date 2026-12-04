@@ -44,13 +44,16 @@ describe("clausesAdmit", () => {
 		expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
 	});
 
-	it("reads a long run of quotes with no command after it (#2188)", () => {
+	it.each([
+		['""', "#2188"],
+		["$'x'", "#6670"],
+	])("reads a long run of %s with no command after it (%s)", (quote) => {
 		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",
 				`process.exit(require(${JSON.stringify(require.resolve("./if-clause.js"))}).clausesAdmit(["Bash(git *)"], "Bash", process.argv[1]) ? 1 : 0)`,
-				`A=${'""'.repeat(40)}`,
+				`A=${quote.repeat(40)}`,
 			],
 			// guess, far above a linear read and below an exponential one, #2188
 			{ timeout: 10_000 },
