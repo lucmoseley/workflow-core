@@ -121,6 +121,14 @@ describe("guardKey", () => {
 		).toBe("guard-dispatch.js");
 	});
 
+	it("keeps an escaped blank inside an argument (#6679); paired with 'strips the wrappers settings.json puts around a node hook'", () => {
+		expect(
+			guardKey(
+				'command -v node >/dev/null 2>&1 && node "$CLAUDE_PROJECT_DIR"/scripts/check-ci-status.js my\\ label || true',
+			),
+		).toBe("check-ci-status.js my label");
+	});
+
 	it("is empty for a command naming no script in this repo", () => {
 		expect(guardKey('bash "$CLAUDE_PLUGIN_ROOT/hooks/check-config.sh"')).toBe(
 			"",

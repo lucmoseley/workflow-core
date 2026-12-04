@@ -3337,6 +3337,31 @@ const segmentWords = (parsed, at) =>
 		place: buildSegmentPlace(parsed, at),
 	});
 
+/**
+ * @param {string} text
+ * @returns {string[][]}
+ */
+function parseCommandWords(text) {
+	/** @type {string[][]} */
+	const out = [];
+	walkCommands(
+		parseCommand(text),
+		({ words, spans }) => out.push(words.map((w) => literal(w, spans).text)),
+		TEXT_ONLY_PORTS,
+	);
+	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {(word: string) => boolean} isWord
+ * @returns {{ words: string[], at: number }}
+ */
+function parseCommandNaming(text, isWord) {
+	const words = parseCommandWords(text).find((ws) => ws.some(isWord)) ?? [];
+	return { words, at: words.findIndex(isWord) };
+}
+
 /** @param {Parsed} parsed @param {number} segIdx @returns {Definition | undefined} */
 const definitionAround = (parsed, segIdx) =>
 	shellDefinitions(parsed)
@@ -8007,6 +8032,8 @@ module.exports = {
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,
+	parseCommandWords,
+	parseCommandNaming,
 	placeSegments,
 	typedPlaces,
 	operatorAfter,

@@ -2530,6 +2530,11 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		expect(told(command, adopter())).toBe(false);
 	});
 
+	it("tells a declared script whose name holds an escaped blank (#6679); paired with 'npm run test is told — as declared'", () => {
+		pkg = { "my suite": "vitest run" };
+		expect(told("npm run my\\ suite", "npm run my\\ suite")).toBe(true);
+	});
+
 	it("leads the ids, ahead of the suite-tree-dirty rule", () => {
 		const v = quiet("npm run test", { declaredTest: adopter() });
 		expect(handed(v)).toEqual(["targeted-runs", "suite-tree-dirty"]);
