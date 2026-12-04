@@ -1,4 +1,5 @@
 const {
+	childShellKept,
 	commandHead,
 	operatorAfter,
 	parseCommand,
@@ -491,7 +492,7 @@ function listCommands(parsed) {
 	const commands = [];
 	let last = UNPLACED;
 	parsed.segments.forEach((segment, i) => {
-		if (segment.startsWith(SCOPE_MARK)) return;
+		if (segment.startsWith(SCOPE_MARK) || childShellKept(segment)) return;
 		const after = operatorAfter(parsed.subject, places[i]) ?? UNPLACED;
 		const repeat =
 			after.op !== "" && after.from === last.from && after.to === last.to;

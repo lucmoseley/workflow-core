@@ -2232,6 +2232,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		[`X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
+		[`X=/c; export X; bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
+		[`X=(/c); export X; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`X=/c; bash -c 'cd /b; cd $X; '"cd $X\ngh y"`, "gh="],
+		[`X=/c; bash -c 'cd /b\ngh y'; cd "$X"; gh x`, "gh=/c"],
+		[`X='a; cd /c'; bash -c 'bash -c "cd /b; echo $X\ngh y"'`, "gh=/b"],
+		[`D=/e; env -C "$D" bash -c 'cd "$D"/b\ngh y'`, "gh="],
+		[`export D=/e; env -C "$D" bash -c 'cd "$D"/b\ngh y'`, "gh=/e/b"],
+		[`D=/e; env -C "$D" bash -c 'cd b\ngh y'`, "gh=/e/b"],
+	])(
+		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
 		["env -C /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["sudo -D /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["env -C /e bash -c 'true\ngh y'", "gh=/e"],
@@ -5569,6 +5587,7 @@ describe("logical lines (mantahostels#182)", () => {
 			"",
 			"",
 			"\x02(",
+			"\x06",
 			"x$",
 			"\x02(",
 			"",
@@ -5587,6 +5606,7 @@ describe("logical lines (mantahostels#182)", () => {
 			"bash -c ",
 			"",
 			"\x02(",
+			"\x06",
 			"true",
 			"git push origin :main",
 			"",

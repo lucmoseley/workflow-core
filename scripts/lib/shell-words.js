@@ -17,12 +17,15 @@ const BAR_HOLD = "\x04";
 
 const OP_MARK = "\x05";
 
+const CHILD_SHELL_MARK = "\x06";
+
 const MARK_BYTES = [
 	SENTINEL_BYTE,
 	SCOPE_MARK,
 	AMP_HOLD,
 	BAR_HOLD,
 	OP_MARK,
+	CHILD_SHELL_MARK,
 ].join("");
 
 /** @param {string} text */
@@ -1497,6 +1500,7 @@ module.exports = {
 	SCOPE_MARK,
 	OP_MARK,
 	MARK_BYTES,
+	CHILD_SHELL_MARK,
 	holdRedirectOps,
 	releaseRedirectOps,
 	absolute,

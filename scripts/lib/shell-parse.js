@@ -36,6 +36,7 @@ const {
 	programSource,
 	SCOPE_MARK,
 	OP_MARK,
+	CHILD_SHELL_MARK,
 	WORD_BREAK,
 	settledText,
 	holdRedirectOps,
@@ -1822,6 +1823,7 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 	const opening = segments.findIndex(
 		(seg) =>
 			!seg.startsWith(SCOPE_MARK) &&
+			childShellKept(seg) === null &&
 			commandWords(seg, { bare: true }).words.length > 0,
 	);
 	return segments.some(
@@ -2095,10 +2097,14 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
-		const { text, outer } = scriptWordValue(tracker, wordFrom);
-		const inner = maskSubject(start + text, spans);
+		const { text, outer, reads } = scriptWordValue(tracker, wordFrom);
+		const entry = maskSubject(start, spans).masked;
+		const inner = maskSubject(text, spans);
+		const child = buildChildShellMark(reads, text);
 		return {
-			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
+			texts: [
+				`${maskText(lx, head + outer.join(""))};(${entry}${child};${inner.masked}`,
+			],
 			slots: [...slots, ...inner.bodies.inOrder, ...inner.bodies.stray],
 		};
 	};
@@ -2431,11 +2437,14 @@ function closedPiecesValue(word, spans) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
+	/** @type {string[]} */
+	const reads = [];
 	/** @param {string} raw @param {boolean} double */
 	const add = (raw, double) => {
 		const expanded = expandWordText(raw, double);
 		text += expanded.text;
 		outer.push(...expanded.outer);
+		reads.push(...expanded.reads);
 	};
 	let bare = "";
 	const { rest } = scanSentinels(word, (lit, idx) => {
@@ -2456,7 +2465,30 @@ function closedPiecesValue(word, spans) {
 		return { text: "", stepPast: true };
 	});
 	add(bare + rest, false);
-	return { text, outer };
+	return { text, outer, reads };
+}
+
+/** #6814 @param {string[]} reads @param {string} script */
+function buildChildShellMark(reads, script) {
+	const outerCounts = nameCounts(reads.join(" "));
+	const allCounts = nameCounts(script);
+	const kept = [...outerCounts].filter(
+		([name, n]) => allCounts.get(name) === n,
+	);
+	return [CHILD_SHELL_MARK, ...kept.map(([name]) => name)].join(" ");
+}
+
+/** #6814 @param {string} segment @returns {string[] | null} */
+const childShellKept = (segment) =>
+	segment.startsWith(CHILD_SHELL_MARK) ? segment.split(" ").slice(1) : null;
+
+/** @param {string} text */
+function nameCounts(text) {
+	/** @type {Map<string, number>} */
+	const counts = new Map();
+	for (const [name] of text.matchAll(new RegExp(NAME, "g")))
+		counts.set(name, (counts.get(name) ?? 0) + 1);
+	return counts;
 }
 
 /** @param {string} text */
@@ -2471,6 +2503,8 @@ function expandWordText(raw, double) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
+	/** @type {string[]} */
+	const reads = [];
 	let i = 0;
 	const special = double ? DOUBLE_SPECIAL_RE : BARE_SPECIAL_RE;
 	for (
@@ -2481,9 +2515,10 @@ function expandWordText(raw, double) {
 		const step = expandedAt(raw, at, double);
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
+		if (step.reads) reads.push(step.text);
 		i = step.end;
 	}
-	return { text: text + raw.slice(i), outer };
+	return { text: text + raw.slice(i), outer, reads };
 }
 
 const DOUBLE_SPECIAL_RE = /[\\$`]/;
@@ -2495,7 +2530,10 @@ function specialFrom(raw, from, special) {
 	return j < 0 ? -1 : from + j;
 }
 
-/** @param {string} raw @param {number} at @param {boolean} double @returns {{ text: string, end: number, runs: string | null }} */
+/**
+ * @param {string} raw @param {number} at @param {boolean} double
+ * @returns {{ text: string, end: number, runs: string | null, reads: boolean }}
+ */
 function expandedAt(raw, at, double) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
@@ -2506,17 +2544,23 @@ function expandedAt(raw, at, double) {
 				: next.replace("\n", ""),
 			end: at + 2,
 			runs: null,
+			reads: false,
 		};
 	const name = c === "$" ? NAME_PREFIX.exec(raw.slice(at + 1)) : null;
 	if (name !== null)
-		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
+		return {
+			text: `\${${name[0]}}`,
+			end: at + 1 + name[0].length,
+			runs: null,
+			reads: true,
+		};
 	const end = outerExpansionEnd(raw, at);
-	if (end < 0) return { text: c, end: at + 1, runs: null };
+	if (end < 0) return { text: c, end: at + 1, runs: null, reads: false };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
 	return runs
-		? { text: "$()", end, runs: expansion }
-		: { text: expansion, end, runs: null };
+		? { text: "$()", end, runs: expansion, reads: false }
+		: { text: expansion, end, runs: null, reads: true };
 }
 
 /** @param {string} raw @param {number} at */
@@ -3044,6 +3088,8 @@ function stepSegment(walk, typed, segIdx, fn) {
 		typed.startsWith(SCOPE_MARK)
 	)
 		return;
+	const kept = childShellKept(typed);
+	if (kept !== null) return enterChildShell(walk.scope, kept);
 	const command = commandAt(parsed, segIdx, typed, arithScope(walk, typed));
 	if (command === null) return;
 	const { segment, head } = command;
@@ -3363,6 +3409,16 @@ function openScope(walk) {
 	}
 	if (walk.arPrev.endsWith("$")) walk.noRedirects = false;
 	walk.arLast = "open";
+}
+
+/** #6814 @param {Scope} scope @param {string[]} expanded */
+function enterChildShell(scope, expanded) {
+	for (const [name, val] of scope.locals)
+		if (
+			!expanded.includes(name) &&
+			(!scope.exported.has(name) || Array.isArray(val))
+		)
+			recordAssignment(scope, name, null);
 }
 
 /** @param {Walk} walk */
@@ -5980,7 +6036,12 @@ const unglobbedText = (spans) => (word) =>
  * @returns {SegmentReach}
  */
 function segmentReach(parsed, segment, i, names) {
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
+	if (
+		segment === SCOPE_OPEN ||
+		segment === SCOPE_CLOSE ||
+		childShellKept(segment) !== null
+	)
+		return "none";
 	const { opens } = compoundWords(segment);
 	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
@@ -8750,6 +8811,7 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
+	childShellKept,
 	commandHead,
 	buildSegmentPlace,
 	unwrapArgv,
