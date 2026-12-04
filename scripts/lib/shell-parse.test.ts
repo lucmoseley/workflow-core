@@ -5356,8 +5356,33 @@ describe("logical lines (mantahostels#182)", () => {
 		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
 	});
 
-	it.each(["gh $(echo pr) create -b x'", "sudo $(pwd) git commit -m x'"])(
-		"still walks a command after an open quote where a substitution hides the message command: %s (#6646)",
+	it.each([
+		"git -C $(pwd\n) commit -m x'",
+		"git -C $(cat <<'E'\nE\n) commit -m x'",
+		"git -C $(echo $(pwd\n)) commit -m x'",
+		"git -C $(echo $(pwd\n)\n) commit -m x'",
+		"git -C `pwd\n` commit -m x'",
+		"git -C <(pwd\n) commit -m x'",
+		"git -c 'a=b' -C $(pwd\n) commit -m x'",
+		"cd x && git -C $(pwd\n) commit -m x'",
+		"git -C $(pwd\n) -c $(x\n) commit -m x'",
+		"git commit -m x$(pwd\n)y'",
+	])(
+		"reads a command after an open quote as prose behind a substitution spanning lines in an earlier word: %s (#6817)",
+		(opener) => {
+			expect(
+				runsOf(`${opener}\ngit checkout -b evil' -- f`),
+			).not.toContainEqual(expect.arrayContaining(["checkout", "evil"]));
+		},
+	);
+
+	it.each([
+		"gh $(echo pr) create -b x'",
+		"sudo $(pwd) git commit -m x'",
+		"gh $(echo\npr) create -b x'",
+		"sudo $(pwd\n) git commit -m x'",
+	])(
+		"still walks a command after an open quote where a substitution hides the message command: %s (#6646, #6817)",
 		(opener) => {
 			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
 				expect.arrayContaining(["git", "checkout", "-b", "evil"]),

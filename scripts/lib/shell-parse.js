@@ -2059,32 +2059,17 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
-const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
-const SIGIL_READ_AS_WORD = "$";
-
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
 function splitAtOpenWord(lx, prefix = lx.prefix) {
-	const substitutionsBlanked = prefix.split("");
-	const bodiesBlanked = prefix.split("");
-	for (const { start, bodyStart, end } of lx.closedSubstitutions()) {
-		if (start >= prefix.length) continue;
-		substitutionsBlanked.fill("_", start, end + 1);
-		bodiesBlanked.fill("_", bodyStart, end);
-		if (PROCESS_SUBSTITUTION_SIGIL.test(prefix.charAt(start)))
-			bodiesBlanked[start] = SIGIL_READ_AS_WORD;
-	}
-	const segment = lastEntry(
-		flatten(substitutionsBlanked.join("")),
-		"flattened segment",
-	);
+	const { words, bodies, leadLength, lineStart } = lx.blankedViews(prefix);
+	const segment = lastEntry(flatten(words), "flattened segment");
 	let wordStart = segment.length;
 	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
-	const segmentStart = prefix.length - segment.length;
+	const at = words.length - segment.length + wordStart;
 	return {
-		before: bodiesBlanked
-			.join("")
-			.slice(segmentStart, segmentStart + wordStart),
-		wordSoFar: prefix.slice(segmentStart + wordStart),
+		before: bodies.slice(words.length - segment.length, at),
+		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
+		wordAsRead: bodies.slice(at),
 	};
 }
 
@@ -2155,19 +2140,19 @@ function runProseFlags(run, spans) {
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { before, wordSoFar } = splitAtOpenWord(lx);
+	const { before, wordAsRead } = splitAtOpenWord(lx);
 	const inArray = lx.isInArray();
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
 	const flag = lastEntry(words, "command word");
-	const opensOwnFlag = wordSoFar.startsWith("-");
+	const opensOwnFlag = wordAsRead.startsWith("-");
 	const flagSets = inArray
 		? [ANY_PROSE_FLAGS]
 		: runProseFlags(words.slice(wi), lx.spans);
 	return flagSets.some(
 		(p) =>
-			p.attached.test(wordSoFar) ||
-			(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag)),
+			p.attached.test(wordAsRead) ||
+			(!opensOwnFlag && p.value.test(wordAsRead) && p.flag.test(flag)),
 	);
 }
 
