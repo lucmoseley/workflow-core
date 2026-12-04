@@ -173,6 +173,13 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		expect(denial(command)).toContain(FRAMING);
 	});
 
+	it.each([
+		"X=WFC_ALLOW_BRANCH=1; eval 'export $X'",
+		"X=WFC_ALLOW_BRANCH=1 eval 'export $X'",
+	])("%s, eval text reading the outer shell's variables (#6828)", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
 	it("names the eval segment in the refusal", () => {
 		expect(
 			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),
