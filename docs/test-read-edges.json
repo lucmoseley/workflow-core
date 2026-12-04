@@ -37509,7 +37509,6 @@
 			"scripts/guard-priced-options-founder-act.test.ts",
 			"scripts/guard-priced-options.test.ts",
 			"scripts/install-refill-boot-unit.test.ts",
-			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git-read-memo.test.ts",
 			"scripts/lib/git.test.ts",

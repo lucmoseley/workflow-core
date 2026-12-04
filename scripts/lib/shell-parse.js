@@ -1944,10 +1944,29 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 /** #6595 */
 const MESSAGE_COMMANDS = new Set(["git", "gh"]);
 
+/** #6613 */
+const GH_SELF_CONTAINED_SUBCOMMANDS = new Set([
+	"pr",
+	"issue",
+	"release",
+	"project",
+	"secret",
+	"variable",
+]);
+
+/** @param {ReturnType<typeof literal>[]} lits */
+function isGhFlagUnsure(lits) {
+	const selfContained = GH_SELF_CONTAINED_SUBCOMMANDS.has(
+		lits[1]?.known ? lits[1].text : "",
+	);
+	return lits.some((l) => (l.known ? l.text === "--" : !selfContained));
+}
+
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
-	const texts = ws.map((w) => literal(w, spans).text);
+	const lits = ws.map((w) => literal(w, spans));
+	const texts = lits.map((l) => l.text);
 	const [first] = texts;
 	if (first === undefined) return [ANY_PROSE_FLAGS];
 	const head = afterSlash(first);
@@ -1956,7 +1975,7 @@ function runProseFlags(run, spans) {
 	const wrappers = named < 0 ? texts : texts.slice(0, named);
 	if (wrappers.includes("eval")) return [];
 	if (head === "gh")
-		return texts.includes("--")
+		return isGhFlagUnsure(lits)
 			? [ANY_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
 	const git = gitRunWords(ws, spans);
