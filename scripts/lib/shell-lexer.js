@@ -773,24 +773,25 @@ class Lexer {
 		return Lexer.buildSubst(true).lexFrameEnd(text, from);
 	}
 
-	/** @param {string} text @param {number} from */
-	lexFrameEnd(text, from) {
+	/** @param {string} text @param {number} from @param {number} [depth] */
+	lexFrameEnd(text, from, depth = 0) {
 		let i = from;
-		while (this.frames && i >= 0 && i < text.length) i = this.lexStep(text, i);
-		return this.frames ? -1 : i;
+		while (this.frames.length > depth && i >= 0 && i < text.length)
+			i = this.lexStep(text, i);
+		return this.frames.length > depth ? -1 : i;
 	}
 
-	/** @param {string} text */
-	lexOpenAt(text) {
+	/** @param {string} text @param {number} [depth] */
+	lexOpenAt(text, depth = 1) {
 		let opened = -1;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			const framesBefore = this.frames;
+			const before = this.frames.length;
 			const next = this.lexStep(text, i);
-			if (!framesBefore && this.frames) opened = next - 1;
+			if (before < depth && this.frames.length >= depth) opened = next - 1;
 			i = next;
 		}
-		return this.frames ? opened : -1;
+		return this.frames.length >= depth ? opened : -1;
 	}
 
 	/** @param {string} text */

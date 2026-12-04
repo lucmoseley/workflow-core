@@ -1867,17 +1867,32 @@ function buildFallbackSplitter(lx, spans) {
  * @returns {{ inside: string, after: string } | null}
  */
 function splitAtClose(quotes, line) {
-	const closed = quotes.clone().lexFrameEnd(line, 0);
+	const depth = quotes.frames.length;
+	const nested = depth > 1 && QUOTE_FRAMES.includes(quotes.frames.slice(-1));
+	const closed = quotes.clone().lexFrameEnd(line, 0, nested ? depth - 1 : 0);
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
 	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
+	const replay = nested ? framedOpener(opener, quotes, depth) : opener;
+	if (replay === null) return null;
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after: COMMAND_GOES_ON.test(rest)
-			? `${opener}${UNRESOLVED_WORD}${rest}`
-			: rest,
+		after:
+			nested || COMMAND_GOES_ON.test(rest)
+				? `${replay}${UNRESOLVED_WORD}${rest}`
+				: rest,
 	};
+}
+
+/** #6586 */
+const QUOTE_FRAMES = "SDE";
+
+/** @param {string} opener @param {InstanceType<typeof Lexer>} quotes @param {number} depth */
+function framedOpener(opener, quotes, depth) {
+	const written = `${opener}${quotes.quote}${quotes.span}`;
+	const opened = new Lexer([]).lexOpenAt(written, depth);
+	return opened < 0 ? null : written.slice(0, opened);
 }
 
 /** #6520 */
