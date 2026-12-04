@@ -8296,25 +8296,25 @@ function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
+ * @param {Command} cmd
  * @returns {{ sub: string, args: string[] }[]}
  */
-const gitWords = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const git = gitRunWords(run.words, spans);
+const gitWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const git = gitRunWords(run.words, cmd.spans);
 		return git ? [git] : [];
 	});
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[] })[]}
+ * @param {Command} cmd
+ * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
  */
-const ghWords = (words, spans) =>
-	unwrap(words, spans).flatMap(({ words: ws, wrapperWords }) => {
-		const gh = dispatchingGhCall(ws, spans);
-		return gh ? [{ ...gh, wrapperWords }] : [];
+const ghWords = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const gh = dispatchingGhCall(run.words, cmd.spans);
+		return gh
+			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			: [];
 	});
 
 /**
@@ -8336,10 +8336,10 @@ const ghRuns = (cmd) =>
 			: [];
 	});
 
-/** @param {string[]} words @param {string[]} spans @returns {string[][]} */
-const commitPathsArgs = (words, spans) =>
-	unwrap(words, spans).flatMap((run) => {
-		const args = nodeScriptArgs(run.words, spans, "commit-paths.js");
+/** @param {Command} cmd @returns {string[][]} */
+const commitPathsArgs = (cmd) =>
+	cmd.runs().flatMap((run) => {
+		const args = nodeScriptArgs(run.words, cmd.spans, "commit-paths.js");
 		return args ? [args] : [];
 	});
 
