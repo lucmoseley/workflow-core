@@ -1772,7 +1772,9 @@ function splitAtOpenWord(prefix) {
 	};
 }
 
-/** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
+/** @typedef {{ flag: RegExp, attached: RegExp, value: RegExp }} ProseFlags */
+
+/** @param {string} shortRe @param {string} longRe @param {string} [valueRe] @returns {ProseFlags} */
 const proseFlags = (shortRe, longRe, valueRe = "") => ({
 	flag: new RegExp(`^(?:-${shortRe}|--(?:${longRe}))$`),
 	attached: new RegExp(`^(?:-${shortRe}|--(?:${longRe})=)${valueRe}`),
@@ -1791,17 +1793,22 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"tag",
 ]);
 
-/** @param {string[]} run @param {string[]} spans */
-function headProseFlags(run, spans) {
+/** #6588 */
+const PARALLEL_NAMES = new Set(["parallel", "sem"]);
+
+/** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
+function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
-	if (afterSlash(literal(ws[0] ?? "", spans).text) === "gh")
+	const head = afterSlash(literal(ws[0] ?? "", spans).text);
+	if (PARALLEL_NAMES.has(head)) return [];
+	if (head === "gh")
 		return ws.some((w) => literal(w, spans).text === "--")
-			? undefined
-			: GH_PROSE_FLAGS;
+			? [ANY_PROSE_FLAGS]
+			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
 	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
-		? GIT_PROSE_FLAGS
-		: undefined;
+		? [ANY_PROSE_FLAGS, GIT_PROSE_FLAGS]
+		: [ANY_PROSE_FLAGS];
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {readonly OpenScope[]} outer */
@@ -1813,14 +1820,13 @@ function isMessageOpen(lx, outer) {
 	if (!ran) return false;
 	const flag = words.at(-1) ?? "";
 	const opensOwnFlag = wordSoFar.startsWith("-");
-	const headFlags = inArray
-		? undefined
-		: headProseFlags(words.slice(wi), lx.spans);
-	return [ANY_PROSE_FLAGS, headFlags].some(
+	const flagSets = inArray
+		? [ANY_PROSE_FLAGS]
+		: runProseFlags(words.slice(wi), lx.spans);
+	return flagSets.some(
 		(p) =>
-			p !== undefined &&
-			(p.attached.test(wordSoFar) ||
-				(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag))),
+			p.attached.test(wordSoFar) ||
+			(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag)),
 	);
 }
 

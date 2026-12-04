@@ -4428,6 +4428,20 @@ describe("logical lines (mantahostels#182)", () => {
 		).toHaveLength(1);
 	});
 
+	it.each([
+		["parallel -m '", "' ::: a"],
+		["env parallel -m '", "' ::: a"],
+		["/usr/bin/parallel -m'", "' ::: a"],
+		["sem -m '", "'"],
+	])(
+		"walks a shell-run word after GNU parallel's -m: %s, where node x.js -m stays one segment (#6588)",
+		(open, close) => {
+			expect(
+				walkedRuns(`${open}true\ngit push origin :main${close}`),
+			).toContain("git push origin :main");
+		},
+	);
+
 	it("still splits a non-git command's quote on a flag that is not -m (#4028)", () => {
 		expect(
 			lines('node x.js -x "first line\ngit branch -f main HEAD~1 second" -- f'),
