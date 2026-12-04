@@ -3,7 +3,7 @@ const { isToolCovered, MatcherError } = require("./core-hooks.js");
 const { siblingTests, spellSiblingTests } = require("./test-kind.mts");
 const { CORE_ROW_NAMES } = require("./status-core-rows.js");
 const { loadStatusChecks } = require("./workflow-core-config.js");
-const { isStringOrNull } = require("./json-shape.mts");
+const { isObject, isStringOrNull } = require("./json-shape.mts");
 
 const HOST_REGISTRATIONS = ".claude/registrations.json";
 
@@ -64,14 +64,12 @@ function emptyNeedles() {
  * @returns {string[]}
  */
 function shapeFaults(json) {
-	if (json === null || typeof json !== "object" || Array.isArray(json))
-		return ["is not a JSON object"];
+	if (!isObject(json)) return ["is not a JSON object"];
 	const faults = [];
 	if (!Array.isArray(json.hooks)) faults.push("`hooks` is not an array");
 	for (const key of ["registeredElsewhere", "calledElsewhere"]) {
 		const v = json[key];
-		if (v === null || typeof v !== "object" || Array.isArray(v))
-			faults.push(`\`${key}\` is not an object`);
+		if (!isObject(v)) faults.push(`\`${key}\` is not an object`);
 	}
 	for (const [i, row] of (Array.isArray(json.hooks)
 		? json.hooks

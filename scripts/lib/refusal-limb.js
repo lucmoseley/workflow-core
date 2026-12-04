@@ -3,13 +3,7 @@ const fs = require("node:fs");
 const hookBlock = require("./hook-block");
 const { caught, orFallback } = require("./caught.js");
 const { failOpenLogger } = require("./fail-open-logger");
-
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-const isObject = (value) =>
-	typeof value === "object" && value !== null && !Array.isArray(value);
+const { isObject } = require("./json-shape.mts");
 
 /** @typedef {{ number: string, passedAt: number }} Passed */
 

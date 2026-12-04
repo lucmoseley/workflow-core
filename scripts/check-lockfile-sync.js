@@ -5,6 +5,7 @@ const { readRuleTextOr } = require("./lib/rule-text");
 const { caught } = require("./lib/caught.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { readStagedDiff } = require("./lib/staged.js");
+const { isObject } = require("./lib/json-shape.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {Record<string, unknown>} Json */
@@ -47,10 +48,6 @@ function readStagedBlob(ctx, file) {
 	}
 	return blob.stdout;
 }
-
-/** @param {unknown} v @returns {v is Json} */
-const isObject = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * @param {Ctx} ctx

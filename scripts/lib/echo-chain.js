@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const { canonicalJson } = require("./canonical-json.js");
 const { NOOP, SLEEP } = require("./agent-poll.js");
 const { escapeRe } = require("./regex-group.mts");
+const { isObject } = require("./json-shape.mts");
 
 // guess, #5529
 const MAX_AGE_S = 3600;
@@ -67,10 +68,9 @@ function callSignature(tool, input, fileState) {
 /** @param {unknown} r */
 function responseHash(r) {
 	if (r === undefined || r === null) return null;
-	const projected =
-		r && typeof r === "object" && !Array.isArray(r)
-			? Object.fromEntries(Object.entries(r).filter(([k]) => !VOLATILE.test(k)))
-			: r;
+	const projected = isObject(r)
+		? Object.fromEntries(Object.entries(r).filter(([k]) => !VOLATILE.test(k)))
+		: r;
 	return hash24(canonicalJson(projected, false));
 }
 

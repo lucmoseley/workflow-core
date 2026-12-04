@@ -31,6 +31,7 @@ The core's own primitives, beside the base's table.
 | Reading a regex capture group the pattern guarantees | `requiredGroup` in `scripts/lib/regex-group.mts` | `scripts/lander-ci.js` | §T8 | Standards axis criterion |
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
+| Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts` to test a plain object, a list of strings or a record of strings; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 
@@ -69,6 +70,12 @@ Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scr
 ### §LG6 · An empty block goes through the named helpers — **hard**
 
 **Every code kind but shell and Python.** A callback with nothing to do is `noop` from `scripts/lib/noop.js`; a throw that leaves nothing to do goes through `ignoreFailure`, and a read that has a default through `orFallback`, both in `scripts/lib/caught.js`. Any other empty block is restructured until it holds a statement. A comment put inside an empty block to pass Biome's `noEmptyBlockStatements` is the breach (#5488).
+
+### §LG7 · A JSON value's shape is checked through the one module — **hard**
+
+**Every code kind but shell and Python.** Code that tests whether an untyped value is a plain object, a list of strings or a record of strings, or reads one as such, calls `isObject`, `isStrings`, `isStringRecord` or a reader in `scripts/lib/json-shape.mts`. A hand-written `typeof v === "object"` test with its `null` and `Array.isArray` clauses, or an `every` testing `typeof x === "string"` over a list or a record's values, is the breach (#6383).
+
+Outside it: a walker that branches on each JSON type in turn rather than testing for one shape, such as `scripts/lib/canonical-json.js`; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
 
 ---
 

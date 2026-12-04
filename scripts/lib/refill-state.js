@@ -1,13 +1,13 @@
 const { recordJobs } = require("./loop-jobs.js");
 const { parseOverflowStart } = require("./overflow-notice.js");
 const { REFILL_STATE_FILE, refillPath } = require("./refill-dir.js");
-const {
-	isRecord,
-	parseGoalProgress,
-	parseStrings,
-} = require("./refill-goal.js");
+const { parseGoalProgress, parseStrings } = require("./refill-goal.js");
 const { readJson, writeJson } = require("./refill-json.js");
-const { isNumberOrNull, isStringOrNull } = require("./json-shape.mts");
+const {
+	isNumberOrNull,
+	isObject,
+	isStringOrNull,
+} = require("./json-shape.mts");
 
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
 /** @typedef {import("./refill-batch.js").Launching} Launching */
@@ -50,7 +50,7 @@ const stateFile = () => refillPath(REFILL_STATE_FILE);
 /** @param {unknown} raw @returns {Record<string, number>} */
 const parseSeatTimes = (raw) =>
 	Object.fromEntries(
-		Object.entries(isRecord(raw) ? raw : {}).flatMap(([seat, at]) =>
+		Object.entries(isObject(raw) ? raw : {}).flatMap(([seat, at]) =>
 			typeof at === "number" ? [[seat, at]] : [],
 		),
 	);
@@ -58,7 +58,7 @@ const parseSeatTimes = (raw) =>
 /** @param {unknown} raw @returns {LoopState["stopped"]} */
 function parseStopped(raw) {
 	if (
-		!isRecord(raw) ||
+		!isObject(raw) ||
 		typeof raw.at !== "number" ||
 		typeof raw.reason !== "string"
 	)
@@ -72,26 +72,26 @@ function parseStopped(raw) {
 
 /** @param {unknown} raw */
 const isSkip = (raw) =>
-	isRecord(raw) &&
+	isObject(raw) &&
 	typeof raw.root === "string" &&
 	typeof raw.number === "number" &&
 	typeof raw.why === "string";
 
 /** @param {unknown} raw @returns {raw is Hold} */
 const isHold = (raw) =>
-	isRecord(raw) && isSkip(raw) && typeof raw.since === "number";
+	isObject(raw) && isSkip(raw) && typeof raw.since === "number";
 
 /** @param {unknown} raw @returns {LoopState["lastTick"]} */
 function parseLastTick(raw) {
 	if (
-		!isRecord(raw) ||
+		!isObject(raw) ||
 		typeof raw.at !== "number" ||
 		typeof raw.summary !== "string"
 	)
 		return null;
 	const skipped = Array.isArray(raw.skipped) ? raw.skipped.filter(isSkip) : [];
 	const idle =
-		isRecord(raw.idle) &&
+		isObject(raw.idle) &&
 		typeof raw.idle.reason === "string" &&
 		typeof raw.idle.detail === "string"
 			? { reason: raw.idle.reason, detail: raw.idle.detail }
@@ -101,7 +101,7 @@ function parseLastTick(raw) {
 		summary: raw.summary,
 		skipped,
 		idle,
-		...(isRecord(raw.planWait)
+		...(isObject(raw.planWait)
 			? {
 					planWait: {
 						resets:
@@ -116,7 +116,7 @@ function parseLastTick(raw) {
 
 /** @param {unknown} raw @returns {LaunchCount|null} */
 const parseLaunchCount = (raw) =>
-	isRecord(raw) && typeof raw.from === "number" && typeof raw.count === "number"
+	isObject(raw) && typeof raw.from === "number" && typeof raw.count === "number"
 		? { from: raw.from, count: raw.count }
 		: null;
 
@@ -125,14 +125,14 @@ const parseLaunchCount = (raw) =>
  * @returns {raw is Launching}
  */
 const isLaunching = (raw) =>
-	isRecord(raw) && typeof raw.at === "number" && Array.isArray(raw.batch);
+	isObject(raw) && typeof raw.at === "number" && Array.isArray(raw.batch);
 
 /**
  * @param {unknown} raw
  * @returns {raw is LoopLaunch}
  */
 const isLaunch = (raw) =>
-	isRecord(raw) &&
+	isObject(raw) &&
 	typeof raw.root === "string" &&
 	Array.isArray(raw.issues) &&
 	typeof raw.prompt === "string" &&
@@ -165,7 +165,7 @@ function parseLaunches(raw, log) {
  * @returns {LoopState}
  */
 function parseState(raw, log = () => undefined) {
-	const r = isRecord(raw) ? raw : {};
+	const r = isObject(raw) ? raw : {};
 	return {
 		launches: parseLaunches(r.launches, log),
 		lastTick: parseLastTick(r.lastTick),
