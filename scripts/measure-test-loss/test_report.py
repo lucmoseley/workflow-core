@@ -232,6 +232,7 @@ def test_each_named_repo_keeps_its_own_days(tmp_path):
         checkouts=CHECKOUTS,
         tally=Counter(),
     )
+    assert set(cells["workflow-core"]) == set(cells["design-vault"]) == {"2026-10-10"}
     assert [b for b, _ in cells["workflow-core"]["2026-10-10"].values()] == [60.0]
     assert [b for b, _ in cells["design-vault"]["2026-10-10"].values()] == [180.0]
 
@@ -259,7 +260,7 @@ def test_a_day_counts_each_session_file_with_blocked_or_active_time(tmp_path):
         )
     )
     days["2026-10-10"][("workflow-core", "idle")] = [0.0, 0.0]
-    assert [n for *_, n, _ in report.day_rows(days)] == [2]
+    assert [r.sessions for r in report.day_rows(days)] == [2]
 
 
 def test_day_se_is_the_delta_method_over_sessions():
@@ -271,8 +272,8 @@ def test_a_one_session_day_has_no_se():
     assert report.day_se([[10.0, 40.0]]) is None
 
 
-def test_the_floor_admits_a_day_at_fifty_sessions():
-    assert report.FLOOR_SESSIONS == 50
+def test_the_floor_admits_a_day_at_fifty_sessions_and_not_at_forty_nine():
+    assert (report.floor(49), report.floor(50)) == ("fail", "pass")
 
 
 def test_the_header_names_the_scan_date():

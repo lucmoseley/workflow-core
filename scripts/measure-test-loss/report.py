@@ -5,6 +5,7 @@ import os
 import statistics
 import sys
 from collections import Counter, defaultdict
+from typing import NamedTuple
 from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +30,7 @@ def day_of_hour(h):
     return datetime.fromtimestamp(h * 3600, UTC).strftime("%Y-%m-%d")
 
 
-# #6621
+# measured: day SE plateaus at 2.0% from 50 sessions, 3.5% under, #6621
 FLOOR_SESSIONS = 50
 
 
@@ -61,7 +62,6 @@ def pooled(by_repo):
 
 
 def day_se(cells):
-    # #6621
     a_tot = sum(a for _, a in cells)
     n = len(cells)
     if not a_tot or n < 2:
@@ -70,13 +70,28 @@ def day_se(cells):
     return math.sqrt(n / (n - 1) * sum((b - share * a) ** 2 for b, a in cells)) / a_tot
 
 
+class DayRow(NamedTuple):
+    day: str
+    blocked_h: float
+    active_h: float
+    share: float | None
+    sessions: int
+    se: float | None
+
+
+def floor(sessions):
+    return "pass" if sessions >= FLOOR_SESSIONS else "fail"
+
+
 def day_rows(days):
     rows = []
     for d in sorted(days):
         cells = [c for c in days[d].values() if c[0] or c[1]]
         b = sum(x for x, _ in cells) / 3600
         act = sum(x for _, x in cells) / 3600
-        rows.append((d, b, act, b / act if act else None, len(cells), day_se(cells)))
+        rows.append(
+            DayRow(d, b, act, b / act if act else None, len(cells), day_se(cells))
+        )
     return rows
 
 
@@ -136,7 +151,7 @@ def main():
     )
     days = pooled(by_repo)
     rows = day_rows(days)
-    shares = [r[3] for r in rows if r[3] is not None]
+    shares = [r.share for r in rows if r.share is not None]
 
     print(
         header(repos, a.start, a.end, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
@@ -145,12 +160,11 @@ def main():
         f"  day         blocked h  active h  share  sessions  day SE  {FLOOR_SESSIONS}-session floor"
     )
     for d, b, act, share, n, se in rows:
-        floor = "pass" if n >= FLOOR_SESSIONS else "fail"
         print(
-            f"  {d}  {b:9.2f}  {act:8.2f}  {pct_or_dash(share)}  {n:8d}  {pct_or_dash(se)}  {floor}"
+            f"  {d}  {b:9.2f}  {act:8.2f}  {pct_or_dash(share)}  {n:8d}  {pct_or_dash(se)}  {floor(n)}"
         )
-    b_tot = sum(r[1] for r in rows)
-    a_tot = sum(r[2] for r in rows)
+    b_tot = sum(r.blocked_h for r in rows)
+    a_tot = sum(r.active_h for r in rows)
     print(
         f"blocked {b_tot:.2f} h; active {a_tot:.2f} h; window share {pct_or_dash(b_tot / a_tot if a_tot else None).strip()}"
     )
@@ -172,9 +186,9 @@ def main():
         print(f"  {'by repo':22}  blocked h  active h   share  median  queue p95")
         for r in repos:
             r_rows = day_rows(by_repo[r])
-            b = sum(x[1] for x in r_rows)
-            act = sum(x[2] for x in r_rows)
-            r_shares = [x[3] for x in r_rows if x[3] is not None]
+            b = sum(x.blocked_h for x in r_rows)
+            act = sum(x.active_h for x in r_rows)
+            r_shares = [x.share for x in r_rows if x.share is not None]
             med = statistics.median(r_shares) if r_shares else None
             log = queue_log_of(checkouts[r])
             q = (
