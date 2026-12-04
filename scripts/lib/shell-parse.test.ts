@@ -625,6 +625,7 @@ describe("walkCommands", () => {
 		["echo x >f a[0 ]=1 y", [], ["echo", "x", "a[0", "]=1", "y"]],
 		["echo a[0 ]=1 x", [], ["echo", "a[0", "]=1", "x"]],
 		['"X"=1 a[0 ]=1 x', [], ['"X"=1', "a[0", "]=1", "x"]],
+		["case x in x)a[1 2]=1 git push;; esac", ["a[1 2]=1"], ["git", "push"]],
 	])(
 		"reads a subscript in assignment position to its balancing ] as one word: %j (#6664)",
 		(command, leading, walked) => {
@@ -640,6 +641,8 @@ describe("walkCommands", () => {
 		[":<<E; a[0\n]=1 git push\nE", [":", "git push"]],
 		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
+		["x=$(echo)a[x git push]=1", ["echo", "git push]=1"]],
+		["b=(1 2)a[x git push]=1", ["1 2", "a[x git push]=1"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",
 		(command, runs) => {

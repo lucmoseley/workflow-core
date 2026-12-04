@@ -85,6 +85,10 @@ describe("a raw body write through gh issue edit is denied", () => {
 			`a[$${"{"}x#]} y]=1 gh issue edit 5 --body new`,
 			`behind a subscript whose $${"{"}…} holds a ] (#6664)`,
 		],
+		[
+			"b=(1 2)a[1 ; gh issue edit 5 --body new ; ]=1",
+			"behind a bracket glued to an array's ) (#6664)",
+		],
 		['gh issue edit 132 -R owner/repo -b "x"', "another repo"],
 		['/usr/bin/gh issue edit 132 --body "x"', "an absolute path to gh"],
 		['GH_TOKEN=x gh issue edit 132 --body "x"', "behind an env assignment"],
