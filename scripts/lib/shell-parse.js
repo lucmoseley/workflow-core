@@ -8950,12 +8950,15 @@ function scriptInVariable(run, cmd, spans) {
 }
 
 /**
- * @typedef {object} RunScript
- * @property {string | null} text
+ * @typedef {object} ScriptContext
  * @property {ScopeVars | undefined} callerScope
  * @property {string[]} wrapperWords
  * @property {import("./shell-dirs.js").Dirs} cwds
  */
+
+/** @typedef {ScriptContext & { text: string }} ReadScript */
+
+/** @typedef {ReadScript | (ScriptContext & { text: null })} RunScript */
 
 /**
  * #6840

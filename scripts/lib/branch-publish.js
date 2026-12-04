@@ -349,7 +349,6 @@ function judgeGh(ctx, cmd, outerWords) {
 			if (script.text === null) continue;
 			const refusal = judgeScriptText(ctx, {
 				...script,
-				text: script.text,
 				wrapperWords: [...outerWords, ...script.wrapperWords],
 			});
 			if (refusal) return { ...refusal, segment: cmd.segment };
@@ -360,7 +359,7 @@ function judgeGh(ctx, cmd, outerWords) {
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {import("./shell-parse.js").RunScript & { text: string }} script
+ * @param {import("./shell-parse.js").ReadScript} script
  * @returns {Refusal | null}
  */
 function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwds }) {
