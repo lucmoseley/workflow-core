@@ -2632,8 +2632,8 @@ function parseVarRef(s) {
 }
 
 /**
- * #6006
- * @typedef {"strict" | "quoted" | "split"} ExpandMode
+ * #6006, #6832
+ * @typedef {"strict" | "quoted" | "split" | "assign"} ExpandMode
  */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
@@ -2695,7 +2695,7 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
 	if (at === "*") return setsIfs(scope) ? null : elements.join(" ");
-	return elements.join(WORD_BREAK);
+	return elements.join(mode === "assign" ? " " : WORD_BREAK);
 }
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
@@ -2708,6 +2708,7 @@ function literalValue(val, scope, mode) {
 /** @param {Scope} scope */
 const setsIfs = (scope) =>
 	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
+	scope.dead.has("IFS") ||
 	(scope.vars.IFS ?? " \t\n") !== " \t\n";
 
 const SOURCING_RE =
@@ -7720,9 +7721,24 @@ function parseDescriptorCopy(op, fd, target, scope) {
 /** @param {string} raw @param {Scope} scope */
 function assignedValue(raw, scope) {
 	if (!raw) return "";
+	const whole = wholeArrayRef(raw, scope.spans);
+	if (whole !== null) return lookupVar(whole, scope, "assign");
 	const r = pathArg(raw, scope);
 	if (!r) return null;
 	return "path" in r ? r.path : "";
+}
+
+const WHOLE_ARRAY_RE = new RegExp(`^\\$\\{(${NAME}\\[[@*]\\])\\}$`);
+
+/**
+ * #6832
+ * @param {string} raw @param {string[]} spans
+ */
+function wholeArrayRef(raw, spans) {
+	const held = heldSpan(raw, spans) ?? raw;
+	const opened = held.startsWith('"') ? held.slice(1) : held;
+	const m = WHOLE_ARRAY_RE.exec(opened);
+	return m === null ? null : requiredGroup(m, 1, WHOLE_ARRAY_RE);
 }
 
 /** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */

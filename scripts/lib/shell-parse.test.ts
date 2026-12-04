@@ -9491,3 +9491,42 @@ describe("the walk reads a command held in an array or a variable as the words b
 		).toEqual(["gh pr create", null, expect.any(Symbol)]);
 	});
 });
+
+describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
+	const lastRun = (command: string) =>
+		walkMap(command, (c) => c.words.map((w) => literal(w, c.spans).text)).at(
+			-1,
+		);
+	const lastEval = (command: string) =>
+		walkMap(command, (c) => evalText(c.words, c, c.spans)).at(-1);
+
+	it.each([
+		`a=(gh pr create); x="\${a[*]}"; $x`,
+		`a=(gh pr create); x="\${a[@]}"; $x`,
+		`a=(gh pr create); x=${"$"}{a[*]}; $x`,
+		`a=(gh pr create); x=${"$"}{a[@]}; $x`,
+	])("%s walks gh pr create", (command) => {
+		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
+	});
+
+	it.each([
+		`x="\${b[*]}"; $x pr`,
+		`a=(gh "$u"); x="\${a[*]}"; $x`,
+		`a=(gh pr); x="\${a[*]}"; "$x" create`,
+		`a=(gh pr create); x="\${a[*]}"; IFS=:; $x`,
+	])("leaves the head of %s as written, the value unknown", (command) => {
+		expect((lastRun(command) ?? [])[0]).not.toBe("gh");
+	});
+
+	it.each([
+		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, null],
+		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, null],
+		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, null],
+		[`x="\${b[*]}"; eval "$x"`, null],
+	])("reads %s's eval text as %j", (command, text) => {
+		expect(lastEval(command)).toEqual(text);
+	});
+});
