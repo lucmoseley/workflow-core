@@ -852,8 +852,13 @@
 			{
 				"path": "scripts/lib/doc-map.test.ts",
 				"anchors": [
-					"PAIRING_GRACE_MS is 6 hours",
 					"expect(\"6 hours\").not.toMatch"
+				]
+			},
+			{
+				"path": "scripts/lib/doc-map-history.test.ts",
+				"anchors": [
+					"PAIRING_GRACE_MS is 6 hours"
 				]
 			},
 			{
@@ -1839,6 +1844,15 @@
 				"anchors": [
 					{
 						"anchor": "and 400 B paid on every firing across 1. Uncapped.",
+						"needle": "400 B"
+					}
+				]
+			},
+			{
+				"path": "scripts/instruction-surface-anchors.json",
+				"anchors": [
+					{
+						"anchor": "at 9000 MB 401 to 400 B",
 						"needle": "400 B"
 					}
 				]
