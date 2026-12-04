@@ -500,6 +500,39 @@ describe("walkCommands", () => {
 		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
 	});
 
+	it.each([
+		["x=a\\ b git push", ["x=a\\ b"], ["git", "push"]],
+		["x=a\\  git push", ["x=a\\ "], ["git", "push"]],
+		["x=a\\\\ b git push", ["x=a\\\\"], ["b", "git", "push"]],
+		["echo a\\ b", [], ["echo", "a\\ b"]],
+	])(
+		"reads an escaped space as part of its word: %s (#6583)",
+		(command, leading, walked) => {
+			const { spans } = parseCommand(command);
+			const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
+			expect(
+				walkMap(command, (c) => [written(c.leading), written(c.words)]),
+			).toEqual([[leading, walked]]);
+		},
+	);
+
+	it.each([
+		["coproc a\\ b { git push; }", ["git", "push"]],
+		["case x in a\\ b) git push;; esac", ["git", "push"]],
+		["f\\ oo=1 rm x", ["f\\ oo=1", "rm", "x"]],
+		["f\\oo=1 rm x", ["f\\oo=1", "rm", "x"]],
+		["a[x[0]]=1 rm x", ["rm", "x"]],
+		["a[$\u007Bx:-]}]=1 rm x", ["rm", "x"]],
+		["a[$\u007Bx:-{}]=1 rm x", ["rm", "x"]],
+		["a[i]]=x rm x", ["a[i]]=x", "rm", "x"]],
+		["a[b]c[d]=e rm x", ["a[b]c[d]=e", "rm", "x"]],
+	])(
+		"reads the command an escaped space or name leaves in place: %s (#6583)",
+		(command, walked) => {
+			expect(walkWritten(command)).toEqual([walked.join(" ")]);
+		},
+	);
+
 	it("walks a split command after its substitution's commands, as the shell runs them (#6381)", () => {
 		expect(
 			walkMap("x=$(git push) cd /o; z", (c) => `${c.words[0]}@${c.cwd}`, {
