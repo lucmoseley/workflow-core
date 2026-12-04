@@ -25,7 +25,7 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 ## Timing failures and defects the measurement found
 
-Each was filed for fixing at #1717, closed with these three standing.
+#1717 took each in October. It declined the two late ones, the 3-look cap being ruled at #845 and a Stop hook seeing nothing earlier, and #1729 took the checkout path out of the review-rules margin.
 
 **Fires late**, by their anchors rows and code at `e234279a9`:
 
