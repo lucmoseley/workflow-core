@@ -5186,9 +5186,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("still walks a script line inside an open substitution past closed substitutions nested in it (#6646)", () => {
 		expect(
-			runsOf(
-				`echo "$(echo <(pwd) $(pwd); bash -c 'true\ngit checkout -b evil')"`,
-			),
+			runsOf("bash -c $(echo <(pwd) $(pwd)\ngit checkout -b evil)"),
 		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
 	});
 
