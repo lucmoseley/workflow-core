@@ -58,6 +58,7 @@ const {
 	Lexer,
 	SPACE,
 	backtickEnd,
+	closersAfter,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
@@ -5942,11 +5943,14 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 	return mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [];
 }
 
+const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
+
 /** @param {ReadCommand} command @returns {string[] | null} */
 function inertAliasNames({ texts, at }) {
 	if (texts[at] !== "alias") return null;
 	const args = texts.slice(at + 1);
-	if (args.some((arg) => arg === null || /^-(?!p$|-$)/.test(arg))) return null;
+	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
+		return null;
 	const defined = /** @type {string[]} */ (args).filter((arg) =>
 		arg.includes("="),
 	);
@@ -5955,15 +5959,39 @@ function inertAliasNames({ texts, at }) {
 		: null;
 }
 
+const COMPOUND_WORDS = new Set([
+	...COMMAND_OPENING_WORDS,
+	...OPENERS,
+	...CLOSERS.keys(),
+	"function",
+]);
+
 /** @param {string} code */
 function isInertCode(code) {
+	if (
+		closersAfter(code) !== "" ||
+		ODD_TRAILING_BACKSLASH.test(code) ||
+		SPLICING_OPERATOR.test(maskSubject(code, []).masked)
+	)
+		return false;
 	const parsed = parseCommand(code);
-	return parsed.segments.every(
-		(segment, i) =>
+	return parsed.segments.every((segment, i) => {
+		const { opens, closes, words } = compoundWords(segment);
+		return (
+			segment !== SCOPE_OPEN &&
+			segment !== SCOPE_CLOSE &&
+			opens.length === 0 &&
+			closes.length === 0 &&
+			!COMPOUND_WORDS.has(words[0] ?? "") &&
 			!hasDefinitionAt(parsed, i) &&
-			segmentReach(parsed, segment, i, new Set()) !== "arms",
-	);
+			segmentReach(parsed, segment, i, new Set()) !== "arms"
+		);
+	});
 }
+
+const SPLICING_OPERATOR = /;;|;&|<</;
+
+const ODD_TRAILING_BACKSLASH = /(?<!\\)(?:\\\\)*\\$/;
 
 /**
  * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean }} state
