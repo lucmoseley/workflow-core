@@ -344,15 +344,16 @@ function buildDollarSubstitution(raw, { nested, closed }) {
 	return `$(${body}${closed || nested ? close : ""}`;
 }
 
-/** #6546 @param {string} body */
+/** #6546, #6681 @param {string} body */
 function unclosedParens(body) {
+	const segments = flatSegments(body);
+	const marks = caseWordMarks({ segments, joins: parseJoins(body) });
 	let open = 0;
-	for (let i = 0; i < body.length; i++) {
-		const c = body.charAt(i);
-		if (c === "\\") i++;
-		else if (c === "(") open++;
-		else if (c === ")" && open > 0) open--;
-	}
+	segments.forEach((segment, i) => {
+		if (entryAt(marks, i, "case-word mark")) return;
+		if (segment === SCOPE_OPEN) open++;
+		else if (segment === SCOPE_CLOSE && open > 0) open--;
+	});
 	return open;
 }
 
