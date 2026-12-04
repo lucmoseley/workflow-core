@@ -1474,22 +1474,34 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	let inAnsiCScript = false;
+	/** @type {(text: string) => string} */
+	let decode = (text) => text;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			inAnsiCScript = lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans);
+			decode = openScriptDecoder(lx, spans);
 		}
-		const part = framedPart(lx, line);
-		const read = inAnsiCScript ? decodeAnsiC(part) : part;
+		const read = decode(framedPart(lx, line));
 		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(text: string) => string} */
+function openScriptDecoder(lx, spans) {
+	if (lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans)) return decodeAnsiC;
+	if (lx.isInDoubleQuote() && isShellScriptOpen(lx, spans))
+		return decodeDoubleEscapes;
+	return (text) => text;
+}
+
+/** #6580 @param {string} text */
+const decodeDoubleEscapes = (text) =>
+	text.replace(/\\([\s\S])/g, (_, next) => unescapedInDouble(next));
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 const framedPart = (lx, line) => {
