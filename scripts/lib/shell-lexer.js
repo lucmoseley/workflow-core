@@ -961,6 +961,12 @@ class Lexer {
 		return { expands };
 	}
 
+	/** #6592 */
+	substitutionDepth() {
+		return [...this.frames].filter((frame) => frame === "C" || frame === "T")
+			.length;
+	}
+
 	isInNestedQuote() {
 		return (
 			this.frames.length > 1 &&

@@ -1763,10 +1763,11 @@ function scopeChange(text, i, top) {
 }
 
 /**
- * @param {string} text @param {readonly OpenScope[]} outer
- * @param {(scope: OpenScope, openedAt: number, closedAt: number) => void} [onClose]
+ * @typedef {{ onClose?: (scope: OpenScope, openedAt: number, closedAt: number) => void, onStray?: (closedAt: number) => void }} ScopeHooks
  */
-function openScopes(text, outer, onClose) {
+
+/** @param {string} text @param {readonly OpenScope[]} outer @param {ScopeHooks} [hooks] */
+function openScopes(text, outer, { onClose, onStray } = {}) {
 	/** @type {{ scope: OpenScope, openedAt: number | undefined }[]} */
 	const unclosed = outer.map((scope) => ({ scope, openedAt: undefined }));
 	for (let i = 0; i < text.length; i++) {
@@ -1776,6 +1777,7 @@ function openScopes(text, outer, onClose) {
 		}
 		const change = scopeChange(text, i, unclosed.at(-1)?.scope);
 		if (change === "pop") {
+			if (unclosed.length === 0) onStray?.(i);
 			const closed = unclosed.pop();
 			if (closed?.openedAt !== undefined)
 				onClose?.(closed.scope, closed.openedAt, i);
@@ -1787,9 +1789,12 @@ function openScopes(text, outer, onClose) {
 /** @param {string} text */
 function blankClosedSubstitutions(text) {
 	const units = text.split("");
-	openScopes(text, [], (scope, openedAt, closedAt) => {
-		const start = scope === "backtick" ? openedAt : openedAt - 1;
-		if (/[$<>`]/.test(text.charAt(start))) units.fill("_", start, closedAt + 1);
+	openScopes(text, [], {
+		onClose: (scope, openedAt, closedAt) => {
+			const start = scope === "backtick" ? openedAt : openedAt - 1;
+			if (/[$<>`]/.test(text.charAt(start)))
+				units.fill("_", start, closedAt + 1);
+		},
 	});
 	return units.join("");
 }
@@ -1911,6 +1916,8 @@ function buildFallbackSplitter(lx, spans) {
 	let handedBack = null;
 	const quotes = new Lexer([]);
 	let hasLexedLine = false;
+	/** @type {{ scopes: OpenScope[], floor: number } | null} */
+	let overRead = null;
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
 		const { text, outer } = scriptWordValue(tracker, wordFrom);
@@ -1970,28 +1977,66 @@ function buildFallbackSplitter(lx, spans) {
 		if (hasLexedLine) quotes.lex("\n");
 		hasLexedLine = true;
 		const atTop = quotes.frames === "";
+		const floor = quotes.substitutionDepth();
 		const split = atTop ? null : splitAtClose(quotes, line);
 		quotes.lex(line);
-		return { atTop, split };
+		return { atTop, floor, split };
+	};
+	/**
+	 * #6592
+	 * @param {string} line @param {HeredocBody[]} slots @param {number} floor
+	 * @param {QuoteSplit | null} split
+	 * @returns {MaskedLine}
+	 */
+	const maskInQuote = (line, slots, floor, split) => {
+		const subshellStart = overRead === null ? ["("] : [];
+		const open = overRead ?? {
+			scopes: new Array(floor).fill("group"),
+			floor,
+		};
+		overRead = open;
+		/** @param {string} text */
+		const ownScopes = (text) => {
+			const held = heldInScopes(maskText(lx, text), open.scopes);
+			open.scopes = held.scopes;
+			return held.text;
+		};
+		if (split === null)
+			return { texts: [...subshellStart, ownScopes(line)], slots };
+		overRead = null;
+		const inside = ownScopes(split.inside);
+		const subshellEnd = `${open.scopes
+			.slice(open.floor)
+			.reverse()
+			.map((scope) => (scope === "case" ? " esac" : ")"))
+			.join("")})`;
+		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
+		const after = maskLine(split.after, slots, false);
+		return {
+			texts: [
+				...subshellStart,
+				inside,
+				subshellEnd,
+				...closers,
+				...after.texts,
+			],
+			slots: after.slots,
+		};
 	};
 	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
 	const mask = (lines, final) => {
 		const masked = lines.map(({ line, slots }, i) => {
-			const { atTop, split } = lexQuotes(line);
+			const { atTop, floor, split } = lexQuotes(line);
 			if (script !== null || atTop)
 				return maskLine(line, slots, !final && i === lines.length - 1);
-			if (split === null) return { texts: [maskText(lx, line)], slots };
-			const after = maskLine(split.after, slots, false);
-			return {
-				texts: [maskText(lx, split.inside), ...after.texts],
-				slots: after.slots,
-			};
+			return maskInQuote(line, slots, floor, split);
 		});
 		const back = handedBack;
 		handedBack = null;
 		if (back !== null) {
 			quotes.reset();
 			hasLexedLine = false;
+			overRead = null;
 		}
 		return { masked, handedBack: back };
 	};
@@ -2009,6 +2054,20 @@ function buildFallbackSplitter(lx, spans) {
 	};
 }
 
+/**
+ * #6592
+ * @param {string} masked @param {readonly OpenScope[]} outer
+ */
+function heldInScopes(masked, outer) {
+	const units = masked.split("");
+	const scopes = openScopes(masked.replaceAll("`", " "), outer, {
+		onStray: (i) => {
+			units[i] = ";";
+		},
+	});
+	return { text: units.join(""), scopes };
+}
+
 /** @param {string[]} run @param {string[]} spans @returns {string | null} */
 function scriptStart(run, spans) {
 	if (isShellScriptNext(run, spans)) return wrapperCdText(run, spans);
@@ -2022,7 +2081,7 @@ function scriptStart(run, spans) {
 
 /**
  * @param {InstanceType<typeof Lexer>} quotes @param {string} line
- * @returns {{ inside: string, after: string } | null}
+ * @returns {QuoteSplit | null}
  */
 function splitAtClose(quotes, line) {
 	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
@@ -2040,6 +2099,7 @@ function splitAtStackClose(quotes, line, opener) {
 	const rest = line.slice(closed);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
+		closers: "",
 		after: COMMAND_GOES_ON.test(rest)
 			? `${opener}${UNRESOLVED_WORD}${rest}`
 			: rest,
@@ -2052,10 +2112,13 @@ function splitAtInnerClose(quotes, line, opener) {
 	const reopening = quotes.nestedQuoteReopening(opener);
 	if (closed < 0 || reopening === null) return null;
 	return {
-		inside: `${line.slice(0, closed - 1)}${reopening.closers}`,
+		inside: line.slice(0, closed - 1),
+		closers: reopening.closers,
 		after: `${reopening.replay}${UNRESOLVED_WORD}${line.slice(closed)}`,
 	};
 }
+
+/** @typedef {{ inside: string, closers: string, after: string }} QuoteSplit */
 
 /** #6520 */
 const UNRESOLVED_WORD = '"$_"';
@@ -5193,7 +5256,8 @@ const isSurelyRunApart = (parsed, end) =>
 		isRunApartUnder(parsed, end, extglobOn),
 	);
 
-const COMMAND_START = /(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else))$/;
+const COMMAND_START =
+	/(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else|if|elif|while|until|time))$/;
 
 /**
  * @param {Parsed} parsed
