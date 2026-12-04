@@ -1,4 +1,8 @@
-const NAME = "[A-Za-z_][A-Za-z0-9_]*";
+const NAME_CHARS = "[A-Za-z0-9_]";
+
+const NAME = `[A-Za-z_]${NAME_CHARS}*`;
+
+const NAME_CHAR = new RegExp(NAME_CHARS);
 
 const NAME_PREFIX = new RegExp(`^${NAME}`);
 
@@ -54,4 +58,4 @@ function parseAssignment(word) {
 		: null;
 }
 
-module.exports = { parseAssignment, NAME, NAME_PREFIX, isName };
+module.exports = { parseAssignment, NAME, NAME_CHAR, NAME_PREFIX, isName };

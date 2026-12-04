@@ -44,11 +44,16 @@ const {
 	REDIRECT_OPS,
 	REDIRECT_FD,
 	redirectOperatorAt,
+	operatorAt,
 } = require("./shell-words.js");
-const { NAME, NAME_PREFIX, isName } = require("./assignment-word.js");
+const {
+	NAME,
+	NAME_PREFIX,
+	isName,
+	parseAssignment,
+} = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
-const { parseAssignment } = require("./assignment-word.js");
 const {
 	dirsAfter,
 	moveDir,
@@ -453,10 +458,6 @@ function isConditionalTail(words) {
 	}
 	return false;
 }
-
-/** @param {readonly string[]} table @param {string} text @param {number} at */
-const operatorAt = (table, text, at) =>
-	table.find((op) => text.startsWith(op, at));
 
 /**
  * @param {string} word
@@ -1316,20 +1317,20 @@ function parseCommandLines(subject, lx) {
 		const atSubscriptLevel = lx.isAtSubscriptLevel();
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "" && !atSubscriptLevel;
+		const isHeld = (/** @type {OpenerRead} */ { deferred }) =>
+			deferred || atSubscriptLevel;
 		const due = waiting.filter(isDue);
 		waiting = [
 			...waiting.filter((d) => !isDue(d)),
-			...opened.heredocsRead
-				.filter(({ deferred }) => deferred || atSubscriptLevel)
-				.map(({ heredoc, holding }) => ({
-					heredoc,
-					depth: nests.length - holding,
-				})),
+			...opened.heredocsRead.filter(isHeld).map(({ heredoc, holding }) => ({
+				heredoc,
+				depth: nests.length - holding,
+			})),
 		];
 		open = [
 			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
 			...opened.heredocsRead
-				.filter(({ deferred }) => !deferred && !atSubscriptLevel)
+				.filter((read) => !isHeld(read))
 				.map(({ heredoc }) => heredoc),
 		];
 	});
@@ -2003,7 +2004,7 @@ function isMessageOpen(lx) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.isInSubscript() ||
+	lx.hasOpenSubscript() ||
 	lx.inSubstitutionBody() ||
 	isMessageOpen(lx) ||
 	isScriptOpen(lx, spans);

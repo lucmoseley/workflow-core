@@ -9,7 +9,7 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 } = require("./shell-words.js");
-const { isName } = require("./assignment-word.js");
+const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
@@ -45,8 +45,6 @@ const COMMAND_OPENER_END =
 const TOP_STOPS = `'"\\#(){[\`${MARK_BYTES}`;
 
 const SUBSCRIPT_STOPS = `'"\\{[]\`${MARK_BYTES}${METACHARACTERS}`;
-
-const NAME_CHAR = /\w/;
 
 const FD_PREFIX = new RegExp(`^${REDIRECT_FD}`);
 
@@ -653,8 +651,8 @@ class Lexer {
 		}
 		const p = text.slice(i, j);
 		this.addTop(p);
-		const read = subscript ? this.lexSubscriptStop(text, j) : null;
-		return read ?? this.lexTopStop(text, j, p);
+		const resumeAt = subscript ? this.lexSubscriptStop(text, j) : null;
+		return resumeAt ?? this.lexTopStop(text, j, p);
 	}
 
 	/** @param {string} text @param {number} j @param {string} plain */
@@ -1401,13 +1399,13 @@ class Lexer {
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
-	isInSubscript() {
+	hasOpenSubscript() {
 		return this.subscripts.length > 0;
 	}
 
 	open() {
 		if (this.frames) return this.quote;
-		if (this.isInSubscript()) return "[";
+		if (this.hasOpenSubscript()) return "[";
 		return this.escaped ? "\\" : "";
 	}
 
