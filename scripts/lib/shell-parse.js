@@ -6620,52 +6620,77 @@ function assignmentsIn(written) {
 	return isName(written) ? [] : [{ name: null, value: null }];
 }
 
-const DEFAULT_ASSIGNMENT = /\$\{(\w+):?=([^}]*)/g;
+const DEFAULT_ASSIGNMENT = /\$\{(\w+)(?:\[[^\]]*\])?:?=([^}]*)/g;
+
+/** @typedef {{ head: number, cw: CommandWords, command: ReadCommand }} AssigningCommand */
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+const writtenAssignments = (parsed, at) => [
+	...wordAssignments(parsed, at),
+	...defaultAssignments(parsed, at),
+	...loopAssignments(parsed, at),
+	...arrayLiteralAssignments(parsed, at),
+];
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function wordAssignments({ spans }, { cw, command }) {
+	const { words, texts, at } = command;
+	const declared = setsAttributes(command)
+		? words.slice(at + 1).filter((_, k) => !isOptionWord(texts[at + 1 + k]))
+		: [];
+	return [...cw.words.slice(cw.assignStart, cw.assignEnd), ...declared]
+		.map((w) => asWritten(w, spans))
+		.flatMap(assignmentsIn);
+}
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+const defaultAssignments = ({ spans }, { cw }) =>
+	cw.words.flatMap((w) =>
+		[...asWritten(w, spans).matchAll(DEFAULT_ASSIGNMENT)].map(
+			([, name, value]) => ({ name: name ?? null, value: value ?? null }),
+		),
+	);
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function loopAssignments({ spans }, { cw }) {
+	const name = loopNameAt(cw, spans);
+	if (name === undefined) return [];
+	const written = cw.words.map((w) => asWritten(w, spans));
+	const list = written.indexOf("in", cw.assignStart + 2);
+	return [{ name, value: list < 0 ? null : written.slice(list + 1).join(" ") }];
+}
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function arrayLiteralAssignments(parsed, { head, cw }) {
+	const elements = arrayLiteral(parsed, head);
+	const last = cw.words.at(-1);
+	if (elements === "" || last === undefined) return [];
+	const [target] = assignmentsIn(asWritten(last, parsed.spans));
+	return [
+		{
+			name: target?.name ?? null,
+			value: asWritten(elements, parsed.spans),
+		},
+	];
+}
 
 /**
- * @param {Parsed} parsed
- * @param {{ head: number, cw: CommandWords, command: ReadCommand }} at
- * @returns {WrittenAssignment[]}
+ * @param {CommandWords} cw @param {string[]} spans
+ * @returns {string | null | undefined}
  */
-function writtenAssignments(parsed, { head, cw, command }) {
-	const written = cw.words.map((w) => asWritten(w, parsed.spans));
-	const { words, texts } = command;
-	const declared = setsAttributes(command)
-		? words
-				.slice(command.at + 1)
-				.filter((_, k) => !isOptionWord(texts[command.at + 1 + k]))
-				.map((w) => asWritten(w, parsed.spans))
-		: [];
-	const out = [
-		...written.slice(cw.assignStart, cw.assignEnd),
-		...declared,
-	].flatMap(assignmentsIn);
-	for (const text of written)
-		for (const [, name, value] of text.matchAll(DEFAULT_ASSIGNMENT))
-			out.push({ name: name ?? null, value: value ?? null });
-	const loop = cw.ran ? undefined : written[cw.assignStart];
-	if (loop !== undefined && LOOP_NAMERS.has(loop)) {
-		const list = written.indexOf("in", cw.assignStart + 2);
-		out.push({
-			name: loopName(cw.words[cw.assignStart + 1], parsed.spans),
-			value: list < 0 ? null : written.slice(list + 1).join(" "),
-		});
-	}
-	const elements = arrayLiteral(parsed, head);
-	const last = written.at(-1);
-	if (elements === "" || last === undefined) return out;
-	const [target] = assignmentsIn(last);
-	out.push({
-		name: target?.name ?? null,
-		value: asWritten(elements, parsed.spans),
-	});
-	return out;
+function loopNameAt({ ran, words, assignStart }, spans) {
+	const opener = words[assignStart];
+	if (ran || opener === undefined) return;
+	const head = knownText(opener, spans);
+	return head !== null && LOOP_NAMERS.has(head)
+		? loopName(words[assignStart + 1], spans)
+		: undefined;
 }
 
 /**
  * #6736
  * @param {Parsed} parsed
- * @param {{ head: number, cw: CommandWords, command: ReadCommand }} at
+ * @param {AssigningCommand} at
  * @param {{ integers: readonly string[], isNumberName: IsNumberName }} reading
  */
 function writesIntegerArithmetic(parsed, at, { integers, isNumberName }) {
@@ -6819,10 +6844,8 @@ function writtenNames(cw, command) {
 		words.slice(assignStart, assignEnd),
 		command.spans,
 	);
-	const opener = words[assignStart];
-	const head = opener === undefined ? null : knownText(opener, command.spans);
-	if (head !== null && LOOP_NAMERS.has(head))
-		out.unmodelled.push(loopName(words[assignStart + 1], command.spans));
+	const loop = loopNameAt(cw, command.spans);
+	if (loop !== undefined) out.unmodelled.push(loop);
 	return out;
 }
 

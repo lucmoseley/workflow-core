@@ -67,6 +67,8 @@ const INTEGER_WRITES = [
 	"declare -i n; select n in $X; do break; done",
 	`declare -i n; : ${braced("n:=$X")}`,
 	`declare -i n; : ${braced("n=$X")}`,
+	`declare -i n; : ${braced("n[0]:=$X")}`,
+	`declare -ia a; : ${braced("a[1]:=$X")}`,
 ];
 
 const DIR = "/fx";
@@ -2601,6 +2603,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
+		expect(
+			cwds("declare -i n; for n in 1 2; do :; done; cd /usr; gh x").at(-1),
+		).toBe("gh=/usr");
+		expect(
+			cwds(`declare -i n; : ${braced("n:=5")}; cd /usr; gh x`).at(-1),
+		).toBe("gh=/usr");
 	});
 
 	it("moves on a cd after arithmetic on values the walk knows to be numbers (#6608)", () => {
