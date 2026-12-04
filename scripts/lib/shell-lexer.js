@@ -1364,6 +1364,15 @@ class Lexer {
 		return this.frames.endsWith("C") || this.inBacktickFrame();
 	}
 
+	/** #6717 @returns {string | null} */
+	openFrameSubstitutionBody() {
+		const depth = this.frames.lastIndexOf("C") + 1;
+		if (depth === 0 || depth === this.frames.length) return null;
+		const text = this.quote + this.span;
+		const opened = new Lexer([]).lexOpenAt(text, depth);
+		return opened < 0 ? null : text.slice(opened + 1);
+	}
+
 	/** @returns {{ expands: boolean } | null} */
 	heredocFrame() {
 		const command = this.openBacktickCommand();
