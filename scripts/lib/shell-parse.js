@@ -3841,8 +3841,10 @@ function walkCommands(parsed, fn, ports) {
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
-					leading,
-					parsed: walk.parsed,
+					lastpipeEnv: () =>
+						hasLastpipeAssignment(leading, scope.spans) ||
+						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
+						isLastpipeEnvExportedIn(walk.parsed),
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -4001,10 +4003,10 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 /**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ leading: string[], parsed: Parsed, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
+ * @param {{ lastpipeEnv: () => boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
-function commandRuns(words, cwds, { leading, parsed, scope, isDir, stdin }) {
+function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
@@ -4025,10 +4027,7 @@ function commandRuns(words, cwds, { leading, parsed, scope, isDir, stdin }) {
 		if (known) return known;
 		const [first, ...later] = unwrap(words, scope.spans, judged, {
 			stdin: stdin(),
-			lastpipeEnv:
-				hasLastpipeAssignment(leading, scope.spans) ||
-				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
-				isLastpipeEnvExportedIn(parsed),
+			lastpipeEnv: lastpipeEnv(),
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
@@ -4048,6 +4047,7 @@ function commandRuns(words, cwds, { leading, parsed, scope, isDir, stdin }) {
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {string | null} stdin
+ * @property {boolean} lastpipeEnv
  */
 
 /**
@@ -4318,6 +4318,7 @@ function stepScriptCommand(
 				segIdx: head,
 				inherited: stdin,
 			}),
+			lastpipeEnv: isLastpipeEnvExportedIn(parsed),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const rebinding = rebindingAt(
@@ -8962,12 +8963,15 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		scriptText: st.scriptText,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
-		...(st.lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+		...((st.lastpipeEnv || cmd.lastpipeEnv) && {
+			lastpipeEnv: /** @type {const} */ (true),
+		}),
 	}));
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
 		Object.assign(st, {
+			lastpipeEnv: first.lastpipeEnv ?? false,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,

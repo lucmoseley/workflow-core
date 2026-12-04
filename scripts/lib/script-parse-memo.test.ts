@@ -112,6 +112,7 @@ describe("a shared script parse", () => {
 						chdirs: [],
 						unread: [],
 						stdin: null,
+						lastpipeEnv: false,
 					},
 				],
 				spansAfter: spans,

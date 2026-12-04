@@ -4126,13 +4126,17 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		`f() { bash -c ${aliasCdOneLine}; }; export BASH_ENV=/rc; f`,
 		`for i in 1 2; do bash -c ${aliasCdOneLine}; export BASH_ENV=/rc; done`,
+		`flock /l -c 'f() { bash -c "echo | alias cd=false; cd /usr; gh x"; }; export BASH_ENV=/rc; f'`,
 	])(
 		"reads a BASH_ENV export anywhere in the walk as reaching a launch before it, %s (#6737)",
 		(command) => {
-			const launched = walkMap(command, (c) => c.runs().map((r) => r.dirs()), {
-				isDir,
-			})[0];
-			expect(launched?.at(-1)).toEqual(["", "/start"]);
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => ({ words: r.words.join(" "), dirs: r.dirs() })),
+			).flat();
+			expect(runs.find((r) => r.words === "gh x")?.dirs).toEqual([
+				"",
+				"/start",
+			]);
 		},
 	);
 
