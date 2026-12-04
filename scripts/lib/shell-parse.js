@@ -1508,12 +1508,14 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/** @param {string} segment */
-function guardedWords(segment) {
+/** @param {string} segment @param {string[]} spans */
+function guardedWords(segment, spans) {
 	const { words, wi, ran } = commandWords(segment, { bare: true });
 	const run = words.slice(wi);
 	const [head] = run;
-	return ran && head !== undefined && GUARDED_HEADS.includes(basename(head))
+	return ran &&
+		head !== undefined &&
+		GUARDED_HEADS.includes(basename(literal(head, spans).text))
 		? run
 		: null;
 }
@@ -1522,14 +1524,14 @@ function guardedWords(segment) {
 const isCommandAbsorbed = (line, spans) =>
 	withScratchSpans(spans, () =>
 		flatSegments(maskText(new Lexer(spans), line)).some(
-			(seg) => guardedWords(seg) !== null,
+			(seg) => guardedWords(seg, spans) !== null,
 		),
 	);
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
 const guardedOf = (segments, spans) =>
 	segments.flatMap(({ segment }) => {
-		const run = guardedWords(segment);
+		const run = guardedWords(segment, spans);
 		return run ? asWritten(run.join(" "), spans) : [];
 	});
 
