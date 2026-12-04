@@ -9,6 +9,7 @@ const {
 	unescapeAmong,
 	isProcessSubstitution,
 	isEscapeSpan,
+	doubleQuotedSpan,
 	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
@@ -7134,6 +7135,23 @@ const shellStringIn = (st, w, spans) =>
 		: null;
 
 /**
+ * #6642
+ * @param {string[]} words
+ * @param {string[]} spans
+ */
+function receivedScript(words, spans) {
+	const received = spans.map((span) => {
+		if (isBareSpan(span))
+			return !isEscapeSpan(span) && /^[<>]\(|\$\(|`/.test(span)
+				? doubleQuotedSpan("$()")
+				: span;
+		if (span.startsWith("'")) return span;
+		return doubleQuotedSpan(expandDoubleQuoted(span.slice(1)).text);
+	});
+	return words.map((w) => literal(w, received).text).join(" ");
+}
+
+/**
  * #6047
  * @param {Strip} st
  * @param {number} at
@@ -7144,7 +7162,7 @@ function stripShell(st, at, spans) {
 	st.inEnv = false;
 	const script = st.ws[at];
 	if (script === undefined) throw new Error(`no -c script at word ${at}`);
-	st.script = literal(script, spans).text;
+	st.script = receivedScript([script], spans);
 	runScript(
 		st,
 		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
@@ -7201,8 +7219,6 @@ function stripStdinShell(st, stdin, spans) {
  */
 function stepAfterFlags(st, wrapper, spans) {
 	const [head, ...tail] = st.ws;
-	/** @param {string[]} ws */
-	const read = (ws) => ws.map((w) => literal(w, spans).text).join(" ");
 	if (wrapper.command === "flock-command" && head !== undefined) {
 		const f = literal(head, spans).text;
 		if (f === "-c" || f === "--command") {
@@ -7211,7 +7227,7 @@ function stepAfterFlags(st, wrapper, spans) {
 				st.awaitsScript = true;
 				return "cut";
 			}
-			st.script = read([string]);
+			st.script = receivedScript([string], spans);
 			runScript(
 				st,
 				{ script: st.script, from: typedIndices(st.wordAt.slice(1, 2)) },
@@ -7226,7 +7242,7 @@ function stepAfterFlags(st, wrapper, spans) {
 			return "cut";
 		}
 		if (!st.execs) {
-			st.script = read(st.ws);
+			st.script = receivedScript(st.ws, spans);
 			runScript(
 				st,
 				{ script: st.script, from: typedIndices(st.wordAt) },
