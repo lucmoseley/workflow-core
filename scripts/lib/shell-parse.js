@@ -3,8 +3,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
-	BACKTICK_ESCAPES,
-	DOUBLE_BACKTICK_ESCAPES,
+	backtickEscapes,
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
@@ -1114,7 +1113,7 @@ function substitutionsFrom(text, start, quoted) {
 
 /** @param {string} body @param {boolean} quoted */
 const backtickCommand = (body, quoted) =>
-	unescapeAmong(body, quoted ? DOUBLE_BACKTICK_ESCAPES : BACKTICK_ESCAPES);
+	unescapeAmong(body, backtickEscapes(quoted));
 
 /**
  * @param {string} span
@@ -1656,7 +1655,6 @@ function buildSubstitutionLine(line, quoted) {
 }
 
 /**
- * #6590
  * @param {string} line @param {PendingLine["backticks"]} backticks @param {string} opener
  */
 const aloneReading = (line, backticks, opener) =>

@@ -3,7 +3,7 @@ const {
 	SENTINEL_BYTE,
 	MARK_BYTES,
 	BACKTICK_ESCAPES,
-	DOUBLE_BACKTICK_ESCAPES,
+	backtickEscapes,
 } = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
@@ -439,7 +439,9 @@ class Lexer {
 		this.escaped = false;
 		const c = text.charAt(i);
 		this.openBacktickCommand()?.lex(
-			this.backtickEscapes().includes(c) ? c : `\\${c}`,
+			backtickEscapes(this.backtickFrame()?.quoted ?? false).includes(c)
+				? c
+				: `\\${c}`,
 		);
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
@@ -924,13 +926,6 @@ class Lexer {
 
 	inBacktickFrame() {
 		return this.frames.endsWith("T");
-	}
-
-	/** #6590 */
-	backtickEscapes() {
-		return this.backtickFrame()?.quoted
-			? DOUBLE_BACKTICK_ESCAPES
-			: BACKTICK_ESCAPES;
 	}
 
 	/** #6590 @returns {number} */
