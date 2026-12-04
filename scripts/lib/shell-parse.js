@@ -2050,12 +2050,12 @@ function buildFallbackSplitter(lx, spans) {
 	let overRead = null;
 	let continuesLine = false;
 	/** @type {QuoteOpening} */
-	let sinceQuoteOpen = { kept: [], scopesBefore: 0, headLength: 0 };
+	let sinceQuoteOpen = { kept: [], scopesBefore: 0 };
 	/** #6649 @param {string} text @param {string[]} texts */
 	const restartQuoteOpening = (text, texts) => {
 		sinceQuoteOpen =
 			quotes.frames === ""
-				? { kept: [...texts], scopesBefore: 0, headLength: 0 }
+				? { kept: [...texts], scopesBefore: 0 }
 				: buildQuoteOpening(text, texts);
 	};
 	/** @param {string[]} texts */
@@ -2233,25 +2233,21 @@ function buildFallbackSplitter(lx, spans) {
 	};
 }
 
-/** @typedef {{ kept: string[], scopesBefore: number, headLength: number }} QuoteOpening */
+/** @typedef {{ kept: string[], scopesBefore: number }} QuoteOpening */
 
 /** #6649 @param {string} line @param {string[]} texts @returns {QuoteOpening} */
 function buildQuoteOpening(line, texts) {
 	const at = new Lexer([]).lexOpenAt(line, 1);
 	const head = at < 0 ? "" : maskText(new Lexer([]), line.slice(0, at));
-	const keptAt = new Lexer([]).lexOpenAt(texts.join("\n"), 1);
-	return {
-		kept: [...texts],
-		scopesBefore: openScopeCount([head]),
-		headLength: Math.max(0, keptAt),
-	};
+	return { kept: [...texts], scopesBefore: openScopeCount([head]) };
 }
 
 /**
  * #6649
  * @param {QuoteOpening} opening @param {string[]} body @param {string[]} closers
  */
-function closeQuoteScopes({ kept, scopesBefore, headLength }, body, closers) {
+function closeQuoteScopes({ kept, scopesBefore }, body, closers) {
+	const headLength = Math.max(0, new Lexer([]).lexOpenAt(kept.join("\n"), 1));
 	const masked = [...kept, ...body, ...closers].join("\n");
 	const left = openScopeCount([masked]) - scopesBefore;
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
