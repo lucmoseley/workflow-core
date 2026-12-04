@@ -285,8 +285,13 @@ describe("a session worktree's commits (#2408, #4485)", () => {
 		expect(out?.reason).toContain(
 			`land it with \`node ${coreFile("scripts/session-checkout.js")} land\`, which pushes your queue ref.`,
 		);
-		expect(out?.reason).toContain("(`rule:push-cadence`)");
+		expect(out?.reason).toContain(
+			"The push is your own act (`rule:push-cadence`)",
+		);
 		expect(out?.reason).not.toMatch(/push to `origin\/main`/);
+		expect(out?.reason).not.toMatch(
+			/npm run (test|typecheck)|tests? (you touched )?pass/,
+		);
 	});
 
 	it("says nothing once the commit is on the session's queue ref", () => {

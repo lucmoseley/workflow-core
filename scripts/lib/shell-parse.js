@@ -2792,22 +2792,17 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
-	const redefines =
-		!walk.coprocRedefinable &&
-		mayRedefineUnshownAt(
-			parsed,
-			{ segment, head, cw },
-			{
-				text: (w) => headText(w, walk.scope),
-				isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
-			},
-		);
+	const redefined = redefinedAt(
+		parsed,
+		{ segment, head, cw },
+		{
+			text: (w) => headText(w, walk.scope),
+			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
+		},
+	);
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	if (redefines) {
-		walk.functions = withUnshownRedefined(walk.functions);
-		walk.coprocRedefinable = true;
-	}
+	Object.assign(walk, withRedefined(walk, redefined));
 }
 
 /**
@@ -3477,25 +3472,18 @@ function stepScriptCommand(
 			stdin: commandStdin(parsed, scope, cw.redirs, head),
 		});
 	const where = { parsed, segIdx: head, spans };
-	const redefines =
-		!next.coprocRedefinable &&
-		mayRedefineUnshownAt(
-			parsed,
-			{ segment, head, cw },
-			{
-				text: (w) => knownText(w, spans),
-				isNumberName: (name) => isScriptNumberName(next, name, spans),
-			},
-		);
+	const redefined = redefinedAt(
+		parsed,
+		{ segment, head, cw },
+		{
+			text: (w) => knownText(w, spans),
+			isNumberName: (name) => isScriptNumberName(next, name, spans),
+		},
+	);
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	if (stepped.coprocRedefinable || !redefines) return stepped;
-	return {
-		...stepped,
-		functions: withUnshownRedefined(stepped.functions),
-		coprocRedefinable: true,
-	};
+	return { ...stepped, ...withRedefined(stepped, redefined) };
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */
@@ -5922,9 +5910,10 @@ const mayRedefineUnshown = (cw, command) =>
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
  * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName }} reading
+ * @returns {readonly string[]}
  */
-function mayRedefineUnshownAt(parsed, { segment, head, cw }, reading) {
-	if (runsApart(parsed, head)) return false;
+function redefinedAt(parsed, { segment, head, cw }, reading) {
+	if (runsApart(parsed, head)) return [];
 	const command = buildReadCommand(
 		cw.words.slice(cw.wi),
 		parsed.spans,
@@ -5938,22 +5927,54 @@ function mayRedefineUnshownAt(parsed, { segment, head, cw }, reading) {
 	/** @type {IsNumberName} */
 	const isNumberName = (name) =>
 		!reassigned.has(name) && reading.isNumberName(name);
-	return (
-		mayRedefineUnshown(cw, command) ||
+	if (
 		isEvaluatingCommand(command, isNumberName) ||
 		isEvaluatingSegment(
 			parsed,
 			{ segment, at: head, head: command.texts[command.at] },
 			isNumberName,
 		)
+	)
+		return UNSHOWN_REDEFINABLE;
+	const aliased = inertAliasNames(command);
+	if (aliased !== null)
+		return UNSHOWN_REDEFINABLE.filter((name) => aliased.includes(name));
+	return mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [];
+}
+
+/** @param {ReadCommand} command @returns {string[] | null} */
+function inertAliasNames({ texts, at }) {
+	if (texts[at] !== "alias") return null;
+	const args = texts.slice(at + 1);
+	if (args.some((arg) => arg === null || /^-(?!p$|-$)/.test(arg))) return null;
+	const defined = /** @type {string[]} */ (args).filter((arg) =>
+		arg.includes("="),
+	);
+	return defined.every((arg) => isInertCode(arg.slice(arg.indexOf("=") + 1)))
+		? defined.map((arg) => beforeFirst(arg, "="))
+		: null;
+}
+
+/** @param {string} code */
+function isInertCode(code) {
+	const parsed = parseCommand(code);
+	return parsed.segments.every(
+		(segment, i) =>
+			!hasDefinitionAt(parsed, i) &&
+			segmentReach(parsed, segment, i, new Set()) !== "arms",
 	);
 }
 
-/** @param {ReadonlySet<string>} functions @returns {ReadonlySet<string>} */
-const withUnshownRedefined = (functions) =>
-	UNSHOWN_REDEFINABLE.every((name) => functions.has(name))
+/**
+ * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean }} state
+ * @param {readonly string[]} names
+ */
+const withRedefined = ({ functions, coprocRedefinable }, names) => ({
+	functions: names.every((name) => functions.has(name))
 		? functions
-		: new Set([...functions, ...UNSHOWN_REDEFINABLE]);
+		: new Set([...functions, ...names]),
+	coprocRedefinable: coprocRedefinable || names.includes("coproc"),
+});
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>

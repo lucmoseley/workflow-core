@@ -1,9 +1,11 @@
 import argparse
 import csv
+import math
 import os
 import statistics
 import sys
 from collections import Counter, defaultdict
+from typing import NamedTuple
 from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,10 +30,13 @@ def day_of_hour(h):
     return datetime.fromtimestamp(h * 3600, UTC).strftime("%Y-%m-%d")
 
 
+# measured: day SE plateaus at 2.0% from 50 sessions, 3.5% under, #6621
+FLOOR_SESSIONS = 50
+
+
 def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
+    cells = {r: defaultdict(lambda: defaultdict(lambda: [0.0, 0.0])) for r in repos}
     fg_rows = []
-    blocked_s = {r: defaultdict(float) for r in repos}
-    active_s = {r: defaultdict(float) for r in repos}
     for r, p in corpus.transcripts(
         roots, epoch(start), tally, subagents=False, repos=checkouts
     ):
@@ -39,28 +44,59 @@ def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
             continue
         fg_rows += blocked.scan_file(p, r, start, end, tally=tally)
         for row in bg_idle.scan_file(p, r, start, end, tally=tally):
-            blocked_s[r][row["at"][:10]] += row["idle_s"]
+            cells[r][row["at"][:10]][row["file"]][0] += row["idle_s"]
         for row in active.scan_file(p, r, start, end, tally=tally):
-            active_s[r][day_of_hour(row["hour"])] += row["s"]
+            cells[r][day_of_hour(row["hour"])][row["file"]][1] += row["s"]
     for row in blocked.foreground(fg_rows):
-        blocked_s[row["repo"]][row["at"][:10]] += row["s"]
-    return blocked_s, active_s
+        cells[row["repo"]][row["at"][:10]][row["file"]][0] += row["s"]
+    return cells
 
 
 def pooled(by_repo):
-    out = defaultdict(float)
-    for days in by_repo.values():
-        for d, s in days.items():
-            out[d] += s
+    out = defaultdict(dict)
+    for r, days in by_repo.items():
+        for d, sessions in days.items():
+            for f, cell in sessions.items():
+                out[d][(r, f)] = cell
     return out
 
 
-def day_rows(blocked_s, active_s):
+def day_se(cells):
+    a_tot = sum(a for _, a in cells)
+    n = len(cells)
+    if not a_tot or n < 2:
+        return None
+    share = sum(b for b, _ in cells) / a_tot
+    return math.sqrt(n / (n - 1) * sum((b - share * a) ** 2 for b, a in cells)) / a_tot
+
+
+class DayRow(NamedTuple):
+    day: str
+    blocked_h: float
+    active_h: float
+    share: float | None
+    sessions: int
+    se: float | None
+
+
+def floor(sessions):
+    return "pass" if sessions >= FLOOR_SESSIONS else "fail"
+
+
+def day_rows(days):
     rows = []
-    for d in sorted(set(blocked_s) | set(active_s)):
-        b, act = blocked_s.get(d, 0.0) / 3600, active_s.get(d, 0.0) / 3600
-        rows.append((d, b, act, b / act if act else None))
+    for d in sorted(days):
+        cells = [c for c in days[d].values() if c[0] or c[1]]
+        b = sum(x for x, _ in cells) / 3600
+        act = sum(x for _, x in cells) / 3600
+        rows.append(
+            DayRow(d, b, act, b / act if act else None, len(cells), day_se(cells))
+        )
     return rows
+
+
+def header(repos, start, end, scanned):
+    return f"{' + '.join(repos)} main sessions, {start} to {end}, scanned {scanned}"
 
 
 def queue_p95(logs, start, end, tally):
@@ -105,7 +141,7 @@ def main():
     os.nice(19)
 
     tally = Counter()
-    blocked_by, active_by = daily_by_repo(
+    by_repo = daily_by_repo(
         a.roots or corpus.default_roots(),
         a.start,
         a.end,
@@ -113,15 +149,22 @@ def main():
         checkouts=checkouts,
         tally=tally,
     )
-    blocked_s, active_s = pooled(blocked_by), pooled(active_by)
-    rows = day_rows(blocked_s, active_s)
-    shares = [s for *_, s in rows if s is not None]
+    days = pooled(by_repo)
+    rows = day_rows(days)
+    shares = [r.share for r in rows if r.share is not None]
 
-    print(f"{' + '.join(repos)} main sessions, {a.start} to {a.end}")
-    print("  day         blocked h  active h  share")
-    for d, b, act, share in rows:
-        print(f"  {d}  {b:9.2f}  {act:8.2f}  {pct_or_dash(share)}")
-    b_tot, a_tot = sum(blocked_s.values()) / 3600, sum(active_s.values()) / 3600
+    print(
+        header(repos, a.start, a.end, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    )
+    print(
+        f"  day         blocked h  active h  share  sessions  day SE  {FLOOR_SESSIONS}-session floor"
+    )
+    for d, b, act, share, n, se in rows:
+        print(
+            f"  {d}  {b:9.2f}  {act:8.2f}  {pct_or_dash(share)}  {n:8d}  {pct_or_dash(se)}  {floor(n)}"
+        )
+    b_tot = sum(r.blocked_h for r in rows)
+    a_tot = sum(r.active_h for r in rows)
     print(
         f"blocked {b_tot:.2f} h; active {a_tot:.2f} h; window share {pct_or_dash(b_tot / a_tot if a_tot else None).strip()}"
     )
@@ -142,10 +185,10 @@ def main():
     if len(repos) > 1:
         print(f"  {'by repo':22}  blocked h  active h   share  median  queue p95")
         for r in repos:
-            r_rows = day_rows(blocked_by[r], active_by[r])
-            b = sum(x[1] for x in r_rows)
-            act = sum(x[2] for x in r_rows)
-            r_shares = [x[3] for x in r_rows if x[3] is not None]
+            r_rows = day_rows(by_repo[r])
+            b = sum(x.blocked_h for x in r_rows)
+            act = sum(x.active_h for x in r_rows)
+            r_shares = [x.share for x in r_rows if x.share is not None]
             med = statistics.median(r_shares) if r_shares else None
             log = queue_log_of(checkouts[r])
             q = (
@@ -161,14 +204,18 @@ def main():
     if a.csv:
         with open(a.csv, "w", newline="") as f:
             out = csv.writer(f)
-            out.writerow(["day", "blocked_h", "active_h", "share"])
-            for d, b, act, share in rows:
+            out.writerow(
+                ["day", "blocked_h", "active_h", "share", "sessions", "day_se"]
+            )
+            for d, b, act, share, n, se in rows:
                 out.writerow(
                     [
                         d,
                         f"{b:.4f}",
                         f"{act:.4f}",
                         "" if share is None else f"{share:.4f}",
+                        n,
+                        "" if se is None else f"{se:.4f}",
                     ]
                 )
 

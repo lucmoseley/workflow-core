@@ -474,7 +474,7 @@ function selectTouched(
 		files: resolved.files,
 		leftOut: resolved.leftOut,
 		boundedFrom: resolved.bounded?.from ?? null,
-		banner: touchedBanner(resolved, scopeWording(base, from, merge, suite)),
+		banner: touchedBanner(resolved, scopeWording(base, from, merge)),
 	};
 }
 
@@ -482,26 +482,21 @@ function selectTouched(
  * @param {string} base
  * @param {TouchedBase} from
  * @param {MergeState} merge
- * @param {"vitest"|"pytest"} [suite]
  * @returns {{ ownWork: string, uncollectedWork: string, selected: string,
  *  coda: string|null }}
  */
-function scopeWording(base, from, merge, suite = "vitest") {
+function scopeWording(base, from, merge) {
 	const at = shortSha(base);
 	/** @param {string} work @param {string} pronoun @param {string} after */
 	const selected = (work, pronoun, after) =>
 		`${work} edited, or that directly import or read a file ${pronoun} changed.${after}`;
 	if ("parents" in merge && merge.parents.length > 0) {
 		const ownWork = `this merge's own content over HEAD ${at} and the merged-in ${merge.parents.map(shortSha).join(", ")}`;
-		const nets =
-			suite === "pytest"
-				? "the bare `npm run test:py` before landing and the lander's full suite"
-				: "the bare touched-test run before landing, the push-coverage warning and the lander's full suite";
 		return {
 			ownWork,
 			uncollectedWork: `${ownWork} touched`,
 			selected: selected(ownWork, "it", ""),
-			coda: `A path taken whole from one side of this merge was gated on that side. Tests reading one side's change through the other's are left to ${nets} (#2930, #5334).`,
+			coda: `A path taken whole from one side of this merge was gated on that side. Tests reading one side's change through the other's are left to the lander's full suite (#2930, #5334).`,
 		};
 	}
 	if (from === "head") {

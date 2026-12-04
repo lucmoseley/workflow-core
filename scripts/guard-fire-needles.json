@@ -771,7 +771,7 @@
 					"id": "push-cadence",
 					"core": "guard-commit-form",
 					"kind": "inject",
-					"text": "ONCE THE TESTS YOU TOUCHED PASS"
+					"text": "AS SOON AS THE WORK IS COMMITTED"
 				},
 				{
 					"id": "guard-registry-gate",
