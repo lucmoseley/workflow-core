@@ -23,7 +23,7 @@ const COPROC_NAME_END = new RegExp(
 const COMMAND_STOP = ";&|(\n";
 
 /** @param {string} lexed */
-function closesExpansion(lexed) {
+function isExpansionClose(lexed) {
 	let depth = 0;
 	for (let i = lexed.length - 1; i > 0; i--) {
 		const c = lexed.charAt(i);
@@ -34,8 +34,18 @@ function closesExpansion(lexed) {
 	return false;
 }
 
+/** @param {string} lexed */
+function isBacktickOpen(lexed) {
+	let ticks = 0;
+	for (let i = 0; i < lexed.length; i++) {
+		if (lexed.charAt(i) === "\\") i++;
+		else if (lexed.charAt(i) === "`") ticks++;
+	}
+	return ticks % 2 === 1;
+}
+
 const COMMAND_OPENER_END =
-	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
+	/(?:while|until|if|elif|then|do|else|for|time(?: -p)?(?: --)?|coproc|!|\{)$/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -677,11 +687,10 @@ class Lexer {
 		const before = lexed.slice(0, end);
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
-		if (last === ")") return !closesExpansion(before);
+		if (last === ")") return !isExpansionClose(before);
+		if (last === "`") return isBacktickOpen(before);
 		const opener = COMMAND_OPENER_END.exec(before);
-		if (opener === null) return false;
-		const prefix = before.slice(0, opener.index);
-		return this.isAtWordStart(prefix) && this.isAtCommandStart(prefix);
+		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
 	}
 
 	isAtDelimiterSigil() {

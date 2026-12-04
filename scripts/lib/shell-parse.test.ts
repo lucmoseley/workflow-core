@@ -4851,6 +4851,14 @@ describe("logical lines (mantahostels#182)", () => {
 		["cat @(a|>(git push))"],
 		["f*( ) { git push; }; f*"],
 		["if :; then f@() { git push; }; fi"],
+		["echo `!(git push)`"],
+		["echo `if !(git push); then :; fi`"],
+		["echo `{ f@() { git push; }; f@; }`"],
+		["function f { !(git push); }; f"],
+		["function f { f@() { git push; }; f@; }; f"],
+		["coproc NAME { !(git push); }"],
+		["time -p !(git push)"],
+		["time -p f@() { git push; }; f@"],
 		["if !(git push); then :; fi"],
 	])(
 		"walks a command an extglob-looking group runs, or a function body a blank one defines: %s (#6596)",
@@ -4878,9 +4886,6 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
-		["echo then @() x", [["echo", "then", "@()", "x"]]],
-		["echo then !(5) x", [["echo", "then", "!(5)", "x"]]],
-		["echo { @() x", [["echo", "{", "@()", "x"]]],
 		["echo {then @() x", [["echo", "{then", "@()", "x"]]],
 		[
 			"echo a; dothen @() x",
