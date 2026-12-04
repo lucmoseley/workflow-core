@@ -55,8 +55,6 @@ function readCheckoutFromGit(cwd, timeoutMs) {
 
 const GIT_LOCATORS = ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"];
 
-const TREE_MOVING_CONFIG = /worktree|include/i;
-
 /** @param {readonly string[]} names */
 const isAnyEnvSet = (names) =>
 	names.some((name) => process.env[name] !== undefined);
@@ -119,25 +117,10 @@ const hasGitFile = (dir) =>
 	orFallback(() => fs.statSync(path.join(dir, ".git")).isFile(), false);
 
 /** @param {string} gitDir */
-const isUnrelocated = (gitDir) => {
-	const config = fs.readFileSync(path.join(gitDir, "config"), "utf8");
-	return (
-		!/\bworktree(config)?[ \t]*(=|$)/im.test(config) &&
-		!/\[\s*include/i.test(config)
+const isUnrelocated = (gitDir) =>
+	!/\bworktree(config)?[ \t]*(=|$)/im.test(
+		fs.readFileSync(path.join(gitDir, "config"), "utf8"),
 	);
-};
-
-/** @returns {boolean} */
-function isTreeConfigInjected() {
-	const env = process.env;
-	if (TREE_MOVING_CONFIG.test(env.GIT_CONFIG_PARAMETERS ?? "")) return true;
-	if (env.GIT_CONFIG_COUNT === undefined) return false;
-	for (let i = 0; i < Number(env.GIT_CONFIG_COUNT); i++) {
-		const key = env[`GIT_CONFIG_KEY_${i}`];
-		if (key === undefined || TREE_MOVING_CONFIG.test(key)) return true;
-	}
-	return false;
-}
 
 /**
  * @param {string} dir
@@ -182,7 +165,6 @@ const hasAcceptedHead = (gitDir) =>
  */
 function isOwnGitRoot(cwd, host) {
 	if (deref(cwd) !== host) return false;
-	if (isAnyEnvSet(GIT_LOCATORS) || isTreeConfigInjected()) return false;
 	return orFallback(
 		() =>
 			hasGitFile(host)
@@ -192,13 +174,11 @@ function isOwnGitRoot(cwd, host) {
 	);
 }
 
-// #6515
 /**
  * @param {string} cwd
  * @returns {boolean}
  */
 function isOutsideAnyRepo(cwd) {
-	if (isAnyEnvSet(GIT_LOCATORS)) return false;
 	return orFallback(() => {
 		for (let dir = deref(cwd); ; dir = path.dirname(dir)) {
 			if (
@@ -219,8 +199,9 @@ function isOutsideAnyRepo(cwd) {
  * @param {string} host
  * @returns {boolean}
  */
-const isHostWithoutGit = (cwd, host) =>
-	isOwnGitRoot(cwd, host) || isOutsideAnyRepo(cwd);
+const isHostKnownWithoutGit = (cwd, host) =>
+	!isAnyEnvSet(GIT_LOCATORS) &&
+	(isOwnGitRoot(cwd, host) || isOutsideAnyRepo(cwd));
 
 /**
  * @param {string} [cwd]
@@ -323,7 +304,7 @@ function worktreeRoot(
 		}
 	}
 	const host = given ? deref(stripSlash(given)) : hostRoot(cwd);
-	if (isHostWithoutGit(cwd, host)) return keep(host);
+	if (isHostKnownWithoutGit(cwd, host)) return keep(host);
 	try {
 		const bound = { timeout: timeoutMs };
 		const [rawTop = "", common = ""] = revParseWithCommonDirOrThrow(

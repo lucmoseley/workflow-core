@@ -170,7 +170,7 @@ describe("the host seam", () => {
 
 		it.each([
 			[
-				"GIT_CONFIG_COUNT setting core.worktree",
+				"GIT_CONFIG_COUNT",
 				(tree: string) => ({
 					GIT_CONFIG_COUNT: "1",
 					GIT_CONFIG_KEY_0: "core.worktree",
@@ -178,41 +178,25 @@ describe("the host seam", () => {
 				}),
 			],
 			[
-				"GIT_CONFIG_COUNT setting include.path",
-				(tree: string) => ({
-					GIT_CONFIG_COUNT: "1",
-					GIT_CONFIG_KEY_0: "include.path",
-					GIT_CONFIG_VALUE_0: path.join(tree, "absent.cfg"),
-				}),
-			],
-			[
-				"GIT_CONFIG_COUNT naming a key it does not set",
-				() => ({ GIT_CONFIG_COUNT: "1" }),
-			],
-			[
-				"GIT_CONFIG_PARAMETERS setting core.worktree",
+				"GIT_CONFIG_PARAMETERS",
 				(tree: string) => ({
 					GIT_CONFIG_PARAMETERS: `'core.worktree'='${tree}'`,
 				}),
 			],
-		])("asks git where %s, since it can move the tree", (_, env) => {
-			const r = costFrom(at.shared, env(at.shared));
-			expect(r.stdout).toBe(at.shared);
-			expect(r.children).toEqual(["git rev-parse"]);
-		});
-
-		it("answers without git where the injected config moves no tree, as the suite's own does", () => {
-			const r = costFrom(at.shared, {
-				GIT_CONFIG_COUNT: "2",
-				GIT_CONFIG_KEY_0: "maintenance.auto",
-				GIT_CONFIG_VALUE_0: "false",
-				GIT_CONFIG_KEY_1: "gc.auto",
-				GIT_CONFIG_VALUE_1: "0",
-				GIT_CONFIG_PARAMETERS: "'gc.auto'='0'",
-			});
-			expect(r.stdout).toBe(at.shared);
-			expect(r.children).toEqual([]);
-		});
+		])(
+			"answers without git where %s sets core.worktree, which git reads only from the repository's own config",
+			(_, env) => {
+				const git = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+					cwd: at.shared,
+					encoding: "utf8",
+					env: { ...process.env, ...env(at.elsewhere) },
+				});
+				expect(git.stdout.trim()).toBe(at.shared);
+				const r = costFrom(at.shared, env(at.elsewhere));
+				expect(r.stdout).toBe(at.shared);
+				expect(r.children).toEqual([]);
+			},
+		);
 
 		it("asks git where the host's config sets core.worktree", () => {
 			spawnSync("git", ["-C", at.shared, "config", "core.worktree", at.shared]);
@@ -237,11 +221,6 @@ describe("the host seam", () => {
 			[
 				"as a bare worktreeConfig key",
 				(c: string) => `${c}[extensions]\n\tworktreeConfig\n`,
-			],
-			[
-				"through an included file",
-				(c: string, tree: string) =>
-					`${c}[includeIf "gitdir:${tree}/"]\n\tpath = absent.cfg\n`,
 			],
 		])(
 			"asks git where the host's config sets a worktree key %s",
