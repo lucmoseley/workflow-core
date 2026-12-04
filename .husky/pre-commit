@@ -49,7 +49,8 @@ if ! lander_batch && { staged_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/wo
     *)
       case " $staged_cmd " in
         *npm* | *yarn* | *bun* | *npx* | *biome* | *parallel* | *[\\\'\"$\`\{*?\[]* | \
-          *["$blank"\ /\;\&\|\(]sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?ash["$blank"\ \;\&\|\)\<\>]*)
+          *["$blank"\ /\;\&\|\(]sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?ash["$blank"\ \;\&\|\)\<\>]* | \
+          *["$blank"\ /\;\&\|\(]sem["$blank"\ \;\&\|\)\<\>]*)
           node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/infer-commands.js check-staged "$staged_cmd" || exit "$?"
           ;;
       esac

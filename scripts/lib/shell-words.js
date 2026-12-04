@@ -936,6 +936,8 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const PARALLEL_NAMES = new Set(["parallel", "sem"]);
+
 const GH_COMMANDS = new Set(
 	"alias api attestation auth browse cache co codespace completion config extension gist gpg-key issue label org pr project release repo ruleset run search secret ssh-key status variable workflow".split(
 		" ",
@@ -1426,6 +1428,7 @@ function gitValueFlags(sub) {
 
 module.exports = {
 	gitRunWords,
+	PARALLEL_NAMES,
 	WRAPPERS,
 	afterSlash,
 	scanWrapperFlag,
