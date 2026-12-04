@@ -132,7 +132,7 @@ Copy a row's exemplar, never the nearest file doing the same job (**Primitive**,
 | Ending a guard's hook call with a decision | `scripts/lib/guard-entry.js`'s `run`, the core returning a decision | `scripts/guard-failed-call-rules.js` | §S4 | Standards axis criterion |
 | Building a hook's JSON output | `envelope` in `scripts/lib/hook-envelope.js` | `scripts/inject-compaction-count.js` | §G12 | Standards axis criterion |
 | A checker's outcome, report and exit | `runCheck` in `scripts/lib/check.js` and its five-outcome alphabet | `scripts/check-cli-args.js` | §N3, §N4 | Standards axis criterion |
-| Finding the host repository | `hostRoot()` in `scripts/lib/host-root.js` | `scripts/check-stale-git-locks.js` | §0, its floor table | `scripts/check-host-root.js` |
+| Finding the host repository | `hostRoot()` in `scripts/lib/host-root.js` | `scripts/lib/common-dir-check.mts` | §0, its floor table | `scripts/check-host-root.js` |
 | Reading a program's command line | `scripts/lib/cli-args.js`, or `node:util`'s strict `parseArgs` | `scripts/upgrade.js` | §0, its floor table | `scripts/check-cli-args.js` |
 | Reading a JSONL file or text | `readJsonl`, `parseJsonl` or, for a streamed line, `parseJsonlRow` in `scripts/lib/jsonl.js` | `scripts/lib/dispatch-ledger.js` | §0, its floor table | `scripts/check-jsonl-reads.js` |
 | Printing a `session-arbiter.js` command | `buildArbiterCommand`, or `buildArbiterCommandIn(env)` where the env is a port's, or `buildCoreFormArbiterCommand` where a measurement must read the same bytes in every host, in `scripts/lib/build-arbiter-command.js` | `scripts/lib/tracker-ops.js` | §0, its floor table | `scripts/check-arbiter-commands.js` |
