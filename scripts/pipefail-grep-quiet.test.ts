@@ -1,4 +1,5 @@
 // @vitest-environment node
+// full-sweep-only: #6443
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
