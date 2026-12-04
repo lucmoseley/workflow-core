@@ -2026,9 +2026,19 @@ function isMessageOpen(lx) {
 	);
 }
 
-const PLAIN_SCRIPT = /^[\w/.,:=+@%^ \t\n;&|-]*$/;
-const ARGUMENT_READER =
-	/(?:^|[\s;&|])(?:\.|source|for|select|getopts)(?=[\s;&|]|$)/;
+const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
+const STARTUP_FILE_OPTION =
+	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[il])/;
+
+/** @param {string} text */
+const namesCodeRunner = (text) =>
+	text.split(/[\s;&|]+/).some((w) => CODE_RUNNERS.has(w));
+
+/** @param {string} masked @param {string[]} spans */
+const mentionsEnvFile = (masked, spans) =>
+	asWritten(masked, spans)
+		.replace(/['"\\]/g, "")
+		.includes("ENV");
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
@@ -2037,7 +2047,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 		isShellScriptNext(run.slice(0, i), spans),
 	);
 	if (run === null || awaited === undefined || awaited < 0) return false;
-	if ((prefix ?? lx.masked()).includes("BASH_ENV")) return false;
+	if (mentionsEnvFile(prefix ?? lx.masked(), spans)) return false;
 	const texts = run.map((w) => literal(w, spans).text);
 	const head = texts
 		.slice(0, awaited)
@@ -2047,9 +2057,11 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 		texts.slice(head + 1),
 	);
 	const script = at === null ? undefined : run[head + 1 + at];
-	if (script === undefined) return false;
+	if (script === undefined || at === null) return false;
+	const options = texts.slice(head + 1, head + 1 + at);
+	if (options.some((o) => STARTUP_FILE_OPTION.test(o))) return false;
 	const { text, known } = literal(script, spans);
-	return known && PLAIN_SCRIPT.test(text) && !ARGUMENT_READER.test(text);
+	return known && PLAIN_SCRIPT.test(text) && !namesCodeRunner(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */

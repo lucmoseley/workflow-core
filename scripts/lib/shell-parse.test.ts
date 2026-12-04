@@ -2105,10 +2105,21 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`BASH_ENV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
 		[`export BASH_ENV=./s.sh; bash -c true x "a\ngh y"`, ["gh=/start"]],
 		[`bash -oc pipefail 'cd /b' x "a\ngh y"`, []],
+		[
+			`bash -c 'shopt -s expand_aliases\nalias s=.\ns ./s.sh' x "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash --rcfile ./s.sh -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`ENV=./s.sh sh -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export "BASH_ENV=./s.sh"; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`env BASH_E\\NV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'enable -f ./x.so x' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -e -o pipefail -c 'cd /b' x "a\ngh y"`, []],
 		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c -x 'cd /b' "a\ngh y"`, []],
 	])(
-		"walks no line of a quoted argument after a -c script unless the script reads its positional parameters, %s (#6811)",
+		"holds a quoted argument after a -c script only where the script is plain text naming no argument reader, the shell reads no startup file and the line names no ENV, %s (#6811)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
