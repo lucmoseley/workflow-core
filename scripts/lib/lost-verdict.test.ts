@@ -140,6 +140,14 @@ describe("a suite run whose verdict was cut from its output", () => {
 		expect(context(run(command))).toContain("Tests  1 failed | 3 passed (4)");
 	});
 
+	it.each([
+		"bash <<'EOF'\nnpm run test | tail -1\nEOF",
+		"bash <<'OUT'\nbash <<'IN'\nnpm run test | tail -1\nIN\nOUT",
+	])("reads the launch in %j, a heredoc a shell runs (#6565)", (command) => {
+		record(SID, writeLog("own.log", OWN_LOG));
+		expect(context(run(command))).toContain("Tests  1 failed | 3 passed (4)");
+	});
+
 	it("reads a failed call's output from `error`", () => {
 		record(SID, writeLog("own.log", OWN_LOG));
 		const said = context(

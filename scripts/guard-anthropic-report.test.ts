@@ -388,6 +388,23 @@ describe("a write in a heredoc or here-string a shell reads as its script (#6528
 	});
 });
 
+describe("a write in a stdin script a shell inside another shell's script reads (#6565)", () => {
+	const G = "gh issue create -R anthropics/claude-code";
+	it.each([
+		`bash <<OUT\nbash <<IN\n${G}\nIN\nOUT`,
+		`bash <<OUT\nbash <<<'${G}'\nOUT`,
+		`bash <<<"bash <<<'${G}'"`,
+		`bash -c "bash <<<'${G}'"`,
+		`bash -c "echo; bash <<<'${G}'"`,
+	])("refuses %j", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("passes a nested body no shell reads as its script silent", () => {
+		expect(emission(`bash <<OUT\ncat <<IN\n${G}\nIN\nOUT`)).toBeNull();
+	});
+});
+
 describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",

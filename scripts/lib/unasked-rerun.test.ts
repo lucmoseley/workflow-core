@@ -94,6 +94,16 @@ describe("the first bare run over an attested HEAD", () => {
 		);
 	});
 
+	it.each([
+		"bash <<'OUT'\nbash <<'IN'\nnpm run test\nIN\nOUT",
+		"bash -c \"bash <<<'npm run test'\"",
+	])(
+		"is refused as %j, a launch in a script a shell reads from stdin (#6565)",
+		(command) => {
+			refused(judged(command).out);
+		},
+	);
+
 	it("names the overlay's commit where git will not name HEAD", () => {
 		const { out } = judged("npm run test", { head: "unresolved" });
 		expect(refused(out)).toContain(`at HEAD ${HEAD.slice(0, 12)}, so`);

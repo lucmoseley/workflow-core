@@ -2308,24 +2308,32 @@ const TEXT_ONLY_PORTS = Object.freeze({
 /**
  * @param {Parsed} parsed
  * @param {Record<string, string | undefined>} vars
+ * @param {boolean} emptyUnset
+ * @returns {Scope}
+ */
+const newScope = (parsed, vars, emptyUnset) => ({
+	spans: parsed.spans,
+	locals: new Map(),
+	dead: new Set(),
+	exported: new Set(),
+	harvested: new Map(),
+	vars,
+	subject: parsed.subject,
+	conditional: parsed.conditional,
+	emptyUnset,
+	emptyNames: [],
+});
+
+/**
+ * @param {Parsed} parsed
+ * @param {Record<string, string | undefined>} vars
  * @param {string} cwd
  * @param {boolean} emptyUnset
  * @returns {Walk}
  */
 const newWalk = (parsed, vars, cwd, emptyUnset) => ({
 	parsed,
-	scope: {
-		spans: parsed.spans,
-		locals: new Map(),
-		dead: new Set(),
-		exported: new Set(),
-		harvested: new Map(),
-		vars,
-		subject: parsed.subject,
-		conditional: parsed.conditional,
-		emptyUnset,
-		emptyNames: [],
-	},
+	scope: newScope(parsed, vars, emptyUnset),
 	dirs: startDirs([cwd]),
 	cdAt: -1,
 	cwdNames: [],
@@ -2739,7 +2747,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					scope,
 					isDir: ports.isDir,
-					stdin: () => segmentStdin(walk, redirects(), segIdx),
+					stdin: () => commandStdin(walk.parsed, scope, redirs, segIdx),
 				}),
 				redirects,
 				writeTargets: (w = own, cwd = cwdOf(walk)) =>
@@ -2760,20 +2768,22 @@ function walkCommands(parsed, fn, ports) {
 }
 
 /**
- * @param {Walk} walk
- * @param {Redirect[]} redirects
+ * @param {Parsed} parsed
+ * @param {Scope} scope
+ * @param {RedirectEntry[]} redirs
  * @param {number} segIdx
  * @returns {string | null}
  */
-function segmentStdin(walk, redirects, segIdx) {
-	const { spans } = walk.scope;
+function commandStdin(parsed, scope, redirs, segIdx) {
+	const { spans } = parsed;
+	const redirects = parseRedirects(redirs, scope, () => "");
 	const fed = redirects.findLast((r) => r.fd === "0");
 	if (fed?.kind === "here-string") return literal(fed.target, spans).text;
 	if (fed?.kind !== "heredoc") return null;
 	const nth = redirects
 		.slice(0, redirects.indexOf(fed))
 		.filter((r) => r.kind === "heredoc").length;
-	return walk.parsed.heredocBodies.get(segIdx)?.[nth] ?? null;
+	return parsed.heredocBodies.get(segIdx)?.[nth] ?? null;
 }
 
 /**
@@ -2819,6 +2829,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
  * @property {string[]} leading
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
+ * @property {string | null} stdin
  */
 
 /**
@@ -2844,6 +2855,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 /** @param {string} script @param {string[]} spans @returns {ScriptCommand[]} */
 function parseScript(script, spans) {
 	const parsed = parseCommand(script, spans);
+	const scriptScope = newScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
 	const out = [];
 	/** @type {ScriptState} */
@@ -2870,7 +2882,12 @@ function parseScript(script, spans) {
 		if (typed === SCOPE_OPEN) return;
 		const command = commandAt(parsed, segIdx, typed, scope);
 		if (command !== null)
-			state = stepScriptCommand(state, command, { parsed, spans, out });
+			state = stepScriptCommand(state, command, {
+				parsed,
+				spans,
+				out,
+				scope: scriptScope,
+			});
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -3012,10 +3029,14 @@ function stepScriptScope(opens, state, stack) {
 /**
  * @param {ScriptState} state
  * @param {ChainCommand} command
- * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[] }} run
+ * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope }} run
  * @returns {ScriptState}
  */
-function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
+function stepScriptCommand(
+	state,
+	{ segment, head },
+	{ parsed, spans, out, scope },
+) {
 	const ends = chainEndDepth(parsed, head);
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
 	const functions = withDefinitions(next.functions, parsed, head);
@@ -3028,6 +3049,7 @@ function stepScriptCommand(state, { segment, head }, { parsed, spans, out }) {
 			leading: [...next.exports, ...assigned],
 			chdirs: next.chdirs,
 			unread: next.unread,
+			stdin: commandStdin(parsed, scope, cw.redirs, head),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const stepped = cw.ran
@@ -3469,11 +3491,7 @@ function parseGitSegment(
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
-	const stdin = segmentStdin(
-		walk,
-		parseRedirects(redirs, walk.scope, (w) => absolutePath(walk, w)),
-		segIdx,
-	);
+	const stdin = commandStdin(walk.parsed, walk.scope, redirs, segIdx);
 	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
 	const runs = how.unwrapped
 		? unwrapped
@@ -6586,6 +6604,8 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  */
 
+/** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
+
 /**
  * @param {string[]} words
  * @param {string[]} spans
@@ -6594,7 +6614,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
 function unwrap(words, spans, judged = [], stdin = null) {
-	/** @type {Unwrapped[]} */
+	/** @type {PendingRun[]} */
 	const pending = [];
 	const first = stripRun(buildBareRun(words), {
 		spans,
@@ -6605,7 +6625,7 @@ function unwrap(words, spans, judged = [], stdin = null) {
 	/** @type {Unwrapped[]} */
 	const later = [];
 	for (let run = pending.shift(); run !== undefined; run = pending.shift())
-		later.push(stripRun(run, { spans, judged, pending, stdin: null }));
+		later.push(stripRun(run, { spans, judged, pending, stdin: run.stdin }));
 	return [first, ...later];
 }
 
@@ -6621,7 +6641,7 @@ function unwrapArgv(argv) {
 
 /**
  * @param {Unwrapped} run
- * @param {{ spans: string[], judged: string[], pending: Unwrapped[], stdin: string | null }} with
+ * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null }} with
  * @returns {Unwrapped}
  */
 function stripRun(run, { spans, judged, pending, stdin }) {
@@ -6707,7 +6727,7 @@ const buildBareRun = (words) => ({
 /**
  * @param {Unwrapped} run
  * @param {string[]} judged
- * @param {Unwrapped[]} pending
+ * @param {PendingRun[]} pending
  * @param {string | null} [stdin]
  * @returns {Strip}
  */
@@ -6778,7 +6798,7 @@ const resetsEnv = (w, flags) =>
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {boolean} watched
- * @property {Unwrapped[]} pending
+ * @property {PendingRun[]} pending
  * @property {boolean} execs
  * @property {boolean} awaitsScript
  * @property {string | null} script
@@ -6949,7 +6969,7 @@ function runScript(st, { script, from }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
 	noteWrapper(st, []);
-	/** @type {Unwrapped[]} */
+	/** @type {PendingRun[]} */
 	const runs = parseScript(script, spans).map((cmd) => ({
 		words: cmd.words,
 		wrapperWords: [...st.wrapperWords, ...cmd.leading],
@@ -6962,6 +6982,7 @@ function runScript(st, { script, from }, spans) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		stdin: cmd.stdin ?? st.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	}));
 	const [first, ...later] = runs;
@@ -6971,6 +6992,7 @@ function runScript(st, { script, from }, spans) {
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
+			stdin: first.stdin,
 		});
 	st.pending.unshift(...later);
 }
