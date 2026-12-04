@@ -1837,19 +1837,22 @@ function absorbVerdicts(lx, spans) {
 function commandVerdicts(lx, spans) {
 	let heldAt = "";
 	let held = false;
+	let liftsBody = false;
 	/** @type {(line: string) => boolean} */
 	let isAbsorbed = () => false;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
-			held = isJoinHeld(lx, spans);
+			liftsBody =
+				lx.inSubstitutionBody() || isScriptOpenInSubstitutionBody(lx, spans);
+			held = liftsBody || isJoinHeld(lx, spans);
 			isAbsorbed = openAbsorber(lx, spans);
 		}
 		if (!isAbsorbed(line)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
-		return lx.inSubstitutionBody() ? "checkLift" : "keep";
+		return liftsBody ? "checkLift" : "keep";
 	};
 }
 
@@ -2219,10 +2222,18 @@ const isDataWordOpen = (lx, spans) =>
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.hasOpenSubscript() ||
-	lx.inSubstitutionBody() ||
-	isDataWordOpen(lx, spans) ||
-	isScriptOpen(lx, spans);
+	lx.hasOpenSubscript() || isDataWordOpen(lx, spans) || isScriptOpen(lx, spans);
+
+/** #6717 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isScriptOpenInSubstitutionBody(lx, spans) {
+	const text = lx.substitutionBodyAroundOpenFrame();
+	if (text === null) return false;
+	return withScratchSpans(spans, () => {
+		const body = new Lexer(spans);
+		body.lex(text);
+		return body.frames !== "" && isShellScriptOpen(body, spans);
+	});
+}
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
 function quoteOpenerRun(lx, prefix) {

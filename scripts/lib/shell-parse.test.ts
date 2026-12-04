@@ -2253,6 +2253,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[`echo "$(bash -c 'cd /b\ngh y')"`, ["gh=/b"]],
+		[`x="$(bash -c 'cd /b\n'"cd c\ngh y")"`, ["gh=/b/c"]],
+		[`echo "$(bash -c $'cd /b\ncd \\x2fc\ngh y')"`, ["gh=/c"]],
+		[`echo "$(bash -c 'cd /b\ngh y')"; gh z`, ["gh=/b", "gh=/start"]],
+	])(
+		"walks a split shell script inside a double-quoted substitution as a script, %s (#6717)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
 	const lastGh = (command: string, vars: Record<string, string>) =>
 		cwds(command, "/start", vars)
 			.filter((c) => c.startsWith("gh="))
