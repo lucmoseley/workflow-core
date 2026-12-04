@@ -523,7 +523,6 @@ describe("walkCommands", () => {
 
 	it.each([
 		["a=(1 2) git push", ["a=(1 2)"]],
-		["a=(1 2)git push", ["a=(1 2)"]],
 		["x=1 a+=(1) b=() y=2 git push", ["x=1", "a+=(1)", "b=()", "y=2"]],
 		["b=$(c) a=(x) git push", ["b=$(c)", "a=(x)"]],
 		['a=(x) b="$(c)" git push', ["a=(x)", 'b="$(c)"']],
@@ -541,6 +540,10 @@ describe("walkCommands", () => {
 			expect(pushLeading(command)).toEqual([["git push", []]]);
 		},
 	);
+
+	it("leaves an array glued to its command split off, as the typed text cannot hold a word break (#6787)", () => {
+		expect(pushLeading("a=(1 2)git push")).toEqual([["git push", []]]);
+	});
 
 	it("reads no assignment into a subshell's parens (#6787)", () => {
 		expect(pushLeading("(a) git push")).toEqual([["git push", []]]);

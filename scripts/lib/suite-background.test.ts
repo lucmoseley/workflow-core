@@ -852,6 +852,10 @@ describe("lib/suite-background.js", () => {
 			],
 			["timeout 590 npm run test &", "npm run test"],
 			["timeout 590 env -S 'npm run test'", "env -S 'npm run test'"],
+			["a=(1) timeout 5 npm run test", "a=(1) npm run test"],
+			["a=(1) b=(2) timeout 5 npm run test", "a=(1) b=(2) npm run test"],
+			["x=$(y) a=(1) timeout 5 npm run test", "x=$(y) a=(1) npm run test"],
+			["a=(1)timeout 5 npm run test", "a=(1)npm run test"],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
