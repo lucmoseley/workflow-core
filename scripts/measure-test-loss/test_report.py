@@ -301,7 +301,9 @@ def refusal(t, tid):
 
 
 # #6447
-def test_a_call_a_hook_refused_is_not_a_test_wait_unlike_one_that_ran(tmp_path):
+def test_a_call_a_hook_refused_is_not_a_test_wait_unlike_test_foreground_test_call_is_blocked_for_its_duration(
+    tmp_path,
+):
     roots = tree(
         tmp_path,
         [
@@ -314,7 +316,9 @@ def test_a_call_a_hook_refused_is_not_a_test_wait_unlike_one_that_ran(tmp_path):
 
 
 # #6447
-def test_a_commit_gate_wait_is_not_a_test_wait_unlike_a_plain_test_call(tmp_path):
+def test_a_commit_gate_wait_is_not_a_test_wait_unlike_test_foreground_test_call_is_blocked_for_its_duration(
+    tmp_path,
+):
     roots = tree(
         tmp_path,
         [
@@ -348,7 +352,9 @@ def test_every_wait_inside_a_background_run_is_idle(tmp_path):
 
 
 # #6447
-def test_a_wait_one_run_already_counted_is_not_counted_again_for_the_next(tmp_path):
+def test_a_wait_one_run_counted_is_not_counted_again_unlike_test_every_wait_inside_a_background_run_is_idle(
+    tmp_path,
+):
     roots = tree(
         tmp_path,
         [
@@ -363,3 +369,21 @@ def test_a_wait_one_run_already_counted_is_not_counted_again_for_the_next(tmp_pa
     )
     blocked, _ = daily(roots)
     assert blocked == {"2026-10-10": 300.0 + 1.0 + 40.0}
+
+
+# #6447
+def test_two_runs_ending_in_one_idle_stretch_count_it_once_unlike_test_background_run_counts_the_idle_after_the_last_assistant_line(
+    tmp_path,
+):
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:00:00Z", "t1", "npm run test", background=True),
+            bash("2026-10-10T10:00:01Z", "t2", "npm run test", background=True),
+            assistant("2026-10-10T10:00:02Z"),
+            notice("2026-10-10T10:05:00Z", "t1"),
+            notice("2026-10-10T10:05:30Z", "t2"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {"2026-10-10": 298.0 + 30.0}
