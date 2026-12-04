@@ -4158,9 +4158,41 @@ function prevInList({ lifted }, segIdx) {
 /** @param {Parsed} parsed @param {number} segIdx */
 const joinAfter = (parsed, segIdx) => parsed.joins[nextInList(parsed, segIdx)];
 
-/** @param {Parsed} parsed @param {number} segIdx */
+/**
+ * #6614
+ * @param {Parsed} parsed
+ * @param {number} segIdx
+ */
 function runsApart(parsed, segIdx) {
-	return parsed.joins[segIdx] === JOIN.PIPE || isSurelyApart(parsed, segIdx);
+	return (
+		isSurelyApart(parsed, segIdx) ||
+		(parsed.joins[segIdx] === JOIN.PIPE && !isLastpipeMaybeOn(parsed))
+	);
+}
+
+/** @type {WeakMap<Parsed, boolean>} */
+const lastpipeMemo = new WeakMap();
+
+/** @param {Parsed} parsed */
+function isLastpipeMaybeOn(parsed) {
+	const known = lastpipeMemo.get(parsed);
+	if (known !== undefined) return known;
+	const may = parsed.segments.some((segment, i) => {
+		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
+		const cw = commandWords(segment, { place: buildSegmentPlace(parsed, i) });
+		const { texts, at } = buildReadCommand(
+			cw.words.slice(cw.wi),
+			parsed.spans,
+			unglobbedText(parsed.spans),
+		);
+		const args = texts.slice(at + 1);
+		return (
+			(texts[at] === "shopt" || texts[at] === null) &&
+			(args.includes(null) || args.includes("lastpipe"))
+		);
+	});
+	lastpipeMemo.set(parsed, may);
+	return may;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -5383,6 +5415,12 @@ function firstPossibleRun(possibleRuns, inBody) {
 
 const TEST_BRACKETS = new Set(["[", "[[", "]", "]]"]);
 
+/** @param {string[]} spans @returns {(word: string) => string | null} */
+const unglobbedText = (spans) => (word) =>
+	isGlobPattern(word) && !TEST_BRACKETS.has(word)
+		? null
+		: knownText(word, spans);
+
 /**
  * @param {Parsed} parsed
  * @param {string} segment
@@ -5401,10 +5439,7 @@ function segmentReach(parsed, segment, i, names) {
 	const command = buildReadCommand(
 		cw.words.slice(cw.wi),
 		parsed.spans,
-		(word) =>
-			isGlobPattern(word) && !TEST_BRACKETS.has(word)
-				? null
-				: knownText(word, parsed.spans),
+		unglobbedText(parsed.spans),
 	);
 	if (armsLaterCommands(parsed, segment, i, { opens, cw, command }))
 		return "arms";
