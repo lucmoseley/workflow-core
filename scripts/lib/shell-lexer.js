@@ -1273,7 +1273,6 @@ module.exports = {
 	Lexer,
 	SPACE,
 	backtickEnd,
-	closersAfter,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
