@@ -2095,7 +2095,7 @@ function stepCommandStart(held, i, nests, start) {
 
 /** #6591 @param {InstanceType<typeof Lexer>} tracker @param {number} wordFrom */
 function scriptWordValue(tracker, wordFrom) {
-	const { out, spans } = tracker.closedHere();
+	const { out, spans } = tracker.closedOutput();
 	return closedPiecesValue(out.slice(wordFrom), spans);
 }
 

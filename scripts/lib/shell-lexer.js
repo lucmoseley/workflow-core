@@ -991,7 +991,7 @@ class Lexer {
 	}
 
 	/** @returns {{ out: string, spans: string[] }} */
-	closedHere() {
+	closedOutput() {
 		if (!this.frames) return { out: this.out, spans: this.spans };
 		const open = this.clone();
 		return {
