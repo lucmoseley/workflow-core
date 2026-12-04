@@ -714,7 +714,7 @@ function momentAt(t) {
 
 /**
  * @param {string} text
- * @returns {WordedFault[]}
+ * @returns {(EarlyLapseFault & {words: string})[]}
  */
 function earlyLapseFaults(text) {
 	const gate = firstLiveMatch(GATE_RE, text);
@@ -942,27 +942,22 @@ function faultsAdded(faults, { body, before }) {
 	if (before === undefined) return faults.map(bareFault);
 	const b = String(before);
 	const facts = gateFacts(b);
-	const untouched = untouchedBases(b, body);
-	const owedWarrant = facts.writesWindow || !gateFacts(body).writesWindow;
-	const isHeld = (/** @type {F} */ f) => {
-		if (f.kind === "no-warrant")
-			return owedWarrant && untouched.has(f.words.toLowerCase());
-		if (f.kind === "window-mismatch")
-			return untouched.has(f.words.toLowerCase());
-		if (f.kind === "early-lapse")
-			return earlyLapseFaults(b).some(
-				(was) =>
-					was.kind === "early-lapse" &&
-					was.text === f.text &&
-					was.lapse.moment === f.lapse.moment,
-			);
-		return (
-			isLiveQuote(b, f.words, f.window ?? "", facts.isLiveAt) &&
-			(f.kind === "unnamed-window" || facts.bases.length === 0)
-		);
+	/** @type {PriorBody} */
+	const prior = {
+		before: b,
+		facts,
+		untouched: untouchedBases(b, body),
+		owedWarrant: facts.writesWindow || !gateFacts(body).writesWindow,
 	};
-	return faults.filter((f) => !isHeld(f)).map(bareFault);
+	return faults.filter((f) => !faultKind(f).held(f, prior)).map(bareFault);
 }
+
+/**
+ * @param {WordedFault} f
+ * @param {PriorBody} prior
+ */
+const quotedBefore = (f, { before, facts }) =>
+	isLiveQuote(before, f.words, f.window ?? "", facts.isLiveAt);
 
 /**
  * @template {WordedFault} F
@@ -1069,17 +1064,26 @@ const isLapseOwed = (f, at) =>
 	Date.parse(`${f.lapse.holds}T00:00:00Z`) > witaDay(at);
 
 /**
+ * @typedef {{before: string, facts: ReturnType<typeof gateFacts>,
+ *   untouched: Set<string>, owedWarrant: boolean}} PriorBody
+ * @typedef {{marker: string, now: number}} WarnGate
+ */
+/**
  * @template {BasisFault} F
  * @typedef {{
+ *   held(f: F & WordedFault, prior: PriorBody): boolean,
  *   refusal(quoted: string, many: boolean): string,
  *   detail(f: F): string,
- *   warn(f: F, at: {marker: string, now: number}): {says: string, fix: string}|null,
- * }} FaultText
+ *   warn(f: F, gate: WarnGate): {says: string, fix: string}|null,
+ * }} FaultKind
  */
+/** @typedef {{[K in BasisFault["kind"]]: FaultKind<Extract<BasisFault, {kind: K}>>}} FaultKinds */
 
-/** @type {{[K in BasisFault["kind"]]: FaultText<Extract<BasisFault, {kind: K}>>}} */
-const FAULT_TEXT = {
+/** @type {FaultKinds} */
+const FAULT_KINDS = {
 	"no-basis": {
+		held: (f, prior) =>
+			quotedBefore(f, prior) && prior.facts.bases.length === 0,
 		refusal: (quoted) => `${quoted} with no \`**Gate basis:**\` line`,
 		detail: () => "",
 		warn: (_f, { marker }) => ({
@@ -1088,6 +1092,7 @@ const FAULT_TEXT = {
 		}),
 	},
 	"unnamed-window": {
+		held: quotedBefore,
 		refusal: (quoted, many) =>
 			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
 		detail: () => "",
@@ -1097,6 +1102,8 @@ const FAULT_TEXT = {
 		}),
 	},
 	"no-warrant": {
+		held: (f, { untouched, owedWarrant }) =>
+			owedWarrant && untouched.has(f.words.toLowerCase()),
 		refusal: (quoted, many) =>
 			`the ${many ? "bases" : "basis"} ${quoted}, which ${many ? "carry" : "carries"} no warrant`,
 		detail: (f) =>
@@ -1109,6 +1116,7 @@ const FAULT_TEXT = {
 		}),
 	},
 	"window-mismatch": {
+		held: (f, { untouched }) => untouched.has(f.words.toLowerCase()),
 		refusal: (quoted, many) =>
 			`the ${many ? "bases" : "basis"} ${quoted}, whose own figures do not give the window ${many ? "they state" : "it states"}`,
 		detail: ({ recomputed: r }) =>
@@ -1119,6 +1127,10 @@ const FAULT_TEXT = {
 		}),
 	},
 	"early-lapse": {
+		held: (f, { before }) =>
+			earlyLapseFaults(before).some(
+				(was) => was.text === f.text && was.lapse.moment === f.lapse.moment,
+			),
 		refusal: (quoted) =>
 			`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
 		detail: ({ lapse: l }) =>
@@ -1134,17 +1146,17 @@ const FAULT_TEXT = {
 };
 
 /** @param {BasisFault} f */
-const faultText = (f) =>
-	/** @type {FaultText<BasisFault>} */ (FAULT_TEXT[f.kind]);
+const faultKind = (f) =>
+	/** @type {FaultKind<BasisFault>} */ (FAULT_KINDS[f.kind]);
 
 /** @param {BasisFault} f */
-const quotedFault = (f) => `"${f.text}"${faultText(f).detail(f)}`;
+const quotedFault = (f) => `"${f.text}"${faultKind(f).detail(f)}`;
 
 /**
  * @param {BasisFault} f
- * @param {{marker: string, now: number}} at
+ * @param {WarnGate} gate
  */
-const basisWarn = (f, at) => faultText(f).warn(f, at);
+const basisWarn = (f, gate) => faultKind(f).warn(f, gate);
 
 /**
  * @param {BasisFault[]} faults
@@ -1152,11 +1164,11 @@ const basisWarn = (f, at) => faultText(f).warn(f, at);
  * @returns {string}
  */
 function basisRefusal(faults, reading) {
-	const says = Object.entries(FAULT_TEXT).flatMap(([kind, text]) => {
+	const says = Object.entries(FAULT_KINDS).flatMap(([kind, rules]) => {
 		const of = faults.filter((f) => f.kind === kind);
 		return of.length === 0
 			? []
-			: [text.refusal(of.map(quotedFault).join(", "), of.length > 1)];
+			: [rules.refusal(of.map(quotedFault).join(", "), of.length > 1)];
 	});
 	return `${says.join("; and ")}${reading ? `, as ${reading} read it` : ""}. ${basisRule()}`;
 }
