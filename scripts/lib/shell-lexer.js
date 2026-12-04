@@ -919,10 +919,6 @@ class Lexer {
 		return this.frames.endsWith("D");
 	}
 
-	isOutermostAnsiCQuote() {
-		return this.frames.startsWith("E");
-	}
-
 	inBacktickFrame() {
 		return this.frames.endsWith("T");
 	}
@@ -992,6 +988,16 @@ class Lexer {
 	open() {
 		if (this.frames) return this.quote;
 		return this.escaped ? "\\" : "";
+	}
+
+	/** @returns {{ out: string, spans: string[] }} */
+	closedOutput() {
+		if (!this.frames) return { out: this.out, spans: this.spans };
+		const open = this.clone();
+		return {
+			out: open.prefix + open.recordSpan(open.quote + open.span),
+			spans: open.spans,
+		};
 	}
 
 	masked() {
