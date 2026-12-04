@@ -660,7 +660,7 @@ const isWriteRedirect = (kind) =>
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
- * @property {Map<number, SubstitutionChain>} chains
+ * @property {Map<number, HeldChain>} chains
  * @typedef {Omit<Parsed, "chains">} SegmentList
  */
 
@@ -682,7 +682,7 @@ function parseCommand(subject, spans = []) {
 	const expandingBodies = new Map();
 	/** @type {Map<number, string[]>} */
 	const heredocBodies = new Map();
-	/** @type {Map<number, SubstitutionChain>} */
+	/** @type {Map<number, HeldChain>} */
 	const chains = new Map();
 	let conditional = -1;
 	liftedRuns(relexed, lineJoins, bodies, spans).forEach((liftedRun, i) => {
@@ -721,12 +721,12 @@ function parseCommand(subject, spans = []) {
 	return Object.assign(base, { chains });
 }
 
-/** @param {Map<number, SubstitutionChain>} chains @param {SubstitutionChain} chain */
+/** @param {Map<number, HeldChain>} chains @param {HeldChain} chain */
 function addChain(chains, chain) {
 	for (const m of [...chain.members, chain.end]) chains.set(m, chain);
 }
 
-/** @param {SubstitutionChain} chain @param {number} by @returns {SubstitutionChain} */
+/** @param {HeldChain} chain @param {number} by @returns {HeldChain} */
 const shiftChain = (chain, by) => ({
 	...chain,
 	head: chain.head + by,
@@ -809,7 +809,7 @@ function flatSegments(masked) {
 	return lines;
 }
 
-/** @typedef {{ segment: string, join: Join, chainFromHead?: SubstitutionChain }} JoinedSegment */
+/** @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain }} JoinedSegment */
 
 /** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
 function joinedSegments(masked, lineJoins) {
@@ -6776,7 +6776,7 @@ function substitutionEnd(text, place) {
  * @property {string} unplaced
  * @property {(opener: string) => string} kept
  * @property {(place: Place) => number[]} keptAt
- * @property {string} wordEnd
+ * @property {boolean} glues
  */
 
 /** @type {HeldKind} */
@@ -6787,7 +6787,7 @@ const HELD_SUBSTITUTION = {
 	kept: (opener) => opener.slice(0, -1),
 	keptAt: (place) =>
 		place.backtick ? place.textAt : place.textAt.slice(0, -1),
-	wordEnd: "",
+	glues: true,
 };
 
 /** @type {HeldKind} */
@@ -6797,7 +6797,7 @@ const HELD_ARRAY = {
 	unplaced: "()",
 	kept: (opener) => opener,
 	keptAt: (place) => place.textAt,
-	wordEnd: " ",
+	glues: false,
 };
 
 /**
@@ -6807,28 +6807,28 @@ const HELD_ARRAY = {
  * @property {boolean} openEnd
  * @property {number} end
  * @property {HeldKind[]} kinds
- * @typedef {Chain & { segment: string }} SubstitutionChain
- * @typedef {{ at: number, opener: string, kind: HeldKind, close: number, next: number | null, tail: string }} SubstitutionStep
+ * @typedef {Chain & { segment: string }} HeldChain
+ * @typedef {{ at: number, opener: string, kind: HeldKind, close: number, next: number | null, tail: string }} HeldStep
  */
 
 /**
  * @param {SegmentList} parsed
- * @returns {Map<number, SubstitutionStep[]>}
+ * @returns {Map<number, HeldStep[]>}
  */
-function substitutionSteps(parsed) {
-	/** @type {Map<number, SubstitutionStep[]>} */
+function heldSteps(parsed) {
+	/** @type {Map<number, HeldStep[]>} */
 	const byHead = new Map();
 	/** @type {Set<number>} */
 	const tails = new Set();
 	parsed.segments.forEach((_, head) => {
 		if (parsed.lifted[head] || tails.has(head)) return;
-		/** @type {SubstitutionStep[]} */
+		/** @type {HeldStep[]} */
 		const steps = [];
-		for (let sub = substitutionAfter(parsed, head); sub; ) {
+		for (let sub = heldAfter(parsed, head); sub; ) {
 			steps.push(sub);
 			if (sub.next === null) break;
 			tails.add(sub.next);
-			sub = substitutionAfter(parsed, sub.next);
+			sub = heldAfter(parsed, sub.next);
 		}
 		if (steps.length > 0) byHead.set(head, steps);
 	});
@@ -6838,10 +6838,10 @@ function substitutionSteps(parsed) {
 /**
  * @param {SegmentList} parsed
  * @param {string[]} spans
- * @param {Map<number, SubstitutionChain>} chains
+ * @param {Map<number, HeldChain>} chains
  */
 function addChains(parsed, spans, chains) {
-	const steps = substitutionSteps(parsed);
+	const steps = heldSteps(parsed);
 	if (steps.size === 0) return;
 	const { subject } = parsed;
 	const places = placeSegments(parsed);
@@ -6858,18 +6858,18 @@ function addChains(parsed, spans, chains) {
 
 /**
  * @param {number} head
- * @param {SubstitutionStep[]} steps
+ * @param {HeldStep[]} steps
  * @param {(at: number, kind: HeldKind) => number} hold
- * @returns {SubstitutionChain}
+ * @returns {HeldChain}
  */
 function buildChain(head, steps, hold) {
 	const last = steps.at(-1);
-	if (!last) throw new Error("a substitution chain holds no step");
+	if (!last) throw new Error("a held chain holds no step");
 	const members = [head];
 	let segment = "";
 	for (const { at, opener, kind, next } of steps) {
 		const held = `${QUOTED}${hold(at, kind)}${SENTINEL_BYTE}`;
-		segment += `${kind.kept(opener)}${held}${kind.wordEnd}`;
+		segment += `${kind.kept(opener)}${held}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;
@@ -6885,7 +6885,7 @@ function heldKind(opener) {
 }
 
 /** @param {SegmentList} parsed @param {number} at */
-function substitutionAfter(parsed, at) {
+function heldAfter(parsed, at) {
 	const { segments, joins, lifted } = parsed;
 	const opener = segments[at];
 	const open = at + 1;
@@ -6901,6 +6901,7 @@ function substitutionAfter(parsed, at) {
 	const tail = segments[next];
 	if (tail === undefined)
 		return { at, opener, kind, close, next: null, tail: "" };
+	if (!kind.glues && /^[^ \t\n]/.test(tail)) return null;
 	return joins[next] === JOIN.AFTER_CLOSE
 		? { at, opener, kind, close, next, tail }
 		: null;
@@ -6937,7 +6938,6 @@ function joinPlaces(places, { members, openEnd, kinds }, text) {
 	const through = (place, to, kind) => {
 		for (const at of kind.keptAt(place)) textAt.push(at);
 		for (let at = kind.start(place); at < to; at++) textAt.push(at);
-		if (kind.wordEnd) textAt.push(to - 1);
 	};
 	let last = first;
 	for (const [k, next] of more.entries()) {

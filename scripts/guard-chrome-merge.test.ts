@@ -81,6 +81,8 @@ describe("a launch with stderr merged", () => {
 		["|& after an enclosing loop", `while true; do ${LAUNCH}; done |& cat`],
 		["2>&1 on an enclosing subshell", `( ${LAUNCH} ) 2>&1 | jq .`],
 		["|& after an enclosing subshell", `( ${LAUNCH} ) |& cat`],
+		["|& after an array prefix (#6787)", `a=(1) ${LAUNCH} |& cat`],
+		["|& after a substitution prefix (#6787)", `x=$(y) ${LAUNCH} |& cat`],
 		["on the outer of two groups", `{ { ${LAUNCH}; } > out; } 2>&1`],
 	])("is refused: %s", (_label, command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
