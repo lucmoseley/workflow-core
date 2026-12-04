@@ -1283,10 +1283,9 @@ function parseCommandLines(subject, lx) {
 	const pastHeredoc = (raw, idx) => {
 		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const read = bodyLineAfterPass(heredoc, raw);
-		const { after } = read;
-		const line = pending + read.body;
-		const joined = joinedBodyLine(heredoc, line, read);
+		const { body: own, after, isContinued } = bodyLineAfterPass(heredoc, raw);
+		const line = pending + own;
+		const joined = continuedBodyLine(heredoc, line, { after, isContinued });
 		pending = joined ?? "";
 		if (joined !== null) {
 			heredocLines.set(idx, raw.length);
@@ -1343,19 +1342,15 @@ function parseCommandLines(subject, lx) {
 	return { commandLines, heredocLines };
 }
 
-/** @param {Heredoc} heredoc @param {string} line */
-function continuedBodyLine(heredoc, line) {
-	const joins = heredoc.slot.expands && hasOddTrailingBackslashes(line);
-	return joins ? line.slice(0, -1) : null;
-}
-
 /**
  * @param {Heredoc} heredoc @param {string} line
  * @param {{ after: string, isContinued: boolean }} read
  */
-function joinedBodyLine(heredoc, line, { after, isContinued }) {
+function continuedBodyLine(heredoc, line, { after, isContinued }) {
 	if (isContinued) return line;
-	return after ? null : continuedBodyLine(heredoc, line);
+	const joins =
+		!after && heredoc.slot.expands && hasOddTrailingBackslashes(line);
+	return joins ? line.slice(0, -1) : null;
 }
 
 /** @param {Heredoc} heredoc @param {string} raw */

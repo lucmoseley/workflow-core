@@ -8845,7 +8845,7 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 	);
 
 	it.each(["x=`cat <<E\nfoo`; \\\ngh z", "echo `cat <<E\nfoo` \\\n; gh z"])(
-		"ends the heredoc at the closing backtick, whatever the line after it ends in: %j",
+		"ends the heredoc at the closing backtick, whatever the rest of its line ends in: %j",
 		(command) => {
 			expect(walkedRuns(command)).toContain("gh z");
 		},
