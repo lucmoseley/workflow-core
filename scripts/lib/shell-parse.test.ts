@@ -5276,6 +5276,42 @@ describe("a held substitution inside backticks (#6507)", () => {
 		]);
 	});
 
+	it("walks what follows their close as the list's own, as it does after a closed one (#6546)", () => {
+		expect(walkWritten("x=`echo $(echo `git push`)`")).toEqual([
+			"echo",
+			"echo $(echo ",
+			"push`)`",
+		]);
+		expect(walkWritten("x=`echo $(a)`git push`)`")).toEqual([
+			"a",
+			"echo $(a)",
+			"push`)`",
+		]);
+	});
+
+	it.each([
+		["a group", "x=`(echo $(echo `git push`)`", "x=`(echo $(a))`git push`)`"],
+		[
+			"a case pattern",
+			"x=`case a in a) echo $(echo `git push`)`",
+			"x=`case a in a) echo $(a)`git push`)`",
+		],
+	])(
+		"walks the command after their close past %s they hold, as it does after a closed one (#6546)",
+		(_l, open, closed) => {
+			const last = (command: string) => walkWritten(command).at(-1);
+			expect(last(open)).toMatch(/^push/);
+			expect(last(open)).toBe(last(closed));
+		},
+	);
+
+	it("keeps a [[ … ]]'s || held past their close, as it does past a closed one (#6546)", () => {
+		const tail = (command: string) => walkedRuns(command).slice(-2);
+		expect(tail("[[ `echo $(echo ` == x || y ]] && git push")).toEqual(
+			tail("[[ `echo $(a)` == x || y ]] && git push"),
+		);
+	});
+
 	it("holds an unclosed substitution up to their close", () => {
 		expect(walkWritten("x=`echo $(git push ; git tag a`; git tag b")).toEqual([
 			"git push",
