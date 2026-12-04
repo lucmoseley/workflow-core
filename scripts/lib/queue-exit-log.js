@@ -7,6 +7,7 @@ const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { repoRoot } = require("./test-pass-marker.js");
 
 const QUEUE_EXIT_LOG = ".suite-queue-exits.jsonl";
+const BACKGROUND_ENV = "WFC_QUEUE_BACKGROUND";
 // guess, #1157
 const QUEUE_EXIT_RETAIN_MS = 30 * DAY_MS;
 
@@ -37,6 +38,7 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 				session,
 				empty: reason === "left",
 				pid: process.pid,
+				...(process.env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
 				...extra,
 			},
 			QUEUE_EXIT_RETAIN_MS,
@@ -47,6 +49,9 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 			);
 	};
 }
+
+/** @param {{ background?: boolean }} e */
+const isBackground = (e) => e.background === true;
 
 /**
  * @param {{ session?: string | null, pid: number }} w
@@ -86,6 +91,8 @@ function sessionWallS(waits, from, to) {
 }
 
 module.exports = {
+	BACKGROUND_ENV,
+	isBackground,
 	QUEUE_EXIT_RETAIN_MS,
 	sessionWallS,
 	unionS,

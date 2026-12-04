@@ -27,7 +27,12 @@ const { chargeMb } = require("./launch-charge");
 const { partKindOf } = require("./part-suite-peak.js");
 const { TSC_MAX, isCutTscRunner } = require("./tsc-slot");
 const { GATE_RUN_LOG } = require("./gate-seat.js");
-const { unionS, waitOwner } = require("./queue-exit-log.js");
+const {
+	isBackground,
+	sessionWallS,
+	unionS,
+	waitOwner,
+} = require("./queue-exit-log.js");
 const {
 	isWindowsFresh,
 	windowsReadingOf,
@@ -103,7 +108,7 @@ const MEMWATCH_ROW = /^ *(\d+) +(?:[A-Z]+ +[\d.]+ +)?\d+ (.*)$/;
  *   chargeMb?: number, peerS?: number, sessionCapS?: number,
  *   lane?: import("./part-suite-peak.js").PartKind,
  *   admission?: import("./part-suite-peak.js").PartAdmission,
- *   limb?: import("./queue-exit-log.js").HeldLimb,
+ *   limb?: import("./queue-exit-log.js").HeldLimb, background?: boolean,
  *   joined?: { pid: number, session: string | null } }} Exit
  * @typedef {{ st: number, en: number, session: string | null, kind: string,
  *   wholeSlot: boolean | null, resolvedFiles: number | null, verdict: string,
@@ -1046,6 +1051,7 @@ function replay(logs, w) {
 		};
 	});
 	const sessions = sessionSums(all, w, acc.limbSession);
+	const background = all.filter(isBackground);
 	const matchable = waiters.filter(isMatchable);
 	const counts = waiters.flatMap((e) =>
 		e.passed === undefined ? [] : [e.passed],
@@ -1079,7 +1085,15 @@ function replay(logs, w) {
 		holder: acc.holder,
 		holderSession: acc.holderSession,
 		sessions,
-		sessionWallS: sessions.reduce((s, x) => s + x.union, 0),
+		sessionWallS: sessionWallS(
+			all.filter((e) => !isBackground(e)),
+			w.since,
+			w.until,
+		),
+		background: {
+			waits: background.length,
+			waitS: background.reduce((s, e) => s + inWindow(e), 0),
+		},
 		peak: peakOf(all, w),
 		gaps: waiters
 			.filter((e) => e.run)
@@ -1155,7 +1169,7 @@ function render(r, w) {
 	const lines = [
 		`# Suite queue wait replay, ${new Date(w.since).toISOString()} to ${new Date(w.until).toISOString()}`,
 		"",
-		`${r.queued} queued waits (${r.exits} exits less ${r.skipped} skipped), ${hours(r.waitS)} h inside the window summed per wait; ${hours(r.sessionWallS)} h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740). ${r.matched} of ${r.matchable} opened or timed-out suite waits matched to their run. At most ${r.peak.n} waited at once, at ${new Date(r.peak.at).toISOString()}. ${r.joined.waits} of the waits joined a queued same-key \`tsc\` run rather than queue their own, ${hours(r.joined.waitS)} h; no limb, run count or match counts them (#5639).`,
+		`${r.queued} queued waits (${r.exits} exits less ${r.skipped} skipped), ${hours(r.waitS)} h inside the window summed per wait; ${hours(r.sessionWallS)} h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out ${r.background.waits} background waits queued by the after-commit run, ${hours(r.background.waitS)} h, which the limbs still count as load (#6384). ${r.matched} of ${r.matchable} opened or timed-out suite waits matched to their run. At most ${r.peak.n} waited at once, at ${new Date(r.peak.at).toISOString()}. ${r.joined.waits} of the waits joined a queued same-key \`tsc\` run rather than queue their own, ${hours(r.joined.waitS)} h; no limb, run count or match counts them (#5639).`,
 		"",
 		"## Limb",
 		"",
@@ -1223,7 +1237,7 @@ function render(r, w) {
 		"",
 		"## Sessions",
 		"",
-		`Summed ${hours(sum)} h, union ${hours(union)} h: ${hours(sum - union)} h is one session's waits running side by side.`,
+		`Summed ${hours(sum)} h, union ${hours(union)} h: ${hours(sum - union)} h is one session's waits running side by side. Both count background waits, which the alarm's figure leaves out (#6384).`,
 		"",
 		"| Session | Waits | Sum (h) | Union (h) | Joined | Joined (h) | Limbs (h) |",
 		"| --- | --- | --- | --- | --- | --- | --- |",

@@ -66,6 +66,7 @@ interface Exit {
 	pid?: number;
 	empty?: boolean;
 	skipped?: boolean;
+	background?: boolean;
 	joined?: { pid: number; session: string | null };
 }
 
@@ -238,6 +239,54 @@ describe("a wait that joined a queued same-key `tsc` run (#5639)", () => {
 		expect(out).toContain("| `tsc` | 1 | 0.8 |");
 		expect(out).toContain("| `b` | 0 | 0.3 |");
 		expect(out).toMatch(/\| \d{4}-\d{2}-\d{2} \(to now\) \| 1 \| 0\.8 \|/);
+	});
+});
+
+describe("a background wait the after-commit run queued (#6384)", () => {
+	beforeEach(() => {
+		log(
+			{
+				at: NOW - HOUR,
+				waitS: 1800,
+				kind: "tsc",
+				session: "a",
+				pid: 1,
+				background: true,
+			},
+			{ at: NOW - HOUR, waitS: 600, kind: "tsc", session: "a", pid: 2 },
+		);
+	});
+
+	it("leaves it out of the figure, naming its runs and wait on a line of its own", () => {
+		const out = dryRun();
+		expect(out).toContain(
+			"Dry run: 0.2 h of session wall-clock queue wait in the last 24 h",
+		);
+		expect(out).toMatch(
+			/\*\*0\.2 h\*\* of suite queue wait .* over 1 queued run\(s\):/,
+		);
+		expect(out).toContain(
+			"1 background wait(s), queued by the after-commit run, 0.5 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).",
+		);
+	});
+
+	it("leaves it out of the daily series and keeps it in the kind and session tables", () => {
+		const out = dryRun();
+		expect(out).toMatch(/\| \d{4}-\d{2}-\d{2} \(to now\) \| 1 \| 0\.2 \|/);
+		expect(out).toContain("| `tsc` | 2 | 0.7 |");
+		expect(out).toContain("| `a` | 2 | 0.7 |");
+	});
+
+	it("counts a session's own wait that joined it", () => {
+		log({
+			at: NOW - HOUR,
+			waitS: 1200,
+			kind: "tsc",
+			session: "b",
+			pid: 3,
+			joined: { pid: 1, session: "a" },
+		});
+		expect(dryRun()).toContain("Dry run: 0.5 h of session wall-clock");
 	});
 });
 
