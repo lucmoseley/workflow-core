@@ -3380,13 +3380,17 @@ function parseScript(script, spans) {
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (typed === SCOPE_OPEN) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
-		if (command !== null)
-			state = stepScriptCommand(state, command, {
-				parsed,
-				spans,
-				out,
-				scope: scriptScope,
-				stack,
+		if (command === null) return;
+		const stepped = stepScriptCommand(state, command, {
+			parsed,
+			spans,
+			out,
+			scope: scriptScope,
+		});
+		state = stepped.state;
+		if (stepped.rebinding.spliced)
+			stack.forEach((outer, k) => {
+				stack[k] = { ...outer, ...withRebinding(outer, stepped.rebinding) };
 			});
 	};
 	/** @type {ScriptMoves[]} */
@@ -3532,14 +3536,13 @@ function stepScriptScope(opens, state, stack) {
 /**
  * @param {ScriptState} state
  * @param {ChainCommand} command
- * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope,
- *   stack: ScriptState[] }} run
- * @returns {ScriptState}
+ * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope }} run
+ * @returns {{ state: ScriptState, rebinding: Rebinding }}
  */
 function stepScriptCommand(
 	state,
 	{ segment, head },
-	{ parsed, spans, out, scope, stack },
+	{ parsed, spans, out, scope },
 ) {
 	const ends = chainEndDepth(parsed, head);
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
@@ -3568,11 +3571,10 @@ function stepScriptCommand(
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	if (rebinding.spliced)
-		stack.forEach((outer, k) => {
-			stack[k] = { ...outer, ...withRebinding(outer, rebinding) };
-		});
-	return { ...stepped, ...withRebinding(stepped, rebinding) };
+	return {
+		state: { ...stepped, ...withRebinding(stepped, rebinding) },
+		rebinding,
+	};
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */

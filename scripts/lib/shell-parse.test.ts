@@ -3820,13 +3820,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		["alias coproc=\ncd /a; gh x", ["/a"]],
 		["alias cd=true\ncd /a; gh x", ["", "/start"]],
-		["alias x=\n(x)\ncd /a; gh x", ["", "/start"]],
 	])(
 		"redefines only the names a literal alias defines in a -c script: %s (#6650)",
 		(script, cwds) => {
 			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(cwds);
 		},
 	);
+
+	it("keeps cd and coproc redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
+		expect(runDirs("flock /l -c 'alias x=\n(x)\ncd /a; gh x'")?.at(-1)).toEqual(
+			["", "/start"],
+		);
+	});
 
 	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
 		const script = (lead: string) =>
