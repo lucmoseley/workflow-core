@@ -1,6 +1,12 @@
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { isAssignment, literal, settledText } = require("./shell-words.js");
+const {
+	evalText,
+	parseCommand,
+	scriptInVariable,
+	settledWordText,
+	walkCommands,
+} = require("./shell-parse.js");
+const { isAssignment } = require("./shell-words.js");
 
 const ESCAPE_NAMES = "WFC_ALLOW_BRANCH|WFC_ALLOW_GATE_INPUT_DELETE";
 
@@ -80,8 +86,8 @@ function escapeSetter(command, spans, ctx) {
 		return (
 			((isJudged(cmd) || run.scriptText !== null) &&
 				isEscapeRun(run, (w) => settledWordText(w, cmd, parsed.spans) ?? w)) ||
-			(read !== NOT_EVAL && isEscapingText(cmd, read)) ||
-			(script !== NOT_IN_VARIABLE && isEscapingText(cmd, script))
+			(typeof read !== "symbol" && isEscapingText(cmd, read)) ||
+			(typeof script !== "symbol" && isEscapingText(cmd, script))
 		);
 	};
 	walkCommands(
@@ -111,53 +117,6 @@ function unquotedText(s) {
 const isEscapeRun = ({ words: run, wrapperWords }, text) =>
 	wrapperWords.some((w) => ASSIGNS_RE.test(text(w))) ||
 	(run.length > 0 && (leadingSets(run) || exportsEscape(run.map(text))));
-
-/**
- * @param {string} w
- * @param {import("./shell-parse.js").Command} cmd
- * @param {string[]} spans
- * @returns {string | null}
- */
-function settledWordText(w, cmd, spans) {
-	const { text, known } = literal(w, spans);
-	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
-}
-
-/** @param {(string | null)[]} texts */
-const joinedOrNull = (texts) =>
-	texts.some((t) => t === null) ? null : texts.join(" ");
-
-const NOT_EVAL = Symbol("not eval");
-const NOT_IN_VARIABLE = Symbol("not in a variable");
-
-/**
- * @param {import("./shell-parse.js").CommandRun} run
- * @param {import("./shell-parse.js").Command} cmd
- * @param {string[]} spans
- * @returns {string | null | typeof NOT_IN_VARIABLE}
- */
-function scriptInVariable(run, cmd, spans) {
-	const at = run.scriptWords ?? [];
-	const words = cmd.words.filter((_, i) => at.includes(i));
-	if (words.length === 0 || words.every((w) => literal(w, spans).known))
-		return NOT_IN_VARIABLE;
-	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
-}
-
-/**
- * @param {string[]} words
- * @param {import("./shell-parse.js").Command} cmd
- * @param {string[]} spans
- * @returns {string | null | typeof NOT_EVAL}
- */
-function evalText(words, cmd, spans) {
-	const texts = words.map((w) => settledWordText(w, cmd, spans));
-	const [head, ...args] = texts;
-	if (head === undefined) return NOT_EVAL;
-	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	if (args[0] === "--") args.shift();
-	return joinedOrNull(args);
-}
 
 /** @param {string[]} words */
 function leadingSets(words) {

@@ -41,15 +41,19 @@ const ROOT_NAMES =
 
 const ROOT_CALLS = "hostRoot\\(\\)|worktreeRoot\\(\\)|coreRoot\\(\\)";
 
-const CALL_ANCHOR = `__dirname|CORE_SCRIPTS|${ROOT_NAMES}|${ROOT_CALLS}`;
+const DIRNAME_NAMES = ["__dirname", "import.meta.dirname"];
+
+const DIRNAMES = DIRNAME_NAMES.map(escapeRe).join("|");
+
+const CALL_ANCHOR = `${DIRNAMES}|CORE_SCRIPTS|${ROOT_NAMES}|${ROOT_CALLS}`;
 
 const ANCHOR = new RegExp(
-	`\\b(${ROOT_NAMES})\\b|\\b(?:${ROOT_CALLS})|process\\.cwd\\(\\)|__dirname\\s*,\\s*["']\\.\\.`,
+	`\\b(${ROOT_NAMES})\\b|\\b(?:${ROOT_CALLS})|process\\.cwd\\(\\)|(?:${DIRNAMES})\\s*,\\s*["']\\.\\.`,
 );
 
-const DIRNAME = /\b__dirname\b|\bCORE_SCRIPTS\b/;
+const DIRNAME = new RegExp(`\\b(?:${DIRNAMES}|CORE_SCRIPTS)\\b`);
 
-const DIRNAME_ANCHORS = new Set(["__dirname", "CORE_SCRIPTS"]);
+const DIRNAME_ANCHORS = new Set([...DIRNAME_NAMES, "CORE_SCRIPTS"]);
 
 const LITERAL = /["'`]([A-Za-z0-9_./-]+)["'`]/g;
 
@@ -162,6 +166,246 @@ const vitestImports = (source, self, tracked) =>
 		tracked,
 		ESM_IMPORT,
 	);
+
+const NAMED_IMPORT =
+	/^[ \t]*import\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](\.\.?\/[^"']+)["']/gm;
+
+const NAMED_REQUIRE =
+	/\bconst\s*\{([^}]*)\}\s*=\s*require\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
+
+const BINDING = /^(?:type\s+)?([\w$]+)(?:\s*(?:\bas\b|:)\s*([\w$]+))?$/;
+
+const EXPORT_LIST = /\b(?:export\s*|module\.exports\s*=\s*)\{([^}]*)\}/g;
+
+const DECLARATION = /\b(?:const|let|var)\b\s*(?=[\w${[])/g;
+
+const MODIFIERS = /^(?:(?:public|private|protected|readonly|override)\s+)+/;
+
+const ENDS_IN_FUNCTION = /\bfunction\s*\*?$/;
+
+const BODY_AFTER_TYPE = /[=]>|[{;]/;
+
+const NOT_PARAMS = new Set(["if", "for", "while", "switch", "with", "return"]);
+
+/** @param {string} list @returns {{ name: string, local: string }[]} */
+const bindingsOf = (list) =>
+	list.split(",").flatMap((part) => {
+		const b = BINDING.exec(part.trim());
+		if (!b) return [];
+		const name = requiredGroup(b, 1, BINDING);
+		return [{ name, local: b[2] ?? name }];
+	});
+
+/** @param {string} text @param {string} name @returns {boolean} */
+function hasOwnExport(text, name) {
+	const n = escapeRe(name);
+	if (new RegExp(`^[ \\t]*export[ \\t]+const[ \\t]+${n}\\b`, "m").test(text))
+		return true;
+	if (new RegExp(`\\bexports\\.${n}\\s*=\\s*${n}\\b`).test(text)) return true;
+	return [...text.matchAll(EXPORT_LIST)].some(
+		(m) =>
+			!/^\s*from\b/.test(text.slice((m.index ?? 0) + m[0].length)) &&
+			bindingsOf(requiredGroup(m, 1, EXPORT_LIST)).some(
+				(b) => b.name === name && b.local === name,
+			),
+	);
+}
+
+/**
+ * @param {string} text
+ * @param {string} name
+ * @returns {string | null}
+ */
+function exportedLiteral(text, name) {
+	const decl = new RegExp(
+		`^(?:export[ \\t]+)?const[ \\t]+${escapeRe(name)}[ \\t]*(?::[^=\\n]+)?=[ \\t]*(["'\`])([^"'\`$\\n\\\\]*)\\1[ \\t]*;?[ \\t]*$`,
+		"m",
+	);
+	const m = decl.exec(text);
+	return m && hasOwnExport(text, name) ? requiredGroup(m, 2, decl) : null;
+}
+
+/** @param {string} code @param {number} at @returns {{ word: string, start: number }} */
+function wordBefore(code, at) {
+	let end = at;
+	while (end > 0 && /\s/.test(code.charAt(end - 1))) end--;
+	let start = end;
+	while (start > 0 && /[\w$]/.test(code.charAt(start - 1))) start--;
+	return { word: code.slice(start, end), start };
+}
+
+/**
+ * @param {string} code
+ * @param {number} at
+ * @returns {"plain" | "typed-arrow" | "typed-body" | null}
+ */
+function bodyAfter(code, at) {
+	let i = at;
+	while (/\s/.test(code.charAt(i))) i++;
+	const typed = code.charAt(i) === ":";
+	if (typed) {
+		const stop = code.slice(i).search(BODY_AFTER_TYPE);
+		if (stop === -1) return null;
+		i += stop;
+	}
+	const arrow = code.startsWith("=>", i);
+	if (!arrow && code.charAt(i) !== "{") return null;
+	if (!typed) return "plain";
+	return arrow ? "typed-arrow" : "typed-body";
+}
+
+/** @param {string} el @returns {string} */
+function beforeDefault(el) {
+	for (let i = 0; i < el.length; i++) {
+		const c = el.charAt(i);
+		if ("([{".includes(c)) {
+			const end = closeOf(el, i);
+			if (end === -1) return el;
+			i = end - 1;
+		} else if (c === "=" && !"=>".includes(el.charAt(i + 1))) {
+			return el.slice(0, i);
+		}
+	}
+	return el;
+}
+
+/** @param {string} el @returns {string} */
+const bindingTextOf = (el) =>
+	beforeDefault(el)
+		.replace(/^\.\.\./, "")
+		.trim();
+
+/** @param {string} text @returns {boolean} */
+const isPattern = (text) => text.startsWith("{") || text.startsWith("[");
+
+/** @param {string} pattern @param {string} name @returns {boolean} */
+function hasPatternBinding(pattern, name) {
+	const p = pattern.trim();
+	if (!isPattern(p)) return p === name;
+	const close = closeOf(p, 0);
+	if (close === -1) return false;
+	return topLevelArgs(p.slice(1, close - 1)).some((el) => {
+		const b = bindingTextOf(el);
+		const colon = p.startsWith("{") ? b.indexOf(":") : -1;
+		return hasPatternBinding(colon === -1 ? b : b.slice(colon + 1), name);
+	});
+}
+
+/**
+ * @param {string} el
+ * @param {string} name
+ * @param {boolean} typedOnly
+ * @returns {boolean}
+ */
+function hasElementBinding(el, name, typedOnly) {
+	const b = bindingTextOf(el).replace(MODIFIERS, "");
+	if (isPattern(b)) {
+		const close = closeOf(b, 0);
+		if (close === -1) return false;
+		if (typedOnly && !/^\s*:/.test(b.slice(close))) return false;
+		return hasPatternBinding(b.slice(0, close), name);
+	}
+	const head = /^([\w$]+)\s*\??\s*(:?)/.exec(b);
+	return head?.[1] === name && (!typedOnly || head[2] === ":");
+}
+
+/** @param {string} code @param {number} at @returns {number} */
+function declarationEnd(code, at) {
+	let last = "";
+	for (let i = at; i < code.length; i++) {
+		const c = code.charAt(i);
+		if ("([{".includes(c)) {
+			const end = closeOf(code, i);
+			if (end === -1) return code.length;
+			i = end - 1;
+			last = ")";
+		} else if (c === ";" || c === ")" || (c === "\n" && !",=".includes(last))) {
+			return i;
+		} else if (!/\s/.test(c)) last = c;
+	}
+	return code.length;
+}
+
+/** @param {string} code @param {string} name @returns {boolean} */
+const hasDeclaredBinding = (code, name) =>
+	[...code.matchAll(DECLARATION)].some((m) => {
+		const at = (m.index ?? 0) + m[0].length;
+		return topLevelArgs(code.slice(at, declarationEnd(code, at))).some((el) =>
+			hasElementBinding(el, name, false),
+		);
+	});
+
+/** @param {string} code @param {number} start @returns {boolean} */
+const isFunctionHead = (code, start) =>
+	ENDS_IN_FUNCTION.test(code.slice(Math.max(0, start - 16), start).trimEnd());
+
+/** @param {string} code @param {string} name @returns {boolean} */
+function hasParamBinding(code, name) {
+	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
+		const { word, start } = wordBefore(code, i);
+		if (NOT_PARAMS.has(word)) continue;
+		const close = closeOf(code, i);
+		const kind = close === -1 ? null : bodyAfter(code, close);
+		if (!kind) continue;
+		const callLike =
+			kind === "typed-body" &&
+			word !== "function" &&
+			!isFunctionHead(code, start);
+		const group = code.slice(i + 1, close - 1);
+		if (topLevelArgs(group).some((el) => hasElementBinding(el, name, callLike)))
+			return true;
+	}
+	return false;
+}
+
+/** @param {string} code @param {string} name @returns {boolean} */
+function isRebound(code, name) {
+	const assigned = new RegExp(
+		`(?:^|[^\\w$.])${escapeRe(name)}\\s*(?:=>|=(?![=>]))`,
+	);
+	return (
+		assigned.test(code) ||
+		hasDeclaredBinding(code, name) ||
+		hasParamBinding(code, name)
+	);
+}
+
+/** @param {string} code @returns {{ at: number, end: number, list: string, spec: string }[]} */
+const namedLoads = (code) =>
+	[NAMED_IMPORT, NAMED_REQUIRE].flatMap((re) =>
+		[...code.matchAll(re)].map((m) => ({
+			at: m.index ?? 0,
+			end: (m.index ?? 0) + m[0].length,
+			list: requiredGroup(m, 1, re),
+			spec: requiredGroup(m, 2, re),
+		})),
+	);
+
+/**
+ * @param {string} source
+ * @param {string} self
+ * @param {TrackedPaths} tracked
+ * @param {(p: string) => string} read
+ * @returns {Map<string, string>}
+ */
+function readImportedConstants(source, self, tracked, read) {
+	/** @type {Map<string, string>} */
+	const out = new Map();
+	const code = blankComments(source);
+	const loads = namedLoads(code);
+	let rest = code;
+	for (const { at, end, list, spec } of loads) {
+		rest = rest.slice(0, at) + " ".repeat(end - at) + rest.slice(end);
+		const module = resolveImport(self, spec, tracked);
+		if (module === null) continue;
+		for (const { name, local } of bindingsOf(list)) {
+			const lit = exportedLiteral(read(module), name);
+			if (lit !== null) out.set(local, lit);
+		}
+	}
+	for (const local of out.keys()) if (isRebound(rest, local)) out.delete(local);
+	return out;
+}
 
 /** @param {string} args @returns {string[]} */
 const literalsIn = (args) =>
@@ -740,9 +984,10 @@ function addPathspecEdges(scan, specs, dir) {
  * @param {string} source
  * @param {TrackedPaths} tracked
  * @param {string} self
+ * @param {Iterable<string>} [importedLiterals]
  * @returns {string[]}
  */
-function edgesFor(source, tracked, self) {
+function edgesFor(source, tracked, self, importedLiterals = []) {
 	const declared = declaredReads(source, tracked, self);
 	const root = ANCHOR.test(source);
 	const sibling = DIRNAME.test(source);
@@ -750,7 +995,8 @@ function edgesFor(source, tracked, self) {
 	const imported = sibling ? vitestImports(source, self, tracked) : new Set();
 	/** @type {EdgeScan} */
 	const scan = { tracked, self, root, sibling, imported, found: new Set() };
-	for (const p of literalsIn(source)) addLiteralEdges(scan, p);
+	for (const p of [...literalsIn(source), ...importedLiterals])
+		addLiteralEdges(scan, p);
 	addComposedEdges(scan, source);
 	addDirClassEdges(scan, source);
 	addReaddirEdges(scan, source);
@@ -1058,12 +1304,35 @@ const SHAPE = {
 
 /** @typedef {{ line: number, shape: string }} Site */
 
+/**
+ * @param {string} file
+ * @param {string} source
+ * @param {TrackedPaths} tracked
+ * @param {{ seen?: (p: string) => boolean, consts?: Map<string, string> }} [known]
+ * @returns {SiteScan}
+ */
+const buildSiteScan = (
+	file,
+	source,
+	tracked,
+	{ seen = () => true, consts = new Map() } = {},
+) => ({
+	source,
+	spans: inertSpans(source),
+	dir: file.split("/").slice(0, -1).join("/"),
+	tracked,
+	seen,
+	site: 0,
+	decls: new Map(),
+	consts,
+});
+
 /** @typedef {{ path: string } | { unseen: string }} Resolution */
 
 /**
  * @typedef {{ source: string, spans: [number, number][], dir: string,
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
- *  decls: Map<string, string[]> }} SiteScan
+ *  decls: Map<string, string[]>, consts: Map<string, string> }} SiteScan
  */
 
 const PATH_CALL = /^path\.(?:resolve|join)\(/;
@@ -1680,6 +1949,15 @@ function initSegment(init) {
 	return lits.length === 0 || lits.includes(null) ? null : lits.join("/");
 }
 
+/** @param {SiteScan} scan @param {string} name @param {number} hops @returns {string[] | null} */
+function declaredSegments(scan, name, hops) {
+	const inits = hops > 0 ? declInits(scan, name).map(initSegment) : [];
+	if (inits.length > 0 && !inits.includes(null))
+		return /** @type {string[]} */ (inits);
+	const imported = inits.length === 0 ? scan.consts.get(name) : undefined;
+	return imported === undefined ? null : [imported];
+}
+
 /**
  * @param {SiteScan} scan
  * @param {string} arg
@@ -1696,9 +1974,8 @@ function segmentsOf(scan, arg, hops) {
 	}
 	if (arg.startsWith("`")) return { unseen: SHAPE.template };
 	if (!IDENT.test(arg)) return { unseen: SHAPE.computed };
-	const inits = hops > 0 ? declInits(scan, arg).map(initSegment) : [];
-	if (inits.length > 0 && !inits.includes(null))
-		return /** @type {string[]} */ (inits);
+	const declared = declaredSegments(scan, arg, hops);
+	if (declared) return declared;
 	const bound = boundValues(scan, arg);
 	if (!bound) return { unseen: SHAPE.variable(arg) };
 	return "lits" in bound ? bound.lits : { listed: bound.listed, name: arg };
@@ -1912,16 +2189,13 @@ function listingCallShape(test, m) {
  * @param {string} source
  * @param {TrackedPaths} tracked
  * @param {string} self
- * @param {(p: string) => boolean} seen
+ * @param {{ seen: (p: string) => boolean, consts: Map<string, string> }} known
  * @returns {Site[]}
  */
-function unseenSitesFor(source, tracked, self, seen) {
+function unseenSitesFor(source, tracked, self, { seen, consts }) {
 	if (!READ_OR_LIST.test(source)) return [];
 	if (!ANCHOR.test(source) && !DIRNAME.test(source)) return [];
-	const spans = inertSpans(source);
-	const dir = self.split("/").slice(0, -1).join("/");
-	/** @type {SiteScan} */
-	const scan = { source, spans, dir, tracked, seen, site: 0, decls: new Map() };
+	const scan = buildSiteScan(self, source, tracked, { seen, consts });
 	const found = [
 		...[...source.matchAll(READ_CALL)].map((m) => readCallShape(scan, m)),
 		...[...source.matchAll(GIT_LISTING)].map((m) => listingCallShape(scan, m)),
@@ -1991,8 +2265,12 @@ function helperReads(t, source, { tracked, helperScan }) {
  */
 function scanHelper(helper, tracked, read, programReads) {
 	const code = blankComments(read(helper));
+	const consts = readImportedConstants(code, helper, tracked, read);
 	return {
-		reads: [...edgesFor(code, tracked, helper), ...programReads(helper)],
+		reads: [
+			...edgesFor(code, tracked, helper, consts.values()),
+			...programReads(helper),
+		],
 		imports: isTestSupport(helper)
 			? [...importedHelpers(code, helper, tracked)]
 			: [],
@@ -2030,16 +2308,7 @@ function programsCalled(scan, open) {
 function programLibReads(file, source, tracked, read) {
 	if (!source.includes(PROGRAM_LIBS)) return { reads: [], warnings: [] };
 	const code = blankComments(source);
-	/** @type {SiteScan} */
-	const scan = {
-		source: code,
-		spans: inertSpans(code),
-		dir: file.split("/").slice(0, -1).join("/"),
-		tracked,
-		seen: () => true,
-		site: 0,
-		decls: new Map(),
-	};
+	const scan = buildSiteScan(file, code, tracked);
 	const dir = {
 		read: (/** @type {string} */ rel) => read(`${PROGRAM_DIR}/${rel}`),
 		exists: (/** @type {string} */ rel) => tracked.has(`${PROGRAM_DIR}/${rel}`),
@@ -2069,11 +2338,12 @@ function programLibReads(file, source, tracked, read) {
  * @param {string} t
  * @param {string} source
  * @param {TestScan} ctx
+ * @param {Map<string, string>} consts
  * @returns {Set<string>}
  */
-function testReads(t, source, ctx) {
+function testReads(t, source, ctx, consts) {
 	const { tracked, read, programReads } = ctx;
-	const found = new Set(edgesFor(source, tracked, t));
+	const found = new Set(edgesFor(source, tracked, t, consts.values()));
 	for (const p of ruleEdgesFor(source, tracked, t)) found.add(p);
 	for (const p of programReads(t)) found.add(p);
 	for (const p of helperReads(t, source, ctx)) if (p !== t) found.add(p);
@@ -2125,33 +2395,25 @@ function shellReadsOf(source, tracked) {
  * @param {string} file
  * @param {string} source
  * @param {TrackedPaths} tracked
+ * @param {(p: string) => string} read
  * @returns {string[]}
  */
-function fileReadsOf(file, source, tracked) {
+function fileReadsOf(file, source, tracked, read) {
 	if (!NODE_SCRIPT.test(file)) return shellReadsOf(source, tracked);
 	if (!FILE_READ.test(source)) return [];
-	return nodeReadsOf(file, source, tracked);
+	const consts = readImportedConstants(source, file, tracked, read);
+	return nodeReadsOf(file, source, tracked, consts);
 }
 
 /**
  * @param {string} file
  * @param {string} source
  * @param {TrackedPaths} tracked
+ * @param {Map<string, string>} consts
  * @returns {string[]}
  */
-function nodeReadsOf(file, source, tracked) {
-	const spans = inertSpans(source);
-	const dir = file.split("/").slice(0, -1).join("/");
-	/** @type {SiteScan} */
-	const scan = {
-		source,
-		spans,
-		dir,
-		tracked,
-		seen: () => true,
-		site: 0,
-		decls: new Map(),
-	};
+function nodeReadsOf(file, source, tracked, consts) {
+	const scan = buildSiteScan(file, source, tracked, { consts });
 	const out = new Set();
 	for (const m of source.matchAll(READ_CALL)) {
 		if (requiredGroup(m, 1, READ_CALL).startsWith("readdir")) continue;
@@ -2223,7 +2485,7 @@ function buildDeriver(tracked, given, ledger) {
 	});
 	const readsOnce = once((p) => {
 		const loaded = new Set(loadsOnce(p));
-		return fileReadsOf(p, read(p), tracked).filter((r) => !loaded.has(r));
+		return fileReadsOf(p, read(p), tracked, read).filter((r) => !loaded.has(r));
 	});
 	const launchesOnce = once((p) =>
 		parseEdges(p, read(p), {
@@ -2245,12 +2507,13 @@ function buildDeriver(tracked, given, ledger) {
 	const scan = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
 		ledger.warn(untrackedLoads(source, tracked, t));
-		const found = testReads(t, source, {
-			tracked,
-			read,
-			programReads: programReadsOnce,
-			helperScan,
-		});
+		const consts = readImportedConstants(source, t, tracked, read);
+		const found = testReads(
+			t,
+			source,
+			{ tracked, read, programReads: programReadsOnce, helperScan },
+			consts,
+		);
 		for (const p of coreEdges(t, source, found)) found.add(p);
 		addLaunches(found, t, launchesOnce);
 		const depths = closureDepths(t, found, loadsOnce, readsOnce);
@@ -2259,11 +2522,12 @@ function buildDeriver(tracked, given, ledger) {
 			return { found, depths, sites: [] };
 		/** @type {Set<string> | undefined} */
 		let imports;
-		const sites = unseenSitesFor(source, tracked, t, (p) => {
+		const seen = (/** @type {string} */ p) => {
 			if (found.has(p)) return true;
 			imports ??= vitestImports(source, t, tracked);
 			return imports.has(p);
-		});
+		};
+		const sites = unseenSitesFor(source, tracked, t, { seen, consts });
 		return { found, depths, sites };
 	};
 	return (t, opts) => {

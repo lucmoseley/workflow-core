@@ -899,6 +899,19 @@ describe("buildManifest over a spawned script's dependencies (#657, #1126)", () 
 		expect(edges["docs/zz/runs.jsonl"]).toEqual([T]);
 	});
 
+	it("gives a test driving a script the file it reads through an imported constant (#6443)", () => {
+		const { edges } = build({
+			[T]: drives("scripts/zz/run.js"),
+			"scripts/zz/run.js": [
+				`const { RECORD } = require("./paths.js");`,
+				"fs.readFileSync(path.join(hostRoot(), RECORD));",
+			].join("\n"),
+			"scripts/zz/paths.js": `const RECORD = "docs/zz/a.md";\nmodule.exports = { RECORD };\n`,
+			"docs/zz/a.md": "",
+		});
+		expect(edges["docs/zz/a.md"]).toEqual([T]);
+	});
+
 	it("anchors a script's read on worktreeRoot() as on hostRoot() (#4438)", () => {
 		const { edges } = build({
 			[T]: drives("scripts/zz/run.js"),
@@ -1653,5 +1666,216 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 		const body = `${anchored}fs.readFileSync(path.join(ROOT, cfg.file));`;
 		const { unseen } = buildManifest(tracked, (p) => (p === self ? body : ""));
 		expect(unseen).toEqual({});
+	});
+});
+
+describe("a read through an imported path constant (#6443)", () => {
+	const self = "scripts/lib/a.test.ts";
+	const consts = "scripts/lib/consts.js";
+	const files = new Set([...tracked, self, consts]);
+	const root = 'const root = path.resolve(import.meta.dirname, "../..");\n';
+
+	function scanOf(test: string, module: string) {
+		const text: Record<string, string> = { [self]: test, [consts]: module };
+		const read = (p: string) => text[p] ?? "";
+		const { edges, unseen } = buildManifest(files, read, { sites: true });
+		return {
+			reads: Object.keys(edges).filter((p) => edges[p].includes(self)),
+			sites: unseen[self] ?? [],
+		};
+	}
+
+	for (const [form, load] of [
+		["a named import", 'import { ANCHORS } from "./consts.js";\n'],
+		["an aliased import", 'import { DOC as ANCHORS } from "./consts.js";\n'],
+		["a destructured require", 'const { ANCHORS } = require("./consts.js");\n'],
+		[
+			"an aliased destructured require",
+			'const { DOC: ANCHORS } = require("./consts.js");\n',
+		],
+	])
+		it(`records the constant's file as an edge through ${form}, leaving no unseen site`, () => {
+			const module = `const ANCHORS = "${DOC}";\nconst DOC = "${DOC}";\nmodule.exports = { ANCHORS, DOC };\n`;
+			const test = `${load}${root}fs.readFileSync(path.join(root, ANCHORS), "utf8");\n`;
+			const { reads, sites } = scanOf(test, module);
+			expect(reads).toContain(DOC);
+			expect(sites).toEqual([]);
+		});
+
+	for (const [use, line] of [
+		["a ternary branch", "const p = ok ? ANCHORS : other;"],
+		["an object key", "expect(x).toEqual({ ANCHORS: 1 });"],
+		["a case label", "switch (k) { case ANCHORS: break; }"],
+		["a destructure default", "const { a = ANCHORS } = opts;"],
+		[
+			"a call in a ternary before an object",
+			"const v = ok ? f(ANCHORS) : { a: 1 };",
+		],
+	])
+		it(`keeps the edge when the test uses the imported name in ${use}`, () => {
+			const test = `import { ANCHORS } from "./consts.js";\n${root}${line}\nfs.readFileSync(path.join(root, ANCHORS));\n`;
+			expect(scanOf(test, `export const ANCHORS = "${DOC}";\n`)).toEqual({
+				reads: [DOC],
+				sites: [],
+			});
+		});
+
+	it("reports the read through a let require, which the test may reassign", () => {
+		const test = `let { ANCHORS } = require("./consts.js");\n${root}fs.readFileSync(path.join(root, ANCHORS));\n`;
+		const { reads, sites } = scanOf(
+			test,
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+		);
+		expect(reads).not.toContain(DOC);
+		expect(sites).toEqual([
+			{ line: 3, shape: "a path segment held in `ANCHORS`" },
+		]);
+	});
+
+	it("keeps the edge when the test only loops over the imported name", () => {
+		const test = `import { ANCHORS } from "./consts.js";\n${root}for (let i = 0; i < ANCHORS.length; i++) {}\nfs.readFileSync(path.join(root, ANCHORS));\n`;
+		expect(scanOf(test, `export const ANCHORS = "${DOC}";\n`)).toEqual({
+			reads: [DOC],
+			sites: [],
+		});
+	});
+
+	it("reads an exported declaration in an ES module", () => {
+		const test = `import { ANCHORS } from "./consts.js";\n${root}fs.readFileSync(path.join(root, ANCHORS));\n`;
+		expect(scanOf(test, `export const ANCHORS = "${DOC}";\n`)).toEqual({
+			reads: [DOC],
+			sites: [],
+		});
+	});
+
+	it("reports the read when the imported constant is no string literal", () => {
+		const test = `import { ANCHORS } from "./consts.js";\n${root}fs.readFileSync(path.join(root, ANCHORS));\n`;
+		expect(
+			scanOf(test, "const ANCHORS = pick();\nmodule.exports = { ANCHORS };\n"),
+		).toEqual({
+			reads: [],
+			sites: [{ line: 3, shape: "a path segment held in `ANCHORS`" }],
+		});
+	});
+
+	for (const [why, module, body] of [
+		[
+			"a re-export, which declares no literal",
+			'module.exports = require("./other.js");\n',
+			"fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a constant the module exports under another name",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS: "other/x.md" };\n`,
+			"fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a parameter that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = (ANCHORS: string) => fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a parameter with a return type that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"function f(ANCHORS: string): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); }",
+		],
+		[
+			"a parameter list holding nested parentheses that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = (cb: () => void, ANCHORS) => fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a destructure with a default that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const { a = 1, ANCHORS } = pick(); fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a second declarator that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const a = 1, ANCHORS = pick(); fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a module that re-exports the name from elsewhere",
+			`const ANCHORS = "${DOC}";\nexport { ANCHORS } from "./other.js";\n`,
+			"fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a function whose return type follows an untyped parameter that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"function f(ANCHORS): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); }",
+		],
+		[
+			"a method parameter with a return type that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const o = { read(ANCHORS: string): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); } };",
+		],
+		[
+			"a rest parameter that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = (a, ...ANCHORS) => fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a bare declarator that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"let a, ANCHORS; fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a declarator after an initialiser that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"let a = 1, ANCHORS; fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a typed declarator that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"let a: number, ANCHORS: string; fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a destructured method parameter before a return type that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const o = { m({ ANCHORS }: O): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); } };",
+		],
+		[
+			"a parameter property that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"class C { constructor(readonly ANCHORS: string) { fs.readFileSync(path.join(root, ANCHORS)); } }",
+		],
+		[
+			"an anonymous function's destructured parameter that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = function ({ ANCHORS }: O): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); };",
+		],
+		[
+			"a loop binding that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"for (const ANCHORS of list()) fs.readFileSync(path.join(root, ANCHORS));",
+		],
+	])
+		it(`reports the read, with no edge, through ${why}`, () => {
+			const test = `import { ANCHORS } from "./consts.js";\n${root}${body}\n`;
+			expect(scanOf(test, module)).toEqual({
+				reads: [],
+				sites: [{ line: 3, shape: "a path segment held in `ANCHORS`" }],
+			});
+		});
+
+	it("records the edge for a helper the test imports that reads through an imported constant", () => {
+		const helper = "scripts/lib/support.ts";
+		const text: Record<string, string> = {
+			[self]: 'import { readAnchors } from "./support.ts";\nreadAnchors();\n',
+			[helper]: `import { ANCHORS } from "./consts.js";\n${root}export const readAnchors = () => fs.readFileSync(path.join(root, ANCHORS));\n`,
+			[consts]: `export const ANCHORS = "${DOC}";\n`,
+		};
+		const { edges } = buildManifest(
+			new Set([...files, helper]),
+			(p) => text[p] ?? "",
+		);
+		expect(edges[DOC]).toContain(self);
+	});
+
+	it("walks a read anchored on import.meta.dirname, as it does __dirname", () => {
+		const test = `${root}const f = pick();\nfs.readFileSync(path.join(root, "docs", f));\n`;
+		expect(scanOf(test, "").sites).toEqual([
+			{ line: 3, shape: "a path segment held in `f`" },
+		]);
 	});
 });

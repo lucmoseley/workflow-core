@@ -17,6 +17,7 @@ import {
 	asWritten,
 	backgroundPlaces,
 	enclosingTails,
+	evalText,
 	ghRuns,
 	joinPlaces,
 	normAbs,
@@ -24,6 +25,7 @@ import {
 	parseCommand,
 	placeSegments,
 	reemit,
+	settledWordText,
 	TEXT_ONLY_PORTS,
 	typedPlaces,
 	unmask,
@@ -625,6 +627,7 @@ describe("walkCommands", () => {
 		["echo x >f a[0 ]=1 y", [], ["echo", "x", "a[0", "]=1", "y"]],
 		["echo a[0 ]=1 x", [], ["echo", "a[0", "]=1", "x"]],
 		['"X"=1 a[0 ]=1 x', [], ['"X"=1', "a[0", "]=1", "x"]],
+		["case x in x)a[1 2]=1 git push;; esac", ["a[1 2]=1"], ["git", "push"]],
 	])(
 		"reads a subscript in assignment position to its balancing ] as one word: %j (#6664)",
 		(command, leading, walked) => {
@@ -640,6 +643,8 @@ describe("walkCommands", () => {
 		[":<<E; a[0\n]=1 git push\nE", [":", "git push"]],
 		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
+		["x=$(echo)a[x git push]=1", ["echo", "git push]=1"]],
+		["b=(1 2)a[x git push]=1", ["1 2", "a[x git push]=1"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",
 		(command, runs) => {
@@ -1181,9 +1186,13 @@ describe("walkCommands", () => {
 
 	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
 		expect(
-			walkMap('$X; "$X"; $G', (c) => c.settleWord(c.words[0] ?? ""), {
-				vars: { X: " gh  issue", G: "gh *" },
-			}),
+			walkMap(
+				'echo $X; echo "$X"; echo $G',
+				(c) => c.settleWord(c.words[1] ?? ""),
+				{
+					vars: { X: " gh  issue", G: "gh *" },
+				},
+			),
 		).toEqual(["\0gh\0issue", " gh  issue", null]);
 	});
 
@@ -6146,6 +6155,12 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	});
 });
 
+const expectWalkPastClose = (open: string, closed: string) => {
+	const last = (command: string) => walkWritten(command).at(-1);
+	expect(last(open)).toMatch(/^push/);
+	expect(last(open)).toBe(last(closed));
+};
+
 describe("a held substitution inside backticks (#6507)", () => {
 	it("ends at the backticks' close", () => {
 		expect(walkWritten("x=`echo $(echo `; echo ok")).toEqual([
@@ -6194,11 +6209,23 @@ describe("a held substitution inside backticks (#6507)", () => {
 		],
 	])(
 		"walks the command after their close past %s they hold, as it does after a closed one (#6546)",
-		(_l, open, closed) => {
-			const last = (command: string) => walkWritten(command).at(-1);
-			expect(last(open)).toMatch(/^push/);
-			expect(last(open)).toBe(last(closed));
-		},
+		(_l, open, closed) => expectWalkPastClose(open, closed),
+	);
+
+	it.each([
+		[
+			"a case pattern inside the substitution",
+			"x=`echo $(case a in a) echo `git push`)`",
+			"x=`echo $(case a in a) echo $(a))`git push`)`",
+		],
+		[
+			"a case pattern in a group",
+			"x=`(case a in a) echo $(echo `git push`)`",
+			"x=`(case a in a) echo $(a))`git push`)`",
+		],
+	])(
+		"walks the command after their close past %s, as it does after a closed one (#6681)",
+		(_l, open, closed) => expectWalkPastClose(open, closed),
 	);
 
 	it("keeps a [[ … ]]'s || held past their close, as it does past a closed one (#6546)", () => {
@@ -6206,6 +6233,15 @@ describe("a held substitution inside backticks (#6507)", () => {
 		expect(tail("[[ `echo $(echo ` == x || y ]] && git push")).toEqual(
 			tail("[[ `echo $(a)` == x || y ]] && git push"),
 		);
+	});
+
+	it("keeps the command they head past a case pattern in a group, as past a closed one (#6681)", () => {
+		expect(
+			walkWritten("echo `(case a in a) echo $(echo ` ; git push").slice(-2),
+		).toEqual(["echo `(case a in a) echo $(echo `", "git push"]);
+		expect(
+			walkWritten("echo `(case a in a) echo $(a))` ; git push").slice(-2),
+		).toEqual(["echo `(case a in a) echo $(a))`", "git push"]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
@@ -9383,5 +9419,75 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
 	])("leaves %j unread, its shell reading another stdin", (command) => {
 		expect(words(command)).not.toContain("gh x");
+	});
+});
+
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
+	const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
+		walkMap(
+			command,
+			(c) => c.words.map((w) => literal(w, c.spans).text),
+			over,
+		).at(-1);
+
+	it.each([
+		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
+		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
+		["a=(gh pr create); $a x", ["gh", "x"]],
+		['a=(gh pr create); "$a" x', ["gh", "x"]],
+		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
+		[`a=(x gh); "\${a[1]}" pr`, ["gh", "pr"]],
+		[`a=(gh "pr x" create); "\${a[@]}"`, ["gh", "pr x", "create"]],
+		[`a=(gh); a+=(pr create); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`declare -a a=(gh pr); "\${a[@]}" create`, ["gh", "pr", "create"]],
+		[`s=pr; a=(gh "$s" create); "\${a[@]}"`, ["gh", "pr", "create"]],
+		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
+		["x=gh; $x pr create", ["gh", "pr", "create"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each([
+		`a=(gh pr *); "\${a[@]}"`,
+		`a=(gh pr {x,y}); "\${a[@]}"`,
+		`a=($(x) y); "\${a[@]}"`,
+		`a=(gh "$u"); "\${a[@]}"`,
+		`a=(gh); a=(git); "\${a[@]}"`,
+		`a+=(pr create); "\${a[@]}"`,
+		`a=(gh); a[1]=pr; "\${a[@]}"`,
+		`a=(gh "pr x"); $a; "\${a[1]}"`,
+		`"\${b[@]}" pr`,
+		'x="gh pr"; "$x" create',
+		"{gh,pr} create",
+	])(
+		"leaves the head of %s as written, the array or value unknown",
+		(command) => {
+			const words = lastRun(command) ?? [];
+			expect(words[0]).not.toBe("gh");
+		},
+	);
+
+	it("resolves no path from an array of several elements, which bash splits", () => {
+		expect(
+			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>
+				c.words.slice(-2).map((w) => c.resolveWord(w)),
+			).at(-1),
+		).toEqual([null, null]);
+	});
+
+	it("settles an array expansion inside eval's text into its elements", () => {
+		expect(
+			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
+				c.words.map((w) => settledWordText(w, c, c.spans)),
+			).at(-1),
+		).toEqual(["eval", "gh pr create"]);
+	});
+
+	it("reads the eval text of a run, null where a word cannot be read", () => {
+		expect(
+			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
+				evalText(c.words, c, c.spans),
+			).slice(-3),
+		).toEqual(["gh pr create", null, expect.any(Symbol)]);
 	});
 });
