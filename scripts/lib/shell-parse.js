@@ -2358,7 +2358,10 @@ const newWalk = (parsed, vars, cwd, emptyUnset) => ({
 function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((typed, segIdx) => {
-		pushApart(walk.apart, walk.parsed, segIdx, () => apartSnapshot(walk));
+		pushApart(walk.apart, walk.parsed, segIdx, {
+			snapshot: () => apartSnapshot(walk),
+			functions: walk.functions,
+		});
 		const call = callEndingAt(
 			walk.parsed,
 			possibleRuns,
@@ -2895,7 +2898,10 @@ function parseScript(script, spans) {
 	const bodyMoves = [];
 	const { possibleRuns } = shellDefinitions(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
-		pushApart(apart, parsed, segIdx, () => scriptSnapshot(state));
+		pushApart(apart, parsed, segIdx, {
+			snapshot: () => scriptSnapshot(state),
+			functions: state.functions,
+		});
 		const call = callEndingAt(parsed, possibleRuns, segIdx, bodyMoves);
 		const before = call ? scriptSnapshot(state) : null;
 		stepScriptSegment(segment, segIdx);
@@ -3649,19 +3655,23 @@ const isPipedIn = (parsed, from, end, extglobOn) =>
 	closingCompound(parsed, from, extglobOn) === end;
 
 /** @typedef {{ from: number, end: number, last: boolean, body: boolean }} ApartSpan */
+/** @typedef {ApartSpan & { coproc: boolean }} FoundSpan */
 
 /**
+ * #6634
  * @template {ApartSpan} T
  * @param {T[]} stack
  * @param {Parsed} parsed
  * @param {number} segIdx
- * @param {() => Omit<T, keyof ApartSpan>} snapshot
+ * @param {{ snapshot: () => Omit<T, keyof ApartSpan>, functions: ReadonlySet<string> }} walker
  */
-function pushApart(stack, parsed, segIdx, snapshot) {
+function pushApart(stack, parsed, segIdx, { snapshot, functions }) {
 	const spans = apartSpans(parsed).get(segIdx) ?? [];
 	const saved = spans.length > 0 ? snapshot() : null;
-	for (const span of spans)
-		stack.push(/** @type {T} */ ({ ...saved, ...span }));
+	for (const { coproc, ...span } of spans) {
+		const last = span.last || (coproc && functions.has("coproc"));
+		stack.push(/** @type {T} */ ({ ...saved, ...span, last }));
+	}
 }
 
 /**
@@ -3677,13 +3687,13 @@ function popEndingAt(stack, segIdx) {
 	return left;
 }
 
-/** @type {WeakMap<Parsed, Map<number, ApartSpan[]>>} */
+/** @type {WeakMap<Parsed, Map<number, FoundSpan[]>>} */
 const apartMemo = new WeakMap();
 
 /**
  * #6456
  * @param {Parsed} parsed
- * @returns {Map<number, ApartSpan[]>}
+ * @returns {Map<number, FoundSpan[]>}
  */
 function apartSpans(parsed) {
 	const known = apartMemo.get(parsed);
@@ -3691,15 +3701,16 @@ function apartSpans(parsed) {
 	const readings = extglobReadings(parsed).map((extglobOn) =>
 		apartSpansUnder(parsed, extglobOn),
 	);
-	/** @type {Map<string, ApartSpan>} */
+	/** @type {Map<string, FoundSpan>} */
 	const merged = new Map();
 	for (const spans of readings)
 		for (const [key, span] of spans) {
 			const sure = readings.every((other) => other.has(key));
 			const last = !sure || span.last || merged.get(key)?.last === true;
-			merged.set(key, { ...span, last });
+			const coproc = span.coproc || merged.get(key)?.coproc === true;
+			merged.set(key, { ...span, last, coproc });
 		}
-	/** @type {Map<number, ApartSpan[]>} */
+	/** @type {Map<number, FoundSpan[]>} */
 	const byFrom = new Map();
 	const found = [...merged.values(), ...shellDefinitions(parsed).bodies];
 	for (const span of found.sort((x, y) => x.from - y.from || y.end - x.end))
@@ -3712,10 +3723,10 @@ function apartSpans(parsed) {
  * #6469
  * @param {Parsed} parsed
  * @param {boolean} extglobOn
- * @returns {Map<string, ApartSpan>}
+ * @returns {Map<string, FoundSpan>}
  */
 function apartSpansUnder(parsed, extglobOn) {
-	/** @type {ApartSpan[]} */
+	/** @type {FoundSpan[]} */
 	const found = [];
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
 	const starts = commandStarts(parsed, extglobOn);
@@ -3730,16 +3741,18 @@ function apartSpansUnder(parsed, extglobOn) {
 				end,
 				last: pipedIn && !isSurelyApart(parsed, end),
 				body: false,
+				coproc: false,
 			});
 	}
 	found.push(...backgroundedLists(parsed, extglobOn, { compounds, starts }));
 	found.push(...coprocesses(parsed, compounds, starts));
-	/** @type {Map<string, ApartSpan>} */
+	/** @type {Map<string, FoundSpan>} */
 	const byKey = new Map();
 	for (const span of found) {
 		const key = `${span.from}:${span.end}`;
 		const last = span.last && byKey.get(key)?.last !== false;
-		byKey.set(key, { ...span, last });
+		const coproc = span.coproc && byKey.get(key)?.coproc !== false;
+		byKey.set(key, { ...span, last, coproc });
 	}
 	return byKey;
 }
@@ -3771,7 +3784,7 @@ function chainHeadedAt(parsed, segIdx) {
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
  * @param {boolean[]} starts
- * @returns {ApartSpan[]}
+ * @returns {FoundSpan[]}
  */
 function coprocesses(parsed, compounds, starts) {
 	const commands = parsed.segments.flatMap((segment, i) =>
@@ -3782,7 +3795,7 @@ function coprocesses(parsed, compounds, starts) {
 			: [],
 	);
 	return [...compounds.filter(([, , , , coproc]) => coproc), ...commands].map(
-		([from, end]) => ({ from, end, last: false, body: false }),
+		([from, end]) => ({ from, end, last: false, body: false, coproc: true }),
 	);
 }
 
@@ -3790,11 +3803,11 @@ function coprocesses(parsed, compounds, starts) {
  * @param {Parsed} parsed
  * @param {boolean} extglobOn
  * @param {{ compounds: Compound[], starts: boolean[] }} found
- * @returns {ApartSpan[]}
+ * @returns {FoundSpan[]}
  */
 function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 	const reading = buildTypedReading(parsed, extglobOn);
-	/** @type {ApartSpan[]} */
+	/** @type {FoundSpan[]} */
 	const spans = [];
 	parsed.segments.forEach((_, from) => {
 		if (!starts[from] || compounds.some(([, to]) => to === from)) return;
@@ -3806,7 +3819,7 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 			if (first === outer && isInList(parsed.joins[from])) continue;
 			const { end, after } = listTail(reading, first);
 			if (after?.op === "&")
-				spans.push({ from, end, last: false, body: false });
+				spans.push({ from, end, last: false, body: false, coproc: false });
 		}
 	});
 	return spans;
@@ -4477,7 +4490,7 @@ function commandHead(words, place) {
 		opens,
 		loopBraces,
 		coprocs,
-		bracedFirst: words[0] === "{",
+		firstWord: words[0] ?? "",
 		definitions,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
@@ -4498,15 +4511,8 @@ function awaitedNext(head, pendingBody) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const {
-		closes,
-		opens,
-		loopBraces,
-		coprocs,
-		bracedFirst,
-		definitions,
-		words,
-	} = segmentHead(segment);
+	const { closes, opens, loopBraces, coprocs, firstWord, definitions, words } =
+		segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
 	const bodies = new Set(definitions.map((d) => d.opensBefore));
@@ -4518,7 +4524,7 @@ function compoundWords(segment) {
 		bodies,
 		coprocs,
 		coprocWrapsCommand: coprocs.has(opens.length),
-		bracedFirst,
+		firstWord,
 		awaits,
 		words,
 	};
@@ -4671,7 +4677,7 @@ function hasDefinitionAt(parsed, segIdx) {
  * @property {boolean[]} inLoopOrApartCompound
  * @property {number} firstPossibleRun
  * @property {boolean[]} possibleRuns
- * @property {ApartSpan[]} bodies
+ * @property {FoundSpan[]} bodies
  */
 
 /** @typedef {{ name: string, at: number, end: number }} Definition */
@@ -4723,6 +4729,7 @@ function shellDefinitions(parsed) {
 			end,
 			last: endsUntrusted,
 			body: true,
+			coproc: false,
 		})),
 	};
 	defs.forEach((def, k) => {
@@ -5367,11 +5374,11 @@ function pairCompounds(parsed, starts) {
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
-		const { closes, opens, loopBraces, bodies, coprocs, bracedFirst, awaits } =
+		const { closes, opens, loopBraces, bodies, coprocs, firstWord, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (bracedFirst) markAwaited(awaitedByDepth.at(-1), { loopBraces, bodies });
+		markAwaited(awaitedByDepth.at(-1), firstWord, { loopBraces, bodies });
 		openCompounds(open, i, opens, { loopBraces, bodies, coprocs });
 		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
@@ -5379,12 +5386,12 @@ function pairCompounds(parsed, starts) {
 }
 
 /**
- * @param {BodyAwaited | undefined} awaited
+ * @param {BodyAwaited | undefined} awaited @param {string} firstWord
  * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
  */
-function markAwaited(awaited, { loopBraces, bodies }) {
-	if (awaited === "loop") loopBraces.add(0);
-	if (awaited === "body") bodies.add(0);
+function markAwaited(awaited, firstWord, { loopBraces, bodies }) {
+	if (awaited === "loop" && firstWord === "{") loopBraces.add(0);
+	if (awaited === "body" && OPENERS.has(firstWord)) bodies.add(0);
 }
 
 /** @param {BodyAwaited[]} awaitedByDepth @param {string} segment */
@@ -5416,13 +5423,22 @@ function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
 function closeCompound(open, groups, closer, at) {
 	const top = open.pop();
 	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
-	groups.push([top.at, at, top.opener, top.body, top.coproc]);
+	groups.push(buildClosedCompound(top, at));
 	if (top.loop) {
 		open.pop();
-		groups.push([top.loop.at, at, top.loop.opener, false, top.loop.coproc]);
+		groups.push(buildClosedCompound(top.loop, at));
 	}
 	return true;
 }
+
+/** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
+const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => [
+	from,
+	to,
+	opener,
+	body,
+	coproc,
+];
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
 function forLoopsAround(parsed, segIdx) {

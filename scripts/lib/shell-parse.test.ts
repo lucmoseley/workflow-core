@@ -2473,6 +2473,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last(command)).toEqual(["/start"]);
 	});
 
+	it.each([
+		["alias coproc=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+		["alias coproc=\n", "coproc { cd /a; }; gh x", "{ cd /a; }; gh x"],
+		["BASH_ALIASES[coproc]=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+	])(
+		"reads a coprocess's cd as run in the shell once coproc may be redefined: %s%s (#6634)",
+		(redefine, command, unwrapped) => {
+			expect(last(redefine + command)).toEqual(last(redefine + unwrapped));
+			expect(last(redefine + command)).not.toEqual(last(command));
+		},
+	);
+
 	it("is moved by a cd after a coprocess's command (#6535)", () => {
 		expect(last("coproc true; cd /usr; gh x")).toEqual(["/usr"]);
 		expect(last("{ coproc true; cd /usr; }; gh x")).toEqual(["/usr"]);
@@ -2589,6 +2601,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("doubts the directory after a call of a keyword-form body whose { opens the next line (#6534)", () => {
 		expect(last("function f\n{ cd /usr; }; f; gh x")).toContain("/start");
 	});
+
+	it.each([
+		["function f\nif true; then cd /usr; fi; gh x", ["/start"]],
+		["function f\nwhile true; do cd /usr; done; gh x", ["/start"]],
+		["function f\nuntil true; do cd /usr; done; gh x", ["/start"]],
+		["function f\nselect x in a; do cd /usr; done; gh x", ["/start"]],
+		["function f\nfor x in a; do cd /usr; done; gh x", ["/start"]],
+		["function f\n( cd /usr ); gh x", ["/start"]],
+		["function f\nfor x in a; { cd /usr; }; gh x", ["/start"]],
+		["function f\n\ncase a in a) cd /usr;; esac; gh x", ["/start"]],
+		["{ function f\nif true; then true; fi; cd /usr; }; gh x", ["/usr"]],
+	])(
+		"reads a keyword-form non-brace compound body that opens the next line as the same-line form, %s (#6558)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
+	it.each([
+		"function f\nif true; then cd /usr; fi; f; gh x",
+		"function f\nwhile true; do cd /usr; done; f; gh x",
+		"function f\nuntil true; do cd /usr; done; f; gh x",
+		"function f\nselect x in a; do cd /usr; done; f; gh x",
+		"function f\nfor x in a; do cd /usr; done; f; gh x",
+		"function f\nfor x in a; { cd /usr; }; f; gh x",
+		"function f\n\ncase a in a) cd /usr;; esac; f; gh x",
+	])(
+		"doubts the directory after a call of a keyword-form non-brace body that opens the next line, %s (#6558)",
+		(command) => {
+			expect(last(command)).toEqual(["", "/start"]);
+		},
+	);
 
 	it("doubts a cd inside a keyword-form function body as f() { …; } does (#6501)", () => {
 		const inBody = (command: string) =>
@@ -6587,6 +6631,16 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
 		},
 	);
+
+	it("doubts a coprocess's export for a later git once coproc may be redefined (#6634)", () => {
+		const command = `coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`;
+		const judged = judgedBareAndInC(`alias coproc=\n${command}`);
+		expect(judged).toEqual([
+			["", SHARED],
+			["", SHARED],
+		]);
+		expect(judged).not.toEqual(judgedBareAndInC(command));
+	});
 
 	it("reads an export after a coprocess's command into a later git (#6535)", () => {
 		expect(
