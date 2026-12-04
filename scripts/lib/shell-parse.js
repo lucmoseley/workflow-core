@@ -274,6 +274,7 @@ const withLoneBackslashEscaped = (body) =>
 /** @param {string} text @param {boolean} nested @returns {string} */
 function buildDollarText(text, nested) {
 	let out = "";
+	/** @type {Quote} */
 	let quote = "";
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
@@ -290,26 +291,28 @@ function buildDollarText(text, nested) {
 			i = end - 1;
 		} else {
 			const step = c === "\\" ? text.slice(i, i + 2) : c;
-			const read = readStep(step, quote, nested);
-			out += read.kept;
-			quote = read.quote;
+			const after = afterStep(step, quote, nested);
+			out += after.kept;
+			quote = after.quote;
 			i += step.length - 1;
 		}
 	}
 	return out;
 }
 
+/** @typedef {"" | "'" | '"'} Quote */
+
 /**
- * @param {string} step @param {string} quote @param {boolean} inBody
- * @returns {{ kept: string, quote: string }}
+ * @param {string} step @param {Quote} quote @param {boolean} nested
+ * @returns {{ kept: string, quote: Quote }}
  */
-function readStep(step, quote, inBody) {
-	if (!inBody) return { kept: step, quote };
+function afterStep(step, quote, nested) {
+	if (!nested) return { kept: step, quote };
 	const continues = step === "\\\n" && quote !== "'";
 	return { kept: continues ? "" : step, quote: quoteAfter(quote, step) };
 }
 
-/** @param {string} quote @param {string} step */
+/** @param {Quote} quote @param {string} step @returns {Quote} */
 function quoteAfter(quote, step) {
 	const c = quote === "'" ? step.slice(-1) : step;
 	if (quote) return c === quote ? "" : quote;
@@ -898,14 +901,14 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const inBareTicks = backtickEnds.some((end) => end !== null);
+		const escapes = escapesAt(escapeOnce, backtickEnds);
 		const place =
 			cursor === null
 				? null
 				: withBacktickClose(
 						seekSegment(
 							asWritten(segment, spans),
-							{ text, escapeOnce, inBareTicks },
+							{ text, escapes },
 							cursor,
 							skips,
 						),
@@ -925,6 +928,15 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 		cursor = place?.to ?? null;
 	});
 	return places;
+}
+
+/**
+ * @param {boolean} escapeOnce @param {(number | null)[]} backtickEnds
+ * @returns {Escapes}
+ */
+function escapesAt(escapeOnce, backtickEnds) {
+	if (escapeOnce) return "escaped";
+	return backtickEnds.some((end) => end !== null) ? "either" : "plain";
 }
 
 /**
@@ -979,12 +991,12 @@ function heredocSkips(text, heredocLines, firstLine) {
 
 /**
  * @param {string} typed
- * @param {{ text: string, escapeOnce: boolean, inBareTicks: boolean }} source
+ * @param {{ text: string, escapes: Escapes }} source
  * @param {number} from
  * @param {Map<number, number>} skips
  * @returns {Place | null}
  */
-function seekSegment(typed, { text, escapeOnce, inBareTicks }, from, skips) {
+function seekSegment(typed, { text, escapes }, from, skips) {
 	/** @type {number | null} */
 	let at = from;
 	while (at !== null) {
@@ -993,21 +1005,38 @@ function seekSegment(typed, { text, escapeOnce, inBareTicks }, from, skips) {
 			at = skipTo;
 			continue;
 		}
-		const place =
-			matchAt(typed, text, at, escapeOnce || inBareTicks) ??
-			(inBareTicks && !escapeOnce ? matchAt(typed, text, at, false) : null);
+		const place = matchEscapes(typed, text, at, escapes);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
 	return null;
 }
 
+/** #6662 @typedef {"plain" | "escaped" | "either"} Escapes */
+
+/**
+ * @param {string} typed @param {string} text @param {number} at
+ * @param {Escapes} escapes
+ */
+function matchEscapes(typed, text, at, escapes) {
+	if (escapes === "plain") return matchAt(typed, text, at, false);
+	const place = matchAt(typed, text, at, true);
+	return (
+		place ?? (escapes === "either" ? matchAt(typed, text, at, false) : null)
+	);
+}
+
 const CONTINUATION = /\\+\n/y;
 
 /** @param {string} text @param {number} at */
-function pastJoin(text, at) {
+function continuationAt(text, at) {
 	CONTINUATION.lastIndex = at;
-	const joined = CONTINUATION.exec(text)?.[0];
+	return CONTINUATION.exec(text)?.[0];
+}
+
+/** @param {string} text @param {number} at */
+function pastJoin(text, at) {
+	const joined = continuationAt(text, at);
 	if (joined !== undefined) return at + joined.length;
 	if (text.charAt(at) === "#") {
 		const eol = text.indexOf("\n", at);
@@ -1025,8 +1054,7 @@ function pastJoin(text, at) {
 function pastContinuations(text, at, typed, i) {
 	let to = at;
 	while (true) {
-		CONTINUATION.lastIndex = to;
-		const joined = CONTINUATION.exec(text)?.[0];
+		const joined = continuationAt(text, to);
 		if (joined === undefined) return to;
 		const dropped =
 			joined === "\\\n"
