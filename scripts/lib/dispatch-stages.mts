@@ -65,7 +65,7 @@ export function measureCores(command: string, only?: string) {
 	};
 	const root = hostRoot(process.cwd());
 	const times: CoreTime[] = [];
-	const admitMs = withGitReadMemo(() => {
+	const { admitMs, verdict } = withGitReadMemo(() => {
 		let cores: ReturnType<typeof admittedCores> = [];
 		const ms = timed(() => {
 			cores = admittedCores("PreToolUse", payload, only);
@@ -85,7 +85,7 @@ export function measureCores(command: string, only?: string) {
 				}
 			};
 		}
-		dispatch(cores, {
+		const { output } = dispatch(cores, {
 			payload,
 			root,
 			adapters: hostAdapters(root, noop),
@@ -93,11 +93,12 @@ export function measureCores(command: string, only?: string) {
 			disabled: () => false,
 			persistChars: () => Number.POSITIVE_INFINITY,
 		});
-		return ms;
+		return { admitMs: ms, verdict: output?.permissionDecision };
 	});
 	return {
 		bytes: command.length,
 		admitMs,
+		verdict,
 		cores: times.sort((a, b) => b.decideMs - a.decideMs),
 	};
 }
