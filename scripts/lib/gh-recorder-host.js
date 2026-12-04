@@ -11,16 +11,12 @@ const readOriginUrl = (dir) =>
 const issueClaims = () => require("./arbiter-issue-claims.js");
 
 /**
- * @param {import("./kit-context.js").PortEnv} env
- * @returns {import("./gh-call-acts.js").ActsPorts &
- *   import("./issue-claim-hook.js").ClaimPorts}
+ * @returns {Omit<import("./gh-call-acts.js").ActsPorts &
+ *   import("./issue-claim-hook.js").ClaimPorts, "session" | "env" | "root">}
  */
-function buildHostPorts({ root, payload }) {
+function buildHostPorts() {
 	// #6035
 	return {
-		payload,
-		envSession: process.env.CLAUDE_CODE_SESSION_ID ?? "",
-		root,
 		home: os.homedir(),
 		originUrl: readOriginUrl,
 		readFile: readBodyFile,
