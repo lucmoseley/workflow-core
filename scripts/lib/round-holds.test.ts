@@ -62,26 +62,21 @@ describe("a background job posting a round", () => {
 		expect(reason).toContain("--issue 31 --clear-issue 31");
 	});
 
-	it("reads a round where gh's own -R stands before the subcommand (#6663)", () => {
-		const reason = denyOf(
-			check(`gh -R o/r issue comment 31 --body-file ${writeBodyFile(ROUND)}`),
-		);
-		expect(reason).toContain("none open");
-	});
-
-	it.each([
-		[
-			"a heredoc",
-			`gh -R o/r issue comment 31 --body-file - <<'EOF'\n${ROUND}\nEOF`,
-		],
+	const bodies: [string, (gh: string) => string][] = [
+		["a body file", (gh) => `${gh} 31 --body-file ${writeBodyFile(ROUND)}`],
+		["a heredoc", (gh) => `${gh} 31 --body-file - <<'EOF'\n${ROUND}\nEOF`],
 		[
 			"a cat pipe",
-			() =>
-				`cat ${writeBodyFile(ROUND)} | gh -R o/r issue comment 31 --body-file -`,
+			(gh) => `cat ${writeBodyFile(ROUND)} | ${gh} 31 --body-file -`,
 		],
-	])("reads %s's round behind gh's own -R (#6663)", (_, command) => {
-		const text = typeof command === "string" ? command : command();
-		expect(denyOf(check(text))).toContain("none open");
+	];
+	it.each(
+		bodies.flatMap(([how, spell]) => [
+			[how, "gh issue comment", spell],
+			[how, "gh -R o/r issue comment", spell],
+		]),
+	)("reads %s's round after `%s` alike (#6663)", (_, gh, spell) => {
+		expect(denyOf(check(spell(gh)))).toContain("none open");
 	});
 
 	it("is told none is open where none is, and how to raise one", () => {
