@@ -19,7 +19,7 @@ function standingLog(log: string, text: string) {
 		: { text: text.trim(), ms: Date.now() - stat.mtimeMs };
 }
 
-export const SPEC: CheckSpec = {
+const SPEC: CheckSpec = {
 	name: "gc-log",
 	usage: "node check-gc-log.mts [--json]",
 	run(ctx) {
