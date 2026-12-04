@@ -1,6 +1,6 @@
 # Instruction-surface census, second edition — 15 October 2026
 
-Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory.
+Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups.
 
 **Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's rows marked with a ticket carry the verdict that ticket's fed payload anchored. Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
@@ -18,21 +18,21 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 - **41 of 54 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **34 (63%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
 - **Subject split: 0 manta-world rules, 54 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
-- **Timing across 71 guards: at need 64 · at need but also firing on a wrong trigger 3 · too late 3 · never fires on the common path 1.**
+- **Timing across 71 guards: at need 64 · at need but also firing on a wrong trigger 3 · too late 3 · never fires on the common path 1**, the October measurement; the defects section below is re-checked at `e234279a9`.
 - **Self-sufficient: yes 67 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`, which warns the founder's screen and never the session).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
 - **Fourteen guards print a literal `rule:<id>`**, by their anchors rows and their code at `9ba87ccd7`: `guard-inventory.js`, `guard-unpushed-commits.js`, `guard-held-ticket.js`, `guard-exhausted-map.js`, `guard-priced-options.js`, `guard-session-ceiling.js`, `concision-backstop.sh`, `inject-tracker-docs.js`'s fetch-by-id index, the cores `agent-poll.js`, `dispatch-rewrite.js`, `push-rules.js` and `issue-create-label.js`, `guard-jev-advisory.js`'s fix-or-file notice, and `vitest-wrapper.js` on its short repeat only. Each names a rule by id, as a pointer or a label; a guard that prints a rule file whole, as `pip-install.js`, `check-weakens-line.js` and `citation-write.js` do, prints its text without the id. Part 2's per-guard entries are the October record and may disagree.
 
 ## Timing failures and defects the measurement found
 
-Each is filed for fixing at #1717.
+#1717 took each in October. It declined the two late ones, the 3-look cap being ruled at #845 and a Stop hook seeing nothing earlier, and #1729 took the checkout path out of the review-rules margin.
 
 **Fires late**, by their anchors rows and code at `e234279a9`:
 
 - `scripts/lib/agent-poll.js`'s deny still lands on the 3rd look (the 2nd for a no-op), as in August.
 - `scripts/guard-lost-deny.js` reports at the next Stop, after the escaped call already ran; by construction, the earliest point it can.
 
-**Near a cap:** `scripts/lib/review-rules.js` printed 3,887 B of context against its 4,000 B `RULE_CAP` at `e234279a9`, in this repo's linked worktree. The absolute path no longer reaches the text, but the review agent type's name and the glossary line still move the margin. Past the cap the last rules are left unprinted until a later load of the skill.
+**Near a cap:** `scripts/lib/review-rules.js` printed 3,887 B of context against its 4,000 B `RULE_CAP` at `e234279a9`, in this repo's linked worktree. In this repo the checkout's absolute path no longer reaches the text (an adopter is still shown the plugin copy's standards base as an absolute path), and the review agent type's name and the glossary line still move the margin. Past the cap the last rules are left unprinted until a later load of the skill.
 
 **Pool rules still unprinted that a guard sits next to:** a plain-prose choice owes the priced form (`guard-jev-advisory.js` tells the founder, never the session); a value called house is unsourced until traced (`rule:house-decision` lacks the tracing half).
 
