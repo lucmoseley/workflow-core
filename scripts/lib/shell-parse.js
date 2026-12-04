@@ -1471,22 +1471,34 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	let inAnsiCScript = false;
+	let decode = asIs;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			inAnsiCScript = lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans);
+			decode = isShellScriptOpen(lx, spans) ? scriptLineDecoder(lx) : asIs;
 		}
-		const part = framedPart(lx, line);
-		const read = inAnsiCScript ? decodeAnsiC(part) : part;
-		if (!isCommandAbsorbed(read, spans)) return "keep";
+		if (!isCommandAbsorbed(decode(framedPart(lx, line)), spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
+
+/** @param {string} text */
+const asIs = (text) => text;
+
+/** @param {InstanceType<typeof Lexer>} lx @returns {(text: string) => string} */
+function scriptLineDecoder(lx) {
+	if (lx.isInAnsiCQuote()) return decodeAnsiC;
+	if (lx.isInDoubleQuote()) return unescapeDoubleQuoted;
+	return asIs;
+}
+
+/** @param {string} text */
+const unescapeDoubleQuoted = (text) =>
+	text.replace(/\\([\s\S])/g, (_, next) => unescapedInDouble(next));
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 const framedPart = (lx, line) => {
@@ -1495,12 +1507,14 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/** @param {string} segment */
-function guardedWords(segment) {
+/** @param {string} segment @param {string[]} spans */
+function guardedWords(segment, spans) {
 	const { words, wi, ran } = commandWords(segment, { bare: true });
 	const run = words.slice(wi);
 	const [head] = run;
-	return ran && head !== undefined && GUARDED_HEADS.includes(basename(head))
+	return ran &&
+		head !== undefined &&
+		GUARDED_HEADS.includes(basename(literal(head, spans).text))
 		? run
 		: null;
 }
@@ -1509,14 +1523,14 @@ function guardedWords(segment) {
 const isCommandAbsorbed = (line, spans) =>
 	withScratchSpans(spans, () =>
 		flatSegments(maskText(new Lexer(spans), line)).some(
-			(seg) => guardedWords(seg) !== null,
+			(seg) => guardedWords(seg, spans) !== null,
 		),
 	);
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
 const guardedOf = (segments, spans) =>
 	segments.flatMap(({ segment }) => {
-		const run = guardedWords(segment);
+		const run = guardedWords(segment, spans);
 		return run ? asWritten(run.join(" "), spans) : [];
 	});
 
