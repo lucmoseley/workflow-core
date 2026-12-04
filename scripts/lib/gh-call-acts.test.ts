@@ -1,10 +1,10 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { COMMENT_SPELLING, readIssueCall } from "./gh-call-acts.js";
+import { readComment } from "./gh-call-acts.js";
 import { parseCommand } from "./shell-parse.js";
 
-describe("readIssueCall", () => {
+describe("readComment", () => {
 	it.each([
 		["--body-file=~/b.md", "the cwd"],
 		["-F~/b.md", "the cwd"],
@@ -23,10 +23,9 @@ describe("readIssueCall", () => {
 				args: ["issue", "comment", "1", ...word.split(" ")],
 				repo: null,
 			};
-			const call = readIssueCall(gh, {
+			const call = readComment(gh, {
 				spans: parsed.spans,
 				subject,
-				...COMMENT_SPELLING,
 				cwd: "/w",
 				home: "/h",
 				readFile: (file: string) => files[file],

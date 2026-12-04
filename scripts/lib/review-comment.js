@@ -1,4 +1,4 @@
-const { COMMENT_SPELLING, readIssueCall } = require("./gh-call-acts.js");
+const { readComment } = require("./gh-call-acts.js");
 const { deny, walkVerdict } = require("./guard-verdict.js");
 const { ghRuns, parseCommand } = require("./shell-parse.js");
 
@@ -34,15 +34,14 @@ function decide(command, ctx) {
  * @param {ReviewCommentContext} ctx
  */
 function judgeComment({ gh, segment, cwd }, { command, spans }, ctx) {
-	const call = readIssueCall(gh, {
+	const call = readComment(gh, {
 		spans,
 		subject: command,
-		...COMMENT_SPELLING,
 		cwd,
 		home: ctx.home,
 		readFile: ctx.readFile,
 	});
-	if (call?.sub !== "comment" || call.noPost || !call.body.given) return;
+	if (!call || call.noPost || !call.body.given) return;
 	if (call.body.fault || call.body.hidden) {
 		ctx.log(
 			`${call.body.fault || "body hidden"} — review comment's TICKETED lines unchecked`,

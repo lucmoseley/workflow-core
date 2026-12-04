@@ -1,5 +1,5 @@
 const { isBackgroundJob } = require("./job-paths.js");
-const { COMMENT_SPELLING, readIssueCall } = require("./gh-call-acts.js");
+const { readComment } = require("./gh-call-acts.js");
 const { refuseOnce } = require("./refuse-once.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
@@ -47,15 +47,14 @@ function readRounds(subject, ctx) {
 		parsed,
 		(cmd) => {
 			for (const { gh, cwd } of ghRuns(cmd)) {
-				const call = readIssueCall(gh, {
+				const call = readComment(gh, {
 					spans: parsed.spans,
 					subject,
-					...COMMENT_SPELLING,
 					cwd,
 					home: ctx.home,
 					readFile: ctx.readFile,
 				});
-				if (call?.sub !== "comment") continue;
+				if (!call) continue;
 				if (call.body.fault || call.body.hidden)
 					ctx.log(`${call.body.fault || "body hidden"} — round unseen`);
 				const [issue] = call.issues;

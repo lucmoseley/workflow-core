@@ -73,12 +73,15 @@ const COMMENT_SPELLING = {
 	what: "gh issue comment",
 };
 
+/** @typedef {Omit<import("./gh-body.js").BodyEnv, "subcmd" | "what">} CallSite */
+
 /**
  * @param {import("./shell-words.js").GhCall} gh
- * @param {import("./gh-body.js").BodyEnv} env
+ * @param {CallSite} at
  * @returns {IssueCall | null}
  */
-function readIssueCall(gh, env) {
+function readIssueCall(gh, at) {
+	const env = { ...at, ...COMMENT_SPELLING };
 	const [group, sub, ...args] = gh.args;
 	if (group !== "issue" || !isIssueSub(sub)) return null;
 	/** @type {IssueCall} */
@@ -104,6 +107,15 @@ function readIssueCall(gh, env) {
 	});
 	return call;
 }
+
+/**
+ * @param {import("./shell-words.js").GhCall} gh
+ * @param {CallSite} at
+ */
+const readComment = (gh, at) =>
+	gh.args[0] === "issue" && gh.args[1] === "comment"
+		? readIssueCall(gh, at)
+		: null;
 
 /**
  * #6663
@@ -192,7 +204,6 @@ function commandActs({ gh, cwd }, { subject, spans, output, ctx }) {
 	const call = readIssueCall(gh, {
 		spans,
 		subject,
-		...COMMENT_SPELLING,
 		cwd,
 		home: ctx.home,
 		readFile: ctx.readFile,
@@ -214,4 +225,4 @@ function recordedActs(call, at) {
 		.map(({ act }) => act);
 }
 
-module.exports = { COMMENT_SPELLING, readIssueCall, recordedActs };
+module.exports = { readComment, recordedActs };
