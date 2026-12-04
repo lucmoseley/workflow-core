@@ -2473,6 +2473,18 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last(command)).toEqual(["/start"]);
 	});
 
+	it.each([
+		["alias coproc=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+		["alias coproc=\n", "coproc { cd /a; }; gh x", "{ cd /a; }; gh x"],
+		["BASH_ALIASES[coproc]=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+	])(
+		"reads a coprocess's cd as run in the shell once coproc may be redefined: %s%s (#6634)",
+		(redefine, command, unwrapped) => {
+			expect(last(redefine + command)).toEqual(last(redefine + unwrapped));
+			expect(last(redefine + command)).not.toEqual(last(command));
+		},
+	);
+
 	it("is moved by a cd after a coprocess's command (#6535)", () => {
 		expect(last("coproc true; cd /usr; gh x")).toEqual(["/usr"]);
 		expect(last("{ coproc true; cd /usr; }; gh x")).toEqual(["/usr"]);
