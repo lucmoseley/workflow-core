@@ -15,9 +15,11 @@ export let worktree: string;
 export let elsewhere: string;
 export let logs: string[];
 
+const SHARED = "shared";
+
 const template = defineTemplate((root) => {
 	trioTemplate()(root);
-	const repo = path.join(root, "shared");
+	const repo = path.join(root, SHARED);
 	for (const branch of ["feature-x", "spike/x"])
 		execFileSync("git", ["branch", branch], { cwd: repo });
 	execFileSync("git", ["tag", "v1.2.3"], { cwd: repo });
@@ -26,7 +28,7 @@ const template = defineTemplate((root) => {
 export const branchPublishFixture = () => {
 	beforeEach(() => {
 		dir = mkScratchDir("branch-publish-");
-		shared = path.join(dir, "shared");
+		shared = path.join(dir, SHARED);
 		worktree = path.join(dir, "wt");
 		elsewhere = path.join(dir, "elsewhere");
 		template.instantiate(dir);
