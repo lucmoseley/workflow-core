@@ -7769,6 +7769,37 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 			walkedRuns('x="$(echo a\ngit log\n)"; git push; echo "\ngit s"'),
 		).toEqual(["echo a", "git log", "git push", 'echo "', "git s"]);
 	});
+
+	it.each(['cd "rel\nb"', "cd 'rel\nb'", 'cd rel"\nb"', 'cd /a/"rel\nb"'])(
+		"loses the cwd at a cd into a quote it keeps open, never a quote-marked path: %s (#6587)",
+		(cd) => {
+			const at = walkMap(
+				`${cd} && git push; echo "\ngit s"`,
+				(c) => `${c.words.join(" ")}@${c.cwd}`,
+			);
+			expect(at).toContain("git push@");
+		},
+	);
+
+	it("resolves no write target inside a quote it keeps open (#6587)", () => {
+		const paths = walkMap('echo hi > "out\nb"; git push; echo "\ngit s"', (c) =>
+			c.writeTargets().map((t) => t.path),
+		).flat();
+		expect(paths).toEqual([""]);
+	});
+
+	it("still resolves a write target whose escaped quote is part of the path (#6587)", () => {
+		const paths = walkMap('echo hi > a\\"b; git push', (c) =>
+			c.writeTargets().map((t) => t.path),
+		).flat();
+		expect(paths).toEqual(['/start/a"b']);
+	});
+
+	it("still walks a cd whose escaped quote is part of the path (#6587)", () => {
+		expect(walkMap('cd a\\"b && git push', (c) => c.cwd).at(-1)).toBe(
+			'/start/a"b',
+		);
+	});
 });
 
 describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586)", () => {
