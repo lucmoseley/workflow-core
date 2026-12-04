@@ -291,12 +291,15 @@ describe("tildeLiteral (#6574)", () => {
 		expect(read(command)).toEqual({ text, tilde: false });
 	});
 
-	it.each(["cat ~/$x", "cat ~/{a,b}", "cat a=~/b.md"])(
-		"returns null for %s, which expands past a leading tilde",
-		(command) => {
-			expect(read(command)).toBeNull();
-		},
-	);
+	it.each([
+		"cat ~/$x",
+		"cat ~/{a,b}",
+		"cat a=~/b.md",
+		"cat a[x[0]]=~/b.md",
+		"cat a[$\u007Bx:-{]}]=~/b.md",
+	])("returns null for %s, which expands past a leading tilde", (command) => {
+		expect(read(command)).toBeNull();
+	});
 
 	it.each([
 		["--body-file=~/b.md", "flags the leading tilde prefix of cat ~/b.md"],

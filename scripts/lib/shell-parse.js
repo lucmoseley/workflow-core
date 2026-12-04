@@ -18,7 +18,7 @@ const {
 	commandName,
 	stepGitOptions,
 	isGlobPattern,
-	ASSIGNMENT_RE,
+	isAssignment,
 	WRAPPERS,
 	afterSlash,
 	scanWrapperFlag,
@@ -543,11 +543,7 @@ function commandWords(
 			ran: false,
 		};
 	let wi = assignStart;
-	for (
-		let w = words[wi];
-		w !== undefined && ASSIGNMENT_RE.test(w);
-		w = words[wi]
-	)
+	for (let w = words[wi]; w !== undefined && isAssignment(w); w = words[wi])
 		wi++;
 	const assignEnd = wi;
 	if (!bare) wi = skipExec(words, wi);
@@ -991,6 +987,27 @@ function pastJoin(text, at) {
 		: null;
 }
 
+const CONTINUATION = /\\+\n/y;
+
+/**
+ * #6590
+ * @param {string} text @param {number} at @param {string} typed @param {number} i
+ */
+function pastContinuations(text, at, typed, i) {
+	let to = at;
+	while (true) {
+		CONTINUATION.lastIndex = to;
+		const joined = CONTINUATION.exec(text)?.[0];
+		if (joined === undefined) return to;
+		const dropped =
+			joined === "\\\n"
+				? !typed.startsWith(joined, i)
+				: typed.charAt(i) !== "\\";
+		if (!dropped) return to;
+		to += joined.length;
+	}
+}
+
 /**
  * @param {string} typed
  * @param {string} text
@@ -1003,7 +1020,7 @@ function matchAt(typed, text, from, inDouble) {
 	const textAt = [];
 	let at = from;
 	for (let i = 0; i < typed.length; i++) {
-		while (text.startsWith("\\\n", at) && !typed.startsWith("\\\n", i)) at += 2;
+		at = pastContinuations(text, at, typed, i);
 		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
 			at = text.indexOf("\n", at);
 		if (
@@ -1190,8 +1207,9 @@ function parseCommandLines(subject, lx) {
 		if (rest === null) return;
 		const line = held + rest;
 		held = "";
-		if (isLineContinued(lx, line)) {
-			held = line.slice(0, -1);
+		const joining = lexJoiningWidth(lx, line);
+		if (joining > 0) {
+			held = line.slice(0, -joining);
 			return;
 		}
 		lx.lex("\n");
@@ -1326,13 +1344,13 @@ function stepNesting(nests, c, afterSigil) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
-function isLineContinued(lx, line) {
-	const saved = hasOddTrailingBackslashes(line) ? lx.save() : null;
+function lexJoiningWidth(lx, line) {
+	const saved = line.endsWith("\\") ? lx.save() : null;
 	if (!lx.arith) lx.out = "";
 	lx.lex(line);
-	if (!lx.escaped || lx.isInAnsiCQuote()) return false;
-	if (saved) lx.load(saved);
-	return true;
+	const width = lx.continuationWidth();
+	if (width > 0 && saved) lx.load(saved);
+	return width;
 }
 
 /** @param {string} line */
@@ -1412,7 +1430,7 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @typedef {CommandLine & { body: { expands: boolean } | null, backticks: { quoted: boolean } | null }} PendingLine
+ * @typedef {CommandLine & { body: { expands: boolean } | null, backticks: { quoted: boolean } | null, opener: string }} PendingLine
  */
 
 /** @type {HeredocBody} */
@@ -1448,7 +1466,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		pending = [];
 		lx.reset();
 		if (handedBack === null) return;
-		pending.push({ ...handedBack, body: null, backticks: null });
+		pending.push({ ...handedBack, body: null, backticks: null, opener: "" });
 		lx.lex(handedBack.line);
 	};
 	const verdictOf = absorbVerdicts(lx, spans, () => outerScopes);
@@ -1461,7 +1479,13 @@ function joinLogicalLines(commandLines, lx, spans) {
 	lx.reset();
 	for (const { line, slots } of commandLines) {
 		const { verdict, body } = lineVerdict(line);
-		pending.push({ line, slots, body, backticks: lx.backtickFrame() });
+		pending.push({
+			line,
+			slots,
+			body,
+			backticks: lx.backtickFrame(),
+			opener: lx.outerOpeners(),
+		});
 		if (verdict === "split") {
 			keepPerLine();
 			continue;
@@ -1634,6 +1658,13 @@ function buildSubstitutionLine(line, quoted) {
 	return `$(${backtickCommand(command, quoted)}${rest}`;
 }
 
+/**
+ * #6590
+ * @param {string} line @param {PendingLine["backticks"]} backticks @param {string} opener
+ */
+const aloneReading = (line, backticks, opener) =>
+	opener + (backticks ? buildSubstitutionLine(line, backticks.quoted) : line);
+
 /** @param {string} cut @param {string} run */
 const isCutOf = (cut, run) =>
 	run.startsWith(cut) ||
@@ -1643,15 +1674,13 @@ const isCutOf = (cut, run) =>
 const isEveryGuardedWalked = (joined, lines, spans) =>
 	withScratchSpans(spans, () => {
 		const unmatched = guardedRuns(joined, spans);
-		return lines.every(({ line, body, backticks }) => {
+		return lines.every(({ line, body, backticks, opener }) => {
 			if (body)
 				return (body.expands ? bodyRuns(line, spans) : []).every((run) =>
 					takeRun(unmatched, (w) => w === run),
 				);
 			const lx = new Lexer(spans);
-			const alone = backticks
-				? buildSubstitutionLine(line, backticks.quoted)
-				: line;
+			const alone = aloneReading(line, backticks, opener);
 			const runs = guardedRuns(maskText(lx, alone), spans);
 			const cut = lx.open() ? runs.pop() : undefined;
 			return (
@@ -7065,11 +7094,11 @@ const resetsEnv = (w, flags) =>
 function stripOne(st, first, spans) {
 	const { text } = literal(first, spans);
 	if (st.inEnv && text.includes("=")) {
-		st.wrapperWords.push(ASSIGNMENT_RE.test(first) ? first : text);
+		st.wrapperWords.push(isAssignment(first) ? first : text);
 		drop(st, 1);
 		return "next";
 	}
-	const w = ASSIGNMENT_RE.test(text) ? text : afterSlash(text);
+	const w = isAssignment(text) ? text : afterSlash(text);
 	if (w === "bg-run.sh") {
 		if (st.ws[1] !== "run" || st.ws.length < 3) return "done";
 		st.inEnv = false;

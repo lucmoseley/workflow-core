@@ -81,6 +81,16 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"echo \\'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		'echo "it\'s"; WFC_ALLOW_BRANCH=1 git commit -m x -- a',
 		'echo "a \\"it\'s"; WFC_ALLOW_BRANCH=1 git commit -m x -- a',
+		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[$\u007Bx:-]}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[$\u007Bx:-{}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[$\u007Bx:+{]}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[$\u007Bx#{}]=1 export WFC_ALLOW_BRANCH=1",
+		"sudo a[$\u007Bx/{/}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
+		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 	])("%s", (command) => {
 		const reason = denial(command);
 		expect(reason).not.toBeNull();
@@ -95,6 +105,11 @@ describe("what it does not judge", () => {
 		"grep -rn 'WFC_ALLOW_BRANCH=1' .husky",
 		'echo "WFC_ALLOW_GATE_INPUT_DELETE=1 git commit"',
 		"git log -S WFC_ALLOW_GATE_INPUT_DELETE",
+		"a[i]]=x WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"f\\ oo=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a\\[0]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"_\\x+=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"x=a\\\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"gh issue comment 1 --body 'Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a'",
 		"echo 'x <<EOF\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF' > a.txt",
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
