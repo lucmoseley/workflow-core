@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const path = require("node:path");
 const { execGit, gitCommonDirOrThrow } = require("./lib/git.js");
 const {
 	HUSKY_LOOKUP,
@@ -9,7 +8,6 @@ const {
 	shimPaths,
 } = require("./lib/husky-shim.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
-const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 const commonDir = gitCommonDirOrThrow(process.cwd());
@@ -34,15 +32,11 @@ if (read.state === "absent")
 	);
 
 execGit(["config", "core.hooksPath", hooks]);
-const driver = path.join(
-	path.dirname(commonDir),
-	"scripts",
-	"merge-registry-anchors.js",
-);
+// #6743
 execGit([
 	"config",
 	"merge.registry-anchors.driver",
-	`node ${shellQuote(driver)} %O %A %B`,
+	"node scripts/merge-registry-anchors.js %O %A %B",
 ]);
 execGit([
 	"config",
