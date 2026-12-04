@@ -6,7 +6,7 @@ import { REFUSED_AUTH } from "./lib/auth-status-fake.ts";
 import {
 	childDirFixture,
 	dir,
-	launched,
+	hasLaunched,
 	run,
 	seat,
 } from "./lib/claude-child-testkit.ts";
@@ -92,7 +92,7 @@ describe("judge", () => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("--timeout-ms is a whole number");
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {

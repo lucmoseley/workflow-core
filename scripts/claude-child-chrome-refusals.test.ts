@@ -9,11 +9,11 @@ import {
 	chrome,
 	dir,
 	eventsLog,
-	launched,
+	hasLaunched,
 	OVERFLOW_REFUSAL,
 	oneLine,
 	prompt,
-	records,
+	readRecords,
 	run,
 	seat,
 	store,
@@ -31,14 +31,14 @@ describe("chrome", () => {
 		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
 		expect(r.stderr).toContain("keeps --chrome off on an API key");
 		expect(r.stderr).not.toContain("the seat is not logged in");
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("says the seat is not logged in off an overflow job", () => {
 		const r = chrome({ WFC_FAKE_AUTH_NO_LOGIN: "1" });
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("the seat is not logged in");
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("says so where the child cannot start", () => {
@@ -54,7 +54,7 @@ describe("chrome", () => {
 		expect(row.subtype).toBe("launcher_failed");
 		expect(row.notes[0]).toMatch(/^claude-child: the child did not finish/);
 		expect(r.stderr).toContain(row.notes[0]);
-		expect(records()).toEqual([]);
+		expect(readRecords()).toEqual([]);
 	});
 
 	it("prints one line and starts no child where the record cannot be written", () => {
@@ -85,7 +85,7 @@ describe("chrome", () => {
 		]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("refuses a missing prompt file, launching nothing", () => {
@@ -100,7 +100,7 @@ describe("chrome", () => {
 		]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("could not read the prompt file");
-		expect(launched()).toBe(false);
-		expect(records()).toEqual([]);
+		expect(hasLaunched()).toBe(false);
+		expect(readRecords()).toEqual([]);
 	});
 });

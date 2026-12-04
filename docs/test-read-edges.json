@@ -11195,6 +11195,24 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/claude-child-auth.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/claude-child-chrome-close-forms.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/claude-child-chrome-close-kill.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -11288,6 +11306,8 @@
 		"scripts/claude-child.js": [
 			"scripts/check-self-throttling.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",
@@ -12370,6 +12390,8 @@
 		"scripts/fixtures/headless-run.json": [
 			"scripts/admission.test.ts",
 			"scripts/check-issue-labels.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",
@@ -33722,6 +33744,8 @@
 			"scripts/check-orphaned-edits.test.ts",
 			"scripts/check-stranded-file-claims.test.ts",
 			"scripts/claim-issue.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",
@@ -40008,6 +40032,8 @@
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-issue-labels.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",
@@ -40107,6 +40133,8 @@
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-issue-labels.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",
@@ -68014,6 +68042,8 @@
 			"scripts/check-test-spawn.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/claim-issue.test.ts",
+			"scripts/claude-child-auth.test.ts",
+			"scripts/claude-child-chrome-close-forms.test.ts",
 			"scripts/claude-child-chrome-close-kill.test.ts",
 			"scripts/claude-child-chrome-close-turn.test.ts",
 			"scripts/claude-child-chrome-close.test.ts",

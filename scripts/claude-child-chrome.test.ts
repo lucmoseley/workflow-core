@@ -11,18 +11,17 @@ import {
 	childDirFixture,
 	chrome,
 	dir,
-	Open8,
+	isStdinClosed,
+	OPEN_8,
 	oneLine,
 	prompt,
+	readRecords,
 	readSeen,
-	records,
+	readSentTexts,
+	readSignals,
 	run,
 	SCRIPT,
-	SessionRe,
 	seat,
-	sentTexts,
-	signals,
-	stdinClosed,
 	writeStub,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
@@ -34,6 +33,9 @@ import {
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 childDirFixture();
+
+const SESSION_RE =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe("chrome", () => {
 	it("gives the child the Chrome tools only, file_upload barred, 10 turns a page plus 5, its own session id, the prompt as one stream message", () => {
@@ -69,9 +71,9 @@ describe("chrome", () => {
 			chromeStandingLines(false),
 		]);
 		expect(argv.at(-2)).toBe("--session-id");
-		expect(sessionId).toMatch(SessionRe);
+		expect(sessionId).toMatch(SESSION_RE);
 		expect(oneLine(r).sessionId).toBe(sessionId);
-		expect(sentTexts()).toEqual(["Read example.com and report.\n"]);
+		expect(readSentTexts()).toEqual(["Read example.com and report.\n"]);
 		expect(env.CLAUDE_CONFIG_DIR).toBe(seat);
 	});
 
@@ -85,7 +87,7 @@ describe("chrome", () => {
 		writeTurns([
 			[
 				{ type: "system", subtype: "init" },
-				Open8,
+				OPEN_8,
 				CLOSED_ROW,
 				buildResultRow({ result: "read it" }),
 			],
@@ -100,14 +102,14 @@ describe("chrome", () => {
 			heldTab: null,
 			notes: [],
 		});
-		expect(sentTexts()).toHaveLength(1);
-		expect(stdinClosed()).toBe(true);
-		expect(signals()).toEqual([]);
-		expect(records()).toEqual([]);
+		expect(readSentTexts()).toHaveLength(1);
+		expect(isStdinClosed()).toBe(true);
+		expect(readSignals()).toEqual([]);
+		expect(readRecords()).toEqual([]);
 	});
 
 	it("on SIGTERM stops the child, keeps the record, starts an outliving closer and still prints its line", async () => {
-		writeTurns([[Open8]]);
+		writeTurns([[OPEN_8]]);
 		const trapLog = path.join(dir, "trap.log");
 		const wrap = path.join(dir, "wrap.sh");
 		fs.writeFileSync(wrap, `#!/bin/bash\necho "$*" >> ${trapLog}\n`, {
@@ -136,7 +138,7 @@ describe("chrome", () => {
 		});
 		await vi.waitFor(
 			() => {
-				if (sentTexts().length === 0) throw new Error("not yet sent");
+				if (readSentTexts().length === 0) throw new Error("not yet sent");
 			},
 			{ timeout: 5000, interval: 50 },
 		);
@@ -150,10 +152,10 @@ describe("chrome", () => {
 			result: null,
 		});
 		await vi.waitFor(() => {
-			if (signals().length === 0) throw new Error("no signal yet");
+			if (readSignals().length === 0) throw new Error("no signal yet");
 		});
-		expect(signals()).toEqual(["SIGTERM"]);
-		expect(records()).toEqual([`${row.sessionId}.json`]);
+		expect(readSignals()).toEqual(["SIGTERM"]);
+		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 		await vi.waitFor(() => {
 			if (!fs.existsSync(trapLog)) throw new Error("no closer yet");
 		});
@@ -180,6 +182,6 @@ describe("chrome", () => {
 		expect(row.notes).toEqual([
 			"claude-child: the child was killed by SIGKILL.",
 		]);
-		expect(records()).toEqual([`${row.sessionId}.json`]);
+		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 	});
 });

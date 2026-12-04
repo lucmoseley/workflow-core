@@ -17,7 +17,7 @@ export const SCRIPT = path.resolve(__dirname, "..", "claude-child.js");
 export let dir = "";
 export let seat = "";
 
-export const callsLog = () => path.join(dir, "calls.jsonl");
+const callsLog = () => path.join(dir, "calls.jsonl");
 
 export const writeStub = (exit = 0) =>
 	writeClaudeStub(path.join(dir, "claude"), [
@@ -92,26 +92,16 @@ export const CLOSED_ROW = buildToolResultRow(
 	"Closed tab 8. Group is now empty (auto-removed).",
 );
 
-export const findFile = (root: string, name: string): string => {
-	const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find(
-		(f) => path.basename(f) === name,
-	);
-	if (!hit) throw new Error(`no ${name} under ${root}`);
-	return path.join(root, hit);
-};
-
 export const readSeen = () => {
 	const [seen] = readHeadlessCalls(callsLog());
 	if (!seen) throw new Error("the child was never launched");
 	return seen;
 };
-export const launched = () => readHeadlessCalls(callsLog()).length > 0;
+export const hasLaunched = () => readHeadlessCalls(callsLog()).length > 0;
 
-export const SessionRe =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const eventsLog = () => path.join(dir, "events.jsonl");
 export const store = () => path.join(seat, "chrome-children");
-export const records = () =>
+export const readRecords = () =>
 	fs.existsSync(store())
 		? fs.readdirSync(store()).filter((n) => n.endsWith(".json"))
 		: [];
@@ -164,43 +154,31 @@ export const oneLine = (r: { stdout: string }) => {
 	expect(lines[1]).toBe("");
 	return JSON.parse(lines[0] ?? "");
 };
-export const sent = () =>
+export const readSent = () =>
 	readStreamEvents(eventsLog()).flatMap((e) => ("stdin" in e ? [e.stdin] : []));
-export const sentTexts = () =>
-	sent()
+export const readSentTexts = () =>
+	readSent()
 		.filter((m) => m.type === "user")
 		.map(
 			(m) =>
 				(m as { message: { content: { text: string }[] } }).message.content[0]
 					?.text,
 		);
-export const signals = () =>
+export const readSignals = () =>
 	readStreamEvents(eventsLog()).flatMap((e) =>
 		"signal" in e ? [e.signal] : [],
 	);
-export const stdinClosed = () =>
+export const isStdinClosed = () =>
 	readStreamEvents(eventsLog()).some((e) => "stdinClosed" in e);
 
-export const Open8 = buildToolResultRow(
+export const OPEN_8 = buildToolResultRow(
 	"Created new tab. Tab ID: 8",
 	buildTabContext([8, "https://example.com/", "Example"]),
 );
-export const Open89 = buildToolResultRow(
-	"Created new tab. Tab ID: 9",
-	buildTabContext(
-		[8, "https://example.com/", "Example"],
-		[9, "https://example.com/b", "B"],
-	),
-);
-export const buildAssistant = (id: string) => ({
-	type: "assistant",
-	message: { id, content: [{ type: "text", text: "closing" }] },
-});
-
 export const CLOSE_ID = "5e551011-0000-4000-8000-0000000000aa";
 export const recordAt = () => path.join(store(), `${CLOSE_ID}.json`);
 export const otherSeat = () => path.join(dir, ".claude2");
-export const Hour = 60 * 60 * 1000;
+export const HOUR_MS = 60 * 60 * 1000;
 
 export const writeRecordFile = (over: Record<string, unknown> = {}) => {
 	fs.mkdirSync(store(), { recursive: true });
@@ -219,17 +197,6 @@ export const writeRecordFile = (over: Record<string, unknown> = {}) => {
 		}),
 	);
 };
-export const resumeWith = (rows: Record<string, unknown>[]) =>
-	writeClaudeStub(path.join(dir, "claude"), [
-		buildHeadlessBranch(
-			writeHeadlessFake(path.join(dir, "claude-p"), {
-				log: callsLog(),
-				mode: "stream",
-				events: eventsLog(),
-				turns: [rows],
-			}),
-		),
-	]);
 export const close = (args: string[]) =>
 	run(["chrome-close", ...args], { TMPDIR: dir, WFC_NOW: NOW });
 export const ago = (ms: number) => new Date(Date.parse(NOW) - ms).toISOString();
@@ -237,7 +204,7 @@ export const line = (r: { stdout: string }) => {
 	expect(r.stdout.trimEnd().split("\n")).toHaveLength(1);
 	return JSON.parse(r.stdout);
 };
-export const closedLog = () => {
+export const readClosedLog = () => {
 	const f = path.join(store(), "closed.jsonl");
 	return fs.existsSync(f)
 		? fs
@@ -247,8 +214,8 @@ export const closedLog = () => {
 				.map((l) => JSON.parse(l))
 		: [];
 };
-export const storedRecord = () =>
-	JSON.parse(fs.readFileSync(recordAt(), "utf8"));
+export const resumeWith = (rows: Record<string, unknown>[]) =>
+	writeTurns([rows]);
 
 export const closeStoreFixture = () => {
 	beforeEach(() => {

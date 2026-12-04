@@ -9,16 +9,16 @@ import {
 	CLOSED_ROW,
 	childDirFixture,
 	close,
-	closedLog,
 	closeStoreFixture,
-	Hour,
-	launched,
+	HOUR_MS,
+	hasLaunched,
 	line,
 	NOW,
+	readClosedLog,
+	readStoredRecord,
 	recordAt,
 	resumeWith,
 	store,
-	storedRecord,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
@@ -38,7 +38,7 @@ describe("chrome-close", () => {
 			expect(line(r).swept).toEqual([
 				expect.objectContaining({ sessionId: CLOSE_ID, outcome: "closed" }),
 			]);
-			expect(closedLog()[0]).toMatchObject({ by: "sweep" });
+			expect(readClosedLog()[0]).toMatchObject({ by: "sweep" });
 			expect(
 				Date.parse(
 					fs.readFileSync(path.join(store(), "last-sweep"), "utf8").trim(),
@@ -80,7 +80,7 @@ describe("chrome-close", () => {
 			expect(line(r).skipped).toEqual([
 				{ sessionId: CLOSE_ID, why: expect.stringContaining(why) },
 			]);
-			expect(launched()).toBe(false);
+			expect(hasLaunched()).toBe(false);
 			expect(fs.existsSync(recordAt())).toBe(true);
 		});
 
@@ -90,7 +90,7 @@ describe("chrome-close", () => {
 				lastReason: "out of allowance",
 				lastAttemptAt: ago(since),
 			});
-			writeRecordFile(buildFailed(Hour));
+			writeRecordFile(buildFailed(HOUR_MS));
 			resumeWith([CLOSED_ROW, buildResultRow()]);
 			expect(line(close(["--sweep"])).skipped).toEqual([
 				{
@@ -98,8 +98,8 @@ describe("chrome-close", () => {
 					why: expect.stringContaining("failed within 6 h"),
 				},
 			]);
-			expect(launched()).toBe(false);
-			writeRecordFile(buildFailed(6 * Hour + 1));
+			expect(hasLaunched()).toBe(false);
+			writeRecordFile(buildFailed(6 * HOUR_MS + 1));
 			expect(line(close(["--sweep"])).swept).toEqual([
 				expect.objectContaining({ sessionId: CLOSE_ID, outcome: "closed" }),
 			]);
@@ -109,9 +109,9 @@ describe("chrome-close", () => {
 			writeRecordFile();
 			resumeWith([buildResultRow({ result: "out of allowance" })]);
 			const age = () => {
-				const r = storedRecord();
+				const r = readStoredRecord(CLOSE_ID);
 				for (const k of ["startedAt", "lastAttemptAt"])
-					r[k] = new Date(Date.parse(r[k]) - 6 * Hour - 1).toISOString();
+					r[k] = new Date(Date.parse(r[k]) - 6 * HOUR_MS - 1).toISOString();
 				fs.writeFileSync(recordAt(), JSON.stringify(r));
 			};
 			const outcomes = () =>
@@ -138,7 +138,7 @@ describe("chrome-close", () => {
 
 		it("sweeps a held record past its 2 h", () => {
 			writeRecordFile({
-				heldSince: ago(3 * Hour),
+				heldSince: ago(3 * HOUR_MS),
 			});
 			resumeWith([CLOSED_ROW, buildResultRow()]);
 			expect(line(close(["--sweep"])).swept).toHaveLength(1);
@@ -162,7 +162,7 @@ describe("chrome-close", () => {
 				expect(line(r).skipped).toEqual([
 					{ sessionId: CLOSE_ID, why: expect.stringContaining("closer") },
 				]);
-				expect(launched()).toBe(false);
+				expect(hasLaunched()).toBe(false);
 			} finally {
 				holder.kill("SIGKILL");
 			}

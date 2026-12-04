@@ -2,24 +2,28 @@
 import { describe, expect, it } from "vitest";
 import { CLOSE_PROMPT } from "./lib/chrome-child.js";
 import {
-	buildAssistant,
 	CLOSED_ROW,
 	childDirFixture,
 	chrome,
-	Open8,
+	isStdinClosed,
+	OPEN_8,
 	oneLine,
+	readRecords,
+	readSent,
+	readSentTexts,
+	readSignals,
 	readStoredRecord,
-	records,
 	seat,
-	sent,
-	sentTexts,
-	signals,
-	stdinClosed,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
+
+const buildAssistant = (id: string) => ({
+	type: "assistant",
+	message: { id, content: [{ type: "text", text: "closing" }] },
+});
 
 describe("chrome", () => {
 	it.each([
@@ -32,32 +36,34 @@ describe("chrome", () => {
 		"sends one close-only turn after %s with tabs open, then lets the emptied child exit",
 		(_, first) => {
 			writeTurns([
-				[Open8, first],
+				[OPEN_8, first],
 				[CLOSED_ROW, buildResultRow()],
 			]);
 			const r = chrome();
-			expect(sentTexts()).toEqual([
+			expect(readSentTexts()).toEqual([
 				"Read example.com and report.\n",
 				CLOSE_PROMPT,
 			]);
 			const row = oneLine(r);
 			expect(row.subtype).toBe(first.subtype);
 			expect(row.tabsLeftOpen).toEqual([]);
-			expect(stdinClosed()).toBe(true);
-			expect(records()).toEqual([]);
+			expect(isStdinClosed()).toBe(true);
+			expect(readRecords()).toEqual([]);
 		},
 	);
 
 	it("interrupts the close turn at a 6th assistant message, then stops the child by signal, the record kept", () => {
 		writeTurns([
-			[Open8, buildResultRow()],
+			[OPEN_8, buildResultRow()],
 			["m1", "m2", "m3", "m4", "m5", "m6"].map(buildAssistant),
 		]);
 		const r = chrome();
 		const row = oneLine(r);
-		expect(sent().filter((m) => m.type === "control_request")).toHaveLength(1);
-		expect(signals()).toEqual(["SIGTERM"]);
-		expect(stdinClosed()).toBe(false);
+		expect(readSent().filter((m) => m.type === "control_request")).toHaveLength(
+			1,
+		);
+		expect(readSignals()).toEqual(["SIGTERM"]);
+		expect(isStdinClosed()).toBe(false);
 		expect(row.tabsLeftOpen).toEqual([
 			{ tabId: 8, title: "Example", url: "https://example.com/" },
 		]);
@@ -65,7 +71,7 @@ describe("chrome", () => {
 			/^claude-child: the child left 1 tab\(s\) open in its Claude tab group: 8 \(https:\/\/example.com\/\)/,
 		);
 		expect(r.stderr).toContain(row.notes[0]);
-		expect(records()).toEqual([`${row.sessionId}.json`]);
+		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 		expect(readStoredRecord(row.sessionId)).toMatchObject({
 			sessionId: row.sessionId,
 			seat,
@@ -77,7 +83,7 @@ describe("chrome", () => {
 
 	it("lets a close turn's 5th assistant message finish its call", () => {
 		writeTurns([
-			[Open8, buildResultRow()],
+			[OPEN_8, buildResultRow()],
 			[
 				...["m1", "m2", "m3", "m4", "m5"].map(buildAssistant),
 				CLOSED_ROW,
@@ -85,28 +91,30 @@ describe("chrome", () => {
 			],
 		]);
 		const r = chrome();
-		expect(sent().filter((m) => m.type === "control_request")).toEqual([]);
+		expect(readSent().filter((m) => m.type === "control_request")).toEqual([]);
 		expect(oneLine(r).tabsLeftOpen).toEqual([]);
-		expect(records()).toEqual([]);
+		expect(readRecords()).toEqual([]);
 	});
 
 	it("counts a model turn's rows, one per content block, as one assistant message", () => {
 		const block = buildAssistant("m1");
 		writeTurns([
-			[Open8, buildResultRow()],
+			[OPEN_8, buildResultRow()],
 			[block, block, block, block, block, block, CLOSED_ROW, buildResultRow()],
 		]);
 		const row = oneLine(chrome());
-		expect(sent().filter((m) => m.type === "control_request")).toEqual([]);
+		expect(readSent().filter((m) => m.type === "control_request")).toEqual([]);
 		expect(row.tabsLeftOpen).toEqual([]);
-		expect(records()).toEqual([]);
+		expect(readRecords()).toEqual([]);
 	});
 
 	it("caps the close turn at its seconds too", () => {
-		writeTurns([[Open8, buildResultRow()], [buildAssistant("m1")]]);
+		writeTurns([[OPEN_8, buildResultRow()], [buildAssistant("m1")]]);
 		const r = chrome({ WFC_CHROME_CLOSE_CAP_MS: "300" });
-		expect(sent().filter((m) => m.type === "control_request")).toHaveLength(1);
+		expect(readSent().filter((m) => m.type === "control_request")).toHaveLength(
+			1,
+		);
 		expect(oneLine(r).tabsLeftOpen).toHaveLength(1);
-		expect(signals()).toEqual(["SIGTERM"]);
+		expect(readSignals()).toEqual(["SIGTERM"]);
 	});
 });

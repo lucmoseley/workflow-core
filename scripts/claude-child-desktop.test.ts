@@ -7,7 +7,7 @@ import {
 	buildRunEnv,
 	childDirFixture,
 	dir,
-	launched,
+	hasLaunched,
 	readSeen,
 	SCRIPT,
 	seat,
@@ -197,7 +197,7 @@ describe("desktop", () => {
 		const r = desktop([...flags, "--prompt-file", brief()]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it.each([
@@ -221,7 +221,7 @@ describe("desktop", () => {
 		const r = withProfile("Profile 3", users());
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	type DesktopEnd = Parameters<typeof desktopOutcome>[0];
@@ -397,6 +397,6 @@ describe("desktop", () => {
 		});
 		expect(r.status).toBe(1);
 		expect(row(r)).toMatchObject({ subtype: "launcher_failed", result: null });
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 });

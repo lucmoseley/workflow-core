@@ -11,29 +11,36 @@ import {
 	CLOSED_ROW,
 	childDirFixture,
 	close,
-	closedLog,
 	closeStoreFixture,
 	dir,
-	findFile,
-	Hour,
-	launched,
+	HOUR_MS,
+	hasLaunched,
+	isStdinClosed,
 	line,
 	NOW,
 	OVERFLOW_REFUSAL,
 	otherSeat,
+	readClosedLog,
 	readSeen,
+	readStoredRecord,
 	recordAt,
 	resumeWith,
 	run,
 	seat,
-	stdinClosed,
 	store,
-	storedRecord,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
+
+const findFile = (root: string, name: string): string => {
+	const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find(
+		(f) => path.basename(f) === name,
+	);
+	if (!hit) throw new Error(`no ${name} under ${root}`);
+	return path.join(root, hit);
+};
 
 describe("chrome-close", () => {
 	closeStoreFixture();
@@ -61,10 +68,10 @@ describe("chrome-close", () => {
 		expect(path.basename(cwd)).toMatch(/^wfc-chrome-close-/);
 		expect(fs.readdirSync(cwd)).toEqual([]);
 		expect(fs.existsSync(recordAt())).toBe(false);
-		expect(closedLog()).toEqual([
+		expect(readClosedLog()).toEqual([
 			expect.objectContaining({ sessionId: CLOSE_ID, by: "done" }),
 		]);
-		expect(stdinClosed()).toBe(true);
+		expect(isStdinClosed()).toBe(true);
 	});
 
 	it("keeps a held record's heldSince on its closed-log line, its hold ignored on --session", () => {
@@ -72,7 +79,7 @@ describe("chrome-close", () => {
 		writeRecordFile({ heldSince });
 		resumeWith([CLOSED_ROW, buildResultRow()]);
 		expect(close(["--session", CLOSE_ID]).status).toBe(0);
-		expect(closedLog()[0]).toMatchObject({ heldSince, by: "done" });
+		expect(readClosedLog()[0]).toMatchObject({ heldSince, by: "done" });
 	});
 
 	it("deletes a record whose group is gone", () => {
@@ -83,7 +90,7 @@ describe("chrome-close", () => {
 		]);
 		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("gone");
 		expect(fs.existsSync(recordAt())).toBe(false);
-		expect(closedLog()).toEqual([]);
+		expect(readClosedLog()).toEqual([]);
 	});
 
 	it("spends no attempt where the bridge is not connected, stopping the resume by signal", () => {
@@ -95,11 +102,11 @@ describe("chrome-close", () => {
 		const r = close(["--session", CLOSE_ID]);
 		expect(r.status).toBe(1);
 		expect(line(r).outcome).toBe("not-connected");
-		expect(storedRecord()).toMatchObject({
+		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 0,
 			lastReason: "not-connected",
 		});
-		expect(stdinClosed()).toBe(false);
+		expect(isStdinClosed()).toBe(false);
 	});
 
 	it("refuses a resume on an overflow job's seat with no login, naming the seat (#6831)", () => {
@@ -111,18 +118,18 @@ describe("chrome-close", () => {
 			...buildOverflowJobEnv("~/.claude2"),
 		});
 		expect(line(r).outcome).toBe("failed");
-		expect(storedRecord().lastReason).toMatch(OVERFLOW_REFUSAL);
-		expect(storedRecord().lastReason).not.toContain(
+		expect(readStoredRecord(CLOSE_ID).lastReason).toMatch(OVERFLOW_REFUSAL);
+		expect(readStoredRecord(CLOSE_ID).lastReason).not.toContain(
 			"the seat is not logged in",
 		);
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("counts an attempt for any other failure", () => {
 		writeRecordFile();
 		resumeWith([buildResultRow({ result: "out of allowance" })]);
 		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("failed");
-		expect(storedRecord()).toMatchObject({
+		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 1,
 			lastReason: "out of allowance",
 		});
@@ -156,11 +163,11 @@ describe("chrome-close", () => {
 
 	it("gives up without resuming a record past its 7 days", () => {
 		writeRecordFile({
-			startedAt: ago(8 * 24 * Hour),
+			startedAt: ago(8 * 24 * HOUR_MS),
 		});
 		resumeWith([CLOSED_ROW, buildResultRow()]);
 		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("given-up");
-		expect(launched()).toBe(false);
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("refuses a record whose launcher still runs", () => {
@@ -171,41 +178,6 @@ describe("chrome-close", () => {
 		const r = close(["--session", CLOSE_ID]);
 		expect(r.status).toBe(2);
 		expect(line(r).outcome).toBe("refused");
-		expect(launched()).toBe(false);
-	});
-
-	it("lists held records with their seat, hold start, title and URL", () => {
-		const heldSince = NOW;
-		writeRecordFile({
-			heldSince,
-			heldTab: { tabId: 8, title: "Example", url: "https://example.com/" },
-		});
-		const r = close(["--held"]);
-		expect(r.status).toBe(0);
-		expect(line(r).held).toEqual([
-			expect.objectContaining({
-				sessionId: CLOSE_ID,
-				seat: otherSeat(),
-				heldSince,
-				title: "Example",
-				url: "https://example.com/",
-			}),
-		]);
-	});
-
-	it.each([
-		["no form", [], "one of --session, --sweep or --held"],
-		["two forms", ["--sweep", "--held"], "one of --session"],
-		["--trap alone", ["--sweep", "--trap"], "--trap goes with --session"],
-		["a session that is no id", ["--session", "../x"], "not a session id"],
-		[
-			"a --config-dir",
-			["--held", "--config-dir", "SEAT"],
-			"takes no --config-dir",
-		],
-	])("refuses %s", (_, args, says) => {
-		const r = close(args.map((a) => (a === "SEAT" ? seat : a)));
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(says);
+		expect(hasLaunched()).toBe(false);
 	});
 });

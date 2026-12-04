@@ -2,18 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildAuthStatusBranch } from "./lib/auth-status-fake.ts";
 import {
-	ADMITTED_AUTH,
-	buildAuthStatusBranch,
-	REFUSED_AUTH,
-	writeSeatHelper,
-} from "./lib/auth-status-fake.ts";
-import {
-	buildOverflowJobEnv,
 	childDirFixture,
 	dir,
-	launched,
-	OVERFLOW_REFUSAL,
+	hasLaunched,
 	readSeen,
 	run,
 	seat,
@@ -95,37 +88,6 @@ describe("refuses, launching nothing", () => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
-		expect(launched()).toBe(false);
-	});
-});
-
-describe("the launch's auth (#2236)", () => {
-	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {
-		const r = run(["usage", "--config-dir", seat], env);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`${name} is set`);
-		expect(r.stderr).toContain("#2236");
-		expect(launched()).toBe(false);
-	});
-
-	it("refuses an apiKeyHelper in the seat's settings", () => {
-		writeSeatHelper(seat);
-		const r = run(["usage", "--config-dir", seat]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("apiKeyHelper");
-		expect(launched()).toBe(false);
-	});
-
-	it("refuses /usage on an overflow job's seat with no login, naming the seat (#6831)", () => {
-		const r = run(["usage", "--config-dir", seat], buildOverflowJobEnv());
-		expect(r.status).toBe(2);
-		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
-		expect(r.stderr).toContain("plan bars");
-		expect(launched()).toBe(false);
-	});
-
-	it.each(ADMITTED_AUTH)("launches on %s", (_name, env) => {
-		expect(run(["usage", "--config-dir", seat], env).status).toBe(0);
-		expect(launched()).toBe(true);
+		expect(hasLaunched()).toBe(false);
 	});
 });
