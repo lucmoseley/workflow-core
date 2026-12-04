@@ -8,12 +8,13 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./git-fixture.ts";
-import { isAncestor, isTwinnedOn } from "./lander-git.js";
+import { isAbsorbedOn, isAncestor, isTwinnedOn } from "./lander-git.js";
+import { queueGit } from "./queue-lander-adapters.js";
 
 const run = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" }).trim();
-const commit = (at: string, file: string) => {
-	writeFileSync(path.join(at, file), `${file}\n`);
+const commit = (at: string, file: string, text = `${file}\n`) => {
+	writeFileSync(path.join(at, file), text);
 	run(at, "add", file);
 	run(at, "commit", "-qm", `write ${file}`);
 };
@@ -66,4 +67,64 @@ it("reads a drop holding only a merge commit as not twinned, since git cherry ma
 
 	expect(isAncestor(root, "merged", "main")).toBe(false);
 	expect(isTwinnedOn(root, "merged", "main")).toBe(false);
+});
+
+const derived = new Set(["derived.json"]);
+const reland = () => {
+	git("checkout", "-q", "dropped", "--", "a.txt", "b.txt");
+	git("commit", "-qm", "Re-land the dropped work under one new subject");
+};
+
+it("reads a drop as absorbed once its change reaches main squashed into another commit, which git cherry misses (#6669)", () => {
+	reland();
+
+	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(true);
+	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(true);
+});
+
+it("reads a drop as absorbed when merging it onto main moves only a derived file (#6669)", () => {
+	git("checkout", "-q", "dropped");
+	commit(root, "derived.json");
+	git("checkout", "-q", "main");
+	reland();
+
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(true);
+	expect(isAbsorbedOn(root, "dropped", "main", new Set())).toBe(false);
+});
+
+it("reads a drop as not absorbed while part of its change is missing from main", () => {
+	git("checkout", "-q", "dropped", "--", "a.txt");
+	git("commit", "-qm", "Land half the dropped work");
+
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(false);
+});
+
+it("reads a drop as not absorbed when merging it onto main conflicts", () => {
+	commit(root, "a.txt", "main's own a\n");
+
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+});
+
+it("reads a drop as absorbed when its merge onto main conflicts only in a derived file (#6669)", () => {
+	git("checkout", "-q", "dropped");
+	commit(root, "derived.json", "dropped's rows\n");
+	git("checkout", "-q", "main");
+	reland();
+	commit(root, "derived.json", "main's rows\n");
+
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(true);
+	expect(isAbsorbedOn(root, "dropped", "main", new Set())).toBe(false);
+});
+
+it("reads a drop as not absorbed when it deletes a file main went on to edit, though the merged tree keeps main's copy", () => {
+	git("checkout", "-q", "dropped");
+	git("rm", "-q", "base.txt");
+	git("commit", "-qm", "Delete base");
+	git("checkout", "-q", "main");
+	reland();
+	commit(root, "base.txt", "main's edit\n");
+
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
 });
