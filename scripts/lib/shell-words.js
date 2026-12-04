@@ -130,46 +130,45 @@ const unescapeAmong = (text, escapable) =>
 		return c === "\n" ? "" : c;
 	});
 
-/**
- * Whether `c`, followed by `next`, is a backslash escaping it.
- * @param {string} c
- * @param {string} next
- * @param {boolean} double whether inside a `"…"` span
- */
-const isEscape = (c, next, double) =>
-	c === "\\" && next !== "" && (!double || DOUBLE_ESCAPES.includes(next));
-
 /** @typedef {[from: number, to: number]} CharPlace */
 /** @typedef {{ text: string, quoted: boolean }} GlobRun */
 /** @typedef {{ pattern: string, runs: GlobRun[] }} LiteralGlob */
 
 /**
  * @param {string} s
- * @param {number} i
  * @param {boolean} double
+ * @param {boolean} [withPlaces]
  */
-function parseChar(s, i, double) {
-	const c = s.charAt(i);
-	const next = s.charAt(i + 1);
-	if (!isEscape(c, next, double)) return { kept: c, width: 1, plain: true };
-	return { kept: next === "\n" ? "" : next, width: 2, plain: false };
-}
-
-/** @param {string} s @param {boolean} double */
-function parseEscapes(s, double) {
+function parseEscapes(s, double, withPlaces = false) {
 	let text = "";
 	let bare = "";
 	let at = -1;
 	/** @type {(CharPlace | null)[]} */
 	const places = [];
-	for (let i = 0; i < s.length; ) {
-		const { kept, width, plain } = parseChar(s, i, double);
-		if (plain && at < 0 && (kept === "$" || kept === "`")) at = text.length;
-		text += kept;
-		bare += plain && !double ? kept : "\0".repeat(kept.length);
-		if (kept) places.push([i, i + width]);
-		i += width;
+	let runStart = 0;
+	/** @param {number} end */
+	const flush = (end) => {
+		const chunk = s.slice(runStart, end);
+		const op = at < 0 ? chunk.search(/[$`]/) : -1;
+		if (op >= 0) at = text.length + op;
+		text += chunk;
+		bare += double ? "\0".repeat(chunk.length) : chunk;
+		if (withPlaces)
+			for (let k = runStart; k < end; k++) places.push([k, k + 1]);
+	};
+	for (let i = s.indexOf("\\"); i >= 0; i = s.indexOf("\\", i + 1)) {
+		const next = s.charAt(i + 1);
+		if (next === "" || (double && !DOUBLE_ESCAPES.includes(next))) continue;
+		flush(i);
+		if (next !== "\n") {
+			text += next;
+			bare += "\0";
+			if (withPlaces) places.push([i, i + 2]);
+		}
+		i += 1;
+		runStart = i + 1;
 	}
+	flush(s.length);
 	return { text, at, bare, places };
 }
 
@@ -241,8 +240,11 @@ function decodeDollarQuote(lit, recorded) {
 	};
 }
 
+const PLAIN_WORD = /^[\w./,:=@%+-]*$/;
+
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
+	if (PLAIN_WORD.test(word)) return { text: word, known: true, head: word };
 	const { text, known, head } = parseLiteral(word, spans);
 	return { text, known, head };
 }
@@ -263,7 +265,9 @@ function unexpandedText(word, spans) {
  * @returns {{ text: string, tilde: boolean } | null}
  */
 function tildeLiteral(word, spans, joined) {
-	const { text, known, tildeLead } = parseLiteral(word, spans, !joined);
+	const { text, known, tildeLead } = parseLiteral(word, spans, {
+		expandTilde: !joined,
+	});
 	return known || tildeLead ? { text, tilde: tildeLead } : null;
 }
 
@@ -282,12 +286,20 @@ const literalGlob = (word, spans) => {
  * @param {string[]} spans
  */
 function literalPlaces(word, spans) {
-	const { text, places } = parseLiteral(word, spans);
+	const { text, places } = parseLiteral(word, spans, { withPlaces: true });
 	return { text, places };
 }
 
-/** @param {string} word @param {string[]} spans @param {boolean} [expandTilde] */
-function parseLiteral(word, spans, expandTilde = true) {
+/**
+ * @param {string} word
+ * @param {string[]} spans
+ * @param {{ expandTilde?: boolean, withPlaces?: boolean }} [opts]
+ */
+function parseLiteral(
+	word,
+	spans,
+	{ expandTilde = true, withPlaces = false } = {},
+) {
 	/** @type {string | null} */
 	let head = null;
 	let seen = "";
@@ -303,7 +315,7 @@ function parseLiteral(word, spans, expandTilde = true) {
 	};
 	/** @param {string} s @param {boolean} double */
 	const appendDecoded = (s, double) => {
-		const r = parseEscapes(s, double);
+		const r = parseEscapes(s, double, withPlaces);
 		if (head === null && r.at >= 0) head = seen + r.text.slice(0, r.at);
 		const base = typed;
 		append(
@@ -312,6 +324,9 @@ function parseLiteral(word, spans, expandTilde = true) {
 			r.places.map((p) => p && [p[0] + base, p[1] + base]),
 		);
 	};
+	/** @param {string} span @param {(k: number) => CharPlace | null} at */
+	const spanPlaces = (span, at) =>
+		withPlaces ? [...span].map((_, k) => at(k)) : [];
 	/** @param {string} recorded @param {string} found */
 	const appendSpan = (recorded, found) => {
 		const span = recorded.slice(1);
@@ -323,13 +338,13 @@ function parseLiteral(word, spans, expandTilde = true) {
 			append(
 				span,
 				"\0".repeat(span.length),
-				[...span].map(() => null),
+				spanPlaces(span, () => null),
 			);
 		else if (recorded.charAt(0) === "'")
 			append(
 				span,
 				"\0".repeat(span.length),
-				[...span].map((_, k) => [typed + 1 + k, typed + 2 + k]),
+				spanPlaces(span, (k) => [typed + 1 + k, typed + 2 + k]),
 			);
 		else {
 			typed += 1;
