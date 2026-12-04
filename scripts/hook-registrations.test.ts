@@ -87,7 +87,7 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "PostToolUse",
 		id: "scripts/record-acts.js",
-		narrowing: "Bash(gh *)",
+		narrowing: "Bash(*gh *)",
 		matcher: "Bash",
 		covers: ["Bash"],
 	},

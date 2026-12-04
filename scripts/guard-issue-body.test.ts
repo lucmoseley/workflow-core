@@ -43,6 +43,14 @@ describe("each exit", () => {
 		expect(readFailOpenRecords(config, dir)).toEqual([]);
 	});
 
+	it("refuses the same write inside a one-line bash -c script, the hook's if reaching past the wrapper (#6637)", () => {
+		const out = emission('bash -c "gh issue edit 132 --body x"');
+		expect(out.permissionDecision).toBe("deny");
+		expect(out.permissionDecisionReason).toContain(
+			"This writes an issue body whole, erasing any parallel session's edit: gh issue edit 132 --body x\n",
+		);
+	});
+
 	it("still refuses, naming the fragment, where the rule store cannot give it", () => {
 		const out = emission('gh issue edit 132 --body "x"', {
 			env: { WFC_RULES_DIR: fs.mkdtempSync(path.join(dir, "store-")) },

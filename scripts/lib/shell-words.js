@@ -2,6 +2,7 @@ const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -55,8 +56,10 @@ const expansionOpenLength = (recorded) =>
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
 /** @param {string} word @param {string[]} spans */
-const heldSpan = (word, spans) =>
-	spans[Number(SPAN_WORD.exec(word)?.[1] ?? -1)];
+function heldSpan(word, spans) {
+	const held = SPAN_WORD.exec(word);
+	return held ? spans[Number(requiredGroup(held, 1, SPAN_WORD))] : undefined;
+}
 
 /** @param {string} word @param {string[]} spans */
 function parseArithmeticCommand(word, spans) {
@@ -101,6 +104,17 @@ const beforeFirst = (s, sep) => {
 };
 
 const DOUBLE_ESCAPES = '$`"\\\n';
+
+const BACKTICK_ESCAPES = "$`\\";
+
+const DOUBLE_BACKTICK_ESCAPES = `${BACKTICK_ESCAPES}"`;
+
+/** @param {string} text @param {string} escapable */
+const unescapeAmong = (text, escapable) =>
+	text.replace(/\\([\s\S])/g, (pair, c) => {
+		if (!escapable.includes(c)) return pair;
+		return c === "\n" ? "" : c;
+	});
 
 /**
  * Whether `c`, followed by `next`, is a backslash escaping it.
@@ -226,10 +240,11 @@ function literal(word, spans) {
 /**
  * @param {string} word
  * @param {string[]} spans
+ * @param {boolean} joined
  * @returns {{ text: string, tilde: boolean } | null}
  */
-function tildeLiteral(word, spans) {
-	const { text, known, tildeLead } = parseLiteral(word, spans);
+function tildeLiteral(word, spans, joined) {
+	const { text, known, tildeLead } = parseLiteral(word, spans, !joined);
 	return known || tildeLead ? { text, tilde: tildeLead } : null;
 }
 
@@ -252,8 +267,8 @@ function literalPlaces(word, spans) {
 	return { text, places };
 }
 
-/** @param {string} word @param {string[]} spans */
-function parseLiteral(word, spans) {
+/** @param {string} word @param {string[]} spans @param {boolean} [expandTilde] */
+function parseLiteral(word, spans, expandTilde = true) {
 	/** @type {string | null} */
 	let head = null;
 	let seen = "";
@@ -324,7 +339,7 @@ function parseLiteral(word, spans) {
 	appendDecoded(rest, false);
 	// tsc narrows a closure-written variable to its assigned type, blind to the closures' writes: https://github.com/microsoft/TypeScript/issues/9998
 	const exprHead = /** @type {string | null} */ (head);
-	const tilde = tildeAt(bare, empties);
+	const tilde = expandTilde ? tildeAt(bare, empties) : -1;
 	const brace = braceAt(bare);
 	const firstUnknown = [brace, tilde]
 		.filter((at) => at >= 0 && (exprHead === null || at < exprHead.length))
@@ -1271,12 +1286,13 @@ function skipFindOptions(texts) {
 }
 
 /** @typedef {"opt" | "flag" | "dangling" | "arg"} FlagKind */
+/** @typedef {{ name: string, value: string, joined: boolean }} FlagWord */
 
 // #4008
 /**
  * @param {string} spec
  * @param {string[]} words
- * @param {(kind: FlagKind, name: string, value: string) => boolean | undefined | void} fn
+ * @param {(kind: FlagKind, name: string, value: string, joined: boolean) => boolean | undefined | void} fn
  * @param {(flag: string) => string} [gitLong]
  */
 function scanFlags(spec, words, fn, gitLong) {
@@ -1285,8 +1301,8 @@ function scanFlags(spec, words, fn, gitLong) {
 		has: specHas(spec),
 		expandLong: gitLong ?? ((flag) => flag),
 		endsAtEndOfOptions: gitLong !== undefined,
-		emit: (kind, name, value) => {
-			if (fn(kind, name, value) === false) ctx.stopped = true;
+		emit: (kind, name, value, joined = false) => {
+			if (fn(kind, name, value, joined) === false) ctx.stopped = true;
 		},
 		ended: false,
 		stopped: false,
@@ -1307,7 +1323,7 @@ const specHas = (spec) => (flag) => ` ${spec} `.includes(` ${flag} `);
  * @property {(flag: string) => boolean} has
  * @property {(flag: string) => string} expandLong
  * @property {boolean} endsAtEndOfOptions
- * @property {(kind: FlagKind, name: string, value: string) => void} emit
+ * @property {(kind: FlagKind, name: string, value: string, joined?: boolean) => void} emit
  * @property {boolean} ended
  * @property {boolean} stopped
  */
@@ -1342,7 +1358,7 @@ function scanWord(tok, next, ctx) {
 function scanLong(tok, next, { has, expandLong, emit }) {
 	const eq = tok.indexOf("=");
 	const name = expandLong(eq >= 0 ? tok.slice(0, eq) : tok);
-	if (eq >= 0) emit("opt", name, tok.slice(eq + 1));
+	if (eq >= 0) emit("opt", name, tok.slice(eq + 1), true);
 	else if (!has(name)) emit("flag", name, "");
 	else if (next === undefined) emit("dangling", name, "");
 	else {
@@ -1377,9 +1393,9 @@ function scanShortRun(run, next, ctx) {
  */
 function scanValueLetter(name, val, next, { has, emit }) {
 	if (has(`${name}?`)) {
-		if (val) emit("opt", name, val);
+		if (val) emit("opt", name, val, true);
 		else emit("flag", name, "");
-	} else if (val) emit("opt", name, val.replace(/^=/, ""));
+	} else if (val) emit("opt", name, val.replace(/^=/, ""), true);
 	else if (next === undefined) emit("dangling", name, "");
 	else {
 		emit("opt", name, next);
@@ -1404,7 +1420,6 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
-	isEscape,
 	gitRunWords,
 	WRAPPERS,
 	afterSlash,
@@ -1421,6 +1436,10 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
+	BACKTICK_ESCAPES,
+	DOUBLE_BACKTICK_ESCAPES,
+	DOUBLE_ESCAPES,
+	unescapeAmong,
 	isProcessSubstitution,
 	heldSpan,
 	expansionOpenLength,

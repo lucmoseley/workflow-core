@@ -8,11 +8,12 @@ const {
 } = require("./gh-api-call.js");
 const { deny, walkVerdict } = require("./guard-verdict.js");
 const { parseCommand } = require("./shell-parse.js");
-const { isGhCommand, literal } = require("./shell-words.js");
+const { ghCall, literal, runText } = require("./shell-words.js");
 
 /**
  * @typedef {import("./kit-context.js").KitContext} LinkContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./guard-entry.js").Decision} Decision
  */
@@ -42,26 +43,37 @@ function decide(command, ctx) {
  * @param {Command} cmd
  */
 function judge(parsed, ctx, cmd) {
-	const [head = "", sub, verb] = cmd.words;
-	if (!isGhCommand(head)) return;
-	if (sub === "issue" && (verb === "edit" || verb === "create"))
-		judgeIssueFlags(ctx, cmd, verb);
-	if (sub === "api") judgeApi(parsed, ctx, cmd);
+	for (const unwrapped of cmd.runs()) {
+		const gh = ghCall(unwrapped.words, parsed.spans);
+		if (!gh) continue;
+		const [sub, verb] = gh.args;
+		const echoed = {
+			segment: runText(unwrapped, cmd.segment),
+			spans: cmd.spans,
+		};
+		if (sub === "issue" && (verb === "edit" || verb === "create"))
+			judgeIssueFlags(ctx, echoed, gh.args.slice(2), {
+				verb,
+				repo: gh.repo?.known ? gh.repo.text : null,
+			});
+		if (sub === "api") judgeApi(parsed, ctx, echoed, gh.args.slice(1));
+	}
 }
 
 /**
  * @param {Parsed} parsed
  * @param {LinkContext} ctx
- * @param {Command} cmd
+ * @param {Echoed} echoed
+ * @param {string[]} args
  */
-function judgeApi(parsed, ctx, cmd) {
-	const call = scanApi(cmd.words.slice(2), parsed.spans);
+function judgeApi(parsed, ctx, echoed, args) {
+	const call = scanApi(args, parsed.spans);
 	const { query } = scanGraphql(call.fields, parsed.spans);
 	const mutation = MUTATIONS.find((m) => mutationArgs(query, m) !== null);
 	if (mutation)
 		deny(
 			ctx,
-			cmd,
+			echoed,
 			`This adds a link through GraphQL's ${mutation}: @CMD@\n\n${WHY}\nMake it with ${mutation === "addBlockedBy" ? blockerForm(ctx, "<blocked>") : subIssueForm(ctx, "<parent>", false)}.`,
 		);
 	const method = literal(call.method, parsed.spans).text.toUpperCase();
@@ -74,7 +86,7 @@ function judgeApi(parsed, ctx, cmd) {
 	if (blocked)
 		deny(
 			ctx,
-			cmd,
+			echoed,
 			`This POSTs a blocker link by raw gh api: @CMD@\n\n${WHY}\nMake it with ${blockerForm(ctx, qualified(repo, blocked))}.`,
 		);
 	const parent = SUB_ISSUE.exec(endpoint)?.[1];
@@ -84,7 +96,7 @@ function judgeApi(parsed, ctx, cmd) {
 		);
 		deny(
 			ctx,
-			cmd,
+			echoed,
 			`This POSTs a sub-issue link by raw gh api: @CMD@\n\n${WHY}\nMake it with ${repo ? `WFC_LINK_REPO=${repo} ` : ""}${subIssueForm(ctx, parent, replace)}.`,
 		);
 	}
@@ -96,12 +108,17 @@ const ISSUE_LINK_FLAGS = {
 };
 
 /**
- * @param {LinkContext} ctx
- * @param {Command} cmd
- * @param {"edit" | "create"} verb
+ * @typedef {{ verb: "edit" | "create", repo: string | null }} IssueCall
  */
-function judgeIssueFlags(ctx, cmd, verb) {
-	const args = cmd.words.slice(3);
+
+/**
+ * @param {LinkContext} ctx
+ * @param {Echoed} echoed
+ * @param {string[]} args
+ * @param {IssueCall} call
+ */
+function judgeIssueFlags(ctx, echoed, args, call) {
+	const { verb } = call;
 	const flag = ISSUE_LINK_FLAGS[verb].find((f) =>
 		args.some((w) => w === f || w.startsWith(`${f}=`)),
 	);
@@ -111,8 +128,8 @@ function judgeIssueFlags(ctx, cmd, verb) {
 		: "<n>";
 	deny(
 		ctx,
-		cmd,
-		`This makes a link through gh issue ${verb} ${flag}: @CMD@\n\n${WHY}\nMake it with ${issueFlagForm(ctx, verb, flag, n)}.`,
+		echoed,
+		`This makes a link through gh issue ${verb} ${flag}: @CMD@\n\n${WHY}\nMake it with ${issueFlagForm(ctx, call, flag, n)}.`,
 	);
 }
 
@@ -121,21 +138,23 @@ const REF_FORMS =
 
 /**
  * @param {LinkContext} ctx
- * @param {"edit" | "create"} verb
+ * @param {IssueCall} call
  * @param {string} flag
  * @param {string} n
  */
-function issueFlagForm(ctx, verb, flag, n) {
+function issueFlagForm(ctx, { verb, repo }, flag, n) {
 	const filer = `node ${ctx.scriptPath("file-issue.js")}`;
+	const linkRepo = repo ? `WFC_LINK_REPO=${repo} ` : "";
 	if (verb === "create")
 		return flag === "--parent"
 			? `${filer} --parent <parent> …, which files and links in one call`
 			: `${filer} …, then ${blockerForm(ctx, flag === "--blocked-by" ? "<new>" : "<blocked>")}`;
-	if (flag === "--add-blocked-by") return blockerForm(ctx, n);
+	if (flag === "--add-blocked-by") return blockerForm(ctx, qualified(repo, n));
 	if (flag === "--add-blocking")
-		return `node ${ctx.scriptPath("link-blocker.js")} <blocked> ${n} — ${REF_FORMS}; it resolves the id and verifies the edge in a separate read`;
-	if (flag === "--add-sub-issue") return subIssueForm(ctx, n, false);
-	return `${ctx.scriptPath("link-sub-issue.sh")} <parent> ${n} --replace-parent — --replace-parent only where #${n} already has a parent`;
+		return `node ${ctx.scriptPath("link-blocker.js")} <blocked> ${qualified(repo, n)} — ${REF_FORMS}; it resolves the id and verifies the edge in a separate read`;
+	if (flag === "--add-sub-issue")
+		return `${linkRepo}${subIssueForm(ctx, n, false)}`;
+	return `${linkRepo}${ctx.scriptPath("link-sub-issue.sh")} <parent> ${n} --replace-parent — --replace-parent only where ${repo ?? ""}#${n} already has a parent`;
 }
 
 /**

@@ -916,6 +916,19 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it.each([
+		["bash -c timeout\\ 5\\ npm\\ test", "bash -c 'npm test'"],
+		[
+			"flock /l -c timeout\\ 590\\ npm\\ run\\ test",
+			"flock /l -c 'npm run test'",
+		],
+	])(
+		"reads a timed launch in a backslash-escaped script word: `%s` (#6560)",
+		(command, fix) => {
+			expect(readFix(command)).toBe(fix);
+		},
+	);
+
 	it("reads a detached launch a substitution splits as one command (#5917)", () => {
 		expect(readFix("x=$(a)b nohup npm run test")).toBe("x=$(a)b npm run test");
 	});
@@ -1404,7 +1417,6 @@ describe("its deliberate limits", () => {
 	});
 
 	it.each([
-		"flock /l -c timeout\\ 590\\ npm\\ run\\ test",
 		'flock /l --command="timeout 590 npm run test"',
 		'flock /l -xc "timeout 590 npm run test"',
 	])(

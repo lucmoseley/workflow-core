@@ -1,4 +1,9 @@
-const { QUOTED, SENTINEL_BYTE, MARK_BYTES } = require("./shell-words.js");
+const {
+	QUOTED,
+	SENTINEL_BYTE,
+	MARK_BYTES,
+	BACKTICK_ESCAPES,
+} = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
@@ -63,6 +68,54 @@ const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
+const DELIMITER_STOP = `${SPACE};&|()<>`;
+
+const SUBST_SIGILS = "$<>";
+
+// #6554
+const OPEN_DELIMITER_AT_SIGIL = new RegExp(
+	`^<<-?[${SPACE}]*(?:\\\\[^]|[^${DELIMITER_STOP}\\\\])*[${SUBST_SIGILS}]$`,
+);
+
+// #6554
+const PRINTED_WORD = "[\\w./=:,+@%^-]+";
+
+const PRINTED_SUBST_BODY = new RegExp(`^${PRINTED_WORD}(?: ${PRINTED_WORD})*$`);
+
+const RESHAPED_HEAD = /^(?:time|coproc)(?: |$)/;
+
+const NESTED_SUBST = /[$<>]\(/;
+
+/** @param {string} text @param {number} j */
+function printedSubstitutionEnd(text, j) {
+	if (text.startsWith("$((", j)) {
+		const inner = Lexer.arithmeticBodyEnd(text, j + 3);
+		if (text.charAt(inner) === ")")
+			return NESTED_SUBST.test(text.slice(j + 3, inner)) ? -1 : inner + 1;
+	}
+	const end = Lexer.substitutionEnd(text, j + 2);
+	if (end < 0) return -1;
+	const body = text.slice(j + 2, end - 1);
+	const printed = PRINTED_SUBST_BODY.test(body) && !RESHAPED_HEAD.test(body);
+	return printed ? end : -1;
+}
+
+/** @param {string} inner */
+function isQuotedPrintedAsWritten(inner) {
+	for (let k = inner.indexOf("$("); k >= 0; k = inner.indexOf("$(", k)) {
+		if (endRun(inner.slice(0, k), "\\").length % 2 === 1) k += 2;
+		else {
+			k = printedSubstitutionEnd(inner, k);
+			if (k < 0) return false;
+		}
+	}
+	return true;
+}
+
+/** @param {string} text @param {number} j */
+const isSubstitutionOpen = (text, j) =>
+	SUBST_SIGILS.includes(text.charAt(j)) && text.charAt(j + 1) === "(";
+
 /** @param {string} text @param {number} j */
 function parseDelimiterPiece(text, j) {
 	const c = text.charAt(j);
@@ -73,9 +126,13 @@ function parseDelimiterPiece(text, j) {
 	if (c === '"') {
 		const end = Lexer.frameEnd(text, j + 1, "D");
 		const inner = text.slice(j + 1, end - 1);
-		return end > j
+		return end > j && isQuotedPrintedAsWritten(inner)
 			? { piece: inner.replace(/\\([\\"$`\n])/g, "$1"), end }
 			: null;
+	}
+	if (isSubstitutionOpen(text, j)) {
+		const end = printedSubstitutionEnd(text, j);
+		return end < 0 ? null : { piece: text.slice(j, end), end };
 	}
 	const end = j + (c === "\\" ? 2 : 1);
 	return { piece: text.slice(end - 1, end), end };
@@ -85,7 +142,10 @@ function parseDelimiterPiece(text, j) {
 function parseHeredocDelimiter(text, from) {
 	let word = "";
 	let j = from;
-	while (j < text.length && !`${SPACE};&|()<>`.includes(text.charAt(j))) {
+	while (
+		j < text.length &&
+		(!DELIMITER_STOP.includes(text.charAt(j)) || isSubstitutionOpen(text, j))
+	) {
 		const next = parseDelimiterPiece(text, j);
 		if (!next) return null;
 		word += next.piece;
@@ -315,8 +375,10 @@ class Lexer {
 		const c = text.charAt(i);
 		this.openBacktickCommand()?.lex(c);
 		if (this.frames) this.span += c;
-		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(`\\${c}`);
-		else if (c !== "\n") this.out += `\\${c}`;
+		else if (c === "\n") return i + 1;
+		else if (this.inBackticks && BACKTICK_ESCAPES.includes(c))
+			this.out += `\\${c}`;
+		else this.out += this.recordSpan(`\\${c}`);
 		return i + 1;
 	}
 
@@ -339,7 +401,7 @@ class Lexer {
 			if (this.isAtWordStart()) this.inComment = true;
 			else this.out += "#";
 		} else if (c === "\\") this.escaped = true;
-		else if (c === "(") return this.lexParen(text, j);
+		else if (c === "(") return this.lexOpenParen(text, j);
 		else if (c === "{") return this.lexBrace(text, j);
 		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
@@ -471,6 +533,31 @@ class Lexer {
 		if (text.charAt(inner) !== ")") return this.lexLiteralParen(j);
 		this.out = prefix + this.recordSpan(quote + text.slice(j + 2, inner + 1));
 		return inner + 1;
+	}
+
+	/** @param {string} text @param {number} j */
+	lexOpenParen(text, j) {
+		const end = this.isAtDelimiterSigil()
+			? Lexer.substitutionEnd(text, j + 1)
+			: -1;
+		if (end < 0) return this.lexParen(text, j);
+		const sigil = this.out.slice(-1);
+		this.out =
+			this.out.slice(0, -1) + this.recordSpan(sigil + text.slice(j, end));
+		return end;
+	}
+
+	isAtDelimiterSigil() {
+		const sigil = this.out.slice(-1);
+		if (!sigil || !SUBST_SIGILS.includes(sigil)) return false;
+		const opener = this.out.lastIndexOf("<<");
+		const before = this.out.slice(0, opener);
+		return (
+			opener >= 0 &&
+			!before.endsWith("<") &&
+			endRun(before, "\\").length % 2 === 0 &&
+			OPEN_DELIMITER_AT_SIGIL.test(this.out.slice(opener))
+		);
 	}
 
 	/** @param {number} j */
@@ -754,6 +841,10 @@ class Lexer {
 
 	isInAnsiCQuote() {
 		return this.frames.endsWith("E");
+	}
+
+	isInDoubleQuote() {
+		return this.frames.endsWith("D");
 	}
 
 	isOutermostAnsiCQuote() {

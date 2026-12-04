@@ -4,7 +4,7 @@ const {
 	endpointRepo,
 	scanApi,
 } = require("./gh-api-call.js");
-const { bodyFileWord, bodyWord, newBody } = require("./gh-body.js");
+const { bodyFlag, newBody } = require("./gh-body.js");
 const {
 	ISSUE_VALUE_FLAGS,
 	isGh,
@@ -24,6 +24,7 @@ const { literal, scanFlags } = require("./shell-words.js");
  * @property {(path: string) => string | undefined} readFile
  * @property {(act: string, sessionId: string) => void} recordAct
  * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
+ * @typedef {{ words: string[], cwd: string }} GhCallSite
  */
 
 const NO_POST = new Set([
@@ -50,11 +51,11 @@ const BLOCKED_BY =
 
 /**
  * @param {IssueCall & { flagRepo: string, sub: string }} call
- * @param {string} name
- * @param {string} value
+ * @param {import("./shell-words.js").FlagWord} word
  * @param {import("./gh-body.js").BodyEnv} env
  */
-function readOpt(call, name, value, env) {
+function readOpt(call, word, env) {
+	const { name, value } = word;
 	const lit = literal(value, env.spans);
 	if (name === "-R" || name === "--repo") {
 		if (lit.known) call.flagRepo = repoOf(lit.text);
@@ -62,10 +63,7 @@ function readOpt(call, name, value, env) {
 		if (lit.known)
 			call.takes.push(...lit.text.split(",").filter((p) => /^takes:./.test(p)));
 	} else if (name === "--add-blocked-by") call.blocked = true;
-	else if (call.sub === "comment" && (name === "-b" || name === "--body"))
-		bodyWord(call.body, value, env.spans);
-	else if (call.sub === "comment" && (name === "-F" || name === "--body-file"))
-		bodyFileWord(call.body, value, env);
+	else if (call.sub === "comment") bodyFlag(call.body, word, env);
 }
 
 const COMMENT_SPELLING = {
@@ -93,8 +91,8 @@ function readIssueCall(sub, args, env) {
 		noPost: false,
 		body: newBody(),
 	};
-	scanFlags(ISSUE_VALUE_FLAGS[sub], args, (kind, name, value) => {
-		if (kind === "opt") readOpt(call, name, value, env);
+	scanFlags(ISSUE_VALUE_FLAGS[sub], args, (kind, name, value, joined) => {
+		if (kind === "opt") readOpt(call, { name, value, joined }, env);
 		else if (kind === "flag" && NO_POST.has(name)) call.noPost = true;
 		else if (kind === "arg") {
 			const ref = issueWord(value, env.spans);
@@ -169,7 +167,7 @@ function issueActs(sub, call, output) {
 }
 
 /**
- * @param {import("./shell-parse.js").Command} cmd
+ * @param {GhCallSite} call
  * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {{ act: string, body?: string }[]}
  */
@@ -200,12 +198,12 @@ function commandActs({ words, cwd }, { subject, spans, output, ctx }) {
 }
 
 /**
- * @param {import("./shell-parse.js").Command} cmd
+ * @param {GhCallSite} call
  * @param {{ subject: string, spans: string[], output: string, ctx: ActsContext }} at
  * @returns {string[]}
  */
-function recordedActs(cmd, at) {
-	return commandActs(cmd, at)
+function recordedActs(call, at) {
+	return commandActs(call, at)
 		.filter(({ body }) => body === undefined || hasRoundMarker(body))
 		.map(({ act }) => act);
 }

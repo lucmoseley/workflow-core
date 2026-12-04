@@ -143,6 +143,52 @@ describe("gh's own issue link flags are refused", () => {
 	});
 });
 
+describe("a gh call the walked command wraps is refused as its plain row above is (#6637)", () => {
+	it.each([
+		[
+			"bash -c 'gh api -X POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99'",
+			"the -X POST blocker row inside a one-line bash -c script",
+			"This POSTs a blocker link by raw gh api: gh api -X POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99",
+			BLOCKER_FORM("o/r#12"),
+		],
+		[
+			"gh -R o/r api -X POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99",
+			"the -X POST blocker row behind gh's own repo flag",
+			"This POSTs a blocker link by raw gh api: gh -R o/r api",
+			BLOCKER_FORM("o/r#12"),
+		],
+		[
+			'bash -c "gh issue edit 12 --add-blocked-by 99"',
+			"the --add-blocked-by row inside a one-line bash -c script, echoing the gh call itself",
+			"This makes a link through gh issue edit --add-blocked-by: gh issue edit 12 --add-blocked-by 99\n",
+			"node scripts/link-blocker.js 12 <blocker>",
+		],
+		[
+			"env gh issue edit 63 --parent 40",
+			"the --parent row behind env",
+			"This makes a link through gh issue edit --parent: env gh issue edit 63 --parent 40\n",
+			"scripts/link-sub-issue.sh <parent> 63 --replace-parent — --replace-parent only where #63 already",
+		],
+		[
+			"gh -R o/r issue edit 12 --add-blocked-by 99",
+			"the --add-blocked-by row behind gh's own repo flag, naming that repo",
+			"This makes a link through gh issue edit --add-blocked-by: gh -R o/r issue",
+			"node scripts/link-blocker.js o/r#12 <blocker>",
+		],
+		[
+			"gh -R o/r issue edit 63 --parent 40",
+			"the --parent row behind gh's own repo flag, naming that repo",
+			"This makes a link through gh issue edit --parent: gh -R o/r issue",
+			"WFC_LINK_REPO=o/r scripts/link-sub-issue.sh <parent> 63 --replace-parent — --replace-parent only where o/r#63 already",
+		],
+	])("%s — %s", (command, _label, lead, form) => {
+		const text = said(command);
+		expect(text).toContain(lead);
+		expect(text).toContain(WHY);
+		expect(text).toContain(`Make it with ${form}`);
+	});
+});
+
 describe("reads, removals and the link commands pass", () => {
 	it.each([
 		["gh api repos/o/r/issues/12/dependencies/blocked_by", "a GET"],

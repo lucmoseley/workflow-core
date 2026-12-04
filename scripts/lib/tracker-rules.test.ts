@@ -407,6 +407,28 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 			);
 		});
 
+		it.each([
+			["gh issue comment 5 --body-file ~/j/b.md", true],
+			["gh api repos/o/r/issues --input ~/j/b.md", true],
+			["gh issue comment 5 --body-file=~/j/b.md", false],
+			["gh issue comment 5 -F~/j/b.md", false],
+			["gh api repos/o/r/issues --input=~/j/b.md", false],
+			["gh api repos/o/r/issues -F body=@~/j/b.md", false],
+		])(
+			"%s reads its ~ as under HOME: %s, as bash does (#6611)",
+			(command, underHome) => {
+				const job = path.join(dir, "j");
+				fs.mkdirSync(job, { recursive: true });
+				const ids = idsIn(
+					emission(buildBash(command), {
+						cwd: dir,
+						env: { HOME: dir, CLAUDE_JOB_DIR: job },
+					})?.additionalContext ?? "",
+				);
+				expect(ids.includes("job-dir-path-unresolved")).toBe(underHome);
+			},
+		);
+
 		it("follows a cd into the job tree from outside it", () => {
 			const out = emission(
 				buildBash(
@@ -845,6 +867,23 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		expect(
 			ids("gh issue comment 1 --body-file ~/b.md", { env: { HOME: dir } }),
 		).toEqual(["blocked-ticket-gate", "citation-number-first"]);
+	});
+
+	it("reads a `~` joined to its body-file flag against the cwd, where a body file under `~` reads through the command's HOME (#6611)", () => {
+		const home = { cwd: root, env: { HOME: dir } };
+		let session = 0;
+		const gated = (flag: string) =>
+			idsIn(
+				emission(
+					buildBash(`gh issue comment 1 ${flag}~/b.md`, `s${session++}`),
+					home,
+				).additionalContext,
+			).includes("blocked-ticket-gate");
+		fs.writeFileSync(path.join(dir, "b.md"), "**Blocked** on #7\n");
+		for (const flag of ["--body-file=", "-F"]) expect(gated(flag)).toBe(false);
+		fs.mkdirSync(path.join(root, "~"));
+		fs.writeFileSync(path.join(root, "~", "b.md"), "**Blocked** on #7\n");
+		for (const flag of ["--body-file=", "-F"]) expect(gated(flag)).toBe(true);
 	});
 
 	it("logs a body file it cannot read, and judges the rest of the call", () => {
