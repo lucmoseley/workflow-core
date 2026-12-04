@@ -36,6 +36,7 @@ interface Waiter {
 	peerS?: number;
 	sessionCapS?: number;
 	limb?: HeldLimb;
+	background?: boolean;
 	joined?: { pid: number; session: string | null };
 }
 const buildExit = (w: Waiter, i: number) => ({
@@ -564,7 +565,46 @@ describe("the alarm's figure, each launching session's wall-clock wait (#5740)",
 
 	it("names both figures in the summary", () => {
 		expect(render(replayOf(cfg), buildWindow())).toContain(
-			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740).",
+			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 0 background waits queued by the after-commit run, 0.00 h, which the limbs still count as load (#6384).",
+		);
+	});
+});
+
+describe("a background wait the after-commit run queued (#6384)", () => {
+	const cfg = {
+		waiters: [
+			{
+				from: 0,
+				to: 30,
+				kind: "tsc",
+				reason: "opened",
+				session: "s1",
+				pid: 1,
+				background: true,
+			},
+			{
+				from: 20,
+				to: 30,
+				kind: "tsc",
+				reason: "opened",
+				session: "s1",
+				pid: 2,
+			},
+		],
+	};
+
+	it("leaves it out of the alarm's figure and still holds the slot with it", () => {
+		const r = replayOf(cfg);
+		expect(r.sessionWallS).toBe(10 * 60);
+		expect(r.background).toEqual({ waits: 1, waitS: 30 * 60 });
+		expect(r.waitS).toBe(40 * 60);
+		expect([...r.limb.values()].reduce((a, b) => a + b, 0)).toBe(40 * 60);
+		expect(r.limb.get("tsc-fifo")).toBe(10 * 60);
+	});
+
+	it("names the background share apart in the summary", () => {
+		expect(render(replayOf(cfg), buildWindow())).toContain(
+			"0.17 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 1 background waits queued by the after-commit run, 0.50 h, which the limbs still count as load (#6384).",
 		);
 	});
 });

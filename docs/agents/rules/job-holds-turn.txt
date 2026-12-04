@@ -14,6 +14,7 @@ reports:
   `DONE`; with no artefact, `--no-artefact` in its place. One per agent.
 - a long Bash job: `scripts/bg-run.sh run <name> <command>` with
   `run_in_background`, then `scripts/bg-run.sh wait <name> 540`.
-- a moved test run: `node scripts/in-flight-runs.js wait`.
+- a moved test run, launched for a verdict that chooses your next edit:
+  `node scripts/in-flight-runs.js wait`.
 - queued commits: no wait; end on `result:`, naming them queued for the
   lander, not on `main` (#5501).

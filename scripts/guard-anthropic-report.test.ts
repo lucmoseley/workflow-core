@@ -405,6 +405,17 @@ describe("a write in a stdin script a shell inside another shell's script reads 
 	});
 });
 
+describe("a write in a stdin a compound or a called function hands a shell (#6660)", () => {
+	const G = "gh issue create -R anthropics/claude-code";
+	it.each([
+		`{ bash; } <<IN\n${G}\nIN`,
+		`f() { bash; }; f <<IN\n${G}\nIN`,
+		`function f { bash; }; f <<IN\n${G}\nIN`,
+	])("refuses %j", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+});
+
 describe("a repo flag between the group and its subcommand (#5981)", () => {
 	it.each([
 		"gh issue -R anthropics/claude-code create",

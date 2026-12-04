@@ -628,6 +628,30 @@
 					"text": "after-commit type-check ran RED at"
 				},
 				{
+					"id": "unplaced",
+					"core": "place-new-issue",
+					"kind": "notice",
+					"text": "Place it before anything else"
+				},
+				{
+					"id": "backgrounded",
+					"core": "place-new-issue",
+					"kind": "notice",
+					"text": "but this hook cannot see which issue it made"
+				},
+				{
+					"id": "overflow",
+					"core": "place-new-issue",
+					"kind": "notice",
+					"text": "Also created by this call:"
+				},
+				{
+					"id": "label-family",
+					"core": "place-new-issue",
+					"kind": "notice",
+					"text": "Its parent-to-be sits under a wayfinder map"
+				},
+				{
 					"id": "repeat-identical-answer",
 					"core": "guard-echo-call",
 					"kind": "deny",
@@ -771,7 +795,7 @@
 					"id": "push-cadence",
 					"core": "guard-commit-form",
 					"kind": "inject",
-					"text": "ONCE THE TESTS YOU TOUCHED PASS"
+					"text": "AS SOON AS THE WORK IS COMMITTED"
 				},
 				{
 					"id": "guard-registry-gate",
@@ -1300,42 +1324,6 @@
 					"text": "A SKILL WHOSE FRONTMATTER CARRIES"
 				}
 			]
-		},
-		"place-new-issue.sh": {
-			"needles": [
-				{
-					"id": "unplaced",
-					"kind": "notice",
-					"text": "Place it before anything else"
-				},
-				{
-					"id": "backgrounded",
-					"kind": "notice",
-					"text": "but this hook cannot see which issue it made"
-				},
-				{
-					"id": "overflow",
-					"kind": "notice",
-					"text": "Also created by this call:"
-				},
-				{
-					"id": "label-family",
-					"kind": "notice",
-					"text": "Its parent-to-be sits under a wayfinder map"
-				}
-			]
-		},
-		"record-issue-claim.js": {
-			"needles": [],
-			"silent": "Turns a `gh issue edit --add-assignee @me` into an arbiter claim."
-		},
-		"release-issue-claim.js": {
-			"needles": [],
-			"silent": "Drops the issue claim on a `gh issue close`."
-		},
-		"record-acts.js": {
-			"needles": [],
-			"silent": "Writes a raw `gh` close, round, `takes:` relabel or blocked-by edge to the session's acts ledger."
 		},
 		"guard-main-checkout-job.js": {
 			"needles": [

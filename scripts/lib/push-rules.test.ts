@@ -331,14 +331,58 @@ describe("the injected rules still carry their operative clauses", () => {
 	});
 
 	it.each([
-		["ONCE THE TESTS YOU TOUCHED PASS", "push-cadence", "the route's headline"],
 		[
-			"the queue lander runs the full suite",
+			"PUSH YOUR QUEUE REF AS SOON AS THE WORK IS COMMITTED",
 			"push-cadence",
-			"who runs the full suite",
+			"the route's headline",
+		],
+		[
+			"the lander's full run is the gate; a red returns as a drop",
+			"push-cadence",
+			"who gates the push",
+		],
+		[
+			"Run a test only when its verdict chooses your next edit (test-first red, debug loop after a red or drop, measurement, probe or mutation check)",
+			"push-cadence",
+			"when a run is due",
+		],
+		["never to confirm finished work.", "push-cadence", "no verify run"],
+		[
+			"The push is your own act; never ask the founder for it.",
+			"push-cadence",
+			"whose act the push is",
+		],
+		[
+			"Push before the turn's last message, or say in that message why the push is held.",
+			"push-cadence",
+			"when the push is due",
+		],
+		[
+			"A REJECTED PUSH means your queue ref holds a commit HEAD lacks",
+			"push-cadence",
+			"the rejected-push recovery",
+		],
+		[
+			"Outside a background job, `result:` never rests on a queue push alone: write it only once `node scripts/landing-status.js` reads the commit landed.",
+			"push-cadence",
+			"the interactive landing wait",
 		],
 		["IS TESTED BY THE QUEUE LANDER", "ci-status-lag", "who tests it"],
 	])("the landing route keeps %s — %s, %s", (clause, id) => {
 		carries(id, clause);
+	});
+
+	it("push-cadence lists only the land and non-test checkers, and asks for no verify run", () => {
+		const text = readRuleText("push-cadence");
+		const commands = text
+			.split("\n")
+			.filter((l) => l.startsWith("  "))
+			.map((l) => l.trim());
+		expect(commands.slice(-2)).toEqual([
+			"<the edited file's own checker>",
+			"node scripts/session-checkout.js land",
+		]);
+		expect(text).not.toMatch(/npm run (test|typecheck)/);
+		expect(text).not.toMatch(/tests you touched pass|by name or with/i);
 	});
 });
