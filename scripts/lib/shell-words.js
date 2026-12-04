@@ -3,7 +3,7 @@ const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { parseAssignment } = require("./assignment-word.js");
+const { parseAssignment, NAME } = require("./assignment-word.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -967,6 +967,29 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const REDIRECT_OPS = [
+	"&>>",
+	"&>",
+	">>",
+	">|",
+	">&",
+	"<<<",
+	"<<-",
+	"<<",
+	"<>",
+	"<&",
+];
+
+const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
+
+/** @param {readonly string[]} table @param {string} text @param {number} at */
+const operatorAt = (table, text, at) =>
+	table.find((op) => text.startsWith(op, at));
+
+/** @param {string} text */
+const redirectOperatorAt = (text) =>
+	operatorAt(REDIRECT_OPS, text, 0) ?? text.charAt(0);
+
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 const GH_COMMANDS = new Set(
@@ -1458,6 +1481,10 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	REDIRECT_OPS,
+	REDIRECT_FD,
+	redirectOperatorAt,
+	operatorAt,
 	gitRunWords,
 	PARALLEL_NAMES,
 	WRAPPERS,
