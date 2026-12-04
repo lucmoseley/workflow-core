@@ -1,5 +1,6 @@
 const {
 	commandHead,
+	isChildShellMark,
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
@@ -13,7 +14,6 @@ const {
 	parseArithmeticCommand,
 	literal,
 	SCOPE_MARK,
-	CHILD_SHELL_MARK,
 	SHELLS: SHELL_NAMES,
 	WRAPPERS,
 } = require("./shell-words.js");
@@ -492,7 +492,7 @@ function listCommands(parsed) {
 	const commands = [];
 	let last = UNPLACED;
 	parsed.segments.forEach((segment, i) => {
-		if (segment.startsWith(SCOPE_MARK) || segment === CHILD_SHELL_MARK) return;
+		if (segment.startsWith(SCOPE_MARK) || isChildShellMark(segment)) return;
 		const after = operatorAfter(parsed.subject, places[i]) ?? UNPLACED;
 		const repeat =
 			after.op !== "" && after.from === last.from && after.to === last.to;

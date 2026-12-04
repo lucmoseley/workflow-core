@@ -2301,6 +2301,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`D=/e; env -C "$D" bash -c 'cd "$D"/b\ngh y'`, "gh="],
 		[`export D=/e; env -C "$D" bash -c 'cd "$D"/b\ngh y'`, "gh=/e/b"],
 		[`D=/e; env -C "$D" bash -c 'cd b\ngh y'`, "gh=/e/b"],
+		[`export X=/c; env -i bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; env -u X bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; sudo bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; env bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
+		["env -i bash -c 'cd /b\ngh y'", "gh=/b"],
 	])(
 		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
 		(command, placed) => {
