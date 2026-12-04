@@ -8546,6 +8546,9 @@ describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc p
 			'echo "$(cd /tmp && case x in a) echo \'`\';; esac && flock "a\nb" true)"',
 			[],
 		],
+		['echo "`cd /tmp && echo \'(\' && flock "a\nb" true`"', []],
+		['echo "`cd /tmp # (\nflock "a\nb" true`"', []],
+		['echo "`cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true`"', []],
 		['(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)', ["/x"]],
 		[
 			'echo $(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)',

@@ -659,7 +659,7 @@ const isWriteRedirect = (kind) =>
  * @property {boolean[]} lifted
  * @property {Map<number, SubstitutionChain>} chains
  * @typedef {Omit<Parsed, "chains">} SegmentList
- * @typedef {Pick<SegmentList, "segments" | "joins">} CaseRead
+ * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
@@ -1982,8 +1982,11 @@ function buildFallbackSplitter(lx, spans) {
 	const restartQuoteOpening = (text, texts) => {
 		sinceQuoteOpen =
 			quotes.frames === ""
-				? { kept: [], scopesBefore: 0 }
-				: buildQuoteOpening(text);
+				? { kept: [...texts], scopesBefore: 0 }
+				: buildQuoteOpening(text, texts);
+	};
+	/** @param {string[]} texts */
+	const keepSinceQuoteOpen = (texts) => {
 		sinceQuoteOpen.kept.push(...texts);
 	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
@@ -2117,7 +2120,7 @@ function buildFallbackSplitter(lx, spans) {
 			? maskLine(line, slots, handsBack)
 			: maskInQuote(line, slots, floor, split);
 		if (atTop) restartQuoteOpening(line, shown.texts);
-		else if (byLine || split === null) sinceQuoteOpen.kept.push(...shown.texts);
+		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
@@ -2162,11 +2165,11 @@ function buildFallbackSplitter(lx, spans) {
 
 /** @typedef {{ kept: string[], scopesBefore: number }} QuoteOpening */
 
-/** #6649 @param {string} line @returns {QuoteOpening} */
-function buildQuoteOpening(line) {
+/** #6649 @param {string} line @param {string[]} texts @returns {QuoteOpening} */
+function buildQuoteOpening(line, texts) {
 	const at = new Lexer([]).lexOpenAt(line, 1);
 	const head = at < 0 ? "" : maskText(new Lexer([]), line.slice(0, at));
-	return { kept: [], scopesBefore: openScopeCount([head]) };
+	return { kept: [...texts], scopesBefore: openScopeCount([head]) };
 }
 
 /** @param {string[]} texts */
@@ -4839,7 +4842,7 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
-/** @type {WeakMap<CaseRead, boolean[]>} */
+/** @type {WeakMap<SegmentRead, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
 /**
@@ -4871,7 +4874,7 @@ const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
 	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
 );
 
-/** @param {CaseRead} parsed @returns {boolean[]} */
+/** @param {SegmentRead} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
@@ -4880,10 +4883,10 @@ function caseWordMarks(parsed) {
 	return marks;
 }
 
-/** @type {WeakMap<CaseRead, boolean[][]>} */
+/** @type {WeakMap<SegmentRead, boolean[][]>} */
 const caseReadingsMemo = new WeakMap();
 
-/** @param {CaseRead} parsed @returns {boolean[][]} */
+/** @param {SegmentRead} parsed @returns {boolean[][]} */
 function caseWordReadings(parsed) {
 	const known = caseReadingsMemo.get(parsed);
 	if (known) return known;
@@ -4907,7 +4910,7 @@ function markedInBoth(offMarks, onMarks) {
 	);
 }
 
-/** @param {CaseRead} parsed @param {boolean} extglobOn */
+/** @param {SegmentRead} parsed @param {boolean} extglobOn */
 function scanCaseWords(parsed, extglobOn) {
 	/** @type {CaseScan} */
 	const scan = {
@@ -4922,7 +4925,7 @@ function scanCaseWords(parsed, extglobOn) {
 }
 
 /**
- * @param {CaseScan} scan @param {CaseRead} parsed
+ * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
 function markCaseWord(scan, { segments, joins }, segment, i) {
@@ -5209,10 +5212,10 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
-/** @type {WeakMap<CaseRead, readonly boolean[]>} */
+/** @type {WeakMap<SegmentRead, readonly boolean[]>} */
 const extglobReadingsMemo = new WeakMap();
 
-/** @param {CaseRead} parsed @returns {readonly boolean[]} */
+/** @param {SegmentRead} parsed @returns {readonly boolean[]} */
 function extglobReadings(parsed) {
 	const known = extglobReadingsMemo.get(parsed);
 	if (known) return known;
