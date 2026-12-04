@@ -188,7 +188,7 @@ describe("heredoc bodies", () => {
 	});
 });
 
-describe("the wrapper walk is the guard-issue-phase-scope core's", () => {
+describe("the measure's own wrapper walk", () => {
 	const walks: [string, string][] = [
 		["timeout 60 gh issue view 1", "a bare duration"],
 		["timeout 5m gh issue view 1", "a suffixed duration"],
@@ -206,7 +206,7 @@ describe("the wrapper walk is the guard-issue-phase-scope core's", () => {
 		["timeout --signal=INT 60 gh issue view 1", "a timeout flag"],
 	];
 	for (const [cmd, why] of stops) {
-		it(`stops on ${why}, as the guard does`, async () => {
+		it(`stops on ${why}`, async () => {
 			expect(await invocation(cmd, "gh")).toBeNull();
 		});
 	}

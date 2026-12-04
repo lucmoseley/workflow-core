@@ -297,7 +297,13 @@ describe("the wrapper spellings it follows", () => {
 		).toBe("deny");
 	});
 
-	it("follows a wrapper that takes arguments of its own (#6663)", () => {
+	it("follows a gh create inside a one-line bash -c script, as the bare create (#6663)", () => {
+		expect(
+			verdict(`bash -c 'gh issue create --title "search-core — a thing"'`),
+		).toBe("deny");
+	});
+
+	it("follows a wrapper that takes arguments of its own, as `timeout 60` is followed (#6663)", () => {
 		expect(
 			verdict(
 				'timeout --signal=INT 60 gh issue create --title "search-core — a thing"',
