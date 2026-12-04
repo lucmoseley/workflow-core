@@ -1,6 +1,7 @@
 const { refillPath } = require("./refill-dir.js");
 const { caught } = require("./caught.js");
 const { readJson, readJsonOutcome, writeJson } = require("./refill-json.js");
+const { stringMembers } = require("./json-shape.mts");
 
 const REAPED_FILE = ".reaped-jobs.json";
 const REAPED_READ_FILE = ".refill-reaped-read.json";
@@ -77,9 +78,7 @@ const reapedKey = (j) => `${j.seat}\0${j.jobId}\0${j.at}`;
 /** @param {(line: string) => void} log */
 function readReaped(log) {
 	const raw = readJson(refillPath(REAPED_READ_FILE), log);
-	const read = Array.isArray(raw)
-		? raw.filter((k) => typeof k === "string")
-		: [];
+	const read = stringMembers(raw);
 	return { jobs: readReapedJobs(), read };
 }
 

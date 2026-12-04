@@ -16,6 +16,7 @@ const { readText } = require("./file-read.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { parseJsonlRow, readJsonl } = require("./jsonl.js");
 const { escapeRe } = require("./regex-group.mts");
+const { isObject } = require("./json-shape.mts");
 
 const SIGNATURE_LOG = "docs/data/outcome-signatures.jsonl";
 
@@ -44,7 +45,7 @@ const isText = (v) => typeof v === "string" && v.trim() !== "";
  * @returns {{declared: Declared} | {error: string}}
  */
 function checkDeclared(raw, registry) {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw))
+	if (!isObject(raw))
 		return { error: "the signature file is not a JSON object." };
 	const d = /** @type {Row} */ (raw);
 	if (!("signature" in d))

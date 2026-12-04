@@ -28,6 +28,7 @@ const {
 	otherIssueRefs,
 	wordedBasisFaults,
 } = require("./issue-gate.js");
+const { isObject } = require("./json-shape.mts");
 
 const LAUNCHER = path.join(__dirname, "..", "claude-child.js");
 
@@ -99,24 +100,17 @@ const buildPrompt = (body) =>
  */
 
 /**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isRecord = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v);
-
-/**
  * @param {unknown} value
  * @returns {Reading|null}
  */
 function parseReading(value) {
-	if (!isRecord(value)) return null;
+	if (!isObject(value)) return null;
 	const { waits, bases } = value;
 	if (!Array.isArray(waits) || !Array.isArray(bases)) return null;
 	const fits =
 		waits.every(
 			(w) =>
-				isRecord(w) &&
+				isObject(w) &&
 				typeof w.sentence === "string" &&
 				WAIT_ON.some((on) => on === w.on) &&
 				typeof w.window === "string" &&
@@ -124,7 +118,7 @@ function parseReading(value) {
 		) &&
 		bases.every(
 			(b) =>
-				isRecord(b) &&
+				isObject(b) &&
 				typeof b.basis === "string" &&
 				BASIS_CLASSES.some((c) => c === b.class),
 		);
@@ -193,9 +187,9 @@ function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
 	} catch {
 		return { why: "the judge's reply was not JSON" };
 	}
-	if (!isRecord(row) || row.is_error === true)
+	if (!isObject(row) || row.is_error === true)
 		return {
-			why: `the judge's call failed${isRecord(row) && typeof row.result === "string" ? `: ${row.result.split("\n")[0]}` : ""}`,
+			why: `the judge's call failed${isObject(row) && typeof row.result === "string" ? `: ${row.result.split("\n")[0]}` : ""}`,
 		};
 	const reading = parseReading(row.structured_output);
 	return reading

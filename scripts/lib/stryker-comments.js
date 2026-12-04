@@ -3,7 +3,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { caught } = require("./caught.js");
-const { asObject, isStringOrNull } = require("./json-shape.mts");
+const { asObject, isObject, isStringOrNull } = require("./json-shape.mts");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
@@ -63,7 +63,7 @@ async function loadStrykerConfig(file) {
 			cause: e,
 		});
 	}
-	if (typeof base !== "object" || base === null || Array.isArray(base))
+	if (!isObject(base))
 		throw new Error(
 			`${HOST_CONFIG_FAULT} ${file}: it exports no options object`,
 		);

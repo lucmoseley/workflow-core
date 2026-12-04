@@ -1,5 +1,6 @@
 const { describeAge } = require("./age-text.js");
 const { buildSeatLabel, buildSeatName } = require("./refill-seats.js");
+const { stringMembers } = require("./json-shape.mts");
 
 /**
  * @typedef {{seat: string, percent: number|null, weekReadAt: number|null,
@@ -82,7 +83,7 @@ function parseOverflowStart(raw) {
 				seat: r.seat,
 				...(typeof r.keyVar === "string" ? { keyVar: r.keyVar } : {}),
 				planSeats: r.planSeats.filter(isPlanSeatBasis),
-				omitted: r.omitted.filter((d) => typeof d === "string"),
+				omitted: stringMembers(r.omitted),
 			}
 		: null;
 }
