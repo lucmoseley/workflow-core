@@ -8139,6 +8139,20 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 	});
 });
 
+describe("a top-level escaped backslash before a newline (#6694)", () => {
+	it.each([
+		["echo a\\\\\ngit push", ["echo a\\\\", "git push"]],
+		["echo a\\\\\\\ngit push", ["echo a\\\\\\\ngit push"]],
+		["echo a\\\ngit push", ["echo a\\\ngit push"]],
+		["echo 'a\\\\\nb'\ngit push", ["echo 'a\\\\\nb'", "git push"]],
+	])("places each segment of %j", (command, expected) => {
+		const placed = placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+		expect(placed).toEqual(expected);
+	});
+});
+
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
 	const words = (command: string) =>
 		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
