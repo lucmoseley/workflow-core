@@ -306,6 +306,7 @@ class Lexer {
 	substitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
+	replayed = false;
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -481,27 +482,27 @@ class Lexer {
 		this.span = "";
 	}
 
-	/** @param {string} text @param {number} [read] */
-	lex(text, read = 0) {
+	/** @param {string} text @param {number} [alreadyFed] */
+	lex(text, alreadyFed = 0) {
 		if (this.arith)
 			this.arith = { ...this.arith, text: this.arith.text + text };
 		let i = 0;
-		while (i >= 0 && i < text.length) i = this.lexStepRead(text, i, read);
+		while (i >= 0 && i < text.length)
+			i = this.lexStepFeeding(text, i, alreadyFed);
 	}
 
-	/** #6738 @param {string} text @param {number} i @param {number} [read] */
-	lexStepRead(text, i, read = 0) {
-		const open = this.substitutions;
-		const reading = open.length;
+	/** #6738 @param {string} text @param {number} i @param {number} [alreadyFed] */
+	lexStepFeeding(text, i, alreadyFed = 0) {
+		const openBefore = this.substitutions.length;
+		this.replayed = false;
 		const next = this.lexStep(text, i);
 		const step = text.slice(i, next < 0 ? undefined : next);
-		if (this.substitutions === open)
-			this.readSubstitutions(step, read, reading);
+		if (!this.replayed) this.feedSubstitutions(step, alreadyFed, openBefore);
 		return next;
 	}
 
 	/** #6738 @param {string} step @param {number} from @param {number} to */
-	readSubstitutions(step, from, to) {
+	feedSubstitutions(step, from, to) {
 		for (let n = to - 1; n >= from; n--) {
 			const body = this.substitutions[n];
 			if (!body) throw new Error("a substitution index with no body lexer");
@@ -853,6 +854,7 @@ class Lexer {
 		this.load(arith.from);
 		this.openLiteralParen();
 		this.lex(arith.text.slice(1));
+		this.replayed = true;
 		return -1;
 	}
 
@@ -910,7 +912,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} i @param {number} n */
 	lexSubst(text, i, n) {
-		const j = indexOfAny(text, "()'\"`\\<\n", i);
+		const j = indexOfAny(text, "(){'\"`\\<\n", i);
 		const body = this.bodies[n];
 		if (!body) throw new Error("a substitution frame with no body");
 		const p = text.slice(i, j < 0 ? undefined : j);
@@ -930,6 +932,12 @@ class Lexer {
 				break;
 			case ")":
 				if (body.feedCloseParen() === "body") this.closeSubst(n);
+				break;
+			case "{":
+				if (this.isDollarOpen(this.span.slice(0, -1))) {
+					body.markQuoted(c);
+					this.push("P");
+				} else body.feed(c);
 				break;
 			case "\\":
 				body.markQuoted(c);
@@ -1053,7 +1061,7 @@ class Lexer {
 		let i = 0;
 		while (i >= 0 && i < text.length) {
 			const before = this.frames.length;
-			const next = this.lexStepRead(text, i);
+			const next = this.lexStepFeeding(text, i);
 			if (before < depth && this.frames.length >= depth) opened = next - 1;
 			i = next;
 		}
