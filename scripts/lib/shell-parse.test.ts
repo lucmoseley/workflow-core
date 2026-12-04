@@ -563,7 +563,9 @@ describe("walkCommands", () => {
 		["X=1 a[b[1 2] 3]=1 git push", ["X=1", "a[b[1 2] 3]=1"], ["git", "push"]],
 		["x[0 ] git push", [], ["x[0 ]", "git", "push"]],
 		[">/dev/null a[0 ]=1 git push", ["a[0 ]=1"], ["git", "push"]],
-		["X=1 2>&1 a[0 ]=1 git push", ["X=1", "a[0 ]=1"], ["git", "push"]],
+		[">f X=1 a[0 ]=1 git push", ["X=1", "a[0 ]=1"], ["git", "push"]],
+		["{fd}>/dev/null a[0 ]=1 git push", ["a[0 ]=1"], ["git", "push"]],
+		["X=1 2>&1 a[0 ]=1 y", ["X=1"], ["a[0", "]=1", "y"]],
 		["echo x >f a[0 ]=1 y", [], ["echo", "x", "a[0", "]=1", "y"]],
 		["echo a[0 ]=1 x", [], ["echo", "a[0", "]=1", "x"]],
 		['"X"=1 a[0 ]=1 x', [], ['"X"=1', "a[0", "]=1", "x"]],
@@ -578,6 +580,7 @@ describe("walkCommands", () => {
 		["a[$(git push) x]=1 rm y", ["git push", "rm y"]],
 		["a[`git push` x]=1 rm y", ["git push", "rm y"]],
 		["X=$(echo a b) a[0 ]=1 rm y", ["echo a b", "rm y"]],
+		["X=1 >f a[0 ; git push ; ]", ["a[0", "git push", "]"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",

@@ -6,8 +6,10 @@ const {
 	EXTGLOB_SIGILS,
 	backtickEscapes,
 	isAssignment,
+	REDIRECT_OPS,
 } = require("./shell-words.js");
-const { endRun } = require("./trim-run.mts");
+const { NAME, isName } = require("./assignment-word.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
 const { TopScopes } = require("./shell-top-scopes.mts");
@@ -43,12 +45,9 @@ const TOP_STOPS = `'"\\#(){[\`${MARK_BYTES}`;
 
 const SUBSCRIPT_STOPS = `'"\\{[]\`${MARK_BYTES}${METACHARACTERS}`;
 
-const NAME_CHARS =
-	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+const NAME_CHAR = /\w/;
 
-const REDIRECT_OPERATOR = /^[0-9]*(?:&>>?|<<<|[<>][<>&|]?)$/;
-
-const REDIRECT_WITH_TARGET = /^[0-9]*(?:&>>?|[<>][<>&|]?)./s;
+const FD_PREFIX = new RegExp(`^(?:[0-9]+|\\{${NAME}\\})?`);
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -250,13 +249,11 @@ function heredocEnd(line, { term, dash, inSubst }) {
 const WORD_END = new RegExp(`[${METACHARACTERS}]`);
 
 /**
- * #6664
  * @param {string} lexed
  * @returns {{ word: string, start: number } | null}
  */
 function previousWord(lexed) {
-	let end = lexed.length;
-	while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
+	const end = trimEndRun(lexed, " \t").length;
 	const start = wordStartBefore(lexed, end);
 	return start < end ? { word: lexed.slice(start, end), start } : null;
 }
@@ -264,7 +261,7 @@ function previousWord(lexed) {
 /** @type {Record<string, number>} */
 const PAREN_STEP = { ")": 1, "(": -1 };
 
-/** #6664 @param {string} lexed @param {number} end */
+/** @param {string} lexed @param {number} end */
 function wordStartBefore(lexed, end) {
 	let depth = 0;
 	let i = end;
@@ -283,7 +280,28 @@ function wordStartBefore(lexed, end) {
 	return 0;
 }
 
-/** #6664 @param {string} lexed @param {number} k */
+/** @param {string} word @returns {"operator" | "joined" | null} */
+function redirectWord(word) {
+	const rest = word.slice(FD_PREFIX.exec(word)?.[0].length ?? 0);
+	const op =
+		REDIRECT_OPS.find((o) => rest.startsWith(o)) ??
+		(/^[<>]/.test(rest) ? rest.charAt(0) : "");
+	if (!op) return null;
+	return rest.length === op.length ? "operator" : "joined";
+}
+
+/**
+ * @param {string} lexed
+ * @param {{ word: string, start: number }} last
+ * @returns {{ word: string, start: number } | null}
+ */
+function redirectEndingWith(lexed, last) {
+	const operator = previousWord(lexed.slice(0, last.start));
+	if (operator && redirectWord(operator.word) === "operator") return operator;
+	return redirectWord(last.word) === "joined" ? last : null;
+}
+
+/** @param {string} lexed @param {number} k */
 function isWordBreak(lexed, k) {
 	const c = lexed.charAt(k);
 	if (c === "|") return lexed.charAt(k - 1) !== ">";
@@ -638,8 +656,8 @@ class Lexer {
 		}
 		const p = text.slice(i, j);
 		this.addTop(p);
-		const read = subscript ? this.lexSubscriptStop(text, j) : -1;
-		return read >= 0 ? read : this.lexTopStop(text, j, p);
+		const read = subscript ? this.lexSubscriptStop(text, j) : null;
+		return read ?? this.lexTopStop(text, j, p);
 	}
 
 	/** @param {string} text @param {number} j @param {string} plain */
@@ -737,19 +755,24 @@ class Lexer {
 
 	/** #6664 */
 	isAtSubscriptName() {
-		const name = endRun(this.out, NAME_CHARS);
-		if (!/^[A-Za-z_]/.test(name)) return false;
-		let before = this.out.slice(0, -name.length);
-		if (!this.isAtWordStart(before)) return false;
+		let start = this.out.length;
+		while (start > 0 && NAME_CHAR.test(this.out.charAt(start - 1))) start--;
+		if (!isName(this.out.slice(start))) return false;
+		const before = this.out.slice(0, start);
+		return this.isAtWordStart(before) && this.isAssignmentPosition(before);
+	}
+
+	/** @param {string} lexed */
+	isAssignmentPosition(lexed) {
+		let before = lexed;
+		let redirected = false;
 		while (!this.isAtCommandStart(before)) {
 			const prev = previousWord(before);
-			if (!prev || REDIRECT_OPERATOR.test(prev.word)) return false;
-			const operator = previousWord(before.slice(0, prev.start));
-			if (operator && REDIRECT_OPERATOR.test(operator.word))
-				before = before.slice(0, operator.start);
-			else if (isAssignment(prev.word) || REDIRECT_WITH_TARGET.test(prev.word))
-				before = before.slice(0, prev.start);
-			else return false;
+			if (!prev || redirectWord(prev.word) === "operator") return false;
+			const redirect = redirectEndingWith(before, prev);
+			if (redirect) redirected = true;
+			else if (redirected || !isAssignment(prev.word)) return false;
+			before = before.slice(0, (redirect ?? prev).start);
 		}
 		return true;
 	}
@@ -774,7 +797,7 @@ class Lexer {
 		];
 	}
 
-	/** #6664 @param {string} text @param {number} j @returns {number} */
+	/** #6664 @param {string} text @param {number} j @returns {number | null} */
 	lexSubscriptStop(text, j) {
 		const c = text.charAt(j);
 		if (c === "]") {
@@ -782,8 +805,8 @@ class Lexer {
 			this.addTop(c);
 			return j + 1;
 		}
-		if (c === "[" || (c === "(" && this.isDollarOpen())) return -1;
-		if (!METACHARACTERS.includes(c)) return -1;
+		if (c === "[" || (c === "(" && this.isDollarOpen())) return null;
+		if (!METACHARACTERS.includes(c)) return null;
 		this.addSpan(c);
 		return j + 1;
 	}
@@ -916,9 +939,7 @@ class Lexer {
 
 	/** @param {string} lexed @returns {boolean} */
 	isAtCommandStart(lexed) {
-		let end = lexed.length;
-		while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
-		const before = lexed.slice(0, end);
+		const before = trimEndRun(lexed, " \t");
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
 		if (last === ")") return !this.substitutionCloses.includes(before);

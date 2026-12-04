@@ -41,7 +41,9 @@ const {
 	parseArithmeticCommand,
 	beforeFirst,
 	PARALLEL_NAMES,
+	REDIRECT_OPS,
 } = require("./shell-words.js");
+const { NAME } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const {
@@ -448,19 +450,6 @@ function isConditionalTail(words) {
 	}
 	return false;
 }
-
-const REDIRECT_OPS = [
-	"&>>",
-	"&>",
-	">>",
-	">|",
-	">&",
-	"<<<",
-	"<<-",
-	"<<",
-	"<>",
-	"<&",
-];
 
 /** @param {readonly string[]} table @param {string} text @param {number} at */
 const operatorAt = (table, text, at) =>
@@ -2513,7 +2502,6 @@ function parseVarRef(s) {
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
 
-const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 

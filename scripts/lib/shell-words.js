@@ -943,6 +943,19 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const REDIRECT_OPS = [
+	"&>>",
+	"&>",
+	">>",
+	">|",
+	">&",
+	"<<<",
+	"<<-",
+	"<<",
+	"<>",
+	"<&",
+];
+
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 const GH_COMMANDS = new Set(
@@ -1434,6 +1447,7 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	REDIRECT_OPS,
 	gitRunWords,
 	PARALLEL_NAMES,
 	WRAPPERS,
