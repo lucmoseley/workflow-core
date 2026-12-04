@@ -766,8 +766,7 @@ function probedValues(parsed, found) {
 		for (const { key, name } of marksIn(text, PROBE_RE, found)) {
 			const probed = probeSplice(name, walk.scope);
 			const had = values.get(key);
-			const agrees =
-				had === undefined || JSON.stringify(had) === JSON.stringify(probed);
+			const agrees = had === undefined || isSameProbe(had, probed);
 			values.set(key, agrees ? probed : UNREAD);
 		}
 	});
@@ -775,7 +774,12 @@ function probedValues(parsed, found) {
 }
 
 /** @type {Probed} */
-const UNREAD = { kind: "unread" };
+const UNREAD = Object.freeze({ kind: "unread" });
+
+/** @param {Probed} a @param {Probed} b */
+const isSameProbe = (a, b) =>
+	a.kind === b.kind &&
+	(a.kind !== "local" || (b.kind === "local" && a.value === b.value));
 
 /** @param {string | null} name @param {Scope} scope @returns {Probed} */
 function probeSplice(name, scope) {
