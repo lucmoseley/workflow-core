@@ -248,6 +248,15 @@ function literal(word, spans) {
 }
 
 /**
+ * @param {string} word @param {string[]} spans
+ * @returns {string | null}
+ */
+function unexpandedText(word, spans) {
+	const { text, known } = literal(word, spans);
+	return known && !isGlobPattern(word) ? text : null;
+}
+
+/**
  * @param {string} word
  * @param {string[]} spans
  * @param {boolean} joined
@@ -781,7 +790,7 @@ const runText = (run, segment) =>
  */
 function scanWrapperFlag(wrapper, [flag, next], spans) {
 	/** @param {string} w */
-	const whole = (w) => literal(w, spans).known && !isGlobPattern(w);
+	const whole = (w) => unexpandedText(w, spans) !== null;
 	/** @type {WrapperOption[]} */
 	const options = [];
 	const after = next === undefined ? undefined : literal(next, spans).text;
@@ -1499,6 +1508,7 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	unexpandedText,
 	literalPlaces,
 	runText,
 	carriesVar,

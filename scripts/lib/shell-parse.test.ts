@@ -2909,6 +2909,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["alias x='cd() { :; }'\ncd /a; gh x", ["/a"]],
 		[`alias x='echo "'\ncd /a; gh x`, ["/a"]],
 		["alias cd=true\ncd /a; gh x", ["", "/start"]],
+		["alias coproc= 'cd*'=1 '{cd,x}'=1\ncd /a; gh x", ["/a"]],
 		["alias coproc=\nalias cd=true\ncd /a; gh x", ["", "/start"]],
 	])(
 		"redefines only the names a literal alias defines: %s (#6650)",
@@ -2921,6 +2922,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"n=cd\nalias $n=true\ncd /a; gh x",
 		"alias $n=true\ncd /a; gh x",
 		"alias -x cd=true\ncd /a; gh x",
+		"alias coproc= *\ncd /a; gh x",
+		"alias coproc= {cd,x}=true\ncd /a; gh x",
+		"alias coproc= cd{,}=true\ncd /a; gh x",
 	])(
 		"redefines cd after an alias whose operands are not all read: %s (#6650)",
 		(command) => {
