@@ -1312,7 +1312,7 @@ function parseCommandLines(subject, lx) {
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
-		const inWord = lx.subscripts.length > 0;
+		const inWord = lx.isAtSubscriptLevel();
 		const isDue = (/** @type {Waiting} */ { depth }) =>
 			depth >= nests.length && lx.frames === "" && !inWord;
 		const due = waiting.filter(isDue);
@@ -1988,7 +1988,10 @@ function isMessageOpen(lx) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+	lx.subscripts.length > 0 ||
+	lx.inSubstitutionBody() ||
+	isMessageOpen(lx) ||
+	isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {string[] | null} */
 function quoteOpenerRun(lx) {

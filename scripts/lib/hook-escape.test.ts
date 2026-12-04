@@ -120,6 +120,13 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		">&-a a[0 ; WFC_ALLOW_BRANCH=1 git commit -m x ; ]=1 y",
 		"<<E a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nE",
 		":<<E; a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nE",
+		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x; git log",
+		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x && gh pr list",
+		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x|git log",
+		"a[1 +\n1]=1 WFC_ALLOW_BRANCH=1 git commit -m x; git log",
+		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[`cat <<E\nb\nE\n`]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 	])(
 		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
 		(command) => {
