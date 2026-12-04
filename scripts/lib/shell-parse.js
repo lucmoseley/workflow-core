@@ -2313,7 +2313,7 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @param {boolean} emptyUnset
  * @returns {Scope}
  */
-const newScope = (parsed, vars, emptyUnset) => ({
+const buildScope = (parsed, vars, emptyUnset) => ({
 	spans: parsed.spans,
 	locals: new Map(),
 	dead: new Set(),
@@ -2333,9 +2333,9 @@ const newScope = (parsed, vars, emptyUnset) => ({
  * @param {boolean} emptyUnset
  * @returns {Walk}
  */
-const newWalk = (parsed, vars, cwd, emptyUnset) => ({
+const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	parsed,
-	scope: newScope(parsed, vars, emptyUnset),
+	scope: buildScope(parsed, vars, emptyUnset),
 	dirs: startDirs([cwd]),
 	cdAt: -1,
 	cwdNames: [],
@@ -2725,7 +2725,7 @@ function walkCommands(parsed, fn, ports) {
 		typeof ports.cwd === "string" && ports.cwd.startsWith("/")
 			? ports.cwd
 			: ports.fallbackCwd;
-	const walk = newWalk(parsed, ports.vars, seed, false);
+	const walk = buildWalk(parsed, ports.vars, seed, false);
 	const { scope } = walk;
 	/** @param {string} word */
 	const abs = (word) => absolutePath(walk, word);
@@ -2860,7 +2860,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 /** @param {string} script @param {string[]} spans @returns {ScriptCommand[]} */
 function parseScript(script, spans) {
 	const parsed = parseCommand(script, spans);
-	const scriptScope = newScope(parsed, {}, false);
+	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
 	const out = [];
 	/** @type {ScriptState} */
@@ -2881,11 +2881,11 @@ function parseScript(script, spans) {
 	const apart = [];
 	/** @param {string} typed @param {number} segIdx */
 	const stepScriptSegment = (typed, segIdx) => {
-		const scope = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
-		if (scope && !buildSegmentPlace(parsed, segIdx).caseWord)
+		const scopeEdge = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
+		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (typed === SCOPE_OPEN) return;
-		const command = commandAt(parsed, segIdx, typed, scope);
+		const command = commandAt(parsed, segIdx, typed, scopeEdge);
 		if (command !== null)
 			state = stepScriptCommand(state, command, {
 				parsed,
@@ -3382,7 +3382,7 @@ const withoutName = (words, name, spans) =>
  * @param {GitWalkOpts} opts
  */
 function walkGit(parsed, fn, ports, opts) {
-	const walk = newWalk(
+	const walk = buildWalk(
 		parsed,
 		ports.vars,
 		ports.fallbackCwd,

@@ -396,7 +396,7 @@ describe("a write in a stdin script a shell inside another shell's script reads 
 		`bash <<<"bash <<<'${G}'"`,
 		`bash -c "bash <<<'${G}'"`,
 		`bash -c "echo; bash <<<'${G}'"`,
-	])("refuses %j", (command) => {
+	])("refuses %j, judging the innermost shell's script", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
 

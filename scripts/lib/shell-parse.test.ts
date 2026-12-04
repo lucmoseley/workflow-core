@@ -7638,4 +7638,11 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 	it("leaves a nested body no shell reads unread", () => {
 		expect(words("bash <<OUT\ncat <<IN\ngh x\nIN\nOUT")).not.toContain("gh x");
 	});
+	it("hands a script command with no fd-0 redirect its enclosing shell's stdin", () => {
+		expect(words("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
+	});
+
+	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
+		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
 });
