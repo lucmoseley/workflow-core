@@ -1048,10 +1048,7 @@ describe("lib/suite-background.js", () => {
 				"flock /l -c 'npm run test -- -t it'\\''s'",
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
