@@ -45,6 +45,10 @@ describe("commitCalls", () => {
 				},
 			],
 		],
+		[
+			"bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT",
+			[{ call: "bash <<OUT", flag: "m", word: "x" }],
+		],
 	])("reads %j", (command, calls) => {
 		expect(commitCalls(command)).toEqual(calls);
 	});
@@ -58,5 +62,13 @@ describe("commitCalls", () => {
 		["a mention", "grep 'git commit -m x' notes.md"],
 	])("counts no %s", (_name, command) => {
 		expect(commitCalls(command)).toEqual([]);
+	});
+});
+
+describe("a commit a heredoc-fed shell runs (#6689)", () => {
+	it("reads its message", () => {
+		expect(commitCalls("bash <<OUT\ngit commit -m x -- a.js\nOUT")).toEqual([
+			{ call: "bash <<OUT", flag: "m", word: "x" },
+		]);
 	});
 });
