@@ -2886,18 +2886,19 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
+	const redefines =
+		!walk.coprocRedefinable &&
+		mayRedefineUnshownAt(
+			parsed,
+			{ segment, head, cw },
+			{
+				text: (w) => headText(w, walk.scope),
+				isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
+			},
+		);
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	if (
-		!walk.coprocRedefinable &&
-		!runsApart(parsed, head) &&
-		mayRedefineUnshown(
-			cw,
-			buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
-				headText(w, walk.scope),
-			),
-		)
-	) {
+	if (redefines) {
 		walk.functions = withUnshownRedefined(walk.functions);
 		walk.coprocRedefinable = true;
 	}
@@ -3570,25 +3571,32 @@ function stepScriptCommand(
 			stdin: commandStdin(parsed, scope, cw.redirs, head),
 		});
 	const where = { parsed, segIdx: head, spans };
+	const redefines =
+		!next.coprocRedefinable &&
+		mayRedefineUnshownAt(
+			parsed,
+			{ segment, head, cw },
+			{
+				text: (w) => knownText(w, spans),
+				isNumberName: (name) => isScriptNumberName(next, name, spans),
+			},
+		);
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	if (
-		stepped.coprocRedefinable ||
-		runsApart(parsed, head) ||
-		!mayRedefineUnshown(
-			cw,
-			buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
-				knownText(w, spans),
-			),
-		)
-	)
-		return stepped;
+	if (stepped.coprocRedefinable || !redefines) return stepped;
 	return {
 		...stepped,
 		functions: withUnshownRedefined(stepped.functions),
 		coprocRedefinable: true,
 	};
+}
+
+/** @param {ScriptState} state @param {string} name @param {string[]} spans */
+function isScriptNumberName({ locals, lost }, name, spans) {
+	const w = lost.includes(name) ? undefined : locals.get(name);
+	const text = w === undefined ? null : knownText(w, spans);
+	return isKnownNumber(text?.slice(name.length + 1) ?? null);
 }
 
 /** @param {ScriptState} state @param {number} depth @returns {ScriptState} */
@@ -4419,9 +4427,11 @@ function sureCoprocEnds(parsed, extglobOn) {
 						(from === end ||
 							compounds.some(([f, t]) => f === from && t === end)) &&
 						!isInList(parsed.joins[from]) &&
-						isBareCoproc(parsed.segments, from),
+						isBareCoproc(parsed, from),
 				)
-				.map(({ end }) => end),
+				.map(({ from, end }) =>
+					from === end ? commandEnd(parsed, from, extglobOn) : end,
+				),
 		);
 	});
 }
@@ -4447,15 +4457,21 @@ function memoPerReading(memo, parsed, extglobOn, compute) {
 }
 
 /**
- * #6569
- * @param {string[]} segments @param {number} segIdx
+ * #6569, #6635
+ * @param {Parsed} parsed @param {number} segIdx
  */
-function isBareCoproc(segments, segIdx) {
-	const [head, next] = leadWords(segments, segIdx);
-	return (
-		head === "coproc" &&
-		(next === undefined || next === "{" || NAME_RE.test(next))
-	);
+function isBareCoproc(parsed, segIdx) {
+	const words = leadWords(parsed.segments, segIdx);
+	const [head, name] = words;
+	if (head !== "coproc" || name === undefined) return head === "coproc";
+	const subshellNext =
+		parsed.segments[segIdx + 1] === SCOPE_OPEN &&
+		parsed.joins[segIdx + 1] === JOIN.NONE &&
+		!parsed.lifted[segIdx + 1];
+	const named =
+		subshellNext ||
+		reservedWidth(words, 0, buildSegmentPlace(parsed, segIdx)) === 2;
+	return !named || NAME_RE.test(name);
 }
 
 /** @param {string[]} segments @param {number} segIdx */
@@ -4772,6 +4788,8 @@ const HEADER_OPENERS = new Set(
 
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
 function opensNamedCoproc(words, at, { spans, subshellNext }) {
+	const name = words[at - 1];
+	if (name === undefined || name === "[[" || OPENERS.has(name)) return false;
 	const word = words[at];
 	if (word === undefined) return subshellNext;
 	return (
@@ -5558,11 +5576,11 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 		hasFunsub(parsed, segment, i) ||
 		(!opens.includes("case") && written.some(hasLiveFunsubOpener)) ||
 		mayWriteAliases(cw, command) ||
-		evaluatesValue(
-			asWritten(segment + arrayLiteral(parsed, i), spans.map(evaluatedSpan)),
-			command.texts[command.at],
+		isEvaluatingSegment(
+			parsed,
+			{ segment, at: i, head: command.texts[command.at] },
+			() => false,
 		) ||
-		(parsed.expandingBodies.get(i) ?? []).some(expansionEvaluates) ||
 		runsUnshownCode(command.texts, command.at) ||
 		mayWriteHiddenName(command) ||
 		testsHiddenName(command) ||
@@ -5583,17 +5601,24 @@ function arrayLiteral(parsed, i) {
 const evaluatedSpan = (span) =>
 	span.startsWith("'") || span.startsWith("$'") ? "''" : span;
 
-const EXPANSION_EVALUATIONS = [
-	/\$\{![A-Za-z_0-9]+(?![\w[*@])/,
-	/\$\{[\s\S]*?@P\}/,
-	/\$\{\w+\[(?:[^\]A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
-	/\$\{[\w@*]+:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
-	/\$\{\w+\[[@*]\]:(?![-=+?])(?:[^}A-Za-z_$]|\$[#?$!])*(?:[A-Za-z_]|\$(?![#?$!]))/,
+/** @typedef {(name: string) => boolean} IsNumberName */
+
+const KNOWN_NUMBER = /^(?:[+-]?\d+)?$/;
+
+/** @param {string | null} value */
+const isKnownNumber = (value) => value !== null && KNOWN_NUMBER.test(value);
+
+const NAME_EVALUATIONS = [/\$\{![A-Za-z_0-9]+(?![\w[*@])/, /\$\{[\s\S]*?@P\}/];
+
+const EXPANSION_REGIONS = [
+	/\$\{\w+\[([^\]]*)/g,
+	/\$\{[\w@*]+:(?![-=+?])([^}]*)/g,
+	/\$\{\w+\[[@*]\]:(?![-=+?])([^}]*)/g,
 ];
 
-const ASSIGNMENT_EVALUATIONS = [
-	/(?:^|[\s(])\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
-	/(?:^|\s)\w+\[[^\]A-Za-z_$]*[A-Za-z_$][^\]]*\]\+?=/,
+const ASSIGNMENT_REGIONS = [
+	/(?:^|[\s(])\[([^\]]*)\]\+?=/g,
+	/(?:^|\s)\w+\[([^\]]*)\]\+?=/g,
 ];
 
 const EXPANSION_OPENERS = [
@@ -5616,56 +5641,133 @@ const ARITHMETIC_OPERATORS = new Set([
 	"-ge",
 ]);
 
-const INERT_OPERAND =
-	/^(?:\d+|"?\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})"?)$/;
+const ARITHMETIC_TOKEN =
+	/\d\w*(?:#[\w@]+)?|\$(?:[#?$!]|\{[#?$!]\}|\{#\w+(?:\[[@*]\])?\})|\$\{(\w+)\}|\$(\w+)|([A-Za-z_]\w*)|[$`]/g;
 
-/** @param {string} text */
-function expansionEvaluates(text) {
+/** @param {string} text @param {IsNumberName} isNumberName */
+function isInertArithmetic(text, isNumberName) {
+	for (const [token, braced, bare, name] of text.matchAll(ARITHMETIC_TOKEN)) {
+		const read = braced ?? bare ?? name;
+		if (read === undefined ? /^[$`]$/.test(token) : !isNumberName(read))
+			return false;
+	}
+	return true;
+}
+
+/**
+ * @param {string} text @param {RegExp[]} regions @param {IsNumberName} isNumberName
+ */
+const hasEvaluatingRegion = (text, regions, isNumberName) =>
+	regions.some((re) =>
+		[...text.matchAll(re)].some(
+			(m) => !isInertArithmetic(requiredGroup(m, 1, re), isNumberName),
+		),
+	);
+
+/** @param {string} text @param {IsNumberName} isNumberName */
+function expansionEvaluates(text, isNumberName) {
 	const unescaped = maskEscapes(text);
 	return (
-		EXPANSION_EVALUATIONS.some((re) => re.test(unescaped)) ||
-		EXPANSION_OPENERS.some((opener) => arithmeticHoldsName(unescaped, opener))
+		NAME_EVALUATIONS.some((re) => re.test(unescaped)) ||
+		hasEvaluatingRegion(unescaped, EXPANSION_REGIONS, isNumberName) ||
+		EXPANSION_OPENERS.some((opener) =>
+			hasEvaluatingArithmetic(unescaped, opener, isNumberName),
+		)
 	);
 }
 
-/** @param {string} text @param {string | null | undefined} head */
-function evaluatesValue(text, head) {
-	if (expansionEvaluates(text)) return true;
-	if (ASSIGNMENT_EVALUATIONS.some((re) => re.test(text))) return true;
-	if (arithmeticHoldsName(text, ARITHMETIC_COMMAND)) return true;
+/**
+ * @param {string} text @param {string | null | undefined} head
+ * @param {IsNumberName} isNumberName
+ */
+function evaluatesValue(text, head, isNumberName) {
+	if (expansionEvaluates(text, isNumberName)) return true;
+	if (hasEvaluatingRegion(text, ASSIGNMENT_REGIONS, isNumberName)) return true;
+	if (hasEvaluatingArithmetic(text, ARITHMETIC_COMMAND, isNumberName))
+		return true;
 	if (head !== CONDITIONAL_HEAD && !text.includes("]]")) return false;
 	const words = text.trim().split(/\s+/);
 	return words.some(
 		(word, k) =>
 			ARITHMETIC_OPERATORS.has(word) &&
 			[words[k - 1], words[k + 1]].some(
-				(operand) => operand === undefined || !INERT_OPERAND.test(operand),
+				(operand) =>
+					operand === undefined ||
+					operand.includes("'") ||
+					!isInertArithmetic(operand, isNumberName),
 			),
+	);
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {{ segment: string, at: number, head: string | null | undefined }} read
+ * @param {IsNumberName} isNumberName
+ */
+const isEvaluatingSegment = (parsed, { segment, at, head }, isNumberName) =>
+	evaluatesValue(
+		asWritten(
+			segment + arrayLiteral(parsed, at),
+			parsed.spans.map(evaluatedSpan),
+		),
+		head,
+		isNumberName,
+	) ||
+	(parsed.expandingBodies.get(at) ?? []).some((body) =>
+		expansionEvaluates(body, isNumberName),
+	);
+
+/** @param {ReadCommand} command @param {IsNumberName} isNumberName */
+function isEvaluatingCommand({ texts, at }, isNumberName) {
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	const evaluates = (/** @type {string | null} */ arg) =>
+		arg === null || !isInertArithmetic(arg, isNumberName);
+	if (head === "let")
+		return args.some((arg) =>
+			evaluates(arg?.replace(/^[A-Za-z_]\w*=(?!=)/, "") ?? null),
+		);
+	if (!isIntegerDeclaration(head, args)) return false;
+	return args.some(
+		(arg) =>
+			arg === null ||
+			(!arg.startsWith("-") &&
+				arg.includes("=") &&
+				evaluates(arg.slice(arg.indexOf("=") + 1))),
 	);
 }
 
 /** @typedef {{ open: string, nest: string, close: string }} ArithmeticOpener */
 
-/** @param {string} text @param {ArithmeticOpener} opener */
-function arithmeticHoldsName(text, opener) {
+/**
+ * @param {string} text @param {ArithmeticOpener} opener
+ * @param {IsNumberName} isNumberName
+ */
+function hasEvaluatingArithmetic(text, opener, isNumberName) {
 	const { open } = opener;
 	for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
 		const opensWord = open !== "((" || /^$|[\s(]$/.test(text.slice(at - 1, at));
-		if (opensWord && namedBeforeClose(text, at + open.length, opener))
+		if (
+			opensWord &&
+			!isInertArithmetic(
+				bodyBeforeClose(text, at + open.length, opener),
+				isNumberName,
+			)
+		)
 			return true;
 	}
 	return false;
 }
 
 /** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
-function namedBeforeClose(text, from, { nest, close }) {
+function bodyBeforeClose(text, from, { nest, close }) {
 	let depth = 1;
-	for (const c of text.slice(from)) {
+	for (let k = from; k < text.length; k++) {
+		const c = text[k];
 		if (c === nest) depth++;
-		else if (c === close && --depth === 0) return false;
-		else if (/[A-Za-z_$]/.test(c)) return true;
+		else if (c === close && --depth === 0) return text.slice(from, k);
 	}
-	return false;
+	return text.slice(from);
 }
 
 /** @param {ReadCommand} command */
@@ -5814,12 +5916,14 @@ function evaluatesOnAssign({ texts, at }) {
 			(args.some((arg) => arg !== null && /^-[a-z]*o/.test(arg)) &&
 				args.includes("xtrace"))
 		);
-	return (
-		typeof head === "string" &&
-		NAME_DECLARERS.has(head) &&
-		args.some((arg) => arg === null || /^-[^-]*i/.test(arg))
-	);
+	return isIntegerDeclaration(head, args);
 }
+
+/** @param {string | null | undefined} head @param {(string | null)[]} args */
+const isIntegerDeclaration = (head, args) =>
+	typeof head === "string" &&
+	NAME_DECLARERS.has(head) &&
+	args.some((arg) => arg === null || /^-[^-]*i/.test(arg));
 
 /** @param {(string | null)[]} args */
 function optionWords(args) {
@@ -5907,6 +6011,37 @@ function buildReadCommand(words, spans, text) {
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayRedefineUnshown = (cw, command) =>
 	runsUnshownCode(command.texts, command.at) || mayWriteAliases(cw, command);
+
+/**
+ * @param {Parsed} parsed
+ * @param {{ segment: string, head: number, cw: CommandWords }} at
+ * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName }} reading
+ */
+function mayRedefineUnshownAt(parsed, { segment, head, cw }, reading) {
+	if (runsApart(parsed, head)) return false;
+	const command = buildReadCommand(
+		cw.words.slice(cw.wi),
+		parsed.spans,
+		reading.text,
+	);
+	const reassigned = new Set(
+		cw.words
+			.slice(cw.assignStart, cw.assignEnd - 1)
+			.map((w) => beforeFirst(assignedName(w, parsed.spans), "[")),
+	);
+	/** @type {IsNumberName} */
+	const isNumberName = (name) =>
+		!reassigned.has(name) && reading.isNumberName(name);
+	return (
+		mayRedefineUnshown(cw, command) ||
+		isEvaluatingCommand(command, isNumberName) ||
+		isEvaluatingSegment(
+			parsed,
+			{ segment, at: head, head: command.texts[command.at] },
+			isNumberName,
+		)
+	);
+}
 
 /** @param {ReadonlySet<string>} functions @returns {ReadonlySet<string>} */
 const withUnshownRedefined = (functions) =>
