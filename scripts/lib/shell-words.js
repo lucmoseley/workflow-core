@@ -137,9 +137,9 @@ const unescapeAmong = (text, escapable) =>
 /**
  * @param {string} s
  * @param {boolean} double
- * @param {boolean} [withPlaces]
+ * @param {boolean} withPlaces
  */
-function parseEscapes(s, double, withPlaces = false) {
+function parseEscapes(s, double, withPlaces) {
 	let text = "";
 	let bare = "";
 	let at = -1;
@@ -149,8 +149,8 @@ function parseEscapes(s, double, withPlaces = false) {
 	/** @param {number} end */
 	const flush = (end) => {
 		const chunk = s.slice(runStart, end);
-		const op = at < 0 ? chunk.search(/[$`]/) : -1;
-		if (op >= 0) at = text.length + op;
+		const expansionAt = at < 0 ? chunk.search(/[$`]/) : -1;
+		if (expansionAt >= 0) at = text.length + expansionAt;
 		text += chunk;
 		bare += double ? "\0".repeat(chunk.length) : chunk;
 		if (withPlaces)
@@ -231,7 +231,7 @@ function tildeAt(bare, empties) {
 function decodeDollarQuote(lit, recorded) {
 	const dollar =
 		!isBareSpan(recorded) &&
-		endRun(parseEscapes(lit, false).bare, "$").length % 2 === 1;
+		endRun(parseEscapes(lit, false, false).bare, "$").length % 2 === 1;
 	if (!dollar) return { lit, recorded };
 	const span = recorded.slice(1);
 	return {
