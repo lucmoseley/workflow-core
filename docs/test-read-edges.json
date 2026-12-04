@@ -18130,7 +18130,6 @@
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-guard-test-isolation.test.ts",
 			"scripts/check-harness-canary.test.ts",
-			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-orphaned-edits.test.ts",
 			"scripts/check-stranded-file-claims.test.ts",
 			"scripts/checker-registrations.test.ts",
