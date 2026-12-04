@@ -29,6 +29,10 @@ import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 const require = createRequire(import.meta.url);
+// #6718
+const {
+	memoScriptParse,
+}: typeof import("./script-parse-memo.mts") = require("./script-parse-memo.mts");
 
 let dir: string;
 let store: string;
@@ -208,6 +212,20 @@ describe("every enabled core runs, none stopping the rest", () => {
 			permissionDecisionReason: "refused by a",
 			additionalContext: readText("alpha"),
 		});
+	});
+
+	it("computes a script parse once for all of one dispatch's cores (#6718)", () => {
+		let parses = 0;
+		const parse = () => {
+			memoScriptParse(["bash -c script", [], null], () => {
+				parses += 1;
+			});
+			return null;
+		};
+		run([buildCore("a", parse), buildCore("b", parse), buildCore("c", parse)]);
+		expect(parses).toBe(1);
+		run([buildCore("a", parse)]);
+		expect(parses).toBe(2);
 	});
 
 	it("joins the cores' contexts in manifest order, each latched as its own", () => {
