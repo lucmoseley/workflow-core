@@ -273,6 +273,7 @@ const withLoneBackslashEscaped = (body) =>
 /** @param {string} text @param {boolean} nested @returns {string} */
 function buildDollarText(text, nested) {
 	let out = "";
+	let quote = "";
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		if (c === "`") {
@@ -286,9 +287,32 @@ function buildDollarText(text, nested) {
 			);
 			if (end < 0) break;
 			i = end - 1;
-		} else out += c === "\\" ? text.slice(i, ++i + 1) : c;
+		} else {
+			const step = c === "\\" ? text.slice(i, i + 2) : c;
+			const read = readStep(step, quote, nested);
+			out += read.kept;
+			quote = read.quote;
+			i += step.length - 1;
+		}
 	}
 	return out;
+}
+
+/**
+ * @param {string} step @param {string} quote @param {boolean} inBody
+ * @returns {{ kept: string, quote: string }}
+ */
+function readStep(step, quote, inBody) {
+	if (!inBody) return { kept: step, quote };
+	const continues = step === "\\\n" && quote !== "'";
+	return { kept: continues ? "" : step, quote: quoteAfter(quote, step) };
+}
+
+/** @param {string} quote @param {string} step */
+function quoteAfter(quote, step) {
+	const c = quote === "'" ? step.slice(-1) : step;
+	if (quote) return c === quote ? "" : quote;
+	return c === "'" || c === '"' ? c : "";
 }
 
 /** @param {string} raw @param {{ nested: boolean, closed: boolean }} at */
@@ -846,10 +870,10 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {boolean} [inDouble]
+ * @param {boolean} [escapeOnce]
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start, inDouble = false) {
+function placeFrom(parsed, text, start, escapeOnce = false) {
 	const { segments, lifted, spans, bodyLifted } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
@@ -873,13 +897,14 @@ function placeFrom(parsed, text, start, inDouble = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
+		const inBareTicks = backtickEnds.some((end) => end !== null);
 		const place =
 			cursor === null
 				? null
 				: withBacktickClose(
 						seekSegment(
 							asWritten(segment, spans),
-							{ text, inDouble },
+							{ text, escapeOnce, inBareTicks },
 							cursor,
 							skips,
 						),
@@ -889,7 +914,7 @@ function placeFrom(parsed, text, start, inDouble = false) {
 		places.push(
 			...placeLifted(
 				segment,
-				{ spans, text, inDouble },
+				{ spans, text, escapeOnce },
 				place,
 				liftedCount - bodyLiftCount,
 			),
@@ -953,12 +978,12 @@ function heredocSkips(text, heredocLines, firstLine) {
 
 /**
  * @param {string} typed
- * @param {{ text: string, inDouble: boolean }} source
+ * @param {{ text: string, escapeOnce: boolean, inBareTicks: boolean }} source
  * @param {number} from
  * @param {Map<number, number>} skips
  * @returns {Place | null}
  */
-function seekSegment(typed, { text, inDouble }, from, skips) {
+function seekSegment(typed, { text, escapeOnce, inBareTicks }, from, skips) {
 	/** @type {number | null} */
 	let at = from;
 	while (at !== null) {
@@ -967,16 +992,22 @@ function seekSegment(typed, { text, inDouble }, from, skips) {
 			at = skipTo;
 			continue;
 		}
-		const place = matchAt(typed, text, at, inDouble);
+		const place =
+			matchAt(typed, text, at, escapeOnce || inBareTicks) ??
+			(inBareTicks && !escapeOnce ? matchAt(typed, text, at, false) : null);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
 	return null;
 }
 
+const CONTINUATION = /\\+\n/y;
+
 /** @param {string} text @param {number} at */
 function pastJoin(text, at) {
-	if (text.startsWith("\\\n", at)) return at + 2;
+	CONTINUATION.lastIndex = at;
+	const joined = CONTINUATION.exec(text)?.[0];
+	if (joined !== undefined) return at + joined.length;
 	if (text.charAt(at) === "#") {
 		const eol = text.indexOf("\n", at);
 		return eol < 0 ? text.length : eol;
@@ -985,8 +1016,6 @@ function pastJoin(text, at) {
 		? at + 1
 		: null;
 }
-
-const CONTINUATION = /\\+\n/y;
 
 /**
  * #6590
@@ -1012,10 +1041,10 @@ function pastContinuations(text, at, typed, i) {
  * @param {string} typed
  * @param {string} text
  * @param {number} from
- * @param {boolean} inDouble
+ * @param {boolean} escapeOnce
  * @returns {Place | null}
  */
-function matchAt(typed, text, from, inDouble) {
+function matchAt(typed, text, from, escapeOnce) {
 	/** @type {number[]} */
 	const textAt = [];
 	let at = from;
@@ -1024,7 +1053,7 @@ function matchAt(typed, text, from, inDouble) {
 		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
 			at = text.indexOf("\n", at);
 		if (
-			inDouble &&
+			escapeOnce &&
 			text.charAt(at) === "\\" &&
 			'"\\$`'.includes(typed.charAt(i)) &&
 			text.charAt(at + 1) === typed.charAt(i)
@@ -1047,12 +1076,12 @@ function matchAt(typed, text, from, inDouble) {
 
 /**
  * @param {string} segment
- * @param {{ spans: string[], text: string, inDouble: boolean }} source
+ * @param {{ spans: string[], text: string, escapeOnce: boolean }} source
  * @param {Place | null} place
  * @param {number} liftedCount
  * @returns {(Place | null)[]}
  */
-function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
+function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(liftedCount).fill(null);
 	if (place === null || liftedCount === 0) return unplaced;
@@ -1070,7 +1099,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 				null,
 				...(bodyAt === undefined
 					? inner.segments.map(() => null)
-					: placeFrom(inner, text, bodyAt, inDouble || sub.backtick)),
+					: placeFrom(inner, text, bodyAt, escapeOnce || sub.backtick)),
 				null,
 			);
 		}

@@ -8153,6 +8153,68 @@ describe("a top-level escaped backslash before a newline (#6694)", () => {
 	});
 });
 
+describe("a bare backtick body ending a line in an even backslash run (#6713)", () => {
+	const placed = (command: string) =>
+		placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+
+	it("joins the continuation the backtick pass leaves, as its $(…) twin", () => {
+		expect(parseCommand("x=`echo a\\\\\ngit push`; git s").segments).toEqual(
+			parseCommand("x=$(echo a\\\ngit push); git s").segments,
+		);
+	});
+
+	it("places every segment of the joined body", () => {
+		const command = "x=`echo a\\\\\ngit push`; git s";
+		expect(placed(command)).toEqual([
+			"x=",
+			null,
+			"echo a\\\\\ngit push",
+			null,
+			"",
+			" git s",
+		]);
+	});
+
+	it("places the line after a kept backslash pair at its own first character", () => {
+		expect(placed("x=`echo a\\\\\\\\\ngit push`")).toEqual([
+			"x=",
+			null,
+			"echo a\\\\\\\\",
+			"git push",
+			null,
+		]);
+	});
+
+	it("places the body after a blank line that follows the continuation", () => {
+		const places = placed("x=`echo a\\\\\n\ngit push`; git s");
+		expect(places).toContain("git push");
+		expect(places).toContain(" git s");
+	});
+
+	it.each([
+		["x=`echo a\\$b`; git s", "echo a\\$b"],
+		["x=`echo a\\\\b`; git s", "echo a\\\\b"],
+		["x=`echo 'a\\\\b'; git push`; git s", "echo 'a\\\\b'"],
+		['x=`echo "a\\\\$b"; git push`; git s', 'echo "a\\\\$b"'],
+	])("places an escaped body %j", (command, body) => {
+		const places = placed(command);
+		expect(places).toContain(body);
+		expect(places).toContain(" git s");
+	});
+
+	it.each([
+		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\ngit push"],
+		['x=`echo "a\\\\\ngit push"`', 'echo "agit push'],
+	])(
+		"joins %j only outside single quotes, as bash does",
+		(command, segment) => {
+			expect(parseCommand(command).segments).toContain(segment);
+		},
+	);
+});
+
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
 	const words = (command: string) =>
 		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
