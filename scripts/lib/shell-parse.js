@@ -2026,11 +2026,32 @@ function isMessageOpen(lx) {
 	);
 }
 
+const POSITIONAL_READ =
+	/\$(?:[0-9@*]|\{#?[0-9@*]|\{!|\{?BASH_ARGV)|\b(?:for|select)[ \t]+\w+[ \t]*(?:[;\n]|do\b)|\bgetopts\b/;
+
+/** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
+function isInertScriptArgumentAt(lx, spans, prefix) {
+	const run = quoteOpenerRun(lx, prefix);
+	if (run === null) return false;
+	let at = run.findIndex((_, i) => isShellScriptNext(run.slice(0, i), spans));
+	if (at < 0) return false;
+	while (at < run.length && isShellScriptNext(run.slice(0, at + 1), spans))
+		at++;
+	const script = run[at];
+	if (script === undefined) return false;
+	const { text, known } = literal(script, spans);
+	return known && !POSITIONAL_READ.test(text);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+const isDataWordOpen = (lx, spans) =>
+	isMessageOpen(lx) || (lx.frames !== "" && isInertScriptArgumentAt(lx, spans));
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
 	lx.hasOpenSubscript() ||
 	lx.inSubstitutionBody() ||
-	isMessageOpen(lx) ||
+	isDataWordOpen(lx, spans) ||
 	isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
@@ -2039,12 +2060,16 @@ function quoteOpenerRun(lx, prefix) {
 	return ran ? words.slice(wi) : null;
 }
 
-/** #6698 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+/** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isInScriptSubstitution(lx, spans) {
 	const lexed = lx.masked();
-	return lx
-		.openSubstitutionStarts()
-		.some((at) => isShellScriptOpen(lx, spans, lexed.slice(0, at)));
+	return lx.openSubstitutionStarts().some((at) => {
+		const prefix = lexed.slice(0, at);
+		return (
+			isShellScriptOpen(lx, spans, prefix) ||
+			isInertScriptArgumentAt(lx, spans, prefix)
+		);
+	});
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
@@ -2269,7 +2294,7 @@ function buildFallbackSplitter(lx, spans) {
  * @returns {((line: string) => boolean) | null}
  */
 function buildHeldWordTest(tracker, quoteOpen, spans) {
-	if (quoteOpen && isMessageOpen(tracker)) {
+	if (quoteOpen && isDataWordOpen(tracker, spans)) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}

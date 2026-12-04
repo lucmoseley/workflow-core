@@ -2065,6 +2065,43 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		`bash -c 'cd /b; '$(gh x)"true\n"$(gh w)"gh y"`,
+		`bash -c 'cd /b; '\`gh x\`"true\n"\`gh w\`"gh y"`,
+		`bash -c 'cd /b; '<(gh x)"true\n"<(gh w)"gh y"`,
+	])(
+		"walks a split shell script word running on through a second substitution, the substitutions in the outer shell and the script's lines in it, %s (#6811)",
+		(command) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual([
+				"gh=/start",
+				"gh=/start",
+				"$()gh=/b",
+			]);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b' $(gh x\n) "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' "a\ngh y"; gh z`, ["gh=/start"]],
+		[`sudo bash -c 'cd /b' x 'a\ngh y'`, []],
+		[`bash -c 'eval "$1"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'eval "$1"' x "a\ngh y"; true`, ["gh=/start"]],
+		[`bash -c 'for a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'for a do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'select a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c 'while getopts c: o; do eval "$OPTARG"; done' x -c "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -x 'cd /b' "a\ngh y"`, []],
+	])(
+		"walks no line of a quoted argument after a -c script unless the script reads its positional parameters, %s (#6811)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
 	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
 		expect(
 			writtenSegments(`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`),
