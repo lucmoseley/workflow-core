@@ -5,7 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildKeyHelper, buildOverflowLaunch } from "./overflow-key.js";
+import { launchAuthRefusal } from "./launch-auth.js";
+import {
+	buildChildLaunch,
+	buildKeyHelper,
+	buildOverflowLaunch,
+} from "./overflow-key.js";
 
 const KEY = "sk-fake-overflow-key";
 let dir = "";
@@ -105,5 +110,71 @@ describe("buildOverflowLaunch, the launch's `--settings` and stripped environmen
 			/set it with `node \S*write-secret\.js WFC_MISSING`/,
 		);
 		expect(built.why).not.toContain("sk-fake");
+	});
+});
+
+describe("buildChildLaunch, an overflow job's child on its seat (#6819)", () => {
+	let seat = "";
+	beforeEach(() => {
+		const home = path.join(dir, "home");
+		seat = path.join(home, ".claude2");
+		fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+		fs.mkdirSync(seat);
+		fs.writeFileSync(
+			path.join(home, ".claude", "refill-seats"),
+			"~/.claude2\n~/.claude2 api key=WFC_K grant=200 cycle-day=20\n",
+		);
+		vi.stubEnv("HOME", home);
+		vi.stubEnv("WFC_SECRETS_FILE", secrets);
+	});
+	afterEach(() => vi.unstubAllEnvs());
+
+	it("adds nothing off an overflow job", () => {
+		const env = { KEEP: "1" };
+		expect(buildChildLaunch(seat, env)).toEqual({ env });
+	});
+
+	it("hands the job's key helper to a child on the job's own seat, dropping the session id", () => {
+		const built = buildChildLaunch(seat, {
+			WFC_OVERFLOW_KEY_VAR: "WFC_K",
+			CLAUDE_CODE_SESSION_ID: "the-job",
+		});
+		if (!("settings" in built) || built.settings === undefined)
+			throw new Error(JSON.stringify(built));
+		expect(JSON.parse(built.settings).apiKeyHelper).toBe(
+			buildKeyHelper("WFC_K", secrets),
+		);
+		expect(built.env).toEqual({ WFC_OVERFLOW_KEY_VAR: "WFC_K" });
+	});
+
+	it("builds settings launch-auth admits on a seat that reads no login", () => {
+		const built = buildChildLaunch(seat, { WFC_OVERFLOW_KEY_VAR: "WFC_K" });
+		if ("why" in built) throw new Error(built.why);
+		const buildStatusRun = () => ({
+			status: 0,
+			stdout: JSON.stringify({ authMethod: "none" }),
+			stderr: "",
+		});
+		expect(
+			launchAuthRefusal({
+				bin: "claude",
+				env: { ...built.env, CLAUDE_CONFIG_DIR: seat },
+				cwd: dir,
+				settings: built.settings,
+				bg: false,
+				spawn: buildStatusRun as never,
+			}),
+		).toBeNull();
+	});
+
+	it("refuses a key no overflow seat declares", () => {
+		const built = buildChildLaunch(seat, { WFC_OVERFLOW_KEY_VAR: "WFC_NONE" });
+		expect(built).toEqual({ why: "no overflow seat has key=WFC_NONE" });
+	});
+
+	it("leaves a child on another seat to that seat's login", () => {
+		const other = path.join(dir, "home", ".claude3");
+		const env = { WFC_OVERFLOW_KEY_VAR: "WFC_K" };
+		expect(buildChildLaunch(other, env)).toEqual({ env });
 	});
 });

@@ -361,7 +361,7 @@ function hasParamBinding(code, name) {
 /** @param {string} code @param {string} name @returns {boolean} */
 function isRebound(code, name) {
 	const assigned = new RegExp(
-		`(?:^|[^\\w$.])${escapeRe(name)}\\s*(?:=>|=(?![=>]))`,
+		`(?:^|[^\\w$.])${escapeRe(name)}\\s*(?:=>|=(?![=>]))|\\b(?:function\\s*\\*?|class)\\s*${escapeRe(name)}(?![\\w$])`,
 	);
 	return (
 		assigned.test(code) ||
