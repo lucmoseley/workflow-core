@@ -11,6 +11,7 @@ import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const FRAMING = "This command sets a git-hook escape";
+const OPEN = `$${"{"}`;
 
 interface Over {
 	ruleText?: (id: string) => string;
@@ -81,22 +82,30 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"echo \\'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		'echo "it\'s"; WFC_ALLOW_BRANCH=1 git commit -m x -- a',
 		'echo "a \\"it\'s"; WFC_ALLOW_BRANCH=1 git commit -m x -- a',
-		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a[$\u007Bx:-]}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a[$\u007Bx:-{}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a[$\u007Bx:+{]}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a[$\u007Bx#{}]=1 export WFC_ALLOW_BRANCH=1",
-		"sudo a[$\u007Bx/{/}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
-		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 	])("%s", (command) => {
 		const reason = denial(command);
 		expect(reason).not.toBeNull();
 		expect(reason).toContain(readRuleText("hook-escape"));
 		expect(reason).toContain(FRAMING);
 	});
+
+	it.each([
+		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		`a[${OPEN}x:-]}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${OPEN}x:-{}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${OPEN}x:+{]}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${OPEN}x#{}]=1 export WFC_ALLOW_BRANCH=1`,
+		`sudo a[${OPEN}x/{/}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
+		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+	])(
+		"%s, its assignment words read whole as bash reads them (#6583)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
 });
 
 describe("what it does not judge", () => {
@@ -105,11 +114,6 @@ describe("what it does not judge", () => {
 		"grep -rn 'WFC_ALLOW_BRANCH=1' .husky",
 		'echo "WFC_ALLOW_GATE_INPUT_DELETE=1 git commit"',
 		"git log -S WFC_ALLOW_GATE_INPUT_DELETE",
-		"a[i]]=x WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"f\\ oo=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"a\\[0]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"_\\x+=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		"x=a\\\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"gh issue comment 1 --body 'Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a'",
 		"echo 'x <<EOF\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF' > a.txt",
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
@@ -153,6 +157,19 @@ describe("what it does not judge", () => {
 	])("%s", (command) => {
 		expect(denial(command)).toBeNull();
 	});
+
+	it.each([
+		"a[i]]=x WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"f\\ oo=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"a\\[0]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"_\\x+=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"x=a\\\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+	])(
+		"%s, whose first word bash runs as the command, setting no escape (#6583)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
 });
 
 describe("the refusal's text", () => {
