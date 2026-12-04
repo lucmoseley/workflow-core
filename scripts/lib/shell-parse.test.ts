@@ -1666,6 +1666,17 @@ describe("walkCommands", () => {
 		expect(shown(command)).toContain("[push]");
 	});
 
+	it.each([
+		["c && x=gh; $x", null],
+		["if c; then x=gh; fi; $x", null],
+		["x=gh; $x", "gh"],
+	])(
+		"settles a held head only past a sure assignment: %s (#6815)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -1762,17 +1773,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])("keeps a sure assignment sure: %s (#6815)", (command, cwd) => {
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
-
-	it.each([
-		["c && x=gh; $x", null],
-		["if c; then x=gh; fi; $x", null],
-		["x=gh; $x", "gh"],
-	])(
-		"settles a held head only past a sure assignment: %s (#6815)",
-		(command, head) => {
-			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
-		},
-	);
 
 	it("ends a subshell's cd at its closing bracket", () => {
 		expect(cwds("(cd /a && gh x); gh y")).toEqual([
