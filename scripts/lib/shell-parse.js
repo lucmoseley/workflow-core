@@ -901,7 +901,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const escapes = escapesAt(escapeOnce, backtickEnds);
+		const escapes = escapesFor(escapeOnce, backtickEnds);
 		const place =
 			cursor === null
 				? null
@@ -934,7 +934,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
  * @param {boolean} escapeOnce @param {(number | null)[]} backtickEnds
  * @returns {Escapes}
  */
-function escapesAt(escapeOnce, backtickEnds) {
+function escapesFor(escapeOnce, backtickEnds) {
 	if (escapeOnce) return "escaped";
 	return backtickEnds.some((end) => end !== null) ? "either" : "plain";
 }
@@ -1005,20 +1005,20 @@ function seekSegment(typed, { text, escapes }, from, skips) {
 			at = skipTo;
 			continue;
 		}
-		const place = matchEscapes(typed, text, at, escapes);
+		const place = matchUnder(typed, text, at, escapes);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
 	return null;
 }
 
-/** #6662 @typedef {"plain" | "escaped" | "either"} Escapes */
+/** @typedef {"plain" | "escaped" | "either"} Escapes */
 
 /**
  * @param {string} typed @param {string} text @param {number} at
  * @param {Escapes} escapes
  */
-function matchEscapes(typed, text, at, escapes) {
+function matchUnder(typed, text, at, escapes) {
 	if (escapes === "plain") return matchAt(typed, text, at, false);
 	const place = matchAt(typed, text, at, true);
 	return (
@@ -1619,29 +1619,52 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	/** @type {(line: string) => string} */
-	let linePart = (line) => line;
+	/** @type {(line: string) => boolean} */
+	let isAbsorbed = () => false;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			linePart = openLinePart(lx, spans);
+			isAbsorbed = openAbsorber(lx, spans);
 		}
-		const read = linePart(line);
-		if (!isCommandAbsorbed(read, spans)) return "keep";
+		if (!isAbsorbed(line)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(line: string) => string} */
-function openLinePart(lx, spans) {
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(line: string) => boolean} */
+function openAbsorber(lx, spans) {
 	if (!lx.frames || !isShellScriptOpen(lx, spans))
-		return (line) => framedPart(lx, line);
+		return (line) => isCommandAbsorbed(framedPart(lx, line), spans);
+	if (isScriptTextAbsorbed(openingScriptText(lx), spans)) return () => true;
 	const decode = openScriptDecoder(lx);
-	return (line) => scriptLinePart(lx, line, decode);
+	return (line) =>
+		isScriptTextAbsorbed(scriptLinePart(lx, line, decode), spans);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx */
+function openingScriptText(lx) {
+	const { wordSoFar } = splitAtOpenWord(lx.prefix);
+	return withScratchSpans(
+		lx.spans,
+		() => scriptWordValue(lx.clone(), lx.prefix.length - wordSoFar.length).text,
+	);
+}
+
+/** #6597 @param {string} text @param {string[]} spans @returns {boolean} */
+function isScriptTextAbsorbed(text, spans) {
+	return withScratchSpans(spans, () => {
+		const inner = new Lexer(spans);
+		return (
+			isMaskedAbsorbed(maskText(inner, text), spans, true) ||
+			(inner.frames !== "" &&
+				isShellScriptOpen(inner, spans) &&
+				isScriptTextAbsorbed(openingScriptText(inner), spans))
+		);
+	});
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @returns {(text: string) => string} */
@@ -1687,24 +1710,35 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/** @param {string} segment @param {string[]} spans */
-function guardedWords(segment, spans) {
-	const { words, wi, ran } = commandWords(segment, { bare: true });
+/** @param {string} segment @param {string[]} spans @param {boolean} [inScript] */
+function guardedWords(segment, spans, inScript = false) {
+	const { words, wi, ran } = commandWords(segment, { bare: !inScript });
 	const run = words.slice(wi);
-	const [head] = run;
-	return ran &&
-		head !== undefined &&
-		GUARDED_HEADS.includes(basename(literal(head, spans).text))
-		? run
-		: null;
+	if (!ran) return null;
+	const heads = inScript ? unwrappedHeads(run, spans) : run.slice(0, 1);
+	return heads.some((head) => isGuardedHead(head, spans)) ? run : null;
 }
+
+/** @param {string} head @param {string[]} spans */
+const isGuardedHead = (head, spans) =>
+	GUARDED_HEADS.includes(basename(literal(head, spans).text));
+
+/** #6597 @param {string[]} run @param {string[]} spans */
+const unwrappedHeads = (run, spans) =>
+	unwrap(run, spans).flatMap(({ words: [head] }) =>
+		head === undefined ? [] : [head],
+	);
 
 /** @param {string} line @param {string[]} spans */
 const isCommandAbsorbed = (line, spans) =>
 	withScratchSpans(spans, () =>
-		flatSegments(maskText(new Lexer(spans), line)).some(
-			(seg) => guardedWords(seg, spans) !== null,
-		),
+		isMaskedAbsorbed(maskText(new Lexer(spans), line), spans, false),
+	);
+
+/** @param {string} masked @param {string[]} spans @param {boolean} inScript */
+const isMaskedAbsorbed = (masked, spans, inScript) =>
+	flatSegments(masked).some(
+		(seg) => guardedWords(seg, spans, inScript) !== null,
 	);
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */

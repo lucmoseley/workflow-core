@@ -1810,6 +1810,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["bash -c 'cd /b; gh y\ntrue'", "gh y=/b"],
+		["bash -c $'cd /b\\x3b gh y\ntrue'", "gh y=/b"],
+		["bash -c 'cd /b\nenv gh y'", "env gh y=/b"],
+		["bash -c 'cd /b\ncommand gh y'", "command gh y=/b"],
+		["bash -c 'cd /b\nsudo gh y'", "sudo gh y=/b"],
+		[`bash -c 'cd /b\nbash -c "gh y"'`, 'bash -c "gh y"=/b'],
+		[`bash -c 'cd /b; bash -c "gh y\ntrue"'`, "gh y=/b"],
+		[`bash -c 'cd /b\nbash -c "gh y\ntrue"'`, "gh y=/b"],
+		[`bash -c $'cd /b; bash -c "gh y\ntrue"'`, "gh y=/b"],
+		["bash -c 'cd /b; { gh y\ntrue; }'", "gh y=/b"],
+		["bash -c 'cd /b\ncat <<E\n$(env gh y)\nE'", "env gh y=/b"],
+	])(
+		"walks a split shell script whose guarded command sits on its opening line, behind a wrapper or in a nested -c, %s (#6597)",
+		(command, placed) => {
+			const placedRuns = walkMap(
+				command,
+				(c) => `${asWritten(c.words.join(" "), c.spans)}=${c.cwd}`,
+				{ cwd: "/start" },
+			);
+			expect(placedRuns).toContain(placed);
+		},
+	);
+
 	it("decodes a split ANSI-C script's closing line when its word runs on past the line (#6519)", () => {
 		const gh = walkMap(`bash -c $'cd /b\ncd \\'/c\\'; gh y'"a\nb"`, (c) => ({
 			words: c.words.map((w) => literal(w, c.spans).text),
