@@ -720,7 +720,7 @@ const OPENS_RE =
 	/(?<![\w-])(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)(?![\w-])/i;
 const CLAUSE_BREAK_RE = /[,;:—–]|\.\s/;
 const CLOSES_AT_MOMENT_RE =
-	/(?:(?<![\w-])(?:until|till|through|by|before|ending|expiring|closing)|(?:\(|(?<![\w-])(?:and|then|but) )(?:end(?:s|ed)?|expire[sd]|lapse[sd]|close[sd]|runs? out|ran out))(?: (?:at|on|in|around|about|no later than))*\s*$/i;
+	/(?:(?<![\w-])(?:until|till|through|by|before|to|ending|expiring|lapsing|closing)|(?:\(|(?<![\w-])(?:and|then|but) )(?:ends|expires|lapses|closes|runs out))(?: (?:at|on|in|around|about|roughly|or after|or before|no earlier than|no later than))*\s*$/i;
 const ADDED_RE = /^,? (?:for|plus|\+) $/i;
 
 /**
