@@ -74,6 +74,21 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		`x='$y'; y="gh pr create"; eval $x`,
+		`x='a;gh pr create'; eval $x`,
+		`x='$(gh pr create)'; eval echo $x`,
+		`x='y=gh; $y pr create --fill'; eval "$x"`,
+		`x='y=gh; $y pr create --fill'; eval $x`,
+		`x='a;gh pr create'; bash -c "$x"`,
+		`x='a;gh pr create'; bash -c "echo $x"`,
+	])(
+		"%s, eval text held in a value that holds shell syntax (#6852)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
@@ -180,6 +195,8 @@ describe("what it leaves alone on gh", () => {
 		'eval "gh pr view 12"',
 		`x="gh pr view 12"; eval '$x'`,
 		`x="gh pr create --fill"; eval "echo \\$x"`,
+		`x='echo $y'; y="gh pr create"; eval "$x"`,
+		`x='a;gh pr view 1'; eval $x`,
 		`x="gh pr create --fill"; bash -c '$x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
 		"gh pr view 12",
