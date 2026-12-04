@@ -107,8 +107,8 @@ function decide(command, ctx) {
 	);
 	walkCommands(
 		parsed,
-		({ words, cwd }) => {
-			refusal += judgeCommitPaths(words, cwd, parsed.spans, ctx);
+		(cmd) => {
+			refusal += judgeCommitPaths(cmd, ctx);
 		},
 		ctx,
 	);
@@ -140,14 +140,12 @@ function readCommit(args) {
 }
 
 /**
- * @param {string[]} words
- * @param {string} cwd
- * @param {string[]} spans
+ * @param {import("./shell-parse.js").Command} cmd
  * @param {RegistryContext} ctx
  */
-function judgeCommitPaths(words, cwd, spans, ctx) {
-	for (const args of commitPathsArgs(words, spans)) {
-		const reason = judgeCommitPathsRun(args, cwd, spans, ctx);
+function judgeCommitPaths(cmd, ctx) {
+	for (const args of commitPathsArgs(cmd)) {
+		const reason = judgeCommitPathsRun(args, cmd.cwd, cmd.spans, ctx);
 		if (reason) return reason;
 	}
 	return "";

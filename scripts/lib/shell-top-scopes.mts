@@ -22,6 +22,15 @@ const cloneScope = (scope: Scope): Scope =>
 const scopeWords = (scope: Scope): BodyWords | null =>
 	scope.kind === "array" ? null : scope.words;
 
+const substitutionStart = ({
+	kind,
+	openedAt,
+	substitution,
+}: Scope): number | null => {
+	if (openedAt === null || !substitution) return null;
+	return kind === "backtick" ? openedAt : openedAt - 1;
+};
+
 const buildFloorGroup = (): Scope => ({
 	kind: "group",
 	words: new BodyWords(),
@@ -129,12 +138,13 @@ export class TopScopes {
 		});
 	}
 
-	recordClose({ kind, openedAt, substitution }: Scope, at: number): void {
-		if (openedAt === null || !substitution) return;
-		this.closedSubstitutions.push([
-			kind === "backtick" ? openedAt : openedAt - 1,
-			at,
-		]);
+	recordClose(scope: Scope, at: number): void {
+		const first = substitutionStart(scope);
+		if (first !== null) this.closedSubstitutions.push([first, at]);
+	}
+
+	openSubstitutionStarts(): number[] {
+		return this.stack.flatMap((scope) => substitutionStart(scope) ?? []);
 	}
 
 	/** #6592 */

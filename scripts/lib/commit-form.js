@@ -584,7 +584,7 @@ function commitPathsCalls(j) {
 	walkCommands(
 		j.parsed,
 		(cmd) => {
-			for (const cpArgs of commitPathsArgs(cmd.words, j.spans)) {
+			for (const cpArgs of commitPathsArgs(cmd)) {
 				subject = true;
 				const call = commitPathsParse(cpArgs, j.spans);
 				if (call !== null) paths.push(...commitPathsWords(j, call, cmd.cwd));

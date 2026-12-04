@@ -1,8 +1,8 @@
 diff --git a/.claude/skills/rescue-sessions/SKILL.md b/.claude/skills/rescue-sessions/SKILL.md
-index dda5ecc9da01040a6af48d00479b27fd726a9912..7f615db1d803b6ef72c2e0f48b26289c2d5951d8 100644
+index aad342e6c396e33116746e5057c7ef6f7803a99b..e9c7e7136e51ed8514dc6dfda4170485898190bd 100644
 --- a/.claude/skills/rescue-sessions/SKILL.md
 +++ b/.claude/skills/rescue-sessions/SKILL.md
-@@ -168,8 +168,8 @@ one with `node scripts/session-arbiter.js release --force <path>`.
+@@ -171,8 +171,8 @@ each takes.
  transcript copies:
  
  - `deathPoint` — the session's own last few things said.
@@ -14,7 +14,7 @@ index dda5ecc9da01040a6af48d00479b27fd726a9912..7f615db1d803b6ef72c2e0f48b26289c
    message against `git log` in a lookback window around the job's death.
    Matched, not merely dated: several sessions land concurrently here, and a
 diff --git a/scripts/lib/commit-calls.js b/scripts/lib/commit-calls.js
-index 81301c81576df72a3cf5510aa1aac3126d312ab5..8a2d3a3ca0ffecaa6b43b8b93ea22fc6e7202654 100644
+index c8f0fd9a991b57b3a9bb00613217657324675eb0..d192998ec16c3553e88d032118030a2f532f27a2 100644
 --- a/scripts/lib/commit-calls.js
 +++ b/scripts/lib/commit-calls.js
 @@ -1,11 +1,13 @@
@@ -31,23 +31,23 @@ index 81301c81576df72a3cf5510aa1aac3126d312ab5..8a2d3a3ca0ffecaa6b43b8b93ea22fc6
  	gitValueFlags,
  	literal,
  	scanFlags,
-@@ -42,6 +44,11 @@ function commitCalls(command) {
- function commitMessages(words, spans) {
+@@ -40,6 +42,11 @@ function commitCalls(command) {
+ function commitMessages(cmd) {
  	/** @type {({ flag: string, word: string } | null)[]} */
  	const msgs = [];
-+	for (const cpArgs of commitPathsArgs(words, spans)) {
-+		const call = commitPathsParse(cpArgs, spans);
++	for (const cpArgs of commitPathsArgs(cmd)) {
++		const call = commitPathsParse(cpArgs, cmd.spans);
 +		if (call === null || call.tree || !call.messageFlag) continue;
 +		msgs.push({ flag: call.messageFlag.slice(1), word: call.message });
 +	}
- 	for (const git of gitWords(words, spans)) {
+ 	for (const git of gitWords(cmd)) {
  		if (git.sub !== "commit") continue;
  		/** @type {{ flag: string, word: string } | null} */
 diff --git a/scripts/lib/commit-calls.test.ts b/scripts/lib/commit-calls.test.ts
-index 75607885758032e21b9819644622288a4f4af61f..df526de936909467e0275b985d5755361cb20304 100644
+index d8d62ecfa123ba9041e13de37a5453b369c34f32..782d848affabddccf84d561bfb4710adb1bacd74 100644
 --- a/scripts/lib/commit-calls.test.ts
 +++ b/scripts/lib/commit-calls.test.ts
-@@ -34,11 +34,35 @@ describe("commitCalls", () => {
+@@ -25,11 +25,41 @@ describe("commitCalls", () => {
  			"git commit -m one -F two",
  			[{ call: "git commit -m one -F two", flag: "m", word: "one" }],
  		],
@@ -75,6 +75,12 @@ index 75607885758032e21b9819644622288a4f4af61f..df526de936909467e0275b985d575536
  		expect(commitCalls(command)).toEqual(calls);
  	});
  
++	it("reads a commit-paths call a heredoc feeds to bash (#6689)", () => {
++		expect(
++			commitCalls("bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT"),
++		).toEqual([{ call: "bash <<OUT", flag: "m", word: "x" }]);
++	});
++
  	it.each([
 +		["a --tree pin", "node scripts/commit-paths.js --tree -- a.js"],
 +		["two messages", "node scripts/commit-paths.js -m a -m b -- a.js"],
@@ -84,10 +90,10 @@ index 75607885758032e21b9819644622288a4f4af61f..df526de936909467e0275b985d575536
  		["a mention", "grep 'git commit -m x' notes.md"],
  	])("counts no %s", (_name, command) => {
 diff --git a/scripts/lib/rescue-jobs.test.ts b/scripts/lib/rescue-jobs.test.ts
-index 3b16e17aefd0e360e2c088e5bd833940a7e0f952..38f7f7eb88c4bbc3de0e27a34e378a96cef506e7 100644
+index 764942d2e1c882edf1298c0dd7099d9a10b552d1..334a971b9d88e3dd28c091dff92614a1e1560ed9 100644
 --- a/scripts/lib/rescue-jobs.test.ts
 +++ b/scripts/lib/rescue-jobs.test.ts
-@@ -351,13 +351,68 @@ describe("the commits snapshot says were attempted and landed", () => {
+@@ -334,13 +334,68 @@ describe("the commits snapshot says were attempted and landed", () => {
  		expect(entry.commitsAttempted).toEqual(["git commit -m x -- scripts/y.js"]);
  	});
  
@@ -156,7 +162,7 @@ index 3b16e17aefd0e360e2c088e5bd833940a7e0f952..38f7f7eb88c4bbc3de0e27a34e378a96
  	])(
  		"counts a commit behind %s, with its message (#2383)",
  		async (_, call, subject) => {
-@@ -386,13 +441,22 @@ describe("the commits snapshot says were attempted and landed", () => {
+@@ -369,13 +424,22 @@ describe("the commits snapshot says were attempted and landed", () => {
  		]);
  	});
  
@@ -181,7 +187,7 @@ index 3b16e17aefd0e360e2c088e5bd833940a7e0f952..38f7f7eb88c4bbc3de0e27a34e378a96
  		]);
  		expect(entry.commitsLanded).toHaveLength(2);
  	});
-@@ -401,7 +465,7 @@ describe("the commits snapshot says were attempted and landed", () => {
+@@ -384,7 +448,7 @@ describe("the commits snapshot says were attempted and landed", () => {
  		commit("the session's own fix");
  		commit("the session");
  		const { entry } = await landed([
