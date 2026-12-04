@@ -16,6 +16,7 @@ const OPEN = `$${"{"}`;
 interface Over {
 	ruleText?: (id: string) => string;
 	corePaths?: (text: string) => string;
+	log?: (what: string, detail?: string) => void;
 }
 
 const ctxFor = (over: Over = {}) =>
@@ -117,6 +118,54 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	])("%s, its $'…' and $$ read as bash reads them (#6671)", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
+});
+
+describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
+	it.each([
+		"eval WFC_ALLOW_BRANCH=1 git commit -m x",
+		"eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		'eval "export WFC_ALLOW_BRANCH=1"',
+		"eval -- WFC_ALLOW_BRANCH=1 git commit -m x",
+		"builtin eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"git status && eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"eval \"eval 'WFC_ALLOW_BRANCH=1 git commit -m x'\"",
+		'X=WFC_ALLOW_BRANCH=1; eval "$X git commit -m x"',
+		"e=eval; $e 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"bash -c 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"bash -c 'export WFC_ALLOW_BRANCH=1'",
+		"watch 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+	])("%s", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("names the eval segment in the refusal", () => {
+		expect(
+			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),
+		).toMatch(new RegExp(`^${FRAMING}: eval "…"\n\n`));
+	});
+
+	it.each([
+		"eval \"echo 'WFC_ALLOW_BRANCH=1 git commit'\"",
+		"eval echo WFC_ALLOW_BRANCH",
+		"eval 'git status'",
+		"bash -c 'echo WFC_ALLOW_BRANCH=1'",
+	])("%s passes, logging nothing", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it.each(['eval "$X"', 'eval "$(ssh-agent -s)"', "eval $1 git commit -m x"])(
+		"%s, whose text cannot be read, passes logged as unjudged",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				expect.any(String),
+			);
+		},
+	);
 });
 
 describe("what it does not judge", () => {
