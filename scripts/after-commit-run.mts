@@ -30,6 +30,7 @@ import {
 	sweepIsolated,
 } from "./lib/isolated-worktree.js";
 import { asObject } from "./lib/json-shape.mts";
+import { BACKGROUND_ENV } from "./lib/queue-exit-log.js";
 import { coreRoot, readSharesCoreRepo } from "./lib/script-path.js";
 import { fromEnv } from "./lib/session-id.js";
 import { signalStatus } from "./lib/signal-status.js";
@@ -181,7 +182,7 @@ async function runDetached({
 		// #6289
 		const selfHosted = readSharesCoreRepo(coreRoot(env), cwd, env);
 		const code = await runAfterCommit(
-			{ cwd, env },
+			{ cwd, env: { ...env, [BACKGROUND_ENV]: "1" } },
 			{
 				commit,
 				rows,
