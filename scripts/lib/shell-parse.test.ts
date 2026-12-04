@@ -2781,15 +2781,44 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last(command)).toEqual(["/start"]);
 	});
 
+	it("reads a coprocess's cd as run in the shell once coproc may be redefined (#6634)", () => {
+		const redefine = "BASH_ALIASES[coproc]=\n";
+		expect(last(`${redefine}coproc cd /a; gh x`)).toEqual(
+			last(`${redefine}cd /a; gh x`),
+		);
+		expect(last(`${redefine}coproc cd /a; gh x`)).not.toEqual(
+			last("coproc cd /a; gh x"),
+		);
+	});
+
 	it.each([
-		["alias coproc=\n", "coproc cd /a; gh x", "cd /a; gh x"],
-		["alias coproc=\n", "coproc { cd /a; }; gh x", "{ cd /a; }; gh x"],
-		["BASH_ALIASES[coproc]=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+		["alias coproc=\ncd /a; gh x", ["/a"]],
+		["alias -p coproc= ll='ls -l'\ncd /a; gh x", ["/a"]],
+		["alias cd=true\ncd /a; gh x", ["", "/start"]],
+		["n=cd\nalias $n=true\ncd /a; gh x", ["", "/start"]],
+		["alias $n=true\ncd /a; gh x", ["", "/start"]],
+		["alias coproc=\nalias cd=true\ncd /a; gh x", ["", "/start"]],
+		["alias foo='alias cd=true'\nfoo\ncd /a; gh x", ["", "/start"]],
+		["alias coproc='alias cd=true;'\ncoproc\ncd /a; gh x", ["", "/start"]],
+		["alias x='cd() { :; }'\ncd /a; gh x", ["", "/start"]],
+		["alias x='eval $y'\ncd /a; gh x", ["", "/start"]],
+		["alias ll='ls -l'\ncd /a; gh x", ["/a"]],
+		[
+			'n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /usr; gh x',
+			["", "/start"],
+		],
 	])(
-		"reads a coprocess's cd as run in the shell once coproc may be redefined: %s%s (#6634)",
-		(redefine, command, unwrapped) => {
-			expect(last(redefine + command)).toEqual(last(redefine + unwrapped));
-			expect(last(redefine + command)).not.toEqual(last(command));
+		"redefines only the names a literal alias defines: %s (#6650)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
+	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
+		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",
+		(command) => {
+			expect(last(`alias coproc=\n${command}`)).toEqual(["", "/a"]);
+			expect(last(command)).not.toContain("/a");
 		},
 	);
 
@@ -2859,7 +2888,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		['coproc "1x"( false ) || cd /usr; gh x', ["/usr", "/start"]],
 		["coproc N\\ ( false ) || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc 'a b'(false) || cd /usr; gh x", ["/usr", "/start"]],
-		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
+		["alias coproc=false\ncoproc true || cd /usr; gh x", ["/usr", "/start"]],
 		[
 			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
 			["", "/start"],
@@ -3769,6 +3798,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			runDirs("flock /l -c 'coproc cd /a || cd /b; gh x'")?.at(-1),
 		).toEqual(["/start"]);
 	});
+
+	it.each([
+		["alias coproc=\ncd /a; gh x", ["/a"]],
+		["alias cd=true\ncd /a; gh x", ["", "/start"]],
+	])(
+		"redefines only the names a literal alias defines in a -c script: %s (#6650)",
+		(script, cwds) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(cwds);
+		},
+	);
 
 	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
 		const script = (lead: string) =>
