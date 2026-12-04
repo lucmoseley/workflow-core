@@ -329,15 +329,16 @@ function buildDollarSubstitution(raw, { nested, closed }) {
 	return `$(${body}${closed || nested ? close : ""}`;
 }
 
-/** #6546 @param {string} body */
+/** #6546, #6681 @param {string} body */
 function unclosedParens(body) {
+	const segments = flatSegments(body);
+	const marks = caseWordMarks({ segments, joins: parseJoins(body) });
 	let open = 0;
-	for (let i = 0; i < body.length; i++) {
-		const c = body.charAt(i);
-		if (c === "\\") i++;
-		else if (c === "(") open++;
-		else if (c === ")" && open > 0) open--;
-	}
+	segments.forEach((segment, i) => {
+		if (entryAt(marks, i, "case-word mark")) return;
+		if (segment === SCOPE_OPEN) open++;
+		else if (segment === SCOPE_CLOSE && open > 0) open--;
+	});
 	return open;
 }
 
@@ -659,6 +660,7 @@ const isWriteRedirect = (kind) =>
  * @property {boolean[]} lifted
  * @property {Map<number, SubstitutionChain>} chains
  * @typedef {Omit<Parsed, "chains">} SegmentList
+ * @typedef {Pick<SegmentList, "segments" | "joins">} ScopeList
  */
 
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
@@ -4869,7 +4871,7 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
-/** @type {WeakMap<SegmentList, boolean[]>} */
+/** @type {WeakMap<ScopeList, boolean[]>} */
 const caseWordMemo = new WeakMap();
 
 /**
@@ -4901,7 +4903,7 @@ const UNESCAPED_EXTGLOB_SIGIL = new RegExp(
 	`(?:^|[^\\\\])(?:\\\\\\\\)*${EXTGLOB_SIGIL_CLASS}$`,
 );
 
-/** @param {SegmentList} parsed @returns {boolean[]} */
+/** @param {ScopeList} parsed @returns {boolean[]} */
 function caseWordMarks(parsed) {
 	const known = caseWordMemo.get(parsed);
 	if (known) return known;
@@ -4910,10 +4912,10 @@ function caseWordMarks(parsed) {
 	return marks;
 }
 
-/** @type {WeakMap<SegmentList, boolean[][]>} */
+/** @type {WeakMap<ScopeList, boolean[][]>} */
 const caseReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {boolean[][]} */
+/** @param {ScopeList} parsed @returns {boolean[][]} */
 function caseWordReadings(parsed) {
 	const known = caseReadingsMemo.get(parsed);
 	if (known) return known;
@@ -4937,7 +4939,7 @@ function markedInBoth(offMarks, onMarks) {
 	);
 }
 
-/** @param {SegmentList} parsed @param {boolean} extglobOn */
+/** @param {ScopeList} parsed @param {boolean} extglobOn */
 function scanCaseWords(parsed, extglobOn) {
 	/** @type {CaseScan} */
 	const scan = {
@@ -4952,7 +4954,7 @@ function scanCaseWords(parsed, extglobOn) {
 }
 
 /**
- * @param {CaseScan} scan @param {SegmentList} parsed
+ * @param {CaseScan} scan @param {ScopeList} parsed
  * @param {string} segment @param {number} i
  */
 function markCaseWord(scan, { segments, joins }, segment, i) {
@@ -5239,10 +5241,10 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
-/** @type {WeakMap<SegmentList, readonly boolean[]>} */
+/** @type {WeakMap<ScopeList, readonly boolean[]>} */
 const extglobReadingsMemo = new WeakMap();
 
-/** @param {SegmentList} parsed @returns {readonly boolean[]} */
+/** @param {ScopeList} parsed @returns {readonly boolean[]} */
 function extglobReadings(parsed) {
 	const known = extglobReadingsMemo.get(parsed);
 	if (known) return known;

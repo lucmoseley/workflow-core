@@ -5926,6 +5926,16 @@ describe("a held substitution inside backticks (#6507)", () => {
 			"x=`case a in a) echo $(echo `git push`)`",
 			"x=`case a in a) echo $(a)`git push`)`",
 		],
+		[
+			"a case pattern inside the substitution",
+			"x=`echo $(case a in a) echo `git push`)`",
+			"x=`echo $(case a in a) echo $(a))`git push`)`",
+		],
+		[
+			"a case pattern in a group",
+			"x=`(case a in a) echo $(echo `git push`)`",
+			"x=`(case a in a) echo $(a))`git push`)`",
+		],
 	])(
 		"walks the command after their close past %s they hold, as it does after a closed one (#6546)",
 		(_l, open, closed) => {
@@ -5940,6 +5950,12 @@ describe("a held substitution inside backticks (#6507)", () => {
 		expect(tail("[[ `echo $(echo ` == x || y ]] && git push")).toEqual(
 			tail("[[ `echo $(a)` == x || y ]] && git push"),
 		);
+	});
+
+	it("keeps the command they head past a case pattern in a group (#6681)", () => {
+		expect(
+			walkWritten("echo `(case a in a) echo $(echo ` ; git push").slice(-2),
+		).toEqual(["echo `(case a in a) echo $(echo `", "git push"]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
