@@ -8854,3 +8854,33 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
 	});
 });
+
+describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"{ bash; } <<IN\ngh x\nIN",
+		"{ bash; } <<<'gh x'",
+		"( bash ) <<IN\ngh x\nIN",
+		"while true; do bash; done <<IN\ngh x\nIN",
+		"if true; then bash; fi <<IN\ngh x\nIN",
+		"{ { bash; }; } <<IN\ngh x\nIN",
+		"echo | { bash; } <<IN\ngh x\nIN",
+		"f() { bash; }; f <<IN\ngh x\nIN",
+		"function f { bash; }; f <<IN\ngh x\nIN",
+		"f() { bash; } <<IN\ngh x\nIN\nf",
+		"f() { bash; }; g() { f; }; g <<IN\ngh x\nIN",
+		"bash <<OUT\n{ bash; } <<IN\ngh x\nIN\nOUT",
+	])("walks %j down to the inner shell's command", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"{ echo | bash; } <<IN\ngh x\nIN",
+		"{ bash <f; } <<IN\ngh x\nIN",
+		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
+	])("leaves %j unread, its shell reading another stdin", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+});
