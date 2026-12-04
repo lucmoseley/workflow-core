@@ -17,6 +17,7 @@ import {
 	asWritten,
 	backgroundPlaces,
 	enclosingTails,
+	evalText,
 	ghRuns,
 	joinPlaces,
 	normAbs,
@@ -24,6 +25,7 @@ import {
 	parseCommand,
 	placeSegments,
 	reemit,
+	settledWordText,
 	TEXT_ONLY_PORTS,
 	typedPlaces,
 	unmask,
@@ -1131,9 +1133,13 @@ describe("walkCommands", () => {
 
 	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
 		expect(
-			walkMap('$X; "$X"; $G', (c) => c.settleWord(c.words[0] ?? ""), {
-				vars: { X: " gh  issue", G: "gh *" },
-			}),
+			walkMap(
+				'echo $X; echo "$X"; echo $G',
+				(c) => c.settleWord(c.words[1] ?? ""),
+				{
+					vars: { X: " gh  issue", G: "gh *" },
+				},
+			),
 		).toEqual(["\0gh\0issue", " gh  issue", null]);
 	});
 
@@ -9278,5 +9284,74 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
 	])("leaves %j unread, its shell reading another stdin", (command) => {
 		expect(words(command)).not.toContain("gh x");
+	});
+});
+
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
+	const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
+		walkMap(
+			command,
+			(c) => c.words.map((w) => literal(w, c.spans).text),
+			over,
+		).at(-1);
+
+	it.each([
+		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
+		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
+		["a=(gh pr create); $a x", ["gh", "x"]],
+		['a=(gh pr create); "$a" x', ["gh", "x"]],
+		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
+		[`a=(x gh); "\${a[1]}" pr`, ["gh", "pr"]],
+		[`a=(gh "pr x" create); "\${a[@]}"`, ["gh", "pr x", "create"]],
+		[`a=(gh); a+=(pr create); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`declare -a a=(gh pr); "\${a[@]}" create`, ["gh", "pr", "create"]],
+		[`s=pr; a=(gh "$s" create); "\${a[@]}"`, ["gh", "pr", "create"]],
+		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
+		["x=gh; $x pr create", ["gh", "pr", "create"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each([
+		`a=(gh pr *); "\${a[@]}"`,
+		`a=(gh pr {x,y}); "\${a[@]}"`,
+		`a=($(x) y); "\${a[@]}"`,
+		`a=(gh "$u"); "\${a[@]}"`,
+		`a=(gh); a=(git); "\${a[@]}"`,
+		`a+=(pr create); "\${a[@]}"`,
+		`a=(gh); a[1]=pr; "\${a[@]}"`,
+		`a=(gh "pr x"); $a; "\${a[1]}"`,
+		`"\${b[@]}" pr`,
+		'x="gh pr"; "$x" create',
+	])(
+		"leaves the head of %s as written, the array or value unknown",
+		(command) => {
+			const words = lastRun(command) ?? [];
+			expect(words[0]).not.toBe("gh");
+		},
+	);
+
+	it("resolves no path from an array of several elements, which bash splits", () => {
+		expect(
+			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>
+				c.words.slice(-2).map((w) => c.resolveWord(w)),
+			).at(-1),
+		).toEqual([null, null]);
+	});
+
+	it("settles an array expansion inside eval's text into its elements", () => {
+		expect(
+			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
+				c.words.map((w) => settledWordText(w, c, c.spans)),
+			).at(-1),
+		).toEqual(["eval", "gh pr create"]);
+	});
+
+	it("reads the eval text of a run, null where a word cannot be read", () => {
+		expect(
+			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
+				evalText(c.words, c, c.spans),
+			).slice(-3),
+		).toEqual(["gh pr create", null, expect.any(Symbol)]);
 	});
 });

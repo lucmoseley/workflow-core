@@ -10,8 +10,10 @@ const { remoteRewindRule } = require("./main-rewind.js");
 const { readPush } = require("./push-dests.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
+	evalText,
 	ghWords,
 	parseCommand,
+	scriptInVariable,
 	unmask,
 	walkCommands,
 	walkGit,
@@ -341,7 +343,34 @@ function judgeGh(ctx, cmd) {
 		const refusal = judgeGhRun(ctx, gh, cmd);
 		if (refusal) return refusal;
 	}
+	for (const run of cmd.runs()) {
+		for (const text of [
+			evalText(run.words, cmd, cmd.spans),
+			scriptInVariable(run, cmd, cmd.spans),
+		]) {
+			if (typeof text !== "string") continue;
+			const refusal = judgeScriptText(ctx, text, cmd.cwd);
+			if (refusal) return { ...refusal, segment: cmd.segment };
+		}
+	}
 	return null;
+}
+
+/**
+ * @param {BranchPublishContext} ctx @param {string} text @param {string} cwd
+ * @returns {Refusal | null}
+ */
+function judgeScriptText(ctx, text, cwd) {
+	/** @type {Refusal | null} */
+	let refused = null;
+	walkCommands(
+		parseCommand(text),
+		(inner) => {
+			refused ??= judgeGh(ctx, inner);
+		},
+		{ ...ctx, cwd },
+	);
+	return refused;
 }
 
 /**

@@ -37,6 +37,7 @@ const {
 	SCOPE_MARK,
 	OP_MARK,
 	WORD_BREAK,
+	settledText,
 	holdRedirectOps,
 	releaseRedirectOps,
 	parseArithmeticCommand,
@@ -2566,10 +2567,12 @@ function asWritten(text, spans) {
 	return out + rest;
 }
 
+/** @typedef {string | string[]} ScopeValue */
+
 /**
  * @typedef {object} Scope
  * @property {string[]} spans
- * @property {Map<string, string>} locals
+ * @property {Map<string, ScopeValue>} locals
  * @property {Set<string>} dead
  * @property {Set<string>} exported
  * @property {Map<string, number>} harvested
@@ -2626,22 +2629,64 @@ const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
 const IFS_RUN_RE = /[ \t\n]+/g;
 
+const SUBSCRIPTED_RE = new RegExp(
+	`^(${NAME})(?:\\[(@|\\*|0|[1-9][0-9]*)\\])?$`,
+);
+
 /**
- * #5981, #6006
- * @param {string} name
+ * #5981, #6006, #6818
+ * @param {string} ref
  * @param {Scope} scope
  * @param {ExpandMode} [mode]
  */
-function lookupVar(name, scope, mode = "strict") {
-	if (!NAME_RE.test(name) || name === "_" || scope.dead.has(name)) return null;
+function lookupVar(ref, scope, mode = "strict") {
+	const m = SUBSCRIPTED_RE.exec(ref);
+	if (m === null) return null;
+	const name = requiredGroup(m, 1, SUBSCRIPTED_RE);
+	if (name === "_" || scope.dead.has(name)) return null;
+	const at = m[2];
+	const val = scope.locals.get(name);
+	if (Array.isArray(val)) return arrayValue(val, at, { scope, mode });
+	return at === undefined || !/^[1-9]/.test(at)
+		? scalarValue(name, scope, mode)
+		: null;
+}
+
+/** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
+function scalarValue(name, scope, mode) {
 	let val = scope.locals.get(name);
 	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
 	if (!scope.locals.has(name)) {
 		val = scope.vars[name];
 		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
 	}
-	if (val === undefined || val === "") return null;
+	if (typeof val !== "string" || val === "") return null;
 	return literalValue(val, scope, mode);
+}
+
+/**
+ * @param {string[]} elements
+ * @param {string | undefined} at
+ * @param {{ scope: Scope, mode: ExpandMode }} how
+ */
+function arrayValue(elements, at, how) {
+	if (at === "@" || at === "*") return everyElement(elements, at, how);
+	const val = elements[Number(at ?? 0)];
+	return val ? literalValue(val, how.scope, how.mode) : null;
+}
+
+/**
+ * #6818
+ * @param {string[]} elements
+ * @param {"@" | "*"} at
+ * @param {{ scope: Scope, mode: ExpandMode }} how
+ */
+function everyElement(elements, at, { scope, mode }) {
+	if (elements.length === 0 || elements.includes("")) return null;
+	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
+	if (mode === "strict" && elements.length > 1) return null;
+	if (at === "*") return setsIfs(scope) ? null : elements.join(" ");
+	return elements.join(WORD_BREAK);
 }
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
@@ -2963,7 +3008,10 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const { segment, head } = command;
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
-	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
+	const cw = expandHead(
+		commandWords(segment, { noRedirects: walk.noRedirects, place }),
+		walk.scope,
+	);
 	const rebinding = rebindingAt(
 		parsed,
 		{ segment, head, cw },
@@ -2977,6 +3025,33 @@ function stepSegment(walk, typed, segIdx, fn) {
 	fn(segment, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
+}
+
+/**
+ * #6818
+ * @param {CommandWords} cw @param {Scope} scope
+ * @returns {CommandWords}
+ */
+function expandHead(cw, scope) {
+	const head = cw.words[cw.wi];
+	if (!cw.ran || head === undefined || knownText(head, scope.spans) !== null)
+		return cw;
+	const fields = settleWord(head, scope)
+		?.split(WORD_BREAK)
+		.filter((f) => f !== "");
+	if (!fields || fields.length === 0) return cw;
+	const held = fields.map((f) =>
+		knownText(f, []) === f
+			? f
+			: `${QUOTED}${scope.spans.push(`'${f}`) - 1}${SENTINEL_BYTE}`,
+	);
+	const at = cw.starts[cw.wi];
+	if (at === undefined) throw new Error(`no start for word ${cw.wi}`);
+	return {
+		...cw,
+		words: cw.words.toSpliced(cw.wi, 1, ...held),
+		starts: cw.starts.toSpliced(cw.wi, 1, ...held.map(() => at)),
+	};
 }
 
 /**
@@ -3251,6 +3326,12 @@ const ASSIGNMENT = new RegExp(`^(${NAME})=(.*)$`, "s");
 function harvest(scope, { conditional }, words, segIdx) {
 	const skipped = conditional >= 0 && segIdx >= conditional;
 	for (const w of words) {
+		const array = parseArrayAssignment(w, scope.spans);
+		if (array !== null) {
+			harvestArray(scope, array, skipped);
+			countHarvested(scope, array.name);
+			continue;
+		}
 		const m = ASSIGNMENT.exec(w);
 		if (!m) continue;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
@@ -3260,6 +3341,71 @@ function harvest(scope, { conditional }, words, segIdx) {
 		recordAssignment(scope, name, val);
 		countHarvested(scope, name);
 	}
+}
+
+/** @typedef {{ name: string, appends: boolean, body: string }} ArrayAssignment */
+
+/**
+ * @param {string} w @param {string[]} spans
+ * @returns {ArrayAssignment | null}
+ */
+function parseArrayAssignment(w, spans) {
+	const at = parseAssignment(w);
+	if (at === null || at.subscriptEnd !== at.nameEnd) return null;
+	const body = heldSpan(w.slice(at.valueStart), spans);
+	if (body === undefined || !body.startsWith("(") || !body.endsWith(")"))
+		return null;
+	const appends = w.startsWith("+=", at.nameEnd);
+	return { name: w.slice(0, at.nameEnd), appends, body };
+}
+
+/**
+ * #6818
+ * @param {Scope} scope @param {ArrayAssignment} array @param {boolean} skipped
+ */
+function harvestArray(scope, { name, appends, body }, skipped) {
+	const elements = skipped ? null : arrayElements(body, scope);
+	if (!appends) {
+		recordAssignment(scope, name, elements);
+		return;
+	}
+	const prior = appendBase(scope, name);
+	if (elements === null || prior === null) recordAssignment(scope, name, null);
+	else scope.locals.set(name, [...prior, ...elements]);
+}
+
+/** @param {Scope} scope @param {string} name */
+function appendBase(scope, name) {
+	if (scope.dead.has(name)) return null;
+	const val = scope.locals.has(name)
+		? scope.locals.get(name)
+		: scope.vars[name];
+	if (val === undefined) return null;
+	return Array.isArray(val) ? val : [val];
+}
+
+const SPAN_SENTINEL_RE = new RegExp(`${QUOTED}[0-9]+${SENTINEL_BYTE}`, "g");
+
+/**
+ * #6818
+ * @param {string} body @param {Scope} scope
+ * @returns {string[] | null}
+ */
+function arrayElements(body, scope) {
+	const parsed = parseCommand(body.slice(1, -1));
+	const [segment, ...more] = parsed.segments;
+	if (segment === undefined) return [];
+	if (more.length > 0) return null;
+	const inBody = { ...scope, spans: parsed.spans };
+	/** @type {string[]} */
+	const elements = [];
+	for (const w of commandWords(segment, { bare: true }).words) {
+		if (/[*?[{~]/.test(w.replace(SPAN_SENTINEL_RE, ""))) return null;
+		const r = pathArg(w, inBody);
+		if (r === null) return null;
+		elements.push("path" in r ? r.path : "");
+	}
+	return elements;
 }
 
 /** @param {Scope} scope @param {string} name */
@@ -6173,7 +6319,8 @@ function writtenNames(cw, command) {
 		const at = parseAssignment(w);
 		if (at === null) continue;
 		const name = w.slice(0, at.nameEnd);
-		if (ASSIGNMENT.test(w)) out.harvested.push(name);
+		if (ASSIGNMENT.test(w) || parseArrayAssignment(w, command.spans))
+			out.harvested.push(name);
 		else out.unmodelled.push(name);
 	}
 	const opener = words[assignStart];
@@ -6248,7 +6395,7 @@ function declaredWrites(args) {
  */
 function isPlainDeclaration(head, args) {
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
-	const neutral = head === "export" ? /^-[fnp]*$/ : /^[-+][xrgtfFp]*$/;
+	const neutral = head === "export" ? /^-[fnp]*$/ : /^[-+][xrgtfFpa]*$/;
 	return args.every(
 		(arg) =>
 			arg !== null && (arg === "--" || !/^[-+]/.test(arg) || neutral.test(arg)),
@@ -7547,16 +7694,22 @@ function assignedValue(raw, scope) {
 	return "path" in r ? r.path : "";
 }
 
-/** @param {Scope} scope @param {string} name @param {string | null} val */
+/** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */
 function recordAssignment(scope, name, val) {
 	const prior = scope.locals.get(name);
-	if (val === null || (prior !== undefined && prior !== val)) {
+	if (val === null || (prior !== undefined && !isSameValue(prior, val))) {
 		scope.locals.delete(name);
 		scope.dead.add(name);
 		return;
 	}
 	scope.locals.set(name, val);
 }
+
+/** @param {ScopeValue} a @param {ScopeValue} b */
+const isSameValue = (a, b) =>
+	Array.isArray(a) && Array.isArray(b)
+		? a.length === b.length && a.every((e, i) => e === b[i])
+		: a === b;
 
 /**
  * @param {string[]} words
@@ -8381,6 +8534,55 @@ const ghWords = (cmd) =>
 	});
 
 /**
+ * @param {string} w
+ * @param {Command} cmd
+ * @param {string[]} spans
+ * @returns {string | null}
+ */
+function settledWordText(w, cmd, spans) {
+	const { text, known } = literal(w, spans);
+	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
+}
+
+/** @param {(string | null)[]} texts */
+const joinedOrNull = (texts) =>
+	texts.some((t) => t === null) ? null : texts.join(" ");
+
+const NOT_EVAL = Symbol("not eval");
+
+/**
+ * #6790
+ * @param {string[]} words
+ * @param {Command} cmd
+ * @param {string[]} spans
+ * @returns {string | null | typeof NOT_EVAL}
+ */
+function evalText(words, cmd, spans) {
+	const texts = words.map((w) => settledWordText(w, cmd, spans));
+	const [head, ...args] = texts;
+	if (head === undefined) return NOT_EVAL;
+	if (head !== "eval") return head === null ? null : NOT_EVAL;
+	if (args[0] === "--") args.shift();
+	return joinedOrNull(args);
+}
+
+const NOT_IN_VARIABLE = Symbol("not in a variable");
+
+/**
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @param {string[]} spans
+ * @returns {string | null | typeof NOT_IN_VARIABLE}
+ */
+function scriptInVariable(run, cmd, spans) {
+	const at = run.scriptWords ?? [];
+	const words = cmd.words.filter((_, i) => at.includes(i));
+	if (words.length === 0 || words.every((w) => literal(w, spans).known))
+		return NOT_IN_VARIABLE;
+	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
+}
+
+/**
  * @typedef {object} GhRun
  * @property {import("./shell-words.js").GhCall} gh
  * @property {string} segment
@@ -8413,7 +8615,10 @@ module.exports = {
 	unwrapArgv,
 	wrapperScript,
 	gitWords,
+	evalText,
 	ghWords,
+	scriptInVariable,
+	settledWordText,
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,

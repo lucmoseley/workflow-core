@@ -84,6 +84,19 @@ describe("a pull request is denied", () => {
 		expect(why).toContain(readRuleText("branch-publish"));
 	});
 
+	it.each([
+		`a=(gh pr); "\${a[@]}" create --fill`,
+		`a=(gh pr); ${"$"}{a[@]} create --fill`,
+		`a=(gh pr); a+=(create); "\${a[@]}"`,
+		`a=(gh pr); eval "\${a[@]}" create --fill`,
+		'x="gh pr create --fill"; $x',
+		'x="gh pr create --fill"; eval "$x"',
+		'eval "gh pr create --fill"',
+		'x="gh pr create --fill"; bash -c "$x"',
+	])("%s, a command held in an array or a variable (#6818)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
@@ -180,6 +193,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 describe("what it leaves alone on gh", () => {
 	it.each([
 		"gh pr list --state all",
+		`a=(gh pr); "\${a[@]}" list`,
+		'eval "gh pr view 12"',
 		"gh pr view 12",
 		"gh pr create --help",
 		"gh api repos/o/r/pulls",
