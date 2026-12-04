@@ -2785,6 +2785,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		).toEqual(["/start"]);
 	});
 
+	it.each([
+		[
+			"shopt -s lastpipe\necho | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["", "/start"],
+		],
+		["shopt -s lastpipe\necho | alias cd=false\ncd /usr; gh x", ["", "/start"]],
+		[
+			"shopt -s last''pipe\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		[
+			"builtin shopt -s $o\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		["shopt -s last*\necho | alias cd=false\ncd /usr; gh x", ["", "/start"]],
+		[
+			"s=shopt; $s -s lastpipe\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		["echo | alias cd=false\ncd /usr; gh x", ["/usr"]],
+		[
+			"echo | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["/start"],
+		],
+		["shopt -s lastpipe\necho | alias cd=false | cat\ncd /usr; gh x", ["/usr"]],
+	])(
+		"reads a pipeline's last member as this shell's only where lastpipe may be on, %s (#6614)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
 	it("runs a cd after || only where the cd before it failed (#5010)", () => {
 		expect(last("cd /missing || cd /usr; gh x")).toEqual(["/usr", "/missing"]);
 		expect(last("cd /a || cd /missing; gh x")).toEqual(["/missing", "/a"]);
@@ -3643,6 +3675,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'coproc cd /a || cd /b; gh x'")?.at(-1),
 		).toEqual(["/start"]);
+	});
+
+	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
+		const script = (lead: string) =>
+			`flock /l -c '${lead}echo | alias cd=false\ncd /usr; gh x'`;
+		expect(runDirs(script("shopt -s lastpipe\n"))?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(script(""))?.at(-1)).toEqual(["/usr"]);
 	});
 
 	it.each([
