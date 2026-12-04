@@ -2050,12 +2050,12 @@ function closedPiecesValue(word, quote, spans) {
 	let bare = "";
 	const { rest } = scanSentinels(word, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
-		if (span === undefined || isBareSpan(span)) {
-			bare += lit + (span ?? "");
+		if (span === undefined) {
+			bare += lit;
 			return { text: "", stepPast: true };
 		}
-		if (openScopes(bare + lit, []).length > 0) {
-			bare += lit + span + span.charAt(0);
+		if (isBareSpan(span) || openScopes(bare + lit, []).length > 0) {
+			bare += lit + spanAsWritten(span);
 			return { text: "", stepPast: true };
 		}
 		const piece = decodeDollarQuote(lit, span);
@@ -2075,7 +2075,7 @@ function expandWordText(raw, double) {
 	/** @type {string[]} */
 	const outer = [];
 	let i = 0;
-	const special = double ? /[\\$`]/ : /[\\$`]|[<>]\(/;
+	const special = double ? DOUBLE_SPECIAL_RE : BARE_SPECIAL_RE;
 	for (
 		let at = specialFrom(raw, 0, special);
 		at >= 0;
@@ -2088,6 +2088,9 @@ function expandWordText(raw, double) {
 	}
 	return { text: text + raw.slice(i), outer };
 }
+
+const DOUBLE_SPECIAL_RE = /[\\$`]/;
+const BARE_SPECIAL_RE = new RegExp(`${DOUBLE_SPECIAL_RE.source}|[<>]\\(`);
 
 /** @param {string} raw @param {number} from @param {RegExp} special */
 function specialFrom(raw, from, special) {
@@ -2165,13 +2168,15 @@ function unmask(segment, spans) {
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
+/** @param {string} span */
+const spanAsWritten = (span) => span + (isBareSpan(span) ? "" : span.charAt(0));
+
 /** @param {string} text @param {string[]} spans */
 function asWritten(text, spans) {
 	const { out, rest } = scanSentinels(text, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: `${lit}<quoted>`, stepPast: true };
-		const close = isBareSpan(span) ? "" : span.charAt(0);
-		return { text: lit + span + close, stepPast: true };
+		return { text: lit + spanAsWritten(span), stepPast: true };
 	});
 	return out + rest;
 }
