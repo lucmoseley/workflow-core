@@ -2694,7 +2694,10 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.length === 0 || elements.includes("")) return null;
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
-	if (at === "*") return setsIfs(scope) ? null : elements.join(" ");
+	if (at === "*")
+		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
+			? null
+			: elements.join(" ");
 	return elements.join(mode === "assign" ? " " : WORD_BREAK);
 }
 
@@ -2708,7 +2711,6 @@ function literalValue(val, scope, mode) {
 /** @param {Scope} scope */
 const setsIfs = (scope) =>
 	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
-	scope.dead.has("IFS") ||
 	(scope.vars.IFS ?? " \t\n") !== " \t\n";
 
 const SOURCING_RE =

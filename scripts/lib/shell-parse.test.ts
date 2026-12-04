@@ -9422,14 +9422,14 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 	});
 });
 
-describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
-	const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
-		walkMap(
-			command,
-			(c) => c.words.map((w) => literal(w, c.spans).text),
-			over,
-		).at(-1);
+const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
+	walkMap(
+		command,
+		(c) => c.words.map((w) => literal(w, c.spans).text),
+		over,
+	).at(-1);
 
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
 		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
@@ -9493,10 +9493,6 @@ describe("the walk reads a command held in an array or a variable as the words b
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
-	const lastRun = (command: string) =>
-		walkMap(command, (c) => c.words.map((w) => literal(w, c.spans).text)).at(
-			-1,
-		);
 	const lastEval = (command: string) =>
 		walkMap(command, (c) => evalText(c.words, c, c.spans)).at(-1);
 
