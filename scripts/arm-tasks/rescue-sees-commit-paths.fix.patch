@@ -44,10 +44,10 @@ index c8f0fd9a991b57b3a9bb00613217657324675eb0..d192998ec16c3553e88d032118030a2f
  		if (git.sub !== "commit") continue;
  		/** @type {{ flag: string, word: string } | null} */
 diff --git a/scripts/lib/commit-calls.test.ts b/scripts/lib/commit-calls.test.ts
-index d8d62ecfa123ba9041e13de37a5453b369c34f32..772ba52fcc174d3aef4d4cca7fdfb93ce76f5982 100644
+index d8d62ecfa123ba9041e13de37a5453b369c34f32..782d848affabddccf84d561bfb4710adb1bacd74 100644
 --- a/scripts/lib/commit-calls.test.ts
 +++ b/scripts/lib/commit-calls.test.ts
-@@ -25,11 +25,39 @@ describe("commitCalls", () => {
+@@ -25,11 +25,41 @@ describe("commitCalls", () => {
  			"git commit -m one -F two",
  			[{ call: "git commit -m one -F two", flag: "m", word: "one" }],
  		],
@@ -71,14 +71,16 @@ index d8d62ecfa123ba9041e13de37a5453b369c34f32..772ba52fcc174d3aef4d4cca7fdfb93c
 +				},
 +			],
 +		],
-+		[
-+			"bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT",
-+			[{ call: "bash <<OUT", flag: "m", word: "x" }],
-+		],
  	])("reads %j", (command, calls) => {
  		expect(commitCalls(command)).toEqual(calls);
  	});
  
++	it("reads a commit-paths call a heredoc feeds to bash (#6689)", () => {
++		expect(
++			commitCalls("bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT"),
++		).toEqual([{ call: "bash <<OUT", flag: "m", word: "x" }]);
++	});
++
  	it.each([
 +		["a --tree pin", "node scripts/commit-paths.js --tree -- a.js"],
 +		["two messages", "node scripts/commit-paths.js -m a -m b -- a.js"],

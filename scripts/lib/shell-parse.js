@@ -8283,12 +8283,14 @@ const gitWords = (cmd) =>
 
 /**
  * @param {Command} cmd
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[] })[]}
+ * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
  */
 const ghWords = (cmd) =>
-	cmd.runs().flatMap(({ words, wrapperWords }) => {
-		const gh = dispatchingGhCall(words, cmd.spans);
-		return gh ? [{ ...gh, wrapperWords }] : [];
+	cmd.runs().flatMap((run) => {
+		const gh = dispatchingGhCall(run.words, cmd.spans);
+		return gh
+			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			: [];
 	});
 
 /**

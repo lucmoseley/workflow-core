@@ -1033,11 +1033,19 @@ describe("commitPathsArgs (#1727, #2022)", () => {
 		'nodejs commit-paths.js -m "x" -- a.md',
 		'timeout 60 node scripts/commit-paths.js -m "x" -- a.md',
 		'node --require ./r.js --inspect scripts/commit-paths.js -m "x" -- a.md',
-		`bash <<<'node scripts/commit-paths.js -m "x" -- a.md'`,
-		'bash <<OUT\nnode scripts/commit-paths.js -m "x" -- a.md\nOUT',
 	])("reads the arguments after the script in %s", (command) => {
 		expect(args(command)).toEqual(["-m", "x", "--", "a.md"]);
 	});
+
+	it.each([
+		`bash <<<'node scripts/commit-paths.js -m "x" -- a.md'`,
+		'bash <<OUT\nnode scripts/commit-paths.js -m "x" -- a.md\nOUT',
+	])(
+		"reads the arguments of a commit-paths call stdin feeds to bash in %s (#6689)",
+		(command) => {
+			expect(args(command)).toEqual(["-m", "x", "--", "a.md"]);
+		},
+	);
 
 	it.each([
 		"node scripts/other.js -m x",

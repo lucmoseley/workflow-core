@@ -73,7 +73,6 @@ describe("a pull request is denied", () => {
 		"timeout 30 gh pr create --fill",
 		"/usr/bin/gh pr create",
 		"git status && gh pr create --fill",
-		"bash <<OUT\ngh pr create --fill\nOUT",
 		"gh api repos/o/r/pulls -f title=x -f head=feature-x -f base=main",
 		"gh api /repos/o/r/pulls --method POST --input body.json",
 		"gh api -X POST repos/o/r/pulls",
@@ -81,6 +80,12 @@ describe("a pull request is denied", () => {
 		"gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'",
 	])("%s", (command) => {
 		const why = denial(command);
+		expect(why).toContain("opens a pull request");
+		expect(why).toContain(readRuleText("branch-publish"));
+	});
+
+	it("bash fed gh pr create by a heredoc (#6689)", () => {
+		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
 		expect(why).toContain(readRuleText("branch-publish"));
 	});
@@ -132,6 +137,15 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 	it("looks the PR up from the directory the command runs in", () => {
 		denial(
 			`cd ${elsewhere} && gh pr merge 12`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
+
+	it("looks the PR up from the directory a heredoc-fed shell runs it in (#6689)", () => {
+		denial(
+			`bash <<OUT\ncd ${elsewhere} && gh pr merge 12\nOUT`,
 			shared,
 			ghAnswering("echo true"),
 		);

@@ -111,9 +111,13 @@ describe("what counts as firing the sweep", () => {
 		"timeout 60 gh workflow run ci.yml",
 		"gh workflow run CI",
 		"gh workflow run scheduled-checks",
-		"bash <<OUT\ngh workflow run ci.yml\nOUT",
 	])("spends a unit on %s", (command) => {
 		expect(denial(command)).toBeNull();
+		expect(spent()).toBe(1);
+	});
+
+	it("spends a unit on a gh workflow run a heredoc feeds to bash (#6689)", () => {
+		expect(denial("bash <<OUT\ngh workflow run ci.yml\nOUT")).toBeNull();
 		expect(spent()).toBe(1);
 	});
 

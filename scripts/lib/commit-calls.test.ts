@@ -45,12 +45,14 @@ describe("commitCalls", () => {
 				},
 			],
 		],
-		[
-			"bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT",
-			[{ call: "bash <<OUT", flag: "m", word: "x" }],
-		],
 	])("reads %j", (command, calls) => {
 		expect(commitCalls(command)).toEqual(calls);
+	});
+
+	it("reads a commit-paths call a heredoc feeds to bash (#6689)", () => {
+		expect(
+			commitCalls("bash <<OUT\nnode scripts/commit-paths.js -m x -- a.js\nOUT"),
+		).toEqual([{ call: "bash <<OUT", flag: "m", word: "x" }]);
 	});
 
 	it.each([
