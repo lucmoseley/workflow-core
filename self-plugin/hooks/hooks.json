@@ -29,30 +29,6 @@
 				"hooks": [
 					{
 						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/place-new-issue.sh",
-						"if": "Bash(gh *)",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-issue-claim.js",
-						"if": "Bash(gh *)",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/release-issue-claim.js",
-						"if": "Bash(gh *)",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-acts.js",
-						"if": "Bash(*gh *)",
-						"timeout": 10
-					},
-					{
-						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-divergence.js",
 						"if": "Bash(git *)",
 						"timeout": 10

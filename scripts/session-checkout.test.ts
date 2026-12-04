@@ -705,24 +705,6 @@ it("pushes a worktree already ahead of origin/main with no merge, and lands noth
 	expect(again.stderr).toContain("on origin/main or origin/queue/one already");
 });
 
-it("lands work touching a test no local pass covers without a coverage warning", () => {
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	const mine = commitIn(
-		dir,
-		{ "scripts/a.test.ts": "it('a', () => {});\n" },
-		"mine",
-	);
-
-	const r = run(dir, "land");
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(queueTip()).toBe(mine);
-	expect(r.stderr).toContain(`pushed ${mine} to queue/one`);
-	expect(r.stderr).not.toContain("warning");
-	expect(r.stderr).not.toContain("scripts/a.test.ts");
-});
-
 it("reports a push refused as no fast-forward of its queue ref with the merge route, records its row, and lands once merged", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");

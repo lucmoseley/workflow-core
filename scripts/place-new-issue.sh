@@ -9,19 +9,13 @@ payload="$(cat 2>/dev/null || true)"
 command -v jq >/dev/null 2>&1 || exit 0
 jqr() { printf '%s' "$payload" | jq -r "$1" 2>/dev/null || true; }
 
-[[ "$(jqr '.tool_name // ""')" == "Bash" ]] || exit 0
-
-cmd="$(jqr '.tool_input.command // ""')"
-CREATE_RE='(^|[;&|({]|&&|\|\|)[[:space:]]*gh[[:space:]]+issue[[:space:]]+create'
-[[ "${cmd//$'\n'/;}" =~ $CREATE_RE ]] || exit 0
-
 # #1010
 # shellcheck source=scripts/lib/script-path.sh
 source "${BASH_SOURCE[0]%/*}/lib/script-path.sh" 2>/dev/null
-post_context() {
+say() {
   local c="$1"
   declare -F resolve_script_paths >/dev/null && c="$(printf '%s' "$c" | resolve_script_paths)"
-  jq -nc --arg c "$c" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}'
+  printf '%s' "$c"
 }
 
 out="$(jqr '(.tool_output // .tool_response // .) | tostring')"
@@ -53,7 +47,7 @@ BG_RE='Command running in background|Output is being written to'
 if [[ -z "$created" && "$out" =~ $BG_RE ]]; then
   ask="You ran \`gh issue create\`, but this hook cannot see which issue it made: the call was backgrounded, so its output is the job stub rather than the issue URL. Read the number from the job's output file, then give it a takes: label — ${takes_field}. Pick one: ${takes_values}."
   [[ $place -eq 1 ]] && ask="${ask} Place it too: ${orphan_why} Make it a sub-issue of whichever issue spawned it, or say in its body that it is deliberately standalone. ${link_generic}"
-  post_context "${ask} Rules: docs/agents/triage-labels.md and docs/agents/issue-tracker.md, \"Placing a new issue\"."
+  say "${ask} Rules: docs/agents/triage-labels.md and docs/agents/issue-tracker.md, \"Placing a new issue\"."
   exit 0
 fi
 
@@ -84,7 +78,7 @@ session_issue="$(printf '%s' "$name" | grep -oE '^[A-Za-z]+ +[0-9]+:' | tr -dc '
 
 link="To link: scripts/link-sub-issue.sh <parent> ${created} — it resolves the database id, POSTs it as a number and verifies from the parent side. Rules: docs/agents/issue-tracker.md, \"Placing a new issue\"."
 
-# #5528 guess: a 3s session lookup plus MAX_ASK 2s lookups under the hook's 10s timeout
+# #5528 guess: a 3s session lookup plus MAX_ASK 2s lookups inside lib/issue-placement-host.js's PLACE_TIMEOUT_MS
 MAX_ASK=2
 gh="${WFC_GH:-gh}"
 ghjson() { timeout "$1" "$gh" issue view "$2" --json "$3" 2>/dev/null || true; }
@@ -164,6 +158,6 @@ fi
 
 [[ -n "$text" ]] || exit 0
 
-post_context "$text"
+say "$text"
 
 exit 0

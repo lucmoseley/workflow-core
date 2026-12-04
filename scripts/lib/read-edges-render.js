@@ -1,5 +1,7 @@
+const { openDeriveCache } = require("./read-edges-cache.js");
 const {
 	buildManifest,
+	filterOf,
 	gitList,
 	readWorkingTree,
 } = require("./test-read-edges.js");
@@ -80,20 +82,45 @@ function readTreeBlobIds(root) {
 
 /**
  * @param {string} root
- * @param {{ sites?: boolean, leaveOut?: string[] }} [opts]
+ * @param {{ sites?: boolean, leaveOut?: string[],
+ *   say?: (line: string) => void }} [opts]
  */
-function render(root, { sites = false, leaveOut = [] } = {}) {
+function render(
+	root,
+	{
+		sites = false,
+		leaveOut = [],
+		say = (line) => process.stderr.write(`${OUT}: ${line}\n`),
+	} = {},
+) {
 	const tree = readWorkingTree(root);
 	for (const p of leaveOut) tree.tracked.delete(p);
-	const read = new Set();
-	const { edges, anchored, tests, warnings, unseen } = buildManifest(
+	/** @type {Map<string, string>} */
+	const contents = new Map();
+	/** @param {string} p */
+	const readOnce = (p) => {
+		let text = contents.get(p);
+		if (text === undefined) {
+			text = tree.read(p);
+			contents.set(p, text);
+		}
+		return text;
+	};
+	const store = sites
+		? null
+		: openDeriveCache(root, {
+				tracked: tree.tracked,
+				read: readOnce,
+				filterOf,
+				say,
+			});
+	const { edges, anchored, tests, warnings, unseen, derived } = buildManifest(
 		tree.tracked,
-		(p) => {
-			read.add(p);
-			return tree.read(p);
-		},
-		{ sites },
+		readOnce,
+		{ sites, cache: store?.cache ?? null },
 	);
+	store?.save();
+	const read = new Set(contents.keys());
 	return {
 		text: buildManifestText(edges),
 		edges,
@@ -102,6 +129,7 @@ function render(root, { sites = false, leaveOut = [] } = {}) {
 		read,
 		warnings,
 		unseen,
+		derived,
 	};
 }
 

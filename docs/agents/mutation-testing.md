@@ -111,8 +111,7 @@ fixture a deliberately dissimilar body, so git cannot read it as a rename.
   to the line start works only when the pattern starts mid-line, so under a
   `/^…/gm` pattern that slice is always `""` and an "is this line commented
   out?" filter passes every match. Capture the prefix as a group (`/^([^#\n]*?)…/gm`) and test the group.
-- **Run the suite with `GITHUB_ACTIONS=true` before pushing any change to the
-  checker family or its tests.** `scripts/lib/check.js` writes
+- **A test that spawns a checker clears `GITHUB_ACTIONS`.** `scripts/lib/check.js` writes
   `::error::`/`::warning::` workflow annotations to **stdout**, but only when
   `GITHUB_ACTIONS === "true"` — so a test that spawns a `scripts/check-*.js` and
   asserts on its output passes locally and fails only after the push (#3059).
