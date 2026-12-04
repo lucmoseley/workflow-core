@@ -56,6 +56,7 @@ const { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
+const { buildChildLaunch } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -465,12 +466,24 @@ async function stopOrWait(run) {
 /**
  * @param {string} seat
  * @param {string} cwd
- * @returns {import("./lib/chrome-close.js").Launch | string}
+ * @param {{jobKey?: boolean}} [opts]
+ * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
  */
-function seatLaunch(seat, cwd) {
-	const env = buildSeatEnv(process.env, seat);
+function seatLaunch(seat, cwd, { jobKey = false } = {}) {
+	const seatEnv = buildSeatEnv(process.env, seat);
+	const child = jobKey ? buildChildLaunch(seat, seatEnv) : { env: seatEnv };
+	if ("why" in child) return child.why;
+	const { settings, env } = child;
 	const bin = claudeBin(env);
-	return launchAuthRefusal({ bin, env, cwd, bg: false }) ?? { bin, env, cwd };
+	const args = settings === undefined ? [] : ["--settings", settings];
+	return (
+		launchAuthRefusal({ bin, env, cwd, settings, bg: false }) ?? {
+			bin,
+			args,
+			env,
+			cwd,
+		}
+	);
 }
 
 /**
@@ -793,12 +806,13 @@ async function main() {
 	const launch = seatLaunch(
 		seat,
 		typeof opts.cwd === "string" ? opts.cwd : process.cwd(),
+		{ jobKey: command === "judge" },
 	);
 	if (typeof launch === "string") return fail(`${launch}${cached}`, 2);
 	const { bin, env } = launch;
 	if (boundMs !== undefined)
 		opts.timeout = Math.max(1, boundMs - (Date.now() - startedAt));
-	const r = spawnSync(bin, args, { ...opts, env });
+	const r = spawnSync(bin, [...launch.args, ...args], { ...opts, env });
 	if (
 		boundMs !== undefined &&
 		r.error &&
