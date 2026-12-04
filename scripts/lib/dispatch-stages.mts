@@ -11,7 +11,7 @@ export const STAGE_SIZES = [3000, 30_000, 300_000];
 // guess, #6332
 export const WARM_BYTES = 1000;
 // measured, the 350 KB incident payload, #6688
-export const BASH_C_COMMAND_BYTES = 350_000;
+const BASH_C_COMMAND_BYTES = 350_000;
 const C_WORD = "x -c y ";
 const BASH_C_TAIL = "; gh issue edit 5 --body x";
 

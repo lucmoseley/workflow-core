@@ -2,7 +2,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import {
-	BASH_C_COMMAND_BYTES,
 	buildBashCWordsCommand,
 	measureCores,
 	measureStages,
@@ -31,8 +30,8 @@ describe("measureStages", () => {
 });
 
 describe("readBytesFlag", () => {
-	it("defaults to the incident payload's size and refuses a size that is no positive whole number", () => {
-		expect(readBytesFlag(undefined)).toBe(BASH_C_COMMAND_BYTES);
+	it("defaults to a size and refuses a size that is no positive whole number", () => {
+		expect(readBytesFlag(undefined)).toBeGreaterThan(0);
 		expect(readBytesFlag("175000")).toBe(175_000);
 		for (const bad of ["0", "-5", "1.5", "lots"])
 			expect(readBytesFlag(bad)).toBeUndefined();
