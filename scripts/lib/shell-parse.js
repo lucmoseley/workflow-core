@@ -2246,10 +2246,16 @@ function pathArg(word, scope) {
 	return raw.includes(QUOTED) ? { empty: true } : null;
 }
 
+/**
+ * #6587
+ * @param {string} word
+ */
+const hasOpenQuote = (word) => /["']/.test(word);
+
 /** @param {string} word @param {Scope} scope */
 function openWord(word, scope) {
 	scope.emptyNames = [];
-	return expandTilde(word, scope);
+	return hasOpenQuote(word) ? null : expandTilde(word, scope);
 }
 
 /** @param {string} word @param {Scope} scope */
