@@ -1562,15 +1562,15 @@ function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
 	/** @type {(line: string) => string} */
-	let readLine = (line) => line;
+	let linePart = (line) => line;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			readLine = openLineReader(lx, spans);
+			linePart = openLinePart(lx, spans);
 		}
-		const read = readLine(line);
+		const read = linePart(line);
 		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
@@ -1579,7 +1579,7 @@ function commandVerdicts(lx, spans, keptScopes) {
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(line: string) => string} */
-function openLineReader(lx, spans) {
+function openLinePart(lx, spans) {
 	if (!lx.frames || !isShellScriptOpen(lx, spans))
 		return (line) => framedPart(lx, line);
 	const decode = openScriptDecoder(lx);
@@ -1595,14 +1595,25 @@ function openScriptDecoder(lx) {
 /** #6591 @param {InstanceType<typeof Lexer>} lx @param {string} line @param {(text: string) => string} decode */
 function scriptLinePart(lx, line, decode) {
 	const tracker = lx.clone();
-	const end = tracker.lexFrameEnd(line, 0);
-	if (end < 0) return decode(line);
-	const wordFrom = tracker.out.length;
-	const wordEnd = tracker.clone().lexWordEnd(line.slice(end));
-	tracker.lex(line.slice(end, wordEnd < 0 ? line.length : end + wordEnd));
+	const { closed, wordFrom } = lexScriptLine(tracker, line);
+	if (closed < 0) return decode(line);
 	return (
-		decode(line.slice(0, end - 1)) + scriptWordValue(tracker, wordFrom).text
+		decode(line.slice(0, closed - 1)) + scriptWordValue(tracker, wordFrom).text
 	);
+}
+
+/**
+ * @param {InstanceType<typeof Lexer>} tracker @param {string} line
+ * @returns {{ closed: number, wordFrom: number, end: number }}
+ */
+function lexScriptLine(tracker, line) {
+	const closed = tracker.lexFrameEnd(line, 0);
+	if (closed < 0) return { closed, wordFrom: -1, end: -1 };
+	const wordFrom = tracker.out.length;
+	const wordEnd = tracker.clone().lexWordEnd(line.slice(closed));
+	const end = wordEnd < 0 ? -1 : closed + wordEnd;
+	tracker.lex(line.slice(closed, end < 0 ? line.length : end));
+	return { closed, wordFrom, end };
 }
 
 /** @param {string} text */
@@ -1938,17 +1949,12 @@ function buildFallbackSplitter(lx, spans) {
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
-		const closed = open.tracker.lexFrameEnd(line, 0);
-		const wordEnd =
-			closed < 0 ? -1 : open.tracker.clone().lexWordEnd(line.slice(closed));
-		if (wordEnd < 0) {
-			if (closed >= 0) open.tracker.lex(line.slice(closed));
+		const { end } = lexScriptLine(open.tracker, line);
+		if (end < 0) {
 			open.slots.push(...slots);
 			return HELD;
 		}
 		script = null;
-		const end = closed + wordEnd;
-		open.tracker.lex(line.slice(closed, end));
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
@@ -2088,16 +2094,12 @@ function stepCommandStart(held, i, nests, start) {
 
 /** #6591 @param {InstanceType<typeof Lexer>} tracker @param {number} wordFrom */
 function scriptWordValue(tracker, wordFrom) {
-	if (!tracker.frames)
-		return closedPiecesValue(tracker.out.slice(wordFrom), "", tracker.spans);
-	const open = tracker.clone();
-	const word =
-		open.prefix.slice(wordFrom) + open.recordSpan(open.quote + open.span);
-	return closedPiecesValue(word, "", open.spans);
+	const { out, spans } = tracker.closedHere();
+	return closedPiecesValue(out.slice(wordFrom), spans);
 }
 
-/** @param {string} word @param {string} quote @param {string[]} spans */
-function closedPiecesValue(word, quote, spans) {
+/** @param {string} word @param {string[]} spans */
+function closedPiecesValue(word, spans) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -2125,7 +2127,7 @@ function closedPiecesValue(word, quote, spans) {
 		else add(piece.recorded.slice(1), true);
 		return { text: "", stepPast: true };
 	});
-	add(bare + decodeDollarQuote(rest, quote).lit, false);
+	add(bare + rest, false);
 	return { text, outer };
 }
 
