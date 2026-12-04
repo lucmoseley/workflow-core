@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { caught } = require("./caught.js");
 const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
@@ -19,6 +20,19 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
 
 /**
  * @param {unknown} v
+ * @returns {boolean}
+ */
+function isPattern(v) {
+	if (typeof v !== "string") return false;
+	try {
+		return Boolean(new RegExp(v));
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * @param {unknown} v
  * @returns {v is CoreRow}
  */
 function isCoreRow(v) {
@@ -27,7 +41,7 @@ function isCoreRow(v) {
 		o !== null &&
 		typeof o.name === "string" &&
 		typeof o.core === "string" &&
-		typeof o.tools === "string" &&
+		isPattern(o.tools) &&
 		(o.failure === "open" || o.failure === "closed") &&
 		(o.tree === undefined ||
 			o.tree === "session" ||
@@ -115,18 +129,24 @@ const toolOf = (payload) =>
 /**
  * @param {Pick<CoreRow, "if">} row
  * @param {Record<string, unknown>} payload
+ * @param {(what: string) => void} [log]
  */
-function isAdmitted(row, payload) {
+function isAdmitted(row, payload, log) {
 	if (!row.if) return true;
 	const input = /** @type {Record<string, unknown> | undefined} */ (
 		payload.tool_input
 	);
 	const command = typeof input?.command === "string" ? input.command : "";
-	return require("./if-clause.js").clausesAdmit(
-		row.if,
-		toolOf(payload),
-		command,
-	);
+	try {
+		return require("./if-clause.js").clausesAdmit(
+			row.if,
+			toolOf(payload),
+			command,
+		);
+	} catch (e) {
+		log?.(`if clause threw — core admitted unfiltered: ${caught(e).message}`);
+		return true;
+	}
 }
 
 /**

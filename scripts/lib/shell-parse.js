@@ -1000,7 +1000,8 @@ function pastContinuations(text, at, typed, i) {
 		if (joined === undefined) return to;
 		const dropped =
 			joined === "\\\n"
-				? !typed.startsWith(joined, i)
+				? !hasOddTrailingBackslashes(text.slice(0, to)) &&
+					!typed.startsWith(joined, i)
 				: typed.charAt(i) !== "\\";
 		if (!dropped) return to;
 		to += joined.length;
