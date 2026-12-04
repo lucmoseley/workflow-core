@@ -113,6 +113,10 @@ const BACKTICK_ESCAPES = "$`\\";
 
 const DOUBLE_BACKTICK_ESCAPES = `${BACKTICK_ESCAPES}"`;
 
+/** @param {boolean} quoted */
+const backtickEscapes = (quoted) =>
+	quoted ? DOUBLE_BACKTICK_ESCAPES : BACKTICK_ESCAPES;
+
 /** @param {string} text @param {string} escapable */
 const unescapeAmong = (text, escapable) =>
 	text.replace(/\\([\s\S])/g, (pair, c) => {
@@ -1438,7 +1442,7 @@ module.exports = {
 	hasExpansion,
 	isBareSpan,
 	BACKTICK_ESCAPES,
-	DOUBLE_BACKTICK_ESCAPES,
+	backtickEscapes,
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
