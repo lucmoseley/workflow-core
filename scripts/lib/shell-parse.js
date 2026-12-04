@@ -2058,6 +2058,10 @@ function closedPiecesValue(word, quote, spans) {
 			bare += lit + (span ?? "");
 			return { text: "", stepPast: true };
 		}
+		if (openScopes(bare + lit, []).length > 0) {
+			bare += lit + span + span.charAt(0);
+			return { text: "", stepPast: true };
+		}
 		const piece = decodeDollarQuote(lit, span);
 		add(bare + piece.lit, false);
 		bare = "";
@@ -2075,7 +2079,12 @@ function expandWordText(raw, double) {
 	/** @type {string[]} */
 	const outer = [];
 	let i = 0;
-	for (let at = specialFrom(raw, 0); at >= 0; at = specialFrom(raw, i)) {
+	const special = double ? /[\\$`]/ : /[\\$`]|[<>]\(/;
+	for (
+		let at = specialFrom(raw, 0, special);
+		at >= 0;
+		at = specialFrom(raw, i, special)
+	) {
 		const step = expandedAt(raw, at, double);
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
@@ -2084,9 +2093,9 @@ function expandWordText(raw, double) {
 	return { text: text + raw.slice(i), outer };
 }
 
-/** @param {string} raw @param {number} from */
-function specialFrom(raw, from) {
-	const j = raw.slice(from).search(/[\\$`]/);
+/** @param {string} raw @param {number} from @param {RegExp} special */
+function specialFrom(raw, from, special) {
+	const j = raw.slice(from).search(special);
 	return j < 0 ? -1 : from + j;
 }
 
