@@ -8990,6 +8990,33 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 	});
 });
 
+describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () => {
+	it.each([
+		[
+			'git commit -m "`echo a\\\\\\\ngit push`"; git s',
+			'git commit -m "$(echo a\\git push)"; git s',
+		],
+		[
+			'git commit -m "`echo a\\;git push`"; git s',
+			'git commit -m "$(echo a\\;git push)"; git s',
+		],
+	])(
+		"reads %j as its $(…) twin %j, with no git push of its own",
+		(backticks, dollar) => {
+			const { segments } = parseCommand(backticks);
+			expect(segments).toEqual(parseCommand(dollar).segments);
+			expect(segments.map((s) => s.trim())).not.toContain("git push");
+		},
+	);
+
+	it("still walks the git push after an unescaped ; in the same body", () => {
+		const { segments } = parseCommand(
+			'git commit -m "`echo a;git push`"; git s',
+		);
+		expect(segments).toContain("git push");
+	});
+});
+
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
 	const words = (command: string) =>
 		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
