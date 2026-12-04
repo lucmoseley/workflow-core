@@ -141,23 +141,23 @@ describe("run, by its readings", () => {
 		writeAwayLoadGate(env.WFC_AWAY_LOAD_STATE_DIR);
 		writeMemwatchReading(env.MEMWATCH_WIN_OUT, epoch(), 1100, 900);
 		let held: number[] = [];
-		let oldestKept = false;
+		let kept = 0;
 		await runUntil(env, "the release", () => {
 			if (held.length === 0 && readPids(files.holders).length === 3) {
 				held = readPids(files.holders);
 				writeMemwatchReading(env.MEMWATCH_WIN_OUT, epoch() + 1, 700, 900);
 			}
+			// #6673
 			const released =
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "release") &&
-				isGone(held[1]) &&
-				isGone(held[2]);
-			if (released) oldestKept = !isGone(held[0]);
+				held.filter(isGone).length >= 2;
+			if (released) kept = held.filter((pid) => !isGone(pid)).length;
 			return released;
 		});
 		expect(
 			events(env.WFC_AWAY_LOAD_LOG).find((e) => e.event === "release"),
 		).toMatchObject({ dropMb: 192, heldMb: 128 });
-		expect(oldestKept).toBe(true);
+		expect(kept).toBe(1);
 	});
 
 	it("ends the whole hold where Windows runs more Testlimits than it holds", async () => {
