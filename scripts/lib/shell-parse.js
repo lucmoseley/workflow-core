@@ -2292,7 +2292,7 @@ function splitAtStackClose(quotes, line, opener) {
 
 /** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
 function splitAtInnerClose(quotes, line, opener) {
-	const closed = quotes.clone().lexFrameEnd(line, 0, quotes.frames.length - 1);
+	const closed = quotes.clone().lexFrameEnd(line, 0, quotes.nestedDepth() - 1);
 	const reopening = quotes.nestedQuoteReopening(opener);
 	if (closed < 0 || reopening === null) return null;
 	return {
