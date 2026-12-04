@@ -1,0 +1,128 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { present } from "./lib/present-testkit.ts";
+import { gitIn } from "./lib/repo-tree-testkit.ts";
+import {
+	buildReaders,
+	dirtyCheckout,
+	HEAD_TEXT,
+	runSeeing,
+} from "./lib/run-vitest-snapshot-testkit.ts";
+import {
+	fakeChild,
+	isolateEach,
+	qdir,
+	WHOLE_SLOT_TESTS,
+	wholeRepo,
+	worktreeOf,
+} from "./lib/run-vitest-testkit.ts";
+import { readLaunch } from "./lib/suite-handoff.js";
+import { EDGES_FILE } from "./lib/test-pass-marker.js";
+
+isolateEach();
+
+describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
+	describe("the default's base and the run's selection (mantahostels#3208)", () => {
+		describe("with a session id, in a worktree built from a launch snapshot of the session's tree (#5717)", () => {
+			describe("`npm run test:changed`, in the same snapshot (#1217)", () => {
+				it("selects and reads every uncommitted file but a neighbour's held one, and stays admissible", async () => {
+					const dir = dirtyCheckout();
+					const { code, seen } = await runSeeing(dir, ["--changed"], {
+						pid: 5413,
+						sessionId: "mine",
+						renderEdges: buildReaders,
+					});
+					expect(code).toBe(0);
+					expect(seen.cwd).toBe(worktreeOf(dir, 5413));
+					expect(seen.read("held.txt")).toBe(HEAD_TEXT);
+					expect(seen.read("orphan.txt")).toBe("orphan\n");
+					expect(present(readLaunch(seen.env).changedPaths).sort()).toEqual([
+						"brand-new.test.ts",
+						"gone.txt",
+						"mine.txt",
+						"orphan.txt",
+					]);
+					expect(readLaunch(seen.env).admissible).toBe(true);
+					expect(readLaunch(seen.env).viaChanged).toBe(true);
+					expect(fs.existsSync(worktreeOf(dir, 5413))).toBe(false);
+				});
+
+				it("re-queues whole a queued run whose snapshot plan takes the whole slot (#2931)", async () => {
+					const dir = wholeRepo(dirtyCheckout());
+					const joined = vi.fn();
+					const gateRead = vi
+						.fn<(command: string, weight: unknown) => null>()
+						.mockReturnValue(null);
+					const { code, seen, err } = await runSeeing(
+						dir,
+						["--queue", "--changed"],
+						{
+							pid: 5420,
+							sessionId: "mine",
+							renderEdges: () =>
+								joined.mock.calls.length === 0
+									? buildReaders()
+									: { ...buildReaders(), "mine.txt": WHOLE_SLOT_TESTS },
+							queueDir: qdir(),
+							queueFs: { ...fs, writeFileSync: joined },
+							gateRead,
+						},
+					);
+					expect(code).toBe(0);
+					expect(joined).toHaveBeenCalledTimes(2);
+					expect(gateRead.mock.calls.at(0)?.[1]).toMatchObject({
+						wholeSlot: false,
+					});
+					expect(gateRead.mock.calls.at(-1)?.[1]).toMatchObject({
+						wholeSlot: true,
+					});
+					expect(err).toContain("joining the queue again, whole");
+					expect(seen.cwd).toBe(worktreeOf(dir, 5420));
+					expect(readLaunch(seen.env)).toMatchObject({ wholeSlot: true });
+				});
+
+				it("brings a stale manifest up to date before planning, so the run selects its readers and its certificate attests it (#1860)", async () => {
+					const dir = dirtyCheckout();
+					fs.mkdirSync(path.join(dir, "docs"));
+					fs.writeFileSync(path.join(dir, EDGES_FILE), "stale\n");
+					gitIn(dir, "add", EDGES_FILE);
+					gitIn(dir, "commit", "-q", "-m", "stale manifest");
+					const argv: string[][] = [];
+					const claimed: string[] = [];
+					let env: Record<string, string> = {};
+					const { out } = await runSeeing(dir, ["--changed"], {
+						pid: 5419,
+						sessionId: "mine",
+						renderEdges: () => ({
+							...buildReaders(),
+							[EDGES_FILE]: ["manifest.test.ts"],
+						}),
+						claimFn: (file: string) => {
+							claimed.push(file);
+							return { outcome: "claimed" };
+						},
+						spawnFn: (
+							_bin: string,
+							a: string[],
+							opts: { env: Record<string, string> },
+						) => {
+							argv.push(a);
+							env = opts.env;
+							return fakeChild({ code: 0 });
+						},
+					});
+					expect(out).toContain("brought up to date");
+					expect(claimed).toEqual([path.join(dir, EDGES_FILE)]);
+					expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toContain(
+						'"manifest.test.ts"',
+					);
+					expect(readLaunch(env).changedPaths).toContain(EDGES_FILE);
+					expect(argv[0]).toContain("manifest.test.ts");
+				});
+			});
+		});
+	});
+});
