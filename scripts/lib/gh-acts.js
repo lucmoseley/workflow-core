@@ -1,10 +1,10 @@
 const { sessionOf } = require("./gh-issue-ref.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
-/** @param {Record<string, unknown>} payload */
-function callOutput(payload) {
+/** @param {unknown} response */
+function callOutput(response) {
 	const r = /** @type {{ stdout?: unknown, stderr?: unknown }} */ (
-		payload.tool_response ?? {}
+		response ?? {}
 	);
 	const text = (/** @type {unknown} */ v) => (typeof v === "string" ? v : "");
 	return `${text(r.stdout)}\n${text(r.stderr)}`;
@@ -19,7 +19,7 @@ function decide(subject, ctx) {
 	if ((ctx.tool ?? "Bash") !== "Bash") return null;
 	const sessionId = sessionOf(ctx);
 	if (!sessionId) return null;
-	const output = callOutput(ctx.payload);
+	const output = callOutput(ctx.response);
 	const parsed = parseCommand(subject);
 	const at = { subject, spans: parsed.spans, output, ctx };
 	walkCommands(
@@ -34,4 +34,4 @@ function decide(subject, ctx) {
 	return null;
 }
 
-module.exports = { decide };
+module.exports = { field: "command", noun: "gh act record", decide };

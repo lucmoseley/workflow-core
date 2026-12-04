@@ -22,6 +22,7 @@ const { segment } = require("./review-suffix.js");
  *   agent: string,
  *   agentLabel: string,
  *   permissionMode: string | undefined,
+ *   promptId: string | undefined,
  *   ruleText: (id: string) => string,
  *   corePaths: (text: string) => string,
  *   scriptPath: (name: string) => string,
@@ -135,6 +136,8 @@ function kitContext({ root, payload, log }, readers) {
 			typeof payload.permission_mode === "string"
 				? payload.permission_mode
 				: undefined,
+		promptId:
+			typeof payload.prompt_id === "string" ? payload.prompt_id : undefined,
 		cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
 		fallbackCwd: sessionDir(payload),
 		vars: shellVars(),

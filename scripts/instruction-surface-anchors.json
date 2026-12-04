@@ -33,10 +33,10 @@
 		"source": "#2263, #5359, #5384, #6282"
 	},
 	"hooks": {
-		"total": 68,
+		"total": 64,
 		"byEvent": {
 			"PreToolUse": 2,
-			"PostToolUse": 8,
+			"PostToolUse": 4,
 			"PostToolUseFailure": 3,
 			"PostToolBatch": 1,
 			"UserPromptSubmit": 5,
@@ -48,10 +48,6 @@
 		}
 	},
 	"hookCommands": {
-		"PostToolUse scripts/place-new-issue.sh if Bash(gh *)": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/place-new-issue.sh",
-		"PostToolUse scripts/record-issue-claim.js if Bash(gh *)": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-issue-claim.js",
-		"PostToolUse scripts/release-issue-claim.js if Bash(gh *)": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/release-issue-claim.js",
-		"PostToolUse scripts/record-acts.js if Bash(*gh *)": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-acts.js",
 		"PostToolUse scripts/record-divergence.js if Bash(git *)": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-divergence.js",
 		"UserPromptSubmit scripts/name-issue-session.sh": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/name-issue-session.sh",
 		"UserPromptSubmit scripts/inject-tracker-docs.js": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-tracker-docs.js",

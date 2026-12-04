@@ -266,7 +266,7 @@ The fixes, best first: return the value, so the caller holds it; pass it in, so 
 
 *House, Node programs only*: that builder is `envelope` in `scripts/lib/hook-envelope.js` (#4025).
 
-**Outside the rule:** a shell hook, which builds the shape with one `jq` expression, as `scripts/place-new-issue.sh` does, since a Node process per run would cost more than the copy.
+**Outside the rule:** a shell hook, which builds the shape with one `jq` expression, as `scripts/practice-guard.sh` does, since a Node process per run would cost more than the copy.
 
 <!-- rule:hot-path-cost:begin -->
 ### §G13 · A hot-path program costs no more per call than its work needs — **judgement**
