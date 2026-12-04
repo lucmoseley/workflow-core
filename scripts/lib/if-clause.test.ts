@@ -39,6 +39,32 @@ describe("clausesAdmit", () => {
 		expect(clausesAdmit(["Bash(git *)"], "Bash", command)).toBe(admitted);
 	});
 
+	it.each([
+		["Bash(git *)", "x=$$'\\' git push", true],
+		["Bash(git *)", "x=$$'\\' git push 'y'", true],
+		[
+			"Bash(gh *)",
+			String.raw`bash -c 'x'$$'\'' ; '\''g'\''h issue edit 5'`,
+			true,
+		],
+		["Bash(echo *ab)", String.raw`echo $$'\' 'a\b'`, false],
+		[
+			"Bash(git commit*--amend*)",
+			`x $$'\\' ; git commit -m "$(cat f)" --amend`,
+			true,
+		],
+		[
+			"Bash(git commit*--amend*)",
+			`x \\$'\\' ; git commit -m "$(cat f)" --amend`,
+			true,
+		],
+	])(
+		"reads $$ or an escaped $ before a quote as bash does, not as $': %s on %j admits: %s (#6702)",
+		(clause, command, admitted) => {
+			expect(clausesAdmit([clause], "Bash", command)).toBe(admitted);
+		},
+	);
+
 	it("reads a subscript nesting 20000 expansions deep without overflowing the stack (#6670)", () => {
 		const command = `a[${"${".repeat(20_000)}; gh issue edit 5 --body x`;
 		expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
