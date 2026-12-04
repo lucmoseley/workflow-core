@@ -6114,10 +6114,13 @@ describe("a held substitution inside backticks (#6507)", () => {
 		);
 	});
 
-	it("keeps the command they head past a case pattern in a group (#6681)", () => {
+	it("keeps the command they head past a case pattern in a group, as past a closed one (#6681)", () => {
 		expect(
 			walkWritten("echo `(case a in a) echo $(echo ` ; git push").slice(-2),
 		).toEqual(["echo `(case a in a) echo $(echo `", "git push"]);
+		expect(
+			walkWritten("echo `(case a in a) echo $(a))` ; git push").slice(-2),
+		).toEqual(["echo `(case a in a) echo $(a))`", "git push"]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
