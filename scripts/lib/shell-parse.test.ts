@@ -1943,6 +1943,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncase a in esac) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncd /c; gh y\n`case a in a) b'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; cd /d\ngh z", "gh=/d"],
 	])(
 		"keeps an over-read cd inside the quote where the over-read holds a case bash cannot parse, %s (#6716)",
 		(command, placed) => {
