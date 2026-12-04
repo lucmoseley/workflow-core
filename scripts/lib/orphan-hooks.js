@@ -3,6 +3,7 @@ const { markersDir } = require("./marker-root.js");
 const { ageSeconds, readStartTicks } = require("./proc-table.js");
 const { isGuardScript } = require("./test-kind.mts");
 const { parseCommandNaming } = require("./shell-parse.js");
+const { hookArgv } = require("./hook-argv.js");
 
 // https://code.claude.com/docs/en/hooks
 const DEFAULT_HOOK_TIMEOUT_S = 600;
@@ -26,7 +27,10 @@ const INIT = /^(?:init|systemd)$/;
 const SCRIPT_LEAD = /^.*?(?:^|\/)scripts\//;
 
 /** @param {string} word */
-const isScriptWord = (word) => /(?:^|\/)scripts\/.+$/.test(word);
+const isScriptWord = (word) => {
+	const rest = word.replace(SCRIPT_LEAD, "");
+	return rest !== word && rest !== "";
+};
 
 /**
  * @typedef {import("./proc-table.js").Proc} Proc
@@ -45,7 +49,7 @@ const isScriptWord = (word) => /(?:^|\/)scripts\/.+$/.test(word);
 function invocationOf(hook) {
 	const { command, args } = hook;
 	if (typeof command !== "string") return null;
-	const exec = Array.isArray(args) ? [command, ...args.map(String)] : null;
+	const exec = hookArgv(command, args);
 	const { words, at } = exec
 		? { words: exec, at: exec.findIndex(isScriptWord) }
 		: parseCommandNaming(command, isScriptWord);

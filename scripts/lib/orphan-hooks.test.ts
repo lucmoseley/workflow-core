@@ -84,6 +84,22 @@ describe("readRegistry", () => {
 		).toEqual([{ script: "a.sh", args: ["my label"] }]);
 	});
 
+	it("reads a hook with args as exec form, a scalar args included, like guardKey (#6679)", () => {
+		expect(
+			readRegistry({
+				X: [
+					{ hooks: [{ command: "scripts/a.sh", args: ["my label"] }] },
+					{ hooks: [{ command: "scripts/b.sh", args: "stop" }] },
+					{ hooks: [{ command: "scripts/c.sh go", args: null }] },
+				],
+			}).invocations,
+		).toEqual([
+			{ script: "a.sh", args: ["my label"] },
+			{ script: "b.sh", args: ["stop"] },
+			{ script: "c.sh", args: ["go"] },
+		]);
+	});
+
 	it("reads each command's script and its own arguments, stopping at the shell's operators", () => {
 		expect(invocations).toEqual([
 			{ script: "guard-cpu-load.sh", args: [] },
