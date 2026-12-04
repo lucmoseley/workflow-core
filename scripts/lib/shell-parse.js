@@ -55,6 +55,7 @@ const {
 } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { memoScriptParse } = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
 	moveDir,
@@ -3658,6 +3659,29 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 
 /** @param {string} script @param {string[]} spans @param {string | null} stdin @returns {ScriptCommand[]} */
 function parseScript(script, spans, stdin) {
+	const { commands, spansAfter } = memoScriptParse(
+		[script, spans, stdin],
+		() => ({
+			commands: parseScriptCommands(script, spans, stdin),
+			spansAfter: [...spans],
+		}),
+	);
+	spans.length = 0;
+	for (const span of spansAfter) spans.push(span);
+	return commands.map((cmd) => ({
+		...cmd,
+		words: [...cmd.words],
+		leading: [...cmd.leading],
+		chdirs: cmd.chdirs.map((cd) => ({
+			...cd,
+			...(cd.vars && { vars: new Map(cd.vars) }),
+		})),
+		unread: [...cmd.unread],
+	}));
+}
+
+/** @param {string} script @param {string[]} spans @param {string | null} stdin @returns {ScriptCommand[]} */
+function parseScriptCommands(script, spans, stdin) {
 	const parsed = parseCommand(script, spans);
 	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */

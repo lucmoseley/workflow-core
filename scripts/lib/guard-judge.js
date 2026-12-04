@@ -4,6 +4,7 @@ const { CORE_FAULT_TEXT } = require("./core-fault.js");
 const { caught } = require("./caught.js");
 const { watchRepoFault } = require("./refuse-on-throw.js");
 const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");
+const { withScriptParseMemo } = require("./script-parse-memo.mts");
 const { subjectFor } = require("./guard-entry.js");
 const { hasOwnText, render } = require("./guard-render.js");
 const { kitContext } = require("./kit-context.js");
@@ -77,7 +78,7 @@ function dispatch(cores, env) {
 		env.payload.hook_event_name === "PostToolUse"
 			? withoutGitReadMemo
 			: withGitReadMemo;
-	return scoped(() => judgeAndMerge(cores, env));
+	return scoped(() => withScriptParseMemo(() => judgeAndMerge(cores, env)));
 }
 
 /**
