@@ -129,3 +129,28 @@ describe("queueExitLogPath", () => {
 		expect(queueExitLogPath(tmp())).toBeNull();
 	});
 });
+
+describe("queueExitLogger's background field (#6384)", () => {
+	afterEach(() => vi.unstubAllEnvs());
+	const logged = () => {
+		const file = path.join(tmp(), "log.jsonl");
+		queueExitLogger({
+			file,
+			kind: "tsc",
+			session: "s",
+			label: "t",
+			err: { write: () => true },
+		})("opened", 1000);
+		return read(file)[0];
+	};
+
+	it("writes background: true under the after-commit run's switch", () => {
+		vi.stubEnv("WFC_QUEUE_BACKGROUND", "1");
+		expect(logged()).toMatchObject({ kind: "tsc", background: true });
+	});
+
+	it("writes no background field on a session's own run", () => {
+		vi.stubEnv("WFC_QUEUE_BACKGROUND", undefined);
+		expect(logged()).not.toHaveProperty("background");
+	});
+});
