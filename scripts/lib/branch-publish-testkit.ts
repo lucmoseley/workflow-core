@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, vi } from "vitest";
+import { dataOrThrow, readText } from "./file-read.js";
 import { stubGhScript } from "./gh-stub.ts";
 import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture.ts";
 import { runCore } from "./guard-core-testkit.ts";
@@ -55,13 +56,12 @@ export function denial(
 	return r.output.permissionDecisionReason as string;
 }
 
+export const callsPath = () => path.join(dir, "gh-calls");
+
 export const ghAnswering = (verdict: string) =>
 	stubGhScript(
 		dir,
-		`#!/bin/sh\necho "$PWD: $*" >> ${shellQuote(dir)}/gh-calls\n${verdict}\n`,
+		`#!/bin/sh\necho "$PWD: $*" >> ${shellQuote(callsPath())}\n${verdict}\n`,
 	).env;
 
-export const readCalls = () =>
-	fs.existsSync(`${dir}/gh-calls`)
-		? fs.readFileSync(`${dir}/gh-calls`, "utf8")
-		: "";
+export const readCalls = () => dataOrThrow(readText(callsPath())) ?? "";

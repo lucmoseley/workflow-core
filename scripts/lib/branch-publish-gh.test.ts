@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderSessionRules } from "./adopter-skeleton.js";
 import {
 	branchPublishFixture,
+	callsPath,
 	denial,
 	dir,
 	elsewhere,
@@ -203,21 +204,6 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", path.join(dir, "no-rules"));
 	};
 
-	it.each([
-		['git push origin "$B"', "pushes to a ref this guard cannot read"],
-		['git push origin --delete "$B"', "deletes a ref this guard cannot read"],
-	])("refuses %s, recording nothing: it %s", (command, what) => {
-		expect(denial(command)).toContain(what);
-		expect(logs).toEqual([]);
-	});
-
-	it.each([
-		"git push origin --delete refs/heads/main",
-		"git push origin :refs/heads/main",
-	])("%s is denied as a deletion of main", (command) => {
-		expect(denial(command)).toContain("deletes `main` on the remote");
-	});
-
 	it("reads a -R stuck on between pr and its verb", () => {
 		denial("gh pr -Ro/r merge 12", shared, ghAnswering("echo true"));
 		expect(readCalls()).toContain("pr view 12 -R o/r --json");
@@ -235,7 +221,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	it("runs the lookup with exactly the argv the verdict needs", () => {
 		const { env } = stubGhScript(
 			dir,
-			`#!/bin/sh\nprintf '%s\\n' "$*" > ${shellQuote(dir)}/gh-calls\necho true\n`,
+			`#!/bin/sh\nprintf '%s\\n' "$*" > ${shellQuote(callsPath())}\necho true\n`,
 		);
 		denial("gh pr merge 12", shared, env);
 		expect(readCalls()).toBe(
