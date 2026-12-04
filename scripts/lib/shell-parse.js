@@ -9,7 +9,6 @@ const {
 	unescapeAmong,
 	isProcessSubstitution,
 	isEscapeSpan,
-	doubleQuotedSpan,
 	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
@@ -1878,7 +1877,7 @@ function buildFallbackSplitter(lx, spans) {
 	const maskScript = ({ head, double, start, body, slots }) => {
 		const raw = body.join("\n");
 		const { text, outer } = double
-			? expandDoubleQuoted(raw)
+			? expandWordText(raw, true)
 			: { text: raw, outer: [] };
 		const inner = maskSubject(start + text, spans);
 		return {
@@ -1894,10 +1893,14 @@ function buildFallbackSplitter(lx, spans) {
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
 		const start = run === null ? null : scriptStart(run, trackerSpans);
 		if (start !== null) {
+			const quote = line.charAt(opened);
+			const { wordSoFar } = splitAtOpenWord(tracker.prefix);
+			const wordStart = opened - asWritten(wordSoFar, trackerSpans).length;
+			const closed = closedPiecesValue(wordSoFar, quote, trackerSpans);
 			script = {
-				head: line.slice(0, opened),
-				double: line.charAt(opened) === '"',
-				start,
+				head: line.slice(0, wordStart) + closed.outer.join(""),
+				double: quote === '"',
+				start: start + closed.text,
 				tracker,
 				body: [scriptDecoder(tracker)(line.slice(opened + 1))],
 				slots: [...slots],
@@ -2073,14 +2076,52 @@ function stepCommandStart(held, i, nests, start) {
 const scriptDecoder = (tracker) =>
 	tracker.isOutermostAnsiCQuote() ? decodeAnsiC : undecoded;
 
-/** @param {string} raw */
-function expandDoubleQuoted(raw) {
+/** @param {string} word @param {string} quote @param {string[]} spans */
+function closedPiecesValue(word, quote, spans) {
+	let text = "";
+	/** @type {string[]} */
+	const outer = [];
+	/** @param {string} raw @param {boolean} double */
+	const add = (raw, double) => {
+		const expanded = expandWordText(raw, double);
+		text += expanded.text;
+		outer.push(...expanded.outer);
+	};
+	let bare = "";
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		const span = idx === null ? undefined : spans[idx];
+		if (span === undefined) {
+			bare += lit;
+			return { text: "", stepPast: true };
+		}
+		if (isBareSpan(span) || openScopes(bare + lit, []).length > 0) {
+			bare += lit + spanAsWritten(span);
+			return { text: "", stepPast: true };
+		}
+		const piece = decodeDollarQuote(lit, span);
+		add(bare + piece.lit, false);
+		bare = "";
+		if (piece.recorded.startsWith("'")) text += piece.recorded.slice(1);
+		else add(piece.recorded.slice(1), true);
+		return { text: "", stepPast: true };
+	});
+	add(bare + decodeDollarQuote(rest, quote).lit, false);
+	return { text, outer };
+}
+
+/** @param {string} raw @param {boolean} double */
+function expandWordText(raw, double) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
 	let i = 0;
-	for (let at = specialFrom(raw, 0); at >= 0; at = specialFrom(raw, i)) {
-		const step = expandedAt(raw, at);
+	const special = double ? DOUBLE_SPECIAL_RE : BARE_SPECIAL_RE;
+	for (
+		let at = specialFrom(raw, 0, special);
+		at >= 0;
+		at = specialFrom(raw, i, special)
+	) {
+		const step = expandedAt(raw, at, double);
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
 		i = step.end;
@@ -2088,22 +2129,30 @@ function expandDoubleQuoted(raw) {
 	return { text: text + raw.slice(i), outer };
 }
 
-/** @param {string} raw @param {number} from */
-function specialFrom(raw, from) {
-	const j = raw.slice(from).search(/[\\$`]/);
+const DOUBLE_SPECIAL_RE = /[\\$`]/;
+const BARE_SPECIAL_RE = new RegExp(`${DOUBLE_SPECIAL_RE.source}|[<>]\\(`);
+
+/** @param {string} raw @param {number} from @param {RegExp} special */
+function specialFrom(raw, from, special) {
+	const j = raw.slice(from).search(special);
 	return j < 0 ? -1 : from + j;
 }
 
-/** @param {string} raw @param {number} at @returns {{ text: string, end: number, runs: string | null }} */
-function expandedAt(raw, at) {
+/** @param {string} raw @param {number} at @param {boolean} double @returns {{ text: string, end: number, runs: string | null }} */
+function expandedAt(raw, at, double) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
 	if (c === "\\")
 		return {
-			text: unescapeAmong(`\\${next}`, DOUBLE_ESCAPES),
+			text: double
+				? unescapeAmong(`\\${next}`, DOUBLE_ESCAPES)
+				: next.replace("\n", ""),
 			end: at + 2,
 			runs: null,
 		};
+	const name = c === "$" ? NAME_PREFIX_RE.exec(raw.slice(at + 1)) : null;
+	if (name !== null)
+		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
@@ -2159,13 +2208,15 @@ function unmask(segment, spans) {
 	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
 }
 
+/** @param {string} span */
+const spanAsWritten = (span) => span + (isBareSpan(span) ? "" : span.charAt(0));
+
 /** @param {string} text @param {string[]} spans */
 function asWritten(text, spans) {
 	const { out, rest } = scanSentinels(text, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: `${lit}<quoted>`, stepPast: true };
-		const close = isBareSpan(span) ? "" : span.charAt(0);
-		return { text: lit + span + close, stepPast: true };
+		return { text: lit + spanAsWritten(span), stepPast: true };
 	});
 	return out + rest;
 }
@@ -2306,10 +2357,16 @@ function pathArg(word, scope) {
 	return raw.includes(QUOTED) ? { empty: true } : null;
 }
 
+/**
+ * #6587
+ * @param {string} word
+ */
+const hasOpenQuote = (word) => /["']/.test(word);
+
 /** @param {string} word @param {Scope} scope */
 function openWord(word, scope) {
 	scope.emptyNames = [];
-	return expandTilde(word, scope);
+	return hasOpenQuote(word) ? null : expandTilde(word, scope);
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -7139,17 +7196,8 @@ const shellStringIn = (st, w, spans) =>
  * @param {string[]} words
  * @param {string[]} spans
  */
-function receivedScript(words, spans) {
-	const received = spans.map((span) => {
-		if (isBareSpan(span))
-			return !isEscapeSpan(span) && /^[<>]\(|\$\(|`/.test(span)
-				? doubleQuotedSpan("$()")
-				: span;
-		if (span.startsWith("'")) return span;
-		return doubleQuotedSpan(expandDoubleQuoted(span.slice(1)).text);
-	});
-	return words.map((w) => literal(w, received).text).join(" ");
-}
+const receivedScript = (words, spans) =>
+	words.map((w) => closedPiecesValue(w, "", spans).text).join(" ");
 
 /**
  * #6047

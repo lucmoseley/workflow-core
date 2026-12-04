@@ -120,9 +120,6 @@ const unescapeAmong = (text, escapable) =>
 		return c === "\n" ? "" : c;
 	});
 
-/** @param {string} text */
-const doubleQuotedSpan = (text) => `"${text.replace(/[$`"\\]/g, "\\$&")}`;
-
 /**
  * Whether `c`, followed by `next`, is a backslash escaping it.
  * @param {string} c
@@ -1444,7 +1441,6 @@ module.exports = {
 	DOUBLE_BACKTICK_ESCAPES,
 	DOUBLE_ESCAPES,
 	unescapeAmong,
-	doubleQuotedSpan,
 	isProcessSubstitution,
 	isEscapeSpan,
 	heldSpan,
