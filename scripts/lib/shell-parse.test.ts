@@ -4154,6 +4154,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`export BASH_ENV=/rc; bash -c ${aliasCdOneLine}`, ["", "/start"]],
 		[`export BASH_ENV=/rc; bash -c ${aliasCd}`, ["", "/start"]],
 		[`export FOO=/rc; bash -c ${aliasCd}`, ["/usr"]],
+		[
+			`bash -c 'export PATH=$PATH:/x\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'export BASH_ENV=/rc\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'bash -O lastpipe f.sh\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'BASH_ENV=/rc bash f.sh\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'export BASH_ENV=/rc\nbash -c :\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
 		[`env FOO=$o bash -c ${aliasCd}`, ["/usr"]],
 		[`bash -O lastpipe +O lastpipe -c ${aliasCd}`, ["/usr"]],
 	])(

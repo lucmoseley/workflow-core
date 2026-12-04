@@ -4930,46 +4930,53 @@ const lastpipeMemo = new WeakMap();
 function isLastpipeMaybeOn(parsed) {
 	const known = lastpipeMemo.get(parsed);
 	if (known !== undefined) return known;
+	let envExported = false;
 	const may =
 		parsed.launchedLastpipe === true ||
-		parsed.segments.some(
-			(segment, i) =>
-				segment !== SCOPE_OPEN &&
-				segment !== SCOPE_CLOSE &&
-				isLastpipeMaybeSetBy(parsed, i),
-		);
+		parsed.segments.some((segment, i) => {
+			if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return false;
+			const cw = segmentWords(parsed, i);
+			const command = buildReadCommand(
+				cw.words.slice(cw.wi),
+				parsed.spans,
+				unglobbedText(parsed.spans),
+			);
+			envExported ||= exportsLastpipeEnv(command);
+			const prefix = cw.words.slice(0, cw.wi);
+			return isLastpipeMaybeSetBy(command, prefix, envExported);
+		});
 	lastpipeMemo.set(parsed, may);
 	return may;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-function isLastpipeMaybeSetBy(parsed, segIdx) {
-	const cw = segmentWords(parsed, segIdx);
-	const words = cw.words.slice(cw.wi);
-	const { texts, at } = buildReadCommand(
-		words,
-		parsed.spans,
-		unglobbedText(parsed.spans),
-	);
-	const args = texts.slice(at + 1);
+/** @param {ReadCommand} command */
+function exportsLastpipeEnv({ words, texts, at, spans }) {
 	const head = texts[at];
-	if (head === null || head === "shopt")
-		return args.includes(null) || args.includes("lastpipe");
+	if (head === null || head === undefined) return false;
+	const args = texts.slice(at + 1).map((a) => a ?? "");
 	return (
-		(head !== undefined &&
-			exportKind(
-				head,
-				args.map((a) => a ?? ""),
-			) === "export" &&
-			args.some(
-				(a) => a === null || LASTPIPE_ENV_NAMES.includes(beforeFirst(a, "=")),
-			)) ||
-		isLastpipeLauncher(words, cw.words.slice(0, cw.wi), parsed.spans)
+		exportKind(head, args) === "export" &&
+		exportArgs(words.slice(at + 1), spans).some(
+			({ name }) => !isName(name) || LASTPIPE_ENV_NAMES.includes(name),
+		)
 	);
 }
 
-/** @param {string[]} words @param {string[]} prefix @param {string[]} spans */
-function isLastpipeLauncher(words, prefix, spans) {
+/** @param {ReadCommand} command @param {string[]} prefix @param {boolean} envExported */
+function isLastpipeMaybeSetBy(
+	{ words, texts, at, spans },
+	prefix,
+	envExported,
+) {
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	if (head === null || head === "shopt")
+		return args.includes(null) || args.includes("lastpipe");
+	return isLastpipeLauncher(words, prefix, spans, envExported);
+}
+
+/** @param {string[]} words @param {string[]} prefix @param {string[]} spans @param {boolean} envExported */
+function isLastpipeLauncher(words, prefix, spans, envExported) {
 	const scratch = [...spans];
 	const st = buildStrip(
 		{ ...buildBareRun(words), wrapperWords: prefix },
@@ -4978,12 +4985,15 @@ function isLastpipeLauncher(words, prefix, spans) {
 	);
 	for (let first = st.ws[0]; first !== undefined; first = st.ws[0]) {
 		const shell = afterSlash(literal(first, scratch).text);
-		if (SHELLS.includes(shell))
+		if (SHELLS.includes(shell)) {
+			const args = st.ws.slice(1);
+			if (isShellFileRun(shell, args, scratch)) return false;
 			return (
-				(!isShellFileRun(shell, st.ws.slice(1), scratch) &&
-					hasLastpipeAssignment(st.wrapperWords, scratch)) ||
-				isLastpipeMaybeFlagged(st.ws.slice(1).map(unglobbedText(scratch)))
+				envExported ||
+				hasLastpipeAssignment(st.wrapperWords, scratch) ||
+				isLastpipeMaybeFlagged(args.map(unglobbedText(scratch)))
 			);
+		}
 		if (stripOne(st, first, scratch) !== "next") return false;
 	}
 	return false;
