@@ -2803,10 +2803,16 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["alias x='cd() { :; }'\ncd /a; gh x", ["", "/start"]],
 		["alias x='eval $y'\ncd /a; gh x", ["", "/start"]],
 		["alias ll='ls -l'\ncd /a; gh x", ["/a"]],
-		[
-			'n=BASH_ALIASES; printf -v "$n[coproc]" false; coproc true || cd /usr; gh x',
-			["", "/start"],
-		],
+		[`alias x='echo "'\nx\n"; alias cd=true; # "\ncd /a; gh x`, ["", "/start"]],
+		["alias x='if false; then'\ncd /a; gh x", ["", "/start"]],
+		["alias x='{'\ncd /a; gh x", ["", "/start"]],
+		["alias x='fi'\ncd /a; gh x", ["", "/start"]],
+		["alias x='case x in'\ncd /a; gh x", ["", "/start"]],
+		["alias x=';;'\ncd /a; gh x", ["", "/start"]],
+		["alias x='a\\'\ncd /a; gh x", ["", "/start"]],
+		["alias x='(:'\ncd /a; gh x", ["", "/start"]],
+		["alias x='cat <<E'\ncd /a; gh x", ["", "/start"]],
+		["alias x='echo a\\\\'\ncd /a; gh x", ["/a"]],
 	])(
 		"redefines only the names a literal alias defines: %s (#6650)",
 		(command, cwds) => {
