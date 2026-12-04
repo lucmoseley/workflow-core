@@ -17,6 +17,7 @@ import {
 	findStarts,
 	gitValueFlags,
 	literal,
+	literalPlaces,
 	programSource,
 	scanFlags,
 	stepGitOptions,
@@ -1305,5 +1306,36 @@ describe("gitValueFlags (#302)", () => {
 
 	it("answers nothing for another subcommand", () => {
 		expect(gitValueFlags("push")).toBe("");
+	});
+});
+
+describe("literal and literalPlaces (#6786)", () => {
+	it.each([
+		["a.b/c,d:e=f@g%h+i-j", "a.b/c,d:e=f@g%h+i-j", true, "a.b/c,d:e=f@g%h+i-j"],
+		["~x", "~x", false, ""],
+		["a{b,c}", "a{b,c}", false, "a"],
+		["a*b", "a*b", true, "a*b"],
+		["a\\b", "ab", true, "ab"],
+		["pre$x", "pre$x", false, "pre"],
+		["x=~/y", "x=~/y", false, "x="],
+	])("reads %j as text %j, known %s, head %j", (word, text, known, head) => {
+		expect(literal(word, [])).toEqual({ text, known, head });
+	});
+
+	it("places each kept character at its typed offsets across an escape and a quoted span", () => {
+		const { segments, spans } = parseCommand(String.raw`echo a\bc"d\$e"f`);
+		const word = String(segments[0]).split(" ")[1] ?? "";
+		expect(literalPlaces(word, spans)).toEqual({
+			text: "abcd$ef",
+			places: [
+				[0, 1],
+				[1, 3],
+				[3, 4],
+				[5, 6],
+				[6, 8],
+				[8, 9],
+				[10, 11],
+			],
+		});
 	});
 });

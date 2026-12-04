@@ -98,6 +98,14 @@ Researched: 2026-11-11 for this section.
 - Budget: "Print something to the user in <100ms." clig.dev [named expert]. No source gives a budget for a polled command.
 - Thus: keep `require()` at the top level by default. For a command run every few seconds, profile first; then move what it never calls out of its load path, by a module split where the code divides cleanly and by a `require()` inside the one function that uses a rare, heavy module, with a comment saying why. Never defer a module loaded for its side effects. Pin the load set with a test, because a later top-level `require` undoes the cut unseen. Read a large append-only log's last row from its end.
 
+## Peak memory of a short-lived process
+
+Researched: 2026-12-04 for this section.
+
+- Profile allocation, not the heap at exit: the sampling heap profiler "record[s] allocation activity across a period of time", summarised by stack trace "to focus on functions with the most heap allocations". nodejs.org/learn/diagnostics/memory/using-heap-profiler [standard or field body]
+- By default a sample report keeps only objects alive when it is read; `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add the collected ones. `--heap-prof` sets neither, so churn needs `HeapProfiler.startSampling` through `node:inspector`. chromedevtools.github.io/devtools-protocol/v8/HeapProfiler [standard or field body]
+- Thus: find the allocating functions with collected objects included, cut the allocation there, and measure peak RSS (`/usr/bin/time -f %M`) in interleaved before/after pairs. A heap cap only bounds a live set that is itself bounded. #6786, so it sets no default [unverified]
+
 ## A caught condition on the normal path versus a fault
 
 - Python style catches the expected case: EAFP "assumes the existence of valid keys or attributes and catches exceptions if the assumption proves false". docs.python.org/3/glossary.html §EAFP [standard or field body]
