@@ -12,7 +12,8 @@ const { byCodeUnit } = require("./by-code-unit.js");
 const { caught, orFallback } = require("./caught.js");
 const { isUnder } = require("./is-under.mts");
 const { execGit, gitOrNull, scrubbedGitEnv } = require("./git.js");
-const { parseIndexEntries } = require("./git-objects.js");
+const { parseIndexEntries, readObjectBatch } = require("./git-objects.js");
+const { derivedValue } = require("./git-read-memo.js");
 const { readMergeHeadLines } = require("./merge-heads.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { brokenError } = require("./outcome-error.js");
@@ -715,18 +716,51 @@ const DEFAULT_MAP_PATH = "docs/doc-map.md";
  * @param {string} rev
  * @param {string} file
  * @param {string} fallback
+ */
+const committedSpecs = (rev, file, fallback) =>
+	[...new Set([repoRelative(file), fallback])].map((p) => `${rev}:${p}`);
+
+const primedTexts = () =>
+	derivedValue(
+		`doc-map committed texts in ${process.cwd()}`,
+		() => /** @type {Map<string, string | null>} */ (new Map()),
+	);
+
+/** @param {string[]} specs */
+function primeCommittedTexts(specs) {
+	const texts = primedTexts();
+	if (texts === null) return;
+	const objects = orFallback(
+		() => readObjectBatch(specs, "the doc map's committed files"),
+		null,
+	);
+	if (objects === null) return;
+	specs.forEach((spec, i) => {
+		const o = objects[i];
+		if (o === null) texts.set(spec, null);
+		else if (o?.type === "blob") texts.set(spec, o.body.toString("utf8"));
+	});
+}
+
+/**
+ * @param {string} rev
+ * @param {string} file
+ * @param {string} fallback
  * @returns {string | null}
  */
 function readCommittedTextAt(rev, file, fallback) {
-	for (const p of new Set([repoRelative(file), fallback])) {
-		const text = orFallback(
-			() =>
-				execGit(["show", `${rev}:${p}`], {
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "ignore"],
-				}),
-			null,
-		);
+	const primed = primedTexts();
+	for (const spec of committedSpecs(rev, file, fallback)) {
+		const text = primed?.has(spec)
+			? (primed.get(spec) ?? null)
+			: orFallback(
+					() =>
+						execGit(["show", spec], {
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+						}),
+					null,
+				);
 		if (text !== null) return text;
 	}
 	return null;
@@ -818,12 +852,24 @@ const HIGH_WATER_MARK_REMEDY =
  * @returns {number | null}
  */
 function readHeadHighWaterMark(file) {
-	const raw = readCommittedTextAt(
-		"HEAD",
-		file,
-		path.posix.join(path.posix.dirname(DEFAULT_MAP_PATH), DATA_FILES.highWater),
-	);
+	const raw = readCommittedTextAt("HEAD", file, defaultHighWaterPath());
 	return raw === null ? null : parseHighWaterMark(raw);
+}
+
+const defaultHighWaterPath = () =>
+	path.posix.join(path.posix.dirname(DEFAULT_MAP_PATH), DATA_FILES.highWater);
+
+/**
+ * @param {string} mapPath
+ * @param {string} markFile
+ */
+function primeHeadReads(mapPath, markFile) {
+	primeCommittedTexts([
+		...new Set([
+			...committedSpecs("HEAD", mapPath, DEFAULT_MAP_PATH),
+			...committedSpecs("HEAD", markFile, defaultHighWaterPath()),
+		]),
+	]);
 }
 
 /** @param {string} id */
@@ -3227,6 +3273,7 @@ module.exports = {
 	malformedExemptionMarkers,
 	readMapTextAt,
 	readParentRevs,
+	primeHeadReads,
 	newOverCapEntries,
 	unrecordedAdmissions,
 	HIGH_WATER_MARK_REMEDY,

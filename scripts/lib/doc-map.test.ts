@@ -37,9 +37,12 @@ import {
 	parseEntries,
 	parseRetiredVocabularyText,
 	parseSupersedesText,
+	primeHeadReads,
 	REGISTER_HEADER,
 	ROLE_CAP_WORDS,
 	readConflictedPaths,
+	readHeadHighWaterMark,
+	readMapTextAt,
 	readPluginFiles,
 	readSectionBBirths,
 	readTextLines,
@@ -63,9 +66,16 @@ import {
 	syntheticSidecar,
 	writeSidecar,
 } from "./doc-map-testkit.ts";
+import { execGit } from "./git.js";
+import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { isStrings, objectOrThrow } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
+import { shellQuote } from "./sh-quote.mts";
+
+const {
+	withGitReadMemo,
+}: typeof import("./git-read-memo.js") = require("./git-read-memo.js");
 
 const gitAt = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" });
@@ -1802,6 +1812,94 @@ describe("a conflicted index", () => {
 		git("commit", "-qm", "resolved");
 		expect(readConflictedPaths()).toEqual([]);
 		expect(readTrackedFiles()).toEqual(["clean.md", "contested.md"]);
+	});
+});
+
+describe("primeHeadReads", () => {
+	let repo: string;
+	let cwd: string;
+	let calls: string;
+	const mapFile = "docs/doc-map.md";
+	const markFile = "docs/doc-map-high-water.json";
+	const commitFile = (file: string, body: string) => {
+		fs.mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
+		fs.writeFileSync(path.join(repo, file), body);
+		gitAt(repo, "add", "--", file);
+		gitAt(repo, "commit", "-qm", file);
+	};
+	const spawned = (sub: string) =>
+		fs.existsSync(calls)
+			? fs
+					.readFileSync(calls, "utf8")
+					.split("\n")
+					.filter((c) => c.startsWith(sub))
+			: [];
+
+	const logGit = (fail = "") => {
+		const { git } = writeFaultyGit(
+			{ all: true },
+			{
+				script: `echo "$*" >>${shellQuote(calls)}\n${fail}exec "$REAL_GIT" "$@"`,
+			},
+			{ under: repo },
+		);
+		vi.stubEnv("WFC_GIT", git);
+	};
+
+	beforeEach(() => {
+		repo = docRepo.instantiate(
+			fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-prime-")),
+			"configured",
+		);
+		calls = path.join(repo, ".git", "calls");
+		logGit();
+		cwd = process.cwd();
+		process.chdir(repo);
+	});
+
+	afterEach(() => {
+		process.chdir(cwd);
+		vi.unstubAllEnvs();
+		fs.rmSync(repo, { recursive: true, force: true });
+	});
+
+	it("serves HEAD's map, and an absent mark as absent, from one cat-file", () => {
+		commitFile(mapFile, "# Doc map\n");
+		const [map, mark] = withGitReadMemo(() => {
+			primeHeadReads(mapFile, markFile);
+			return [readMapTextAt("HEAD", mapFile), readHeadHighWaterMark(markFile)];
+		});
+		expect(map).toBe("# Doc map\n");
+		expect(mark).toBeNull();
+		expect(spawned("cat-file")).toHaveLength(1);
+		expect(spawned("show")).toEqual([]);
+	});
+
+	it("reads HEAD afresh once a git write drops what it primed", () => {
+		commitFile(mapFile, "# Doc map\n");
+		commitFile(markFile, '{ "highWaterMark": 3 }\n');
+		const marks = withGitReadMemo(() => {
+			primeHeadReads(mapFile, markFile);
+			const before = readHeadHighWaterMark(markFile);
+			fs.writeFileSync(path.join(repo, markFile), '{ "highWaterMark": 4 }\n');
+			execGit(["commit", "-qam", "raise"]);
+			return [before, readHeadHighWaterMark(markFile)];
+		});
+		expect(marks).toEqual([3, 4]);
+		expect(spawned("show")).toHaveLength(1);
+	});
+
+	it("reads by show where the batch fails, as before it was primed", () => {
+		commitFile(mapFile, "# Doc map\n");
+		commitFile(markFile, '{ "highWaterMark": 3 }\n');
+		logGit('[ "$1" = cat-file ] && exit 128\n');
+		const read = withGitReadMemo(() => {
+			primeHeadReads(mapFile, markFile);
+			return [readMapTextAt("HEAD", mapFile), readHeadHighWaterMark(markFile)];
+		});
+		expect(read).toEqual(["# Doc map\n", 3]);
+		expect(spawned("cat-file")).toHaveLength(1);
+		expect(spawned("show")).toHaveLength(2);
 	});
 });
 
