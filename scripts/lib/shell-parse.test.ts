@@ -4980,6 +4980,21 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it("reads a command after an open quote as prose behind backticks a $( left open inside, as behind their closed twin, and walks it where no quote is open (#6692)", () => {
+		const buildEvilCommand = (opener: string) =>
+			`${opener}\ngit checkout -b evil' -- f`;
+		const open = buildEvilCommand("git commit -m x`echo $(pwd`'");
+		expect(parseCommand(open).segments).toEqual(
+			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'")).segments,
+		);
+		expect(runsOf(open)).not.toContainEqual(
+			expect.arrayContaining(["checkout", "evil"]),
+		);
+		expect(
+			runsOf("git commit -m x`echo $(pwd`\ngit checkout -b evil -- f"),
+		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
+	});
+
 	it.each([
 		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
 		"git commit -F x$(pwd)'\ngit checkout -b evil' -- f",
