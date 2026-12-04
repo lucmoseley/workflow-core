@@ -1729,6 +1729,49 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["echo 'x\ncd /c; gh y'; gh z", "gh=/start"],
+		["echo $'x\ncd /c; gh y'; gh z", "gh=/start"],
+		['echo "x\ncd /c; gh y"; gh z', "gh=/start"],
+		["echo 'x\ny'; echo 'z\ncd /c; gh y'; gh z", "gh=/start"],
+		["echo it's\ncd /c; gh y\necho that's; gh z", "gh=/start"],
+		["echo 'x\n)\ncd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\n); cd /c; gh y'; gh z", "gh=/start"],
+		['echo "x\nfoo)\ncd /c; gh y"; gh z', "gh=/start"],
+		["echo $'x\ny )\ncd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\n(cd /c\ngh y'; gh z", "gh=/start"],
+		["echo \"$(echo 'x\n)\ncd /c; gh y')\"; gh z", "gh=/start"],
+		["echo 'x\ncd /c; gh y\ncase a in a) b;; esac'; gh z", "gh=/start"],
+		["echo 'x\ncd /c; gh y\ncase a in a) b;; esac'; cd /d; gh z", "gh=/d"],
+		[
+			"echo 'x\ncd /c; gh y\nif case a in a) b;; esac; then :; fi'; gh z",
+			"gh=/start",
+		],
+		[
+			"echo 'x\ncd /c; gh y\nwhile case a in a) b;; esac; do :; done'; gh z",
+			"gh=/start",
+		],
+		["echo 'x\ncd /c; gh y\ntime case a in a) b;; esac'; gh z", "gh=/start"],
+		["echo 'x\ny'; cd /c\ngh z", "gh=/c"],
+		["echo 'x\n)'; cd /c\ngh z", "gh=/c"],
+		["x=`echo 'a\\\\\ncd /c\ngh y'`; cd /b\ngh z", "gh=/b"],
+		["x=`echo 'a\\\\\ncd /c; gh y'`; gh z", "gh=/start"],
+	])(
+		"walks a quote's over-read lines as a subshell, so a cd among them leaves the commands after the quote in their cwd, %s (#6592)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it("keeps a quote's over-read guarded line in the walk, at the over-read's own cwd (#6592)", () => {
+		expect(cwds("echo 'x\ncd /c; gh y'; gh z")).toEqual([
+			"echo=/start",
+			"cd=/start",
+			"gh=/c",
+			"gh=/start",
+		]);
+	});
+
+	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],
 		["bash -c 'cd \\\n/b\ngh y'", "gh=/b"],
@@ -1807,6 +1850,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"walks a split shell script whose guarded command word is quoted, %s (#6598)",
 		(command, placed) => {
 			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
+		["bash -c 'cd /b; gh y\ntrue'", "gh y=/b"],
+		["bash -c $'cd /b\\x3b gh y\ntrue'", "gh y=/b"],
+		["bash -c 'cd /b\nenv gh y'", "env gh y=/b"],
+		["bash -c 'cd /b\ncommand gh y'", "command gh y=/b"],
+		["bash -c 'cd /b\nsudo gh y'", "sudo gh y=/b"],
+		[`bash -c 'cd /b\nbash -c "gh y"'`, 'bash -c "gh y"=/b'],
+		[`bash -c 'cd /b; bash -c "gh y\ntrue"'`, "gh y=/b"],
+		[`bash -c 'cd /b\nbash -c "gh y\ntrue"'`, "gh y=/b"],
+		[`bash -c $'cd /b; bash -c "gh y\ntrue"'`, "gh y=/b"],
+		["bash -c 'cd /b; { gh y\ntrue; }'", "gh y=/b"],
+		["bash -c 'cd /b\ncat <<E\n$(env gh y)\nE'", "env gh y=/b"],
+	])(
+		"walks a split shell script whose guarded command sits on its opening line, behind a wrapper or in a nested -c, %s (#6597)",
+		(command, placed) => {
+			const placedRuns = walkMap(
+				command,
+				(c) => `${asWritten(c.words.join(" "), c.spans)}=${c.cwd}`,
+				{ cwd: "/start" },
+			);
+			expect(placedRuns).toContain(placed);
 		},
 	);
 
@@ -4361,6 +4428,8 @@ describe("logical lines (mantahostels#182)", () => {
 			return false;
 		});
 	};
+	const segmentsWithScopes = (command: string) =>
+		parseCommand(command).segments.filter((seg) => seg.trim() !== "");
 
 	it("keeps a multi-line quoted argument on one segment with what follows it", () => {
 		const command = 'git commit -m "Subject line\n\nBody." -- a.md';
@@ -4503,13 +4572,30 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("still splits a non-git command's quote on a flag that is not -m (#4028)", () => {
 		expect(
-			lines('node x.js -x "first line\ngit branch -f main HEAD~1 second" -- f'),
+			segmentsWithScopes(
+				'node x.js -x "first line\ngit branch -f main HEAD~1 second" -- f',
+			),
 		).toEqual([
 			'node x.js -x "first line',
+			`${SCOPE_MARK}(`,
 			"git branch -f main HEAD~1 second",
+			`${SCOPE_MARK})`,
 			`node x.js -x ${sent} -- f`,
 		]);
 	});
+
+	it.each([
+		'node x.js -x "first\ncase a in a) git branch -f main HEAD~1;; esac" -- f',
+		'node x.js -x "first\nfoo) git branch -f main HEAD~1" -- f',
+		'node x.js -x "first\nif case a in a) git branch -f main HEAD~1;; esac; then :; fi" -- f',
+	])(
+		"keeps a guarded line visible past a ) in the quote it is over-read from: %s (#6592)",
+		(command) => {
+			expect(walkMap(command, (c) => c.words.join(" "))).toContain(
+				"git branch -f main HEAD~1",
+			);
+		},
+	);
 
 	it("reads a message opening with an apostrophe in it", () => {
 		expect(
@@ -4603,9 +4689,13 @@ describe("logical lines (mantahostels#182)", () => {
 	])(
 		"still splits an open quote on a flag that is not a message, unlike the prose table above: %s (#6530)",
 		(opener) => {
-			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toEqual([
+			expect(
+				segmentsWithScopes(`${opener}\ngit checkout -b evil' -- f`),
+			).toEqual([
 				opener,
+				`${SCOPE_MARK}(`,
 				"git checkout -b evil",
+				`${SCOPE_MARK})`,
 				`${opener.slice(0, -1)}${sent} -- f`,
 			]);
 		},
@@ -4613,10 +4703,14 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("still splits an open quote after a quoted -- (#6530)", () => {
 		expect(
-			lines(`gh codespace ssh "--" -t x'\ngit checkout -b evil' -- f`),
+			segmentsWithScopes(
+				`gh codespace ssh "--" -t x'\ngit checkout -b evil' -- f`,
+			),
 		).toEqual([
 			`gh codespace ssh ${quotedWord(1)} -t x'`,
+			`${SCOPE_MARK}(`,
 			"git checkout -b evil",
+			`${SCOPE_MARK})`,
 			`gh codespace ssh ${quotedWord(2)} -t x${quotedWord(3)} -- f`,
 		]);
 	});
@@ -4624,22 +4718,28 @@ describe("logical lines (mantahostels#182)", () => {
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
 		(head) => {
-			expect(lines(`${head}It'\\''s\ngit checkout -b evil' -- f`)).toEqual([
+			expect(
+				segmentsWithScopes(`${head}It'\\''s\ngit checkout -b evil' -- f`),
+			).toEqual([
 				`${head}It${quotedWord(1)}'s`,
+				`${SCOPE_MARK}(`,
 				"git checkout -b evil",
+				`${SCOPE_MARK})`,
 				`${head}It${quotedWord(2)}${quotedWord(3)} -- f`,
 			]);
 		},
 	);
 
 	it("still splits a '\\'' quote on a flag that is not -m (#6506)", () => {
-		expect(lines("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f")).toEqual(
-			[
-				`node x.js -x ${quotedWord(2)}${quotedWord(3)}'s`,
-				"git checkout -b evil",
-				`node x.js -x ${quotedWord(4)}${quotedWord(5)}${quotedWord(6)} -- f`,
-			],
-		);
+		expect(
+			segmentsWithScopes("node x.js -x 'It'\\''s\ngit checkout -b evil' -- f"),
+		).toEqual([
+			`node x.js -x ${quotedWord(2)}${quotedWord(3)}'s`,
+			`${SCOPE_MARK}(`,
+			"git checkout -b evil",
+			`${SCOPE_MARK})`,
+			`node x.js -x ${quotedWord(4)}${quotedWord(5)}${quotedWord(6)} -- f`,
+		]);
 	});
 
 	it("finds the message flag when the commit is not the first command", () => {
@@ -4817,9 +4917,11 @@ describe("logical lines (mantahostels#182)", () => {
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",
 		(command, head, tail = []) => {
-			expect(lines(command)).toEqual([
+			expect(segmentsWithScopes(command)).toEqual([
 				...head,
+				`${SCOPE_MARK}(`,
 				"git push origin :main",
+				`${SCOPE_MARK})`,
 				...tail,
 			]);
 		},
@@ -7736,14 +7838,19 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
-			expect(parseCommand(command).segments.slice(6)).toEqual([
+			const segments = parseCommand(command).segments.filter(
+				(seg) => seg !== "",
+			);
+			expect(segments.slice(segments.lastIndexOf(`flock -w ${glob}`))).toEqual([
 				`flock -w ${glob}`,
 				`${SCOPE_MARK}(`,
 				"5",
 				`${SCOPE_MARK})`,
 				` ${quotedWord(1)} git push`,
 				' echo "',
+				`${SCOPE_MARK}(`,
 				"git s",
+				`${SCOPE_MARK})`,
 			]);
 		},
 	);

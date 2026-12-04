@@ -3583,6 +3583,7 @@
 			"scripts/init-adopter.test.ts",
 			"scripts/lib/checker-run.contract.test.ts",
 			"scripts/lib/doc-map-gate-program.test.ts",
+			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/morning-review-filing.test.ts"
 		],
@@ -37391,6 +37392,7 @@
 			"scripts/guard-priced-options-founder-act.test.ts",
 			"scripts/guard-priced-options.test.ts",
 			"scripts/install-refill-boot-unit.test.ts",
+			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git-read-memo.test.ts",
 			"scripts/lib/git.test.ts",
