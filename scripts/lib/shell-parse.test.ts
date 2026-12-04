@@ -1881,6 +1881,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		"echo 'x\ncd /c; (gh y'; gh z",
+		"echo 'x\ncd /c; { gh y'; gh z",
+		"echo 'x\ncd /c; if true; then gh y'; gh z",
+		"echo 'x\ncd /c; while true; do gh y'; gh z",
+		"echo 'x\ncd /c; exec gh y'; gh z",
+	])(
+		"walks a guarded line over-read after a word it reads past, as the bare over-read line above is walked, %s (#6732)",
+		(command) => {
+			expect(cwds(command).filter((c) => !c.startsWith("true="))).toEqual([
+				"echo=/start",
+				"cd=/start",
+				"gh=/c",
+				"gh=/start",
+			]);
+		},
+	);
+
+	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],
 		["bash -c 'cd \\\n/b\ngh y'", "gh=/b"],
@@ -7359,6 +7377,22 @@ describe("commandWords skips what runs ahead of the command", () => {
 	it("reads a line opening `exec` as no command in the line join (mantahostels#1818)", () => {
 		expect(seesEvil('echo "a\nexec git checkout evil\nb"')).toBe(false);
 	});
+
+	it.each([
+		"{ git checkout evil",
+		"then git checkout evil",
+		"(exec git checkout evil",
+		"(if git checkout evil",
+		"; exec git checkout evil",
+		"| exec git checkout evil",
+		"&& then git checkout evil",
+	])(
+		"reads a quoted line opening a reserved word as prose, unlike one after a separator in the line: %s (#6732)",
+		(line) => {
+			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(false);
+			expect(seesEvil(`echo "a\ncd /c; ${line}\nb"`)).toBe(true);
+		},
+	);
 });
 
 describe("redirections cut out of the words (#1488)", () => {
