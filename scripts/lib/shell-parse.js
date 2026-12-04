@@ -1676,28 +1676,54 @@ function scopeChange(text, i, top) {
 	return top === "case" ? "pop" : null;
 }
 
-/** @param {string} text @param {readonly OpenScope[]} outer */
-function openScopes(text, outer) {
+/**
+ * @param {string} text @param {readonly OpenScope[]} outer
+ * @param {(opened: number, closed: number) => void} [onClose]
+ */
+function openScopes(text, outer, onClose) {
 	/** @type {OpenScope[]} */
 	const scopes = [...outer];
+	/** @type {number[]} */
+	const opens = outer.map(() => -1);
 	for (let i = 0; i < text.length; i++) {
 		if (text.charAt(i) === "\\") {
 			i++;
 			continue;
 		}
 		const change = scopeChange(text, i, scopes.at(-1));
-		if (change === "pop") scopes.pop();
-		else if (change !== null) scopes.push(change);
+		if (change === "pop") {
+			scopes.pop();
+			const opened = opens.pop() ?? -1;
+			onClose?.(opened, i);
+		} else if (change !== null) {
+			scopes.push(change);
+			opens.push(i);
+		}
 	}
 	return scopes;
 }
 
+/** @param {string} text */
+function blankClosedSubstitutions(text) {
+	const units = text.split("");
+	openScopes(text, [], (opened, closed) => {
+		const start = text.charAt(opened) === "`" ? opened : opened - 1;
+		if (start >= 0 && /[$<>`]/.test(text.charAt(start)))
+			units.fill("_", start, closed + 1);
+	});
+	return units.join("");
+}
+
 /** @param {string} prefix */
 function splitAtOpenWord(prefix) {
-	const segment = flatten(prefix).at(-1) ?? "";
+	const segment = flatten(blankClosedSubstitutions(prefix)).at(-1) ?? "";
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+	const at = prefix.length - segment.length + start;
+	return {
+		before: flatten(prefix.slice(0, at)).at(-1) ?? "",
+		wordSoFar: prefix.slice(at),
+	};
 }
 
 /** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */

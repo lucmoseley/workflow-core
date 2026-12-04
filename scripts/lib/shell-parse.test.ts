@@ -4452,6 +4452,38 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		"git commit -m x$(pwd)'",
+		"git commit -m x`pwd`'",
+		"git commit -m x<(pwd)'",
+		"git commit -m x$(case y in y) pwd;; esac)'",
+		"git commit -mx$(pwd)'",
+		"a=($(git commit -m x$(pwd)'",
+	])(
+		"reads a command after an open quote as prose behind a closed substitution in its word: %s (#6585)",
+		(opener) => {
+			const command = `${opener}\ngit checkout -b evil' -- f`;
+			expect(parseCommand(command).segments).toContainEqual(
+				expect.stringMatching(/ -- f$/),
+			);
+			expect(runsOf(command)).not.toContainEqual(
+				expect.arrayContaining(["checkout", "evil"]),
+			);
+		},
+	);
+
+	it.each([
+		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
+		"git commit -F x$(pwd)'\ngit checkout -b evil' -- f",
+	])(
+		"still walks a command after a closed substitution where no message quote is open, unlike the table above: %s (#6585)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual(
+				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
+			);
+		},
+	);
+
+	it.each([
 		"foo -xm '",
 		"parallel -qm '",
 		"git log -Sfrom '",
@@ -4625,6 +4657,24 @@ describe("logical lines (mantahostels#182)", () => {
 		const command = 'flock /l -c x"true\ngit push origin :main"';
 		expect(lines(command)).toHaveLength(1);
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
+	});
+
+	it("walks a shell's script as a subshell behind a closed substitution in its word (#6585)", () => {
+		expect(
+			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'").segments,
+		).toEqual([
+			"bash -c x$",
+			"\x02(",
+			"pwd",
+			"\x02)",
+			"",
+			"",
+			"\x02(",
+			"",
+			"git checkout -b evil",
+			"",
+			"\x02)",
+		]);
 	});
 
 	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
