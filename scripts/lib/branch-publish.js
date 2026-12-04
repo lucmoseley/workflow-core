@@ -375,12 +375,12 @@ function judgeScriptText(ctx, text, where) {
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string }} gh
+ * @param {import("./shell-parse.js").GhWords} gh
  * @param {{ segment: string, leading: string[], spans: string[] }} cmd
  * @returns {Refusal | null}
  */
 function judgeGhRun(ctx, gh, { segment, leading, spans }) {
-	const repoEnv = carriesVar("GH_REPO", leading, gh.wrapperWords);
+	const repoEnv = carriesVar("GH_REPO", leading, gh);
 	/** @param {string | undefined} w */
 	const lit = (w) => literal(w ?? "", spans).text;
 	const first = lit(gh.args[0]);

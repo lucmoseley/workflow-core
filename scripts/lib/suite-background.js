@@ -262,26 +262,24 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 * @param {string[]} leading
 	 * @param {import("./shell-words.js").Unwrapped} run
 	 */
-	const noteLaunch = (leading, { words, wrapperWords }) => {
+	const noteLaunch = (leading, run) => {
+		const { words } = run;
 		const launch = suiteLaunchKind(words.map(typed), launchPorts);
 		if (!launch) return null;
-		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
+		if (carriesVar("WFC_SUITE_DETACH", leading, run)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {import("./shell-words.js").Unwrapped} run
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
-	const typedTimeouts = (
-		cmd,
-		{ words, wrapperWords, typedWrappers },
-		launch,
-	) => {
+	const typedTimeouts = (cmd, run, launch) => {
+		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
 		return typedWrappers
 			.map((at) => at.map((i) => cmd.words[i] ?? ""))
 			.filter(([w = ""]) => isTimeoutWord(w));
@@ -348,8 +346,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		cmd,
 		{ run, words, literals, body, parsedBody, inner },
 	) => {
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
-			return null;
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return null;
 		if (inner.timed.length === 0) return null;
 		const untimed = applyTimed(
 			{ text: body, parsed: parsedBody },
@@ -448,12 +445,12 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {import("./shell-words.js").Unwrapped} run
 	 * @param {string[]} rest
 	 */
-	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+	const isTimedUnknownLaunch = (cmd, run, rest) =>
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run) &&
+		run.typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);
