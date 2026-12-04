@@ -661,7 +661,7 @@ const isWriteRedirect = (kind) =>
  * @property {Join[]} joins
  * @property {boolean[]} lifted
  * @property {Map<number, HeldChain>} chains
- * @property {Map<number, string[]>} unreadSplices
+ * @property {Map<number, (string | null)[]>} unreadSplices
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  */
 
@@ -672,13 +672,13 @@ function parseCommand(subject, spans = []) {
 	const probed = parseInPass(probe, subject, spans);
 	if (probe.found.length === 0) return probed;
 	const values = probedValues(probed, probe.found);
-	const isUnread = (/** @type {Splice} */ s) => spliceText(values, s) === null;
-	let unread = splicesBySegment(probed, probe.found, isUnread);
+	const isUnread = (/** @type {Splice} */ s) => splicedText(values, s) === null;
+	let unread = splicesBySegment(probed, probe.found, values);
 	if (!probe.found.every(isUnread)) {
 		spans.length = start;
 		const locate = buildSplicePass(values, (_s, n) => markText(SPLICE_MARK, n));
 		const located = parseInPass(locate, subject, spans);
-		unread = splicesBySegment(located, locate.found, () => true);
+		unread = splicesBySegment(located, locate.found, values);
 	}
 	spans.length = start;
 	const final = buildSplicePass(values, (s) => s.written);
@@ -688,8 +688,10 @@ function parseCommand(subject, spans = []) {
 }
 
 /**
- * @typedef {{ key: string, name: string, written: string, double: boolean }} Splice
- * @typedef {{ found: Splice[], probes: boolean, textOf: (s: Splice, n: number) => string }} SplicePass
+ * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
+ * @typedef {SplicedWord & { key: string }} Splice
+ * @typedef {{ value: string | null, fromEnv: boolean }} Probed
+ * @typedef {{ found: Splice[], isProbe: boolean, textOf: (s: Splice, n: number) => string }} SplicePass
  */
 
 /** @type {SplicePass | null} */
@@ -698,19 +700,19 @@ let splicePass = null;
 /** @returns {SplicePass} */
 const buildProbePass = () => ({
 	found: [],
-	probes: true,
+	isProbe: true,
 	textOf: (_s, n) => markText(SPLICE_MARK, n),
 });
 
 /**
- * @param {Map<string, string | null>} values
+ * @param {Map<string, Probed>} values
  * @param {(s: Splice, n: number) => string} unread
  * @returns {SplicePass}
  */
 const buildSplicePass = (values, unread) => ({
 	found: [],
-	probes: false,
-	textOf: (s, n) => spliceText(values, s) ?? unread(s, n),
+	isProbe: false,
+	textOf: (s, n) => splicedText(values, s) ?? unread(s, n),
 });
 
 /** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
@@ -740,52 +742,53 @@ const marksIn = (text, re, found) =>
 		(m) => found[Number(requiredGroup(m, 1, re))] ?? [],
 	);
 
-/** @param {Map<string, string | null>} values @param {Splice} s */
-const spliceText = (values, s) =>
-	splicedText(values.get(s.key) ?? null, s.double);
+/** @param {Map<string, Probed>} values @param {Splice} s */
+const splicedText = (values, s) =>
+	scriptSafeText(values.get(s.key)?.value ?? null, s.double);
 
 /** @param {string | null} value @param {boolean} double */
-function splicedText(value, double) {
+function scriptSafeText(value, double) {
 	if (!value || /['"\\`$(){}<\n\r]/.test(value)) return null;
 	return double || !/[ \t*?[]/.test(value) ? value : null;
 }
 
 /** @param {Parsed} parsed @param {Splice[]} found */
 function probedValues(parsed, found) {
-	/** @type {Map<string, string | null>} */
+	/** @type {Map<string, Probed>} */
 	const values = new Map();
 	const walk = buildWalk(parsed, {}, "/", false);
 	eachSegment(walk, (segment) => {
 		const text = asWritten(segment, parsed.spans);
 		for (const { key, name } of marksIn(text, PROBE_RE, found)) {
-			const value = splicedValue(name, walk.scope);
+			const probed = probedValue(name, walk.scope);
 			const had = values.get(key);
-			values.set(key, had === undefined || had === value ? value : null);
+			const agrees =
+				had === undefined ||
+				(had.value === probed.value && had.fromEnv === probed.fromEnv);
+			values.set(key, agrees ? probed : { value: null, fromEnv: false });
 		}
 	});
 	return values;
 }
 
-/** @param {string} name @param {Scope} scope */
-function splicedValue(name, scope) {
-	if (scope.dead.has(name)) return null;
-	const value = scope.locals.has(name)
-		? scope.locals.get(name)
-		: scope.vars[name];
-	return value || null;
+/** @param {string | null} name @param {Scope} scope @returns {Probed} */
+function probedValue(name, scope) {
+	if (name === null || scope.dead.has(name))
+		return { value: null, fromEnv: false };
+	if (!scope.locals.has(name)) return { value: null, fromEnv: true };
+	return { value: scope.locals.get(name) || null, fromEnv: false };
 }
 
 /**
- * @param {Parsed} parsed @param {Splice[]} found
- * @param {(s: Splice) => boolean} keep
+ * @param {Parsed} parsed @param {Splice[]} found @param {Map<string, Probed>} values
  */
-function splicesBySegment(parsed, found, keep) {
-	/** @type {Map<number, string[]>} */
+function splicesBySegment(parsed, found, values) {
+	/** @type {Map<number, (string | null)[]>} */
 	const bySegment = new Map();
 	parsed.segments.forEach((segment, segIdx) => {
 		const names = marksIn(asWritten(segment, parsed.spans), SPLICE_RE, found)
-			.filter(keep)
-			.map((s) => s.name);
+			.filter((s) => splicedText(values, s) === null)
+			.map((s) => (values.get(s.key)?.fromEnv ? s.name : null));
 		if (names.length > 0) bySegment.set(segIdx, names);
 	});
 	return bySegment;
@@ -2481,7 +2484,7 @@ function scriptWordValue(tracker, wordFrom, splice = null) {
 	return closedPiecesValue(out.slice(wordFrom), spans, splice);
 }
 
-/** @typedef {(name: string, written: string, double: boolean) => string} SpliceWord */
+/** @typedef {(word: SplicedWord) => string} SpliceWord */
 
 /** #6697 @param {InstanceType<typeof Lexer>} tracker @param {number} wordFrom */
 function recordScriptSplices(tracker, wordFrom) {
@@ -2491,10 +2494,10 @@ function recordScriptSplices(tracker, wordFrom) {
 	/** @type {string[]} */
 	const probes = [];
 	let k = 0;
-	const value = scriptWordValue(tracker, wordFrom, (name, written, double) => {
-		const splice = { key: `${plain}\0${k++}`, name, written, double };
+	const value = scriptWordValue(tracker, wordFrom, (word) => {
+		const splice = { ...word, key: `${plain}\0${k++}` };
 		const n = pass.found.push(splice) - 1;
-		if (pass.probes) probes.push(` ${markText(PROBE_MARK, n)}`);
+		if (pass.isProbe) probes.push(` ${markText(PROBE_MARK, n)}`);
 		return pass.textOf(splice, n);
 	});
 	return { text: value.text, outer: [...value.outer, ...probes] };
@@ -2589,21 +2592,28 @@ function expandedAt(raw, at, double, splice) {
 	if (name !== null) {
 		const written = `\${${name[0]}}`;
 		return {
-			text: splice ? splice(name[0], written, double) : written,
+			text: splice ? splice({ name: name[0], written, double }) : written,
 			end: at + 1 + name[0].length,
 			runs: null,
 		};
 	}
 	if (splice && c === "$" && SPECIAL_PARAM_RE.test(next))
-		return { text: splice("", `$${next}`, double), end: at + 2, runs: null };
+		return {
+			text: splice({ name: null, written: `$${next}`, double }),
+			end: at + 2,
+			runs: null,
+		};
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
 	if (runs) return { text: "$()", end, runs: expansion };
-	const braced = BRACED_NAME_RE.exec(expansion)?.[1] ?? "";
+	const braced = BRACED_NAME_RE.exec(expansion);
+	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
-		text: splice ? splice(braced, expansion, double) : expansion,
+		text: splice
+			? splice({ name: bracedName, written: expansion, double })
+			: expansion,
 		end,
 		runs: null,
 	};
@@ -2722,7 +2732,7 @@ const NAME = "[A-Za-z_][A-Za-z0-9_]*";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
-const SPECIAL_PARAM_RE = /^[0-9@*#?$!-]$/;
+const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
  * #6006
@@ -7271,11 +7281,17 @@ function stepCwd(walk, own, segIdx, isDir) {
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
 
-/** #6697 @param {Parsed} parsed @param {number} segIdx @param {Scope} scope */
+/** @param {Parsed} parsed @param {number} segIdx @param {Scope} scope */
 const isSpliceUnread = (parsed, segIdx, scope) =>
 	(parsed.unreadSplices.get(segIdx) ?? []).some(
-		(name) => lookupVar(name, scope) === null,
+		(name) => name === null || !envWord(name, scope),
 	);
+
+/** @param {string} name @param {Scope} scope */
+const envWord = (name, scope) =>
+	!scope.locals.has(name) &&
+	!scope.dead.has(name) &&
+	literalValue(scope.vars[name] ?? "", scope, "strict");
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
 function doubtSplicedCwd(walk, segIdx, segment) {

@@ -2096,6 +2096,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b\ncd '"$X"'\ngh y'`, { X: "/c" }, "gh=/c"],
 		[`X='a; cd /c;x'; bash -c 'cd /b; echo '"\${X%x}"'\ngh y'`, {}, "gh="],
 		[`f() { bash -c 'cd /b; echo '"$1"'\ngh y'; }; f 'a; cd /c'`, {}, "gh="],
+		[`bash -c 'X=/d; cd '"$X"'\ngh y'`, {}, "gh="],
+		[`bash -c 'X=/d; cd '"$X"'\ngh y'`, { X: "/e" }, "gh="],
+		[`bash -c "cd /b; echo $?\ngh y"`, {}, "gh=/b"],
 		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'; gh x`, {}, "gh=/start"],
 	])(
 		"walks an outer variable spliced into a split shell script as script text, %s (#6697)",
