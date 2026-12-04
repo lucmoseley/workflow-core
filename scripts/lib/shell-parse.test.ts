@@ -554,6 +554,50 @@ describe("walkCommands", () => {
 		).toEqual(["git@/w", "cd@/w", "z@/o"]);
 	});
 
+	const ghCwd = (command: string) =>
+		walkMap(command, (c) => [c.words[0], c.cwd] as const)
+			.filter(([head]) => head === "gh")
+			.map(([, cwd]) => cwd);
+
+	it.each([
+		'n=/usr; read n <<< "$X"; cd $n; gh x',
+		'n=/usr; printf -v n %s "$X"; cd $n; gh x',
+		"n=/usr; declare n=$X; cd $n; gh x",
+		"n=/usr; n+=$X; cd $n; gh x",
+		"n=/usr; let n=X; cd $n; gh x",
+		"n=/usr; for n in $X; do :; done; cd $n; gh x",
+		"n=/usr; for i in 1 2; do cd $n; gh x; n=$X; done",
+		"n=/usr; f() { cd $n; gh x; }; n=$X; f",
+		"n=/usr; mapfile n < f; cd $n; gh x",
+		"n=/usr; getopts ab n; cd $n; gh x",
+		"n=/usr; wait -p n; cd $n; gh x",
+		"n=/usr; declare -i n; cd $n; gh x",
+		"n=/usr; n[0]=/a; cd $n; gh x",
+		'n=/usr; read "$m" <<< x; cd $n; gh x',
+		"n=/usr; f() { local n; cd $n; gh x; }; f",
+		'n=1; read n <<< "$X"; echo $(( n )); cd /usr; gh x',
+		"f() { n=$X; }; n=/usr; f; cd $n; gh x",
+		"f() { read n; }; n=/usr; f; cd $n; gh x",
+	])(
+		"forgets a name a write it does not model may change: %s (#6734)",
+		(command) => {
+			expect(ghCwd(command)).toEqual([""]);
+		},
+	);
+
+	it.each([
+		"n=/usr; cd $n; gh x",
+		"n=/usr; read m <<< x; cd $n; gh x",
+		"n=/usr; declare n=/usr; cd $n; gh x",
+		"n=/usr; export n; cd $n; gh x",
+		"n=/usr; f() { cd $n; gh x; }; f",
+		"for i in 1; do n=/usr; cd $n; gh x; done",
+		"f() { local n=/usr; cd $n; gh x; }; f",
+		"n=1; echo $(( n )); cd /usr; gh x",
+	])("keeps a name no unmodelled write reaches: %s (#6734)", (command) => {
+		expect(ghCwd(command)).toEqual(["/usr"]);
+	});
+
 	it("reads a split command's list join past its substitution (#6381)", () => {
 		expect(
 			walkMap("cd /tmp $(true) | cat; x", (c) => c.cwd, { cwd: "/w" }),
@@ -7035,7 +7079,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		["an operator form", `git -C "${braced("UNSET_325:-/x")}" checkout x`],
 		[
 			"an assignment it cannot harvest",
-			'declare UNSET_325=/x; git -C "$UNSET_325" checkout x',
+			'declare -l UNSET_325=/x; git -C "$UNSET_325" checkout x',
 		],
 		[
 			"a name `read` assigns",
@@ -7343,10 +7387,22 @@ describe("commandWords skips what runs ahead of the command", () => {
 		"| exec git checkout evil",
 		"&& then git checkout evil",
 	])(
-		"reads a quoted line opening a reserved word as prose, unlike one after a separator in the line: %s (#6732)",
+		"reads a quoted line opening a reserved word as prose: %s (#6732)",
 		(line) => {
 			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(false);
-			expect(seesEvil(`echo "a\ncd /c; ${line}\nb"`)).toBe(true);
+		},
+	);
+
+	it.each([
+		"cd /c; { git checkout evil",
+		"cd /c; then git checkout evil",
+		"cd /c; (exec git checkout evil",
+		"cd /c && exec git checkout evil",
+		"cd /c | exec git checkout evil",
+	])(
+		"walks a quoted line's reserved word after a separator, unlike one opening the line: %s (#6732)",
+		(line) => {
+			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(true);
 		},
 	);
 });
