@@ -6,7 +6,8 @@ const {
 	settledWordText,
 	walkCommands,
 } = require("./shell-parse.js");
-const { isAssignment, SHELLS } = require("./shell-words.js");
+const { escapeRe } = require("./regex-group.mts");
+const { isAssignment, SHELLS, WRAPPERS } = require("./shell-words.js");
 
 const ESCAPE_NAMES = "WFC_ALLOW_BRANCH|WFC_ALLOW_GATE_INPUT_DELETE";
 
@@ -14,8 +15,11 @@ const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
 const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
+const SCRIPT_WRAPPERS = [...WRAPPERS]
+	.filter(([, grammar]) => "command" in grammar)
+	.map(([name]) => name);
 const SCRIPT_RUNNER_RE = new RegExp(
-	`(^|[^A-Za-z0-9_.-])(${[...SHELLS, "flock", "watch"].join("|")})(\\s|$)`,
+	`(^|[^A-Za-z0-9_.-])(${[...SHELLS, ...SCRIPT_WRAPPERS].map(escapeRe).join("|")})(?![A-Za-z0-9_.-])`,
 );
 const QUOTE_MARKS_RE = /\\\n|\$(?=['"])|['"\\]/g;
 const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
