@@ -9,6 +9,7 @@ const {
 } = require("./gate-check.js");
 const { readJson, writeJson } = require("./refill-json.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
+const { asObject, stringRecord } = require("./json-shape.mts");
 
 // guess, #2279
 const GATE_SWEEP_MS = 30 * 60 * 1000;
@@ -68,10 +69,7 @@ const buildUncheckedPrompt = (row) =>
 const buildStateSeen = (state) => `[${state}]`;
 
 /** @param {unknown} raw @returns {Record<string, unknown>} */
-const recordOf = (raw) =>
-	typeof raw === "object" && raw !== null
-		? /** @type {Record<string, unknown>} */ (raw)
-		: {};
+const recordOf = (raw) => asObject(raw) ?? {};
 
 /** @param {unknown} raw @returns {Judgement[]} */
 function judgementsOf(raw) {
@@ -94,10 +92,7 @@ function judgementsOf(raw) {
  */
 function readGateStore(file, log) {
 	const raw = recordOf(readJson(file, log));
-	/** @type {Record<string, string>} */
-	const readings = {};
-	for (const [k, v] of Object.entries(recordOf(raw.readings)))
-		if (typeof v === "string") readings[k] = v;
+	const readings = stringRecord(raw.readings);
 	/** @type {Record<string, number>} */
 	const queuedAt = {};
 	for (const [k, v] of Object.entries(recordOf(raw.queuedAt)))

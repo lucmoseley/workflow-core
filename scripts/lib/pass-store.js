@@ -34,6 +34,7 @@ const { listingId } = require("./listing-id.js");
 const { pathKind } = require("./path-kind.js");
 const { buildGitRunner, keyOf } = require("./read-audit-git.js");
 const idSeam = require("./session-id.js");
+const { asObject, isStrings } = require("./json-shape.mts");
 
 const STORE = ".test-file-results";
 
@@ -272,10 +273,10 @@ function buildCommitAt(git, treeish) {
 function isTreeHolding({ listings, dirs, git }, at) {
 	const lists = asIds(listings);
 	const calls = asIds(git);
-	if (!lists || !calls || !Array.isArray(dirs)) return false;
+	if (!lists || !calls || !isStrings(dirs)) return false;
 	return (
 		[...lists].every(([dir, id]) => at.listing(dir) === id) &&
-		dirs.every((dir) => typeof dir === "string" && at.isDir(dir)) &&
+		dirs.every((dir) => at.isDir(dir)) &&
 		[...calls].every(([key, id]) => at.git(key) === id)
 	);
 }
@@ -883,7 +884,7 @@ function findDeciding(entries, now, holds) {
  */
 function isOtherContent(row, run, now) {
 	return [row.inputs, run.shared].some((ids) =>
-		Object.entries(asRecord(ids) ?? {}).some(([p, id]) => {
+		Object.entries(asObject(ids) ?? {}).some(([p, id]) => {
 			const then = parseBlobId(id);
 			const here = now.get(p);
 			return (
@@ -900,15 +901,6 @@ function isOtherContent(row, run, now) {
  */
 const parseBlobId = (id) =>
 	typeof id === "string" ? (BLOB_ID.exec(id)?.[1] ?? null) : null;
-
-/**
- * @param {unknown} v
- * @returns {Record<string, unknown>|null}
- */
-const asRecord = (v) =>
-	v && typeof v === "object" && !Array.isArray(v)
-		? /** @type {Record<string, unknown>} */ (v)
-		: null;
 
 /**
  * @param {Record<string, unknown>[]} runs
@@ -957,7 +949,7 @@ const entryReads = ({ row, run }) => [
 ];
 
 /** @param {unknown} v */
-const inputPaths = (v) => Object.keys(asRecord(v) ?? {});
+const inputPaths = (v) => Object.keys(asObject(v) ?? {});
 
 /**
  * @param {Record<string, unknown>} row
@@ -999,7 +991,7 @@ function isRowHolding(row, run, { file, now, values, reads, tree }) {
  * @returns {Map<string, string|null>|null}
  */
 function asIds(v) {
-	const ids = asRecord(v);
+	const ids = asObject(v);
 	if (!ids) return null;
 	/** @type {[string, string][]} */
 	const entries = [];

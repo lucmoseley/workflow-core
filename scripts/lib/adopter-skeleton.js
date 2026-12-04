@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { MODULES, COMMANDS, CONTRACT } = require("./workflow-core-config.js");
-const { formatConfigJson, isObject } = require("./config-json.js");
+const { formatConfigJson } = require("./config-json.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { ORIGIN_LABELS } = require("./issue-origin.js");
 const { SIGNATURE_LABEL } = require("./signature-label.js");
@@ -19,6 +19,7 @@ const TEMPLATES = path.join(__dirname, "..", "templates", "adopter");
 /** @typedef {import("./workflow-core-config.js").Module} Module */
 
 const { MIRRORED_FILE: RULES_FILE } = require("./machine-mirrored-rules.js");
+const { isObject } = require("./json-shape.mts");
 const CORE_OWNED = "<!-- CORE-OWNED.";
 
 const REFERENCE_FILE = ".claude/workflow-core.reference.md";

@@ -18,10 +18,7 @@ const isJudged = (outcome) => outcome !== "SKIP";
  * @param {{ keys?: unknown } | null | undefined} job
  * @returns {string[]}
  */
-const keysOf = (job) =>
-	Array.isArray(job?.keys)
-		? [...new Set(job.keys.filter((k) => typeof k === "string"))].sort()
-		: [];
+const keysOf = (job) => [...new Set(stringMembers(job?.keys))].sort();
 
 /** @param {string[]} keys */
 const keySignature = (keys) => JSON.stringify(keys);

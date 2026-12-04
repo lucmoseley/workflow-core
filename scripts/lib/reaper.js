@@ -22,6 +22,7 @@
 const { isFinishedAgent } = require("./agent-liveness.js");
 const { deathCount } = require("./detached-run.js");
 const { noop } = require("./noop.js");
+const { isObject } = require("./json-shape.mts");
 
 // guess, lucmoseley/mantahostels#1290
 const GRACE_MS = 0;
@@ -84,7 +85,7 @@ function entryOf(state, sessionId, now) {
 	const row = state[sessionId];
 	if (typeof row === "number" && Number.isFinite(row))
 		return { since: row, failures: 0, retryAt: 0, lastError: null };
-	if (row && typeof row === "object" && !Array.isArray(row)) {
+	if (isObject(row)) {
 		/** @param {unknown} v */
 		const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 		return {

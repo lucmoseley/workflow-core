@@ -1,15 +1,8 @@
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStringRecord } = require("./json-shape.mts");
 
 const ANCHORS = ".claude/guard-registry-anchors.json";
 
 const IMPLICIT_MANIFEST = ".claude/implicit-behaviours.json";
-
-/** @param {unknown} v @returns {v is Record<string, string>} */
-const isRows = (v) =>
-	v !== null &&
-	typeof v === "object" &&
-	!Array.isArray(v) &&
-	Object.values(v).every((d) => typeof d === "string");
 
 /**
  * @param {string} text
@@ -19,7 +12,7 @@ function parseRows(text) {
 	try {
 		/** @type {unknown} */
 		const v = JSON.parse(text);
-		return isRows(v) ? v : null;
+		return isStringRecord(v) ? v : null;
 	} catch {
 		return null;
 	}
@@ -59,10 +52,7 @@ function implicitRowOfText(key, text, rel) {
  * @returns {Record<string, unknown> | null}
  */
 function rowOf(rows, rel) {
-	const row = rows[rel];
-	return row !== null && typeof row === "object"
-		? /** @type {Record<string, unknown>} */ (row)
-		: null;
+	return asObject(rows[rel]);
 }
 
 /**

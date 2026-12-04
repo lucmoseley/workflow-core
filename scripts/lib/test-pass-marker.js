@@ -3,7 +3,7 @@ const { parseJsonl, readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { asObject, isStrings } = require("./json-shape.mts");
+const { asObject, isObject, isStrings } = require("./json-shape.mts");
 const {
 	execProgram,
 	gitBinary,
@@ -403,10 +403,7 @@ function attestedFields(attestation) {
  * @returns {value is Record<string, string[]>}
  */
 const isImportMap = (value) =>
-	value != null &&
-	typeof value === "object" &&
-	!Array.isArray(value) &&
-	Object.values(value).every(isStrings);
+	isObject(value) && Object.values(value).every(isStrings);
 
 /**
  * @typedef {Marker & {closure: string[], selected: string[],
@@ -517,7 +514,7 @@ function docsOfTests(byTest, tests) {
  */
 function docsByTest(manifest) {
 	const edges = /** @type {{edges?: unknown}|null} */ (manifest)?.edges;
-	if (!edges || typeof edges !== "object" || Array.isArray(edges)) return null;
+	if (!isObject(edges)) return null;
 	/** @type {Map<string, Set<string>>} */
 	const byTest = new Map();
 	for (const [doc, readers] of Object.entries(edges)) {
