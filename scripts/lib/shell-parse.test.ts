@@ -1473,10 +1473,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		from: string | null = "/start",
 		vars: Record<string, string> = {},
 	) =>
-		walkMap(command, (c) => `${c.words[0]}=${c.cwd}`, {
-			cwd: from ?? undefined,
-			vars,
-		});
+		walkMap(
+			command,
+			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+			{ cwd: from ?? undefined, vars },
+		);
 
 	it("seeds from the payload's cwd, else this process's own", () => {
 		expect(cwds("gh x")).toEqual(["gh=/start"]);
@@ -1718,6 +1719,22 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["echo $'x\ncd /c\\x3b gh y'; gh z", "gh=/start"],
 	])(
 		"walks a split ANSI-C quoted shell script as a subshell of its decoded lines, %s (#6519)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b\n"gh" y'`, "gh=/b"],
+		["bash -c $'cd /b\n\\'gh\\' y'", "gh=/b"],
+		["bash -c 'cd /b\n\\gh y'", "gh=/b"],
+		[`bash -c 'cd /b\ng"h" y'`, "gh=/b"],
+		[`bash -c "cd /b\n'git' y"`, "git=/b"],
+		['bash -c "cd /b\n\\"gh\\" y"', "gh=/b"],
+		[`bash -c 'cd /b\n"ghx" y'; gh x`, "gh=/start"],
+		[`bash -c 'cd /b\n"echo" gh\ntrue'; gh x`, "gh=/start"],
+	])(
+		"walks a split shell script whose guarded command word is quoted, %s (#6598)",
 		(command, placed) => {
 			expect(cwds(command).at(-1)).toBe(placed);
 		},
