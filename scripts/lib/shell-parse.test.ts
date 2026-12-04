@@ -2810,7 +2810,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias $n=true\ncd /a; gh x",
 		"alias -x cd=true\ncd /a; gh x",
 	])(
-		"redefines cd and coproc after an alias whose operands are not all read: %s (#6650)",
+		"redefines cd after an alias whose operands are not all read: %s (#6650)",
 		(command) => {
 			expect(last(command)).toEqual(["", "/start"]);
 		},
@@ -2830,11 +2830,21 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias x='true); alias cd=true; (true'\n(true; x)\ncd /a; gh x",
 		"alias x='true); alias cd=true; (true'\ntrue | (x)\ncd /a; gh x",
 	])(
-		"redefines cd and coproc once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
+		"redefines cd once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
 		(command) => {
 			expect(last(command)).toEqual(["", "/start"]);
 		},
 	);
+
+	it("redefines coproc in the enclosing shell once a subshell calls a name an alias defined (#6650)", () => {
+		expect(
+			last("alias x='true); alias cd=true; (true'\n(x)\ncoproc cd /a; gh x"),
+		).not.toContain("/a");
+	});
+
+	it("keeps a subshell's own literal alias inside it (#6650)", () => {
+		expect(last("(alias cd=true)\ncd /a; gh x")).toEqual(["/a"]);
+	});
 
 	it("keeps a cd before an alias's call (#6650)", () => {
 		expect(last("alias ll='ls -l'\ncd /a; ll; gh x")).toEqual(["/a"]);
@@ -3834,6 +3844,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(cwds);
 		},
 	);
+
+	it("keeps a -c script subshell's own literal alias inside it (#6650)", () => {
+		expect(
+			runDirs("flock /l -c '(alias cd=true)\ncd /a; gh x'")?.at(-1),
+		).toEqual(["/a"]);
+	});
 
 	it("keeps cd redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
 		expect(runDirs("flock /l -c 'alias x=\n(x)\ncd /a; gh x'")?.at(-1)).toEqual(

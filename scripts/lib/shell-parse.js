@@ -2871,9 +2871,8 @@ function stepSegment(walk, typed, segIdx, fn) {
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
-	if (rebinding.spliced)
-		for (const outer of walk.stack)
-			Object.assign(outer, withRebinding(outer, rebinding));
+	if (rebinding.reachesEnclosing)
+		walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 }
 
 /**
@@ -3457,10 +3456,12 @@ function parseScript(script, spans) {
 			scope: scriptScope,
 		});
 		state = step.state;
-		if (step.rebinding.spliced)
-			stack.forEach((outer, k) => {
-				stack[k] = { ...outer, ...withRebinding(outer, step.rebinding) };
-			});
+		if (step.rebinding.reachesEnclosing)
+			stack.splice(
+				0,
+				stack.length,
+				...withEnclosingRebinding(stack, step.rebinding),
+			);
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -6090,9 +6091,13 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...command.texts.slice(0, command.at + 1),
 	].some((word) => word !== null && reading.aliases.has(word));
 	if (callsAlias)
-		return { commands: UNSHOWN_REDEFINABLE, aliases: [], spliced: true };
+		return {
+			commands: UNSHOWN_REDEFINABLE,
+			aliases: [],
+			reachesEnclosing: true,
+		};
 	if (runsApart(parsed, head))
-		return { commands: [], aliases: [], spliced: false };
+		return { commands: [], aliases: [], reachesEnclosing: false };
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -6113,24 +6118,24 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		return {
 			commands: UNSHOWN_REDEFINABLE,
 			aliases: aliases ?? [],
-			spliced: false,
+			reachesEnclosing: false,
 		};
 	if (aliases !== null)
 		return {
 			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
-			spliced: false,
+			reachesEnclosing: false,
 		};
 	return {
 		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
 		aliases: [],
-		spliced: false,
+		reachesEnclosing: false,
 	};
 }
 
 /**
  * @typedef {{ commands: readonly string[], aliases: readonly string[],
- *   spliced: boolean }} Rebinding
+ *   reachesEnclosing: boolean }} Rebinding
  */
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
@@ -6166,6 +6171,15 @@ const withRebinding = (
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
 });
+
+/**
+ * @template {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
+ *   aliases: ReadonlySet<string> }} F
+ * @param {readonly F[]} frames @param {Rebinding} rebinding
+ * @returns {F[]}
+ */
+const withEnclosingRebinding = (frames, rebinding) =>
+	frames.map((frame) => ({ ...frame, ...withRebinding(frame, rebinding) }));
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>
