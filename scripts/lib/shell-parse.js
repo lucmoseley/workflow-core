@@ -1929,6 +1929,7 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const substitutionsBlanked = prefix.split("");
 	const bodiesBlanked = prefix.split("");
 	for (const { start, bodyStart, end } of lx.closedSubstitutions()) {
+		if (start >= prefix.length) continue;
 		substitutionsBlanked.fill("_", start, end + 1);
 		bodiesBlanked.fill("_", bodyStart, end);
 		if (PROCESS_SUBSTITUTION_SIGIL.test(prefix.charAt(start)))

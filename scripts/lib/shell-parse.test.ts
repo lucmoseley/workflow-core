@@ -1977,6 +1977,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`env "$W" bash -c 'cd c; '"true\ngh y"`, "gh="],
 		[`bash -c 'cd /b; '$(pwd)"true\ngh y"`, "gh=/b"],
 		[`bash -c 'cd /b; '\`pwd\`"true\ngh y"`, "gh=/b"],
+		[`bash -x$(pwd) -c 'cd /b\ngh y'`, "gh=/b"],
 	])(
 		"walks a split shell script from the closed pieces before its opening quote, %s (#6550)",
 		(command, placed) => {
@@ -1994,6 +1995,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b; '$(gh x\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '$(gh x <<'E'\nE\n)"true\ngh y"`, ["gh=/start", "gh=/b"]],
 		[`bash -c 'cd /b; '$(gh x \`\n\`)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[
+			`bash -x$(pwd) -c 'cd /b; '$(gh x "\n")"true\ngh y"`,
+			["gh=/start", "gh=/b"],
+		],
 	])(
 		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550, #6698)",
 		(command, placed) => {
@@ -5125,6 +5130,14 @@ describe("logical lines (mantahostels#182)", () => {
 			);
 		},
 	);
+
+	it("still walks a script line inside an open substitution past closed substitutions nested in it (#6646)", () => {
+		expect(
+			runsOf(
+				`echo "$(echo <(pwd) $(pwd); bash -c 'true\ngit checkout -b evil')"`,
+			),
+		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
+	});
 
 	it.each(["gh $(echo pr) create -b x'", "sudo $(pwd) git commit -m x'"])(
 		"still walks a command after an open quote where a substitution hides the message command: %s (#6646)",
