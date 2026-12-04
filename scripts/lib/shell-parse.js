@@ -3979,9 +3979,9 @@ function operatorAfter(text, place) {
 	const blanks = LEADING_BLANKS.exec(text.slice(place.to));
 	if (blanks === null) throw new Error("LEADING_BLANKS failed to match");
 	const from = place.to + blanks[0].length;
-	const op = operatorAt(OPERATORS, text, from) ?? "";
-	return op === ""
-		? { op, from: place.to, to: place.to }
+	const op = operatorAt(OPERATORS, text, from);
+	return op === undefined
+		? { op: "", from: place.to, to: place.to }
 		: { op, from, to: from + op.length };
 }
 
