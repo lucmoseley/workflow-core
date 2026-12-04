@@ -9,8 +9,8 @@ const { literal, scanFlags } = require("./shell-words.js");
 
 /**
  * @typedef {object} ClaimPorts
- * @property {Record<string, unknown>} payload
- * @property {string} envSession
+ * @property {string} session
+ * @property {Record<string, string | undefined>} env
  * @property {string} root
  * @property {(dir: string) => string} originUrl
  * @property {(issue: string, sessionId: string) => void} claimIssue
@@ -42,50 +42,16 @@ function localIssues(words, spans, spec, origin) {
 }
 
 /**
- * @param {string} subject
- * @param {ClaimContext} ctx
- * @param {{ sub: "edit" | "close", wants: (words: string[], spans: string[]) => boolean,
- *   act: (issue: string, sessionId: string) => void }} limb
+ * @typedef {{ sub: "edit" | "close", wants: (words: string[], spans: string[]) => boolean,
+ *   act: (issue: string, sessionId: string) => void }} Limb
  */
-function eachIssue(subject, ctx, { sub, wants, act }) {
-	if ((ctx.tool ?? "Bash") !== "Bash") return null;
-	const sessionId = sessionOf(ctx);
-	if (!sessionId) return null;
-	/** @type {string | undefined} */
-	let origin;
-	const own = () => {
-		origin ??= repoOf(ctx.originUrl(ctx.root));
-		return origin;
-	};
-	const parsed = parseCommand(subject);
-	walkCommands(
-		parsed,
-		(cmd) => {
-			for (const { gh } of ghRuns(cmd)) {
-				if (gh.args[0] !== "issue" || gh.args[1] !== sub) continue;
-				const args = gh.args.slice(2);
-				if (gh.repo !== null || !wants(args, parsed.spans)) continue;
-				for (const n of localIssues(
-					args,
-					parsed.spans,
-					ISSUE_VALUE_FLAGS[sub],
-					own,
-				) ?? [])
-					act(n, sessionId);
-			}
-		},
-		ctx,
-	);
-	return null;
-}
 
 /**
- * @param {string} subject
  * @param {ClaimContext} ctx
- * @returns {null}
+ * @returns {Limb[]}
  */
-const decideClaim = (subject, ctx) =>
-	eachIssue(subject, ctx, {
+const limbs = (ctx) => [
+	{
 		sub: "edit",
 		wants: (args, spans) => {
 			let me = false;
@@ -96,18 +62,53 @@ const decideClaim = (subject, ctx) =>
 			return me;
 		},
 		act: ctx.claimIssue,
-	});
+	},
+	{ sub: "close", wants: () => true, act: ctx.releaseIssue },
+];
+
+/**
+ * @param {import("./shell-words.js").GhCall} gh
+ * @param {string[]} spans
+ * @param {Limb[]} recorders
+ * @param {{ sessionId: string, origin: () => string }} at
+ */
+function recordCall(gh, spans, recorders, { sessionId, origin }) {
+	if (gh.repo !== null || gh.args[0] !== "issue") return;
+	const args = gh.args.slice(2);
+	for (const { sub, wants, act } of recorders) {
+		if (gh.args[1] !== sub || !wants(args, spans)) continue;
+		for (const n of localIssues(args, spans, ISSUE_VALUE_FLAGS[sub], origin) ??
+			[])
+			act(n, sessionId);
+	}
+}
 
 /**
  * @param {string} subject
  * @param {ClaimContext} ctx
  * @returns {null}
  */
-const decideRelease = (subject, ctx) =>
-	eachIssue(subject, ctx, {
-		sub: "close",
-		wants: () => true,
-		act: ctx.releaseIssue,
-	});
+function decide(subject, ctx) {
+	if ((ctx.tool ?? "Bash") !== "Bash") return null;
+	const sessionId = sessionOf(ctx);
+	if (!sessionId) return null;
+	/** @type {string | undefined} */
+	let own;
+	const origin = () => {
+		own ??= repoOf(ctx.originUrl(ctx.root));
+		return own;
+	};
+	const parsed = parseCommand(subject);
+	const recorders = limbs(ctx);
+	walkCommands(
+		parsed,
+		(cmd) => {
+			for (const { gh } of ghRuns(cmd))
+				recordCall(gh, parsed.spans, recorders, { sessionId, origin });
+		},
+		ctx,
+	);
+	return null;
+}
 
-module.exports = { decideClaim, decideRelease };
+module.exports = { field: "command", noun: "issue claim record", decide };

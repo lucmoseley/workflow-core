@@ -8,7 +8,7 @@ import {
 	listedClaims,
 } from "./arbiter-testkit.ts";
 import { buildHostPorts } from "./gh-recorder-host.js";
-import { decideClaim, decideRelease } from "./issue-claim-hook.js";
+import { decide } from "./issue-claim-hook.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 
 const sb = freshSandbox();
@@ -24,17 +24,17 @@ beforeEach(() => {
 
 interface Call {
 	sessionId?: string | null;
-	envSession?: string;
+	envSessionId?: string;
 	tool?: string;
 }
 
-function ctx({ sessionId = "sess-1", envSession = "", tool = "Bash" }: Call) {
-	const payload: Record<string, unknown> = { tool_name: tool };
-	if (sessionId !== null) payload.session_id = sessionId;
+function ctx({ sessionId = "sess-1", envSessionId = "", tool = "Bash" }: Call) {
 	const log = () => undefined;
 	return fakeKitContext({
-		...buildHostPorts({ root: sb.repo, payload, log }),
-		envSession,
+		...buildHostPorts(),
+		root: sb.repo,
+		session: sessionId ?? "",
+		env: { CLAUDE_CODE_SESSION_ID: envSessionId },
 		tool,
 		cwd: sb.repo,
 		fallbackCwd: sb.repo,
@@ -48,14 +48,11 @@ const claims = () =>
 		.map((c) => `${c.issue} ${c.sessionId}`)
 		.sort();
 
-const claim = (command: string, call: Call = {}) =>
-	decideClaim(command, ctx(call));
-const release = (command: string, call: Call = {}) =>
-	decideRelease(command, ctx(call));
+const record = (command: string, call: Call = {}) => decide(command, ctx(call));
 
 describe("the assignments it records", () => {
 	it("records a claim on gh issue edit <n> --add-assignee @me, under the payload's session", () => {
-		expect(claim("gh issue edit 646 --add-assignee @me")).toBeNull();
+		expect(record("gh issue edit 646 --add-assignee @me")).toBeNull();
 		expect(claims()).toEqual(["646 sess-1"]);
 	});
 
@@ -73,33 +70,33 @@ describe("the assignments it records", () => {
 			"gh issue edit https://github.com/owner/repo/issues/646 --add-assignee @me",
 		],
 	])("reads %s", (_, command) => {
-		claim(command);
+		record(command);
 		expect(claims()).toEqual(["646 sess-1"]);
 	});
 
 	it("records every issue one call assigns", () => {
-		claim("gh issue edit 646 647 --add-assignee @me");
+		record("gh issue edit 646 647 --add-assignee @me");
 		expect(claims()).toEqual(["646 sess-1", "647 sess-1"]);
 	});
 
 	it("records the assigning command only, out of several in one call", () => {
-		claim(
+		record(
 			"gh issue view 12 && gh issue edit 646 --add-assignee @me && gh issue edit 99 --add-label takes:implement",
 		);
 		expect(claims()).toEqual(["646 sess-1"]);
 	});
 
 	it("claims the issue only, not a number given to another flag", () => {
-		claim(
+		record(
 			"gh issue edit 646 --parent 640 --add-sub-issue 700 --add-blocked-by 701 --title 702 --add-assignee @me",
 		);
 		expect(claims()).toEqual(["646 sess-1"]);
 	});
 
 	it("falls back to the environment's session id", () => {
-		claim("gh issue edit 646 --add-assignee @me", {
+		record("gh issue edit 646 --add-assignee @me", {
 			sessionId: null,
-			envSession: "sess-env",
+			envSessionId: "sess-env",
 		});
 		expect(claims()).toEqual(["646 sess-env"]);
 	});
@@ -146,13 +143,13 @@ describe("the edits it leaves alone", () => {
 			"gh issue edit https://github.com/someone/elsewhere/issues/12 --add-assignee @me",
 		],
 	])("ignores %s", (_, command) => {
-		claim(command);
+		record(command);
 		expect(claims()).toEqual([]);
 	});
 
 	it("ignores a tool call that is not Bash, and a call naming no session", () => {
-		claim("gh issue edit 646 --add-assignee @me", { tool: "Write" });
-		claim("gh issue edit 646 --add-assignee @me", { sessionId: null });
+		record("gh issue edit 646 --add-assignee @me", { tool: "Write" });
+		record("gh issue edit 646 --add-assignee @me", { sessionId: null });
 		expect(claims()).toEqual([]);
 	});
 });
@@ -195,18 +192,18 @@ describe("the closes it releases on", () => {
 			"gh issue close 706 --reason duplicate --duplicate-of 999",
 		],
 	])("releases on %s", (_, command) => {
-		expect(release(command)).toBeNull();
+		expect(record(command)).toBeNull();
 		expect(claims()).toEqual(kept(706));
 	});
 
 	it("releases every issue one call closes", () => {
-		release("gh issue close 706 707");
+		record("gh issue close 706 707");
 		expect(claims()).toEqual(kept(706, 707));
 	});
 
 	it("drops this session's claim only, the environment's where the payload names none", () => {
 		issueClaims.claimIssue(706, { sessionId: "sess-other" });
-		release("gh issue close 706", { sessionId: null, envSession: "sess-1" });
+		record("gh issue close 706", { sessionId: null, envSessionId: "sess-1" });
 		expect(claims()).toEqual([...kept(706), "706 sess-other"].sort());
 	});
 
@@ -235,12 +232,12 @@ describe("the closes it releases on", () => {
 		],
 		["a close naming no issue", "gh issue close"],
 	])("ignores %s", (_, command) => {
-		release(command);
+		record(command);
 		expect(claims()).toEqual(kept());
 	});
 
 	it("ignores a tool call that is not Bash", () => {
-		release("gh issue close 706", { tool: "Write" });
+		record("gh issue close 706", { tool: "Write" });
 		expect(claims()).toEqual(kept());
 	});
 });

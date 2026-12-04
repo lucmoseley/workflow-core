@@ -12,8 +12,8 @@ const { literal, scanFlags } = require("./shell-words.js");
 
 /**
  * @typedef {object} ActsPorts
- * @property {Record<string, unknown>} payload
- * @property {string} envSession
+ * @property {string} session
+ * @property {Record<string, string | undefined>} env
  * @property {string} home
  * @property {(dir: string) => string} originUrl
  * @property {(path: string) => string | undefined} readFile

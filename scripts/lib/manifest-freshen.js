@@ -3,7 +3,7 @@ const path = require("node:path");
 const { claimByArbiter } = require("./script-claim.js");
 const { caught, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { relativeUnder } = require("./is-under.mts");
+const { loadedSources } = require("./loaded-graph.js");
 const { coreRoot } = require("./script-path.js");
 const { EDGES_FILE } = require("./test-pass-marker.js");
 const arbiterStore = require("./arbiter-store");
@@ -25,16 +25,10 @@ const CLAIM_TIMEOUT_MS = 5000;
 /** @returns {RenderSnapshot} */
 function readLoadedRender() {
 	const root = coreRoot();
-	/** @type {Map<string, string>} */
-	const loaded = new Map();
-	/** @param {NodeJS.Module | undefined} mod */
-	const walk = (mod) => {
-		const rel = mod && relativeUnder(root, mod.filename);
-		if (!mod || !rel || loaded.has(rel) || rel.includes("node_modules")) return;
-		loaded.set(rel, fs.readFileSync(mod.filename, "utf8"));
-		for (const child of mod.children) walk(child);
-	};
-	walk(require.cache[require.resolve("./read-edges-render.js")]);
+	const loaded = loadedSources(
+		[require.resolve("./read-edges-render.js")],
+		root,
+	);
 	return { root, loaded };
 }
 
