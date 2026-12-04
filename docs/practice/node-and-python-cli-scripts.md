@@ -102,9 +102,8 @@ Researched: 2026-11-11 for this section.
 
 Researched: 2026-12-04 for this section.
 
-- Profile allocation, not the heap at exit: the sampling heap profiler "record[s] allocation activity across a period of time", summarised by stack trace "to focus on functions with the most heap allocations"; it is light enough for production, the allocation timeline is not. nodejs.org/learn/diagnostics/memory/using-heap-profiler [standard or field body]
-- By default a sample report keeps only objects alive when it is read; `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add the collected ones, exposing "functions behind large temporary memory usage or long GC pauses". `--heap-prof` sets neither, so churn needs `HeapProfiler.startSampling` through `node:inspector`. chromedevtools.github.io/devtools-protocol/v8/HeapProfiler [standard or field body]
-- A heap limit needs headroom over the live set, or the collector runs back to back. groups.google.com/g/v8-dev/c/gxoDiuJpJN4 [named expert]
+- Profile allocation, not the heap at exit: the sampling heap profiler "record[s] allocation activity across a period of time", summarised by stack trace "to focus on functions with the most heap allocations". nodejs.org/learn/diagnostics/memory/using-heap-profiler [standard or field body]
+- By default a sample report keeps only objects alive when it is read; `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add the collected ones. `--heap-prof` sets neither, so churn needs `HeapProfiler.startSampling` through `node:inspector`. chromedevtools.github.io/devtools-protocol/v8/HeapProfiler [standard or field body]
 - Thus: find the allocating functions with collected objects included, cut the allocation there, and measure peak RSS (`/usr/bin/time -f %M`) in interleaved before/after pairs. A heap cap only bounds a live set that is itself bounded. #6786, so it sets no default [unverified]
 
 ## A caught condition on the normal path versus a fault
