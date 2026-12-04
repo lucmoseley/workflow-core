@@ -1719,6 +1719,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`X=/c; bash -c "cd $X"'d; true\ngh y'`, "gh=/cd"],
 		[`env "$W" bash -c 'cd /c; '"true\ngh y"`, "gh=/c"],
 		[`env "$W" bash -c 'cd c; '"true\ngh y"`, "gh="],
+		[`bash -c 'cd /b; '$(pwd)"true\ngh y"`, "gh=/b"],
+		[`bash -c 'cd /b; '\`pwd\`"true\ngh y"`, "gh=/b"],
 	])(
 		"walks a split shell script from the closed pieces before its opening quote, %s (#6550)",
 		(command, placed) => {
@@ -4681,13 +4683,17 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(
 			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'").segments,
 		).toEqual([
-			"bash -c x$",
+			"bash -c $",
 			"\x02(",
 			"pwd",
 			"\x02)",
 			"",
 			"",
 			"\x02(",
+			"x$",
+			"\x02(",
+			"",
+			"\x02)",
 			"",
 			"git checkout -b evil",
 			"",
