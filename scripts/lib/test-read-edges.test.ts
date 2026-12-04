@@ -1820,6 +1820,31 @@ describe("a read through an imported path constant (#6443)", () => {
 			"let a, ANCHORS; fs.readFileSync(path.join(root, ANCHORS));",
 		],
 		[
+			"a declarator after an initialiser that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"let a = 1, ANCHORS; fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a typed declarator that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"let a: number, ANCHORS: string; fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a destructured method parameter before a return type that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const o = { m({ ANCHORS }: O): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); } };",
+		],
+		[
+			"a parameter property that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"class C { constructor(readonly ANCHORS: string) { fs.readFileSync(path.join(root, ANCHORS)); } }",
+		],
+		[
+			"an anonymous function's destructured parameter that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"const f = function ({ ANCHORS }: O): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); };",
+		],
+		[
 			"a loop binding that shadows the import",
 			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
 			"for (const ANCHORS of list()) fs.readFileSync(path.join(root, ANCHORS));",
