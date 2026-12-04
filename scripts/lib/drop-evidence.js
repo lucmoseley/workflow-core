@@ -73,7 +73,7 @@ const buildCited = (red) => `${buildRuns(red)}${buildFailures(red)}`;
 
 // #6442
 const NO_RUN =
-	"no CI run fired for this tree, twice, and it changes the suite's workflow file from `main`'s, so that change likely stops the run: its push triggers, or a file Actions cannot parse";
+	"no CI run fired for this tree, twice, and it changes the suite's workflow file from `main`'s, so that change likely stops the run";
 
 const NOT_CARRIED = new RegExp(`^not carried (\\S+) — (.+?)(\\.|${CUT_MARK})$`);
 const BOTH_SIDES = /^both sides changed (.+)$/;

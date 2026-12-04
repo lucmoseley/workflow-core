@@ -588,7 +588,7 @@ describe("dropTicketFiler", () => {
 		);
 		expect(collided).toContain("each member of its batch passed alone");
 		expect(collided).toContain(
-			`as ${step}, no CI run fired for this tree, twice`,
+			`as ${step}, no CI run fired for this tree, twice, and it changes the suite's workflow file from \`main\`'s`,
 		);
 		expect(alone).toContain(
 			"- [ ] aaaaaaaaa's change, merged onto `main`, fires a CI run on the lander's refs that passes the whole suite",
