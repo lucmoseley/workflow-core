@@ -65,6 +65,17 @@ const expansionOpenLength = (recorded) =>
 
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
+const RECORDED_SPAN = new RegExp(`${QUOTED}([0-9]+)${SENTINEL_BYTE}`, "g");
+
+/** @param {string} text @param {string[]} spans */
+const restoreSpans = (text, spans) =>
+	text.replace(RECORDED_SPAN, (sentinel, at) => {
+		const span = spans[Number(at)];
+		if (span === undefined)
+			throw new Error(`no recorded span for ${JSON.stringify(sentinel)}`);
+		return span;
+	});
+
 /** @param {string} word @param {string[]} spans */
 function heldSpan(word, spans) {
 	const held = SPAN_WORD.exec(word);
@@ -1511,6 +1522,7 @@ module.exports = {
 	EXTGLOB_SIGILS,
 	isEscapeSpan,
 	heldSpan,
+	restoreSpans,
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
