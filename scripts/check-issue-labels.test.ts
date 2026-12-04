@@ -1542,13 +1542,19 @@ describe("a gate line with no basis (#577)", () => {
 		expect((await faulted(fisher(50))).fault).toBe(false);
 	});
 
-	it("raises a WARN two faults word alike once", async () => {
+	it("raises one WARN for two faults worded alike, not one each", async () => {
 		const line =
 			"**Gate basis:** baseline 3/30 boots (10.0%, #4081); target the baseline point; 95% one-sided, one-sided Fisher; pass = 0 leaps in n = 107 boots";
 		const { r } = await faulted(
 			`**Gated on:** 107 boots with no leap — abandon if: the machine leaves WSL2\n${line}\n\n${line}`,
 		);
+		expect(r.status).toBe(0);
 		expect(r.out.split("it states n = 107")).toHaveLength(2);
+		expect(
+			r.out.split(
+				"re-gate to the window the basis's own figures give, or correct the figures",
+			),
+		).toHaveLength(2);
 	});
 
 	it("warns on a date gate that lapses before its own moment, until the date that holds has passed (#6365)", async () => {

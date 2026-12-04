@@ -714,7 +714,7 @@ function momentAt(t) {
 
 /**
  * @param {string} text
- * @returns {WordedFault[]}
+ * @returns {(EarlyLapseFault & {words: string})[]}
  */
 function earlyLapseFaults(text) {
 	const gate = firstLiveMatch(GATE_RE, text);
@@ -1129,10 +1129,7 @@ const FAULT_KINDS = {
 	"early-lapse": {
 		held: (f, { before }) =>
 			earlyLapseFaults(before).some(
-				(was) =>
-					was.kind === "early-lapse" &&
-					was.text === f.text &&
-					was.lapse.moment === f.lapse.moment,
+				(was) => was.text === f.text && was.lapse.moment === f.lapse.moment,
 			),
 		refusal: (quoted) =>
 			`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
