@@ -239,6 +239,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {InstanceType<typeof TopScopes>} scopes
  * @property {LexState[]} substitutions
  * @property {string[]} substitutionCloses
+ * @property {string[]} arrayCloses
  * @property {Subscript[]} subscripts
  */
 
@@ -380,6 +381,8 @@ class Lexer {
 	substitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
+	/** @type {string[]} */
+	arrayCloses = [];
 	/** @type {Subscript[]} */
 	subscripts = [];
 	replayed = false;
@@ -477,6 +480,7 @@ class Lexer {
 			scopes: this.scopes.clone(),
 			substitutions: this.substitutions.map((body) => body.save()),
 			substitutionCloses: [...this.substitutionCloses],
+			arrayCloses: [...this.arrayCloses],
 		};
 	}
 
@@ -501,6 +505,7 @@ class Lexer {
 			scopes: saved.scopes.clone(),
 			substitutions: saved.substitutions.map((body) => Lexer.buildLoaded(body)),
 			substitutionCloses: [...saved.substitutionCloses],
+			arrayCloses: [...saved.arrayCloses],
 		});
 	}
 
@@ -671,12 +676,18 @@ class Lexer {
 			else this.addTop("#");
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexOpenParen(text, j);
-		else if (c === ")") this.out += this.scopes.closeParen(this.out.length);
+		else if (c === ")") this.lexCloseParen();
 		else if (c === "{") return this.lexBrace(text, j);
 		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.addSpan(c);
 		else this.openQuote(c, plain);
 		return j + 1;
+	}
+
+	lexCloseParen() {
+		const array = this.scopes.isInArray();
+		this.out += this.scopes.closeParen(this.out.length);
+		if (array) this.arrayCloses.push(this.out);
 	}
 
 	/** @param {string} text */
@@ -759,7 +770,19 @@ class Lexer {
 		while (start > 0 && NAME_CHAR.test(this.out.charAt(start - 1))) start--;
 		if (!isName(this.out.slice(start))) return false;
 		const before = this.out.slice(0, start);
-		return this.isAtWordStart(before) && this.isAssignmentPosition(before);
+		return (
+			this.isAtWordStart(before) &&
+			!this.isAfterWordPart(before) &&
+			this.isAssignmentPosition(before)
+		);
+	}
+
+	/** @param {string} lexed */
+	isAfterWordPart(lexed) {
+		return (
+			this.substitutionCloses.includes(lexed) ||
+			this.arrayCloses.includes(lexed)
+		);
 	}
 
 	/** @param {string} lexed */
