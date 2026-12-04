@@ -8950,6 +8950,32 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 		expect(words("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
 	});
 
+	it.each([
+		"bash -c \"bash </dev/null\" <<<'gh x'",
+		"bash -c \"{ bash; } </dev/null\" <<<'gh x'",
+		"bash -c \"f() { bash; }; f </dev/null\" <<<'gh x'",
+	])(
+		"hands no stdin to a script command whose fd 0 %j reads a file, unlike one with no fd-0 redirect (#6680)",
+		(command) => {
+			expect(words(command)).not.toContain("gh x");
+		},
+	);
+
+	it.each([
+		"bash -c \"f() { bash; }; f\" <<<'gh x'",
+		"bash -c \"cat | bash\" <<<'gh x'",
+		"bash -c \"echo | bash\" <<<'gh x'",
+		"bash -c \"bash <&0\" <<<'gh x'",
+		"bash -c \"bash 0<&0\" <<<'gh x'",
+		"bash -c \"bash </dev/stdin\" <<<'gh x'",
+		"bash -c \"{ bash; } <&0\" <<<'gh x'",
+	])(
+		"hands the script command in %j the enclosing stdin, erring to a read (#6680)",
+		(command) => {
+			expect(words(command)).toContain("gh x");
+		},
+	);
+
 	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
 		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
 	});
