@@ -8,12 +8,12 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { EDGES_FILE, RETEST_FLAG } = require("./test-pass-marker.js");
-const { JS_TEST_FILE } = require("./test-kind.mts");
+const { JS_TEST_FILE, isJsPath } = require("./test-kind.mts");
 const {
 	buildRefreshHint,
 	render: renderReadEdges,
 } = require("./read-edges-render.js");
-const { testsReading } = require("./test-read-edges.js");
+const { directImports, testsReading } = require("./test-read-edges.js");
 const { hostRoot } = require("./host-root.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
@@ -21,6 +21,8 @@ const { FULL_SHA, commitSha } = require("./commit-sha.js");
 const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, isStrings } = require("./json-shape.mts");
+const { blankComments } = require("./strip-comments.js");
+const { stripTypeOnly } = require("./local-requires.js");
 
 class SelectionFailed extends Error {
 	/** @override */
@@ -123,29 +125,6 @@ function relatedConfigSource(root, file, paths, narrowed = false) {
 }
 
 /**
- * @param {string} root
- * @param {string} file
- * @returns {string}
- */
-function probeConfigSource(root, file) {
-	const spec = realConfigSpec(root, file);
-	return [
-		"/* Written by scripts/run-vitest.js for one `vitest list` probe (mantahostels#2160).",
-		` * Delete freely — the real config is ${spec}. */`,
-		`import base from ${JSON.stringify(spec)};`,
-		...NARROWED_TRIGGER_DECLS,
-		"export default {",
-		"\t...base,",
-		"\ttest: {",
-		"\t\t...base.test,",
-		`\t\tforceRerunTriggers: ${NARROWED_TRIGGERS},`,
-		"\t},",
-		"};",
-		"",
-	].join("\n");
-}
-
-/**
  * @typedef {{ readFileSync: (file: string, encoding: "utf8") => string,
  *   writeFileSync: (file: string, data: string) => void,
  *   unlinkSync: (file: string) => void }} ExpandFs
@@ -188,21 +167,6 @@ function packageJsonNarrowable(changed, { root, ref, execFn, fs: fsImpl }) {
 	const keys = changedPackageJsonKeys(root, ref, execFn, fsImpl);
 	if (!keys) return false;
 	return keys.every((key) => PACKAGE_JSON_SAFE_KEYS.has(key));
-}
-
-/**
- * @param {string} root
- * @param {string} file
- * @param {ExpandFs} fsImpl
- * @returns {string|null}
- */
-function writeProbeConfig(root, file, fsImpl) {
-	try {
-		fsImpl.writeFileSync(file, probeConfigSource(root, file));
-		return file;
-	} catch {
-		return null;
-	}
 }
 
 /**
@@ -377,18 +341,48 @@ function readDiffNames(root, from, to, execFn) {
 	return out === null ? null : parseNonEmptyLines(out);
 }
 
+const VITEST_CONFIG = /(?:^|\/)(?:vitest|vite)\.config\.[^/]+$/;
+
 /**
- * @param {{ bin: string, root: string, ref: string|null, execFn: ExecFn,
- *   config?: string|null }} probe
+ * #6638
+ * @param {string[]} paths
+ * @param {{ root: string, execFn: ExecFn, fsImpl: ExpandFs }} io
  * @returns {string[]}
  */
-function vitestSelection({ bin, root, ref, execFn, config = null }) {
-	return vitestList(bin, root, execFn, [
-		"--changed",
-		...(ref ? [ref] : []),
-		"--filesOnly",
-		...(config ? ["--config", config] : []),
-	]);
+function withImporters(paths, { root, execFn, fsImpl }) {
+	/** @param {string[]} args */
+	const list = (args) =>
+		String(runGit(execFn, root, ["ls-files", "-z", ...args]) ?? "")
+			.split("\0")
+			.filter(Boolean);
+	const gone = new Set(list(["--deleted"]));
+	const listed = new Set(
+		list(["--cached", "--others", "--exclude-standard"]).filter(
+			(p) => !gone.has(p),
+		),
+	);
+	/** @type {Map<string, string[]>} */
+	const importers = new Map();
+	for (const file of listed) {
+		if (!isJsPath(file) || VITEST_CONFIG.test(file)) continue;
+		const source = stripTypeOnly(
+			blankComments(String(fsImpl.readFileSync(path.join(root, file), "utf8"))),
+		);
+		for (const dep of directImports(source, file, listed))
+			importers.set(dep, [...(importers.get(dep) ?? []), file]);
+	}
+	const seeds = paths.map((p) =>
+		path.relative(root, path.resolve(root, p)).split(path.sep).join("/"),
+	);
+	const reached = new Set(seeds);
+	const queue = [...seeds];
+	for (let at = queue.pop(); at !== undefined; at = queue.pop())
+		for (const file of importers.get(at) ?? [])
+			if (!reached.has(file)) {
+				reached.add(file);
+				queue.push(file);
+			}
+	return [...reached];
 }
 
 /**
@@ -397,9 +391,10 @@ function vitestSelection({ bin, root, ref, execFn, config = null }) {
  * @returns {string[]}
  */
 function vitestRelated({ bin, root, paths, execFn, config, fsImpl, narrowed }) {
+	const widened = withImporters(paths, { root, execFn, fsImpl });
 	fsImpl.writeFileSync(
 		config,
-		relatedConfigSource(root, config, paths, narrowed),
+		relatedConfigSource(root, config, widened, narrowed),
 	);
 	return vitestList(bin, root, execFn, ["--filesOnly", "--config", config]);
 }
@@ -581,30 +576,9 @@ function fillSelection(sel, { diffOf, adopt, retest, ref, ownWork, probe }) {
 		execFn,
 		fs: fsImpl,
 	});
-	if (ownWork) {
-		fillOwnWorkSelection(sel, ownWork, probe);
-		return;
-	}
-	if (sel.narrowed) {
-		sel.override = writeProbeConfig(root, probeConfig, fsImpl);
-		if (!sel.override) sel.narrowed = false;
-	}
-	sel.own = vitestSelection({ bin, root, ref, execFn, config: sel.override });
-}
-
-/**
- * @param {Selection} sel
- * @param {{ carriesUntracked?: boolean }} ownWork
- * @param {Probe} probe
- */
-function fillOwnWorkSelection(
-	sel,
-	ownWork,
-	{ bin, root, execFn, probeConfig, fsImpl },
-) {
 	const related = [
 		...sel.changed,
-		...(ownWork.carriesUntracked
+		...(ownWork?.carriesUntracked
 			? []
 			: (readUntrackedFiles(root, execFn) ?? [])),
 	];
