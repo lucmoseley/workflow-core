@@ -1781,6 +1781,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[`env 'A=x\ny' bash -c 'cd /c\ngh z'; gh x`, "gh=/c gh=/start"],
+		[`env 'A=x\ny' bash -c 'true\ngh z'; gh x`, "gh= gh=/start"],
+		[`env "$W" bash -c 'cd b\ngh z'; gh x`, "gh= gh=/start"],
+		[`'x\ny' bash -c 'true\ngh z'; gh x`, "gh= gh=/start"],
+		[`"$W" bash -c 'cd b\ngh z'; gh x`, "gh= gh=/start"],
+		[`"$W" -n 5 bash -c 'cd b\ngh z'; gh x`, "gh= gh=/start"],
+		[`env "$W" "$V" bash -c 'cd b\ngh z'; gh x`, "gh= gh=/start"],
+		[`env 'A=x\ny' "$V" bash -c 'cd /c\ngh z'; gh x`, "gh=/c gh=/start"],
+	])(
+		"walks a split shell script behind a command word it cannot read from an unknown directory, %s (#6564)",
+		(command, placed) => {
+			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
+			expect(ghs.join(" ")).toBe(placed);
+		},
+	);
+
+	it("reads a split script quoted as echo's argument past a continued quote as echo's text, not a script (#6564)", () => {
+		const ghs = cwds(`echo 'x\ny' bash -c 'cd /c\ngh z'; gh x`).filter((c) =>
+			c.startsWith("gh="),
+		);
+		expect(ghs).toEqual(["gh=/start", "gh=/start"]);
+	});
+
+	it.each([
 		["env -C /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["sudo -D /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["env -C /e bash -c 'true\ngh y'", "gh=/e"],
