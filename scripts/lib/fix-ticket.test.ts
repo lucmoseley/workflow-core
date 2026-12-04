@@ -584,7 +584,7 @@ describe("dropTicketFiler", () => {
 
 		const [alone, collided] = f.files.map((x) => x.input);
 		expect(alone).toContain(
-			`onto \`main\` at ${M} as ${iso}, no CI run fired for this tree, twice`,
+			`onto \`main\` at ${M} as ${iso}, no CI run fired for this tree, twice, and it changes the suite's workflow file from \`main\`'s`,
 		);
 		expect(collided).toContain("each member of its batch passed alone");
 		expect(collided).toContain(
