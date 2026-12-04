@@ -8,7 +8,12 @@ const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
-const { decodedCommands } = require("./shell-parse.js");
+const {
+	TEXT_ONLY_PORTS,
+	parseCommand,
+	walkCommands,
+} = require("./shell-parse.js");
+const { literal } = require("./shell-words.js");
 const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { scriptOfNpmLine } = require("./npm-options.js");
@@ -78,8 +83,21 @@ function pathWords(text, words) {
 }
 
 /** @param {string} command */
-const commandPathWords = (command) =>
-	pathWords(command, decodedCommands(command).flat());
+function commandPathWords(command) {
+	/** @type {string[]} */
+	const words = [];
+	walkCommands(
+		parseCommand(command),
+		(cmd) => {
+			for (const run of cmd.runs())
+				words.push(...run.words.map((w) => literal(w, cmd.spans).text));
+			for (const { target } of cmd.redirects())
+				words.push(literal(target, cmd.spans).text);
+		},
+		TEXT_ONLY_PORTS,
+	);
+	return pathWords(command, words);
+}
 
 /** @param {string} config */
 const configPathWords = (config) =>

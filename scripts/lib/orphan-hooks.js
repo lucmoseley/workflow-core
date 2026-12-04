@@ -2,7 +2,7 @@ const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const { ageSeconds, readStartTicks } = require("./proc-table.js");
 const { isGuardScript } = require("./test-kind.mts");
-const { decodedCommands } = require("./shell-parse.js");
+const { parseCommandNaming } = require("./shell-parse.js");
 
 // https://code.claude.com/docs/en/hooks
 const DEFAULT_HOOK_TIMEOUT_S = 600;
@@ -45,10 +45,10 @@ const isScriptWord = (word) => /(?:^|\/)scripts\/.+$/.test(word);
 function invocationOf(hook) {
 	const { command, args } = hook;
 	if (typeof command !== "string") return null;
-	const words = Array.isArray(args)
-		? [command, ...args.map(String)]
-		: (decodedCommands(command).find((ws) => ws.some(isScriptWord)) ?? []);
-	const at = words.findIndex(isScriptWord);
+	const exec = Array.isArray(args) ? [command, ...args.map(String)] : null;
+	const { words, at } = exec
+		? { words: exec, at: exec.findIndex(isScriptWord) }
+		: parseCommandNaming(command, isScriptWord);
 	const named = words[at];
 	if (named === undefined) return null;
 	const script = named.replace(SCRIPT_LEAD, "");

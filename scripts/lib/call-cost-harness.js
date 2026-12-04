@@ -9,7 +9,7 @@ const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { decodedCommands } = require("./shell-parse.js");
+const { parseCommandWords } = require("./shell-parse.js");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
 /** @typedef {import("./run-in-process.js").RunResult} RunResult */
@@ -83,7 +83,7 @@ function childOf(route, argv, root, cwd) {
 		SHELL_STARTERS.has(route) ||
 		/** @type {{ shell?: unknown } | undefined} */ (rest)?.shell
 	) {
-		const [head = "", next] = decodedCommands(file)[0] ?? [];
+		const [head = "", next] = parseCommandWords(file)[0] ?? [];
 		file = head;
 		first = next;
 	}

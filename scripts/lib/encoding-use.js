@@ -3,7 +3,7 @@ const path = require("node:path");
 const { mainChainRecords } = require("./transcript");
 const { requiredGroup } = require("./regex-group.mts");
 const { tally } = require("./guard-fires");
-const { decodedCommands } = require("./shell-parse.js");
+const { parseCommandWords } = require("./shell-parse.js");
 
 const TYPED_COMMAND = /<command-name>\/([\w:-]+)<\/command-name>/g;
 
@@ -140,19 +140,19 @@ const SUB_VERBS = new Set([
 const BARE = /^[a-z][a-z0-9:._-]*$/;
 
 /**
- * @param {string[]} command
+ * @param {string[]} words
  * @returns {string | null}
  */
-function commandShape(command) {
-	const words = verbTokens(command);
-	const [verb] = words;
+function commandShape(words) {
+	const tokens = verbTokens(words);
+	const [verb] = tokens;
 	if (verb === undefined) return null;
 	if (verb.includes("/")) return verb.replace(/^\.\//, "");
 	// #5529
 	if (!/^[a-z_][\w.:-]*$/.test(verb) || KEYWORDS.has(verb)) return null;
 
-	if (PATH_VERBS.has(verb)) return pathVerbShape(verb, words);
-	if (SUB_VERBS.has(verb)) return subVerbShape(verb, words);
+	if (PATH_VERBS.has(verb)) return pathVerbShape(verb, tokens);
+	if (SUB_VERBS.has(verb)) return subVerbShape(verb, tokens);
 	return verb;
 }
 
@@ -188,8 +188,8 @@ function subVerbShape(verb, words) {
  */
 function npmRunNames(commandText) {
 	const names = [];
-	for (const command of decodedCommands(commandText)) {
-		const words = verbTokens(command);
+	for (const typed of parseCommandWords(commandText)) {
+		const words = verbTokens(typed);
 		if (words[0] !== "npm") continue;
 		const rest = words.slice(1).filter((w) => !w.startsWith("-"));
 		if (rest[0] === "run" || rest[0] === "run-script") {
@@ -274,8 +274,8 @@ function recordShapes(record) {
 		if (part?.type !== "tool_use" || part.name !== "Bash") continue;
 		const id = part.id ?? record.uuid ?? "";
 		const seen = new Set();
-		for (const command of decodedCommands(part.input?.command ?? "")) {
-			const shape = commandShape(command);
+		for (const words of parseCommandWords(part.input?.command ?? "")) {
+			const shape = commandShape(words);
 			if (!shape || seen.has(shape)) continue;
 			seen.add(shape);
 			out.push({ shape, at, key: `${shape} ${id}` });

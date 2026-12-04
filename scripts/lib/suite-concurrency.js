@@ -2,7 +2,7 @@ const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const {
 	BASH_SPACE,
 	asWritten,
-	decodedCommands,
+	parseCommandWords,
 	parseCommand,
 	unmask,
 	walkCommands,
@@ -327,7 +327,7 @@ function launchKey(given) {
 
 /** @param {St} st @param {import("./shell-parse.js").Parsed} parsed */
 function wholeSuiteLaunch(st, parsed) {
-	const declared = decodedCommands(st.ctx.declaredTest() ?? "");
+	const declared = parseCommandWords(st.ctx.declaredTest() ?? "");
 	const [only] = declared;
 	if (declared.length !== 1 || only === undefined || only.length === 0)
 		return false;

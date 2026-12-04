@@ -193,7 +193,7 @@ describe("`npmSwallowedRefusal`, a runner flag npm took as its own config (#2284
 		expect(refusal).toContain("Nothing ran");
 	});
 
-	it("counts an escaped blank in the script's own words as one word (#6679)", () => {
+	it("counts an escaped blank in the script's own words as one word (#6679); paired with 'names the command that passes --retest's file'", () => {
 		const refusal = npmSwallowedRefusal(["--label", "my word", "a.test.ts"], {
 			npm_lifecycle_event: "test",
 			npm_lifecycle_script: "node scripts/run-vitest.js --label my\\ word",

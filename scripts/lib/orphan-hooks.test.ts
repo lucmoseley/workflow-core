@@ -76,7 +76,7 @@ describe("readRegistry", () => {
 		).toBe(70);
 	});
 
-	it("keeps an escaped blank inside an argument (#6679)", () => {
+	it("keeps an escaped blank inside an argument (#6679); paired with 'reads each command's script and its own arguments, stopping at the shell's operators'", () => {
 		expect(
 			readRegistry({
 				X: [{ hooks: [{ command: "scripts/a.sh my\\ label || true" }] }],

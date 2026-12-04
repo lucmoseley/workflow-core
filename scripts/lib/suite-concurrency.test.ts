@@ -2530,7 +2530,7 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		expect(told(command, adopter())).toBe(false);
 	});
 
-	it("tells a declared script whose name holds an escaped blank (#6679)", () => {
+	it("tells a declared script whose name holds an escaped blank (#6679); paired with 'npm run test is told — as declared'", () => {
 		pkg = { "my suite": "vitest run" };
 		expect(told("npm run my\\ suite", "npm run my\\ suite")).toBe(true);
 	});

@@ -3309,7 +3309,7 @@ const segmentWords = (parsed, at) =>
  * @param {string} text
  * @returns {string[][]}
  */
-function decodedCommands(text) {
+function parseCommandWords(text) {
 	/** @type {string[][]} */
 	const out = [];
 	walkCommands(
@@ -3318,6 +3318,16 @@ function decodedCommands(text) {
 		TEXT_ONLY_PORTS,
 	);
 	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {(word: string) => boolean} isWord
+ * @returns {{ words: string[], at: number }}
+ */
+function parseCommandNaming(text, isWord) {
+	const words = parseCommandWords(text).find((ws) => ws.some(isWord)) ?? [];
+	return { words, at: words.findIndex(isWord) };
 }
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {Definition | undefined} */
@@ -7986,7 +7996,8 @@ module.exports = {
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,
-	decodedCommands,
+	parseCommandWords,
+	parseCommandNaming,
 	placeSegments,
 	typedPlaces,
 	operatorAfter,

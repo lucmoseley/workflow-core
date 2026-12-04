@@ -6,7 +6,7 @@ const { corpusDirs } = require("./project-dirs.js");
 const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
 const { asObject } = require("./json-shape.mts");
-const { decodedCommands } = require("./shell-parse.js");
+const { parseCommandNaming } = require("./shell-parse.js");
 
 const SHIM = "scripts/run-pinned-guards.js";
 
@@ -56,11 +56,11 @@ const isGuardWord = (word) =>
  */
 function guardKey(command, args) {
 	const text = String(command || "");
-	const words =
+	const exec = [text, ...argWords(args)];
+	const { words, at } =
 		args === undefined
-			? (decodedCommands(text).find((ws) => ws.some(isGuardWord)) ?? [])
-			: [text, ...argWords(args)];
-	const at = words.findIndex(isGuardWord);
+			? parseCommandNaming(text, isGuardWord)
+			: { words: exec, at: exec.findIndex(isGuardWord) };
 	const word = words[at];
 	if (word === undefined) return "";
 	return [word.split("/").pop(), ...words.slice(at + 1)].join(" ");
