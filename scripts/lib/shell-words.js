@@ -128,7 +128,7 @@ const backtickEscapes = (quoted) =>
 const BACKSLASH_PAIR = /\\([\s\S])/g;
 
 /** @param {string} text @param {string} escapable @returns {EscapeRun[]} */
-function escapeRuns(text, escapable) {
+function parseEscapeRuns(text, escapable) {
 	/** @type {EscapeRun[]} */
 	const runs = [];
 	let from = 0;
@@ -147,7 +147,7 @@ function escapeRuns(text, escapable) {
 
 /** @param {string} text @param {string} escapable */
 const unescapeAmong = (text, escapable) =>
-	escapeRuns(text, escapable)
+	parseEscapeRuns(text, escapable)
 		.map((run) => run.text)
 		.join("");
 
@@ -1526,7 +1526,7 @@ module.exports = {
 	BACKTICK_ESCAPES,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
-	escapeRuns,
+	parseEscapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,

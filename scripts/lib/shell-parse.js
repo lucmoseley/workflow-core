@@ -5,7 +5,7 @@ const {
 	isBareSpan,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
-	escapeRuns,
+	parseEscapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,
@@ -3032,7 +3032,7 @@ function expandSpan(recorded, scope, mode = "strict") {
  */
 function expandDoubleQuoted(span, scope, mode) {
 	let out = "";
-	for (const run of escapeRuns(span, DOUBLE_ESCAPES)) {
+	for (const run of parseEscapeRuns(span, DOUBLE_ESCAPES)) {
 		const part = run.escaped ? run.text : expandVars(run.text, scope, mode);
 		if (part === null) return null;
 		out += part;
