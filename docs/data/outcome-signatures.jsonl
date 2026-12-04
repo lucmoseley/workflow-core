@@ -147,3 +147,6 @@
 {"issue":"lucmoseley/workflow-core-tracker#6725","filedAt":"2026-12-04T07:59:41.701Z","signature":null,"why":"A parser over-walk adds segments silently; no transcript or log line records it."}
 {"issue":"lucmoseley/workflow-core-tracker#6866","filedAt":"2026-12-04T20:46:42.676Z","signature":null,"why":"A parser mis-walk: a guarded command inside the script passes silently, writing no transcript record a needle or regex could count."}
 {"issue":"lucmoseley/workflow-core-tracker#6870","filedAt":"2026-12-04T20:54:41.516Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6814","filedAt":"2026-12-04T16:29:21.155Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6815","filedAt":"2026-12-04T16:29:56.958Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6816","filedAt":"2026-12-04T16:46:41.553Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
