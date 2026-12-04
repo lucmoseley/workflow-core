@@ -2071,8 +2071,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { case x in (x) cd() { :; };; esac; }; f; cd /tmp",
 		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
+		"function coproc { cd() { :; }; }; \\coproc; cd /tmp",
 	])(
-		"makes the directory unknown once a body that shadows cd may have run, %s (#6437)",
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6648)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
@@ -2486,6 +2487,30 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	])("is not moved by a cd in a coprocess: %s (#6535)", (command) => {
 		expect(last(command)).toEqual(["/start"]);
 	});
+
+	it.each([
+		["alias coproc=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+		["alias coproc=\n", "coproc { cd /a; }; gh x", "{ cd /a; }; gh x"],
+		["BASH_ALIASES[coproc]=\n", "coproc cd /a; gh x", "cd /a; gh x"],
+	])(
+		"reads a coprocess's cd as run in the shell once coproc may be redefined: %s%s (#6634)",
+		(redefine, command, unwrapped) => {
+			expect(last(redefine + command)).toEqual(last(redefine + unwrapped));
+			expect(last(redefine + command)).not.toEqual(last(command));
+		},
+	);
+
+	it.each([
+		["function coproc { :; }; coproc cd /a; gh x", ["/start"]],
+		["coproc() { :; }; coproc cd /a; gh x", ["/start"]],
+		["f() { coproc() { :; }; }; f; coproc cd /a; gh x", ["/start"]],
+		["function coproc { :; }; coproc true && cd /usr; gh x", ["/usr"]],
+	])(
+		"reads coproc as the reserved word after a function named coproc, unlike after the alias line of the #6634 case: %s (#6648)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
 
 	it("is moved by a cd after a coprocess's command (#6535)", () => {
 		expect(last("coproc true; cd /usr; gh x")).toEqual(["/usr"]);
@@ -6645,6 +6670,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			expect(judgedBareAndInC(command)).toEqual([[SHARED], [SHARED]]);
 		},
 	);
+
+	it("doubts a coprocess's export for a later git once coproc may be redefined (#6634)", () => {
+		const command = `coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`;
+		const judged = judgedBareAndInC(`alias coproc=\n${command}`);
+		expect(judged).toEqual([
+			["", SHARED],
+			["", SHARED],
+		]);
+		expect(judged).not.toEqual(judgedBareAndInC(command));
+	});
+
+	it("keeps a coprocess's export out of a later git after a function named coproc, unlike after the alias line of the #6634 case (#6648)", () => {
+		expect(
+			judgedBareAndInC(
+				`function coproc { :; }; coproc export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual([[SHARED], [SHARED]]);
+	});
 
 	it("reads an export after a coprocess's command into a later git (#6535)", () => {
 		expect(
