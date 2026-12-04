@@ -59,6 +59,8 @@ const EXPANSIONS = {
 
 const QUOTE_FRAMES = "SDE";
 
+const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`, "g");
+
 /** @type {Record<string, string>} */
 const FRAME_CLOSERS = {
 	C: ")",
@@ -199,11 +201,19 @@ const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 function closersAfter(text) {
 	const lx = new Lexer([]);
 	lx.lex(text);
-	let closers = lx.inBackticks ? "`" : "";
-	for (const frame of lx.frames) {
+	const closers = closersOf(lx.frames.replace(QUOTE_FRAMES_RE, ""));
+	return closers === null ? null : `${closers}${lx.inBackticks ? "`" : ""}`;
+}
+
+/** @param {string} frames @param {string[]} [bodies] @returns {string | null} */
+function closersOf(frames, bodies = []) {
+	let closers = "";
+	for (const [i, frame] of [...frames].entries()) {
 		const closer = FRAME_CLOSERS[frame];
-		if (closer === undefined) return null;
-		closers = `${closer}${closers}`;
+		const body = bodies[i];
+		const left = frame === "C" && body !== undefined ? closersAfter(body) : "";
+		if (closer === undefined || left === null) return null;
+		closers = `${left}${closer}${closers}`;
 	}
 	return closers;
 }
@@ -915,15 +925,8 @@ class Lexer {
 		const bodies = opens
 			.slice(0, -1)
 			.map((at, i) => written.slice(at + 1, opens[i + 1]));
-		let closers = "";
-		for (const [i, body] of bodies.slice(1).entries()) {
-			const frame = this.frames.charAt(i + 1);
-			const closer = FRAME_CLOSERS[frame];
-			if (closer === undefined) return null;
-			const left = frame === "C" ? closersAfter(body) : "";
-			if (left === null) return null;
-			closers = `${left}${closer}${closers}`;
-		}
+		const closers = closersOf(this.frames.slice(1, -1), bodies.slice(1));
+		if (closers === null) return null;
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
