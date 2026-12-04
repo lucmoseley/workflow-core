@@ -48,7 +48,7 @@
 					{
 						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/record-acts.js",
-						"if": "Bash(gh *)",
+						"if": "Bash(*gh *)",
 						"timeout": 10
 					},
 					{

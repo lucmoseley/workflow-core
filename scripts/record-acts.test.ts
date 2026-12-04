@@ -73,7 +73,7 @@ const readActs = (session = "s1") => store.readActsBy(session, [sb.repo]).acts;
 const readFaults = () => readFailOpenLog(sb.home, sb.repo);
 
 describe("the registered hook line", () => {
-	it("is one line, narrowed by `if: Bash(gh *)`, in the plugin and the self-plugin alike", () => {
+	it("is one line, narrowed by `if: Bash(*gh *)` so a wrapped gh call reaches it (#6637), in the plugin and the self-plugin alike", () => {
 		for (const file of ["hooks/hooks.json", "self-plugin/hooks/hooks.json"]) {
 			const entries = Object.values(
 				JSON.parse(fs.readFileSync(path.join(CHECKOUT, file), "utf8"))
@@ -83,7 +83,7 @@ describe("the registered hook line", () => {
 				.flatMap((group) => group.hooks)
 				.filter((hook) => String(hook.command).includes(SCRIPT));
 			expect(entries).toHaveLength(1);
-			expect(entries[0]).toMatchObject({ if: "Bash(gh *)" });
+			expect(entries[0]).toMatchObject({ if: "Bash(*gh *)" });
 			expect(entries[0]).not.toHaveProperty("args");
 		}
 	});
