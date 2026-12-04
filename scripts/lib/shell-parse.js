@@ -2076,22 +2076,13 @@ function buildFallbackSplitter(lx, spans, keptScopes) {
 	 * @returns {MaskedLine}
 	 */
 	const maskInQuote = (line, slots, floor, split) => {
-		if (overRead === null && continuesLine) {
-			if (split === null) return { texts: [maskText(lx, line)], slots };
-			const after = maskLine(split.after, slots, false);
-			return {
-				texts: [maskText(lx, split.inside + split.closers), ...after.texts],
-				slots: after.slots,
-			};
-		}
-		const subshellStart = overRead === null ? ["("] : [];
-		const open = overRead ?? {
-			scopes: new Array(floor).fill("group"),
-			floor,
-		};
-		overRead = open;
+		const opens = overRead === null && !continuesLine;
+		const subshellStart = opens ? ["("] : [];
+		if (opens) overRead = { scopes: new Array(floor).fill("group"), floor };
+		const open = overRead;
 		/** @param {string} text */
 		const ownScopes = (text) => {
+			if (open === null) return maskText(lx, text);
 			const held = heldInScopes(maskText(lx, text), open.scopes);
 			open.scopes = held.scopes;
 			return held.text;
@@ -2100,18 +2091,23 @@ function buildFallbackSplitter(lx, spans, keptScopes) {
 			return { texts: [...subshellStart, ownScopes(line)], slots };
 		overRead = null;
 		const inside = ownScopes(split.inside);
-		const subshellEnd = `${open.scopes
-			.slice(open.floor)
-			.reverse()
-			.map((scope) => (scope === "case" ? " esac" : ")"))
-			.join("")})`;
+		const subshellEnd =
+			open === null
+				? []
+				: [
+						`${open.scopes
+							.slice(open.floor)
+							.reverse()
+							.map((scope) => (scope === "case" ? " esac" : ")"))
+							.join("")})`,
+					];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
 		const after = maskLine(split.after, slots, false);
 		return {
 			texts: [
 				...subshellStart,
 				inside,
-				subshellEnd,
+				...subshellEnd,
 				...closers,
 				...after.texts,
 			],
@@ -2125,7 +2121,7 @@ function buildFallbackSplitter(lx, spans, keptScopes) {
 			script !== null || message !== null || atTop
 				? maskLine(line, slots, handsBack)
 				: maskInQuote(line, slots, floor, split);
-		continuesLine = continuesInBody(line, quotes);
+		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
 	/**
@@ -2167,12 +2163,10 @@ function buildFallbackSplitter(lx, spans, keptScopes) {
 	};
 }
 
-/** #6592 @param {string} line @param {InstanceType<typeof Lexer>} lexed */
-function continuesInBody(line, { frames, inBackticks }) {
-	const passes = [...frames].filter((frame) => frame === "T").length;
+/** @param {string} line @param {number} backtickPasses */
+function hasBodyContinuation(line, backtickPasses) {
 	let run = endRun(line, "\\").length;
-	for (let n = passes + (inBackticks ? 1 : 0); n > 0; n--)
-		run = Math.ceil(run / 2);
+	for (let n = backtickPasses; n > 0; n--) run = Math.ceil(run / 2);
 	return run % 2 === 1;
 }
 

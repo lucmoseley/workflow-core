@@ -7805,8 +7805,10 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		"rebuilds an opener whose word holds an extglob group: flock -w %s(5)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
-			const segments = parseCommand(command).segments;
-			expect(segments.filter((seg) => seg !== "").slice(8)).toEqual([
+			const segments = parseCommand(command).segments.filter(
+				(seg) => seg !== "",
+			);
+			expect(segments.slice(segments.lastIndexOf(`flock -w ${glob}`))).toEqual([
 				`flock -w ${glob}`,
 				`${SCOPE_MARK}(`,
 				"5",
