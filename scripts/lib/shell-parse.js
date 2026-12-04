@@ -4478,7 +4478,7 @@ function commandHead(words, place) {
 		opens,
 		loopBraces,
 		coprocs,
-		bracedFirst: words[0] === "{",
+		firstWord: words[0] ?? "",
 		definitions,
 		keywordStripped,
 		namesOnly: keywordStripped || place.namesFunction,
@@ -4499,15 +4499,8 @@ function awaitedNext(head, pendingBody) {
 
 /** @param {string} segment */
 function compoundWords(segment) {
-	const {
-		closes,
-		opens,
-		loopBraces,
-		coprocs,
-		bracedFirst,
-		definitions,
-		words,
-	} = segmentHead(segment);
+	const { closes, opens, loopBraces, coprocs, firstWord, definitions, words } =
+		segmentHead(segment);
 	const [head = ""] = words;
 	if (HEADER_OPENERS.has(head)) opens.push(head);
 	const bodies = new Set(definitions.map((d) => d.opensBefore));
@@ -4519,7 +4512,7 @@ function compoundWords(segment) {
 		bodies,
 		coprocs,
 		coprocWrapsCommand: coprocs.has(opens.length),
-		bracedFirst,
+		firstWord,
 		awaits,
 		words,
 	};
@@ -5368,11 +5361,11 @@ function pairCompounds(parsed, starts) {
 	for (const [i, segment] of parsed.segments.entries()) {
 		if (!caseWords[i]) stepAwaitedDepth(awaitedByDepth, segment);
 		if (!starts[i] || segment.trim() === "") continue;
-		const { closes, opens, loopBraces, bodies, coprocs, bracedFirst, awaits } =
+		const { closes, opens, loopBraces, bodies, coprocs, firstWord, awaits } =
 			compoundWords(segment);
 		for (const closer of closes)
 			if (!closeCompound(open, groups, closer, i)) return null;
-		if (bracedFirst) markAwaited(awaitedByDepth.at(-1), { loopBraces, bodies });
+		markAwaited(awaitedByDepth.at(-1), firstWord, { loopBraces, bodies });
 		openCompounds(open, i, opens, { loopBraces, bodies, coprocs });
 		awaitedByDepth[awaitedByDepth.length - 1] = awaits;
 	}
@@ -5380,12 +5373,12 @@ function pairCompounds(parsed, starts) {
 }
 
 /**
- * @param {BodyAwaited | undefined} awaited
+ * @param {BodyAwaited | undefined} awaited @param {string} firstWord
  * @param {{ loopBraces: Set<number>, bodies: Set<number> }} marks
  */
-function markAwaited(awaited, { loopBraces, bodies }) {
-	if (awaited === "loop") loopBraces.add(0);
-	if (awaited === "body") bodies.add(0);
+function markAwaited(awaited, firstWord, { loopBraces, bodies }) {
+	if (awaited === "loop" && firstWord === "{") loopBraces.add(0);
+	if (awaited === "body" && OPENERS.has(firstWord)) bodies.add(0);
 }
 
 /** @param {BodyAwaited[]} awaitedByDepth @param {string} segment */
@@ -5417,13 +5410,22 @@ function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
 function closeCompound(open, groups, closer, at) {
 	const top = open.pop();
 	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
-	groups.push([top.at, at, top.opener, top.body, top.coproc]);
+	groups.push(buildClosedCompound(top, at));
 	if (top.loop) {
 		open.pop();
-		groups.push([top.loop.at, at, top.loop.opener, false, top.loop.coproc]);
+		groups.push(buildClosedCompound(top.loop, at));
 	}
 	return true;
 }
+
+/** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
+const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => [
+	from,
+	to,
+	opener,
+	body,
+	coproc,
+];
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
 function forLoopsAround(parsed, segIdx) {
