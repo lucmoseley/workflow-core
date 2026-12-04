@@ -4,6 +4,8 @@ export const ARRAY_ASSIGN_END =
 	/(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
 
 const SUBSTITUTION_OPENER_END = /[$<>`]$/;
+const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
+const SIGIL_READ_AS_WORD = "$";
 
 interface ClosedSubstitution {
 	start: number;
@@ -11,9 +13,28 @@ interface ClosedSubstitution {
 	end: number;
 }
 
+interface SubstitutionHead {
+	words: string;
+	bodies: string;
+	start: number;
+}
+
+interface BlankedViews {
+	words: string;
+	bodies: string;
+	leadLength: number;
+	lineStart: number;
+}
+
+interface WrittenWalk {
+	out: string;
+	restore: (lexed: string) => string;
+}
+
 interface ScopeOpening {
 	openedAt: number | null;
 	substitution: boolean;
+	head: SubstitutionHead | null;
 }
 
 type Scope =
@@ -45,13 +66,32 @@ const buildFloorGroup = (): Scope => ({
 	words: new BodyWords(),
 	openedAt: null,
 	substitution: false,
+	head: null,
 });
+
+const headOf = (
+	scope: Scope,
+	{ restore, ...views }: BlankedViews & Pick<WrittenWalk, "restore">,
+): SubstitutionHead | null => {
+	const span = substitutionSpan(scope);
+	if (span === null) return null;
+	const { leadLength } = views;
+	const upTo = (view: string, end: number) =>
+		view.slice(0, leadLength) +
+		restore(view.slice(leadLength, leadLength + end));
+	return {
+		words: upTo(views.words, span.bodyStart),
+		bodies: upTo(views.bodies, span.bodyStart),
+		start: upTo(views.bodies, span.start).length,
+	};
+};
 
 /** #6623 */
 export class TopScopes {
 	root = new BodyWords();
 	stack: Scope[] = [];
 	closedSubstitutions: ClosedSubstitution[] = [];
+	carriedHead: (SubstitutionHead & { end: number }) | null = null;
 	overRead = false;
 
 	/** #6592 */
@@ -69,14 +109,26 @@ export class TopScopes {
 			closedSubstitutions: this.closedSubstitutions.map((closed) => ({
 				...closed,
 			})),
+			carriedHead: this.carriedHead,
 			overRead: this.overRead,
 		});
 	}
 
-	buildCarried(): TopScopes {
+	buildCarried(walk?: WrittenWalk): TopScopes {
 		const copy = this.clone();
-		copy.stack = copy.stack.map((scope) => ({ ...scope, openedAt: null }));
+		const views = walk
+			? { ...this.blankedViews(walk.out), restore: walk.restore }
+			: null;
+		copy.stack = copy.stack.map((scope) => ({
+			...scope,
+			openedAt: null,
+			head:
+				scope.openedAt === null || views === null
+					? scope.head
+					: headOf(scope, views),
+		}));
 		copy.closedSubstitutions = [];
+		copy.carriedHead = null;
 		copy.words()?.endWord(true);
 		return copy;
 	}
@@ -112,6 +164,7 @@ export class TopScopes {
 		const opening = {
 			openedAt: at,
 			substitution: SUBSTITUTION_OPENER_END.test(before),
+			head: null,
 		};
 		this.stack.push(
 			ARRAY_ASSIGN_END.test(before)
@@ -144,12 +197,47 @@ export class TopScopes {
 			words: new BodyWords(),
 			openedAt: at,
 			substitution: true,
+			head: null,
 		});
 	}
 
 	recordClose(scope: Scope, at: number): void {
+		if (scope.head !== null) this.carriedHead = { ...scope.head, end: at };
 		const span = substitutionSpan(scope);
 		if (span !== null) this.closedSubstitutions.push({ ...span, end: at });
+	}
+
+	blankedViews(prefix: string): BlankedViews {
+		const lead = this.carriedHead;
+		const leadLength = lead?.bodies.length ?? 0;
+		const written = `${lead?.bodies ?? ""}${prefix}`;
+		const words = `${lead?.words ?? ""}${prefix}`.split("");
+		const bodies = written.split("");
+		const closed: ClosedSubstitution[] = this.closedSubstitutions
+			.filter(({ start }) => start < prefix.length)
+			.map(({ start, bodyStart, end }) => ({
+				start: start + leadLength,
+				bodyStart: bodyStart + leadLength,
+				end: end + leadLength,
+			}));
+		if (lead !== null)
+			closed.push({
+				start: lead.start,
+				bodyStart: leadLength,
+				end: lead.end + leadLength,
+			});
+		for (const { start, bodyStart, end } of closed) {
+			words.fill("_", start, end + 1);
+			bodies.fill("_", bodyStart, end);
+			if (PROCESS_SUBSTITUTION_SIGIL.test(written.charAt(start)))
+				bodies[start] = SIGIL_READ_AS_WORD;
+		}
+		return {
+			words: words.join(""),
+			bodies: bodies.join(""),
+			leadLength,
+			lineStart: lead === null ? 0 : leadLength + lead.end + 1,
+		};
 	}
 
 	openSubstitutionStarts(): number[] {

@@ -717,10 +717,10 @@ function momentAt(t) {
 }
 
 const OPENS_RE =
-	/\b(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)\b/i;
+	/(?<![\w-])(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)(?![\w-])/i;
 const CLAUSE_BREAK_RE = /[,;:—–]|\.\s/;
-const CLOSES_RE =
-	/\b(?:end(?:s|ed|ing)?|until|till|through|before|by)(?: (?:at|on))?\s*$/i;
+const CLOSES_AT_MOMENT_RE =
+	/(?:(?<![\w-])(?:until|till|through|by|before|to|ending|expiring|lapsing|closing)|(?:\(|(?<![\w-])(?:and|then|but) )(?:ends?|expires?|lapses?|closes?|runs? out))(?: (?:at|on|in|around|about|roughly|or after|or before|no earlier than|no later than))*\s*$/i;
 const ADDED_RE = /^,? (?:for|plus|\+) $/i;
 
 /**
@@ -763,7 +763,7 @@ function momentsIn(text, m) {
 					const gap = line.slice(d.index + d.written.length, start);
 					return (
 						OPENS_RE.test(gap) &&
-						!CLOSES_RE.test(gap) &&
+						!CLOSES_AT_MOMENT_RE.test(gap) &&
 						!CLAUSE_BREAK_RE.test(gap)
 					);
 				})

@@ -5263,8 +5263,33 @@ describe("logical lines (mantahostels#182)", () => {
 		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
 	});
 
-	it.each(["gh $(echo pr) create -b x'", "sudo $(pwd) git commit -m x'"])(
-		"still walks a command after an open quote where a substitution hides the message command: %s (#6646)",
+	it.each([
+		"git -C $(pwd\n) commit -m x'",
+		"git -C $(cat <<'E'\nE\n) commit -m x'",
+		"git -C $(echo $(pwd\n)) commit -m x'",
+		"git -C $(echo $(pwd\n)\n) commit -m x'",
+		"git -C `pwd\n` commit -m x'",
+		"git -C <(pwd\n) commit -m x'",
+		"git -c 'a=b' -C $(pwd\n) commit -m x'",
+		"cd x && git -C $(pwd\n) commit -m x'",
+		"git -C $(pwd\n) -c $(x\n) commit -m x'",
+		"git commit -m x$(pwd\n)y'",
+	])(
+		"reads a command after an open quote as prose behind a substitution spanning lines in an earlier word: %s (#6817)",
+		(opener) => {
+			expect(
+				runsOf(`${opener}\ngit checkout -b evil' -- f`),
+			).not.toContainEqual(expect.arrayContaining(["checkout", "evil"]));
+		},
+	);
+
+	it.each([
+		"gh $(echo pr) create -b x'",
+		"sudo $(pwd) git commit -m x'",
+		"gh $(echo\npr) create -b x'",
+		"sudo $(pwd\n) git commit -m x'",
+	])(
+		"still walks a command after an open quote where a substitution hides the message command: %s (#6646, #6817)",
 		(opener) => {
 			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
 				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
@@ -9287,6 +9312,41 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 			null,
 			"",
 			" git s",
+		]);
+	});
+
+	it.each([
+		["", ""],
+		["# c\n", "# c\n"],
+		["y=`echo b`\n", "y=$(echo b)\n"],
+		[
+			"y=`echo hi\necho b\\\\\ngit fetch`; ",
+			"y=$(echo hi\necho b\\\ngit fetch); ",
+		],
+	])(
+		"joins the continuation on a body's later line after %j as its $(…) twin, placing every segment (#6725)",
+		(before, twinBefore) => {
+			const command = `${before}x=\`echo hi\necho a\\\\\ngit push\`; git s`;
+			const twin = `${twinBefore}x=$(echo hi\necho a\\\ngit push); git s`;
+			const { segments } = parseCommand(command);
+			expect(segments).toEqual(parseCommand(twin).segments);
+			const places = placedTexts(command);
+			expect(places.map((p) => p === null)).toEqual(
+				segments.map((s) => s.startsWith(SCOPE_MARK)),
+			);
+			expect(places).toContain("echo a\\\\\ngit push");
+			expect(places.at(-1)).toBe(" git s");
+		},
+	);
+
+	it("keeps a later line's even pair apart from the next line (#6725)", () => {
+		expect(placedTexts("x=`echo hi\necho a\\\\\\\\\ngit push`")).toEqual([
+			"x=",
+			null,
+			"echo hi",
+			"echo a\\\\\\\\",
+			"git push",
+			null,
 		]);
 	});
 
