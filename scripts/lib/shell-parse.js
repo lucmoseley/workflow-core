@@ -346,14 +346,8 @@ function buildDollarSubstitution(raw, { nested, closed }) {
 
 /** #6546, #6681 @param {string} body */
 function unclosedParens(body) {
-	const segments = flatSegments(body);
-	const marks = caseWordMarks({ segments, joins: parseJoins(body) });
 	let open = 0;
-	segments.forEach((segment, i) => {
-		if (entryAt(marks, i, "case-word mark")) return;
-		if (segment === SCOPE_OPEN) open++;
-		else if (segment === SCOPE_CLOSE && open > 0) open--;
-	});
+	for (const step of scopeSteps(body)) open = Math.max(0, open + step);
 	return open;
 }
 
@@ -2315,15 +2309,18 @@ function unclosedBacktickAt(masked) {
 
 /** @param {string} masked */
 function openScopeCount(masked) {
-	const read = { segments: flatten(masked, true), joins: parseJoins(masked) };
-	const caseWords = caseWordMarks(read);
-	let open = 0;
-	read.segments.forEach((segment, i) => {
-		if (entryAt(caseWords, i, "case-word mark")) return;
-		if (segment === SCOPE_OPEN) open++;
-		else if (segment === SCOPE_CLOSE) open--;
+	return scopeSteps(masked).reduce((open, step) => open + step, 0);
+}
+
+/** #6649, #6681 @param {string} masked @returns {number[]} */
+function scopeSteps(masked) {
+	const segments = flatSegments(masked);
+	const caseWords = caseWordMarks({ segments, joins: parseJoins(masked) });
+	return segments.map((segment, i) => {
+		if (entryAt(caseWords, i, "case-word mark")) return 0;
+		if (segment === SCOPE_OPEN) return 1;
+		return segment === SCOPE_CLOSE ? -1 : 0;
 	});
-	return open;
 }
 
 /** @param {string} line @param {number} backtickPasses */

@@ -55,7 +55,8 @@ const { configDirs } = require("./lib/arbiter-store.js");
 const { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
-const { launchAuthRefusal } = require("./lib/launch-auth.js");
+const { launchAuthRefusal, NOT_LOGGED_IN } = require("./lib/launch-auth.js");
+const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -462,15 +463,49 @@ async function stopOrWait(run) {
 	return { stopped, status, signal };
 }
 
+const CHROME_NEEDS_LOGIN = "Claude Code keeps --chrome off on an API key";
+
 /**
+ * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} [settings]
+ * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
+ */
+function buildAdmittedLaunch(cwd, env, settings) {
+	const bin = claudeBin(env);
+	const args = settings === undefined ? [] : ["--settings", settings];
+	return (
+		launchAuthRefusal({ bin, env, cwd, settings, bg: false }) ?? {
+			bin,
+			args,
+			env,
+			cwd,
+		}
+	);
+}
+
+/**
+ * #6831
  * @param {string} seat
  * @param {string} cwd
- * @returns {import("./lib/chrome-close.js").Launch | string}
+ * @param {string|null} loginNeed
+ * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
  */
-function seatLaunch(seat, cwd) {
-	const env = buildSeatEnv(process.env, seat);
-	const bin = claudeBin(env);
-	return launchAuthRefusal({ bin, env, cwd, bg: false }) ?? { bin, env, cwd };
+function seatLaunch(seat, cwd, loginNeed) {
+	const seatEnv = buildSeatEnv(process.env, seat);
+	if (loginNeed === null) {
+		const child = buildChildLaunch(seat, seatEnv);
+		if ("why" in child) return child.why;
+		return buildAdmittedLaunch(cwd, child.env, child.settings);
+	}
+	const launch = buildAdmittedLaunch(cwd, seatEnv);
+	if (typeof launch !== "string" || !launch.includes(NOT_LOGGED_IN))
+		return launch;
+	const job = readJobSeatKey(seat, seatEnv);
+	if ("why" in job)
+		return `${launch} The overflow job's seat cannot be told: ${job.why}.`;
+	if (job.keyVar === null) return launch;
+	return `${seat} is this overflow job's seat (key=${job.keyVar}), and \`claude auth status\` there reads authMethod "none", so it has no claude.ai login. This child cannot bill the job's key instead: ${loginNeed}. Log that seat in to claude.ai, or run this from a session on a plan seat.`;
 }
 
 /**
@@ -497,7 +532,7 @@ async function launchFor(seat) {
 	} catch (e) {
 		return caught(e).message;
 	}
-	const launch = seatLaunch(seat, cwd);
+	const launch = seatLaunch(seat, cwd, CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return launch;
 	const note = await profileNote(seat);
 	if (note) writeFd(2, `claude-child: ${note}\n`);
@@ -539,7 +574,7 @@ async function launchChrome(seat, flags) {
 	const pages = countOrFail("--pages", flags["--pages"], MAX_PAGES);
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
-	const launch = seatLaunch(seat, process.cwd());
+	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return fail(launch, 2);
 	const { bin, env } = launch;
 	const note = await profileNote(seat);
@@ -617,7 +652,7 @@ const desktopSocket = (runId) =>
 	path.join(readyDir("desktop-sock"), `${runId}.sock`);
 
 /**
- * @param {{launch: import("./lib/chrome-close.js").Launch, runDir: string,
+ * @param {{launch: import("./lib/chrome-close.js").Launch & {args: string[]}, runDir: string,
  *   socket: string, screens: number, profile: string | null,
  *   prompt: string}} desktop
  * @returns {StreamChild<Ended>}
@@ -651,6 +686,7 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 			...STREAM_ARGS,
 			"--append-system-prompt",
 			desktopStandingLines(helperWord, profile !== null),
+			...launch.args,
 		],
 		opts: {
 			env: {
@@ -705,7 +741,7 @@ async function launchDesktop(seat, flags) {
 	const profile = profileOrFail(flags["--browser-profile"]);
 	const runId = crypto.randomBytes(6).toString("hex");
 	const runDir = desktopRunDir(runId);
-	const launch = seatLaunch(seat, runDir);
+	const launch = seatLaunch(seat, runDir, null);
 	if (typeof launch === "string") return fail(launch, 2);
 	return runStreamChild(
 		desktopChild({
@@ -768,7 +804,10 @@ async function main() {
 	let opts = {};
 	/** @type {number | undefined} */
 	let boundMs;
+	/** @type {string | null} */
+	let loginNeed = "/usage reads plan bars, which an API key has none of";
 	if (command === "judge") {
+		loginNeed = null;
 		boundMs = timeoutOrFail(flags["--timeout-ms"]);
 		args = JUDGE_ARGS;
 		let cwd;
@@ -793,12 +832,13 @@ async function main() {
 	const launch = seatLaunch(
 		seat,
 		typeof opts.cwd === "string" ? opts.cwd : process.cwd(),
+		loginNeed,
 	);
 	if (typeof launch === "string") return fail(`${launch}${cached}`, 2);
 	const { bin, env } = launch;
 	if (boundMs !== undefined)
 		opts.timeout = Math.max(1, boundMs - (Date.now() - startedAt));
-	const r = spawnSync(bin, args, { ...opts, env });
+	const r = spawnSync(bin, [...launch.args, ...args], { ...opts, env });
 	if (
 		boundMs !== undefined &&
 		r.error &&
