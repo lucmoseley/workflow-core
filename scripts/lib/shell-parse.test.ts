@@ -2775,6 +2775,24 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it.each([
+		"coproc ( false ) || cd /usr; gh x",
+		"coproc (false) >f || cd /usr; gh x",
+		"coproc N ( false ) || cd /usr; gh x",
+		"coproc N(false) || cd /usr; gh x",
+		"coproc /bin/false || cd /usr; gh x",
+		"coproc 1x || cd /usr; gh x",
+		"coproc ((0)) || cd /usr; gh x",
+		"coproc [[ -z a ]] || cd /usr; gh x",
+		"coproc { if true; then false; fi; } || cd /usr; gh x",
+		"coproc { [[ -z a ]]; } || cd /usr; gh x",
+	])(
+		"reads the status of a coprocess of a subshell or a simple command as 0: %s (#6635)",
+		(command) => {
+			expect(last(command)).toEqual(["/start"]);
+		},
+	);
+
+	it.each([
 		["false && coproc true && cd /usr; gh x", ["/usr", "/start"]],
 		["false && coproc true || cd /usr; gh x", ["/usr", "/start"]],
 		["! coproc true && cd /usr; gh x", ["/usr", "/start"]],
@@ -2786,6 +2804,13 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["coproc 1x { true; } && cd /usr; gh x", ["/usr", "/start"]],
 		["coproc 1x { true; } || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc $N { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x ( false ) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x(false) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x ((0)) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc ( false ) | false || cd /usr; gh x", ["/usr", "/start"]],
+		['coproc "1x"( false ) || cd /usr; gh x', ["/usr", "/start"]],
+		["coproc N\\ ( false ) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 'a b'(false) || cd /usr; gh x", ["/usr", "/start"]],
 		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
 		[
 			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
