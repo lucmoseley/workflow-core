@@ -38,6 +38,7 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	PARALLEL_NAMES,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
@@ -1451,7 +1452,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let pending = [];
 	/** @type {readonly OpenScope[]} */
 	let outerScopes = [];
-	const splitter = buildFallbackSplitter(lx, spans);
+	const splitter = buildFallbackSplitter(lx, spans, () => outerScopes);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
@@ -1461,8 +1462,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		bodies.stray.push(...shown.stray);
 	};
 	const keepPerLine = (final = false) => {
-		const { masked, handedBack } = splitter.mask(pending, final);
-		for (const { texts, slots } of masked) keep(texts, slots);
+		const handedBack = splitter.mask(pending, final, keep);
 		pending = [];
 		lx.reset();
 		if (handedBack === null) return;
@@ -1830,18 +1830,22 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"tag",
 ]);
 
-/** #6588 */
-const PARALLEL_NAMES = new Set(["parallel", "sem"]);
+/** #6595 */
+const MESSAGE_COMMANDS = new Set(["git", "gh"]);
 
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
-	const [first] = ws;
+	const texts = ws.map((w) => literal(w, spans).text);
+	const [first] = texts;
 	if (first === undefined) return [ANY_PROSE_FLAGS];
-	const head = afterSlash(literal(first, spans).text);
+	const head = afterSlash(first);
 	if (PARALLEL_NAMES.has(head)) return [];
+	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
+	const wrappers = named < 0 ? texts : texts.slice(0, named);
+	if (wrappers.includes("eval")) return [];
 	if (head === "gh")
-		return ws.some((w) => literal(w, spans).text === "--")
+		return texts.includes("--")
 			? [ANY_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
 	const git = gitRunWords(ws, spans);
@@ -1896,6 +1900,7 @@ function isScriptOpen(lx, spans) {
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
+ * @typedef {{ tracker: InstanceType<typeof Lexer>, depth: number, lines: string[], slots: HeredocBody[] }} OpenMessage
  */
 
 /** @type {MaskedLine} */
@@ -1903,10 +1908,15 @@ const HELD = Object.freeze({ texts: [], slots: [] });
 
 const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function buildFallbackSplitter(lx, spans) {
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @param {() => readonly OpenScope[]} keptScopes
+ */
+function buildFallbackSplitter(lx, spans, keptScopes) {
 	/** @type {OpenScript | null} */
 	let script = null;
+	/** @type {OpenMessage | null} */
+	let message = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
@@ -1943,10 +1953,29 @@ function buildFallbackSplitter(lx, spans) {
 			handedBack = { line, slots };
 			return HELD;
 		}
+		if (opened >= 0 && isMessageOpen(tracker, keptScopes())) {
+			const depth = tracker.frames.length - 1;
+			message = { tracker, depth, lines: [line], slots: [...slots] };
+			return HELD;
+		}
 		return { texts: [maskText(lx, line)], slots };
+	};
+	/** #6595 @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
+	const maskMessage = (line, slots) => {
+		const open = /** @type {OpenMessage} */ (message);
+		open.tracker.lex("\n");
+		open.lines.push(line);
+		open.slots.push(...slots);
+		if (open.tracker.clone().lexFrameEnd(line, 0, open.depth) < 0) {
+			open.tracker.lex(line);
+			return HELD;
+		}
+		message = null;
+		return maskOpening(open.lines.join("\n"), open.slots, false);
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskLine = (line, slots, handsBack) => {
+		if (message !== null) return maskMessage(line, slots);
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
@@ -1974,18 +2003,27 @@ function buildFallbackSplitter(lx, spans) {
 		quotes.lex(line);
 		return { atTop, split };
 	};
-	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
-	const mask = (lines, final) => {
-		const masked = lines.map(({ line, slots }, i) => {
-			const { atTop, split } = lexQuotes(line);
-			if (script !== null || atTop)
-				return maskLine(line, slots, !final && i === lines.length - 1);
-			if (split === null) return { texts: [maskText(lx, line)], slots };
-			const after = maskLine(split.after, slots, false);
-			return {
-				texts: [maskText(lx, split.inside), ...after.texts],
-				slots: after.slots,
-			};
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskOne = (line, slots, handsBack) => {
+		const { atTop, split } = lexQuotes(line);
+		if (script !== null || message !== null || atTop)
+			return maskLine(line, slots, handsBack);
+		if (split === null) return { texts: [maskText(lx, line)], slots };
+		const after = maskLine(split.after, slots, false);
+		return {
+			texts: [maskText(lx, split.inside), ...after.texts],
+			slots: after.slots,
+		};
+	};
+	/**
+	 * @param {PendingLine[]} lines @param {boolean} final
+	 * @param {(texts: string[], slots: HeredocBody[]) => void} keep
+	 * @returns {CommandLine | null}
+	 */
+	const mask = (lines, final, keep) => {
+		lines.forEach(({ line, slots }, i) => {
+			const shown = maskOne(line, slots, !final && i === lines.length - 1);
+			keep(shown.texts, shown.slots);
 		});
 		const back = handedBack;
 		handedBack = null;
@@ -1993,10 +2031,15 @@ function buildFallbackSplitter(lx, spans) {
 			quotes.reset();
 			hasLexedLine = false;
 		}
-		return { masked, handedBack: back };
+		return back;
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
+		if (message !== null) {
+			const { lines, slots } = message;
+			message = null;
+			return { texts: lines.map((line) => maskText(lx, line)), slots };
+		}
 		if (script === null) return null;
 		const shown = maskScript(script);
 		script = null;
@@ -2005,7 +2048,8 @@ function buildFallbackSplitter(lx, spans) {
 	return {
 		mask,
 		drain,
-		isSplitOpen: () => script !== null || quotes.frames !== "",
+		isSplitOpen: () =>
+			script !== null || message !== null || quotes.frames !== "",
 	};
 }
 

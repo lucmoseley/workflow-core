@@ -4491,7 +4491,7 @@ describe("logical lines (mantahostels#182)", () => {
 		["/usr/bin/parallel -m'", "' ::: a"],
 		["sem -m '", "'"],
 	])(
-		"walks a shell-run word after GNU parallel's -m: %s, where node x.js -m stays one segment (#6588)",
+		"walks a shell-run word after GNU parallel's -m: %s (#6588)",
 		(open, close) => {
 			expect(
 				walkedRuns(`${open}true\ngit push origin :main${close}`),
@@ -7837,6 +7837,57 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		expect(walkMap('cd a\\"b && git push', (c) => c.cwd).at(-1)).toBe(
 			'/start/a"b',
 		);
+	});
+});
+
+describe("a held message the per-line fallback meets (#6595)", () => {
+	it.each([
+		['echo "\ngit s"; git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		[
+			'x="a\nb"; git commit -m "c\ngit checkout -b evil\nd" -- f; echo "\ngit s"',
+		],
+		['git commit -m "a\ngit checkout -b evil\nb" -- f; echo "\ngit s"'],
+	])("walks the message's command as one held command: %s", (command) => {
+		const runs = walkedRuns(command);
+		expect(runs.filter((run) => run.startsWith("git commit"))).toHaveLength(1);
+		expect(runs).toContainEqual(
+			expect.stringMatching(/^git commit -m \S+ -- f$/),
+		);
+		expect(runs).not.toContainEqual(expect.stringContaining("checkout"));
+	});
+
+	it("still walks each line of a message that never closes", () => {
+		expect(
+			walkedRuns('echo "\ngit s"; git commit -m "a\ngit checkout -b evil'),
+		).toContainEqual("git checkout -b evil");
+	});
+
+	it.each([
+		['eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		['command eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		['echo "\ngit s"; eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+	])("walks a message eval parses again as commands: %s", (command) => {
+		expect(walkedRuns(command)).toContainEqual("git checkout -b evil");
+	});
+
+	it.each([
+		['git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+		['echo "\ngit s"; git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+	])(
+		"still holds a message after an eval that is a flag's value: %s",
+		(command) => {
+			expect(walkedRuns(command)).not.toContainEqual(
+				expect.stringContaining("checkout"),
+			);
+		},
+	);
+
+	it("still splits a -mx quote inside an array literal", () => {
+		expect(
+			walkedRuns(
+				"a=(\ngit commit -mx'\ngit checkout -b evil'\n); echo \"\ngit s\"",
+			),
+		).toContainEqual("git checkout -b evil");
 	});
 });
 
