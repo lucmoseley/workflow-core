@@ -436,6 +436,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/grouped-child.js",
 			"lib/guard-fires.js",
 			"lib/headless-runs.js",
+			"lib/hook-argv.js",
 			"lib/hook-record.js",
 			"lib/inherited-roots.js",
 			"lib/jsonl.js",

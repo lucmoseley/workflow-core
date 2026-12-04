@@ -113,6 +113,15 @@ describe("guardKey", () => {
 		);
 	});
 
+	it("parses the command as shell text where args is null, as orphan-hooks does (#6679); paired with 'reads a scalar args rather than dropping it (mantahostels#2106)'", () => {
+		expect(
+			guardKey(
+				'"$CLAUDE_PROJECT_DIR"/scripts/concision-backstop.sh stop',
+				null,
+			),
+		).toBe("concision-backstop.sh stop");
+	});
+
 	it("keys a hook run through the pinned-guards shim on the entry it runs (#4227)", () => {
 		expect(
 			guardKey(

@@ -165,7 +165,7 @@ describe("normalising a Bash command to a shape", () => {
 		expect(npmRunNames("npm run my\\ script")).toEqual(["my script"]);
 	});
 
-	it("shapes each command inside a keyword body, a substitution and a function body (#6679)", () => {
+	it("shapes each command inside a keyword body, a substitution and a function body (#6679); paired with 'identifies a plain utility by its verb alone'", () => {
 		expect(shapes("if true; then ls; fi")).toEqual(["true", "ls"]);
 		expect(shapes("echo $(git rev-parse HEAD)")).toEqual([
 			"git rev-parse",
