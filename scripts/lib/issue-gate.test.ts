@@ -956,14 +956,33 @@ describe("basisFaults — a date gate that lapses before its own moment (#6365)"
 	});
 
 	it("reads no window into a moment that ends it or sits in another clause (#6446)", () => {
-		const ends = (words: string) => gate("2026-12-03", words);
-		expect(ends("24h after the record, ending 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h after the record ends by 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h after the deploy, until 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h after the record ends at 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h after the record; seen 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h before 2026-12-02T10:00Z")).toEqual([]);
-		expect(ends("24h from `2026-12-02T10:00Z`")).toEqual([]);
+		expect(
+			gate("2026-12-03", "24h after the record, ending 2026-12-02T10:00Z"),
+		).toEqual([]);
+		expect(
+			gate("2026-12-03", "24h after the record ends by 2026-12-02T10:00Z"),
+		).toEqual([]);
+		expect(
+			gate("2026-12-03", "24h after the deploy, until 2026-12-02T10:00Z"),
+		).toEqual([]);
+		expect(
+			gate("2026-12-03", "24h after the record ends at 2026-12-02T10:00Z"),
+		).toEqual([]);
+		expect(
+			gate("2026-12-03", "24h after the record; seen 2026-12-02T10:00Z"),
+		).toEqual([]);
+		for (const words of [
+			"24h after the deploy ending around 2026-12-02T10:00Z",
+			"24h after the deploy until about 2026-12-02T10:00Z",
+			"24h after the record ends at or after 2026-12-02T10:00Z",
+			"24h from the record ending in 2026-12-02T10:00Z",
+			"24h after the record lapses at 2026-12-02T10:00Z",
+			"24h after the record expires 2026-12-02T10:00Z",
+			"24h after the record runs out at 2026-12-02T10:00Z",
+		])
+			expect(gate("2026-12-03", words)).toEqual([]);
+		expect(gate("2026-12-03", "24h before 2026-12-02T10:00Z")).toEqual([]);
+		expect(gate("2026-12-03", "24h from `2026-12-02T10:00Z`")).toEqual([]);
 	});
 
 	it("holds one an edit leaves untouched", () => {
