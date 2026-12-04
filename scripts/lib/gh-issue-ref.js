@@ -1,4 +1,4 @@
-const { isGhCommand, literal } = require("./shell-words.js");
+const { literal } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
 
 // Each `gh issue` subcommand's value-taking flags, as gh 2.95.0 lists them: https://cli.github.com/manual/gh_issue
@@ -46,7 +46,4 @@ function sessionOf(ctx) {
 	return typeof own === "string" && own ? own : ctx.envSession;
 }
 
-/** @param {string[]} words */
-const isGh = (words) => isGhCommand(words[0] ?? "");
-
-module.exports = { ISSUE_VALUE_FLAGS, issueWord, isGh, repoOf, sessionOf };
+module.exports = { ISSUE_VALUE_FLAGS, issueWord, repoOf, sessionOf };

@@ -1,9 +1,8 @@
 const { isBackgroundJob } = require("./job-paths.js");
-const { COMMENT_SPELLING, readIssueCall } = require("./gh-call-acts.js");
-const { isGh } = require("./gh-issue-ref.js");
+const { readComment } = require("./gh-call-acts.js");
 const { refuseOnce } = require("./refuse-once.js");
 const { hasRoundMarker } = require("./round-marker.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /**
  * @typedef {object} RoundHoldPorts
@@ -46,28 +45,28 @@ function readRounds(subject, ctx) {
 	const rounds = [];
 	walkCommands(
 		parsed,
-		({ words, cwd }) => {
-			if (!isGh(words) || words[1] !== "issue" || words[2] !== "comment")
-				return;
-			const call = readIssueCall("comment", words.slice(3), {
-				spans: parsed.spans,
-				subject,
-				...COMMENT_SPELLING,
-				cwd,
-				home: ctx.home,
-				readFile: ctx.readFile,
-			});
-			if (call.body.fault || call.body.hidden)
-				ctx.log(`${call.body.fault || "body hidden"} — round unseen`);
-			const [issue] = call.issues;
-			if (
-				issue !== undefined &&
-				!call.noPost &&
-				!call.body.hidden &&
-				call.body.given &&
-				hasRoundMarker(call.body.text)
-			)
-				rounds.push({ issue, body: call.body.text });
+		(cmd) => {
+			for (const { gh, cwd } of ghRuns(cmd)) {
+				const call = readComment(gh, {
+					spans: parsed.spans,
+					subject,
+					cwd,
+					home: ctx.home,
+					readFile: ctx.readFile,
+				});
+				if (!call) continue;
+				if (call.body.fault || call.body.hidden)
+					ctx.log(`${call.body.fault || "body hidden"} — round unseen`);
+				const [issue] = call.issues;
+				if (
+					issue !== undefined &&
+					!call.noPost &&
+					!call.body.hidden &&
+					call.body.given &&
+					hasRoundMarker(call.body.text)
+				)
+					rounds.push({ issue, body: call.body.text });
+			}
 		},
 		ctx,
 	);

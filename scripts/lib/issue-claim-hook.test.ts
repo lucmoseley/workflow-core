@@ -134,6 +134,10 @@ describe("the edits it leaves alone", () => {
 			"a trailing --repo with no value",
 			"gh issue edit 646 --add-assignee @me --repo",
 		],
+		[
+			"gh's own -R, before the subcommand (#6663)",
+			"gh -R someone/elsewhere issue edit 646 --add-assignee @me",
+		],
 		["an unexpanded variable", "gh issue edit $N --add-assignee @me"],
 		["another gh subcommand", "gh issue view 646 --json assignees"],
 		["a pull request", "gh pr edit 646 --add-assignee @me"],
@@ -177,6 +181,10 @@ describe("the closes it releases on", () => {
 		[
 			"the closing command of several",
 			"gh issue view 12 && gh issue close 706",
+		],
+		[
+			"a close inside a one-line script (#6663)",
+			"bash -c 'gh issue close 706'",
 		],
 		[
 			"the issue, not another flag's number",

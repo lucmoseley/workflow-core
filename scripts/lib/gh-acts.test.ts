@@ -82,6 +82,34 @@ describe("close", () => {
 		expect(readActs()).toEqual(["close other/thing#3", "close far/away#9"]);
 	});
 
+	it("names gh's own -R or --repo, before the subcommand, as the close's repo (#6663)", () => {
+		run("gh -R o/r issue close 4");
+		run("gh --repo=far/away issue close 5");
+		run("bash -c 'gh -R o/r issue close 6'");
+		expect(readActs()).toEqual([
+			"close o/r#4",
+			"close far/away#5",
+			"close o/r#6",
+		]);
+	});
+
+	it("lets the subcommand's later -R name the repo over gh's own (#6663)", () => {
+		run("gh -R o/r issue close 4 -R far/away");
+		expect(readActs()).toEqual(["close far/away#4"]);
+	});
+
+	it("records nothing where either -R cannot be read, never the cwd's repo (#6663)", () => {
+		run('gh -R "$R" issue close 4');
+		run('gh issue close 5 -R "$R"');
+		expect(readActs()).toEqual([]);
+	});
+
+	it("takes an issue URL's own repo over any -R, as gh does (#6663)", () => {
+		run("gh -R a/b issue close https://github.com/o/r/issues/4");
+		run('gh issue close https://github.com/o/r/issues/5 -R "$R"');
+		expect(readActs()).toEqual(["close o/r#4", "close o/r#5"]);
+	});
+
 	it("takes no repo from a URL whose number is no issue number (#2367)", () => {
 		run("gh issue close 5 https://github.com/far/away/issues/1234567890");
 		expect(readActs()).toEqual(["close owner/repo#5"]);

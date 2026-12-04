@@ -5,8 +5,8 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
-const { parseCommand } = require("./shell-parse.js");
-const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
+const { ghRuns, parseCommand } = require("./shell-parse.js");
+const { literal, scanFlags } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
@@ -106,16 +106,14 @@ const callBudget = (run, cap = CALL_MS) =>
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	for (const unwrapped of cmd.runs()) {
-		const gh = ghCall(unwrapped.words, run.parsed.spans);
-		if (!gh) continue;
+	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
 		if (sub === "issue" && verb === "close")
 			judgeClose(
 				run,
 				scanClose(
 					run,
-					{ segment: runText(unwrapped, cmd.segment), spans: cmd.spans },
+					{ segment, spans: cmd.spans },
 					gh.args.slice(2),
 					gh.repo,
 				),
