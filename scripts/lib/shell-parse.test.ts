@@ -4706,6 +4706,41 @@ describe("logical lines (mantahostels#182)", () => {
 		]);
 	});
 
+	it.each([
+		"gh codespace ssh $d -t x'",
+		'gh codespace ssh "$d" -t x\'',
+		`gh codespace ssh \${d:---} -t x'`,
+		"gh $sub -t x'",
+		"gh codespace ssh -c $cs -d $d -t x'",
+	])(
+		"splits an open quote after a word that may expand to --, where gh can hand words on: %s (#6613)",
+		(opener) => {
+			expect(
+				runsOf(`d=--; ${opener}\ngit checkout -b evil' -- f`),
+			).toContainEqual(expect.arrayContaining(["checkout", "-b", "evil"]));
+		},
+	);
+
+	it("splits the ticket's own line, where $d expands to -- (#6613)", () => {
+		expect(
+			runsOf("d=--; gh codespace ssh $d -t x'\ngit checkout -b evil'"),
+		).toContainEqual(expect.arrayContaining(["checkout", "-b", "evil"]));
+	});
+
+	it.each([
+		'gh pr create --title "$T" -bx\'',
+		'gh issue comment "$n" -b\'',
+		"gh release create $tag -t'",
+		"gh project item-create $p --title x --body '",
+		'gh secret set "$N" -b x\'',
+		"gh variable set $N --body x'",
+	])(
+		"holds a message past an expansion under a gh command that hands no word on: %s (#6613)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+		},
+	);
+
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
 		(head) => {
