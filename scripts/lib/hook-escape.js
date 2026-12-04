@@ -6,7 +6,7 @@ const {
 	settledWordText,
 	walkCommands,
 } = require("./shell-parse.js");
-const { isAssignment } = require("./shell-words.js");
+const { isAssignment, SHELLS } = require("./shell-words.js");
 
 const ESCAPE_NAMES = "WFC_ALLOW_BRANCH|WFC_ALLOW_GATE_INPUT_DELETE";
 
@@ -14,8 +14,9 @@ const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
 const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
-const SHELL_SCRIPT_RE =
-	/(^|[^A-Za-z0-9_])(ba|da|k|z)?sh(\s+-[A-Za-z]+)*\s+-[A-Za-z]*c/;
+const SCRIPT_RUNNER_RE = new RegExp(
+	`(^|[^A-Za-z0-9_.-])(${[...SHELLS, "flock", "watch"].join("|")})(\\s|$)`,
+);
 const QUOTE_MARKS_RE = /\\\n|\$(?=['"])|['"\\]/g;
 const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
 const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
@@ -42,7 +43,7 @@ function decide(command, ctx) {
 		!MENTION_RE.test(command) &&
 		!MENTION_RE.test(unmarked) &&
 		!EVAL_RE.test(unmarked) &&
-		!SHELL_SCRIPT_RE.test(unmarked)
+		!SCRIPT_RUNNER_RE.test(unmarked)
 	)
 		return null;
 	const refused = escapeSetter(command, [], ctx);
