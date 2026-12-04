@@ -171,7 +171,7 @@ const NAMED_IMPORT =
 	/^[ \t]*import\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](\.\.?\/[^"']+)["']/gm;
 
 const NAMED_REQUIRE =
-	/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
+	/\bconst\s*\{([^}]*)\}\s*=\s*require\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
 
 const BINDING = /^(?:type\s+)?([\w$]+)(?:\s*(?:\bas\b|:)\s*([\w$]+))?$/;
 
@@ -221,57 +221,117 @@ function exportedLiteral(text, name) {
 	return m && hasOwnExport(text, name) ? requiredGroup(m, 2, decl) : null;
 }
 
-/** @param {string} code @param {number} at @returns {string} */
+/** @param {string} code @param {number} at @returns {{ word: string, start: number }} */
 function wordBefore(code, at) {
 	let end = at;
 	while (end > 0 && /\s/.test(code.charAt(end - 1))) end--;
 	let start = end;
 	while (start > 0 && /[\w$]/.test(code.charAt(start - 1))) start--;
-	return code.slice(start, end);
+	return { word: code.slice(start, end), start };
 }
 
-/** @param {string} code @param {number} at @returns {boolean} */
-function opensBody(code, at) {
+/**
+ * @param {string} code
+ * @param {number} at
+ * @returns {"plain" | "typed" | null}
+ */
+function bodyAfter(code, at) {
 	let i = at;
 	while (/\s/.test(code.charAt(i))) i++;
-	if (code.charAt(i) === ":") {
+	const typed = code.charAt(i) === ":";
+	if (typed) {
 		const stop = code.slice(i).search(BODY_AFTER_TYPE);
-		if (stop === -1) return false;
+		if (stop === -1) return null;
 		i += stop;
 	}
-	return code.startsWith("=>", i) || code.charAt(i) === "{";
+	if (!code.startsWith("=>", i) && code.charAt(i) !== "{") return null;
+	return typed ? "typed" : "plain";
 }
 
-/** @param {string} code @param {RegExp} own @returns {boolean} */
-function bindsInParams(code, own) {
+/** @param {string} el @returns {string} */
+function beforeDefault(el) {
+	for (let i = 0; i < el.length; i++) {
+		const c = el.charAt(i);
+		if ("([{".includes(c)) {
+			const end = closeOf(el, i);
+			if (end === -1) return el;
+			i = end - 1;
+		} else if (c === "=" && !"=>".includes(el.charAt(i + 1))) {
+			return el.slice(0, i);
+		}
+	}
+	return el;
+}
+
+/** @param {string} pattern @param {string} name @returns {boolean} */
+function hasPatternBinding(pattern, name) {
+	const p = pattern.trim();
+	if (!p.startsWith("{") && !p.startsWith("[")) return p === name;
+	const close = closeOf(p, 0);
+	if (close === -1) return false;
+	return topLevelArgs(p.slice(1, close - 1)).some((el) => {
+		const b = beforeDefault(el)
+			.replace(/^\.\.\./, "")
+			.trim();
+		const colon = p.startsWith("{") ? b.indexOf(":") : -1;
+		return hasPatternBinding(colon === -1 ? b : b.slice(colon + 1), name);
+	});
+}
+
+/**
+ * @param {string} group
+ * @param {string} name
+ * @param {boolean} typedOnly
+ * @returns {boolean}
+ */
+const hasParamNamed = (group, name, typedOnly) =>
+	topLevelArgs(group).some((el) => {
+		const b = beforeDefault(el)
+			.replace(/^\.\.\./, "")
+			.trim();
+		if (b.startsWith("{") || b.startsWith("["))
+			return !typedOnly && hasPatternBinding(b, name);
+		const head = /^([\w$]+)\s*\??\s*(:?)/.exec(b);
+		return head?.[1] === name && (!typedOnly || head[2] === ":");
+	});
+
+/** @param {string} code @param {string} name @returns {boolean} */
+function hasParamBinding(code, name) {
 	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
-		if (NOT_PARAMS.has(wordBefore(code, i))) continue;
+		const { word, start } = wordBefore(code, i);
+		if (NOT_PARAMS.has(word)) continue;
 		const close = closeOf(code, i);
-		if (close === -1 || !opensBody(code, close)) continue;
-		if (own.test(code.slice(i + 1, close - 1))) return true;
+		const kind = close === -1 ? null : bodyAfter(code, close);
+		if (!kind) continue;
+		const callLike =
+			kind === "typed" &&
+			word !== "" &&
+			word !== "async" &&
+			wordBefore(code, start).word !== "function";
+		if (hasParamNamed(code.slice(i + 1, close - 1), name, callLike))
+			return true;
 	}
 	return false;
 }
 
-/** @param {string} code @param {RegExp} own @returns {boolean} */
-const bindsInDestructure = (code, own) =>
+/** @param {string} code @param {string} name @returns {boolean} */
+const hasDestructureBinding = (code, name) =>
 	[...code.matchAll(DESTRUCTURE)].some((m) => {
 		const open = (m.index ?? 0) + m[0].length - 1;
 		const close = closeOf(code, open);
-		return close !== -1 && own.test(code.slice(open + 1, close - 1));
+		return close !== -1 && hasPatternBinding(code.slice(open, close), name);
 	});
 
 /** @param {string} code @param {string} name @returns {boolean} */
 function isRebound(code, name) {
 	const n = escapeRe(name);
-	const own = new RegExp(`(?:^|[^\\w$.])${n}(?![\\w$])`);
 	const bound = new RegExp(
-		`\\b(?:const|let|var)\\s+${n}(?![\\w$])|(?:^|[^\\w$.])${n}\\s*(?:=>|:|=(?![=>]))`,
+		`\\b(?:const|let|var)\\s+(?:[\\w$]+\\s*,\\s*)*${n}(?![\\w$])|(?:^|[^\\w$.])${n}\\s*(?:=>|=(?![=>]))`,
 	);
 	return (
 		bound.test(code) ||
-		bindsInDestructure(code, own) ||
-		bindsInParams(code, own)
+		hasDestructureBinding(code, name) ||
+		hasParamBinding(code, name)
 	);
 }
 
