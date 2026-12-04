@@ -7870,6 +7870,18 @@ describe("a held message the per-line fallback meets (#6595)", () => {
 		expect(walkedRuns(command)).toContainEqual("git checkout -b evil");
 	});
 
+	it.each([
+		['git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+		['echo "\ngit s"; git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+	])(
+		"still holds a message after an eval that is a flag's value: %s",
+		(command) => {
+			expect(walkedRuns(command)).not.toContainEqual(
+				expect.stringContaining("checkout"),
+			);
+		},
+	);
+
 	it("still splits a -mx quote inside an array literal", () => {
 		expect(
 			walkedRuns(

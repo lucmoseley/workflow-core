@@ -1832,16 +1832,22 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 /** #6588 */
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
+/** #6595 */
+const MESSAGE_COMMANDS = new Set(["git", "gh"]);
+
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
-	const [first] = ws;
+	const texts = ws.map((w) => literal(w, spans).text);
+	const [first] = texts;
 	if (first === undefined) return [ANY_PROSE_FLAGS];
-	const head = afterSlash(literal(first, spans).text);
+	const head = afterSlash(first);
 	if (PARALLEL_NAMES.has(head)) return [];
-	if (ws.some((w) => literal(w, spans).text === "eval")) return [];
+	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
+	const wrappers = named < 0 ? texts : texts.slice(0, named);
+	if (wrappers.includes("eval")) return [];
 	if (head === "gh")
-		return ws.some((w) => literal(w, spans).text === "--")
+		return texts.includes("--")
 			? [ANY_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
 	const git = gitRunWords(ws, spans);
