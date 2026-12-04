@@ -167,13 +167,13 @@ function testOperators(text) {
  * @typedef {object} TestScan
  * @property {number[]} held
  * @property {("sub" | "group")[]} stack
- * @property {boolean} inBackticks
+ * @property {number | null} backtickAt
  */
 
 /** @param {string} text @param {number} from @returns {number[]} */
 function testBodyOperators(text, from) {
 	/** @type {TestScan} */
-	const scan = { held: [], stack: [], inBackticks: false };
+	const scan = { held: [], stack: [], backtickAt: null };
 	for (let i = from; i < text.length; i++) {
 		if (text.charAt(i) === "\\") i++;
 		else if (isTestClose(text, i, scan)) return scan.held;
@@ -183,19 +183,28 @@ function testBodyOperators(text, from) {
 }
 
 /** @param {string} text @param {number} i @param {TestScan} scan */
-const isTestClose = (text, i, { stack, inBackticks }) =>
-	!inBackticks &&
+const isTestClose = (text, i, { stack, backtickAt }) =>
+	backtickAt === null &&
 	stack.length === 0 &&
 	text.startsWith("]]", i) &&
 	/[ \t\n]/.test(text.charAt(i - 1)) &&
 	TEST_CLOSE_END.test(text.slice(i + 2, i + 3));
 
+/** @param {TestScan} scan */
+function passTestBacktick(scan) {
+	if (scan.backtickAt === null) scan.backtickAt = scan.stack.length;
+	else {
+		scan.stack.length = Math.min(scan.stack.length, scan.backtickAt);
+		scan.backtickAt = null;
+	}
+}
+
 /** @param {string} text @param {number} i @param {TestScan} scan */
 function stepTest(text, i, scan) {
 	const { held, stack } = scan;
 	const c = text.charAt(i);
-	const atTest = !scan.inBackticks && !stack.includes("sub");
-	if (c === "`") scan.inBackticks = !scan.inBackticks;
+	const atTest = scan.backtickAt === null && !stack.includes("sub");
+	if (c === "`") passTestBacktick(scan);
 	else if (c === "(" && SUBSTITUTION_SIGIL.test(text.charAt(i - 1))) {
 		if (held.at(-1) === i - 1) held.pop();
 		stack.push("sub");
@@ -232,16 +241,26 @@ function maskText(lx, text) {
 
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
 function flatten(text, mark = false, ops = false) {
-	let inBackticks = false;
+	/** @type {number | null} */
+	let openInBackticks = null;
 	/** @param {Join} code */
 	const join = (code) => (ops ? `\n${OP_MARK}${code}` : "\n");
 	const shield = FLATTEN_SHIELD(text);
 	const joined = shield
 		.hold(shield.text, testOperators(shield.text))
-		.replace(/\\[\s\S]|`/g, (m) => {
-			if (m !== "`") return m;
-			inBackticks = !inBackticks;
-			return inBackticks ? "$(" : ")";
+		.replace(/\\[\s\S]|[`()]/g, (m) => {
+			if (m !== "`") {
+				if (openInBackticks !== null && m === "(") openInBackticks++;
+				if (openInBackticks && m === ")") openInBackticks--;
+				return m;
+			}
+			if (openInBackticks === null) {
+				openInBackticks = 0;
+				return "$(";
+			}
+			const unclosed = openInBackticks;
+			openInBackticks = null;
+			return ")".repeat(unclosed + 1);
 		})
 		.replace(/&&/g, join(JOIN.AND))
 		.replace(/\|\|/g, join(JOIN.OR))
