@@ -104,6 +104,9 @@ describe("a pull request is denied", () => {
 		`a=(gh pr create); nohup "\${a[@]}"`,
 		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
 		'x="gh pr create"; command $x',
+		'x="1 gh pr create --fill"; env A=$x',
+		'x="1 gh pr create --fill"; sudo B=$x',
+		'x="gh pr create --fill"; xargs $x',
 	])(
 		"%s, a command held in an array or a variable (#6818, #6827)",
 		(command) => {
@@ -114,8 +117,9 @@ describe("a pull request is denied", () => {
 	it.each([
 		'command "$u" pr create --fill',
 		`nohup "\${u[@]}" pr create --fill`,
+		"x='gh pr create'; bash -c $x",
 	])(
-		"%s, an unknown head behind a wrapper, reads as typed (#6827)",
+		"%s runs no pull request, its head unknown or bash -c running a bare gh (#6827)",
 		(command) => {
 			expect(denial(command)).toBeNull();
 		},

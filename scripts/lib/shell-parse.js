@@ -3073,8 +3073,11 @@ function stepSegment(walk, typed, segIdx, fn) {
 function expandRunWords(cw, scope) {
 	if (!cw.ran) return cw;
 	let { words, starts } = cw;
+	const typed = words[cw.wi];
+	const head = typed === undefined ? null : knownText(typed, scope.spans);
+	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
 	for (let i = words.length - 1; i >= cw.wi; i--) {
-		const held = wordFields(entryAt(words, i, "word"), scope);
+		const held = wordFields(entryAt(words, i, "word"), scope, declares);
 		if (held === null) continue;
 		const at = entryAt(starts, i, "word start");
 		words = words.toSpliced(i, 1, ...held);
@@ -3083,9 +3086,15 @@ function expandRunWords(cw, scope) {
 	return { ...cw, words, starts };
 }
 
-/** @param {string} word @param {Scope} scope @returns {string[] | null} */
-function wordFields(word, scope) {
-	if (knownText(word, scope.spans) !== null || parseAssignment(word))
+/**
+ * @param {string} word @param {Scope} scope @param {boolean} declares
+ * @returns {string[] | null}
+ */
+function wordFields(word, scope, declares) {
+	if (
+		knownText(word, scope.spans) !== null ||
+		(declares && parseAssignment(word))
+	)
 		return null;
 	const settled = settleWord(word, scope);
 	if (settled === null || settled === word) return null;
