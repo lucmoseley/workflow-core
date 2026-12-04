@@ -296,7 +296,7 @@
 			"tools": "Bash",
 			"failure": "closed",
 			"tree": "host",
-			"if": ["Bash(gh *)"]
+			"if": ["Bash(*gh *)"]
 		},
 		{
 			"name": "guard-issue-link",
@@ -304,7 +304,7 @@
 			"tools": "Bash",
 			"failure": "closed",
 			"tree": "host",
-			"if": ["Bash(gh *)"]
+			"if": ["Bash(*gh *)"]
 		},
 		{
 			"name": "guard-issue-close",
