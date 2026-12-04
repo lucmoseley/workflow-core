@@ -53,9 +53,9 @@ function isOnlySnapshotLaunch(command, ctx) {
 function buildOverrunText(ctx) {
 	if (ctx.agent) return `Then ${SUBAGENT_WAIT}`;
 	const idle = isBackgroundJob(ctx.env)
-		? `hold the turn on ${MOVED_RUN_WAIT}`
+		? `hold the turn on ${MOVED_RUN_WAIT}, and only for a run whose verdict chooses your next edit`
 		: "end the turn with NO tool call";
-	return `Then keep working on independent work; with none left, ${idle}.`;
+	return `Then keep working on independent work, never polling; with none left, ${idle}. A run meant only to verify finished work is not run: push, and the lander's full run is the gate (\`rule:push-cadence\`).`;
 }
 
 /**
