@@ -242,7 +242,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				return true;
 			},
 			isAncestor: (sha, of) => sha === of || (o.onMain ?? []).includes(sha),
-			isTwinnedOn: (sha, of) => {
+			isLandedOn: (sha, of) => {
 				o.twinAsks?.push(`${sha}@${of}`);
 				return (o.twinned ?? []).includes(sha);
 			},

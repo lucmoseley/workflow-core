@@ -186,6 +186,37 @@ function isTwinnedOn(root, sha, of) {
 
 /**
  * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ * @param {ReadonlySet<string>} derived
+ */
+function isAbsorbedOn(root, sha, of, derived) {
+	let merged;
+	try {
+		merged = readGit(root, [
+			"merge-tree",
+			"--write-tree",
+			"--name-only",
+			of,
+			sha,
+		]);
+	} catch (err) {
+		const e = caught(err);
+		if (e.status !== 1) throw err;
+		merged = String(e.stdout);
+	}
+	const lines = merged.split("\n");
+	const [tree, ...conflicted] = lines.slice(0, lines.indexOf(""));
+	if (tree === undefined || !conflicted.every((file) => derived.has(file)))
+		return false;
+	return readGit(root, ["diff-tree", "-r", "--name-only", of, tree])
+		.split("\n")
+		.filter(Boolean)
+		.every((file) => derived.has(file));
+}
+
+/**
+ * @param {string} root
  * @param {string[]} patterns
  * @param {(heads: Map<string, string>) => string[]} fetch
  * @param {(shas: string[]) => boolean} [areLocal]
@@ -327,6 +358,7 @@ module.exports = {
 	deleteRemoteRef,
 	GATED_COMMIT_TIMEOUT_MS,
 	LANDER_GIT_TIMEOUT_MS,
+	isAbsorbedOn,
 	isAncestor,
 	isTwinnedOn,
 	parseRefusal,
