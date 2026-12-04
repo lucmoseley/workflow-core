@@ -176,6 +176,7 @@ describe("launch", () => {
 		expect(seen.env.WFC_NAME_PREFIX).toBe("Overflow · ");
 		expect(seen.env.WFC_NAME_PREFIX_SESSION).toBe(sessionId);
 		expect(seen.env.WFC_OVERFLOW_SESSION).toBe(sessionId);
+		expect(seen.env.WFC_OVERFLOW_KEY_VAR).toBe(KEY_VAR);
 		expect(seen.argv).not.toContain("--resume");
 	});
 
