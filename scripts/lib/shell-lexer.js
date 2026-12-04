@@ -62,6 +62,19 @@ const EXPANSIONS = {
 	B: { open: "$[", close: "]", nests: "[" },
 };
 
+const QUOTE_FRAMES = "SDE";
+
+/** @type {Record<string, string>} */
+const FRAME_CLOSERS = {
+	C: ")",
+	P: EXPANSIONS.P.close,
+	B: EXPANSIONS.B.close,
+	T: "`",
+	D: '"',
+	S: "'",
+	E: "'",
+};
+
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
@@ -186,6 +199,46 @@ function heredocEnd(line, { term, dash, inSubst }) {
  */
 
 const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
+
+/** @param {string} text @returns {string | null} */
+function closersAfter(text) {
+	const lx = new Lexer([]);
+	const bodyLexer = Lexer.buildSubst(false);
+	let heredocClosers = "";
+	for (const [i, line] of text.split("\n").entries()) {
+		if (i > 0) {
+			lx.lex("\n");
+			bodyLexer.lex("\n");
+		}
+		const inHeredoc = bodyLexer.frames.endsWith("H");
+		bodyLexer.lex(line);
+		lx.lex(line);
+		const unquoted = [...lx.frames]
+			.filter((frame) => !QUOTE_FRAMES.includes(frame))
+			.join("");
+		if (!inHeredoc || unquoted === lx.frames) continue;
+		const kept = closersOf(unquoted, []);
+		if (kept === null) return null;
+		heredocClosers = `${kept}${heredocClosers}`;
+		lx.reset(lx.inBackticks);
+	}
+	const closers = closersOf(lx.frames, []);
+	if (closers === null) return null;
+	return `${closers}${heredocClosers}${lx.inBackticks ? "`" : ""}`;
+}
+
+/** @param {string} frames @param {string[]} bodies @returns {string | null} */
+function closersOf(frames, bodies) {
+	let closers = "";
+	for (const [i, frame] of [...frames].entries()) {
+		const closer = FRAME_CLOSERS[frame];
+		const body = bodies[i];
+		const left = frame === "C" && body !== undefined ? closersAfter(body) : "";
+		if (closer === undefined || left === null) return null;
+		closers = `${left}${closer}${closers}`;
+	}
+	return closers;
+}
 
 class Lexer {
 	/** @param {string[]} spans */
@@ -780,24 +833,25 @@ class Lexer {
 		return Lexer.buildSubst(true).lexFrameEnd(text, from);
 	}
 
-	/** @param {string} text @param {number} from */
-	lexFrameEnd(text, from) {
+	/** @param {string} text @param {number} from @param {number} [depth] */
+	lexFrameEnd(text, from, depth = 0) {
 		let i = from;
-		while (this.frames && i >= 0 && i < text.length) i = this.lexStep(text, i);
-		return this.frames ? -1 : i;
+		while (this.frames.length > depth && i >= 0 && i < text.length)
+			i = this.lexStep(text, i);
+		return this.frames.length > depth ? -1 : i;
 	}
 
-	/** @param {string} text */
-	lexOpenAt(text) {
+	/** @param {string} text @param {number} depth */
+	lexOpenAt(text, depth) {
 		let opened = -1;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			const framesBefore = this.frames;
+			const before = this.frames.length;
 			const next = this.lexStep(text, i);
-			if (!framesBefore && this.frames) opened = next - 1;
+			if (before < depth && this.frames.length >= depth) opened = next - 1;
 			i = next;
 		}
-		return this.frames ? opened : -1;
+		return this.frames.length >= depth ? opened : -1;
 	}
 
 	/** @param {string} text */
@@ -874,6 +928,30 @@ class Lexer {
 		if (expands === undefined)
 			throw new Error("a heredoc frame with no expansion record");
 		return { expands };
+	}
+
+	isInNestedQuote() {
+		return (
+			this.frames.length > 1 &&
+			QUOTE_FRAMES.includes(this.frames.charAt(0)) &&
+			QUOTE_FRAMES.includes(this.frames.slice(-1))
+		);
+	}
+
+	/** @param {string} opener @returns {{ replay: string, closers: string } | null} */
+	nestedQuoteReopening(opener) {
+		const written = `${opener}${this.quote}${this.span}`;
+		const depth = this.frames.length;
+		const opens = Array.from({ length: depth }, (_, i) =>
+			new Lexer([]).lexOpenAt(written, i + 1),
+		);
+		if (opens.includes(-1)) return null;
+		const bodies = opens
+			.slice(0, -1)
+			.map((at, i) => written.slice(at + 1, opens[i + 1]));
+		const closers = closersOf(this.frames.slice(1, -1), bodies.slice(1));
+		if (closers === null) return null;
+		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
 	open() {
