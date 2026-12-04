@@ -3324,17 +3324,17 @@ const inheritedVars = (caller) => ({
  * @returns {ScopeVars}
  */
 function evalScopeAt(walk, leading, segIdx) {
-	const scope = scratchScope(walk, inheritedVars(walk.scope));
+	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
 	harvest(scope, walk.parsed, leading, segIdx);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
 }
 
-/** @param {Walk} walk @param {ScopeVars} vars @returns {Scope} */
-const scratchScope = (walk, vars) => ({
-	...walk.scope,
+/** @param {Scope} scope @param {ScopeVars} vars @returns {Scope} */
+const buildScratchScope = (scope, vars) => ({
+	...scope,
 	...vars,
-	harvested: new Map(walk.scope.harvested),
+	harvested: new Map(scope.harvested),
 });
 
 /** @param {Walk} walk */
@@ -3522,7 +3522,7 @@ function leadingScopes(walk, leading, segIdx) {
 		const m = ASSIGNMENT.exec(w);
 		if (m === null) return;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
-		const scope = scratchScope(walk, copyVars(walk.scope));
+		const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
 		harvest(scope, walk.parsed, leading.slice(0, i), segIdx);
 		out.set(name, scope);
 	});
