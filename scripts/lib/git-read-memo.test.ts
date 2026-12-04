@@ -14,7 +14,7 @@ import {
 	spawnGitSync,
 } from "./git.js";
 import { resolveRealGit, writeFaultyGit } from "./git-fault-fake.ts";
-import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const {
@@ -28,6 +28,8 @@ const SHORT_WAIT_MS = 50;
 const LONGER_WAIT_MS = 100;
 const HANG_S = 30;
 const LOADED_CASE_MS = 10_000;
+
+const repoTemplate = defineTemplate((at) => initGitRepo(at, ".no-hooks"));
 
 let dir: string;
 let repo: string;
@@ -51,8 +53,7 @@ beforeEach(() => {
 	dir = mkScratchDir("git-read-memo-");
 	repo = path.join(dir, "repo");
 	calls = path.join(dir, "calls");
-	fs.mkdirSync(path.join(dir, "no-hooks"));
-	initGitRepo(repo, path.join(dir, "no-hooks"));
+	repoTemplate.instantiate(repo);
 });
 
 afterEach(() => {
@@ -115,8 +116,7 @@ describe("one memo's reads", () => {
 
 	it("runs a read again in another directory, under another env and after the memo ends", () => {
 		loggingGit();
-		const other = path.join(dir, "other");
-		initGitRepo(other, path.join(dir, "no-hooks"));
+		const other = repoTemplate.instantiate(path.join(dir, "other"));
 		withGitReadMemo(() => {
 			gitOrNull(["rev-parse", "HEAD"], { cwd: repo });
 			gitOrNull(["rev-parse", "HEAD"], { cwd: other });
