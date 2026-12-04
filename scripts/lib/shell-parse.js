@@ -42,8 +42,10 @@ const {
 	beforeFirst,
 	PARALLEL_NAMES,
 	REDIRECT_OPS,
+	REDIRECT_FD,
+	redirectOperatorAt,
 } = require("./shell-words.js");
-const { NAME } = require("./assignment-word.js");
+const { NAME, isName } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const {
@@ -484,6 +486,8 @@ function cutRedirects(word, words, start, { out, redirs }) {
 	return i;
 }
 
+const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
+
 /** @param {string} before @param {string} from @param {string[]} out */
 function parseOperator(before, from, out) {
 	let pre = before;
@@ -494,9 +498,9 @@ function parseOperator(before, from, out) {
 		rest = `&${rest}`;
 		fd = "&";
 	}
-	if (!fd && /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/.test(pre)) fd = pre;
+	if (!fd && WHOLE_REDIRECT_FD.test(pre)) fd = pre;
 	else if (pre) out.push(pre);
-	const op = operatorAt(REDIRECT_OPS, rest, 0) ?? rest.charAt(0);
+	const op = redirectOperatorAt(rest);
 	return { fd, op, rest: rest.slice(op.length) };
 }
 
@@ -1308,13 +1312,14 @@ function parseCommandLines(subject, lx) {
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
+		const inWord = lx.subscripts.length > 0;
 		const isDue = (/** @type {Waiting} */ { depth }) =>
-			depth >= nests.length && lx.frames === "";
+			depth >= nests.length && lx.frames === "" && !inWord;
 		const due = waiting.filter(isDue);
 		waiting = [
 			...waiting.filter((d) => !isDue(d)),
 			...opened.heredocsRead
-				.filter(({ deferred }) => deferred)
+				.filter(({ deferred }) => deferred || inWord)
 				.map(({ heredoc, holding }) => ({
 					heredoc,
 					depth: nests.length - holding,
@@ -1323,7 +1328,7 @@ function parseCommandLines(subject, lx) {
 		open = [
 			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
 			...opened.heredocsRead
-				.filter(({ deferred }) => !deferred)
+				.filter(({ deferred }) => !deferred && !inWord)
 				.map(({ heredoc }) => heredoc),
 		];
 	});
@@ -2502,7 +2507,6 @@ function parseVarRef(s) {
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
 
-const NAME_RE = new RegExp(`^${NAME}$`);
 const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
 /**
@@ -2519,7 +2523,7 @@ const IFS_RUN_RE = /[ \t\n]+/g;
  * @param {ExpandMode} [mode]
  */
 function lookupVar(name, scope, mode = "strict") {
-	if (!NAME_RE.test(name) || name === "_" || scope.dead.has(name)) return null;
+	if (!isName(name) || name === "_" || scope.dead.has(name)) return null;
 	let val = scope.locals.get(name);
 	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
 	if (!scope.locals.has(name)) {
@@ -3077,7 +3081,7 @@ function harvestExport(scope, parsed, own, segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return;
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
-		if (!NAME_RE.test(name)) continue;
+		if (!isName(name)) continue;
 		const m = ASSIGNMENT.exec(w);
 		if (
 			m !== null &&
@@ -4504,7 +4508,7 @@ function isBareCoproc(parsed, segIdx) {
 	const named =
 		subshellNext ||
 		reservedWidth(words, 0, buildSegmentPlace(parsed, segIdx)) === 2;
-	return !named || NAME_RE.test(name);
+	return !named || isName(name);
 }
 
 /** @param {string[]} segments @param {number} segIdx */

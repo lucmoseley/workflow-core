@@ -3,7 +3,7 @@ const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { parseAssignment } = require("./assignment-word.js");
+const { parseAssignment, NAME } = require("./assignment-word.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -956,6 +956,12 @@ const REDIRECT_OPS = [
 	"<&",
 ];
 
+const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
+
+/** @param {string} text */
+const redirectOperatorAt = (text) =>
+	REDIRECT_OPS.find((op) => text.startsWith(op)) ?? text.charAt(0);
+
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 const GH_COMMANDS = new Set(
@@ -1448,6 +1454,8 @@ function gitValueFlags(sub) {
 
 module.exports = {
 	REDIRECT_OPS,
+	REDIRECT_FD,
+	redirectOperatorAt,
 	gitRunWords,
 	PARALLEL_NAMES,
 	WRAPPERS,

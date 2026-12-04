@@ -581,6 +581,8 @@ describe("walkCommands", () => {
 		["a[`git push` x]=1 rm y", ["git push", "rm y"]],
 		["X=$(echo a b) a[0 ]=1 rm y", ["echo a b", "rm y"]],
 		["X=1 >f a[0 ; git push ; ]", ["a[0", "git push", "]"]],
+		[":<<E; a[0\n]=1 git push\nE", [":", "git push"]],
+		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",

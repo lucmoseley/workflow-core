@@ -6,9 +6,10 @@ const {
 	EXTGLOB_SIGILS,
 	backtickEscapes,
 	isAssignment,
-	REDIRECT_OPS,
+	REDIRECT_FD,
+	redirectOperatorAt,
 } = require("./shell-words.js");
-const { NAME, isName } = require("./assignment-word.js");
+const { isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
@@ -47,7 +48,9 @@ const SUBSCRIPT_STOPS = `'"\\{[]\`${MARK_BYTES}${METACHARACTERS}`;
 
 const NAME_CHAR = /\w/;
 
-const FD_PREFIX = new RegExp(`^(?:[0-9]+|\\{${NAME}\\})?`);
+const FD_PREFIX = new RegExp(`^${REDIRECT_FD}`);
+
+const REDIRECT_START = /^(?:[<>]|&>)/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -248,10 +251,9 @@ function heredocEnd(line, { term, dash, inSubst }) {
 
 const WORD_END = new RegExp(`[${METACHARACTERS}]`);
 
-/**
- * @param {string} lexed
- * @returns {{ word: string, start: number } | null}
- */
+/** @typedef {{ word: string, start: number }} LexedWord */
+
+/** @param {string} lexed @returns {LexedWord | null} */
 function previousWord(lexed) {
 	const end = trimEndRun(lexed, " \t").length;
 	const start = wordStartBefore(lexed, end);
@@ -280,25 +282,23 @@ function wordStartBefore(lexed, end) {
 	return 0;
 }
 
-/** @param {string} word @returns {"operator" | "joined" | null} */
-function redirectWord(word) {
-	const rest = word.slice(FD_PREFIX.exec(word)?.[0].length ?? 0);
-	const op =
-		REDIRECT_OPS.find((o) => rest.startsWith(o)) ??
-		(/^[<>]/.test(rest) ? rest.charAt(0) : "");
-	if (!op) return null;
-	return rest.length === op.length ? "operator" : "joined";
+/** #6664 @param {string} word @returns {"operator" | "joined" | null} */
+function redirectKind(word) {
+	const rest = word.replace(FD_PREFIX, "");
+	if (!REDIRECT_START.test(rest)) return null;
+	const op = redirectOperatorAt(rest);
+	const after = rest.slice(op.length);
+	if (after.startsWith("(")) return null;
+	if (op.endsWith("&") && after.startsWith("-") && after.length > 1)
+		return null;
+	return after ? "joined" : "operator";
 }
 
-/**
- * @param {string} lexed
- * @param {{ word: string, start: number }} last
- * @returns {{ word: string, start: number } | null}
- */
+/** @param {string} lexed @param {LexedWord} last @returns {LexedWord | null} */
 function redirectEndingWith(lexed, last) {
 	const operator = previousWord(lexed.slice(0, last.start));
-	if (operator && redirectWord(operator.word) === "operator") return operator;
-	return redirectWord(last.word) === "joined" ? last : null;
+	if (operator && redirectKind(operator.word) === "operator") return operator;
+	return redirectKind(last.word) === "joined" ? last : null;
 }
 
 /** @param {string} lexed @param {number} k */
@@ -768,7 +768,7 @@ class Lexer {
 		let redirected = false;
 		while (!this.isAtCommandStart(before)) {
 			const prev = previousWord(before);
-			if (!prev || redirectWord(prev.word) === "operator") return false;
+			if (!prev || redirectKind(prev.word) === "operator") return false;
 			const redirect = redirectEndingWith(before, prev);
 			if (redirect) redirected = true;
 			else if (redirected || !isAssignment(prev.word)) return false;
