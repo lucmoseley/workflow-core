@@ -331,7 +331,7 @@
 		"JUSTIFIED": "convenience — the record is the session's own, into its own ledger, which only the refill loop's progress test reads; the act itself has already landed.",
 		"DEFEAT": "evadable by spelling — any `gh api` call but a blocked-by POST, a shell variable, an unread body or the web UI all miss the seam — but there is no switch.",
 		"TREE": "both — reads a `--body-file` and the origin from the command's own cwd, walked from host-root.js's sessionDir, and records into the host root's arbiter store",
-		"IF": ["Bash(gh *)"]
+		"IF": ["Bash(*gh *)"]
 	},
 	"scripts/record-divergence.js": {
 		"IMPLICIT": "appends one row per refused `git pull` and per rejected `git push` to a per-repo log under the Claude config directory. Records only; it reaches no verdict and refuses nothing.",
