@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isObject } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { worktreeRoot } = require("./lib/host-root.js");
@@ -50,8 +50,7 @@ function consumesShapeError(consumes) {
  * @returns {string | null}
  */
 function consumesElementError(el, where) {
-	if (typeof el !== "object" || el === null || Array.isArray(el))
-		return `${where} is not a { kind, ref, gloss? } object`;
+	if (!isObject(el)) return `${where} is not a { kind, ref, gloss? } object`;
 	const extra = Object.keys(el).filter(
 		(k) => !["kind", "ref", "gloss"].includes(k),
 	);

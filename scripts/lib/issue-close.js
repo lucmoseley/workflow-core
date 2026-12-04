@@ -11,6 +11,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -290,22 +291,13 @@ function fetchIssue(run, close) {
 	try {
 		/** @type {unknown} */
 		const parsed = JSON.parse(out);
-		data = parsed === null ? {} : record(parsed);
+		data = parsed === null ? {} : (asObject(parsed) ?? undefined);
 	} catch {
 		data = undefined;
 	}
 	run.issue = { data };
 	return run.issue;
 }
-
-/**
- * @param {unknown} v
- * @returns {Record<string, unknown> | undefined}
- */
-const record = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v)
-		? /** @type {Record<string, unknown>} */ (v)
-		: undefined;
 
 /** @param {unknown} v */
 const field = (v) =>
@@ -315,7 +307,7 @@ const field = (v) =>
 const newestComment = (data) =>
 	field(
 		Array.isArray(data.comments)
-			? record(data.comments.at(-1))?.body
+			? asObject(data.comments.at(-1))?.body
 			: undefined,
 	);
 
@@ -343,10 +335,10 @@ function cardFault(run, close) {
 			? `title "${[...title].slice(0, TITLE_EXCERPT_CHARS).join("")}" looks like a card id this guard will not parse, so it`
 			: "";
 	const id = requiredGroup(m, 1, CARD_TITLE_RE);
-	if (field(record(data.parent)?.number)) return "";
+	if (field(asObject(data.parent)?.number)) return "";
 	const labels = Array.isArray(data.labels)
 		? data.labels
-				.map((/** @type {unknown} */ l) => field(record(l)?.name))
+				.map((/** @type {unknown} */ l) => field(asObject(l)?.name))
 				.join(" ")
 		: "";
 	if (` ${labels} `.includes(" wayfinder:map ")) return "";
@@ -400,20 +392,20 @@ function judgeChildren(run, close, notPlanned) {
 			);
 		return;
 	}
-	const nodes = record(data.subIssues)?.nodes;
+	const nodes = asObject(data.subIssues)?.nodes;
 	if (!Array.isArray(nodes)) {
 		run.ctx.log(
 			`no subIssues in ${close.repo}#${close.issue}'s payload — open sub-issues unchecked`,
 		);
 		return;
 	}
-	if (!nodes.some((k) => field(record(k)?.state) === "OPEN")) return;
+	if (!nodes.some((k) => field(asObject(k)?.state) === "OPEN")) return;
 	const { openChildrenRefusal } = require("./open-children.js");
 	const refusal = openChildrenRefusal(
 		close.issue,
 		field(data.url).replace(/(?<![0-9])[0-9]+$/, ""),
 		nodes.map((/** @type {unknown} */ k) => {
-			const kid = record(k);
+			const kid = asObject(k);
 			return {
 				number: field(kid?.number),
 				title: field(kid?.title),

@@ -1,4 +1,5 @@
 const { basename } = require("node:path").posix;
+const { asObject } = require("./json-shape.mts");
 
 const REJECTED = "[rejected]";
 const FETCH_FIRST = "fetch first";
@@ -107,13 +108,10 @@ const flat = (s) => s.replace(/[\t\r\n]/g, " ");
  *   payload: Record<string, unknown> } | null}
  */
 function readRefusal(payload) {
-	if (!payload || typeof payload !== "object" || Array.isArray(payload))
-		return null;
-	const p = /** @type {Record<string, unknown>} */ (payload);
+	const p = asObject(payload);
+	if (!p) return null;
 	if (p.tool_name !== "Bash") return null;
-	const input = /** @type {Record<string, unknown> | null} */ (
-		p.tool_input && typeof p.tool_input === "object" ? p.tool_input : null
-	);
+	const input = asObject(p.tool_input);
 	const command = input?.command;
 	if (typeof command !== "string" || !command) return null;
 	const marker = markerIn(outputOf(p));

@@ -5,13 +5,13 @@ const { configDir } = require("./config-dir.js");
 const { gitAnswer } = require("./git.js");
 const regions = require("./doc-map-regions.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
-const { isRecordObject } = require("./arbiter-records.js");
 const { projectSlug, UNRESOLVED_ROOT_SLUG } = require("./project-slug.js");
 const { realKey } = require("./deref.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
+const { isObject } = require("./json-shape.mts");
 
 /** @typedef {import("./arbiter-records.js").LockRecord} LockRecord */
 /** @typedef {import("./arbiter-records.js").Identity} Identity */
@@ -671,7 +671,7 @@ function pushDirEntries(dir, names, out) {
 		} catch {
 			continue;
 		}
-		if (isRecordObject(entry)) out.push({ file: path.join(dir, file), entry });
+		if (isObject(entry)) out.push({ file: path.join(dir, file), entry });
 	}
 }
 

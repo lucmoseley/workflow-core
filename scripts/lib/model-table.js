@@ -6,7 +6,7 @@ const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
 const { readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
-const { isStrings } = require("./json-shape.mts");
+const { isObject, isStrings } = require("./json-shape.mts");
 
 const ROUTING_FILE = path.join(__dirname, "model-routing.json");
 
@@ -31,13 +31,6 @@ const BARE_TYPE = /^[\w-]+$/;
 function routingPath(env = process.env) {
 	return env.WFC_MODEL_ROUTING || ROUTING_FILE;
 }
-
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isObject = (v) =>
-	v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** @param {unknown} v */
 const isLevel = (v) => typeof v === "string" && LEVELS.includes(v);

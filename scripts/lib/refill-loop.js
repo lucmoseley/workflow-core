@@ -17,8 +17,9 @@ const {
 	markParked,
 } = require("./refill-blocks.js");
 const { limitWaitOf } = require("./refill-limits.js");
-const { isRecord, parseGoal, parseStrings } = require("./refill-goal.js");
+const { parseGoal } = require("./refill-goal.js");
 const { buildSeatName } = require("./refill-seats.js");
+const { isObject, stringMembers } = require("./json-shape.mts");
 
 /**
  * @typedef {object} Control
@@ -79,10 +80,10 @@ const { buildSeatName } = require("./refill-seats.js");
  * @returns {Scope}
  */
 function parseScope(raw) {
-	const r = isRecord(raw) ? raw : {};
+	const r = isObject(raw) ? raw : {};
 	return {
 		mode: r.mode === "normal" ? "normal" : "away",
-		repos: parseStrings(r.repos),
+		repos: stringMembers(r.repos),
 		goal: parseGoal(r),
 	};
 }
@@ -93,7 +94,7 @@ function parseScope(raw) {
  */
 function parsePause(raw) {
 	if (raw === undefined || raw === null) return {};
-	const r = isRecord(raw) ? raw : {};
+	const r = isObject(raw) ? raw : {};
 	return {
 		paused: {
 			by: typeof r.by === "string" ? r.by : "an unreadable record",
@@ -107,7 +108,7 @@ function parsePause(raw) {
  * @returns {{launchHold?: import("./refill-decide.js").LaunchHold}}
  */
 function parseLaunchHold(raw) {
-	if (!isRecord(raw) || typeof raw.until !== "number") return {};
+	if (!isObject(raw) || typeof raw.until !== "number") return {};
 	const holder = typeof raw.holder === "string" ? raw.holder : null;
 	return { launchHold: { holder, until: raw.until } };
 }
@@ -117,7 +118,7 @@ function parseLaunchHold(raw) {
  * @returns {{away?: import("./refill-decide.js").AwaySwitch}}
  */
 function parseAway(raw) {
-	if (!isRecord(raw) || typeof raw.since !== "number") return {};
+	if (!isObject(raw) || typeof raw.since !== "number") return {};
 	return { away: { since: raw.since } };
 }
 
@@ -126,7 +127,7 @@ function parseAway(raw) {
  * @returns {Control|null}
  */
 function parseControl(raw) {
-	if (!isRecord(raw)) return null;
+	if (!isObject(raw)) return null;
 	return {
 		runFrom: typeof raw.runFrom === "number" ? raw.runFrom : 0,
 		stopRequested: raw.stopRequested === true,
@@ -136,7 +137,7 @@ function parseControl(raw) {
 		...parsePause(raw.paused),
 		...parseLaunchHold(raw.launchHold),
 		...parseAway(raw.away),
-		seats: parseStrings(raw.seats),
+		seats: stringMembers(raw.seats),
 		scope: parseScope(raw.scope),
 	};
 }

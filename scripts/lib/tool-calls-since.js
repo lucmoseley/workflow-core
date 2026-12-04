@@ -2,6 +2,7 @@ const { read } = require("./session-transcript");
 const { STOP_FEEDBACK, mainChainRecords } = require("./transcript");
 const { roundNumber } = require("./round-marker");
 const { isPrefixedPrompt } = require("./loop-prompts");
+const { isObject } = require("./json-shape.mts");
 
 /**
  * @typedef {import("./transcript.js").TranscriptRecord} TranscriptRecord
@@ -59,12 +60,7 @@ function toolCalls(rec) {
 		.filter((p) => p?.type === "tool_use")
 		.map((p) => ({
 			name: String(p.name ?? ""),
-			input:
-				typeof p.input === "object" &&
-				p.input !== null &&
-				!Array.isArray(p.input)
-					? p.input
-					: {},
+			input: isObject(p.input) ? p.input : {},
 		}));
 }
 

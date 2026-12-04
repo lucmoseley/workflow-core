@@ -1,9 +1,10 @@
 import { malformedAnswerError } from "./outcome-error.js";
 
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+	v !== null && typeof v === "object" && !Array.isArray(v);
+
 export const asObject = (v: unknown): Record<string, unknown> | null =>
-	v !== null && typeof v === "object" && !Array.isArray(v)
-		? (v as Record<string, unknown>)
-		: null;
+	isObject(v) ? v : null;
 
 export const objectsIn = (v: unknown): Record<string, unknown>[] =>
 	Array.isArray(v)
@@ -67,6 +68,9 @@ export const objectsOrThrow = <S extends FieldSpec = Record<never, never>>(
 
 export const isStrings = (v: unknown): v is string[] =>
 	Array.isArray(v) && v.every((x) => typeof x === "string");
+
+export const isStringRecord = (v: unknown): v is Record<string, string> =>
+	isObject(v) && Object.values(v).every((x) => typeof x === "string");
 
 export const stringMembers = (v: unknown): string[] =>
 	Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];

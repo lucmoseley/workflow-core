@@ -8,7 +8,7 @@ const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { hostRoot } = require("./host-root.js");
 const { projectSlug } = require("./project-slug.js");
 const { pinnedOrFirstUsable } = require("./can-hold-state.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, stringRecord } = require("./json-shape.mts");
 
 /** @typedef {"OK"|"SKIP"|"WARN"|"FAIL"|"BROKEN"} Outcome */
 
@@ -147,11 +147,9 @@ function writeReport(
  * @returns {Record<string, string>}
  */
 function readStamps(v) {
-	/** @type {Record<string, string>} */
-	const stamps = {};
-	for (const [k, s] of Object.entries(asObject(v) ?? {}))
-		if (typeof s === "string" && s !== "") stamps[k] = s;
-	return stamps;
+	return Object.fromEntries(
+		Object.entries(stringRecord(v)).filter(([, s]) => s !== ""),
+	);
 }
 
 /**
