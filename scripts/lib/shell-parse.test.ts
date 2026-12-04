@@ -4475,7 +4475,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
 		"git commit -F x$(pwd)'\ngit checkout -b evil' -- f",
 	])(
-		"still walks a command after a closed substitution where no message quote is open, unlike the table above: %s (#6585)",
+		"still walks a command after a closed substitution where no message quote is open: %s (#6585)",
 		(command) => {
 			expect(runsOf(command)).toContainEqual(
 				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
