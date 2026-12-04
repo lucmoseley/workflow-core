@@ -1043,7 +1043,6 @@ describe("the manifest", () => {
 			"guard-issue-phase-scope": ["Bash(*gh *)"],
 			"guard-headroom-read": ["Bash(*free *)", "Bash(*/proc/meminfo*)"],
 			"guard-test-timeout": ["Bash(*npm *)", "Bash(*run-vitest.js*)"],
-			"guard-hook-escape": ["Bash(*WFC_ALLOW_*)", "Bash(*eval*)"],
 			"guard-chrome-merge": ["Bash(*claude-child*)"],
 			"guard-suite-concurrency": [
 				"Bash(*npm *)",

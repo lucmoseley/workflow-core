@@ -168,6 +168,41 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
+	it.each([
+		"ev''al \"$X\"",
+		'ev\\al "$X"',
+		'e"v"al "$X"',
+		'ev\\\nal "$X"',
+		"$'ev'al \"$X\"",
+	])("%s, whose text cannot be read, passes logged as unjudged", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			expect.any(String),
+		);
+	});
+
+	it.each([
+		"ev''al 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"ev''al 'WFC_ALLOW_''BRANCH=1 git commit -m x'",
+	])("%s, whose text sets an escape, is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+});
+
+describe("an escape inside a double-quoted substitution (#6789)", () => {
+	it.each([
+		'echo "$(WFC_ALLOW_BRANCH=1 git commit -m x)"',
+		'echo "`WFC_ALLOW_BRANCH=1 git commit -m x`"',
+		'echo "a $(echo "$(export WFC_ALLOW_BRANCH=1)")"',
+		'x="$(WFC_ALLOW_GATE_INPUT_DELETE=1 git commit -m x)"',
+	])("%s, run by the shell, is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+});
+
 describe("what it does not judge", () => {
 	it.each([
 		"grep -n WFC_ALLOW_BRANCH scripts/",
