@@ -1,5 +1,5 @@
 const { requiredGroup } = require("./regex-group.mts");
-const { assignmentParts } = require("./assignment-word.js");
+const { parseAssignment } = require("./assignment-word.js");
 
 // #6332
 /**
@@ -60,9 +60,9 @@ function afterPrefix(segment) {
 			continue;
 		}
 		const rest = segment.slice(at).trimStart();
-		const parts = assignmentParts(rest);
+		const parts = parseAssignment(rest);
 		if (parts === null) return rest;
-		ASSIGNMENT_VALUE_RE.lastIndex = parts.end;
+		ASSIGNMENT_VALUE_RE.lastIndex = parts.valueStart;
 		if (!ASSIGNMENT_VALUE_RE.exec(rest)) return rest;
 		at = segment.length - rest.length + ASSIGNMENT_VALUE_RE.lastIndex;
 	}

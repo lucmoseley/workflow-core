@@ -3,7 +3,7 @@ const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { assignmentParts } = require("./assignment-word.js");
+const { parseAssignment } = require("./assignment-word.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -206,14 +206,14 @@ function tildeAt(bare, empties) {
 		);
 	};
 	if (isExpandingTilde(0)) return 0;
-	const assign = assignmentParts(bare);
+	const assign = parseAssignment(bare);
 	if (assign === null) return -1;
-	const { nameEnd, subscriptEnd, end } = assign;
+	const { nameEnd, subscriptEnd, valueStart } = assign;
 	const isQuotedOutsideSubscript = (/** @type {number} */ k) =>
-		k < end && (k <= nameEnd || k >= subscriptEnd);
+		k < valueStart && (k <= nameEnd || k >= subscriptEnd);
 	if (empties.some(isQuotedOutsideSubscript)) return -1;
-	for (let i = end; i < bare.length; i++)
-		if ((i === end || bare.charAt(i - 1) === ":") && isExpandingTilde(i))
+	for (let i = valueStart; i < bare.length; i++)
+		if ((i === valueStart || bare.charAt(i - 1) === ":") && isExpandingTilde(i))
 			return i;
 	return -1;
 }
@@ -439,7 +439,7 @@ function typedWord(word, spans) {
 }
 
 /** @param {string} word */
-const isAssignment = (word) => assignmentParts(word) !== null;
+const isAssignment = (word) => parseAssignment(word) !== null;
 
 /** @param {string} w */
 const afterSlash = (w) => w.slice(w.lastIndexOf("/") + 1);
