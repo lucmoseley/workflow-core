@@ -1561,15 +1561,16 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	let decode = undecoded;
+	/** @type {(line: string) => string} */
+	let readLine = (line) => line;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			decode = openScriptDecoder(lx, spans);
+			readLine = openLineReader(lx, spans);
 		}
-		const read = decode(framedPart(lx, line));
+		const read = readLine(line);
 		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
@@ -1577,11 +1578,31 @@ function commandVerdicts(lx, spans, keptScopes) {
 	};
 }
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(text: string) => string} */
-function openScriptDecoder(lx, spans) {
-	if (!lx.isInAnsiCQuote() && !lx.isInDoubleQuote()) return undecoded;
-	if (!isShellScriptOpen(lx, spans)) return undecoded;
-	return lx.isInAnsiCQuote() ? decodeAnsiC : decodeDoubleEscapes;
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(line: string) => string} */
+function openLineReader(lx, spans) {
+	if (!lx.frames || !isShellScriptOpen(lx, spans))
+		return (line) => framedPart(lx, line);
+	const decode = openScriptDecoder(lx);
+	return (line) => scriptLinePart(lx, line, decode);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @returns {(text: string) => string} */
+function openScriptDecoder(lx) {
+	if (lx.isInAnsiCQuote()) return decodeAnsiC;
+	return lx.isInDoubleQuote() ? decodeDoubleEscapes : undecoded;
+}
+
+/** #6591 @param {InstanceType<typeof Lexer>} lx @param {string} line @param {(text: string) => string} decode */
+function scriptLinePart(lx, line, decode) {
+	const tracker = lx.clone();
+	const end = tracker.lexFrameEnd(line, 0);
+	if (end < 0) return decode(line);
+	const wordFrom = tracker.out.length;
+	const wordEnd = tracker.clone().lexWordEnd(line.slice(end));
+	tracker.lex(line.slice(end, wordEnd < 0 ? line.length : end + wordEnd));
+	return (
+		decode(line.slice(0, end - 1)) + scriptWordValue(tracker, wordFrom).text
+	);
 }
 
 /** @param {string} text */
@@ -1862,7 +1883,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, double: boolean, start: string, tracker: InstanceType<typeof Lexer>, body: string[], slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  */
 
 /** @type {MaskedLine} */
@@ -1879,11 +1900,8 @@ function buildFallbackSplitter(lx, spans) {
 	const quotes = new Lexer([]);
 	let hasLexedLine = false;
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, double, start, body, slots }) => {
-		const raw = body.join("\n");
-		const { text, outer } = double
-			? expandWordText(raw, true)
-			: { text: raw, outer: [] };
+	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
+		const { text, outer } = scriptWordValue(tracker, wordFrom);
 		const inner = maskSubject(start + text, spans);
 		return {
 			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
@@ -1898,16 +1916,13 @@ function buildFallbackSplitter(lx, spans) {
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
 		const start = run === null ? null : scriptStart(run, trackerSpans);
 		if (start !== null) {
-			const quote = line.charAt(opened);
 			const { wordSoFar } = splitAtOpenWord(tracker.prefix);
 			const wordStart = opened - asWritten(wordSoFar, trackerSpans).length;
-			const closed = closedPiecesValue(wordSoFar, quote, trackerSpans);
 			script = {
-				head: line.slice(0, wordStart) + closed.outer.join(""),
-				double: quote === '"',
-				start: start + closed.text,
+				head: line.slice(0, wordStart),
+				start,
 				tracker,
-				body: [scriptDecoder(tracker)(line.slice(opened + 1))],
+				wordFrom: tracker.prefix.length - wordSoFar.length,
 				slots: [...slots],
 			};
 			return HELD;
@@ -1923,23 +1938,17 @@ function buildFallbackSplitter(lx, spans) {
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
-		const decode = scriptDecoder(open.tracker);
 		const closed = open.tracker.lexFrameEnd(line, 0);
-		if (closed < 0) {
-			open.body.push(decode(line));
-			open.slots.push(...slots);
-			return HELD;
-		}
-		const inQuote = decode(line.slice(0, closed - 1));
-		const wordEnd = open.tracker.lexWordEnd(line.slice(closed));
+		const wordEnd =
+			closed < 0 ? -1 : open.tracker.clone().lexWordEnd(line.slice(closed));
 		if (wordEnd < 0) {
-			open.body.push(inQuote + line.slice(closed - 1));
+			if (closed >= 0) open.tracker.lex(line.slice(closed));
 			open.slots.push(...slots);
 			return HELD;
 		}
 		script = null;
 		const end = closed + wordEnd;
-		open.body.push(`${inQuote}${line.slice(closed, end)}`);
+		open.tracker.lex(line.slice(closed, end));
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
@@ -2077,9 +2086,15 @@ function stepCommandStart(held, i, nests, start) {
 	return ";\n&|".includes(c) ? i + 1 : start;
 }
 
-/** @param {InstanceType<typeof Lexer>} tracker @returns {(text: string) => string} */
-const scriptDecoder = (tracker) =>
-	tracker.isOutermostAnsiCQuote() ? decodeAnsiC : undecoded;
+/** #6591 @param {InstanceType<typeof Lexer>} tracker @param {number} wordFrom */
+function scriptWordValue(tracker, wordFrom) {
+	if (!tracker.frames)
+		return closedPiecesValue(tracker.out.slice(wordFrom), "", tracker.spans);
+	const open = tracker.clone();
+	const word =
+		open.prefix.slice(wordFrom) + open.recordSpan(open.quote + open.span);
+	return closedPiecesValue(word, "", open.spans);
+}
 
 /** @param {string} word @param {string} quote @param {string[]} spans */
 function closedPiecesValue(word, quote, spans) {
