@@ -5,8 +5,12 @@ const {
 	BACKTICK_ESCAPES,
 	EXTGLOB_SIGILS,
 	backtickEscapes,
+	isAssignment,
+	REDIRECT_FD,
+	redirectOperatorAt,
 } = require("./shell-words.js");
-const { endRun } = require("./trim-run.mts");
+const { isName } = require("./assignment-word.js");
+const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
 const { TopScopes } = require("./shell-top-scopes.mts");
@@ -14,6 +18,8 @@ const { TopScopes } = require("./shell-top-scopes.mts");
 /** @typedef {InstanceType<typeof BodyWords>} Body */
 
 const SPACE = " \t\n\v\f\r";
+
+const METACHARACTERS = `${SPACE};&|<>()`;
 
 const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
 
@@ -35,6 +41,16 @@ function isBacktickOpen(lexed) {
 
 const COMMAND_OPENER_END =
 	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
+
+const TOP_STOPS = `'"\\#(){[\`${MARK_BYTES}`;
+
+const SUBSCRIPT_STOPS = `'"\\{[]\`${MARK_BYTES}${METACHARACTERS}`;
+
+const NAME_CHAR = /\w/;
+
+const FD_PREFIX = new RegExp(`^${REDIRECT_FD}`);
+
+const REDIRECT_START = /^(?:[<>]|&>)/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -103,19 +119,17 @@ const FRAME_OPENERS = {
 	E: "$'",
 };
 
-const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
+const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
-const DELIMITER_STOP = `${SPACE};&|()<>`;
-
 const SUBST_SIGILS = "$<>";
 
 // #6554
 const OPEN_DELIMITER_AT_SIGIL = new RegExp(
-	`^<<-?[${SPACE}]*(?:\\\\[^]|[^${DELIMITER_STOP}\\\\])*[${SUBST_SIGILS}]$`,
+	`^<<-?[${SPACE}]*(?:\\\\[^]|[^${METACHARACTERS}\\\\])*[${SUBST_SIGILS}]$`,
 );
 
 // #6554
@@ -185,7 +199,7 @@ function parseHeredocDelimiter(text, from) {
 	let j = from;
 	while (
 		j < text.length &&
-		(!DELIMITER_STOP.includes(text.charAt(j)) || isSubstitutionOpen(text, j))
+		(!METACHARACTERS.includes(text.charAt(j)) || isSubstitutionOpen(text, j))
 	) {
 		const next = parseDelimiterPiece(text, j);
 		if (!next) return null;
@@ -227,9 +241,71 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {InstanceType<typeof TopScopes>} scopes
  * @property {LexState[]} substitutions
  * @property {string[]} substitutionCloses
+ * @property {Subscript[]} subscripts
  */
 
-const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
+/** @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript */
+
+const WORD_END = new RegExp(`[${METACHARACTERS}]`);
+
+/** @typedef {{ word: string, start: number }} LexedWord */
+
+/** @param {string} lexed @returns {LexedWord | null} */
+function previousWord(lexed) {
+	const end = trimEndRun(lexed, " \t").length;
+	const start = wordStartBefore(lexed, end);
+	return start < end ? { word: lexed.slice(start, end), start } : null;
+}
+
+/** @type {Record<string, number>} */
+const PAREN_STEP = { ")": 1, "(": -1 };
+
+/** @param {string} lexed @param {number} end */
+function wordStartBefore(lexed, end) {
+	let depth = 0;
+	let i = end;
+	while (i > 0) {
+		const c = lexed.charAt(i - 1);
+		if (depth === 0 && c === "`") {
+			const open = lexed.lastIndexOf("`", i - 2);
+			if (open < 0) return i;
+			i = open;
+			continue;
+		}
+		if (depth === 0 && c !== ")" && isWordBreak(lexed, i - 1)) return i;
+		depth += PAREN_STEP[c] ?? 0;
+		i--;
+	}
+	return 0;
+}
+
+/** #6664 @param {string} word @returns {"operator" | "joined" | null} */
+function redirectKind(word) {
+	const rest = word.replace(FD_PREFIX, "");
+	if (!REDIRECT_START.test(rest)) return null;
+	const op = redirectOperatorAt(rest);
+	const after = rest.slice(op.length);
+	if (after.startsWith("(")) return null;
+	if (op.endsWith("&") && after.startsWith("-") && after.length > 1)
+		return null;
+	return after ? "joined" : "operator";
+}
+
+/** @param {string} lexed @param {LexedWord} last @returns {LexedWord | null} */
+function redirectEndingWith(lexed, last) {
+	const operator = previousWord(lexed.slice(0, last.start));
+	if (operator && redirectKind(operator.word) === "operator") return operator;
+	return redirectKind(last.word) === "joined" ? last : null;
+}
+
+/** @param {string} lexed @param {number} k */
+function isWordBreak(lexed, k) {
+	const c = lexed.charAt(k);
+	if (c === "|") return lexed.charAt(k - 1) !== ">";
+	if (c === "&")
+		return !"<>".includes(lexed.charAt(k - 1)) && lexed.charAt(k + 1) !== ">";
+	return `${SPACE};()`.includes(c);
+}
 
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
@@ -306,6 +382,8 @@ class Lexer {
 	substitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
+	/** @type {Subscript[]} */
+	subscripts = [];
 	replayed = false;
 
 	reset(inBackticks = false) {
@@ -375,6 +453,7 @@ class Lexer {
 			inBackticks,
 			heredocLine,
 			arith,
+			subscripts,
 		} = this;
 		return {
 			frames,
@@ -387,6 +466,7 @@ class Lexer {
 			inBackticks,
 			heredocLine,
 			arith,
+			subscripts,
 			bodies: this.bodies.map((b) => b?.clone()),
 			term: [...this.term],
 			dash: [...this.dash],
@@ -565,14 +645,21 @@ class Lexer {
 	lexTop(text, from) {
 		const i = this.inComment ? this.skipComment(text, from) : from;
 		if (i < 0) return -1;
-		const j = indexOfAny(text, `'"\\#(){[\`${MARK_BYTES}`, i);
+		const subscript = this.isAtSubscriptLevel();
+		const j = indexOfAny(text, subscript ? SUBSCRIPT_STOPS : TOP_STOPS, i);
 		if (j < 0) {
 			this.addTop(text.slice(i));
 			return -1;
 		}
 		const p = text.slice(i, j);
-		const c = text.charAt(j);
 		this.addTop(p);
+		const read = subscript ? this.lexSubscriptStop(text, j) : null;
+		return read ?? this.lexTopStop(text, j, p);
+	}
+
+	/** @param {string} text @param {number} j @param {string} plain */
+	lexTopStop(text, j, plain) {
+		const c = text.charAt(j);
 		if (c === "`") {
 			this.scopes.backtick(this.out.length);
 			this.inBackticks = !this.inBackticks;
@@ -586,7 +673,7 @@ class Lexer {
 		else if (c === "{") return this.lexBrace(text, j);
 		else if (c === "[") return this.lexBracket(text, j);
 		else if (MARK_BYTES.includes(c)) this.addSpan(c);
-		else this.openQuote(c, p);
+		else this.openQuote(c, plain);
 		return j + 1;
 	}
 
@@ -636,7 +723,8 @@ class Lexer {
 		const end = dollar ? Lexer.frameEnd(text, j + 1, "P") : -1;
 		if (dollar && end < 0) return this.openExpansion(j, "P");
 		const body = end < 0 ? "" : text.slice(j, end);
-		if (!SPAN_FORCING.test(body)) {
+		const hidesBracket = this.isAtSubscriptLevel() && /[[\]]/.test(body);
+		if (!SPAN_FORCING.test(body) && !hidesBracket) {
 			this.addTop("{");
 			return j + 1;
 		}
@@ -649,7 +737,75 @@ class Lexer {
 	lexBracket(text, j) {
 		const open = this.isDollarOpen() && Lexer.frameEnd(text, j + 1, "B") < 0;
 		if (open) return this.openExpansion(j, "B");
+		if (this.isAtSubscriptLevel()) this.stepSubscriptDepth(1);
+		else if (this.isAtSubscriptName())
+			this.subscripts = [
+				...this.subscripts,
+				{
+					depth: 1,
+					openedInSubstitutions: this.substitutions.length,
+					openedInBackticks: this.inBackticks,
+				},
+			];
 		this.addTop("[");
+		return j + 1;
+	}
+
+	/** #6664 */
+	isAtSubscriptName() {
+		let start = this.out.length;
+		while (start > 0 && NAME_CHAR.test(this.out.charAt(start - 1))) start--;
+		if (!isName(this.out.slice(start))) return false;
+		const before = this.out.slice(0, start);
+		return this.isAtWordStart(before) && this.isAssignmentPosition(before);
+	}
+
+	/** @param {string} lexed */
+	isAssignmentPosition(lexed) {
+		let before = lexed;
+		let redirected = false;
+		while (!this.isAtCommandStart(before)) {
+			const prev = previousWord(before);
+			if (!prev || redirectKind(prev.word) === "operator") return false;
+			const redirect = redirectEndingWith(before, prev);
+			if (redirect) redirected = true;
+			else if (redirected || !isAssignment(prev.word)) return false;
+			before = before.slice(0, (redirect ?? prev).start);
+		}
+		return true;
+	}
+
+	isAtSubscriptLevel() {
+		const open = this.subscripts.at(-1);
+		return (
+			open !== undefined &&
+			open.openedInSubstitutions === this.substitutions.length &&
+			open.openedInBackticks === this.inBackticks
+		);
+	}
+
+	/** @param {number} by */
+	stepSubscriptDepth(by) {
+		const open = this.subscripts.at(-1);
+		if (!open) throw new Error("a subscript step with no subscript open");
+		const depth = open.depth + by;
+		this.subscripts = [
+			...this.subscripts.slice(0, -1),
+			...(depth > 0 ? [{ ...open, depth }] : []),
+		];
+	}
+
+	/** #6664 @param {string} text @param {number} j @returns {number | null} */
+	lexSubscriptStop(text, j) {
+		const c = text.charAt(j);
+		if (c === "]") {
+			this.stepSubscriptDepth(-1);
+			this.addTop(c);
+			return j + 1;
+		}
+		if (c === "[" || (c === "(" && this.isDollarOpen())) return null;
+		if (!METACHARACTERS.includes(c)) return null;
+		this.addSpan(c);
 		return j + 1;
 	}
 
@@ -781,9 +937,7 @@ class Lexer {
 
 	/** @param {string} lexed @returns {boolean} */
 	isAtCommandStart(lexed) {
-		let end = lexed.length;
-		while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
-		const before = lexed.slice(0, end);
+		const before = trimEndRun(lexed, " \t");
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
 		if (last === ")") return !this.substitutionCloses.includes(before);
@@ -1247,8 +1401,13 @@ class Lexer {
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
+	isInSubscript() {
+		return this.subscripts.length > 0;
+	}
+
 	open() {
 		if (this.frames) return this.quote;
+		if (this.isInSubscript()) return "[";
 		return this.escaped ? "\\" : "";
 	}
 
@@ -1272,6 +1431,7 @@ class Lexer {
 module.exports = {
 	Lexer,
 	SPACE,
+	METACHARACTERS,
 	backtickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
