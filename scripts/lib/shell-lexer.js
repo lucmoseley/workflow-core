@@ -22,6 +22,10 @@ const COPROC_NAME_END = new RegExp(
 
 const COMMAND_STOP = ";&|(){}`\n";
 
+const WORD_BREAKS = " \t;&|(){}`\n<>";
+
+const OPEN_GROUP = -2;
+
 const COMMAND_OPENER_END =
 	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
 
@@ -74,6 +78,7 @@ const FRAME_CLOSERS = {
 	C: ")",
 	P: MATCHED_PAIRS.P.close,
 	B: MATCHED_PAIRS.B.close,
+	G: MATCHED_PAIRS.G.close,
 	T: "`",
 	D: '"',
 	S: "'",
@@ -610,6 +615,7 @@ class Lexer {
 	/** @param {string} text @param {number} j */
 	lexOpenParen(text, j) {
 		const group = this.extglobGroupEnd(text, j);
+		if (group === OPEN_GROUP) return this.openGroup(j);
 		const end =
 			group < 0 && this.isAtDelimiterSigil()
 				? Lexer.substitutionEnd(text, j + 1)
@@ -625,8 +631,25 @@ class Lexer {
 	extglobGroupEnd(text, j) {
 		if (!this.isAtExtglobSigil()) return -1;
 		const end = Lexer.frameEnd(text, j + 1, "G");
-		const blank = end >= 0 && text.slice(j + 1, end - 1).trim() === "";
-		return blank ? -1 : end;
+		const body = text.slice(j + 1, end < 0 ? text.length : end - 1);
+		if (body.trim() === "" && this.isInCommandWord()) return -1;
+		return end < 0 ? OPEN_GROUP : end;
+	}
+
+	/** @param {number} j */
+	openGroup(j) {
+		const sigil = this.out.slice(-1);
+		this.out = this.out.slice(0, -1);
+		this.openFrame(`${sigil}(`, this.out);
+		this.push("G");
+		return j + 1;
+	}
+
+	isInCommandWord() {
+		let start = this.out.length - 1;
+		while (start > 0 && !WORD_BREAKS.includes(this.out.charAt(start - 1)))
+			start--;
+		return this.isAtCommandStart(this.out.slice(0, start));
 	}
 
 	isAtExtglobSigil() {

@@ -156,6 +156,11 @@ describe("unmask", () => {
 			unmask(`${QUOTED}0\x01 ${QUOTED}1\x01`, ["<(git push)", ">(tee x)"]),
 		).toBe("<(…) >(…)");
 	});
+	it("shows a held extglob group as its sigil and a parenthesis (#6596)", () => {
+		expect(unmask(`${QUOTED}0\x01 ${QUOTED}1\x01`, ["@(5)", "!(a|b)"])).toBe(
+			"@(…) !(…)",
+		);
+	});
 });
 
 describe("normAbs (mantahostels#3315)", () => {
@@ -617,7 +622,7 @@ describe("walkCommands", () => {
 		["a=() case b in; git push", ["git push"]],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
-			["y", "echo @", "git push", "y"],
+			["y", "echo @() case a in", "git push", "y"],
 		],
 		[
 			"case $( function f@() { case a in a) y;; esac; }; x@() case a in; git push ) in a) y;; esac",
@@ -4746,6 +4751,10 @@ describe("logical lines (mantahostels#182)", () => {
 		["flock -w +(5|6) /l git push origin :main"],
 		["flock -w @($(true)) /l git push origin :main"],
 		["flock -w !(5) /l git push origin :main"],
+		["flock -w @() /l git push origin :main"],
+		["flock -w @( ) /l git push origin :main"],
+		["flock -w @(5\n) /l git push origin :main"],
+		["flock -w @(5|\n6) /l git push origin :main"],
 	])(
 		"walks the command a runner runs past an extglob group in its option, as extglob reads the line: %s (#6596)",
 		(command) => {

@@ -814,7 +814,7 @@ function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
 		return {
 			lifts: liftSubstitutions(own.segment, spans),
 			bodyLifts: expanding.flatMap((text) =>
-				liftInner(substitutionsFrom(text, 0, false), spans),
+				liftInner(substitutionsFrom(text, 0, { quoted: false }), spans),
 			),
 			expanding,
 			heredocs: inOrder.slice(from, next).map((body) => body.text),
@@ -1150,18 +1150,19 @@ function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
 
 /** @param {string} span @returns {Substitution[]} */
 function spanSubstitutions(span) {
-	if (isExtglobGroup(span)) return substitutionsFrom(span, 2, false, true);
+	if (isExtglobGroup(span))
+		return substitutionsFrom(span, 2, { quoted: false, processes: true });
 	const expansion = expansionOpenLength(span);
 	if (!expansion && !span.startsWith('"')) return [];
-	return substitutionsFrom(span, expansion || 1, !expansion);
+	return substitutionsFrom(span, expansion || 1, { quoted: !expansion });
 }
 
 /**
- * @param {string} text @param {number} start @param {boolean} quoted
- * @param {boolean} [processes] #6596
+ * @param {string} text @param {number} start
+ * @param {{ quoted: boolean, processes?: boolean }} reading
  * @returns {Substitution[]}
  */
-function substitutionsFrom(text, start, quoted, processes = false) {
+function substitutionsFrom(text, start, { quoted, processes = false }) {
 	/** @type {Substitution[]} */
 	const found = [];
 	let i = start;
@@ -1770,7 +1771,10 @@ const guardedRuns = (masked, spans) =>
 
 /** @param {string} line @param {string[]} spans */
 const bodyRuns = (line, spans) =>
-	guardedOf(liftInner(substitutionsFrom(line, 0, false), spans), spans);
+	guardedOf(
+		liftInner(substitutionsFrom(line, 0, { quoted: false }), spans),
+		spans,
+	);
 
 /** @param {string} line @param {string[]} spans */
 const isBodyAbsorbed = (line, spans) =>
@@ -2360,6 +2364,7 @@ function spanShown(span) {
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
+	if (isExtglobGroup(span)) return `${span.slice(0, 2)}…)`;
 	return QUOTE_SHOWN;
 }
 
