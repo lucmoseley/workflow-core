@@ -3,7 +3,7 @@ const { markersDir } = require("./marker-root.js");
 const { ageSeconds, readStartTicks } = require("./proc-table.js");
 const { isGuardScript } = require("./test-kind.mts");
 const { parseCommandNaming } = require("./shell-parse.js");
-const { hookArgv } = require("./hook-argv.js");
+const { parseHookArgv } = require("./hook-argv.mts");
 
 // https://code.claude.com/docs/en/hooks
 const DEFAULT_HOOK_TIMEOUT_S = 600;
@@ -49,7 +49,7 @@ const isScriptWord = (word) => {
 function invocationOf(hook) {
 	const { command, args } = hook;
 	if (typeof command !== "string") return null;
-	const exec = hookArgv(command, args);
+	const exec = parseHookArgv(command, args);
 	const { words, at } = exec
 		? { words: exec, at: exec.findIndex(isScriptWord) }
 		: parseCommandNaming(command, isScriptWord);
