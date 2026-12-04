@@ -2795,7 +2795,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
-	const redefined = redefinedAt(
+	const rebinding = rebindingAt(
 		parsed,
 		{ segment, head, cw },
 		{
@@ -2806,7 +2806,10 @@ function stepSegment(walk, typed, segIdx, fn) {
 	);
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	Object.assign(walk, withRedefined(walk, redefined));
+	Object.assign(walk, withRebinding(walk, rebinding));
+	if (rebinding.spliced)
+		for (const outer of walk.stack)
+			Object.assign(outer, withRebinding(outer, rebinding));
 }
 
 /**
@@ -3383,6 +3386,7 @@ function parseScript(script, spans) {
 				spans,
 				out,
 				scope: scriptScope,
+				stack,
 			});
 	};
 	/** @type {ScriptMoves[]} */
@@ -3528,13 +3532,14 @@ function stepScriptScope(opens, state, stack) {
 /**
  * @param {ScriptState} state
  * @param {ChainCommand} command
- * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope }} run
+ * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope,
+ *   stack: ScriptState[] }} run
  * @returns {ScriptState}
  */
 function stepScriptCommand(
 	state,
 	{ segment, head },
-	{ parsed, spans, out, scope },
+	{ parsed, spans, out, scope, stack },
 ) {
 	const ends = chainEndDepth(parsed, head);
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
@@ -3551,7 +3556,7 @@ function stepScriptCommand(
 			stdin: commandStdin(parsed, scope, { redirs: cw.redirs, segIdx: head }),
 		});
 	const where = { parsed, segIdx: head, spans };
-	const redefined = redefinedAt(
+	const rebinding = rebindingAt(
 		parsed,
 		{ segment, head, cw },
 		{
@@ -3563,7 +3568,11 @@ function stepScriptCommand(
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	return { ...stepped, ...withRedefined(stepped, redefined) };
+	if (rebinding.spliced)
+		stack.forEach((outer, k) => {
+			stack[k] = { ...outer, ...withRebinding(outer, rebinding) };
+		});
+	return { ...stepped, ...withRebinding(stepped, rebinding) };
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */
@@ -5997,9 +6006,9 @@ const mayRedefineUnshown = (cw, command) =>
  * @param {{ segment: string, head: number, cw: CommandWords }} at
  * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName,
  *   aliases: ReadonlySet<string> }} reading
- * @returns {Redefined}
+ * @returns {Rebinding}
  */
-function redefinedAt(parsed, { segment, head, cw }, reading) {
+function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const command = buildReadCommand(
 		cw.words.slice(cw.wi),
 		parsed.spans,
@@ -6009,8 +6018,10 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].some((word) => word !== null && reading.aliases.has(word));
-	if (callsAlias) return { names: UNSHOWN_REDEFINABLE, aliases: [] };
-	if (runsApart(parsed, head)) return { names: [], aliases: [] };
+	if (callsAlias)
+		return { commands: UNSHOWN_REDEFINABLE, aliases: [], spliced: true };
+	if (runsApart(parsed, head))
+		return { commands: [], aliases: [], spliced: false };
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -6028,19 +6039,28 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 			isNumberName,
 		)
 	)
-		return { names: UNSHOWN_REDEFINABLE, aliases: aliases ?? [] };
+		return {
+			commands: UNSHOWN_REDEFINABLE,
+			aliases: aliases ?? [],
+			spliced: false,
+		};
 	if (aliases !== null)
 		return {
-			names: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
+			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
+			spliced: false,
 		};
 	return {
-		names: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
+		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
 		aliases: [],
+		spliced: false,
 	};
 }
 
-/** @typedef {{ names: readonly string[], aliases: readonly string[] }} Redefined */
+/**
+ * @typedef {{ commands: readonly string[], aliases: readonly string[],
+ *   spliced: boolean }} Rebinding
+ */
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 
@@ -6065,15 +6085,15 @@ const withNames = (set, names) =>
 /**
  * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string> }} state
- * @param {Redefined} redefined
+ * @param {Rebinding} rebinding
  */
-const withRedefined = (
+const withRebinding = (
 	{ functions, coprocRedefinable, aliases },
-	redefined,
+	rebinding,
 ) => ({
-	functions: withNames(functions, redefined.names),
-	coprocRedefinable: coprocRedefinable || redefined.names.includes("coproc"),
-	aliases: withNames(aliases, redefined.aliases),
+	functions: withNames(functions, rebinding.commands),
+	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
+	aliases: withNames(aliases, rebinding.aliases),
 });
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
