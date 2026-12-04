@@ -223,7 +223,7 @@ const SPEC = {
 				"  Those scripts root through hostRoot() (lib/host-root.js) or gr_root (lib/guard-root.sh), which answer an inherited CLAUDE_PROJECT_DIR first and fall back to the main checkout owning the spawn's cwd.",
 			);
 			ctx.say(
-				"  Fix: give the spawn env a CLAUDE_PROJECT_DIR under the case's temp directory (scripts/run-vitest.test.ts and similar spawn helpers show the shape).",
+				"  Fix: give the spawn env a CLAUDE_PROJECT_DIR under the case's temp directory (scripts/run-vitest-real-child.test.ts and similar spawn helpers show the shape).",
 			);
 			ctx.say(
 				`  Genuinely rooted at the real repo on purpose? Record why on an issue and put ${exemptHint("isolation")} in a comment naming it; this check drops the file.`,

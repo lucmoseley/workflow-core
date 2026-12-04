@@ -1,0 +1,134 @@
+// @vitest-environment node
+
+import { spawn as realSpawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildIsolatedEnv } from "./lib/admission-testkit.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
+import {
+	cleanEach,
+	dirs,
+	REAL_CHILD_TIMEOUT_MS,
+	REPO_ROOT,
+	WHOLE,
+} from "./lib/run-vitest-testkit.ts";
+import { dirPath } from "./lib/test-log.js";
+
+cleanEach();
+
+describe("a real subprocess, piped and read slowly", {
+	timeout: REAL_CHILD_TIMEOUT_MS,
+}, () => {
+	it("delivers every byte before the process exits, even where the reader lags behind", async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runvitest-real-"));
+		dirs.push(dir);
+		const bin = path.join(dir, "fake-vitest.js");
+		const body = Array.from({ length: 4000 }, (_, i) =>
+			`line ${i}`.padEnd(120, "x"),
+		).join("\n");
+		fs.writeFileSync(
+			bin,
+			[
+				"#!/usr/bin/env node",
+				`process.stdout.write(${JSON.stringify(`${body}\n`)});`,
+				'process.stdout.write("MARKER_END_OF_OUTPUT\\n");',
+				"process.exitCode = 7;",
+				"",
+			].join("\n"),
+		);
+		fs.chmodSync(bin, 0o755);
+
+		const child = realSpawn(
+			process.execPath,
+			[path.join(__dirname, "run-vitest.js"), ...WHOLE],
+			{
+				env: {
+					...process.env,
+					...buildIsolatedEnv(dir),
+					WFC_RUN_VITEST_BIN: bin,
+					CLAUDE_PROJECT_DIR: dir,
+				},
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+		);
+
+		const closed = new Promise<number | null>((resolve) => {
+			child.on("close", resolve);
+		});
+
+		let received = "";
+		child.stdout.on("data", (chunk: Buffer) => {
+			received += chunk.toString();
+		});
+		child.stdout.pause();
+		await new Promise((r) => setTimeout(r, 300));
+		child.stdout.resume();
+
+		const code = await closed;
+		await new Promise((r) => setImmediate(r));
+
+		expect(code).toBe(7);
+		expect(received).toContain("MARKER_END_OF_OUTPUT");
+		expect(received).toContain("TEST LOG:");
+		expect(
+			fs.readdirSync(dirPath(dir)).filter((n) => n.endsWith(".log")),
+		).toHaveLength(1);
+		const liveStore = fs.existsSync(dirPath(REPO_ROOT))
+			? fs.readdirSync(dirPath(REPO_ROOT))
+			: [];
+		expect(
+			liveStore.filter((n) => n.endsWith(`-${child.pid}.log`)),
+		).toHaveLength(0);
+	});
+});
+
+describe("the runner's own reap, on its entry (#6263)", {
+	timeout: REAL_CHILD_TIMEOUT_MS,
+}, () => {
+	function launch(args: string[]) {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runvitest-reap-"));
+		dirs.push(dir);
+		const bin = path.join(dir, "fake-vitest.js");
+		fs.writeFileSync(bin, "#!/usr/bin/env node\n");
+		fs.chmodSync(bin, 0o755);
+		const meminfo = path.join(dir, "meminfo");
+		fs.writeFileSync(meminfo, "MemAvailable: 1024 kB\n");
+		const count = path.join(dir, "reaps");
+		const reaper = path.join(dir, "reap.js");
+		fs.writeFileSync(
+			reaper,
+			`require("node:fs").appendFileSync(${JSON.stringify(count)}, "x");\n`,
+		);
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			[path.join(__dirname, "run-vitest.js"), ...args],
+			{
+				env: {
+					...process.env,
+					...buildIsolatedEnv(dir),
+					WFC_RUN_VITEST_BIN: bin,
+					WFC_MEMINFO: meminfo,
+					WFC_REAP_SCRIPT: reaper,
+					CLAUDE_PROJECT_DIR: dir,
+				},
+				encoding: "utf8",
+			},
+		);
+		return {
+			reaps: fs.existsSync(count) ? fs.readFileSync(count, "utf8").length : 0,
+			stderr: r.stderr,
+		};
+	}
+
+	it("reaps once before a full run launched as the bare runner", () => {
+		const r = launch(WHOLE);
+		expect(r.reaps).toBe(1);
+		expect(r.stderr).toContain("suite reap: 1 MB available, under");
+	});
+
+	it("reaps nothing where an argv refusal stops the launch", () => {
+		expect(launch([...WHOLE, "--no-cache"]).reaps).toBe(0);
+	});
+});
