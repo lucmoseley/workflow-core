@@ -579,6 +579,7 @@ describe("the pre-commit check_staged gate on a biome check --staged command (#2
 		["cat f | sh", "cannot be read"],
 		["cat f | bash -s", "cannot be read"],
 		["parallel < f", "cannot be read"],
+		["sem < f", "cannot be read"],
 		["sh<gate.sh", "cannot be read"],
 		["sh\t-s", "cannot be read"],
 		["cat f\nsh", "cannot be read"],

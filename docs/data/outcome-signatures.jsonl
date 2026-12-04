@@ -143,3 +143,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#6693","filedAt":"2026-12-04T04:34:07.613Z","signature":null,"why":"The fault surfaces only in a vitest log's teardown error, not in any session transcript record a needle or regex counts."}
 {"issue":"lucmoseley/workflow-core-tracker#6697","filedAt":"2026-12-04T04:58:00.355Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
 {"issue":"lucmoseley/workflow-core-tracker#6698","filedAt":"2026-12-04T04:58:27.231Z","signature":null,"why":"A parser mis-walk: the wrong cwd reaches a guard silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6722","filedAt":"2026-12-04T07:33:49.252Z","signature":null,"why":"A parser placement miss returns null places silently; no transcript or log line records it."}

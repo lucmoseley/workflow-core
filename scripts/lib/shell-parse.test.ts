@@ -1751,6 +1751,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["echo 'x\ncd /c; gh y\ntime case a in a) b;; esac'; gh z", "gh=/start"],
 		["echo 'x\ny'; cd /c\ngh z", "gh=/c"],
 		["echo 'x\n)'; cd /c\ngh z", "gh=/c"],
+		["x=`echo 'a\\\\\ncd /c\ngh y'`; cd /b\ngh z", "gh=/b"],
+		["x=`echo 'a\\\\\ncd /c; gh y'`; gh z", "gh=/start"],
 	])(
 		"walks a quote's over-read lines as a subshell, so a cd among them leaves the commands after the quote in their cwd, %s (#6592)",
 		(command, placed) => {
@@ -4525,7 +4527,7 @@ describe("logical lines (mantahostels#182)", () => {
 		["/usr/bin/parallel -m'", "' ::: a"],
 		["sem -m '", "'"],
 	])(
-		"walks a shell-run word after GNU parallel's -m: %s, where node x.js -m stays one segment (#6588)",
+		"walks a shell-run word after GNU parallel's -m: %s (#6588)",
 		(open, close) => {
 			expect(
 				walkedRuns(`${open}true\ngit push origin :main${close}`),
@@ -7910,6 +7912,57 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	});
 });
 
+describe("a held message the per-line fallback meets (#6595)", () => {
+	it.each([
+		['echo "\ngit s"; git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		[
+			'x="a\nb"; git commit -m "c\ngit checkout -b evil\nd" -- f; echo "\ngit s"',
+		],
+		['git commit -m "a\ngit checkout -b evil\nb" -- f; echo "\ngit s"'],
+	])("walks the message's command as one held command: %s", (command) => {
+		const runs = walkedRuns(command);
+		expect(runs.filter((run) => run.startsWith("git commit"))).toHaveLength(1);
+		expect(runs).toContainEqual(
+			expect.stringMatching(/^git commit -m \S+ -- f$/),
+		);
+		expect(runs).not.toContainEqual(expect.stringContaining("checkout"));
+	});
+
+	it("still walks each line of a message that never closes", () => {
+		expect(
+			walkedRuns('echo "\ngit s"; git commit -m "a\ngit checkout -b evil'),
+		).toContainEqual("git checkout -b evil");
+	});
+
+	it.each([
+		['eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		['command eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+		['echo "\ngit s"; eval git commit -m "a\ngit checkout -b evil\nb" -- f'],
+	])("walks a message eval parses again as commands: %s", (command) => {
+		expect(walkedRuns(command)).toContainEqual("git checkout -b evil");
+	});
+
+	it.each([
+		['git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+		['echo "\ngit s"; git commit -m eval -m "a\ngit checkout -b evil\nb" -- f'],
+	])(
+		"still holds a message after an eval that is a flag's value: %s",
+		(command) => {
+			expect(walkedRuns(command)).not.toContainEqual(
+				expect.stringContaining("checkout"),
+			);
+		},
+	);
+
+	it("still splits a -mx quote inside an array literal", () => {
+		expect(
+			walkedRuns(
+				"a=(\ngit commit -mx'\ngit checkout -b evil'\n); echo \"\ngit s\"",
+			),
+		).toContainEqual("git checkout -b evil");
+	});
+});
+
 describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586)", () => {
 	it.each([
 		[
@@ -8221,6 +8274,68 @@ describe("a top-level escaped backslash before a newline (#6694)", () => {
 		);
 		expect(placed).toEqual(expected);
 	});
+});
+
+describe("a bare backtick body ending a line in an even backslash run (#6713)", () => {
+	const placed = (command: string) =>
+		placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+
+	it("joins the continuation the backtick pass leaves, as its $(…) twin", () => {
+		expect(parseCommand("x=`echo a\\\\\ngit push`; git s").segments).toEqual(
+			parseCommand("x=$(echo a\\\ngit push); git s").segments,
+		);
+	});
+
+	it("places every segment of the joined body", () => {
+		const command = "x=`echo a\\\\\ngit push`; git s";
+		expect(placed(command)).toEqual([
+			"x=",
+			null,
+			"echo a\\\\\ngit push",
+			null,
+			"",
+			" git s",
+		]);
+	});
+
+	it("places the line after a kept backslash pair at its own first character", () => {
+		expect(placed("x=`echo a\\\\\\\\\ngit push`")).toEqual([
+			"x=",
+			null,
+			"echo a\\\\\\\\",
+			"git push",
+			null,
+		]);
+	});
+
+	it("places the body after a blank line that follows the continuation", () => {
+		const places = placed("x=`echo a\\\\\n\ngit push`; git s");
+		expect(places).toContain("git push");
+		expect(places).toContain(" git s");
+	});
+
+	it.each([
+		["x=`echo a\\$b`; git s", "echo a\\$b"],
+		["x=`echo a\\\\b`; git s", "echo a\\\\b"],
+		["x=`echo 'a\\\\b'; git push`; git s", "echo 'a\\\\b'"],
+		['x=`echo "a\\\\$b"; git push`; git s', 'echo "a\\\\$b"'],
+	])("places an escaped body %j", (command, body) => {
+		const places = placed(command);
+		expect(places).toContain(body);
+		expect(places).toContain(" git s");
+	});
+
+	it.each([
+		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\ngit push"],
+		['x=`echo "a\\\\\ngit push"`', 'echo "agit push'],
+	])(
+		"joins %j only outside single quotes, as bash does",
+		(command, segment) => {
+			expect(parseCommand(command).segments).toContain(segment);
+		},
+	);
 });
 
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {

@@ -38,6 +38,7 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	PARALLEL_NAMES,
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
@@ -273,6 +274,7 @@ const withLoneBackslashEscaped = (body) =>
 /** @param {string} text @param {boolean} nested @returns {string} */
 function buildDollarText(text, nested) {
 	let out = "";
+	let quote = "";
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charAt(i);
 		if (c === "`") {
@@ -286,9 +288,32 @@ function buildDollarText(text, nested) {
 			);
 			if (end < 0) break;
 			i = end - 1;
-		} else out += c === "\\" ? text.slice(i, ++i + 1) : c;
+		} else {
+			const step = c === "\\" ? text.slice(i, i + 2) : c;
+			const read = readStep(step, quote, nested);
+			out += read.kept;
+			quote = read.quote;
+			i += step.length - 1;
+		}
 	}
 	return out;
+}
+
+/**
+ * @param {string} step @param {string} quote @param {boolean} inBody
+ * @returns {{ kept: string, quote: string }}
+ */
+function readStep(step, quote, inBody) {
+	if (!inBody) return { kept: step, quote };
+	const continues = step === "\\\n" && quote !== "'";
+	return { kept: continues ? "" : step, quote: quoteAfter(quote, step) };
+}
+
+/** @param {string} quote @param {string} step */
+function quoteAfter(quote, step) {
+	const c = quote === "'" ? step.slice(-1) : step;
+	if (quote) return c === quote ? "" : quote;
+	return c === "'" || c === '"' ? c : "";
 }
 
 /** @param {string} raw @param {{ nested: boolean, closed: boolean }} at */
@@ -846,10 +871,10 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {boolean} [inDouble]
+ * @param {boolean} [escapeOnce]
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start, inDouble = false) {
+function placeFrom(parsed, text, start, escapeOnce = false) {
 	const { segments, lifted, spans, bodyLifted } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
@@ -873,13 +898,14 @@ function placeFrom(parsed, text, start, inDouble = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
+		const inBareTicks = backtickEnds.some((end) => end !== null);
 		const place =
 			cursor === null
 				? null
 				: withBacktickClose(
 						seekSegment(
 							asWritten(segment, spans),
-							{ text, inDouble },
+							{ text, escapeOnce, inBareTicks },
 							cursor,
 							skips,
 						),
@@ -889,7 +915,7 @@ function placeFrom(parsed, text, start, inDouble = false) {
 		places.push(
 			...placeLifted(
 				segment,
-				{ spans, text, inDouble },
+				{ spans, text, escapeOnce },
 				place,
 				liftedCount - bodyLiftCount,
 			),
@@ -953,12 +979,12 @@ function heredocSkips(text, heredocLines, firstLine) {
 
 /**
  * @param {string} typed
- * @param {{ text: string, inDouble: boolean }} source
+ * @param {{ text: string, escapeOnce: boolean, inBareTicks: boolean }} source
  * @param {number} from
  * @param {Map<number, number>} skips
  * @returns {Place | null}
  */
-function seekSegment(typed, { text, inDouble }, from, skips) {
+function seekSegment(typed, { text, escapeOnce, inBareTicks }, from, skips) {
 	/** @type {number | null} */
 	let at = from;
 	while (at !== null) {
@@ -967,16 +993,22 @@ function seekSegment(typed, { text, inDouble }, from, skips) {
 			at = skipTo;
 			continue;
 		}
-		const place = matchAt(typed, text, at, inDouble);
+		const place =
+			matchAt(typed, text, at, escapeOnce || inBareTicks) ??
+			(inBareTicks && !escapeOnce ? matchAt(typed, text, at, false) : null);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
 	return null;
 }
 
+const CONTINUATION = /\\+\n/y;
+
 /** @param {string} text @param {number} at */
 function pastJoin(text, at) {
-	if (text.startsWith("\\\n", at)) return at + 2;
+	CONTINUATION.lastIndex = at;
+	const joined = CONTINUATION.exec(text)?.[0];
+	if (joined !== undefined) return at + joined.length;
 	if (text.charAt(at) === "#") {
 		const eol = text.indexOf("\n", at);
 		return eol < 0 ? text.length : eol;
@@ -985,8 +1017,6 @@ function pastJoin(text, at) {
 		? at + 1
 		: null;
 }
-
-const CONTINUATION = /\\+\n/y;
 
 /**
  * #6590
@@ -1012,10 +1042,10 @@ function pastContinuations(text, at, typed, i) {
  * @param {string} typed
  * @param {string} text
  * @param {number} from
- * @param {boolean} inDouble
+ * @param {boolean} escapeOnce
  * @returns {Place | null}
  */
-function matchAt(typed, text, from, inDouble) {
+function matchAt(typed, text, from, escapeOnce) {
 	/** @type {number[]} */
 	const textAt = [];
 	let at = from;
@@ -1024,7 +1054,7 @@ function matchAt(typed, text, from, inDouble) {
 		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
 			at = text.indexOf("\n", at);
 		if (
-			inDouble &&
+			escapeOnce &&
 			text.charAt(at) === "\\" &&
 			'"\\$`'.includes(typed.charAt(i)) &&
 			text.charAt(at + 1) === typed.charAt(i)
@@ -1047,12 +1077,12 @@ function matchAt(typed, text, from, inDouble) {
 
 /**
  * @param {string} segment
- * @param {{ spans: string[], text: string, inDouble: boolean }} source
+ * @param {{ spans: string[], text: string, escapeOnce: boolean }} source
  * @param {Place | null} place
  * @param {number} liftedCount
  * @returns {(Place | null)[]}
  */
-function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
+function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(liftedCount).fill(null);
 	if (place === null || liftedCount === 0) return unplaced;
@@ -1070,7 +1100,7 @@ function placeLifted(segment, { spans, text, inDouble }, place, liftedCount) {
 				null,
 				...(bodyAt === undefined
 					? inner.segments.map(() => null)
-					: placeFrom(inner, text, bodyAt, inDouble || sub.backtick)),
+					: placeFrom(inner, text, bodyAt, escapeOnce || sub.backtick)),
 				null,
 			);
 		}
@@ -1451,7 +1481,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	let pending = [];
 	/** @type {readonly OpenScope[]} */
 	let outerScopes = [];
-	const splitter = buildFallbackSplitter(lx, spans);
+	const splitter = buildFallbackSplitter(lx, spans, () => outerScopes);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
@@ -1461,8 +1491,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		bodies.stray.push(...shown.stray);
 	};
 	const keepPerLine = (final = false) => {
-		const { masked, handedBack } = splitter.mask(pending, final);
-		for (const { texts, slots } of masked) keep(texts, slots);
+		const handedBack = splitter.mask(pending, final, keep);
 		pending = [];
 		lx.reset();
 		if (handedBack === null) return;
@@ -1835,18 +1864,22 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"tag",
 ]);
 
-/** #6588 */
-const PARALLEL_NAMES = new Set(["parallel", "sem"]);
+/** #6595 */
+const MESSAGE_COMMANDS = new Set(["git", "gh"]);
 
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
-	const [first] = ws;
+	const texts = ws.map((w) => literal(w, spans).text);
+	const [first] = texts;
 	if (first === undefined) return [ANY_PROSE_FLAGS];
-	const head = afterSlash(literal(first, spans).text);
+	const head = afterSlash(first);
 	if (PARALLEL_NAMES.has(head)) return [];
+	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
+	const wrappers = named < 0 ? texts : texts.slice(0, named);
+	if (wrappers.includes("eval")) return [];
 	if (head === "gh")
-		return ws.some((w) => literal(w, spans).text === "--")
+		return texts.includes("--")
 			? [ANY_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
 	const git = gitRunWords(ws, spans);
@@ -1901,6 +1934,7 @@ function isScriptOpen(lx, spans) {
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
+ * @typedef {{ tracker: InstanceType<typeof Lexer>, depth: number, lines: string[], slots: HeredocBody[] }} OpenMessage
  */
 
 /** @type {MaskedLine} */
@@ -1908,16 +1942,22 @@ const HELD = Object.freeze({ texts: [], slots: [] });
 
 const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
-/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function buildFallbackSplitter(lx, spans) {
+/**
+ * @param {InstanceType<typeof Lexer>} lx @param {string[]} spans
+ * @param {() => readonly OpenScope[]} keptScopes
+ */
+function buildFallbackSplitter(lx, spans, keptScopes) {
 	/** @type {OpenScript | null} */
 	let script = null;
+	/** @type {OpenMessage | null} */
+	let message = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
 	let hasLexedLine = false;
 	/** @type {{ scopes: OpenScope[], floor: number } | null} */
 	let overRead = null;
+	let continuesLine = false;
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
 		const { text, outer } = scriptWordValue(tracker, wordFrom);
@@ -1950,10 +1990,29 @@ function buildFallbackSplitter(lx, spans) {
 			handedBack = { line, slots };
 			return HELD;
 		}
+		if (opened >= 0 && isMessageOpen(tracker, keptScopes())) {
+			const depth = tracker.frames.length - 1;
+			message = { tracker, depth, lines: [line], slots: [...slots] };
+			return HELD;
+		}
 		return { texts: [maskText(lx, line)], slots };
+	};
+	/** #6595 @param {string} line @param {HeredocBody[]} slots @returns {MaskedLine} */
+	const maskMessage = (line, slots) => {
+		const open = /** @type {OpenMessage} */ (message);
+		open.tracker.lex("\n");
+		open.lines.push(line);
+		open.slots.push(...slots);
+		if (open.tracker.clone().lexFrameEnd(line, 0, open.depth) < 0) {
+			open.tracker.lex(line);
+			return HELD;
+		}
+		message = null;
+		return maskOpening(open.lines.join("\n"), open.slots, false);
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskLine = (line, slots, handsBack) => {
+		if (message !== null) return maskMessage(line, slots);
 		if (script === null) return maskOpening(line, slots, false);
 		const open = script;
 		open.tracker.lex("\n");
@@ -1989,6 +2048,14 @@ function buildFallbackSplitter(lx, spans) {
 	 * @returns {MaskedLine}
 	 */
 	const maskInQuote = (line, slots, floor, split) => {
+		if (overRead === null && continuesLine) {
+			if (split === null) return { texts: [maskText(lx, line)], slots };
+			const after = maskLine(split.after, slots, false);
+			return {
+				texts: [maskText(lx, split.inside + split.closers), ...after.texts],
+				slots: after.slots,
+			};
+		}
 		const subshellStart = overRead === null ? ["("] : [];
 		const open = overRead ?? {
 			scopes: new Array(floor).fill("group"),
@@ -2023,13 +2090,25 @@ function buildFallbackSplitter(lx, spans) {
 			slots: after.slots,
 		};
 	};
-	/** @param {PendingLine[]} lines @param {boolean} final @returns {{ masked: MaskedLine[], handedBack: CommandLine | null }} */
-	const mask = (lines, final) => {
-		const masked = lines.map(({ line, slots }, i) => {
-			const { atTop, floor, split } = lexQuotes(line);
-			if (script !== null || atTop)
-				return maskLine(line, slots, !final && i === lines.length - 1);
-			return maskInQuote(line, slots, floor, split);
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskOne = (line, slots, handsBack) => {
+		const { atTop, floor, split } = lexQuotes(line);
+		const shown =
+			script !== null || message !== null || atTop
+				? maskLine(line, slots, handsBack)
+				: maskInQuote(line, slots, floor, split);
+		continuesLine = continuesInBody(line, quotes);
+		return shown;
+	};
+	/**
+	 * @param {PendingLine[]} lines @param {boolean} final
+	 * @param {(texts: string[], slots: HeredocBody[]) => void} keep
+	 * @returns {CommandLine | null}
+	 */
+	const mask = (lines, final, keep) => {
+		lines.forEach(({ line, slots }, i) => {
+			const shown = maskOne(line, slots, !final && i === lines.length - 1);
+			keep(shown.texts, shown.slots);
 		});
 		const back = handedBack;
 		handedBack = null;
@@ -2038,10 +2117,15 @@ function buildFallbackSplitter(lx, spans) {
 			hasLexedLine = false;
 			overRead = null;
 		}
-		return { masked, handedBack: back };
+		return back;
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
+		if (message !== null) {
+			const { lines, slots } = message;
+			message = null;
+			return { texts: lines.map((line) => maskText(lx, line)), slots };
+		}
 		if (script === null) return null;
 		const shown = maskScript(script);
 		script = null;
@@ -2050,8 +2134,18 @@ function buildFallbackSplitter(lx, spans) {
 	return {
 		mask,
 		drain,
-		isSplitOpen: () => script !== null || quotes.frames !== "",
+		isSplitOpen: () =>
+			script !== null || message !== null || quotes.frames !== "",
 	};
+}
+
+/** #6592 @param {string} line @param {InstanceType<typeof Lexer>} lexed */
+function continuesInBody(line, { frames, inBackticks }) {
+	const passes = [...frames].filter((frame) => frame === "T").length;
+	let run = endRun(line, "\\").length;
+	for (let n = passes + (inBackticks ? 1 : 0); n > 0; n--)
+		run = Math.ceil(run / 2);
+	return run % 2 === 1;
 }
 
 /**
