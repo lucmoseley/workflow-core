@@ -50,6 +50,7 @@ const {
 	compactionVerdictFaults,
 	VERDICT_MARKER,
 	readParentRevs,
+	primeHeadReads,
 	readMapTextAt,
 	LEDGER_ENTRY_CAP_BYTES,
 	PROSE_CAP_WORDS,
@@ -1251,13 +1252,8 @@ function checkPointerShapes(r, { restatementData, figures }) {
 	};
 }
 
-/**
- * @param {Ctx} ctx
- * @param {string} mapPath
- */
-function isMapDirty(ctx, mapPath) {
-	return ctx.has("--map-dirty") || isDirty(mapPath);
-}
+/** @param {string} dataDir */
+const markFileIn = (dataDir) => path.join(dataDir, DATA_FILES.highWater);
 
 /**
  * @param {Run} r
@@ -1326,7 +1322,7 @@ function readHighWaterMark(ctx, markFile) {
 /** @param {Run} r */
 function checkHighWaterMark(r) {
 	const { ctx, text, mapPath, dataDir } = r;
-	const markFile = path.join(dataDir, DATA_FILES.highWater);
+	const markFile = markFileIn(dataDir);
 	const mark = readHighWaterMark(ctx, markFile);
 
 	const reusedOrNull = newIdsAtOrBelowMark(text, mapPath, mark);
@@ -1383,7 +1379,7 @@ const buildConsumesLine = (/** @type {ConsumesFault} */ d) =>
  * @param {Run} r
  * @param {{
  *   headings: Headings,
- *   mapDirty: boolean,
+ *   mapDirty: () => boolean,
  * }} state
  */
 function checkConsumes(r, { headings, mapDirty }) {
@@ -1403,6 +1399,7 @@ function checkConsumes(r, { headings, mapDirty }) {
 
 	const malformedConsumes = consumes.dead.filter((d) => d.shape);
 	const unresolvedConsumes = consumes.dead.filter((d) => !d.shape);
+	const dirty = unresolvedConsumes.length > 0 && mapDirty();
 
 	reportFault(ctx, {
 		tag: "MALFORMED-CONSUMES",
@@ -1426,8 +1423,8 @@ function checkConsumes(r, { headings, mapDirty }) {
 		key: "references",
 		items: unresolvedConsumes,
 		line: buildConsumesLine,
-		severity: mapDirty ? "warn" : "fail",
-		advice: mapDirty
+		severity: dirty ? "warn" : "fail",
+		advice: dirty
 			? `${mapPath} has uncommitted edits, so the sidecar may not have been ` +
 				"written yet. Land the edit, then re-run."
 			: "The target was renamed or removed — send the reference " +
@@ -1476,17 +1473,18 @@ function checkPairScope(r) {
 /**
  * @param {Run} r
  * @param {string[]} pointerFaults
- * @param {boolean} mapDirty
+ * @param {() => boolean} mapDirty
  */
 function reportPointerShape(r, pointerFaults, mapDirty) {
 	const { ctx, mapPath } = r;
+	const dirty = pointerFaults.length > 0 && mapDirty();
 	reportFault(ctx, {
 		tag: "POINTER-SHAPE",
 		msg: `${pointerFaults.length} Section B pointer bullet(s) disagree with their sidecar:`,
 		key: "pointers",
 		items: pointerFaults,
-		severity: mapDirty ? "warn" : "fail",
-		advice: mapDirty
+		severity: dirty ? "warn" : "fail",
+		advice: dirty
 			? `${mapPath} has uncommitted edits — a half-rewritten entry is a live ` +
 				"session mid-edit. Finish the edit and re-run."
 			: "A `Restated in` or `Supersedes` bullet is a pointer and nothing " +
@@ -2038,6 +2036,7 @@ function runChecks(ctx) {
 	const { root, underRoot, mapPath, dataDir } = resolveLocations(ctx);
 	skipOnConflict(ctx);
 	const { text, stamp, entries } = readMap(ctx, mapPath);
+	primeHeadReads(mapPath, markFileIn(dataDir));
 	const sidecar = readClassSidecar(ctx, { dataDir, underRoot });
 	const { allTracked, resolvable } = walkTree(ctx, root);
 	/** @type {Run} */
@@ -2088,7 +2087,7 @@ function runChecks(ctx) {
 	const strays = checkStrays(ctx, headings);
 	const settledMissing = checkSettledAt(ctx, figures);
 	const pointers = checkPointerShapes(r, { restatementData, figures });
-	const mapDirty = isMapDirty(ctx, mapPath);
+	const mapDirty = () => ctx.has("--map-dirty") || isDirty(mapPath);
 	const pointerFaults = [
 		...pointers.pointerFaults,
 		...reconcilePointerSidecars(r, figures, pointers),
