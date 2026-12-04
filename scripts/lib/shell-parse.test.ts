@@ -8084,6 +8084,19 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		return chain.kinds;
 	};
 
+	it.each(["a=(1 2)", "x=1 a=(1 2)", "a=(1) b=(2)"])(
+		"reads back an array that ends the command as typed: %s (#6787)",
+		(command) => {
+			const parsed = parseCommand(command);
+			const chain = parsed.chains.get(0);
+			if (!chain) throw new Error(`no chain in ${command}`);
+			const joined = joinPlaces(placeSegments(parsed), chain, command);
+			expect(joined?.textAt.map((at) => command.charAt(at)).join("")).toBe(
+				command,
+			);
+		},
+	);
+
 	it("joins a place of 300k typed characters without overflowing the stack", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
 		const first = {
