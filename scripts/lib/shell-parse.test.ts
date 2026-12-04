@@ -91,6 +91,12 @@ const walkWritten = (command: string): string[] => {
 	return out;
 };
 
+const walkLeadingAndWords = (command: string) => {
+	const { spans } = parseCommand(command);
+	const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
+	return walkMap(command, (c) => [written(c.leading), written(c.words)]);
+};
+
 const gitLoops = (command: string) =>
 	walkMap(command, (c) => [c.words[0], c.loops()] as const).filter(
 		([head]) => head === "git",
@@ -572,11 +578,7 @@ describe("walkCommands", () => {
 	])(
 		"reads an escaped space as part of its word: %s (#6583)",
 		(command, leading, walked) => {
-			const { spans } = parseCommand(command);
-			const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
-			expect(
-				walkMap(command, (c) => [written(c.leading), written(c.words)]),
-			).toEqual([[leading, walked]]);
+			expect(walkLeadingAndWords(command)).toEqual([[leading, walked]]);
 		},
 	);
 
@@ -594,6 +596,54 @@ describe("walkCommands", () => {
 		"reads the command an escaped space or name leaves in place: %s (#6583)",
 		(command, walked) => {
 			expect(walkWritten(command)).toEqual([walked.join(" ")]);
+		},
+	);
+
+	it.each([
+		[
+			"a[0\n#]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+			["a[0\n#]=1", "WFC_ALLOW_BRANCH=1"],
+			["git", "commit", "-m", "x"],
+		],
+		["a[0\n#]=1 echo RAN", ["a[0\n#]=1"], ["echo", "RAN"]],
+		["a[0 ]=1 rm x", ["a[0 ]=1"], ["rm", "x"]],
+		["a[x y]=1 git push", ["a[x y]=1"], ["git", "push"]],
+		["a[ ]=1 git push", ["a[ ]=1"], ["git", "push"]],
+		[`a[$${"{"}x:-]} y]=1 git push`, [`a[$${"{"}x:-]} y]=1`], ["git", "push"]],
+		[`a[$${"{"}x#]} y]=1 git push`, [`a[$${"{"}x#]} y]=1`], ["git", "push"]],
+		[`a[$${"{"}x/]/} y]=1 git push`, [`a[$${"{"}x/]/} y]=1`], ["git", "push"]],
+		[`a[$${"{"}x:-[} y]=1 git push`, [`a[$${"{"}x:-[} y]=1`], ["git", "push"]],
+		[`a[$${"{"}x[0]} y]=1 git push`, [`a[$${"{"}x[0]} y]=1`], ["git", "push"]],
+		["a[1;2]=1 git push", ["a[1;2]=1"], ["git", "push"]],
+		["a[(1) | 2]=1 git push", ["a[(1) | 2]=1"], ["git", "push"]],
+		["X=1 a[b[1 2] 3]=1 git push", ["X=1", "a[b[1 2] 3]=1"], ["git", "push"]],
+		["x[0 ] git push", [], ["x[0 ]", "git", "push"]],
+		[">/dev/null a[0 ]=1 git push", ["a[0 ]=1"], ["git", "push"]],
+		[">f X=1 a[0 ]=1 git push", ["X=1", "a[0 ]=1"], ["git", "push"]],
+		["{fd}>/dev/null a[0 ]=1 git push", ["a[0 ]=1"], ["git", "push"]],
+		["X=1 2>&1 a[0 ]=1 y", ["X=1"], ["a[0", "]=1", "y"]],
+		["echo x >f a[0 ]=1 y", [], ["echo", "x", "a[0", "]=1", "y"]],
+		["echo a[0 ]=1 x", [], ["echo", "a[0", "]=1", "x"]],
+		['"X"=1 a[0 ]=1 x', [], ['"X"=1', "a[0", "]=1", "x"]],
+	])(
+		"reads a subscript in assignment position to its balancing ] as one word: %j (#6664)",
+		(command, leading, walked) => {
+			expect(walkLeadingAndWords(command)).toEqual([[leading, walked]]);
+		},
+	);
+
+	it.each([
+		["a[$(git push) x]=1 rm y", ["git push", "rm y"]],
+		["a[`git push` x]=1 rm y", ["git push", "rm y"]],
+		["X=$(echo a b) a[0 ]=1 rm y", ["echo a b", "rm y"]],
+		["X=1 >f a[0 ; git push ; ]", ["a[0", "git push", "]"]],
+		[":<<E; a[0\n]=1 git push\nE", [":", "git push"]],
+		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
+		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
+	])(
+		"walks the commands around and inside a subscript holding a blank: %j (#6664)",
+		(command, runs) => {
+			expect(walkWritten(command)).toEqual(runs);
 		},
 	);
 
