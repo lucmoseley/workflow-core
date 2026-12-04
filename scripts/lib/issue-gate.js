@@ -719,7 +719,8 @@ function momentAt(t) {
 const OPENS_RE =
 	/\b(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)\b/i;
 const CLAUSE_BREAK_RE = /[,;:—–]|\.\s/;
-const CLOSES_RE = /\b(?:end(?:s|ed|ing)?|until|till|through|before|by)\b/i;
+const CLOSES_RE =
+	/\b(?:end(?:s|ed|ing)?|until|till|through|before|by)(?: (?:at|on))?\s*$/i;
 const ADDED_RE = /^,? (?:for|plus|\+) $/i;
 
 /**
@@ -727,10 +728,18 @@ const ADDED_RE = /^,? (?:for|plus|\+) $/i;
  * @param {string} key
  */
 function windowEnd(at, key) {
-	const n = Number.parseInt(key, 10);
-	if (/^\d+h$/.test(key)) return at + n * 36e5;
+	const [, count, unit] = /^(\d+)(h|month)$/.exec(key) ?? [];
+	if (!count) throw new Error(`no window end for the duration key ${key}`);
+	const n = Number(count);
+	if (unit === "h") return at + n * 36e5;
 	const end = new Date(at);
+	const day = end.getUTCDate();
+	end.setUTCDate(1);
 	end.setUTCMonth(end.getUTCMonth() + n);
+	const monthDays = new Date(
+		Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0),
+	).getUTCDate();
+	end.setUTCDate(Math.min(day, monthDays));
 	return end.getTime();
 }
 
@@ -785,13 +794,13 @@ function earlyLapseFaults(text) {
 	const lapsesAt = witaDayStart(Date.parse(`${parsed.iso}T00:00:00Z`));
 	const late = [gate, ...liveBases(text)]
 		.flatMap((m) => momentsIn(text, m))
-		.map((t) => ({ ...t, last: t.ends ?? t.at }))
-		.filter((t) => t.last > lapsesAt)
-		.sort((a, b) => b.last - a.last);
+		.map((t) => ({ ...t, until: t.ends ?? t.at }))
+		.filter((t) => t.until > lapsesAt)
+		.sort((a, b) => b.until - a.until);
 	const [last] = late;
 	if (!last) return [];
 	const line = gate[0].trim();
-	const holds = new Date(witaDay(last.last - 1) + 864e5)
+	const holds = new Date(witaDay(last.until - 1) + 864e5)
 		.toISOString()
 		.slice(0, 10);
 	return [
