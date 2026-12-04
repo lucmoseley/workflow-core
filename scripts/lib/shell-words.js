@@ -123,12 +123,31 @@ const DOUBLE_BACKTICK_ESCAPES = `${BACKTICK_ESCAPES}"`;
 const backtickEscapes = (quoted) =>
 	quoted ? DOUBLE_BACKTICK_ESCAPES : BACKTICK_ESCAPES;
 
+/** @typedef {{ text: string, escaped: boolean }} EscapeRun */
+
+/** @param {string} text @param {string} escapable @returns {EscapeRun[]} */
+function escapeRuns(text, escapable) {
+	/** @type {EscapeRun[]} */
+	const runs = [];
+	let from = 0;
+	for (const m of text.matchAll(/\\([\s\S])/g)) {
+		const c = m[1] ?? "";
+		if (!escapable.includes(c)) continue;
+		runs.push(
+			{ text: text.slice(from, m.index), escaped: false },
+			{ text: c === "\n" ? "" : c, escaped: true },
+		);
+		from = m.index + m[0].length;
+	}
+	runs.push({ text: text.slice(from), escaped: false });
+	return runs;
+}
+
 /** @param {string} text @param {string} escapable */
 const unescapeAmong = (text, escapable) =>
-	text.replace(/\\([\s\S])/g, (pair, c) => {
-		if (!escapable.includes(c)) return pair;
-		return c === "\n" ? "" : c;
-	});
+	escapeRuns(text, escapable)
+		.map((run) => run.text)
+		.join("");
 
 /** @typedef {[from: number, to: number]} CharPlace */
 /** @typedef {{ text: string, quoted: boolean }} GlobRun */
@@ -1505,6 +1524,7 @@ module.exports = {
 	BACKTICK_ESCAPES,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
+	escapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,
