@@ -76,6 +76,14 @@ describe("readRegistry", () => {
 		).toBe(70);
 	});
 
+	it("keeps an escaped blank inside an argument (#6679)", () => {
+		expect(
+			readRegistry({
+				X: [{ hooks: [{ command: "scripts/a.sh my\\ label || true" }] }],
+			}).invocations,
+		).toEqual([{ script: "a.sh", args: ["my label"] }]);
+	});
+
 	it("reads each command's script and its own arguments, stopping at the shell's operators", () => {
 		expect(invocations).toEqual([
 			{ script: "guard-cpu-load.sh", args: [] },

@@ -2,6 +2,7 @@ const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const {
 	BASH_SPACE,
 	asWritten,
+	decodedCommands,
 	parseCommand,
 	unmask,
 	walkCommands,
@@ -326,18 +327,20 @@ function launchKey(given) {
 
 /** @param {St} st @param {import("./shell-parse.js").Parsed} parsed */
 function wholeSuiteLaunch(st, parsed) {
-	const declared = (st.ctx.declaredTest() ?? "")
-		.split(/[ \t\n]+/)
-		.filter(Boolean);
-	if (declared.length === 0) return false;
-	const key = launchKey(declared);
+	const declared = decodedCommands(st.ctx.declaredTest() ?? "");
+	const [only] = declared;
+	if (declared.length !== 1 || only === undefined || only.length === 0)
+		return false;
+	const key = launchKey(only);
 	let found = false;
 	walkCommands(
 		parsed,
 		(cmd) => {
 			if (found) return;
 			found = cmd.runs().some(({ words }) => {
-				if (words.length === 0 || launchKey(words) !== key) return false;
+				if (words.length === 0) return false;
+				const typed = words.map((w) => literal(w, cmd.spans).text);
+				if (launchKey(typed) !== key) return false;
 				const launch = launchOf(st, words);
 				if (launch?.kind === "wrapper") return false;
 				return !(

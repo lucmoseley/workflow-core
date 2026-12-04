@@ -3,8 +3,8 @@ const path = require("node:path");
 const { mainChainRecords } = require("./transcript");
 const { requiredGroup } = require("./regex-group.mts");
 const { tally } = require("./guard-fires");
+const { decodedCommands } = require("./shell-parse.js");
 
-const HEREDOC_OPEN = /<<-?\s*["']?([A-Za-z_][\w]*)["']?/;
 const TYPED_COMMAND = /<command-name>\/([\w:-]+)<\/command-name>/g;
 
 /**
@@ -92,63 +92,6 @@ function npmScripts(pkg) {
 	return Object.keys(pkg?.scripts ?? {});
 }
 
-/**
- * @param {string} command
- * @returns {string}
- */
-function stripHeredocs(command) {
-	const lines = String(command || "").split("\n");
-	const out = [];
-	/** @type {string | null} */
-	let until = null;
-	for (const line of lines) {
-		if (until !== null) {
-			if (line.trim() === until) until = null;
-			continue;
-		}
-		out.push(line);
-		const open = line.match(HEREDOC_OPEN);
-		if (open) until = requiredGroup(open, 1, HEREDOC_OPEN);
-	}
-	return out.join("\n");
-}
-
-/**
- * @param {string} text
- * @returns {string | null}
- */
-function openQuote(text) {
-	let open = null;
-	for (let i = 0; i < text.length; i += 1) {
-		const c = text[i];
-		if (c === "\\") {
-			i += 1;
-			continue;
-		}
-		if (open) {
-			if (c === open) open = null;
-		} else if (c === "'" || c === '"') open = c;
-	}
-	return open;
-}
-
-/**
- * @param {string} text
- * @returns {string[]}
- */
-function parseLogicalLines(text) {
-	const out = [];
-	let buf = "";
-	for (const line of text.split("\n")) {
-		buf = buf ? `${buf} ${line}` : line;
-		if (openQuote(buf)) continue;
-		out.push(buf);
-		buf = "";
-	}
-	if (buf) out.push(buf);
-	return out;
-}
-
 const KEYWORDS = new Set([
 	"for",
 	"do",
@@ -171,25 +114,13 @@ const KEYWORDS = new Set([
 	"trap",
 ]);
 
-/**
- * @param {string} command
- * @returns {string[]}
- */
-function segments(command) {
-	return parseLogicalLines(stripHeredocs(command))
-		.flatMap((line) => line.split(/&&|\|\||[;|]/))
-		.map((s) => s.replace(/[(){}`]|\$\(/g, " ").trim())
-		.filter(Boolean);
-}
-
 const PREFIXES = /^(?:[A-Za-z_][\w]*=\S*|sudo|time|command|exec|nohup|!)$/;
 
 /**
- * @param {string} segment
+ * @param {string[]} words
  * @returns {string[]}
  */
-function verbTokens(segment) {
-	const words = segment.split(/\s+/).filter((w) => w && !/^[0-9]*[<>]/.test(w));
+function verbTokens(words) {
 	const verb = words.findIndex((w) => !PREFIXES.test(w));
 	return verb === -1 ? [] : words.slice(verb);
 }
@@ -209,14 +140,13 @@ const SUB_VERBS = new Set([
 const BARE = /^[a-z][a-z0-9:._-]*$/;
 
 /**
- * @param {string} segment
+ * @param {string[]} command
  * @returns {string | null}
  */
-function commandShape(segment) {
-	const words = verbTokens(segment);
-	const [first] = words;
-	if (first === undefined) return null;
-	const verb = first.replace(/^["']|["']$/g, "");
+function commandShape(command) {
+	const words = verbTokens(command);
+	const [verb] = words;
+	if (verb === undefined) return null;
 	if (verb.includes("/")) return verb.replace(/^\.\//, "");
 	// #5529
 	if (!/^[a-z_][\w.:-]*$/.test(verb) || KEYWORDS.has(verb)) return null;
@@ -234,9 +164,7 @@ function commandShape(segment) {
 function pathVerbShape(verb, words) {
 	const inline = words.slice(1).find((w) => w === "-c" || w === "-e");
 	if (inline) return `${verb} ${inline}`;
-	const target = (words.slice(1).find((w) => !w.startsWith("-")) ?? "")
-		.replace(/["']/g, "")
-		.trim();
+	const target = (words.slice(1).find((w) => !w.startsWith("-")) ?? "").trim();
 	return target ? `${verb} ${target}` : verb;
 }
 
@@ -255,13 +183,13 @@ function subVerbShape(verb, words) {
 }
 
 /**
- * @param {string} command
+ * @param {string} commandText
  * @returns {string[]}
  */
-function npmRunNames(command) {
+function npmRunNames(commandText) {
 	const names = [];
-	for (const segment of segments(command)) {
-		const words = verbTokens(segment);
+	for (const command of decodedCommands(commandText)) {
+		const words = verbTokens(command);
 		if (words[0] !== "npm") continue;
 		const rest = words.slice(1).filter((w) => !w.startsWith("-"));
 		if (rest[0] === "run" || rest[0] === "run-script") {
@@ -346,8 +274,8 @@ function recordShapes(record) {
 		if (part?.type !== "tool_use" || part.name !== "Bash") continue;
 		const id = part.id ?? record.uuid ?? "";
 		const seen = new Set();
-		for (const segment of segments(part.input?.command ?? "")) {
-			const shape = commandShape(segment);
+		for (const command of decodedCommands(part.input?.command ?? "")) {
+			const shape = commandShape(command);
 			if (!shape || seen.has(shape)) continue;
 			seen.add(shape);
 			out.push({ shape, at, key: `${shape} ${id}` });
