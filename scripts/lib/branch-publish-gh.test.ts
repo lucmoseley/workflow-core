@@ -73,6 +73,23 @@ describe("a pull request is denied", () => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
+	it.each([
+		`a=(gh pr create); x="\${a[*]}"; $x`,
+		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
+	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
+		'read IFS <<< ""; x="gh pr create --fill"; $x',
+		`read IFS; a=(gh pr create); ${"$"}{a[@]}`,
+	])(
+		"%s, a split head under an IFS the walk lost track of (#6832)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");

@@ -1542,12 +1542,33 @@ describe("a gate line with no basis (#577)", () => {
 		expect((await faulted(fisher(50))).fault).toBe(false);
 	});
 
+	it("raises one WARN for two faults worded alike, not one each", async () => {
+		const line =
+			"**Gate basis:** baseline 3/30 boots (10.0%, #4081); target the baseline point; 95% one-sided, one-sided Fisher; pass = 0 leaps in n = 107 boots";
+		const { r } = await faulted(
+			`**Gated on:** 107 boots with no leap — abandon if: the machine leaves WSL2\n${line}\n\n${line}`,
+		);
+		expect(r.status).toBe(0);
+		expect(r.out.split("it states n = 107")).toHaveLength(2);
+		expect(
+			r.out.split(
+				"re-gate to the window the basis's own figures give, or correct the figures",
+			),
+		).toHaveLength(2);
+	});
+
 	it("warns on a date gate that lapses before its own moment, until the date that holds has passed (#6365)", async () => {
 		const lapse = (d: string) =>
 			`**Gated until:** ${d} — ends ${d}T02:38Z\n**Gate basis:** #12 measured the weekly export`;
 		const { r, fault } = await faulted(lapse("2099-01-01"));
 		expect(fault).toBe(true);
+		expect(r.out).toContain(
+			"`**Gated until:**` date lapses at its WITA day's start, before the moment it names",
+		);
 		expect(r.out).toContain("no earlier than 2099-01-02");
+		expect(r.out).toContain(
+			"re-gate to the date that holds, or to a `**Gated on:**` line with a time check",
+		);
 		expect((await faulted(lapse("2020-01-01"))).fault).toBe(false);
 	});
 
