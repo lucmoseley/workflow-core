@@ -1999,7 +1999,7 @@ const wrapperCdText = (run, spans) =>
 
 /** @param {string} span */
 function spanShown(span) {
-	if (expansionOpenLength(span)) return span;
+	if (span.startsWith("\\") || expansionOpenLength(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
