@@ -1780,9 +1780,16 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/** @param {string} segment @param {string[]} spans @param {boolean} [inScript] */
-function guardedWords(segment, spans, inScript = false) {
-	const { words, wi, ran } = commandWords(segment, { bare: !inScript });
+/**
+ * @param {string} segment @param {string[]} spans
+ * @param {{ inScript?: boolean, bare?: boolean }} [opts]
+ */
+function guardedWords(
+	segment,
+	spans,
+	{ inScript = false, bare = !inScript } = {},
+) {
+	const { words, wi, ran } = commandWords(segment, { bare });
 	const run = words.slice(wi);
 	if (!ran) return null;
 	const heads = inScript ? unwrappedHeads(run, spans) : run.slice(0, 1);
@@ -1805,10 +1812,12 @@ const isCommandAbsorbed = (line, spans) =>
 		isMaskedAbsorbed(maskText(new Lexer(spans), line), spans, false),
 	);
 
-/** @param {string} masked @param {string[]} spans @param {boolean} inScript */
+/** #6732 @param {string} masked @param {string[]} spans @param {boolean} inScript */
 const isMaskedAbsorbed = (masked, spans, inScript) =>
 	flatSegments(masked).some(
-		(seg) => guardedWords(seg, spans, inScript) !== null,
+		(seg, i) =>
+			guardedWords(seg, spans, { inScript, bare: !inScript && i === 0 }) !==
+			null,
 	);
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
