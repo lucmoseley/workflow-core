@@ -2075,6 +2075,7 @@ const refillWorld = () => {
 		if (args[0] === "rev-parse") return moved ? "bbb\n" : "aaa\n";
 		if (args[0] === "diff")
 			return moved ? "docs/fixture-untested.md\n" : "docs/fixture-doc.md\n";
+		if (args[0] !== "list") return "";
 		listed += 1;
 		return listed === 2 ? "\n" : "a.test.ts\n";
 	};
@@ -2406,8 +2407,8 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		expect(got.argv).not.toContain("HEAD~1");
 	});
 
-	it("asks git and vitest about the same ref, keeping renames and deletions on git's side", () => {
-		const io = exec({ changed: [], selects: [] });
+	it("asks git alone about the ref, keeping renames and deletions on its side, and hands vitest the paths (#6638)", () => {
+		const io = exec({ changed: ["docs/fixture-doc.md"], selects: [] });
 		plan(["--changed", "HEAD~3"], {}, io);
 		expect(io.calls[0]).toEqual([
 			"git",
@@ -2416,13 +2417,13 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			"--no-renames",
 			"HEAD~3",
 		]);
-		expect(io.calls[1]).toEqual([
+		const list = present(io.calls.find((c) => c[1] === "list"));
+		expect(list.slice(0, 3)).toEqual([
 			"/repo/node_modules/.bin/vitest",
 			"list",
-			"--changed",
-			"HEAD~3",
 			"--filesOnly",
 		]);
+		expect(list).not.toContain("--changed");
 	});
 
 	it("says so and runs nothing where the diff reaches no test file at all", () => {
@@ -3703,7 +3704,6 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 		expect(listCall(io)).toEqual([
 			"/repo/node_modules/.bin/vitest",
 			"list",
-			"--changed",
 			"--filesOnly",
 			"--config",
 			probePath,
@@ -3786,15 +3786,15 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 
 	for (const key of ["dependencies", "devDependencies", "overrides"])
 		it(`still selects the whole suite where the diff touches ${key}`, () => {
-			const { got, io } = withKey(key, { left: "1.0.0" });
+			const { got, fs: fsImpl } = withKey(key, { left: "1.0.0" });
 			expect(got.narrowed).toBe(false);
-			expect(listCall(io)).not.toContain("--config");
+			expect(fsImpl.written[probePath]).not.toContain("forceRerunTriggers");
 		});
 
 	it("still selects the whole suite for a key nobody has allow-listed", () => {
-		const { got, io } = withKey("workspaces", ["packages/*"]);
+		const { got, fs: fsImpl } = withKey("workspaces", ["packages/*"]);
 		expect(got.narrowed).toBe(false);
-		expect(listCall(io)).not.toContain("--config");
+		expect(fsImpl.written[probePath]).not.toContain("forceRerunTriggers");
 	});
 
 	it("counts a REMOVED key as changed, not only an added or edited one", () => {
@@ -3865,17 +3865,16 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			expect(plan(io, fsImpl)?.narrowed).toBe(false);
 		});
 
-	it("fails closed where the scratch config cannot be written, and passes no --config", () => {
+	it("fails closed where the scratch config cannot be written, asking vitest nothing", () => {
 		const io = exec({
 			changed: [PACKAGE_JSON],
 			selects: ["a.test.ts"],
 			old: { scripts: { test: "old" } },
 		});
-		const got = present(
+		expect(() =>
 			plan(io, files({ scripts: { test: "new" } }, { writeThrows: true })),
-		);
-		expect(got.narrowed).toBe(false);
-		expect(listCall(io)).not.toContain("--config");
+		).toThrow("--changed could not be expanded");
+		expect(io.calls.some((c) => c[1] === "list")).toBe(false);
 	});
 
 	it("asks git nothing about package.json where the diff does not touch it", () => {
@@ -3883,10 +3882,11 @@ describe("the package.json bail-out, narrowed for an allow-listed key set (manta
 			changed: ["docs/fixture-doc.md"],
 			selects: ["a.test.ts"],
 		});
-		const got = present(plan(io, files({})));
+		const fsImpl = files({});
+		const got = present(plan(io, fsImpl));
 		expect(got.narrowed).toBe(false);
 		expect(io.calls.some((c) => c[1] === "show")).toBe(false);
-		expect(listCall(io)).not.toContain("--config");
+		expect(fsImpl.written[probePath]).not.toContain("forceRerunTriggers");
 	});
 
 	it("reads the old side at the ref --changed was given", () => {
@@ -7354,5 +7354,98 @@ describe("vitest's compile cache (#6257)", () => {
 			stdout.mockRestore();
 			fs.rmSync(real, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("the paths vitest's related walk is handed, widened over require (#6638)", () => {
+	const probe = "/tmp/wfc-vitest-probe-6638.mts";
+
+	const writer = (dir: string) => (file: string, body: string) => {
+		fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+		fs.writeFileSync(path.join(dir, file), body);
+	};
+
+	const relatedFor = (
+		root: string,
+		changed: string[],
+		argv: string[] = ["--changed"],
+	) => {
+		const written: Record<string, string> = {};
+		expandChanged(argv, {
+			root,
+			bin: path.join(root, "node_modules", ".bin", "vitest"),
+			execFn: (file: string, args: string[], opts: ExecFileSyncOptions) => {
+				if (file !== "git") return "\n";
+				if (args[0] === "diff") return `${changed.join("\n")}\n`;
+				if (args.includes("--others") && !args.includes("--cached")) return "";
+				return cp.execFileSync(file, args, opts);
+			},
+			fs: {
+				readFileSync: (file: string) => fs.readFileSync(file, "utf8"),
+				writeFileSync: (file: string, data: string) => {
+					written[file] = data;
+				},
+				unlinkSync: noop,
+			},
+			probeConfig: probe,
+			loadEdges: () => ({}),
+			renderEdges: () => ({}),
+			err: { write: () => true },
+		});
+		const related = present(
+			present(written[probe]).match(/related: (\[[^\]]*\])/),
+		)[1];
+		return (JSON.parse(present(related)) as string[]).map((p) =>
+			path.relative(root, p),
+		);
+	};
+
+	it("selects a test that reaches the diff only through a CommonJS require", () => {
+		expect(
+			relatedFor(path.resolve(import.meta.dirname, ".."), [
+				"scripts/lib/shell-parse.js",
+			]),
+		).toContain("scripts/lib/suite-concurrency.test.ts");
+	});
+
+	it("leaves out a vitest config that imports the diff, which would select the whole suite", () => {
+		const dir = repo();
+		const put = writer(dir);
+		put("lib/leaf.js", "module.exports = 1;\n");
+		put("lib/mid.js", 'module.exports = require("./leaf.js");\n');
+		put("lib/mid.test.ts", 'import "./mid.js";\n');
+		put("vitest.config.ts", 'import "./lib/leaf.js";\n');
+		cp.execFileSync("git", ["add", "-A"], { cwd: dir });
+		const got = relatedFor(dir, ["lib/leaf.js"]);
+		expect(got).toEqual(
+			expect.arrayContaining(["lib/leaf.js", "lib/mid.js", "lib/mid.test.ts"]),
+		);
+		expect(got).not.toContain("vitest.config.ts");
+	});
+
+	it("widens an adopted path however it is spelt, relative or absolute", () => {
+		const dir = repo();
+		const put = writer(dir);
+		put("lib/leaf.js", "module.exports = 1;\n");
+		put("lib/mid.test.ts", 'import "./leaf.js";\n');
+		cp.execFileSync("git", ["add", "-A"], { cwd: dir });
+		for (const spelt of ["./lib/leaf.js", path.join(dir, "lib/leaf.js")])
+			expect(relatedFor(dir, [], ["--adopt", spelt])).toContain(
+				"lib/mid.test.ts",
+			);
+	});
+
+	it("follows no comment or type-only import, which loads nothing and would chain the setup file in", () => {
+		const dir = repo();
+		const put = writer(dir);
+		put("lib/leaf.js", "module.exports = 1;\n");
+		put("lib/doc.js", '/** @typedef {import("./leaf.js").T} T */\n');
+		put("lib/typed.ts", 'import type { T } from "./leaf.js";\n');
+		put("lib/real.ts", 'import "./leaf.js";\n');
+		cp.execFileSync("git", ["add", "-A"], { cwd: dir });
+		expect(relatedFor(dir, ["lib/leaf.js"]).sort()).toEqual([
+			"lib/leaf.js",
+			"lib/real.ts",
+		]);
 	});
 });
