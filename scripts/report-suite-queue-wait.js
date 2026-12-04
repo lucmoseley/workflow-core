@@ -10,7 +10,11 @@ const { hostRoot } = require("./lib/host-root");
 const { periodicReading, buildSkipLine } = require("./lib/periodic-reading");
 const { isCoreHost } = require("./lib/plugin-state");
 const { qualifyProse } = require("./lib/qualify-citations");
-const { queueExitLogPath, sessionWallS } = require("./lib/queue-exit-log");
+const {
+	isBackground,
+	queueExitLogPath,
+	sessionWallS,
+} = require("./lib/queue-exit-log");
 const { fileOrRefresh, findTrackingIssue } = require("./lib/tracking-issue");
 const {
 	buildCommandUndeclaredLine,
@@ -65,7 +69,7 @@ const HOST_TEXT = {
 /**
  * @typedef {{ at: string, waitS: number, reason: string, kind: string,
  *   session: string | null, pid: number, empty: boolean, skipped?: boolean,
- *   joined?: { pid: number, session: string | null } }} QueueExit
+ *   background?: boolean, joined?: { pid: number, session: string | null } }} QueueExit
  * @typedef {{ runs: number, waits: number, waitS: number }} Tally
  */
 
@@ -179,8 +183,10 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 	const from = nowMs - DAY_MS;
 	const skipped = total(logged, from, nowMs, (e) => e.skipped === true);
 	const exits = logged.filter((e) => e.skipped !== true);
-	const all = total(exits, from, nowMs);
-	const wallS = sessionWait(exits, from, nowMs);
+	const felt = exits.filter((e) => !isBackground(e));
+	const all = total(felt, from, nowMs);
+	const wallS = sessionWait(felt, from, nowMs);
+	const background = total(exits, from, nowMs, isBackground);
 	const none = total([], from, nowMs);
 	const row = (/** @type {string} */ label, /** @type {Tally} */ t) =>
 		`| ${label} | ${t.runs} | ${hours(t.waitS)} |`;
@@ -190,12 +196,12 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 	for (let i = SERIES_DAYS - 1; i >= 0; i--) {
 		const day = today - i * DAY_MS;
 		const to = Math.min(day + DAY_MS, nowMs);
-		const t = total(exits, day, to);
+		const t = total(felt, day, to);
 		const date = new Date(day).toISOString().slice(0, 10);
 		series.push(
 			row(i ? date : `${date} (to now)`, {
 				...t,
-				waitS: sessionWait(exits, day, to),
+				waitS: sessionWait(felt, day, to),
 			}),
 		);
 	}
@@ -208,12 +214,14 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		.slice(0, TOP_SESSIONS);
 	const empty = total(exits, from, nowMs, (e) => e.empty === true);
 	const killed = total(exits, from, nowMs, (e) => e.reason === "killed");
-	const joined = total(exits, from, nowMs, (e) => e.joined !== undefined);
+	const joined = total(felt, from, nowMs, (e) => e.joined !== undefined);
 
 	const body = [
 		`**${hours(wallS)} h** of suite queue wait in the 24 h to ${minute(nowMs)}, over ${all.runs} queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is ${hours(all.waitS)} h. The limit is ${LIMIT_H} h, fixed in hours: it changes only by ${host.ruling} (#1157 Q5, Q6).`,
 		"",
 		`${joined.waits} more wait(s) joined a queued same-key \`tsc\` run rather than queue their own, ${hours(joined.waitS)} h of that wait (#5639).`,
+		"",
+		`${background.waits} background wait(s), queued by the after-commit run, ${hours(background.waitS)} h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).`,
 		"",
 		"Read from `.suite-queue-exits.jsonl` by `scripts/report-suite-queue-wait.js` (#1219), at most hourly at session start. While this issue is open, each reading at or over the limit refreshes this body; once it is closed, only a 24 h window starting after the close files it again.",
 		...(unparsed
