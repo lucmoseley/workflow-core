@@ -2120,9 +2120,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'for PS4; do set -x; :; done' x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c 'cd /b; mkdir c && cd c; pwd' x "a\ngh y"`, []],
 		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
-		[`bash -c -x 'cd /b' "a\ngh y"`, []],
+		[`bash -c -x 'cd /b' "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -e 'cd /b' "a\ngh y"`, []],
+		[`bash -c 'echo eval' x "a\ngh y"`, []],
+		[`PS4='$(eval "$1")' bash -xc 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash -o xtrace -c 'echo hi' x "true\ngh y"`, ["gh=/start"]],
+		[`env SHELLOPTS=xtrace bash -c 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }; export -f echo; bash -c 'echo hi' 'true\ngh y'`,
+			["gh=/start"],
+		],
+		[`set -a; cd() { eval "$0"; }; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[`declare -fx cd; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[
+			`BASH_FUNC_cd%%='() { eval "$0"; }' bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
 	])(
-		"holds a quoted argument after a -c script only where the script is plain text running only inert commands, the shell reads no startup file and the line names no ENV, %s (#6811)",
+		"holds a quoted argument after a -c script only where the script is plain text running only inert commands, the shell reads no startup file and traces nothing, and the line names no ENV, PS4, SHELLOPTS or exported function, %s (#6811)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},

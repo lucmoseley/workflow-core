@@ -2027,8 +2027,11 @@ function isMessageOpen(lx) {
 }
 
 const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
-const STARTUP_FILE_OPTION =
-	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[il])/;
+const EVALUATING_OPTION =
+	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[ilx])/;
+
+const SHELL_HOOK_ON_LINE =
+	/ENV|PS4|SHELLOPTS|BASH_FUNC|xtrace|allexport|\(\s*\)|\bfunction\b|\b(?:export|declare|typeset|readonly)\s+-\w*f|\bset\s+[-+]\w*a/;
 
 const INERT_COMMANDS = new Set([
 	"cd",
@@ -2045,15 +2048,13 @@ const INERT_COMMANDS = new Set([
 /** @param {string} text */
 const runsOnlyInertCommands = (text) =>
 	text.split(/[;&|\n]+/).every((segment) => {
-		const head = segment.trim().split(/[ \t]+/)[0] ?? "";
+		const head = entryAt(segment.trim().split(/[ \t]+/), 0, "command head");
 		return head === "" || INERT_COMMANDS.has(head);
 	});
 
 /** @param {string} masked @param {string[]} spans */
-const mentionsEnvFile = (masked, spans) =>
-	asWritten(masked, spans)
-		.replace(/['"\\]/g, "")
-		.includes("ENV");
+const mentionsShellHook = (masked, spans) =>
+	SHELL_HOOK_ON_LINE.test(asWritten(masked, spans).replace(/['"\\]/g, ""));
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
@@ -2062,7 +2063,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 		isShellScriptNext(run.slice(0, i), spans),
 	);
 	if (run === null || awaited === undefined || awaited < 0) return false;
-	if (mentionsEnvFile(prefix ?? lx.masked(), spans)) return false;
+	if (mentionsShellHook(prefix ?? lx.masked(), spans)) return false;
 	const texts = run.map((w) => literal(w, spans).text);
 	const head = texts
 		.slice(0, awaited)
@@ -2075,7 +2076,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 	const script = run[head + 1 + at];
 	if (script === undefined) return false;
 	const options = texts.slice(head + 1, head + 1 + at);
-	if (options.some((o) => STARTUP_FILE_OPTION.test(o))) return false;
+	if (options.some((o) => EVALUATING_OPTION.test(o))) return false;
 	const { text, known } = literal(script, spans);
 	return known && PLAIN_SCRIPT.test(text) && runsOnlyInertCommands(text);
 }
