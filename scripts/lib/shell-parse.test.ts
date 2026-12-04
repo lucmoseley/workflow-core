@@ -2493,6 +2493,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"trap 'cd /c' DEBUG",
 		"f() { cd /c; }; eval f",
 		"eval 'f() { cd /c; }'; f",
+		"f() { :; }; eval 'f() { cd /c; }'; f",
+		"eval cd /",
+		"eval 'cd /'",
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
 	])(
@@ -2509,6 +2512,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"(eval cd /c)",
 		"trap 'cd /c' EXIT",
 		"f() { :; }; eval f",
+		"alias a=echo",
+		"alias a=x; eval 'echo hi'",
 	])(
 		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
 		(lead) => {
@@ -4021,6 +4026,10 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it("makes a -c string's later run's directory unknown after code that may cd, and keeps it after an eval that reads as none (#6714)", () => {
 		expect(runDirs(`flock /l -c 'eval "cd /x"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "cd /"; find . -x'`)?.at(-1)).toEqual([
 			"",
 			"/start",
 		]);

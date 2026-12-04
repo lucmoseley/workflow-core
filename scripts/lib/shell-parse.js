@@ -7743,7 +7743,6 @@ function stepRunCwd(walk, own, segIdx, isDir) {
 }
 
 /**
- * #6714
  * @param {Walk} walk
  * @param {string[]} own
  * @param {number} segIdx
@@ -7794,7 +7793,8 @@ function isMaybeCd(own, reading) {
 	const texts = own.map(reading.text);
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	if (head === null || !runsUnshownCode(texts, at)) return false;
+	if (head === null || head === "alias" || !runsUnshownCode(texts, at))
+		return false;
 	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
 }
 
@@ -7805,7 +7805,8 @@ function isCwdKeepingEval(args, reading) {
 	if (texts[0] === "--") texts.shift();
 	const text = joinedOrNull(texts);
 	if (text === null) return false;
-	const inner = buildWalk(parseCommand(text), reading.vars, "/", false);
+	const parsed = parseCommand(text);
+	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, inheritedVars(reading.callerScope));
 	inner.functions = reading.functions;
@@ -7826,10 +7827,12 @@ function isCwdKeepingEval(args, reading) {
 	});
 	return (
 		!callsOuter &&
-		inner.functions.size === reading.functions.size &&
-		inner.dirs.dirs.join("\0") === "/"
+		segmentDefinitions(parsed).every((defs) => defs.length === 0) &&
+		inner.dirs.dirs.join("\0") === EVAL_START
 	);
 }
+
+const EVAL_START = "/\0eval";
 
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
