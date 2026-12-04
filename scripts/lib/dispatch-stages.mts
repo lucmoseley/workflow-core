@@ -12,7 +12,7 @@ export const STAGE_SIZES = [3000, 30_000, 300_000];
 export const WARM_BYTES = 1000;
 // measured, the 350 KB incident payload, #6688
 export const SCRIPTS_COMMAND_BYTES = 350_000;
-export const SCRIPT_FLAG = "x -c y ";
+const SCRIPT_FLAG = "x -c y ";
 const SCRIPTS_TAIL = "; gh issue edit 5 --body x";
 
 // #6284
