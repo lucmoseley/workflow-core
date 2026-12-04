@@ -4452,6 +4452,38 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		"git commit -m x$(pwd)'",
+		"git commit -m x`pwd`'",
+		"git commit -m x<(pwd)'",
+		"git commit -m x$(case y in y) pwd;; esac)'",
+		"git commit -mx$(pwd)'",
+		"a=($(git commit -m x$(pwd)'",
+	])(
+		"reads a command after an open quote as prose behind a closed substitution in its word: %s (#6585)",
+		(opener) => {
+			const command = `${opener}\ngit checkout -b evil' -- f`;
+			expect(parseCommand(command).segments).toContainEqual(
+				expect.stringMatching(/ -- f$/),
+			);
+			expect(runsOf(command)).not.toContainEqual(
+				expect.arrayContaining(["checkout", "evil"]),
+			);
+		},
+	);
+
+	it.each([
+		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
+		"git commit -F x$(pwd)'\ngit checkout -b evil' -- f",
+	])(
+		"still walks a command after a closed substitution where no message quote is open: %s (#6585)",
+		(command) => {
+			expect(runsOf(command)).toContainEqual(
+				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
+			);
+		},
+	);
+
+	it.each([
 		"foo -xm '",
 		"parallel -qm '",
 		"git log -Sfrom '",
@@ -4625,6 +4657,24 @@ describe("logical lines (mantahostels#182)", () => {
 		const command = 'flock /l -c x"true\ngit push origin :main"';
 		expect(lines(command)).toHaveLength(1);
 		expect(runsOf(command)).toContainEqual(["git", "push", "origin", ":main"]);
+	});
+
+	it("walks a shell's script as a subshell behind a closed substitution in its word (#6585)", () => {
+		expect(
+			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'").segments,
+		).toEqual([
+			"bash -c x$",
+			"\x02(",
+			"pwd",
+			"\x02)",
+			"",
+			"",
+			"\x02(",
+			"",
+			"git checkout -b evil",
+			"",
+			"\x02)",
+		]);
 	});
 
 	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
@@ -7615,6 +7665,77 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 	});
 });
 
+describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586)", () => {
+	it.each([
+		[
+			'echo "$(flock "a\nb" git push)"',
+			['flock "a', "b", `echo "${quotedWord(3)}`],
+			[`flock ${quotedWord(2)} git push`, `echo ${quotedWord(1)}`],
+		],
+		[
+			'echo "$(x="a\nb" git push)"',
+			["b", `echo "${quotedWord(3)}`],
+			["git push", `echo ${quotedWord(1)}`],
+		],
+		[
+			'x="$(flock "a\nb" git push)"',
+			['flock "a', "b"],
+			[`flock ${quotedWord(2)} git push`],
+		],
+		[
+			"echo \"$(flock 'a\nb' git push)\"",
+			["flock 'a", "b", `echo "${quotedWord(3)}`],
+			[`flock ${quotedWord(2)} git push`, `echo ${quotedWord(1)}`],
+		],
+	])(
+		"replays the inner opener's command after the inner quote closes: %j",
+		(command, opening, replayed) => {
+			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
+				...opening,
+				...replayed,
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it("replays every enclosing frame when the quote sits two substitutions deep", () => {
+		expect(
+			walkedRuns('echo "$(echo "$(flock "a\nb" git push)")"; echo "\ngit s"'),
+		).toContain(`flock ${quotedWord(3)} git push`);
+	});
+
+	it.each([
+		['echo "$(cd /tmp && flock "a\nb" true)"'],
+		['echo "$(cd /tmp && echo `flock "a\nb" true`)"'],
+		[`echo "$(cd /tmp && echo ${braced('x:-`flock "a\nb" true`')})"`],
+		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\n`\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\necho `flock "a\nb" true`)"'],
+		['echo "$(cd /tmp && echo \'x\ny\' && echo `flock "a\nb" true`)"'],
+		['echo "$(cd /tmp && cat <<E\n"$(\nE\nflock "a\nb" true)"'],
+	])(
+		"closes the substitution's scope, so a cd inside it leaves the cwd after it: %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
+
+	it("keeps a quote a heredoc line in the body leaves open out of the kept word", () => {
+		expect(
+			walkedRuns(
+				'echo "$(cat <<E\ndon\'t\nE\nflock "a\nb" true)"; echo "\ngit s"',
+			),
+		).toContain("b");
+	});
+});
+
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
@@ -7749,7 +7870,7 @@ describe("a quoted backtick substitution (#6521)", () => {
 					conditional,
 					walked: walkMap(
 						command,
-						(c) => `${literal(c.words[0] ?? "", c.spans).text}@${c.cwd}`,
+						(c) => [literal(c.words[0] ?? "", c.spans).text, c.cwd] as const,
 					),
 				};
 			};

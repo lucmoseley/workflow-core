@@ -41,6 +41,9 @@ const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 /** @param {string} recorded */
 const isProcessSubstitution = (recorded) => /^[<>]\(/.test(recorded);
 
+/** @param {string} recorded */
+const isEscapeSpan = (recorded) => recorded.startsWith("\\");
+
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
 const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$\\{`);
@@ -1441,6 +1444,7 @@ module.exports = {
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
+	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
 	parseArithmeticCommand,

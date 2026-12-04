@@ -8,6 +8,7 @@ const {
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
+	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
@@ -1676,28 +1677,47 @@ function scopeChange(text, i, top) {
 	return top === "case" ? "pop" : null;
 }
 
-/** @param {string} text @param {readonly OpenScope[]} outer */
-function openScopes(text, outer) {
-	/** @type {OpenScope[]} */
-	const scopes = [...outer];
+/**
+ * @param {string} text @param {readonly OpenScope[]} outer
+ * @param {(openedAt: number, closedAt: number) => void} [onClose]
+ */
+function openScopes(text, outer, onClose) {
+	/** @type {{ scope: OpenScope, openedAt: number | undefined }[]} */
+	const unclosed = outer.map((scope) => ({ scope, openedAt: undefined }));
 	for (let i = 0; i < text.length; i++) {
 		if (text.charAt(i) === "\\") {
 			i++;
 			continue;
 		}
-		const change = scopeChange(text, i, scopes.at(-1));
-		if (change === "pop") scopes.pop();
-		else if (change !== null) scopes.push(change);
+		const change = scopeChange(text, i, unclosed.at(-1)?.scope);
+		if (change === "pop") {
+			const openedAt = unclosed.pop()?.openedAt;
+			if (openedAt !== undefined) onClose?.(openedAt, i);
+		} else if (change !== null) unclosed.push({ scope: change, openedAt: i });
 	}
-	return scopes;
+	return unclosed.map(({ scope }) => scope);
+}
+
+/** @param {string} text */
+function blankClosedSubstitutions(text) {
+	const units = text.split("");
+	openScopes(text, [], (openedAt, closedAt) => {
+		const start = text.charAt(openedAt) === "`" ? openedAt : openedAt - 1;
+		if (/[$<>`]/.test(text.charAt(start))) units.fill("_", start, closedAt + 1);
+	});
+	return units.join("");
 }
 
 /** @param {string} prefix */
 function splitAtOpenWord(prefix) {
-	const segment = flatten(prefix).at(-1) ?? "";
+	const segment = flatten(blankClosedSubstitutions(prefix)).at(-1) ?? "";
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+	const at = prefix.length - segment.length + start;
+	return {
+		before: flatten(prefix.slice(0, at)).at(-1) ?? "",
+		wordSoFar: prefix.slice(at),
+	};
 }
 
 /** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
@@ -1810,7 +1830,7 @@ function buildFallbackSplitter(lx, spans) {
 	const maskOpening = (line, slots, handsBack) => {
 		const trackerSpans = [...spans];
 		const tracker = new Lexer(trackerSpans);
-		const opened = tracker.lexOpenAt(line);
+		const opened = tracker.lexOpenAt(line, 1);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
 		const start = run === null ? null : scriptStart(run, trackerSpans);
 		if (start !== null) {
@@ -1921,16 +1941,35 @@ function scriptStart(run, spans) {
  * @returns {{ inside: string, after: string } | null}
  */
 function splitAtClose(quotes, line) {
+	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
+	return (
+		(quotes.isInNestedQuote() && splitAtInnerClose(quotes, line, opener)) ||
+		splitAtStackClose(quotes, line, opener)
+	);
+}
+
+/** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
+function splitAtStackClose(quotes, line, opener) {
 	const closed = quotes.clone().lexFrameEnd(line, 0);
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
-	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
 		after: COMMAND_GOES_ON.test(rest)
 			? `${opener}${UNRESOLVED_WORD}${rest}`
 			: rest,
+	};
+}
+
+/** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
+function splitAtInnerClose(quotes, line, opener) {
+	const closed = quotes.clone().lexFrameEnd(line, 0, quotes.frames.length - 1);
+	const reopening = quotes.nestedQuoteReopening(opener);
+	if (closed < 0 || reopening === null) return null;
+	return {
+		inside: `${line.slice(0, closed - 1)}${reopening.closers}`,
+		after: `${reopening.replay}${UNRESOLVED_WORD}${line.slice(closed)}`,
 	};
 }
 
@@ -2039,7 +2078,7 @@ const wrapperCdText = (run, spans) =>
 
 /** @param {string} span */
 function spanShown(span) {
-	if (span.startsWith("\\") || expansionOpenLength(span)) return span;
+	if (isEscapeSpan(span) || expansionOpenLength(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
