@@ -14,7 +14,7 @@ const { WIDE_SHA } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
-const { asObject, objectsOrThrow } = require("./json-shape.mts");
+const { asObject, isStrings, objectsOrThrow } = require("./json-shape.mts");
 const { hostRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
 const { escapeRe } = require("./regex-group.mts");
@@ -346,10 +346,6 @@ function machineState({
 /** @param {unknown} n @returns {n is number} */
 const isFigure = (n) => typeof n === "number" && Number.isFinite(n);
 
-/** @param {unknown} ids @returns {ids is string[]} */
-const isIdList = (ids) =>
-	Array.isArray(ids) && ids.every((id) => typeof id === "string");
-
 /**
  * @template T
  * @param {unknown} parsed
@@ -397,7 +393,7 @@ function reportForRun(
 		const notRun = figuresFrom(rawNotRun, root, {
 			what: "cases not run",
 			each: "list of case ids",
-			is: isIdList,
+			is: isStrings,
 		});
 		if ("bad" in notRun) return [buildFailOpenLine(notRun.bad)];
 		const base = readDefaultChangedBase(root, execFileSync);

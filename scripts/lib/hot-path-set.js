@@ -88,10 +88,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * @param {string} key
  * @returns {unknown}
  */
-const field = (v, key) =>
-	v !== null && typeof v === "object"
-		? /** @type {Record<string, unknown>} */ (v)[key]
-		: undefined;
+const field = (v, key) => asObject(v)?.[key];
 
 /** @param {unknown} v @returns {v is string} */
 const isString = (v) => typeof v === "string";

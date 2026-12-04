@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
-const { asObject } = require("./json-shape.mts");
+const { asObject, stringRecord } = require("./json-shape.mts");
 
 /** @param {string} file */
 const isNode = (file) =>
@@ -51,13 +51,9 @@ function parseStanding(text) {
 		const standing = asObject(JSON.parse(text));
 		const env = asObject(standing?.env);
 		if (env === null) throw new Error("no env");
-		/** @type {Record<string, string>} */
-		const vars = {};
-		for (const [k, v] of Object.entries(env))
-			if (typeof v === "string") vars[k] = v;
 		const gitAt = standing?.gitAt;
 		return {
-			env: vars,
+			env: stringRecord(env),
 			gitAt: typeof gitAt === "number" && Number.isInteger(gitAt) ? gitAt : 0,
 		};
 	} catch {

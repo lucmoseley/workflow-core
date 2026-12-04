@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { refKey } = require("./issue-ref.mts");
 const { buildNotice, isNotice } = require("./refill-notice.js");
-const { isStringOrNull } = require("./json-shape.mts");
+const { isObject, isStringOrNull } = require("./json-shape.mts");
 
 /** @typedef {import("./refill-notice.js").Notice} Notice */
 
@@ -29,13 +29,6 @@ const { isStringOrNull } = require("./json-shape.mts");
 
 /** @type {readonly GoalForm[]} */
 const FORMS = ["issues", "drain", "unblock", "topic"];
-
-/** @param {unknown} raw @returns {raw is Record<string, unknown>} */
-const isRecord = (raw) => typeof raw === "object" && raw !== null;
-
-/** @param {unknown} raw */
-const parseStrings = (raw) =>
-	Array.isArray(raw) ? raw.filter((s) => typeof s === "string") : [];
 
 /** @param {{repo: string|null, number: number}} ref */
 const buildRefText = ({ repo, number }) => `${repo ?? ""}#${number}`;
@@ -267,7 +260,7 @@ const buildGoalLine = (goal, progress = null) =>
 function parseRefs(raw) {
 	if (!Array.isArray(raw)) return null;
 	const refs = raw.flatMap((r) =>
-		isRecord(r) && typeof r.repo === "string" && Number.isInteger(r.number)
+		isObject(r) && typeof r.repo === "string" && Number.isInteger(r.number)
 			? [{ repo: r.repo, number: /** @type {number} */ (r.number) }]
 			: [],
 	);
@@ -276,7 +269,7 @@ function parseRefs(raw) {
 
 /** @param {unknown} raw @returns {raw is GoalMember} */
 const isGoalMember = (raw) =>
-	isRecord(raw) &&
+	isObject(raw) &&
 	Number.isInteger(raw.number) &&
 	isStringOrNull(raw.repo) &&
 	isStringOrNull(raw.title);
@@ -286,7 +279,7 @@ const isGoalMember = (raw) =>
  * @returns {GoalProgress|null}
  */
 function parseGoalProgress(raw) {
-	if (!isRecord(raw) || !Array.isArray(raw.set)) return null;
+	if (!isObject(raw) || !Array.isArray(raw.set)) return null;
 	const { setAt, takeable, running, readAt, doneAt } = raw;
 	const set = raw.set.filter(isGoalMember);
 	return set.length === raw.set.length &&
@@ -310,7 +303,7 @@ function parseGoalProgress(raw) {
  * @returns {Goal|null}
  */
 function parseGoal({ goal }) {
-	if (!isRecord(goal)) return null;
+	if (!isObject(goal)) return null;
 	const form = FORMS.find((f) => f === goal.form);
 	const refs = parseRefs(goal.refs);
 	if (form === undefined || refs === null || refs.length === 0) return null;
@@ -330,8 +323,6 @@ module.exports = {
 	buildProgressText,
 	buildShortlistGoal,
 	buildGoalRefusal,
-	isRecord,
-	parseStrings,
 	isSameGoal,
 	parseAskedRefs,
 	parseGoal,

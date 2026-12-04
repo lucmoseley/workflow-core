@@ -31,6 +31,7 @@ const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
+	isObject,
 	isStrings,
 	stringMembers,
 	stringRecord,
@@ -352,7 +353,7 @@ function hooksFile() {
  */
 function hookEntries(node) {
 	if (Array.isArray(node)) return node.flatMap((n) => hookEntries(n));
-	if (!node || typeof node !== "object") return [];
+	if (!isObject(node)) return [];
 	const own =
 		typeof node.command === "string"
 			? [
@@ -829,15 +830,13 @@ function readImplicitManifest() {
  * @returns {v is Record<string, ImplicitRow>}
  */
 function isRowTable(v) {
-	const isPlain = (/** @type {unknown} */ o) =>
-		typeof o === "object" && o !== null && !Array.isArray(o);
 	const isField = (/** @type {string} */ k, /** @type {unknown} */ f) =>
 		k === IF_KEY ? isStrings(f) : typeof f === "string";
 	return (
-		isPlain(v) &&
-		Object.values(/** @type {object} */ (v)).every(
+		isObject(v) &&
+		Object.values(v).every(
 			(row) =>
-				isPlain(row) && Object.entries(row).every(([k, f]) => isField(k, f)),
+				isObject(row) && Object.entries(row).every(([k, f]) => isField(k, f)),
 		)
 	);
 }

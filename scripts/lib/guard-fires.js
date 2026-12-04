@@ -5,7 +5,7 @@ const { readText } = require("./file-read.js");
 const { corpusDirs } = require("./project-dirs.js");
 const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isObject } = require("./json-shape.mts");
 const { parseCommandNaming } = require("./shell-parse.js");
 
 const SHIM = "scripts/run-pinned-guards.js";
@@ -465,8 +465,7 @@ function registryDrift(needles, settings) {
  */
 function mergeNeedles(core, host) {
 	const raw = host?.guards ?? {};
-	const isObject = typeof raw === "object" && !Array.isArray(raw);
-	const hostGuards = isObject ? raw : {};
+	const hostGuards = isObject(raw) ? raw : {};
 	const hostKeys = Object.keys(hostGuards);
 	return {
 		needles: { ...core, guards: { ...core.guards, ...hostGuards } },
@@ -476,7 +475,7 @@ function mergeNeedles(core, host) {
 			...Object.keys(host ?? {}).filter(
 				(k) => k !== "guards" && k !== "_comment",
 			),
-			...(isObject ? [] : ["a `guards` that is not an object"]),
+			...(isObject(raw) ? [] : ["a `guards` that is not an object"]),
 		],
 	};
 }

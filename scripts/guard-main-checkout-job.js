@@ -3,7 +3,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const {
+	asObject,
+	stringMembers,
+	stringRecord,
+} = require("./lib/json-shape.mts");
 const { run } = require("./lib/guard-entry.js");
 const {
 	parseJobDir,
@@ -180,17 +184,9 @@ function readJob(payload, env) {
 		jobDir: path.resolve(jobDir),
 		intent: typeof record.intent === "string" ? record.intent : "",
 		name: String(record.name ?? "session"),
-		flags: Array.isArray(record.respawnFlags)
-			? record.respawnFlags.filter(
-					/** @param {unknown} f */ (f) => typeof f === "string",
-				)
-			: [],
+		flags: stringMembers(record.respawnFlags),
 		short: String(record.daemonShort ?? shortJobId(ref.jobId)),
-		providerEnv: Object.fromEntries(
-			Object.entries(asObject(record.providerEnv) ?? {}).flatMap(([k, v]) =>
-				typeof v === "string" ? [/** @type {const} */ ([k, v])] : [],
-			),
-		),
+		providerEnv: stringRecord(record.providerEnv),
 	};
 }
 

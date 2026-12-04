@@ -3,8 +3,10 @@
 import { describe, expect, it } from "vitest";
 import {
 	asObject,
+	isObject,
 	isOptionalNumber,
 	isOptionalString,
+	isStringRecord,
 	isStrings,
 	labelNames,
 	namedLabels,
@@ -25,6 +27,14 @@ describe("asObject", () => {
 		expect(asObject({ a: 1 })).toEqual({ a: 1 });
 		for (const v of [null, [1], "x", 3, undefined])
 			expect(asObject(v)).toBeNull();
+	});
+});
+
+describe("isObject", () => {
+	it("holds for a plain object and fails null, an array and a scalar", () => {
+		expect(isObject({})).toBe(true);
+		for (const v of [null, [1], "x", 3, undefined])
+			expect(isObject(v)).toBe(false);
 	});
 });
 
@@ -158,6 +168,16 @@ describe("isStrings", () => {
 		expect(isStrings([])).toBe(true);
 		expect(isStrings(["a", 1])).toBe(false);
 		expect(isStrings("a")).toBe(false);
+	});
+});
+
+describe("isStringRecord", () => {
+	it("holds only for an object whose every value is a string", () => {
+		expect(isStringRecord({ a: "x", b: "" })).toBe(true);
+		expect(isStringRecord({})).toBe(true);
+		expect(isStringRecord({ a: "x", b: 1 })).toBe(false);
+		expect(isStringRecord(["x"])).toBe(false);
+		expect(isStringRecord(null)).toBe(false);
 	});
 });
 

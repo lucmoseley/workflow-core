@@ -12,7 +12,7 @@ const {
 } = require("./registrations.js");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isObject } = require("./json-shape.mts");
 const {
 	commitPathsArgs,
 	parseCommand,
@@ -675,8 +675,7 @@ function readHost(willBody, dir, log) {
 	}
 	const [j = {}, settings = {}] = files;
 	/** @param {unknown} o */
-	const keys = (o) =>
-		o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o) : [];
+	const keys = (o) => (isObject(o) ? Object.keys(o) : []);
 	const rows = Array.isArray(j.hooks) ? j.hooks.filter(isRegistryRow) : [];
 	/** @type {Map<string, boolean>} */
 	const pins = new Map();

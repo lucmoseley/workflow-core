@@ -1,4 +1,9 @@
-const { isOptionalStringOrNull } = require("./json-shape.mts");
+const {
+	asObject,
+	isObject,
+	isOptionalStringOrNull,
+	stringOrEmpty,
+} = require("./json-shape.mts");
 const { isLockoutText } = require("./core-fault.js");
 const { parseFirstLine } = require("./first-line.js");
 const { isMachineWrittenPrompt } = require("./founder-typing.js");
@@ -68,10 +73,6 @@ const API_NEEDS = new Set([
  * @typedef {{row: unknown, job: unknown, tail: unknown}} Records
  * @typedef {number|"unread"} IdleReading
  */
-
-/** @param {unknown} v @returns {v is Record<string, any>} */
-const isObject = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** @param {unknown} v */
 function isCliAtLeastMin(v) {
@@ -298,10 +299,10 @@ function blockCause({ row, job, tail }) {
 	/** @type {Facts} */
 	const facts = {
 		job,
-		needs: job.needs ?? "",
-		detail: job.detail ?? "",
+		needs: stringOrEmpty(job.needs),
+		detail: stringOrEmpty(job.detail),
 		// #2358
-		waiting: row.status === "waiting" ? (row.waitingFor ?? "") : "",
+		waiting: row.status === "waiting" ? stringOrEmpty(row.waitingFor) : "",
 		last: tail.at(-1),
 		said,
 		lockout: lockoutOf(tail),
@@ -324,7 +325,7 @@ function isRestartRow(row) {
 	const text = rowText(row);
 	if (row.isMeta === true) return text.startsWith(RESTART_PROMPT);
 	return (
-		row.origin?.kind === "task-notification" &&
+		asObject(row.origin)?.kind === "task-notification" &&
 		text.includes("<status>stopped</status>") &&
 		text.includes(RESTART_SHELL)
 	);
@@ -340,11 +341,15 @@ function resumedIdleSince({ job, rows }) {
 	if (!Array.isArray(rows)) return "unread";
 	if (
 		!rows.some(
-			(r) => isObject(r) && (r.type === "user" || TURN_ROWS.has(r.type)),
+			(r) =>
+				isObject(r) &&
+				(r.type === "user" || TURN_ROWS.has(stringOrEmpty(r.type))),
 		)
 	)
 		return "unread";
-	const turn = rows.findLastIndex((r) => isObject(r) && TURN_ROWS.has(r.type));
+	const turn = rows.findLastIndex(
+		(r) => isObject(r) && TURN_ROWS.has(stringOrEmpty(r.type)),
+	);
 	const restart = rows.slice(turn + 1).findLast(isRestartRow);
 	if (!restart) return null;
 	const at =

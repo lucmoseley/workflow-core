@@ -8,7 +8,7 @@ const { errMessage } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
 const { readJsonl } = require("./lib/jsonl.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStringRecord } = require("./lib/json-shape.mts");
 const { RUN_RECORD } = require("./lib/retro-record");
 const { originOfLabels } = require("./lib/issue-origin");
 const { classifyOrigin } = require("./lib/origin-fallback");
@@ -305,16 +305,11 @@ function readKinds(file) {
  */
 function readAssigned(file) {
 	const data = readJson(file, "the assignment");
-	if (
-		!data ||
-		typeof data !== "object" ||
-		Array.isArray(data) ||
-		Object.values(data).some((v) => typeof v !== "string")
-	)
+	if (!isStringRecord(data))
 		throw new ReadFailure(
 			`the assignment ${file} is not an object of "<owner/name>#<n>": "<kind id>"`,
 		);
-	return /** @type {Record<string, string>} */ (data);
+	return data;
 }
 
 /** @param {{issue: Issue}[]} week */
