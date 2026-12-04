@@ -5,7 +5,6 @@ const {
 	isBareSpan,
 	BACKTICK_ESCAPES,
 	DOUBLE_BACKTICK_ESCAPES,
-	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
 	heldSpan,
@@ -39,6 +38,7 @@ const {
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { DOUBLE_ESCAPES } = require("./shell-tokens.js");
 const {
 	dirsAfter,
 	moveDir,

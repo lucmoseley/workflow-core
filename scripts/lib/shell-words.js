@@ -1,6 +1,7 @@
 const { expansionReadings } = require("./if-clause.js");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { DOUBLE_ESCAPES } = require("./shell-tokens.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -102,8 +103,6 @@ const beforeFirst = (s, sep) => {
 	const at = s.indexOf(sep);
 	return at < 0 ? s : s.slice(0, at);
 };
-
-const DOUBLE_ESCAPES = '$`"\\\n';
 
 const BACKTICK_ESCAPES = "$`\\";
 
@@ -1420,7 +1419,6 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
-	isEscape,
 	gitRunWords,
 	WRAPPERS,
 	afterSlash,
@@ -1439,7 +1437,6 @@ module.exports = {
 	isBareSpan,
 	BACKTICK_ESCAPES,
 	DOUBLE_BACKTICK_ESCAPES,
-	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
 	heldSpan,
