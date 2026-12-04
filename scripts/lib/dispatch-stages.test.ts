@@ -53,7 +53,7 @@ describe("measureCores", () => {
 });
 
 describe("a Bash core's decide on a bash -c command of many -c words", () => {
-	it("grows linearly across a fourfold step, #6688", () => {
+	it("grows linearly across a fourfold step, paired with measureCores' deny case, #6688", () => {
 		const out = runWorkWithinHangTimeout({
 			setup: `const { buildBashCWordsCommand, measureCores } = require(${JSON.stringify(path.join(__dirname, "dispatch-stages.mts"))});
 const decideMs = (bytes) => measureCores(buildBashCWordsCommand(bytes), "guard-issue-body").cores[0].decideMs;

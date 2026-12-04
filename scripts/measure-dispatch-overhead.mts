@@ -63,9 +63,11 @@ function reportCores(bytesFlag: string | undefined) {
 		buildBashCWordsCommand(bytes),
 	);
 	const total = cores.reduce((sum, c) => sum + c.decideMs, 0);
+	const rows = cores.map((c) => ({ ms: c.decideMs.toFixed(0), name: c.name }));
+	const width = Math.max(0, ...rows.map((r) => r.ms.length));
 	const lines = [
 		`${bytes} B bash -c payload: admission ${admitMs.toFixed(0)} ms, ${cores.length} cores' decide ${total.toFixed(0)} ms, verdict ${verdict ?? "none"}`,
-		...cores.map((c) => `${c.decideMs.toFixed(0).padStart(7)} ms  ${c.name}`),
+		...rows.map((r) => `${r.ms.padStart(width)} ms  ${r.name}`),
 	];
 	writeFd(1, `${lines.join("\n")}\n`);
 }
