@@ -40607,6 +40607,7 @@
 			"scripts/count-guard-fires.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/generate-plugin-hooks.test.ts",
+			"scripts/guard-dispatch-cost.test.ts",
 			"scripts/lib/arm-secondary.test.ts",
 			"scripts/lib/branch-publish.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
