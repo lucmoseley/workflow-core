@@ -2887,8 +2887,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
-	if (rebinding.reachesEnclosing)
-		walk.stack = withEnclosingRebinding(walk.stack, rebinding);
+	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 }
 
 /**
@@ -3599,12 +3598,11 @@ function parseScript(script, spans, stdin) {
 			stdin,
 		});
 		state = step.state;
-		if (step.rebinding.reachesEnclosing)
-			stack.splice(
-				0,
-				stack.length,
-				...withEnclosingRebinding(stack, step.rebinding),
-			);
+		stack.splice(
+			0,
+			stack.length,
+			...withEnclosingRebinding(stack, step.rebinding),
+		);
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -6409,10 +6407,15 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 
 /** @param {ReadCommand} command @returns {string[] | null} */
-function literalAliasNames({ texts, at }) {
+function literalAliasNames({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
 	const args = texts.slice(at + 1);
-	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
+	if (
+		args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)) ||
+		words
+			.slice(at + 1)
+			.some((word) => !literal(word, spans).known || isGlobPattern(word))
+	)
 		return null;
 	return /** @type {string[]} */ (args)
 		.filter((arg) => arg.includes("="))
@@ -6447,7 +6450,9 @@ const withRebinding = (
  * @returns {F[]}
  */
 const withEnclosingRebinding = (frames, rebinding) =>
-	frames.map((frame) => ({ ...frame, ...withRebinding(frame, rebinding) }));
+	rebinding.reachesEnclosing
+		? frames.map((frame) => ({ ...frame, ...withRebinding(frame, rebinding) }))
+		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>
