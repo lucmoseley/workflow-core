@@ -7793,7 +7793,7 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 			{ isDir: (d) => dirs.includes(d) },
 		).calls.map((c) => c.tree);
 
-	it("is sure of a cd to a directory that is there, and of no other (#4009)", () => {
+	it("is sure of a cd to a directory that is there, and of no other (#4009, #6827)", () => {
 		expect(sure(`cd ${WORKTREE}; git checkout x`, [WORKTREE])).toEqual([
 			WORKTREE,
 		]);
@@ -9534,6 +9534,9 @@ describe("the walk reads a command held in an array or a variable as the words b
 		['x="gh pr"; declare -x y=$x', ["declare", "-x", "y=$x"]],
 		['x="/o s"; export d=$x', ["export", "d=$x"]],
 		['x="1 gh"; env A=$x pr', ["env", "A=1", "gh", "pr"]],
+		['x="a b"; [[ $x == "a b" ]]', ["[[", "$x", "==", "a b", "]]"]],
+		['x="y=gh"; export $x; $y pr', ["gh", "pr"]],
+		["y=gh; x=y; declare $x=pr; $y z", ["$y", "z"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});

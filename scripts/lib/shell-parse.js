@@ -3279,6 +3279,7 @@ function expandRunWords(cw, scope) {
 	let { words, starts } = cw;
 	const typed = words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
+	if (head === "[[") return cw;
 	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
 	for (let i = words.length - 1; i >= cw.wi; i--) {
 		const held = wordFields(entryAt(words, i, "word"), scope, declares);

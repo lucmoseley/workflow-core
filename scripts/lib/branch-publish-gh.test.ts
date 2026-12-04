@@ -75,17 +75,6 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
-		'command "$u" pr create --fill',
-		`nohup "\${u[@]}" pr create --fill`,
-		"x='gh pr create'; bash -c $x",
-	])(
-		"%s runs no pull request, its head unknown or bash -c running a bare gh (#6827)",
-		(command) => {
-			expect(denial(command)).toBeNull();
-		},
-	);
-
-	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
 		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
 		`x="gh pr create --fill"; eval 'eval "$x"'`,
@@ -202,6 +191,17 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 });
 
 describe("what it leaves alone on gh", () => {
+	it.each([
+		'command "$u" pr create --fill',
+		`nohup "\${u[@]}" pr create --fill`,
+		"x='gh pr create'; bash -c $x",
+	])(
+		"%s runs no pull request, its head unknown or bash -c running a bare gh (#6827)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
 	it.each([
 		"gh pr list --state all",
 		`a=(gh pr); "\${a[@]}" list`,
