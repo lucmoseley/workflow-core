@@ -78,6 +78,21 @@ describe("an escape set behind eval (#6785)", () => {
 		expect(emission('eval "$X"')).toBeNull();
 		expect(readFailOpenLog(config, dir)).toContain("went unjudged");
 	});
+
+	it("reaches an eval spelled split by quotes, recorded as unjudged (#6789)", () => {
+		expect(emission("ev''al \"$X\"")).toBeNull();
+		expect(readFailOpenLog(config, dir)).toContain("went unjudged");
+	});
+});
+
+describe("an escape inside a double-quoted substitution (#6789)", () => {
+	it("refuses the substitution's run and passes the plain quoted text", () => {
+		expect(
+			emission('echo "$(WFC_ALLOW_BRANCH=1 git commit -m x)"')
+				.permissionDecision,
+		).toBe("deny");
+		expect(emission('echo "WFC_ALLOW_BRANCH=1 git commit"')).toBeNull();
+	});
 });
 
 describe("a refusal whose rule it cannot read still refuses", () => {

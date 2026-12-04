@@ -97,6 +97,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/guard-verdict.js",
 			"lib/home-path.js",
 			"lib/hook-deadline.js",
+			"lib/hook-escape.js",
 			"lib/host-root.js",
 			"lib/if-clause.js",
 			"lib/is-under.mts",
