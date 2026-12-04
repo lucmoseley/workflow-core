@@ -1,16 +1,58 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
-import { measureStages, STAGE_SIZES, WARM_BYTES } from "./dispatch-stages.mts";
+import {
+	buildScriptsCommand,
+	measureCores,
+	measureStages,
+	SCRIPT_FLAG,
+	STAGE_SIZES,
+	WARM_BYTES,
+} from "./dispatch-stages.mts";
 
 // guess, #6332
 const MAX_GROWTH = 30;
+// measured 3.4 to 4.5 linear, 10.6 to 12.2 with a quadratic noteWrapper, #6688
+const MAX_FOURFOLD_GROWTH = 7;
+// guess, #6688: the quadratic's share dominates from 100 KB
+const FOURFOLD_FROM_BYTES = 100_000;
+// guess, #6688
+const SMALL_COMMAND_BYTES = 3000;
+// guess, #6688: the least of two runs drops one GC pause
+const RUNS = 2;
 
 describe("measureStages", () => {
 	it("times a payload whose command is padded to the size asked", () => {
 		const over = measureStages(30_000).bytes - 30_000;
 		expect(over).toBeGreaterThanOrEqual(0);
 		expect(over).toBeLessThan(200);
+	});
+});
+
+describe("measureCores", () => {
+	it("times each admitted core's decide on a bash -c command", () => {
+		const command = buildScriptsCommand(SMALL_COMMAND_BYTES);
+		expect(command.length).toBeLessThanOrEqual(SMALL_COMMAND_BYTES);
+		expect(command.length).toBeGreaterThan(
+			SMALL_COMMAND_BYTES - SCRIPT_FLAG.length,
+		);
+		const { cores } = measureCores(command, "guard-issue-body");
+		expect(cores.map((c) => c.name)).toEqual(["guard-issue-body"]);
+		expect(cores[0].decideMs).toBeGreaterThan(0);
+	});
+});
+
+describe("a Bash core's decide on a bash -c command of many -c words", () => {
+	it("grows linearly across a fourfold step, #6688 (a quadratic noteWrapper took the dispatch past its hook timeout)", () => {
+		const out = runWorkWithinHangTimeout({
+			setup: `const { buildScriptsCommand, measureCores } = require(${JSON.stringify(path.join(__dirname, "dispatch-stages.mts"))});
+const decideMs = (bytes) => Math.min(...Array.from({ length: ${RUNS} }, () => measureCores(buildScriptsCommand(bytes), "guard-issue-body").cores[0].decideMs));
+decideMs(${WARM_BYTES});`,
+			work: `process.stdout.write(JSON.stringify([decideMs(${FOURFOLD_FROM_BYTES}), decideMs(${4 * FOURFOLD_FROM_BYTES})]));`,
+		});
+		expect(out.status, out.stderr).toBe(0);
+		const [smallMs, largeMs] = JSON.parse(out.stdout);
+		expect(largeMs / smallMs).toBeLessThan(MAX_FOURFOLD_GROWTH);
 	});
 });
 

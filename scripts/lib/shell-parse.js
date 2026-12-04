@@ -7013,7 +7013,8 @@ function stripWrappers(st, spans) {
 
 /** @param {Strip} st @param {(number | null)[]} left */
 function noteWrapper(st, left) {
-	const took = typedIndices(st.stepAt).filter((i) => !left.includes(i));
+	const kept = new Set(left);
+	const took = typedIndices(st.stepAt).filter((i) => !kept.has(i));
 	if (took.length > 0) st.typedWrappers = [...st.typedWrappers, took];
 	st.stepAt = left;
 }
