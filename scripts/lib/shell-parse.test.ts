@@ -1770,6 +1770,50 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it("closes the case an over-read leaves open at the quote's close (#6623)", () => {
+		expect(
+			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b'; gh z").segments,
+		).toEqual([
+			"echo 'x",
+			"",
+			"\x02(",
+			"",
+			"cd /c",
+			" gh y",
+			"case a in a",
+			"\x02)",
+			" b",
+			" esac",
+			"\x02)",
+			"",
+			"",
+			" gh z",
+		]);
+	});
+
+	it("closes no case an over-read's last word closed before the quote (#6623)", () => {
+		expect(
+			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b;; esac'; gh z")
+				.segments,
+		).toEqual([
+			"echo 'x",
+			"",
+			"\x02(",
+			"",
+			"cd /c",
+			" gh y",
+			"case a in a",
+			"\x02)",
+			" b",
+			" esac",
+			"",
+			"\x02)",
+			"",
+			"",
+			" gh z",
+		]);
+	});
+
 	it("keeps a quote's over-read guarded line in the walk, at the over-read's own cwd (#6592)", () => {
 		expect(cwds("echo 'x\ncd /c; gh y'; gh z")).toEqual([
 			"echo=/start",
@@ -1826,6 +1870,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
 	);
+
+	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
+		expect(
+			parseCommand(`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`).segments,
+		).toEqual(
+			parseCommand(`bash -c 'cd /b; '$(gh x ')')"true\ngh y"`).segments,
+		);
+	});
 
 	it.each([
 		["bash -c $'true\ncd /b\ntrue'; gh x", "gh=/start"],
@@ -5125,6 +5177,11 @@ describe("logical lines (mantahostels#182)", () => {
 		"a=(case x y\ngit commit -mx'",
 		"a=(\ncase\ngit commit -mx'",
 		"a=(x\ncase x\ngit commit -mx'",
+		"a=($(time case x in x) echo;; esac) git commit -mx'",
+		"a=($(! case x in x) echo;; esac) git commit -mx'",
+		"a=($({ case x in x) echo;; esac; }) git commit -mx'",
+		"a=(`time case x in x) echo;; esac` git commit -mx'",
+		"a=(`echo (` git commit -mx'",
 	])(
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {

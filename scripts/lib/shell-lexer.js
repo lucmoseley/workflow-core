@@ -9,6 +9,7 @@ const {
 const { endRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { BodyWords } = require("./shell-body-words.mts");
+const { TopScopes } = require("./shell-top-scopes.mts");
 
 /** @typedef {InstanceType<typeof BodyWords>} Body */
 
@@ -223,6 +224,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string[]} dash
  * @property {boolean[]} expands
  * @property {(LexState | undefined)[]} backtickCommands
+ * @property {InstanceType<typeof TopScopes>} scopes
  * @property {LexState[]} substitutions
  * @property {string[]} substitutionCloses
  */
@@ -297,6 +299,9 @@ class Lexer {
 	expands = [];
 	/** #6521 @type {(Lexer | undefined)[]} */
 	backtickCommands = [];
+	scopes = new TopScopes();
+	/** #6623 */
+	carriedScopes = new TopScopes();
 	/** #6738 @type {Lexer[]} */
 	substitutions = [];
 	/** #6738 @type {string[]} */
@@ -306,6 +311,55 @@ class Lexer {
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
 		this.inBackticks = inBackticks;
+		this.scopes = this.carriedScopes.clone();
+	}
+
+	/** @param {InstanceType<typeof TopScopes>} carried */
+	startInside(carried) {
+		this.carriedScopes = carried;
+		this.scopes = carried.clone();
+	}
+
+	carryScopes() {
+		this.carriedScopes = this.scopes.buildCarried();
+	}
+
+	/** #6623 @param {string} text */
+	keepScopesOf(text) {
+		const walk = this.buildCarrying([]);
+		walk.lex(text);
+		this.carriedScopes = walk.scopes.buildCarried();
+	}
+
+	/** @param {string[]} spans */
+	buildCarrying(spans) {
+		const lx = new Lexer(spans);
+		lx.startInside(this.carriedScopes);
+		return lx;
+	}
+
+	/** #6592 @param {string[]} spans @param {number} floor */
+	static buildOverRead(spans, floor) {
+		const lx = new Lexer(spans);
+		lx.startInside(TopScopes.buildOverRead(floor));
+		return lx;
+	}
+
+	isInArray() {
+		return this.scopes.isInArray();
+	}
+
+	isInScope() {
+		return this.scopes.depth > 0;
+	}
+
+	closedSubstitutions() {
+		return this.scopes.closedSubstitutions;
+	}
+
+	/** @param {number} floor */
+	closersAbove(floor) {
+		return this.scopes.closersAbove(floor);
 	}
 
 	/** @returns {LexState} */
@@ -338,6 +392,7 @@ class Lexer {
 			dash: [...this.dash],
 			expands: [...this.expands],
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
+			scopes: this.scopes.clone(),
 			substitutions: this.substitutions.map((body) => body.save()),
 			substitutionCloses: [...this.substitutionCloses],
 		};
@@ -346,6 +401,7 @@ class Lexer {
 	clone() {
 		const copy = new Lexer([...this.spans]);
 		copy.load(this.save());
+		copy.carriedScopes = this.carriedScopes;
 		return copy;
 	}
 
@@ -360,6 +416,7 @@ class Lexer {
 			backtickCommands: saved.backtickCommands.map(
 				(command) => command && Lexer.buildLoaded(command),
 			),
+			scopes: saved.scopes.clone(),
 			substitutions: saved.substitutions.map((body) => Lexer.buildLoaded(body)),
 			substitutionCloses: [...saved.substitutionCloses],
 		});
@@ -495,9 +552,12 @@ class Lexer {
 		);
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
-		else if (this.inBackticks && BACKTICK_ESCAPES.includes(c))
-			this.out += `\\${c}`;
-		else this.out += this.recordSpan(`\\${c}`);
+		else {
+			this.scopes.markQuoted(c);
+			if (this.inBackticks && BACKTICK_ESCAPES.includes(c))
+				this.out += `\\${c}`;
+			else this.out += this.recordSpan(`\\${c}`);
+		}
 		return i + 1;
 	}
 
@@ -507,26 +567,39 @@ class Lexer {
 		if (i < 0) return -1;
 		const j = indexOfAny(text, `'"\\#(){[\`${MARK_BYTES}`, i);
 		if (j < 0) {
-			this.out += text.slice(i);
+			this.addTop(text.slice(i));
 			return -1;
 		}
 		const p = text.slice(i, j);
 		const c = text.charAt(j);
-		this.out += p;
+		this.addTop(p);
 		if (c === "`") {
+			this.scopes.backtick(this.out.length);
 			this.inBackticks = !this.inBackticks;
 			this.out += c;
 		} else if (c === "#") {
 			if (this.isAtWordStart()) this.inComment = true;
-			else this.out += "#";
+			else this.addTop("#");
 		} else if (c === "\\") this.escaped = true;
 		else if (c === "(") return this.lexOpenParen(text, j);
-		else if (c === ")") this.out += c;
+		else if (c === ")") this.out += this.scopes.closeParen(this.out.length);
 		else if (c === "{") return this.lexBrace(text, j);
 		else if (c === "[") return this.lexBracket(text, j);
-		else if (MARK_BYTES.includes(c)) this.out += this.recordSpan(c);
+		else if (MARK_BYTES.includes(c)) this.addSpan(c);
 		else this.openQuote(c, p);
 		return j + 1;
+	}
+
+	/** @param {string} text */
+	addTop(text) {
+		this.out += text;
+		this.scopes.feed(text);
+	}
+
+	/** @param {string} recorded */
+	addSpan(recorded) {
+		this.scopes.markQuoted(recorded.charAt(0));
+		this.out += this.recordSpan(recorded);
 	}
 
 	/** @param {string} text @param {number} from */
@@ -564,10 +637,11 @@ class Lexer {
 		if (dollar && end < 0) return this.openExpansion(j, "P");
 		const body = end < 0 ? "" : text.slice(j, end);
 		if (!SPAN_FORCING.test(body)) {
-			this.out += "{";
+			this.addTop("{");
 			return j + 1;
 		}
-		this.out = this.out.slice(0, -1) + this.recordSpan(`$${body}`);
+		this.out = this.out.slice(0, -1);
+		this.addSpan(`$${body}`);
 		return end;
 	}
 
@@ -575,7 +649,7 @@ class Lexer {
 	lexBracket(text, j) {
 		const open = this.isDollarOpen() && Lexer.frameEnd(text, j + 1, "B") < 0;
 		if (open) return this.openExpansion(j, "B");
-		this.out += "[";
+		this.addTop("[");
 		return j + 1;
 	}
 
@@ -650,7 +724,8 @@ class Lexer {
 		const prefix = `${dollar ? head : this.out}${afterOpener ? " " : ""}`;
 		if (inner < 0) return this.openArithmetic(text, j, quote, prefix);
 		if (text.charAt(inner) !== ")") return this.lexLiteralParen(j);
-		this.out = prefix + this.recordSpan(quote + text.slice(j + 2, inner + 1));
+		this.out = prefix;
+		this.addSpan(quote + text.slice(j + 2, inner + 1));
 		return inner + 1;
 	}
 
@@ -661,8 +736,8 @@ class Lexer {
 		const end = group ? group.end : this.delimiterSubstitutionEnd(text, j);
 		if (end < 0) return this.lexParen(text, j);
 		const sigil = this.out.slice(-1);
-		this.out =
-			this.out.slice(0, -1) + this.recordSpan(sigil + text.slice(j, end));
+		this.out = this.out.slice(0, -1);
+		this.addSpan(sigil + text.slice(j, end));
 		return end;
 	}
 
@@ -742,6 +817,7 @@ class Lexer {
 		const opens =
 			sigil === "$" ? this.isDollarOpen() : SUBST_SIGILS.includes(sigil);
 		if (sigil && opens) this.substitutions.push(Lexer.buildSubst(false));
+		this.scopes.openParen(this.out.length, this.out);
 		this.out += "(";
 	}
 
@@ -757,6 +833,7 @@ class Lexer {
 
 	/** @param {string} quote @param {string} prefix */
 	openFrame(quote, prefix) {
+		this.scopes.markQuoted(quote.charAt(0));
 		this.prefix = prefix;
 		this.quote = quote;
 		this.opens++;
