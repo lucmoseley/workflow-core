@@ -6,6 +6,7 @@ const { corpusDirs } = require("./project-dirs.js");
 const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
 const { asObject } = require("./json-shape.mts");
+const { parseCommandNaming } = require("./shell-parse.js");
 
 const SHIM = "scripts/run-pinned-guards.js";
 
@@ -44,23 +45,25 @@ function argWords(args) {
 	return Array.isArray(args) ? args.map(String) : [];
 }
 
+/** @param {string} word */
+const isGuardWord = (word) =>
+	/scripts\/[\w.-]+$/.test(word) && !word.endsWith(SHIM);
+
 /**
  * @param {string} command
  * @param {unknown} [args]
  * @returns {string}
  */
 function guardKey(command, args) {
-	const words = [...String(command || "").split(/\s+/), ...argWords(args)];
-	const at = words.findIndex(
-		(w) => /scripts\/[\w.-]+$/.test(w.replace(/"/g, "")) && !w.endsWith(SHIM),
-	);
+	const text = String(command || "");
+	const exec = [text, ...argWords(args)];
+	const { words, at } =
+		args === undefined
+			? parseCommandNaming(text, isGuardWord)
+			: { words: exec, at: exec.findIndex(isGuardWord) };
 	const word = words[at];
 	if (word === undefined) return "";
-	const name = word.replace(/"/g, "").split("/").pop();
-	const rest = words
-		.slice(at + 1)
-		.filter((w) => w && !["||", "&&", "true", ";", "2>/dev/null"].includes(w));
-	return [name, ...rest].join(" ");
+	return [word.split("/").pop(), ...words.slice(at + 1)].join(" ");
 }
 
 /**

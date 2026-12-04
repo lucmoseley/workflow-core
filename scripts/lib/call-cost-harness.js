@@ -9,6 +9,7 @@ const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { parseCommandWords } = require("./shell-parse.js");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
 /** @typedef {import("./run-in-process.js").RunResult} RunResult */
@@ -29,6 +30,8 @@ const STARTERS = /** @type {const} */ ([
 	"execFileSync",
 	"fork",
 ]);
+
+const SHELL_STARTERS = new Set(["exec", "execSync"]);
 
 const HARNESS = new Set([
 	path.join(__dirname, "run-in-process.js"),
@@ -76,11 +79,11 @@ function childOf(route, argv, root, cwd) {
 		file = process.execPath;
 	} else if (Array.isArray(rest)) {
 		first = rest[0];
-	} else {
-		const [head = "", next] = file
-			.trim()
-			.split(/\s+/)
-			.map((token) => token.replace(/^(["'])(.*)\1$/, "$2"));
+	} else if (
+		SHELL_STARTERS.has(route) ||
+		/** @type {{ shell?: unknown } | undefined} */ (rest)?.shell
+	) {
+		const [head = "", next] = parseCommandWords(file)[0] ?? [];
 		file = head;
 		first = next;
 	}

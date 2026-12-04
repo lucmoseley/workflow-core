@@ -1,4 +1,5 @@
 const { shellQuote } = require("./sh-quote.mts");
+const { parseCommandNaming } = require("./shell-parse.js");
 const { RETEST_FLAG } = require("./test-pass-marker.js");
 const { JS_TEST_FILE } = require("./test-kind.mts");
 const { runnerTestFileCount } = require("./suite-bounded.js");
@@ -177,10 +178,10 @@ function npmSwallowedRefusal(argv, env) {
 		return [{ flag, word: value === "true" ? flag : `${flag}=${value}` }];
 	});
 	if (swallowed.length === 0) return null;
-	const script = (env.npm_lifecycle_script ?? "")
-		.split(/\s+/)
-		.map((w) => w.replace(/^["']|["']$/g, ""));
-	const runner = script.findIndex((w) => w.endsWith("run-vitest.js"));
+	const { words: script, at: runner } = parseCommandNaming(
+		env.npm_lifecycle_script ?? "",
+		(w) => w.endsWith("run-vitest.js"),
+	);
 	const baked = runner === -1 ? 0 : script.length - runner - 1;
 	const typed = argv.slice(baked).map(shellQuote);
 	const takingWords = swallowed.filter(

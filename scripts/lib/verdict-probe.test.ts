@@ -140,6 +140,32 @@ describe("the proof record", () => {
 		return { root: tree, command: "node runner.js", canary: CANARY, markers };
 	}
 
+	it("reprobes once a runner whose path holds an escaped blank changes (#6679); paired with 'reprobes a passed record once a module the runner requires changes (#5327)'", () => {
+		const at = nodeRunner(1);
+		fs.renameSync(
+			path.join(root, "runner.js"),
+			path.join(root, "my runner.js"),
+		);
+		const spaced = { ...at, command: "node my\\ runner.js" };
+		expect(ensureProof(spaced)).toEqual({ state: "fresh" });
+		fs.appendFileSync(path.join(root, "my runner.js"), "// changed\n");
+		expect(proofState(spaced)).toEqual({ state: "stale" });
+	});
+
+	it.each([
+		["a `-c` string", `sh -c 'node runner.js "$0"'`, "runner.js"],
+		["a redirect", "node runner.js < input.txt", "input.txt"],
+	])(
+		"reprobes once a file named in %s changes (#6679); paired with 'reprobes a passed record once a module the runner requires changes (#5327)'",
+		(_, line, changed) => {
+			const at = { ...nodeRunner(1), command: line };
+			fs.writeFileSync(path.join(root, "input.txt"), "");
+			expect(ensureProof(at)).toEqual({ state: "fresh" });
+			fs.appendFileSync(path.join(root, changed), "// changed\n");
+			expect(proofState(at)).toEqual({ state: "stale" });
+		},
+	);
+
 	it("reprobes a failed record once a module the runner requires is fixed (#5327)", () => {
 		const at = nodeRunner(0);
 		expect(ensureProof(at).state).toBe("failed");
