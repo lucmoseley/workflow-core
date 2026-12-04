@@ -7691,8 +7691,12 @@ describe("a quoted backtick substitution (#6521)", () => {
 		"reads %j's unquoted backtick body after bash's backslash pass, as its $(…) twin (#6636)",
 		(backticks, dollar) => {
 			const read = (command: string) => {
-				const { segments, joins, conditional } = parseCommand(command);
-				return { segments, joins, conditional };
+				const { segments, joins, conditional, spans } = parseCommand(command);
+				return {
+					segments: segments.map((s) => asWritten(s, spans)),
+					joins,
+					conditional,
+				};
 			};
 			expect(read(backticks)).toEqual(read(dollar));
 		},
