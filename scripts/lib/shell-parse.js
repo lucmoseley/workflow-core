@@ -2758,7 +2758,12 @@ function harvestExport(scope, parsed, own, segIdx) {
 	if (kind === null) return;
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
 		if (!NAME_RE.test(name)) continue;
-		if (ASSIGNMENT.exec(w)?.[1] === name && head !== "unset")
+		const m = ASSIGNMENT.exec(w);
+		if (
+			m !== null &&
+			requiredGroup(m, 1, ASSIGNMENT) === name &&
+			head !== "unset"
+		)
 			harvest(scope, parsed, [w], segIdx);
 		else {
 			if (head === "unset" || text !== name)
@@ -2780,8 +2785,9 @@ function leadingScopes(walk, leading, segIdx) {
 	/** @type {Map<string, Scope>} */
 	const out = new Map();
 	leading.forEach((w, i) => {
-		const name = ASSIGNMENT.exec(w)?.[1];
-		if (name === undefined) return;
+		const m = ASSIGNMENT.exec(w);
+		if (m === null) return;
+		const name = requiredGroup(m, 1, ASSIGNMENT);
 		const scope = {
 			...walk.scope,
 			...copyVars(walk.scope),
@@ -4729,9 +4735,8 @@ function entryAt(list, at, what) {
 const lastEntry = (list, what) => entryAt(list, list.length - 1, what);
 
 /**
- * @template T
- * @param {readonly T[]} words @param {string} who
- * @returns {{ head: T, rest: T[] }}
+ * @param {readonly string[]} words @param {string} who
+ * @returns {{ head: string, rest: string[] }}
  */
 function splitHead(words, who) {
 	const [head, ...rest] = words;
