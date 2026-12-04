@@ -168,6 +168,85 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
+	it.each([
+		"ev''al \"$X\"",
+		'ev\\al "$X"',
+		'e"v"al "$X"',
+		'ev\\\nal "$X"',
+		"$'ev'al \"$X\"",
+	])("%s, whose text cannot be read, passes logged as unjudged", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			expect.any(String),
+		);
+	});
+
+	it.each([
+		"ev''al 'WFC_ALLOW_BRANCH=1 git commit -m x'",
+		"ev''al 'WFC_ALLOW_''BRANCH=1 git commit -m x'",
+	])("%s, whose text sets an escape, is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+});
+
+describe("an escape inside a double-quoted substitution (#6789)", () => {
+	it.each([
+		'echo "$(WFC_ALLOW_BRANCH=1 git commit -m x)"',
+		'echo "`WFC_ALLOW_BRANCH=1 git commit -m x`"',
+		'echo "a $(echo "$(export WFC_ALLOW_BRANCH=1)")"',
+		'x="$(WFC_ALLOW_GATE_INPUT_DELETE=1 git commit -m x)"',
+	])("%s, run by the shell, is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+});
+
+describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
+	it.each([
+		'export "WFC_ALLOW_BRANCH=1"',
+		"export 'WFC_ALLOW_BRANCH'=1",
+		"export WFC_ALLOW_BR''ANCH=1",
+		'"export" WFC_ALLOW_BRANCH=1',
+		'declare -x "WFC_ALLOW_GATE_INPUT_DELETE=1"',
+		'env "WFC_ALLOW_BRANCH=1" git commit -m x',
+		'sudo "WFC_ALLOW_BRANCH=1" git commit -m x',
+		'git status && export "WFC_ALLOW_BRANCH=1"',
+		'S="WFC_ALLOW_BRANCH=1 git commit -m x"; bash -c "$S"',
+		'S="export WFC_ALLOW_BRANCH=1"; sudo bash -c "$S"',
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		'bash -c "$1"; echo WFC_ALLOW_BRANCH',
+		'bash -lc "$S"',
+		'sh -c "$1"',
+	])(
+		"%s, whose -c script cannot be settled, passes logged as unjudged",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				expect.any(String),
+			);
+		},
+	);
+
+	it.each([
+		'S="echo WFC_ALLOW_BRANCH=1"; bash -c "$S"',
+		'"WFC_ALLOW_BRANCH=1" git commit -m x',
+		"echo 'it''s'; export \"WFC_ALLOW_BRANCHES=1\"",
+		'echo \'x\nexport "WFC_ALLOW_BRANCH=1"',
+	])("%s passes, logging nothing", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+});
+
 describe("what it does not judge", () => {
 	it.each([
 		"grep -n WFC_ALLOW_BRANCH scripts/",

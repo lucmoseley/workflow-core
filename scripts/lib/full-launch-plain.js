@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { noop } = require("./noop.js");
 
 /**
  * @param {string[]} argv
@@ -20,7 +21,7 @@ function readFullLaunchPlain(argv, tree) {
 		if (seam === "") {
 			const { render, OUT } = require("./read-edges-render.js");
 			JSON.parse(fs.readFileSync(path.join(tree, OUT), "utf8"));
-			render(tree);
+			render(tree, { say: noop });
 		}
 		return { plain: seam === "" || seam === "1" };
 	} catch (e) {

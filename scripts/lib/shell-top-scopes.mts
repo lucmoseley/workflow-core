@@ -1,6 +1,7 @@
 import { BodyWords } from "./shell-body-words.mts";
 
-const ARRAY_ASSIGN_END = /(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
+export const ARRAY_ASSIGN_END =
+	/(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
 
 const SUBSTITUTION_OPENER_END = /[$<>`]$/;
 

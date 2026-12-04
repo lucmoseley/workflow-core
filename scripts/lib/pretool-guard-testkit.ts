@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect } from "vitest";
+import { caught } from "./caught.js";
 import { runInProcess } from "./run-in-process.js";
 
 export interface GuardSpawn {
@@ -35,6 +36,28 @@ export function guardDirs(prefix: string): { dir: string; config: string } {
 	return { dir, config };
 }
 
+function parseHookOutput(
+	r: { status: number | null; stdout?: string; stderr?: string },
+	run: GuardRun,
+) {
+	const stdout = r.stdout ?? "";
+	const stderr = r.stderr ?? "";
+	const printed = `${stdout}\n--- its stderr:\n${stderr}`;
+	expect(r.status, printed).toBe(0);
+	if (run.stderr) expect(stderr).toMatch(run.stderr);
+	else expect(stderr).toBe("");
+	const out = stdout.trim();
+	if (!out) return null;
+	try {
+		return JSON.parse(out).hookSpecificOutput;
+	} catch (e) {
+		throw new Error(
+			`the guard's stdout is not one JSON document (${caught(e).message}):\n${printed}`,
+			{ cause: e },
+		);
+	}
+}
+
 export function spawnGuard(
 	guard: string,
 	payload: unknown,
@@ -57,12 +80,7 @@ export function spawnGuard(
 }
 
 export function guardOutput(guard: string, payload: unknown, run: GuardRun) {
-	const r = spawnGuard(guard, payload, run);
-	expect(r.status).toBe(0);
-	if (run.stderr) expect(r.stderr ?? "").toMatch(run.stderr);
-	else expect(r.stderr ?? "").toBe("");
-	const out = (r.stdout ?? "").trim();
-	return out ? JSON.parse(out).hookSpecificOutput : null;
+	return parseHookOutput(spawnGuard(guard, payload, run), run);
 }
 
 export function runNodeGuard(
@@ -87,12 +105,7 @@ export function nodeGuardOutput(
 	payload: unknown,
 	run: GuardRun,
 ) {
-	const r = runNodeGuard(guard, payload, run);
-	expect(r.status).toBe(0);
-	if (run.stderr) expect(r.stderr).toMatch(run.stderr);
-	else expect(r.stderr).toBe("");
-	const out = r.stdout.trim();
-	return out ? JSON.parse(out).hookSpecificOutput : null;
+	return parseHookOutput(runNodeGuard(guard, payload, run), run);
 }
 
 const CHECKOUT = path.resolve(__dirname, "..", "..");

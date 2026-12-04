@@ -17,6 +17,7 @@ import {
 	findStarts,
 	gitValueFlags,
 	literal,
+	literalPlaces,
 	programSource,
 	scanFlags,
 	stepGitOptions,
@@ -115,7 +116,7 @@ describe("programSource (#3456, #4479)", () => {
 describe("ghWords (#772)", () => {
 	const read = (command: string) =>
 		each(command, (c, spans) => {
-			const [r] = ghWords(c.words, spans);
+			const [r] = ghWords(c);
 			return r ? bracket(r.args, spans) : "none";
 		});
 
@@ -157,9 +158,18 @@ describe("ghWords (#772)", () => {
 		]);
 	});
 
+	it.each([
+		`bash <<<"gh pr create"`,
+		"bash <<OUT\ngh pr create\nOUT",
+		`bash <<<"bash <<<'gh pr create'"`,
+		`bash -c "bash <<<'gh pr create'"`,
+	])("reads the gh call a shell takes from stdin in %s (#6689)", (command) => {
+		expect(read(command)).toEqual(["[pr][create]"]);
+	});
+
 	const repoOf = (command: string) =>
-		one(command, (c, spans) => {
-			const r = ghWords(c.words, spans)[0]?.repo;
+		one(command, (c) => {
+			const r = ghWords(c)[0]?.repo;
 			return r ? `${r.known ? "" : "?"}${r.text}` : "none";
 		});
 
@@ -188,14 +198,14 @@ describe("ghWords (#772)", () => {
 	});
 
 	it("answers nothing where -R has no value left", () => {
-		expect(one("gh -R", (c, spans) => ghWords(c.words, spans))).toEqual([]);
+		expect(one("gh -R", (c) => ghWords(c))).toEqual([]);
 	});
 });
 
 describe("gitWords (#2383)", () => {
 	const read = (command: string) =>
 		each(command, (c, spans) => {
-			const [r] = gitWords(c.words, spans);
+			const [r] = gitWords(c);
 			return r ? `${r.sub}:${bracket(r.args, spans)}` : "none";
 		});
 
@@ -227,6 +237,14 @@ describe("gitWords (#2383)", () => {
 	});
 
 	it.each([
+		`bash <<<"git commit -m x"`,
+		"bash <<OUT\ngit commit -m x\nOUT",
+		`bash <<<"bash <<<'git commit -m x'"`,
+	])("reads the git call a shell takes from stdin in %s (#6689)", (command) => {
+		expect(read(command)).toEqual(["commit:[-m][x]"]);
+	});
+
+	it.each([
 		`git "-C" /tmp commit -m x`,
 		`git "--no-pager" commit -m x`,
 		`git "-c" k=v commit -m x`,
@@ -235,10 +253,7 @@ describe("gitWords (#2383)", () => {
 	});
 
 	it("hands the words after the subcommand over raw, still masked", () => {
-		const args = one(
-			'git commit -m "a b"',
-			(c, spans) => gitWords(c.words, spans)[0]?.args,
-		);
+		const args = one('git commit -m "a b"', (c) => gitWords(c)[0]?.args);
 		expect(args?.[1]).not.toBe("a b");
 	});
 });
@@ -963,8 +978,8 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 	});
 
 	it("hands gitWords the git push a later line runs", () => {
-		const subs = one(`env -S 'flock /l -c "true\\ngit push"'`, (c, spans) =>
-			gitWords(c.words, spans).map((g) => g.sub),
+		const subs = one(`env -S 'flock /l -c "true\\ngit push"'`, (c) =>
+			gitWords(c).map((g) => g.sub),
 		);
 		expect(subs).toEqual(["push"]);
 	});
@@ -1009,7 +1024,7 @@ describe("findStarts (#2060)", () => {
 describe("commitPathsArgs (#1727, #2022)", () => {
 	const args = (command: string) =>
 		one(command, (c, spans) => {
-			const [r] = commitPathsArgs(c.words, spans);
+			const [r] = commitPathsArgs(c);
 			return r ? r.map((w) => literal(w, spans).text) : null;
 		});
 
@@ -1022,6 +1037,16 @@ describe("commitPathsArgs (#1727, #2022)", () => {
 	])("reads the arguments after the script in %s", (command) => {
 		expect(args(command)).toEqual(["-m", "x", "--", "a.md"]);
 	});
+
+	it.each([
+		`bash <<<'node scripts/commit-paths.js -m "x" -- a.md'`,
+		'bash <<OUT\nnode scripts/commit-paths.js -m "x" -- a.md\nOUT',
+	])(
+		"reads the arguments of a commit-paths call stdin feeds to bash in %s (#6689)",
+		(command) => {
+			expect(args(command)).toEqual(["-m", "x", "--", "a.md"]);
+		},
+	);
 
 	it.each([
 		"node scripts/other.js -m x",
@@ -1037,7 +1062,7 @@ describe("commitPathsArgs (#1727, #2022)", () => {
 describe("commitPathsParse (#2147, #2383)", () => {
 	const parse = (argv: string) =>
 		one(`node scripts/commit-paths.js ${argv}`, (c, spans) => {
-			const [a] = commitPathsArgs(c.words, spans);
+			const [a] = commitPathsArgs(c);
 			const r = a ? commitPathsParse(a, spans) : null;
 			const read = (w: string) => literal(w, spans).text;
 			return (
@@ -1281,5 +1306,36 @@ describe("gitValueFlags (#302)", () => {
 
 	it("answers nothing for another subcommand", () => {
 		expect(gitValueFlags("push")).toBe("");
+	});
+});
+
+describe("literal and literalPlaces (#6786)", () => {
+	it.each([
+		["a.b/c,d:e=f@g%h+i-j", "a.b/c,d:e=f@g%h+i-j", true, "a.b/c,d:e=f@g%h+i-j"],
+		["~x", "~x", false, ""],
+		["a{b,c}", "a{b,c}", false, "a"],
+		["a*b", "a*b", true, "a*b"],
+		["a\\b", "ab", true, "ab"],
+		["pre$x", "pre$x", false, "pre"],
+		["x=~/y", "x=~/y", false, "x="],
+	])("reads %j as text %j, known %s, head %j", (word, text, known, head) => {
+		expect(literal(word, [])).toEqual({ text, known, head });
+	});
+
+	it("places each kept character at its typed offsets across an escape and a quoted span", () => {
+		const { segments, spans } = parseCommand(String.raw`echo a\bc"d\$e"f`);
+		const word = String(segments[0]).split(" ")[1] ?? "";
+		expect(literalPlaces(word, spans)).toEqual({
+			text: "abcd$ef",
+			places: [
+				[0, 1],
+				[1, 3],
+				[3, 4],
+				[5, 6],
+				[6, 8],
+				[8, 9],
+				[10, 11],
+			],
+		});
 	});
 });

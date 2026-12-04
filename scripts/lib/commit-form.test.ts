@@ -1112,6 +1112,14 @@ describe("the §Gotchas rules are scoped by what the commit names (mantahostels#
 		);
 	});
 
+	it("a commit-paths.js call a heredoc-fed shell runs is handed the gate rules (#6689)", () => {
+		expect(
+			idsIn(
+				'bash <<OUT\nnode scripts/commit-paths.js -m "x" -- docs/x.md\nOUT',
+			),
+		).toEqual(commitPathsDocs);
+	});
+
 	it("a commit-paths.js call naming no gated path is handed the act and push rules alone (#2147)", () => {
 		expect(idsIn('node scripts/commit-paths.js -m "--" -- a.md')).toEqual([
 			"commit-message",

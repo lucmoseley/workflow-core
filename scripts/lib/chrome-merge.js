@@ -1,5 +1,6 @@
 const { denyText } = require("./guard-verdict.js");
 const {
+	chainAt,
 	enclosingTails,
 	operatorAfter,
 	parseCommand,
@@ -44,7 +45,8 @@ function decide(command, ctx) {
 		[segIdx, ...enclosingTails(parsed, segIdx)].some(
 			(at) =>
 				merged.has(at) ||
-				operatorAfter(parsed.subject, places[at])?.op === "|&",
+				operatorAfter(parsed.subject, places[chainAt(parsed, at).end])?.op ===
+					"|&",
 		),
 	);
 	if (!launch) return null;

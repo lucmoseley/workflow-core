@@ -183,7 +183,7 @@ function isRulingsCommand(command, corpus) {
 				bound ??= literalLoopBindings(cmd.loops());
 				return expandLoopVars(value, bound);
 			};
-			found = ghWords(cmd.words, parsed.spans).some((gh) => {
+			found = ghWords(cmd).some((gh) => {
 				const [sub, verb, ...args] = gh.args.map(read);
 				if (gh.repo) args.push("--repo", gh.repo.text);
 				return (

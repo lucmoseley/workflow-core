@@ -277,6 +277,11 @@ describe("qualifying calls", () => {
 			"rulings",
 			"for r in core; do gh issue list -R acme/$r --state all -S x; done; if true; then function f { :; }; fi",
 		],
+		[
+			"a gh call a heredoc-fed shell runs (#6689)",
+			"rulings",
+			"bash <<OUT\ngh search issues --repo acme/core x\nOUT",
+		],
 	])("counts %s", (_name, rung, command) => {
 		refuseOnce();
 		append(...others(rung as Rung), bash(command));

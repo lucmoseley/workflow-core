@@ -8,8 +8,12 @@ const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
 const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
+const SHELL_SCRIPT_RE =
+	/(^|[^A-Za-z0-9_])(ba|da|k|z)?sh(\s+-[A-Za-z]+)*\s+-[A-Za-z]*c/;
+const QUOTE_MARKS_RE = /\\\n|\$(?=['"])|['"\\]/g;
 const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
 const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
+const RAW_QUOTE_RE = /(^|[^\\])(\\\\)*['"]/;
 const QUOTED_OR_ESCAPED_RE =
 	/\$\$|\$'(?:\\[\s\S]?|[^'\\])*'?|'[^']*'?|"(?:\\[\s\S]?|[^"\\])*"?|\\[\s\S]?/g;
 const EXPORTERS = ["export", "declare", "typeset"];
@@ -27,7 +31,14 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	if (!MENTION_RE.test(command) && !EVAL_RE.test(command)) return null;
+	const unmarked = command.replace(QUOTE_MARKS_RE, "");
+	if (
+		!MENTION_RE.test(command) &&
+		!MENTION_RE.test(unmarked) &&
+		!EVAL_RE.test(unmarked) &&
+		!SHELL_SCRIPT_RE.test(unmarked)
+	)
+		return null;
 	const refused = escapeSetter(command, [], ctx);
 	return refused === null ? null : { deny: refusalText(refused, ctx) };
 }
@@ -42,13 +53,22 @@ function decide(command, ctx) {
 function escapeSetter(command, spans, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
 	const parsed = parseCommand(command, spans);
+	const firstUnbalanced = parsed.segments.findIndex((s) =>
+		RAW_QUOTE_RE.test(s),
+	);
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const isJudged = (cmd) =>
+		bare ||
+		parsed.lifted[cmd.segIdx] === true ||
+		firstUnbalanced < 0 ||
+		cmd.segIdx < firstUnbalanced;
 	/** @type {Echoed | null} */
 	let refused = null;
 	/** @param {import("./shell-parse.js").Command} cmd @param {string | null} text */
-	const isEscapingEval = (cmd, text) => {
+	const isEscapingText = (cmd, text) => {
 		if (text !== null) return escapeSetter(text, parsed.spans, ctx) !== null;
 		ctx.log(
-			"hook-escape: an eval's text, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
+			"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
 			cmd.segment,
 		);
 		return false;
@@ -56,9 +76,12 @@ function escapeSetter(command, spans, ctx) {
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) => {
 		const read = evalText(run.words, cmd, parsed.spans);
+		const script = scriptInVariable(run, cmd, parsed.spans);
 		return (
-			((bare || run.scriptText !== null) && isEscapeRun(run)) ||
-			(read !== NOT_EVAL && isEscapingEval(cmd, read))
+			((isJudged(cmd) || run.scriptText !== null) &&
+				isEscapeRun(run, (w) => settledWordText(w, cmd, parsed.spans) ?? w)) ||
+			(read !== NOT_EVAL && isEscapingText(cmd, read)) ||
+			(script !== NOT_IN_VARIABLE && isEscapingText(cmd, script))
 		);
 	};
 	walkCommands(
@@ -66,7 +89,7 @@ function escapeSetter(command, spans, ctx) {
 		(cmd) => {
 			if (
 				refused === null &&
-				((bare && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
+				((isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
 					cmd.runs().some((run) => isSettingRun(cmd, run)))
 			)
 				refused = cmd;
@@ -81,12 +104,45 @@ function unquotedText(s) {
 	return s.replace(QUOTED_OR_ESCAPED_RE, " ");
 }
 
-/** @param {{ words: string[], wrapperWords: string[] }} run */
-const isEscapeRun = ({ words: run, wrapperWords }) =>
-	wrapperWords.some((w) => ASSIGNS_RE.test(w)) ||
-	(run.length > 0 && (leadingSets(run) || exportsEscape(run)));
+/**
+ * @param {{ words: string[], wrapperWords: string[] }} run
+ * @param {(w: string) => string} text
+ */
+const isEscapeRun = ({ words: run, wrapperWords }, text) =>
+	wrapperWords.some((w) => ASSIGNS_RE.test(text(w))) ||
+	(run.length > 0 && (leadingSets(run) || exportsEscape(run.map(text))));
+
+/**
+ * @param {string} w
+ * @param {import("./shell-parse.js").Command} cmd
+ * @param {string[]} spans
+ * @returns {string | null}
+ */
+function settledWordText(w, cmd, spans) {
+	const { text, known } = literal(w, spans);
+	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
+}
+
+/** @param {(string | null)[]} texts */
+const joinedOrNull = (texts) =>
+	texts.some((t) => t === null) ? null : texts.join(" ");
 
 const NOT_EVAL = Symbol("not eval");
+const NOT_IN_VARIABLE = Symbol("not in a variable");
+
+/**
+ * @param {import("./shell-parse.js").CommandRun} run
+ * @param {import("./shell-parse.js").Command} cmd
+ * @param {string[]} spans
+ * @returns {string | null | typeof NOT_IN_VARIABLE}
+ */
+function scriptInVariable(run, cmd, spans) {
+	const at = run.scriptWords ?? [];
+	const words = cmd.words.filter((_, i) => at.includes(i));
+	if (words.length === 0 || words.every((w) => literal(w, spans).known))
+		return NOT_IN_VARIABLE;
+	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
+}
 
 /**
  * @param {string[]} words
@@ -95,15 +151,12 @@ const NOT_EVAL = Symbol("not eval");
  * @returns {string | null | typeof NOT_EVAL}
  */
 function evalText(words, cmd, spans) {
-	const texts = words.map((w) => {
-		const { text, known } = literal(w, spans);
-		return settledText(cmd.settleWord(w)) ?? (known ? text : null);
-	});
+	const texts = words.map((w) => settledWordText(w, cmd, spans));
 	const [head, ...args] = texts;
 	if (head === undefined) return NOT_EVAL;
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
 	if (args[0] === "--") args.shift();
-	return args.some((t) => t === null) ? null : args.join(" ");
+	return joinedOrNull(args);
 }
 
 /** @param {string[]} words */
