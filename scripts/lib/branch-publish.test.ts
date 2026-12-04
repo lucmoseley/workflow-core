@@ -73,6 +73,7 @@ describe("a pull request is denied", () => {
 		"timeout 30 gh pr create --fill",
 		"/usr/bin/gh pr create",
 		"git status && gh pr create --fill",
+		"bash <<OUT\ngh pr create --fill\nOUT",
 		"gh api repos/o/r/pulls -f title=x -f head=feature-x -f base=main",
 		"gh api /repos/o/r/pulls --method POST --input body.json",
 		"gh api -X POST repos/o/r/pulls",

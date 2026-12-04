@@ -162,7 +162,7 @@ function decide(command, ctx) {
 		walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, parsed.spans, cmd);
+				refused ??= judgeGh(quiet, cmd);
 			},
 			quiet,
 		);
@@ -333,13 +333,12 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {string[]} spans
  * @param {import("./shell-parse.js").Command} cmd
  * @returns {Refusal | null}
  */
-function judgeGh(ctx, spans, { segment, words, leading, cwd }) {
-	for (const gh of ghWords(words, spans)) {
-		const refusal = judgeGhRun(ctx, spans, gh, { segment, leading, cwd });
+function judgeGh(ctx, cmd) {
+	for (const gh of ghWords(cmd)) {
+		const refusal = judgeGhRun(ctx, cmd.spans, gh, cmd);
 		if (refusal) return refusal;
 	}
 	return null;
