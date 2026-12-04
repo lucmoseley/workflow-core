@@ -467,7 +467,7 @@ The `guard-*` family swallows every error and exits 0, since breaking a session 
 
 ### §N6 · Output that must survive `process.exit` on a pipe is written synchronously — **hard**
 
-Node programs. On any path whose output precedes a `process.exit` **and** whose stdout may be a pipe — every hook, every checker, and any script an agent runs through Bash — write synchronously, never through `console`: node drops whatever it still has buffered for a pipe at `process.exit` (`scripts/lib/write-fd.js:6-7`), and a hook's stdout is always a pipe, so the report goes through `writeFd`, which loops on `fs.writeSync` (`scripts/lib/write-fd.js:46`). The hazard is the pipe, not the call: a subcommand only a human runs at a terminal is outside it.
+Node programs. On any path whose output precedes a `process.exit` **and** whose stdout may be a pipe — every hook, every checker, and any script an agent runs through Bash — write synchronously, never through `console`: node drops whatever it still has buffered for a pipe at `process.exit` (`scripts/lib/write-fd.js:6-7`), and a hook's stdout is always a pipe, so the report goes through `writeFd`, which loops on `fs.writeSync` (`scripts/lib/write-fd.js:47`). The hazard is the pipe, not the call: a subcommand only a human runs at a terminal is outside it.
 
 A bare `fs.writeSync` is not enough — `scripts/lib/write-fd.js:8-9` *"it drops the tail of a partial write without saying so, and it throws EAGAIN on a full pipe that is non-blocking"*. The writer loops until every byte is taken, waiting out EAGAIN up to a ceiling.
 
