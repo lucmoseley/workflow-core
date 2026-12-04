@@ -2839,7 +2839,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	it("redefines coproc in the enclosing shell once a subshell calls a name an alias defined (#6650)", () => {
 		expect(
 			last("alias x='true); alias cd=true; (true'\n(x)\ncoproc cd /a; gh x"),
-		).not.toContain("/a");
+		).toEqual(["", "/start"]);
 	});
 
 	it("keeps a subshell's own literal alias inside it (#6650)", () => {
