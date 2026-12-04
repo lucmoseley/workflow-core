@@ -4160,7 +4160,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		],
 		[
 			`bash -c 'export BASH_ENV=/rc\necho | alias cd=false\ncd /usr; gh x'`,
-			["/usr"],
+			["", "/start"],
 		],
 		[
 			`bash -c 'bash -O lastpipe f.sh\necho | alias cd=false\ncd /usr; gh x'`,
@@ -4172,6 +4172,14 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		],
 		[
 			`bash -c 'export BASH_ENV=/rc\nbash -c :\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
+		[
+			`bash -c 'f() { bash -c :; }\nexport BASH_ENV=/rc\nf\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
+		[
+			`bash -c 'for i in 1 2; do bash -c :; export BASH_ENV=/rc; done\necho | alias cd=false\ncd /usr; gh x'`,
 			["", "/start"],
 		],
 		[`env FOO=$o bash -c ${aliasCd}`, ["/usr"]],
