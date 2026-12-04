@@ -7,6 +7,7 @@ const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
 const { asObject } = require("./json-shape.mts");
 const { parseCommandNaming } = require("./shell-parse.js");
+const { hookArgv } = require("./hook-argv.js");
 
 const SHIM = "scripts/run-pinned-guards.js";
 
@@ -36,15 +37,6 @@ const HOOK_ATTACHMENTS = new Set([
  *   candidates?: Record<string, NeedleEntry>, [k: string]: unknown }} NeedleRegistry
  */
 
-/**
- * @param {unknown} args
- * @returns {string[]}
- */
-function argWords(args) {
-	if (typeof args === "string") return args ? [args] : [];
-	return Array.isArray(args) ? args.map(String) : [];
-}
-
 /** @param {string} word */
 const isGuardWord = (word) =>
 	/scripts\/[\w.-]+$/.test(word) && !word.endsWith(SHIM);
@@ -56,11 +48,10 @@ const isGuardWord = (word) =>
  */
 function guardKey(command, args) {
 	const text = String(command || "");
-	const exec = [text, ...argWords(args)];
-	const { words, at } =
-		args === undefined
-			? parseCommandNaming(text, isGuardWord)
-			: { words: exec, at: exec.findIndex(isGuardWord) };
+	const exec = hookArgv(text, args);
+	const { words, at } = exec
+		? { words: exec, at: exec.findIndex(isGuardWord) }
+		: parseCommandNaming(text, isGuardWord);
 	const word = words[at];
 	if (word === undefined) return "";
 	return [word.split("/").pop(), ...words.slice(at + 1)].join(" ");
