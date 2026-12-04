@@ -9295,8 +9295,8 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 		["# c\n", "# c\n"],
 		["y=`echo b`\n", "y=$(echo b)\n"],
 		[
-			"y=`echo hi\necho a\\\\\ngit push`; ",
-			"y=$(echo hi\necho a\\\ngit push); ",
+			"y=`echo hi\necho b\\\\\ngit fetch`; ",
+			"y=$(echo hi\necho b\\\ngit fetch); ",
 		],
 	])(
 		"joins the continuation on a body's later line after %j as its $(…) twin, placing every segment (#6725)",
