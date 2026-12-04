@@ -2197,8 +2197,45 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		"echo $(( $X )); cd /usr",
+		"echo $(( X + 1 )); cd /usr",
+		"echo $[ X ]; cd /usr",
+		"[[ 1 -eq $X ]]; cd /usr",
+		"[[ X -eq 1 ]]; cd /usr",
+		`a=(1); : ${braced("a[$X]")}; cd /usr`,
+		"a[X]=1; cd /usr",
+		"n=1; echo $(( n + X )); cd /usr",
+		"n=m; echo $(( n )); cd /usr",
+		"let $X; cd /usr",
+		"n=1; n=$X m=$((n)); cd /usr",
+		"declare -i n=$X; cd /usr",
+	])(
+		"makes the directory unknown after a cd when arithmetic on a value the walk does not know precedes it, %s (#6608)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves on a cd after arithmetic on values the walk knows to be numbers (#6608)", () => {
+		expect(cwds("n=1; n=$((n+1)); cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("n=1; let n=n+1; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("declare -i n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("let n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds(`a=(1); : ${braced("a[0]")}; cd /usr; gh x`).at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(cwds("echo $(( 16#ff + 0x1F )); cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(
+			cwds("echo $(( X )); cd /usr; gh x", "/start", { X: "3" }).at(-1),
+		).toBe("gh=/usr");
+	});
+
 	it("moves on a cd after a write that names its target and misses BASH_ALIASES (#6604)", () => {
-		expect(cwds("x[cd]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("x[1]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
@@ -2723,6 +2760,24 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	});
 
 	it.each([
+		"coproc ( false ) || cd /usr; gh x",
+		"coproc (false) >f || cd /usr; gh x",
+		"coproc N ( false ) || cd /usr; gh x",
+		"coproc N(false) || cd /usr; gh x",
+		"coproc /bin/false || cd /usr; gh x",
+		"coproc 1x || cd /usr; gh x",
+		"coproc ((0)) || cd /usr; gh x",
+		"coproc [[ -z a ]] || cd /usr; gh x",
+		"coproc { if true; then false; fi; } || cd /usr; gh x",
+		"coproc { [[ -z a ]]; } || cd /usr; gh x",
+	])(
+		"reads the status of a coprocess of a subshell or a simple command as 0: %s (#6635)",
+		(command) => {
+			expect(last(command)).toEqual(["/start"]);
+		},
+	);
+
+	it.each([
 		["false && coproc true && cd /usr; gh x", ["/usr", "/start"]],
 		["false && coproc true || cd /usr; gh x", ["/usr", "/start"]],
 		["! coproc true && cd /usr; gh x", ["/usr", "/start"]],
@@ -2734,6 +2789,13 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["coproc 1x { true; } && cd /usr; gh x", ["/usr", "/start"]],
 		["coproc 1x { true; } || cd /usr; gh x", ["/usr", "/start"]],
 		["coproc $N { true; } || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x ( false ) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x(false) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 1x ((0)) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc ( false ) | false || cd /usr; gh x", ["/usr", "/start"]],
+		['coproc "1x"( false ) || cd /usr; gh x', ["/usr", "/start"]],
+		["coproc N\\ ( false ) || cd /usr; gh x", ["/usr", "/start"]],
+		["coproc 'a b'(false) || cd /usr; gh x", ["/usr", "/start"]],
 		["alias coproc=false\ncoproc true || cd /usr; gh x", ["", "/start"]],
 		[
 			"BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
@@ -3555,6 +3617,27 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["", "/start"]);
 		expect(
 			runDirs("flock /l -c 'printf -v y false; cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it.each([
+		"echo $(( $X )); cd /; find . -x",
+		"[[ 1 -eq $X ]]; cd /; find . -x",
+		"n=1; n=$X m=$((n)); cd /; find . -x",
+		`a=(1); : ${braced("a[$X]")}; cd /; find . -x`,
+	])(
+		"does not move a -c string's later run through a cd when arithmetic on an unknown value precedes it, %s (#6608)",
+		(script) => {
+			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+
+	it("moves a -c string's later run through a cd after arithmetic on known numbers (#6608)", () => {
+		expect(
+			runDirs("flock /l -c 'n=1; n=$((n+1)); cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
 	});
 
@@ -6769,6 +6852,14 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		const r = walkEmpty(command, SHARED);
 		expect(r.out).toContain(`[checkout][${SHARED}]`);
 		expect(r.logged).toEqual([]);
+	});
+
+	it("moves on a cd after arithmetic on a provably empty name, which reads as 0 (#6608)", () => {
+		const r = walkEmpty(
+			`echo $(( $UNSET_325 )); cd ${SHARED} && git checkout x`,
+			ELSEWHERE,
+		);
+		expect(r.out).toContain(`[checkout][${SHARED}]`);
 	});
 
 	it("judges it where the cwd is, not the shared tree", () => {
