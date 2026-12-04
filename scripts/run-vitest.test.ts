@@ -1004,7 +1004,6 @@ describe("a real subprocess, piped and read slowly", {
 			{
 				env: {
 					...process.env,
-					// #6843
 					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					CLAUDE_PROJECT_DIR: dir,
@@ -1066,7 +1065,6 @@ describe("the runner's own reap, on its entry (#6263)", {
 			{
 				env: {
 					...process.env,
-					// #6843
 					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					WFC_MEMINFO: meminfo,
@@ -1119,7 +1117,6 @@ describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 			cwd: dir,
 			env: {
 				...process.env,
-				// #6843
 				...buildIsolatedEnv(dir),
 				WFC_RUN_VITEST_BIN: bin,
 				CLAUDE_PROJECT_DIR: dir,
