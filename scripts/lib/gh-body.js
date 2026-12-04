@@ -25,6 +25,14 @@ const { trimEndRun } = require("./trim-run.mts");
  */
 
 const SPACE = "[ \\t\\n\\v\\f\\r]";
+const WORD = "[^ \\t\\n\\v\\f\\r]";
+
+/**
+ * #6663
+ * @param {BodyEnv} env
+ */
+const spelledCall = (env) =>
+	`gh${SPACE}+(?:-${WORD}+${SPACE}+(?:[^-${SPACE.slice(1, -1)}]${WORD}*${SPACE}+)?)*${env.subcmd}`;
 
 /** @returns {Body} */
 const newBody = () => ({
@@ -113,7 +121,7 @@ function bodyFileWord(body, word, env, joined) {
 		return;
 	}
 	const tilde = read?.tilde === true;
-	const call = new RegExp(`gh${SPACE}+${env.subcmd}`).exec(env.subject);
+	const call = new RegExp(spelledCall(env)).exec(env.subject);
 	const before = call
 		? env.subject.slice(0, env.subject.indexOf(call[0]))
 		: env.subject;
@@ -168,7 +176,7 @@ const linesOf = (/** @type {string} */ subject) =>
  * @param {BodyEnv} env
  */
 function stdinCat(body, env) {
-	const call = `gh${SPACE}+${env.subcmd}`;
+	const call = spelledCall(env);
 	const plain = `[^-${SPACE.slice(1, -1)}'"$\`\\\\|;&<>()][^${SPACE.slice(1, -1)}'"$\`\\\\|;&<>()]*`;
 	const word = `('[^']+'|"[^"$\`\\\\]+"|${plain})`;
 	const piped = new RegExp(
@@ -212,7 +220,7 @@ function stdinHeredoc(body, env) {
  */
 function heredocText(env) {
 	const delim = `${SPACE}*(['"]?)([A-Za-z_][A-Za-z0-9_]*)['"]?`;
-	const call = `gh${SPACE}+${env.subcmd}`;
+	const call = spelledCall(env);
 	const re = {
 		call: new RegExp(call),
 		piped: new RegExp(

@@ -1,5 +1,5 @@
-const { isGh, sessionOf } = require("./gh-issue-ref.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { sessionOf } = require("./gh-issue-ref.js");
+const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /** @param {Record<string, unknown>} payload */
 function callOutput(payload) {
@@ -21,17 +21,13 @@ function decide(subject, ctx) {
 	if (!sessionId) return null;
 	const output = callOutput(ctx.payload);
 	const parsed = parseCommand(subject);
+	const at = { subject, spans: parsed.spans, output, ctx };
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (const run of cmd.runs()) {
-				// #6035
-				if (!isGh(run.words)) continue;
-				const at = { subject, spans: parsed.spans, output, ctx };
-				const call = { words: run.words, cwd: run.dirs()[0] };
+			for (const call of ghRuns(cmd))
 				for (const act of require("./gh-call-acts.js").recordedActs(call, at))
 					ctx.recordAct(act, sessionId);
-			}
 		},
 		ctx,
 	);

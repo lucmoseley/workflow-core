@@ -62,6 +62,23 @@ describe("a background job posting a round", () => {
 		expect(reason).toContain("--issue 31 --clear-issue 31");
 	});
 
+	const bodies: [string, (gh: string) => string][] = [
+		["a body file", (gh) => `${gh} 31 --body-file ${writeBodyFile(ROUND)}`],
+		["a heredoc", (gh) => `${gh} 31 --body-file - <<'EOF'\n${ROUND}\nEOF`],
+		[
+			"a cat pipe",
+			(gh) => `cat ${writeBodyFile(ROUND)} | ${gh} 31 --body-file -`,
+		],
+	];
+	it.each(
+		bodies.flatMap(([how, spell]) => [
+			[how, "gh issue comment", spell],
+			[how, "gh -R o/r issue comment", spell],
+		]),
+	)("reads %s's round after `%s` alike (#6663)", (_, gh, spell) => {
+		expect(denyOf(check(spell(gh)))).toContain("none open");
+	});
+
 	it("is told none is open where none is, and how to raise one", () => {
 		const reason = denyOf(check(`gh issue comment 31 --body "${ROUND}"`));
 
