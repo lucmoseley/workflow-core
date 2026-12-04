@@ -205,14 +205,14 @@ function tildeAt(bare, empties) {
 		);
 	};
 	if (isExpandingTilde(0)) return 0;
-	const assign = assignmentParts(bare);
+	const assign = parseAssignment(bare);
 	if (assign === null) return -1;
-	const { nameEnd, subscriptEnd, end } = assign;
+	const { nameEnd, subscriptEnd, valueStart } = assign;
 	const isQuotedOutsideSubscript = (/** @type {number} */ k) =>
-		k < end && (k <= nameEnd || k >= subscriptEnd);
+		k < valueStart && (k <= nameEnd || k >= subscriptEnd);
 	if (empties.some(isQuotedOutsideSubscript)) return -1;
-	for (let i = end; i < bare.length; i++)
-		if ((i === end || bare.charAt(i - 1) === ":") && isExpandingTilde(i))
+	for (let i = valueStart; i < bare.length; i++)
+		if ((i === valueStart || bare.charAt(i - 1) === ":") && isExpandingTilde(i))
 			return i;
 	return -1;
 }
@@ -441,34 +441,19 @@ const ASSIGNMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
 
 /**
  * #6583
- * @param {string} word @param {number} at
+ * @param {string} word @param {number} from
+ * @param {string} open @param {string} close
  */
-function braceClose(word, at) {
-	for (let i = at + 2; i < word.length; i++) {
-		const c = word[i];
-		if (c === "\\") i++;
-		else if (c === "$" && word[i + 1] === "{") {
-			i = braceClose(word, i) - 1;
-			if (i < 0) return -1;
-		} else if (c === "}") return i + 1;
-	}
-	return -1;
-}
-
-/**
- * #6583
- * @param {string} word @param {number} at
- */
-function subscriptClose(word, at) {
+function spanClose(word, from, open, close) {
 	let depth = 0;
-	for (let i = at; i < word.length; i++) {
+	for (let i = from; i < word.length; i++) {
 		const c = word[i];
 		if (c === "\\") i++;
 		else if (c === "$" && word[i + 1] === "{") {
-			i = braceClose(word, i) - 1;
+			i = spanClose(word, i + 2, "", "}") - 1;
 			if (i < 0) return -1;
-		} else if (c === "[") depth++;
-		else if (c === "]" && --depth === 0) return i + 1;
+		} else if (c === open) depth++;
+		else if (c === close && --depth < 0) return i + 1;
 	}
 	return -1;
 }
@@ -476,19 +461,21 @@ function subscriptClose(word, at) {
 /**
  * #6583
  * @param {string} word
- * @returns {{ nameEnd: number, subscriptEnd: number, end: number } | null}
+ * @returns {{ nameEnd: number, subscriptEnd: number, valueStart: number } | null}
  */
-function assignmentParts(word) {
+function parseAssignment(word) {
 	const nameEnd = ASSIGNMENT_NAME.exec(word)?.[0].length ?? 0;
 	const subscriptEnd =
-		word[nameEnd] === "[" ? subscriptClose(word, nameEnd) : nameEnd;
+		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "[", "]") : nameEnd;
 	if (nameEnd === 0 || subscriptEnd === -1) return null;
 	const op = ["=", "+="].find((o) => word.startsWith(o, subscriptEnd));
-	return op ? { nameEnd, subscriptEnd, end: subscriptEnd + op.length } : null;
+	return op
+		? { nameEnd, subscriptEnd, valueStart: subscriptEnd + op.length }
+		: null;
 }
 
 /** @param {string} word */
-const isAssignment = (word) => assignmentParts(word) !== null;
+const isAssignment = (word) => parseAssignment(word) !== null;
 
 /** @param {string} w */
 const afterSlash = (w) => w.slice(w.lastIndexOf("/") + 1);
