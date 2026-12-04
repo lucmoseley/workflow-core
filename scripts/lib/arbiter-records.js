@@ -1,5 +1,6 @@
 const {
 	isNumberOrNull,
+	isObject,
 	isOptionalString,
 	isStringOrNull,
 } = require("./json-shape.mts");
@@ -103,14 +104,6 @@ const {
  * @property {string} [bootId]
  */
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecordObject(value) {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** @param {unknown} value */
 const isProcStartOrNull = (value) =>
 	value === null || typeof value === "string" || typeof value === "number";
@@ -121,9 +114,7 @@ const isProcStartOrNull = (value) =>
  */
 function isPriorBlob(value) {
 	return (
-		isRecordObject(value) &&
-		typeof value.sha === "string" &&
-		isStringOrNull(value.at)
+		isObject(value) && typeof value.sha === "string" && isStringOrNull(value.at)
 	);
 }
 
@@ -133,7 +124,7 @@ function isPriorBlob(value) {
  */
 function isLockRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.path === "string" &&
 		isStringOrNull(record.sessionId) &&
 		isNumberOrNull(record.pid) &&
@@ -155,7 +146,7 @@ function isLockRecord(record) {
  */
 function isBreakRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.path === "string" &&
 		isStringOrNull(record.lostBy) &&
 		isStringOrNull(record.lostClaimId) &&
@@ -172,7 +163,7 @@ function isBreakRecord(record) {
  */
 function isObservationRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.path === "string" &&
 		isStringOrNull(record.sessionId) &&
 		typeof record.obsId === "string" &&
@@ -188,7 +179,7 @@ function isObservationRecord(record) {
  */
 function isIssueClaimRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.issue === "number" &&
 		Number.isInteger(record.issue) &&
 		record.issue > 0 &&
@@ -203,7 +194,7 @@ function isIssueClaimRecord(record) {
  */
 function isWantRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.sessionId === "string" &&
 		record.sessionId !== "" &&
 		typeof record.wants === "string" &&
@@ -221,7 +212,7 @@ function isWantRecord(record) {
  */
 function isMutexRecord(record) {
 	return (
-		isRecordObject(record) &&
+		isObject(record) &&
 		typeof record.pid === "number" &&
 		isProcStartOrNull(record.procStart) &&
 		isOptionalString(record.bootId)
@@ -241,6 +232,5 @@ module.exports = {
 	isMutexRecord,
 	isObservationRecord,
 	isReadableLock,
-	isRecordObject,
 	isWantRecord,
 };

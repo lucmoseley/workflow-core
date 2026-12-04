@@ -128,12 +128,6 @@ describe("each record guard — what it takes and what it refuses (#5642)", () =
 				expect(guard({ ...good, ...fault }), JSON.stringify(fault)).toBe(false);
 		});
 	}
-
-	it("isRecordObject takes any plain object, a harness-written entry's only promise", () => {
-		expect(records.isRecordObject({ pid: "odd" })).toBe(true);
-		for (const value of [null, 7, "x", []])
-			expect(records.isRecordObject(value)).toBe(false);
-	});
 });
 
 describe("a record that parses but is the wrong shape reads as one that will not parse (#5642)", () => {

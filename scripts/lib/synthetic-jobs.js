@@ -15,6 +15,7 @@ const { FALLBACK_MS } = require("./refill-wake.js");
 const { readTail } = require("./file-read.js");
 const { read: readTranscript } = require("./session-transcript.js");
 const { mainChainRecords } = require("./transcript.js");
+const { isObject } = require("./json-shape.mts");
 
 const SYNTHETIC_AFTER_MINUTES = (SYNTHETIC_QUIET_MS + FALLBACK_MS) / 60_000;
 // guess: a synthetic record and the rows after it fit well inside, #5324
@@ -62,9 +63,6 @@ function readLaunchRecords() {
 
 const readOutsideRecords = () =>
 	listOrNone(readJsonOutcome(refillPath(OUTSIDE_FILE)).value);
-
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => typeof v === "object" && v !== null;
 
 /**
  * @param {string} job

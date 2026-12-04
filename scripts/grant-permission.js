@@ -8,6 +8,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
 const { execGit } = require("./lib/git.js");
+const { isObject } = require("./lib/json-shape.mts");
 
 const LOCAL = ".claude/settings.local.json";
 const CLAUDE_CODE_INDENT = "  ";
@@ -28,14 +29,6 @@ function detectIndent(text) {
 	if (!text.trimEnd().includes("\n")) return "";
 	const m = text.match(INDENT);
 	return m ? requiredGroup(m, 1, INDENT) : CLAUDE_CODE_INDENT;
-}
-
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-function isPlainObject(v) {
-	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -87,7 +80,7 @@ function readSettings(file) {
 			),
 		};
 	}
-	if (!isPlainObject(parsed)) {
+	if (!isObject(parsed)) {
 		return {
 			exit: refuse(`${file} holds no JSON object at its top level.`, 1),
 		};
@@ -129,7 +122,7 @@ function main(argv) {
 	const { settings, indent, trailingNewline } = read;
 
 	const permissions = settings.permissions ?? {};
-	if (!isPlainObject(permissions)) {
+	if (!isObject(permissions)) {
 		return refuse(`"permissions" in ${file} is not an object.`, 1);
 	}
 	const allow = permissions.allow ?? [];

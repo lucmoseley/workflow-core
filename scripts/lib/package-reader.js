@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { asObject, stringMembers } = require("./json-shape.mts");
+const { asObject, stringMembers, stringRecord } = require("./json-shape.mts");
 
 class PackageReadError extends Error {
 	/**
@@ -87,10 +87,7 @@ function readPackage(root) {
 		throw new PackageReadError(`${file} does not parse`, { cause: err });
 	}
 	const pkg = asObject(parsed);
-	/** @type {Record<string, string>} */
-	const scripts = {};
-	for (const [k, s] of Object.entries(asObject(pkg?.scripts) ?? {}))
-		if (typeof s === "string") scripts[k] = s;
+	const scripts = stringRecord(pkg?.scripts);
 	/** @param {string[]} sections */
 	const hasBiomeIn = (sections) =>
 		sections.some(
