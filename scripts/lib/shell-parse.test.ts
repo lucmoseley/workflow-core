@@ -18,6 +18,7 @@ import {
 	backgroundPlaces,
 	enclosingTails,
 	ghRuns,
+	HELD_SUBSTITUTION,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -535,12 +536,16 @@ describe("walkCommands", () => {
 		},
 	);
 
-	it.each(["a=(1 2); git push", "a=(1 2)\ngit push", "(a) git push"])(
+	it.each(["a=(1 2); git push", "a=(1 2)\ngit push"])(
 		"keeps no compound assignment a separator ends: %s (#6787)",
 		(command) => {
 			expect(pushLeading(command)).toEqual([["git push", []]]);
 		},
 	);
+
+	it("reads no assignment into a subshell's parens (#6787)", () => {
+		expect(pushLeading("(a) git push")).toEqual([["git push", []]]);
+	});
 
 	it("keeps a compound assignment prefix inside a bash -c script (#6787)", () => {
 		const command = "bash -c 'x=1 a=(1) git push'";
@@ -8060,7 +8065,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		};
 		const joined = joinPlaces(
 			[first, second],
-			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			{
+				head: 0,
+				members: [0, 1],
+				openEnd: false,
+				end: 1,
+				kinds: [HELD_SUBSTITUTION],
+			},
 			"",
 		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
@@ -8084,7 +8095,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		};
 		const closed = joinPlaces(
 			[first, second],
-			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			{
+				head: 0,
+				members: [0, 1],
+				openEnd: false,
+				end: 1,
+				kinds: [HELD_SUBSTITUTION],
+			},
 			"",
 		);
 		expect(closed?.backtickClose).toBe(9);
@@ -8099,7 +8116,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 					backtickClose: 8,
 				},
 			],
-			{ head: 0, members: [0], openEnd: true, end: 0 },
+			{
+				head: 0,
+				members: [0],
+				openEnd: true,
+				end: 0,
+				kinds: [HELD_SUBSTITUTION],
+			},
 			text,
 		);
 		expect(open).toMatchObject({ to: 8, backtickClose: 8 });
