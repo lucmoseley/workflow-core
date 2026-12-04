@@ -92,7 +92,7 @@
 	"scripts/report-suite-queue-wait.js": "b669db3648d2e8e4",
 	"scripts/review-hold-gate.js": "da2b3a7b4b19c7cf",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da",
-	"scripts/run-vitest.js": "afb6c9a87f48f6d2",
+	"scripts/run-vitest.js": "b394d94df3f20540",
 	"scripts/self-plugin-canary.sh": "c365fa051f756b28",
 	"scripts/session-arbiter.js": "7df1f122961d3d77",
 	"scripts/session-checkout.js": "e12d2919d375ede3",
