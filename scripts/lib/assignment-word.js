@@ -1,8 +1,8 @@
-const NAME_CHARS = "[A-Za-z0-9_]";
+const NAME_CHAR_CLASS = "[A-Za-z0-9_]";
 
-const NAME = `[A-Za-z_]${NAME_CHARS}*`;
+const NAME = `[A-Za-z_]${NAME_CHAR_CLASS}*`;
 
-const NAME_CHAR = new RegExp(NAME_CHARS);
+const NAME_CHAR = new RegExp(NAME_CHAR_CLASS);
 
 const NAME_PREFIX = new RegExp(`^${NAME}`);
 
