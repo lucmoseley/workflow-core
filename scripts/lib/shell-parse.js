@@ -4403,9 +4403,11 @@ function sureCoprocEnds(parsed, extglobOn) {
 						(from === end ||
 							compounds.some(([f, t]) => f === from && t === end)) &&
 						!isInList(parsed.joins[from]) &&
-						isBareCoproc(parsed.segments, from),
+						isBareCoproc(parsed, from),
 				)
-				.map(({ end }) => end),
+				.map(({ from, end }) =>
+					from === end ? commandEnd(parsed, from, extglobOn) : end,
+				),
 		);
 	});
 }
@@ -4431,15 +4433,21 @@ function memoPerReading(memo, parsed, extglobOn, compute) {
 }
 
 /**
- * #6569
- * @param {string[]} segments @param {number} segIdx
+ * #6569, #6635
+ * @param {Parsed} parsed @param {number} segIdx
  */
-function isBareCoproc(segments, segIdx) {
-	const [head, next] = leadWords(segments, segIdx);
-	return (
-		head === "coproc" &&
-		(next === undefined || next === "{" || NAME_RE.test(next))
-	);
+function isBareCoproc(parsed, segIdx) {
+	const words = leadWords(parsed.segments, segIdx);
+	const [head, name] = words;
+	if (head !== "coproc" || name === undefined) return head === "coproc";
+	const subshellNext =
+		parsed.segments[segIdx + 1] === SCOPE_OPEN &&
+		parsed.joins[segIdx + 1] === JOIN.NONE &&
+		!parsed.lifted[segIdx + 1];
+	const named =
+		subshellNext ||
+		reservedWidth(words, 0, buildSegmentPlace(parsed, segIdx)) === 2;
+	return !named || NAME_RE.test(name);
 }
 
 /** @param {string[]} segments @param {number} segIdx */
@@ -4756,6 +4764,8 @@ const HEADER_OPENERS = new Set(
 
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
 function opensNamedCoproc(words, at, { spans, subshellNext }) {
+	const name = words[at - 1];
+	if (name === undefined || name === "[[" || OPENERS.has(name)) return false;
 	const word = words[at];
 	if (word === undefined) return subshellNext;
 	return (
