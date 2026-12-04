@@ -83,9 +83,36 @@ describe("a raw body write through gh issue edit is denied", () => {
 		['npm run check && gh issue edit 132 --body "x"', "later in a chain"],
 		['(gh issue edit 132 --body "x")', "inside a subshell"],
 		["gh issue edit 132 -bt", "a bundle whose first letter is the body flag"],
+		[
+			'bash -c "gh issue edit 132 --body x"',
+			"the long form inside a one-line bash -c script (#6637)",
+		],
+		[
+			"flock /tmp/l -c 'gh issue edit 132 --body x'",
+			"the long form inside flock -c (#6637)",
+		],
+		['env gh issue edit 132 --body "x"', "the long form behind env (#6637)"],
+		[
+			'sudo -u me gh issue edit 132 --body "x"',
+			"the long form behind sudo (#6637)",
+		],
+		[
+			"bash -c 'gh api -X PATCH repos/o/r/issues/96 -f body=x'",
+			"the -X PATCH row inside a one-line bash -c script (#6637)",
+		],
+		[
+			'gh -R owner/repo issue edit 132 --body "x"',
+			"the long form behind gh's own repo flag (#6637)",
+		],
 	])("%s — %s", (command) => {
 		expect(verdict(command)).toBe("deny");
 	});
+});
+
+it("echoes the gh call a one-line bash -c script runs, as the plain long form echoes itself (#6637)", () => {
+	expect(said('bash -c "gh issue edit 132 --body x"')).toBe(
+		refusal("gh issue edit 132 --body x"),
+	);
 });
 
 describe("the PATCH spelling of the same write is denied too", () => {
