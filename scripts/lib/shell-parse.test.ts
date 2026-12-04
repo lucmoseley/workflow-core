@@ -7947,3 +7947,29 @@ describe("a quoted backtick substitution (#6521)", () => {
 		]);
 	});
 });
+
+describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"bash <<OUT\nbash <<IN\ngh x\nIN\nOUT",
+		"bash <<OUT\nbash <<<'gh x'\nOUT",
+		"bash <<<\"bash <<<'gh x'\"",
+		"bash -c \"bash <<<'gh x'\"",
+		"bash -c \"true; bash <<<'gh x'\"",
+	])("walks %j down to the inner shell's command", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it("leaves a nested body no shell reads unread", () => {
+		expect(words("bash <<OUT\ncat <<IN\ngh x\nIN\nOUT")).not.toContain("gh x");
+	});
+	it("hands a script command with no fd-0 redirect its enclosing shell's stdin", () => {
+		expect(words("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
+	});
+
+	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
+		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
