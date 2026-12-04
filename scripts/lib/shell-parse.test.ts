@@ -8985,11 +8985,20 @@ describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () =
 			'git commit -m "`echo a\\;git push`"; git s',
 			'git commit -m "$(echo a\\;git push)"; git s',
 		],
-	])("reads %j as bash's body, %j", (backticks, dollar) => {
-		expect(parseCommand(backticks).segments).toEqual(
-			parseCommand(dollar).segments,
+	])(
+		"reads %j as its $(…) twin %j, with no git push of its own",
+		(backticks, dollar) => {
+			const { segments } = parseCommand(backticks);
+			expect(segments).toEqual(parseCommand(dollar).segments);
+			expect(segments.map((s) => s.trim())).not.toContain("git push");
+		},
+	);
+
+	it("still walks the git push after an unescaped ; in the same body", () => {
+		const { segments } = parseCommand(
+			'git commit -m "`echo a;git push`"; git s',
 		);
-		expect(parseCommand(backticks).segments).not.toContain("git push");
+		expect(segments).toContain("git push");
 	});
 });
 
