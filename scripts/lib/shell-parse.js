@@ -2277,7 +2277,7 @@ function openScopeCount(masked) {
 	const caseWords = caseWordMarks(read);
 	let open = 0;
 	read.segments.forEach((segment, i) => {
-		if (caseWords[i]) return;
+		if (entryAt(caseWords, i, "case-word mark")) return;
 		if (segment === SCOPE_OPEN) open++;
 		else if (segment === SCOPE_CLOSE) open--;
 	});

@@ -8666,7 +8666,7 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 	);
 });
 
-describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc paren (#6649)", () => {
+describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
 	it.each([
 		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
 		['echo "$(cd /tmp # `\nflock "a\nb" true)"', []],
