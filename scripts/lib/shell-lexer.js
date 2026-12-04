@@ -59,7 +59,7 @@ const EXPANSIONS = {
 
 const QUOTE_FRAMES = "SDE";
 
-const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`, "g");
+const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`);
 
 /** @type {Record<string, string>} */
 const FRAME_CLOSERS = {
@@ -200,13 +200,17 @@ const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
 	const lx = new Lexer([]);
-	lx.lex(text);
-	const closers = closersOf(lx.frames.replace(QUOTE_FRAMES_RE, ""));
+	for (const [i, line] of text.split("\n").entries()) {
+		if (i > 0) lx.lex("\n");
+		lx.lex(line);
+		if (QUOTE_FRAMES_RE.test(lx.frames)) lx.reset(lx.inBackticks);
+	}
+	const closers = closersOf(lx.frames, []);
 	return closers === null ? null : `${closers}${lx.inBackticks ? "`" : ""}`;
 }
 
-/** @param {string} frames @param {string[]} [bodies] @returns {string | null} */
-function closersOf(frames, bodies = []) {
+/** @param {string} frames @param {string[]} bodies @returns {string | null} */
+function closersOf(frames, bodies) {
 	let closers = "";
 	for (const [i, frame] of [...frames].entries()) {
 		const closer = FRAME_CLOSERS[frame];

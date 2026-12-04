@@ -7484,6 +7484,7 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 		[`echo "$(cd /tmp && echo ${braced('x:-`flock "a\nb" true`')})"`],
 		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\nflock "a\nb" true)"'],
 		['echo "$(cd /tmp && cat <<E\n`\nE\nflock "a\nb" true)"'],
+		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\necho `flock "a\nb" true`)"'],
 	])(
 		"closes the substitution's scope, so a cd inside it leaves the cwd after it: %j",
 		(command) => {
@@ -7496,6 +7497,14 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 			).toEqual(["git@/start", "git@/start"]);
 		},
 	);
+
+	it("keeps a quote a heredoc line in the body leaves open out of the kept word", () => {
+		expect(
+			walkedRuns(
+				'echo "$(cat <<E\ndon\'t\nE\nflock "a\nb" true)"; echo "\ngit s"',
+			),
+		).toContain("b");
+	});
 });
 
 describe("a quoted backtick substitution (#6521)", () => {
