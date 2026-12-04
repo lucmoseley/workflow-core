@@ -1050,9 +1050,11 @@ class Lexer {
 	/** @param {string} text @param {number} from @param {number} [depth] */
 	lexFrameEnd(text, from, depth = 0) {
 		let i = from;
-		while (this.frames.length > depth && i >= 0 && i < text.length)
-			i = this.lexStep(text, i);
-		return this.frames.length > depth ? -1 : i;
+		while (this.nestedDepth() > depth && i >= 0 && i < text.length)
+			i = this.lexStepToCrossing(text, i, depth + 1, (t, j) =>
+				this.lexStep(t, j),
+			);
+		return this.nestedDepth() > depth ? -1 : i;
 	}
 
 	/** @param {string} text @param {number} depth */
@@ -1060,12 +1062,49 @@ class Lexer {
 		let opened = -1;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			const before = this.frames.length;
-			const next = this.lexStepFeeding(text, i);
-			if (before < depth && this.frames.length >= depth) opened = next - 1;
+			const before = this.nestedDepth();
+			const next = this.lexStepToCrossing(text, i, depth, (t, j) =>
+				this.lexStepFeeding(t, j),
+			);
+			if (before < depth && this.nestedDepth() >= depth) opened = next - 1;
 			i = next;
 		}
-		return this.frames.length >= depth ? opened : -1;
+		return this.nestedDepth() >= depth ? opened : -1;
+	}
+
+	/**
+	 * #6644
+	 * @param {string} text @param {number} i @param {number} depth
+	 * @param {(text: string, i: number) => number} step
+	 */
+	lexStepToCrossing(text, i, depth, step) {
+		const cut = this.crossingCut(text, i, depth);
+		if (cut === null) return step(text, i);
+		const next = step(text.slice(0, cut), i);
+		return next < 0 ? cut : next;
+	}
+
+	/** #6644 @param {string} text @param {number} i @param {number} depth @returns {number | null} */
+	crossingCut(text, i, depth) {
+		const command = this.openBacktickCommand();
+		const ownDepth = this.frames.length;
+		const end = indexOfAny(text, "`\\", i);
+		if (!command || this.escaped || depth <= ownDepth || end === i) return null;
+		const body = end < 0 ? text : text.slice(0, end);
+		const commandDepth = depth - ownDepth + 1;
+		const probe = command.clone();
+		const above = probe.nestedDepth() >= commandDepth;
+		let k = i;
+		while (
+			k >= 0 &&
+			k < body.length &&
+			probe.nestedDepth() >= commandDepth === above
+		)
+			k = probe.lexStepToCrossing(body, k, commandDepth, (t, j) =>
+				probe.lexStepFeeding(t, j),
+			);
+		const cut = k < 0 ? body.length : k;
+		return cut < body.length ? cut : null;
 	}
 
 	/** @param {string} text */
@@ -1170,18 +1209,32 @@ class Lexer {
 		return this.countFrames("T") + (this.inBackticks ? 1 : 0);
 	}
 
+	/** #6644 @returns {string} */
+	nestedFrames() {
+		const command = this.openBacktickCommand();
+		return command
+			? this.frames + command.nestedFrames().slice(1)
+			: this.frames;
+	}
+
+	nestedDepth() {
+		return this.nestedFrames().length;
+	}
+
 	isInNestedQuote() {
+		const frames = this.nestedFrames();
 		return (
-			this.frames.length > 1 &&
-			QUOTE_FRAMES.includes(this.frames.charAt(0)) &&
-			QUOTE_FRAMES.includes(this.frames.slice(-1))
+			frames.length > 1 &&
+			QUOTE_FRAMES.includes(frames.charAt(0)) &&
+			QUOTE_FRAMES.includes(frames.slice(-1))
 		);
 	}
 
 	/** @param {string} opener @returns {{ replay: string, closers: string } | null} */
 	nestedQuoteReopening(opener) {
 		const written = `${opener}${this.quote}${this.span}`;
-		const depth = this.frames.length;
+		const frames = this.nestedFrames();
+		const depth = frames.length;
 		const opens = Array.from({ length: depth }, (_, i) =>
 			new Lexer([]).lexOpenAt(written, i + 1),
 		);
@@ -1189,7 +1242,7 @@ class Lexer {
 		const bodies = opens
 			.slice(0, -1)
 			.map((at, i) => written.slice(at + 1, opens[i + 1]));
-		const closers = closersOf(this.frames.slice(1, -1), bodies.slice(1));
+		const closers = closersOf(frames.slice(1, -1), bodies.slice(1));
 		if (closers === null) return null;
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
