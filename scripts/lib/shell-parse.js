@@ -57,6 +57,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const {
 	Lexer,
 	SPACE,
+	METACHARACTERS,
 	backtickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
@@ -2364,6 +2365,7 @@ const wrapperCdText = (run, spans) =>
 /** @param {string} span */
 function spanShown(span) {
 	if (isEscapeSpan(span) || expansionOpenLength(span)) return span;
+	if (span.length === 1 && METACHARACTERS.includes(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";

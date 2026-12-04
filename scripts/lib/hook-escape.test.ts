@@ -108,6 +108,20 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	);
 
 	it.each([
+		"a[0\n#]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[0 ]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[1 + 1]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+		"X=1 a[1;2]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+		"X=$(echo a b) a[0 ]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+		">/dev/null a[0 ]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
+	])(
+		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
 		"x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
 		"echo $'a\\'b'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"echo \\$'x'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -171,6 +185,7 @@ describe("what it does not judge", () => {
 
 	it.each([
 		"a[i]]=x WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"echo a[0 ]=1 WFC_ALLOW_BRANCH=1 git commit -m x",
 		"f\\ oo=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"a\\[0]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"_\\x+=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
