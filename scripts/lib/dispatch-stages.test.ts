@@ -5,7 +5,6 @@ import {
 	buildScriptsCommand,
 	measureCores,
 	measureStages,
-	SCRIPT_FLAG,
 	STAGE_SIZES,
 	WARM_BYTES,
 } from "./dispatch-stages.mts";
@@ -33,8 +32,9 @@ describe("measureCores", () => {
 	it("times each admitted core's decide on a bash -c command", () => {
 		const command = buildScriptsCommand(SMALL_COMMAND_BYTES);
 		expect(command.length).toBeLessThanOrEqual(SMALL_COMMAND_BYTES);
-		expect(command.length).toBeGreaterThan(
-			SMALL_COMMAND_BYTES - SCRIPT_FLAG.length,
+		const paddingUnit = "x -c y ";
+		expect(SMALL_COMMAND_BYTES - command.length).toBeLessThan(
+			paddingUnit.length,
 		);
 		const { cores } = measureCores(command, "guard-issue-body");
 		expect(cores.map((c) => c.name)).toEqual(["guard-issue-body"]);
