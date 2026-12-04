@@ -5389,16 +5389,16 @@ function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
 function closeCompound(open, groups, closer, at) {
 	const top = open.pop();
 	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
-	groups.push(closedCompound(top, at));
+	groups.push(buildClosedCompound(top, at));
 	if (top.loop) {
 		open.pop();
-		groups.push(closedCompound(top.loop, at));
+		groups.push(buildClosedCompound(top.loop, at));
 	}
 	return true;
 }
 
 /** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
-const closedCompound = ({ at: from, opener, body, coproc }, to) => [
+const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => [
 	from,
 	to,
 	opener,
