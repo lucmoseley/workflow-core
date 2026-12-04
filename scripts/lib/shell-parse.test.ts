@@ -1930,6 +1930,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["echo 'x\n)'; cd /c\ngh z", "gh=/c"],
 		["x=`echo 'a\\\\\ncd /c\ngh y'`; cd /b\ngh z", "gh=/b"],
 		["x=`echo 'a\\\\\ncd /c; gh y'`; gh z", "gh=/start"],
+		["echo 'x\ncase a) the first\nb) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase a in esac) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncd /c; gh y\n`case a in a) b'; gh z", "gh=/start"],
 	])(
 		"walks a quote's over-read lines as a subshell, so a cd among them leaves the commands after the quote in their cwd, %s (#6592)",
 		(command, placed) => {
