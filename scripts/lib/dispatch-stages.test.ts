@@ -14,13 +14,13 @@ import {
 const MAX_GROWTH = 30;
 // measured 3.4 to 4.5 linear, 10.6 to 12.2 with a quadratic noteWrapper, #6688
 const MAX_FOURFOLD_GROWTH = 7;
-// guess, #6688: the quadratic's share dominates from 100 KB
+// guess, #6688
 const FOURFOLD_FROM_BYTES = 100_000;
 // guess, #6688
 const SMALL_COMMAND_BYTES = 3000;
-// guess, #6688: the fill falls short by less than one repeated word
+// guess, #6688
 const MIN_FILL = 0.99;
-// guess, #6688: the least of two interleaved runs drops one GC pause or load swing
+// guess, #6688
 const RUNS = 2;
 
 describe("measureStages", () => {
