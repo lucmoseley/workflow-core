@@ -51,6 +51,18 @@ describe("each exit", () => {
 		);
 	});
 
+	it.each([
+		"x=1 gh issue edit 5 --body new",
+		"a[1]=1 gh issue edit 5 --body new",
+		"x+=1 gh issue edit 5 --body new",
+		"a[x[0]]=1 gh issue edit 5 --body new",
+	])(
+		"refuses a write behind an assignment, the hook's if reading past it (#6670): %j",
+		(command) => {
+			expect(emission(command).permissionDecision).toBe("deny");
+		},
+	);
+
 	it("still refuses, naming the fragment, where the rule store cannot give it", () => {
 		const out = emission('gh issue edit 132 --body "x"', {
 			env: { WFC_RULES_DIR: fs.mkdtempSync(path.join(dir, "store-")) },

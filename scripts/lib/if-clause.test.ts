@@ -25,6 +25,12 @@ describe("clausesAdmit", () => {
 		['A=a\\"b git push', true],
 		['A="a\\"b" git push', true],
 		["time git status", true],
+		["a[1]=1 git push", true],
+		["x+=1 git push", true],
+		["a[1]+=1 git push", true],
+		["a[x[0]]=1 git push", true],
+		[`a[${param("k")}]='v w' B=2 git push`, true],
+		["a[1=1 git push", false],
 		["ls .gitignore", false],
 		["thenx git status", false],
 		["x=1", false],
@@ -33,13 +39,21 @@ describe("clausesAdmit", () => {
 		expect(clausesAdmit(["Bash(git *)"], "Bash", command)).toBe(admitted);
 	});
 
-	it("reads a long run of quotes with no command after it (#2188)", () => {
+	it("reads a subscript nesting 20000 expansions deep without overflowing the stack (#6670)", () => {
+		const command = `a[${"${".repeat(20_000)}; gh issue edit 5 --body x`;
+		expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
+	});
+
+	it.each([
+		['""', "#2188"],
+		["$'x'", "#6670"],
+	])("reads a long run of %s with no command after it (%s)", (quote) => {
 		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,
 			[
 				"-e",
 				`process.exit(require(${JSON.stringify(require.resolve("./if-clause.js"))}).clausesAdmit(["Bash(git *)"], "Bash", process.argv[1]) ? 1 : 0)`,
-				`A=${'""'.repeat(40)}`,
+				`A=${quote.repeat(40)}`,
 			],
 			// guess, far above a linear read and below an exponential one, #2188
 			{ timeout: 10_000 },

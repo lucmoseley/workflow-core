@@ -1,4 +1,5 @@
 const { requiredGroup } = require("./regex-group.mts");
+const { parseAssignment } = require("./assignment-word.js");
 
 // #6332
 /**
@@ -41,8 +42,31 @@ function parseIfClause(clause) {
 
 const SEGMENT_RE = /&&|\|\||[;|&\n(`]|\$\(/;
 
-const PREFIX_RE =
-	/^(?:\s*(?:(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)|[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|[^\s"'\\])*(?=\s)))*\s*/;
+const KEYWORD_RE = /\s*(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)/y;
+
+const ASSIGNMENT_VALUE_RE =
+	/(?:"(?:[^"\\]|\\.)*"|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|\$(?!')|[^\s"'\\$])*(?=\s)/y;
+
+/**
+ * #6670
+ * @param {string} segment
+ */
+function afterPrefix(segment) {
+	let at = 0;
+	while (true) {
+		KEYWORD_RE.lastIndex = at;
+		if (KEYWORD_RE.exec(segment)) {
+			at = KEYWORD_RE.lastIndex;
+			continue;
+		}
+		const rest = segment.slice(at).trimStart();
+		const parts = parseAssignment(rest);
+		if (parts === null) return rest;
+		ASSIGNMENT_VALUE_RE.lastIndex = parts.valueStart;
+		if (!ASSIGNMENT_VALUE_RE.exec(rest)) return rest;
+		at = segment.length - rest.length + ASSIGNMENT_VALUE_RE.lastIndex;
+	}
+}
 
 /** @type {Array<[open: string, body: string, close: string]>} */
 const QUOTE_ARMS = [
@@ -375,8 +399,8 @@ function commandTexts(subject) {
 function commandReadings(subject, depth) {
 	const texts = [
 		subject,
-		...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map((s) =>
-			s.replace(PREFIX_RE, ""),
+		...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map(
+			afterPrefix,
 		),
 	].flatMap(readings);
 	if (depth >= MAX_SCRIPT_DEPTH) return texts;

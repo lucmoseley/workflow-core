@@ -49,6 +49,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-lost-verdict.js",
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/deref.js",
@@ -99,6 +100,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 		expect(r.modules).toEqual([
 			"guard-lost-verdict.js",
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/deref.js",

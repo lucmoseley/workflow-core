@@ -3,6 +3,7 @@ const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
+const { parseAssignment } = require("./assignment-word.js");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -435,43 +436,6 @@ function typedWord(word, spans) {
 	if (!word.includes(QUOTED)) return word;
 	const lit = literal(word, spans);
 	return lit.known ? lit.text : word;
-}
-
-const ASSIGNMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
-
-/**
- * #6583
- * @param {string} word @param {number} from
- * @param {string} open @param {string} close
- */
-function spanClose(word, from, open, close) {
-	let depth = 0;
-	for (let i = from; i < word.length; i++) {
-		const c = word[i];
-		if (c === "\\") i++;
-		else if (c === "$" && word[i + 1] === "{") {
-			i = spanClose(word, i + 2, "", "}") - 1;
-			if (i < 0) return -1;
-		} else if (c === open) depth++;
-		else if (c === close && --depth < 0) return i + 1;
-	}
-	return -1;
-}
-
-/**
- * #6583
- * @param {string} word
- * @returns {{ nameEnd: number, subscriptEnd: number, valueStart: number } | null}
- */
-function parseAssignment(word) {
-	const nameEnd = ASSIGNMENT_NAME.exec(word)?.[0].length ?? 0;
-	const subscriptEnd =
-		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "[", "]") : nameEnd;
-	if (nameEnd === 0 || subscriptEnd === -1) return null;
-	const op = ["=", "+="].find((o) => word.startsWith(o, subscriptEnd));
-	return op
-		? { nameEnd, subscriptEnd, valueStart: subscriptEnd + op.length }
-		: null;
 }
 
 /** @param {string} word */

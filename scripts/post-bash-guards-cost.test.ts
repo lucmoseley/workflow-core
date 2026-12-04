@@ -43,6 +43,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/body-file.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
@@ -87,6 +88,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/body-file.js",
 			"lib/build-arbiter-command.js",
 			"lib/caught.js",
@@ -136,6 +138,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/body-file.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
@@ -180,6 +183,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 		expect(r.stdout).toBe("");
 		expect(r.modules).toEqual([
 			"lib/ansi-c.js",
+			"lib/assignment-word.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/deref.js",
