@@ -1213,7 +1213,9 @@ describe("walkCommands", () => {
 
 	it('leaves "$\\"X" unsettled, where bash reads $"X (#6809)', () => {
 		expect(
-			walkMap('echo "$\\"X"', (c) => c.settleWord(c.words[1] ?? "")),
+			walkMap('echo "$\\"X"', (c) => c.settleWord(c.words[1] ?? ""), {
+				vars: { X: "v" },
+			}),
 		).toEqual([null]);
 	});
 
