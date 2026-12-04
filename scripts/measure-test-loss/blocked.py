@@ -43,10 +43,13 @@ def past_heredocs(cmd, i, words):
 
 
 def segments(cmd):
-    out, cur, quote, words, i = [], [], None, [], 0
+    out, cur, quote, words, i, opened_with = [], [], None, [], 0, 0
     while i < len(cmd):
         ch = cmd[i]
-        if quote == '"' and ch == "<" and (m := HEREDOC.match(cmd, i)):
+        if quote != "'" and cmd.startswith("<<<", i):
+            cur.append("<<<")
+            i += 2
+        elif quote != "'" and ch == "<" and (m := HEREDOC.match(cmd, i)):
             words.append(m.group(2))
             cur.append(m.group(0))
             i = m.end() - 1
@@ -61,8 +64,10 @@ def segments(cmd):
                 i += 1
             elif ch == quote:
                 quote = None
+                del words[opened_with:]
         elif ch in "'\"":
             quote = ch
+            opened_with = len(words)
             cur.append(ch)
         elif ch == "\\":
             cur.append(cmd[i : i + 2])
@@ -70,13 +75,6 @@ def segments(cmd):
         elif ch == "#" and (not cur or cur[-1].isspace()):
             nl = cmd.find("\n", i)
             i = (len(cmd) if nl == -1 else nl) - 1
-        elif cmd.startswith("<<<", i):
-            cur.append("<<<")
-            i += 2
-        elif ch == "<" and (m := HEREDOC.match(cmd, i)):
-            words.append(m.group(2))
-            cur.append(m.group(0))
-            i = m.end() - 1
         elif ch == "\n" or ch in ";|" or cmd.startswith("&&", i):
             out.append("".join(cur))
             cur = []
@@ -122,7 +120,8 @@ def test_kind(cmd):
     if not s:
         return None
     segs = segments(cmd)
-    if any(COMMIT.match(seg) for seg in segs):
+    last_test = max(n for n, seg in enumerate(segs) if HEAD.match(seg))
+    if any(COMMIT.match(seg) for seg in segs[last_test:]):
         return COMMIT_CLASS
     if any(TYPECHECK.match(seg) for seg in segs):
         return "tsc"

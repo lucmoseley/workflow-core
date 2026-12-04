@@ -27,11 +27,16 @@ def test_text_inside_a_heredoc_a_quote_a_comment_or_a_file_name_runs_no_test(cmd
 
 
 # #6447
-def test_a_test_after_a_heredoc_still_counts():
-    assert (
-        blocked.test_kind("cat <<EOF > x\nhi\nEOF\nnpm run test -- a.test.ts")
-        == "named"
-    )
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "cat <<EOF > x\nhi\nEOF\nnpm run test -- a.test.ts",
+        'python3 -c "x = 1 << shift"\nnpm run test -- a.test.ts',
+        "git init t && git -C t -c user.email=a@b commit -m x && npm run test -- a.test.ts",
+    ],
+)
+def test_a_test_after_a_heredoc_a_quoted_shift_or_a_scratch_commit_still_counts(cmd):
+    assert blocked.test_kind(cmd) == "named"
 
 
 # #6447
