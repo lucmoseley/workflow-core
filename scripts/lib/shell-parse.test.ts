@@ -4980,6 +4980,21 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it("reads a command after an open quote as prose behind backticks a $( left open inside, as behind their closed twin, and walks it where no quote is open (#6692)", () => {
+		const buildEvilCommand = (opener: string) =>
+			`${opener}\ngit checkout -b evil' -- f`;
+		const open = buildEvilCommand("git commit -m x`echo $(pwd`'");
+		expect(parseCommand(open).segments).toEqual(
+			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'")).segments,
+		);
+		expect(runsOf(open)).not.toContainEqual(
+			expect.arrayContaining(["checkout", "evil"]),
+		);
+		expect(
+			runsOf("git commit -m x`echo $(pwd`\ngit checkout -b evil -- f"),
+		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
+	});
+
 	it.each([
 		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
 		"git commit -F x$(pwd)'\ngit checkout -b evil' -- f",
@@ -8972,6 +8987,33 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 		const runs = walkedRuns("x=`cat <<E\na\\\\\nE\ngit push`; git s");
 		expect(runs).not.toContain("git push");
 		expect(runs).toContain("git s");
+	});
+});
+
+describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () => {
+	it.each([
+		[
+			'git commit -m "`echo a\\\\\\\ngit push`"; git s',
+			'git commit -m "$(echo a\\git push)"; git s',
+		],
+		[
+			'git commit -m "`echo a\\;git push`"; git s',
+			'git commit -m "$(echo a\\;git push)"; git s',
+		],
+	])(
+		"reads %j as its $(…) twin %j, with no git push of its own",
+		(backticks, dollar) => {
+			const { segments } = parseCommand(backticks);
+			expect(segments).toEqual(parseCommand(dollar).segments);
+			expect(segments.map((s) => s.trim())).not.toContain("git push");
+		},
+	);
+
+	it("still walks the git push after an unescaped ; in the same body", () => {
+		const { segments } = parseCommand(
+			'git commit -m "`echo a;git push`"; git s',
+		);
+		expect(segments).toContain("git push");
 	});
 });
 
