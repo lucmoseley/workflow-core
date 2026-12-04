@@ -28,9 +28,13 @@ export function buildBashCWordsCommand(bytes: number) {
 	return frame(C_WORD.repeat(Math.max(0, Math.floor(room / C_WORD.length))));
 }
 
-export function readBytesFlag(flag: string | undefined) {
-	const bytes = flag === undefined ? BASH_C_COMMAND_BYTES : Number(flag);
+export function parseByteCount(text: string) {
+	const bytes = Number(text);
 	return Number.isInteger(bytes) && bytes > 0 ? bytes : undefined;
+}
+
+export function parseBytesFlag(flag: string | undefined) {
+	return flag === undefined ? BASH_C_COMMAND_BYTES : parseByteCount(flag);
 }
 
 export function timed(work: () => unknown) {

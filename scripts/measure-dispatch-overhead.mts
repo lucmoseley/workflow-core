@@ -4,7 +4,8 @@ import {
 	buildBashCWordsCommand,
 	measureCores,
 	measureStages,
-	readBytesFlag,
+	parseByteCount,
+	parseBytesFlag,
 	STAGE_SIZES,
 	timed,
 	WARM_BYTES,
@@ -23,10 +24,9 @@ function main() {
 		reportCores(flagValue(flags, "--bytes"));
 		return;
 	}
-	const sizes = (flagValue(flags, "--sizes")?.split(",") ?? STAGE_SIZES).map(
-		Number,
-	);
-	if (!sizes.every((n) => Number.isInteger(n) && n > 0)) {
+	const sizes =
+		flagValue(flags, "--sizes")?.split(",").map(parseByteCount) ?? STAGE_SIZES;
+	if (!sizes.every((n) => n !== undefined)) {
 		writeFd(2, "--sizes takes positive whole byte counts, comma-separated\n");
 		process.exitCode = 2;
 		return;
@@ -48,7 +48,7 @@ function main() {
 }
 
 function reportCores(bytesFlag: string | undefined) {
-	const bytes = readBytesFlag(bytesFlag);
+	const bytes = parseBytesFlag(bytesFlag);
 	if (bytes === undefined) {
 		writeFd(2, "--bytes takes a positive whole byte count\n");
 		process.exitCode = 2;
