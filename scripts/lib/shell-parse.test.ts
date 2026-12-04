@@ -2156,6 +2156,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		],
 		[`eval bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
 		[`exec bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c\${U- bash<<<\\$1} 'cd /b' $(gh x\n) "a\ngh y"`,
+			["gh=/start", "gh=/start"],
+		],
+		[`bash -c$(printf ' eval x') 'cd /b' x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c 'cd /b' x "fix parse() function\ngh y"`, []],
 		[
 			`BASH_FUNC_cd%%='() { eval "$0"; }' bash -c cd "true\ngh y"`,

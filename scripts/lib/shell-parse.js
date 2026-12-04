@@ -2083,7 +2083,7 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 			.join("")
 			.slice(segmentStart, segmentStart + wordStart),
 		wordSoFar: prefix.slice(segmentStart + wordStart),
-		segmentStart,
+		leading: prefix.slice(0, segmentStart),
 	};
 }
 
@@ -2174,6 +2174,14 @@ const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
 const EVALUATING_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[ilx]|xtrace$)/;
 
+/** @param {string} word @param {string[]} spans */
+const isPlainOptionWord = (word, spans) => {
+	const { text, known } = literal(word, spans);
+	return (
+		known && /^[\w+=.,:/@%-]*$/.test(text) && !EVALUATING_OPTION.test(text)
+	);
+};
+
 const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "time", "nice"]);
 
 const INERT_COMMANDS = new Set([
@@ -2197,21 +2205,20 @@ const runsOnlyInertCommands = (text) =>
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
-	const { before, segmentStart } = splitAtOpenWord(lx, prefix);
-	if ((prefix ?? lx.prefix).slice(0, segmentStart).trim() !== "") return false;
-	const { words, wi, ran } = commandWords(before);
-	if (!ran || wi !== 0) return false;
+	const { words, wi, ran, leading } = openCommandWords(lx, prefix);
+	if (!ran || wi !== 0 || leading.trim() !== "") return false;
 	const texts = words.map((w) => literal(w, spans).text);
 	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
-	const shell = afterSlash(texts[head] ?? "");
+	if (head < 0) return false;
+	const shell = afterSlash(entryAt(texts, head, "shell head"));
 	const at = SHELLS.includes(shell)
 		? shellStringAt(shell, texts.slice(head + 1))
 		: null;
 	if (at === null) return false;
 	const script = words[head + 1 + at];
 	if (script === undefined) return false;
-	const options = texts.slice(head + 1, head + 1 + at);
-	if (options.some((o) => EVALUATING_OPTION.test(o))) return false;
+	const options = words.slice(head + 1, head + 1 + at);
+	if (!options.every((o) => isPlainOptionWord(o, spans))) return false;
 	const { text, known } = literal(script, spans);
 	return known && PLAIN_SCRIPT.test(text) && runsOnlyInertCommands(text);
 }
@@ -2237,8 +2244,14 @@ function isScriptOpenInSubstitutionBody(lx, spans) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
 function quoteOpenerRun(lx, prefix) {
-	const { words, wi, ran } = commandWords(splitAtOpenWord(lx, prefix).before);
+	const { words, wi, ran } = openCommandWords(lx, prefix);
 	return ran ? words.slice(wi) : null;
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
+function openCommandWords(lx, prefix) {
+	const { before, leading } = splitAtOpenWord(lx, prefix);
+	return { ...commandWords(before), leading };
 }
 
 /** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
