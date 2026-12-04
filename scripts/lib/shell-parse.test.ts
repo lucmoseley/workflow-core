@@ -2082,6 +2082,27 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"\${X}"'\ngh y'`, {}, "gh=/c"],
+		[`X='a; cd /c'; bash -c "cd /b; echo $X\ngh y"`, {}, "gh=/c"],
+		[`bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh="],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '$X'\ngh y'`, {}, "gh="],
+		[`bash -c 'cd /b; echo '"$X"'\ngh y'`, { X: "a; cd /c" }, "gh="],
+		[`bash -c 'cd /b\ncd '"$X"'\ngh y'`, { X: "/c" }, "gh=/c"],
+		[`X='a; cd /c;x'; bash -c 'cd /b; echo '"\${X%x}"'\ngh y'`, {}, "gh="],
+		[`f() { bash -c 'cd /b; echo '"$1"'\ngh y'; }; f 'a; cd /c'`, {}, "gh="],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'; gh x`, {}, "gh=/start"],
+	])(
+		"walks an outer variable spliced into a split shell script as script text, %s (#6697)",
+		(command, vars, placed) => {
+			const gh = cwds(command, "/start", vars).filter((c) =>
+				c.startsWith("gh="),
+			);
+			expect(gh.at(-1)).toBe(placed);
+		},
+	);
+
 	it("walks no command out of the quote characters between a split script's quotes (#6591)", () => {
 		expect(cwds(`bash -c 'cd /b\n'"true\ngh y"`)).toEqual([
 			"bash=/start",
