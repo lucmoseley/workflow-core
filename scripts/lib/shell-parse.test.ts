@@ -9315,6 +9315,41 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 		]);
 	});
 
+	it.each([
+		["", ""],
+		["# c\n", "# c\n"],
+		["y=`echo b`\n", "y=$(echo b)\n"],
+		[
+			"y=`echo hi\necho b\\\\\ngit fetch`; ",
+			"y=$(echo hi\necho b\\\ngit fetch); ",
+		],
+	])(
+		"joins the continuation on a body's later line after %j as its $(…) twin, placing every segment (#6725)",
+		(before, twinBefore) => {
+			const command = `${before}x=\`echo hi\necho a\\\\\ngit push\`; git s`;
+			const twin = `${twinBefore}x=$(echo hi\necho a\\\ngit push); git s`;
+			const { segments } = parseCommand(command);
+			expect(segments).toEqual(parseCommand(twin).segments);
+			const places = placedTexts(command);
+			expect(places.map((p) => p === null)).toEqual(
+				segments.map((s) => s.startsWith(SCOPE_MARK)),
+			);
+			expect(places).toContain("echo a\\\\\ngit push");
+			expect(places.at(-1)).toBe(" git s");
+		},
+	);
+
+	it("keeps a later line's even pair apart from the next line (#6725)", () => {
+		expect(placedTexts("x=`echo hi\necho a\\\\\\\\\ngit push`")).toEqual([
+			"x=",
+			null,
+			"echo hi",
+			"echo a\\\\\\\\",
+			"git push",
+			null,
+		]);
+	});
+
 	it("places the line after a kept backslash pair at its own first character", () => {
 		expect(placedTexts("x=`echo a\\\\\\\\\ngit push`")).toEqual([
 			"x=",
