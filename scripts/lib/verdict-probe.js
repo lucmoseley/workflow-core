@@ -8,6 +8,12 @@ const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
+const {
+	TEXT_ONLY_PORTS,
+	parseCommand,
+	walkCommands,
+} = require("./shell-parse.js");
+const { literal } = require("./shell-words.js");
 const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { scriptOfNpmLine } = require("./npm-options.js");
@@ -68,14 +74,37 @@ const RUNNER_CONFIGS = [
 
 const QUOTED = /["'`]([^"'`\s]+)["'`]/g;
 
-/** @param {string} text @returns {string[]} */
-function pathWords(text) {
-	const words = text.split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ""));
-	for (const m of text.matchAll(QUOTED)) words.push(m[1] ?? "");
-	return words.filter(
+/** @param {string} text @param {string[]} words @returns {string[]} */
+function pathWords(text, words) {
+	const quoted = [...text.matchAll(QUOTED)].map((m) => m[1] ?? "");
+	return [...words, ...quoted].filter(
 		(w) => w !== "" && !w.startsWith("-") && !w.includes("="),
 	);
 }
+
+/** @param {string} command */
+function commandPathWords(command) {
+	/** @type {string[]} */
+	const words = [];
+	walkCommands(
+		parseCommand(command),
+		(cmd) => {
+			for (const run of cmd.runs())
+				words.push(...run.words.map((w) => literal(w, cmd.spans).text));
+			for (const { target } of cmd.redirects())
+				words.push(literal(target, cmd.spans).text);
+		},
+		TEXT_ONLY_PORTS,
+	);
+	return pathWords(command, words);
+}
+
+/** @param {string} config */
+const configPathWords = (config) =>
+	pathWords(
+		config,
+		config.split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, "")),
+	);
 
 /**
  * @param {string} resolved
@@ -92,13 +121,13 @@ function runnerStarts(resolved, root) {
 		const base = bases.find((b) => isFile(path.join(b, rel)));
 		if (base !== undefined) found.set(`${base}\0${rel}`, { base, rel });
 	};
-	for (const word of pathWords(resolved)) add([root, coreRoot()], word);
+	for (const word of commandPathWords(resolved)) add([root, coreRoot()], word);
 	for (const base of new Set([...found.values()].map((s) => s.base)))
 		for (const config of RUNNER_CONFIGS) {
 			const text = readAt(base, config);
 			if (text === null) continue;
 			add([base], config);
-			for (const word of pathWords(text)) add([base], word);
+			for (const word of configPathWords(text)) add([base], word);
 		}
 	return [...found.values()];
 }

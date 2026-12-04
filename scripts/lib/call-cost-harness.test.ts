@@ -90,6 +90,17 @@ describe("callCost's modules", () => {
 	});
 });
 
+describe("callCost's shell-string children", () => {
+	it.each([["escaped"], ["shell-option"]])(
+		"keeps an escaped blank inside the word it names — %s (#6679); paired with 'records each spawn route once, in start order'",
+		(mode) => {
+			expect(callCost(LAZY, [mode], { cwd: tmpdir() }).children).toEqual([
+				"node --title=my title",
+			]);
+		},
+	);
+});
+
 describe("callCost on a broken call", () => {
 	it("throws on a non-zero exit, naming it", () => {
 		expect(() => callCost(LAZY, ["fail"], { cwd: tmpdir() })).toThrow(

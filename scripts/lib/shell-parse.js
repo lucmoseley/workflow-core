@@ -44,6 +44,7 @@ const {
 } = require("./shell-words.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { parseAssignment } = require("./assignment-word.js");
 const {
 	dirsAfter,
 	moveDir,
@@ -1780,9 +1781,12 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/** @param {string} segment @param {string[]} spans @param {boolean} [inScript] */
-function guardedWords(segment, spans, inScript = false) {
-	const { words, wi, ran } = commandWords(segment, { bare: !inScript });
+/**
+ * @param {string} segment @param {string[]} spans
+ * @param {{ inScript: boolean, bare: boolean }} opts
+ */
+function guardedWords(segment, spans, { inScript, bare }) {
+	const { words, wi, ran } = commandWords(segment, { bare });
 	const run = words.slice(wi);
 	if (!ran) return null;
 	const heads = inScript ? unwrappedHeads(run, spans) : run.slice(0, 1);
@@ -1805,16 +1809,27 @@ const isCommandAbsorbed = (line, spans) =>
 		isMaskedAbsorbed(maskText(new Lexer(spans), line), spans, false),
 	);
 
-/** @param {string} masked @param {string[]} spans @param {boolean} inScript */
-const isMaskedAbsorbed = (masked, spans, inScript) =>
-	flatSegments(masked).some(
-		(seg) => guardedWords(seg, spans, inScript) !== null,
+/** #6732 @param {string} masked @param {string[]} spans @param {boolean} inScript */
+function isMaskedAbsorbed(masked, spans, inScript) {
+	const segments = flatSegments(masked);
+	const opening = segments.findIndex(
+		(seg) =>
+			!seg.startsWith(SCOPE_MARK) &&
+			commandWords(seg, { bare: true }).words.length > 0,
 	);
+	return segments.some(
+		(seg, i) =>
+			guardedWords(seg, spans, {
+				inScript,
+				bare: !inScript && i <= opening,
+			}) !== null,
+	);
+}
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
 const guardedOf = (segments, spans) =>
 	segments.flatMap(({ segment }) => {
-		const run = guardedWords(segment, spans);
+		const run = guardedWords(segment, spans, { inScript: false, bare: true });
 		return run ? asWritten(run.join(" "), spans) : [];
 	});
 
@@ -2824,6 +2839,7 @@ function eachSegment(walk, fn) {
 			walk.bodyMoves,
 		);
 		const before = call ? apartSnapshot(walk) : null;
+		doubtBodyWrites(walk, segIdx);
 		stepSegment(walk, typed, segIdx, fn);
 		if (call && before) {
 			const { head, end } = call;
@@ -2916,8 +2932,9 @@ function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 	const { scope } = walk;
 	const exported = [...vars.exported.symmetricDifference(scope.exported)];
 	const moved = walk.dirs.dirs.join("\0") !== dirs.dirs.join("\0");
+	const died = [...scope.dead.difference(vars.dead)];
 	return {
-		vars: [...differing(vars.locals, scope.locals), ...exported],
+		vars: [...differing(vars.locals, scope.locals), ...died, ...exported],
 		exported,
 		gitEnv: differing(gitEnv, walk.gitEnv),
 		cwd: moved ? walk.parsed.segments.slice(from, end + 1) : null,
@@ -2982,10 +2999,93 @@ function knownText(word, spans) {
 
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
 function harvestSegment(walk, cw, segIdx) {
-	if (cw.ran)
-		harvestExport(walk.scope, walk.parsed, cw.words.slice(cw.wi), segIdx);
-	else
-		harvest(walk.scope, walk.parsed, cw.words.slice(0, cw.assignEnd), segIdx);
+	const { scope, parsed } = walk;
+	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
+		headText(w, scope),
+	);
+	if (!cw.ran) harvest(scope, parsed, cw.words.slice(0, cw.assignEnd), segIdx);
+	else if (command.at < command.words.length)
+		harvestExport(scope, parsed, command.words.slice(command.at), segIdx);
+	forgetNames(scope, writtenNames(cw, command).unmodelled);
+}
+
+/** @param {Scope} scope @param {(string | null)[]} names */
+function forgetNames(scope, names) {
+	const unknown = names.includes(null);
+	const all = unknown
+		? [...scope.locals.keys(), ...Object.keys(scope.vars)]
+		: [];
+	if (unknown) scope.emptyUnset = false;
+	for (const name of [...all, ...names])
+		if (name !== null && NAME_RE.test(name))
+			recordAssignment(scope, name, null);
+}
+
+/**
+ * #6734
+ * @param {Walk} walk @param {number} segIdx
+ */
+function doubtBodyWrites(walk, segIdx) {
+	const names = bodyWrites(walk.parsed).get(segIdx);
+	if (!names) return;
+	const { scope } = walk;
+	forgetNames(
+		scope,
+		names.filter(
+			(name) =>
+				name === null ||
+				scope.locals.has(name) ||
+				scope.vars[name] !== undefined,
+		),
+	);
+}
+
+/** @type {WeakMap<Parsed, Map<number, (string | null)[]>>} */
+const bodyWritesMemo = new WeakMap();
+
+/**
+ * @param {Parsed} parsed
+ * @returns {Map<number, (string | null)[]>}
+ */
+function bodyWrites(parsed) {
+	const known = bodyWritesMemo.get(parsed);
+	if (known) return known;
+	const { definitions } = shellDefinitions(parsed);
+	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
+		LOOP_OPENERS.has(opener),
+	);
+	/** @type {Map<number, (string | null)[]>} */
+	const out = new Map();
+	bodyWritesMemo.set(parsed, out);
+	if (loops.length === 0 && definitions.length === 0) return out;
+	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
+	const inDefinition = (/** @type {number} */ i) =>
+		definitions.some(({ at, end }) => at <= i && i <= end);
+	/** @param {number} from @param {(i: number) => boolean} writer */
+	const add = (from, writer) =>
+		out.set(from, [
+			...(out.get(from) ?? []),
+			...writes.flatMap((names, i) => (writer(i) ? names : [])),
+		]);
+	for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
+	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
+	return out;
+}
+
+/** @param {Parsed} parsed @param {number} i @returns {(string | null)[]} */
+function segmentWrites(parsed, i) {
+	const segment = segmentAt(parsed.segments, i);
+	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return [];
+	const cw = segmentWords(parsed, i);
+	const { harvested, unmodelled } = writtenNames(
+		cw,
+		buildReadCommand(
+			cw.words.slice(cw.wi),
+			parsed.spans,
+			unglobbedText(parsed.spans),
+		),
+	);
+	return [...harvested, ...unmodelled];
 }
 
 /** @param {Walk} walk @param {string} segment */
@@ -3085,7 +3185,10 @@ const countHarvested = (scope, name) =>
 function harvestExport(scope, parsed, own, segIdx) {
 	const { head, rest } = splitHead(own, "harvestExport");
 	const kind = exportKind(head, rest);
-	if (kind === null) return;
+	if (kind === null && !ATTRIBUTE_SETTERS.has(head)) return;
+	const unsets =
+		head === "unset" ||
+		(NAME_DECLARERS.has(head) && shellDefinitions(parsed).inBody[segIdx]);
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
 		if (!NAME_RE.test(name)) continue;
 		const m = ASSIGNMENT.exec(w);
@@ -3095,14 +3198,16 @@ function harvestExport(scope, parsed, own, segIdx) {
 			head !== "unset"
 		)
 			harvest(scope, parsed, [w], segIdx);
-		else {
-			if (head === "unset" || text !== name)
-				recordAssignment(scope, name, null);
-			countHarvested(scope, name);
-		}
+		else harvestUnvalued(scope, name, unsets || text !== name);
 		if (kind === "export") scope.exported.add(name);
-		else scope.exported.delete(name);
+		else if (kind === "drop") scope.exported.delete(name);
 	}
+}
+
+/** @param {Scope} scope @param {string} name @param {boolean} loses */
+function harvestUnvalued(scope, name, loses) {
+	if (loses) recordAssignment(scope, name, null);
+	countHarvested(scope, name);
 }
 
 /**
@@ -3257,12 +3362,12 @@ function walkCommands(parsed, fn, ports) {
 /**
  * @param {Parsed} parsed
  * @param {Scope} scope
- * @param {CommandSite} site
+ * @param {CommandSite & { inherited?: string | null }} site
  * @param {ReadonlySet<string>} [calling]
  * @returns {string | null}
  */
 function commandStdin(parsed, scope, site, calling = new Set()) {
-	const { segIdx } = site;
+	const { segIdx, inherited = null } = site;
 	const own = fedText(parsed, scope, site);
 	if (own) return own.text;
 	const levels = enclosingLevels(parsed, segIdx);
@@ -3270,7 +3375,7 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const isPiped = (open, tail) =>
 		parsed.joins[open] === JOIN.PIPE &&
 		!levels.some((l) => l.open === open && l.tail > tail);
-	if (isPiped(segIdx, segIdx)) return null;
+	if (isPiped(segIdx, segIdx)) return inherited;
 	const def = definitionAround(parsed, segIdx);
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
@@ -3280,9 +3385,11 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 			segIdx: tail,
 		});
 		if (fed) return fed.text;
-		if (isPiped(open, tail)) return null;
+		if (isPiped(open, tail)) return inherited;
 	}
-	return def ? callersStdin(parsed, scope, def, calling) : null;
+	return def
+		? callersStdin(parsed, scope, { def, inherited }, calling)
+		: inherited;
 }
 
 /**
@@ -3293,7 +3400,9 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
  */
 function fedText(parsed, scope, { redirs, segIdx }) {
 	const redirects = parseRedirects(redirs, scope, () => "");
-	const fed = redirects.findLast((r) => r.fd === "0");
+	const fed = redirects.findLast(
+		(r) => r.fd === "0" && !passesStdin(r, parsed.spans),
+	);
 	if (fed === undefined) return null;
 	if (fed.kind === "here-string")
 		return { text: literal(fed.target, parsed.spans).text };
@@ -3304,11 +3413,45 @@ function fedText(parsed, scope, { redirs, segIdx }) {
 	return { text: parsed.heredocBodies.get(segIdx)?.[nth] ?? null };
 }
 
+const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
+
+/** @param {Redirect} redirect @param {string[]} spans */
+function passesStdin({ kind, target }, spans) {
+	const text = literal(target, spans).text;
+	if (kind === "copy") return text === "0";
+	return kind === "read" && text !== null && STDIN_PATHS.has(text);
+}
+
 /** @param {Parsed} parsed @param {number} at */
 const segmentWords = (parsed, at) =>
 	commandWords(segmentAt(parsed.segments, at), {
 		place: buildSegmentPlace(parsed, at),
 	});
+
+/**
+ * @param {string} text
+ * @returns {string[][]}
+ */
+function parseCommandWords(text) {
+	/** @type {string[][]} */
+	const out = [];
+	walkCommands(
+		parseCommand(text),
+		({ words, spans }) => out.push(words.map((w) => literal(w, spans).text)),
+		TEXT_ONLY_PORTS,
+	);
+	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {(word: string) => boolean} isWord
+ * @returns {{ words: string[], at: number }}
+ */
+function parseCommandNaming(text, isWord) {
+	const words = parseCommandWords(text).find((ws) => ws.some(isWord)) ?? [];
+	return { words, at: words.findIndex(isWord) };
+}
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {Definition | undefined} */
 const definitionAround = (parsed, segIdx) =>
@@ -3323,25 +3466,24 @@ const definitionAround = (parsed, segIdx) =>
 /**
  * @param {Parsed} parsed
  * @param {Scope} scope
- * @param {Definition} def
+ * @param {{ def: Definition, inherited: string | null }} fn
  * @param {ReadonlySet<string>} calling
  * @returns {string | null}
  */
-function callersStdin(parsed, scope, def, calling) {
+function callersStdin(parsed, scope, { def, inherited }, calling) {
 	if (calling.has(def.name)) return null;
 	const inner = new Set([...calling, def.name]);
-	const fed = parsed.segments.flatMap((_, at) => {
+	const calls = parsed.segments.flatMap((_, at) => {
 		if (def.at <= at && at <= def.end) return [];
 		const cw = segmentWords(parsed, at);
 		const head = cw.words[cw.wi];
 		if (!cw.ran || head === undefined) return [];
 		if (literal(head, parsed.spans).text !== def.name) return [];
-		const text = commandStdin(
-			parsed,
-			scope,
-			{ redirs: cw.redirs, segIdx: at },
-			inner,
-		);
+		return [{ redirs: cw.redirs, segIdx: at, inherited }];
+	});
+	if (calls.length === 0) return inherited;
+	const fed = calls.flatMap((call) => {
+		const text = commandStdin(parsed, scope, call, inner);
 		return text === null ? [] : [text];
 	});
 	return fed.length > 0 ? fed.join("\n") : null;
@@ -3415,8 +3557,8 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
  * @property {number} cdAt
  */
 
-/** @param {string} script @param {string[]} spans @returns {ScriptCommand[]} */
-function parseScript(script, spans) {
+/** @param {string} script @param {string[]} spans @param {string | null} stdin @returns {ScriptCommand[]} */
+function parseScript(script, spans, stdin) {
 	const parsed = parseCommand(script, spans);
 	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
@@ -3452,6 +3594,7 @@ function parseScript(script, spans) {
 				spans,
 				out,
 				scope: scriptScope,
+				stdin,
 			});
 	};
 	/** @type {ScriptMoves[]} */
@@ -3597,13 +3740,13 @@ function stepScriptScope(opens, state, stack) {
 /**
  * @param {ScriptState} state
  * @param {ChainCommand} command
- * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope }} run
+ * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope, stdin: string | null }} run
  * @returns {ScriptState}
  */
 function stepScriptCommand(
 	state,
 	{ segment, head },
-	{ parsed, spans, out, scope },
+	{ parsed, spans, out, scope, stdin },
 ) {
 	const ends = chainEndDepth(parsed, head);
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
@@ -3617,7 +3760,11 @@ function stepScriptCommand(
 			leading: [...next.exports, ...assigned],
 			chdirs: next.chdirs,
 			unread: next.unread,
-			stdin: commandStdin(parsed, scope, { redirs: cw.redirs, segIdx: head }),
+			stdin: commandStdin(parsed, scope, {
+				redirs: cw.redirs,
+				segIdx: head,
+				inherited: stdin,
+			}),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const redefined = redefinedAt(
@@ -5879,9 +6026,130 @@ function mayWriteName(command, isTarget) {
 	};
 	if (head === "printf") return optionNames("v");
 	if (head === "wait") return optionNames("p");
-	if (head === "read") return readNames(args).some(isTarget);
+	if (head === "read") {
+		const names = readNames(args);
+		return (names.length > 0 ? names : ["REPLY"]).some(isTarget);
+	}
 	if (head === "getopts") return args.length > 1 && isTarget(args[1]);
+	if (head === "mapfile" || head === "readarray")
+		return isTarget(mapfileName(args));
 	return declaresName(command, isTarget);
+}
+
+const MAPFILE_VALUED_OPTIONS = "dnOsuCc";
+
+/** @param {(string | null)[]} args @returns {string | null} */
+function mapfileName(args) {
+	for (let k = 0; k < args.length; k++) {
+		const arg = entryAt(args, k, "mapfile argument");
+		if (arg === null) return null;
+		if (arg === "--") return args[k + 1] ?? "MAPFILE";
+		if (!arg.startsWith("-") || arg === "-") return arg;
+		const valued = [...arg.slice(1)].findIndex((c) =>
+			MAPFILE_VALUED_OPTIONS.includes(c),
+		);
+		if (valued >= 0 && valued + 2 === arg.length) k++;
+	}
+	return "MAPFILE";
+}
+
+/** @typedef {{ harvested: string[], unmodelled: (string | null)[] }} WrittenNames */
+
+/**
+ * #6734
+ * @param {CommandWords} cw
+ * @param {ReadCommand} command
+ * @returns {WrittenNames}
+ */
+function writtenNames(cw, command) {
+	if (cw.ran) return commandWrites(command);
+	const { words, assignStart, assignEnd } = cw;
+	/** @type {WrittenNames} */
+	const out = { harvested: [], unmodelled: [] };
+	for (const w of words.slice(assignStart, assignEnd)) {
+		const at = parseAssignment(w);
+		if (at === null) continue;
+		const name = w.slice(0, at.nameEnd);
+		if (ASSIGNMENT.test(w)) out.harvested.push(name);
+		else out.unmodelled.push(name);
+	}
+	const opener = words[assignStart];
+	const head = opener === undefined ? null : knownText(opener, command.spans);
+	if (head !== null && LOOP_NAMERS.has(head))
+		out.unmodelled.push(loopName(words[assignStart + 1], command.spans));
+	return out;
+}
+
+const LOOP_NAMERS = new Set(["for", "select"]);
+
+/** @param {string | undefined} word @param {string[]} spans */
+function loopName(word, spans) {
+	if (word === undefined) return null;
+	const name = knownText(word, spans);
+	return name !== null && NAME_RE.test(name) ? name : null;
+}
+
+/** @param {ReadCommand} command @returns {WrittenNames} */
+function commandWrites(command) {
+	const { texts, at } = command;
+	const head = texts[at];
+	const args = texts.slice(at + 1);
+	if (head === "let")
+		return { harvested: [], unmodelled: namesOrUnknown(args, letNames) };
+	if (head === "unset")
+		return {
+			harvested: [],
+			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
+		};
+	if (isPlainDeclaration(head, args))
+		return declaredWrites(/** @type {string[]} */ (args));
+	/** @type {(string | null)[]} */
+	const unmodelled = [];
+	const collect = (/** @type {string | null | undefined} */ name) => {
+		unmodelled.push(name ?? null);
+		return false;
+	};
+	if (mayWriteName(command, collect)) unmodelled.push(null);
+	return { harvested: [], unmodelled };
+}
+
+/**
+ * @param {(string | null)[]} args @param {(arg: string) => string[]} names
+ * @returns {(string | null)[]}
+ */
+const namesOrUnknown = (args, names) =>
+	args.flatMap((arg) => (arg === null ? [null] : names(arg)));
+
+/** @param {string} arg */
+const letNames = (arg) => arg.match(BARE_NAME_RE) ?? [];
+
+/** @param {string} arg */
+const unsetName = (arg) => (arg.startsWith("-") ? [] : [beforeFirst(arg, "[")]);
+
+/** @param {string[]} args @returns {WrittenNames} */
+function declaredWrites(args) {
+	/** @type {WrittenNames} */
+	const out = { harvested: [], unmodelled: [] };
+	for (const arg of args) {
+		if (/^[-+]/.test(arg)) continue;
+		if (NAME_RE.test(arg) || ASSIGNMENT.test(arg))
+			out.harvested.push(beforeFirst(arg, "="));
+		else out.unmodelled.push(beforeFirst(beforeFirst(arg, "+="), "["));
+	}
+	return out;
+}
+
+/**
+ * #6734
+ * @param {string | null | undefined} head @param {(string | null)[]} args
+ */
+function isPlainDeclaration(head, args) {
+	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
+	const neutral = head === "export" ? /^-[fnp]*$/ : /^[-+][xrgtfFp]*$/;
+	return args.every(
+		(arg) =>
+			arg !== null && (arg === "--" || !/^[-+]/.test(arg) || neutral.test(arg)),
+	);
 }
 
 /**
@@ -7845,7 +8113,7 @@ function runScript(st, { script, from }, spans) {
 	st.scriptText ??= script;
 	noteWrapper(st, []);
 	/** @type {PendingRun[]} */
-	const runs = parseScript(script, spans).map((cmd) => ({
+	const runs = parseScript(script, spans, st.stdin).map((cmd) => ({
 		words: cmd.words,
 		wrapperWords: [...st.wrapperWords, ...cmd.leading],
 		typedWrappers: st.typedWrappers,
@@ -7857,7 +8125,7 @@ function runScript(st, { script, from }, spans) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
-		stdin: cmd.stdin ?? st.stdin,
+		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	}));
 	const [first, ...later] = runs;
@@ -7977,6 +8245,8 @@ module.exports = {
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,
+	parseCommandWords,
+	parseCommandNaming,
 	placeSegments,
 	typedPlaces,
 	operatorAfter,
