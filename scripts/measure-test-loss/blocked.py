@@ -13,17 +13,86 @@ CMD_CHARS = 160
 PREFIX = re.compile(
     r"^(?:\s*(?:[A-Z_][A-Z0-9_]*=\S*|env|timeout\s+(?:-\S+\s+)*\d+[smh]?|nice(?:\s+-n\s*-?\d+)?|ionice\s+-c\s*\d+|time|exec|(?:bash\s+)?(?:\S*/)?bg-run\.sh\s+run\s+\S+|cd\s+\S+\s*)\s+)*"
 )
+END_WORD = r"(?![\w./-])"
 HEAD = re.compile(
-    r"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?\b|npm\s+t\b|(?:node\s+)?\S*run-vitest\.js|(?:npx\s+)?(?:\S*/)?vitest\b|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest\b|(?:node\s+)?\S*run-pytest\.js|(?:node\s+)?\S*queue-run\.js)"
+    rf"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?{END_WORD}|npm\s+t{END_WORD}|(?:node\s+)?\S*run-vitest\.js{END_WORD}|(?:npx\s+)?(?:\S*/)?vitest{END_WORD}|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest{END_WORD}|(?:node\s+)?\S*run-pytest\.js{END_WORD}|(?:node\s+)?\S*queue-run\.js{END_WORD})"
 )
+TYPECHECK = re.compile(
+    rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js\s.*--tsc{END_WORD}"
+)
+COMMIT = re.compile(
+    rf"^(?:git\s+(?:-\S+\s+)*commit{END_WORD}|(?:node\s+)?\S*commit-paths\.js{END_WORD})"
+)
+WAIT = re.compile(
+    rf"^(?:(?:node\s+)?\S*in-flight-runs\.js|(?:bash\s+)?\S*bg-run\.sh)\s+wait{END_WORD}"
+)
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
+REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
+NOT_SESSION_TEST = {"commit"}
+
+
+def past_heredocs(cmd, i, words):
+    for word in words:
+        while i < len(cmd):
+            nl = cmd.find("\n", i + 1)
+            nl = len(cmd) if nl == -1 else nl
+            line, i = cmd[i + 1 : nl], nl
+            if line.strip() == word:
+                break
+    return i
+
+
+def segments(cmd):
+    out, cur, quote, words, i = [], [], None, [], 0
+    while i < len(cmd):
+        ch = cmd[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and quote == '"':
+                cur.append(cmd[i + 1 : i + 2])
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+            cur.append(ch)
+        elif ch == "\\":
+            cur.append(cmd[i : i + 2])
+            i += 1
+        elif ch == "#" and (not cur or cur[-1].isspace()):
+            nl = cmd.find("\n", i)
+            i = (len(cmd) if nl == -1 else nl) - 1
+        elif cmd.startswith("<<<", i):
+            cur.append("<<<")
+            i += 2
+        elif ch == "<" and (m := HEREDOC.match(cmd, i)):
+            words.append(m.group(2))
+            cur.append(m.group(0))
+            i = m.end() - 1
+        elif ch == "\n" or ch in ";|" or cmd.startswith("&&", i):
+            out.append("".join(cur))
+            cur = []
+            if ch == "\n" and words:
+                i = past_heredocs(cmd, i, words)
+                words = []
+            elif cmd.startswith(("&&", "||"), i):
+                i += 1
+        else:
+            cur.append(ch)
+        i += 1
+    out.append("".join(cur))
+    return [PREFIX.sub("", seg.strip()) for seg in out if seg.strip()]
 
 
 def test_segment(cmd):
-    for seg in re.split(r"&&|\|\||;|\||\n", cmd):
-        s = PREFIX.sub("", seg.strip())
+    for s in segments(cmd):
         if HEAD.match(s):
             return s
     return None
+
+
+def is_wait(cmd):
+    return any(WAIT.match(s) for s in segments(cmd))
 
 
 def kind_of(s):
@@ -38,6 +107,28 @@ def kind_of(s):
     if "--retest" in s or re.search(r"\.test\.[jt]s|\s-t\s", s):
         return "named"
     return "bare"
+
+
+def test_kind(cmd):
+    s = test_segment(cmd)
+    if not s:
+        return None
+    segs = segments(cmd)
+    if any(COMMIT.match(seg) for seg in segs):
+        return "commit"
+    if any(TYPECHECK.match(seg) for seg in segs):
+        return "tsc"
+    return kind_of(s)
+
+
+def refused(result):
+    content = result.get("content")
+    if isinstance(content, list):
+        content = next(
+            (c.get("text") for c in content if isinstance(c, dict) and "text" in c),
+            "",
+        )
+    return bool(result.get("is_error")) and bool(REFUSED.match(str(content or "")))
 
 
 def scan_file(path, repo, start, end, *, tally):
@@ -63,8 +154,8 @@ def scan_file(path, repo, start, end, *, tally):
                 inp = c.get("input") or {}
                 if name == "Bash":
                     cmd = str(inp.get("command", ""))
-                    s = test_segment(cmd)
-                    if not s:
+                    k = test_kind(cmd)
+                    if not k:
                         continue
                     if inp.get("run_in_background"):
                         if start <= t <= end:
@@ -74,14 +165,14 @@ def scan_file(path, repo, start, end, *, tally):
                                     "sub": sub,
                                     "at": t,
                                     "cls": "bg",
-                                    "kind": kind_of(s),
+                                    "kind": k,
                                     "s": 0,
                                     "file": corpus.row_file(path),
                                     "cmd": cmd[:CMD_CHARS],
                                 }
                             )
                     else:
-                        pend[c["id"]] = (t, "fg", kind_of(s), cmd[:CMD_CHARS])
+                        pend[c["id"]] = (t, "fg", k, cmd[:CMD_CHARS])
                 elif name == "Monitor":
                     cmd = (
                         str(inp.get("command", ""))
@@ -97,7 +188,7 @@ def scan_file(path, repo, start, end, *, tally):
                 if i not in pend:
                     continue
                 t0, cls, k, cmd = pend.pop(i)
-                if not (start <= t0 <= end):
+                if not (start <= t0 <= end) or refused(c):
                     continue
                 tur = r.get("toolUseResult")
                 autobg = isinstance(tur, dict) and bool(tur.get("backgroundTaskId"))
@@ -129,7 +220,11 @@ def foreground(rows):
     for r in rows:
         if r["cls"] == "fg":
             seen[(r["file"], r["at"], r["cls"], r["cmd"][: corpus.CMD_KEY_CHARS])] = r
-    return [r for r in seen.values() if r["s"] <= corpus.CAP_S]
+    return [
+        r
+        for r in seen.values()
+        if r["s"] <= corpus.CAP_S and r["kind"] not in NOT_SESSION_TEST
+    ]
 
 
 if __name__ == "__main__":

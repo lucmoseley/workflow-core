@@ -1,33 +1,12 @@
-import json
-import re
+import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime
 
-
-def ts(s):
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
-
-
-bi, rf, qf = sys.argv[1:4]
-start = sys.argv[4] if len(sys.argv) > 4 else "2026-10-17T00:39"
-runs, qs = {}, {}
-for path in rf.split(","):
-    for r in map(json.loads, open(path)):
-        if r["sessionId"]:
-            runs.setdefault(r["sessionId"], []).append(
-                (ts(r["startedAt"]), ts(r["at"]))
-            )
-for path in qf.split(","):
-    for r in map(json.loads, open(path)):
-        if not r.get("skipped"):
-            b = ts(r["at"])
-            qs.setdefault(r["session"], []).append((b - r["waitS"], b))
-
-
-def ov(xs, a, b):
-    return sum(max(0, min(b, y) - max(a, x)) for x, y in xs)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import corpus
+from corpus import epoch, overlap_s
+from fg_split import SESSIONED_FROM
 
 
 @dataclass
@@ -39,28 +18,56 @@ class IdleSplit:
     rest: float = 0.0
 
 
-by_repo = defaultdict(IdleSplit)
-for r in map(json.loads, open(bi)):
-    if r["sub"] or r["at"] < start:
-        continue
-    m = re.search(r"([0-9a-f-]{36})\.jsonl$", r["file"])
-    if not m:
-        continue
-    sid = m.group(1)
-    a = ts(r["at"])
-    b = a + r["run_s"]
-    if b <= a:
-        continue
-    w = min(ov(qs.get(sid, []), a, b), b - a)
-    v = min(ov(runs.get(sid, []), a, b), b - a - w)
-    f = r["idle_s"]
-    split = by_repo[r["repo"]]
-    split.rows += 1
-    split.idle += f
-    split.queue += f * w / (b - a)
-    split.vitest += f * v / (b - a)
-    split.rest += f * (b - a - w - v) / (b - a)
-for repo, split in sorted(by_repo.items()):
-    print(
-        f"{repo} main-session bg idle rows {split.rows}: idle {split.idle / 3600:.2f} h = queue {split.queue / 3600:.2f} h + vitest {split.vitest / 3600:.2f} h + rest {split.rest / 3600:.2f} h"
+def run_spans(paths, tally):
+    runs = {}
+    for r in corpus.rows_of(paths, tally):
+        if r["sessionId"]:
+            runs.setdefault(r["sessionId"], []).append(
+                (epoch(r["startedAt"]), epoch(r["at"]))
+            )
+    return runs
+
+
+def split(rows, runs, qs, start):
+    by_repo = defaultdict(IdleSplit)
+    for r in rows:
+        if r["sub"] or r["at"] < start:
+            continue
+        sid = corpus.session_of(r["file"])
+        if not sid:
+            continue
+        a = epoch(r["at"])
+        b = a + r["run_s"]
+        if b <= a:
+            continue
+        w = min(overlap_s(qs.get(sid, []), a, b), b - a)
+        v = min(overlap_s(runs.get(sid, []), a, b), b - a - w)
+        f = r["idle_s"]
+        s = by_repo[r["repo"]]
+        s.rows += 1
+        s.idle += f
+        s.queue += f * w / (b - a)
+        s.vitest += f * v / (b - a)
+        s.rest += f * (b - a - w - v) / (b - a)
+    return by_repo
+
+
+def main():
+    bi, rf, qf = sys.argv[1:4]
+    start = sys.argv[4] if len(sys.argv) > 4 else SESSIONED_FROM
+    tally = Counter()
+    by_repo = split(
+        corpus.rows_of(bi, tally),
+        run_spans(rf, tally),
+        corpus.queue_waits(qf, tally),
+        start,
     )
+    for repo, s in sorted(by_repo.items()):
+        print(
+            f"{repo} main-session bg idle rows {s.rows}: idle {s.idle / 3600:.2f} h = queue {s.queue / 3600:.2f} h + vitest {s.vitest / 3600:.2f} h + rest {s.rest / 3600:.2f} h"
+        )
+    print("skipped:", corpus.counts_line(tally), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

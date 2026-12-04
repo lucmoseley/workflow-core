@@ -61,6 +61,30 @@ records_with_lines = tc.records_with_lines
 counts_line = tc.counts_line
 
 
+def rows_of(paths, tally):
+    for path in paths.split(","):
+        for _line, r in records_with_lines(path, tally):
+            yield r
+
+
+def queue_waits(paths, tally):
+    by_session = {}
+    for r in rows_of(paths, tally):
+        if not r.get("skipped"):
+            b = epoch(r["at"])
+            by_session.setdefault(r["session"], []).append((b - r["waitS"], b))
+    return by_session
+
+
+def overlap_s(spans, a, b):
+    return sum(max(0, min(b, y) - max(a, x)) for x, y in spans)
+
+
+def session_of(file):
+    m = re.search(r"([0-9a-f-]{36})\.jsonl$", file)
+    return m.group(1) if m else None
+
+
 def transcripts(roots, t_start, tally, *, subagents=True, repos=None):
     matcher = repo_matcher(repos or adopter_checkouts())
     for root in roots:
