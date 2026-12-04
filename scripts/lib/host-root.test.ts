@@ -162,17 +162,57 @@ describe("the host seam", () => {
 			expect(r.children).toEqual([]);
 		});
 
+		it("asks git where GIT_DIR is set, since it can move the tree", () => {
+			const r = costFrom(at.shared, { GIT_DIR: path.join(at.shared, ".git") });
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual(["git rev-parse"]);
+		});
+
 		it.each([
-			["GIT_DIR", () => path.join(at.shared, ".git")],
-			["GIT_CONFIG_COUNT", () => "0"],
-		])(
-			"asks git where %s is set, since it can move the tree",
-			(name, value) => {
-				const r = costFrom(at.shared, { [name]: value() });
-				expect(r.stdout).toBe(at.shared);
-				expect(r.children).toEqual(["git rev-parse"]);
-			},
-		);
+			[
+				"GIT_CONFIG_COUNT setting core.worktree",
+				(tree: string) => ({
+					GIT_CONFIG_COUNT: "1",
+					GIT_CONFIG_KEY_0: "core.worktree",
+					GIT_CONFIG_VALUE_0: tree,
+				}),
+			],
+			[
+				"GIT_CONFIG_COUNT setting include.path",
+				(tree: string) => ({
+					GIT_CONFIG_COUNT: "1",
+					GIT_CONFIG_KEY_0: "include.path",
+					GIT_CONFIG_VALUE_0: path.join(tree, "absent.cfg"),
+				}),
+			],
+			[
+				"GIT_CONFIG_COUNT naming a key it does not set",
+				() => ({ GIT_CONFIG_COUNT: "1" }),
+			],
+			[
+				"GIT_CONFIG_PARAMETERS setting core.worktree",
+				(tree: string) => ({
+					GIT_CONFIG_PARAMETERS: `'core.worktree'='${tree}'`,
+				}),
+			],
+		])("asks git where %s, since it can move the tree", (_, env) => {
+			const r = costFrom(at.shared, env(at.shared));
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual(["git rev-parse"]);
+		});
+
+		it("answers without git where the injected config moves no tree, as the suite's own does", () => {
+			const r = costFrom(at.shared, {
+				GIT_CONFIG_COUNT: "2",
+				GIT_CONFIG_KEY_0: "maintenance.auto",
+				GIT_CONFIG_VALUE_0: "false",
+				GIT_CONFIG_KEY_1: "gc.auto",
+				GIT_CONFIG_VALUE_1: "0",
+				GIT_CONFIG_PARAMETERS: "'gc.auto'='0'",
+			});
+			expect(r.stdout).toBe(at.shared);
+			expect(r.children).toEqual([]);
+		});
 
 		it("asks git where the host's config sets core.worktree", () => {
 			spawnSync("git", ["-C", at.shared, "config", "core.worktree", at.shared]);
@@ -197,6 +237,11 @@ describe("the host seam", () => {
 			[
 				"as a bare worktreeConfig key",
 				(c: string) => `${c}[extensions]\n\tworktreeConfig\n`,
+			],
+			[
+				"through an included file",
+				(c: string, tree: string) =>
+					`${c}[includeIf "gitdir:${tree}/"]\n\tpath = absent.cfg\n`,
 			],
 		])(
 			"asks git where the host's config sets a worktree key %s",
@@ -260,6 +305,38 @@ describe("the host seam", () => {
 			const r = costFrom(sub);
 			expect(r.stdout).toBe(at.shared);
 			expect(r.children).toEqual(["git rev-parse", "git rev-parse"]);
+		});
+
+		describe("a host on no repository's path", () => {
+			let outside: string;
+			beforeEach(() => {
+				outside = mkDirOutsideRepo("host-root-outside-");
+			});
+			afterEach(() => fs.rmSync(outside, { recursive: true, force: true }));
+
+			it("answers the host, starting no git", () => {
+				const r = costFrom(outside);
+				expect(r.stdout).toBe(outside);
+				expect(r.children).toEqual([]);
+			});
+
+			it("asks git where GIT_DIR is set, since it names a repository from anywhere", () => {
+				const r = costFrom(outside, {
+					GIT_DIR: path.join(at.shared, ".git"),
+				});
+				expect(r.stdout).toBe(outside);
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
+
+			it("asks git where a directory above is a bare repository, which git finds by its HEAD", () => {
+				const refs = path.join(
+					bareRepo.instantiate(path.join(outside, "bare.git")),
+					"refs",
+				);
+				const r = costFrom(refs);
+				expect(r.stdout).toBe(refs);
+				expect(r.children).toEqual(["git rev-parse"]);
+			});
 		});
 	});
 
