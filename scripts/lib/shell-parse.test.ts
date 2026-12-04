@@ -8604,6 +8604,15 @@ describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc p
 			'(cd /x && echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"; git status)',
 			["/x"],
 		],
+		['(cd /x && echo "`cd /tmp # (\nflock "a\nb" true`"; git status)', ["/x"]],
+		[
+			'(cd /x && echo `echo "$(cd /tmp # (\nflock "a\nb" true)"`; git status)',
+			["/x"],
+		],
+		[
+			"(cd /x && echo 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' \"`cd /tmp # (\nflock \"a\nb\" true`\"; git status)",
+			["/x"],
+		],
 	])(
 		"closes the scopes that text leaves open and no scope opened before the quote, as the plain row of #6586 does: %j",
 		(command, enclosing) => {

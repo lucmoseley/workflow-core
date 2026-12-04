@@ -2063,18 +2063,15 @@ function buildFallbackSplitter(lx, spans) {
 	/** @type {{ walk: InstanceType<typeof Lexer>, floor: number } | null} */
 	let overRead = null;
 	let continuesLine = false;
-	/** @type {QuoteOpening} */
-	let sinceQuoteOpen = { kept: [], scopesBefore: 0 };
-	/** #6649 @param {string} text @param {string[]} texts */
-	const restartQuoteOpening = (text, texts) => {
-		sinceQuoteOpen =
-			quotes.frames === ""
-				? { kept: [...texts], scopesBefore: 0 }
-				: buildQuoteOpening(text, texts);
+	/** @type {string[]} */
+	let sinceQuoteOpen = [];
+	/** @param {string[]} texts */
+	const restartQuoteOpening = (texts) => {
+		sinceQuoteOpen = [...texts];
 	};
 	/** @param {string[]} texts */
 	const keepSinceQuoteOpen = (texts) => {
-		sinceQuoteOpen.kept.push(...texts);
+		sinceQuoteOpen.push(...texts);
 	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
@@ -2190,7 +2187,7 @@ function buildFallbackSplitter(lx, spans) {
 			closers,
 		);
 		const after = maskLine(split.after, slots, false);
-		restartQuoteOpening(split.after, after.texts);
+		restartQuoteOpening(after.texts);
 		return {
 			texts: [...closing, ...after.texts],
 			slots: after.slots,
@@ -2203,7 +2200,7 @@ function buildFallbackSplitter(lx, spans) {
 		const shown = byLine
 			? maskLine(line, slots, handsBack)
 			: maskInQuote(line, slots, floor, split);
-		if (atTop) restartQuoteOpening(line, shown.texts);
+		if (atTop) restartQuoteOpening(shown.texts);
 		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
@@ -2247,23 +2244,16 @@ function buildFallbackSplitter(lx, spans) {
 	};
 }
 
-/** @typedef {{ kept: string[], scopesBefore: number }} QuoteOpening */
-
-/** #6649 @param {string} line @param {string[]} texts @returns {QuoteOpening} */
-function buildQuoteOpening(line, texts) {
-	const at = new Lexer([]).lexOpenAt(line, 1);
-	const head = at < 0 ? "" : maskText(new Lexer([]), line.slice(0, at));
-	return { kept: [...texts], scopesBefore: openScopeCount([head]) };
-}
-
 /**
  * #6649
- * @param {QuoteOpening} opening @param {string[]} body @param {string[]} closers
+ * @param {string[]} kept @param {string[]} body @param {string[]} closers
  */
-function closeQuoteScopes({ kept, scopesBefore }, body, closers) {
-	const headLength = Math.max(0, new Lexer([]).lexOpenAt(kept.join("\n"), 1));
+function closeQuoteScopes(kept, body, closers) {
+	const joined = kept.join("\n");
+	const headLength = Math.max(0, new Lexer([]).lexOpenAt(joined, 1));
 	const masked = [...kept, ...body, ...closers].join("\n");
-	const left = openScopeCount([masked]) - scopesBefore;
+	const left =
+		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
 	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
 	return [
@@ -2280,9 +2270,8 @@ function unclosedBacktickAt(masked) {
 	return -1;
 }
 
-/** @param {string[]} texts */
-function openScopeCount(texts) {
-	const masked = texts.join("\n");
+/** @param {string} masked */
+function openScopeCount(masked) {
 	const read = { segments: flatten(masked, true), joins: parseJoins(masked) };
 	const caseWords = caseWordMarks(read);
 	let open = 0;
