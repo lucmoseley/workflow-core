@@ -3,7 +3,12 @@
 import { describe, expect, it } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
 import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake.ts";
-import type { CitedIssue, Follow, FollowRecord } from "./issue-gate.js";
+import type {
+	BasisFault,
+	CitedIssue,
+	Follow,
+	FollowRecord,
+} from "./issue-gate.js";
 import {
 	basisFaults,
 	basisRefusal,
@@ -1055,8 +1060,8 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 		const faults = basisFaults(body, own, { tracker: Tracker, issues, trace });
 		return { faults, read: trace.flatMap((t) => t.cited.map((c) => c.key)) };
 	};
-	const reasons = (f: { cited?: { ref: string; reason: string }[] }[]) =>
-		f.flatMap((x) => x.cited ?? []);
+	const reasons = (f: BasisFault[]) =>
+		f.flatMap((x) => (x.kind === "no-warrant" ? x.cited : []));
 
 	// #5007's measured table, each body as its issue wrote it.
 	it.each([
