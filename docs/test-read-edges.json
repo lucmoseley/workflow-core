@@ -3590,7 +3590,6 @@
 			"scripts/init-adopter.test.ts",
 			"scripts/lib/checker-run.contract.test.ts",
 			"scripts/lib/doc-map-gate-program.test.ts",
-			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/morning-review-filing.test.ts"
 		],
