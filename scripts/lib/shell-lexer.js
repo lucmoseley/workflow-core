@@ -59,8 +59,6 @@ const EXPANSIONS = {
 
 const QUOTE_FRAMES = "SDE";
 
-const QUOTE_FRAMES_RE = new RegExp(`[${QUOTE_FRAMES}]`, "g");
-
 /** @type {Record<string, string>} */
 const FRAME_CLOSERS = {
 	C: ")",
@@ -200,17 +198,19 @@ const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
 	const lx = new Lexer([]);
-	const heredocs = Lexer.buildSubst(false);
+	const bodyLexer = Lexer.buildSubst(false);
 	let heredocClosers = "";
 	for (const [i, line] of text.split("\n").entries()) {
 		if (i > 0) {
 			lx.lex("\n");
-			heredocs.lex("\n");
+			bodyLexer.lex("\n");
 		}
-		const inHeredoc = heredocs.frames.endsWith("H");
-		heredocs.lex(line);
+		const inHeredoc = bodyLexer.frames.endsWith("H");
+		bodyLexer.lex(line);
 		lx.lex(line);
-		const unquoted = lx.frames.replace(QUOTE_FRAMES_RE, "");
+		const unquoted = [...lx.frames]
+			.filter((frame) => !QUOTE_FRAMES.includes(frame))
+			.join("");
 		if (!inHeredoc || unquoted === lx.frames) continue;
 		const kept = closersOf(unquoted, []);
 		if (kept === null) return null;
