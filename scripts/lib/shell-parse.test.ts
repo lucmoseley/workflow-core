@@ -7478,15 +7478,21 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 		).toContain(`flock ${quotedWord(3)} git push`);
 	});
 
-	it("closes the substitution's scope, so a cd inside it leaves the cwd after it", () => {
-		expect(
-			walkMap(
-				'echo "$(cd /tmp && flock "a\nb" true)"; git push; echo "\ngit s"',
-				(c) => `${c.words[0]}@${c.cwd}`,
-				{ isDir: () => true },
-			).filter((run) => run.startsWith("git")),
-		).toEqual(["git@/start", "git@/start"]);
-	});
+	it.each([
+		['echo "$(cd /tmp && flock "a\nb" true)"'],
+		['echo "$(cd /tmp && echo `flock "a\nb" true`)"'],
+	])(
+		"closes the substitution's scope, so a cd inside it leaves the cwd after it: %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
 });
 
 describe("a quoted backtick substitution (#6521)", () => {

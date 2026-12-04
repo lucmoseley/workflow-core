@@ -195,6 +195,13 @@ function heredocEnd(line, { term, dash, inSubst }) {
 
 const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 
+/** @param {string} text */
+function isBacktickOpenAfter(text) {
+	const lx = new Lexer([]);
+	lx.lex(text);
+	return lx.inBackticks;
+}
+
 class Lexer {
 	/** @param {string[]} spans */
 	constructor(spans) {
@@ -891,19 +898,24 @@ class Lexer {
 		);
 	}
 
-	/** @returns {string | null} */
-	enclosingClosers() {
+	/** @param {string} opener @returns {{ replay: string, closers: string } | null} */
+	nestedQuoteReopening(opener) {
+		const written = `${opener}${this.quote}${this.span}`;
+		const depth = this.frames.length;
+		const opens = [];
+		for (let d = 1; d <= depth; d++)
+			opens.push(new Lexer([]).lexOpenAt(written, d));
+		if (opens.includes(-1)) return null;
 		let closers = "";
-		for (const frame of this.frames.slice(1, -1)) {
+		for (let d = 2; d < depth; d++) {
+			const frame = this.frames.charAt(d - 1);
 			const closer = FRAME_CLOSERS[frame];
 			if (closer === undefined) return null;
-			closers = closer + closers;
+			const body = written.slice((opens[d - 1] ?? 0) + 1, opens[d]);
+			const tick = frame === "C" && isBacktickOpenAfter(body) ? "`" : "";
+			closers = `${tick}${closer}${closers}`;
 		}
-		return closers;
-	}
-
-	writtenSinceOpen() {
-		return this.quote + this.span;
+		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}
 
 	open() {

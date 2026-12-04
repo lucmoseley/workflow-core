@@ -1890,15 +1890,12 @@ function splitAtStackClose(quotes, line, opener) {
 
 /** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
 function splitAtInnerClose(quotes, line, opener) {
-	const depth = quotes.frames.length;
-	const closed = quotes.clone().lexFrameEnd(line, 0, depth - 1);
-	const closers = quotes.enclosingClosers();
-	const written = `${opener}${quotes.writtenSinceOpen()}`;
-	const opened = new Lexer([]).lexOpenAt(written, depth);
-	if (closed < 0 || closers === null || opened < 0) return null;
+	const closed = quotes.clone().lexFrameEnd(line, 0, quotes.frames.length - 1);
+	const reopening = quotes.nestedQuoteReopening(opener);
+	if (closed < 0 || reopening === null) return null;
 	return {
-		inside: `${line.slice(0, closed - 1)}${closers}`,
-		after: `${written.slice(0, opened)}${UNRESOLVED_WORD}${line.slice(closed)}`,
+		inside: `${line.slice(0, closed - 1)}${reopening.closers}`,
+		after: `${reopening.replay}${UNRESOLVED_WORD}${line.slice(closed)}`,
 	};
 }
 
