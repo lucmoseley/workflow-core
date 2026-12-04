@@ -1680,29 +1680,50 @@ function scopeChange(text, i, top) {
 	return top === "case" ? "pop" : null;
 }
 
-/** @param {string} text @param {readonly OpenScope[]} outer */
-function openScopes(text, outer) {
-	/** @type {OpenScope[]} */
-	const scopes = [...outer];
+/**
+ * @param {string} text @param {readonly OpenScope[]} outer
+ * @param {(openedAt: number, closedAt: number) => void} [onClose]
+ */
+function openScopes(text, outer, onClose) {
+	/** @type {{ scope: OpenScope, openedAt: number | undefined }[]} */
+	const unclosed = outer.map((scope) => ({ scope, openedAt: undefined }));
 	for (let i = 0; i < text.length; i++) {
 		if (text.charAt(i) === "\\") {
 			i++;
 			continue;
 		}
-		const change = scopeChange(text, i, scopes.at(-1));
-		if (change === "pop") scopes.pop();
-		else if (change !== null) scopes.push(change);
+		const change = scopeChange(text, i, unclosed.at(-1)?.scope);
+		if (change === "pop") {
+			const openedAt = unclosed.pop()?.openedAt;
+			if (openedAt !== undefined) onClose?.(openedAt, i);
+		} else if (change !== null) unclosed.push({ scope: change, openedAt: i });
 	}
-	return scopes;
+	return unclosed.map(({ scope }) => scope);
+}
+
+/** @param {string} text */
+function blankClosedSubstitutions(text) {
+	const units = text.split("");
+	openScopes(text, [], (openedAt, closedAt) => {
+		const start = text.charAt(openedAt) === "`" ? openedAt : openedAt - 1;
+		if (/[$<>`]/.test(text.charAt(start))) units.fill("_", start, closedAt + 1);
+	});
+	return units.join("");
 }
 
 /** @param {string} prefix */
 function splitAtOpenWord(prefix) {
-	const segments = flatten(prefix);
-	const segment = lastEntry(segments, "flattened segment");
+	const segment = lastEntry(
+		flatten(blankClosedSubstitutions(prefix)),
+		"flattened segment",
+	);
 	let start = segment.length;
 	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	return { before: segment.slice(0, start), wordSoFar: segment.slice(start) };
+	const at = prefix.length - segment.length + start;
+	return {
+		before: lastEntry(flatten(prefix.slice(0, at)), "flattened segment"),
+		wordSoFar: prefix.slice(at),
+	};
 }
 
 /** @param {string} shortRe @param {string} longRe @param {string} [valueRe] */
