@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import {
 	corePath,
 	isAdmitted,
 	isCoreFor,
+	parseManifest,
 	readDispatchRows,
 } from "./guard-cores.js";
 import { admittedCores } from "./guard-dispatch.js";
@@ -25,6 +27,8 @@ import { writeLatches } from "./guard-render.js";
 import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+
+const require = createRequire(import.meta.url);
 
 let dir: string;
 let store: string;
@@ -39,6 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -253,6 +258,49 @@ describe("every enabled core runs, none stopping the rest", () => {
 			).toEqual(ghNarrowed);
 		},
 	);
+
+	it("admits every core of the tool when an if clause throws, where an admitting clause alone admits a narrowed core (#3224), so a fail-closed core still refuses (#6686)", () => {
+		const ifClause: typeof import("./if-clause.js") = require("./if-clause.js");
+		vi.spyOn(ifClause, "clausesAdmit").mockImplementation(() => {
+			throw new RangeError("Maximum call stack size exceeded");
+		});
+		const call = buildPayload({ tool_input: { command: "ls" } });
+		const narrowedClosed = readDispatchRows("PreToolUse").filter(
+			(r) => r.if && r.failure === "closed" && isCoreFor(r, "Bash"),
+		);
+		expect(narrowedClosed.length).toBeGreaterThan(0);
+		const said: string[] = [];
+		const names = admittedCores("PreToolUse", call, undefined, (w) =>
+			said.push(w),
+		).map((c) => c.name);
+		expect(names).toEqual(
+			readDispatchRows("PreToolUse")
+				.filter((r) => isCoreFor(r, "Bash"))
+				.map((r) => r.name),
+		);
+		expect(said[0]).toMatch(
+			/if clause threw — core admitted unfiltered: Maximum call stack/,
+		);
+		const fence = buildCore(
+			"fence",
+			() => {
+				throw new Error("boom");
+			},
+			{ failure: "closed", if: ["Bash(git *)"] },
+		);
+		expect(run([fence], { p: call })?.permissionDecision).toBe("deny");
+	});
+
+	it("refuses a manifest row whose tools is no pattern, before a call can throw on it (#6686)", () => {
+		const row = { name: "x", core: "x.js", failure: "closed" };
+		expect(() =>
+			parseManifest({ PreToolUse: [{ ...row, tools: "Bash(" }] }),
+		).toThrow(/PreToolUse is not a list of core rows/);
+		expect(
+			parseManifest({ PreToolUse: [{ ...row, tools: "Bash|Write" }] })
+				.PreToolUse,
+		).toHaveLength(1);
+	});
 
 	it("fits a later core's rules into what the entry has left, deferring them unlatched", () => {
 		fragment("alpha", 60);

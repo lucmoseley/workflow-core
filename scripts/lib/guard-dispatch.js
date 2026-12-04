@@ -39,7 +39,7 @@ function runEntry(only) {
 	if (!payload) return;
 	const event = String(payload.hook_event_name ?? "");
 	startEntryClock(event);
-	const cores = admittedCores(event, payload, only);
+	const cores = admittedCores(event, payload, only, entryLog);
 	if (
 		only !== undefined &&
 		cores.length === 0 &&
@@ -64,14 +64,15 @@ function runEntry(only) {
  * @param {string} event
  * @param {Record<string, unknown>} payload
  * @param {string} [only]
+ * @param {(what: string) => void} [log]
  */
-function admittedCores(event, payload, only) {
+function admittedCores(event, payload, only, log) {
 	const tool = toolOf(payload);
 	return loadCores(event, {
 		keep: (row) =>
 			(only === undefined || row.name === only) &&
 			isCoreFor(row, tool) &&
-			isAdmitted(row, payload),
+			isAdmitted(row, payload, log),
 	});
 }
 
