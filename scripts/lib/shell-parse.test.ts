@@ -1757,6 +1757,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		['bash -c "cd /b\necho `gh y`\ntrue"', "gh=/start"],
 		['bash -c "cd /b\ntrue $(gh y)"', "gh=/start"],
 		['bash -c "cd /b\necho \\$(gh y)\ntrue"', "gh=/b"],
+		['bash -c "cd /b\necho \\`gh y\\`\ntrue"', "gh=/b"],
 		['bash -c "cd \\"/b\\"\ngh y"', "gh=/b"],
 		[
 			`bash -c 'cd /b\nbash -c "cd /c\ngh y"\ngh z'; gh x`,
@@ -1772,7 +1773,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["bash -c 'cat <<E\ncd /q\nE\ngh y'", "gh=/start"],
 		[`bash -c 'echo "a\ncd /q"\ngh y'`, "gh=/start"],
 	])(
-		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522, #6551)",
+		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522, #6551, #6580)",
 		(command, placed) => {
 			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
 			expect(ghs.join(" ")).toBe(placed);
@@ -3335,6 +3336,20 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"makes a -c string's directory unknown past a function body only where an extglob-named group moves its end, %s (#6513)",
 		(script, dirs) => {
 			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		['bash -c "echo \\$(gh y)"', "gh=/start"],
+		['bash -c "gh y \\`true\\`"', "true=/start gh=/start"],
+		['bash -c "cd /b; echo \\`gh y\\`"', "gh=/b"],
+	])(
+		"runs an escaped substitution in a one-line double-quoted -c string inside the script, %s (#6580)",
+		(command, placed) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			).flat();
+			expect(runs.filter((r) => /^(gh|true)=/.test(r)).join(" ")).toBe(placed);
 		},
 	);
 

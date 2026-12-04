@@ -1471,33 +1471,33 @@ function absorbVerdicts(lx, spans, keptScopes) {
 function commandVerdicts(lx, spans, keptScopes) {
 	let heldAt = "";
 	let held = false;
-	let decode = asIs;
+	/** @type {(text: string) => string} */
+	let decode = (text) => text;
 	return (line) => {
 		const at = `${lx.opens}${lx.frames}`;
 		if (heldAt !== at) {
 			heldAt = at;
 			held = isJoinHeld(lx, spans, keptScopes());
-			decode = isShellScriptOpen(lx, spans) ? scriptLineDecoder(lx) : asIs;
+			decode = openScriptDecoder(lx, spans);
 		}
-		if (!isCommandAbsorbed(decode(framedPart(lx, line)), spans)) return "keep";
+		const read = decode(framedPart(lx, line));
+		if (!isCommandAbsorbed(read, spans)) return "keep";
 		if (lx.isHeredocEnd(line)) return "checkLift";
 		if (!held) return "split";
 		return lx.inSubstitutionBody() ? "checkLift" : "keep";
 	};
 }
 
-/** @param {string} text */
-const asIs = (text) => text;
-
-/** @param {InstanceType<typeof Lexer>} lx @returns {(text: string) => string} */
-function scriptLineDecoder(lx) {
-	if (lx.isInAnsiCQuote()) return decodeAnsiC;
-	if (lx.isInDoubleQuote()) return unescapeDoubleQuoted;
-	return asIs;
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @returns {(text: string) => string} */
+function openScriptDecoder(lx, spans) {
+	if (lx.isInAnsiCQuote() && isShellScriptOpen(lx, spans)) return decodeAnsiC;
+	if (lx.isInDoubleQuote() && isShellScriptOpen(lx, spans))
+		return decodeDoubleEscapes;
+	return (text) => text;
 }
 
-/** @param {string} text */
-const unescapeDoubleQuoted = (text) =>
+/** #6580 @param {string} text */
+const decodeDoubleEscapes = (text) =>
 	text.replace(/\\([\s\S])/g, (_, next) => unescapedInDouble(next));
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
@@ -3805,12 +3805,8 @@ const opensList = (joins, segIdx) =>
 const isAfterSureCoproc = (parsed, segIdx, functions) =>
 	!functions.has("coproc") &&
 	extglobReadings(parsed).every((extglobOn) =>
-		isAfterSureCoprocUnder(parsed, prevInList(parsed, segIdx), extglobOn),
+		sureCoprocEnds(parsed, extglobOn).has(prevInList(parsed, segIdx)),
 	);
-
-/** @param {Parsed} parsed @param {number} prev @param {boolean} extglobOn */
-const isAfterSureCoprocUnder = (parsed, prev, extglobOn) =>
-	sureCoprocEnds(parsed, extglobOn).has(prev);
 
 /** @type {WeakMap<Parsed, Map<boolean, ReadonlySet<number>>>} */
 const sureCoprocEndsMemo = new WeakMap();
@@ -3820,28 +3816,41 @@ const sureCoprocEndsMemo = new WeakMap();
  * @returns {ReadonlySet<number>}
  */
 function sureCoprocEnds(parsed, extglobOn) {
-	let byReading = sureCoprocEndsMemo.get(parsed);
+	return memoPerReading(sureCoprocEndsMemo, parsed, extglobOn, () => {
+		const compounds = compoundSpans(parsed, extglobOn) ?? [];
+		const starts = commandStarts(parsed, extglobOn);
+		return new Set(
+			coprocesses(parsed, compounds, starts)
+				.filter(
+					({ from, end }) =>
+						(from === end ||
+							compounds.some(([f, t]) => f === from && t === end)) &&
+						!isInList(parsed.joins[from]) &&
+						isBareCoproc(parsed.segments, from),
+				)
+				.map(({ end }) => end),
+		);
+	});
+}
+
+/**
+ * @template T
+ * @param {WeakMap<Parsed, Map<boolean, T>>} memo
+ * @param {Parsed} parsed @param {boolean} extglobOn
+ * @param {() => T} compute
+ * @returns {T}
+ */
+function memoPerReading(memo, parsed, extglobOn, compute) {
+	let byReading = memo.get(parsed);
 	if (!byReading) {
 		byReading = new Map();
-		sureCoprocEndsMemo.set(parsed, byReading);
+		memo.set(parsed, byReading);
 	}
-	const known = byReading.get(extglobOn);
-	if (known) return known;
-	const compounds = compoundSpans(parsed, extglobOn) ?? [];
-	const starts = commandStarts(parsed, extglobOn);
-	const ends = new Set(
-		coprocesses(parsed, compounds, starts)
-			.filter(
-				({ from, end }) =>
-					(from === end ||
-						compounds.some(([f, t]) => f === from && t === end)) &&
-					!isInList(parsed.joins[from]) &&
-					isBareCoproc(parsed.segments, from),
-			)
-			.map(({ end }) => end),
-	);
-	byReading.set(extglobOn, ends);
-	return ends;
+	if (byReading.has(extglobOn))
+		return /** @type {T} */ (byReading.get(extglobOn));
+	const value = compute();
+	byReading.set(extglobOn, value);
+	return value;
 }
 
 /**
@@ -5315,16 +5324,9 @@ function commandStarts(parsed, extglobOn) {
  * @returns {Compound[] | null}
  */
 function compoundSpans(parsed, extglobOn) {
-	let byReading = compoundMemo.get(parsed);
-	if (!byReading) {
-		byReading = new Map();
-		compoundMemo.set(parsed, byReading);
-	}
-	const known = byReading.get(extglobOn);
-	if (known !== undefined) return known;
-	const groups = pairCompounds(parsed, commandStarts(parsed, extglobOn));
-	byReading.set(extglobOn, groups);
-	return groups;
+	return memoPerReading(compoundMemo, parsed, extglobOn, () =>
+		pairCompounds(parsed, commandStarts(parsed, extglobOn)),
+	);
 }
 
 /** @typedef {{ at: number, opener: string, loop: CompoundOpen | undefined, body: boolean, coproc: boolean }} CompoundOpen */
