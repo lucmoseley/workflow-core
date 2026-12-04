@@ -146,3 +146,5 @@
 {"issue":"lucmoseley/workflow-core-tracker#6722","filedAt":"2026-12-04T07:33:49.252Z","signature":null,"why":"A parser placement miss returns null places silently; no transcript or log line records it."}
 {"issue":"lucmoseley/workflow-core-tracker#6725","filedAt":"2026-12-04T07:59:41.701Z","signature":null,"why":"A parser over-walk adds segments silently; no transcript or log line records it."}
 {"issue":"lucmoseley/workflow-core-tracker#6847","filedAt":"2026-12-04T19:27:53.227Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6854","filedAt":"2026-12-04T20:04:58.882Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6855","filedAt":"2026-12-04T20:05:26.948Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}
