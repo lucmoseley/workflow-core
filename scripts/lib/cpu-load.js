@@ -14,6 +14,7 @@ const {
 	literal,
 	SCOPE_MARK,
 	SHELLS: SHELL_NAMES,
+	WRAPPERS,
 } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
 
@@ -45,6 +46,10 @@ const LOOPS = ["while", "until", "for", "select"];
 
 const SHELLS = [...SHELL_NAMES, "ksh"];
 
+const SCRIPT_WRAPPERS = [...WRAPPERS]
+	.filter(([, grammar]) => "command" in grammar)
+	.map(([name]) => name);
+
 const RELEVANT = [
 	"yes",
 	"stress",
@@ -54,12 +59,9 @@ const RELEVANT = [
 	"source",
 	".",
 	"eval",
-	"flock",
-	"watch",
+	...SCRIPT_WRAPPERS,
 	...SHELLS,
 ];
-
-const SCRIPT_WRAPPERS = ["flock", "watch"];
 
 const CAP_WRAPPERS = ["taskset"];
 

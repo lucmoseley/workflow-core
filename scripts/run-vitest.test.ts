@@ -20,7 +20,10 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
-import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
+import {
+	buildIsolatedEnv,
+	tmpRootWithMarkers,
+} from "./lib/admission-testkit.ts";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import type { LockRecord, ReadLock } from "./lib/arbiter-records.js";
 import {
@@ -1001,6 +1004,7 @@ describe("a real subprocess, piped and read slowly", {
 			{
 				env: {
 					...process.env,
+					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					CLAUDE_PROJECT_DIR: dir,
 				},
@@ -1061,6 +1065,7 @@ describe("the runner's own reap, on its entry (#6263)", {
 			{
 				env: {
 					...process.env,
+					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					WFC_MEMINFO: meminfo,
 					WFC_REAP_SCRIPT: reaper,
@@ -1110,7 +1115,12 @@ describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 		);
 		const child = realSpawn("npm", ["run", "t", ...args], {
 			cwd: dir,
-			env: { ...process.env, WFC_RUN_VITEST_BIN: bin, CLAUDE_PROJECT_DIR: dir },
+			env: {
+				...process.env,
+				...buildIsolatedEnv(dir),
+				WFC_RUN_VITEST_BIN: bin,
+				CLAUDE_PROJECT_DIR: dir,
+			},
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		let stderr = "";
