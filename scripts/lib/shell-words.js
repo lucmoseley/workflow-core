@@ -107,6 +107,15 @@ const DOUBLE_ESCAPES = '$`"\\\n';
 
 const BACKTICK_ESCAPES = "$`\\";
 
+const DOUBLE_BACKTICK_ESCAPES = `${BACKTICK_ESCAPES}"`;
+
+/** @param {string} text @param {string} escapable */
+const unescapeAmong = (text, escapable) =>
+	text.replace(/\\([\s\S])/g, (pair, c) => {
+		if (!escapable.includes(c)) return pair;
+		return c === "\n" ? "" : c;
+	});
+
 /**
  * Whether `c`, followed by `next`, is a backslash escaping it.
  * @param {string} c
@@ -1429,6 +1438,9 @@ module.exports = {
 	hasExpansion,
 	isBareSpan,
 	BACKTICK_ESCAPES,
+	DOUBLE_BACKTICK_ESCAPES,
+	DOUBLE_ESCAPES,
+	unescapeAmong,
 	isProcessSubstitution,
 	heldSpan,
 	expansionOpenLength,

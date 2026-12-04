@@ -1752,6 +1752,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd a\\b; gh x", "gh=/start/ab"],
 		["env -C /e\\ f bash -c 'true\ngh y'", "gh=/e f"],
 		["x=`cd a\\ b; gh y`", "gh=/start/a b"],
+		['x=a\\x; cd "$x"; gh y', "gh=/start/ax"],
 	])(
 		"reads an unquoted backslash as quoting the character after it, %s (#6560)",
 		(command, placed) => {
@@ -2887,6 +2888,11 @@ describe("parseCommand — the escape shield's stand-ins (#5116)", () => {
 	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
 		const held = "\ue000 \\\ue000 \\\ue001 \\& \\; x";
 		const parsed = parseCommand(`${held}; y`);
+		expect(parsed.segments).toEqual([
+			`\ue000 ${[0, 1, 2, 3].map(quotedWord).join(" ")} x`,
+			" y",
+		]);
+		expect(parsed.spans).toEqual(["\\\ue000", "\\\ue001", "\\&", "\\;"]);
 		expect(parsed.segments.map((s) => asWritten(s, parsed.spans))).toEqual([
 			held,
 			" y",
