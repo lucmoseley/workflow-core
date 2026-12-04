@@ -33,6 +33,7 @@ const {
 	allCommands,
 	isOpaque,
 	isUnreadWord,
+	PARALLEL_NAMES,
 	simpleCommands,
 	tokenise,
 	wordOf,
@@ -262,7 +263,7 @@ function isHiddenCommand(command) {
 	if (!head) return false;
 	if (isUnreadWord(head) || head.glob) return true;
 	const name = path.posix.basename(head.value);
-	if (name === "parallel" || name === "sem") return true;
+	if (PARALLEL_NAMES.has(name)) return true;
 	const indirect = INDIRECT.get(name);
 	if (indirect) return indirect(rest);
 	if (!SHELLS.has(name)) return false;

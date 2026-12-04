@@ -51,6 +51,7 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
+const { PARALLEL_NAMES } = require("./shell-tokens.js");
 const {
 	Lexer,
 	SPACE,
@@ -1796,9 +1797,6 @@ const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"stash",
 	"tag",
 ]);
-
-/** #6588 */
-const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {

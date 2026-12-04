@@ -412,10 +412,13 @@ function allCommands(tokens, quoted = true) {
 /** @param {Token[]} tokens */
 const writtenCommands = (tokens) => allCommands(tokens, false);
 
+const PARALLEL_NAMES = new Set(["parallel", "sem"]);
+
 /** @param {Word} w */
 const isUnreadWord = (w) => isOpaque(w) || w.bashOnly;
 
 module.exports = {
+	PARALLEL_NAMES,
 	tokenise,
 	isOpaque,
 	isUnreadWord,
