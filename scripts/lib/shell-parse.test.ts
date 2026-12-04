@@ -9510,7 +9510,7 @@ const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 		over,
 	).at(-1);
 
-describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
 		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
@@ -9533,6 +9533,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 		['x=gh; command "$u" pr', ["command", "$u", "pr"]],
 		['x="gh pr"; declare -x y=$x', ["declare", "-x", "y=$x"]],
 		['x="/o s"; export d=$x', ["export", "d=$x"]],
+		['x="1 gh"; env A=$x pr', ["env", "A=1", "gh", "pr"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
@@ -9565,7 +9566,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 		).toEqual([".git", "x", ".git", "x"]);
 	});
 
-	it("unwraps a wrapper to the head its array expands to", () => {
+	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
 		expect(
 			walkMap(`a=(gh pr); nohup "${"$"}{a[@]}" create`, (c) =>
 				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
