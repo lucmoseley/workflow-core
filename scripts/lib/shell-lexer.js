@@ -1365,7 +1365,7 @@ class Lexer {
 	}
 
 	/** #6717 @returns {string | null} */
-	openFrameSubstitutionBody() {
+	substitutionBodyAroundOpenFrame() {
 		const depth = this.frames.lastIndexOf("C") + 1;
 		if (depth === 0 || depth === this.frames.length) return null;
 		const text = this.quote + this.span;

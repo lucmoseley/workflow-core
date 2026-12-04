@@ -2035,7 +2035,7 @@ const isJoinHeld = (lx, spans) =>
 
 /** #6717 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpenInSubstitutionBody(lx, spans) {
-	const text = lx.openFrameSubstitutionBody();
+	const text = lx.substitutionBodyAroundOpenFrame();
 	if (text === null) return false;
 	return withScratchSpans(spans, () => {
 		const body = new Lexer(spans);
