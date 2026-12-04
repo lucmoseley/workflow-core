@@ -23,6 +23,7 @@ import {
 	tildeLiteral,
 } from "./shell-words.js";
 
+const OPEN = `$${"{"}`;
 const each = <T>(
 	command: string,
 	fn: (cmd: Command, spans: string[]) => T,
@@ -298,7 +299,7 @@ describe("tildeLiteral (#6574)", () => {
 		},
 	);
 
-	it.each(["cat a[x[0]]=~/b.md", `cat a[$${"{"}x:-{]}]=~/b.md`])(
+	it.each(["cat a[x[0]]=~/b.md", `cat a[${OPEN}x:-{]}]=~/b.md`])(
 		"returns null for %s, whose subscript closes where bash closes it, so the tilde expands (#6583)",
 		(command) => {
 			expect(read(command)).toBeNull();

@@ -522,8 +522,8 @@ describe("walkCommands", () => {
 		["f\\ oo=1 rm x", ["f\\ oo=1", "rm", "x"]],
 		["f\\oo=1 rm x", ["f\\oo=1", "rm", "x"]],
 		["a[x[0]]=1 rm x", ["rm", "x"]],
-		[`a[$${"{"}x:-]}]=1 rm x`, ["rm", "x"]],
-		[`a[$${"{"}x:-{}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-]")}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-{")}]=1 rm x`, ["rm", "x"]],
 		["a[i]]=x rm x", ["a[i]]=x", "rm", "x"]],
 		["a[b]c[d]=e rm x", ["a[b]c[d]=e", "rm", "x"]],
 	])(

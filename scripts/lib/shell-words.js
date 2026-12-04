@@ -441,18 +441,18 @@ const ASSIGNMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*/;
 
 /**
  * #6583
- * @param {string} word @param {number} from
- * @param {string} open @param {string} close
+ * @param {string} word @param {number} from @param {string} close
+ * @param {string} [nestsOn]
  */
-function spanClose(word, from, open, close) {
+function spanClose(word, from, close, nestsOn) {
 	let depth = 0;
 	for (let i = from; i < word.length; i++) {
 		const c = word[i];
 		if (c === "\\") i++;
 		else if (c === "$" && word[i + 1] === "{") {
-			i = spanClose(word, i + 2, "", "}") - 1;
+			i = spanClose(word, i + 2, "}") - 1;
 			if (i < 0) return -1;
-		} else if (c === open) depth++;
+		} else if (c === nestsOn) depth++;
 		else if (c === close && --depth < 0) return i + 1;
 	}
 	return -1;
@@ -466,7 +466,7 @@ function spanClose(word, from, open, close) {
 function parseAssignment(word) {
 	const nameEnd = ASSIGNMENT_NAME.exec(word)?.[0].length ?? 0;
 	const subscriptEnd =
-		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "[", "]") : nameEnd;
+		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "]", "[") : nameEnd;
 	if (nameEnd === 0 || subscriptEnd === -1) return null;
 	const op = ["=", "+="].find((o) => word.startsWith(o, subscriptEnd));
 	return op
