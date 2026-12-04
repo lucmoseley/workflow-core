@@ -257,6 +257,9 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'git status && export "WFC_ALLOW_BRANCH=1"',
 		'S="WFC_ALLOW_BRANCH=1 git commit -m x"; bash -c "$S"',
 		'S="export WFC_ALLOW_BRANCH=1"; sudo bash -c "$S"',
+		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
+		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
@@ -265,8 +268,12 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'bash -c "$1"; echo WFC_ALLOW_BRANCH',
 		'bash -lc "$S"',
 		'sh -c "$1"',
+		'bash -o posix -c "$1"',
+		'bash --norc -c "$1"',
+		'flock /tmp/l -c "$1"',
+		'watch "$1"',
 	])(
-		"%s, whose -c script cannot be settled, passes logged as unjudged",
+		"%s, whose inline script cannot be settled, passes logged as unjudged",
 		(command) => {
 			const log = vi.fn();
 			expect(denial(command, { log })).toBeNull();

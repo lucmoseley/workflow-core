@@ -390,11 +390,11 @@ function checkGates(iss, raise, faults) {
 		);
 	const marker = gateMarkerOf(gates);
 	if (!marker) return;
-	const at = { marker, now: now() };
+	const gate = { marker, now: now() };
 	/** @type {Map<string, string>} */
 	const warns = new Map();
 	for (const f of faults) {
-		const w = basisWarn(f, at);
+		const w = basisWarn(f, gate);
 		if (w && !warns.has(w.says)) warns.set(w.says, w.fix);
 	}
 	for (const [says, fix] of warns) raise("WARN", "NO-GATE-BASIS", says, fix);
