@@ -4024,7 +4024,9 @@ function commandRuns(words, cwds, { leading, scope, isDir, stdin }) {
 		if (known) return known;
 		const [first, ...later] = unwrap(words, scope.spans, judged, {
 			stdin: stdin(),
-			leading,
+			lastpipeEnv:
+				hasLastpipeAssignment(leading, scope.spans) ||
+				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)),
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
@@ -4950,14 +4952,23 @@ function isLastpipeMaybeSetBy(parsed, segIdx) {
 		unglobbedText(parsed.spans),
 	);
 	const args = texts.slice(at + 1);
+	const head = texts[at];
+	if (head === null || head === "shopt")
+		return args.includes(null) || args.includes("lastpipe");
 	return (
-		((texts[at] === "shopt" || texts[at] === null) &&
-			(args.includes(null) || args.includes("lastpipe"))) ||
+		(head !== undefined &&
+			exportKind(
+				head,
+				args.map((a) => a ?? ""),
+			) === "export" &&
+			args.some(
+				(a) => a === null || LASTPIPE_ENV_NAMES.includes(beforeFirst(a, "=")),
+			)) ||
 		isLastpipeLauncher(words, cw.words.slice(0, cw.wi), parsed.spans)
 	);
 }
 
-/** #6737 @param {string[]} words @param {string[]} prefix @param {string[]} spans */
+/** @param {string[]} words @param {string[]} prefix @param {string[]} spans */
 function isLastpipeLauncher(words, prefix, spans) {
 	const scratch = [...spans];
 	const st = buildStrip(
@@ -4966,9 +4977,11 @@ function isLastpipeLauncher(words, prefix, spans) {
 		[],
 	);
 	for (let first = st.ws[0]; first !== undefined; first = st.ws[0]) {
-		if (SHELLS.includes(afterSlash(literal(first, scratch).text)))
+		const shell = afterSlash(literal(first, scratch).text);
+		if (SHELLS.includes(shell))
 			return (
-				hasLastpipeAssignment(st.wrapperWords, scratch) ||
+				(!isShellFileRun(shell, st.ws.slice(1), scratch) &&
+					hasLastpipeAssignment(st.wrapperWords, scratch)) ||
 				isLastpipeMaybeFlagged(st.ws.slice(1).map(unglobbedText(scratch)))
 			);
 		if (stripOne(st, first, scratch) !== "next") return false;
@@ -8472,19 +8485,19 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
- * @param {{ stdin?: string | null, leading?: string[] }} [launch]
+ * @param {{ stdin?: string | null, lastpipeEnv?: boolean }} [launch]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
 function unwrap(
 	words,
 	spans,
 	judged = [],
-	{ stdin = null, leading = [] } = {},
+	{ stdin = null, lastpipeEnv = false } = {},
 ) {
 	/** @type {PendingRun[]} */
 	const pending = [];
 	const bare = buildBareRun(words);
-	const launched = hasLastpipeAssignment(leading, spans)
+	const launched = lastpipeEnv
 		? { ...bare, lastpipeEnv: /** @type {const} */ (true) }
 		: bare;
 	const first = stripRun(launched, {
@@ -8755,6 +8768,16 @@ function stripShell(st, at, spans) {
 	return "next";
 }
 
+/** @param {string} shell @param {string[]} args @param {string[]} spans */
+const isShellFileRun = (shell, args, spans) =>
+	programSource(
+		shell,
+		args.map((w) => literal(w, spans).text),
+	)?.source === "script";
+
+// #6737
+const LASTPIPE_ENV_NAMES = ["BASHOPTS", "BASH_ENV"];
+
 /** @param {string[]} words @param {string[]} spans */
 const hasLastpipeAssignment = (words, spans) =>
 	words.some((w) => isLastpipeAssignment(w, spans));
@@ -8770,15 +8793,7 @@ function isLastpipeAssignment(word, spans) {
 	if (eq < 0) return false;
 	const name = text.slice(0, eq);
 	if (!isName(name)) return !known;
-	return (
-		name === "BASH_ENV" ||
-		(name === "BASHOPTS" &&
-			(!known ||
-				text
-					.slice(eq + 1)
-					.split(":")
-					.includes("lastpipe")))
-	);
+	return LASTPIPE_ENV_NAMES.includes(name);
 }
 
 /**

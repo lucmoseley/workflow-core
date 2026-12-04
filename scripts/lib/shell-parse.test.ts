@@ -4150,7 +4150,10 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`bash -c ${coprocCd}`, ["/start"]],
 		[`bash -O extglob -c ${aliasCd}`, ["/usr"]],
 		[`bash +O lastpipe -c ${aliasCd}`, ["/usr"]],
-		[`env BASHOPTS=extglob bash -c ${aliasCd}`, ["/usr"]],
+		[`env BASHOPTS=extglob bash -c ${aliasCd}`, ["", "/start"]],
+		[`export BASH_ENV=/rc; bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`export BASH_ENV=/rc; bash -c ${aliasCd}`, ["", "/start"]],
+		[`export FOO=/rc; bash -c ${aliasCd}`, ["/usr"]],
 		[`env FOO=$o bash -c ${aliasCd}`, ["/usr"]],
 		[`bash -O lastpipe +O lastpipe -c ${aliasCd}`, ["/usr"]],
 	])(

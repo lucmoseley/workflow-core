@@ -642,10 +642,7 @@ function shellOperandAt(words) {
 	return { at: words.length, inline };
 }
 
-/**
- * #6737
- * @param {(string | null)[]} flags
- */
+/** @param {(string | null)[]} flags */
 function isLastpipeMaybeFlagged(flags) {
 	let may = false;
 	for (let i = 0; i < flags.length; i++) {
@@ -657,26 +654,34 @@ function isLastpipeMaybeFlagged(flags) {
 		const valued = valuedOptionsIn(flag);
 		for (const [k, name] of valued.entries())
 			if (name === "-O")
-				may = turnsLastpipe(may, flag.startsWith("-"), flags[i + 1 + k]);
+				may = isLastpipeMaybeAfter(may, flag.startsWith("-"), flags[i + 1 + k]);
 		i += valued.length;
 	}
 	return may;
 }
 
-/** @param {string} flag */
+const SHELL_STARTUP_SOURCING = new Set([
+	"-i",
+	"-l",
+	"--login",
+	"--rcfile",
+	"--init-file",
+]);
+
+/** #6737 @param {string} flag */
 const isStartupSourced = (flag) =>
-	/^-[^-]*[il]/.test(flag) ||
-	["--login", "--rcfile", "--init-file"].includes(flag);
+	optionNamesIn(flag).some((name) => SHELL_STARTUP_SOURCING.has(name));
 
 /** @param {string} flag @returns {string[]} */
 const valuedOptionsIn = (flag) =>
-	(flag.startsWith("--")
-		? [flag]
-		: [...flag.slice(1)].map((c) => `-${c}`)
-	).filter((name) => SHELL_FLAGS.valued.has(name));
+	optionNamesIn(flag).filter((name) => SHELL_FLAGS.valued.has(name));
+
+/** @param {string} flag @returns {string[]} */
+const optionNamesIn = (flag) =>
+	flag.startsWith("--") ? [flag] : [...flag.slice(1)].map((c) => `-${c}`);
 
 /** @param {boolean} may @param {boolean} on @param {string | null | undefined} name */
-const turnsLastpipe = (may, on, name) =>
+const isLastpipeMaybeAfter = (may, on, name) =>
 	on ? may || name === null || name === "lastpipe" : may && name !== "lastpipe";
 
 /**
