@@ -163,7 +163,7 @@ function decide(command, ctx) {
 		walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, cmd);
+				refused ??= judgeGh(quiet, cmd, []);
 			},
 			quiet,
 		);
@@ -335,10 +335,10 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").Command} cmd
- * @param {string[]} [outerWords]
+ * @param {string[]} outerWords
  * @returns {Refusal | null}
  */
-function judgeGh(ctx, cmd, outerWords = []) {
+function judgeGh(ctx, cmd, outerWords) {
 	for (const gh of ghWords(cmd)) {
 		const wrapperWords = [...outerWords, ...gh.wrapperWords];
 		const refusal = judgeGhRun(ctx, { ...gh, wrapperWords }, cmd);
@@ -363,7 +363,7 @@ function judgeGh(ctx, cmd, outerWords = []) {
  * @param {import("./shell-parse.js").RunScript & { text: string }} script
  * @returns {Refusal | null}
  */
-function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwd }) {
+function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwds }) {
 	/** @type {Refusal | null} */
 	let refused = null;
 	walkCommands(
@@ -371,7 +371,7 @@ function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwd }) {
 		(inner) => {
 			refused ??= judgeGh(ctx, inner, wrapperWords);
 		},
-		{ ...ctx, cwd, callerScope },
+		{ ...ctx, cwds, callerScope },
 	);
 	return refused;
 }

@@ -235,6 +235,22 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			"GH_REPO override",
 			"echo true",
 		],
+		[`GH_REPO=o/r eval 'gh pr merge 12'`, "GH_REPO override", "echo true"],
+		[
+			`s="gh pr merge 12"; GH_REPO=o/r bash -c "$s"`,
+			"GH_REPO override",
+			"echo true",
+		],
+		[
+			`cd "$d" && bash -c 'x=gh; $x pr merge 12'`,
+			"unknown directory",
+			"echo true",
+		],
+		[
+			`env -C "$d" bash -c 'x=gh; $x pr merge 12'`,
+			"unknown directory",
+			"echo true",
+		],
 	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
 		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
 		expect(logs.join("\n")).toContain(record);

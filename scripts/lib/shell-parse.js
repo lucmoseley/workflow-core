@@ -2901,7 +2901,7 @@ function settleWord(word, scope) {
 /**
  * @typedef {Unwrapped & {
  *   dirs: () => import("./shell-dirs.js").Dirs,
- *   entryDirs: () => import("./shell-dirs.js").Dirs | null }} CommandRun
+ *   entryDirs: () => import("./shell-dirs.js").Dirs }} CommandRun
  */
 
 /**
@@ -2912,6 +2912,7 @@ function settleWord(word, scope) {
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
  * @property {ScopeVars} [callerScope]
+ * @property {import("./shell-dirs.js").Dirs} [cwds]
  */
 
 /** @type {WalkPorts} */
@@ -3611,6 +3612,7 @@ function walkCommands(parsed, fn, ports) {
 			? ports.cwd
 			: ports.fallbackCwd;
 	const walk = buildWalk(parsed, ports.vars, seed, false);
+	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
 	/** @param {string} word */
@@ -3811,7 +3813,7 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 				return dirs;
 			},
 			entryDirs: () =>
-				run.scriptEntry && runCwd(cwds, run.scriptEntry.chdirs, scope, isDir),
+				runCwd(cwds, run.scriptEntry?.chdirs ?? [], scope, isDir),
 		};
 	};
 	return (judged = []) => {
@@ -8701,7 +8703,7 @@ function scriptInVariable(run, cmd, spans) {
  * @property {string | null} text
  * @property {ScopeVars | undefined} callerScope
  * @property {string[]} wrapperWords
- * @property {string} cwd
+ * @property {import("./shell-dirs.js").Dirs} cwds
  */
 
 /**
@@ -8719,7 +8721,7 @@ function firstRunScript(run, cmd) {
 			text: scriptText,
 			callerScope: undefined,
 			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
-			cwd: run.entryDirs()?.[0] ?? cmd.cwd,
+			cwds: run.entryDirs(),
 		},
 	];
 }
@@ -8735,7 +8737,7 @@ function runScripts(run, cmd) {
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
-		cwd: run.dirs()[0] ?? cmd.cwd,
+		cwds: run.dirs(),
 	};
 	return [
 		...(evaled === NOT_EVAL
