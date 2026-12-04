@@ -1283,9 +1283,10 @@ function parseCommandLines(subject, lx) {
 	const pastHeredoc = (raw, idx) => {
 		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const { body: own, after, readJoins } = bodyLineAfterPass(heredoc, raw);
-		const line = pending + own;
-		const joined = readJoins ? line : continuedBodyLine(heredoc, line + after);
+		const read = bodyLineAfterPass(heredoc, raw);
+		const { after } = read;
+		const line = pending + read.body;
+		const joined = joinedBodyLine(heredoc, line, read);
 		pending = joined ?? "";
 		if (joined !== null) {
 			heredocLines.set(idx, raw.length);
@@ -1348,17 +1349,31 @@ function continuedBodyLine(heredoc, line) {
 	return joins ? line.slice(0, -1) : null;
 }
 
+/**
+ * @param {Heredoc} heredoc @param {string} line
+ * @param {{ after: string, isContinued: boolean }} read
+ */
+function joinedBodyLine(heredoc, line, { after, isContinued }) {
+	if (isContinued) return line;
+	return after ? null : continuedBodyLine(heredoc, line);
+}
+
 /** @param {Heredoc} heredoc @param {string} raw */
 function bodyLineAfterPass(heredoc, raw) {
 	if (!heredoc.openedInBackticks)
-		return { body: raw, after: "", readJoins: false };
+		return { body: raw, after: "", isContinued: false };
 	const tick = backtickEnd(raw, 0);
-	const readJoins = tick < 0 && hasOddTrailingBackslashes(raw);
-	const cut = tick < 0 ? raw.length - (readJoins ? 1 : 0) : tick - 1;
+	if (tick < 0 && hasOddTrailingBackslashes(raw))
+		return {
+			body: backtickCommand(raw.slice(0, -1), false),
+			after: "",
+			isContinued: true,
+		};
+	const cut = tick < 0 ? raw.length : tick - 1;
 	return {
 		body: backtickCommand(raw.slice(0, cut), false),
 		after: raw.slice(cut),
-		readJoins,
+		isContinued: false,
 	};
 }
 

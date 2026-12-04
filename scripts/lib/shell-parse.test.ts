@@ -8789,8 +8789,8 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 
 	it("reads a quote closing a line-spanning body as its $(…) twin, placing what follows", () => {
 		const command = "x=`echo 'a\\\\\ngit push'`; git s";
-		expect(parseCommand(command).segments).toEqual(
-			parseCommand("x=$(echo 'a\\\ngit push'); git s").segments,
+		expect(writtenSegments(command)).toEqual(
+			writtenSegments("x=$(echo 'a\\\ngit push'); git s"),
 		);
 		expect(placedTexts(command).at(-1)).toBe(" git s");
 	});
@@ -8800,6 +8800,13 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 		"x=`cat <<'E'\nfoo\nE\\\n\ngh z\nE`",
 	])(
 		"joins a quoted heredoc's backslash-newline as bash reads the body, walking %j's gh z",
+		(command) => {
+			expect(walkedRuns(command)).toContain("gh z");
+		},
+	);
+
+	it.each(["x=`cat <<E\nfoo`; \\\ngh z", "echo `cat <<E\nfoo` \\\n; gh z"])(
+		"ends the heredoc at the closing backtick, whatever the line after it ends in: %j",
 		(command) => {
 			expect(walkedRuns(command)).toContain("gh z");
 		},
