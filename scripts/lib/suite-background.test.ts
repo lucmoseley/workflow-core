@@ -40,10 +40,10 @@ const HELD_OPENER =
 	"Run instead, in the foreground with the Bash tool's `timeout: 600000`: ";
 
 const expectFixFirst = (command: string, reason: string) => {
-	const first = reason.split("\n")[0];
-	const opener = FIX_OPENER.exec(first);
-	expect(opener, `first line for: ${command}`).not.toBe(null);
-	const fix = first.slice(opener?.[0].length);
+	const fixText = cutFixLine(reason);
+	const opener = FIX_OPENER.exec(fixText);
+	expect(opener, `opener for: ${command}`).not.toBe(null);
+	const fix = fixText.slice(opener?.[0].length);
 	expect(fix, `fix for: ${command}`).toMatch(
 		/npm|run-vitest\.js|pytest|node --test/,
 	);
@@ -1048,10 +1048,7 @@ describe("lib/suite-background.js", () => {
 				"flock /l -c 'npm run test -- -t it'\\''s'",
 			],
 		])
-			expect(
-				readDenyReason(command).split("\n")[0].replace(FIX_OPENER, ""),
-				command,
-			).toBe(fix);
+			expect(readFix(command), command).toBe(fix);
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
@@ -1070,7 +1067,7 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it("drops a timeout at its launch's own place, leaving the same text elsewhere as typed (#5890)", () => {
+	it("drops a timeout at its launch's own place, leaving the same text elsewhere as typed (#5890, #6678)", () => {
 		for (const [command, fix] of [
 			[
 				"echo timeout 590 npm run test -- -t foo; timeout 590 npm run test -- -t $(date)",
