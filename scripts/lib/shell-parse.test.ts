@@ -7747,6 +7747,10 @@ describe("a quoted backtick substitution (#6521)", () => {
 					segments: segments.map((s) => asWritten(s, spans)),
 					joins,
 					conditional,
+					walked: walkMap(
+						command,
+						(c) => `${literal(c.words[0] ?? "", c.spans).text}@${c.cwd}`,
+					),
 				};
 			};
 			expect(read(backticks)).toEqual(read(dollar));
