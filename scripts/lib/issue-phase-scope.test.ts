@@ -98,6 +98,16 @@ describe("the creates it denies", () => {
 		);
 	});
 
+	it.each([
+		'gh -R o/r issue create --title "search-core — a thing"',
+		'gh --repo o/r issue create --title "search-core — a thing"',
+	])(
+		"denies past gh's own repo flag, as the bare create: %s (#6663)",
+		(command) => {
+			expect(verdict(command)).toBe("deny");
+		},
+	);
+
 	it("judges gh by its basename, so a path-spelled call is no escape", () => {
 		expect(
 			verdict('/usr/bin/gh issue create --title "search-core — a thing"'),
@@ -287,12 +297,12 @@ describe("the wrapper spellings it follows", () => {
 		).toBe("deny");
 	});
 
-	it("does not follow a wrapper that takes arguments of its own (LIMITS)", () => {
+	it("follows a wrapper that takes arguments of its own (#6663)", () => {
 		expect(
 			verdict(
 				'timeout --signal=INT 60 gh issue create --title "search-core — a thing"',
 			),
-		).toBe("allow");
+		).toBe("deny");
 	});
 });
 
