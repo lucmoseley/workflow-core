@@ -3,6 +3,7 @@ const {
 	SENTINEL_BYTE,
 	MARK_BYTES,
 	BACKTICK_ESCAPES,
+	DOUBLE_BACKTICK_ESCAPES,
 } = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
@@ -73,6 +74,17 @@ const FRAME_CLOSERS = {
 	D: '"',
 	S: "'",
 	E: "'",
+};
+
+/** @type {Record<string, string>} */
+const FRAME_OPENERS = {
+	C: "$(",
+	P: EXPANSIONS.P.open,
+	B: EXPANSIONS.B.open,
+	T: "`",
+	D: '"',
+	S: "'",
+	E: "$'",
 };
 
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
@@ -426,7 +438,9 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
-		this.openBacktickCommand()?.lex(c);
+		this.openBacktickCommand()?.lex(
+			this.backtickEscapes().includes(c) ? c : `\\${c}`,
+		);
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
 		else if (this.inBackticks && BACKTICK_ESCAPES.includes(c))
@@ -562,7 +576,6 @@ class Lexer {
 		if (c === "`") this.pop(c);
 		else {
 			this.span += c;
-			command.lex(c);
 			this.escaped = true;
 		}
 		return j + 1;
@@ -708,7 +721,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} i @param {number} n */
 	lexSubst(text, i, n) {
-		const j = indexOfAny(text, "()'\"\\<\n", i);
+		const j = indexOfAny(text, "()'\"`\\<\n", i);
 		const body = this.bodies[n];
 		if (!body) throw new Error("a substitution frame with no body");
 		const p = text.slice(i, j < 0 ? undefined : j);
@@ -740,6 +753,10 @@ class Lexer {
 			case '"':
 				body.markQuoted(c);
 				this.push("D");
+				break;
+			case "`":
+				body.markQuoted(c);
+				this.push("T");
 				break;
 			case "<":
 				body.feed(c);
@@ -909,10 +926,34 @@ class Lexer {
 		return this.frames.endsWith("T");
 	}
 
+	/** #6590 */
+	backtickEscapes() {
+		return this.backtickFrame()?.quoted
+			? DOUBLE_BACKTICK_ESCAPES
+			: BACKTICK_ESCAPES;
+	}
+
+	/** #6590 @returns {number} */
+	continuationWidth() {
+		if (this.escaped) return this.isInAnsiCQuote() ? 0 : 1;
+		return 2 * (this.openBacktickCommand()?.continuationWidth() ?? 0);
+	}
+
 	/** @returns {{ quoted: boolean } | null} */
 	backtickFrame() {
 		if (!this.inBacktickFrame()) return null;
 		return { quoted: this.frames.endsWith("DT") };
+	}
+
+	/** #6590 */
+	outerOpeners() {
+		const outer = this.inBacktickFrame()
+			? this.frames.slice(0, -1)
+			: this.frames;
+		const openers = [...outer].map((frame) => FRAME_OPENERS[frame]);
+		return openers.every((opener) => opener !== undefined)
+			? openers.join("")
+			: "";
 	}
 
 	inSubstitutionBody() {
