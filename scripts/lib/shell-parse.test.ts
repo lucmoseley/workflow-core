@@ -2414,6 +2414,50 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		"eval cd /c",
+		"eval 'cd /c'",
+		"eval -- 'cd /c'",
+		"builtin eval 'cd /c'",
+		"e=eval; $e cd /c",
+		"eval 'eval cd /c'",
+		'eval "$UNSET_6714"',
+		"source ./x",
+		". ./x",
+		"trap 'cd /c' DEBUG",
+		"f() { cd /c; }; eval f",
+		"eval 'f() { cd /c; }'; f",
+		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
+		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
+	])(
+		"makes the directory unknown after code run in this shell that may cd, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"eval 'echo hi'",
+		"eval '(cd /c)'",
+		"eval 'bash -c \"cd /c\"'",
+		"(eval cd /c)",
+		"trap 'cd /c' EXIT",
+		"f() { :; }; eval f",
+	])(
+		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
+		},
+	);
+
+	it("makes the directory unknown inside and after an eval whose quote runs past its line (#6714)", () => {
+		expect(cwds(`eval "bash -c 'cd /b\ngh y'"; gh z`).slice(-2)).toEqual([
+			"gh=",
+			"gh=",
+		]);
+		expect(cwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+	});
+
+	it.each([
 		"BASH_ALIASES[cd]=false; cd /usr",
 		"BASH_ALIASES+=([cd]=false); cd /usr",
 		"declare BASH_ALIASES[cd]=false; cd /usr",
@@ -3906,6 +3950,23 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
 		).toEqual(["/"]);
+	});
+
+	it("makes a -c string's later run's directory unknown after code that may cd, and keeps it after an eval that reads as none (#6714)", () => {
+		expect(runDirs(`flock /l -c 'eval "cd /x"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs("flock /l -c 'source ./y; find . -x'")?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "echo hi"; find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c '(eval "cd /x"); find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
 	});
 
 	it("does not move a -c string's later run through a cd a write to BASH_ALIASES precedes (#6604)", () => {
@@ -6392,6 +6453,27 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		expect(
 			repoWalk(`cd ${WORKTREE}; eval 'echo hi'; git checkout x`).out,
 		).toContain(`[checkout][${WORKTREE}]`);
+	});
+
+	it("judges a git run after an eval that may cd as after a pushd, and where the cd took it after one that reads as none (#6714)", () => {
+		const judged = (command: string) => {
+			const run = walkGitWith(
+				command,
+				{ scope: "repo" },
+				{ fallbackCwd: SHARED, isDir: () => true },
+			);
+			return [run.calls.map((call) => call.tree), run.logged];
+		};
+		const asPushd = judged(`cd ${WORKTREE}; pushd /tmp; git checkout x`);
+		expect(judged(`cd ${WORKTREE}; eval cd /tmp; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval 'cd /tmp'; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval '(cd /tmp)'; git checkout x`)).toEqual(
+			judged(`cd ${WORKTREE}; git checkout x`),
+		);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
