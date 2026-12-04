@@ -19,6 +19,8 @@ CAP_S = 1800
 # guess: holds the session id and the slug's tail, #2812
 FILE_KEY_CHARS = 60
 CMD_KEY_CHARS = 60
+# guess, #2823
+SESSIONED_FROM = "2026-10-17T00:39"
 
 
 def epoch(iso):
@@ -59,6 +61,40 @@ def repo_of(proj, matcher):
 
 records_with_lines = tc.records_with_lines
 counts_line = tc.counts_line
+
+
+def rows_of(paths, tally):
+    for path in paths.split(","):
+        for _line, r in records_with_lines(path, tally):
+            yield r
+
+
+def ledger_runs(paths, tally):
+    runs = {}
+    for r in rows_of(paths, tally):
+        if r["sessionId"]:
+            runs.setdefault(r["sessionId"], []).append(
+                (epoch(r["startedAt"]), epoch(r["at"]), r["_k"], r["_v"])
+            )
+    return runs
+
+
+def queue_waits(paths, tally):
+    by_session = {}
+    for r in rows_of(paths, tally):
+        if not r.get("skipped"):
+            b = epoch(r["at"])
+            by_session.setdefault(r["session"], []).append((b - r["waitS"], b))
+    return by_session
+
+
+def overlap_s(spans, a, b):
+    return sum(max(0, min(b, y) - max(a, x)) for x, y in spans)
+
+
+def session_of(file):
+    m = re.search(r"([0-9a-f-]{36})\.jsonl$", file)
+    return m.group(1) if m else None
 
 
 def transcripts(roots, t_start, tally, *, subagents=True, repos=None):
