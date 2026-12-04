@@ -3252,20 +3252,18 @@ function walkCommands(parsed, fn, ports) {
 	);
 }
 
+/** @typedef {{ redirs: RedirectEntry[], segIdx: number }} CommandSite */
+
 /**
  * @param {Parsed} parsed
  * @param {Scope} scope
- * @param {{ redirs: RedirectEntry[], segIdx: number, inherited?: string | null }} at
+ * @param {CommandSite & { inherited?: string | null }} site
  * @param {ReadonlySet<string>} [calling]
  * @returns {string | null}
  */
-function commandStdin(
-	parsed,
-	scope,
-	{ redirs, segIdx, inherited = null },
-	calling = new Set(),
-) {
-	const own = fedText(parsed, scope, redirs, segIdx);
+function commandStdin(parsed, scope, site, calling = new Set()) {
+	const { segIdx, inherited = null } = site;
+	const own = fedText(parsed, scope, site);
 	if (own) return own.text;
 	const levels = enclosingLevels(parsed, segIdx);
 	/** @param {number} open @param {number} tail */
@@ -3277,7 +3275,10 @@ function commandStdin(
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
 		if (tail === segIdx || tail >= parsed.segments.length) continue;
-		const fed = fedText(parsed, scope, segmentWords(parsed, tail).redirs, tail);
+		const fed = fedText(parsed, scope, {
+			redirs: segmentWords(parsed, tail).redirs,
+			segIdx: tail,
+		});
 		if (fed) return fed.text;
 		if (isPiped(open, tail)) return inherited;
 	}
@@ -3289,11 +3290,10 @@ function commandStdin(
 /**
  * @param {Parsed} parsed
  * @param {Scope} scope
- * @param {RedirectEntry[]} redirs
- * @param {number} segIdx
+ * @param {CommandSite} site
  * @returns {{ text: string | null } | null}
  */
-function fedText(parsed, scope, redirs, segIdx) {
+function fedText(parsed, scope, { redirs, segIdx }) {
 	const redirects = parseRedirects(redirs, scope, () => "");
 	const fed = redirects.findLast(
 		(r) => r.fd === "0" && !passesStdin(r, parsed.spans),
