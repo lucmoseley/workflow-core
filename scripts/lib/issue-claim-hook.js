@@ -1,11 +1,10 @@
 const {
 	ISSUE_VALUE_FLAGS,
 	issueWord,
-	isGh,
 	repoOf,
 	sessionOf,
 } = require("./gh-issue-ref.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
 /**
@@ -61,17 +60,19 @@ function eachIssue(subject, ctx, { sub, wants, act }) {
 	const parsed = parseCommand(subject);
 	walkCommands(
 		parsed,
-		({ words }) => {
-			if (!isGh(words) || words[1] !== "issue" || words[2] !== sub) return;
-			const args = words.slice(3);
-			if (!wants(args, parsed.spans)) return;
-			for (const n of localIssues(
-				args,
-				parsed.spans,
-				ISSUE_VALUE_FLAGS[sub],
-				own,
-			) ?? [])
-				act(n, sessionId);
+		(cmd) => {
+			for (const { gh } of ghRuns(cmd)) {
+				if (gh.args[0] !== "issue" || gh.args[1] !== sub) continue;
+				const args = gh.args.slice(2);
+				if (gh.repo !== null || !wants(args, parsed.spans)) continue;
+				for (const n of localIssues(
+					args,
+					parsed.spans,
+					ISSUE_VALUE_FLAGS[sub],
+					own,
+				) ?? [])
+					act(n, sessionId);
+			}
 		},
 		ctx,
 	);

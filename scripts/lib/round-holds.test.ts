@@ -62,6 +62,13 @@ describe("a background job posting a round", () => {
 		expect(reason).toContain("--issue 31 --clear-issue 31");
 	});
 
+	it("reads a round where gh's own -R stands before the subcommand (#6663)", () => {
+		const reason = denyOf(
+			check(`gh -R o/r issue comment 31 --body-file ${writeBodyFile(ROUND)}`),
+		);
+		expect(reason).toContain("none open");
+	});
+
 	it("is told none is open where none is, and how to raise one", () => {
 		const reason = denyOf(check(`gh issue comment 31 --body "${ROUND}"`));
 

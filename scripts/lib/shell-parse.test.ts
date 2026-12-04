@@ -17,6 +17,7 @@ import {
 	asWritten,
 	backgroundPlaces,
 	enclosingTails,
+	ghRuns,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -3598,6 +3599,56 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 		const script = "cd /nope && echo $(cd /a && true; git x)";
 		const bare = walkMap(script, (c) => c.cwds, { cwd: "/h", isDir });
 		expect(eachRun(`flock /l -c '${script}'`)).toEqual(bare);
+	});
+});
+
+describe("ghRuns — each gh call a command runs, its echoed text and cwd (#6663)", () => {
+	const eachGh = (command: string) => {
+		const parsed = parseCommand(command);
+		const out: {
+			args: string[];
+			repo: string | null;
+			segment: string;
+			cwd: string;
+		}[] = [];
+		walkCommands(
+			parsed,
+			(cmd) => {
+				for (const { gh, segment, cwd } of ghRuns(cmd))
+					out.push({
+						args: gh.args,
+						repo: gh.repo?.text ?? null,
+						segment,
+						cwd,
+					});
+			},
+			buildPorts({ cwd: "/h", isDir: () => true }),
+		);
+		return out;
+	};
+
+	it("steps gh's own -R to the subcommand and names it as the repo", () => {
+		expect(eachGh("gh -R o/r issue close 4")).toEqual([
+			{
+				args: ["issue", "close", "4"],
+				repo: "o/r",
+				segment: "gh -R o/r issue close 4",
+				cwd: "/h",
+			},
+		]);
+	});
+
+	it("echoes a one-line script's own gh run, standing where its cd moves it", () => {
+		expect(eachGh("bash -c 'cd /a && gh issue close 4'").at(-1)).toEqual({
+			args: ["issue", "close", "4"],
+			repo: null,
+			segment: "gh issue close 4",
+			cwd: "/a",
+		});
+	});
+
+	it("yields nothing for a command that is not gh, or for gh --help", () => {
+		expect(eachGh("x issue close 4; gh --help issue close 4")).toEqual([]);
 	});
 });
 

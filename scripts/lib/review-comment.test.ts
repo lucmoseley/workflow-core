@@ -73,6 +73,13 @@ describe("a review comment ticketing a finding with no exception", () => {
 		).toContain("naming no exception");
 	});
 
+	it("is denied where gh's own -R stands before the subcommand (#6663)", () => {
+		const file = bodyFile(review("TICKETED #4491."));
+		expect(
+			denyOf(check(`gh -R o/r issue comment 2570 --body-file ${file}`)),
+		).toContain("4. **Duplicated Code, TICKETED #4491.**");
+	});
+
 	it("is denied from an inline --body", () => {
 		const body =
 			"4. **Duplicated Code, TICKETED #4491.**\n\n**Reviewed through:** 39ebdf38e279f005d505ab6780242507818865d9";

@@ -13,8 +13,8 @@ const {
 	shown,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
-const { QUOTED, ghCall, runText } = require("./shell-words.js");
+const { ghRuns, parseCommand } = require("./shell-parse.js");
+const { QUOTED } = require("./shell-words.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -110,14 +110,9 @@ const unread = (word) => word.includes(QUOTED) || word.includes("$");
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	for (const unwrapped of cmd.runs()) {
-		const gh = ghCall(unwrapped.words, run.parsed.spans);
-		if (!gh) continue;
+	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
-		const echoed = {
-			segment: runText(unwrapped, cmd.segment),
-			spans: cmd.spans,
-		};
+		const echoed = { segment, spans: cmd.spans };
 		if (sub === "issue") {
 			if (verb === "edit" && editsBody(gh.args.slice(2)))
 				refuseClobber(run, echoed);

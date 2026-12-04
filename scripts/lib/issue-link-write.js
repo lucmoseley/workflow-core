@@ -7,8 +7,8 @@ const {
 	scanGraphql,
 } = require("./gh-api-call.js");
 const { deny, walkVerdict } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
-const { ghCall, literal, runText } = require("./shell-words.js");
+const { ghRuns, parseCommand } = require("./shell-parse.js");
+const { literal } = require("./shell-words.js");
 
 /**
  * @typedef {import("./kit-context.js").KitContext} LinkContext
@@ -43,14 +43,9 @@ function decide(command, ctx) {
  * @param {Command} cmd
  */
 function judge(parsed, ctx, cmd) {
-	for (const unwrapped of cmd.runs()) {
-		const gh = ghCall(unwrapped.words, parsed.spans);
-		if (!gh) continue;
+	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
-		const echoed = {
-			segment: runText(unwrapped, cmd.segment),
-			spans: cmd.spans,
-		};
+		const echoed = { segment, spans: cmd.spans };
 		if (sub === "issue" && (verb === "edit" || verb === "create"))
 			judgeIssueFlags(ctx, echoed, gh.args.slice(2), verb);
 		if (sub === "api") judgeApi(parsed, ctx, echoed, gh.args.slice(1));

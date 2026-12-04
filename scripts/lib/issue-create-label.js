@@ -32,8 +32,8 @@ const {
 	shown,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand } = require("./shell-parse.js");
-const { ghCall, literal, runText, scanFlags } = require("./shell-words.js");
+const { ghRuns, parseCommand } = require("./shell-parse.js");
+const { literal, scanFlags } = require("./shell-words.js");
 const {
 	CLOSE_WHEN_LINE,
 	TAKES_VALUES,
@@ -162,16 +162,9 @@ const readActsLine = (ctx) =>
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	const { spans } = run.parsed;
-	for (const unwrapped of cmd.runs()) {
-		const gh = ghCall(unwrapped.words, spans);
-		if (!gh) continue;
+	for (const { gh, segment, cwd } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
-		const ghCmd = {
-			...cmd,
-			segment: runText(unwrapped, cmd.segment),
-			cwd: unwrapped.dirs()[0],
-		};
+		const ghCmd = { ...cmd, segment, cwd };
 		if (sub === "issue" && verb === "create")
 			judgeCreate(run, ghCmd, gh.args.slice(2), gh.repo);
 		else if (sub === "issue" && verb === "edit")
