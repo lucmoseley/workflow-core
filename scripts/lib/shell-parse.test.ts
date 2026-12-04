@@ -8530,35 +8530,22 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 
 describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc paren (#6649)", () => {
 	it.each([
-		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"'],
-		['echo "$(cd /tmp # `\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<\'E\'\n$(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\n$((\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\n\'$(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\nit\'s $(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\n\'(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\n"(\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\nit\'s `\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && cat <<E\nx $(echo \'a\nE\nflock "a\nb" true)"'],
-		['echo "$(cd /tmp && echo \'x\ny `\' && flock "a\nb" true)"'],
+		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
+		['echo "$(cd /tmp # `\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<\'E\'\n$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n$((\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n\'$(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nit\'s $(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n\'(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\n"(\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nit\'s `\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && cat <<E\nx $(echo \'a\nE\nflock "a\nb" true)"', []],
+		['echo "$(cd /tmp && echo \'x\ny `\' && flock "a\nb" true)"', []],
 		[
 			'echo "$(cd /tmp && case x in a) echo \'`\';; esac && flock "a\nb" true)"',
+			[],
 		],
-	])(
-		"closes every scope that text leaves open, so a cd inside it leaves the cwd after it: %j",
-		(command) => {
-			expect(
-				walkMap(
-					`${command}; git push; echo "\ngit s"`,
-					(c) => `${c.words[0]}@${c.cwd}`,
-					{ isDir: () => true },
-				).filter((run) => run.startsWith("git")),
-			).toEqual(["git@/start", "git@/start"]);
-		},
-	);
-
-	it.each([
 		['(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)', ["/x"]],
 		[
 			'echo $(cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status)',
@@ -8573,8 +8560,8 @@ describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc p
 			["/x"],
 		],
 	])(
-		"leaves open a scope the line opened before the quote: %j",
-		(command, inside) => {
+		"closes the scopes that text leaves open and no scope opened before the quote, as the plain row of #6586 does: %j",
+		(command, enclosing) => {
 			expect(
 				walkMap(
 					`${command}; git push; echo "\ngit s"`,
@@ -8582,7 +8569,7 @@ describe("a quoted $(…) whose kept text holds a quoted, commented or heredoc p
 					{ isDir: () => true },
 				).filter((run) => run.startsWith("git")),
 			).toEqual([
-				...inside.map((cwd) => `git@${cwd}`),
+				...enclosing.map((cwd) => `git@${cwd}`),
 				"git@/start",
 				"git@/start",
 			]);

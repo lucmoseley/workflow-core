@@ -1976,7 +1976,16 @@ function buildFallbackSplitter(lx, spans) {
 	/** @type {{ walk: InstanceType<typeof Lexer>, floor: number } | null} */
 	let overRead = null;
 	let continuesLine = false;
-	let sinceQuoteOpen = buildQuoteOpening("");
+	/** @type {QuoteOpening} */
+	let sinceQuoteOpen = { kept: [], scopesBefore: 0 };
+	/** #6649 @param {string} text @param {string[]} texts */
+	const restartQuoteOpening = (text, texts) => {
+		sinceQuoteOpen =
+			quotes.frames === ""
+				? { kept: [], scopesBefore: 0 }
+				: buildQuoteOpening(text);
+		sinceQuoteOpen.kept.push(...texts);
+	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
 		const { text, outer } = scriptWordValue(tracker, wordFrom);
@@ -2090,8 +2099,7 @@ function buildFallbackSplitter(lx, spans) {
 			openScopeCount([...sinceQuoteOpen.kept, ...closing]) -
 			sinceQuoteOpen.scopesBefore;
 		const after = maskLine(split.after, slots, false);
-		sinceQuoteOpen = buildQuoteOpening(split.after);
-		sinceQuoteOpen.kept.push(...after.texts);
+		restartQuoteOpening(split.after, after.texts);
 		return {
 			texts: [
 				...closing,
@@ -2104,12 +2112,12 @@ function buildFallbackSplitter(lx, spans) {
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskOne = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
-		if (atTop) sinceQuoteOpen = buildQuoteOpening(line);
 		const byLine = script !== null || message !== null || atTop;
 		const shown = byLine
 			? maskLine(line, slots, handsBack)
 			: maskInQuote(line, slots, floor, split);
-		if (byLine || split === null) sinceQuoteOpen.kept.push(...shown.texts);
+		if (atTop) restartQuoteOpening(line, shown.texts);
+		else if (byLine || split === null) sinceQuoteOpen.kept.push(...shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
@@ -2152,11 +2160,9 @@ function buildFallbackSplitter(lx, spans) {
 	};
 }
 
-/**
- * #6649
- * @param {string} line
- * @returns {{ kept: string[], scopesBefore: number }}
- */
+/** @typedef {{ kept: string[], scopesBefore: number }} QuoteOpening */
+
+/** #6649 @param {string} line @returns {QuoteOpening} */
 function buildQuoteOpening(line) {
 	const at = new Lexer([]).lexOpenAt(line, 1);
 	const head = at < 0 ? "" : maskText(new Lexer([]), line.slice(0, at));
