@@ -3144,6 +3144,7 @@ const TEXT_ONLY_PORTS = Object.freeze({
  *   coprocRedefinable: boolean, aliases: ReadonlySet<string>,
  *   vars: ScopeVars }[]} stack
  * @property {ApartSaved[]} apart
+ * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
  * @property {string} arPrev
@@ -3190,6 +3191,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	aliases: new Set(),
 	stack: [],
 	apart: [],
+	openLoops: [],
 	bodyMoves: [],
 	noRedirects: false,
 	arPrev: "",
@@ -3215,6 +3217,7 @@ function eachSegment(walk, fn) {
 		);
 		const before = call ? apartSnapshot(walk) : null;
 		doubtBodyWrites(walk, segIdx);
+		enterLoops(walk, segIdx);
 		stepSegment(walk, typed, segIdx, fn);
 		doubtSplicedCwd(walk, segIdx, typed);
 		if (call && before) {
@@ -3228,6 +3231,7 @@ function eachSegment(walk, fn) {
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		}
+		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
 	});
 }
@@ -3311,6 +3315,36 @@ const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 	gitEnv,
 	vars: copyVars(scope),
 });
+
+/**
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {[number, number][]}
+ */
+const loopsFrom = (parsed, segIdx) => [
+	...new Map(
+		spansUnderEveryReading(parsed)
+			.filter(([from, , opener]) => from === segIdx && LOOP_OPENERS.has(opener))
+			.map(([from, to]) => [
+				`${from}:${to}`,
+				/** @type {[number, number]} */ ([from, to]),
+			]),
+	).values(),
+];
+
+/** @param {Walk} walk @param {number} segIdx */
+function enterLoops(walk, segIdx) {
+	for (const [from, end] of loopsFrom(walk.parsed, segIdx))
+		walk.openLoops.push({ ...apartSnapshot(walk), ...ownSpan(from, end) });
+}
+
+/**
+ * #6815
+ * @param {Walk} walk @param {number} segIdx
+ */
+function leaveLoops(walk, segIdx) {
+	for (const loop of popEndingAt(walk.openLoops, segIdx))
+		doubtMoves(walk, { ...walkMoves(walk, loop), cwd: null });
+}
 
 /** @param {Walk} walk @param {number} segIdx */
 function leaveApart(walk, segIdx) {
@@ -3410,9 +3444,13 @@ function harvestSegment(walk, cw, segIdx) {
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 		headText(w, scope),
 	);
-	if (!cw.ran) harvest(scope, parsed, cw.words.slice(0, cw.assignEnd), segIdx);
+	const sure = isSureWrite(walk, segIdx);
+	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length)
-		harvestExport(scope, parsed, command.words.slice(command.at), segIdx);
+		harvestExport(scope, parsed, command.words.slice(command.at), {
+			segIdx,
+			sure,
+		});
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
 
@@ -3527,16 +3565,16 @@ const inheritedVars = (caller) => ({
 
 /**
  * #6828
- * @param {Walk} walk @param {string[]} leading @param {number} segIdx
+ * @param {Walk} walk @param {string[]} leading
  * @returns {ScopeVars}
  */
-function evalScopeAt(walk, leading, segIdx) {
+function evalScopeAt(walk, leading) {
 	const scope = {
 		...walk.scope,
 		...inheritedVars(walk.scope),
 		harvested: new Map(walk.scope.harvested),
 	};
-	harvest(scope, walk.parsed, leading, segIdx);
+	harvest(scope, leading, true);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
 }
@@ -3586,25 +3624,23 @@ const ASSIGNMENT = new RegExp(`^(${NAME})=(.*)$`, "s");
 
 /**
  * @param {Scope} scope
- * @param {Parsed} parsed
  * @param {string[]} words
- * @param {number} segIdx
+ * @param {boolean} sure
  */
-function harvest(scope, { conditional }, words, segIdx) {
-	const skipped = conditional >= 0 && segIdx >= conditional;
+function harvest(scope, words, sure) {
 	for (const w of words) {
 		const array = parseArrayAssignment(w, scope.spans);
 		if (array !== null) {
-			harvestArray(scope, array, skipped);
+			harvestArray(scope, array, !sure);
 			countHarvested(scope, array.name);
 			continue;
 		}
 		const m = ASSIGNMENT.exec(w);
 		if (!m) continue;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
-		const val = skipped
-			? null
-			: assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope);
+		const val = sure
+			? assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope)
+			: null;
 		recordAssignment(scope, name, val);
 		countHarvested(scope, name);
 	}
@@ -3683,9 +3719,9 @@ const countHarvested = (scope, name) =>
  * @param {Scope} scope
  * @param {Parsed} parsed
  * @param {string[]} own
- * @param {number} segIdx
+ * @param {{ segIdx: number, sure: boolean }} write
  */
-function harvestExport(scope, parsed, own, segIdx) {
+function harvestExport(scope, parsed, own, { segIdx, sure }) {
 	const { head, rest } = splitHead(own, "harvestExport");
 	const kind = exportKind(head, rest);
 	if (kind === null && !ATTRIBUTE_SETTERS.has(head)) return;
@@ -3700,7 +3736,7 @@ function harvestExport(scope, parsed, own, segIdx) {
 			requiredGroup(m, 1, ASSIGNMENT) === name &&
 			head !== "unset"
 		)
-			harvest(scope, parsed, [w], segIdx);
+			harvest(scope, [w], sure);
 		else harvestUnvalued(scope, name, unsets || text !== name);
 		if (kind === "export") scope.exported.add(name);
 		else if (kind === "drop") scope.exported.delete(name);
@@ -3716,10 +3752,9 @@ function harvestUnvalued(scope, name, loses) {
 /**
  * @param {Walk} walk
  * @param {string[]} leading
- * @param {number} segIdx
  * @returns {Map<string, Scope>}
  */
-function leadingScopes(walk, leading, segIdx) {
+function leadingScopes(walk, leading) {
 	/** @type {Map<string, Scope>} */
 	const out = new Map();
 	leading.forEach((w, i) => {
@@ -3731,7 +3766,7 @@ function leadingScopes(walk, leading, segIdx) {
 			...copyVars(walk.scope),
 			harvested: new Map(walk.scope.harvested),
 		};
-		harvest(scope, walk.parsed, leading.slice(0, i), segIdx);
+		harvest(scope, leading.slice(0, i), true);
 		out.set(name, scope);
 	});
 	return out;
@@ -3854,7 +3889,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
-				evalScope: () => evalScopeAt(walk, leading, segIdx),
+				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -4414,6 +4449,12 @@ const changedNames = (inner, outer) => [
 const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
 	isSureMove(parsed, segIdx, [], coprocRedefinable);
 
+/** @param {Walk} walk @param {number} segIdx */
+const isSureWrite = ({ parsed, coprocRedefinable }, segIdx) =>
+	isSurelyReached(parsed, segIdx, coprocRedefinable) &&
+	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
+	isEnclosedSure(parsed, segIdx, true);
+
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
 	sure
@@ -4760,7 +4801,7 @@ function parseGitSegment(
 	if (stepCwd(walk, own, segIdx, how.isDir)) return [];
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
-	const scopes = leadingScopes(walk, leading, segIdx);
+	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
 	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
 	const runs = how.unwrapped
@@ -7513,30 +7554,44 @@ function closingCompound(parsed, segIdx, extglobOn) {
 	return end;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx */
-const isEnclosedSure = (parsed, segIdx) =>
+/**
+ * #6815
+ * @param {Parsed} parsed @param {number} segIdx @param {boolean} ownRun
+ */
+const isEnclosedSure = (parsed, segIdx, ownRun) =>
 	extglobReadings(parsed).every((extglobOn) =>
-		isEnclosedSureUnder(parsed, segIdx, extglobOn),
+		isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun),
 	);
 
-/** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
-function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
-	const { joins, segments } = parsed;
+/**
+ * @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn
+ * @param {boolean} ownRun
+ */
+function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
-	return groups.every(([from, to, opener, body]) => {
-		if (segIdx < from || segIdx > to) return true;
+	const enclosing = groups.filter(
+		([from, to]) => segIdx >= from && segIdx <= to,
+	);
+	const floor = ownRun
+		? Math.max(
+				-1,
+				...enclosing
+					.filter(
+						([from, , opener, body]) =>
+							opener === "(" ||
+							LOOP_OPENERS.has(opener) ||
+							isDefinedBody(parsed, from, body),
+					)
+					.map(([from]) => from),
+			)
+		: -1;
+	return enclosing.every(([from, to, opener, body]) => {
+		if (from <= floor) return true;
 		if (opener !== "{") return false;
-		const before = joins[from];
-		let prev = prevInList(parsed, from);
-		while (prev >= 0 && segmentAt(segments, prev).trim() === "")
-			prev = prevInList(parsed, prev);
-		const defined =
-			body ||
-			((before === JOIN.NONE || before === JOIN.AFTER_CLOSE) &&
-				segments[prev] === SCOPE_CLOSE);
+		const before = parsed.joins[from];
 		return (
-			!defined &&
+			!isDefinedBody(parsed, from, body) &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
 			!isListBackgroundedUnder(parsed, to, extglobOn)
@@ -7544,11 +7599,22 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn) {
 	});
 }
 
+/** @param {Parsed} parsed @param {number} from @param {boolean} body */
+function isDefinedBody(parsed, from, body) {
+	if (body) return true;
+	const before = parsed.joins[from];
+	if (before !== JOIN.NONE && before !== JOIN.AFTER_CLOSE) return false;
+	let prev = prevInList(parsed, from);
+	while (prev >= 0 && segmentAt(parsed.segments, prev).trim() === "")
+		prev = prevInList(parsed, prev);
+	return parsed.segments[prev] === SCOPE_CLOSE;
+}
+
 /** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
 const isSureOnceReached = (parsed, segIdx, own) =>
 	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
-	isEnclosedSure(parsed, segIdx);
+	isEnclosedSure(parsed, segIdx, false);
 
 /**
  * @param {Parsed} parsed @param {number} segIdx @param {string[]} own

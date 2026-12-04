@@ -1738,6 +1738,42 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("cd '~' && gh x").at(-1)).toBe("gh=/start/~");
 	});
 
+	it.each([
+		'q && X=/c; cd "$X"; gh y',
+		'q || X=/c; cd "$X"; gh y',
+		'if [ -n "$Y" ]; then X=/c; fi; cd $X; gh y',
+		'case $Y in a) X=/c;; esac; cd "$X"; gh y',
+		'while q; do X=/c; done; cd "$X"; gh y',
+		'for i in $L; do X=/c; done; cd "$X"; gh y',
+		'X=/d; for i in $L; do X=/c; done; cd "$X"; gh y',
+	])("doubts an assignment the walk may skip: %s (#6815)", (command) => {
+		expect(cwds(command).at(-1)).toBe("gh=");
+		expect(cwds(command, "/start", { X: "/e" }).at(-1)).toBe("gh=");
+	});
+
+	it.each([
+		['X=/c; cd "$X"; gh y', "gh=/c"],
+		['X=/c && cd "$X"; gh y', "gh=/c"],
+		['{ X=/c; }; cd "$X"; gh y', "gh=/c"],
+		['(X=/c; cd "$X"; gh y)', "gh=/c"],
+		['q && (X=/c; cd "$X"; gh y)', "gh=/c"],
+		['for i in $L; do X=/c; cd "$X"; gh y; done', "gh=/c"],
+		['q || true; X=/c; cd "$X"; gh y', "gh=/c"],
+	])("keeps a sure assignment sure: %s (#6815)", (command, cwd) => {
+		expect(cwds(command).at(-1)).toBe(cwd);
+	});
+
+	it.each([
+		["c && x=gh; $x", null],
+		["if c; then x=gh; fi; $x", null],
+		["x=gh; $x", "gh"],
+	])(
+		"settles a held head only past a sure assignment: %s (#6815)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("ends a subshell's cd at its closing bracket", () => {
 		expect(cwds("(cd /a && gh x); gh y")).toEqual([
 			"cd=/start",
@@ -2206,6 +2242,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'X=/d; cd '"$X"'\ngh y'`, { X: "/e" }],
 	])(
 		"loses the cwd at a splice a split shell script cannot read, %s (#6697)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		[`q && X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}],
+		[
+			`if c; then X='a; cd /c'; fi; bash -c 'cd /b; echo '"$X"'\ngh y'`,
+			{ X: "a; cd /e" },
+		],
+	])(
+		"loses the cwd at a splice of a value the walk may skip, %s (#6815)",
 		(command, vars) => {
 			expect(lastGh(command, vars)).toBe("gh=");
 		},
