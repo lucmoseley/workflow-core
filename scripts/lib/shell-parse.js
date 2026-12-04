@@ -4452,7 +4452,6 @@ function stepScript(state, cw, where) {
 		aliases: state.aliases,
 		coprocRedefinable: state.coprocRedefinable,
 		bodyMovesCwd: true,
-		isDir: () => false,
 	})
 		? cdInScript(state, own, where, true)
 		: state;
@@ -7760,7 +7759,6 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 			aliases: walk.aliases,
 			coprocRedefinable: walk.coprocRedefinable,
 			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
-			isDir,
 		}) ||
 		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
 	)
@@ -7785,7 +7783,6 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
  * @property {ReadonlySet<string>} aliases
  * @property {boolean} coprocRedefinable
  * @property {boolean} bodyMovesCwd
- * @property {(path: string) => boolean} isDir
  */
 
 /** @param {string[]} own @param {CodeReading} reading */
@@ -7793,8 +7790,7 @@ function isMaybeCd(own, reading) {
 	const texts = own.map(reading.text);
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	if (head === null || head === "alias" || !runsUnshownCode(texts, at))
-		return false;
+	if (head === null || !runsUnshownCode(texts, at)) return false;
 	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
 }
 
@@ -7823,12 +7819,13 @@ function isCwdKeepingEval(args, reading) {
 			typeof head === "string" &&
 			((reading.bodyMovesCwd && reading.functions.has(head)) ||
 				reading.aliases.has(head));
-		stepRunCwd(inner, own, segIdx, reading.isDir);
+		stepRunCwd(inner, own, segIdx, () => false);
 	});
 	return (
 		!callsOuter &&
 		segmentDefinitions(parsed).every((defs) => defs.length === 0) &&
-		inner.dirs.dirs.join("\0") === EVAL_START
+		inner.dirs.dirs.length === 1 &&
+		cwdOf(inner) === EVAL_START
 	);
 }
 

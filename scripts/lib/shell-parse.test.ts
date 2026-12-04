@@ -2496,6 +2496,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { :; }; eval 'f() { cd /c; }'; f",
 		"eval cd /",
 		"eval 'cd /'",
+		"shopt -s expand_aliases; alias x='cd /c'\nx",
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
 	])(
@@ -2512,8 +2513,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"(eval cd /c)",
 		"trap 'cd /c' EXIT",
 		"f() { :; }; eval f",
-		"alias a=echo",
-		"alias a=x; eval 'echo hi'",
 	])(
 		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
 		(lead) => {
@@ -2527,6 +2526,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			"gh=",
 		]);
 		expect(cwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+	});
+
+	it("judges an eval's relative cd without asking the directory check about a path outside the tree (#6714)", () => {
+		const isDir = (path: string) => {
+			if (path.includes("\0")) throw new Error(`bad path ${path}`);
+			return true;
+		};
+		expect(walkMap("eval 'cd sub'; gh z", (c) => c.cwd, { isDir }).at(-1)).toBe(
+			"",
+		);
 	});
 
 	it.each([
