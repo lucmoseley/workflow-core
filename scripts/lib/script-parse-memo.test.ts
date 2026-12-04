@@ -22,9 +22,15 @@ function counted() {
 	return { compute, calls: () => calls };
 }
 
-function walkRuns(command: string) {
+interface Run {
+	words: string[];
+	dirs: unknown;
+	chdirs: unknown;
+}
+
+function walkRuns(command: string): Run[] {
 	const parsed = parseCommand(command);
-	const runs: { words: string[]; dirs: unknown; chdirs: unknown }[] = [];
+	const runs: Run[] = [];
 	walkCommands(
 		parsed,
 		(cmd) => {
