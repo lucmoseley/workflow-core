@@ -98,6 +98,22 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		`x="gh pr create --fill"; eval '$x'`,
+		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
+		`x="gh pr create --fill"; eval 'eval "$x"'`,
+		`x="gh pr create --fill" eval '$x'`,
+		`x="gh pr view 1"; x=gh y=$x eval '$y pr create --fill'`,
+		`x="gh pr view 1"; eval 'x="gh pr create --fill"; $x'`,
+		`x=1; eval 'x="gh pr create --fill"; $x'`,
+		`a=(1); eval 'a=(gh pr); "\${a[@]}" create --fill'`,
+		`x=$(date); eval 'x="gh pr create --fill"; $x'`,
+		`x="gh pr view 1"; eval "x=\\"gh pr create --fill\\"; \\$x"`,
+		`x="gh pr view 1"; eval 'eval "x=\\"gh pr create --fill\\"; \\$x"'`,
+	])("%s, eval text reading the outer shell's variables (#6828)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
@@ -212,6 +228,10 @@ describe("what it leaves alone on gh", () => {
 		"gh pr list --state all",
 		`a=(gh pr); "\${a[@]}" list`,
 		'eval "gh pr view 12"',
+		`x="gh pr view 12"; eval '$x'`,
+		`x="gh pr create --fill"; eval "echo \\$x"`,
+		`x="gh pr create --fill"; bash -c '$x'`,
+		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
 		"gh pr view 12",
 		"gh pr create --help",
 		"gh api repos/o/r/pulls",

@@ -2594,6 +2594,7 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
+ * @property {Set<string>} [inherited]
  */
 
 /**
@@ -2814,9 +2815,35 @@ function expandSpan(recorded, scope, mode = "strict") {
 	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
-		return expandVars(span, scope, mode === "strict" ? "strict" : "quoted");
+		return expandDoubleQuoted(
+			span,
+			scope,
+			mode === "strict" ? "strict" : "quoted",
+		);
 	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
 	return span;
+}
+
+const BACKSLASH_PAIR = /\\([\s\S])/g;
+
+/**
+ * #6828
+ * @param {string} span @param {Scope} scope @param {ExpandMode} mode
+ * @returns {string | null}
+ */
+function expandDoubleQuoted(span, scope, mode) {
+	let out = "";
+	let from = 0;
+	for (const m of span.matchAll(BACKSLASH_PAIR)) {
+		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
+		if (!DOUBLE_ESCAPES.includes(c)) continue;
+		const part = expandVars(span.slice(from, m.index), scope, mode);
+		if (part === null) return null;
+		out += part + (c === "\n" ? "" : c);
+		from = m.index + m[0].length;
+	}
+	const tail = expandVars(span.slice(from), scope, mode);
+	return tail === null ? null : out + tail;
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -2868,6 +2895,7 @@ function settleWord(word, scope) {
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
+ * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
  */
 
@@ -2885,6 +2913,7 @@ function settleWord(word, scope) {
  * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {ScopeVars} [callerScope]
  */
 
 /** @type {WalkPorts} */
@@ -3276,14 +3305,40 @@ function arithScope(walk, segment) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "inherited">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
 	locals: new Map(scope.locals),
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
+	inherited: new Set(scope.inherited),
 });
+
+/**
+ * #6828
+ * @param {ScopeVars} caller @returns {ScopeVars}
+ */
+const inheritedVars = (caller) => ({
+	...copyVars(caller),
+	inherited: new Set([...caller.locals.keys(), ...caller.dead]),
+});
+
+/**
+ * #6828
+ * @param {Walk} walk @param {string[]} leading @param {number} segIdx
+ * @returns {ScopeVars}
+ */
+function evalScopeAt(walk, leading, segIdx) {
+	const scope = {
+		...walk.scope,
+		...inheritedVars(walk.scope),
+		harvested: new Map(walk.scope.harvested),
+	};
+	harvest(scope, walk.parsed, leading, segIdx);
+	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
+	return copyVars(scope);
+}
 
 /** @param {Walk} walk */
 function openScope(walk) {
@@ -3559,6 +3614,7 @@ function walkCommands(parsed, fn, ports) {
 			: ports.fallbackCwd;
 	const walk = buildWalk(parsed, ports.vars, seed, false);
 	const { scope } = walk;
+	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
 	/** @param {string} word */
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
@@ -3597,6 +3653,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
+				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -6347,20 +6404,29 @@ function mapfileName(args) {
 function writtenNames(cw, command) {
 	if (cw.ran) return commandWrites(command);
 	const { words, assignStart, assignEnd } = cw;
-	/** @type {WrittenNames} */
-	const out = { harvested: [], unmodelled: [] };
-	for (const w of words.slice(assignStart, assignEnd)) {
-		const at = parseAssignment(w);
-		if (at === null) continue;
-		const name = w.slice(0, at.nameEnd);
-		if (ASSIGNMENT.test(w) || parseArrayAssignment(w, command.spans))
-			out.harvested.push(name);
-		else out.unmodelled.push(name);
-	}
+	const out = assignmentWrites(
+		words.slice(assignStart, assignEnd),
+		command.spans,
+	);
 	const opener = words[assignStart];
 	const head = opener === undefined ? null : knownText(opener, command.spans);
 	if (head !== null && LOOP_NAMERS.has(head))
 		out.unmodelled.push(loopName(words[assignStart + 1], command.spans));
+	return out;
+}
+
+/** @param {string[]} words @param {string[]} spans @returns {WrittenNames} */
+function assignmentWrites(words, spans) {
+	/** @type {WrittenNames} */
+	const out = { harvested: [], unmodelled: [] };
+	for (const w of words) {
+		const at = parseAssignment(w);
+		if (at === null) continue;
+		const name = w.slice(0, at.nameEnd);
+		if (ASSIGNMENT.test(w) || parseArrayAssignment(w, spans))
+			out.harvested.push(name);
+		else out.unmodelled.push(name);
+	}
 	return out;
 }
 
@@ -7745,6 +7811,10 @@ function wholeArrayRef(raw, spans) {
 
 /** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */
 function recordAssignment(scope, name, val) {
+	if (scope.inherited?.delete(name)) {
+		scope.locals.delete(name);
+		scope.dead.delete(name);
+	}
 	const prior = scope.locals.get(name);
 	if (val === null || (prior !== undefined && !isSameValue(prior, val))) {
 		scope.locals.delete(name);
@@ -8631,6 +8701,27 @@ function scriptInVariable(run, cmd, spans) {
 	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
 }
 
+/** @typedef {{ text: string | null, callerScope: ScopeVars | undefined }} RunScript */
+
+/**
+ * #6828
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function runScripts(run, cmd) {
+	const evaled = evalText(run.words, cmd, cmd.spans);
+	const script = scriptInVariable(run, cmd, cmd.spans);
+	return [
+		...(evaled === NOT_EVAL
+			? []
+			: [{ text: evaled, callerScope: cmd.evalScope() }]),
+		...(script === NOT_IN_VARIABLE
+			? []
+			: [{ text: script, callerScope: undefined }]),
+	];
+}
+
 /**
  * @typedef {object} GhRun
  * @property {import("./shell-words.js").GhCall} gh
@@ -8664,9 +8755,8 @@ module.exports = {
 	unwrapArgv,
 	wrapperScript,
 	gitWords,
-	evalText,
 	ghWords,
-	scriptInVariable,
+	runScripts,
 	settledWordText,
 	ghRuns,
 	commitPathsArgs,

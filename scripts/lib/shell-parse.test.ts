@@ -17,7 +17,6 @@ import {
 	asWritten,
 	backgroundPlaces,
 	enclosingTails,
-	evalText,
 	ghRuns,
 	joinPlaces,
 	normAbs,
@@ -25,6 +24,7 @@ import {
 	parseCommand,
 	placeSegments,
 	reemit,
+	runScripts,
 	settledWordText,
 	TEXT_ONLY_PORTS,
 	typedPlaces,
@@ -9486,15 +9486,20 @@ describe("the walk reads a command held in an array or a variable as the words b
 	it("reads the eval text of a run, null where a word cannot be read", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
-				evalText(c.words, c, c.spans),
+				c
+					.runs()
+					.flatMap((run) => runScripts(run, c))
+					.map((script) => script.text),
 			).slice(-3),
-		).toEqual(["gh pr create", null, expect.any(Symbol)]);
+		).toEqual([["gh pr create"], [null], []]);
 	});
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
 	const lastEval = (command: string) =>
-		walkMap(command, (c) => evalText(c.words, c, c.spans)).at(-1);
+		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c))).at(
+			-1,
+		)?.[0]?.text;
 
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
