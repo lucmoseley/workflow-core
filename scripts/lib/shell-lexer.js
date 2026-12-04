@@ -24,18 +24,6 @@ const COPROC_NAME_END = new RegExp(
 const COMMAND_STOP = ";&|(\n";
 
 /** @param {string} lexed */
-function isExpansionClose(lexed) {
-	let depth = 0;
-	for (let i = lexed.length - 1; i > 0; i--) {
-		const c = lexed.charAt(i);
-		if (c === ")") depth++;
-		else if (c === "(" && --depth === 0)
-			return SUBST_SIGILS.includes(lexed.charAt(i - 1));
-	}
-	return false;
-}
-
-/** @param {string} lexed */
 function isBacktickOpen(lexed) {
 	let ticks = 0;
 	for (let i = 0; i < lexed.length; i++) {
@@ -237,6 +225,8 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {boolean[]} expands
  * @property {(LexState | undefined)[]} backtickCommands
  * @property {InstanceType<typeof TopScopes>} scopes
+ * @property {LexState[]} substitutions
+ * @property {string[]} substitutionCloses
  */
 
 const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
@@ -312,6 +302,10 @@ class Lexer {
 	scopes = new TopScopes();
 	/** #6623 */
 	carriedScopes = new TopScopes();
+	/** #6738 @type {Lexer[]} */
+	substitutions = [];
+	/** #6738 @type {string[]} */
+	substitutionCloses = [];
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -398,6 +392,8 @@ class Lexer {
 			expands: [...this.expands],
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
+			substitutions: this.substitutions.map((body) => body.save()),
+			substitutionCloses: [...this.substitutionCloses],
 		};
 	}
 
@@ -420,6 +416,8 @@ class Lexer {
 				(command) => command && Lexer.buildLoaded(command),
 			),
 			scopes: saved.scopes.clone(),
+			substitutions: saved.substitutions.map((body) => Lexer.buildLoaded(body)),
+			substitutionCloses: [...saved.substitutionCloses],
 		});
 	}
 
@@ -483,12 +481,36 @@ class Lexer {
 		this.span = "";
 	}
 
-	/** @param {string} text */
-	lex(text) {
+	/** @param {string} text @param {number} [read] */
+	lex(text, read = 0) {
 		if (this.arith)
 			this.arith = { ...this.arith, text: this.arith.text + text };
 		let i = 0;
-		while (i >= 0 && i < text.length) i = this.lexStep(text, i);
+		while (i >= 0 && i < text.length) i = this.lexStepRead(text, i, read);
+	}
+
+	/** #6738 @param {string} text @param {number} i @param {number} [read] */
+	lexStepRead(text, i, read = 0) {
+		const open = this.substitutions;
+		const reading = open.length;
+		const next = this.lexStep(text, i);
+		const step = text.slice(i, next < 0 ? undefined : next);
+		if (this.substitutions === open)
+			this.readSubstitutions(step, read, reading);
+		return next;
+	}
+
+	/** #6738 @param {string} step @param {number} from @param {number} to */
+	readSubstitutions(step, from, to) {
+		for (let n = to - 1; n >= from; n--) {
+			const body = this.substitutions[n];
+			if (!body) throw new Error("a substitution index with no body lexer");
+			const end = body.lexFrameEnd(step, 0);
+			if (end < 0) continue;
+			this.substitutions.splice(n, 1);
+			if (n === to - 1 && end === step.length && this.out.endsWith(")"))
+				this.substitutionCloses.push(this.out);
+		}
 	}
 
 	/** @param {string} text @param {number} i */
@@ -763,7 +785,7 @@ class Lexer {
 		const before = lexed.slice(0, end);
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
-		if (last === ")") return !isExpansionClose(before);
+		if (last === ")") return !this.substitutionCloses.includes(before);
 		if (last === "`")
 			return isBacktickOpen(before) || this.isAtWordStart(before);
 		const opener = COMMAND_OPENER_END.exec(before);
@@ -790,6 +812,10 @@ class Lexer {
 	}
 
 	openLiteralParen() {
+		const sigil = this.out.slice(-1);
+		const opens =
+			sigil === "$" ? this.isDollarOpen() : SUBST_SIGILS.includes(sigil);
+		if (sigil && opens) this.substitutions.push(Lexer.buildSubst(false));
 		this.scopes.openParen(this.out.length, this.out);
 		this.out += "(";
 	}
@@ -986,7 +1012,7 @@ class Lexer {
 			return i + endInPiece;
 		}
 		this.span = this.span.slice(0, endInPiece);
-		this.lex(carried.slice(end));
+		this.lex(carried.slice(end), this.substitutions.length);
 		return i;
 	}
 
@@ -1027,7 +1053,7 @@ class Lexer {
 		let i = 0;
 		while (i >= 0 && i < text.length) {
 			const before = this.frames.length;
-			const next = this.lexStep(text, i);
+			const next = this.lexStepRead(text, i);
 			if (before < depth && this.frames.length >= depth) opened = next - 1;
 			i = next;
 		}
