@@ -19,12 +19,9 @@ const SWEEP_WORKFLOWS = [
 // `gh workflow run` flags that take a value: https://cli.github.com/manual/gh_workflow_run
 const GH_VALUE_FLAGS = "--ref -r --field -F --raw-field -f --input --repo -R";
 
-/**
- * @param {string[]} words
- * @param {string[]} spans
- */
-const sweepFires = (words, spans) =>
-	ghWords(words, spans).filter((gh) => isSweepRun(gh.args, spans)).length;
+/** @param {import("./shell-parse.js").Command} cmd */
+const sweepFires = (cmd) =>
+	ghWords(cmd).filter((gh) => isSweepRun(gh.args, cmd.spans)).length;
 
 /**
  * @param {string[]} args
@@ -76,11 +73,7 @@ function decide(command, ctx) {
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (
-				let n = sweepFires(cmd.words, parsed.spans);
-				n > 0 && !verdict;
-				n--
-			) {
+			for (let n = sweepFires(cmd); n > 0 && !verdict; n--) {
 				const spend = ctx.spendSweep(ctx.env);
 				if ("fault" in spend) {
 					// lucmoseley/mantahostels#103

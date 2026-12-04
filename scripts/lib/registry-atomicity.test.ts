@@ -1238,6 +1238,15 @@ describe("a commit-paths.js commit (#1727)", () => {
 		);
 	});
 
+	it("reads a call a heredoc-fed shell runs (#6689)", () => {
+		add("scripts/check-new.js", "// new\n");
+		refusesCheckNew(
+			run(
+				"bash <<OUT\nnode scripts/commit-paths.js -m x -- scripts/check-new.js\nOUT",
+			),
+		);
+	});
+
 	it("judges paths from the directory the call runs in", () => {
 		add("scripts/check-new.js", "// new\n");
 		refusesCheckNew(

@@ -26,10 +26,9 @@ function commitCalls(command) {
 	const out = [];
 	walkCommands(
 		parsed,
-		({ segment, words }) => {
-			const call = asWritten(segment, spans).trim();
-			for (const msg of commitMessages(words, spans))
-				out.push(callOf(call, msg, spans));
+		(cmd) => {
+			const call = asWritten(cmd.segment, spans).trim();
+			for (const msg of commitMessages(cmd)) out.push(callOf(call, msg, spans));
 		},
 		TEXT_ONLY_PORTS,
 	);
@@ -37,19 +36,18 @@ function commitCalls(command) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
+ * @param {import("./shell-parse.js").Command} cmd
  * @returns {({ flag: string, word: string } | null)[]}
  */
-function commitMessages(words, spans) {
+function commitMessages(cmd) {
 	/** @type {({ flag: string, word: string } | null)[]} */
 	const msgs = [];
-	for (const cpArgs of commitPathsArgs(words, spans)) {
-		const call = commitPathsParse(cpArgs, spans);
+	for (const cpArgs of commitPathsArgs(cmd)) {
+		const call = commitPathsParse(cpArgs, cmd.spans);
 		if (call === null || call.tree || !call.messageFlag) continue;
 		msgs.push({ flag: call.messageFlag.slice(1), word: call.message });
 	}
-	for (const git of gitWords(words, spans)) {
+	for (const git of gitWords(cmd)) {
 		if (git.sub !== "commit") continue;
 		/** @type {{ flag: string, word: string } | null} */
 		let msg = null;
