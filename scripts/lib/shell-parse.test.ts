@@ -7981,6 +7981,58 @@ describe("a quoted backtick substitution (#6521)", () => {
 	});
 });
 
+describe("a multi-line quoted backtick span read as bash reads it (#6590)", () => {
+	it.each([
+		['x="$(echo `git a\ngit b`)"; git s', 'x="$(echo $(git a\ngit b))"; git s'],
+		[
+			'git commit -m "`echo\nfoo`; git push"',
+			'git commit -m "$(echo\nfoo); git push"',
+		],
+		[
+			'git commit -m "`echo a\\\\\ngit push`"',
+			'git commit -m "$(echo a\\\ngit push)"',
+		],
+		[
+			'git commit -m "`echo \\`echo a\\\\\\\\\ngit push\\``"',
+			'git commit -m "$(echo $(echo a\\\ngit push))"',
+		],
+	])("reads %j as its $(…) twin (#6590)", (backticks, dollar) => {
+		expect(parseCommand(backticks).segments).toEqual(
+			parseCommand(dollar).segments,
+		);
+	});
+
+	it("joins a backslash pair before a newline in backticks as bash's one-level pass leaves it (#6590)", () => {
+		const { segments } = parseCommand('git commit -m "`echo a\\\\\ngit push`"');
+		expect(segments).toContain("echo agit push");
+		expect(segments).not.toContain("git push");
+	});
+
+	it("reads a backtick inside a quoted $(…) body as hiding its parenthesis (#6590)", () => {
+		const { segments } = parseCommand('x="$(echo `echo ) ; git push`)"; git s');
+		expect(segments).toContain(`x=${QUOTED}0\x01`);
+		expect(segments).toContain(" git push");
+		expect(segments).toContain(" git s");
+	});
+
+	it("reads the text after a closing backtick inside its outer double quote (#6590)", () => {
+		const { segments } = parseCommand('git commit -m "`echo\nfoo`; git push"');
+		expect(segments).toContain(`git commit -m ${QUOTED}0\x01`);
+		expect(segments).not.toContain(' git push"');
+		expect(segments).not.toContain(" git push");
+	});
+
+	it("places a quoted backtick span joined at a backslash pair (#6590)", () => {
+		const command = 'git commit -m "`echo a\\\\\ngit push`"; git s';
+		const placed = placeSegments(parseCommand(command)).map(
+			(p) => p && command.slice(p.from, p.to),
+		);
+		expect(placed).toContain('git commit -m "`echo a\\\\\ngit push`"');
+		expect(placed).toContain("echo a\\\\\ngit push");
+		expect(placed).toContain(" git s");
+	});
+});
+
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
 	const words = (command: string) =>
 		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
