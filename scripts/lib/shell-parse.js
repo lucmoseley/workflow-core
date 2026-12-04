@@ -8663,6 +8663,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
+ * @typedef {import("./shell-words.js").EnvClear} EnvClear
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
@@ -8731,6 +8732,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		envClears: st.envClears,
 	};
 }
 
@@ -8799,6 +8801,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
+	envClears: [],
 });
 
 /**
@@ -8827,6 +8830,8 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
+	envClears: [...run.envClears],
+	keepsEnv: false,
 	stdin,
 	pending,
 });
@@ -8856,14 +8861,6 @@ function replaceWithScript(st, words) {
 /** @param {(number | null)[]} wordAt @returns {number[]} */
 const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
 
-/** @param {string} w @param {string[]} flags */
-const resetsEnv = (w, flags) =>
-	w === "sudo" ||
-	(w === "env" &&
-		flags.some(
-			(f) => f === "-" || /^-[^-]*[iu]|^--(?:ignore-env|unset)/.test(f),
-		));
-
 /**
  * @typedef {object} Strip
  * @property {string[]} ws
@@ -8874,6 +8871,8 @@ const resetsEnv = (w, flags) =>
  * @property {boolean} inEnv
  * @property {boolean} envReset
  * @property {boolean} lastpipeEnv
+ * @property {EnvClear[]} envClears
+ * @property {boolean} keepsEnv
  * @property {string[]} wrapperWords
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
@@ -8915,13 +8914,7 @@ function stripOne(st, first, spans) {
 	if (!wrapper) return "done";
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
-	const flagged = st.ws;
-	if (!sweepFlags(st, wrapper, spans)) return "cut";
-	const flags = flagged.slice(0, flagged.length - st.ws.length);
-	st.envReset ||= resetsEnv(
-		w,
-		flags.map((f) => literal(f, spans).text),
-	);
+	if (!sweepWrapperFlags(st, w, wrapper, spans)) return "cut";
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
@@ -9090,6 +9083,55 @@ function stepAfterFlags(st, wrapper, spans) {
 }
 
 /**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @returns {(string | null)[]}
+ */
+function unexportedNames(words, spans) {
+	const typed = words.map((w) => literal(w, spans));
+	const at = typed.findIndex((t) => !["command", "builtin"].includes(t.text));
+	const [head, ...args] = at < 0 ? [] : typed.slice(at);
+	const flags = args.map((a) => a.text).filter((a) => /^[-+]/.test(a));
+	if (head === undefined || !unexports(head.text, flags)) return [];
+	return args
+		.filter((a) => !/^[-+]/.test(a.text))
+		.map((a) => (a.known ? beforeFirst(a.text, "=") : null));
+}
+
+/** @param {string} head @param {string[]} flags */
+const unexports = (head, flags) =>
+	(head === "unset" && !flags.some((f) => /^-\w*f/.test(f))) ||
+	(head === "export" && flags.some((f) => /^-\w*n/.test(f))) ||
+	(["declare", "typeset", "local"].includes(head) &&
+		flags.some((f) => /^\+\w*x/.test(f)));
+
+/**
+ * @param {Strip} st
+ * @param {ReturnType<typeof parseScript>["commands"][number]} cmd
+ * @param {EnvClear[]} envClears
+ * @param {boolean} lastpipeEnv
+ * @returns {PendingRun}
+ */
+const scriptRun = (st, cmd, envClears, lastpipeEnv) => ({
+	envClears,
+	words: cmd.words,
+	wrapperWords: [...st.wrapperWords, ...cmd.leading],
+	typedWrappers: st.typedWrappers,
+	chdirs: [
+		...st.chdirs,
+		...cmd.chdirs.map((cd) => (st.envReset ? { ...cd, envReset: true } : cd)),
+	],
+	unread: [...st.unread, ...cmd.unread],
+	watched: st.watched,
+	scriptWords: st.scriptWords,
+	scriptText: st.scriptText,
+	scriptEntry: st.scriptEntry,
+	stdin: cmd.stdin,
+	...(st.envReset && { envReset: /** @type {const} */ (true) }),
+	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+});
+
+/**
  * @param {Strip} st
  * @param {{ script: string, from: number[], lastpipe: boolean }} source
  * @param {string[]} spans
@@ -9107,24 +9149,14 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
+	const clears = [...st.envClears];
 	/** @type {PendingRun[]} */
-	const runs = parsedScript.commands.map((cmd) => ({
-		words: cmd.words,
-		wrapperWords: [...st.wrapperWords, ...cmd.leading],
-		typedWrappers: st.typedWrappers,
-		chdirs: [
-			...st.chdirs,
-			...cmd.chdirs.map((cd) => (st.envReset ? { ...cd, envReset: true } : cd)),
-		],
-		unread: [...st.unread, ...cmd.unread],
-		watched: st.watched,
-		scriptWords: st.scriptWords,
-		scriptText: st.scriptText,
-		scriptEntry: st.scriptEntry,
-		stdin: cmd.stdin,
-		...(st.envReset && { envReset: /** @type {const} */ (true) }),
-		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
-	}));
+	const runs = [];
+	for (const cmd of parsedScript.commands) {
+		runs.push(scriptRun(st, cmd, [...clears], lastpipeEnv));
+		for (const only of unexportedNames(cmd.words, spans))
+			clears.push({ at: st.wrapperWords.length, only });
+	}
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
@@ -9166,12 +9198,45 @@ function sweepFlags(st, wrapper, spans) {
 
 /**
  * @param {Strip} st
+ * @param {string} w
+ * @param {WrapperGrammar} wrapper
+ * @param {string[]} spans
+ */
+function sweepWrapperFlags(st, w, wrapper, spans) {
+	st.keepsEnv = false;
+	if (!sweepFlags(st, wrapper, spans)) return false;
+	if (w === "sudo" && !st.keepsEnv) clearEnv(st, null);
+	return true;
+}
+
+/** @param {Strip} st @param {string | null} only */
+function clearEnv(st, only) {
+	st.envClears.push({ at: st.wrapperWords.length, only });
+	st.envReset = true;
+}
+
+/** @param {Strip} st @param {WrapperGrammar} wrapper @param {string} name @param {string} value */
+function noteEnvOption(st, wrapper, name, value) {
+	if (wrapper === WRAPPERS.get("env")) {
+		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
+		if (name === "-u" || name === "--unset") clearEnv(st, value);
+	}
+	if (
+		wrapper === WRAPPERS.get("sudo") &&
+		["-E", "--preserve-env"].includes(name)
+	)
+		st.keepsEnv = true;
+}
+
+/**
+ * @param {Strip} st
  * @param {WrapperGrammar} wrapper
  * @param {WrapperOption} option
  * @param {{ read: boolean, valueAt: number | null | undefined }} from
  */
 function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
 	if (kind === "dangling") return false;
+	noteEnvOption(st, wrapper, name, value);
 	if (wrapper.command === "sh-string" && (name === "-x" || name === "--exec"))
 		st.execs = true;
 	if (kind !== "opt") return true;
@@ -9195,14 +9260,26 @@ const gitWords = (cmd) =>
 	});
 
 /**
+ * @typedef {import("./shell-words.js").GhCall
+ *   & Pick<Unwrapped, "wrapperWords" | "envClears"> & { cwd: string }} GhWords
+ */
+
+/**
  * @param {Command} cmd
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
+ * @returns {GhWords[]}
  */
 const ghWords = (cmd) =>
 	cmd.runs().flatMap((run) => {
 		const gh = dispatchingGhCall(run.words, cmd.spans);
 		return gh
-			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			? [
+					{
+						...gh,
+						wrapperWords: run.wrapperWords,
+						envClears: run.envClears,
+						cwd: run.dirs()[0],
+					},
+				]
 			: [];
 	});
 

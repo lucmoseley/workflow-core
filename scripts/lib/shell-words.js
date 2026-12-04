@@ -843,6 +843,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
  */
@@ -859,6 +860,8 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
  */
+
+/** @typedef {{ at: number, only: string | null }} EnvClear */
 
 /**
  * @typedef {ChdirWord & Pick<import("./shell-dirs.js").Move,
@@ -1004,11 +1007,18 @@ function stepEnvEscape(split, next) {
 /**
  * @param {string} name
  * @param {string[]} leading
- * @param {string[]} wrapperWords
+ * @param {Pick<Unwrapped, "wrapperWords" | "envClears">} run
  */
-function carriesVar(name, leading, wrapperWords) {
+function carriesVar(name, leading, { wrapperWords, envClears }) {
+	const from = Math.max(
+		0,
+		...envClears
+			.filter((c) => c.only === null || c.only === name)
+			.map((c) => leading.length + c.at),
+	);
 	return [...leading, ...wrapperWords].some(
-		(w) => w.startsWith(`${name}=`) && w.length > name.length + 1,
+		(w, i) =>
+			i >= from && w.startsWith(`${name}=`) && w.length > name.length + 1,
 	);
 }
 
