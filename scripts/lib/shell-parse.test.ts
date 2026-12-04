@@ -1742,6 +1742,39 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[`bash -c 'cd /b; '"true\ngh y"`, "gh=/b"],
+		[`bash -c 'cd /b; '"true\ngh y"; gh x`, "gh=/start"],
+		[`bash -c cd' /b; '"true\ngh y"`, "gh=/b"],
+		[`bash -c \\c\\d' /b; '"true\ngh y"`, "gh=/b"],
+		[`bash -c "cd /b; "'true\ngh y'`, "gh=/b"],
+		[`bash -c $'cd /b\\x3b '"true\ngh y"`, "gh=/b"],
+		[`bash -c 'cd /b; '"cd c; true\ngh y"`, "gh=/b/c"],
+		[`X=/c; bash -c "cd $X"'d; true\ngh y'`, "gh=/cd"],
+		[`env "$W" bash -c 'cd /c; '"true\ngh y"`, "gh=/c"],
+		[`env "$W" bash -c 'cd c; '"true\ngh y"`, "gh="],
+		[`bash -c 'cd /b; '$(pwd)"true\ngh y"`, "gh=/b"],
+		[`bash -c 'cd /b; '\`pwd\`"true\ngh y"`, "gh=/b"],
+	])(
+		"walks a split shell script from the closed pieces before its opening quote, %s (#6550)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b; '<(gh x)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '>(gh x)"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '$(gh x ')')"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`, ["gh=/start", "gh=/b"]],
+		[`bash -c 'cd /b; '"<(gh x)\ngh y"`, ["gh=/b", "gh=/b"]],
+	])(
+		"walks a closed piece's substitution in the outer shell, quotes inside it included, and the open quote's in the script, %s (#6550)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
 		["bash -c $'true\ncd /b\ntrue'; gh x", "gh=/start"],
 		["bash -c $'cd /b\ngh y'", "gh=/b"],
 		["bash -c $'cd /b\ncd \\'/c\\'\ngh y'", "gh=/c"],
@@ -4696,13 +4729,17 @@ describe("logical lines (mantahostels#182)", () => {
 		expect(
 			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'").segments,
 		).toEqual([
-			"bash -c x$",
+			"bash -c $",
 			"\x02(",
 			"pwd",
 			"\x02)",
 			"",
 			"",
 			"\x02(",
+			"x$",
+			"\x02(",
+			"",
+			"\x02)",
 			"",
 			"git checkout -b evil",
 			"",
