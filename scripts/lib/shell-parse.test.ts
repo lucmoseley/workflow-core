@@ -6034,6 +6034,12 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	});
 });
 
+const expectWalkPastClose = (open: string, closed: string) => {
+	const last = (command: string) => walkWritten(command).at(-1);
+	expect(last(open)).toMatch(/^push/);
+	expect(last(open)).toBe(last(closed));
+};
+
 describe("a held substitution inside backticks (#6507)", () => {
 	it("ends at the backticks' close", () => {
 		expect(walkWritten("x=`echo $(echo `; echo ok")).toEqual([
@@ -6082,11 +6088,23 @@ describe("a held substitution inside backticks (#6507)", () => {
 		],
 	])(
 		"walks the command after their close past %s they hold, as it does after a closed one (#6546)",
-		(_l, open, closed) => {
-			const last = (command: string) => walkWritten(command).at(-1);
-			expect(last(open)).toMatch(/^push/);
-			expect(last(open)).toBe(last(closed));
-		},
+		(_l, open, closed) => expectWalkPastClose(open, closed),
+	);
+
+	it.each([
+		[
+			"a case pattern inside the substitution",
+			"x=`echo $(case a in a) echo `git push`)`",
+			"x=`echo $(case a in a) echo $(a))`git push`)`",
+		],
+		[
+			"a case pattern in a group",
+			"x=`(case a in a) echo $(echo `git push`)`",
+			"x=`(case a in a) echo $(a))`git push`)`",
+		],
+	])(
+		"walks the command after their close past %s, as it does after a closed one (#6681)",
+		(_l, open, closed) => expectWalkPastClose(open, closed),
 	);
 
 	it("keeps a [[ … ]]'s || held past their close, as it does past a closed one (#6546)", () => {
@@ -6094,6 +6112,12 @@ describe("a held substitution inside backticks (#6507)", () => {
 		expect(tail("[[ `echo $(echo ` == x || y ]] && git push")).toEqual(
 			tail("[[ `echo $(a)` == x || y ]] && git push"),
 		);
+	});
+
+	it("keeps the command they head past a case pattern in a group (#6681)", () => {
+		expect(
+			walkWritten("echo `(case a in a) echo $(echo ` ; git push").slice(-2),
+		).toEqual(["echo `(case a in a) echo $(echo `", "git push"]);
 	});
 
 	it("holds an unclosed substitution up to their close", () => {
