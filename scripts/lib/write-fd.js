@@ -34,6 +34,7 @@ function pauseOrThrow(stall, fault) {
 /**
  * Write all of `text` to `fd` before returning, waiting out EAGAIN — and a
  * write that takes no bytes — until the process has stalled for the ceiling.
+ * A reader that has gone (EPIPE) gets none of the rest, and nothing is thrown.
  * @param {number} fd
  * @param {string} text
  */
@@ -45,7 +46,9 @@ function writeFd(fd, text) {
 		try {
 			wrote = fs.writeSync(fd, bytes, done);
 		} catch (e) {
-			if (caught(e).code !== "EAGAIN") throw e;
+			const { code } = caught(e);
+			if (code === "EPIPE") return;
+			if (code !== "EAGAIN") throw e;
 			pauseOrThrow(writeStall, e);
 			continue;
 		}

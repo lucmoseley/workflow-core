@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { readFdAll } = require("./lib/read-fd.js");
+const { writeFd } = require("./lib/write-fd.js");
 const { isZeroSha, parsePushes } = require("./lib/push-refs.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { caught, orFallback } = require("./lib/caught.js");
@@ -151,16 +152,18 @@ function judge(sha, mod) {
 	const at = sha.slice(0, 7);
 	const r = runModTests(sha, mod);
 	if (r.verdict === "pass") {
-		process.stderr.write(`pre-push: ${name}'s plugin tests pass at ${at}.\n`);
+		writeFd(2, `pre-push: ${name}'s plugin tests pass at ${at}.\n`);
 		return false;
 	}
 	if (r.verdict === "unrun") {
-		process.stderr.write(
+		writeFd(
+			2,
 			`WARN: pre-push: ${name}'s plugin tests were not run at ${at}: ${r.why}. The push proceeds untested (#857).\n`,
 		);
 		return false;
 	}
-	process.stderr.write(
+	writeFd(
+		2,
 		`${r.output}\n\npre-push: ${name}'s plugin tests fail at ${at} on \`claude\` ${readClaudeVersionOnce() ?? "of unread version"}, so the push is refused (#857).\n` +
 			`  Fix the mod, commit, and push again; \`claude plugin test ${mod}\` reruns them on the working tree.\n`,
 	);
@@ -173,7 +176,8 @@ function sweep() {
 	for (const mod of MODS) {
 		const name = path.basename(mod);
 		if (!holdsMod(sha, mod)) {
-			process.stderr.write(
+			writeFd(
+				2,
 				`mod tests: ${mod} is not in the tree at ${sha.slice(0, 7)}; update MODS in scripts/run-mod-tests.js.\n`,
 			);
 			red = true;
@@ -181,9 +185,10 @@ function sweep() {
 		}
 		const r = runModTests(sha, mod);
 		if (r.verdict === "pass")
-			process.stderr.write(`mod tests: ${name}'s plugin tests pass.\n`);
+			writeFd(2, `mod tests: ${name}'s plugin tests pass.\n`);
 		else {
-			process.stderr.write(
+			writeFd(
+				2,
 				r.verdict === "fail"
 					? `${r.output}\n\nmod tests: ${name}'s plugin tests fail on \`claude\` ${readClaudeVersionOnce() ?? "of unread version"}; \`claude plugin test ${mod}\` reruns them.\n`
 					: `mod tests: ${name}'s plugin tests were not run on \`claude\` ${readClaudeVersionOnce() ?? "of unread version"}: ${r.why}.\n`,
@@ -206,7 +211,8 @@ function main() {
 	try {
 		stdin = readFdAll(0).toString("utf8");
 	} catch (e) {
-		process.stderr.write(
+		writeFd(
+			2,
 			`WARN: pre-push: could not read git's ref list (${caught(e).message}); the mod's tests were not run (#857).\n`,
 		);
 		return 0;
@@ -217,7 +223,8 @@ function main() {
 			for (const mod of touchedMods(sha, readBaseOf(sha, remoteSha)))
 				refuse = judge(sha, mod) || refuse;
 		} catch (e) {
-			process.stderr.write(
+			writeFd(
+				2,
 				`WARN: pre-push: the mod-test gate could not judge ${sha.slice(0, 7)} (${caught(e).message}); it proceeds untested (#857).\n`,
 			);
 		}
