@@ -84,12 +84,7 @@ const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
-/** @type {ReadonlySet<string>} */
-const DERIVED_FILES = new Set([
-	...REGENERATED_FILES.keys(),
-	ANCHORS,
-	"scripts/instruction-surface-anchors.json",
-]);
+const ANCHOR_FILES = [ANCHORS, "scripts/instruction-surface-anchors.json"];
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 
@@ -195,6 +190,7 @@ function queueGit(
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
+	const derived = new Set([...regenerated.keys(), ...ANCHOR_FILES]);
 	/**
 	 * @param {string} dir
 	 * @returns {(rel: string) => string}
@@ -375,7 +371,7 @@ function queueGit(
 		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		isLandedOn: (sha, of) =>
-			isTwinnedOn(root, sha, of) || isAbsorbedOn(root, sha, of, DERIVED_FILES),
+			isTwinnedOn(root, sha, of) || isAbsorbedOn(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
 			const gone = deleteRemoteRef(root, branch, sha, remote);
 			if (gone && trackerDropped !== null)
