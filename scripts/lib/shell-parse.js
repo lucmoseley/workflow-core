@@ -2026,8 +2026,9 @@ function isMessageOpen(lx) {
 	);
 }
 
+const PLAIN_SCRIPT = /^[\w/.,:=+@%^ \t\n;&|-]*$/;
 const ARGUMENT_READER =
-	/\$|(?:^|[\s;&|(){}])(?:\.|source|for|select|getopts)(?=[\s;&|()]|$)/;
+	/(?:^|[\s;&|])(?:\.|source|for|select|getopts)(?=[\s;&|]|$)/;
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
@@ -2036,6 +2037,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 		isShellScriptNext(run.slice(0, i), spans),
 	);
 	if (run === null || awaited === undefined || awaited < 0) return false;
+	if ((prefix ?? lx.masked()).includes("BASH_ENV")) return false;
 	const texts = run.map((w) => literal(w, spans).text);
 	const head = texts
 		.slice(0, awaited)
@@ -2047,7 +2049,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 	const script = at === null ? undefined : run[head + 1 + at];
 	if (script === undefined) return false;
 	const { text, known } = literal(script, spans);
-	return known && !ARGUMENT_READER.test(text);
+	return known && PLAIN_SCRIPT.test(text) && !ARGUMENT_READER.test(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */

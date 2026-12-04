@@ -2099,6 +2099,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -co errexit "a\ngh y"`, ["gh=/start"]],
 		[`bash -c -ox errexit "a\ngh y"`, ["gh=/start"]],
 		[`bash -co errexit 'cd /b' "a\ngh y"`, []],
+		[`bash -c '\\source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '"source" s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '\`. ./s.sh\`' x "a\ngh y"`, ["gh=/start"]],
+		[`BASH_ENV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export BASH_ENV=./s.sh; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -oc pipefail 'cd /b' x "a\ngh y"`, []],
 		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c -x 'cd /b' "a\ngh y"`, []],
 	])(
