@@ -60,6 +60,14 @@ describe("a raw blocker link write is refused, naming the blocker link command",
 			"cd /x && gh api --method=post repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99",
 			"o/r#12",
 		],
+		[
+			"bash -c 'gh api -X POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99'",
+			"o/r#12",
+		],
+		[
+			"gh -R o/r api -X POST repos/o/r/issues/12/dependencies/blocked_by -F issue_id=99",
+			"o/r#12",
+		],
 	])("%s", (command, blocked) => {
 		const text = said(command);
 		expect(text).toBe(
@@ -135,11 +143,26 @@ describe("gh's own issue link flags are refused", () => {
 			"gh issue create --blocked-by",
 			"node scripts/file-issue.js …, then node scripts/link-blocker.js <new> <blocker>",
 		],
+		[
+			"env gh issue edit 63 --parent 40",
+			"gh issue edit --parent",
+			"scripts/link-sub-issue.sh <parent> 63 --replace-parent",
+		],
 	])("%s", (command, lead, form) => {
 		const text = said(command);
 		expect(text).toContain(`This makes a link through ${lead}: ${command}`);
 		expect(text).toContain(WHY);
 		expect(text).toContain(`Make it with ${form}`);
+	});
+
+	it("echoes the gh call a one-line bash -c script runs, pairing the plain --add-blocked-by row (#6637)", () => {
+		const text = said('bash -c "gh issue edit 12 --add-blocked-by 99"');
+		expect(text).toContain(
+			"This makes a link through gh issue edit --add-blocked-by: gh issue edit 12 --add-blocked-by 99\n",
+		);
+		expect(text).toContain(
+			"Make it with node scripts/link-blocker.js 12 <blocker>",
+		);
 	});
 });
 

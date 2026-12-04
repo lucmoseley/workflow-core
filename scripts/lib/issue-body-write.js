@@ -14,7 +14,7 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand } = require("./shell-parse.js");
-const { QUOTED, isGhCommand } = require("./shell-words.js");
+const { QUOTED, ghCall, runText } = require("./shell-words.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -110,12 +110,19 @@ const unread = (word) => word.includes(QUOTED) || word.includes("$");
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	const [head = "", sub, verb] = cmd.words;
-	if (!isGhCommand(head)) return;
-	if (sub === "issue") {
-		if (verb === "edit" && editsBody(cmd.words.slice(3)))
-			refuseClobber(run, cmd);
-	} else if (sub === "api") judgeApi(run, cmd, cmd.words.slice(2));
+	for (const unwrapped of cmd.runs()) {
+		const gh = ghCall(unwrapped.words, run.parsed.spans);
+		if (!gh) continue;
+		const [sub, verb] = gh.args;
+		const echoed = {
+			segment: runText(unwrapped, cmd.segment),
+			spans: cmd.spans,
+		};
+		if (sub === "issue") {
+			if (verb === "edit" && editsBody(gh.args.slice(2)))
+				refuseClobber(run, echoed);
+		} else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
+	}
 }
 
 /**
