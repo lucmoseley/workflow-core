@@ -806,6 +806,8 @@ describe("basisFaults — a date gate that lapses before its own moment (#6365)"
 		faultsAdded(wordedBasisFaults(text), { body: text, before }).filter(
 			(f: { kind: string }) => f.kind === "early-lapse",
 		);
+	const gate = (until: string, words: string) =>
+		lapses(`**Gated until:** ${until} — x\n**Gate basis:** ${words} (#6222)`);
 
 	it("refuses a date whose WITA start falls before the UTC moment its reason names, naming the date that holds", () => {
 		const body = `**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n${basis}`;
@@ -888,6 +890,80 @@ describe("basisFaults — a date gate that lapses before its own moment (#6365)"
 		expect(lapses(MEASURED["4530-gated"].body)[0]).toMatchObject({
 			lapse: { moment: "2026-11-13T02:38Z", holds: "2026-11-14" },
 		});
+	});
+
+	it("adds a window to the moment it opens from, and names the date past its end (#6446)", () => {
+		const body =
+			"**Gated until:** 2026-12-04 — x\n**Gate basis:** 24h from the record at 2026-12-03T17:00Z (#6222)";
+		const [f] = lapses(body);
+		expect(f).toMatchObject({
+			lapse: {
+				moment: "24h from the record at 2026-12-03T17:00Z",
+				ends: "2026-12-04T17:00Z",
+				holds: "2026-12-06",
+			},
+		});
+		expect(basisRefusal([f])).toContain(
+			"which ends 2026-12-04T17:00Z; the date that holds is no earlier than 2026-12-06",
+		);
+		expect(lapses(body.replace("2026-12-04 — x", "2026-12-06 — x"))).toEqual(
+			[],
+		);
+	});
+
+	it("catches a window opened before the date's WITA start that runs past it (#6446)", () => {
+		expect(
+			gate("2026-12-03", "a 48-hour soak starting 2026-12-02T10:00Z")[0],
+		).toMatchObject({
+			lapse: { ends: "2026-12-04T10:00Z", holds: "2026-12-05" },
+		});
+		expect(
+			gate("2026-12-03", "from 2026-12-02T10:00Z for 2 days")[0],
+		).toMatchObject({
+			lapse: { moment: "2026-12-02T10:00Z for 2 days", holds: "2026-12-05" },
+		});
+		expect(
+			gate("2026-12-03", "the week after 2026-12-01T00:00Z")[0],
+		).toMatchObject({
+			lapse: { ends: "2026-12-08T00:00Z", holds: "2026-12-09" },
+		});
+		expect(
+			gate("2026-12-03", "the 2 months since 2026-10-15T00:00Z")[0],
+		).toMatchObject({
+			lapse: { ends: "2026-12-15T00:00Z", holds: "2026-12-16" },
+		});
+		expect(gate("2026-12-03", "24h from 2026-12-01T10:00Z")).toEqual([]);
+	});
+
+	it("clamps a month window to the last day of the month it ends in (#6446)", () => {
+		expect(
+			gate("2027-02-28", "a month from 2027-01-31T10:00Z")[0],
+		).toMatchObject({
+			lapse: { ends: "2027-02-28T10:00Z", holds: "2027-03-01" },
+		});
+		expect(gate("2027-03-01", "a month from 2027-01-31T10:00Z")).toEqual([]);
+	});
+
+	it("keeps the window when a closing word sits mid-phrase, not just before the moment (#6446)", () => {
+		expect(
+			gate(
+				"2026-12-04",
+				"24h from the record posted by the bot at 2026-12-03T17:00Z",
+			)[0],
+		).toMatchObject({
+			lapse: { ends: "2026-12-04T17:00Z", holds: "2026-12-06" },
+		});
+	});
+
+	it("reads no window into a moment that ends it or sits in another clause (#6446)", () => {
+		const ends = (words: string) => gate("2026-12-03", words);
+		expect(ends("24h after the record, ending 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h after the record ends by 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h after the deploy, until 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h after the record ends at 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h after the record; seen 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h before 2026-12-02T10:00Z")).toEqual([]);
+		expect(ends("24h from `2026-12-02T10:00Z`")).toEqual([]);
 	});
 
 	it("holds one an edit leaves untouched", () => {
