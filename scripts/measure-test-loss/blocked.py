@@ -21,14 +21,14 @@ TYPECHECK = re.compile(
     rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js\s.*--tsc{END_WORD}"
 )
 COMMIT = re.compile(
-    rf"^(?:git\s+(?:-\S+\s+)*commit{END_WORD}|(?:node\s+)?\S*commit-paths\.js{END_WORD})"
+    rf"^(?:git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit{END_WORD}|(?:node\s+)?\S*commit-paths\.js{END_WORD})"
 )
 WAIT = re.compile(
     rf"^(?:(?:node\s+)?\S*in-flight-runs\.js|(?:bash\s+)?\S*bg-run\.sh)\s+wait{END_WORD}"
 )
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
-NOT_SESSION_TEST = {"commit"}
+COMMIT_CLASS = "commit"
 
 
 def past_heredocs(cmd, i, words):
@@ -46,7 +46,15 @@ def segments(cmd):
     out, cur, quote, words, i = [], [], None, [], 0
     while i < len(cmd):
         ch = cmd[i]
-        if quote:
+        if quote == '"' and ch == "<" and (m := HEREDOC.match(cmd, i)):
+            words.append(m.group(2))
+            cur.append(m.group(0))
+            i = m.end() - 1
+        elif quote == '"' and ch == "\n" and words:
+            cur.append(ch)
+            i = past_heredocs(cmd, i, words)
+            words = []
+        elif quote:
             cur.append(ch)
             if ch == "\\" and quote == '"':
                 cur.append(cmd[i + 1 : i + 2])
@@ -115,7 +123,7 @@ def test_kind(cmd):
         return None
     segs = segments(cmd)
     if any(COMMIT.match(seg) for seg in segs):
-        return "commit"
+        return COMMIT_CLASS
     if any(TYPECHECK.match(seg) for seg in segs):
         return "tsc"
     return kind_of(s)
@@ -221,9 +229,7 @@ def foreground(rows):
         if r["cls"] == "fg":
             seen[(r["file"], r["at"], r["cls"], r["cmd"][: corpus.CMD_KEY_CHARS])] = r
     return [
-        r
-        for r in seen.values()
-        if r["s"] <= corpus.CAP_S and r["kind"] not in NOT_SESSION_TEST
+        r for r in seen.values() if r["s"] <= corpus.CAP_S and r["kind"] != COMMIT_CLASS
     ]
 
 

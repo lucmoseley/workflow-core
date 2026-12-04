@@ -2,15 +2,10 @@ import json
 import os
 import subprocess
 import sys
-from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SID = "0123abcd-0000-4000-8000-00000000000a"
 TORN = '{"at": "2026-11-30T'
-sys.path.insert(0, HERE)
-
-import corpus  # noqa: E402 - imported after the sys.path.insert above (#1272)
-import fg_split  # noqa: E402
 
 
 def write(path, rows, torn=False):
@@ -29,67 +24,76 @@ def run(script, *args):
     )
 
 
-def ledger(tmp_path):
-    return write(
+def inputs(tmp_path, *, torn=False):
+    runs = write(
         tmp_path / "runs.jsonl",
         [
             {
-                "startedAt": "2026-11-30T10:00:05Z",
-                "at": "2026-11-30T10:05:00Z",
-                "durationMs": 295000,
+                "startedAt": "2026-11-30T10:06:00Z",
+                "at": "2026-11-30T12:00:00Z",
                 "_k": "named",
                 "_v": "green",
                 "sessionId": SID,
             }
         ],
     )
+    exit_ = {"at": "2026-11-30T10:06:00Z", "waitS": 360, "session": SID}
+    return runs, write(tmp_path / "ql.jsonl", [exit_], torn=torn)
 
 
-def queue_log(tmp_path):
-    exit_ = {"at": "2026-11-30T10:00:05Z", "waitS": 5, "session": SID, "kind": "named"}
-    return write(tmp_path / "ql.jsonl", [exit_], torn=True)
-
-
-def test_a_moved_call_holds_only_the_run_inside_it_and_a_torn_queue_line_is_skipped(
-    tmp_path,
-):
+def fg_sums(tmp_path, *, torn=False):
     call = {
         "repo": "workflow-core",
         "sub": False,
         "at": "2026-11-30T10:00:00Z",
         "cls": "fg",
         "kind": "named",
-        "autobg": True,
-        "s": 30.0,
+        "s": 1800.0,
         "file": f"x/{SID}.jsonl",
         "cmd": "npm run test -- a.test.ts",
     }
-    rows = write(tmp_path / "blocked.jsonl", [call])
-    out = run("fg_split.py", rows, ledger(tmp_path), queue_log(tmp_path))
-    assert "unparsed lines: 1" in out.stderr
-    tally = Counter()
-    split = fg_split.split(
-        [call],
-        fg_split.ledger_runs(str(ledger(tmp_path)), tally),
-        corpus.queue_waits(str(queue_log(tmp_path)), tally),
-    )["workflow-core"]
-    assert (split.queue_wait, split.vitest, split.rest) == ([5.0], [25.0], [0.0])
+    out = run(
+        "fg_split.py",
+        write(tmp_path / "blocked.jsonl", [call]),
+        *inputs(tmp_path, torn=torn),
+    )
+    sums = {
+        line.split(" n ")[0].strip(): line.split(" sum ")[1].split()[0]
+        for line in out.stdout.splitlines()
+        if " sum " in line
+    }
+    return sums, out.stderr
 
 
+# #6447
+def test_a_call_holds_only_the_part_of_its_run_inside_it(tmp_path):
+    sums, _ = fg_sums(tmp_path)
+    assert (sums["queue wait"], sums["vitest"], sums["rest"]) == (
+        "0.10",
+        "0.40",
+        "0.00",
+    )
+
+
+# #6447
+def test_fg_split_skips_a_torn_queue_line(tmp_path):
+    sums, err = fg_sums(tmp_path, torn=True)
+    assert sums["queue wait"] == "0.10"
+    assert "unparsed lines: 1" in err
+
+
+# #6447
 def test_bg_split_skips_a_torn_queue_line(tmp_path):
     idle = {
         "repo": "workflow-core",
         "sub": False,
         "at": "2026-11-30T10:00:00Z",
         "file": f"x/{SID}.jsonl",
-        "kind": "named",
         "how": "bg",
-        "run_s": 300.0,
-        "idle_s": 300.0,
+        "run_s": 7200.0,
+        "idle_s": 7200.0,
     }
     rows = write(tmp_path / "bg_idle.jsonl", [idle])
-    out = run("bg_split.py", rows, ledger(tmp_path), queue_log(tmp_path))
-    assert (
-        "rows 1: idle 0.08 h = queue 0.00 h + vitest 0.08 h + rest 0.00 h" in out.stdout
-    )
+    out = run("bg_split.py", rows, *inputs(tmp_path, torn=True))
+    assert "idle 2.00 h = queue 0.10 h + vitest 1.90 h + rest 0.00 h" in out.stdout
     assert "unparsed lines: 1" in out.stderr

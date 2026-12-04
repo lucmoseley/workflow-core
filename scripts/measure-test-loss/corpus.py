@@ -19,6 +19,8 @@ CAP_S = 1800
 # guess: holds the session id and the slug's tail, #2812
 FILE_KEY_CHARS = 60
 CMD_KEY_CHARS = 60
+# guess, #2823
+SESSIONED_FROM = "2026-10-17T00:39"
 
 
 def epoch(iso):
@@ -65,6 +67,16 @@ def rows_of(paths, tally):
     for path in paths.split(","):
         for _line, r in records_with_lines(path, tally):
             yield r
+
+
+def ledger_runs(paths, tally):
+    runs = {}
+    for r in rows_of(paths, tally):
+        if r["sessionId"]:
+            runs.setdefault(r["sessionId"], []).append(
+                (epoch(r["startedAt"]), epoch(r["at"]), r["_k"], r["_v"])
+            )
+    return runs
 
 
 def queue_waits(paths, tally):

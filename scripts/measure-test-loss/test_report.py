@@ -300,7 +300,8 @@ def refusal(t, tid):
     return r
 
 
-def test_a_call_a_hook_refused_is_not_a_test_wait(tmp_path):
+# #6447
+def test_a_call_a_hook_refused_is_not_a_test_wait_unlike_one_that_ran(tmp_path):
     roots = tree(
         tmp_path,
         [
@@ -312,7 +313,8 @@ def test_a_call_a_hook_refused_is_not_a_test_wait(tmp_path):
     assert blocked == {}
 
 
-def test_a_commit_gate_wait_is_not_a_test_wait(tmp_path):
+# #6447
+def test_a_commit_gate_wait_is_not_a_test_wait_unlike_a_plain_test_call(tmp_path):
     roots = tree(
         tmp_path,
         [
@@ -328,6 +330,7 @@ def test_a_commit_gate_wait_is_not_a_test_wait(tmp_path):
     assert blocked == {}
 
 
+# #6447
 def test_every_wait_inside_a_background_run_is_idle(tmp_path):
     roots = tree(
         tmp_path,
@@ -342,3 +345,21 @@ def test_every_wait_inside_a_background_run_is_idle(tmp_path):
     )
     blocked, _ = daily(roots)
     assert blocked == {"2026-10-10": 540.0 + 180.0}
+
+
+# #6447
+def test_a_wait_one_run_already_counted_is_not_counted_again_for_the_next(tmp_path):
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:00:00Z", "t1", "npm run test", background=True),
+            bash("2026-10-10T10:00:01Z", "t2", "npm run test", background=True),
+            bash("2026-10-10T10:00:10Z", "w1", "node scripts/in-flight-runs.js wait"),
+            notice("2026-10-10T10:05:10Z", "t1"),
+            result("2026-10-10T10:05:11Z", "w1"),
+            assistant("2026-10-10T10:05:20Z"),
+            notice("2026-10-10T10:06:00Z", "t2"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {"2026-10-10": 300.0 + 1.0 + 40.0}

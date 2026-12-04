@@ -161,6 +161,7 @@ def test_a_torn_ledger_line_is_reported(tmp_path):
     assert f"fail-open: torn line in {ledger} skipped: JSONDecodeError" in err
 
 
+# #6447
 def test_the_commit_gate_canary_run_is_left_out(tmp_path):
     claude = tmp_path / ".claude"
     markers = claude / "tmp" / "markers"
@@ -184,6 +185,7 @@ def test_the_commit_gate_canary_run_is_left_out(tmp_path):
     assert out.startswith("runs 1 ")
 
 
+# #6447
 def test_an_unreadable_settings_file_keeps_the_canary_runs_and_says_so(tmp_path):
     claude = tmp_path / ".claude"
     markers = claude / "tmp" / "markers"

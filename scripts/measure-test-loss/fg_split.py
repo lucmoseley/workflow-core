@@ -7,10 +7,7 @@ from dataclasses import dataclass, field
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blocked
 import corpus
-from corpus import epoch, overlap_s
-
-# guess, #2823
-SESSIONED_FROM = "2026-10-17T00:39"
+from corpus import SESSIONED_FROM, epoch, overlap_s
 
 
 def q(x, p):
@@ -34,16 +31,6 @@ class ForegroundSplit:
         default_factory=lambda: collections.defaultdict(float)
     )
     vitest_by_kind: dict = field(default_factory=lambda: collections.defaultdict(float))
-
-
-def ledger_runs(paths, tally):
-    runs = {}
-    for r in corpus.rows_of(paths, tally):
-        if r["sessionId"]:
-            runs.setdefault(r["sessionId"], []).append(
-                (epoch(r["startedAt"]), epoch(r["at"]), r["_k"], r["_v"])
-            )
-    return runs
 
 
 def split(rows, runs, qs):
@@ -75,7 +62,7 @@ def main():
     bl, rf, qf = sys.argv[1:4]
     tally = Counter()
     rows = list(corpus.rows_of(bl, tally))
-    by_repo = split(rows, ledger_runs(rf, tally), corpus.queue_waits(qf, tally))
+    by_repo = split(rows, corpus.ledger_runs(rf, tally), corpus.queue_waits(qf, tally))
     for repo, s in sorted(by_repo.items()):
         print(f"===== {repo}")
         n = len(s.rest)

@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
-from blocked import NOT_SESSION_TEST, is_wait, test_kind
+from blocked import COMMIT_CLASS, is_wait, test_kind
 from corpus import epoch
 
 ASSISTANT = '"role":"assistant"'
@@ -31,6 +31,7 @@ def scan_file(path, repo, start, end, *, tally):
     fgtests = {}
     open_waits = {}
     waits = []
+    covered_to = ""
     last_asst = None
     rows = []
     for line, r in corpus.records_with_lines(path, tally, (ASSISTANT, RESULT, NOTICE)):
@@ -50,7 +51,7 @@ def scan_file(path, repo, start, end, *, tally):
                     inp = c.get("input") or {}
                     cmd = str(inp.get("command", ""))
                     k = test_kind(cmd)
-                    if k in NOT_SESSION_TEST:
+                    if k == COMMIT_CLASS:
                         continue
                     if k and inp.get("run_in_background"):
                         launches[c["id"]] = (r["timestamp"], k, "bg")
@@ -68,7 +69,9 @@ def scan_file(path, repo, start, end, *, tally):
                     continue
                 i = c.get("tool_use_id")
                 if i in open_waits:
-                    waits.append((open_waits.pop(i), r["timestamp"]))
+                    a = max(open_waits.pop(i), covered_to)
+                    if a < r["timestamp"]:
+                        waits.append((a, r["timestamp"]))
                 elif i in fgtests:
                     k = fgtests.pop(i)
                     if moved:
@@ -81,10 +84,13 @@ def scan_file(path, repo, start, end, *, tally):
                     tn = mt.group(1)
                     inside = [w for w in waits if w[0] >= t0 and w[1] <= tn]
                     waits = [w for w in waits if w not in inside]
+                    tail = last_asst and last_asst >= t0
+                    if tail:
+                        covered_to = max(covered_to, tn)
                     if not (start <= t0 <= end):
                         continue
                     spans = [(epoch(a), epoch(b)) for a, b in inside]
-                    if last_asst and last_asst >= t0:
+                    if tail:
                         spans.append((epoch(last_asst), epoch(tn)))
                     rows.append(
                         {

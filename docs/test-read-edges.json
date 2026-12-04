@@ -83417,6 +83417,11 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/measure-test-loss/test_blocked.py": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/measure-test-loss/test_corpus.py": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -83428,6 +83433,11 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/measure-test-loss/test_runs.py": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/measure-test-loss/test_split.py": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"

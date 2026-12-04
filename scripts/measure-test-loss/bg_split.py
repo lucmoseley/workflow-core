@@ -5,8 +5,7 @@ from dataclasses import dataclass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
-from corpus import epoch, overlap_s
-from fg_split import SESSIONED_FROM
+from corpus import SESSIONED_FROM, epoch, overlap_s
 
 
 @dataclass
@@ -16,16 +15,6 @@ class IdleSplit:
     queue: float = 0.0
     vitest: float = 0.0
     rest: float = 0.0
-
-
-def run_spans(paths, tally):
-    runs = {}
-    for r in corpus.rows_of(paths, tally):
-        if r["sessionId"]:
-            runs.setdefault(r["sessionId"], []).append(
-                (epoch(r["startedAt"]), epoch(r["at"]))
-            )
-    return runs
 
 
 def split(rows, runs, qs, start):
@@ -58,7 +47,7 @@ def main():
     tally = Counter()
     by_repo = split(
         corpus.rows_of(bi, tally),
-        run_spans(rf, tally),
+        {s: [x[:2] for x in xs] for s, xs in corpus.ledger_runs(rf, tally).items()},
         corpus.queue_waits(qf, tally),
         start,
     )
