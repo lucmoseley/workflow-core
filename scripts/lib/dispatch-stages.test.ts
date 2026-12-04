@@ -29,15 +29,16 @@ describe("measureStages", () => {
 });
 
 describe("measureCores", () => {
-	it("times each admitted core's decide on a bash -c command", () => {
+	it("times each admitted core's decide on a bash -c command, whose gh issue edit --body it still denies", () => {
 		const command = buildScriptsCommand(SMALL_COMMAND_BYTES);
 		expect(command.length).toBeLessThanOrEqual(SMALL_COMMAND_BYTES);
 		const paddingUnit = "x -c y ";
 		expect(SMALL_COMMAND_BYTES - command.length).toBeLessThan(
 			paddingUnit.length,
 		);
-		const { cores } = measureCores(command, "guard-issue-body");
+		const { cores, verdict } = measureCores(command, "guard-issue-body");
 		expect(cores.map((c) => c.name)).toEqual(["guard-issue-body"]);
+		expect(verdict).toBe("deny");
 		expect(cores[0].decideMs).toBeGreaterThan(0);
 	});
 });

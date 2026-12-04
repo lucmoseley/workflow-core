@@ -55,10 +55,10 @@ function reportCores(bytesFlag: string | undefined) {
 		process.exitCode = 2;
 		return;
 	}
-	const { admitMs, cores } = measureCores(buildScriptsCommand(bytes));
+	const { admitMs, cores, verdict } = measureCores(buildScriptsCommand(bytes));
 	const total = cores.reduce((sum, c) => sum + c.decideMs, 0);
 	const lines = [
-		`${bytes} B bash -c payload: admission ${admitMs.toFixed(0)} ms, ${cores.length} cores' decide ${total.toFixed(0)} ms`,
+		`${bytes} B bash -c payload: admission ${admitMs.toFixed(0)} ms, ${cores.length} cores' decide ${total.toFixed(0)} ms, verdict ${verdict ?? "none"}`,
 		...cores.map((c) => `${c.decideMs.toFixed(0).padStart(7)} ms  ${c.name}`),
 	];
 	writeFd(1, `${lines.join("\n")}\n`);
