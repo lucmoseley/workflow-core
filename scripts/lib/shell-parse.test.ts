@@ -2800,6 +2800,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		).toEqual(["/start"]);
 	});
 
+	it.each([
+		[
+			"shopt -s lastpipe\necho | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["", "/start"],
+		],
+		["shopt -s lastpipe\necho | alias cd=false\ncd /usr; gh x", ["", "/start"]],
+		[
+			"shopt -s last''pipe\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		[
+			"builtin shopt -s $o\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		["shopt -s last*\necho | alias cd=false\ncd /usr; gh x", ["", "/start"]],
+		[
+			"s=shopt; $s -s lastpipe\necho | alias cd=false\ncd /usr; gh x",
+			["", "/start"],
+		],
+		["echo | alias cd=false\ncd /usr; gh x", ["/usr"]],
+		[
+			"echo | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x",
+			["/start"],
+		],
+		["shopt -s lastpipe\necho | alias cd=false | cat\ncd /usr; gh x", ["/usr"]],
+	])(
+		"reads a pipeline's last member as this shell's only where lastpipe may be on, %s (#6614)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
 	it("runs a cd after || only where the cd before it failed (#5010)", () => {
 		expect(last("cd /missing || cd /usr; gh x")).toEqual(["/usr", "/missing"]);
 		expect(last("cd /a || cd /missing; gh x")).toEqual(["/missing", "/a"]);
@@ -3637,6 +3669,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs("flock /l -c 'coproc cd /a || cd /b; gh x'")?.at(-1),
 		).toEqual(["/start"]);
+	});
+
+	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
+		const script = (lead: string) =>
+			`flock /l -c '${lead}echo | alias cd=false\ncd /usr; gh x'`;
+		expect(runDirs(script("shopt -s lastpipe\n"))?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(script(""))?.at(-1)).toEqual(["/usr"]);
 	});
 
 	it.each([
@@ -4766,6 +4808,41 @@ describe("logical lines (mantahostels#182)", () => {
 			`gh codespace ssh ${quotedWord(2)} -t x${quotedWord(3)} -- f`,
 		]);
 	});
+
+	it.each([
+		"gh codespace ssh $d -t x'",
+		'gh codespace ssh "$d" -t x\'',
+		`gh codespace ssh \${d:---} -t x'`,
+		"gh $sub -t x'",
+		"gh codespace ssh -c $cs -d $d -t x'",
+	])(
+		"splits an open quote after a word that may expand to --, where gh can hand words on: %s (#6613)",
+		(opener) => {
+			expect(
+				runsOf(`d=--; ${opener}\ngit checkout -b evil' -- f`),
+			).toContainEqual(expect.arrayContaining(["checkout", "-b", "evil"]));
+		},
+	);
+
+	it("splits the ticket's own line, where $d expands to -- (#6613)", () => {
+		expect(
+			runsOf("d=--; gh codespace ssh $d -t x'\ngit checkout -b evil'"),
+		).toContainEqual(expect.arrayContaining(["checkout", "-b", "evil"]));
+	});
+
+	it.each([
+		'gh pr create --title "$T" -bx\'',
+		'gh issue comment "$n" -b\'',
+		"gh release create $tag -t'",
+		"gh project item-create $p --title x --body '",
+		'gh secret set "$N" -b x\'',
+		"gh variable set $N --body x'",
+	])(
+		"holds a message past an expansion under a gh command that hands no word on: %s (#6613)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+		},
+	);
 
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
