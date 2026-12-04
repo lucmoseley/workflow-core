@@ -556,11 +556,7 @@ function seenOn(stamp, day) {
 		const parsed = asObject(JSON.parse(stamp ?? "null"));
 		const at = parsed?.day;
 		const seen = parsed?.seen;
-		return new Set(
-			at === day && Array.isArray(seen)
-				? seen.filter((k) => typeof k === "string")
-				: [],
-		);
+		return new Set(at === day ? stringMembers(seen) : []);
 	} catch {
 		return new Set();
 	}

@@ -158,6 +158,22 @@ describe("normalising a Bash command to a shape", () => {
 		expect(shapes("git commit -m 'x' -- a b")).toEqual(["git commit"]);
 	});
 
+	it("keeps an escaped blank inside the script path (#6679); paired with 'identifies a script by its path, not its interpreter'", () => {
+		expect(shapes("node scripts/my\\ tool.js --json")).toEqual([
+			"node scripts/my tool.js",
+		]);
+		expect(npmRunNames("npm run my\\ script")).toEqual(["my script"]);
+	});
+
+	it("shapes each command inside a keyword body, a substitution and a function body (#6679)", () => {
+		expect(shapes("if true; then ls; fi")).toEqual(["true", "ls"]);
+		expect(shapes("echo $(git rev-parse HEAD)")).toEqual([
+			"git rev-parse",
+			"echo",
+		]);
+		expect(shapes("f() { git status; }; f")).toEqual(["git status", "f"]);
+	});
+
 	it("identifies a plain utility by its verb alone", () => {
 		expect(shapes("cat docs/doc-map.md")).toEqual(["cat"]);
 		expect(shapes("grep -rn foo docs/")).toEqual(["grep"]);

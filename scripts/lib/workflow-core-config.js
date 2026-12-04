@@ -4,7 +4,7 @@ const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
-const { isStrings } = require("./json-shape.mts");
+const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
 const writeFd = (fd, text) => require("./write-fd.js").writeFd(fd, text);
@@ -259,20 +259,14 @@ const isPositiveInt = (v) =>
 const isNonNegativeNumber = (v) =>
 	typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isPlainObject = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v);
-
 /**
  * @typedef {{workflow: string, repo: string, mention: string}} FounderNotice
  */
 
 /** @param {unknown} v @returns {v is FounderNotice} */
 function isFounderNotice(v) {
-	if (!isPlainObject(v)) return false;
-	const { workflow, repo, mention } = /** @type {Record<string, unknown>} */ (
-		v
-	);
+	if (!isObject(v)) return false;
+	const { workflow, repo, mention } = v;
 	return (
 		[workflow, repo, mention].every((x) => typeof x === "string" && x !== "") &&
 		String(repo).includes("/") &&
@@ -285,9 +279,9 @@ const isString = (v) => typeof v === "string";
 
 /** @param {unknown} v @returns {v is string[]} */
 const isCommandList = (v) =>
-	Array.isArray(v) &&
+	isStrings(v) &&
 	v.length > 0 &&
-	v.every((x) => typeof x === "string" && x.trim() !== "" && !x.includes("\n"));
+	v.every((x) => x.trim() !== "" && !x.includes("\n"));
 
 /** @param {unknown} v @returns {v is string[]} */
 const isTokenList = (v) => isStrings(v) && v.every((x) => /^\S+$/.test(x));
@@ -312,29 +306,23 @@ const isLandingTester = (v) =>
 
 /** @param {unknown} v @returns {v is Ci} */
 function isCi(v) {
-	if (!isPlainObject(v)) return false;
-	const o = /** @type {Record<string, unknown>} */ (v);
+	if (!isObject(v)) return false;
 	return (
-		Object.keys(o).every((k) => k === "runner" || k === "timeoutMinutes") &&
-		CI_RUNNERS.includes(/** @type {CiRunner} */ (o.runner)) &&
-		(o.timeoutMinutes === undefined ||
-			(isPositiveInt(o.timeoutMinutes) &&
-				(o.runner !== "ubuntu-slim" ||
-					Number(o.timeoutMinutes) <= SLIM_MAX_MINUTES)))
+		Object.keys(v).every((k) => k === "runner" || k === "timeoutMinutes") &&
+		CI_RUNNERS.includes(/** @type {CiRunner} */ (v.runner)) &&
+		(v.timeoutMinutes === undefined ||
+			(isPositiveInt(v.timeoutMinutes) &&
+				(v.runner !== "ubuntu-slim" ||
+					Number(v.timeoutMinutes) <= SLIM_MAX_MINUTES)))
 	);
 }
 
 /** @param {unknown} v @returns {v is Record<string, PythonKind>} */
 const isPythonRoutes = (v) =>
-	isPlainObject(v) &&
+	isObject(v) &&
 	Object.entries(/** @type {object} */ (v)).every(
 		([g, k]) => g !== "" && PYTHON_KINDS.includes(k),
 	);
-
-/** @param {unknown} v @returns {v is Record<string, string>} */
-const isStringRecord = (v) =>
-	isPlainObject(v) &&
-	Object.values(/** @type {object} */ (v)).every((x) => typeof x === "string");
 
 /**
  * @param {Record<string, unknown>} raw
@@ -408,7 +396,7 @@ function parseConfigText(text, file) {
 	try {
 		/** @type {unknown} */
 		const parsed = JSON.parse(text);
-		if (!isPlainObject(parsed)) throw new Error("not a JSON object");
+		if (!isObject(parsed)) throw new Error("not a JSON object");
 		return parsed;
 	} catch (err) {
 		throw configError(file, "does not parse", err);
@@ -492,7 +480,7 @@ const readLandingTester = (cfg) =>
 function readCommands(cfg) {
 	const commands = unsetCommands();
 	if (!("commands" in cfg.raw)) return commands;
-	if (!isPlainObject(cfg.raw.commands)) {
+	if (!isObject(cfg.raw.commands)) {
 		warnReadAsDefault(cfg, "commands", "an object");
 		return commands;
 	}
@@ -513,7 +501,7 @@ function readCommands(cfg) {
  * @returns {string|null}
  */
 function readTestCanary(cfg) {
-	if (!isPlainObject(cfg.raw.commands)) return null;
+	if (!isObject(cfg.raw.commands)) return null;
 	const commands = /** @type {Record<string, unknown>} */ (cfg.raw.commands);
 	if (!(TEST_CANARY in commands)) return null;
 	const v = commands[TEST_CANARY];
@@ -581,19 +569,18 @@ function readOverrides(cfg) {
 	};
 	if (!("overrides" in cfg.raw)) return overrides;
 	const o = cfg.raw.overrides;
-	if (!isPlainObject(o)) {
+	if (!isObject(o)) {
 		warnReadAsDefault(cfg, "overrides", "an object");
 		return overrides;
 	}
-	const obj = /** @type {Record<string, unknown>} */ (o);
+	const obj = o;
 	for (const k of Object.keys(obj)) {
 		if (k !== "skills" && k !== "output_style")
 			warnUnknownKey(cfg, `overrides.${k}`);
 	}
-	if (isPlainObject(obj.skills))
-		overrides.skills = /** @type {Record<string, string>} */ (obj.skills);
+	if (isStringRecord(obj.skills)) overrides.skills = obj.skills;
 	else if ("skills" in obj)
-		warnReadAsDefault(cfg, "overrides.skills", "an object");
+		warnReadAsDefault(cfg, "overrides.skills", "an object of strings");
 	overrides.output_style = readOutputStyle(cfg, obj);
 	return overrides;
 }
@@ -605,9 +592,7 @@ function readOverrides(cfg) {
 function readManualRender(cfg) {
 	if (!("manualRender" in cfg.raw)) return;
 	const m = cfg.raw.manualRender;
-	const obj = isPlainObject(m)
-		? /** @type {Record<string, unknown>} */ (m)
-		: {};
+	const obj = isObject(m) ? m : {};
 	const { command, outputs } = obj;
 	const isValid =
 		typeof command === "string" &&
@@ -653,7 +638,7 @@ function readAlwaysLoaded(cfg, env) {
  */
 function readSubObject(cfg, key, checks) {
 	if (!(key in cfg.raw)) return;
-	if (!isPlainObject(cfg.raw[key])) {
+	if (!isObject(cfg.raw[key])) {
 		warnReadAsDefault(cfg, key, "an object");
 		return;
 	}
@@ -757,7 +742,7 @@ function readSensitivePaths(cfg) {
  * @returns {SensitivePath|null}
  */
 function readSensitivePath(cfg, entry, at, names) {
-	if (!isPlainObject(entry) || !isNonEmptyString(entry.name)) {
+	if (!isObject(entry) || !isNonEmptyString(entry.name)) {
 		cfg.warnings.push(
 			`"${at}" has no "name" string — entry dropped, so nothing matches it`,
 		);
@@ -973,8 +958,7 @@ function readConfig({
 	const archScan = /** @type {{exclude?: string[]}|undefined} */ (
 		readSubObject(cfg, "archScan", {
 			exclude: [
-				(v) =>
-					Array.isArray(v) && v.every((p) => typeof p === "string" && p !== ""),
+				(v) => isStrings(v) && v.every((p) => p !== ""),
 				"an array of non-empty strings",
 			],
 		})

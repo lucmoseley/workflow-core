@@ -2,6 +2,7 @@ const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const { ageSeconds, readStartTicks } = require("./proc-table.js");
 const { isGuardScript } = require("./test-kind.mts");
+const { parseCommandNaming } = require("./shell-parse.js");
 
 // https://code.claude.com/docs/en/hooks
 const DEFAULT_HOOK_TIMEOUT_S = 600;
@@ -22,7 +23,10 @@ const reapLogPath = (canonical) => path.join(markersDir(canonical), REAP_LOG);
 
 const INTERPRETER = /^(?:ba|da)?sh$|^node$/;
 const INIT = /^(?:init|systemd)$/;
-const COMMAND_END = /^(?:\|\||&&|;|\||[0-9]*>.*|<.*)$/;
+const SCRIPT_LEAD = /^.*?(?:^|\/)scripts\//;
+
+/** @param {string} word */
+const isScriptWord = (word) => /(?:^|\/)scripts\/.+$/.test(word);
 
 /**
  * @typedef {import("./proc-table.js").Proc} Proc
@@ -39,17 +43,16 @@ const COMMAND_END = /^(?:\|\||&&|;|\||[0-9]*>.*|<.*)$/;
  * @returns {Invocation | null}
  */
 function invocationOf(hook) {
-	if (typeof hook.command !== "string") return null;
-	const words = hook.command.split(/\s+/).map((w) => w.replace(/["']/g, ""));
-	const at = words.findIndex((w) => /(?:^|\/)scripts\/\S+$/.test(w));
+	const { command, args } = hook;
+	if (typeof command !== "string") return null;
+	const exec = Array.isArray(args) ? [command, ...args.map(String)] : null;
+	const { words, at } = exec
+		? { words: exec, at: exec.findIndex(isScriptWord) }
+		: parseCommandNaming(command, isScriptWord);
 	const named = words[at];
 	if (named === undefined) return null;
-	const script = named.replace(/^.*?(?:^|\/)scripts\//, "");
-	const tail = words.slice(at + 1);
-	const end = tail.findIndex((w) => COMMAND_END.test(w));
-	const args = end === -1 ? tail : tail.slice(0, end);
-	const extra = Array.isArray(hook.args) ? hook.args.map(String) : [];
-	return { script, args: [...args.filter(Boolean), ...extra] };
+	const script = named.replace(SCRIPT_LEAD, "");
+	return { script, args: words.slice(at + 1) };
 }
 
 /** @param {Hooks} hooks */

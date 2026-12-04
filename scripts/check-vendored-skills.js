@@ -6,7 +6,7 @@ const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { gh, isNotFound, parseGhFailureReason } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { asObject, isStringRecord } = require("./lib/json-shape.mts");
 const {
 	LOCK,
 	NOTICES,
@@ -61,12 +61,10 @@ function isEditEntry(v) {
  */
 function isSidecar(v) {
 	const s = asObject(v);
-	const vendored = asObject(s?.vendored);
 	const edits = asObject(s?.edits);
 	return (
 		typeof s?.vendoredAt === "string" &&
-		vendored !== null &&
-		Object.values(vendored).every((h) => typeof h === "string") &&
+		isStringRecord(s?.vendored) &&
 		edits !== null &&
 		Object.values(edits).every(isEditEntry)
 	);

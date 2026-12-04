@@ -1,9 +1,7 @@
+const { isObject } = require("./json-shape.mts");
+
 const WIDTH = 80;
 const TAB = 2;
-
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) =>
-	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** @param {unknown} v @returns {boolean} */
 function hasHardBreak(v) {
@@ -77,4 +75,4 @@ function formatConfigJson(value) {
 	return `${printValue(value, 0, 0, 0)}\n`;
 }
 
-module.exports = { formatConfigJson, isObject };
+module.exports = { formatConfigJson };

@@ -7,7 +7,7 @@ const {
 	treeCommandOf,
 	verbOf,
 } = require("./npm-options.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isObject } = require("./json-shape.mts");
 const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
 const {
 	UNREACHABLE,
@@ -156,7 +156,7 @@ function depNames(text) {
 	for (const field of DEP_FIELDS) {
 		const deps = pkg[field] ?? false;
 		if (deps === false) continue;
-		if (typeof deps !== "object" || Array.isArray(deps)) return null;
+		if (!isObject(deps)) return null;
 		for (const name of Object.keys(deps)) names.add(name);
 	}
 	return [...names].sort();
@@ -214,8 +214,7 @@ function carries(text, bin) {
 	const m = asObject(parsed);
 	if (m === null) return;
 	const named = typeof m.name === "string" && m.name ? m.name : null;
-	if (m.bin !== null && typeof m.bin === "object" && !Array.isArray(m.bin))
-		return Object.hasOwn(m.bin, bin) ? named : false;
+	if (isObject(m.bin)) return Object.hasOwn(m.bin, bin) ? named : false;
 	if (typeof m.bin !== "string") return false;
 	if (typeof m.name !== "string") return;
 	return m.name.split("/").at(-1) === bin ? named : false;

@@ -23,6 +23,7 @@ const {
 	siblingTests,
 } = require("./test-kind.mts");
 const {
+	isObject,
 	isOptionalString,
 	isOptionalStringOrNull,
 } = require("./json-shape.mts");
@@ -214,7 +215,7 @@ const CLASSES_FILE = "doc-map-classes.json";
  */
 function isSidecarClass(v) {
 	return (
-		isPlainObject(v) &&
+		isObject(v) &&
 		isOptionalString(v.class) &&
 		isOptionalStringOrNull(v.classQualifier)
 	);
@@ -234,7 +235,7 @@ function readSidecarBeside(mapPath) {
 		const file = candidates.find((f) => fs.existsSync(f)) || candidates[0];
 		/** @type {unknown} */
 		const data = JSON.parse(fs.readFileSync(file, "utf8"));
-		if (!isPlainObject(data)) return null;
+		if (!isObject(data)) return null;
 		/** @type {Record<string, {class?: string, classQualifier?: string|null}>} */
 		const classes = {};
 		for (const [p, entry] of Object.entries(data))
@@ -834,7 +835,7 @@ function parseHighWaterMark(raw) {
 	try {
 		/** @type {unknown} */
 		const parsed = JSON.parse(raw);
-		const mark = isPlainObject(parsed) ? parsed.highWaterMark : undefined;
+		const mark = isObject(parsed) ? parsed.highWaterMark : undefined;
 		return typeof mark === "number" && Number.isInteger(mark) && mark >= 0
 			? mark
 			: null;
@@ -939,7 +940,7 @@ function unrecordedAdmissions(text, mapPath, admissions, settledIssues = {}) {
  */
 function admissionRowFault(row, named) {
 	if (row === undefined) return "no row in the admissions sidecar";
-	if (!isPlainObject(row)) return "its row is not an object";
+	if (!isObject(row)) return "its row is not an object";
 	const { settledAt, confirmed, commentUrl, capSplit, from } = row;
 	if (!Number.isInteger(settledAt) || Number(settledAt) <= 0)
 		return "`settledAt` is not a positive integer issue number";
@@ -1591,13 +1592,6 @@ function assertDataIdsKnown(ctx, data, figures, file) {
 const CATASTROPHIC = /\([^()*+}]*[*+}][^()]*\)\s*(?:[*+]|\{\d+,\d*\})/;
 
 /**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isPlainObject = (v) =>
-	v !== null && typeof v === "object" && !Array.isArray(v);
-
-/**
  * @param {string} file
  * @param {string} message
  * @returns {never}
@@ -1614,7 +1608,7 @@ function fail(file, message) {
  * @returns {asserts obj is Record<string, unknown>}
  */
 function onlyKeys(file, where, obj, allowed) {
-	if (!isPlainObject(obj)) fail(file, `${where} holds a non-object item`);
+	if (!isObject(obj)) fail(file, `${where} holds a non-object item`);
 	const extra = Object.keys(obj).filter((k) => !allowed.includes(k));
 	if (extra.length > 0)
 		fail(file, `${where} carries unknown field(s) ${extra.join(", ")}`);
@@ -1651,7 +1645,7 @@ function loadKeyed(
 	} catch (e) {
 		fail(file, `is not JSON — ${caught(e).message}`);
 	}
-	if (!isPlainObject(data))
+	if (!isObject(data))
 		fail(file, "does not hold an object keyed by B<n> entry id");
 	const ids = Object.keys(data);
 	if (ids.length === 0 && !allowEmpty) fail(file, "holds no entries");
@@ -1793,7 +1787,7 @@ function validateAllowEntry(file, id, allow, needleNames) {
  */
 function validateAllowAnchor(file, ctx, anchor) {
 	const { id, where, needleNames } = ctx;
-	if (typeof anchor === "string" || !isPlainObject(anchor)) {
+	if (typeof anchor === "string" || !isObject(anchor)) {
 		nonEmptyString(file, `${where} anchor`, anchor);
 		return;
 	}
@@ -2179,7 +2173,7 @@ function reportWholeFile(ctx, notes) {
  * @param {unknown} entry
  */
 function validateNeedleEntry(file, id, entry) {
-	if (!isPlainObject(entry)) fail(file, `${id} does not hold an object`);
+	if (!isObject(entry)) fail(file, `${id} does not hold an object`);
 	onlyKeys(file, id, entry, ["needles", "allowlist"]);
 	nonEmptyArray(file, `${id}: needles`, entry.needles);
 	/** @type {Set<string>} */
@@ -2240,7 +2234,7 @@ function loadRetiredVocabulary(file, opts = {}) {
 		loadKeyed(
 			file,
 			(id, entry) => {
-				if (!isPlainObject(entry)) fail(file, `${id} does not hold an object`);
+				if (!isObject(entry)) fail(file, `${id} does not hold an object`);
 				onlyKeys(file, id, entry, ["phrases", "allowlist"]);
 				nonEmptyArray(file, `${id}: phrases`, entry.phrases);
 				for (const phrase of entry.phrases)
@@ -2332,7 +2326,7 @@ function badReaderEntries(parsed) {
 	/** @type {{unknown: {path: string, reader: string}[], missing: string[], misplaced: string[]}} */
 	const out = { unknown: [], missing: [], misplaced: [] };
 	for (const [key, e] of Object.entries(parsed)) {
-		if (!isPlainObject(e)) continue;
+		if (!isObject(e)) continue;
 		const has = e.reader !== null && e.reader !== undefined;
 		if (!isProseKey(key)) {
 			if (has) out.misplaced.push(key);
@@ -2348,7 +2342,7 @@ function pageSourceFaults(parsed) {
 	/** @type {{page: string, source: string, why: string}[]} */
 	const out = [];
 	const entries = /** @type {[string, Record<string, unknown>][]} */ (
-		Object.entries(parsed).filter(([, e]) => isPlainObject(e))
+		Object.entries(parsed).filter(([, e]) => isObject(e))
 	);
 	for (const [page, e] of entries) {
 		if (!page.endsWith(".html") || e.class !== "derived") continue;
@@ -2367,7 +2361,7 @@ function pageSourceFaults(parsed) {
  * @returns {{page: string, source: string, why: string}[]}
  */
 function pageRefFaults(page, ref, parsed, entries) {
-	if (!isPlainObject(ref) || ref.kind !== "path") return [];
+	if (!isObject(ref) || ref.kind !== "path") return [];
 	const spelt = String(ref.ref);
 	if (!spelt.endsWith(".md")) return [];
 	const named = entries
@@ -2379,7 +2373,7 @@ function pageRefFaults(page, ref, parsed, entries) {
 	const own = /** @type {Record<string, unknown> | undefined} */ (
 		parsed[source]
 	);
-	if (!isPlainObject(own)) return [{ page, source, why: "has no key" }];
+	if (!isObject(own)) return [{ page, source, why: "has no key" }];
 	if (own.reader === "agent")
 		return [{ page, source, why: "is read by `agent` alone" }];
 	return [];
@@ -2390,14 +2384,11 @@ function badClassEntries(parsed) {
 	return Object.entries(parsed)
 		.filter(
 			([, e]) =>
-				!(
-					isPlainObject(e) &&
-					DOC_CLASSES.includes(/** @type {string} */ (e.class))
-				),
+				!(isObject(e) && DOC_CLASSES.includes(/** @type {string} */ (e.class))),
 		)
 		.map(([rel, e]) => ({
 			path: rel,
-			cls: isPlainObject(e) ? String(e.class) : "no object",
+			cls: isObject(e) ? String(e.class) : "no object",
 		}));
 }
 
@@ -2589,7 +2580,7 @@ function pairScopeFaults(parsed) {
 	/** @type {{ doc: string, ref: string, why: string }[]} */
 	const faults = [];
 	for (const [doc, entry] of Object.entries(parsed)) {
-		const consumes = isPlainObject(entry) ? entry.consumes : null;
+		const consumes = isObject(entry) ? entry.consumes : null;
 		if (!Array.isArray(consumes)) continue;
 		consumes.forEach((el, i) => {
 			const fault = pairScopeFault(el, i, consumes);
@@ -2606,8 +2597,7 @@ function pairScopeFaults(parsed) {
  * @returns {{ ref: string, why: string } | null}
  */
 function pairScopeFault(el, i, consumes) {
-	if (!isPlainObject(el) || !CONSUMES_KINDS.includes(String(el.kind)))
-		return null;
+	if (!isObject(el) || !CONSUMES_KINDS.includes(String(el.kind))) return null;
 	const named = pairScopePrefix(
 		typeof el.gloss === "string" ? el.gloss : undefined,
 	);
@@ -2631,7 +2621,7 @@ function pairScopeFault(el, i, consumes) {
 
 /** @param {unknown} prev */
 function printedConsumesRef(prev) {
-	return isPlainObject(prev)
+	return isObject(prev)
 		? renderConsumesRef(
 				/** @type {ConsumesRef} */ ({ kind: prev.kind, ref: prev.ref }),
 			)
@@ -2655,7 +2645,7 @@ function consumesFaults(parsed, world) {
 	/** @type {ConsumesFault[]} */
 	const untracked = [];
 	for (const [doc, entry] of Object.entries(parsed)) {
-		const consumes = isPlainObject(entry) ? entry.consumes : null;
+		const consumes = isObject(entry) ? entry.consumes : null;
 		if (consumes === null || consumes === undefined) continue;
 		if (!Array.isArray(consumes)) {
 			dead.push(consumesShapeFault(doc, consumes));
@@ -2744,7 +2734,7 @@ function consumesRefFault(doc, el, world) {
  * @returns {{ ref: string, kind: string } | { fault: ConsumesFault }}
  */
 function consumesRefShape(doc, el) {
-	if (!isPlainObject(el) || typeof el.ref !== "string" || !el.ref.trim())
+	if (!isObject(el) || typeof el.ref !== "string" || !el.ref.trim())
 		return {
 			fault: {
 				doc,
@@ -3184,7 +3174,7 @@ function loadDocClasses(file) {
 		loadKeyed(
 			file,
 			(id, entry) => {
-				if (!isPlainObject(entry)) fail(file, `${id} does not hold an object`);
+				if (!isObject(entry)) fail(file, `${id} does not hold an object`);
 				onlyKeys(file, id, entry, [
 					"section",
 					"class",
