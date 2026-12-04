@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clausesAdmit } from "./if-clause.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { shellQuoteAlways } from "./sh-quote.mts";
 
 const param = (name: string) => `$${"{"}${name}}`;
 
@@ -134,6 +135,13 @@ describe("clausesAdmit", () => {
 		["unclosed substitutions", `echo ${"a$(".repeat(3000)}`],
 		["unclosed braces", `echo ${"${".repeat(3000)}`],
 		["backticks", `echo ${"`".repeat(4001)}`],
+		["an unclosed -c script", `bash -c ${"'".repeat(4001)}`],
+		["escaped quotes after -c", `bash -c "${'\\" -c "'.repeat(4000)}`],
+		["a run of -c options", `bash ${"-c ".repeat(4000)}x`],
+		[
+			"many -c scripts inside one script",
+			`bash -c "${"x -c y ".repeat(8000)}; gh issue edit 5"`,
+		],
 	])(
 		"reads %s without overflow or a super-linear scan (#5980)",
 		(_, subject) => {
@@ -151,6 +159,43 @@ describe("clausesAdmit", () => {
 			expect(r.status).toBe(0);
 		},
 	);
+
+	it.each([
+		['bash -c "gh issue edit 5 --body x"', true],
+		["bash -c '\"gh\" issue edit 5 --body x'", true],
+		["bash -c \"'gh' issue edit 5 --body x\"", true],
+		["bash -c 'g\"\"h issue edit 5 --body x'", true],
+		['sh -ec "cd x && \\"gh\\" issue edit 5"', true],
+		['bash -c \'bash -c "\\"gh\\" issue edit 5"\'', true],
+		["bash -cx '\"gh\" issue edit 5'", true],
+		["bash -c -- '\"gh\" issue edit 5'", true],
+		['bash -c "git status"', false],
+	])(
+		"reads a -c option's script as a command of its own (#6668): %j",
+		(command, admitted) => {
+			for (const clause of ["Bash(gh *)", "Bash(*gh *)"])
+				expect(clausesAdmit([clause], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it.each([
+		[3, true],
+		[4, false],
+	])(
+		"reads a gh call nested in %i bash -c scripts as %s (#6668)",
+		(levels, admitted) => {
+			let command = "gh issue edit 5";
+			for (let i = 0; i < levels; i++)
+				command = `bash -c ${shellQuoteAlways(command)}`;
+			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it("reads a -c script for every clause, not only a gh one (#6668)", () => {
+		expect(clausesAdmit(["Bash(git *)"], "Bash", "bash -c 'git status'")).toBe(
+			true,
+		);
+	});
 
 	it.each([
 		["Bash(git status)", "git status", true],
