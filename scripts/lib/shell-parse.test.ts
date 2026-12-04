@@ -1937,6 +1937,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		["echo 'x\ncase a) the first\nb) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncase a in esac) cd /c; gh y'; gh z", "gh=/start"],
+		["echo 'x\ncd /c; gh y\n`case a in a) b'; gh z", "gh=/start"],
+		["echo 'x\ncase) cd /c; gh y'; cd /d\ngh z", "gh=/d"],
+	])(
+		"keeps an over-read cd inside the quote where the over-read holds a case bash cannot parse, %s (#6716)",
+		(command, placed) => {
+			expect(cwds(command).at(-1)).toBe(placed);
+		},
+	);
+
 	it("closes the case an over-read leaves open at the quote's close (#6623)", () => {
 		expect(
 			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b'; gh z").segments,
@@ -2227,6 +2241,47 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			expect(cwds(command).at(-1)).toBe(placed);
 		},
 	);
+
+	const lastGh = (command: string, vars: Record<string, string>) =>
+		cwds(command, "/start", vars)
+			.filter((c) => c.startsWith("gh="))
+			.at(-1);
+
+	it.each([
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"\${X}"'\ngh y'`, {}, "gh=/c"],
+		[`X='a; cd /c'; bash -c "cd /b; echo $X\ngh y"`, {}, "gh=/c"],
+		[`X=('a; cd /c' b); bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
+		[`bash -c 'cd /b\ncd '"$X"'\ngh y'`, { X: "/c" }, "gh=/c"],
+		[`bash -c "cd /b; echo $?\ngh y"`, {}, "gh=/b"],
+	])(
+		"walks an outer variable spliced into a split shell script as script text, %s (#6697)",
+		(command, vars, placed) => {
+			expect(lastGh(command, vars)).toBe(placed);
+		},
+	);
+
+	it.each([
+		[`X=(); bash -c 'cd /b; echo '"$X"'\ngh y'`, {}],
+		[`bash -c 'cd /b; echo '"$X"'\ngh y'`, {}],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '$X'\ngh y'`, {}],
+		[`bash -c 'cd /b; echo '"$X"'\ngh y'`, { X: "a; cd /c" }],
+		[`X='a; cd /c;x'; bash -c 'cd /b; echo '"\${X%x}"'\ngh y'`, {}],
+		[`f() { bash -c 'cd /b; echo '"$1"'\ngh y'; }; f 'a; cd /c'`, {}],
+		[`bash -c 'X=/d; cd '"$X"'\ngh y'`, {}],
+		[`bash -c 'X=/d; cd '"$X"'\ngh y'`, { X: "/e" }],
+	])(
+		"loses the cwd at a splice a split shell script cannot read, %s (#6697)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it("keeps the outer cwd after a script it splices into (#6697)", () => {
+		expect(
+			lastGh(`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'; gh x`, {}),
+		).toBe("gh=/start");
+	});
 
 	it("walks no command out of the quote characters between a split script's quotes (#6591)", () => {
 		expect(cwds(`bash -c 'cd /b\n'"true\ngh y"`)).toEqual([
