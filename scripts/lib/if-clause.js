@@ -44,8 +44,24 @@ const SEGMENT_RE = /&&|\|\||[;|&\n(`]|\$\(/;
 const PREFIX_RE =
 	/^(?:\s*(?:(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)|[A-Za-z_]\w*=(?:"(?:[^"\\]|\\.)*"|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|[^\s"'\\])*(?=\s)))*\s*/;
 
-const QUOTING_RE =
-	/'([^']*)'?|\$'((?:\\[\s\S]|[^'\\])*)'?|\$?"((?:\\[\s\S]|[^"\\])*)"?|\\([\s\S]?)/g;
+/** @type {Array<[open: string, body: string, close: string]>} */
+const QUOTE_ARMS = [
+	["'", "[^']*", "'?"],
+	["\\$'", "(?:\\\\[\\s\\S]|[^'\\\\])*", "'?"],
+	['\\$?"', '(?:\\\\[\\s\\S]|[^"\\\\])*', '"?'],
+	["\\\\", "[\\s\\S]?", ""],
+];
+
+/** @param {(body: string) => string} wrap */
+const quotePieces = (wrap) =>
+	QUOTE_ARMS.map(([open, body, close]) => `${open}${wrap(body)}${close}`).join(
+		"|",
+	);
+
+const QUOTING_RE = new RegExp(
+	quotePieces((body) => `(${body})`),
+	"g",
+);
 
 const DOUBLE_ESCAPE_RE = /\\([$`"\\\n])/g;
 
@@ -338,6 +354,9 @@ function clausesAdmit(clauses, tool, subject) {
 /** @type {{ subject: string, texts: string[] } | null} */
 let lastRead = null;
 
+// guess, #6668
+const MAX_SCRIPT_DEPTH = 3;
+
 // #6332
 /**
  * @param {string} subject
@@ -360,13 +379,15 @@ function commandReadings(subject, depth) {
 			s.replace(PREFIX_RE, ""),
 		),
 	].flatMap(readings);
-	if (depth >= MAX_DEPTH) return texts;
-	for (const script of inlineScripts(subject))
-		texts.push(...commandReadings(script, depth + 1));
-	return texts;
+	if (depth >= MAX_SCRIPT_DEPTH) return texts;
+	return texts.concat(
+		inlineScripts(subject).flatMap((script) =>
+			commandReadings(script, depth + 1),
+		),
+	);
 }
 
-const QUOTED_PIECE = QUOTING_RE.source.replace(/(?<!\\)\((?!\?)/g, "(?:");
+const QUOTED_PIECE = quotePieces((body) => body);
 
 const INLINE_SCRIPT_RE = new RegExp(
 	`(?<!\\S)-[A-Za-z]*c[A-Za-z]*\\s+(?:-\\S*\\s+)*((?:${QUOTED_PIECE}|[^\\s'"\\\\])+)`,

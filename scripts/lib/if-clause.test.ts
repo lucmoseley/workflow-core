@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { clausesAdmit } from "./if-clause.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { shellQuoteAlways } from "./sh-quote.mts";
 
 const param = (name: string) => `$${"{"}${name}}`;
 
@@ -137,6 +138,10 @@ describe("clausesAdmit", () => {
 		["an unclosed -c script", `bash -c ${"'".repeat(4001)}`],
 		["escaped quotes after -c", `bash -c "${'\\" -c "'.repeat(4000)}`],
 		["a run of -c options", `bash ${"-c ".repeat(4000)}x`],
+		[
+			"many -c scripts inside one script",
+			`bash -c "${"x -c y ".repeat(8000)}; gh issue edit 5"`,
+		],
 	])(
 		"reads %s without overflow or a super-linear scan (#5980)",
 		(_, subject) => {
@@ -170,6 +175,19 @@ describe("clausesAdmit", () => {
 		(command, admitted) => {
 			for (const clause of ["Bash(gh *)", "Bash(*gh *)"])
 				expect(clausesAdmit([clause], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it.each([
+		[3, true],
+		[4, false],
+	])(
+		"reads a gh call nested in %i bash -c scripts as %s (#6668)",
+		(levels, admitted) => {
+			let command = "gh issue edit 5";
+			for (let i = 0; i < levels; i++)
+				command = `bash -c ${shellQuoteAlways(command)}`;
+			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(admitted);
 		},
 	);
 
