@@ -1017,6 +1017,19 @@ class Lexer {
 		return { expands };
 	}
 
+	/** @param {string} letters */
+	countFrames(letters) {
+		return [...this.frames].filter((frame) => letters.includes(frame)).length;
+	}
+
+	substitutionDepth() {
+		return this.countFrames("CT");
+	}
+
+	backtickPasses() {
+		return this.countFrames("T") + (this.inBackticks ? 1 : 0);
+	}
+
 	isInNestedQuote() {
 		return (
 			this.frames.length > 1 &&
