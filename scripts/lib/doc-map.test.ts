@@ -68,9 +68,7 @@ import {
 } from "./doc-map-testkit.ts";
 import { execGit } from "./git.js";
 import { writeFaultyGit } from "./git-fault-fake.ts";
-import { defineTemplate } from "./git-fixture.ts";
-import { isStrings, objectOrThrow } from "./json-shape.mts";
-import { keptSpawn } from "./kept-spawn.js";
+import { defineKeyedTemplate, defineTemplate } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const {
@@ -86,11 +84,30 @@ const configureRepo = (at: string) => {
 	gitAt(at, "config", "user.name", "test");
 };
 
+const commitAt = (at: string, file: string, body: string) => {
+	fs.mkdirSync(path.join(at, path.dirname(file)), { recursive: true });
+	fs.writeFileSync(path.join(at, file), body);
+	gitAt(at, "add", "--", file);
+	gitAt(at, "commit", "-qm", file);
+};
+
+const PRIMED_MAP = "docs/doc-map.md";
+const PRIMED_MARK = "docs/doc-map-high-water.json";
+
 const docRepo = defineTemplate({
 	main: (at) => {
 		gitAt(at, "init", "-q", "-b", "main", ".");
 	},
 	configured: configureRepo,
+	mapped: (at) => {
+		configureRepo(at);
+		commitAt(at, PRIMED_MAP, "# Doc map\n");
+	},
+	marked: (at) => {
+		configureRepo(at);
+		commitAt(at, PRIMED_MAP, "# Doc map\n");
+		commitAt(at, PRIMED_MARK, '{ "highWaterMark": 3 }\n');
+	},
 	conflicted: (at) => {
 		configureRepo(at);
 		fs.writeFileSync(path.join(at, "clean.md"), "untouched\n");
@@ -297,17 +314,6 @@ const buildSectionAText = (rows: string[]) =>
 		"\n",
 	);
 
-const parseScope = (out: string) => {
-	const { files, exemptCount } = objectOrThrow(
-		JSON.parse(out),
-		`scanScope's output ${out}`,
-		{ exemptCount: "number" },
-	);
-	if (!isStrings(files))
-		throw new Error(`scanScope printed no files list: ${out}`);
-	return { files, exemptCount };
-};
-
 const scopeIn = (opts: {
 	text: string;
 	files: string[];
@@ -319,31 +325,32 @@ const scopeIn = (opts: {
 		fs.mkdtempSync(path.join(os.tmpdir(), "scan-scope-")),
 		"main",
 	);
+	const cwd = process.cwd();
 	try {
-		const git = (...args: string[]) =>
-			execFileSync("git", args, { cwd: dir, encoding: "utf8" });
 		for (const rel of opts.files) {
 			fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
 			fs.writeFileSync(path.join(dir, rel), "{}\n");
 		}
-		git("add", "-A");
+		gitAt(dir, "add", "-A");
 		if (opts.sidecar) {
 			fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 			writeSidecar(path.join(dir, "docs", CLASSES_FILE), opts.sidecar);
 		}
-		const out = keptSpawn("boundary").execFileSync(
-			process.execPath,
-			[
-				"-e",
-				`const { scanScope } = require(${JSON.stringify(path.join(__dirname, "doc-map.js"))});
-const ctx = { broken: (m) => { throw new Error(m); } };
-const r = scanScope(ctx, { text: ${JSON.stringify(opts.text)}, mapPath: ${JSON.stringify(opts.mapPath ?? "docs/doc-map.md")}, checker: ${JSON.stringify(opts.checker ?? "none")} });
-process.stdout.write(JSON.stringify(r));`,
-			],
-			{ cwd: dir, encoding: "utf8" },
+		process.chdir(dir);
+		return scanScope(
+			{
+				broken: (m: string) => {
+					throw new Error(m);
+				},
+			},
+			{
+				text: opts.text,
+				mapPath: opts.mapPath ?? "docs/doc-map.md",
+				checker: opts.checker ?? "none",
+			},
 		);
-		return parseScope(out);
 	} finally {
+		process.chdir(cwd);
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 };
@@ -1819,14 +1826,8 @@ describe("primeHeadReads", () => {
 	let repo: string;
 	let cwd: string;
 	let calls: string;
-	const mapFile = "docs/doc-map.md";
-	const markFile = "docs/doc-map-high-water.json";
-	const commitFile = (file: string, body: string) => {
-		fs.mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
-		fs.writeFileSync(path.join(repo, file), body);
-		gitAt(repo, "add", "--", file);
-		gitAt(repo, "commit", "-qm", file);
-	};
+	const mapFile = PRIMED_MAP;
+	const markFile = PRIMED_MARK;
 	const spawned = (sub: string) =>
 		fs.existsSync(calls)
 			? fs
@@ -1846,16 +1847,16 @@ describe("primeHeadReads", () => {
 		vi.stubEnv("WFC_GIT", git);
 	};
 
-	beforeEach(() => {
+	const enter = (variant: "mapped" | "marked") => {
 		repo = docRepo.instantiate(
 			fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-prime-")),
-			"configured",
+			variant,
 		);
 		calls = path.join(repo, ".git", "calls");
 		logGit();
 		cwd = process.cwd();
 		process.chdir(repo);
-	});
+	};
 
 	afterEach(() => {
 		process.chdir(cwd);
@@ -1863,43 +1864,52 @@ describe("primeHeadReads", () => {
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
 
-	it("serves HEAD's map, and an absent mark as absent, from one cat-file", () => {
-		commitFile(mapFile, "# Doc map\n");
-		const [map, mark] = withGitReadMemo(() => {
-			primeHeadReads(mapFile, markFile);
-			return [readMapTextAt("HEAD", mapFile), readHeadHighWaterMark(markFile)];
+	describe("with HEAD holding the map alone", () => {
+		beforeEach(() => enter("mapped"));
+
+		it("serves HEAD's map, and an absent mark as absent, from one cat-file", () => {
+			const [map, mark] = withGitReadMemo(() => {
+				primeHeadReads(mapFile, markFile);
+				return [
+					readMapTextAt("HEAD", mapFile),
+					readHeadHighWaterMark(markFile),
+				];
+			});
+			expect(map).toBe("# Doc map\n");
+			expect(mark).toBeNull();
+			expect(spawned("cat-file")).toHaveLength(1);
+			expect(spawned("show")).toEqual([]);
 		});
-		expect(map).toBe("# Doc map\n");
-		expect(mark).toBeNull();
-		expect(spawned("cat-file")).toHaveLength(1);
-		expect(spawned("show")).toEqual([]);
 	});
 
-	it("reads HEAD afresh once a git write drops what it primed", () => {
-		commitFile(mapFile, "# Doc map\n");
-		commitFile(markFile, '{ "highWaterMark": 3 }\n');
-		const marks = withGitReadMemo(() => {
-			primeHeadReads(mapFile, markFile);
-			const before = readHeadHighWaterMark(markFile);
-			fs.writeFileSync(path.join(repo, markFile), '{ "highWaterMark": 4 }\n');
-			execGit(["commit", "-qam", "raise"]);
-			return [before, readHeadHighWaterMark(markFile)];
-		});
-		expect(marks).toEqual([3, 4]);
-		expect(spawned("show")).toHaveLength(1);
-	});
+	describe("with HEAD holding the map and its mark", () => {
+		beforeEach(() => enter("marked"));
 
-	it("reads by show where the batch fails, as before it was primed", () => {
-		commitFile(mapFile, "# Doc map\n");
-		commitFile(markFile, '{ "highWaterMark": 3 }\n');
-		logGit('[ "$1" = cat-file ] && exit 128\n');
-		const read = withGitReadMemo(() => {
-			primeHeadReads(mapFile, markFile);
-			return [readMapTextAt("HEAD", mapFile), readHeadHighWaterMark(markFile)];
+		it("reads HEAD afresh once a git write drops what it primed", () => {
+			const marks = withGitReadMemo(() => {
+				primeHeadReads(mapFile, markFile);
+				const before = readHeadHighWaterMark(markFile);
+				fs.writeFileSync(path.join(repo, markFile), '{ "highWaterMark": 4 }\n');
+				execGit(["commit", "-qam", "raise"]);
+				return [before, readHeadHighWaterMark(markFile)];
+			});
+			expect(marks).toEqual([3, 4]);
+			expect(spawned("show")).toHaveLength(1);
 		});
-		expect(read).toEqual(["# Doc map\n", 3]);
-		expect(spawned("cat-file")).toHaveLength(1);
-		expect(spawned("show")).toHaveLength(2);
+
+		it("reads by show where the batch fails, as before it was primed", () => {
+			logGit('[ "$1" = cat-file ] && exit 128\n');
+			const read = withGitReadMemo(() => {
+				primeHeadReads(mapFile, markFile);
+				return [
+					readMapTextAt("HEAD", mapFile),
+					readHeadHighWaterMark(markFile),
+				];
+			});
+			expect(read).toEqual(["# Doc map\n", 3]);
+			expect(spawned("cat-file")).toHaveLength(1);
+			expect(spawned("show")).toHaveLength(2);
+		});
 	});
 });
 
@@ -2638,26 +2648,52 @@ describe("the new-entry cap's git readers", () => {
 			]),
 		].join("\n");
 
-	const commit = (entries: [string, number][], daysAgo: number) => {
-		fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
-		fs.writeFileSync(path.join(repo, mapPath), doc(entries));
-		const date = new Date(
-			Date.now() - daysAgo * 24 * 60 * 60 * 1000,
-		).toISOString();
-		git(["add", "--", mapPath]);
-		git(["commit", "-qm", `map at ${daysAgo}d`, "--", mapPath], {
-			GIT_AUTHOR_DATE: date,
-			GIT_COMMITTER_DATE: date,
-		});
+	const commitAtDate = (at: string, text: string, daysAgo: number | null) => {
+		fs.mkdirSync(path.join(at, "docs"), { recursive: true });
+		fs.writeFileSync(path.join(at, mapPath), text);
+		const date =
+			daysAgo === null
+				? null
+				: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString();
+		execFileSync("git", ["add", "--", mapPath], { cwd: at });
+		execFileSync(
+			"git",
+			["commit", "-qm", `map at ${daysAgo ?? 0}d`, "--", mapPath],
+			{
+				cwd: at,
+				env: date
+					? { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }
+					: process.env,
+			},
+		);
 	};
 
-	beforeEach(() => {
-		repo = docRepo.instantiate(
-			fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-births-")),
-			"configured",
-		);
-		cwd = process.cwd();
+	const commit = (entries: [string, number][], daysAgo: number) =>
+		commitAtDate(repo, doc(entries), daysAgo);
+
+	const seededMap = defineKeyedTemplate(
+		(key: { text: string; daysAgo: string }) => (at) => {
+			docRepo.instantiate(at, "configured");
+			commitAtDate(at, key.text, key.daysAgo ? Number(key.daysAgo) : null);
+		},
+	);
+
+	const enter = (seeded?: { text: string; daysAgo: number | null }) => {
+		if (seeded)
+			seededMap.instantiate(repo, {
+				text: seeded.text,
+				daysAgo: seeded.daysAgo === null ? "" : String(seeded.daysAgo),
+			});
+		else docRepo.instantiate(repo, "configured");
 		process.chdir(repo);
+	};
+
+	const seed = (entries: [string, number][], daysAgo: number) =>
+		enter({ text: doc(entries), daysAgo });
+
+	beforeEach(() => {
+		repo = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-births-"));
+		cwd = process.cwd();
 	});
 
 	afterEach(() => {
@@ -2667,7 +2703,7 @@ describe("the new-entry cap's git readers", () => {
 
 	describe("the HEAD baseline", () => {
 		it("reads HEAD's copy, not the working tree's", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			const staged = doc([
 				["B1", 10],
 				["B2", 400],
@@ -2679,7 +2715,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("falls back to the tracked path for a copy git has never seen", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			const copy = path.join(repo, "scratch-map.md");
 			fs.writeFileSync(copy, doc([["B1", 900]]));
 			expect(newOverCapEntries(doc([["B1", 900]]), copy)).toEqual([]);
@@ -2688,11 +2724,12 @@ describe("the new-entry cap's git readers", () => {
 
 	describe("newOverCapEntries", () => {
 		it("is null where HEAD holds no copy, never an empty list", () => {
+			enter();
 			expect(newOverCapEntries(doc([["B1", 900]]), mapPath)).toBeNull();
 		});
 
 		it("names an added entry over the cap, with its excess", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			const result = newOverCapEntries(
 				doc([
 					["B1", 10],
@@ -2704,12 +2741,12 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("ignores an entry HEAD already holds, however far over the cap", () => {
-			commit([["B1", 900]], 1);
+			seed([["B1", 900]], 1);
 			expect(newOverCapEntries(doc([["B1", 950]]), mapPath)).toEqual([]);
 		});
 
 		it("ignores an added entry at the cap exactly", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			expect(
 				newOverCapEntries(
 					doc([
@@ -2722,7 +2759,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("does not read the other parent's entries as new, mid-merge", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			git(["checkout", "-qb", "other"]);
 			fs.writeFileSync(
 				path.join(repo, mapPath),
@@ -2744,7 +2781,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("orders by excess, heaviest first", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			const result = newOverCapEntries(
 				doc([
 					["B1", 10],
@@ -2777,21 +2814,21 @@ describe("the new-entry cap's git readers", () => {
 				]),
 			].join("\n");
 
-		const commitMarked = (entries: [string, number, boolean][]) => {
-			fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
-			fs.writeFileSync(path.join(repo, mapPath), markedDoc(entries));
-			git(["add", "--", mapPath]);
-			git(["commit", "-qm", "marked map", "--", mapPath]);
-		};
+		const commitMarked = (entries: [string, number, boolean][]) =>
+			commitAtDate(repo, markedDoc(entries), null);
+
+		const seedMarked = (entries: [string, number, boolean][]) =>
+			enter({ text: markedDoc(entries), daysAgo: null });
 
 		it("is null where HEAD holds no copy, never an empty list", () => {
+			enter();
 			expect(
 				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
 			).toBeNull();
 		});
 
 		it("names a marked entry that grew, with what it was and by how much", () => {
-			commitMarked([["B1", 400, true]]);
+			seedMarked([["B1", 400, true]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 420, true]]), mapPath),
 			).toEqual([
@@ -2800,28 +2837,28 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("ignores growth in an over-cap entry carrying no marker", () => {
-			commitMarked([["B1", 400, false]]);
+			seedMarked([["B1", 400, false]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 420, false]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("ignores a marked entry that shrank", () => {
-			commitMarked([["B1", 420, true]]);
+			seedMarked([["B1", 420, true]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("ignores a marked entry that held steady", () => {
-			commitMarked([["B1", 400, true]]);
+			seedMarked([["B1", 400, true]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("ignores a marked entry no committed rev holds", () => {
-			commitMarked([["B1", 400, true]]);
+			seedMarked([["B1", 400, true]]);
 			expect(
 				grownExemptEntries(
 					markedDoc([
@@ -2834,14 +2871,14 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("ignores a marked entry that grew but is still under the cap", () => {
-			commitMarked([["B1", 200, true]]);
+			seedMarked([["B1", 200, true]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 250, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("does not read the other parent's growth as this commit's, mid-merge", () => {
-			commitMarked([["B1", 400, true]]);
+			seedMarked([["B1", 400, true]]);
 			git(["checkout", "-qb", "other"]);
 			fs.writeFileSync(
 				path.join(repo, mapPath),
@@ -2860,7 +2897,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("reads growth a cherry-pick brings in, never taking its source as baseline", () => {
-			commitMarked([["B1", 400, true]]);
+			seedMarked([["B1", 400, true]]);
 			git(["checkout", "-qb", "other"]);
 			commitMarked([["B1", 450, true]]);
 			const sha = git(["rev-parse", "HEAD"]).trim();
@@ -2878,21 +2915,21 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("ignores the commit that first marks an unmarked over-cap entry", () => {
-			commitMarked([["B1", 400, false]]);
+			seedMarked([["B1", 400, false]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("still ignores a first marking that also grew the entry", () => {
-			commitMarked([["B1", 400, false]]);
+			seedMarked([["B1", 400, false]]);
 			expect(
 				grownExemptEntries(markedDoc([["B1", 450, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("orders by growth, largest first", () => {
-			commitMarked([
+			seedMarked([
 				["B1", 400, true],
 				["B2", 400, true],
 			]);
@@ -2908,48 +2945,49 @@ describe("the new-entry cap's git readers", () => {
 
 		describe("droppedExemptionMarkers", () => {
 			it("is null where HEAD holds no copy, never an empty list", () => {
+				enter();
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
 				).toBeNull();
 			});
 
 			it("names an over-cap entry whose marker went, and the ruling it cited", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
 				).toEqual([{ id: "B1", words: 400, exemptedAt: 1911 }]);
 			});
 
 			it("names it even where the entry did not grow or shrink", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 380, false]]), mapPath),
 				).toEqual([{ id: "B1", words: 380, exemptedAt: 1911 }]);
 			});
 
 			it("ignores an entry drained under the cap in the same commit", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 250, false]]), mapPath),
 				).toEqual([]);
 			});
 
 			it("ignores an over-cap entry no baseline rev marked", () => {
-				commitMarked([["B1", 400, false]]);
+				seedMarked([["B1", 400, false]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 420, false]]), mapPath),
 				).toEqual([]);
 			});
 
 			it("ignores an entry that still carries its marker", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 420, true]]), mapPath),
 				).toEqual([]);
 			});
 
 			it("reads an indented marker as dropped", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				const indented = markedDoc([["B1", 400, true]]).replace(
 					exemptMarker,
 					` ${exemptMarker}`,
@@ -2960,7 +2998,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("ignores a marker only the other parent carried, mid-merge", () => {
-				commitMarked([["B1", 400, false]]);
+				seedMarked([["B1", 400, false]]);
 				git(["checkout", "-qb", "other"]);
 				fs.writeFileSync(
 					path.join(repo, mapPath),
@@ -2980,7 +3018,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("ignores an entry drained to exactly the cap", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(
 						markedDoc([["B1", PROSE_CAP_WORDS, false]]),
@@ -2990,7 +3028,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("names an entry one word over the cap", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(
 						markedDoc([["B1", PROSE_CAP_WORDS + 1, false]]),
@@ -3000,7 +3038,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("ignores a marked entry the working text no longer holds", () => {
-				commitMarked([
+				seedMarked([
 					["B1", 400, true],
 					["B2", 400, true],
 				]);
@@ -3010,7 +3048,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("warns on the drop alone across the drop / grow / re-mark sequence", () => {
-				commitMarked([["B1", 400, true]]);
+				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
 				).toHaveLength(1);
@@ -3027,7 +3065,7 @@ describe("the new-entry cap's git readers", () => {
 			});
 
 			it("orders by size, largest first", () => {
-				commitMarked([
+				seedMarked([
 					["B1", 400, true],
 					["B2", 500, true],
 				]);
@@ -3057,7 +3095,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("measures each entry at its BIRTH commit, not at HEAD", () => {
-			commit([["B1", 900]], 3);
+			seed([["B1", 900]], 3);
 			commit([["B1", 20]], 1);
 
 			const result = readSectionBBirths(mapPath);
@@ -3067,7 +3105,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("ignores a birth older than the window", () => {
-			commit([["B1", 900]], 30);
+			seed([["B1", 900]], 30);
 			commit(
 				[
 					["B1", 900],
@@ -3082,7 +3120,7 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("does not read a MOVED entry as a birth", () => {
-			commit(
+			seed(
 				[
 					["B1", 10],
 					["B2", 400],
@@ -3101,12 +3139,12 @@ describe("the new-entry cap's git readers", () => {
 		});
 
 		it("reports the window it measured over", () => {
-			commit([["B1", 10]], 1);
+			seed([["B1", 10]], 1);
 			expect(readSectionBBirths(mapPath)?.days).toBe(7);
 		});
 
 		it("honours a window the caller narrows", () => {
-			commit([["B1", 10]], 5);
+			seed([["B1", 10]], 5);
 			commit(
 				[
 					["B1", 10],
