@@ -1845,6 +1845,16 @@ describe("a read through an imported path constant (#6443)", () => {
 			"const f = function ({ ANCHORS }: O): Buffer { return fs.readFileSync(path.join(root, ANCHORS)); };",
 		],
 		[
+			"a function declaration that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"function ANCHORS() {} fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
+			"a class declaration that shadows the import",
+			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
+			"class ANCHORS {} fs.readFileSync(path.join(root, ANCHORS));",
+		],
+		[
 			"a loop binding that shadows the import",
 			`const ANCHORS = "${DOC}";\nmodule.exports = { ANCHORS };\n`,
 			"for (const ANCHORS of list()) fs.readFileSync(path.join(root, ANCHORS));",
