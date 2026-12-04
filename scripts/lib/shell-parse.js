@@ -8339,7 +8339,6 @@ module.exports = {
 	enclosingTails,
 	reemit,
 	joinPlaces,
-	HELD_SUBSTITUTION,
 	chainAt,
 	walkCommands,
 	TEXT_ONLY_PORTS,

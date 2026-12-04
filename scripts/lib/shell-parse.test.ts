@@ -18,7 +18,6 @@ import {
 	backgroundPlaces,
 	enclosingTails,
 	ghRuns,
-	HELD_SUBSTITUTION,
 	joinPlaces,
 	normAbs,
 	operatorAfter,
@@ -8076,6 +8075,12 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 });
 
 describe("joining a command's places across substitutions (#6174)", () => {
+	const substitutionKinds = () => {
+		const chain = parseCommand("x $(a) y").chains.get(0);
+		if (!chain) throw new Error("no substitution chain in x $(a) y");
+		return chain.kinds;
+	};
+
 	it("joins a place of 300k typed characters without overflowing the stack", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
 		const first = {
@@ -8099,7 +8104,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				members: [0, 1],
 				openEnd: false,
 				end: 1,
-				kinds: [HELD_SUBSTITUTION],
+				kinds: substitutionKinds(),
 			},
 			"",
 		);
@@ -8129,7 +8134,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				members: [0, 1],
 				openEnd: false,
 				end: 1,
-				kinds: [HELD_SUBSTITUTION],
+				kinds: substitutionKinds(),
 			},
 			"",
 		);
@@ -8150,7 +8155,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				members: [0],
 				openEnd: true,
 				end: 0,
-				kinds: [HELD_SUBSTITUTION],
+				kinds: substitutionKinds(),
 			},
 			text,
 		);
