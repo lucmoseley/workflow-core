@@ -24,16 +24,24 @@ function counted() {
 
 function walkRuns(command: string) {
 	const parsed = parseCommand(command);
-	const runs: string[][] = [];
+	const runs: { words: string[]; dirs: unknown; chdirs: unknown }[] = [];
 	walkCommands(
 		parsed,
 		(cmd) => {
 			for (const run of cmd.runs())
-				runs.push(run.words.map((w) => unmask(w, cmd.spans)));
+				runs.push({
+					words: run.words.map((w) => unmask(w, cmd.spans)),
+					dirs: run.dirs,
+					chdirs: run.chdirs,
+				});
 		},
 		{ ...TEXT_ONLY_PORTS, cwd: "/r" },
 	);
-	return runs;
+	return JSON.parse(
+		JSON.stringify(runs, (_key, value) =>
+			value instanceof Map ? [...value] : value,
+		),
+	);
 }
 
 describe("memoScriptParse", () => {
@@ -65,12 +73,51 @@ describe("a shared script parse", () => {
 	it("gives every core of a dispatch the runs a lone parse gives (#6718)", () => {
 		const command = `bash -c "echo 'a b'; ls \\"x y\\" && sh -c 'rm \\"q r\\"'"`;
 		const alone = walkRuns(command);
-		expect(alone.map((words) => words[0])).toEqual(["echo", "ls", "rm"]);
+		expect(alone.map((run) => run.words[0])).toEqual(["echo", "ls", "rm"]);
 		const shared = withScriptParseMemo(() => [
 			walkRuns(command),
 			walkRuns(command),
 			walkRuns(command),
 		]);
 		for (const runs of shared) expect(runs).toEqual(alone);
+	});
+
+	it("gives every core the chdirs and held array spans a lone parse gives (#6718)", () => {
+		const command = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
+		const alone = walkRuns(command);
+		expect(alone.map((run) => run.words[0])).toEqual(["cd", "x", "ls"]);
+		const shared = withScriptParseMemo(() => [
+			walkRuns(command),
+			walkRuns(command),
+		]);
+		for (const runs of shared) expect(runs).toEqual(alone);
+	});
+
+	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
+		const parsed = parseCommand(`bash -c 'echo hi'`);
+		const spans = [...parsed.spans];
+		const words: string[][] = [];
+		withScriptParseMemo(() => {
+			memoScriptParse(["echo hi", spans, null], () => ({
+				commands: [
+					{
+						words: ["seeded"],
+						leading: [],
+						chdirs: [],
+						unread: [],
+						stdin: null,
+					},
+				],
+				spansAfter: spans,
+			}));
+			walkCommands(
+				parsed,
+				(cmd) => {
+					for (const run of cmd.runs()) words.push(run.words);
+				},
+				{ ...TEXT_ONLY_PORTS, cwd: "/r" },
+			);
+		});
+		expect(words).toEqual([["seeded"]]);
 	});
 });
