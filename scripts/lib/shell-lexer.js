@@ -3,6 +3,7 @@ const {
 	SENTINEL_BYTE,
 	MARK_BYTES,
 	BACKTICK_ESCAPES,
+	EXTGLOB_SIGILS,
 	backtickEscapes,
 } = require("./shell-words.js");
 const { endRun } = require("./trim-run.mts");
@@ -20,8 +21,32 @@ const COPROC_NAME_END = new RegExp(
 	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
 );
 
+const COMMAND_STOP = ";&|(\n";
+
+/** @param {string} lexed */
+function isExpansionClose(lexed) {
+	let depth = 0;
+	for (let i = lexed.length - 1; i > 0; i--) {
+		const c = lexed.charAt(i);
+		if (c === ")") depth++;
+		else if (c === "(" && --depth === 0)
+			return SUBST_SIGILS.includes(lexed.charAt(i - 1));
+	}
+	return false;
+}
+
+/** @param {string} lexed */
+function isBacktickOpen(lexed) {
+	let ticks = 0;
+	for (let i = 0; i < lexed.length; i++) {
+		if (lexed.charAt(i) === "\\") i++;
+		else if (lexed.charAt(i) === "`") ticks++;
+	}
+	return ticks % 2 === 1;
+}
+
 const COMMAND_OPENER_END =
-	/(?:while|until|if|elif|then|do|else|for|time|coproc|!|\{)$/;
+	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
 
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
@@ -58,10 +83,11 @@ function backtickEnd(text, from) {
 /** @type {Record<string, string>} */
 const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
 
-/** @type {Record<"P" | "B", { open: string, close: string, nests: string }>} */
-const EXPANSIONS = {
+/** @type {Record<"P" | "B" | "G", { open: string, close: string, nests: string }>} */
+const MATCHED_PAIRS = {
 	P: { open: "${", close: "}", nests: "" },
 	B: { open: "$[", close: "]", nests: "[" },
+	G: { open: "(", close: ")", nests: "(" },
 };
 
 const QUOTE_FRAMES = "SDE";
@@ -69,8 +95,9 @@ const QUOTE_FRAMES = "SDE";
 /** @type {Record<string, string>} */
 const FRAME_CLOSERS = {
 	C: ")",
-	P: EXPANSIONS.P.close,
-	B: EXPANSIONS.B.close,
+	P: MATCHED_PAIRS.P.close,
+	B: MATCHED_PAIRS.B.close,
+	G: MATCHED_PAIRS.G.close,
 	T: "`",
 	D: '"',
 	S: "'",
@@ -80,8 +107,8 @@ const FRAME_CLOSERS = {
 /** @type {Record<string, string>} */
 const FRAME_OPENERS = {
 	C: "$(",
-	P: EXPANSIONS.P.open,
-	B: EXPANSIONS.B.open,
+	P: MATCHED_PAIRS.P.open,
+	B: MATCHED_PAIRS.B.open,
 	T: "`",
 	D: '"',
 	S: "'",
@@ -483,7 +510,8 @@ class Lexer {
 				return this.lexSubst(text, i, n);
 			case "P":
 			case "B":
-				return this.lexExpansion(text, i, f);
+			case "G":
+				return this.lexMatchedPair(text, i, f);
 			case "T":
 				return this.lexBacktickBody(text, i);
 			default:
@@ -605,14 +633,14 @@ class Lexer {
 	/** @param {number} j @param {"P" | "B"} frame */
 	openExpansion(j, frame) {
 		this.out = this.out.slice(0, -1);
-		this.openFrame(EXPANSIONS[frame].open, this.out);
+		this.openFrame(MATCHED_PAIRS[frame].open, this.out);
 		this.push(frame);
 		return j + 1;
 	}
 
-	/** @param {string} text @param {number} i @param {"P" | "B"} f */
-	lexExpansion(text, i, f) {
-		const { close, nests } = EXPANSIONS[f];
+	/** @param {string} text @param {number} i @param {"P" | "B" | "G"} f */
+	lexMatchedPair(text, i, f) {
+		const { close, nests } = MATCHED_PAIRS[f];
 		const j = indexOfAny(text, `'"\\\`$${close}${nests}`, i);
 		if (j < 0) {
 			this.span += text.slice(i);
@@ -635,7 +663,7 @@ class Lexer {
 		else if (c === "'") this.single(this.span.slice(0, -1));
 		else if (c === '"') this.push("D");
 		else if (c === "`") this.push("T");
-		else if (c === "[") this.push("B");
+		else if (nests.includes(c)) this.push(f);
 		return j + 1;
 	}
 
@@ -680,14 +708,66 @@ class Lexer {
 
 	/** @param {string} text @param {number} j */
 	lexOpenParen(text, j) {
-		const end = this.isAtDelimiterSigil()
-			? Lexer.substitutionEnd(text, j + 1)
-			: -1;
+		const group = this.extglobGroup(text, j);
+		if (group?.open) return this.openGroup(j);
+		const end = group ? group.end : this.delimiterSubstitutionEnd(text, j);
 		if (end < 0) return this.lexParen(text, j);
 		const sigil = this.out.slice(-1);
 		this.out = this.out.slice(0, -1);
 		this.addSpan(sigil + text.slice(j, end));
 		return end;
+	}
+
+	/** @param {string} text @param {number} j */
+	delimiterSubstitutionEnd(text, j) {
+		return this.isAtDelimiterSigil() ? Lexer.substitutionEnd(text, j + 1) : -1;
+	}
+
+	/**
+	 * #6596 @param {string} text @param {number} j
+	 * @returns {{ open: true } | { open: false, end: number } | null}
+	 */
+	extglobGroup(text, j) {
+		if (!this.isAtExtglobSigil()) return null;
+		const end = Lexer.frameEnd(text, j + 1, "G");
+		const body = text.slice(j + 1, end < 0 ? text.length : end - 1);
+		if (body.trim() === "" && this.isInCommandName()) return null;
+		return end < 0 ? { open: true } : { open: false, end };
+	}
+
+	/** @param {number} j */
+	openGroup(j) {
+		const sigil = this.out.slice(-1);
+		this.out = this.out.slice(0, -1);
+		this.openFrame(`${sigil}(`, this.out);
+		this.push("G");
+		return j + 1;
+	}
+
+	isInCommandName() {
+		let start = this.out.length - 1;
+		while (start > 0 && !WORD_END.test(this.out.charAt(start - 1))) start--;
+		return this.isAtCommandStart(this.out.slice(0, start));
+	}
+
+	isAtExtglobSigil() {
+		const sigil = this.out.slice(-1);
+		if (sigil === "" || !EXTGLOB_SIGILS.includes(sigil)) return false;
+		return sigil !== "!" || !this.isAtCommandStart(this.out.slice(0, -1));
+	}
+
+	/** @param {string} lexed @returns {boolean} */
+	isAtCommandStart(lexed) {
+		let end = lexed.length;
+		while (end > 0 && " \t".includes(lexed.charAt(end - 1))) end--;
+		const before = lexed.slice(0, end);
+		const last = before.slice(-1);
+		if (last === "" || COMMAND_STOP.includes(last)) return true;
+		if (last === ")") return !isExpansionClose(before);
+		if (last === "`")
+			return isBacktickOpen(before) || this.isAtWordStart(before);
+		const opener = COMMAND_OPENER_END.exec(before);
+		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
 	}
 
 	isAtDelimiterSigil() {
