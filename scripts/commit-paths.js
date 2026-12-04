@@ -112,11 +112,13 @@ function removeHookStamps() {
 		encoding: "utf8",
 		env: { ...process.env, GIT_INDEX_FILE: index },
 	});
-	if (tree.status !== 0)
-		return leftBehind(
+	if (tree.status !== 0) {
+		leftBehind(
 			"a hook's stamp",
 			`git could not write the checked tree: ${(tree.stderr ?? "").trim()}`,
 		);
+		return;
+	}
 	const stamps = [precommitStamp(gitDir)];
 	const review = reviewTierStamp(gitDir, process.env.CLAUDE_CODE_SESSION_ID);
 	if (review !== null) stamps.push(review);

@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { writeFd, writeTerminal } from "./write-fd.js";
 
 const PAUSES_TO_CEILING = 10_000 / 10;
@@ -11,6 +12,25 @@ const eagain = () => {
 };
 
 const bytes = (data: unknown) => data as Buffer;
+
+const refusingGate = () => {
+	const child = keptSpawn("fd").spawn(
+		process.execPath,
+		[
+			"-e",
+			`process.stdin.resume().on("end", () => { require(${JSON.stringify(require.resolve("./write-fd.js"))}).writeFd(2, "refused\\n"); process.exitCode = 2; });`,
+		],
+		{ stdio: ["pipe", "ignore", "pipe"] },
+	);
+	let stderr = "";
+	child.stderr.on("data", (chunk: Buffer) => {
+		stderr += chunk;
+	});
+	const status = new Promise<number | null>((resolve) =>
+		child.on("close", resolve),
+	);
+	return { child, status, stderr: status.then(() => stderr) };
+};
 
 const stubPause = () => vi.spyOn(Atomics, "wait").mockReturnValue("timed-out");
 
@@ -56,6 +76,20 @@ describe("writeFd", () => {
 		expect(pause).toHaveBeenCalledTimes(PAUSES_TO_CEILING);
 		expect(() => writeFd(1, "b\n")).toThrow("EAGAIN");
 		expect(pause).toHaveBeenCalledTimes(PAUSES_TO_CEILING);
+	});
+
+	it("keeps a gate's refusal exit, and prints its report, while its stderr reader stays open", async () => {
+		const run = refusingGate();
+		run.child.stdin.end();
+		expect(await run.status).toBe(2);
+		expect(await run.stderr).toBe("refused\n");
+	});
+
+	it("keeps a gate's refusal exit when its stderr reader closed before the report (#6432)", async () => {
+		const run = refusingGate();
+		run.child.stderr.destroy();
+		run.child.stdin.end();
+		expect(await run.status).toBe(2);
 	});
 
 	it("counts a write that takes no bytes toward the ceiling", () => {
