@@ -7870,7 +7870,7 @@ describe("a quoted backtick substitution (#6521)", () => {
 					conditional,
 					walked: walkMap(
 						command,
-						(c) => `${literal(c.words[0] ?? "", c.spans).text}@${c.cwd}`,
+						(c) => [literal(c.words[0] ?? "", c.spans).text, c.cwd] as const,
 					),
 				};
 			};

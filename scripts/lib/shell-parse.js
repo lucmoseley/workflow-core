@@ -8,6 +8,7 @@ const {
 	DOUBLE_ESCAPES,
 	unescapeAmong,
 	isProcessSubstitution,
+	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
 	scanSentinels,
@@ -2077,7 +2078,7 @@ const wrapperCdText = (run, spans) =>
 
 /** @param {string} span */
 function spanShown(span) {
-	if (span.startsWith("\\") || expansionOpenLength(span)) return span;
+	if (isEscapeSpan(span) || expansionOpenLength(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
