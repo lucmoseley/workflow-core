@@ -2093,6 +2093,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			`bash -c 'while getopts c: o; do eval "$OPTARG"; done' x -c "a\ngh y"`,
 			["gh=/start"],
 		],
+		[`bash -c '. ./s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'true; source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'n=1; eval "x=\\\${$n}"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -ox errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit 'cd /b' "a\ngh y"`, []],
 		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
 		[`bash -c -x 'cd /b' "a\ngh y"`, []],
 	])(

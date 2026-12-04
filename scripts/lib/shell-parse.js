@@ -2026,21 +2026,28 @@ function isMessageOpen(lx) {
 	);
 }
 
-const POSITIONAL_READ =
-	/\$(?:[0-9@*]|\{#?[0-9@*]|\{!|\{?BASH_ARGV)|\b(?:for|select)[ \t]+\w+[ \t]*(?:[;\n]|do\b)|\bgetopts\b/;
+const ARGUMENT_READER =
+	/\$|(?:^|[\s;&|(){}])(?:\.|source|for|select|getopts)(?=[\s;&|()]|$)/;
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
 	const run = quoteOpenerRun(lx, prefix);
-	if (run === null) return false;
-	let at = run.findIndex((_, i) => isShellScriptNext(run.slice(0, i), spans));
-	if (at < 0) return false;
-	while (at < run.length && isShellScriptNext(run.slice(0, at + 1), spans))
-		at++;
-	const script = run[at];
+	const awaited = run?.findIndex((_, i) =>
+		isShellScriptNext(run.slice(0, i), spans),
+	);
+	if (run === null || awaited === undefined || awaited < 0) return false;
+	const texts = run.map((w) => literal(w, spans).text);
+	const head = texts
+		.slice(0, awaited)
+		.findLastIndex((t) => SHELLS.includes(afterSlash(t)));
+	const at = shellStringAt(
+		afterSlash(texts[head] ?? ""),
+		texts.slice(head + 1),
+	);
+	const script = at === null ? undefined : run[head + 1 + at];
 	if (script === undefined) return false;
 	const { text, known } = literal(script, spans);
-	return known && !POSITIONAL_READ.test(text);
+	return known && !ARGUMENT_READER.test(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */

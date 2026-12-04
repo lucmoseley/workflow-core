@@ -637,9 +637,16 @@ function shellOperandAt(words) {
 			inline ||= [...word.slice(1)].some(
 				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
 			);
-		else i += option.takesNext ? 1 : 0;
+		i += shellOptionValueCount(word);
 	}
 	return { at: words.length, inline };
+}
+
+/** #6811 @param {string} word */
+function shellOptionValueCount(word) {
+	if (word.startsWith("--")) return SHELL_FLAGS.valued.has(word) ? 1 : 0;
+	return [...word.slice(1)].filter((c) => SHELL_FLAGS.valued.has(`-${c}`))
+		.length;
 }
 
 /**
