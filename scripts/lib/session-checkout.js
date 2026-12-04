@@ -271,8 +271,7 @@ function queueRefOrRefuse(dir, root) {
 /**
  * @param {string} cwd
  * @param {Review | null} [review]
- * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null,
- *   coverage: import("./push-coverage.js").Coverage | null }}
+ * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
  */
 function land(cwd, review = null) {
 	const dir = gitTopLevel(cwd, GIT_TIMEOUT_MS);
@@ -292,10 +291,7 @@ function land(cwd, review = null) {
 			merged: false,
 			pushed: false,
 			lander: null,
-			coverage: null,
 		};
-	const { readUncovered } = require("./push-coverage.js");
-	const coverage = readUncovered(dir);
 	const merged = review !== null || !isAncestor(VERIFIED_REF, "HEAD", dir);
 	if (merged) mergeMain(dir, review);
 	const head = git(["rev-parse", "HEAD"], dir);
@@ -321,7 +317,6 @@ function land(cwd, review = null) {
 		merged,
 		pushed: true,
 		lander: startLanderFor(root, dir),
-		coverage,
 	};
 }
 

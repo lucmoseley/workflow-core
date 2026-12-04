@@ -1,7 +1,10 @@
 import json
+import math
 import os
 import sys
 from collections import Counter
+
+import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -15,10 +18,17 @@ CHECKOUTS = {
 
 
 def daily(roots, repos=("workflow-core",)):
-    blocked, active = report.daily_by_repo(
-        roots, START, END, set(repos), checkouts=CHECKOUTS, tally=Counter()
+    days = report.pooled(
+        report.daily_by_repo(
+            roots, START, END, set(repos), checkouts=CHECKOUTS, tally=Counter()
+        )
     )
-    return report.pooled(blocked), report.pooled(active)
+    blocked = {d: sum(b for b, _ in s.values()) for d, s in days.items()}
+    active = {d: sum(a for _, a in s.values()) for d, s in days.items()}
+    return (
+        {d: s for d, s in blocked.items() if s},
+        {d: s for d, s in active.items() if s},
+    )
 
 
 def bash(t, tid, command, background=False):
@@ -214,7 +224,7 @@ def test_each_named_repo_keeps_its_own_days(tmp_path):
             ],
             project=project,
         )
-    blocked, _ = report.daily_by_repo(
+    cells = report.daily_by_repo(
         roots,
         START,
         END,
@@ -222,14 +232,57 @@ def test_each_named_repo_keeps_its_own_days(tmp_path):
         checkouts=CHECKOUTS,
         tally=Counter(),
     )
-    assert blocked["workflow-core"] == {"2026-10-10": 60.0}
-    assert blocked["design-vault"] == {"2026-10-10": 180.0}
+    assert set(cells["workflow-core"]) == set(cells["design-vault"]) == {"2026-10-10"}
+    assert [b for b, _ in cells["workflow-core"]["2026-10-10"].values()] == [60.0]
+    assert [b for b, _ in cells["design-vault"]["2026-10-10"].values()] == [180.0]
 
 
 def test_a_day_with_blocked_time_and_no_active_time_has_no_share():
-    assert report.day_rows({"2026-10-10": 3600.0}, {}) == [
-        ("2026-10-10", 1.0, 0.0, None)
+    assert report.day_rows({"2026-10-10": {"s1": [3600.0, 0.0]}}) == [
+        ("2026-10-10", 1.0, 0.0, None, 1, None)
     ]
+
+
+def test_a_day_counts_each_session_file_with_blocked_or_active_time(tmp_path):
+    for name in ("s1.jsonl", "s2.jsonl"):
+        roots = tree(
+            tmp_path,
+            [
+                assistant("2026-10-10T10:00:00Z"),
+                bash("2026-10-10T10:01:00Z", "t1", "npm test"),
+                result("2026-10-10T10:02:00Z", "t1"),
+            ],
+            name=name,
+        )
+    days = report.pooled(
+        report.daily_by_repo(
+            roots, START, END, {"workflow-core"}, checkouts=CHECKOUTS, tally=Counter()
+        )
+    )
+    days["2026-10-10"][("workflow-core", "idle")] = [0.0, 0.0]
+    assert [r.sessions for r in report.day_rows(days)] == [2]
+
+
+def test_day_se_is_the_delta_method_over_sessions():
+    se = report.day_se([[10.0, 40.0], [20.0, 60.0]])
+    assert se == pytest.approx(math.sqrt(2 / 1 * 8) / 100)
+
+
+def test_a_one_session_day_has_no_se():
+    assert report.day_se([[10.0, 40.0]]) is None
+
+
+def test_the_floor_admits_a_day_at_fifty_sessions_and_not_at_forty_nine():
+    assert (report.floor(49), report.floor(50)) == ("fail", "pass")
+
+
+def test_the_header_names_the_scan_date():
+    assert report.header(
+        ["workflow-core", "mantahostels"], START, END, "2026-12-04T11:00:00Z"
+    ) == (
+        "workflow-core + mantahostels main sessions, "
+        "2026-10-10T00:00:00Z to 2026-10-12T00:00:00Z, scanned 2026-12-04T11:00:00Z"
+    )
 
 
 def test_a_checkout_queue_log_sits_in_its_markers_dir():
