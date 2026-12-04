@@ -207,7 +207,6 @@ export class TopScopes {
 		if (span !== null) this.closedSubstitutions.push({ ...span, end: at });
 	}
 
-	/** #6817 */
 	blankedViews(prefix: string): BlankedViews {
 		const lead = this.carriedHead;
 		const leadLength = lead?.bodies.length ?? 0;
