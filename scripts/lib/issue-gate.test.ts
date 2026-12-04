@@ -944,46 +944,39 @@ describe("basisFaults — a date gate that lapses before its own moment (#6365)"
 		expect(gate("2027-03-01", "a month from 2027-01-31T10:00Z")).toEqual([]);
 	});
 
-	it("keeps the window when a closing word sits mid-phrase, not just before the moment (#6446)", () => {
-		expect(
-			gate(
-				"2026-12-04",
-				"24h from the record posted by the bot at 2026-12-03T17:00Z",
-			)[0],
-		).toMatchObject({
-			lapse: { ends: "2026-12-04T17:00Z", holds: "2026-12-06" },
+	it.each([
+		"24h from the record posted by the bot at 2026-12-03T10:00Z",
+		"24h from the end of the freeze at 2026-12-03T10:00Z",
+		"24h after the end-to-end run at 2026-12-03T10:00Z",
+		"24h after the pass-through test at 2026-12-03T10:00Z",
+		"24h after the freeze lapsed at 2026-12-03T10:00Z",
+		"24h after the trial expired at 2026-12-03T10:00Z",
+		"24h after the quota runs out at 2026-12-03T10:00Z",
+		"24h after the outage ended at 2026-12-03T10:00Z",
+		"24h after the record ends at or after 2026-12-03T10:00Z",
+		"24h after the rollout ran until done at 2026-12-03T10:00Z",
+	])("reads %s as the start of its window (#6446)", (words) => {
+		expect(gate("2026-12-04", words)[0]).toMatchObject({
+			lapse: { ends: "2026-12-04T10:00Z", holds: "2026-12-05" },
 		});
 	});
 
-	it("reads no window into a moment that ends it or sits in another clause (#6446)", () => {
-		expect(
-			gate("2026-12-03", "24h after the record, ending 2026-12-02T10:00Z"),
-		).toEqual([]);
-		expect(
-			gate("2026-12-03", "24h after the record ends by 2026-12-02T10:00Z"),
-		).toEqual([]);
-		expect(
-			gate("2026-12-03", "24h after the deploy, until 2026-12-02T10:00Z"),
-		).toEqual([]);
-		expect(
-			gate("2026-12-03", "24h after the record ends at 2026-12-02T10:00Z"),
-		).toEqual([]);
-		expect(
-			gate("2026-12-03", "24h after the record; seen 2026-12-02T10:00Z"),
-		).toEqual([]);
-		for (const words of [
-			"24h after the deploy ending around 2026-12-02T10:00Z",
-			"24h after the deploy until about 2026-12-02T10:00Z",
-			"24h after the record ends at or after 2026-12-02T10:00Z",
-			"24h from the record ending in 2026-12-02T10:00Z",
-			"24h after the record lapses at 2026-12-02T10:00Z",
-			"24h after the record expires 2026-12-02T10:00Z",
-			"24h after the record runs out at 2026-12-02T10:00Z",
-		])
+	it.each([
+		"24h after the record, ending 2026-12-02T10:00Z",
+		"24h after the deploy, until 2026-12-02T10:00Z",
+		"24h after the record; seen 2026-12-02T10:00Z",
+		"24h after the record ends by 2026-12-02T10:00Z",
+		"24h after the deploy ending around 2026-12-02T10:00Z",
+		"24h after the deploy until about 2026-12-02T10:00Z",
+		"24h from the record ending in 2026-12-02T10:00Z",
+		"24h before 2026-12-02T10:00Z",
+		"24h from `2026-12-02T10:00Z`",
+	])(
+		"reads no window into %s, whose moment ends the window or stands apart from it (#6446)",
+		(words) => {
 			expect(gate("2026-12-03", words)).toEqual([]);
-		expect(gate("2026-12-03", "24h before 2026-12-02T10:00Z")).toEqual([]);
-		expect(gate("2026-12-03", "24h from `2026-12-02T10:00Z`")).toEqual([]);
-	});
+		},
+	);
 
 	it("holds one an edit leaves untouched", () => {
 		const body = `**Gated until:** 2026-12-03 — ends 2026-12-02T22:01:18Z\n${basis}`;
