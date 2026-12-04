@@ -43,6 +43,10 @@ import {
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
+const placedTexts = (command: string) =>
+	placeSegments(parseCommand(command)).map(
+		(p) => p && command.slice(p.from, p.to),
+	);
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -1232,9 +1236,7 @@ describe("walkCommands", () => {
 
 	it("places the command after a backtick that ends a heredoc on its line (#6457)", () => {
 		const command = "x=`cat <<EOF\nhi\nEOF` ; git push\ngit tag v1";
-		const placed = placeSegments(parseCommand(command)).map(
-			(p) => p && command.slice(p.from, p.to),
-		);
+		const placed = placedTexts(command);
 		expect(placed).toContain(" git push");
 		expect(placed).toContain("git tag v1");
 	});
@@ -8204,9 +8206,7 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 
 	it("places a quoted backtick span joined at a backslash pair (#6590)", () => {
 		const command = 'git commit -m "`echo a\\\\\ngit push`"; git s';
-		const placed = placeSegments(parseCommand(command)).map(
-			(p) => p && command.slice(p.from, p.to),
-		);
+		const placed = placedTexts(command);
 		expect(placed).toContain('git commit -m "`echo a\\\\\ngit push`"');
 		expect(placed).toContain("echo a\\\\\ngit push");
 		expect(placed).toContain(" git s");
@@ -8220,19 +8220,12 @@ describe("a top-level escaped backslash before a newline (#6694)", () => {
 		["echo a\\\ngit push", ["echo a\\\ngit push"]],
 		["echo 'a\\\\\nb'\ngit push", ["echo 'a\\\\\nb'", "git push"]],
 	])("places each segment of %j", (command, expected) => {
-		const placed = placeSegments(parseCommand(command)).map(
-			(p) => p && command.slice(p.from, p.to),
-		);
+		const placed = placedTexts(command);
 		expect(placed).toEqual(expected);
 	});
 });
 
 describe("a bare backtick body ending a line in an even backslash run (#6713)", () => {
-	const placed = (command: string) =>
-		placeSegments(parseCommand(command)).map(
-			(p) => p && command.slice(p.from, p.to),
-		);
-
 	it("joins the continuation the backtick pass leaves, as its $(…) twin", () => {
 		expect(parseCommand("x=`echo a\\\\\ngit push`; git s").segments).toEqual(
 			parseCommand("x=$(echo a\\\ngit push); git s").segments,
@@ -8241,7 +8234,7 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 
 	it("places every segment of the joined body", () => {
 		const command = "x=`echo a\\\\\ngit push`; git s";
-		expect(placed(command)).toEqual([
+		expect(placedTexts(command)).toEqual([
 			"x=",
 			null,
 			"echo a\\\\\ngit push",
@@ -8252,7 +8245,7 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 	});
 
 	it("places the line after a kept backslash pair at its own first character", () => {
-		expect(placed("x=`echo a\\\\\\\\\ngit push`")).toEqual([
+		expect(placedTexts("x=`echo a\\\\\\\\\ngit push`")).toEqual([
 			"x=",
 			null,
 			"echo a\\\\\\\\",
@@ -8262,9 +8255,15 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 	});
 
 	it("places the body after a blank line that follows the continuation", () => {
-		const places = placed("x=`echo a\\\\\n\ngit push`; git s");
-		expect(places).toContain("git push");
-		expect(places).toContain(" git s");
+		expect(placedTexts("x=`echo a\\\\\n\ngit push`; git s")).toEqual([
+			"x=",
+			null,
+			"echo a",
+			"git push",
+			null,
+			"",
+			" git s",
+		]);
 	});
 
 	it.each([
@@ -8273,7 +8272,7 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 		["x=`echo 'a\\\\b'; git push`; git s", "echo 'a\\\\b'"],
 		['x=`echo "a\\\\$b"; git push`; git s', 'echo "a\\\\$b"'],
 	])("places an escaped body %j", (command, body) => {
-		const places = placed(command);
+		const places = placedTexts(command);
 		expect(places).toContain(body);
 		expect(places).toContain(" git s");
 	});
