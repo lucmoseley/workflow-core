@@ -8765,12 +8765,15 @@ function stepAfterFlags(st, wrapper, spans) {
  */
 function unexportedNames(words, spans) {
 	const typed = words.map((w) => literal(w, spans));
-	const at = typed.findIndex((t) => !["command", "builtin"].includes(t.text));
-	const [head, ...args] = at < 0 ? [] : typed.slice(at);
-	const flags = args.map((a) => a.text).filter((a) => /^[-+]/.test(a));
+	let at = 0;
+	while (["command", "builtin"].includes(typed[at]?.text ?? ""))
+		for (at++; typed[at]?.text.startsWith("-"); ) at++;
+	const [head, ...args] = typed.slice(at);
+	const flagged = (/** @type {{ text: string }} */ a) => /^[-+]/.test(a.text);
+	const flags = args.filter(flagged).map((a) => a.text);
 	if (head === undefined || !unexports(head.text, flags)) return [];
 	return args
-		.filter((a) => !/^[-+]/.test(a.text))
+		.filter((a) => !flagged(a))
 		.map((a) => (a.known ? beforeFirst(a.text, "=") : null));
 }
 
@@ -8886,7 +8889,7 @@ function noteEnvOption(st, wrapper, name, value) {
 	}
 	if (
 		wrapper === WRAPPERS.get("sudo") &&
-		["-E", "--preserve-env"].includes(name)
+		(name === "-E" || (name === "--preserve-env" && value === ""))
 	)
 		st.keepsEnv = true;
 }

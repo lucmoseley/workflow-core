@@ -143,6 +143,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"GH_REPO=o/r bash -c 'declare +x GH_REPO; gh pr merge 12'",
 		"GH_REPO=o/r bash -c 'unset G$X; gh pr merge 12'",
 		"GH_REPO=o/r env -i bash -c 'gh pr merge 12'",
+		"GH_REPO=o/r sudo --preserve-env=PATH gh pr merge 12",
+		"GH_REPO=o/r bash -c 'command -p unset GH_REPO; gh pr merge 12'",
 	])(
 		"%s, its GH_REPO removed before gh runs, is looked up (#6854)",
 		(command) => {
