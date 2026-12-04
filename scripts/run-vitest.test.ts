@@ -20,7 +20,10 @@ import {
 	onTestFinished,
 	vi,
 } from "vitest";
-import { tmpRootWithMarkers, writeLoadavg } from "./lib/admission-testkit.ts";
+import {
+	buildIsolatedEnv,
+	tmpRootWithMarkers,
+} from "./lib/admission-testkit.ts";
 import { readCurrentBootId, readProcStartOf } from "./lib/arbiter-proc.js";
 import type { LockRecord, ReadLock } from "./lib/arbiter-records.js";
 import {
@@ -109,12 +112,6 @@ const EMPTY_SELECTION_FILTER = "wfc-empty-selection";
 const REPO_ROOT = path.resolve(__dirname, "..");
 // guess: well past a real child's few seconds, #2284
 const REAL_CHILD_TIMEOUT_MS = 20_000;
-
-// #6843
-const buildQuietLoadEnv = (dir: string) => ({
-	WFC_LOADAVG: writeLoadavg(dir, 0.5),
-	WFC_LOAD_CEILING: "",
-});
 
 const dirs: string[] = [];
 
@@ -1007,9 +1004,10 @@ describe("a real subprocess, piped and read slowly", {
 			{
 				env: {
 					...process.env,
+					// #6843
+					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					CLAUDE_PROJECT_DIR: dir,
-					...buildQuietLoadEnv(dir),
 				},
 				stdio: ["ignore", "pipe", "ignore"],
 			},
@@ -1068,11 +1066,12 @@ describe("the runner's own reap, on its entry (#6263)", {
 			{
 				env: {
 					...process.env,
+					// #6843
+					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					WFC_MEMINFO: meminfo,
 					WFC_REAP_SCRIPT: reaper,
 					CLAUDE_PROJECT_DIR: dir,
-					...buildQuietLoadEnv(dir),
 				},
 				encoding: "utf8",
 			},
@@ -1120,9 +1119,10 @@ describe("a runner flag npm swallowed, launched through `npm run` (#2284)", {
 			cwd: dir,
 			env: {
 				...process.env,
+				// #6843
+				...buildIsolatedEnv(dir),
 				WFC_RUN_VITEST_BIN: bin,
 				CLAUDE_PROJECT_DIR: dir,
-				...buildQuietLoadEnv(dir),
 			},
 			stdio: ["ignore", "pipe", "pipe"],
 		});
