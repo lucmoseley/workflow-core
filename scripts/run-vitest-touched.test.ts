@@ -18,9 +18,10 @@ import {
 	touchedTemplate,
 } from "./lib/run-vitest-touched-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
-import { TOUCHED_BOUND } from "./lib/touched-tests.js";
 
 isolateEach();
+
+const TOUCHED_BOUND = 120;
 
 const BOUND_READERS = Array.from(
 	{ length: TOUCHED_BOUND + 1 },

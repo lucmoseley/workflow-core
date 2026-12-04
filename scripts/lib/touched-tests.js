@@ -581,4 +581,4 @@ function touchedBanner(
 /** @param {string[][]} lists */
 const sortedUnion = (...lists) => [...new Set(lists.flat())].sort();
 
-module.exports = { readTouchedBase, selectTouched, TOUCHED_BOUND };
+module.exports = { readTouchedBase, selectTouched };
