@@ -118,6 +118,33 @@ function mergeRepo() {
 	return { root, git, tryGit, change, hooks, fresh };
 }
 
+const sideAddsGuard = (
+	{ root, git }: ReturnType<typeof mergeRepo>,
+	libA?: string,
+) => {
+	git("checkout", "-q", "side");
+	fs.writeFileSync(
+		path.join(root, ADDED),
+		lines("#!/bin/sh", 'source "$(dirname "$0")/lib/a.sh"', "exit 2"),
+	);
+	if (libA !== undefined) fs.writeFileSync(path.join(root, LIB_A), libA);
+	fs.appendFileSync(
+		path.join(root, "CLAUDE.md"),
+		region(
+			"- Solos hold. **Enforced** (#4514): `scripts/guard-solo.sh` denies it.",
+		),
+	);
+	fs.writeFileSync(
+		path.join(root, SELF_PLUGIN_HOOKS),
+		hooksWiring(GUARD, ADDED),
+	);
+	git("add", "-A");
+	reviewIn(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
+	git("add", "-A");
+	git("commit", "-qm", "side adds a guard");
+	git("checkout", "-q", "main");
+};
+
 describe("a merge carries a row whose sides changed different files of its closure (#4514)", () => {
 	it("commits the merge with the row fresh, no --review run, where each side changed a different library", () => {
 		const { root, git, tryGit, change, hooks, fresh } = mergeRepo();
@@ -306,33 +333,6 @@ describe("a merge carries a row whose sides changed different files of its closu
 		expect(JSON.parse(git("show", `:${ANCHORS}`))[GUARD]).toBe(theirs);
 	});
 
-	const sideAddsGuard = (
-		{ root, git }: ReturnType<typeof mergeRepo>,
-		libA?: string,
-	) => {
-		git("checkout", "-q", "side");
-		fs.writeFileSync(
-			path.join(root, ADDED),
-			lines("#!/bin/sh", 'source "$(dirname "$0")/lib/a.sh"', "exit 2"),
-		);
-		if (libA !== undefined) fs.writeFileSync(path.join(root, LIB_A), libA);
-		fs.appendFileSync(
-			path.join(root, "CLAUDE.md"),
-			region(
-				"- Solos hold. **Enforced** (#4514): `scripts/guard-solo.sh` denies it.",
-			),
-		);
-		fs.writeFileSync(
-			path.join(root, SELF_PLUGIN_HOOKS),
-			hooksWiring(GUARD, ADDED),
-		);
-		git("add", "-A");
-		reviewIn(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
-		git("add", "-A");
-		git("commit", "-qm", "side adds a guard");
-		git("checkout", "-q", "main");
-	};
-
 	it("carries a row HEAD holds none of, a guard the merged-in side added, where only HEAD changed its library (#4801)", () => {
 		const repo = mergeRepo();
 		const { root, git, change } = repo;
@@ -410,12 +410,51 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 		const merged = tryGit("merge", "--no-ff", "--no-edit", "side");
 		expect(merged.status).not.toBe(0);
 		expect(merged.stderr).toContain(`drops ${GUARD}'s row in the merge`);
+		expect(merged.stderr).toContain("git commit --no-edit");
 
 		const r = tryGit("commit", "--no-edit");
 		expect(r.status, r.stderr).toBe(0);
 		expect(JSON.parse(git("show", `HEAD:${ANCHORS}`))).not.toHaveProperty([
 			GUARD,
 		]);
+	});
+
+	it("keeps refusing an orphaned row both parents hold, its pair", () => {
+		const { root, git, change } = mergeRepo();
+		git("checkout", "-q", "side");
+		fs.rmSync(path.join(root, GUARD));
+		fs.writeFileSync(path.join(root, "CLAUDE.md"), region());
+		fs.writeFileSync(path.join(root, SELF_PLUGIN_HOOKS), hooksWiring());
+		git("add", "-A");
+		git("commit", "-qm", "side deletes the guard, keeping its row");
+		git("checkout", "-q", "main");
+		change("main", { [LIB_A]: lines("a() { exit 1; }") });
+
+		git("merge", "--no-ff", "--no-commit", "side");
+		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
+
+		expect(r.code).toBe(1);
+		expect(r.json).toHaveProperty("dropped", []);
+		expect(r.report).toContain(`ORPHAN-ANCHOR  ${GUARD}`);
+	});
+
+	it("never drops the row of a guard one side added, which the merge base holds none of", () => {
+		const repo = mergeRepo();
+		const { root, git } = repo;
+		sideAddsGuard(repo);
+
+		git("merge", "--no-ff", "--no-commit", "side");
+		const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+		fs.writeFileSync(
+			path.join(root, "CLAUDE.md"),
+			claude.slice(0, claude.lastIndexOf("## Conventions")),
+		);
+		git("add", "CLAUDE.md");
+		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
+
+		expect(r.code).toBe(1);
+		expect(r.json).toHaveProperty("dropped", []);
+		expect(r.report).toContain(`ORPHAN-ANCHOR  ${ADDED}`);
 	});
 });
 

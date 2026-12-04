@@ -48,7 +48,7 @@ const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	judgeCarry,
 	readMerge,
-	writeCarried,
+	writeSettled,
 } = require("./lib/registry-carry.js");
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
 
@@ -3099,7 +3099,7 @@ const buildReviewLine = (guard) => `${reviewCommand()} ${guard}`;
  * @param {Ctx} ctx
  * @param {FaultItem[]} added
  * @param {import("./lib/check.js").Sides} sides
- * @returns {{ refuse: FaultItem[], remedy: string[], data: { carried: string[] } }}
+ * @returns {{ refuse: FaultItem[], remedy: string[], data: { carried: string[], dropped: string[] } }}
  */
 function settleStale(ctx, added, sides) {
 	const stale = added.map(staleOf).filter((w) => w !== null);
@@ -3118,14 +3118,14 @@ function settleStale(ctx, added, sides) {
 		stale.filter((w) => !settled.has(w.guard)),
 		{ tip, pushed },
 	);
-	const data = { carried: carry?.carried ?? [] };
+	const data = { carried: carry?.carried ?? [], dropped: carry?.dropped ?? [] };
 	if (settled.size === 0 || carry?.lands) return { refuse, remedy, data };
 	return {
 		refuse: [...added.filter(isSettled), ...refuse],
 		remedy: [
 			...remedy,
 			"",
-			`${settled.size} row(s) above settle across this merge (#4514),`,
+			`${settled.size} row(s) above settle across this merge (#4514, #6684),`,
 			"  but git wrote this merge's tree before this hook ran. Finish the merge with them settled:",
 			"    git commit --no-edit",
 		],
@@ -3156,21 +3156,27 @@ function carryMerge(ctx, stale, sides) {
 						.map((w) => w.guard),
 				)
 			: null;
-	const { carried, dropped, kept, none } = judgeCarry(root, merge, stale, {
-		oursStale: staleOn(sides.baseline),
-		readTheirsFresh: (rev) => {
-			const r = sides.read(rev);
-			return r.outcome === "BROKEN" || r.outcome === "SKIP"
-				? null
-				: freshOf(r.envelope);
+	const { carried, dropped, kept, none, notDropped } = judgeCarry(
+		root,
+		merge,
+		stale,
+		{
+			oursStale: staleOn(sides.baseline),
+			readTheirsFresh: (rev) => {
+				const r = sides.read(rev);
+				return r.outcome === "BROKEN" || r.outcome === "SKIP"
+					? null
+					: freshOf(r.envelope);
+			},
 		},
-	});
+	);
 	if (none) ctx.say(`no row carried across this merge: ${none}.`);
+	if (notDropped) ctx.say(`no row dropped in this merge: ${notDropped}.`);
 	for (const k of kept) ctx.say(`not carried ${k.guard} — ${k.why}.`);
 	if (carried.length === 0 && dropped.length === 0)
 		return { carried: [], dropped: [], lands: merge.lands };
 	if (merge.lands) {
-		const failed = writeCarried(root, ANCHORS, { carried, dropped });
+		const failed = writeSettled(root, { carried, dropped });
 		if (failed) {
 			ctx.say(`no row carried across this merge: ${failed}.`);
 			return { carried: [], dropped: [], lands: true };
