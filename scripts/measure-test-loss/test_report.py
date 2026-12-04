@@ -289,3 +289,77 @@ def test_a_checkout_queue_log_sits_in_its_markers_dir():
     assert report.queue_log_of("/home/x/design-vault") == (
         "/home/x/design-vault/.claude/tmp/markers/.suite-queue-exits.jsonl"
     )
+
+
+def refusal(t, tid):
+    r = result(t, tid)
+    r["message"]["content"][0].update(
+        is_error=True,
+        content="PreToolUse:Bash hook error: Run the command with this launch in place of its own",
+    )
+    return r
+
+
+# #6447
+def test_a_call_a_hook_refused_is_not_a_test_wait_unlike_one_that_ran(tmp_path):
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:00:00Z", "t1", "npm run test -- a.test.ts"),
+            refusal("2026-10-10T10:00:02Z", "t1"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {}
+
+
+# #6447
+def test_a_commit_gate_wait_is_not_a_test_wait_unlike_a_plain_test_call(tmp_path):
+    roots = tree(
+        tmp_path,
+        [
+            bash(
+                "2026-10-10T10:00:00Z",
+                "t1",
+                "python3 -m pytest a_test.py && node scripts/commit-paths.js -m m a.py",
+            ),
+            result("2026-10-10T10:10:00Z", "t1"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {}
+
+
+# #6447
+def test_every_wait_inside_a_background_run_is_idle(tmp_path):
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:00:00Z", "t1", "npm run test", background=True),
+            bash("2026-10-10T10:00:10Z", "w1", "node scripts/in-flight-runs.js wait"),
+            result("2026-10-10T10:09:10Z", "w1"),
+            bash("2026-10-10T10:09:20Z", "w2", "bash scripts/bg-run.sh wait t"),
+            notice("2026-10-10T10:12:20Z", "t1"),
+            result("2026-10-10T10:12:21Z", "w2"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {"2026-10-10": 540.0 + 180.0}
+
+
+# #6447
+def test_a_wait_one_run_already_counted_is_not_counted_again_for_the_next(tmp_path):
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:00:00Z", "t1", "npm run test", background=True),
+            bash("2026-10-10T10:00:01Z", "t2", "npm run test", background=True),
+            bash("2026-10-10T10:00:10Z", "w1", "node scripts/in-flight-runs.js wait"),
+            notice("2026-10-10T10:05:10Z", "t1"),
+            result("2026-10-10T10:05:11Z", "w1"),
+            assistant("2026-10-10T10:05:20Z"),
+            notice("2026-10-10T10:06:00Z", "t2"),
+        ],
+    )
+    blocked, _ = daily(roots)
+    assert blocked == {"2026-10-10": 300.0 + 1.0 + 40.0}

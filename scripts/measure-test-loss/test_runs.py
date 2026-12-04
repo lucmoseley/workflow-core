@@ -159,3 +159,45 @@ def test_a_torn_ledger_line_is_reported(tmp_path):
     ).stderr
     ledger = tmp_path / ".test-runs.jsonl"
     assert f"fail-open: torn line in {ledger} skipped: JSONDecodeError" in err
+
+
+# #6447
+def test_the_commit_gate_canary_run_is_left_out(tmp_path):
+    claude = tmp_path / ".claude"
+    markers = claude / "tmp" / "markers"
+    markers.mkdir(parents=True)
+    (claude / "workflow-core.json").write_text(
+        json.dumps({"testCanary": "scripts/verdict-canary.test.ts"})
+    )
+    out, dump = run(
+        markers,
+        [
+            line(
+                "2026-10-21T00:00:00Z",
+                "named",
+                "red",
+                argv=["scripts/verdict-canary.test.ts"],
+            ),
+            line("2026-10-21T01:00:00Z", "named", "red", argv=["scripts/a.test.ts"]),
+        ],
+    )
+    assert [r["argv"] for r in dump] == [["scripts/a.test.ts"]]
+    assert out.startswith("runs 1 ")
+
+
+# #6447
+def test_an_unreadable_settings_file_keeps_the_canary_runs_and_says_so(tmp_path):
+    claude = tmp_path / ".claude"
+    markers = claude / "tmp" / "markers"
+    markers.mkdir(parents=True)
+    (claude / "workflow-core.json").write_text("{")
+    (markers / ".test-runs.jsonl").write_text(
+        json.dumps(line("2026-10-21T00:00:00Z", "named", "red")) + "\n"
+    )
+    err = subprocess.run(
+        [sys.executable, "-I", RUNS, str(markers), START, END],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stderr
+    assert "fail-open: unread " in err and "canary runs kept: JSONDecodeError" in err
