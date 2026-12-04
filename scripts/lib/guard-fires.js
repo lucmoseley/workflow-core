@@ -7,7 +7,7 @@ const { coreRoot } = require("./script-path.js");
 const { readRunningHooks } = require("./core-hooks.js");
 const { asObject, isObject } = require("./json-shape.mts");
 const { parseCommandNaming } = require("./shell-parse.js");
-const { hookArgv } = require("./hook-argv.js");
+const { parseHookArgv } = require("./hook-argv.mts");
 
 const SHIM = "scripts/run-pinned-guards.js";
 
@@ -48,7 +48,7 @@ const isGuardWord = (word) =>
  */
 function guardKey(command, args) {
 	const text = String(command || "");
-	const exec = hookArgv(text, args);
+	const exec = parseHookArgv(text, args);
 	const { words, at } = exec
 		? { words: exec, at: exec.findIndex(isGuardWord) }
 		: parseCommandNaming(text, isGuardWord);

@@ -43,10 +43,19 @@ const {
 	parseArithmeticCommand,
 	beforeFirst,
 	PARALLEL_NAMES,
+	REDIRECT_OPS,
+	REDIRECT_FD,
+	redirectOperatorAt,
+	operatorAt,
 } = require("./shell-words.js");
+const {
+	NAME,
+	NAME_PREFIX,
+	isName,
+	parseAssignment,
+} = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
-const { parseAssignment } = require("./assignment-word.js");
 const {
 	dirsAfter,
 	moveDir,
@@ -61,6 +70,7 @@ const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
 	SPACE,
+	METACHARACTERS,
 	backtickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
@@ -452,23 +462,6 @@ function isConditionalTail(words) {
 	return false;
 }
 
-const REDIRECT_OPS = [
-	"&>>",
-	"&>",
-	">>",
-	">|",
-	">&",
-	"<<<",
-	"<<-",
-	"<<",
-	"<>",
-	"<&",
-];
-
-/** @param {readonly string[]} table @param {string} text @param {number} at */
-const operatorAt = (table, text, at) =>
-	table.find((op) => text.startsWith(op, at));
-
 /**
  * @param {string} word
  * @param {string[]} words
@@ -498,6 +491,8 @@ function cutRedirects(word, words, start, { out, redirs }) {
 	return i;
 }
 
+const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
+
 /** @param {string} before @param {string} from @param {string[]} out */
 function parseOperator(before, from, out) {
 	let pre = before;
@@ -508,9 +503,9 @@ function parseOperator(before, from, out) {
 		rest = `&${rest}`;
 		fd = "&";
 	}
-	if (!fd && /^(?:[0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/.test(pre)) fd = pre;
+	if (!fd && WHOLE_REDIRECT_FD.test(pre)) fd = pre;
 	else if (pre) out.push(pre);
-	const op = operatorAt(REDIRECT_OPS, rest, 0) ?? rest.charAt(0);
+	const op = redirectOperatorAt(rest);
 	return { fd, op, rest: rest.slice(op.length) };
 }
 
@@ -1334,22 +1329,23 @@ function parseCommandLines(subject, lx) {
 		const inSubst = inSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
+		const atSubscriptLevel = lx.isAtSubscriptLevel();
 		const isDue = (/** @type {Waiting} */ { depth }) =>
-			depth >= nests.length && lx.frames === "";
+			depth >= nests.length && lx.frames === "" && !atSubscriptLevel;
+		const isHeld = (/** @type {OpenerRead} */ { deferred }) =>
+			deferred || atSubscriptLevel;
 		const due = waiting.filter(isDue);
 		waiting = [
 			...waiting.filter((d) => !isDue(d)),
-			...opened.heredocsRead
-				.filter(({ deferred }) => deferred)
-				.map(({ heredoc, holding }) => ({
-					heredoc,
-					depth: nests.length - holding,
-				})),
+			...opened.heredocsRead.filter(isHeld).map(({ heredoc, holding }) => ({
+				heredoc,
+				depth: nests.length - holding,
+			})),
 		];
 		open = [
 			...due.map(({ heredoc }) => ({ ...heredoc, inSubst })),
 			...opened.heredocsRead
-				.filter(({ deferred }) => !deferred)
+				.filter((read) => !isHeld(read))
 				.map(({ heredoc }) => heredoc),
 		];
 	});
@@ -1922,18 +1918,32 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
+const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
+const SIGIL_READ_AS_WORD = "$";
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
 function splitAtOpenWord(lx, prefix = lx.prefix) {
-	const units = prefix.split("");
-	for (const [first, last] of lx.closedSubstitutions())
-		units.fill("_", first, last + 1);
-	const segment = lastEntry(flatten(units.join("")), "flattened segment");
-	let start = segment.length;
-	while (start > 0 && !isWordBreakAt(segment, start - 1)) start--;
-	const at = prefix.length - segment.length + start;
+	const substitutionsBlanked = prefix.split("");
+	const bodiesBlanked = prefix.split("");
+	for (const { start, bodyStart, end } of lx.closedSubstitutions()) {
+		if (start >= prefix.length) continue;
+		substitutionsBlanked.fill("_", start, end + 1);
+		bodiesBlanked.fill("_", bodyStart, end);
+		if (PROCESS_SUBSTITUTION_SIGIL.test(prefix.charAt(start)))
+			bodiesBlanked[start] = SIGIL_READ_AS_WORD;
+	}
+	const segment = lastEntry(
+		flatten(substitutionsBlanked.join("")),
+		"flattened segment",
+	);
+	let wordStart = segment.length;
+	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
+	const segmentStart = prefix.length - segment.length;
 	return {
-		before: lastEntry(flatten(prefix.slice(0, at)), "flattened segment"),
-		wordSoFar: prefix.slice(at),
+		before: bodiesBlanked
+			.join("")
+			.slice(segmentStart, segmentStart + wordStart),
+		wordSoFar: prefix.slice(segmentStart + wordStart),
 	};
 }
 
@@ -2022,7 +2032,10 @@ function isMessageOpen(lx) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.inSubstitutionBody() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+	lx.hasOpenSubscript() ||
+	lx.inSubstitutionBody() ||
+	isMessageOpen(lx) ||
+	isScriptOpen(lx, spans);
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
 function quoteOpenerRun(lx, prefix) {
@@ -2495,7 +2508,7 @@ function expandedAt(raw, at, double) {
 			end: at + 2,
 			runs: null,
 		};
-	const name = c === "$" ? NAME_PREFIX_RE.exec(raw.slice(at + 1)) : null;
+	const name = c === "$" ? NAME_PREFIX.exec(raw.slice(at + 1)) : null;
 	if (name !== null)
 		return { text: `\${${name[0]}}`, end: at + 1 + name[0].length, runs: null };
 	const end = outerExpansionEnd(raw, at);
@@ -2533,6 +2546,7 @@ const wrapperCdText = (run, spans) =>
 /** @param {string} span */
 function spanShown(span) {
 	if (isEscapeSpan(span) || expansionOpenLength(span)) return span;
+	if (span.length === 1 && METACHARACTERS.includes(span)) return span;
 	if (span.startsWith("$(") || isProcessSubstitution(span))
 		return `${span.slice(0, 2)}…)`;
 	if (span.startsWith("`")) return "`…`";
@@ -2613,14 +2627,10 @@ function parseVarRef(s) {
 		if (close < 0) return null;
 		return { name: s.slice(1, close), rest: s.slice(close + 1) };
 	}
-	const m = NAME_PREFIX_RE.exec(s);
+	const m = NAME_PREFIX.exec(s);
 	if (!m) return null;
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
-
-const NAME = "[A-Za-z_][A-Za-z0-9_]*";
-const NAME_RE = new RegExp(`^${NAME}$`);
-const NAME_PREFIX_RE = new RegExp(`^${NAME}`);
 
 /**
  * #6006
@@ -3182,8 +3192,7 @@ function forgetNames(scope, names) {
 		: [];
 	if (unknown) scope.emptyUnset = false;
 	for (const name of [...all, ...names])
-		if (name !== null && NAME_RE.test(name))
-			recordAssignment(scope, name, null);
+		if (name !== null && isName(name)) recordAssignment(scope, name, null);
 }
 
 /**
@@ -3426,7 +3435,7 @@ function harvestExport(scope, parsed, own, segIdx) {
 		head === "unset" ||
 		(NAME_DECLARERS.has(head) && shellDefinitions(parsed).inBody[segIdx]);
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
-		if (!NAME_RE.test(name)) continue;
+		if (!isName(name)) continue;
 		const m = ASSIGNMENT.exec(w);
 		if (
 			m !== null &&
@@ -4907,7 +4916,7 @@ function isBareCoproc(parsed, segIdx) {
 	const named =
 		subshellNext ||
 		reservedWidth(words, 0, buildSegmentPlace(parsed, segIdx)) === 2;
-	return !named || NAME_RE.test(name);
+	return !named || isName(name);
 }
 
 /** @param {string[]} segments @param {number} segIdx */
@@ -6336,7 +6345,7 @@ const LOOP_NAMERS = new Set(["for", "select"]);
 function loopName(word, spans) {
 	if (word === undefined) return null;
 	const name = knownText(word, spans);
-	return name !== null && NAME_RE.test(name) ? name : null;
+	return name !== null && isName(name) ? name : null;
 }
 
 /** @param {ReadCommand} command @returns {WrittenNames} */
@@ -6382,7 +6391,7 @@ function declaredWrites(args) {
 	const out = { harvested: [], unmodelled: [] };
 	for (const arg of args) {
 		if (/^[-+]/.test(arg)) continue;
-		if (NAME_RE.test(arg) || ASSIGNMENT.test(arg))
+		if (isName(arg) || ASSIGNMENT.test(arg))
 			out.harvested.push(beforeFirst(arg, "="));
 		else out.unmodelled.push(beforeFirst(beforeFirst(arg, "+="), "["));
 	}
