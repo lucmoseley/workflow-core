@@ -195,11 +195,17 @@ function heredocEnd(line, { term, dash, inSubst }) {
 
 const WORD_END = new RegExp(`[${SPACE};&|<>()]`);
 
-/** @param {string} text */
-function isBacktickOpenAfter(text) {
+/** @param {string} text @returns {string | null} */
+function closersAfter(text) {
 	const lx = new Lexer([]);
 	lx.lex(text);
-	return lx.inBackticks;
+	let closers = lx.inBackticks ? "`" : "";
+	for (const frame of lx.frames) {
+		const closer = FRAME_CLOSERS[frame];
+		if (closer === undefined) return null;
+		closers = `${closer}${closers}`;
+	}
+	return closers;
 }
 
 class Lexer {
@@ -902,18 +908,21 @@ class Lexer {
 	nestedQuoteReopening(opener) {
 		const written = `${opener}${this.quote}${this.span}`;
 		const depth = this.frames.length;
-		const opens = [];
-		for (let d = 1; d <= depth; d++)
-			opens.push(new Lexer([]).lexOpenAt(written, d));
+		const opens = Array.from({ length: depth }, (_, i) =>
+			new Lexer([]).lexOpenAt(written, i + 1),
+		);
 		if (opens.includes(-1)) return null;
+		const bodies = opens
+			.slice(0, -1)
+			.map((at, i) => written.slice(at + 1, opens[i + 1]));
 		let closers = "";
-		for (let d = 2; d < depth; d++) {
-			const frame = this.frames.charAt(d - 1);
+		for (const [i, body] of bodies.slice(1).entries()) {
+			const frame = this.frames.charAt(i + 1);
 			const closer = FRAME_CLOSERS[frame];
 			if (closer === undefined) return null;
-			const body = written.slice((opens[d - 1] ?? 0) + 1, opens[d]);
-			const tick = frame === "C" && isBacktickOpenAfter(body) ? "`" : "";
-			closers = `${tick}${closer}${closers}`;
+			const left = frame === "C" ? closersAfter(body) : "";
+			if (left === null) return null;
+			closers = `${left}${closer}${closers}`;
 		}
 		return { replay: written.slice(0, opens[depth - 1]), closers };
 	}

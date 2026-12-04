@@ -7481,6 +7481,7 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 	it.each([
 		['echo "$(cd /tmp && flock "a\nb" true)"'],
 		['echo "$(cd /tmp && echo `flock "a\nb" true`)"'],
+		[`echo "$(cd /tmp && echo ${braced('x:-`flock "a\nb" true`')})"`],
 	])(
 		"closes the substitution's scope, so a cd inside it leaves the cwd after it: %j",
 		(command) => {
