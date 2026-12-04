@@ -4,9 +4,9 @@ const { readCurrentBootId } = require("./arbiter-proc.js");
 const { pidLock, waitForLock } = require("./pid-lock.js");
 const { CODE_DIR, PID_FILE } = require("./refill-control-code.js");
 const { refillPath } = require("./refill-dir.js");
-const { isRecord } = require("./refill-goal.js");
 const { readJson, readJsonOutcome, writeJson } = require("./refill-json.js");
 const { parseControl } = require("./refill-loop.js");
+const { isObject } = require("./json-shape.mts");
 
 function loopFiles() {
 	return {
@@ -51,7 +51,7 @@ function readControlChecked(log) {
 		(found && control === null ? "not a control: not a JSON object" : null);
 	if (why === null) {
 		const rawGoal =
-			isRecord(value) && isRecord(value.scope) ? value.scope.goal : null;
+			isObject(value) && isObject(value.scope) ? value.scope.goal : null;
 		if (rawGoal && control?.scope.goal === null)
 			log(
 				`${file}'s goal is garbled; the loop runs bare until a set replaces it`,

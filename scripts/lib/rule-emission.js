@@ -29,6 +29,7 @@ const {
 	directRuleCounts,
 	emissionMatches,
 } = require("./rule-emission-calls.js");
+const { stringMembers } = require("./json-shape.mts");
 
 const CAP_FILE = path.join(__dirname, "hook-limits.js");
 
@@ -62,9 +63,7 @@ const TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 /** @param {{ command?: string, args?: unknown }} entry @returns {string} */
 function buildHookCommandLine(entry) {
-	const args = Array.isArray(entry?.args)
-		? entry.args.filter((a) => typeof a === "string")
-		: [];
+	const args = stringMembers(entry?.args);
 	return [entry?.command ?? "", ...args].join(" ");
 }
 

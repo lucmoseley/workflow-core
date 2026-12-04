@@ -15,6 +15,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	unexpandedText,
 	typedWord,
 	commandName,
 	stepGitOptions,
@@ -55,6 +56,7 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
+const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
 	SPACE,
@@ -2875,7 +2877,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
 	const cw = commandWords(segment, { noRedirects: walk.noRedirects, place });
-	const redefined = redefinedAt(
+	const rebinding = rebindingAt(
 		parsed,
 		{ segment, head, cw },
 		{
@@ -2886,7 +2888,8 @@ function stepSegment(walk, typed, segIdx, fn) {
 	);
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
-	Object.assign(walk, withRedefined(walk, redefined));
+	Object.assign(walk, withRebinding(walk, rebinding));
+	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 }
 
 /**
@@ -3588,14 +3591,20 @@ function parseScript(script, spans, stdin) {
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (typed === SCOPE_OPEN) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
-		if (command !== null)
-			state = stepScriptCommand(state, command, {
-				parsed,
-				spans,
-				out,
-				scope: scriptScope,
-				stdin,
-			});
+		if (command === null) return;
+		const step = stepScriptCommand(state, command, {
+			parsed,
+			spans,
+			out,
+			scope: scriptScope,
+			stdin,
+		});
+		state = step.state;
+		stack.splice(
+			0,
+			stack.length,
+			...withEnclosingRebinding(stack, step.rebinding),
+		);
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -3741,7 +3750,7 @@ function stepScriptScope(opens, state, stack) {
  * @param {ScriptState} state
  * @param {ChainCommand} command
  * @param {{ parsed: Parsed, spans: string[], out: ScriptCommand[], scope: Scope, stdin: string | null }} run
- * @returns {ScriptState}
+ * @returns {{ state: ScriptState, rebinding: Rebinding }}
  */
 function stepScriptCommand(
 	state,
@@ -3767,7 +3776,7 @@ function stepScriptCommand(
 			}),
 		});
 	const where = { parsed, segIdx: head, spans };
-	const redefined = redefinedAt(
+	const rebinding = rebindingAt(
 		parsed,
 		{ segment, head, cw },
 		{
@@ -3779,7 +3788,10 @@ function stepScriptCommand(
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
-	return { ...stepped, ...withRedefined(stepped, redefined) };
+	return {
+		state: { ...stepped, ...withRebinding(stepped, rebinding) },
+		rebinding,
+	};
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */
@@ -4329,6 +4341,7 @@ const chainAt = ({ chains }, segIdx) =>
 		members: [segIdx],
 		openEnd: false,
 		end: segIdx,
+		kinds: [],
 	};
 
 /**
@@ -5787,7 +5800,10 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 /** @param {Parsed} parsed @param {number} i */
 function arrayLiteral(parsed, i) {
 	const { segments } = parsed;
-	if (segments[i + 1] !== SCOPE_OPEN || !/[=]\s*$/.test(segmentAt(segments, i)))
+	if (
+		segments[i + 1] !== SCOPE_OPEN ||
+		!ARRAY_ASSIGN_END.test(segmentAt(segments, i))
+	)
 		return "";
 	const close = closingBracket(parsed, i + 1);
 	return `(${segments.slice(i + 2, close).join(" ")})`;
@@ -6334,9 +6350,9 @@ const mayRedefineUnshown = (cw, command) =>
  * @param {{ segment: string, head: number, cw: CommandWords }} at
  * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName,
  *   aliases: ReadonlySet<string> }} reading
- * @returns {Redefined}
+ * @returns {Rebinding}
  */
-function redefinedAt(parsed, { segment, head, cw }, reading) {
+function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const command = buildReadCommand(
 		cw.words.slice(cw.wi),
 		parsed.spans,
@@ -6346,8 +6362,14 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].some((word) => word !== null && reading.aliases.has(word));
-	if (callsAlias) return { names: UNSHOWN_REDEFINABLE, aliases: [] };
-	if (runsApart(parsed, head)) return { names: [], aliases: [] };
+	if (callsAlias)
+		return {
+			commands: UNSHOWN_REDEFINABLE,
+			aliases: [],
+			reachesEnclosing: true,
+		};
+	if (runsApart(parsed, head))
+		return { commands: [], aliases: [], reachesEnclosing: false };
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -6365,26 +6387,35 @@ function redefinedAt(parsed, { segment, head, cw }, reading) {
 			isNumberName,
 		)
 	)
-		return { names: UNSHOWN_REDEFINABLE, aliases: aliases ?? [] };
+		return {
+			commands: UNSHOWN_REDEFINABLE,
+			aliases: aliases ?? [],
+			reachesEnclosing: false,
+		};
 	if (aliases !== null)
 		return {
-			names: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
+			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
+			reachesEnclosing: false,
 		};
 	return {
-		names: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
+		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
 		aliases: [],
+		reachesEnclosing: false,
 	};
 }
 
-/** @typedef {{ names: readonly string[], aliases: readonly string[] }} Redefined */
+/**
+ * @typedef {{ commands: readonly string[], aliases: readonly string[],
+ *   reachesEnclosing: boolean }} Rebinding
+ */
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 
 /** @param {ReadCommand} command @returns {string[] | null} */
-function literalAliasNames({ texts, at }) {
+function literalAliasNames({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
-	const args = texts.slice(at + 1);
+	const args = words.slice(at + 1).map((word) => unexpandedText(word, spans));
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
@@ -6402,16 +6433,27 @@ const withNames = (set, names) =>
 /**
  * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string> }} state
- * @param {Redefined} redefined
+ * @param {Rebinding} rebinding
  */
-const withRedefined = (
+const withRebinding = (
 	{ functions, coprocRedefinable, aliases },
-	redefined,
+	rebinding,
 ) => ({
-	functions: withNames(functions, redefined.names),
-	coprocRedefinable: coprocRedefinable || redefined.names.includes("coproc"),
-	aliases: withNames(aliases, redefined.aliases),
+	functions: withNames(functions, rebinding.commands),
+	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
+	aliases: withNames(aliases, rebinding.aliases),
 });
+
+/**
+ * @template {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
+ *   aliases: ReadonlySet<string> }} F
+ * @param {readonly F[]} frames @param {Rebinding} rebinding
+ * @returns {F[]}
+ */
+const withEnclosingRebinding = (frames, rebinding) =>
+	rebinding.reachesEnclosing
+		? frames.map((frame) => ({ ...frame, ...withRebinding(frame, rebinding) }))
+		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>
@@ -6728,13 +6770,45 @@ function substitutionEnd(text, place) {
 }
 
 /**
+ * @typedef {object} HeldKind
+ * @property {(place: Place) => number} start
+ * @property {(text: string, place: Place) => number} end
+ * @property {string} unplaced
+ * @property {(opener: string) => string} kept
+ * @property {(place: Place) => number[]} keptAt
+ * @property {string} wordEnd
+ */
+
+/** @type {HeldKind} */
+const HELD_SUBSTITUTION = {
+	start: substitutionStart,
+	end: substitutionEnd,
+	unplaced: "$()",
+	kept: (opener) => opener.slice(0, -1),
+	keptAt: (place) =>
+		place.backtick ? place.textAt : place.textAt.slice(0, -1),
+	wordEnd: "",
+};
+
+/** @type {HeldKind} */
+const HELD_ARRAY = {
+	start: (place) => place.to,
+	end: (text, place) => Lexer.frameEnd(text, place.to + 1, "G"),
+	unplaced: "()",
+	kept: (opener) => opener,
+	keptAt: (place) => place.textAt,
+	wordEnd: " ",
+};
+
+/**
  * @typedef {object} Chain
  * @property {number} head
  * @property {number[]} members
  * @property {boolean} openEnd
  * @property {number} end
+ * @property {HeldKind[]} kinds
  * @typedef {Chain & { segment: string }} SubstitutionChain
- * @typedef {{ at: number, opener: string, close: number, next: number | null, tail: string }} SubstitutionStep
+ * @typedef {{ at: number, opener: string, kind: HeldKind, close: number, next: number | null, tail: string }} SubstitutionStep
  */
 
 /**
@@ -6771,13 +6845,12 @@ function addChains(parsed, spans, chains) {
 	if (steps.size === 0) return;
 	const { subject } = parsed;
 	const places = placeSegments(parsed);
-	/** @param {number} at */
-	const hold = (at) => {
+	/** @param {number} at @param {HeldKind} kind */
+	const hold = (at, kind) => {
 		const from = places[at];
-		const end = from ? substitutionEnd(subject, from) : -1;
-		const typed =
-			from && end > 0 ? subject.slice(substitutionStart(from), end) : "$()";
-		return spans.push(typed) - 1;
+		const end = from ? kind.end(subject, from) : -1;
+		if (!from || end <= 0) return spans.push(kind.unplaced) - 1;
+		return spans.push(subject.slice(kind.start(from), end)) - 1;
 	};
 	for (const [head, chainSteps] of steps)
 		addChain(chains, buildChain(head, chainSteps, hold));
@@ -6786,7 +6859,7 @@ function addChains(parsed, spans, chains) {
 /**
  * @param {number} head
  * @param {SubstitutionStep[]} steps
- * @param {(at: number) => number} hold
+ * @param {(at: number, kind: HeldKind) => number} hold
  * @returns {SubstitutionChain}
  */
 function buildChain(head, steps, hold) {
@@ -6794,13 +6867,21 @@ function buildChain(head, steps, hold) {
 	if (!last) throw new Error("a substitution chain holds no step");
 	const members = [head];
 	let segment = "";
-	for (const { at, opener, next } of steps) {
-		segment += `${opener.slice(0, -1)}${QUOTED}${hold(at)}${SENTINEL_BYTE}`;
+	for (const { at, opener, kind, next } of steps) {
+		const held = `${QUOTED}${hold(at, kind)}${SENTINEL_BYTE}`;
+		segment += `${kind.kept(opener)}${held}${kind.wordEnd}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;
 	const end = last.next ?? last.close;
-	return { head, members, segment: segment + last.tail, openEnd, end };
+	const kinds = steps.map(({ kind }) => kind);
+	return { head, members, segment: segment + last.tail, openEnd, end, kinds };
+}
+
+/** @param {string} opener @returns {HeldKind | null} */
+function heldKind(opener) {
+	if (ARRAY_ASSIGN_END.test(opener)) return HELD_ARRAY;
+	return isSubstitutionOpener(opener) ? HELD_SUBSTITUTION : null;
 }
 
 /** @param {SegmentList} parsed @param {number} at */
@@ -6808,7 +6889,9 @@ function substitutionAfter(parsed, at) {
 	const { segments, joins, lifted } = parsed;
 	const opener = segments[at];
 	const open = at + 1;
-	if (opener === undefined || !isSubstitutionOpener(opener)) return null;
+	if (opener === undefined) return null;
+	const kind = heldKind(opener);
+	if (!kind) return null;
 	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
 	const close = closingBracket(parsed, open);
 	if (segments[close] !== SCOPE_CLOSE || isMaybeCaseWord(parsed, close))
@@ -6816,9 +6899,10 @@ function substitutionAfter(parsed, at) {
 	let next = close + 1;
 	while (lifted[next]) next++;
 	const tail = segments[next];
-	if (tail === undefined) return { at, opener, close, next: null, tail: "" };
+	if (tail === undefined)
+		return { at, opener, kind, close, next: null, tail: "" };
 	return joins[next] === JOIN.AFTER_CLOSE
-		? { at, opener, close, next, tail }
+		? { at, opener, kind, close, next, tail }
 		: null;
 }
 
@@ -6842,23 +6926,23 @@ function spanIndices(segments, lifted, from) {
  * @param {string} text
  * @returns {Place | null}
  */
-function joinPlaces(places, { members, openEnd }, text) {
+function joinPlaces(places, { members, openEnd, kinds }, text) {
 	const placed = members.map((m) => places[m] ?? null);
 	const [first, ...more] = placed;
 	if (first === undefined || first === null) return null;
 	if (more.length === 0 && !openEnd) return first;
 	/** @type {number[]} */
 	const textAt = [];
-	/** @param {Place} place @param {number} to */
-	const through = (place, to) => {
-		const kept = place.backtick ? place.textAt : place.textAt.slice(0, -1);
-		for (const at of kept) textAt.push(at);
-		for (let at = substitutionStart(place); at < to; at++) textAt.push(at);
+	/** @param {Place} place @param {number} to @param {HeldKind} kind */
+	const through = (place, to, kind) => {
+		for (const at of kind.keptAt(place)) textAt.push(at);
+		for (let at = kind.start(place); at < to; at++) textAt.push(at);
+		if (kind.wordEnd) textAt.push(to - 1);
 	};
 	let last = first;
-	for (const next of more) {
+	for (const [k, next] of more.entries()) {
 		if (next === null) return null;
-		through(last, next.from);
+		through(last, next.from, entryAt(kinds, k, "held kind"));
 		last = next;
 	}
 	if (!openEnd) {
@@ -6871,9 +6955,10 @@ function joinPlaces(places, { members, openEnd }, text) {
 			backtickClose: last.backtickClose,
 		};
 	}
-	const end = substitutionEnd(text, last);
+	const lastKind = lastEntry(kinds, "held kind");
+	const end = lastKind.end(text, last);
 	if (end < 0) return null;
-	through(last, end);
+	through(last, end, lastKind);
 	return {
 		from: first.from,
 		to: end,
@@ -7814,7 +7899,8 @@ function stripWrappers(st, spans) {
 
 /** @param {Strip} st @param {(number | null)[]} left */
 function noteWrapper(st, left) {
-	const took = typedIndices(st.stepAt).filter((i) => !left.includes(i));
+	const kept = new Set(left);
+	const took = typedIndices(st.stepAt).filter((i) => !kept.has(i));
 	if (took.length > 0) st.typedWrappers = [...st.typedWrappers, took];
 	st.stepAt = left;
 }

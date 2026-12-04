@@ -513,6 +513,54 @@ describe("walkCommands", () => {
 		expect(walkMap("x=$(a) y", (c) => c.leading.length)).toEqual([0, 1]);
 	});
 
+	const pushLeading = (command: string) => {
+		const { spans } = parseCommand(command);
+		return walkMap(command, (c) => [
+			c.words.join(" "),
+			c.leading.map((w) => asWritten(w, spans)),
+		]).filter(([run]) => run === "git push");
+	};
+
+	it.each([
+		["a=(1 2) git push", ["a=(1 2)"]],
+		["a=(1 2)git push", ["a=(1 2)"]],
+		["x=1 a+=(1) b=() y=2 git push", ["x=1", "a+=(1)", "b=()", "y=2"]],
+		["b=$(c) a=(x) git push", ["b=$(c)", "a=(x)"]],
+		['a=(x) b="$(c)" git push', ["a=(x)", 'b="$(c)"']],
+		["a=($(echo x) 2) git push", ["a=($(echo x) 2)"]],
+	])(
+		"keeps a compound assignment prefix among the leading assignments: %s (#6787)",
+		(command, leading) => {
+			expect(pushLeading(command)).toEqual([["git push", leading]]);
+		},
+	);
+
+	it.each(["a=(1 2); git push", "a=(1 2)\ngit push"])(
+		"keeps no compound assignment a separator ends: %s (#6787)",
+		(command) => {
+			expect(pushLeading(command)).toEqual([["git push", []]]);
+		},
+	);
+
+	it("reads no assignment into a subshell's parens (#6787)", () => {
+		expect(pushLeading("(a) git push")).toEqual([["git push", []]]);
+	});
+
+	it("keeps a compound assignment prefix inside a bash -c script (#6787)", () => {
+		const command = "bash -c 'x=1 a=(1) git push'";
+		const { spans } = parseCommand(command);
+		expect(
+			walkMap(command, (c) =>
+				unwrap(c.words, spans).map((r) => [
+					r.words.map((w) => asWritten(w, spans)).join(" "),
+					r.wrapperWords.map((w) => asWritten(w, spans)),
+				]),
+			)
+				.flat()
+				.filter(([run]) => run === "git push"),
+		).toEqual([["git push", ["x=1", "a=(1)"]]]);
+	});
+
 	it.each([
 		["x=a\\ b git push", ["x=a\\ b"], ["git", "push"]],
 		["x=a\\  git push", ["x=a\\ "], ["git", "push"]],
@@ -667,7 +715,7 @@ describe("walkCommands", () => {
 			"case $( x@() case a in b ) in x) y;; esac; git push",
 			["x@", "in x", "y", "git push"],
 		],
-		["a=() case b in; git push", ["git push"]],
+		["a=() case b in; git push", ["case b in", "git push"]],
 		[
 			"case $( f$x() { case a in a) y;; esac; }; echo @() case a in; git push ) in a) y;; esac",
 			["y", "echo @() case a in", "git push", "y"],
@@ -2859,6 +2907,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["alias x='cd() { :; }'\ncd /a; gh x", ["/a"]],
 		[`alias x='echo "'\ncd /a; gh x`, ["/a"]],
 		["alias cd=true\ncd /a; gh x", ["", "/start"]],
+		["alias coproc= 'cd*'=1 '{cd,x}'=1\ncd /a; gh x", ["/a"]],
 		["alias coproc=\nalias cd=true\ncd /a; gh x", ["", "/start"]],
 	])(
 		"redefines only the names a literal alias defines: %s (#6650)",
@@ -2871,8 +2920,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"n=cd\nalias $n=true\ncd /a; gh x",
 		"alias $n=true\ncd /a; gh x",
 		"alias -x cd=true\ncd /a; gh x",
+		"alias coproc= *\ncd /a; gh x",
+		"alias coproc= {cd,x}=true\ncd /a; gh x",
+		"alias coproc= cd{,}=true\ncd /a; gh x",
 	])(
-		"redefines cd and coproc after an alias whose operands are not all shown: %s (#6650)",
+		"redefines cd after an alias whose operands are not all read: %s (#6650)",
 		(command) => {
 			expect(last(command)).toEqual(["", "/start"]);
 		},
@@ -2888,12 +2940,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias x='#'\nx '\nalias cd=true\ncd /a #'\ncd /a; gh x",
 		"alias y=then\nif true; y alias cd=false; fi\ncd /a; gh x",
 		"alias ll='ls -l'\nll\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\n(x)\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\n(true; x)\ncd /a; gh x",
+		"alias x='true); alias cd=true; (true'\ntrue | (x)\ncd /a; gh x",
 	])(
-		"redefines cd and coproc once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
+		"redefines cd once a command calls a name an alias defined, whose value and words it does not read: %s (#6650)",
 		(command) => {
 			expect(last(command)).toEqual(["", "/start"]);
 		},
 	);
+
+	it("redefines coproc in the enclosing shell once a subshell calls a name an alias defined (#6650)", () => {
+		expect(
+			last("alias x='true); alias cd=true; (true'\n(x)\ncoproc cd /a; gh x"),
+		).toEqual(["", "/start"]);
+	});
+
+	it("keeps a subshell's own literal alias inside it (#6650)", () => {
+		expect(last("(alias cd=true)\ncd /a; gh x")).toEqual(["/a"]);
+	});
 
 	it("keeps a cd before an alias's call (#6650)", () => {
 		expect(last("alias ll='ls -l'\ncd /a; ll; gh x")).toEqual(["/a"]);
@@ -3893,6 +3958,18 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			expect(runDirs(`flock /l -c '${script}'`)?.at(-1)).toEqual(cwds);
 		},
 	);
+
+	it("keeps a -c script subshell's own literal alias inside it (#6650)", () => {
+		expect(
+			runDirs("flock /l -c '(alias cd=true)\ncd /a; gh x'")?.at(-1),
+		).toEqual(["/a"]);
+	});
+
+	it("keeps cd redefined after a -c script's subshell calls a name an alias defined (#6650)", () => {
+		expect(runDirs("flock /l -c 'alias x=\n(x)\ncd /a; gh x'")?.at(-1)).toEqual(
+			["", "/start"],
+		);
+	});
 
 	it("reads a -c script pipeline's last member as this shell's only where lastpipe may be on (#6614)", () => {
 		const script = (lead: string) =>
@@ -4979,6 +5056,21 @@ describe("logical lines (mantahostels#182)", () => {
 			);
 		},
 	);
+
+	it("reads a command after an open quote as prose behind backticks a $( left open inside, as behind their closed twin, and walks it where no quote is open (#6692)", () => {
+		const buildEvilCommand = (opener: string) =>
+			`${opener}\ngit checkout -b evil' -- f`;
+		const open = buildEvilCommand("git commit -m x`echo $(pwd`'");
+		expect(parseCommand(open).segments).toEqual(
+			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'")).segments,
+		);
+		expect(runsOf(open)).not.toContainEqual(
+			expect.arrayContaining(["checkout", "evil"]),
+		);
+		expect(
+			runsOf("git commit -m x`echo $(pwd`\ngit checkout -b evil -- f"),
+		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
+	});
 
 	it.each([
 		"git commit -m x$(pwd)\ngit checkout -b evil -- f",
@@ -7983,6 +8075,12 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 });
 
 describe("joining a command's places across substitutions (#6174)", () => {
+	const substitutionKinds = () => {
+		const chain = parseCommand("x $(a) y").chains.get(0);
+		if (!chain) throw new Error("no substitution chain in x $(a) y");
+		return chain.kinds;
+	};
+
 	it("joins a place of 300k typed characters without overflowing the stack", () => {
 		const long = Array.from({ length: 300_000 }, (_, k) => k);
 		const first = {
@@ -8001,7 +8099,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		};
 		const joined = joinPlaces(
 			[first, second],
-			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			{
+				head: 0,
+				members: [0, 1],
+				openEnd: false,
+				end: 1,
+				kinds: substitutionKinds(),
+			},
 			"",
 		);
 		expect(joined?.textAt.length).toBe(300_000 + 2 + 1);
@@ -8025,7 +8129,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		};
 		const closed = joinPlaces(
 			[first, second],
-			{ head: 0, members: [0, 1], openEnd: false, end: 1 },
+			{
+				head: 0,
+				members: [0, 1],
+				openEnd: false,
+				end: 1,
+				kinds: substitutionKinds(),
+			},
 			"",
 		);
 		expect(closed?.backtickClose).toBe(9);
@@ -8040,7 +8150,13 @@ describe("joining a command's places across substitutions (#6174)", () => {
 					backtickClose: 8,
 				},
 			],
-			{ head: 0, members: [0], openEnd: true, end: 0 },
+			{
+				head: 0,
+				members: [0],
+				openEnd: true,
+				end: 0,
+				kinds: substitutionKinds(),
+			},
 			text,
 		);
 		expect(open).toMatchObject({ to: 8, backtickClose: 8 });
@@ -8972,6 +9088,33 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 		const runs = walkedRuns("x=`cat <<E\na\\\\\nE\ngit push`; git s");
 		expect(runs).not.toContain("git push");
 		expect(runs).toContain("git s");
+	});
+});
+
+describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () => {
+	it.each([
+		[
+			'git commit -m "`echo a\\\\\\\ngit push`"; git s',
+			'git commit -m "$(echo a\\git push)"; git s',
+		],
+		[
+			'git commit -m "`echo a\\;git push`"; git s',
+			'git commit -m "$(echo a\\;git push)"; git s',
+		],
+	])(
+		"reads %j as its $(…) twin %j, with no git push of its own",
+		(backticks, dollar) => {
+			const { segments } = parseCommand(backticks);
+			expect(segments).toEqual(parseCommand(dollar).segments);
+			expect(segments.map((s) => s.trim())).not.toContain("git push");
+		},
+	);
+
+	it("still walks the git push after an unescaped ; in the same body", () => {
+		const { segments } = parseCommand(
+			'git commit -m "`echo a;git push`"; git s',
+		);
+		expect(segments).toContain("git push");
 	});
 });
 

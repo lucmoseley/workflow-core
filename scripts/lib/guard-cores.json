@@ -345,8 +345,7 @@
 			"core": "hook-escape.js",
 			"tools": "Bash",
 			"failure": "closed",
-			"tree": "host",
-			"if": ["Bash(*WFC_ALLOW_*)"]
+			"tree": "host"
 		},
 		{
 			"name": "guard-chrome-merge",

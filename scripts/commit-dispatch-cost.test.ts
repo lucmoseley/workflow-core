@@ -52,7 +52,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/ansi-c.js",
 			"lib/arbiter-core.js",
 			"lib/arbiter-proc.js",
-			"lib/arbiter-records.js",
 			"lib/assignment-word.js",
 			"lib/backtick-run.js",
 			"lib/biome-allowlist.js",

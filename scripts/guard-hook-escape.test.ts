@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { failOpenLogPath } from "./guard-log-fixture.ts";
+import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
 import {
 	buildBashPayload,
@@ -61,6 +61,37 @@ describe("the core, end to end", () => {
 			emission("echo 'a\nb'; WFC_ALLOW_BRANCH=1 git commit -m x -- a")
 				.permissionDecision,
 		).toBe("deny");
+	});
+});
+
+describe("an escape set behind eval (#6785)", () => {
+	it("refuses eval's bare and quoted text alike", () => {
+		expect(
+			emission("eval WFC_ALLOW_BRANCH=1 git commit -m x").permissionDecision,
+		).toBe("deny");
+		expect(
+			emission("eval 'WFC_ALLOW_BRANCH=1 git commit -m x'").permissionDecision,
+		).toBe("deny");
+	});
+
+	it("passes an eval it cannot read, recorded as unjudged in the guard log", () => {
+		expect(emission('eval "$X"')).toBeNull();
+		expect(readFailOpenLog(config, dir)).toContain("went unjudged");
+	});
+
+	it("reaches an eval spelled split by quotes, recorded as unjudged (#6789)", () => {
+		expect(emission("ev''al \"$X\"")).toBeNull();
+		expect(readFailOpenLog(config, dir)).toContain("went unjudged");
+	});
+});
+
+describe("an escape inside a double-quoted substitution (#6789)", () => {
+	it("refuses the substitution's run and passes the plain quoted text", () => {
+		expect(
+			emission('echo "$(WFC_ALLOW_BRANCH=1 git commit -m x)"')
+				.permissionDecision,
+		).toBe("deny");
+		expect(emission('echo "WFC_ALLOW_BRANCH=1 git commit"')).toBeNull();
 	});
 });
 
