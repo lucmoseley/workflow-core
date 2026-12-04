@@ -22,7 +22,7 @@ const {
 } = require("./headless-runs.js");
 const { forgetRoots } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
-const { buildOverflowLaunch } = require("./overflow-key.js");
+const { buildOverflowLaunch, OVERFLOW_KEY_VAR } = require("./overflow-key.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { scriptPath } = require("./script-path.js");
 const { settingsLockout } = require("./settings-lockout.js");
@@ -80,6 +80,7 @@ function launch({
 	env.WFC_NAME_PREFIX = OVERFLOW_PREFIX;
 	env.WFC_NAME_PREFIX_SESSION = sessionId;
 	env[OVERFLOW_SESSION_VAR] = sessionId;
+	env[OVERFLOW_KEY_VAR] = seat.keyVar;
 
 	const out = fs.openSync(log, "a");
 	const err = fs.openSync(stderr, "a");

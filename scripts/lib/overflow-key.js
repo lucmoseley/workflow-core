@@ -13,6 +13,9 @@ const {
 	readRegistrationCommonDir,
 } = require("./git-file.js");
 const { checkoutOfCommonDir } = require("./main-checkout.js");
+const { seatDir } = require("./config-dir.js");
+const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
+const { homeDir } = require("./refill-repos.js");
 const { throughBootLink } = require("./refill-control-code.js");
 const { scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -122,7 +125,46 @@ function buildOverflowLaunch(keyVar, env) {
 	return { settings: built.settings, unset, env: stripped };
 }
 
-module.exports = { buildKeyHelper, buildOverflowLaunch };
+const OVERFLOW_KEY_VAR = "WFC_OVERFLOW_KEY_VAR";
+
+/**
+ * #6831
+ * @param {string} seat
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{keyVar: string|null}|{why: string}}
+ */
+function readJobSeatKey(seat, env) {
+	const keyVar = env[OVERFLOW_KEY_VAR];
+	if (!keyVar) return { keyVar: null };
+	const list = readDeclaredSeats();
+	if (list.errors.length > 0) return { why: list.errors.join("; ") };
+	const own = findOverflowSeat(list, keyVar);
+	if (!own) return { why: `no overflow seat has key=${keyVar}` };
+	return { keyVar: own.dir === seatDir(seat, homeDir()) ? keyVar : null };
+}
+
+/**
+ * #6819
+ * @param {string} seat
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{settings?: string, env: NodeJS.ProcessEnv}|{why: string}}
+ */
+function buildChildLaunch(seat, env) {
+	const job = readJobSeatKey(seat, env);
+	if ("why" in job) return job;
+	if (job.keyVar === null) return { env };
+	const built = buildOverflowLaunch(job.keyVar, env);
+	if ("why" in built) return built;
+	return { settings: built.settings, env: built.env };
+}
+
+module.exports = {
+	buildChildLaunch,
+	buildKeyHelper,
+	buildOverflowLaunch,
+	readJobSeatKey,
+	OVERFLOW_KEY_VAR,
+};
 
 if (require.main === module) {
 	const positionals = orFallback(
