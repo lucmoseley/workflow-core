@@ -5,15 +5,10 @@ const {
 } = require("./gh-api-call.js");
 const { deny, open, walkVerdict } = require("./guard-verdict.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
-const { BASH_SPACE, parseCommand } = require("./shell-parse.js");
+const { BASH_SPACE, ghRuns, parseCommand } = require("./shell-parse.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { trimRun } = require("./trim-run.mts");
-const {
-	commandName,
-	isGhCommand,
-	literal,
-	scanFlags,
-} = require("./shell-words.js");
+const { literal, scanFlags } = require("./shell-words.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -26,17 +21,6 @@ const {
 
 const ROADMAP = "docs/reference-roadmap.html";
 const REGISTER = "docs/called-cards.md";
-
-const WRAPPERS = [
-	"env",
-	"command",
-	"exec",
-	"nohup",
-	"nice",
-	"timeout",
-	"stdbuf",
-	"setsid",
-];
 
 const CARD_ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -58,32 +42,20 @@ function decide(command, ctx) {
 	return walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx) ?? null;
 }
 
-/** @param {string[]} words */
-function unwrapped(words) {
-	let ws = words;
-	while (ws.length > 0 && WRAPPERS.includes(commandName(ws[0] ?? ""))) {
-		const was = commandName(ws[0] ?? "");
-		ws = ws.slice(1);
-		if (was === "timeout" && /^[0-9]+([.][0-9]+)?[smhd]?$/.test(ws[0] ?? ""))
-			ws = ws.slice(1);
-		else if (was === "nice" && ws[0] === "-n") ws = ws.slice(2);
-	}
-	return ws;
-}
-
 /**
  * @param {Run} run
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	const words = unwrapped(cmd.words);
-	const [head, sub, verb] = words;
-	if (head === undefined || !isGhCommand(head)) return;
-	if (sub === "issue") {
-		if (verb !== "create") return;
-		if (readRoadmapOrOpen(run) === null) return;
-		judgeCreate(run, cmd, words.slice(3));
-	} else if (sub === "api") judgeApi(run, cmd, words.slice(2));
+	for (const { gh, segment } of ghRuns(cmd)) {
+		const [sub, verb] = gh.args;
+		const echoed = { segment, spans: cmd.spans };
+		if (sub === "issue") {
+			if (verb !== "create") continue;
+			if (readRoadmapOrOpen(run) === null) return;
+			judgeCreate(run, echoed, gh.args.slice(2));
+		} else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
+	}
 }
 
 /**
@@ -104,10 +76,10 @@ function readRoadmapOrOpen(run) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {Echoed} echoed
  * @param {string[]} args
  */
-function judgeCreate(run, cmd, args) {
+function judgeCreate(run, echoed, args) {
 	/** @type {CreateScan} */
 	const scan = { spans: run.parsed.spans, title: "", unreadable: "" };
 	const scanned = scanFlags(
@@ -116,7 +88,7 @@ function judgeCreate(run, cmd, args) {
 		(kind, name, value) => createWord(scan, kind, name, value),
 	);
 	if (!scanned) return;
-	if (scan.title) judgeTitle(run, cmd, scan.title);
+	if (scan.title) judgeTitle(run, echoed, scan.title);
 	if (scan.unreadable)
 		open(run.ctx, `${scan.unreadable} — create allowed unchecked`);
 }
@@ -146,10 +118,10 @@ function createWord(scan, kind, name, value) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {Echoed} echoed
  * @param {string[]} args
  */
-function judgeApi(run, cmd, args) {
+function judgeApi(run, echoed, args) {
 	const call = scanApi(args, run.parsed.spans);
 	const { spans } = run.parsed;
 	const method = literal(call.method, spans);
@@ -168,7 +140,7 @@ function judgeApi(run, cmd, args) {
 			"could not read a field name on a gh api issue creation — create allowed unchecked",
 		);
 	const title = apiTitle(run, call.fields);
-	if (title) judgeTitle(run, cmd, title);
+	if (title) judgeTitle(run, echoed, title);
 }
 
 /**
@@ -277,4 +249,4 @@ The project is still validating Phase 0. On 27 August 2026, 33 issues that had b
 
 Rule: docs/called-cards.md; mantahostels#1613.`;
 
-module.exports = { field: "command", noun: "command", decide, unwrapped };
+module.exports = { field: "command", noun: "command", decide };

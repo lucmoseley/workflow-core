@@ -7,7 +7,31 @@ const { parseJsonlRow } = require("./lib/jsonl.js");
 const { transcriptDirs, readTranscriptCorpus } = require("./lib/guard-fires");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 
-const { unwrapped } = require("./lib/issue-phase-scope");
+const { commandName } = require("./lib/shell-words.js");
+
+const WRAPPERS = [
+	"env",
+	"command",
+	"exec",
+	"nohup",
+	"nice",
+	"timeout",
+	"stdbuf",
+	"setsid",
+];
+
+/** @param {string[]} w */
+function unwrapped(w) {
+	let ws = w;
+	while (ws.length > 0 && WRAPPERS.includes(commandName(ws[0] ?? ""))) {
+		const was = commandName(ws[0] ?? "");
+		ws = ws.slice(1);
+		if (was === "timeout" && /^[0-9]+([.][0-9]+)?[smhd]?$/.test(ws[0] ?? ""))
+			ws = ws.slice(1);
+		else if (was === "nice" && ws[0] === "-n") ws = ws.slice(2);
+	}
+	return ws;
+}
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
