@@ -3640,11 +3640,12 @@ const isPipedIn = (parsed, from, end, extglobOn) =>
 /** @typedef {ApartSpan & { coproc: boolean }} FoundSpan */
 
 /**
+ * #6634
  * @template {ApartSpan} T
  * @param {T[]} stack
  * @param {Parsed} parsed
  * @param {number} segIdx
- * @param {{ snapshot: () => Omit<T, keyof ApartSpan>, functions: ReadonlySet<string> }} at
+ * @param {{ snapshot: () => Omit<T, keyof ApartSpan>, functions: ReadonlySet<string> }} walker
  */
 function pushApart(stack, parsed, segIdx, { snapshot, functions }) {
 	const spans = apartSpans(parsed).get(segIdx) ?? [];
@@ -3688,7 +3689,7 @@ function apartSpans(parsed) {
 		for (const [key, span] of spans) {
 			const sure = readings.every((other) => other.has(key));
 			const last = !sure || span.last || merged.get(key)?.last === true;
-			const coproc = span.coproc && merged.get(key)?.coproc !== false;
+			const coproc = span.coproc || merged.get(key)?.coproc === true;
 			merged.set(key, { ...span, last, coproc });
 		}
 	/** @type {Map<number, FoundSpan[]>} */
@@ -3765,7 +3766,6 @@ function chainHeadedAt(parsed, segIdx) {
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
  * @param {boolean[]} starts
- * #6634
  * @returns {FoundSpan[]}
  */
 function coprocesses(parsed, compounds, starts) {

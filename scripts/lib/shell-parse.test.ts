@@ -6600,6 +6600,17 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		},
 	);
 
+	it("doubts a coprocess's export for a later git once coproc may be redefined (#6634)", () => {
+		expect(
+			judgedBareAndInC(
+				`alias coproc=\ncoproc export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+			),
+		).toEqual([
+			["", SHARED],
+			["", SHARED],
+		]);
+	});
+
 	it("reads an export after a coprocess's command into a later git (#6535)", () => {
 		expect(
 			judgedBareAndInC(
