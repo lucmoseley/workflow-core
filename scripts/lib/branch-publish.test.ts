@@ -93,9 +93,33 @@ describe("a pull request is denied", () => {
 		'x="gh pr create --fill"; eval "$x"',
 		'eval "gh pr create --fill"',
 		'x="gh pr create --fill"; bash -c "$x"',
-	])("%s, a command held in an array or a variable (#6818)", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+		`a=(gh pr); command "\${a[@]}" create --fill`,
+		`a=(gh pr); env "\${a[@]}" create --fill`,
+		`a=(gh pr); sudo "\${a[@]}" create --fill`,
+		`a=(gh pr); nohup "\${a[@]}" create --fill`,
+		"x=gh; command $x pr create --fill",
+		"x=pr; gh $x create --fill",
+		`a=(pr create); gh "\${a[@]}" --fill`,
+		`a=(gh pr create); command "\${a[@]}"`,
+		`a=(gh pr create); nohup "\${a[@]}"`,
+		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
+		'x="gh pr create"; command $x',
+	])(
+		"%s, a command held in an array or a variable (#6818, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
+		'command "$u" pr create --fill',
+		`nohup "\${u[@]}" pr create --fill`,
+	])(
+		"%s, an unknown head behind a wrapper, reads as typed (#6827)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
 
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
