@@ -2614,6 +2614,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("function f\n{ cd /usr; }; f; gh x")).toContain("/start");
 	});
 
+	it.each([
+		["function f\nif true; then cd /usr; fi; gh x", ["/start"]],
+		["function f\nwhile true; do cd /usr; done; gh x", ["/start"]],
+		["function f\nuntil true; do cd /usr; done; gh x", ["/start"]],
+		["function f\nselect x in a; do cd /usr; done; gh x", ["/start"]],
+		["function f\nfor x in a; do cd /usr; done; gh x", ["/start"]],
+		["function f\n( cd /usr ); gh x", ["/start"]],
+		["function f\nfor x in a; { cd /usr; }; gh x", ["/start"]],
+		["function f\n\ncase a in a) cd /usr;; esac; gh x", ["/start"]],
+		["{ function f\nif true; then true; fi; cd /usr; }; gh x", ["/usr"]],
+	])(
+		"reads a keyword-form non-brace compound body that opens the next line as the same-line form, %s (#6558)",
+		(command, cwds) => {
+			expect(last(command)).toEqual(cwds);
+		},
+	);
+
+	it.each([
+		"function f\nif true; then cd /usr; fi; f; gh x",
+		"function f\nwhile true; do cd /usr; done; f; gh x",
+		"function f\nuntil true; do cd /usr; done; f; gh x",
+		"function f\nselect x in a; do cd /usr; done; f; gh x",
+		"function f\nfor x in a; do cd /usr; done; f; gh x",
+		"function f\nfor x in a; { cd /usr; }; f; gh x",
+		"function f\n\ncase a in a) cd /usr;; esac; f; gh x",
+	])(
+		"doubts the directory after a call of a keyword-form non-brace body that opens the next line, %s (#6558)",
+		(command) => {
+			expect(last(command)).toEqual(["", "/start"]);
+		},
+	);
+
 	it("doubts a cd inside a keyword-form function body as f() { …; } does (#6501)", () => {
 		const inBody = (command: string) =>
 			walkMap(command, (c) => [c.words.join(" "), c.cwds], {
