@@ -7655,13 +7655,15 @@ describe("a quoted backtick substitution (#6521)", () => {
 		},
 	);
 
-	it("walks a run after an || inside an escaped backtick to the directory its $(…) twin gives (#6636)", () => {
+	it("walks a run after an || inside an escaped backtick to the unknown directory its $(…) twin gives (#6636)", () => {
 		const ghDir = (command: string) =>
 			walkMap(command, (c) => [c.words.join(" "), c.cwd] as const).find(
 				([run]) => run === "gh z",
 			);
+		const dollar = ghDir("echo $(echo $(true || D=/tmp; cd $D; gh z))");
+		expect(dollar).toEqual(["gh z", ""]);
 		expect(ghDir("echo `echo \\`true || D=/tmp; cd $D; gh z\\``")).toEqual(
-			ghDir("echo $(echo $(true || D=/tmp; cd $D; gh z))"),
+			dollar,
 		);
 	});
 

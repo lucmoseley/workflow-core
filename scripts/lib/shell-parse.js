@@ -304,12 +304,6 @@ function flatten(text, mark = false, ops = false) {
 	return releaseRedirectOps(flat).split("\n").map(shield.unshield);
 }
 
-/** @param {string} masked */
-const lineAfterFirstOr = (masked) =>
-	flatten(masked, true, true).findIndex((line) =>
-		line.startsWith(`${OP_MARK}${JOIN.OR}`),
-	);
-
 /** @param {string} masked @returns {Join[]} */
 function parseJoins(masked) {
 	/** @type {Join} */
@@ -614,7 +608,8 @@ const isWriteRedirect = (kind) =>
 /** @param {string} subject @param {string[]} [spans] @returns {Parsed} */
 function parseCommand(subject, spans = []) {
 	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
-	const before = lineAfterFirstOr(masked);
+	const lineJoins = parseJoins(masked);
+	const before = lineJoins.indexOf(JOIN.OR);
 	/** @type {string[]} */
 	const segments = [];
 	/** @type {Join[]} */
@@ -630,7 +625,7 @@ function parseCommand(subject, spans = []) {
 	/** @type {Map<number, SubstitutionChain>} */
 	const chains = new Map();
 	let conditional = -1;
-	liftedRuns(masked, bodies, spans).forEach((liftedRun, i) => {
+	liftedRuns(masked, lineJoins, bodies, spans).forEach((liftedRun, i) => {
 		const { lifts, bodyLifts, expanding, heredocs, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
@@ -726,9 +721,8 @@ function flatSegments(masked) {
 
 /** @typedef {{ segment: string, join: Join, chainFromHead?: SubstitutionChain }} JoinedSegment */
 
-/** @param {string} masked @returns {JoinedSegment[]} */
-function joinedSegments(masked) {
-	const lineJoins = parseJoins(masked);
+/** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
+function joinedSegments(masked, lineJoins) {
 	return flatSegments(masked).map((segment, i) => {
 		const join = lineJoins[i];
 		if (join === undefined) throw new Error("a segment with no join");
@@ -747,11 +741,11 @@ const withLifted = (joined, spans) => [
  */
 
 /**
- * @param {string} masked @param {ReadBodies} bodies @param {string[]} spans
+ * @param {string} masked @param {Join[]} lineJoins @param {ReadBodies} bodies @param {string[]} spans
  * @returns {LiftedRun[]}
  */
-function liftedRuns(masked, { inOrder, stray }, spans) {
-	const segments = joinedSegments(masked);
+function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
+	const segments = joinedSegments(masked, lineJoins);
 	let next = 0;
 	return segments.map((own, i) => {
 		const from = next;
@@ -1580,7 +1574,9 @@ const guardedOf = (segments, spans) =>
 /** @param {string} masked @param {string[]} spans */
 const guardedRuns = (masked, spans) =>
 	guardedOf(
-		joinedSegments(masked).flatMap((seg) => withLifted(seg, spans)),
+		joinedSegments(masked, parseJoins(masked)).flatMap((seg) =>
+			withLifted(seg, spans),
+		),
 		spans,
 	);
 
