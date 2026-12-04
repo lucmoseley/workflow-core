@@ -901,7 +901,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const escapes = escapesAt(escapeOnce, backtickEnds);
+		const escapes = escapesFor(escapeOnce, backtickEnds);
 		const place =
 			cursor === null
 				? null
@@ -934,7 +934,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
  * @param {boolean} escapeOnce @param {(number | null)[]} backtickEnds
  * @returns {Escapes}
  */
-function escapesAt(escapeOnce, backtickEnds) {
+function escapesFor(escapeOnce, backtickEnds) {
 	if (escapeOnce) return "escaped";
 	return backtickEnds.some((end) => end !== null) ? "either" : "plain";
 }
@@ -1005,20 +1005,20 @@ function seekSegment(typed, { text, escapes }, from, skips) {
 			at = skipTo;
 			continue;
 		}
-		const place = matchEscapes(typed, text, at, escapes);
+		const place = matchUnder(typed, text, at, escapes);
 		if (place) return place;
 		at = pastJoin(text, at);
 	}
 	return null;
 }
 
-/** #6662 @typedef {"plain" | "escaped" | "either"} Escapes */
+/** @typedef {"plain" | "escaped" | "either"} Escapes */
 
 /**
  * @param {string} typed @param {string} text @param {number} at
  * @param {Escapes} escapes
  */
-function matchEscapes(typed, text, at, escapes) {
+function matchUnder(typed, text, at, escapes) {
 	if (escapes === "plain") return matchAt(typed, text, at, false);
 	const place = matchAt(typed, text, at, true);
 	return (
