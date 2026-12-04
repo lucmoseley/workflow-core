@@ -7442,30 +7442,30 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 	it.each([
 		[
 			'echo "$(flock "a\nb" git push)"',
-			['echo "$', 'flock "a', "b", `flock ${quotedWord(2)} git push`],
-			[`echo ${quotedWord(1)}`],
+			['flock "a', "b", `echo "${quotedWord(3)}`],
+			[`flock ${quotedWord(2)} git push`, `echo ${quotedWord(1)}`],
 		],
 		[
 			'echo "$(x="a\nb" git push)"',
-			['echo "$', "b", "git push"],
-			[`echo ${quotedWord(1)}`],
+			["b", `echo "${quotedWord(3)}`],
+			["git push", `echo ${quotedWord(1)}`],
 		],
 		[
 			'x="$(flock "a\nb" git push)"',
-			['flock "a', "b", `flock ${quotedWord(2)} git push`],
-			[],
+			['flock "a', "b"],
+			[`flock ${quotedWord(2)} git push`],
 		],
 		[
 			"echo \"$(flock 'a\nb' git push)\"",
-			['echo "$', "flock 'a", "b", `flock ${quotedWord(2)} git push`],
-			[`echo ${quotedWord(1)}`],
+			["flock 'a", "b", `echo "${quotedWord(3)}`],
+			[`flock ${quotedWord(2)} git push`, `echo ${quotedWord(1)}`],
 		],
 	])(
 		"replays the inner opener's command after the inner quote closes: %j",
-		(command, inner, outer) => {
+		(command, opening, replayed) => {
 			expect(walkedRuns(`${command}; echo "\ngit s"`)).toEqual([
-				...inner,
-				...outer,
+				...opening,
+				...replayed,
 				'echo "',
 				"git s",
 			]);
@@ -7476,6 +7476,16 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 		expect(
 			walkedRuns('echo "$(echo "$(flock "a\nb" git push)")"; echo "\ngit s"'),
 		).toContain(`flock ${quotedWord(3)} git push`);
+	});
+
+	it("closes the substitution's scope, so a cd inside it leaves the cwd after it", () => {
+		expect(
+			walkMap(
+				'echo "$(cd /tmp && flock "a\nb" true)"; git push; echo "\ngit s"',
+				(c) => `${c.words[0]}@${c.cwd}`,
+				{ isDir: () => true },
+			).filter((run) => run.startsWith("git")),
+		).toEqual(["git@/start", "git@/start"]);
 	});
 });
 

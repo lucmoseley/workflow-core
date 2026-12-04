@@ -1768,7 +1768,7 @@ function buildFallbackSplitter(lx, spans) {
 	const maskOpening = (line, slots, handsBack) => {
 		const trackerSpans = [...spans];
 		const tracker = new Lexer(trackerSpans);
-		const opened = tracker.lexOpenAt(line);
+		const opened = tracker.lexOpenAt(line, 1);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
 		if (run !== null && isShellScriptNext(run, trackerSpans)) {
 			script = {
@@ -1867,32 +1867,39 @@ function buildFallbackSplitter(lx, spans) {
  * @returns {{ inside: string, after: string } | null}
  */
 function splitAtClose(quotes, line) {
-	const depth = quotes.frames.length;
-	const nested = depth > 1 && QUOTE_FRAMES.includes(quotes.frames.slice(-1));
-	const closed = quotes.clone().lexFrameEnd(line, 0, nested ? depth - 1 : 0);
+	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
+	return (
+		(quotes.isInNestedQuote() && splitAtInnerClose(quotes, line, opener)) ||
+		splitAtStackClose(quotes, line, opener)
+	);
+}
+
+/** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
+function splitAtStackClose(quotes, line, opener) {
+	const closed = quotes.clone().lexFrameEnd(line, 0);
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
-	const opener = asWritten(lastCommandText(quotes.prefix), quotes.spans);
-	const replay = nested ? framedOpener(opener, quotes, depth) : opener;
-	if (replay === null) return null;
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
-		after:
-			nested || COMMAND_GOES_ON.test(rest)
-				? `${replay}${UNRESOLVED_WORD}${rest}`
-				: rest,
+		after: COMMAND_GOES_ON.test(rest)
+			? `${opener}${UNRESOLVED_WORD}${rest}`
+			: rest,
 	};
 }
 
-/** #6586 */
-const QUOTE_FRAMES = "SDE";
-
-/** @param {string} opener @param {InstanceType<typeof Lexer>} quotes @param {number} depth */
-function framedOpener(opener, quotes, depth) {
-	const written = `${opener}${quotes.quote}${quotes.span}`;
+/** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
+function splitAtInnerClose(quotes, line, opener) {
+	const depth = quotes.frames.length;
+	const closed = quotes.clone().lexFrameEnd(line, 0, depth - 1);
+	const closers = quotes.enclosingClosers();
+	const written = `${opener}${quotes.writtenSinceOpen()}`;
 	const opened = new Lexer([]).lexOpenAt(written, depth);
-	return opened < 0 ? null : written.slice(0, opened);
+	if (closed < 0 || closers === null || opened < 0) return null;
+	return {
+		inside: `${line.slice(0, closed - 1)}${closers}`,
+		after: `${written.slice(0, opened)}${UNRESOLVED_WORD}${line.slice(closed)}`,
+	};
 }
 
 /** #6520 */

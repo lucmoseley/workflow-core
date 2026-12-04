@@ -57,6 +57,19 @@ const EXPANSIONS = {
 	B: { open: "$[", close: "]", nests: "[" },
 };
 
+const QUOTE_FRAMES = "SDE";
+
+/** @type {Record<string, string>} */
+const FRAME_CLOSERS = {
+	C: ")",
+	P: EXPANSIONS.P.close,
+	B: EXPANSIONS.B.close,
+	T: "`",
+	D: '"',
+	S: "'",
+	E: "'",
+};
+
 const SPAN_FORCING = new RegExp(`[${SPACE};&|<>()\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
@@ -781,8 +794,8 @@ class Lexer {
 		return this.frames.length > depth ? -1 : i;
 	}
 
-	/** @param {string} text @param {number} [depth] */
-	lexOpenAt(text, depth = 1) {
+	/** @param {string} text @param {number} depth */
+	lexOpenAt(text, depth) {
 		let opened = -1;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
@@ -868,6 +881,29 @@ class Lexer {
 		if (expands === undefined)
 			throw new Error("a heredoc frame with no expansion record");
 		return { expands };
+	}
+
+	isInNestedQuote() {
+		return (
+			this.frames.length > 1 &&
+			QUOTE_FRAMES.includes(this.frames.charAt(0)) &&
+			QUOTE_FRAMES.includes(this.frames.slice(-1))
+		);
+	}
+
+	/** @returns {string | null} */
+	enclosingClosers() {
+		let closers = "";
+		for (const frame of this.frames.slice(1, -1)) {
+			const closer = FRAME_CLOSERS[frame];
+			if (closer === undefined) return null;
+			closers = closer + closers;
+		}
+		return closers;
+	}
+
+	writtenSinceOpen() {
+		return this.quote + this.span;
 	}
 
 	open() {
