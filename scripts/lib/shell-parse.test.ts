@@ -4949,6 +4949,25 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		["flock -w $(case x in a) echo 5;; esac) @() -c 'git push origin :main'"],
+		["flock -w <(case x in a) echo 5;; esac) @() -c 'git push origin :main'"],
+		[
+			"flock -w $(echo $(case x in a) echo 5;; esac)) @() -c 'git push origin :main'",
+		],
+		["flock -w $(echo ')') @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a substitution holding a case pattern's `)`: %s (#6738)",
+		(command) => {
+			expect(runsOf(command).at(-1)).toEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
 		["echo @(<(git push))"],
 		["cat @(a|>(git push))"],
 		["f*( ) { git push; }; f*"],
