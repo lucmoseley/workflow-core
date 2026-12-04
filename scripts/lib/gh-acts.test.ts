@@ -42,13 +42,8 @@ const run = (
 	command: string,
 	{ sessionId = SID as string | null, stderr = "", tool = "Bash" } = {},
 ) => {
-	const payload: Record<string, unknown> = {
-		tool_name: tool,
-		tool_response: { stdout: "", stderr },
-	};
-	if (sessionId !== null) payload.session_id = sessionId;
 	const log = (what: string) => logged.push(what);
-	const ports = buildHostPorts({ root: sb.repo, payload, log });
+	const ports = buildHostPorts();
 	const recordAct = ports.recordAct as (act: string, sid: string) => void;
 	return decide(
 		command,
@@ -58,7 +53,10 @@ const run = (
 				handed.push(act);
 				recordAct(act, sid);
 			},
-			envSession: "",
+			root: sb.repo,
+			session: sessionId ?? "",
+			env: {},
+			response: { stdout: "", stderr },
 			tool,
 			cwd: sb.repo,
 			fallbackCwd: sb.repo,
