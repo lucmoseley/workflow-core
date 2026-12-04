@@ -25,6 +25,12 @@ const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
 const {
+	TracedSet,
+	listTracked,
+	newLedger,
+	traced,
+} = require("./derive-ledger.js");
+const {
 	DISPATCH_ENTRY,
 	MANIFEST_REL,
 	modulePath,
@@ -203,8 +209,8 @@ function addDirClassEdges(scan, source) {
 	for (const m of source.matchAll(DIR_CLASS)) {
 		const dirPath = dirClassPath(scan, m);
 		if (!dirPath) continue;
-		for (const p of scan.tracked)
-			if (isCandidate(scan, p) && isUnder(p, [dirPath])) scan.found.add(p);
+		for (const p of listTracked(scan.tracked, { under: dirPath }, filterOf))
+			if (isCandidate(scan, p)) scan.found.add(p);
 	}
 }
 
@@ -461,8 +467,8 @@ function listingFilter(source, end, loopVar) {
  */
 function addListedEdges(scan, dir, recursive, keep) {
 	const prefix = dir ? `${dir}/` : "";
-	for (const p of scan.tracked) {
-		if (!p.startsWith(prefix) || !isCandidate(scan, p)) continue;
+	for (const p of listTracked(scan.tracked, { prefix }, filterOf)) {
+		if (!isCandidate(scan, p)) continue;
 		const rel = p.slice(prefix.length);
 		if (!recursive && rel.includes("/")) continue;
 		if (!keep || keep(rel)) scan.found.add(p);
@@ -623,6 +629,13 @@ function listingMatcher(specs, dir) {
 	return (p) => included.some((t) => t(p)) && !excluded.some((t) => t(p));
 }
 
+/** @type {import("./derive-ledger.js").ListFilter} */
+const filterOf = (spec) => {
+	if ("prefix" in spec) return (p) => p.startsWith(spec.prefix);
+	if ("under" in spec) return (p) => isUnder(p, [spec.under]);
+	return listingMatcher(spec.specs, spec.dir);
+};
+
 /** @param {string[]} elements @returns {{ pathspecs: string[], flags: string[] }} */
 function splitListing(elements) {
 	const [subcommand, ...rest] = elements;
@@ -717,9 +730,8 @@ function addListingEdges(scan, source) {
 
 /** @param {EdgeScan} scan @param {string[]} specs @param {string} dir @returns {void} */
 function addPathspecEdges(scan, specs, dir) {
-	const lists = listingMatcher(specs, dir);
-	for (const p of scan.tracked)
-		if (isCandidate(scan, p) && lists(p)) scan.found.add(p);
+	for (const p of listTracked(scan.tracked, { specs, dir }, filterOf))
+		if (isCandidate(scan, p)) scan.found.add(p);
 }
 
 /**
@@ -831,25 +843,27 @@ function readCoresByName(tracked, read) {
 /**
  * @param {Set<string>} tracked
  * @param {(p: string) => string} read
+ * @param {<T>(fn: (p: string) => T) => (p: string) => T} memo
  * @returns {(t: string, source: string, found: Set<string>) => string[]}
  */
-function buildCoreEdges(tracked, read) {
-	const cores = readCoresByName(tracked, read);
+function buildCoreEdges(tracked, read, memo) {
+	const cores = memo(() => readCoresByName(tracked, read));
 	/** @param {string} source @param {Set<string>} reached */
 	const named = (source, reached) => {
 		if (!DISPATCHERS.some((d) => reached.has(d))) return [];
+		const byName = cores(MANIFEST_REL);
 		return [...source.matchAll(QUOTED_NAME)].flatMap((m) => {
-			const p = cores.get(requiredGroup(m, 1, QUOTED_NAME));
+			const p = byName.get(requiredGroup(m, 1, QUOTED_NAME));
 			return p ? [p] : [];
 		});
 	};
-	const helperNames = once((h) => {
+	const helperNames = memo((h) => {
 		const code = blankComments(read(h));
 		const imports = directImports(code, h, tracked);
 		return named(code, new Set([...edgesFor(code, tracked, h), ...imports]));
 	});
 	return (t, source, found) => {
-		if (cores.size === 0) return [];
+		if (!tracked.has(MANIFEST_REL)) return [];
 		const imports = directImports(source, t, tracked);
 		const out = new Set(named(source, new Set([...found, ...imports])));
 		for (const h of imports)
@@ -1786,7 +1800,7 @@ function readShape(scan, arg, listing) {
 			continue;
 		}
 		const prefix = r.path ? `${r.path}/` : "";
-		const under = [...scan.tracked].filter((p) => p.startsWith(prefix));
+		const under = listTracked(scan.tracked, { prefix }, filterOf);
 		if (under.length > 0 && !under.some(scan.seen)) return SHAPE.listing;
 	}
 	return null;
@@ -1841,7 +1855,7 @@ function isDirUnseen(scan, dirArgs, specs) {
 	});
 	if (dirs === null) return true;
 	return dirs.some((dir) => {
-		const listed = [...scan.tracked].filter(listingMatcher(specs, dir));
+		const listed = listTracked(scan.tracked, { specs, dir }, filterOf);
 		return listed.length > 0 && !listed.some(scan.seen);
 	});
 }
@@ -2164,24 +2178,6 @@ function addClosure(byClosure, t, depths) {
 }
 
 /**
- * @template T
- * @param {(p: string) => T} fn
- * @returns {(p: string) => T}
- */
-function once(fn) {
-	/** @type {Map<string, T>} */
-	const kept = new Map();
-	return (p) => {
-		let answer = kept.get(p);
-		if (answer === undefined) {
-			answer = fn(p);
-			kept.set(p, answer);
-		}
-		return answer;
-	};
-}
-
-/**
  * @param {Map<string, Set<string>>} byDoc
  * @param {Map<string, Map<string, number>>} byClosure
  * @param {Set<string>} esm
@@ -2197,20 +2193,29 @@ function addNearestReaders(byDoc, byClosure, esm) {
 }
 
 /**
- * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: Site[] }} Derivation
+ * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: Site[],
+ *   frame: import("./derive-ledger.js").Frame }} Derivation
+ * @typedef {{ recall: (t: string) => Derivation | null,
+ *   keep: (t: string, d: Derivation) => void }} DeriveCache
  */
 
 /**
  * @param {Set<string>} tracked
- * @param {(p: string) => string} read
- * @returns {{ derive: (t: string, opts?: { sites?: boolean }) => Derivation, warnings: string[] }}
+ * @param {(p: string) => string} given
+ * @param {import("./derive-ledger.js").ReadLedger} ledger
+ * @returns {(t: string, opts?: { sites?: boolean }) => Derivation}
  */
-function buildDeriver(tracked, read) {
-	/** @type {string[]} */
-	const warnings = [];
+function buildDeriver(tracked, given, ledger) {
+	/** @param {string} p */
+	const read = (p) => {
+		ledger.file(p);
+		return given(p);
+	};
+	/** @type {<T>(fn: (p: string) => T) => (p: string) => T} */
+	const once = (fn) => traced(ledger, fn);
 	const loadsOnce = once((p) => {
 		const found = scriptDeps(p, read(p), tracked);
-		warnings.push(...found.warnings);
+		ledger.warn(found.warnings);
 		return found.deps;
 	});
 	const readsOnce = once((p) => {
@@ -2225,18 +2230,18 @@ function buildDeriver(tracked, read) {
 	);
 	const programReadsOnce = once((p) => {
 		const found = programLibReads(p, read(p), tracked, read);
-		warnings.push(...found.warnings);
+		ledger.warn(found.warnings);
 		return found.reads;
 	});
 	// #5946
 	const helperScan = once((h) =>
 		scanHelper(h, tracked, read, programReadsOnce),
 	);
-	const coreEdges = buildCoreEdges(tracked, read);
-	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
-	const derive = (t, { sites: findSites = false } = {}) => {
+	const coreEdges = buildCoreEdges(tracked, read, once);
+	/** @type {(t: string, opts?: { sites?: boolean }) => Omit<Derivation, "frame">} */
+	const scan = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
-		warnings.push(...untrackedLoads(source, tracked, t));
+		ledger.warn(untrackedLoads(source, tracked, t));
 		const found = testReads(t, source, {
 			tracked,
 			read,
@@ -2258,35 +2263,67 @@ function buildDeriver(tracked, read) {
 		});
 		return { found, depths, sites };
 	};
-	return { derive, warnings };
+	return (t, opts) => {
+		ledger.open();
+		try {
+			const d = scan(t, opts);
+			return { ...d, frame: ledger.close() };
+		} catch (err) {
+			ledger.close();
+			throw err;
+		}
+	};
 }
 
 /**
  * @param {Set<string>} tracked
  * @param {(p: string) => string} read
- * @param {{ sites?: boolean }} [opts]
- * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, Site[]> }}
+ * @param {{ sites?: boolean, cache?: DeriveCache | null }} [opts]
+ * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, Site[]>, derived: string[] }}
  */
-function buildManifest(tracked, read, { sites = false } = {}) {
+function buildManifest(tracked, read, { sites = false, cache = null } = {}) {
 	const tests = [...tracked].filter(isJsTestFile).sort();
 	/** @type {Map<string, Set<string>>} */
 	const byDoc = new Map();
 	/** @type {Map<string, Map<string, number>>} */
 	const byClosure = new Map();
-	const { derive, warnings } = buildDeriver(tracked, read);
+	const kept = sites ? null : cache;
+	const ledger = newLedger();
+	const derive = buildDeriver(
+		kept ? new TracedSet(tracked, ledger, filterOf) : tracked,
+		read,
+		ledger,
+	);
+	/** @type {Set<string>} */
+	const warnings = new Set();
 	/** @type {Record<string, Site[]>} */
 	const unseen = {};
+	/** @type {string[]} */
+	const derived = [];
 	for (const t of tests) {
-		const d = derive(t, { sites });
+		let d = kept?.recall(t) ?? null;
+		if (d === null) {
+			d = derive(t, { sites });
+			kept?.keep(t, d);
+			derived.push(t);
+		}
 		addClosure(byClosure, t, d.depths);
 		for (const p of d.found) addReader(byDoc, p, t);
+		for (const w of d.frame.warnings) warnings.add(w);
 		if (d.sites.length > 0) unseen[t] = d.sites;
 	}
 	if (sites) addPythonSites(unseen, tracked, read);
 	addNearestReaders(byDoc, byClosure, esmReach(tests, tracked, read));
 	const edges = sortedEdges(byDoc);
 	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
-	return { edges, anchored, tests: tests.length, warnings, unseen };
+	return {
+		edges,
+		anchored,
+		tests: tests.length,
+		warnings: [...warnings],
+		unseen,
+		derived,
+	};
 }
 
 /**
@@ -2412,6 +2449,7 @@ function readWorkingTree(root) {
 
 module.exports = {
 	buildManifest,
+	filterOf,
 	directImports,
 	gitList,
 	testsReading,

@@ -1,0 +1,137 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { defineTemplate } from "./git-fixture.ts";
+import { buildManifestText, render } from "./read-edges-render.js";
+import { gitIn, writeIn } from "./repo-tree-testkit.ts";
+import { buildManifest, readWorkingTree } from "./test-read-edges.js";
+
+const HELPER = "scripts/reader-testkit.ts";
+const ONE = "scripts/one.test.ts";
+const TWO = "scripts/two.test.ts";
+const THREE = "scripts/three.test.ts";
+const LISTER = "scripts/lister.test.ts";
+
+const tree = defineTemplate((root) => {
+	gitIn(root, "init", "-q");
+	writeIn(root, "docs/a.md", "a\n");
+	writeIn(root, "docs/b.md", "b\n");
+	writeIn(root, "docs/list/x.md", "x\n");
+	writeIn(root, HELPER, 'process.cwd(); read("docs/a.md");\n');
+	const importer = 'import { r } from "./reader-testkit.ts";\n';
+	writeIn(root, ONE, importer);
+	writeIn(root, TWO, importer);
+	writeIn(root, THREE, 'process.cwd(); read("docs/b.md");\n');
+	writeIn(
+		root,
+		LISTER,
+		'fs.readdirSync(path.join(process.cwd(), "docs/list"));\n',
+	);
+	gitIn(root, "add", "-A");
+});
+
+let dir: string;
+let said: string[];
+
+const rendered = () => render(dir, { say: (line) => said.push(line) });
+
+const uncached = () => {
+	const { tracked, read } = readWorkingTree(dir);
+	return buildManifestText(buildManifest(tracked, read).edges);
+};
+
+const cacheFiles = () => {
+	const at = path.join(dir, ".git", "workflow-core", "read-edges");
+	return fs.readdirSync(at).map((f) => path.join(at, f));
+};
+
+beforeEach(() => {
+	dir = tree.instantiate(
+		fs.mkdtempSync(path.join(os.tmpdir(), "read-edges-cache-")),
+	);
+	said = [];
+});
+
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe("the read-edges render's derive cache (#6740)", () => {
+	it("derives every test on its first render, saying so once, and none on a second of the same tree", () => {
+		const first = rendered();
+		expect(first.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(said).toHaveLength(1);
+		expect(said[0]).toMatch(
+			/no derive cache at .* yet, so this render derives every test/,
+		);
+		const second = rendered();
+		expect(second.derived).toEqual([]);
+		expect(second.text).toBe(first.text);
+		expect(said).toHaveLength(1);
+	});
+
+	it("writes the manifest an uncached render writes, the helper's read attributed through the cache", () => {
+		rendered();
+		const again = rendered();
+		expect(again.text).toBe(uncached());
+		expect(again.edges["docs/a.md"]).toEqual([ONE, TWO]);
+		expect(again.edges["docs/list/x.md"]).toEqual([LISTER]);
+	});
+
+	it("re-derives exactly the tests whose closure holds an edited helper", () => {
+		rendered();
+		writeIn(dir, HELPER, 'process.cwd(); read("docs/b.md");\n');
+		const after = rendered();
+		expect(after.derived).toEqual([ONE, TWO]);
+		expect(after.text).toBe(uncached());
+		expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
+	});
+
+	it("re-derives the tests that list a directory once an entry is added to it", () => {
+		rendered();
+		writeIn(dir, "docs/list/y.md", "y\n");
+		gitIn(dir, "add", "docs/list/y.md");
+		const after = rendered();
+		expect(after.derived).toEqual([LISTER]);
+		expect(after.edges["docs/list/y.md"]).toEqual([LISTER]);
+		expect(after.text).toBe(uncached());
+	});
+
+	it("re-derives a test once a path it found missing is added", () => {
+		rendered();
+		writeIn(dir, "scripts/one.ts", "export {};\n");
+		gitIn(dir, "add", "scripts/one.ts");
+		const after = rendered();
+		expect(after.derived).toContain(ONE);
+		expect(after.text).toBe(uncached());
+	});
+
+	it("falls back to a full render on a corrupt cache, saying so once", () => {
+		rendered();
+		for (const f of cacheFiles()) fs.writeFileSync(f, "{not json");
+		said = [];
+		const after = rendered();
+		expect(after.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(after.text).toBe(uncached());
+		expect(said).toHaveLength(1);
+		expect(said[0]).toMatch(
+			/would not read .*, so this render derives every test/,
+		);
+		expect(rendered().derived).toEqual([]);
+	});
+
+	it("falls back to a full render once the cache is deleted", () => {
+		rendered();
+		for (const f of cacheFiles()) fs.rmSync(f);
+		said = [];
+		expect(rendered().derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(said).toHaveLength(1);
+	});
+
+	it("leaves a render listing unseen sites uncached", () => {
+		const sites = render(dir, { sites: true, say: (l) => said.push(l) });
+		expect(sites.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(said).toEqual([]);
+	});
+});
