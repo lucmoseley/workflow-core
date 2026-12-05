@@ -83,6 +83,18 @@ function backtickEnd(text, from) {
 	return -1;
 }
 
+/** @param {string} text @param {number} from */
+function escapedBacktickEnd(text, from) {
+	for (let j = from; j < text.length; j++) {
+		const c = text.charAt(j);
+		if (c === "`") return -1;
+		if (c !== "\\") continue;
+		if (text.charAt(j + 1) === "`") return j + 2;
+		j++;
+	}
+	return -1;
+}
+
 /** @type {Record<string, string>} */
 const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
 
@@ -1476,6 +1488,7 @@ module.exports = {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
