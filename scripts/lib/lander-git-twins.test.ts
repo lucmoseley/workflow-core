@@ -8,7 +8,12 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./git-fixture.ts";
-import { isAbsorbedOn, isAncestor, isTwinnedOn } from "./lander-git.js";
+import {
+	isAbsorbedOn,
+	isAncestor,
+	isRelandedOn,
+	isTwinnedOn,
+} from "./lander-git.js";
 import { queueGit } from "./queue-lander-adapters.js";
 
 const run = (at: string, ...args: string[]) =>
@@ -127,4 +132,33 @@ it("reads a drop as not absorbed when it deletes a file main went on to edit, th
 	commit(root, "base.txt", "main's edit\n");
 
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+});
+
+const relandChanged = (trailer: string) => {
+	git("checkout", "-q", "dropped", "--", "a.txt");
+	writeFileSync(path.join(root, "b.txt"), "b, changed on re-landing\n");
+	git("add", "b.txt");
+	git("commit", "-qm", `Re-land the dropped work, changed\n\n${trailer}`);
+};
+
+it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands trailer (#6879)", () => {
+	relandChanged(`Relands: ${git("rev-parse", "--short=9", "dropped")}`);
+
+	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+	expect(isRelandedOn(root, "dropped", "main")).toBe(true);
+	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(true);
+});
+
+it("reads a drop re-landed with changes as not landed while its Relands trailer names another commit", () => {
+	relandChanged(`Relands: ${git("rev-parse", "dropped~1")}`);
+
+	expect(isRelandedOn(root, "dropped", "main")).toBe(false);
+	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(false);
+});
+
+it("reads a Relands trailer too short to name one commit as naming none", () => {
+	relandChanged(`Relands: ${git("rev-parse", "dropped").slice(0, 4)}`);
+
+	expect(isRelandedOn(root, "dropped", "main")).toBe(false);
 });

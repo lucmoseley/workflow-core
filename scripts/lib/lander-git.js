@@ -215,6 +215,33 @@ function isAbsorbedOn(root, sha, of, derived) {
 		.every((file) => derived.has(file));
 }
 
+const RELANDS_TRAILER = "Relands";
+const SHA_PREFIX = /^[0-9a-f]{7,40}$/;
+
+/**
+ * #6879
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ */
+function isRelandedOn(root, sha, of) {
+	const named = readGit(root, [
+		"log",
+		`--format=%(trailers:key=${RELANDS_TRAILER},valueonly,unfold)`,
+		`${sha}..${of}`,
+	])
+		.split("\n")
+		.map((v) => v.trim().toLowerCase())
+		.filter((v) => SHA_PREFIX.test(v));
+	if (named.length === 0) return false;
+	const tip = readGit(root, [
+		"rev-parse",
+		"--verify",
+		`${sha}^{commit}`,
+	]).trim();
+	return named.some((v) => tip.startsWith(v));
+}
+
 /**
  * @param {string} root
  * @param {string[]} patterns
@@ -360,6 +387,8 @@ module.exports = {
 	LANDER_GIT_TIMEOUT_MS,
 	isAbsorbedOn,
 	isAncestor,
+	isRelandedOn,
+	RELANDS_TRAILER,
 	isTwinnedOn,
 	parseRefusal,
 	pause,

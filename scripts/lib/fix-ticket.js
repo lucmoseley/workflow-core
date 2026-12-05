@@ -12,7 +12,11 @@ const { gh, ghIssueListAll, parseErrLine } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { spawnGitSync } = require("./git.js");
 const { parseMessageLine } = require("./first-line.js");
-const { LANDER_GIT_TIMEOUT_MS, short } = require("./lander-git.js");
+const {
+	LANDER_GIT_TIMEOUT_MS,
+	RELANDS_TRAILER,
+	short,
+} = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
 const { liveQueueDeps } = require("./queue-issue.js");
 const { takesLabel } = require("./takes-label.js");
@@ -114,7 +118,7 @@ Its owning session was not read as working on it. The lander keeps each drop of 
 
 ${kept}
 
-It closes this ticket and deletes them once \`main\` holds the work, and replaces this body where the branch is dropped again.
+It closes this ticket and deletes them once \`main\` holds the work, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Give a commit of that landing a \`${RELANDS_TRAILER}: ${sha}\` trailer: the lander then reads \`main\` as holding this drop.
 
 Tip commit: ${quoteSubject(subject)}
 
