@@ -2042,6 +2042,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		["echo 'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
 		["echo $'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
+		["echo 'a\\\nb; cd /c; gh y\nc'; cd /d; gh z", ["gh z=/d"]],
+		[
+			"x=$(echo 'a\\\nb; cd /c; gh y\nc'; gh w); gh z",
+			["gh w=/start", "gh z=/start"],
+		],
 		[
 			'x=`echo "a\\\\\nb; cd /c; gh y\nc"; gh w`; gh z',
 			["gh w=/start", "gh z=/start"],
@@ -2055,7 +2060,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			["gh w=/start", "gh z=/start"],
 		],
 	])(
-		"joins no backslash-newline inside a single quote, so an over-read cd stays inside the quote, %j (#6726)",
+		"joins a backslash-newline only outside a single or $'' quote, so an over-read cd stays inside the quote and a cd after it still moves, %j (#6726)",
 		(command, placed) => {
 			const ghs = walkMap(
 				command,
