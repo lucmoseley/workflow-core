@@ -2065,12 +2065,13 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const segment = lastEntry(flatten(words), "flattened segment");
 	let wordStart = segment.length;
 	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
-	const at = words.length - segment.length + wordStart;
+	const segmentStart = words.length - segment.length;
+	const at = segmentStart + wordStart;
 	return {
-		before: bodies.slice(words.length - segment.length, at),
+		before: bodies.slice(segmentStart, at),
 		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
 		wordAsRead: bodies.slice(at),
-		leading: bodies.slice(0, words.length - segment.length),
+		leading: bodies.slice(0, segmentStart),
 	};
 }
 
@@ -2169,7 +2170,7 @@ const isPlainOptionWord = (word, spans) => {
 	);
 };
 
-const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "time", "nice"]);
+const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "nice"]);
 
 const INERT_COMMANDS = new Set([
 	"cd",
