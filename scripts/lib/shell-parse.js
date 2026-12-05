@@ -7427,7 +7427,6 @@ function substitutionEnd(text, place) {
  * @property {string} unplaced
  * @property {(opener: string) => string} kept
  * @property {(place: Place) => number[]} keptAt
- * @property {boolean} glues
  */
 
 /** @type {HeldKind} */
@@ -7438,7 +7437,6 @@ const HELD_SUBSTITUTION = {
 	kept: (opener) => opener.slice(0, -1),
 	keptAt: (place) =>
 		place.backtick ? place.textAt : place.textAt.slice(0, -1),
-	glues: true,
 };
 
 /** @type {HeldKind} */
@@ -7448,7 +7446,6 @@ const HELD_ARRAY = {
 	unplaced: "()",
 	kept: (opener) => opener,
 	keptAt: (place) => place.textAt,
-	glues: false,
 };
 
 /**
@@ -7552,7 +7549,6 @@ function heldAfter(parsed, at) {
 	const tail = segments[next];
 	if (tail === undefined)
 		return { at, opener, kind, close, next: null, tail: "" };
-	if (!kind.glues && /^[^ \t\n]/.test(tail)) return null;
 	return joins[next] === JOIN.AFTER_CLOSE
 		? { at, opener, kind, close, next, tail }
 		: null;
