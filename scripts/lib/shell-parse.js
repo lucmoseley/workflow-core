@@ -3282,19 +3282,20 @@ function stepSegment(walk, typed, segIdx, fn) {
  */
 function expandRunWords(cw, scope) {
 	if (!cw.ran) return cw;
-	let { words, starts } = cw;
-	const typed = words[cw.wi];
+	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === "[[") return cw;
 	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
-	for (let i = words.length - 1; i >= cw.wi; i--) {
-		const held = wordFields(entryAt(words, i, "word"), scope, declares);
-		if (held === null) continue;
-		const at = entryAt(starts, i, "word start");
-		words = words.toSpliced(i, 1, ...held);
-		starts = starts.toSpliced(i, 1, ...held.map(() => at));
-	}
-	return { ...cw, words, starts };
+	const fields = cw.words.map(
+		(w, i) => (i < cw.wi ? null : wordFields(w, scope, declares)) ?? [w],
+	);
+	return {
+		...cw,
+		words: fields.flat(),
+		starts: fields.flatMap((held, i) =>
+			held.map(() => entryAt(cw.starts, i, "word start")),
+		),
+	};
 }
 
 /**

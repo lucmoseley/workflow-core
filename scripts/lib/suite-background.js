@@ -256,7 +256,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		}
 		const detachers = launches.flatMap(({ run }) =>
 			run.typedWrappers.filter((took) =>
-				isDetacherWord(cmd.words[took[0] ?? -1], ["nohup", "setsid"]),
+				isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
 			),
 		);
 		if (detachers.length > 0) detached = true;
@@ -310,8 +310,22 @@ function findLaunches(parsed, ctx, launchPorts) {
 		if (!isUnbounded(launch, words, spans)) return [];
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
-			.filter(([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""))
-			.map((at) => typedSpelling(cmd, at) ?? at.map((i) => cmd.words[i] ?? ""));
+			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
+			.map((at) => typedSpelling(cmd, at) ?? at.map((i) => wordAt(cmd, i)));
+	};
+	/** @param {Judged} cmd @param {number} at */
+	const wordAt = (cmd, at) => {
+		const word = cmd.words[at];
+		if (word === undefined)
+			throw new Error(`suite-background: no typed word at ${at}`);
+		return word;
+	};
+	/** @param {Judged} cmd @param {number[]} took */
+	const wrapperHead = (cmd, took) => {
+		const [at] = took;
+		if (at === undefined)
+			throw new Error("suite-background: a typed wrapper with no word");
+		return wordAt(cmd, at);
 	};
 	/** @param {string} w */
 	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
@@ -479,9 +493,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 */
 	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
 		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(
-			([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""),
-		) &&
+		typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took))) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);

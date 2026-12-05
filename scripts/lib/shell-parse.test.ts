@@ -1240,7 +1240,7 @@ describe("walkCommands", () => {
 		).toEqual([["\0gh\0issue", " gh  issue", null]]);
 	});
 
-	it("runs a blank-holding value as the fields bash splits it into, one field in quotes, and a glob-holding one as typed (#6006)", () => {
+	it("runs a blank-holding value as the fields bash splits it into, one field in quotes, and a glob-holding one as typed (#6006, #6827)", () => {
 		expect(
 			walkMap(
 				'echo $X; echo "$X"; echo $G',
@@ -2645,6 +2645,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=/usr",
 		);
+	});
+
+	it("reads a declaring command's expanded arguments for the integer attribute, as bash does (#6736, #6827)", () => {
+		expect(cwds("x=n; declare -i $x; n=5; cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(cwds('x="-i n"; declare $x; n=5; cd /usr; gh x').at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(
+			cwds('declare -i n; x="-v n"; printf $x %s "$X"; cd /usr; gh x').at(-1),
+		).toBe("gh=");
 	});
 
 	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
