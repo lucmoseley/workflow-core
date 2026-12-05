@@ -3134,7 +3134,11 @@ const TEXT_ONLY_PORTS = Object.freeze({
 /** @typedef {Map<string, string | null>} GitEnv */
 
 /**
- * @typedef {object} Walk
+ * @typedef {WalkOwn & Bindings} Walk
+ */
+
+/**
+ * @typedef {object} WalkOwn
  * @property {Parsed} parsed
  * @property {Scope} scope
  * @property {import("./shell-dirs.js").DirsState} dirs
@@ -3143,14 +3147,9 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {string} cwdLost
  * @property {boolean} aliasWritten
  * @property {GitEnv} gitEnv
- * @property {ReadonlySet<string>} functions
- * @property {boolean} coprocRedefinable
- * @property {ReadonlySet<string>} aliases
- * @property {ReadonlySet<string>} integers
- * @property {{ dirs: import("./shell-dirs.js").DirsState, names: string[],
- *   noRedirects: boolean, gitEnv: GitEnv, functions: ReadonlySet<string>,
- *   coprocRedefinable: boolean, aliases: ReadonlySet<string>,
- *   integers: ReadonlySet<string>, vars: ScopeVars }[]} stack
+ * @property {(Bindings & { dirs: import("./shell-dirs.js").DirsState,
+ *   names: string[], noRedirects: boolean, gitEnv: GitEnv,
+ *   vars: ScopeVars })[]} stack
  * @property {ApartSaved[]} apart
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
@@ -3193,10 +3192,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	cwdLost: "",
 	aliasWritten: false,
 	gitEnv: new Map(),
-	functions: new Set(),
-	coprocRedefinable: false,
-	aliases: new Set(),
-	integers: new Set(),
+	...emptyBindings(),
 	stack: [],
 	apart: [],
 	bodyMoves: [],
@@ -4072,7 +4068,11 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  */
 
 /**
- * @typedef {object} ScriptState
+ * @typedef {ScriptOwn & Bindings} ScriptState
+ */
+
+/**
+ * @typedef {object} ScriptOwn
  * @property {Chdir[]} chdirs
  * @property {{ depth: number }[]} pending
  * @property {boolean} subshellOpened
@@ -4080,10 +4080,6 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
- * @property {ReadonlySet<string>} functions
- * @property {boolean} coprocRedefinable
- * @property {ReadonlySet<string>} aliases
- * @property {ReadonlySet<string>} integers
  * @property {number} cdAt
  */
 
@@ -4136,10 +4132,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
-		functions: new Set(),
-		coprocRedefinable: false,
-		aliases: new Set(),
-		integers: new Set(),
+		...emptyBindings(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -6592,7 +6585,7 @@ const ANY_NAME = "*";
 const isOptionWord = (text) => text != null && /^[-+]/.test(text);
 
 /** @param {ReadCommand} command */
-const setsAttributes = ({ texts, at }) =>
+const isAttributeSetter = ({ texts, at }) =>
 	ATTRIBUTE_SETTERS.has(texts[at] ?? "");
 
 /** @param {ReadCommand} command @returns {string[]} */
@@ -6635,7 +6628,7 @@ const writtenAssignments = (parsed, at) => [
 /** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
 function wordAssignments({ spans }, { cw, command }) {
 	const { words, texts, at } = command;
-	const declared = setsAttributes(command)
+	const declared = isAttributeSetter(command)
 		? words.slice(at + 1).filter((_, k) => !isOptionWord(texts[at + 1 + k]))
 		: [];
 	return [...cw.words.slice(cw.assignStart, cw.assignEnd), ...declared]
@@ -6653,11 +6646,16 @@ const defaultAssignments = ({ spans }, { cw }) =>
 
 /** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
 function loopAssignments({ spans }, { cw }) {
-	const name = loopNameAt(cw, spans);
-	if (name === undefined) return [];
+	const loop = loopAt(cw, spans);
+	if (loop === null) return [];
 	const written = cw.words.map((w) => asWritten(w, spans));
 	const list = written.indexOf("in", cw.assignStart + 2);
-	return [{ name, value: list < 0 ? null : written.slice(list + 1).join(" ") }];
+	return [
+		{
+			name: loop.name,
+			value: list < 0 ? null : written.slice(list + 1).join(" "),
+		},
+	];
 }
 
 /** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
@@ -6676,15 +6674,15 @@ function arrayLiteralAssignments(parsed, { head, cw }) {
 
 /**
  * @param {CommandWords} cw @param {string[]} spans
- * @returns {string | null | undefined}
+ * @returns {{ name: string | null } | null}
  */
-function loopNameAt({ ran, words, assignStart }, spans) {
+function loopAt({ ran, words, assignStart }, spans) {
 	const opener = words[assignStart];
-	if (ran || opener === undefined) return;
+	if (ran || opener === undefined) return null;
 	const head = knownText(opener, spans);
 	return head !== null && LOOP_NAMERS.has(head)
-		? loopName(words[assignStart + 1], spans)
-		: undefined;
+		? { name: loopName(words[assignStart + 1], spans) }
+		: null;
 }
 
 /**
@@ -6693,7 +6691,7 @@ function loopNameAt({ ran, words, assignStart }, spans) {
  * @param {AssigningCommand} at
  * @param {{ integers: readonly string[], isNumberName: IsNumberName }} reading
  */
-function writesIntegerArithmetic(parsed, at, { integers, isNumberName }) {
+function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
 	if (integers.length === 0) return false;
 	const isIntegerName = (/** @type {string | null | undefined} */ name) =>
 		isUnknownName(name) ||
@@ -6705,7 +6703,7 @@ function writesIntegerArithmetic(parsed, at, { integers, isNumberName }) {
 				isIntegerName(name) &&
 				(value === null || !isInertArithmetic(value, isNumberName)),
 		) ||
-		(!setsAttributes(at.command) && mayWriteName(at.command, isIntegerName))
+		(!isAttributeSetter(at.command) && mayWriteName(at.command, isIntegerName))
 	);
 }
 
@@ -6844,8 +6842,8 @@ function writtenNames(cw, command) {
 		words.slice(assignStart, assignEnd),
 		command.spans,
 	);
-	const loop = loopNameAt(cw, command.spans);
-	if (loop !== undefined) out.unmodelled.push(loop);
+	const loop = loopAt(cw, command.spans);
+	if (loop !== null) out.unmodelled.push(loop.name);
 	return out;
 }
 
@@ -7116,8 +7114,8 @@ const mayRedefineUnshown = (cw, command) =>
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName,
- *   aliases: ReadonlySet<string>, integers: ReadonlySet<string> }} reading
+ * @param {Pick<Bindings, "aliases" | "integers"> & {
+ *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
 function rebindingAt(parsed, { segment, head, cw }, reading) {
@@ -7156,7 +7154,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const integers = integerNames(command);
 	if (
 		isEvaluatingLet(command, isNumberName) ||
-		writesIntegerArithmetic(
+		isIntegerArithmeticWrite(
 			parsed,
 			{ head, cw, command },
 			{ integers: [...reading.integers, ...integers], isNumberName },
@@ -7217,6 +7215,14 @@ const withNames = (set, names) =>
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string>, integers: ReadonlySet<string> }} Bindings
  */
+
+/** @returns {Bindings} */
+const emptyBindings = () => ({
+	functions: new Set(),
+	coprocRedefinable: false,
+	aliases: new Set(),
+	integers: new Set(),
+});
 
 /** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
