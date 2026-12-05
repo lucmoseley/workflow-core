@@ -28,21 +28,28 @@ interface Run {
 	chdirs: unknown;
 }
 
+const CD_AND_ARRAY_COMMAND = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
+
+function walkParsedCommand(
+	command: string,
+	visit: Parameters<typeof walkCommands>[1],
+): void {
+	walkCommands(parseCommand(command), visit, {
+		...TEXT_ONLY_PORTS,
+		cwd: "/r",
+	});
+}
+
 function walkRuns(command: string): Run[] {
-	const parsed = parseCommand(command);
 	const runs: Run[] = [];
-	walkCommands(
-		parsed,
-		(cmd) => {
-			for (const run of cmd.runs())
-				runs.push({
-					words: run.words.map((w) => unmask(w, cmd.spans)),
-					dirs: run.dirs,
-					chdirs: run.chdirs,
-				});
-		},
-		{ ...TEXT_ONLY_PORTS, cwd: "/r" },
-	);
+	walkParsedCommand(command, (cmd) => {
+		for (const run of cmd.runs())
+			runs.push({
+				words: run.words.map((w) => unmask(w, cmd.spans)),
+				dirs: run.dirs,
+				chdirs: run.chdirs,
+			});
+	});
 	return JSON.parse(
 		JSON.stringify(runs, (_key, value) =>
 			value instanceof Map ? [...value] : value,
@@ -65,6 +72,20 @@ describe("memoScriptParse", () => {
 		memoScriptParse(["s", ["a"], null], outside.compute);
 		memoScriptParse(["s", ["a"], null], outside.compute);
 		expect(outside.calls()).toBe(2);
+		const built = {};
+		expect(memoScriptParse(["s"], () => built)).toBe(built);
+	});
+
+	it("hands each call inside the scope its own copy of the kept value", () => {
+		const [first, second] = withScriptParseMemo(() => {
+			const buildValue = () => ({ list: [{ map: new Map([["k", "v"]]) }] });
+			const a = memoScriptParse(["s"], buildValue);
+			a.list[0].map.set("k", "edited");
+			a.list.push({ map: new Map() });
+			return [a, memoScriptParse(["s"], buildValue)];
+		});
+		expect(second).toEqual({ list: [{ map: new Map([["k", "v"]]) }] });
+		expect(second.list[0]).not.toBe(first.list[0]);
 	});
 
 	it("starts each scope empty", () => {
@@ -89,14 +110,30 @@ describe("a shared script parse", () => {
 	});
 
 	it("gives every core the chdirs and held array spans a lone parse gives (#6718)", () => {
-		const command = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
-		const alone = walkRuns(command);
+		const alone = walkRuns(CD_AND_ARRAY_COMMAND);
 		expect(alone.map((run) => run.words[0])).toEqual(["cd", "x", "ls"]);
 		const shared = withScriptParseMemo(() => [
-			walkRuns(command),
-			walkRuns(command),
+			walkRuns(CD_AND_ARRAY_COMMAND),
+			walkRuns(CD_AND_ARRAY_COMMAND),
 		]);
 		for (const runs of shared) expect(runs).toEqual(alone);
+	});
+
+	it("keeps one core's edits to its runs out of the next core's (#6718)", () => {
+		const alone = walkRuns(CD_AND_ARRAY_COMMAND);
+		const next = withScriptParseMemo(() => {
+			walkParsedCommand(CD_AND_ARRAY_COMMAND, (cmd) => {
+				for (const run of cmd.runs()) {
+					run.words.push("edited");
+					for (const cd of run.chdirs) {
+						cd.dir = "/edited";
+						cd.vars?.set("edited", "edited");
+					}
+				}
+			});
+			return walkRuns(CD_AND_ARRAY_COMMAND);
+		});
+		expect(next).toEqual(alone);
 	});
 
 	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
