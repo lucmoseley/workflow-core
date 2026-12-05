@@ -2845,7 +2845,7 @@ const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
  * #6006, #6832, #6852
- * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "eval-quoted"} ExpandMode
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim"} ExpandMode
  */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
@@ -2910,7 +2910,9 @@ function everyElement(elements, at, { scope, mode }) {
 		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
 			? null
 			: elements.join(" ");
-	return elements.join(mode === "assign" ? " " : WORD_BREAK);
+	return elements.join(
+		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
+	);
 }
 
 /** @param {ExpandMode} mode */
@@ -2918,7 +2920,7 @@ const isSplitting = (mode) => mode === "split" || mode === "eval";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
-	if (mode === "eval-quoted") return val;
+	if (mode === "verbatim") return val;
 	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
@@ -3042,12 +3044,12 @@ const QUOTED_MODE = {
 	quoted: "quoted",
 	split: "quoted",
 	assign: "quoted",
-	eval: "eval-quoted",
-	"eval-quoted": "eval-quoted",
+	eval: "verbatim",
+	verbatim: "verbatim",
 };
 
 /** @param {ExpandMode} mode */
-const isReparsed = (mode) => mode === "eval" || mode === "eval-quoted";
+const isReparsed = (mode) => mode === "eval" || mode === "verbatim";
 
 /**
  * #6828
@@ -8297,7 +8299,7 @@ function assignedValue(raw, scope) {
 function assignedText(raw, scope) {
 	const opened = openWord(raw, scope);
 	if (opened === null || opened.includes("\\")) return null;
-	return expandMasked(opened, scope, "eval-quoted") || null;
+	return expandMasked(opened, scope, "verbatim") || null;
 }
 
 const WHOLE_ARRAY_RE = new RegExp(`^\\$\\{(${NAME}\\[[@*]\\])\\}$`);

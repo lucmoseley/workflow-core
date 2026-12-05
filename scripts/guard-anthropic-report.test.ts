@@ -305,11 +305,19 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 		'eval "gh issue create -R anthropics/claude-code"',
 		"x=create; gh issue $x -R anthropics/claude-code",
 		'c="gh issue create -R anthropics/claude-code"; eval "$c"',
-		"c='a;gh issue create -R anthropics/claude-code'; eval $c",
-		`x='$y'; y="gh issue create -R anthropics/claude-code"; eval $x`,
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
+
+	it.each([
+		"c='a;gh issue create -R anthropics/claude-code'; eval $c",
+		`x='$y'; y="gh issue create -R anthropics/claude-code"; eval $x`,
+	])(
+		'refuses %s, eval text held in a value that holds shell syntax, as it refuses eval "$c" (#6852)',
+		(command) => {
+			expect(emission(command).permissionDecision).toBe("deny");
+		},
+	);
 
 	it.each([
 		"gh $(echo issue create) -R anthropics/claude-code",

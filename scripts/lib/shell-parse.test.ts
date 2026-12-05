@@ -9956,4 +9956,18 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 			),
 		).toEqual([null, null]);
 	});
+
+	it.each([
+		[`a=(pr create); x=:"\${a[@]}"; gh "$x"`, ":pr create"],
+		[`a=(p q); x=/tmp/"\${a[@]}"; cd "$x"`, "/tmp/p q"],
+	])(
+		"stores an assigned %s's array elements joined by a space, as bash does",
+		(command, last) => {
+			expect(
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)))
+					.at(-1)
+					?.at(-1),
+			).toEqual(last);
+		},
+	);
 });
