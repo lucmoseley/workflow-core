@@ -402,6 +402,7 @@ class Lexer {
 	/** @type {Subscript[]} */
 	subscripts = [];
 	replayed = false;
+	isOverRead = false;
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -440,6 +441,7 @@ class Lexer {
 	static buildOverRead(spans, floor) {
 		const lx = new Lexer(spans);
 		lx.startInside(TopScopes.buildOverRead(floor));
+		lx.isOverRead = true;
 		return lx;
 	}
 
@@ -509,6 +511,7 @@ class Lexer {
 		const copy = new Lexer([...this.spans]);
 		copy.load(this.save());
 		copy.carriedScopes = this.carriedScopes;
+		copy.isOverRead = this.isOverRead;
 		return copy;
 	}
 
@@ -601,11 +604,7 @@ class Lexer {
 	}
 
 	isInLiteralQuote() {
-		if (!this.isInSingleQuote() && !this.isInAnsiCQuote()) return false;
-		const n = this.frames.length - 2;
-		return (
-			n < 0 || (this.frames.charAt(n) === "C" && !this.bodies[n]?.arithmetic)
-		);
+		return !this.isOverRead && (this.frames === "S" || this.frames === "E");
 	}
 
 	/** @param {string} text @param {number} [alreadyFed] */

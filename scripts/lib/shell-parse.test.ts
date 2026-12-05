@@ -9284,7 +9284,6 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 	it.each([
 		["echo '`flock \"a\nb\" git push`'", "echo '`flock \"a"],
 		["echo $'`flock \"a\nb\" git push`'", "echo $'`flock \"a"],
-		['echo "$(echo \'`flock "a\nb" git push`\')"', "echo '`flock \"a"],
 	])("walks no command from the backtick's text: %j", (command, openerLine) => {
 		const runs = walkWritten(`${command}; echo "\ngit s"`);
 		expect(runs).not.toContainEqual(expect.stringMatching(/^flock/));
@@ -9301,6 +9300,11 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		[`echo "\${y:-$[ '\`git push -f\nx\`' ]}"`, "git push -f"],
 		[`echo \${a['\`git push -f\nx\`']}`, "git push -f"],
 		[`echo $((1+\${a['\`git push -f\nx\`']}))`, "git push -f"],
+		['echo "$( (( \'`git push -f "a\nb"`\' )) )"', "git push -f"],
+		['echo "$(echo $(( \'`git push -f "a\nb"`\' )))"', "git push -f"],
+		['echo "$(echo \'`git push -f "a\nb"`\')"', "git push -f"],
+		['echo "$((\n\'`git push -f "a\nb"`\'\n))"', "git push -f"],
+		['echo "$(cat <<EOF\n\'`git push -f "a\nb"`\'\nEOF\n)"', "git push -f"],
 	])(
 		"still walks a backtick bash expands, where the quote around it is no single quote: %j",
 		(command, walked) => {
