@@ -1043,7 +1043,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose: number | undefined }} Place
+ * @typedef {{ from: number, to: number, backtick: "plain" | "escaped" | null, textAt: number[], backtickClose: number | undefined }} Place
  */
 
 /**
@@ -1157,22 +1157,19 @@ function passScope(opens, cursor, { places, text, backtickBodies }) {
 	return cursor !== null && body ? Math.max(cursor, body.closerEnd) : cursor;
 }
 
-/** #6722 @param {string} text @param {Place} place */
-const opensEscapedBacktick = (text, place) =>
-	place.backtick && text.charAt(place.to) === "\\";
-
 /**
  * @param {string} text @param {Place} place
  * @returns {BacktickBody | null}
  */
 function placedBacktickBody(text, place) {
-	const escaped = opensEscapedBacktick(text, place);
-	const bodyStart = place.to + (escaped ? 2 : 1);
+	const escaped = place.backtick === "escaped";
+	const width = escaped ? 2 : 1;
+	const bodyStart = place.to + width;
 	const closerEnd = escaped
 		? escapedBacktickEnd(text, bodyStart)
 		: backtickEnd(text, bodyStart);
 	if (closerEnd < 0) return null;
-	return { bodyStart, closerStart: closerEnd - (escaped ? 2 : 1), closerEnd };
+	return { bodyStart, closerStart: closerEnd - width, closerEnd };
 }
 
 /**
@@ -1296,15 +1293,21 @@ function matchAt(typed, text, from, escapeOnce) {
 			textAt.push(at++);
 			continue;
 		}
-		const opensBacktick =
-			i === typed.length - 1 &&
-			typed.charAt(i) === "$" &&
-			(text.charAt(at) === "`" || (escapeOnce && text.startsWith("\\`", at)));
-		return opensBacktick
-			? { from, to: at, backtick: true, textAt, backtickClose: undefined }
+		const backtick = backtickOpenerAt(text, at, escapeOnce);
+		return i === typed.length - 1 && typed.charAt(i) === "$" && backtick
+			? { from, to: at, backtick, textAt, backtickClose: undefined }
 			: null;
 	}
-	return { from, to: at, backtick: false, textAt, backtickClose: undefined };
+	return { from, to: at, backtick: null, textAt, backtickClose: undefined };
+}
+
+/**
+ * @param {string} text @param {number} at @param {boolean} escapeOnce
+ * @returns {Place["backtick"]}
+ */
+function backtickOpenerAt(text, at, escapeOnce) {
+	if (text.charAt(at) === "`") return "plain";
+	return escapeOnce && text.startsWith("\\`", at) ? "escaped" : null;
 }
 
 /**
@@ -7394,7 +7397,7 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
 /** @param {string} text @param {Place} place */
 function substitutionEnd(text, place) {
 	const start = substitutionStart(place);
-	if (opensEscapedBacktick(text, place)) return -1;
+	if (place.backtick === "escaped") return -1;
 	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
@@ -7595,7 +7598,7 @@ function joinPlaces(places, { members, openEnd, kinds }, text) {
 	return {
 		from: first.from,
 		to: end,
-		backtick: false,
+		backtick: null,
 		textAt,
 		backtickClose: last.backtickClose,
 	};

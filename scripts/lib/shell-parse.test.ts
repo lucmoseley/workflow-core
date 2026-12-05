@@ -3894,13 +3894,13 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 				at: 0,
 				text: "echo timeout 5 npm test",
 				typed: "echo timeout 5 npm test",
-				backtick: false,
+				backtick: null,
 			},
 			{
 				at: 24,
 				text: " timeout 5 npm test",
 				typed: " timeout 5 npm test",
-				backtick: false,
+				backtick: null,
 			},
 		]);
 	});
@@ -3911,7 +3911,7 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 			at: 0,
 			text: "npm test -t ",
 			typed: "npm test -t $",
-			backtick: true,
+			backtick: "plain",
 		});
 	});
 
@@ -8455,14 +8455,14 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const first = {
 			from: 0,
 			to: 300_001,
-			backtick: true,
+			backtick: "plain" as const,
 			textAt: long,
 			backtickClose: undefined,
 		};
 		const second = {
 			from: 300_003,
 			to: 300_004,
-			backtick: true,
+			backtick: "plain" as const,
 			textAt: [9],
 			backtickClose: undefined,
 		};
@@ -8485,14 +8485,14 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const first = {
 			from: 0,
 			to: 1,
-			backtick: false,
+			backtick: null,
 			textAt: [0, 1],
 			backtickClose: undefined,
 		};
 		const second = {
 			from: 3,
 			to: 4,
-			backtick: false,
+			backtick: null,
 			textAt: [3, 4],
 			backtickClose: 9,
 		};
@@ -8514,7 +8514,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				{
 					from: 1,
 					to: 4,
-					backtick: false,
+					backtick: null,
 					textAt: [1, 2, 3],
 					backtickClose: 8,
 				},
