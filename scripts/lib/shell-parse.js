@@ -3378,6 +3378,9 @@ function headText(word, scope) {
 	return knownText(word, scope.spans) ?? resolveWord(word, scope);
 }
 
+/** @param {string[]} words @param {string[]} spans */
+const literalTexts = (words, spans) => words.map((w) => knownText(w, spans));
+
 /** @param {string} word @param {string[]} spans */
 function knownText(word, spans) {
 	const lit = literal(word, spans);
@@ -3719,15 +3722,15 @@ function leadingScopes(walk, leading, segIdx) {
 /**
  * @param {Walk} walk
  * @param {string[]} words
- * @param {(string | null)[]} texts
  * @param {number} segIdx
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
-function moveCwd(walk, words, texts, segIdx) {
+function moveCwd(walk, words, segIdx) {
 	const {
 		head,
 		rest: [arg],
 	} = splitHead(words, "moveCwd");
+	const texts = literalTexts(words, walk.scope.spans);
 	if (
 		losesCwd(texts) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
@@ -7708,13 +7711,12 @@ function settleCwdDoubt(walk, segIdx) {
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	const texts = own.map((w) => knownText(w, walk.scope.spans));
-	if (!movesCwd(texts)) return false;
+	if (!movesCwd(literalTexts(own, walk.scope.spans))) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
 	}
-	const resolved = moveCwd(walk, own, texts, segIdx);
+	const resolved = moveCwd(walk, own, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
