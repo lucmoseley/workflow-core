@@ -621,6 +621,7 @@ function parseOption(flags, word) {
 function programSource(interpreter, words) {
 	const flags = interpreterFlags(interpreter);
 	if (!flags) return null;
+	if (flags === SHELL_FLAGS) return shellProgramSource(words);
 	for (let i = 0; i < words.length; i++) {
 		const word = words[i];
 		if (word === undefined) break;
@@ -655,43 +656,75 @@ function inlineOperandAt(shell, words) {
 }
 
 /**
+ * @typedef {{ name: string, on: boolean, value?: string | null }} ShellOption
+ */
+
+/**
+ * #6874
+ * @param {(string | null)[]} words
+ * @returns {{ options: ShellOption[], at: number, unknown: boolean }}
+ */
+function parseShellOptions(words) {
+	/** @type {ShellOption[]} */
+	const options = [];
+	let i = 0;
+	while (i < words.length) {
+		const word = words[i];
+		if (word === null) return { options, at: i, unknown: true };
+		if (word === "--" || word === "-")
+			return { options, at: i + 1, unknown: false };
+		if (word === undefined || !isOption(SHELL_FLAGS, word)) break;
+		const on = word.startsWith("-");
+		i++;
+		for (const name of optionNamesIn(word))
+			options.push(
+				SHELL_FLAGS.valued.has(name)
+					? { name, on, value: words[i++] }
+					: { name, on },
+			);
+	}
+	return { options, at: Math.min(i, words.length), unknown: false };
+}
+
+/** @param {ShellOption[]} options @param {ProgramSource} source */
+const hasProgramOption = (options, source) =>
+	options.some((o) => SHELL_FLAGS.program[o.name] === source);
+
+/**
+ * @param {string[]} words
+ * @returns {{ source: ProgramSource, script?: string }}
+ */
+function shellProgramSource(words) {
+	const { options, at } = parseShellOptions(words);
+	if (hasProgramOption(options, "inline")) return { source: "inline" };
+	if (hasProgramOption(options, "stdin")) return { source: "stdin" };
+	return scriptAt(words, at);
+}
+
+/**
  * @param {string[]} words
  * @returns {{ at: number, inline: boolean }}
  */
 function shellOperandAt(words) {
-	let inline = false;
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (word === "--") return { at: i + 1, inline };
-		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
-		const option = parseOption(SHELL_FLAGS, word);
-		if ("source" in option)
-			inline ||= [...word.slice(1)].some(
-				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
-			);
-		else i += option.takesNext ? 1 : 0;
-	}
-	return { at: words.length, inline };
+	const { options, at } = parseShellOptions(words);
+	return { at, inline: hasProgramOption(options, "inline") };
 }
 
 /** @param {(string | null)[]} flags */
 function isLastpipeMaybeFlagged(flags) {
-	let may = false;
-	for (let i = 0; i < flags.length; i++) {
-		const flag = flags[i];
-		if (flag === null) return true;
-		if (flag === undefined || flag === "--" || !isOption(SHELL_FLAGS, flag))
-			break;
-		may ||= isStartupSourced(flag);
-		const valued = valuedOptionsIn(flag);
-		for (const [k, name] of valued.entries())
-			if (name === "-O")
-				may = isLastpipeMaybeAfter(may, flag.startsWith("-"), flags[i + 1 + k]);
-		i += valued.length;
-	}
-	return may;
+	const { options, unknown } = parseShellOptions(flags);
+	return (
+		unknown ||
+		options.some((o) => SHELL_STARTUP_SOURCING.has(o.name)) ||
+		options.reduce(
+			(may, o) =>
+				o.name === "-O" ? isLastpipeMaybeAfter(may, o.on, o.value) : may,
+			false,
+		)
+	);
 }
 
+/** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
 	"-l",
@@ -699,14 +732,6 @@ const SHELL_STARTUP_SOURCING = new Set([
 	"--rcfile",
 	"--init-file",
 ]);
-
-/** #6737 @param {string} flag */
-const isStartupSourced = (flag) =>
-	optionNamesIn(flag).some((name) => SHELL_STARTUP_SOURCING.has(name));
-
-/** @param {string} flag @returns {string[]} */
-const valuedOptionsIn = (flag) =>
-	optionNamesIn(flag).filter((name) => SHELL_FLAGS.valued.has(name));
 
 /** @param {string} flag @returns {string[]} */
 const optionNamesIn = (flag) =>
