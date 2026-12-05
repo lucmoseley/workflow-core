@@ -176,10 +176,12 @@ function typedSpelling(cmd, indices) {
 function spellingAt(cmd, start, indices) {
 	const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
 	if (!fields.every((i) => indices.includes(i))) return null;
-	const own = fields.length === 1 ? cmd.words[fields[0] ?? -1] : undefined;
+	const [only, extra] = fields;
+	const own =
+		only !== undefined && extra === undefined ? cmd.words[only] : undefined;
 	return own !== undefined && cmd.segment.startsWith(own, start)
 		? own
-		: (TYPED_WORD.exec(cmd.segment.slice(start))?.[0] ?? "");
+		: (TYPED_WORD.exec(cmd.segment.slice(start))?.[0] ?? null);
 }
 
 /**
@@ -308,7 +310,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 		if (!isUnbounded(launch, words, spans)) return [];
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
-			.filter(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? ""))
+			.filter(([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""))
 			.map((at) => typedSpelling(cmd, at) ?? at.map((i) => cmd.words[i] ?? ""));
 	};
 	/** @param {string} w */
@@ -477,7 +479,9 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 */
 	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
 		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+		typedWrappers.some(
+			([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""),
+		) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);
