@@ -2040,6 +2040,34 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["echo 'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
+		["echo $'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
+		[
+			'x=`echo "a\\\\\nb; cd /c; gh y\nc"; gh w`; gh z',
+			["gh w=/start", "gh z=/start"],
+		],
+		[
+			"x=`echo 'a\\\\\nb; cd /c; gh y\nc'; gh w`; gh z",
+			["gh w=/start", "gh z=/start"],
+		],
+		[
+			"x=`echo $'a\\\\\nb; cd /c; gh y\nc'; gh w`; gh z",
+			["gh w=/start", "gh z=/start"],
+		],
+	])(
+		"joins no backslash-newline inside a single quote, so an over-read cd stays inside the quote, %j (#6726)",
+		(command, placed) => {
+			const ghs = walkMap(
+				command,
+				(c) =>
+					`${c.words.map((w) => literal(w, c.spans).text).join(" ")}=${c.cwd}`,
+				{ cwd: "/start" },
+			).filter((run) => /^gh [wz]=/.test(run));
+			expect(ghs).toEqual(placed);
+		},
+	);
+
+	it.each([
 		["echo 'x\ncase a) the first\nb) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncase) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
@@ -9839,7 +9867,7 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 	});
 
 	it.each([
-		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\ngit push"],
+		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\n"],
 		['x=`echo "a\\\\\ngit push"`', 'echo "agit push"'],
 	])(
 		"joins %j only outside single quotes, as bash does",
