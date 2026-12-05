@@ -265,7 +265,7 @@ describe("lib/suite-background.js", () => {
 			["nohup npm run test", "npm run test"],
 			["/usr/bin/nohup npm run test", "npm run test"],
 			["a=(1) nohup npm run test", "a=(1) npm run test"],
-			["a=(1 2)nohup npm run test", "a=(1 2)npm run test"],
+			["a=(1 2)z nohup npm run test", "a=(1 2)z npm run test"],
 			["a=(1) bash -c 'nohup npm run test'", "a=(1) bash -c 'npm run test'"],
 			["setsid -f npm run test:py", "npm run test:py"],
 			["npm run test & disown", "npm run test"],
@@ -855,7 +855,7 @@ describe("lib/suite-background.js", () => {
 			["a=(1) timeout 5 npm run test", "a=(1) npm run test"],
 			["a=(1) b=(2) timeout 5 npm run test", "a=(1) b=(2) npm run test"],
 			["x=$(y) a=(1) timeout 5 npm run test", "x=$(y) a=(1) npm run test"],
-			["a=(1)timeout 5 npm run test", "a=(1)npm run test"],
+			["a=(1)z timeout 5 npm run test", "a=(1)z npm run test"],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
