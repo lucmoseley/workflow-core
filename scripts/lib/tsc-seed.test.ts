@@ -139,29 +139,6 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 		expect(warm(tree)).toBe(false);
 	});
 
-	it("leaves the commit after a git merge cold, and the merge commit too", () => {
-		const repo = buildRepo();
-		repo.commit("a.ts", "1\n");
-		repo.git("checkout", "-q", "-b", "side");
-		repo.commit("b.ts", "1\n");
-		repo.git("checkout", "-q", "-");
-		const ours = repo.commit("a.ts", "2\n");
-		storeRun(repo, ours);
-		repo.git("merge", "-q", "--no-edit", "side");
-		const merge = repo.git("rev-parse", "HEAD").toString().trim();
-
-		const mergeTree = treeAt(repo, merge);
-		expect(
-			seedTree(repo.store, repo.where, { commit: merge, tree: mergeTree })
-				.outcome,
-		).toBe("merge commit");
-		const after = repo.commit("a.ts", "3\n");
-		const tree = treeAt(repo, after);
-		expect(
-			seedTree(repo.store, repo.where, { commit: after, tree }).outcome,
-		).toBe("not the parent");
-	});
-
 	it.each(["tsconfig.json", "sub/tsconfig.json"])(
 		"leaves a commit that touches %s cold",
 		(config) => {
@@ -235,6 +212,105 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 			storeTree(repo.store, { commit: one, tree, since, env: repo.where.env }),
 		).toBeNull();
 		expect(fs.existsSync(repo.store)).toBe(false);
+	});
+});
+
+function mergeSide(repo: Repo, branch: string, files: string[]): string {
+	repo.git("checkout", "-q", "-b", branch);
+	for (const file of files) {
+		fs.mkdirSync(path.dirname(path.join(repo.root, file)), { recursive: true });
+		fs.writeFileSync(path.join(repo.root, file), `${branch}\n`);
+	}
+	repo.git("add", "-A");
+	repo.git("commit", "-q", "-m", branch);
+	repo.git("checkout", "-q", "-");
+	repo.git("merge", "-q", "--no-ff", "--no-edit", branch);
+	return repo.git("rev-parse", "HEAD").toString().trim();
+}
+
+const typedFiles = (n: number, dir = "side") =>
+	Array.from({ length: n }, (_, i) => `${dir}/f${i}.ts`);
+
+describe("seeding across a merge from main (#6916)", () => {
+	function afterMerges(sides: string[][], tsconfig = "{}") {
+		const repo = buildRepo();
+		fs.writeFileSync(path.join(repo.root, "tsconfig.json"), tsconfig);
+		const ours = repo.commit("a.ts", "1\n");
+		storeRun(repo, ours);
+		const merges = sides.map((files, i) => mergeSide(repo, `side${i}`, files));
+		const after = repo.commit("a.ts", "2\n");
+		const seed = (sha: string) => {
+			const tree = treeAt(repo, sha);
+			return {
+				outcome: seedTree(repo.store, repo.where, { commit: sha, tree })
+					.outcome,
+				warm: warm(tree),
+			};
+		};
+		return { merges, after, seed };
+	}
+
+	it("seeds the commit after a merge whose first parent is the stored commit, which reads warm", () => {
+		const { after, seed } = afterMerges([typedFiles(3)]);
+		expect(seed(after)).toEqual({ outcome: "seeded", warm: true });
+	});
+
+	it("seeds a merge commit whose first parent is the stored commit", () => {
+		const { merges, seed } = afterMerges([typedFiles(3)]);
+		expect(seed(merges[0] ?? "").outcome).toBe("seeded");
+	});
+
+	it.each([
+		[2, "seeded"],
+		[3, "seeded"],
+		[4, "past the merge walk"],
+	])("after %i merges in a row, reads %s", (n, outcome) => {
+		const { after, seed } = afterMerges(
+			Array.from({ length: n }, (_, i) => typedFiles(1, `m${i}`)),
+		);
+		expect(seed(after).outcome).toBe(outcome);
+	});
+
+	it("leaves a plain commit of 36 typed files after the stored one cold", () => {
+		const repo = buildRepo();
+		const ours = repo.commit("a.ts", "1\n");
+		storeRun(repo, ours);
+		fs.mkdirSync(path.join(repo.root, "side"));
+		for (const file of typedFiles(35))
+			fs.writeFileSync(path.join(repo.root, file), "1\n");
+		const two = repo.commit("a.ts", "2\n");
+		const tree = treeAt(repo, two);
+		expect(
+			seedTree(repo.store, repo.where, { commit: two, tree }).outcome,
+		).toBe("too many typed files");
+	});
+
+	it("counts no file outside tsconfig.json's include", () => {
+		const { after, seed } = afterMerges(
+			[typedFiles(40, "out")],
+			JSON.stringify({ include: ["*.ts"] }),
+		);
+		expect(seed(after).outcome).toBe("seeded");
+	});
+
+	it("seeds at 35 typed files, counting no file tsc does not type", () => {
+		const { after, seed } = afterMerges([
+			[...typedFiles(34), "side/notes.md", "side/data.json"],
+		]);
+		expect(seed(after).outcome).toBe("seeded");
+	});
+
+	it("leaves the commit after a merge whose diff from the stored commit holds 36 typed files cold", () => {
+		const { after, seed } = afterMerges([typedFiles(35)]);
+		expect(seed(after)).toEqual({
+			outcome: "too many typed files",
+			warm: false,
+		});
+	});
+
+	it("leaves the commit after a merge that brings a tsconfig change cold", () => {
+		const { after, seed } = afterMerges([["sub/tsconfig.json"]]);
+		expect(seed(after)).toEqual({ outcome: "tsconfig changed", warm: false });
 	});
 });
 
