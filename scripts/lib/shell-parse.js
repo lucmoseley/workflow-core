@@ -3107,7 +3107,8 @@ function settleWord(word, scope) {
 
 /**
  * @typedef {Unwrapped & {
- *   dirs: () => import("./shell-dirs.js").Dirs }} CommandRun
+ *   dirs: () => import("./shell-dirs.js").Dirs,
+ *   entryDirs: () => import("./shell-dirs.js").Dirs }} CommandRun
  */
 
 /**
@@ -3118,6 +3119,8 @@ function settleWord(word, scope) {
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
  * @property {ScopeVars} [callerScope]
+ * @property {import("./shell-dirs.js").Dirs} [cwds]
+ * @property {ScriptLaunch} [launch]
  */
 
 /** @type {WalkPorts} */
@@ -3816,7 +3819,11 @@ function walkCommands(parsed, fn, ports) {
 		typeof ports.cwd === "string" && ports.cwd.startsWith("/")
 			? ports.cwd
 			: ports.fallbackCwd;
-	const walk = buildWalk(parsed, ports.vars, seed, false);
+	const launched = ports.launch?.lastpipe
+		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
+		: parsed;
+	const walk = buildWalk(launched, ports.vars, seed, false);
+	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
 	/** @param {string} word */
@@ -3843,6 +3850,7 @@ function walkCommands(parsed, fn, ports) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					lastpipeEnv: () =>
+						ports.launch?.lastpipeEnv === true ||
 						hasLastpipeAssignment(leading, scope.spans) ||
 						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
 						isLastpipeEnvExportedIn(walk.parsed),
@@ -4020,6 +4028,8 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
 				dirs ??= runCwd(cwds, run.chdirs, scope, isDir);
 				return dirs;
 			},
+			entryDirs: () =>
+				runCwd(cwds, run.scriptEntry?.chdirs ?? [], scope, isDir),
 		};
 	};
 	return (judged = []) => {
@@ -8516,6 +8526,8 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
+ * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
+ * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
 /** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
@@ -8579,6 +8591,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 	};
 }
 
@@ -8646,6 +8659,7 @@ const buildBareRun = (words) => ({
 	watched: false,
 	scriptWords: null,
 	scriptText: null,
+	scriptEntry: null,
 });
 
 /**
@@ -8673,6 +8687,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	watched: run.watched,
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
+	scriptEntry: run.scriptEntry,
 	stdin,
 	pending,
 });
@@ -8730,6 +8745,7 @@ const resetsEnv = (w, flags) =>
  * @property {string | null} script
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
+ * @property {ScriptEntry | null} scriptEntry
  * @property {string | null} stdin
  */
 
@@ -8942,13 +8958,15 @@ function stepAfterFlags(st, wrapper, spans) {
 function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
+	const launchedLastpipe =
+		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
+	st.scriptEntry ??= {
+		wrapperWords: [...st.wrapperWords],
+		chdirs: [...st.chdirs],
+		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
+	};
 	noteWrapper(st, []);
-	const parsedScript = parseScript(
-		script,
-		spans,
-		st.stdin,
-		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans),
-	);
+	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) => ({
@@ -8963,6 +8981,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9097,7 +9116,38 @@ function scriptInVariable(run, cmd, spans) {
 	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
 }
 
-/** @typedef {{ text: string | null, callerScope: ScopeVars | undefined }} RunScript */
+/**
+ * @typedef {object} ScriptContext
+ * @property {ScopeVars | undefined} callerScope
+ * @property {string[]} wrapperWords
+ * @property {import("./shell-dirs.js").Dirs} cwds
+ * @property {ScriptLaunch} launch
+ */
+
+/** @typedef {ScriptContext & { text: string }} ReadScript */
+
+/** @typedef {ReadScript | (ScriptContext & { text: null })} RunScript */
+
+/**
+ * #6840
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function firstRunScript(run, cmd) {
+	const { scriptText, scriptEntry } = run;
+	if (scriptText === null || scriptEntry === null) return [];
+	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	return [
+		{
+			text: scriptText,
+			callerScope: undefined,
+			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			cwds: run.entryDirs(),
+			launch: scriptEntry.launch,
+		},
+	];
+}
 
 /**
  * #6828
@@ -9108,13 +9158,18 @@ function scriptInVariable(run, cmd, spans) {
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
+	const context = {
+		wrapperWords: [...cmd.leading, ...run.wrapperWords],
+		cwds: run.dirs(),
+		launch: { lastpipe: false, lastpipeEnv: false },
+	};
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope() }]),
+			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
 		...(script === NOT_IN_VARIABLE
-			? []
-			: [{ text: script, callerScope: undefined }]),
+			? firstRunScript(run, cmd)
+			: [{ text: script, callerScope: undefined, ...context }]),
 	];
 }
 

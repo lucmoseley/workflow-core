@@ -842,8 +842,22 @@ const WRAPPERS = new Map([
  * @property {boolean} watched
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
+ * @property {ScriptEntry | null} scriptEntry
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ */
+
+/**
+ * @typedef {object} ScriptEntry
+ * @property {string[]} wrapperWords
+ * @property {Chdir[]} chdirs
+ * @property {ScriptLaunch} launch
+ */
+
+/**
+ * @typedef {object} ScriptLaunch
+ * @property {boolean} lastpipe
+ * @property {boolean} lastpipeEnv
  */
 
 /**
