@@ -3192,10 +3192,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	cwdLost: "",
 	aliasWritten: false,
 	gitEnv: new Map(),
-	functions: new Set(),
-	coprocRedefinable: false,
-	aliases: new Set(),
-	integers: new Set(),
+	...emptyBindings(),
 	stack: [],
 	apart: [],
 	bodyMoves: [],
@@ -4135,10 +4132,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
-		functions: new Set(),
-		coprocRedefinable: false,
-		aliases: new Set(),
-		integers: new Set(),
+		...emptyBindings(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -7221,6 +7215,14 @@ const withNames = (set, names) =>
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string>, integers: ReadonlySet<string> }} Bindings
  */
+
+/** @returns {Bindings} */
+const emptyBindings = () => ({
+	functions: new Set(),
+	coprocRedefinable: false,
+	aliases: new Set(),
+	integers: new Set(),
+});
 
 /** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (

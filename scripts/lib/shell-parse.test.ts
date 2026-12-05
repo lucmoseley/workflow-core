@@ -2608,6 +2608,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it("keeps a name's integer attribute past the subshell that gave it, erring towards doubt (#6736)", () => {
 		expect(cwds("(declare -i n); n=$X; cd /usr; gh x").at(-1)).toBe("gh=");
 		expect(cwds("(declare -i n); n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("bash -c '(declare -i n)\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=",
+		);
+		expect(cwds("bash -c '(declare -i n)\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
 	});
 
 	it("moves a split bash -c script on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
