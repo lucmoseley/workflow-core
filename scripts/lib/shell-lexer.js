@@ -1338,6 +1338,10 @@ class Lexer {
 		return this.frames.endsWith("D");
 	}
 
+	isInSingleQuote() {
+		return this.frames.endsWith("S");
+	}
+
 	inBacktickFrame() {
 		return this.frames.endsWith("T");
 	}
