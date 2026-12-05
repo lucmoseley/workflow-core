@@ -9937,7 +9937,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 	it("settles an array expansion inside eval's text into its elements", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
-				c.words.map((w) => settledWordText(w, c, c.spans)),
+				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
 			).at(-1),
 		).toEqual(["eval", "gh pr create"]);
 	});
@@ -10004,6 +10004,8 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
 			.at(-1)
 			?.at(-1)?.text;
+	const lastSettled = (command: string) =>
+		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
 
 	it.each([
 		[`x='$y'; eval $x`, "$y"],
@@ -10023,11 +10025,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 	});
 
 	it("leaves a word bash does not parse again unsettled", () => {
-		expect(
-			walkMap(`x='$y'; $x "$x"`, (c) => c.words.map((w) => c.settleWord(w))).at(
-				-1,
-			),
-		).toEqual([null, null]);
+		expect(lastSettled(`x='$y'; $x "$x"`)).toEqual([null, null]);
 	});
 
 	it.each([
@@ -10036,11 +10034,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 	])(
 		"stores an assigned %s's array elements joined by a space, as bash does",
 		(command, last) => {
-			expect(
-				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)))
-					.at(-1)
-					?.at(-1),
-			).toEqual(last);
+			expect(lastSettled(command)?.at(-1)).toEqual(last);
 		},
 	);
 });
