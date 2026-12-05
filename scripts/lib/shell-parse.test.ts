@@ -9945,3 +9945,49 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		expect(lastEval(command)).toEqual(text);
 	});
 });
+
+describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
+	const lastScript = (command: string) =>
+		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+			.at(-1)
+			?.at(-1)?.text;
+
+	it.each([
+		[`x='$y'; eval $x`, "$y"],
+		[`x='a;gh pr create'; eval $x`, "a;gh pr create"],
+		[`x='$(gh pr create)'; eval echo $x`, "echo $(gh pr create)"],
+		[`x='y=gh; $y pr create'; eval "$x"`, "y=gh; $y pr create"],
+		[`x='y=gh;  $y pr'; eval $x`, "y=gh; $y pr"],
+		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
+		[`eval '$y;'"$u"`, null],
+		[`x='a *'; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, null],
+		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
+		[`x=\\$y; eval "$x"`, "$y"],
+		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
+	])("reads %s's script as %j", (command, text) => {
+		expect(lastScript(command)).toEqual(text);
+	});
+
+	it("leaves a word bash does not parse again unsettled", () => {
+		expect(
+			walkMap(`x='$y'; $x "$x"`, (c) => c.words.map((w) => c.settleWord(w))).at(
+				-1,
+			),
+		).toEqual([null, null]);
+	});
+
+	it.each([
+		[`a=(pr create); x=:"\${a[@]}"; gh "$x"`, ":pr create"],
+		[`a=(p q); x=/tmp/"\${a[@]}"; cd "$x"`, "/tmp/p q"],
+	])(
+		"stores an assigned %s's array elements joined by a space, as bash does",
+		(command, last) => {
+			expect(
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)))
+					.at(-1)
+					?.at(-1),
+			).toEqual(last);
+		},
+	);
+});
