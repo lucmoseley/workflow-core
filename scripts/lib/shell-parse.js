@@ -2110,6 +2110,8 @@ const CLOSED_PIECES = `(?:\\$?${QUOTED}[0-9]+${SENTINEL_BYTE}|\\\\[\\s\\S])*\\$?
 const ANY_PROSE_FLAGS = proseFlags("m", "message", CLOSED_PIECES);
 const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
 const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
+/** #6735 */
+const GH_RELEASE_PROSE_FLAGS = proseFlags("n", "notes");
 const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"commit",
 	"merge",
@@ -2151,10 +2153,12 @@ function runProseFlags(run, spans) {
 	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
 	const wrappers = named < 0 ? texts : texts.slice(0, named);
 	if (wrappers.includes("eval")) return [];
-	if (head === "gh")
-		return isGhFlagUnsure(lits)
-			? [ANY_PROSE_FLAGS]
+	if (head === "gh") {
+		if (isGhFlagUnsure(lits)) return [ANY_PROSE_FLAGS];
+		return lits[1]?.known && lits[1].text === "release"
+			? [ANY_PROSE_FLAGS, GH_PROSE_FLAGS, GH_RELEASE_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
+	}
 	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
 		? [ANY_PROSE_FLAGS, GIT_PROSE_FLAGS]

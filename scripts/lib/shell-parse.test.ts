@@ -5576,6 +5576,28 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it.each([
+		"gh release create v1 --notes x'",
+		"gh release create v1 -n x'",
+		"gh release edit $tag --notes=x'",
+		"gh release create v1 -nx'",
+	])("holds gh release's notes as a message: %s (#6735)", (opener) => {
+		expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+	});
+
+	it.each([
+		"gh run download 1 -n x'",
+		"gh pr create -n x'",
+		"gh pr create --notes x'",
+	])(
+		"still splits -n and --notes under a gh command where they are not release notes: %s (#6735)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["checkout", "-b", "evil"]),
+			);
+		},
+	);
+
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
 		(head) => {
