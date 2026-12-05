@@ -1338,6 +1338,14 @@ class Lexer {
 		return end < 0 ? -1 : Math.max(0, end - this.heredocLine.length);
 	}
 
+	/** @param {string} line @returns {{ bodyEnd: number, restStart: number } | null} */
+	heredocLineEnd(line) {
+		const end = this.heredocEndIn(line);
+		if (end >= 0) return { bodyEnd: 0, restStart: end };
+		const close = this.backtickCloseIn(line);
+		return close < 0 ? null : { bodyEnd: close, restStart: close };
+	}
+
 	/** @param {string} line @returns {number} */
 	backtickCloseIn(line) {
 		if (!this.openBacktickCommand()) return -1;

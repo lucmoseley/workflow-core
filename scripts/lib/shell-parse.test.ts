@@ -9236,6 +9236,9 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 	it.each([
 		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
 		['echo "$(flock "a\nb" cat <<\'E\'\n$(git push)\nE\n)"', []],
+		['echo "`cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`flock "a\nb" cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`cat <<E\nq \\`git push\\``"', ["git push"]],
 	])(
 		"walks the substitutions an expanding body holds, and none a quoted delimiter's body holds: %j",
 		(command, lifted) => {

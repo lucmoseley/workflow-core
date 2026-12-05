@@ -2225,7 +2225,7 @@ function isScriptOpen(lx, spans) {
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
- * @typedef {{ opener: MaskedLine, expands: boolean, body: string[], slots: HeredocBody[] }} HeldHeredoc
+ * @typedef {{ opener: MaskedLine, expands: boolean, backticks: { quoted: boolean } | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
 
 /** @type {MaskedLine} */
@@ -2400,34 +2400,43 @@ function buildFallbackSplitter(lx, spans) {
 		next.lex("\n");
 		const frame = next.heredocFrame();
 		if (frame === null) return shown;
-		heredoc = { opener: shown, expands: frame.expands, body: [], slots: [] };
+		heredoc = {
+			opener: shown,
+			expands: frame.expands,
+			backticks: quotes.backtickFrame(),
+			body: [],
+			slots: [],
+		};
 		return HELD;
 	};
 	/** @param {HeldHeredoc} open @returns {MaskedLine} */
-	const releaseHeredoc = ({ opener, expands, body, slots }) => ({
-		texts: opener.texts,
-		slots: [...opener.slots, { expands, text: body.join("\n") }, ...slots],
-	});
+	const releaseHeredoc = ({ opener, expands, backticks, body, slots }) => {
+		const text = body.join("\n");
+		const read = backticks ? backtickCommand(text, backticks.quoted) : text;
+		return {
+			texts: opener.texts,
+			slots: [...opener.slots, { expands, text: read }, ...slots],
+		};
+	};
 	/** @param {HeldHeredoc} open @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
 	const maskBodyLine = (open, line, slots, handsBack) => {
 		open.slots.push(...slots);
-		const end = quotes.heredocEndIn(line);
-		const close = quotes.backtickCloseIn(line);
-		if (end < 0 && close < 0) {
+		const ended = quotes.heredocLineEnd(line);
+		if (ended === null) {
 			quotes.lex(line);
 			open.body.push(line);
 			return HELD;
 		}
-		if (end < 0 && close > 0) open.body.push(line.slice(0, close));
-		const cut = end < 0 ? close : end;
+		const { bodyEnd, restStart } = ended;
+		if (bodyEnd > 0) open.body.push(line.slice(0, bodyEnd));
 		heredoc = null;
 		const shown = releaseHeredoc(open);
-		const rest = line.slice(cut);
+		const rest = line.slice(restStart);
 		if (rest === "") {
 			quotes.lex(line);
 			return holdForHeredoc(shown);
 		}
-		quotes.lex(line.slice(0, cut));
+		quotes.lex(line.slice(0, restStart));
 		return holdForHeredoc(joinMasked(shown, maskCommands(rest, [], handsBack)));
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
