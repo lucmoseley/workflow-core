@@ -753,6 +753,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			scriptEntry: {
 				wrapperWords: ["A=1"],
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
+				launch: { lastpipe: false, lastpipeEnv: false },
 			},
 		});
 	});

@@ -3097,6 +3097,7 @@ function settleWord(word, scope) {
  * @property {boolean} [bareRedirects]
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
+ * @property {ScriptLaunch} [launch]
  */
 
 /** @type {WalkPorts} */
@@ -3795,7 +3796,10 @@ function walkCommands(parsed, fn, ports) {
 		typeof ports.cwd === "string" && ports.cwd.startsWith("/")
 			? ports.cwd
 			: ports.fallbackCwd;
-	const walk = buildWalk(parsed, ports.vars, seed, false);
+	const launched = ports.launch?.lastpipe
+		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
+		: parsed;
+	const walk = buildWalk(launched, ports.vars, seed, false);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
@@ -3823,6 +3827,7 @@ function walkCommands(parsed, fn, ports) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					lastpipeEnv: () =>
+						ports.launch?.lastpipeEnv === true ||
 						hasLastpipeAssignment(leading, scope.spans) ||
 						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
 						isLastpipeEnvExportedIn(walk.parsed),
@@ -8502,6 +8507,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
+ * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
 /** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
@@ -8932,17 +8938,15 @@ function stepAfterFlags(st, wrapper, spans) {
 function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
+	const launchedLastpipe =
+		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
 	st.scriptEntry ??= {
 		wrapperWords: [...st.wrapperWords],
 		chdirs: [...st.chdirs],
+		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
 	};
 	noteWrapper(st, []);
-	const parsedScript = parseScript(
-		script,
-		spans,
-		st.stdin,
-		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans),
-	);
+	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) => ({
@@ -9097,6 +9101,7 @@ function scriptInVariable(run, cmd, spans) {
  * @property {ScopeVars | undefined} callerScope
  * @property {string[]} wrapperWords
  * @property {import("./shell-dirs.js").Dirs} cwds
+ * @property {ScriptLaunch} launch
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -9119,6 +9124,7 @@ function firstRunScript(run, cmd) {
 			callerScope: undefined,
 			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
 			cwds: run.entryDirs(),
+			launch: scriptEntry.launch,
 		},
 	];
 }
@@ -9135,6 +9141,7 @@ function runScripts(run, cmd) {
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
+		launch: { lastpipe: false, lastpipeEnv: false },
 	};
 	return [
 		...(evaled === NOT_EVAL

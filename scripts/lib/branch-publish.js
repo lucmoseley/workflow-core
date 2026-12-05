@@ -362,7 +362,10 @@ function judgeGh(ctx, cmd, outerWords) {
  * @param {import("./shell-parse.js").ReadScript} script
  * @returns {Refusal | null}
  */
-function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwds }) {
+function judgeScriptText(
+	ctx,
+	{ text, callerScope, wrapperWords, cwds, launch },
+) {
 	/** @type {Refusal | null} */
 	let refused = null;
 	walkCommands(
@@ -370,7 +373,7 @@ function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwds }) {
 		(inner) => {
 			refused ??= judgeGh(ctx, inner, wrapperWords);
 		},
-		{ ...ctx, cwds, callerScope },
+		{ ...ctx, cwds, callerScope, launch },
 	);
 	return refused;
 }

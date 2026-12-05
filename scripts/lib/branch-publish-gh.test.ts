@@ -218,6 +218,15 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			"unknown directory",
 			"echo true",
 		],
+		...[
+			"bash -O lastpipe -c",
+			"BASHOPTS=lastpipe bash -c",
+			"export BASH_ENV=/rc; bash -c",
+		].map((launch) => [
+			`${launch} 'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`,
+			"unknown directory",
+			"echo true",
+		]),
 	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
 		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
 		expect(logs.join("\n")).toContain(record);
