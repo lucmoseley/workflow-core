@@ -7,6 +7,7 @@ import { readHookGitDir } from "./hook-entry.js";
 import { isUnder, relativeUnder } from "./is-under.mts";
 import { asObject } from "./json-shape.mts";
 import { CAP_KILL_SAID, CHECKOUT_TSCONFIGS } from "./tsc-slot.js";
+import { tsconfigScope } from "./tsconfig-scope.mts";
 
 export const capKilledIn = (output: string): boolean =>
 	CAP_KILL_SAID.test(output);
@@ -15,6 +16,11 @@ const SEED_DIR = "wfc-tsc-seed";
 const MANIFEST = "manifest.json";
 const FILES = "files";
 const BUILD_INFO = ".tsbuildinfo";
+// guess, #6916: past the longest run of merges #6911 saw, 2
+const MERGES_WALKED = 3;
+// measured, #6911: the largest diff whose seeded peak stayed under the warm cap
+const TYPED_FILES_SEEDED = 35;
+const TYPED = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 interface Where {
 	cwd: string;
@@ -31,9 +37,11 @@ type Seeded =
 			outcome:
 				| "seeded"
 				| "no entry"
-				| "merge commit"
 				| "not the parent"
-				| "tsconfig changed";
+				| "past the merge walk"
+				| "diff unread"
+				| "tsconfig changed"
+				| "too many typed files";
 	  }
 	| { outcome: "copy failed"; fault: string };
 
@@ -92,7 +100,33 @@ function copyInto(store: string, tree: string, files: string[]): Seeded {
 	}
 }
 
-// #6355
+function walkRefusal(
+	where: Where,
+	commit: string,
+	stored: string,
+): Seeded | null {
+	const walked = readGit(where, [
+		"rev-list",
+		"--first-parent",
+		"--parents",
+		`--max-count=${MERGES_WALKED + 2}`,
+		commit,
+	]);
+	const lines = walked?.trim().split("\n") ?? [];
+	for (const line of lines.slice(1)) {
+		const [sha, ...parents] = line.split(" ");
+		if (sha === stored) return null;
+		if (parents.length < 2) return { outcome: "not the parent" };
+	}
+	return {
+		outcome:
+			lines.length < MERGES_WALKED + 2
+				? "not the parent"
+				: "past the merge walk",
+	};
+}
+
+// #6355, #6916
 export function seedTree(
 	store: string,
 	where: Where,
@@ -100,27 +134,27 @@ export function seedTree(
 ): Seeded {
 	const entry = readEntry(store);
 	if (entry === null) return { outcome: "no entry" };
-	if (readGit(where, ["rev-parse", "--verify", "-q", `${commit}^2`]) !== null)
-		return { outcome: "merge commit" };
-	const parent = readGit(where, [
-		"rev-parse",
-		"--verify",
-		"-q",
-		`${commit}^1`,
-	])?.trim();
-	if (parent !== entry.commit) return { outcome: "not the parent" };
-	const configs = readGit(where, [
-		"diff-tree",
-		"--no-commit-id",
+	const refused = walkRefusal(where, commit, entry.commit);
+	if (refused !== null) return refused;
+	const diff = [
+		"diff",
+		"--no-renames",
 		"--name-only",
-		"-r",
-		parent,
+		"-z",
+		entry.commit,
 		commit,
-		"--",
-		CHECKOUT_TSCONFIGS,
-	]);
-	if (configs === null || configs.trim() !== "")
-		return { outcome: "tsconfig changed" };
+	];
+	const configs = readGit(where, [...diff, "--", CHECKOUT_TSCONFIGS]);
+	const changed = readGit(where, diff)?.split("\0").filter(Boolean);
+	if (configs === null || changed === undefined)
+		return { outcome: "diff unread" };
+	if (configs !== "") return { outcome: "tsconfig changed" };
+	const scope = tsconfigScope(tree);
+	const typed = changed.filter(
+		(rel) => TYPED.test(rel) && (!scope.ok || scope.covers(rel)),
+	);
+	if (typed.length > TYPED_FILES_SEEDED)
+		return { outcome: "too many typed files" };
 	return copyInto(store, tree, entry.files);
 }
 
