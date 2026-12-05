@@ -9260,6 +9260,40 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 	);
 });
 
+describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
+	it.each([
+		["echo '`flock \"a\nb\" git push`'", "echo '`flock \"a"],
+		["echo $'`flock \"a\nb\" git push`'", "echo $'`flock \"a"],
+		['echo "$(echo \'`flock "a\nb" git push`\')"', "echo '`flock \"a"],
+	])("walks no command from the backtick's text: %j", (command, openerLine) => {
+		const runs = walkWritten(`${command}; echo "\ngit s"`);
+		expect(runs).not.toContainEqual(expect.stringMatching(/^flock/));
+		expect(runs).toContain(openerLine);
+		expect(runs.slice(-2)).toEqual(['echo "', "git s"]);
+	});
+
+	it.each([
+		['echo "`flock "a\nb" git push`"', "flock"],
+		[`echo "\${x:-'\`git push -f\nx\`'}"`, "git push -f"],
+		[`echo "\${x:-$'\`git push -f\nx\`'}"`, "git push -f"],
+	])(
+		"still walks a backtick bash expands, where the quote around it is no single quote: %j",
+		(command, walked) => {
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(new RegExp(`^${escapeRe(walked)}`)),
+			);
+		},
+	);
+
+	it("leaves the cwd unchanged by a cd in the backtick's text", () => {
+		expect(
+			walkMap("echo '`cd /c\nb`'; git push; echo \"\ngit s\"", (c) => c.cwd, {
+				isDir: () => true,
+			}),
+		).toEqual(new Array(5).fill("/start"));
+	});
+});
+
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
