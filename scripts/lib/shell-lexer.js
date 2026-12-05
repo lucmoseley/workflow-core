@@ -1329,15 +1329,20 @@ class Lexer {
 	heredocEndIn(line) {
 		const command = this.openBacktickCommand();
 		if (command) {
-			const closed = backtickEnd(line, 0);
-			return command.heredocEndIn(
-				closed < 0 ? line : line.slice(0, closed - 1),
-			);
+			const close = this.backtickCloseIn(line);
+			return command.heredocEndIn(close < 0 ? line : line.slice(0, close));
 		}
 		if (!this.frames.endsWith("H")) return -1;
 		const heredoc = this.substHeredoc(this.frames.length - 1);
 		const end = heredocEnd(this.heredocLine + line, heredoc);
 		return end < 0 ? -1 : Math.max(0, end - this.heredocLine.length);
+	}
+
+	/** @param {string} line @returns {number} */
+	backtickCloseIn(line) {
+		if (!this.openBacktickCommand()) return -1;
+		const closed = backtickEnd(line, 0);
+		return closed < 0 ? -1 : closed - 1;
 	}
 
 	/** @param {number} n @returns {Heredoc} */

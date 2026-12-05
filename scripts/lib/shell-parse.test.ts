@@ -9236,8 +9236,10 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 	it.each([
 		['echo "`cat <<E\nq\nE`"'],
 		['echo "`flock "a\nb" cat <<E\nq\nE`"'],
+		['echo "`cat <<E\nq`"'],
+		['echo "`flock "a\nb" cat <<E\nq`"'],
 	])(
-		"ends the body on a terminator the closing backtick follows, and walks what comes after: %j",
+		"ends the body where the closing backtick ends the substitution, terminator or none, and walks what comes after: %j",
 		(command) => {
 			const runs = walkWritten(`${command}; git push; echo "\ngit s"`);
 			expect(runs).toContain("git push");

@@ -2412,19 +2412,22 @@ function buildFallbackSplitter(lx, spans) {
 	const maskBodyLine = (open, line, slots, handsBack) => {
 		open.slots.push(...slots);
 		const end = quotes.heredocEndIn(line);
-		if (end < 0) {
+		const close = quotes.backtickCloseIn(line);
+		if (end < 0 && close < 0) {
 			quotes.lex(line);
 			open.body.push(line);
 			return HELD;
 		}
+		if (end < 0 && close > 0) open.body.push(line.slice(0, close));
+		const cut = end < 0 ? close : end;
 		heredoc = null;
 		const shown = releaseHeredoc(open);
-		const rest = line.slice(end);
+		const rest = line.slice(cut);
 		if (rest === "") {
 			quotes.lex(line);
 			return holdForHeredoc(shown);
 		}
-		quotes.lex(line.slice(0, end));
+		quotes.lex(line.slice(0, cut));
 		return holdForHeredoc(joinMasked(shown, maskCommands(rest, [], handsBack)));
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
