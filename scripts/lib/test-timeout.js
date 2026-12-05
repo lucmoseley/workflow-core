@@ -1,6 +1,7 @@
+const { readText } = require("./file-read.js");
 const { isBackgroundJob } = require("./job-paths.js");
 const { carriesVar, typedWord } = require("./shell-words.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { parseCommand, walkCommands, walkStart } = require("./shell-parse.js");
 const {
 	buildCallsWrapperScript,
 	isSnapshotLaunch,
@@ -25,20 +26,31 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
  */
 function isOnlySnapshotLaunch(command, ctx) {
 	const parsed = parseCommand(command);
-	const callsWrapper = buildCallsWrapperScript(ctx.tree, ctx.log);
-	const ports = { runners: ctx.runners, isWrapperScript: callsWrapper };
+	const callsWrapper = buildCallsWrapperScript({
+		readAt: readText,
+		isDir: ctx.isDir,
+		log: ctx.log,
+	});
+	const callCwd = walkStart(ctx);
 	let snapshot = false;
 	let other = false;
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (const { words, wrapperWords } of cmd.runs()) {
+			for (const run of cmd.runs()) {
+				const { words, wrapperWords } = run;
+				/** @param {string} script */
+				const runsWrapper = (script) =>
+					run.dirs().some((dir) => callsWrapper(script, dir || callCwd));
 				const ws = words.map((w) => typedWord(w, parsed.spans));
-				const launch = suiteLaunchKind(ws, ports);
+				const launch = suiteLaunchKind(ws, {
+					runners: ctx.runners,
+					isWrapperScript: runsWrapper,
+				});
 				if (!launch) continue;
 				const own =
 					isSnapshotLaunch(launch, ws) &&
-					(launch.kind === "wrapper" || callsWrapper(launch.script)) &&
+					(launch.kind === "wrapper" || runsWrapper(launch.script)) &&
 					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, wrapperWords);
 				if (own) snapshot = true;
 				else other = true;

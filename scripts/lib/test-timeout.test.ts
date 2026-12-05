@@ -4,7 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import {
+	defineTemplate,
+	mkDirOutsideRepo,
+	mkScratchDir,
+} from "./git-fixture.ts";
 import { runCore } from "./guard-core-testkit.ts";
 
 const PACKAGE = {
@@ -16,16 +20,24 @@ const PACKAGE = {
 	},
 };
 
-const repo = defineTemplate((root) => {
-	execFileSync("git", ["init", "-q", "-b", "main", "."], { cwd: root });
-	fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(PACKAGE));
-});
+const repoWith = (pkg: object) =>
+	defineTemplate((root) => {
+		execFileSync("git", ["init", "-q", "-b", "main", "."], { cwd: root });
+		fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(pkg));
+	});
+
+const repo = repoWith(PACKAGE);
+const plainRepo = repoWith({ scripts: { test: "vitest run" } });
 
 let dir: string;
 
 const run = (
 	toolInput: Record<string, unknown>,
-	{ env = {}, agent }: { env?: Record<string, string>; agent?: string } = {},
+	{
+		env = {},
+		agent,
+		cwd,
+	}: { env?: Record<string, string>; agent?: string; cwd?: string } = {},
 ) =>
 	runCore(
 		"guard-test-timeout",
@@ -36,11 +48,11 @@ const run = (
 			tool_input: toolInput,
 			...(agent ? { agent_id: agent } : {}),
 		},
-		{ root: dir, env },
+		{ root: dir, cwd, env },
 	).output;
 
-const refusal = (command: string, timeout: unknown = 600_000) => {
-	const out = run({ command, timeout });
+const refusal = (command: string, timeout: unknown = 600_000, cwd?: string) => {
+	const out = run({ command, timeout }, { cwd });
 	return out?.permissionDecision === "deny"
 		? (out.permissionDecisionReason ?? "")
 		: null;
@@ -134,9 +146,13 @@ describe("a command launching no snapshot run, or another suite beside one, keep
 		expect(refusal("npm run test")).toBeNull();
 	});
 
-	it("is let through where package.json is absent", () => {
-		fs.rmSync(path.join(dir, "package.json"));
-		expect(refusal("npm run test")).toBeNull();
+	it("is let through where no folder up from the shell holds a package.json", () => {
+		const bare = mkDirOutsideRepo("test-timeout-bare-");
+		try {
+			expect(refusal("npm run test", 600_000, bare)).toBeNull();
+		} finally {
+			fs.rmSync(bare, { recursive: true, force: true });
+		}
 	});
 
 	it("is let through where the test script is not the wrapper", () => {
@@ -145,6 +161,56 @@ describe("a command launching no snapshot run, or another suite beside one, keep
 			JSON.stringify({ scripts: { test: "vitest run" } }),
 		);
 		expect(refusal("npm run test")).toBeNull();
+	});
+});
+
+describe("the package.json a run's npm script is read from (#6921)", () => {
+	let fixture: string;
+
+	beforeEach(() => {
+		fixture = plainRepo.instantiate(mkScratchDir("test-timeout-fixture-"));
+	});
+
+	afterEach(() => fs.rmSync(fixture, { recursive: true, force: true }));
+
+	it("is the one a leading cd moves to, from a shell in a repo with no wrapper", () => {
+		expect(
+			refusal(`cd ${dir} && npm run test -- a.test.ts`, 600_000, fixture),
+		).toContain("Re-send the same command with `timeout: 30000`.");
+	});
+
+	it("is the one a leading cd moves to, from a shell in a wrapper tree", () => {
+		expect(refusal(`cd ${fixture} && npm run test`, 600_000, dir)).toBeNull();
+	});
+
+	it("is the nearest one up from a subfolder, as npm finds it", () => {
+		const sub = path.join(dir, "scripts");
+		fs.mkdirSync(sub);
+		expect(refusal("npm run test", 600_000, sub)).toContain("`timeout: 30000`");
+	});
+
+	it("is the call's own where the cd's target is unknown, from a wrapper tree", () => {
+		expect(
+			refusal('cd "$(mktemp -d)" && npm run test', 600_000, dir),
+		).toContain("`timeout: 30000`");
+	});
+
+	it("is the call's own where the cd's target is unknown, from a repo with no wrapper", () => {
+		expect(
+			refusal('cd "$(mktemp -d)" && npm run test', 600_000, fixture),
+		).toBeNull();
+	});
+
+	it("is any of the folders a conditional cd may leave the run in", () => {
+		expect(refusal(`x && cd ${fixture}; npm run test`, 600_000, dir)).toContain(
+			"`timeout: 30000`",
+		);
+	});
+
+	it("stops at a folder holding node_modules and no package.json, as npm does", () => {
+		const sub = path.join(dir, "pkg");
+		fs.mkdirSync(path.join(sub, "node_modules"), { recursive: true });
+		expect(refusal("npm run test", 600_000, sub)).toBeNull();
 	});
 });
 

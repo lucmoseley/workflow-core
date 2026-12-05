@@ -1,3 +1,4 @@
+const path = require("node:path");
 const {
 	isElsewhere,
 	parseNpmArgv,
@@ -367,21 +368,48 @@ function buildIsWrapperScript(tree, log) {
 }
 
 /**
- * @param {() => Pick<import("./guard-host-ports.js").TreePorts, "read">} tree
- * @param {(what: string) => void} log
- * @returns {(script: string) => boolean}
+ * @typedef {object} PackageReads
+ * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
+ * @property {(dir: string) => boolean} isDir
+ * @property {(what: string) => void} log
  */
-function buildCallsWrapperScript(tree, log) {
-	/** @type {Record<string, unknown> | null | undefined} */
-	let scripts;
-	return (script) => {
-		if (scripts === undefined)
-			scripts = parsePackageScripts(tree().read("package.json"), (fault) =>
-				log(`${fault} — no npm script counted as running run-vitest.js`),
-			);
+
+/**
+ * @param {PackageReads} reads
+ * @returns {(script: string, dir: string) => boolean}
+ */
+function buildCallsWrapperScript(reads) {
+	/** @type {Map<string, Record<string, unknown> | null>} */
+	const byDir = new Map();
+	return (script, dir) => {
+		let scripts = byDir.get(dir);
+		if (scripts === undefined) {
+			scripts = readNpmPrefixScripts(dir, reads);
+			byDir.set(dir, scripts);
+		}
 		const body = scripts?.[script];
 		return typeof body === "string" && body.includes("run-vitest.js");
 	};
+}
+
+// https://docs.npmjs.com/cli/v11/configuring-npm/folders#more-information — the
+// first folder up holding a package.json or node_modules is npm's prefix
+/**
+ * @param {string} dir
+ * @param {PackageReads} reads
+ * @returns {Record<string, unknown> | null}
+ */
+function readNpmPrefixScripts(dir, { readAt, isDir, log }) {
+	for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+		const got = readAt(path.join(at, "package.json"));
+		if (got.state !== "absent" || isDir(path.join(at, "node_modules")))
+			return parsePackageScripts(got, (fault) =>
+				log(
+					`${fault} in ${at} — no npm script counted as running run-vitest.js`,
+				),
+			);
+		if (path.dirname(at) === at) return null;
+	}
 }
 
 module.exports = {

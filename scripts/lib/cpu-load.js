@@ -6,6 +6,7 @@ const {
 	typedPlaces,
 	unmask,
 	unwrap,
+	walkStart,
 	wrapperScript,
 } = require("./shell-parse.js");
 const {
@@ -646,7 +647,7 @@ function decide(command, ctx) {
 	const half = BigInt.asIntN(64, BigInt(cores)) / TWO;
 	const maxCpus = half || ONE;
 	const maxQuota = BigInt.asIntN(64, maxCpus * HUNDRED);
-	const base = ctx.cwd?.startsWith("/") ? ctx.cwd : ctx.fallbackCwd;
+	const base = walkStart(ctx);
 	const verdict = scanSubject(command, 0, "", {
 		maxCpus,
 		maxQuota,
