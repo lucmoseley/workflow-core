@@ -134,6 +134,8 @@ const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
+/** #6932 @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
+
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
 const SUBST_SIGILS = "$<>";
@@ -248,6 +250,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string[]} term
  * @property {string[]} dash
  * @property {boolean[]} expands
+ * @property {OpenedHeredoc[][]} opened
  * @property {(LexState | undefined)[]} backtickCommands
  * @property {InstanceType<typeof TopScopes>} scopes
  * @property {LexState[]} substitutions
@@ -385,6 +388,8 @@ class Lexer {
 	dash = [];
 	/** @type {boolean[]} */
 	expands = [];
+	/** #6932 @type {OpenedHeredoc[][]} */
+	opened = [];
 	/** #6521 @type {(Lexer | undefined)[]} */
 	backtickCommands = [];
 	scopes = new TopScopes();
@@ -493,6 +498,7 @@ class Lexer {
 			term: [...this.term],
 			dash: [...this.dash],
 			expands: [...this.expands],
+			opened: this.opened.map((queue) => [...queue]),
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
 			substitutions: this.substitutions.map((body) => body.save()),
@@ -516,6 +522,7 @@ class Lexer {
 			term: [...saved.term],
 			dash: [...saved.dash],
 			expands: [...saved.expands],
+			opened: saved.opened.map((queue) => [...queue]),
 			backtickCommands: saved.backtickCommands.map(
 				(command) => command && Lexer.buildLoaded(command),
 			),
@@ -555,6 +562,7 @@ class Lexer {
 		this.term[n] = term;
 		this.dash[n] = dash;
 		this.expands[n] = expands;
+		this.opened[n] = [];
 	}
 
 	/** @param {boolean} arithmetic */
@@ -1168,24 +1176,30 @@ class Lexer {
 			return i + 2;
 		}
 		const m = HEREDOC_OPENER_REST.exec(text.slice(i));
-		if (this.term[n] || !m) return i;
+		if (!m) return i;
 		const delimiter = parseHeredocDelimiter(text, i + m[0].length);
 		if (!delimiter) return i;
-		this.dash[n] = requiredGroup(m, 1, HEREDOC_OPENER_REST);
-		this.term[n] = delimiter.word;
-		this.expands[n] = isExpandingDelimiter(
-			text.slice(i + m[0].length, delimiter.end),
-		);
+		this.openedAt(n).push({
+			term: delimiter.word,
+			dash: requiredGroup(m, 1, HEREDOC_OPENER_REST),
+			expands: isExpandingDelimiter(text.slice(i + m[0].length, delimiter.end)),
+		});
 		this.span += text.slice(i, delimiter.end);
 		return delimiter.end;
 	}
 
+	/** #6932 @param {number} n */
+	openedAt(n) {
+		const queue = this.opened[n];
+		if (!queue) throw new Error("a substitution frame with no heredoc queue");
+		return queue;
+	}
+
 	/** @param {number} n */
 	openHeredocBody(n) {
-		const term = this.term[n];
-		if (!term) return;
-		this.push("H", term, this.dash[n], this.expands[n]);
-		this.term[n] = "";
+		const next = this.openedAt(n).shift();
+		if (!next) return;
+		this.push("H", next.term, next.dash, next.expands);
 		this.heredocLine = "";
 	}
 
@@ -1208,6 +1222,7 @@ class Lexer {
 		this.heredocLine = "";
 		if (delimiterOnly) {
 			this.span += `${p}\n`;
+			this.openHeredocBody(n - 1);
 			return j + 1;
 		}
 		const endInPiece = end - carried.length;

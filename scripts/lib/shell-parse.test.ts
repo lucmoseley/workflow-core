@@ -9945,3 +9945,33 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		expect(lastEval(command)).toEqual(text);
 	});
 });
+
+describe("a second heredoc opened on one line inside a substitution (#6932)", () => {
+	it.each([
+		['echo "$(cat <<E <<F\nq\nE\n\'\nF\n)"'],
+		['echo "$(cat <<E; cat <<F\nq\nE\n\'\nF\n)"'],
+		['echo "$(cat <<E <<F\nq\nE\nr ) "\nF\n)"'],
+	])("reads the second body as data, not commands: %j", (command) => {
+		const runs = walkWritten(`${command}; git s`);
+		expect(runs).toContain("cat");
+		expect(runs.filter((run) => /^[qrEF')"]/.test(run))).toEqual([]);
+		expect(runs.at(-1)).toBe("git s");
+	});
+
+	it("keeps the second body inside the quoted span", () => {
+		expect(parseCommand('echo "$(cat <<E <<F\nq\nE\n"\nF\n)"').spans).toEqual([
+			'"$(cat <<E <<F\nq\nE\n"\nF\n)',
+		]);
+	});
+
+	it.each([
+		["echo \"$(cat <<E <<'F'\nq\nE\n$(git push)\nF\n)\"", []],
+		['echo "$(cat <<E <<F\nq\nE\n$(git push)\nF\n)"', ["git push"]],
+	])(
+		"walks the second body's substitutions only where its own delimiter expands: %j",
+		(command, lifted) => {
+			const runs = walkWritten(`${command}; git s`);
+			expect(runs.filter((run) => run.startsWith("git p"))).toEqual(lifted);
+		},
+	);
+});
