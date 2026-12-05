@@ -9199,6 +9199,54 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 	);
 });
 
+describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
+	it.each([
+		['echo "$(flock "a\nb" git push <<E\nq\nE\n)"', 'flock "$_" git push'],
+		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
+		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
+		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+	])("reads its body lines as data, not commands: %j", (command, opener) => {
+		const runs = walkWritten(`${command}; echo "\ngit s"`);
+		expect(runs).toContain(opener);
+		expect(runs).not.toContain("q");
+		expect(runs).not.toContain("E");
+		expect(runs).toContain("git s");
+	});
+
+	it.each([
+		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
+		['echo "$(flock "a\nb" cat <<\'E\'\n$(git push)\nE\n)"', []],
+	])(
+		"walks the substitutions an expanding body holds, and none a quoted delimiter's body holds: %j",
+		(command, lifted) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs.filter((run) => run.startsWith("git p"))).toEqual(lifted);
+		},
+	);
+
+	it("hands the body to the command that opened it, as a script it runs", () => {
+		expect(
+			walkMap(
+				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
+				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+			).flat(),
+		).toEqual(["git push"]);
+	});
+
+	it.each([
+		['echo "`cat <<E\nq\nE`"'],
+		['echo "`flock "a\nb" cat <<E\nq\nE`"'],
+	])(
+		"ends the body on a terminator the closing backtick follows, and walks what comes after: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; git push; echo "\ngit s"`);
+			expect(runs).toContain("git push");
+			expect(runs).toContain("git s");
+			expect(runs).not.toContain("q");
+		},
+	);
+});
+
 describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
 	it.each([
 		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],

@@ -2225,10 +2225,17 @@ function isScriptOpen(lx, spans) {
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
+ * @typedef {{ opener: MaskedLine, expands: boolean, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
 
 /** @type {MaskedLine} */
 const HELD = Object.freeze({ texts: [], slots: [] });
+
+/** @param {MaskedLine} first @param {MaskedLine} then @returns {MaskedLine} */
+const joinMasked = (first, then) => ({
+	texts: [...first.texts, ...then.texts],
+	slots: [...first.slots, ...then.slots],
+});
 
 const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
@@ -2238,6 +2245,8 @@ function buildFallbackSplitter(lx, spans) {
 	let script = null;
 	/** @type {HeldWord | null} */
 	let held = null;
+	/** @type {HeldHeredoc | null} */
+	let heredoc = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
@@ -2322,16 +2331,13 @@ function buildFallbackSplitter(lx, spans) {
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
-		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
-		return {
-			texts: [...shown.texts, ...after.texts],
-			slots: [...shown.slots, ...after.slots],
-		};
+		return joinMasked(
+			shown,
+			maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack),
+		);
 	};
 	/** @param {string} line */
 	const lexQuotes = (line) => {
-		if (hasLexedLine) quotes.lex("\n");
-		hasLexedLine = true;
 		const atTop = quotes.frames === "";
 		const floor = quotes.substitutionDepth();
 		const split = atTop ? null : splitAtClose(quotes, line);
@@ -2376,7 +2382,7 @@ function buildFallbackSplitter(lx, spans) {
 		};
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
-	const maskOne = (line, slots, handsBack) => {
+	const maskCommands = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
 		const byLine = script !== null || held !== null || atTop;
 		const shown = byLine
@@ -2386,6 +2392,47 @@ function buildFallbackSplitter(lx, spans) {
 		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
+	};
+	/** @param {MaskedLine} shown @returns {MaskedLine} */
+	const holdForHeredoc = (shown) => {
+		if (script !== null || held !== null) return shown;
+		const next = quotes.clone();
+		next.lex("\n");
+		const frame = next.heredocFrame();
+		if (frame === null) return shown;
+		heredoc = { opener: shown, expands: frame.expands, body: [], slots: [] };
+		return HELD;
+	};
+	/** @param {HeldHeredoc} open @returns {MaskedLine} */
+	const releaseHeredoc = ({ opener, expands, body, slots }) => ({
+		texts: opener.texts,
+		slots: [...opener.slots, { expands, text: body.join("\n") }, ...slots],
+	});
+	/** @param {HeldHeredoc} open @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskBodyLine = (open, line, slots, handsBack) => {
+		open.slots.push(...slots);
+		const end = quotes.heredocEndIn(line);
+		if (end < 0) {
+			quotes.lex(line);
+			open.body.push(line);
+			return HELD;
+		}
+		heredoc = null;
+		const shown = releaseHeredoc(open);
+		const rest = line.slice(end);
+		if (rest === "") {
+			quotes.lex(line);
+			return holdForHeredoc(shown);
+		}
+		quotes.lex(line.slice(0, end));
+		return holdForHeredoc(joinMasked(shown, maskCommands(rest, [], handsBack)));
+	};
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskOne = (line, slots, handsBack) => {
+		if (hasLexedLine) quotes.lex("\n");
+		hasLexedLine = true;
+		if (heredoc !== null) return maskBodyLine(heredoc, line, slots, handsBack);
+		return holdForHeredoc(maskCommands(line, slots, handsBack));
 	};
 	/**
 	 * @param {PendingLine[]} lines @param {boolean} final
@@ -2403,11 +2450,17 @@ function buildFallbackSplitter(lx, spans) {
 			quotes.reset();
 			hasLexedLine = false;
 			overRead = null;
+			heredoc = null;
 		}
 		return back;
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
+		if (heredoc !== null) {
+			const shown = releaseHeredoc(heredoc);
+			heredoc = null;
+			return shown;
+		}
 		if (held !== null) {
 			const { lines, slots } = held;
 			held = null;
