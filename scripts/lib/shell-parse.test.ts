@@ -549,9 +549,19 @@ describe("walkCommands", () => {
 		},
 	);
 
-	it("leaves an array glued to its command split off, as the typed text cannot hold a word break (#6787)", () => {
-		expect(pushLeading("a=(1 2)git push")).toEqual([["git push", []]]);
-	});
+	it.each([
+		["a=(1 2)git push", ["a=(1 2)git"], ["push"]],
+		["b=(1 2)a git push", ["b=(1 2)a"], ["git", "push"]],
+		["b=(1 2)a[x] git push", ["b=(1 2)a[x]"], ["git", "push"]],
+		["b=(1 2)c=1 git push", ["b=(1 2)c=1"], ["git", "push"]],
+		['b=(1 2)"a[x git" push]=1', ['b=(1 2)"a[x git"'], ["push]=1"]],
+		["b=(1 2)$(echo a b) git push", ["b=(1 2)$(echo a b)"], ["git", "push"]],
+	])(
+		"reads a word glued to an array's closing ) into its assignment, as bash 5.2 does: %j (#6822)",
+		(command, leading, walked) => {
+			expect(walkLeadingAndWords(command).at(-1)).toEqual([leading, walked]);
+		},
+	);
 
 	it("reads no assignment into a subshell's parens (#6787)", () => {
 		expect(pushLeading("(a) git push")).toEqual([["git push", []]]);
@@ -644,9 +654,21 @@ describe("walkCommands", () => {
 		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
 		["x=$(echo)a[x git push]=1", ["echo", "git push]=1"]],
-		["b=(1 2)a[x git push]=1", ["1 2", "a[x git push]=1"]],
+		["b=(1 2)a[x git push]=1", ["1 2", "git push]=1"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",
+		(command, runs) => {
+			expect(walkWritten(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["b=()a[x git push]=1", ["git push]=1"]],
+		["b+=(1)a[x git push]=1", ["1", "git push]=1"]],
+		["b=([0]=1)a[x git push]=1", ["[0]=1", "git push]=1"]],
+		["b=(1 2)[x git push]=1", ["1 2", "git push]=1"]],
+	])(
+		"walks the command after a bracket glued to any array opener's closing ): %j (#6822)",
 		(command, runs) => {
 			expect(walkWritten(command)).toEqual(runs);
 		},
@@ -9735,6 +9757,14 @@ describe("the walk reads a command held in an array or a variable as the words b
 					.map((script) => script.text),
 			).slice(-3),
 		).toEqual([["gh pr create"], [null], []]);
+	});
+
+	it("reads a literal -c script whole, on its first run only (#6840)", () => {
+		expect(
+			walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
+				c.runs().map((run) => runScripts(run, c).map((script) => script.text)),
+			),
+		).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
 	});
 });
 
