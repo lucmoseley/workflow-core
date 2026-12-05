@@ -594,16 +594,18 @@ class Lexer {
 
 	/** @param {string} piece */
 	spanQuoted(piece) {
-		if (this.isSingleQuoting())
+		if (this.isInLiteralQuote())
 			for (let k = piece.indexOf("`"); k >= 0; k = piece.indexOf("`", k + 1))
 				this.quotedTicks.push(this.span.length + k);
 		this.span += piece;
 	}
 
-	/** #6745 */
-	isSingleQuoting() {
-		if (!/[SE]$/.test(this.frames)) return false;
-		return !/DP+.$/.test(this.frames);
+	isInLiteralQuote() {
+		if (!this.isInSingleQuote() && !this.isInAnsiCQuote()) return false;
+		const n = this.frames.length - 2;
+		return (
+			n < 0 || (this.frames.charAt(n) === "C" && !this.bodies[n]?.arithmetic)
+		);
 	}
 
 	/** @param {string} text @param {number} [alreadyFed] */

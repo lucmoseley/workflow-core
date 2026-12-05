@@ -9296,6 +9296,11 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		['echo "`flock "a\nb" git push`"', "flock"],
 		[`echo "\${x:-'\`git push -f\nx\`'}"`, "git push -f"],
 		[`echo "\${x:-$'\`git push -f\nx\`'}"`, "git push -f"],
+		["echo $[ '`git push -f\nx`' ]", "git push -f"],
+		["echo $(( '`git push -f\nx`' ))", "git push -f"],
+		[`echo "\${y:-$[ '\`git push -f\nx\`' ]}"`, "git push -f"],
+		[`echo \${a['\`git push -f\nx\`']}`, "git push -f"],
+		[`echo $((1+\${a['\`git push -f\nx\`']}))`, "git push -f"],
 	])(
 		"still walks a backtick bash expands, where the quote around it is no single quote: %j",
 		(command, walked) => {
