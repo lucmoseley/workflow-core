@@ -134,7 +134,7 @@ const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 
-/** #6932 @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
+/** @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
 
 const HEREDOC_OPENER_REST = /^<(-?)[ \t\n\v\f\r]*/;
 
@@ -247,9 +247,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string} heredocLine
  * @property {{ from: LexState, text: string } | null} arith
  * @property {(Body | undefined)[]} bodies
- * @property {string[]} term
- * @property {string[]} dash
- * @property {boolean[]} expands
+ * @property {(OpenedHeredoc | undefined)[]} heredocs
  * @property {OpenedHeredoc[][]} opened
  * @property {(LexState | undefined)[]} backtickCommands
  * @property {InstanceType<typeof TopScopes>} scopes
@@ -382,12 +380,8 @@ class Lexer {
 	arith = null;
 	/** @type {(Body | undefined)[]} */
 	bodies = [];
-	/** @type {string[]} */
-	term = [];
-	/** @type {string[]} */
-	dash = [];
-	/** @type {boolean[]} */
-	expands = [];
+	/** @type {(OpenedHeredoc | undefined)[]} */
+	heredocs = [];
 	/** #6932 @type {OpenedHeredoc[][]} */
 	opened = [];
 	/** #6521 @type {(Lexer | undefined)[]} */
@@ -495,9 +489,7 @@ class Lexer {
 			arith,
 			subscripts,
 			bodies: this.bodies.map((b) => b?.clone()),
-			term: [...this.term],
-			dash: [...this.dash],
-			expands: [...this.expands],
+			heredocs: [...this.heredocs],
 			opened: this.opened.map((queue) => [...queue]),
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
@@ -519,9 +511,7 @@ class Lexer {
 		Object.assign(this, {
 			...saved,
 			bodies: saved.bodies.map((b) => b?.clone()),
-			term: [...saved.term],
-			dash: [...saved.dash],
-			expands: [...saved.expands],
+			heredocs: [...saved.heredocs],
 			opened: saved.opened.map((queue) => [...queue]),
 			backtickCommands: saved.backtickCommands.map(
 				(command) => command && Lexer.buildLoaded(command),
@@ -547,21 +537,14 @@ class Lexer {
 		return lx;
 	}
 
-	/**
-	 * @param {string} frame
-	 * @param {string} [term]
-	 * @param {string} [dash]
-	 * @param {boolean} [expands]
-	 */
-	push(frame, term = "", dash = "", expands = false) {
+	/** @param {string} frame @param {OpenedHeredoc} [heredoc] */
+	push(frame, heredoc) {
 		const n = this.frames.length;
 		this.frames += frame;
 		this.bodies[n] = frame === "C" ? new BodyWords() : undefined;
 		this.backtickCommands[n] =
 			frame === "T" ? Lexer.buildSubst(false) : undefined;
-		this.term[n] = term;
-		this.dash[n] = dash;
-		this.expands[n] = expands;
+		this.heredocs[n] = heredoc;
 		this.opened[n] = [];
 	}
 
@@ -1188,7 +1171,7 @@ class Lexer {
 		return delimiter.end;
 	}
 
-	/** #6932 @param {number} n */
+	/** @param {number} n */
 	openedAt(n) {
 		const queue = this.opened[n];
 		if (!queue) throw new Error("a substitution frame with no heredoc queue");
@@ -1199,7 +1182,7 @@ class Lexer {
 	openHeredocBody(n) {
 		const next = this.openedAt(n).shift();
 		if (!next) return;
-		this.push("H", next.term, next.dash, next.expands);
+		this.push("H", next);
 		this.heredocLine = "";
 	}
 
@@ -1370,11 +1353,15 @@ class Lexer {
 
 	/** @param {number} n @returns {Heredoc} */
 	substHeredoc(n) {
-		const term = this.term[n];
-		const dash = this.dash[n];
-		if (!term || dash === undefined)
-			throw new Error("a heredoc frame with no delimiter");
+		const { term, dash } = this.heredocAt(n);
 		return { term, dash, inSubst: true };
+	}
+
+	/** @param {number} n */
+	heredocAt(n) {
+		const heredoc = this.heredocs[n];
+		if (!heredoc?.term) throw new Error("a heredoc frame with no delimiter");
+		return heredoc;
 	}
 
 	openBacktickCommand() {
@@ -1438,10 +1425,7 @@ class Lexer {
 		const command = this.openBacktickCommand();
 		if (command) return command.heredocFrame();
 		if (!this.frames.endsWith("H")) return null;
-		const expands = this.expands[this.frames.length - 1];
-		if (expands === undefined)
-			throw new Error("a heredoc frame with no expansion record");
-		return { expands };
+		return { expands: this.heredocAt(this.frames.length - 1).expands };
 	}
 
 	/** @param {string} letters */

@@ -10001,30 +10001,52 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 
 describe("a second heredoc opened on one line inside a substitution (#6932)", () => {
 	it.each([
-		['echo "$(cat <<E <<F\nq\nE\n\'\nF\n)"'],
-		['echo "$(cat <<E; cat <<F\nq\nE\n\'\nF\n)"'],
-		['echo "$(cat <<E <<F\nq\nE\nr ) "\nF\n)"'],
-	])("reads the second body as data, not commands: %j", (command) => {
-		const runs = walkWritten(`${command}; git s`);
-		expect(runs).toContain("cat");
-		expect(runs.filter((run) => /^[qrEF')"]/.test(run))).toEqual([]);
-		expect(runs.at(-1)).toBe("git s");
-	});
-
-	it("keeps the second body inside the quoted span", () => {
-		expect(parseCommand('echo "$(cat <<E <<F\nq\nE\n"\nF\n)"').spans).toEqual([
-			'"$(cat <<E <<F\nq\nE\n"\nF\n)',
-		]);
-	});
-
-	it.each([
-		["echo \"$(cat <<E <<'F'\nq\nE\n$(git push)\nF\n)\"", []],
-		['echo "$(cat <<E <<F\nq\nE\n$(git push)\nF\n)"', ["git push"]],
+		['echo "$(cat <<E <<F\nq\nE\n\'\nF\n)"', ["cat"]],
+		['echo "$(cat <<E; cat <<F\nq\nE\n\'\nF\n)"', ["cat", "cat"]],
+		['echo "$(cat <<E <<F\nq\nE\nr ) "\nF\n)"', ["cat"]],
+		['echo "$(cat <<-E <<-F\n\tq\n\tE\n\t\'\n\tF\n)"', ["cat"]],
+		['echo "$(cat <<E <<F <<G\nq\nE\nr\nF\n\'\nG\n)"', ["cat"]],
+		["echo \"$(cat <<E <<'F'\nq\nE\n$(git push)\nF\n)\"", ["cat"]],
+		["echo \"`cat <<E <<'F'\nq\nE\n$(git push)\nF\n`\"", ["cat"]],
+		['echo "$(cat <<E <<F\nq\nE\n$(git push)\nF\n)"', ["git push", "cat"]],
 	])(
-		"walks the second body's substitutions only where its own delimiter expands: %j",
-		(command, lifted) => {
-			const runs = walkWritten(`${command}; git s`);
-			expect(runs.filter((run) => run.startsWith("git p"))).toEqual(lifted);
+		"reads each body as data under its own delimiter: %j",
+		(command, opened) => {
+			expect(walkWritten(`${command}; git s`)).toEqual([
+				...opened,
+				command,
+				"git s",
+			]);
 		},
 	);
+
+	it.each([
+		['echo "$(flock "a\nb" cat <<E <<F\nq\nE\nr\nF\n)', ['flock "$_" cat']],
+		[
+			'echo "$(flock "a\nb" cat <<E; cat <<F\nq\nE\nr\nF\n)',
+			['flock "$_" cat', "cat"],
+		],
+	])(
+		"reads each body as data on the per-line fallback: %j",
+		(unclosed, opened) => {
+			expect(walkWritten(`${unclosed}"; echo "\ngit s"`)).toEqual([
+				'flock "a',
+				"b",
+				unclosed,
+				...opened,
+				'echo "$()',
+				'echo "',
+				"git s",
+			]);
+		},
+	);
+
+	it("hands each body to its own opener, in order, on the per-line fallback", () => {
+		expect(
+			walkMap(
+				'echo "$(flock "a\nb" bash <<E; bash <<F\ngit push\nE\ngit status\nF\n)"; echo "\ngit s"',
+				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+			).flat(),
+		).toEqual(["git push", "git status"]);
+	});
 });
