@@ -218,6 +218,13 @@ describe("lib/suite-background.js", () => {
 		expect(verdict("npm run test -- WFC_SUITE_DETACH=1 &")).toBe("deny");
 	});
 
+	it.each(["a=(1 2)nohup npm run test", "a=(1)timeout 5 npm run test"])(
+		"allows a wrapper glued to an array's closing ), which bash reads into the assignment: %s (#6822)",
+		(command) => {
+			expect(verdict(command)).toBe("allow");
+		},
+	);
+
 	it("allows a wrapper with no command left after it", () => {
 		for (const command of ["nohup env -u &", "nohup timeout &", "nohup env &"])
 			expect(verdict(command), command).toBe("allow");
