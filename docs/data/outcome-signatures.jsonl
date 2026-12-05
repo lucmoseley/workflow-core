@@ -157,3 +157,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#6841","filedAt":"2026-12-04T18:54:47.433Z","signature":null,"why":"A slow test file: its cost shows only in a suite run's RUN COST line, writing no transcript record a needle or regex could count."}
 {"issue":"lucmoseley/workflow-core-tracker#6877","filedAt":"2026-12-04T22:11:12.585Z","signature":null,"why":"A parser placement miss returns null places silently; no transcript or log line records it."}
 {"issue":"lucmoseley/workflow-core-tracker#6904","filedAt":"2026-12-05T21:37:31.143Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}
+{"issue":"lucmoseley/workflow-core-tracker#6918","filedAt":"2026-12-05T22:23:47.572Z","signature":null,"why":"a hook killed at its timeout leaves no guard text of its own; a session sees only the harness's timeout notice, whose wording names no guard"}

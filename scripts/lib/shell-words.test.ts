@@ -16,10 +16,12 @@ import {
 	commitPathsParse,
 	findStarts,
 	gitValueFlags,
+	isLastpipeMaybeFlagged,
 	literal,
 	literalPlaces,
 	programSource,
 	scanFlags,
+	shellStringAt,
 	stepGitOptions,
 	tildeLiteral,
 } from "./shell-words.js";
@@ -110,6 +112,48 @@ describe("programSource (#3456, #4479)", () => {
 		expect(programSource("python3", ["-m", "pip"])).toEqual({
 			source: "script",
 		});
+	});
+});
+
+describe("a shell bundle's valued letters each take the next word (#6874)", () => {
+	it.each([
+		[["-cO", "lastpipe", "echo hi"], 2],
+		[["-Oc", "lastpipe", "echo hi"], 2],
+		[["-oO", "errexit", "lastpipe", "-c", "x"], 4],
+		[["-c", "echo hi"], 1],
+		[["-c", "-O", "lastpipe", "x"], 3],
+		[["-c", "-", "x"], 2],
+		[["-", "-c", "x"], null],
+		[["-cO", "lastpipe"], null],
+		[["-O", "lastpipe", "a.sh"], null],
+	])("shellStringAt(bash, %j) is %j", (words, at) => {
+		expect(shellStringAt("bash", words)).toBe(at);
+	});
+
+	it.each([
+		["bash", ["-Ox", "lastpipe", "a.sh"], "script", "a.sh"],
+		["bash", ["-", "a.sh"], "script", "a.sh"],
+		["bash", ["-"], "stdin", undefined],
+		["bash", ["-sc", "x"], "inline", undefined],
+		["bash", ["-cs", "x"], "inline", undefined],
+	])("%s %j reads its program from %s", (shell, words, source, script) => {
+		expect(programSource(shell, words)).toEqual(
+			script === undefined ? { source } : { source, script },
+		);
+	});
+
+	it.each([
+		[["-cO", "lastpipe"], true],
+		[["-Oo", "lastpipe", "errexit", "-c"], true],
+		[["-oO", "lastpipe", "errexit", "-c"], false],
+		[["-O", "lastpipe", "+O", "lastpipe"], false],
+		[["-O", null], true],
+		[["-i", "+O", "lastpipe"], true],
+		[["-c", null], true],
+		[["-c", "x", null], false],
+		[["-", "-O", "lastpipe"], false],
+	])("isLastpipeMaybeFlagged(%j) is %j", (flags, may) => {
+		expect(isLastpipeMaybeFlagged(flags)).toBe(may);
 	});
 });
 
@@ -745,6 +789,10 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		[`flock /l -c "git push &> log"`, "&>"],
 	])("leaves %s one command, its %s a redirection", (command) => {
 		expect(runs(command)).toHaveLength(1);
+	});
+
+	it("reads a -cO bundle's script past the O's value (#6874)", () => {
+		expect(runs(`bash -cO lastpipe "git push"`)).toEqual(["git push"]);
 	});
 
 	it("answers the runs in the order sh runs them", () => {
