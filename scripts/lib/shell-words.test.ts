@@ -20,6 +20,7 @@ import {
 	literalPlaces,
 	programSource,
 	scanFlags,
+	shellStringAt,
 	stepGitOptions,
 	tildeLiteral,
 } from "./shell-words.js";
@@ -109,6 +110,39 @@ describe("programSource (#3456, #4479)", () => {
 		});
 		expect(programSource("python3", ["-m", "pip"])).toEqual({
 			source: "script",
+		});
+	});
+});
+
+describe("shell option clusters (#6811)", () => {
+	it.each([
+		[["-ox", "errexit", "f.sh"], { source: "script", script: "f.sh" }],
+		[
+			["-oO", "errexit", "extglob", "f.sh"],
+			{ source: "script", script: "f.sh" },
+		],
+		[["-oc", "errexit", "true"], { source: "inline" }],
+		[["-sc", "true"], { source: "inline" }],
+	])(
+		"gives each valued letter in a shell cluster its own following word, %j",
+		(words, read) => {
+			expect(programSource("bash", words)).toEqual(read);
+		},
+	);
+
+	it.each([
+		[["-oc", "pipefail", "gh x"], 2],
+		[["-co", "errexit", "gh x"], 2],
+		[["-c", "-ox", "errexit", "gh x"], 3],
+		[["-c", "gh x"], 1],
+	])("finds a -c script past a cluster's valued letters, %j", (words, at) => {
+		expect(shellStringAt("bash", words)).toBe(at);
+	});
+
+	it("keeps python's attached value: -Wd takes no following word", () => {
+		expect(programSource("python3", ["-Wd", "x.py"])).toEqual({
+			source: "script",
+			script: "x.py",
 		});
 	});
 });

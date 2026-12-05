@@ -523,7 +523,8 @@ const isGhCommand = (w) => commandName(w) === "gh";
 /**
  * @typedef {"inline" | "script" | "stdin"} ProgramSource
  * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
- *   bundles: boolean, plus: boolean }} InterpreterFlags
+ *   bundles: boolean, plus: boolean, eachValued?: boolean }} InterpreterFlags
+ * @typedef {{ source: ProgramSource | null, values: number }} ParsedOption
  */
 
 /** @type {InterpreterFlags} */
@@ -532,6 +533,7 @@ const SHELL_FLAGS = {
 	valued: new Set(["-o", "-O", "--rcfile", "--init-file"]),
 	bundles: true,
 	plus: true,
+	eachValued: true,
 };
 
 /** @type {Record<string, InterpreterFlags>} */
@@ -596,21 +598,39 @@ function interpreterFlags(name) {
 /**
  * @param {InterpreterFlags} flags
  * @param {string} word
- * @returns {{ source: ProgramSource } | { takesNext: boolean }}
+ * @returns {ParsedOption}
  */
 function parseOption(flags, word) {
-	if (word === "-") return { source: "stdin" };
-	const names =
-		flags.bundles && !word.startsWith("--")
-			? [...word.slice(1)].map((c) => `-${c}`)
-			: [word.split("=")[0] ?? word];
+	if (word === "-") return { source: "stdin", values: 0 };
+	if (!flags.bundles || word.startsWith("--")) {
+		const name = word.split("=")[0] ?? word;
+		const takesNext = flags.valued.has(name) && !word.includes("=");
+		return { source: flags.program[name] ?? null, values: takesNext ? 1 : 0 };
+	}
+	const names = [...word.slice(1)].map((c) => `-${c}`);
+	return flags.eachValued
+		? parseShellCluster(flags, names)
+		: parseAttachedCluster(flags, names);
+}
+
+/** #6811 @param {InterpreterFlags} flags @param {string[]} names @returns {ParsedOption} */
+function parseShellCluster(flags, names) {
+	const sources = names.flatMap((name) => flags.program[name] ?? []);
+	return {
+		source: sources.includes("inline") ? "inline" : (sources[0] ?? null),
+		values: names.filter((name) => flags.valued.has(name)).length,
+	};
+}
+
+/** @param {InterpreterFlags} flags @param {string[]} names @returns {ParsedOption} */
+function parseAttachedCluster(flags, names) {
 	for (const [at, name] of names.entries()) {
 		const source = flags.program[name];
-		if (source) return { source };
+		if (source) return { source, values: 0 };
 		if (flags.valued.has(name))
-			return { takesNext: at === names.length - 1 && !word.includes("=") };
+			return { source: null, values: at === names.length - 1 ? 1 : 0 };
 	}
-	return { takesNext: false };
+	return { source: null, values: 0 };
 }
 
 /**
@@ -627,8 +647,8 @@ function programSource(interpreter, words) {
 		if (word === "--") return scriptAt(words, i + 1);
 		if (!isOption(flags, word)) return { source: "script", script: word };
 		const option = parseOption(flags, word);
-		if ("source" in option) return { source: option.source };
-		if (option.takesNext) i++;
+		if (option.source) return { source: option.source };
+		i += option.values;
 	}
 	return { source: "stdin" };
 }
@@ -665,11 +685,8 @@ function shellOperandAt(words) {
 		if (word === "--") return { at: i + 1, inline };
 		if (!isOption(SHELL_FLAGS, word)) return { at: i, inline };
 		const option = parseOption(SHELL_FLAGS, word);
-		if ("source" in option)
-			inline ||= [...word.slice(1)].some(
-				(c) => SHELL_FLAGS.program[`-${c}`] === "inline",
-			);
-		else i += option.takesNext ? 1 : 0;
+		inline ||= option.source === "inline";
+		i += option.values;
 	}
 	return { at: words.length, inline };
 }
