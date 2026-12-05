@@ -1666,11 +1666,8 @@ function lexJoiningWidth(lx, line) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function joiningWidthAfterPass(lx, line) {
 	if (hasOddTrailingBackslashes(line)) return 1;
-	return !joinsNothing(lx) && hasBodyContinuation(line, 1) ? 2 : 0;
+	return !lx.isInJoinlessText() && hasBodyContinuation(line, 1) ? 2 : 0;
 }
-
-/** #6726 @param {InstanceType<typeof Lexer>} lx */
-const joinsNothing = (lx) => lx.inComment || /[SE]$/.test(lx.nestedFrames());
 
 /** @param {string} line */
 const hasOddTrailingBackslashes = (line) => endRun(line, "\\").length % 2 === 1;
@@ -2412,7 +2409,7 @@ function buildFallbackSplitter(lx, spans) {
 		if (atTop) restartQuoteOpening(shown.texts);
 		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine =
-			!joinsNothing(quotes) &&
+			!quotes.isInJoinlessText() &&
 			hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
 	};
