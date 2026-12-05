@@ -396,6 +396,9 @@ describe("carriesVar (#1499)", () => {
 		["FOO=1 env -u FOO npm run test", "env -u removing it (#6854)"],
 		["FOO=1 env --unset=FOO npm run test", "env --unset= removing it (#6854)"],
 		["FOO=1 sudo npm run test", "sudo resetting the environment (#6854)"],
+		["FOO=1 FOO= npm run test", "a later empty value"],
+		["FOO=1 env FOO= npm run test", "a later empty value env carried"],
+		["FOO=1 bash -c 'FOO= npm run test'", "a script's empty prefix"],
 	])("answers no for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["no"]);
 	});
@@ -775,6 +778,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			scriptText: "true; git push",
 			scriptEntry: {
 				wrapperWords: ["A=1"],
+				envClears: [],
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
 				launch: { lastpipe: false, lastpipeEnv: false },
 			},

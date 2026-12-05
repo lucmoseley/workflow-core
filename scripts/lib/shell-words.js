@@ -851,6 +851,7 @@ const WRAPPERS = new Map([
 /**
  * @typedef {object} ScriptEntry
  * @property {string[]} wrapperWords
+ * @property {EnvClear[]} envClears
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
  */
@@ -862,6 +863,28 @@ const WRAPPERS = new Map([
  */
 
 /** @typedef {{ at: number, only: string | null }} EnvClear */
+
+/** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
+
+/** @type {RunEnv} */
+const NO_RUN_ENV = { wrapperWords: [], envClears: [] };
+
+/**
+ * @param {RunEnv} outer
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {RunEnv}
+ */
+function nestRun(outer, leading, run) {
+	const before = outer.wrapperWords.length + leading.length;
+	return {
+		wrapperWords: [...outer.wrapperWords, ...leading, ...run.wrapperWords],
+		envClears: [
+			...outer.envClears,
+			...run.envClears.map((c) => ({ ...c, at: c.at + before })),
+		],
+	};
+}
 
 /**
  * @typedef {ChdirWord & Pick<import("./shell-dirs.js").Move,
@@ -1007,7 +1030,7 @@ function stepEnvEscape(split, next) {
 /**
  * @param {string} name
  * @param {string[]} leading
- * @param {Pick<Unwrapped, "wrapperWords" | "envClears">} run
+ * @param {RunEnv} run
  */
 function carriesVar(name, leading, { wrapperWords, envClears }) {
 	const from = Math.max(
@@ -1016,10 +1039,10 @@ function carriesVar(name, leading, { wrapperWords, envClears }) {
 			.filter((c) => c.only === null || c.only === name)
 			.map((c) => leading.length + c.at),
 	);
-	return [...leading, ...wrapperWords].some(
-		(w, i) =>
-			i >= from && w.startsWith(`${name}=`) && w.length > name.length + 1,
-	);
+	const last = [...leading, ...wrapperWords]
+		.slice(from)
+		.findLast((w) => w.startsWith(`${name}=`));
+	return last !== undefined && last.length > name.length + 1;
 }
 
 /**
@@ -1628,6 +1651,8 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	nestRun,
+	NO_RUN_ENV,
 	commandName,
 	typedWord,
 	programSource,

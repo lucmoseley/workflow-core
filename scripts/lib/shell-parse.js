@@ -44,6 +44,8 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	nestRun,
+	NO_RUN_ENV,
 	PARALLEL_NAMES,
 	REDIRECT_OPS,
 	REDIRECT_FD,
@@ -9085,6 +9087,15 @@ function stepAfterFlags(st, wrapper, spans) {
 /**
  * @param {string[]} words
  * @param {string[]} spans
+ * @param {number} at
+ * @returns {EnvClear[]}
+ */
+const statementClears = (words, spans, at) =>
+	unexportedNames(words, spans).map((only) => ({ at, only }));
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
  * @returns {(string | null)[]}
  */
 function unexportedNames(words, spans) {
@@ -9093,16 +9104,16 @@ function unexportedNames(words, spans) {
 	while (["command", "builtin"].includes(typed[at]?.text ?? ""))
 		for (at++; typed[at]?.text.startsWith("-"); ) at++;
 	const [head, ...args] = typed.slice(at);
-	const flagged = (/** @type {{ text: string }} */ a) => /^[-+]/.test(a.text);
-	const flags = args.filter(flagged).map((a) => a.text);
-	if (head === undefined || !unexports(head.text, flags)) return [];
+	const isFlag = (/** @type {{ text: string }} */ a) => /^[-+]/.test(a.text);
+	const flags = args.filter(isFlag).map((a) => a.text);
+	if (head === undefined || !isUnexport(head.text, flags)) return [];
 	return args
-		.filter((a) => !flagged(a))
+		.filter((a) => !isFlag(a))
 		.map((a) => (a.known ? beforeFirst(a.text, "=") : null));
 }
 
 /** @param {string} head @param {string[]} flags */
-const unexports = (head, flags) =>
+const isUnexport = (head, flags) =>
 	(head === "unset" && !flags.some((f) => /^-\w*f/.test(f))) ||
 	(head === "export" && flags.some((f) => /^-\w*n/.test(f))) ||
 	(["declare", "typeset", "local"].includes(head) &&
@@ -9146,6 +9157,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
 	st.scriptEntry ??= {
 		wrapperWords: [...st.wrapperWords],
+		envClears: [...st.envClears],
 		chdirs: [...st.chdirs],
 		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
 	};
@@ -9157,8 +9169,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	const runs = [];
 	for (const cmd of parsedScript.commands) {
 		runs.push(scriptRun(st, cmd, [...clears], lastpipeEnv));
-		for (const only of unexportedNames(cmd.words, spans))
-			clears.push({ at: st.wrapperWords.length, only });
+		clears.push(...statementClears(cmd.words, spans, st.wrapperWords.length));
 	}
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
@@ -9208,7 +9219,9 @@ function sweepFlags(st, wrapper, spans) {
 function sweepWrapperFlags(st, w, wrapper, spans) {
 	st.keepsEnv = false;
 	if (!sweepFlags(st, wrapper, spans)) return false;
-	if (w === "sudo" && !st.keepsEnv) clearEnv(st, null);
+	if (w !== "sudo") return true;
+	st.envReset = true;
+	if (!st.keepsEnv) clearEnv(st, null);
 	return true;
 }
 
@@ -9339,6 +9352,7 @@ function scriptInVariable(run, cmd, spans) {
  * @typedef {object} ScriptContext
  * @property {ScopeVars | undefined} callerScope
  * @property {string[]} wrapperWords
+ * @property {EnvClear[]} envClears
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
  */
@@ -9361,7 +9375,7 @@ function firstRunScript(run, cmd) {
 		{
 			text: scriptText,
 			callerScope: undefined,
-			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			...nestRun(NO_RUN_ENV, cmd.leading, scriptEntry),
 			cwds: run.entryDirs(),
 			launch: scriptEntry.launch,
 		},
@@ -9378,7 +9392,7 @@ function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
-		wrapperWords: [...cmd.leading, ...run.wrapperWords],
+		...nestRun(NO_RUN_ENV, cmd.leading, run),
 		cwds: run.dirs(),
 		launch: { lastpipe: false, lastpipeEnv: false },
 	};
@@ -9442,6 +9456,7 @@ module.exports = {
 	joinPlaces,
 	chainAt,
 	walkCommands,
+	statementClears,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,

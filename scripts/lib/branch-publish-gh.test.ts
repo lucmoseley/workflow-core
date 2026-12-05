@@ -155,6 +155,13 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"GH_REPO=o/r env -i bash -c 'gh pr merge 12'",
 		"GH_REPO=o/r sudo --preserve-env=PATH gh pr merge 12",
 		"GH_REPO=o/r bash -c 'command -p unset GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r GH_REPO= gh pr merge 12",
+		"GH_REPO=o/r env GH_REPO= gh pr merge 12",
+		"GH_REPO=o/r bash -c 'export GH_REPO=; gh pr merge 12'",
+		`x="gh pr merge 12"; GH_REPO=o/r env -i bash -c "$x"`,
+		`GH_REPO=o/r env -i bash -c 'x="gh pr merge 12"; $x'`,
+		`GH_REPO=o/r env -i bash -c 'eval "gh pr merge 12"'`,
+		`GH_REPO=o/r bash -c 'unset GH_REPO; x="gh pr merge 12"; $x'`,
 	])(
 		"%s, its GH_REPO removed before gh runs, is looked up (#6854)",
 		(command) => {
@@ -171,6 +178,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"GH_REPO=o/r sudo -E gh pr merge 12",
 		"GH_REPO=o/r env -u GH_TOKEN gh pr merge 12",
 		"bash -c 'unset GH_REPO; GH_REPO=o/r gh pr merge 12'",
+		`GH_REPO=o/r bash -c 'x="gh pr merge 12"; $x'`,
+		`GH_REPO=o/r env -i GH_REPO=o/r bash -c 'eval "gh pr merge 12"'`,
 	])("allows %s unlooked-up, the GH_REPO reaching gh (#6854)", (command) => {
 		expect(denial(command, shared, ghAnswering("echo true"))).toBeNull();
 		expect(logs.join("\n")).toContain("GH_REPO override");
