@@ -126,7 +126,7 @@ function walkRefusal(
 	};
 }
 
-// #6355, #6916
+// #6355
 export function seedTree(
 	store: string,
 	where: Where,
