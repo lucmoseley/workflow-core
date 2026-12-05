@@ -1196,6 +1196,29 @@ describe("walkCommands", () => {
 		).toEqual(["\0gh\0issue", " gh  issue", null]);
 	});
 
+	it.each([
+		['"\\\\$X"', "\\v"],
+		['"a\\\\b"', "a\\b"],
+		['"\\$X"', "$X"],
+	])(
+		"reads %s through bash's double-quote escapes as %s (#6828)",
+		(w, text) => {
+			expect(
+				walkMap(`echo ${w}`, (c) => c.settleWord(c.words[1] ?? ""), {
+					vars: { X: "v" },
+				}),
+			).toEqual([text]);
+		},
+	);
+
+	it('leaves "$\\"X" unsettled, where bash reads $"X (#6809)', () => {
+		expect(
+			walkMap('echo "$\\"X"', (c) => c.settleWord(c.words[1] ?? ""), {
+				vars: { X: "v" },
+			}),
+		).toEqual([null]);
+	});
+
 	it("reads $_ as unknown, never from the hook's environment, where another name settles from it (#5981)", () => {
 		expect(
 			walkMap(
