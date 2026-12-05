@@ -244,7 +244,7 @@ it("takes up no loop launch, no print-mode run and none blocked on anything but 
 	l.tick(NOW, { launches: [buildRecord({ jobId: "f1" })] });
 	l.tick(NOW, { rows: [{ ...buildRow(), kind: "headless" }] });
 	l.tick(NOW, { reading: { cause: "API_ERROR", sub: "auth" } });
-	l.tick(NOW, { reading: { cause: "QUESTION" } as Reading });
+	l.tick(NOW, { reading: { cause: "QUESTION" } });
 	expect(typed(l.calls)).toBe(0);
 });
 
