@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
 import { literal, QUOTED } from "./shell-words.js";
 import {
-	buildIsWrapperScript,
+	buildRunLaunchPorts,
 	hasNamedTestFiles,
 	isOtherRunner,
 	isQueueable,
@@ -12,7 +12,30 @@ import {
 	suiteLaunchKind,
 } from "./suite-launch.js";
 import { PY_COLLECTED_TEST } from "./test-kind.mts";
-import { fakeTreePorts } from "./tree-ports-fake.ts";
+
+const fakeReads = (
+	files: Record<string, string | Error>,
+	modules: string[] = [],
+) => {
+	const logs: string[] = [];
+	const readAt = vi.fn((file: string) => {
+		const got = files[file];
+		if (got === undefined) return { state: "absent" as const };
+		if (got instanceof Error)
+			return {
+				state: "unreadable" as const,
+				error: got,
+				message: got.message,
+			};
+		return { state: "read" as const, data: got };
+	});
+	return {
+		logs,
+		readAt,
+		isDir: (dir: string) => modules.includes(dir),
+		log: (what: string) => logs.push(what),
+	};
+};
 
 const scripts: Record<string, string> = {
 	test: "node --test",
@@ -20,10 +43,11 @@ const scripts: Record<string, string> = {
 };
 const ports = {
 	runners: () => ["scripts/build-site.js"],
-	isWrapperScript: buildIsWrapperScript(
-		() => fakeTreePorts({ "package.json": JSON.stringify({ scripts }) }),
-		() => undefined,
-	),
+	isWrapperScript: buildRunLaunchPorts({
+		runners: () => [],
+		callCwd: "/repo",
+		...fakeReads({ "/repo/package.json": JSON.stringify({ scripts }) }),
+	})({ dirs: () => ["/repo"] }).isWrapperScript,
 };
 
 const kindOf = (command: string) => {
@@ -270,49 +294,81 @@ describe("isOtherRunner's Python test globs", () => {
 	});
 });
 
-describe("buildIsWrapperScript (#4276)", () => {
-	const reader = (pkg?: string | Error) => {
-		const logs: string[] = [];
-		const tree = vi.fn(() =>
-			fakeTreePorts(pkg === undefined ? {} : { "package.json": pkg }),
-		);
-		return { logs, tree, is: buildIsWrapperScript(tree, (w) => logs.push(w)) };
+describe("buildRunLaunchPorts' isWrapperScript (#4276, #6930)", () => {
+	const reader = (
+		files: Record<string, string | Error>,
+		modules: string[] = [],
+		callCwd = "/repo",
+	) => {
+		const reads = fakeReads(files, modules);
+		const portsOf = buildRunLaunchPorts({
+			runners: () => [],
+			callCwd,
+			...reads,
+		});
+		return {
+			...reads,
+			is: (script: string, ...dirs: string[]) =>
+				portsOf({ dirs: () => dirs }).isWrapperScript(script),
+		};
 	};
+	const pkg = JSON.stringify({ scripts });
 
-	it("reads the npm script's body, resolving the tree once on the first ask", () => {
-		const r = reader(JSON.stringify({ scripts }));
-		expect(r.tree).not.toHaveBeenCalled();
-		expect(r.is("test")).toBe(false);
-		expect(r.is("test:changed")).toBe(true);
-		expect(r.tree).toHaveBeenCalledTimes(1);
+	it("reads the npm script's body, reading each folder's package.json once", () => {
+		const r = reader({ "/repo/package.json": pkg });
+		expect(r.readAt).not.toHaveBeenCalled();
+		expect(r.is("test", "/repo")).toBe(false);
+		expect(r.is("test:changed", "/repo")).toBe(true);
+		expect(r.readAt).toHaveBeenCalledTimes(1);
 	});
 
-	it("answers yes, unlogged, where package.json is absent", () => {
-		const r = reader();
-		expect(r.is("test")).toBe(true);
+	it("reads the nearest package.json up from the folder, as npm finds it", () => {
+		expect(reader({ "/repo/package.json": pkg }).is("test", "/repo/a/b")).toBe(
+			false,
+		);
+	});
+
+	it("stops at a folder holding node_modules and no package.json, as npm does", () => {
+		const r = reader({ "/repo/package.json": pkg }, ["/repo/pkg/node_modules"]);
+		expect(r.is("test", "/repo/pkg")).toBe(true);
+		expect(r.logs).toEqual([]);
+	});
+
+	it("answers yes, unlogged, where no folder up holds a package.json", () => {
+		const r = reader({});
+		expect(r.is("test", "/repo")).toBe(true);
 		expect(r.logs).toEqual([]);
 	});
 
 	it("answers yes, logged, where package.json will not read or parse", () => {
-		const unreadable = reader(new Error("EACCES"));
-		const unparsed = reader("{");
-		expect(unreadable.is("test")).toBe(true);
-		expect(unparsed.is("test")).toBe(true);
+		const unreadable = reader({ "/repo/package.json": new Error("EACCES") });
+		const unparsed = reader({ "/repo/package.json": "{" });
+		expect(unreadable.is("test", "/repo")).toBe(true);
+		expect(unparsed.is("test", "/repo")).toBe(true);
 		expect(unreadable.logs).toEqual([
-			expect.stringMatching(/^package\.json unreadable — /),
+			expect.stringMatching(/^package\.json unreadable in \/repo — /),
 		]);
 		expect(unparsed.logs).toEqual([
-			expect.stringMatching(/^package\.json is not JSON — /),
+			expect.stringMatching(/^package\.json is not JSON in \/repo — /),
 		]);
 	});
 
-	it("lets a fault resolving the tree propagate, for the core to answer for", () => {
-		const is = buildIsWrapperScript(
-			() => {
-				throw new Error("tree down");
-			},
-			() => undefined,
-		);
-		expect(() => is("test")).toThrow("tree down");
+	it("counts a run as the wrapper's where any folder it may run in reads so", () => {
+		const files = {
+			"/plain/package.json": JSON.stringify({
+				scripts: { "test:changed": "vitest" },
+			}),
+			"/wrapped/package.json": pkg,
+		};
+		expect(reader(files).is("test:changed", "/plain", "/wrapped")).toBe(true);
+		expect(reader(files).is("test:changed", "/plain")).toBe(false);
+	});
+
+	it("reads a folder the walk lost track of as the call's own", () => {
+		const files = {
+			"/plain/package.json": JSON.stringify({ scripts: { test: "vitest" } }),
+		};
+		expect(reader(files, [], "/plain").is("test", "")).toBe(false);
+		expect(reader(files, [], "/elsewhere").is("test", "")).toBe(true);
 	});
 });

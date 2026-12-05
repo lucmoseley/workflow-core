@@ -1,3 +1,4 @@
+const path = require("node:path");
 const {
 	isElsewhere,
 	parseNpmArgv,
@@ -346,24 +347,65 @@ function parsePackageScripts(got, say) {
 }
 
 /**
- * @param {() => Pick<import("./guard-host-ports.js").TreePorts, "read">} tree
- * @param {(what: string) => void} log
- * @returns {LaunchPorts["isWrapperScript"]}
+ * @typedef {object} PackageReads
+ * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
+ * @property {(dir: string) => boolean} isDir
+ * @property {(what: string) => void} log
  */
-function buildIsWrapperScript(tree, log) {
-	/** @type {Record<string, unknown> | null | undefined} */
-	let scripts;
-	return (script) => {
-		if (scripts === undefined)
-			scripts = parsePackageScripts(tree().read("package.json"), (fault) =>
-				log(
-					`${fault} — \`--queue\` offered without knowing whether \`${script}\` runs run-vitest.js`,
-				),
+
+/**
+ * @param {{ runners: () => string[], callCwd: string } & PackageReads} host
+ * @returns {(run: { dirs: () => readonly string[] }) => LaunchPorts}
+ */
+function buildRunLaunchPorts({ runners, callCwd, ...reads }) {
+	const isWrapperAt = buildIsWrapperAt(reads);
+	return (run) => ({
+		runners,
+		isWrapperScript: (script) =>
+			run.dirs().some((dir) => isWrapperAt(script, dir || callCwd)),
+	});
+}
+
+/**
+ * @param {PackageReads} reads
+ * @returns {(script: string, dir: string) => boolean}
+ */
+function buildIsWrapperAt(reads) {
+	/** @type {Map<string, Record<string, unknown> | null>} */
+	const byDir = new Map();
+	return (script, dir) => {
+		let scripts = byDir.get(dir);
+		if (scripts === undefined) {
+			scripts = readNpmPrefixScripts(
+				dir,
+				reads,
+				"`--queue` offered without knowing whether its npm scripts run run-vitest.js",
 			);
+			byDir.set(dir, scripts);
+		}
 		if (!scripts) return true;
 		const body = scripts[script];
 		return hasWrapperCall(typeof body === "string" ? body : null);
 	};
+}
+
+// https://docs.npmjs.com/cli/v11/configuring-npm/folders#more-information — the
+// first folder up holding a package.json or node_modules is npm's prefix
+/**
+ * @param {string} dir
+ * @param {PackageReads} reads
+ * @param {string} consequence
+ * @returns {Record<string, unknown> | null}
+ */
+function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
+	for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+		const got = readAt(path.join(at, "package.json"));
+		if (got.state !== "absent" || isDir(path.join(at, "node_modules")))
+			return parsePackageScripts(got, (fault) =>
+				log(`${fault} in ${at} — ${consequence}`),
+			);
+		if (path.dirname(at) === at) return null;
+	}
 }
 
 /**
@@ -397,6 +439,6 @@ module.exports = {
 	pytestPathWords,
 	TEST_PY_WORKERS,
 	buildCallsWrapperScript,
-	buildIsWrapperScript,
+	buildRunLaunchPorts,
 	isSnapshotLaunch,
 };

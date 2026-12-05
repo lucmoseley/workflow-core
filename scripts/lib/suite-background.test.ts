@@ -1,10 +1,12 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import {
 	buildToolCall,
 	runCore,
@@ -1306,6 +1308,101 @@ describe("a queued suite detached from a session in its own worktree (#4242)", (
 		expect(detached()).toBeUndefined();
 		declare(at.main, ["scripts/build-site.js"]);
 		expect(detached()).toBe("deny");
+	});
+});
+
+describe("the package.json a queued run's npm script is read from (#6930)", () => {
+	const repoWith = (test: string) =>
+		defineTemplate((root) => {
+			execFileSync("git", ["init", "-q", "-b", "main", "."], { cwd: root });
+			fs.writeFileSync(
+				path.join(root, "package.json"),
+				JSON.stringify({ scripts: { test } }),
+			);
+		});
+	const plainRepo = repoWith("vitest run");
+	const wrappedRepo = repoWith("node scripts/run-vitest.js");
+	let plain: string;
+	let wrapped: string;
+	beforeEach(() => {
+		plain = plainRepo.instantiate(path.join(dir, "plain"));
+		wrapped = wrappedRepo.instantiate(path.join(dir, "wrapped"));
+	});
+
+	const queued = (command: string, cwd: string) =>
+		runCore("guard-suite-background", buildToolCall("Bash", { command }), {
+			root: cwd,
+		}).output?.permissionDecision;
+
+	it("is the one a leading cd moves to, from a shell in a wrapper tree", () => {
+		expect(
+			queued(
+				`cd ${plain} && node scripts/queue-run.js -- npm run test &`,
+				wrapped,
+			),
+		).toBe("deny");
+	});
+
+	it("is the one a leading cd moves to, from a shell in a plain-vitest tree", () => {
+		expect(
+			queued(
+				`cd ${wrapped} && node scripts/queue-run.js -- npm run test &`,
+				plain,
+			),
+		).toBeUndefined();
+	});
+
+	it("is the nearest one up from a subfolder, as npm finds it", () => {
+		const sub = path.join(plain, "scripts");
+		fs.mkdirSync(sub);
+		expect(queued("node scripts/queue-run.js -- npm run test &", sub)).toBe(
+			"deny",
+		);
+	});
+
+	it("is the call's own where the cd's target is unknown", () => {
+		const command =
+			'cd "$(mktemp -d)" && node scripts/queue-run.js -- npm run test &';
+		expect(queued(command, plain)).toBe("deny");
+		expect(queued(command, wrapped)).toBeUndefined();
+	});
+
+	it("is any of the folders a conditional cd may leave the run in", () => {
+		expect(
+			queued(
+				`x && cd ${wrapped}; node scripts/queue-run.js -- npm run test &`,
+				plain,
+			),
+		).toBeUndefined();
+	});
+
+	it("is the one a script body's own move reaches, taken once from the folder its shell starts in", () => {
+		const sub = path.join(dir, "sub");
+		fs.mkdirSync(path.join(sub, "sub"), { recursive: true });
+		const write = (at: string, test: string) =>
+			fs.writeFileSync(
+				path.join(at, "package.json"),
+				JSON.stringify({ scripts: { test } }),
+			);
+		write(sub, "vitest run");
+		write(path.join(sub, "sub"), "node scripts/run-vitest.js");
+		for (const move of ["cd sub &&", "env -C sub"])
+			expect(
+				queued(
+					`bash -c '${move} node scripts/queue-run.js -- npm run test &'`,
+					dir,
+				),
+				move,
+			).toBe("deny");
+	});
+
+	it("is the one a script body's shell starts in", () => {
+		expect(
+			queued(
+				`cd ${plain} && bash -c 'node scripts/queue-run.js -- npm run test &'`,
+				wrapped,
+			),
+		).toBe("deny");
 	});
 });
 

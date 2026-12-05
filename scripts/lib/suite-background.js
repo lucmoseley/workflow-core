@@ -19,11 +19,12 @@ const {
 	typedPlaces,
 	unwrap,
 	walkCommands,
+	walkStart,
 } = require("./shell-parse.js");
 const {
 	afterSlash,
 	suiteLaunchKind,
-	buildIsWrapperScript,
+	buildRunLaunchPorts,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
@@ -41,8 +42,11 @@ const {
 /**
  * @typedef {object} BackgroundPorts
  * @property {() => string[]} runners
+ * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
  * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
  * @typedef {import("./shell-parse.js").TextEdit} TextEdit
+ * @typedef {import("./shell-parse.js").CommandRun} Run
+ * @typedef {(run: Run) => import("./suite-launch.js").LaunchPorts} PortsOf
  */
 
 const DISOWN_PREFIX = ["builtin", "command"];
@@ -163,14 +167,14 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {string[]} words
  * @property {number[]} starts
  * @property {string[]} leading
- * @property {() => [import("./shell-words.js").Unwrapped, ...import("./shell-words.js").Unwrapped[]]} runs
+ * @property {() => [Run, ...Run[]]} runs
  * @property {Chain} chain
  * @property {number[] | null} textAt
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
- * @typedef {{ run: import("./shell-words.js").Unwrapped, wordIndices: number[] }} ScriptRun
+ * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
  * @typedef {object} ScriptRead
- * @property {import("./shell-words.js").Unwrapped} run
+ * @property {Run} run
  * @property {string[]} words
  * @property {number[]} wordIndices
  * @property {ReturnType<typeof literal>[]} literals
@@ -182,9 +186,9 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
 /**
  * @param {import("./shell-parse.js").Parsed} parsed
  * @param {Ctx} ctx
- * @param {import("./suite-launch.js").LaunchPorts} launchPorts
+ * @param {PortsOf} portsOf
  */
-function findLaunches(parsed, ctx, launchPorts) {
+function findLaunches(parsed, ctx, portsOf) {
 	const text = parsed.subject;
 	const { spans, chains } = parsed;
 	const places = typedPlaces(parsed);
@@ -217,7 +221,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {{ run: import("./shell-words.js").Unwrapped }[]} launches
+	 * @param {{ run: Run }[]} launches
 	 */
 	const noteDetachers = (cmd, launches) => {
 		const [head] = cmd.chain.members;
@@ -260,10 +264,11 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {string[]} leading
-	 * @param {import("./shell-words.js").Unwrapped} run
+	 * @param {Run} run
 	 */
-	const noteLaunch = (leading, { words, wrapperWords }) => {
-		const launch = suiteLaunchKind(words.map(typed), launchPorts);
+	const noteLaunch = (leading, run) => {
+		const { words, wrapperWords } = run;
+		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
@@ -272,7 +277,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {Run} first
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const typedTimeouts = (
@@ -301,7 +306,11 @@ function findLaunches(parsed, ctx, launchPorts) {
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
 		const parsedBody = parseCommand(body);
-		const inner = findLaunches(parsedBody, ctx, launchPorts);
+		const inner = findLaunches(
+			parsedBody,
+			{ ...ctx, cwds: run.entryDirs() },
+			portsOf,
+		);
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
 	/**
@@ -382,7 +391,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
 		const [first, ...later] = cmd.runs();
-		/** @type {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} */
+		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
 		for (const run of first.words.length === 0 ? later : [first, ...later]) {
 			const launch = noteLaunch(cmd.leading, run);
@@ -399,7 +408,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {{ run: import("./shell-words.js").Unwrapped, launch: import("./suite-launch.js").Launch }[]} launches
+	 * @param {{ run: Run, launch: import("./suite-launch.js").Launch }[]} launches
 	 * @param {ScriptRead[]} scriptRuns
 	 * @returns {[string[], string[]][]}
 	 */
@@ -419,7 +428,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {Run} first
 	 */
 	const judgeAfterSubstitution = (cmd, first) => {
 		const [named] = first.words;
@@ -443,20 +452,31 @@ function findLaunches(parsed, ctx, launchPorts) {
 			...cmd,
 			words: rest,
 			starts: cmd.starts.slice(at + 1),
-			runs: () => unwrap(rest, spans),
+			runs: () => {
+				const [head, ...tail] = unwrap(rest, spans);
+				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
+				const inFirst = (r) => ({
+					...r,
+					dirs: first.dirs,
+					entryDirs: first.entryDirs,
+				});
+				return [inFirst(head), ...tail.map(inFirst)];
+			},
 		});
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {import("./shell-words.js").Unwrapped} first
+	 * @param {Run} first
 	 * @param {string[]} rest
 	 */
-	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+	const isTimedUnknownLaunch = (cmd, first, rest) =>
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first.wrapperWords) &&
+		first.typedWrappers.some(([w]) =>
+			isTimeoutWord(cmd.words[w ?? -1] ?? ""),
+		) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
-			const launch = suiteLaunchKind(words.map(typed), launchPorts);
+			const launch = suiteLaunchKind(words.map(typed), portsOf(first));
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
 	walkCommands(
@@ -556,7 +576,7 @@ function runsOf(typed) {
 	return out;
 }
 
-/** @param {import("./shell-words.js").Unwrapped[]} runs @returns {ScriptRun[]} */
+/** @param {Run[]} runs @returns {ScriptRun[]} */
 function distinctScripts(runs) {
 	/** @type {Map<string, ScriptRun>} */
 	const byWords = new Map();
@@ -640,14 +660,17 @@ function applyTimed({ text, parsed }, timed, ctx) {
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	const launchPorts = {
+	const portsOf = buildRunLaunchPorts({
 		runners: ctx.runners,
-		isWrapperScript: buildIsWrapperScript(ctx.tree, ctx.log),
-	};
+		callCwd: walkStart(ctx),
+		readAt: ctx.readAt,
+		isDir: ctx.isDir,
+		log: ctx.log,
+	});
 	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
 		parsed,
 		ctx,
-		launchPorts,
+		portsOf,
 	);
 	const detached = foundSuite && !escaped && detach.detached;
 	if (!detached && timed.length === 0) return null;
@@ -657,7 +680,7 @@ function decide(command, ctx) {
 		const { edits } =
 			timed.length === 0
 				? detach
-				: findLaunches(parseCommand(fix), { ...ctx, log: noop }, launchPorts)
+				: findLaunches(parseCommand(fix), { ...ctx, log: noop }, portsOf)
 						.detach;
 		const undetached = reemit(fix, edits);
 		if (undetached === null)

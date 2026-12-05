@@ -1,9 +1,15 @@
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { readWindowsMemory } = require("./windows-memory.js");
+const fs = require("node:fs");
+const { readText } = require("./file-read.js");
 const { treePorts } = require("./guard-host-ports.js");
-const { buildIsWrapperScript } = require("./suite-launch.js");
+const { buildRunLaunchPorts } = require("./suite-launch.js");
 const { readCarriedWeightOf, readPs } = require("./suite-ladder.js");
 const { ignoreFailure } = require("./caught.js");
+
+/** @param {string} p */
+const isDir = (p) =>
+	fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 /**
  * @param {string} root
@@ -27,10 +33,13 @@ function buildRunners(root, log) {
  * @returns {import("./suite-launch.js").LaunchPorts}
  */
 function buildLaunchPorts({ root, log }) {
-	return {
+	return buildRunLaunchPorts({
 		runners: buildRunners(root, log),
-		isWrapperScript: buildIsWrapperScript(() => treePorts(root), log),
-	};
+		callCwd: root,
+		readAt: readText,
+		isDir,
+		log,
+	})({ dirs: () => [root] });
 }
 
 /**
@@ -86,6 +95,7 @@ function buildHostPorts(root, log) {
 		},
 		fullLaunchPlain: (argv, tree) =>
 			require("./full-launch-plain.js").readFullLaunchPlain(argv, tree),
+		readAt: readText,
 	};
 }
 
