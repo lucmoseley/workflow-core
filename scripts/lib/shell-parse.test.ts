@@ -9225,6 +9225,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
 		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
 		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+		['echo "`cat <<\\E\nq\nE`"', "cat"],
+		['echo "`flock "a\nb" git push <<\\E\nq\nE`"', 'flock "$_" git push'],
 	])("reads its body lines as data, not commands: %j", (command, opener) => {
 		const runs = walkWritten(`${command}; echo "\ngit s"`);
 		expect(runs).toContain(opener);

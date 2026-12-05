@@ -1428,6 +1428,7 @@ function scanSubstitution(span, i, { quoted, processes }) {
  * @typedef {{ line: string, slots: HeredocBody[] }} CommandLine
  * @typedef {{ inOrder: HeredocBody[], stray: HeredocBody[] }} ReadBodies
  * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
+ * @typedef {import("./shell-lexer.js").BacktickFrame} BacktickFrame
  */
 
 /** @param {string} subject @param {InstanceType<typeof Lexer>} lx */
@@ -1736,7 +1737,7 @@ function backticksFrom(text, from) {
 }
 
 /**
- * @typedef {CommandLine & { body: { expands: boolean } | null, backticks: { quoted: boolean } | null, opener: string }} PendingLine
+ * @typedef {CommandLine & { body: { expands: boolean } | null, backticks: BacktickFrame | null, opener: string }} PendingLine
  */
 
 /** @type {HeredocBody} */
@@ -2225,7 +2226,7 @@ function isScriptOpen(lx, spans) {
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
- * @typedef {{ opener: MaskedLine, expands: boolean, backticks: { quoted: boolean } | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
+ * @typedef {{ opener: MaskedLine, expands: boolean, backticks: BacktickFrame | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
 
 /** @type {MaskedLine} */
