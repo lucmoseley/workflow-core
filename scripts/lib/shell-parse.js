@@ -2822,7 +2822,7 @@ function expandVars(text, scope, mode = "strict") {
 		if (!ref) return null;
 		const val = lookupVar(ref.name, scope, mode);
 		if (val === null) return null;
-		out += mode === "split" ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		out += isSplitting(mode) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
 		s = ref.rest;
 	}
 	return out + s;
@@ -2844,8 +2844,8 @@ const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832
- * @typedef {"strict" | "quoted" | "split" | "assign"} ExpandMode
+ * #6006, #6832, #6852
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "eval-quoted"} ExpandMode
  */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
@@ -2913,8 +2913,13 @@ function everyElement(elements, at, { scope, mode }) {
 	return elements.join(mode === "assign" ? " " : WORD_BREAK);
 }
 
+/** @param {ExpandMode} mode */
+const isSplitting = (mode) => mode === "split" || mode === "eval";
+
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
+	if (mode === "eval-quoted") return val;
+	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
@@ -3026,14 +3031,23 @@ function expandSpan(recorded, scope, mode = "strict") {
 	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
-		return expandDoubleQuoted(
-			span,
-			scope,
-			mode === "strict" ? "strict" : "quoted",
-		);
-	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
-	return span;
+		return expandDoubleQuoted(span, scope, QUOTED_MODE[mode]);
+	if (recorded.charAt(0) !== "'") return null;
+	return isReparsed(mode) || !hasExpansion(span) ? span : null;
 }
+
+/** @type {Record<ExpandMode, ExpandMode>} */
+const QUOTED_MODE = {
+	strict: "strict",
+	quoted: "quoted",
+	split: "quoted",
+	assign: "quoted",
+	eval: "eval-quoted",
+	"eval-quoted": "eval-quoted",
+};
+
+/** @param {ExpandMode} mode */
+const isReparsed = (mode) => mode === "eval" || mode === "eval-quoted";
 
 /**
  * #6828
@@ -3060,11 +3074,12 @@ function resolveWord(word, scope) {
  * #5981, #6006
  * @param {string} word
  * @param {Scope} scope
+ * @param {"split" | "eval"} [mode]
  */
-function settleWord(word, scope) {
+function settleWord(word, scope, mode = "split") {
 	const raw = openWord(word, scope);
 	if (raw === null || isResolvable(raw)) return raw;
-	return expandMasked(raw, scope, "split");
+	return expandMasked(raw, scope, mode);
 }
 
 /**
@@ -3098,6 +3113,7 @@ function settleWord(word, scope) {
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
+ * @property {(word: string) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
@@ -3868,6 +3884,7 @@ function walkCommands(parsed, fn, ports) {
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
+				settleScriptWord: (word) => settleWord(word, scope, "eval"),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -8130,8 +8147,18 @@ function assignedValue(raw, scope) {
 	const whole = wholeArrayRef(raw, scope.spans);
 	if (whole !== null) return lookupVar(whole, scope, "assign");
 	const r = pathArg(raw, scope);
-	if (!r) return null;
+	if (!r) return assignedText(raw, scope);
 	return "path" in r ? r.path : "";
+}
+
+/**
+ * #6852
+ * @param {string} raw @param {Scope} scope
+ */
+function assignedText(raw, scope) {
+	const opened = openWord(raw, scope);
+	if (opened === null || opened.includes("\\")) return null;
+	return expandMasked(opened, scope, "eval-quoted") || null;
 }
 
 const WHOLE_ARRAY_RE = new RegExp(`^\\$\\{(${NAME}\\[[@*]\\])\\}$`);
@@ -9071,11 +9098,12 @@ const ghWords = (cmd) =>
  * @param {string} w
  * @param {Command} cmd
  * @param {string[]} spans
+ * @param {(word: string) => string | null} [settle]
  * @returns {string | null}
  */
-function settledWordText(w, cmd, spans) {
+function settledWordText(w, cmd, spans, settle = cmd.settleWord) {
 	const { text, known } = literal(w, spans);
-	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
+	return settledText(settle(w)) ?? (known ? text : null);
 }
 
 /** @param {(string | null)[]} texts */
@@ -9092,10 +9120,13 @@ const NOT_EVAL = Symbol("not eval");
  * @returns {string | null | typeof NOT_EVAL}
  */
 function evalText(words, cmd, spans) {
-	const texts = words.map((w) => settledWordText(w, cmd, spans));
-	const [head, ...args] = texts;
-	if (head === undefined) return NOT_EVAL;
+	const [first, ...rest] = words;
+	if (first === undefined) return NOT_EVAL;
+	const head = settledWordText(first, cmd, spans);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
+	const args = rest.map((w) =>
+		settledWordText(w, cmd, spans, cmd.settleScriptWord),
+	);
 	if (args[0] === "--") args.shift();
 	return joinedOrNull(args);
 }
@@ -9113,7 +9144,9 @@ function scriptInVariable(run, cmd, spans) {
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
+	return joinedOrNull(
+		words.map((w) => settledWordText(w, cmd, spans, cmd.settleScriptWord)),
+	);
 }
 
 /**
