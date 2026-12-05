@@ -6,15 +6,9 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFullLaunchPlain } from "./full-launch-plain.js";
 import { defineTemplate } from "./git-fixture.ts";
-import { OUT } from "./read-edges-render.js";
-import { gitIn, writeIn } from "./repo-tree-testkit.ts";
+import { buildReadGraphTree } from "./repo-tree-testkit.ts";
 
-const tree = defineTemplate((root) => {
-	gitIn(root, "init", "-q");
-	writeIn(root, OUT, "{}\n");
-	writeIn(root, "scripts/one.test.ts", 'read("docs/a.md");\n');
-	gitIn(root, "add", "-A");
-});
+const tree = defineTemplate(buildReadGraphTree);
 
 let dir: string;
 
