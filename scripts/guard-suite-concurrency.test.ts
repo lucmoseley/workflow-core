@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { isAdmitted, readManifest } from "./lib/guard-cores.js";
 import {
 	writeEndedMalformedRun,
@@ -27,6 +28,7 @@ import {
 	runDispatchCore,
 } from "./lib/pretool-guard-testkit.ts";
 import { writePsStub } from "./lib/ps-stub.ts";
+import { buildReadGraphTree } from "./lib/repo-tree-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { ensureProof } from "./lib/verdict-probe.js";
@@ -36,6 +38,8 @@ const CORE = "guard-suite-concurrency";
 const ROOMY_MB = 8000;
 
 const RUNNER = "node /r/node_modules/.bin/vitest run";
+
+const Limb = "THE QUEUE LANDER RUNS THE WHOLE SUITE ON EVERY LAND";
 
 let dir: string;
 let config: string;
@@ -212,7 +216,6 @@ describe("once a session, end to end", () => {
 		).toBe(readRuleText("suite-tree-dirty"));
 	});
 
-	const Limb = "THE QUEUE LANDER RUNS THE WHOLE SUITE ON EVERY LAND";
 	const limb = (session: string) =>
 		emission("npm run test -- --full", {
 			session,
@@ -427,12 +430,15 @@ describe("the production adapters, crossed for real", () => {
 		});
 	});
 
+	const readGraphTree = defineTemplate(buildReadGraphTree);
+
 	it("reaches the real read-graph render without faulting", () => {
+		const tree = readGraphTree.instantiate(path.join(dir, "tree"));
 		const out = dispatchCoreOutput(
 			CORE,
 			{
 				...buildBashPayload("npm run test -- --full", "sess-real"),
-				cwd: path.resolve(__dirname, ".."),
+				cwd: tree,
 			},
 			{
 				project: root,
@@ -442,6 +448,7 @@ describe("the production adapters, crossed for real", () => {
 			},
 		);
 		expect(out.additionalContext).toContain(readRuleText("suite-tree-dirty"));
+		expect(out.additionalContext).toContain(Limb);
 		expect(failOpenLog()).toBe("");
 	});
 });
