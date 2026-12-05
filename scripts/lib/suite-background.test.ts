@@ -867,6 +867,15 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops the typed word a timeout's or detacher's value came from, not its expansion (#6827)", () => {
+		for (const [command, fix] of [
+			["x=900; timeout $x npm run test", "x=900; npm run test"],
+			["x=nohup; command $x npm run test", "x=nohup; command npm run test"],
+			["x=nohup; $x npm run test", "x=nohup; npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
 			[
