@@ -1206,12 +1206,20 @@ describe("walkCommands", () => {
 		).toEqual(["UNSET"]);
 	});
 
-	it("settles a blank-holding value into the fields bash splits it into, and none holding a glob (#6006)", () => {
+	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
 		expect(
-			walkMap("echo", (c) => [c.settleWord("$X"), c.settleWord("$G")], {
-				vars: { X: " gh  issue", G: "gh *" },
-			}),
-		).toEqual([["\0gh\0issue", null]]);
+			walkMap(
+				'echo "$X"',
+				(c) => [
+					c.settleWord("$X"),
+					c.settleWord(c.words[1] ?? ""),
+					c.settleWord("$G"),
+				],
+				{
+					vars: { X: " gh  issue", G: "gh *" },
+				},
+			),
+		).toEqual([["\0gh\0issue", " gh  issue", null]]);
 	});
 
 	it("runs a blank-holding value as the fields bash splits it into, one field in quotes, and a glob-holding one as typed (#6006)", () => {
