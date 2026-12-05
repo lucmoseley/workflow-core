@@ -43,11 +43,14 @@ const scripts: Record<string, string> = {
 };
 const ports = {
 	runners: () => ["scripts/build-site.js"],
-	isWrapperScript: buildRunLaunchPorts({
-		runners: () => [],
-		callCwd: "/repo",
-		...fakeReads({ "/repo/package.json": JSON.stringify({ scripts }) }),
-	})({ dirs: () => ["/repo"] }).isWrapperScript,
+	isWrapperScript: buildRunLaunchPorts(
+		{
+			cwd: "/repo",
+			fallbackCwd: "/repo",
+			...fakeReads({ "/repo/package.json": JSON.stringify({ scripts }) }),
+		},
+		() => [],
+	)({ dirs: () => ["/repo"] }).isWrapperScript,
 };
 
 const kindOf = (command: string) => {
@@ -301,11 +304,10 @@ describe("buildRunLaunchPorts' isWrapperScript (#4276, #6930)", () => {
 		callCwd = "/repo",
 	) => {
 		const reads = fakeReads(files, modules);
-		const portsOf = buildRunLaunchPorts({
-			runners: () => [],
-			callCwd,
-			...reads,
-		});
+		const portsOf = buildRunLaunchPorts(
+			{ cwd: callCwd, fallbackCwd: callCwd, ...reads },
+			() => [],
+		);
 		return {
 			...reads,
 			is: (script: string, ...dirs: string[]) =>

@@ -19,7 +19,6 @@ const {
 	typedPlaces,
 	unwrap,
 	walkCommands,
-	walkStart,
 } = require("./shell-parse.js");
 const {
 	afterSlash,
@@ -46,7 +45,6 @@ const {
  * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
  * @typedef {import("./shell-parse.js").TextEdit} TextEdit
  * @typedef {import("./shell-parse.js").CommandRun} Run
- * @typedef {(run: Run) => import("./suite-launch.js").LaunchPorts} PortsOf
  */
 
 const DISOWN_PREFIX = ["builtin", "command"];
@@ -186,7 +184,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
 /**
  * @param {import("./shell-parse.js").Parsed} parsed
  * @param {Ctx} ctx
- * @param {PortsOf} portsOf
+ * @param {import("./suite-launch.js").RunLaunchPorts} portsOf
  */
 function findLaunches(parsed, ctx, portsOf) {
 	const text = parsed.subject;
@@ -455,12 +453,12 @@ function findLaunches(parsed, ctx, portsOf) {
 			runs: () => {
 				const [head, ...tail] = unwrap(rest, spans);
 				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
-				const inFirst = (r) => ({
+				const withFirstsDirs = (r) => ({
 					...r,
 					dirs: first.dirs,
 					entryDirs: first.entryDirs,
 				});
-				return [inFirst(head), ...tail.map(inFirst)];
+				return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
 			},
 		});
 	};
@@ -660,13 +658,7 @@ function applyTimed({ text, parsed }, timed, ctx) {
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	const portsOf = buildRunLaunchPorts({
-		runners: ctx.runners,
-		callCwd: walkStart(ctx),
-		readAt: ctx.readAt,
-		isDir: ctx.isDir,
-		log: ctx.log,
-	});
+	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
 	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
 		parsed,
 		ctx,

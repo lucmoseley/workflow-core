@@ -33,13 +33,10 @@ function buildRunners(root, log) {
  * @returns {import("./suite-launch.js").LaunchPorts}
  */
 function buildLaunchPorts({ root, log }) {
-	return buildRunLaunchPorts({
-		runners: buildRunners(root, log),
-		callCwd: root,
-		readAt: readText,
-		isDir,
-		log,
-	})({ dirs: () => [root] });
+	return buildRunLaunchPorts(
+		{ cwd: root, fallbackCwd: root, readAt: readText, isDir, log },
+		buildRunners(root, log),
+	)({ dirs: () => [root] });
 }
 
 /**

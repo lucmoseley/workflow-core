@@ -6,7 +6,6 @@ const {
 	parseCommand,
 	unmask,
 	walkCommands,
-	walkStart,
 } = require("./shell-parse.js");
 const { literal, runText, typedWord } = require("./shell-words.js");
 const {
@@ -203,7 +202,7 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {string[]} spans
  * @property {(w: string) => string} typed
  * @property {() => string[]} runners
- * @property {(run: Run) => LaunchPorts} portsOf
+ * @property {import("./suite-launch.js").RunLaunchPorts} portsOf
  * @property {() => import("./suite-ladder.js").PsRow[] | null} readPs
  * @property {(scope: ClimbScope) => number} readClimb
  * @property {string} watcherSegment
@@ -274,13 +273,7 @@ function buildState(command, parsed, ctx) {
 		spans,
 		typed: (w) => typedWord(w, spans),
 		runners: readRunners,
-		portsOf: buildRunLaunchPorts({
-			runners: readRunners,
-			callCwd: walkStart(ctx),
-			readAt: ctx.readAt,
-			isDir: ctx.isDir,
-			log: ctx.log,
-		}),
+		portsOf: buildRunLaunchPorts(ctx, readRunners),
 		readPs: () => {
 			if (ps === undefined) ps = ctx.psRows();
 			return ps;

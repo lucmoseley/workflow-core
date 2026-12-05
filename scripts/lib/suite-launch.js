@@ -354,11 +354,19 @@ function parsePackageScripts(got, say) {
  */
 
 /**
- * @param {{ runners: () => string[], callCwd: string } & PackageReads} host
- * @returns {(run: { dirs: () => readonly string[] }) => LaunchPorts}
+ * @typedef {(run: { dirs: () => readonly string[] }) => LaunchPorts} RunLaunchPorts
  */
-function buildRunLaunchPorts({ runners, callCwd, ...reads }) {
-	const isWrapperAt = buildIsWrapperAt(reads);
+
+/**
+ * @param {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
+ *   & PackageReads} call
+ * @param {() => string[]} runners
+ * @returns {RunLaunchPorts}
+ */
+function buildRunLaunchPorts(call, runners) {
+	const { walkStart } = require("./shell-parse.js");
+	const callCwd = walkStart(call);
+	const isWrapperAt = buildIsWrapperAt(call);
 	return (run) => ({
 		runners,
 		isWrapperScript: (script) =>
