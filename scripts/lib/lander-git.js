@@ -4,6 +4,7 @@ const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
 const { SHA } = require("./cause-line.js");
+const { commitSha } = require("./commit-sha.js");
 const {
 	isPushFaultText,
 	PushRefused,
@@ -241,12 +242,8 @@ function isRelandedOn(root, sha, of) {
 		.map((m) => (m[1] ?? "").toLowerCase())
 		.filter((v) => SHA.test(v));
 	if (named.length === 0) return false;
-	const tip = readGit(root, [
-		"rev-parse",
-		"--verify",
-		`${sha}^{commit}`,
-	]).trim();
-	return named.some((v) => tip.startsWith(v));
+	const tip = commitSha(root, sha);
+	return tip !== null && named.some((v) => tip.startsWith(v));
 }
 
 /**
