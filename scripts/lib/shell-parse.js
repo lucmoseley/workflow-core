@@ -3346,6 +3346,7 @@ function eachSegment(walk, fn) {
 }
 
 /**
+ * #6928
  * @param {Walk} walk
  * @param {string} typed
  * @param {number} segIdx
@@ -3379,8 +3380,9 @@ function stepSegment(walk, typed, segIdx, fn) {
 			integers: walk.integers,
 		},
 	);
-	harvestSegment(walk, cw, head);
+	if (!cw.ran) harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
+	if (cw.ran) harvestSegment(walk, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 }
