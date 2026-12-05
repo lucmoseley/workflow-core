@@ -29,15 +29,14 @@ interface Run {
 }
 
 const CD_AND_ARRAY_COMMAND = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
+const LASTPIPE_SCRIPT = "echo | alias cd=false; cd /usr; gh x";
+const WALK_PORTS = { ...TEXT_ONLY_PORTS, cwd: "/r" };
 
 function walkParsedCommand(
 	command: string,
 	visit: Parameters<typeof walkCommands>[1],
 ): void {
-	walkCommands(parseCommand(command), visit, {
-		...TEXT_ONLY_PORTS,
-		cwd: "/r",
-	});
+	walkCommands(parseCommand(command), visit, WALK_PORTS);
 }
 
 function walkRuns(command: string): Run[] {
@@ -46,7 +45,7 @@ function walkRuns(command: string): Run[] {
 		for (const run of cmd.runs())
 			runs.push({
 				words: run.words.map((w) => unmask(w, cmd.spans)),
-				dirs: run.dirs,
+				dirs: run.dirs(),
 				chdirs: run.chdirs,
 			});
 	});
@@ -58,7 +57,7 @@ function walkRuns(command: string): Run[] {
 }
 
 describe("memoScriptParse", () => {
-	it("computes equal inputs once inside the scope and every time outside it", () => {
+	it("computes equal inputs once inside the scope, and every time outside it returning the built value as is", () => {
 		const inside = counted();
 		withScriptParseMemo(() => {
 			memoScriptParse(["s", ["a"], null], inside.compute);
@@ -119,7 +118,7 @@ describe("a shared script parse", () => {
 		for (const runs of shared) expect(runs).toEqual(alone);
 	});
 
-	it("keeps one core's edits to its runs out of the next core's (#6718)", () => {
+	it("keeps one core's edits to its runs out of the next core's (#6718; the memo is hit: 'reads a bash -c script's commands through the dispatch memo')", () => {
 		const alone = walkRuns(CD_AND_ARRAY_COMMAND);
 		const next = withScriptParseMemo(() => {
 			walkParsedCommand(CD_AND_ARRAY_COMMAND, (cmd) => {
@@ -134,6 +133,23 @@ describe("a shared script parse", () => {
 			return walkRuns(CD_AND_ARRAY_COMMAND);
 		});
 		expect(next).toEqual(alone);
+	});
+
+	it("gives every core a lone parse's lastpipe dirs from an exported BASHOPTS (#6718)", () => {
+		const command = `bash -c "f() { bash -c '${LASTPIPE_SCRIPT}'; }; export BASHOPTS=lastpipe; f"`;
+		const alone = walkRuns(command);
+		expect(alone.map((run) => run.words[0])).toContain("gh");
+		const shared = withScriptParseMemo(() => [
+			walkRuns(command),
+			walkRuns(command),
+		]);
+		for (const runs of shared) expect(runs).toEqual(alone);
+	});
+
+	it("keys a script parse on whether its shell was launched with lastpipe (#6718)", () => {
+		const command = `bash -c '${LASTPIPE_SCRIPT}'; bash -O lastpipe -c '${LASTPIPE_SCRIPT}'`;
+		const alone = walkRuns(command);
+		expect(withScriptParseMemo(() => walkRuns(command))).toEqual(alone);
 	});
 
 	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
@@ -159,7 +175,7 @@ describe("a shared script parse", () => {
 				(cmd) => {
 					for (const run of cmd.runs()) words.push(run.words);
 				},
-				{ ...TEXT_ONLY_PORTS, cwd: "/r" },
+				WALK_PORTS,
 			);
 		});
 		expect(words).toEqual([["seeded"]]);
