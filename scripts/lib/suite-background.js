@@ -157,6 +157,33 @@ const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none lef
 
 const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it with no result and no pass/fail marker when the clock runs out — and the clock counts time spent waiting in the \`--queue\` too. The Bash tool's own timeout does not kill it: an overrun is moved to the background and notifies, and you ${WAIT_SLOT} If guard-suite-concurrency refuses the re-issue, take its corrected command. A run naming its own test files is not refused. Genuinely need the shell timeout? Prefix the command with \`WFC_SUITE_TIMEOUT=1\`.`;
 
+const TYPED_WORD = /^[^ \t\n]+/;
+
+/**
+ * #6827
+ * @param {Judged} cmd
+ * @param {number[]} indices
+ * @returns {string[] | null}
+ */
+function typedSpelling(cmd, indices) {
+	const spelt = [...new Set(indices.map((i) => cmd.starts[i]))].map((start) =>
+		start === undefined ? null : spellingAt(cmd, start, indices),
+	);
+	return spelt.every((w) => w !== null) ? spelt : null;
+}
+
+/** @param {Judged} cmd @param {number} start @param {number[]} indices */
+function spellingAt(cmd, start, indices) {
+	const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
+	if (!fields.every((i) => indices.includes(i))) return null;
+	const [only, extra] = fields;
+	const own =
+		only !== undefined && extra === undefined ? cmd.words[only] : undefined;
+	return own !== undefined && cmd.segment.startsWith(own, start)
+		? own
+		: (TYPED_WORD.exec(cmd.segment.slice(start))?.[0] ?? null);
+}
+
 /**
  * @typedef {object} Judged
  * @property {string} segment
@@ -207,7 +234,7 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 * @param {number} at
 	 */
 	const typedAt = (cmd, at) => {
-		const word = cmd.words[at];
+		const [word] = typedSpelling(cmd, [at]) ?? [];
 		const start = cmd.starts[at];
 		if (word === undefined || start === undefined || !cmd.textAt) return null;
 		const from = asWritten(cmd.segment.slice(0, start), spans).length;
@@ -283,8 +310,8 @@ function findLaunches(parsed, ctx, launchPorts) {
 		if (!isUnbounded(launch, words, spans)) return [];
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
-			.map((at) => at.map((i) => cmd.words[i] ?? ""))
-			.filter(([w = ""]) => isTimeoutWord(w));
+			.filter(([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""))
+			.map((at) => typedSpelling(cmd, at) ?? at.map((i) => cmd.words[i] ?? ""));
 	};
 	/** @param {string} w */
 	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
@@ -411,9 +438,8 @@ function findLaunches(parsed, ctx, launchPorts) {
 			...timeouts.map((t) => /** @type {[string[], string[]]} */ ([t, []])),
 			...scriptRuns.flatMap((script) => {
 				const put = buildScriptFix(cmd, script);
-				return put
-					? [/** @type {[string[], string[]]} */ ([script.words, put])]
-					: [];
+				const drop = typedSpelling(cmd, script.wordIndices) ?? script.words;
+				return put ? [/** @type {[string[], string[]]} */ ([drop, put])] : [];
 			}),
 		];
 	};
@@ -453,7 +479,9 @@ function findLaunches(parsed, ctx, launchPorts) {
 	 */
 	const isTimedUnknownLaunch = (cmd, { wrapperWords, typedWrappers }, rest) =>
 		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords) &&
-		typedWrappers.some(([w]) => isTimeoutWord(cmd.words[w ?? -1] ?? "")) &&
+		typedWrappers.some(
+			([w]) => w !== undefined && isTimeoutWord(cmd.words[w] ?? ""),
+		) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), launchPorts);
