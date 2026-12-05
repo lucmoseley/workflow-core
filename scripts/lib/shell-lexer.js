@@ -1360,7 +1360,7 @@ class Lexer {
 	/** @param {number} n */
 	heredocAt(n) {
 		const heredoc = this.heredocs[n];
-		if (!heredoc?.term) throw new Error("a heredoc frame with no delimiter");
+		if (!heredoc) throw new Error("a heredoc frame with no delimiter");
 		return heredoc;
 	}
 

@@ -10009,6 +10009,9 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 		["echo \"$(cat <<E <<'F'\nq\nE\n$(git push)\nF\n)\"", ["cat"]],
 		["echo \"`cat <<E <<'F'\nq\nE\n$(git push)\nF\n`\"", ["cat"]],
 		['echo "$(cat <<E <<F\nq\nE\n$(git push)\nF\n)"', ["git push", "cat"]],
+		["echo \"$(cat <<''\nq\n\n)\"", ["cat"]],
+		["echo \"$(cat <<'' <<E\nq\n\n'\nE\n)\"", ["cat"]],
+		["echo \"`cat <<'' <<E\nq\n\n'\nE\n`\"", ["cat"]],
 	])(
 		"reads each body as data under its own delimiter: %j",
 		(command, opened) => {
