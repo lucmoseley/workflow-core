@@ -2818,9 +2818,13 @@ function expandVars(text, scope, mode = "strict") {
 	while (s.includes("$")) {
 		const at = s.indexOf("$");
 		out += s.slice(0, at);
-		const ref = parseVarRef(s.slice(at + 1));
+		const ref =
+			parseVarRef(s.slice(at + 1)) ??
+			(mode === "script" ? specialParamRef(s.slice(at + 1)) : null);
 		if (!ref) return null;
-		const val = lookupVar(ref.name, scope, mode);
+		const val =
+			lookupVar(ref.name, scope, mode) ??
+			(mode === "script" ? UNKNOWN_IN_SCRIPT : null);
 		if (val === null) return null;
 		out += mode === "split" ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
 		s = ref.rest;
@@ -2840,13 +2844,24 @@ function parseVarRef(s) {
 	return { name: m[0], rest: s.slice(m[0].length) };
 }
 
+const SPECIAL_PARAM_HEAD_RE = /^[0-9@*#?!$-]/;
+
+/** @param {string} s */
+const specialParamRef = (s) =>
+	SPECIAL_PARAM_HEAD_RE.test(s)
+		? { name: s.charAt(0), rest: s.slice(1) }
+		: null;
+
 const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832
- * @typedef {"strict" | "quoted" | "split" | "assign"} ExpandMode
+ * #6006, #6832, #6866
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "script"} ExpandMode
  */
+
+/** #6866 */
+const UNKNOWN_IN_SCRIPT = "$$";
 
 const IFS_RUN_RE = /[ \t\n]+/g;
 
@@ -3029,7 +3044,7 @@ function expandSpan(recorded, scope, mode = "strict") {
 		return expandDoubleQuoted(
 			span,
 			scope,
-			mode === "strict" ? "strict" : "quoted",
+			mode === "strict" || mode === "script" ? mode : "quoted",
 		);
 	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
 	return span;
@@ -3060,11 +3075,12 @@ function resolveWord(word, scope) {
  * #5981, #6006
  * @param {string} word
  * @param {Scope} scope
+ * @param {ExpandMode} [mode]
  */
-function settleWord(word, scope) {
+function settleWord(word, scope, mode = "split") {
 	const raw = openWord(word, scope);
 	if (raw === null || isResolvable(raw)) return raw;
-	return expandMasked(raw, scope, "split");
+	return expandMasked(raw, scope, mode);
 }
 
 /**
@@ -3097,7 +3113,7 @@ function settleWord(word, scope) {
  * @property {() => Redirect[]} redirects
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
- * @property {(word: string) => string | null} settleWord
+ * @property {(word: string, mode?: ExpandMode) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
@@ -3871,7 +3887,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
-				settleWord: (word) => settleWord(word, scope),
+				settleWord: (word, mode) => settleWord(word, scope, mode),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -9210,11 +9226,12 @@ const ghWords = (cmd) =>
  * @param {string} w
  * @param {Command} cmd
  * @param {string[]} spans
+ * @param {ExpandMode} [mode]
  * @returns {string | null}
  */
-function settledWordText(w, cmd, spans) {
+function settledWordText(w, cmd, spans, mode) {
 	const { text, known } = literal(w, spans);
-	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
+	return settledText(cmd.settleWord(w, mode)) ?? (known ? text : null);
 }
 
 /** @param {(string | null)[]} texts */
@@ -9242,18 +9259,26 @@ function evalText(words, cmd, spans) {
 const NOT_IN_VARIABLE = Symbol("not in a variable");
 
 /**
+ * #6866
  * @param {CommandRun} run
  * @param {Command} cmd
  * @param {string[]} spans
- * @returns {string | null | typeof NOT_IN_VARIABLE}
+ * @returns {{ text: string | null, unread: boolean } | typeof NOT_IN_VARIABLE}
  */
 function scriptInVariable(run, cmd, spans) {
 	const at = run.scriptWords ?? [];
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
+	/** @param {ExpandMode} [mode] */
+	const read = (mode) =>
+		joinedOrNull(words.map((w) => settledWordText(w, cmd, spans, mode)));
+	return { text: read("script"), unread: read() === null };
 }
+
+/** @param {CommandRun} run @param {Command} cmd */
+const isFirstOfScript = (run, cmd) =>
+	cmd.runs().find((r) => r.scriptText === run.scriptText) === run;
 
 /**
  * @typedef {object} ScriptContext
@@ -9261,6 +9286,7 @@ function scriptInVariable(run, cmd, spans) {
  * @property {string[]} wrapperWords
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
+ * @property {boolean} unread
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -9276,10 +9302,11 @@ function scriptInVariable(run, cmd, spans) {
 function firstRunScript(run, cmd) {
 	const { scriptText, scriptEntry } = run;
 	if (scriptText === null || scriptEntry === null) return [];
-	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	if (!isFirstOfScript(run, cmd)) return [];
 	return [
 		{
 			text: scriptText,
+			unread: false,
 			callerScope: undefined,
 			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
 			cwds: run.entryDirs(),
@@ -9296,7 +9323,9 @@ function firstRunScript(run, cmd) {
  */
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
-	const script = scriptInVariable(run, cmd, cmd.spans);
+	const script = isFirstOfScript(run, cmd)
+		? scriptInVariable(run, cmd, cmd.spans)
+		: NOT_IN_VARIABLE;
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
@@ -9305,10 +9334,17 @@ function runScripts(run, cmd) {
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
+			: [
+					{
+						text: evaled,
+						unread: evaled === null,
+						callerScope: cmd.evalScope(),
+						...context,
+					},
+				]),
 		...(script === NOT_IN_VARIABLE
 			? firstRunScript(run, cmd)
-			: [{ text: script, callerScope: undefined, ...context }]),
+			: [{ ...script, callerScope: undefined, ...context }]),
 	];
 }
 

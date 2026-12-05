@@ -78,14 +78,16 @@ function escapeSetter(command, spans, ctx) {
 	 * @param {import("./shell-parse.js").Command} cmd
 	 * @param {import("./shell-parse.js").RunScript} script
 	 */
-	const isEscapingText = (cmd, { text, callerScope }) => {
-		if (text !== null)
-			return escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null;
-		ctx.log(
-			"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
-			cmd.segment,
+	const isEscapingText = (cmd, { text, unread, callerScope }) => {
+		if (unread)
+			ctx.log(
+				"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read in full — whether it sets a WFC_ALLOW_* escape went unjudged",
+				cmd.segment,
+			);
+		return (
+			text !== null &&
+			escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null
 		);
-		return false;
 	};
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>

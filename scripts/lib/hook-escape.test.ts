@@ -273,6 +273,7 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 	it.each([
 		'bash -c "$1"; echo WFC_ALLOW_BRANCH',
 		'bash -lc "$S"',
+		'bash -c "true; export $S"',
 		'sh -c "$1"',
 		'bash -o posix -c "$1"',
 		'bash --norc -c "$1"',
