@@ -74,6 +74,16 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		`bash -c 'x="gh pr create --fill"; $x'`,
+		`bash -c "x=gh; \\$x pr create --fill"`,
+		`bash -c 'bash -c "x=\\"gh pr create --fill\\"; \\$x"'`,
+		"bash <<'OUT'\nx='gh pr create --fill'; $x\nOUT",
+		`flock /tmp/l -c 'x="gh pr create --fill"; $x'`,
+	])("%s, a shell script reading its own assignments (#6840)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
@@ -148,6 +158,25 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
 	});
 
+	it("looks the PR up from the directory a wrapper runs a -c script in (#6840)", () => {
+		denial(
+			`env -C ${elsewhere} bash -c 'x=gh; $x pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+		expect(readCalls()).not.toContain(`${shared}: pr view 12`);
+	});
+
+	it("reads a -c script's first command's own prefix as that command's alone (#6840)", () => {
+		const why = denial(
+			`bash -c 'GH_REPO=o/r true; gh pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(why).toContain(readRuleText("dependabot-merge"));
+	});
+
 	it.each([
 		"gh pr merge 12 --squash",
 		"gh pr merge --disable-auto 12",
@@ -167,10 +196,62 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			"echo true",
 		],
 		['gh pr merge "$N"', "unreadable pr merge selector", "echo true"],
+		[`GH_REPO=o/r bash -c 'gh pr merge 12'`, "GH_REPO override", "echo true"],
+		[
+			`env GH_REPO=o/r bash -c 'x=gh; $x pr merge 12'`,
+			"GH_REPO override",
+			"echo true",
+		],
+		[`GH_REPO=o/r eval 'gh pr merge 12'`, "GH_REPO override", "echo true"],
+		[
+			`s="gh pr merge 12"; GH_REPO=o/r bash -c "$s"`,
+			"GH_REPO override",
+			"echo true",
+		],
+		[
+			`cd "$d" && bash -c 'x=gh; $x pr merge 12'`,
+			"unknown directory",
+			"echo true",
+		],
+		[
+			`env -C "$d" bash -c 'x=gh; $x pr merge 12'`,
+			"unknown directory",
+			"echo true",
+		],
 	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
 		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
 		expect(logs.join("\n")).toContain(record);
 	});
+
+	const aliasedCd = `'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
+	const lastpipeLaunches = [
+		"bash -O lastpipe -c",
+		"BASHOPTS=lastpipe bash -c",
+		"export BASH_ENV=/rc; bash -c",
+	];
+
+	it.each(lastpipeLaunches)(
+		"re-walks a %s script with lastpipe on, its aliased cd unknown (#6840)",
+		(launch) => {
+			expect(
+				denial(`${launch} ${aliasedCd}`, shared, ghAnswering("echo true")),
+			).toBeNull();
+			expect(logs.join("\n")).toContain("unknown directory");
+			expect(readCalls()).not.toContain(`${elsewhere}: pr view 12`);
+		},
+	);
+
+	it.each(lastpipeLaunches)(
+		"re-walks a %s script's plain cd as known (#6840)",
+		(launch) => {
+			denial(
+				`${launch} 'cd ${elsewhere}; x=gh; $x pr merge 12'`,
+				shared,
+				ghAnswering("echo true"),
+			);
+			expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+		},
+	);
 });
 
 describe("what it leaves alone on gh", () => {
@@ -181,6 +262,7 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr view 12"; eval '$x'`,
 		`x="gh pr create --fill"; eval "echo \\$x"`,
 		`x="gh pr create --fill"; bash -c '$x'`,
+		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
 		"gh pr view 12",
 		"gh pr create --help",

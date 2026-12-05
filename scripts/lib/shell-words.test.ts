@@ -454,6 +454,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 				watched: false,
 				scriptWords: null,
 				scriptText: null,
+				scriptEntry: null,
 			},
 		]);
 	});
@@ -512,6 +513,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			watched: false,
 			scriptWords: null,
 			scriptText: null,
+			scriptEntry: null,
 		});
 	});
 
@@ -525,6 +527,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			watched: false,
 			scriptWords: null,
 			scriptText: null,
+			scriptEntry: null,
 		});
 	});
 
@@ -556,6 +559,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			watched: false,
 			scriptWords: null,
 			scriptText: null,
+			scriptEntry: null,
 		});
 	});
 
@@ -693,6 +697,7 @@ describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 			watched: false,
 			scriptWords: null,
 			scriptText: null,
+			scriptEntry: null,
 		});
 	});
 
@@ -793,6 +798,11 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			watched: false,
 			scriptWords: [7],
 			scriptText: "true; git push",
+			scriptEntry: {
+				wrapperWords: ["A=1"],
+				chdirs: [{ dir: "/d", read: true, holds: "always" }],
+				launch: { lastpipe: false, lastpipeEnv: false },
+			},
 		});
 	});
 

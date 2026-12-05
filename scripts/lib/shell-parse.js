@@ -75,6 +75,7 @@ const {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
@@ -1042,7 +1043,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose: number | undefined }} Place
+ * @typedef {{ from: number, to: number, backtick: "plain" | "escaped" | null, textAt: number[], backtickClose: number | undefined }} Place
  */
 
 /**
@@ -1069,8 +1070,8 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
-	/** @type {(number | null)[]} */
-	const backtickEnds = [];
+	/** @type {(BacktickBody | null)[]} */
+	const backtickBodies = [];
 	segments.forEach((segment, i) => {
 		if (lifted[i]) return;
 		const liftedCount = i - liftedFrom;
@@ -1079,12 +1080,12 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			cursor = passScope(segment === SCOPE_OPEN, cursor, {
 				places,
 				text,
-				backtickEnds,
+				backtickBodies,
 			});
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const escapes = escapesFor(escapeOnce, backtickEnds);
+		const escapes = escapesFor(escapeOnce, backtickBodies);
 		const place =
 			cursor === null
 				? null
@@ -1095,7 +1096,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 							cursor,
 							skips,
 						),
-						backtickEnds,
+						backtickBodies,
 					);
 		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
@@ -1113,45 +1114,62 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 	return places;
 }
 
+/** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number }} BacktickBody */
+
 /**
- * @param {boolean} escapeOnce @param {(number | null)[]} backtickEnds
+ * @param {boolean} escapeOnce @param {(BacktickBody | null)[]} backtickBodies
  * @returns {Escapes}
  */
-function escapesFor(escapeOnce, backtickEnds) {
+function escapesFor(escapeOnce, backtickBodies) {
 	if (escapeOnce) return "escaped";
-	return backtickEnds.some((end) => end !== null) ? "either" : "plain";
+	return backtickBodies.some((body) => body !== null) ? "either" : "plain";
 }
 
 /**
  * @param {Place | null} place
- * @param {(number | null)[]} backtickEnds
+ * @param {(BacktickBody | null)[]} backtickBodies
  * @returns {Place | null}
  */
-function withBacktickClose(place, backtickEnds) {
+function withBacktickClose(place, backtickBodies) {
 	if (!place) return null;
-	const ends = backtickEnds.filter(
-		/** @returns {end is number} */ (end) => end !== null && end > place.to,
+	const closes = backtickBodies.flatMap((body) =>
+		body !== null && body.closerEnd > place.to ? [body.closerStart] : [],
 	);
-	return ends.length > 0
-		? { ...place, backtickClose: Math.min(...ends) - 1 }
+	return closes.length > 0
+		? { ...place, backtickClose: Math.min(...closes) }
 		: place;
 }
 
 /**
  * @param {boolean} opens
  * @param {number | null} cursor
- * @param {{ places: (Place | null)[], text: string, backtickEnds: (number | null)[] }} walk
+ * @param {{ places: (Place | null)[], text: string, backtickBodies: (BacktickBody | null)[] }} walk
  * @returns {number | null}
  */
-function passScope(opens, cursor, { places, text, backtickEnds }) {
+function passScope(opens, cursor, { places, text, backtickBodies }) {
 	if (opens) {
 		const opener = lastEntry(places, "place before a scope opener");
-		const end = opener?.backtick ? backtickEnd(text, opener.to + 1) : -1;
-		backtickEnds.push(end > 0 ? end : null);
-		return cursor;
+		const body = opener?.backtick ? placedBacktickBody(text, opener) : null;
+		backtickBodies.push(body);
+		return cursor !== null && body ? Math.max(cursor, body.bodyStart) : cursor;
 	}
-	const end = backtickEnds.pop();
-	return cursor !== null && end ? Math.max(cursor, end) : cursor;
+	const body = backtickBodies.pop();
+	return cursor !== null && body ? Math.max(cursor, body.closerEnd) : cursor;
+}
+
+/**
+ * @param {string} text @param {Place} place
+ * @returns {BacktickBody | null}
+ */
+function placedBacktickBody(text, place) {
+	const escaped = place.backtick === "escaped";
+	const width = escaped ? 2 : 1;
+	const bodyStart = place.to + width;
+	const closerEnd = escaped
+		? escapedBacktickEnd(text, bodyStart)
+		: backtickEnd(text, bodyStart);
+	if (closerEnd < 0) return null;
+	return { bodyStart, closerStart: closerEnd - width, closerEnd };
 }
 
 /**
@@ -1275,15 +1293,21 @@ function matchAt(typed, text, from, escapeOnce) {
 			textAt.push(at++);
 			continue;
 		}
-		const opensBacktick =
-			i === typed.length - 1 &&
-			typed.charAt(i) === "$" &&
-			text.charAt(at) === "`";
-		return opensBacktick
-			? { from, to: at, backtick: true, textAt, backtickClose: undefined }
+		const backtick = backtickOpenerAt(text, at, escapeOnce);
+		return i === typed.length - 1 && typed.charAt(i) === "$" && backtick
+			? { from, to: at, backtick, textAt, backtickClose: undefined }
 			: null;
 	}
-	return { from, to: at, backtick: false, textAt, backtickClose: undefined };
+	return { from, to: at, backtick: null, textAt, backtickClose: undefined };
+}
+
+/**
+ * @param {string} text @param {number} at @param {boolean} escapeOnce
+ * @returns {Place["backtick"]}
+ */
+function backtickOpenerAt(text, at, escapeOnce) {
+	if (text.charAt(at) === "`") return "plain";
+	return escapeOnce && text.startsWith("\\`", at) ? "escaped" : null;
 }
 
 /**
@@ -3083,7 +3107,8 @@ function settleWord(word, scope) {
 
 /**
  * @typedef {Unwrapped & {
- *   dirs: () => import("./shell-dirs.js").Dirs }} CommandRun
+ *   dirs: () => import("./shell-dirs.js").Dirs,
+ *   entryDirs: () => import("./shell-dirs.js").Dirs }} CommandRun
  */
 
 /**
@@ -3094,6 +3119,8 @@ function settleWord(word, scope) {
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
  * @property {ScopeVars} [callerScope]
+ * @property {import("./shell-dirs.js").Dirs} [cwds]
+ * @property {ScriptLaunch} [launch]
  */
 
 /** @type {WalkPorts} */
@@ -3792,7 +3819,11 @@ function walkCommands(parsed, fn, ports) {
 		typeof ports.cwd === "string" && ports.cwd.startsWith("/")
 			? ports.cwd
 			: ports.fallbackCwd;
-	const walk = buildWalk(parsed, ports.vars, seed, false);
+	const launched = ports.launch?.lastpipe
+		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
+		: parsed;
+	const walk = buildWalk(launched, ports.vars, seed, false);
+	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
 	/** @param {string} word */
@@ -3819,6 +3850,7 @@ function walkCommands(parsed, fn, ports) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					lastpipeEnv: () =>
+						ports.launch?.lastpipeEnv === true ||
 						hasLastpipeAssignment(leading, scope.spans) ||
 						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
 						isLastpipeEnvExportedIn(walk.parsed),
@@ -3996,6 +4028,8 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
 				dirs ??= runCwd(cwds, run.chdirs, scope, isDir);
 				return dirs;
 			},
+			entryDirs: () =>
+				runCwd(cwds, run.scriptEntry?.chdirs ?? [], scope, isDir),
 		};
 	};
 	return (judged = []) => {
@@ -7373,6 +7407,7 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
 /** @param {string} text @param {Place} place */
 function substitutionEnd(text, place) {
 	const start = substitutionStart(place);
+	if (place.backtick === "escaped") return -1;
 	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
@@ -7569,7 +7604,7 @@ function joinPlaces(places, { members, openEnd, kinds }, text) {
 	return {
 		from: first.from,
 		to: end,
-		backtick: false,
+		backtick: null,
 		textAt,
 		backtickClose: last.backtickClose,
 	};
@@ -8491,6 +8526,8 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
+ * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
+ * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
 /** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
@@ -8554,6 +8591,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 	};
 }
 
@@ -8621,6 +8659,7 @@ const buildBareRun = (words) => ({
 	watched: false,
 	scriptWords: null,
 	scriptText: null,
+	scriptEntry: null,
 });
 
 /**
@@ -8648,6 +8687,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	watched: run.watched,
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
+	scriptEntry: run.scriptEntry,
 	stdin,
 	pending,
 });
@@ -8705,6 +8745,7 @@ const resetsEnv = (w, flags) =>
  * @property {string | null} script
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
+ * @property {ScriptEntry | null} scriptEntry
  * @property {string | null} stdin
  */
 
@@ -8917,13 +8958,15 @@ function stepAfterFlags(st, wrapper, spans) {
 function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
+	const launchedLastpipe =
+		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
+	st.scriptEntry ??= {
+		wrapperWords: [...st.wrapperWords],
+		chdirs: [...st.chdirs],
+		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
+	};
 	noteWrapper(st, []);
-	const parsedScript = parseScript(
-		script,
-		spans,
-		st.stdin,
-		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans),
-	);
+	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) => ({
@@ -8938,6 +8981,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		watched: st.watched,
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
+		scriptEntry: st.scriptEntry,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9072,7 +9116,38 @@ function scriptInVariable(run, cmd, spans) {
 	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
 }
 
-/** @typedef {{ text: string | null, callerScope: ScopeVars | undefined }} RunScript */
+/**
+ * @typedef {object} ScriptContext
+ * @property {ScopeVars | undefined} callerScope
+ * @property {string[]} wrapperWords
+ * @property {import("./shell-dirs.js").Dirs} cwds
+ * @property {ScriptLaunch} launch
+ */
+
+/** @typedef {ScriptContext & { text: string }} ReadScript */
+
+/** @typedef {ReadScript | (ScriptContext & { text: null })} RunScript */
+
+/**
+ * #6840
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function firstRunScript(run, cmd) {
+	const { scriptText, scriptEntry } = run;
+	if (scriptText === null || scriptEntry === null) return [];
+	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	return [
+		{
+			text: scriptText,
+			callerScope: undefined,
+			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			cwds: run.entryDirs(),
+			launch: scriptEntry.launch,
+		},
+	];
+}
 
 /**
  * #6828
@@ -9083,13 +9158,18 @@ function scriptInVariable(run, cmd, spans) {
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
+	const context = {
+		wrapperWords: [...cmd.leading, ...run.wrapperWords],
+		cwds: run.dirs(),
+		launch: { lastpipe: false, lastpipeEnv: false },
+	};
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope() }]),
+			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
 		...(script === NOT_IN_VARIABLE
-			? []
-			: [{ text: script, callerScope: undefined }]),
+			? firstRunScript(run, cmd)
+			: [{ text: script, callerScope: undefined, ...context }]),
 	];
 }
 
