@@ -8,7 +8,12 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./git-fixture.ts";
-import { isAbsorbedOn, isAncestor, isTwinnedOn } from "./lander-git.js";
+import {
+	isAbsorbedOn,
+	isAncestor,
+	isRelandedOn,
+	isTwinnedOn,
+} from "./lander-git.js";
 import { queueGit } from "./queue-lander-adapters.js";
 
 const run = (at: string, ...args: string[]) =>
@@ -127,4 +132,65 @@ it("reads a drop as not absorbed when it deletes a file main went on to edit, th
 	commit(root, "base.txt", "main's edit\n");
 
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+});
+
+const relandChanged = (message: string) => {
+	git("checkout", "-q", "dropped", "--", "a.txt");
+	writeFileSync(path.join(root, "b.txt"), "b, changed on re-landing\n");
+	git("add", "b.txt");
+	git("commit", "-qm", `Re-land the dropped work, changed\n\n${message}`);
+};
+const tip = () => git("rev-parse", "dropped");
+
+it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line (#6879)", () => {
+	relandChanged(`Relands: ${tip().slice(0, 9)}`);
+
+	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
+	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
+	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(true);
+});
+
+it.each([
+	["the full sha", () => `Relands: ${tip()}`, true],
+	["the sha in upper case", () => `Relands: ${tip().toUpperCase()}`, true],
+	["a lower-case key", () => `relands: ${tip()}`, true],
+	[
+		"two lines, the second naming the tip",
+		() => `Relands: ${git("rev-parse", "dropped~1")}\nRelands: ${tip()}`,
+		true,
+	],
+	[
+		"a paragraph above the co-author block",
+		() => `Relands: ${tip()}\n\nCo-Authored-By: A <a@example.com>`,
+		true,
+	],
+	["prose after the sha", () => `Relands: ${tip()}, the dropped tip`, true],
+	["the sha in backticks", () => `Relands: \`${tip()}\``, true],
+	["another commit", () => `Relands: ${git("rev-parse", "dropped~1")}`, false],
+	[
+		"a prefix too short to name one commit",
+		() => `Relands: ${tip().slice(0, 4)}`,
+		false,
+	],
+	["the sha mid-line, not opening it", () => `It relands: ${tip()}`, false],
+])("reads a Relands line naming %s as %s", (_, message, landed) => {
+	relandChanged(message());
+
+	expect(isRelandedOn(root, "dropped", "main")).toBe(landed);
+});
+
+it("reads a Relands line on a merge commit main took as naming the drop", () => {
+	git("checkout", "-qb", "side");
+	commit(root, "side.txt");
+	git("checkout", "-q", "main");
+	git(
+		"merge",
+		"-q",
+		"--no-ff",
+		"-m",
+		`Merge side\n\nRelands: ${tip()}`,
+		"side",
+	);
+
+	expect(isRelandedOn(root, "dropped", "main")).toBe(true);
 });

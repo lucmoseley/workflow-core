@@ -27,6 +27,7 @@ const {
 	deleteRemoteRef,
 	isAbsorbedOn,
 	isAncestor,
+	isRelandedOn,
 	isTwinnedOn,
 	parseGateRefusal,
 	parseRefusal,
@@ -371,7 +372,9 @@ function queueGit(
 		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		isLandedOn: (sha, of) =>
-			isTwinnedOn(root, sha, of) || isAbsorbedOn(root, sha, of, derived),
+			isTwinnedOn(root, sha, of) ||
+			isAbsorbedOn(root, sha, of, derived) ||
+			isRelandedOn(root, sha, of),
 		deleteRef: (branch, sha, remote) => {
 			const gone = deleteRemoteRef(root, branch, sha, remote);
 			if (gone && trackerDropped !== null)
