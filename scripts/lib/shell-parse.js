@@ -5,6 +5,7 @@ const {
 	isBareSpan,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
+	parseEscapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,
@@ -3011,8 +3012,6 @@ function expandSpan(recorded, scope, mode = "strict") {
 	return span;
 }
 
-const BACKSLASH_PAIR = /\\([\s\S])/g;
-
 /**
  * #6828
  * @param {string} span @param {Scope} scope @param {ExpandMode} mode
@@ -3020,17 +3019,12 @@ const BACKSLASH_PAIR = /\\([\s\S])/g;
  */
 function expandDoubleQuoted(span, scope, mode) {
 	let out = "";
-	let from = 0;
-	for (const m of span.matchAll(BACKSLASH_PAIR)) {
-		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
-		if (!DOUBLE_ESCAPES.includes(c)) continue;
-		const part = expandVars(span.slice(from, m.index), scope, mode);
+	for (const run of parseEscapeRuns(span, DOUBLE_ESCAPES)) {
+		const part = run.escaped ? run.text : expandVars(run.text, scope, mode);
 		if (part === null) return null;
-		out += part + (c === "\n" ? "" : c);
-		from = m.index + m[0].length;
+		out += part;
 	}
-	const tail = expandVars(span.slice(from), scope, mode);
-	return tail === null ? null : out + tail;
+	return out;
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -3518,15 +3512,18 @@ const inheritedVars = (caller) => ({
  * @returns {ScopeVars}
  */
 function evalScopeAt(walk, leading, segIdx) {
-	const scope = {
-		...walk.scope,
-		...inheritedVars(walk.scope),
-		harvested: new Map(walk.scope.harvested),
-	};
+	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
 	harvest(scope, walk.parsed, leading, segIdx);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
 }
+
+/** @param {Scope} scope @param {ScopeVars} vars @returns {Scope} */
+const buildScratchScope = (scope, vars) => ({
+	...scope,
+	...vars,
+	harvested: new Map(scope.harvested),
+});
 
 /** @param {Walk} walk */
 function openScope(walk) {
@@ -3713,11 +3710,7 @@ function leadingScopes(walk, leading, segIdx) {
 		const m = ASSIGNMENT.exec(w);
 		if (m === null) return;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
-		const scope = {
-			...walk.scope,
-			...copyVars(walk.scope),
-			harvested: new Map(walk.scope.harvested),
-		};
+		const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
 		harvest(scope, walk.parsed, leading.slice(0, i), segIdx);
 		out.set(name, scope);
 	});
