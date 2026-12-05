@@ -3100,6 +3100,7 @@ function settleWord(word, scope) {
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
+ * @property {() => ScriptLaunch} shellLaunch
  * @property {() => ForLoop[]} loops
  */
 
@@ -3839,6 +3840,11 @@ function walkCommands(parsed, fn, ports) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
+			const lastpipeEnv = () =>
+				ports.launch?.lastpipeEnv === true ||
+				hasLastpipeAssignment(leading, scope.spans) ||
+				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
+				isLastpipeEnvExportedIn(walk.parsed);
 			const redirects = () => parseRedirects(redirs, scope, abs);
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
@@ -3853,11 +3859,7 @@ function walkCommands(parsed, fn, ports) {
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
-					lastpipeEnv: () =>
-						ports.launch?.lastpipeEnv === true ||
-						hasLastpipeAssignment(leading, scope.spans) ||
-						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
-						isLastpipeEnvExportedIn(walk.parsed),
+					lastpipeEnv,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -3874,6 +3876,10 @@ function walkCommands(parsed, fn, ports) {
 				settleWord: (word) => settleWord(word, scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
+				shellLaunch: () => ({
+					lastpipe: isLastpipeMaybeOn(walk.parsed),
+					lastpipeEnv: lastpipeEnv(),
+				}),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -9289,7 +9295,24 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6828
+ * #6904
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @returns {ScriptLaunch}
+ */
+function evalLaunch(run, cmd) {
+	const { scriptEntry, scriptText } = run;
+	if (scriptEntry === null || scriptText === null) return cmd.shellLaunch();
+	return {
+		lastpipe:
+			scriptEntry.launch.lastpipe ||
+			isLastpipeMaybeOn(parseCommand(scriptText)),
+		lastpipeEnv: scriptEntry.launch.lastpipeEnv || run.lastpipeEnv === true,
+	};
+}
+
+/**
+ * #6828, #6904
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
@@ -9300,15 +9323,28 @@ function runScripts(run, cmd) {
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
-		launch: { lastpipe: false, lastpipeEnv: false },
 	};
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
-		...(script === NOT_IN_VARIABLE
+			: [
+					{
+						text: evaled,
+						callerScope: cmd.evalScope(),
+						...context,
+						launch: evalLaunch(run, cmd),
+					},
+				]),
+		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
 			? firstRunScript(run, cmd)
-			: [{ text: script, callerScope: undefined, ...context }]),
+			: [
+					{
+						text: script,
+						callerScope: undefined,
+						...context,
+						launch: run.scriptEntry.launch,
+					},
+				]),
 	];
 }
 

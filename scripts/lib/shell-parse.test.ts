@@ -9887,6 +9887,22 @@ describe("the walk reads a command held in an array or a variable as the words b
 			),
 		).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
 	});
+
+	it.each([
+		["eval 'ls'", false],
+		["shopt -s lastpipe; eval 'ls'", true],
+		[`s='ls'; bash -c "$s"`, false],
+		[`s='ls'; bash -O lastpipe -c "$s"`, true],
+		["bash -c 'eval ls'", false],
+		["bash -O lastpipe -c 'eval ls'", true],
+		["bash -c 'shopt -s lastpipe; eval ls'", true],
+	])("re-walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
+		expect(
+			walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+				.flat()
+				.find((script) => script.text === "ls")?.launch.lastpipe,
+		).toBe(lastpipe);
+	});
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
