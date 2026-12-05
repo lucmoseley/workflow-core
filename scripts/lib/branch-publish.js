@@ -163,7 +163,7 @@ function decide(command, ctx) {
 		walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, cmd);
+				refused ??= judgeGh(quiet, cmd, []);
 			},
 			quiet,
 		);
@@ -335,19 +335,21 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").Command} cmd
+ * @param {string[]} outerWords
  * @returns {Refusal | null}
  */
-function judgeGh(ctx, cmd) {
+function judgeGh(ctx, cmd, outerWords) {
 	for (const gh of ghWords(cmd)) {
-		const refusal = judgeGhRun(ctx, gh, cmd);
+		const wrapperWords = [...outerWords, ...gh.wrapperWords];
+		const refusal = judgeGhRun(ctx, { ...gh, wrapperWords }, cmd);
 		if (refusal) return refusal;
 	}
 	for (const run of cmd.runs()) {
-		for (const { text, callerScope } of runScripts(run, cmd)) {
-			if (text === null) continue;
-			const refusal = judgeScriptText(ctx, text, {
-				cwd: cmd.cwd,
-				callerScope,
+		for (const script of runScripts(run, cmd)) {
+			if (script.text === null) continue;
+			const refusal = judgeScriptText(ctx, {
+				...script,
+				wrapperWords: [...outerWords, ...script.wrapperWords],
 			});
 			if (refusal) return { ...refusal, segment: cmd.segment };
 		}
@@ -356,19 +358,19 @@ function judgeGh(ctx, cmd) {
 }
 
 /**
- * @param {BranchPublishContext} ctx @param {string} text
- * @param {{ cwd: string, callerScope: import("./shell-parse.js").ScopeVars | undefined }} where
+ * @param {BranchPublishContext} ctx
+ * @param {import("./shell-parse.js").ReadScript} script
  * @returns {Refusal | null}
  */
-function judgeScriptText(ctx, text, where) {
+function judgeScriptText(ctx, { text, callerScope, wrapperWords, cwds }) {
 	/** @type {Refusal | null} */
 	let refused = null;
 	walkCommands(
 		parseCommand(text),
 		(inner) => {
-			refused ??= judgeGh(ctx, inner);
+			refused ??= judgeGh(ctx, inner, wrapperWords);
 		},
-		{ ...ctx, ...where },
+		{ ...ctx, cwds, callerScope },
 	);
 	return refused;
 }
