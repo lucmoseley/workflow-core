@@ -131,6 +131,13 @@ function fakeIo(
 			calls.push(name);
 			return f(...args);
 		};
+	const recordPorts = <T extends object>(ports: T, prefix = ""): T =>
+		Object.fromEntries(
+			Object.entries(ports).map(([name, port]) => [
+				name,
+				typeof port === "function" ? recorded(`${prefix}${name}`, port) : port,
+			]),
+		) as T;
 	const io: TickIo = {
 		now: () => NOW,
 		log: (line) => lines.push(line),
@@ -176,17 +183,7 @@ function fakeIo(
 				log: (line) => lines.push(line),
 				...block,
 			});
-			return Object.fromEntries(
-				Object.entries(base).map(([name, port]) => [
-					name,
-					name === "log"
-						? port
-						: recorded(
-								`blockIo.${name}`,
-								port as (...args: unknown[]) => unknown,
-							),
-				]),
-			) as unknown as BlockIo;
+			return { ...recordPorts(base, "blockIo."), log: base.log };
 		},
 		readSwapHold: () => NO_HOLD,
 		sendHoldNotices: recorded("sendHoldNotices", () => undefined),
@@ -238,14 +235,7 @@ function fakeIo(
 		dropManagerRestart: recorded("dropManagerRestart", () => undefined),
 		appendTick: recorded("appendTick", () => undefined),
 		appendBreakerEvents: recorded("appendBreakerEvents", () => undefined),
-		...(Object.fromEntries(
-			Object.entries(over).map(([name, port]) => [
-				name,
-				typeof port === "function"
-					? recorded(name, port as (...args: unknown[]) => unknown)
-					: port,
-			]),
-		) as Partial<TickIo>),
+		...recordPorts(over),
 	};
 	return { io, calls, writes, lines, disk: () => onDisk((s) => s) };
 }

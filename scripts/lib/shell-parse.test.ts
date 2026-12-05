@@ -2605,8 +2605,28 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it("keeps a name's integer attribute past the subshell that gave it, erring towards doubt (#6736)", () => {
+		expect(cwds("(declare -i n); n=$X; cd /usr; gh x").at(-1)).toBe("gh=");
+		expect(cwds("(declare -i n); n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("bash -c '(declare -i n)\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=",
+		);
+		expect(cwds("bash -c '(declare -i n)\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
 	it("moves a split bash -c script on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
 		expect(cwds("bash -c 'declare -i n; n=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
+	it("carries a name's integer attribute across a split bash -c script's lines (#6736)", () => {
+		expect(cwds("bash -c 'declare -i n\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=",
+		);
+		expect(cwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=/usr",
 		);
 	});
@@ -9195,6 +9215,59 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 					{ isDir: () => true },
 				).filter((run) => run.startsWith("git")),
 			).toEqual(["git@/start", "git@/start"]);
+		},
+	);
+});
+
+describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
+	it.each([
+		['echo "$(flock "a\nb" git push <<E\nq\nE\n)"', 'flock "$_" git push'],
+		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
+		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
+		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+	])("reads its body lines as data, not commands: %j", (command, opener) => {
+		const runs = walkWritten(`${command}; echo "\ngit s"`);
+		expect(runs).toContain(opener);
+		expect(runs).not.toContain("q");
+		expect(runs).not.toContain("E");
+		expect(runs).toContain("git s");
+	});
+
+	it.each([
+		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
+		['echo "$(flock "a\nb" cat <<\'E\'\n$(git push)\nE\n)"', []],
+		['echo "`cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`flock "a\nb" cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`cat <<E\nq \\`git push\\``"', ["git push"]],
+	])(
+		"walks the substitutions an expanding body holds, and none a quoted delimiter's body holds: %j",
+		(command, lifted) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs.filter((run) => run.startsWith("git p"))).toEqual(lifted);
+		},
+	);
+
+	it("hands the body to the command that opened it, as a script it runs", () => {
+		expect(
+			walkMap(
+				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
+				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+			).flat(),
+		).toEqual(["git push"]);
+	});
+
+	it.each([
+		['echo "`cat <<E\nq\nE`"'],
+		['echo "`flock "a\nb" cat <<E\nq\nE`"'],
+		['echo "`cat <<E\nq`"'],
+		['echo "`flock "a\nb" cat <<E\nq`"'],
+	])(
+		"ends the body where the closing backtick ends the substitution, terminator or none, and walks what comes after: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; git push; echo "\ngit s"`);
+			expect(runs).toContain("git push");
+			expect(runs).toContain("git s");
+			expect(runs).not.toContain("q");
 		},
 	);
 });
