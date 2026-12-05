@@ -6652,11 +6652,16 @@ const defaultAssignments = ({ spans }, { cw }) =>
 
 /** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
 function loopAssignments({ spans }, { cw }) {
-	const name = loopNameAt(cw, spans);
-	if (name === undefined) return [];
+	const loop = loopAt(cw, spans);
+	if (loop === null) return [];
 	const written = cw.words.map((w) => asWritten(w, spans));
 	const list = written.indexOf("in", cw.assignStart + 2);
-	return [{ name, value: list < 0 ? null : written.slice(list + 1).join(" ") }];
+	return [
+		{
+			name: loop.name,
+			value: list < 0 ? null : written.slice(list + 1).join(" "),
+		},
+	];
 }
 
 /** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
@@ -6675,15 +6680,15 @@ function arrayLiteralAssignments(parsed, { head, cw }) {
 
 /**
  * @param {CommandWords} cw @param {string[]} spans
- * @returns {string | null | undefined}
+ * @returns {{ name: string | null } | null}
  */
-function loopNameAt({ ran, words, assignStart }, spans) {
+function loopAt({ ran, words, assignStart }, spans) {
 	const opener = words[assignStart];
-	if (ran || opener === undefined) return;
+	if (ran || opener === undefined) return null;
 	const head = knownText(opener, spans);
 	return head !== null && LOOP_NAMERS.has(head)
-		? loopName(words[assignStart + 1], spans)
-		: undefined;
+		? { name: loopName(words[assignStart + 1], spans) }
+		: null;
 }
 
 /**
@@ -6843,8 +6848,8 @@ function writtenNames(cw, command) {
 		words.slice(assignStart, assignEnd),
 		command.spans,
 	);
-	const loop = loopNameAt(cw, command.spans);
-	if (loop !== undefined) out.unmodelled.push(loop);
+	const loop = loopAt(cw, command.spans);
+	if (loop !== null) out.unmodelled.push(loop.name);
 	return out;
 }
 
