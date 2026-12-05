@@ -9896,6 +9896,8 @@ describe("the walk reads a command held in an array or a variable as the words b
 		["bash -c 'eval ls'", false],
 		["bash -O lastpipe -c 'eval ls'", true],
 		["bash -c 'shopt -s lastpipe; eval ls'", true],
+		[`bash -c 'bash -c "shopt -s lastpipe; eval ls"'`, true],
+		[`bash -c 'shopt -s lastpipe; bash -c "eval ls"'`, false],
 	])("re-walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
 		expect(
 			walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))

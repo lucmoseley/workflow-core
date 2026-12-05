@@ -455,6 +455,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 				scriptWords: null,
 				scriptText: null,
 				scriptEntry: null,
+				shellLaunch: null,
 			},
 		]);
 	});
@@ -514,6 +515,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			shellLaunch: null,
 		});
 	});
 
@@ -528,6 +530,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			shellLaunch: null,
 		});
 	});
 
@@ -560,6 +563,7 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			shellLaunch: null,
 		});
 	});
 
@@ -698,6 +702,7 @@ describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			shellLaunch: null,
 		});
 	});
 
@@ -803,6 +808,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
 				launch: { lastpipe: false, lastpipeEnv: false },
 			},
+			shellLaunch: { lastpipe: false, lastpipeEnv: false },
 		});
 	});
 

@@ -4101,7 +4101,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @returns {ScriptParse}
  */
 function parseScript(script, spans, stdin, launchedLastpipe) {
-	const { commands, lastpipeEnv, spansAfter } = memoScriptParse(
+	const { commands, lastpipe, lastpipeEnv, spansAfter } = memoScriptParse(
 		[script, spans, stdin, launchedLastpipe],
 		() => ({
 			...parseScriptCommands(script, spans, stdin, launchedLastpipe),
@@ -4120,11 +4120,11 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 		})),
 		unread: [...cmd.unread],
 	}));
-	return { commands: copies, lastpipeEnv };
+	return { commands: copies, lastpipe, lastpipeEnv };
 }
 
 /**
- * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
+ * @typedef {{ commands: ScriptCommand[], lastpipe: boolean, lastpipeEnv: boolean }} ScriptParse
  * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
  */
 function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
@@ -4195,7 +4195,11 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return { commands: out, lastpipeEnv: isLastpipeEnvExportedIn(parsed) };
+	return {
+		commands: out,
+		lastpipe: isLastpipeMaybeOn(parsed),
+		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
+	};
 }
 
 /**
@@ -8737,6 +8741,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		shellLaunch: st.shellLaunch,
 	};
 }
 
@@ -8805,6 +8810,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
+	shellLaunch: null,
 });
 
 /**
@@ -8833,6 +8839,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
+	shellLaunch: run.shellLaunch,
 	stdin,
 	pending,
 });
@@ -8891,6 +8898,7 @@ const resetsEnv = (w, flags) =>
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {ScriptLaunch | null} shellLaunch
  * @property {string | null} stdin
  */
 
@@ -9113,6 +9121,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
+	const shellLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) => ({
 		words: cmd.words,
@@ -9127,6 +9136,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		shellLaunch,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9136,6 +9146,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	if (first)
 		Object.assign(st, {
 			lastpipeEnv,
+			shellLaunch,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
@@ -9295,23 +9306,6 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6904
- * @param {CommandRun} run
- * @param {Command} cmd
- * @returns {ScriptLaunch}
- */
-function evalLaunch(run, cmd) {
-	const { scriptEntry, scriptText } = run;
-	if (scriptEntry === null || scriptText === null) return cmd.shellLaunch();
-	return {
-		lastpipe:
-			scriptEntry.launch.lastpipe ||
-			isLastpipeMaybeOn(parseCommand(scriptText)),
-		lastpipeEnv: scriptEntry.launch.lastpipeEnv || run.lastpipeEnv === true,
-	};
-}
-
-/**
  * #6828, #6904
  * @param {CommandRun} run
  * @param {Command} cmd
@@ -9332,7 +9326,7 @@ function runScripts(run, cmd) {
 						text: evaled,
 						callerScope: cmd.evalScope(),
 						...context,
-						launch: evalLaunch(run, cmd),
+						launch: run.shellLaunch ?? cmd.shellLaunch(),
 					},
 				]),
 		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
