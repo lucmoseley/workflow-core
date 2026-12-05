@@ -372,7 +372,7 @@ describe("dropTicketFiler", () => {
 		expect(flag(f.files[0].args, "--distinct-from")).toBe("5,6");
 	});
 
-	it("files an unassigned takes:implement sub-issue of the ticket the newest citing commit cites, titled by the queue ref's name alone, naming the ref, sha, dropped ref and conflicted files", () => {
+	it("files an unassigned takes:implement sub-issue of the ticket the newest citing commit cites, titled by the queue ref's name alone, naming the ref, sha, dropped ref, conflicted files and the trailer that settles a changed re-landing", () => {
 		const f = dropFiler(["Tidy", "Add the widget (#12)", "Start (#40)"], {
 			12: "open",
 		});
@@ -393,6 +393,7 @@ describe("dropTicketFiler", () => {
 		expect(input).toContain(`onto \`main\` at ${M}`);
 		expect(input).toContain("- `x.js`\n- `y.js`");
 		expect(input).toContain(`- \`dropped/wt-1\` at ${A}, this drop`);
+		expect(input).toContain(`\`Relands: ${A}\`: once`);
 	});
 
 	it("files standalone where no commit cites a ticket, naming a merge's refusal as its evidence", () => {
