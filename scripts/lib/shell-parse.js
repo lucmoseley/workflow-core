@@ -5,6 +5,7 @@ const {
 	isBareSpan,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
+	parseEscapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,
@@ -32,6 +33,7 @@ const {
 	nodeScriptArgs,
 	shellStringAt,
 	isShellStringAwaited,
+	isLastpipeMaybeFlagged,
 	SHELLS,
 	programSource,
 	SCOPE_MARK,
@@ -665,6 +667,7 @@ const isWriteRedirect = (kind) =>
  * @property {boolean[]} lifted
  * @property {Map<number, HeldChain>} chains
  * @property {Map<number, (string | null)[]>} unreadSplices
+ * @property {true} [launchedLastpipe]
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
@@ -1639,8 +1642,7 @@ function lexJoiningWidth(lx, line) {
 /** @param {InstanceType<typeof Lexer>} lx @param {string} line */
 function joiningWidthAfterPass(lx, line) {
 	if (hasOddTrailingBackslashes(line)) return 1;
-	const isLiteral =
-		lx.inComment || lx.frames.endsWith("S") || lx.isInAnsiCQuote();
+	const isLiteral = lx.inComment || lx.isInSingleQuote() || lx.isInAnsiCQuote();
 	return !isLiteral && hasBodyContinuation(line, 1) ? 2 : 0;
 }
 
@@ -2069,32 +2071,17 @@ const isWordBreakAt = (text, i) =>
 	SPACE_OR_TAB.includes(text.charAt(i)) &&
 	!hasOddTrailingBackslashes(text.slice(0, i));
 
-const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
-const SIGIL_READ_AS_WORD = "$";
-
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
 function splitAtOpenWord(lx, prefix = lx.prefix) {
-	const substitutionsBlanked = prefix.split("");
-	const bodiesBlanked = prefix.split("");
-	for (const { start, bodyStart, end } of lx.closedSubstitutions()) {
-		if (start >= prefix.length) continue;
-		substitutionsBlanked.fill("_", start, end + 1);
-		bodiesBlanked.fill("_", bodyStart, end);
-		if (PROCESS_SUBSTITUTION_SIGIL.test(prefix.charAt(start)))
-			bodiesBlanked[start] = SIGIL_READ_AS_WORD;
-	}
-	const segment = lastEntry(
-		flatten(substitutionsBlanked.join("")),
-		"flattened segment",
-	);
+	const { words, bodies, leadLength, lineStart } = lx.blankedViews(prefix);
+	const segment = lastEntry(flatten(words), "flattened segment");
 	let wordStart = segment.length;
 	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
-	const segmentStart = prefix.length - segment.length;
+	const at = words.length - segment.length + wordStart;
 	return {
-		before: bodiesBlanked
-			.join("")
-			.slice(segmentStart, segmentStart + wordStart),
-		wordSoFar: prefix.slice(segmentStart + wordStart),
+		before: bodies.slice(words.length - segment.length, at),
+		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
+		wordAsRead: bodies.slice(at),
 	};
 }
 
@@ -2165,19 +2152,19 @@ function runProseFlags(run, spans) {
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
 	if (!lx.frames) return false;
-	const { before, wordSoFar } = splitAtOpenWord(lx);
+	const { before, wordAsRead } = splitAtOpenWord(lx);
 	const inArray = lx.isInArray();
 	const { words, wi, ran } = commandWords(before);
 	if (!ran) return false;
 	const flag = lastEntry(words, "command word");
-	const opensOwnFlag = wordSoFar.startsWith("-");
+	const opensOwnFlag = wordAsRead.startsWith("-");
 	const flagSets = inArray
 		? [ANY_PROSE_FLAGS]
 		: runProseFlags(words.slice(wi), lx.spans);
 	return flagSets.some(
 		(p) =>
-			p.attached.test(wordSoFar) ||
-			(!opensOwnFlag && p.value.test(wordSoFar) && p.flag.test(flag)),
+			p.attached.test(wordAsRead) ||
+			(!opensOwnFlag && p.value.test(wordAsRead) && p.flag.test(flag)),
 	);
 }
 
@@ -3040,8 +3027,6 @@ function expandSpan(recorded, scope, mode = "strict") {
 	return span;
 }
 
-const BACKSLASH_PAIR = /\\([\s\S])/g;
-
 /**
  * #6828
  * @param {string} span @param {Scope} scope @param {ExpandMode} mode
@@ -3049,17 +3034,12 @@ const BACKSLASH_PAIR = /\\([\s\S])/g;
  */
 function expandDoubleQuoted(span, scope, mode) {
 	let out = "";
-	let from = 0;
-	for (const m of span.matchAll(BACKSLASH_PAIR)) {
-		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
-		if (!DOUBLE_ESCAPES.includes(c)) continue;
-		const part = expandVars(span.slice(from, m.index), scope, mode);
+	for (const run of parseEscapeRuns(span, DOUBLE_ESCAPES)) {
+		const part = run.escaped ? run.text : expandVars(run.text, scope, mode);
 		if (part === null) return null;
-		out += part + (c === "\n" ? "" : c);
-		from = m.index + m[0].length;
+		out += part;
 	}
-	const tail = expandVars(span.slice(from), scope, mode);
-	return tail === null ? null : out + tail;
+	return out;
 }
 
 /** @param {string} word @param {Scope} scope */
@@ -3549,15 +3529,18 @@ const inheritedVars = (caller) => ({
  * @returns {ScopeVars}
  */
 function evalScopeAt(walk, leading, segIdx) {
-	const scope = {
-		...walk.scope,
-		...inheritedVars(walk.scope),
-		harvested: new Map(walk.scope.harvested),
-	};
+	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
 	harvest(scope, walk.parsed, leading, segIdx);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
 }
+
+/** @param {Scope} scope @param {ScopeVars} vars @returns {Scope} */
+const buildScratchScope = (scope, vars) => ({
+	...scope,
+	...vars,
+	harvested: new Map(scope.harvested),
+});
 
 /** @param {Walk} walk */
 function openScope(walk) {
@@ -3752,11 +3735,7 @@ function leadingScopes(walk, leading, segIdx) {
 		const m = ASSIGNMENT.exec(w);
 		if (m === null) return;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
-		const scope = {
-			...walk.scope,
-			...copyVars(walk.scope),
-			harvested: new Map(walk.scope.harvested),
-		};
+		const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
 		harvest(scope, walk.parsed, leading.slice(0, i), segIdx);
 		out.set(name, scope);
 	});
@@ -3865,6 +3844,10 @@ function walkCommands(parsed, fn, ports) {
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
+					lastpipeEnv: () =>
+						hasLastpipeAssignment(leading, scope.spans) ||
+						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
+						isLastpipeEnvExportedIn(walk.parsed),
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -4023,10 +4006,10 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 /**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
+ * @param {{ lastpipeEnv: () => boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
-function commandRuns(words, cwds, { scope, isDir, stdin }) {
+function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
@@ -4045,7 +4028,10 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
 		const key = judged.join(" ");
 		const known = byJudged.get(key);
 		if (known) return known;
-		const [first, ...later] = unwrap(words, scope.spans, judged, stdin());
+		const [first, ...later] = unwrap(words, scope.spans, judged, {
+			stdin: stdin(),
+			lastpipeEnv: lastpipeEnv(),
+		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
 		byJudged.set(key, runs);
@@ -4088,18 +4074,24 @@ function commandRuns(words, cwds, { scope, isDir, stdin }) {
  * @property {number} cdAt
  */
 
-/** @param {string} script @param {string[]} spans @param {string | null} stdin @returns {ScriptCommand[]} */
-function parseScript(script, spans, stdin) {
-	const { commands, spansAfter } = memoScriptParse(
-		[script, spans, stdin],
+/**
+ * @param {string} script
+ * @param {string[]} spans
+ * @param {string | null} stdin
+ * @param {boolean} launchedLastpipe
+ * @returns {ScriptParse}
+ */
+function parseScript(script, spans, stdin, launchedLastpipe) {
+	const { commands, lastpipeEnv, spansAfter } = memoScriptParse(
+		[script, spans, stdin, launchedLastpipe],
 		() => ({
-			commands: parseScriptCommands(script, spans, stdin),
+			...parseScriptCommands(script, spans, stdin, launchedLastpipe),
 			spansAfter: [...spans],
 		}),
 	);
 	spans.length = 0;
 	for (const span of spansAfter) spans.push(span);
-	return commands.map((cmd) => ({
+	const copies = commands.map((cmd) => ({
 		...cmd,
 		words: [...cmd.words],
 		leading: [...cmd.leading],
@@ -4109,11 +4101,16 @@ function parseScript(script, spans, stdin) {
 		})),
 		unread: [...cmd.unread],
 	}));
+	return { commands: copies, lastpipeEnv };
 }
 
-/** @param {string} script @param {string[]} spans @param {string | null} stdin @returns {ScriptCommand[]} */
-function parseScriptCommands(script, spans, stdin) {
+/**
+ * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
+ * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
+ */
+function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 	const parsed = parseCommand(script, spans);
+	if (launchedLastpipe) parsed.launchedLastpipe = true;
 	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
 	const out = [];
@@ -4178,7 +4175,7 @@ function parseScriptCommands(script, spans, stdin) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return out;
+	return { commands: out, lastpipeEnv: isLastpipeEnvExportedIn(parsed) };
 }
 
 /**
@@ -4788,7 +4785,7 @@ function parseGitSegment(
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
-	const unwrapped = unwrap(own, walk.scope.spans, [], stdin);
+	const unwrapped = unwrap(own, walk.scope.spans, [], { stdin });
 	const runs = how.unwrapped
 		? unwrapped
 		: [
@@ -4941,22 +4938,99 @@ const lastpipeMemo = new WeakMap();
 function isLastpipeMaybeOn(parsed) {
 	const known = lastpipeMemo.get(parsed);
 	if (known !== undefined) return known;
-	const may = parsed.segments.some((segment, i) => {
-		if (isScopeSegment(segment)) return false;
-		const cw = segmentWords(parsed, i);
-		const { texts, at } = buildReadCommand(
+	const exports = isLastpipeEnvExportedIn(parsed);
+	let may = parsed.launchedLastpipe === true;
+	for (let i = 0; !may && i < parsed.segments.length; i++) {
+		const read = readSegmentCommand(parsed, i);
+		if (read === null) continue;
+		const launch = scriptLaunchOf(read.command, read.prefix);
+		may =
+			isShoptLastpipe(read.command) ||
+			launch === "lastpipe" ||
+			(exports && launch !== null);
+	}
+	lastpipeMemo.set(parsed, may);
+	return may;
+}
+
+/** @type {WeakMap<Parsed, boolean>} */
+const lastpipeExportMemo = new WeakMap();
+
+/** @param {Parsed} parsed */
+function isLastpipeEnvExportedIn(parsed) {
+	const known = lastpipeExportMemo.get(parsed);
+	if (known !== undefined) return known;
+	const exports = parsed.segments.some((_, i) => {
+		const read = readSegmentCommand(parsed, i);
+		return read !== null && exportsLastpipeEnv(read.command);
+	});
+	lastpipeExportMemo.set(parsed, exports);
+	return exports;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx */
+function readSegmentCommand(parsed, segIdx) {
+	const segment = segmentAt(parsed.segments, segIdx);
+	if (isScopeSegment(segment)) return null;
+	const cw = segmentWords(parsed, segIdx);
+	return {
+		command: buildReadCommand(
 			cw.words.slice(cw.wi),
 			parsed.spans,
 			unglobbedText(parsed.spans),
-		);
-		const args = texts.slice(at + 1);
-		return (
-			(texts[at] === "shopt" || texts[at] === null) &&
-			(args.includes(null) || args.includes("lastpipe"))
-		);
-	});
-	lastpipeMemo.set(parsed, may);
-	return may;
+		),
+		prefix: cw.words.slice(0, cw.wi),
+	};
+}
+
+/** @param {ReadCommand} command */
+function isShoptLastpipe({ texts, at }) {
+	const args = texts.slice(at + 1);
+	return (
+		(texts[at] === null || texts[at] === "shopt") &&
+		(args.includes(null) || args.includes("lastpipe"))
+	);
+}
+
+/** @param {ReadCommand} command */
+function exportsLastpipeEnv({ words, texts, at, spans }) {
+	const head = texts[at];
+	if (head === null || head === undefined) return false;
+	const args = texts.slice(at + 1).map((a) => a ?? "");
+	return (
+		exportKind(head, args) === "export" &&
+		exportArgs(words.slice(at + 1), spans).some(
+			({ name }) => !isName(name) || LASTPIPE_ENV_NAMES.includes(name),
+		)
+	);
+}
+
+/**
+ * @param {ReadCommand} command
+ * @param {string[]} prefix
+ * @returns {"lastpipe" | "plain" | null}
+ */
+function scriptLaunchOf({ words, texts, at, spans }, prefix) {
+	if (texts[at] === null) return null;
+	const scratch = [...spans];
+	const st = buildStrip(
+		{ ...buildBareRun(words), wrapperWords: prefix },
+		[],
+		[],
+	);
+	for (let first = st.ws[0]; first !== undefined; first = st.ws[0]) {
+		const shell = afterSlash(literal(first, scratch).text);
+		if (SHELLS.includes(shell)) {
+			const args = st.ws.slice(1);
+			if (isShellFileRun(shell, args, scratch)) return null;
+			return hasLastpipeAssignment(st.wrapperWords, scratch) ||
+				isLastpipeMaybeFlagged(args.map(unglobbedText(scratch)))
+				? "lastpipe"
+				: "plain";
+		}
+		if (stripOne(st, first, scratch) !== "next") return null;
+	}
+	return null;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -7339,7 +7413,6 @@ function substitutionEnd(text, place) {
  * @property {string} unplaced
  * @property {(opener: string) => string} kept
  * @property {(place: Place) => number[]} keptAt
- * @property {boolean} glues
  */
 
 /** @type {HeldKind} */
@@ -7350,7 +7423,6 @@ const HELD_SUBSTITUTION = {
 	kept: (opener) => opener.slice(0, -1),
 	keptAt: (place) =>
 		place.backtick ? place.textAt : place.textAt.slice(0, -1),
-	glues: true,
 };
 
 /** @type {HeldKind} */
@@ -7360,7 +7432,6 @@ const HELD_ARRAY = {
 	unplaced: "()",
 	kept: (opener) => opener,
 	keptAt: (place) => place.textAt,
-	glues: false,
 };
 
 /**
@@ -7464,7 +7535,6 @@ function heldAfter(parsed, at) {
 	const tail = segments[next];
 	if (tail === undefined)
 		return { at, opener, kind, close, next: null, tail: "" };
-	if (!kind.glues && /^[^ \t\n]/.test(tail)) return null;
 	return joins[next] === JOIN.AFTER_CLOSE
 		? { at, opener, kind, close, next, tail }
 		: null;
@@ -8455,13 +8525,22 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
- * @param {string | null} [stdin]
+ * @param {{ stdin?: string | null, lastpipeEnv?: boolean }} [launch]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
-function unwrap(words, spans, judged = [], stdin = null) {
+function unwrap(
+	words,
+	spans,
+	judged = [],
+	{ stdin = null, lastpipeEnv = false } = {},
+) {
 	/** @type {PendingRun[]} */
 	const pending = [];
-	const first = stripRun(buildBareRun(words), {
+	const bare = buildBareRun(words);
+	const launched = lastpipeEnv
+		? { ...bare, lastpipeEnv: /** @type {const} */ (true) }
+		: bare;
+	const first = stripRun(launched, {
 		spans,
 		judged,
 		pending,
@@ -8583,6 +8662,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	judged,
 	inEnv: false,
 	envReset: run.envReset ?? false,
+	lastpipeEnv: run.lastpipeEnv ?? false,
 	execs: false,
 	awaitsScript: false,
 	script: null,
@@ -8640,6 +8720,7 @@ const resetsEnv = (w, flags) =>
  * @property {string[]} judged
  * @property {boolean} inEnv
  * @property {boolean} envReset
+ * @property {boolean} lastpipeEnv
  * @property {string[]} wrapperWords
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
@@ -8715,10 +8796,44 @@ function stripShell(st, at, spans) {
 	st.script = literal(script, spans).text;
 	runScript(
 		st,
-		{ script: st.script, from: typedIndices(st.wordAt.slice(at, at + 1)) },
+		{
+			script: st.script,
+			from: typedIndices(st.wordAt.slice(at, at + 1)),
+			lastpipe: isLastpipeMaybeFlagged(
+				st.ws.slice(1, at).map(unglobbedText(spans)),
+			),
+		},
 		spans,
 	);
 	return "next";
+}
+
+/** @param {string} shell @param {string[]} args @param {string[]} spans */
+const isShellFileRun = (shell, args, spans) =>
+	programSource(
+		shell,
+		args.map((w) => literal(w, spans).text),
+	)?.source === "script";
+
+// #6737
+const LASTPIPE_ENV_NAMES = ["BASHOPTS", "BASH_ENV"];
+
+/** @param {string[]} words @param {string[]} spans */
+const hasLastpipeAssignment = (words, spans) =>
+	words.some((w) => isLastpipeAssignment(w, spans));
+
+/**
+ * Bash reads `BASHOPTS` and sources `BASH_ENV` at startup: https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html
+ * @param {string} word
+ * @param {string[]} spans
+ */
+function isLastpipeAssignment(word, spans) {
+	const { text, known } = literal(word, spans);
+	const eq = text.indexOf("=");
+	if (eq < 0) return false;
+	const name = text.slice(0, eq);
+	if (!isName(name)) return !known;
+	return LASTPIPE_ENV_NAMES.includes(name);
 }
 
 /**
@@ -8757,7 +8872,17 @@ function stripStdinShell(st, stdin, spans) {
 	st.inEnv = false;
 	st.stdin = null;
 	st.script = stdin;
-	runScript(st, { script: stdin, from: [] }, spans);
+	runScript(
+		st,
+		{
+			script: stdin,
+			from: [],
+			lastpipe: isLastpipeMaybeFlagged(
+				st.ws.slice(1).map(unglobbedText(spans)),
+			),
+		},
+		spans,
+	);
 	return "next";
 }
 
@@ -8782,7 +8907,11 @@ function stepAfterFlags(st, wrapper, spans) {
 			st.script = read([string]);
 			runScript(
 				st,
-				{ script: st.script, from: typedIndices(st.wordAt.slice(1, 2)) },
+				{
+					script: st.script,
+					from: typedIndices(st.wordAt.slice(1, 2)),
+					lastpipe: false,
+				},
 				spans,
 			);
 		}
@@ -8797,7 +8926,7 @@ function stepAfterFlags(st, wrapper, spans) {
 			st.script = read(st.ws);
 			runScript(
 				st,
-				{ script: st.script, from: typedIndices(st.wordAt) },
+				{ script: st.script, from: typedIndices(st.wordAt), lastpipe: false },
 				spans,
 			);
 		}
@@ -8808,15 +8937,22 @@ function stepAfterFlags(st, wrapper, spans) {
 
 /**
  * @param {Strip} st
- * @param {{ script: string, from: number[] }} source
+ * @param {{ script: string, from: number[], lastpipe: boolean }} source
  * @param {string[]} spans
  */
-function runScript(st, { script, from }, spans) {
+function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
 	st.scriptText ??= script;
 	noteWrapper(st, []);
+	const parsedScript = parseScript(
+		script,
+		spans,
+		st.stdin,
+		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans),
+	);
+	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	/** @type {PendingRun[]} */
-	const runs = parseScript(script, spans, st.stdin).map((cmd) => ({
+	const runs = parsedScript.commands.map((cmd) => ({
 		words: cmd.words,
 		wrapperWords: [...st.wrapperWords, ...cmd.leading],
 		typedWrappers: st.typedWrappers,
@@ -8830,11 +8966,13 @@ function runScript(st, { script, from }, spans) {
 		scriptText: st.scriptText,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
+		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 	}));
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
 		Object.assign(st, {
+			lastpipeEnv,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,

@@ -8,6 +8,7 @@ const {
 	isAssignment,
 	REDIRECT_FD,
 	redirectOperatorAt,
+	restoreSpans,
 } = require("./shell-words.js");
 const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
@@ -403,11 +404,14 @@ class Lexer {
 		this.carriedScopes = this.scopes.buildCarried();
 	}
 
-	/** #6623 @param {string} text */
+	/** #6623 #6817 @param {string} text */
 	keepScopesOf(text) {
 		const walk = this.buildCarrying([]);
 		walk.lex(text);
-		this.carriedScopes = walk.scopes.buildCarried();
+		this.carriedScopes = walk.scopes.buildCarried({
+			out: walk.out,
+			restore: (lexed) => restoreSpans(lexed, walk.spans),
+		});
 	}
 
 	/** @param {string[]} spans */
@@ -432,8 +436,9 @@ class Lexer {
 		return this.scopes.depth > 0;
 	}
 
-	closedSubstitutions() {
-		return this.scopes.closedSubstitutions;
+	/** @param {string} prefix */
+	blankedViews(prefix) {
+		return this.scopes.blankedViews(prefix);
 	}
 
 	openSubstitutionStarts() {
@@ -1331,6 +1336,10 @@ class Lexer {
 
 	isInDoubleQuote() {
 		return this.frames.endsWith("D");
+	}
+
+	isInSingleQuote() {
+		return this.frames.endsWith("S");
 	}
 
 	inBacktickFrame() {

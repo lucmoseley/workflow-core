@@ -104,7 +104,7 @@ describe("a shared script parse", () => {
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
-			memoScriptParse(["echo hi", spans, null], () => ({
+			memoScriptParse(["echo hi", spans, null, false], () => ({
 				commands: [
 					{
 						words: ["seeded"],
@@ -114,6 +114,7 @@ describe("a shared script parse", () => {
 						stdin: null,
 					},
 				],
+				lastpipeEnv: false,
 				spansAfter: spans,
 			}));
 			walkCommands(

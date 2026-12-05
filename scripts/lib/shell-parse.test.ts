@@ -549,9 +549,19 @@ describe("walkCommands", () => {
 		},
 	);
 
-	it("leaves an array glued to its command split off, as the typed text cannot hold a word break (#6787)", () => {
-		expect(pushLeading("a=(1 2)git push")).toEqual([["git push", []]]);
-	});
+	it.each([
+		["a=(1 2)git push", ["a=(1 2)git"], ["push"]],
+		["b=(1 2)a git push", ["b=(1 2)a"], ["git", "push"]],
+		["b=(1 2)a[x] git push", ["b=(1 2)a[x]"], ["git", "push"]],
+		["b=(1 2)c=1 git push", ["b=(1 2)c=1"], ["git", "push"]],
+		['b=(1 2)"a[x git" push]=1', ['b=(1 2)"a[x git"'], ["push]=1"]],
+		["b=(1 2)$(echo a b) git push", ["b=(1 2)$(echo a b)"], ["git", "push"]],
+	])(
+		"reads a word glued to an array's closing ) into its assignment, as bash 5.2 does: %j (#6822)",
+		(command, leading, walked) => {
+			expect(walkLeadingAndWords(command).at(-1)).toEqual([leading, walked]);
+		},
+	);
 
 	it("reads no assignment into a subshell's parens (#6787)", () => {
 		expect(pushLeading("(a) git push")).toEqual([["git push", []]]);
@@ -644,9 +654,21 @@ describe("walkCommands", () => {
 		["cat <<E; a[0 ]=1 git push\nbody\nE\ngh x", ["cat", "git push", "gh x"]],
 		["a[1\n2]=1 rm y\ngit push", ["rm y", "git push"]],
 		["x=$(echo)a[x git push]=1", ["echo", "git push]=1"]],
-		["b=(1 2)a[x git push]=1", ["1 2", "a[x git push]=1"]],
+		["b=(1 2)a[x git push]=1", ["1 2", "git push]=1"]],
 	])(
 		"walks the commands around and inside a subscript holding a blank: %j (#6664)",
+		(command, runs) => {
+			expect(walkWritten(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
+		["b=()a[x git push]=1", ["git push]=1"]],
+		["b+=(1)a[x git push]=1", ["1", "git push]=1"]],
+		["b=([0]=1)a[x git push]=1", ["[0]=1", "git push]=1"]],
+		["b=(1 2)[x git push]=1", ["1 2", "git push]=1"]],
+	])(
+		"walks the command after a bracket glued to any array opener's closing ): %j (#6822)",
 		(command, runs) => {
 			expect(walkWritten(command)).toEqual(runs);
 		},
@@ -1194,6 +1216,29 @@ describe("walkCommands", () => {
 				},
 			),
 		).toEqual(["\0gh\0issue", " gh  issue", null]);
+	});
+
+	it.each([
+		['"\\\\$X"', "\\v"],
+		['"a\\\\b"', "a\\b"],
+		['"\\$X"', "$X"],
+	])(
+		"reads %s through bash's double-quote escapes as %s (#6828)",
+		(w, text) => {
+			expect(
+				walkMap(`echo ${w}`, (c) => c.settleWord(c.words[1] ?? ""), {
+					vars: { X: "v" },
+				}),
+			).toEqual([text]);
+		},
+	);
+
+	it('leaves "$\\"X" unsettled, where bash reads $"X (#6809)', () => {
+		expect(
+			walkMap('echo "$\\"X"', (c) => c.settleWord(c.words[1] ?? ""), {
+				vars: { X: "v" },
+			}),
+		).toEqual([null]);
 	});
 
 	it("reads $_ as unknown, never from the hook's environment, where another name settles from it (#5981)", () => {
@@ -4146,6 +4191,99 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(runDirs(script(""))?.at(-1)).toEqual(["/usr"]);
 	});
 
+	const aliasCd = "'echo | alias cd=false\ncd /usr; gh x'";
+	const aliasCdOneLine = "'echo | alias cd=false; cd /usr; gh x'";
+	const coprocCd =
+		"'echo | BASH_ALIASES[coproc]=false\ncoproc true || cd /usr; gh x'";
+	it.each([
+		`f() { bash -c ${aliasCdOneLine}; }; export BASH_ENV=/rc; f`,
+		`for i in 1 2; do bash -c ${aliasCdOneLine}; export BASH_ENV=/rc; done`,
+		`flock /l -c 'f() { bash -c "echo | alias cd=false; cd /usr; gh x"; }; export BASH_ENV=/rc; f'`,
+	])(
+		"reads a BASH_ENV export anywhere in the walk as reaching a launch before it, %s (#6737)",
+		(command) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => ({ words: r.words.join(" "), dirs: r.dirs() })),
+			).flat();
+			expect(runs.find((r) => r.words === "gh x")?.dirs).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+
+	it("doubts an inlined script that exports BASH_ENV though it launches nothing more, an accepted over-doubt (#6737)", () => {
+		expect(
+			runDirs(
+				"bash -c 'export BASH_ENV=/rc\necho | alias cd=false\ncd /usr; gh x'",
+			)?.at(-1),
+		).toEqual(["", "/start"]);
+	});
+
+	it.each([
+		[`bash -O lastpipe -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O lastpipe -c ${coprocCd}`, ["", "/start"]],
+		[`env BASHOPTS=lastpipe bash -c ${aliasCd}`, ["", "/start"]],
+		[`env BASH_ENV=/rc bash -c ${aliasCd}`, ["", "/start"]],
+		[`BASH_ENV=/rc bash -c ${aliasCd}`, ["", "/start"]],
+		[`BASH_ENV=/rc bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`BASHOPTS=lastpipe bash -c ${aliasCd}`, ["", "/start"]],
+		[`env "BASHOPTS=$o" bash -c ${aliasCd}`, ["", "/start"]],
+		[`sh -c "BASHOPTS=lastpipe bash -c ${aliasCd}"`, ["", "/start"]],
+		[`bash -l -c ${aliasCd}`, ["", "/start"]],
+		[`bash -i -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash --rcfile /rc -c ${aliasCd}`, ["", "/start"]],
+		[`bash -o errexit -c ${aliasCd}`, ["/usr"]],
+		[`env BASHOPTS=lastpipe sh -c "bash -c ${aliasCd}"`, ["", "/start"]],
+		[`env BASHOPTS=$o bash -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O $o -c ${aliasCd}`, ["", "/start"]],
+		[`bash -xO lastpipe -c ${aliasCd}`, ["", "/start"]],
+		[`bash -O lastpipe <<< ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash <<< ${aliasCdOneLine}`, ["/usr"]],
+		[`bash -O lastpipe -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`env BASHOPTS=lastpipe bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, ["/usr"]],
+		[`bash -c ${aliasCd}`, ["/usr"]],
+		[`bash -c ${coprocCd}`, ["/start"]],
+		[`bash -O extglob -c ${aliasCd}`, ["/usr"]],
+		[`bash +O lastpipe -c ${aliasCd}`, ["/usr"]],
+		[`env BASHOPTS=extglob bash -c ${aliasCd}`, ["", "/start"]],
+		[`export BASH_ENV=/rc; bash -c ${aliasCdOneLine}`, ["", "/start"]],
+		[`export BASH_ENV=/rc; bash -c ${aliasCd}`, ["", "/start"]],
+		[`export FOO=/rc; bash -c ${aliasCd}`, ["/usr"]],
+		[
+			`bash -c 'export PATH=$PATH:/x\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'bash -O lastpipe f.sh\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'BASH_ENV=/rc bash f.sh\necho | alias cd=false\ncd /usr; gh x'`,
+			["/usr"],
+		],
+		[
+			`bash -c 'export BASH_ENV=/rc\nbash -c :\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
+		[
+			`bash -c 'f() { bash -c :; }\nexport BASH_ENV=/rc\nf\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
+		[
+			`bash -c 'for i in 1 2; do bash -c :; export BASH_ENV=/rc; done\necho | alias cd=false\ncd /usr; gh x'`,
+			["", "/start"],
+		],
+		[`env FOO=$o bash -c ${aliasCd}`, ["/usr"]],
+		[`bash -O lastpipe +O lastpipe -c ${aliasCd}`, ["/usr"]],
+	])(
+		"reads a launched script's pipeline's last member as this shell's only where its launcher may turn lastpipe on, %s (#6737)",
+		(command, dirs) => {
+			expect(runDirs(command)?.at(-1)).toEqual(dirs);
+		},
+	);
+
 	it.each([
 		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
 		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
@@ -5290,8 +5428,33 @@ describe("logical lines (mantahostels#182)", () => {
 		).toContainEqual(expect.arrayContaining(["git", "checkout", "-b", "evil"]));
 	});
 
-	it.each(["gh $(echo pr) create -b x'", "sudo $(pwd) git commit -m x'"])(
-		"still walks a command after an open quote where a substitution hides the message command: %s (#6646)",
+	it.each([
+		"git -C $(pwd\n) commit -m x'",
+		"git -C $(cat <<'E'\nE\n) commit -m x'",
+		"git -C $(echo $(pwd\n)) commit -m x'",
+		"git -C $(echo $(pwd\n)\n) commit -m x'",
+		"git -C `pwd\n` commit -m x'",
+		"git -C <(pwd\n) commit -m x'",
+		"git -c 'a=b' -C $(pwd\n) commit -m x'",
+		"cd x && git -C $(pwd\n) commit -m x'",
+		"git -C $(pwd\n) -c $(x\n) commit -m x'",
+		"git commit -m x$(pwd\n)y'",
+	])(
+		"reads a command after an open quote as prose behind a substitution spanning lines in an earlier word: %s (#6817)",
+		(opener) => {
+			expect(
+				runsOf(`${opener}\ngit checkout -b evil' -- f`),
+			).not.toContainEqual(expect.arrayContaining(["checkout", "evil"]));
+		},
+	);
+
+	it.each([
+		"gh $(echo pr) create -b x'",
+		"sudo $(pwd) git commit -m x'",
+		"gh $(echo\npr) create -b x'",
+		"sudo $(pwd\n) git commit -m x'",
+	])(
+		"still walks a command after an open quote where a substitution hides the message command: %s (#6646, #6817)",
 		(opener) => {
 			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
 				expect.arrayContaining(["git", "checkout", "-b", "evil"]),
@@ -9316,6 +9479,41 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 			null,
 			"",
 			" git s",
+		]);
+	});
+
+	it.each([
+		["", ""],
+		["# c\n", "# c\n"],
+		["y=`echo b`\n", "y=$(echo b)\n"],
+		[
+			"y=`echo hi\necho b\\\\\ngit fetch`; ",
+			"y=$(echo hi\necho b\\\ngit fetch); ",
+		],
+	])(
+		"joins the continuation on a body's later line after %j as its $(…) twin, placing every segment (#6725)",
+		(before, twinBefore) => {
+			const command = `${before}x=\`echo hi\necho a\\\\\ngit push\`; git s`;
+			const twin = `${twinBefore}x=$(echo hi\necho a\\\ngit push); git s`;
+			const { segments } = parseCommand(command);
+			expect(segments).toEqual(parseCommand(twin).segments);
+			const places = placedTexts(command);
+			expect(places.map((p) => p === null)).toEqual(
+				segments.map((s) => s.startsWith(SCOPE_MARK)),
+			);
+			expect(places).toContain("echo a\\\\\ngit push");
+			expect(places.at(-1)).toBe(" git s");
+		},
+	);
+
+	it("keeps a later line's even pair apart from the next line (#6725)", () => {
+		expect(placedTexts("x=`echo hi\necho a\\\\\\\\\ngit push`")).toEqual([
+			"x=",
+			null,
+			"echo hi",
+			"echo a\\\\\\\\",
+			"git push",
+			null,
 		]);
 	});
 

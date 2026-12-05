@@ -68,6 +68,17 @@ const expansionOpenLength = (recorded) =>
 
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
+const RECORDED_SPAN = new RegExp(`${QUOTED}([0-9]+)${SENTINEL_BYTE}`, "g");
+
+/** @param {string} text @param {string[]} spans */
+const restoreSpans = (text, spans) =>
+	text.replace(RECORDED_SPAN, (sentinel, at) => {
+		const span = spans[Number(at)];
+		if (span === undefined)
+			throw new Error(`no recorded span for ${JSON.stringify(sentinel)}`);
+		return span;
+	});
+
 /** @param {string} word @param {string[]} spans */
 function heldSpan(word, spans) {
 	const held = SPAN_WORD.exec(word);
@@ -126,12 +137,33 @@ const DOUBLE_BACKTICK_ESCAPES = `${BACKTICK_ESCAPES}"`;
 const backtickEscapes = (quoted) =>
 	quoted ? DOUBLE_BACKTICK_ESCAPES : BACKTICK_ESCAPES;
 
+/** @typedef {{ text: string, escaped: boolean }} EscapeRun */
+
+const BACKSLASH_PAIR = /\\([\s\S])/g;
+
+/** @param {string} text @param {string} escapable @returns {EscapeRun[]} */
+function parseEscapeRuns(text, escapable) {
+	/** @type {EscapeRun[]} */
+	const runs = [];
+	let from = 0;
+	for (const m of text.matchAll(BACKSLASH_PAIR)) {
+		const c = requiredGroup(m, 1, BACKSLASH_PAIR);
+		if (!escapable.includes(c)) continue;
+		runs.push(
+			{ text: text.slice(from, m.index), escaped: false },
+			{ text: c === "\n" ? "" : c, escaped: true },
+		);
+		from = m.index + m[0].length;
+	}
+	runs.push({ text: text.slice(from), escaped: false });
+	return runs;
+}
+
 /** @param {string} text @param {string} escapable */
 const unescapeAmong = (text, escapable) =>
-	text.replace(/\\([\s\S])/g, (pair, c) => {
-		if (!escapable.includes(c)) return pair;
-		return c === "\n" ? "" : c;
-	});
+	parseEscapeRuns(text, escapable)
+		.map((run) => run.text)
+		.join("");
 
 /** @typedef {[from: number, to: number]} CharPlace */
 /** @typedef {{ text: string, quoted: boolean }} GlobRun */
@@ -645,6 +677,48 @@ function shellOperandAt(words) {
 	return { at: words.length, inline };
 }
 
+/** @param {(string | null)[]} flags */
+function isLastpipeMaybeFlagged(flags) {
+	let may = false;
+	for (let i = 0; i < flags.length; i++) {
+		const flag = flags[i];
+		if (flag === null) return true;
+		if (flag === undefined || flag === "--" || !isOption(SHELL_FLAGS, flag))
+			break;
+		may ||= isStartupSourced(flag);
+		const valued = valuedOptionsIn(flag);
+		for (const [k, name] of valued.entries())
+			if (name === "-O")
+				may = isLastpipeMaybeAfter(may, flag.startsWith("-"), flags[i + 1 + k]);
+		i += valued.length;
+	}
+	return may;
+}
+
+const SHELL_STARTUP_SOURCING = new Set([
+	"-i",
+	"-l",
+	"--login",
+	"--rcfile",
+	"--init-file",
+]);
+
+/** #6737 @param {string} flag */
+const isStartupSourced = (flag) =>
+	optionNamesIn(flag).some((name) => SHELL_STARTUP_SOURCING.has(name));
+
+/** @param {string} flag @returns {string[]} */
+const valuedOptionsIn = (flag) =>
+	optionNamesIn(flag).filter((name) => SHELL_FLAGS.valued.has(name));
+
+/** @param {string} flag @returns {string[]} */
+const optionNamesIn = (flag) =>
+	flag.startsWith("--") ? [flag] : [...flag.slice(1)].map((c) => `-${c}`);
+
+/** @param {boolean} may @param {boolean} on @param {string | null | undefined} name */
+const isLastpipeMaybeAfter = (may, on, name) =>
+	on ? may || name === null || name === "lastpipe" : may && name !== "lastpipe";
+
 /**
  * @param {InterpreterFlags} flags
  * @param {string} word
@@ -772,6 +846,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {true} [envReset]
+ * @property {true} [lastpipeEnv]
  */
 
 /**
@@ -1509,12 +1584,14 @@ module.exports = {
 	BACKTICK_ESCAPES,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
+	parseEscapeRuns,
 	unescapeAmong,
 	isProcessSubstitution,
 	isExtglobGroup,
 	EXTGLOB_SIGILS,
 	isEscapeSpan,
 	heldSpan,
+	restoreSpans,
 	expansionOpenLength,
 	parseArithmeticCommand,
 	isGlobPattern,
@@ -1536,6 +1613,7 @@ module.exports = {
 	programSource,
 	shellStringAt,
 	isShellStringAwaited,
+	isLastpipeMaybeFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

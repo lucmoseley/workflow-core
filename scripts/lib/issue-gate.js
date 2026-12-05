@@ -334,7 +334,7 @@ function checkSpan(line) {
  * @param {string} body
  * @param {RegExpMatchArray} at
  * @param {{determined?: boolean}} [opts]
- * @returns {{written: string, key: string}[]}
+ * @returns {{written: string, key: string, index: number}[]}
  */
 function durationsIn(body, at, opts = {}) {
 	const skip = checkSpan(at[0]);
@@ -351,7 +351,11 @@ function durationsIn(body, at, opts = {}) {
 			const unit = m[2] ?? m[4] ?? m[5] ?? m[6];
 			if (unit === undefined)
 				throw new Error(`no unit group took part in a match of /${re.source}/`);
-			return { written: m[0], key: durationKey(m[1] ?? m[3] ?? "1", unit) };
+			return {
+				written: m[0],
+				key: durationKey(m[1] ?? m[3] ?? "1", unit),
+				index: m.index ?? 0,
+			};
 		});
 }
 
@@ -628,7 +632,7 @@ function followCited(text, m, own, follow) {
  * @typedef {{kind: "window-mismatch", text: string,
  *   recomputed: {stated: string, computed: string, says: string}}} WindowMismatchFault
  * @typedef {{kind: "early-lapse", text: string,
- *   lapse: {moment: string, holds: string}}} EarlyLapseFault
+ *   lapse: {moment: string, ends?: string, holds: string}}} EarlyLapseFault
  * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault} BasisFault
  * @typedef {BasisFault & {words: string, window?: string}} WordedFault
  */
@@ -712,6 +716,73 @@ function momentAt(t) {
 	return Date.parse(`${g.day}T${g.time}${zone}`);
 }
 
+const OPENS_RE =
+	/(?<![\w-])(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)(?![\w-])/i;
+const CLAUSE_BREAK_RE = /[,;:—–]|\.\s/;
+const CLOSES_AT_MOMENT_RE =
+	/(?:(?<![\w-])(?:until|till|through|by|before|to|ending|expiring|lapsing|closing)|(?:\(|(?<![\w-])(?:and|then|but) )(?:ends?|expires?|lapses?|closes?|runs? out))(?: (?:at|on|in|around|about|roughly|or after|or before|no earlier than|no later than))*\s*$/i;
+const ADDED_RE = /^,? (?:for|plus|\+) $/i;
+
+/**
+ * @param {number} at
+ * @param {string} key
+ */
+function windowEnd(at, key) {
+	const [, count, unit] = /^(\d+)(h|month)$/.exec(key) ?? [];
+	if (!count) throw new Error(`no window end for the duration key ${key}`);
+	const n = Number(count);
+	if (unit === "h") return at + n * 36e5;
+	const end = new Date(at);
+	const day = end.getUTCDate();
+	end.setUTCDate(1);
+	end.setUTCMonth(end.getUTCMonth() + n);
+	const monthDays = new Date(
+		Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0),
+	).getUTCDate();
+	end.setUTCDate(Math.min(day, monthDays));
+	return end.getTime();
+}
+
+/**
+ * @param {string} text
+ * @param {RegExpMatchArray} m
+ * @returns {{written: string, at: number, ends?: number}[]}
+ */
+function momentsIn(text, m) {
+	const line = m[0];
+	const windows = durationsIn(text, m, { determined: true });
+	return [...line.matchAll(MOMENT_RE)]
+		.filter((t) => !inCodeSpan(text, (m.index ?? 0) + (t.index ?? 0)))
+		.map((t) => {
+			const start = t.index ?? 0;
+			const end = start + t[0].length;
+			const at = momentAt(t);
+			const before = windows
+				.filter((d) => d.index + d.written.length <= start)
+				.filter((d) => {
+					const gap = line.slice(d.index + d.written.length, start);
+					return (
+						OPENS_RE.test(gap) &&
+						!CLOSES_AT_MOMENT_RE.test(gap) &&
+						!CLAUSE_BREAK_RE.test(gap)
+					);
+				})
+				.at(-1);
+			const after = windows.find((d) =>
+				ADDED_RE.test(line.slice(end, d.index)),
+			);
+			const opened = before ?? after;
+			if (!opened) return { written: t[0], at };
+			const from = Math.min(start, opened.index);
+			const to = Math.max(end, opened.index + opened.written.length);
+			return {
+				written: line.slice(from, to),
+				at,
+				ends: windowEnd(at, opened.key),
+			};
+		});
+}
+
 /**
  * @param {string} text
  * @returns {(EarlyLapseFault & {words: string})[]}
@@ -722,17 +793,14 @@ function earlyLapseFaults(text) {
 	if (!gate || !parsed || parsed.malformed) return [];
 	const lapsesAt = witaDayStart(Date.parse(`${parsed.iso}T00:00:00Z`));
 	const late = [gate, ...liveBases(text)]
-		.flatMap((m) =>
-			[...m[0].matchAll(MOMENT_RE)]
-				.filter((t) => !inCodeSpan(text, (m.index ?? 0) + (t.index ?? 0)))
-				.map((t) => ({ written: t[0], at: momentAt(t) })),
-		)
-		.filter((t) => t.at > lapsesAt)
-		.sort((a, b) => b.at - a.at);
+		.flatMap((m) => momentsIn(text, m))
+		.map((t) => ({ ...t, until: t.ends ?? t.at }))
+		.filter((t) => t.until > lapsesAt)
+		.sort((a, b) => b.until - a.until);
 	const [last] = late;
 	if (!last) return [];
 	const line = gate[0].trim();
-	const holds = new Date(witaDay(last.at - 1) + 864e5)
+	const holds = new Date(witaDay(last.until - 1) + 864e5)
 		.toISOString()
 		.slice(0, 10);
 	return [
@@ -740,7 +808,17 @@ function earlyLapseFaults(text) {
 			kind: "early-lapse",
 			text: line,
 			words: line,
-			lapse: { moment: last.written, holds },
+			lapse: {
+				moment: last.written,
+				...(last.ends === undefined
+					? {}
+					: {
+							ends: new Date(last.ends)
+								.toISOString()
+								.replace(/(?::00)?\.000Z$/, "Z"),
+						}),
+				holds,
+			},
 		},
 	];
 }
@@ -1134,7 +1212,7 @@ const FAULT_KINDS = {
 		refusal: (quoted) =>
 			`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
 		detail: ({ lapse: l }) =>
-			` (it names ${l.moment}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`,
+			` (it names ${l.moment}${l.ends ? `, which ends ${l.ends}` : ""}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`,
 		warn: (f, { now }) =>
 			isLapseOwed(f, now)
 				? {

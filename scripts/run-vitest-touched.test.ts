@@ -18,12 +18,13 @@ import {
 	touchedTemplate,
 } from "./lib/run-vitest-touched-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
-import { WHOLE_SLOT_BOUND } from "./lib/whole-slot-bound-fixture.ts";
 
 isolateEach();
 
+const TOUCHED_BOUND = 120;
+
 const BOUND_READERS = Array.from(
-	{ length: WHOLE_SLOT_BOUND },
+	{ length: TOUCHED_BOUND + 1 },
 	(_, i) => `lib/r${String(i).padStart(3, "0")}.test.ts`,
 );
 
