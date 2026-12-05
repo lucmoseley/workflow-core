@@ -218,19 +218,40 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			"unknown directory",
 			"echo true",
 		],
-		...[
-			"bash -O lastpipe -c",
-			"BASHOPTS=lastpipe bash -c",
-			"export BASH_ENV=/rc; bash -c",
-		].map((launch) => [
-			`${launch} 'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`,
-			"unknown directory",
-			"echo true",
-		]),
 	])("allows %s unlooked-up, and records it", (command, record, verdict) => {
 		expect(denial(command, shared, ghAnswering(verdict))).toBeNull();
 		expect(logs.join("\n")).toContain(record);
 	});
+
+	const aliasedCd = `'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
+	const lastpipeLaunches = [
+		"bash -O lastpipe -c",
+		"BASHOPTS=lastpipe bash -c",
+		"export BASH_ENV=/rc; bash -c",
+	];
+
+	it.each(lastpipeLaunches)(
+		"re-walks a %s script with lastpipe on, its aliased cd unknown (#6840)",
+		(launch) => {
+			expect(
+				denial(`${launch} ${aliasedCd}`, shared, ghAnswering("echo true")),
+			).toBeNull();
+			expect(logs.join("\n")).toContain("unknown directory");
+			expect(readCalls()).not.toContain(`${elsewhere}: pr view 12`);
+		},
+	);
+
+	it.each(lastpipeLaunches)(
+		"re-walks a %s script's plain cd as known (#6840)",
+		(launch) => {
+			denial(
+				`${launch} 'cd ${elsewhere}; x=gh; $x pr merge 12'`,
+				shared,
+				ghAnswering("echo true"),
+			);
+			expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+		},
+	);
 });
 
 describe("what it leaves alone on gh", () => {
