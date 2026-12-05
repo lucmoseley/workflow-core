@@ -118,7 +118,7 @@ Its owning session was not read as working on it. The lander keeps each drop of 
 
 ${kept}
 
-It closes this ticket and deletes them once \`main\` holds the work, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Give a commit of that landing a \`${RELANDS_TRAILER}: ${sha}\` trailer: the lander then reads \`main\` as holding this drop.
+It closes this ticket and deletes them once \`main\` holds the work, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Open a line of that commit's message, or of any later one, with \`${RELANDS_TRAILER}: ${sha}\`: once \`main\` holds it, the lander reads the drop as landed.
 
 Tip commit: ${quoteSubject(subject)}
 

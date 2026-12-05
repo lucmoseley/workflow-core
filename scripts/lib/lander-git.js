@@ -3,6 +3,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
+const { SHA } = require("./cause-line.js");
 const {
 	isPushFaultText,
 	PushRefused,
@@ -216,7 +217,10 @@ function isAbsorbedOn(root, sha, of, derived) {
 }
 
 const RELANDS_TRAILER = "Relands";
-const SHA_PREFIX = /^[0-9a-f]{7,40}$/;
+const RELANDS_LINE = new RegExp(
+	`^${RELANDS_TRAILER}:[ \\t]*\\x60?([0-9a-f]+)(?![0-9a-z])`,
+	"gim",
+);
 
 /**
  * #6879
@@ -225,14 +229,17 @@ const SHA_PREFIX = /^[0-9a-f]{7,40}$/;
  * @param {string} of
  */
 function isRelandedOn(root, sha, of) {
-	const named = readGit(root, [
-		"log",
-		`--format=%(trailers:key=${RELANDS_TRAILER},valueonly,unfold)`,
-		`${sha}..${of}`,
-	])
-		.split("\n")
-		.map((v) => v.trim().toLowerCase())
-		.filter((v) => SHA_PREFIX.test(v));
+	const named = [
+		...readGit(root, [
+			"log",
+			"--format=%B",
+			"--regexp-ignore-case",
+			`--grep=^${RELANDS_TRAILER}:`,
+			`${sha}..${of}`,
+		]).matchAll(RELANDS_LINE),
+	]
+		.map((m) => (m[1] ?? "").toLowerCase())
+		.filter((v) => SHA.test(v));
 	if (named.length === 0) return false;
 	const tip = readGit(root, [
 		"rev-parse",
