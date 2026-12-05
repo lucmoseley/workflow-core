@@ -3719,17 +3719,18 @@ function leadingScopes(walk, leading, segIdx) {
 /**
  * @param {Walk} walk
  * @param {string[]} words
+ * @param {(string | null)[]} texts
  * @param {number} segIdx
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
-function moveCwd(walk, words, segIdx) {
+function moveCwd(walk, words, texts, segIdx) {
 	const {
 		head,
 		rest: [arg],
 	} = splitHead(words, "moveCwd");
 	if (
-		losesCwd(words) ||
-		isShadowed(walk.functions, walk.parsed, segIdx, head) ||
+		losesCwd(texts) ||
+		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
 		arg === undefined
 	) {
 		loseCwd(walk, words);
@@ -4435,7 +4436,7 @@ function stepScript(state, cw, where) {
 		return exportInScript(state, { head, kind }, own.slice(1), where);
 	const texts = [head, ...rest];
 	if (movesCwd(texts)) return cdInScript(state, own, where, false);
-	const ran = isMaybeCd(own, {
+	const stepped = isMaybeCd(own, {
 		text: (w) => knownText(w, spans),
 		argText: (w) => knownText(w, spans),
 		callerScope: null,
@@ -4448,10 +4449,10 @@ function stepScript(state, cw, where) {
 		? cdInScript(state, own, where, true)
 		: state;
 	const runs = unwrap(own, spans);
-	if (runs.every(isGitRun)) return ran;
+	if (runs.every(isGitRun)) return stepped;
 	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	return markScriptUnread(
-		{ ...ran, lost: settleLost(ran.lost, named, false) },
+		{ ...stepped, lost: settleLost(stepped.lost, named, false) },
 		cw.words,
 		false,
 		spans,
@@ -7711,12 +7712,13 @@ function settleCwdDoubt(walk, segIdx) {
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	if (!movesCwd(own)) return false;
+	const texts = own.map((w) => knownText(w, walk.scope.spans));
+	if (!movesCwd(texts)) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
 	}
-	const resolved = moveCwd(walk, own, segIdx);
+	const resolved = moveCwd(walk, own, texts, segIdx);
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;

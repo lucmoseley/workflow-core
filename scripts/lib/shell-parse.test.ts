@@ -2522,6 +2522,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"shopt -s expand_aliases; alias x='cd /c'\nx",
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
+		String.raw`eval '\cd /c'`,
+		`eval '"cd" /c'`,
+		String.raw`eval 'c\d /c'`,
+		`eval "'cd' /c"`,
+		String.raw`eval 'builtin \cd /c'`,
+		String.raw`eval '\pushd /c'`,
 	])(
 		"makes the directory unknown after code run in this shell that may cd, %s (#6714)",
 		(lead) => {
@@ -2540,6 +2546,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
 		(lead) => {
 			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
+		},
+	);
+
+	it.each([
+		[String.raw`\cd /c`, "gh=/c"],
+		[`"cd" /c`, "gh=/c"],
+		[String.raw`c\d /c`, "gh=/c"],
+		[String.raw`builtin \cd /c`, "gh="],
+		[String.raw`\pushd /c`, "gh="],
+	])(
+		"reads a cd whose name is quoted or escaped as a cd, %s (#6714)",
+		(lead, want) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe(want);
 		},
 	);
 
@@ -4065,6 +4084,9 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			"",
 			"/start",
 		]);
+		expect(
+			runDirs(String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
 		expect(runDirs("flock /l -c 'source ./y; find . -x'")?.at(-1)).toEqual([
 			"",
 			"/start",
