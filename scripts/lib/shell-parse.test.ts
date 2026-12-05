@@ -2598,6 +2598,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(INTEGER_WRITES)(
+		"makes a split bash -c script's directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(cwds(`bash -c '${lead}\ncd /usr\ngh x'`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("moves a split bash -c script on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(cwds("bash -c 'declare -i n; n=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
 	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
 		expect(cwds("declare -i n; n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
