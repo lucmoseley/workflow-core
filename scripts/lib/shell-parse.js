@@ -72,6 +72,7 @@ const {
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { noop } = require("./noop.js");
 const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
@@ -3260,6 +3261,7 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {boolean} noRedirects
  * @property {string} arPrev
  * @property {string} arLast
+ * @property {Map<number, Map<string, ScopeValue> | null>} [siteValues]
  */
 
 /**
@@ -3313,6 +3315,9 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
  */
 function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
+	const seeds = callerSeeds(walk);
+	/** @type {SeededBody[]} */
+	const seeded = [];
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, {
 			snapshot: () => apartSnapshot(walk),
@@ -3326,7 +3331,9 @@ function eachSegment(walk, fn) {
 		);
 		const before = call ? apartSnapshot(walk) : null;
 		doubtBodyWrites(walk, segIdx);
+		seedBody(walk.scope, seeds.get(segIdx), seeded);
 		enterLoops(walk, segIdx);
+		recordCallSite(walk, segIdx);
 		stepSegment(walk, typed, segIdx, fn);
 		doubtSplicedCwd(walk, segIdx, typed);
 		if (call && before) {
@@ -3340,6 +3347,7 @@ function eachSegment(walk, fn) {
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		}
+		unseedBodies(walk.scope, seeded, segIdx);
 		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
 	});
@@ -3598,6 +3606,174 @@ function doubtBodyWrites(walk, segIdx) {
 	);
 }
 
+/**
+ * @typedef {{ end: number, values: Map<string, ScopeValue> }} CallerSeed
+ * @typedef {{ end: number, saved: { name: string, dead: boolean, inherited: boolean }[] }} SeededBody
+ */
+
+/**
+ * #7041
+ * @param {Walk} walk
+ * @returns {Map<number, CallerSeed>}
+ */
+function callerSeeds(walk) {
+	const { parsed, scope } = walk;
+	/** @type {Map<number, CallerSeed>} */
+	const out = new Map();
+	if (walk.siteValues) return out;
+	const { definitions } = shellDefinitions(parsed);
+	if (definitions.length === 0) return out;
+	const sites = soleCallSites(parsed, definitions);
+	if (sites.size === 0) return out;
+	const written = bodyWrittenNames(parsed, definitions);
+	if (written === null) return out;
+	const preWalk = buildWalk(parsed, scope.vars, "/", scope.emptyUnset);
+	Object.assign(preWalk.scope, copyVars(scope));
+	/** @type {Map<number, Map<string, ScopeValue> | null>} */
+	const siteValues = new Map([...sites.values()].flat().map((i) => [i, null]));
+	preWalk.siteValues = siteValues;
+	eachSegment(preWalk, noop);
+	for (const { name, at, end } of definitions) {
+		const [first, ...rest] = (sites.get(name) ?? []).map(
+			(i) => siteValues.get(i) ?? null,
+		);
+		if (!first || rest.includes(null)) continue;
+		const values = new Map(
+			[...first].filter(
+				([held, value]) =>
+					!written.has(held) &&
+					rest.every((seen) => {
+						const other = seen?.get(held);
+						return other !== undefined && isSameValue(other, value);
+					}),
+			),
+		);
+		if (values.size > 0) out.set(at, { end, values });
+	}
+	return out;
+}
+
+/**
+ * @param {Parsed} parsed @param {Definition[]} definitions
+ * @returns {Map<string, number[]>}
+ */
+function soleCallSites(parsed, definitions) {
+	/** @type {Map<string, number[]>} */
+	const calls = new Map(definitions.map(({ name }) => [name, []]));
+	/** @type {number[]} */
+	const hidden = [];
+	for (let i = 0; i < parsed.segments.length; i++) {
+		const segment = segmentAt(parsed.segments, i);
+		if (isScopeSegment(segment) || hasDefinitionAt(parsed, i)) continue;
+		const { cw, command } = segmentRead(parsed, i);
+		const { opens } = compoundWords(segment);
+		const head = command.texts[command.at];
+		if (armsLaterCommands(parsed, segment, i, { opens, cw, command }))
+			hidden.push(i);
+		else if (cw.ran && head && command.at === 0 && isPlainCall(cw))
+			calls.get(head)?.push(i);
+	}
+	return keepSoleCalls(parsed, definitions, { calls, hidden });
+}
+
+/**
+ * @param {Parsed} parsed @param {Definition[]} definitions
+ * @param {{ calls: Map<string, number[]>, hidden: number[] }} found
+ * @returns {Map<string, number[]>}
+ */
+function keepSoleCalls(parsed, definitions, { calls, hidden }) {
+	/** @type {Map<string, number[]>} */
+	const out = new Map();
+	for (const [name, at] of calls) {
+		if (name === IMPLICIT_CALLEE) continue;
+		const defs = definitions.filter((d) => d.name === name);
+		if (at.length === 0 || !hidden.every((i) => isInDefinition(defs, i)))
+			continue;
+		if (nameCount(parsed.subject, name) === at.length + defs.length)
+			out.set(name, at);
+	}
+	return out;
+}
+
+const IMPLICIT_CALLEE = "command_not_found_handle";
+
+const CALL_PREFIXES = new Set([
+	"{",
+	"!",
+	"then",
+	"do",
+	"else",
+	"if",
+	"elif",
+	"while",
+	"until",
+]);
+
+/** @param {CommandWords} cw */
+const isPlainCall = (cw) =>
+	cw.words.slice(0, cw.wi).every((word) => CALL_PREFIXES.has(word));
+
+/** @param {string} text @param {string} name */
+const nameCount = (text, name) =>
+	[...text.matchAll(new RegExp(`(?<!\\w)${escapeRe(name)}(?!\\w)`, "g"))]
+		.length;
+
+/**
+ * @param {Parsed} parsed @param {Definition[]} definitions
+ * @returns {Set<string> | null}
+ */
+function bodyWrittenNames(parsed, definitions) {
+	/** @type {Set<string>} */
+	const names = new Set();
+	for (let i = 0; i < parsed.segments.length; i++) {
+		if (!isInDefinition(definitions, i)) continue;
+		for (const name of segmentWrites(parsed, i)) {
+			if (name === null) return null;
+			names.add(name);
+		}
+	}
+	return names;
+}
+
+/** @param {Walk} walk @param {number} segIdx */
+function recordCallSite({ siteValues, scope }, segIdx) {
+	if (!siteValues?.has(segIdx)) return;
+	const known = [...scope.locals].filter(([name]) => !scope.dead.has(name));
+	siteValues.set(segIdx, new Map(known));
+}
+
+/**
+ * @param {Scope} scope @param {CallerSeed | undefined} seed
+ * @param {SeededBody[]} seeded
+ */
+function seedBody(scope, seed, seeded) {
+	if (!seed) return;
+	/** @type {SeededBody["saved"]} */
+	const saved = [];
+	for (const [name, value] of seed.values) {
+		if (scope.locals.has(name)) continue;
+		saved.push({
+			name,
+			dead: scope.dead.delete(name),
+			inherited: scope.inherited?.delete(name) ?? false,
+		});
+		scope.locals.set(name, value);
+	}
+	if (saved.length > 0) seeded.push({ end: seed.end, saved });
+}
+
+/** @param {Scope} scope @param {SeededBody[]} seeded @param {number} segIdx */
+function unseedBodies(scope, seeded, segIdx) {
+	for (let top = seeded.at(-1); top && top.end <= segIdx; top = seeded.at(-1)) {
+		seeded.pop();
+		for (const { name, dead, inherited } of top.saved) {
+			scope.locals.delete(name);
+			if (dead) scope.dead.add(name);
+			if (inherited) scope.inherited?.add(name);
+		}
+	}
+}
+
 /** @type {WeakMap<Parsed, Map<number, (string | null)[]>>} */
 const bodyWritesMemo = new WeakMap();
 
@@ -3617,8 +3793,6 @@ function bodyWrites(parsed) {
 	bodyWritesMemo.set(parsed, out);
 	if (loops.length === 0 && definitions.length === 0) return out;
 	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
-	const inDefinition = (/** @type {number} */ i) =>
-		definitions.some(({ at, end }) => at <= i && i <= end);
 	/** @param {number} from @param {(i: number) => boolean} writer */
 	const add = (from, writer) =>
 		out.set(from, [
@@ -3626,7 +3800,8 @@ function bodyWrites(parsed) {
 			...writes.flatMap((names, i) => (writer(i) ? names : [])),
 		]);
 	for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
-	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
+	for (const { at } of definitions)
+		add(at, (i) => i >= at || isInDefinition(definitions, i));
 	return out;
 }
 
@@ -3634,17 +3809,25 @@ function bodyWrites(parsed) {
 function segmentWrites(parsed, i) {
 	const segment = segmentAt(parsed.segments, i);
 	if (isScopeSegment(segment)) return [];
-	const cw = segmentWords(parsed, i);
-	const { harvested, unmodelled } = writtenNames(
-		cw,
-		buildReadCommand(
-			cw.words.slice(cw.wi),
-			parsed.spans,
-			unglobbedText(parsed.spans),
-		),
-	);
+	const { cw, command } = segmentRead(parsed, i);
+	const { harvested, unmodelled } = writtenNames(cw, command);
 	return [...harvested, ...unmodelled];
 }
+
+/** @param {Parsed} parsed @param {number} i */
+function segmentRead(parsed, i) {
+	const cw = segmentWords(parsed, i);
+	const command = buildReadCommand(
+		cw.words.slice(cw.wi),
+		parsed.spans,
+		unglobbedText(parsed.spans),
+	);
+	return { cw, command };
+}
+
+/** @param {Definition[]} definitions @param {number} i */
+const isInDefinition = (definitions, i) =>
+	definitions.some(({ at, end }) => at <= i && i <= end);
 
 /** @param {Walk} walk @param {string} segment */
 function arithScope(walk, segment) {

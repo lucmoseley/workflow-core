@@ -73,6 +73,12 @@ describe("a pull request is denied", () => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
+	it("a function body read with its caller's variables (#7041)", () => {
+		expect(denial("f() { $x pr create --fill; }; x=gh; f")).toContain(
+			"opens a pull request",
+		);
+	});
+
 	it.each([
 		`bash -c 'x="gh pr create --fill"; $x'`,
 		`bash -c "x=gh; \\$x pr create --fill"`,

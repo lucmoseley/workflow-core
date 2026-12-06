@@ -744,6 +744,49 @@ describe("walkCommands", () => {
 		expect(ghCwd(command)).toEqual(["/usr"]);
 	});
 
+	it.each([
+		"f() { cd $n; gh x; }; n=/usr; f",
+		"f() { cd $n; gh x; }; n=/usr; f; f",
+		"f() { cd $n; gh x; }; n=/usr; (f)",
+		'f() { cd $n; gh x; }; n=/usr; "f"',
+		"f() { cd $n; gh x; }; n=/usr; if true; then f; fi",
+		"f() { cd $n; gh x; }; n=/usr; { f; }",
+		"f() { cd $n; gh x; }; n=/usr; for i in 1; do f; done",
+		"f() { cd $n; gh x; }; n=/usr; ! f",
+	])("reads a body with the value every call sees: %s (#7041)", (command) => {
+		expect(ghCwd(command)).toEqual(["/usr"]);
+	});
+
+	it.each([
+		"f() { cd $n; gh x; }; n=/usr",
+		"f() { cd $n; gh x; }; n=/usr; f; n=/tmp; f",
+		"f() { cd $n; gh x; }; f; n=/usr; f",
+		"f() { cd $n; gh x; }; n=/usr; f; eval f",
+		"f() { cd $n; gh x; }; n=/usr; n=/tmp f",
+		"f() { cd $n; gh x; }; n=/usr; { n=/tmp f; }",
+		"command_not_found_handle() { cd $n; gh x; }; n=/usr; command_not_found_handle; n=/tmp; nosuch",
+		"f() { cd $n; gh x; }; g() { n=/tmp; }; n=/usr; f",
+		"f() { cd $n; gh x; n=/tmp; }; n=/usr; f",
+		'f() { cd $n; gh x; }; n=/usr; y=$(printf "\\x66"); eval "$y"',
+	])(
+		"keeps a body's name unknown where its calls disagree or hide: %s (#7041)",
+		(command) => {
+			expect(ghCwd(command)).toEqual([""]);
+		},
+	);
+
+	it("settles a body's word with its caller's value (#7041)", () => {
+		expect(
+			walkMap("f() { gh $x create --fill; }; x=pr; f", (c) =>
+				c.words.map((w) => c.settleWord(w)).join(" "),
+			),
+		).toEqual(["gh pr create --fill", "f"]);
+	});
+
+	it("drops a call's value once the body ends (#7041)", () => {
+		expect(ghCwd("f() { :; }; cd $n; gh x; n=/usr; f")).toEqual([""]);
+	});
+
 	it("reads a split command's list join past its substitution (#6381)", () => {
 		expect(
 			walkMap("cd /tmp $(true) | cat; x", (c) => c.cwd, { cwd: "/w" }),
