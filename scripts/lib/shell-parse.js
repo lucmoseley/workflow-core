@@ -2537,7 +2537,7 @@ function closeQuoteScopes(kept, body, closers) {
 	const masked = [...kept, ...body, ...closers].join("\n");
 	const left =
 		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
-	if (left < 0) return dropTrailingClosers([...body, ...closers], -left);
+	if (left < 0) return dropTrailingParens([...body, ...closers], -left);
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
 	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
 	return [
@@ -2549,7 +2549,7 @@ function closeQuoteScopes(kept, body, closers) {
 }
 
 /** @param {string[]} texts @param {number} excess */
-function dropTrailingClosers(texts, excess) {
+function dropTrailingParens(texts, excess) {
 	let owed = excess;
 	const trimmed = [...texts];
 	for (const [i, text] of [...texts.entries()].reverse()) {
