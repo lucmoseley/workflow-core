@@ -873,6 +873,7 @@ const WRAPPERS = new Map([
  * @property {ScriptEntry | null} scriptEntry
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {true} [stdinScriptUnread]
  */
 
 /**

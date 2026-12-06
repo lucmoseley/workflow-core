@@ -318,6 +318,23 @@ describe("a -c script reads its run heads in its own scope (#6999)", () => {
 		);
 	});
 
+	it.each([
+		["find . -exec sh -c '$y pr create' \\;", "$y pr create"],
+		["echo '$y pr create' | bash", " bash"],
+		["echo 'export WFC_ALLOW_BRANCH=1' | bash", " bash"],
+	])(
+		"%s, a script entered another way whose text cannot be read, passes logged as unjudged once (#7008)",
+		(command, segment) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledOnce();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				segment,
+			);
+		},
+	);
+
 	it("an eval in the script still reads a variable the child inherits", () => {
 		expect(
 			denial('export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c \'eval "$S"\''),

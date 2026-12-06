@@ -9034,6 +9034,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		...(st.stdinScriptUnread && { stdinScriptUnread: st.stdinScriptUnread }),
 	};
 }
 
@@ -9189,6 +9190,7 @@ const resetsEnv = (w, flags) =>
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
  * @property {string | null} stdin
+ * @property {true} [stdinScriptUnread]
  */
 
 /**
@@ -9432,27 +9434,24 @@ function isLastpipeAssignment(word, spans) {
  * @param {Strip} st
  * @param {string} w
  * @param {string[]} spans
- * @returns {"next" | null}
+ * @returns {"next" | "done" | null}
  */
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	const stdin = stdinScriptOf(st, w, spans);
-	return stdin === null ? null : stripStdinShell(st, stdin, spans);
+	if (!readsStdinScript(st, w, spans)) return null;
+	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
+	st.stdinScriptUnread = true;
+	return "done";
 }
 
-/**
- * @param {Strip} st @param {string} w @param {string[]} spans
- * @returns {string | null}
- */
-const stdinScriptOf = (st, w, spans) =>
+/** @param {Strip} st @param {string} w @param {string[]} spans */
+const readsStdinScript = (st, w, spans) =>
 	SHELLS.includes(w) &&
 	programSource(
 		w,
 		st.ws.slice(1).map((x) => literal(x, spans).text),
-	)?.source === "stdin"
-		? st.stdin
-		: null;
+	)?.source === "stdin";
 
 /**
  * @param {Strip} st
@@ -9717,7 +9716,7 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6828
+ * #6828 #7008
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
@@ -9734,6 +9733,9 @@ function runScripts(run, cmd) {
 		...(evaled === NOT_EVAL
 			? []
 			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
+		...(run.stdinScriptUnread
+			? [{ text: null, callerScope: undefined, ...context }]
+			: []),
 		...(script === NOT_IN_VARIABLE
 			? firstRunScript(run, cmd)
 			: [{ text: script, callerScope: undefined, ...context }]),
