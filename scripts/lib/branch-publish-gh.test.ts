@@ -21,6 +21,8 @@ import { shellQuote } from "./sh-quote.mts";
 
 branchPublishFixture();
 
+const braced = (inner: string) => `$\{${inner}}`;
+
 describe("a pull request is denied", () => {
 	it.each([
 		"gh pr create",
@@ -73,8 +75,11 @@ describe("a pull request is denied", () => {
 		'x=-c; bash $x "gh pr create"',
 		'x=-c; sh $x "gh pr create"',
 		'x="-n 1"; xargs $x gh pr create',
+		`x=pr; gh ${braced("x:-zz")} create --fill`,
+		`x=gh; ${braced("x:-zz")} pr create --fill`,
+		`x=1; gh ${braced("x:+")} pr create --fill`,
 	])(
-		"%s, a command held in an array or a variable (#6818, #6827)",
+		"%s, a command held in an array or a variable (#6818, #6827, #7042)",
 		(command) => {
 			expect(denial(command)).toContain("opens a pull request");
 		},
@@ -328,6 +333,8 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; bash -c '$x'`,
 		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
+		`x=gh; ${braced("x:+echo")} pr create --fill`,
+		`x=pr; gh $x ${braced("x:+view")} 12`,
 		"gh pr view 12",
 		"gh pr create --help",
 		"gh api repos/o/r/pulls",
