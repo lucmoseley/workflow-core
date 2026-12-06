@@ -24,6 +24,8 @@ const METACHARACTERS = `${SPACE};&|<>()`;
 
 const OPEN_TAIL_RE = new RegExp(`[${MARK_BYTES}\`]`, "g");
 
+const IN_COMMAND_FRAMES = /CP*$/;
+
 const PLAIN_WORD_HEAD = /^[\w.,:/=+@%~-]*$/;
 
 const COPROC_NAME_END = new RegExp(
@@ -249,6 +251,8 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string} out
  * @property {string} span
  * @property {number[]} quotedTicks
+ * @property {(number | undefined)[]} quoteWordStarts
+ * @property {QuoteWord[]} quoteWords
  * @property {string} quote
  * @property {string} prefix
  * @property {boolean} escaped
@@ -268,6 +272,8 @@ function heredocEnd(line, { term, dash, inSubst }) {
  */
 
 /** @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript */
+
+/** @typedef {{ start: number, close: number }} QuoteWord */
 
 const WORD_END = new RegExp(`[${METACHARACTERS}]`);
 
@@ -382,6 +388,10 @@ class Lexer {
 	span = "";
 	/** @type {number[]} */
 	quotedTicks = [];
+	/** @type {(number | undefined)[]} */
+	quoteWordStarts = [];
+	/** #6751 @type {QuoteWord[]} */
+	quoteWords = [];
 	quote = "";
 	prefix = "";
 	escaped = false;
@@ -495,6 +505,8 @@ class Lexer {
 			out,
 			span,
 			quotedTicks: [...this.quotedTicks],
+			quoteWordStarts: [...this.quoteWordStarts],
+			quoteWords: [...this.quoteWords],
 			quote,
 			prefix,
 			escaped,
@@ -530,6 +542,8 @@ class Lexer {
 			heredocs: [...saved.heredocs],
 			opened: saved.opened.map((queue) => [...queue]),
 			quotedTicks: [...saved.quotedTicks],
+			quoteWordStarts: [...saved.quoteWordStarts],
+			quoteWords: [...saved.quoteWords],
 			backtickCommands: saved.backtickCommands.map(
 				(command) => command && Lexer.buildLoaded(command),
 			),
@@ -563,6 +577,7 @@ class Lexer {
 			frame === "T" ? Lexer.buildSubst(false) : undefined;
 		this.heredocs[n] = heredoc;
 		this.opened[n] = [];
+		this.quoteWordStarts[n] = undefined;
 	}
 
 	/** @param {boolean} arithmetic */
@@ -586,15 +601,33 @@ class Lexer {
 	/** @param {string} c */
 	pop(c) {
 		const closedFrame = this.frames.slice(-1);
+		const start = this.quoteWordStarts[this.frames.length - 1];
 		this.frames = this.frames.slice(0, -1);
 		if (this.frames) {
 			this.span += c;
+			if (start !== undefined) this.keepQuoteWord(start);
 			return;
 		}
 		const closer = QUOTE_FRAMES.includes(closedFrame) ? "" : c;
 		this.out += this.recordSpan(this.quote + this.span + closer);
 		this.span = "";
 		this.quotedTicks = [];
+		this.quoteWords = [];
+	}
+
+	/** @param {string} quote @param {string} p */
+	openQuoteWord(quote, p) {
+		const inCommand = IN_COMMAND_FRAMES.test(this.frames);
+		if (quote === "'") this.single(p);
+		else this.push("D");
+		if (inCommand)
+			this.quoteWordStarts[this.frames.length - 1] = this.span.length - 1;
+	}
+
+	/** @param {number} start */
+	keepQuoteWord(start) {
+		this.quoteWords = this.quoteWords.filter((word) => word.start < start);
+		this.quoteWords.push({ start, close: this.span.length - 1 });
 	}
 
 	/** @param {string} piece */
@@ -914,8 +947,8 @@ class Lexer {
 			return j + 2;
 		}
 		if (c === "\\") this.escaped = true;
-		else if (c === "'") this.single(this.span.slice(0, -1));
-		else if (c === '"') this.push("D");
+		else if (c === "'" || c === '"')
+			this.openQuoteWord(c, this.span.slice(0, -1));
 		else if (c === "`") this.push("T");
 		else if (nests.includes(c)) this.push(f);
 		return j + 1;
@@ -1171,12 +1204,9 @@ class Lexer {
 				this.escaped = true;
 				break;
 			case "'":
-				body.markQuoted(c);
-				this.single(p);
-				break;
 			case '"':
 				body.markQuoted(c);
-				this.push("D");
+				this.openQuoteWord(c, p);
 				break;
 			case "`":
 				body.markQuoted(c);
@@ -1542,10 +1572,22 @@ class Lexer {
 	masked() {
 		if (!this.frames) return this.out;
 		const literal = new Set(this.quotedTicks);
-		const tail = this.span.replace(OPEN_TAIL_RE, (c, at) =>
-			c === "`" && !literal.has(at) ? c : this.recordSpan(c),
-		);
-		return this.prefix + this.quote + tail;
+		/** @param {number} from @param {number} to */
+		const maskTail = (from, to) =>
+			this.span
+				.slice(from, to)
+				.replace(OPEN_TAIL_RE, (c, at) =>
+					c === "`" && !literal.has(from + at) ? c : this.recordSpan(c),
+				);
+		let tail = "";
+		let next = 0;
+		for (const word of this.quoteWords) {
+			tail +=
+				maskTail(next, word.start) +
+				this.recordSpan(this.span.slice(word.start, word.close));
+			next = word.close + 1;
+		}
+		return this.prefix + this.quote + tail + maskTail(next, this.span.length);
 	}
 }
 

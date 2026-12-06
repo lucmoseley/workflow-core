@@ -5675,6 +5675,29 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it.each([
+		"gh release create v1 --notes x'",
+		"gh release create v1 -n x'",
+		'gh release create "$tag" --notes x\'',
+		"gh release edit $tag --notes=x'",
+		"gh release create v1 -nx'",
+	])("holds gh release's notes as a message: %s (#6735)", (opener) => {
+		expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+	});
+
+	it.each([
+		"gh run download 1 -n x'",
+		"gh pr create -n x'",
+		"gh pr create --notes x'",
+	])(
+		"still splits -n and --notes under a gh command where they are not release notes: %s (#6735)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["checkout", "-b", "evil"]),
+			);
+		},
+	);
+
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
 		(head) => {
@@ -9434,6 +9457,47 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 				"git@/start",
 				"git@/start",
 			]);
+		},
+	);
+});
+
+describe("a quoted word closed inside a quoted multi-line substitution's first line (#6751)", () => {
+	it.each([
+		"'))'",
+		'"))"',
+		"$'))'",
+		"'a)b' 'c)'",
+		"'(('",
+		'"$(echo \\")\\")"',
+		`\${x:-'))'}`,
+	])(
+		"keeps the substitution's scope open past the word's parens: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && git x && flock "a\nb" true)"; git push; echo "\ngit s"`,
+					(c) => `${c.words.join(" ")}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual([
+				"git x@/tmp",
+				"git x@/tmp",
+				"git push@/start",
+				"git s@/start",
+			]);
+		},
+	);
+
+	it.each(["'$(git y)'", "'`git y`'"])(
+		"walks nothing from a single-quoted word's text: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && flock "a\nb" true)"; echo "\ngit s"`,
+					(c) => c.words.join(" "),
+					{ isDir: () => true },
+				),
+			).not.toContain("git y");
 		},
 	);
 });
