@@ -191,6 +191,7 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"env GH_REPO=o/r gh pr merge 12",
 		"env -i GH_REPO=o/r gh pr merge 12",
 		"sudo GH_REPO=o/r gh pr merge 12",
+		"GH_REPO=o/r find . -exec gh pr merge 12 \\;",
 		"GH_REPO=o/r sudo -E gh pr merge 12",
 		"GH_REPO=o/r env -u GH_TOKEN gh pr merge 12",
 		"GH_REPO=o/r sudo --preserve-env=PATH,GH_REPO gh pr merge 12",

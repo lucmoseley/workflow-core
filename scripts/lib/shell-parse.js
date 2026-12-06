@@ -9185,7 +9185,7 @@ function queueFindExecs(st, spans) {
 						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
-						envClears: [...st.envClears],
+						envClears: [],
 					}),
 				);
 		i = first;
@@ -9242,7 +9242,7 @@ const buildPendingRun = (
 	st,
 	{ words, leading, chdirs, unread, stdin, lastpipeEnv, envClears },
 ) => ({
-	envClears,
+	envClears: [...st.envClears, ...envClears],
 	words,
 	wrapperWords: [...st.wrapperWords, ...leading],
 	typedWrappers: st.typedWrappers,
@@ -9487,7 +9487,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const clearsBefore = clearsAcross(st.envClears, st.wrapperWords.length);
+	const clearsBefore = clearsAcross([], st.wrapperWords.length);
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
 		buildPendingRun(st, {
