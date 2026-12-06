@@ -8158,6 +8158,11 @@ function settleCwdDoubt(walk, segIdx) {
 
 const CD_SETS = ["PWD", "OLDPWD"];
 
+/** @param {Scope} scope */
+const forgetCdSets = (scope) => {
+	for (const name of CD_SETS) recordAssignment(scope, name, null);
+};
+
 /**
  * @param {Walk} walk
  * @param {string[]} own
@@ -8174,7 +8179,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
-	for (const name of CD_SETS) recordAssignment(walk.scope, name, null);
+	forgetCdSets(walk.scope);
 	return true;
 }
 
@@ -8220,6 +8225,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 		isDir,
 	);
 	walk.cdAt = -1;
+	forgetCdSets(walk.scope);
 }
 
 /**
@@ -8258,12 +8264,15 @@ function isCwdKeepingEval(args, reading) {
 	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
 	Object.assign(inner, { functions, aliases, aliasValues, coprocRedefinable });
 	let callsOuter = false;
-	eachSegment(inner, (_segment, { words, wi, ran }, segIdx) => {
+	eachSegment(inner, (_segment, cw, segIdx) => {
 		settleCwdDoubt(inner, segIdx);
-		if (!ran) return;
-		const own = words.slice(wi);
-		const heads = own.map((w) => headText(w, inner.scope));
-		const head = heads[commandHeadAt(heads)];
+		const own = cw.words.slice(cw.wi);
+		const command = buildReadCommand(own, parsed.spans, (w) =>
+			headText(w, inner.scope),
+		);
+		callsOuter ||= mayWriteAliases(cw, command);
+		if (!cw.ran) return;
+		const head = command.texts[command.at];
 		callsOuter ||=
 			head === "alias" ||
 			(typeof head === "string" &&

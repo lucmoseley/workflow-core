@@ -1845,8 +1845,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /x; cd /y; cd $OLDPWD; gh y", "/x"],
 		["cd /x; cd $OLDPWD; gh y", "/start"],
 		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/x"],
-		["eval 'cd /x'; cd $PWD; gh y", "/x"],
-		["eval cd /x; cd $OLDPWD; gh y", "/start"],
 	])("reads no stale PWD or OLDPWD after a cd (#6816): %s", (command, dir) => {
 		const env = { PWD: "/p", OLDPWD: "/o" };
 		expect([`gh=${dir}`, "gh="]).toContain(cwds(command, "/start", env).at(-1));
@@ -2663,6 +2661,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		'V=cd; alias x="$V /c"\nx',
 		'N=x; alias "$N=cd /c"\nx',
 		"alias x='cd /c'\neval x",
+		`shopt -s expand_aliases\neval 'BASH_ALIASES[q]="cd /c"'\nq`,
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
 		String.raw`eval '\cd /c'`,
@@ -7044,6 +7043,24 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 			judged(`cd ${WORKTREE}; git checkout x`),
 		);
 	});
+
+	it.each([`eval 'cd ${SHARED}'`, "source ./s", `trap 'cd ${SHARED}' DEBUG`])(
+		"reads no stale PWD or OLDPWD after %s, as after a cd (#6714, #6816)",
+		(runs) => {
+			const judged = (command: string) => {
+				const run = walkGitWith(
+					command,
+					{ scope: "shared" },
+					{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
+				);
+				return [run.calls.map((call) => call.tree), run.logged];
+			};
+			for (const name of ["PWD", "OLDPWD"])
+				expect(judged(`${runs}; git -C "$${name}" checkout x`), name).toEqual(
+					judged(`cd ${SHARED}; git -C "$${name}" checkout x`),
+				);
+		},
+	);
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
 		const r = repoWalk('cd "$SOMEWHERE" && git checkout x');
