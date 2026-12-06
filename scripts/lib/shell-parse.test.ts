@@ -4810,6 +4810,62 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
+		['bash -c "cd /b; echo $(gh y)"', "gh=/start"],
+		['bash -c "cd /b; echo \\$(gh y)"', "gh=/b"],
+		['bash -c "cd /b; echo `gh y`"', "gh=/start"],
+		['bash -c "cd /b;"$(gh y)', "gh=/start"],
+		['flock /l -c "cd /b; echo $(gh y)"', "gh=/start"],
+		["bash -c $(gh y)", "gh=/start"],
+		['watch "cd /b; gh $(x)"', "gh=/b"],
+		["bash -c cd\\ /b\\;gh\\ y", "gh=/b"],
+		["watch cd /b\\; gh y", "gh=/b"],
+	])(
+		"runs an outer substitution of a one-line -c string only outside the script, %s (#6642)",
+		(command, placed) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		["bash -c cd\\ $D\\_x\\;gh\\ y", "gh=/d_x"],
+		['bash -c "cd $D"_x";gh y"', "gh=/d_x"],
+		['bash -c "cd $D/x;gh y"', "gh=/d/x"],
+		[`bash -c "cd $D"'/x;gh y'`, "gh=/d/x"],
+		[`bash -c "cd $D"'_x; true\ngh y'`, "gh=/d_x"],
+	])(
+		"keeps an outer $NAME apart from the escaped or quoted text after it in a -c string, %s (#6708)",
+		(command, placed) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+				{ vars: { D: "/d" } },
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		['bash -c "tee $D/x"', "tee $D/x"],
+		['bash -c "tee $D"/x', "tee $D/x"],
+		[`bash -c "tee $D"'/x'`, "tee $D/x"],
+		['bash -c "tee $D"_x', `tee ${braced("D")}_x`],
+		["bash -c tee\\ $D\\_x", `tee ${braced("D")}_x`],
+		['bash -c "tee \\"$D\\"/x"', 'tee "$D"/x'],
+		['bash -c "tee $D\\$E"', "tee $D$E"],
+	])(
+		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
+		(command, script) => {
+			const texts = walkMap(command, (c) =>
+				c.runs().map((r) => r.scriptText),
+			).flat();
+			expect(texts).toContain(script);
+		},
+	);
+
+	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
 		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
 		["bash -c '{ cd /tmp; } && gh x | cat; gh y'", "/tmp"],

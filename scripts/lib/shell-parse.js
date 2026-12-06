@@ -55,6 +55,7 @@ const {
 } = require("./shell-words.js");
 const {
 	NAME,
+	NAME_CHAR,
 	NAME_PREFIX,
 	isName,
 	parseAssignment,
@@ -2820,10 +2821,18 @@ function closedPiecesValue(word, spans, splice) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
+	/** @type {string | null} */
+	let openName = null;
+	/** @param {string} chunk @param {string | null} endsOpen */
+	const append = (chunk, endsOpen) => {
+		if (chunk === "") return;
+		text = joinAtName(text, openName, chunk);
+		openName = endsOpen;
+	};
 	/** @param {string} raw @param {boolean} double */
 	const add = (raw, double) => {
 		const expanded = expandWordText(raw, double, splice);
-		text += expanded.text;
+		append(expanded.text, expanded.openName);
 		outer.push(...expanded.outer);
 	};
 	let bare = "";
@@ -2840,13 +2849,24 @@ function closedPiecesValue(word, spans, splice) {
 		const piece = decodeDollarQuote(lit, span);
 		add(bare + piece.lit, false);
 		bare = "";
-		if (piece.recorded.startsWith("'")) text += piece.recorded.slice(1);
+		if (piece.recorded.startsWith("'")) append(piece.recorded.slice(1), null);
 		else add(piece.recorded.slice(1), true);
 		return { text: "", stepPast: true };
 	});
 	add(bare + rest, false);
 	return { text, outer };
 }
+
+/**
+ * #6708
+ * @param {string} text
+ * @param {string | null} openName
+ * @param {string} next
+ */
+const joinAtName = (text, openName, next) =>
+	openName !== null && NAME_CHAR.test(next.charAt(0))
+		? `${text.slice(0, -openName.length - 1)}\${${openName}}${next}`
+		: text + next;
 
 /** @param {string} text */
 function isInOpenScope(text) {
@@ -2861,6 +2881,8 @@ function expandWordText(raw, double, splice) {
 	/** @type {string[]} */
 	const outer = [];
 	let i = 0;
+	/** @type {string | null} */
+	let openName = null;
 	const special = double ? DOUBLE_SPECIAL_RE : BARE_SPECIAL_RE;
 	for (
 		let at = specialFrom(raw, 0, special);
@@ -2871,8 +2893,13 @@ function expandWordText(raw, double, splice) {
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
 		i = step.end;
+		openName = step.name ?? null;
 	}
-	return { text: text + raw.slice(i), outer };
+	return {
+		text: text + raw.slice(i),
+		outer,
+		openName: i === raw.length ? openName : null,
+	};
 }
 
 const DOUBLE_SPECIAL_RE = /[\\$`]/;
@@ -2885,9 +2912,24 @@ function specialFrom(raw, from, special) {
 }
 
 /**
+ * @param {string} raw @param {number} end @param {string} name
+ * @param {{ double: boolean, splice: SpliceWord | null }} how
+ */
+function expandedName(raw, end, name, { double, splice }) {
+	const written = `\${${name}}`;
+	if (splice)
+		return { text: splice({ name, written, double }), end, runs: null };
+	const escaped =
+		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
+	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
+		? { text: written, end, runs: null }
+		: { text: `$${name}`, end, runs: null, name };
+}
+
+/**
  * @param {string} raw @param {number} at @param {boolean} double
  * @param {SpliceWord | null} splice
- * @returns {{ text: string, end: number, runs: string | null }}
+ * @returns {{ text: string, end: number, runs: string | null, name?: string }}
  */
 function expandedAt(raw, at, double, splice) {
 	const c = raw.charAt(at);
@@ -2901,14 +2943,11 @@ function expandedAt(raw, at, double, splice) {
 			runs: null,
 		};
 	const name = c === "$" ? NAME_PREFIX.exec(raw.slice(at + 1)) : null;
-	if (name !== null) {
-		const written = `\${${name[0]}}`;
-		return {
-			text: splice ? splice({ name: name[0], written, double }) : written,
-			end: at + 1 + name[0].length,
-			runs: null,
-		};
-	}
+	if (name !== null)
+		return expandedName(raw, at + 1 + name[0].length, name[0], {
+			double,
+			splice,
+		});
 	if (splice && c === "$" && SPECIAL_PARAM_RE.test(next))
 		return {
 			text: splice({ name: null, written: `$${next}`, double }),
@@ -9691,6 +9730,14 @@ const shellStringIn = (st, w, spans) =>
 	);
 
 /**
+ * #6642
+ * @param {string[]} words
+ * @param {string[]} spans
+ */
+const receivedScript = (words, spans) =>
+	words.map((w) => closedPiecesValue(w, spans, null).text).join(" ");
+
+/**
  * #6047
  * @param {Strip} st
  * @param {number} at
@@ -9701,7 +9748,7 @@ function stripShell(st, at, spans) {
 	st.inEnv = false;
 	const script = st.ws[at];
 	if (script === undefined) throw new Error(`no -c script at word ${at}`);
-	st.script = literal(script, spans).text;
+	st.script = receivedScript([script], spans);
 	runScript(
 		st,
 		{
@@ -9802,8 +9849,6 @@ function stripStdinShell(st, stdin, spans) {
  */
 function stepAfterFlags(st, wrapper, spans) {
 	const [head, ...tail] = st.ws;
-	/** @param {string[]} ws */
-	const read = (ws) => ws.map((w) => literal(w, spans).text).join(" ");
 	if (wrapper.command === "flock-command" && head !== undefined) {
 		const f = literal(head, spans).text;
 		if (f === "-c" || f === "--command") {
@@ -9812,7 +9857,7 @@ function stepAfterFlags(st, wrapper, spans) {
 				st.awaitsScript = true;
 				return "cut";
 			}
-			st.script = read([string]);
+			st.script = receivedScript([string], spans);
 			runScript(
 				st,
 				{
@@ -9831,7 +9876,7 @@ function stepAfterFlags(st, wrapper, spans) {
 			return "cut";
 		}
 		if (!st.execs) {
-			st.script = read(st.ws);
+			st.script = receivedScript(st.ws, spans);
 			runScript(
 				st,
 				{ script: st.script, from: typedIndices(st.wordAt), lastpipe: false },
