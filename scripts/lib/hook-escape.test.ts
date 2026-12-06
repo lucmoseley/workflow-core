@@ -274,6 +274,7 @@ describe("a loop's later pass or a function's call (#7046)", () => {
 		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH; f",
 		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH f",
 		"g() { export $x=1; }; f() { g; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=FOO; f; x=WFC_ALLOW_BRANCH; f",
 	])("refuses %s, the escape a later pass or the call exports", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
