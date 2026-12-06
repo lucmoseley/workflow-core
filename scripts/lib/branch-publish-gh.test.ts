@@ -82,6 +82,7 @@ describe("a pull request is denied", () => {
 		`x="gh pr create --fill"; eval '$x; unset x'`,
 		`x="gh pr create --fill"; eval "$x; x=1"`,
 		`x=1 builtin eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin -- eval 'x="gh pr create --fill"'; $x`,
 	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
@@ -287,6 +288,7 @@ describe("what it leaves alone on gh", () => {
 		`eval 'x="gh pr view 1"'; $x`,
 		`x="gh pr view 1"; x=1 eval 'x="gh pr create --fill"'; $x`,
 		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
 		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
 	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
 		expect(denial(command)).toBeNull();

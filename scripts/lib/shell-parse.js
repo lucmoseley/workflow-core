@@ -3576,9 +3576,13 @@ function harvestSegment(walk, cw, segIdx) {
 			sure,
 		});
 	if (command.texts[command.at] === "eval") return { cw, command, sure };
-	forgetNames(scope, writtenNames(cw, command).unmodelled);
+	forgetWritten(scope, cw, command);
 	return null;
 }
+
+/** @param {Scope} scope @param {CommandWords} cw @param {ReadCommand} command */
+const forgetWritten = (scope, cw, command) =>
+	forgetNames(scope, writtenNames(cw, command).unmodelled);
 
 /**
  * #6839
@@ -3592,8 +3596,7 @@ function harvestEval(walk, { cw, command, sure }) {
 		scope.spans,
 		settlersOf(scope),
 	);
-	if (text === NOT_EVAL)
-		return forgetNames(scope, writtenNames(cw, command).unmodelled);
+	if (text === NOT_EVAL) return forgetWritten(scope, cw, command);
 	if (text === null) return forgetNames(scope, [null]);
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
@@ -3606,10 +3609,13 @@ function harvestEval(walk, { cw, command, sure }) {
 	const before = copyVars(inner.scope);
 	eachSegment(inner, noop);
 	const after = inner.scope;
-	const tempNames = command.texts.slice(0, command.at).includes("builtin")
-		? { harvested: [], unmodelled: [] }
-		: assignmentWrites(leading, scope.spans);
-	const temp = [...tempNames.harvested, ...tempNames.unmodelled];
+	const wrapper = command.texts
+		.slice(0, command.at)
+		.findLast((t) => t !== null && !t.startsWith("-"));
+	const temp =
+		wrapper === "builtin"
+			? []
+			: Object.values(assignmentWrites(leading, scope.spans)).flat();
 	const written = [
 		...differing(before.locals, after.locals),
 		...after.dead.difference(before.dead),
