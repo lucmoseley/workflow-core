@@ -8868,7 +8868,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
-		shellLaunch: st.shellLaunch,
+		innermostLaunch: st.innermostLaunch,
 	};
 }
 
@@ -8937,7 +8937,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
-	shellLaunch: null,
+	innermostLaunch: null,
 });
 
 /**
@@ -8966,7 +8966,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
-	shellLaunch: run.shellLaunch,
+	innermostLaunch: run.innermostLaunch,
 	stdin,
 	pending,
 });
@@ -9025,7 +9025,7 @@ const resetsEnv = (w, flags) =>
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} shellLaunch
+ * @property {ScriptLaunch | null} innermostLaunch
  * @property {string | null} stdin
  */
 
@@ -9248,7 +9248,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const shellLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
+	const innermostLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) => ({
 		words: cmd.words,
@@ -9263,7 +9263,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
-		shellLaunch,
+		innermostLaunch,
 		stdin: cmd.stdin,
 		...(st.envReset && { envReset: /** @type {const} */ (true) }),
 		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9273,7 +9273,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	if (first)
 		Object.assign(st, {
 			lastpipeEnv,
-			shellLaunch,
+			innermostLaunch,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
@@ -9456,7 +9456,7 @@ function runScripts(run, cmd) {
 						text: evaled,
 						callerScope: cmd.evalScope(),
 						...context,
-						launch: run.shellLaunch ?? cmd.shellLaunch(),
+						launch: run.innermostLaunch ?? cmd.shellLaunch(),
 					},
 				]),
 		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
