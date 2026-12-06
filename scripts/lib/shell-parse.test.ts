@@ -11524,6 +11524,8 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		`v="gh pr create"; export y="$v"; $y`,
 		`v="gh pr create"; export y=$v; $y`,
 		`v="gh pr create"; readonly y="$v"; $y`,
+		`x="gh pr create"; declare y=$x; $y`,
+		`v="gh pr create"; local y="$v"; $y`,
 		`v="gh pr create"; typeset y="$v"; $y`,
 		`v="gh pr create"; declare -- y="$v"; $y`,
 	])("%s walks gh pr create", (command) => {
@@ -11535,11 +11537,22 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		[`v="gh pr create"; declare y="$v"; eval "$y"`, "gh pr create"],
 		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a;gh pr create"],
 		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a;gh pr create"],
-		[`v="gh pr create"; x=q; export "$o" y="$v"; eval "$x"`, null],
-		[`v="gh pr create"; x=q; declare $o y="$v"; eval "$x"`, null],
+		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a;gh pr create"],
+		[`x='a;gh pr create'; local y="$x"; eval "$y"`, "a;gh pr create"],
+		[`x='$z'; export y=$x; z='gh pr create'; eval $y`, "$z"],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
 	});
+
+	it.each([
+		`v="gh pr create"; x=q; export "$o" y="$v"; eval "$x"`,
+		`v="gh pr create"; x=q; declare $o y="$v"; eval "$x"`,
+	])(
+		"leaves %s's eval text unknown past an unsettled option word",
+		(command) => {
+			expect(lastEval(command)).toBeNull();
+		},
+	);
 
 	it.each([
 		`v="q y=gh"; command export y=$v; $y pr create`,
