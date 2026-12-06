@@ -3297,6 +3297,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("alias ll='ls -l'\ncd /a; ll; gh x")).toEqual(["/a"]);
 	});
 
+	it.each([
+		"alias x='cd /b'\nx; gh x",
+		"alias coproc='cd /b; :'\ncoproc true; gh x",
+		"alias gh='cd /b; gh'\ncd /a; gh x",
+		"alias x='true); cd /b; (true'\n(x)\ngh x",
+		"alias x='true; cd /b'\necho | x\ngh x",
+		"alias y='cd /b' x=y\nx; gh x",
+		"alias x=\"c''d /b\"\nx; gh x",
+		"alias x='pushd /b'\nx; gh x",
+		"alias x='eval cd /b'\nx; gh x",
+		"alias x='true '\nalias y='cd /b'\nx y; gh x",
+		"alias x=y\nalias y='cd /b'\nx; gh x",
+	])(
+		"doubts the cwd where a command calls a literal alias whose value may move it: %s (#6753)",
+		(command) => {
+			expect(last(command)).toContain("");
+		},
+	);
+
 	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
 		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",
 		(command) => {
@@ -4310,6 +4329,23 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it("keeps a -c script subshell's own literal alias inside it (#6650)", () => {
 		expect(
 			runDirs("flock /l -c '(alias cd=true)\ncd /a; gh x'")?.at(-1),
+		).toEqual(["/a"]);
+	});
+
+	it.each([
+		"flock /l -c 'alias x=\"cd /b\"\nx; gh x'",
+		"flock /l -c 'alias x=\"true); cd /b; (true\"\n(x)\ngh x'",
+		"flock /l -c 'alias x=y\nalias y=\"cd /b\"\nx; gh x'",
+	])(
+		"doubts a -c script's cwd where it calls a literal alias whose value may move it: %s (#6753)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toContain("");
+		},
+	);
+
+	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
+		expect(
+			runDirs("flock /l -c 'alias ll=\"ls -l\"\ncd /a; ll; gh x'")?.at(-1),
 		).toEqual(["/a"]);
 	});
 
