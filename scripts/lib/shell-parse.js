@@ -2939,17 +2939,14 @@ const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832, #6852, #6866
+ * #6006, #6832, #6852
  * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim" | "script" | "script-quoted"} ExpandMode
  */
 
 /** #6866 */
 const UNKNOWN_IN_SCRIPT = "$$";
 
-/**
- * #6866
- * @type {Partial<Record<ExpandMode, ExpandMode>>}
- */
+/** @type {Partial<Record<ExpandMode, ExpandMode>>} */
 const SCRIPT_BASE_MODE = { script: "eval", "script-quoted": "verbatim" };
 
 /** @param {ExpandMode} mode */
@@ -9700,7 +9697,6 @@ function evalText(words, cmd, spans) {
 /** @typedef {{ text: string | null, unread: boolean }} ScriptRead */
 
 /**
- * #6866
  * @param {string[]} words
  * @param {Command} cmd
  * @param {string[]} spans
