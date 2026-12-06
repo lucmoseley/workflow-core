@@ -651,7 +651,7 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
-		this.openBacktickCommand()?.lex(this.readBacktickEscape(c));
+		this.openBacktickCommand()?.lex(this.unescapeInBacktick(c));
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
 		else {
@@ -904,7 +904,7 @@ class Lexer {
 	}
 
 	/** @param {string} c */
-	readBacktickEscape(c) {
+	unescapeInBacktick(c) {
 		const quoted = this.backtickFrame()?.quoted ?? false;
 		return backtickEscapes(quoted).includes(c) ? c : `\\${c}`;
 	}
@@ -923,7 +923,7 @@ class Lexer {
 			if (c === "`" || (c === "\\" && j === text.length - 1)) break;
 			const at = j;
 			let read = c;
-			if (c === "\\") read = this.readBacktickEscape(text.charAt(++j));
+			if (c === "\\") read = this.unescapeInBacktick(text.charAt(++j));
 			rawAt.push(...new Array(read.length).fill(at));
 			piece += read;
 		}
