@@ -89,6 +89,13 @@ describe("an unwrapped one-shot", () => {
 			"node_modules/.bin/vitest --silent bench",
 			"a subcommand behind a leading flag, wrongly and knowingly",
 		],
+		["bash -c 'npx vitest run x.test.ts'", "inside a `bash -c` string"],
+		['sh -c "vitest run x.test.ts"', "inside an `sh -c` string"],
+		[
+			"bash -lc 'cd scripts && npx vitest run x.test.ts'",
+			"behind a `cd` inside a `-c` string",
+		],
+		["env FOO=1 npx vitest run x.test.ts", "behind `env`"],
 	])("warns %s — %s", (command) => {
 		expect(verdict(command)).toBe("warn");
 	});
@@ -126,6 +133,7 @@ describe("what it leaves alone", () => {
 		["vitest --watch=false", "--watch=, read as a watcher"],
 		["vitest run x.test.ts --watch", "a --watch anywhere"],
 		["npx vitest watch", "watch behind npx"],
+		["bash -c 'npx vitest --watch'", "a watcher inside a `-c` string"],
 	])("says nothing about a watcher — %s", (command) => {
 		expect(verdict(command)).toBe("allow");
 	});

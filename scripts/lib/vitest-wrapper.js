@@ -1,5 +1,6 @@
 const { ruleOrFallback, shown } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
+const { runText } = require("./shell-words.js");
 
 /** @typedef {import("./guard-verdict.js").Echoed} Echoed */
 
@@ -90,9 +91,14 @@ function decide(command, ctx) {
 	walkCommands(
 		parseCommand(command),
 		(cmd) => {
-			const args = vitestArgs(cmd.words);
-			if (args !== null && !isUnservable(args))
-				hits.push({ echoed: cmd, args });
+			for (const run of cmd.runs()) {
+				const args = vitestArgs(run.words);
+				if (args !== null && !isUnservable(args))
+					hits.push({
+						echoed: { ...cmd, segment: runText(run, cmd.segment) },
+						args,
+					});
+			}
 		},
 		ctx,
 	);

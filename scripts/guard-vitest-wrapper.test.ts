@@ -82,6 +82,15 @@ describe("each exit path", () => {
 		);
 	});
 
+	it("names the launch inside a `bash -c` string, not the shell around it", () => {
+		const text = message("bash -c 'npx vitest run scripts/foo.test.ts'");
+		expect(text).toContain(fragment());
+		expect(text).toContain("This command: npx vitest run scripts/foo.test.ts");
+		expect(text).toContain(
+			`node ${coreFile("scripts/run-vitest.js")} scripts/foo.test.ts`,
+		);
+	});
+
 	it("keeps the latch marker where a compaction clear will find it", () => {
 		message("vitest run x.test.ts");
 		expect(readLatches()).toEqual([
