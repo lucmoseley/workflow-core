@@ -675,10 +675,20 @@ const isWriteRedirect = (kind) =>
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
-/** #6697 @param {string} subject @param {string[]} [spans] @returns {Parsed} */
-function parseCommand(subject, spans = []) {
+/**
+ * #6697 #6858
+ * @param {string} subject @param {string[]} [spans]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Parsed}
+ */
+function parseCommand(
+	subject,
+	spans = [],
+	env = splicePass === null ? process.env : {},
+) {
+	const holdable = isHoldableUnder(env);
 	const start = spans.length;
-	const probe = buildProbePass();
+	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
 	if (probe.found.length === 0) return probed;
 	const values = probedValues(probed, probe.found);
@@ -686,12 +696,16 @@ function parseCommand(subject, spans = []) {
 	let unread = splicesBySegment(probed, probe.found, values);
 	if (!probe.found.every(isUnread)) {
 		spans.length = start;
-		const locate = buildSplicePass(values, (_s, n) => markText(SPLICE_MARK, n));
+		const locate = buildSplicePass(
+			values,
+			(_s, n) => markText(SPLICE_MARK, n),
+			holdable,
+		);
 		const located = parseInPass(locate, subject, spans);
 		unread = splicesBySegment(located, locate.found, values);
 	}
 	spans.length = start;
-	const final = buildSplicePass(values, (s) => s.written);
+	const final = buildSplicePass(values, (s) => s.written, holdable);
 	return Object.assign(parseInPass(final, subject, spans), {
 		unreadSplices: unread,
 	});
@@ -701,29 +715,53 @@ function parseCommand(subject, spans = []) {
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
  * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
- * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[] }} SplicePass
+ * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[], holdable: boolean }} SplicePass
  */
 
 /** @type {SplicePass | null} */
 let splicePass = null;
 
-/** @returns {SplicePass} */
-const buildProbePass = () => ({
+/** @param {boolean} holdable @returns {SplicePass} */
+const buildProbePass = (holdable) => ({
 	found: [],
 	textOf: (_s, n) => markText(SPLICE_MARK, n),
 	outerOf: (n) => [` ${markText(PROBE_MARK, n)}`],
+	holdable,
 });
 
 /**
  * @param {Map<string, Probed>} values
  * @param {(s: Splice, n: number) => string} unread
+ * @param {boolean} holdable
  * @returns {SplicePass}
  */
-const buildSplicePass = (values, unread) => ({
+const buildSplicePass = (values, unread, holdable) => ({
 	found: [],
 	textOf: (s, n) => splicedText(values, s) ?? unread(s, n),
 	outerOf: () => [],
+	holdable,
 });
+
+/** #6858 */
+const HOLD_UNSOUND_ENV =
+	/^(?:BASH_ENV|ENV|PS4|SHELLOPTS|BASHOPTS|BASH_FUNC_.*)$/;
+
+/** #6858 @param {Record<string, string | undefined>} vars */
+function isHoldableUnder(vars) {
+	const inherited = splicePass === null || splicePass.holdable;
+	return (
+		inherited &&
+		!Object.keys(vars).some(
+			(name) => vars[name] !== undefined && HOLD_UNSOUND_ENV.test(name),
+		)
+	);
+}
+
+/** #6858 @param {string[]} texts */
+function endHoldUnlessInert(texts) {
+	if (splicePass !== null && !texts.every(isPlainInertText))
+		splicePass.holdable = false;
+}
 
 /** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
 function parseInPass(pass, subject, spans) {
@@ -1771,6 +1809,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
+		endHoldUnlessInert(texts);
 		kept.push(...texts);
 		lx.keepScopesOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
@@ -1808,7 +1847,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
+		if (lx.open() || isSubstitutionHeld(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2225,6 +2264,10 @@ const INERT_COMMANDS = new Set([
 ]);
 
 /** @param {string} text */
+const isPlainInertText = (text) =>
+	PLAIN_SCRIPT.test(text) && isInertScript(text);
+
+/** @param {string} text */
 const isInertScript = (text) =>
 	text.split(/[;&|\n]+/).every((segment) => {
 		const head = entryAt(segment.trim().split(/[ \t]+/), 0, "command head");
@@ -2233,6 +2276,7 @@ const isInertScript = (text) =>
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentOpen(lx, spans, prefix) {
+	if (splicePass === null || !splicePass.holdable) return false;
 	const { words, wi, ran, beforeSegment } = openCommandWords(lx, prefix);
 	if (!ran || wi !== 0 || beforeSegment.trim() !== "") return false;
 	const texts = words.map((w) => literal(w, spans).text);
@@ -2246,7 +2290,7 @@ function isInertScriptArgumentOpen(lx, spans, prefix) {
 	const options = words.slice(head + 1, head + 1 + at);
 	if (!options.every((o) => isPlainOptionWord(o, spans))) return false;
 	const { text, known } = literal(script, spans);
-	return known && PLAIN_SCRIPT.test(text) && isInertScript(text);
+	return known && isPlainInertText(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
@@ -2282,7 +2326,7 @@ function openCommandWords(lx, prefix) {
 }
 
 /** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isInScriptSubstitution(lx, spans) {
+function isSubstitutionHeld(lx, spans) {
 	const lexed = lx.masked();
 	return lx.openSubstitutionStarts().some((at) => {
 		const prefix = lexed.slice(0, at);
@@ -2588,11 +2632,11 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}
-	if (!isInScriptSubstitution(tracker, spans)) return null;
+	if (!isSubstitutionHeld(tracker, spans)) return null;
 	return (line) => {
 		const after = tracker.clone();
 		after.lex(line);
-		return isInScriptSubstitution(after, spans);
+		return isSubstitutionHeld(after, spans);
 	};
 }
 
@@ -4040,9 +4084,13 @@ const walkStart = ({ cwd, fallbackCwd }) =>
  */
 function walkCommands(parsed, fn, ports) {
 	const seed = walkStart(ports);
-	const launched = ports.launch?.lastpipe
-		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
-		: parsed;
+	const inheritsLastpipeEnv = LASTPIPE_ENV_NAMES.some(
+		(name) => ports.vars[name] !== undefined,
+	);
+	const launched =
+		ports.launch?.lastpipe || inheritsLastpipeEnv
+			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
+			: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
@@ -4072,6 +4120,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					lastpipeEnv: () =>
 						ports.launch?.lastpipeEnv === true ||
+						inheritsLastpipeEnv ||
 						hasLastpipeAssignment(leading, scope.spans) ||
 						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
 						isLastpipeEnvExportedIn(walk.parsed),
