@@ -10065,6 +10065,41 @@ describe("a bare backtick body holding an escaped nested backtick (#6722)", () =
 	});
 });
 
+describe("a bare backtick body holding a backtick nested two escape levels deep (#6877)", () => {
+	const command = "x=`echo \\`echo \\\\\\`git push\\\\\\`\\``; git s";
+
+	it("places the innermost body at its own first character and the tail after the outer closer", () => {
+		const places = placeSegments(parseCommand(command));
+		const push = places[6];
+		expect(push && command.slice(push.from, push.to)).toBe("git push");
+		expect(push?.from).toBe(command.indexOf("git push"));
+		const tail = places.at(-1);
+		expect(tail && command.slice(tail.from, tail.to)).toBe(" git s");
+		expect(tail?.from).toBe(command.lastIndexOf("`") + 2);
+	});
+
+	it("places every segment its $(…) twin places", () => {
+		const placed = (c: string) => placedTexts(c).map((p) => p !== null);
+		expect(placed(command)).toEqual(
+			placed("x=$(echo $(echo $(git push))); git s"),
+		);
+	});
+
+	it.each([
+		["echo `echo \\`echo \\$HOME\\``; git push", " git push"],
+		["x=`echo \\`echo \\$(git push)\\``; git s", "git push"],
+		["x=`echo \\`echo \\\\\\$(git push)\\``; git s", "git push"],
+		["x=`echo $(echo \\`echo \\$HOME\\`)`; git s", " git s"],
+		['x=`echo \\`echo \\\\\\"a\\\\\\"\\``; git s', " git s"],
+		['echo `echo "\\`git \\\\\\$y push\\`"`; git s', "git \\\\\\$y push"],
+	])(
+		"places %j's %j, reading an escape at any level up to the body's",
+		(written, text) => {
+			expect(placedTexts(written)).toContain(text);
+		},
+	);
+});
+
 describe("a bare backtick body read afresh after bash's backslash pass (#6662)", () => {
 	it.each([
 		'echo `echo "\\`gh z\\`"`',
