@@ -746,6 +746,7 @@ const PROBE_RE = markRe(PROBE_MARK);
 
 /** @param {string} mark @param {number} n */
 const markText = (mark, n) => `\${${mark}${n}}`;
+const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /** @param {string} text @param {RegExp} re @param {Splice[]} found @returns {Splice[]} */
 const marksIn = (text, re, found) =>
@@ -9476,8 +9477,6 @@ function receivedScript(st, at, spans) {
 			.join(" ");
 	return { script: read(() => null), located: read(() => UNREAD_SPLICE) };
 }
-
-const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /** @typedef {{ script: string, located: string }} ReceivedScript */
 
