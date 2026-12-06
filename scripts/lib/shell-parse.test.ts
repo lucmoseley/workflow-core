@@ -1840,12 +1840,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
 
-	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
+	const headsAtCwd = (command: string, isDir: (p: string) => boolean) =>
 		walkMap(
 			command,
 			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
 			{ vars: { PWD: "/p", OLDPWD: "/o" }, isDir },
-		).at(-1);
+		);
+	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
+		headsAtCwd(command, isDir).at(-1);
 
 	it.each([
 		["cd /x; cd $PWD; gh y", "/x"],
@@ -1883,9 +1885,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"cd /x; PWD=/q cd /y; cd $OLDPWD; gh y",
 		"cd /x; readonly PWD; cd /y; cd $PWD; gh y",
 		"cd /x; declare -r OLDPWD; cd /y; cd $OLDPWD; gh y",
+		`cd /x; eval "readonly PWD"; cd /y; cd $PWD; gh y`,
+		"cd /x; cd /y; OLDPWD=/q cd -; gh y",
 		"cd -; gh y",
 	])(
-		"keeps PWD and OLDPWD unknown where bash may not hold the walked cd's values (#6952): %s",
+		"keeps PWD and OLDPWD unknown where bash may not hold the walked cd's values, which a sure cd sets (#6952): %s",
 		(command) => {
 			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
 		},
@@ -1894,17 +1898,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		"cd /y; for i in a b; do cd $OLDPWD; gh y; cd /x; done",
 		"cd /y; while :; do cd $PWD; gh y; cd ..; done",
+		`cd /y; for i in a b; do cd $PWD; gh y; eval "cd /x"; done`,
+		"cd /y; for i in a b; do cd $PWD; gh y; x=cd; $x /x; done",
 	])(
-		"forgets PWD and OLDPWD through a loop whose body cds (#6952): %s",
+		"forgets PWD and OLDPWD through a loop whose body may cd, which a sure cd before it sets (#6952): %s",
 		(command) => {
-			const heads = walkMap(
-				command,
-				(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
-				{ isDir: () => true },
-			);
+			const heads = headsAtCwd(command, () => true);
 			expect(heads.find((h) => h.startsWith("gh="))).toBe("gh=");
 		},
 	);
+
+	it("keeps PWD exact past a command that only mentions readonly (#6952)", () => {
+		expect(
+			lastHeadAtCwd(
+				`cd /x; gh pr create --title "make it readonly"; cd $PWD; gh y`,
+				() => true,
+			),
+		).toBe("gh=/x");
+	});
 
 	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6816, #6952)", () => {
 		expect(
@@ -1923,7 +1934,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		);
 	});
 
-	it("forgets every variable after a source it cannot read (#6952)", () => {
+	it("forgets every variable after a source it cannot read, which an unsourced walk keeps (#6952)", () => {
+		expect(cwds("X=/a; cd $X; gh y").at(-1)).toBe("gh=/a");
 		expect(cwds("X=/a; . ./s; cd $X; gh y").at(-1)).toBe("gh=");
 		expect(cwds("X=/a; source ./s; cd $X; gh y").at(-1)).toBe("gh=");
 	});

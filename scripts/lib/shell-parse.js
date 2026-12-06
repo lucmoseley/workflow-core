@@ -3623,6 +3623,7 @@ function bodyWrites(parsed) {
 	const add = (from, writer) =>
 		out.set(from, [
 			...(out.get(from) ?? []),
+			...CD_SETS,
 			...writes.flatMap((names, i) => (writer(i) ? names : [])),
 		]);
 	for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
@@ -3641,8 +3642,7 @@ function segmentWrites(parsed, i) {
 		unglobbedText(parsed.spans),
 	);
 	const { harvested, unmodelled } = writtenNames(cw, command);
-	const cdSets = cw.ran && movesCwd(command.texts) ? CD_SETS : [];
-	return [...harvested, ...unmodelled, ...cdSets];
+	return [...harvested, ...unmodelled];
 }
 
 /** @param {Walk} walk @param {string} segment */
@@ -3916,7 +3916,7 @@ function moveCwd(walk, words, segIdx) {
 	}
 	const r =
 		knownText(arg, walk.scope.spans) === "-"
-			? oldPwdArg(walk.scope)
+			? oldPwdArg(walk, segIdx)
 			: pathArg(arg, walk.scope);
 	const names = walk.scope.emptyNames;
 	if (r && "empty" in r) {
@@ -3935,9 +3935,11 @@ function moveCwd(walk, words, segIdx) {
 
 /**
  * #6952
- * @param {Scope} scope @returns {import("./shell-dirs.js").Resolved | null}
+ * @param {Walk} walk @param {number} segIdx
+ * @returns {import("./shell-dirs.js").Resolved | null}
  */
-function oldPwdArg(scope) {
+function oldPwdArg({ scope, parsed }, segIdx) {
+	if (hasCdSetsPrefix(parsed, segIdx)) return null;
 	const old = scope.locals.has("OLDPWD") ? lookupVar("OLDPWD", scope) : null;
 	return old?.startsWith("/") ? { path: old } : null;
 }
@@ -8196,34 +8198,55 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const before = walk.dirs;
 	walk.dirs = stepDirs(before, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
-	if (resolved && !isCdSetsBound(walk.parsed, segIdx))
+	const { parsed } = walk;
+	if (resolved && !hasCdSetsPrefix(parsed, segIdx) && !mayFreezeCdSets(parsed))
 		setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
 	else forgetCdSets(walk.scope);
 	return true;
 }
 
-const FREEZES_RE =
-	/\breadonly\b|\b(?:declare|typeset|local)\b[^;&|\n]*\s[-+]\w*r/;
-
 /**
  * #6952
  * @param {Parsed} parsed @param {number} segIdx
  */
-function isCdSetsBound(parsed, segIdx) {
+function hasCdSetsPrefix(parsed, segIdx) {
 	const { words, assignStart, assignEnd } = segmentWords(parsed, segIdx);
-	const prefixed = assignmentWrites(
+	const { harvested, unmodelled } = assignmentWrites(
 		words.slice(assignStart, assignEnd),
 		parsed.spans,
 	);
-	return (
-		[...prefixed.harvested, ...prefixed.unmodelled].some((name) =>
-			CD_SETS.includes(name ?? ""),
-		) ||
-		parsed.segments.some((segment) =>
-			FREEZES_RE.test(asWritten(segment, parsed.spans)),
-		)
+	return [...harvested, ...unmodelled].some((name) =>
+		CD_SETS.includes(name ?? ""),
 	);
 }
+
+const FREEZES_RE = new RegExp(
+	`\\breadonly\\b|\\b(?:${[...NAME_DECLARERS].join("|")})\\b[^;&|\\n]*\\s[-+]\\w*r`,
+);
+
+/**
+ * #6952
+ * @param {Parsed} parsed
+ */
+const mayFreezeCdSets = (parsed) =>
+	parsed.segments.some((_, i) => {
+		const cw = segmentWords(parsed, i);
+		const { texts, at } = buildReadCommand(
+			cw.words.slice(cw.wi),
+			parsed.spans,
+			unglobbedText(parsed.spans),
+		);
+		const head = texts[at];
+		if (head === undefined) return false;
+		if (head === null || head === "eval")
+			return FREEZES_RE.test(texts.join(" "));
+		const args = texts.slice(at + 1);
+		return (
+			head === "readonly" ||
+			(NAME_DECLARERS.has(head) &&
+				args.some((arg) => arg === null || /^[-+]\w*r/.test(arg)))
+		);
+	});
 
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
