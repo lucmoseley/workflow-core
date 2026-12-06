@@ -2325,7 +2325,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			{},
 			["gh=/start"],
 		],
-		[`alias bash=f\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`function bash { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
 		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
 		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
 	])(
