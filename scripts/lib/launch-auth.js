@@ -1,3 +1,4 @@
+const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { spawnRaw } = require("./child-spawn.js");
 const { claudeBin } = require("./claude-bin.js");
@@ -7,6 +8,7 @@ const { parseDaemonStatus } = require("./daemon-status.js");
 const { buildKeyHelper } = require("./overflow-key.js");
 const { readEnviron } = require("./proc-environ.js");
 const {
+	buildSignInText,
 	overflowSeatsOf,
 	readDeclaredSeats,
 	seatOfLaunch,
@@ -20,6 +22,8 @@ const RULE =
 	"a workflow-core model launch bills the subscription seat, never per token (#2236)";
 
 const NOT_LOGGED_IN = "the seat is not logged in";
+
+const UNSET_REMEDY = "Unset what set it, or launch from a shell without it.";
 
 // guess, #2236
 const OFF = ["0", "false", "no", "off"];
@@ -144,29 +148,55 @@ function daemonRefusal(bin, env, cwd, spawn) {
 }
 
 /**
+ * @param {string} why
+ * @returns {{why: string, remedy: string}}
+ */
+const unsetIt = (why) => ({ why, remedy: UNSET_REMEDY });
+
+/** @param {string} seat */
+function buildLoginRemedy(seat) {
+	const text = buildSignInText(seat);
+	return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/**
  * @param {{authMethod?: string, apiProvider?: string}} status
  * @param {NodeJS.ProcessEnv} env
+ * @returns {{why: string, remedy: string}}
  */
 function sourceOf(status, env) {
 	switch (status.authMethod) {
 		case "api_key":
-			return isSet(env.ANTHROPIC_API_KEY)
-				? "ANTHROPIC_API_KEY is set"
-				: "an API key is stored in the seat's config";
+			return unsetIt(
+				isSet(env.ANTHROPIC_API_KEY)
+					? "ANTHROPIC_API_KEY is set"
+					: "an API key is stored in the seat's config",
+			);
 		case "oauth_token":
-			return "ANTHROPIC_AUTH_TOKEN is set";
+			return unsetIt("ANTHROPIC_AUTH_TOKEN is set");
 		case "api_key_helper":
-			return "an apiKeyHelper setting is in force";
+			return unsetIt("an apiKeyHelper setting is in force");
 		case "third_party": {
 			const flags = providerFlags(env);
-			return flags.length > 0
-				? `${flags.join(", ")} ${flags.length > 1 ? "are" : "is"} set`
-				: `the API provider is ${status.apiProvider}`;
+			return unsetIt(
+				flags.length > 0
+					? `${flags.join(", ")} ${flags.length > 1 ? "are" : "is"} set`
+					: `the API provider is ${status.apiProvider}`,
+			);
 		}
 		case "none":
-			return NOT_LOGGED_IN;
+			return {
+				why: NOT_LOGGED_IN,
+				remedy: buildLoginRemedy(
+					isSet(env.CLAUDE_CONFIG_DIR)
+						? env.CLAUDE_CONFIG_DIR
+						: path.join(env.HOME ?? "~", ".claude"),
+				),
+			};
 		default:
-			return `\`auth status\` reports authMethod ${JSON.stringify(status.authMethod)}`;
+			return unsetIt(
+				`\`auth status\` reports authMethod ${JSON.stringify(status.authMethod)}`,
+			);
 	}
 }
 
@@ -176,11 +206,8 @@ function sourceOf(status, env) {
  * @returns {string|null}
  */
 function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
-	const refused = (
-		/** @type {string} */ why,
-		remedy = "Unset what set it, or launch from a shell without it.",
-	) =>
-		`this model launch would not bill the subscription: ${why}. Rule: ${RULE}. ${remedy}`;
+	const refused = (/** @type {string} */ why, remedy = UNSET_REMEDY) =>
+		`this model launch would not bill the subscription: ${why}. ${remedy} Rule: ${RULE}.`;
 	if (isSet(env.ANTHROPIC_BASE_URL))
 		return refused("ANTHROPIC_BASE_URL is set");
 	if (bg) {
@@ -211,7 +238,8 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 		!isSet(env.ANTHROPIC_AUTH_TOKEN)
 	)
 		return null;
-	return refused(sourceOf(status, env));
+	const source = sourceOf(status, env);
+	return refused(source.why, source.remedy);
 }
 
 if (require.main === module) {
@@ -228,4 +256,9 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { launchAuthRefusal, NOT_LOGGED_IN, STATUS_TIMEOUT_MS };
+module.exports = {
+	buildLoginRemedy,
+	launchAuthRefusal,
+	NOT_LOGGED_IN,
+	STATUS_TIMEOUT_MS,
+};
