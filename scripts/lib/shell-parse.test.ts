@@ -9355,7 +9355,6 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		[`echo $((1+\${a['\`git push -f\nx\`']}))`, "git push -f"],
 		['echo "$( (( \'`git push -f "a\nb"`\' )) )"', "git push -f"],
 		['echo "$(echo $(( \'`git push -f "a\nb"`\' )))"', "git push -f"],
-		['echo "$(echo \'`git push -f "a\nb"`\')"', "git push -f"],
 		['echo "$((\n\'`git push -f "a\nb"`\'\n))"', "git push -f"],
 		['echo "$(cat <<EOF\n\'`git push -f "a\nb"`\'\nEOF\n)"', "git push -f"],
 	])(
@@ -9381,10 +9380,30 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		"[[ -v 'a[%s]' ]]",
 		"declare 'a[%s]=1'",
 		"let 'a[%s]=1'",
+		"read $'a\\x5b%s]'",
+		"read $'a\\133%s]'",
+		"printf -v $'a\\x5b%s]' x",
+		"declare $'a\\x5b%s]=1'",
+		"b='['; read a$b'%s]'",
+		`read a\${b}'%s]'`,
+		"printf -v a$b'%s]' x",
+		"v=$'a\\x5b'; read $v'%s]'",
 	])(
-		"still walks a backtick single-quoted in an array subscript, which bash evaluates: %j",
+		"still walks a backtick single-quoted in an array subscript, which bash evaluates, its [ written or expanded: %j",
 		(template) => {
 			const command = template.replace("%s", '`git push -f "a\nb"`');
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(/^git push -f/),
+			);
+		},
+	);
+
+	it.each([
+		['echo "$(echo \'`git push -f "a\nb"`\')"'],
+		["echo 'a[`git push -f \"a\nb\"`]'"],
+	])(
+		"over-walks a backtick bash leaves literal, nested or in a word holding [, so a guard denies more: %j",
+		(command) => {
 			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
 				expect.stringMatching(/^git push -f/),
 			);
