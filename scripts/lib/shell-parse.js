@@ -3923,16 +3923,17 @@ function absoluteIn(cwd, word, scope) {
 	return cwd ? normAbs(`${cwd}/${p}`) : "";
 }
 
+/** @param {Pick<WalkPorts, "cwd" | "fallbackCwd">} ports */
+const walkStart = ({ cwd, fallbackCwd }) =>
+	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
+
 /**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  */
 function walkCommands(parsed, fn, ports) {
-	const seed =
-		typeof ports.cwd === "string" && ports.cwd.startsWith("/")
-			? ports.cwd
-			: ports.fallbackCwd;
+	const seed = walkStart(ports);
 	const launched = ports.launch?.lastpipe
 		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 		: parsed;
@@ -9526,6 +9527,7 @@ module.exports = {
 	joinPlaces,
 	chainAt,
 	walkCommands,
+	walkStart,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,
