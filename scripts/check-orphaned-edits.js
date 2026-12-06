@@ -630,17 +630,15 @@ async function judgeLanded(f, root) {
 			)
 		: [];
 	const inMain = f.worktree === null && ref !== null;
-	const clearOf = (/** @type {Orphan} */ o) =>
-		inMain ? readLevelClear(f.tree, o.path, LANDED_REF) : null;
-	const [first] = f.orphans;
-	const firstClear = first ? clearOf(first) : null;
 	f.orphans.forEach((o, i) => {
 		o.landed = landed[i] ?? null;
-		if (o.landed === "blob") return;
-		if ((i === 0 ? firstClear : clearOf(o))?.held === "appended")
-			o.landed = "appended";
 	});
-	f.levelClears = firstClear !== null && isCutOver(f.tree);
+	const [first] = f.orphans;
+	const clear =
+		inMain && first ? readLevelClear(f.tree, first.path, LANDED_REF) : null;
+	if (first && first.landed !== "blob" && clear?.held === "appended")
+		first.landed = "appended";
+	f.levelClears = clear !== null && isCutOver(f.tree);
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }
 
