@@ -4270,17 +4270,16 @@ function harvestSegment(walk, cw, segIdx) {
 		headText(w, scope),
 	);
 	const sure = scope.replaying === true || isSureWrite(walk, segIdx);
+	const head = command.texts[command.at];
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length) {
 		const own = command.words.slice(command.at);
-		const head = command.texts[command.at];
 		harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 			segIdx,
 			sure,
 		});
 	}
-	if (command.texts[command.at] === "eval")
-		harvestEval(walk, cw, command, sure);
+	if (head === "eval") harvestEval(walk, cw, command, sure);
 	else forgetWritten(scope, cw, command);
 }
 
