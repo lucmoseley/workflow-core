@@ -2865,6 +2865,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`env PWD=/p bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
 		[`export PWD=/p; bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
 		[`bash -c 'cd "$PWD"\ngh y'`, { PWD: "/p" }, "gh="],
+		[`OLDPWD=/o bash -c 'cd "$OLDPWD"\ngh y'`, {}, "gh="],
 	])(
 		"walks a split shell script with the launch's own environment, %s (#6954)",
 		(command, vars, placed) => {
