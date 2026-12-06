@@ -2879,8 +2879,8 @@ async function runQueueLander(deps) {
 		};
 		try {
 			while (true) {
-				// #7050
-				await new Promise((r) => setImmediate(r));
+				// #7005
+				await nextTurn();
 				const from = run;
 				const next = await remote(
 					retried,
@@ -2901,6 +2901,8 @@ async function runQueueLander(deps) {
 		lock.release();
 	}
 }
+
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const RED_KINDS = /** @type {const} */ ([
 	"rerun-files",
