@@ -4,14 +4,15 @@ const path = require("node:path");
 const { isUnder } = require("./is-under.mts");
 const { readProcCwd } = require("./claude-sessions.js");
 const { loadedUnder } = require("./esm-closure.mts");
-const { REAL_PROC, procRoot } = require("./proc-root.mts");
-const { parentInFields, readStatFields } = require("./proc-stat.js");
+const { procRoot } = require("./proc-root.mts");
+const { readChildPids } = require("./proc-children.js");
 const { readProcTable } = require("./proc-table.js");
 const {
 	PROGRAM,
 	PROGRAM_NAME,
 	bootLinkOf,
 	bootLinkProgram,
+	execCopy,
 	readRunningProgram,
 } = require("./refill-control-code.js");
 const {
@@ -280,24 +281,6 @@ function registrationKeeper(root, codeDir, log) {
 // guess, #5668
 const HOLD_RELOG_MS = 10 * 60 * 1000;
 
-/** @returns {string[] | null} */
-function readChildPids() {
-	let entries;
-	try {
-		entries = fs.readdirSync(REAL_PROC);
-	} catch {
-		return null;
-	}
-	return entries.filter(
-		(e) =>
-			/^\d+$/.test(e) &&
-			parentInFields(readStatFields(e, REAL_PROC)) === process.pid,
-	);
-}
-
-/** @typedef {(file: string, args: string[], env: NodeJS.ProcessEnv) => void} Exec */
-const proc = /** @type {NodeJS.Process & {execve: Exec}} */ (process);
-
 /** @param {{program: string, codeDir: string, log: (line: string) => void}} opts */
 function codeUpdater({ program, codeDir, log }) {
 	const root = rootOf(program);
@@ -352,16 +335,7 @@ function codeUpdater({ program, codeDir, log }) {
 			const why = loadFailure(dir);
 			if (why !== null) throw new Error(`its program does not load: ${why}`);
 			log(`adopting ${short(running)}..${short(tip)}`);
-			proc.execve(
-				process.execPath,
-				[
-					process.execPath,
-					...process.execArgv,
-					path.join(dir, PROGRAM),
-					...process.argv.slice(2),
-				],
-				process.env,
-			);
+			execCopy(path.join(dir, PROGRAM));
 		} catch (err) {
 			refused = tip;
 			log(
