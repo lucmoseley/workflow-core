@@ -3334,7 +3334,9 @@ function expandVars(text, scope, mode = "strict") {
 		if (!ref) return null;
 		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
-		out += isSplitting(base) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		const word = isSplitting(base) ? splitOnIfs(val, assumedIfs(scope)) : val;
+		if (word === null && !isScript(mode)) return null;
+		out += word ?? UNKNOWN_IN_SCRIPT;
 		s = ref.rest;
 	}
 	return out + s;
@@ -3382,7 +3384,58 @@ const baseMode = (mode) => SCRIPT_BASE_MODE[mode] ?? mode;
 
 /** @typedef {"eval" | "script"} ScriptWordMode */
 
-const IFS_RUN_RE = /[ \t\n]+/g;
+const DEFAULT_IFS = " \t\n";
+
+/**
+ * @param {Scope} scope
+ * @returns {string | null}
+ */
+function ifsOf(scope) {
+	if (scope.dead.has("IFS")) return null;
+	const val = scope.locals.has("IFS")
+		? scope.locals.get("IFS")
+		: (scope.vars.IFS ?? DEFAULT_IFS);
+	return typeof val === "string" ? val : null;
+}
+
+/** #6845 @param {Scope} scope */
+const assumedIfs = (scope) => ifsOf(scope) ?? DEFAULT_IFS;
+
+/** @param {string} settled */
+const splitFields = (settled) =>
+	settled.split(WORD_BREAK).filter((f) => f !== "");
+
+/**
+ * #6845
+ * @param {string} val
+ * @param {string} ifs
+ * @returns {string | null}
+ */
+function splitOnIfs(val, ifs) {
+	const delimiters = new Set(ifs);
+	/** @param {string} c */
+	const isBlank = (c) => delimiters.has(c) && DEFAULT_IFS.includes(c);
+	let out = "";
+	let field = "";
+	let at = 0;
+	while (at < val.length) {
+		const c = val.charAt(at);
+		if (!delimiters.has(c)) {
+			field += c;
+			at++;
+			continue;
+		}
+		while (isBlank(val.charAt(at))) at++;
+		if (delimiters.has(val.charAt(at))) {
+			if (field === "") return null;
+			at++;
+			while (isBlank(val.charAt(at))) at++;
+		}
+		out += field + WORD_BREAK;
+		field = "";
+	}
+	return out + field;
+}
 
 const SUBSCRIPTED_RE = new RegExp(
 	`^(${NAME})(?:\\[(@|\\*|0|[1-9][0-9]*)\\])?$`,
@@ -3440,10 +3493,8 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.length === 0 || elements.includes("")) return null;
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
-	if (at === "*")
-		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
-			? null
-			: elements.join(" ");
+	if (at === "*" && !isSplitting(mode))
+		return elements.join(assumedIfs(scope).charAt(0));
 	return elements.join(
 		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
 	);
@@ -3455,16 +3506,17 @@ const isSplitting = (mode) => mode === "split" || mode === "eval";
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
-	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
-	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
-	if (/[*?[\r\v\f]|[+@!]\(/.test(val)) return null;
-	return mode === "split" && setsIfs(scope) ? null : val;
+	if (mode === "eval") return /[*?[]/.test(val) ? null : val;
+	if (mode === "strict") {
+		const ifs = ifsOf(scope);
+		const splits = ifs === null || hasIfsChar(val, ifs);
+		return /[$`'";|&()<>*?\s]/.test(val) || splits ? null : val;
+	}
+	return /[*?[\r\v\f]|[+@!]\(/.test(val) ? null : val;
 }
 
-/** @param {Scope} scope */
-const setsIfs = (scope) =>
-	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
-	(scope.vars.IFS ?? " \t\n") !== " \t\n";
+/** @param {string} val @param {string} ifs */
+const hasIfsChar = (val, ifs) => [...ifs].some((c) => val.includes(c));
 
 const SOURCING_RE =
 	/(?:(?:^|[;&|(]|then|do|else)[ \t\n\v\f\r]*|\n[ \t\v\f\r]*)(source|\.|eval)[ \t\n\v\f\r]/;
@@ -4043,7 +4095,7 @@ function wordFields(word, scope, declares) {
 		return null;
 	const settled = settleWord(word, scope);
 	if (settled === null || settled === word) return null;
-	const fields = settled.split(WORD_BREAK).filter((f) => f !== "");
+	const fields = splitFields(settled);
 	if (fields.length === 0) return null;
 	return fields.map((f) =>
 		knownText(f, []) === f
@@ -4495,21 +4547,32 @@ function arrayElements(body, scope) {
 	/** @type {string[]} */
 	const elements = [];
 	for (const w of commandWords(segment, { bare: true }).words) {
-		if (/[*?[{~]/.test(w.replace(SPAN_SENTINEL_RE, ""))) return null;
-		const r = pathArg(w, inBody);
-		if (r !== null) {
-			elements.push("path" in r ? r.path : "");
-			continue;
-		}
-		const text =
-			hasExpansion(w.replace(SPAN_SENTINEL_RE, "")) ||
-			MULTI_FIELD_REF_RE.test(asWritten(w, parsed.spans))
-				? null
-				: assignedText(w, inBody);
-		if (text === null) return null;
-		elements.push(text);
+		const fields = elementFields(w, inBody);
+		if (fields === null) return null;
+		elements.push(...fields);
 	}
 	return elements;
+}
+
+/**
+ * #6845, #6977
+ * @param {string} w @param {Scope} inBody
+ * @returns {string[] | null}
+ */
+function elementFields(w, inBody) {
+	const bare = w.replace(SPAN_SENTINEL_RE, "");
+	if (/[*?[{~]/.test(bare)) return null;
+	const r = pathArg(w, inBody);
+	if (r !== null) return ["path" in r ? r.path : ""];
+	if (
+		!hasExpansion(bare) &&
+		!MULTI_FIELD_REF_RE.test(asWritten(w, inBody.spans))
+	) {
+		const text = assignedText(w, inBody);
+		return text === null ? null : [text];
+	}
+	const split = settleWord(w, inBody);
+	return split === null ? null : splitFields(split);
 }
 
 /** @param {Scope} scope @param {string} name */

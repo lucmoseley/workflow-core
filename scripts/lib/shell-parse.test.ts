@@ -107,6 +107,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const scriptTexts = (command: string) =>
+	walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+	);
+
 const walkWritten = (command: string): string[] => {
 	const parsed = parseCommand(command);
 	const out: string[] = [];
@@ -10234,9 +10239,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 
 	it("hands the body to the command that opened it, as a script it runs", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push"]);
 	});
@@ -11255,6 +11259,14 @@ describe("the walk reads a command held in an array or a variable as the words b
 			[],
 		]);
 	});
+
+	it.each([
+		[`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`, "gh pr create $$"],
+		["IFS=:; y='pr::create'; eval gh $y", "gh $$"],
+		["IFS=:; y='pr:create'; eval gh $y", "gh pr create"],
+	])("reads %s's eval text as %j (#6845)", (command, text) => {
+		expect(scriptTexts(command).at(-1)).toEqual([text]);
+	});
 });
 
 describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
@@ -11328,12 +11340,47 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, null],
-		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, null],
-		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, null],
+		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, "gh:pr:create"],
+		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, "gh pr"],
+		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`x="\${b[*]}"; eval "$x"`, null],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
+	});
+});
+
+describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () => {
+	it.each([
+		["IFS=:; x=gh:pr:create; $x", ["gh", "pr", "create"]],
+		["IFS=:; x=gh:pr:; $x", ["gh", "pr"]],
+		['IFS=": "; x="gh : pr:create"; $x', ["gh", "pr", "create"]],
+		["IFS=$'\\t'; x=$'gh\\tpr'; $x", ["gh", "pr"]],
+		['IFS=:; x="gh pr create"; $x', ["gh pr create"]],
+		['IFS=; x="gh pr create"; $x', ["gh pr create"]],
+		["IFS=+-/; x=gh,pr; $x", ["gh,pr"]],
+		["IFS=a-c; x=gh_b_pr; $x", ["gh_b_pr"]],
+		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
+		[`IFS=:; y="gh:pr:create"; a=($y); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`y="gh pr"; a=($y); "\${a[@]}" create`, ["gh", "pr", "create"]],
+		[`IFS=:; a=(gh pr create); ${"$"}{a[*]}`, ["gh", "pr", "create"]],
+		['x="a ;"; IFS=:; echo $x', ["echo", "a ;"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each(["IFS=:; x=:gh:pr; $x", "IFS=:; x=gh::pr; $x"])(
+		"leaves %s, which splits an empty field, unknown",
+		(command) => {
+			expect((lastRun(command) ?? [])[0]).toBe("$x");
+		},
+	);
+
+	it.each([
+		['IFS=:; x="a:b"; rm $x', null],
+		['IFS=$1; x="a:b"; rm $x', null],
+		['IFS=,; x="a:b"; rm $x', "a:b"],
+	])("resolves %s's argument to the path %j", (command, path) => {
+		expect(walkMap(command, (c) => c.resolveWord("$x")).at(-1)).toBe(path);
 	});
 });
 
@@ -11350,35 +11397,31 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 		['x="a ;"; echo "$x"', ["echo", "a ;"]],
 		[`a=(-exec gh \\;); find . "\${a[@]}"`, ["find", ".", "-exec", "gh", ";"]],
 		[`a=("a;b" '$y'); echo \${a[*]}`, ["echo", "a;b", "$y"]],
+		[`y="pr create"; a=(gh $y); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[
+			`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
+			["find", ".", "-exec", "gh", "pr", "create", ";"],
+		],
+		[`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`, ["xp", "q", "ry"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
 
 	it.each([
 		'x="a* ;"; echo $x',
-		'x="a ;"; IFS=:; echo $x',
 		"shopt -s extglob; x='@(g)h pr'; echo $x",
 		"x='+(g)h'; echo $x",
 		"x='!(g)h'; echo $x",
-	])(
-		"leaves %s's value unknown, a glob or a set IFS deciding its fields",
-		(command) => {
-			expect(lastRun(command)?.at(-1)).toBe("$x");
-		},
-	);
+	])("leaves %s's value unknown, a glob deciding its fields", (command) => {
+		expect(lastRun(command)?.at(-1)).toBe("$x");
+	});
 
-	it.each([
-		`y="pr create"; a=(gh $y); "\${a[@]}"`,
-		`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
-		`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`,
-		`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`,
-		`set -- gh pr; a=("$@"); "\${a[@]}"`,
-	])(
-		"leaves %s's array unknown, bash splitting its element into several",
-		(command) => {
-			expect(lastRun(command)?.at(-1)).toBe(`${"$"}{a[@]}`);
-		},
-	);
+	it("leaves an array unknown whose element splits on positional parameters the walk does not hold", () => {
+		expect(lastRun(`set -- gh pr; a=("$@"); "\${a[@]}"`)?.at(-1)).toBe(
+			`${"$"}{a[@]}`,
+		);
+	});
 });
 
 describe("a second heredoc opened on one line inside a substitution (#6932)", () => {
@@ -11428,9 +11471,8 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 
 	it("hands each body to its own opener, in order, on the per-line fallback", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E; bash <<F\ngit push\nE\ngit status\nF\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push", "git status"]);
 	});
@@ -11457,7 +11499,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
 		[`eval '$y;'"$u"`, null],
 		[`x='a *'; eval $x`, null],
-		[`x='a;b'; IFS=:; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, "a;b"],
 		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
 		[`x=\\$y; eval "$x"`, "$y"],
 		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
