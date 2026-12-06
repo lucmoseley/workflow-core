@@ -3056,16 +3056,16 @@ const isSplitting = (mode) => mode === "split" || mode === "eval";
 function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
 	if (mode === "eval") return /[*?[]/.test(val) ? null : val;
-	if (mode === "strict")
-		return /[$`'";|&()<>*?\s]/.test(val) || hasIfsChar(val, scope) ? null : val;
+	if (mode === "strict") {
+		const ifs = ifsOf(scope);
+		const splits = ifs === null || hasIfsChar(val, ifs);
+		return /[$`'";|&()<>*?\s]/.test(val) || splits ? null : val;
+	}
 	return /[$`'";|&()<>*?[\r\v\f]/.test(val) ? null : val;
 }
 
-/** @param {string} val @param {Scope} scope */
-function hasIfsChar(val, scope) {
-	const ifs = ifsOf(scope);
-	return ifs === null || [...ifs].some((c) => val.includes(c));
-}
+/** @param {string} val @param {string} ifs */
+const hasIfsChar = (val, ifs) => [...ifs].some((c) => val.includes(c));
 
 const SOURCING_RE =
 	/(?:(?:^|[;&|(]|then|do|else)[ \t\n\v\f\r]*|\n[ \t\v\f\r]*)(source|\.|eval)[ \t\n\v\f\r]/;

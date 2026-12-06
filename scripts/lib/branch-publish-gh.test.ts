@@ -119,9 +119,12 @@ describe("a pull request is denied", () => {
 		"IFS=:; x=gh:pr:create; $x",
 		`IFS=:; y=gh:pr:create; a=($y); "\${a[@]}"`,
 		`unset IFS; a=(gh pr create); eval "\${a[*]}"`,
-	])("%s, a head split on an assigned IFS (#6845)", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+	])(
+		"%s, a head split or joined on the IFS the walk tracks (#6845)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
