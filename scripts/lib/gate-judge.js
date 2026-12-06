@@ -487,13 +487,16 @@ function answer(patterns, read, override, citedNote = "") {
 		patterns.length > 0 ? [basisRefusal(patterns, "the wording patterns")] : [];
 	if (refusing.length > 0)
 		parts.push(modelRefusal(refusing, parts.length > 0, override));
-	const kinds = [...new Set([...patterns, ...refusing].map((f) => f.kind))];
+	const kinds = /** @type {[RefusedKind, ...RefusedKind[]]} */ ([
+		...new Set([...patterns, ...refusing].map((f) => f.kind)),
+	]);
 	return { refusal: [...parts, ...notes].join("\n\n"), advice: "", kinds };
 }
 
 /**
- * @typedef {{refusal: string|null, advice: string,
- *   kinds: import("./issue-gate.js").BasisFault["kind"][]}} GateWriteVerdict
+ * @typedef {import("./issue-gate.js").BasisFault["kind"]} RefusedKind
+ * @typedef {{refusal: null, advice: string, kinds: []}
+ *   | {refusal: string, advice: "", kinds: [RefusedKind, ...RefusedKind[]]}} GateWriteVerdict
  */
 /**
  * @param {string} body
