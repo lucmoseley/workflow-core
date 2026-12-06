@@ -65,9 +65,9 @@ describe("the parse-fallback replay (#7141)", () => {
 			buildCall("ls\nls", "t3"),
 			buildCall(shapes["line-split"], "t4"),
 			buildCall(shapes["line-split"], "t5"),
-			buildCall(shapes["script-join"], "t6"),
+			buildCall(shapes["dash-c"], "t6"),
 			buildCall(shapes["nested-backtick"], "t7"),
-			buildCall(shapes["script-join"].replace("y", "z"), "t8", LAST_WEEK),
+			buildCall(shapes["dash-c"].replace("y", "z"), "t8", LAST_WEEK),
 		]);
 		expect(out).toMatchObject({
 			calls: 7,
@@ -86,7 +86,7 @@ describe("the parse-fallback replay (#7141)", () => {
 			]),
 		).toEqual([
 			[shapes["line-split"], 2],
-			[shapes["script-join"], 1],
+			[shapes["dash-c"], 1],
 			[shapes["nested-backtick"], 1],
 		]);
 	});

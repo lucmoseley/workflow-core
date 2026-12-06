@@ -15,10 +15,6 @@ export const buildFallbackShapes = (
 		"script-join",
 		`bash <<< ${shellQuoteAlways(inLineSplit(command))}`,
 	],
-	[
-		"script-join",
-		"script-join",
-		`bash -c ${shellQuoteAlways(`git s\n${command}`)}`,
-	],
+	["dash-c", "script-join", `bash -c ${shellQuoteAlways(`git s\n${command}`)}`],
 	["nested-backtick", "nested-backtick", inNestedBacktick(command)],
 ];
