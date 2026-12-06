@@ -120,7 +120,7 @@ type Report = ReturnType<typeof measure> & {
 function writeText(out: Report) {
 	const pct = (out.rate * 100).toFixed(3);
 	const lines = [
-		`window: ${out.days} day(s), ${out.transcripts} transcript(s), ${out.calls} Bash call(s), ${out.distinct} distinct command(s), ${out.replayed} replayed`,
+		`window: ${out.days} day(s), ${out.transcripts} transcript(s), ${out.calls} Bash call(s), ${out.distinct} distinct command(s)`,
 		`parse-fallback refusals: ${out.refused} of ${out.distinct} distinct (${pct}%)`,
 		`by path: ${JSON.stringify(out.byPath)}`,
 		`by guard: ${JSON.stringify(out.byGuard)}`,
