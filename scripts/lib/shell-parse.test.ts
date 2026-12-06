@@ -69,6 +69,8 @@ const INTEGER_WRITES = [
 	`declare -i n; : ${braced("n=$X")}`,
 	`declare -i n; : ${braced("n[0]:=$X")}`,
 	`declare -ia a; : ${braced("a[1]:=$X")}`,
+	'declare -i n; printf $Y %s "$X"',
+	'declare -i n; y="-v n"; printf $y %s "$X"',
 ];
 
 const DIR = "/fx";
@@ -2958,6 +2960,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		'printf "$f" a b; cd /usr',
+		'printf "-$f" a b; cd /usr',
+		"wait -n$f; cd /usr",
+		'wait "$f"; cd /usr',
+	])(
+		"makes the directory unknown after a cd an option word the walk cannot read precedes, since it may carry printf -v or wait -p, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		'printf "%s$f" a b; cd /usr',
+		'printf "--$f" a b; cd /usr',
+		'declare -i n; printf --vn %s "$X"; cd /usr',
+		"declare -i n; wait --pn; cd /usr",
+	])(
+		"moves on a cd after a word bash cannot read as an option, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+		},
+	);
+
 	it.each(INTEGER_WRITES)(
 		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
@@ -3033,7 +3059,6 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
-		expect(cwds('printf "$f" a b; cd /usr; gh x').at(-1)).toBe("gh=/usr");
 		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
