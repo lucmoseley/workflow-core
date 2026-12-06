@@ -9225,7 +9225,7 @@ function stripOne(st, first, spans) {
 	if (!wrapper) return "done";
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
-	if (!sweepWrapperFlags(st, w, wrapper, spans)) return "cut";
+	if (!sweepWrapperFlags(st, wrapper, spans)) return "cut";
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
@@ -9642,17 +9642,12 @@ function sweepFlags(st, wrapper, spans) {
 	return true;
 }
 
-/**
- * @param {Strip} st
- * @param {string} w
- * @param {WrapperGrammar} wrapper
- * @param {string[]} spans
- */
-function sweepWrapperFlags(st, w, wrapper, spans) {
+/** @param {Strip} st @param {WrapperGrammar} wrapper @param {string[]} spans */
+function sweepWrapperFlags(st, wrapper, spans) {
 	st.keepsEnv = false;
 	st.preserved = [];
 	if (!sweepFlags(st, wrapper, spans)) return false;
-	if (w !== "sudo") return true;
+	if (wrapper !== WRAPPERS.get("sudo")) return true;
 	st.envReset = true;
 	if (!st.keepsEnv) clearEnv(st, null, st.preserved);
 	return true;
