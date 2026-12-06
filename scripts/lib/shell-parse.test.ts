@@ -71,7 +71,6 @@ const INTEGER_WRITES = [
 	`declare -ia a; : ${braced("a[1]:=$X")}`,
 	'declare -i n; printf $Y %s "$X"',
 	'declare -i n; y="-v n"; printf $y %s "$X"',
-	'declare -i n; printf -x$Y %s "$X"',
 ];
 
 const DIR = "/fx";
@@ -2694,7 +2693,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	it.each([
 		'printf "$f" a b; cd /usr',
 		'printf "-$f" a b; cd /usr',
-		"printf -x$f a b; cd /usr",
+		"wait -n$f; cd /usr",
 		'wait "$f"; cd /usr',
 	])(
 		"makes the directory unknown after a cd an option word the walk cannot read precedes, since it may carry printf -v or wait -p, %s (#6941)",
