@@ -2239,6 +2239,31 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[`bash -c 'cd /b\necho "$(gh y)"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho $(gh y)'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho "\`gh y\`"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[
+			`bash -c 'cd /b\nx="$(cd c; gh y)"\ngh z'`,
+			["cd=/start", "cd=/b", "gh=/b/c", "gh=/b"],
+		],
+		[
+			`bash -c 'cd /b\necho "a$(echo "$(gh y)")"'`,
+			["cd=/start", "gh=/b", "echo=/b", "echo=/b"],
+		],
+	])(
+		"walks a double-quoted substitution on a split shell script's later line, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command).slice(1)).toEqual(placed);
+		},
+	);
+
+	it("splits an open quote's later line at a guarded command inside a double-quoted substitution, as at a bare one (#6864)", () => {
+		const placed = ["echo=/start", "gh=/start", "echo=/start"];
+		expect(cwds(`echo 'a\necho $(gh y)'`)).toEqual(placed);
+		expect(cwds(`echo 'a\necho "$(gh y)"'`)).toEqual(placed);
+	});
+
 	const lastGh = (command: string, vars: Record<string, string>) =>
 		cwds(command, "/start", vars)
 			.filter((c) => c.startsWith("gh="))
