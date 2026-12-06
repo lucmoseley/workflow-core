@@ -2375,15 +2375,15 @@ function buildFallbackSplitter(lx, spans) {
 		if (opens) overRead = { walk: Lexer.buildOverRead(lx.spans, floor), floor };
 		const open = overRead;
 		/** @param {string} text */
-		const maskInOverRead = (text) => maskText(open?.walk ?? lx, text);
+		const maskInWalk = (text) => maskText(open?.walk ?? lx, text);
 		if (split === null) {
-			const masked = maskInOverRead(line);
+			const masked = maskInWalk(line);
 			open?.walk.endLineInSubstitutions();
 			open?.walk.carryScopesAndSubstitutions();
 			return { texts: [...subshellStart, masked], slots };
 		}
 		overRead = null;
-		const inside = maskInOverRead(split.inside);
+		const inside = maskInWalk(split.inside);
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];

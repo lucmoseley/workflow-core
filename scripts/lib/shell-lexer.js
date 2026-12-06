@@ -413,7 +413,7 @@ class Lexer {
 	carriedScopes = new TopScopes();
 	/** #6738 @type {Lexer[]} */
 	substitutions = [];
-	/** #6742 @type {LexState[]} */
+	/** @type {LexState[]} */
 	carriedSubstitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
@@ -438,7 +438,7 @@ class Lexer {
 		this.carriedScopes = scopes;
 		this.scopes = scopes.clone();
 		this.carriedSubstitutions = substitutions;
-		this.substitutions = Lexer.loadSubstitutions(substitutions);
+		this.substitutions = Lexer.buildLoadedSubstitutions(substitutions);
 	}
 
 	saveSubstitutions() {
@@ -567,7 +567,7 @@ class Lexer {
 				(command) => command && Lexer.buildLoaded(command),
 			),
 			scopes: saved.scopes.clone(),
-			substitutions: Lexer.loadSubstitutions(saved.substitutions),
+			substitutions: Lexer.buildLoadedSubstitutions(saved.substitutions),
 			substitutionCloses: [...saved.substitutionCloses],
 			arrayCloses: [...saved.arrayCloses],
 		});
@@ -581,7 +581,7 @@ class Lexer {
 	}
 
 	/** @param {LexState[]} saved */
-	static loadSubstitutions(saved) {
+	static buildLoadedSubstitutions(saved) {
 		return saved.map((body) => Lexer.buildLoaded(body));
 	}
 

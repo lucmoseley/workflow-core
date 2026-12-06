@@ -5908,12 +5908,9 @@ describe("logical lines (mantahostels#182)", () => {
 	])(
 		"walks the script a runner runs past a substitution whose `)` closes on a later line: %s (#6742)",
 		(command) => {
-			expect(runsOf(command).at(-1)).toEqual([
-				"git",
-				"push",
-				"origin",
-				":main",
-			]);
+			const runs = runsOf(command);
+			expect(runs.at(-1)).toEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual(["-c", "git push origin :main"]);
 		},
 	);
 
