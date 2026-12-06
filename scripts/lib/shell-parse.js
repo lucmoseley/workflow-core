@@ -3376,9 +3376,11 @@ function stepSegment(walk, typed, segIdx, fn) {
 			text: (w) => headText(w, walk.scope),
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
 			aliases: walk.aliases,
+			aliasValues: walk.aliasValues,
 			integers: walk.integers,
 		},
 	);
+	if (rebinding.movesCwd) doubtAliasCall(walk, head, segment);
 	harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
@@ -3697,7 +3699,7 @@ const buildScratchScope = (scope, vars) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable, aliases, integers } = walk;
+	const { functions, coprocRedefinable, aliases, aliasValues, integers } = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -3707,6 +3709,7 @@ function openScope(walk) {
 		functions,
 		coprocRedefinable,
 		aliases,
+		aliasValues,
 		integers,
 		vars,
 	});
@@ -3739,6 +3742,7 @@ function closeScope(walk) {
 		walk.functions = back.functions;
 		walk.coprocRedefinable = back.coprocRedefinable;
 		walk.aliases = back.aliases;
+		walk.aliasValues = back.aliasValues;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -4301,6 +4305,11 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 			stack.length,
 			...withEnclosingRebinding(stack, step.rebinding),
 		);
+		if (step.rebinding.movesCwd) {
+			const escaped = escapedAliasCall(stack, apart);
+			stack.splice(0, stack.length, ...escaped.stack);
+			apart.splice(0, apart.length, ...escaped.apart);
+		}
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -4426,6 +4435,18 @@ function withUnread(state, names) {
 const LOST_CHDIR = { dir: "-", read: true, holds: "maybe" };
 
 /**
+ * #6753
+ * @param {ScriptState[]} stack @param {(ScriptSnapshot & ApartSpan)[]} apart
+ */
+const escapedAliasCall = (stack, apart) => ({
+	stack: stack.map((frame) => ({
+		...frame,
+		chdirs: [...frame.chdirs, LOST_CHDIR],
+	})),
+	apart: apart.map((span) => ({ ...span, last: true })),
+});
+
+/**
  * @param {boolean} opens
  * @param {ScriptState} state
  * @param {ScriptState[]} stack
@@ -4462,6 +4483,19 @@ function stepScriptCommand(
 	if (functions !== next.functions) next = { ...next, functions };
 	const cw = commandWords(segment, { place: buildSegmentPlace(parsed, head) });
 	const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
+	const rebinding = rebindingAt(
+		parsed,
+		{ segment, head, cw },
+		{
+			text: (w) => knownText(w, spans),
+			isNumberName: (name) => isScriptNumberName(next, name, spans),
+			aliases: next.aliases,
+			aliasValues: next.aliasValues,
+			integers: next.integers,
+		},
+	);
+	if (rebinding.movesCwd)
+		next = { ...next, chdirs: [...next.chdirs, LOST_CHDIR] };
 	if (cw.ran)
 		out.push({
 			words: cw.words.slice(cw.wi),
@@ -4475,16 +4509,6 @@ function stepScriptCommand(
 			}),
 		});
 	const where = { parsed, segIdx: head, spans };
-	const rebinding = rebindingAt(
-		parsed,
-		{ segment, head, cw },
-		{
-			text: (w) => knownText(w, spans),
-			isNumberName: (name) => isScriptNumberName(next, name, spans),
-			aliases: next.aliases,
-			integers: next.integers,
-		},
-	);
 	const stepped = cw.ran
 		? stepScript(next, cw, where)
 		: assignAlone(next, cw.words, assigned, where);
@@ -7259,7 +7283,7 @@ const mayRedefineUnshown = (cw, command) =>
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {Pick<Bindings, "aliases" | "integers"> & {
+ * @param {Pick<Bindings, "aliases" | "aliasValues" | "integers"> & {
  *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
@@ -7269,24 +7293,20 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		parsed.spans,
 		reading.text,
 	);
-	const callsAlias = [
+	const called = [
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
-	].some((word) => word !== null && reading.aliases.has(word));
-	if (callsAlias)
+	].filter((word) => word !== null);
+	if (called.some((word) => reading.aliases.has(word)))
 		return {
+			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
-			aliases: [],
 			reachesEnclosing: true,
-			integers: [],
+			movesCwd: called.some((word) =>
+				isCwdMovingAlias(word, reading, new Set()),
+			),
 		};
-	if (runsApart(parsed, head))
-		return {
-			commands: [],
-			aliases: [],
-			reachesEnclosing: false,
-			integers: [],
-		};
+	if (runsApart(parsed, head)) return UNBOUND;
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -7295,7 +7315,9 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	/** @type {IsNumberName} */
 	const isNumberName = (name) =>
 		!reassigned.has(name) && reading.isNumberName(name);
-	const aliases = literalAliasNames(command);
+	const defined = literalAliases(command);
+	const aliases = defined?.map(({ name }) => name) ?? null;
+	const aliasValues = defined ?? [];
 	const integers = integerNames(command);
 	if (
 		isEvaluatingLet(command, isNumberName) ||
@@ -7311,42 +7333,87 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		)
 	)
 		return {
+			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			aliases: aliases ?? [],
-			reachesEnclosing: false,
+			aliasValues,
 			integers,
 		};
 	if (aliases !== null)
 		return {
+			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
-			reachesEnclosing: false,
+			aliasValues,
 			integers,
 		};
 	return {
+		...UNBOUND,
 		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
-		aliases: [],
-		reachesEnclosing: false,
 		integers,
 	};
 }
 
 /**
  * @typedef {{ commands: readonly string[], aliases: readonly string[],
- *   reachesEnclosing: boolean, integers: readonly string[] }} Rebinding
+ *   aliasValues: readonly AliasValue[], reachesEnclosing: boolean,
+ *   movesCwd: boolean, integers: readonly string[] }} Rebinding
  */
+
+/** @type {Rebinding} */
+const UNBOUND = {
+	commands: [],
+	aliases: [],
+	aliasValues: [],
+	reachesEnclosing: false,
+	movesCwd: false,
+	integers: [],
+};
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
 
-/** @param {ReadCommand} command @returns {string[] | null} */
-function literalAliasNames({ words, texts, at, spans }) {
+/**
+ * @param {ReadCommand} command
+ * @returns {AliasValue[] | null}
+ */
+function literalAliases({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
 	const args = words.slice(at + 1).map((word) => unexpandedText(word, spans));
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
 		.filter((arg) => arg.includes("="))
-		.map((arg) => beforeFirst(arg, "="));
+		.map((arg) => ({
+			name: beforeFirst(arg, "="),
+			value: arg.slice(arg.indexOf("=") + 1),
+		}));
+}
+
+/** #6753 */
+const UNREAD_ALIAS_VALUE = /["'\\$`]|\s$/;
+const ALIAS_VALUE_BREAK = /[\s;&|()<>{}!]+/;
+const CWD_MOVERS = new Set(["cd", "pushd", "popd", ...CODE_RUNNERS]);
+
+/**
+ * @param {string} name
+ * @param {Pick<Bindings, "aliases" | "aliasValues">} bound
+ * @param {Set<string>} seen
+ * @returns {boolean}
+ */
+function isCwdMovingAlias(name, bound, seen) {
+	if (seen.has(name) || !bound.aliases.has(name)) return false;
+	seen.add(name);
+	const values = bound.aliasValues.get(name);
+	if (values === undefined) return true;
+	return values.some(
+		(value) =>
+			UNREAD_ALIAS_VALUE.test(value) ||
+			value
+				.split(ALIAS_VALUE_BREAK)
+				.some(
+					(word) => CWD_MOVERS.has(word) || isCwdMovingAlias(word, bound, seen),
+				),
+	);
 }
 
 /**
@@ -7357,8 +7424,24 @@ const withNames = (set, names) =>
 	names.every((name) => set.has(name)) ? set : new Set([...set, ...names]);
 
 /**
+ * @param {ReadonlyMap<string, readonly string[]>} map
+ * @param {readonly AliasValue[]} added
+ * @returns {ReadonlyMap<string, readonly string[]>}
+ */
+function withValues(map, added) {
+	if (added.length === 0) return map;
+	const next = new Map(map);
+	for (const { name, value } of added)
+		next.set(name, [...(next.get(name) ?? []), value]);
+	return next;
+}
+
+/**
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
- *   aliases: ReadonlySet<string>, integers: ReadonlySet<string> }} Bindings
+ *   aliases: ReadonlySet<string>,
+ *   aliasValues: ReadonlyMap<string, readonly string[]>,
+ *   integers: ReadonlySet<string> }} Bindings
+ * @typedef {{ name: string, value: string }} AliasValue
  */
 
 /** @returns {Bindings} */
@@ -7366,17 +7449,19 @@ const emptyBindings = () => ({
 	functions: new Set(),
 	coprocRedefinable: false,
 	aliases: new Set(),
+	aliasValues: new Map(),
 	integers: new Set(),
 });
 
 /** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{ functions, coprocRedefinable, aliases, integers },
+	{ functions, coprocRedefinable, aliases, aliasValues, integers },
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
+	aliasValues: withValues(aliasValues, rebinding.aliasValues),
 	integers: withNames(integers, rebinding.integers),
 });
 
@@ -8052,8 +8137,13 @@ function isEnvWord(name, scope) {
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
 function doubtSplicedCwd(walk, segIdx, segment) {
+	if (!isSpliceUnread(walk.parsed, segIdx, walk.scope)) return;
+	doubtCwdAt(walk, segIdx, segment);
+}
+
+/** @param {Walk} walk @param {number} segIdx @param {string} segment */
+function doubtCwdAt(walk, segIdx, segment) {
 	const { parsed } = walk;
-	if (!isSpliceUnread(parsed, segIdx, walk.scope)) return;
 	loseCwd(walk, [unmask(segment, parsed.spans)]);
 	walk.dirs = stepDirs(
 		walk.dirs,
@@ -8064,6 +8154,20 @@ function doubtSplicedCwd(walk, segIdx, segment) {
 		},
 		() => false,
 	);
+}
+
+/**
+ * #6753
+ * @param {Walk} walk @param {number} segIdx @param {string} segment
+ */
+function doubtAliasCall(walk, segIdx, segment) {
+	doubtCwdAt(walk, segIdx, segment);
+	walk.stack = walk.stack.map((frame) => ({
+		...frame,
+		dirs: stepDirs(frame.dirs, LOST_MOVE, () => false),
+		names: [],
+	}));
+	walk.apart = walk.apart.map((span) => ({ ...span, last: true }));
 }
 
 /**
