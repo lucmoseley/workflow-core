@@ -2910,6 +2910,8 @@ function specialFrom(raw, from, special) {
 	return j < 0 ? -1 : from + j;
 }
 
+const EMPTY_SUBSTITUTION = "$()";
+
 /**
  * @param {string} raw @param {number} end @param {string} name
  * @param {{ double: boolean, splice: SpliceWord | null }} how
@@ -2957,7 +2959,7 @@ function expandedAt(raw, at, double, splice) {
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
-	if (runs) return { text: "$()", end, runs: expansion };
+	if (runs) return { text: EMPTY_SUBSTITUTION, end, runs: expansion };
 	const braced = BRACED_NAME_RE.exec(expansion);
 	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
@@ -7165,18 +7167,24 @@ function evaluatesValue(text, head, isNumberName) {
  * @param {{ segment: string, at: number, head: string | null | undefined }} read
  * @param {IsNumberName} isNumberName
  */
-const isEvaluatingSegment = (parsed, { segment, at, head }, isNumberName) =>
-	evaluatesValue(
-		asWritten(
-			segment + arrayLiteral(parsed, at),
-			parsed.spans.map(evaluatedSpan),
-		),
-		head,
-		isNumberName,
-	) ||
-	(parsed.expandingBodies.get(at) ?? []).some((body) =>
-		expansionEvaluates(body, isNumberName),
+function isEvaluatingSegment(parsed, { segment, at, head }, isNumberName) {
+	const heldSubstitutionSpans = new Set(
+		parsed.chains.get(at)?.substitutionSpans,
 	);
+	const spans = parsed.spans.map((span, idx) =>
+		heldSubstitutionSpans.has(idx) ? EMPTY_SUBSTITUTION : evaluatedSpan(span),
+	);
+	return (
+		evaluatesValue(
+			asWritten(segment + arrayLiteral(parsed, at), spans),
+			head,
+			isNumberName,
+		) ||
+		(parsed.expandingBodies.get(at) ?? []).some((body) =>
+			expansionEvaluates(body, isNumberName),
+		)
+	);
+}
 
 /** @param {ReadCommand} command @param {IsNumberName} isNumberName */
 function isEvaluatingLet({ texts, at }, isNumberName) {
@@ -8249,7 +8257,7 @@ function substitutionEnd(text, place) {
 const HELD_SUBSTITUTION = {
 	start: substitutionStart,
 	end: substitutionEnd,
-	unplaced: "$()",
+	unplaced: EMPTY_SUBSTITUTION,
 	kept: (opener) => opener.slice(0, -1),
 	keptAt: (place) =>
 		place.backtick ? place.textAt : place.textAt.slice(0, -1),
@@ -8271,7 +8279,7 @@ const HELD_ARRAY = {
  * @property {boolean} openEnd
  * @property {number} end
  * @property {HeldKind[]} kinds
- * @typedef {Chain & { segment: string }} HeldChain
+ * @typedef {Chain & { segment: string, substitutionSpans: number[] }} HeldChain
  * @typedef {{ at: number, opener: string, kind: HeldKind, close: number, next: number | null, tail: string }} HeldStep
  */
 
@@ -8330,16 +8338,27 @@ function buildChain(head, steps, hold) {
 	const last = steps.at(-1);
 	if (!last) throw new Error("a held chain holds no step");
 	const members = [head];
+	/** @type {number[]} */
+	const substitutionSpans = [];
 	let segment = "";
 	for (const { at, opener, kind, next } of steps) {
-		const held = `${QUOTED}${hold(at, kind)}${SENTINEL_BYTE}`;
-		segment += `${kind.kept(opener)}${held}`;
+		const idx = hold(at, kind);
+		if (kind === HELD_SUBSTITUTION) substitutionSpans.push(idx);
+		segment += `${kind.kept(opener)}${QUOTED}${idx}${SENTINEL_BYTE}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;
 	const end = last.next ?? last.close;
 	const kinds = steps.map(({ kind }) => kind);
-	return { head, members, segment: segment + last.tail, openEnd, end, kinds };
+	return {
+		head,
+		members,
+		segment: segment + last.tail,
+		openEnd,
+		end,
+		kinds,
+		substitutionSpans,
+	};
 }
 
 /** @param {string} opener @returns {HeldKind | null} */

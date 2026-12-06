@@ -3168,6 +3168,27 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		);
 	});
 
+	it("moves on a cd after an unquoted substitution whose heredoc body holds a $(( line (#6799)", () => {
+		expect(cwds("echo $(cat <<E\n$((\nE\n); cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+		expect(
+			cwds("echo $(alias cd=true; cat <<E\n$((\nE\ntrue); cd /a; git push").at(
+				-1,
+			),
+		).toBe("git=/a");
+		expect(cwds("x=`cat <<E\n$((\nE\n`; cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+	});
+
+	it("loses the directory past a cd after arithmetic around a substitution, whose output it evaluates (#6799)", () => {
+		expect(cwds("(( $(echo x) )); cd /a; git push").at(-1)).toBe("git=");
+		expect(cwds("[[ $(cat f; echo 1) -eq 1 ]]; cd /a; git push").at(-1)).toBe(
+			"git=",
+		);
+	});
+
 	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
 		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
 		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
