@@ -4660,6 +4660,7 @@ function stepScript(state, cw, where) {
 		vars: {},
 		functions: state.functions,
 		aliases: state.aliases,
+		aliasValues: state.aliasValues,
 		coprocRedefinable: state.coprocRedefinable,
 		bodyMovesCwd: true,
 	})
@@ -8199,6 +8200,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 			vars: scope.vars,
 			functions: walk.functions,
 			aliases: walk.aliases,
+			aliasValues: walk.aliasValues,
 			coprocRedefinable: walk.coprocRedefinable,
 			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
 		}) ||
@@ -8216,15 +8218,12 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 }
 
 /**
- * @typedef {object} CodeReading
- * @property {(word: string) => string | null} text
- * @property {(word: string) => string | null} argText
- * @property {ScopeVars | null} callerScope
- * @property {Record<string, string | undefined>} vars
- * @property {ReadonlySet<string>} functions
- * @property {ReadonlySet<string>} aliases
- * @property {boolean} coprocRedefinable
- * @property {boolean} bodyMovesCwd
+ * @typedef {Omit<Bindings, "integers"> & {
+ *   text: (word: string) => string | null,
+ *   argText: (word: string) => string | null,
+ *   callerScope: ScopeVars | null,
+ *   vars: Record<string, string | undefined>,
+ *   bodyMovesCwd: boolean }} CodeReading
  */
 
 /** @param {string[]} own @param {CodeReading} reading */
@@ -8233,21 +8232,21 @@ function isMaybeCd(own, reading) {
 	const at = commandHeadAt(texts);
 	const head = texts[at];
 	if (head === null || !runsUnshownCode(texts, at)) return false;
+	if (head === "alias") return texts.slice(at + 1).includes(null);
 	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
 }
 
 /** @param {string[]} args @param {CodeReading} reading */
 function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
-	const text = evalScript(args, reading.argText);
+	const text = evalArgsText(args, reading.argText);
 	if (text === null) return false;
 	const parsed = parseCommand(text);
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, inheritedVars(reading.callerScope));
-	inner.functions = reading.functions;
-	inner.aliases = reading.aliases;
-	inner.coprocRedefinable = reading.coprocRedefinable;
+	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
+	Object.assign(inner, { functions, aliases, aliasValues, coprocRedefinable });
 	let callsOuter = false;
 	eachSegment(inner, (_segment, { words, wi, ran }, segIdx) => {
 		settleCwdDoubt(inner, segIdx);
@@ -8256,9 +8255,10 @@ function isCwdKeepingEval(args, reading) {
 		const heads = own.map((w) => headText(w, inner.scope));
 		const head = heads[commandHeadAt(heads)];
 		callsOuter ||=
-			typeof head === "string" &&
-			((reading.bodyMovesCwd && reading.functions.has(head)) ||
-				reading.aliases.has(head));
+			head === "alias" ||
+			(typeof head === "string" &&
+				reading.bodyMovesCwd &&
+				reading.functions.has(head));
 		stepRunCwd(inner, own, segIdx, () => false);
 	});
 	return (
@@ -9793,7 +9793,7 @@ const joinedOrNull = (texts) =>
 	texts.some((t) => t === null) ? null : texts.join(" ");
 
 /** @param {string[]} args @param {(word: string) => string | null} toText */
-function evalScript(args, toText) {
+function evalArgsText(args, toText) {
 	const texts = args.map(toText);
 	if (texts[0] === "--") texts.shift();
 	return joinedOrNull(texts);
@@ -9813,7 +9813,7 @@ function evalText(words, cmd, spans) {
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	return evalScript(rest, (w) =>
+	return evalArgsText(rest, (w) =>
 		settledWordText(w, spans, cmd.settleScriptWord),
 	);
 }

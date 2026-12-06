@@ -2638,7 +2638,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { :; }; eval 'f() { cd /c; }'; f",
 		"eval cd /",
 		"eval 'cd /'",
-		"shopt -s expand_aliases; alias x='cd /c'\nx",
+		`eval "alias x='cd /c'"\nx`,
+		'alias x="$UNSET_6714"\nx',
+		"alias x='cd /c'\neval x",
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
 		String.raw`eval '\cd /c'`,
@@ -2665,6 +2667,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { :; }; eval f",
 		`x='a; echo hi'; eval "$x"`,
 		"x='a; echo hi'; eval $x",
+		"alias x='echo hi'\neval x",
+		"alias ll='ls -l'\nll",
+		"alias -p",
 	])(
 		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
 		(lead) => {
@@ -4304,6 +4309,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(runDirs(`flock /l -c '(eval "cd /x"); find . -x'`)?.at(-1)).toEqual([
 			"/start",
 		]);
+		expect(
+			runDirs(`flock /l -c 'alias ll="ls -l"\nll; find . -x'`)?.at(-1),
+		).toEqual(["/start"]);
+		expect(
+			runDirs(`flock /l -c 'alias x="$UNSET_6714"\nx; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
 	});
 
 	it("does not move a -c string's later run through a cd a write to BASH_ALIASES precedes (#6604)", () => {
