@@ -220,7 +220,11 @@ function sharedWordGroups(cmd, wrappers) {
 			[...merged].sort((a, b) => a - b),
 		];
 	}
-	return groups;
+	return groups.sort(
+		(a, b) =>
+			entryAt(a, 0, "word of a wrapper group") -
+			entryAt(b, 0, "word of a wrapper group"),
+	);
 }
 
 /** @param {Judged} cmd @param {number} at */
@@ -401,12 +405,12 @@ function findLaunches(parsed, ctx, portsOf) {
 		return sharedWordGroups(
 			cmd,
 			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
-		).map((took) => {
-			const cover = typedCover(cmd, took);
+		).map((group) => {
+			const cover = typedCover(cmd, group);
 			return /** @type {[string[], string[]]} */ (
 				cover
 					? [cover.map((c) => c.spelling), cover.flatMap((c) => c.quotedRest)]
-					: [took.map((i) => wordAt(cmd, i)), []]
+					: [group.map((i) => wordAt(cmd, i)), []]
 			);
 		});
 	};
