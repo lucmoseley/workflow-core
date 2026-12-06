@@ -205,6 +205,15 @@ describe("an interpreter on no script file, run from the main checkout, is refus
 			expect(fromMain(command), command).toContain(Refused);
 	});
 
+	it("allows a shell's --version or --help, which runs no program, where bash -c is refused", () => {
+		for (const command of [
+			"bash --version",
+			"sh --help",
+			"echo x | bash --version",
+		])
+			expect(fromMain(command), command).toBeNull();
+	});
+
 	it("refuses one a session in its worktree reaches through `cd`", () => {
 		const reason = refusal("Bash", {
 			command: `cd ${at.main} && python3 - <<'EOF'\nopen('a.md','w')\nEOF`,
