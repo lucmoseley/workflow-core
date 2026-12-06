@@ -39,6 +39,7 @@ const {
 	programSource,
 	SCOPE_MARK,
 	OP_MARK,
+	CHILD_SHELL_MARK,
 	WORD_BREAK,
 	settledText,
 	holdRedirectOps,
@@ -104,6 +105,16 @@ const {
 
 const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
+const ENV_RESET_SHELL = `${CHILD_SHELL_MARK}-`;
+
+/** #6814 @param {string} segment */
+const isChildShellMark = (segment) => segment.startsWith(CHILD_SHELL_MARK);
+
+/** @param {string} segment */
+const isScopeSegment = (segment) =>
+	segment === SCOPE_OPEN ||
+	segment === SCOPE_CLOSE ||
+	isChildShellMark(segment);
 
 const JOIN = Object.freeze({
 	NONE: "",
@@ -1993,6 +2004,7 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 	const opening = segments.findIndex(
 		(seg) =>
 			!seg.startsWith(SCOPE_MARK) &&
+			!isChildShellMark(seg) &&
 			commandWords(seg, { bare: true }).words.length > 0,
 	);
 	return segments.some(
@@ -2225,7 +2237,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, start: string, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, start: string, envReset: boolean, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
  * @typedef {{ opener: MaskedLine, expands: boolean, backticks: { quoted: boolean } | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
@@ -2267,11 +2279,14 @@ function buildFallbackSplitter(lx, spans) {
 		sinceQuoteOpen.push(...texts);
 	};
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, start, tracker, wordFrom, slots }) => {
+	const maskScript = ({ head, start, envReset, tracker, wordFrom, slots }) => {
 		const { text, outer } = recordScriptSplices(tracker, wordFrom);
-		const inner = maskSubject(start + text, spans);
+		const entry = maskSubject(start, spans).masked;
+		const inner = maskSubject(text, spans);
 		return {
-			texts: [`${maskText(lx, head + outer.join(""))};(${inner.masked}`],
+			texts: [
+				`${maskText(lx, head + outer.join(""))};(${entry}${envReset ? ENV_RESET_SHELL : CHILD_SHELL_MARK};${inner.masked}`,
+			],
 			slots: [...slots, ...inner.bodies.inOrder, ...inner.bodies.stray],
 		};
 	};
@@ -2282,12 +2297,13 @@ function buildFallbackSplitter(lx, spans) {
 		const opened = tracker.lexOpenAt(line, 1);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
 		const start = run === null ? null : scriptStart(run, trackerSpans);
-		if (start !== null) {
+		if (run !== null && start !== null) {
 			const { wordSoFar } = splitAtOpenWord(tracker);
 			const wordStart = opened - asWritten(wordSoFar, trackerSpans).length;
 			script = {
 				head: line.slice(0, wordStart),
 				start,
+				envReset: buildStrippedRun(run, trackerSpans).envReset,
 				tracker,
 				wordFrom: tracker.prefix.length - wordSoFar.length,
 				slots: [...slots],
@@ -3335,6 +3351,8 @@ function stepSegment(walk, typed, segIdx, fn) {
 		typed.startsWith(SCOPE_MARK)
 	)
 		return;
+	if (isChildShellMark(typed))
+		return enterChildShell(walk.scope, typed === ENV_RESET_SHELL);
 	const command = commandAt(parsed, segIdx, typed, arithScope(walk, typed));
 	if (command === null) return;
 	const { segment, head } = command;
@@ -3572,7 +3590,7 @@ function bodyWrites(parsed) {
 /** @param {Parsed} parsed @param {number} i @returns {(string | null)[]} */
 function segmentWrites(parsed, i) {
 	const segment = segmentAt(parsed.segments, i);
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return [];
+	if (isScopeSegment(segment)) return [];
 	const cw = segmentWords(parsed, i);
 	const { harvested, unmodelled } = writtenNames(
 		cw,
@@ -3659,6 +3677,14 @@ function openScope(walk) {
 	}
 	if (walk.arPrev.endsWith("$")) walk.noRedirects = false;
 	walk.arLast = "open";
+}
+
+/** #6814 @param {Scope} scope @param {boolean} envReset */
+function enterChildShell(scope, envReset) {
+	if (envReset) return forgetNames(scope, [null]);
+	for (const [name, val] of scope.locals)
+		if (!scope.exported.has(name) || Array.isArray(val))
+			recordAssignment(scope, name, null);
 }
 
 /** @param {Walk} walk */
@@ -4231,7 +4257,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		const scopeEdge = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
-		if (typed === SCOPE_OPEN) return;
+		if (typed === SCOPE_OPEN || isChildShellMark(typed)) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
 		if (command === null) return;
 		const step = stepScriptCommand(state, command, {
@@ -5066,8 +5092,8 @@ function isLastpipeEnvExportedIn(parsed) {
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function readSegmentCommand(parsed, segIdx) {
-	const segment = parsed.segments[segIdx];
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return null;
+	const segment = segmentAt(parsed.segments, segIdx);
+	if (isScopeSegment(segment)) return null;
 	const cw = segmentWords(parsed, segIdx);
 	return {
 		command: buildReadCommand(
@@ -6379,7 +6405,7 @@ const unglobbedText = (spans) => (word) =>
  * @returns {SegmentReach}
  */
 function segmentReach(parsed, segment, i, names) {
-	if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) return "none";
+	if (isScopeSegment(segment)) return "none";
 	const { opens } = compoundWords(segment);
 	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
@@ -9553,6 +9579,7 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
+	isChildShellMark,
 	commandHead,
 	buildSegmentPlace,
 	unwrapArgv,
