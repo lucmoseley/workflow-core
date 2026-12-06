@@ -9547,6 +9547,25 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 	);
 });
 
+describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764)", () => {
+	it.each([
+		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" true)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp && echo \'(\' && flock "a\nb" true)"; git status`',
+	])(
+		"keeps the backtick's cd for its later commands, as the $(…)-wrapped row of #6649 does: %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/x", "git@/start", "git@/start"]);
+		},
+	);
+});
+
 describe("a quoted word closed inside a quoted multi-line substitution's first line (#6751)", () => {
 	it.each([
 		"'))'",
