@@ -471,13 +471,13 @@ function stripRedirects(typedIn, noRedirects) {
 	let cond = isConditionalTail(words);
 	let i = 0;
 	for (let w = words[i]; w !== undefined; w = words[i]) {
-		const token = entryAt(typedIn, i, "typed word");
+		const source = entryAt(typedIn, i, "typed word");
 		i++;
 		if (w === "[[") cond = true;
 		if (w === "]]") cond = false;
 		if (!cond) i = cutRedirects(w, words, i, { out, redirs });
 		else if (w) out.push(w);
-		while (typed.length < out.length) typed.push(token);
+		while (typed.length < out.length) typed.push(source);
 	}
 	return { words: out, typed, redirs };
 }
