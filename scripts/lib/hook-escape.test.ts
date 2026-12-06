@@ -251,6 +251,22 @@ describe("an escape inside a double-quoted substitution (#6789)", () => {
 	});
 });
 
+describe("a loop or function body's first pass (#6773)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done",
+		"x=WFC_ALLOW_BRANCH; f() { export $x=1 $y; }; f",
+		"bash -c 'x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done'",
+	])("refuses %s, the escape its first pass exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("passes x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f, whose call exports FOO", () => {
+		expect(
+			denial("x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f"),
+		).toBeNull();
+	});
+});
+
 describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
 	it.each([
 		'export "WFC_ALLOW_BRANCH=1"',

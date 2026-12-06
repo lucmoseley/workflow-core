@@ -105,7 +105,7 @@ function escapeSetter(command, spans, ctx) {
 			)
 				refused = cmd;
 		},
-		ctx,
+		{ ...ctx, firstPass: true },
 	);
 	return refused;
 }
