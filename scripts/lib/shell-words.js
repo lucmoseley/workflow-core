@@ -878,6 +878,7 @@ const WRAPPERS = new Map([
 /**
  * @typedef {object} ScriptEntry
  * @property {string[]} wrapperWords
+ * @property {boolean} envReset
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
  */

@@ -3204,6 +3204,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(word: string) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
+ * @property {(passed: string[], envReset: boolean) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
  */
 
@@ -3683,10 +3684,27 @@ const inheritedVars = (caller) => ({
  * @returns {ScopeVars}
  */
 function evalScopeAt(walk, leading) {
-	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
-	harvest(scope, leading, true);
-	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
+	return copyVars(prefixedScope(walk, leading).scope);
+}
+
+/**
+ * @param {Walk} walk @param {string[]} passed @param {boolean} envReset
+ * @returns {ScopeVars}
+ */
+function childScopeAt(walk, passed, envReset) {
+	const { scope, harvested } = prefixedScope(walk, passed);
+	for (const name of harvested) scope.exported.add(name);
+	enterChildShell(scope, envReset);
 	return copyVars(scope);
+}
+
+/** @param {Walk} walk @param {string[]} assignments */
+function prefixedScope(walk, assignments) {
+	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
+	harvest(scope, assignments, true);
+	const { harvested, unmodelled } = assignmentWrites(assignments, scope.spans);
+	forgetNames(scope, unmodelled);
+	return { scope, harvested };
 }
 
 /** @param {Scope} scope @param {ScopeVars} vars @returns {Scope} */
@@ -4025,6 +4043,7 @@ function walkCommands(parsed, fn, ports) {
 				settleScriptWord: (word) => settleWord(word, scope, "eval"),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
+				childScope: (passed, envReset) => childScopeAt(walk, passed, envReset),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -9542,6 +9561,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
 	st.scriptEntry ??= {
 		wrapperWords: [...st.wrapperWords],
+		envReset: st.envReset,
 		chdirs: [...st.chdirs],
 		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
 	};
@@ -9707,11 +9727,12 @@ function firstRunScript(run, cmd) {
 	const { scriptText, scriptEntry } = run;
 	if (scriptText === null || scriptEntry === null) return [];
 	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	const wrapperWords = [...cmd.leading, ...scriptEntry.wrapperWords];
 	return [
 		{
 			text: scriptText,
-			callerScope: undefined,
-			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			callerScope: cmd.childScope(wrapperWords, scriptEntry.envReset),
+			wrapperWords,
 			cwds: run.entryDirs(),
 			launch: scriptEntry.launch,
 		},
