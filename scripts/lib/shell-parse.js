@@ -4170,10 +4170,6 @@ function knownText(word, spans) {
 	return lit.known ? lit.text : null;
 }
 
-/**
- * @typedef {{ cw: CommandWords, command: ReadCommand, sure: boolean }} EvalSite
- */
-
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
 function harvestSegment(walk, cw, segIdx) {
 	const { scope, parsed } = walk;
@@ -4188,7 +4184,7 @@ function harvestSegment(walk, cw, segIdx) {
 			sure,
 		});
 	if (command.texts[command.at] === "eval")
-		harvestEval(walk, { cw, command, sure });
+		harvestEval(walk, cw, command, sure);
 	else forgetWritten(scope, cw, command);
 }
 
@@ -4198,10 +4194,10 @@ const forgetWritten = (scope, cw, command) =>
 
 /**
  * #6839
- * @param {Walk} walk
- * @param {EvalSite} site
+ * @param {Walk} walk @param {CommandWords} cw
+ * @param {ReadCommand} command @param {boolean} sure
  */
-function harvestEval(walk, { cw, command, sure }) {
+function harvestEval(walk, cw, command, sure) {
 	const { scope } = walk;
 	const read = evalText(
 		command.words.slice(command.at),
@@ -4209,7 +4205,7 @@ function harvestEval(walk, { cw, command, sure }) {
 		buildSettlers(scope),
 	);
 	if (read === NOT_EVAL) return forgetWritten(scope, cw, command);
-	if (read.unread) return;
+	if (read.text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
 		parseCommand(read.text),
@@ -4224,10 +4220,8 @@ function harvestEval(walk, { cw, command, sure }) {
 	const wrapper = command.texts
 		.slice(0, command.at)
 		.findLast((t) => t !== null && BUILTIN_WRAPPERS.has(t));
-	const restored =
-		wrapper === "builtin"
-			? []
-			: Object.values(assignmentWrites(leading, scope.spans)).flat();
+	const { harvested, unmodelled } = assignmentWrites(leading, scope.spans);
+	const restored = wrapper === "builtin" ? [] : [...harvested, ...unmodelled];
 	const written = [
 		...differing(before.locals, after.locals),
 		...after.dead.difference(before.dead),
@@ -4236,7 +4230,7 @@ function harvestEval(walk, { cw, command, sure }) {
 		recordAssignment(
 			scope,
 			name,
-			sure ? (after.locals.get(name) ?? null) : null,
+			sure && !read.unread ? (after.locals.get(name) ?? null) : null,
 		);
 	for (const name of after.exported.difference(before.exported))
 		scope.exported.add(name);

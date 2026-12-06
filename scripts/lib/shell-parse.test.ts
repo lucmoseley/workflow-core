@@ -11517,3 +11517,16 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
 	});
 });
+
+describe("an eval text read only in part (#6839)", () => {
+	it.each([
+		[`x=a; eval "$y; x=b"; echo $x`, null],
+		[`x=a; eval "$y; z=b"; echo $x`, "a"],
+	])("%s reads $x after the eval as %j", (command, value) => {
+		expect(
+			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
+				([head]) => head === "echo",
+			),
+		).toEqual([["echo", value]]);
+	});
+});

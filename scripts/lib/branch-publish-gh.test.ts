@@ -361,7 +361,7 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
 		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
 		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
-	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
+	])("%s, eval text writing a read-only head (#6839)", (command) => {
 		expect(denial(command)).toBeNull();
 	});
 
