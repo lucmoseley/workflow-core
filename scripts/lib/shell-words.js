@@ -39,6 +39,9 @@ const holdRedirectOps = (text) =>
 const releaseRedirectOps = (text) =>
 	text.replaceAll(AMP_HOLD, "&").replaceAll(BAR_HOLD, "|");
 
+/** #6762 */
+const BARE_BODY = "\x07";
+
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
@@ -1621,7 +1624,7 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
-	BACKTICK_ESCAPES,
+	BARE_BODY,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
 	parseEscapeRuns,
