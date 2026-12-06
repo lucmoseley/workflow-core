@@ -32,7 +32,7 @@ function isOnlySnapshotLaunch(command, ctx) {
 		parsed,
 		(cmd) => {
 			for (const run of cmd.runs()) {
-				const { words, wrapperWords } = run;
+				const { words } = run;
 				const callsWrapper = wrapperCheckFor(run);
 				const ws = words.map((w) => typedWord(w, parsed.spans));
 				const launch = suiteLaunchKind(ws, {
@@ -43,7 +43,7 @@ function isOnlySnapshotLaunch(command, ctx) {
 				const own =
 					isSnapshotLaunch(launch, ws) &&
 					(launch.kind === "wrapper" || callsWrapper(launch.script)) &&
-					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, wrapperWords);
+					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run);
 				if (own) snapshot = true;
 				else other = true;
 			}
