@@ -11382,6 +11382,21 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			},
 		);
 
+		it("hands fn a launch its predicate judged through a stop list no fallen run survives", () => {
+			const seen: string[] = [];
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) =>
+							c.runs(["bash"]).some((run) => run.words[0] === "bash"),
+					}),
+				),
+			).toBeNull();
+			expect(seen).toEqual(["bash"]);
+		});
+
 		it("judges the runs a stop list leaves, where none of them fell back", () => {
 			expect(
 				walkCommands(

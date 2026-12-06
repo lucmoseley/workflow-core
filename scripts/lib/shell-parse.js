@@ -4560,6 +4560,7 @@ function refusalOf(cmd, judged) {
 		.map((run) => run.fallback)
 		.reduce(likelierFallback, null);
 	if (fallback === null) return null;
+	let readUnfallen = false;
 	/** @type {RefusedCommand} */
 	const narrowed = {
 		...cmd,
@@ -4567,10 +4568,12 @@ function refusalOf(cmd, judged) {
 		runs: (stops) => {
 			const runs = cmd.runs(stops);
 			const [first, ...rest] = runs.filter((run) => run.fallback !== null);
-			return first === undefined ? runs : [first, ...rest];
+			if (first !== undefined) return [first, ...rest];
+			readUnfallen = true;
+			return runs;
 		},
 	};
-	return judged(narrowed) ? narrowed : null;
+	return judged(narrowed) && !readUnfallen ? narrowed : null;
 }
 
 /** @typedef {{ redirs: RedirectEntry[], segIdx: number }} CommandSite */
