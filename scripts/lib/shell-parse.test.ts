@@ -9546,6 +9546,10 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			["/x"],
 		],
 		[
+			'(cd /x && bash -c \'x\ny\' `echo "$(cd /tmp # (\nflock "a\nb" true)"`; git status)',
+			["/x"],
+		],
+		[
 			"(cd /x && echo 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' \"`cd /tmp # (\nflock \"a\nb\" true`\"; git status)",
 			["/x"],
 		],
