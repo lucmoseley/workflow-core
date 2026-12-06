@@ -10683,13 +10683,35 @@ describe("the walk reads a command held in an array or a variable as the words b
 			).slice(-3),
 		).toEqual([["gh pr create"], [null], []]);
 	});
+});
 
-	it("reads a literal -c script whole, on its first run only (#6840)", () => {
+describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
+	it.each([
+		["the default run list (#6840)", []],
+		["a judged run list (#6871)", ["gh"]],
+	])(
+		"reads a literal -c script whole, on its first run only, off %s",
+		(_, judged) => {
+			expect(
+				walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
+					c
+						.runs(judged)
+						.map((run) => runScripts(run, c).map((script) => script.text)),
+				),
+			).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+		},
+	);
+
+	it("reads each of two launches of the same script text whole (#6871)", () => {
 		expect(
-			walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
-				c.runs().map((run) => runScripts(run, c).map((script) => script.text)),
+			walkMap(
+				`find . -exec bash -c 'gh pr view' \\; -exec bash -c 'gh pr view' \\;`,
+				(c) =>
+					c
+						.runs()
+						.map((run) => runScripts(run, c).map((script) => script.text)),
 			),
-		).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+		).toEqual([[[], ["gh pr view"], ["gh pr view"]]]);
 	});
 });
 
