@@ -358,14 +358,14 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		});
 
 		it.each(buildFallbackShapes(command))(
-			"refuses the trigger %s reads with the shared deny",
-			(path, shaped) => {
+			"refuses the trigger in its %s shape with the shared deny",
+			(_shape, path, shaped) => {
 				const deny = denyOf(verdictOf(name, shaped));
 				expect(deny).toContain("rule:parse-fallback");
 				expect(deny).toContain(
 					{
 						"line-split": "one line at a time",
-						"script-join": "rejoins a -c script",
+						"script-join": "rejoins a shell script",
 						"nested-backtick": "a backtick inside a backtick",
 					}[path],
 				);
@@ -381,8 +381,8 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		});
 
 		it.each(buildFallbackShapes(capped))(
-			"refuses it where %s reads it",
-			(_path, shaped) => {
+			"refuses it in its %s shape",
+			(_shape, _path, shaped) => {
 				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
 					"rule:parse-fallback",
 				);

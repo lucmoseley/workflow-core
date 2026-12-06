@@ -2,9 +2,9 @@ A GUARD REFUSES A COMMAND IT COULD ONLY GUESS AT.
 
 The shell parser the Bash guards read through reads some commands only through
 a fallback that guesses: a multi-line command it reads one line at a time, a
--c script rejoined across lines, or a backtick inside a backtick. Where the
-part a guard judges was read that way, the guard refuses rather than judge a
-guess (#6672).
+shell script given by -c or a here-string and rejoined across lines, or a
+backtick inside a backtick. Where the part a guard judges was read that way,
+the guard refuses rather than judge a guess (#6672).
 
 Retry in one of two shapes:
 - Split the command into separate Bash calls, one command or one plain
