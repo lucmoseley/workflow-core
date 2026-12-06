@@ -105,7 +105,15 @@ function escapeSetter(command, spans, ctx) {
 			)
 				refused = cmd;
 		},
-		{ ...ctx, everyPass: true },
+		{
+			...ctx,
+			everyPass: true,
+			onReplaySpent: () =>
+				ctx.log(
+					"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
+					command,
+				),
+		},
 	);
 	return refused;
 }

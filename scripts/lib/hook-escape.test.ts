@@ -284,6 +284,18 @@ describe("a loop's later pass or a function's call (#7046)", () => {
 	])("passes %s, whose every pass and call exports FOO", (command) => {
 		expect(denial(command)).toBeNull();
 	});
+
+	it("logs as unjudged a call whose replay spends the step budget", () => {
+		const log = vi.fn();
+		const body = Array.from({ length: 700 }, () => "g").join("; ");
+		expect(
+			denial(`g() { :; }; f() { ${body}; }; x=WFC_ALLOW_BRANCH; f`, { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("past the replay budget"),
+			expect.any(String),
+		);
+	});
 });
 
 describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
