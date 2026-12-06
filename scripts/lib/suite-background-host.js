@@ -1,3 +1,5 @@
+const { readText } = require("./file-read.js");
+
 /**
  * @param {import("./core-contract.js").HostEnv} env
  * @returns {import("./suite-background.js").BackgroundPorts}
@@ -6,6 +8,7 @@ function buildHostPorts({ root, log }) {
 	/** @type {string[] | undefined} */
 	let runners;
 	return {
+		readAt: readText,
 		runners: () => {
 			if (runners === undefined) {
 				try {
