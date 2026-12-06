@@ -9651,17 +9651,18 @@ const joinedOrNull = (texts) =>
 const NOT_EVAL = Symbol("not eval");
 
 /**
- * #6790
- * @param {string[]} words
+ * #6790 #6999
+ * @param {CommandRun} run
  * @param {Command} cmd
  * @param {string[]} spans
  * @returns {string | null | typeof NOT_EVAL}
  */
-function evalText(words, cmd, spans) {
+function evalText({ words, scriptEntry }, cmd, spans) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
-	if (head !== "eval") return head === null ? null : NOT_EVAL;
+	if (head !== "eval")
+		return head === null && scriptEntry === null ? null : NOT_EVAL;
 	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
 	if (args[0] === "--") args.shift();
 	return joinedOrNull(args);
@@ -9725,7 +9726,7 @@ function firstRunScript(run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run.words, cmd, cmd.spans);
+	const evaled = evalText(run, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],

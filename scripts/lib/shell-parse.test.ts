@@ -10278,7 +10278,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 			walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
 				c.runs().map((run) => runScripts(run, c).map((script) => script.text)),
 			),
-		).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+		).toEqual([[["x=gh; $x pr view; ls"], []]]);
 	});
 });
 
