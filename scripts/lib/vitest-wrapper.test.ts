@@ -215,6 +215,9 @@ describe("the warning's content", () => {
 		expect(message("find . -exec npx vitest run {} +")).not.toContain(
 			"Wrapped:",
 		);
+		expect(message("find . -exec npx vitest run '{}' +")).not.toContain(
+			"Wrapped:",
+		);
 	});
 
 	it("stops at a redirection rather than ending in a dangling `2>`", () => {

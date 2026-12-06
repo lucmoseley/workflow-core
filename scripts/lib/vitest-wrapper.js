@@ -102,7 +102,7 @@ function decide(command, ctx) {
 						echoed: { segment: runText(run, cmd.segment), spans: cmd.spans },
 						args,
 						filesFedIn:
-							args.includes("{}") ||
+							args.some((w) => literal(w, cmd.spans).text === "{}") ||
 							run.typedWrappers.some(
 								([at]) =>
 									afterSlash(
