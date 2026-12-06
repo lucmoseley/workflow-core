@@ -144,6 +144,7 @@ const FRAME_OPENERS = {
 const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
+/** @typedef {{ quoted: boolean }} BacktickFrame */
 
 /** @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
 
@@ -716,10 +717,7 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
-		const quoted = this.backtickFrame()?.quoted ?? false;
-		this.openBacktickCommand()?.lex(
-			backtickEscapes(quoted).includes(c) ? c : `\\${c}`,
-		);
+		this.openBacktickCommand()?.lex(this.unescapeInBacktick(c));
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
 		else {
@@ -958,11 +956,10 @@ class Lexer {
 	lexBacktickBody(text, i) {
 		const command = this.openBacktickCommand();
 		if (!command) throw new Error("a backtick frame with no command");
-		const j = indexOfAny(text, "`\\", i);
-		const p = text.slice(i, j < 0 ? undefined : j);
-		this.span += p;
-		command.lex(p);
-		if (j < 0) return -1;
+		const { piece, end: j } = this.parseBacktickRun(text, i);
+		this.span += text.slice(i, j);
+		command.lex(piece);
+		if (j >= text.length) return -1;
 		const c = text.charAt(j);
 		if (c === "`") this.pop(c);
 		else {
@@ -970,6 +967,34 @@ class Lexer {
 			this.escaped = true;
 		}
 		return j + 1;
+	}
+
+	/** @param {string} c */
+	unescapeInBacktick(c) {
+		const quoted = this.backtickFrame()?.quoted ?? false;
+		return backtickEscapes(quoted).includes(c) ? c : `\\${c}`;
+	}
+
+	/**
+	 * @param {string} text @param {number} i
+	 * @returns {{ piece: string, rawAt: number[], end: number }}
+	 */
+	parseBacktickRun(text, i) {
+		let piece = "";
+		/** @type {number[]} */
+		const rawAt = [];
+		let j = i;
+		for (; j < text.length; j++) {
+			const c = text.charAt(j);
+			if (c === "`" || (c === "\\" && j === text.length - 1)) break;
+			const at = j;
+			let read = c;
+			if (c === "\\") read = this.unescapeInBacktick(text.charAt(++j));
+			for (const _ of read) rawAt.push(at);
+			piece += read;
+		}
+		rawAt.push(j);
+		return { piece, rawAt, end: j };
 	}
 
 	/** @param {string} text @param {number} j */
@@ -1352,13 +1377,13 @@ class Lexer {
 	crossingCut(text, i, depth) {
 		const command = this.openBacktickCommand();
 		const ownDepth = this.frames.length;
-		const end = indexOfAny(text, "`\\", i);
-		if (!command || this.escaped || depth <= ownDepth || end === i) return null;
-		const body = end < 0 ? text : text.slice(0, end);
+		if (!command || this.escaped || depth <= ownDepth) return null;
+		const { piece: body, rawAt, end } = this.parseBacktickRun(text, i);
+		if (end === i) return null;
 		const commandDepth = depth - ownDepth + 1;
 		const probe = command.clone();
 		const above = probe.nestedDepth() >= commandDepth;
-		let k = i;
+		let k = 0;
 		while (
 			k >= 0 &&
 			k < body.length &&
@@ -1368,7 +1393,7 @@ class Lexer {
 				probe.lexStepFeeding(t, j),
 			);
 		const cut = k < 0 ? body.length : k;
-		return cut < body.length ? cut : null;
+		return cut < body.length ? (rawAt[cut] ?? null) : null;
 	}
 
 	/** @param {string} text */
@@ -1475,7 +1500,7 @@ class Lexer {
 		return 2 * (this.openBacktickCommand()?.continuationWidth() ?? 0);
 	}
 
-	/** @returns {{ quoted: boolean } | null} */
+	/** @returns {BacktickFrame | null} */
 	backtickFrame() {
 		if (!this.inBacktickFrame()) return null;
 		return { quoted: this.frames.endsWith("DT") };
