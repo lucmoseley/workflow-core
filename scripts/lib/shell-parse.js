@@ -61,6 +61,7 @@ const {
 } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { noop } = require("./noop.js");
 const { memoScriptParse } = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
@@ -3381,8 +3382,9 @@ function stepSegment(walk, typed, segIdx, fn) {
 		},
 	);
 	if (rebinding.movesCwd) doubtAliasCall(walk, head, segment);
-	harvestSegment(walk, cw, head);
+	const evalSite = harvestSegment(walk, cw, head);
 	fn(segment, cw, head);
+	if (evalSite) harvestEval(walk, evalSite);
 	Object.assign(walk, withRebinding(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 }
@@ -3552,7 +3554,15 @@ function knownText(word, spans) {
 	return lit.known ? lit.text : null;
 }
 
-/** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
+/**
+ * @typedef {{ cw: CommandWords, command: ReadCommand, sure: boolean }} EvalSite
+ */
+
+/**
+ * #6839
+ * @param {Walk} walk @param {CommandWords} cw @param {number} segIdx
+ * @returns {EvalSite | null}
+ */
 function harvestSegment(walk, cw, segIdx) {
 	const { scope, parsed } = walk;
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
@@ -3565,8 +3575,63 @@ function harvestSegment(walk, cw, segIdx) {
 			segIdx,
 			sure,
 		});
+	if (command.texts[command.at] === "eval") return { cw, command, sure };
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
+	return null;
 }
+
+/**
+ * #6839
+ * @param {Walk} walk
+ * @param {EvalSite} site
+ */
+function harvestEval(walk, { cw, command, sure }) {
+	const { scope } = walk;
+	const text = evalText(
+		command.words.slice(command.at),
+		scope.spans,
+		settlersOf(scope),
+	);
+	if (text === NOT_EVAL)
+		return forgetNames(scope, writtenNames(cw, command).unmodelled);
+	if (text === null) return forgetNames(scope, [null]);
+	const leading = cw.words.slice(0, cw.assignEnd);
+	const inner = buildWalk(
+		parseCommand(text),
+		scope.vars,
+		cwdOf(walk),
+		scope.emptyUnset,
+	);
+	Object.assign(inner.scope, inheritedVars(evalScopeAt(walk, leading)));
+	const before = copyVars(inner.scope);
+	eachSegment(inner, noop);
+	const after = inner.scope;
+	const tempNames = command.texts.slice(0, command.at).includes("builtin")
+		? { harvested: [], unmodelled: [] }
+		: assignmentWrites(leading, scope.spans);
+	const temp = [...tempNames.harvested, ...tempNames.unmodelled];
+	const written = [
+		...differing(before.locals, after.locals),
+		...after.dead.difference(before.dead),
+	].filter((name) => !temp.includes(name));
+	for (const name of new Set(written))
+		recordAssignment(
+			scope,
+			name,
+			sure ? (after.locals.get(name) ?? null) : null,
+		);
+	for (const name of after.exported.difference(before.exported))
+		scope.exported.add(name);
+}
+
+/**
+ * @param {Scope} scope
+ * @returns {Pick<Command, "settleWord" | "settleScriptWord">}
+ */
+const settlersOf = (scope) => ({
+	settleWord: (word) => settleWord(word, scope),
+	settleScriptWord: (word) => settleWord(word, scope, "eval"),
+});
 
 /** @param {Scope} scope @param {(string | null)[]} names */
 function forgetNames(scope, names) {
@@ -4021,8 +4086,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
-				settleWord: (word) => settleWord(word, scope),
-				settleScriptWord: (word) => settleWord(word, scope, "eval"),
+				...settlersOf(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -9653,16 +9717,18 @@ const NOT_EVAL = Symbol("not eval");
 /**
  * #6790
  * @param {string[]} words
- * @param {Command} cmd
  * @param {string[]} spans
+ * @param {Pick<Command, "settleWord" | "settleScriptWord">} settlers
  * @returns {string | null | typeof NOT_EVAL}
  */
-function evalText(words, cmd, spans) {
+function evalText(words, spans, settlers) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, spans, cmd.settleWord);
+	const head = settledWordText(first, spans, settlers.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
+	const args = rest.map((w) =>
+		settledWordText(w, spans, settlers.settleScriptWord),
+	);
 	if (args[0] === "--") args.shift();
 	return joinedOrNull(args);
 }
@@ -9725,7 +9791,7 @@ function firstRunScript(run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run.words, cmd, cmd.spans);
+	const evaled = evalText(run.words, cmd.spans, cmd);
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
