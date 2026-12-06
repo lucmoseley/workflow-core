@@ -617,7 +617,7 @@ class Lexer {
 	}
 
 	isInPlainWordQuote() {
-		if (!this.isInTopSingleQuote()) return false;
+		if (!this.isInTopSingleQuote() || this.isInArray()) return false;
 		const head = this.prefix.slice(wordStart(this.prefix));
 		return PLAIN_WORD_HEAD.test(this.frames === "E" ? head.slice(0, -1) : head);
 	}

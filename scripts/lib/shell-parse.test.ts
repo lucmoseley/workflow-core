@@ -9388,6 +9388,15 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		`read a\${b}'%s]'`,
 		"printf -v a$b'%s]' x",
 		"v=$'a\\x5b'; read $v'%s]'",
+		"a=( [1 + '%s']=1 )",
+		"a+=( [1 + '%s']=1 )",
+		"x=([0]=1 [1 + '%s']=2)",
+		"a=( [ '%s' ]=1 )",
+		"a=( [1 '%s']=1 )",
+		"a=(\n[1 + '%s']=1 )",
+		"declare a=( [1 + '%s']=1 )",
+		"declare -a a=( [ '%s' ]=1 )",
+		"f(){ local a=( [1 + '%s']=1 ); }; f",
 	])(
 		"still walks a backtick single-quoted in an array subscript, which bash evaluates, its [ written or expanded: %j",
 		(template) => {
@@ -9401,8 +9410,10 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 	it.each([
 		['echo "$(echo \'`git push -f "a\nb"`\')"'],
 		["echo 'a[`git push -f \"a\nb\"`]'"],
+		["echo $x'`git push -f \"a\nb\"`'"],
+		["echo $'\\n`git push -f \"a\nb\"`'"],
 	])(
-		"over-walks a backtick bash leaves literal, nested or in a word holding [, so a guard denies more: %j",
+		"over-walks a backtick bash leaves literal, nested, after a [ or a $'…' escape, or in a word whose head is not plain bytes, so a guard denies more: %j",
 		(command) => {
 			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
 				expect.stringMatching(/^git push -f/),
