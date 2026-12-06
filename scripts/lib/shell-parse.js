@@ -3365,7 +3365,7 @@ function andChainEnd(parsed, segIdx) {
 	if (
 		parsed.joins[segIdx] !== JOIN.AND ||
 		parsed.joins[segIdx + 1] === JOIN.PIPE ||
-		!isSureOnceReached(parsed, segIdx, [], true)
+		isBackgroundedUnderSomeReading(parsed, segIdx)
 	)
 		return null;
 	let end = segIdx;
@@ -3596,18 +3596,19 @@ function harvestSegment(walk, cw, segIdx) {
 	);
 	const certain = isSureWrite(walk, segIdx);
 	const chainEnd = certain ? null : andChainEnd(parsed, segIdx);
-	const before = chainEnd === null ? null : apartSnapshot(walk);
-	const sure = certain || before !== null;
+	const held =
+		chainEnd === null ? null : { end: chainEnd, before: apartSnapshot(walk) };
+	const sure = certain || held !== null;
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length)
 		harvestExport(scope, parsed, command.words.slice(command.at), {
 			segIdx,
 			sure,
 		});
-	if (before && chainEnd !== null)
+	if (held)
 		walk.chainHeld.push({
-			...ownSpan(segIdx, chainEnd),
-			moves: walkMoves(walk, { ...before, ...ownSpan(segIdx, segIdx) }),
+			...ownSpan(segIdx, held.end),
+			moves: walkMoves(walk, { ...held.before, ...ownSpan(segIdx, segIdx) }),
 		});
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
