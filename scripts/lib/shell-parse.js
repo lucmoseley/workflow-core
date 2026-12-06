@@ -2530,7 +2530,7 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 }
 
 /**
- * #6649
+ * #6649 #6754
  * @param {string[]} kept @param {string[]} body @param {string[]} closers
  */
 function closeQuoteScopes(kept, body, closers) {
@@ -2539,6 +2539,7 @@ function closeQuoteScopes(kept, body, closers) {
 	const masked = [...kept, ...body, ...closers].join("\n");
 	const left =
 		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
+	if (left < 0) return dropTrailingClosers([...body, ...closers], -left);
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
 	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
 	return [
@@ -2547,6 +2548,19 @@ function closeQuoteScopes(kept, body, closers) {
 		...closers,
 		...(parens ? [parens] : []),
 	];
+}
+
+/** @param {string[]} texts @param {number} excess */
+function dropTrailingClosers(texts, excess) {
+	let owed = excess;
+	const trimmed = [];
+	for (const text of [...texts].reverse()) {
+		const trailing = Math.min(owed, endRun(text, ")").length);
+		const rest = text.slice(0, text.length - trailing);
+		owed = rest === "" ? owed - trailing : 0;
+		trimmed.unshift(rest);
+	}
+	return trimmed;
 }
 
 /** @param {string} masked */
