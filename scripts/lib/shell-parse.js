@@ -4000,8 +4000,7 @@ function expandRunWords(cw, scope, typedArgs) {
 	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === CONDITIONAL_HEAD) return cw;
-	const declares =
-		typed === head && head !== null && ATTRIBUTE_SETTERS.has(head);
+	const declares = isBareDeclarer(typed, head);
 	const fields = cw.words.map(
 		(w, i) =>
 			(i < cw.wi || (typedArgs && i > cw.wi)
@@ -4014,7 +4013,7 @@ function expandRunWords(cw, scope, typedArgs) {
 		starts: fields.flatMap((held, i) =>
 			held.map(() => entryAt(cw.starts, i, "word start")),
 		),
-		headExpanded: cw.headExpanded === true || fields[cw.wi]?.[0] !== typed,
+		headExpanded: fields[cw.wi]?.[0] !== typed,
 	};
 }
 
@@ -7879,13 +7878,20 @@ function commandWrites(command, headExpanded) {
 
 /**
  * #6842
+ * @param {string | undefined} typed @param {string | null | undefined} head
+ */
+const isBareDeclarer = (typed, head) =>
+	typeof head === "string" && typed === head && ATTRIBUTE_SETTERS.has(head);
+
+/**
+ * #6842
  * @param {ReadCommand} command @param {boolean} headExpanded
  * @returns {(string | null)[]}
  */
 function declarationArgs({ words, texts, at }, headExpanded) {
 	const args = texts.slice(at + 1);
-	const headBare = !headExpanded && at === 0 && words[0] === texts[0];
-	if (!headBare) return args;
+	if (headExpanded || at !== 0 || !isBareDeclarer(words[0], texts[0]))
+		return args;
 	return args.map((text, k) => {
 		const word = entryAt(words, k + 1, "declaration word");
 		const assign = text === null ? parseAssignment(word) : null;

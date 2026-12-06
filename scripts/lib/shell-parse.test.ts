@@ -2284,7 +2284,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"echo 'x\ncd /c; while true; do gh y'; gh z",
 		"echo 'x\ncd /c; exec gh y'; gh z",
 	])(
-		"walks a guarded line over-read after a word it reads past, as the bare over-read line above is walked, %s (#6732)",
+		"walks a guarded line over-read after a word it reads past: %s (#6732)",
 		(command) => {
 			expect(cwds(command).filter((c) => !c.startsWith("true="))).toEqual([
 				"echo=/start",
@@ -6262,7 +6262,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"git -C $(echo `pwd`) commit -m x'",
 		"git -C $((1+2)) commit -m x'",
 	])(
-		"reads a command after an open quote as prose behind a closed substitution in an earlier word, unlike the substitution-hidden message command below: %s (#6646)",
+		"reads a command after an open quote as prose behind a closed substitution in an earlier word: %s (#6646)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
 			expect(parseCommand(command).segments).toContainEqual(
@@ -6278,7 +6278,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"git -C $(pwd) commit -m x'\ngit checkout -b evil'",
 		"git commit $(pwd) -m x'\ngit checkout -b evil'",
 	])(
-		"holds the next line inside the message as the issue wrote it, unlike the substitution-hidden message command below: %s (#6646)",
+		"holds the next line inside the message as the issue wrote it: %s (#6646)",
 		(command) => {
 			expect(runsOf(command)).not.toContainEqual(
 				expect.arrayContaining(["checkout", "evil"]),
@@ -6338,7 +6338,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"gh codespace ssh -- -t '",
 		"find . -mtime'",
 	])(
-		"still splits an open quote on a flag that is not a message, unlike the prose table above: %s (#6530)",
+		"still splits an open quote on a flag that is not a message: %s (#6530)",
 		(opener) => {
 			expect(
 				segmentsWithScopes(`${opener}\ngit checkout -b evil' -- f`),
@@ -10343,7 +10343,7 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			["/x"],
 		],
 	])(
-		"closes no scope opened before the quote where its text closes one twice, as the rows above close each once (#6754): %j",
+		"closes no scope opened before the quote where its text closes one twice (#6754): %j",
 		expectEnclosingCwds,
 	);
 });
@@ -11631,7 +11631,7 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		`v="gh pr create"; export y=$v; $y`,
 		`v="gh pr create"; readonly y="$v"; $y`,
 		`x="gh pr create"; declare y=$x; $y`,
-		`v="gh pr create"; local y="$v"; $y`,
+		`f() { v="gh pr create"; local y="$v"; $y; }`,
 		`"export" y="gh pr create"; $y`,
 		`\\declare y="gh pr create"; $y`,
 		`v="gh pr create"; typeset y="$v"; $y`,
@@ -11646,7 +11646,7 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a;gh pr create"],
 		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a;gh pr create"],
 		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a;gh pr create"],
-		[`x='a;gh pr create'; local y="$x"; eval "$y"`, "a;gh pr create"],
+		[`f() { x='a;gh pr create'; local y="$x"; eval "$y"; }`, "a;gh pr create"],
 		[`x='$z'; export y=$x; z='gh pr create'; eval $y`, "$z"],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
@@ -11674,4 +11674,12 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 			expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
 		},
 	);
+
+	it("leaves the name unknown under an expanded head whose arguments stay typed", () => {
+		expect(
+			lastRun(`v="q y=gh"; e=export; $e y=$v; $y pr create`, {
+				typedArgs: true,
+			}),
+		).toEqual(["$y", "pr", "create"]);
+	});
 });
