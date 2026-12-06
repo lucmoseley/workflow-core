@@ -8257,12 +8257,12 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 });
 
 describe("walkGit reads a split script's child shell with only that script's exported names (#6814)", () => {
-	const trees = (command: string) =>
+	const walk = (command: string) =>
 		walkGitWith(
 			command,
 			{ subs: ["push"], noun: "push", scope: "shared" },
 			{ isDir: () => true, treeClass: () => "shared" },
-		).calls.map((c) => c.tree);
+		);
 
 	it.each([
 		[`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/b"],
@@ -8296,7 +8296,9 @@ describe("walkGit reads a split script's child shell with only that script's exp
 			"/c",
 		],
 	])("walks %s's push in %s", (command, tree) => {
-		expect(trees(command)).toEqual([tree]);
+		const run = walk(command);
+		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
+		expect(run.logged.length > 0).toBe(tree === "/b");
 	});
 });
 

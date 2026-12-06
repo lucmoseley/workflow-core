@@ -6497,7 +6497,6 @@ function segmentReach(parsed, segment, i, names) {
 	const { opens } = compoundWords(segment);
 	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
-	if (place.caseWord && segment.startsWith(SCOPE_MARK)) return "none";
 	if (isSurelyRunApart(parsed, i)) return "none";
 	const cw = commandWords(segment, { place });
 	const command = buildReadCommand(
