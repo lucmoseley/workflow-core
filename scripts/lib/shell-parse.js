@@ -3620,22 +3620,23 @@ function bodyWrites(parsed, firstPass = false) {
 	memo.set(parsed, out);
 	if (loops.length === 0 && definitions.length === 0) return out;
 	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
+	/** @param {number} from @param {number} to @param {number} i */
+	const within = (from, to, i) => from <= i && i <= to;
 	const inDefinition = (/** @type {number} */ i) =>
-		definitions.some(({ at, end }) => at <= i && i <= end);
+		definitions.some(({ at, end }) => within(at, end, i));
 	/** @param {number} from @param {(i: number) => boolean} writer */
 	const add = (from, writer) =>
 		out.set(from, [
 			...(out.get(from) ?? []),
 			...writes.flatMap((names, i) => (writer(i) ? names : [])),
 		]);
-	if (!firstPass)
-		for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
-	for (const { at, end } of definitions)
-		add(at, (i) =>
-			firstPass
-				? (i > end || inDefinition(i)) && !(at <= i && i <= end)
-				: i >= at || inDefinition(i),
-		);
+	if (firstPass) {
+		for (const { at, end } of definitions)
+			add(at, (i) => (i > end || inDefinition(i)) && !within(at, end, i));
+		return out;
+	}
+	for (const [from, to] of loops) add(from, (i) => within(from, to, i));
+	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
 	return out;
 }
 
@@ -4357,7 +4358,6 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 }
 
 /**
- * #6773
  * @param {ScriptState} state @param {Parsed} parsed @param {number} segIdx @param {string[]} spans
  * @returns {ScriptState}
  */
