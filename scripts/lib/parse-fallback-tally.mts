@@ -1,5 +1,3 @@
-const MAY_FALL_BACK = /[\n`]|\\n/;
-
 export interface Seen {
 	typed: number;
 	cwd: string | null;
@@ -28,11 +26,8 @@ export function measure(
 		guards: string[];
 		path: string;
 	}[] = [];
-	let replayed = 0;
 	let threw = 0;
 	for (const [command, { typed, cwd }] of commands) {
-		if (!MAY_FALL_BACK.test(command)) continue;
-		replayed++;
 		const result = replay(command, cwd);
 		if (result.threw.length > 0) threw++;
 		for (const { name } of result.threw) bump(threwByGuard, name);
@@ -46,7 +41,6 @@ export function measure(
 	const distinct = commands.size;
 	return {
 		distinct,
-		replayed,
 		refused: refused.length,
 		rate: distinct === 0 ? 0 : refused.length / distinct,
 		byPath,
