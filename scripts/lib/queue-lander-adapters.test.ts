@@ -262,6 +262,7 @@ describe("merging a batch", () => {
 
 	it("leaves out each member its own gates refuse on the stack but pass alone, merging the rest in the same pass (#7080)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed);
 		const members = ["p", "q", "r", "s"].map((name, i) => ({
 			name,
 			sha: pushQueue(name, seed),
@@ -272,8 +273,8 @@ describe("merging a batch", () => {
 			'case "$*" in --gates=merge) [ -f p.txt ] && { [ -f q.txt ] || [ -f s.txt ]; } && exit 1 ;; esac\nexit 0\n',
 		);
 
-		const { result, deferred } = queueGit(work).mergeMembers(seed, members, {
-			aloneOnto: seed,
+		const { result, deferred } = queueGit(work).mergeMembers(main, members, {
+			defer: { onto: main, names: ["q", "r", "s"] },
 		});
 
 		expect(deferred).toEqual(["q", "s"]);
@@ -288,6 +289,7 @@ describe("merging a batch", () => {
 
 	it("returns the refusal of a member that fails alone as well, carrying the members left out before it (#7080)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed);
 		const members = ["p", "q", "r"].map((name, i) => ({
 			name,
 			sha: pushQueue(name, seed),
@@ -299,10 +301,38 @@ describe("merging a batch", () => {
 		);
 
 		expect(
-			queueGit(work).mergeMembers(seed, members, { aloneOnto: seed }),
+			queueGit(work).mergeMembers(main, members, {
+				defer: { onto: main, names: ["q", "r"] },
+			}),
 		).toMatchObject({
 			result: { kind: "refused", name: "r" },
 			deferred: ["q"],
+			alone: { kind: "refused", name: "r" },
+		});
+	});
+
+	it("returns the first member's refusal, with its merge alone, where every member is left out, deferring the rest (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const base = pushQueue("x", seed);
+		const main = pushQueue("main", seed);
+		const members = ["p", "q"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f x.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(
+			queueGit(work).mergeMembers(base, members, {
+				defer: { onto: main, names: ["p", "q"] },
+			}),
+		).toMatchObject({
+			result: { kind: "refused", name: "p" },
+			deferred: ["q"],
+			alone: { kind: "merged" },
 		});
 	});
 
@@ -383,7 +413,7 @@ describe("merging a batch", () => {
 			{ name: "b", sha: pushQueue("b", seed), pushedAt: 2 },
 		];
 
-		expect(() => queueGit(work).mergeMembers(seed, members).result).toThrow(
+		expect(() => queueGit(work).mergeMembers(seed, members)).toThrow(
 			/could not link node_modules into/,
 		);
 	});
@@ -1006,12 +1036,11 @@ describe("the adapters", () => {
 		const g = queueGit(work, { mergeTimeoutMs: 1 });
 		g.refs();
 
-		expect(
-			() =>
-				g.mergeMembers(seed, [
-					{ name: "a", sha: a, pushedAt: 1 },
-					{ name: "b", sha: b, pushedAt: 2 },
-				]).result,
+		expect(() =>
+			g.mergeMembers(seed, [
+				{ name: "a", sha: a, pushedAt: 1 },
+				{ name: "b", sha: b, pushedAt: 2 },
+			]),
 		).toThrow(TransientFault);
 	});
 
@@ -1094,7 +1123,7 @@ describe("the adapters", () => {
 		fs.writeFileSync(object, "");
 		const member = { name: "a", sha: a, pushedAt: 1 };
 
-		expect(() => g.mergeMembers(seed, [member]).result).toThrow(
+		expect(() => g.mergeMembers(seed, [member])).toThrow(
 			/^a broken git object, removed and fetched again: /,
 		);
 

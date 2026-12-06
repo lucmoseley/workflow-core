@@ -372,7 +372,7 @@ function unmergedAction(members, s, u, main) {
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
-	if (members[0] === m && u.onto === main)
+	if (isOwnFault(members, m, u.onto, main))
 		return dropAction(m, main, u.result, s);
 	const alone = aloneAt(s, name, main);
 	if (alone === null) return { kind: "merge-alone", onto: main, member: m };
@@ -380,6 +380,15 @@ function unmergedAction(members, s, u, main) {
 		return { kind: "defer-member", name, sha: m.sha, onto: u.onto, main };
 	return dropAction(m, main, alone, s);
 }
+
+/**
+ * @param {readonly Member[]} members
+ * @param {Member} m
+ * @param {string} onto
+ * @param {string} main
+ */
+const isOwnFault = (members, m, onto, main) =>
+	members[0] === m && onto === main;
 
 /**
  * @param {MergeResult} r
@@ -1616,9 +1625,10 @@ function stepOrEnd(s) {
  * @typedef {object} MergeOptions
  * @property {boolean} [fresh]
  * @property {(sha: string) => void} [started]
- * @property {string} [aloneOnto]
+ * @property {{readonly onto: string, readonly names: readonly string[]}} [defer]
  * @typedef {{readonly result: MergeResult,
- *   readonly deferred: readonly string[]}} StackMerge
+ *   readonly deferred: readonly string[],
+ *   readonly alone: MergeResult|null}} StackMerge
  * @typedef {object} QueueTracker
  * @property {(d: Drop, held: readonly DroppedRef[]) => {number: number,
  *   line: string}} fileDropTicket
@@ -2333,55 +2343,81 @@ function mergeBatch(deps, action, run) {
 	const expected = was === null ? [] : [was];
 	/** @type {string|null} */
 	let started = null;
-	const { onto, main } = action;
-	const { result: merged, deferred: names } = git.mergeMembers(
-		onto,
-		action.members,
-		{
-			fresh: action.fresh,
-			aloneOnto: main,
-			started: (sha) => {
-				if (!tester.start) return;
-				try {
-					tester.start(batchPlace(slot), sha);
-					started = sha;
-				} catch (err) {
-					deps.say?.(
-						`${short(sha)} not started before its gate pass: ${parseRefusal(parseErrorText(err))}`,
-					);
-					return;
-				}
-				cancelRuns(deps, slot, sha, expected);
-			},
-		},
+	const { onto, main, members } = action;
+	const names = members.flatMap((m) =>
+		isOwnFault(members, m, onto, main) ? [] : [m.name],
 	);
+	const {
+		result: merged,
+		deferred: left,
+		alone,
+	} = git.mergeMembers(onto, members, {
+		fresh: action.fresh,
+		defer: { onto: main, names },
+		started: (sha) => {
+			if (!tester.start) return;
+			try {
+				tester.start(batchPlace(slot), sha);
+				started = sha;
+			} catch (err) {
+				deps.say?.(
+					`${short(sha)} not started before its gate pass: ${parseRefusal(parseErrorText(err))}`,
+				);
+				return;
+			}
+			cancelRuns(deps, slot, sha, expected);
+		},
+	});
 	const kept = merged.kind === "merged" ? merged.sha : null;
 	if (started === null || kept !== started)
 		cancelRuns(deps, slot, kept, started === null ? expected : [started]);
-	const deferred = action.members.filter((m) => names.includes(m.name));
+	const deferred = members.filter((m) => left.includes(m.name));
 	for (const m of deferred)
 		deps.say?.(
-			`${queueBranch(m.name)} deferred: its own gates refuse it on the stack onto ${short(onto)}, and it merges alone onto ${short(main)}`,
+			`${queueBranch(m.name)} deferred: it does not merge on the stack onto ${short(onto)}, and merges alone onto ${short(main)}`,
 		);
-	const deferrals = [
-		...run.deferrals,
-		...deferred.map(({ name, sha }) => ({ name, sha, onto, main })),
-	];
-	const b = batchOf(run);
-	const left = deferred.reduce((at, m) => leaveOut(at, m.name, "deferred"), b);
+	const next = withDeferred(run, deferred, onto, main);
 	if (merged.kind !== "merged") {
-		if (deferred.length > 0) record.write(left);
+		if (deferred.length > 0) record.write(batchOf(next));
 		return {
-			...run,
-			acting: left,
-			deferrals,
+			...next,
 			unmerged: { onto, result: merged },
+			alone:
+				alone === null
+					? next.alone
+					: { name: merged.name, onto: main, result: alone },
 		};
 	}
 	/** @type {Batch} */
-	const batch = { ...left, onto, integration: merged.sha, phase: "testing" };
+	const batch = {
+		...batchOf(next),
+		onto,
+		integration: merged.sha,
+		phase: "testing",
+	};
 	record.write(batch);
-	return { ...run, acting: batch, deferrals };
+	return { ...next, acting: batch };
+}
+
+/**
+ * @param {QueueRun} run
+ * @param {readonly {name: string, sha: string}[]} members
+ * @param {string} onto
+ * @param {string} main
+ * @returns {QueueRun}
+ */
+function withDeferred(run, members, onto, main) {
+	return {
+		...run,
+		acting: members.reduce(
+			(b, m) => leaveOut(b, m.name, "deferred"),
+			batchOf(run),
+		),
+		deferrals: [
+			...run.deferrals,
+			...members.map(({ name, sha }) => ({ name, sha, onto, main })),
+		],
+	};
 }
 
 /**
@@ -2433,15 +2469,9 @@ async function act(deps, action, run) {
 		}
 		case "defer-member": {
 			const { name, sha, onto, main } = action;
-			const batch = leaveOut(batchOf(run), name, "deferred");
-			record.write(batch);
-			return {
-				...run,
-				acting: batch,
-				unmerged: null,
-				alone: null,
-				deferrals: [...run.deferrals, { name, sha, onto, main }],
-			};
+			const next = withDeferred(run, [{ name, sha }], onto, main);
+			record.write(batchOf(next));
+			return { ...next, unmerged: null, alone: null };
 		}
 		case "drop-member":
 			return dropMember(deps, action.drop, run);

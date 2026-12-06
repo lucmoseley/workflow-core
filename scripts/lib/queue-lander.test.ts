@@ -11,6 +11,7 @@ import {
 	type DroppedRef,
 	type LanderEvent,
 	type Member,
+	type MergeOptions,
 	type MergeResult,
 	type OwningSessionState,
 	type Pipeline,
@@ -160,28 +161,35 @@ function fakeStack(
 	remote: Remote,
 	onto: string,
 	members: readonly Member[],
-	{ fresh = false, aloneOnto }: { fresh?: boolean; aloneOnto?: string },
+	{ fresh = false, defer }: MergeOptions,
 ): StackMerge {
 	const stacked: Member[] = [];
-	const deferred: string[] = [];
-	let first: Unmerged | null = null;
-	for (const [k, m] of members.entries()) {
+	const deferred: Member[] = [];
+	let first: { member: Member; failed: Unmerged; alone: MergeResult } | null =
+		null;
+	for (const m of members) {
 		const failed = stackFailure(remote, m, stacked);
 		if (failed === null) {
 			stacked.push(m);
 			continue;
 		}
-		first ??= failed;
-		if (
-			aloneOnto === undefined ||
-			(k === 0 && onto === aloneOnto) ||
-			stackFailure(remote, m, []) !== null
-		)
-			return { result: failed, deferred };
-		deferred.push(m.name);
+		const alone: MergeResult | null = defer?.names.includes(m.name)
+			? (stackFailure(remote, m, []) ?? {
+					kind: "merged",
+					sha: mergeSha(defer.onto, [m]),
+				})
+			: null;
+		if (alone === null || alone.kind !== "merged")
+			return { result: failed, deferred: deferred.map((x) => x.name), alone };
+		first ??= { member: m, failed, alone };
+		deferred.push(m);
 	}
 	if (first !== null && stacked.length === 0)
-		return { result: first, deferred: deferred.slice(1) };
+		return {
+			result: first.failed,
+			deferred: deferred.filter((x) => x !== first.member).map((x) => x.name),
+			alone: first.alone,
+		};
 	const [lone] = stacked;
 	const isLone =
 		!fresh &&
@@ -193,7 +201,8 @@ function fakeStack(
 			kind: "merged",
 			sha: isLone ? lone.sha : mergeSha(onto, stacked),
 		},
-		deferred,
+		deferred: deferred.map((x) => x.name),
+		alone: null,
 	};
 }
 
@@ -237,12 +246,12 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 					trackerDropped: [...tracker],
 				};
 			},
-			mergeMembers: (onto, members, { fresh, started, aloneOnto } = {}) => {
+			mergeMembers: (onto, members, { fresh, started, defer } = {}) => {
 				call("mergeMembers");
 				const merged = o.merge?.(onto, members, fresh, started);
 				return merged
-					? { result: merged, deferred: [] }
-					: fakeStack(remote, onto, members, { fresh, aloneOnto });
+					? { result: merged, deferred: [], alone: null }
+					: fakeStack(remote, onto, members, { fresh, defer });
 			},
 			pushMain: (sha, leases) => {
 				call("pushMain");
@@ -1418,7 +1427,7 @@ describe("drop and defer", () => {
 		]);
 	});
 
-	it("drops a later member that does not merge onto main alone either, as one a commit gate refuses", async () => {
+	it("drops a later member that does not merge onto main alone either, as one a commit gate refuses, from its stack pass's merge alone (#7080)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2, refused: "rule:size-line refused it" },
@@ -1429,11 +1438,7 @@ describe("drop and defer", () => {
 		const { end, actions } = await land(remote, disk);
 
 		expect(end).toEqual(NO_QUEUE);
-		expect(actions).toContainEqual({
-			kind: "merge-alone",
-			onto: "m0",
-			member: { name: "b", sha: "b1", pushedAt: 2 },
-		});
+		expect(kinds(actions)).not.toContain("merge-alone");
 		expect(dropsOf(actions)).toEqual([
 			{
 				name: "b",
@@ -1478,8 +1483,8 @@ describe("drop and defer", () => {
 		]);
 		expect(kinds(actions)).not.toContain("merge-alone");
 		expect(said).toEqual([
-			"queue/b deferred: its own gates refuse it on the stack onto m0, and it merges alone onto m0",
-			"queue/d deferred: its own gates refuse it on the stack onto m0, and it merges alone onto m0",
+			"queue/b deferred: it does not merge on the stack onto m0, and merges alone onto m0",
+			"queue/d deferred: it does not merge on the stack onto m0, and merges alone onto m0",
 		]);
 		expect(dropsOf(actions)).toEqual([]);
 		expect(taken(actions)).toEqual([
@@ -1501,6 +1506,38 @@ describe("drop and defer", () => {
 			"land b@b1",
 			"land d@d1",
 		]);
+	});
+
+	it("drops a member failing alone too from the pass that defers an earlier one, merging it alone no second time (#7080)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2, conflicts: ["a"] },
+			c: { sha: "c1", pushedAt: 3, refused: "rule:size-line refused it" },
+		});
+		const disk = buildFreshDisk();
+
+		const { end, actions } = await land(remote, disk);
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(
+			actions.flatMap((a) =>
+				a.kind === "merge-members"
+					? [[a.onto, a.members.map((m) => m.name)]]
+					: [],
+			),
+		).toEqual([
+			["m0", ["a", "b", "c"]],
+			["m0", ["a"]],
+			["merge(m0;a1)", ["b"]],
+		]);
+		expect(kinds(actions)).not.toContain("merge-alone");
+		expect(dropsOf(actions).map((d) => [d.name, d.cause])).toEqual([
+			[
+				"c",
+				{ kind: "refused", name: "c", reason: "rule:size-line refused it" },
+			],
+		]);
+		expect(remote.main).toBe("merge(merge(m0;a1);b1)");
 	});
 
 	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
