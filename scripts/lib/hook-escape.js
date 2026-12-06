@@ -79,8 +79,8 @@ function decide(command, ctx) {
 function escapeSetter(command, spans, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
 	const parsed = parseCommand(command, spans);
-	const firstUnbalanced = parsed.segments.findIndex((s) =>
-		RAW_QUOTE_RE.test(s),
+	const firstUnbalanced = parsed.segments.findIndex(
+		(s, i) => parsed.fallbacks[i] === "line-split" && RAW_QUOTE_RE.test(s),
 	);
 	/** @param {import("./shell-parse.js").Command} cmd */
 	const isJudged = (cmd) =>

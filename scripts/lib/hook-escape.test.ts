@@ -388,6 +388,7 @@ describe("what it does not judge", () => {
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
 		'gh issue comment 1 --body "Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a"',
 		"echo 'x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"git commit -m \"x\" -- a; gh issue comment 1 --body 'WFC_ALLOW_BRANCH=1 git commit'",
 		'echo "x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',
 		"WFC_ALLOW_BRANCHES=1 git commit -m x -- a",
 		"WFC_ALLOW_NEW_PACKAGE=1 npm install left-pad",
@@ -544,10 +545,21 @@ describe("a command it judges that the parser read only through a fallback path 
 		);
 	});
 
+	it.each([["bash -c"], ["bash <<<"]])(
+		"refuses an escape after a split quote in a %s script (#7190)",
+		(shell) => {
+			expect(
+				fallbackDenial(
+					`${shell} 'x="a\nb"; WFC_ALLOW_BRANCH=1 git commit -m x -- a; echo "\ngit s"'`,
+				),
+			).toContain("rejoins a shell script that spans lines");
+		},
+	);
+
 	it("refuses an escape in a -c script rejoined across lines, naming that path", () => {
 		expect(
 			fallbackDenial('bash -c "echo hi\nWFC_ALLOW_BRANCH=1 git commit -m x"'),
-		).toContain("rejoins a -c script that spans lines");
+		).toContain("rejoins a shell script that spans lines");
 	});
 
 	it.each([
