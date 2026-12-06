@@ -5,6 +5,7 @@ const { matchBlobGroups } = require("./blob-batch-stream.js");
 const { GIT_TIMEOUT_MS } = require("./git.js");
 const { logError } = require("./arbiter-core");
 const { matchLines } = require("./line-match.js");
+const { readText } = require("./file-read.js");
 
 /**
  * @param {string} tree
@@ -114,14 +115,20 @@ function readLevelClear(tree, rel, ref) {
 		: null;
 }
 
-/** @param {string} text */
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
 function splitLines(text) {
 	const lines = text.split("\n");
 	if (lines.at(-1) === "") lines.pop();
 	return lines;
 }
 
-/** @param {string[]} lines */
+/**
+ * @param {string[]} lines
+ * @returns {Map<string, number>}
+ */
 function countLines(lines) {
 	/** @type {Map<string, number>} */
 	const n = new Map();
@@ -134,18 +141,16 @@ function countLines(lines) {
  * @param {string} rel
  * @param {string} tip
  * @param {boolean} inHead
+ * @returns {boolean}
  */
 function isAppendHeld(tree, rel, tip, inHead) {
 	const there = gitRead(["show", `${tip}:${rel}`], tree);
 	const before = inHead ? gitRead(["show", `HEAD:${rel}`], tree) : "";
 	if (there === null || before === null) return false;
 	if (before !== "" && !before.endsWith("\n")) return false;
-	let work;
-	try {
-		work = fs.readFileSync(path.join(tree, rel), "utf8");
-	} catch {
-		return false;
-	}
+	const read = readText(path.join(tree, rel));
+	if (read.state !== "read") return false;
+	const work = read.data;
 	if (work.length <= before.length || !work.startsWith(before)) return false;
 	const want = countLines(splitLines(work));
 	const held = countLines(splitLines(there));

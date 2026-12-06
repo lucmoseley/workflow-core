@@ -87,6 +87,7 @@ const BLOB_TAG_HEX = 10;
  * @property {string} blob
  * @property {string} filed
  * @property {"blob"|"lines"|"appended"|null} [landed]
+ * @property {boolean} [levelClears]
  */
 
 /**
@@ -253,16 +254,16 @@ function buildFileIssue(f) {
 	};
 }
 
-const LANDED_AS = {
-	blob: "yes, byte for byte",
-	lines: "yes, its change in place",
-	appended: "yes, every line it appends",
-};
-
-/** @type {Record<string, string>} */
+/** @type {Record<import("./lib/landed-edit.js").LandedCopy["held"], string>} */
 const LEVEL_CLEARS = {
 	blob: "byte for byte",
 	appended: "every line it appends",
+};
+
+const LANDED_AS = {
+	blob: `yes, ${LEVEL_CLEARS.blob}`,
+	lines: "yes, its change in place",
+	appended: `yes, ${LEVEL_CLEARS.appended}`,
 };
 
 /** @param {"blob"|"lines"|"appended"|null|undefined} landed */
@@ -628,13 +629,15 @@ async function judgeLanded(f, root) {
 				ref,
 			)
 		: [];
+	const cutOverMain = f.worktree === null && isCutOver(f.tree);
 	f.orphans.forEach((o, i) => {
 		o.landed = landed[i] ?? null;
-		if (o.landed !== "blob" && ref && f.worktree === null)
-			o.landed =
-				readLevelClear(f.tree, o.path, ref)?.held === "appended"
-					? "appended"
-					: o.landed;
+		if (cutOverMain && ref) {
+			const clear = readLevelClear(f.tree, o.path, ref);
+			o.levelClears = clear !== null;
+			if (clear?.held === "appended" && o.landed !== "blob")
+				o.landed = "appended";
+		}
 	});
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }
@@ -645,11 +648,10 @@ async function judgeLanded(f, root) {
  */
 function whyLandedUnfiled(f) {
 	const [o] = f.orphans;
-	const how = o?.landed && LEVEL_CLEARS[o.landed];
-	return how &&
-		f.worktree === null &&
-		isCutOver(f.tree) &&
-		readLevelClear(f.tree, o.path, LANDED_REF) !== null
+	const how =
+		(o?.landed === "blob" || o?.landed === "appended") &&
+		LEVEL_CLEARS[o.landed];
+	return how && o?.levelClears
 		? `not filed: landed ${how} on ${LANDED_REF}; clears at the next level`
 		: null;
 }
