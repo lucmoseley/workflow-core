@@ -3326,7 +3326,7 @@ function expandVars(text, scope, mode = "strict") {
 		if (!ref) return null;
 		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
-		const word = isSplitting(base) ? splitOnIfs(val, ifsOf(scope)) : val;
+		const word = isSplitting(base) ? splitOnIfs(val, assumedIfs(scope)) : val;
 		if (word === null && !isScript(mode)) return null;
 		out += word ?? UNKNOWN_IN_SCRIPT;
 		s = ref.rest;
@@ -3390,6 +3390,9 @@ function ifsOf(scope) {
 	return typeof val === "string" ? val : null;
 }
 
+/** #6845 @param {Scope} scope */
+const assumedIfs = (scope) => ifsOf(scope) ?? DEFAULT_IFS;
+
 /** @param {string} settled */
 const splitFields = (settled) =>
 	settled.split(WORD_BREAK).filter((f) => f !== "");
@@ -3397,11 +3400,11 @@ const splitFields = (settled) =>
 /**
  * #6832
  * @param {string} val
- * @param {string | null} ifs
+ * @param {string} ifs
  * @returns {string | null}
  */
 function splitOnIfs(val, ifs) {
-	const delimiters = new Set(ifs ?? DEFAULT_IFS);
+	const delimiters = new Set(ifs);
 	/** @param {string} c */
 	const isBlank = (c) => delimiters.has(c) && DEFAULT_IFS.includes(c);
 	let out = "";
@@ -3483,7 +3486,7 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
 	if (at === "*" && !isSplitting(mode))
-		return elements.join((ifsOf(scope) ?? DEFAULT_IFS).charAt(0));
+		return elements.join(assumedIfs(scope).charAt(0));
 	return elements.join(
 		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
 	);

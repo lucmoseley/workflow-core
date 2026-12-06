@@ -10234,9 +10234,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 
 	it("hands the body to the command that opened it, as a script it runs", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push"]);
 	});
@@ -11152,6 +11151,11 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 	});
 });
 
+const scriptTexts = (command: string) =>
+	walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+	);
+
 const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 	walkMap(
 		command,
@@ -11248,6 +11252,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 			[],
 		]);
 	});
+
 	it.each([
 		[`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`, "gh pr create $$"],
 		["IFS=:; y='pr::create'; eval gh $y", "gh $$"],
@@ -11255,11 +11260,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 	])(
 		"reads %s's eval text as %j, an empty IFS field marked unread (#6845)",
 		(command, text) => {
-			expect(
-				walkMap(command, (c) =>
-					c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
-				).at(-1),
-			).toEqual([text]);
+			expect(scriptTexts(command).at(-1)).toEqual([text]);
 		},
 	);
 });
@@ -11455,9 +11456,8 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 
 	it("hands each body to its own opener, in order, on the per-line fallback", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E; bash <<F\ngit push\nE\ngit status\nF\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push", "git status"]);
 	});
