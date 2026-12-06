@@ -132,6 +132,16 @@ const distinct = (first, rest) => [
 	...new Set(rest.filter((d) => d !== first)),
 ];
 
+/**
+ * @param {DirsState} state
+ * @param {string[]} added
+ * @returns {DirsState}
+ */
+const widenDirs = (state, added) => {
+	const [first, ...rest] = state.dirs;
+	return { ...state, dirs: distinct(first, [...rest, ...added]) };
+};
+
 module.exports = {
 	startDirs,
 	moveDir,
@@ -139,4 +149,5 @@ module.exports = {
 	settleDirs,
 	openChainScope,
 	dirsAfter,
+	widenDirs,
 };

@@ -73,6 +73,7 @@ const {
 	settleDirs,
 	startDirs,
 	stepDirs,
+	widenDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
@@ -4087,10 +4088,73 @@ function loopSpans(parsed) {
 	return spans;
 }
 
-/** @param {Walk} walk @param {number} segIdx */
+/**
+ * #7074
+ * @param {Walk} walk @param {number} segIdx
+ */
 function enterLoops(walk, segIdx) {
-	for (const [from, end] of loopsAt(walk.parsed, segIdx, 0))
+	const loops = loopsAt(walk.parsed, segIdx, 0);
+	walk.dirs = widenDirs(
+		walk.dirs,
+		loops.flatMap(([from, end]) => loopCwdTargets(walk, from, end)),
+	);
+	for (const [from, end] of loops)
 		walk.openLoops.push({ ...apartSnapshot(walk), ...ownSpan(from, end) });
+}
+
+/**
+ * @param {Walk} walk @param {number} from @param {number} end
+ * @returns {string[]}
+ */
+function loopCwdTargets(walk, from, end) {
+	const { parsed } = walk;
+	const reading = codeReading(walk);
+	const spans = [...apartSpans(parsed).values()].flat();
+	/** @type {string[]} */
+	const targets = [];
+	let depth = 0;
+	for (let i = from; i <= end; i++) {
+		const segment = segmentAt(parsed.segments, i);
+		if (segment === SCOPE_OPEN) depth++;
+		if (segment === SCOPE_CLOSE) depth--;
+		const around = spans.filter(
+			(span) => !span.body && isWithin(span.from, span.end, i),
+		);
+		if (depth > 0 || isScopeSegment(segment)) continue;
+		const escapes = (/** @type {FoundSpan} */ span) =>
+			span.last || (span.coproc && walk.coprocRedefinable);
+		if (!around.every(escapes)) continue;
+		const target = passCwdTarget(walk, i, reading);
+		if (target !== null) targets.push(around.length > 0 ? "" : target);
+	}
+	return targets;
+}
+
+/**
+ * @param {Walk} walk @param {number} segIdx @param {CodeReading} reading
+ * @returns {string | null}
+ */
+function passCwdTarget(walk, segIdx, reading) {
+	const { parsed, scope } = walk;
+	const cw = expandRunWords(
+		segmentWords(parsed, segIdx),
+		scope,
+		walk.typedArgs,
+	);
+	const own = cw.ran ? cw.words.slice(cw.wi) : [];
+	const texts = literalTexts(own, scope.spans);
+	if (texts[0] === "cd") {
+		const r = cdResolved(walk, own, segIdx);
+		if (r && "empty" in r) return null;
+		return r?.path.startsWith("/") ? normAbs(r.path) : "";
+	}
+	const head = headText(own[0] ?? "", scope);
+	const mayMove =
+		isSpliceUnread(parsed, segIdx, scope) ||
+		losesCwd(texts) ||
+		(cw.ran && isMaybeCd(own, reading)) ||
+		(head !== null && isCwdMovingAlias(head, walk, new Set()));
+	return mayMove ? "" : null;
 }
 
 /**
@@ -4564,6 +4628,27 @@ function leadingScopes(walk, leading) {
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function moveCwd(walk, words, segIdx) {
+	const r = cdResolved(walk, words, segIdx);
+	if (r === null) {
+		loseCwd(walk, words);
+		return null;
+	}
+	const names = walk.scope.emptyNames;
+	if ("empty" in r) {
+		walk.cwdNames = [...walk.cwdNames, ...names];
+		return r;
+	}
+	walk.cwdNames = r.path.startsWith("/")
+		? [...names]
+		: [...walk.cwdNames, ...names];
+	return r;
+}
+
+/**
+ * @param {Walk} walk @param {string[]} words @param {number} segIdx
+ * @returns {import("./shell-dirs.js").Resolved | null}
+ */
+function cdResolved(walk, words, segIdx) {
 	const {
 		head,
 		rest: [arg],
@@ -4573,24 +4658,10 @@ function moveCwd(walk, words, segIdx) {
 		losesCwd(texts) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
 		arg === undefined
-	) {
-		loseCwd(walk, words);
+	)
 		return null;
-	}
 	const r = pathArg(arg, walk.scope);
-	const names = walk.scope.emptyNames;
-	if (r && "empty" in r) {
-		walk.cwdNames = [...walk.cwdNames, ...names];
-		return r;
-	}
-	if (!r || r.path.startsWith("-")) {
-		loseCwd(walk, words);
-		return null;
-	}
-	walk.cwdNames = r.path.startsWith("/")
-		? [...names]
-		: [...walk.cwdNames, ...names];
-	return r;
+	return r && "path" in r && r.path.startsWith("-") ? null : r;
 }
 
 /** @param {(string | null)[]} words */
@@ -8978,18 +9049,7 @@ function stepRunCwd(walk, own, segIdx, isDir) {
 function stepCodeCwd(walk, own, segIdx, isDir) {
 	const { scope } = walk;
 	if (
-		!isMaybeCd(own, {
-			text: (w) => headText(w, scope),
-			argText: (w) => scopeEvalText(w, scope),
-			spans: walk.parsed.spans,
-			callerScope: copyVars(scope),
-			vars: scope.vars,
-			functions: walk.functions,
-			aliases: walk.aliases,
-			aliasValues: walk.aliasValues,
-			coprocRedefinable: walk.coprocRedefinable,
-			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
-		}) ||
+		!isMaybeCd(own, codeReading(walk)) ||
 		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
 	)
 		return;
@@ -9002,6 +9062,23 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 	);
 	walk.cdAt = -1;
 	forgetCdSets(scope);
+}
+
+/** @param {Walk} walk @returns {CodeReading} */
+function codeReading(walk) {
+	const { scope } = walk;
+	return {
+		text: (w) => headText(w, scope),
+		argText: (w) => scopeEvalText(w, scope),
+		spans: walk.parsed.spans,
+		callerScope: copyVars(scope),
+		vars: scope.vars,
+		functions: walk.functions,
+		aliases: walk.aliases,
+		aliasValues: walk.aliasValues,
+		coprocRedefinable: walk.coprocRedefinable,
+		bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
+	};
 }
 
 /**

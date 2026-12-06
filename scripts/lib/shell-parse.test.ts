@@ -4270,6 +4270,39 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			expect(last(command)).toEqual(cwds);
 		},
 	);
+	it.each([
+		["cd /y; for i in a b; do gh y; cd /x; done", ["/y", "/x"]],
+		["cd /y; for i in a b; do gh y; cd x; done", ["/y", ""]],
+		["cd /y; while a; do gh y; pushd /x; done", ["/y", ""]],
+		['cd /y; for i in a b; do gh y; eval "$c"; done', ["/y", ""]],
+		["f() { cd /x; }; cd /y; for i in a b; do gh y; f; done", ["", "/y"]],
+		["cd /y; for i in a b; do gh y; f; f() { cd /x; }; done", ["/y", "/x"]],
+		["c=cd; cd /y; for i in a b; do gh y; $c /x; done", ["/y", "/x"]],
+		["cd() { :; }; cd /y; for i in a b; do gh y; cd /x; done", ["", "/start"]],
+		[
+			"shopt -s lastpipe; cd /y; for i in a b; do gh y; echo | cd /x; done",
+			["/y", ""],
+		],
+	])(
+		"adds where a pass may leave the cwd on entering a loop: %s (#7074)",
+		(command, cwds) => {
+			expect(ghCwds(command)).toEqual(cwds);
+		},
+	);
+	it.each([
+		"cd /y; for i in a b; do gh y; done",
+		"cd /y; for i in a b; do gh y; (cd /x); done",
+		"cd /y; for i in a b; do gh y; cd /x | cat; done",
+		"cd /y; for i in a b; do gh y; { cd /x; } | cat; done",
+		'cd /y; for i in a b; do gh y; cd ""; done',
+		"cd /y; for i in a b; do gh y; coproc cd /x; done",
+		"f() { :; }; cd /y; for i in a b; do gh y; f; done",
+	])(
+		"keeps the cwd sure in a loop whose body cannot move it: %s (#7074)",
+		(command) => {
+			expect(ghCwds(command)).toEqual(["/y"]);
+		},
+	);
 	it.each(["time { true; cd /usr; }; gh x", "! { true; cd /usr; }; gh x"])(
 		"holds a cd sure in a plain group past a reserved word: %s (#6360)",
 		(command) => {
