@@ -92,6 +92,13 @@ const DELIVERABLE_POINTER_LEAD =
 const GRAPHQL_FIX =
 	'gh issue create --title "…" --body "…" --label takes:triage';
 
+const UNBASED_LEAD = `This files an issue whose body sets a wait with nothing behind it: @CMD@
+
+Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.`;
+
+const EARLY_LAPSE_LEAD =
+	"This files an issue whose gate date lapses before the moment its own words name: @CMD@";
+
 const FLAG_FORM_COST =
 	"A `gh issue create` naming a label GitHub does not know ABORTS THE WHOLE CREATE AND STILL EXITS 0: nothing is filed, and the call reads as success.";
 const FLAG_FORM_BLANK = `gh files an issue from an absent or empty body file as a blank issue, and exits 0 (mantahostels#3443).
@@ -353,7 +360,7 @@ ${route.blank}`,
  */
 function judgeBasis(run, echoed, text) {
 	const startedAt = run.ctx.now();
-	const { refusal, advice } = readGateWrite(text, {
+	const { refusal, advice, kinds } = readGateWrite(text, {
 		route: "create-guard",
 		leftMs: run.leftMs,
 		env: run.ctx.vars,
@@ -366,9 +373,7 @@ function judgeBasis(run, echoed, text) {
 	deny(
 		run.ctx,
 		echoed,
-		`This files an issue whose body sets a wait with nothing behind it: @CMD@
-
-Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.
+		`${kinds.every((k) => k === "early-lapse") ? EARLY_LAPSE_LEAD : UNBASED_LEAD}
 
 It carries ${refusal}`,
 	);
