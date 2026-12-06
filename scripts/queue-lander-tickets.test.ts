@@ -15,6 +15,7 @@ import {
 	remote,
 	remoteHeads,
 	runLander,
+	stubHooks,
 	stubTester,
 	work,
 } from "./lib/lander-testkit.ts";
@@ -88,12 +89,9 @@ describe("a run", () => {
 			fs.writeFileSync(path.join(work, "gated.txt"), "a\n"),
 		);
 		const b = pushQueue("b", seed);
-		const hook = path.join(git(work, "rev-parse", "--git-common-dir"), "hooks");
-		fs.mkdirSync(path.resolve(work, hook), { recursive: true });
-		fs.writeFileSync(
-			path.resolve(work, hook, "pre-commit"),
+		stubHooks(
+			["pre-commit"],
 			[
-				"#!/bin/sh",
 				"[ -e gated.txt ] || exit 0",
 				"echo 'OK: a linked worktree' >&2",
 				"echo 'not carried gated.txt — both sides changed lib.js.' >&2",
@@ -103,7 +101,6 @@ describe("a run", () => {
 				"exit 1",
 				"",
 			].join("\n"),
-			{ mode: 0o755 },
 		);
 		const { gh, readStore } = stubTracker();
 
