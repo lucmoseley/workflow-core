@@ -3838,6 +3838,9 @@ function appendBase(scope, name) {
 
 const SPAN_SENTINEL_RE = new RegExp(`${QUOTED}[0-9]+${SENTINEL_BYTE}`, "g");
 
+/** #6977 */
+const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
+
 /**
  * #6818
  * @param {string} body @param {Scope} scope
@@ -3858,9 +3861,11 @@ function arrayElements(body, scope) {
 			elements.push("path" in r ? r.path : "");
 			continue;
 		}
-		const text = hasExpansion(w.replace(SPAN_SENTINEL_RE, ""))
-			? null
-			: assignedText(w, inBody);
+		const text =
+			hasExpansion(w.replace(SPAN_SENTINEL_RE, "")) ||
+			MULTI_FIELD_REF_RE.test(asWritten(w, parsed.spans))
+				? null
+				: assignedText(w, inBody);
 		if (text === null) return null;
 		elements.push(text);
 	}

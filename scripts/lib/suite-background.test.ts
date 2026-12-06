@@ -913,6 +913,14 @@ describe("lib/suite-background.js", () => {
 			"x='nohup npm run test -- a\\b'; $x &",
 			"x='nohup npm run test -- a\\b'; npm run test -- 'a\\b'",
 		],
+		[
+			`y='nohup npm run test &'; bash -c "$y"`,
+			"y='nohup npm run test &'; bash -c 'npm run test'",
+		],
+		[
+			"x='-c'; bash $x 'nohup npm run test &'",
+			"x='-c'; bash $x 'npm run test'",
+		],
 	])(
 		"re-issues %s's launch with the fields bash splits its value into (#6977)",
 		(command, fix) => {

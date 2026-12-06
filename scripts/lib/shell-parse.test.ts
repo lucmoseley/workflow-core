@@ -10427,8 +10427,11 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 	it.each([
 		`y="pr create"; a=(gh $y); "\${a[@]}"`,
 		`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
+		`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`,
+		`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`,
+		`set -- gh pr; a=("$@"); "\${a[@]}"`,
 	])(
-		"leaves %s's array unknown, bash splitting its unquoted element",
+		"leaves %s's array unknown, bash splitting its element into several",
 		(command) => {
 			expect(lastRun(command)?.at(-1)).toBe(`${"$"}{a[@]}`);
 		},
