@@ -398,6 +398,18 @@ describe("the panel's rows", () => {
 		);
 	});
 
+	it("names the held checkout and its hold, never as no ticket ready (#7112)", () => {
+		const idle = {
+			reason: "every launchable checkout is held",
+			detail: ": workflow-core its checkout's throughput breaker is open",
+		};
+		const lastTick = { at: AT, summary: "", idle, paused: false };
+
+		expect(rowsOf({ status: { ...RUNNING, lastTick } })[3].text).toBe(
+			"Tickets held: workflow-core its checkout's throughput breaker is open",
+		);
+	});
+
 	it("names the launch hold's holder (#5905)", () => {
 		const idle = {
 			reason: "launches held by",

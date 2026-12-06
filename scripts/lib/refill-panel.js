@@ -4,6 +4,7 @@ const { ESC } = require("./refill-panel-input.js");
 const { buildControlImage } = require("./refill-panel-sixel.js");
 const { describeAge } = require("./age-text.js");
 const {
+	CHECKOUTS_HELD,
 	FIVE_HOUR_FULL,
 	LAUNCH_HELD,
 	LIMIT_HELD_WAIT,
@@ -217,6 +218,8 @@ function buildWaitingRowText(status, now) {
 		return `Probe hold${tick?.idle?.detail ?? ""}`;
 	if (reason === LAUNCH_HELD)
 		return `Launches held by${tick?.idle?.detail ?? ""}`;
+	if (reason === CHECKOUTS_HELD)
+		return `Tickets held${tick?.idle?.detail ?? ""}`;
 	return WAITING_WORDS.get(reason) ?? reason;
 }
 

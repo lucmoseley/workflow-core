@@ -1446,6 +1446,28 @@ describe("an open throughput breaker (#5275)", () => {
 		expect(d.resumes).toEqual([]);
 	});
 
+	it("names the breaker where only rows no loop launches skip beside it (#7112)", () => {
+		const d = tick({
+			frontier: [
+				buildRow("wfc", 1),
+				{ ...buildRow("dv", 2, "human"), root: "dv" },
+				{ ...buildRow("dv", 3, "human"), root: "dv" },
+			],
+			breakerRoom: { wfc: 0 },
+		});
+		expect(d.skipped.map((s) => s.why)).toEqual([
+			"its checkout's throughput breaker is open",
+			"takes:human",
+			"takes:human",
+		]);
+		expect(d.idle).toEqual(
+			buildIdle(
+				"every launchable checkout is held",
+				": wfc its checkout's throughput breaker is open",
+			),
+		);
+	});
+
 	it("names the breaker where it alone skips every row", () => {
 		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(

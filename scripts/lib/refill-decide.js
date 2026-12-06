@@ -538,12 +538,20 @@ const isParked = (row) => row.labels.includes(PARKED_LABEL);
 /** @param {"normal"|"away" | undefined} mode */
 const isParkRoutingMode = (mode) => mode === "normal";
 
+const PARKED_SKIP = "parked";
+
+/** @param {Skip} s */
+const isLabelSkip = (s) =>
+	s.why === PARKED_SKIP ||
+	s.why === WAITING_LABEL ||
+	s.why.startsWith(TAKES_PREFIX);
+
 /**
  * @param {{labels: string[], takes: string[]}} row
  * @param {"normal"|"away"} [mode]
  */
 function buildSkipReason(row, mode) {
-	if (!isParkRoutingMode(mode) && isParked(row)) return "parked";
+	if (!isParkRoutingMode(mode) && isParked(row)) return PARKED_SKIP;
 	if (row.labels.includes(WAITING_LABEL)) return WAITING_LABEL;
 	if (loneCommandOf(row.takes) === null)
 		return `${TAKES_PREFIX}${row.takes.join("+") || "none"}`;
@@ -1121,11 +1129,11 @@ function buildUnlaunchedIdle(input, skipped) {
 				.map((f) => `${path.basename(f.root)}: ${f.error}`)
 				.join(`; ${SHORTLIST_FAILED} `)}`,
 		);
-	const rest = skipped.filter((s) => !isUntrustedSkip(s));
-	if (rest.length === 0 && skipped.length > 0)
+	const rest = skipped.filter((s) => !isUntrustedSkip(s) && !isLabelSkip(s));
+	if (rest.length === 0 && skipped.some(isUntrustedSkip))
 		return buildIdle(
 			UNTRUSTED_HELD,
-			`: ${[...new Set(skipped.map((s) => path.basename(s.root)))].join(", ")}`,
+			`: ${[...new Set(skipped.filter(isUntrustedSkip).map((s) => path.basename(s.root)))].join(", ")}`,
 		);
 	if (rest.length === 0 || !rest.every((s) => CHECKOUT_SKIPS.includes(s.why)))
 		return buildIdle(NOTHING_LAUNCHABLE);
@@ -1205,6 +1213,7 @@ function readParkers(frontier, readMarkers) {
 }
 
 module.exports = {
+	CHECKOUTS_HELD,
 	LAUNCH_HELD,
 	readParkers,
 	startedAt,
