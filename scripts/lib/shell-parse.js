@@ -1996,7 +1996,7 @@ const isCommandAbsorbed = (line, spans) =>
 		isMaskedAbsorbed(maskText(new Lexer(spans), line), spans, false),
 	);
 
-/** #6732 @param {string} masked @param {string[]} spans @param {boolean} inScript */
+/** #6732 #6864 @param {string} masked @param {string[]} spans @param {boolean} inScript */
 function isMaskedAbsorbed(masked, spans, inScript) {
 	const segments = flatSegments(masked);
 	const opening = segments.findIndex(
@@ -2010,7 +2010,11 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 			guardedWords(seg, spans, {
 				inScript,
 				bare: !inScript && i <= opening,
-			}) !== null,
+			}) !== null ||
+			liftSubstitutions(seg, spans).some(
+				({ segment }) =>
+					guardedWords(segment, spans, { inScript, bare: true }) !== null,
+			),
 	);
 }
 
