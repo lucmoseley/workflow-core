@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
 import {
 	isCarried,
+	isLanderCode,
 	levelUntilCarried,
 	readRunCode,
 	readSupersededFiles,
@@ -95,6 +96,28 @@ describe("readRunCode", () => {
 		write(nested, "v1\n");
 
 		expect(readRunCode(repo, path.join(repo, nested))).toBeNull();
+	});
+});
+
+describe("isLanderCode", () => {
+	it("names the lander's entry and its own lib modules, and not their tests or a shared lib (#7134)", () => {
+		const own = [
+			"scripts/queue-lander.js",
+			"scripts/lib/queue-lander.js",
+			"scripts/lib/queue-lander-adapters.js",
+			"scripts/lib/lander-git.js",
+			"scripts/lib/lander-git.mts",
+		];
+		const other = [
+			"scripts/lib/queue-lander.test.ts",
+			"scripts/lib/lander-git.test.ts",
+			"scripts/lib/git.js",
+			"scripts/start-lander.js",
+			"x/scripts/queue-lander.js",
+		];
+
+		expect(own.filter(isLanderCode)).toEqual(own);
+		expect(other.filter(isLanderCode)).toEqual([]);
 	});
 });
 

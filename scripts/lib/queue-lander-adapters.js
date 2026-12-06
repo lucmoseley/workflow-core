@@ -38,6 +38,7 @@ const {
 	short,
 	withThrowawayTree,
 } = require("./lander-git.js");
+const { hasLanderCode } = require("./lander-code.js");
 const {
 	DROPPED_PREFIX,
 	isQueueHead,
@@ -371,6 +372,10 @@ function queueGit(
 		},
 		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
+		hasLanderCode: (sha, of) => {
+			beat();
+			return hasLanderCode(root, sha, of);
+		},
 		isLandedOn: (sha, of) =>
 			isTwinnedOn(root, sha, of) ||
 			isAbsorbedOn(root, sha, of, derived) ||
