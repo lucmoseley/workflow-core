@@ -89,6 +89,16 @@ describe("an unwrapped one-shot", () => {
 			"node_modules/.bin/vitest --silent bench",
 			"a subcommand behind a leading flag, wrongly and knowingly",
 		],
+		["bash -c 'npx vitest run x.test.ts'", "inside a `bash -c` string (#6484)"],
+		['sh -c "vitest run x.test.ts"', "inside an `sh -c` string"],
+		[
+			"bash -lc 'cd scripts && npx vitest run x.test.ts'",
+			"behind a `cd` inside a `-c` string",
+		],
+		["env FOO=1 npx vitest run x.test.ts", "behind `env`"],
+		["timeout 60 npx vitest run x.test.ts", "behind `timeout`"],
+		["ls *.test.ts | xargs npx vitest run", "behind `xargs`"],
+		["find . -exec npx vitest run {} +", "behind `find -exec`"],
 	])("warns %s — %s", (command) => {
 		expect(verdict(command)).toBe("warn");
 	});
@@ -126,6 +136,7 @@ describe("what it leaves alone", () => {
 		["vitest --watch=false", "--watch=, read as a watcher"],
 		["vitest run x.test.ts --watch", "a --watch anywhere"],
 		["npx vitest watch", "watch behind npx"],
+		["bash -c 'npx vitest --watch'", "a watcher inside a `-c` string (#6484)"],
 	])("says nothing about a watcher — %s", (command) => {
 		expect(verdict(command)).toBe("allow");
 	});
@@ -184,6 +195,29 @@ describe("the warning's content", () => {
 		const quoted = message('vitest run x.test.ts -t "some name"');
 		expect(quoted).toContain('This command: vitest run x.test.ts -t "…"');
 		expect(quoted).toContain('run-vitest.js x.test.ts -t "…"');
+	});
+
+	it("names the launch inside a `bash -c` string, not the shell around it (#6484)", () => {
+		const text = message("bash -c 'npx vitest run scripts/foo.test.ts'");
+		expect(text).toContain("This command: npx vitest run scripts/foo.test.ts");
+		expect(text).toMatch(
+			/Wrapped: {6}NODE_OPTIONS=--max-old-space-size=2048 node scripts\/run-vitest\.js scripts\/foo\.test\.ts$/,
+		);
+	});
+
+	it("offers no wrapped form for a launch `xargs` or `find -exec` feeds files it cannot see (#6484)", () => {
+		const text = message("ls *.test.ts | xargs npx vitest run");
+		expect(text).toMatch(/This command: xargs npx vitest run$/);
+		expect(text).not.toContain("Wrapped:");
+		expect(message("ls *.test.ts | 'xargs' npx vitest run")).not.toContain(
+			"Wrapped:",
+		);
+		expect(message("find . -exec npx vitest run {} +")).not.toContain(
+			"Wrapped:",
+		);
+		expect(message("find . -exec npx vitest run '{}' +")).not.toContain(
+			"Wrapped:",
+		);
 	});
 
 	it("stops at a redirection rather than ending in a dangling `2>`", () => {
