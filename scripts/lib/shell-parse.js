@@ -2126,6 +2126,7 @@ const CLOSED_PIECES = `(?:\\$?${QUOTED}[0-9]+${SENTINEL_BYTE}|\\\\[\\s\\S])*\\$?
 const ANY_PROSE_FLAGS = proseFlags("m", "message", CLOSED_PIECES);
 const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
 const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
+const GH_RELEASE_PROSE_FLAGS = proseFlags("n", "notes");
 const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"commit",
 	"merge",
@@ -2147,11 +2148,9 @@ const GH_SELF_CONTAINED_SUBCOMMANDS = new Set([
 	"variable",
 ]);
 
-/** @param {ReturnType<typeof literal>[]} lits */
-function isGhFlagUnsure(lits) {
-	const selfContained = GH_SELF_CONTAINED_SUBCOMMANDS.has(
-		lits[1]?.known ? lits[1].text : "",
-	);
+/** @param {ReturnType<typeof literal>[]} lits @param {string} sub */
+function isGhFlagUnsure(lits, sub) {
+	const selfContained = GH_SELF_CONTAINED_SUBCOMMANDS.has(sub);
 	return lits.some((l) => (l.known ? l.text === "--" : !selfContained));
 }
 
@@ -2167,10 +2166,14 @@ function runProseFlags(run, spans) {
 	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
 	const wrappers = named < 0 ? texts : texts.slice(0, named);
 	if (wrappers.includes("eval")) return [];
-	if (head === "gh")
-		return isGhFlagUnsure(lits)
-			? [ANY_PROSE_FLAGS]
+	if (head === "gh") {
+		const sub = lits[1]?.known ? lits[1].text : "";
+		if (isGhFlagUnsure(lits, sub)) return [ANY_PROSE_FLAGS];
+		// #6735
+		return sub === "release"
+			? [ANY_PROSE_FLAGS, GH_PROSE_FLAGS, GH_RELEASE_PROSE_FLAGS]
 			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
+	}
 	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
 		? [ANY_PROSE_FLAGS, GIT_PROSE_FLAGS]
