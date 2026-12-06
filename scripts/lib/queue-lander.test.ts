@@ -3997,7 +3997,7 @@ describe("the pipeline (#4556)", () => {
 					? ({ kind: "conflict", name: "b", files: ["b.txt"] } as const)
 					: fakeMerge(remote, onto, members, fresh);
 
-		it("keeps the head's ended verdict before taking another step, landing it ahead of a follower's merge", async () => {
+		it("keeps the head's ended verdict before taking another step, landing it ahead of a follower's merge (#7005)", async () => {
 			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 			const disk = buildFreshDisk();
 
