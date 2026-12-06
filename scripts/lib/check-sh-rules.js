@@ -1,9 +1,20 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 
 /** @param {string[]} words */
 function npmScript(words) {
 	if (words[0] !== "npm") return null;
 	return (words[1] === "run" ? words[2] : words[1]) ?? null;
+}
+
+/** @param {string[]} words */
+function isSubject(words) {
+	const script = npmScript(words);
+	return (
+		words[0] === "shellcheck" ||
+		script === "check:sh:changed" ||
+		script === "check:sh"
+	);
 }
 
 /**
@@ -14,19 +25,16 @@ function npmScript(words) {
 function decide(command, ctx) {
 	let subject = false;
 	let fullRun = false;
-	walkCommands(
+	const refused = walkCommands(
 		parseCommand(command),
 		({ words }) => {
-			const script = npmScript(words);
-			if (words[0] === "shellcheck" || script === "check:sh:changed")
-				subject = true;
-			else if (script === "check:sh") {
-				subject = true;
-				fullRun = true;
-			}
+			if (!isSubject(words)) return;
+			subject = true;
+			if (npmScript(words) === "check:sh") fullRun = true;
 		},
-		ctx,
+		{ ...ctx, judged: ({ words }) => isSubject(words) },
 	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	if (!subject) return null;
 	if (fullRun)
 		return {

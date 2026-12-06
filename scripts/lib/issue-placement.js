@@ -18,7 +18,7 @@ function decide(subject, ctx) {
 				({ gh }) => gh.args[0] === "issue" && gh.args[1] === "create",
 			);
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	if (!creates) return null;
 	const context = ctx.placeIssue({

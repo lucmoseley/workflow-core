@@ -33,8 +33,36 @@ const WHY =
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	const stopped = walkVerdict(parsed, (cmd) => judge(parsed, ctx, cmd), ctx);
+	const stopped = walkVerdict(parsed, (cmd) => judge(parsed, ctx, cmd), {
+		...ctx,
+		judged: (cmd) =>
+			ghRuns(cmd).some(({ gh }) => {
+				const [sub, verb] = gh.args;
+				if (sub === "api") return isLinkApi(parsed, gh.args.slice(1));
+				return (
+					sub === "issue" &&
+					(verb === "edit" || verb === "create") &&
+					linkFlag(verb, gh.args.slice(2)) !== undefined
+				);
+			}),
+	});
 	return stopped === undefined ? null : stopped;
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {string[]} args
+ */
+function isLinkApi(parsed, args) {
+	const call = scanApi(args, parsed.spans);
+	const { query } = scanGraphql(call.fields, parsed.spans);
+	if (MUTATIONS.some((m) => mutationArgs(query, m) !== null)) return true;
+	const method = literal(call.method, parsed.spans).text.toUpperCase();
+	if (method ? method !== "POST" : !defaultsToPost(call)) return false;
+	const endpoint = apiPath(
+		literal(call.endpoint, parsed.spans).text.split("?")[0] ?? "",
+	);
+	return BLOCKER.test(endpoint) || SUB_ISSUE.test(endpoint);
 }
 
 /**
@@ -107,6 +135,15 @@ const ISSUE_LINK_FLAGS = {
  */
 
 /**
+ * @param {IssueCall["verb"]} verb
+ * @param {string[]} args
+ */
+const linkFlag = (verb, args) =>
+	ISSUE_LINK_FLAGS[verb].find((f) =>
+		args.some((w) => w === f || w.startsWith(`${f}=`)),
+	);
+
+/**
  * @param {LinkContext} ctx
  * @param {Echoed} echoed
  * @param {string[]} args
@@ -114,9 +151,7 @@ const ISSUE_LINK_FLAGS = {
  */
 function judgeIssueFlags(ctx, echoed, args, call) {
 	const { verb } = call;
-	const flag = ISSUE_LINK_FLAGS[verb].find((f) =>
-		args.some((w) => w === f || w.startsWith(`${f}=`)),
-	);
+	const flag = linkFlag(verb, args);
 	if (!flag) return;
 	const n = /^#?\d+$/.test(args[0] ?? "")
 		? String(args[0]).replace("#", "")

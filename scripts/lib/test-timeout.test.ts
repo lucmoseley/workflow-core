@@ -126,8 +126,15 @@ describe("a session's own snapshot test run over 30 s", () => {
 		).toBeNull();
 	});
 
-	it("is let through under the escape", () => {
-		expect(refusal("WFC_TEST_TIMEOUT=1 npm run test")).toBeNull();
+	it.each([
+		"WFC_TEST_TIMEOUT=1 npm run test",
+		"env -i WFC_TEST_TIMEOUT=1 npm run test",
+	])("is let through under the escape: %s", (command) => {
+		expect(refusal(command)).toBeNull();
+	});
+
+	it("is refused where env -i drops the escape before the suite (#6854)", () => {
+		expect(refusal("WFC_TEST_TIMEOUT=1 env -i npm run test")).not.toBeNull();
 	});
 });
 

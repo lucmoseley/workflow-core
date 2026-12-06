@@ -2,7 +2,7 @@ const {
 	QUOTED,
 	SENTINEL_BYTE,
 	MARK_BYTES,
-	BACKTICK_ESCAPES,
+	BARE_BODY,
 	EXTGLOB_SIGILS,
 	backtickEscapes,
 	isAssignment,
@@ -34,16 +34,6 @@ const COPROC_NAME_END = new RegExp(
 
 const COMMAND_STOP = ";&|(\n";
 
-/** @param {string} lexed */
-function isBacktickOpen(lexed) {
-	let ticks = 0;
-	for (let i = 0; i < lexed.length; i++) {
-		if (lexed.charAt(i) === "\\") i++;
-		else if (lexed.charAt(i) === "`") ticks++;
-	}
-	return ticks % 2 === 1;
-}
-
 const COMMAND_OPENER_END =
 	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
 
@@ -70,21 +60,6 @@ function wordStart(text, end = text.length) {
 }
 
 /** @param {string} text @param {number} from */
-function commentEnd(text, from) {
-	for (let j = from; j < text.length; j++) {
-		const c = text.charAt(j);
-		if (c === "`" || c === "\n") return j;
-		if (c === "\\") {
-			const d = text.charAt(j + 1);
-			if (d === "`") return j;
-			if (d === "\n") return j + 1;
-			j++;
-		}
-	}
-	return -1;
-}
-
-/** @param {string} text @param {number} from */
 function backtickEnd(text, from) {
 	for (let j = from; j < text.length; j++) {
 		const c = text.charAt(j);
@@ -94,14 +69,30 @@ function backtickEnd(text, from) {
 	return -1;
 }
 
-/** @param {string} text @param {number} from */
-function escapedBacktickEnd(text, from) {
+/**
+ * @param {number} run
+ * @returns {number}
+ */
+function backtickLevel(run) {
+	return run % 2 === 0 ? 0 : 1 + backtickLevel((run - 1) / 2);
+}
+
+/** @param {number} level */
+const escapeRun = (level) => "\\".repeat(2 ** level - 1);
+
+/** @param {string} text @param {number} from @param {number} level */
+function escapedBacktickEnd(text, from, level) {
 	for (let j = from; j < text.length; j++) {
-		const c = text.charAt(j);
-		if (c === "`") return -1;
-		if (c !== "\\") continue;
-		if (text.charAt(j + 1) === "`") return j + 2;
-		j++;
+		let run = 0;
+		while (text.charAt(j + run) === "\\") run++;
+		if (text.charAt(j + run) !== "`") {
+			j += run;
+			continue;
+		}
+		const delimits = backtickLevel(run);
+		if (delimits === level) return j + run + 1;
+		if (delimits < level) return -1;
+		j += run;
 	}
 	return -1;
 }
@@ -144,6 +135,7 @@ const FRAME_OPENERS = {
 const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
+/** @typedef {{ quoted: boolean }} BacktickFrame */
 
 /** @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
 
@@ -271,7 +263,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {Subscript[]} subscripts
  */
 
-/** @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript */
+/** @typedef {{ depth: number, openedInSubstitutions: number }} Subscript */
 
 /** @typedef {{ start: number, closeAt: number }} QuoteWord */
 
@@ -413,6 +405,8 @@ class Lexer {
 	carriedScopes = new TopScopes();
 	/** #6738 @type {Lexer[]} */
 	substitutions = [];
+	/** @type {LexState[]} */
+	carriedSubstitutions = [];
 	/** #6738 @type {string[]} */
 	substitutionCloses = [];
 	/** @type {string[]} */
@@ -425,40 +419,56 @@ class Lexer {
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
 		this.inBackticks = inBackticks;
-		this.scopes = this.carriedScopes.clone();
+		this.startInside(this.carriedScopes, this.carriedSubstitutions);
 	}
 
-	/** @param {InstanceType<typeof TopScopes>} carried */
-	startInside(carried) {
-		this.carriedScopes = carried;
-		this.scopes = carried.clone();
+	/**
+	 * @param {InstanceType<typeof TopScopes>} scopes
+	 * @param {LexState[]} substitutions
+	 */
+	startInside(scopes, substitutions) {
+		this.carriedScopes = scopes;
+		this.scopes = scopes.clone();
+		this.carriedSubstitutions = substitutions;
+		this.substitutions = Lexer.buildLoadedSubstitutions(substitutions);
 	}
 
-	carryScopes() {
+	saveSubstitutions() {
+		return this.substitutions.map((body) => body.save());
+	}
+
+	/** #6742 */
+	endLineInSubstitutions() {
+		for (const body of this.substitutions) body.lex("\n");
+	}
+
+	carryScopesAndSubstitutions() {
 		this.carriedScopes = this.scopes.buildCarried();
+		this.carriedSubstitutions = this.saveSubstitutions();
 	}
 
 	/** #6623 #6817 @param {string} text */
-	keepScopesOf(text) {
+	keepScopesAndSubstitutionsOf(text) {
 		const walk = this.buildCarrying([]);
 		walk.lex(text);
 		this.carriedScopes = walk.scopes.buildCarried({
 			out: walk.out,
 			restore: (lexed) => restoreSpans(lexed, walk.spans),
 		});
+		this.carriedSubstitutions = walk.saveSubstitutions();
 	}
 
 	/** @param {string[]} spans */
 	buildCarrying(spans) {
 		const lx = new Lexer(spans);
-		lx.startInside(this.carriedScopes);
+		lx.startInside(this.carriedScopes, this.carriedSubstitutions);
 		return lx;
 	}
 
 	/** #6592 @param {string[]} spans @param {number} floor */
 	static buildOverRead(spans, floor) {
 		const lx = new Lexer(spans);
-		lx.startInside(TopScopes.buildOverRead(floor));
+		lx.startInside(TopScopes.buildOverRead(floor), []);
 		lx.isOverRead = true;
 		return lx;
 	}
@@ -520,7 +530,7 @@ class Lexer {
 			opened: this.opened.map((queue) => [...queue]),
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
-			substitutions: this.substitutions.map((body) => body.save()),
+			substitutions: this.saveSubstitutions(),
 			substitutionCloses: [...this.substitutionCloses],
 			arrayCloses: [...this.arrayCloses],
 		};
@@ -530,6 +540,7 @@ class Lexer {
 		const copy = new Lexer([...this.spans]);
 		copy.load(this.save());
 		copy.carriedScopes = this.carriedScopes;
+		copy.carriedSubstitutions = this.carriedSubstitutions;
 		copy.isOverRead = this.isOverRead;
 		return copy;
 	}
@@ -548,7 +559,7 @@ class Lexer {
 				(command) => command && Lexer.buildLoaded(command),
 			),
 			scopes: saved.scopes.clone(),
-			substitutions: saved.substitutions.map((body) => Lexer.buildLoaded(body)),
+			substitutions: Lexer.buildLoadedSubstitutions(saved.substitutions),
 			substitutionCloses: [...saved.substitutionCloses],
 			arrayCloses: [...saved.arrayCloses],
 		});
@@ -559,6 +570,11 @@ class Lexer {
 		const lx = new Lexer([]);
 		lx.load(saved);
 		return lx;
+	}
+
+	/** @param {LexState[]} saved */
+	static buildLoadedSubstitutions(saved) {
+		return saved.map((body) => Lexer.buildLoaded(body));
 	}
 
 	/** @param {boolean} arithmetic */
@@ -686,6 +702,7 @@ class Lexer {
 
 	/** @param {string} text @param {number} i */
 	lexStep(text, i) {
+		if (this.inBackticks) return this.lexBareBody(text, i);
 		if (this.escaped) return this.lexEscaped(text, i);
 		const f = this.frames.slice(-1);
 		const n = this.frames.length - 1;
@@ -716,17 +733,12 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
-		const quoted = this.backtickFrame()?.quoted ?? false;
-		this.openBacktickCommand()?.lex(
-			backtickEscapes(quoted).includes(c) ? c : `\\${c}`,
-		);
+		this.openBacktickCommand()?.lex(this.unescapeInBacktick(c));
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
 		else {
 			this.scopes.markQuoted(c);
-			if (this.inBackticks && BACKTICK_ESCAPES.includes(c))
-				this.out += `\\${c}`;
-			else this.out += this.recordSpan(`\\${c}`);
+			this.out += this.recordSpan(`\\${c}`);
 		}
 		return i + 1;
 	}
@@ -751,8 +763,7 @@ class Lexer {
 	lexTopStop(text, j, plain) {
 		const c = text.charAt(j);
 		if (c === "`") {
-			this.scopes.backtick(this.out.length);
-			this.inBackticks = !this.inBackticks;
+			this.stepBareBody();
 			this.out += c;
 		} else if (c === "#") {
 			if (this.isAtWordStart()) this.inComment = true;
@@ -787,18 +798,14 @@ class Lexer {
 
 	/** @param {string} text @param {number} from */
 	skipComment(text, from) {
-		const end = this.inBackticks
-			? commentEnd(text, from)
-			: text.indexOf("\n", from);
+		const end = text.indexOf("\n", from);
 		if (end >= 0) this.inComment = false;
 		return end;
 	}
 
 	isAtWordStart(lexed = this.out) {
 		const last = lexed.slice(-1);
-		if (last === "" || `${SPACE};&|()`.includes(last)) return true;
-		if (!this.inBackticks || !lexed.endsWith("`")) return false;
-		return endRun(lexed.slice(0, -1), "\\").length % 2 === 0;
+		return last === "" || `${SPACE};&|()`.includes(last);
 	}
 
 	/** @param {RegExp} wordEnd */
@@ -840,7 +847,6 @@ class Lexer {
 				{
 					depth: 1,
 					openedInSubstitutions: this.substitutions.length,
-					openedInBackticks: this.inBackticks,
 				},
 			];
 		this.addTop("[");
@@ -888,7 +894,7 @@ class Lexer {
 		return (
 			open !== undefined &&
 			open.openedInSubstitutions === this.substitutions.length &&
-			open.openedInBackticks === this.inBackticks
+			!this.inBackticks
 		);
 	}
 
@@ -954,15 +960,44 @@ class Lexer {
 		return j + 1;
 	}
 
+	/** #6762 @param {string} text @param {number} i */
+	lexBareBody(text, i) {
+		if (this.escaped) {
+			this.escaped = false;
+			const c = text.charAt(i);
+			if (c !== "\n") this.addBareText(`\\${c}`);
+			return i + 1;
+		}
+		const j = indexOfAny(text, "`\\\n", i);
+		this.addBareText(text.slice(i, j < 0 ? undefined : j));
+		if (j < 0) return -1;
+		const c = text.charAt(j);
+		if (c === "\\") this.escaped = true;
+		else {
+			if (c === "`") this.stepBareBody();
+			this.out += c;
+		}
+		return j + 1;
+	}
+
+	/** @param {string} text */
+	addBareText(text) {
+		if (text) this.out += this.recordSpan(`${BARE_BODY}${text}`);
+	}
+
+	stepBareBody() {
+		this.scopes.backtick(this.out.length);
+		this.inBackticks = !this.inBackticks;
+	}
+
 	/** @param {string} text @param {number} i */
 	lexBacktickBody(text, i) {
 		const command = this.openBacktickCommand();
 		if (!command) throw new Error("a backtick frame with no command");
-		const j = indexOfAny(text, "`\\", i);
-		const p = text.slice(i, j < 0 ? undefined : j);
-		this.span += p;
-		command.lex(p);
-		if (j < 0) return -1;
+		const { piece, end: j } = this.parseBacktickRun(text, i);
+		this.span += text.slice(i, j);
+		command.lex(piece);
+		if (j >= text.length) return -1;
 		const c = text.charAt(j);
 		if (c === "`") this.pop(c);
 		else {
@@ -970,6 +1005,34 @@ class Lexer {
 			this.escaped = true;
 		}
 		return j + 1;
+	}
+
+	/** @param {string} c */
+	unescapeInBacktick(c) {
+		const quoted = this.backtickFrame()?.quoted ?? false;
+		return backtickEscapes(quoted).includes(c) ? c : `\\${c}`;
+	}
+
+	/**
+	 * @param {string} text @param {number} i
+	 * @returns {{ piece: string, rawAt: number[], end: number }}
+	 */
+	parseBacktickRun(text, i) {
+		let piece = "";
+		/** @type {number[]} */
+		const rawAt = [];
+		let j = i;
+		for (; j < text.length; j++) {
+			const c = text.charAt(j);
+			if (c === "`" || (c === "\\" && j === text.length - 1)) break;
+			const at = j;
+			let read = c;
+			if (c === "\\") read = this.unescapeInBacktick(text.charAt(++j));
+			for (const _ of read) rawAt.push(at);
+			piece += read;
+		}
+		rawAt.push(j);
+		return { piece, rawAt, end: j };
 	}
 
 	/** @param {string} text @param {number} j */
@@ -1048,8 +1111,6 @@ class Lexer {
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
 		if (last === ")") return !this.substitutionCloses.includes(before);
-		if (last === "`")
-			return isBacktickOpen(before) || this.isAtWordStart(before);
 		const opener = COMMAND_OPENER_END.exec(before);
 		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
 	}
@@ -1352,13 +1413,13 @@ class Lexer {
 	crossingCut(text, i, depth) {
 		const command = this.openBacktickCommand();
 		const ownDepth = this.frames.length;
-		const end = indexOfAny(text, "`\\", i);
-		if (!command || this.escaped || depth <= ownDepth || end === i) return null;
-		const body = end < 0 ? text : text.slice(0, end);
+		if (!command || this.escaped || depth <= ownDepth) return null;
+		const { piece: body, rawAt, end } = this.parseBacktickRun(text, i);
+		if (end === i) return null;
 		const commandDepth = depth - ownDepth + 1;
 		const probe = command.clone();
 		const above = probe.nestedDepth() >= commandDepth;
-		let k = i;
+		let k = 0;
 		while (
 			k >= 0 &&
 			k < body.length &&
@@ -1368,24 +1429,38 @@ class Lexer {
 				probe.lexStepFeeding(t, j),
 			);
 		const cut = k < 0 ? body.length : k;
-		return cut < body.length ? cut : null;
+		return cut < body.length ? (rawAt[cut] ?? null) : null;
 	}
 
 	/** @param {string} text */
 	lexWordEnd(text) {
+		const floor = this.scopes.depth;
+		const isInWordPart = () =>
+			this.frames !== "" || this.escaped || this.scopes.depth > floor;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			if (this.frames || this.escaped) {
-				i = this.lexStep(text, i);
-				continue;
-			}
-			const end = text.slice(i).search(WORD_END);
-			const quoted = indexOfAny(text, "'\"\\`", i);
-			if (quoted < 0 || (end >= 0 && i + end < quoted))
-				return end < 0 ? text.length : i + end;
+			const end = isInWordPart() ? null : this.plainWordEnd(text, i);
+			if (end !== null) return end;
 			i = this.lexStep(text, i);
 		}
-		return this.frames || this.escaped ? -1 : text.length;
+		return isInWordPart() ? -1 : text.length;
+	}
+
+	/** @param {string} text @param {number} i @returns {number | null} */
+	plainWordEnd(text, i) {
+		const found = text.slice(i).search(WORD_END);
+		const end = found < 0 ? -1 : i + found;
+		const quoted = indexOfAny(text, "'\"\\`", i);
+		if (end >= 0 && this.isSubstitutionAt(text, i, end)) return null;
+		if (quoted >= 0 && (end < 0 || end > quoted)) return null;
+		return end < 0 ? text.length : end;
+	}
+
+	/** @param {string} text @param {number} from @param {number} at */
+	isSubstitutionAt(text, from, at) {
+		if (text.charAt(at) === "(")
+			return this.isDollarOpen(this.out + text.slice(from, at));
+		return isSubstitutionOpen(text, at);
 	}
 
 	/** @param {string} line @returns {boolean} */
@@ -1446,8 +1521,9 @@ class Lexer {
 		return this.frames.endsWith("D");
 	}
 
-	isInSingleQuote() {
-		return this.frames.endsWith("S");
+	/** #6726 */
+	isInJoinlessText() {
+		return this.inComment || /[SE]$/.test(this.nestedFrames());
 	}
 
 	inBacktickFrame() {
@@ -1460,7 +1536,7 @@ class Lexer {
 		return 2 * (this.openBacktickCommand()?.continuationWidth() ?? 0);
 	}
 
-	/** @returns {{ quoted: boolean } | null} */
+	/** @returns {BacktickFrame | null} */
 	backtickFrame() {
 		if (!this.inBacktickFrame()) return null;
 		return { quoted: this.frames.endsWith("DT") };
@@ -1508,7 +1584,7 @@ class Lexer {
 	}
 
 	backtickPasses() {
-		return this.countFrames("T") + (this.inBackticks ? 1 : 0);
+		return this.countFrames("T");
 	}
 
 	/** #6644 @returns {string} */
@@ -1554,6 +1630,7 @@ class Lexer {
 	}
 
 	open() {
+		if (this.inBackticks) return "`";
 		if (this.frames) return this.quote;
 		if (this.hasOpenSubscript()) return "[";
 		return this.escaped ? "\\" : "";
@@ -1596,6 +1673,8 @@ module.exports = {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	backtickLevel,
+	escapeRun,
 	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,

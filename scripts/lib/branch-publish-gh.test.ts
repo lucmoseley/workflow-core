@@ -19,7 +19,7 @@ import { loadCores } from "./guard-core-load.js";
 import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
 
-branchPublishFixture();
+branchPublishFixture("read-only");
 
 describe("a pull request is denied", () => {
 	it.each([
@@ -122,6 +122,19 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		`bash -c "x=gh; \\$x pr create $y"`,
+		`bash -c "y=view; x=gh; \\$x pr create \\$y $y"`,
+		`bash -c "x=gh; \\$x pr create $1"`,
+		`bash -c "x=gh; \\$x pr create \\"$@\\""`,
+		`eval "x=gh; \\$x pr create $y"`,
+	])(
+		"%s, a shell script or eval text carrying an outer name the walk cannot settle (#6866)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
@@ -176,6 +189,55 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		const why = denial(command, shared, ghAnswering("echo true"));
 		expect(why).toContain(readRuleText("dependabot-merge"));
 		expect(readCalls()).toContain(view);
+	});
+
+	it.each([
+		"GH_REPO=o/r env -i gh pr merge 12",
+		"GH_REPO=o/r env -u GH_REPO gh pr merge 12",
+		"GH_REPO=o/r env --unset=GH_REPO gh pr merge 12",
+		'GH_REPO=o/r env -u "$N" gh pr merge 12',
+		"env GH_REPO=o/r env - gh pr merge 12",
+		"GH_REPO=o/r sudo gh pr merge 12",
+		"GH_REPO=o/r env -i find . -exec gh pr merge 12 \\;",
+		"GH_REPO=o/r bash -c 'unset GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r bash -c 'command unset GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r bash -c 'builtin unset GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r bash -c 'export -n GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r bash -c 'declare +x GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r bash -c 'unset G$X; gh pr merge 12'",
+		"GH_REPO=o/r env -i bash -c 'gh pr merge 12'",
+		"GH_REPO=o/r sudo --preserve-env=PATH gh pr merge 12",
+		"GH_REPO=o/r bash -c 'command -p unset GH_REPO; gh pr merge 12'",
+		"GH_REPO=o/r GH_REPO= gh pr merge 12",
+		"GH_REPO=o/r env GH_REPO= gh pr merge 12",
+		"GH_REPO=o/r bash -c 'export GH_REPO=; gh pr merge 12'",
+		`x="gh pr merge 12"; GH_REPO=o/r env -i bash -c "$x"`,
+		`GH_REPO=o/r env -i bash -c 'x="gh pr merge 12"; $x'`,
+		`GH_REPO=o/r env -i bash -c 'eval "gh pr merge 12"'`,
+		`GH_REPO=o/r bash -c 'unset GH_REPO; x="gh pr merge 12"; $x'`,
+	])(
+		"%s, its GH_REPO removed before gh runs, is looked up (#6854)",
+		(command) => {
+			const why = denial(command, shared, ghAnswering("echo true"));
+			expect(why).toContain(readRuleText("dependabot-merge"));
+			expect(readCalls()).toContain("pr view 12 --json");
+		},
+	);
+
+	it.each([
+		"env GH_REPO=o/r gh pr merge 12",
+		"env -i GH_REPO=o/r gh pr merge 12",
+		"sudo GH_REPO=o/r gh pr merge 12",
+		"GH_REPO=o/r find . -exec gh pr merge 12 \\;",
+		"GH_REPO=o/r sudo -E gh pr merge 12",
+		"GH_REPO=o/r env -u GH_TOKEN gh pr merge 12",
+		"GH_REPO=o/r sudo --preserve-env=PATH,GH_REPO gh pr merge 12",
+		"bash -c 'unset GH_REPO; GH_REPO=o/r gh pr merge 12'",
+		`GH_REPO=o/r bash -c 'x="gh pr merge 12"; $x'`,
+		`GH_REPO=o/r env -i GH_REPO=o/r bash -c 'eval "gh pr merge 12"'`,
+	])("allows %s unlooked-up, the GH_REPO reaching gh (#6854)", (command) => {
+		expect(denial(command, shared, ghAnswering("echo true"))).toBeNull();
+		expect(logs.join("\n")).toContain("GH_REPO override");
 	});
 
 	it("looks the PR up from the directory the command runs in", () => {

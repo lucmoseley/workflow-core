@@ -1,4 +1,8 @@
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const {
 	BASH_SPACE,
 	asWritten,
@@ -81,7 +85,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {(tree: string) => boolean} testProven
  * @property {(argv: string[], tree: string) => { plain: boolean } | { fault: string }} fullLaunchPlain
  * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
- * @typedef {import("./shell-parse.js").WalkPorts & SuitePorts &
+ * @typedef {import("./shell-parse.js").WalkBase & SuitePorts &
  *   Pick<import("./kit-context.js").KitContext, "scriptPath" | "corePaths" | "ruleText" | "docPath"> & {
  *   log: (what: string, detail?: string) => void,
  *   told: (id: string) => boolean,
@@ -305,7 +309,7 @@ function prePass(st, parsed) {
 					st.watcherSegment = cmd.segment;
 			}
 		},
-		st.ctx,
+		{ ...st.ctx, judged: null },
 	);
 }
 
@@ -348,7 +352,7 @@ function wholeSuiteLaunch(st, parsed) {
 				return !(launch?.script && ports.isWrapperScript(launch.script));
 			});
 		},
-		st.ctx,
+		{ ...st.ctx, judged: null },
 	);
 	return found;
 }
@@ -456,6 +460,17 @@ function routedLaunch(st, launch, words) {
 		slotFree: isTouchedRun(route),
 	};
 }
+
+/**
+ * @param {St} st
+ * @param {Run} run
+ */
+const isSubjectRun = (st, run) =>
+	run.words.length > 0 &&
+	(suiteLaunchKind(run.words.map(st.typed), st.portsOf(run)) !== null ||
+		isNextLaunch("build", run.words) ||
+		isNextLaunch("dev", run.words) ||
+		tscLaunchBin(run.words) !== null);
 
 /**
  * @param {St} st
@@ -1042,13 +1057,17 @@ function decide(command, ctx) {
 	const whole = wholeSuiteLaunch(st, parsed);
 	/** @type {Verdict | null | undefined} */
 	let verdict;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (verdict === undefined) verdict = judge(st, cmd);
 		},
-		ctx,
+		{
+			...ctx,
+			judged: (cmd) => cmd.runs().some((run) => isSubjectRun(st, run)),
+		},
 	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	return verdict === undefined ? injectionOf(st, whole) : verdict;
 }
 

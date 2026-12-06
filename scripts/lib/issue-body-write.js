@@ -33,7 +33,10 @@ const { QUOTED } = require("./shell-words.js");
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = { parsed: parseCommand(command), ctx, warning: "" };
-	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx);
+	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+		...ctx,
+		judged: (cmd) => isJudged(run, cmd),
+	});
 	if (stopped !== undefined) return stopped;
 	return run.warning
 		? { injectRules: [], prelude: ctx.corePaths(run.warning) }
@@ -104,6 +107,21 @@ function bundleEditsBody(letters) {
 
 /** @param {string} word */
 const unread = (word) => word.includes(QUOTED) || word.includes("$");
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ */
+const isJudged = (run, cmd) =>
+	ghRuns(cmd).some(({ gh }) => {
+		const [sub, verb] = gh.args;
+		if (sub === "issue") return verb === "edit" && editsBody(gh.args.slice(2));
+		if (sub !== "api") return false;
+		const { endpoint, method } = scanApi(gh.args.slice(1), run.parsed.spans);
+		return (
+			isGraphql(endpoint) || method.toUpperCase() === "PATCH" || unread(method)
+		);
+	});
 
 /**
  * @param {Run} run

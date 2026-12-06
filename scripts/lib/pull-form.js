@@ -1,6 +1,6 @@
 const { expandLongOption } = require("./git-long-options.js");
 const { rewindReason } = require("./main-rewind.js");
-const { denyText } = require("./guard-verdict.js");
+const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const { buildCutCommand, isCutOverAt } = require("./cutover.js");
 const { VERIFIED_REF } = require("./landing-refs.js");
 const { parseCommand, walkGit } = require("./shell-parse.js");
@@ -542,25 +542,32 @@ function tableEntry(table, sub) {
 	return row;
 }
 
+/** @param {Judging} j @param {GitCall} call */
+const isReconcileJudged = (j, call) => !(call.tree && isCutOverAt(j.ctx.git));
+
+/** @type {(j: Judging, call: GitCall) => boolean} */
+const EVERY_CALL = () => true;
+
 /**
  * @type {[(j: Judging, call: GitCall) => Refusal | null, string,
- *   "shared" | "repo", string[]][]}
+ *   "shared" | "repo", string[], (j: Judging, call: GitCall) => boolean][]}
  */
 const WALKS = [
-	[judgeUnreadAlias, "the alias", "repo", [UNREAD_ALIAS]],
-	[judgeReset, "the reset", "shared", ["reset"]],
+	[judgeUnreadAlias, "the alias", "repo", [UNREAD_ALIAS], EVERY_CALL],
+	[judgeReset, "the reset", "shared", ["reset"], EVERY_CALL],
 	[
 		judgeRef,
 		"the ref write",
 		"repo",
 		["branch", "update-ref", "symbolic-ref", "checkout", "switch"],
+		EVERY_CALL,
 	],
 	[
-		(j, call) =>
-			call.tree && isCutOverAt(j.ctx.git) ? null : judgeReconcile(j, call),
+		(j, call) => (isReconcileJudged(j, call) ? judgeReconcile(j, call) : null),
 		"the reconciliation",
 		"shared",
 		["pull", "merge", "rebase"],
+		isReconcileJudged,
 	],
 ];
 
@@ -593,8 +600,14 @@ function decide(command, ctx) {
 			return aliases.get(dir) ?? null;
 		},
 	};
-	for (const [judge, noun, scope, subs] of WALKS) {
-		const refused = firstRefusal(parsed, j, judge, { subs, noun, scope });
+	for (const [judge, noun, scope, subs, judged] of WALKS) {
+		const refused = firstRefusal(
+			parsed,
+			j,
+			{ judge, judged },
+			{ subs, noun, scope },
+		);
+		if (refused && "fell" in refused) return fallbackDeny(ctx, refused.fell);
 		if (refused) {
 			const echoed = { segment: refused.segment, spans: parsed.spans };
 			return { deny: denyText(ctx, echoed, refused.reason) };
@@ -606,22 +619,28 @@ function decide(command, ctx) {
 /**
  * @param {ReturnType<typeof parseCommand>} parsed
  * @param {Judging} j
- * @param {(j: Judging, call: GitCall) => Refusal | null} judge
+ * @param {{ judge: (j: Judging, call: GitCall) => Refusal | null,
+ *   judged: (j: Judging, call: GitCall) => boolean }} walk
  * @param {{ subs: string[], noun: string, scope: "shared" | "repo" }} opts
- * @returns {Refusal | null}
+ * @returns {Refusal | { fell: import("./shell-parse.js").RefusedGitCall } | null}
  */
-function firstRefusal(parsed, j, judge, opts) {
+function firstRefusal(parsed, j, { judge, judged }, opts) {
 	/** @type {Refusal | null} */
 	let refused = null;
-	walkGit(
+	const fell = walkGit(
 		parsed,
 		(call) => {
 			refused ??= judge(j, call);
 		},
-		{ ...j.ctx, treeClass: j.treeClass, readFileAliases: j.readFileAliases },
+		{
+			...j.ctx,
+			treeClass: j.treeClass,
+			readFileAliases: j.readFileAliases,
+			judged: (call) => judged(j, call),
+		},
 		{ ...opts, strict: true, unwrap: true },
 	);
-	return refused;
+	return fell === null ? refused : { fell };
 }
 
 module.exports = { field: "command", noun: "command", decide };

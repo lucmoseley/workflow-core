@@ -1121,21 +1121,23 @@ function buildUnlaunchedIdle(input, skipped) {
 				.map((f) => `${path.basename(f.root)}: ${f.error}`)
 				.join(`; ${SHORTLIST_FAILED} `)}`,
 		);
-	const rest = skipped.filter((s) => !isUntrustedSkip(s));
-	if (rest.length === 0 && skipped.length > 0)
-		return buildIdle(
-			UNTRUSTED_HELD,
-			`: ${[...new Set(skipped.map((s) => path.basename(s.root)))].join(", ")}`,
-		);
-	if (rest.length === 0 || !rest.every((s) => CHECKOUT_SKIPS.includes(s.why)))
-		return buildIdle(NOTHING_LAUNCHABLE);
-	if (rest.every((s) => s.why === PROBE_HELD))
+	const holds = skipped.filter((s) => CHECKOUT_SKIPS.includes(s.why));
+	if (holds.length === 0) {
+		const untrusted = skipped.filter(isUntrustedSkip);
+		return untrusted.length === 0
+			? buildIdle(NOTHING_LAUNCHABLE)
+			: buildIdle(
+					UNTRUSTED_HELD,
+					`: ${[...new Set(untrusted.map((s) => path.basename(s.root)))].join(", ")}`,
+				);
+	}
+	if (holds.every((s) => s.why === PROBE_HELD))
 		return buildIdle(
 			PROBE_HOLD_WAIT,
 			buildProbeHoldDetail(input.holds ?? [], input.now),
 		);
-	const byRoot = new Map(rest.map((s) => [s.root, s.why]));
-	if (rest.every((s) => s.why === UNPROVEN_HELD))
+	const byRoot = new Map(holds.map((s) => [s.root, s.why]));
+	if (holds.every((s) => s.why === UNPROVEN_HELD))
 		return buildUnprovenIdle(input.lastActAt, [...byRoot.keys()]);
 	return buildIdle(
 		CHECKOUTS_HELD,
@@ -1205,6 +1207,7 @@ function readParkers(frontier, readMarkers) {
 }
 
 module.exports = {
+	CHECKOUTS_HELD,
 	LAUNCH_HELD,
 	readParkers,
 	startedAt,

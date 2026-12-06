@@ -560,6 +560,7 @@ function buildGoalChange(control, asked, { now, readExclusionWhy }) {
  * @typedef {{bar: "week"|"5h", percent: number, ceiling: number}} FailingLimit
  * @typedef {object} SeatsView
  * @property {{seat: string, week: number|null, weekFull: boolean,
+ *   weekResets: string|null,
  *   weekRead: {percent: number|null, at: string|null, rolled?: boolean},
  *   session: number|null, readAt: string, fresh: boolean}[]} readings
  * @property {{seat: string, keyVar?: string,
@@ -665,6 +666,7 @@ function buildSeatsView({ seats, overflow, typedSeat, ceilings, callerSeat }) {
 			seat: buildSeatName(s.seat),
 			week: s.week,
 			weekFull: s.weekFull,
+			weekResets: s.weekResets === null ? null : iso(s.weekResets),
 			weekRead: {
 				percent: s.weekRead.percent,
 				at: s.weekRead.atMs === null ? null : iso(s.weekRead.atMs),

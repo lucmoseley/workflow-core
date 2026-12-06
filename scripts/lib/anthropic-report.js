@@ -7,6 +7,7 @@ const {
 } = require("./gh-api-call.js");
 const {
 	deny,
+	fallbackDeny,
 	open,
 	ruleOrFallback,
 	walkVerdict,
@@ -74,6 +75,7 @@ const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
  * @property {ReportContext} ctx
  * @property {string | null} exported
  * @property {boolean} unsettled
+ * @property {import("./shell-parse.js").RefusedCommand | null} fell
  */
 
 const UNSETTLED =
@@ -91,12 +93,14 @@ function decide(command, ctx) {
 		ctx,
 		exported: "",
 		unsettled: false,
+		fell: null,
 	};
 	const verdict = walkVerdict(
 		run.parsed,
 		(cmd) => judge(run, cmd, run.parsed),
-		ctx,
+		{ ...ctx, judged: (cmd) => isJudged(run, cmd) },
 	);
+	if (run.fell !== null) return fallbackDeny(ctx, run.fell);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
 	return verdict ?? null;
 }
@@ -147,6 +151,29 @@ function urlRepo(word) {
 
 /**
  * @param {Run} run
+ * @param {string} head
+ */
+const isEval = (run, head) => literal(head, run.parsed.spans).text === "eval";
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ */
+const isJudged = (run, cmd) =>
+	cmd
+		.runs()
+		.some(
+			({ words }) =>
+				(words[0] !== undefined && isEval(run, words[0])) ||
+				possibleGhCalls(words, run.parsed.spans, cmd.settleWord).some((gh) =>
+					["issue", "pr", "api"].includes(
+						captured(run, gh.args[0] ?? "") ?? "",
+					),
+				),
+		);
+
+/**
+ * @param {Run} run
  * @param {Command} cmd
  * @param {Parsed} parsed
  */
@@ -154,13 +181,13 @@ function judge(run, cmd, parsed) {
 	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
 		const [head, ...args] = words;
-		if (head !== undefined && literal(head, run.parsed.spans).text === "eval")
+		if (head !== undefined && isEval(run, head))
 			judgeText(
 				run,
 				cmd,
 				args.map(
 					(w) =>
-						settledText(cmd.settleScriptWord(w)) ??
+						settledText(cmd.settleScriptWord(w, "eval")) ??
 						literal(w, run.parsed.spans).text,
 				),
 			);
@@ -204,13 +231,18 @@ function scriptTexts(cmd) {
  */
 function judgeScript(run, cmd, script) {
 	const parsed = parseCommand(script, run.parsed.spans);
-	walkCommands(
+	run.fell ??= walkCommands(
 		parsed,
 		(inner) => {
 			judgeGluedAt(run, inner, parsed);
 			for (const nested of scriptTexts(inner)) judgeScript(run, inner, nested);
 		},
-		{ ...run.ctx, cwd: cmd.cwd },
+		{
+			...run.ctx,
+			cwd: cmd.cwd,
+			fallback: cmd.fallback,
+			judged: (inner) => isJudged(run, inner),
+		},
 	);
 }
 
@@ -222,10 +254,12 @@ function judgeScript(run, cmd, script) {
  */
 function judgeText(run, cmd, words) {
 	const parsed = parseCommand(words.join(" "), run.parsed.spans);
-	walkCommands(parsed, (inner) => judge(run, inner, parsed), {
+	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
 		...run.ctx,
 		cwd: cmd.cwd,
 		callerScope: cmd.evalScope(),
+		fallback: cmd.fallback,
+		judged: (inner) => isJudged(run, inner),
 	});
 }
 

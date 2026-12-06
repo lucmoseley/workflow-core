@@ -16,6 +16,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { readConfig } = require("./lib/workflow-core-config.js");
+const { runPinnedCopy } = require("./lib/refill-control-code.js");
 const { noop } = require("./lib/noop.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -200,4 +201,7 @@ function main(argv = process.argv.slice(2), ownEnv = process.env, deps = {}) {
 
 module.exports = { main };
 
-if (require.main === module) process.exitCode = main();
+if (require.main === module) {
+	runPinnedCopy(__filename, (line) => writeFd(2, `${line}\n`));
+	process.exitCode = main();
+}

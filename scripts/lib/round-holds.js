@@ -1,5 +1,6 @@
 const { isBackgroundJob } = require("./job-paths.js");
 const { readComment } = require("./gh-call-acts.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { refuseOnce } = require("./refuse-once.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
@@ -37,40 +38,52 @@ function buildRefusalText(holdLines, issue, ctx) {
 /**
  * @param {string} subject
  * @param {RoundHoldContext} ctx
- * @returns {{issue: string, body: string}[]}
+ * @returns {{ rounds: {issue: string, body: string}[],
+ *   fell: import("./shell-parse.js").RefusedCommand | null }}
  */
 function readRounds(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {{issue: string, body: string}[]} */
 	const rounds = [];
-	walkCommands(
+	/** @param {import("./shell-parse.js").GhRun} run */
+	const readCall = ({ gh, cwd }) =>
+		readComment(gh, {
+			spans: parsed.spans,
+			subject,
+			cwd,
+			home: ctx.home,
+			readFile: ctx.readFile,
+		});
+	/** @param {NonNullable<ReturnType<typeof readCall>>} call */
+	const isRound = (call) =>
+		call.issues[0] !== undefined &&
+		!call.noPost &&
+		!call.body.hidden &&
+		call.body.given &&
+		hasRoundMarker(call.body.text);
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (const { gh, cwd } of ghRuns(cmd)) {
-				const call = readComment(gh, {
-					spans: parsed.spans,
-					subject,
-					cwd,
-					home: ctx.home,
-					readFile: ctx.readFile,
-				});
+			for (const run of ghRuns(cmd)) {
+				const call = readCall(run);
 				if (!call) continue;
 				if (call.body.fault || call.body.hidden)
 					ctx.log(`${call.body.fault || "body hidden"} — round unseen`);
 				const [issue] = call.issues;
-				if (
-					issue !== undefined &&
-					!call.noPost &&
-					!call.body.hidden &&
-					call.body.given &&
-					hasRoundMarker(call.body.text)
-				)
+				if (issue !== undefined && isRound(call))
 					rounds.push({ issue, body: call.body.text });
 			}
 		},
-		ctx,
+		{
+			...ctx,
+			judged: (cmd) =>
+				ghRuns(cmd).some((run) => {
+					const call = readCall(run);
+					return call !== null && isRound(call);
+				}),
+		},
 	);
-	return rounds;
+	return { rounds, fell };
 }
 
 /**
@@ -80,7 +93,8 @@ function readRounds(subject, ctx) {
  */
 function decide(command, ctx) {
 	if (!isBackgroundJob(ctx.env)) return null;
-	const rounds = readRounds(command, ctx);
+	const { rounds, fell } = readRounds(command, ctx);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	const [first] = rounds;
 	if (!first) return null;
 	return refuseOnce(

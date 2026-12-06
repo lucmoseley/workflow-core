@@ -1,3 +1,4 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
@@ -51,15 +52,16 @@ function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	/** @type {Verdict} */
 	const verdict = { fires: false, silenced: false };
-	walkCommands(
+	const refused = walkCommands(
 		parsed,
 		(cmd) => {
 			if (!judge(cmd.words, parsed.spans)) return;
 			verdict.fires = true;
 			if (silencesStderr(cmd.redirects())) verdict.silenced = true;
 		},
-		ctx,
+		{ ...ctx, judged: (cmd) => judge(cmd.words, parsed.spans) },
 	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	if (!verdict.fires) return null;
 	return {
 		injectRules: [],

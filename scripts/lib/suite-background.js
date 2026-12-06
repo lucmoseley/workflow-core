@@ -26,6 +26,7 @@ const {
 	buildRunLaunchPorts,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { noop } = require("./noop.js");
@@ -168,6 +169,7 @@ const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it
  * @property {() => [Run, ...Run[]]} runs
  * @property {Chain} chain
  * @property {number[] | null} textAt
+ * @property {import("./shell-parse.js").FallbackPath | null} fallback
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
@@ -196,6 +198,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	let escaped = false;
 	let snapshot = true;
 	let detached = false;
+	/** @type {import("./shell-parse.js").RefusedCommand | null} */
+	let innerFell = null;
 	/** @type {Timed[]} */
 	const timed = [];
 	/** @type {TextEdit[]} */
@@ -265,26 +269,23 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const noteLaunch = (leading, run) => {
-		const { words, wrapperWords } = run;
+		const { words } = run;
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
-		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
+		if (carriesVar("WFC_SUITE_DETACH", leading, run)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {Run} first
+	 * @param {Run} run
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
-	const typedTimeouts = (
-		cmd,
-		{ words, wrapperWords, typedWrappers },
-		launch,
-	) => {
+	const typedTimeouts = (cmd, run, launch) => {
+		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
 		return typedWrappers
 			.map((at) => at.map((i) => cmd.words[i] ?? ""))
 			.filter(([w = ""]) => isTimeoutWord(w));
@@ -306,9 +307,10 @@ function findLaunches(parsed, ctx, portsOf) {
 		const parsedBody = parseCommand(body);
 		const inner = findLaunches(
 			parsedBody,
-			{ ...ctx, cwds: run.entryDirs() },
+			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
 			portsOf,
 		);
+		innerFell ??= inner.fell;
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
 	/**
@@ -355,8 +357,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		cmd,
 		{ run, words, literals, body, parsedBody, inner },
 	) => {
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
-			return null;
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return null;
 		if (inner.timed.length === 0) return null;
 		const untimed = applyTimed(
 			{ text: body, parsed: parsedBody },
@@ -468,7 +469,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {string[]} rest
 	 */
 	const isTimedUnknownLaunch = (cmd, first, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first.wrapperWords) &&
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first) &&
 		first.typedWrappers.some(([w]) =>
 			isTimeoutWord(cmd.words[w ?? -1] ?? ""),
 		) &&
@@ -477,7 +478,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			const launch = suiteLaunchKind(words.map(typed), portsOf(first));
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(walked) => {
 			const chain = chainAt(parsed, walked.segIdx);
@@ -489,7 +490,16 @@ function findLaunches(parsed, ctx, portsOf) {
 			if (!chains.has(walked.segIdx)) noteDisown(cmd, walked.segIdx);
 			judge(cmd);
 		},
-		ctx,
+		{
+			...ctx,
+			judged: (walked) =>
+				walked
+					.runs()
+					.some(
+						(run) =>
+							suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null,
+					),
+		},
 	);
 	const edits = detached
 		? [
@@ -499,6 +509,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			]
 		: [];
 	return {
+		fell: fell ?? innerFell,
 		foundSuite,
 		escaped,
 		snapshot,
@@ -652,23 +663,16 @@ function applyTimed({ text, parsed }, timed, ctx) {
 }
 
 /**
- * @param {string} command
- * @param {Ctx} ctx
- * @returns {import("./guard-entry.js").Decision | null}
+ * @param {{ command: string, parsed: import("./shell-parse.js").Parsed,
+ *   timed: Parameters<typeof applyTimed>[1],
+ *   detach: ReturnType<typeof findLaunches>["detach"] | null }} launch
+ * @param {Parameters<typeof decide>[1]} ctx
+ * @param {ReturnType<typeof buildRunLaunchPorts>} portsOf
+ * @returns {string}
  */
-function decide(command, ctx) {
-	const parsed = parseCommand(command);
-	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
-	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
-		parsed,
-		ctx,
-		portsOf,
-	);
-	const detached = foundSuite && !escaped && detach.detached;
-	if (!detached && timed.length === 0) return null;
-
+function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
 	let fix = applyTimed({ text: command, parsed }, timed, ctx);
-	if (detached) {
+	if (detach) {
 		const { edits } =
 			timed.length === 0
 				? detach
@@ -681,12 +685,35 @@ function decide(command, ctx) {
 			);
 		fix = undetached ?? fix;
 	}
-	if (fix.trim() === "") {
-		ctx.log(
-			"the re-issue came out empty — the deny re-issues the command as typed",
-		);
-		fix = command;
-	}
+	if (fix.trim() !== "") return fix;
+	ctx.log(
+		"the re-issue came out empty — the deny re-issues the command as typed",
+	);
+	return command;
+}
+
+/**
+ * @param {string} command
+ * @param {Ctx} ctx
+ * @returns {import("./guard-entry.js").Decision | null}
+ */
+function decide(command, ctx) {
+	const parsed = parseCommand(command);
+	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
+	const { fell, foundSuite, escaped, snapshot, timed, detach } = findLaunches(
+		parsed,
+		ctx,
+		portsOf,
+	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
+	const detached = foundSuite && !escaped && detach.detached;
+	if (!detached && timed.length === 0) return null;
+
+	const fix = reissued(
+		{ command, parsed, timed, detach: detached ? detach : null },
+		ctx,
+		portsOf,
+	);
 	let reason = `${fixOpener(snapshot)}${fix}`;
 	if (snapshot && ctx.agent)
 		reason += `\nPast ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s the run moves to the background; then ${SUBAGENT_WAIT}`;

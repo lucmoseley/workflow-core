@@ -39,6 +39,7 @@ import { copyRequireClosure } from "./require-closure-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
+// #4485
 const require = createRequire(__filename);
 const {
 	TransientFault,
@@ -68,6 +69,26 @@ const stubCoreScript = (core: string, rel: string, body: string) => {
 const onBatchPass = (body: string) =>
 	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
 
+describe("reading a ref's lander code (#7134)", () => {
+	it("judges a ref by what it changes since it forked, not by what main changed since", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const writeLander = (rel: string) => () => {
+			fs.mkdirSync(path.dirname(path.join(work, rel)), { recursive: true });
+			fs.writeFileSync(path.join(work, rel), `${rel}\n`);
+		};
+		const own = pushQueue("own", seed, writeLander("scripts/lib/lander-x.js"));
+		const plain = pushQueue("plain", seed);
+		git(work, "checkout", "-q", "--detach", seed);
+		writeLander("scripts/queue-lander.js")();
+		const main = commit("main");
+
+		const g = queueGit(work);
+
+		expect(g.hasLanderCode(own, main)).toBe(true);
+		expect(g.hasLanderCode(plain, main)).toBe(false);
+	});
+});
+
 describe("merging a batch", () => {
 	it("merges past a pre-commit hook it cannot execute, as git commits past one, saying no gate ran (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
@@ -85,7 +106,9 @@ describe("merging a batch", () => {
 		fs.chmodSync(path.join(hooks, "pre-commit"), 0o644);
 		const stderr = spyStderr();
 		try {
-			expect(queueGit(work).mergeMembers(seed, members).kind).toBe("merged");
+			expect(queueGit(work).mergeMembers(seed, members).result.kind).toBe(
+				"merged",
+			);
 		} finally {
 			restoreStderr();
 		}
@@ -113,9 +136,9 @@ describe("merging a batch", () => {
 		const beat = () => {
 			ranAtBeat.push(fs.existsSync(log) ? calls().length : 0);
 		};
-		expect(queueGit(work, { beat }).mergeMembers(seed, members).kind).toBe(
-			"merged",
-		);
+		expect(
+			queueGit(work, { beat }).mergeMembers(seed, members).result.kind,
+		).toBe("merged");
 		const gates = calls().length;
 		expect(gates).toBe(3);
 		for (let ran = 0; ran < gates; ran++) expect(ranAtBeat).toContain(ran);
@@ -154,7 +177,7 @@ describe("merging a batch", () => {
 			merged = queueGit(work, {
 				mergeTimeoutMs: 2000,
 				gateGraceMs: 500,
-			}).mergeMembers(seed, [lone], true);
+			}).mergeMembers(seed, [lone], { fresh: true }).result;
 		} finally {
 			restoreStderr();
 		}
@@ -188,7 +211,7 @@ describe("merging a batch", () => {
 
 		const merged = queueGit(work, {
 			ciRepeats: true,
-		}).mergeMembers(seed, members, false, record);
+		}).mergeMembers(seed, members, { started: record }).result;
 
 		expect(started).toHaveLength(1);
 		expect(started[0]?.before).toEqual([
@@ -198,7 +221,7 @@ describe("merging a batch", () => {
 		const sha = merged.kind === "merged" ? merged.sha : "";
 		git(work, "fetch", "-q", work, sha);
 		expect(git(work, "rev-parse", `${sha}^`)).toBe(started[0]?.sha);
-		queueGit(work).mergeMembers(seed, members, false, record);
+		queueGit(work).mergeMembers(seed, members, { started: record });
 		expect(started).toHaveLength(1);
 	});
 
@@ -215,12 +238,9 @@ describe("merging a batch", () => {
 		const started: string[] = [];
 
 		expect(
-			queueGit(work, { ciRepeats: true }).mergeMembers(
-				seed,
-				members,
-				false,
-				(sha) => started.push(sha),
-			),
+			queueGit(work, { ciRepeats: true }).mergeMembers(seed, members, {
+				started: (sha) => started.push(sha),
+			}).result,
 		).toMatchObject({ kind: "refused", name: "b" });
 		expect(started).toHaveLength(1);
 	});
@@ -233,10 +253,132 @@ describe("merging a batch", () => {
 		];
 		stubHooks(["pre-commit"], onBatchPass("[ -f b.txt ] && exit 1"));
 
-		expect(queueGit(work).mergeMembers(seed, members)).toMatchObject({
+		expect(queueGit(work).mergeMembers(seed, members).result).toMatchObject({
 			kind: "refused",
 			name: "b",
 		});
+	});
+
+	it("names the member its own merge gates refuse on the stack, merging none again alone as a batch refusal does (#7050)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const members = ["p", "q", "r"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		const calls = stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(queueGit(work).mergeMembers(seed, members).result).toMatchObject({
+			kind: "refused",
+			name: "q",
+		});
+		expect(calls()).toEqual([
+			"pre-commit --gates=merge",
+			"pre-commit --gates=merge",
+		]);
+	});
+
+	it("leaves out each member its own gates refuse on the stack but pass alone, merging the rest in the same pass (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed);
+		const members = ["p", "q", "r", "s"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f p.txt ] && { [ -f q.txt ] || [ -f s.txt ]; } && exit 1 ;; esac\nexit 0\n',
+		);
+
+		const { result, deferred } = queueGit(work).mergeMembers(main, members, {
+			defer: { onto: main, names: ["q", "r", "s"] },
+		});
+
+		expect(deferred).toEqual(["q", "s"]);
+		const sha = result.kind === "merged" ? result.sha : "";
+		git(work, "fetch", "-q", work, sha);
+		expect(
+			git(work, "ls-tree", "--name-only", sha)
+				.split("\n")
+				.filter((f) => /^[pqrs]\.txt$/.test(f)),
+		).toEqual(["p.txt", "r.txt"]);
+	});
+
+	it("returns the refusal of a member that fails alone as well, carrying the members left out before it (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed);
+		const members = ["p", "q", "r"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f r.txt ] && exit 1; [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(
+			queueGit(work).mergeMembers(main, members, {
+				defer: { onto: main, names: ["q", "r"] },
+			}),
+		).toMatchObject({
+			result: { kind: "refused", name: "r" },
+			deferred: ["q"],
+			alone: { kind: "refused", name: "r" },
+		});
+	});
+
+	it("returns the first member's refusal, with its merge alone, where every member is left out, deferring the rest (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const base = pushQueue("x", seed);
+		const main = pushQueue("main", seed);
+		const members = ["p", "q"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f x.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(
+			queueGit(work).mergeMembers(base, members, {
+				defer: { onto: main, names: ["p", "q"] },
+			}),
+		).toMatchObject({
+			result: { kind: "refused", name: "p" },
+			deferred: ["q"],
+			alone: { kind: "merged" },
+		});
+	});
+
+	it("keeps the linked node_modules through the reset past a member left out, where .gitignore matches directories only (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed, () =>
+			fs.writeFileSync(path.join(work, ".gitignore"), "node_modules/\n"),
+		);
+		const members = ["p", "q", "r"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		fs.mkdirSync(path.join(work, "node_modules"));
+		fs.writeFileSync(path.join(work, "node_modules", "marker"), "");
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -e node_modules/marker ] || exit 1; [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(
+			queueGit(work).mergeMembers(main, members, {
+				defer: { onto: main, names: ["q", "r"] },
+			}),
+		).toMatchObject({ result: { kind: "merged" }, deferred: ["q"] });
 	});
 
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
@@ -250,7 +392,7 @@ describe("merging a batch", () => {
 			onBatchPass("echo fixed > fix.txt && git add fix.txt"),
 		);
 
-		const merged = queueGit(work).mergeMembers(seed, members);
+		const merged = queueGit(work).mergeMembers(seed, members).result;
 
 		expect(merged.kind).toBe("merged");
 		const sha = merged.kind === "merged" ? merged.sha : "";
@@ -299,7 +441,7 @@ describe("merging a batch", () => {
 			`node -e 'process.exit(require(${JSON.stringify(path.join(core, "scripts/lib/formatters.js"))}).loadShfmt() ? 0 : 1)' && [ -f .fmt/rules ] || exit 1\n`,
 		);
 
-		const merged = queueGit(work).mergeMembers(seed, members);
+		const merged = queueGit(work).mergeMembers(seed, members).result;
 		expect(merged.kind, JSON.stringify(merged)).toBe("merged");
 		expect(
 			fs.existsSync(path.join(work, "node_modules", "@wasm-fmt", "shfmt")),
@@ -357,7 +499,7 @@ describe("merging a batch", () => {
 				[buildMember("a", a)],
 				[buildMember("a", a), buildMember("b", b)],
 			]) {
-				const r = g.mergeMembers(main, members);
+				const r = g.mergeMembers(main, members).result;
 				expect(r.kind).toBe("stale-base");
 				if (r.kind !== "stale-base") continue;
 				expect(r.onto).toBe(main);
@@ -375,7 +517,9 @@ describe("merging a batch", () => {
 				fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 4\n"),
 			);
 
-			const r = queueGit(work).mergeMembers(clean, [buildMember("a", a)]);
+			const r = queueGit(work).mergeMembers(clean, [
+				buildMember("a", a),
+			]).result;
 			expect(r).toMatchObject({ kind: "refused", name: "a" });
 			expect(r.kind === "refused" && r.reason).toContain(guard);
 		});
@@ -387,7 +531,7 @@ describe("merging a batch", () => {
 			);
 
 			expect(
-				queueGit(work).mergeMembers(main, [buildMember("fix", fix)]),
+				queueGit(work).mergeMembers(main, [buildMember("fix", fix)]).result,
 			).toEqual({
 				kind: "merged",
 				sha: fix,
@@ -417,7 +561,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				const stderr = spyStderr();
 				try {
 					expect(
-						queueGit(work).mergeMembers(main, [buildMember("a", a)]),
+						queueGit(work).mergeMembers(main, [buildMember("a", a)]).result,
 					).toEqual({
 						kind: "merged",
 						sha: a,
@@ -699,8 +843,11 @@ describe("the adapters", () => {
 		g.refs();
 		const member = { name: "a", sha: a, pushedAt: 1 };
 
-		expect(g.mergeMembers(seed, [member])).toEqual({ kind: "merged", sha: a });
-		const fresh = g.mergeMembers(seed, [member], true);
+		expect(g.mergeMembers(seed, [member]).result).toEqual({
+			kind: "merged",
+			sha: a,
+		});
+		const fresh = g.mergeMembers(seed, [member], { fresh: true }).result;
 
 		expect(fresh.kind).toBe("merged");
 		const sha = fresh.kind === "merged" ? fresh.sha : "";
@@ -748,7 +895,7 @@ describe("the adapters", () => {
 		const merge = (seed: string, a: string, b: string) => {
 			const g = queueGit(work, { regenerated: generated });
 			g.refs();
-			return g.mergeMembers(seed, members(a, b));
+			return g.mergeMembers(seed, members(a, b)).result;
 		};
 		const landed = (r: ReturnType<typeof merge>) => {
 			expect(r.kind).toBe("merged");
@@ -859,7 +1006,7 @@ describe("the adapters", () => {
 		const r = g.mergeMembers(seed, [
 			{ name: "a", sha: a, pushedAt: 1 },
 			{ name: "b", sha: b, pushedAt: 2 },
-		]);
+		]).result;
 
 		expect(r.kind).toBe("merged");
 		const sha = r.kind === "merged" ? r.sha : "";
@@ -905,7 +1052,7 @@ describe("the adapters", () => {
 			const { seed, members } = twoMembers();
 			vi.stubEnv("WORKFLOW_CORE_DIR", core);
 
-			const r = queueGit(work).mergeMembers(seed, members);
+			const r = queueGit(work).mergeMembers(seed, members).result;
 
 			expect(r.kind).toBe("merged");
 			const lines = fs.readFileSync(ran, "utf8").split("\n");
@@ -918,7 +1065,7 @@ describe("the adapters", () => {
 			vi.stubEnv("WORKFLOW_CORE_DIR", undefined);
 			vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(tmp, "config"));
 
-			const r = queueGit(work).mergeMembers(seed, members);
+			const r = queueGit(work).mergeMembers(seed, members).result;
 
 			expect(r).toMatchObject({ kind: "refused", name: "a" });
 			expect(r.kind === "refused" ? r.reason : "").toMatch(
@@ -1025,7 +1172,10 @@ describe("the adapters", () => {
 			/^a broken git object, removed and fetched again: /,
 		);
 
-		expect(g.mergeMembers(seed, [member])).toEqual({ kind: "merged", sha: a });
+		expect(g.mergeMembers(seed, [member]).result).toEqual({
+			kind: "merged",
+			sha: a,
+		});
 	});
 
 	it("reads back a verdict and a refusal another instance wrote", () => {
