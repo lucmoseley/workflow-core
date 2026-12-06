@@ -22,7 +22,9 @@ const SPACE = " \t\n\v\f\r";
 
 const METACHARACTERS = `${SPACE};&|<>()`;
 
-const MARK_RE = new RegExp(`[${MARK_BYTES}]`, "g");
+const OPEN_TAIL_RE = new RegExp(`[${MARK_BYTES}\`]`, "g");
+
+const PLAIN_WORD_HEAD = /^[\w.,:/=+@%~-]*$/;
 
 const COPROC_NAME_END = new RegExp(
 	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
@@ -56,6 +58,13 @@ function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
 		if (chars.includes(text.charAt(j))) return j;
 	return -1;
+}
+
+/** @param {string} text @param {number} [end] */
+function wordStart(text, end = text.length) {
+	let start = end;
+	while (start > 0 && !WORD_END.test(text.charAt(start - 1))) start--;
+	return start;
 }
 
 /** @param {string} text @param {number} from */
@@ -239,6 +248,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {string} frames
  * @property {string} out
  * @property {string} span
+ * @property {number[]} quotedTicks
  * @property {string} quote
  * @property {string} prefix
  * @property {boolean} escaped
@@ -370,6 +380,8 @@ class Lexer {
 	frames = "";
 	out = "";
 	span = "";
+	/** @type {number[]} */
+	quotedTicks = [];
 	quote = "";
 	prefix = "";
 	escaped = false;
@@ -398,6 +410,7 @@ class Lexer {
 	/** @type {Subscript[]} */
 	subscripts = [];
 	replayed = false;
+	isOverRead = false;
 
 	reset(inBackticks = false) {
 		this.load(new Lexer(this.spans).save());
@@ -436,6 +449,7 @@ class Lexer {
 	static buildOverRead(spans, floor) {
 		const lx = new Lexer(spans);
 		lx.startInside(TopScopes.buildOverRead(floor));
+		lx.isOverRead = true;
 		return lx;
 	}
 
@@ -480,6 +494,7 @@ class Lexer {
 			frames,
 			out,
 			span,
+			quotedTicks: [...this.quotedTicks],
 			quote,
 			prefix,
 			escaped,
@@ -503,6 +518,7 @@ class Lexer {
 		const copy = new Lexer([...this.spans]);
 		copy.load(this.save());
 		copy.carriedScopes = this.carriedScopes;
+		copy.isOverRead = this.isOverRead;
 		return copy;
 	}
 
@@ -513,6 +529,7 @@ class Lexer {
 			bodies: saved.bodies.map((b) => b?.clone()),
 			heredocs: [...saved.heredocs],
 			opened: saved.opened.map((queue) => [...queue]),
+			quotedTicks: [...saved.quotedTicks],
 			backtickCommands: saved.backtickCommands.map(
 				(command) => command && Lexer.buildLoaded(command),
 			),
@@ -575,6 +592,29 @@ class Lexer {
 		}
 		this.out += this.recordSpan(this.quote + this.span);
 		this.span = "";
+		this.quotedTicks = [];
+	}
+
+	/** @param {string} piece */
+	spanQuoted(piece) {
+		if (this.isInPlainWordQuote()) {
+			const stop = this.frames === "E" ? /[[\\]/ : /\[/;
+			for (let k = piece.indexOf("`"); k >= 0; k = piece.indexOf("`", k + 1)) {
+				if (stop.test(this.span + piece.slice(0, k))) break;
+				this.quotedTicks.push(this.span.length + k);
+			}
+		}
+		this.span += piece;
+	}
+
+	isInPlainWordQuote() {
+		if (!this.isInTopSingleQuote() || this.isInArray()) return false;
+		const head = this.prefix.slice(wordStart(this.prefix));
+		return PLAIN_WORD_HEAD.test(this.frames === "E" ? head.slice(0, -1) : head);
+	}
+
+	isInTopSingleQuote() {
+		return !this.isOverRead && (this.frames === "S" || this.frames === "E");
 	}
 
 	/** @param {string} text @param {number} [alreadyFed] */
@@ -957,8 +997,7 @@ class Lexer {
 	}
 
 	isInCommandName() {
-		let start = this.out.length - 1;
-		while (start > 0 && !WORD_END.test(this.out.charAt(start - 1))) start--;
+		const start = wordStart(this.out, this.out.length - 1);
 		return this.isAtCommandStart(this.out.slice(0, start));
 	}
 
@@ -1061,10 +1100,10 @@ class Lexer {
 	lexSingle(text, i) {
 		const j = text.indexOf("'", i);
 		if (j < 0) {
-			this.span += text.slice(i);
+			this.spanQuoted(text.slice(i));
 			return -1;
 		}
-		this.span += text.slice(i, j);
+		this.spanQuoted(text.slice(i, j));
 		this.pop("'");
 		return j + 1;
 	}
@@ -1073,10 +1112,10 @@ class Lexer {
 	lexQuoted(text, i, f) {
 		const j = indexOfAny(text, f === "E" ? "'\\" : '"\\$`', i);
 		if (j < 0) {
-			this.span += text.slice(i);
+			this.spanQuoted(text.slice(i));
 			return -1;
 		}
-		this.span += text.slice(i, j);
+		this.spanQuoted(text.slice(i, j));
 		const c = text.charAt(j);
 		const k = j + 1;
 		if (c === "\\") {
@@ -1501,7 +1540,10 @@ class Lexer {
 
 	masked() {
 		if (!this.frames) return this.out;
-		const tail = this.span.replace(MARK_RE, (c) => this.recordSpan(c));
+		const literal = new Set(this.quotedTicks);
+		const tail = this.span.replace(OPEN_TAIL_RE, (c, at) =>
+			c === "`" && !literal.has(at) ? c : this.recordSpan(c),
+		);
 		return this.prefix + this.quote + tail;
 	}
 }
