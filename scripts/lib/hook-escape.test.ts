@@ -329,11 +329,9 @@ describe("a -c script reads its run heads in its own scope (#6999)", () => {
 describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 	it.each([
 		["find . -exec sh -c '$y pr create' \\;", "$y pr create"],
-		["echo '$y pr create' | bash", " bash"],
-		["echo 'export WFC_ALLOW_BRANCH=1' | bash", " bash"],
+		["echo '$y pr create' | bash", "bash"],
+		["echo 'export WFC_ALLOW_BRANCH=1' | bash", "bash"],
 		["bash < f.sh", "bash < f.sh"],
-		["bash < 'f.sh'", "bash < 'f.sh'"],
-		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
 		["bash", "bash"],
 	])(
 		"%s, whose text or head cannot be read, passes logged as unjudged once",
@@ -345,6 +343,19 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 				expect.stringContaining("went unjudged"),
 				segment,
 			);
+		},
+	);
+
+	it.each([
+		["bash < f.sh", "bash < f.sh"],
+		["bash < 'f.sh'", "bash < 'f.sh'"],
+		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
+	])(
+		"%s logs its unjudged segment as written, quotes kept",
+		(command, segment) => {
+			const log = vi.fn();
+			denial(command, { log });
+			expect(log).toHaveBeenCalledWith(expect.any(String), segment);
 		},
 	);
 
