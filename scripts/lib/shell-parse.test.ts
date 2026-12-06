@@ -7674,13 +7674,23 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		'git -C "$UNSET_325" checkout x',
 		`git -C "${braced("UNSET_325")}" checkout x`,
 		'git -C "$UNSET_325$UNSET_325B" checkout x',
-		`env -i bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
-		`sudo bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
 	])("judges %s in the cwd, unlogged", (command) => {
 		const r = walkEmpty(command, SHARED);
 		expect(r.out).toContain(`[checkout][${SHARED}]`);
 		expect(r.logged).toEqual([]);
 	});
+
+	it.each([
+		`env -i bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+		`sudo bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+	])(
+		'keeps judging %s in the cwd past an env-reset child shell, as the bare cd "$UNSET_325" row does (#6814)',
+		(command) => {
+			const r = walkEmpty(command, SHARED);
+			expect(r.out).toContain(`[checkout][${SHARED}]`);
+			expect(r.logged).toEqual([]);
+		},
+	);
 
 	it("moves on a cd after arithmetic on a provably empty name, which reads as 0 (#6608)", () => {
 		const r = walkEmpty(
@@ -8144,21 +8154,12 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 });
 
 describe("walkGit reads a split script's child shell with only that script's exported names (#6814)", () => {
-	const trees = (command: string) => {
-		const out: string[] = [];
-		walkGit(
-			parseCommand(command),
-			(call) => out.push(call.tree),
-			{
-				...buildPorts({ fallbackCwd: "/shared" }),
-				isDir: () => true,
-				treeClass: () => "shared",
-				log: () => undefined,
-			},
+	const trees = (command: string) =>
+		walkGitWith(
+			command,
 			{ subs: ["push"], noun: "push", scope: "shared" },
-		);
-		return out;
-	};
+			{ isDir: () => true, treeClass: () => "shared" },
+		).calls.map((c) => c.tree);
 
 	it.each([
 		[`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/b"],
@@ -8167,6 +8168,14 @@ describe("walkGit reads a split script's child shell with only that script's exp
 			"/b",
 		],
 		[`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/c"],
+		[
+			`bash -c $'export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+		],
+		[
+			`bash -c $'declare -x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+		],
 	])("walks %s's push in %s", (command, tree) => {
 		expect(trees(command)).toEqual([tree]);
 	});

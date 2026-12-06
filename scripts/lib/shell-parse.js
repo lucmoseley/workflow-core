@@ -3565,12 +3565,16 @@ function harvestSegment(walk, cw, segIdx) {
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
 
+/** @param {Scope} scope */
+const knownNames = (scope) => [
+	...scope.locals.keys(),
+	...Object.keys(scope.vars),
+];
+
 /** @param {Scope} scope @param {(string | null)[]} names */
 function forgetNames(scope, names) {
 	const unknown = names.includes(null);
-	const all = unknown
-		? [...scope.locals.keys(), ...Object.keys(scope.vars)]
-		: [];
+	const all = unknown ? knownNames(scope) : [];
 	if (unknown) scope.emptyUnset = false;
 	for (const name of [...all, ...names])
 		if (name !== null && isName(name)) recordAssignment(scope, name, null);
@@ -3721,11 +3725,7 @@ function openScope(walk) {
 
 /** #6814 @param {Scope} scope @param {boolean} envReset */
 function enterChildShell(scope, envReset) {
-	if (envReset)
-		return forgetNames(scope, [
-			...scope.locals.keys(),
-			...Object.keys(scope.vars),
-		]);
+	if (envReset) return forgetNames(scope, knownNames(scope));
 	for (const [name, val] of scope.locals)
 		if (!scope.exported.has(name) || Array.isArray(val))
 			recordAssignment(scope, name, null);
@@ -4231,6 +4231,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {{ depth: number }[]} pending
  * @property {boolean} subshellOpened
  * @property {string[]} exports
+ * @property {string[]} exportNames
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
@@ -4283,6 +4284,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		pending: [],
 		subshellOpened: false,
 		exports: [],
+		exportNames: [],
 		locals: new Map(),
 		lost: [],
 		unread: [],
@@ -4298,9 +4300,11 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		const scopeEdge = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
-		if (isChildShellMark(typed))
-			state = enterScriptChildShell(state, typed === ENV_RESET_SHELL, spans);
-		if (typed === SCOPE_OPEN || isChildShellMark(typed)) return;
+		if (isChildShellMark(typed)) {
+			state = enterScriptChildShell(state, typed === ENV_RESET_SHELL);
+			return;
+		}
+		if (typed === SCOPE_OPEN) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
 		if (command === null) return;
 		const step = stepScriptCommand(state, command, {
@@ -4382,7 +4386,7 @@ function leaveScriptSpans(state, ended, spans) {
 
 /**
  * @typedef {Pick<ScriptState, "chdirs" | "pending" | "cdAt" | "exports"
- *   | "locals" | "lost" | "unread">} ScriptSnapshot
+ *   | "exportNames" | "locals" | "lost" | "unread">} ScriptSnapshot
  */
 
 /** @param {ScriptState} state @returns {ScriptSnapshot} */
@@ -4391,10 +4395,11 @@ const scriptSnapshot = ({
 	pending,
 	cdAt,
 	exports,
+	exportNames,
 	locals,
 	lost,
 	unread,
-}) => ({ chdirs, pending, cdAt, exports, locals, lost, unread });
+}) => ({ chdirs, pending, cdAt, exports, exportNames, locals, lost, unread });
 
 /** @typedef {{ names: string[], chdir: boolean }} ScriptMoves */
 
@@ -4412,6 +4417,7 @@ function scriptMoves(state, saved, spans) {
 			...state.lost.filter((name) => !saved.lost.includes(name)),
 			...differing(saved.locals, state.locals),
 			...differing(exportsByName(saved.exports), exportsByName(state.exports)),
+			...state.exportNames.filter((name) => !saved.exportNames.includes(name)),
 		],
 		chdir: state.chdirs.length > saved.chdirs.length,
 	};
@@ -4530,20 +4536,20 @@ function settleScriptChain(state, depth) {
 	};
 }
 
-/** @param {ScriptState} state @param {boolean} envReset @param {string[]} spans @returns {ScriptState} */
-function enterScriptChildShell(state, envReset, spans) {
-	const exports = envReset ? [] : state.exports;
-	const kept = new Set(exports.map((w) => assignedName(w, spans)));
+/** @param {ScriptState} state @param {boolean} envReset @returns {ScriptState} */
+function enterScriptChildShell(state, envReset) {
+	const exportNames = envReset ? [] : state.exportNames;
+	const kept = new Set(exportNames);
 	return {
 		...state,
-		exports,
+		exports: envReset ? [] : state.exports,
+		exportNames,
 		locals: new Map([...state.locals].filter(([name]) => kept.has(name))),
 		lost: settleLost(
 			state.lost,
-			[
-				...state.locals.keys(),
-				...state.exports.map((w) => assignedName(w, spans)),
-			].filter((name) => !kept.has(name)),
+			[...state.locals.keys(), ...state.exportNames].filter(
+				(name) => !kept.has(name),
+			),
 			false,
 		),
 	};
@@ -4563,7 +4569,7 @@ function assignAlone(state, words, assigned, where) {
 	for (const w of assigned) {
 		const name = assignedName(w, spans);
 		locals.set(name, w);
-		if (exports.some((e) => assignedName(e, spans) === name))
+		if (state.exportNames.includes(name))
 			exports = [...withoutName(exports, name, spans), w];
 	}
 	const { set, lostTo } = assignedNames(
@@ -4696,11 +4702,13 @@ function exportInScript(state, command, args, where) {
 function exportWords(state, { head, kind }, args, spans) {
 	let { exports, unread } = state;
 	const locals = new Map(state.locals);
+	const exportNames = new Set(state.exportNames);
 	for (const arg of exportArgs(args, spans)) {
 		const { w, text, name, appends } = arg;
 		unread = unread.filter((n) => n !== name);
 		if (kind === "drop") {
 			exports = withoutName(exports, name, spans);
+			exportNames.delete(name);
 			if (head === "unset") locals.delete(name);
 			continue;
 		}
@@ -4709,8 +4717,9 @@ function exportWords(state, { head, kind }, args, spans) {
 		const value = exportedWord(state.lost, locals, arg);
 		if (value === null && GIT_ENV_NAME.test(name)) unread = [...unread, name];
 		exports = withExported(exports, name, value, spans);
+		exportNames.add(name);
 	}
-	return { ...state, exports, unread, locals };
+	return { ...state, exports, exportNames: [...exportNames], unread, locals };
 }
 
 /**
