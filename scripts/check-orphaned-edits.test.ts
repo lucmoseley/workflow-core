@@ -1054,6 +1054,19 @@ describe("a cut-over main checkout's dirt", () => {
 		expect(readFilings()).toEqual([]);
 	});
 
+	it("files no append-only edit whose every added line origin/main holds, which levelling clears (#7010)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		dirty("a.txt", 0, "seed\nrow-b\n");
+
+		const r = await cutOver();
+
+		expect(r.out).toContain(
+			"triage:  not filed: landed every line it appends on origin/main; clears at the next level",
+		);
+		expect(r.out).toContain("on origin/main: yes, every line it appends");
+		expect(readFilings()).toEqual([]);
+	});
+
 	it("files a landed edit on a path origin/main has since put back, which levelling never clears (#5808)", async () => {
 		landOnOrigin({ "a.txt": "landed\n" }, { "a.txt": "seed\n" });
 		dirty("a.txt", 0, "landed\n");

@@ -86,7 +86,7 @@ const BLOB_TAG_HEX = 10;
  * @property {string} writer
  * @property {string} blob
  * @property {string} filed
- * @property {"blob"|"lines"|null} [landed]
+ * @property {"blob"|"lines"|"appended"|null} [landed]
  */
 
 /**
@@ -256,9 +256,16 @@ function buildFileIssue(f) {
 const LANDED_AS = {
 	blob: "yes, byte for byte",
 	lines: "yes, its change in place",
+	appended: "yes, every line it appends",
 };
 
-/** @param {"blob"|"lines"|null|undefined} landed */
+/** @type {Record<string, string>} */
+const LEVEL_CLEARS = {
+	blob: "byte for byte",
+	appended: "every line it appends",
+};
+
+/** @param {"blob"|"lines"|"appended"|null|undefined} landed */
 const describeLanded = (landed) => {
 	if (landed === undefined)
 		return "unread — read only for an edit about to be filed";
@@ -623,6 +630,11 @@ async function judgeLanded(f, root) {
 		: [];
 	f.orphans.forEach((o, i) => {
 		o.landed = landed[i] ?? null;
+		if (o.landed !== "blob" && ref && f.worktree === null)
+			o.landed =
+				readLevelClear(f.tree, o.path, ref)?.held === "appended"
+					? "appended"
+					: o.landed;
 	});
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }
@@ -633,11 +645,12 @@ async function judgeLanded(f, root) {
  */
 function whyLandedUnfiled(f) {
 	const [o] = f.orphans;
-	return f.worktree === null &&
-		o?.landed === "blob" &&
+	const how = o?.landed && LEVEL_CLEARS[o.landed];
+	return how &&
+		f.worktree === null &&
 		isCutOver(f.tree) &&
 		readLevelClear(f.tree, o.path, LANDED_REF) !== null
-		? `not filed: landed byte for byte on ${LANDED_REF}; clears at the next level`
+		? `not filed: landed ${how} on ${LANDED_REF}; clears at the next level`
 		: null;
 }
 
