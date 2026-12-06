@@ -3548,7 +3548,6 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
- * #7141
  * @template T
  * @typedef {{ judged: ((item: T) => boolean) | null }} Judging
  */
