@@ -2433,6 +2433,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`export X=/c; sudo bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
 		[`export X=/c; env bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
 		["env -i bash -c 'cd /b\ngh y'", "gh=/b"],
+		[`true || export X; X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X; declare +x X; X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export -f X; X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
 	])(
 		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
 		(command, placed) => {
@@ -8175,6 +8178,22 @@ describe("walkGit reads a split script's child shell with only that script's exp
 		[
 			`bash -c $'declare -x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/c",
+		],
+		[
+			`bash -c $'true || export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+		],
+		[
+			`bash -c $'D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+		],
+		[
+			`bash -c $'export D; declare +x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+		],
+		[
+			`bash -c $'export -f D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
 		],
 	])("walks %s's push in %s", (command, tree) => {
 		expect(trees(command)).toEqual([tree]);

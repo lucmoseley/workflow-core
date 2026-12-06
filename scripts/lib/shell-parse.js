@@ -3865,8 +3865,8 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 		)
 			harvest(scope, [w], sure);
 		else harvestUnvalued(scope, name, unsets || text !== name);
-		if (kind === "export") scope.exported.add(name);
-		else if (kind === "drop") scope.exported.delete(name);
+		if (kind === "export" && sure) scope.exported.add(name);
+		else if (kind !== null) scope.exported.delete(name);
 	}
 }
 
@@ -4230,8 +4230,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {Chdir[]} chdirs
  * @property {{ depth: number }[]} pending
  * @property {boolean} subshellOpened
- * @property {string[]} exports
- * @property {string[]} exportNames
+ * @property {Map<string, string | null>} exports
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
@@ -4283,8 +4282,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		chdirs: [],
 		pending: [],
 		subshellOpened: false,
-		exports: [],
-		exportNames: [],
+		exports: new Map(),
 		locals: new Map(),
 		lost: [],
 		unread: [],
@@ -4338,7 +4336,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 			const where = { parsed, segIdx: call.head, spans };
 			state = doubtScriptCall(state, bodyMoves, before, where);
 		}
-		const left = leaveScriptSpans(state, popEndingAt(apart, segIdx), spans);
+		const left = leaveScriptSpans(state, popEndingAt(apart, segIdx));
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
@@ -4354,7 +4352,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
  */
 function doubtScriptCall(state, bodyMoves, before, where) {
 	const own = isSureAssignment(where, state.coprocRedefinable)
-		? scriptMoves(state, before, where.spans).names
+		? scriptMoves(state, before).names
 		: [];
 	return bodyMoves.reduce(
 		(at, { names, chdir }) =>
@@ -4369,15 +4367,14 @@ function doubtScriptCall(state, bodyMoves, before, where) {
 /**
  * @param {ScriptState} state
  * @param {(ScriptSnapshot & ApartSpan)[]} ended
- * @param {string[]} spans
  * @returns {{ state: ScriptState, bodies: ScriptMoves[] }}
  */
-function leaveScriptSpans(state, ended, spans) {
+function leaveScriptSpans(state, ended) {
 	let left = state;
 	/** @type {ScriptMoves[]} */
 	const bodies = [];
 	for (const { from, end, last, body, ...saved } of ended) {
-		const moves = scriptMoves(left, saved, spans);
+		const moves = scriptMoves(left, saved);
 		left = last ? doubtScriptMoves(left, moves) : { ...left, ...saved };
 		if (body) bodies.push(moves);
 	}
@@ -4386,7 +4383,7 @@ function leaveScriptSpans(state, ended, spans) {
 
 /**
  * @typedef {Pick<ScriptState, "chdirs" | "pending" | "cdAt" | "exports"
- *   | "exportNames" | "locals" | "lost" | "unread">} ScriptSnapshot
+ *   | "locals" | "lost" | "unread">} ScriptSnapshot
  */
 
 /** @param {ScriptState} state @returns {ScriptSnapshot} */
@@ -4395,29 +4392,24 @@ const scriptSnapshot = ({
 	pending,
 	cdAt,
 	exports,
-	exportNames,
 	locals,
 	lost,
 	unread,
-}) => ({ chdirs, pending, cdAt, exports, exportNames, locals, lost, unread });
+}) => ({ chdirs, pending, cdAt, exports, locals, lost, unread });
 
 /** @typedef {{ names: string[], chdir: boolean }} ScriptMoves */
 
 /**
  * @param {ScriptState} state
  * @param {ScriptSnapshot} saved
- * @param {string[]} spans
  * @returns {ScriptMoves}
  */
-function scriptMoves(state, saved, spans) {
-	const exportsByName = (/** @type {string[]} */ exports) =>
-		new Map(exports.map((w) => [assignedName(w, spans), w]));
+function scriptMoves(state, saved) {
 	return {
 		names: [
 			...state.lost.filter((name) => !saved.lost.includes(name)),
 			...differing(saved.locals, state.locals),
-			...differing(exportsByName(saved.exports), exportsByName(state.exports)),
-			...state.exportNames.filter((name) => !saved.exportNames.includes(name)),
+			...differing(saved.exports, state.exports),
 		],
 		chdir: state.chdirs.length > saved.chdirs.length,
 	};
@@ -4486,7 +4478,7 @@ function stepScriptCommand(
 	if (cw.ran)
 		out.push({
 			words: cw.words.slice(cw.wi),
-			leading: [...next.exports, ...assigned],
+			leading: [...exportedWords(next.exports), ...assigned],
 			chdirs: next.chdirs,
 			unread: next.unread,
 			stdin: commandStdin(parsed, scope, {
@@ -4538,22 +4530,24 @@ function settleScriptChain(state, depth) {
 
 /** @param {ScriptState} state @param {boolean} envReset @returns {ScriptState} */
 function enterScriptChildShell(state, envReset) {
-	const exportNames = envReset ? [] : state.exportNames;
-	const kept = new Set(exportNames);
+	const exports = envReset ? new Map() : state.exports;
 	return {
 		...state,
-		exports: envReset ? [] : state.exports,
-		exportNames,
-		locals: new Map([...state.locals].filter(([name]) => kept.has(name))),
+		exports,
+		locals: new Map([...state.locals].filter(([name]) => exports.has(name))),
 		lost: settleLost(
 			state.lost,
-			[...state.locals.keys(), ...state.exportNames].filter(
-				(name) => !kept.has(name),
+			[...state.locals.keys(), ...state.exports.keys()].filter(
+				(name) => !exports.has(name),
 			),
 			false,
 		),
 	};
 }
+
+/** @param {Map<string, string | null>} exports @returns {string[]} */
+const exportedWords = (exports) =>
+	[...exports.values()].filter((w) => w !== null);
 
 /**
  * @param {ScriptState} state
@@ -4565,12 +4559,11 @@ function enterScriptChildShell(state, envReset) {
 function assignAlone(state, words, assigned, where) {
 	const { spans } = where;
 	const locals = new Map(state.locals);
-	let { exports } = state;
+	const exports = new Map(state.exports);
 	for (const w of assigned) {
 		const name = assignedName(w, spans);
 		locals.set(name, w);
-		if (state.exportNames.includes(name))
-			exports = [...withoutName(exports, name, spans), w];
+		if (exports.has(name)) setLast(exports, name, w);
 	}
 	const { set, lostTo } = assignedNames(
 		assigned.map((w) => literal(w, spans).text),
@@ -4684,7 +4677,7 @@ function exportInScript(state, command, args, where) {
 	);
 	const sure = isSureAssignment(where, state.coprocRedefinable);
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
-	const next = { ...exportWords(state, command, args, spans), lost };
+	const next = { ...exportWords(state, command, args, { spans, sure }), lost };
 	if (sure) return next;
 	return withUnread(
 		next,
@@ -4696,19 +4689,18 @@ function exportInScript(state, command, args, where) {
  * @param {ScriptState} state
  * @param {{ head: string, kind: "export" | "drop" }} command
  * @param {string[]} args
- * @param {string[]} spans
+ * @param {{ spans: string[], sure: boolean }} at
  * @returns {ScriptState}
  */
-function exportWords(state, { head, kind }, args, spans) {
-	let { exports, unread } = state;
+function exportWords(state, { head, kind }, args, { spans, sure }) {
+	let { unread } = state;
+	const exports = new Map(state.exports);
 	const locals = new Map(state.locals);
-	const exportNames = new Set(state.exportNames);
 	for (const arg of exportArgs(args, spans)) {
 		const { w, text, name, appends } = arg;
 		unread = unread.filter((n) => n !== name);
 		if (kind === "drop") {
-			exports = withoutName(exports, name, spans);
-			exportNames.delete(name);
+			exports.delete(name);
 			if (head === "unset") locals.delete(name);
 			continue;
 		}
@@ -4716,22 +4708,29 @@ function exportWords(state, { head, kind }, args, spans) {
 		else if (text !== name) locals.set(name, w);
 		const value = exportedWord(state.lost, locals, arg);
 		if (value === null && GIT_ENV_NAME.test(name)) unread = [...unread, name];
-		exports = withExported(exports, name, value, spans);
-		exportNames.add(name);
+		recordExport(exports, { name, value, sure });
 	}
-	return { ...state, exports, exportNames: [...exportNames], unread, locals };
+	return { ...state, exports, unread, locals };
 }
 
 /**
- * @param {string[]} exports
- * @param {string} name
- * @param {string | null | undefined} value
- * @param {string[]} spans
+ * @param {Map<string, string | null>} exports
+ * @param {{ name: string, value: string | null | undefined, sure: boolean }} exported
  */
-function withExported(exports, name, value, spans) {
-	if (value === undefined) return exports;
-	const kept = withoutName(exports, name, spans);
-	return value === null ? kept : [...kept, value];
+function recordExport(exports, { name, value, sure }) {
+	if (!sure) exports.delete(name);
+	else if (value !== undefined) setLast(exports, name, value);
+	else if (!exports.has(name)) exports.set(name, null);
+}
+
+/**
+ * @param {Map<string, string | null>} exports
+ * @param {string} name
+ * @param {string | null} value
+ */
+function setLast(exports, name, value) {
+	exports.delete(name);
+	exports.set(name, value);
 }
 
 /**
@@ -4820,14 +4819,6 @@ const assignedName = (w, spans) =>
 function isGitRun({ words: [head] }) {
 	return head !== undefined && commandName(head) === "git";
 }
-
-/**
- * @param {string[]} words
- * @param {string} name
- * @param {string[]} spans
- */
-const withoutName = (words, name, spans) =>
-	words.filter((w) => assignedName(w, spans) !== name);
 
 /**
  * @typedef {object} GitCall
@@ -8187,10 +8178,12 @@ function repoVarsNamed(words, assigning, spans) {
  */
 function exportKind(head, rest) {
 	if (head === "unset") return "drop";
-	const declares =
-		(head === "declare" || head === "typeset") &&
-		rest.some((w) => /^-\w*x/.test(w));
-	if (head !== "export" && !declares) return null;
+	const flags = rest.filter((w) => /^[-+]\w/.test(w));
+	if (flags.some((w) => w.includes("f"))) return null;
+	const declares = head === "declare" || head === "typeset";
+	if (declares && flags.some((w) => /^\+\w*x/.test(w))) return "drop";
+	if (head !== "export" && !(declares && flags.some((w) => /^-\w*x/.test(w))))
+		return null;
 	return rest.includes("-n") ? "drop" : "export";
 }
 
