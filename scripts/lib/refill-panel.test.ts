@@ -1173,8 +1173,6 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("agrees with the picker's reading of the same status", () => {
-		const buildWeekReading = (week: number, weekFull: boolean) =>
-			buildPickerReading({ week, weekFull });
 		const dir = `${process.env.HOME}/.claude3`;
 		const declared: SeatList = {
 			errors: [],
@@ -1203,7 +1201,7 @@ describe("the plan and credit rows", () => {
 			freeAgain: "2026-12-01",
 		});
 		const buildStatusFor = (
-			seat: ReturnType<typeof buildWeekReading>,
+			seat: ReturnType<typeof buildPickerReading>,
 			b: ReturnType<typeof buildBudget>,
 			tick: object = Launching,
 		) => ({
@@ -1217,12 +1215,12 @@ describe("the plan and credit rows", () => {
 			overflow: [buildOverflowStatus(buildOverflowSeat(dir), b)],
 		});
 		const lastRow = (status: object) => usage(status).at(-1)?.[0];
-		const full = buildWeekReading(100, true);
+		const full = buildPickerReading({ week: 100, weekFull: true });
 		const onKey = buildStatusFor(full, buildBudget(150, 10));
 		expect(onKey.seats.next?.seat).toBe(onKey.overflow[0].seat);
 		expect(lastRow(onKey)).toBe("  Spending now: plans are full");
 		const onPlan = buildStatusFor(
-			buildWeekReading(40, false),
+			buildPickerReading({ week: 40, weekFull: false }),
 			buildBudget(150, 10),
 		);
 		expect(onPlan.seats.next?.seat).not.toBe(onPlan.overflow[0].seat);
