@@ -3487,6 +3487,9 @@ function headText(word, scope) {
 	return knownText(word, scope.spans) ?? resolveWord(word, scope);
 }
 
+/** @param {string[]} words @param {string[]} spans */
+const literalTexts = (words, spans) => words.map((w) => knownText(w, spans));
+
 /** @param {string} word @param {string[]} spans */
 function knownText(word, spans) {
 	const lit = literal(word, spans);
@@ -3837,9 +3840,10 @@ function moveCwd(walk, words, segIdx) {
 		head,
 		rest: [arg],
 	} = splitHead(words, "moveCwd");
+	const texts = literalTexts(words, walk.scope.spans);
 	if (
-		losesCwd(words) ||
-		isShadowed(walk.functions, walk.parsed, segIdx, head) ||
+		losesCwd(texts) ||
+		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
 		arg === undefined
 	) {
 		loseCwd(walk, words);
@@ -3956,7 +3960,7 @@ function walkCommands(parsed, fn, ports) {
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
-			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
+			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 }
@@ -4553,12 +4557,24 @@ function stepScript(state, cw, where) {
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
 	const texts = [head, ...rest];
-	if (movesCwd(texts)) return cdInScript(state, own, where);
+	if (movesCwd(texts)) return cdInScript(state, own, where, false);
+	const stepped = isMaybeCd(own, {
+		text: (w) => knownText(w, spans),
+		argText: (w) => knownText(w, spans),
+		callerScope: null,
+		vars: {},
+		functions: state.functions,
+		aliases: state.aliases,
+		coprocRedefinable: state.coprocRedefinable,
+		bodyMovesCwd: true,
+	})
+		? cdInScript(state, own, where, true)
+		: state;
 	const runs = unwrap(own, spans);
-	if (runs.every(isGitRun)) return state;
+	if (runs.every(isGitRun)) return stepped;
 	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	return markScriptUnread(
-		{ ...state, lost: settleLost(state.lost, named, false) },
+		{ ...stepped, lost: settleLost(stepped.lost, named, false) },
 		cw.words,
 		false,
 		spans,
@@ -4645,14 +4661,16 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
  * @param {ScriptState} state
  * @param {string[]} own
  * @param {ScriptAt} where
+ * @param {boolean} mayMove
  * @returns {ScriptState}
  */
-function cdInScript(state, own, where) {
+function cdInScript(state, own, where, mayMove) {
 	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
 		return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
+		!mayMove &&
 		head === "cd" &&
 		!isShadowed(state.functions, where.parsed, where.segIdx, head) &&
 		arg !== undefined &&
@@ -4669,7 +4687,13 @@ function cdInScript(state, own, where) {
 	const vars = new Map(state.locals);
 	for (const name of state.lost) vars.set(name, null);
 	/** @type {Chdir} */
-	const cd = { dir, read: false, holds, vars, depth };
+	const cd = {
+		dir,
+		read: false,
+		holds: mayMove ? "maybe" : holds,
+		vars,
+		depth,
+	};
 	if (afterFailed) cd.afterFailed = true;
 	if (chained) cd.chained = true;
 	if (state.subshellOpened) cd.opensScope = true;
@@ -4678,7 +4702,7 @@ function cdInScript(state, own, where) {
 		chdirs: [...state.chdirs, cd],
 		pending: chained ? [...state.pending, { depth }] : state.pending,
 		subshellOpened: false,
-		cdAt,
+		cdAt: mayMove ? -1 : cdAt,
 	};
 }
 
@@ -4854,11 +4878,13 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @property {import("./git-alias.js").AliasTable} aliases
  */
 
+/** @typedef {{ unwrapped: boolean, isDir: (path: string) => boolean }} GitSegmentHow */
+
 /**
  * @param {Walk} walk
  * @param {CommandWords} cw
  * @param {number} segIdx
- * @param {{ unwrapped: boolean, isDir: (path: string) => boolean }} how
+ * @param {GitSegmentHow} how
  * @returns {(GitTarget & { sub: string, args: string[] })[]}
  */
 function parseGitSegment(
@@ -4874,6 +4900,25 @@ function parseGitSegment(
 	}
 	const own = words.slice(wi);
 	if (stepCwd(walk, own, segIdx, how.isDir)) return [];
+	const gits = parseGitRuns(
+		walk,
+		{ words, wi, assignEnd, redirs },
+		segIdx,
+		how,
+	);
+	stepCodeCwd(walk, own, segIdx, how.isDir);
+	return gits;
+}
+
+/**
+ * @param {Walk} walk
+ * @param {Pick<CommandWords, "words" | "wi" | "assignEnd" | "redirs">} cw
+ * @param {number} segIdx
+ * @param {GitSegmentHow} how
+ * @returns {(GitTarget & { sub: string, args: string[] })[]}
+ */
+function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
+	const own = words.slice(wi);
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading, segIdx);
@@ -7932,7 +7977,7 @@ function settleCwdDoubt(walk, segIdx) {
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	if (!movesCwd(own)) return false;
+	if (!movesCwd(literalTexts(own, walk.scope.spans))) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
@@ -7943,6 +7988,106 @@ function stepCwd(walk, own, segIdx, isDir) {
 	walk.cdAt = cdAt;
 	return true;
 }
+
+/**
+ * @param {Walk} walk
+ * @param {string[]} own
+ * @param {number} segIdx
+ * @param {(path: string) => boolean} isDir
+ */
+function stepRunCwd(walk, own, segIdx, isDir) {
+	if (!stepCwd(walk, own, segIdx, isDir)) stepCodeCwd(walk, own, segIdx, isDir);
+}
+
+/**
+ * @param {Walk} walk
+ * @param {string[]} own
+ * @param {number} segIdx
+ * @param {(path: string) => boolean} isDir
+ */
+function stepCodeCwd(walk, own, segIdx, isDir) {
+	const { scope } = walk;
+	if (
+		!isMaybeCd(own, {
+			text: (w) => headText(w, scope),
+			argText: (w) => scopeWordText(w, scope),
+			callerScope: copyVars(scope),
+			vars: scope.vars,
+			functions: walk.functions,
+			aliases: walk.aliases,
+			coprocRedefinable: walk.coprocRedefinable,
+			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
+		}) ||
+		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
+	)
+		return;
+	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
+	loseCwd(walk, own);
+	walk.dirs = stepDirs(
+		walk.dirs,
+		{ ...move, resolved: null, holds: "maybe" },
+		isDir,
+	);
+	walk.cdAt = -1;
+}
+
+/**
+ * @typedef {object} CodeReading
+ * @property {(word: string) => string | null} text
+ * @property {(word: string) => string | null} argText
+ * @property {ScopeVars | null} callerScope
+ * @property {Record<string, string | undefined>} vars
+ * @property {ReadonlySet<string>} functions
+ * @property {ReadonlySet<string>} aliases
+ * @property {boolean} coprocRedefinable
+ * @property {boolean} bodyMovesCwd
+ */
+
+/** @param {string[]} own @param {CodeReading} reading */
+function isMaybeCd(own, reading) {
+	const texts = own.map(reading.text);
+	const at = commandHeadAt(texts);
+	const head = texts[at];
+	if (head === null || !runsUnshownCode(texts, at)) return false;
+	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
+}
+
+/** @param {string[]} args @param {CodeReading} reading */
+function isCwdKeepingEval(args, reading) {
+	if (args.some(hasOpenQuote)) return false;
+	const texts = args.map(reading.argText);
+	if (texts[0] === "--") texts.shift();
+	const text = joinedOrNull(texts);
+	if (text === null) return false;
+	const parsed = parseCommand(text);
+	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
+	if (reading.callerScope)
+		Object.assign(inner.scope, inheritedVars(reading.callerScope));
+	inner.functions = reading.functions;
+	inner.aliases = reading.aliases;
+	inner.coprocRedefinable = reading.coprocRedefinable;
+	let callsOuter = false;
+	eachSegment(inner, (_segment, { words, wi, ran }, segIdx) => {
+		settleCwdDoubt(inner, segIdx);
+		if (!ran) return;
+		const own = words.slice(wi);
+		const heads = own.map((w) => headText(w, inner.scope));
+		const head = heads[commandHeadAt(heads)];
+		callsOuter ||=
+			typeof head === "string" &&
+			((reading.bodyMovesCwd && reading.functions.has(head)) ||
+				reading.aliases.has(head));
+		stepRunCwd(inner, own, segIdx, () => false);
+	});
+	return (
+		!callsOuter &&
+		segmentDefinitions(parsed).every((defs) => defs.length === 0) &&
+		inner.dirs.dirs.length === 1 &&
+		cwdOf(inner) === EVAL_START
+	);
+}
+
+const EVAL_START = "/\0eval";
 
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
@@ -9308,7 +9453,7 @@ const ghWords = (cmd) =>
 
 /**
  * @param {string} w
- * @param {Command} cmd
+ * @param {Pick<Command, "settleWord">} cmd
  * @param {string[]} spans
  * @param {(word: string) => string | null} [settle]
  * @returns {string | null}
@@ -9317,6 +9462,14 @@ function settledWordText(w, cmd, spans, settle = cmd.settleWord) {
 	const { text, known } = literal(w, spans);
 	return settledText(settle(w)) ?? (known ? text : null);
 }
+
+/** @param {string} w @param {Scope} scope */
+const scopeWordText = (w, scope) =>
+	settledWordText(
+		w,
+		{ settleWord: (word) => settleWord(word, scope) },
+		scope.spans,
+	);
 
 /** @param {(string | null)[]} texts */
 const joinedOrNull = (texts) =>
