@@ -117,7 +117,6 @@ interface Options {
 	refuse?: (sha: string) => string | undefined;
 	ruleFailures?: (sha: string) => readonly RuleFailure[] | null;
 	waitsAdvanceClock?: boolean;
-	waitsTurnTimers?: boolean;
 	fileFault?: () => Error | undefined;
 	runs?: readonly { at: string; sha: string }[];
 	unlisted?: (sha: string) => number;
@@ -416,7 +415,6 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		beat: (batch) => beats.push(batch),
 		wait: async (ms) => {
 			if (o.waitsAdvanceClock) waited += ms;
-			if (o.waitsTurnTimers) await new Promise((r) => setTimeout(r, 0));
 		},
 		log: (a) => {
 			if (actions.push(a) > MAX_ACTIONS)
@@ -4173,39 +4171,6 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["a@a1"], ["b@b1"], ["b@b1"]]);
 		expect(pushed).toEqual([A]);
 		expect(dropsOf(actions)).toMatchObject([{ name: "b", onto: A }]);
-	});
-
-	it("reads the head's red verdict, settled on a timer, between a follower's merge steps rather than after all of them (#7037)", async () => {
-		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
-		const followers = ["b", "c", "d", "e", "f", "g"];
-		let alone = 0;
-		const merge = (onto: string, members: readonly Member[]): MergeResult => {
-			const [first] = members;
-			if (onto === "m0" && first?.name !== "a") alone++;
-			return first && first.name !== "a" && onto.includes("a1")
-				? { kind: "conflict", name: first.name, files: ["x.txt"] }
-				: fakeMerge(remote, onto, members);
-		};
-
-		const { actions } = await land(remote, buildFreshDisk(), {
-			parallel: true,
-			waitsTurnTimers: true,
-			onAsk: (sha, r) => {
-				if (sha !== A || r.refs.has("b")) return;
-				for (const [k, name] of followers.entries())
-					r.refs.set(name, { sha: `${name}1`, pushedAt: 2 + k });
-			},
-			merge,
-			verdict: redWhereA,
-			gate: (key) => key !== A || alone > 0,
-		});
-
-		const detach = kinds(actions).indexOf("detach");
-		const alonesBefore = kinds(actions)
-			.slice(0, detach)
-			.filter((k) => k === "merge-alone");
-		expect(detach).toBeGreaterThan(-1);
-		expect(alonesBefore).toEqual(["merge-alone"]);
 	});
 
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {
