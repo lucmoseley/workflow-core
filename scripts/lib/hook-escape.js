@@ -82,7 +82,7 @@ function escapeSetter(command, spans, ctx) {
 		if (text !== null)
 			return escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null;
 		ctx.log(
-			"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
+			"hook-escape: a script's text, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
 			cmd.segment,
 		);
 		return false;
