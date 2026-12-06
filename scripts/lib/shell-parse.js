@@ -881,16 +881,16 @@ function splicesBySegment(parsed, found, values) {
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
 function parseOnce(subject, spans) {
-	const outer = maskSubject(subject, spans);
+	const outer = { ...maskSubject(subject, spans), heredocsTaken: false };
 	const { masked, heredocLines } = outer;
 	const {
 		text: relexed,
 		bodies,
-		fallbacks: deep,
+		fallbacks: bodyFallbacks,
 	} = relexBackticks(outer, spans, false);
 	const ownFallbacks = segmentFallbacks(relexed, [
 		...relexedFallen(outer, spans),
-		...deep,
+		...bodyFallbacks,
 	]);
 	const lineJoins = parseJoins(relexed);
 	const before = lineJoins.indexOf(JOIN.OR);
@@ -1023,10 +1023,10 @@ function keptRanges(kept, paths) {
 }
 
 /**
- * @param {{ masked: string, fallen?: FallbackRange[] }} read @param {string[]} spans
+ * @param {{ masked: string, fallen: FallbackRange[] }} read @param {string[]} spans
  * @returns {FallbackRange[]}
  */
-function relexedFallen({ masked, fallen = [] }, spans) {
+function relexedFallen({ masked, fallen }, spans) {
 	const relexedAt = withScratchSpans(spans, () =>
 		relexedOffsets(masked, fallen, spans),
 	);
@@ -1067,7 +1067,7 @@ function segmentFallbacks(relexed, ranges) {
 }
 
 /**
- * @typedef {{ masked: string, bodies: ReadBodies, heredocsTaken?: boolean }} BacktickRead
+ * @typedef {{ masked: string, bodies: ReadBodies, fallen: FallbackRange[], heredocsTaken: boolean }} BacktickRead
  */
 
 /**
@@ -1075,11 +1075,7 @@ function segmentFallbacks(relexed, ranges) {
  * @param {BacktickRead} read @param {string[]} spans @param {boolean} nested
  * @returns {{ text: string, bodies: ReadBodies, fallbacks: FallbackRange[] }}
  */
-function relexBackticks(
-	{ masked, bodies, heredocsTaken = false },
-	spans,
-	nested,
-) {
+function relexBackticks({ masked, bodies, heredocsTaken }, spans, nested) {
 	let text = "";
 	/** @type {FallbackRange[]} */
 	const fallbacks = [];
@@ -1132,12 +1128,15 @@ function backtickBodyRead(inside, spans, heredocsTaken, unplaced) {
 	const command = withLoneBackslashEscaped(backtickCommand(written, false));
 	const raw = hasBareBodySpan(inside, spans);
 	if (!heredocsTaken && raw)
-		return { read: maskSubject(command, spans), took: 0 };
+		return {
+			read: { ...maskSubject(command, spans), heredocsTaken: false },
+			took: 0,
+		};
 	const took = heredocOpeners(inside, spans).length;
 	const masked =
 		command === written && !raw ? inside : maskText(new Lexer(spans), command);
 	const bodies = { inOrder: unplaced.slice(0, took), stray: [] };
-	return { read: { masked, bodies, heredocsTaken: true }, took };
+	return { read: { masked, bodies, fallen: [], heredocsTaken: true }, took };
 }
 
 /** @param {string} inside @param {string[]} spans */
@@ -1155,7 +1154,11 @@ const NO_BODIES = Object.freeze({ inOrder: [], stray: [] });
 
 /** @param {string} masked @param {string[]} spans */
 const relexedText = (masked, spans) =>
-	relexBackticks({ masked, bodies: NO_BODIES }, spans, false).text;
+	relexBackticks(
+		{ masked, bodies: NO_BODIES, fallen: [], heredocsTaken: false },
+		spans,
+		false,
+	).text;
 
 /**
  * @param {string} text
