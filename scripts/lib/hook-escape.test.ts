@@ -225,7 +225,7 @@ describe("an export's words are read before its own assignments land (#6928)", (
 		expect(denial(command)).toContain(FRAMING);
 	});
 
-	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1, the export's own x not yet set", () => {
+	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1 is refused, $x expanding before the export's own x lands", () => {
 		expect(denial("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1")).toContain(
 			FRAMING,
 		);
