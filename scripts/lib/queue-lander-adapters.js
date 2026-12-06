@@ -61,6 +61,7 @@ const {
 	fileSetKey,
 	mergedAlone,
 } = require("./queue-lander.js");
+const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
@@ -163,13 +164,13 @@ function readEnvelope(r, sha, timeoutMs) {
 /**
  * #7080
  * @param {readonly Member[]} members
- * @param {(args: string[]) => string} inTree
+ * @param {() => void} reset
  * @param {(m: Member) => MergeResult|null} mergeOne
  * @param {(m: Member) => MergeResult|null} tryAlone
  * @returns {{failed: MergeResult|null, alone: MergeResult|null,
  *   deferred: readonly Member[], last: Member|undefined}}
  */
-function stackMembers(members, inTree, mergeOne, tryAlone) {
+function stackMembers(members, reset, mergeOne, tryAlone) {
 	/** @type {Member[]} */
 	const deferred = [];
 	/** @type {Member|undefined} */
@@ -182,8 +183,7 @@ function stackMembers(members, inTree, mergeOne, tryAlone) {
 			last = m;
 			continue;
 		}
-		inTree(["reset", "--hard", "--quiet", "HEAD"]);
-		inTree(["clean", "-fdq"]);
+		reset();
 		const alone = tryAlone(m);
 		if (alone === null || !mergedAlone(alone))
 			return { failed, alone, deferred, last };
@@ -495,9 +495,13 @@ function queueGit(
 				};
 				const gates = hookGates(dir, inTree);
 				const gateCopy = gateCopies(dir);
+				const linked = linkedIgnorePatterns(dir).flatMap((p) => ["-e", p]);
 				const { failed, alone, deferred, last } = stackMembers(
 					members,
-					inTree,
+					() => {
+						inTree(["reset", "--hard", "--quiet", "HEAD"]);
+						inTree(["clean", "-fdq", ...linked]);
+					},
 					(m) =>
 						mergeFailure(m, inTree, () =>
 							mergeMember(m, { dir, inTree, gates, gateCopy }),

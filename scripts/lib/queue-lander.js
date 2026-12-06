@@ -372,7 +372,7 @@ function unmergedAction(members, s, u, main) {
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
-	if (isOwnFault(members, m, u.onto, main))
+	if (isHeadOnMain(members, m, u.onto, main))
 		return dropAction(m, main, u.result, s);
 	const alone = aloneAt(s, name, main);
 	if (alone === null) return { kind: "merge-alone", onto: main, member: m };
@@ -387,7 +387,7 @@ function unmergedAction(members, s, u, main) {
  * @param {string} onto
  * @param {string} main
  */
-const isOwnFault = (members, m, onto, main) =>
+const isHeadOnMain = (members, m, onto, main) =>
 	members[0] === m && onto === main;
 
 /**
@@ -2344,16 +2344,16 @@ function mergeBatch(deps, action, run) {
 	/** @type {string|null} */
 	let started = null;
 	const { onto, main, members } = action;
-	const names = members.flatMap((m) =>
-		isOwnFault(members, m, onto, main) ? [] : [m.name],
+	const eligible = members.flatMap((m) =>
+		isHeadOnMain(members, m, onto, main) ? [] : [m.name],
 	);
 	const {
 		result: merged,
-		deferred: left,
+		deferred: deferredNames,
 		alone,
 	} = git.mergeMembers(onto, members, {
 		fresh: action.fresh,
-		defer: { onto: main, names },
+		defer: { onto: main, names: eligible },
 		started: (sha) => {
 			if (!tester.start) return;
 			try {
@@ -2371,7 +2371,7 @@ function mergeBatch(deps, action, run) {
 	const kept = merged.kind === "merged" ? merged.sha : null;
 	if (started === null || kept !== started)
 		cancelRuns(deps, slot, kept, started === null ? expected : [started]);
-	const deferred = members.filter((m) => left.includes(m.name));
+	const deferred = members.filter((m) => deferredNames.includes(m.name));
 	for (const m of deferred)
 		deps.say?.(
 			`${queueBranch(m.name)} deferred: it does not merge on the stack onto ${short(onto)}, and merges alone onto ${short(main)}`,

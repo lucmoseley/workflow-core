@@ -41,6 +41,7 @@ interface Ref {
 	onMain?: boolean;
 	conflicts?: string[];
 	refused?: string;
+	refusedOnto?: string;
 }
 
 interface Remote {
@@ -138,11 +139,14 @@ interface Options {
 
 function stackFailure(
 	remote: Remote,
+	onto: string,
 	m: Member,
 	earlier: readonly Member[],
 ): Unmerged | null {
 	const r = remote.refs.get(m.name);
 	if (r?.refused) return { kind: "refused", name: m.name, reason: r.refused };
+	if (r?.refusedOnto && onto.includes(r.refusedOnto))
+		return { kind: "refused", name: m.name, reason: `refused onto ${onto}` };
 	if (
 		r?.conflicts?.some((c) => c === "main" || earlier.some((x) => x.name === c))
 	)
@@ -168,13 +172,13 @@ function fakeStack(
 	let first: { member: Member; failed: Unmerged; alone: MergeResult } | null =
 		null;
 	for (const m of members) {
-		const failed = stackFailure(remote, m, stacked);
+		const failed = stackFailure(remote, onto, m, stacked);
 		if (failed === null) {
 			stacked.push(m);
 			continue;
 		}
 		const alone: MergeResult | null = defer?.names.includes(m.name)
-			? (stackFailure(remote, m, []) ?? {
+			? (stackFailure(remote, defer.onto, m, []) ?? {
 					kind: "merged",
 					sha: mergeSha(defer.onto, [m]),
 				})
@@ -4268,6 +4272,37 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["a@a1"], ["b@b1"], ["b@b1"]]);
 		expect(pushed).toEqual([A]);
 		expect(dropsOf(actions)).toMatchObject([{ name: "b", onto: A }]);
+	});
+
+	it("defers every member of a follower its own gates refuse onto the head's tip in one merge pass, merging none alone again (#7080)", async () => {
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
+
+		const { actions } = await land(remote, disk, {
+			parallel: true,
+			onAsk: (sha, r) => {
+				if (sha !== A || r.refs.has("b")) return;
+				r.refs.set("b", { sha: "b1", pushedAt: 2, refusedOnto: A });
+				r.refs.set("c", { sha: "c1", pushedAt: 3, refusedOnto: A });
+			},
+			gate: (key, ev) => key !== A || ev.includes("act defer-member"),
+		});
+
+		const follower = actions.slice(
+			0,
+			kinds(actions).indexOf("fast-forward-main"),
+		);
+		expect(
+			follower.flatMap((a) =>
+				a.kind === "merge-members" && a.onto === A
+					? [a.members.map((m) => m.name)]
+					: [],
+			),
+		).toEqual([["b", "c"]]);
+		expect(kinds(actions)).not.toContain("merge-alone");
+		expect(
+			follower.filter((a) => a.kind === "defer-member").map((a) => a.name),
+		).toEqual(["b"]);
 	});
 
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {

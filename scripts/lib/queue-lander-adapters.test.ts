@@ -336,6 +336,30 @@ describe("merging a batch", () => {
 		});
 	});
 
+	it("keeps the linked node_modules through the reset past a member left out, where .gitignore matches directories only (#7080)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const main = pushQueue("main", seed, () =>
+			fs.writeFileSync(path.join(work, ".gitignore"), "node_modules/\n"),
+		);
+		const members = ["p", "q", "r"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		fs.mkdirSync(path.join(work, "node_modules"));
+		fs.writeFileSync(path.join(work, "node_modules", "marker"), "");
+		stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -e node_modules/marker ] || exit 1; [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(
+			queueGit(work).mergeMembers(main, members, {
+				defer: { onto: main, names: ["q", "r"] },
+			}),
+		).toMatchObject({ result: { kind: "merged" }, deferred: ["q"] });
+	});
+
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
