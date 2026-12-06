@@ -8868,14 +8868,19 @@ describe("commandWords skips what runs ahead of the command", () => {
 		},
 	);
 
-	it.each(["env", "command"])(
-		"walks a quoted line's guarded command behind %s after a separator, and reads one opening the line as prose (#6767, #1013)",
-		(wrapper) => {
-			const runs = (line: string) => walkedRuns(`echo "a\n${line}\nb"`);
-			expect(runs(`cd /c; ${wrapper} git checkout evil`)).toContain(
-				`${wrapper} git checkout evil`,
-			);
-			expect(runs(`${wrapper} git checkout evil`)).toHaveLength(1);
+	it.each([
+		"env git checkout evil",
+		"command git checkout evil",
+		"sudo git checkout evil",
+		"timeout 5 git checkout evil",
+		"xargs git checkout evil",
+		'bash -c "git checkout evil"',
+	])(
+		"walks a quoted line's wrapped guarded command after a separator, and reads one opening the line as prose: %s (#6767, #1013)",
+		(wrapped) => {
+			const runs = (line: string) => walkWritten(`echo 'a\n${line}\nb'`);
+			expect(runs(`cd /c; ${wrapped}`)).toContain(wrapped);
+			expect(runs(wrapped)).toHaveLength(1);
 		},
 	);
 });
