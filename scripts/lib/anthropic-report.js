@@ -160,7 +160,8 @@ function judge(run, cmd, parsed) {
 				cmd,
 				args.map(
 					(w) =>
-						settledText(cmd.settleWord(w)) ?? literal(w, run.parsed.spans).text,
+						settledText(cmd.settleScriptWord(w)) ??
+						literal(w, run.parsed.spans).text,
 				),
 			);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
@@ -224,6 +225,7 @@ function judgeText(run, cmd, words) {
 	walkCommands(parsed, (inner) => judge(run, inner, parsed), {
 		...run.ctx,
 		cwd: cmd.cwd,
+		callerScope: cmd.evalScope(),
 	});
 }
 
