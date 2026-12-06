@@ -4096,6 +4096,9 @@ function doubtBodyWrites(walk, segIdx) {
 	);
 }
 
+/** @param {number} from @param {number} to @param {number} i */
+const isWithin = (from, to, i) => from <= i && i <= to;
+
 /** @type {Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
 const bodyWritesMemo = { doubt: new WeakMap(), everyPass: new WeakMap() };
 
@@ -4118,10 +4121,8 @@ function bodyWrites(parsed, everyPass = false) {
 	memo.set(parsed, out);
 	if (loops.length === 0 && definitions.length === 0) return out;
 	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
-	/** @param {number} from @param {number} to @param {number} i */
-	const within = (from, to, i) => from <= i && i <= to;
 	const inDefinition = (/** @type {number} */ i) =>
-		definitions.some(({ at, end }) => within(at, end, i));
+		definitions.some(({ at, end }) => isWithin(at, end, i));
 	/** @param {number} from @param {(i: number) => boolean} writer */
 	const add = (from, writer) =>
 		out.set(from, [
@@ -4130,10 +4131,10 @@ function bodyWrites(parsed, everyPass = false) {
 		]);
 	if (everyPass) {
 		for (const { at, end } of definitions)
-			add(at, (i) => (i > end || inDefinition(i)) && !within(at, end, i));
+			add(at, (i) => (i > end || inDefinition(i)) && !isWithin(at, end, i));
 		return out;
 	}
-	for (const [from, to] of loops) add(from, (i) => within(from, to, i));
+	for (const [from, to] of loops) add(from, (i) => isWithin(from, to, i));
 	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
 	return out;
 }
@@ -4653,7 +4654,7 @@ function parseCommandNaming(text, isWord) {
 /** @param {Parsed} parsed @param {number} segIdx @returns {Definition | undefined} */
 const definitionAround = (parsed, segIdx) =>
 	shellDefinitions(parsed)
-		.definitions.filter(({ at, end }) => at <= segIdx && segIdx <= end)
+		.definitions.filter(({ at, end }) => isWithin(at, end, segIdx))
 		.reduce(
 			(/** @type {Definition | undefined} */ inner, def) =>
 				inner && inner.at > def.at ? inner : def,
