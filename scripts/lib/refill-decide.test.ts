@@ -154,14 +154,16 @@ describe("a repo hold (#3860)", () => {
 		);
 	});
 
-	it("idles on nothing launchable where a row was skipped for more than the hold", () => {
+	it("idles on the probe hold, as where it alone skipped every row, where the other skipped row was already running (#7112)", () => {
 		const d = tick({
 			frontier,
 			running: [{ root: "other", issues: [2] }],
 			holds: [{ root: "wfc", kind: "probe", issue: 9, raisedAt: NOW }],
 		});
 
-		expect(d.idle).toEqual(buildIdle("nothing launchable"));
+		expect(d.idle).toEqual(
+			buildIdle("a probe hold stops every launch", ": wfc #9, held 0m"),
+		);
 	});
 
 	it("withholds nothing for a park hold", () => {
@@ -1446,6 +1448,40 @@ describe("an open throughput breaker (#5275)", () => {
 		expect(d.resumes).toEqual([]);
 	});
 
+	it("names the breaker, as where it alone skips every row, where rows no loop launches skip beside it (#7112)", () => {
+		const d = tick({
+			frontier: [
+				buildRow("wfc", 1),
+				{ ...buildRow("dv", 2, "human"), root: "dv" },
+				{
+					...buildRow("dv", 3),
+					root: "dv",
+					labels: ["takes:implement", "waiting:external"],
+				},
+			],
+			breakerRoom: { wfc: 0 },
+		});
+		expect(d.skipped.map((s) => s.why)).toEqual([
+			"its checkout's throughput breaker is open",
+			"takes:human",
+			"waiting:external",
+		]);
+		expect(d.idle).toEqual(
+			buildIdle(
+				"every launchable checkout is held",
+				": wfc its checkout's throughput breaker is open",
+			),
+		);
+	});
+
+	it("reads nothing launchable, unlike a breaker's skip, where only rows no loop launches skip (#7112)", () => {
+		const d = tick({
+			frontier: [{ ...buildRow("dv", 2, "human"), root: "dv" }],
+			breakerRoom: { wfc: 0 },
+		});
+		expect(d.idle).toEqual(buildIdle("nothing launchable"));
+	});
+
 	it("names the breaker where it alone skips every row", () => {
 		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(
@@ -2413,5 +2449,17 @@ describe("decideTick on a workspace its seat does not trust (#5921)", () => {
 			holds: [{ root: "wfc", kind: "probe" }],
 		});
 		expect(beside.idle?.reason).toBe("a probe hold stops every launch");
+	});
+
+	it("names only the untrusted repo, as where it skips every row, where rows no loop launches skip beside it (#7112)", () => {
+		const d = tick({
+			mode: "normal",
+			frontier: [buildRow("dv", 1), buildRow("wfc", 2, "human")],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+		});
+		expect(d.idle).toEqual(
+			buildIdle("every launchable repo is untrusted on its seat", ": dv"),
+		);
 	});
 });

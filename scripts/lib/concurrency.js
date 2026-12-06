@@ -4,6 +4,7 @@ const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
+	CHECKOUTS_HELD,
 	UNTRUSTED_HELD,
 	buildIdleText,
 	buildPauseText,
@@ -78,6 +79,13 @@ function largestHolder(a) {
 	return best;
 }
 
+/** @type {Map<string, string>} */
+const HOLD_LIMITS = new Map([
+	[UNTRUSTED_HELD, "workspace trust"],
+	[PROBE_HOLD_WAIT, "probe hold"],
+	[CHECKOUTS_HELD, "checkout hold"],
+]);
+
 /**
  * @param {import("./refill-decide.js").TickInput} input
  * @param {import("./refill-decide.js").Decision} decision
@@ -99,10 +107,9 @@ function policyFailing(input, decision) {
 			limit: "empty frontier",
 			why: "nothing in the frontier is launchable",
 		});
-	if (decision.idle?.reason === UNTRUSTED_HELD)
-		out.push({ limit: "workspace trust", why: buildIdleText(decision.idle) });
-	if (decision.idle?.reason === PROBE_HOLD_WAIT)
-		out.push({ limit: "probe hold", why: buildIdleText(decision.idle) });
+	const held = decision.idle && HOLD_LIMITS.get(decision.idle.reason);
+	if (decision.idle && held)
+		out.push({ limit: held, why: buildIdleText(decision.idle) });
 	const pick = input.freeSlots > 0 ? pickSeat(input) : null;
 	if (pick && pick.seat === null)
 		out.push({
