@@ -14,6 +14,8 @@ import { decide } from "./issue-body-write.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
+const braced = (inner: string) => `$\{${inner}}`;
+
 const ports = (over: object = {}) =>
 	fakeKitContext({
 		fallbackCwd: "/",
@@ -82,8 +84,8 @@ describe("a raw body write through gh issue edit is denied", () => {
 			"behind a subscript holding a blank (#6664)",
 		],
 		[
-			`a[$${"{"}x#]} y]=1 gh issue edit 5 --body new`,
-			`behind a subscript whose $${"{"}…} holds a ] (#6664)`,
+			`a[${braced("x#]")} y]=1 gh issue edit 5 --body new`,
+			`behind a subscript whose ${braced("…")} holds a ] (#6664)`,
 		],
 		[
 			"b=(1 2)a[1 ; gh issue edit 5 --body new ; ]=1",
