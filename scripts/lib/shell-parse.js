@@ -2888,7 +2888,7 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
- * @property {Set<string>} [inherited]
+ * @property {Set<string>} [replaceable]
  */
 
 /**
@@ -3635,15 +3635,14 @@ function segmentWrites(parsed, i) {
 	const segment = segmentAt(parsed.segments, i);
 	if (isScopeSegment(segment)) return [];
 	const cw = segmentWords(parsed, i);
-	const { harvested, unmodelled } = writtenNames(
-		cw,
-		buildReadCommand(
-			cw.words.slice(cw.wi),
-			parsed.spans,
-			unglobbedText(parsed.spans),
-		),
+	const command = buildReadCommand(
+		cw.words.slice(cw.wi),
+		parsed.spans,
+		unglobbedText(parsed.spans),
 	);
-	return [...harvested, ...unmodelled];
+	const { harvested, unmodelled } = writtenNames(cw, command);
+	const cdSets = cw.ran && movesCwd(command.texts) ? CD_SETS : [];
+	return [...harvested, ...unmodelled, ...cdSets];
 }
 
 /** @param {Walk} walk @param {string} segment */
@@ -3658,14 +3657,14 @@ function arithScope(walk, segment) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "inherited">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "replaceable">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
 	locals: new Map(scope.locals),
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
-	inherited: new Set(scope.inherited),
+	replaceable: new Set(scope.replaceable),
 });
 
 /**
@@ -3674,7 +3673,7 @@ const copyVars = (scope) => ({
  */
 const inheritedVars = (caller) => ({
 	...copyVars(caller),
-	inherited: new Set([...caller.locals.keys(), ...caller.dead]),
+	replaceable: new Set([...caller.locals.keys(), ...caller.dead]),
 });
 
 /**
@@ -3915,7 +3914,10 @@ function moveCwd(walk, words, segIdx) {
 		loseCwd(walk, words);
 		return null;
 	}
-	const r = pathArg(arg, walk.scope);
+	const r =
+		knownText(arg, walk.scope.spans) === "-"
+			? oldPwdArg(walk.scope)
+			: pathArg(arg, walk.scope);
 	const names = walk.scope.emptyNames;
 	if (r && "empty" in r) {
 		walk.cwdNames = [...walk.cwdNames, ...names];
@@ -3929,6 +3931,15 @@ function moveCwd(walk, words, segIdx) {
 		? [...names]
 		: [...walk.cwdNames, ...names];
 	return r;
+}
+
+/**
+ * #6952
+ * @param {Scope} scope @returns {import("./shell-dirs.js").Resolved | null}
+ */
+function oldPwdArg(scope) {
+	const old = scope.locals.has("OLDPWD") ? lookupVar("OLDPWD", scope) : null;
+	return old?.startsWith("/") ? { path: old } : null;
 }
 
 /** @param {(string | null)[]} words */
@@ -4522,13 +4533,34 @@ function stepScriptCommand(
 			}),
 		});
 	const where = { parsed, segIdx: head, spans };
-	const stepped = cw.ran
-		? stepScript(next, cw, where)
-		: assignAlone(next, cw.words, assigned, where);
+	const stepped = loseScriptWrites(
+		cw.ran
+			? stepScript(next, cw, where)
+			: assignAlone(next, cw.words, assigned, where),
+		cw,
+		spans,
+	);
 	return {
 		state: { ...stepped, ...withRebinding(stepped, rebinding) },
 		rebinding,
 	};
+}
+
+/**
+ * #6952
+ * @param {ScriptState} state @param {CommandWords} cw @param {string[]} spans
+ * @returns {ScriptState}
+ */
+function loseScriptWrites(state, cw, spans) {
+	const command = buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
+		knownText(w, spans),
+	);
+	const names = writtenNames(cw, command).unmodelled;
+	if (names.length === 0) return state;
+	const lost = names.includes(null)
+		? [...state.locals.keys()]
+		: names.filter((name) => name !== null);
+	return { ...state, lost: settleLost(state.lost, lost, false) };
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */
@@ -7072,6 +7104,8 @@ function commandWrites(command) {
 		};
 	if (isPlainDeclaration(head, args))
 		return declaredWrites(/** @type {string[]} */ (args));
+	if (head === "source" || head === ".")
+		return { harvested: [], unmodelled: [null] };
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
@@ -8134,24 +8168,15 @@ const forgetCdSets = (scope) => {
  * @param {import("./shell-dirs.js").Dirs} after
  */
 function setCdSets(scope, before, after) {
-	const [pwd, ...maybe] = after;
-	if (!pwd || maybe.length > 0) return forgetCdSets(scope);
-	const set = scope.locals.has("PWD") || scope.dead.has("PWD");
-	const [was, ...others] = before;
-	const old = set
+	const [pwd, ...extraDirs] = after;
+	if (!pwd || extraDirs.length > 0) return forgetCdSets(scope);
+	const pwdAssigned = scope.locals.has("PWD") || scope.dead.has("PWD");
+	const [was, ...otherStarts] = before;
+	const old = pwdAssigned
 		? lookupVar("PWD", scope)
-		: (others.length === 0 && was) || null;
-	setByCd(scope, "OLDPWD", old);
-	setByCd(scope, "PWD", pwd);
-}
-
-/** @param {Scope} scope @param {string} name @param {string | null} dir */
-function setByCd(scope, name, dir) {
-	if (dir === null) return recordAssignment(scope, name, null);
-	scope.locals.set(name, dir);
-	scope.dead.delete(name);
-	scope.inherited ??= new Set();
-	scope.inherited.add(name);
+		: (otherStarts.length === 0 && was) || null;
+	recordReplaceable(scope, "OLDPWD", old);
+	recordReplaceable(scope, "PWD", pwd);
 }
 
 /**
@@ -8171,9 +8196,33 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const before = walk.dirs;
 	walk.dirs = stepDirs(before, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
-	if (resolved) setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
+	if (resolved && !isCdSetsBound(walk.parsed, segIdx))
+		setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
 	else forgetCdSets(walk.scope);
 	return true;
+}
+
+const FREEZES_RE =
+	/\breadonly\b|\b(?:declare|typeset|local)\b[^;&|\n]*\s[-+]\w*r/;
+
+/**
+ * #6952
+ * @param {Parsed} parsed @param {number} segIdx
+ */
+function isCdSetsBound(parsed, segIdx) {
+	const { words, assignStart, assignEnd } = segmentWords(parsed, segIdx);
+	const prefixed = assignmentWrites(
+		words.slice(assignStart, assignEnd),
+		parsed.spans,
+	);
+	return (
+		[...prefixed.harvested, ...prefixed.unmodelled].some((name) =>
+			CD_SETS.includes(name ?? ""),
+		) ||
+		parsed.segments.some((segment) =>
+			FREEZES_RE.test(asWritten(segment, parsed.spans)),
+		)
+	);
 }
 
 /** @param {Walk} walk */
@@ -8639,7 +8688,7 @@ function wholeArrayRef(raw, spans) {
 
 /** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */
 function recordAssignment(scope, name, val) {
-	if (scope.inherited?.delete(name)) {
+	if (scope.replaceable?.delete(name)) {
 		scope.locals.delete(name);
 		scope.dead.delete(name);
 	}
@@ -8650,6 +8699,15 @@ function recordAssignment(scope, name, val) {
 		return;
 	}
 	scope.locals.set(name, val);
+}
+
+/** #6952 @param {Scope} scope @param {string} name @param {string | null} val */
+function recordReplaceable(scope, name, val) {
+	if (val === null) return recordAssignment(scope, name, null);
+	scope.locals.set(name, val);
+	scope.dead.delete(name);
+	scope.replaceable ??= new Set();
+	scope.replaceable.add(name);
 }
 
 /** @param {ScopeValue} a @param {ScopeValue} b */
@@ -9082,6 +9140,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		scriptVars: st.scriptVars,
 	};
 }
 
@@ -9150,6 +9209,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
+	scriptVars: null,
 });
 
 /**
@@ -9178,7 +9238,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
-	scriptVars: run.scriptVars ?? null,
+	scriptVars: run.scriptVars,
 	stdin,
 	pending,
 });
@@ -9342,6 +9402,7 @@ function queueFindExecs(st, spans) {
 						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
+						vars: st.scriptVars,
 					}),
 				);
 		i = first;
@@ -9391,12 +9452,12 @@ function buildStartDirs(starts, spans) {
 /**
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
- *   stdin: string | null, lastpipeEnv: boolean, vars?: Map<string, string | null> | null }} run
+ *   stdin: string | null, lastpipeEnv: boolean, vars: Map<string, string | null> | null }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
 	st,
-	{ words, leading, chdirs, unread, stdin, lastpipeEnv, vars = st.scriptVars },
+	{ words, leading, chdirs, unread, stdin, lastpipeEnv, vars },
 ) => ({
 	words,
 	wrapperWords: [...st.wrapperWords, ...leading],
@@ -9413,7 +9474,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
-	...(vars && { scriptVars: vars }),
+	scriptVars: vars,
 });
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
@@ -9608,7 +9669,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
-			scriptVars: first.scriptVars ?? null,
+			scriptVars: first.scriptVars,
 			stdin: first.stdin,
 		});
 	st.pending.unshift(...later);

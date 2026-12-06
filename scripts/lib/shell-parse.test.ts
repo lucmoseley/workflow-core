@@ -1840,7 +1840,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
 
-	const lastCwd = (command: string, isDir: (p: string) => boolean) =>
+	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
 		walkMap(
 			command,
 			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
@@ -1855,9 +1855,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /x; OLDPWD=/q; cd $OLDPWD; gh y", "/q"],
 		["cd /x && true; cd $PWD; gh y", "/x"],
 		["cd /x; cd ..; cd $OLDPWD; gh y", "/x"],
-	])("sets PWD and OLDPWD after a sure cd (#6952): %s", (command, dir) => {
-		expect(lastCwd(command, () => true)).toBe(`gh=${dir}`);
-	});
+		["cd /x; cd /y; cd -; gh y", "/x"],
+		["cd /x; cd -; cd -; gh y", "/x"],
+	])(
+		"sets PWD and OLDPWD after a sure cd (#6816, #6952): %s",
+		(command, dir) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe(`gh=${dir}`);
+		},
+	);
 
 	it.each([
 		"cd /x; cd $PWD; gh y",
@@ -1868,23 +1873,59 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		`cd "$(f)"; cd $PWD; gh y`,
 		"pushd /x; cd $PWD; gh y",
 	])(
-		"keeps PWD and OLDPWD unknown after a cd that may not have run (#6952): %s",
+		"keeps PWD and OLDPWD unknown after a cd that may not have run (#6816, #6952): %s",
 		(command) => {
-			expect(lastCwd(command, () => false)).toBe("gh=");
+			expect(lastHeadAtCwd(command, () => false)).toBe("gh=");
 		},
 	);
 
-	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6952)", () => {
+	it.each([
+		"cd /x; PWD=/q cd /y; cd $OLDPWD; gh y",
+		"cd /x; readonly PWD; cd /y; cd $PWD; gh y",
+		"cd /x; declare -r OLDPWD; cd /y; cd $OLDPWD; gh y",
+		"cd -; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown where bash may not hold the walked cd's values (#6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /y; for i in a b; do cd $OLDPWD; gh y; cd /x; done",
+		"cd /y; while :; do cd $PWD; gh y; cd ..; done",
+	])(
+		"forgets PWD and OLDPWD through a loop whose body cds (#6952): %s",
+		(command) => {
+			const heads = walkMap(
+				command,
+				(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+				{ isDir: () => true },
+			);
+			expect(heads.find((h) => h.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6816, #6952)", () => {
 		expect(
-			lastCwd(`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, () => true),
+			lastHeadAtCwd(`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, () => true),
 		).toBe("gh=");
 	});
 
 	it("forgets a PWD set inside a chain whose cd may have failed, once the chain ends (#6952)", () => {
 		const isDir = (p: string) => p !== "/m";
-		expect(lastCwd("cd /m && cd /x; cd $PWD; gh y", isDir)).toBe("gh=");
-		expect(lastCwd("cd /m && cd /x && cd $PWD && gh y", isDir)).toBe("gh=/x");
-		expect(lastCwd("cd /m && cd /x; cd $OLDPWD; gh y", isDir)).toBe("gh=");
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $PWD; gh y", isDir)).toBe("gh=");
+		expect(lastHeadAtCwd("cd /m && cd /x && cd $PWD && gh y", isDir)).toBe(
+			"gh=/x",
+		);
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $OLDPWD; gh y", isDir)).toBe(
+			"gh=",
+		);
+	});
+
+	it("forgets every variable after a source it cannot read (#6952)", () => {
+		expect(cwds("X=/a; . ./s; cd $X; gh y").at(-1)).toBe("gh=");
+		expect(cwds("X=/a; source ./s; cd $X; gh y").at(-1)).toBe("gh=");
 	});
 
 	it("keeps PWD and OLDPWD where no cd ran, or a subshell's cd ended (#6816)", () => {
@@ -4223,6 +4264,12 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`flock /l -c 'source ./y; env -C "$OLDPWD" find . -x'`, [""]],
 		["X=/o; flock /l -c 'X=/a; env -C $X find . -x'", ["/a"]],
 		["flock /l -c 'X=/a; cd /x; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; for X in /b; do :; done; env -C $X find . -x'", [""]],
+		[
+			"flock /l -c 'X=/a; select X in /b; do break; done; env -C $X find . -x'",
+			[""],
+		],
+		["flock /l -c 'X=/a; source ./s; env -C $X find . -x'", [""]],
 	])(
 		"reads a -c string's wrapper directory in the string's own variables (#6952): %s",
 		(command, dirs) => {
