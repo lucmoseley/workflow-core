@@ -3204,6 +3204,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(word: string) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
+ * @property {() => ScriptLaunch} shellLaunch
  * @property {() => ForLoop[]} loops
  */
 
@@ -3989,6 +3990,11 @@ function walkCommands(parsed, fn, ports) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
+			const lastpipeEnv = () =>
+				ports.launch?.lastpipeEnv === true ||
+				hasLastpipeAssignment(leading, scope.spans) ||
+				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
+				isLastpipeEnvExportedIn(walk.parsed);
 			const redirects = () => parseRedirects(redirs, scope, abs);
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
@@ -4003,11 +4009,7 @@ function walkCommands(parsed, fn, ports) {
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
-					lastpipeEnv: () =>
-						ports.launch?.lastpipeEnv === true ||
-						hasLastpipeAssignment(leading, scope.spans) ||
-						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
-						isLastpipeEnvExportedIn(walk.parsed),
+					lastpipeEnv,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -4025,6 +4027,10 @@ function walkCommands(parsed, fn, ports) {
 				settleScriptWord: (word) => settleWord(word, scope, "eval"),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
+				shellLaunch: () => ({
+					lastpipe: isLastpipeMaybeOn(walk.parsed),
+					lastpipeEnv: lastpipeEnv(),
+				}),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
@@ -4246,7 +4252,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @returns {ScriptParse}
  */
 function parseScript(script, spans, stdin, launchedLastpipe) {
-	const { commands, lastpipeEnv, spansAfter } = memoScriptParse(
+	const { commands, lastpipe, lastpipeEnv, spansAfter } = memoScriptParse(
 		[script, spans, stdin, launchedLastpipe],
 		() => ({
 			...parseScriptCommands(script, spans, stdin, launchedLastpipe),
@@ -4265,11 +4271,11 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 		})),
 		unread: [...cmd.unread],
 	}));
-	return { commands: copies, lastpipeEnv };
+	return { commands: copies, lastpipe, lastpipeEnv };
 }
 
 /**
- * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
+ * @typedef {{ commands: ScriptCommand[], lastpipe: boolean, lastpipeEnv: boolean }} ScriptParse
  * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
  */
 function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
@@ -4342,7 +4348,11 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return { commands: out, lastpipeEnv: isLastpipeEnvExportedIn(parsed) };
+	return {
+		commands: out,
+		lastpipe: isLastpipeMaybeOn(parsed),
+		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
+	};
 }
 
 /**
@@ -9037,6 +9047,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		innermostLaunch: st.innermostLaunch,
 	};
 }
 
@@ -9105,6 +9116,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
+	innermostLaunch: null,
 });
 
 /**
@@ -9133,6 +9145,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
+	innermostLaunch: run.innermostLaunch,
 	stdin,
 	pending,
 });
@@ -9191,6 +9204,7 @@ const resetsEnv = (w, flags) =>
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {ScriptLaunch | null} innermostLaunch
  * @property {string | null} stdin
  */
 
@@ -9295,6 +9309,7 @@ function queueFindExecs(st, spans) {
 						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
+						innermostLaunch: st.innermostLaunch,
 					}),
 				);
 		i = first;
@@ -9344,12 +9359,13 @@ function buildStartDirs(starts, spans) {
 /**
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
- *   stdin: string | null, lastpipeEnv: boolean }} run
+ *   stdin: string | null, lastpipeEnv: boolean,
+ *   innermostLaunch: ScriptLaunch | null }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
 	st,
-	{ words, leading, chdirs, unread, stdin, lastpipeEnv },
+	{ words, leading, chdirs, unread, stdin, lastpipeEnv, innermostLaunch },
 ) => ({
 	words,
 	wrapperWords: [...st.wrapperWords, ...leading],
@@ -9363,6 +9379,7 @@ const buildPendingRun = (
 	scriptWords: st.scriptWords,
 	scriptText: st.scriptText,
 	scriptEntry: st.scriptEntry,
+	innermostLaunch,
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9548,15 +9565,17 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
+	const innermostLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
-		buildPendingRun(st, { ...cmd, lastpipeEnv }),
+		buildPendingRun(st, { ...cmd, lastpipeEnv, innermostLaunch }),
 	);
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
 		Object.assign(st, {
 			lastpipeEnv,
+			innermostLaunch,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
@@ -9719,7 +9738,7 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6828
+ * #6828, #6904
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
@@ -9730,15 +9749,28 @@ function runScripts(run, cmd) {
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
-		launch: { lastpipe: false, lastpipeEnv: false },
 	};
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
-		...(script === NOT_IN_VARIABLE
+			: [
+					{
+						text: evaled,
+						callerScope: cmd.evalScope(),
+						...context,
+						launch: run.innermostLaunch ?? cmd.shellLaunch(),
+					},
+				]),
+		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
 			? firstRunScript(run, cmd)
-			: [{ text: script, callerScope: undefined, ...context }]),
+			: [
+					{
+						text: script,
+						callerScope: undefined,
+						...context,
+						launch: run.scriptEntry.launch,
+					},
+				]),
 	];
 }
 
