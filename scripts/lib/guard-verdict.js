@@ -97,7 +97,8 @@ function ruleOrFallback(ctx, id, lead, onFault) {
 /** @type {Record<import("./shell-parse.js").FallbackPath, string>} */
 const FALLBACK_READS = {
 	"line-split": "it reads a multi-line command one line at a time",
-	"script-join": "it rejoins a -c script that spans lines",
+	"script-join":
+		"it rejoins a shell script that spans lines, given by -c or a here-string",
 	"nested-backtick": "it reads a backtick inside a backtick",
 };
 
