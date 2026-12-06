@@ -3364,12 +3364,21 @@ function leaveChains(walk, segIdx) {
 function andChainEnd(parsed, segIdx) {
 	if (
 		parsed.joins[segIdx] !== JOIN.AND ||
+		parsed.joins[segIdx + 1] === JOIN.PIPE ||
 		!isSureOnceReached(parsed, segIdx, [], true)
 	)
 		return null;
-	let next = nextInList(parsed, segIdx);
-	while (parsed.joins[next] === JOIN.AND) next = nextInList(parsed, next);
-	return next - 1;
+	let end = segIdx;
+	for (
+		let next = nextInList(parsed, end);
+		parsed.joins[next] === JOIN.AND;
+		next = nextInList(parsed, end)
+	)
+		end = Math.max(
+			chainAt(parsed, next).end,
+			...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
+		);
+	return end;
 }
 
 /**
