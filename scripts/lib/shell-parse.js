@@ -46,6 +46,8 @@ const {
 	releaseRedirectOps,
 	parseArithmeticCommand,
 	beforeFirst,
+	nestRun,
+	NO_RUN_ENV,
 	PARALLEL_NAMES,
 	REDIRECT_OPS,
 	REDIRECT_FD,
@@ -3548,7 +3550,6 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
- * #7141
  * @template T
  * @typedef {{ judged: ((item: T) => boolean) | null }} Judging
  */
@@ -4034,6 +4035,9 @@ function headText(word, scope) {
 	return knownText(word, scope.spans) ?? resolveWord(word, scope);
 }
 
+/** @param {string[]} words @param {string[]} spans */
+const literalTexts = (words, spans) => words.map((w) => knownText(w, spans));
+
 /** @param {string} word @param {string[]} spans */
 function knownText(word, spans) {
 	const lit = literal(word, spans);
@@ -4394,9 +4398,10 @@ function moveCwd(walk, words, segIdx) {
 		head,
 		rest: [arg],
 	} = splitHead(words, "moveCwd");
+	const texts = literalTexts(words, walk.scope.spans);
 	if (
-		losesCwd(words) ||
-		isShadowed(walk.functions, walk.parsed, segIdx, head) ||
+		losesCwd(texts) ||
+		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
 		arg === undefined
 	) {
 		loseCwd(walk, words);
@@ -4534,7 +4539,7 @@ function walkCommands(parsed, fn, ports) {
 			refused = refusalOf(cmd, ports.judged);
 			if (refused !== null) return;
 			fn(cmd);
-			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
+			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
@@ -5212,12 +5217,26 @@ function stepScript(state, cw, where) {
 	if (kind !== null)
 		return exportInScript(state, { head, kind }, own.slice(1), where);
 	const texts = [head, ...rest];
-	if (movesCwd(texts)) return cdInScript(state, own, where);
+	if (movesCwd(texts)) return cdInScript(state, own, where, false);
+	const stepped = isMaybeCd(own, {
+		text: (w) => knownText(w, spans),
+		argText: (w) => knownText(w, spans),
+		spans,
+		callerScope: null,
+		vars: {},
+		functions: state.functions,
+		aliases: state.aliases,
+		aliasValues: state.aliasValues,
+		coprocRedefinable: state.coprocRedefinable,
+		bodyMovesCwd: true,
+	})
+		? cdInScript(state, own, where, true)
+		: state;
 	const runs = unwrap(own, spans);
-	if (runs.every(isGitRun)) return state;
+	if (runs.every(isGitRun)) return stepped;
 	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
 	return markScriptUnread(
-		{ ...state, lost: settleLost(state.lost, named, false) },
+		{ ...stepped, lost: settleLost(stepped.lost, named, false) },
 		cw.words,
 		false,
 		spans,
@@ -5304,14 +5323,16 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
  * @param {ScriptState} state
  * @param {string[]} own
  * @param {ScriptAt} where
+ * @param {boolean} mayMove
  * @returns {ScriptState}
  */
-function cdInScript(state, own, where) {
+function cdInScript(state, own, where, mayMove) {
 	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
 		return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
+		!mayMove &&
 		head === "cd" &&
 		!isShadowed(state.functions, where.parsed, where.segIdx, head) &&
 		arg !== undefined &&
@@ -5328,7 +5349,13 @@ function cdInScript(state, own, where) {
 	const vars = new Map(state.locals);
 	for (const name of state.lost) vars.set(name, null);
 	/** @type {Chdir} */
-	const cd = { dir, read: false, holds, vars, depth };
+	const cd = {
+		dir,
+		read: false,
+		holds: mayMove ? "maybe" : holds,
+		vars,
+		depth,
+	};
 	if (afterFailed) cd.afterFailed = true;
 	if (chained) cd.chained = true;
 	if (state.subshellOpened) cd.opensScope = true;
@@ -5337,7 +5364,7 @@ function cdInScript(state, own, where) {
 		chdirs: [...state.chdirs, cd],
 		pending: chained ? [...state.pending, { depth }] : state.pending,
 		subshellOpened: false,
-		cdAt,
+		cdAt: mayMove ? -1 : cdAt,
 	};
 }
 
@@ -5533,11 +5560,13 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @property {import("./git-alias.js").AliasTable} aliases
  */
 
+/** @typedef {{ unwrapped: boolean, isDir: (path: string) => boolean }} GitSegmentHow */
+
 /**
  * @param {Walk} walk
  * @param {CommandWords} cw
  * @param {number} segIdx
- * @param {{ unwrapped: boolean, isDir: (path: string) => boolean }} how
+ * @param {GitSegmentHow} how
  * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
  */
 function parseGitSegment(
@@ -5553,6 +5582,25 @@ function parseGitSegment(
 	}
 	const own = words.slice(wi);
 	if (stepCwd(walk, own, segIdx, how.isDir)) return [];
+	const gits = parseGitRuns(
+		walk,
+		{ words, wi, assignEnd, redirs },
+		segIdx,
+		how,
+	);
+	stepCodeCwd(walk, own, segIdx, how.isDir);
+	return gits;
+}
+
+/**
+ * @param {Walk} walk
+ * @param {Pick<CommandWords, "words" | "wi" | "assignEnd" | "redirs">} cw
+ * @param {number} segIdx
+ * @param {GitSegmentHow} how
+ * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
+ */
+function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
+	const own = words.slice(wi);
 	if (trackExport(walk, own, segIdx)) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading);
@@ -8747,6 +8795,11 @@ function settleCwdDoubt(walk, segIdx) {
 
 const CD_SETS = ["PWD", "OLDPWD"];
 
+/** @param {Scope} scope */
+const forgetCdSets = (scope) => {
+	for (const name of CD_SETS) recordAssignment(scope, name, null);
+};
+
 /**
  * @param {Walk} walk
  * @param {string[]} own
@@ -8754,7 +8807,7 @@ const CD_SETS = ["PWD", "OLDPWD"];
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	if (!movesCwd(own)) return false;
+	if (!movesCwd(literalTexts(own, walk.scope.spans))) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
@@ -8763,9 +8816,116 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
-	for (const name of CD_SETS) recordAssignment(walk.scope, name, null);
+	forgetCdSets(walk.scope);
 	return true;
 }
+
+/**
+ * @param {Walk} walk
+ * @param {string[]} own
+ * @param {number} segIdx
+ * @param {(path: string) => boolean} isDir
+ */
+function stepRunCwd(walk, own, segIdx, isDir) {
+	if (!stepCwd(walk, own, segIdx, isDir)) stepCodeCwd(walk, own, segIdx, isDir);
+}
+
+/**
+ * @param {Walk} walk
+ * @param {string[]} own
+ * @param {number} segIdx
+ * @param {(path: string) => boolean} isDir
+ */
+function stepCodeCwd(walk, own, segIdx, isDir) {
+	const { scope } = walk;
+	if (
+		!isMaybeCd(own, {
+			text: (w) => headText(w, scope),
+			argText: (w) => scopeEvalText(w, scope),
+			spans: walk.parsed.spans,
+			callerScope: copyVars(scope),
+			vars: scope.vars,
+			functions: walk.functions,
+			aliases: walk.aliases,
+			aliasValues: walk.aliasValues,
+			coprocRedefinable: walk.coprocRedefinable,
+			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
+		}) ||
+		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
+	)
+		return;
+	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
+	loseCwd(walk, own);
+	walk.dirs = stepDirs(
+		walk.dirs,
+		{ ...move, resolved: null, holds: "maybe" },
+		isDir,
+	);
+	walk.cdAt = -1;
+	forgetCdSets(scope);
+}
+
+/**
+ * @typedef {Omit<Bindings, "integers"> & {
+ *   text: (word: string) => string | null,
+ *   argText: (word: string) => string | null,
+ *   spans: string[],
+ *   callerScope: ScopeVars | null,
+ *   vars: Record<string, string | undefined>,
+ *   bodyMovesCwd: boolean }} CodeReading
+ */
+
+/** @param {string[]} own @param {CodeReading} reading */
+function isMaybeCd(own, reading) {
+	const texts = own.map(reading.text);
+	const at = commandHeadAt(texts);
+	const head = texts[at];
+	if (head === null || !runsUnshownCode(texts, at)) return false;
+	if (head === "alias")
+		return (
+			literalAliases(buildReadCommand(own, reading.spans, reading.text)) ===
+			null
+		);
+	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
+}
+
+/** @param {string[]} args @param {CodeReading} reading */
+function isCwdKeepingEval(args, reading) {
+	if (args.some(hasOpenQuote)) return false;
+	const text = evalArgsText(args, reading.argText);
+	if (text === null) return false;
+	const parsed = parseCommand(text);
+	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
+	if (reading.callerScope)
+		Object.assign(inner.scope, copyVars(reading.callerScope));
+	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
+	Object.assign(inner, { functions, aliases, aliasValues, coprocRedefinable });
+	let callsOuter = false;
+	eachSegment(inner, (_segment, cw, segIdx) => {
+		settleCwdDoubt(inner, segIdx);
+		const own = cw.words.slice(cw.wi);
+		const command = buildReadCommand(own, parsed.spans, (w) =>
+			headText(w, inner.scope),
+		);
+		callsOuter ||= mayWriteAliases(cw, command);
+		if (!cw.ran) return;
+		const head = command.texts[command.at];
+		callsOuter ||=
+			head === "alias" ||
+			(typeof head === "string" &&
+				reading.bodyMovesCwd &&
+				reading.functions.has(head));
+		stepRunCwd(inner, own, segIdx, () => false);
+	});
+	return (
+		!callsOuter &&
+		segmentDefinitions(parsed).every((defs) => defs.length === 0) &&
+		inner.dirs.dirs.length === 1 &&
+		cwdOf(inner) === EVAL_START
+	);
+}
+
+const EVAL_START = "/\0eval";
 
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
@@ -9598,6 +9758,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
+ * @typedef {import("./shell-words.js").EnvClear} EnvClear
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
@@ -9668,6 +9829,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptEntry: st.scriptEntry,
 		opensScript: st.opensScript,
 		fallback: st.fallback,
+		envClears: st.envClears,
 	};
 }
 
@@ -9738,6 +9900,7 @@ const buildBareRun = (words) => ({
 	scriptEntry: null,
 	opensScript: false,
 	fallback: null,
+	envClears: [],
 });
 
 /**
@@ -9767,6 +9930,9 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
 	opensScript: run.opensScript,
+	envClears: [...run.envClears],
+	keepsEnv: false,
+	preserved: [],
 	stdin,
 	pending,
 	fallback: run.fallback,
@@ -9797,14 +9963,6 @@ function replaceWithScript(st, words) {
 /** @param {(number | null)[]} wordAt @returns {number[]} */
 const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
 
-/** @param {string} w @param {string[]} flags */
-const resetsEnv = (w, flags) =>
-	w === "sudo" ||
-	(w === "env" &&
-		flags.some(
-			(f) => f === "-" || /^-[^-]*[iu]|^--(?:ignore-env|unset)/.test(f),
-		));
-
 /**
  * @typedef {object} Strip
  * @property {string[]} ws
@@ -9815,6 +9973,9 @@ const resetsEnv = (w, flags) =>
  * @property {boolean} inEnv
  * @property {boolean} envReset
  * @property {boolean} lastpipeEnv
+ * @property {EnvClear[]} envClears
+ * @property {boolean} keepsEnv
+ * @property {string[]} preserved
  * @property {string[]} wrapperWords
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
@@ -9859,13 +10020,7 @@ function stripOne(st, first, spans) {
 	if (!wrapper) return "done";
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
-	const flagged = st.ws;
-	if (!sweepFlags(st, wrapper, spans)) return "cut";
-	const flags = flagged.slice(0, flagged.length - st.ws.length);
-	st.envReset ||= resetsEnv(
-		w,
-		flags.map((f) => literal(f, spans).text),
-	);
+	if (!sweepWrapperFlags(st, wrapper, spans)) return "cut";
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
@@ -9934,6 +10089,7 @@ function queueFindExecs(st, spans) {
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
 						fallback: null,
+						envClears: [],
 					}),
 				);
 		i = first;
@@ -9983,13 +10139,15 @@ function buildStartDirs(starts, spans) {
 /**
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
- *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null }} run
+ *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null,
+ *   envClears: EnvClear[] }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
 	st,
-	{ words, leading, chdirs, unread, stdin, lastpipeEnv, fallback },
+	{ words, leading, chdirs, unread, stdin, lastpipeEnv, fallback, envClears },
 ) => ({
+	envClears: [...st.envClears, ...envClears],
 	words,
 	wrapperWords: [...st.wrapperWords, ...leading],
 	typedWrappers: st.typedWrappers,
@@ -10176,6 +10334,52 @@ function stepAfterFlags(st, wrapper, spans) {
 }
 
 /**
+ * @param {EnvClear[]} envClears
+ * @param {number} at
+ * @returns {(words: string[], spans: string[]) => EnvClear[]}
+ */
+function buildStatementClears(envClears, at) {
+	const clears = [...envClears];
+	return (words, spans) => {
+		const before = [...clears];
+		clears.push(
+			...unexportedNames(words, spans).map((only) => ({
+				at,
+				only,
+				except: [],
+			})),
+		);
+		return before;
+	};
+}
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @returns {(string | null)[]}
+ */
+function unexportedNames(words, spans) {
+	const typed = words.map((w) => literal(w, spans));
+	let at = 0;
+	while (["command", "builtin"].includes(typed[at]?.text ?? ""))
+		for (at++; typed[at]?.text.startsWith("-"); ) at++;
+	const [head, ...args] = typed.slice(at);
+	const isFlag = (/** @type {{ text: string }} */ a) => /^[-+]/.test(a.text);
+	const flags = args.filter(isFlag).map((a) => a.text);
+	if (head === undefined || !isUnexport(head.text, flags)) return [];
+	return args
+		.filter((a) => !isFlag(a))
+		.map((a) => (a.known ? beforeFirst(a.text, "=") : null));
+}
+
+/** @param {string} head @param {string[]} flags */
+const isUnexport = (head, flags) =>
+	(head === "unset" && !flags.some((f) => /^-\w*f/.test(f))) ||
+	(head === "export" && flags.some((f) => /^-\w*n/.test(f))) ||
+	(["declare", "typeset", "local"].includes(head) &&
+		flags.some((f) => /^\+\w*x/.test(f)));
+
+/**
  * @param {Strip} st
  * @param {{ script: string, from: number[], lastpipe: boolean }} source
  * @param {string[]} spans
@@ -10190,15 +10394,21 @@ function runScript(st, { script, from, lastpipe }, spans) {
 		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
 	st.scriptEntry ??= {
 		wrapperWords: [...st.wrapperWords],
+		envClears: [...st.envClears],
 		chdirs: [...st.chdirs],
 		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
 	};
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
+	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
-		buildPendingRun(st, { ...cmd, lastpipeEnv }),
+		buildPendingRun(st, {
+			...cmd,
+			lastpipeEnv,
+			envClears: clearsBefore(cmd.words, spans),
+		}),
 	);
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
@@ -10240,14 +10450,45 @@ function sweepFlags(st, wrapper, spans) {
 	return true;
 }
 
+/** @param {Strip} st @param {WrapperGrammar} wrapper @param {string[]} spans */
+function sweepWrapperFlags(st, wrapper, spans) {
+	st.keepsEnv = false;
+	st.preserved = [];
+	if (!sweepFlags(st, wrapper, spans)) return false;
+	if (wrapper !== WRAPPERS.get("sudo")) return true;
+	st.envReset = true;
+	if (!st.keepsEnv) clearEnv(st, null, st.preserved);
+	return true;
+}
+
+/** @param {Strip} st @param {string | null} only @param {string[]} [except] */
+function clearEnv(st, only, except = []) {
+	st.envClears.push({ at: st.wrapperWords.length, only, except });
+	st.envReset = true;
+}
+
+/** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
+function noteEnvOption(st, wrapper, { name, value }, read) {
+	if (wrapper === WRAPPERS.get("env")) {
+		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
+		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
+	}
+	if (wrapper !== WRAPPERS.get("sudo")) return;
+	if (name === "-E" || (name === "--preserve-env" && value === ""))
+		st.keepsEnv = true;
+	else if (name === "--preserve-env") st.preserved.push(...value.split(","));
+}
+
 /**
  * @param {Strip} st
  * @param {WrapperGrammar} wrapper
  * @param {WrapperOption} option
  * @param {{ read: boolean, valueAt: number | null | undefined }} from
  */
-function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
+function takeOption(st, wrapper, option, { read, valueAt }) {
+	const { kind, name, value } = option;
 	if (kind === "dangling") return false;
+	noteEnvOption(st, wrapper, option, read);
 	if (wrapper.command === "sh-string" && (name === "-x" || name === "--exec"))
 		st.execs = true;
 	if (kind !== "opt") return true;
@@ -10271,14 +10512,26 @@ const gitWords = (cmd) =>
 	});
 
 /**
+ * @typedef {import("./shell-words.js").GhCall
+ *   & import("./shell-words.js").RunEnv & { cwd: string }} GhWords
+ */
+
+/**
  * @param {Command} cmd
- * @returns {(import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string })[]}
+ * @returns {GhWords[]}
  */
 const ghWords = (cmd) =>
 	cmd.runs().flatMap((run) => {
 		const gh = dispatchingGhCall(run.words, cmd.spans);
 		return gh
-			? [{ ...gh, wrapperWords: run.wrapperWords, cwd: run.dirs()[0] }]
+			? [
+					{
+						...gh,
+						wrapperWords: run.wrapperWords,
+						envClears: run.envClears,
+						cwd: run.dirs()[0],
+					},
+				]
 			: [];
 	});
 
@@ -10293,9 +10546,20 @@ function settledWordText(w, spans, settle) {
 	return settledText(settle(w)) ?? (known ? text : null);
 }
 
+/** @param {string} w @param {Scope} scope */
+const scopeEvalText = (w, scope) =>
+	settledWordText(w, scope.spans, (word) => settleWord(word, scope, "eval"));
+
 /** @param {(string | null)[]} texts */
 const joinedOrNull = (texts) =>
 	texts.some((t) => t === null) ? null : texts.join(" ");
+
+/** @param {string[]} args @param {(word: string) => string | null} toText */
+function evalArgsText(args, toText) {
+	const texts = args.map(toText);
+	if (texts[0] === "--") texts.shift();
+	return joinedOrNull(texts);
+}
 
 const NOT_EVAL = Symbol("not eval");
 
@@ -10311,9 +10575,9 @@ function evalText(words, cmd, spans) {
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
-	if (args[0] === "--") args.shift();
-	return joinedOrNull(args);
+	return evalArgsText(rest, (w) =>
+		settledWordText(w, spans, cmd.settleScriptWord),
+	);
 }
 
 const NOT_IN_VARIABLE = Symbol("not in a variable");
@@ -10339,6 +10603,7 @@ function scriptInVariable(run, cmd, spans) {
  * @property {ScopeVars | undefined} callerScope
  * @property {FallbackPath | null} fallback
  * @property {string[]} wrapperWords
+ * @property {EnvClear[]} envClears
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
  */
@@ -10362,7 +10627,7 @@ function firstRunScript(run, cmd) {
 			text: scriptText,
 			callerScope: undefined,
 			fallback: cmd.fallback,
-			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
+			...nestRun(NO_RUN_ENV, cmd.leading, scriptEntry),
 			cwds: run.entryDirs(),
 			launch: scriptEntry.launch,
 		},
@@ -10380,7 +10645,7 @@ function runScripts(run, cmd) {
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
 		fallback: cmd.fallback,
-		wrapperWords: [...cmd.leading, ...run.wrapperWords],
+		...nestRun(NO_RUN_ENV, cmd.leading, run),
 		cwds: run.dirs(),
 		launch: { lastpipe: false, lastpipeEnv: false },
 	};
@@ -10446,6 +10711,7 @@ module.exports = {
 	chainAt,
 	walkCommands,
 	walkStart,
+	buildStatementClears,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,

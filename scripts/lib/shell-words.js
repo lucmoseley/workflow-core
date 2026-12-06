@@ -872,6 +872,7 @@ const WRAPPERS = new Map([
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
  * @property {boolean} opensScript
+ * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
@@ -880,6 +881,7 @@ const WRAPPERS = new Map([
 /**
  * @typedef {object} ScriptEntry
  * @property {string[]} wrapperWords
+ * @property {EnvClear[]} envClears
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
  */
@@ -889,6 +891,30 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
  */
+
+/** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
+
+/** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
+
+/** @type {RunEnv} */
+const NO_RUN_ENV = { wrapperWords: [], envClears: [] };
+
+/**
+ * @param {RunEnv} outer
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {RunEnv}
+ */
+function nestRun(outer, leading, run) {
+	const before = outer.wrapperWords.length + leading.length;
+	return {
+		wrapperWords: [...outer.wrapperWords, ...leading, ...run.wrapperWords],
+		envClears: [
+			...outer.envClears,
+			...run.envClears.map((c) => ({ ...c, at: c.at + before })),
+		],
+	};
+}
 
 /**
  * @typedef {ChdirWord & Pick<import("./shell-dirs.js").Move,
@@ -1034,12 +1060,20 @@ function stepEnvEscape(split, next) {
 /**
  * @param {string} name
  * @param {string[]} leading
- * @param {string[]} wrapperWords
+ * @param {RunEnv} run
  */
-function carriesVar(name, leading, wrapperWords) {
-	return [...leading, ...wrapperWords].some(
-		(w) => w.startsWith(`${name}=`) && w.length > name.length + 1,
+function carriesVar(name, leading, run) {
+	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
+	const from = Math.max(
+		0,
+		...envClears
+			.filter((c) => (c.only ?? name) === name && !c.except.includes(name))
+			.map((c) => c.at),
 	);
+	const last = wrapperWords
+		.slice(from)
+		.findLast((w) => w.startsWith(`${name}=`));
+	return last !== undefined && last.length > name.length + 1;
 }
 
 /**
@@ -1649,6 +1683,8 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	nestRun,
+	NO_RUN_ENV,
 	commandName,
 	typedWord,
 	programSource,
