@@ -887,6 +887,17 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops the whole typed word a redirect is cut from where its expansion holds a timeout or its duration (#6917)", () => {
+		for (const [command, fix] of [
+			[
+				'x="timeout 900 npm"; $x>/dev/null run test',
+				'x="timeout 900 npm"; npm run test',
+			],
+			["x=900; timeout $x>/dev/null npm test", "x=900; npm test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("re-issues the launch's own fields where one typed word holds both the wrapper and the launch (#6827)", () => {
 		for (const [command, fix] of [
 			['x="900 npm"; timeout $x run test', 'x="900 npm"; npm run test'],
