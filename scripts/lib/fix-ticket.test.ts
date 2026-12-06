@@ -488,12 +488,12 @@ describe("dropTicketFiler", () => {
 		});
 
 		expect(settled.files[0].input).toContain(
-			"\n```\n\nEvery row it did not carry went stale only because `main` changed `scripts/lib/x.js`, `scripts/lib/y.js` after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff -- scripts/lib/x.js scripts/lib/y.js`, and re-read each row's rules against it. Then one command merges fffffffff alone, re-anchors just these rows in that merge and pushes:\n\n" +
+			"\n```\n\nEvery row it did not carry went stale because `main` also changed `scripts/lib/x.js`, `scripts/lib/y.js` after this branch last merged it, and git's merge of it conflicted or the merge staged other bytes, so no review covers both changes (#4514, #6784). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff -- scripts/lib/x.js scripts/lib/y.js`, and re-read each row's rules against it. Then one command merges fffffffff alone, re-anchors just these rows in that merge and pushes:\n\n" +
 				`    node scripts/session-checkout.js land --review ${M} scripts/a.js scripts/b.js\n`,
 		);
 		expect(mixed.files[0].input).not.toContain("land --review");
 		expect(cut.files[0].input).toContain(
-			"`scripts/lib/f12.js`, … after this branch last merged it, so no review covers both changes (#4514). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
+			"`scripts/lib/f12.js`, … after this branch last merged it, and git's merge of it conflicted or the merge staged other bytes, so no review covers both changes (#4514, #6784). Read `main`'s side, `git log -p aaaaaaaaa..fffffffff`, and",
 		);
 		expect(cut.files[0].input).toContain(
 			`land --review ${M} scripts/a.js scripts/b.js\n`,

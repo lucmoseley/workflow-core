@@ -108,7 +108,8 @@ bodies are 70–670 lines of bespoke judgement.
    its entry is current, is told at post-commit to re-read and re-anchor it
    (`--touched-by`, #2375, #6326). A merge
    whose two sides changed different files of that digest carries the entry
-   itself (#4514).
+   itself (#4514), and so does one where git merged a file both sides changed
+   cleanly and the merge staged exactly git's result (#6784).
    A file that runs a stack of independent gates, as `.husky/pre-commit` does,
    puts `RUNS: gates — <why>` in its header, so its digest hashes what it
    sources and requires and the bytes of each `scripts/` file its header names,
