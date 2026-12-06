@@ -9634,11 +9634,22 @@ const ghWords = (cmd) =>
  * @param {string} w
  * @param {string[]} spans
  * @param {(word: string) => string | null} settle
+ * @returns {{ text: string, known: boolean }}
+ */
+function settledLiteral(w, spans, settle) {
+	const text = settledText(settle(w));
+	return text === null ? literal(w, spans) : { text, known: true };
+}
+
+/**
+ * @param {string} w
+ * @param {string[]} spans
+ * @param {(word: string) => string | null} settle
  * @returns {string | null}
  */
 function settledWordText(w, spans, settle) {
-	const { text, known } = literal(w, spans);
-	return settledText(settle(w)) ?? (known ? text : null);
+	const { text, known } = settledLiteral(w, spans, settle);
+	return known ? text : null;
 }
 
 /** @param {(string | null)[]} texts */
@@ -9775,6 +9786,7 @@ module.exports = {
 	gitWords,
 	ghWords,
 	runScripts,
+	settledLiteral,
 	settledWordText,
 	ghRuns,
 	commitPathsArgs,
