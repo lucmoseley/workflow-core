@@ -219,9 +219,12 @@ describe("an export's words are read before its own assignments land (#6928)", (
 		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
 		"x=WFC_ALLOW_BRANCH; export $y $x=1",
 		"x=WFC_ALLOW_BRANCH; declare -x $x=1 $y",
-	])("%s is refused, $x read before $y forgets it", (command) => {
-		expect(denial(command)).toContain(FRAMING);
-	});
+	])(
+		"%s is refused, every word read before the unsettled $y forgets x",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
 
 	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1 is refused, $x expanding before the export's own x lands", () => {
 		expect(denial("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1")).toContain(
