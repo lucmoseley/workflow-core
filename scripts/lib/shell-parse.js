@@ -4449,6 +4449,7 @@ function enterChildShell(scope, mark) {
 		if (val) env.set(name, val);
 		else env.delete(name);
 	}
+	for (const name of SHELL_SET) env.delete(name);
 	const known = new Set([
 		...scope.locals.keys(),
 		...Object.keys(scope.vars),
