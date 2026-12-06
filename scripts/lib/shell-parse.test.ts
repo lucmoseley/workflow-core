@@ -3297,6 +3297,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("alias ll='ls -l'\ncd /a; ll; gh x")).toEqual(["/a"]);
 	});
 
+	it.each([
+		"alias x='cd /b'\nx; gh x",
+		"alias coproc='cd /b; :'\ncoproc true; gh x",
+		"alias gh='cd /b; gh'\ncd /a; gh x",
+		"alias x='true); cd /b; (true'\n(x)\ngh x",
+		"alias x='true; cd /b'\necho | x\ngh x",
+		"alias y='cd /b' x=y\nx; gh x",
+		"alias x=\"c''d /b\"\nx; gh x",
+		"alias x='pushd /b'\nx; gh x",
+		"alias x='eval cd /b'\nx; gh x",
+		"alias x='true '\nalias y='cd /b'\nx y; gh x",
+		"alias x=y\nalias y='cd /b'\nx; gh x",
+	])(
+		"doubts the cwd where a command calls a literal alias whose value may move it: %s (#6753)",
+		(command) => {
+			expect(last(command)).toContain("");
+		},
+	);
+
 	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
 		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",
 		(command) => {
@@ -4310,6 +4329,23 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it("keeps a -c script subshell's own literal alias inside it (#6650)", () => {
 		expect(
 			runDirs("flock /l -c '(alias cd=true)\ncd /a; gh x'")?.at(-1),
+		).toEqual(["/a"]);
+	});
+
+	it.each([
+		"flock /l -c 'alias x=\"cd /b\"\nx; gh x'",
+		"flock /l -c 'alias x=\"true); cd /b; (true\"\n(x)\ngh x'",
+		"flock /l -c 'alias x=y\nalias y=\"cd /b\"\nx; gh x'",
+	])(
+		"doubts a -c script's cwd where it calls a literal alias whose value may move it: %s (#6753)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toContain("");
+		},
+	);
+
+	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
+		expect(
+			runDirs("flock /l -c 'alias ll=\"ls -l\"\ncd /a; ll; gh x'")?.at(-1),
 		).toEqual(["/a"]);
 	});
 
@@ -5675,6 +5711,29 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it.each([
+		"gh release create v1 --notes x'",
+		"gh release create v1 -n x'",
+		'gh release create "$tag" --notes x\'',
+		"gh release edit $tag --notes=x'",
+		"gh release create v1 -nx'",
+	])("holds gh release's notes as a message: %s (#6735)", (opener) => {
+		expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+	});
+
+	it.each([
+		"gh run download 1 -n x'",
+		"gh pr create -n x'",
+		"gh pr create --notes x'",
+	])(
+		"still splits -n and --notes under a gh command where they are not release notes: %s (#6735)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["checkout", "-b", "evil"]),
+			);
+		},
+	);
+
 	it.each([["node x.js -x "], ["node x.js -b"]])(
 		"still splits an It'\\''s quote on a flag that is not a message: %s (#6530)",
 		(head) => {
@@ -6449,6 +6508,30 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 			expect(
 				walkedRuns(`cat <<A; echo ${open}; git tag v1\nbody\nA\ngit push`),
 			).toEqual(["cat", ...head, "git tag v1", "git push"]);
+		},
+	);
+
+	it.each([
+		[
+			"echo $[ $(git push) +\n1] x",
+			["git push", "echo $[ $(git push) +\n1] x"],
+		],
+		["echo $[ `git push` +\n1] x", ["git push", "echo $[ `git push` +\n1] x"]],
+		[
+			`echo ${braced("x:-$(git push)\n")} z`,
+			["git push", `echo ${braced("x:-$(git push)\n")} z`],
+		],
+		["echo $[1+\n2] z", ["echo $[1+\n2] z"]],
+		["echo $((1+\n2)) z", ["echo $((1+\n2)) z"]],
+		['echo "$((1+\n2))" z', ['echo "$((1+\n2))" z']],
+		[
+			"shopt -s extglob; echo @(a\nb) z",
+			["shopt -s extglob", "echo @(a\nb) z"],
+		],
+	])(
+		"walks and writes back an expansion closed on a later line: %j (#6761)",
+		(command, walked) => {
+			expect(walkWritten(command)).toEqual(walked);
 		},
 	);
 
@@ -9412,6 +9495,47 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 				"git@/start",
 				"git@/start",
 			]);
+		},
+	);
+});
+
+describe("a quoted word closed inside a quoted multi-line substitution's first line (#6751)", () => {
+	it.each([
+		"'))'",
+		'"))"',
+		"$'))'",
+		"'a)b' 'c)'",
+		"'(('",
+		'"$(echo \\")\\")"',
+		`\${x:-'))'}`,
+	])(
+		"keeps the substitution's scope open past the word's parens: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && git x && flock "a\nb" true)"; git push; echo "\ngit s"`,
+					(c) => `${c.words.join(" ")}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual([
+				"git x@/tmp",
+				"git x@/tmp",
+				"git push@/start",
+				"git s@/start",
+			]);
+		},
+	);
+
+	it.each(["'$(git y)'", "'`git y`'"])(
+		"walks nothing from a single-quoted word's text: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && flock "a\nb" true)"; echo "\ngit s"`,
+					(c) => c.words.join(" "),
+					{ isDir: () => true },
+				),
+			).not.toContain("git y");
 		},
 	);
 });

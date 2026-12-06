@@ -306,6 +306,55 @@ describe("the pre-commit Biome gate", () => {
 		expect(code).toBe(0);
 	});
 
+	function stub(repo: string, name: string, body: string): string {
+		const file = path.join(repo, `.stub-${name}`);
+		fs.writeFileSync(file, `#!/bin/sh\n${body}`, { mode: 0o755 });
+		return file;
+	}
+
+	const selfKillingBiome = "kill -TERM $$\n";
+
+	function checkStagedWithBiome(repo: string, body: string) {
+		return run(repo, `${CHECK_STAGED} 2>&1`, {
+			WFC_BIOME: stub(repo, "biome", body),
+		});
+	}
+
+	function expectSignalRefusal({ code, output }: ReturnType<typeof run>) {
+		expect(code).toBe(2);
+		expect(output).toContain("killed by SIGTERM");
+		expect(output).toContain("earlyoom");
+	}
+
+	it("names the signal, and the memory killer, when Biome is killed (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		expectSignalRefusal(checkStagedWithBiome(repo, selfKillingBiome));
+	});
+
+	it("reads the npm wrapper's 128+N relay of a killed Biome as the signal (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		expectSignalRefusal(checkStagedWithBiome(repo, "exit 143\n"));
+	});
+
+	it("adds no line to a Biome finding (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		const { code, output } = checkStagedWithBiome(
+			repo,
+			"echo 'scripts/ok.ts lint/fake'\nexit 1\n",
+		);
+		expect(code).toBe(1);
+		expect(output).toBe("scripts/ok.ts lint/fake\n");
+	});
+
+	it.skipIf(!canMount)(
+		"names the signal when Biome is killed inside the real unshare mount (#6946)",
+		() => {
+			expectSignalRefusal(
+				checkStagedWithBiome(outOfTreeStoreRepo(), selfKillingBiome),
+			);
+		},
+	);
+
 	it("passes an intent-to-add path, which the commit does not carry", () => {
 		const repo = fixture({});
 		fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });

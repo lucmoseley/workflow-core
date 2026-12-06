@@ -28,6 +28,32 @@ function readStagedPaths() {
 
 const MOUNT_FAILED = 125;
 const NOT_STARTED = new Set([126, 127]);
+const SHELL_SIGNAL_BASE = 128;
+const MEMORY_KILLER_SIGNALS = new Set(["SIGTERM", "SIGKILL"]);
+
+/**
+ * @param {{ status: number | null, signal: NodeJS.Signals | null }} r
+ * @returns {string | null}
+ */
+function deathSignal(r) {
+	if (r.signal) return r.signal;
+	if (r.status === null || r.status <= SHELL_SIGNAL_BASE) return null;
+	const n = r.status - SHELL_SIGNAL_BASE;
+	return (
+		Object.entries(os.constants.signals).find(([, v]) => v === n)?.[0] ?? null
+	);
+}
+
+/**
+ * @param {string} signal
+ * @returns {string}
+ */
+function buildSignalDeathMessage(signal) {
+	const base = `biome was killed by ${signal} before giving a verdict`;
+	return MEMORY_KILLER_SIGNALS.has(signal)
+		? `${base}; the likely sender is the memory killer (earlyoom), so this is machine load, not the commit's content: commit again once memory recovers`
+		: base;
+}
 
 /**
  * @param {string} tree
@@ -36,7 +62,8 @@ const NOT_STARTED = new Set([126, 127]);
  * @returns {{ command: string, args: string[] }}
  */
 function buildBiomeLaunch(tree, env, check) {
-	const plain = { command: "biome", args: check };
+	const biome = process.env.WFC_BIOME || "biome";
+	const plain = { command: biome, args: check };
 	if (process.platform !== "linux") return plain;
 	const target = path.join(tree, "node_modules");
 	if (fs.existsSync(target)) return plain;
@@ -62,7 +89,7 @@ function buildBiomeLaunch(tree, env, check) {
 		encoding: "utf8",
 	});
 	if (probe.status === 0)
-		return { command: "unshare", args: [...mount, "biome", ...check] };
+		return { command: "unshare", args: [...mount, biome, ...check] };
 	fs.rmdirSync(target);
 	process.stderr.write(
 		`biome-staged: could not mount node_modules into the extracted tree (${(probe.error?.message ?? probe.stderr).trim()}), so noUntrustedLicenses and the type rules on third-party imports are off for this commit\n`,
@@ -101,6 +128,8 @@ function main() {
 		]);
 		const r = spawnSync(command, args, { cwd: tree, env, stdio: "inherit" });
 		if (r.error) throw new Error(`biome would not start: ${r.error.message}`);
+		const signal = deathSignal(r);
+		if (signal) throw new Error(buildSignalDeathMessage(signal));
 		if (r.status === MOUNT_FAILED)
 			throw new Error("could not mount node_modules into the extracted tree");
 		if (NOT_STARTED.has(r.status ?? 0))
