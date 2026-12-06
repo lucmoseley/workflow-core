@@ -53,9 +53,40 @@ describe("a pull request is denied", () => {
 		'x="gh pr create --fill"; eval "$x"',
 		'eval "gh pr create --fill"',
 		'x="gh pr create --fill"; bash -c "$x"',
-	])("%s, a command held in an array or a variable (#6818)", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+		`a=(gh pr); command "\${a[@]}" create --fill`,
+		`a=(gh pr); env "\${a[@]}" create --fill`,
+		`a=(gh pr); sudo "\${a[@]}" create --fill`,
+		`a=(gh pr); nohup "\${a[@]}" create --fill`,
+		"x=gh; command $x pr create --fill",
+		"x=pr; gh $x create --fill",
+		`a=(pr create); gh "\${a[@]}" --fill`,
+		`a=(gh pr create); command "\${a[@]}"`,
+		`a=(gh pr create); nohup "\${a[@]}"`,
+		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
+		`a=(gh pr); a+=(create); command "\${a[@]}"`,
+		`a=(gh pr); a+=(create); nohup "\${a[@]}"`,
+		`a=(gh pr); a+=(create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
+		'x="gh pr create"; command $x',
+		'x="1 gh pr create --fill"; env A=$x',
+		'x="1 gh pr create --fill"; sudo B=$x',
+		'x="gh pr create --fill"; xargs $x',
+	])(
+		"%s, a command held in an array or a variable (#6818, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
+		'x=-c; bash $x "gh pr create"',
+		'x=-c; sh $x "gh pr create"',
+		'x="-n 1"; xargs $x gh pr create',
+	])(
+		"%s, a wrapper's option held in a variable, still runs the pull request (#6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 
 	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
@@ -307,7 +338,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(logs.join("\n")).toContain(record);
 	});
 
-	const aliasedCd = `'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
+	const aliasedCd = () =>
+		`'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
 	const lastpipeLaunches = [
 		"bash -O lastpipe -c",
 		"BASHOPTS=lastpipe bash -c",
@@ -318,10 +350,10 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"re-walks a %s script with lastpipe on, its aliased cd unknown (#6840)",
 		(launch) => {
 			expect(
-				denial(`${launch} ${aliasedCd}`, shared, ghAnswering("echo true")),
+				denial(`${launch} ${aliasedCd()}`, shared, ghAnswering("echo true")),
 			).toBeNull();
 			expect(logs.join("\n")).toContain("unknown directory");
-			expect(readCalls()).not.toContain(`${elsewhere}: pr view 12`);
+			expect(readCalls()).not.toContain("pr view 12");
 		},
 	);
 
@@ -336,9 +368,54 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
 		},
 	);
+
+	const aliasedEval = () =>
+		`echo | alias cd=false\ncd ${elsewhere}; x=gh; \\$x pr merge 12`;
+
+	it.each([
+		[
+			"shopt -s lastpipe; eval '…'",
+			() => `shopt -s lastpipe; eval ${aliasedCd()}`,
+		],
+		[
+			`bash -O lastpipe -c 'eval "…"'`,
+			() => `bash -O lastpipe -c 'eval "${aliasedEval()}"'`,
+		],
+		[
+			`bash -c 'shopt -s lastpipe; eval "…"'`,
+			() => `bash -c 'shopt -s lastpipe; eval "${aliasedEval()}"'`,
+		],
+	])(
+		"re-walks %s in its shell's lastpipe state, its aliased cd unknown (#6904)",
+		(_, command) => {
+			expect(denial(command(), shared, ghAnswering("echo true"))).toBeNull();
+			expect(logs.join("\n")).toContain("unknown directory");
+			expect(readCalls()).not.toContain("pr view 12");
+		},
+	);
+
+	it("re-walks an eval's plain cd as known with lastpipe off (#6904)", () => {
+		denial(
+			`eval 'cd ${elsewhere}; x=gh; $x pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
 });
 
 describe("what it leaves alone on gh", () => {
+	it.each([
+		'command "$u" pr create --fill',
+		`nohup "\${u[@]}" pr create --fill`,
+		"x='gh pr create'; bash -c $x",
+	])(
+		"%s runs no pull request, its head unknown or bash -c running a bare gh — its settled pairs: command or nohup over a set array, and x=-c; bash $x (#6827)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
 	it.each([
 		"gh pr list --state all",
 		`a=(gh pr); "\${a[@]}" list`,
@@ -376,9 +453,22 @@ describe("a command find's exec action runs is judged (#6855)", () => {
 		'T=";"; find . -exec gh pr create --fill $T',
 		"find . -exec gh pr create --fill \\; -exec true $T",
 		"find . -xattrname -exec -o -exec gh pr create --fill \\;",
-	])("denies %s, the pull request find's action opens", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+		"x=gh; find . -exec $x pr create --fill \\;",
+		"x=pr; find . -execdir gh $x create {} +",
+		"x=-exec; find . $x gh pr create --fill \\;",
+		`a=(-exec gh pr create); find . "\${a[@]}" \\;`,
+		'x="create ;"; find . -exec gh pr $x',
+		'x="gh pr create ;"; find . -exec $x',
+		'x="gh pr create ;"; find . -ok $x',
+		'x="gh pr create ;"; find . -exec $x -print',
+		'x="-exec gh pr create ;"; find . $x',
+		`a=(-exec gh pr create \\;); find . "\${a[@]}"`,
+	])(
+		"denies %s, the pull request find's action opens (#6855, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 });
 
 describe("an adopter", () => {

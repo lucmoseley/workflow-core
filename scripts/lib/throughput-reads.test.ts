@@ -54,6 +54,7 @@ const buildLaunchOf = (
 ): SeatedLaunch => ({
 	root: "/srv/dv",
 	issues: [1],
+	prompt: "/implement 1",
 	jobId,
 	sessionId: `${jobId}-session`,
 	launchedAt: LO,
@@ -502,6 +503,7 @@ describe("readThroughputWindow", () => {
 		) => ({
 			root,
 			issues: [1],
+			prompt: "/implement 1",
 			jobId,
 			sessionId: jobId,
 			launchedAt,

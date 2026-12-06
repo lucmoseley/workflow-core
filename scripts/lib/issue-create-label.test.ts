@@ -1140,12 +1140,12 @@ describe("the blank-body limb (mantahostels#3443)", () => {
 		expect(verdict(`${create} --body-file ''`)).toBe("allow");
 	});
 
-	it("reads an unquoted `~/` --body-file under HOME (#2796)", () => {
+	it("reads an unquoted `~/` --body-file under HOME, naming the path bash reads (#2796, #6827)", () => {
 		vi.stubEnv("HOME", shared);
 		fs.writeFileSync(path.join(shared, "present.md"), "why\n");
 		expect(verdict(`${create} --body-file ~/present.md`)).toBe("allow");
 		expect(readDenyReason(`${create} --body-file ~/gone.md`)).toContain(
-			`${blank} is read from a file that does not exist: \`~/gone.md\``,
+			`${blank} is read from a file that does not exist: \`${shared}/gone.md\``,
 		);
 	});
 
