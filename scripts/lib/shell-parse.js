@@ -923,19 +923,17 @@ function maskSubject(subject, spans) {
 	return { masked, heredocLines, bodies };
 }
 
-/** @param {string} masked @param {string[]} spans @param {boolean} nested */
+/** #6764 @param {string} masked @param {string[]} spans @param {boolean} nested */
 function relexBackticks(masked, spans, nested) {
 	let out = "";
 	let from = 0;
 	for (const { at, end } of topBackticks(masked)) {
 		out += masked.slice(from, at);
-		const raw = asWritten(
-			masked.slice(at + 1, end < 0 ? undefined : end - 1),
-			spans,
-		);
+		const firstReading = masked.slice(at + 1, end < 0 ? undefined : end - 1);
+		const raw = asWritten(firstReading, spans);
 		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
 		const body = relexBackticks(
-			maskText(new Lexer(spans), command),
+			command === raw ? firstReading : maskText(new Lexer(spans), command),
 			spans,
 			true,
 		);
