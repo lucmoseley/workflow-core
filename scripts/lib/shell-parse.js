@@ -74,6 +74,7 @@ const {
 	startDirs,
 	stepDirs,
 } = require("./shell-dirs.js");
+const { shellQuoteAlways } = require("./sh-quote.mts");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
@@ -2557,7 +2558,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, start: string, envReset: boolean, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, start: string, launch: ChildLaunch, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
  * @typedef {{ opener: MaskedLine, expands: boolean, backticks: BacktickFrame | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
@@ -2600,14 +2601,18 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	let scriptJoins = 0;
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, start, envReset, tracker, wordFrom, slots }) => {
+	const maskScript = ({ head, start, launch, tracker, wordFrom, slots }) => {
 		scriptJoins++;
 		const { text, outer } = recordScriptSplices(tracker, wordFrom);
 		const entry = maskSubject(start, spans).masked;
+		const mark = [
+			launch.envReset ? ENV_RESET_SHELL : CHILD_SHELL_MARK,
+			...launch.own.map((w) => maskSubject(w, spans).masked),
+		].join(" ");
 		const inner = maskSubject(text, spans);
 		return {
 			texts: [
-				`${maskText(lx, head + outer.join(""))};(${entry}${envReset ? ENV_RESET_SHELL : CHILD_SHELL_MARK};${inner.masked}`,
+				`${maskText(lx, head + outer.join(""))};(${entry}${mark};${inner.masked}`,
 			],
 			slots: [...slots, ...inner.bodies.inOrder, ...inner.bodies.stray],
 		};
@@ -2626,7 +2631,7 @@ function buildFallbackSplitter(lx, spans) {
 			script = {
 				head: line.slice(0, wordStart - operatorWidth),
 				start,
-				envReset: buildStrippedRun(run, trackerSpans).envReset,
+				launch: parseChildLaunch(tracker, run, trackerSpans),
 				tracker,
 				wordFrom: tracker.prefix.length - wordSoFar.length,
 				slots: [...slots],
@@ -2931,6 +2936,51 @@ function scriptStart(run, spans) {
 		rest.some((_, i) => isShellScriptNext(rest.slice(i), spans))
 		? `cd ${UNRESOLVED_WORD};`
 		: null;
+}
+
+/** @typedef {{ envReset: boolean, own: string[] }} ChildLaunch */
+
+/**
+ * @param {InstanceType<typeof Lexer>} tracker @param {string[]} run @param {string[]} spans
+ * @returns {ChildLaunch}
+ */
+function parseChildLaunch(tracker, run, spans) {
+	const resetLaunch = { envReset: true, own: [] };
+	if (!isShellScriptNext(run, spans)) return resetLaunch;
+	const st = buildStrippedRun(run, spans);
+	const { words, assignStart, assignEnd, wi } = commandWords(
+		splitAtOpenWord(tracker).before,
+	);
+	const execFlags = words
+		.slice(assignEnd + 1, wi)
+		.map((w) => literal(w, spans).text);
+	if (st.envReset || execFlags.some((f) => /^-[a-z]*c/.test(f)))
+		return resetLaunch;
+	const own = [...words.slice(assignStart, assignEnd), ...st.wrapperWords].map(
+		(w) => launchAssignmentText(w, spans),
+	);
+	return own.every((w) => w !== null)
+		? { envReset: false, own: /** @type {string[]} */ (own) }
+		: resetLaunch;
+}
+
+const SUBSTITUTION_RE = /\$\(|`|[<>]\(/;
+const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
+
+/**
+ * @param {string} w @param {string[]} spans
+ * @returns {string | null}
+ */
+function launchAssignmentText(w, spans) {
+	const { text, known } = literal(w, spans);
+	const at = text.indexOf("=");
+	const name = text.slice(0, at);
+	if (at < 0 || !isName(name)) return null;
+	if (known) return `${name}=${shellQuoteAlways(text.slice(at + 1))}`;
+	const written = asWritten(w, spans);
+	return BARE_ASSIGNMENT_RE.test(w) && !SUBSTITUTION_RE.test(written)
+		? written
+		: `${name}=${UNRESOLVED_WORD}`;
 }
 
 /**
@@ -3254,7 +3304,7 @@ const wrapperCdText = (run, spans) =>
 	buildStrippedRun(run, spans)
 		.chdirs.map(
 			({ dir, read }) =>
-				`cd ${read ? `'${dir.replaceAll("'", `'"'"'`)}'` : asWritten(dir, spans)};`,
+				`cd ${read ? shellQuoteAlways(dir) : asWritten(dir, spans)};`,
 		)
 		.join("");
 
@@ -3895,7 +3945,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	)
 		return null;
 	if (isChildShellMark(typed)) {
-		enterChildShell(walk.scope, typed === ENV_RESET_SHELL);
+		enterChildShell(walk.scope, typed);
 		return null;
 	}
 	const command = commandAt(parsed, segIdx, typed, arithScope(walk, typed));
@@ -4445,12 +4495,55 @@ function openScope(walk) {
 	walk.arLast = "open";
 }
 
-/** #6814 @param {Scope} scope @param {boolean} envReset */
-function enterChildShell(scope, envReset) {
-	if (envReset) return forgetNames(scope, [null]);
-	for (const [name, val] of scope.locals)
-		if (!scope.exported.has(name) || Array.isArray(val))
-			recordAssignment(scope, name, null);
+/**
+ * #6814
+ * @param {Scope} scope @param {string} mark
+ */
+function enterChildShell(scope, mark) {
+	const [kind, ...words] = commandWords(mark, { bare: true }).words;
+	const envReset = kind === ENV_RESET_SHELL;
+	/** @type {Map<string, string>} */
+	const own = new Map();
+	for (const w of words) {
+		const m = ASSIGNMENT.exec(w);
+		if (m !== null) own.set(requiredGroup(m, 1, ASSIGNMENT), w);
+	}
+	const env = new Map(
+		Object.entries(buildChildEnv(scope, envReset)).flatMap(([name, val]) =>
+			val === undefined ? [] : [[name, val]],
+		),
+	);
+	const launching = {
+		...scope,
+		dead: new Set([...scope.dead, ...own.keys()]),
+		emptyNames: [],
+	};
+	for (const [name, w] of own) {
+		const val = assignedValue(w.slice(name.length + 1), launching);
+		if (val) env.set(name, val);
+		else env.delete(name);
+	}
+	for (const name of SHELL_SET) env.delete(name);
+	const known = new Set([
+		...scope.locals.keys(),
+		...Object.keys(scope.vars),
+		...scope.dead,
+		...own.keys(),
+		...SHELL_SET,
+	]);
+	const exported = envReset
+		? []
+		: [...scope.exported, ...Object.keys(scope.vars)];
+	const isPortValue = (/** @type {string} */ name) =>
+		scope.vars[name] === env.get(name) &&
+		!scope.locals.has(name) &&
+		!scope.dead.has(name);
+	Object.assign(scope, {
+		locals: new Map([...env].filter(([name]) => !isPortValue(name))),
+		dead: new Set([...known].filter((name) => !env.has(name))),
+		exported: new Set([...exported, ...own.keys()]),
+	});
+	if (envReset) scope.emptyUnset = false;
 }
 
 /** @param {Walk} walk */
@@ -9579,13 +9672,12 @@ const buildBareScope = (spans) => ({
 const SHELL_SET = [...CD_SETS, "_"];
 
 /** @param {Chdir} cd @param {Scope} outer @returns {Scope} */
-function buildScriptScope({ vars = new Map(), envReset }, outer) {
-	const inherits = !envReset && !SOURCING_RE.test(outer.subject);
+function buildScriptScope({ vars = new Map(), envReset = false }, outer) {
 	/** @type {Scope} */
 	const scope = {
 		...buildBareScope(outer.spans),
 		dead: new Set([...SHELL_SET, ...vars.keys()]),
-		vars: inherits ? buildInheritedEnv(outer) : {},
+		vars: buildChildEnv(outer, envReset),
 	};
 	/** @type {Map<string, string>} */
 	const locals = new Map();
@@ -9599,17 +9691,26 @@ function buildScriptScope({ vars = new Map(), envReset }, outer) {
 	return { ...scope, locals, dead, emptyNames: [] };
 }
 
+/**
+ * @param {Scope} outer @param {boolean} envReset
+ * @returns {Record<string, string | undefined>}
+ */
+const buildChildEnv = (outer, envReset) =>
+	envReset || SOURCING_RE.test(outer.subject) ? {} : buildInheritedEnv(outer);
+
 /** @param {Scope} outer @returns {Record<string, string | undefined>} */
 function buildInheritedEnv(outer) {
 	/** @type {Record<string, string | undefined>} */
 	const env = {};
 	for (const [name, value] of Object.entries(outer.vars))
-		if (bareMentions(name, outer.subject) === 0) env[name] = value;
+		if (bareMentions(name, outer.subject) === 0 && !outer.dead.has(name))
+			env[name] = value;
 	for (const name of outer.exported) {
 		const seen = outer.harvested.get(name) ?? 0;
 		const value =
-			bareMentions(name, outer.subject) === seen
-				? lookupVar(name, outer)
+			bareMentions(name, outer.subject) === seen &&
+			!Array.isArray(outer.locals.get(name))
+				? lookupVar(name, outer, "verbatim")
 				: null;
 		if (value === null) delete env[name];
 		else env[name] = value;
