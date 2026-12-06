@@ -2887,6 +2887,8 @@ async function runQueueLander(deps) {
 				);
 				if ("kind" in next) return next;
 				run = next;
+				// #7037
+				await deps.wait(0);
 			}
 		} catch (err) {
 			const end = exit(
