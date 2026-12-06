@@ -1968,15 +1968,12 @@ const framedPart = (lx, line) => {
 	return end < 0 ? line : line.slice(0, end);
 };
 
-/**
- * @param {string} segment @param {string[]} spans
- * @param {{ inScript: boolean, bare: boolean }} opts
- */
-function guardedWords(segment, spans, { inScript, bare }) {
+/** #6767 @param {string} segment @param {string[]} spans @param {{ bare: boolean }} opts */
+function guardedWords(segment, spans, { bare }) {
 	const { words, wi, ran } = commandWords(segment, { bare });
 	const run = words.slice(wi);
 	if (!ran) return null;
-	const heads = inScript ? unwrappedHeads(run, spans) : run.slice(0, 1);
+	const heads = bare ? run.slice(0, 1) : unwrappedHeads(run, spans);
 	return heads.some((head) => isGuardedHead(head, spans)) ? run : null;
 }
 
@@ -2007,17 +2004,14 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 	);
 	return segments.some(
 		(seg, i) =>
-			guardedWords(seg, spans, {
-				inScript,
-				bare: !inScript && i <= opening,
-			}) !== null,
+			guardedWords(seg, spans, { bare: !inScript && i <= opening }) !== null,
 	);
 }
 
 /** @param {JoinedSegment[]} segments @param {string[]} spans */
 const guardedOf = (segments, spans) =>
 	segments.flatMap(({ segment }) => {
-		const run = guardedWords(segment, spans, { inScript: false, bare: true });
+		const run = guardedWords(segment, spans, { bare: true });
 		return run ? asWritten(run.join(" "), spans) : [];
 	});
 
