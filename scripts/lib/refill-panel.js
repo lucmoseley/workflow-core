@@ -4,6 +4,7 @@ const { ESC } = require("./refill-panel-input.js");
 const { buildControlImage } = require("./refill-panel-sixel.js");
 const { describeAge } = require("./age-text.js");
 const {
+	CHECKOUTS_HELD,
 	FIVE_HOUR_FULL,
 	LAUNCH_HELD,
 	LIMIT_HELD_WAIT,
@@ -65,6 +66,13 @@ const WAITING_WORDS = new Map([
 	[UNPROVEN_CAP, "Waiting on any session's next act"],
 	[RESUME_DUE_WAIT, "All plans used up; a resume is due"],
 	[LIMIT_HELD_WAIT, "All plans used up; a session waits"],
+]);
+
+/** @type {Map<string, string>} */
+const DETAILED_WAITING_WORDS = new Map([
+	[PROBE_HOLD_WAIT, "Probe hold"],
+	[LAUNCH_HELD, "Launches held by"],
+	[CHECKOUTS_HELD, "Tickets held"],
 ]);
 
 const REPOS_NOTE = [
@@ -213,10 +221,8 @@ function buildWaitingRowText(status, now) {
 	}
 	const reason = tick?.idle?.reason;
 	if (!reason || reason === NO_FREE_SLOT) return "";
-	if (reason === PROBE_HOLD_WAIT)
-		return `Probe hold${tick?.idle?.detail ?? ""}`;
-	if (reason === LAUNCH_HELD)
-		return `Launches held by${tick?.idle?.detail ?? ""}`;
+	const lead = DETAILED_WAITING_WORDS.get(reason);
+	if (lead !== undefined) return `${lead}${tick?.idle?.detail ?? ""}`;
 	return WAITING_WORDS.get(reason) ?? reason;
 }
 
