@@ -4566,6 +4566,49 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	const ghRunDirs = (command: string, vars: Record<string, string> = {}) =>
+		walkMap(
+			command,
+			(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			{ vars },
+		)
+			.flat()
+			.filter((r) => r.startsWith("gh="));
+
+	it.each([
+		[`X=/c; bash -c "cd $X; gh y"`, {}, "gh=/c"],
+		[`X='a; cd /c'; bash -c "cd /b; echo $X; gh y"`, {}, "gh=/c"],
+		[`X=/c; sudo bash -c 'cd '"$X"'; gh y'`, {}, "gh=/c"],
+		[`X=/c; flock f -c "cd $X; gh y"`, {}, "gh=/c"],
+		[`bash -c "cd /b; cd $X; gh y"`, { X: "/c" }, "gh=/c"],
+		[`bash -c "cd /b; echo $?; gh y"`, {}, "gh=/b"],
+		[`X=/c; bash -c "bash -c \\"cd /b; cd \\$X; gh y\\""`, {}, "gh="],
+	])(
+		"walks an outer variable spliced into a one-line -c string as its split twin does, %s (#7136)",
+		(command, vars, placed) => {
+			expect(ghRunDirs(command, vars)).toEqual([placed]);
+		},
+	);
+
+	it.each([
+		[`X=$(f); bash -c "cd /b; echo $X; gh y"`, {}],
+		[`bash -c "cd /b; echo $X; gh y"`, {}],
+		[`bash -c "cd /b; echo $X; gh y"`, { X: "a; cd /c" }],
+		[`f() { bash -c "cd /b; echo $1; gh y"; }; f 'a; cd /c'`, {}],
+	])(
+		"loses the cwd at a splice a one-line -c string cannot read, %s (#7136)",
+		(command, vars) => {
+			expect(ghRunDirs(command, vars)).toEqual(["gh="]);
+		},
+	);
+
+	it("keeps the cwd before a splice a one-line -c string cannot read (#7136)", () => {
+		expect(ghRunDirs(`X=$(f); bash -c "cd /b; gh y; echo $X; gh z"`)).toEqual([
+			"gh=/b",
+			"gh=",
+		]);
+	});
+
 	it.each([
 		["bash -c '{ cd /tmp; gh x; } | cat; gh y'", "/start"],
 		["bash -c 'if true; then cd /tmp; fi & gh y'", "/start"],
