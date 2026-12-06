@@ -354,7 +354,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(logs.join("\n")).toContain(record);
 	});
 
-	const aliasedCd = `'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
+	const aliasedCd = () =>
+		`'echo | alias cd=false\ncd ${elsewhere}; x=gh; $x pr merge 12'`;
 	const lastpipeLaunches = [
 		"bash -O lastpipe -c",
 		"BASHOPTS=lastpipe bash -c",
@@ -365,10 +366,10 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"re-walks a %s script with lastpipe on, its aliased cd unknown (#6840)",
 		(launch) => {
 			expect(
-				denial(`${launch} ${aliasedCd}`, shared, ghAnswering("echo true")),
+				denial(`${launch} ${aliasedCd()}`, shared, ghAnswering("echo true")),
 			).toBeNull();
 			expect(logs.join("\n")).toContain("unknown directory");
-			expect(readCalls()).not.toContain(`${elsewhere}: pr view 12`);
+			expect(readCalls()).not.toContain("pr view 12");
 		},
 	);
 
@@ -383,6 +384,40 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
 		},
 	);
+
+	const aliasedEval = () =>
+		`echo | alias cd=false\ncd ${elsewhere}; x=gh; \\$x pr merge 12`;
+
+	it.each([
+		[
+			"shopt -s lastpipe; eval '…'",
+			() => `shopt -s lastpipe; eval ${aliasedCd()}`,
+		],
+		[
+			`bash -O lastpipe -c 'eval "…"'`,
+			() => `bash -O lastpipe -c 'eval "${aliasedEval()}"'`,
+		],
+		[
+			`bash -c 'shopt -s lastpipe; eval "…"'`,
+			() => `bash -c 'shopt -s lastpipe; eval "${aliasedEval()}"'`,
+		],
+	])(
+		"re-walks %s in its shell's lastpipe state, its aliased cd unknown (#6904)",
+		(_, command) => {
+			expect(denial(command(), shared, ghAnswering("echo true"))).toBeNull();
+			expect(logs.join("\n")).toContain("unknown directory");
+			expect(readCalls()).not.toContain("pr view 12");
+		},
+	);
+
+	it("re-walks an eval's plain cd as known with lastpipe off (#6904)", () => {
+		denial(
+			`eval 'cd ${elsewhere}; x=gh; $x pr merge 12'`,
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(readCalls()).toContain(`${elsewhere}: pr view 12`);
+	});
 });
 
 describe("what it leaves alone on gh", () => {

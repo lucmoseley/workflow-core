@@ -169,3 +169,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#7145","filedAt":"2026-12-06T13:34:16.615Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}
 {"issue":"lucmoseley/workflow-core-tracker#7097","filedAt":"2026-12-06T09:50:19.502Z","signature":null,"why":"A parser misreading returns a wrong segment silently; no transcript or log line records it."}
 {"issue":"lucmoseley/workflow-core-tracker#7198","filedAt":"2026-12-06T21:50:02.473Z","signature":null,"why":"A parser miss leaves no trace in a transcript: the guard allows the command silently, so no deny, fire or error line marks it."}
+{"issue":"lucmoseley/workflow-core-tracker#6933","filedAt":"2026-12-05T23:13:29.025Z","signature":null,"why":"A parser mis-walk: a guard reads a command's words wrongly and passes it silently, writing no transcript record a needle or regex could count."}

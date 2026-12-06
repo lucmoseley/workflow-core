@@ -11263,7 +11263,7 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 						.runs(judged)
 						.map((run) => runScripts(run, c).map((script) => script.text)),
 				),
-			).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+			).toEqual([[["x=gh; $x pr view; ls"], []]]);
 		},
 	);
 
@@ -11277,6 +11277,24 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 						.map((run) => runScripts(run, c).map((script) => script.text)),
 			),
 		).toEqual([[[], ["gh pr view"], ["gh pr view"]]]);
+	});
+
+	it.each([
+		["eval 'ls'", false],
+		["shopt -s lastpipe; eval 'ls'", true],
+		[`s='ls'; bash -c "$s"`, false],
+		[`s='ls'; bash -O lastpipe -c "$s"`, true],
+		["bash -c 'eval ls'", false],
+		["bash -O lastpipe -c 'eval ls'", true],
+		["bash -c 'shopt -s lastpipe; eval ls'", true],
+		[`bash -c 'bash -c "shopt -s lastpipe; eval ls"'`, true],
+		[`bash -c 'shopt -s lastpipe; bash -c "eval ls"'`, false],
+	])("re-walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
+		expect(
+			walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+				.flat()
+				.find((script) => script.text === "ls")?.launch.lastpipe,
+		).toBe(lastpipe);
 	});
 });
 
@@ -11561,7 +11579,13 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		},
 	);
 
-	it("names none on a bare backtick left open at the end, read whole to the end (#6762)", () => {
+	it("names the per-line fallback on a bare backtick left open at the end inside an open subscript (#5910)", () => {
+		expect(fallbacks("a[1\n`git push\nb").map(([, f]) => f)).not.toContain(
+			null,
+		);
+	});
+
+	it("names none on a bare backtick left open at the end, where an open quote there names the per-line fallback (#5910)", () => {
 		expect(fallbacks("echo `a\nb; npm run test")).toEqual([
 			[`echo ${"$"}`, null],
 			["a", null],
