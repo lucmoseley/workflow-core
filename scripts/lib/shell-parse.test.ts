@@ -11,6 +11,7 @@ import type {
 	GitCall,
 	GitWalkOpts,
 	GitWalkPorts,
+	RunScript,
 	WalkPorts,
 } from "./shell-parse.js";
 import {
@@ -42,6 +43,8 @@ import {
 	SENTINEL_BYTE,
 } from "./shell-words.js";
 
+const textIfRead = (script: RunScript | undefined) =>
+	script?.unread ? null : script?.text;
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
@@ -11175,15 +11178,19 @@ describe("the walk reads a command held in an array or a variable as the words b
 		).toEqual(["eval", "gh pr create"]);
 	});
 
-	it("reads the eval text of a run, null where a word cannot be read", () => {
+	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
 				c
 					.runs()
 					.flatMap((run) => runScripts(run, c))
-					.map((script) => script.text),
+					.map(({ text, unread }) => ({ text, unread })),
 			).slice(-3),
-		).toEqual([["gh pr create"], [null], []]);
+		).toEqual([
+			[{ text: "gh pr create", unread: false }],
+			[{ text: "$$", unread: true }],
+			[],
+		]);
 	});
 });
 
@@ -11218,10 +11225,12 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
-	const lastEval = (command: string) =>
-		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c))).at(
-			-1,
-		)?.[0]?.text;
+	const lastEval = (command: string) => {
+		const script = walkMap(command, (c) =>
+			c.runs().flatMap((run) => runScripts(run, c)),
+		).at(-1)?.[0];
+		return textIfRead(script);
+	};
 
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
@@ -11310,10 +11319,14 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 });
 
 describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
-	const lastScript = (command: string) =>
-		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+	const lastScript = (command: string) => {
+		const script = walkMap(command, (c) =>
+			c.runs().flatMap((run) => runScripts(run, c)),
+		)
 			.at(-1)
-			?.at(-1)?.text;
+			?.at(-1);
+		return textIfRead(script);
+	};
 	const lastSettled = (command: string) =>
 		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
 
