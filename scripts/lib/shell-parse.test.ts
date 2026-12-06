@@ -10310,6 +10310,11 @@ describe("the walk reads a command held in an array or a variable as the words b
 		['x=; eval "$u"; $x gh', ["$x", "gh"]],
 		["x=; x=; $x gh", ["$x", "gh"]],
 		["x=; true && $x gh", ["gh"]],
+		[`a=(); eval "a=(gh)"; ${"$"}{a[@]} pr`, [`${"$"}{a[@]}`, "pr"]],
+		[`a=(); source f; "\${a[@]}" pr`, [`${"$"}{a[@]}`, "pr"]],
+		[`a=("" gh); eval "$u"; ${"$"}{a[@]} pr`, [`${"$"}{a[@]}`, "pr"]],
+		[`x=; : ${"$"}{x:=gh}; $x pr`, ["$x", "pr"]],
+		[`a=(); : ${"$"}{a[0]:=gh}; ${"$"}{a[@]} pr`, [`${"$"}{a[@]}`, "pr"]],
 	])(
 		"%s walks %j, an unquoted word expanding to no field dropped as bash drops it, one bash keeps empty left as typed (#6838)",
 		(command, words) => {

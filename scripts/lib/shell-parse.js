@@ -41,7 +41,7 @@ const {
 	OP_MARK,
 	CHILD_SHELL_MARK,
 	WORD_BREAK,
-	FIELD_HELD,
+	FIELD_KEPT,
 	settledText,
 	holdRedirectOps,
 	releaseRedirectOps,
@@ -2958,7 +2958,12 @@ function lookupVar(ref, scope, mode = "strict") {
 	if (name === "_" || scope.dead.has(name)) return null;
 	const at = m[2];
 	const val = scope.locals.get(name);
-	if (Array.isArray(val)) return arrayValue(val, at, { scope, mode });
+	if (Array.isArray(val))
+		return isFieldMode(mode) &&
+			(val.length === 0 || val.includes("")) &&
+			!isSurelyEmpty(name, 1, scope)
+			? null
+			: arrayValue(val, at, { scope, mode });
 	return at === undefined || !/^[1-9]/.test(at)
 		? scalarValue(name, scope, mode)
 		: null;
@@ -2970,7 +2975,7 @@ function scalarValue(name, scope, mode) {
 	if (
 		val === "" &&
 		(isFieldMode(mode)
-			? staysEmpty(name, 1, scope)
+			? isSurelyEmpty(name, 1, scope)
 			: isProvablyEmpty(name, 1, scope))
 	)
 		return "";
@@ -3006,11 +3011,11 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
 	if (at === "*")
-		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
+		return isIfsSet(scope) || (mode === "assign" && scope.dead.has("IFS"))
 			? null
 			: elements.join(" ");
 	if (mode === "quotedFields")
-		return elements.map((e) => `${FIELD_HELD}${e}`).join(WORD_BREAK);
+		return elements.map((e) => `${FIELD_KEPT}${e}`).join(WORD_BREAK);
 	return elements.join(
 		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
 	);
@@ -3023,16 +3028,16 @@ const isSplitting = (mode) =>
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
-	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
+	if (mode === "eval") return /[*?[]/.test(val) || isIfsSet(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (UNSPLITTABLE_RE.test(val)) return null;
-	return isSplitting(mode) && setsIfs(scope) ? null : val;
+	return isSplitting(mode) && isIfsSet(scope) ? null : val;
 }
 
-const UNSPLITTABLE_RE = new RegExp(`[$\`'";|&()<>*?[\\r\\v\\f${FIELD_HELD}]`);
+const UNSPLITTABLE_RE = new RegExp(`[$\`'";|&()<>*?[\\r\\v\\f${FIELD_KEPT}]`);
 
 /** @param {Scope} scope */
-const setsIfs = (scope) =>
+const isIfsSet = (scope) =>
 	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
 	(scope.vars.IFS ?? " \t\n") !== " \t\n";
 
@@ -3041,19 +3046,18 @@ const SOURCING_RE =
 
 /** @param {string} name @param {number} allowed @param {Scope} scope */
 function isProvablyEmpty(name, allowed, scope) {
-	if (!scope.emptyUnset || !staysEmpty(name, allowed, scope)) return false;
+	if (!scope.emptyUnset || !isSurelyEmpty(name, allowed, scope)) return false;
 	if (!allowed) scope.emptyNames.push(name);
 	return true;
 }
 
-/**
- * #6838
- * @param {string} name @param {number} allowed @param {Scope} scope
- */
-const staysEmpty = (name, allowed, { subject, conditional }) =>
+/** @param {string} name @param {number} allowed @param {Scope} scope */
+const isSurelyEmpty = (name, allowed, { subject, conditional }) =>
 	conditional < 0 &&
 	!SOURCING_RE.test(subject) &&
 	bareMentions(name, subject) <= allowed;
+
+const ASSIGNING_EXPANSION_RE = /^(?:\[[^\]]*\])?:?=/;
 
 /** @param {string} name @param {string} subject */
 function bareMentions(name, subject) {
@@ -3066,7 +3070,8 @@ function bareMentions(name, subject) {
 		const before = subject.slice(0, at);
 		const after = subject.slice(at + name.length);
 		if (/[A-Za-z0-9_]$/.test(before) || /^[A-Za-z0-9_]/.test(after)) continue;
-		if (before.endsWith("$") || before.endsWith("${")) continue;
+		if (before.endsWith("$")) continue;
+		if (before.endsWith("${") && !ASSIGNING_EXPANSION_RE.test(after)) continue;
 		mentions++;
 	}
 	return mentions;
@@ -3124,8 +3129,8 @@ function expandMasked(raw, scope, mode = "strict") {
 				: expandSpan(quote.recorded, scope, mode);
 		if (span === null) ok = false;
 		const held =
-			mode === "fields" && quote !== null && isHeldSpan(quote.recorded);
-		return { text: `${head}${held ? FIELD_HELD : ""}${span}`, stepPast: true };
+			mode === "fields" && quote !== null && isFieldKeepingSpan(quote.recorded);
+		return { text: `${head}${held ? FIELD_KEPT : ""}${span}`, stepPast: true };
 	});
 	const tail = ok ? expandVars(rest, scope, mode) : null;
 	return tail === null ? null : out + tail;
@@ -3137,7 +3142,7 @@ const ELEMENTS_ONLY_RE = new RegExp(`^"(?:\\$\\{${NAME}\\[@\\]\\})+$`);
  * #6838
  * @param {string} recorded
  */
-const isHeldSpan = (recorded) =>
+const isFieldKeepingSpan = (recorded) =>
 	!isBareSpan(recorded) && !ELEMENTS_ONLY_RE.test(recorded);
 
 /**
@@ -3468,7 +3473,7 @@ function wordFields(word, scope, declares) {
 	const fields = settled
 		.split(WORD_BREAK)
 		.filter((f) => f !== "")
-		.map((f) => f.replaceAll(FIELD_HELD, ""));
+		.map((f) => f.replaceAll(FIELD_KEPT, ""));
 	if (fields.includes("")) return null;
 	return fields.map((f) =>
 		knownText(f, []) === f
