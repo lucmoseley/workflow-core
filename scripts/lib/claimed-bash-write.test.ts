@@ -951,14 +951,21 @@ describe("cases a mutant must not survive", () => {
 		expect(selectsOf(`node -e "w('docs/x.md')"`)).toEqual(["docs/x.md"]);
 	});
 
-	it("hands the warning through the core's path rewrite", () => {
-		claimedBy("docs/x.md", "theirs");
-		const ctx = {
-			...ctxFor("echo hi > docs/x.md"),
-			corePaths: (t: string) => t.replaceAll("Leave the path", "REWRITTEN"),
-		};
-		const d = decide("echo hi > docs/x.md", ctx);
-		expect(d && "prelude" in d ? d.prelude : null).toContain("REWRITTEN");
+	it("names a held host file at the project's path in an adopter whose plugin carries the same path (#6485)", () => {
+		const core = path.join(sb.dir, "core");
+		for (const rel of ["package.json", "docs/environment.md"]) {
+			fs.mkdirSync(path.dirname(path.join(core, rel)), { recursive: true });
+			fs.writeFileSync(path.join(core, rel), "{}\n");
+		}
+		vi.stubEnv("WFC_SCRIPT_ROOT", core);
+		claimedBy("docs/environment.md", "theirs");
+		const d = decide(
+			"echo hi > docs/environment.md",
+			ctxFor("echo hi > docs/environment.md"),
+		);
+		const said = d && "prelude" in d ? d.prelude : "";
+		expect(said).toContain("HELD  docs/environment.md — session theirs");
+		expect(said).not.toContain(`${core}/docs/environment.md`);
 	});
 
 	describe("the whole-file restore", () => {

@@ -75,7 +75,7 @@ function decide(subject, ctx) {
 	const latchWrites = said.ledger
 		? [{ name: LEDGER, text: JSON.stringify(said.ledger) }]
 		: [];
-	const prelude = said.text ? ctx.corePaths(said.text) : "";
+	const prelude = said.text;
 	if (w.owed)
 		return {
 			injectRules: ["whole-file-restore"],
