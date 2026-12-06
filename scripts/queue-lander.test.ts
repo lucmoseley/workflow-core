@@ -129,7 +129,10 @@ describe("a run", () => {
 		writeANCHORS({ "x.js": "0000" });
 		const base = commit("anchors");
 		git(work, "push", "-q", "origin", `${base}:main`);
-		useAnchorsMergeDriver(ANCHORS);
+		useAnchorsMergeDriver(
+			ANCHORS,
+			path.resolve(__dirname, "merge-registry-anchors.js"),
+		);
 		pushQueue("a", base, () =>
 			writeANCHORS({ "a.js": "aaaa", "x.js": "0000" }),
 		);

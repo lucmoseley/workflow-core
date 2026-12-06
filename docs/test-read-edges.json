@@ -84484,7 +84484,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/merge-registry-anchors.js": [
-			"scripts/adopter-landing.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/install-hooks.test.ts",
@@ -84492,19 +84491,13 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
-			"scripts/lib/queue-lander-adapters.test.ts",
 			"scripts/lib/registry-anchors-merge.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/log-queue-push.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/queue-lander-red-path.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
-			"scripts/queue-lander-tickets.test.ts",
 			"scripts/queue-lander.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-checkout.test.ts",
-			"scripts/start-lander.test.ts",
-			"scripts/supervise-landing.test.ts"
+			"scripts/session-checkout.test.ts"
 		],
 		"scripts/move-stray-doc-map-entries.js": [
 			"scripts/checker-registrations.test.ts",

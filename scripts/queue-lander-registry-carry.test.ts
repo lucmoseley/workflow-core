@@ -50,7 +50,10 @@ it("lands three refs in one batch, the guard-registry row carried through a merg
 	review();
 	const base = commit("registry");
 	git(work, "push", "-q", "origin", `${base}:main`);
-	useAnchorsMergeDriver(ANCHORS);
+	useAnchorsMergeDriver(
+		ANCHORS,
+		path.resolve(__dirname, "merge-registry-anchors.js"),
+	);
 	const edit = (file: string, body: string) => () => {
 		fs.writeFileSync(path.join(work, file), body);
 		review();

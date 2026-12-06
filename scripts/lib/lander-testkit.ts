@@ -58,7 +58,7 @@ export const logPushOrder = (...refs: [name: string, sha: string][]) => {
 		});
 };
 
-export const useAnchorsMergeDriver = (anchors: string) => {
+export const useAnchorsMergeDriver = (anchors: string, driver: string) => {
 	fs.writeFileSync(
 		path.join(work, ".git", "info", "attributes"),
 		`${anchors} merge=registry-anchors\n`,
@@ -67,7 +67,7 @@ export const useAnchorsMergeDriver = (anchors: string) => {
 		work,
 		"config",
 		"merge.registry-anchors.driver",
-		`node ${shellQuote(path.resolve(__dirname, "../merge-registry-anchors.js"))} %O %A %B`,
+		`node ${shellQuote(driver)} %O %A %B`,
 	);
 };
 
