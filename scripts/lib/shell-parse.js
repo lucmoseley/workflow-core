@@ -3869,7 +3869,7 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 			harvest(scope, [w], sure);
 		else harvestUnvalued(scope, name, unsets || text !== name);
 		if (kind === "export" && sure) scope.exported.add(name);
-		else if (kind !== null) scope.exported.delete(name);
+		else if (kind === "drop") scope.exported.delete(name);
 	}
 }
 
@@ -4721,8 +4721,9 @@ function exportWords(state, { head, kind }, args, { spans, sure }) {
  * @param {{ name: string, value: string | null | undefined, sure: boolean }} exported
  */
 function recordExport(exports, { name, value, sure }) {
-	if (!sure) exports.delete(name);
-	else if (value !== undefined) setLast(exports, name, value);
+	if (!sure) {
+		if (exports.has(name)) exports.set(name, null);
+	} else if (value !== undefined) setLast(exports, name, value);
 	else if (!exports.has(name)) exports.set(name, null);
 }
 
@@ -8181,12 +8182,10 @@ function repoVarsNamed(words, assigning, spans) {
  */
 function exportKind(head, rest) {
 	if (head === "unset") return "drop";
-	const flags = rest.filter((w) => /^[-+]\w/.test(w));
-	if (flags.some((w) => w.includes("f"))) return null;
-	const declares = head === "declare" || head === "typeset";
-	if (declares && flags.some((w) => /^\+\w*x/.test(w))) return "drop";
-	if (head !== "export" && !(declares && flags.some((w) => /^-\w*x/.test(w))))
-		return null;
+	const declares =
+		(head === "declare" || head === "typeset") &&
+		rest.some((w) => /^-\w*x/.test(w));
+	if (head !== "export" && !declares) return null;
 	return rest.includes("-n") ? "drop" : "export";
 }
 
