@@ -69,6 +69,8 @@ const INTEGER_WRITES = [
 	`declare -i n; : ${braced("n=$X")}`,
 	`declare -i n; : ${braced("n[0]:=$X")}`,
 	`declare -ia a; : ${braced("a[1]:=$X")}`,
+	'declare -i n; printf $Y %s "$X"',
+	'declare -i n; y="-v n"; printf $y %s "$X"',
 ];
 
 const DIR = "/fx";
@@ -93,10 +95,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
+	const ports = buildPorts(over);
 	walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], ports.vars),
 		(cmd) => out.push(fn(cmd)),
-		buildPorts(over),
+		ports,
 	);
 	return out;
 };
@@ -2429,6 +2432,87 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[`bash -c true x "a\ngh y"`, { BASH_ENV: "./s.sh" }, ["gh=/start"]],
+		[`sh -c true x "a\ngh y"`, { ENV: "./s.sh" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { PS4: "$(eval $1)" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { SHELLOPTS: "xtrace" }, ["gh=/start"]],
+		[
+			`bash -c cd x "a\ngh y"`,
+			{ "BASH_FUNC_cd%%": "() { :; }" },
+			["gh=/start"],
+		],
+		[`export BASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`v=BASH_; export \${v}ENV=./s.sh\nbash -c true x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`set -a\nBASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }\nexport -f echo\nbash -c 'echo hi' 'true\ngh y'`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`export BASH_ENV=./s.sh\nsh -c 'bash -c true x "a\ngh y"'`,
+			{},
+			["gh=/start"],
+		],
+		[`export ENV=./s.sh\nsh -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`export PS4='$(eval "$1")'\nset -o xtrace; export SHELLOPTS\nbash -c 'echo hi' x "true\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`bash() { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`nice() { eval "$5"; }\nnice bash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`shopt -s expand_aliases\nf() { eval "$4"; }\nalias bash=f\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`function bash { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
+		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
+	])(
+		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858)",
+		(command, vars, placed) => {
+			expect(
+				cwds(command, "/start", vars).filter((c) => c.startsWith("gh=")),
+			).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`export BASH_ENV=./s.sh\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+		[`export BASH_ENV=./s.sh\nbash <<<$'bash -c true x "a\\ngh y"'`, {}],
+		[`export ENV=./s.sh\nsh <<'E'\nsh -c true x "a\ngh y"\nE`, {}],
+		[
+			`bash <<'E'\nbash <<'F'\nbash -c true x "a\ngh y"\nF\nE`,
+			{ BASH_ENV: "./s.sh" },
+		],
+		[`true\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+	])(
+		"runs a -c script's argument inside a script fed on stdin, which never holds it, %s with %o (#6858)",
+		(command, vars) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => r.words.join(" ")),
+				{ vars },
+			).flat();
+			expect(runs).toContain("gh y");
+		},
+	);
+
 	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
 		expect(
 			walkMap(
@@ -2959,6 +3043,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		'printf "$f" a b; cd /usr',
+		'printf "-$f" a b; cd /usr',
+		"wait -n$f; cd /usr",
+		'wait "$f"; cd /usr',
+	])(
+		"makes the directory unknown after a cd an option word the walk cannot read precedes, since it may carry printf -v or wait -p, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		'printf "%s$f" a b; cd /usr',
+		'printf "--$f" a b; cd /usr',
+		'declare -i n; printf --vn %s "$X"; cd /usr',
+		"declare -i n; wait --pn; cd /usr",
+	])(
+		"moves on a cd after a word bash cannot read as an option, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+		},
+	);
+
 	it.each(INTEGER_WRITES)(
 		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
@@ -3034,9 +3142,29 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
-		expect(cwds('printf "$f" a b; cd /usr; gh x').at(-1)).toBe("gh=/usr");
 		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
+		);
+	});
+
+	it("moves on a cd after an unquoted substitution whose heredoc body holds a $(( line (#6799)", () => {
+		expect(cwds("echo $(cat <<E\n$((\nE\n); cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+		expect(
+			cwds("echo $(alias cd=true; cat <<E\n$((\nE\ntrue); cd /a; git push").at(
+				-1,
+			),
+		).toBe("git=/a");
+		expect(cwds("x=`cat <<E\n$((\nE\n`; cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+	});
+
+	it("loses the directory past a cd after arithmetic around a substitution, whose output it evaluates (#6799)", () => {
+		expect(cwds("(( $(echo x) )); cd /a; git push").at(-1)).toBe("git=");
+		expect(cwds("[[ $(cat f; echo 1) -eq 1 ]]; cd /a; git push").at(-1)).toBe(
+			"git=",
 		);
 	});
 
@@ -4777,6 +4905,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
+		[`bash -c ${aliasCd}`, { BASH_ENV: "/rc" }, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, { BASHOPTS: "lastpipe" }, ["", "/start"]],
+		[
+			"echo | alias cd=false\ncd /usr; gh x",
+			{ BASH_ENV: "/rc" },
+			["", "/start"],
+		],
+		[`bash -c ${aliasCd}`, { HOME: "/h" }, ["/usr"]],
+	])(
+		"reads lastpipe as maybe on where the inherited environment carries BASH_ENV or BASHOPTS, %s with %o (#6858)",
+		(command, vars, dirs) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
 		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
 		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
 	])(
@@ -4807,6 +4951,62 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
 			).flat();
 			expect(runs.filter((r) => /^(gh|true)=/.test(r)).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		['bash -c "cd /b; echo $(gh y)"', "gh=/start"],
+		['bash -c "cd /b; echo \\$(gh y)"', "gh=/b"],
+		['bash -c "cd /b; echo `gh y`"', "gh=/start"],
+		['bash -c "cd /b;"$(gh y)', "gh=/start"],
+		['flock /l -c "cd /b; echo $(gh y)"', "gh=/start"],
+		["bash -c $(gh y)", "gh=/start"],
+		['watch "cd /b; gh $(x)"', "gh=/b"],
+		["bash -c cd\\ /b\\;gh\\ y", "gh=/b"],
+		["watch cd /b\\; gh y", "gh=/b"],
+	])(
+		"runs an outer substitution of a one-line -c string only outside the script, %s (#6642)",
+		(command, placed) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		["bash -c cd\\ $D\\_x\\;gh\\ y", "gh=/d_x"],
+		['bash -c "cd $D"_x";gh y"', "gh=/d_x"],
+		['bash -c "cd $D/x;gh y"', "gh=/d/x"],
+		[`bash -c "cd $D"'/x;gh y'`, "gh=/d/x"],
+		[`bash -c "cd $D"'_x; true\ngh y'`, "gh=/d_x"],
+	])(
+		"keeps an outer $NAME apart from the escaped or quoted text after it in a -c string, %s (#6708)",
+		(command, placed) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+				{ vars: { D: "/d" } },
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		['bash -c "tee $D/x"', "tee $D/x"],
+		['bash -c "tee $D"/x', "tee $D/x"],
+		[`bash -c "tee $D"'/x'`, "tee $D/x"],
+		['bash -c "tee $D"_x', `tee ${braced("D")}_x`],
+		["bash -c tee\\ $D\\_x", `tee ${braced("D")}_x`],
+		['bash -c "tee \\"$D\\"/x"', 'tee "$D"/x'],
+		['bash -c "tee $D\\$E"', "tee $D$E"],
+	])(
+		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
+		(command, script) => {
+			const texts = walkMap(command, (c) =>
+				c.runs().map((r) => r.scriptText),
+			).flat();
+			expect(texts).toContain(script);
 		},
 	);
 
@@ -6202,6 +6402,35 @@ describe("logical lines (mantahostels#182)", () => {
 				"origin",
 				":main",
 			]);
+		},
+	);
+
+	it.each([
+		["flock -w $(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(\necho\necho 5) @() -c 'git push origin :main'"],
+		["flock -w <(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(case x in\na) echo 5;; esac) @() -c 'git push origin :main'"],
+		["flock -w $( # )\necho 5) @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a substitution whose `)` closes on a later line: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs.at(-1)).toEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual(["-c", "git push origin :main"]);
+		},
+	);
+
+	it.each([
+		["echo 'x\n); flock -w $( # )\necho 5) @() git push origin :main'; gh z"],
+		[
+			"echo 'x\n); flock -w $(case x in\na) echo 5;; esac) @() git push origin :main'; gh z",
+		],
+	])(
+		"keeps one group past a substitution whose `)` closes on a later line of an over-read quote: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs).toContainEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual([]);
 		},
 	);
 

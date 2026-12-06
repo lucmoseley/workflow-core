@@ -69,6 +69,9 @@ describe("a plan seat", () => {
 		expect(why).toContain(named);
 		expect(why).toContain("bills the subscription seat, never per token");
 		expect(why).toContain("#2236");
+		expect(why).toContain(
+			"Unset what set it, or launch from a shell without it. Rule:",
+		);
 	});
 
 	it("refuses a project's apiKeyHelper, read from the launch's cwd", () => {
@@ -82,9 +85,20 @@ describe("a plan seat", () => {
 		expect(refusal({}, dir)).toBeNull();
 	});
 
-	it("refuses a seat with no login", () => {
+	it("refuses a seat with no login, naming the login before the rule, where the it.each above names the unset remedy — #7149 (a logged-out seat was told to unset a variable)", () => {
+		const why = refusal({
+			WFC_FAKE_AUTH_NO_LOGIN: "1",
+			CLAUDE_CONFIG_DIR: "/seats/two",
+		});
+		expect(why).toContain(
+			"the seat is not logged in. Sign it in with CLAUDE_CONFIG_DIR=/seats/two, by workflow-core's docs/claude-user-settings.md §Claude login for the founder. Rule:",
+		);
+		expect(why).not.toContain("Unset what set it");
+	});
+
+	it("names the default seat in the sign-in remedy where CLAUDE_CONFIG_DIR is unset", () => {
 		expect(refusal({ WFC_FAKE_AUTH_NO_LOGIN: "1" })).toContain(
-			"the seat is not logged in",
+			"Sign it in with CLAUDE_CONFIG_DIR=~/.claude,",
 		);
 	});
 });
