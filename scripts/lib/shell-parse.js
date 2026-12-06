@@ -2239,7 +2239,7 @@ function isInertScriptArgumentOpen(lx, spans, prefix) {
 	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
 	if (head < 0) return false;
 	const shell = afterSlash(entryAt(texts, head, "shell head"));
-	const at = knownShellStringAt(shell, texts.slice(head + 1));
+	const at = shellStringAt(shell, texts.slice(head + 1));
 	if (at === null) return false;
 	const script = words[head + 1 + at];
 	if (script === undefined) return false;
@@ -9328,13 +9328,9 @@ const buildPendingRun = (
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 });
 
-/** @param {string} shell @param {string[]} texts */
-const knownShellStringAt = (shell, texts) =>
-	SHELLS.includes(shell) ? shellStringAt(shell, texts) : null;
-
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	knownShellStringAt(
+	shellStringAt(
 		w,
 		st.ws.slice(1).map((x) => literal(x, spans).text),
 	);
