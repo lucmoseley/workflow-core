@@ -686,7 +686,8 @@ function parseCommand(
 	spans = [],
 	env = splicePass === null ? process.env : {},
 ) {
-	const holdable = isHoldableUnder(env);
+	const holdable =
+		(splicePass === null || splicePass.holdable) && envAllowsHold(env);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
@@ -747,13 +748,9 @@ const HOLD_UNSOUND_ENV =
 	/^(?:BASH_ENV|ENV|PS4|SHELLOPTS|BASHOPTS|BASH_FUNC_.*)$/;
 
 /** #6858 @param {Record<string, string | undefined>} vars */
-function isHoldableUnder(vars) {
-	const inherited = splicePass === null || splicePass.holdable;
-	return (
-		inherited &&
-		!Object.keys(vars).some(
-			(name) => vars[name] !== undefined && HOLD_UNSOUND_ENV.test(name),
-		)
+function envAllowsHold(vars) {
+	return !Object.keys(vars).some(
+		(name) => vars[name] !== undefined && HOLD_UNSOUND_ENV.test(name),
 	);
 }
 

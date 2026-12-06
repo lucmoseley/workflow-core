@@ -2328,7 +2328,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		],
 		[`export ENV=./s.sh\nsh -c true x "a\ngh y"`, {}, ["gh=/start"]],
 		[
-			`export PS4='$(eval "$1")' SHELLOPTS=xtrace\nbash -c 'echo hi' x "true\ngh y"`,
+			`export PS4='$(eval "$1")'\nset -o xtrace; export SHELLOPTS\nbash -c 'echo hi' x "true\ngh y"`,
 			{},
 			["gh=/start"],
 		],
