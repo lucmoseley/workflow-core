@@ -289,22 +289,87 @@ describe("the pre-commit Biome gate", () => {
 
 	it("runs unmounted, saying so, where the host refuses the mount (#4639)", () => {
 		const repo = outOfTreeStoreRepo();
-		const bin = path.join(repo, ".refusing-bin");
-		fs.mkdirSync(bin);
-		fs.writeFileSync(
-			path.join(bin, "unshare"),
-			"#!/bin/sh\necho 'unshare failed: Operation not permitted' >&2\nexit 1\n",
-			{ mode: 0o755 },
+		const { code, output } = runWith(
+			repo,
+			fakeBin(repo, {
+				unshare: "echo 'unshare failed: Operation not permitted' >&2\nexit 1\n",
+			}),
 		);
-
-		const { code, output } = run(repo, `${CHECK_STAGED} 2>&1`, {
-			PATH: `${bin}:${path.join(ROOT, "node_modules", ".bin")}:${process.env.PATH}`,
-		});
 		expect(output).toContain("could not mount node_modules");
 		for (const rule of NodeModulesRules)
 			expect(output).not.toContain(`/${rule} `);
 		expect(code).toBe(0);
 	});
+
+	function fakeBin(repo: string, tools: Record<string, string>): string {
+		const bin = path.join(repo, ".fake-bin");
+		fs.mkdirSync(bin);
+		for (const [name, body] of Object.entries(tools))
+			fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}`, {
+				mode: 0o755,
+			});
+		return bin;
+	}
+
+	const selfKillingBiome = "kill -TERM $$\n";
+
+	function runWith(repo: string, bin: string) {
+		return run(repo, `${CHECK_STAGED} 2>&1`, {
+			PATH: `${bin}:${path.join(ROOT, "node_modules", ".bin")}:${process.env.PATH}`,
+		});
+	}
+
+	function expectSignalRefusal({ code, output }: ReturnType<typeof run>) {
+		expect(code).toBe(2);
+		expect(output).toContain("killed by SIGTERM");
+		expect(output).toContain("earlyoom");
+	}
+
+	it("names the signal, and the memory killer, when Biome is killed (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		expectSignalRefusal(
+			runWith(repo, fakeBin(repo, { biome: selfKillingBiome })),
+		);
+	});
+
+	it("reads the npm wrapper's 128+N relay of a killed Biome as the signal (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		expectSignalRefusal(runWith(repo, fakeBin(repo, { biome: "exit 143\n" })));
+	});
+
+	it("adds no line to a Biome finding (#6946)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		const { code, output } = runWith(
+			repo,
+			fakeBin(repo, { biome: "echo 'scripts/ok.ts lint/fake'\nexit 1\n" }),
+		);
+		expect(code).toBe(1);
+		expect(output).toBe("scripts/ok.ts lint/fake\n");
+	});
+
+	it("reads a shell's 128+N relay through unshare as the signal (#6946)", () => {
+		const repo = outOfTreeStoreRepo();
+		const relayingUnshare = 'shift 6\n"$@"\nexit $?\n';
+		expectSignalRefusal(
+			runWith(
+				repo,
+				fakeBin(repo, {
+					unshare: relayingUnshare,
+					biome: selfKillingBiome,
+				}),
+			),
+		);
+	});
+
+	it.skipIf(!canMount)(
+		"names the signal when Biome is killed inside the real unshare mount (#6946)",
+		() => {
+			const repo = outOfTreeStoreRepo();
+			expectSignalRefusal(
+				runWith(repo, fakeBin(repo, { biome: selfKillingBiome })),
+			);
+		},
+	);
 
 	it("passes an intent-to-add path, which the commit does not carry", () => {
 		const repo = fixture({});
