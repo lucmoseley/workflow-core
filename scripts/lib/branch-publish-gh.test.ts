@@ -84,6 +84,13 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		'x="gh pr view 1"; x="gh pr create --fill"; $x',
+		`bash -c 'x="gh pr view 1"; x="gh pr create --fill"; $x'`,
+	])("%s, a name reassigned in straight-line code (#6847)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`x='$y'; y="gh pr create"; eval $x`,
 		`x='a;gh pr create'; eval $x`,
 		`x='$(gh pr create)'; eval echo $x`,
