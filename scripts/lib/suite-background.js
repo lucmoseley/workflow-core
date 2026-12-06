@@ -11,6 +11,7 @@ const {
 	asWritten,
 	backgroundPlaces,
 	chainAt,
+	entryAt,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
@@ -200,18 +201,6 @@ function typedCover(cmd, indices) {
 	return cover.every((c) => c !== null) ? cover : null;
 }
 
-/**
- * @template T
- * @param {readonly T[]} list @param {number} at @param {string} what
- * @returns {T}
- */
-function entryAt(list, at, what) {
-	const entry = list[at];
-	if (entry === undefined)
-		throw new Error(`suite-background: no ${what} at ${at}`);
-	return entry;
-}
-
 /** @param {Judged} cmd @param {number} at */
 const wordAt = (cmd, at) => entryAt(cmd.words, at, "typed word");
 
@@ -281,6 +270,15 @@ function findLaunches(parsed, ctx, portsOf) {
 	const typedAt = (cmd, at) => {
 		const [word] = typedSpelling(cmd, [at]) ?? [];
 		return word === undefined ? null : placed(cmd, startAt(cmd, at), word);
+	};
+	/** @param {Judged} cmd @param {number[]} indices */
+	const scriptEnds = (cmd, indices) => {
+		const [firstAt] = indices;
+		const lastAt = indices.at(-1);
+		return {
+			first: firstAt === undefined ? undefined : typedAt(cmd, firstAt)?.[0],
+			last: lastAt === undefined ? undefined : typedAt(cmd, lastAt)?.at(-1),
+		};
 	};
 	/**
 	 * @param {Judged} cmd
@@ -431,8 +429,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			return;
 		}
 		const fixed = reemit(body, inner.detach.edits);
-		const first = typedAt(cmd, wordIndices[0] ?? -1)?.[0];
-		const last = typedAt(cmd, wordIndices.at(-1) ?? -1)?.at(-1);
+		const { first, last } = scriptEnds(cmd, wordIndices);
 		if (
 			fixed !== null &&
 			first !== undefined &&

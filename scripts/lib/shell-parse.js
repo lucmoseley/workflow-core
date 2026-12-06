@@ -9793,6 +9793,7 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
+	entryAt,
 	isChildShellMark,
 	commandHead,
 	buildSegmentPlace,
