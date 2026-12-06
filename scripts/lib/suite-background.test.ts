@@ -896,6 +896,30 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it.each([
+		[
+			"x='nohup npm run test -- $HOME'; $x &",
+			"x='nohup npm run test -- $HOME'; npm run test -- '$HOME'",
+		],
+		[
+			`x="nohup npm run test -- --x='y'"; $x &`,
+			`x="nohup npm run test -- --x='y'"; npm run test -- '--x='\\''y'\\'''`,
+		],
+		[
+			'x="nohup npm run test ;"; $x &',
+			`x="nohup npm run test ;"; npm run test ';'`,
+		],
+		[
+			"x='nohup npm run test -- a\\b'; $x &",
+			"x='nohup npm run test -- a\\b'; npm run test -- 'a\\b'",
+		],
+	])(
+		"re-issues %s's launch with the fields bash splits its value into (#6977)",
+		(command, fix) => {
+			expect(readFix(command)).toBe(fix);
+		},
+	);
+
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
 			[

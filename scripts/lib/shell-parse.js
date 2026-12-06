@@ -3007,7 +3007,7 @@ function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
 	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
-	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
+	if (/[*?[\r\v\f]|[+@!]\(/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
 }
 
@@ -3854,8 +3854,15 @@ function arrayElements(body, scope) {
 	for (const w of commandWords(segment, { bare: true }).words) {
 		if (/[*?[{~]/.test(w.replace(SPAN_SENTINEL_RE, ""))) return null;
 		const r = pathArg(w, inBody);
-		if (r === null) return null;
-		elements.push("path" in r ? r.path : "");
+		if (r !== null) {
+			elements.push("path" in r ? r.path : "");
+			continue;
+		}
+		const text = hasExpansion(w.replace(SPAN_SENTINEL_RE, ""))
+			? null
+			: assignedText(w, inBody);
+		if (text === null) return null;
+		elements.push(text);
 	}
 	return elements;
 }
