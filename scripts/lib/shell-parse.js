@@ -438,12 +438,18 @@ const isChainEnd = (joins, segIdx) =>
 /**
  * @typedef {object} CommandWords
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {TypedWord[]} typed
  * @property {number} wi
  * @property {number} assignStart
  * @property {number} assignEnd
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
+ * @property {boolean} [headExpanded]
+ */
+
+/**
+ * #6917
+ * @typedef {{ start: number, text: string }} TypedWord
  */
 
 /**
@@ -453,28 +459,29 @@ const isChainEnd = (joins, segIdx) =>
  * @property {string} target
  */
 
-/** @param {string[]} words @param {number[]} starts @param {boolean} noRedirects */
-function stripRedirects(words, starts, noRedirects) {
+/** @param {TypedWord[]} typedIn @param {boolean} noRedirects */
+function stripRedirects(typedIn, noRedirects) {
+	const words = typedIn.map((t) => t.text);
 	/** @type {RedirectEntry[]} */
 	const redirs = [];
 	if (!words.some((w) => /[<>]/.test(w)) || noRedirects)
-		return { words, starts, redirs };
+		return { words, typed: typedIn, redirs };
 	/** @type {string[]} */
 	const out = [];
-	/** @type {number[]} */
-	const outStarts = [];
+	/** @type {TypedWord[]} */
+	const typed = [];
 	let cond = isConditionalTail(words);
 	let i = 0;
 	for (let w = words[i]; w !== undefined; w = words[i]) {
-		const start = entryAt(starts, i, "word start");
+		const source = entryAt(typedIn, i, "typed word");
 		i++;
 		if (w === "[[") cond = true;
 		if (w === "]]") cond = false;
 		if (!cond) i = cutRedirects(w, words, i, { out, redirs });
 		else if (w) out.push(w);
-		while (outStarts.length < out.length) outStarts.push(start);
+		while (typed.length < out.length) typed.push(source);
 	}
-	return { words: out, starts: outStarts, redirs };
+	return { words: out, typed, redirs };
 }
 
 /** @param {string[]} words */
@@ -574,10 +581,11 @@ function commandWords(
 	segment,
 	{ bare = false, noRedirects = false, place = UNPLACED_SEGMENT } = {},
 ) {
-	const tokens = [...segment.matchAll(IFS_WORD)];
-	const { words, starts, redirs } = stripRedirects(
-		tokens.map((t) => t[0]),
-		tokens.map((t) => t.index),
+	const { words, typed, redirs } = stripRedirects(
+		[...segment.matchAll(IFS_WORD)].map((t) => ({
+			start: t.index,
+			text: t[0],
+		})),
 		noRedirects,
 	);
 	const { at: assignStart, namesOnly } =
@@ -587,7 +595,7 @@ function commandWords(
 	if (place.caseWord || namesOnly || opensHeader(words[assignStart]))
 		return {
 			words,
-			starts,
+			typed,
 			wi: words.length,
 			assignStart,
 			assignEnd: assignStart,
@@ -601,7 +609,7 @@ function commandWords(
 	if (!bare) wi = skipExec(words, wi);
 	return {
 		words,
-		starts,
+		typed,
 		wi,
 		assignStart,
 		assignEnd,
@@ -3327,7 +3335,9 @@ function expandVars(text, scope, mode = "strict") {
 		if (!ref) return null;
 		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
-		out += isSplitting(base) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		const word = isSplitting(base) ? splitOnIfs(val, assumedIfs(scope)) : val;
+		if (word === null && !isScript(mode)) return null;
+		out += word ?? UNKNOWN_IN_SCRIPT;
 		s = ref.rest;
 	}
 	return out + s;
@@ -3375,7 +3385,58 @@ const baseMode = (mode) => SCRIPT_BASE_MODE[mode] ?? mode;
 
 /** @typedef {"eval" | "script"} ScriptWordMode */
 
-const IFS_RUN_RE = /[ \t\n]+/g;
+const DEFAULT_IFS = " \t\n";
+
+/**
+ * @param {Scope} scope
+ * @returns {string | null}
+ */
+function ifsOf(scope) {
+	if (scope.dead.has("IFS")) return null;
+	const val = scope.locals.has("IFS")
+		? scope.locals.get("IFS")
+		: (scope.vars.IFS ?? DEFAULT_IFS);
+	return typeof val === "string" ? val : null;
+}
+
+/** #6845 @param {Scope} scope */
+const assumedIfs = (scope) => ifsOf(scope) ?? DEFAULT_IFS;
+
+/** @param {string} settled */
+const splitFields = (settled) =>
+	settled.split(WORD_BREAK).filter((f) => f !== "");
+
+/**
+ * #6845
+ * @param {string} val
+ * @param {string} ifs
+ * @returns {string | null}
+ */
+function splitOnIfs(val, ifs) {
+	const delimiters = new Set(ifs);
+	/** @param {string} c */
+	const isBlank = (c) => delimiters.has(c) && DEFAULT_IFS.includes(c);
+	let out = "";
+	let field = "";
+	let at = 0;
+	while (at < val.length) {
+		const c = val.charAt(at);
+		if (!delimiters.has(c)) {
+			field += c;
+			at++;
+			continue;
+		}
+		while (isBlank(val.charAt(at))) at++;
+		if (delimiters.has(val.charAt(at))) {
+			if (field === "") return null;
+			at++;
+			while (isBlank(val.charAt(at))) at++;
+		}
+		out += field + WORD_BREAK;
+		field = "";
+	}
+	return out + field;
+}
 
 const SUBSCRIPTED_RE = new RegExp(
 	`^(${NAME})(?:\\[(@|\\*|0|[1-9][0-9]*)\\])?$`,
@@ -3433,10 +3494,8 @@ function everyElement(elements, at, { scope, mode }) {
 	if (elements.length === 0 || elements.includes("")) return null;
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
-	if (at === "*")
-		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
-			? null
-			: elements.join(" ");
+	if (at === "*" && !isSplitting(mode))
+		return elements.join(assumedIfs(scope).charAt(0));
 	return elements.join(
 		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
 	);
@@ -3448,16 +3507,17 @@ const isSplitting = (mode) => mode === "split" || mode === "eval";
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
-	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
-	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
-	if (/[*?[\r\v\f]|[+@!]\(/.test(val)) return null;
-	return mode === "split" && setsIfs(scope) ? null : val;
+	if (mode === "eval") return /[*?[]/.test(val) ? null : val;
+	if (mode === "strict") {
+		const ifs = ifsOf(scope);
+		const splits = ifs === null || hasIfsChar(val, ifs);
+		return /[$`'";|&()<>*?\s]/.test(val) || splits ? null : val;
+	}
+	return /[*?[\r\v\f]|[+@!]\(/.test(val) ? null : val;
 }
 
-/** @param {Scope} scope */
-const setsIfs = (scope) =>
-	/(^|[^A-Za-z0-9_])IFS=/.test(scope.subject) ||
-	(scope.vars.IFS ?? " \t\n") !== " \t\n";
+/** @param {string} val @param {string} ifs */
+const hasIfsChar = (val, ifs) => [...ifs].some((c) => val.includes(c));
 
 const SOURCING_RE =
 	/(?:(?:^|[;&|(]|then|do|else)[ \t\n\v\f\r]*|\n[ \t\v\f\r]*)(source|\.|eval)[ \t\n\v\f\r]/;
@@ -3637,7 +3697,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {number} segIdx
  * @property {FallbackPath | null} fallback
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {TypedWord[]} typed
  * @property {string[]} leading
  * @property {string} cwd
  * @property {import("./shell-dirs.js").Dirs} cwds
@@ -3857,6 +3917,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
 			aliases: walk.aliases,
 			aliasValues: walk.aliasValues,
+			aliasesUnread: walk.aliasesUnread,
 			integers: walk.integers,
 		},
 	);
@@ -4001,7 +4062,7 @@ function expandRunWords(cw, scope, typedArgs) {
 	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === CONDITIONAL_HEAD) return cw;
-	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
+	const declares = isBareDeclarer(typed, head);
 	const fields = cw.words.map(
 		(w, i) =>
 			(i < cw.wi || (typedArgs && i > cw.wi)
@@ -4011,9 +4072,10 @@ function expandRunWords(cw, scope, typedArgs) {
 	return {
 		...cw,
 		words: fields.flat(),
-		starts: fields.flatMap((held, i) =>
-			held.map(() => entryAt(cw.starts, i, "word start")),
+		typed: fields.flatMap((held, i) =>
+			held.map(() => entryAt(cw.typed, i, "typed word")),
 		),
+		headExpanded: fields[cw.wi]?.[0] !== typed,
 	};
 }
 
@@ -4035,7 +4097,7 @@ function wordFields(word, scope, declares) {
 		return null;
 	const settled = settleWord(word, scope);
 	if (settled === null || settled === word) return null;
-	const fields = settled.split(WORD_BREAK).filter((f) => f !== "");
+	const fields = splitFields(settled);
 	if (fields.length === 0) return null;
 	return fields.map((f) =>
 		knownText(f, []) === f
@@ -4153,7 +4215,9 @@ function passCwdTarget(walk, segIdx, reading) {
 		isSpliceUnread(parsed, segIdx, scope) ||
 		losesCwd(texts) ||
 		(cw.ran && isMaybeCd(own, reading)) ||
-		(head !== null && isCwdMovingAlias(head, walk, new Set()));
+		(head !== null &&
+			((walk.aliasesUnread && ALIAS_NAME.test(head)) ||
+				isRunByAlias(head, walk, isCwdMover, new Set())));
 	return mayMove ? "" : null;
 }
 
@@ -4272,11 +4336,14 @@ function harvestSegment(walk, cw, segIdx) {
 	);
 	const sure = scope.replaying === true || isSureWrite(walk, segIdx);
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
-	else if (command.at < command.words.length)
-		harvestExport(scope, parsed, command.words.slice(command.at), {
+	else if (command.at < command.words.length) {
+		const own = command.words.slice(command.at);
+		const head = command.texts[command.at];
+		harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 			segIdx,
 			sure,
 		});
+	}
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
 
@@ -4412,7 +4479,14 @@ const buildScratchScope = (scope, vars) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable, aliases, aliasValues, integers } = walk;
+	const {
+		functions,
+		coprocRedefinable,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		integers,
+	} = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -4423,6 +4497,7 @@ function openScope(walk) {
 		coprocRedefinable,
 		aliases,
 		aliasValues,
+		aliasesUnread,
 		integers,
 		vars,
 	});
@@ -4456,6 +4531,7 @@ function closeScope(walk) {
 		walk.coprocRedefinable = back.coprocRedefinable;
 		walk.aliases = back.aliases;
 		walk.aliasValues = back.aliasValues;
+		walk.aliasesUnread = back.aliasesUnread;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -4547,21 +4623,32 @@ function arrayElements(body, scope) {
 	/** @type {string[]} */
 	const elements = [];
 	for (const w of commandWords(segment, { bare: true }).words) {
-		if (/[*?[{~]/.test(w.replace(SPAN_SENTINEL_RE, ""))) return null;
-		const r = pathArg(w, inBody);
-		if (r !== null) {
-			elements.push("path" in r ? r.path : "");
-			continue;
-		}
-		const text =
-			hasExpansion(w.replace(SPAN_SENTINEL_RE, "")) ||
-			MULTI_FIELD_REF_RE.test(asWritten(w, parsed.spans))
-				? null
-				: assignedText(w, inBody);
-		if (text === null) return null;
-		elements.push(text);
+		const fields = elementFields(w, inBody);
+		if (fields === null) return null;
+		elements.push(...fields);
 	}
 	return elements;
+}
+
+/**
+ * #6845, #6977
+ * @param {string} w @param {Scope} inBody
+ * @returns {string[] | null}
+ */
+function elementFields(w, inBody) {
+	const bare = w.replace(SPAN_SENTINEL_RE, "");
+	if (/[*?[{~]/.test(bare)) return null;
+	const r = pathArg(w, inBody);
+	if (r !== null) return ["path" in r ? r.path : ""];
+	if (
+		!hasExpansion(bare) &&
+		!MULTI_FIELD_REF_RE.test(asWritten(w, inBody.spans))
+	) {
+		const text = assignedText(w, inBody);
+		return text === null ? null : [text];
+	}
+	const split = settleWord(w, inBody);
+	return split === null ? null : splitFields(split);
 }
 
 /** @param {Scope} scope @param {string} name */
@@ -4731,7 +4818,7 @@ function walkCommands(parsed, fn, ports) {
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
 		walk,
-		(segment, { words, starts, wi, assignEnd, redirs, ran }, segIdx) => {
+		(segment, { words, typed, wi, assignEnd, redirs, ran }, segIdx) => {
 			settleCwdDoubt(walk, segIdx);
 			if (refused !== null) return;
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
@@ -4754,7 +4841,7 @@ function walkCommands(parsed, fn, ports) {
 				segIdx,
 				fallback: commandFallback(parsed, segIdx, ports.fallback),
 				words: own,
-				starts: ran ? starts.slice(wi) : [],
+				typed: ran ? typed.slice(wi) : [],
 				leading,
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
@@ -5292,6 +5379,7 @@ function stepScriptCommand(
 			isNumberName: (name) => isScriptNumberName(next, name, spans),
 			aliases: next.aliases,
 			aliasValues: next.aliasValues,
+			aliasesUnread: next.aliasesUnread,
 			integers: next.integers,
 		},
 	);
@@ -5449,6 +5537,7 @@ function stepScript(state, cw, where) {
 		functions: state.functions,
 		aliases: state.aliases,
 		aliasValues: state.aliasValues,
+		aliasesUnread: state.aliasesUnread,
 		coprocRedefinable: state.coprocRedefinable,
 		bodyMovesCwd: true,
 	})
@@ -7890,7 +7979,7 @@ function mapfileName(args) {
  * @returns {WrittenNames}
  */
 function writtenNames(cw, command) {
-	if (cw.ran) return commandWrites(command);
+	if (cw.ran) return commandWrites(command, cw.headExpanded === true);
 	const { words, assignStart, assignEnd } = cw;
 	const out = assignmentWrites(
 		words.slice(assignStart, assignEnd),
@@ -7925,8 +8014,11 @@ function loopName(word, spans) {
 	return name !== null && isName(name) ? name : null;
 }
 
-/** @param {ReadCommand} command @returns {WrittenNames} */
-function commandWrites(command) {
+/**
+ * @param {ReadCommand} command @param {boolean} headExpanded
+ * @returns {WrittenNames}
+ */
+function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
 	const args = texts.slice(at + 1);
@@ -7937,8 +8029,8 @@ function commandWrites(command) {
 			harvested: [],
 			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
 		};
-	if (isPlainDeclaration(head, args))
-		return declaredWrites(/** @type {string[]} */ (args));
+	const declArgs = declarationArgs(command, headExpanded);
+	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
@@ -7947,6 +8039,29 @@ function commandWrites(command) {
 	};
 	if (mayWriteName(command, collect)) unmodelled.push(null);
 	return { harvested: [], unmodelled };
+}
+
+/**
+ * #6842
+ * @param {string | undefined} typed @param {string | null | undefined} head
+ */
+const isBareDeclarer = (typed, head) =>
+	typeof head === "string" && typed === head && ATTRIBUTE_SETTERS.has(head);
+
+/**
+ * #6842
+ * @param {ReadCommand} command @param {boolean} headExpanded
+ * @returns {(string | null)[]}
+ */
+function declarationArgs({ words, texts, at }, headExpanded) {
+	const args = texts.slice(at + 1);
+	if (headExpanded || at !== 0 || !isBareDeclarer(words[0], texts[0]))
+		return args;
+	return args.map((text, k) => {
+		const word = entryAt(words, k + 1, "declaration word");
+		const assign = text === null ? parseAssignment(word) : null;
+		return assign === null ? text : word.slice(0, assign.valueStart);
+	});
 }
 
 /**
@@ -7978,6 +8093,7 @@ function declaredWrites(args) {
 /**
  * #6734
  * @param {string | null | undefined} head @param {(string | null)[]} args
+ * @returns {args is string[]}
  */
 function isPlainDeclaration(head, args) {
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
@@ -8169,14 +8285,11 @@ function buildReadCommand(words, spans, text) {
 	return { words, texts, at: commandHeadAt(texts), spans };
 }
 
-/** @param {CommandWords} cw @param {ReadCommand} command */
-const mayRedefineUnshown = (cw, command) =>
-	runsUnshownCode(command.texts, command.at) || mayWriteAliases(cw, command);
-
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {Pick<Bindings, "aliases" | "aliasValues" | "integers"> & {
+ * @param {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread" |
+ *   "integers"> & {
  *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
@@ -8190,14 +8303,18 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
-	if (called.some((word) => reading.aliases.has(word)))
+	const isAliasCall = (/** @type {string} */ word) =>
+		reading.aliases.has(word) ||
+		(reading.aliasesUnread && ALIAS_NAME.test(word));
+	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
+		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
+	if (called.some(isAliasCall))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: called.some((word) =>
-				isCwdMovingAlias(word, reading, new Set()),
-			),
+			movesCwd: reading.aliasesUnread || isRunByCall(isCwdMover),
+			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (runsApart(parsed, head)) return UNBOUND;
 	const reassigned = new Set(
@@ -8211,6 +8328,11 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const defined = literalAliases(command);
 	const aliases = defined?.map(({ name }) => name) ?? null;
 	const aliasValues = defined ?? [];
+	const { aliasesUnread, wholeNameAliases } = unreadAliasWrites(
+		cw,
+		command,
+		aliases !== null,
+	);
 	const integers = integerNames(command);
 	if (
 		isEvaluatingLet(command, isNumberName) ||
@@ -8228,8 +8350,9 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
-			aliases: aliases ?? [],
+			aliases: aliases ?? wholeNameAliases,
 			aliasValues,
+			aliasesUnread,
 			integers,
 		};
 	if (aliases !== null)
@@ -8238,19 +8361,26 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
 			aliasValues,
+			aliasesUnread,
 			integers,
 		};
 	return {
 		...UNBOUND,
-		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
+		commands:
+			aliasesUnread || runsUnshownCode(command.texts, command.at)
+				? UNSHOWN_REDEFINABLE
+				: [],
+		aliases: wholeNameAliases,
+		aliasesUnread,
 		integers,
 	};
 }
 
 /**
  * @typedef {{ commands: readonly string[], aliases: readonly string[],
- *   aliasValues: readonly AliasValue[], reachesEnclosing: boolean,
- *   movesCwd: boolean, integers: readonly string[] }} Rebinding
+ *   aliasValues: readonly AliasValue[], aliasesUnread: boolean,
+ *   reachesEnclosing: boolean, movesCwd: boolean,
+ *   integers: readonly string[] }} Rebinding
  */
 
 /** @type {Rebinding} */
@@ -8258,6 +8388,7 @@ const UNBOUND = {
 	commands: [],
 	aliases: [],
 	aliasValues: [],
+	aliasesUnread: false,
 	reachesEnclosing: false,
 	movesCwd: false,
 	integers: [],
@@ -8286,14 +8417,26 @@ function literalAliases({ words, texts, at, spans }) {
 const UNREAD_ALIAS_VALUE = /["'\\$`]|\s$/;
 const ALIAS_VALUE_BREAK = /[\s;&|()<>{}!]+/;
 const CWD_MOVERS = new Set(["cd", "pushd", "popd", ...CODE_RUNNERS]);
+/** #6982 */
+const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
+
+/** @param {string} word */
+const isCwdMover = (word) => CWD_MOVERS.has(word);
+
+/** @param {string} word */
+const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);
+
+/** @param {string} word */
+const isAliasTableWord = (word) => word.includes("BASH_ALIASES");
 
 /**
  * @param {string} name
  * @param {Pick<Bindings, "aliases" | "aliasValues">} bound
+ * @param {(word: string) => boolean} runner
  * @param {Set<string>} seen
  * @returns {boolean}
  */
-function isCwdMovingAlias(name, bound, seen) {
+function isRunByAlias(name, bound, runner, seen) {
 	if (seen.has(name) || !bound.aliases.has(name)) return false;
 	seen.add(name);
 	const values = bound.aliasValues.get(name);
@@ -8304,7 +8447,7 @@ function isCwdMovingAlias(name, bound, seen) {
 			value
 				.split(ALIAS_VALUE_BREAK)
 				.some(
-					(word) => CWD_MOVERS.has(word) || isCwdMovingAlias(word, bound, seen),
+					(word) => runner(word) || isRunByAlias(word, bound, runner, seen),
 				),
 	);
 }
@@ -8333,7 +8476,7 @@ function withValues(map, added) {
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string>,
  *   aliasValues: ReadonlyMap<string, readonly string[]>,
- *   integers: ReadonlySet<string> }} Bindings
+ *   aliasesUnread: boolean, integers: ReadonlySet<string> }} Bindings
  * @typedef {{ name: string, value: string }} AliasValue
  */
 
@@ -8343,18 +8486,27 @@ const emptyBindings = () => ({
 	coprocRedefinable: false,
 	aliases: new Set(),
 	aliasValues: new Map(),
+	aliasesUnread: false,
 	integers: new Set(),
 });
 
 /** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{ functions, coprocRedefinable, aliases, aliasValues, integers },
+	{
+		functions,
+		coprocRedefinable,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		integers,
+	},
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
 	aliasValues: withValues(aliasValues, rebinding.aliasValues),
+	aliasesUnread: aliasesUnread || rebinding.aliasesUnread,
 	integers: withNames(integers, rebinding.integers),
 });
 
@@ -8369,10 +8521,50 @@ const withEnclosingRebinding = (frames, rebinding) =>
 		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
-const mayWriteAliases = (cw, command) =>
+const isNamingAliasTable = (cw, command) =>
 	[...cw.words.map((w) => asWritten(w, command.spans)), ...command.texts].some(
-		(w) => w?.includes("BASH_ALIASES"),
-	) || mayWriteName(command, isUnknownName);
+		(w) => typeof w === "string" && isAliasTableWord(w),
+	);
+
+/** @param {CommandWords} cw @param {ReadCommand} command */
+const mayWriteAliases = (cw, command) =>
+	isNamingAliasTable(cw, command) || mayWriteName(command, isUnknownName);
+
+/** #6982 */
+const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
+
+/**
+ * #6982
+ * @param {CommandWords} cw @param {ReadCommand} command
+ * @param {boolean} aliasOperandsRead
+ */
+function unreadAliasWrites(cw, command, aliasOperandsRead) {
+	const verb = command.texts[command.at];
+	const writes = mayWriteAliases(cw, command);
+	const setsWholeName =
+		typeof verb === "string" &&
+		WHOLE_NAME_SETTERS.has(verb) &&
+		!isNamingAliasTable(cw, command) &&
+		!hasArrayOrUnreadOption(command.texts.slice(command.at + 1));
+	return {
+		aliasesUnread:
+			(!aliasOperandsRead && verb === "alias") || (writes && !setsWholeName),
+		wholeNameAliases: writes && setsWholeName ? ["0"] : [],
+	};
+}
+
+/**
+ * #6982
+ * @param {(string | null)[]} args
+ */
+function hasArrayOrUnreadOption(args) {
+	for (const arg of args) {
+		if (arg === null) return true;
+		if (arg === "--" || !isOptionWord(arg)) return false;
+		if (/[aA]/.test(arg)) return true;
+	}
+	return false;
+}
 
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
 
@@ -9076,6 +9268,7 @@ function codeReading(walk) {
 		functions: walk.functions,
 		aliases: walk.aliases,
 		aliasValues: walk.aliasValues,
+		aliasesUnread: walk.aliasesUnread,
 		coprocRedefinable: walk.coprocRedefinable,
 		bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
 	};
@@ -9114,8 +9307,15 @@ function isCwdKeepingEval(args, reading) {
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
-	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
-	Object.assign(inner, { functions, aliases, aliasValues, coprocRedefinable });
+	const { functions, aliases, aliasValues, aliasesUnread, coprocRedefinable } =
+		reading;
+	Object.assign(inner, {
+		functions,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		coprocRedefinable,
+	});
 	let callsOuter = false;
 	eachSegment(inner, (_segment, cw, segIdx) => {
 		settleCwdDoubt(inner, segIdx);
@@ -10046,6 +10246,9 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		innermostLaunch: st.innermostLaunch,
 		opensScript: st.opensScript,
 		envClears: st.envClears,
+		...(st.stdinScriptUnread && {
+			stdinScriptUnread: /** @type {const} */ (true),
+		}),
 	};
 }
 
@@ -10151,6 +10354,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	keepsEnv: false,
 	preserved: [],
 	stdin,
+	stdinScriptUnread: false,
 	pending,
 });
 
@@ -10206,6 +10410,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {ScriptLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {string | null} stdin
+ * @property {boolean} stdinScriptUnread
  */
 
 /**
@@ -10465,26 +10670,22 @@ function isLastpipeAssignment(word, spans) {
  * @param {Strip} st
  * @param {string} w
  * @param {string[]} spans
- * @returns {"next" | null}
+ * @returns {"next" | "done" | null}
  */
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	const stdin = stdinScriptOf(st, w, spans);
-	return stdin === null ? null : stripStdinShell(st, stdin, spans);
-}
-
-/**
- * @param {Strip} st @param {string} w @param {string[]} spans
- * @returns {string | null}
- */
-const stdinScriptOf = (st, w, spans) =>
-	isStdinShell(
-		w,
-		st.ws.slice(1).map((x) => literal(x, spans).text),
+	if (
+		!isStdinShell(
+			w,
+			st.ws.slice(1).map((x) => literal(x, spans).text),
+		)
 	)
-		? st.stdin
-		: null;
+		return null;
+	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
+	st.stdinScriptUnread = true;
+	return "done";
+}
 
 /**
  * @param {Strip} st
@@ -10885,7 +11086,7 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6828, #6904
+ * #6828, #6904, #7008
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
@@ -10900,6 +11101,7 @@ function runScripts(run, cmd) {
 		...nestRun(NO_RUN_ENV, cmd.leading, run),
 		cwds: run.dirs(),
 	};
+	const shellLaunch = () => run.innermostLaunch ?? cmd.shellLaunch();
 	return [
 		...(evaled === NOT_EVAL
 			? []
@@ -10908,9 +11110,20 @@ function runScripts(run, cmd) {
 						...evaled,
 						callerScope: cmd.evalScope(),
 						...context,
-						launch: run.innermostLaunch ?? cmd.shellLaunch(),
+						launch: shellLaunch(),
 					},
 				]),
+		...(run.stdinScriptUnread
+			? [
+					{
+						text: null,
+						unread: true,
+						callerScope: undefined,
+						...context,
+						launch: shellLaunch(),
+					},
+				]
+			: []),
 		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
 			? firstRunScript(run, cmd)
 			: [
