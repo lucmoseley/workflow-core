@@ -432,6 +432,7 @@ const isChainEnd = (joins, segIdx) =>
  * @property {number} assignEnd
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
+ * @property {boolean} [headExpanded]
  */
 
 /**
@@ -3411,6 +3412,7 @@ function expandHead(cw, scope) {
 		...cw,
 		words: cw.words.toSpliced(cw.wi, 1, ...held),
 		starts: cw.starts.toSpliced(cw.wi, 1, ...held.map(() => at)),
+		headExpanded: true,
 	};
 }
 
@@ -7015,7 +7017,7 @@ function mapfileName(args) {
  * @returns {WrittenNames}
  */
 function writtenNames(cw, command) {
-	if (cw.ran) return commandWrites(command);
+	if (cw.ran) return commandWrites(command, !cw.headExpanded);
 	const { words, assignStart, assignEnd } = cw;
 	const out = assignmentWrites(
 		words.slice(assignStart, assignEnd),
@@ -7050,8 +7052,11 @@ function loopName(word, spans) {
 	return name !== null && isName(name) ? name : null;
 }
 
-/** @param {ReadCommand} command @returns {WrittenNames} */
-function commandWrites(command) {
+/**
+ * @param {ReadCommand} command @param {boolean} headAsWritten
+ * @returns {WrittenNames}
+ */
+function commandWrites(command, headAsWritten) {
 	const { texts, at } = command;
 	const head = texts[at];
 	const args = texts.slice(at + 1);
@@ -7062,8 +7067,8 @@ function commandWrites(command) {
 			harvested: [],
 			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
 		};
-	if (isPlainDeclaration(head, args))
-		return declaredWrites(/** @type {string[]} */ (args));
+	const declArgs = declarationArgs(command, headAsWritten);
+	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
@@ -7072,6 +7077,21 @@ function commandWrites(command) {
 	};
 	if (mayWriteName(command, collect)) unmodelled.push(null);
 	return { harvested: [], unmodelled };
+}
+
+/**
+ * #6842
+ * @param {ReadCommand} command @param {boolean} headAsWritten
+ * @returns {(string | null)[]}
+ */
+function declarationArgs({ words, texts, at }, headAsWritten) {
+	const args = texts.slice(at + 1);
+	if (!headAsWritten || at !== 0 || words[0] !== texts[0]) return args;
+	return args.map((text, k) => {
+		const word = entryAt(words, k + 1, "declaration word");
+		const assign = text === null ? parseAssignment(word) : null;
+		return assign === null ? text : word.slice(0, assign.valueStart);
+	});
 }
 
 /**
@@ -7103,6 +7123,7 @@ function declaredWrites(args) {
 /**
  * #6734
  * @param {string | null | undefined} head @param {(string | null)[]} args
+ * @returns {args is string[]}
  */
 function isPlainDeclaration(head, args) {
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
