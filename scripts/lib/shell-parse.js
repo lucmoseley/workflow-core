@@ -883,9 +883,11 @@ function splicesBySegment(parsed, found, values) {
 function parseOnce(subject, spans) {
 	const outer = maskSubject(subject, spans);
 	const { masked, heredocLines } = outer;
-	/** @type {FallbackRange[]} */
-	const deep = [];
-	const { text: relexed, bodies } = relexBackticks(outer, spans, false, deep);
+	const {
+		text: relexed,
+		bodies,
+		fallbacks: deep,
+	} = relexBackticks(outer, spans, false);
 	const ownFallbacks = segmentFallbacks(relexed, [
 		...relexedFallen(outer, spans),
 		...deep,
@@ -1021,10 +1023,10 @@ function keptRanges(kept, paths) {
 }
 
 /**
- * @param {{ masked: string, fallen: FallbackRange[] }} read @param {string[]} spans
+ * @param {{ masked: string, fallen?: FallbackRange[] }} read @param {string[]} spans
  * @returns {FallbackRange[]}
  */
-function relexedFallen({ masked, fallen }, spans) {
+function relexedFallen({ masked, fallen = [] }, spans) {
 	const relexedAt = withScratchSpans(spans, () =>
 		relexedOffsets(masked, fallen, spans),
 	);
@@ -1065,19 +1067,22 @@ function segmentFallbacks(relexed, ranges) {
 }
 
 /**
+ * @typedef {{ masked: string, bodies: ReadBodies, heredocsTaken?: boolean }} BacktickRead
+ */
+
+/**
  * #6762 #7141
- * @param {{ masked: string, bodies: ReadBodies, cut?: boolean }} read
- * @param {string[]} spans @param {boolean} nested
- * @param {FallbackRange[]} [deep]
- * @returns {{ text: string, bodies: ReadBodies }}
+ * @param {BacktickRead} read @param {string[]} spans @param {boolean} nested
+ * @returns {{ text: string, bodies: ReadBodies, fallbacks: FallbackRange[] }}
  */
 function relexBackticks(
-	{ masked, bodies, cut = false },
+	{ masked, bodies, heredocsTaken = false },
 	spans,
 	nested,
-	deep = [],
 ) {
 	let text = "";
+	/** @type {FallbackRange[]} */
+	const fallbacks = [];
 	let from = 0;
 	let taken = 0;
 	/** @type {ReadBodies} */
@@ -1092,50 +1097,51 @@ function relexBackticks(
 		const { read: bodyRead, took } = backtickBodyRead(
 			inside,
 			spans,
-			cut,
+			heredocsTaken,
 			bodies.inOrder.slice(taken),
 		);
 		taken += took;
-		const inner = relexedFallen(bodyRead, spans);
-		const body = relexBackticks(bodyRead, spans, true, inner);
+		const ownFallen = relexedFallen(bodyRead, spans);
+		const body = relexBackticks(bodyRead, spans, true);
 		read.inOrder.push(...body.bodies.inOrder);
 		read.stray.push(...body.bodies.stray);
 		const closed = end >= 0 || nested;
 		const closers = closed ? ")".repeat(scopeBalance(body.text).open + 1) : "";
 		const start = text.length;
 		text += `$(${body.text}${closers}${")".repeat(scopeBalance(inside).past)}`;
-		if (nested) deep.push([start, text.length, "nested-backtick"]);
+		if (nested) fallbacks.push([start, text.length, "nested-backtick"]);
 		else
-			for (const [a, b, path] of inner)
-				deep.push([a + start + 2, b + start + 2, path]);
+			for (const [a, b, path] of [...ownFallen, ...body.fallbacks])
+				fallbacks.push([a + start + 2, b + start + 2, path]);
 		from = end;
 		if (end < 0) break;
 	}
 	read.inOrder.push(...bodies.inOrder.slice(taken));
-	return { text: from < 0 ? text : text + masked.slice(from), bodies: read };
+	const tail = from < 0 ? "" : masked.slice(from);
+	return { text: text + tail, bodies: read, fallbacks };
 }
 
 /**
  * #6744
- * @param {string} inside @param {string[]} spans @param {boolean} cut
+ * @param {string} inside @param {string[]} spans @param {boolean} heredocsTaken
  * @param {HeredocBody[]} unplaced
+ * @returns {{ read: BacktickRead, took: number }}
  */
-function backtickBodyRead(inside, spans, cut, unplaced) {
+function backtickBodyRead(inside, spans, heredocsTaken, unplaced) {
 	const written = asWritten(inside, spans);
 	const command = withLoneBackslashEscaped(backtickCommand(written, false));
-	if (!cut && isReadRaw(inside, spans))
+	const raw = hasBareBodySpan(inside, spans);
+	if (!heredocsTaken && raw)
 		return { read: maskSubject(command, spans), took: 0 };
 	const took = heredocOpeners(inside, spans).length;
 	const masked =
-		command === written ? inside : maskText(new Lexer(spans), command);
-	/** @type {FallbackRange[]} */
-	const fallen = [];
+		command === written && !raw ? inside : maskText(new Lexer(spans), command);
 	const bodies = { inOrder: unplaced.slice(0, took), stray: [] };
-	return { read: { masked, bodies, fallen, cut: true }, took };
+	return { read: { masked, bodies, heredocsTaken: true }, took };
 }
 
 /** @param {string} inside @param {string[]} spans */
-function isReadRaw(inside, spans) {
+function hasBareBodySpan(inside, spans) {
 	let raw = false;
 	scanSentinels(inside, (_, idx) => {
 		if (idx !== null && spans[idx]?.startsWith(BARE_BODY)) raw = true;

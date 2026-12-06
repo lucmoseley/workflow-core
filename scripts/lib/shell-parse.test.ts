@@ -11372,6 +11372,23 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		]);
 	});
 
+	it.each([
+		['echo "`true; echo \\`true\ngh pr create\\``"; echo "\ngit s"'],
+		['echo "`true; echo \\`gh pr create\ntrue\\``"; echo "\ngit s"'],
+		['echo "`true; echo \\`cat <<E\nq\nE\ngh pr create\\``"; echo "\ngit s"'],
+	])(
+		"walks and names a multi-line nested backtick in a quoted body the per-line fallback cut: %j (#6762)",
+		(command) => {
+			const { spans } = parseCommand(command);
+			const read = walkMap(command, (c) => [
+				c.words.map((w) => asWritten(w, spans)),
+				c.fallback,
+			]);
+			expect(read).toContainEqual([["gh", "pr", "create"], "nested-backtick"]);
+			expect(read.flatMap(([words]) => words)).not.toContain("q");
+		},
+	);
+
 	it("names the likelier path where two read one command", () => {
 		expect(
 			fallbacks('x="a\nb"; echo `a \\`git push\\` c`; echo "\ngit s"'),
