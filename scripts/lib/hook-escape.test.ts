@@ -251,6 +251,54 @@ describe("an escape inside a double-quoted substitution (#6789)", () => {
 	});
 });
 
+describe("a loop or function body's first pass (#6773)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done",
+		"x=WFC_ALLOW_BRANCH; f() { export $x=1 $y; }; f",
+		"bash -c 'x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done'",
+	])("refuses %s, the escape its first pass exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("passes x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f, whose call exports FOO", () => {
+		expect(
+			denial("x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f"),
+		).toBeNull();
+	});
+});
+
+describe("a loop's later pass or a function's call (#7046)", () => {
+	it.each([
+		"x=OTHER; for i in 1 2; do export $x=1; x=WFC_ALLOW_BRANCH; done",
+		"x=A; y=B; while true; do export $x=1; x=$y; y=WFC_ALLOW_BRANCH; done",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH f",
+		"g() { export $x=1; }; f() { g; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=FOO; f; x=WFC_ALLOW_BRANCH; f",
+	])("refuses %s, the escape a later pass or the call exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		"x=FOO; for i in 1 2; do export $x=1; done",
+		"f() { f; export $x=1; }; x=FOO; f",
+	])("passes %s, whose every pass and call exports FOO", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it("logs as unjudged a call whose replay spends the step budget", () => {
+		const log = vi.fn();
+		const body = Array.from({ length: 700 }, () => "g").join("; ");
+		expect(
+			denial(`g() { :; }; f() { ${body}; }; x=WFC_ALLOW_BRANCH; f`, { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("past the replay budget"),
+			expect.any(String),
+		);
+	});
+});
+
 describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
 	it.each([
 		'export "WFC_ALLOW_BRANCH=1"',
