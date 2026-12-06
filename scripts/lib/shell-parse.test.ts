@@ -10310,12 +10310,46 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, null],
-		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, null],
-		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, null],
+		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, "gh:pr:create"],
+		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, "gh pr"],
+		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`x="\${b[*]}"; eval "$x"`, null],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
+	});
+});
+
+describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () => {
+	it.each([
+		["IFS=:; x=gh:pr:create; $x", ["gh", "pr", "create"]],
+		["IFS=:; x=gh:pr:; $x", ["gh", "pr"]],
+		['IFS=": "; x="gh : pr:create"; $x', ["gh", "pr", "create"]],
+		["IFS=$'\\t'; x=$'gh\\tpr'; $x", ["gh", "pr"]],
+		['IFS=:; x="gh pr create"; $x', ["gh pr create"]],
+		['IFS=; x="gh pr create"; $x', ["gh pr create"]],
+		["IFS=+-/; x=gh,pr; $x", ["gh,pr"]],
+		["IFS=a-c; x=gh_b_pr; $x", ["gh_b_pr"]],
+		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
+		[`IFS=:; y="gh:pr:create"; a=($y); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`y="gh pr"; a=($y); "\${a[@]}" create`, ["gh", "pr", "create"]],
+		[`IFS=:; a=(gh pr create); ${"$"}{a[*]}`, ["gh", "pr", "create"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each(["IFS=:; x=:gh:pr; $x", "IFS=:; x=gh::pr; $x"])(
+		"leaves %s, which splits an empty field, unknown",
+		(command) => {
+			expect((lastRun(command) ?? [])[0]).toBe("$x");
+		},
+	);
+
+	it.each([
+		['IFS=:; x="a:b"; rm $x', null],
+		['IFS=$1; x="a:b"; rm $x', null],
+		['IFS=,; x="a:b"; rm $x', "a:b"],
+	])("resolves %s's argument to the path %j", (command, path) => {
+		expect(walkMap(command, (c) => c.resolveWord("$x")).at(-1)).toBe(path);
 	});
 });
 
@@ -10391,7 +10425,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
 		[`eval '$y;'"$u"`, null],
 		[`x='a *'; eval $x`, null],
-		[`x='a;b'; IFS=:; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, "a;b"],
 		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
 		[`x=\\$y; eval "$x"`, "$y"],
 		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],

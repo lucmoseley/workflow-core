@@ -115,6 +115,14 @@ describe("a pull request is denied", () => {
 		},
 	);
 
+	it.each([
+		"IFS=:; x=gh:pr:create; $x",
+		`IFS=:; y=gh:pr:create; a=($y); "\${a[@]}"`,
+		`unset IFS; a=(gh pr create); eval "\${a[*]}"`,
+	])("%s, a head split on an assigned IFS (#6845)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
@@ -281,6 +289,8 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; bash -c '$x'`,
 		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
+		'IFS=:; x="gh pr create --fill"; $x',
+		'IFS=; x="gh pr create --fill"; $x',
 		"gh pr view 12",
 		"gh pr create --help",
 		"gh api repos/o/r/pulls",
