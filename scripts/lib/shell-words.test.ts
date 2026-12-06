@@ -568,6 +568,94 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 	});
 });
 
+describe("unwrap reads the commands find's exec actions run (#6855)", () => {
+	const runs = (command: string) =>
+		one(command, (c, spans) =>
+			unwrap(c.words, spans).map((r) => ({
+				words: r.words.map((w) => literal(w, spans).text),
+				dirs: r.chdirs.map((d) => d.dir),
+			})),
+		);
+
+	it.each([
+		[
+			"find . -exec gh pr create --fill \\;",
+			[["gh", "pr", "create", "--fill"]],
+		],
+		["find . -ok rm {} ';'", [["rm", "{}"]]],
+		["find . -exec grep -l x {} +", [["grep", "-l", "x", "{}"]]],
+		["find . -exec echo {} x + \\;", [["echo", "{}", "x", "+"]]],
+		[
+			"find . -name x -exec grep -l x {} \\; -exec rm {} \\;",
+			[
+				["grep", "-l", "x", "{}"],
+				["rm", "{}"],
+			],
+		],
+	])("keeps find's run and queues each action's in %s", (command, queued) => {
+		const [find, ...rest] = runs(command);
+		expect(find?.words[0]).toBe("find");
+		expect(rest.map((r) => r.words)).toEqual(queued);
+		expect(rest.every((r) => r.dirs.length === 0)).toBe(true);
+	});
+
+	it.each([
+		[
+			"find . -name -exec -exec gh pr create {} \\;",
+			["gh", "pr", "create", "{}"],
+		],
+		["find . -path -ok -exec gh pr create \\;", ["gh", "pr", "create"]],
+		["find . -newermt -ok -exec gh pr create \\;", ["gh", "pr", "create"]],
+		["find . -fprintf f -exec -exec gh pr create \\;", ["gh", "pr", "create"]],
+		[
+			"find . -xattrname -exec -o -exec gh pr create \\;",
+			["gh", "pr", "create"],
+		],
+	])("reads past a test's value, as find does, in %s", (command, queued) => {
+		expect(
+			runs(command)
+				.slice(1)
+				.map((r) => r.words),
+		).toEqual([queued]);
+	});
+
+	it("ends an action at each word whose text it cannot know, and at its literal end", () => {
+		expect(
+			runs("find . -exec gh pr create $T -exec rm {} \\;")
+				.slice(1)
+				.map((r) => r.words),
+		).toEqual([
+			["gh", "pr", "create"],
+			["gh", "pr", "create", "$T", "-exec", "rm", "{}"],
+			["rm", "{}"],
+		]);
+	});
+
+	it.each([
+		["find . -execdir git push origin main \\;", ["."]],
+		["find -okdir git push {} ';'", ["."]],
+		["find -L a b -execdir git push {} +", ["a", ".", "b"]],
+		["find /x/y.js -execdir git push {} +", ["/x/y.js", "/x"]],
+	])(
+		"runs %s's -execdir command at each start point and its parent",
+		(command, starts) => {
+			const [, ...rest] = runs(command);
+			expect(rest.map((r) => r.dirs)).toEqual(starts.map((s) => [s]));
+			expect(rest.every((r) => r.words[0] === "git")).toBe(true);
+		},
+	);
+
+	it.each([
+		"find . -name x -print",
+		"find . -exec rm {}",
+		"find . -execdir git push origin main +",
+		"find . -ok gh pr create {} +",
+		"find . -okdir gh pr create {} +",
+	])("queues nothing for %s, whose action runs nothing", (command) => {
+		expect(runs(command)).toHaveLength(1);
+	});
+});
+
 describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 	const strip = (command: string) =>
 		one(command, (c, spans) => unwrap(c.words, spans)[0]);
