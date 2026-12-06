@@ -1304,7 +1304,7 @@ function matchAt(typed, text, from, escapeDepth) {
 		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
 			at = text.indexOf("\n", at);
 		if ('"\\$`'.includes(typed.charAt(i)))
-			at += escapedRunAt(text, at, typed.charAt(i), escapeDepth);
+			at += escapePrefixLength(text, at, typed.charAt(i), escapeDepth);
 		if (typed.charAt(i) === text.charAt(at)) {
 			textAt.push(at++);
 			continue;
@@ -1330,7 +1330,12 @@ function backtickOpenerAt(text, at, opener) {
  * @param {string} text @param {number} at @param {string} char
  * @param {number} escapeDepth
  */
-function escapedRunAt(text, at, char, escapeDepth) {
+function escapePrefixLength(text, at, char, escapeDepth) {
+	if ('"$'.includes(char)) {
+		let run = 0;
+		while (text.charAt(at + run) === "\\") run++;
+		return text.charAt(at + run) === char && run < 2 ** escapeDepth ? run : 0;
+	}
 	for (let level = escapeDepth; level > 0; level--) {
 		const run = escapeRun(level);
 		if (text.startsWith(run + char, at)) return run.length;

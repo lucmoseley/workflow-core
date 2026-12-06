@@ -10087,6 +10087,7 @@ describe("a bare backtick body holding a backtick nested two escape levels deep 
 
 	it.each([
 		["echo `echo \\`echo \\$HOME\\``; git push", " git push"],
+		["x=`echo \\`echo \\\\$HOME\\``; git s", " git s"],
 		["x=`echo \\`echo \\$(git push)\\``; git s", "git push"],
 		["x=`echo \\`echo \\\\\\$(git push)\\``; git s", "git push"],
 		["x=`echo $(echo \\`echo \\$HOME\\`)`; git s", " git s"],
