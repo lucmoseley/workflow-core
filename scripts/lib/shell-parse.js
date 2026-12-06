@@ -2528,7 +2528,7 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 }
 
 /**
- * #6649
+ * #6649 #6754
  * @param {string[]} kept @param {string[]} body @param {string[]} closers
  */
 function closeQuoteScopes(kept, body, closers) {
@@ -2537,6 +2537,7 @@ function closeQuoteScopes(kept, body, closers) {
 	const masked = [...kept, ...body, ...closers].join("\n");
 	const left =
 		openScopeCount(masked) - openScopeCount(joined.slice(0, headLength));
+	if (left < 0) return dropTrailingClosers([...body, ...closers], -left);
 	const tick = left > 0 && unclosedBacktickAt(masked) >= headLength;
 	const parens = ")".repeat(Math.max(0, left - (tick ? 1 : 0)));
 	return [
@@ -2545,6 +2546,19 @@ function closeQuoteScopes(kept, body, closers) {
 		...closers,
 		...(parens ? [parens] : []),
 	];
+}
+
+/** @param {string[]} texts @param {number} excess */
+function dropTrailingClosers(texts, excess) {
+	let owed = excess;
+	const trimmed = [...texts];
+	for (const [i, text] of [...texts.entries()].reverse()) {
+		const trailing = Math.min(owed, endRun(text, ")").length);
+		trimmed[i] = text.slice(0, text.length - trailing);
+		owed -= trailing;
+		if (owed === 0 || trimmed[i] !== "") break;
+	}
+	return trimmed;
 }
 
 /** @param {string} masked */
@@ -6762,8 +6776,10 @@ const ANY_NAME = "*";
 const isOptionWord = (text) => text != null && /^[-+]/.test(text);
 
 /** @param {ReadCommand} command */
-const isAttributeSetter = ({ texts, at }) =>
-	ATTRIBUTE_SETTERS.has(texts[at] ?? "");
+const isAttributeSetter = ({ texts, at }) => {
+	const word = texts[at];
+	return word != null && ATTRIBUTE_SETTERS.has(word);
+};
 
 /** @param {ReadCommand} command @returns {string[]} */
 function integerNames({ texts, at }) {
@@ -9274,7 +9290,8 @@ function queueFindExecs(st, spans) {
 	/** @type {PendingRun[]} */
 	const runs = [];
 	for (let i = 1; i < texts.length; i++) {
-		const action = texts[i] ?? "";
+		const action = texts[i];
+		if (action === undefined) break;
 		if (!FIND_EXEC_ACTIONS.includes(action)) {
 			i += findValueCount(action);
 			continue;

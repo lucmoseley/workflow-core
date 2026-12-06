@@ -9455,6 +9455,20 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 });
 
 describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
+	const expectEnclosingCwds = (command: string, enclosing: string[]) => {
+		expect(
+			walkMap(
+				`${command}; git push; echo "\ngit s"`,
+				(c) => `${c.words[0]}@${c.cwd}`,
+				{ isDir: () => true },
+			).filter((run) => run.startsWith("git")),
+		).toEqual([
+			...enclosing.map((cwd) => `git@${cwd}`),
+			"git@/start",
+			"git@/start",
+		]);
+	};
+
 	it.each([
 		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
 		['echo "$(cd /tmp # `\nflock "a\nb" true)"', []],
@@ -9499,19 +9513,31 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 		],
 	])(
 		"closes the scopes that text leaves open and no scope opened before the quote, as the plain row of #6586 does: %j",
-		(command, enclosing) => {
-			expect(
-				walkMap(
-					`${command}; git push; echo "\ngit s"`,
-					(c) => `${c.words[0]}@${c.cwd}`,
-					{ isDir: () => true },
-				).filter((run) => run.startsWith("git")),
-			).toEqual([
-				...enclosing.map((cwd) => `git@${cwd}`),
-				"git@/start",
-				"git@/start",
-			]);
-		},
+		expectEnclosingCwds,
+	);
+
+	it.each([
+		['(cd /x; echo "$(cd /tmp; flock "a\n) b\nc" true)"; git status)', ["/x"]],
+		[
+			'(cd /x; echo "$(cd /tmp; flock "a\n) b\n) c\nd" true)"; git status)',
+			["/x"],
+		],
+		['(cd /x; echo "a\n$(cd /tmp; flock "a\nb" true)"; git status)', ["/x"]],
+		[
+			'(cd /x && echo "$(cd /tmp && flock "a\nb" true; echo `gh x\n`)"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x && echo "$(cd /tmp && true; echo `gh x\n`"true\ngh y")"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x; echo "$(case y in\na) cd /tmp;; esac; flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+	])(
+		"closes no scope opened before the quote where its text closes one twice, as the rows above close each once (#6754): %j",
+		expectEnclosingCwds,
 	);
 });
 
