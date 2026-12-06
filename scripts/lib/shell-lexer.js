@@ -446,8 +446,11 @@ class Lexer {
 	}
 
 	/** #6742 */
-	carryScopesAndSubstitutions() {
+	endSubstitutionLines() {
 		for (const body of this.substitutions) body.lex("\n");
+	}
+
+	carryScopesAndSubstitutions() {
 		this.carriedScopes = this.scopes.buildCarried();
 		this.carriedSubstitutions = this.saveSubstitutions();
 	}
