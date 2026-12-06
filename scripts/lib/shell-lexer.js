@@ -651,10 +651,7 @@ class Lexer {
 	lexEscaped(text, i) {
 		this.escaped = false;
 		const c = text.charAt(i);
-		const quoted = this.backtickFrame()?.quoted ?? false;
-		this.openBacktickCommand()?.lex(
-			backtickEscapes(quoted).includes(c) ? c : `\\${c}`,
-		);
+		this.openBacktickCommand()?.lex(this.readBacktickEscape(c));
 		if (this.frames) this.span += c;
 		else if (c === "\n") return i + 1;
 		else {
@@ -906,12 +903,17 @@ class Lexer {
 		return j + 1;
 	}
 
+	/** @param {string} c */
+	readBacktickEscape(c) {
+		const quoted = this.backtickFrame()?.quoted ?? false;
+		return backtickEscapes(quoted).includes(c) ? c : `\\${c}`;
+	}
+
 	/**
 	 * @param {string} text @param {number} i
 	 * @returns {{ piece: string, rawAt: number[], end: number }}
 	 */
 	backtickRun(text, i) {
-		const escapes = backtickEscapes(this.backtickFrame()?.quoted ?? false);
 		let piece = "";
 		/** @type {number[]} */
 		const rawAt = [];
@@ -921,10 +923,7 @@ class Lexer {
 			if (c === "`" || (c === "\\" && j === text.length - 1)) break;
 			const at = j;
 			let read = c;
-			if (c === "\\") {
-				const d = text.charAt(++j);
-				read = escapes.includes(d) ? d : `\\${d}`;
-			}
+			if (c === "\\") read = this.readBacktickEscape(text.charAt(++j));
 			rawAt.push(...new Array(read.length).fill(at));
 			piece += read;
 		}
