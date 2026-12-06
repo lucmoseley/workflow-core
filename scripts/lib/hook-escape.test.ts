@@ -142,6 +142,20 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	);
 
 	it.each([
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nx\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+	])(
+		"%s, its $(…) closed past a here-document whose body was read out (#6772)",
+		(command) => {
+			const reason = denial(command);
+			expect(reason).toContain(FRAMING);
+			expect(reason).not.toContain("rule:parse-fallback");
+		},
+	);
+
+	it.each([
 		"x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
 		"echo $'a\\'b'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"echo \\$'x'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -212,6 +226,33 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 			);
 		},
 	);
+});
+
+describe("an export's words are read before its own assignments land (#6928)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
+		"x=WFC_ALLOW_BRANCH; export $y $x=1",
+		"x=WFC_ALLOW_BRANCH; declare -x $x=1 $y",
+	])(
+		"%s is refused, every word read before the unsettled $y forgets x",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1 is refused, $x expanding before the export's own x lands", () => {
+		expect(denial("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1")).toContain(
+			FRAMING,
+		);
+	});
+
+	it("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1 passes, logging nothing", () => {
+		const log = vi.fn();
+		expect(
+			denial("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1", { log }),
+		).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
 });
 
 describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
@@ -378,6 +419,13 @@ describe("a -c script or eval text read in part (#6866)", () => {
 });
 
 describe("what it does not judge", () => {
+	it.each([
+		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 y\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+	])("%s, a here-document body in a subscript's $(…) (#6772)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
 	it.each([
 		"grep -n WFC_ALLOW_BRANCH scripts/",
 		"grep -rn 'WFC_ALLOW_BRANCH=1' .husky",
@@ -560,13 +608,6 @@ describe("a command it judges that the parser read only through a fallback path 
 		expect(
 			fallbackDenial('bash -c "echo hi\nWFC_ALLOW_BRANCH=1 git commit -m x"'),
 		).toContain("rejoins a shell script that spans lines");
-	});
-
-	it.each([
-		["a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
-		["a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
-	])("refuses an escape after a heredoc in a subscript: %j", (command) => {
-		fallbackDenial(command);
 	});
 
 	it("refuses an escape in a backtick inside a backtick, naming that path", () => {
