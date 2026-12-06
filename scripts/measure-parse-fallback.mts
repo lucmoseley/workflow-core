@@ -14,7 +14,14 @@ import { hostAdapters } from "./lib/guard-host-ports.js";
 import { coreContext, lazyTree } from "./lib/guard-judge.js";
 import { fallbackPathOf } from "./lib/guard-verdict.js";
 import { gitTopLevel, hostRoot } from "./lib/host-root.js";
+import { isObject } from "./lib/json-shape.mts";
 import { parseJsonlRow } from "./lib/jsonl.js";
+import {
+	measure,
+	type Replay,
+	type Replayed,
+	type Seen,
+} from "./lib/parse-fallback-tally.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 // #7140 guess: set by the spec, untraced there
@@ -22,26 +29,12 @@ const DEFAULT_DAYS = 3;
 const DEFAULT_TOP = 20;
 // #7141 guess: enough of a command to recognise it on one report line
 const SHOWN_CHARS = 200;
-const MAY_FALL_BACK = /[\n`]|\\n/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INERT: Record<string, unknown> = {
 	spendSweep: () => ({ out: false, spent: 0, cap: 1, day: "" }),
 	recordWrite: () => undefined,
 	recordSelect: () => undefined,
 };
-
-interface Seen {
-	typed: number;
-	cwd: string | null;
-}
-interface Replayed {
-	refusedBy: { name: string; path: string }[];
-	threw: { name: string; message: string }[];
-}
-type Replay = (command: string, cwd: string | null) => Replayed;
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-	typeof v === "object" && v !== null;
 
 function bashCalls(row: unknown, since: number) {
 	if (!isObject(row) || !(Date.parse(String(row.timestamp)) >= since))
@@ -115,53 +108,6 @@ function buildReplay(root: string, here: string): Replay {
 			}
 		}
 		return out;
-	};
-}
-
-const bump = (counts: Record<string, number>, key: string) => {
-	counts[key] = (counts[key] ?? 0) + 1;
-};
-
-export function measure(
-	commands: Map<string, Seen>,
-	replay: Replay,
-	top: number,
-) {
-	const byPath: Record<string, number> = {};
-	const byGuard: Record<string, number> = {};
-	const threwByGuard: Record<string, number> = {};
-	const refused: {
-		command: string;
-		typed: number;
-		guards: string[];
-		path: string;
-	}[] = [];
-	let replayed = 0;
-	let threw = 0;
-	for (const [command, { typed, cwd }] of commands) {
-		if (!MAY_FALL_BACK.test(command)) continue;
-		replayed++;
-		const result = replay(command, cwd);
-		if (result.threw.length > 0) threw++;
-		for (const { name } of result.threw) bump(threwByGuard, name);
-		const [first] = result.refusedBy;
-		if (first === undefined) continue;
-		bump(byPath, first.path);
-		for (const { name } of result.refusedBy) bump(byGuard, name);
-		const guards = result.refusedBy.map((r) => r.name);
-		refused.push({ command, typed, guards, path: first.path });
-	}
-	const distinct = commands.size;
-	return {
-		distinct,
-		replayed,
-		refused: refused.length,
-		rate: distinct === 0 ? 0 : refused.length / distinct,
-		byPath,
-		byGuard,
-		top: refused.sort((a, b) => b.typed - a.typed).slice(0, top),
-		threw,
-		threwByGuard,
 	};
 }
 

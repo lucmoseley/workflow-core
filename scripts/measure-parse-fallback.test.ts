@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { measure as measureReplays } from "./lib/parse-fallback-tally.mts";
 import { buildFallbackShapes } from "./lib/parse-fallback-testkit.ts";
 import { buildBashCall } from "./lib/transcript-testkit.ts";
-import { measure as measureReplays } from "./measure-parse-fallback.mts";
 
 const SCRIPT = path.join(__dirname, "measure-parse-fallback.mts");
 const NOW = "2026-12-06T12:00:00Z";

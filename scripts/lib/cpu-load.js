@@ -109,9 +109,9 @@ const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
  * @typedef {object} Verdict
  * @property {"generator" | "capped" | "multi"} kind
  * @property {string} where
- * @property {Fell} [fell]
+ * @property {FallbackRead} [fell]
  * @typedef {{ segment: string, spans: string[],
- *   fallback: import("./shell-parse.js").FallbackPath }} Fell
+ *   fallback: import("./shell-parse.js").FallbackPath }} FallbackRead
  */
 
 /**
@@ -629,12 +629,15 @@ function scanSubject(text, depth, file, scan) {
 		frames: [],
 	};
 	for (const [idx, command] of st.commands.entries()) {
-		const verdict = scanCommand(st, command, idx);
+		const cappedBefore = st.capped;
+		const verdict =
+			scanCommand(st, command, idx) ??
+			(st.capped === cappedBefore ? null : st.capped);
 		if (verdict === null) continue;
 		const { segment, fallback } = command;
-		return fallback === null
-			? verdict
-			: { ...verdict, fell: { segment, spans: parsed.spans, fallback } };
+		if (fallback !== null)
+			return { ...verdict, fell: { segment, spans: parsed.spans, fallback } };
+		if (verdict !== st.capped) return verdict;
 	}
 	return st.capped;
 }

@@ -372,4 +372,21 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			},
 		);
 	});
+
+	describe("guard-cpu-load on a capped load", () => {
+		const capped = "taskset -c 0 yes > /dev/null";
+
+		it("passes it on the main path", () => {
+			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
+		});
+
+		it.each(buildFallbackShapes(capped))(
+			"refuses it where %s reads it",
+			(_path, shaped) => {
+				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
+					"rule:parse-fallback",
+				);
+			},
+		);
+	});
 });
