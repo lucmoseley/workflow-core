@@ -7017,7 +7017,7 @@ function mapfileName(args) {
  * @returns {WrittenNames}
  */
 function writtenNames(cw, command) {
-	if (cw.ran) return commandWrites(command, !cw.headExpanded);
+	if (cw.ran) return commandWrites(command, cw.headExpanded === true);
 	const { words, assignStart, assignEnd } = cw;
 	const out = assignmentWrites(
 		words.slice(assignStart, assignEnd),
@@ -7053,10 +7053,10 @@ function loopName(word, spans) {
 }
 
 /**
- * @param {ReadCommand} command @param {boolean} headAsWritten
+ * @param {ReadCommand} command @param {boolean} headExpanded
  * @returns {WrittenNames}
  */
-function commandWrites(command, headAsWritten) {
+function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
 	const args = texts.slice(at + 1);
@@ -7067,7 +7067,7 @@ function commandWrites(command, headAsWritten) {
 			harvested: [],
 			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
 		};
-	const declArgs = declarationArgs(command, headAsWritten);
+	const declArgs = declarationArgs(command, headExpanded);
 	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
@@ -7081,12 +7081,12 @@ function commandWrites(command, headAsWritten) {
 
 /**
  * #6842
- * @param {ReadCommand} command @param {boolean} headAsWritten
+ * @param {ReadCommand} command @param {boolean} headExpanded
  * @returns {(string | null)[]}
  */
-function declarationArgs({ words, texts, at }, headAsWritten) {
+function declarationArgs({ words, texts, at }, headExpanded) {
 	const args = texts.slice(at + 1);
-	if (!headAsWritten || at !== 0 || words[0] !== texts[0]) return args;
+	if (headExpanded || at !== 0 || words[0] !== texts[0]) return args;
 	return args.map((text, k) => {
 		const word = entryAt(words, k + 1, "declaration word");
 		const assign = text === null ? parseAssignment(word) : null;
