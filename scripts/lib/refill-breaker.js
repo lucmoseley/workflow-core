@@ -1,6 +1,7 @@
+const { THROUGHPUT_RECORD_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
-const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
+const { isImplementPrompt } = require("./unclosed-launch.js");
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -11,8 +12,6 @@ const BREAKER_FLOOR = 0.3;
 
 // guess, #5275
 const SILENCE_CAP_MS = HOUR_MS;
-// #5275
-const BREAKER_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
 const WORKING_STATES = new Set(["working", "running"]);
 
 /**
@@ -32,8 +31,8 @@ const WORKING_STATES = new Set(["working", "running"]);
  *   | {state: "open", since: number}
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
  * @typedef {{root: string, seat: string, issues: number[], jobId: string|null,
- *   sessionId?: string, pastSessionIds?: string[], launchedAt: number,
- *   finishedAt: number|null}} BreakerLaunch
+ *   prompt: string, sessionId?: string, pastSessionIds?: string[],
+ *   launchedAt: number, finishedAt: number|null}} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
@@ -54,7 +53,11 @@ const breakerRecordPath = () => refillPath(".refill-breaker.jsonl");
  */
 function appendBreakerEvents(events, { log, now = Date.now }) {
 	for (const e of events)
-		if (!appendRetained(breakerRecordPath(), e, BREAKER_RETAIN_MS, { now }))
+		if (
+			!appendRetained(breakerRecordPath(), e, THROUGHPUT_RECORD_RETAIN_MS, {
+				now,
+			})
+		)
 			log(`breaker record would not take ${e.event} in ${e.repo}`);
 }
 
@@ -207,7 +210,12 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 			: { event: null, room: null };
 	if (state.state === "open") {
 		const trial = mine
-			.filter((l) => l.launchedAt > state.since && idsOf(l).length > 0)
+			.filter(
+				(l) =>
+					l.launchedAt > state.since &&
+					idsOf(l).length > 0 &&
+					isImplementPrompt(l.prompt),
+			)
 			.toSorted((a, b) => a.launchedAt - b.launchedAt)[0];
 		if (trial)
 			return {
@@ -361,7 +369,6 @@ const foldBreakerAt = (events, root, at) =>
 	);
 
 module.exports = {
-	BREAKER_RETAIN_MS,
 	SILENCE_CAP_MS,
 	appendBreakerEvents,
 	breakerRecordPath,

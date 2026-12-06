@@ -155,3 +155,30 @@ describe("the push cases a mutant must not survive (#2792)", () => {
 		expect(logs).toEqual([]);
 	});
 });
+
+describe("a settled variable beside a brace stays as typed (#6827)", () => {
+	it.each([
+		[
+			"b=main; git push origin :{x,$b}",
+			"pushes to a ref this guard cannot read",
+		],
+		[
+			`x=:; git push origin ${"$"}{x}{x,main}`,
+			"pushes to a ref this guard cannot read",
+		],
+		[
+			`x=ma; git push origin :${"$"}{x}{in,}`,
+			"pushes to a ref this guard cannot read",
+		],
+		[
+			"x=main; git push origin --delete {$x,y}",
+			"deletes a ref this guard cannot read",
+		],
+		[
+			`x=ma; git push -d origin ${"$"}{x}{in,x}`,
+			"deletes a ref this guard cannot read",
+		],
+	])("refuses %s: bash deletes main there, so it %s", (command, what) => {
+		expect(denial(command)).toContain(what);
+	});
+});

@@ -1,4 +1,4 @@
-const { BREAKER_RETAIN_MS } = require("./refill-breaker.js");
+const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const { isOptionalString } = require("./json-shape.mts");
@@ -10,6 +10,9 @@ const { isOptionalString } = require("./json-shape.mts");
  *   finishedAt: number|null}} JobOwner
  * @typedef {{root: string, seat: string, jobId: string, endAt: number}} TimedJob
  */
+
+// #5275
+const THROUGHPUT_RECORD_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
 
 const loopJobsPath = () => refillPath(".refill-jobs.jsonl");
 
@@ -68,7 +71,7 @@ function recordJobs(before, after, { now, log }) {
 				: { endedAt: new Date(endedAt).toISOString() }),
 		};
 		if (
-			!appendRetained(loopJobsPath(), row, BREAKER_RETAIN_MS, {
+			!appendRetained(loopJobsPath(), row, THROUGHPUT_RECORD_RETAIN_MS, {
 				now: () => now,
 			})
 		)
@@ -87,4 +90,10 @@ const isLoopJob = (r) =>
 	typeof r.jobId === "string" &&
 	isOptionalString(r.endedAt);
 
-module.exports = { isLoopJob, jobKeyOf, loopJobsPath, recordJobs };
+module.exports = {
+	THROUGHPUT_RECORD_RETAIN_MS,
+	isLoopJob,
+	jobKeyOf,
+	loopJobsPath,
+	recordJobs,
+};
