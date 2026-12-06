@@ -195,7 +195,7 @@ function interpreterDir(cmd, spans, ctx) {
 function runDir(words, cwd, ctx) {
 	const prog = path.basename(words[0] ?? "");
 	const program = programSource(prog, words.slice(1));
-	if (!program) return null;
+	if (!program || program.source === "none") return null;
 	if (!cwd) {
 		ctx.log(`the walk lost the cwd of a ${prog} — run unchecked`);
 		return null;

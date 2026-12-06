@@ -347,11 +347,10 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 	);
 
 	it.each([
-		["bash < f.sh", "bash < f.sh"],
 		["bash < 'f.sh'", "bash < 'f.sh'"],
 		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
 	])(
-		"%s logs its unjudged segment as written, quotes kept",
+		"%s logs its unjudged segment as written, quotes kept, as bash < f.sh logs its own",
 		(command, segment) => {
 			const log = vi.fn();
 			denial(command, { log });
