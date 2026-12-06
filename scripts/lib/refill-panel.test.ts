@@ -398,7 +398,7 @@ describe("the panel's rows", () => {
 		);
 	});
 
-	it("names the held checkout and its hold, never as no ticket ready (#7112)", () => {
+	it("names the held checkout and its hold, never as the no ticket ready a nothing-launchable tick reads (#7112)", () => {
 		const idle = {
 			reason: "every launchable checkout is held",
 			detail: ": workflow-core its checkout's throughput breaker is open",

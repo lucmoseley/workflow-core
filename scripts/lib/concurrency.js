@@ -4,6 +4,7 @@ const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
+	CHECKOUTS_HELD,
 	UNTRUSTED_HELD,
 	buildIdleText,
 	buildPauseText,
@@ -103,6 +104,8 @@ function policyFailing(input, decision) {
 		out.push({ limit: "workspace trust", why: buildIdleText(decision.idle) });
 	if (decision.idle?.reason === PROBE_HOLD_WAIT)
 		out.push({ limit: "probe hold", why: buildIdleText(decision.idle) });
+	if (decision.idle?.reason === CHECKOUTS_HELD)
+		out.push({ limit: "checkout hold", why: buildIdleText(decision.idle) });
 	const pick = input.freeSlots > 0 ? pickSeat(input) : null;
 	if (pick && pick.seat === null)
 		out.push({

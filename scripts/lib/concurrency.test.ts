@@ -16,6 +16,7 @@ import {
 	type UnlistedRead,
 } from "./concurrency.js";
 import {
+	CHECKOUTS_HELD,
 	type Decision,
 	FULL,
 	NOTHING_LAUNCHABLE,
@@ -564,6 +565,15 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				admission: buildAdmission({ memorySlots: 0 }),
 			},
 			limits: ["probe hold", "memory"],
+		},
+		{
+			name: "reads a tick a checkout hold idled as that hold, as a probe hold's, never an empty frontier (#7112)",
+			tick: {
+				input: buildInput({ freeSlots: 1 }),
+				decision: buildIdle(CHECKOUTS_HELD),
+				admission: buildAdmission({ memorySlots: 0 }),
+			},
+			limits: ["checkout hold", "memory"],
 		},
 		{
 			name: "reads a pause as the loop not running, no resource known to bind (#3856)",

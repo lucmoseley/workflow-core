@@ -68,6 +68,13 @@ const WAITING_WORDS = new Map([
 	[LIMIT_HELD_WAIT, "All plans used up; a session waits"],
 ]);
 
+/** @type {Map<string, string>} */
+const DETAILED_WAITING_WORDS = new Map([
+	[PROBE_HOLD_WAIT, "Probe hold"],
+	[LAUNCH_HELD, "Launches held by"],
+	[CHECKOUTS_HELD, "Tickets held"],
+]);
+
 const REPOS_NOTE = [
 	"An unticked repo still supplies",
 	"its release bumps and the",
@@ -214,12 +221,8 @@ function buildWaitingRowText(status, now) {
 	}
 	const reason = tick?.idle?.reason;
 	if (!reason || reason === NO_FREE_SLOT) return "";
-	if (reason === PROBE_HOLD_WAIT)
-		return `Probe hold${tick?.idle?.detail ?? ""}`;
-	if (reason === LAUNCH_HELD)
-		return `Launches held by${tick?.idle?.detail ?? ""}`;
-	if (reason === CHECKOUTS_HELD)
-		return `Tickets held${tick?.idle?.detail ?? ""}`;
+	const lead = DETAILED_WAITING_WORDS.get(reason);
+	if (lead !== undefined) return `${lead}${tick?.idle?.detail ?? ""}`;
 	return WAITING_WORDS.get(reason) ?? reason;
 }
 
