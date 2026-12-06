@@ -27,6 +27,30 @@ const buildOverflowSeat = (dir: string) => ({
 const AT = new Date(2026, 10, 2, 14, 5).getTime();
 const LATER = AT + 60_000;
 
+const buildPickerReading = ({
+	week,
+	weekFull,
+	weekResets = null,
+	weekReadAt = AT,
+}: {
+	week: number;
+	weekFull: boolean;
+	weekResets?: number | null;
+	weekReadAt?: number;
+}) => ({
+	seat: `${process.env.HOME}/.claude2`,
+	week,
+	session: 0,
+	weekFull,
+	sessionFull: false,
+	sessionResets: null,
+	weekResets,
+	weekRead: { percent: week, atMs: weekReadAt },
+	readAt: AT,
+	fits: weekFull ? 0 : 1,
+	fresh: true,
+});
+
 const BURN_OFF = { on: false, disagreeing: [], error: null };
 const BURN_ON = { on: true, disagreeing: [], error: null };
 const READ_AT = new Date(AT - 3_600_000).toISOString();
@@ -48,9 +72,10 @@ const buildPlanSeats = (week: number | null, weekFull = false) => ({
 	],
 	next: { seat: "~/.claude3", reason: "last typed on" },
 });
+const WEEK_RESETS = new Date(2026, 10, 2, 20, 0).toISOString();
 const FULL_READINGS = [
-	buildSeatRead("~/.claude3", 100, true),
-	buildSeatRead("~/.claude2", 100, true),
+	{ ...buildSeatRead("~/.claude3", 100, true), weekResets: WEEK_RESETS },
+	{ ...buildSeatRead("~/.claude2", 100, true), weekResets: WEEK_RESETS },
 ];
 const FULL_SEATS = { readings: FULL_READINGS, next: null };
 const ON_KEY_SEATS = {
@@ -133,6 +158,7 @@ const BURN_ROW = 14;
 const BURN_INDEX = BURN_ROW - SWITCH_ROW;
 const PLAN_ROWS = 4;
 const CREDIT_ROWS = 5;
+const RESET_ROWS = FULL_READINGS.length;
 const noop = (): void => undefined;
 
 const buildView = (over: object) => ({
@@ -627,7 +653,7 @@ describe("the panel's rows", () => {
 		for (const c of cases)
 			expect(
 				rowsOf({ ...c, status: buildWithKey(c.status) })[
-					BURN_INDEX + CREDIT_ROWS
+					BURN_INDEX + CREDIT_ROWS + RESET_ROWS
 				].text,
 			).toMatch(/^Burn mode/);
 	});
@@ -654,7 +680,9 @@ describe("the plan and credit rows", () => {
 	const PlansFull = [
 		["Weekly plan usage", "secondary"],
 		["  .claude3  100% used (61m ago)", "secondary"],
+		["    resets 20:00", "secondary"],
 		["  .claude2  100% used (61m ago)", "secondary"],
+		["    resets 20:00", "secondary"],
 	];
 	const keyRows = (status: object) =>
 		usage(status).slice(PlansRoom.length + 1, -1);
@@ -936,7 +964,7 @@ describe("the plan and credit rows", () => {
 			reason: "nothing launchable",
 			detail: "",
 		});
-		expect(usage(status).slice(3)).toEqual([
+		expect(usage(status).slice(PlansFull.length)).toEqual([
 			["API credits left", "secondary"],
 			["  .claude2  ~$258 of $400", "secondary"],
 			["  Not spending: nothing launching", "secondary"],
@@ -1087,19 +1115,12 @@ describe("the plan and credit rows", () => {
 			const buildFull = (weekResets: number | null, weekFull = true) =>
 				buildSeatsView({
 					seats: [
-						{
-							seat: `${process.env.HOME}/.claude2`,
+						buildPickerReading({
 							week: 100,
-							session: 0,
 							weekFull,
-							sessionFull: false,
-							sessionResets: null,
 							weekResets,
-							weekRead: { percent: 100, atMs: LATER - 4 * 86_400_000 },
-							readAt: LATER,
-							fits: 0,
-							fresh: false,
-						},
+							weekReadAt: LATER - 4 * 86_400_000,
+						}),
 					],
 					overflow: [],
 					typedSeat: null,
@@ -1111,12 +1132,13 @@ describe("the plan and credit rows", () => {
 			it.each([
 				["today", new Date(2026, 10, 2, 20, 0).getTime(), "    resets 20:00"],
 				[
-					"a later day",
+					"on a later day",
 					new Date(2026, 10, 6, 12, 0).getTime(),
 					"    resets 2026-11-06 12:00",
 				],
+				["at a time unread", null, "    resets time unread"],
 			])(
-				"says under the row when a week resetting %s resets, in the width the split asks for",
+				"says under a full week's row that it resets %s, in the width the split asks for",
 				(_day, at, row) => {
 					const rows = rowsFor(buildFull(at));
 					const i = rows.indexOf("  .claude2  100% used (4d ago)");
@@ -1125,13 +1147,11 @@ describe("the plan and credit rows", () => {
 				},
 			);
 
-			it.each([
-				["a full week with no reset time", buildFull(null)],
-				[
-					"a week with room",
-					buildFull(new Date(2026, 10, 6, 12, 0).getTime(), false),
-				],
-			])("adds no reset row for %s", (_week, reading) => {
+			it("adds no reset row for a week with room", () => {
+				const reading = buildFull(
+					new Date(2026, 10, 6, 12, 0).getTime(),
+					false,
+				);
 				expect(rowsFor(reading).some((t) => t.includes("resets"))).toBe(false);
 			});
 		});
@@ -1153,19 +1173,8 @@ describe("the plan and credit rows", () => {
 	});
 
 	it("agrees with the picker's reading of the same status", () => {
-		const buildWeekReading = (week: number, weekFull: boolean) => ({
-			seat: `${process.env.HOME}/.claude2`,
-			week,
-			session: 0,
-			weekFull,
-			sessionFull: false,
-			sessionResets: null,
-			weekResets: null,
-			weekRead: { percent: week, atMs: AT },
-			readAt: AT,
-			fits: weekFull ? 0 : 1,
-			fresh: true,
-		});
+		const buildWeekReading = (week: number, weekFull: boolean) =>
+			buildPickerReading({ week, weekFull });
 		const dir = `${process.env.HOME}/.claude3`;
 		const declared: SeatList = {
 			errors: [],
