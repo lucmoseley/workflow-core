@@ -364,6 +364,13 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 
 describe("what it does not judge", () => {
 	it.each([
+		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 y\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+	])("%s, a here-document body in a subscript's $(…) (#6772)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it.each([
 		"grep -n WFC_ALLOW_BRANCH scripts/",
 		"grep -rn 'WFC_ALLOW_BRANCH=1' .husky",
 		'echo "WFC_ALLOW_GATE_INPUT_DELETE=1 git commit"',
@@ -371,8 +378,6 @@ describe("what it does not judge", () => {
 		"gh issue comment 1 --body 'Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a'",
 		"echo 'x <<EOF\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF' > a.txt",
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
-		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
-		"a[$(cat <<E; b[0\n]=1 y\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
 		'gh issue comment 1 --body "Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a"',
 		"echo 'x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		'echo "x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',

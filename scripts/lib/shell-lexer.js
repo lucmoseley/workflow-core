@@ -490,14 +490,16 @@ class Lexer {
 
 	/** @param {string[]} spans */
 	buildCarrying(spans) {
-		const lx = new Lexer(spans);
+		const { heredocBodiesStripped } = this;
+		const lx = new Lexer(spans, { heredocBodiesStripped });
 		lx.startInside(this.carriedScopes, this.carriedSubstitutions);
 		return lx;
 	}
 
-	/** #6592 @param {string[]} spans @param {number} floor */
-	static buildOverRead(spans, floor) {
-		const lx = new Lexer(spans);
+	/** #6592 @param {number} floor */
+	buildOverRead(floor) {
+		const { heredocBodiesStripped } = this;
+		const lx = new Lexer(this.spans, { heredocBodiesStripped });
 		lx.startInside(TopScopes.buildOverRead(floor), []);
 		lx.isOverRead = true;
 		return lx;
