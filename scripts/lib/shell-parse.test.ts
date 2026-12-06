@@ -1732,6 +1732,9 @@ describe("walkCommands", () => {
 	it.each([
 		["c && x=gh; $x", null],
 		["if c; then x=gh; fi; $x", null],
+		["case $y in a) x=gh;; esac; $x", null],
+		["while c; do x=gh; done; $x", null],
+		["c || x=gh; $x", null],
 		["x=gh; $x", "gh"],
 	])(
 		"settles a held head only past a sure assignment: %s (#6815)",
@@ -2311,15 +2314,17 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
-		[`q && X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}],
+		[`q && X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh="],
 		[
 			`if c; then X='a; cd /c'; fi; bash -c 'cd /b; echo '"$X"'\ngh y'`,
 			{ X: "a; cd /e" },
+			"gh=",
 		],
+		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
 	])(
-		"loses the cwd at a splice of a value the walk may skip, %s (#6815)",
-		(command, vars) => {
-			expect(lastGh(command, vars)).toBe("gh=");
+		"walks a splice's cwd only past a sure assignment, %s (#6815)",
+		(command, vars, cwd) => {
+			expect(lastGh(command, vars)).toBe(cwd);
 		},
 	);
 

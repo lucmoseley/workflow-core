@@ -4564,13 +4564,11 @@ const changedNames = (inner, outer) => [
  * @param {boolean} coprocRedefinable
  */
 const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
-	isSureMove(parsed, segIdx, [], coprocRedefinable);
+	isSureMove(parsed, segIdx, [], { coprocRedefinable, ownRun: false });
 
 /** @param {Walk} walk @param {number} segIdx */
 const isSureWrite = ({ parsed, coprocRedefinable }, segIdx) =>
-	isSurelyReached(parsed, segIdx, coprocRedefinable) &&
-	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
-	isEnclosedSure(parsed, segIdx, true);
+	isSureMove(parsed, segIdx, [], { coprocRedefinable, ownRun: true });
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -7945,20 +7943,23 @@ function isDefinedBody(parsed, from, body) {
 	return parsed.segments[prev] === SCOPE_CLOSE;
 }
 
-/** @param {Parsed} parsed @param {number} segIdx @param {string[]} own */
-const isSureOnceReached = (parsed, segIdx, own) =>
+/**
+ * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
+ * @param {boolean} ownRun
+ */
+const isSureOnceReached = (parsed, segIdx, own, ownRun) =>
 	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
 	own.length <= 2 &&
-	isEnclosedSure(parsed, segIdx, false);
+	isEnclosedSure(parsed, segIdx, ownRun);
 
 /**
  * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
- * @param {boolean} coprocRedefinable
+ * @param {{ coprocRedefinable: boolean, ownRun: boolean }} how
  */
-function isSureMove(parsed, segIdx, own, coprocRedefinable) {
+function isSureMove(parsed, segIdx, own, { coprocRedefinable, ownRun }) {
 	return (
 		isSurelyReached(parsed, segIdx, coprocRedefinable) &&
-		isSureOnceReached(parsed, segIdx, own)
+		isSureOnceReached(parsed, segIdx, own, ownRun)
 	);
 }
 
@@ -7975,7 +7976,7 @@ function classifyCd(parsed, segIdx, own, { cdAt, coprocRedefinable }) {
 	const afterFailed = isAfterCd(parsed, segIdx, cdAt);
 	return {
 		holds:
-			(opens || afterFailed) && isSureOnceReached(parsed, segIdx, own)
+			(opens || afterFailed) && isSureOnceReached(parsed, segIdx, own, false)
 				? "if-dir"
 				: "maybe",
 		afterFailed,
