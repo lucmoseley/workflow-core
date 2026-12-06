@@ -661,6 +661,19 @@ function skipExec(words, start) {
 	return wi;
 }
 
+/**
+ * @param {string[]} execWords @param {number} at
+ * @returns {EnvClear[]}
+ */
+function execClears(execWords, at) {
+	for (let wi = 1; wi < execWords.length; wi++) {
+		const w = execWords[wi] ?? "";
+		if (/^-[^-]*c/.test(w)) return [{ at, only: null, except: [] }];
+		if (w.endsWith("a")) wi++;
+	}
+	return [];
+}
+
 /** @param {string} p */
 function normAbs(p) {
 	/** @type {string[]} */
@@ -3788,6 +3801,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ScriptLaunch} shellLaunch
+ * @property {(env: RunEnv) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
  */
 
@@ -4705,9 +4719,48 @@ const copyVars = (scope) => ({
  */
 function evalScopeAt(walk, leading) {
 	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
-	harvest(scope, leading, true);
-	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
+	assignPrefix(scope, leading);
 	return copyVars(scope);
+}
+
+/**
+ * #7038
+ * @param {Walk} walk @param {RunEnv} env
+ * @returns {ScopeVars}
+ */
+function childScopeAt(walk, { wrapperWords, envClears }) {
+	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
+	enterChildShell(scope, false);
+	let from = 0;
+	for (const clear of [...envClears, null]) {
+		const to = clear?.at ?? wrapperWords.length;
+		for (const name of assignPrefix(scope, wrapperWords.slice(from, to)))
+			scope.exported.add(name);
+		from = to;
+		if (clear !== null) clearChildEnv(scope, clear);
+	}
+	return copyVars(scope);
+}
+
+/** @param {Scope} scope @param {string[]} words @returns {string[]} */
+function assignPrefix(scope, words) {
+	harvest(scope, words, true);
+	const { harvested, unmodelled } = assignmentWrites(words, scope.spans);
+	forgetNames(scope, unmodelled);
+	return harvested;
+}
+
+/** @param {Scope} scope @param {EnvClear} clear */
+function clearChildEnv(scope, { only, except }) {
+	if (only !== null) return forgetNames(scope, [only]);
+	if (except.length === 0) return forgetNames(scope, [null]);
+	scope.emptyUnset = false;
+	forgetNames(
+		scope,
+		[...scope.locals.keys(), ...Object.keys(scope.vars)].filter(
+			(name) => !except.includes(name),
+		),
+	);
 }
 
 /** @param {Scope} scope @param {ScopeVars} vars @returns {Scope} */
@@ -5155,6 +5208,14 @@ function walkCommands(parsed, fn, ports) {
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
 				}),
+				childScope: (env) =>
+					childScopeAt(walk, {
+						...env,
+						envClears: [
+							...execClears(words.slice(assignEnd, wi), leading.length),
+							...env.envClears,
+						],
+					}),
 				loops: () => forLoopsAround(parsed, segIdx),
 			};
 			if (cmd.fallback !== null && ports.judged?.(cmd)) {
@@ -10536,6 +10597,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
  * @typedef {import("./shell-words.js").EnvClear} EnvClear
+ * @typedef {import("./shell-words.js").RunEnv} RunEnv
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
@@ -11472,13 +11534,14 @@ function firstRunScript(run, cmd) {
 	const { scriptText, scriptEntry } = run;
 	if (scriptText === null || scriptEntry === null || !run.opensScript)
 		return [];
+	const env = nestRun(NO_RUN_ENV, cmd.leading, scriptEntry);
 	return [
 		{
 			text: scriptText,
 			unread: false,
-			callerScope: undefined,
+			callerScope: cmd.childScope(env),
 			fallback: cmd.fallback,
-			...nestRun(NO_RUN_ENV, cmd.leading, scriptEntry),
+			...env,
 			cwds: run.entryDirs(),
 			launch: scriptEntry.launch,
 		},
