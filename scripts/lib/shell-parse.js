@@ -4253,17 +4253,7 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 	);
 	spans.length = 0;
 	for (const span of spansAfter) spans.push(span);
-	const copies = commands.map((cmd) => ({
-		...cmd,
-		words: [...cmd.words],
-		leading: [...cmd.leading],
-		chdirs: cmd.chdirs.map((cd) => ({
-			...cd,
-			...(cd.vars && { vars: new Map(cd.vars) }),
-		})),
-		unread: [...cmd.unread],
-	}));
-	return { commands: copies, lastpipeEnv };
+	return { commands, lastpipeEnv };
 }
 
 /**
