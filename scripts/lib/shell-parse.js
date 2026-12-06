@@ -3697,17 +3697,9 @@ function keepSoleCalls(parsed, definitions, { calls, hidden }) {
 
 const IMPLICIT_CALLEE = "command_not_found_handle";
 
-const CALL_PREFIXES = new Set([
-	"{",
-	"!",
-	"then",
-	"do",
-	"else",
-	"if",
-	"elif",
-	"while",
-	"until",
-]);
+const CALL_PREFIXES = new Set(
+	COMMAND_OPENING_WORDS.filter((w) => w !== "time" && w !== "coproc"),
+);
 
 /** @param {CommandWords} cw */
 const isPlainCall = (cw) =>
@@ -4332,7 +4324,7 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 	if (calling.has(def.name)) return null;
 	const inner = new Set([...calling, def.name]);
 	const calls = parsed.segments.flatMap((_, at) => {
-		if (def.at <= at && at <= def.end) return [];
+		if (isInDefinition([def], at)) return [];
 		const cw = segmentWords(parsed, at);
 		const head = cw.words[cw.wi];
 		if (!cw.ran || head === undefined) return [];
