@@ -33,7 +33,7 @@ const { WORKTREES } = require("./worktree-dirs.js");
  * @property {(cwd: string, args: string[]) => string | null} ghLookup
  * @typedef {import("./core-contract.js").CoreContext & BranchPublishPorts} BranchPublishContext
  * @typedef {{ reason: string, segment: string }} Refusal
- * @typedef {(word: string) => import("./shell-words.js").GhRepo} WordReader
+ * @typedef {import("./shell-words.js").WordReader} WordReader
  */
 
 const MERGE_VALUE_FLAGS =

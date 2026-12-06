@@ -1316,7 +1316,11 @@ const isRepoFlag = (w, spans) => {
 	return text === "-R" || text === "--repo";
 };
 
-/** @typedef {{ text: string, known: boolean }} GhRepo */
+/**
+ * @typedef {{ text: string, known: boolean }} WordRead
+ * @typedef {(word: string) => WordRead} WordReader
+ * @typedef {WordRead} GhRepo
+ */
 
 /**
  * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "after-gh" }} GhCall
@@ -1324,7 +1328,7 @@ const isRepoFlag = (w, spans) => {
 
 /**
  * @param {string[]} words
- * @param {(word: string) => GhRepo} read
+ * @param {WordReader} read
  * @param {GhRepo | null} [repo]
  * @returns {GhCall | null}
  */
