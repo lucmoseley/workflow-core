@@ -221,7 +221,7 @@ describe("an export's words are read before its own assignments land (#6928)", (
 		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
 		"x=WFC_ALLOW_BRANCH; export $y $x=1",
 		"x=WFC_ALLOW_BRANCH; declare -x $x=1 $y",
-	])("%s", (command) => {
+	])("%s is refused, $x read before $y forgets it", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
 
