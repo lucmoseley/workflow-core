@@ -2556,12 +2556,13 @@ function buildFallbackSplitter(lx, spans) {
 		const tracker = lx.buildCarrying(trackerSpans);
 		const opened = tracker.lexOpenAt(line, 1);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
-		const start = run === null ? null : scriptStart(run, trackerSpans);
-		if (run !== null && start !== null) {
-			const { wordSoFar } = splitAtOpenWord(tracker);
+		const opening =
+			run === null ? null : scriptOpening(tracker, run, trackerSpans);
+		if (run !== null && opening !== null) {
+			const { start, wordSoFar, operatorWidth } = opening;
 			const wordStart = opened - asWritten(wordSoFar, trackerSpans).length;
 			script = {
-				head: line.slice(0, wordStart),
+				head: line.slice(0, wordStart - operatorWidth),
 				start,
 				envReset: buildStrippedRun(run, trackerSpans).envReset,
 				tracker,
@@ -2869,6 +2870,43 @@ function scriptStart(run, spans) {
 		? `cd ${UNRESOLVED_WORD};`
 		: null;
 }
+
+/**
+ * #7190
+ * @param {InstanceType<typeof Lexer>} tracker @param {string[]} run @param {string[]} spans
+ * @returns {{ start: string, wordSoFar: string, operatorWidth: number } | null}
+ */
+function scriptOpening(tracker, run, spans) {
+	const { before, wordSoFar } = splitAtOpenWord(tracker);
+	const start = scriptStart(run, spans);
+	if (start !== null) return { start, wordSoFar, operatorWidth: 0 };
+	const glued = /(?:^|[ \t])$/.test(before)
+		? HERE_STRING_GLUED.exec(wordSoFar)?.[0]
+		: undefined;
+	const fed = glued ?? HERE_STRING_SPACED.exec(before)?.[0];
+	if (fed === undefined || !isStdinShellNext(run, spans)) return null;
+	return {
+		start: wrapperCdText(run, spans),
+		wordSoFar: wordSoFar.slice(glued?.length ?? 0),
+		operatorWidth: fed.length,
+	};
+}
+
+const HERE_STRING_SPACED = /(?:(?<![^ \t])0|(?<![0-9]))<<<[ \t]+$/;
+const HERE_STRING_GLUED = /^0?<<</;
+
+/** @param {string[]} run @param {string[]} spans */
+function isStdinShellNext(run, spans) {
+	const [head, ...args] = buildStrippedRun(run, spans).ws.map(
+		(w) => literal(w, spans).text ?? "",
+	);
+	if (head === undefined) return false;
+	return isStdinShell(afterSlash(head), args);
+}
+
+/** @param {string} shell @param {string[]} args */
+const isStdinShell = (shell, args) =>
+	SHELLS.includes(shell) && programSource(shell, args)?.source === "stdin";
 
 /**
  * @param {InstanceType<typeof Lexer>} quotes @param {string} line
@@ -10239,11 +10277,10 @@ function stripShellIn(st, w, spans) {
  * @returns {string | null}
  */
 const stdinScriptOf = (st, w, spans) =>
-	SHELLS.includes(w) &&
-	programSource(
+	isStdinShell(
 		w,
 		st.ws.slice(1).map((x) => literal(x, spans).text),
-	)?.source === "stdin"
+	)
 		? st.stdin
 		: null;
 

@@ -11325,6 +11325,37 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		]);
 	});
 
+	it.each([
+		['bash <<< \'x="a\nb"; git push; echo "\ngit s"\'', "bash"],
+		['bash <<<\'x="a\nb"; git push; echo "\ngit s"\'', "bash"],
+		[
+			'sudo bash -s 0<<< \'x="a\nb"; git push; echo "\ngit s"\'',
+			"sudo bash -s",
+		],
+	])(
+		"names the script join on a here-string script fed to a shell: %s (#7190)",
+		(command, shell) => {
+			expect(fallbacks(command)).toEqual([
+				[shell, "script-join"],
+				["b", "script-join"],
+				["git push", "script-join"],
+				['echo "', "script-join"],
+				["git s", "script-join"],
+			]);
+		},
+	);
+
+	it.each([
+		"cat <<< 'x\ngit s'",
+		"bash f.sh <<< 'x\ngit s'",
+		"bash 2<<< 'x\ngit s'",
+	])(
+		"keeps the per-line read where the here-string feeds no shell its script: %s",
+		(command) => {
+			expect(fallbacks(command)).toContainEqual(["git s", "line-split"]);
+		},
+	);
+
 	it("names the nested backtick on a backtick inside a backtick, and on its enclosing body", () => {
 		expect(fallbacks("echo `a \\`git push\\` c`; ls")).toEqual([
 			["git push", "nested-backtick"],
