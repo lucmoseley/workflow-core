@@ -1,4 +1,4 @@
-const { denyText } = require("./guard-verdict.js");
+const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const {
 	chainAt,
 	enclosingTails,
@@ -33,14 +33,19 @@ function decide(command, ctx) {
 	const merged = new Set();
 	/** @type {Command[]} */
 	const launches = [];
-	walkCommands(
+	const refused = walkCommands(
 		parsed,
 		(cmd) => {
 			if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
 			if (isChromeLaunch(cmd, parsed.spans)) launches.push(cmd);
 		},
-		{ ...ctx, bareRedirects: true },
+		{
+			...ctx,
+			bareRedirects: true,
+			judged: (cmd) => isChromeLaunch(cmd, parsed.spans),
+		},
 	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	const launch = launches.find(({ segIdx }) =>
 		[segIdx, ...enclosingTails(parsed, segIdx)].some(
 			(at) =>

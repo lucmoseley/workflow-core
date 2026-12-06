@@ -86,16 +86,79 @@ function readControlProgram(pid, codeDir) {
 	return null;
 }
 
+const readLiveControlProgram = () =>
+	readControlProgram(
+		pidLock(refillPath(PID_FILE), PROGRAM_NAME).holder(),
+		refillPath(CODE_DIR),
+	);
+
+/**
+ * @param {string} self
+ * @returns {string|null}
+ */
+function readPinnedCopy(self) {
+	const program = readLiveControlProgram();
+	if (program === null) return null;
+	const copy = path.join(path.dirname(program), path.basename(self));
+	try {
+		const real = fs.realpathSync(copy);
+		return real === fs.realpathSync(self) ? null : real;
+	} catch (err) {
+		if (isGone(err)) return null;
+		throw err;
+	}
+}
+
+/** @typedef {(file: string, args: string[], env: NodeJS.ProcessEnv) => void} Exec */
+const proc = /** @type {NodeJS.Process & {execve: Exec}} */ (process);
+
+/** @param {string} copy */
+const execCopy = (copy) =>
+	proc.execve(
+		process.execPath,
+		[process.execPath, ...process.execArgv, copy, ...process.argv.slice(2)],
+		process.env,
+	);
+
+/**
+ * @param {string} self
+ * @param {(line: string) => void} say
+ * @returns {string|null}
+ */
+function readPinnedCopyOrSay(self, say) {
+	try {
+		return readPinnedCopy(self);
+	} catch (err) {
+		say(
+			`${path.basename(self)}: no pinned copy read, running ${self}: ${caught(err).message}`,
+		);
+		return null;
+	}
+}
+
+/**
+ * @param {string} self
+ * @param {(line: string) => void} say
+ */
+function runPinnedCopy(self, say) {
+	const pinned = readPinnedCopyOrSay(self, say);
+	if (pinned === null) return;
+	try {
+		execCopy(pinned);
+	} catch (err) {
+		say(
+			`${path.basename(self)}: ${pinned} would not run, running ${self}: ${caught(err).message}`,
+		);
+	}
+}
+
 /**
  * @param {string[]} argv
  * @param {string} self
  */
 function handOff(argv, self) {
 	if (!CONTROL_COMMANDS.has(String(argv[0]))) return null;
-	const program = readControlProgram(
-		pidLock(refillPath(PID_FILE), PROGRAM_NAME).holder(),
-		refillPath(CODE_DIR),
-	);
+	const program = readLiveControlProgram();
 	if (program === null || program === fs.realpathSync(self)) return null;
 	const r = spawnSync(process.execPath, [program, ...argv], {
 		stdio: "inherit",
@@ -111,7 +174,10 @@ module.exports = {
 	PROGRAM_NAME,
 	bootLinkOf,
 	bootLinkProgram,
+	execCopy,
 	handOff,
+	readPinnedCopyOrSay,
 	readRunningProgram,
+	runPinnedCopy,
 	throughBootLink,
 };

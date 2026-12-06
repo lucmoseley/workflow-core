@@ -11,7 +11,7 @@ import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const FRAMING = "This command sets a git-hook escape";
-const OPEN = `$${"{"}`;
+const braced = (inner: string) => `$\{${inner}}`;
 
 interface Over {
 	ruleText?: (id: string) => string;
@@ -93,11 +93,11 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	it.each([
 		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		`a[${OPEN}x:-]}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x:-{}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x:+{]}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x#{}]=1 export WFC_ALLOW_BRANCH=1`,
-		`sudo a[${OPEN}x/{/}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:-]")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:-{")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:+{]")}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x#{")}]=1 export WFC_ALLOW_BRANCH=1`,
+		`sudo a[${braced("x/{/")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
 		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
 		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -132,10 +132,8 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"sh -c 'b=(1 2)a[x ; WFC_ALLOW_BRANCH=1 git commit -m y ; ]=1'",
 		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x|git log",
 		"a[1 +\n1]=1 WFC_ALLOW_BRANCH=1 git commit -m x; git log",
-		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 		"a[`cat <<E\nb\nE\n`]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
-		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
-		`a[$${"{"}x:-]} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
+		`a[${braced("x:-]")} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
 	])(
 		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
 		(command) => {
@@ -216,6 +214,17 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
+	it.each(['eval "$X"', 'bash -c "$1"', 'S=x; bash -c "$S$1"'])(
+		"%s logs one unjudged line",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledOnce();
+		},
+	);
+});
+
 describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
 	it.each([
 		"ev''al \"$X\"",
@@ -251,6 +260,54 @@ describe("an escape inside a double-quoted substitution (#6789)", () => {
 	});
 });
 
+describe("a loop or function body's first pass (#6773)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done",
+		"x=WFC_ALLOW_BRANCH; f() { export $x=1 $y; }; f",
+		"bash -c 'x=WFC_ALLOW_BRANCH; for i in 1; do export $x=1; done'",
+	])("refuses %s, the escape its first pass exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("passes x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f, whose call exports FOO", () => {
+		expect(
+			denial("x=WFC_ALLOW_BRANCH; f() { export $x=1; }; x=FOO; f"),
+		).toBeNull();
+	});
+});
+
+describe("a loop's later pass or a function's call (#7046)", () => {
+	it.each([
+		"x=OTHER; for i in 1 2; do export $x=1; x=WFC_ALLOW_BRANCH; done",
+		"x=A; y=B; while true; do export $x=1; x=$y; y=WFC_ALLOW_BRANCH; done",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH f",
+		"g() { export $x=1; }; f() { g; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=FOO; f; x=WFC_ALLOW_BRANCH; f",
+	])("refuses %s, the escape a later pass or the call exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		"x=FOO; for i in 1 2; do export $x=1; done",
+		"f() { f; export $x=1; }; x=FOO; f",
+	])("passes %s, whose every pass and call exports FOO", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it("logs as unjudged a call whose replay spends the step budget", () => {
+		const log = vi.fn();
+		const body = Array.from({ length: 700 }, () => "g").join("; ");
+		expect(
+			denial(`g() { :; }; f() { ${body}; }; x=WFC_ALLOW_BRANCH; f`, { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("past the replay budget"),
+			expect.any(String),
+		);
+	});
+});
+
 describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
 	it.each([
 		'export "WFC_ALLOW_BRANCH=1"',
@@ -263,9 +320,9 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'git status && export "WFC_ALLOW_BRANCH=1"',
 		'S="WFC_ALLOW_BRANCH=1 git commit -m x"; bash -c "$S"',
 		'S="export WFC_ALLOW_BRANCH=1"; sudo bash -c "$S"',
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash --norc -c "$S"`,
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
@@ -299,6 +356,24 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		const log = vi.fn();
 		expect(denial(command, { log })).toBeNull();
 		expect(log).not.toHaveBeenCalled();
+	});
+});
+
+describe("a -c script or eval text read in part (#6866)", () => {
+	it.each([
+		'bash -c "export WFC_ALLOW_BRANCH=1; echo $S"',
+		'eval "export WFC_ALLOW_BRANCH=1; echo $S"',
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it('bash -c "true; export $S" passes, logged as unjudged', () => {
+		const log = vi.fn();
+		expect(denial('bash -c "true; export $S"', { log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			expect.any(String),
+		);
 	});
 });
 
@@ -448,5 +523,59 @@ describe("from a linked worktree, its rule is read from the main checkout's stor
 		);
 		expect(reason).toContain("HOST ESCAPE RULE");
 		expect(reason).not.toContain("WORKTREE ESCAPE RULE");
+	});
+});
+
+describe("a command it judges that the parser read only through a fallback path (#7141)", () => {
+	const fallbackDenial = (command: string) => {
+		const reason = denial(command);
+		expect(reason).toContain("rule:parse-fallback");
+		expect(reason).toContain(readRuleText("parse-fallback"));
+		return reason;
+	};
+
+	it("refuses an escape on a line the per-line fallback read, naming that path", () => {
+		expect(
+			fallbackDenial(
+				'x="a\nb"; WFC_ALLOW_BRANCH=1 git commit -m x -- a; echo "\ngit s"',
+			),
+		).toContain(
+			"one line at a time (rule:parse-fallback): WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		);
+	});
+
+	it("refuses an escape in a -c script rejoined across lines, naming that path", () => {
+		expect(
+			fallbackDenial('bash -c "echo hi\nWFC_ALLOW_BRANCH=1 git commit -m x"'),
+		).toContain("rejoins a -c script that spans lines");
+	});
+
+	it.each([
+		["a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
+		["a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
+	])("refuses an escape after a heredoc in a subscript: %j", (command) => {
+		fallbackDenial(command);
+	});
+
+	it("refuses an escape in a backtick inside a backtick, naming that path", () => {
+		expect(
+			fallbackDenial("echo `a \\`WFC_ALLOW_BRANCH=1 git x\\` c`"),
+		).toContain("a backtick inside a backtick");
+	});
+
+	it.each([
+		['grep WFC_ALLOW_BRANCH f\nx="a\nb"; ls; echo "\ngit s"'],
+		['bash -c "echo hi\ngit push"'],
+		["grep WFC_ALLOW_BRANCH f; echo `a \\`ls\\` c`"],
+	])("passes a fallback-read command it does not judge: %j", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it("still refuses an escape the main path reads in a multi-line command", () => {
+		expect(
+			denial(
+				'git commit -m "a\nb" -- f && cat <<EOF\nhi\nEOF\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',
+			),
+		).toMatch(new RegExp(`^${FRAMING}: WFC_ALLOW_BRANCH=1 git commit`));
 	});
 });

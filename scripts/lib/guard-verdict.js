@@ -23,19 +23,17 @@ class Stop {
 /**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} judge
- * @param {WalkPorts} ctx
+ * @param {WalkPorts & PathPorts & RulePorts} ctx
  * @returns {Decision | null | undefined}
  */
 function walkVerdict(parsed, judge, ctx) {
-	/** @type {Decision | null | undefined} */
-	let stopped;
 	try {
-		walkCommands(parsed, judge, ctx);
+		const refused = walkCommands(parsed, judge, ctx);
+		return refused === null ? undefined : fallbackDeny(ctx, refused);
 	} catch (e) {
 		if (!(e instanceof Stop)) throw e;
-		stopped = e.decision;
+		return e.decision;
 	}
-	return stopped;
 }
 
 /** @param {Echoed} echoed */
@@ -96,9 +94,57 @@ function ruleOrFallback(ctx, id, lead, onFault) {
 	}
 }
 
+/** @type {Record<import("./shell-parse.js").FallbackPath, string>} */
+const FALLBACK_READS = {
+	"line-split": "it reads a multi-line command one line at a time",
+	"script-join": "it rejoins a -c script that spans lines",
+	"nested-backtick": "it reads a backtick inside a backtick",
+};
+
+const FALLBACK_LEAD =
+	"The parser could read this part only by guessing, where ";
+
+/**
+ * @param {string} text
+ * @returns {import("./shell-parse.js").FallbackPath | null}
+ */
+function fallbackPathOf(text) {
+	if (!text.startsWith(FALLBACK_LEAD)) return null;
+	const rest = text.slice(FALLBACK_LEAD.length);
+	const found = Object.entries(FALLBACK_READS).find(([, how]) =>
+		rest.startsWith(`${how} (rule:parse-fallback)`),
+	);
+	return found
+		? /** @type {import("./shell-parse.js").FallbackPath} */ (found[0])
+		: null;
+}
+
+/**
+ * @param {PathPorts & RulePorts} ctx
+ * @param {Echoed & { fallback: import("./shell-parse.js").FallbackPath }} refused
+ * @returns {{ deny: string }}
+ */
+function fallbackDeny(ctx, refused) {
+	const rule = ruleOrFallback(
+		ctx,
+		"parse-fallback",
+		"A guard refuses a command it could read only through a fallback that guesses",
+	);
+	const how = FALLBACK_READS[refused.fallback];
+	return {
+		deny: denyText(
+			ctx,
+			refused,
+			`${FALLBACK_LEAD}${how} (rule:parse-fallback): @CMD@\n\n${rule}`,
+		),
+	};
+}
+
 module.exports = {
 	deny,
 	denyText,
+	fallbackDeny,
+	fallbackPathOf,
 	open,
 	ruleOrFallback,
 	shown,

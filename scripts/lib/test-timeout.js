@@ -1,3 +1,4 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { isBackgroundJob } = require("./job-paths.js");
 const { carriesVar, typedWord } = require("./shell-words.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
@@ -22,35 +23,43 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 /**
  * @param {string} command
  * @param {Ctx} ctx
+ * @returns {{ only: boolean, fell: import("./shell-parse.js").RefusedCommand | null }}
  */
-function isOnlySnapshotLaunch(command, ctx) {
+function snapshotLaunches(command, ctx) {
 	const parsed = parseCommand(command);
 	const wrapperCheckFor = buildCallsWrapperScript(ctx);
+	/** @param {import("./shell-parse.js").CommandRun} run */
+	const launchOf = (run) => {
+		const callsWrapper = wrapperCheckFor(run);
+		const ws = run.words.map((w) => typedWord(w, parsed.spans));
+		const launch = suiteLaunchKind(ws, {
+			runners: ctx.runners,
+			isWrapperScript: callsWrapper,
+		});
+		return { launch, ws, callsWrapper };
+	};
 	let snapshot = false;
 	let other = false;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			for (const run of cmd.runs()) {
-				const { words, wrapperWords } = run;
-				const callsWrapper = wrapperCheckFor(run);
-				const ws = words.map((w) => typedWord(w, parsed.spans));
-				const launch = suiteLaunchKind(ws, {
-					runners: ctx.runners,
-					isWrapperScript: callsWrapper,
-				});
+				const { launch, ws, callsWrapper } = launchOf(run);
 				if (!launch) continue;
 				const own =
 					isSnapshotLaunch(launch, ws) &&
 					(launch.kind === "wrapper" || callsWrapper(launch.script)) &&
-					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, wrapperWords);
+					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run);
 				if (own) snapshot = true;
 				else other = true;
 			}
 		},
-		ctx,
+		{
+			...ctx,
+			judged: (cmd) => cmd.runs().some((run) => launchOf(run).launch !== null),
+		},
 	);
-	return snapshot && !other;
+	return { only: snapshot && !other, fell };
 }
 
 /** @param {Ctx} ctx */
@@ -73,7 +82,9 @@ function decide(command, ctx) {
 	const asked = input.timeout;
 	if (typeof asked === "number" && asked <= SNAPSHOT_RUN_TIMEOUT_MS)
 		return null;
-	if (!isOnlySnapshotLaunch(command, ctx)) return null;
+	const { only, fell } = snapshotLaunches(command, ctx);
+	if (fell !== null) return fallbackDeny(ctx, fell);
+	if (!only) return null;
 	const given =
 		typeof asked === "number" ? `\`timeout: ${asked}\`` : "no `timeout`";
 	return {

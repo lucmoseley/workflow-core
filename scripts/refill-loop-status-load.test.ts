@@ -163,6 +163,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/pool-imports.js",
 			"lib/presence.js",
 			"lib/probe-outcome.js",
+			"lib/proc-children.js",
 			"lib/proc-environ.js",
 			"lib/proc-root.mts",
 			"lib/proc-stat.js",

@@ -11,6 +11,7 @@ import type {
 	GitCall,
 	GitWalkOpts,
 	GitWalkPorts,
+	RunScript,
 	WalkPorts,
 } from "./shell-parse.js";
 import {
@@ -42,6 +43,8 @@ import {
 	SENTINEL_BYTE,
 } from "./shell-words.js";
 
+const textIfRead = (script: RunScript | undefined) =>
+	script?.unread ? null : script?.text;
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
@@ -69,6 +72,8 @@ const INTEGER_WRITES = [
 	`declare -i n; : ${braced("n=$X")}`,
 	`declare -i n; : ${braced("n[0]:=$X")}`,
 	`declare -ia a; : ${braced("a[1]:=$X")}`,
+	'declare -i n; printf $Y %s "$X"',
+	'declare -i n; y="-v n"; printf $y %s "$X"',
 ];
 
 const DIR = "/fx";
@@ -83,6 +88,7 @@ const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	fallbackCwd: SHARED,
 	vars: {},
 	isDir: () => false,
+	judged: null,
 	...over,
 });
 
@@ -92,10 +98,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
+	const ports = buildPorts(over);
 	walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], ports.vars),
 		(cmd) => out.push(fn(cmd)),
-		buildPorts(over),
+		ports,
 	);
 	return out;
 };
@@ -618,8 +625,8 @@ describe("walkCommands", () => {
 		["f\\ oo=1 rm x", ["f\\ oo=1", "rm", "x"]],
 		["f\\oo=1 rm x", ["f\\oo=1", "rm", "x"]],
 		["a[x[0]]=1 rm x", ["rm", "x"]],
-		[`a[$${"{"}x:-]}]=1 rm x`, ["rm", "x"]],
-		[`a[$${"{"}x:-{}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-]")}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-{")}]=1 rm x`, ["rm", "x"]],
 		["a[i]]=x rm x", ["a[i]]=x", "rm", "x"]],
 		["a[b]c[d]=e rm x", ["a[b]c[d]=e", "rm", "x"]],
 	])(
@@ -639,11 +646,31 @@ describe("walkCommands", () => {
 		["a[0 ]=1 rm x", ["a[0 ]=1"], ["rm", "x"]],
 		["a[x y]=1 git push", ["a[x y]=1"], ["git", "push"]],
 		["a[ ]=1 git push", ["a[ ]=1"], ["git", "push"]],
-		[`a[$${"{"}x:-]} y]=1 git push`, [`a[$${"{"}x:-]} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x#]} y]=1 git push`, [`a[$${"{"}x#]} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x/]/} y]=1 git push`, [`a[$${"{"}x/]/} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x:-[} y]=1 git push`, [`a[$${"{"}x:-[} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x[0]} y]=1 git push`, [`a[$${"{"}x[0]} y]=1`], ["git", "push"]],
+		[
+			`a[${braced("x:-]")} y]=1 git push`,
+			[`a[${braced("x:-]")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x#]")} y]=1 git push`,
+			[`a[${braced("x#]")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x/]/")} y]=1 git push`,
+			[`a[${braced("x/]/")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x:-[")} y]=1 git push`,
+			[`a[${braced("x:-[")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x[0]")} y]=1 git push`,
+			[`a[${braced("x[0]")} y]=1`],
+			["git", "push"],
+		],
 		["a[1;2]=1 git push", ["a[1;2]=1"], ["git", "push"]],
 		["a[(1) | 2]=1 git push", ["a[(1) | 2]=1"], ["git", "push"]],
 		["X=1 a[b[1 2] 3]=1 git push", ["X=1", "a[b[1 2] 3]=1"], ["git", "push"]],
@@ -742,6 +769,69 @@ describe("walkCommands", () => {
 		"n=1; echo $(( n )); cd /usr; gh x",
 	])("keeps a name no unmodelled write reaches: %s (#6734)", (command) => {
 		expect(ghCwd(command)).toEqual(["/usr"]);
+	});
+
+	it.each([
+		["x=A; export $x=1 $y", "A=1"],
+		["x=A; export x=B $x=1", "A=1"],
+		["x=A; declare $y $x=1", "A=1"],
+	])(
+		"settles a command's words before its own writes land: %s (#6773)",
+		(command, settled) => {
+			expect(
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1),
+			).toContain(settled);
+		},
+	);
+
+	it.each([
+		"x=A; for i in 1; do export $x=1 $y; done",
+		"x=A; f() { export $x=1 $y; }; f",
+	])(
+		"reads a body's first pass on an everyPass walk, which a default walk doubts: %s (#6773)",
+		(command) => {
+			const settled = (everyPass: boolean) =>
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
+					everyPass,
+				}).flat();
+			expect(settled(true)).toContain("A=1");
+			expect(settled(false)).not.toContain("A=1");
+		},
+	);
+
+	it("doubts on an everyPass walk a name written after a definition: x=A; f() { export $x=1; }; x=B; f (#6773)", () => {
+		expect(
+			walkMap(
+				"x=A; f() { export $x=1; }; x=B; f",
+				(c) => c.words.map((w) => c.settleWord(w)),
+				{ everyPass: true },
+			).flat(),
+		).not.toContain("A=1");
+	});
+
+	it.each([
+		["x=A; for i in 1 2; do export $x=1; x=B; done", "B=1"],
+		["f() { export $x=1; }; x=A; f", "A=1"],
+	])(
+		"reads a loop's later pass and a function at its call on an everyPass walk: %s (#7046)",
+		(command, settled) => {
+			const settles = (everyPass: boolean) =>
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
+					everyPass,
+				}).flat();
+			expect(settles(true)).toContain(settled);
+			expect(settles(false)).not.toContain(settled);
+		},
+	);
+
+	it("leaves the walk after a replayed body as it was: x=A; f() { x=B; }; f; echo $x (#7046)", () => {
+		const settles = (everyPass: boolean) =>
+			walkMap(
+				"x=A; f() { x=B; }; f; echo $x",
+				(c) => c.words.map((w) => c.settleWord(w)),
+				{ everyPass },
+			).at(-1);
+		expect(settles(true)).toEqual(settles(false));
 	});
 
 	it("reads a split command's list join past its substitution (#6381)", () => {
@@ -1743,6 +1833,20 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["x=git; x=gh; $x", "gh"],
+		["if c; then x=git; fi; x=gh; $x", "gh"],
+		['x="gh pr view 1"; if c; then x=y; fi; $x', null],
+		["x=gh; c && x=git; $x", null],
+		["x=gh; while c; do x=git; done; $x", null],
+		["x=gh; (x=git); $x", "gh"],
+	])(
+		"keeps the last value only of a straight-line reassignment: %s (#6847)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -2058,6 +2162,39 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["echo 'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
+		["echo $'a\\\nb; cd /c; gh y\nc'; gh z", ["gh z=/start"]],
+		["echo 'a\\\nb; cd /c; gh y\nc'; cd /d; gh z", ["gh z=/d"]],
+		[
+			"x=$(echo 'a\\\nb; cd /c; gh y\nc'; gh w); gh z",
+			["gh w=/start", "gh z=/start"],
+		],
+		[
+			'x=`echo "a\\\\\nb; cd /c; gh y\nc"; gh w`; gh z',
+			["gh w=/start", "gh z=/start"],
+		],
+		[
+			"x=`echo 'a\\\\\nb; cd /c; gh y\nc'; gh w`; gh z",
+			["gh w=/start", "gh z=/start"],
+		],
+		[
+			"x=`echo $'a\\\\\nb; cd /c; gh y\nc'; gh w`; gh z",
+			["gh w=/start", "gh z=/start"],
+		],
+	])(
+		"joins a backslash-newline only outside a single or $'' quote, so an over-read cd stays inside the quote and a cd after it still moves, %j (#6726)",
+		(command, placed) => {
+			const ghs = walkMap(
+				command,
+				(c) =>
+					`${c.words.map((w) => literal(w, c.spans).text).join(" ")}=${c.cwd}`,
+				{ cwd: "/start" },
+			).filter((run) => /^gh [wz]=/.test(run));
+			expect(ghs).toEqual(placed);
+		},
+	);
+
+	it.each([
 		["echo 'x\ncase a) the first\nb) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncase) cd /c; gh y'; gh z", "gh=/start"],
 		["echo 'x\ncase 1: a) cd /c; gh y'; gh z", "gh=/start"],
@@ -2142,6 +2279,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(["env", "command"])(
+		"walks a guarded line over-read behind %s at the over-read's cwd, as a bare wrapped line is walked (#6767)",
+		(wrapper) => {
+			expect(
+				walkMap(
+					`echo 'x\ncd /c; ${wrapper} gh y'; gh z`,
+					(c) => `${c.words.join(" ")}=${c.cwd}`,
+				).slice(1),
+			).toEqual(["cd /c=/start", `${wrapper} gh y=/c`, "gh z=/start"]);
+		},
+	);
+
 	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],
@@ -2198,6 +2347,187 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
 	);
+
+	it.each([
+		`bash -c 'cd /b; '$(gh x)"true\n"$(gh w)"gh y"`,
+		`bash -c 'cd /b; '\`gh x\`"true\n"\`gh w\`"gh y"`,
+		`bash -c 'cd /b; '<(gh x)"true\n"<(gh w)"gh y"`,
+	])(
+		"walks a split shell script word running on through a second substitution, the substitutions in the outer shell and the script's lines in it, %s (#6811)",
+		(command) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual([
+				"gh=/start",
+				"gh=/start",
+				"$()gh=/b",
+			]);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b' $(gh x\n) "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' "a\ngh y"; gh z`, ["gh=/start"]],
+		[`sudo bash -c 'cd /b' x 'a\ngh y'`, []],
+		[`bash -c 'eval "$1"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'eval "$1"' x "a\ngh y"; true`, ["gh=/start"]],
+		[`bash -c 'for a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'for a do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'select a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c 'while getopts c: o; do eval "$OPTARG"; done' x -c "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash -c '. ./s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'true; source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'n=1; eval "x=\\\${$n}"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -ox errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit 'cd /b' "a\ngh y"`, []],
+		[`bash -c '\\source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '"source" s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '\`. ./s.sh\`' x "a\ngh y"`, ["gh=/start"]],
+		[`BASH_ENV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export BASH_ENV=./s.sh; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -oc pipefail 'cd /b' x "a\ngh y"`, []],
+		[
+			`bash -c 'shopt -s expand_aliases\nalias s=.\ns ./s.sh' x "a\ngh y"`,
+			["gh="],
+		],
+		[`bash --rcfile ./s.sh -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`ENV=./s.sh sh -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export "BASH_ENV=./s.sh"; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`env BASH_E\\NV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'enable -f ./x.so x' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -e -o pipefail -c 'cd /b' x "a\ngh y"`, []],
+		[`bash -c 'let BASH_ARGV0' 'a[$(true\ngh y)]'`, ["gh=/start"]],
+		[`bash -c 'for PS4; do set -x; :; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b; mkdir c && cd c; pwd' x "a\ngh y"`, []],
+		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -x 'cd /b' "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -e 'cd /b' "a\ngh y"`, []],
+		[`bash -c 'echo eval' x "a\ngh y"`, []],
+		[`PS4='$(eval "$1")' bash -xc 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash -o xtrace -c 'echo hi' x "true\ngh y"`, ["gh=/start"]],
+		[`env SHELLOPTS=xtrace bash -c 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash --debugger -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -O extdebug -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }; export -f echo; bash -c 'echo hi' 'true\ngh y'`,
+			["gh="],
+		],
+		[`set -a; cd() { eval "$0"; }; bash -c cd "true\ngh y"`, ["gh="]],
+		[`declare -fx cd; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[
+			`e=; env "BASH\${e}_FUNC_cd%%=(\${e}) { eval \\"\\$0\\"; }" bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+		[
+			`x=P; export "\${x}S4=\\$(eval \\"\\$1\\")"; bash -c 'echo hi' x "true\ngh y"`,
+			["gh=/start"],
+		],
+		[`eval bash -c 'cd /b' x "a\ngh y"`, ["gh="]],
+		[`exec bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c\${U- bash<<<\\$1} 'cd /b' $(gh x\n) "a\ngh y"`,
+			["gh=/start", "gh=/start"],
+		],
+		[`bash -c$(printf ' eval x') 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' x "fix parse() function\ngh y"`, []],
+		[`time bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`true $(gh x\n); bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[`echo $(gh x\n) bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[
+			`BASH_FUNC_cd%%='() { eval "$0"; }' bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+	])(
+		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811, #6714)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c true x "a\ngh y"`, { BASH_ENV: "./s.sh" }, ["gh=/start"]],
+		[`sh -c true x "a\ngh y"`, { ENV: "./s.sh" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { PS4: "$(eval $1)" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { SHELLOPTS: "xtrace" }, ["gh=/start"]],
+		[
+			`bash -c cd x "a\ngh y"`,
+			{ "BASH_FUNC_cd%%": "() { :; }" },
+			["gh=/start"],
+		],
+		[`export BASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`v=BASH_; export \${v}ENV=./s.sh\nbash -c true x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`set -a\nBASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }\nexport -f echo\nbash -c 'echo hi' 'true\ngh y'`,
+			{},
+			["gh="],
+		],
+		[
+			`export BASH_ENV=./s.sh\nsh -c 'bash -c true x "a\ngh y"'`,
+			{},
+			["gh=/start"],
+		],
+		[`export ENV=./s.sh\nsh -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`export PS4='$(eval "$1")'\nset -o xtrace; export SHELLOPTS\nbash -c 'echo hi' x "true\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`bash() { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh="]],
+		[`nice() { eval "$5"; }\nnice bash -c 'cd /b' x "a\ngh y"`, {}, ["gh="]],
+		[
+			`shopt -s expand_aliases\nf() { eval "$4"; }\nalias bash=f\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh="],
+		],
+		[`function bash { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh="]],
+		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
+		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
+	])(
+		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858, #6714)",
+		(command, vars, placed) => {
+			expect(
+				cwds(command, "/start", vars).filter((c) => c.startsWith("gh=")),
+			).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`export BASH_ENV=./s.sh\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+		[`export BASH_ENV=./s.sh\nbash <<<$'bash -c true x "a\\ngh y"'`, {}],
+		[`export ENV=./s.sh\nsh <<'E'\nsh -c true x "a\ngh y"\nE`, {}],
+		[
+			`bash <<'E'\nbash <<'F'\nbash -c true x "a\ngh y"\nF\nE`,
+			{ BASH_ENV: "./s.sh" },
+		],
+		[`true\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+	])(
+		"runs a -c script's argument inside a script fed on stdin, which never holds it, %s with %o (#6858)",
+		(command, vars) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => r.words.join(" ")),
+				{ vars },
+			).flat();
+			expect(runs).toContain("gh y");
+		},
+	);
+
+	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
+		expect(
+			walkMap(
+				`bash -c 'cd /b\ngh y' sh x`,
+				(c) => `${c.words.join(" ")}@${c.cwd}`,
+			),
+		).toEqual(["bash -c@/start", "cd /b@/start", "gh y@/b", ": sh x@/start"]);
+	});
 
 	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
 		expect(
@@ -2293,6 +2623,38 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"walks a split shell script inside a double-quoted substitution as a script, %s (#6717)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b\necho "$(gh y)"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho $(gh y)'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho "\`gh y\`"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\nx="$(cd c; gh y)"'`, ["cd=/start", "cd=/b", "gh=/b/c"]],
+		[
+			`bash -c 'cd /b\necho "a$(echo "$(gh y)")"'`,
+			["cd=/start", "gh=/b", "echo=/b", "echo=/b"],
+		],
+	])(
+		"walks a substitution, double-quoted as bare, on a split shell script's later line, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command).slice(1)).toEqual(placed);
+		},
+	);
+
+	it("splits an open quote's later line at a guarded command inside a double-quoted substitution, as at a bare one (#6864)", () => {
+		const placed = ["echo=/start", "gh=/start", "echo=/start"];
+		expect(cwds(`echo 'a\necho $(gh y)'`)).toEqual(placed);
+		expect(cwds(`echo 'a\necho "$(gh y)"'`)).toEqual(placed);
+	});
+
+	it.each([
+		[`git commit -m 'a\necho "$(gh y)"'`, ["git=/start"]],
+		[`gh pr create --body 'a\n"$(gh y)" b'`, ["gh=/start"]],
+	])(
+		"keeps a held message whole where a later line holds a double-quoted substitution, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command)).toEqual(placed);
 		},
 	);
 
@@ -2643,6 +3005,107 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		"eval cd /c",
+		"eval 'cd /c'",
+		"eval -- 'cd /c'",
+		"builtin eval 'cd /c'",
+		"e=eval; $e cd /c",
+		"eval 'eval cd /c'",
+		'eval "$UNSET_6714"',
+		"source ./x",
+		". ./x",
+		"trap 'cd /c' DEBUG",
+		"f() { cd /c; }; eval f",
+		"eval 'f() { cd /c; }'; f",
+		"f() { :; }; eval 'f() { cd /c; }'; f",
+		"eval cd /",
+		"eval 'cd /'",
+		`eval "alias x='cd /c'"\nx`,
+		'alias x="$UNSET_6714"\nx',
+		'V=cd; alias x="$V /c"\nx',
+		'N=x; alias "$N=cd /c"\nx',
+		"alias x='cd /c'\neval x",
+		`shopt -s expand_aliases\neval 'BASH_ALIASES[q]="cd /c"'\nq`,
+		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
+		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
+		String.raw`eval '\cd /c'`,
+		`eval '"cd" /c'`,
+		String.raw`eval 'c\d /c'`,
+		`eval "'cd' /c"`,
+		String.raw`eval 'builtin \cd /c'`,
+		String.raw`eval '\pushd /c'`,
+		`x='cd /c'; eval "$x"`,
+		"x='a; cd /c'; eval $x",
+	])(
+		"makes the directory unknown after code run in this shell that may cd, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"eval 'echo hi'",
+		"eval '(cd /c)'",
+		"eval 'bash -c \"cd /c\"'",
+		"(eval cd /c)",
+		"trap 'cd /c' EXIT",
+		"f() { :; }; eval f",
+		`x='a; echo hi'; eval "$x"`,
+		"x='a; echo hi'; eval $x",
+		"alias x='echo hi'\neval x",
+		"alias ll='ls -l'\nll",
+		"alias -p",
+	])(
+		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
+		},
+	);
+
+	it.each([
+		[String.raw`\cd /c`, "gh=/c"],
+		[`"cd" /c`, "gh=/c"],
+		[String.raw`c\d /c`, "gh=/c"],
+		[String.raw`builtin \cd /c`, "gh="],
+		[String.raw`\pushd /c`, "gh="],
+	])(
+		"reads a cd whose name is quoted or escaped as a cd, %s (#6714)",
+		(lead, want) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe(want);
+		},
+	);
+
+	it("makes the directory unknown inside and after an eval whose quote runs past its line (#6714)", () => {
+		expect(cwds(`eval "bash -c 'cd /b\ngh y'"; gh z`).slice(-2)).toEqual([
+			"gh=",
+			"gh=",
+		]);
+		expect(cwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+		expect(cwds(`eval 'cd /b\ngh y'; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+		expect(
+			cwds(`X='a; cd /c'; eval "bash -c 'echo '\\"\\$X\\"'\ngh y'"`).at(-1),
+		).toBe("gh=");
+	});
+
+	it("makes the directory unknown inside an eval in a command substitution and keeps it after (#6714)", () => {
+		expect(
+			cwds(`echo "$(eval 'cd /b\ngh y')"; gh z`).filter((c) =>
+				c.startsWith("gh="),
+			),
+		).toEqual(["gh=", "gh=/start"]);
+	});
+
+	it("judges an eval's relative cd without asking the directory check about a path outside the tree (#6714)", () => {
+		const isDir = (path: string) => {
+			if (path.includes("\0")) throw new Error(`bad path ${path}`);
+			return true;
+		};
+		expect(walkMap("eval 'cd sub'; gh z", (c) => c.cwd, { isDir }).at(-1)).toBe(
+			"",
+		);
+	});
+
+	it.each([
 		"BASH_ALIASES[cd]=false; cd /usr",
 		"BASH_ALIASES+=([cd]=false); cd /usr",
 		"declare BASH_ALIASES[cd]=false; cd /usr",
@@ -2687,6 +3150,30 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"makes the directory unknown after a cd when arithmetic on a value the walk does not know precedes it, %s (#6608)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		'printf "$f" a b; cd /usr',
+		'printf "-$f" a b; cd /usr',
+		"wait -n$f; cd /usr",
+		'wait "$f"; cd /usr',
+	])(
+		"makes the directory unknown after a cd an option word the walk cannot read precedes, since it may carry printf -v or wait -p, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		'printf "%s$f" a b; cd /usr',
+		'printf "--$f" a b; cd /usr',
+		'declare -i n; printf --vn %s "$X"; cd /usr',
+		"declare -i n; wait --pn; cd /usr",
+	])(
+		"moves on a cd after a word bash cannot read as an option, %s (#6941)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
 		},
 	);
 
@@ -2765,9 +3252,29 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
-		expect(cwds('printf "$f" a b; cd /usr; gh x').at(-1)).toBe("gh=/usr");
 		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
+		);
+	});
+
+	it("moves on a cd after an unquoted substitution whose heredoc body holds a $(( line (#6799)", () => {
+		expect(cwds("echo $(cat <<E\n$((\nE\n); cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+		expect(
+			cwds("echo $(alias cd=true; cat <<E\n$((\nE\ntrue); cd /a; git push").at(
+				-1,
+			),
+		).toBe("git=/a");
+		expect(cwds("x=`cat <<E\n$((\nE\n`; cd /a; git push").at(-1)).toBe(
+			"git=/a",
+		);
+	});
+
+	it("loses the directory past a cd after arithmetic around a substitution, whose output it evaluates (#6799)", () => {
+		expect(cwds("(( $(echo x) )); cd /a; git push").at(-1)).toBe("git=");
+		expect(cwds("[[ $(cat f; echo 1) -eq 1 ]]; cd /a; git push").at(-1)).toBe(
+			"git=",
 		);
 	});
 
@@ -4209,6 +4716,36 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["/"]);
 	});
 
+	it("makes a -c string's later run's directory unknown after code that may cd, and keeps it after an eval that reads as none (#6714)", () => {
+		expect(runDirs(`flock /l -c 'eval "cd /x"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "cd /"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(
+			runDirs(String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(runDirs("flock /l -c 'source ./y; find . -x'")?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "echo hi"; find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c '(eval "cd /x"); find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(
+			runDirs(`flock /l -c 'alias ll="ls -l"\nll; find . -x'`)?.at(-1),
+		).toEqual(["/start"]);
+		expect(
+			runDirs(`flock /l -c 'alias x="$UNSET_6714"\nx; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+	});
+
 	it("does not move a -c string's later run through a cd a write to BASH_ALIASES precedes (#6604)", () => {
 		expect(
 			runDirs("flock /l -c 'BASH_ALIASES[cd]=false; cd /; find . -x'")?.at(-1),
@@ -4363,6 +4900,35 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	const ghRunDirs = (command: string) =>
+		walkMap(
+			command,
+			(c) =>
+				c
+					.runs()
+					.filter((r) => r.words[0] === "gh")
+					.map((r) => r.dirs()),
+			{ isDir },
+		).flat();
+
+	it.each([
+		"bash -c 'n=/usr; for i in 1 2; do cd $n; gh x; n=$X; done'",
+		"bash -c 'n=/usr; f() { cd $n; gh x; }; n=$X; f'",
+		"bash -c 'n=/usr; for i in 1; do cd $n; gh x; read \"$m\"; done'",
+	])(
+		"doubts a -c script's name a loop or function body may write: %s (#6773)",
+		(command) => {
+			expect(ghRunDirs(command)).toEqual([["", "/start"]]);
+		},
+	);
+
+	it.each([
+		["bash -c 'n=/usr; cd $n; gh x'", ["/usr"]],
+		["bash -c 'n=/usr; f() { cd $n; gh x; }; f'", ["/usr", "/start"]],
+	])("keeps a -c script's name no body writes: %s (#6773)", (command, cwds) => {
+		expect(ghRunDirs(command)).toEqual([cwds]);
+	});
+
 	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
 		expect(
 			runDirs("flock /l -c 'alias ll=\"ls -l\"\ncd /a; ll; gh x'")?.at(-1),
@@ -4479,6 +5045,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
+		[`bash -c ${aliasCd}`, { BASH_ENV: "/rc" }, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, { BASHOPTS: "lastpipe" }, ["", "/start"]],
+		[
+			"echo | alias cd=false\ncd /usr; gh x",
+			{ BASH_ENV: "/rc" },
+			["", "/start"],
+		],
+		[`bash -c ${aliasCd}`, { HOME: "/h" }, ["/usr"]],
+	])(
+		"reads lastpipe as maybe on where the inherited environment carries BASH_ENV or BASHOPTS, %s with %o (#6858)",
+		(command, vars, dirs) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
 		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
 		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
 	])(
@@ -4509,6 +5091,62 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
 			).flat();
 			expect(runs.filter((r) => /^(gh|true)=/.test(r)).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		['bash -c "cd /b; echo $(gh y)"', "gh=/start"],
+		['bash -c "cd /b; echo \\$(gh y)"', "gh=/b"],
+		['bash -c "cd /b; echo `gh y`"', "gh=/start"],
+		['bash -c "cd /b;"$(gh y)', "gh=/start"],
+		['flock /l -c "cd /b; echo $(gh y)"', "gh=/start"],
+		["bash -c $(gh y)", "gh=/start"],
+		['watch "cd /b; gh $(x)"', "gh=/b"],
+		["bash -c cd\\ /b\\;gh\\ y", "gh=/b"],
+		["watch cd /b\\; gh y", "gh=/b"],
+	])(
+		"runs an outer substitution of a one-line -c string only outside the script, %s (#6642)",
+		(command, placed) => {
+			const runs = walkMap(command, (c) =>
+				c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		["bash -c cd\\ $D\\_x\\;gh\\ y", "gh=/d_x"],
+		['bash -c "cd $D"_x";gh y"', "gh=/d_x"],
+		['bash -c "cd $D/x;gh y"', "gh=/d/x"],
+		[`bash -c "cd $D"'/x;gh y'`, "gh=/d/x"],
+		[`bash -c "cd $D"'_x; true\ngh y'`, "gh=/d_x"],
+	])(
+		"keeps an outer $NAME apart from the escaped or quoted text after it in a -c string, %s (#6708)",
+		(command, placed) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => `${r.words[0]}=${r.dirs()[0]}`),
+				{ vars: { D: "/d" } },
+			).flat();
+			expect(runs.filter((r) => r.startsWith("gh=")).join(" ")).toBe(placed);
+		},
+	);
+
+	it.each([
+		['bash -c "tee $D/x"', "tee $D/x"],
+		['bash -c "tee $D"/x', "tee $D/x"],
+		[`bash -c "tee $D"'/x'`, "tee $D/x"],
+		['bash -c "tee $D"_x', `tee ${braced("D")}_x`],
+		["bash -c tee\\ $D\\_x", `tee ${braced("D")}_x`],
+		['bash -c "tee \\"$D\\"/x"', 'tee "$D"/x'],
+		['bash -c "tee $D\\$E"', "tee $D$E"],
+	])(
+		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
+		(command, script) => {
+			const texts = walkMap(command, (c) =>
+				c.runs().map((r) => r.scriptText),
+			).flat();
+			expect(texts).toContain(script);
 		},
 	);
 
@@ -4576,7 +5214,6 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		"export D=/d; unset D; env -C $D gh x",
 		"export D=/d; export -n D; flock /l -c 'cd $D; gh x'",
-		"export D=/d; D=/e; flock /l -c 'cd $D; gh x'",
 		"true || export D=/d; flock /l -c 'cd $D; gh x'",
 		"export D=/d; env -i flock /l -c 'cd $D; gh x'",
 		"export D=/d; D=/e flock /l -c 'cd $D; gh x'",
@@ -4589,6 +5226,13 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"D=/d | true; env -C $D gh x",
 	])("names no directory an export may not have set (#5120): %s", (command) => {
 		expect(runDirs(command)?.at(-1)?.[0]).toBe("");
+	});
+
+	it("hands a -c string the last value of a reassigned export (#6847)", () => {
+		expect(runDirs("export D=/d; D=/e; flock /l -c 'cd $D; gh x'")).toEqual([
+			["/start"],
+			["/e"],
+		]);
 	});
 
 	it("reads a wrapper's word before the command's own prefix assignment, as bash expands first (#5087)", () => {
@@ -5209,10 +5853,10 @@ describe("path resolution", () => {
 		expect(tree('WT=$(mktemp -d) && git -C "$WT" checkout x')).toBeNull();
 	});
 
-	it("refuses a name assigned twice with different values", () => {
-		expect(
-			tree(`WT=${SHARED}; WT=${WORKTREE}; git -C "$WT" checkout x`),
-		).toBeNull();
+	it("reads the last of two straight-line assignments (#6847)", () => {
+		expect(tree(`WT=${WORKTREE}; WT=${SHARED}; git -C "$WT" checkout x`)).toBe(
+			SHARED,
+		);
 	});
 
 	it("harvests nothing at or after a string's first ||", () => {
@@ -5898,6 +6542,35 @@ describe("logical lines (mantahostels#182)", () => {
 				"origin",
 				":main",
 			]);
+		},
+	);
+
+	it.each([
+		["flock -w $(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(\necho\necho 5) @() -c 'git push origin :main'"],
+		["flock -w <(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(case x in\na) echo 5;; esac) @() -c 'git push origin :main'"],
+		["flock -w $( # )\necho 5) @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a substitution whose `)` closes on a later line: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs.at(-1)).toEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual(["-c", "git push origin :main"]);
+		},
+	);
+
+	it.each([
+		["echo 'x\n); flock -w $( # )\necho 5) @() git push origin :main'; gh z"],
+		[
+			"echo 'x\n); flock -w $(case x in\na) echo 5;; esac) @() git push origin :main'; gh z",
+		],
+	])(
+		"keeps one group past a substitution whose `)` closes on a later line of an over-read quote: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs).toContainEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual([]);
 		},
 	);
 
@@ -6833,6 +7506,7 @@ const walkGitWith = (
 		},
 		{
 			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
+			judged: null,
 			treeClass,
 			log: (what, detail) => {
 				run.logged.push(what);
@@ -6893,6 +7567,58 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 			repoWalk(`cd ${WORKTREE}; eval 'echo hi'; git checkout x`).out,
 		).toContain(`[checkout][${WORKTREE}]`);
 	});
+
+	const treesAndLog = (
+		command: string,
+		how: Parameters<typeof walkGitWith>[1],
+		opts: Parameters<typeof walkGitWith>[2],
+	) => {
+		const run = walkGitWith(command, how, opts);
+		return [run.calls.map((call) => call.tree), run.logged];
+	};
+
+	it("judges a git run after an eval that may cd as after a pushd, and where the cd took it after one that reads as none (#6714)", () => {
+		const judged = (command: string) =>
+			treesAndLog(
+				command,
+				{ scope: "repo" },
+				{ fallbackCwd: SHARED, isDir: () => true },
+			);
+		const asPushd = judged(`cd ${WORKTREE}; pushd /tmp; git checkout x`);
+		expect(judged(`cd ${WORKTREE}; eval cd /tmp; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval 'cd /tmp'; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval '(cd /tmp)'; git checkout x`)).toEqual(
+			judged(`cd ${WORKTREE}; git checkout x`),
+		);
+	});
+
+	it.each([`eval 'cd ${SHARED}'`, "source ./s", `trap 'cd ${SHARED}' DEBUG`])(
+		"reads no stale PWD or OLDPWD after %s, as after a cd (#6714, #6816)",
+		(runs) => {
+			const judged = (command: string) =>
+				treesAndLog(
+					command,
+					{ scope: "shared" },
+					{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
+				);
+			for (const name of ["PWD", "OLDPWD"]) {
+				const afterCd = judged(`cd ${SHARED}; git -C "$${name}" checkout x`);
+				expect(afterCd, name).toEqual([
+					[],
+					[
+						"could not resolve the working tree for a git checkout — branch move allowed unchecked",
+					],
+				]);
+				expect(judged(`${runs}; git -C "$${name}" checkout x`), name).toEqual(
+					afterCd,
+				);
+			}
+		},
+	);
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
 		const r = repoWalk('cd "$SOMEWHERE" && git checkout x');
@@ -7167,7 +7893,7 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...buildPorts(), treeClass, log: () => undefined },
+			{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
 		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
@@ -7515,6 +8241,11 @@ describe("path resolution through the git walk", () => {
 		expect(r.out).toContain(`[checkout][${SHARED}]`);
 	});
 
+	it("reads the last of two straight-line assignments (#6847)", () => {
+		const r = judged(`WT=${WORKTREE}; WT=${SHARED}; git -C "$WT" checkout x`);
+		expect(r.out).toContain(`[checkout][${SHARED}]`);
+	});
+
 	it("lets an assignment shadow the environment, as shell does", () => {
 		const r = judged(`WFC_WT=${SHARED} && git -C "$WFC_WT" checkout x`, {
 			WFC_WT: WORKTREE,
@@ -7552,10 +8283,6 @@ describe("path resolution through the git walk", () => {
 		[
 			"refuses an assignment from command substitution (mantahostels#183)",
 			'WT=$(mktemp -d) && git -C "$WT" checkout x',
-		],
-		[
-			"refuses a name assigned twice with different values",
-			`WT=${SHARED}; WT=${WORKTREE}; git -C "$WT" checkout x`,
 		],
 		[
 			"harvests nothing at or after a string's first ||",
@@ -7671,7 +8398,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...buildPorts(), treeClass, log: () => undefined },
+					{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -7937,7 +8664,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...buildPorts(), treeClass, log: () => undefined },
+				{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 				{
 					subs: ["checkout"],
 					noun: "branch move",
@@ -8155,6 +8882,22 @@ describe("commandWords skips what runs ahead of the command", () => {
 		"walks a quoted line's reserved word after a separator, unlike one opening the line: %s (#6732)",
 		(line) => {
 			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(true);
+		},
+	);
+
+	it.each([
+		"env git checkout evil",
+		"command git checkout evil",
+		"sudo git checkout evil",
+		"timeout 5 git checkout evil",
+		"xargs git checkout evil",
+		'bash -c "git checkout evil"',
+	])(
+		"walks a quoted line's wrapped guarded command after a separator, and reads one opening the line as prose: %s (#6767, #1013)",
+		(wrapped) => {
+			const runs = (line: string) => walkWritten(`echo 'a\n${line}\nb'`);
+			expect(runs(`cd /c; ${wrapped}`)).toContain(wrapped);
+			expect(runs(wrapped)).toEqual([expect.stringMatching(/^echo /)]);
 		},
 	);
 });
@@ -9476,6 +10219,12 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 			).toEqual(["git@/start", "git@/start"]);
 		},
 	);
+
+	it("splits the whole stack where a backtick closes over an open inner quote (#6744)", () => {
+		const runs = walkWritten('echo "`\n\\\\\\`\'\\\\\n`"; git push "\ngit s"');
+		expect(runs).toContain('git push "');
+		expect(runs).toContain("git s");
+	});
 });
 
 describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
@@ -9484,6 +10233,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
 		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
 		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+		['echo "`cat <<\\E\nq\nE`"', "cat"],
+		['echo "`flock "a\nb" git push <<\\E\nq\nE`"', 'flock "$_" git push'],
 	])("reads its body lines as data, not commands: %j", (command, opener) => {
 		const runs = walkWritten(`${command}; echo "\ngit s"`);
 		expect(runs).toContain(opener);
@@ -9491,6 +10242,20 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 		expect(runs).not.toContain("E");
 		expect(runs).toContain("git s");
 	});
+
+	it.each([
+		['echo "`flock "a\nb\\z\\y\\w" git push; git p2 <<\\E\nq\nE\ngit p3`"'],
+		['echo "`flock "a\nb" git push; git p2 <<\\"E\\"\nq\nE\ngit p3`"'],
+	])(
+		"maps the cut back past the escapes a backtick body reads before it: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs).toContain("git p2");
+			expect(runs).toContain("git p3");
+			expect(runs).not.toContain("q");
+			expect(runs).not.toContain("E");
+		},
+	);
 
 	it.each([
 		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
@@ -9532,6 +10297,20 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 });
 
 describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
+	const expectEnclosingCwds = (command: string, enclosing: string[]) => {
+		expect(
+			walkMap(
+				`${command}; git push; echo "\ngit s"`,
+				(c) => `${c.words[0]}@${c.cwd}`,
+				{ isDir: () => true },
+			).filter((run) => run.startsWith("git")),
+		).toEqual([
+			...enclosing.map((cwd) => `git@${cwd}`),
+			"git@/start",
+			"git@/start",
+		]);
+	};
+
 	it.each([
 		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
 		['echo "$(cd /tmp # `\nflock "a\nb" true)"', []],
@@ -9571,23 +10350,58 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			["/x"],
 		],
 		[
+			'(cd /x && bash -c \'x\ny\' `echo "$(cd /tmp # (\nflock "a\nb" true)"`; git status)',
+			["/x"],
+		],
+		[
 			"(cd /x && echo 'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h' 'i' 'j' \"`cd /tmp # (\nflock \"a\nb\" true`\"; git status)",
 			["/x"],
 		],
 	])(
 		"closes the scopes that text leaves open and no scope opened before the quote, as the plain row of #6586 does: %j",
-		(command, enclosing) => {
+		expectEnclosingCwds,
+	);
+
+	it.each([
+		['(cd /x; echo "$(cd /tmp; flock "a\n) b\nc" true)"; git status)', ["/x"]],
+		[
+			'(cd /x; echo "$(cd /tmp; flock "a\n) b\n) c\nd" true)"; git status)',
+			["/x"],
+		],
+		['(cd /x; echo "a\n$(cd /tmp; flock "a\nb" true)"; git status)', ["/x"]],
+		[
+			'(cd /x && echo "$(cd /tmp && flock "a\nb" true; echo `gh x\n`)"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x && echo "$(cd /tmp && true; echo `gh x\n`"true\ngh y")"; git status)',
+			["/x"],
+		],
+		[
+			'(cd /x; echo "$(case y in\na) cd /tmp;; esac; flock "a\nb" true)"; git status)',
+			["/x"],
+		],
+	])(
+		"closes no scope opened before the quote where its text closes one twice, as the rows above close each once (#6754): %j",
+		expectEnclosingCwds,
+	);
+});
+
+describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764)", () => {
+	it.each([
+		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" true)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp && echo \'(\' && flock "a\nb" true)"; git status`',
+	])(
+		"keeps the backtick's cd for its later commands, as the $(…)-wrapped row of #6649 does: %j",
+		(command) => {
 			expect(
 				walkMap(
 					`${command}; git push; echo "\ngit s"`,
 					(c) => `${c.words[0]}@${c.cwd}`,
 					{ isDir: () => true },
 				).filter((run) => run.startsWith("git")),
-			).toEqual([
-				...enclosing.map((cwd) => `git@${cwd}`),
-				"git@/start",
-				"git@/start",
-			]);
+			).toEqual(["git@/x", "git@/start", "git@/start"]);
 		},
 	);
 });
@@ -10058,7 +10872,7 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 	});
 
 	it.each([
-		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\ngit push"],
+		["x=`echo 'a\\\\\ngit push'`", "echo 'a\\\n"],
 		['x=`echo "a\\\\\ngit push"`', 'echo "agit push"'],
 	])(
 		"joins %j only outside single quotes, as bash does",
@@ -10121,6 +10935,42 @@ describe("a bare backtick body holding an escaped nested backtick (#6722)", () =
 			" git s",
 		]);
 	});
+});
+
+describe("a bare backtick body holding a backtick nested two escape levels deep (#6877)", () => {
+	const command = "x=`echo \\`echo \\\\\\`git push\\\\\\`\\``; git s";
+
+	it("places the innermost body at its own first character and the tail after the outer closer", () => {
+		const places = placeSegments(parseCommand(command));
+		const push = places[6];
+		expect(push && command.slice(push.from, push.to)).toBe("git push");
+		expect(push?.from).toBe(command.indexOf("git push"));
+		const tail = places.at(-1);
+		expect(tail && command.slice(tail.from, tail.to)).toBe(" git s");
+		expect(tail?.from).toBe(command.lastIndexOf("`") + 2);
+	});
+
+	it("places every segment its $(…) twin places", () => {
+		const placed = (c: string) => placedTexts(c).map((p) => p !== null);
+		expect(placed(command)).toEqual(
+			placed("x=$(echo $(echo $(git push))); git s"),
+		);
+	});
+
+	it.each([
+		["echo `echo \\`echo \\$HOME\\``; git push", " git push"],
+		["x=`echo \\`echo \\\\$HOME\\``; git s", " git s"],
+		["x=`echo \\`echo \\$(git push)\\``; git s", "git push"],
+		["x=`echo \\`echo \\\\\\$(git push)\\``; git s", "git push"],
+		["x=`echo $(echo \\`echo \\$HOME\\`)`; git s", " git s"],
+		['x=`echo \\`echo \\\\\\"a\\\\\\"\\``; git s', " git s"],
+		['echo `echo "\\`git \\\\\\$y push\\`"`; git s', "git \\\\\\$y push"],
+	])(
+		"places %j's %j, reading an escape at any level up to the body's",
+		(written, text) => {
+			expect(placedTexts(written)).toContain(text);
+		},
+	);
 });
 
 describe("a bare backtick body read afresh after bash's backslash pass (#6662)", () => {
@@ -10339,31 +11189,59 @@ describe("the walk reads a command held in an array or a variable as the words b
 		).toEqual(["eval", "gh pr create"]);
 	});
 
-	it("reads the eval text of a run, null where a word cannot be read", () => {
+	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
 				c
 					.runs()
 					.flatMap((run) => runScripts(run, c))
-					.map((script) => script.text),
+					.map(({ text, unread }) => ({ text, unread })),
 			).slice(-3),
-		).toEqual([["gh pr create"], [null], []]);
+		).toEqual([
+			[{ text: "gh pr create", unread: false }],
+			[{ text: "$$", unread: true }],
+			[],
+		]);
 	});
+});
 
-	it("reads a literal -c script whole, on its first run only (#6840)", () => {
+describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
+	it.each([
+		["the default run list (#6840)", []],
+		["a judged run list (#6871)", ["gh"]],
+	])(
+		"reads a literal -c script whole, on its first run only, off %s",
+		(_, judged) => {
+			expect(
+				walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
+					c
+						.runs(judged)
+						.map((run) => runScripts(run, c).map((script) => script.text)),
+				),
+			).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+		},
+	);
+
+	it("reads each of two launches of the same script text whole (#6871)", () => {
 		expect(
-			walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
-				c.runs().map((run) => runScripts(run, c).map((script) => script.text)),
+			walkMap(
+				`find . -exec bash -c 'gh pr view' \\; -exec bash -c 'gh pr view' \\;`,
+				(c) =>
+					c
+						.runs()
+						.map((run) => runScripts(run, c).map((script) => script.text)),
 			),
-		).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+		).toEqual([[[], ["gh pr view"], ["gh pr view"]]]);
 	});
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
-	const lastEval = (command: string) =>
-		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c))).at(
-			-1,
-		)?.[0]?.text;
+	const lastEval = (command: string) => {
+		const script = walkMap(command, (c) =>
+			c.runs().flatMap((run) => runScripts(run, c)),
+		).at(-1)?.[0];
+		return textIfRead(script);
+	};
 
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
@@ -10452,10 +11330,14 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 });
 
 describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
-	const lastScript = (command: string) =>
-		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+	const lastScript = (command: string) => {
+		const script = walkMap(command, (c) =>
+			c.runs().flatMap((run) => runScripts(run, c)),
+		)
 			.at(-1)
-			?.at(-1)?.text;
+			?.at(-1);
+		return textIfRead(script);
+	};
 	const lastSettled = (command: string) =>
 		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
 
@@ -10489,4 +11371,90 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 			expect(lastSettled(command)?.at(-1)).toEqual(last);
 		},
 	);
+});
+
+describe("the fallback path that read each walked command (#7141)", () => {
+	const fallbacks = (command: string, over: Partial<WalkPorts> = {}) => {
+		const parsed = parseCommand(command);
+		return walkMap(
+			command,
+			(c) => [asWritten(c.words.join(" "), parsed.spans), c.fallback],
+			over,
+		);
+	};
+
+	it("names the per-line fallback on a line read one line at a time", () => {
+		expect(fallbacks('ls\nx="a\nb"; git push; echo "\ngit s"')).toEqual([
+			["ls", null],
+			["b", "line-split"],
+			["git push", "line-split"],
+			['echo "', "line-split"],
+			["git s", "line-split"],
+		]);
+	});
+
+	it("names the script join on a -c script rejoined across lines", () => {
+		expect(fallbacks("ls\nbash -c 'git s\ngit push'")).toEqual([
+			["ls", null],
+			["bash -c", "script-join"],
+			["git s", "script-join"],
+			["git push", "script-join"],
+		]);
+	});
+
+	it("names the nested backtick on a backtick inside a backtick, and on its enclosing body", () => {
+		expect(fallbacks("echo `a \\`git push\\` c`; ls")).toEqual([
+			["git push", "nested-backtick"],
+			[`a ${"$"}() c`, "nested-backtick"],
+			["echo `a \\`git push\\` c`", null],
+			["ls", null],
+		]);
+	});
+
+	it("names the likelier path where two read one command", () => {
+		expect(
+			fallbacks('x="a\nb"; echo `a \\`git push\\` c`; echo "\ngit s"'),
+		).toContainEqual(["git push", "nested-backtick"]);
+	});
+
+	it("names none on a heredoc and a quoted multi-line commit message", () => {
+		expect(
+			fallbacks('git commit -m "a\nb" -- f && cat <<EOF\nhi\nEOF\ngit push'),
+		).toEqual([
+			['git commit -m "a\nb" -- f', null],
+			["cat", null],
+			["git push", null],
+		]);
+	});
+
+	it("hands a script's own commands the path that read the script", () => {
+		expect(
+			fallbacks("git push", { fallback: "script-join" }).map(([, f]) => f),
+		).toEqual(["script-join"]);
+	});
+
+	it("returns a judged command a fallback path read, never handing it to fn", () => {
+		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"');
+		const seen: string[] = [];
+		const refused = walkCommands(
+			parsed,
+			(c) => seen.push(c.words.join(" ")),
+			buildPorts({ judged: (c) => c.words[0] === "git" }),
+		);
+		expect(refused?.words.join(" ")).toBe("git push");
+		expect(seen).toEqual(["b"]);
+	});
+
+	it("returns null, handing every command to fn, where nothing judged fell back", () => {
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+		const seen: string[] = [];
+		expect(
+			walkCommands(
+				parsed,
+				(c) => seen.push(c.words[0] ?? ""),
+				buildPorts({ judged: (c) => c.words[0] === "rm" }),
+			),
+		).toBeNull();
+		expect(seen).toEqual(["b", "ls", "echo", "git"]);
+	});
 });

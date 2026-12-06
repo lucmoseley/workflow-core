@@ -1,4 +1,4 @@
-const { ruleOrFallback, shown } = require("./guard-verdict.js");
+const { fallbackDeny, ruleOrFallback, shown } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const { afterSlash, literal, runText } = require("./shell-words.js");
 
@@ -92,7 +92,7 @@ const wrapperRule = (ctx) =>
 function decide(command, ctx) {
 	/** @type {{ echoed: Echoed, args: string[], filesFedIn: boolean }[]} */
 	const hits = [];
-	walkCommands(
+	const fell = walkCommands(
 		parseCommand(command),
 		(cmd) => {
 			for (const run of cmd.runs()) {
@@ -112,8 +112,16 @@ function decide(command, ctx) {
 					});
 			}
 		},
-		ctx,
+		{
+			...ctx,
+			judged: (cmd) =>
+				cmd.runs().some((run) => {
+					const args = vitestArgs(run.words);
+					return args !== null && !isUnservable(args);
+				}),
+		},
 	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	const [hit] = hits;
 	if (hit === undefined) return null;
 	const text = body(hit.echoed, hit.args, hit.filesFedIn, ctx);

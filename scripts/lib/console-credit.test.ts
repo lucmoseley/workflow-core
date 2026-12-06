@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../read-console-credit.js";
 import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
+import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { writeClaudeStub } from "./claude-stub.ts";
 import {
 	isConsoleReadDue,
@@ -12,6 +13,7 @@ import {
 	readConsoleLog,
 } from "./console-credit.js";
 import { writeCostTable } from "./cost-table-testkit.ts";
+import { launchAuthRefusal } from "./launch-auth.js";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -340,6 +342,34 @@ describe("read-console-credit.js", () => {
 			headroomUsd: 170.02,
 			readFailure: expect.stringContaining("the browser did not answer"),
 		});
+	});
+
+	it("keeps a logged-out seat's sign-in remedy whole in the logged failure — #7149 (the panel cut it mid-sentence)", () => {
+		const bin = path.join(tmp, "claude-auth");
+		fs.writeFileSync(bin, `#!/bin/bash\n${buildAuthStatusBranch()}\nexit 9\n`, {
+			mode: 0o755,
+		});
+		const refusal = launchAuthRefusal({
+			bin,
+			env: {
+				PATH: process.env.PATH,
+				HOME: process.env.HOME,
+				CLAUDE_CONFIG_DIR: planDir,
+				WFC_FAKE_AUTH_NO_LOGIN: "1",
+			},
+			cwd: tmp,
+			bg: false,
+		});
+		main(["WFC_TEST_KEY"], {
+			runChild: () => ({
+				status: 1,
+				stdout: "",
+				stderr: `claude-child: ${refusal}\n`,
+			}),
+		});
+		expect(readConsoleLog(buildSeat()).failure).toContain(
+			"§Claude login for the founder.",
+		);
 	});
 
 	it("logs the real child's failure as a failed read", () => {

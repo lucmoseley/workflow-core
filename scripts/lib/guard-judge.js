@@ -196,6 +196,30 @@ function resolveTree(payload, adapters, root) {
 }
 
 /**
+ * @param {import("./core-contract.js").LoadedCore} core
+ * @param {{ payload: Record<string, unknown>, root: string, adapters: Adapters,
+ *   log: (what: string, detail?: string) => void }} env
+ * @param {() => TreePorts} tree
+ * @returns {CoreContext}
+ */
+function coreContext(core, { payload, root, adapters, log }, tree) {
+	/** @type {import("./core-contract.js").HostBuilder | undefined} */
+	const build = core.host && require(corePath(core.host)).buildHostPorts;
+	const own = build ? build({ root, log }) : {};
+	const session =
+		typeof payload.session_id === "string" ? payload.session_id : "";
+	return kitContext(
+		{ root, payload, log },
+		{
+			...adapters,
+			session,
+			tree,
+			...own,
+		},
+	);
+}
+
+/**
  * @param {Core} core
  * @param {DispatchEnv} env
  * @param {() => TreePorts} tree
@@ -215,17 +239,9 @@ function runCore(core, { payload, root, adapters, logFor }, tree) {
 	/** @type {{ ctx: CoreContext, isRepoFault: (e: unknown) => boolean } | undefined} */
 	let watched;
 	try {
-		/** @type {import("./core-contract.js").HostBuilder | undefined} */
-		const build = core.host && require(corePath(core.host)).buildHostPorts;
-		const own = build ? build({ root, log }) : {};
-		const session =
-			typeof payload.session_id === "string" ? payload.session_id : "";
-		/** @type {CoreContext} */
-		const ctx = kitContext(
-			{ root, payload, log },
-			{ ...adapters, session, tree, ...own },
+		watched = watchRepoFault(
+			coreContext(core, { payload, root, adapters, log }, tree),
 		);
-		watched = watchRepoFault(ctx);
 		decision = core.decide(subject, watched.ctx);
 	} catch (e) {
 		if (watched?.isRepoFault(e)) {
@@ -288,4 +304,4 @@ function thrown(core, msg, log) {
 	};
 }
 
-module.exports = { dispatch };
+module.exports = { coreContext, dispatch, lazyTree };

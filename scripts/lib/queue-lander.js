@@ -81,7 +81,8 @@ class TransientFault extends Error {}
  *   | {readonly kind: "await-verdict"}
  *   | {readonly kind: "wait"}
  *   | {readonly kind: "merge-members", readonly onto: string,
- *     readonly members: readonly Member[], readonly fresh: boolean}
+ *     readonly members: readonly Member[], readonly fresh: boolean,
+ *     readonly main: string}
  *   | {readonly kind: "merge-alone", readonly onto: string,
  *     readonly member: Member}
  *   | ({readonly kind: "defer-member"} & Deferral)
@@ -162,6 +163,7 @@ class TransientFault extends Error {}
  * @property {readonly string[]} leftToNextRun
  * @property {(sha: string) => boolean} isOnMain
  * @property {(sha: string) => boolean} isLandedOnMain
+ * @property {(sha: string) => boolean} hasLanderCode
  * @property {(name: string, at: number) => boolean} hasLandedAfter
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
  * @property {readonly string[]} baseFiled
@@ -309,7 +311,13 @@ function takeBatch(queue, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
-	const search = p.search && isDone(p.search) ? null : p.search;
+	const passerWaits =
+		p.search?.phase === "requeued" &&
+		p.search.ahead.some(
+			(n) =>
+				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
+		);
+	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
 	return {
 		kind: "take-batch",
 		batch,
@@ -371,7 +379,7 @@ function unmergedAction(members, s, u, main) {
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
-	if (members[0] === m && u.onto === main)
+	if (isHeadOnMain(members, m, u.onto, main))
 		return dropAction(m, main, u.result, s);
 	const alone = aloneAt(s, name, main);
 	if (alone === null) return { kind: "merge-alone", onto: main, member: m };
@@ -379,6 +387,15 @@ function unmergedAction(members, s, u, main) {
 		return { kind: "defer-member", name, sha: m.sha, onto: u.onto, main };
 	return dropAction(m, main, alone, s);
 }
+
+/**
+ * @param {readonly Member[]} members
+ * @param {Member} m
+ * @param {string} onto
+ * @param {string} main
+ */
+const isHeadOnMain = (members, m, onto, main) =>
+	members[0] === m && onto === main;
 
 /**
  * @param {MergeResult} r
@@ -1087,9 +1104,10 @@ function retakeMoved(b, s, members) {
  * @param {Batch} b
  * @param {QueueState} s
  * @param {string} base
+ * @param {string} main
  * @returns {QueueAction|null}
  */
-function mergeStep(b, s, base) {
+function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
@@ -1102,6 +1120,7 @@ function mergeStep(b, s, base) {
 		onto: base,
 		members,
 		fresh: isRefused(s, members),
+		main,
 	};
 }
 
@@ -1130,7 +1149,7 @@ function headAction(b, s, main, live) {
 	if (live.search?.phase === "serial") return WAIT;
 	if (s.unmerged?.onto === main)
 		return unmergedAction(included(b), s, s.unmerged, main);
-	const merge = mergeStep(b, s, main);
+	const merge = mergeStep(b, s, main, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const sha = b.integration;
 	if (s.refusalOf(sha) !== null) return detachAction(s, live, false);
@@ -1155,7 +1174,7 @@ function followerAction(b, s, main, { prev, search }) {
 		return WAIT;
 	if (s.unmerged?.onto === base)
 		return unmergedAction(included(b), s, s.unmerged, main);
-	const merge = mergeStep(b, s, base);
+	const merge = mergeStep(b, s, base, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const r = wholeRun(b.integration);
 	const ahead = ledgered(s, wholeRun(base));
@@ -1421,6 +1440,41 @@ function owedAction(s) {
 
 /**
  * @param {QueueState} s
+ * @param {readonly QueueRef[]} waiting
+ * @param {Batch|null} search
+ */
+function landerCodeRef(s, waiting, search) {
+	const held = search?.phase === "held" ? search.members : [];
+	return [...waiting]
+		.sort(byPushOrder)
+		.find(
+			(r) =>
+				!held.some((m) => m.name === r.name && m.sha === r.sha) &&
+				s.hasLanderCode(r.sha),
+		);
+}
+
+/**
+ * @param {QueueState} s
+ * @param {readonly Batch[]} line
+ * @param {QueueRef|undefined} landerRef
+ */
+const landerCodeHolds = (s, line, landerRef) =>
+	landerRef !== undefined ||
+	line.some((b) => included(b).some((m) => s.hasLanderCode(m.sha)));
+
+/**
+ * @param {QueueRef|undefined} landerRef
+ * @param {Batch|null} search
+ * @returns {readonly string[]}
+ */
+function aheadOf(landerRef, search) {
+	if (landerRef) return [landerRef.name];
+	return search?.phase === "requeued" ? search.ahead : [];
+}
+
+/**
+ * @param {QueueState} s
  * @param {string} main
  * @param {Live} live
  * @param {readonly QueueRef[]} waiting
@@ -1437,8 +1491,10 @@ function fillAction(s, main, { line, search }, waiting) {
 	if (tail && ledgered(s, wholeRun(onto))?.kind === "red") return null;
 	if (search?.phase === "held" && heldExit(search, s.now, main, waiting))
 		return null;
-	const ahead = search?.phase === "requeued" ? search.ahead : [];
-	return takeBatch(waiting, onto, ahead, {
+	const landerRef = landerCodeRef(s, waiting, search);
+	// #7134
+	if (tail && landerCodeHolds(s, line, landerRef)) return null;
+	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
 		...s.pipeline,
 		line: [...line],
 		search,
@@ -1602,14 +1658,22 @@ function stepOrEnd(s) {
 /**
  * @typedef {object} QueueGit
  * @property {() => QueueRefs} refs
- * @property {(onto: string, members: readonly Member[], fresh?: boolean,
- *   started?: (sha: string) => void) => MergeResult} mergeMembers
+ * @property {(onto: string, members: readonly Member[],
+ *   options?: MergeOptions) => StackMerge} mergeMembers
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
  * @property {(sha: string) => readonly RuleFailure[]|null} ruleFailures
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => boolean} isLandedOn
+ * @property {(sha: string, of: string) => boolean} hasLanderCode
  * @property {(branch: string, sha: string) => void} createRef
+ * @typedef {object} MergeOptions
+ * @property {boolean} [fresh]
+ * @property {(sha: string) => void} [started]
+ * @property {{readonly onto: string, readonly names: readonly string[]}} [defer]
+ * @typedef {{readonly result: MergeResult,
+ *   readonly deferred: readonly string[],
+ *   readonly alone: MergeResult|null}} StackMerge
  * @typedef {object} QueueTracker
  * @property {(d: Drop, held: readonly DroppedRef[]) => {number: number,
  *   line: string}} fileDropTicket
@@ -1654,7 +1718,8 @@ function stepOrEnd(s) {
  *   | "deferrals" | "kept" | "unfiled" | "leftToNextRun" | "isClosed" | "baseFiled"
  *   | "baseTicket" | "superseded"> & {pending: Map<string, Pending>,
  *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>,
- *   landedOnMain: Map<string, boolean>}} QueueRun
+ *   landedOnMain: Map<string, boolean>,
+ *   landerCode: Map<string, boolean>}} QueueRun
  * @typedef {{readonly runs: readonly TestRun[],
  *   readonly settled: Promise<Settled>, got: Settled|null}} Pending
  * @typedef {{ok: true, apply: (deps: QueueLanderDeps, run: QueueRun) =>
@@ -2324,11 +2389,18 @@ function mergeBatch(deps, action, run) {
 	const expected = was === null ? [] : [was];
 	/** @type {string|null} */
 	let started = null;
-	const merged = git.mergeMembers(
-		action.onto,
-		action.members,
-		action.fresh,
-		(sha) => {
+	const { onto, main, members } = action;
+	const eligible = members.flatMap((m) =>
+		isHeadOnMain(members, m, onto, main) ? [] : [m.name],
+	);
+	const {
+		result: merged,
+		deferred: deferredNames,
+		alone,
+	} = git.mergeMembers(onto, members, {
+		fresh: action.fresh,
+		defer: { onto: main, names: eligible },
+		started: (sha) => {
 			if (!tester.start) return;
 			try {
 				tester.start(batchPlace(slot), sha);
@@ -2341,21 +2413,57 @@ function mergeBatch(deps, action, run) {
 			}
 			cancelRuns(deps, slot, sha, expected);
 		},
-	);
+	});
 	const kept = merged.kind === "merged" ? merged.sha : null;
 	if (started === null || kept !== started)
 		cancelRuns(deps, slot, kept, started === null ? expected : [started]);
-	if (merged.kind !== "merged")
-		return { ...run, unmerged: { onto: action.onto, result: merged } };
+	const deferred = members.filter((m) => deferredNames.includes(m.name));
+	for (const m of deferred)
+		deps.say?.(
+			`${queueBranch(m.name)} deferred: it does not merge on the stack onto ${short(onto)}, and merges alone onto ${short(main)}`,
+		);
+	const next = withDeferred(run, deferred, onto, main);
+	if (merged.kind !== "merged") {
+		if (deferred.length > 0) record.write(batchOf(next));
+		return {
+			...next,
+			unmerged: { onto, result: merged },
+			alone:
+				alone === null
+					? next.alone
+					: { name: merged.name, onto: main, result: alone },
+		};
+	}
 	/** @type {Batch} */
 	const batch = {
-		...batchOf(run),
-		onto: action.onto,
+		...batchOf(next),
+		onto,
 		integration: merged.sha,
 		phase: "testing",
 	};
 	record.write(batch);
-	return { ...run, acting: batch };
+	return { ...next, acting: batch };
+}
+
+/**
+ * @param {QueueRun} run
+ * @param {readonly {name: string, sha: string}[]} members
+ * @param {string} onto
+ * @param {string} main
+ * @returns {QueueRun}
+ */
+function withDeferred(run, members, onto, main) {
+	return {
+		...run,
+		acting: members.reduce(
+			(b, m) => leaveOut(b, m.name, "deferred"),
+			batchOf(run),
+		),
+		deferrals: [
+			...run.deferrals,
+			...members.map(({ name, sha }) => ({ name, sha, onto, main })),
+		],
+	};
 }
 
 /**
@@ -2371,7 +2479,7 @@ async function act(deps, action, run) {
 			return mergeBatch(deps, action, run);
 		case "merge-alone": {
 			const { member, onto } = action;
-			const result = git.mergeMembers(onto, [member]);
+			const { result } = git.mergeMembers(onto, [member]);
 			return { ...run, alone: { name: member.name, onto, result } };
 		}
 		case "leave-withdrawn": {
@@ -2407,15 +2515,9 @@ async function act(deps, action, run) {
 		}
 		case "defer-member": {
 			const { name, sha, onto, main } = action;
-			const batch = leaveOut(batchOf(run), name, "deferred");
-			record.write(batch);
-			return {
-				...run,
-				acting: batch,
-				unmerged: null,
-				alone: null,
-				deferrals: [...run.deferrals, { name, sha, onto, main }],
-			};
+			const next = withDeferred(run, [{ name, sha }], onto, main);
+			record.write(batchOf(next));
+			return { ...next, unmerged: null, alone: null };
 		}
 		case "drop-member":
 			return dropMember(deps, action.drop, run);
@@ -2568,7 +2670,7 @@ function checkBase(deps, { sha, files }, run) {
 function mergeAlone(deps, action, run) {
 	const { kind, member, onto } = action;
 	const fresh = action.kind === "serial-land-step" && action.fresh;
-	const result = deps.git.mergeMembers(onto, [member], fresh);
+	const { result } = deps.git.mergeMembers(onto, [member], { fresh });
 	if (!mergedAlone(result))
 		return { ...run, alone: { name: member.name, onto, result } };
 	const b = batchOf(run);
@@ -2687,6 +2789,16 @@ async function step(deps, before, log) {
 	const { search, line } = run.pipeline;
 	deps.beat(search?.integration ?? line[0]?.integration ?? null);
 	const refs = deps.git.refs();
+	/**
+	 * @param {Map<string, boolean>} known
+	 * @param {string} sha
+	 * @param {(sha: string, of: string) => boolean} ask
+	 */
+	const againstMain = (known, sha, ask) => {
+		const { main } = refs;
+		if (main === null) return false;
+		return readOnce(known, `${sha}@${main}`, () => ask(sha, main));
+	};
 	/** @type {readonly Landing[]|null} */
 	let landings = null;
 	const { action, slot } = nextQueueAction({
@@ -2698,13 +2810,10 @@ async function step(deps, before, log) {
 			deps.beat();
 			return deps.git.isAncestor(sha, refs.main);
 		},
-		isLandedOnMain: (sha) => {
-			const { main } = refs;
-			if (main === null) return false;
-			return readOnce(run.landedOnMain, `${sha}@${main}`, () =>
-				deps.git.isLandedOn(sha, main),
-			);
-		},
+		isLandedOnMain: (sha) =>
+			againstMain(run.landedOnMain, sha, deps.git.isLandedOn),
+		hasLanderCode: (sha) =>
+			againstMain(run.landerCode, sha, deps.git.hasLanderCode),
 		hasLandedAfter: (name, at) => {
 			landings ??= deps.landings();
 			return landings.some((l) => l.name === name && l.at > at);
@@ -2856,6 +2965,7 @@ async function runQueueLander(deps) {
 			leftToNextRun: [],
 			owningSessionStates: new Map(),
 			landedOnMain: new Map(),
+			landerCode: new Map(),
 			isClosed: readClosedTickets(deps),
 			baseFiled: [],
 			baseTicket: null,
@@ -2879,6 +2989,8 @@ async function runQueueLander(deps) {
 		};
 		try {
 			while (true) {
+				// #7005
+				await nextTurn();
 				const from = run;
 				const next = await remote(
 					retried,
@@ -2899,6 +3011,8 @@ async function runQueueLander(deps) {
 		lock.release();
 	}
 }
+
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const RED_KINDS = /** @type {const} */ ([
 	"rerun-files",
@@ -3007,5 +3121,6 @@ module.exports = {
 	buildQueueActionLine,
 	fileSetKey,
 	isDeferredToOwningSession,
+	mergedAlone,
 	runQueueLander,
 };

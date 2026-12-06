@@ -4,7 +4,9 @@ const { absolute, literal } = require("./shell-words.js");
 /**
  * @typedef {{ abs: string, shown: string, interpreter: string | null,
  *   opts: string[], direct: boolean }} Run
- * @typedef {import("./shell-parse.js").WalkPorts & {
+ * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {Run[] | import("./shell-parse.js").Fell} Runs
+ * @typedef {import("./shell-parse.js").WalkBase & {
  *   isFile: (abs: string) => boolean }} RunPorts
  * @typedef {{ interpreters: Set<string>,
  *   onUnmatched?: (head: string, rest: string[], spans: string[]) => void }} Routes
@@ -31,18 +33,33 @@ const WRAPPERS = new Map([
  * @param {string} command
  * @param {RunPorts} ports
  * @param {Routes} routes
- * @returns {Run[]}
+ * @returns {Runs}
  */
 function scriptRuns(command, ports, routes) {
 	const parsed = parseCommand(command);
 	/** @type {Run[]} */
 	const out = [];
-	walkCommands(
+	/** @type {import("./shell-parse.js").RefusedCommand | null} */
+	let inner = null;
+	/** @param {Command} cmd */
+	const runsOf = (cmd) => segmentRuns(cmd, parsed.spans, ports, routes);
+	const fell = walkCommands(
 		parsed,
-		(segment) => out.push(...segmentRuns(segment, parsed.spans, ports, routes)),
-		ports,
+		(cmd) => {
+			const runs = runsOf(cmd);
+			if ("fell" in runs) inner ??= runs.fell;
+			else out.push(...runs);
+		},
+		{
+			...ports,
+			judged: (cmd) => {
+				const runs = runsOf(cmd);
+				return "fell" in runs || runs.length > 0;
+			},
+		},
 	);
-	return out;
+	const refused = fell ?? inner;
+	return refused === null ? out : { fell: refused };
 }
 
 /**
@@ -96,7 +113,7 @@ function interpreterArgs(words, shell) {
  * @param {string[]} rest
  * @param {{ file: FileOf, spans: string[], ports: RunPorts, routes: Routes,
  *   redirects: () => import("./shell-parse.js").Redirect[] }} segment
- * @returns {Run[]}
+ * @returns {Runs}
  */
 function interpreterRuns(
 	name,
@@ -127,7 +144,7 @@ function interpreterRuns(
  * @param {string[]} spans
  * @param {RunPorts} ports
  * @param {Routes} routes
- * @returns {Run[]}
+ * @returns {Runs}
  */
 function segmentRuns({ words, cwd, redirects }, spans, ports, routes) {
 	const [first = "", ...rest] = unwrap(words);

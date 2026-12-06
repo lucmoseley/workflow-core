@@ -30,6 +30,7 @@ const drawnRowOf = (t: { text: () => string }, text: string) => {
 };
 const ESCAPE_WAIT_MS = 50;
 const POLL_MS = 3000;
+const PIN = "/pins/def/scripts/refill-panel.js";
 
 function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 	const written: string[] = [];
@@ -53,6 +54,11 @@ function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 	});
 	const crashes: unknown[] = [];
 	let alive = true;
+	let moved: string | null = null;
+	let busy = false;
+	let execFails = false;
+	const execs: { program: string; restored: boolean }[] = [];
+	const logged: string[] = [];
 	const calls: string[][] = [];
 	let focusReturns = 0;
 	openPanel({
@@ -72,6 +78,13 @@ function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 		},
 		isAlive: () => alive,
 		now: () => 0,
+		readMoved: () => moved,
+		isBusy: () => busy,
+		exec: (program: string) => {
+			execs.push({ program, restored: written.join("").endsWith(RESTORE) });
+			if (execFails) throw new Error("ENOENT");
+		},
+		log: (line: string) => logged.push(line),
 		reportCrash: (err: unknown) => crashes.push(err),
 		...over,
 	});
@@ -79,6 +92,8 @@ function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 		calls,
 		crashes,
 		focusReturns: () => focusReturns,
+		execs,
+		logged,
 		exits,
 		proc,
 		raw,
@@ -86,6 +101,15 @@ function terminal(over: Partial<Parameters<typeof openPanel>[0]> = {}) {
 		text: () => written.join(""),
 		goGone: () => {
 			alive = false;
+		},
+		movePin: (to: string) => {
+			moved = to;
+		},
+		setBusy: (on: boolean) => {
+			busy = on;
+		},
+		failExec: () => {
+			execFails = true;
 		},
 	};
 }
@@ -197,6 +221,46 @@ describe("the panel's terminal", () => {
 		vi.advanceTimersByTime(1000);
 		expect(t.exits).toEqual([0]);
 		expect(t.text()).toContain(RESTORE);
+	});
+
+	it("restores the terminal, then runs the new pin's panel, once the pin moves (#7110)", () => {
+		const t = terminal();
+		vi.advanceTimersByTime(5000);
+		expect(t.execs).toEqual([]);
+		t.movePin(PIN);
+		vi.advanceTimersByTime(1000);
+		expect(t.execs).toEqual([{ program: PIN, restored: true }]);
+		expect(t.raw).toEqual([true, false]);
+	});
+
+	it("starts no status read while a moved pin waits on a child, then moves once it ends (#7110)", async () => {
+		const t = terminal();
+		await vi.advanceTimersByTimeAsync(0);
+		const reads = t.calls.length;
+		t.setBusy(true);
+		t.movePin(PIN);
+		await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+		expect(t.calls.length).toBe(reads);
+		expect(t.execs).toEqual([]);
+		t.setBusy(false);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(t.execs.map((e) => e.program)).toEqual([PIN]);
+	});
+
+	it("stays open on its own code, logging why, where the pin's panel will not run (#7110)", async () => {
+		const t = terminal();
+		t.failExec();
+		t.movePin(PIN);
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(t.execs.map((e) => e.program)).toEqual([PIN]);
+		expect(t.exits).toEqual([]);
+		expect(t.raw).toEqual([true, false, true]);
+		expect(t.text().endsWith(RESTORE)).toBe(false);
+		expect(t.logged).toEqual([
+			`refill-panel: staying on this panel's code, ${PIN} would not run: ENOENT`,
+		]);
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(t.calls.length).toBeGreaterThan(1);
 	});
 
 	it("exits on Ctrl+C", () => {

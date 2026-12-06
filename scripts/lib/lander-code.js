@@ -5,6 +5,12 @@ const { relativeUnder } = require("./is-under.mts");
 
 /** @typedef {{sha: string, loaded: () => string[]}} RunCode */
 
+const LANDER_CODE =
+	/^scripts\/(?:queue-lander|lib\/queue-lander[^/]*|lib\/lander-[^/]*)\.(?:js|mts)$/;
+
+/** @param {string} file */
+const isLanderCode = (file) => LANDER_CODE.test(file);
+
 /** @param {string} root @param {string[]} args */
 const readGit = (root, args) =>
 	execGit(args, {
@@ -46,6 +52,16 @@ function readSupersededFiles(root, code, sha) {
 /**
  * @param {string} root
  * @param {string} sha
+ * @param {string} of
+ */
+const hasLanderCode = (root, sha, of) =>
+	readGit(root, ["diff", "--name-only", "--no-renames", `${of}...${sha}`])
+		.split("\n")
+		.some(isLanderCode);
+
+/**
+ * @param {string} root
+ * @param {string} sha
  * @param {readonly string[]} files
  */
 const isCarried = (root, sha, files) =>
@@ -72,6 +88,7 @@ async function levelUntilCarried({ carried, level, wait, now }) {
 }
 
 module.exports = {
+	hasLanderCode,
 	isCarried,
 	levelUntilCarried,
 	readRunCode,
