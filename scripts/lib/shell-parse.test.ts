@@ -3342,6 +3342,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'v=BASH_ALIASES[x]\ndeclare "$v=cd /b"\nx; gh x',
 		'printf -v "$v" "cd /b"\nx; gh x',
 		'export "$v=cd /b"\n0; gh x',
+		'export X=1 "$v=cd /b"\n0; gh x',
+		'readonly -A "$v=$w"\ncd /a; x; gh x',
+		'readonly -A "$v"\ncd /a; x; gh x',
+		'export $f "$u=$w"\ncd /a; x; gh x',
+		"BASH_ALIASES[$k]='cd /b'\na=b; /usr/bin/gh x",
 	])(
 		"doubts the cwd at every call once an alias may be defined unread: %s (#6982)",
 		(command) => {
@@ -3349,9 +3354,16 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
-	it("keeps the cwd across a call after export sets a name it cannot read, which writes alias 0 at most (#6982)", () => {
-		expect(last('export "$v=cd /b"\ncd /a; x; gh x')).toEqual(["/a"]);
-	});
+	it.each([
+		'export X=1 "$v=cd /b"',
+		'readonly -- "$v=cd /b"',
+		'export -n X "$v"',
+	])(
+		"keeps the cwd across a call after an export or readonly with no array option sets a name it cannot read, which writes alias 0 at most: %s (#6982)",
+		(command) => {
+			expect(last(`${command}\ncd /a; x; gh x`)).toEqual(["/a"]);
+		},
+	);
 
 	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
 		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",

@@ -7310,18 +7310,18 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
-	const mayCall = (/** @type {string} */ word) =>
+	const isAliasCall = (/** @type {string} */ word) =>
 		reading.aliases.has(word) ||
 		(reading.aliasesUnread && ALIAS_NAME.test(word));
-	const runs = (/** @type {(word: string) => boolean} */ runner) =>
-		called.some((word) => aliasMayRun(word, reading, runner, new Set()));
-	if (called.some(mayCall))
+	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
+		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
+	if (called.some(isAliasCall))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: reading.aliasesUnread || runs(isCwdMover),
-			aliasesUnread: runs(isAliasDefiner),
+			movesCwd: reading.aliasesUnread || isRunByCall(isCwdMover),
+			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (runsApart(parsed, head)) return UNBOUND;
 	const reassigned = new Set(
@@ -7335,7 +7335,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const defined = literalAliases(command);
 	const aliases = defined?.map(({ name }) => name) ?? null;
 	const aliasValues = defined ?? [];
-	const { aliasesUnread, aliasZero } = unreadAliasWrites(
+	const { aliasesUnread, wholeNameAliases } = unreadAliasWrites(
 		cw,
 		command,
 		aliases !== null,
@@ -7357,7 +7357,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
-			aliases: aliases ?? aliasZero,
+			aliases: aliases ?? wholeNameAliases,
 			aliasValues,
 			aliasesUnread,
 			integers,
@@ -7377,7 +7377,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			aliasesUnread || runsUnshownCode(command.texts, command.at)
 				? UNSHOWN_REDEFINABLE
 				: [],
-		aliases: aliasZero,
+		aliases: wholeNameAliases,
 		aliasesUnread,
 		integers,
 	};
@@ -7425,14 +7425,16 @@ const UNREAD_ALIAS_VALUE = /["'\\$`]|\s$/;
 const ALIAS_VALUE_BREAK = /[\s;&|()<>{}!]+/;
 const CWD_MOVERS = new Set(["cd", "pushd", "popd", ...CODE_RUNNERS]);
 /** #6982 */
-const ALIAS_NAME = /^[^\s/$`=\\'"|&;()<>]+$/;
+const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
 
 /** @param {string} word */
 const isCwdMover = (word) => CWD_MOVERS.has(word);
 
 /** @param {string} word */
-const isAliasDefiner = (word) =>
-	word === "alias" || word.includes("BASH_ALIASES");
+const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);
+
+/** @param {string} word */
+const isAliasTableWord = (word) => word.includes("BASH_ALIASES");
 
 /**
  * @param {string} name
@@ -7441,7 +7443,7 @@ const isAliasDefiner = (word) =>
  * @param {Set<string>} seen
  * @returns {boolean}
  */
-function aliasMayRun(name, bound, runner, seen) {
+function isRunByAlias(name, bound, runner, seen) {
 	if (seen.has(name) || !bound.aliases.has(name)) return false;
 	seen.add(name);
 	const values = bound.aliasValues.get(name);
@@ -7451,7 +7453,9 @@ function aliasMayRun(name, bound, runner, seen) {
 			UNREAD_ALIAS_VALUE.test(value) ||
 			value
 				.split(ALIAS_VALUE_BREAK)
-				.some((word) => runner(word) || aliasMayRun(word, bound, runner, seen)),
+				.some(
+					(word) => runner(word) || isRunByAlias(word, bound, runner, seen),
+				),
 	);
 }
 
@@ -7524,33 +7528,49 @@ const withEnclosingRebinding = (frames, rebinding) =>
 		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
-const namesAliases = (cw, command) =>
+const isNamingAliasTable = (cw, command) =>
 	[...cw.words.map((w) => asWritten(w, command.spans)), ...command.texts].some(
-		(w) => w?.includes("BASH_ALIASES"),
+		(w) => typeof w === "string" && isAliasTableWord(w),
 	);
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
 const mayWriteAliases = (cw, command) =>
-	namesAliases(cw, command) || mayWriteName(command, isUnknownName);
+	isNamingAliasTable(cw, command) || mayWriteName(command, isUnknownName);
 
 /** #6982 */
 const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
 
 /**
  * #6982
- * @param {CommandWords} cw @param {ReadCommand} command @param {boolean} readAlias
+ * @param {CommandWords} cw @param {ReadCommand} command
+ * @param {boolean} aliasOperandsRead
  */
-function unreadAliasWrites(cw, command, readAlias) {
+function unreadAliasWrites(cw, command, aliasOperandsRead) {
 	const verb = command.texts[command.at];
 	const writes = mayWriteAliases(cw, command);
-	const whole =
+	const setsWholeName =
 		typeof verb === "string" &&
 		WHOLE_NAME_SETTERS.has(verb) &&
-		!namesAliases(cw, command);
+		!isNamingAliasTable(cw, command) &&
+		!hasArrayOption(command.texts.slice(command.at + 1));
 	return {
-		aliasesUnread: (!readAlias && verb === "alias") || (writes && !whole),
-		aliasZero: writes && whole ? ["0"] : [],
+		aliasesUnread:
+			(!aliasOperandsRead && verb === "alias") || (writes && !setsWholeName),
+		wholeNameAliases: writes && setsWholeName ? ["0"] : [],
 	};
+}
+
+/**
+ * #6982
+ * @param {(string | null)[]} args
+ */
+function hasArrayOption(args) {
+	for (const arg of args) {
+		if (arg === null) return true;
+		if (arg === "--" || !/^[-+]./.test(arg)) return false;
+		if (/[aA]/.test(arg)) return true;
+	}
+	return false;
 }
 
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
