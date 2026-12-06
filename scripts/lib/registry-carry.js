@@ -4,6 +4,7 @@ const path = require("node:path");
 const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 const { parseIndexEntries } = require("./git-objects.js");
 const { caught } = require("./caught.js");
+const { readStagedAsMerged } = require("./clean-merge.mts");
 const { githeadShas, readMergeHeadLines } = require("./merge-heads.js");
 const {
 	ANCHORS,
@@ -15,7 +16,7 @@ const CARRIED_KINDS = new Set(["UNANCHORED", "STALE-PROSE"]);
 
 /**
  * @typedef {{ theirs: string[], lands: boolean }} Merge
- * @typedef {{ guard: string, digest: string }} Carried
+ * @typedef {{ guard: string, digest: string, merged: string[] }} Carried
  * @typedef {{ guard: string, why: string }} Kept
  * @typedef {{ carried: Carried[], dropped: string[], kept: Kept[], none: string | null, notDropped: string | null }} Judged
  * @typedef {{ kind: string, guard: string, digest?: string, hashes?: string[] }} Row
@@ -85,10 +86,37 @@ function changedSince(root, sides, inputs) {
 
 /**
  * @param {string} root
+ * @param {string} theirs
+ * @param {string[]} suspects
+ * @returns {Set<string>}
+ */
+function readAsGitMerged(root, theirs, suspects) {
+	if (suspects.length === 0) return new Set();
+	const listed = git(root, [
+		"--literal-pathspecs",
+		"ls-files",
+		"-s",
+		"-z",
+		"--",
+		...suspects,
+	]);
+	/** @type {Map<string, string>} */
+	const index = new Map();
+	try {
+		for (const e of parseIndexEntries(listed.out))
+			index.set(e.path, e.stage === "0" ? e.oid : "unmerged");
+	} catch {
+		return new Set();
+	}
+	return readStagedAsMerged(root, theirs, index, suspects);
+}
+
+/**
+ * @param {string} root
  * @param {{ base: string, theirs: string }} revs
  * @param {Candidate[]} rows
  * @param {Kept[]} kept
- * @returns {Candidate[] | string}
+ * @returns {(Candidate & { merged: string[] })[] | string}
  */
 function dropBothChanged(root, { base, theirs }, rows, kept) {
 	const inputs = [...new Set(rows.flatMap((w) => w.hashes))];
@@ -98,12 +126,21 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 	const notTheirs = changedSince(root, ["--cached", theirs], inputs);
 	const failed = ours.error ?? them.error ?? notOurs.error ?? notTheirs.error;
 	if (failed) return `git diff failed (${failed})`;
-	return rows.filter((w) => {
-		const both = w.hashes.filter((p) => ours.paths.has(p) && them.paths.has(p));
-		const own = w.hashes.filter(
-			(p) => notOurs.paths.has(p) && notTheirs.paths.has(p),
-		);
-		if (both.length === 0 && own.length === 0) return true;
+	const bothChanged = (/** @type {string} */ p) =>
+		ours.paths.has(p) && them.paths.has(p);
+	const mergeOwn = (/** @type {string} */ p) =>
+		notOurs.paths.has(p) && notTheirs.paths.has(p);
+	const asMerged = readAsGitMerged(
+		root,
+		theirs,
+		inputs.filter((p) => bothChanged(p) || mergeOwn(p)),
+	);
+	return rows.flatMap((w) => {
+		const refused = w.hashes.filter((p) => !asMerged.has(p));
+		const both = refused.filter(bothChanged);
+		const own = refused.filter(mergeOwn);
+		if (both.length === 0 && own.length === 0)
+			return [{ ...w, merged: w.hashes.filter(bothChanged) }];
 		kept.push({
 			guard: w.guard,
 			why:
@@ -111,7 +148,7 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 					? `both sides changed ${both.join(", ")}`
 					: `the merge itself changed ${own.join(", ")}`,
 		});
-		return false;
+		return [];
 	});
 }
 
@@ -192,7 +229,11 @@ function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
 	if (theirsFresh === null) return nothing(`${theirs}'s rows went unread`);
 	for (const w of survivors)
 		if (theirsFresh.has(w.guard))
-			settled.carried.push({ guard: w.guard, digest: w.digest });
+			settled.carried.push({
+				guard: w.guard,
+				digest: w.digest,
+				merged: w.merged,
+			});
 		else
 			settled.kept.push({
 				guard: w.guard,

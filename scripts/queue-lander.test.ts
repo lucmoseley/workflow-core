@@ -204,80 +204,95 @@ describe("a run", () => {
 		});
 	});
 
-	it("lands two refs that changed different libraries of one guard-registry row in one batch, the row carried (#4514)", async () => {
-		const guard = "scripts/guard-pair.sh";
-		const fixture = build({
-			claude: region(
-				"- Pairs hold. **Enforced** (#4514): `scripts/guard-pair.sh` denies it.",
-			),
-			files: {
-				[guard]:
-					'#!/bin/sh\nsource "$(dirname "$0")/lib/a.sh"\nsource "$(dirname "$0")/lib/b.sh"\nexit 2\n',
-				"scripts/lib/a.sh": "a() { :; }\n",
-				"scripts/lib/b.sh": "b() { :; }\n",
-				[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
+	const libAHunks = "a1() { :; }\n\n\n\n\n\na2() { :; }\n";
+	it.each([
+		{
+			why: "different libraries of one guard-registry row (#4514)",
+			a: { file: "scripts/lib/a.sh", body: "a1() { exit 1; }\n" },
+			b: { file: "scripts/lib/b.sh", body: "b() { exit 1; }\n" },
+		},
+		{
+			why: "different hunks of one library of a guard-registry row, which git merges cleanly (#6784)",
+			a: {
+				file: "scripts/lib/a.sh",
+				body: libAHunks.replace("a1() { :; }", "a1() { exit 1; }"),
 			},
-		});
-		fs.cpSync(fixture, work, { recursive: true });
-		const review = () => reviewIn(work, [guard], buildOwnClaimsEnv(work));
-		review();
-		const base = commit("registry");
-		git(work, "push", "-q", "origin", `${base}:main`);
-		fs.writeFileSync(
-			path.join(work, ".git", "info", "attributes"),
-			`${ANCHORS} merge=registry-anchors\n`,
-		);
-		git(
-			work,
-			"config",
-			"merge.registry-anchors.driver",
-			`node ${shellQuote(path.resolve(__dirname, "merge-registry-anchors.js"))} %O %A %B`,
-		);
-		const a = pushQueue("a", base, () => {
-			fs.writeFileSync(
-				path.join(work, "scripts/lib/a.sh"),
-				"a() { exit 1; }\n",
-			);
+			b: {
+				file: "scripts/lib/a.sh",
+				body: libAHunks.replace("a2() { :; }", "a2() { exit 1; }"),
+			},
+		},
+	])(
+		"lands two refs that changed $why in one batch, the row carried",
+		async (edit) => {
+			const guard = "scripts/guard-pair.sh";
+			const fixture = build({
+				claude: region(
+					"- Pairs hold. **Enforced** (#4514): `scripts/guard-pair.sh` denies it.",
+				),
+				files: {
+					[guard]:
+						'#!/bin/sh\nsource "$(dirname "$0")/lib/a.sh"\nsource "$(dirname "$0")/lib/b.sh"\nexit 2\n',
+					"scripts/lib/a.sh": libAHunks,
+					"scripts/lib/b.sh": "b() { :; }\n",
+					[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
+				},
+			});
+			fs.cpSync(fixture, work, { recursive: true });
+			const review = () => reviewIn(work, [guard], buildOwnClaimsEnv(work));
 			review();
-		});
-		const b = pushQueue("b", base, () => {
+			const base = commit("registry");
+			git(work, "push", "-q", "origin", `${base}:main`);
 			fs.writeFileSync(
-				path.join(work, "scripts/lib/b.sh"),
-				"b() { exit 1; }\n",
+				path.join(work, ".git", "info", "attributes"),
+				`${ANCHORS} merge=registry-anchors\n`,
 			);
-			review();
-		});
-		const hooks = path.resolve(
-			work,
-			git(work, "rev-parse", "--git-common-dir"),
-			"hooks",
-		);
-		fs.mkdirSync(hooks, { recursive: true });
-		fs.writeFileSync(
-			path.join(hooks, "pre-commit"),
-			"#!/bin/sh\nWFC_RULES_DIR= WFC_RULES_FALLBACK_DIR= CLAUDE_CODE_SESSION_ID=lander WFC_ANCHOR_LOCKS='[]' exec node scripts/check-guard-registry.js --against HEAD\n",
-			{ mode: 0o755 },
-		);
+			git(
+				work,
+				"config",
+				"merge.registry-anchors.driver",
+				`node ${shellQuote(path.resolve(__dirname, "merge-registry-anchors.js"))} %O %A %B`,
+			);
+			const a = pushQueue("a", base, () => {
+				fs.writeFileSync(path.join(work, edit.a.file), edit.a.body);
+				review();
+			});
+			const b = pushQueue("b", base, () => {
+				fs.writeFileSync(path.join(work, edit.b.file), edit.b.body);
+				review();
+			});
+			const hooks = path.resolve(
+				work,
+				git(work, "rev-parse", "--git-common-dir"),
+				"hooks",
+			);
+			fs.mkdirSync(hooks, { recursive: true });
+			fs.writeFileSync(
+				path.join(hooks, "pre-commit"),
+				"#!/bin/sh\nWFC_RULES_DIR= WFC_RULES_FALLBACK_DIR= CLAUDE_CODE_SESSION_ID=lander WFC_ANCHOR_LOCKS='[]' exec node scripts/check-guard-registry.js --against HEAD\n",
+				{ mode: 0o755 },
+			);
 
-		const r = await runLander(stubTester(0));
+			const r = await runLander(stubTester(0));
 
-		expect(r.status, r.stderr).toBe(0);
-		expect(r.stdout).not.toContain("drop-member");
-		expect(r.stdout).toContain("exit no queue ref waits");
-		const main = git(remote, "rev-parse", "main");
-		expect(git(remote, "merge-base", "--is-ancestor", a, main)).toBe("");
-		expect(git(remote, "merge-base", "--is-ancestor", b, main)).toBe("");
-		git(work, "checkout", "-q", "--detach", main);
-		const stale = runRegistry(work).json.warnings.filter(
-			(w) => w.guard === guard,
-		);
-		expect(stale).toEqual([]);
-		const refused = fs.readFileSync(
-			`${process.env.WFC_GUARD_CODE_DIR}.refused`,
-			"utf8",
-		);
-		expect(refused.split("\n")).toContain(main);
-	});
+			expect(r.status, r.stderr).toBe(0);
+			expect(r.stdout).not.toContain("drop-member");
+			expect(r.stdout).toContain("exit no queue ref waits");
+			const main = git(remote, "rev-parse", "main");
+			expect(git(remote, "merge-base", "--is-ancestor", a, main)).toBe("");
+			expect(git(remote, "merge-base", "--is-ancestor", b, main)).toBe("");
+			git(work, "checkout", "-q", "--detach", main);
+			const stale = runRegistry(work).json.warnings.filter(
+				(w) => w.guard === guard,
+			);
+			expect(stale).toEqual([]);
+			const refused = fs.readFileSync(
+				`${process.env.WFC_GUARD_CODE_DIR}.refused`,
+				"utf8",
+			);
+			expect(refused.split("\n")).toContain(main);
+		},
+	);
 
 	it("drops a ref conflicting with main to dropped/<name>, files its fix ticket and lands the other, logging each", async () => {
 		const seed = git(work, "rev-parse", "HEAD");

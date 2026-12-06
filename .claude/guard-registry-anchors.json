@@ -15,7 +15,7 @@
 	"scripts/check-digest-version.js": "d54f6450398af185",
 	"scripts/check-doc-map.js": "c92608289e4cb136",
 	"scripts/check-gate-switches.js": "24aa0671b1d5eab8",
-	"scripts/check-guard-registry.js": "8ac625c2c29a078e",
+	"scripts/check-guard-registry.js": "bf9d27eb1582583e",
 	"scripts/check-harness-canary.js": "a33cb4d8e27fc528",
 	"scripts/check-idle-efforts.js": "340383a1bc5c99a1",
 	"scripts/check-interop-latency.js": "ff8a4d8e5abcdf74",

@@ -145,7 +145,51 @@ const sideAddsGuard = (
 	git("checkout", "-q", "main");
 };
 
-describe("a merge carries a row whose sides changed different files of its closure (#4514)", () => {
+type Change = ReturnType<typeof mergeRepo>["change"];
+
+const bothChangeHunks = (change: Change) => {
+	const [first, ...rest] = LIB_A_BODY;
+	change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
+	change("side", {
+		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
+	});
+};
+
+const bothChangeLine = (change: Change) => {
+	const [, ...rest] = LIB_A_BODY;
+	change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
+	change("side", { [LIB_A]: lines("a1() { exit 2; }", ...rest) });
+};
+
+const bothChangeHunksBesideAConflict = (repo: ReturnType<typeof mergeRepo>) => {
+	const [first, ...rest] = LIB_A_BODY;
+	repo.change("main", {
+		[LIB_A]: lines("a1() { exit 1; }", ...rest),
+		"other.txt": lines("main"),
+	});
+	repo.change("side", {
+		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
+		"other.txt": lines("side"),
+	});
+	const merged = repo.tryGit("merge", "--no-ff", "--no-commit", "side");
+	expect(merged.status).not.toBe(0);
+	expect(repo.git("diff", "--name-only", "--diff-filter=U").trim()).toBe(
+		"other.txt",
+	);
+	fs.writeFileSync(path.join(repo.root, "other.txt"), lines("both"));
+	repo.git("add", "other.txt");
+};
+
+const resolveByHand = ({ root, git, tryGit }: ReturnType<typeof mergeRepo>) => {
+	const [, ...rest] = LIB_A_BODY;
+	const merged = tryGit("merge", "--no-ff", "--no-commit", "side");
+	expect(merged.status).not.toBe(0);
+	expect(git("diff", "--name-only", "--diff-filter=U").trim()).toBe(LIB_A);
+	fs.writeFileSync(path.join(root, LIB_A), lines("a1() { exit 3; }", ...rest));
+	git("add", LIB_A);
+};
+
+describe("a merge carries a row whose sides changed different files of its closure (#4514), or one file git merged cleanly (#6784)", () => {
 	it("commits the merge with the row fresh, no --review run, where each side changed a different library", () => {
 		const { root, git, tryGit, change, hooks, fresh } = mergeRepo();
 		change("main", { [LIB_A]: lines("a() { exit 1; }") });
@@ -199,19 +243,44 @@ describe("a merge carries a row whose sides changed different files of its closu
 		expect(git("show", `:${ANCHORS}`)).toBe(staged);
 	});
 
-	it("refuses a merge where both sides changed the same library, though git merges it cleanly, naming the row and the file, in lines the queue lander's fix ticket keeps (#4800)", () => {
-		const { root, git, tryGit, change, hooks } = mergeRepo();
-		const [first, ...rest] = LIB_A_BODY;
-		change("main", {
-			[LIB_A]: lines("a1() { exit 1; }", ...rest),
-		});
-		change("side", {
-			[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
-		});
+	it("commits the merge with the row fresh, no --review run, where both sides changed different hunks of one library and git merged it cleanly (#6784)", () => {
+		const { root, git, tryGit, change, hooks, fresh } = mergeRepo();
+		bothChangeHunks(change);
 		const before = readAnchors(root)[GUARD];
 		hooks();
 
 		git("merge", "--no-ff", "--no-commit", "side");
+		const r = tryGit("commit", "--no-edit");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(
+			`carried ${GUARD} across the merge, anchored ${readAnchors(root)[GUARD]}: git merged ${LIB_A}, which both sides changed, cleanly`,
+		);
+		expect(JSON.parse(git("show", `HEAD:${ANCHORS}`))[GUARD]).not.toBe(before);
+		expect(git("status", "--porcelain")).toBe("");
+		expect(fresh()).toBe(true);
+	});
+
+	it("carries the row where git merged its library cleanly, though a file outside its closure conflicted and was resolved by hand (#6784)", () => {
+		const repo = mergeRepo();
+		repo.hooks();
+
+		bothChangeHunksBesideAConflict(repo);
+		const r = repo.tryGit("commit", "--no-edit");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(`carried ${GUARD} across the merge`);
+		expect(repo.fresh()).toBe(true);
+	});
+
+	it("refuses a merge where both sides changed one library and git conflicted on it, resolved by hand, naming the row and the file, in lines the queue lander's fix ticket keeps (#4800)", () => {
+		const repo = mergeRepo();
+		const { root, git, tryGit, change, hooks } = repo;
+		bothChangeLine(change);
+		const before = readAnchors(root)[GUARD];
+		hooks();
+
+		resolveByHand(repo);
 		const r = tryGit("commit", "--no-edit");
 
 		expect(r.status).not.toBe(0);
@@ -234,6 +303,22 @@ describe("a merge carries a row whose sides changed different files of its closu
 				cause: { kind: "refused", name: "side", reason: kept },
 			}),
 		).toContain(`land --review ${"f".repeat(40)} ${GUARD}`);
+	});
+
+	it("refuses a merge where git merged one library both sides changed cleanly, but the merge edited it further, naming the row and the file", () => {
+		const { root, git, tryGit, change, hooks } = mergeRepo();
+		bothChangeHunks(change);
+		hooks();
+
+		git("merge", "--no-ff", "--no-commit", "side");
+		fs.appendFileSync(path.join(root, LIB_A), "edited() { :; }\n");
+		git("add", LIB_A);
+		const r = tryGit("commit", "--no-edit");
+
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain(
+			`not carried ${GUARD} — both sides changed ${LIB_A}`,
+		);
 	});
 
 	it("refuses an octopus merge with no row carried, in a line the queue lander's fix ticket keeps", () => {
@@ -348,17 +433,14 @@ describe("a merge carries a row whose sides changed different files of its closu
 		expect(run(root).json.warnings.map((w) => w.guard)).not.toContain(ADDED);
 	});
 
-	it("never carries a row the merged-in side added where both sides changed its library, naming the file (#4801)", () => {
+	it("never carries a row the merged-in side added where both sides changed its library and the merge resolved it by hand, naming the file (#4801)", () => {
 		const repo = mergeRepo();
-		const { root, git, change } = repo;
-		const [first, ...rest] = LIB_A_BODY;
+		const { root, change } = repo;
+		const [, ...rest] = LIB_A_BODY;
 		change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
-		sideAddsGuard(
-			repo,
-			lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
-		);
+		sideAddsGuard(repo, lines("a1() { exit 2; }", ...rest));
 
-		git("merge", "--no-ff", "--no-commit", "side");
+		resolveByHand(repo);
 		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
 
 		expect(r.code).toBe(1);
@@ -488,6 +570,16 @@ describe("a named --review inside a merge of two changes to one library (#6504)"
 		expect(r.stdout).toContain("1 path(s) re-anchored");
 		expect(committed.status, committed.stderr).toBe(0);
 		expect(fresh()).toBe(true);
+	});
+
+	it("anchors the row with no claim where a file outside its closure conflicted, the library staged as git merged it cleanly", () => {
+		const repo = mergeRepo();
+		bothChangeHunksBesideAConflict(repo);
+
+		const r = review(repo.root);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("1 path(s) re-anchored");
 	});
 
 	it("still refuses a library edited past the merge's bytes, which no committed tree holds", () => {
