@@ -2623,6 +2623,99 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		"eval cd /c",
+		"eval 'cd /c'",
+		"eval -- 'cd /c'",
+		"builtin eval 'cd /c'",
+		"e=eval; $e cd /c",
+		"eval 'eval cd /c'",
+		'eval "$UNSET_6714"',
+		"source ./x",
+		". ./x",
+		"trap 'cd /c' DEBUG",
+		"f() { cd /c; }; eval f",
+		"eval 'f() { cd /c; }'; f",
+		"f() { :; }; eval 'f() { cd /c; }'; f",
+		"eval cd /",
+		"eval 'cd /'",
+		"shopt -s expand_aliases; alias x='cd /c'\nx",
+		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
+		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
+		String.raw`eval '\cd /c'`,
+		`eval '"cd" /c'`,
+		String.raw`eval 'c\d /c'`,
+		`eval "'cd' /c"`,
+		String.raw`eval 'builtin \cd /c'`,
+		String.raw`eval '\pushd /c'`,
+		`x='cd /c'; eval "$x"`,
+		"x='a; cd /c'; eval $x",
+	])(
+		"makes the directory unknown after code run in this shell that may cd, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"eval 'echo hi'",
+		"eval '(cd /c)'",
+		"eval 'bash -c \"cd /c\"'",
+		"(eval cd /c)",
+		"trap 'cd /c' EXIT",
+		"f() { :; }; eval f",
+		`x='a; echo hi'; eval "$x"`,
+		"x='a; echo hi'; eval $x",
+	])(
+		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
+		(lead) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
+		},
+	);
+
+	it.each([
+		[String.raw`\cd /c`, "gh=/c"],
+		[`"cd" /c`, "gh=/c"],
+		[String.raw`c\d /c`, "gh=/c"],
+		[String.raw`builtin \cd /c`, "gh="],
+		[String.raw`\pushd /c`, "gh="],
+	])(
+		"reads a cd whose name is quoted or escaped as a cd, %s (#6714)",
+		(lead, want) => {
+			expect(cwds(`${lead}; gh z`).at(-1)).toBe(want);
+		},
+	);
+
+	it("makes the directory unknown inside and after an eval whose quote runs past its line (#6714)", () => {
+		expect(cwds(`eval "bash -c 'cd /b\ngh y'"; gh z`).slice(-2)).toEqual([
+			"gh=",
+			"gh=",
+		]);
+		expect(cwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+		expect(cwds(`eval 'cd /b\ngh y'; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+		expect(
+			cwds(`X='a; cd /c'; eval "bash -c 'echo '\\"\\$X\\"'\ngh y'"`).at(-1),
+		).toBe("gh=");
+	});
+
+	it("makes the directory unknown inside an eval in a command substitution and keeps it after (#6714)", () => {
+		expect(
+			cwds(`echo "$(eval 'cd /b\ngh y')"; gh z`).filter((c) =>
+				c.startsWith("gh="),
+			),
+		).toEqual(["gh=", "gh=/start"]);
+	});
+
+	it("judges an eval's relative cd without asking the directory check about a path outside the tree (#6714)", () => {
+		const isDir = (path: string) => {
+			if (path.includes("\0")) throw new Error(`bad path ${path}`);
+			return true;
+		};
+		expect(walkMap("eval 'cd sub'; gh z", (c) => c.cwd, { isDir }).at(-1)).toBe(
+			"",
+		);
+	});
+
+	it.each([
 		"BASH_ALIASES[cd]=false; cd /usr",
 		"BASH_ALIASES+=([cd]=false); cd /usr",
 		"declare BASH_ALIASES[cd]=false; cd /usr",
@@ -4168,6 +4261,30 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(
 			runDirs(`flock /l -c 'cd /; eval "echo hi"; find . -x'`)?.at(-1),
 		).toEqual(["/"]);
+	});
+
+	it("makes a -c string's later run's directory unknown after code that may cd, and keeps it after an eval that reads as none (#6714)", () => {
+		expect(runDirs(`flock /l -c 'eval "cd /x"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "cd /"; find . -x'`)?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(
+			runDirs(String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`)?.at(-1),
+		).toEqual(["", "/start"]);
+		expect(runDirs("flock /l -c 'source ./y; find . -x'")?.at(-1)).toEqual([
+			"",
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c 'eval "echo hi"; find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
+		expect(runDirs(`flock /l -c '(eval "cd /x"); find . -x'`)?.at(-1)).toEqual([
+			"/start",
+		]);
 	});
 
 	it("does not move a -c string's later run through a cd a write to BASH_ALIASES precedes (#6604)", () => {
@@ -6812,6 +6929,27 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		expect(
 			repoWalk(`cd ${WORKTREE}; eval 'echo hi'; git checkout x`).out,
 		).toContain(`[checkout][${WORKTREE}]`);
+	});
+
+	it("judges a git run after an eval that may cd as after a pushd, and where the cd took it after one that reads as none (#6714)", () => {
+		const judged = (command: string) => {
+			const run = walkGitWith(
+				command,
+				{ scope: "repo" },
+				{ fallbackCwd: SHARED, isDir: () => true },
+			);
+			return [run.calls.map((call) => call.tree), run.logged];
+		};
+		const asPushd = judged(`cd ${WORKTREE}; pushd /tmp; git checkout x`);
+		expect(judged(`cd ${WORKTREE}; eval cd /tmp; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval 'cd /tmp'; git checkout x`)).toEqual(
+			asPushd,
+		);
+		expect(judged(`cd ${WORKTREE}; eval '(cd /tmp)'; git checkout x`)).toEqual(
+			judged(`cd ${WORKTREE}; git checkout x`),
+		);
 	});
 
 	it("records the same fail-open when the tree cannot be resolved", () => {
