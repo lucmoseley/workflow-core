@@ -2887,7 +2887,6 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
- * @property {Set<string>} [inherited]
  */
 
 /**
@@ -3592,10 +3591,10 @@ function harvestEval(walk, { cw, command, sure }) {
 	const text = evalText(
 		command.words.slice(command.at),
 		scope.spans,
-		settlersOf(scope),
+		buildSettlers(scope),
 	);
 	if (text === NOT_EVAL) return forgetWritten(scope, cw, command);
-	if (text === null) return forgetNames(scope, [null]);
+	if (text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
 		parseCommand(text),
@@ -3603,21 +3602,21 @@ function harvestEval(walk, { cw, command, sure }) {
 		cwdOf(walk),
 		scope.emptyUnset,
 	);
-	Object.assign(inner.scope, inheritedVars(evalScopeAt(walk, leading)));
+	Object.assign(inner.scope, evalScopeAt(walk, leading));
 	const before = copyVars(inner.scope);
 	eachSegment(inner, noop);
 	const after = inner.scope;
 	const wrapper = command.texts
 		.slice(0, command.at)
-		.findLast((t) => t !== null && !t.startsWith("-"));
-	const temp =
+		.findLast((t) => t !== null && BUILTIN_WRAPPERS.has(t));
+	const restored =
 		wrapper === "builtin"
 			? []
 			: Object.values(assignmentWrites(leading, scope.spans)).flat();
 	const written = [
 		...differing(before.locals, after.locals),
 		...after.dead.difference(before.dead),
-	].filter((name) => !temp.includes(name));
+	].filter((name) => !restored.includes(name));
 	for (const name of new Set(written))
 		recordAssignment(
 			scope,
@@ -3632,7 +3631,7 @@ function harvestEval(walk, { cw, command, sure }) {
  * @param {Scope} scope
  * @returns {Pick<Command, "settleWord" | "settleScriptWord">}
  */
-const settlersOf = (scope) => ({
+const buildSettlers = (scope) => ({
 	settleWord: (word) => settleWord(word, scope),
 	settleScriptWord: (word) => settleWord(word, scope, "eval"),
 });
@@ -3727,23 +3726,13 @@ function arithScope(walk, segment) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "inherited">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
 	locals: new Map(scope.locals),
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
-	inherited: new Set(scope.inherited),
-});
-
-/**
- * #6828
- * @param {ScopeVars} caller @returns {ScopeVars}
- */
-const inheritedVars = (caller) => ({
-	...copyVars(caller),
-	inherited: new Set([...caller.locals.keys(), ...caller.dead]),
 });
 
 /**
@@ -3752,7 +3741,7 @@ const inheritedVars = (caller) => ({
  * @returns {ScopeVars}
  */
 function evalScopeAt(walk, leading) {
-	const scope = buildScratchScope(walk.scope, inheritedVars(walk.scope));
+	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
 	harvest(scope, leading, true);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
@@ -4048,7 +4037,7 @@ function walkCommands(parsed, fn, ports) {
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
-	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
+	if (ports.callerScope) Object.assign(scope, copyVars(ports.callerScope));
 	/** @param {string} word */
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
@@ -4090,7 +4079,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
-				...settlersOf(scope),
+				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -8660,26 +8649,19 @@ function wholeArrayRef(raw, spans) {
 	return m === null ? null : requiredGroup(m, 1, WHOLE_ARRAY_RE);
 }
 
-/** @param {Scope} scope @param {string} name @param {ScopeValue | null} val */
+/**
+ * #6847
+ * @param {Scope} scope @param {string} name @param {ScopeValue | null} val
+ */
 function recordAssignment(scope, name, val) {
-	if (scope.inherited?.delete(name)) {
-		scope.locals.delete(name);
-		scope.dead.delete(name);
-	}
-	const prior = scope.locals.get(name);
-	if (val === null || (prior !== undefined && !isSameValue(prior, val))) {
+	if (val === null) {
 		scope.locals.delete(name);
 		scope.dead.add(name);
 		return;
 	}
+	scope.dead.delete(name);
 	scope.locals.set(name, val);
 }
-
-/** @param {ScopeValue} a @param {ScopeValue} b */
-const isSameValue = (a, b) =>
-	Array.isArray(a) && Array.isArray(b)
-		? a.length === b.length && a.every((e, i) => e === b[i])
-		: a === b;
 
 /**
  * @param {string[]} words

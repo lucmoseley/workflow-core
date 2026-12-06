@@ -83,6 +83,8 @@ describe("a pull request is denied", () => {
 		`x="gh pr create --fill"; eval "$x; x=1"`,
 		`x=1 builtin eval 'x="gh pr create --fill"'; $x`,
 		`x=1 builtin -- eval 'x="gh pr create --fill"'; $x`,
+		`eval 'x=1'; x="gh pr create --fill"; $x`,
+		`x="gh pr create --fill"; eval "$(cat f)"; $x`,
 	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
@@ -94,6 +96,13 @@ describe("a pull request is denied", () => {
 		"bash <<'OUT'\nx='gh pr create --fill'; $x\nOUT",
 		`flock /tmp/l -c 'x="gh pr create --fill"; $x'`,
 	])("%s, a shell script reading its own assignments (#6840)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
+		'x="gh pr view 1"; x="gh pr create --fill"; $x',
+		`bash -c 'x="gh pr view 1"; x="gh pr create --fill"; $x'`,
+	])("%s, a name reassigned in straight-line code (#6847)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
