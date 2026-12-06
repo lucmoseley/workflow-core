@@ -8263,42 +8263,59 @@ describe("walkGit reads a split script's child shell with only that script's exp
 			{ subs: ["push"], noun: "push", scope: "shared" },
 			{ isDir: () => true, treeClass: () => "shared" },
 		);
+	const pushOpen =
+		"could not resolve the working tree for a git push — push allowed unchecked";
 
 	it.each([
-		[`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/b"],
+		[
+			`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
 		[
 			`bash -c $'export D=/c; env -i bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/b",
+			[pushOpen],
 		],
-		[`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/c"],
+		[
+			`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
 		[
 			`bash -c $'export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/c",
+			[],
 		],
 		[
 			`bash -c $'declare -x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/c",
+			[],
 		],
 		[
 			`bash -c $'true || export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/b",
+			[pushOpen],
 		],
 		[
 			`bash -c $'D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/b",
+			[pushOpen],
 		],
 		[
 			`bash -c $'export D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/c",
+			[],
 		],
 		[
 			`bash -c $'export D; D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
 			"/c",
+			[],
 		],
-	])("walks %s's push in %s", (command, tree) => {
+	])("walks %s's push in %s, logging %j", (command, tree, logged) => {
 		const run = walk(command);
 		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
-		expect(run.logged.length > 0).toBe(tree === "/b");
+		expect(run.logged).toEqual(logged);
 	});
 });
 
