@@ -314,7 +314,9 @@ function findLaunches(parsed, ctx, portsOf) {
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
 			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
-			.map((at) => typedSpelling(cmd, at) ?? at.map((i) => wordAt(cmd, i)));
+			.map(
+				(took) => typedSpelling(cmd, took) ?? took.map((i) => wordAt(cmd, i)),
+			);
 	};
 	/** @param {Judged} cmd @param {number} at */
 	const wordAt = (cmd, at) => {
