@@ -2595,7 +2595,6 @@ function scriptStart(run, spans) {
 /** @typedef {{ envReset: boolean, own: string[] }} ChildLaunch */
 
 /**
- * #6954
  * @param {InstanceType<typeof Lexer>} tracker @param {string[]} run @param {string[]} spans
  * @returns {ChildLaunch}
  */
@@ -3772,7 +3771,7 @@ function openScope(walk) {
 }
 
 /**
- * #6814, #6954
+ * #6814
  * @param {Scope} scope @param {string} mark
  */
 function enterChildShell(scope, mark) {
@@ -3809,12 +3808,12 @@ function enterChildShell(scope, mark) {
 	const exported = envReset
 		? []
 		: [...scope.exported, ...Object.keys(scope.vars)];
-	const fromPorts = (/** @type {string} */ name) =>
+	const isPortValue = (/** @type {string} */ name) =>
 		scope.vars[name] === env.get(name) &&
 		!scope.locals.has(name) &&
 		!scope.dead.has(name);
 	Object.assign(scope, {
-		locals: new Map([...env].filter(([name]) => !fromPorts(name))),
+		locals: new Map([...env].filter(([name]) => !isPortValue(name))),
 		dead: new Set([...known].filter((name) => !env.has(name))),
 		exported: new Set([...exported, ...own.keys()]),
 		inherited: new Set([...known, ...env.keys()]),
