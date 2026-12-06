@@ -221,9 +221,22 @@ describe("an export's words are read before its own assignments land (#6928)", (
 		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
 		"x=WFC_ALLOW_BRANCH; export $y $x=1",
 		"x=WFC_ALLOW_BRANCH; declare -x $x=1 $y",
-		"x=WFC_ALLOW_BRANCH; export x=OTHER $x=1",
 	])("%s", (command) => {
 		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1, the export's own x not yet set", () => {
+		expect(denial("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1")).toContain(
+			FRAMING,
+		);
+	});
+
+	it("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1 passes, logging nothing", () => {
+		const log = vi.fn();
+		expect(
+			denial("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1", { log }),
+		).toBeNull();
+		expect(log).not.toHaveBeenCalled();
 	});
 });
 
