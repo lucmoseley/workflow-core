@@ -1,5 +1,6 @@
 const { ruleOrFallback, shown } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
+const { afterSlash, literal, runText } = require("./shell-words.js");
 
 /** @typedef {import("./guard-verdict.js").Echoed} Echoed */
 
@@ -59,15 +60,19 @@ function vitestArgs(words) {
 /**
  * @param {Echoed} echoed
  * @param {string[]} args
+ * @param {boolean} filesFedIn
  * @param {WrapperContext} ctx
  */
-function body(echoed, args, ctx) {
+function body(echoed, args, filesFedIn, ctx) {
+	const said = `This command: ${shown(echoed)}`;
+	// #6484
+	if (filesFedIn) return said;
 	const forwarded =
 		args[0] === "run" || args[0] === "--run" ? args.slice(1) : args;
 	let suggestion = `${HEAP_CAP} node ${ctx.scriptPath("run-vitest.js")}`;
 	if (forwarded.length > 0)
 		suggestion += ` ${unmask(forwarded.join(" "), echoed.spans)}`;
-	return `This command: ${shown(echoed)}\nWrapped:      ${suggestion}`;
+	return `${said}\nWrapped:      ${suggestion}`;
 }
 
 /** @param {WrapperContext} ctx */
@@ -85,20 +90,33 @@ const wrapperRule = (ctx) =>
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	/** @type {{ echoed: Echoed, args: string[] }[]} */
+	/** @type {{ echoed: Echoed, args: string[], filesFedIn: boolean }[]} */
 	const hits = [];
 	walkCommands(
 		parseCommand(command),
 		(cmd) => {
-			const args = vitestArgs(cmd.words);
-			if (args !== null && !isUnservable(args))
-				hits.push({ echoed: cmd, args });
+			for (const run of cmd.runs()) {
+				const args = vitestArgs(run.words);
+				if (args !== null && !isUnservable(args))
+					hits.push({
+						echoed: { segment: runText(run, cmd.segment), spans: cmd.spans },
+						args,
+						filesFedIn:
+							args.some((w) => literal(w, cmd.spans).text === "{}") ||
+							run.typedWrappers.some(
+								([at]) =>
+									afterSlash(
+										literal(cmd.words[at ?? -1] ?? "", cmd.spans).text,
+									) === "xargs",
+							),
+					});
+			}
 		},
 		ctx,
 	);
 	const [hit] = hits;
 	if (hit === undefined) return null;
-	const text = body(hit.echoed, hit.args, ctx);
+	const text = body(hit.echoed, hit.args, hit.filesFedIn, ctx);
 	if (ctx.told("vitest-wrapper"))
 		return { context: `${STANDING_LINE}\n\n${text}` };
 	return {
