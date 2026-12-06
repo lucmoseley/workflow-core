@@ -607,12 +607,28 @@ describe("unwrap reads the commands find's exec actions run (#6855)", () => {
 		["find . -path -ok -exec gh pr create \\;", ["gh", "pr", "create"]],
 		["find . -newermt -ok -exec gh pr create \\;", ["gh", "pr", "create"]],
 		["find . -fprintf f -exec -exec gh pr create \\;", ["gh", "pr", "create"]],
+		[
+			"find . -xattrname -exec -o -exec gh pr create \\;",
+			["gh", "pr", "create"],
+		],
 	])("reads past a test's value, as find does, in %s", (command, queued) => {
 		expect(
 			runs(command)
 				.slice(1)
 				.map((r) => r.words),
 		).toEqual([queued]);
+	});
+
+	it("ends an action at each word whose text it cannot know, and at its literal end", () => {
+		expect(
+			runs("find . -exec gh pr create $T -exec rm {} \\;")
+				.slice(1)
+				.map((r) => r.words),
+		).toEqual([
+			["gh", "pr", "create"],
+			["gh", "pr", "create", "$T", "-exec", "rm", "{}"],
+			["rm", "{}"],
+		]);
 	});
 
 	it.each([

@@ -304,6 +304,9 @@ describe("a command find's exec action runs is judged (#6855)", () => {
 		"find . -ok gh pr create --fill ';'",
 		"find . -name x -exec true \\; -execdir gh pr create --fill \\;",
 		"find . -name -exec -exec gh pr create --fill {} \\;",
+		'T=";"; find . -exec gh pr create --fill $T',
+		"find . -exec gh pr create --fill \\; -exec true $T",
+		"find . -xattrname -exec -o -exec gh pr create --fill \\;",
 	])("denies %s, the pull request find's action opens", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
