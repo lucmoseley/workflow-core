@@ -214,6 +214,30 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("an export's words are read before its own assignments land (#6928)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
+		"x=WFC_ALLOW_BRANCH; export $y $x=1",
+		"x=WFC_ALLOW_BRANCH; declare -x $x=1 $y",
+	])("%s is refused, $x read before $y forgets it", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1 is refused, $x expanding before the export's own x lands", () => {
+		expect(denial("x=WFC_ALLOW_BRANCH; export x=OTHER $x=1")).toContain(
+			FRAMING,
+		);
+	});
+
+	it("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1 passes, logging nothing", () => {
+		const log = vi.fn();
+		expect(
+			denial("x=OTHER; export x=WFC_ALLOW_BRANCH $x=1", { log }),
+		).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+});
+
 describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
 	it.each([
 		"ev''al \"$X\"",
