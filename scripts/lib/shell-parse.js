@@ -10824,6 +10824,7 @@ function runScripts(run, cmd) {
 		...nestRun(NO_RUN_ENV, cmd.leading, run),
 		cwds: run.dirs(),
 	};
+	const shellLaunch = () => run.innermostLaunch ?? cmd.shellLaunch();
 	return [
 		...(evaled === NOT_EVAL
 			? []
@@ -10832,7 +10833,7 @@ function runScripts(run, cmd) {
 						...evaled,
 						callerScope: cmd.evalScope(),
 						...context,
-						launch: run.innermostLaunch ?? cmd.shellLaunch(),
+						launch: shellLaunch(),
 					},
 				]),
 		...(run.stdinScriptUnread
@@ -10842,7 +10843,7 @@ function runScripts(run, cmd) {
 						unread: true,
 						callerScope: undefined,
 						...context,
-						launch: run.innermostLaunch ?? cmd.shellLaunch(),
+						launch: shellLaunch(),
 					},
 				]
 			: []),

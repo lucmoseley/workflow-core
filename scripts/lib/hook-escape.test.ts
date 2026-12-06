@@ -488,7 +488,7 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
-	it("bash --help -c 'export WFC_ALLOW_BRANCH=1', where bash prints help and runs no script, passes", () => {
+	it("bash --help -c 'export WFC_ALLOW_BRANCH=1', where bash prints help and runs no script, passes, where bash -c refuses it", () => {
 		expect(denial("bash --help -c 'export WFC_ALLOW_BRANCH=1'")).toBeNull();
 	});
 });
