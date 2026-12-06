@@ -6420,6 +6420,35 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		["flock -w $(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(\necho\necho 5) @() -c 'git push origin :main'"],
+		["flock -w <(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(case x in\na) echo 5;; esac) @() -c 'git push origin :main'"],
+		["flock -w $( # )\necho 5) @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a substitution whose `)` closes on a later line: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs.at(-1)).toEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual(["-c", "git push origin :main"]);
+		},
+	);
+
+	it.each([
+		["echo 'x\n); flock -w $( # )\necho 5) @() git push origin :main'; gh z"],
+		[
+			"echo 'x\n); flock -w $(case x in\na) echo 5;; esac) @() git push origin :main'; gh z",
+		],
+	])(
+		"keeps one group past a substitution whose `)` closes on a later line of an over-read quote: %s (#6742)",
+		(command) => {
+			const runs = runsOf(command);
+			expect(runs).toContainEqual(["git", "push", "origin", ":main"]);
+			expect(runs).not.toContainEqual([]);
+		},
+	);
+
+	it.each([
 		[`x=$(git rev-parse "$1" $\{y}) && git push`],
 		[`echo $(echo 'a' $\{x}); git push`],
 	])(

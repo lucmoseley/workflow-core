@@ -1803,7 +1803,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
-		lx.keepScopesOf(`${texts.join("\n")}\n`);
+		lx.keepScopesAndSubstitutionsOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
@@ -2477,16 +2477,15 @@ function buildFallbackSplitter(lx, spans) {
 		if (opens) overRead = { walk: Lexer.buildOverRead(lx.spans, floor), floor };
 		const open = overRead;
 		/** @param {string} text */
-		const maskInOverRead = (text) => {
-			if (open === null) return maskText(lx, text);
-			const masked = maskText(open.walk, text);
-			open.walk.carryScopes();
-			return masked;
-		};
-		if (split === null)
-			return { texts: [...subshellStart, maskInOverRead(line)], slots };
+		const maskInWalk = (text) => maskText(open?.walk ?? lx, text);
+		if (split === null) {
+			const masked = maskInWalk(line);
+			open?.walk.endLineInSubstitutions();
+			open?.walk.carryScopesAndSubstitutions();
+			return { texts: [...subshellStart, masked], slots };
+		}
 		overRead = null;
-		const inside = maskInOverRead(split.inside);
+		const inside = maskInWalk(split.inside);
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
