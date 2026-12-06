@@ -160,7 +160,7 @@ function judge(run, cmd, parsed) {
 				cmd,
 				args.map(
 					(w) =>
-						settledText(cmd.settleScriptWord(w)) ??
+						settledText(cmd.settleScriptWord(w, "eval")) ??
 						literal(w, run.parsed.spans).text,
 				),
 			);
