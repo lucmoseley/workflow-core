@@ -731,7 +731,6 @@ function isLastpipeMaybeFlagged(flags) {
 }
 
 /**
- * #6978
  * @param {(string | null)[]} flags
  * @returns {boolean | null}
  */

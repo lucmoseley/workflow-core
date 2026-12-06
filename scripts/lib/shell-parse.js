@@ -131,7 +131,9 @@ const buildChildShellMark = ({ envReset, allexport }) =>
 /** @param {string} mark @returns {ChildLaunch} */
 const parseChildShellMark = (mark) => ({
 	envReset: mark.includes("-"),
-	allexport: mark.includes("a") || (mark.includes("A") ? false : null),
+	allexport:
+		[...ALLEXPORT_MARKS].find(([, letter]) => mark.includes(letter))?.[0] ??
+		null,
 });
 
 /**
@@ -3323,7 +3325,7 @@ function asWritten(text, spans) {
  * @property {Map<string, ScopeValue>} locals
  * @property {Set<string>} dead
  * @property {Set<string>} exported
- * @property {boolean} allexport #6978
+ * @property {boolean} allexport
  * @property {Map<string, number>} harvested
  * @property {Record<string, string | undefined>} vars
  * @property {string} subject
@@ -4979,7 +4981,7 @@ function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
  * @property {{ depth: number }[]} pending
  * @property {boolean} subshellOpened
  * @property {Map<string, string | null>} exports
- * @property {boolean} allexport #6978
+ * @property {boolean} allexport
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
@@ -8132,12 +8134,12 @@ function allexportAfter(on, { texts, at }, { sure, functions }) {
 
 /** @type {Map<string, (args: (string | null)[]) => boolean | null>} */
 const ALLEXPORT_PARSERS = new Map([
-	["set", (args) => setAllexport(optionWords(args))],
-	["shopt", (args) => shoptAllexport(args)],
+	["set", (args) => parseSetAllexport(optionWords(args))],
+	["shopt", (args) => parseShoptAllexport(args)],
 ]);
 
 /** @param {(string | null)[]} options @returns {boolean | null} */
-function setAllexport(options) {
+function parseSetAllexport(options) {
 	/** @type {boolean | null} */
 	let on = null;
 	options.forEach((arg, k) => {
@@ -8155,7 +8157,7 @@ function setAllexport(options) {
 }
 
 /** @param {(string | null)[]} args @returns {boolean | null} */
-function shoptAllexport(args) {
+function parseShoptAllexport(args) {
 	if (args.includes(null)) return false;
 	const flags = args.filter((a) => a?.startsWith("-")).join("");
 	if (!flags.includes("o") || !args.includes("allexport")) return null;
@@ -10140,7 +10142,7 @@ function buildStrippedRun(words, spans) {
 	return st;
 }
 
-/** #6978 @param {string[]} words @param {string[]} spans @returns {ChildLaunch} */
+/** @param {string[]} words @param {string[]} spans @returns {ChildLaunch} */
 function parseChildLaunch(words, spans) {
 	const { envReset, ws } = buildStrippedRun(words, spans);
 	const flags = isShellScriptNext(words, spans)
