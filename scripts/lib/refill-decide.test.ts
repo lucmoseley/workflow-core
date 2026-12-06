@@ -154,14 +154,16 @@ describe("a repo hold (#3860)", () => {
 		);
 	});
 
-	it("names the hold, not nothing launchable, where the other skipped row was already running (#7112)", () => {
+	it("idles on the probe hold, as where it alone skipped every row, where the other skipped row was already running (#7112)", () => {
 		const d = tick({
 			frontier,
 			running: [{ root: "other", issues: [2] }],
 			holds: [{ root: "wfc", kind: "probe", issue: 9, raisedAt: NOW }],
 		});
 
-		expect(d.idle?.reason).toBe("a probe hold stops every launch");
+		expect(d.idle).toEqual(
+			buildIdle("a probe hold stops every launch", ": wfc #9, held 0m"),
+		);
 	});
 
 	it("withholds nothing for a park hold", () => {
