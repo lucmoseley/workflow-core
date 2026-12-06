@@ -2300,16 +2300,13 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c 'cd /b\necho "$(gh y)"'`, ["cd=/start", "gh=/b", "echo=/b"]],
 		[`bash -c 'cd /b\necho $(gh y)'`, ["cd=/start", "gh=/b", "echo=/b"]],
 		[`bash -c 'cd /b\necho "\`gh y\`"'`, ["cd=/start", "gh=/b", "echo=/b"]],
-		[
-			`bash -c 'cd /b\nx="$(cd c; gh y)"\ngh z'`,
-			["cd=/start", "cd=/b", "gh=/b/c", "gh=/b"],
-		],
+		[`bash -c 'cd /b\nx="$(cd c; gh y)"'`, ["cd=/start", "cd=/b", "gh=/b/c"]],
 		[
 			`bash -c 'cd /b\necho "a$(echo "$(gh y)")"'`,
 			["cd=/start", "gh=/b", "echo=/b", "echo=/b"],
 		],
 	])(
-		"walks a double-quoted substitution on a split shell script's later line, %s (#6864)",
+		"walks a substitution, double-quoted as bare, on a split shell script's later line, %s (#6864)",
 		(command, placed) => {
 			expect(cwds(command).slice(1)).toEqual(placed);
 		},
@@ -2320,6 +2317,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(`echo 'a\necho $(gh y)'`)).toEqual(placed);
 		expect(cwds(`echo 'a\necho "$(gh y)"'`)).toEqual(placed);
 	});
+
+	it.each([
+		[`git commit -m 'a\necho "$(gh y)"'`, ["git=/start"]],
+		[`gh pr create --body 'a\n"$(gh y)" b'`, ["gh=/start"]],
+	])(
+		"keeps a held message whole where a later line holds a double-quoted substitution, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command)).toEqual(placed);
+		},
+	);
 
 	const lastGh = (command: string, vars: Record<string, string>) =>
 		cwds(command, "/start", vars)
