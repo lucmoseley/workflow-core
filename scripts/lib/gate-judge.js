@@ -481,19 +481,26 @@ function answer(patterns, read, override, citedNote = "") {
 		);
 	if (model && reason) notes.push(overrideNote(reason, model));
 	const refusing = reason ? [] : (model ?? []);
-	if (patterns.length === 0 && refusing.length === 0)
+	const [first, ...rest] = new Set(
+		[...patterns, ...refusing].map((f) => f.kind),
+	);
+	if (first === undefined)
 		return { refusal: null, advice: notes.join("\n\n"), kinds: [] };
 	const parts =
 		patterns.length > 0 ? [basisRefusal(patterns, "the wording patterns")] : [];
 	if (refusing.length > 0)
 		parts.push(modelRefusal(refusing, parts.length > 0, override));
-	const kinds = [...new Set([...patterns, ...refusing].map((f) => f.kind))];
-	return { refusal: [...parts, ...notes].join("\n\n"), advice: "", kinds };
+	return {
+		refusal: [...parts, ...notes].join("\n\n"),
+		advice: "",
+		kinds: [first, ...rest],
+	};
 }
 
 /**
- * @typedef {{refusal: string|null, advice: string,
- *   kinds: import("./issue-gate.js").BasisFault["kind"][]}} GateWriteVerdict
+ * @typedef {import("./issue-gate.js").BasisFault["kind"]} RefusedKind
+ * @typedef {{refusal: null, advice: string, kinds: []}
+ *   | {refusal: string, advice: "", kinds: [RefusedKind, ...RefusedKind[]]}} GateWriteVerdict
  */
 /**
  * @param {string} body
