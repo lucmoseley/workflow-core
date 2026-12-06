@@ -69,7 +69,7 @@ const VAR_DIR_RE = buildVarAssignRe(
 
 const DIRNAME_PATH_RE = /\bpath\.(?:join|resolve)\(\s*__dirname\b/g;
 
-const LITERAL_ARG_RE = /\s*,\s*(?:"([^"\n]*)"|'([^'\n]*)')/y;
+const LITERAL_ARG_RE = /\s*,\s*("[^"\n]*"|'[^'\n]*')/y;
 
 const CALL_CLOSE_RE = /\s*(?:,\s*)?\)/y;
 
@@ -384,11 +384,13 @@ function parseDirnamePaths(dir, text) {
 	const out = new Set();
 	for (const m of text.matchAll(DIRNAME_PATH_RE)) {
 		const parts = [];
-		LITERAL_ARG_RE.lastIndex = (m.index ?? 0) + m[0].length;
+		let end = m.index + m[0].length;
+		LITERAL_ARG_RE.lastIndex = end;
 		for (let a = LITERAL_ARG_RE.exec(text); a; a = LITERAL_ARG_RE.exec(text)) {
-			parts.push(a[1] ?? requiredGroup(a, 2, LITERAL_ARG_RE));
-			CALL_CLOSE_RE.lastIndex = LITERAL_ARG_RE.lastIndex;
+			parts.push(requiredGroup(a, 1, LITERAL_ARG_RE).slice(1, -1));
+			end = LITERAL_ARG_RE.lastIndex;
 		}
+		CALL_CLOSE_RE.lastIndex = end;
 		if (parts.length === 0 || !CALL_CLOSE_RE.test(text)) continue;
 		const to = path.posix.join(dir, ...parts);
 		if (!isUnder(to, [".."])) out.add(to);
