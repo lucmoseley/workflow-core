@@ -878,6 +878,33 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops the typed word a timeout's or detacher's value came from, not its expansion (#6827)", () => {
+		for (const [command, fix] of [
+			["x=900; timeout $x npm run test", "x=900; npm run test"],
+			["x=nohup; command $x npm run test", "x=nohup; command npm run test"],
+			["x=nohup; $x npm run test", "x=nohup; npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("re-issues the launch's own fields where one typed word holds both the wrapper and the launch (#6827)", () => {
+		for (const [command, fix] of [
+			['x="900 npm"; timeout $x run test', 'x="900 npm"; npm run test'],
+			[
+				`a=(timeout 900 npm); "\${a[@]}" run test`,
+				"a=(timeout 900 npm); npm run test",
+			],
+			['x="nohup npm"; $x run test &', 'x="nohup npm"; npm run test'],
+			[`a=(nohup npm); "\${a[@]}" run test &`, "a=(nohup npm); npm run test"],
+			['x="nohup npm run test"; $x &', 'x="nohup npm run test"; npm run test'],
+			[
+				'x="setsid npm run test"; $x  &',
+				'x="setsid npm run test"; npm run test',
+			],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
 			[
