@@ -8365,12 +8365,11 @@ const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
  */
 function unreadAliasWrites(cw, command, aliasOperandsRead) {
 	const verb = command.texts[command.at];
-	const namesTable = isNamingAliasTable(cw, command);
-	const writes = namesTable || mayWriteName(command, isUnknownName);
+	const writes = mayWriteAliases(cw, command);
 	const setsWholeName =
 		typeof verb === "string" &&
 		WHOLE_NAME_SETTERS.has(verb) &&
-		!namesTable &&
+		!isNamingAliasTable(cw, command) &&
 		!hasArrayOrUnreadOption(command.texts.slice(command.at + 1));
 	return {
 		aliasesUnread:
