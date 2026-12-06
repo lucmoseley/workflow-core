@@ -70,11 +70,19 @@ describe("a pull request is denied", () => {
 		'x="1 gh pr create --fill"; env A=$x',
 		'x="1 gh pr create --fill"; sudo B=$x',
 		'x="gh pr create --fill"; xargs $x',
+	])(
+		"%s, a command held in an array or a variable (#6818, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		'x=-c; bash $x "gh pr create"',
 		'x=-c; sh $x "gh pr create"',
 		'x="-n 1"; xargs $x gh pr create',
 	])(
-		"%s, a command held in an array or a variable (#6818, #6827)",
+		"%s, a wrapper's option held in a variable, still runs the pull request (#6827)",
 		(command) => {
 			expect(denial(command)).toContain("opens a pull request");
 		},
@@ -305,7 +313,7 @@ describe("what it leaves alone on gh", () => {
 		`nohup "\${u[@]}" pr create --fill`,
 		"x='gh pr create'; bash -c $x",
 	])(
-		"%s runs no pull request, its head unknown or bash -c running a bare gh (#6827)",
+		"%s runs no pull request, its head unknown or bash -c running a bare gh — its settled pairs: command or nohup over a set array, and x=-c; bash $x (#6827)",
 		(command) => {
 			expect(denial(command)).toBeNull();
 		},
