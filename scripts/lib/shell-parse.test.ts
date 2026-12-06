@@ -1806,6 +1806,20 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["x=git; x=gh; $x", "gh"],
+		["if c; then x=git; fi; x=gh; $x", "gh"],
+		['x="gh pr view 1"; if c; then x=y; fi; $x', null],
+		["x=gh; c && x=git; $x", null],
+		["x=gh; while c; do x=git; done; $x", null],
+		["x=gh; (x=git); $x", "gh"],
+	])(
+		"keeps the last value only of a straight-line reassignment: %s (#6847)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -4666,7 +4680,6 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		"export D=/d; unset D; env -C $D gh x",
 		"export D=/d; export -n D; flock /l -c 'cd $D; gh x'",
-		"export D=/d; D=/e; flock /l -c 'cd $D; gh x'",
 		"true || export D=/d; flock /l -c 'cd $D; gh x'",
 		"export D=/d; env -i flock /l -c 'cd $D; gh x'",
 		"export D=/d; D=/e flock /l -c 'cd $D; gh x'",
@@ -4679,6 +4692,13 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"D=/d | true; env -C $D gh x",
 	])("names no directory an export may not have set (#5120): %s", (command) => {
 		expect(runDirs(command)?.at(-1)?.[0]).toBe("");
+	});
+
+	it("hands a -c string the last value of a reassigned export (#6847)", () => {
+		expect(runDirs("export D=/d; D=/e; flock /l -c 'cd $D; gh x'")).toEqual([
+			["/start"],
+			["/e"],
+		]);
 	});
 
 	it("reads a wrapper's word before the command's own prefix assignment, as bash expands first (#5087)", () => {
@@ -5299,10 +5319,10 @@ describe("path resolution", () => {
 		expect(tree('WT=$(mktemp -d) && git -C "$WT" checkout x')).toBeNull();
 	});
 
-	it("refuses a name assigned twice with different values", () => {
-		expect(
-			tree(`WT=${SHARED}; WT=${WORKTREE}; git -C "$WT" checkout x`),
-		).toBeNull();
+	it("reads the last of two straight-line assignments (#6847)", () => {
+		expect(tree(`WT=${WORKTREE}; WT=${SHARED}; git -C "$WT" checkout x`)).toBe(
+			SHARED,
+		);
 	});
 
 	it("harvests nothing at or after a string's first ||", () => {
@@ -7605,6 +7625,11 @@ describe("path resolution through the git walk", () => {
 		expect(r.out).toContain(`[checkout][${SHARED}]`);
 	});
 
+	it("reads the last of two straight-line assignments (#6847)", () => {
+		const r = judged(`WT=${WORKTREE}; WT=${SHARED}; git -C "$WT" checkout x`);
+		expect(r.out).toContain(`[checkout][${SHARED}]`);
+	});
+
 	it("lets an assignment shadow the environment, as shell does", () => {
 		const r = judged(`WFC_WT=${SHARED} && git -C "$WFC_WT" checkout x`, {
 			WFC_WT: WORKTREE,
@@ -7642,10 +7667,6 @@ describe("path resolution through the git walk", () => {
 		[
 			"refuses an assignment from command substitution (mantahostels#183)",
 			'WT=$(mktemp -d) && git -C "$WT" checkout x',
-		],
-		[
-			"refuses a name assigned twice with different values",
-			`WT=${SHARED}; WT=${WORKTREE}; git -C "$WT" checkout x`,
 		],
 		[
 			"harvests nothing at or after a string's first ||",
