@@ -8880,7 +8880,7 @@ describe("commandWords skips what runs ahead of the command", () => {
 		(wrapped) => {
 			const runs = (line: string) => walkWritten(`echo 'a\n${line}\nb'`);
 			expect(runs(`cd /c; ${wrapped}`)).toContain(wrapped);
-			expect(runs(wrapped)).toHaveLength(1);
+			expect(runs(wrapped)).toEqual([expect.stringMatching(/^echo /)]);
 		},
 	);
 });
