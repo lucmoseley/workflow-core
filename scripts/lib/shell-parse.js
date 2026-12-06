@@ -3389,7 +3389,7 @@ function expandRunWords(cw, scope) {
 	if (!cw.ran) return cw;
 	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
-	if (head === "[[") return cw;
+	if (head === CONDITIONAL_HEAD) return cw;
 	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
 	const fields = cw.words.map(
 		(w, i) => (i < cw.wi ? null : wordFields(w, scope, declares)) ?? [w],

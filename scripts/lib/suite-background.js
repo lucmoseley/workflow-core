@@ -168,16 +168,50 @@ const TYPED_WORD = /^[^ \t\n]+/;
  * @returns {string[] | null}
  */
 function typedSpelling(cmd, indices) {
-	const spelt = [...new Set(indices.map((i) => cmd.starts[i]))].map((start) =>
-		start === undefined ? null : spellingAt(cmd, start, indices),
-	);
-	return spelt.every((w) => w !== null) ? spelt : null;
+	const cover = typedCover(cmd, indices);
+	return cover?.every((w) => w.rest.length === 0)
+		? cover.map((w) => w.spelling)
+		: null;
 }
 
-/** @param {Judged} cmd @param {number} start @param {number[]} indices */
-function spellingAt(cmd, start, indices) {
-	const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
-	if (!fields.every((i) => indices.includes(i))) return null;
+/**
+ * #6827
+ * @param {Judged} cmd
+ * @param {number[]} indices
+ * @returns {TypedCover[] | null}
+ */
+function typedCover(cmd, indices) {
+	const cover = [...new Set(indices.map((i) => startAt(cmd, i)))].map(
+		(start) => {
+			const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
+			const spelling = spellingAt(cmd, start, fields);
+			const rest = fields
+				.filter((i) => !indices.includes(i))
+				.map((i) => wordAt(cmd, i));
+			return spelling === null ? null : { start, spelling, rest };
+		},
+	);
+	return cover.every((w) => w !== null) ? cover : null;
+}
+
+/** @param {Judged} cmd @param {number} at */
+function wordAt(cmd, at) {
+	const word = cmd.words[at];
+	if (word === undefined)
+		throw new Error(`suite-background: no typed word at ${at}`);
+	return word;
+}
+
+/** @param {Judged} cmd @param {number} at */
+function startAt(cmd, at) {
+	const start = cmd.starts[at];
+	if (start === undefined)
+		throw new Error(`suite-background: no typed start at ${at}`);
+	return start;
+}
+
+/** @param {Judged} cmd @param {number} start @param {number[]} fields */
+function spellingAt(cmd, start, fields) {
 	const [only, extra] = fields;
 	const own =
 		only !== undefined && extra === undefined ? cmd.words[only] : undefined;
@@ -198,6 +232,7 @@ function spellingAt(cmd, start, indices) {
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
+ * @typedef {{ start: number, spelling: string, rest: string[] }} TypedCover
  * @typedef {object} ScriptRead
  * @property {Run} run
  * @property {string[]} words
@@ -237,8 +272,15 @@ function findLaunches(parsed, ctx, portsOf) {
 	 */
 	const typedAt = (cmd, at) => {
 		const [word] = typedSpelling(cmd, [at]) ?? [];
-		const start = cmd.starts[at];
-		if (word === undefined || start === undefined || !cmd.textAt) return null;
+		return word === undefined ? null : placed(cmd, startAt(cmd, at), word);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {number} start
+	 * @param {string} word
+	 */
+	const placed = (cmd, start, word) => {
+		if (!cmd.textAt) return null;
 		const from = asWritten(cmd.segment.slice(0, start), spans).length;
 		const length = asWritten(word, spans).length;
 		const found = cmd.textAt.slice(from, from + length);
@@ -262,14 +304,30 @@ function findLaunches(parsed, ctx, portsOf) {
 			),
 		);
 		if (detachers.length > 0) detached = true;
-		for (const at of detachers.flat()) {
-			const word = typedAt(cmd, at);
-			if (word) drops.push(dropWord(word, text));
+		for (const took of detachers) {
+			const edits = (typedCover(cmd, took) ?? [null]).map(
+				(w) => w && coverEdit(cmd, w),
+			);
+			if (edits.every((e) => e !== null)) drops.push(...edits);
 			else
 				ctx.log(
-					`suite-background: the detacher \`${cmd.words[at]}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+					`suite-background: the detacher \`${wrapperHead(cmd, took)}\` sits where the re-issue cannot place it — it is re-issued as typed`,
 				);
 		}
+	};
+	/**
+	 * #6827
+	 * @param {Judged} cmd
+	 * @param {TypedCover} w
+	 * @returns {TextEdit | null}
+	 */
+	const coverEdit = (cmd, w) => {
+		const at = placed(cmd, w.start, w.spelling);
+		if (!at) return null;
+		const edit = dropWord(at, text);
+		return w.rest.length === 0
+			? edit
+			: { ...edit, put: `${w.rest.map(shellQuote).join(" ")} ` };
 	};
 	/** @param {Judged} cmd @param {number} segIdx */
 	const noteDisown = (cmd, segIdx) => {
@@ -314,16 +372,17 @@ function findLaunches(parsed, ctx, portsOf) {
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
 		return typedWrappers
 			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
-			.map(
-				(took) => typedSpelling(cmd, took) ?? took.map((i) => wordAt(cmd, i)),
-			);
-	};
-	/** @param {Judged} cmd @param {number} at */
-	const wordAt = (cmd, at) => {
-		const word = cmd.words[at];
-		if (word === undefined)
-			throw new Error(`suite-background: no typed word at ${at}`);
-		return word;
+			.map((took) => {
+				const cover = typedCover(cmd, took);
+				return /** @type {[string[], string[]]} */ (
+					cover
+						? [
+								cover.map((w) => w.spelling),
+								cover.flatMap((w) => w.rest.map(shellQuote)),
+							]
+						: [took.map((i) => wordAt(cmd, i)), []]
+				);
+			});
 	};
 	/** @param {Judged} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) => {
@@ -458,7 +517,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
 			.filter((t) => t.length > 0);
 		return [
-			...timeouts.map((t) => /** @type {[string[], string[]]} */ ([t, []])),
+			...timeouts,
 			...scriptRuns.flatMap((script) => {
 				const put = buildScriptFix(cmd, script);
 				const drop = typedSpelling(cmd, script.wordIndices) ?? script.words;
