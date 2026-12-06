@@ -175,8 +175,8 @@ const TYPED_WORD = /^[^ \t\n]+/;
  */
 function typedSpelling(cmd, indices) {
 	const cover = typedCover(cmd, indices);
-	return cover?.every((w) => w.quotedRest.length === 0)
-		? cover.map((w) => w.spelling)
+	return cover?.every((c) => c.quotedRest.length === 0)
+		? cover.map((c) => c.spelling)
 		: null;
 }
 
@@ -197,7 +197,7 @@ function typedCover(cmd, indices) {
 			return spelling === null ? null : { start, spelling, quotedRest };
 		},
 	);
-	return cover.every((w) => w !== null) ? cover : null;
+	return cover.every((c) => c !== null) ? cover : null;
 }
 
 /**
@@ -313,10 +313,8 @@ function findLaunches(parsed, ctx, portsOf) {
 		);
 		if (detachers.length > 0) detached = true;
 		for (const took of detachers) {
-			const edits = (typedCover(cmd, took) ?? [null]).map(
-				(w) => w && coverEdit(cmd, w),
-			);
-			if (edits.every((e) => e !== null)) drops.push(...edits);
+			const edits = typedCover(cmd, took)?.map((c) => coverEdit(cmd, c));
+			if (edits?.every((e) => e !== null)) drops.push(...edits);
 			else
 				ctx.log(
 					`suite-background: the detacher \`${wrapperHead(cmd, took)}\` sits where the re-issue cannot place it — it is re-issued as typed`,
@@ -326,15 +324,15 @@ function findLaunches(parsed, ctx, portsOf) {
 	/**
 	 * #6827
 	 * @param {Judged} cmd
-	 * @param {TypedCover} w
+	 * @param {TypedCover} cover
 	 * @returns {TextEdit | null}
 	 */
-	const coverEdit = (cmd, w) => {
-		const at = placed(cmd, w.start, w.spelling);
+	const coverEdit = (cmd, cover) => {
+		const at = placed(cmd, cover.start, cover.spelling);
 		if (!at) return null;
-		if (w.quotedRest.length === 0) return dropWord(at, text);
+		if (cover.quotedRest.length === 0) return dropWord(at, text);
 		const { from, last } = typedEnds(at);
-		return { from, to: last + 1, put: w.quotedRest.join(" ") };
+		return { from, to: last + 1, put: cover.quotedRest.join(" ") };
 	};
 	/** @param {Judged} cmd @param {number} segIdx */
 	const noteDisown = (cmd, segIdx) => {
@@ -383,7 +381,7 @@ function findLaunches(parsed, ctx, portsOf) {
 				const cover = typedCover(cmd, took);
 				return /** @type {[string[], string[]]} */ (
 					cover
-						? [cover.map((w) => w.spelling), cover.flatMap((w) => w.quotedRest)]
+						? [cover.map((c) => c.spelling), cover.flatMap((c) => c.quotedRest)]
 						: [took.map((i) => wordAt(cmd, i)), []]
 				);
 			});

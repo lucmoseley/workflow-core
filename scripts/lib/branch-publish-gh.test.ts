@@ -70,6 +70,9 @@ describe("a pull request is denied", () => {
 		'x="1 gh pr create --fill"; env A=$x',
 		'x="1 gh pr create --fill"; sudo B=$x',
 		'x="gh pr create --fill"; xargs $x',
+		'x=-c; bash $x "gh pr create"',
+		'x=-c; sh $x "gh pr create"',
+		'x="-n 1"; xargs $x gh pr create',
 	])(
 		"%s, a command held in an array or a variable (#6818, #6827)",
 		(command) => {
@@ -338,9 +341,16 @@ describe("a command find's exec action runs is judged (#6855)", () => {
 		'T=";"; find . -exec gh pr create --fill $T',
 		"find . -exec gh pr create --fill \\; -exec true $T",
 		"find . -xattrname -exec -o -exec gh pr create --fill \\;",
-	])("denies %s, the pull request find's action opens", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+		"x=gh; find . -exec $x pr create --fill \\;",
+		"x=pr; find . -execdir gh $x create {} +",
+		"x=-exec; find . $x gh pr create --fill \\;",
+		`a=(-exec gh pr create); find . "\${a[@]}" \\;`,
+	])(
+		"denies %s, the pull request find's action opens (#6855, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 });
 
 describe("an adopter", () => {

@@ -3410,6 +3410,9 @@ function expandRunWords(cw, scope) {
 	};
 }
 
+const TYPED_EXPANDABLE = /[*?[{]/;
+const BRACED_PARAMETER = /\$\{[^}]*\}/g;
+
 /**
  * @param {string} word @param {Scope} scope @param {boolean} declares
  * @returns {string[] | null}
@@ -3417,7 +3420,10 @@ function expandRunWords(cw, scope) {
 function wordFields(word, scope, declares) {
 	if (
 		knownText(word, scope.spans) !== null ||
-		(declares && parseAssignment(word))
+		(declares && parseAssignment(word)) ||
+		TYPED_EXPANDABLE.test(
+			word.replace(SPAN_SENTINEL_RE, "").replace(BRACED_PARAMETER, ""),
+		)
 	)
 		return null;
 	const settled = settleWord(word, scope);
