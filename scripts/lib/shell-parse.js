@@ -55,6 +55,7 @@ const {
 } = require("./shell-words.js");
 const {
 	NAME,
+	NAME_CHAR,
 	NAME_PREFIX,
 	isName,
 	parseAssignment,
@@ -2743,7 +2744,7 @@ function closedPiecesValue(word, spans, splice) {
  * @param {string} next
  */
 const joinAtName = (text, openName, next) =>
-	openName !== null && /^[A-Za-z0-9_]/.test(next)
+	openName !== null && NAME_CHAR.test(next.charAt(0))
 		? `${text.slice(0, -openName.length - 1)}\${${openName}}${next}`
 		: text + next;
 
@@ -2798,7 +2799,9 @@ function expandedName(raw, end, name, { double, splice }) {
 	const written = `\${${name}}`;
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
-	return raw.charAt(end) === "\\"
+	const escaped =
+		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
+	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
 		? { text: written, end, runs: null }
 		: { text: `$${name}`, end, runs: null, name };
 }
@@ -2806,7 +2809,7 @@ function expandedName(raw, end, name, { double, splice }) {
 /**
  * @param {string} raw @param {number} at @param {boolean} double
  * @param {SpliceWord | null} splice
- * @returns {{ text: string, end: number, runs: string | null, name?: string | null }}
+ * @returns {{ text: string, end: number, runs: string | null, name?: string }}
  */
 function expandedAt(raw, at, double, splice) {
 	const c = raw.charAt(at);

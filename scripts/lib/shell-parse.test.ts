@@ -4554,6 +4554,8 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`bash -c "tee $D"'/x'`, "tee $D/x"],
 		['bash -c "tee $D"_x', `tee ${braced("D")}_x`],
 		["bash -c tee\\ $D\\_x", `tee ${braced("D")}_x`],
+		['bash -c "tee \\"$D\\"/x"', 'tee "$D"/x'],
+		['bash -c "tee $D\\$E"', "tee $D$E"],
 	])(
 		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
 		(command, script) => {
