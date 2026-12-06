@@ -443,6 +443,7 @@ const isChainEnd = (joins, segIdx) =>
  * @property {number} assignEnd
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
+ * @property {boolean} [headExpanded]
  */
 
 /**
@@ -4000,7 +4001,7 @@ function expandRunWords(cw, scope, typedArgs) {
 	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === CONDITIONAL_HEAD) return cw;
-	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
+	const declares = isBareDeclarer(typed, head);
 	const fields = cw.words.map(
 		(w, i) =>
 			(i < cw.wi || (typedArgs && i > cw.wi)
@@ -4013,6 +4014,7 @@ function expandRunWords(cw, scope, typedArgs) {
 		starts: fields.flatMap((held, i) =>
 			held.map(() => entryAt(cw.starts, i, "word start")),
 		),
+		headExpanded: fields[cw.wi]?.[0] !== typed,
 	};
 }
 
@@ -4208,11 +4210,14 @@ function harvestSegment(walk, cw, segIdx) {
 	);
 	const sure = scope.replaying === true || isSureWrite(walk, segIdx);
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
-	else if (command.at < command.words.length)
-		harvestExport(scope, parsed, command.words.slice(command.at), {
+	else if (command.at < command.words.length) {
+		const own = command.words.slice(command.at);
+		const head = command.texts[command.at];
+		harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 			segIdx,
 			sure,
 		});
+	}
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
 
@@ -7819,7 +7824,7 @@ function mapfileName(args) {
  * @returns {WrittenNames}
  */
 function writtenNames(cw, command) {
-	if (cw.ran) return commandWrites(command);
+	if (cw.ran) return commandWrites(command, cw.headExpanded === true);
 	const { words, assignStart, assignEnd } = cw;
 	const out = assignmentWrites(
 		words.slice(assignStart, assignEnd),
@@ -7854,8 +7859,11 @@ function loopName(word, spans) {
 	return name !== null && isName(name) ? name : null;
 }
 
-/** @param {ReadCommand} command @returns {WrittenNames} */
-function commandWrites(command) {
+/**
+ * @param {ReadCommand} command @param {boolean} headExpanded
+ * @returns {WrittenNames}
+ */
+function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
 	const args = texts.slice(at + 1);
@@ -7866,8 +7874,8 @@ function commandWrites(command) {
 			harvested: [],
 			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
 		};
-	if (isPlainDeclaration(head, args))
-		return declaredWrites(/** @type {string[]} */ (args));
+	const declArgs = declarationArgs(command, headExpanded);
+	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
@@ -7876,6 +7884,29 @@ function commandWrites(command) {
 	};
 	if (mayWriteName(command, collect)) unmodelled.push(null);
 	return { harvested: [], unmodelled };
+}
+
+/**
+ * #6842
+ * @param {string | undefined} typed @param {string | null | undefined} head
+ */
+const isBareDeclarer = (typed, head) =>
+	typeof head === "string" && typed === head && ATTRIBUTE_SETTERS.has(head);
+
+/**
+ * #6842
+ * @param {ReadCommand} command @param {boolean} headExpanded
+ * @returns {(string | null)[]}
+ */
+function declarationArgs({ words, texts, at }, headExpanded) {
+	const args = texts.slice(at + 1);
+	if (headExpanded || at !== 0 || !isBareDeclarer(words[0], texts[0]))
+		return args;
+	return args.map((text, k) => {
+		const word = entryAt(words, k + 1, "declaration word");
+		const assign = text === null ? parseAssignment(word) : null;
+		return assign === null ? text : word.slice(0, assign.valueStart);
+	});
 }
 
 /**
@@ -7907,6 +7938,7 @@ function declaredWrites(args) {
 /**
  * #6734
  * @param {string | null | undefined} head @param {(string | null)[]} args
+ * @returns {args is string[]}
  */
 function isPlainDeclaration(head, args) {
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
