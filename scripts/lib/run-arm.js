@@ -6,6 +6,7 @@ const { flagValue } = require("./cli-args");
 const { isTerminalAgent } = require("./agent-liveness.js");
 const { forgetSession } = require("./session-id.js");
 const { CHILD_ERROR_CHARS } = require("./child-buffer.mts");
+const { clipToSentence } = require("./clip-sentence.mts");
 const { stopOn } = require("./claude-stop.js");
 const { claudeBin } = require("./claude-bin.js");
 const { readClaudeVersionOrWhy } = require("./claude-version.js");
@@ -701,7 +702,7 @@ function readAdmissionSlots(p) {
 	} catch {
 		return {
 			slots: 0,
-			why: `admission printed no reading (exit ${r.status}): ${r.stderr.trim().slice(0, CHILD_ERROR_CHARS)}`,
+			why: `admission printed no reading (exit ${r.status}): ${clipToSentence(r.stderr.trim())}`,
 		};
 	}
 }
