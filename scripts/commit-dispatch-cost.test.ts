@@ -466,7 +466,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/project-slug.js",
 			"lib/push-refs.js",
 			"lib/queue-exit-log.js",
-			"lib/refill-breaker.js",
 			"lib/refill-dir.js",
 			"lib/refill-goal.js",
 			"lib/refill-json.js",
