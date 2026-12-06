@@ -3334,6 +3334,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 
+	it.each([
+		"n=x\nalias $n='cd /b'\nx; gh x",
+		"BASH_ALIASES[x]='cd /b'\nx; gh x",
+		"n=x\nalias $n='cd /b'\n(x)\ngh x",
+		"alias y='alias x=popd'\ny\nx; gh x",
+		'v=BASH_ALIASES[x]\ndeclare "$v=cd /b"\nx; gh x',
+		'printf -v "$v" "cd /b"\nx; gh x',
+		'export "$v=cd /b"\n0; gh x',
+	])(
+		"doubts the cwd at every call once an alias may be defined unread: %s (#6982)",
+		(command) => {
+			expect(last(command)).toContain("");
+		},
+	);
+
+	it("keeps the cwd across a call after export sets a name it cannot read, which writes alias 0 at most (#6982)", () => {
+		expect(last('export "$v=cd /b"\ncd /a; x; gh x')).toEqual(["/a"]);
+	});
+
 	it.each(["coproc cd /a; gh x", "coproc { cd /a; }; gh x"])(
 		"reads a coprocess's cd as run in the shell after an alias naming coproc alone: %s (#6650)",
 		(command) => {
@@ -4356,6 +4375,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"flock /l -c 'alias x=y\nalias y=\"cd /b\"\nx; gh x'",
 	])(
 		"doubts a -c script's cwd where it calls a literal alias whose value may move it: %s (#6753)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toContain("");
+		},
+	);
+
+	it.each([
+		"flock /l -c 'n=x\nalias $n=\"cd /b\"\nx; gh x'",
+		"flock /l -c 'BASH_ALIASES[x]=\"cd /b\"\nx; gh x'",
+	])(
+		"doubts a -c script's cwd at every call once an alias may be defined unread: %s (#6982)",
 		(command) => {
 			expect(runDirs(command)?.at(-1)).toContain("");
 		},
