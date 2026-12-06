@@ -78,6 +78,17 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"f() { gh $x create --fill; }; x=pr; f",
+		"f() { $x pr create --fill; }; x=gh; f",
+	])("%s, a function body read with its caller's values (#7041)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it("passes a function body its caller settles to a read (#7041)", () => {
+		expect(denial("f() { gh $x create --fill; }; x=view; f")).toBeNull();
+	});
+
+	it.each([
 		'x=-c; bash $x "gh pr create"',
 		'x=-c; sh $x "gh pr create"',
 		'x="-n 1"; xargs $x gh pr create',

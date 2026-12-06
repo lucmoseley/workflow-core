@@ -73,6 +73,7 @@ describe("work lands through queue refs, never a push to main (#4485)", () => {
 		"git -C ../wt push origin HEAD:main",
 		"git push origin main 2>&1 | tail -4",
 		'flock /l -c "true\ngit push origin main"',
+		"f() { git $x origin main; }; x=push; f",
 	])("%s is denied, as only the lander moves main", (command) => {
 		const why = denial(command);
 		expect(why).toContain("only the lander moves");

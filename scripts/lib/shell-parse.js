@@ -4628,6 +4628,16 @@ function absoluteIn(cwd, word, scope) {
 const walkStart = ({ cwd, fallbackCwd }) =>
 	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
 
+/** @param {Walk} walk @param {WalkBase} ports */
+function armReplay(walk, { everyPass, onReplaySpent }) {
+	if (everyPass)
+		walk.replay = {
+			left: REPLAY_STEPS,
+			calling: new Set(),
+			onSpent: onReplaySpent ?? (() => undefined),
+		};
+}
+
 /**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
@@ -4646,12 +4656,7 @@ function walkCommands(parsed, fn, ports) {
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
-	if (ports.everyPass)
-		walk.replay = {
-			left: REPLAY_STEPS,
-			calling: new Set(),
-			onSpent: ports.onReplaySpent ?? (() => undefined),
-		};
+	armReplay(walk, ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
 	const { scope } = walk;
@@ -5605,6 +5610,7 @@ function walkGit(parsed, fn, ports, opts) {
 		ports.fallbackCwd,
 		opts.emptyUnset ?? false,
 	);
+	armReplay(walk, ports);
 	/** @type {RefusedGitCall | null} */
 	let refused = null;
 	/** @param {GitCall} call */

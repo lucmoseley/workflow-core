@@ -165,7 +165,7 @@ function decide(command, ctx) {
 		(call) => {
 			refused ??= judgePush(quiet, parsed.spans, call);
 		},
-		{ ...quiet, judged: () => true },
+		{ ...quiet, ...everyPass(ctx, command), judged: () => true },
 		{ subs: ["push"], noun: "branch publish", scope: "repo", unwrap: true },
 	);
 	if (pushFell !== null) return fallbackDeny(ctx, pushFell);
@@ -175,7 +175,7 @@ function decide(command, ctx) {
 			(cmd) => {
 				refused ??= judgeGh(quiet, cmd, NO_RUN_ENV);
 			},
-			{ ...quiet, judged: isGhJudged },
+			{ ...quiet, ...everyPass(ctx, command), judged: isGhJudged },
 		);
 		if (fell !== null) return fallbackDeny(ctx, fell);
 	}
@@ -185,6 +185,19 @@ function decide(command, ctx) {
 	const { reason, segment } = found;
 	return { deny: denyText(ctx, { segment, spans: parsed.spans }, reason) };
 }
+
+/**
+ * #7041
+ * @param {BranchPublishContext} ctx @param {string} command
+ */
+const everyPass = (ctx, command) => ({
+	everyPass: true,
+	onReplaySpent: () =>
+		ctx.log(
+			"branch-publish: a loop or function body ran past the replay budget — its later passes went unjudged",
+			command,
+		),
+});
 
 /** @param {Command} cmd */
 const isGhJudged = (cmd) =>
@@ -401,7 +414,15 @@ function judgeScriptText(
 			const clears = clearsBefore(inner.words, inner.spans);
 			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: clears });
 		},
-		{ ...ctx, cwds, callerScope, fallback, launch, judged: isGhJudged },
+		{
+			...ctx,
+			...everyPass(ctx, text),
+			cwds,
+			callerScope,
+			fallback,
+			launch,
+			judged: isGhJudged,
+		},
 	);
 	if (fell !== null) return { fell };
 	const found = /** @type {GhRefusal | null} */ (refused);
