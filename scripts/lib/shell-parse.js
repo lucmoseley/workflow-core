@@ -8223,7 +8223,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 		isDir,
 	);
 	walk.cdAt = -1;
-	forgetCdSets(walk.scope);
+	forgetCdSets(scope);
 }
 
 /**

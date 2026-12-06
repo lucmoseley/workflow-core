@@ -7023,15 +7023,22 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		).toContain(`[checkout][${WORKTREE}]`);
 	});
 
+	const treesAndLog = (
+		command: string,
+		how: Parameters<typeof walkGitWith>[1],
+		opts: Parameters<typeof walkGitWith>[2],
+	) => {
+		const run = walkGitWith(command, how, opts);
+		return [run.calls.map((call) => call.tree), run.logged];
+	};
+
 	it("judges a git run after an eval that may cd as after a pushd, and where the cd took it after one that reads as none (#6714)", () => {
-		const judged = (command: string) => {
-			const run = walkGitWith(
+		const judged = (command: string) =>
+			treesAndLog(
 				command,
 				{ scope: "repo" },
 				{ fallbackCwd: SHARED, isDir: () => true },
 			);
-			return [run.calls.map((call) => call.tree), run.logged];
-		};
 		const asPushd = judged(`cd ${WORKTREE}; pushd /tmp; git checkout x`);
 		expect(judged(`cd ${WORKTREE}; eval cd /tmp; git checkout x`)).toEqual(
 			asPushd,
@@ -7047,18 +7054,24 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 	it.each([`eval 'cd ${SHARED}'`, "source ./s", `trap 'cd ${SHARED}' DEBUG`])(
 		"reads no stale PWD or OLDPWD after %s, as after a cd (#6714, #6816)",
 		(runs) => {
-			const judged = (command: string) => {
-				const run = walkGitWith(
+			const judged = (command: string) =>
+				treesAndLog(
 					command,
 					{ scope: "shared" },
 					{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
 				);
-				return [run.calls.map((call) => call.tree), run.logged];
-			};
-			for (const name of ["PWD", "OLDPWD"])
+			for (const name of ["PWD", "OLDPWD"]) {
+				const afterCd = judged(`cd ${SHARED}; git -C "$${name}" checkout x`);
+				expect(afterCd, name).toEqual([
+					[],
+					[
+						"could not resolve the working tree for a git checkout — branch move allowed unchecked",
+					],
+				]);
 				expect(judged(`${runs}; git -C "$${name}" checkout x`), name).toEqual(
-					judged(`cd ${SHARED}; git -C "$${name}" checkout x`),
+					afterCd,
 				);
+			}
 		},
 	);
 
