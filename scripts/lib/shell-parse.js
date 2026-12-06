@@ -1806,7 +1806,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
+		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2180,7 +2180,6 @@ function runProseFlags(run, spans) {
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
-	if (!lx.frames) return false;
 	const { before, wordAsRead } = splitAtOpenWord(lx);
 	const inArray = lx.isInArray();
 	const { words, wi, ran } = commandWords(before);
@@ -2202,11 +2201,9 @@ const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
 const EVALUATING_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
 
-/** @param {string} word @param {string[]} spans */
-const isPlainOptionWord = (word, spans) => {
-	const { text, known } = literal(word, spans);
-	return known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
-};
+/** @param {{ text: string, known: boolean }} word */
+const isPlainOptionWord = ({ text, known }) =>
+	known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
 
 const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "nice"]);
 
@@ -2233,24 +2230,25 @@ const isInertScript = (text) =>
 function isInertScriptArgumentOpen(lx, spans, prefix) {
 	const { words, wi, ran, beforeSegment } = openCommandWords(lx, prefix);
 	if (!ran || wi !== 0 || beforeSegment.trim() !== "") return false;
-	const texts = words.map((w) => literal(w, spans).text);
+	const literals = words.map((w) => literal(w, spans));
+	const texts = literals.map((l) => l.text);
 	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
 	if (head < 0) return false;
 	const shell = afterSlash(entryAt(texts, head, "shell head"));
 	const at = shellStringAt(shell, texts.slice(head + 1));
 	if (at === null) return false;
-	const script = words[head + 1 + at];
+	const script = literals[head + 1 + at];
 	if (script === undefined) return false;
-	const options = words.slice(head + 1, head + 1 + at);
-	if (!options.every((o) => isPlainOptionWord(o, spans))) return false;
-	const { text, known } = literal(script, spans);
+	const options = literals.slice(head + 1, head + 1 + at);
+	if (!options.every(isPlainOptionWord)) return false;
+	const { text, known } = script;
 	return known && PLAIN_SCRIPT.test(text) && isInertScript(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isDataWordOpen = (lx, spans) =>
-	isMessageOpen(lx) ||
-	(lx.frames !== "" && isInertScriptArgumentOpen(lx, spans));
+	lx.frames !== "" &&
+	(isMessageOpen(lx) || isInertScriptArgumentOpen(lx, spans));
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
@@ -2280,7 +2278,7 @@ function openCommandWords(lx, prefix) {
 }
 
 /** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isInScriptSubstitution(lx, spans) {
+function isInJoinedWordSubstitution(lx, spans) {
 	const lexed = lx.masked();
 	return lx.openSubstitutionStarts().some((at) => {
 		const prefix = lexed.slice(0, at);
@@ -2586,11 +2584,11 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}
-	if (!isInScriptSubstitution(tracker, spans)) return null;
+	if (!isInJoinedWordSubstitution(tracker, spans)) return null;
 	return (line) => {
 		const after = tracker.clone();
 		after.lex(line);
-		return isInScriptSubstitution(after, spans);
+		return isInJoinedWordSubstitution(after, spans);
 	};
 }
 
