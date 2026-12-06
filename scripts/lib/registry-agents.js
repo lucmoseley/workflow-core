@@ -110,6 +110,14 @@ function readRegistryAgents() {
 	return { agents, faults, seats };
 }
 
+/** @param {RegistryListing} registry */
+const isRegistryRead = (registry) =>
+	registry.seats.length > 0 && registry.faults.length === 0;
+
+/** @param {RegistryListing} registry */
+const isRegistryEmpty = (registry) =>
+	isRegistryRead(registry) && registry.agents.length === 0;
+
 /**
  * @param {AgentRecord[]} cli
  * @param {AgentRecord[]} registry
@@ -137,4 +145,9 @@ function buildDriftLines(cli, registry) {
 	return lines.map((l) => `listing drift: ${l}`);
 }
 
-module.exports = { buildDriftLines, readRegistryAgents };
+module.exports = {
+	buildDriftLines,
+	isRegistryEmpty,
+	isRegistryRead,
+	readRegistryAgents,
+};
