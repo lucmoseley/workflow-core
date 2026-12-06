@@ -3856,6 +3856,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
 			aliases: walk.aliases,
 			aliasValues: walk.aliasValues,
+			aliasesUnread: walk.aliasesUnread,
 			integers: walk.integers,
 		},
 	);
@@ -4348,7 +4349,9 @@ const buildScratchScope = (scope, vars) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable, aliases, aliasValues, integers } = walk;
+	const { functions, coprocRedefinable, aliases, aliasValues, aliasesUnread } =
+		walk;
+	const { integers } = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -4359,6 +4362,7 @@ function openScope(walk) {
 		coprocRedefinable,
 		aliases,
 		aliasValues,
+		aliasesUnread,
 		integers,
 		vars,
 	});
@@ -4392,6 +4396,7 @@ function closeScope(walk) {
 		walk.coprocRedefinable = back.coprocRedefinable;
 		walk.aliases = back.aliases;
 		walk.aliasValues = back.aliasValues;
+		walk.aliasesUnread = back.aliasesUnread;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -5221,6 +5226,7 @@ function stepScriptCommand(
 			isNumberName: (name) => isScriptNumberName(next, name, spans),
 			aliases: next.aliases,
 			aliasValues: next.aliasValues,
+			aliasesUnread: next.aliasesUnread,
 			integers: next.integers,
 		},
 	);
@@ -5378,6 +5384,7 @@ function stepScript(state, cw, where) {
 		functions: state.functions,
 		aliases: state.aliases,
 		aliasValues: state.aliasValues,
+		aliasesUnread: state.aliasesUnread,
 		coprocRedefinable: state.coprocRedefinable,
 		bodyMovesCwd: true,
 	})
@@ -8098,14 +8105,11 @@ function buildReadCommand(words, spans, text) {
 	return { words, texts, at: commandHeadAt(texts), spans };
 }
 
-/** @param {CommandWords} cw @param {ReadCommand} command */
-const mayRedefineUnshown = (cw, command) =>
-	runsUnshownCode(command.texts, command.at) || mayWriteAliases(cw, command);
-
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {Pick<Bindings, "aliases" | "aliasValues" | "integers"> & {
+ * @param {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread" |
+ *   "integers"> & {
  *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
@@ -8119,14 +8123,18 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
-	if (called.some((word) => reading.aliases.has(word)))
+	const isAliasCall = (/** @type {string} */ word) =>
+		reading.aliases.has(word) ||
+		(reading.aliasesUnread && ALIAS_NAME.test(word));
+	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
+		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
+	if (called.some(isAliasCall))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: called.some((word) =>
-				isCwdMovingAlias(word, reading, new Set()),
-			),
+			movesCwd: reading.aliasesUnread || isRunByCall(isCwdMover),
+			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (runsApart(parsed, head)) return UNBOUND;
 	const reassigned = new Set(
@@ -8140,6 +8148,11 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const defined = literalAliases(command);
 	const aliases = defined?.map(({ name }) => name) ?? null;
 	const aliasValues = defined ?? [];
+	const { aliasesUnread, wholeNameAliases } = unreadAliasWrites(
+		cw,
+		command,
+		aliases !== null,
+	);
 	const integers = integerNames(command);
 	if (
 		isEvaluatingLet(command, isNumberName) ||
@@ -8157,8 +8170,9 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
-			aliases: aliases ?? [],
+			aliases: aliases ?? wholeNameAliases,
 			aliasValues,
+			aliasesUnread,
 			integers,
 		};
 	if (aliases !== null)
@@ -8167,19 +8181,26 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
 			aliasValues,
+			aliasesUnread,
 			integers,
 		};
 	return {
 		...UNBOUND,
-		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
+		commands:
+			aliasesUnread || runsUnshownCode(command.texts, command.at)
+				? UNSHOWN_REDEFINABLE
+				: [],
+		aliases: wholeNameAliases,
+		aliasesUnread,
 		integers,
 	};
 }
 
 /**
  * @typedef {{ commands: readonly string[], aliases: readonly string[],
- *   aliasValues: readonly AliasValue[], reachesEnclosing: boolean,
- *   movesCwd: boolean, integers: readonly string[] }} Rebinding
+ *   aliasValues: readonly AliasValue[], aliasesUnread: boolean,
+ *   reachesEnclosing: boolean, movesCwd: boolean,
+ *   integers: readonly string[] }} Rebinding
  */
 
 /** @type {Rebinding} */
@@ -8187,6 +8208,7 @@ const UNBOUND = {
 	commands: [],
 	aliases: [],
 	aliasValues: [],
+	aliasesUnread: false,
 	reachesEnclosing: false,
 	movesCwd: false,
 	integers: [],
@@ -8215,14 +8237,26 @@ function literalAliases({ words, texts, at, spans }) {
 const UNREAD_ALIAS_VALUE = /["'\\$`]|\s$/;
 const ALIAS_VALUE_BREAK = /[\s;&|()<>{}!]+/;
 const CWD_MOVERS = new Set(["cd", "pushd", "popd", ...CODE_RUNNERS]);
+/** #6982 */
+const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
+
+/** @param {string} word */
+const isCwdMover = (word) => CWD_MOVERS.has(word);
+
+/** @param {string} word */
+const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);
+
+/** @param {string} word */
+const isAliasTableWord = (word) => word.includes("BASH_ALIASES");
 
 /**
  * @param {string} name
  * @param {Pick<Bindings, "aliases" | "aliasValues">} bound
+ * @param {(word: string) => boolean} runner
  * @param {Set<string>} seen
  * @returns {boolean}
  */
-function isCwdMovingAlias(name, bound, seen) {
+function isRunByAlias(name, bound, runner, seen) {
 	if (seen.has(name) || !bound.aliases.has(name)) return false;
 	seen.add(name);
 	const values = bound.aliasValues.get(name);
@@ -8233,7 +8267,7 @@ function isCwdMovingAlias(name, bound, seen) {
 			value
 				.split(ALIAS_VALUE_BREAK)
 				.some(
-					(word) => CWD_MOVERS.has(word) || isCwdMovingAlias(word, bound, seen),
+					(word) => runner(word) || isRunByAlias(word, bound, runner, seen),
 				),
 	);
 }
@@ -8262,7 +8296,7 @@ function withValues(map, added) {
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string>,
  *   aliasValues: ReadonlyMap<string, readonly string[]>,
- *   integers: ReadonlySet<string> }} Bindings
+ *   aliasesUnread: boolean, integers: ReadonlySet<string> }} Bindings
  * @typedef {{ name: string, value: string }} AliasValue
  */
 
@@ -8272,18 +8306,27 @@ const emptyBindings = () => ({
 	coprocRedefinable: false,
 	aliases: new Set(),
 	aliasValues: new Map(),
+	aliasesUnread: false,
 	integers: new Set(),
 });
 
 /** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{ functions, coprocRedefinable, aliases, aliasValues, integers },
+	{
+		functions,
+		coprocRedefinable,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		integers,
+	},
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
 	aliasValues: withValues(aliasValues, rebinding.aliasValues),
+	aliasesUnread: aliasesUnread || rebinding.aliasesUnread,
 	integers: withNames(integers, rebinding.integers),
 });
 
@@ -8298,10 +8341,50 @@ const withEnclosingRebinding = (frames, rebinding) =>
 		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
-const mayWriteAliases = (cw, command) =>
+const isNamingAliasTable = (cw, command) =>
 	[...cw.words.map((w) => asWritten(w, command.spans)), ...command.texts].some(
-		(w) => w?.includes("BASH_ALIASES"),
-	) || mayWriteName(command, isUnknownName);
+		(w) => typeof w === "string" && isAliasTableWord(w),
+	);
+
+/** @param {CommandWords} cw @param {ReadCommand} command */
+const mayWriteAliases = (cw, command) =>
+	isNamingAliasTable(cw, command) || mayWriteName(command, isUnknownName);
+
+/** #6982 */
+const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
+
+/**
+ * #6982
+ * @param {CommandWords} cw @param {ReadCommand} command
+ * @param {boolean} aliasOperandsRead
+ */
+function unreadAliasWrites(cw, command, aliasOperandsRead) {
+	const verb = command.texts[command.at];
+	const writes = mayWriteAliases(cw, command);
+	const setsWholeName =
+		typeof verb === "string" &&
+		WHOLE_NAME_SETTERS.has(verb) &&
+		!isNamingAliasTable(cw, command) &&
+		!hasArrayOrUnreadOption(command.texts.slice(command.at + 1));
+	return {
+		aliasesUnread:
+			(!aliasOperandsRead && verb === "alias") || (writes && !setsWholeName),
+		wholeNameAliases: writes && setsWholeName ? ["0"] : [],
+	};
+}
+
+/**
+ * #6982
+ * @param {(string | null)[]} args
+ */
+function hasArrayOrUnreadOption(args) {
+	for (const arg of args) {
+		if (arg === null) return true;
+		if (arg === "--" || !isOptionWord(arg)) return false;
+		if (/[aA]/.test(arg)) return true;
+	}
+	return false;
+}
 
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
 
@@ -8987,6 +9070,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 			functions: walk.functions,
 			aliases: walk.aliases,
 			aliasValues: walk.aliasValues,
+			aliasesUnread: walk.aliasesUnread,
 			coprocRedefinable: walk.coprocRedefinable,
 			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
 		}) ||
@@ -9038,7 +9122,14 @@ function isCwdKeepingEval(args, reading) {
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
 	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
-	Object.assign(inner, { functions, aliases, aliasValues, coprocRedefinable });
+	const { aliasesUnread } = reading;
+	Object.assign(inner, {
+		functions,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		coprocRedefinable,
+	});
 	let callsOuter = false;
 	eachSegment(inner, (_segment, cw, segIdx) => {
 		settleCwdDoubt(inner, segIdx);
