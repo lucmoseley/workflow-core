@@ -1521,14 +1521,14 @@ describe("drop and defer", () => {
 		expect(remote.refs.size).toBe(0);
 	});
 
-	describe("settles a later skipped member at the sha it holds now (#7129)", () => {
-		const skipTwo = () =>
+	describe("settles a later skipped member at the sha it holds now, beside #7108's drop-and-defer pass (#7129)", () => {
+		const buildSkipTwoRemote = () =>
 			buildRemoteOf("m0", {
 				a: { sha: "a1", pushedAt: 1 },
 				b: { sha: "b1", pushedAt: 2, conflicts: ["main"] },
 				c: { sha: "c1", pushedAt: 3, refused: "rule:size-line refused it" },
 			});
-		const whileBSettles =
+		const fakeMergeWhileBSettles =
 			(remote: Remote, then: () => void) =>
 			(onto: string, members: readonly Member[]): MergeResult => {
 				if (members.length === 1 && members[0]?.name === "b") then();
@@ -1536,8 +1536,8 @@ describe("drop and defer", () => {
 			};
 
 		it("takes one pushed again in place of the old sha", async () => {
-			const remote = skipTwo();
-			const merge = whileBSettles(remote, () =>
+			const remote = buildSkipTwoRemote();
+			const merge = fakeMergeWhileBSettles(remote, () =>
 				remote.refs.set("c", { sha: "c2", pushedAt: 3 }),
 			);
 
@@ -1555,8 +1555,10 @@ describe("drop and defer", () => {
 		});
 
 		it("leaves one withdrawn without dropping it", async () => {
-			const remote = skipTwo();
-			const merge = whileBSettles(remote, () => remote.refs.delete("c"));
+			const remote = buildSkipTwoRemote();
+			const merge = fakeMergeWhileBSettles(remote, () =>
+				remote.refs.delete("c"),
+			);
 
 			const { end, actions } = await land(remote, buildFreshDisk(), {
 				merge,

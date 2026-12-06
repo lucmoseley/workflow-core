@@ -374,8 +374,8 @@ function unmergedAction(b, s, u, main) {
 	const m = members.find((x) => x.name === name);
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
-	const gone = leaveWithdrawn(s, [m]) ?? movedIn(b, s, [m]);
-	if (gone) return gone;
+	const stale = leaveWithdrawn(s, [m]) ?? retakeIfMoved(b, s, [m]);
+	if (stale) return stale;
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
 	if (members[0] === m && u.onto === main)
 		return dropAction(m, main, u.result, s);
@@ -1076,7 +1076,7 @@ const fastForward = (b, s, sha) =>
  */
 function retakeMoved(b, s, members) {
 	if (!retakesMoved(b) && !hasNoVerdict(b, s)) return null;
-	return movedIn(b, s, members);
+	return retakeIfMoved(b, s, members);
 }
 
 /**
@@ -1085,7 +1085,7 @@ function retakeMoved(b, s, members) {
  * @param {readonly Member[]} members
  * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
  */
-function movedIn(b, s, members) {
+function retakeIfMoved(b, s, members) {
 	for (const m of members) {
 		const r = s.queue.find((q) => q.name === m.name);
 		if (r && r.sha !== m.sha)
@@ -2413,12 +2413,7 @@ async function act(deps, action, run) {
 			if (sha !== null) dropRunsAt(deps, run, { sha, slot: b.slot });
 			const batch = withdrawnFrom(b, action.name);
 			record.write(batch);
-			return {
-				...run,
-				acting: batch,
-				unmerged: unmergedAfter(run.unmerged, action.name),
-				alone: null,
-			};
+			return { ...run, acting: batch, unmerged: null, alone: null };
 		}
 		case "retake-member": {
 			const { member } = action;
@@ -2431,12 +2426,7 @@ async function act(deps, action, run) {
 			});
 			record.write(batch);
 			deps.logQueue("take", member);
-			return {
-				...run,
-				acting: batch,
-				unmerged: unmergedAfter(run.unmerged, member.name),
-				alone: null,
-			};
+			return { ...run, acting: batch, unmerged: null, alone: null };
 		}
 		case "take-waiting": {
 			const b = batchOf(run);
