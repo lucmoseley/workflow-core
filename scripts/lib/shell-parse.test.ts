@@ -53,6 +53,24 @@ const writtenSegments = (command: string) => {
 	const { segments, spans } = parseCommand(command);
 	return segments.map((s) => asWritten(s, spans));
 };
+const INTEGER_WRITES = [
+	"declare -i n; n=$X",
+	"local -i n; n=$X",
+	"declare -i n=1; n+=$X",
+	"declare -i a=($X)",
+	"declare -ai a=($X)",
+	"declare -ia a=(1); a+=($X)",
+	"typeset -i n; declare n=$X",
+	"declare -i n; read n",
+	"declare -i $Y; m=$X",
+	"declare -i n; for n in $X; do :; done",
+	"declare -i n; select n in $X; do break; done",
+	`declare -i n; : ${braced("n:=$X")}`,
+	`declare -i n; : ${braced("n=$X")}`,
+	`declare -i n; : ${braced("n[0]:=$X")}`,
+	`declare -ia a; : ${braced("a[1]:=$X")}`,
+];
+
 const DIR = "/fx";
 const SHARED = `${DIR}/shared`;
 const WORKTREE = `${DIR}/wt`;
@@ -2600,6 +2618,59 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(INTEGER_WRITES)(
+		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(cwds(`${lead}; cd /usr; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each(INTEGER_WRITES)(
+		"makes a split bash -c script's directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(cwds(`bash -c '${lead}\ncd /usr\ngh x'`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it("keeps a name's integer attribute past the subshell that gave it, erring towards doubt (#6736)", () => {
+		expect(cwds("(declare -i n); n=$X; cd /usr; gh x").at(-1)).toBe("gh=");
+		expect(cwds("(declare -i n); n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("bash -c '(declare -i n)\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=",
+		);
+		expect(cwds("bash -c '(declare -i n)\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
+	it("moves a split bash -c script on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(cwds("bash -c 'declare -i n; n=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
+	it("carries a name's integer attribute across a split bash -c script's lines (#6736)", () => {
+		expect(cwds("bash -c 'declare -i n\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=",
+		);
+		expect(cwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+			"gh=/usr",
+		);
+	});
+
+	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(cwds("declare -i n; n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(cwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(
+			cwds("declare -i n; for n in 1 2; do :; done; cd /usr; gh x").at(-1),
+		).toBe("gh=/usr");
+		expect(
+			cwds(`declare -i n; : ${braced("n:=5")}; cd /usr; gh x`).at(-1),
+		).toBe("gh=/usr");
+	});
+
 	it("moves on a cd after arithmetic on values the walk knows to be numbers (#6608)", () => {
 		expect(cwds("n=1; n=$((n+1)); cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(cwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe("gh=/usr");
@@ -3943,13 +4014,13 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 				at: 0,
 				text: "echo timeout 5 npm test",
 				typed: "echo timeout 5 npm test",
-				backtick: false,
+				backtick: null,
 			},
 			{
 				at: 24,
 				text: " timeout 5 npm test",
 				typed: " timeout 5 npm test",
-				backtick: false,
+				backtick: null,
 			},
 		]);
 	});
@@ -3960,7 +4031,7 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 			at: 0,
 			text: "npm test -t ",
 			typed: "npm test -t $",
-			backtick: true,
+			backtick: "plain",
 		});
 	});
 
@@ -4084,9 +4155,24 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	it.each(INTEGER_WRITES)(
+		"does not move a -c string's later run through a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
+		(lead) => {
+			expect(runDirs(`flock /l -c '${lead}; cd /; find . -x'`)?.at(-1)).toEqual(
+				["", "/start"],
+			);
+		},
+	);
+
 	it("moves a -c string's later run through a cd after arithmetic on known numbers (#6608)", () => {
 		expect(
 			runDirs("flock /l -c 'n=1; n=$((n+1)); cd /; find . -x'")?.at(-1),
+		).toEqual(["/"]);
+	});
+
+	it("moves a -c string's later run through a cd after a known number is written to a name with the integer attribute (#6736)", () => {
+		expect(
+			runDirs("flock /l -c 'declare -i n; n=5; cd /; find . -x'")?.at(-1),
 		).toEqual(["/"]);
 	});
 
@@ -8506,14 +8592,14 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const first = {
 			from: 0,
 			to: 300_001,
-			backtick: true,
+			backtick: "plain" as const,
 			textAt: long,
 			backtickClose: undefined,
 		};
 		const second = {
 			from: 300_003,
 			to: 300_004,
-			backtick: true,
+			backtick: "plain" as const,
 			textAt: [9],
 			backtickClose: undefined,
 		};
@@ -8536,14 +8622,14 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const first = {
 			from: 0,
 			to: 1,
-			backtick: false,
+			backtick: null,
 			textAt: [0, 1],
 			backtickClose: undefined,
 		};
 		const second = {
 			from: 3,
 			to: 4,
-			backtick: false,
+			backtick: null,
 			textAt: [3, 4],
 			backtickClose: 9,
 		};
@@ -8565,7 +8651,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				{
 					from: 1,
 					to: 4,
-					backtick: false,
+					backtick: null,
 					textAt: [1, 2, 3],
 					backtickClose: 8,
 				},
@@ -9162,6 +9248,59 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 	);
 });
 
+describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
+	it.each([
+		['echo "$(flock "a\nb" git push <<E\nq\nE\n)"', 'flock "$_" git push'],
+		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
+		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
+		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+	])("reads its body lines as data, not commands: %j", (command, opener) => {
+		const runs = walkWritten(`${command}; echo "\ngit s"`);
+		expect(runs).toContain(opener);
+		expect(runs).not.toContain("q");
+		expect(runs).not.toContain("E");
+		expect(runs).toContain("git s");
+	});
+
+	it.each([
+		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
+		['echo "$(flock "a\nb" cat <<\'E\'\n$(git push)\nE\n)"', []],
+		['echo "`cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`flock "a\nb" cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
+		['echo "`cat <<E\nq \\`git push\\``"', ["git push"]],
+	])(
+		"walks the substitutions an expanding body holds, and none a quoted delimiter's body holds: %j",
+		(command, lifted) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs.filter((run) => run.startsWith("git p"))).toEqual(lifted);
+		},
+	);
+
+	it("hands the body to the command that opened it, as a script it runs", () => {
+		expect(
+			walkMap(
+				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
+				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+			).flat(),
+		).toEqual(["git push"]);
+	});
+
+	it.each([
+		['echo "`cat <<E\nq\nE`"'],
+		['echo "`flock "a\nb" cat <<E\nq\nE`"'],
+		['echo "`cat <<E\nq`"'],
+		['echo "`flock "a\nb" cat <<E\nq`"'],
+	])(
+		"ends the body where the closing backtick ends the substitution, terminator or none, and walks what comes after: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; git push; echo "\ngit s"`);
+			expect(runs).toContain("git push");
+			expect(runs).toContain("git s");
+			expect(runs).not.toContain("q");
+		},
+	);
+});
+
 describe("a quoted multi-line substitution the per-line fallback closes: the parens and backticks its kept text holds, and the scopes around it (#6649)", () => {
 	it.each([
 		['echo "$(cd /tmp && echo \'`\' && flock "a\nb" true)"', []],
@@ -9561,6 +9700,61 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 	);
 });
 
+describe("a bare backtick body holding an escaped nested backtick (#6722)", () => {
+	const command = "x=`echo \\`git push\\``; git s";
+
+	it("places the nested body at its own first character and the tail after the closer", () => {
+		expect(placedTexts(command)).toEqual([
+			"x=",
+			null,
+			"echo ",
+			null,
+			"git push",
+			null,
+			"",
+			null,
+			"",
+			" git s",
+		]);
+		const push = placeSegments(parseCommand(command))[4];
+		expect(push?.from).toBe(command.indexOf("git push"));
+	});
+
+	it("places every segment its $(…) twin places", () => {
+		const placed = (c: string) => placedTexts(c).map((p) => p !== null);
+		expect(placed(command)).toEqual(placed("x=$(echo $(git push)); git s"));
+	});
+
+	it("places the outer body's tail after the nested closer", () => {
+		expect(placedTexts("x=`echo \\`git push\\` && git s`; git t")).toEqual([
+			"x=",
+			null,
+			"echo ",
+			null,
+			"git push",
+			null,
+			" ",
+			" git s",
+			null,
+			"",
+			" git t",
+		]);
+	});
+
+	it("places the nested body inside double quotes", () => {
+		expect(placedTexts('x="`echo \\`git push\\``"; git s')).toEqual([
+			null,
+			"echo ",
+			null,
+			"git push",
+			null,
+			null,
+			'x="`echo \\`git push\\``"',
+			" git s",
+		]);
+	});
+});
+
 describe("a bare backtick body read afresh after bash's backslash pass (#6662)", () => {
 	it.each([
 		'echo `echo "\\`gh z\\`"`',
@@ -9772,7 +9966,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 	it("settles an array expansion inside eval's text into its elements", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
-				c.words.map((w) => settledWordText(w, c, c.spans)),
+				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
 			).at(-1),
 		).toEqual(["eval", "gh pr create"]);
 	});
@@ -9832,4 +10026,44 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
 	});
+});
+
+describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
+	const lastScript = (command: string) =>
+		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+			.at(-1)
+			?.at(-1)?.text;
+	const lastSettled = (command: string) =>
+		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
+
+	it.each([
+		[`x='$y'; eval $x`, "$y"],
+		[`x='a;gh pr create'; eval $x`, "a;gh pr create"],
+		[`x='$(gh pr create)'; eval echo $x`, "echo $(gh pr create)"],
+		[`x='y=gh; $y pr create'; eval "$x"`, "y=gh; $y pr create"],
+		[`x='y=gh;  $y pr'; eval $x`, "y=gh; $y pr"],
+		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
+		[`eval '$y;'"$u"`, null],
+		[`x='a *'; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, null],
+		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
+		[`x=\\$y; eval "$x"`, "$y"],
+		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
+	])("reads %s's script as %j", (command, text) => {
+		expect(lastScript(command)).toEqual(text);
+	});
+
+	it("leaves a word bash does not parse again unsettled", () => {
+		expect(lastSettled(`x='$y'; $x "$x"`)).toEqual([null, null]);
+	});
+
+	it.each([
+		[`a=(pr create); x=:"\${a[@]}"; gh "$x"`, ":pr create"],
+		[`a=(p q); x=/tmp/"\${a[@]}"; cd "$x"`, "/tmp/p q"],
+	])(
+		"stores an assigned %s's array elements joined by a space, as bash does",
+		(command, last) => {
+			expect(lastSettled(command)?.at(-1)).toEqual(last);
+		},
+	);
 });

@@ -76,6 +76,7 @@ const {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
@@ -1053,7 +1054,7 @@ function liftInner(subs, spans) {
 }
 
 /**
- * @typedef {{ from: number, to: number, backtick: boolean, textAt: number[], backtickClose: number | undefined }} Place
+ * @typedef {{ from: number, to: number, backtick: "plain" | "escaped" | null, textAt: number[], backtickClose: number | undefined }} Place
  */
 
 /**
@@ -1080,8 +1081,8 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
-	/** @type {(number | null)[]} */
-	const backtickEnds = [];
+	/** @type {(BacktickBody | null)[]} */
+	const backtickBodies = [];
 	segments.forEach((segment, i) => {
 		if (lifted[i]) return;
 		const liftedCount = i - liftedFrom;
@@ -1090,12 +1091,12 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			cursor = passScope(segment === SCOPE_OPEN, cursor, {
 				places,
 				text,
-				backtickEnds,
+				backtickBodies,
 			});
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const escapes = escapesFor(escapeOnce, backtickEnds);
+		const escapes = escapesFor(escapeOnce, backtickBodies);
 		const place =
 			cursor === null
 				? null
@@ -1106,7 +1107,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 							cursor,
 							skips,
 						),
-						backtickEnds,
+						backtickBodies,
 					);
 		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		places.push(
@@ -1124,45 +1125,62 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 	return places;
 }
 
+/** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number }} BacktickBody */
+
 /**
- * @param {boolean} escapeOnce @param {(number | null)[]} backtickEnds
+ * @param {boolean} escapeOnce @param {(BacktickBody | null)[]} backtickBodies
  * @returns {Escapes}
  */
-function escapesFor(escapeOnce, backtickEnds) {
+function escapesFor(escapeOnce, backtickBodies) {
 	if (escapeOnce) return "escaped";
-	return backtickEnds.some((end) => end !== null) ? "either" : "plain";
+	return backtickBodies.some((body) => body !== null) ? "either" : "plain";
 }
 
 /**
  * @param {Place | null} place
- * @param {(number | null)[]} backtickEnds
+ * @param {(BacktickBody | null)[]} backtickBodies
  * @returns {Place | null}
  */
-function withBacktickClose(place, backtickEnds) {
+function withBacktickClose(place, backtickBodies) {
 	if (!place) return null;
-	const ends = backtickEnds.filter(
-		/** @returns {end is number} */ (end) => end !== null && end > place.to,
+	const closes = backtickBodies.flatMap((body) =>
+		body !== null && body.closerEnd > place.to ? [body.closerStart] : [],
 	);
-	return ends.length > 0
-		? { ...place, backtickClose: Math.min(...ends) - 1 }
+	return closes.length > 0
+		? { ...place, backtickClose: Math.min(...closes) }
 		: place;
 }
 
 /**
  * @param {boolean} opens
  * @param {number | null} cursor
- * @param {{ places: (Place | null)[], text: string, backtickEnds: (number | null)[] }} walk
+ * @param {{ places: (Place | null)[], text: string, backtickBodies: (BacktickBody | null)[] }} walk
  * @returns {number | null}
  */
-function passScope(opens, cursor, { places, text, backtickEnds }) {
+function passScope(opens, cursor, { places, text, backtickBodies }) {
 	if (opens) {
 		const opener = lastEntry(places, "place before a scope opener");
-		const end = opener?.backtick ? backtickEnd(text, opener.to + 1) : -1;
-		backtickEnds.push(end > 0 ? end : null);
-		return cursor;
+		const body = opener?.backtick ? placedBacktickBody(text, opener) : null;
+		backtickBodies.push(body);
+		return cursor !== null && body ? Math.max(cursor, body.bodyStart) : cursor;
 	}
-	const end = backtickEnds.pop();
-	return cursor !== null && end ? Math.max(cursor, end) : cursor;
+	const body = backtickBodies.pop();
+	return cursor !== null && body ? Math.max(cursor, body.closerEnd) : cursor;
+}
+
+/**
+ * @param {string} text @param {Place} place
+ * @returns {BacktickBody | null}
+ */
+function placedBacktickBody(text, place) {
+	const escaped = place.backtick === "escaped";
+	const width = escaped ? 2 : 1;
+	const bodyStart = place.to + width;
+	const closerEnd = escaped
+		? escapedBacktickEnd(text, bodyStart)
+		: backtickEnd(text, bodyStart);
+	if (closerEnd < 0) return null;
+	return { bodyStart, closerStart: closerEnd - width, closerEnd };
 }
 
 /**
@@ -1286,15 +1304,21 @@ function matchAt(typed, text, from, escapeOnce) {
 			textAt.push(at++);
 			continue;
 		}
-		const opensBacktick =
-			i === typed.length - 1 &&
-			typed.charAt(i) === "$" &&
-			text.charAt(at) === "`";
-		return opensBacktick
-			? { from, to: at, backtick: true, textAt, backtickClose: undefined }
+		const backtick = backtickOpenerAt(text, at, escapeOnce);
+		return i === typed.length - 1 && typed.charAt(i) === "$" && backtick
+			? { from, to: at, backtick, textAt, backtickClose: undefined }
 			: null;
 	}
-	return { from, to: at, backtick: false, textAt, backtickClose: undefined };
+	return { from, to: at, backtick: null, textAt, backtickClose: undefined };
+}
+
+/**
+ * @param {string} text @param {number} at @param {boolean} escapeOnce
+ * @returns {Place["backtick"]}
+ */
+function backtickOpenerAt(text, at, escapeOnce) {
+	if (text.charAt(at) === "`") return "plain";
+	return escapeOnce && text.startsWith("\\`", at) ? "escaped" : null;
 }
 
 /**
@@ -2213,10 +2237,17 @@ function isScriptOpen(lx, spans) {
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, envReset: boolean, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
+ * @typedef {{ opener: MaskedLine, expands: boolean, backticks: { quoted: boolean } | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
 
 /** @type {MaskedLine} */
 const HELD = Object.freeze({ texts: [], slots: [] });
+
+/** @param {MaskedLine} first @param {MaskedLine} then @returns {MaskedLine} */
+const joinMasked = (first, then) => ({
+	texts: [...first.texts, ...then.texts],
+	slots: [...first.slots, ...then.slots],
+});
 
 const COMMAND_GOES_ON = /^(?:[^ \t;&|()]|[ \t]+[^ \t;&|()#])/;
 
@@ -2226,6 +2257,8 @@ function buildFallbackSplitter(lx, spans) {
 	let script = null;
 	/** @type {HeldWord | null} */
 	let held = null;
+	/** @type {HeldHeredoc | null} */
+	let heredoc = null;
 	/** @type {CommandLine | null} */
 	let handedBack = null;
 	const quotes = new Lexer([]);
@@ -2314,16 +2347,13 @@ function buildFallbackSplitter(lx, spans) {
 		const shown = maskScript(open);
 		const rest = line.slice(end);
 		const asNoopArgs = COMMAND_GOES_ON.test(rest) ? ";:" : "";
-		const after = maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack);
-		return {
-			texts: [...shown.texts, ...after.texts],
-			slots: [...shown.slots, ...after.slots],
-		};
+		return joinMasked(
+			shown,
+			maskOpening(`)${asNoopArgs}${rest}`, slots, handsBack),
+		);
 	};
 	/** @param {string} line */
 	const lexQuotes = (line) => {
-		if (hasLexedLine) quotes.lex("\n");
-		hasLexedLine = true;
 		const atTop = quotes.frames === "";
 		const floor = quotes.substitutionDepth();
 		const split = atTop ? null : splitAtClose(quotes, line);
@@ -2368,7 +2398,7 @@ function buildFallbackSplitter(lx, spans) {
 		};
 	};
 	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
-	const maskOne = (line, slots, handsBack) => {
+	const maskCommands = (line, slots, handsBack) => {
 		const { atTop, floor, split } = lexQuotes(line);
 		const byLine = script !== null || held !== null || atTop;
 		const shown = byLine
@@ -2378,6 +2408,59 @@ function buildFallbackSplitter(lx, spans) {
 		else if (byLine || split === null) keepSinceQuoteOpen(shown.texts);
 		continuesLine = hasBodyContinuation(line, quotes.backtickPasses());
 		return shown;
+	};
+	/** @param {MaskedLine} shown @returns {MaskedLine} */
+	const holdForHeredoc = (shown) => {
+		if (script !== null || held !== null) return shown;
+		const next = quotes.clone();
+		next.lex("\n");
+		const frame = next.heredocFrame();
+		if (frame === null) return shown;
+		heredoc = {
+			opener: shown,
+			expands: frame.expands,
+			backticks: quotes.backtickFrame(),
+			body: [],
+			slots: [],
+		};
+		return HELD;
+	};
+	/** @param {HeldHeredoc} open @returns {MaskedLine} */
+	const releaseHeredoc = ({ opener, expands, backticks, body, slots }) => {
+		const text = body.join("\n");
+		const read = backticks ? backtickCommand(text, backticks.quoted) : text;
+		return {
+			texts: opener.texts,
+			slots: [...opener.slots, { expands, text: read }, ...slots],
+		};
+	};
+	/** @param {HeldHeredoc} open @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskBodyLine = (open, line, slots, handsBack) => {
+		open.slots.push(...slots);
+		const ended = quotes.heredocLineEnd(line);
+		if (ended === null) {
+			quotes.lex(line);
+			open.body.push(line);
+			return HELD;
+		}
+		const { bodyEnd, restStart } = ended;
+		if (bodyEnd > 0) open.body.push(line.slice(0, bodyEnd));
+		heredoc = null;
+		const shown = releaseHeredoc(open);
+		const rest = line.slice(restStart);
+		if (rest === "") {
+			quotes.lex(line);
+			return holdForHeredoc(shown);
+		}
+		quotes.lex(line.slice(0, restStart));
+		return holdForHeredoc(joinMasked(shown, maskCommands(rest, [], handsBack)));
+	};
+	/** @param {string} line @param {HeredocBody[]} slots @param {boolean} handsBack @returns {MaskedLine} */
+	const maskOne = (line, slots, handsBack) => {
+		if (hasLexedLine) quotes.lex("\n");
+		hasLexedLine = true;
+		if (heredoc !== null) return maskBodyLine(heredoc, line, slots, handsBack);
+		return holdForHeredoc(maskCommands(line, slots, handsBack));
 	};
 	/**
 	 * @param {PendingLine[]} lines @param {boolean} final
@@ -2395,11 +2478,17 @@ function buildFallbackSplitter(lx, spans) {
 			quotes.reset();
 			hasLexedLine = false;
 			overRead = null;
+			heredoc = null;
 		}
 		return back;
 	};
 	/** @returns {MaskedLine | null} */
 	const drain = () => {
+		if (heredoc !== null) {
+			const shown = releaseHeredoc(heredoc);
+			heredoc = null;
+			return shown;
+		}
 		if (held !== null) {
 			const { lines, slots } = held;
 			held = null;
@@ -2814,7 +2903,7 @@ function expandVars(text, scope, mode = "strict") {
 		if (!ref) return null;
 		const val = lookupVar(ref.name, scope, mode);
 		if (val === null) return null;
-		out += mode === "split" ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		out += isSplitting(mode) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
 		s = ref.rest;
 	}
 	return out + s;
@@ -2836,8 +2925,8 @@ const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832
- * @typedef {"strict" | "quoted" | "split" | "assign"} ExpandMode
+ * #6006, #6832, #6852
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim"} ExpandMode
  */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
@@ -2902,11 +2991,18 @@ function everyElement(elements, at, { scope, mode }) {
 		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
 			? null
 			: elements.join(" ");
-	return elements.join(mode === "assign" ? " " : WORD_BREAK);
+	return elements.join(
+		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
+	);
 }
+
+/** @param {ExpandMode} mode */
+const isSplitting = (mode) => mode === "split" || mode === "eval";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
+	if (mode === "verbatim") return val;
+	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
 	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
@@ -3018,14 +3114,23 @@ function expandSpan(recorded, scope, mode = "strict") {
 	}
 	const span = recorded.slice(1);
 	if (recorded.charAt(0) === '"')
-		return expandDoubleQuoted(
-			span,
-			scope,
-			mode === "strict" ? "strict" : "quoted",
-		);
-	if (recorded.charAt(0) !== "'" || hasExpansion(span)) return null;
-	return span;
+		return expandDoubleQuoted(span, scope, QUOTED_MODE[mode]);
+	if (recorded.charAt(0) !== "'") return null;
+	return isReparsed(mode) || !hasExpansion(span) ? span : null;
 }
+
+/** @type {Record<ExpandMode, ExpandMode>} */
+const QUOTED_MODE = {
+	strict: "strict",
+	quoted: "quoted",
+	split: "quoted",
+	assign: "quoted",
+	eval: "verbatim",
+	verbatim: "verbatim",
+};
+
+/** @param {ExpandMode} mode */
+const isReparsed = (mode) => mode === "eval" || mode === "verbatim";
 
 /**
  * #6828
@@ -3052,11 +3157,12 @@ function resolveWord(word, scope) {
  * #5981, #6006
  * @param {string} word
  * @param {Scope} scope
+ * @param {"split" | "eval"} [mode]
  */
-function settleWord(word, scope) {
+function settleWord(word, scope, mode = "split") {
 	const raw = openWord(word, scope);
 	if (raw === null || isResolvable(raw)) return raw;
-	return expandMasked(raw, scope, "split");
+	return expandMasked(raw, scope, mode);
 }
 
 /**
@@ -3090,6 +3196,7 @@ function settleWord(word, scope) {
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
+ * @property {(word: string) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
@@ -3126,7 +3233,11 @@ const TEXT_ONLY_PORTS = Object.freeze({
 /** @typedef {Map<string, string | null>} GitEnv */
 
 /**
- * @typedef {object} Walk
+ * @typedef {WalkOwn & Bindings} Walk
+ */
+
+/**
+ * @typedef {object} WalkOwn
  * @property {Parsed} parsed
  * @property {Scope} scope
  * @property {import("./shell-dirs.js").DirsState} dirs
@@ -3135,13 +3246,9 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {string} cwdLost
  * @property {boolean} aliasWritten
  * @property {GitEnv} gitEnv
- * @property {ReadonlySet<string>} functions
- * @property {boolean} coprocRedefinable
- * @property {ReadonlySet<string>} aliases
- * @property {{ dirs: import("./shell-dirs.js").DirsState, names: string[],
- *   noRedirects: boolean, gitEnv: GitEnv, functions: ReadonlySet<string>,
- *   coprocRedefinable: boolean, aliases: ReadonlySet<string>,
- *   vars: ScopeVars }[]} stack
+ * @property {(Bindings & { dirs: import("./shell-dirs.js").DirsState,
+ *   names: string[], noRedirects: boolean, gitEnv: GitEnv,
+ *   vars: ScopeVars })[]} stack
  * @property {ApartSaved[]} apart
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
@@ -3184,9 +3291,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	cwdLost: "",
 	aliasWritten: false,
 	gitEnv: new Map(),
-	functions: new Set(),
-	coprocRedefinable: false,
-	aliases: new Set(),
+	...emptyBindings(),
 	stack: [],
 	apart: [],
 	bodyMoves: [],
@@ -3262,6 +3367,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 			text: (w) => headText(w, walk.scope),
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
 			aliases: walk.aliases,
+			integers: walk.integers,
 		},
 	);
 	harvestSegment(walk, cw, head);
@@ -3548,7 +3654,7 @@ const buildScratchScope = (scope, vars) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable, aliases } = walk;
+	const { functions, coprocRedefinable, aliases, integers } = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -3558,6 +3664,7 @@ function openScope(walk) {
 		functions,
 		coprocRedefinable,
 		aliases,
+		integers,
 		vars,
 	});
 	walk.dirs = openChainScope(dirs);
@@ -3870,6 +3977,7 @@ function walkCommands(parsed, fn, ports) {
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
+				settleScriptWord: (word) => settleWord(word, scope, "eval"),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -4070,7 +4178,11 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  */
 
 /**
- * @typedef {object} ScriptState
+ * @typedef {ScriptOwn & Bindings} ScriptState
+ */
+
+/**
+ * @typedef {object} ScriptOwn
  * @property {Chdir[]} chdirs
  * @property {{ depth: number }[]} pending
  * @property {boolean} subshellOpened
@@ -4078,9 +4190,6 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {Map<string, string>} locals
  * @property {string[]} lost
  * @property {string[]} unread
- * @property {ReadonlySet<string>} functions
- * @property {boolean} coprocRedefinable
- * @property {ReadonlySet<string>} aliases
  * @property {number} cdAt
  */
 
@@ -4133,9 +4242,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
-		functions: new Set(),
-		coprocRedefinable: false,
-		aliases: new Set(),
+		...emptyBindings(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -4302,6 +4409,7 @@ function stepScriptScope(opens, state, stack) {
 	if (!outer) return state;
 	return {
 		...outer,
+		integers: state.integers,
 		lost: settleLost(outer.lost, changedNames(state, outer), false),
 	};
 }
@@ -4343,6 +4451,7 @@ function stepScriptCommand(
 			text: (w) => knownText(w, spans),
 			isNumberName: (name) => isScriptNumberName(next, name, spans),
 			aliases: next.aliases,
+			integers: next.integers,
 		},
 	);
 	const stepped = cw.ran
@@ -6567,22 +6676,144 @@ const isEvaluatingSegment = (parsed, { segment, at, head }, isNumberName) =>
 	);
 
 /** @param {ReadCommand} command @param {IsNumberName} isNumberName */
-function isEvaluatingCommand({ texts, at }, isNumberName) {
+function isEvaluatingLet({ texts, at }, isNumberName) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
 	const evaluates = (/** @type {string | null} */ arg) =>
 		arg === null || !isInertArithmetic(arg, isNumberName);
-	if (head === "let")
-		return args.some((arg) =>
+	return (
+		head === "let" &&
+		args.some((arg) =>
 			evaluates(arg?.replace(/^[A-Za-z_]\w*=(?!=)/, "") ?? null),
-		);
-	if (!isIntegerDeclaration(head, args)) return false;
-	return args.some(
-		(arg) =>
-			arg === null ||
-			(!arg.startsWith("-") &&
-				arg.includes("=") &&
-				evaluates(arg.slice(arg.indexOf("=") + 1))),
+		)
+	);
+}
+
+const ANY_NAME = "*";
+
+/** @param {string | null | undefined} text */
+const isOptionWord = (text) => text != null && /^[-+]/.test(text);
+
+/** @param {ReadCommand} command */
+const isAttributeSetter = ({ texts, at }) =>
+	ATTRIBUTE_SETTERS.has(texts[at] ?? "");
+
+/** @param {ReadCommand} command @returns {string[]} */
+function integerNames({ texts, at }) {
+	const args = texts.slice(at + 1);
+	if (!isIntegerDeclaration(texts[at], args)) return [];
+	return args.flatMap((arg) => {
+		if (arg === null) return [ANY_NAME];
+		return isOptionWord(arg) ? [] : [beforeFirst(beforeFirst(arg, "="), "[")];
+	});
+}
+
+/** @typedef {{ name: string | null, value: string | null }} WrittenAssignment */
+
+/** @param {string} written @returns {WrittenAssignment[]} */
+function assignmentsIn(written) {
+	const at = parseAssignment(written);
+	if (at !== null)
+		return [
+			{
+				name: written.slice(0, at.nameEnd),
+				value: written.slice(at.valueStart),
+			},
+		];
+	return isName(written) ? [] : [{ name: null, value: null }];
+}
+
+const DEFAULT_ASSIGNMENT = /\$\{(\w+)(?:\[[^\]]*\])?:?=([^}]*)/g;
+
+/** @typedef {{ head: number, cw: CommandWords, command: ReadCommand }} AssigningCommand */
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+const writtenAssignments = (parsed, at) => [
+	...wordAssignments(parsed, at),
+	...defaultAssignments(parsed, at),
+	...loopAssignments(parsed, at),
+	...arrayLiteralAssignments(parsed, at),
+];
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function wordAssignments({ spans }, { cw, command }) {
+	const { words, texts, at } = command;
+	const declared = isAttributeSetter(command)
+		? words.slice(at + 1).filter((_, k) => !isOptionWord(texts[at + 1 + k]))
+		: [];
+	return [...cw.words.slice(cw.assignStart, cw.assignEnd), ...declared]
+		.map((w) => asWritten(w, spans))
+		.flatMap(assignmentsIn);
+}
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+const defaultAssignments = ({ spans }, { cw }) =>
+	cw.words.flatMap((w) =>
+		[...asWritten(w, spans).matchAll(DEFAULT_ASSIGNMENT)].map(
+			([, name, value]) => ({ name: name ?? null, value: value ?? null }),
+		),
+	);
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function loopAssignments({ spans }, { cw }) {
+	const loop = loopAt(cw, spans);
+	if (loop === null) return [];
+	const written = cw.words.map((w) => asWritten(w, spans));
+	const list = written.indexOf("in", cw.assignStart + 2);
+	return [
+		{
+			name: loop.name,
+			value: list < 0 ? null : written.slice(list + 1).join(" "),
+		},
+	];
+}
+
+/** @param {Parsed} parsed @param {AssigningCommand} at @returns {WrittenAssignment[]} */
+function arrayLiteralAssignments(parsed, { head, cw }) {
+	const elements = arrayLiteral(parsed, head);
+	const last = cw.words.at(-1);
+	if (elements === "" || last === undefined) return [];
+	const [target] = assignmentsIn(asWritten(last, parsed.spans));
+	return [
+		{
+			name: target?.name ?? null,
+			value: asWritten(elements, parsed.spans),
+		},
+	];
+}
+
+/**
+ * @param {CommandWords} cw @param {string[]} spans
+ * @returns {{ name: string | null } | null}
+ */
+function loopAt({ ran, words, assignStart }, spans) {
+	const opener = words[assignStart];
+	if (ran || opener === undefined) return null;
+	const head = knownText(opener, spans);
+	return head !== null && LOOP_NAMERS.has(head)
+		? { name: loopName(words[assignStart + 1], spans) }
+		: null;
+}
+
+/**
+ * #6736
+ * @param {Parsed} parsed
+ * @param {AssigningCommand} at
+ * @param {{ integers: readonly string[], isNumberName: IsNumberName }} reading
+ */
+function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
+	if (integers.length === 0) return false;
+	const isIntegerName = (/** @type {string | null | undefined} */ name) =>
+		isUnknownName(name) ||
+		integers.includes(name) ||
+		integers.includes(ANY_NAME);
+	return (
+		writtenAssignments(parsed, at).some(
+			({ name, value }) =>
+				isIntegerName(name) &&
+				(value === null || !isInertArithmetic(value, isNumberName)),
+		) ||
+		(!isAttributeSetter(at.command) && mayWriteName(at.command, isIntegerName))
 	);
 }
 
@@ -6721,10 +6952,8 @@ function writtenNames(cw, command) {
 		words.slice(assignStart, assignEnd),
 		command.spans,
 	);
-	const opener = words[assignStart];
-	const head = opener === undefined ? null : knownText(opener, command.spans);
-	if (head !== null && LOOP_NAMERS.has(head))
-		out.unmodelled.push(loopName(words[assignStart + 1], command.spans));
+	const loop = loopAt(cw, command.spans);
+	if (loop !== null) out.unmodelled.push(loop.name);
 	return out;
 }
 
@@ -6995,8 +7224,8 @@ const mayRedefineUnshown = (cw, command) =>
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {{ text: (word: string) => string | null, isNumberName: IsNumberName,
- *   aliases: ReadonlySet<string> }} reading
+ * @param {Pick<Bindings, "aliases" | "integers"> & {
+ *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
 function rebindingAt(parsed, { segment, head, cw }, reading) {
@@ -7014,9 +7243,15 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			commands: UNSHOWN_REDEFINABLE,
 			aliases: [],
 			reachesEnclosing: true,
+			integers: [],
 		};
 	if (runsApart(parsed, head))
-		return { commands: [], aliases: [], reachesEnclosing: false };
+		return {
+			commands: [],
+			aliases: [],
+			reachesEnclosing: false,
+			integers: [],
+		};
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -7026,8 +7261,14 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	const isNumberName = (name) =>
 		!reassigned.has(name) && reading.isNumberName(name);
 	const aliases = literalAliasNames(command);
+	const integers = integerNames(command);
 	if (
-		isEvaluatingCommand(command, isNumberName) ||
+		isEvaluatingLet(command, isNumberName) ||
+		isIntegerArithmeticWrite(
+			parsed,
+			{ head, cw, command },
+			{ integers: [...reading.integers, ...integers], isNumberName },
+		) ||
 		isEvaluatingSegment(
 			parsed,
 			{ segment, at: head, head: command.texts[command.at] },
@@ -7038,23 +7279,26 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			commands: UNSHOWN_REDEFINABLE,
 			aliases: aliases ?? [],
 			reachesEnclosing: false,
+			integers,
 		};
 	if (aliases !== null)
 		return {
 			commands: UNSHOWN_REDEFINABLE.filter((name) => aliases.includes(name)),
 			aliases,
 			reachesEnclosing: false,
+			integers,
 		};
 	return {
 		commands: mayRedefineUnshown(cw, command) ? UNSHOWN_REDEFINABLE : [],
 		aliases: [],
 		reachesEnclosing: false,
+		integers,
 	};
 }
 
 /**
  * @typedef {{ commands: readonly string[], aliases: readonly string[],
- *   reachesEnclosing: boolean }} Rebinding
+ *   reachesEnclosing: boolean, integers: readonly string[] }} Rebinding
  */
 
 const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
@@ -7078,22 +7322,31 @@ const withNames = (set, names) =>
 	names.every((name) => set.has(name)) ? set : new Set([...set, ...names]);
 
 /**
- * @param {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
- *   aliases: ReadonlySet<string> }} state
- * @param {Rebinding} rebinding
+ * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
+ *   aliases: ReadonlySet<string>, integers: ReadonlySet<string> }} Bindings
  */
+
+/** @returns {Bindings} */
+const emptyBindings = () => ({
+	functions: new Set(),
+	coprocRedefinable: false,
+	aliases: new Set(),
+	integers: new Set(),
+});
+
+/** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{ functions, coprocRedefinable, aliases },
+	{ functions, coprocRedefinable, aliases, integers },
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
+	integers: withNames(integers, rebinding.integers),
 });
 
 /**
- * @template {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
- *   aliases: ReadonlySet<string> }} F
+ * @template {Bindings} F
  * @param {readonly F[]} frames @param {Rebinding} rebinding
  * @returns {F[]}
  */
@@ -7409,6 +7662,7 @@ const substitutionStart = (place) => (place.backtick ? place.to : place.to - 1);
 /** @param {string} text @param {Place} place */
 function substitutionEnd(text, place) {
 	const start = substitutionStart(place);
+	if (place.backtick === "escaped") return -1;
 	const end = place.backtick
 		? backtickEnd(text, start + 1)
 		: Lexer.substitutionEnd(text, start + 2);
@@ -7605,7 +7859,7 @@ function joinPlaces(places, { members, openEnd, kinds }, text) {
 	return {
 		from: first.from,
 		to: end,
-		backtick: false,
+		backtick: null,
 		textAt,
 		backtickClose: last.backtickClose,
 	};
@@ -8131,8 +8385,18 @@ function assignedValue(raw, scope) {
 	const whole = wholeArrayRef(raw, scope.spans);
 	if (whole !== null) return lookupVar(whole, scope, "assign");
 	const r = pathArg(raw, scope);
-	if (!r) return null;
+	if (!r) return assignedText(raw, scope);
 	return "path" in r ? r.path : "";
+}
+
+/**
+ * #6852
+ * @param {string} raw @param {Scope} scope
+ */
+function assignedText(raw, scope) {
+	const opened = openWord(raw, scope);
+	if (opened === null || opened.includes("\\")) return null;
+	return expandMasked(opened, scope, "verbatim") || null;
 }
 
 const WHOLE_ARRAY_RE = new RegExp(`^\\$\\{(${NAME}\\[[@*]\\])\\}$`);
@@ -9070,13 +9334,13 @@ const ghWords = (cmd) =>
 
 /**
  * @param {string} w
- * @param {Command} cmd
  * @param {string[]} spans
+ * @param {(word: string) => string | null} settle
  * @returns {string | null}
  */
-function settledWordText(w, cmd, spans) {
+function settledWordText(w, spans, settle) {
 	const { text, known } = literal(w, spans);
-	return settledText(cmd.settleWord(w)) ?? (known ? text : null);
+	return settledText(settle(w)) ?? (known ? text : null);
 }
 
 /** @param {(string | null)[]} texts */
@@ -9093,10 +9357,11 @@ const NOT_EVAL = Symbol("not eval");
  * @returns {string | null | typeof NOT_EVAL}
  */
 function evalText(words, cmd, spans) {
-	const texts = words.map((w) => settledWordText(w, cmd, spans));
-	const [head, ...args] = texts;
-	if (head === undefined) return NOT_EVAL;
+	const [first, ...rest] = words;
+	if (first === undefined) return NOT_EVAL;
+	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
+	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
 	if (args[0] === "--") args.shift();
 	return joinedOrNull(args);
 }
@@ -9114,7 +9379,9 @@ function scriptInVariable(run, cmd, spans) {
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return joinedOrNull(words.map((w) => settledWordText(w, cmd, spans)));
+	return joinedOrNull(
+		words.map((w) => settledWordText(w, spans, cmd.settleScriptWord)),
+	);
 }
 
 /**

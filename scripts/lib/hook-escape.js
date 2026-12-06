@@ -90,7 +90,10 @@ function escapeSetter(command, spans, ctx) {
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
 		((isJudged(cmd) || run.scriptText !== null) &&
-			isEscapeRun(run, (w) => settledWordText(w, cmd, parsed.spans) ?? w)) ||
+			isEscapeRun(
+				run,
+				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
+			)) ||
 		runScripts(run, cmd).some((script) => isEscapingText(cmd, script));
 	walkCommands(
 		parsed,

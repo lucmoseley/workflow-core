@@ -83,6 +83,18 @@ function backtickEnd(text, from) {
 	return -1;
 }
 
+/** @param {string} text @param {number} from */
+function escapedBacktickEnd(text, from) {
+	for (let j = from; j < text.length; j++) {
+		const c = text.charAt(j);
+		if (c === "`") return -1;
+		if (c !== "\\") continue;
+		if (text.charAt(j + 1) === "`") return j + 2;
+		j++;
+	}
+	return -1;
+}
+
 /** @type {Record<string, string>} */
 const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
 
@@ -1310,11 +1322,35 @@ class Lexer {
 
 	/** @param {string} line @returns {boolean} */
 	isHeredocEnd(line) {
+		return this.heredocEndIn(line) >= 0;
+	}
+
+	/** @param {string} line @returns {number} */
+	heredocEndIn(line) {
 		const command = this.openBacktickCommand();
-		if (command) return command.isHeredocEnd(line);
-		if (!this.frames.endsWith("H")) return false;
+		if (command) {
+			const close = this.backtickCloseIn(line);
+			return command.heredocEndIn(close < 0 ? line : line.slice(0, close));
+		}
+		if (!this.frames.endsWith("H")) return -1;
 		const heredoc = this.substHeredoc(this.frames.length - 1);
-		return heredocEnd(this.heredocLine + line, heredoc) >= 0;
+		const end = heredocEnd(this.heredocLine + line, heredoc);
+		return end < 0 ? -1 : Math.max(0, end - this.heredocLine.length);
+	}
+
+	/** @param {string} line @returns {{ bodyEnd: number, restStart: number } | null} */
+	heredocLineEnd(line) {
+		const end = this.heredocEndIn(line);
+		if (end >= 0) return { bodyEnd: 0, restStart: end };
+		const close = this.backtickCloseIn(line);
+		return close < 0 ? null : { bodyEnd: close, restStart: close };
+	}
+
+	/** @param {string} line @returns {number} */
+	backtickCloseIn(line) {
+		if (!this.openBacktickCommand()) return -1;
+		const closed = backtickEnd(line, 0);
+		return closed < 0 ? -1 : closed - 1;
 	}
 
 	/** @param {number} n @returns {Heredoc} */
@@ -1476,6 +1512,7 @@ module.exports = {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
 	heredocEnd,
