@@ -142,6 +142,20 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	);
 
 	it.each([
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nx\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
+	])(
+		"%s, its $(…) closed past a here-document whose body was read out (#6772)",
+		(command) => {
+			const reason = denial(command);
+			expect(reason).toContain(FRAMING);
+			expect(reason).not.toContain("rule:parse-fallback");
+		},
+	);
+
+	it.each([
 		"x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
 		"echo $'a\\'b'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"echo \\$'x'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -357,6 +371,8 @@ describe("what it does not judge", () => {
 		"gh issue comment 1 --body 'Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a'",
 		"echo 'x <<EOF\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF' > a.txt",
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
+		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 y\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
 		'gh issue comment 1 --body "Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a"',
 		"echo 'x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		'echo "x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',
@@ -519,13 +535,6 @@ describe("a command it judges that the parser read only through a fallback path 
 		expect(
 			fallbackDenial('bash -c "echo hi\nWFC_ALLOW_BRANCH=1 git commit -m x"'),
 		).toContain("rejoins a -c script that spans lines");
-	});
-
-	it.each([
-		["a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
-		["a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
-	])("refuses an escape after a heredoc in a subscript: %j", (command) => {
-		fallbackDenial(command);
 	});
 
 	it("refuses an escape in a backtick inside a backtick, naming that path", () => {
