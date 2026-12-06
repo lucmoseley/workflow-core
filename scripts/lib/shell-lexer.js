@@ -956,7 +956,7 @@ class Lexer {
 	lexBacktickBody(text, i) {
 		const command = this.openBacktickCommand();
 		if (!command) throw new Error("a backtick frame with no command");
-		const { piece, end: j } = this.backtickRun(text, i);
+		const { piece, end: j } = this.parseBacktickRun(text, i);
 		this.span += text.slice(i, j);
 		command.lex(piece);
 		if (j >= text.length) return -1;
@@ -979,7 +979,7 @@ class Lexer {
 	 * @param {string} text @param {number} i
 	 * @returns {{ piece: string, rawAt: number[], end: number }}
 	 */
-	backtickRun(text, i) {
+	parseBacktickRun(text, i) {
 		let piece = "";
 		/** @type {number[]} */
 		const rawAt = [];
@@ -1378,7 +1378,7 @@ class Lexer {
 		const command = this.openBacktickCommand();
 		const ownDepth = this.frames.length;
 		if (!command || this.escaped || depth <= ownDepth) return null;
-		const { piece: body, rawAt, end } = this.backtickRun(text, i);
+		const { piece: body, rawAt, end } = this.parseBacktickRun(text, i);
 		if (end === i) return null;
 		const commandDepth = depth - ownDepth + 1;
 		const probe = command.clone();
