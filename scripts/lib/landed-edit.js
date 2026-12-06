@@ -61,7 +61,7 @@ const findLandedCommit = (tree, rel, blob, ref) =>
 	readLandedVersions(tree, rel, ref).find((v) => v.blob === blob)?.commit ??
 	null;
 
-/** @typedef {{ path: string, blob: string, commit: string }} LandedCopy */
+/** @typedef {{ path: string, blob: string, commit: string, held: "blob" | "appended" }} LandedCopy */
 /** @typedef {{ state: "blob", blob: string } | { state: "absent" } | { state: "unreadable" }} IndexEntry */
 
 /** @param {string} rel */
@@ -105,10 +105,53 @@ function readLevelClear(tree, rel, ref) {
 	if (index.state === "unreadable") return null;
 	const staged = index.state === "blob" ? index.blob : null;
 	if (staged !== head && staged !== blob) return null;
+	const inHead = head !== null;
 	const commit = findLandedCommit(tree, rel, blob, ref);
-	return commit === null
-		? null
-		: { path: rel, blob, commit, inHead: head !== null };
+	if (commit !== null) return { path: rel, blob, commit, held: "blob", inHead };
+	const tip = gitRead(["rev-parse", "--verify", "-q", ref], tree)?.trim();
+	return tip && isAppendHeld(tree, rel, tip, inHead)
+		? { path: rel, blob, commit: tip, held: "appended", inHead }
+		: null;
+}
+
+/** @param {string} text */
+function splitLines(text) {
+	const lines = text.split("\n");
+	if (lines.at(-1) === "") lines.pop();
+	return lines;
+}
+
+/** @param {string[]} lines */
+function countLines(lines) {
+	/** @type {Map<string, number>} */
+	const n = new Map();
+	for (const line of lines) n.set(line, (n.get(line) ?? 0) + 1);
+	return n;
+}
+
+/**
+ * @param {string} tree
+ * @param {string} rel
+ * @param {string} tip
+ * @param {boolean} inHead
+ */
+function isAppendHeld(tree, rel, tip, inHead) {
+	const there = gitRead(["show", `${tip}:${rel}`], tree);
+	const before = inHead ? gitRead(["show", `HEAD:${rel}`], tree) : "";
+	if (there === null || before === null) return false;
+	if (before !== "" && !before.endsWith("\n")) return false;
+	let work;
+	try {
+		work = fs.readFileSync(path.join(tree, rel), "utf8");
+	} catch {
+		return false;
+	}
+	if (work.length <= before.length || !work.startsWith(before)) return false;
+	const want = countLines(splitLines(work));
+	const held = countLines(splitLines(there));
+	return splitLines(work.slice(before.length)).every(
+		(line) => (want.get(line) ?? 0) <= (held.get(line) ?? 0),
+	);
 }
 
 /** @typedef {{from: number, to: number, lines: string[]}} Hunk */
