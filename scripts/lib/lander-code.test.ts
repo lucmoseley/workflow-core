@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
 import {
+	hasLanderCode,
 	isCarried,
-	isLanderCode,
 	levelUntilCarried,
 	readRunCode,
 	readSupersededFiles,
@@ -99,8 +99,14 @@ describe("readRunCode", () => {
 	});
 });
 
-describe("isLanderCode", () => {
-	it("names the lander's entry and its own lib modules, and not their tests or a shared lib (#7134)", () => {
+describe("hasLanderCode", () => {
+	const forkOf = (base: string, file: string) => {
+		git("checkout", "-q", "--detach", base);
+		return commit(file, "x\n");
+	};
+
+	it("names a ref changing the lander's entry or its own lib modules, and not their tests or a shared lib (#7134)", () => {
+		const base = git("rev-parse", "HEAD");
 		const own = [
 			"scripts/queue-lander.js",
 			"scripts/lib/queue-lander.js",
@@ -115,9 +121,18 @@ describe("isLanderCode", () => {
 			"scripts/start-lander.js",
 			"x/scripts/queue-lander.js",
 		];
+		const has = (file: string) => hasLanderCode(repo, forkOf(base, file), base);
 
-		expect(own.filter(isLanderCode)).toEqual(own);
-		expect(other.filter(isLanderCode)).toEqual([]);
+		expect(own.filter(has)).toEqual(own);
+		expect(other.filter(has)).toEqual([]);
+	});
+
+	it("names a ref that renames lander code away (#7134)", () => {
+		const base = git("rev-parse", "HEAD");
+		git("mv", OWN, "scripts/elsewhere.js");
+		git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "mv");
+
+		expect(hasLanderCode(repo, git("rev-parse", "HEAD"), base)).toBe(true);
 	});
 });
 

@@ -90,7 +90,6 @@ async function levelUntilCarried({ carried, level, wait, now }) {
 module.exports = {
 	hasLanderCode,
 	isCarried,
-	isLanderCode,
 	levelUntilCarried,
 	readRunCode,
 	readSupersededFiles,

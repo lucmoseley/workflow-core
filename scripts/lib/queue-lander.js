@@ -310,13 +310,13 @@ function takeBatch(queue, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
-	const kept =
+	const passerWaits =
 		p.search?.phase === "requeued" &&
 		p.search.ahead.some(
 			(n) =>
 				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
 		);
-	const search = p.search && isDone(p.search) && !kept ? null : p.search;
+	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
 	return {
 		kind: "take-batch",
 		batch,
@@ -1443,12 +1443,12 @@ function landerCodeRef(s, waiting, search) {
 }
 
 /**
- * @param {QueueRef|undefined} own
+ * @param {QueueRef|undefined} landerRef
  * @param {Batch|null} search
  * @returns {readonly string[]}
  */
-function aheadOf(own, search) {
-	if (own) return [own.name];
+function aheadOf(landerRef, search) {
+	if (landerRef) return [landerRef.name];
 	return search?.phase === "requeued" ? search.ahead : [];
 }
 
@@ -1470,10 +1470,10 @@ function fillAction(s, main, { line, search }, waiting) {
 	if (tail && ledgered(s, wholeRun(onto))?.kind === "red") return null;
 	if (search?.phase === "held" && heldExit(search, s.now, main, waiting))
 		return null;
-	const own = landerCodeRef(s, waiting, search);
+	const landerRef = landerCodeRef(s, waiting, search);
 	// #7134
-	if (tail && own) return null;
-	return takeBatch(waiting, onto, aheadOf(own, search), {
+	if (tail && landerRef) return null;
+	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
 		...s.pipeline,
 		line: [...line],
 		search,
