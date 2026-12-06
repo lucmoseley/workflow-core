@@ -1743,6 +1743,21 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["c && x=gh && $x", "gh"],
+		["c && x=gh && d && $x", "gh"],
+		["c && x=gh && { $x; }", "gh"],
+		["c && x=gh || $x", null],
+		["c && x=gh && d || $x", null],
+		["c && x=gh && d; $x", null],
+		["c || x=gh && $x", null],
+	])(
+		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -1839,6 +1854,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])("keeps a sure assignment sure: %s (#6815)", (command, cwd) => {
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
+
+	it.each([
+		['q && X=/c && cd "$X" && gh y', "gh=/c"],
+		['q && export X=/c && cd "$X" && gh y', "gh=/c"],
+		['q && X=/c || cd "$X"; gh y', "gh="],
+		['q && X=/c && r; cd "$X"; gh y', "gh="],
+	])(
+		"reads an && assignment as settled within its own chain alone: %s (#7040)",
+		(command, cwd) => {
+			expect(cwds(command, "/start", { X: "/e" }).at(-1)).toBe(cwd);
+		},
+	);
 
 	it.each([
 		["cd /x; cd $PWD; gh y", "/x"],

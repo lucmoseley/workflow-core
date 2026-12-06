@@ -3257,6 +3257,7 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {ApartSaved[]} apart
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
+ * @property {ChainHeld[]} chainHeld
  * @property {boolean} noRedirects
  * @property {string} arPrev
  * @property {string} arLast
@@ -3302,6 +3303,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	apart: [],
 	openLoops: [],
 	bodyMoves: [],
+	chainHeld: [],
 	noRedirects: false,
 	arPrev: "",
 	arLast: "",
@@ -3340,9 +3342,34 @@ function eachSegment(walk, fn) {
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		}
+		leaveChains(walk, segIdx);
 		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
 	});
+}
+
+/** @typedef {ApartSpan & { moves: WalkMoves }} ChainHeld */
+
+/** @param {Walk} walk @param {number} segIdx */
+function leaveChains(walk, segIdx) {
+	for (const { moves } of popEndingAt(walk.chainHeld, segIdx))
+		doubtMoves(walk, moves);
+}
+
+/**
+ * #7040
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {number | null}
+ */
+function andChainEnd(parsed, segIdx) {
+	if (
+		parsed.joins[segIdx] !== JOIN.AND ||
+		!isSureOnceReached(parsed, segIdx, [], true)
+	)
+		return null;
+	let next = nextInList(parsed, segIdx);
+	while (parsed.joins[next] === JOIN.AND) next = nextInList(parsed, next);
+	return next - 1;
 }
 
 /**
@@ -3558,12 +3585,20 @@ function harvestSegment(walk, cw, segIdx) {
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 		headText(w, scope),
 	);
-	const sure = isSureWrite(walk, segIdx);
+	const certain = isSureWrite(walk, segIdx);
+	const chainEnd = certain ? null : andChainEnd(parsed, segIdx);
+	const before = chainEnd === null ? null : apartSnapshot(walk);
+	const sure = certain || before !== null;
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length)
 		harvestExport(scope, parsed, command.words.slice(command.at), {
 			segIdx,
 			sure,
+		});
+	if (before && chainEnd !== null)
+		walk.chainHeld.push({
+			...ownSpan(segIdx, chainEnd),
+			moves: walkMoves(walk, { ...before, ...ownSpan(segIdx, segIdx) }),
 		});
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
