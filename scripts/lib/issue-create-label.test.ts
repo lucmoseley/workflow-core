@@ -1314,6 +1314,23 @@ describe("the basis limb (#672)", () => {
 		expect(out).toContain("baseline 3/30 VM boots");
 	});
 
+	it("heads a refusal whose only fault is an early lapse with the date, not the basis (#6483)", () => {
+		const lapsing = `**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)`;
+		const out = readDenyReason(
+			`${create} --body-file - <<'BODY'\n${lapsing}\nBODY`,
+		);
+		expect(out).toContain(
+			"whose gate date lapses before the moment its own words name",
+		);
+		expect(out).toContain("the date that holds is no earlier than 2026-12-04");
+		expect(out).not.toContain(unbased);
+		expect(out).not.toContain("Ask of the window");
+		const unbasedToo = readDenyReason(
+			`${create} --body-file - <<'BODY'\n${lapsing}\n\nre-run the census after a week live\nBODY`,
+		);
+		expect(unbasedToo).toContain(unbased);
+	});
+
 	it("allows the same bodies once a basis is written, and a measurement window", () => {
 		for (const call of [
 			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-09-29 — a day live\n**Gate basis:** counters live 24 hours (#616)\nBODY`,
