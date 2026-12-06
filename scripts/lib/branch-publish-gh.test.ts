@@ -303,8 +303,25 @@ describe("what it leaves alone on gh", () => {
 		"gh issue create -t x -b y",
 		"echo gh pr create",
 		"grep -n 'gh pr create' CLAUDE.md",
+		"find . -name x -print",
+		"find . -exec grep -l x {} \\;",
+		"find . -exec gh pr view 12 \\;",
 	])("%s", (command) => {
 		expect(denial(command)).toBeNull();
+	});
+});
+
+describe("a command find's exec action runs is judged (#6855)", () => {
+	it.each([
+		"find . -exec gh pr create --fill \\;",
+		"find . -ok gh pr create --fill ';'",
+		"find . -name x -exec true \\; -execdir gh pr create --fill \\;",
+		"find . -name -exec -exec gh pr create --fill {} \\;",
+		'T=";"; find . -exec gh pr create --fill $T',
+		"find . -exec gh pr create --fill \\; -exec true $T",
+		"find . -xattrname -exec -o -exec gh pr create --fill \\;",
+	])("denies %s, the pull request find's action opens", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
 	});
 });
 
