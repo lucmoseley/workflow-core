@@ -302,6 +302,29 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 	});
 });
 
+describe("a -c script reads its run heads in its own scope (#6999)", () => {
+	it('bash -c "x=gh; \\$x pr create" passes, logging nothing', () => {
+		const log = vi.fn();
+		expect(denial('bash -c "x=gh; \\$x pr create"', { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("bash -c '$y pr create', whose head cannot be read, passes logged as unjudged", () => {
+		const log = vi.fn();
+		expect(denial("bash -c '$y pr create'", { log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			"$y pr create",
+		);
+	});
+
+	it("an eval in the script still reads a variable the child inherits", () => {
+		expect(
+			denial('export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c \'eval "$S"\''),
+		).toContain(FRAMING);
+	});
+});
+
 describe("what it does not judge", () => {
 	it.each([
 		"grep -n WFC_ALLOW_BRANCH scripts/",
