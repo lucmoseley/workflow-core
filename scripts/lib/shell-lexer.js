@@ -955,7 +955,7 @@ class Lexer {
 			const at = j;
 			let read = c;
 			if (c === "\\") read = this.unescapeInBacktick(text.charAt(++j));
-			rawAt.push(...new Array(read.length).fill(at));
+			for (const _ of read) rawAt.push(at);
 			piece += read;
 		}
 		rawAt.push(j);
