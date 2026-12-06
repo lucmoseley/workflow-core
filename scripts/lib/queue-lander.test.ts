@@ -417,6 +417,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			if (o.waitsAdvanceClock) waited += ms;
 		},
 		log: (a) => {
+			events.push(`act ${a.kind}`);
 			if (actions.push(a) > MAX_ACTIONS)
 				throw new Error(`runaway: ${kinds(actions.slice(-6)).join(", ")}`);
 		},
@@ -995,11 +996,12 @@ describe("verdicts", () => {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
 		});
 		const disk = buildFreshDisk();
-		let listings = 0;
 
 		const first = await land(remote, disk, {
 			fault: (c) =>
-				c === "refs" && ++listings === 5 ? new Error("killed") : undefined,
+				c === "refs" && disk.verdicts.size > 0
+					? new Error("killed")
+					: undefined,
 		});
 		expect(first.end).toEqual({
 			kind: "exit",
@@ -2833,13 +2835,17 @@ describe("the red path", () => {
 		const isos = ["merge(m0;a1)", "merge(m0;b1)", "merge(m0;c1)"];
 		const base = redWhereHeld("b");
 
+		const isIso = (key: string) => isos.some((iso) => key.startsWith(iso));
+
 		const { end, actions, asked } = await land(remote, disk, {
+			onAsk: (sha, r) => {
+				if (isos.includes(sha)) r.refs.set("d", { sha: "d1", pushedAt: 9 });
+			},
+			gate: (key, ev) =>
+				!isIso(key) || ev.filter((e) => e === "act take-batch").length > 1,
 			verdict: (sha, r, files) => {
-				if (isos.includes(sha)) {
-					if (!isoPlaced(r).some(([, x]) => x === sha))
-						throw new Error(`${sha} asked at no placement alone`);
-					r.refs.set("d", { sha: "d1", pushedAt: 9 });
-				}
+				if (isos.includes(sha) && !isoPlaced(r).some(([, x]) => x === sha))
+					throw new Error(`${sha} asked at no placement alone`);
 				const v = base(sha, r, files);
 				if (sha !== Abc && sha !== "m0") return v;
 				return buildRed(
@@ -3991,7 +3997,7 @@ describe("the pipeline (#4556)", () => {
 					? ({ kind: "conflict", name: "b", files: ["b.txt"] } as const)
 					: fakeMerge(remote, onto, members, fresh);
 
-		it("keeps the head's ended verdict before taking another step, landing it ahead of a follower's merge", async () => {
+		it("keeps the head's ended verdict before taking another step, landing it ahead of a follower's merge (#7005)", async () => {
 			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 			const disk = buildFreshDisk();
 
@@ -4001,6 +4007,8 @@ describe("the pipeline (#4556)", () => {
 					if (sha === A) r.refs.set("b", { sha: "b1", pushedAt: 2 });
 				},
 				merge: conflictWithA(remote),
+				gate: (key, ev) =>
+					key !== A || ev.filter((e) => e === "act take-batch").length > 1,
 			});
 
 			expect(end).toEqual(NO_QUEUE);
@@ -4149,19 +4157,16 @@ describe("the pipeline (#4556)", () => {
 	it("holds a follower's lone member deferred against the head until the head settles, landing the head on its green (#4839)", async () => {
 		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		const disk = buildFreshDisk();
-		let alone = 0;
-		const merge = (onto: string, members: readonly Member[]): MergeResult => {
-			if (onto === "m0" && members[0]?.name === "b") alone++;
-			return members.some((m) => m.name === "b") && onto.includes("a1")
+		const merge = (onto: string, members: readonly Member[]): MergeResult =>
+			members.some((m) => m.name === "b") && onto.includes("a1")
 				? { kind: "conflict", name: "b", files: ["b.txt"] }
 				: fakeMerge(remote, onto, members);
-		};
 
 		const { end, actions, pushed } = await land(remote, disk, {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key) => key !== A || alone > 0,
+			gate: (key, ev) => key !== A || ev.includes("act defer-member"),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
@@ -4176,10 +4181,8 @@ describe("the pipeline (#4556)", () => {
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {
 		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		const disk = buildFreshDisk();
-		let alone = 0;
 		const merge = (onto: string, members: readonly Member[]): MergeResult => {
 			const b = remote.refs.get("b");
-			if (onto === "m0" && members[0]?.name === "b") alone++;
 			if (b?.sha === "b1" && onto === "m0")
 				remote.refs.set("b", { ...b, sha: "b2" });
 			return members.some((m) => m.name === "b") && onto.includes("a1")
@@ -4191,7 +4194,8 @@ describe("the pipeline (#4556)", () => {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key) => key !== A || alone > 1,
+			gate: (key, ev) =>
+				key !== A || ev.filter((e) => e === "act defer-member").length > 1,
 		});
 
 		expect(taken(actions).slice(0, 3)).toEqual([["a@a1"], ["b@b1"], ["b@b2"]]);
