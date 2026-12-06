@@ -3343,6 +3343,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'printf -v "$v" "cd /b"\nx; gh x',
 		'export "$v=cd /b"\n0; gh x',
 		'export X=1 "$v=cd /b"\n0; gh x',
+		'export "$v=cd /b"\ncd /a; x; gh x',
 		'readonly -A "$v=$w"\ncd /a; x; gh x',
 		'readonly -A "$v"\ncd /a; x; gh x',
 		'export $f "$u=$w"\ncd /a; x; gh x',

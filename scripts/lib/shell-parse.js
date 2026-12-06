@@ -7552,7 +7552,7 @@ function unreadAliasWrites(cw, command, aliasOperandsRead) {
 		typeof verb === "string" &&
 		WHOLE_NAME_SETTERS.has(verb) &&
 		!isNamingAliasTable(cw, command) &&
-		!hasArrayOption(command.texts.slice(command.at + 1));
+		!hasArrayOrUnreadOption(command.texts.slice(command.at + 1));
 	return {
 		aliasesUnread:
 			(!aliasOperandsRead && verb === "alias") || (writes && !setsWholeName),
@@ -7564,10 +7564,10 @@ function unreadAliasWrites(cw, command, aliasOperandsRead) {
  * #6982
  * @param {(string | null)[]} args
  */
-function hasArrayOption(args) {
+function hasArrayOrUnreadOption(args) {
 	for (const arg of args) {
 		if (arg === null) return true;
-		if (arg === "--" || !/^[-+]./.test(arg)) return false;
+		if (arg === "--" || !isOptionWord(arg)) return false;
 		if (/[aA]/.test(arg)) return true;
 	}
 	return false;
