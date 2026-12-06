@@ -78,6 +78,8 @@ const {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	backtickLevel,
+	escapeRun,
 	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
@@ -1069,10 +1071,10 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {boolean} [escapeOnce]
+ * @param {number} [escapeDepth]
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start, escapeOnce = false) {
+function placeFrom(parsed, text, start, escapeDepth = 0) {
 	const { segments, lifted, spans, bodyLifted } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
@@ -1096,7 +1098,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		const escapes = escapesFor(escapeOnce, backtickBodies);
+		const escapes = escapesFor(escapeDepth, backtickBodies);
 		const place =
 			cursor === null
 				? null
@@ -1113,7 +1115,7 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 		places.push(
 			...placeLifted(
 				segment,
-				{ spans, text, escapeOnce },
+				{ spans, text, escapeDepth: escapes.depth },
 				place,
 				liftedCount - bodyLiftCount,
 			),
@@ -1125,15 +1127,18 @@ function placeFrom(parsed, text, start, escapeOnce = false) {
 	return places;
 }
 
-/** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number }} BacktickBody */
+/** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number, depth: number }} BacktickBody */
 
 /**
- * @param {boolean} escapeOnce @param {(BacktickBody | null)[]} backtickBodies
+ * @param {number} escapeDepth @param {(BacktickBody | null)[]} backtickBodies
  * @returns {Escapes}
  */
-function escapesFor(escapeOnce, backtickBodies) {
-	if (escapeOnce) return "escaped";
-	return backtickBodies.some((body) => body !== null) ? "either" : "plain";
+function escapesFor(escapeDepth, backtickBodies) {
+	const body = backtickBodies.findLast((b) => b !== null);
+	return {
+		depth: body ? Math.max(escapeDepth, body.depth) : escapeDepth,
+		plainToo: escapeDepth === 0,
+	};
 }
 
 /**
@@ -1173,14 +1178,20 @@ function passScope(opens, cursor, { places, text, backtickBodies }) {
  * @returns {BacktickBody | null}
  */
 function placedBacktickBody(text, place) {
-	const escaped = place.backtick === "escaped";
-	const width = escaped ? 2 : 1;
+	const width = text.indexOf("`", place.to) - place.to + 1;
+	const level = backtickLevel(width - 1);
 	const bodyStart = place.to + width;
-	const closerEnd = escaped
-		? escapedBacktickEnd(text, bodyStart)
-		: backtickEnd(text, bodyStart);
+	const closerEnd =
+		level > 0
+			? escapedBacktickEnd(text, bodyStart, level)
+			: backtickEnd(text, bodyStart);
 	if (closerEnd < 0) return null;
-	return { bodyStart, closerStart: closerEnd - width, closerEnd };
+	return {
+		bodyStart,
+		closerStart: closerEnd - width,
+		closerEnd,
+		depth: level + 1,
+	};
 }
 
 /**
@@ -1224,18 +1235,16 @@ function seekSegment(typed, { text, escapes }, from, skips) {
 	return null;
 }
 
-/** @typedef {"plain" | "escaped" | "either"} Escapes */
+/** @typedef {{ depth: number, plainToo: boolean }} Escapes */
 
 /**
  * @param {string} typed @param {string} text @param {number} at
  * @param {Escapes} escapes
  */
-function matchUnder(typed, text, at, escapes) {
-	if (escapes === "plain") return matchAt(typed, text, at, false);
-	const place = matchAt(typed, text, at, true);
-	return (
-		place ?? (escapes === "either" ? matchAt(typed, text, at, false) : null)
-	);
+function matchUnder(typed, text, at, { depth, plainToo }) {
+	if (depth === 0) return matchAt(typed, text, at, 0);
+	const place = matchAt(typed, text, at, depth);
+	return place ?? (plainToo ? matchAt(typed, text, at, 0) : null);
 }
 
 const CONTINUATION = /\\+\n/y;
@@ -1282,10 +1291,11 @@ function pastContinuations(text, at, typed, i) {
  * @param {string} typed
  * @param {string} text
  * @param {number} from
- * @param {boolean} escapeOnce
+ * @param {number} escapeDepth
  * @returns {Place | null}
  */
-function matchAt(typed, text, from, escapeOnce) {
+function matchAt(typed, text, from, escapeDepth) {
+	const opener = escapeRun(escapeDepth);
 	/** @type {number[]} */
 	const textAt = [];
 	let at = from;
@@ -1293,18 +1303,13 @@ function matchAt(typed, text, from, escapeOnce) {
 		at = pastContinuations(text, at, typed, i);
 		if (typed.charAt(i) === "\n" && text.charAt(at) === "#")
 			at = text.indexOf("\n", at);
-		if (
-			escapeOnce &&
-			text.charAt(at) === "\\" &&
-			'"\\$`'.includes(typed.charAt(i)) &&
-			text.charAt(at + 1) === typed.charAt(i)
-		)
-			at++;
+		if ('"\\$`'.includes(typed.charAt(i)))
+			at += escapePrefixLength(text, at, typed.charAt(i), escapeDepth);
 		if (typed.charAt(i) === text.charAt(at)) {
 			textAt.push(at++);
 			continue;
 		}
-		const backtick = backtickOpenerAt(text, at, escapeOnce);
+		const backtick = backtickOpenerAt(text, at, opener);
 		return i === typed.length - 1 && typed.charAt(i) === "$" && backtick
 			? { from, to: at, backtick, textAt, backtickClose: undefined }
 			: null;
@@ -1313,22 +1318,44 @@ function matchAt(typed, text, from, escapeOnce) {
 }
 
 /**
- * @param {string} text @param {number} at @param {boolean} escapeOnce
+ * @param {string} text @param {number} at @param {string} opener
  * @returns {Place["backtick"]}
  */
-function backtickOpenerAt(text, at, escapeOnce) {
+function backtickOpenerAt(text, at, opener) {
 	if (text.charAt(at) === "`") return "plain";
-	return escapeOnce && text.startsWith("\\`", at) ? "escaped" : null;
+	return opener && text.startsWith(`${opener}\``, at) ? "escaped" : null;
+}
+
+/**
+ * @param {string} text @param {number} at @param {string} char
+ * @param {number} escapeDepth
+ */
+function escapePrefixLength(text, at, char, escapeDepth) {
+	if ('"$'.includes(char)) {
+		let run = 0;
+		while (text.charAt(at + run) === "\\") run++;
+		return text.charAt(at + run) === char && run < 2 ** escapeDepth ? run : 0;
+	}
+	for (let level = escapeDepth; level > 0; level--) {
+		const run = escapeRun(level);
+		if (text.startsWith(run + char, at)) return run.length;
+	}
+	return 0;
 }
 
 /**
  * @param {string} segment
- * @param {{ spans: string[], text: string, escapeOnce: boolean }} source
+ * @param {{ spans: string[], text: string, escapeDepth: number }} source
  * @param {Place | null} place
  * @param {number} liftedCount
  * @returns {(Place | null)[]}
  */
-function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
+function placeLifted(
+	segment,
+	{ spans, text, escapeDepth },
+	place,
+	liftedCount,
+) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(liftedCount).fill(null);
 	if (place === null || liftedCount === 0) return unplaced;
@@ -1346,7 +1373,12 @@ function placeLifted(segment, { spans, text, escapeOnce }, place, liftedCount) {
 				null,
 				...(bodyAt === undefined
 					? inner.segments.map(() => null)
-					: placeFrom(inner, text, bodyAt, escapeOnce || sub.backtick)),
+					: placeFrom(
+							inner,
+							text,
+							bodyAt,
+							escapeDepth + (sub.backtick ? 1 : 0),
+						)),
 				null,
 			);
 		}
