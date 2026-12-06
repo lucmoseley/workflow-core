@@ -104,9 +104,7 @@ const ROLE_STYLES = {
  *   handedOffSinceAway: number,
  *   repos: {name: string, root: string, ticked: boolean, disabled: string|null}[],
  *   goal: ReturnType<typeof import("./refill-goal.js").buildGoalStatus>,
- *   seats: {readings: {seat: string, week: number|null, weekFull: boolean,
- *     weekRead: {percent: number|null, at: string|null, rolled?: boolean}}[],
- *     next: {seat: string, reason: string}|null},
+ *   seats: import("./refill-commands.js").SeatsView,
  *   overflow: OverflowKey[],
  *   burnMode: ReturnType<typeof import("./burn-mode.js").readBurnState>}} PanelStatus
  */
@@ -512,10 +510,19 @@ function buildPlanRows({ seats }, now) {
 	return [
 		SIBLING_GAP,
 		{ text: "Weekly plan usage", role: "secondary" },
-		...seats.readings.map((reading) => ({
-			text: `  ${reading.seat.replace("~/", "")}  ${buildPlanFigure(reading, now)}`,
-			role: /** @type {Role} */ ("secondary"),
-		})),
+		...seats.readings.flatMap((reading) => {
+			/** @type {Role} */
+			const role = "secondary";
+			const figure = {
+				text: `  ${reading.seat.replace("~/", "")}  ${buildPlanFigure(reading, now)}`,
+				role,
+			};
+			if (!reading.weekFull) return [figure];
+			const resets = reading.weekResets
+				? buildClock(Date.parse(reading.weekResets), now)
+				: "time unread";
+			return [figure, { text: `    resets ${resets}`, role }];
+		}),
 	];
 }
 
