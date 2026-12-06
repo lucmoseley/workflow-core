@@ -3398,7 +3398,7 @@ const splitFields = (settled) =>
 	settled.split(WORD_BREAK).filter((f) => f !== "");
 
 /**
- * #6832
+ * #6845
  * @param {string} val
  * @param {string} ifs
  * @returns {string | null}

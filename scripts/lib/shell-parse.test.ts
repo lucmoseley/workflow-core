@@ -11257,12 +11257,9 @@ describe("the walk reads a command held in an array or a variable as the words b
 		[`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`, "gh pr create $$"],
 		["IFS=:; y='pr::create'; eval gh $y", "gh $$"],
 		["IFS=:; y='pr:create'; eval gh $y", "gh pr create"],
-	])(
-		"reads %s's eval text as %j, an empty IFS field marked unread (#6845)",
-		(command, text) => {
-			expect(scriptTexts(command).at(-1)).toEqual([text]);
-		},
-	);
+	])("reads %s's eval text as %j (#6845)", (command, text) => {
+		expect(scriptTexts(command).at(-1)).toEqual([text]);
+	});
 });
 
 describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
