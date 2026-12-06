@@ -871,6 +871,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {boolean} opensScript
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
  */

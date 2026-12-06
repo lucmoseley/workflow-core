@@ -9310,6 +9310,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
+		opensScript: st.opensScript,
 	};
 }
 
@@ -9378,6 +9379,7 @@ const buildBareRun = (words) => ({
 	scriptWords: null,
 	scriptText: null,
 	scriptEntry: null,
+	opensScript: false,
 });
 
 /**
@@ -9406,6 +9408,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptWords: run.scriptWords,
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
+	opensScript: run.opensScript,
 	stdin,
 	pending,
 });
@@ -9464,6 +9467,7 @@ const resetsEnv = (w, flags) =>
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {boolean} opensScript
  * @property {string | null} stdin
  */
 
@@ -9637,6 +9641,7 @@ const buildPendingRun = (
 	scriptWords: st.scriptWords,
 	scriptText: st.scriptText,
 	scriptEntry: st.scriptEntry,
+	opensScript: false,
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -9809,7 +9814,10 @@ function stepAfterFlags(st, wrapper, spans) {
  */
 function runScript(st, { script, from, lastpipe }, spans) {
 	st.scriptWords ??= from;
-	st.scriptText ??= script;
+	if (st.scriptText === null) {
+		st.scriptText = script;
+		st.opensScript = true;
+	}
 	const launchedLastpipe =
 		lastpipe || st.lastpipeEnv || hasLastpipeAssignment(st.wrapperWords, spans);
 	st.scriptEntry ??= {
@@ -9977,8 +9985,8 @@ function scriptInVariable(run, cmd, spans) {
  */
 function firstRunScript(run, cmd) {
 	const { scriptText, scriptEntry } = run;
-	if (scriptText === null || scriptEntry === null) return [];
-	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	if (scriptText === null || scriptEntry === null || !run.opensScript)
+		return [];
 	return [
 		{
 			text: scriptText,
