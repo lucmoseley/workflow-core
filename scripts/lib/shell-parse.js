@@ -2047,7 +2047,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
 		keepJoinedUnlessLiftFails();
 	}
-	if (lx.inBackticks) keepJoinedUnlessLiftFails();
+	if (lx.inBackticks && !lx.hasOpenSubscript()) keepJoinedUnlessLiftFails();
 	keepPerLine(true);
 	const unclosed = splitter.drain();
 	if (unclosed) keep(unclosed.texts, unclosed.slots, unclosed.path);
