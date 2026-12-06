@@ -3450,7 +3450,7 @@ function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
 	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
-	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
+	if (/[*?[\r\v\f]|[+@!]\(/.test(val)) return null;
 	return mode === "split" && setsIfs(scope) ? null : val;
 }
 
@@ -3667,6 +3667,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {boolean} [typedArgs] - #6827
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
@@ -3727,6 +3728,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
+ * @property {boolean} typedArgs
  * @property {string} arPrev
  * @property {string} arLast
  * @property {Replay | null} replay
@@ -3773,6 +3775,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	openLoops: [],
 	bodyMoves: [],
 	noRedirects: false,
+	typedArgs: false,
 	arPrev: "",
 	arLast: "",
 	replay: null,
@@ -3840,9 +3843,10 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const { segment, head } = command;
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
-	const cw = expandHead(
+	const cw = expandRunWords(
 		commandWords(segment, { noRedirects: walk.noRedirects, place }),
 		walk.scope,
+		walk.typedArgs,
 	);
 	const rebinding = rebindingAt(
 		parsed,
@@ -3987,30 +3991,56 @@ function restoreWalk(walk, saved) {
 }
 
 /**
- * #6818
- * @param {CommandWords} cw @param {Scope} scope
+ * #6818, #6827
+ * @param {CommandWords} cw @param {Scope} scope @param {boolean} typedArgs
  * @returns {CommandWords}
  */
-function expandHead(cw, scope) {
-	const head = cw.words[cw.wi];
-	if (!cw.ran || head === undefined || knownText(head, scope.spans) !== null)
-		return cw;
-	const settled = settleWord(head, scope);
-	if (settled === null || settled === head) return cw;
+function expandRunWords(cw, scope, typedArgs) {
+	if (!cw.ran) return cw;
+	const typed = cw.words[cw.wi];
+	const head = typed === undefined ? null : knownText(typed, scope.spans);
+	if (head === CONDITIONAL_HEAD) return cw;
+	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
+	const fields = cw.words.map(
+		(w, i) =>
+			(i < cw.wi || (typedArgs && i > cw.wi)
+				? null
+				: wordFields(w, scope, declares)) ?? [w],
+	);
+	return {
+		...cw,
+		words: fields.flat(),
+		starts: fields.flatMap((held, i) =>
+			held.map(() => entryAt(cw.starts, i, "word start")),
+		),
+	};
+}
+
+const TYPED_EXPANDABLE = /[*?[{]/;
+const BRACED_PARAMETER = /\$\{[^}]*\}/g;
+
+/**
+ * @param {string} word @param {Scope} scope @param {boolean} declares
+ * @returns {string[] | null}
+ */
+function wordFields(word, scope, declares) {
+	if (
+		knownText(word, scope.spans) !== null ||
+		(declares && parseAssignment(word)) ||
+		TYPED_EXPANDABLE.test(
+			word.replace(SPAN_SENTINEL_RE, "").replace(BRACED_PARAMETER, ""),
+		)
+	)
+		return null;
+	const settled = settleWord(word, scope);
+	if (settled === null || settled === word) return null;
 	const fields = settled.split(WORD_BREAK).filter((f) => f !== "");
-	if (fields.length === 0) return cw;
-	const held = fields.map((f) =>
+	if (fields.length === 0) return null;
+	return fields.map((f) =>
 		knownText(f, []) === f
 			? f
 			: `${QUOTED}${scope.spans.push(`'${f}`) - 1}${SENTINEL_BYTE}`,
 	);
-	const at = cw.starts[cw.wi];
-	if (at === undefined) throw new Error(`no start for word ${cw.wi}`);
-	return {
-		...cw,
-		words: cw.words.toSpliced(cw.wi, 1, ...held),
-		starts: cw.starts.toSpliced(cw.wi, 1, ...held.map(() => at)),
-	};
 }
 
 /**
@@ -4494,6 +4524,9 @@ function appendBase(scope, name) {
 
 const SPAN_SENTINEL_RE = new RegExp(`${QUOTED}[0-9]+${SENTINEL_BYTE}`, "g");
 
+/** #6977 */
+const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
+
 /**
  * #6818
  * @param {string} body @param {Scope} scope
@@ -4510,8 +4543,17 @@ function arrayElements(body, scope) {
 	for (const w of commandWords(segment, { bare: true }).words) {
 		if (/[*?[{~]/.test(w.replace(SPAN_SENTINEL_RE, ""))) return null;
 		const r = pathArg(w, inBody);
-		if (r === null) return null;
-		elements.push("path" in r ? r.path : "");
+		if (r !== null) {
+			elements.push("path" in r ? r.path : "");
+			continue;
+		}
+		const text =
+			hasExpansion(w.replace(SPAN_SENTINEL_RE, "")) ||
+			MULTI_FIELD_REF_RE.test(asWritten(w, parsed.spans))
+				? null
+				: assignedText(w, inBody);
+		if (text === null) return null;
+		elements.push(text);
 	}
 	return elements;
 }
@@ -4669,6 +4711,7 @@ function walkCommands(parsed, fn, ports) {
 			onSpent: ports.onReplaySpent ?? (() => undefined),
 		};
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
+	walk.typedArgs = ports.typedArgs ?? false;
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, copyVars(ports.callerScope));
 	/** @param {string} word */
@@ -10848,6 +10891,7 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
+	entryAt,
 	isChildShellMark,
 	commandHead,
 	buildSegmentPlace,
