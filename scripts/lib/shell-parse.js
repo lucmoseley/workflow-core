@@ -2376,18 +2376,16 @@ function buildFallbackSplitter(lx, spans) {
 		const subshellStart = opens ? ["("] : [];
 		if (opens) overRead = { walk: Lexer.buildOverRead(lx.spans, floor), floor };
 		const open = overRead;
-		/** @param {string} text @param {boolean} endsLine */
-		const maskInOverRead = (text, endsLine) => {
-			if (open === null) return maskText(lx, text);
-			const masked = maskText(open.walk, text);
-			if (endsLine) open.walk.endSubstitutionLines();
-			open.walk.carryScopesAndSubstitutions();
-			return masked;
-		};
-		if (split === null)
-			return { texts: [...subshellStart, maskInOverRead(line, true)], slots };
+		/** @param {string} text */
+		const maskInOverRead = (text) => maskText(open?.walk ?? lx, text);
+		if (split === null) {
+			const masked = maskInOverRead(line);
+			open?.walk.endLineInSubstitutions();
+			open?.walk.carryScopesAndSubstitutions();
+			return { texts: [...subshellStart, masked], slots };
+		}
 		overRead = null;
-		const inside = maskInOverRead(split.inside, false);
+		const inside = maskInOverRead(split.inside);
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
 		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];

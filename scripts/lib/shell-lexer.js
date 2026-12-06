@@ -446,7 +446,7 @@ class Lexer {
 	}
 
 	/** #6742 */
-	endSubstitutionLines() {
+	endLineInSubstitutions() {
 		for (const body of this.substitutions) body.lex("\n");
 	}
 
