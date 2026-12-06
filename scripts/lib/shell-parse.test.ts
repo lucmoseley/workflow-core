@@ -2181,6 +2181,114 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		`bash -c 'cd /b; '$(gh x)"true\n"$(gh w)"gh y"`,
+		`bash -c 'cd /b; '\`gh x\`"true\n"\`gh w\`"gh y"`,
+		`bash -c 'cd /b; '<(gh x)"true\n"<(gh w)"gh y"`,
+	])(
+		"walks a split shell script word running on through a second substitution, the substitutions in the outer shell and the script's lines in it, %s (#6811)",
+		(command) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual([
+				"gh=/start",
+				"gh=/start",
+				"$()gh=/b",
+			]);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b' $(gh x\n) "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' "a\ngh y"; gh z`, ["gh=/start"]],
+		[`sudo bash -c 'cd /b' x 'a\ngh y'`, []],
+		[`bash -c 'eval "$1"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'eval "$1"' x "a\ngh y"; true`, ["gh=/start"]],
+		[`bash -c 'for a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'for a do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'select a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c 'while getopts c: o; do eval "$OPTARG"; done' x -c "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash -c '. ./s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'true; source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'n=1; eval "x=\\\${$n}"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -ox errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit 'cd /b' "a\ngh y"`, []],
+		[`bash -c '\\source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '"source" s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '\`. ./s.sh\`' x "a\ngh y"`, ["gh=/start"]],
+		[`BASH_ENV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export BASH_ENV=./s.sh; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -oc pipefail 'cd /b' x "a\ngh y"`, []],
+		[
+			`bash -c 'shopt -s expand_aliases\nalias s=.\ns ./s.sh' x "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash --rcfile ./s.sh -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`ENV=./s.sh sh -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export "BASH_ENV=./s.sh"; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`env BASH_E\\NV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'enable -f ./x.so x' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -e -o pipefail -c 'cd /b' x "a\ngh y"`, []],
+		[`bash -c 'let BASH_ARGV0' 'a[$(true\ngh y)]'`, ["gh=/start"]],
+		[`bash -c 'for PS4; do set -x; :; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b; mkdir c && cd c; pwd' x "a\ngh y"`, []],
+		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -x 'cd /b' "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -e 'cd /b' "a\ngh y"`, []],
+		[`bash -c 'echo eval' x "a\ngh y"`, []],
+		[`PS4='$(eval "$1")' bash -xc 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash -o xtrace -c 'echo hi' x "true\ngh y"`, ["gh=/start"]],
+		[`env SHELLOPTS=xtrace bash -c 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash --debugger -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -O extdebug -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }; export -f echo; bash -c 'echo hi' 'true\ngh y'`,
+			["gh=/start"],
+		],
+		[`set -a; cd() { eval "$0"; }; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[`declare -fx cd; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[
+			`e=; env "BASH\${e}_FUNC_cd%%=(\${e}) { eval \\"\\$0\\"; }" bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+		[
+			`x=P; export "\${x}S4=\\$(eval \\"\\$1\\")"; bash -c 'echo hi' x "true\ngh y"`,
+			["gh=/start"],
+		],
+		[`eval bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`exec bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c\${U- bash<<<\\$1} 'cd /b' $(gh x\n) "a\ngh y"`,
+			["gh=/start", "gh=/start"],
+		],
+		[`bash -c$(printf ' eval x') 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' x "fix parse() function\ngh y"`, []],
+		[`time bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`true $(gh x\n); bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[`echo $(gh x\n) bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[
+			`BASH_FUNC_cd%%='() { eval "$0"; }' bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+	])(
+		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
+	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
+		expect(
+			walkMap(
+				`bash -c 'cd /b\ngh y' sh x`,
+				(c) => `${c.words.join(" ")}@${c.cwd}`,
+			),
+		).toEqual(["bash -c@/start", "cd /b@/start", "gh y@/b", ": sh x@/start"]);
+	});
+
 	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
 		expect(
 			writtenSegments(`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`),

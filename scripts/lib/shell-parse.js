@@ -2101,11 +2101,13 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const segment = lastEntry(flatten(words), "flattened segment");
 	let wordStart = segment.length;
 	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
-	const at = words.length - segment.length + wordStart;
+	const segmentStart = words.length - segment.length;
+	const at = segmentStart + wordStart;
 	return {
-		before: bodies.slice(words.length - segment.length, at),
+		before: bodies.slice(segmentStart, at),
 		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
 		wordAsRead: bodies.slice(at),
+		leading: bodies.slice(0, segmentStart),
 	};
 }
 
@@ -2192,9 +2194,65 @@ function isMessageOpen(lx) {
 	);
 }
 
+const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
+const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
+const EVALUATING_OPTION =
+	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
+
+/** @param {string} word @param {string[]} spans */
+const isPlainOptionWord = (word, spans) => {
+	const { text, known } = literal(word, spans);
+	return known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
+};
+
+const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "nice"]);
+
+const INERT_COMMANDS = new Set([
+	"cd",
+	"pwd",
+	"true",
+	"false",
+	":",
+	"echo",
+	"ls",
+	"mkdir",
+	"exit",
+]);
+
+/** @param {string} text */
+const isInertScript = (text) =>
+	text.split(/[;&|\n]+/).every((segment) => {
+		const head = entryAt(segment.trim().split(/[ \t]+/), 0, "command head");
+		return head === "" || INERT_COMMANDS.has(head);
+	});
+
+/** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
+function isInertScriptArgumentAt(lx, spans, prefix) {
+	const { words, wi, ran, leading } = openCommandWords(lx, prefix);
+	if (!ran || wi !== 0 || leading.trim() !== "") return false;
+	const texts = words.map((w) => literal(w, spans).text);
+	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
+	if (head < 0) return false;
+	const shell = afterSlash(entryAt(texts, head, "shell head"));
+	const at = SHELLS.includes(shell)
+		? shellStringAt(shell, texts.slice(head + 1))
+		: null;
+	if (at === null) return false;
+	const script = words[head + 1 + at];
+	if (script === undefined) return false;
+	const options = words.slice(head + 1, head + 1 + at);
+	if (!options.every((o) => isPlainOptionWord(o, spans))) return false;
+	const { text, known } = literal(script, spans);
+	return known && PLAIN_SCRIPT.test(text) && isInertScript(text);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+const isDataWordOpen = (lx, spans) =>
+	isMessageOpen(lx) || (lx.frames !== "" && isInertScriptArgumentAt(lx, spans));
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.hasOpenSubscript() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+	lx.hasOpenSubscript() || isDataWordOpen(lx, spans) || isScriptOpen(lx, spans);
 
 /** #6717 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpenInSubstitutionBody(lx, spans) {
@@ -2209,16 +2267,26 @@ function isScriptOpenInSubstitutionBody(lx, spans) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
 function quoteOpenerRun(lx, prefix) {
-	const { words, wi, ran } = commandWords(splitAtOpenWord(lx, prefix).before);
+	const { words, wi, ran } = openCommandWords(lx, prefix);
 	return ran ? words.slice(wi) : null;
 }
 
-/** #6698 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
+function openCommandWords(lx, prefix) {
+	const { before, leading } = splitAtOpenWord(lx, prefix);
+	return { ...commandWords(before), leading };
+}
+
+/** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isInScriptSubstitution(lx, spans) {
 	const lexed = lx.masked();
-	return lx
-		.openSubstitutionStarts()
-		.some((at) => isShellScriptOpen(lx, spans, lexed.slice(0, at)));
+	return lx.openSubstitutionStarts().some((at) => {
+		const prefix = lexed.slice(0, at);
+		return (
+			isShellScriptOpen(lx, spans, prefix) ||
+			isInertScriptArgumentAt(lx, spans, prefix)
+		);
+	});
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
@@ -2512,7 +2580,7 @@ function buildFallbackSplitter(lx, spans) {
  * @returns {((line: string) => boolean) | null}
  */
 function buildHeldWordTest(tracker, quoteOpen, spans) {
-	if (quoteOpen && isMessageOpen(tracker)) {
+	if (quoteOpen && isDataWordOpen(tracker, spans)) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}
