@@ -1,4 +1,4 @@
-const { BREAKER_RETAIN_MS } = require("./loop-jobs.js");
+const { THROUGHPUT_RECORD_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const { isImplementPrompt } = require("./unclosed-launch.js");
@@ -53,7 +53,11 @@ const breakerRecordPath = () => refillPath(".refill-breaker.jsonl");
  */
 function appendBreakerEvents(events, { log, now = Date.now }) {
 	for (const e of events)
-		if (!appendRetained(breakerRecordPath(), e, BREAKER_RETAIN_MS, { now }))
+		if (
+			!appendRetained(breakerRecordPath(), e, THROUGHPUT_RECORD_RETAIN_MS, {
+				now,
+			})
+		)
 			log(`breaker record would not take ${e.event} in ${e.repo}`);
 }
 

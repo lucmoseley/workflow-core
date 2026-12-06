@@ -175,7 +175,6 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/refill-block-core.js",
 			"lib/refill-blocks.js",
 			"lib/refill-boot.js",
-			"lib/refill-breaker.js",
 			"lib/refill-carry.js",
 			"lib/refill-code.js",
 			"lib/refill-commands.js",

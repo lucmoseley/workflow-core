@@ -12,7 +12,7 @@ const { isOptionalString } = require("./json-shape.mts");
  */
 
 // #5275
-const BREAKER_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
+const THROUGHPUT_RECORD_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
 
 const loopJobsPath = () => refillPath(".refill-jobs.jsonl");
 
@@ -71,7 +71,7 @@ function recordJobs(before, after, { now, log }) {
 				: { endedAt: new Date(endedAt).toISOString() }),
 		};
 		if (
-			!appendRetained(loopJobsPath(), row, BREAKER_RETAIN_MS, {
+			!appendRetained(loopJobsPath(), row, THROUGHPUT_RECORD_RETAIN_MS, {
 				now: () => now,
 			})
 		)
@@ -91,7 +91,7 @@ const isLoopJob = (r) =>
 	isOptionalString(r.endedAt);
 
 module.exports = {
-	BREAKER_RETAIN_MS,
+	THROUGHPUT_RECORD_RETAIN_MS,
 	isLoopJob,
 	jobKeyOf,
 	loopJobsPath,
