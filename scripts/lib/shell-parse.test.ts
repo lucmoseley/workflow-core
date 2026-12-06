@@ -1126,10 +1126,10 @@ describe("walkCommands", () => {
 	it.each([
 		[
 			"echo `echo a #x \\` b`; rm f",
-			["b", "echo a $()", "echo `echo a #x \\` b`", "rm f"],
+			["echo a", "echo `echo a #x \\` b`", "rm f"],
 		],
 	])(
-		"ends a backticked comment at an escaped backtick, over-reading where bash reads on: %s (#6351)",
+		"keeps an escaped backtick inside a backticked comment, as bash's backslash pass does: %s (#6351, #6762)",
 		(command, commands) => {
 			expect(walkWritten(command)).toEqual(commands);
 		},
@@ -9108,16 +9108,19 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		},
 	);
 
-	it.each([["$(echo /l)"], ["`echo /l`"]])(
+	it.each([
+		["$(echo /l)", 2, 3, 1],
+		["`echo /l`", 5, 6, 4],
+	])(
 		"rebuilds an opener whose quoted word holds a substitution: flock %s",
-		(sub) => {
+		(sub, opening, rebuilt, quote) => {
 			expect(walkedRuns(`flock ${sub}"a\nb" git push; echo "\ngit s"`)).toEqual(
 				[
 					"echo /l",
-					`flock ${quotedWord(2)}"a`,
+					`flock ${quotedWord(opening)}"a`,
 					"b",
 					"echo /l",
-					`flock ${quotedWord(3)}${quotedWord(1)} git push`,
+					`flock ${quotedWord(rebuilt)}${quotedWord(quote)} git push`,
 					'echo "',
 					"git s",
 				],
@@ -10058,9 +10061,11 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 
 	it("reads a quote closing a line-spanning body as its $(…) twin, placing what follows", () => {
 		const command = "x=`echo 'a\\\\\ngit push'`; git s";
-		expect(writtenSegments(command)).toEqual(
-			writtenSegments("x=$(echo 'a\\\ngit push'); git s"),
-		);
+		const twin = "x=$(echo 'a\\\ngit push'); git s";
+		const filled = (text: string) =>
+			writtenSegments(text).filter((s) => s !== "");
+		expect(filled(command)).toEqual(filled(twin));
+		expect(walkedRuns(command)).toEqual(walkedRuns(twin));
 		expect(placedTexts(command).at(-1)).toBe(" git s");
 	});
 
@@ -10090,6 +10095,41 @@ describe("a bare backtick body read afresh after bash's backslash pass (#6662)",
 		expect(runs).not.toContain("git push");
 		expect(runs).toContain("git s");
 	});
+});
+
+describe("a bare backtick body bash's outer reader takes raw, to its closing tick (#6762, #6755)", () => {
+	it.each([
+		'echo `echo \\\\\\" #\\\\\\"; gh z`',
+		"echo `echo \\\\\\' #\\\\\\'; gh z`",
+		'echo `echo \\\\\\" <<E \\\\\\"\ngh z\nE`',
+		"echo `echo \\\\\\' <<E \\\\\\'\ngh z\nE`",
+		"echo `cat <<\\\\E\nfoo\nE\ngh z`",
+		"echo `cat <<\\$E\n$(gh z)\n$E`",
+	])(
+		"walks the gh z bash runs once its pass leaves a comment, heredoc opener or delimiter as it reads them: %j",
+		(command) => {
+			expect(walkedRuns(command)).toContain("gh z");
+		},
+	);
+
+	it("walks no heredoc body line the pass leaves outside a quote", () => {
+		expect(
+			walkedRuns("echo `echo \\\\' <<E\ngh z\nE\necho \\\\'`"),
+		).not.toContain("gh z");
+	});
+
+	it.each([
+		"x=`echo \\`cat <<E\nfoo\\`; gh y`; gh z",
+		"x=`echo \\`cat <<'E'\nfoo\\`; gh y`; gh z",
+		"x=`echo \\`cat <<E\nfoo\\`\ngh y`; gh z",
+	])(
+		"walks the command after a heredoc in an escaped nested backtick: %j",
+		(command) => {
+			const runs = walkedRuns(command);
+			expect(runs).toContain("gh y");
+			expect(runs).toContain("gh z");
+		},
+	);
 });
 
 describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () => {
