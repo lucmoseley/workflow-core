@@ -68,6 +68,26 @@ const stubCoreScript = (core: string, rel: string, body: string) => {
 const onBatchPass = (body: string) =>
 	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
 
+describe("reading a ref's lander code (#7134)", () => {
+	it("judges a ref by what it changes since it forked, not by what main changed since", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const writeLander = (rel: string) => () => {
+			fs.mkdirSync(path.dirname(path.join(work, rel)), { recursive: true });
+			fs.writeFileSync(path.join(work, rel), `${rel}\n`);
+		};
+		const own = pushQueue("own", seed, writeLander("scripts/lib/lander-x.js"));
+		const plain = pushQueue("plain", seed);
+		git(work, "checkout", "-q", "--detach", seed);
+		writeLander("scripts/queue-lander.js")();
+		const main = commit("main");
+
+		const g = queueGit(work);
+
+		expect(g.hasLanderCode(own, main)).toBe(true);
+		expect(g.hasLanderCode(plain, main)).toBe(false);
+	});
+});
+
 describe("merging a batch", () => {
 	it("merges past a pre-commit hook it cannot execute, as git commits past one, saying no gate ran (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");

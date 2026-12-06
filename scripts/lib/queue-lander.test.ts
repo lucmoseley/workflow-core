@@ -131,6 +131,7 @@ interface Options {
 	onMain?: readonly string[];
 	twinned?: readonly string[];
 	twinAsks?: string[];
+	landerCode?: readonly string[];
 	acquired?: boolean;
 	now?: number;
 	mainMoved?: (sha: string) => boolean;
@@ -294,6 +295,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				return true;
 			},
 			isAncestor: (sha, of) => sha === of || (o.onMain ?? []).includes(sha),
+			hasLanderCode: (sha) => (o.landerCode ?? []).includes(sha),
 			isLandedOn: (sha, of) => {
 				o.twinAsks?.push(`${sha}@${of}`);
 				return (o.twinned ?? []).includes(sha);
@@ -571,6 +573,41 @@ describe("the green path", () => {
 		expect(said.filter((l) => l.startsWith("flake "))).toEqual([
 			"flake a1 run 42: green after its retry cleared scripts/x.test.ts, scripts/y.test.ts",
 		]);
+	});
+
+	it("takes a ref touching the lander's own code alone onto main before the batch pushed ahead of it (#7134)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2 },
+			own: { sha: "o1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+
+		const { actions, pushed } = await land(remote, disk, {
+			landerCode: ["o1"],
+		});
+
+		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "b@b1"]]);
+		expect(pushed).toEqual(["merge(m0;o1)", "merge(merge(m0;o1);a1,b1)"]);
+	});
+
+	it("fills no batch behind one in flight while a lander-code ref waits, then takes it alone onto main (#7134)", async () => {
+		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
+		const A = "merge(m0;a1)";
+
+		const { actions, pushed } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			onAsk: (sha, r) => {
+				if (sha !== A) return;
+				r.refs.set("b", { sha: "b1", pushedAt: 2 });
+				r.refs.set("own", { sha: "o1", pushedAt: 3 });
+			},
+		});
+
+		expect(taken(actions)).toEqual([["a@a1"], ["own@o1"], ["b@b1"]]);
+		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
 	});
 
 	it("lands a lone ref as the integration commit its merge names, and deletes it", async () => {
@@ -3549,6 +3586,19 @@ describe("a push main refuses", () => {
 	const Ruleset =
 		"! [remote rejected] x -> main (push declined due to repository rule violations)";
 
+	it("retakes a held lone lander-code ref with the ref that arrives after it, not alone again (#7134)", async () => {
+		const remote = buildRemoteOf("m0", { own: { sha: "o1", pushedAt: 1 } });
+		const disk = buildFreshDisk();
+		const o = { landerCode: ["o1"], refuse: () => Ruleset };
+		await land(remote, disk, o);
+		remote.refs.set("a", { sha: "a1", pushedAt: 2 });
+
+		const { actions, end } = await land(remote, disk, o);
+
+		expect(taken(actions)).toEqual([["own@o1", "a@a1"]]);
+		expect(end.reason).toMatch(/^held: /);
+	});
+
 	it("holds the batch naming the refusal, takes its sha off the green ledger, and never pushes it again", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
@@ -4370,6 +4420,33 @@ describe("the pipeline (#4556)", () => {
 		const { actions } = await land(remote, disk);
 
 		expect(taken(actions)).toEqual([["a@a1", "c@c1"], ["d@d1"]]);
+	});
+
+	it("takes a lander-code ref ahead of a re-batched search's passers, which keep their place after it (#7134)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			c: { sha: "c1", pushedAt: 3 },
+			d: { sha: "d1", pushedAt: 2 },
+			own: { sha: "o1", pushedAt: 4 },
+		});
+		const disk = buildFreshDisk();
+		seed(disk, {
+			...redPathAtRest(),
+			members: [
+				{ name: "a", sha: "a1", pushedAt: 1 },
+				{ name: "c", sha: "c1", pushedAt: 3 },
+			],
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration: "merge(m0;a1,c1)",
+			phase: "requeued",
+			ahead: ["a", "c"],
+		});
+
+		const { actions } = await land(remote, disk, { landerCode: ["o1"] });
+
+		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
 });
 

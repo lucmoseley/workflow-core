@@ -163,6 +163,7 @@ class TransientFault extends Error {}
  * @property {readonly string[]} leftToNextRun
  * @property {(sha: string) => boolean} isOnMain
  * @property {(sha: string) => boolean} isLandedOnMain
+ * @property {(sha: string) => boolean} hasLanderCode
  * @property {(name: string, at: number) => boolean} hasLandedAfter
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
  * @property {readonly string[]} baseFiled
@@ -310,7 +311,13 @@ function takeBatch(queue, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
-	const search = p.search && isDone(p.search) ? null : p.search;
+	const passerWaits =
+		p.search?.phase === "requeued" &&
+		p.search.ahead.some(
+			(n) =>
+				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
+		);
+	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
 	return {
 		kind: "take-batch",
 		batch,
@@ -1433,6 +1440,32 @@ function owedAction(s) {
 
 /**
  * @param {QueueState} s
+ * @param {readonly QueueRef[]} waiting
+ * @param {Batch|null} search
+ */
+function landerCodeRef(s, waiting, search) {
+	const held = search?.phase === "held" ? search.members : [];
+	return [...waiting]
+		.sort(byPushOrder)
+		.find(
+			(r) =>
+				!held.some((m) => m.name === r.name && m.sha === r.sha) &&
+				s.hasLanderCode(r.sha),
+		);
+}
+
+/**
+ * @param {QueueRef|undefined} landerRef
+ * @param {Batch|null} search
+ * @returns {readonly string[]}
+ */
+function aheadOf(landerRef, search) {
+	if (landerRef) return [landerRef.name];
+	return search?.phase === "requeued" ? search.ahead : [];
+}
+
+/**
+ * @param {QueueState} s
  * @param {string} main
  * @param {Live} live
  * @param {readonly QueueRef[]} waiting
@@ -1449,8 +1482,10 @@ function fillAction(s, main, { line, search }, waiting) {
 	if (tail && ledgered(s, wholeRun(onto))?.kind === "red") return null;
 	if (search?.phase === "held" && heldExit(search, s.now, main, waiting))
 		return null;
-	const ahead = search?.phase === "requeued" ? search.ahead : [];
-	return takeBatch(waiting, onto, ahead, {
+	const landerRef = landerCodeRef(s, waiting, search);
+	// #7134
+	if (tail && landerRef) return null;
+	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
 		...s.pipeline,
 		line: [...line],
 		search,
@@ -1621,6 +1656,7 @@ function stepOrEnd(s) {
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => boolean} isLandedOn
+ * @property {(sha: string, of: string) => boolean} hasLanderCode
  * @property {(branch: string, sha: string) => void} createRef
  * @typedef {object} MergeOptions
  * @property {boolean} [fresh]
@@ -1673,7 +1709,8 @@ function stepOrEnd(s) {
  *   | "deferrals" | "kept" | "unfiled" | "leftToNextRun" | "isClosed" | "baseFiled"
  *   | "baseTicket" | "superseded"> & {pending: Map<string, Pending>,
  *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>,
- *   landedOnMain: Map<string, boolean>}} QueueRun
+ *   landedOnMain: Map<string, boolean>,
+ *   landerCode: Map<string, boolean>}} QueueRun
  * @typedef {{readonly runs: readonly TestRun[],
  *   readonly settled: Promise<Settled>, got: Settled|null}} Pending
  * @typedef {{ok: true, apply: (deps: QueueLanderDeps, run: QueueRun) =>
@@ -2743,6 +2780,16 @@ async function step(deps, before, log) {
 	const { search, line } = run.pipeline;
 	deps.beat(search?.integration ?? line[0]?.integration ?? null);
 	const refs = deps.git.refs();
+	/**
+	 * @param {Map<string, boolean>} known
+	 * @param {string} sha
+	 * @param {(sha: string, of: string) => boolean} ask
+	 */
+	const againstMain = (known, sha, ask) => {
+		const { main } = refs;
+		if (main === null) return false;
+		return readOnce(known, `${sha}@${main}`, () => ask(sha, main));
+	};
 	/** @type {readonly Landing[]|null} */
 	let landings = null;
 	const { action, slot } = nextQueueAction({
@@ -2754,13 +2801,10 @@ async function step(deps, before, log) {
 			deps.beat();
 			return deps.git.isAncestor(sha, refs.main);
 		},
-		isLandedOnMain: (sha) => {
-			const { main } = refs;
-			if (main === null) return false;
-			return readOnce(run.landedOnMain, `${sha}@${main}`, () =>
-				deps.git.isLandedOn(sha, main),
-			);
-		},
+		isLandedOnMain: (sha) =>
+			againstMain(run.landedOnMain, sha, deps.git.isLandedOn),
+		hasLanderCode: (sha) =>
+			againstMain(run.landerCode, sha, deps.git.hasLanderCode),
 		hasLandedAfter: (name, at) => {
 			landings ??= deps.landings();
 			return landings.some((l) => l.name === name && l.at > at);
@@ -2912,6 +2956,7 @@ async function runQueueLander(deps) {
 			leftToNextRun: [],
 			owningSessionStates: new Map(),
 			landedOnMain: new Map(),
+			landerCode: new Map(),
 			isClosed: readClosedTickets(deps),
 			baseFiled: [],
 			baseTicket: null,
