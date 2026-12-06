@@ -8935,6 +8935,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptEntry: run.scriptEntry,
 	envClears: [...run.envClears],
 	keepsEnv: false,
+	preserved: [],
 	stdin,
 	pending,
 });
@@ -8976,6 +8977,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} lastpipeEnv
  * @property {EnvClear[]} envClears
  * @property {boolean} keepsEnv
+ * @property {string[]} preserved
  * @property {string[]} wrapperWords
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
@@ -9186,13 +9188,24 @@ function stepAfterFlags(st, wrapper, spans) {
 }
 
 /**
- * @param {string[]} words
- * @param {string[]} spans
+ * @param {EnvClear[]} envClears
  * @param {number} at
- * @returns {EnvClear[]}
+ * @returns {(words: string[], spans: string[]) => EnvClear[]}
  */
-const statementClears = (words, spans, at) =>
-	unexportedNames(words, spans).map((only) => ({ at, only }));
+function clearsAcross(envClears, at) {
+	const clears = [...envClears];
+	return (words, spans) => {
+		const before = [...clears];
+		clears.push(
+			...unexportedNames(words, spans).map((only) => ({
+				at,
+				only,
+				except: [],
+			})),
+		);
+		return before;
+	};
+}
 
 /**
  * @param {string[]} words
@@ -9227,7 +9240,7 @@ const isUnexport = (head, flags) =>
  * @param {boolean} lastpipeEnv
  * @returns {PendingRun}
  */
-const scriptRun = (st, cmd, envClears, lastpipeEnv) => ({
+const buildScriptRun = (st, cmd, envClears, lastpipeEnv) => ({
 	envClears,
 	words: cmd.words,
 	wrapperWords: [...st.wrapperWords, ...cmd.leading],
@@ -9265,13 +9278,10 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const clears = [...st.envClears];
-	/** @type {PendingRun[]} */
-	const runs = [];
-	for (const cmd of parsedScript.commands) {
-		runs.push(scriptRun(st, cmd, [...clears], lastpipeEnv));
-		clears.push(...statementClears(cmd.words, spans, st.wrapperWords.length));
-	}
+	const clearsBefore = clearsAcross(st.envClears, st.wrapperWords.length);
+	const runs = parsedScript.commands.map((cmd) =>
+		buildScriptRun(st, cmd, clearsBefore(cmd.words, spans), lastpipeEnv),
+	);
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
@@ -9319,16 +9329,17 @@ function sweepFlags(st, wrapper, spans) {
  */
 function sweepWrapperFlags(st, w, wrapper, spans) {
 	st.keepsEnv = false;
+	st.preserved = [];
 	if (!sweepFlags(st, wrapper, spans)) return false;
 	if (w !== "sudo") return true;
 	st.envReset = true;
-	if (!st.keepsEnv) clearEnv(st, null);
+	if (!st.keepsEnv) clearEnv(st, null, st.preserved);
 	return true;
 }
 
-/** @param {Strip} st @param {string | null} only */
-function clearEnv(st, only) {
-	st.envClears.push({ at: st.wrapperWords.length, only });
+/** @param {Strip} st @param {string | null} only @param {string[]} [except] */
+function clearEnv(st, only, except = []) {
+	st.envClears.push({ at: st.wrapperWords.length, only, except });
 	st.envReset = true;
 }
 
@@ -9338,11 +9349,10 @@ function noteEnvOption(st, wrapper, name, value) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
 		if (name === "-u" || name === "--unset") clearEnv(st, value);
 	}
-	if (
-		wrapper === WRAPPERS.get("sudo") &&
-		(name === "-E" || (name === "--preserve-env" && value === ""))
-	)
+	if (wrapper !== WRAPPERS.get("sudo")) return;
+	if (name === "-E" || (name === "--preserve-env" && value === ""))
 		st.keepsEnv = true;
+	else if (name === "--preserve-env") st.preserved.push(...value.split(","));
 }
 
 /**
@@ -9561,7 +9571,7 @@ module.exports = {
 	chainAt,
 	walkCommands,
 	walkStart,
-	statementClears,
+	clearsAcross,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,

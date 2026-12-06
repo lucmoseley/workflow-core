@@ -13,7 +13,7 @@ const {
 	ghWords,
 	parseCommand,
 	runScripts,
-	statementClears,
+	clearsAcross,
 	unmask,
 	walkCommands,
 	walkGit,
@@ -371,14 +371,12 @@ function judgeScriptText(
 ) {
 	/** @type {Refusal | null} */
 	let refused = null;
-	const clears = [...envClears];
+	const clearsBefore = clearsAcross(envClears, wrapperWords.length);
 	walkCommands(
 		parseCommand(text),
 		(inner) => {
-			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: [...clears] });
-			clears.push(
-				...statementClears(inner.words, inner.spans, wrapperWords.length),
-			);
+			const clears = clearsBefore(inner.words, inner.spans);
+			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: clears });
 		},
 		{ ...ctx, cwds, callerScope, launch },
 	);

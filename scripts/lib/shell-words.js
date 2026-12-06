@@ -887,7 +887,7 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipeEnv
  */
 
-/** @typedef {{ at: number, only: string | null }} EnvClear */
+/** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
@@ -1057,14 +1057,15 @@ function stepEnvEscape(split, next) {
  * @param {string[]} leading
  * @param {RunEnv} run
  */
-function carriesVar(name, leading, { wrapperWords, envClears }) {
+function carriesVar(name, leading, run) {
+	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		0,
 		...envClears
-			.filter((c) => c.only === null || c.only === name)
-			.map((c) => leading.length + c.at),
+			.filter((c) => (c.only ?? name) === name && !c.except.includes(name))
+			.map((c) => c.at),
 	);
-	const last = [...leading, ...wrapperWords]
+	const last = wrapperWords
 		.slice(from)
 		.findLast((w) => w.startsWith(`${name}=`));
 	return last !== undefined && last.length > name.length + 1;
