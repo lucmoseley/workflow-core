@@ -1,3 +1,4 @@
+const { posix } = require("node:path");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -49,6 +50,7 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 	operatorAt,
+	findStarts,
 } = require("./shell-words.js");
 const {
 	NAME,
@@ -9009,7 +9011,7 @@ function stripOne(st, first, spans) {
 		drop(st, 3);
 		return "next";
 	}
-	if (st.judged.includes(w)) return "done";
+	if (endsUnwrap(st, w, spans)) return "done";
 	const shell = stripShellIn(st, w, spans);
 	if (shell !== null) return shell;
 	const wrapper = WRAPPERS.get(w);
@@ -9027,6 +9029,127 @@ function stripOne(st, first, spans) {
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
 }
+
+/**
+ * @param {Strip} st
+ * @param {string} w
+ * @param {string[]} spans
+ */
+function endsUnwrap(st, w, spans) {
+	if (w === "find") queueFindExecs(st, spans);
+	return w === "find" || st.judged.includes(w);
+}
+
+const FIND_EXEC_ACTIONS = ["-exec", "-ok", "-execdir", "-okdir"];
+const FIND_DIR_ACTIONS = ["-execdir", "-okdir"];
+const FIND_BATCH_ACTIONS = ["-exec", "-execdir"];
+
+const FIND_VALUED = new Set(
+	"-amin -anewer -atime -cmin -cnewer -context -ctime -files0-from -fls -fprint -fprint0 -fstype -gid -group -ilname -iname -inum -ipath -iregex -iwholename -links -lname -maxdepth -mindepth -mmin -mtime -name -newer -path -perm -printf -regex -regextype -samefile -size -type -uid -used -user -wholename -xtype".split(
+		" ",
+	),
+);
+
+/** @param {string} primary @returns {number} */
+function findValueCount(primary) {
+	if (primary === "-fprintf") return 2;
+	return FIND_VALUED.has(primary) || /^-newer[aBcmt][aBcmt]$/.test(primary)
+		? 1
+		: 0;
+}
+
+/**
+ * find refuses an action not ended by `;` (or `{} +` on -exec, -execdir):
+ * https://www.gnu.org/software/findutils/manual/html_node/find_html/Single-File.html
+ * @param {Strip} st
+ * @param {string[]} spans
+ */
+function queueFindExecs(st, spans) {
+	const texts = st.ws.map((w) => literal(w, spans).text);
+	const starts = findStarts(st.ws.slice(1), spans);
+	const inStarts = [
+		...new Map(
+			(starts.length > 0 ? starts : ["."])
+				.flatMap((start) => findStartDirs(start, spans))
+				.map(
+					(cd) =>
+						/** @type {[string, Chdir[]]} */ ([`${cd.read} ${cd.dir}`, [cd]]),
+				),
+		).values(),
+	];
+	/** @type {PendingRun[]} */
+	const runs = [];
+	for (let i = 1; i < texts.length; i++) {
+		const action = texts[i] ?? "";
+		if (!FIND_EXEC_ACTIONS.includes(action)) {
+			i += findValueCount(action);
+			continue;
+		}
+		const batches = FIND_BATCH_ACTIONS.includes(action);
+		const end = texts.findIndex(
+			(t, j) =>
+				j > i && (t === ";" || (batches && t === "+" && texts[j - 1] === "{}")),
+		);
+		if (end === -1) return;
+		const words = st.ws.slice(i + 1, end);
+		const moves = FIND_DIR_ACTIONS.includes(action) ? inStarts : [[]];
+		for (const chdirs of moves)
+			runs.push(
+				buildPendingRun(st, {
+					words,
+					leading: [],
+					chdirs,
+					unread: [],
+					stdin: null,
+					lastpipeEnv: st.lastpipeEnv,
+				}),
+			);
+		i = end;
+	}
+	st.pending.unshift(...runs);
+}
+
+/**
+ * @param {string} start
+ * @param {string[]} spans
+ * @returns {Chdir[]}
+ */
+function findStartDirs(start, spans) {
+	/** @type {Chdir[]} */
+	const dirs = [{ dir: start, read: false, holds: "always" }];
+	const { text, known } = literal(start, spans);
+	const parent = posix.dirname(text);
+	if (known && parent !== text)
+		dirs.push({ dir: parent, read: true, holds: "always" });
+	return dirs;
+}
+
+/**
+ * @param {Strip} st
+ * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
+ *   stdin: string | null, lastpipeEnv: boolean }} run
+ * @returns {PendingRun}
+ */
+const buildPendingRun = (
+	st,
+	{ words, leading, chdirs, unread, stdin, lastpipeEnv },
+) => ({
+	words,
+	wrapperWords: [...st.wrapperWords, ...leading],
+	typedWrappers: st.typedWrappers,
+	chdirs: [
+		...st.chdirs,
+		...chdirs.map((cd) => (st.envReset ? { ...cd, envReset: true } : cd)),
+	],
+	unread: [...st.unread, ...unread],
+	watched: st.watched,
+	scriptWords: st.scriptWords,
+	scriptText: st.scriptText,
+	scriptEntry: st.scriptEntry,
+	stdin,
+	...(st.envReset && { envReset: /** @type {const} */ (true) }),
+	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+});
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
@@ -9209,23 +9332,9 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	/** @type {PendingRun[]} */
-	const runs = parsedScript.commands.map((cmd) => ({
-		words: cmd.words,
-		wrapperWords: [...st.wrapperWords, ...cmd.leading],
-		typedWrappers: st.typedWrappers,
-		chdirs: [
-			...st.chdirs,
-			...cmd.chdirs.map((cd) => (st.envReset ? { ...cd, envReset: true } : cd)),
-		],
-		unread: [...st.unread, ...cmd.unread],
-		watched: st.watched,
-		scriptWords: st.scriptWords,
-		scriptText: st.scriptText,
-		scriptEntry: st.scriptEntry,
-		stdin: cmd.stdin,
-		...(st.envReset && { envReset: /** @type {const} */ (true) }),
-		...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
-	}));
+	const runs = parsedScript.commands.map((cmd) =>
+		buildPendingRun(st, { ...cmd, lastpipeEnv }),
+	);
 	const [first, ...later] = runs;
 	replaceWithScript(st, first?.words ?? []);
 	if (first)
