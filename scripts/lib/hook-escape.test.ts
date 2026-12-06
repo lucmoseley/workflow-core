@@ -418,6 +418,30 @@ describe("a -c script or eval text read in part (#6866)", () => {
 	});
 });
 
+describe("a -c script reads its run heads in its own scope (#6999)", () => {
+	it('bash -c "x=gh; \\$x pr create" passes, logging nothing', () => {
+		const log = vi.fn();
+		expect(denial('bash -c "x=gh; \\$x pr create"', { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("bash -c '$y pr create', whose head cannot be read, passes logged once as unjudged", () => {
+		const log = vi.fn();
+		expect(denial("bash -c '$y pr create'", { log })).toBeNull();
+		expect(log).toHaveBeenCalledOnce();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			"$y pr create",
+		);
+	});
+
+	it("refuses an eval in the script that runs an escape held in a variable the child inherits", () => {
+		expect(
+			denial('export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c \'eval "$S"\''),
+		).toContain(FRAMING);
+	});
+});
+
 describe("what it does not judge", () => {
 	it.each([
 		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
