@@ -963,6 +963,15 @@ describe("lib/suite-background.js", () => {
 				'x="timeout 9 timeout 9"; $x npm run test',
 				'x="timeout 9 timeout 9"; npm run test',
 			],
+			[
+				'x="timeout"; y="9 timeout 9"; $x $y npm run test',
+				'x="timeout"; y="9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout"; y="9 nohup"; $x $y npm run test &',
+				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
+			],
+			["timeout 9 env timeout 9 npm run test", "env npm run test"],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
