@@ -2426,7 +2426,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			["gh=/start"],
 		],
 	])(
-		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811)",
+		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811, #6714)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual(placed);
 		},
@@ -2476,7 +2476,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
 		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
 	])(
-		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858)",
+		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858, #6714)",
 		(command, vars, placed) => {
 			expect(
 				cwds(command, "/start", vars).filter((c) => c.startsWith("gh=")),
