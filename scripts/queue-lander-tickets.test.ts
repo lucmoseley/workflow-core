@@ -9,6 +9,7 @@ import {
 	git,
 	installStubTracker,
 	landerSandbox,
+	logPushOrder,
 	markers,
 	pushQueue,
 	remote,
@@ -17,7 +18,7 @@ import {
 	stubTester,
 	work,
 } from "./lib/lander-testkit.ts";
-import { logEnqueue, queueLogFile } from "./lib/queue-log.js";
+import { queueLogFile } from "./lib/queue-log.js";
 
 const stubTracker = installStubTracker();
 
@@ -32,11 +33,8 @@ describe("a run", () => {
 		git(work, "push", "-q", "origin", `${main}:main`);
 		const a = pushQueue("a", seed, () => fs.writeFileSync(shared, "a\n"));
 		const b = pushQueue("b", seed);
-		fs.mkdirSync(markers(), { recursive: true });
+		logPushOrder(["a", a], ["b", b]);
 		const log = queueLogFile(work);
-		const at = Date.now();
-		logEnqueue(log, { ref: "refs/heads/queue/a", sha: a, at: at - 2000 });
-		logEnqueue(log, { ref: "refs/heads/queue/b", sha: b, at: at - 1000 });
 		const { gh, readStore } = stubTracker();
 
 		const r = await runLander(stubTester(0), gh.env);

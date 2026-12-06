@@ -20,10 +20,11 @@ import {
 	pushQueue,
 	remote,
 	runLander,
+	stubHooks,
 	stubTester,
+	useAnchorsMergeDriver,
 	work,
 } from "./lib/lander-testkit.ts";
-import { shellQuote } from "./lib/sh-quote.mts";
 
 landerSandbox({ coreHost: true });
 afterEach(removeTemps);
@@ -49,16 +50,7 @@ it("lands three refs in one batch, the guard-registry row carried through a merg
 	review();
 	const base = commit("registry");
 	git(work, "push", "-q", "origin", `${base}:main`);
-	fs.writeFileSync(
-		path.join(work, ".git", "info", "attributes"),
-		`${ANCHORS} merge=registry-anchors\n`,
-	);
-	git(
-		work,
-		"config",
-		"merge.registry-anchors.driver",
-		`node ${shellQuote(path.resolve(__dirname, "merge-registry-anchors.js"))} %O %A %B`,
-	);
+	useAnchorsMergeDriver(ANCHORS);
 	const edit = (file: string, body: string) => () => {
 		fs.writeFileSync(path.join(work, file), body);
 		review();
@@ -82,10 +74,9 @@ it("lands three refs in one batch, the guard-registry row carried through a merg
 			),
 		),
 	];
-	fs.writeFileSync(
-		path.join(work, ".git", "hooks", "pre-commit"),
-		"#!/bin/sh\nWFC_RULES_DIR= WFC_RULES_FALLBACK_DIR= CLAUDE_CODE_SESSION_ID=lander WFC_ANCHOR_LOCKS='[]' exec node scripts/check-guard-registry.js --against HEAD\n",
-		{ mode: 0o755 },
+	stubHooks(
+		["pre-commit"],
+		"WFC_RULES_DIR= WFC_RULES_FALLBACK_DIR= CLAUDE_CODE_SESSION_ID=lander WFC_ANCHOR_LOCKS='[]' exec node scripts/check-guard-registry.js --against HEAD\n",
 	);
 
 	const r = await runLander(stubTester(0));

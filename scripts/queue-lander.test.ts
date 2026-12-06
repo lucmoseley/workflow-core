@@ -8,6 +8,7 @@ import {
 	commit,
 	git,
 	landerSandbox,
+	logPushOrder,
 	markers,
 	pushQueue,
 	remote,
@@ -15,11 +16,10 @@ import {
 	runLander,
 	stubHooks,
 	stubTester,
+	useAnchorsMergeDriver,
 	work,
 } from "./lib/lander-testkit.ts";
-import { logEnqueue, queueLogFile } from "./lib/queue-log.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.mts";
 
 landerSandbox({ coreHost: true });
 
@@ -41,15 +41,11 @@ const pushQueueAt = (name: string, from: string, date: string) => {
 };
 
 describe("a run", () => {
-	it("lands two queue refs as one merged batch in the order the queue log says they were pushed, not by their committer times, gating each member's merge and the batch once with no post-commit hook, ledgers it green and deletes both refs (#4545)", async () => {
+	it("lands two queue refs as one merged batch in the order the queue log says they were pushed, not by their committer times, gating each member's merge and the batch once with no post-commit hook (#4545), ledgers it green and deletes both refs", async () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = pushQueueAt("a", seed, "2026-11-02T00:00:00Z");
 		const b = pushQueueAt("b", seed, "2026-11-01T00:00:00Z");
-		fs.mkdirSync(markers(), { recursive: true });
-		const log = queueLogFile(work);
-		const at = Date.now();
-		logEnqueue(log, { ref: "refs/heads/queue/a", sha: a, at: at - 2000 });
-		logEnqueue(log, { ref: "refs/heads/queue/b", sha: b, at: at - 1000 });
+		logPushOrder(["a", a], ["b", b]);
 		const calls = stubHooks(["pre-commit", "commit-msg", "post-commit"]);
 
 		const r = await runLander(stubTester(0));
@@ -133,16 +129,7 @@ describe("a run", () => {
 		writeANCHORS({ "x.js": "0000" });
 		const base = commit("anchors");
 		git(work, "push", "-q", "origin", `${base}:main`);
-		fs.writeFileSync(
-			path.join(work, ".git", "info", "attributes"),
-			`${ANCHORS} merge=registry-anchors\n`,
-		);
-		git(
-			work,
-			"config",
-			"merge.registry-anchors.driver",
-			`node ${shellQuote(path.resolve(__dirname, "merge-registry-anchors.js"))} %O %A %B`,
-		);
+		useAnchorsMergeDriver(ANCHORS);
 		pushQueue("a", base, () =>
 			writeANCHORS({ "a.js": "aaaa", "x.js": "0000" }),
 		);
