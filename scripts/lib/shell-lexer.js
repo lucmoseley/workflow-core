@@ -600,6 +600,7 @@ class Lexer {
 
 	/** @param {string} c */
 	pop(c) {
+		const closedFrame = this.frames.slice(-1);
 		const start = this.quoteWordStarts[this.frames.length - 1];
 		this.frames = this.frames.slice(0, -1);
 		if (this.frames) {
@@ -607,7 +608,8 @@ class Lexer {
 			if (start !== undefined) this.keepQuoteWord(start);
 			return;
 		}
-		this.out += this.recordSpan(this.quote + this.span);
+		const closer = QUOTE_FRAMES.includes(closedFrame) ? "" : c;
+		this.out += this.recordSpan(this.quote + this.span + closer);
 		this.span = "";
 		this.quotedTicks = [];
 		this.quoteWords = [];
@@ -1102,7 +1104,6 @@ class Lexer {
 	closeArithmetic(text, i) {
 		if (text.charAt(i) !== ")") return this.relexAsSubshells();
 		this.arith = null;
-		this.span += ")";
 		this.pop(")");
 		return i + 1;
 	}
