@@ -725,8 +725,7 @@ class Lexer {
 	lexTopStop(text, j, plain) {
 		const c = text.charAt(j);
 		if (c === "`") {
-			this.scopes.backtick(this.out.length);
-			this.inBackticks = true;
+			this.stepBareBody();
 			this.out += c;
 		} else if (c === "#") {
 			if (this.isAtWordStart()) this.inComment = true;
@@ -937,7 +936,7 @@ class Lexer {
 		const c = text.charAt(j);
 		if (c === "\\") this.escaped = true;
 		else {
-			if (c === "`") this.closeBareBody();
+			if (c === "`") this.stepBareBody();
 			this.out += c;
 		}
 		return j + 1;
@@ -948,9 +947,9 @@ class Lexer {
 		if (text) this.out += this.recordSpan(`${BARE_BODY}${text}`);
 	}
 
-	closeBareBody() {
+	stepBareBody() {
 		this.scopes.backtick(this.out.length);
-		this.inBackticks = false;
+		this.inBackticks = !this.inBackticks;
 	}
 
 	/** @param {string} text @param {number} i */

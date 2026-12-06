@@ -10113,9 +10113,9 @@ describe("a bare backtick body bash's outer reader takes raw, to its closing tic
 	);
 
 	it("walks no heredoc body line the pass leaves outside a quote", () => {
-		expect(
-			walkedRuns("echo `echo \\\\' <<E\ngh z\nE\necho \\\\'`"),
-		).not.toContain("gh z");
+		const runs = walkedRuns("echo `echo \\\\' <<E\ngh z\nE\necho \\\\'`");
+		expect(runs).not.toContain("gh z");
+		expect(runs).not.toContain("E");
 	});
 
 	it.each([

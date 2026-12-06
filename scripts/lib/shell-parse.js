@@ -357,27 +357,20 @@ function quoteAfter(quote, step) {
 function buildDollarSubstitution(raw, { nested, closed }) {
 	const command = backtickCommand(nested ? dropComments(raw) : raw, false);
 	const body = buildDollarText(withLoneBackslashEscaped(command), true);
-	const close = ")".repeat(unclosedParens(body) + 1);
+	const close = ")".repeat(scopeBalance(body).open + 1);
 	return `$(${body}${closed || nested ? close : ""}`;
 }
 
-/** #6762 @param {string} inside */
-function scopesClosedPast(inside) {
+/** #6546, #6681, #6762 @param {string} text @returns {{ open: number, past: number }} */
+function scopeBalance(text) {
 	let open = 0;
 	let past = 0;
-	for (const step of scopeSteps(inside)) {
+	for (const step of scopeSteps(text)) {
 		open += step;
 		if (open < 0) past++;
 		open = Math.max(0, open);
 	}
-	return past;
-}
-
-/** #6546, #6681 @param {string} body */
-function unclosedParens(body) {
-	let open = 0;
-	for (const step of scopeSteps(body)) open = Math.max(0, open + step);
-	return open;
+	return { open, past };
 }
 
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
@@ -948,15 +941,12 @@ function relexBackticks({ masked, bodies }, spans, nested) {
 	let taken = 0;
 	/** @type {ReadBodies} */
 	const read = { inOrder: [], stray: [...bodies.stray] };
-	/** @param {number} at */
-	const takeBodiesTo = (at) => {
-		const opened = heredocOpeners(masked.slice(0, at), spans).length;
-		read.inOrder.push(...bodies.inOrder.slice(taken, opened));
-		taken = Math.max(taken, opened);
-	};
 	for (const { at, end } of topBackticks(masked)) {
-		takeBodiesTo(at);
-		text += masked.slice(from, at);
+		const before = masked.slice(from, at);
+		const opened = heredocOpeners(before, spans).length;
+		read.inOrder.push(...bodies.inOrder.slice(taken, taken + opened));
+		taken += opened;
+		text += before;
 		const inside = masked.slice(at + 1, end < 0 ? undefined : end - 1);
 		const command = withLoneBackslashEscaped(
 			backtickCommand(asWritten(inside, spans), false),
@@ -965,8 +955,8 @@ function relexBackticks({ masked, bodies }, spans, nested) {
 		read.inOrder.push(...body.bodies.inOrder);
 		read.stray.push(...body.bodies.stray);
 		const closed = end >= 0 || nested;
-		const closers = closed ? ")".repeat(unclosedParens(body.text) + 1) : "";
-		text += `$(${body.text}${closers}${")".repeat(scopesClosedPast(inside))}`;
+		const closers = closed ? ")".repeat(scopeBalance(body.text).open + 1) : "";
+		text += `$(${body.text}${closers}${")".repeat(scopeBalance(inside).past)}`;
 		from = end;
 		if (end < 0) break;
 	}
@@ -1716,17 +1706,16 @@ function openHeredocs(lx, inSubst, openParens) {
 	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
 		const slot = { expands, text: "" };
 		slots.push(slot);
-		const ticks = backticksFrom(mask, at);
-		const tickAfter = lx.inBackticks;
+		const openTick = lx.inBackticks ? backticksFrom(mask, at).slice(-1) : [];
 		const holdsFrom = Math.min(
 			...openParens
 				.filter((paren) => paren.at > at && paren.kind === "subst")
 				.map((paren) => paren.at),
-			...(tickAfter ? ticks.slice(-1) : []),
+			...openTick,
 		);
 		const holding =
 			openParens.filter((paren) => paren.at >= holdsFrom).length +
-			(tickAfter ? 1 : 0);
+			openTick.length;
 		heredocsRead.push({
 			heredoc: { term, dash, inSubst, slot },
 			holding,

@@ -1624,7 +1624,6 @@ module.exports = {
 	hasExpansion,
 	isBareSpan,
 	BARE_BODY,
-	BACKTICK_ESCAPES,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
 	parseEscapeRuns,
