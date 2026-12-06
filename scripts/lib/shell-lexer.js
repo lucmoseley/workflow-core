@@ -273,7 +273,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
 
 /** @typedef {{ depth: number, openedInSubstitutions: number, openedInBackticks: boolean }} Subscript */
 
-/** @typedef {{ start: number, close: number }} QuoteWord */
+/** @typedef {{ start: number, closeAt: number }} QuoteWord */
 
 const WORD_END = new RegExp(`[${METACHARACTERS}]`);
 
@@ -627,7 +627,7 @@ class Lexer {
 	/** @param {number} start */
 	keepQuoteWord(start) {
 		this.quoteWords = this.quoteWords.filter((word) => word.start < start);
-		this.quoteWords.push({ start, close: this.span.length - 1 });
+		this.quoteWords.push({ start, closeAt: this.span.length - 1 });
 	}
 
 	/** @param {string} piece */
@@ -1584,8 +1584,8 @@ class Lexer {
 		for (const word of this.quoteWords) {
 			tail +=
 				maskTail(next, word.start) +
-				this.recordSpan(this.span.slice(word.start, word.close));
-			next = word.close + 1;
+				this.recordSpan(this.span.slice(word.start, word.closeAt));
+			next = word.closeAt + 1;
 		}
 		return this.prefix + this.quote + tail + maskTail(next, this.span.length);
 	}
