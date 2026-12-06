@@ -114,12 +114,6 @@ const isChildShellMark = (segment) => segment.startsWith(CHILD_SHELL_MARK);
 const isMarkSegment = (segment) =>
 	segment.startsWith(SCOPE_MARK) || isChildShellMark(segment);
 
-/** @param {string} segment */
-const isScopeSegment = (segment) =>
-	segment === SCOPE_OPEN ||
-	segment === SCOPE_CLOSE ||
-	isChildShellMark(segment);
-
 const JOIN = Object.freeze({
 	NONE: "",
 	AND: "a",
@@ -3639,7 +3633,7 @@ function bodyWrites(parsed) {
 /** @param {Parsed} parsed @param {number} i @returns {(string | null)[]} */
 function segmentWrites(parsed, i) {
 	const segment = segmentAt(parsed.segments, i);
-	if (isScopeSegment(segment)) return [];
+	if (isMarkSegment(segment)) return [];
 	const cw = segmentWords(parsed, i);
 	const { harvested, unmodelled } = writtenNames(
 		cw,
@@ -5187,7 +5181,7 @@ function isLastpipeEnvExportedIn(parsed) {
 /** @param {Parsed} parsed @param {number} segIdx */
 function readSegmentCommand(parsed, segIdx) {
 	const segment = segmentAt(parsed.segments, segIdx);
-	if (isScopeSegment(segment)) return null;
+	if (isMarkSegment(segment)) return null;
 	const cw = segmentWords(parsed, segIdx);
 	return {
 		command: buildReadCommand(
@@ -6499,7 +6493,7 @@ const unglobbedText = (spans) => (word) =>
  * @returns {SegmentReach}
  */
 function segmentReach(parsed, segment, i, names) {
-	if (isScopeSegment(segment)) return "none";
+	if (isMarkSegment(segment)) return "none";
 	const { opens } = compoundWords(segment);
 	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
 	const place = buildSegmentPlace(parsed, i);
