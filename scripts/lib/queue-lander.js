@@ -1455,6 +1455,15 @@ function landerCodeRef(s, waiting, search) {
 }
 
 /**
+ * @param {QueueState} s
+ * @param {readonly Batch[]} line
+ * @param {QueueRef|undefined} landerRef
+ */
+const landerCodeHolds = (s, line, landerRef) =>
+	landerRef !== undefined ||
+	line.some((b) => included(b).some((m) => s.hasLanderCode(m.sha)));
+
+/**
  * @param {QueueRef|undefined} landerRef
  * @param {Batch|null} search
  * @returns {readonly string[]}
@@ -1484,7 +1493,7 @@ function fillAction(s, main, { line, search }, waiting) {
 		return null;
 	const landerRef = landerCodeRef(s, waiting, search);
 	// #7134
-	if (tail && landerRef) return null;
+	if (tail && landerCodeHolds(s, line, landerRef)) return null;
 	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
 		...s.pipeline,
 		line: [...line],

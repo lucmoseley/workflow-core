@@ -610,6 +610,32 @@ describe("the green path", () => {
 		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
 	});
 
+	it("fills no batch behind a lone lander-code ref in flight, so its landing relaunches before old code takes another (#7134)", async () => {
+		const remote = buildRemoteOf("m0", { own: { sha: "o1", pushedAt: 1 } });
+		const L = "merge(m0;o1)";
+		let polls = 0;
+
+		const { end, actions } = await land(remote, buildFreshDisk(), {
+			parallel: true,
+			landerCode: ["o1"],
+			onAsk: (sha, r) => {
+				if (sha === L) r.refs.set("b", { sha: "b1", pushedAt: 2 });
+			},
+			gate: (key, events) =>
+				key !== L || events.includes(`ask merge(${L};b1)`) || ++polls > 50,
+			mainMoved: (sha) => sha === L,
+		});
+
+		expect(end).toEqual({
+			kind: "exit",
+			reason:
+				"main changed this lander's own code; a fresh run takes the queue",
+			relaunch: L,
+		});
+		expect(taken(actions)).toEqual([["own@o1"]]);
+		expect(remote.refs.has("b")).toBe(true);
+	});
+
 	it("lands a lone ref as the integration commit its merge names, and deletes it", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, onMain: true },
