@@ -472,26 +472,14 @@ function stripRedirects(typedIn, noRedirects) {
 	let i = 0;
 	for (let w = words[i]; w !== undefined; w = words[i]) {
 		const token = entryAt(typedIn, i, "typed word");
-		const from = out.length;
 		i++;
 		if (w === "[[") cond = true;
 		if (w === "]]") cond = false;
 		if (!cond) i = cutRedirects(w, words, i, { out, redirs });
 		else if (w) out.push(w);
-		typed.push(...cutTyped(token, out.slice(from)));
+		while (typed.length < out.length) typed.push(token);
 	}
 	return { words: out, typed, redirs };
-}
-
-/**
- * @param {TypedWord} token @param {string[]} pieces
- * @returns {TypedWord[]}
- */
-function cutTyped(token, pieces) {
-	const [only, extra] = pieces;
-	if (only !== undefined && extra === undefined && token.text.startsWith(only))
-		return [only === token.text ? token : { start: token.start, text: only }];
-	return pieces.map(() => token);
 }
 
 /** @param {string[]} words */

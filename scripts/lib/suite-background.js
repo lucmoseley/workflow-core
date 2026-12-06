@@ -190,13 +190,27 @@ function typedSpelling(cmd, indices, spans) {
  */
 function typedCover(cmd, indices, spans) {
 	return [...new Set(indices.map((i) => typedWordAt(cmd, i)))].map((word) => {
-		const quotedRest = cmd.typed.flatMap((t, i) =>
-			t === word && !indices.includes(i)
-				? [shellQuote(literal(wordAt(cmd, i), spans).text)]
-				: [],
-		);
-		return { start: word.start, spelling: word.text, quotedRest };
+		const fields = cmd.typed.flatMap((t, i) => (t === word ? [i] : []));
+		const quotedRest = fields
+			.filter((i) => !indices.includes(i))
+			.map((i) => shellQuote(literal(wordAt(cmd, i), spans).text));
+		return {
+			start: word.start,
+			spelling: spellingOf(cmd, word, fields),
+			quotedRest,
+		};
 	});
+}
+
+/**
+ * @param {Judged} cmd @param {import("./shell-parse.js").TypedWord} word
+ * @param {number[]} fields
+ */
+function spellingOf(cmd, word, fields) {
+	const [only, extra] = fields;
+	const own =
+		only === undefined || extra !== undefined ? null : wordAt(cmd, only);
+	return own !== null && word.text.startsWith(own) ? own : word.text;
 }
 
 /** @param {Judged} cmd @param {number} at */
