@@ -4887,7 +4887,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		});
 		const call = callEndingAt(parsed, possibleRuns, segIdx, bodyMoves);
 		const before = call ? scriptSnapshot(state) : null;
-		state = doubtScriptBodyWrites(state, parsed, segIdx, spans);
+		state = doubtScriptBodyWrites(state, parsed, segIdx);
 		stepScriptSegment(segment, segIdx);
 		if (isSpliceUnread(parsed, segIdx, scriptScope))
 			state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
@@ -4904,16 +4904,13 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 
 /**
  * #6773
- * @param {ScriptState} state @param {Parsed} parsed @param {number} segIdx @param {string[]} spans
+ * @param {ScriptState} state @param {Parsed} parsed @param {number} segIdx
  * @returns {ScriptState}
  */
-function doubtScriptBodyWrites(state, parsed, segIdx, spans) {
+function doubtScriptBodyWrites(state, parsed, segIdx) {
 	const names = bodyWrites(parsed).get(segIdx);
 	if (!names) return state;
-	const held = [
-		...state.locals.keys(),
-		...state.exports.map((w) => assignedName(w, spans)),
-	];
+	const held = [...state.locals.keys(), ...state.exports.keys()];
 	return doubtScriptMoves(state, {
 		names: names.includes(null)
 			? held
@@ -5157,7 +5154,7 @@ function assignAlone(state, words, assigned, where) {
 	for (const w of assigned) {
 		const name = assignedName(w, spans);
 		locals.set(name, w);
-		if (exports.has(name)) setLast(exports, name, w);
+		if (exports.has(name)) setAsNewest(exports, name, w);
 	}
 	const { set, lostTo } = assignedNames(
 		assigned.map((w) => literal(w, spans).text),
@@ -5328,7 +5325,7 @@ function exportWords(state, { head, kind }, args, { spans, sure }) {
 function recordExport(exports, { name, value, sure }) {
 	if (!sure) {
 		if (exports.has(name)) exports.set(name, null);
-	} else if (value !== undefined) setLast(exports, name, value);
+	} else if (value !== undefined) setAsNewest(exports, name, value);
 	else if (!exports.has(name)) exports.set(name, null);
 }
 
@@ -5337,7 +5334,7 @@ function recordExport(exports, { name, value, sure }) {
  * @param {string} name
  * @param {string | null} value
  */
-function setLast(exports, name, value) {
+function setAsNewest(exports, name, value) {
 	exports.delete(name);
 	exports.set(name, value);
 }
