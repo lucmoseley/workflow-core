@@ -1227,13 +1227,29 @@ describe("walkCommands", () => {
 	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
 		expect(
 			walkMap(
-				'echo $X; echo "$X"; echo $G',
-				(c) => c.settleWord(c.words[1] ?? ""),
+				'echo "$X"',
+				(c) => [
+					c.settleWord("$X"),
+					c.settleWord(c.words[1] ?? ""),
+					c.settleWord("$G"),
+				],
 				{
 					vars: { X: " gh  issue", G: "gh *" },
 				},
 			),
-		).toEqual(["\0gh\0issue", " gh  issue", null]);
+		).toEqual([["\0gh\0issue", " gh  issue", null]]);
+	});
+
+	it("runs a blank-holding value as the fields bash splits it into, one field in quotes, and a glob-holding one as typed (#6006, #6827)", () => {
+		expect(
+			walkMap(
+				'echo $X; echo "$X"; echo $G',
+				(c) => c.words.slice(1).map((w) => literal(w, c.spans).text),
+				{
+					vars: { X: " gh  issue", G: "gh *" },
+				},
+			),
+		).toEqual([["gh", "issue"], [" gh  issue"], ["$G"]]);
 	});
 
 	it.each([
@@ -2726,6 +2742,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=/usr",
 		);
+	});
+
+	it("reads a declaring command's expanded arguments for the integer attribute, as bash does (#6736, #6827)", () => {
+		expect(cwds("x=n; declare -i $x; n=5; cd /usr; gh x").at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(cwds('x="-i n"; declare $x; n=5; cd /usr; gh x').at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(
+			cwds('declare -i n; x="-v n"; printf $x %s "$X"; cd /usr; gh x').at(-1),
+		).toBe("gh=");
 	});
 
 	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
@@ -5063,7 +5091,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 
 	it("resolves a target through the cwd and the command's own assignments, and leaves an unknown one empty", () => {
 		expect(targets("cd sub && tee x")).toBe("write x /start/sub/x\n");
-		expect(targets('D=/d; cp a "$D/"')).toBe("write $D//a /d/a\n");
+		expect(targets('D=/d; cp a "$D/"')).toBe("write /d/a /d/a\n");
 		expect(targets('cp "$UNSET_FOR_TEST" /d/')).toBe(
 			"write /d/$UNSET_FOR_TEST /d/$UNSET_FOR_TEST\n",
 		);
@@ -5267,13 +5295,13 @@ describe("path resolution", () => {
 		expect(tree(command)).toBeNull();
 	});
 
-	it("refuses a variable whose value carries whitespace", () => {
+	it("resolves a quoted variable whose value carries whitespace to the one word bash hands over (#6827)", () => {
 		expect(
 			tree('cd "$WFC_ODD" && git checkout x', {
 				...ENV,
 				WFC_ODD: `${DIR} spaced`,
 			}),
-		).toBeNull();
+		).toBe(`${DIR} spaced`);
 	});
 
 	it("refuses a variable whose value carries a shell metacharacter", () => {
@@ -7590,11 +7618,6 @@ describe("path resolution through the git walk", () => {
 			{ WFC_WT: WORKTREE },
 		],
 		[
-			"refuses a variable whose value carries whitespace",
-			'cd "$WFC_ODD" && git checkout x',
-			{ WFC_ODD: `${DIR} spaced` },
-		],
-		[
 			"refuses a variable whose value carries a shell metacharacter",
 			'cd "$WFC_ODD" && git checkout x',
 			{ WFC_ODD: `${DIR}/$(id)` },
@@ -7606,6 +7629,15 @@ describe("path resolution through the git walk", () => {
 		],
 	])("%s, logging it", (_, command, vars) => {
 		unresolved(command, { ...ENV, ...vars });
+	});
+
+	it("reads a quoted variable whose value carries whitespace as the one path bash hands over (#6827)", () => {
+		const r = judged('cd "$WFC_ODD" && git checkout x', {
+			...ENV,
+			WFC_ODD: `${DIR} spaced`,
+		});
+		expect(r.out).toBe("");
+		expect(r.logged).toEqual([]);
 	});
 
 	it("reads an empty path as the cwd, which is where the shell leaves it (#301)", () => {
@@ -8213,7 +8245,7 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 			{ isDir: (d) => dirs.includes(d) },
 		).calls.map((c) => c.tree);
 
-	it("is sure of a cd to a directory that is there, and of no other (#4009)", () => {
+	it("is sure of a cd to a directory that is there, and of no other (#4009, #6827)", () => {
 		expect(sure(`cd ${WORKTREE}; git checkout x`, [WORKTREE])).toEqual([
 			WORKTREE,
 		]);
@@ -8222,6 +8254,9 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 			WORKTREE,
 			SHARED,
 		]);
+		expect(
+			sure(`d="${WORKTREE} x"; cd $d; git checkout x`, [WORKTREE]),
+		).toEqual([WORKTREE, SHARED]);
 	});
 
 	it("moves nothing for a cd behind `&` (#4009)", () => {
@@ -10208,7 +10243,7 @@ const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 		over,
 	).at(-1);
 
-describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
 		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
@@ -10222,6 +10257,19 @@ describe("the walk reads a command held in an array or a variable as the words b
 		[`s=pr; a=(gh "$s" create); "\${a[@]}"`, ["gh", "pr", "create"]],
 		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
 		["x=gh; $x pr create", ["gh", "pr", "create"]],
+		[`a=(gh pr); command "\${a[@]}" create`, ["command", "gh", "pr", "create"]],
+		["x=gh; env A=1 $x pr", ["env", "A=1", "gh", "pr"]],
+		["x=pr; gh $x create --fill", ["gh", "pr", "create", "--fill"]],
+		[`a=(pr create); gh "\${a[@]}" --fill`, ["gh", "pr", "create", "--fill"]],
+		['x="pr create"; gh "$x"', ["gh", "pr create"]],
+		['gh "$u" create', ["gh", "$u", "create"]],
+		['x=gh; command "$u" pr', ["command", "$u", "pr"]],
+		['x="gh pr"; declare -x y=$x', ["declare", "-x", "y=$x"]],
+		['x="/o s"; export d=$x', ["export", "d=$x"]],
+		['x="1 gh"; env A=$x pr', ["env", "A=1", "gh", "pr"]],
+		['x="a b"; [[ $x == "a b" ]]', ["[[", "$x", "==", "a b", "]]"]],
+		['x="y=gh"; export $x; $y pr', ["gh", "pr"]],
+		["y=gh; x=y; declare $x=pr; $y z", ["$y", "z"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
@@ -10246,20 +10294,28 @@ describe("the walk reads a command held in an array or a variable as the words b
 		},
 	);
 
-	it("resolves no path from an array of several elements, which bash splits", () => {
+	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
 		expect(
 			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>
-				c.words.slice(-2).map((w) => c.resolveWord(w)),
+				c.words.slice(2).map((w) => c.resolveWord(w)),
 			).at(-1),
-		).toEqual([null, null]);
+		).toEqual([".git", "x", ".git", "x"]);
 	});
 
-	it("settles an array expansion inside eval's text into its elements", () => {
+	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
+		expect(
+			walkMap(`a=(gh pr); nohup "${"$"}{a[@]}" create`, (c) =>
+				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
+			).at(-1),
+		).toEqual([["gh", "pr", "create"]]);
+	});
+
+	it("splits an array expansion eval runs into its elements (#6827)", () => {
 		expect(
 			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
 				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
 			).at(-1),
-		).toEqual(["eval", "gh pr create"]);
+		).toEqual(["eval", "gh", "pr", "create"]);
 	});
 
 	it("reads the eval text of a run, null where a word cannot be read", () => {
