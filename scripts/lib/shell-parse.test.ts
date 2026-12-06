@@ -92,10 +92,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
+	const ports = buildPorts(over);
 	walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], ports.vars),
 		(cmd) => out.push(fn(cmd)),
-		buildPorts(over),
+		ports,
 	);
 	return out;
 };
@@ -2218,6 +2219,195 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
 		},
 	);
+
+	it.each([
+		`bash -c 'cd /b; '$(gh x)"true\n"$(gh w)"gh y"`,
+		`bash -c 'cd /b; '\`gh x\`"true\n"\`gh w\`"gh y"`,
+		`bash -c 'cd /b; '<(gh x)"true\n"<(gh w)"gh y"`,
+	])(
+		"walks a split shell script word running on through a second substitution, the substitutions in the outer shell and the script's lines in it, %s (#6811)",
+		(command) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual([
+				"gh=/start",
+				"gh=/start",
+				"$()gh=/b",
+			]);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b' $(gh x\n) "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' "a\ngh y"; gh z`, ["gh=/start"]],
+		[`sudo bash -c 'cd /b' x 'a\ngh y'`, []],
+		[`bash -c 'eval "$1"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'eval "$1"' x "a\ngh y"; true`, ["gh=/start"]],
+		[`bash -c 'for a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'for a do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'select a; do eval "$a"; done' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c 'while getopts c: o; do eval "$OPTARG"; done' x -c "a\ngh y"`,
+			["gh=/start"],
+		],
+		[`bash -c '. ./s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'true; source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'n=1; eval "x=\\\${$n}"' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -ox errexit "a\ngh y"`, ["gh=/start"]],
+		[`bash -co errexit 'cd /b' "a\ngh y"`, []],
+		[`bash -c '\\source s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '"source" s.sh' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c '\`. ./s.sh\`' x "a\ngh y"`, ["gh=/start"]],
+		[`BASH_ENV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export BASH_ENV=./s.sh; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -oc pipefail 'cd /b' x "a\ngh y"`, []],
+		[
+			`bash -c 'shopt -s expand_aliases\nalias s=.\ns ./s.sh' x "a\ngh y"`,
+			["gh="],
+		],
+		[`bash --rcfile ./s.sh -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -ic true x "a\ngh y"`, ["gh=/start"]],
+		[`ENV=./s.sh sh -c true x "a\ngh y"`, ["gh=/start"]],
+		[`export "BASH_ENV=./s.sh"; bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`env BASH_E\\NV=./s.sh bash -c true x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'enable -f ./x.so x' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -e -o pipefail -c 'cd /b' x "a\ngh y"`, []],
+		[`bash -c 'let BASH_ARGV0' 'a[$(true\ngh y)]'`, ["gh=/start"]],
+		[`bash -c 'for PS4; do set -x; :; done' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b; mkdir c && cd c; pwd' x "a\ngh y"`, []],
+		[`bash -c -x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -x 'cd /b' "a\ngh y"`, ["gh=/start"]],
+		[`bash -c -e 'cd /b' "a\ngh y"`, []],
+		[`bash -c 'echo eval' x "a\ngh y"`, []],
+		[`PS4='$(eval "$1")' bash -xc 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash -o xtrace -c 'echo hi' x "true\ngh y"`, ["gh=/start"]],
+		[`env SHELLOPTS=xtrace bash -c 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash --debugger -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -O extdebug -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }; export -f echo; bash -c 'echo hi' 'true\ngh y'`,
+			["gh=/start"],
+		],
+		[`set -a; cd() { eval "$0"; }; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[`declare -fx cd; bash -c cd "true\ngh y"`, ["gh=/start"]],
+		[
+			`e=; env "BASH\${e}_FUNC_cd%%=(\${e}) { eval \\"\\$0\\"; }" bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+		[
+			`x=P; export "\${x}S4=\\$(eval \\"\\$1\\")"; bash -c 'echo hi' x "true\ngh y"`,
+			["gh=/start"],
+		],
+		[`eval bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`exec bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[
+			`bash -c\${U- bash<<<\\$1} 'cd /b' $(gh x\n) "a\ngh y"`,
+			["gh=/start", "gh=/start"],
+		],
+		[`bash -c$(printf ' eval x') 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -c 'cd /b' x "fix parse() function\ngh y"`, []],
+		[`time bash -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`true $(gh x\n); bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[`echo $(gh x\n) bash -c 'cd /b' x "a\ngh y"`, ["gh=/start", "gh=/start"]],
+		[
+			`BASH_FUNC_cd%%='() { eval "$0"; }' bash -c cd "true\ngh y"`,
+			["gh=/start"],
+		],
+	])(
+		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811)",
+		(command, placed) => {
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c true x "a\ngh y"`, { BASH_ENV: "./s.sh" }, ["gh=/start"]],
+		[`sh -c true x "a\ngh y"`, { ENV: "./s.sh" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { PS4: "$(eval $1)" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { SHELLOPTS: "xtrace" }, ["gh=/start"]],
+		[
+			`bash -c cd x "a\ngh y"`,
+			{ "BASH_FUNC_cd%%": "() { :; }" },
+			["gh=/start"],
+		],
+		[`export BASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`v=BASH_; export \${v}ENV=./s.sh\nbash -c true x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`set -a\nBASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }\nexport -f echo\nbash -c 'echo hi' 'true\ngh y'`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`export BASH_ENV=./s.sh\nsh -c 'bash -c true x "a\ngh y"'`,
+			{},
+			["gh=/start"],
+		],
+		[`export ENV=./s.sh\nsh -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`export PS4='$(eval "$1")'\nset -o xtrace; export SHELLOPTS\nbash -c 'echo hi' x "true\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`bash() { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`nice() { eval "$5"; }\nnice bash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`shopt -s expand_aliases\nf() { eval "$4"; }\nalias bash=f\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`function bash { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
+		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
+	])(
+		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858)",
+		(command, vars, placed) => {
+			expect(
+				cwds(command, "/start", vars).filter((c) => c.startsWith("gh=")),
+			).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`export BASH_ENV=./s.sh\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+		[`export BASH_ENV=./s.sh\nbash <<<$'bash -c true x "a\\ngh y"'`, {}],
+		[`export ENV=./s.sh\nsh <<'E'\nsh -c true x "a\ngh y"\nE`, {}],
+		[
+			`bash <<'E'\nbash <<'F'\nbash -c true x "a\ngh y"\nF\nE`,
+			{ BASH_ENV: "./s.sh" },
+		],
+		[`true\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+	])(
+		"runs a -c script's argument inside a script fed on stdin, which never holds it, %s with %o (#6858)",
+		(command, vars) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => r.words.join(" ")),
+				{ vars },
+			).flat();
+			expect(runs).toContain("gh y");
+		},
+	);
+
+	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
+		expect(
+			walkMap(
+				`bash -c 'cd /b\ngh y' sh x`,
+				(c) => `${c.words.join(" ")}@${c.cwd}`,
+			),
+		).toEqual(["bash -c@/start", "cd /b@/start", "gh y@/b", ": sh x@/start"]);
+	});
 
 	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
 		expect(
@@ -4525,6 +4715,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"reads a launched script's pipeline's last member as this shell's only where its launcher may turn lastpipe on, %s (#6737)",
 		(command, dirs) => {
 			expect(runDirs(command)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		[`bash -c ${aliasCd}`, { BASH_ENV: "/rc" }, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, { BASHOPTS: "lastpipe" }, ["", "/start"]],
+		[
+			"echo | alias cd=false\ncd /usr; gh x",
+			{ BASH_ENV: "/rc" },
+			["", "/start"],
+		],
+		[`bash -c ${aliasCd}`, { HOME: "/h" }, ["/usr"]],
+	])(
+		"reads lastpipe as maybe on where the inherited environment carries BASH_ENV or BASHOPTS, %s with %o (#6858)",
+		(command, vars, dirs) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(dirs);
 		},
 	);
 

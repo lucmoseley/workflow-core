@@ -675,10 +675,22 @@ const isWriteRedirect = (kind) =>
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
-/** #6697 @param {string} subject @param {string[]} [spans] @returns {Parsed} */
-function parseCommand(subject, spans = []) {
+/**
+ * #6697 #6858
+ * @param {string} subject @param {string[]} [spans]
+ * @param {Record<string, string | undefined>} [env]
+ * @param {boolean} [inheritedHoldable]
+ * @returns {Parsed}
+ */
+function parseCommand(
+	subject,
+	spans = [],
+	env = splicePass === null ? process.env : {},
+	inheritedHoldable = splicePass === null || splicePass.holdable,
+) {
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
 	const start = spans.length;
-	const probe = buildProbePass();
+	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
 	if (probe.found.length === 0) return probed;
 	const values = probedValues(probed, probe.found);
@@ -686,12 +698,16 @@ function parseCommand(subject, spans = []) {
 	let unread = splicesBySegment(probed, probe.found, values);
 	if (!probe.found.every(isUnread)) {
 		spans.length = start;
-		const locate = buildSplicePass(values, (_s, n) => markText(SPLICE_MARK, n));
+		const locate = buildSplicePass(
+			values,
+			(_s, n) => markText(SPLICE_MARK, n),
+			holdable,
+		);
 		const located = parseInPass(locate, subject, spans);
 		unread = splicesBySegment(located, locate.found, values);
 	}
 	spans.length = start;
-	const final = buildSplicePass(values, (s) => s.written);
+	const final = buildSplicePass(values, (s) => s.written, holdable);
 	return Object.assign(parseInPass(final, subject, spans), {
 		unreadSplices: unread,
 	});
@@ -701,29 +717,48 @@ function parseCommand(subject, spans = []) {
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
  * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
- * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[] }} SplicePass
+ * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[], holdable: boolean }} SplicePass
  */
 
 /** @type {SplicePass | null} */
 let splicePass = null;
 
-/** @returns {SplicePass} */
-const buildProbePass = () => ({
+/** @param {boolean} holdable @returns {SplicePass} */
+const buildProbePass = (holdable) => ({
 	found: [],
 	textOf: (_s, n) => markText(SPLICE_MARK, n),
 	outerOf: (n) => [` ${markText(PROBE_MARK, n)}`],
+	holdable,
 });
 
 /**
  * @param {Map<string, Probed>} values
  * @param {(s: Splice, n: number) => string} unread
+ * @param {boolean} holdable
  * @returns {SplicePass}
  */
-const buildSplicePass = (values, unread) => ({
+const buildSplicePass = (values, unread, holdable) => ({
 	found: [],
 	textOf: (s, n) => splicedText(values, s) ?? unread(s, n),
 	outerOf: () => [],
+	holdable,
 });
+
+/** #6858 */
+const HOLD_UNSOUND_ENV =
+	/^(?:BASH_ENV|ENV|PS4|SHELLOPTS|BASHOPTS|BASH_FUNC_.*)$/;
+
+/** #6858 @param {Record<string, string | undefined>} vars */
+const hasHoldUnsoundVar = (vars) =>
+	Object.keys(vars).some(
+		(name) => vars[name] !== undefined && HOLD_UNSOUND_ENV.test(name),
+	);
+
+/** #6858 @param {string[]} texts */
+function endHoldUnlessInert(texts) {
+	if (splicePass !== null && !texts.every(isPlainInertText))
+		splicePass.holdable = false;
+}
 
 /** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
 function parseInPass(pass, subject, spans) {
@@ -1769,6 +1804,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	const splitter = buildFallbackSplitter(lx, spans);
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
+		endHoldUnlessInert(texts);
 		kept.push(...texts);
 		lx.keepScopesOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
@@ -1806,7 +1842,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
+		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2105,11 +2141,13 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 	const segment = lastEntry(flatten(words), "flattened segment");
 	let wordStart = segment.length;
 	while (wordStart > 0 && !isWordBreakAt(segment, wordStart - 1)) wordStart--;
-	const at = words.length - segment.length + wordStart;
+	const segmentStart = words.length - segment.length;
+	const at = segmentStart + wordStart;
 	return {
-		before: bodies.slice(words.length - segment.length, at),
+		before: bodies.slice(segmentStart, at),
 		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
 		wordAsRead: bodies.slice(at),
+		beforeSegment: bodies.slice(0, segmentStart),
 	};
 }
 
@@ -2182,7 +2220,6 @@ function runProseFlags(run, spans) {
 
 /** @param {InstanceType<typeof Lexer>} lx */
 function isMessageOpen(lx) {
-	if (!lx.frames) return false;
 	const { before, wordAsRead } = splitAtOpenWord(lx);
 	const inArray = lx.isInArray();
 	const { words, wi, ran } = commandWords(before);
@@ -2199,9 +2236,68 @@ function isMessageOpen(lx) {
 	);
 }
 
+const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
+const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
+const EVALUATING_OPTION =
+	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
+
+/** @param {{ text: string, known: boolean }} word */
+const isPlainOptionWord = ({ text, known }) =>
+	known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
+
+const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "nice"]);
+
+const INERT_COMMANDS = new Set([
+	"cd",
+	"pwd",
+	"true",
+	"false",
+	":",
+	"echo",
+	"ls",
+	"mkdir",
+	"exit",
+]);
+
+/** @param {string} text */
+const isPlainInertText = (text) =>
+	PLAIN_SCRIPT.test(text) && isInertScript(text);
+
+/** @param {string} text */
+const isInertScript = (text) =>
+	text.split(/[;&|\n]+/).every((segment) => {
+		const head = entryAt(segment.trim().split(/[ \t]+/), 0, "command head");
+		return head === "" || INERT_COMMANDS.has(head);
+	});
+
+/** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
+function isInertScriptArgumentOpen(lx, spans, prefix) {
+	if (splicePass === null || !splicePass.holdable) return false;
+	const { words, wi, ran, beforeSegment } = openCommandWords(lx, prefix);
+	if (!ran || wi !== 0 || beforeSegment.trim() !== "") return false;
+	const literals = words.map((w) => literal(w, spans));
+	const texts = literals.map((l) => l.text);
+	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
+	if (head < 0) return false;
+	const shell = afterSlash(entryAt(texts, head, "shell head"));
+	const at = shellStringAt(shell, texts.slice(head + 1));
+	if (at === null) return false;
+	const script = literals[head + 1 + at];
+	if (script === undefined) return false;
+	const options = literals.slice(head + 1, head + 1 + at);
+	if (!options.every(isPlainOptionWord)) return false;
+	const { text, known } = script;
+	return known && isPlainInertText(text);
+}
+
+/** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+const isDataWordOpen = (lx, spans) =>
+	lx.frames !== "" &&
+	(isMessageOpen(lx) || isInertScriptArgumentOpen(lx, spans));
+
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
-	lx.hasOpenSubscript() || isMessageOpen(lx) || isScriptOpen(lx, spans);
+	lx.hasOpenSubscript() || isDataWordOpen(lx, spans) || isScriptOpen(lx, spans);
 
 /** #6717 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 function isScriptOpenInSubstitutionBody(lx, spans) {
@@ -2216,16 +2312,26 @@ function isScriptOpenInSubstitutionBody(lx, spans) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] @returns {string[] | null} */
 function quoteOpenerRun(lx, prefix) {
-	const { words, wi, ran } = commandWords(splitAtOpenWord(lx, prefix).before);
+	const { words, wi, ran } = openCommandWords(lx, prefix);
 	return ran ? words.slice(wi) : null;
 }
 
-/** #6698 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isInScriptSubstitution(lx, spans) {
+/** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
+function openCommandWords(lx, prefix) {
+	const { before, beforeSegment } = splitAtOpenWord(lx, prefix);
+	return { ...commandWords(before), beforeSegment };
+}
+
+/** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
+function isInJoinedWordSubstitution(lx, spans) {
 	const lexed = lx.masked();
-	return lx
-		.openSubstitutionStarts()
-		.some((at) => isShellScriptOpen(lx, spans, lexed.slice(0, at)));
+	return lx.openSubstitutionStarts().some((at) => {
+		const prefix = lexed.slice(0, at);
+		return (
+			isShellScriptOpen(lx, spans, prefix) ||
+			isInertScriptArgumentOpen(lx, spans, prefix)
+		);
+	});
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
@@ -2519,15 +2625,15 @@ function buildFallbackSplitter(lx, spans) {
  * @returns {((line: string) => boolean) | null}
  */
 function buildHeldWordTest(tracker, quoteOpen, spans) {
-	if (quoteOpen && isMessageOpen(tracker)) {
+	if (quoteOpen && isDataWordOpen(tracker, spans)) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}
-	if (!isInScriptSubstitution(tracker, spans)) return null;
+	if (!isInJoinedWordSubstitution(tracker, spans)) return null;
 	return (line) => {
 		const after = tracker.clone();
 		after.lex(line);
-		return isInScriptSubstitution(after, spans);
+		return isInJoinedWordSubstitution(after, spans);
 	};
 }
 
@@ -3975,9 +4081,13 @@ const walkStart = ({ cwd, fallbackCwd }) =>
  */
 function walkCommands(parsed, fn, ports) {
 	const seed = walkStart(ports);
-	const launched = ports.launch?.lastpipe
-		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
-		: parsed;
+	const inheritsLastpipeEnv = LASTPIPE_ENV_NAMES.some(
+		(name) => ports.vars[name] !== undefined,
+	);
+	const launched =
+		ports.launch?.lastpipe || inheritsLastpipeEnv
+			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
+			: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
@@ -4007,6 +4117,7 @@ function walkCommands(parsed, fn, ports) {
 				runs: commandRuns(own, walk.dirs.dirs, {
 					lastpipeEnv: () =>
 						ports.launch?.lastpipeEnv === true ||
+						inheritsLastpipeEnv ||
 						hasLastpipeAssignment(leading, scope.spans) ||
 						LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
 						isLastpipeEnvExportedIn(walk.parsed),
@@ -4271,11 +4382,12 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 }
 
 /**
+ * #6858
  * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
  * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
  */
 function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
-	const parsed = parseCommand(script, spans);
+	const parsed = parseCommand(script, spans, undefined, false);
 	if (launchedLastpipe) parsed.launchedLastpipe = true;
 	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
@@ -9372,12 +9484,10 @@ const buildPendingRun = (
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	SHELLS.includes(w)
-		? shellStringAt(
-				w,
-				st.ws.slice(1).map((x) => literal(x, spans).text),
-			)
-		: null;
+	shellStringAt(
+		w,
+		st.ws.slice(1).map((x) => literal(x, spans).text),
+	);
 
 /**
  * #6047
