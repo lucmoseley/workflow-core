@@ -10641,18 +10641,20 @@ function evalArgsText(args, toText) {
 const NOT_EVAL = Symbol("not eval");
 
 /**
- * #6790
- * @param {string[]} words
+ * #6790 #6999
+ * @param {CommandRun} run
  * @param {Command} cmd
  * @param {string[]} spans
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText(words, cmd, spans) {
+function evalText({ words, scriptEntry }, cmd, spans) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval")
-		return head === null ? { text: null, unread: true } : NOT_EVAL;
+		return head === null && scriptEntry === null
+			? { text: null, unread: true }
+			: NOT_EVAL;
 	return readScript(rest, { cmd, spans, join: evalArgsText });
 }
 
@@ -10740,7 +10742,7 @@ function firstRunScript(run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run.words, cmd, cmd.spans);
+	const evaled = evalText(run, cmd, cmd.spans);
 	const script = run.opensScript
 		? scriptInVariable(run, cmd, cmd.spans)
 		: NOT_IN_VARIABLE;
