@@ -151,7 +151,7 @@ function buildReanchorRoute({ sha, onto }, reason) {
 	const paths = rows.cut ? "" : ` -- ${rows.files.join(" ")}`;
 	return `
 
-Every row it did not carry went stale only because \`main\` changed ${named.join(", ")} after this branch last merged it, so no review covers both changes (#4514). Read \`main\`'s side, \`git log -p ${short(sha)}..${short(onto)}${paths}\`, and re-read each row's rules against it. Then one command merges ${short(onto)} alone, re-anchors just these rows in that merge and pushes:
+Every row it did not carry went stale because \`main\` also changed ${named.join(", ")} after this branch last merged it, and git's merge of it conflicted or the merge staged other bytes, so no review covers both changes (#4514, #6784). Read \`main\`'s side, \`git log -p ${short(sha)}..${short(onto)}${paths}\`, and re-read each row's rules against it. Then one command merges ${short(onto)} alone, re-anchors just these rows in that merge and pushes:
 
     node ${scriptPath("session-checkout.js")} land --review ${onto} ${rows.guards.join(" ")}`;
 }

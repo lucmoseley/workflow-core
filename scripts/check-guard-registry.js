@@ -1865,6 +1865,7 @@ const { parseIndexEntries } = require("./lib/git-objects.js");
 /** @typedef {import("./lib/git-objects.js").IndexEntry} IndexEntry */
 const { isInsideAnyRepo } = require("./lib/git-tree.js");
 const { readMergeHeadLines } = require("./lib/merge-heads.js");
+const { readStagedAsMerged } = require("./lib/clean-merge.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 const EMITTER_ROOTS = ["scripts", ".claude"];
@@ -2801,28 +2802,26 @@ function readParentStaged(dirty) {
 	if (staged.error) return { paths, error: staged.error };
 	const { index, whole } = staged;
 	if (whole.length === 0) return { paths, error: null };
-	for (const sha of [...parents, ...readCleanMerge(parents)]) {
+	for (const sha of parents) {
 		const tree = readTreeBlobs(sha, whole);
 		if (tree.error) return { paths, error: tree.error };
 		for (const p of whole) if (index.get(p) === tree.blobs.get(p)) paths.add(p);
 	}
+	for (const p of readMergedAlone(parents, index, whole)) paths.add(p);
 	return { paths, error: null };
 }
 
 /**
  * @param {string[]} parents
- * @returns {string[]}
+ * @param {Map<string, string>} index
+ * @param {string[]} whole
+ * @returns {Set<string>}
  */
-// #6504
-function readCleanMerge(parents) {
+function readMergedAlone(parents, index, whole) {
 	const [theirs] = parents;
-	if (parents.length !== 1 || theirs === undefined) return [];
-	const r = spawnGitSync(
-		["-C", root, "merge-tree", "--write-tree", "HEAD", theirs],
-		{ encoding: "utf8" },
-	);
-	const [tree] = r.stdout.split("\n");
-	return gitFailure(r) === null && tree ? [tree] : [];
+	return parents.length === 1 && theirs !== undefined
+		? readStagedAsMerged(root, theirs, index, whole)
+		: new Set();
 }
 
 /**
@@ -3132,6 +3131,12 @@ function settleStale(ctx, added, sides) {
 	};
 }
 
+/** @param {string[]} merged */
+const carryReason = (merged) =>
+	merged.length > 0
+		? `git merged ${merged.join(", ")}, which both sides changed, cleanly, and the merge staged that (#6784)`
+		: "each side changed different files of its closure (#4514)";
+
 /**
  * @param {Ctx} ctx
  * @param {StaleWarning[]} stale
@@ -3183,7 +3188,7 @@ function carryMerge(ctx, stale, sides) {
 	}
 	for (const c of carried)
 		ctx.say(
-			`${merge.lands ? "carried" : "carries"} ${c.guard} across the merge, anchored ${c.digest}: each side changed different files of its closure (#4514).`,
+			`${merge.lands ? "carried" : "carries"} ${c.guard} across the merge, anchored ${c.digest}: ${carryReason(c.merged)}.`,
 		);
 	for (const g of dropped)
 		ctx.say(
