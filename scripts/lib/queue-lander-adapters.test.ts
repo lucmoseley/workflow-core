@@ -239,6 +239,33 @@ describe("merging a batch", () => {
 		});
 	});
 
+	it("clears what a refused member's gates left untracked before merging the next member (#7108)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const members = [
+			{ name: "a", sha: pushQueue("a", seed), pushedAt: 1 },
+			{
+				name: "b",
+				sha: pushQueue("b", seed, () =>
+					fs.writeFileSync(path.join(work, "left.txt"), "b's"),
+				),
+				pushedAt: 2,
+			},
+		];
+		stubHooks(
+			["pre-commit"],
+			`case "$*" in --gates=merge) if [ -f a.txt ]; then echo junk > left.txt; exit 1; fi ;; esac\n`,
+		);
+
+		const r = queueGit(work).mergeMembers(seed, members);
+
+		expect(r.kind === "merged" ? r.skipped : [r]).toMatchObject([
+			{ kind: "refused", name: "a" },
+		]);
+		const sha = r.kind === "merged" ? r.sha : "";
+		git(work, "fetch", "-q", work, sha);
+		expect(git(work, "show", `${sha}:left.txt`)).toBe("b's");
+	});
+
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
@@ -754,6 +781,8 @@ describe("the adapters", () => {
 			expect(r.kind).toBe("merged");
 			return r.kind === "merged" ? r.sha : "";
 		};
+		const skippedOf = (r: ReturnType<typeof merge>) =>
+			r.kind === "merged" ? r.skipped : [r];
 
 		it("lands a merge whose text-merged copy is clean but stale", () => {
 			const seed = seeded(counting);
@@ -794,11 +823,9 @@ describe("the adapters", () => {
 			const a = pushQueue("a", seed, clash("one"));
 			const b = pushQueue("b", seed, clash("two"));
 
-			expect(merge(seed, a, b)).toEqual({
-				kind: "conflict",
-				name: "b",
-				files: ["clash.md"],
-			});
+			expect(skippedOf(merge(seed, a, b))).toEqual([
+				{ kind: "conflict", name: "b", files: ["clash.md"] },
+			]);
 		});
 
 		it("drops a merge conflicting in the generated file and another, naming both", () => {
@@ -806,11 +833,33 @@ describe("the adapters", () => {
 			const a = pushGenerated("a", seed, clash("one"));
 			const b = pushGenerated("b", seed, clash("two"));
 
-			expect(merge(seed, a, b)).toEqual({
-				kind: "conflict",
-				name: "b",
-				files: ["clash.md", genFile],
-			});
+			expect(skippedOf(merge(seed, a, b))).toEqual([
+				{ kind: "conflict", name: "b", files: ["clash.md", genFile] },
+			]);
+		});
+
+		it("merges the members after one that conflicts, leaving it out of the tip (#7108)", () => {
+			const seed = seeded(listing);
+			const a = pushQueue("a", seed, clash("one"));
+			const b = pushQueue("b", seed, clash("two"));
+			const c = pushGenerated("c", seed);
+			const g = queueGit(work, { regenerated: generated });
+			g.refs();
+
+			const r = g.mergeMembers(seed, [
+				...members(a, b),
+				{ name: "c", sha: c, pushedAt: 3 },
+			]);
+
+			expect(skippedOf(r)).toEqual([
+				{ kind: "conflict", name: "b", files: ["clash.md"] },
+			]);
+			const sha = landed(r);
+			expect(git(work, "show", `${sha}:clash.md`)).toBe("one");
+			expect(txtsAt(sha)).toContain("c.txt");
+			expect(
+				git(work, "rev-list", "--parents", "-n", "1", sha).split(" "),
+			).toContain(c);
 		});
 
 		it("drops a merge whose member deleted the generated file, rather than render it back", () => {
@@ -818,11 +867,9 @@ describe("the adapters", () => {
 			const a = pushGenerated("a", seed);
 			const b = pushQueue("b", seed, () => fs.rmSync(path.join(work, genFile)));
 
-			expect(merge(seed, a, b)).toEqual({
-				kind: "conflict",
-				name: "b",
-				files: [genFile],
-			});
+			expect(skippedOf(merge(seed, a, b))).toEqual([
+				{ kind: "conflict", name: "b", files: [genFile] },
+			]);
 		});
 	});
 
@@ -920,8 +967,9 @@ describe("the adapters", () => {
 
 			const r = queueGit(work).mergeMembers(seed, members);
 
-			expect(r).toMatchObject({ kind: "refused", name: "a" });
-			expect(r.kind === "refused" ? r.reason : "").toMatch(
+			const [first] = r.kind === "merged" ? (r.skipped ?? []) : [r];
+			expect(first).toMatchObject({ kind: "refused", name: "a" });
+			expect(first?.kind === "refused" ? first.reason : "").toMatch(
 				/^its tree's scripts\/lib\/resolve-core\.js finds no workflow-core to run its gate scripts with: resolve-core: no workflow-core directory for pin none — WORKFLOW_CORE_DIR and WORKFLOW_CORE_CHECKOUT are unset/,
 			);
 		});

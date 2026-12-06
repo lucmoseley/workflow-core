@@ -60,7 +60,8 @@ class TransientFault extends Error {}
  *   readonly trackerDropped: readonly TrackerDroppedRef[]}} QueueRefs
  * @typedef {{readonly name: string, readonly sha: string,
  *   readonly onto: string, readonly main: string}} Deferral
- * @typedef {{readonly kind: "merged", readonly sha: string}
+ * @typedef {{readonly kind: "merged", readonly sha: string,
+ *     readonly skipped?: readonly Unmerged[]}
  *   | {readonly kind: "conflict", readonly name: string,
  *     readonly files: readonly string[]}
  *   | {readonly kind: "refused", readonly name: string,
@@ -69,6 +70,8 @@ class TransientFault extends Error {}
  *     readonly sha: string, readonly onto: string,
  *     readonly rows: readonly string[]}} MergeResult
  * @typedef {Exclude<MergeResult, {kind: "merged"}>} Unmerged
+ * @typedef {{readonly onto: string, readonly result: Unmerged,
+ *   readonly later: readonly Unmerged[]}} UnmergedQueue
  * @typedef {{readonly onto: string, readonly result: MergeResult}} Merge
  * @typedef {{readonly k: number, readonly sha: string}} IsoRun
  * @typedef {{readonly line: readonly Batch[], readonly search: Batch|null}} Live
@@ -154,7 +157,7 @@ class TransientFault extends Error {}
  * @property {readonly Drop[]} drops
  * @property {number} now
  * @property {(ticket: number) => boolean} isClosed
- * @property {{readonly onto: string, readonly result: Unmerged}|null} unmerged
+ * @property {UnmergedQueue|null} unmerged
  * @property {(Merge & {readonly name: string})|null} alone
  * @property {readonly Deferral[]} deferrals
  * @property {readonly string[]} kept
@@ -361,7 +364,7 @@ const aloneAt = (s, name, onto) =>
 /**
  * @param {readonly Member[]} members
  * @param {QueueState} s
- * @param {{onto: string, result: Unmerged}} u
+ * @param {UnmergedQueue} u
  * @param {string} main
  * @returns {QueueAction}
  */
@@ -1740,6 +1743,17 @@ function batchOf(run) {
 }
 
 /**
+ * @param {UnmergedQueue|null} u
+ * @param {string} name
+ * @returns {UnmergedQueue|null}
+ */
+function unmergedAfter(u, name) {
+	if (u?.result.name !== name) return null;
+	const [result, ...later] = u.later;
+	return result ? { onto: u.onto, result, later } : null;
+}
+
+/**
  * @param {BatchDeps} deps
  * @param {Drop} d
  * @param {QueueRun} run
@@ -1768,7 +1782,12 @@ function dropMember(deps, d, run) {
 	deps.beat();
 	deps.git.deleteRef(queueBranch(d.name), d.sha);
 	deps.logQueue("drop", d);
-	return { ...run, acting: left, unmerged: null, alone: null };
+	return {
+		...run,
+		acting: left,
+		unmerged: unmergedAfter(run.unmerged, d.name),
+		alone: null,
+	};
 }
 
 /**
@@ -2342,11 +2361,14 @@ function mergeBatch(deps, action, run) {
 			cancelRuns(deps, slot, sha, expected);
 		},
 	);
-	const kept = merged.kind === "merged" ? merged.sha : null;
+	const [first, ...later] =
+		merged.kind === "merged" ? (merged.skipped ?? []) : [merged];
+	const kept = merged.kind === "merged" && !first ? merged.sha : null;
 	if (started === null || kept !== started)
 		cancelRuns(deps, slot, kept, started === null ? expected : [started]);
-	if (merged.kind !== "merged")
-		return { ...run, unmerged: { onto: action.onto, result: merged } };
+	if (first)
+		return { ...run, unmerged: { onto: action.onto, result: first, later } };
+	if (merged.kind !== "merged") return run;
 	/** @type {Batch} */
 	const batch = {
 		...batchOf(run),
@@ -2412,7 +2434,7 @@ async function act(deps, action, run) {
 			return {
 				...run,
 				acting: batch,
-				unmerged: null,
+				unmerged: unmergedAfter(run.unmerged, name),
 				alone: null,
 				deferrals: [...run.deferrals, { name, sha, onto, main }],
 			};

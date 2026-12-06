@@ -98,6 +98,7 @@ class GateTimeout extends Error {}
  * @typedef {import("./queue-lander.js").Verdict} Verdict
  * @typedef {import("./lander-records.js").Member} Member
  * @typedef {import("./queue-lander.js").MergeResult} MergeResult
+ * @typedef {import("./queue-lander.js").Unmerged} Unmerged
  * @typedef {import("./queue-lander.js").QueueGit} QueueGit
  * @typedef {import("./queue-lander.js").RuleFailure} RuleFailure
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
@@ -406,13 +407,11 @@ function queueGit(
 				};
 				const gates = hookGates(dir, inTree);
 				const gateCopy = gateCopies(dir);
-				for (const m of members) {
-					const failed = mergeFailure(m, inTree, () =>
-						mergeMember(m, { dir, inTree, gates, gateCopy }),
-					);
-					if (failed) return failed;
-				}
+				const skipped = mergeStack(members, { dir, inTree, gates, gateCopy });
+				const [first] = skipped;
+				if (members.length === 1 && first) return first;
 				const sha = inTree(["rev-parse", "HEAD"]).trim();
+				if (first) return { kind: "merged", sha, skipped };
 				const last = members.at(-1);
 				if (sha === onto || !last) return { kind: "merged", sha };
 				if (ciRepeats) started?.(sha);
@@ -424,6 +423,26 @@ function queueGit(
 				);
 			},
 		);
+	}
+
+	/**
+	 * @param {readonly Member[]} members
+	 * @param {MergeTree} tree
+	 * @returns {Unmerged[]}
+	 */
+	function mergeStack(members, tree) {
+		const { dir, inTree } = tree;
+		/** @type {Unmerged[]} */
+		const skipped = [];
+		const before = members.length > 1 ? untracked(inTree) : new Set();
+		for (const m of members) {
+			const failed = mergeFailure(m, inTree, () => mergeMember(m, tree));
+			if (!failed) continue;
+			skipped.push(failed);
+			if (members.length === 1) break;
+			restoreTree(dir, inTree, before);
+		}
+		return skipped;
 	}
 
 	/**
@@ -632,7 +651,7 @@ function queueGit(
 	 * @param {Member} m
 	 * @param {(args: string[]) => string} inTree
 	 * @param {() => unknown} merge
-	 * @returns {MergeResult|null}
+	 * @returns {Unmerged|null}
 	 */
 	function mergeFailure(m, inTree, merge) {
 		try {
@@ -653,7 +672,7 @@ function queueGit(
 	 * @param {Member} m
 	 * @param {(args: string[]) => string} inTree
 	 * @param {unknown} err
-	 * @returns {MergeResult}
+	 * @returns {Unmerged}
 	 */
 	function judgeFault(m, inTree, err) {
 		const e = caught(err);
@@ -678,7 +697,7 @@ function queueGit(
 /**
  * @param {string} name
  * @param {Error} err
- * @returns {MergeResult}
+ * @returns {Unmerged}
  */
 const refusedWith = (name, err) => ({
 	kind: "refused",
@@ -744,6 +763,25 @@ function runHook(hook, set, { dir, limitMs, graceMs }) {
 		);
 	}
 }
+
+/**
+ * @param {string} dir
+ * @param {(args: string[]) => string} inTree
+ * @param {ReadonlySet<string>} before
+ */
+function restoreTree(dir, inTree, before) {
+	inTree(["reset", "--quiet", "--hard", "HEAD"]);
+	for (const f of untracked(inTree))
+		if (!before.has(f)) fs.rmSync(path.join(dir, f), { force: true });
+}
+
+/** @param {(args: string[]) => string} inTree */
+const untracked = (inTree) =>
+	new Set(
+		inTree(["ls-files", "-z", "--others", "--exclude-standard"])
+			.split("\0")
+			.filter(Boolean),
+	);
 
 /** @param {(args: string[]) => string} inTree */
 const isMerging = (inTree) => {

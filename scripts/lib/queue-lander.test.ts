@@ -20,6 +20,7 @@ import {
 	type RuleFailure,
 	runQueueLander,
 	type TrackerDroppedRef,
+	type Unmerged,
 	type Verdict,
 } from "./queue-lander.js";
 import { parseFailingTests } from "./suite-output.js";
@@ -133,19 +134,35 @@ interface Options {
 	trackerDropped?: readonly TrackerDroppedRef[];
 }
 
+function fakeFailure(
+	remote: Remote,
+	m: Member,
+	stacked: readonly Member[],
+): Unmerged | null {
+	const r = remote.refs.get(m.name);
+	if (r?.refused) return { kind: "refused", name: m.name, reason: r.refused };
+	const earlier = stacked.map((x) => x.name);
+	if (r?.conflicts?.some((c) => c === "main" || earlier.includes(c)))
+		return { kind: "conflict", name: m.name, files: [`${m.name}.txt`] };
+	return null;
+}
+
 function fakeMerge(
 	remote: Remote,
 	onto: string,
 	members: readonly Member[],
 	fresh = false,
 ): MergeResult {
-	for (const [k, m] of members.entries()) {
-		const r = remote.refs.get(m.name);
-		const earlier = members.slice(0, k).map((x) => x.name);
-		if (r?.refused) return { kind: "refused", name: m.name, reason: r.refused };
-		if (r?.conflicts?.some((c) => c === "main" || earlier.includes(c)))
-			return { kind: "conflict", name: m.name, files: [`${m.name}.txt`] };
+	const stacked: Member[] = [];
+	const skipped: Unmerged[] = [];
+	for (const m of members) {
+		const failed = fakeFailure(remote, m, stacked);
+		if (failed && members.length === 1) return failed;
+		if (failed) skipped.push(failed);
+		else stacked.push(m);
 	}
+	if (skipped.length > 0)
+		return { kind: "merged", sha: mergeSha(onto, stacked), skipped };
 	const [lone] = members;
 	const isLone =
 		!fresh &&
@@ -1446,6 +1463,62 @@ describe("drop and defer", () => {
 			"take b@b1",
 			"land b@b1",
 		]);
+	});
+
+	it("drops and defers every member one stack pass refuses before merging the rest once more (#7108)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2, conflicts: ["main"] },
+			c: { sha: "c1", pushedAt: 3, refused: "rule:size-line refused it" },
+			d: { sha: "d1", pushedAt: 4, conflicts: ["a"] },
+			e: { sha: "e1", pushedAt: 5 },
+		});
+		const disk = buildFreshDisk();
+
+		const { end, actions } = await land(remote, disk);
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(kinds(actions).slice(0, 12)).toEqual([
+			"take-batch",
+			"merge-members",
+			"merge-alone",
+			"drop-member",
+			"file-fix-ticket",
+			"merge-alone",
+			"drop-member",
+			"file-fix-ticket",
+			"merge-alone",
+			"defer-member",
+			"merge-members",
+			"test-sha",
+		]);
+		expect(dropsOf(actions).map((d) => d.name)).toEqual(["b", "c"]);
+		expect(remote.main).toBe("merge(merge(m0;a1,e1);d1)");
+	});
+
+	it("defers every member conflicting only with earlier ones after one stack pass (#7108)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2, conflicts: ["a"] },
+			c: { sha: "c1", pushedAt: 3, conflicts: ["a"] },
+			d: { sha: "d1", pushedAt: 4 },
+		});
+		const disk = buildFreshDisk();
+
+		const { end, actions } = await land(remote, disk);
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(kinds(actions).slice(0, 7)).toEqual([
+			"take-batch",
+			"merge-members",
+			"merge-alone",
+			"defer-member",
+			"merge-alone",
+			"defer-member",
+			"merge-members",
+		]);
+		expect(dropsOf(actions)).toEqual([]);
+		expect(remote.refs.size).toBe(0);
 	});
 
 	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
