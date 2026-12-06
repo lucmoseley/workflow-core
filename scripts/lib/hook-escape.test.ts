@@ -524,12 +524,9 @@ describe("a command it judges that the parser read only through a fallback path 
 	it.each([
 		["a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
 		["a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
-	])(
-		"refuses an escape after a heredoc in a subscript, which the per-line fallback reads: %j",
-		(command) => {
-			fallbackDenial(command);
-		},
-	);
+	])("refuses an escape after a heredoc in a subscript: %j", (command) => {
+		fallbackDenial(command);
+	});
 
 	it("refuses an escape in a backtick inside a backtick, naming that path", () => {
 		expect(

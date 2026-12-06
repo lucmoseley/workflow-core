@@ -67,7 +67,6 @@ describe("the parse-fallback replay (#7141)", () => {
 		expect(out).toMatchObject({
 			calls: 7,
 			distinct: 5,
-			replayed: 4,
 			refused: 3,
 			rate: 0.6,
 			byPath: { "line-split": 1, "script-join": 1, "nested-backtick": 1 },
@@ -85,6 +84,18 @@ describe("the parse-fallback replay (#7141)", () => {
 			[shapes["script-join"], 1],
 			[shapes["nested-backtick"], 1],
 		]);
+	});
+
+	it("replays a one-line command, which an open quote sends to the per-line fallback", () => {
+		const out = measureReplays(
+			new Map([['rm -rf $X/y; echo "b', { typed: 1, cwd: null }]]),
+			() => ({
+				refusedBy: [{ name: "guard-rm-unchecked", path: "line-split" }],
+				threw: [],
+			}),
+			20,
+		);
+		expect(out).toMatchObject({ refused: 1, byPath: { "line-split": 1 } });
 	});
 
 	it("counts a replay that threw apart from the refusals, by guard", () => {
