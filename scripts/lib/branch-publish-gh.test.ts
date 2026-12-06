@@ -106,6 +106,19 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		`bash -c "x=gh; \\$x pr create $y"`,
+		`bash -c "y=view; x=gh; \\$x pr create \\$y $y"`,
+		`bash -c "x=gh; \\$x pr create $1"`,
+		`bash -c "x=gh; \\$x pr create \\"$@\\""`,
+		`eval "x=gh; \\$x pr create $y"`,
+	])(
+		"%s, a shell script or eval text carrying an outer name the walk cannot settle (#6866)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
