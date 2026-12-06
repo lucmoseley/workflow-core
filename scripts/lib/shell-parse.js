@@ -3539,6 +3539,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {boolean} [typedArgs] - #6827
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
@@ -3600,6 +3601,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
  * @property {boolean} noRedirects
+ * @property {boolean} typedArgs
  * @property {string} arPrev
  * @property {string} arLast
  * @property {Replay | null} replay
@@ -3646,6 +3648,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	openLoops: [],
 	bodyMoves: [],
 	noRedirects: false,
+	typedArgs: false,
 	arPrev: "",
 	arLast: "",
 	replay: null,
@@ -3716,6 +3719,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 	const cw = expandRunWords(
 		commandWords(segment, { noRedirects: walk.noRedirects, place }),
 		walk.scope,
+		walk.typedArgs,
 	);
 	const rebinding = rebindingAt(
 		parsed,
@@ -3861,17 +3865,20 @@ function restoreWalk(walk, saved) {
 
 /**
  * #6818, #6827
- * @param {CommandWords} cw @param {Scope} scope
+ * @param {CommandWords} cw @param {Scope} scope @param {boolean} typedArgs
  * @returns {CommandWords}
  */
-function expandRunWords(cw, scope) {
+function expandRunWords(cw, scope, typedArgs) {
 	if (!cw.ran) return cw;
 	const typed = cw.words[cw.wi];
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === CONDITIONAL_HEAD) return cw;
 	const declares = head !== null && ATTRIBUTE_SETTERS.has(head);
 	const fields = cw.words.map(
-		(w, i) => (i < cw.wi ? null : wordFields(w, scope, declares)) ?? [w],
+		(w, i) =>
+			(i < cw.wi || (typedArgs && i > cw.wi)
+				? null
+				: wordFields(w, scope, declares)) ?? [w],
 	);
 	return {
 		...cw,
@@ -4501,6 +4508,7 @@ function walkCommands(parsed, fn, ports) {
 			onSpent: ports.onReplaySpent ?? (() => undefined),
 		};
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
+	walk.typedArgs = ports.typedArgs ?? false;
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, copyVars(ports.callerScope));
 	/** @param {string} word */

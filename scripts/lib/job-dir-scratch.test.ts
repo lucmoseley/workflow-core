@@ -211,12 +211,12 @@ describe("a write by any spelling the shared reader reads (#1827)", () => {
 		expect(r).not.toContain("//");
 	});
 
-	it("refuses a cp into the tmp folder by its bare name where that folder exists", () => {
+	it("refuses a cp into the tmp folder by its bare name where that folder exists, naming where it lands (#6827)", () => {
 		const job = path.join(dir, "jobs", "abc");
 		fs.mkdirSync(path.join(job, "tmp"), { recursive: true });
 		expect(
 			refused(bash("cp /tmp/a.md $CLAUDE_JOB_DIR/tmp", { jobDir: job })),
-		).toContain(`lands at ${job}/tmp/a.md`);
+		).toContain(`tmp folder — ${job}/tmp/a.md\n`);
 	});
 
 	it.each([
@@ -227,10 +227,10 @@ describe("a write by any spelling the shared reader reads (#1827)", () => {
 		expect(refused(bash(command))).toContain(".claude/tmp/");
 	});
 
-	it("refuses a cp -t into the tmp folder", () => {
+	it("refuses a cp -t into the tmp folder, naming where it lands (#6827)", () => {
 		expect(
 			refused(bash("cp -t $CLAUDE_JOB_DIR/tmp /tmp/a.md", { jobDir: JOB_DIR })),
-		).toContain(`lands at ${JOB_DIR}/tmp/a.md`);
+		).toContain(`tmp folder — ${JOB_DIR}/tmp/a.md\n`);
 	});
 
 	it.each([
@@ -304,14 +304,14 @@ describe("a write behind a wrapper or in a `flock -c` string", () => {
 		},
 	);
 
-	it("refuses a target that hangs on no directory, behind one it cannot read", () => {
+	it("refuses a target that hangs on no directory, behind one it cannot read, naming where it lands (#6827)", () => {
 		expect(
 			refused(
 				bash(`D=${JOB_DIR} env -C $D tee $CLAUDE_JOB_DIR/tmp/x.out`, {
 					jobDir: JOB_DIR,
 				}),
 			),
-		).toContain(`lands at ${JOB_DIR}/tmp/x.out`);
+		).toContain(`tmp folder — ${JOB_DIR}/tmp/x.out\n`);
 	});
 
 	it.each([
