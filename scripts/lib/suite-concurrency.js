@@ -54,7 +54,6 @@ const { treeOrHost } = require("./tree-or.js");
 
 /**
  * @typedef {import("./suite-launch.js").Launch} Launch
- * @typedef {import("./suite-launch.js").LaunchPorts} LaunchPorts
  * @typedef {import("./shell-parse.js").CommandRun} Run
  * @typedef {import("./suite-ladder.js").Running} Running
  * @typedef {import("./suite-queue.js").ClimbScope} ClimbScope
