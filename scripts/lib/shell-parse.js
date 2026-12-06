@@ -7146,21 +7146,29 @@ function lastOptionValue(command, letter) {
 	let value;
 	for (let k = 0; k < args.length; k++) {
 		const given = optionWord(command, k);
-		if (given === null) break;
+		if (given === undefined) break;
+		if (given === null) return null;
 		const flag = given.indexOf(letter, 1);
 		if (flag < 0) continue;
-		if (args[k] === null) return null;
 		value = given.slice(flag + 1) || (args[++k] ?? null);
 	}
 	return value;
 }
 
-/** @param {ReadCommand} command @param {number} k */
+/** @param {string} text */
+const leadsOptions = (text) => /^-(?!-)/.test(text);
+
+/**
+ * @param {ReadCommand} command @param {number} k
+ * @returns {string | null | undefined}
+ */
 function optionWord({ words, texts, at, spans }, k) {
 	const arg = entryAt(texts, at + 1 + k, "word text");
-	const given =
-		arg ?? literal(entryAt(words, at + 1 + k, "word"), spans).head ?? "";
-	return arg === "--" || !given.startsWith("-") || given === "-" ? null : given;
+	if (arg === null) {
+		const head = literal(entryAt(words, at + 1 + k, "word"), spans).head ?? "";
+		return head === "" || leadsOptions(head) ? null : undefined;
+	}
+	return arg !== "-" && leadsOptions(arg) ? arg : undefined;
 }
 
 /** @param {(string | null)[]} args @returns {(string | null)[]} */
