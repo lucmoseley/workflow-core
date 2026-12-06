@@ -744,6 +744,44 @@ describe("walkCommands", () => {
 		expect(ghCwd(command)).toEqual(["/usr"]);
 	});
 
+	it.each([
+		["x=A; export $x=1 $y", "A=1"],
+		["x=A; export x=B $x=1", "A=1"],
+		["x=A; declare $y $x=1", "A=1"],
+	])(
+		"settles a command's words before its own writes land: %s (#6773)",
+		(command, settled) => {
+			expect(
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1),
+			).toContain(settled);
+		},
+	);
+
+	it.each([
+		"x=A; for i in 1; do export $x=1 $y; done",
+		"x=A; f() { export $x=1 $y; }; f",
+	])(
+		"reads a body's first pass on a firstPass walk, which a default walk doubts: %s (#6773)",
+		(command) => {
+			const settled = (firstPass: boolean) =>
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
+					firstPass,
+				}).flat();
+			expect(settled(true)).toContain("A=1");
+			expect(settled(false)).not.toContain("A=1");
+		},
+	);
+
+	it("doubts on a firstPass walk a name written after a definition: x=A; f() { export $x=1; }; x=B; f (#6773)", () => {
+		expect(
+			walkMap(
+				"x=A; f() { export $x=1; }; x=B; f",
+				(c) => c.words.map((w) => c.settleWord(w)),
+				{ firstPass: true },
+			).flat(),
+		).not.toContain("A=1");
+	});
+
 	it("reads a split command's list join past its substitution (#6381)", () => {
 		expect(
 			walkMap("cd /tmp $(true) | cat; x", (c) => c.cwd, { cwd: "/w" }),
@@ -4360,6 +4398,35 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			expect(runDirs(command)?.at(-1)).toContain("");
 		},
 	);
+
+	const ghRunDirs = (command: string) =>
+		walkMap(
+			command,
+			(c) =>
+				c
+					.runs()
+					.filter((r) => r.words[0] === "gh")
+					.map((r) => r.dirs()),
+			{ isDir },
+		).flat();
+
+	it.each([
+		"bash -c 'n=/usr; for i in 1 2; do cd $n; gh x; n=$X; done'",
+		"bash -c 'n=/usr; f() { cd $n; gh x; }; n=$X; f'",
+		"bash -c 'n=/usr; for i in 1; do cd $n; gh x; read \"$m\"; done'",
+	])(
+		"doubts a -c script's name a loop or function body may write: %s (#6773)",
+		(command) => {
+			expect(ghRunDirs(command)).toEqual([["", "/start"]]);
+		},
+	);
+
+	it.each([
+		["bash -c 'n=/usr; cd $n; gh x'", ["/usr"]],
+		["bash -c 'n=/usr; f() { cd $n; gh x; }; f'", ["/usr", "/start"]],
+	])("keeps a -c script's name no body writes: %s (#6773)", (command, cwds) => {
+		expect(ghRunDirs(command)).toEqual([cwds]);
+	});
 
 	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
 		expect(
