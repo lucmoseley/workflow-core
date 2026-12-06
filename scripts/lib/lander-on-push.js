@@ -28,7 +28,7 @@ function decide(command, ctx) {
 			if (read.rows.some((r) => r.kind === "push" && isQueueHead(r.ref)))
 				toQueue = true;
 		},
-		ctx,
+		{ ...ctx, judged: null },
 		{ subs: ["push"], noun: "lander start", scope: "repo", unwrap: true },
 	);
 	if (!toQueue) return null;

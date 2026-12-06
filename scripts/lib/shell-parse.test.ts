@@ -83,6 +83,7 @@ const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	fallbackCwd: SHARED,
 	vars: {},
 	isDir: () => false,
+	judged: null,
 	...over,
 });
 
@@ -7136,6 +7137,7 @@ const walkGitWith = (
 		},
 		{
 			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
+			judged: null,
 			treeClass,
 			log: (what, detail) => {
 				run.logged.push(what);
@@ -7470,7 +7472,7 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...buildPorts(), treeClass, log: () => undefined },
+			{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
 		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
@@ -7975,7 +7977,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...buildPorts(), treeClass, log: () => undefined },
+					{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -8229,7 +8231,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...buildPorts(), treeClass, log: () => undefined },
+				{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
 				{
 					subs: ["checkout"],
 					noun: "branch move",
@@ -10847,4 +10849,90 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 			expect(lastSettled(command)?.at(-1)).toEqual(last);
 		},
 	);
+});
+
+describe("the fallback path that read each walked command (#7141)", () => {
+	const fallbacks = (command: string, over: Partial<WalkPorts> = {}) => {
+		const parsed = parseCommand(command);
+		return walkMap(
+			command,
+			(c) => [asWritten(c.words.join(" "), parsed.spans), c.fallback],
+			over,
+		);
+	};
+
+	it("names the per-line fallback on a line read one line at a time", () => {
+		expect(fallbacks('ls\nx="a\nb"; git push; echo "\ngit s"')).toEqual([
+			["ls", null],
+			["b", "line-split"],
+			["git push", "line-split"],
+			['echo "', "line-split"],
+			["git s", "line-split"],
+		]);
+	});
+
+	it("names the script join on a -c script rejoined across lines", () => {
+		expect(fallbacks("ls\nbash -c 'git s\ngit push'")).toEqual([
+			["ls", null],
+			["bash -c", "script-join"],
+			["git s", "script-join"],
+			["git push", "script-join"],
+		]);
+	});
+
+	it("names the nested backtick on a backtick inside a backtick, and on its enclosing body", () => {
+		expect(fallbacks("echo `a \\`git push\\` c`; ls")).toEqual([
+			["git push", "nested-backtick"],
+			[`a ${"$"}() c`, "nested-backtick"],
+			["echo `a \\`git push\\` c`", null],
+			["ls", null],
+		]);
+	});
+
+	it("names the likelier path where two read one command", () => {
+		expect(
+			fallbacks('x="a\nb"; echo `a \\`git push\\` c`; echo "\ngit s"'),
+		).toContainEqual(["git push", "nested-backtick"]);
+	});
+
+	it("names none on a heredoc and a quoted multi-line commit message", () => {
+		expect(
+			fallbacks('git commit -m "a\nb" -- f && cat <<EOF\nhi\nEOF\ngit push'),
+		).toEqual([
+			['git commit -m "a\nb" -- f', null],
+			["cat", null],
+			["git push", null],
+		]);
+	});
+
+	it("hands a script's own commands the path that read the script", () => {
+		expect(
+			fallbacks("git push", { fallback: "script-join" }).map(([, f]) => f),
+		).toEqual(["script-join"]);
+	});
+
+	it("returns a judged command a fallback path read, never handing it to fn", () => {
+		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"');
+		const seen: string[] = [];
+		const refused = walkCommands(
+			parsed,
+			(c) => seen.push(c.words.join(" ")),
+			buildPorts({ judged: (c) => c.words[0] === "git" }),
+		);
+		expect(refused?.words.join(" ")).toBe("git push");
+		expect(seen).toEqual(["b"]);
+	});
+
+	it("returns null, handing every command to fn, where nothing judged fell back", () => {
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+		const seen: string[] = [];
+		expect(
+			walkCommands(
+				parsed,
+				(c) => seen.push(c.words[0] ?? ""),
+				buildPorts({ judged: (c) => c.words[0] === "rm" }),
+			),
+		).toBeNull();
+		expect(seen).toEqual(["b", "ls", "echo", "git"]);
+	});
 });

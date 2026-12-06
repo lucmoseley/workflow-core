@@ -1,5 +1,9 @@
 const { isCutOverAt } = require("./cutover.js");
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const { parseCommand, unsetText, walkGit } = require("./shell-parse.js");
 
 const WORKTREE_FRAMING =
@@ -45,7 +49,7 @@ function decide(command, ctx) {
 	let ruleSubject = false;
 	/** @type {string | null} */
 	let refusal = null;
-	walkGit(
+	const fell = walkGit(
 		parsed,
 		(call) => {
 			const { sub, tree, args, emptyVars } = call;
@@ -55,7 +59,13 @@ function decide(command, ctx) {
 			else if (verdict !== "allow")
 				refusal = refusalText(verdict, unsetText(emptyVars), call, ctx);
 		},
-		ctx,
+		{
+			...ctx,
+			judged: ({ sub, args }) =>
+				sub === "worktree"
+					? judgeWorktree(args) !== "allow"
+					: !readCutOverOnce(),
+		},
 		{
 			subs: ["checkout", "switch", "worktree"],
 			noun: "branch move",
@@ -63,6 +73,7 @@ function decide(command, ctx) {
 			emptyUnset: true,
 		},
 	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (refusal !== null) return { deny: refusal };
 	if (!ruleSubject || readCutOverOnce()) return null;
 	return { injectRules: ["branch-shared-tree", "branch-shared-tree-cutover"] };

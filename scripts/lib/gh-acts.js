@@ -29,7 +29,7 @@ function decide(subject, ctx) {
 				for (const act of require("./gh-call-acts.js").recordedActs(call, at))
 					ctx.recordAct(act, sessionId);
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return null;
 }

@@ -20,7 +20,17 @@ const RESTORE_ROUTES = ["cp", "mv", "git restore", "git checkout"];
  * @typedef {import("./guard-host-ports.js").TreePorts} Tree
  * @typedef {{ targets: string[], credit: string[], select: string[],
  *   deleted: string[], restored: string[] }} Writes
+ * @typedef {import("./shell-parse.js").Fell} Fell
  */
+
+/** @returns {Writes} */
+const noWrites = () => ({
+	targets: [],
+	credit: [],
+	select: [],
+	deleted: [],
+	restored: [],
+});
 
 /**
  * @param {string} abs
@@ -145,25 +155,30 @@ function readCommand(cmd, rd) {
  * @param {string} subject
  * @param {Ctx} ctx
  * @param {() => Tree} tree
- * @returns {Writes}
+ * @returns {Writes | Fell}
  */
 function writes(subject, ctx, tree) {
 	const parsed = parseCommand(subject);
 	/** @type {Reading} */
-	const rd = {
-		spans: parsed.spans,
-		tree,
-		out: { targets: [], credit: [], select: [], deleted: [], restored: [] },
-	};
+	const rd = { spans: parsed.spans, tree, out: noWrites() };
 	/** @type {Set<string>} */
 	const inlineDirs = new Set();
-	walkCommands(
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const isWrite = (cmd) => {
+		const probe = { ...rd, out: noWrites() };
+		return (
+			readCommand(cmd, probe) ||
+			Object.values(probe.out).some((rows) => rows.length > 0)
+		);
+	};
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (readCommand(cmd, rd)) inlineDirs.add(onlyDir(cmd.cwds));
 		},
-		{ ...ctx, bareRedirects: true },
+		{ ...ctx, bareRedirects: true, judged: isWrite },
 	);
+	if (fell !== null) return { fell };
 	if (inlineDirs.size > 0) {
 		const raw = { ...rd, spans: [] };
 		const dir = onlyDir(inlineDirs);
@@ -254,11 +269,12 @@ function restoreOwed(restored, ctx, tree) {
 /**
  * @param {string} subject
  * @param {Ctx} ctx
- * @returns {Writes & { owed: boolean }}
+ * @returns {(Writes & { owed: boolean }) | Fell}
  */
 function plan(subject, ctx) {
 	const tree = lazyTreeOrHost(ctx);
 	const w = writes(subject, ctx, tree);
+	if ("fell" in w) return w;
 	w.select.push(...readTrackedDeletions(w.deleted, ctx, tree));
 	if (w.select.length > 0 && !isSelectionReader(tree)) w.select = [];
 	return { ...w, owed: restoreOwed(w.restored, ctx, tree) };

@@ -1,4 +1,8 @@
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const path = require("node:path");
 const {
 	DROPPED_PREFIX,
@@ -33,6 +37,8 @@ const { WORKTREES } = require("./worktree-dirs.js");
  * @property {(cwd: string, args: string[]) => string | null} ghLookup
  * @typedef {import("./core-contract.js").CoreContext & BranchPublishPorts} BranchPublishContext
  * @typedef {{ reason: string, segment: string }} Refusal
+ * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {Refusal | import("./shell-parse.js").Fell} GhRefusal
  */
 
 const MERGE_VALUE_FLAGS =
@@ -142,7 +148,7 @@ const dependabotMerge = (ctx, segment) => ({
  */
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
-	/** @type {Refusal | null} */
+	/** @type {GhRefusal | null} */
 	let refused = null;
 	/** @type {BranchPublishContext} */
 	const quiet = {
@@ -151,26 +157,40 @@ function decide(command, ctx) {
 			if (!refused) ctx.log(what, detail);
 		},
 	};
-	walkGit(
+	const pushFell = walkGit(
 		parsed,
 		(call) => {
 			refused ??= judgePush(quiet, parsed.spans, call);
 		},
-		quiet,
+		{ ...quiet, judged: () => true },
 		{ subs: ["push"], noun: "branch publish", scope: "repo", unwrap: true },
 	);
-	if (!refused)
-		walkCommands(
+	if (pushFell !== null) return fallbackDeny(ctx, pushFell);
+	if (!refused) {
+		const fell = walkCommands(
 			parsed,
 			(cmd) => {
 				refused ??= judgeGh(quiet, cmd, []);
 			},
-			quiet,
+			{ ...quiet, judged: isGhJudged },
 		);
+		if (fell !== null) return fallbackDeny(ctx, fell);
+	}
 	if (!refused) return null;
-	const { reason, segment } = /** @type {Refusal} */ (refused);
+	const found = /** @type {GhRefusal} */ (refused);
+	if ("fell" in found) return fallbackDeny(ctx, found.fell);
+	const { reason, segment } = found;
 	return { deny: denyText(ctx, { segment, spans: parsed.spans }, reason) };
 }
+
+/** @param {Command} cmd */
+const isGhJudged = (cmd) =>
+	ghWords(cmd).some((gh) =>
+		["api", "pr"].includes(literal(gh.args[0] ?? "", cmd.spans).text),
+	) ||
+	cmd
+		.runs()
+		.some((run) => runScripts(run, cmd).some(({ text }) => text !== null));
 
 /** @param {string} ref */
 const isMain = (ref) =>
@@ -336,7 +356,7 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").Command} cmd
  * @param {string[]} outerWords
- * @returns {Refusal | null}
+ * @returns {GhRefusal | null}
  */
 function judgeGh(ctx, cmd, outerWords) {
 	for (const gh of ghWords(cmd)) {
@@ -347,11 +367,12 @@ function judgeGh(ctx, cmd, outerWords) {
 	for (const run of cmd.runs()) {
 		for (const script of runScripts(run, cmd)) {
 			if (script.text === null) continue;
-			const refusal = judgeScriptText(ctx, {
-				...script,
-				wrapperWords: [...outerWords, ...script.wrapperWords],
-			});
-			if (refusal) return { ...refusal, segment: cmd.segment };
+			const refusal = judgeScriptText(
+				ctx,
+				{ ...script, wrapperWords: [...outerWords, ...script.wrapperWords] },
+				cmd.segment,
+			);
+			if (refusal) return refusal;
 		}
 	}
 	return null;
@@ -360,22 +381,26 @@ function judgeGh(ctx, cmd, outerWords) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").ReadScript} script
- * @returns {Refusal | null}
+ * @param {string} segment
+ * @returns {GhRefusal | null}
  */
 function judgeScriptText(
 	ctx,
-	{ text, callerScope, wrapperWords, cwds, launch },
+	{ text, callerScope, fallback, wrapperWords, cwds, launch },
+	segment,
 ) {
-	/** @type {Refusal | null} */
+	/** @type {GhRefusal | null} */
 	let refused = null;
-	walkCommands(
+	const fell = walkCommands(
 		parseCommand(text),
 		(inner) => {
 			refused ??= judgeGh(ctx, inner, wrapperWords);
 		},
-		{ ...ctx, cwds, callerScope, launch },
+		{ ...ctx, cwds, callerScope, fallback, launch, judged: isGhJudged },
 	);
-	return refused;
+	if (fell !== null) return { fell };
+	const found = /** @type {GhRefusal | null} */ (refused);
+	return found === null || "fell" in found ? found : { ...found, segment };
 }
 
 /**

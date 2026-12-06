@@ -1,4 +1,5 @@
 const { plan } = require("./bash-write-plan.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { creditable, warnings } = require("./claim-warning.js");
 
 const LEDGER = "led.claimed-bash-write";
@@ -65,6 +66,7 @@ function judge(w, session, ctx) {
  */
 function decide(subject, ctx) {
 	const w = plan(subject, ctx);
+	if ("fell" in w) return fallbackDeny(ctx, w.fell);
 	if (w.targets.length + w.credit.length + w.select.length === 0)
 		return w.owed ? { injectRules: ["whole-file-restore"] } : null;
 	if (!ctx.session) {

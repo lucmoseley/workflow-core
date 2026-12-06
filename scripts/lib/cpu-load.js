@@ -10,6 +10,7 @@ const {
 	walkStart,
 	wrapperScript,
 } = require("./shell-parse.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const {
 	afterSlash,
 	parseArithmeticCommand,
@@ -108,6 +109,9 @@ const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
  * @typedef {object} Verdict
  * @property {"generator" | "capped" | "multi"} kind
  * @property {string} where
+ * @property {FallbackRead} [fell]
+ * @typedef {{ segment: string, spans: string[],
+ *   fallback: import("./shell-parse.js").FallbackPath }} FallbackRead
  */
 
 /**
@@ -462,7 +466,8 @@ const isRelevant = (words) =>
 	});
 
 /**
- * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean }} Command
+ * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean,
+ *   segment: string, fallback: import("./shell-parse.js").FallbackPath | null }} Command
  * @typedef {object} ScanState
  * @property {Command[]} commands
  * @property {string[]} spans
@@ -504,6 +509,8 @@ function listCommands(parsed) {
 		commands.push({
 			sep: after.op || "\n",
 			raw,
+			segment,
+			fallback: parsed.fallbacks[i] ?? null,
 			caseWord: place.caseWord,
 			...loopKeptHead(raw, place),
 		});
@@ -622,8 +629,15 @@ function scanSubject(text, depth, file, scan) {
 		frames: [],
 	};
 	for (const [idx, command] of st.commands.entries()) {
-		const verdict = scanCommand(st, command, idx);
-		if (verdict !== null) return verdict;
+		const cappedBefore = st.capped;
+		const verdict =
+			scanCommand(st, command, idx) ??
+			(st.capped === cappedBefore ? null : st.capped);
+		if (verdict === null) continue;
+		const { segment, fallback } = command;
+		if (fallback !== null)
+			return { ...verdict, fell: { segment, spans: parsed.spans, fallback } };
+		if (verdict !== st.capped) return verdict;
 	}
 	return st.capped;
 }
@@ -655,6 +669,7 @@ function decide(command, ctx) {
 		base,
 		ctx,
 	});
+	if (verdict?.fell) return fallbackDeny(ctx, verdict.fell);
 	if (verdict === null || verdict.kind === "capped") return null;
 	const reason = `Refused: \`${verdict.where}\` ${WHY[verdict.kind]}. Every session shares this machine's ${cores} cores; on 23 Oct 2026 eight uncapped \`yes\` loops starved the kernel's RCU thread and WSL had to be restarted (#2710).
 

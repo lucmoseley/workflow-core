@@ -1,4 +1,4 @@
-const { denyText, shown } = require("./guard-verdict.js");
+const { denyText, fallbackDeny, shown } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { compileEre } = require("./posix-ere.js");
@@ -260,6 +260,18 @@ function judge(st, c, spans) {
 
 /**
  * @param {State} st
+ * @param {import("./shell-parse.js").Command} c
+ */
+function isJudged(st, { words: [word] }) {
+	if (word === undefined) return false;
+	const cmd = base(word);
+	if (cmd === "pgrep" || cmd === "pkill") return true;
+	if (cmd === "ps") return st.psPiped || st.claudeNamed;
+	return st.psPiped && ["grep", "egrep", "fgrep"].includes(cmd);
+}
+
+/**
+ * @param {State} st
  * @param {string} cmd
  * @param {string[]} args
  * @param {string[]} spans
@@ -378,7 +390,11 @@ function pgrepWarning(kind, cmd) {
 function decide(whole, ctx) {
 	const parsed = parseCommand(whole);
 	const st = newState(whole);
-	walkCommands(parsed, (c) => judge(st, c, parsed.spans), ctx);
+	const refused = walkCommands(parsed, (c) => judge(st, c, parsed.spans), {
+		...ctx,
+		judged: (c) => isJudged(st, c),
+	});
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	const v = verdict(st, `/bin/bash -c ${whole}${st.argvText}`);
 	if ("deny" in v) return { deny: denyText(ctx, v.echoed, v.deny) };
 	if (st.claudeNamed && whole.includes("/proc/") && COMM_PATH.test(whole))
