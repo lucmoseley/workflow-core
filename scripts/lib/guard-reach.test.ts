@@ -558,6 +558,32 @@ describe("rule-file edges", () => {
 	});
 });
 
+describe("dirname-path edges (#6488)", () => {
+	it("reads each path a module builds from __dirname and literals alone", () => {
+		expect(
+			targets(
+				"scripts/lib/x-host.js",
+				'const A = path.join(__dirname, "..", "x-arbiter.js");\nconst B = path.resolve(__dirname, \'x-store.js\');\nconst C = path.join(\n\t__dirname,\n\t"x-data.json",\n);\nconst D = path.join(__dirname, name);\nconst E = path.join(__dirname, "x-dir", name);\n',
+				"dirname-path",
+			),
+		).toEqual([
+			"scripts/lib/x-data.json",
+			"scripts/lib/x-store.js",
+			"scripts/x-arbiter.js",
+		]);
+	});
+
+	it("drops a path that climbs out of the tree", () => {
+		expect(
+			targets(
+				"scripts/lib/x.js",
+				'path.join(__dirname, "..", "..", "..", "up.js");\n',
+				"dirname-path",
+			),
+		).toEqual([]);
+	});
+});
+
 describe("walkReach", () => {
 	const files: Record<string, string> = {
 		"scripts/guard.js": 'require("./lib/a");\nrequire("./lib/b.js");\n',
