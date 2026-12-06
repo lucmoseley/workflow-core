@@ -2241,6 +2241,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
+		expect(
+			walkMap(
+				`bash -c 'cd /b\ngh y' sh x`,
+				(c) => `${c.words.join(" ")}@${c.cwd}`,
+			),
+		).toEqual(["bash -c@/start", "cd /b@/start", "gh y@/b", ": sh x@/start"]);
+	});
+
 	it("reads a quoted ) inside a backtick piece as its $(…) twin does (#6623)", () => {
 		expect(
 			writtenSegments(`bash -c 'cd /b; '\`gh x ')'\`"true\ngh y"`),
