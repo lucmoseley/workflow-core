@@ -25,16 +25,20 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
  */
 function isOnlySnapshotLaunch(command, ctx) {
 	const parsed = parseCommand(command);
-	const callsWrapper = buildCallsWrapperScript(ctx.tree, ctx.log);
-	const ports = { runners: ctx.runners, isWrapperScript: callsWrapper };
+	const wrapperCheckFor = buildCallsWrapperScript(ctx);
 	let snapshot = false;
 	let other = false;
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (const { words, wrapperWords } of cmd.runs()) {
+			for (const run of cmd.runs()) {
+				const { words, wrapperWords } = run;
+				const callsWrapper = wrapperCheckFor(run);
 				const ws = words.map((w) => typedWord(w, parsed.spans));
-				const launch = suiteLaunchKind(ws, ports);
+				const launch = suiteLaunchKind(ws, {
+					runners: ctx.runners,
+					isWrapperScript: callsWrapper,
+				});
 				if (!launch) continue;
 				const own =
 					isSnapshotLaunch(launch, ws) &&
