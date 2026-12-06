@@ -92,10 +92,11 @@ const walkMap = <T>(
 	over: Partial<WalkPorts> = {},
 ): T[] => {
 	const out: T[] = [];
+	const ports = buildPorts(over);
 	walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], ports.vars),
 		(cmd) => out.push(fn(cmd)),
-		buildPorts(over),
+		ports,
 	);
 	return out;
 };
@@ -2277,6 +2278,62 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c true x "a\ngh y"`, { BASH_ENV: "./s.sh" }, ["gh=/start"]],
+		[`sh -c true x "a\ngh y"`, { ENV: "./s.sh" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { PS4: "$(eval $1)" }, ["gh=/start"]],
+		[`bash -c 'echo hi' x "a\ngh y"`, { SHELLOPTS: "xtrace" }, ["gh=/start"]],
+		[
+			`bash -c cd x "a\ngh y"`,
+			{ "BASH_FUNC_cd%%": "() { :; }" },
+			["gh=/start"],
+		],
+		[`export BASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`v=BASH_; export \${v}ENV=./s.sh\nbash -c true x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`set -a\nBASH_ENV=./s.sh\nbash -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`echo() { eval "$0"; }\nexport -f echo\nbash -c 'echo hi' 'true\ngh y'`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`export BASH_ENV=./s.sh\nsh -c 'bash -c true x "a\ngh y"'`,
+			{},
+			["gh=/start"],
+		],
+		[`export ENV=./s.sh\nsh -c true x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`export PS4='$(eval "$1")' SHELLOPTS=xtrace\nbash -c 'echo hi' x "true\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`bash() { eval "$4"; }\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh=/start"]],
+		[
+			`nice() { eval "$5"; }\nnice bash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[
+			`shopt -s expand_aliases\nf() { eval "$4"; }\nalias bash=f\nbash -c 'cd /b' x "a\ngh y"`,
+			{},
+			["gh=/start"],
+		],
+		[`alias bash=f\nbash -c 'cd /b' x "a\ngh y"`, {}, ["gh=/start"]],
+		[`cd /b\ntrue\nbash -c true x "a\ngh y"`, {}, []],
+		[`bash -c true x "a\ngh y"`, { HOME: "/h" }, []],
+	])(
+		"walks a -c script's argument where the inherited environment or an earlier line may run it before the script, %s with %o (#6858)",
+		(command, vars, placed) => {
+			expect(
+				cwds(command, "/start", vars).filter((c) => c.startsWith("gh=")),
+			).toEqual(placed);
 		},
 	);
 
@@ -4563,6 +4620,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"reads a launched script's pipeline's last member as this shell's only where its launcher may turn lastpipe on, %s (#6737)",
 		(command, dirs) => {
 			expect(runDirs(command)?.at(-1)).toEqual(dirs);
+		},
+	);
+
+	it.each([
+		[`bash -c ${aliasCd}`, { BASH_ENV: "/rc" }, ["", "/start"]],
+		[`bash -c ${aliasCdOneLine}`, { BASHOPTS: "lastpipe" }, ["", "/start"]],
+		[
+			"echo | alias cd=false\ncd /usr; gh x",
+			{ BASH_ENV: "/rc" },
+			["", "/start"],
+		],
+		[`bash -c ${aliasCd}`, { HOME: "/h" }, ["/usr"]],
+	])(
+		"reads lastpipe as maybe on where the inherited environment carries BASH_ENV or BASHOPTS, %s with %o (#6858)",
+		(command, vars, dirs) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(dirs);
 		},
 	);
 
