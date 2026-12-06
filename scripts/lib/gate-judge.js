@@ -481,16 +481,20 @@ function answer(patterns, read, override, citedNote = "") {
 		);
 	if (model && reason) notes.push(overrideNote(reason, model));
 	const refusing = reason ? [] : (model ?? []);
-	if (patterns.length === 0 && refusing.length === 0)
+	const [first, ...rest] = new Set(
+		[...patterns, ...refusing].map((f) => f.kind),
+	);
+	if (first === undefined)
 		return { refusal: null, advice: notes.join("\n\n"), kinds: [] };
 	const parts =
 		patterns.length > 0 ? [basisRefusal(patterns, "the wording patterns")] : [];
 	if (refusing.length > 0)
 		parts.push(modelRefusal(refusing, parts.length > 0, override));
-	const kinds = /** @type {[RefusedKind, ...RefusedKind[]]} */ ([
-		...new Set([...patterns, ...refusing].map((f) => f.kind)),
-	]);
-	return { refusal: [...parts, ...notes].join("\n\n"), advice: "", kinds };
+	return {
+		refusal: [...parts, ...notes].join("\n\n"),
+		advice: "",
+		kinds: [first, ...rest],
+	};
 }
 
 /**
