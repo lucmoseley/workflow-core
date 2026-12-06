@@ -1373,19 +1373,33 @@ class Lexer {
 
 	/** @param {string} text */
 	lexWordEnd(text) {
+		const floor = this.scopes.depth;
+		const isInWordPart = () =>
+			this.frames !== "" || this.escaped || this.scopes.depth > floor;
 		let i = 0;
 		while (i >= 0 && i < text.length) {
-			if (this.frames || this.escaped) {
-				i = this.lexStep(text, i);
-				continue;
-			}
-			const end = text.slice(i).search(WORD_END);
-			const quoted = indexOfAny(text, "'\"\\`", i);
-			if (quoted < 0 || (end >= 0 && i + end < quoted))
-				return end < 0 ? text.length : i + end;
+			const end = isInWordPart() ? null : this.plainWordEnd(text, i);
+			if (end !== null) return end;
 			i = this.lexStep(text, i);
 		}
-		return this.frames || this.escaped ? -1 : text.length;
+		return isInWordPart() ? -1 : text.length;
+	}
+
+	/** @param {string} text @param {number} i @returns {number | null} */
+	plainWordEnd(text, i) {
+		const found = text.slice(i).search(WORD_END);
+		const end = found < 0 ? -1 : i + found;
+		const quoted = indexOfAny(text, "'\"\\`", i);
+		if (end >= 0 && this.isSubstitutionAt(text, i, end)) return null;
+		if (quoted >= 0 && (end < 0 || end > quoted)) return null;
+		return end < 0 ? text.length : end;
+	}
+
+	/** @param {string} text @param {number} from @param {number} at */
+	isSubstitutionAt(text, from, at) {
+		if (text.charAt(at) === "(")
+			return this.isDollarOpen(this.out + text.slice(from, at));
+		return isSubstitutionOpen(text, at);
 	}
 
 	/** @param {string} line @returns {boolean} */
