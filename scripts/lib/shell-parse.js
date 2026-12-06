@@ -50,6 +50,7 @@ const {
 	beforeFirst,
 	nestRun,
 	NO_RUN_ENV,
+	clearsName,
 	PARALLEL_NAMES,
 	REDIRECT_OPS,
 	REDIRECT_FD,
@@ -447,6 +448,7 @@ const isChainEnd = (joins, segIdx) =>
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
  * @property {boolean} [headExpanded]
+ * @property {boolean} [execClearsEnv]
  */
 
 /**
@@ -608,15 +610,16 @@ function commandWords(
 	for (let w = words[wi]; w !== undefined && isAssignment(w); w = words[wi])
 		wi++;
 	const assignEnd = wi;
-	if (!bare) wi = skipExec(words, wi);
+	const exec = bare ? { at: wi, clearsEnv: false } : skipExec(words, wi);
 	return {
 		words,
 		typed,
-		wi,
+		wi: exec.at,
 		assignStart,
 		assignEnd,
 		redirs,
-		ran: wi < words.length,
+		ran: exec.at < words.length,
+		execClearsEnv: exec.clearsEnv,
 	};
 }
 
@@ -652,26 +655,15 @@ function reservedWidth(words, wi, place) {
 
 /** @param {string[]} words @param {number} start */
 function skipExec(words, start) {
-	if (words[start] !== "exec") return start;
+	let clearsEnv = false;
+	if (words[start] !== "exec") return { at: start, clearsEnv };
 	let wi = start + 1;
 	for (let w = words[wi]; w?.startsWith("-"); w = words[wi]) {
+		clearsEnv ||= /^-[^-]*c/.test(w);
 		if (w.endsWith("a")) wi++;
 		wi++;
 	}
-	return wi;
-}
-
-/**
- * @param {string[]} execWords @param {number} at
- * @returns {EnvClear[]}
- */
-function execClears(execWords, at) {
-	for (let wi = 1; wi < execWords.length; wi++) {
-		const w = execWords[wi] ?? "";
-		if (/^-[^-]*c/.test(w)) return [{ at, only: null, except: [] }];
-		if (w.endsWith("a")) wi++;
-	}
-	return [];
+	return { at: wi, clearsEnv };
 }
 
 /** @param {string} p */
@@ -4751,14 +4743,13 @@ function assignPrefix(scope, words) {
 }
 
 /** @param {Scope} scope @param {EnvClear} clear */
-function clearChildEnv(scope, { only, except }) {
-	if (only !== null) return forgetNames(scope, [only]);
-	if (except.length === 0) return forgetNames(scope, [null]);
+function clearChildEnv(scope, clear) {
+	if (clear.only !== null) return forgetNames(scope, [clear.only]);
 	scope.emptyUnset = false;
 	forgetNames(
 		scope,
-		[...scope.locals.keys(), ...Object.keys(scope.vars)].filter(
-			(name) => !except.includes(name),
+		[...scope.locals.keys(), ...Object.keys(scope.vars)].filter((name) =>
+			clearsName(clear, name),
 		),
 	);
 }
@@ -5158,7 +5149,11 @@ function walkCommands(parsed, fn, ports) {
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
 		walk,
-		(segment, { words, typed, wi, assignEnd, redirs, ran }, segIdx) => {
+		(
+			segment,
+			{ words, typed, wi, assignEnd, redirs, ran, execClearsEnv },
+			segIdx,
+		) => {
 			settleCwdDoubt(walk, segIdx);
 			if (refused !== null) return;
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
@@ -5212,7 +5207,9 @@ function walkCommands(parsed, fn, ports) {
 					childScopeAt(walk, {
 						...env,
 						envClears: [
-							...execClears(words.slice(assignEnd, wi), leading.length),
+							...(execClearsEnv
+								? [{ at: leading.length, only: null, except: [] }]
+								: []),
 							...env.envClears,
 						],
 					}),
@@ -11559,11 +11556,8 @@ function runScripts(run, cmd) {
 	const script = run.opensScript
 		? scriptInVariable(run, cmd, cmd.spans)
 		: NOT_IN_VARIABLE;
-	const context = {
-		fallback: cmd.fallback,
-		...nestRun(NO_RUN_ENV, cmd.leading, run),
-		cwds: run.dirs(),
-	};
+	const env = nestRun(NO_RUN_ENV, cmd.leading, run);
+	const context = { fallback: cmd.fallback, ...env, cwds: run.dirs() };
 	const shellLaunch = () => run.innermostLaunch ?? cmd.shellLaunch();
 	return [
 		...(evaled === NOT_EVAL
@@ -11592,7 +11586,7 @@ function runScripts(run, cmd) {
 			: [
 					{
 						...script,
-						callerScope: undefined,
+						callerScope: cmd.childScope(env),
 						...context,
 						launch: run.scriptEntry.launch,
 					},
