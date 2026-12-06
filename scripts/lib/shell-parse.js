@@ -4,6 +4,7 @@ const {
 	SENTINEL_BYTE,
 	hasExpansion,
 	isBareSpan,
+	BARE_BODY,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
 	parseEscapeRuns,
@@ -359,15 +360,20 @@ function quoteAfter(quote, step) {
 function buildDollarSubstitution(raw, { nested, closed }) {
 	const command = backtickCommand(nested ? dropComments(raw) : raw, false);
 	const body = buildDollarText(withLoneBackslashEscaped(command), true);
-	const close = ")".repeat(unclosedParens(body) + 1);
+	const close = ")".repeat(scopeBalance(body).open + 1);
 	return `$(${body}${closed || nested ? close : ""}`;
 }
 
-/** #6546, #6681 @param {string} body */
-function unclosedParens(body) {
+/** #6546, #6681, #6762 @param {string} text @returns {{ open: number, past: number }} */
+function scopeBalance(text) {
 	let open = 0;
-	for (const step of scopeSteps(body)) open = Math.max(0, open + step);
-	return open;
+	let past = 0;
+	for (const step of scopeSteps(text)) {
+		open += step;
+		if (open < 0) past++;
+		open = Math.max(0, open);
+	}
+	return { open, past };
 }
 
 /** @param {string} text @param {boolean} [mark] @param {boolean} [ops] @returns {string[]} */
@@ -873,19 +879,16 @@ function splicesBySegment(parsed, found, values) {
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
 function parseOnce(subject, spans) {
-	const { masked, heredocLines, bodies, fallen } = maskSubject(subject, spans);
-	const relexedAt = withScratchSpans(spans, () =>
-		relexedOffsets(masked, fallen, spans),
-	);
-	/** @type {FallbackRange[]} */
-	const deep = [];
-	const relexed = relexBackticks(masked, spans, false, deep);
+	const outer = { ...maskSubject(subject, spans), heredocsTaken: false };
+	const { masked, heredocLines } = outer;
+	const {
+		text: relexed,
+		bodies,
+		fallbacks: bodyFallbacks,
+	} = relexBackticks(outer, spans, false);
 	const ownFallbacks = segmentFallbacks(relexed, [
-		...fallen.map(
-			([a, b, path]) =>
-				/** @type {FallbackRange} */ ([relexedAt(a), relexedAt(b), path]),
-		),
-		...deep,
+		...relexedFallen(outer, spans),
+		...bodyFallbacks,
 	]);
 	const lineJoins = parseJoins(relexed);
 	const before = lineJoins.indexOf(JOIN.OR);
@@ -1018,6 +1021,17 @@ function keptRanges(kept, paths) {
 }
 
 /**
+ * @param {{ masked: string, fallen: FallbackRange[] }} read @param {string[]} spans
+ * @returns {FallbackRange[]}
+ */
+function relexedFallen({ masked, fallen }, spans) {
+	const relexedAt = withScratchSpans(spans, () =>
+		relexedOffsets(masked, fallen, spans),
+	);
+	return fallen.map(([a, b, path]) => [relexedAt(a), relexedAt(b), path]);
+}
+
+/**
  * @param {string} masked @param {FallbackRange[]} fallen @param {string[]} spans
  * @returns {(at: number) => number}
  */
@@ -1026,7 +1040,7 @@ function relexedOffsets(masked, fallen, spans) {
 		[...fallen.map(([from]) => from), ...fallen.map(([, to]) => to)].map(
 			(n) => {
 				const cut = Math.min(n, masked.length);
-				return [n, relexBackticks(masked.slice(0, cut), spans, false).length];
+				return [n, relexedText(masked.slice(0, cut), spans).length];
 			},
 		),
 	);
@@ -1051,38 +1065,98 @@ function segmentFallbacks(relexed, ranges) {
 }
 
 /**
- * #6764
- * @param {string} masked @param {string[]} spans @param {boolean} nested
- * @param {FallbackRange[]} [deep]
+ * @typedef {{ masked: string, bodies: ReadBodies, fallen: FallbackRange[], heredocsTaken: boolean }} BacktickRead
  */
-function relexBackticks(masked, spans, nested, deep = []) {
-	let out = "";
+
+/**
+ * #6762 #7141
+ * @param {BacktickRead} read @param {string[]} spans @param {boolean} nested
+ * @returns {{ text: string, bodies: ReadBodies, fallbacks: FallbackRange[] }}
+ */
+function relexBackticks({ masked, bodies, heredocsTaken }, spans, nested) {
+	let text = "";
+	/** @type {FallbackRange[]} */
+	const fallbacks = [];
 	let from = 0;
+	let taken = 0;
+	/** @type {ReadBodies} */
+	const read = { inOrder: [], stray: [...bodies.stray] };
 	for (const { at, end } of topBackticks(masked)) {
-		out += masked.slice(from, at);
-		const firstReading = masked.slice(at + 1, end < 0 ? undefined : end - 1);
-		const raw = asWritten(firstReading, spans);
-		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
-		/** @type {FallbackRange[]} */
-		const inner = [];
-		const body = relexBackticks(
-			command === raw ? firstReading : maskText(new Lexer(spans), command),
+		const before = masked.slice(from, at);
+		const opened = heredocOpeners(before, spans).length;
+		read.inOrder.push(...bodies.inOrder.slice(taken, taken + opened));
+		taken += opened;
+		text += before;
+		const inside = masked.slice(at + 1, end < 0 ? undefined : end - 1);
+		const { read: bodyRead, took } = backtickBodyRead(
+			inside,
 			spans,
-			true,
-			inner,
+			heredocsTaken,
+			bodies.inOrder.slice(taken),
 		);
+		taken += took;
+		const ownFallen = relexedFallen(bodyRead, spans);
+		const body = relexBackticks(bodyRead, spans, true);
+		read.inOrder.push(...body.bodies.inOrder);
+		read.stray.push(...body.bodies.stray);
 		const closed = end >= 0 || nested;
-		const start = out.length;
-		out += `$(${body}${closed ? ")".repeat(unclosedParens(body) + 1) : ""}`;
-		if (nested) deep.push([start, out.length, "nested-backtick"]);
+		const closers = closed ? ")".repeat(scopeBalance(body.text).open + 1) : "";
+		const start = text.length;
+		text += `$(${body.text}${closers}${")".repeat(scopeBalance(inside).past)}`;
+		if (nested) fallbacks.push([start, text.length, "nested-backtick"]);
 		else
-			for (const [a, b, path] of inner)
-				deep.push([a + start + 2, b + start + 2, path]);
-		if (end < 0) return out;
+			for (const [a, b, path] of [...ownFallen, ...body.fallbacks])
+				fallbacks.push([a + start + 2, b + start + 2, path]);
 		from = end;
+		if (end < 0) break;
 	}
-	return out + masked.slice(from);
+	read.inOrder.push(...bodies.inOrder.slice(taken));
+	const tail = from < 0 ? "" : masked.slice(from);
+	return { text: text + tail, bodies: read, fallbacks };
 }
+
+/**
+ * #6744
+ * @param {string} inside @param {string[]} spans @param {boolean} heredocsTaken
+ * @param {HeredocBody[]} unplaced
+ * @returns {{ read: BacktickRead, took: number }}
+ */
+function backtickBodyRead(inside, spans, heredocsTaken, unplaced) {
+	const written = asWritten(inside, spans);
+	const command = withLoneBackslashEscaped(backtickCommand(written, false));
+	const raw = hasBareBodySpan(inside, spans);
+	if (!heredocsTaken && raw)
+		return {
+			read: { ...maskSubject(command, spans), heredocsTaken: false },
+			took: 0,
+		};
+	const took = heredocOpeners(inside, spans).length;
+	const masked =
+		command === written && !raw ? inside : maskText(new Lexer(spans), command);
+	const bodies = { inOrder: unplaced.slice(0, took), stray: [] };
+	return { read: { masked, bodies, fallen: [], heredocsTaken: true }, took };
+}
+
+/** @param {string} inside @param {string[]} spans */
+function hasBareBodySpan(inside, spans) {
+	let raw = false;
+	scanSentinels(inside, (_, idx) => {
+		if (idx !== null && spans[idx]?.startsWith(BARE_BODY)) raw = true;
+		return { text: "", stepPast: idx !== null };
+	});
+	return raw;
+}
+
+/** @type {ReadBodies} */
+const NO_BODIES = Object.freeze({ inOrder: [], stray: [] });
+
+/** @param {string} masked @param {string[]} spans */
+const relexedText = (masked, spans) =>
+	relexBackticks(
+		{ masked, bodies: NO_BODIES, fallen: [], heredocsTaken: false },
+		spans,
+		false,
+	).text;
 
 /**
  * @param {string} text
@@ -1609,7 +1683,7 @@ function scanSubstitution(span, i, { quoted, processes }) {
  * @typedef {{ expands: boolean, text: string }} HeredocBody
  * @typedef {{ line: string, slots: HeredocBody[] }} CommandLine
  * @typedef {{ inOrder: HeredocBody[], stray: HeredocBody[] }} ReadBodies
- * @typedef {import("./shell-lexer.js").Heredoc & { openedInBackticks: boolean, slot: HeredocBody }} Heredoc
+ * @typedef {import("./shell-lexer.js").Heredoc & { slot: HeredocBody }} Heredoc
  * @typedef {import("./shell-lexer.js").BacktickFrame} BacktickFrame
  */
 
@@ -1640,15 +1714,14 @@ function parseCommandLines(subject, lx) {
 	const pastHeredoc = (raw, idx) => {
 		const [heredoc] = open;
 		if (!heredoc) return raw;
-		const { body: own, after, isContinued } = bodyLineAfterPass(heredoc, raw);
-		const line = pending + own;
-		const joined = continuedBodyLine(heredoc, line, { after, isContinued });
+		const line = pending + raw;
+		const joined = continuedBodyLine(heredoc, line);
 		pending = joined ?? "";
 		if (joined !== null) {
 			heredocLines.set(idx, raw.length);
 			return null;
 		}
-		const { rest, text } = heredocBodyEnd(heredoc, line, after);
+		const { rest, text } = heredocBodyEnd(heredoc, line);
 		heredocLines.set(idx, Math.max(0, raw.length - (rest ?? "").length));
 		if (text) body.push(text);
 		if (rest === null) return null;
@@ -1700,54 +1773,28 @@ function parseCommandLines(subject, lx) {
 	return { commandLines, heredocLines };
 }
 
-/**
- * @param {Heredoc} heredoc @param {string} line
- * @param {{ after: string, isContinued: boolean }} read
- */
-function continuedBodyLine(heredoc, line, { after, isContinued }) {
-	if (isContinued) return line;
-	const joins =
-		!after && heredoc.slot.expands && hasOddTrailingBackslashes(line);
+/** @param {Heredoc} heredoc @param {string} line */
+function continuedBodyLine(heredoc, line) {
+	const joins = heredoc.slot.expands && hasOddTrailingBackslashes(line);
 	return joins ? line.slice(0, -1) : null;
 }
 
-/** @param {Heredoc} heredoc @param {string} raw */
-function bodyLineAfterPass(heredoc, raw) {
-	if (!heredoc.openedInBackticks)
-		return { body: raw, after: "", isContinued: false };
-	const tick = backtickEnd(raw, 0);
-	if (tick < 0 && hasOddTrailingBackslashes(raw))
-		return {
-			body: backtickCommand(raw.slice(0, -1), false),
-			after: "",
-			isContinued: true,
-		};
-	const cut = tick < 0 ? raw.length : tick - 1;
-	return {
-		body: backtickCommand(raw.slice(0, cut), false),
-		after: raw.slice(cut),
-		isContinued: false,
-	};
-}
-
 /**
- * @param {Heredoc} heredoc @param {string} own @param {string} after
+ * @param {Heredoc} heredoc @param {string} line
  * @returns {{ rest: string | null, text: string }}
  */
-function heredocBodyEnd(heredoc, own, after) {
-	const line = own + after;
-	const tick = after ? own.length : -1;
+function heredocBodyEnd(heredoc, line) {
 	const semi = { ...heredoc, term: `${heredoc.term};`, inSubst: false };
 	const ends = [
 		heredocEnd(line, heredoc),
-		tick,
 		heredocEnd(line, semi) >= 0 ? line.length : -1,
 	].filter((at) => at >= 0);
-	/** @param {string} text */
-	const body = (text) => (heredoc.dash ? text.replace(/^\t+/, "") : text);
-	if (ends.length === 0) return { rest: null, text: body(line) };
-	const end = Math.min(...ends);
-	return { rest: line.slice(end), text: end === tick ? body(own) : "" };
+	if (ends.length === 0)
+		return {
+			rest: null,
+			text: heredoc.dash ? line.replace(/^\t+/, "") : line,
+		};
+	return { rest: line.slice(Math.min(...ends)), text: "" };
 }
 
 /**
@@ -1828,17 +1875,9 @@ function lexJoiningWidth(lx, line) {
 	const saved = line.endsWith("\\") ? lx.save() : null;
 	if (!lx.arith) lx.out = "";
 	lx.lex(line);
-	const width = lx.inBackticks
-		? joiningWidthAfterPass(lx, line)
-		: lx.continuationWidth();
+	const width = lx.continuationWidth();
 	if (width > 0 && saved) lx.load(saved);
 	return width;
-}
-
-/** @param {InstanceType<typeof Lexer>} lx @param {string} line */
-function joiningWidthAfterPass(lx, line) {
-	if (hasOddTrailingBackslashes(line)) return 1;
-	return !lx.isInJoinlessText() && hasBodyContinuation(line, 1) ? 2 : 0;
 }
 
 /** @param {string} line */
@@ -1886,21 +1925,18 @@ function openHeredocs(lx, inSubst, openParens) {
 	for (const { at, term, dash, expands } of heredocOpeners(mask, lx.spans)) {
 		const slot = { expands, text: "" };
 		slots.push(slot);
-		const ticks = backticksFrom(mask, at);
-		const openedInBackticks = lx.inBackticks !== (ticks.length % 2 === 1);
-		if (openedInBackticks && ticks.length > 0) continue;
-		const tickAfter = lx.inBackticks && !openedInBackticks;
+		const openTick = lx.inBackticks ? backticksFrom(mask, at).slice(-1) : [];
 		const holdsFrom = Math.min(
 			...openParens
 				.filter((paren) => paren.at > at && paren.kind === "subst")
 				.map((paren) => paren.at),
-			...(tickAfter ? ticks.slice(-1) : []),
+			...openTick,
 		);
 		const holding =
 			openParens.filter((paren) => paren.at >= holdsFrom).length +
-			(tickAfter ? 1 : 0);
+			openTick.length;
 		heredocsRead.push({
-			heredoc: { term, dash, inSubst, openedInBackticks, slot },
+			heredoc: { term, dash, inSubst, slot },
 			holding,
 			deferred: holding > 0 || lx.frames !== "",
 		});
@@ -1965,8 +2001,15 @@ function joinLogicalLines(commandLines, lx, spans) {
 		if (splitter.isSplitOpen()) return SPLIT;
 		return pending.length > 0 ? verdictOf(line) : KEPT;
 	};
-	lx.reset();
-	for (const { line, slots } of commandLines) {
+	/** @param {string} line @param {HeredocBody[]} slots @returns {boolean} */
+	const lexLine = (line, slots) => {
+		const inBody = lx.inBackticks ? pending.at(-1) : undefined;
+		if (inBody) {
+			inBody.line += `\n${line}`;
+			inBody.slots = [...inBody.slots, ...slots];
+			lx.lex(`\n${line}`);
+			return true;
+		}
 		const { verdict, body } = lineVerdict(line);
 		pending.push({
 			line,
@@ -1977,11 +2020,13 @@ function joinLogicalLines(commandLines, lx, spans) {
 		});
 		if (verdict === "split") {
 			keepPerLine();
-			continue;
+			return false;
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
+		return true;
+	};
+	const keepJoinedUnlessLiftFails = () => {
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -1993,7 +2038,14 @@ function joinLogicalLines(commandLines, lx, spans) {
 			lx.reset();
 		}
 		liftOwed = false;
+	};
+	lx.reset();
+	for (const { line, slots } of commandLines) {
+		if (!lexLine(line, slots)) continue;
+		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
+		keepJoinedUnlessLiftFails();
 	}
+	if (lx.inBackticks) keepJoinedUnlessLiftFails();
 	keepPerLine(true);
 	const unclosed = splitter.drain();
 	if (unclosed) keep(unclosed.texts, unclosed.slots, unclosed.path);
@@ -2173,7 +2225,7 @@ const isCommandAbsorbed = (line, spans) =>
 
 /** #6732 #6864 @param {string} masked @param {string[]} spans @param {boolean} inScript */
 function isMaskedAbsorbed(masked, spans, inScript) {
-	const segments = flatSegments(masked);
+	const segments = flatSegments(relexedText(masked, spans));
 	const opening = segments.findIndex(
 		(seg) =>
 			!isMarkSegment(seg) && commandWords(seg, { bare: true }).words.length > 0,
@@ -2205,13 +2257,15 @@ const guardedOf = (segments, spans) =>
 	});
 
 /** @param {string} masked @param {string[]} spans */
-const guardedRuns = (masked, spans) =>
-	guardedOf(
-		joinedSegments(masked, parseJoins(masked)).flatMap((seg) =>
+const guardedRuns = (masked, spans) => {
+	const relexed = relexedText(masked, spans);
+	return guardedOf(
+		joinedSegments(relexed, parseJoins(relexed)).flatMap((seg) =>
 			withLifted(seg, spans),
 		),
 		spans,
 	);
+};
 
 /** @param {string} line @param {string[]} spans */
 const bodyRuns = (line, spans) =>
@@ -2552,12 +2606,13 @@ function buildFallbackSplitter(lx, spans) {
 		const tracker = lx.buildCarrying(trackerSpans);
 		const opened = tracker.lexOpenAt(line, 1);
 		const run = opened < 0 ? null : quoteOpenerRun(tracker);
-		const start = run === null ? null : scriptStart(run, trackerSpans);
-		if (run !== null && start !== null) {
-			const { wordSoFar } = splitAtOpenWord(tracker);
+		const opening =
+			run === null ? null : scriptOpening(tracker, run, trackerSpans);
+		if (run !== null && opening !== null) {
+			const { start, wordSoFar, operatorWidth } = opening;
 			const wordStart = opened - asWritten(wordSoFar, trackerSpans).length;
 			script = {
-				head: line.slice(0, wordStart),
+				head: line.slice(0, wordStart - operatorWidth),
 				start,
 				envReset: buildStrippedRun(run, trackerSpans).envReset,
 				tracker,
@@ -2641,7 +2696,7 @@ function buildFallbackSplitter(lx, spans) {
 		const inside = maskInWalk(split.inside);
 		const subshellEnd =
 			open === null ? [] : [`${open.walk.closersAbove(open.floor)})`];
-		const closers = split.closers === "" ? [] : [maskText(lx, split.closers)];
+		const closers = split.closers === "" ? [] : [split.closers];
 		const closing = closeQuoteScopes(
 			sinceQuoteOpen,
 			[...subshellStart, inside, ...subshellEnd],
@@ -2867,6 +2922,43 @@ function scriptStart(run, spans) {
 }
 
 /**
+ * #7190
+ * @param {InstanceType<typeof Lexer>} tracker @param {string[]} run @param {string[]} spans
+ * @returns {{ start: string, wordSoFar: string, operatorWidth: number } | null}
+ */
+function scriptOpening(tracker, run, spans) {
+	const { before, wordSoFar } = splitAtOpenWord(tracker);
+	const start = scriptStart(run, spans);
+	if (start !== null) return { start, wordSoFar, operatorWidth: 0 };
+	const glued = /(?:^|[ \t])$/.test(before)
+		? HERE_STRING_GLUED.exec(wordSoFar)?.[0]
+		: undefined;
+	const fed = glued ?? HERE_STRING_SPACED.exec(before)?.[0];
+	if (fed === undefined || !isStdinShellNext(run, spans)) return null;
+	return {
+		start: wrapperCdText(run, spans),
+		wordSoFar: wordSoFar.slice(glued?.length ?? 0),
+		operatorWidth: fed.length,
+	};
+}
+
+const HERE_STRING_SPACED = /(?:(?<![^ \t])0|(?<![0-9]))<<<[ \t]+$/;
+const HERE_STRING_GLUED = /^0?<<</;
+
+/** @param {string[]} run @param {string[]} spans */
+function isStdinShellNext(run, spans) {
+	const [head, ...args] = buildStrippedRun(run, spans).ws.map(
+		(w) => literal(w, spans).text ?? "",
+	);
+	if (head === undefined) return false;
+	return isStdinShell(afterSlash(head), args);
+}
+
+/** @param {string} shell @param {string[]} args */
+const isStdinShell = (shell, args) =>
+	SHELLS.includes(shell) && programSource(shell, args)?.source === "stdin";
+
+/**
  * @param {InstanceType<typeof Lexer>} quotes @param {string} line
  * @returns {QuoteSplit | null}
  */
@@ -2884,14 +2976,12 @@ function splitAtStackClose(quotes, line, opener) {
 	if (closed < 0) return null;
 	const closesOnQuote = "\"'`".includes(line.charAt(closed - 1));
 	const rest = line.slice(closed);
-	const closesBody = quotes.inBackticks && rest.startsWith("`");
 	return {
 		inside: line.slice(0, closesOnQuote ? closed - 1 : closed),
 		closers: "",
-		after:
-			COMMAND_GOES_ON.test(rest) && !closesBody
-				? `${opener}${UNRESOLVED_WORD}${rest}`
-				: rest,
+		after: COMMAND_GOES_ON.test(rest)
+			? `${opener}${UNRESOLVED_WORD}${rest}`
+			: rest,
 	};
 }
 
@@ -3182,7 +3272,10 @@ function unmask(segment, spans) {
 }
 
 /** @param {string} span */
-const spanAsWritten = (span) => span + (isBareSpan(span) ? "" : span.charAt(0));
+const spanAsWritten = (span) => {
+	if (span.startsWith(BARE_BODY)) return span.slice(BARE_BODY.length);
+	return span + (isBareSpan(span) ? "" : span.charAt(0));
+};
 
 /** @param {string} text @param {string[]} spans */
 function asWritten(text, spans) {
@@ -4122,6 +4215,9 @@ function doubtBodyWrites(walk, segIdx) {
 	);
 }
 
+/** @param {number} from @param {number} to @param {number} i */
+const isWithin = (from, to, i) => from <= i && i <= to;
+
 /** @type {Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
 const bodyWritesMemo = { doubt: new WeakMap(), everyPass: new WeakMap() };
 
@@ -4145,21 +4241,20 @@ function bodyWrites(parsed, everyPass = false) {
 	if (loops.length === 0 && definitions.length === 0) return out;
 	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
 	const inDefinition = (/** @type {number} */ i) =>
-		definitions.some(({ at, end }) => at <= i && i <= end);
+		definitions.some(({ at, end }) => isWithin(at, end, i));
 	/** @param {number} from @param {(i: number) => boolean} writer */
 	const add = (from, writer) =>
 		out.set(from, [
 			...(out.get(from) ?? []),
 			...writes.flatMap((names, i) => (writer(i) ? names : [])),
 		]);
-	if (!everyPass)
-		for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
-	for (const { at, end } of definitions)
-		add(at, (i) =>
-			everyPass
-				? (i > end || inDefinition(i)) && !(at <= i && i <= end)
-				: i >= at || inDefinition(i),
-		);
+	if (everyPass) {
+		for (const { at, end } of definitions)
+			add(at, (i) => (i > end || inDefinition(i)) && !isWithin(at, end, i));
+		return out;
+	}
+	for (const [from, to] of loops) add(from, (i) => isWithin(from, to, i));
+	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
 	return out;
 }
 
@@ -4678,7 +4773,7 @@ function parseCommandNaming(text, isWord) {
 /** @param {Parsed} parsed @param {number} segIdx @returns {Definition | undefined} */
 const definitionAround = (parsed, segIdx) =>
 	shellDefinitions(parsed)
-		.definitions.filter(({ at, end }) => at <= segIdx && segIdx <= end)
+		.definitions.filter(({ at, end }) => isWithin(at, end, segIdx))
 		.reduce(
 			(/** @type {Definition | undefined} */ inner, def) =>
 				inner && inner.at > def.at ? inner : def,
@@ -4903,7 +4998,6 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 }
 
 /**
- * #6773
  * @param {ScriptState} state @param {Parsed} parsed @param {number} segIdx
  * @returns {ScriptState}
  */
@@ -10257,11 +10351,10 @@ function stripShellIn(st, w, spans) {
  * @returns {string | null}
  */
 const stdinScriptOf = (st, w, spans) =>
-	SHELLS.includes(w) &&
-	programSource(
+	isStdinShell(
 		w,
 		st.ws.slice(1).map((x) => literal(x, spans).text),
-	)?.source === "stdin"
+	)
 		? st.stdin
 		: null;
 
