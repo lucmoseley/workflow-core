@@ -8010,7 +8010,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 	if (
 		!isMaybeCd(own, {
 			text: (w) => headText(w, scope),
-			argText: (w) => scopeWordText(w, scope),
+			argText: (w) => scopeEvalText(w, scope),
 			callerScope: copyVars(scope),
 			vars: scope.vars,
 			functions: walk.functions,
@@ -9464,10 +9464,10 @@ function settledWordText(w, cmd, spans, settle = cmd.settleWord) {
 }
 
 /** @param {string} w @param {Scope} scope */
-const scopeWordText = (w, scope) =>
+const scopeEvalText = (w, scope) =>
 	settledWordText(
 		w,
-		{ settleWord: (word) => settleWord(word, scope) },
+		{ settleWord: (word) => settleWord(word, scope, "eval") },
 		scope.spans,
 	);
 
