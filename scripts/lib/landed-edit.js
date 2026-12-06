@@ -233,12 +233,9 @@ function placeOf(at, i, end) {
  * @param {string} rel
  */
 function readChange(tree, rel) {
-	let work;
-	try {
-		work = fs.readFileSync(path.join(tree, rel), "utf8");
-	} catch {
-		return null;
-	}
+	const read = readText(path.join(tree, rel));
+	if (read.state !== "read") return null;
+	const work = read.data;
 	const head = (gitRead(["show", `HEAD:${rel}`], tree) ?? "").split("\n");
 	return { head, hunks: buildHunks(head, work.split("\n")) };
 }
