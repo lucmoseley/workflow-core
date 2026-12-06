@@ -2899,40 +2899,66 @@ function asWritten(text, spans) {
  */
 function expandVars(text, scope, mode = "strict") {
 	if (text.includes("$(") || text.includes("`")) return null;
+	const base = baseMode(mode);
 	let s = text;
 	let out = "";
 	while (s.includes("$")) {
 		const at = s.indexOf("$");
 		out += s.slice(0, at);
-		const ref = parseVarRef(s.slice(at + 1));
+		const ref = parseVarRef(s.slice(at + 1), mode);
 		if (!ref) return null;
-		const val = lookupVar(ref.name, scope, mode);
+		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
-		out += isSplitting(mode) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		out += isSplitting(base) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
 		s = ref.rest;
 	}
 	return out + s;
 }
 
-/** @param {string} s */
-function parseVarRef(s) {
+/** @param {string} s @param {ExpandMode} mode */
+function parseVarRef(s, mode) {
 	if (s.startsWith("{")) {
 		const close = s.indexOf("}");
 		if (close < 0) return null;
 		return { name: s.slice(1, close), rest: s.slice(close + 1) };
 	}
 	const m = NAME_PREFIX.exec(s);
-	if (!m) return null;
-	return { name: m[0], rest: s.slice(m[0].length) };
+	if (m) return { name: m[0], rest: s.slice(m[0].length) };
+	if (!isScript(mode) || !SPECIAL_PARAM_HEAD_RE.test(s)) return null;
+	return { name: s.charAt(0), rest: s.slice(1) };
 }
+
+const SPECIAL_PARAM_HEAD_RE = /^[0-9@*#?!$-]/;
+
+/** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
+const varValue = (name, scope, mode) =>
+	lookupVar(name, scope, baseMode(mode)) ??
+	(isScript(mode) ? UNKNOWN_IN_SCRIPT : null);
 
 const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832, #6852
- * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim"} ExpandMode
+ * #6006, #6832, #6852, #6866
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim" | "script" | "script-quoted"} ExpandMode
  */
+
+/** #6866 */
+const UNKNOWN_IN_SCRIPT = "$$";
+
+/**
+ * #6866
+ * @type {Partial<Record<ExpandMode, ExpandMode>>}
+ */
+const SCRIPT_BASE_MODE = { script: "eval", "script-quoted": "verbatim" };
+
+/** @param {ExpandMode} mode */
+const isScript = (mode) => mode in SCRIPT_BASE_MODE;
+
+/** @param {ExpandMode} mode @returns {ExpandMode} */
+const baseMode = (mode) => SCRIPT_BASE_MODE[mode] ?? mode;
+
+/** @typedef {"eval" | "script"} ScriptWordMode */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
 
@@ -3132,10 +3158,13 @@ const QUOTED_MODE = {
 	assign: "quoted",
 	eval: "verbatim",
 	verbatim: "verbatim",
+	script: "script-quoted",
+	"script-quoted": "script-quoted",
 };
 
 /** @param {ExpandMode} mode */
-const isReparsed = (mode) => mode === "eval" || mode === "verbatim";
+const isReparsed = (mode) =>
+	mode === "eval" || mode === "verbatim" || isScript(mode);
 
 /**
  * #6828
@@ -3162,7 +3191,7 @@ function resolveWord(word, scope) {
  * #5981, #6006
  * @param {string} word
  * @param {Scope} scope
- * @param {"split" | "eval"} [mode]
+ * @param {ExpandMode} [mode]
  */
 function settleWord(word, scope, mode = "split") {
 	const raw = openWord(word, scope);
@@ -3201,7 +3230,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
- * @property {(word: string) => string | null} settleScriptWord
+ * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
@@ -4022,7 +4051,7 @@ function walkCommands(parsed, fn, ports) {
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
 				settleWord: (word) => settleWord(word, scope),
-				settleScriptWord: (word) => settleWord(word, scope, "eval"),
+				settleScriptWord: (word, mode) => settleWord(word, scope, mode),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
@@ -9652,16 +9681,40 @@ const NOT_EVAL = Symbol("not eval");
  * @param {string[]} words
  * @param {Command} cmd
  * @param {string[]} spans
- * @returns {string | null | typeof NOT_EVAL}
+ * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function evalText(words, cmd, spans) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
-	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
-	if (args[0] === "--") args.shift();
-	return joinedOrNull(args);
+	if (head !== "eval")
+		return head === null ? { text: null, unread: true } : NOT_EVAL;
+	const [dashes] = rest;
+	const isDashes =
+		dashes !== undefined &&
+		settledWordText(dashes, spans, (w) => cmd.settleScriptWord(w, "eval")) ===
+			"--";
+	return readScript(isDashes ? rest.slice(1) : rest, cmd, spans);
+}
+
+/** @typedef {{ text: string | null, unread: boolean }} ScriptRead */
+
+/**
+ * #6866
+ * @param {string[]} words
+ * @param {Command} cmd
+ * @param {string[]} spans
+ * @returns {ScriptRead}
+ */
+function readScript(words, cmd, spans) {
+	/** @param {ScriptWordMode} mode */
+	const read = (mode) =>
+		joinedOrNull(
+			words.map((w) =>
+				settledWordText(w, spans, (word) => cmd.settleScriptWord(word, mode)),
+			),
+		);
+	return { text: read("script"), unread: read("eval") === null };
 }
 
 const NOT_IN_VARIABLE = Symbol("not in a variable");
@@ -9670,17 +9723,19 @@ const NOT_IN_VARIABLE = Symbol("not in a variable");
  * @param {CommandRun} run
  * @param {Command} cmd
  * @param {string[]} spans
- * @returns {string | null | typeof NOT_IN_VARIABLE}
+ * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
 function scriptInVariable(run, cmd, spans) {
 	const at = run.scriptWords ?? [];
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return joinedOrNull(
-		words.map((w) => settledWordText(w, spans, cmd.settleScriptWord)),
-	);
+	return readScript(words, cmd, spans);
 }
+
+/** @param {CommandRun} run @param {Command} cmd */
+const isFirstOfScript = (run, cmd) =>
+	cmd.runs().find((r) => r.scriptText === run.scriptText) === run;
 
 /**
  * @typedef {object} ScriptContext
@@ -9688,6 +9743,7 @@ function scriptInVariable(run, cmd, spans) {
  * @property {string[]} wrapperWords
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
+ * @property {boolean} unread
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -9703,10 +9759,11 @@ function scriptInVariable(run, cmd, spans) {
 function firstRunScript(run, cmd) {
 	const { scriptText, scriptEntry } = run;
 	if (scriptText === null || scriptEntry === null) return [];
-	if (cmd.runs().find((r) => r.scriptText === scriptText) !== run) return [];
+	if (!isFirstOfScript(run, cmd)) return [];
 	return [
 		{
 			text: scriptText,
+			unread: false,
 			callerScope: undefined,
 			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
 			cwds: run.entryDirs(),
@@ -9723,7 +9780,9 @@ function firstRunScript(run, cmd) {
  */
 function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
-	const script = scriptInVariable(run, cmd, cmd.spans);
+	const script = isFirstOfScript(run, cmd)
+		? scriptInVariable(run, cmd, cmd.spans)
+		: NOT_IN_VARIABLE;
 	const context = {
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
@@ -9732,10 +9791,10 @@ function runScripts(run, cmd) {
 	return [
 		...(evaled === NOT_EVAL
 			? []
-			: [{ text: evaled, callerScope: cmd.evalScope(), ...context }]),
+			: [{ ...evaled, callerScope: cmd.evalScope(), ...context }]),
 		...(script === NOT_IN_VARIABLE
 			? firstRunScript(run, cmd)
-			: [{ text: script, callerScope: undefined, ...context }]),
+			: [{ ...script, callerScope: undefined, ...context }]),
 	];
 }
 

@@ -1,4 +1,5 @@
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const { noop } = require("./noop.js");
 const {
 	parseCommand,
 	runScripts,
@@ -76,16 +77,22 @@ function escapeSetter(command, spans, ctx) {
 	let refused = null;
 	/**
 	 * @param {import("./shell-parse.js").Command} cmd
-	 * @param {import("./shell-parse.js").RunScript} script
+	 * @param {import("./shell-parse.js").CommandRun} run
 	 */
-	const isEscapingText = (cmd, { text, callerScope }) => {
-		if (text !== null)
-			return escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null;
-		ctx.log(
-			"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
-			cmd.segment,
+	const isEscapingScript = (cmd, run) => {
+		const scripts = runScripts(run, cmd);
+		const unread = scripts.some((script) => script.unread);
+		if (unread)
+			ctx.log(
+				"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read in full — whether it sets a WFC_ALLOW_* escape went unjudged",
+				cmd.segment,
+			);
+		const log = unread ? noop : ctx.log;
+		return scripts.some(
+			({ text, callerScope }) =>
+				text !== null &&
+				escapeSetter(text, parsed.spans, { ...ctx, callerScope, log }) !== null,
 		);
-		return false;
 	};
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
@@ -94,7 +101,7 @@ function escapeSetter(command, spans, ctx) {
 				run,
 				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
 			)) ||
-		runScripts(run, cmd).some((script) => isEscapingText(cmd, script));
+		isEscapingScript(cmd, run);
 	walkCommands(
 		parsed,
 		(cmd) => {
