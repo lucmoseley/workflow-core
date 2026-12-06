@@ -9418,6 +9418,20 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 	});
 
 	it.each([
+		['echo "`flock "a\nb\\z\\y\\w" git push; git p2 <<\\E\nq\nE\ngit p3`"'],
+		['echo "`flock "a\nb" git push; git p2 <<\\"E\\"\nq\nE\ngit p3`"'],
+	])(
+		"maps the cut back past the escapes a backtick body reads before it: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs).toContain("git p2");
+			expect(runs).toContain("git p3");
+			expect(runs).not.toContain("q");
+			expect(runs).not.toContain("E");
+		},
+	);
+
+	it.each([
 		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
 		['echo "$(flock "a\nb" cat <<\'E\'\n$(git push)\nE\n)"', []],
 		['echo "`cat <<E\nq \\`git push\\`\nE`"', ["git push"]],
