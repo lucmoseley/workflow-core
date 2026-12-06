@@ -98,11 +98,17 @@ function foregroundAmp(text, amp, drops) {
  * @returns {TextEdit}
  */
 function dropWord(typed, text) {
+	const { from, last } = typedEnds(typed);
+	return { from, to: pastBlanks(text, last + 1), put: "" };
+}
+
+/** @param {number[]} typed */
+function typedEnds(typed) {
 	const [from] = typed;
 	const last = typed.at(-1);
 	if (from === undefined || last === undefined)
-		throw new Error("dropWord: a word with no typed characters");
-	return { from, to: pastBlanks(text, last + 1), put: "" };
+		throw new Error("suite-background: a word with no typed characters");
+	return { from, last };
 }
 
 /** @param {string} quote @param {string} body @param {string} untimed */
@@ -326,10 +332,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	const coverEdit = (cmd, w) => {
 		const at = placed(cmd, w.start, w.spelling);
 		if (!at) return null;
-		const [from] = at;
-		const last = at.at(-1);
-		if (w.quotedRest.length === 0 || from === undefined || last === undefined)
-			return dropWord(at, text);
+		if (w.quotedRest.length === 0) return dropWord(at, text);
+		const { from, last } = typedEnds(at);
 		return { from, to: last + 1, put: w.quotedRest.join(" ") };
 	};
 	/** @param {Judged} cmd @param {number} segIdx */
