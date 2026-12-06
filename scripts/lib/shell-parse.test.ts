@@ -9437,6 +9437,47 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 	);
 });
 
+describe("a quoted word closed inside a quoted multi-line substitution's first line (#6751)", () => {
+	it.each([
+		"'))'",
+		'"))"',
+		"$'))'",
+		"'a)b' 'c)'",
+		"'(('",
+		'"$(echo \\")\\")"',
+		`\${x:-'))'}`,
+	])(
+		"keeps the substitution's scope open past the word's parens: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && git x && flock "a\nb" true)"; git push; echo "\ngit s"`,
+					(c) => `${c.words.join(" ")}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual([
+				"git x@/tmp",
+				"git x@/tmp",
+				"git push@/start",
+				"git s@/start",
+			]);
+		},
+	);
+
+	it.each(["'$(git y)'", "'`git y`'"])(
+		"walks nothing from a single-quoted word's text: %s",
+		(word) => {
+			expect(
+				walkMap(
+					`echo "$(cd /tmp && echo ${word} && flock "a\nb" true)"; echo "\ngit s"`,
+					(c) => c.words.join(" "),
+					{ isDir: () => true },
+				),
+			).not.toContain("git y");
+		},
+	);
+});
+
 describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 	it.each([
 		["echo '`flock \"a\nb\" git push`'", "echo '`flock \"a"],
