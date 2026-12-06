@@ -96,6 +96,11 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 			"rm beside a shell running a variable's script",
 			shell("$g"),
 		],
+		[
+			"g=x.sh; bash $g; rm -rf .claude/tmp/lit",
+			"a shell's script word the walk settles, read as typed as the check reads it (#6827)",
+			shell("$g"),
+		],
 		["bash -c 'rm -rf \"$x\"'", "an rm inside a shell -c script", shell("-c")],
 		[
 			"bash -c 'make'; rm -rf .claude/tmp/lit",
