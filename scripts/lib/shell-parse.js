@@ -437,12 +437,17 @@ const isChainEnd = (joins, segIdx) =>
 /**
  * @typedef {object} CommandWords
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {TypedWord[]} typed
  * @property {number} wi
  * @property {number} assignStart
  * @property {number} assignEnd
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
+ */
+
+/**
+ * #6917
+ * @typedef {{ start: number, text: string }} TypedWord
  */
 
 /**
@@ -452,28 +457,41 @@ const isChainEnd = (joins, segIdx) =>
  * @property {string} target
  */
 
-/** @param {string[]} words @param {number[]} starts @param {boolean} noRedirects */
-function stripRedirects(words, starts, noRedirects) {
+/** @param {TypedWord[]} typedIn @param {boolean} noRedirects */
+function stripRedirects(typedIn, noRedirects) {
+	const words = typedIn.map((t) => t.text);
 	/** @type {RedirectEntry[]} */
 	const redirs = [];
 	if (!words.some((w) => /[<>]/.test(w)) || noRedirects)
-		return { words, starts, redirs };
+		return { words, typed: typedIn, redirs };
 	/** @type {string[]} */
 	const out = [];
-	/** @type {number[]} */
-	const outStarts = [];
+	/** @type {TypedWord[]} */
+	const typed = [];
 	let cond = isConditionalTail(words);
 	let i = 0;
 	for (let w = words[i]; w !== undefined; w = words[i]) {
-		const start = entryAt(starts, i, "word start");
+		const token = entryAt(typedIn, i, "typed word");
+		const from = out.length;
 		i++;
 		if (w === "[[") cond = true;
 		if (w === "]]") cond = false;
 		if (!cond) i = cutRedirects(w, words, i, { out, redirs });
 		else if (w) out.push(w);
-		while (outStarts.length < out.length) outStarts.push(start);
+		typed.push(...cutTyped(token, out.slice(from)));
 	}
-	return { words: out, starts: outStarts, redirs };
+	return { words: out, typed, redirs };
+}
+
+/**
+ * @param {TypedWord} token @param {string[]} pieces
+ * @returns {TypedWord[]}
+ */
+function cutTyped(token, pieces) {
+	const [only, extra] = pieces;
+	if (only !== undefined && extra === undefined && token.text.startsWith(only))
+		return [only === token.text ? token : { start: token.start, text: only }];
+	return pieces.map(() => token);
 }
 
 /** @param {string[]} words */
@@ -573,10 +591,11 @@ function commandWords(
 	segment,
 	{ bare = false, noRedirects = false, place = UNPLACED_SEGMENT } = {},
 ) {
-	const tokens = [...segment.matchAll(IFS_WORD)];
-	const { words, starts, redirs } = stripRedirects(
-		tokens.map((t) => t[0]),
-		tokens.map((t) => t.index),
+	const { words, typed, redirs } = stripRedirects(
+		[...segment.matchAll(IFS_WORD)].map((t) => ({
+			start: t.index,
+			text: t[0],
+		})),
 		noRedirects,
 	);
 	const { at: assignStart, namesOnly } =
@@ -586,7 +605,7 @@ function commandWords(
 	if (place.caseWord || namesOnly || opensHeader(words[assignStart]))
 		return {
 			words,
-			starts,
+			typed,
 			wi: words.length,
 			assignStart,
 			assignEnd: assignStart,
@@ -600,7 +619,7 @@ function commandWords(
 	if (!bare) wi = skipExec(words, wi);
 	return {
 		words,
-		starts,
+		typed,
 		wi,
 		assignStart,
 		assignEnd,
@@ -3636,7 +3655,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {number} segIdx
  * @property {FallbackPath | null} fallback
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {TypedWord[]} typed
  * @property {string[]} leading
  * @property {string} cwd
  * @property {import("./shell-dirs.js").Dirs} cwds
@@ -4009,8 +4028,8 @@ function expandRunWords(cw, scope, typedArgs) {
 	return {
 		...cw,
 		words: fields.flat(),
-		starts: fields.flatMap((held, i) =>
-			held.map(() => entryAt(cw.starts, i, "word start")),
+		typed: fields.flatMap((held, i) =>
+			held.map(() => entryAt(cw.typed, i, "typed word")),
 		),
 	};
 }
@@ -4659,7 +4678,7 @@ function walkCommands(parsed, fn, ports) {
 	const abs = (word) => absolutePath(walk, word);
 	eachSegment(
 		walk,
-		(segment, { words, starts, wi, assignEnd, redirs, ran }, segIdx) => {
+		(segment, { words, typed, wi, assignEnd, redirs, ran }, segIdx) => {
 			settleCwdDoubt(walk, segIdx);
 			if (refused !== null) return;
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
@@ -4676,7 +4695,7 @@ function walkCommands(parsed, fn, ports) {
 				segIdx,
 				fallback: commandFallback(parsed, segIdx, ports.fallback),
 				words: own,
-				starts: ran ? starts.slice(wi) : [],
+				typed: ran ? typed.slice(wi) : [],
 				leading,
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
