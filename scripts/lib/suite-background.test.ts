@@ -887,6 +887,11 @@ describe("lib/suite-background.js", () => {
 			],
 			['x="nohup npm"; $x run test &', 'x="nohup npm"; npm run test'],
 			[`a=(nohup npm); "\${a[@]}" run test &`, "a=(nohup npm); npm run test"],
+			['x="nohup npm run test"; $x &', 'x="nohup npm run test"; npm run test'],
+			[
+				'x="setsid npm run test"; $x  &',
+				'x="setsid npm run test"; npm run test',
+			],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
