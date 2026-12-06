@@ -2276,7 +2276,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"holds a quoted argument after a -c script only where the shell starts the line behind no assignment or wrapper but a plain one, reads no startup file, traces nothing, and runs a plain script of inert commands, %s (#6811)",
 		(command, placed) => {
-			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+			expect(cwds(command).filter((c) => c.includes("gh="))).toEqual(placed);
 		},
 	);
 

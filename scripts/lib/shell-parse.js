@@ -2232,16 +2232,14 @@ const isInertScript = (text) =>
 	});
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
-function isInertScriptArgumentAt(lx, spans, prefix) {
+function isInertScriptArgumentOpen(lx, spans, prefix) {
 	const { words, wi, ran, beforeSegment } = openCommandWords(lx, prefix);
 	if (!ran || wi !== 0 || beforeSegment.trim() !== "") return false;
 	const texts = words.map((w) => literal(w, spans).text);
 	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
 	if (head < 0) return false;
 	const shell = afterSlash(entryAt(texts, head, "shell head"));
-	const at = SHELLS.includes(shell)
-		? shellStringAt(shell, texts.slice(head + 1))
-		: null;
+	const at = knownShellStringAt(shell, texts.slice(head + 1));
 	if (at === null) return false;
 	const script = words[head + 1 + at];
 	if (script === undefined) return false;
@@ -2253,7 +2251,8 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isDataWordOpen = (lx, spans) =>
-	isMessageOpen(lx) || (lx.frames !== "" && isInertScriptArgumentAt(lx, spans));
+	isMessageOpen(lx) ||
+	(lx.frames !== "" && isInertScriptArgumentOpen(lx, spans));
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
 const isJoinHeld = (lx, spans) =>
@@ -2289,7 +2288,7 @@ function isInScriptSubstitution(lx, spans) {
 		const prefix = lexed.slice(0, at);
 		return (
 			isShellScriptOpen(lx, spans, prefix) ||
-			isInertScriptArgumentAt(lx, spans, prefix)
+			isInertScriptArgumentOpen(lx, spans, prefix)
 		);
 	});
 }
@@ -9329,14 +9328,16 @@ const buildPendingRun = (
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 });
 
+/** @param {string} shell @param {string[]} texts */
+const knownShellStringAt = (shell, texts) =>
+	SHELLS.includes(shell) ? shellStringAt(shell, texts) : null;
+
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	SHELLS.includes(w)
-		? shellStringAt(
-				w,
-				st.ws.slice(1).map((x) => literal(x, spans).text),
-			)
-		: null;
+	knownShellStringAt(
+		w,
+		st.ws.slice(1).map((x) => literal(x, spans).text),
+	);
 
 /**
  * #6047
