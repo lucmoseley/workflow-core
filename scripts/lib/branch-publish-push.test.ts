@@ -58,6 +58,22 @@ describe("a push of a branch other than main or a queue ref is denied", () => {
 		expect(why).toContain("`refs/tags/<name>`");
 	});
 
+	it.each([
+		["find . -exec git push origin feature-x \\;", "a branch other than main"],
+		[
+			"find . -execdir git push origin feature-x \\;",
+			"a branch other than main",
+		],
+		["find . -execdir git push origin main \\;", "only the lander moves"],
+		["find a.txt -execdir git push origin main \\;", "only the lander moves"],
+		[
+			"find . -newer -ok -execdir git push origin main \\;",
+			"only the lander moves",
+		],
+	])("denies %s, the push find's exec action runs (#6855)", (command, why) => {
+		expect(denial(command)).toContain(why);
+	});
+
 	it("denies a bare push from a worktree on a feature branch, naming the branch", () => {
 		expect(denial("git push", worktree)).toContain(
 			"the branch the tree is on, side",
