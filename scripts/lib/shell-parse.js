@@ -2553,12 +2553,12 @@ function closeQuoteScopes(kept, body, closers) {
 /** @param {string[]} texts @param {number} excess */
 function dropTrailingClosers(texts, excess) {
 	let owed = excess;
-	const trimmed = [];
-	for (const text of [...texts].reverse()) {
+	const trimmed = [...texts];
+	for (const [i, text] of [...texts.entries()].reverse()) {
 		const trailing = Math.min(owed, endRun(text, ")").length);
-		const rest = text.slice(0, text.length - trailing);
-		owed = rest === "" ? owed - trailing : 0;
-		trimmed.unshift(rest);
+		trimmed[i] = text.slice(0, text.length - trailing);
+		owed -= trailing;
+		if (owed === 0 || trimmed[i] !== "") break;
 	}
 	return trimmed;
 }
@@ -6778,8 +6778,10 @@ const ANY_NAME = "*";
 const isOptionWord = (text) => text != null && /^[-+]/.test(text);
 
 /** @param {ReadCommand} command */
-const isAttributeSetter = ({ texts, at }) =>
-	ATTRIBUTE_SETTERS.has(texts[at] ?? "");
+const isAttributeSetter = ({ texts, at }) => {
+	const word = texts[at];
+	return word != null && ATTRIBUTE_SETTERS.has(word);
+};
 
 /** @param {ReadCommand} command @returns {string[]} */
 function integerNames({ texts, at }) {
@@ -9290,7 +9292,8 @@ function queueFindExecs(st, spans) {
 	/** @type {PendingRun[]} */
 	const runs = [];
 	for (let i = 1; i < texts.length; i++) {
-		const action = texts[i] ?? "";
+		const action = texts[i];
+		if (action === undefined) break;
 		if (!FIND_EXEC_ACTIONS.includes(action)) {
 			i += findValueCount(action);
 			continue;
