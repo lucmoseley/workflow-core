@@ -71,7 +71,13 @@ const kindOf = (command: string) => {
 					: "none",
 			);
 		},
-		{ cwd: __dirname, fallbackCwd: __dirname, vars: {}, isDir: () => false },
+		{
+			cwd: __dirname,
+			fallbackCwd: __dirname,
+			vars: {},
+			isDir: () => false,
+			judged: null,
+		},
 	);
 	return out.join("\n");
 };

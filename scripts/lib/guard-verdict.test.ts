@@ -12,6 +12,7 @@ import type { Command } from "./shell-parse.js";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 
 const WALK = {
+	judged: null,
 	cwd: "/repo",
 	fallbackCwd: "/repo",
 	vars: {},
@@ -22,7 +23,25 @@ const ctx = { corePaths: (t: string) => t.replaceAll("@P@", "/root") };
 
 const buildEchoed = (segment: string) => ({ segment, spans: [] });
 
+const VERDICT_PORTS = {
+	...WALK,
+	...ctx,
+	ruleText: (id: string) => `the ${id} rule`,
+	docPath: (name: string) => name,
+};
+
 describe("walkVerdict", () => {
+	it("answers the walk's refusal of a fallback-read command with the shared deny (#7141)", () => {
+		const out = walkVerdict(
+			parseCommand('x="a\nb"; echo hi; echo "\ngit s"'),
+			() => undefined,
+			{ ...VERDICT_PORTS, judged: (cmd: Command) => cmd.words[1] === "hi" },
+		);
+		expect(out).toEqual({
+			deny: "The parser could read this part only by guessing, where it reads a multi-line command one line at a time (rule:parse-fallback): echo hi\n\nthe parse-fallback rule",
+		});
+	});
+
 	it("answers the first Stop's decision, judging no command after it", () => {
 		const seen: string[] = [];
 		const out = walkVerdict(
@@ -31,7 +50,7 @@ describe("walkVerdict", () => {
 				seen.push(cmd.words[1] ?? "");
 				if (cmd.words[1] === "b") deny(ctx, cmd, "no: @CMD@");
 			},
-			WALK,
+			VERDICT_PORTS,
 		);
 		expect(out).toEqual({ deny: "no: echo b" });
 		expect(seen).toEqual(["a", "b"]);
@@ -43,7 +62,7 @@ describe("walkVerdict", () => {
 			walkVerdict(
 				parseCommand("echo a; echo b"),
 				(cmd: Command) => judged.push(cmd.segment),
-				WALK,
+				VERDICT_PORTS,
 			),
 		).toBeUndefined();
 		expect(judged).toHaveLength(2);
@@ -51,7 +70,7 @@ describe("walkVerdict", () => {
 		const out = walkVerdict(
 			parseCommand("echo a"),
 			() => open({ log: (w: string) => logs.push(w) }, "unread — allowed"),
-			WALK,
+			VERDICT_PORTS,
 		);
 		expect(out).toBeNull();
 		expect(logs).toEqual(["unread — allowed"]);
@@ -64,7 +83,7 @@ describe("walkVerdict", () => {
 				() => {
 					throw new Error("broke");
 				},
-				WALK,
+				VERDICT_PORTS,
 			),
 		).toThrow("broke");
 	});

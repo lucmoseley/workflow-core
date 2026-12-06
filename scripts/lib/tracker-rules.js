@@ -1,5 +1,6 @@
 const { SPACE, bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { expandHome } = require("./home-path.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
@@ -264,7 +265,7 @@ function scanJobDir(parsed, ctx) {
 				);
 			}
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return seen;
 }
@@ -306,7 +307,16 @@ function decide(command, ctx) {
 	const call = { parsed, ctx, jobDirSeen: scanJobDir(parsed, ctx) };
 	/** @type {Set<string>} */
 	const matched = new Set();
-	walkCommands(parsed, (cmd) => judge(cmd, matched, call), ctx);
+	const fell = walkCommands(parsed, (cmd) => judge(cmd, matched, call), {
+		...ctx,
+		judged: (cmd) => {
+			/** @type {Set<string>} */
+			const rows = new Set();
+			judge(cmd, rows, call);
+			return rows.size > 0;
+		},
+	});
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (matched.size === 0) return null;
 	const framing = ctx.told(PRELUDE_LATCH)
 		? {}

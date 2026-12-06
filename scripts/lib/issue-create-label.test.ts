@@ -986,11 +986,18 @@ describe("the takes:human body limb (mantahostels#2775)", () => {
 				"cat <<'BODY' | gh issue create --label takes:human --body-file -\ncut lines",
 				"cat <<-'BODY' | gh issue create --label takes:human --body-file -\n\tcut lines\n\tBODY",
 				"cat <<'BODY' | gh issue create --label takes:human --body-file - \\\n--title x\ncut lines\nBODY",
-				"cat <<'BODY\" | gh issue create --label takes:human --body-file -\ncut lines\nBODY",
 			]) {
 				expect(readDenyReason(call)).toContain(unread);
 			}
 			expect(readFaults()).toEqual([]);
+		});
+
+		it("refuses a delimiter whose quotes do not match as a fallback read (#7141)", () => {
+			expect(
+				readDenyReason(
+					"cat <<'BODY\" | gh issue create --label takes:human --body-file -\ncut lines\nBODY",
+				),
+			).toContain("rule:parse-fallback");
 		});
 	});
 

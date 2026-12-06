@@ -132,9 +132,7 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"sh -c 'b=(1 2)a[x ; WFC_ALLOW_BRANCH=1 git commit -m y ; ]=1'",
 		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x|git log",
 		"a[1 +\n1]=1 WFC_ALLOW_BRANCH=1 git commit -m x; git log",
-		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 		"a[`cat <<E\nb\nE\n`]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
-		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 		`a[$${"{"}x:-]} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
 	])(
 		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
@@ -448,5 +446,62 @@ describe("from a linked worktree, its rule is read from the main checkout's stor
 		);
 		expect(reason).toContain("HOST ESCAPE RULE");
 		expect(reason).not.toContain("WORKTREE ESCAPE RULE");
+	});
+});
+
+describe("a command it judges that the parser read only through a fallback path (#7141)", () => {
+	const fallbackDenial = (command: string) => {
+		const reason = denial(command);
+		expect(reason).toContain("rule:parse-fallback");
+		expect(reason).toContain(readRuleText("parse-fallback"));
+		return reason;
+	};
+
+	it("refuses an escape on a line the per-line fallback read, naming that path", () => {
+		expect(
+			fallbackDenial(
+				'x="a\nb"; WFC_ALLOW_BRANCH=1 git commit -m x -- a; echo "\ngit s"',
+			),
+		).toContain(
+			"one line at a time (rule:parse-fallback): WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		);
+	});
+
+	it("refuses an escape in a -c script rejoined across lines, naming that path", () => {
+		expect(
+			fallbackDenial('bash -c "echo hi\nWFC_ALLOW_BRANCH=1 git commit -m x"'),
+		).toContain("rejoins a -c script that spans lines");
+	});
+
+	it.each([
+		["a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
+		["a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x"],
+	])(
+		"refuses an escape after a heredoc in a subscript, which the per-line fallback reads: %j",
+		(command) => {
+			fallbackDenial(command);
+		},
+	);
+
+	it("refuses an escape in a backtick inside a backtick, naming that path", () => {
+		expect(
+			fallbackDenial("echo `a \\`WFC_ALLOW_BRANCH=1 git x\\` c`"),
+		).toContain("a backtick inside a backtick");
+	});
+
+	it.each([
+		['grep WFC_ALLOW_BRANCH f\nx="a\nb"; ls; echo "\ngit s"'],
+		['bash -c "echo hi\ngit push"'],
+		["grep WFC_ALLOW_BRANCH f; echo `a \\`ls\\` c`"],
+	])("passes a fallback-read command it does not judge: %j", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it("still refuses an escape the main path reads in a multi-line command", () => {
+		expect(
+			denial(
+				'git commit -m "a\nb" -- f && cat <<EOF\nhi\nEOF\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',
+			),
+		).toMatch(new RegExp(`^${FRAMING}: WFC_ALLOW_BRANCH=1 git commit`));
 	});
 });

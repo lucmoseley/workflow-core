@@ -92,7 +92,15 @@ function decide(command, ctx) {
 		fetched: "",
 		issue: null,
 	};
-	return walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx) ?? null;
+	return (
+		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+			...ctx,
+			judged: (cmd) =>
+				ghRuns(cmd).some(
+					({ gh }) => gh.args[0] === "issue" && gh.args[1] === "close",
+				),
+		}) ?? null
+	);
 }
 
 /**

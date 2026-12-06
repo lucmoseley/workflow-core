@@ -39,7 +39,20 @@ const CARD_ID = /^[a-z0-9][a-z0-9-]*$/;
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = { parsed: parseCommand(command), ctx };
-	return walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx) ?? null;
+	return (
+		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+			...ctx,
+			judged: (cmd) =>
+				ghRuns(cmd).some(({ gh }) => {
+					const [sub, verb] = gh.args;
+					return (
+						((sub === "issue" && verb === "create") ||
+							(sub === "api" && isApiCreate(run, gh.args.slice(1)))) &&
+						readRoadmapOrOpen(run) !== null
+					);
+				}),
+		}) ?? null
+	);
 }
 
 /**
@@ -122,12 +135,11 @@ function createWord(scan, kind, name, value) {
  * @param {string[]} args
  */
 function judgeApi(run, echoed, args) {
+	if (!isApiCreate(run, args)) return;
 	const call = scanApi(args, run.parsed.spans);
 	const { spans } = run.parsed;
 	const method = literal(call.method, spans);
 	const endpoint = literal(call.endpoint, spans);
-	if (method.known && !isPost(method.text, call)) return;
-	if (endpoint.known && !isIssueCollection(endpoint.text)) return;
 	if (readRoadmapOrOpen(run) === null) return;
 	if (!method.known || !endpoint.known || call.input)
 		open(
@@ -141,6 +153,20 @@ function judgeApi(run, echoed, args) {
 		);
 	const title = apiTitle(run, call.fields);
 	if (title) judgeTitle(run, echoed, title);
+}
+
+/**
+ * @param {Run} run
+ * @param {string[]} args
+ */
+function isApiCreate(run, args) {
+	const call = scanApi(args, run.parsed.spans);
+	const method = literal(call.method, run.parsed.spans);
+	const endpoint = literal(call.endpoint, run.parsed.spans);
+	return (
+		(!method.known || isPost(method.text, call)) &&
+		(!endpoint.known || isIssueCollection(endpoint.text))
+	);
 }
 
 /**

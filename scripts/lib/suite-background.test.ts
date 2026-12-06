@@ -1057,14 +1057,15 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("strips a timeout from an ANSI-C quoted script, re-quoting its decoded body in single quotes (#5951)", () => {
-		for (const [command, fix] of [
-			["flock /l -c $'timeout 590 npm run test'", "flock /l -c 'npm run test'"],
-			[
-				"flock /l -c $'timeout 590 npm run test -- -t it\\'s'",
-				"flock /l -c 'npm run test -- -t it'\\''s'",
-			],
-		])
-			expect(readFix(command), command).toBe(fix);
+		expect(readFix("flock /l -c $'timeout 590 npm run test'")).toBe(
+			"flock /l -c 'npm run test'",
+		);
+	});
+
+	it("refuses an ANSI-C quoted script whose decoded body leaves a quote open, which the parser reads only line by line (#7141)", () => {
+		expect(
+			readDenyReason("flock /l -c $'timeout 590 npm run test -- -t it\\'s'"),
+		).toContain("one line at a time (rule:parse-fallback): timeout 590");
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {

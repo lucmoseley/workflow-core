@@ -146,7 +146,10 @@ function decide(command, ctx) {
 		humanApplied: false,
 		leftMs: WRITE_BOUND_MS,
 	};
-	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx);
+	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+		...ctx,
+		judged: (cmd) => isJudged(run, cmd),
+	});
 	if (stopped !== undefined) return stopped;
 	// #983
 	const pointer = run.humanApplied
@@ -163,6 +166,36 @@ const valuesLine = () => TAKES_VALUES.map((v) => `  takes:${v}`).join("\n");
 /** @param {LabelContext} ctx */
 const readActsLine = (ctx) =>
 	ruleOrFallback(ctx, "founder-acts", "one of the founder's own acts");
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ */
+const isJudged = (run, cmd) =>
+	ghRuns(cmd).some(({ gh }) => {
+		const [sub, verb] = gh.args;
+		if (sub === "api") return isCreatingApi(run, gh.args.slice(1));
+		if (sub !== "issue") return false;
+		if (verb === "create") return true;
+		if (verb !== "edit") return false;
+		const edit = scanEdit(run, gh.args.slice(2), gh.repo);
+		return edit !== null && (isHumanRelabel(edit) || hasPairLabel(edit.labels));
+	});
+
+/**
+ * @param {Run} run
+ * @param {string[]} args
+ */
+function isCreatingApi(run, args) {
+	const call = scanApi(args, run.parsed.spans);
+	const method = captured(call.method, run.parsed.spans);
+	const endpoint = captured(call.endpoint, run.parsed.spans);
+	if (method === "" && !defaultsToPost(call)) return false;
+	if (method && method.toUpperCase() !== "POST") return false;
+	return (
+		endpoint === null || isGraphql(endpoint) || isIssueCollection(endpoint)
+	);
+}
 
 /**
  * @param {Run} run
@@ -947,14 +980,12 @@ function denyUnreadRelabel(run, echoed) {
  * @param {string[]} args
  */
 function judgeApi(run, cmd, args) {
+	if (!isCreatingApi(run, args)) return;
 	const call = scanApi(args, run.parsed.spans);
 	const method = captured(call.method, run.parsed.spans);
 	const endpoint = captured(call.endpoint, run.parsed.spans);
-	if (method === "" && !defaultsToPost(call)) return;
-	if (method && method.toUpperCase() !== "POST") return;
 	if (endpoint !== null && isGraphql(endpoint))
 		return judgeGraphql(run, cmd, call);
-	if (endpoint !== null && !isIssueCollection(endpoint)) return;
 	if (method === null || endpoint === null || call.input)
 		return open(
 			run.ctx,

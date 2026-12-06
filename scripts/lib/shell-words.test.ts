@@ -33,6 +33,7 @@ const each = <T>(
 	const parsed = parseCommand(command);
 	const out: T[] = [];
 	walkCommands(parsed, (c) => out.push(fn(c, parsed.spans)), {
+		judged: null,
 		cwd: "/start",
 		fallbackCwd: "/fx/shared",
 		vars: {},

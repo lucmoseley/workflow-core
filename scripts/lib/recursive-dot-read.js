@@ -6,6 +6,7 @@ const {
 	unmask,
 	walkCommands,
 } = require("./shell-parse.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { escapeRe } = require("./regex-group.mts");
 const { findStarts, literal, runText, scanFlags } = require("./shell-words.js");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
@@ -87,7 +88,12 @@ function decide(raw, ctx) {
 			inWatch: false,
 		},
 	};
-	walkCommands(parsed, (cmd) => judge(scene, cmd), ctx);
+	const refused = walkCommands(parsed, (cmd) => judge(scene, cmd), {
+		...ctx,
+		judged: (cmd) =>
+			cmd.runs().some(({ words: [head] }) => isSearch(head ?? "")),
+	});
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	const { judgement } = scene;
 	if (!judgement.fires)
 		return judgement.heavyTree ? { injectRules: ["heavy-tree-search"] } : null;
@@ -290,6 +296,9 @@ const SEARCHES = new Map([
 	["fgrep", GREP_KIND],
 	["rg", RG_KIND],
 ]);
+
+/** @param {string} head */
+const isSearch = (head) => SEARCHES.has(head) || head === "find";
 
 /**
  * @param {string} w

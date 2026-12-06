@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { spliceCmd } = require("./guard-verdict.js");
+const { fallbackDeny, spliceCmd } = require("./guard-verdict.js");
 const { requiredGroup } = require("./regex-group.mts");
 const {
 	BUDGET,
@@ -832,7 +832,7 @@ function shellWords(value, ctx) {
 	walkCommands(
 		parsed,
 		(cmd) => argvs.push(cmd.words.map((w) => literal(w, parsed.spans).text)),
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return argvs;
 }
@@ -953,19 +953,24 @@ function decide(command, ctx) {
 		if (names === undefined) names = loadDeclared(ctx);
 		return names;
 	};
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const installOf = (cmd) =>
+		parseInstall(
+			cmd.words.map((w) => literal(w, parsed.spans).text),
+			ctx,
+		);
 	/** @type {{ deny: string } | null} */
 	let verdict = null;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (verdict !== null) return;
-			const words = cmd.words.map((w) => literal(w, parsed.spans).text);
-			const install = parseInstall(words, ctx);
+			const install = installOf(cmd);
 			if (install !== null) verdict = judge(install, cmd, declared, ctx);
 		},
-		ctx,
+		{ ...ctx, judged: (cmd) => installOf(cmd) !== null },
 	);
-	return verdict;
+	return fell === null ? verdict : fallbackDeny(ctx, fell);
 }
 
 module.exports = { field: "command", noun: "command", decide };

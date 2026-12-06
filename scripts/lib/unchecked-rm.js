@@ -1,5 +1,9 @@
 const { refuseOnce } = require("./refuse-once.js");
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { SHELLS, literal } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -8,6 +12,7 @@ const VAR_SLASH = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\//;
 const VAR_NAME = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;
 const RM_IN_SCRIPT = /(^|[ \t\n\v\f\r;&|(])rm[ \t\n\v\f\r]/;
 const DECLARATION = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
+const RM_RUNNERS = new Set(["rm", ...SHELLS]);
 
 /**
  * @typedef {object} RmPorts
@@ -31,7 +36,9 @@ const DECLARATION = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
  */
 function decide(command, ctx) {
 	const subject = trimEndRun(command, "\n");
-	const reason = reasonFor(scan(subject, ctx));
+	const seen = scan(subject, ctx);
+	if ("fell" in seen) return fallbackDeny(ctx, seen.fell);
+	const reason = reasonFor(seen);
 	if (reason === null) return null;
 	return refuseOnce(
 		{
@@ -44,7 +51,11 @@ function decide(command, ctx) {
 	);
 }
 
-/** @param {string} subject @param {RmContext} ctx @returns {Scan} */
+/**
+ * @param {string} subject
+ * @param {RmContext} ctx
+ * @returns {Scan | import("./shell-parse.js").Fell}
+ */
 function scan(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {Scan} */
@@ -61,15 +72,23 @@ function scan(subject, ctx) {
 		const r = literal(w, parsed.spans);
 		return { text: trimEndRun(r.text, "\n"), known: r.known };
 	};
-	walkCommands(
+	/** @param {string[]} words */
+	const runsRm = (words) => {
+		const { text, known } = lit(words[0] ?? "");
+		return known && RM_RUNNERS.has(text.slice(text.lastIndexOf("/") + 1));
+	};
+	const fell = walkCommands(
 		parsed,
 		({ runs, assigned }) => {
 			for (const run of runs(SHELLS))
 				judgeRun(run.words, { seen, lit, assigned });
 		},
-		ctx,
+		{
+			...ctx,
+			judged: ({ runs }) => runs(SHELLS).some(({ words }) => runsRm(words)),
+		},
 	);
-	return seen;
+	return fell === null ? seen : { fell };
 }
 
 /**

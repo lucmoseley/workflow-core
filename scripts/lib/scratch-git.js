@@ -1,3 +1,4 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { scriptRuns, SHELL_NAMES, SHELLS } = require("./script-runs.js");
 
@@ -130,9 +131,12 @@ function firstUnguarded(lines, on) {
  * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(command, ctx) {
-	const runs = scriptRuns(command, ctx, { interpreters: SHELLS }).map(
-		(run) => ({ ...run, flags: applyOptions(run.opts, new Set()) }),
-	);
+	const found = scriptRuns(command, ctx, { interpreters: SHELLS });
+	if ("fell" in found) return fallbackDeny(ctx, found.fell);
+	const runs = found.map((run) => ({
+		...run,
+		flags: applyOptions(run.opts, new Set()),
+	}));
 	if (runs.length === 0) return null;
 	for (const run of runs) {
 		const line = refusedLine(run, ctx);

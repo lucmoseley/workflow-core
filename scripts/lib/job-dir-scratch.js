@@ -5,7 +5,7 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { isJobDir, jobRel } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
 const { remedyKind } = require("./scratch-remedy.js");
-const { ruleOrFallback } = require("./guard-verdict.js");
+const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
 const { treeOrHost } = require("./tree-or.js");
 const { isUnder } = require("./is-under.mts");
 
@@ -51,10 +51,14 @@ function decide(subject, ctx) {
 	/** @type {Found} */
 	const found = { flat: "", flatName: "", stray: "" };
 	const live = readJobDir(ctx.env);
+	/** @param {string} p @param {string | null} jobDir */
+	const relOf = (p, jobDir) => {
+		const raw = jobRel(p, { pwd: ctx.fallbackCwd, jobDir });
+		return raw === null ? null : path.posix.normalize(raw);
+	};
 	/** @param {string} shown @param {string} p @param {string | null} jobDir */
 	const classify = (shown, p, jobDir) => {
-		const raw = jobRel(p, { pwd: ctx.fallbackCwd, jobDir });
-		const rel = raw === null ? null : path.posix.normalize(raw);
+		const rel = relOf(p, jobDir);
 		if (inCheckoutScratch(rel)) return;
 		const name = found.flat ? null : flatName(rel);
 		if (name !== null) {
@@ -65,23 +69,30 @@ function decide(subject, ctx) {
 	if (ctx.tool === "Bash") {
 		const jobDir = live ?? JOB_DIR_STANDIN;
 		const parsed = parseCommand(subject);
-		walkCommands(
+		const where = { pwd: ctx.fallbackCwd, jobDir };
+		const at = { spans: parsed.spans, where };
+		/** @param {import("./shell-parse.js").Command} cmd */
+		const writesJobDir = (cmd) =>
+			[...writesFromEveryDir(cmd)].some(({ target, cwd }) => {
+				const l = landing(target, cwd, at);
+				return l !== null && !inCheckoutScratch(relOf(l.p, jobDir));
+			});
+		const refused = walkCommands(
 			parsed,
 			(cmd) => {
-				for (const { target, cwd } of writesFromEveryDir(cmd))
-					if (!found.flat)
-						considerTarget(target, cwd, {
-							spans: parsed.spans,
-							where: { pwd: ctx.fallbackCwd, jobDir },
-							classify,
-						});
+				for (const { target, cwd } of writesFromEveryDir(cmd)) {
+					const l = found.flat ? null : landing(target, cwd, at);
+					if (l !== null) classify(l.shown, l.p, jobDir);
+				}
 			},
 			{
 				...ctx,
 				vars: { ...ctx.vars, CLAUDE_JOB_DIR: jobDir },
 				bareRedirects: true,
+				judged: writesJobDir,
 			},
 		);
+		if (refused !== null) return fallbackDeny(ctx, refused);
 	} else {
 		const p = subject.startsWith("/") ? normAbs(subject) : subject;
 		if (isJobDir(p, { pwd: ctx.fallbackCwd, jobDir: live }))
@@ -117,24 +128,18 @@ function* writesFromEveryDir(cmd) {
 /**
  * @param {import("./shell-parse.js").WriteTarget} target
  * @param {string} cwd
- * @param {{ spans: string[], where: import("./job-dir.js").Where,
- *   classify: (shown: string, p: string, jobDir: string | null) => void }} at
+ * @param {{ spans: string[], where: import("./job-dir.js").Where }} at
+ * @returns {{ shown: string, p: string } | null}
  */
-function considerTarget({ target: word, path: resolved }, cwd, at) {
-	const { spans, where, classify } = at;
+function landing({ target: word, path: resolved }, cwd, { spans, where }) {
 	const lit = literal(word, spans).text;
-	if (!lit) return;
+	if (!lit) return null;
 	const p = resolved || landingOf(lit, cwd);
-	if (!p) return;
-	if (!isJobDir(p, where)) return;
+	if (!p || !isJobDir(p, where)) return null;
 	const landed = isUnder(p, [JOB_DIR_STANDIN])
 		? `$CLAUDE_JOB_DIR${p.slice(JOB_DIR_STANDIN.length)}`
 		: p;
-	classify(
-		landed === lit ? lit : `${lit} (lands at ${landed})`,
-		p,
-		where.jobDir,
-	);
+	return { shown: landed === lit ? lit : `${lit} (lands at ${landed})`, p };
 }
 
 /** @type {Record<import("./scratch-remedy.js").RemedyKind, (sanctioned: string) => string>} */

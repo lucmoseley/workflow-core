@@ -350,7 +350,10 @@ describe("a close behind a wrapper or in a shell's -c string", () => {
 		(wrap, close, prefix, setup) => {
 			const bare = run(close, setup);
 			const wrapped = run(wrap.replace("@", close), setup);
-			if (bare === null) expect(wrapped).toBeNull();
+			// #7141
+			if (wrap.includes("-c") && close.includes("\n"))
+				expect(denyOf(wrapped)).toContain("rule:parse-fallback");
+			else if (bare === null) expect(wrapped).toBeNull();
 			else {
 				const quoted = /^[^"]*/.exec(close)?.[0] ?? "";
 				const reason = denyOf(bare);

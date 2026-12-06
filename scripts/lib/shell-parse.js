@@ -670,10 +670,29 @@ const isWriteRedirect = (kind) =>
  * @property {boolean[]} lifted
  * @property {Map<number, HeldChain>} chains
  * @property {Map<number, (string | null)[]>} unreadSplices
+ * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
+
+/**
+ * @typedef {"line-split" | "script-join" | "nested-backtick"} FallbackPath
+ * @typedef {[number, number, FallbackPath]} FallbackRange
+ * @typedef {Command & { fallback: FallbackPath }} RefusedCommand
+ * @typedef {GitCall & { fallback: FallbackPath }} RefusedGitCall
+ * @typedef {{ fell: RefusedCommand }} Fell
+ */
+
+/** @type {readonly FallbackPath[]} */
+const FALLBACK_RANK = ["line-split", "script-join", "nested-backtick"];
+
+/** @param {FallbackPath | null} a @param {FallbackPath | null} b */
+const likelierFallback = (a, b) =>
+	a === null ||
+	(b !== null && FALLBACK_RANK.indexOf(b) > FALLBACK_RANK.indexOf(a))
+		? b
+		: a;
 
 /** #6697 @param {string} subject @param {string[]} [spans] @returns {Parsed} */
 function parseCommand(subject, spans = []) {
@@ -816,8 +835,20 @@ function splicesBySegment(parsed, found, values) {
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
 function parseOnce(subject, spans) {
-	const { masked, heredocLines, bodies } = maskSubject(subject, spans);
-	const relexed = relexBackticks(masked, spans, false);
+	const { masked, heredocLines, bodies, fallen } = maskSubject(subject, spans);
+	const relexedAt = withScratchSpans(spans, () =>
+		relexedOffsets(masked, fallen, spans),
+	);
+	/** @type {FallbackRange[]} */
+	const deep = [];
+	const relexed = relexBackticks(masked, spans, false, deep);
+	const ownFallbacks = segmentFallbacks(relexed, [
+		...fallen.map(
+			([a, b, path]) =>
+				/** @type {FallbackRange} */ ([relexedAt(a), relexedAt(b), path]),
+		),
+		...deep,
+	]);
 	const lineJoins = parseJoins(relexed);
 	const before = lineJoins.indexOf(JOIN.OR);
 	/** @type {string[]} */
@@ -826,6 +857,8 @@ function parseOnce(subject, spans) {
 	const joins = [];
 	/** @type {boolean[]} */
 	const lifted = [];
+	/** @type {(FallbackPath | null)[]} */
+	const fallbacks = [];
 	/** @type {Map<number, number>} */
 	const bodyLifted = new Map();
 	/** @type {Map<number, string[]>} */
@@ -846,6 +879,10 @@ function parseOnce(subject, spans) {
 		segments.push(...run.map((sub) => sub.segment));
 		joins.push(...run.map((sub) => sub.join));
 		lifted.push(...run.map((_, n) => n < run.length - 1));
+		const read = ownFallbacks[i] ?? null;
+		fallbacks.push(
+			...run.map((sub) => likelierFallback(read, sub.fallback ?? null)),
+		);
 		if (bodyLifts.length > 0)
 			bodyLifted.set(segments.length - 1, bodyLifts.length);
 		if (expanding.length > 0)
@@ -866,6 +903,7 @@ function parseOnce(subject, spans) {
 		bodyLifted,
 		expandingBodies,
 		heredocBodies,
+		fallbacks,
 	};
 	addChains(base, spans, chains);
 	return Object.assign(base, { chains, unreadSplices: new Map() });
@@ -917,13 +955,69 @@ function maskSubject(subject, spans) {
 	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
-	const { kept, bodies } = joinLogicalLines(commandLines, lx, spans);
+	const { kept, bodies, paths } = joinLogicalLines(commandLines, lx, spans);
 	const masked = trimEndRun(kept.join("\n"), "\n");
-	return { masked, heredocLines, bodies };
+	return { masked, heredocLines, bodies, fallen: keptRanges(kept, paths) };
 }
 
-/** #6764 @param {string} masked @param {string[]} spans @param {boolean} nested */
-function relexBackticks(masked, spans, nested) {
+/**
+ * @param {string[]} kept @param {(FallbackPath | null)[]} paths
+ * @returns {FallbackRange[]}
+ */
+function keptRanges(kept, paths) {
+	/** @type {FallbackRange[]} */
+	const ranges = [];
+	let at = 0;
+	kept.forEach((text, i) => {
+		const path = paths[i] ?? null;
+		const last = ranges.at(-1);
+		if (path !== null && last?.[1] === at - 1 && last[2] === path)
+			last[1] = at + text.length;
+		else if (path !== null) ranges.push([at, at + text.length, path]);
+		at += text.length + 1;
+	});
+	return ranges;
+}
+
+/**
+ * @param {string} masked @param {FallbackRange[]} fallen @param {string[]} spans
+ * @returns {(at: number) => number}
+ */
+function relexedOffsets(masked, fallen, spans) {
+	const at = new Map(
+		[...fallen.map(([from]) => from), ...fallen.map(([, to]) => to)].map(
+			(n) => {
+				const cut = Math.min(n, masked.length);
+				return [n, relexBackticks(masked.slice(0, cut), spans, false).length];
+			},
+		),
+	);
+	return (n) => at.get(n) ?? n;
+}
+
+/**
+ * @param {string} relexed @param {FallbackRange[]} ranges
+ * @returns {(FallbackPath | null)[]}
+ */
+function segmentFallbacks(relexed, ranges) {
+	/** @type {(FallbackPath | null)[]} */
+	const paths = [];
+	for (const [a, b, path] of ranges) {
+		const from = flatten(relexed.slice(0, a), true).length - 1;
+		const upTo = flatten(relexed.slice(0, b), true);
+		const to = upTo.length - (upTo.length > 1 && upTo.at(-1) === "" ? 2 : 1);
+		for (let i = from; i <= to; i++)
+			paths[i] = likelierFallback(paths[i] ?? null, path);
+	}
+	return paths;
+}
+
+/**
+ * #6764
+ * @param {string} masked @param {string[]} spans @param {boolean} nested
+ * @param {FallbackRange[]} [deep]
+ */
+function relexBackticks(masked, spans, nested, deep = []) {
 	let out = "";
 	let from = 0;
 	for (const { at, end } of topBackticks(masked)) {
@@ -931,13 +1025,21 @@ function relexBackticks(masked, spans, nested) {
 		const firstReading = masked.slice(at + 1, end < 0 ? undefined : end - 1);
 		const raw = asWritten(firstReading, spans);
 		const command = withLoneBackslashEscaped(backtickCommand(raw, false));
+		/** @type {FallbackRange[]} */
+		const inner = [];
 		const body = relexBackticks(
 			command === raw ? firstReading : maskText(new Lexer(spans), command),
 			spans,
 			true,
+			inner,
 		);
 		const closed = end >= 0 || nested;
+		const start = out.length;
 		out += `$(${body}${closed ? ")".repeat(unclosedParens(body) + 1) : ""}`;
+		if (nested) deep.push([start, out.length, "nested-backtick"]);
+		else
+			for (const [a, b, path] of inner)
+				deep.push([a + start + 2, b + start + 2, path]);
 		if (end < 0) return out;
 		from = end;
 	}
@@ -968,7 +1070,7 @@ function flatSegments(masked) {
 	return lines;
 }
 
-/** @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain }} JoinedSegment */
+/** @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain, fallback?: FallbackPath | null }} JoinedSegment */
 
 /** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
 function joinedSegments(masked, lineJoins) {
@@ -1042,10 +1144,11 @@ function liftInner(subs, spans) {
 			if (own === undefined) throw new Error("a segment with no join");
 			const join = i === firstOwn ? JOIN.OPEN : own;
 			const chain = body.chains.get(i);
+			const fallback = body.fallbacks[i] ?? null;
 			lifted.push(
 				chain?.head === i
-					? { segment, join, chainFromHead: shiftChain(chain, -i) }
-					: { segment, join },
+					? { segment, join, fallback, chainFromHead: shiftChain(chain, -i) }
+					: { segment, join, fallback },
 			);
 		});
 		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
@@ -1757,19 +1860,22 @@ const UNOPENED = Object.freeze({ expands: false, text: "" });
  * @param {CommandLine[]} commandLines
  * @param {InstanceType<typeof Lexer>} lx
  * @param {string[]} spans
- * @returns {{ kept: string[], bodies: ReadBodies }}
+ * @returns {{ kept: string[], bodies: ReadBodies, paths: (FallbackPath | null)[] }}
  */
 function joinLogicalLines(commandLines, lx, spans) {
 	/** @type {string[]} */
 	const kept = [];
+	/** @type {(FallbackPath | null)[]} */
+	const paths = [];
 	/** @type {ReadBodies} */
 	const bodies = { inOrder: [], stray: [] };
 	/** @type {PendingLine[]} */
 	let pending = [];
 	const splitter = buildFallbackSplitter(lx, spans);
-	/** @param {string[]} texts @param {HeredocBody[]} slots */
-	const keep = (texts, slots) => {
+	/** @param {string[]} texts @param {HeredocBody[]} slots @param {FallbackPath | null} [path] */
+	const keep = (texts, slots, path = null) => {
 		kept.push(...texts);
+		paths.push(...texts.map(() => path));
 		lx.keepScopesOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
@@ -1821,8 +1927,8 @@ function joinLogicalLines(commandLines, lx, spans) {
 	}
 	keepPerLine(true);
 	const unclosed = splitter.drain();
-	if (unclosed) keep(unclosed.texts, unclosed.slots);
-	return { kept, bodies };
+	if (unclosed) keep(unclosed.texts, unclosed.slots, unclosed.path);
+	return { kept, bodies, paths };
 }
 
 /**
@@ -2279,8 +2385,10 @@ function buildFallbackSplitter(lx, spans) {
 	const keepSinceQuoteOpen = (texts) => {
 		sinceQuoteOpen.push(...texts);
 	};
+	let scriptJoins = 0;
 	/** @param {OpenScript} open @returns {MaskedLine} */
 	const maskScript = ({ head, start, envReset, tracker, wordFrom, slots }) => {
+		scriptJoins++;
 		const { text, outer } = recordScriptSplices(tracker, wordFrom);
 		const entry = maskSubject(start, spans).masked;
 		const inner = maskSubject(text, spans);
@@ -2467,13 +2575,18 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	/**
 	 * @param {PendingLine[]} lines @param {boolean} final
-	 * @param {(texts: string[], slots: HeredocBody[]) => void} keep
+	 * @param {(texts: string[], slots: HeredocBody[], path: FallbackPath) => void} keep
 	 * @returns {CommandLine | null}
 	 */
 	const mask = (lines, final, keep) => {
 		lines.forEach(({ line, slots }, i) => {
+			const joins = scriptJoins;
 			const shown = maskOne(line, slots, !final && i === lines.length - 1);
-			keep(shown.texts, shown.slots);
+			keep(
+				shown.texts,
+				shown.slots,
+				scriptJoins > joins ? "script-join" : "line-split",
+			);
 		});
 		const back = handedBack;
 		handedBack = null;
@@ -2485,22 +2598,26 @@ function buildFallbackSplitter(lx, spans) {
 		}
 		return back;
 	};
-	/** @returns {MaskedLine | null} */
+	/** @returns {(MaskedLine & { path: FallbackPath }) | null} */
 	const drain = () => {
 		if (heredoc !== null) {
 			const shown = releaseHeredoc(heredoc);
 			heredoc = null;
-			return shown;
+			return { ...shown, path: "line-split" };
 		}
 		if (held !== null) {
 			const { lines, slots } = held;
 			held = null;
-			return { texts: lines.map((line) => maskText(lx, line)), slots };
+			return {
+				texts: lines.map((line) => maskText(lx, line)),
+				slots,
+				path: "line-split",
+			};
 		}
 		if (script === null) return null;
 		const shown = maskScript(script);
 		script = null;
-		return shown;
+		return { ...shown, path: "script-join" };
 	};
 	return {
 		mask,
@@ -3189,6 +3306,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} segment
  * @property {string[]} spans
  * @property {number} segIdx
+ * @property {FallbackPath | null} fallback
  * @property {string[]} words
  * @property {number[]} starts
  * @property {string[]} leading
@@ -3214,7 +3332,7 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
- * @typedef {object} WalkPorts
+ * @typedef {object} WalkBase
  * @property {string | undefined} cwd
  * @property {string} fallbackCwd
  * @property {Record<string, string | undefined>} vars
@@ -3223,7 +3341,16 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
+ * @property {FallbackPath | null} [fallback]
  */
+
+/**
+ * #7141
+ * @template T
+ * @typedef {{ judged: ((item: T) => boolean) | null }} Judging
+ */
+
+/** @typedef {WalkBase & Judging<Command>} WalkPorts */
 
 /** @type {WalkPorts} */
 const TEXT_ONLY_PORTS = Object.freeze({
@@ -3231,7 +3358,21 @@ const TEXT_ONLY_PORTS = Object.freeze({
 	fallbackCwd: "/",
 	vars: {},
 	isDir: () => false,
+	judged: null,
 });
+
+/** @param {(FallbackPath | null)[]} fallbacks @param {number} from @param {number} to */
+const fallbackOver = (fallbacks, from, to) =>
+	fallbacks.slice(from, to + 1).reduce(likelierFallback, null);
+
+/** @param {Parsed} parsed @param {number} segIdx @param {FallbackPath | null | undefined} inherited */
+function commandFallback(parsed, segIdx, inherited) {
+	const head = parsed.chains.get(segIdx)?.head ?? segIdx;
+	return likelierFallback(
+		inherited ?? null,
+		fallbackOver(parsed.fallbacks, head, segIdx),
+	);
+}
 
 /** @typedef {Map<string, string | null>} GitEnv */
 
@@ -3960,7 +4101,7 @@ function absoluteIn(cwd, word, scope) {
 	return cwd ? normAbs(`${cwd}/${p}`) : "";
 }
 
-/** @param {Pick<WalkPorts, "cwd" | "fallbackCwd">} ports */
+/** @param {Pick<WalkBase, "cwd" | "fallbackCwd">} ports */
 const walkStart = ({ cwd, fallbackCwd }) =>
 	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
 
@@ -3968,8 +4109,11 @@ const walkStart = ({ cwd, fallbackCwd }) =>
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
+ * @returns {RefusedCommand | null}
  */
 function walkCommands(parsed, fn, ports) {
+	/** @type {RefusedCommand | null} */
+	let refused = null;
 	const seed = walkStart(ports);
 	const launched = ports.launch?.lastpipe
 		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
@@ -3984,6 +4128,7 @@ function walkCommands(parsed, fn, ports) {
 		walk,
 		(segment, { words, starts, wi, assignEnd, redirs, ran }, segIdx) => {
 			settleCwdDoubt(walk, segIdx);
+			if (refused !== null) return;
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
@@ -3991,10 +4136,12 @@ function walkCommands(parsed, fn, ports) {
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
 				absoluteIn(cwd, word, scope);
-			fn({
+			/** @type {Command} */
+			const cmd = {
 				segment,
 				spans: scope.spans,
 				segIdx,
+				fallback: commandFallback(parsed, segIdx, ports.fallback),
 				words: own,
 				starts: ran ? starts.slice(wi) : [],
 				leading,
@@ -4024,10 +4171,16 @@ function walkCommands(parsed, fn, ports) {
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
-			});
+			};
+			if (cmd.fallback !== null && ports.judged?.(cmd)) {
+				refused = /** @type {RefusedCommand} */ (cmd);
+				return;
+			}
+			fn(cmd);
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
+	return refused;
 }
 
 /** @typedef {{ redirs: RedirectEntry[], segIdx: number }} CommandSite */
@@ -4822,6 +4975,7 @@ const withoutName = (words, name, spans) =>
  * @typedef {object} GitCall
  * @property {string} segment
  * @property {string[]} spans
+ * @property {FallbackPath | null} fallback
  * @property {string} sub
  * @property {string} tree
  * @property {string[]} args
@@ -4829,7 +4983,7 @@ const withoutName = (words, name, spans) =>
  */
 
 /**
- * @typedef {WalkPorts & {
+ * @typedef {WalkBase & Judging<GitCall> & {
  *   treeClass: (dir: string) => "shared" | "linked" | "other" | "unknown",
  *   log: (what: string, detail?: string) => void,
  *   readFileAliases?: (dir: string) => import("./git-alias.js").FileAliases | null,
@@ -4851,6 +5005,7 @@ const withoutName = (words, name, spans) =>
  * @param {(call: GitCall) => void} fn
  * @param {GitWalkPorts} ports
  * @param {GitWalkOpts} opts
+ * @returns {RefusedGitCall | null}
  */
 function walkGit(parsed, fn, ports, opts) {
 	const walk = buildWalk(
@@ -4859,13 +5014,25 @@ function walkGit(parsed, fn, ports, opts) {
 		ports.fallbackCwd,
 		opts.emptyUnset ?? false,
 	);
+	/** @type {RefusedGitCall | null} */
+	let refused = null;
+	/** @param {GitCall} call */
+	const judging = (call) => {
+		if (refused !== null) return;
+		if (call.fallback !== null && ports.judged?.(call))
+			refused = /** @type {RefusedGitCall} */ (call);
+		else fn(call);
+	};
 	eachSegment(walk, (segment, cw, segIdx) => {
 		const gits = parseGitSegment(walk, cw, segIdx, {
 			unwrapped: opts.unwrap ?? false,
 			isDir: ports.isDir,
 		});
-		for (const git of gits) judgeGit(walk, segment, git, { fn, ports, opts });
+		const fallback = commandFallback(parsed, segIdx, ports.fallback);
+		for (const git of gits)
+			judgeGit(walk, segment, git, { fn: judging, ports, opts, fallback });
 	});
+	return refused;
 }
 
 /**
@@ -4873,9 +5040,9 @@ function walkGit(parsed, fn, ports, opts) {
  * @param {string} segment
  * @param {GitTarget & { sub: string, args: string[] }} git
  * @param {{ fn: (call: GitCall) => void, ports: GitWalkPorts,
- *   opts: GitWalkOpts }} with
+ *   opts: GitWalkOpts, fallback: FallbackPath | null }} with
  */
-function judgeGit(walk, segment, git, { fn, ports, opts }) {
+function judgeGit(walk, segment, git, { fn, ports, opts, fallback }) {
 	const { subs, noun, scope, strict = false } = opts;
 	const { sub, args } = expandAlias(git.sub, git.args, git.aliases, {
 		subs,
@@ -4895,6 +5062,7 @@ function judgeGit(walk, segment, git, { fn, ports, opts }) {
 			fn({
 				segment,
 				spans: walk.scope.spans,
+				fallback,
 				sub,
 				tree: judged,
 				args,
@@ -9686,6 +9854,7 @@ function scriptInVariable(run, cmd, spans) {
 /**
  * @typedef {object} ScriptContext
  * @property {ScopeVars | undefined} callerScope
+ * @property {FallbackPath | null} fallback
  * @property {string[]} wrapperWords
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
@@ -9709,6 +9878,7 @@ function firstRunScript(run, cmd) {
 		{
 			text: scriptText,
 			callerScope: undefined,
+			fallback: cmd.fallback,
 			wrapperWords: [...cmd.leading, ...scriptEntry.wrapperWords],
 			cwds: run.entryDirs(),
 			launch: scriptEntry.launch,
@@ -9726,6 +9896,7 @@ function runScripts(run, cmd) {
 	const evaled = evalText(run.words, cmd, cmd.spans);
 	const script = scriptInVariable(run, cmd, cmd.spans);
 	const context = {
+		fallback: cmd.fallback,
 		wrapperWords: [...cmd.leading, ...run.wrapperWords],
 		cwds: run.dirs(),
 		launch: { lastpipe: false, lastpipeEnv: false },

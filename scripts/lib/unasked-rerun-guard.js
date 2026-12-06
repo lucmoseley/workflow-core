@@ -1,4 +1,4 @@
-const { ruleOrFallback } = require("./guard-verdict.js");
+const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const { literal, typedWord } = require("./shell-words.js");
 const { launchOwnWords, suiteLaunchKind } = require("./suite-launch.js");
@@ -17,33 +17,40 @@ const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => true };
  */
 
 /**
+ * @typedef {{ segment: string, spans: string[], cwd: string }} Bare
+ */
+
+/**
  * @param {string} command
- * @param {import("./shell-parse.js").WalkPorts} ports
- * @returns {{ segment: string, spans: string[], cwd: string } | null}
+ * @param {import("./shell-parse.js").WalkBase} ports
+ * @returns {Bare | import("./shell-parse.js").Fell | null}
  */
 function bareSegment(command, ports) {
 	const parsed = parseCommand(command);
 	const { spans } = parsed;
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
-	/** @type {{ segment: string, spans: string[], cwd: string } | null} */
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const bareRun = (cmd) =>
+		cmd.runs().find(({ words }) => {
+			const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
+			if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
+			return !launchOwnWords(launch, words).some(
+				(w) => w !== "--" && literal(w, spans).text !== "--queue",
+			);
+		});
+	/** @type {Bare | null} */
 	let found = null;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (found) return;
-			const bare = cmd.runs().find(({ words }) => {
-				const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
-				if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
-				return !launchOwnWords(launch, words).some(
-					(w) => w !== "--" && literal(w, spans).text !== "--queue",
-				);
-			});
+			const bare = bareRun(cmd);
 			if (bare) found = { segment: cmd.segment, spans, cwd: bare.dirs()[0] };
 		},
-		ports,
+		{ ...ports, judged: (cmd) => bareRun(cmd) !== undefined },
 	);
-	return found;
+	return fell === null ? found : { fell };
 }
 
 /**
@@ -54,6 +61,7 @@ function bareSegment(command, ports) {
 function decide(command, ctx) {
 	const bare = bareSegment(command, ctx);
 	if (!bare || !ctx.session) return null;
+	if ("fell" in bare) return fallbackDeny(ctx, bare.fell);
 	const held = inFlightOf(ctx);
 	if (held.length > 0)
 		return { deny: require("./in-flight-runs.js").rerunRefusal(held) };
