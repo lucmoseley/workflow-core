@@ -679,15 +679,16 @@ const isWriteRedirect = (kind) =>
  * #6697 #6858
  * @param {string} subject @param {string[]} [spans]
  * @param {Record<string, string | undefined>} [env]
+ * @param {boolean} [inheritedHoldable]
  * @returns {Parsed}
  */
 function parseCommand(
 	subject,
 	spans = [],
 	env = splicePass === null ? process.env : {},
+	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
-	const holdable =
-		(splicePass === null || splicePass.holdable) && envAllowsHold(env);
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
@@ -748,11 +749,10 @@ const HOLD_UNSOUND_ENV =
 	/^(?:BASH_ENV|ENV|PS4|SHELLOPTS|BASHOPTS|BASH_FUNC_.*)$/;
 
 /** #6858 @param {Record<string, string | undefined>} vars */
-function envAllowsHold(vars) {
-	return !Object.keys(vars).some(
+const hasHoldUnsoundVar = (vars) =>
+	Object.keys(vars).some(
 		(name) => vars[name] !== undefined && HOLD_UNSOUND_ENV.test(name),
 	);
-}
 
 /** #6858 @param {string[]} texts */
 function endHoldUnlessInert(texts) {
@@ -4378,11 +4378,12 @@ function parseScript(script, spans, stdin, launchedLastpipe) {
 }
 
 /**
+ * #6858
  * @typedef {{ commands: ScriptCommand[], lastpipeEnv: boolean }} ScriptParse
  * @param {string} script @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
  */
 function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
-	const parsed = parseCommand(script, spans);
+	const parsed = parseCommand(script, spans, undefined, false);
 	if (launchedLastpipe) parsed.launchedLastpipe = true;
 	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */

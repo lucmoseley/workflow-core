@@ -2359,6 +2359,27 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		[`export BASH_ENV=./s.sh\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+		[`export BASH_ENV=./s.sh\nbash <<<$'bash -c true x "a\\ngh y"'`, {}],
+		[`export ENV=./s.sh\nsh <<'E'\nsh -c true x "a\ngh y"\nE`, {}],
+		[
+			`bash <<'E'\nbash <<'F'\nbash -c true x "a\ngh y"\nF\nE`,
+			{ BASH_ENV: "./s.sh" },
+		],
+		[`true\nbash <<'E'\nbash -c true x "a\ngh y"\nE`, {}],
+	])(
+		"runs a -c script's argument inside a script fed on stdin, which never holds it, %s with %o (#6858)",
+		(command, vars) => {
+			const runs = walkMap(
+				command,
+				(c) => c.runs().map((r) => r.words.join(" ")),
+				{ vars },
+			).flat();
+			expect(runs).toContain("gh y");
+		},
+	);
+
 	it("carries a split script's trailing arguments as a no-op's words at the outer directory (#6811)", () => {
 		expect(
 			walkMap(
