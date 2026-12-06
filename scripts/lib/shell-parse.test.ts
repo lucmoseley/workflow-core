@@ -11119,7 +11119,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 		['x="1 gh"; env A=$x pr', ["env", "A=1", "gh", "pr"]],
 		['x="a b"; [[ $x == "a b" ]]', ["[[", "$x", "==", "a b", "]]"]],
 		['x="y=gh"; export $x; $y pr', ["gh", "pr"]],
-		["y=gh; x=y; declare $x=pr; $y z", ["$y", "z"]],
+		["y=gh; x=y; declare $x=pr; $y z", ["pr", "z"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
@@ -11251,6 +11251,50 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
 	});
+});
+
+describe("a value holding ;, $ or a quote settles to the fields bash splits it into (#6977)", () => {
+	it.each([
+		['x="create ;"; gh pr $x', ["gh", "pr", "create", ";"]],
+		["x='create ;'; gh pr $x", ["gh", "pr", "create", ";"]],
+		['x="create \\;"; gh pr $x', ["gh", "pr", "create", "\\;"]],
+		['x="gh pr create ;"; $x', ["gh", "pr", "create", ";"]],
+		["x='a;b|c&d(e)<f>`g`'; echo $x", ["echo", "a;b|c&d(e)<f>`g`"]],
+		["x='npm run test -- $HOME'; $x", ["npm", "run", "test", "--", "$HOME"]],
+		[`x="npm -- --x='y'"; $x`, ["npm", "--", "--x='y'"]],
+		[`x='say "hi"'; $x`, ["say", '"hi"']],
+		['x="a ;"; echo "$x"', ["echo", "a ;"]],
+		[`a=(-exec gh \\;); find . "\${a[@]}"`, ["find", ".", "-exec", "gh", ";"]],
+		[`a=("a;b" '$y'); echo \${a[*]}`, ["echo", "a;b", "$y"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each([
+		'x="a* ;"; echo $x',
+		'x="a ;"; IFS=:; echo $x',
+		"shopt -s extglob; x='@(g)h pr'; echo $x",
+		"x='+(g)h'; echo $x",
+		"x='!(g)h'; echo $x",
+	])(
+		"leaves %s's value unknown, a glob or a set IFS deciding its fields",
+		(command) => {
+			expect(lastRun(command)?.at(-1)).toBe("$x");
+		},
+	);
+
+	it.each([
+		`y="pr create"; a=(gh $y); "\${a[@]}"`,
+		`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
+		`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`,
+		`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`,
+		`set -- gh pr; a=("$@"); "\${a[@]}"`,
+	])(
+		"leaves %s's array unknown, bash splitting its element into several",
+		(command) => {
+			expect(lastRun(command)?.at(-1)).toBe(`${"$"}{a[@]}`);
+		},
+	);
 });
 
 describe("a second heredoc opened on one line inside a substitution (#6932)", () => {

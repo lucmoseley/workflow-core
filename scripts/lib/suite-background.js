@@ -173,10 +173,11 @@ const TYPED_WORD = /^[^ \t\n]+/;
  * #6827
  * @param {Judged} cmd
  * @param {number[]} indices
+ * @param {string[]} spans
  * @returns {string[] | null}
  */
-function typedSpelling(cmd, indices) {
-	const cover = typedCover(cmd, indices);
+function typedSpelling(cmd, indices, spans) {
+	const cover = typedCover(cmd, indices, spans);
 	return cover?.every((c) => c.quotedRest.length === 0)
 		? cover.map((c) => c.spelling)
 		: null;
@@ -186,16 +187,17 @@ function typedSpelling(cmd, indices) {
  * #6827
  * @param {Judged} cmd
  * @param {number[]} indices
+ * @param {string[]} spans
  * @returns {TypedCover[] | null}
  */
-function typedCover(cmd, indices) {
+function typedCover(cmd, indices, spans) {
 	const cover = [...new Set(indices.map((i) => startAt(cmd, i)))].map(
 		(start) => {
 			const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
 			const spelling = spellingAt(cmd, start, fields);
 			const quotedRest = fields
 				.filter((i) => !indices.includes(i))
-				.map((i) => shellQuote(wordAt(cmd, i)));
+				.map((i) => shellQuote(literal(wordAt(cmd, i), spans).text));
 			return spelling === null ? null : { start, spelling, quotedRest };
 		},
 	);
@@ -272,7 +274,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {number} at
 	 */
 	const typedAt = (cmd, at) => {
-		const [word] = typedSpelling(cmd, [at]) ?? [];
+		const [word] = typedSpelling(cmd, [at], spans) ?? [];
 		return word === undefined ? null : placed(cmd, startAt(cmd, at), word);
 	};
 	/** @param {Judged} cmd @param {number[]} indices */
@@ -315,7 +317,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		);
 		if (detachers.length > 0) detached = true;
 		for (const took of detachers) {
-			const edits = typedCover(cmd, took)?.map((c) => coverEdit(cmd, c));
+			const edits = typedCover(cmd, took, spans)?.map((c) => coverEdit(cmd, c));
 			if (edits?.every((e) => e !== null)) drops.push(...edits);
 			else
 				ctx.log(
@@ -377,7 +379,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		return typedWrappers
 			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
 			.map((took) => {
-				const cover = typedCover(cmd, took);
+				const cover = typedCover(cmd, took, spans);
 				return /** @type {[string[], string[]]} */ (
 					cover
 						? [cover.map((c) => c.spelling), cover.flatMap((c) => c.quotedRest)]
@@ -516,7 +518,8 @@ function findLaunches(parsed, ctx, portsOf) {
 			...timeouts,
 			...scriptRuns.flatMap((script) => {
 				const put = buildScriptFix(cmd, script);
-				const drop = typedSpelling(cmd, script.wordIndices) ?? script.words;
+				const drop =
+					typedSpelling(cmd, script.wordIndices, spans) ?? script.words;
 				return put ? [/** @type {[string[], string[]]} */ ([drop, put])] : [];
 			}),
 		];

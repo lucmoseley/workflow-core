@@ -422,6 +422,12 @@ describe("a command find's exec action runs is judged (#6855)", () => {
 		"x=pr; find . -execdir gh $x create {} +",
 		"x=-exec; find . $x gh pr create --fill \\;",
 		`a=(-exec gh pr create); find . "\${a[@]}" \\;`,
+		'x="create ;"; find . -exec gh pr $x',
+		'x="gh pr create ;"; find . -exec $x',
+		'x="gh pr create ;"; find . -ok $x',
+		'x="gh pr create ;"; find . -exec $x -print',
+		'x="-exec gh pr create ;"; find . $x',
+		`a=(-exec gh pr create \\;); find . "\${a[@]}"`,
 	])(
 		"denies %s, the pull request find's action opens (#6855, #6827)",
 		(command) => {
