@@ -10291,7 +10291,9 @@ describe("the walk reads a command held in an array or a variable as the words b
 			).slice(-3),
 		).toEqual([["gh pr create"], [null], []]);
 	});
+});
 
+describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
 	it.each([
 		["the default run list (#6840)", []],
 		["a judged run list (#6871)", ["gh"]],
