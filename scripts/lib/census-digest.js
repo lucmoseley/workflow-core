@@ -18,7 +18,7 @@ const { bareCitationGrep } = require("./qualify-citations.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
-const { isJsPath } = require("./test-kind.mts");
+const { isJsPath, isProgramPath } = require("./test-kind.mts");
 
 const DIGEST_HEX_LENGTH = 16;
 
@@ -511,10 +511,11 @@ function readInputs(snap, rel) {
  * @returns {Pick<Inputs, "libs" | "reached">}
  */
 function readComposed(snap, rel, code, ruleFiles) {
-	const composed = [
+	const linked = [
 		...new Set([...composedLibsOf(rel, code), ...readHosts(snap, rel)]),
 	];
-	prefetch(snap, composed);
+	prefetch(snap, linked);
+	const composed = [...linked, ...readDirnamePrograms(snap, [rel, ...linked])];
 	/** @type {Map<string, string | Buffer | null>} */
 	const libs = new Map();
 	for (const lib of composed) {
@@ -526,6 +527,26 @@ function readComposed(snap, rel, code, ruleFiles) {
 	const deeper = readDeeperReach(snap, [rel, ...composed]);
 	for (const file of deeper.ruleFiles) ruleFiles.add(file);
 	return { libs, reached: [MANIFEST_REL, ...deeper.modules] };
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string[]} rels
+ * @returns {string[]}
+ */
+function readDirnamePrograms(snap, rels) {
+	/** @type {Set<string>} */
+	const inputs = new Set();
+	for (const rel of rels.filter(isJsPath)) {
+		const code = readCode(snap, rel);
+		if (code === null) continue;
+		for (const { to } of parseEdges(rel, String(code), {
+			kinds: ["dirname-path"],
+		}))
+			if (!rels.includes(to) && isProgramPath(to) && readAt(snap, to) !== null)
+				inputs.add(to);
+	}
+	return [...inputs].sort();
 }
 
 /**
@@ -688,7 +709,7 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-const isReachInput = (file) => isJsPath(file) || file === MANIFEST_REL;
+const isReachInput = (file) => isProgramPath(file) || file === MANIFEST_REL;
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
