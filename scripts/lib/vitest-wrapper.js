@@ -31,6 +31,10 @@ const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
 const isVitestWord = (word) =>
 	word !== undefined && (word === "vitest" || word.endsWith("/vitest"));
 
+/** @param {string | undefined} word */
+const isXargsWord = (word) =>
+	word !== undefined && (word === "xargs" || word.endsWith("/xargs"));
+
 /** @param {string[]} args */
 const isUnservable = (args) =>
 	args.some((w) => w === "--watch" || w.startsWith("--watch=")) ||
@@ -60,15 +64,19 @@ function vitestArgs(words) {
 /**
  * @param {Echoed} echoed
  * @param {string[]} args
+ * @param {boolean} fedByXargs
  * @param {WrapperContext} ctx
  */
-function body(echoed, args, ctx) {
+function body(echoed, args, fedByXargs, ctx) {
+	const said = `This command: ${shown(echoed)}`;
+	// #6484
+	if (fedByXargs) return said;
 	const forwarded =
 		args[0] === "run" || args[0] === "--run" ? args.slice(1) : args;
 	let suggestion = `${HEAP_CAP} node ${ctx.scriptPath("run-vitest.js")}`;
 	if (forwarded.length > 0)
 		suggestion += ` ${unmask(forwarded.join(" "), echoed.spans)}`;
-	return `This command: ${shown(echoed)}\nWrapped:      ${suggestion}`;
+	return `${said}\nWrapped:      ${suggestion}`;
 }
 
 /** @param {WrapperContext} ctx */
@@ -86,7 +94,7 @@ const wrapperRule = (ctx) =>
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	/** @type {{ echoed: Echoed, args: string[] }[]} */
+	/** @type {{ echoed: Echoed, args: string[], fedByXargs: boolean }[]} */
 	const hits = [];
 	walkCommands(
 		parseCommand(command),
@@ -95,8 +103,11 @@ function decide(command, ctx) {
 				const args = vitestArgs(run.words);
 				if (args !== null && !isUnservable(args))
 					hits.push({
-						echoed: { ...cmd, segment: runText(run, cmd.segment) },
+						echoed: { segment: runText(run, cmd.segment), spans: cmd.spans },
 						args,
+						fedByXargs: run.typedWrappers.some(([at]) =>
+							isXargsWord(cmd.words[at ?? -1]),
+						),
 					});
 			}
 		},
@@ -104,7 +115,7 @@ function decide(command, ctx) {
 	);
 	const [hit] = hits;
 	if (hit === undefined) return null;
-	const text = body(hit.echoed, hit.args, ctx);
+	const text = body(hit.echoed, hit.args, hit.fedByXargs, ctx);
 	if (ctx.told("vitest-wrapper"))
 		return { context: `${STANDING_LINE}\n\n${text}` };
 	return {
