@@ -1805,7 +1805,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /x; cd $PWD; gh y", "/x"],
 		["cd /x; cd /y; cd $OLDPWD; gh y", "/x"],
 		["cd /x; cd $OLDPWD; gh y", "/start"],
-		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/b"],
+		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/x"],
 	])("reads no stale PWD or OLDPWD after a cd (#6816): %s", (command, dir) => {
 		const env = { PWD: "/p", OLDPWD: "/o" };
 		expect([`gh=${dir}`, "gh="]).toContain(cwds(command, "/start", env).at(-1));
