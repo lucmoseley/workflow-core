@@ -5678,6 +5678,7 @@ describe("logical lines (mantahostels#182)", () => {
 	it.each([
 		"gh release create v1 --notes x'",
 		"gh release create v1 -n x'",
+		'gh release create "$tag" --notes x\'',
 		"gh release edit $tag --notes=x'",
 		"gh release create v1 -nx'",
 	])("holds gh release's notes as a message: %s (#6735)", (opener) => {
