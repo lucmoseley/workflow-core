@@ -182,7 +182,7 @@ describe("lib/suite-background.js", () => {
 			expect(verdict(command), command).toBe("deny");
 	});
 
-	it("denies the escape a wrapper drops before npm runs (#6854)", () => {
+	it("denies the escape a wrapper drops before npm runs, where `sudo -E` keeps it (#6854)", () => {
 		for (const command of [
 			"WFC_SUITE_DETACH=1 sudo npm run test &",
 			"WFC_SUITE_DETACH=1 env -i npm run test &",

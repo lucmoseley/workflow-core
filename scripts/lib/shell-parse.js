@@ -9532,7 +9532,7 @@ function stepAfterFlags(st, wrapper, spans) {
  * @param {number} at
  * @returns {(words: string[], spans: string[]) => EnvClear[]}
  */
-function clearsAcross(envClears, at) {
+function buildStatementClears(envClears, at) {
 	const clears = [...envClears];
 	return (words, spans) => {
 		const before = [...clears];
@@ -9592,7 +9592,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 	noteWrapper(st, []);
 	const parsedScript = parseScript(script, spans, st.stdin, launchedLastpipe);
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const clearsBefore = clearsAcross([], st.wrapperWords.length);
+	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
 		buildPendingRun(st, {
@@ -9657,11 +9657,11 @@ function clearEnv(st, only, except = []) {
 	st.envReset = true;
 }
 
-/** @param {Strip} st @param {WrapperGrammar} wrapper @param {string} name @param {string} value */
-function noteEnvOption(st, wrapper, name, value) {
+/** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
+function noteEnvOption(st, wrapper, { name, value }, read) {
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
-		if (name === "-u" || name === "--unset") clearEnv(st, value);
+		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
 	}
 	if (wrapper !== WRAPPERS.get("sudo")) return;
 	if (name === "-E" || (name === "--preserve-env" && value === ""))
@@ -9675,9 +9675,10 @@ function noteEnvOption(st, wrapper, name, value) {
  * @param {WrapperOption} option
  * @param {{ read: boolean, valueAt: number | null | undefined }} from
  */
-function takeOption(st, wrapper, { kind, name, value }, { read, valueAt }) {
+function takeOption(st, wrapper, option, { read, valueAt }) {
+	const { kind, name, value } = option;
 	if (kind === "dangling") return false;
-	noteEnvOption(st, wrapper, name, value);
+	noteEnvOption(st, wrapper, option, read);
 	if (wrapper.command === "sh-string" && (name === "-x" || name === "--exec"))
 		st.execs = true;
 	if (kind !== "opt") return true;
@@ -9702,7 +9703,7 @@ const gitWords = (cmd) =>
 
 /**
  * @typedef {import("./shell-words.js").GhCall
- *   & Pick<Unwrapped, "wrapperWords" | "envClears"> & { cwd: string }} GhWords
+ *   & import("./shell-words.js").RunEnv & { cwd: string }} GhWords
  */
 
 /**
@@ -9886,7 +9887,7 @@ module.exports = {
 	chainAt,
 	walkCommands,
 	walkStart,
-	clearsAcross,
+	buildStatementClears,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,
