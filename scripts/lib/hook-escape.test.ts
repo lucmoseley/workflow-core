@@ -216,6 +216,17 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
+	it.each(['eval "$X"', 'bash -c "$1"', 'S=x; bash -c "$S$1"'])(
+		"%s logs one unjudged line",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledOnce();
+		},
+	);
+});
+
 describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
 	it.each([
 		"ev''al \"$X\"",

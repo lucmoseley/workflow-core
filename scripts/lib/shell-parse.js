@@ -2894,13 +2894,13 @@ function asWritten(text, spans) {
  */
 function expandVars(text, scope, mode = "strict") {
 	if (text.includes("$(") || text.includes("`")) return null;
-	const base = SCRIPT_BASE_MODE[mode] ?? mode;
+	const base = baseMode(mode);
 	let s = text;
 	let out = "";
 	while (s.includes("$")) {
 		const at = s.indexOf("$");
 		out += s.slice(0, at);
-		const ref = varRef(s.slice(at + 1), mode);
+		const ref = parseVarRef(s.slice(at + 1), mode);
 		if (!ref) return null;
 		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
@@ -2910,31 +2910,24 @@ function expandVars(text, scope, mode = "strict") {
 	return out + s;
 }
 
-/** @param {string} s */
-function parseVarRef(s) {
+/** @param {string} s @param {ExpandMode} mode */
+function parseVarRef(s, mode) {
 	if (s.startsWith("{")) {
 		const close = s.indexOf("}");
 		if (close < 0) return null;
 		return { name: s.slice(1, close), rest: s.slice(close + 1) };
 	}
 	const m = NAME_PREFIX.exec(s);
-	if (!m) return null;
-	return { name: m[0], rest: s.slice(m[0].length) };
+	if (m) return { name: m[0], rest: s.slice(m[0].length) };
+	if (!isScript(mode) || !SPECIAL_PARAM_HEAD_RE.test(s)) return null;
+	return { name: s.charAt(0), rest: s.slice(1) };
 }
 
 const SPECIAL_PARAM_HEAD_RE = /^[0-9@*#?!$-]/;
 
-/** @param {string} s @param {ExpandMode} mode */
-function varRef(s, mode) {
-	const ref = parseVarRef(s);
-	if (ref !== null || !isScript(mode) || !SPECIAL_PARAM_HEAD_RE.test(s))
-		return ref;
-	return { name: s.charAt(0), rest: s.slice(1) };
-}
-
 /** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
 const varValue = (name, scope, mode) =>
-	lookupVar(name, scope, SCRIPT_BASE_MODE[mode] ?? mode) ??
+	lookupVar(name, scope, baseMode(mode)) ??
 	(isScript(mode) ? UNKNOWN_IN_SCRIPT : null);
 
 const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
@@ -2956,6 +2949,11 @@ const SCRIPT_BASE_MODE = { script: "eval", "script-quoted": "verbatim" };
 
 /** @param {ExpandMode} mode */
 const isScript = (mode) => mode in SCRIPT_BASE_MODE;
+
+/** @param {ExpandMode} mode @returns {ExpandMode} */
+const baseMode = (mode) => SCRIPT_BASE_MODE[mode] ?? mode;
+
+/** @typedef {"eval" | "script"} ScriptWordMode */
 
 const IFS_RUN_RE = /[ \t\n]+/g;
 
@@ -3227,7 +3225,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
- * @property {(word: string, mode: "eval" | "script") => string | null} settleScriptWord
+ * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ForLoop[]} loops
@@ -9479,7 +9477,7 @@ function evalText(words, cmd, spans) {
  * @returns {ScriptRead}
  */
 function readScript(words, cmd, spans) {
-	/** @param {"eval" | "script"} mode */
+	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		joinedOrNull(
 			words.map((w) =>

@@ -11,6 +11,7 @@ import type {
 	GitCall,
 	GitWalkOpts,
 	GitWalkPorts,
+	RunScript,
 	WalkPorts,
 } from "./shell-parse.js";
 import {
@@ -42,6 +43,8 @@ import {
 	SENTINEL_BYTE,
 } from "./shell-words.js";
 
+const readText = (script: RunScript | undefined) =>
+	script?.unread ? null : script?.text;
 const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
@@ -10149,7 +10152,7 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		const script = walkMap(command, (c) =>
 			c.runs().flatMap((run) => runScripts(run, c)),
 		).at(-1)?.[0];
-		return script?.unread ? null : script?.text;
+		return readText(script);
 	};
 
 	it.each([
@@ -10245,7 +10248,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		)
 			.at(-1)
 			?.at(-1);
-		return script?.unread ? null : script?.text;
+		return readText(script);
 	};
 	const lastSettled = (command: string) =>
 		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
