@@ -2314,17 +2314,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
-		[`q && X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh="],
+		[`q && X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}],
 		[
 			`if c; then X='a; cd /c'; fi; bash -c 'cd /b; echo '"$X"'\ngh y'`,
 			{ X: "a; cd /e" },
-			"gh=",
 		],
-		[`X='a; cd /c'; bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
 	])(
-		"walks a splice's cwd only past a sure assignment, %s (#6815)",
-		(command, vars, cwd) => {
-			expect(lastGh(command, vars)).toBe(cwd);
+		"loses the cwd at a splice of a value the walk may skip, unlike #6697's sure-assignment row, %s (#6815)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=");
 		},
 	);
 

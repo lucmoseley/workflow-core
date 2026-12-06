@@ -4564,11 +4564,11 @@ const changedNames = (inner, outer) => [
  * @param {boolean} coprocRedefinable
  */
 const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
-	isSureMove(parsed, segIdx, [], { coprocRedefinable, ownRun: false });
+	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: false });
 
 /** @param {Walk} walk @param {number} segIdx */
 const isSureWrite = ({ parsed, coprocRedefinable }, segIdx) =>
-	isSureMove(parsed, segIdx, [], { coprocRedefinable, ownRun: true });
+	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: true });
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -7953,13 +7953,13 @@ const isSureOnceReached = (parsed, segIdx, own, ownRun) =>
 	isEnclosedSure(parsed, segIdx, ownRun);
 
 /**
- * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
+ * @param {Parsed} parsed @param {number} segIdx
  * @param {{ coprocRedefinable: boolean, ownRun: boolean }} how
  */
-function isSureMove(parsed, segIdx, own, { coprocRedefinable, ownRun }) {
+function isSureMove(parsed, segIdx, { coprocRedefinable, ownRun }) {
 	return (
 		isSurelyReached(parsed, segIdx, coprocRedefinable) &&
-		isSureOnceReached(parsed, segIdx, own, ownRun)
+		isSureOnceReached(parsed, segIdx, [], ownRun)
 	);
 }
 
