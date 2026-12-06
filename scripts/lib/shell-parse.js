@@ -9958,6 +9958,9 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptEntry: st.scriptEntry,
 		opensScript: st.opensScript,
 		envClears: st.envClears,
+		...(st.stdinScriptUnread && {
+			stdinScriptUnread: /** @type {const} */ (true),
+		}),
 	};
 }
 
@@ -10061,6 +10064,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	keepsEnv: false,
 	preserved: [],
 	stdin,
+	stdinScriptUnread: false,
 	pending,
 });
 
@@ -10115,6 +10119,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {ScriptEntry | null} scriptEntry
  * @property {boolean} opensScript
  * @property {string | null} stdin
+ * @property {boolean} stdinScriptUnread
  */
 
 /**
@@ -10362,26 +10367,22 @@ function isLastpipeAssignment(word, spans) {
  * @param {Strip} st
  * @param {string} w
  * @param {string[]} spans
- * @returns {"next" | null}
+ * @returns {"next" | "done" | null}
  */
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	const stdin = stdinScriptOf(st, w, spans);
-	return stdin === null ? null : stripStdinShell(st, stdin, spans);
-}
-
-/**
- * @param {Strip} st @param {string} w @param {string[]} spans
- * @returns {string | null}
- */
-const stdinScriptOf = (st, w, spans) =>
-	isStdinShell(
-		w,
-		st.ws.slice(1).map((x) => literal(x, spans).text),
+	if (
+		!isStdinShell(
+			w,
+			st.ws.slice(1).map((x) => literal(x, spans).text),
+		)
 	)
-		? st.stdin
-		: null;
+		return null;
+	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
+	st.stdinScriptUnread = true;
+	return "done";
+}
 
 /**
  * @param {Strip} st
@@ -10777,7 +10778,7 @@ function firstRunScript(run, cmd) {
 }
 
 /**
- * #6828
+ * #6828 #7008
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
@@ -10797,6 +10798,9 @@ function runScripts(run, cmd) {
 		...(evaled === NOT_EVAL
 			? []
 			: [{ ...evaled, callerScope: cmd.evalScope(), ...context }]),
+		...(run.stdinScriptUnread
+			? [{ text: null, unread: true, callerScope: undefined, ...context }]
+			: []),
 		...(script === NOT_IN_VARIABLE
 			? firstRunScript(run, cmd)
 			: [{ ...script, callerScope: undefined, ...context }]),

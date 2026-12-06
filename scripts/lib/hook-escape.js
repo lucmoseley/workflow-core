@@ -101,8 +101,8 @@ function escapeSetter(command, spans, ctx) {
 		const unread = scripts.some((script) => script.unread);
 		if (unread)
 			ctx.log(
-				"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
-				cmd.segment,
+				"hook-escape: a script's text, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+				asWritten(cmd.segment, parsed.spans).trim(),
 			);
 		const log = unread ? noop : ctx.log;
 		return scripts.some(({ text, callerScope, fallback }) => {
