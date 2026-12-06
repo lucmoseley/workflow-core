@@ -81,6 +81,19 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"x=; $x gh pr create --fill",
+		"x=; gh $x pr create",
+		"x=; gh pr $x create",
+		"x=; command $x gh pr create --fill",
+		'x=" "; nohup $x gh pr create',
+		`a=(); gh "\${a[@]}" pr create`,
+		`a=(); command "\${a[@]}" gh pr create`,
+		`a=("" pr); gh ${"$"}{a[@]} create`,
+	])("%s, a word expanding to no field bash drops (#6838)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
 		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
 		`x="gh pr create --fill"; eval 'eval "$x"'`,

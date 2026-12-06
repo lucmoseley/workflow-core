@@ -10294,6 +10294,29 @@ describe("the walk reads a command held in an array or a variable as the words b
 		},
 	);
 
+	it.each([
+		["x=; $x gh pr", ["gh", "pr"]],
+		['x=" "; gh $x pr', ["gh", "pr"]],
+		['x=; gh "$x" pr', ["gh", "$x", "pr"]],
+		[`a=(); gh "\${a[@]}" pr`, ["gh", "pr"]],
+		[`a=(); gh ${"$"}{a[@]} pr`, ["gh", "pr"]],
+		[`a=(); gh "\${a[*]}" pr`, ["gh", `${"$"}{a[*]}`, "pr"]],
+		[`a=("" gh); "\${a[@]}" pr`, [`${"$"}{a[@]}`, "pr"]],
+		[`a=("" gh); ${"$"}{a[@]} pr`, ["gh", "pr"]],
+		[`a=(gh ""); "x\${a[@]}" pr`, [`x${"$"}{a[@]}`, "pr"]],
+		["x=; command $x gh pr", ["command", "gh", "pr"]],
+		["x=; $x", []],
+		["x=; . ./f; $x gh", ["$x", "gh"]],
+		['x=; eval "$u"; $x gh', ["$x", "gh"]],
+		["x=; x=; $x gh", ["$x", "gh"]],
+		["x=; true && $x gh", ["gh"]],
+	])(
+		"%s walks %j, an unquoted word expanding to no field dropped as bash drops it, one bash keeps empty left as typed (#6838)",
+		(command, words) => {
+			expect(lastRun(command)).toEqual(words);
+		},
+	);
+
 	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
 		expect(
 			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>

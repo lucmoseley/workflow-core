@@ -1084,6 +1084,8 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const FIELD_HELD = "\x07";
+
 const REDIRECT_OPS = [
 	"&>>",
 	"&>",
@@ -1661,6 +1663,7 @@ module.exports = {
 	oneField,
 	settledText,
 	WORD_BREAK,
+	FIELD_HELD,
 	stepGhFlags,
 	valueAfter,
 	commitPathsParse,

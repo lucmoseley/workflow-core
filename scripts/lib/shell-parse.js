@@ -41,6 +41,7 @@ const {
 	OP_MARK,
 	CHILD_SHELL_MARK,
 	WORD_BREAK,
+	FIELD_HELD,
 	settledText,
 	holdRedirectOps,
 	releaseRedirectOps,
@@ -2930,9 +2931,13 @@ const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
 const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
 
 /**
- * #6006, #6832, #6852
- * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim"} ExpandMode
+ * #6006, #6832, #6852, #6838
+ * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim"
+ *   | "fields" | "quotedFields"} ExpandMode
  */
+
+/** @param {ExpandMode} mode */
+const isFieldMode = (mode) => mode === "fields" || mode === "quotedFields";
 
 const IFS_RUN_RE = /[ \t\n]+/g;
 
@@ -2962,10 +2967,17 @@ function lookupVar(ref, scope, mode = "strict") {
 /** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
 function scalarValue(name, scope, mode) {
 	let val = scope.locals.get(name);
-	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
+	if (
+		val === "" &&
+		(isFieldMode(mode)
+			? staysEmpty(name, 1, scope)
+			: isProvablyEmpty(name, 1, scope))
+	)
+		return "";
 	if (!scope.locals.has(name)) {
 		val = scope.vars[name];
-		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
+		if (val === undefined)
+			return !isFieldMode(mode) && isProvablyEmpty(name, 0, scope) ? "" : null;
 	}
 	if (typeof val !== "string" || val === "") return null;
 	return literalValue(val, scope, mode);
@@ -2989,29 +3001,35 @@ function arrayValue(elements, at, how) {
  * @param {{ scope: Scope, mode: ExpandMode }} how
  */
 function everyElement(elements, at, { scope, mode }) {
-	if (elements.length === 0 || elements.includes("")) return null;
+	if (!isFieldMode(mode) && (elements.length === 0 || elements.includes("")))
+		return null;
 	if (elements.some((e) => literalValue(e, scope, mode) === null)) return null;
 	if (mode === "strict" && elements.length > 1) return null;
 	if (at === "*")
 		return setsIfs(scope) || (mode === "assign" && scope.dead.has("IFS"))
 			? null
 			: elements.join(" ");
+	if (mode === "quotedFields")
+		return elements.map((e) => `${FIELD_HELD}${e}`).join(WORD_BREAK);
 	return elements.join(
 		mode === "assign" || mode === "verbatim" ? " " : WORD_BREAK,
 	);
 }
 
 /** @param {ExpandMode} mode */
-const isSplitting = (mode) => mode === "split" || mode === "eval";
+const isSplitting = (mode) =>
+	mode === "split" || mode === "eval" || mode === "fields";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function literalValue(val, scope, mode) {
 	if (mode === "verbatim") return val;
 	if (mode === "eval") return /[*?[]/.test(val) || setsIfs(scope) ? null : val;
 	if (mode === "strict") return /[$`'";|&()<>*?\s]/.test(val) ? null : val;
-	if (/[$`'";|&()<>*?[\r\v\f]/.test(val)) return null;
-	return mode === "split" && setsIfs(scope) ? null : val;
+	if (UNSPLITTABLE_RE.test(val)) return null;
+	return isSplitting(mode) && setsIfs(scope) ? null : val;
 }
+
+const UNSPLITTABLE_RE = new RegExp(`[$\`'";|&()<>*?[\\r\\v\\f${FIELD_HELD}]`);
 
 /** @param {Scope} scope */
 const setsIfs = (scope) =>
@@ -3023,13 +3041,19 @@ const SOURCING_RE =
 
 /** @param {string} name @param {number} allowed @param {Scope} scope */
 function isProvablyEmpty(name, allowed, scope) {
-	const { subject } = scope;
-	if (!scope.emptyUnset || scope.conditional >= 0) return false;
-	if (SOURCING_RE.test(subject)) return false;
-	if (bareMentions(name, subject) > allowed) return false;
+	if (!scope.emptyUnset || !staysEmpty(name, allowed, scope)) return false;
 	if (!allowed) scope.emptyNames.push(name);
 	return true;
 }
+
+/**
+ * #6838
+ * @param {string} name @param {number} allowed @param {Scope} scope
+ */
+const staysEmpty = (name, allowed, { subject, conditional }) =>
+	conditional < 0 &&
+	!SOURCING_RE.test(subject) &&
+	bareMentions(name, subject) <= allowed;
 
 /** @param {string} name @param {string} subject */
 function bareMentions(name, subject) {
@@ -3099,11 +3123,22 @@ function expandMasked(raw, scope, mode = "strict") {
 				? null
 				: expandSpan(quote.recorded, scope, mode);
 		if (span === null) ok = false;
-		return { text: `${head}${span}`, stepPast: true };
+		const held =
+			mode === "fields" && quote !== null && isHeldSpan(quote.recorded);
+		return { text: `${head}${held ? FIELD_HELD : ""}${span}`, stepPast: true };
 	});
 	const tail = ok ? expandVars(rest, scope, mode) : null;
 	return tail === null ? null : out + tail;
 }
+
+const ELEMENTS_ONLY_RE = new RegExp(`^"(?:\\$\\{${NAME}\\[@\\]\\})+$`);
+
+/**
+ * #6838
+ * @param {string} recorded
+ */
+const isHeldSpan = (recorded) =>
+	!isBareSpan(recorded) && !ELEMENTS_ONLY_RE.test(recorded);
 
 /**
  * @param {string} recorded
@@ -3129,6 +3164,8 @@ const QUOTED_MODE = {
 	strict: "strict",
 	quoted: "quoted",
 	split: "quoted",
+	fields: "quotedFields",
+	quotedFields: "quotedFields",
 	assign: "quoted",
 	eval: "verbatim",
 	verbatim: "verbatim",
@@ -3162,7 +3199,7 @@ function resolveWord(word, scope) {
  * #5981, #6006
  * @param {string} word
  * @param {Scope} scope
- * @param {"split" | "eval"} [mode]
+ * @param {"split" | "eval" | "fields"} [mode]
  */
 function settleWord(word, scope, mode = "split") {
 	const raw = openWord(word, scope);
@@ -3426,10 +3463,13 @@ function wordFields(word, scope, declares) {
 		)
 	)
 		return null;
-	const settled = settleWord(word, scope);
+	const settled = settleWord(word, scope, "fields");
 	if (settled === null || settled === word) return null;
-	const fields = settled.split(WORD_BREAK).filter((f) => f !== "");
-	if (fields.length === 0) return null;
+	const fields = settled
+		.split(WORD_BREAK)
+		.filter((f) => f !== "")
+		.map((f) => f.replaceAll(FIELD_HELD, ""));
+	if (fields.includes("")) return null;
 	return fields.map((f) =>
 		knownText(f, []) === f
 			? f
