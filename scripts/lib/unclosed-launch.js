@@ -4,7 +4,7 @@ const IMPLEMENT = takesValue("implement");
 const IMPLEMENT_PREFIX = `/${IMPLEMENT} `;
 
 /** @param {string|undefined} prompt */
-const isCommittingPrompt = (prompt) =>
+const isImplementPrompt = (prompt) =>
 	prompt?.startsWith(IMPLEMENT_PREFIX) === true;
 
 /**
@@ -20,7 +20,7 @@ const isCommittingPrompt = (prompt) =>
 /** @param {UnclosedRecord} l @returns {Record<string, number>|null} */
 function readImplementActs(l) {
 	if (l.finishedAt === null || l.issues.length !== 1) return null;
-	if (!isCommittingPrompt(l.prompt)) return null;
+	if (!isImplementPrompt(l.prompt)) return null;
 	return typeof l.acts === "object" ? l.acts : null;
 }
 
@@ -107,7 +107,7 @@ function buildRowPrompt(row, launches) {
 
 module.exports = {
 	buildRowPrompt,
-	isCommittingPrompt,
+	isImplementPrompt,
 	unclosedLaunchOf,
 	unclosedLaunches,
 };

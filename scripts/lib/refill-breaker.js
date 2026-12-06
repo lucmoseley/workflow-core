@@ -1,7 +1,7 @@
 const { refillPath } = require("./refill-dir.js");
 const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
-const { isCommittingPrompt } = require("./unclosed-launch.js");
+const { isImplementPrompt } = require("./unclosed-launch.js");
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -212,7 +212,7 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 				(l) =>
 					l.launchedAt > state.since &&
 					idsOf(l).length > 0 &&
-					isCommittingPrompt(l.prompt),
+					isImplementPrompt(l.prompt),
 			)
 			.toSorted((a, b) => a.launchedAt - b.launchedAt)[0];
 		if (trial)

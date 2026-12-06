@@ -1,4 +1,4 @@
-const { isCommittingPrompt } = require("./unclosed-launch.js");
+const { isImplementPrompt } = require("./unclosed-launch.js");
 
 // guess, #1920
 const UNPROVEN_LIMIT = 3;
@@ -86,7 +86,7 @@ function buildLaunchRoom(input) {
 		launchLeft: launch.left,
 		/** @param {string} root @param {string} prompt @returns {string|null} */
 		trialWhy: (root, prompt) =>
-			isBreakerOpen(root) && !isCommittingPrompt(prompt) ? BREAKER_TRIAL : null,
+			isBreakerOpen(root) && !isImplementPrompt(prompt) ? BREAKER_TRIAL : null,
 		/** @param {string} root */
 		resumeLeft: (root) => (isBreakerOpen(root) ? 0 : launch.left(root)),
 		/** @param {string} root @returns {string|null} */
