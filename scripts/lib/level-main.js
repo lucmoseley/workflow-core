@@ -653,10 +653,15 @@ function renderStatus(o, now) {
  */
 function renderOutcome(o, now) {
 	const short = (/** @type {string} */ sha) => sha.slice(0, SHORT_SHA);
+	/** @type {Record<Discard["held"], (d: Discard) => string>} */
+	const heldAs = {
+		blob: (d) => `its blob ${short(d.blob)} is the file`,
+		appended: () => "every line it appended is in the file",
+	};
 	const lines = renderStatus(o, now);
 	for (const d of o.discarded)
 		lines.push(
-			`discarded ${d.path} from the main checkout: ${d.held === "blob" ? `its blob ${short(d.blob)} is the file` : "every line it appended is in the file"} at ${short(d.commit)} on ${UPSTREAM}, so nothing was lost`,
+			`discarded ${d.path} from the main checkout: ${heldAs[d.held](d)} at ${short(d.commit)} on ${UPSTREAM}, so nothing was lost`,
 		);
 	if (o.fetchError !== null)
 		lines.push(

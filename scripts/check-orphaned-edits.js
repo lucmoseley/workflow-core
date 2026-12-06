@@ -87,7 +87,6 @@ const BLOB_TAG_HEX = 10;
  * @property {string} blob
  * @property {string} filed
  * @property {"blob"|"lines"|"appended"|null} [landed]
- * @property {boolean} [levelClears]
  */
 
 /**
@@ -100,6 +99,7 @@ const BLOB_TAG_HEX = 10;
  * @property {number} others
  * @property {number|null} unlanded
  * @property {string|null} held
+ * @property {boolean} [levelClears]
  */
 
 const filerPath = () =>
@@ -255,15 +255,15 @@ function buildFileIssue(f) {
 }
 
 /** @type {Record<import("./lib/landed-edit.js").LandedCopy["held"], string>} */
-const LEVEL_CLEARS = {
+const HELD_AS = {
 	blob: "byte for byte",
 	appended: "every line it appends",
 };
 
 const LANDED_AS = {
-	blob: `yes, ${LEVEL_CLEARS.blob}`,
+	blob: `yes, ${HELD_AS.blob}`,
 	lines: "yes, its change in place",
-	appended: `yes, ${LEVEL_CLEARS.appended}`,
+	appended: `yes, ${HELD_AS.appended}`,
 };
 
 /** @param {"blob"|"lines"|"appended"|null|undefined} landed */
@@ -630,15 +630,17 @@ async function judgeLanded(f, root) {
 			)
 		: [];
 	const inMain = f.worktree === null && ref !== null;
-	const cutOver = inMain && isCutOver(f.tree);
+	const clearOf = (/** @type {Orphan} */ o) =>
+		inMain ? readLevelClear(f.tree, o.path, LANDED_REF) : null;
+	const [first] = f.orphans;
+	const firstClear = first ? clearOf(first) : null;
 	f.orphans.forEach((o, i) => {
 		o.landed = landed[i] ?? null;
-		if (!inMain || (o.landed === "blob" && i > 0)) return;
-		const clear = readLevelClear(f.tree, o.path, LANDED_REF);
-		o.levelClears = cutOver && clear !== null;
-		if (clear?.held === "appended" && o.landed !== "blob")
+		if (o.landed === "blob") return;
+		if ((i === 0 ? firstClear : clearOf(o))?.held === "appended")
 			o.landed = "appended";
 	});
+	f.levelClears = firstClear !== null && isCutOver(f.tree);
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }
 
@@ -649,9 +651,8 @@ async function judgeLanded(f, root) {
 function whyLandedUnfiled(f) {
 	const [o] = f.orphans;
 	const how =
-		(o?.landed === "blob" || o?.landed === "appended") &&
-		LEVEL_CLEARS[o.landed];
-	return how && o?.levelClears
+		(o?.landed === "blob" || o?.landed === "appended") && HELD_AS[o.landed];
+	return how && f.levelClears
 		? `not filed: landed ${how} on ${LANDED_REF}; clears at the next level`
 		: null;
 }

@@ -297,6 +297,16 @@ describe("check-orphaned-edits", () => {
 			);
 		});
 
+		it("files an append-only edit origin/main holds before the cutover, naming how it holds it (#7010)", async () => {
+			landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\n" });
+			dirty("a.txt", 30, "seed\nrow-b\n");
+
+			const r = await run();
+
+			expect(r.out).toContain("on origin/main: yes, every line it appends");
+			expect(readFilings()).toHaveLength(1);
+		});
+
 		it("files again when the same path holds a different blob", async () => {
 			dirty("a.txt", 30, "first\n");
 			await run();
