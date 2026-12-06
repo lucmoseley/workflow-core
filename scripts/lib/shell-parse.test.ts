@@ -9705,6 +9705,12 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 			).toEqual(["git@/start", "git@/start"]);
 		},
 	);
+
+	it("splits the whole stack where a backtick closes over an open inner quote (#6744)", () => {
+		const runs = walkWritten('echo "`\n\\\\\\`\'\\\\\n`"; git push "\ngit s"');
+		expect(runs).toContain('git push "');
+		expect(runs).toContain("git s");
+	});
 });
 
 describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
@@ -9713,6 +9719,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 		['echo "`flock "a\nb" git push <<E\nq\nE\n`"', 'flock "$_" git push'],
 		['echo "$(flock "a\nb" git push <<E\nq\nE)"', 'flock "$_" git push'],
 		['echo "$(cat <<E\nq\nE\n)"', "cat"],
+		['echo "`cat <<\\E\nq\nE`"', "cat"],
+		['echo "`flock "a\nb" git push <<\\E\nq\nE`"', 'flock "$_" git push'],
 	])("reads its body lines as data, not commands: %j", (command, opener) => {
 		const runs = walkWritten(`${command}; echo "\ngit s"`);
 		expect(runs).toContain(opener);
@@ -9720,6 +9728,20 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 		expect(runs).not.toContain("E");
 		expect(runs).toContain("git s");
 	});
+
+	it.each([
+		['echo "`flock "a\nb\\z\\y\\w" git push; git p2 <<\\E\nq\nE\ngit p3`"'],
+		['echo "`flock "a\nb" git push; git p2 <<\\"E\\"\nq\nE\ngit p3`"'],
+	])(
+		"maps the cut back past the escapes a backtick body reads before it: %j",
+		(command) => {
+			const runs = walkWritten(`${command}; echo "\ngit s"`);
+			expect(runs).toContain("git p2");
+			expect(runs).toContain("git p3");
+			expect(runs).not.toContain("q");
+			expect(runs).not.toContain("E");
+		},
+	);
 
 	it.each([
 		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
