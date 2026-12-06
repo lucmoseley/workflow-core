@@ -3312,32 +3312,47 @@ function asWritten(text, spans) {
  * @param {string} text
  * @param {Scope} scope
  * @param {ExpandMode} [mode]
+ * @param {(lit: string) => string | null} [literalRun]
  * @returns {string | null}
  */
-function expandVars(text, scope, mode = "strict") {
+function expandVars(text, scope, mode = "strict", literalRun = (lit) => lit) {
 	if (text.includes("$(") || text.includes("`")) return null;
 	const base = baseMode(mode);
 	let s = text;
 	let out = "";
-	while (s.includes("$")) {
+	while (true) {
 		const at = s.indexOf("$");
-		out += s.slice(0, at);
+		const lit = literalRun(at < 0 ? s : s.slice(0, at));
+		if (lit === null) return null;
+		out += lit;
+		if (at < 0) return out;
 		const ref = parseVarRef(s.slice(at + 1), mode);
 		if (!ref) return null;
 		const val = varValue(ref.name, scope, mode);
 		if (val === null) return null;
-		out += isSplitting(base) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+		out += ifsSplit(val, base);
 		s = ref.rest;
 	}
-	return out + s;
 }
+
+/** @param {string} val @param {ExpandMode} mode */
+const ifsSplit = (val, mode) =>
+	isSplitting(mode) ? val.replace(IFS_RUN_RE, WORD_BREAK) : val;
+
+/** @param {string} word @param {Scope} scope @param {ExpandMode} mode */
+const expandOperand = (word, scope, mode) =>
+	expandVars(word, scope, mode, (lit) => {
+		if (/[\\'"~{}]/.test(lit)) return null;
+		const val = lit === "" ? "" : literalValue(lit, scope, mode);
+		return val === null ? null : ifsSplit(val, mode);
+	});
 
 /** @param {string} s @param {ExpandMode} mode */
 function parseVarRef(s, mode) {
 	if (s.startsWith("{")) {
-		const close = s.indexOf("}");
-		if (close < 0) return null;
-		return { name: s.slice(1, close), rest: s.slice(close + 1) };
+		const end = Lexer.frameEnd(s, 1, "P");
+		if (end < 0) return null;
+		return { name: s.slice(1, end - 1), rest: s.slice(end) };
 	}
 	const m = NAME_PREFIX.exec(s);
 	if (m) return { name: m[0], rest: s.slice(m[0].length) };
@@ -3385,8 +3400,11 @@ const SUBSCRIPTED_RE = new RegExp(
  * @param {string} ref
  * @param {Scope} scope
  * @param {ExpandMode} [mode]
+ * @returns {string | null}
  */
 function lookupVar(ref, scope, mode = "strict") {
+	const op = OPERATOR_RE.exec(ref);
+	if (op !== null) return operatorValue(op, scope, mode);
 	const m = SUBSCRIPTED_RE.exec(ref);
 	if (m === null) return null;
 	const name = requiredGroup(m, 1, SUBSCRIPTED_RE);
@@ -3399,16 +3417,47 @@ function lookupVar(ref, scope, mode = "strict") {
 		: null;
 }
 
+const OPERATOR_RE = new RegExp(`^(${NAME})(:?)([-+])([^]*)$`);
+
+/**
+ * @param {RegExpExecArray} op @param {Scope} scope @param {ExpandMode} mode
+ * @returns {string | null}
+ */
+function operatorValue(op, scope, mode) {
+	const name = requiredGroup(op, 1, OPERATOR_RE);
+	const colon = requiredGroup(op, 2, OPERATOR_RE);
+	const sign = requiredGroup(op, 3, OPERATOR_RE);
+	const word = requiredGroup(op, 4, OPERATOR_RE);
+	const state = presence(name, scope);
+	if (state === null) return null;
+	const set = state === "full" || (state === "empty" && colon === "");
+	if (sign === "+") return set ? expandOperand(word, scope, mode) : "";
+	if (!set) return expandOperand(word, scope, mode);
+	return state === "full" ? lookupVar(name, scope, mode) : "";
+}
+
+/**
+ * @param {string} name @param {Scope} scope
+ * @returns {"full" | "empty" | "unset" | null}
+ */
+function presence(name, scope) {
+	if (name === "_" || scope.dead.has(name)) return null;
+	const val = scope.locals.get(name);
+	if (Array.isArray(val)) return val[0] ? "full" : null;
+	if (val === "") return isProvablyEmpty(name, 1, scope) ? "empty" : null;
+	if (val !== undefined) return "full";
+	const outer = scope.vars[name];
+	if (outer === undefined)
+		return isProvablyEmpty(name, 0, scope) ? "unset" : null;
+	return outer === "" ? null : "full";
+}
+
 /** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
 function scalarValue(name, scope, mode) {
-	let val = scope.locals.get(name);
-	if (val === "" && isProvablyEmpty(name, 1, scope)) return "";
-	if (!scope.locals.has(name)) {
-		val = scope.vars[name];
-		if (val === undefined) return isProvablyEmpty(name, 0, scope) ? "" : null;
-	}
-	if (typeof val !== "string" || val === "") return null;
-	return literalValue(val, scope, mode);
+	const state = presence(name, scope);
+	if (state !== "full") return state === null ? null : "";
+	const val = scope.locals.get(name) ?? scope.vars[name];
+	return typeof val === "string" ? literalValue(val, scope, mode) : null;
 }
 
 /**

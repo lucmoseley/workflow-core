@@ -1863,6 +1863,34 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		[`x=gh; ${braced("x:-zz")}`, "gh"],
+		[`x=gh; ${braced("x-zz")}`, "gh"],
+		[`x=gh; ${braced("x:+zz")}`, "zz"],
+		[`x=gh; ${braced("x+zz")}`, "zz"],
+		[`y=gh; x=1; ${braced("x:+$y")}`, "gh"],
+		[`y=gh; x=1; ${braced(`x:+${braced("y")}`)}`, "gh"],
+		[`y=gh; x=1; ${braced(`x:+${braced("x:+$y")}`)}`, "gh"],
+		[`c && x=gh; ${braced("x:-zz")}`, null],
+		[`c && x=gh; ${braced("x:+zz")}`, null],
+		[braced("x:-zz"), null],
+		[`x=1; ${braced("x:+'zz'")}`, null],
+		[`x=1; ${braced("x:+~")}`, null],
+		[`x=1; ${braced("x:+*")}`, null],
+		[`x=1; ${braced("x:+$1")}`, null],
+		[`x=gh; ${braced("x:-$(date)")}`, null],
+	])("reads %s through its operator as %s (#7042)", (command, settled) => {
+		expect(
+			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
+		).toBe(settled);
+	});
+
+	it("splits an unquoted operand into fields (#7042)", () => {
+		expect(
+			walkMap(`x=1; echo ${braced("x:+a b")}`, (c) => c.words).at(-1),
+		).toEqual(["echo", "a", "b"]);
+	});
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -5934,9 +5962,9 @@ describe("path resolution", () => {
 		expect(tree('cd "$(mktemp -d)" && git checkout x')).toBeNull();
 	});
 
-	it("refuses a brace-operator form even when the variable is set", () => {
+	it("resolves a brace-operator form through the set environment variable (#7042)", () => {
 		const command = `cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`;
-		expect(tree(command)).toBeNull();
+		expect(tree(command)).toBe(SHARED);
 	});
 
 	it("resolves a quoted variable whose value carries whitespace to the one word bash hands over (#6827)", () => {
@@ -8233,6 +8261,10 @@ describe("path resolution through the git walk", () => {
 			"the braced spelling",
 			`cd "${braced("CLAUDE_PROJECT_DIR")}" && git checkout x`,
 		],
+		[
+			"a brace-operator form on the set variable (#7042)",
+			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
+		],
 		["a variable in git -C", 'git -C "$CLAUDE_PROJECT_DIR" checkout x'],
 		[
 			"an assignment naming the shared tree (mantahostels#208)",
@@ -8329,10 +8361,6 @@ describe("path resolution through the git walk", () => {
 		[
 			"reads a -C word before the command's own prefix assignment (#5087)",
 			`WT=${SHARED} git -C "$WT" checkout x`,
-		],
-		[
-			"refuses a brace-operator form even when the variable is set",
-			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
 		],
 	])("%s, so the checkout is logged as allowed unchecked", (_, command) => {
 		unresolved(command);
@@ -8540,6 +8568,25 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		expect(r.logged).toEqual([]);
 	});
 
+	it.each([
+		[`git -C "${braced(`UNSET_325:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`git -C "${braced(`UNSET_325-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`v=; git -C "${braced(`v:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`v=; git -C "${braced(`v-${SHARED}`)}" checkout x`, ELSEWHERE, false],
+		[`git -C "${braced(`UNSET_325:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`git -C "${braced(`UNSET_325+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`v=; git -C "${braced(`v:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`v=; git -C "${braced(`v+${ELSEWHERE}`)}" checkout x`, SHARED, false],
+	])(
+		"settles %s past an operator on an empty or unset name (#7042)",
+		(command, cwd, shared) => {
+			const r = walkEmpty(command, cwd);
+			expect(r.out.includes(`[checkout][${SHARED}]`)).toBe(shared);
+			expect(r.out === "").toBe(!shared);
+			expect(r.logged).toEqual([]);
+		},
+	);
+
 	it("moves on a cd after arithmetic on a provably empty name, which reads as 0 (#6608)", () => {
 		const r = walkEmpty(
 			`echo $(( $UNSET_325 )); cd ${SHARED} && git checkout x`,
@@ -8573,7 +8620,6 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 	it.each([
 		["an unquoted reference", "cd $UNSET_325 && git checkout x"],
 		["a command substitution", 'cd "$(pwd)" && git checkout x'],
-		["an operator form", `git -C "${braced("UNSET_325:-/x")}" checkout x`],
 		[
 			"an assignment it cannot harvest",
 			'declare -l UNSET_325=/x; git -C "$UNSET_325" checkout x',
