@@ -8131,6 +8131,8 @@ function settleCwdDoubt(walk, segIdx) {
 	if (ends !== undefined) walk.dirs = settleDirs(walk.dirs, ends);
 }
 
+const CD_SETS = ["PWD", "OLDPWD"];
+
 /**
  * @param {Walk} walk
  * @param {string[]} own
@@ -8147,6 +8149,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
 	walk.dirs = stepDirs(walk.dirs, { resolved, ...move }, isDir);
 	walk.cdAt = cdAt;
+	for (const name of CD_SETS) recordAssignment(walk.scope, name, null);
 	return true;
 }
 
@@ -8462,7 +8465,7 @@ const buildBareScope = (spans) => ({
 	emptyNames: [],
 });
 
-const SHELL_SET = ["PWD", "OLDPWD", "_"];
+const SHELL_SET = [...CD_SETS, "_"];
 
 /** @param {Chdir} cd @param {Scope} outer @returns {Scope} */
 function buildScriptScope({ vars = new Map(), envReset }, outer) {
