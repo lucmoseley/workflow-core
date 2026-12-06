@@ -4349,9 +4349,14 @@ const buildScratchScope = (scope, vars) => ({
 /** @param {Walk} walk */
 function openScope(walk) {
 	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const { functions, coprocRedefinable, aliases, aliasValues, aliasesUnread } =
-		walk;
-	const { integers } = walk;
+	const {
+		functions,
+		coprocRedefinable,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+		integers,
+	} = walk;
 	const vars = copyVars(walk.scope);
 	walk.stack.push({
 		dirs,
@@ -8360,11 +8365,12 @@ const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
  */
 function unreadAliasWrites(cw, command, aliasOperandsRead) {
 	const verb = command.texts[command.at];
-	const writes = mayWriteAliases(cw, command);
+	const namesTable = isNamingAliasTable(cw, command);
+	const writes = namesTable || mayWriteName(command, isUnknownName);
 	const setsWholeName =
 		typeof verb === "string" &&
 		WHOLE_NAME_SETTERS.has(verb) &&
-		!isNamingAliasTable(cw, command) &&
+		!namesTable &&
 		!hasArrayOrUnreadOption(command.texts.slice(command.at + 1));
 	return {
 		aliasesUnread:
@@ -9121,8 +9127,8 @@ function isCwdKeepingEval(args, reading) {
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
-	const { functions, aliases, aliasValues, coprocRedefinable } = reading;
-	const { aliasesUnread } = reading;
+	const { functions, aliases, aliasValues, aliasesUnread, coprocRedefinable } =
+		reading;
 	Object.assign(inner, {
 		functions,
 		aliases,
