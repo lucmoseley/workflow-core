@@ -11124,6 +11124,13 @@ const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 		over,
 	).at(-1);
 
+const lastEval = (command: string) => {
+	const script = walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c)),
+	).at(-1)?.[0];
+	return textIfRead(script);
+};
+
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
@@ -11225,13 +11232,6 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
-	const lastEval = (command: string) => {
-		const script = walkMap(command, (c) =>
-			c.runs().flatMap((run) => runScripts(run, c)),
-		).at(-1)?.[0];
-		return textIfRead(script);
-	};
-
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x="\${a[@]}"; $x`,
@@ -11515,5 +11515,39 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			),
 		).toBeNull();
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
+	});
+});
+
+describe("a declaration builtin's assignment whose value holds a space settles its name (#6842)", () => {
+	it.each([
+		`v="gh pr create"; declare y="$v"; $y`,
+		`v="gh pr create"; export y="$v"; $y`,
+		`v="gh pr create"; export y=$v; $y`,
+		`v="gh pr create"; readonly y="$v"; $y`,
+		`v="gh pr create"; typeset y="$v"; $y`,
+		`v="gh pr create"; declare -- y="$v"; $y`,
+	])("%s walks gh pr create", (command) => {
+		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
+	});
+
+	it.each([
+		[`a=(gh pr create); export x="\${a[*]}"; eval "$x"`, "gh pr create"],
+		[`v="gh pr create"; declare y="$v"; eval "$y"`, "gh pr create"],
+		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a;gh pr create"],
+		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a;gh pr create"],
+		[`v="gh pr create"; x=q; export "$o" y="$v"; eval "$x"`, null],
+		[`v="gh pr create"; x=q; declare $o y="$v"; eval "$x"`, null],
+	])("reads %s's eval text as %j", (command, text) => {
+		expect(lastEval(command)).toEqual(text);
+	});
+
+	it.each([
+		`v="q y=gh"; command export y=$v; $y pr create`,
+		`v="q y=gh"; builtin export y=$v; $y pr create`,
+		`v="q y=gh"; e=export; $e y=$v; $y pr create`,
+		`v="q y=gh"; "export" y=$v; $y pr create`,
+		`v="q y=gh"; \\export y=$v; $y pr create`,
+	])("leaves %s's name unknown, its value split by bash", (command) => {
+		expect(lastRun(command)).toEqual(["$y", "pr", "create"]);
 	});
 });
