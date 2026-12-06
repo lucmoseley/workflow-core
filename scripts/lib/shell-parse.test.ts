@@ -9535,6 +9535,30 @@ describe("a quoted multi-line substitution inside a bare backtick opened before 
 			).toEqual(["git@/x", "git@/start", "git@/start"]);
 		},
 	);
+	it.each([
+		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" \\$y)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" \\$y)"; git status`',
+	])(
+		"keeps it where bash's backslash pass changes the body (#7009): %j",
+		(command) => {
+			expect(
+				walkMap(
+					`${command}; git push; echo "\ngit s"`,
+					(c) => `${c.words[0]}@${c.cwd}`,
+					{ isDir: () => true },
+				).filter((run) => run.startsWith("git")),
+			).toEqual(["git@/x", "git@/start", "git@/start"]);
+		},
+	);
+});
+
+describe("a single quote in a bare backtick that closes before it (#7011)", () => {
+	it.each([
+		"echo `echo 'a`; gh z; echo `'`",
+		"echo `echo $'a`; gh z; echo `'`",
+	])("walks the command past the closing tick: %j", (command) => {
+		expect(walkWritten(command)).toContain("gh z");
+	});
 });
 
 describe("a quoted word closed inside a quoted multi-line substitution's first line (#6751)", () => {
