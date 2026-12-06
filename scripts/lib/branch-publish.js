@@ -13,12 +13,15 @@ const {
 	ghWords,
 	parseCommand,
 	runScripts,
+	statementClears,
 	unmask,
 	walkCommands,
 	walkGit,
 } = require("./shell-parse.js");
 const {
 	carriesVar,
+	nestRun,
+	NO_RUN_ENV,
 	literal,
 	scanFlags,
 	stepGhFlags,
@@ -163,7 +166,7 @@ function decide(command, ctx) {
 		walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, cmd, []);
+				refused ??= judgeGh(quiet, cmd, NO_RUN_ENV);
 			},
 			quiet,
 		);
@@ -335,13 +338,13 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").Command} cmd
- * @param {string[]} outerWords
+ * @param {import("./shell-words.js").RunEnv} outer
  * @returns {Refusal | null}
  */
-function judgeGh(ctx, cmd, outerWords) {
+function judgeGh(ctx, cmd, outer) {
 	for (const gh of ghWords(cmd)) {
-		const wrapperWords = [...outerWords, ...gh.wrapperWords];
-		const refusal = judgeGhRun(ctx, { ...gh, wrapperWords }, cmd);
+		const env = nestRun(outer, cmd.leading, gh);
+		const refusal = judgeGhRun(ctx, { ...gh, ...env }, cmd);
 		if (refusal) return refusal;
 	}
 	for (const run of cmd.runs()) {
@@ -349,7 +352,7 @@ function judgeGh(ctx, cmd, outerWords) {
 			if (script.text === null) continue;
 			const refusal = judgeScriptText(ctx, {
 				...script,
-				wrapperWords: [...outerWords, ...script.wrapperWords],
+				...nestRun(outer, [], script),
 			});
 			if (refusal) return { ...refusal, segment: cmd.segment };
 		}
@@ -364,14 +367,18 @@ function judgeGh(ctx, cmd, outerWords) {
  */
 function judgeScriptText(
 	ctx,
-	{ text, callerScope, wrapperWords, cwds, launch },
+	{ text, callerScope, wrapperWords, envClears, cwds, launch },
 ) {
 	/** @type {Refusal | null} */
 	let refused = null;
+	const clears = [...envClears];
 	walkCommands(
 		parseCommand(text),
 		(inner) => {
-			refused ??= judgeGh(ctx, inner, wrapperWords);
+			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: [...clears] });
+			clears.push(
+				...statementClears(inner.words, inner.spans, wrapperWords.length),
+			);
 		},
 		{ ...ctx, cwds, callerScope, launch },
 	);
@@ -380,12 +387,12 @@ function judgeScriptText(
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string }} gh
- * @param {{ segment: string, leading: string[], spans: string[] }} cmd
+ * @param {import("./shell-parse.js").GhWords} gh
+ * @param {{ segment: string, spans: string[] }} cmd
  * @returns {Refusal | null}
  */
-function judgeGhRun(ctx, gh, { segment, leading, spans }) {
-	const repoEnv = carriesVar("GH_REPO", leading, gh.wrapperWords);
+function judgeGhRun(ctx, gh, { segment, spans }) {
+	const repoEnv = carriesVar("GH_REPO", [], gh);
 	/** @param {string | undefined} w */
 	const lit = (w) => literal(w ?? "", spans).text;
 	const first = lit(gh.args[0]);
