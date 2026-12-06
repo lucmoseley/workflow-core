@@ -334,10 +334,11 @@ function queueGit(
 					isAncestor(root, onto, lone.sha)
 				)
 					return judgeWhole(onto, { kind: "merged", sha: lone.sha }, lone);
-				const whole = mergeGated(onto, members, started);
-				if (whole.kind !== "refused" || members.length === 1) return whole;
+				const { result: whole, byMember } = mergeGated(onto, members, started);
+				if (whole.kind !== "refused" || byMember || members.length === 1)
+					return whole;
 				for (const m of members) {
-					const alone = mergeGated(onto, [m]);
+					const { result: alone } = mergeGated(onto, [m]);
 					if (alone.kind !== "merged") return alone;
 				}
 				return whole;
@@ -390,7 +391,7 @@ function queueGit(
 	 * @param {string} onto
 	 * @param {readonly Member[]} members
 	 * @param {(sha: string) => void} [started]
-	 * @returns {MergeResult}
+	 * @returns {{result: MergeResult, byMember: boolean}}
 	 */
 	function mergeGated(onto, members, started) {
 		beat();
@@ -410,18 +411,22 @@ function queueGit(
 					const failed = mergeFailure(m, inTree, () =>
 						mergeMember(m, { dir, inTree, gates, gateCopy }),
 					);
-					if (failed) return failed;
+					if (failed) return { result: failed, byMember: true };
 				}
 				const sha = inTree(["rev-parse", "HEAD"]).trim();
 				const last = members.at(-1);
-				if (sha === onto || !last) return { kind: "merged", sha };
+				if (sha === onto || !last)
+					return { result: { kind: "merged", sha }, byMember: false };
 				if (ciRepeats) started?.(sha);
-				return judgeWhole(
-					onto,
-					batchPass({ onto, sha, last }, inTree, gates),
-					last,
-					gateCopy,
-				);
+				return {
+					result: judgeWhole(
+						onto,
+						batchPass({ onto, sha, last }, inTree, gates),
+						last,
+						gateCopy,
+					),
+					byMember: false,
+				};
 			},
 		);
 	}
