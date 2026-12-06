@@ -156,7 +156,7 @@ const unsetIt = (why) => ({ why, remedy: UNSET_REMEDY });
 /** @param {string} seat */
 function buildLoginRemedy(seat) {
 	const text = buildSignInText(seat);
-	return `${text[0].toUpperCase()}${text.slice(1)}.`;
+	return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 /**
