@@ -9333,6 +9333,103 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 	);
 });
 
+describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
+	it.each([
+		["echo '`flock \"a\nb\" git push`'", "echo '`flock \"a"],
+		["echo $'`flock \"a\nb\" git push`'", "echo $'`flock \"a"],
+	])("walks no command from the backtick's text: %j", (command, openerLine) => {
+		const runs = walkWritten(`${command}; echo "\ngit s"`);
+		expect(runs).not.toContainEqual(expect.stringMatching(/^flock/));
+		expect(runs).toContain(openerLine);
+		expect(runs.slice(-2)).toEqual(['echo "', "git s"]);
+	});
+
+	it.each([
+		['echo "`flock "a\nb" git push`"', "flock"],
+		[`echo "\${x:-'\`git push -f\nx\`'}"`, "git push -f"],
+		[`echo "\${x:-$'\`git push -f\nx\`'}"`, "git push -f"],
+		["echo $[ '`git push -f\nx`' ]", "git push -f"],
+		["echo $(( '`git push -f\nx`' ))", "git push -f"],
+		[`echo "\${y:-$[ '\`git push -f\nx\`' ]}"`, "git push -f"],
+		[`echo \${a['\`git push -f\nx\`']}`, "git push -f"],
+		[`echo $((1+\${a['\`git push -f\nx\`']}))`, "git push -f"],
+		['echo "$( (( \'`git push -f "a\nb"`\' )) )"', "git push -f"],
+		['echo "$(echo $(( \'`git push -f "a\nb"`\' )))"', "git push -f"],
+		['echo "$((\n\'`git push -f "a\nb"`\'\n))"', "git push -f"],
+		['echo "$(cat <<EOF\n\'`git push -f "a\nb"`\'\nEOF\n)"', "git push -f"],
+	])(
+		"still walks a backtick bash expands, where the quote around it is no single quote: %j",
+		(command, walked) => {
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(new RegExp(`^${escapeRe(walked)}`)),
+			);
+		},
+	);
+
+	it.each([
+		"a['%s']=1",
+		"a[ '%s' ]=1",
+		"a[$'%s']=1",
+		"declare a['%s']=1",
+		"local a['%s']=1",
+		"a=( ['%s']=1 )",
+		"a+=( ['%s']=1 )",
+		"read 'a[%s]'",
+		"read $'a[%s]'",
+		"printf -v 'a[%s]' x",
+		"[[ -v 'a[%s]' ]]",
+		"declare 'a[%s]=1'",
+		"let 'a[%s]=1'",
+		"read $'a\\x5b%s]'",
+		"read $'a\\133%s]'",
+		"printf -v $'a\\x5b%s]' x",
+		"declare $'a\\x5b%s]=1'",
+		"b='['; read a$b'%s]'",
+		`read a\${b}'%s]'`,
+		"printf -v a$b'%s]' x",
+		"v=$'a\\x5b'; read $v'%s]'",
+		"a=( [1 + '%s']=1 )",
+		"a+=( [1 + '%s']=1 )",
+		"x=([0]=1 [1 + '%s']=2)",
+		"a=( [ '%s' ]=1 )",
+		"a=( [1 '%s']=1 )",
+		"a=(\n[1 + '%s']=1 )",
+		"declare a=( [1 + '%s']=1 )",
+		"declare -a a=( [ '%s' ]=1 )",
+		"f(){ local a=( [1 + '%s']=1 ); }; f",
+	])(
+		"still walks a backtick single-quoted in an array subscript, which bash evaluates, its [ written or expanded: %j",
+		(template) => {
+			const command = template.replace("%s", '`git push -f "a\nb"`');
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(/^git push -f/),
+			);
+		},
+	);
+
+	it.each([
+		['echo "$(echo \'`git push -f "a\nb"`\')"'],
+		["echo 'a[`git push -f \"a\nb\"`]'"],
+		["echo $x'`git push -f \"a\nb\"`'"],
+		["echo $'\\n`git push -f \"a\nb\"`'"],
+	])(
+		"over-walks a backtick bash leaves literal, nested, after a [ or a $'…' escape, or in a word whose head is not plain bytes, so a guard denies more: %j",
+		(command) => {
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(/^git push -f/),
+			);
+		},
+	);
+
+	it("leaves the cwd unchanged by a cd in the backtick's text", () => {
+		expect(
+			walkMap("echo '`cd /c\nb`'; git push; echo \"\ngit s\"", (c) => c.cwd, {
+				isDir: () => true,
+			}),
+		).toEqual(new Array(5).fill("/start"));
+	});
+});
+
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
