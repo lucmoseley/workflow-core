@@ -5823,6 +5823,24 @@ describe("logical lines (mantahostels#182)", () => {
 	);
 
 	it.each([
+		["flock -w $(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(\necho\necho 5) @() -c 'git push origin :main'"],
+		["flock -w <(\necho 5) @() -c 'git push origin :main'"],
+		["flock -w $(case x in\na) echo 5;; esac) @() -c 'git push origin :main'"],
+		["flock -w $( # )\necho 5) @() -c 'git push origin :main'"],
+	])(
+		"walks the script a runner runs past a substitution whose `)` closes on a later line: %s (#6742)",
+		(command) => {
+			expect(runsOf(command).at(-1)).toEqual([
+				"git",
+				"push",
+				"origin",
+				":main",
+			]);
+		},
+	);
+
+	it.each([
 		[`x=$(git rev-parse "$1" $\{y}) && git push`],
 		[`echo $(echo 'a' $\{x}); git push`],
 	])(
