@@ -730,6 +730,24 @@ function isLastpipeMaybeFlagged(flags) {
 	);
 }
 
+/**
+ * #6978
+ * @param {(string | null)[]} flags
+ * @returns {boolean | null}
+ */
+function allexportFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	if (unknown) return false;
+	/** @type {boolean | null} */
+	let on = null;
+	for (const o of options) {
+		if (o.name === "-a" || (o.name === "-o" && o.value === "allexport"))
+			on = o.on;
+		else if (o.name === "-o" && o.value === null) on = false;
+	}
+	return on;
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -1694,6 +1712,7 @@ module.exports = {
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
+	allexportFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,
