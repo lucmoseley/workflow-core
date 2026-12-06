@@ -7674,6 +7674,8 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		'git -C "$UNSET_325" checkout x',
 		`git -C "${braced("UNSET_325")}" checkout x`,
 		'git -C "$UNSET_325$UNSET_325B" checkout x',
+		`env -i bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+		`sudo bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
 	])("judges %s in the cwd, unlogged", (command) => {
 		const r = walkEmpty(command, SHARED);
 		expect(r.out).toContain(`[checkout][${SHARED}]`);
@@ -8138,6 +8140,35 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 		expect(
 			walkGitRun('cd "$GIT_DIR"; git checkout x', { emptyUnset: true }).logged,
 		).toEqual([]);
+	});
+});
+
+describe("walkGit reads a split script's child shell with only that script's exported names (#6814)", () => {
+	const trees = (command: string) => {
+		const out: string[] = [];
+		walkGit(
+			parseCommand(command),
+			(call) => out.push(call.tree),
+			{
+				...buildPorts({ fallbackCwd: "/shared" }),
+				isDir: () => true,
+				treeClass: () => "shared",
+				log: () => undefined,
+			},
+			{ subs: ["push"], noun: "push", scope: "shared" },
+		);
+		return out;
+	};
+
+	it.each([
+		[`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/b"],
+		[
+			`bash -c $'export D=/c; env -i bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+		],
+		[`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`, "/c"],
+	])("walks %s's push in %s", (command, tree) => {
+		expect(trees(command)).toEqual([tree]);
 	});
 });
 
