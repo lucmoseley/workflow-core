@@ -2107,7 +2107,7 @@ function splitAtOpenWord(lx, prefix = lx.prefix) {
 		before: bodies.slice(segmentStart, at),
 		wordSoFar: prefix.slice(Math.max(at, lineStart) - leadLength),
 		wordAsRead: bodies.slice(at),
-		leading: bodies.slice(0, segmentStart),
+		beforeSegment: bodies.slice(0, segmentStart),
 	};
 }
 
@@ -2228,8 +2228,8 @@ const isInertScript = (text) =>
 
 /** #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans @param {string} [prefix] */
 function isInertScriptArgumentAt(lx, spans, prefix) {
-	const { words, wi, ran, leading } = openCommandWords(lx, prefix);
-	if (!ran || wi !== 0 || leading.trim() !== "") return false;
+	const { words, wi, ran, beforeSegment } = openCommandWords(lx, prefix);
+	if (!ran || wi !== 0 || beforeSegment.trim() !== "") return false;
 	const texts = words.map((w) => literal(w, spans).text);
 	const head = texts.findIndex((t) => !PLAIN_WRAPPERS.has(t));
 	if (head < 0) return false;
@@ -2273,8 +2273,8 @@ function quoteOpenerRun(lx, prefix) {
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string} [prefix] */
 function openCommandWords(lx, prefix) {
-	const { before, leading } = splitAtOpenWord(lx, prefix);
-	return { ...commandWords(before), leading };
+	const { before, beforeSegment } = splitAtOpenWord(lx, prefix);
+	return { ...commandWords(before), beforeSegment };
 }
 
 /** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
