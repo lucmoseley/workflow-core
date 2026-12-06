@@ -94,14 +94,30 @@ function backtickEnd(text, from) {
 	return -1;
 }
 
-/** @param {string} text @param {number} from */
-function escapedBacktickEnd(text, from) {
+/**
+ * @param {number} run
+ * @returns {number}
+ */
+function backtickLevel(run) {
+	return run % 2 === 0 ? 0 : 1 + backtickLevel((run - 1) / 2);
+}
+
+/** @param {number} level */
+const escapeRun = (level) => "\\".repeat(2 ** level - 1);
+
+/** @param {string} text @param {number} from @param {number} level */
+function escapedBacktickEnd(text, from, level) {
 	for (let j = from; j < text.length; j++) {
-		const c = text.charAt(j);
-		if (c === "`") return -1;
-		if (c !== "\\") continue;
-		if (text.charAt(j + 1) === "`") return j + 2;
-		j++;
+		let run = 0;
+		while (text.charAt(j + run) === "\\") run++;
+		if (text.charAt(j + run) !== "`") {
+			j += run;
+			continue;
+		}
+		const delimits = backtickLevel(run);
+		if (delimits === level) return j + run + 1;
+		if (delimits < level) return -1;
+		j += run;
 	}
 	return -1;
 }
@@ -1636,6 +1652,8 @@ module.exports = {
 	SPACE,
 	METACHARACTERS,
 	backtickEnd,
+	backtickLevel,
+	escapeRun,
 	escapedBacktickEnd,
 	isExpandingDelimiter,
 	parseHeredocDelimiter,
