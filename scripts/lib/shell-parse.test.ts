@@ -1776,7 +1776,7 @@ describe("walkCommands", () => {
 		[`x=1; ${braced("x:+*")}`, null],
 		[`x=1; ${braced("x:+$1")}`, null],
 		[`x=gh; ${braced("x:-$(date)")}`, null],
-	])("settles %s through its operator (#7042)", (command, settled) => {
+	])("reads %s through its operator as %s (#7042)", (command, settled) => {
 		expect(
 			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
 		).toBe(settled);
@@ -5319,6 +5319,11 @@ describe("path resolution", () => {
 		expect(tree('cd "$(mktemp -d)" && git checkout x')).toBeNull();
 	});
 
+	it("resolves a brace-operator form through the set environment variable (#7042)", () => {
+		const command = `cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`;
+		expect(tree(command)).toBe(SHARED);
+	});
+
 	it("resolves a quoted variable whose value carries whitespace to the one word bash hands over (#6827)", () => {
 		expect(
 			tree('cd "$WFC_ODD" && git checkout x', {
@@ -7530,6 +7535,10 @@ describe("path resolution through the git walk", () => {
 		[
 			"the braced spelling",
 			`cd "${braced("CLAUDE_PROJECT_DIR")}" && git checkout x`,
+		],
+		[
+			"a brace-operator form on the set variable (#7042)",
+			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
 		],
 		["a variable in git -C", 'git -C "$CLAUDE_PROJECT_DIR" checkout x'],
 		[
