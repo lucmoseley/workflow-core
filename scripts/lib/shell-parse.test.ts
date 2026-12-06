@@ -3044,6 +3044,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		'V=cd; alias x="$V /c"\nx',
 		'N=x; alias "$N=cd /c"\nx',
 		"alias x='cd /c'\neval x",
+		"BASH_ALIASES[x]='cd /c'\neval x",
+		"n=x; alias $n='cd /c'\neval x",
+		"BASH_ALIASES[x]='cd /c'\nflock /l -c 'eval x'",
 		`shopt -s expand_aliases\neval 'BASH_ALIASES[q]="cd /c"'\nq`,
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
@@ -3871,6 +3874,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"doubts the cwd where a command calls a literal alias whose value may move it: %s (#6753)",
 		(command) => {
 			expect(last(command)).toContain("");
+		},
+	);
+
+	it.each([
+		"n=x\nalias $n='cd /b'\nx; gh x",
+		"BASH_ALIASES[x]='cd /b'\nx; gh x",
+		"n=x\nalias $n='cd /b'\n(x)\ngh x",
+		"alias y='alias x=popd'\ny\nx; gh x",
+		'v=BASH_ALIASES[x]\ndeclare "$v=cd /b"\nx; gh x',
+		'printf -v "$v" "cd /b"\nx; gh x',
+		'export "$v=cd /b"\n0; gh x',
+		'export X=1 "$v=cd /b"\n0; gh x',
+		'export "$v=cd /b"\ncd /a; x; gh x',
+		'readonly -A "$v=$w"\ncd /a; x; gh x',
+		'readonly -A "$v"\ncd /a; x; gh x',
+		'export $f "$u=$w"\ncd /a; x; gh x',
+		"BASH_ALIASES[$k]='cd /b'\na=b; /usr/bin/gh x",
+	])(
+		"doubts the cwd at every call once an alias may be defined unread: %s (#6982)",
+		(command) => {
+			expect(last(command)).toContain("");
+		},
+	);
+
+	it.each([
+		'export X=1 "$v=cd /b"',
+		'readonly -- "$v=cd /b"',
+		'export -n X "$v"',
+	])(
+		"keeps the cwd across a call after an export or readonly with no array option sets a name it cannot read, which writes alias 0 at most: %s (#6982)",
+		(command) => {
+			expect(last(`${command}\ncd /a; x; gh x`)).toEqual(["/a"]);
 		},
 	);
 
@@ -4959,6 +4994,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	])("keeps a -c script's name no body writes: %s (#6773)", (command, cwds) => {
 		expect(ghRunDirs(command)).toEqual([cwds]);
 	});
+
+	it.each([
+		"flock /l -c 'n=x\nalias $n=\"cd /b\"\nx; gh x'",
+		"flock /l -c 'BASH_ALIASES[x]=\"cd /b\"\nx; gh x'",
+	])(
+		"doubts a -c script's cwd at every call once an alias may be defined unread: %s (#6982)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toContain("");
+		},
+	);
 
 	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
 		expect(
