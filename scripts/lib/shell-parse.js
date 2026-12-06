@@ -2619,9 +2619,12 @@ function splitAtStackClose(quotes, line, opener) {
 
 /** @param {InstanceType<typeof Lexer>} quotes @param {string} line @param {string} opener */
 function splitAtInnerClose(quotes, line, opener) {
-	const closed = quotes.clone().lexFrameEnd(line, 0, quotes.nestedDepth() - 1);
+	const inner = quotes.nestedDepth() - 1;
+	const probe = quotes.clone();
+	const closed = probe.lexFrameEnd(line, 0, inner);
 	const reopening = quotes.nestedQuoteReopening(opener);
-	if (closed < 0 || reopening === null) return null;
+	if (closed < 0 || probe.nestedDepth() < inner || reopening === null)
+		return null;
 	return {
 		inside: line.slice(0, closed - 1),
 		closers: reopening.closers,
