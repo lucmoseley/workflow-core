@@ -107,6 +107,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const scriptTexts = (command: string) =>
+	walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+	);
+
 const walkWritten = (command: string): string[] => {
 	const parsed = parseCommand(command);
 	const out: string[] = [];
@@ -2338,7 +2343,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"echo 'x\ncd /c; while true; do gh y'; gh z",
 		"echo 'x\ncd /c; exec gh y'; gh z",
 	])(
-		"walks a guarded line over-read after a word it reads past, as the bare over-read line above is walked, %s (#6732)",
+		"walks a guarded line over-read after a word it reads past: %s (#6732)",
 		(command) => {
 			expect(cwds(command).filter((c) => !c.startsWith("true="))).toEqual([
 				"echo=/start",
@@ -3093,6 +3098,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		'V=cd; alias x="$V /c"\nx',
 		'N=x; alias "$N=cd /c"\nx',
 		"alias x='cd /c'\neval x",
+		"BASH_ALIASES[x]='cd /c'\neval x",
+		"n=x; alias $n='cd /c'\neval x",
+		"BASH_ALIASES[x]='cd /c'\nflock /l -c 'eval x'",
 		`shopt -s expand_aliases\neval 'BASH_ALIASES[q]="cd /c"'\nq`,
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,
@@ -3920,6 +3928,38 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"doubts the cwd where a command calls a literal alias whose value may move it: %s (#6753)",
 		(command) => {
 			expect(last(command)).toContain("");
+		},
+	);
+
+	it.each([
+		"n=x\nalias $n='cd /b'\nx; gh x",
+		"BASH_ALIASES[x]='cd /b'\nx; gh x",
+		"n=x\nalias $n='cd /b'\n(x)\ngh x",
+		"alias y='alias x=popd'\ny\nx; gh x",
+		'v=BASH_ALIASES[x]\ndeclare "$v=cd /b"\nx; gh x',
+		'printf -v "$v" "cd /b"\nx; gh x',
+		'export "$v=cd /b"\n0; gh x',
+		'export X=1 "$v=cd /b"\n0; gh x',
+		'export "$v=cd /b"\ncd /a; x; gh x',
+		'readonly -A "$v=$w"\ncd /a; x; gh x',
+		'readonly -A "$v"\ncd /a; x; gh x',
+		'export $f "$u=$w"\ncd /a; x; gh x',
+		"BASH_ALIASES[$k]='cd /b'\na=b; /usr/bin/gh x",
+	])(
+		"doubts the cwd at every call once an alias may be defined unread: %s (#6982)",
+		(command) => {
+			expect(last(command)).toContain("");
+		},
+	);
+
+	it.each([
+		'export X=1 "$v=cd /b"',
+		'readonly -- "$v=cd /b"',
+		'export -n X "$v"',
+	])(
+		"keeps the cwd across a call after an export or readonly with no array option sets a name it cannot read, which writes alias 0 at most: %s (#6982)",
+		(command) => {
+			expect(last(`${command}\ncd /a; x; gh x`)).toEqual(["/a"]);
 		},
 	);
 
@@ -5008,6 +5048,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	])("keeps a -c script's name no body writes: %s (#6773)", (command, cwds) => {
 		expect(ghRunDirs(command)).toEqual([cwds]);
 	});
+
+	it.each([
+		"flock /l -c 'n=x\nalias $n=\"cd /b\"\nx; gh x'",
+		"flock /l -c 'BASH_ALIASES[x]=\"cd /b\"\nx; gh x'",
+	])(
+		"doubts a -c script's cwd at every call once an alias may be defined unread: %s (#6982)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toContain("");
+		},
+	);
 
 	it("keeps a -c script's cwd across a call to a literal alias whose value cannot move it (#6753)", () => {
 		expect(
@@ -6316,7 +6366,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"git -C $(echo `pwd`) commit -m x'",
 		"git -C $((1+2)) commit -m x'",
 	])(
-		"reads a command after an open quote as prose behind a closed substitution in an earlier word, unlike the substitution-hidden message command below: %s (#6646)",
+		"reads a command after an open quote as prose behind a closed substitution in an earlier word: %s (#6646)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
 			expect(parseCommand(command).segments).toContainEqual(
@@ -6332,7 +6382,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"git -C $(pwd) commit -m x'\ngit checkout -b evil'",
 		"git commit $(pwd) -m x'\ngit checkout -b evil'",
 	])(
-		"holds the next line inside the message as the issue wrote it, unlike the substitution-hidden message command below: %s (#6646)",
+		"holds the next line inside the message as the issue wrote it: %s (#6646)",
 		(command) => {
 			expect(runsOf(command)).not.toContainEqual(
 				expect.arrayContaining(["checkout", "evil"]),
@@ -6392,7 +6442,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"gh codespace ssh -- -t '",
 		"find . -mtime'",
 	])(
-		"still splits an open quote on a flag that is not a message, unlike the prose table above: %s (#6530)",
+		"still splits an open quote on a flag that is not a message: %s (#6530)",
 		(opener) => {
 			expect(
 				segmentsWithScopes(`${opener}\ngit checkout -b evil' -- f`),
@@ -10288,9 +10338,8 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 
 	it("hands the body to the command that opened it, as a script it runs", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E\ngit push\nE\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push"]);
 	});
@@ -10397,7 +10446,7 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			["/x"],
 		],
 	])(
-		"closes no scope opened before the quote where its text closes one twice, as the rows above close each once (#6754): %j",
+		"closes no scope opened before the quote where its text closes one twice (#6754): %j",
 		expectEnclosingCwds,
 	);
 });
@@ -11213,6 +11262,13 @@ const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 		over,
 	).at(-1);
 
+const lastEval = (command: string) => {
+	const script = walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c)),
+	).at(-1)?.[0];
+	return textIfRead(script);
+};
+
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
@@ -11302,6 +11358,14 @@ describe("the walk reads a command held in an array or a variable as the words b
 			[],
 		]);
 	});
+
+	it.each([
+		[`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`, "gh pr create $$"],
+		["IFS=:; y='pr::create'; eval gh $y", "gh $$"],
+		["IFS=:; y='pr:create'; eval gh $y", "gh pr create"],
+	])("reads %s's eval text as %j (#6845)", (command, text) => {
+		expect(scriptTexts(command).at(-1)).toEqual([text]);
+	});
 });
 
 describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
@@ -11353,13 +11417,6 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 });
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
-	const lastEval = (command: string) => {
-		const script = walkMap(command, (c) =>
-			c.runs().flatMap((run) => runScripts(run, c)),
-		).at(-1)?.[0];
-		return textIfRead(script);
-	};
-
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x="\${a[@]}"; $x`,
@@ -11382,12 +11439,47 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, null],
-		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, null],
-		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, null],
+		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, "gh:pr:create"],
+		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, "gh pr"],
+		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`x="\${b[*]}"; eval "$x"`, null],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
+	});
+});
+
+describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () => {
+	it.each([
+		["IFS=:; x=gh:pr:create; $x", ["gh", "pr", "create"]],
+		["IFS=:; x=gh:pr:; $x", ["gh", "pr"]],
+		['IFS=": "; x="gh : pr:create"; $x', ["gh", "pr", "create"]],
+		["IFS=$'\\t'; x=$'gh\\tpr'; $x", ["gh", "pr"]],
+		['IFS=:; x="gh pr create"; $x', ["gh pr create"]],
+		['IFS=; x="gh pr create"; $x', ["gh pr create"]],
+		["IFS=+-/; x=gh,pr; $x", ["gh,pr"]],
+		["IFS=a-c; x=gh_b_pr; $x", ["gh_b_pr"]],
+		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
+		[`IFS=:; y="gh:pr:create"; a=($y); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`y="gh pr"; a=($y); "\${a[@]}" create`, ["gh", "pr", "create"]],
+		[`IFS=:; a=(gh pr create); ${"$"}{a[*]}`, ["gh", "pr", "create"]],
+		['x="a ;"; IFS=:; echo $x', ["echo", "a ;"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each(["IFS=:; x=:gh:pr; $x", "IFS=:; x=gh::pr; $x"])(
+		"leaves %s, which splits an empty field, unknown",
+		(command) => {
+			expect((lastRun(command) ?? [])[0]).toBe("$x");
+		},
+	);
+
+	it.each([
+		['IFS=:; x="a:b"; rm $x', null],
+		['IFS=$1; x="a:b"; rm $x', null],
+		['IFS=,; x="a:b"; rm $x', "a:b"],
+	])("resolves %s's argument to the path %j", (command, path) => {
+		expect(walkMap(command, (c) => c.resolveWord("$x")).at(-1)).toBe(path);
 	});
 });
 
@@ -11404,35 +11496,31 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 		['x="a ;"; echo "$x"', ["echo", "a ;"]],
 		[`a=(-exec gh \\;); find . "\${a[@]}"`, ["find", ".", "-exec", "gh", ";"]],
 		[`a=("a;b" '$y'); echo \${a[*]}`, ["echo", "a;b", "$y"]],
+		[`y="pr create"; a=(gh $y); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[
+			`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
+			["find", ".", "-exec", "gh", "pr", "create", ";"],
+		],
+		[`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`, ["xp", "q", "ry"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
 
 	it.each([
 		'x="a* ;"; echo $x',
-		'x="a ;"; IFS=:; echo $x',
 		"shopt -s extglob; x='@(g)h pr'; echo $x",
 		"x='+(g)h'; echo $x",
 		"x='!(g)h'; echo $x",
-	])(
-		"leaves %s's value unknown, a glob or a set IFS deciding its fields",
-		(command) => {
-			expect(lastRun(command)?.at(-1)).toBe("$x");
-		},
-	);
+	])("leaves %s's value unknown, a glob deciding its fields", (command) => {
+		expect(lastRun(command)?.at(-1)).toBe("$x");
+	});
 
-	it.each([
-		`y="pr create"; a=(gh $y); "\${a[@]}"`,
-		`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
-		`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`,
-		`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`,
-		`set -- gh pr; a=("$@"); "\${a[@]}"`,
-	])(
-		"leaves %s's array unknown, bash splitting its element into several",
-		(command) => {
-			expect(lastRun(command)?.at(-1)).toBe(`${"$"}{a[@]}`);
-		},
-	);
+	it("leaves an array unknown whose element splits on positional parameters the walk does not hold", () => {
+		expect(lastRun(`set -- gh pr; a=("$@"); "\${a[@]}"`)?.at(-1)).toBe(
+			`${"$"}{a[@]}`,
+		);
+	});
 });
 
 describe("a second heredoc opened on one line inside a substitution (#6932)", () => {
@@ -11482,9 +11570,8 @@ describe("a second heredoc opened on one line inside a substitution (#6932)", ()
 
 	it("hands each body to its own opener, in order, on the per-line fallback", () => {
 		expect(
-			walkMap(
+			scriptTexts(
 				'echo "$(flock "a\nb" bash <<E; bash <<F\ngit push\nE\ngit status\nF\n)"; echo "\ngit s"',
-				(c) => c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
 			).flat(),
 		).toEqual(["git push", "git status"]);
 	});
@@ -11511,7 +11598,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
 		[`eval '$y;'"$u"`, null],
 		[`x='a *'; eval $x`, null],
-		[`x='a;b'; IFS=:; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, "a;b"],
 		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
 		[`x=\\$y; eval "$x"`, "$y"],
 		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
@@ -11693,5 +11780,65 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			),
 		).toBeNull();
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
+	});
+});
+
+describe("a declaration builtin's assignment whose value holds a space settles its name (#6842)", () => {
+	it.each([
+		`v="gh pr create"; declare y="$v"; $y`,
+		`v="gh pr create"; export y="$v"; $y`,
+		`v="gh pr create"; export y=$v; $y`,
+		`v="gh pr create"; readonly y="$v"; $y`,
+		`x="gh pr create"; declare y=$x; $y`,
+		`f() { v="gh pr create"; local y="$v"; $y; }`,
+		`"export" y="gh pr create"; $y`,
+		`\\declare y="gh pr create"; $y`,
+		`v="gh pr create"; typeset y="$v"; $y`,
+		`v="gh pr create"; declare -- y="$v"; $y`,
+	])("%s walks gh pr create", (command) => {
+		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
+	});
+
+	it.each([
+		[`a=(gh pr create); export x="\${a[*]}"; eval "$x"`, "gh pr create"],
+		[`v="gh pr create"; declare y="$v"; eval "$y"`, "gh pr create"],
+		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a;gh pr create"],
+		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a;gh pr create"],
+		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a;gh pr create"],
+		[`f() { x='a;gh pr create'; local y="$x"; eval "$y"; }`, "a;gh pr create"],
+		[`x='$z'; export y=$x; z='gh pr create'; eval $y`, "$z"],
+	])("reads %s's eval text as %j", (command, text) => {
+		expect(lastEval(command)).toEqual(text);
+	});
+
+	it.each([
+		`v="gh pr create"; x=q; export "$o" y="$v"; eval "$x"`,
+		`v="gh pr create"; x=q; declare $o y="$v"; eval "$x"`,
+	])(
+		"leaves %s's eval text unknown past an unsettled option word",
+		(command) => {
+			expect(lastEval(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		`v="q y=gh"; command export y=$v; $y pr create`,
+		`v="q y=gh"; builtin export y=$v; $y pr create`,
+		`v="q y=gh"; e=export; $e y=$v; $y pr create`,
+		`v="q y=gh"; "export" y=$v; $y pr create`,
+		`v="q y=gh"; \\export y=$v; $y pr create`,
+	])(
+		"splits %s's value as bash does under a head not written bare",
+		(command) => {
+			expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
+		},
+	);
+
+	it("leaves the name unknown under an expanded head whose arguments stay typed", () => {
+		expect(
+			lastRun(`v="q y=gh"; e=export; $e y=$v; $y pr create`, {
+				typedArgs: true,
+			}),
+		).toEqual(["$y", "pr", "create"]);
 	});
 });
