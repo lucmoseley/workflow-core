@@ -9637,7 +9637,7 @@ const ghWords = (cmd) =>
  * @param {string} w
  * @param {string[]} spans
  * @param {(word: string) => string | null} settle
- * @returns {{ text: string, known: boolean }}
+ * @returns {import("./shell-words.js").WordRead}
  */
 function settledLiteral(w, spans, settle) {
 	const text = settledText(settle(w));
