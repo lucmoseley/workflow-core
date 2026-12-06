@@ -72,12 +72,14 @@ const LADDER_LATCHES: Record<string, string> = {
 
 let logs: string[];
 let pkg: Record<string, string> | null;
+let pkgAt: Record<string, Record<string, string>>;
 let runners: string[];
 let asked: string[][];
 
 beforeEach(() => {
 	logs = [];
 	pkg = null;
+	pkgAt = {};
 	runners = [];
 	asked = [];
 });
@@ -154,6 +156,14 @@ function harness(over: Over) {
 		fullLaunchPlain: (argv: string[]) => {
 			asked.push(argv);
 			return over.plain ?? { plain: false };
+		},
+		isDir: (dir: string) => Object.hasOwn(pkgAt, dir),
+		readAt: (file: string) => {
+			if (file === "/repo/package.json") return tree.read("package.json");
+			const at = pkgAt[path.dirname(file)];
+			return at
+				? { state: "read" as const, data: JSON.stringify({ scripts: at }) }
+				: { state: "absent" as const };
 		},
 		tree: () => tree,
 	});
@@ -1580,6 +1590,21 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 	const scripts = (body: string, name = "test") => {
 		pkg = { [name]: body };
 	};
+
+	it("reads the script from the folder a leading cd moves to (#6930)", () => {
+		scripts("node scripts/run-vitest.js");
+		pkgAt = { "/plain": { test: "vitest run" } };
+		expect(
+			readDenyReason(
+				"cd /plain && npm run test",
+				8000,
+				NEIGHBOURS_AT_CAP,
+			).split("\n")[0],
+		).toMatch(/: node scripts\/queue-run\.js -- npm run test$/);
+		expect(
+			textOf(gated("npm run test", 8000, NEIGHBOURS_AT_CAP).verdict),
+		).not.toMatch(/queue-run\.js/);
+	});
 
 	it("offers an adopter's plain-vitest `test` queue-run.js, not the flag (#1776)", () => {
 		scripts("vitest run");
