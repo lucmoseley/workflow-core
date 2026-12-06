@@ -267,6 +267,25 @@ describe("a loop or function body's first pass (#6773)", () => {
 	});
 });
 
+describe("a loop's later pass or a function's call (#7046)", () => {
+	it.each([
+		"x=OTHER; for i in 1 2; do export $x=1; x=WFC_ALLOW_BRANCH; done",
+		"x=A; y=B; while true; do export $x=1; x=$y; y=WFC_ALLOW_BRANCH; done",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH; f",
+		"f() { export $x=1; }; x=WFC_ALLOW_BRANCH f",
+		"g() { export $x=1; }; f() { g; }; x=WFC_ALLOW_BRANCH; f",
+	])("refuses %s, the escape a later pass or the call exports", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		"x=FOO; for i in 1 2; do export $x=1; done",
+		"f() { f; export $x=1; }; x=FOO; f",
+	])("passes %s, whose every pass and call exports FOO", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+});
+
 describe("a quoted export or env argument and a -c script in a variable (#6796)", () => {
 	it.each([
 		'export "WFC_ALLOW_BRANCH=1"',

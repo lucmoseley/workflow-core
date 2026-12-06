@@ -761,25 +761,50 @@ describe("walkCommands", () => {
 		"x=A; for i in 1; do export $x=1 $y; done",
 		"x=A; f() { export $x=1 $y; }; f",
 	])(
-		"reads a body's first pass on a firstPass walk, which a default walk doubts: %s (#6773)",
+		"reads a body's first pass on an everyPass walk, which a default walk doubts: %s (#6773)",
 		(command) => {
-			const settled = (firstPass: boolean) =>
+			const settled = (everyPass: boolean) =>
 				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
-					firstPass,
+					everyPass,
 				}).flat();
 			expect(settled(true)).toContain("A=1");
 			expect(settled(false)).not.toContain("A=1");
 		},
 	);
 
-	it("doubts on a firstPass walk a name written after a definition: x=A; f() { export $x=1; }; x=B; f (#6773)", () => {
+	it("doubts on an everyPass walk a name written after a definition: x=A; f() { export $x=1; }; x=B; f (#6773)", () => {
 		expect(
 			walkMap(
 				"x=A; f() { export $x=1; }; x=B; f",
 				(c) => c.words.map((w) => c.settleWord(w)),
-				{ firstPass: true },
+				{ everyPass: true },
 			).flat(),
 		).not.toContain("A=1");
+	});
+
+	it.each([
+		["x=A; for i in 1 2; do export $x=1; x=B; done", "B=1"],
+		["f() { export $x=1; }; x=A; f", "A=1"],
+	])(
+		"reads a loop's later pass and a function at its call on an everyPass walk: %s (#7046)",
+		(command, settled) => {
+			const settles = (everyPass: boolean) =>
+				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
+					everyPass,
+				}).flat();
+			expect(settles(true)).toContain(settled);
+			expect(settles(false)).not.toContain(settled);
+		},
+	);
+
+	it("leaves the walk after a replayed body as it was: x=A; f() { x=B; }; f; echo $x (#7046)", () => {
+		const settles = (everyPass: boolean) =>
+			walkMap(
+				"x=A; f() { x=B; }; f; echo $x",
+				(c) => c.words.map((w) => c.settleWord(w)),
+				{ everyPass },
+			).at(-1);
+		expect(settles(true)).toEqual(settles(false));
 	});
 
 	it("reads a split command's list join past its substitution (#6381)", () => {

@@ -2889,6 +2889,7 @@ function asWritten(text, spans) {
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
  * @property {Set<string>} [inherited]
+ * @property {boolean} [running]
  */
 
 /**
@@ -3225,7 +3226,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
- * @property {boolean} [firstPass]
+ * @property {boolean} [everyPass]
  */
 
 /** @type {WalkPorts} */
@@ -3261,6 +3262,7 @@ const TEXT_ONLY_PORTS = Object.freeze({
  * @property {boolean} noRedirects
  * @property {string} arPrev
  * @property {string} arLast
+ * @property {boolean} everyPass
  */
 
 /**
@@ -3306,14 +3308,14 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	noRedirects: false,
 	arPrev: "",
 	arLast: "",
+	everyPass: false,
 });
 
 /**
  * @param {Walk} walk
  * @param {(segment: string, cw: CommandWords, segIdx: number) => void} fn
- * @param {boolean} [firstPass]
  */
-function eachSegment(walk, fn, firstPass = false) {
+function eachSegment(walk, fn) {
 	const { possibleRuns } = shellDefinitions(walk.parsed);
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, {
@@ -3327,9 +3329,10 @@ function eachSegment(walk, fn, firstPass = false) {
 			walk.bodyMoves,
 		);
 		const before = call ? apartSnapshot(walk) : null;
-		doubtBodyWrites(walk, segIdx, firstPass);
+		doubtBodyWrites(walk, segIdx);
 		enterLoops(walk, segIdx);
-		stepSegment(walk, typed, segIdx, fn);
+		const stepped = stepSegment(walk, typed, segIdx, fn);
+		replayRuns(walk, { segIdx, stepped }, fn);
 		doubtSplicedCwd(walk, segIdx, typed);
 		if (call && before) {
 			const { head, end } = call;
@@ -3352,6 +3355,7 @@ function eachSegment(walk, fn, firstPass = false) {
  * @param {string} typed
  * @param {number} segIdx
  * @param {(segment: string, cw: CommandWords, segIdx: number) => void} fn
+ * @returns {CommandWords | null}
  */
 function stepSegment(walk, typed, segIdx, fn) {
 	const { parsed } = walk;
@@ -3359,11 +3363,13 @@ function stepSegment(walk, typed, segIdx, fn) {
 		buildSegmentPlace(parsed, segIdx).caseWord &&
 		typed.startsWith(SCOPE_MARK)
 	)
-		return;
-	if (isChildShellMark(typed))
-		return enterChildShell(walk.scope, typed === ENV_RESET_SHELL);
+		return null;
+	if (isChildShellMark(typed)) {
+		enterChildShell(walk.scope, typed === ENV_RESET_SHELL);
+		return null;
+	}
 	const command = commandAt(parsed, segIdx, typed, arithScope(walk, typed));
-	if (command === null) return;
+	if (command === null) return null;
 	const { segment, head } = command;
 	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
@@ -3387,6 +3393,140 @@ function stepSegment(walk, typed, segIdx, fn) {
 	harvestSegment(walk, cw, head);
 	Object.assign(walk, withRebinding(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
+	return cw;
+}
+
+/** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
+
+/** @typedef {{ left: number, calling: Set<number> }} Replay */
+
+const REPLAY_STEPS = 2000;
+
+/**
+ * #7046
+ * @param {Walk} walk
+ * @param {{ segIdx: number, stepped: CommandWords | null }} at
+ * @param {SegmentFn} fn
+ */
+function replayRuns(walk, { segIdx, stepped }, fn) {
+	if (!walk.everyPass) return;
+	const loops = loopsEndingAt(walk.parsed, segIdx);
+	const called = calledDefinition(walk, stepped, segIdx);
+	if (loops.length === 0 && called === null) return;
+	const saved = saveWalk(walk);
+	/** @type {Replay} */
+	const replay = { left: REPLAY_STEPS, calling: new Set() };
+	walk.scope.running = true;
+	for (const [from, to] of loops) {
+		const entry = walk.openLoops.findLast(
+			(loop) => loop.from === from && loop.end === to,
+		);
+		if (entry) {
+			const { from: _f, end: _e, last: _l, body: _b, vars, ...rest } = entry;
+			Object.assign(walk, rest);
+			Object.assign(walk.scope, copyVars(vars));
+		}
+		replayLoop(walk, [from, to], fn, replay);
+	}
+	if (called) replayCall(walk, called, fn, replay);
+	restoreWalk(walk, saved);
+}
+
+/**
+ * @param {Walk} walk @param {[number, number]} loop
+ * @param {SegmentFn} fn @param {Replay} replay
+ */
+function replayLoop(walk, [from, to], fn, replay) {
+	const names = new Set();
+	for (let i = from; i <= to; i++)
+		for (const name of segmentWrites(walk.parsed, i)) names.add(name);
+	for (let pass = 0; pass <= names.size; pass++) {
+		const before = varsKey(walk.scope);
+		replayRange(walk, [from, to - 1], fn, replay);
+		if (varsKey(walk.scope) === before) return;
+	}
+}
+
+/** @typedef {Definition & { leading: string[] }} Call */
+
+/**
+ * @param {Walk} walk @param {Call} called
+ * @param {SegmentFn} fn @param {Replay} replay
+ */
+function replayCall(walk, called, fn, replay) {
+	if (replay.calling.has(called.at)) return;
+	replay.calling.add(called.at);
+	harvest(walk.scope, called.leading, true);
+	replayRange(walk, [called.at, called.end], fn, replay);
+	replay.calling.delete(called.at);
+}
+
+/**
+ * @param {Walk} walk @param {[number, number]} range
+ * @param {SegmentFn} fn @param {Replay} replay
+ */
+function replayRange(walk, [from, to], fn, replay) {
+	const { parsed } = walk;
+	for (let i = from; i <= to && replay.left > 0; i++, replay.left--) {
+		const stepped = stepSegment(walk, segmentAt(parsed.segments, i), i, fn);
+		for (const loop of loopsEndingAt(parsed, i))
+			if (loop[0] >= from) replayLoop(walk, loop, fn, replay);
+		const called = calledDefinition(walk, stepped, i);
+		if (called) replayCall(walk, called, fn, replay);
+	}
+}
+
+/**
+ * @param {Walk} walk @param {CommandWords | null} cw @param {number} segIdx
+ * @returns {Call | null}
+ */
+function calledDefinition(walk, cw, segIdx) {
+	const word = cw?.ran ? cw.words[cw.wi] : undefined;
+	if (cw === null || word === undefined) return null;
+	const name = headText(word, walk.scope);
+	if (name === null || !walk.functions.has(name)) return null;
+	const named = shellDefinitions(walk.parsed).definitions.filter(
+		(d) => d.name === name,
+	);
+	const def = named.findLast(({ at }) => at < segIdx) ?? named.at(-1);
+	return def ? { ...def, leading: cw.words.slice(0, cw.assignEnd) } : null;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx @returns {[number, number][]} */
+const loopsEndingAt = (parsed, segIdx) => [
+	...new Map(
+		spansUnderEveryReading(parsed)
+			.filter(([, to, opener]) => to === segIdx && LOOP_OPENERS.has(opener))
+			.map(([from, to]) => [
+				from,
+				/** @type {[number, number]} */ ([from, to]),
+			]),
+	).values(),
+];
+
+/** @param {Scope} scope */
+const varsKey = ({ locals, dead }) =>
+	JSON.stringify([
+		[...locals].sort(([a], [b]) => (a < b ? -1 : 1)),
+		[...dead].sort(),
+	]);
+
+/** @param {Walk} walk */
+const saveWalk = (walk) => ({
+	walk: { ...walk, stack: [...walk.stack] },
+	scope: {
+		...walk.scope,
+		...copyVars(walk.scope),
+		harvested: new Map(walk.scope.harvested),
+		emptyNames: [...walk.scope.emptyNames],
+		running: walk.scope.running === true,
+	},
+});
+
+/** @param {Walk} walk @param {ReturnType<typeof saveWalk>} saved */
+function restoreWalk(walk, saved) {
+	Object.assign(walk, saved.walk);
+	Object.assign(walk.scope, saved.scope);
 }
 
 /**
@@ -3560,7 +3700,7 @@ function harvestSegment(walk, cw, segIdx) {
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 		headText(w, scope),
 	);
-	const sure = isSureWrite(walk, segIdx);
+	const sure = scope.running === true || isSureWrite(walk, segIdx);
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length)
 		harvestExport(scope, parsed, command.words.slice(command.at), {
@@ -3583,10 +3723,10 @@ function forgetNames(scope, names) {
 
 /**
  * #6734
- * @param {Walk} walk @param {number} segIdx @param {boolean} firstPass
+ * @param {Walk} walk @param {number} segIdx
  */
-function doubtBodyWrites(walk, segIdx, firstPass) {
-	const names = bodyWrites(walk.parsed, firstPass).get(segIdx);
+function doubtBodyWrites(walk, segIdx) {
+	const names = bodyWrites(walk.parsed, walk.everyPass).get(segIdx);
 	if (!names) return;
 	const { scope } = walk;
 	forgetNames(
@@ -3600,17 +3740,17 @@ function doubtBodyWrites(walk, segIdx, firstPass) {
 	);
 }
 
-/** @type {Record<"doubt" | "firstPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
-const bodyWritesMemo = { doubt: new WeakMap(), firstPass: new WeakMap() };
+/** @type {Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
+const bodyWritesMemo = { doubt: new WeakMap(), everyPass: new WeakMap() };
 
 /**
  * #6773
  * @param {Parsed} parsed
- * @param {boolean} [firstPass]
+ * @param {boolean} [everyPass]
  * @returns {Map<number, (string | null)[]>}
  */
-function bodyWrites(parsed, firstPass = false) {
-	const memo = bodyWritesMemo[firstPass ? "firstPass" : "doubt"];
+function bodyWrites(parsed, everyPass = false) {
+	const memo = bodyWritesMemo[everyPass ? "everyPass" : "doubt"];
 	const known = memo.get(parsed);
 	if (known) return known;
 	const { definitions } = shellDefinitions(parsed);
@@ -3630,11 +3770,11 @@ function bodyWrites(parsed, firstPass = false) {
 			...(out.get(from) ?? []),
 			...writes.flatMap((names, i) => (writer(i) ? names : [])),
 		]);
-	if (!firstPass)
+	if (!everyPass)
 		for (const [from, to] of loops) add(from, (i) => from <= i && i <= to);
 	for (const { at, end } of definitions)
 		add(at, (i) =>
-			firstPass
+			everyPass
 				? (i > end || inDefinition(i)) && !(at <= i && i <= end)
 				: i >= at || inDefinition(i),
 		);
@@ -3988,6 +4128,7 @@ function walkCommands(parsed, fn, ports) {
 		? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 		: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
+	walk.everyPass = ports.everyPass === true;
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	const { scope } = walk;
 	if (ports.callerScope) Object.assign(scope, inheritedVars(ports.callerScope));
@@ -4040,7 +4181,6 @@ function walkCommands(parsed, fn, ports) {
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
 		},
-		ports.firstPass,
 	);
 }
 
@@ -8632,11 +8772,15 @@ function recordAssignment(scope, name, val) {
 		scope.dead.delete(name);
 	}
 	const prior = scope.locals.get(name);
-	if (val === null || (prior !== undefined && !isSameValue(prior, val))) {
+	if (
+		val === null ||
+		(!scope.running && prior !== undefined && !isSameValue(prior, val))
+	) {
 		scope.locals.delete(name);
 		scope.dead.add(name);
 		return;
 	}
+	if (scope.running) scope.dead.delete(name);
 	scope.locals.set(name, val);
 }
 
