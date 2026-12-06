@@ -4721,55 +4721,12 @@ const buildReplay = ({ everyPass, onReplaySpent }) =>
 		: null;
 
 /**
- * @param {(what: string, detail?: string) => void} log
- * @param {string} guard @param {string} command
- * @returns {Pick<WalkBase, "everyPass" | "onReplaySpent">}
- */
-const buildEveryPass = (log, guard, command) => ({
-	everyPass: true,
-	onReplaySpent: () =>
-		log(
-			`${guard}: a loop or function body ran past the replay budget — read again with its later passes doubted`,
-			command,
-		),
-});
-
-/**
- * #7041
- * @template {WalkBase} P @template R
- * @param {P} ports @param {(ports: P) => R | null} walkOnce
- * @returns {R | null}
- */
-function walkEveryPass(ports, walkOnce) {
-	let spent = false;
-	const found = walkOnce({
-		...ports,
-		onReplaySpent: () => {
-			spent = true;
-			ports.onReplaySpent?.();
-		},
-	});
-	return found !== null || !spent
-		? found
-		: walkOnce({ ...ports, everyPass: false });
-}
-
-/**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  * @returns {RefusedCommand | null}
  */
-const walkCommands = (parsed, fn, ports) =>
-	walkEveryPass(ports, (once) => walkCommandsOnce(parsed, fn, once));
-
-/**
- * @param {Parsed} parsed
- * @param {(cmd: Command) => void} fn
- * @param {WalkPorts} ports
- * @returns {RefusedCommand | null}
- */
-function walkCommandsOnce(parsed, fn, ports) {
+function walkCommands(parsed, fn, ports) {
 	/** @type {RefusedCommand | null} */
 	let refused = null;
 	const seed = walkStart(ports);
@@ -5730,17 +5687,7 @@ const withoutName = (words, name, spans) =>
  * @param {GitWalkOpts} opts
  * @returns {RefusedGitCall | null}
  */
-const walkGit = (parsed, fn, ports, opts) =>
-	walkEveryPass(ports, (once) => walkGitOnce(parsed, fn, once, opts));
-
-/**
- * @param {Parsed} parsed
- * @param {(call: GitCall) => void} fn
- * @param {GitWalkPorts} ports
- * @param {GitWalkOpts} opts
- * @returns {RefusedGitCall | null}
- */
-function walkGitOnce(parsed, fn, ports, opts) {
+function walkGit(parsed, fn, ports, opts) {
 	const walk = buildWalk(
 		parsed,
 		ports.vars,
@@ -11128,7 +11075,6 @@ const commitPathsArgs = (cmd) =>
 	});
 
 module.exports = {
-	buildEveryPass,
 	unwrap,
 	entryAt,
 	isChildShellMark,

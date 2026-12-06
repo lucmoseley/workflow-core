@@ -97,14 +97,20 @@ describe("a pull request is denied", () => {
 		).toContain("opens a pull request");
 	});
 
-	it("reads a body again, doubted, once its replay spends the step budget (#7041)", () => {
+	it.each([
+		"b=spike/x; for i in 1 2; do git push origin $b; b=$(cat y); done",
+		"f() { gh $x create --fill; }; x=pr; f",
+		"f() { git $x origin main; }; x=push; f",
+	])("%s is denied once its replay spends the step budget (#7041)", (tail) => {
+		const pad = `for a in 1; do ${Array.from({ length: 2100 }, () => "true").join("; ")}; done`;
+		expect(denial(`${pad}; ${tail}`)).toContain("past what this guard reads");
+	});
+
+	it("denies a -c script whose replay spends the step budget (#7041)", () => {
 		const pad = `for a in 1; do ${Array.from({ length: 2100 }, () => "true").join("; ")}; done`;
 		expect(
-			denial(
-				`${pad}; b=spike/x; for i in 1 2; do git push origin $b; b=$(cat y); done`,
-			),
-		).toContain("cannot read");
-		expect(logs.join("\n")).toContain("past the replay budget");
+			denial(`bash -c '${pad}; f() { gh $x create --fill; }; x=pr; f'`),
+		).toContain("past what this guard reads");
 	});
 
 	it.each([

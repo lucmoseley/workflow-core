@@ -19,7 +19,6 @@ const {
 	runScripts,
 	buildStatementClears,
 	unmask,
-	buildEveryPass,
 	walkCommands,
 	walkGit,
 } = require("./shell-parse.js");
@@ -161,16 +160,18 @@ function decide(command, ctx) {
 			if (!refused) ctx.log(what, detail);
 		},
 	};
+	const replayPorts = {
+		everyPass: true,
+		onReplaySpent: () => {
+			refused ??= replaySpent(ctx, command);
+		},
+	};
 	const pushFell = walkGit(
 		parsed,
 		(call) => {
 			refused ??= judgePush(quiet, parsed.spans, call);
 		},
-		{
-			...quiet,
-			...buildEveryPass(ctx.log, "branch-publish", command),
-			judged: () => true,
-		},
+		{ ...quiet, ...replayPorts, judged: () => true },
 		{ subs: ["push"], noun: "branch publish", scope: "repo", unwrap: true },
 	);
 	if (pushFell !== null) return fallbackDeny(ctx, pushFell);
@@ -180,11 +181,7 @@ function decide(command, ctx) {
 			(cmd) => {
 				refused ??= judgeGh(quiet, cmd, NO_RUN_ENV);
 			},
-			{
-				...quiet,
-				...buildEveryPass(ctx.log, "branch-publish", command),
-				judged: isGhJudged,
-			},
+			{ ...quiet, ...replayPorts, judged: isGhJudged },
 		);
 		if (fell !== null) return fallbackDeny(ctx, fell);
 	}
@@ -194,6 +191,17 @@ function decide(command, ctx) {
 	const { reason, segment } = found;
 	return { deny: denyText(ctx, { segment, spans: parsed.spans }, reason) };
 }
+
+/**
+ * @param {BranchPublishContext} ctx @param {string} segment
+ * @returns {Refusal}
+ */
+const replaySpent = (ctx, segment) =>
+	refuse(
+		ctx,
+		"This runs a loop or function body past what this guard reads, so a later pass could publish unread — split it into shorter commands",
+		segment,
+	);
 
 /** @param {Command} cmd */
 const isGhJudged = (cmd) =>
@@ -412,7 +420,10 @@ function judgeScriptText(
 		},
 		{
 			...ctx,
-			...buildEveryPass(ctx.log, "branch-publish", text),
+			everyPass: true,
+			onReplaySpent: () => {
+				refused ??= replaySpent(ctx, segment);
+			},
 			cwds,
 			callerScope,
 			fallback,
