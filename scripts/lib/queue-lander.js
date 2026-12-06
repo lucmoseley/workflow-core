@@ -81,7 +81,8 @@ class TransientFault extends Error {}
  *   | {readonly kind: "await-verdict"}
  *   | {readonly kind: "wait"}
  *   | {readonly kind: "merge-members", readonly onto: string,
- *     readonly members: readonly Member[], readonly fresh: boolean}
+ *     readonly members: readonly Member[], readonly fresh: boolean,
+ *     readonly main: string}
  *   | {readonly kind: "merge-alone", readonly onto: string,
  *     readonly member: Member}
  *   | ({readonly kind: "defer-member"} & Deferral)
@@ -1087,9 +1088,10 @@ function retakeMoved(b, s, members) {
  * @param {Batch} b
  * @param {QueueState} s
  * @param {string} base
+ * @param {string} main
  * @returns {QueueAction|null}
  */
-function mergeStep(b, s, base) {
+function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
@@ -1102,6 +1104,7 @@ function mergeStep(b, s, base) {
 		onto: base,
 		members,
 		fresh: isRefused(s, members),
+		main,
 	};
 }
 
@@ -1130,7 +1133,7 @@ function headAction(b, s, main, live) {
 	if (live.search?.phase === "serial") return WAIT;
 	if (s.unmerged?.onto === main)
 		return unmergedAction(included(b), s, s.unmerged, main);
-	const merge = mergeStep(b, s, main);
+	const merge = mergeStep(b, s, main, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const sha = b.integration;
 	if (s.refusalOf(sha) !== null) return detachAction(s, live, false);
@@ -1155,7 +1158,7 @@ function followerAction(b, s, main, { prev, search }) {
 		return WAIT;
 	if (s.unmerged?.onto === base)
 		return unmergedAction(included(b), s, s.unmerged, main);
-	const merge = mergeStep(b, s, base);
+	const merge = mergeStep(b, s, base, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const r = wholeRun(b.integration);
 	const ahead = ledgered(s, wholeRun(base));
@@ -1602,14 +1605,20 @@ function stepOrEnd(s) {
 /**
  * @typedef {object} QueueGit
  * @property {() => QueueRefs} refs
- * @property {(onto: string, members: readonly Member[], fresh?: boolean,
- *   started?: (sha: string) => void) => MergeResult} mergeMembers
+ * @property {(onto: string, members: readonly Member[],
+ *   options?: MergeOptions) => StackMerge} mergeMembers
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
  * @property {(sha: string) => readonly RuleFailure[]|null} ruleFailures
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => boolean} isLandedOn
  * @property {(branch: string, sha: string) => void} createRef
+ * @typedef {object} MergeOptions
+ * @property {boolean} [fresh]
+ * @property {(sha: string) => void} [started]
+ * @property {string} [aloneOnto]
+ * @typedef {{readonly result: MergeResult,
+ *   readonly deferred: readonly string[]}} StackMerge
  * @typedef {object} QueueTracker
  * @property {(d: Drop, held: readonly DroppedRef[]) => {number: number,
  *   line: string}} fileDropTicket
@@ -2324,38 +2333,55 @@ function mergeBatch(deps, action, run) {
 	const expected = was === null ? [] : [was];
 	/** @type {string|null} */
 	let started = null;
-	const merged = git.mergeMembers(
-		action.onto,
+	const { onto, main } = action;
+	const { result: merged, deferred: names } = git.mergeMembers(
+		onto,
 		action.members,
-		action.fresh,
-		(sha) => {
-			if (!tester.start) return;
-			try {
-				tester.start(batchPlace(slot), sha);
-				started = sha;
-			} catch (err) {
-				deps.say?.(
-					`${short(sha)} not started before its gate pass: ${parseRefusal(parseErrorText(err))}`,
-				);
-				return;
-			}
-			cancelRuns(deps, slot, sha, expected);
+		{
+			fresh: action.fresh,
+			aloneOnto: main,
+			started: (sha) => {
+				if (!tester.start) return;
+				try {
+					tester.start(batchPlace(slot), sha);
+					started = sha;
+				} catch (err) {
+					deps.say?.(
+						`${short(sha)} not started before its gate pass: ${parseRefusal(parseErrorText(err))}`,
+					);
+					return;
+				}
+				cancelRuns(deps, slot, sha, expected);
+			},
 		},
 	);
 	const kept = merged.kind === "merged" ? merged.sha : null;
 	if (started === null || kept !== started)
 		cancelRuns(deps, slot, kept, started === null ? expected : [started]);
-	if (merged.kind !== "merged")
-		return { ...run, unmerged: { onto: action.onto, result: merged } };
+	const deferred = action.members.filter((m) => names.includes(m.name));
+	for (const m of deferred)
+		deps.say?.(
+			`${queueBranch(m.name)} deferred: its own gates refuse it on the stack onto ${short(onto)}, and it merges alone onto ${short(main)}`,
+		);
+	const deferrals = [
+		...run.deferrals,
+		...deferred.map(({ name, sha }) => ({ name, sha, onto, main })),
+	];
+	const b = batchOf(run);
+	const left = deferred.reduce((at, m) => leaveOut(at, m.name, "deferred"), b);
+	if (merged.kind !== "merged") {
+		if (deferred.length > 0) record.write(left);
+		return {
+			...run,
+			acting: left,
+			deferrals,
+			unmerged: { onto, result: merged },
+		};
+	}
 	/** @type {Batch} */
-	const batch = {
-		...batchOf(run),
-		onto: action.onto,
-		integration: merged.sha,
-		phase: "testing",
-	};
+	const batch = { ...left, onto, integration: merged.sha, phase: "testing" };
 	record.write(batch);
-	return { ...run, acting: batch };
+	return { ...run, acting: batch, deferrals };
 }
 
 /**
@@ -2371,7 +2397,7 @@ async function act(deps, action, run) {
 			return mergeBatch(deps, action, run);
 		case "merge-alone": {
 			const { member, onto } = action;
-			const result = git.mergeMembers(onto, [member]);
+			const { result } = git.mergeMembers(onto, [member]);
 			return { ...run, alone: { name: member.name, onto, result } };
 		}
 		case "leave-withdrawn": {
@@ -2568,7 +2594,7 @@ function checkBase(deps, { sha, files }, run) {
 function mergeAlone(deps, action, run) {
 	const { kind, member, onto } = action;
 	const fresh = action.kind === "serial-land-step" && action.fresh;
-	const result = deps.git.mergeMembers(onto, [member], fresh);
+	const { result } = deps.git.mergeMembers(onto, [member], { fresh });
 	if (!mergedAlone(result))
 		return { ...run, alone: { name: member.name, onto, result } };
 	const b = batchOf(run);
@@ -3011,5 +3037,6 @@ module.exports = {
 	buildQueueActionLine,
 	fileSetKey,
 	isDeferredToOwningSession,
+	mergedAlone,
 	runQueueLander,
 };

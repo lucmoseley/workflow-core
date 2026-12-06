@@ -56,7 +56,11 @@ const {
 	readEnqueueTimes,
 	readNewestEvent,
 } = require("./queue-log.js");
-const { TransientFault, fileSetKey } = require("./queue-lander.js");
+const {
+	TransientFault,
+	fileSetKey,
+	mergedAlone,
+} = require("./queue-lander.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
@@ -153,6 +157,38 @@ function readEnvelope(r, sha, timeoutMs) {
 	if (envelope.outcome === "BROKEN")
 		throw new Error(`${over} could not judge it: ${envelope.summary}`);
 	return envelope;
+}
+
+/**
+ * #7080
+ * @param {readonly Member[]} members
+ * @param {(args: string[]) => string} inTree
+ * @param {(m: Member) => MergeResult|null} mergeOne
+ * @param {((m: Member, k: number) => boolean)|undefined} mergesAlone
+ * @returns {{failed: MergeResult|null, deferred: readonly Member[],
+ *   last: Member|undefined}}
+ */
+function stackMembers(members, inTree, mergeOne, mergesAlone) {
+	/** @type {Member[]} */
+	const deferred = [];
+	/** @type {Member|undefined} */
+	let last;
+	/** @type {MergeResult|null} */
+	let first = null;
+	for (const [k, m] of members.entries()) {
+		const failed = mergeOne(m);
+		if (!failed) {
+			last = m;
+			continue;
+		}
+		first ??= failed;
+		inTree(["reset", "--hard", "--quiet", "HEAD"]);
+		if (!mergesAlone?.(m, k)) return { failed, deferred, last };
+		deferred.push(m);
+	}
+	if (first !== null && last === undefined)
+		return { failed: first, deferred: deferred.slice(1), last };
+	return { failed: null, deferred, last };
 }
 
 /**
@@ -324,7 +360,7 @@ function queueGit(
 					trackerDropped: readTrackerDropped(),
 				};
 			}),
-		mergeMembers: (onto, members, fresh, started) =>
+		mergeMembers: (onto, members, { fresh = false, started, aloneOnto } = {}) =>
 			repairing(() => {
 				const [lone] = members;
 				if (
@@ -333,15 +369,29 @@ function queueGit(
 					lone &&
 					isAncestor(root, onto, lone.sha)
 				)
-					return judgeWhole(onto, { kind: "merged", sha: lone.sha }, lone);
-				const { result: whole, byMember } = mergeGated(onto, members, started);
+					return {
+						result: judgeWhole(onto, { kind: "merged", sha: lone.sha }, lone),
+						deferred: [],
+					};
+				/** @type {(m: Member, k: number) => boolean} */
+				const mergesAlone = (m, k) =>
+					aloneOnto !== undefined &&
+					!(k === 0 && onto === aloneOnto) &&
+					mergedAlone(mergeGated(aloneOnto, [m]).result);
+				const {
+					result: whole,
+					byMember,
+					deferred,
+				} = mergeGated(onto, members, started, mergesAlone);
+				const names = deferred.map((m) => m.name);
 				if (whole.kind !== "refused" || byMember || members.length === 1)
-					return whole;
-				for (const m of members) {
+					return { result: whole, deferred: names };
+				for (const m of members.filter((x) => !deferred.includes(x))) {
 					const { result: alone } = mergeGated(onto, [m]);
-					if (alone.kind !== "merged") return alone;
+					if (alone.kind !== "merged")
+						return { result: alone, deferred: names };
 				}
-				return whole;
+				return { result: whole, deferred: names };
 			}),
 		pushMain(sha, leases) {
 			const leasing = leases.flatMap((l) => {
@@ -391,9 +441,11 @@ function queueGit(
 	 * @param {string} onto
 	 * @param {readonly Member[]} members
 	 * @param {(sha: string) => void} [started]
-	 * @returns {{result: MergeResult, byMember: boolean}}
+	 * @param {(m: Member, k: number) => boolean} [mergesAlone]
+	 * @returns {{result: MergeResult, byMember: boolean,
+	 *   deferred: readonly Member[]}}
 	 */
-	function mergeGated(onto, members, started) {
+	function mergeGated(onto, members, started, mergesAlone) {
 		beat();
 		return withThrowawayTree(
 			root,
@@ -407,16 +459,23 @@ function queueGit(
 				};
 				const gates = hookGates(dir, inTree);
 				const gateCopy = gateCopies(dir);
-				for (const m of members) {
-					const failed = mergeFailure(m, inTree, () =>
-						mergeMember(m, { dir, inTree, gates, gateCopy }),
-					);
-					if (failed) return { result: failed, byMember: true };
-				}
+				const { failed, deferred, last } = stackMembers(
+					members,
+					inTree,
+					(m) =>
+						mergeFailure(m, inTree, () =>
+							mergeMember(m, { dir, inTree, gates, gateCopy }),
+						),
+					mergesAlone,
+				);
+				if (failed) return { result: failed, byMember: true, deferred };
 				const sha = inTree(["rev-parse", "HEAD"]).trim();
-				const last = members.at(-1);
 				if (sha === onto || !last)
-					return { result: { kind: "merged", sha }, byMember: false };
+					return {
+						result: { kind: "merged", sha },
+						byMember: false,
+						deferred,
+					};
 				if (ciRepeats) started?.(sha);
 				return {
 					result: judgeWhole(
@@ -426,6 +485,7 @@ function queueGit(
 						gateCopy,
 					),
 					byMember: false,
+					deferred,
 				};
 			},
 		);
