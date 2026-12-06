@@ -6529,6 +6529,30 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		},
 	);
 
+	it.each([
+		[
+			"echo $[ $(git push) +\n1] x",
+			["git push", "echo $[ $(git push) +\n1] x"],
+		],
+		["echo $[ `git push` +\n1] x", ["git push", "echo $[ `git push` +\n1] x"]],
+		[
+			`echo ${braced("x:-$(git push)\n")} z`,
+			["git push", `echo ${braced("x:-$(git push)\n")} z`],
+		],
+		["echo $[1+\n2] z", ["echo $[1+\n2] z"]],
+		["echo $((1+\n2)) z", ["echo $((1+\n2)) z"]],
+		['echo "$((1+\n2))" z', ['echo "$((1+\n2))" z']],
+		[
+			"shopt -s extglob; echo @(a\nb) z",
+			["shopt -s extglob", "echo @(a\nb) z"],
+		],
+	])(
+		"walks and writes back an expansion closed on a later line: %j (#6761)",
+		(command, walked) => {
+			expect(walkWritten(command)).toEqual(walked);
+		},
+	);
+
 	it.each([[braced("x")], ["$[1]"]])(
 		"reads the next line as body after a %s closed on the opener's line (#6495)",
 		(closed) => {

@@ -56,7 +56,7 @@ const isEscapeSpan = (recorded) => recorded.startsWith("\\");
 
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
-const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$\\{`);
+const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$[{[]`);
 
 /** @param {string} recorded */
 const arithmeticOpenLength = (recorded) =>

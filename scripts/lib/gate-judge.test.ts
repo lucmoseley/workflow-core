@@ -784,14 +784,27 @@ describe("a write route's reading", () => {
 		]);
 	});
 
+	it("names each fault kind it refuses on, once, from both readings (#6483)", () => {
+		expect(write(`${Gate}\n\n${WAIT}\n`, Found).kinds).toEqual(["no-basis"]);
+		expect(
+			write(
+				`**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)\n`,
+				NOTHING,
+			).kinds,
+		).toEqual(["early-lapse"]);
+		expect(write(`${WAIT}\n${OVERRIDE_LINE}\n`, Found).kinds).toEqual([]);
+	});
+
 	it("calls no model for an edit that changes nothing, nor with the judge off", () => {
 		expect(write(`${WAIT}\n`, NOTHING, { before: `${WAIT}\n` })).toEqual({
 			refusal: null,
 			advice: "",
+			kinds: [],
 		});
 		expect(write(`${Gate}\n`, NOTHING, {}, { WFC_GATE_JUDGE: "off" })).toEqual({
 			refusal: basisRefusal(basisFaults(`${Gate}\n`), "the wording patterns"),
 			advice: "",
+			kinds: ["no-basis"],
 		});
 		expect(prompts).toEqual([]);
 	});
@@ -918,6 +931,7 @@ describe("a write route words the cited follow (#5007)", () => {
 		).toEqual({
 			refusal: null,
 			advice: "",
+			kinds: [],
 		});
 		expect(graphqlCalls()).toBe(0);
 		const Says = "(it cites #12, which has no `**Gate basis:**` line)";
