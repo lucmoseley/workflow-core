@@ -2279,6 +2279,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(["env", "command"])(
+		"walks a guarded line over-read behind %s at the over-read's cwd, as a bare wrapped line is walked (#6767)",
+		(wrapper) => {
+			expect(
+				walkMap(
+					`echo 'x\ncd /c; ${wrapper} gh y'; gh z`,
+					(c) => `${c.words.join(" ")}=${c.cwd}`,
+				).slice(1),
+			).toEqual(["cd /c=/start", `${wrapper} gh y=/c`, "gh z=/start"]);
+		},
+	);
+
 	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],
@@ -8856,6 +8868,22 @@ describe("commandWords skips what runs ahead of the command", () => {
 		"walks a quoted line's reserved word after a separator, unlike one opening the line: %s (#6732)",
 		(line) => {
 			expect(seesEvil(`echo "a\n${line}\nb"`)).toBe(true);
+		},
+	);
+
+	it.each([
+		"env git checkout evil",
+		"command git checkout evil",
+		"sudo git checkout evil",
+		"timeout 5 git checkout evil",
+		"xargs git checkout evil",
+		'bash -c "git checkout evil"',
+	])(
+		"walks a quoted line's wrapped guarded command after a separator, and reads one opening the line as prose: %s (#6767, #1013)",
+		(wrapped) => {
+			const runs = (line: string) => walkWritten(`echo 'a\n${line}\nb'`);
+			expect(runs(`cd /c; ${wrapped}`)).toContain(wrapped);
+			expect(runs(wrapped)).toEqual([expect.stringMatching(/^echo /)]);
 		},
 	);
 });
