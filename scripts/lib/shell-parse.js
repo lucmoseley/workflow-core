@@ -2764,6 +2764,8 @@ function specialFrom(raw, from, special) {
 	return j < 0 ? -1 : from + j;
 }
 
+const EMPTY_SUBSTITUTION = "$()";
+
 /**
  * @param {string} raw @param {number} at @param {boolean} double
  * @param {SpliceWord | null} splice
@@ -2799,7 +2801,7 @@ function expandedAt(raw, at, double, splice) {
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
-	if (runs) return { text: "$()", end, runs: expansion };
+	if (runs) return { text: EMPTY_SUBSTITUTION, end, runs: expansion };
 	const braced = BRACED_NAME_RE.exec(expansion);
 	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
@@ -7812,8 +7814,6 @@ function substitutionEnd(text, place) {
  * @property {(opener: string) => string} kept
  * @property {(place: Place) => number[]} keptAt
  */
-
-const EMPTY_SUBSTITUTION = "$()";
 
 /** @type {HeldKind} */
 const HELD_SUBSTITUTION = {
