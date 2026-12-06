@@ -1736,14 +1736,22 @@ describe("walkCommands", () => {
 		["while c; do x=gh; done; $x", null],
 		["c || x=gh; $x", null],
 		["x=gh; $x", "gh"],
+	])(
+		"settles a held head only past a sure assignment: %s (#6815)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
 		["x=git; x=gh; $x", "gh"],
 		["if c; then x=git; fi; x=gh; $x", "gh"],
-		["x=gh; if c; then x=git; fi; $x", null],
+		['x="gh pr view 1"; if c; then x=y; fi; $x', null],
 		["x=gh; c && x=git; $x", null],
 		["x=gh; while c; do x=git; done; $x", null],
 		["x=gh; (x=git); $x", "gh"],
 	])(
-		"settles a held head only past a sure assignment: %s (#6815)",
+		"keeps the last value only of a straight-line reassignment: %s (#6847)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
 		},
@@ -4569,7 +4577,6 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		["export D=/d; flock /l -c 'cd $D; gh x'", [["/start"], ["/d"]]],
 		[`export D=/d; flock /l -c 'cd "$D" && gh x'`, [["/start"], ["/d"]]],
 		["export D; D=/d; flock /l -c 'cd $D; gh x'", [["/start"], ["/d"]]],
-		["export D=/d; D=/e; flock /l -c 'cd $D; gh x'", [["/start"], ["/e"]]],
 		["export X; flock /l -c 'cd $X; gh x'", [["/start"], ["/x"]]],
 	])(
 		"reads an exported assignment before a wrapper's word or a -c string's cd (#5120): %s",
@@ -4593,6 +4600,13 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"D=/d | true; env -C $D gh x",
 	])("names no directory an export may not have set (#5120): %s", (command) => {
 		expect(runDirs(command)?.at(-1)?.[0]).toBe("");
+	});
+
+	it("hands a -c string the last value of a reassigned export (#6847)", () => {
+		expect(runDirs("export D=/d; D=/e; flock /l -c 'cd $D; gh x'")).toEqual([
+			["/start"],
+			["/e"],
+		]);
 	});
 
 	it("reads a wrapper's word before the command's own prefix assignment, as bash expands first (#5087)", () => {
