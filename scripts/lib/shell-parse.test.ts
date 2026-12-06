@@ -11430,7 +11430,13 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		},
 	);
 
-	it("names none on a bare backtick left open at the end, read whole to the end (#6762)", () => {
+	it("names the per-line fallback on a bare backtick left open at the end inside an open subscript (#5910)", () => {
+		expect(fallbacks("a[1\n`git push\nb").map(([, f]) => f)).not.toContain(
+			null,
+		);
+	});
+
+	it("names none on a bare backtick left open at the end, where an open quote there names the per-line fallback (#5910)", () => {
 		expect(fallbacks("echo `a\nb; npm run test")).toEqual([
 			[`echo ${"$"}`, null],
 			["a", null],
