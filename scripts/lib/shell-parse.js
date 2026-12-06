@@ -3343,8 +3343,7 @@ const ifsSplit = (val, mode) =>
 const expandOperand = (word, scope, mode) =>
 	expandVars(word, scope, mode, (lit) => {
 		if (/[\\'"~{}]/.test(lit)) return null;
-		const val = lit === "" ? "" : literalValue(lit, scope, mode);
-		return val === null ? null : ifsSplit(val, mode);
+		return lit === "" ? "" : literalValue(lit, scope, mode);
 	});
 
 /** @param {string} s @param {ExpandMode} mode */
