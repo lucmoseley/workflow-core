@@ -98,6 +98,7 @@ const {
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
+const { noop } = require("./noop.js");
 const {
 	CONFIG_FILE_VARS,
 	UNREAD_ALIAS,
@@ -4628,14 +4629,44 @@ function absoluteIn(cwd, word, scope) {
 const walkStart = ({ cwd, fallbackCwd }) =>
 	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
 
-/** @param {Walk} walk @param {WalkBase} ports */
-function armReplay(walk, { everyPass, onReplaySpent }) {
-	if (everyPass)
-		walk.replay = {
-			left: REPLAY_STEPS,
-			calling: new Set(),
-			onSpent: onReplaySpent ?? (() => undefined),
-		};
+/** @param {WalkBase} ports @returns {Replay | null} */
+const buildReplay = ({ everyPass, onReplaySpent }) =>
+	everyPass
+		? { left: REPLAY_STEPS, calling: new Set(), onSpent: onReplaySpent ?? noop }
+		: null;
+
+/**
+ * @param {(what: string, detail?: string) => void} log
+ * @param {string} guard @param {string} command
+ * @returns {Pick<WalkBase, "everyPass" | "onReplaySpent">}
+ */
+const buildEveryPass = (log, guard, command) => ({
+	everyPass: true,
+	onReplaySpent: () =>
+		log(
+			`${guard}: a loop or function body ran past the replay budget — read again with its later passes doubted`,
+			command,
+		),
+});
+
+/**
+ * #7041
+ * @template {WalkBase} P @template R
+ * @param {P} ports @param {(ports: P) => R | null} walkOnce
+ * @returns {R | null}
+ */
+function walkEveryPass(ports, walkOnce) {
+	let spent = false;
+	const found = walkOnce({
+		...ports,
+		onReplaySpent: () => {
+			spent = true;
+			ports.onReplaySpent?.();
+		},
+	});
+	return found !== null || !spent
+		? found
+		: walkOnce({ ...ports, everyPass: false });
 }
 
 /**
@@ -4644,7 +4675,16 @@ function armReplay(walk, { everyPass, onReplaySpent }) {
  * @param {WalkPorts} ports
  * @returns {RefusedCommand | null}
  */
-function walkCommands(parsed, fn, ports) {
+const walkCommands = (parsed, fn, ports) =>
+	walkEveryPass(ports, (once) => walkCommandsOnce(parsed, fn, once));
+
+/**
+ * @param {Parsed} parsed
+ * @param {(cmd: Command) => void} fn
+ * @param {WalkPorts} ports
+ * @returns {RefusedCommand | null}
+ */
+function walkCommandsOnce(parsed, fn, ports) {
 	/** @type {RefusedCommand | null} */
 	let refused = null;
 	const seed = walkStart(ports);
@@ -4656,7 +4696,7 @@ function walkCommands(parsed, fn, ports) {
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
-	armReplay(walk, ports);
+	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
 	const { scope } = walk;
@@ -5603,14 +5643,24 @@ const withoutName = (words, name, spans) =>
  * @param {GitWalkOpts} opts
  * @returns {RefusedGitCall | null}
  */
-function walkGit(parsed, fn, ports, opts) {
+const walkGit = (parsed, fn, ports, opts) =>
+	walkEveryPass(ports, (once) => walkGitOnce(parsed, fn, once, opts));
+
+/**
+ * @param {Parsed} parsed
+ * @param {(call: GitCall) => void} fn
+ * @param {GitWalkPorts} ports
+ * @param {GitWalkOpts} opts
+ * @returns {RefusedGitCall | null}
+ */
+function walkGitOnce(parsed, fn, ports, opts) {
 	const walk = buildWalk(
 		parsed,
 		ports.vars,
 		ports.fallbackCwd,
 		opts.emptyUnset ?? false,
 	);
-	armReplay(walk, ports);
+	walk.replay = buildReplay(ports);
 	/** @type {RefusedGitCall | null} */
 	let refused = null;
 	/** @param {GitCall} call */
@@ -10880,6 +10930,7 @@ const commitPathsArgs = (cmd) =>
 	});
 
 module.exports = {
+	buildEveryPass,
 	unwrap,
 	entryAt,
 	isChildShellMark,

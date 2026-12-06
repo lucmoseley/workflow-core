@@ -336,7 +336,7 @@ describe("a loop's later pass or a function's call (#7046)", () => {
 		expect(denial(command)).toBeNull();
 	});
 
-	it("logs as unjudged a call whose replay spends the step budget", () => {
+	it("logs a call whose replay spends the step budget, read again doubted", () => {
 		const log = vi.fn();
 		const body = Array.from({ length: 700 }, () => "g").join("; ");
 		expect(

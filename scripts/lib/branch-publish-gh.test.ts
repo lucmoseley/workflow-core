@@ -80,12 +80,31 @@ describe("a pull request is denied", () => {
 	it.each([
 		"f() { gh $x create --fill; }; x=pr; f",
 		"f() { $x pr create --fill; }; x=gh; f",
-	])("%s, a function body read with its caller's values (#7041)", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+	])(
+		"%s is denied, its function body read with the caller's values (#7041)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 
 	it("passes a function body its caller settles to a read (#7041)", () => {
 		expect(denial("f() { gh $x create --fill; }; x=view; f")).toBeNull();
+	});
+
+	it("denies a loop's later pass that settles the call (#7041)", () => {
+		expect(
+			denial("x=view; for i in 1 2; do gh pr $x --fill; x=create; done"),
+		).toContain("opens a pull request");
+	});
+
+	it("reads a body again, doubted, once its replay spends the step budget (#7041)", () => {
+		const pad = `for a in 1; do ${Array.from({ length: 2100 }, () => "true").join("; ")}; done`;
+		expect(
+			denial(
+				`${pad}; b=spike/x; for i in 1 2; do git push origin $b; b=$(cat y); done`,
+			),
+		).toContain("cannot read");
+		expect(logs.join("\n")).toContain("past the replay budget");
 	});
 
 	it.each([

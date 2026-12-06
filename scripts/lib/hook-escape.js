@@ -10,6 +10,7 @@ const {
 	runScripts,
 	settledWordText,
 	walkCommands,
+	buildEveryPass,
 } = require("./shell-parse.js");
 const { escapeRe } = require("./regex-group.mts");
 const { isAssignment, SHELLS, WRAPPERS } = require("./shell-words.js");
@@ -137,12 +138,7 @@ function escapeSetter(command, spans, ctx) {
 		},
 		{
 			...ctx,
-			everyPass: true,
-			onReplaySpent: () =>
-				ctx.log(
-					"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
-					command,
-				),
+			...buildEveryPass(ctx.log, "hook-escape", command),
 			judged: (cmd) => {
 				const named = isNamed(asWritten(cmd.segment, cmd.spans));
 				return (
