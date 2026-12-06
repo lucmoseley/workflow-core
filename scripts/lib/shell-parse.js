@@ -3817,9 +3817,9 @@ function eachSegment(walk, fn) {
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		}
-		leaveChains(walk, segIdx);
 		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
+		leaveChains(walk, segIdx);
 	});
 }
 
@@ -3837,16 +3837,16 @@ function leaveChains(walk, segIdx) {
  * @returns {number | null}
  */
 function andChainEnd(parsed, segIdx) {
+	let end = chainAt(parsed, segIdx).end;
 	if (
 		parsed.joins[segIdx] !== JOIN.AND ||
-		parsed.joins[segIdx + 1] === JOIN.PIPE ||
+		joinAfter(parsed, end) === JOIN.PIPE ||
 		isBackgroundedUnderSomeReading(parsed, segIdx)
 	)
 		return null;
-	let end = segIdx;
 	for (
 		let next = nextInList(parsed, end);
-		parsed.joins[next] === JOIN.AND;
+		parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE;
 		next = nextInList(parsed, end)
 	)
 		end = Math.max(
