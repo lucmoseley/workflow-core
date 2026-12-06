@@ -442,6 +442,57 @@ describe("a -c script reads its run heads in its own scope (#6999)", () => {
 	});
 });
 
+describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
+	it.each([
+		["find . -exec sh -c '$y pr create' \\;", "$y pr create"],
+		["echo '$y pr create' | bash", "bash"],
+		["echo 'export WFC_ALLOW_BRANCH=1' | bash", "bash"],
+		["bash < f.sh", "bash < f.sh"],
+		["bash", "bash"],
+	])(
+		"%s, whose text or head cannot be read, passes logged as unjudged once",
+		(command, segment) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledOnce();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				segment,
+			);
+		},
+	);
+
+	it.each([
+		["bash < 'f.sh'", "bash < 'f.sh'"],
+		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
+	])(
+		"%s logs its unjudged segment as written, quotes kept, as bash < f.sh logs its own",
+		(command, segment) => {
+			const log = vi.fn();
+			denial(command, { log });
+			expect(log).toHaveBeenCalledWith(expect.any(String), segment);
+		},
+	);
+
+	it("bash <<< 'export WFC_ALLOW_BRANCH=1', whose stdin script is read, is refused", () => {
+		const log = vi.fn();
+		expect(denial("bash <<< 'export WFC_ALLOW_BRANCH=1'", { log })).toContain(
+			FRAMING,
+		);
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("echo x | bash --version, which reads no script, passes logging nothing, where echo '$y pr create' | bash logs", () => {
+		const log = vi.fn();
+		expect(denial("echo x | bash --version", { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("bash --help -c 'export WFC_ALLOW_BRANCH=1', where bash prints help and runs no script, passes, where bash -c refuses it", () => {
+		expect(denial("bash --help -c 'export WFC_ALLOW_BRANCH=1'")).toBeNull();
+	});
+});
+
 describe("what it does not judge", () => {
 	it.each([
 		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
