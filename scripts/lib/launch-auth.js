@@ -171,6 +171,19 @@ function sourceOf(status, env) {
 }
 
 /**
+ * @param {{authMethod?: string}} status
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string|undefined}
+ */
+function remedyOf(status, env) {
+	if (status.authMethod !== "none") return;
+	const dir = isSet(env.CLAUDE_CONFIG_DIR)
+		? `CLAUDE_CONFIG_DIR=${env.CLAUDE_CONFIG_DIR} `
+		: "";
+	return `Log it in: run \`${dir}claude\`, then /login.`;
+}
+
+/**
  * @param {{bin: string, env: NodeJS.ProcessEnv, cwd: string,
  *   settings?: string, bg: boolean, spawn?: typeof spawnRaw}} launch
  * @returns {string|null}
@@ -180,7 +193,7 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 		/** @type {string} */ why,
 		remedy = "Unset what set it, or launch from a shell without it.",
 	) =>
-		`this model launch would not bill the subscription: ${why}. Rule: ${RULE}. ${remedy}`;
+		`this model launch would not bill the subscription: ${why}. ${remedy} Rule: ${RULE}.`;
 	if (isSet(env.ANTHROPIC_BASE_URL))
 		return refused("ANTHROPIC_BASE_URL is set");
 	if (bg) {
@@ -211,7 +224,7 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 		!isSet(env.ANTHROPIC_AUTH_TOKEN)
 	)
 		return null;
-	return refused(sourceOf(status, env));
+	return refused(sourceOf(status, env), remedyOf(status, env));
 }
 
 if (require.main === module) {

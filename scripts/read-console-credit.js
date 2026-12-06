@@ -16,7 +16,7 @@ const {
 	readDeclaredSeats,
 } = require("./lib/refill-seats.js");
 const { orFallback } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
+const { clipToSentence } = require("./lib/clip-sentence.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -55,7 +55,7 @@ function parseChildRun(child, planDir) {
 	if (child.status !== 0) {
 		const firstLine = child.stderr.trim().replace(/\n[\s\S]*/, "");
 		return {
-			why: `the Chrome child failed: ${firstLine.slice(0, CHILD_ERROR_CHARS) || `exit ${child.status}`}`,
+			why: `the Chrome child failed: ${clipToSentence(firstLine) || `exit ${child.status}`}`,
 		};
 	}
 	return parseConsoleRead(child.stdout, readSeatAccount(planDir));

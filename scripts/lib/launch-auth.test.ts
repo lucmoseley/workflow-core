@@ -82,10 +82,15 @@ describe("a plan seat", () => {
 		expect(refusal({}, dir)).toBeNull();
 	});
 
-	it("refuses a seat with no login", () => {
-		expect(refusal({ WFC_FAKE_AUTH_NO_LOGIN: "1" })).toContain(
-			"the seat is not logged in",
+	it("refuses a seat with no login, naming the login as the remedy before the rule", () => {
+		const why = refusal({
+			WFC_FAKE_AUTH_NO_LOGIN: "1",
+			CLAUDE_CONFIG_DIR: "/seats/two",
+		});
+		expect(why).toContain(
+			"the seat is not logged in. Log it in: run `CLAUDE_CONFIG_DIR=/seats/two claude`, then /login. Rule:",
 		);
+		expect(why).not.toContain("Unset what set it");
 	});
 });
 
