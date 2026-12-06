@@ -353,10 +353,14 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
-	it("echo x | bash --version, which reads no script, passes logging nothing", () => {
+	it("echo x | bash --version, which reads no script, passes logging nothing, where echo '$y pr create' | bash logs", () => {
 		const log = vi.fn();
 		expect(denial("echo x | bash --version", { log })).toBeNull();
 		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("bash --help -c 'export WFC_ALLOW_BRANCH=1', where bash prints help and runs no script, passes", () => {
+		expect(denial("bash --help -c 'export WFC_ALLOW_BRANCH=1'")).toBeNull();
 	});
 });
 

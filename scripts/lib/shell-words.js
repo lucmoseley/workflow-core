@@ -716,7 +716,11 @@ function shellProgramSource(words) {
  */
 function shellOperandAt(words) {
 	const { options, at } = parseShellOptions(words);
-	return { at, inline: hasProgramOption(options, "inline") };
+	return {
+		at,
+		inline:
+			!hasProgramOption(options, "none") && hasProgramOption(options, "inline"),
+	};
 }
 
 /** @param {(string | null)[]} flags */
