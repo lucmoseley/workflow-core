@@ -839,9 +839,9 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			(n) => taken.has(key(row.root, n)),
 		);
 		if ("why" in next) return next;
-		const trial = room.trialWhy(row.root, next.prompt);
-		if (trial !== null) return { why: trial };
-		const hold = buildTrustHoldWhy(resumeOf(next)?.seat ?? seat, row.root);
+		const hold =
+			room.trialWhy(row.root, next.prompt) ??
+			buildTrustHoldWhy(resumeOf(next)?.seat ?? seat, row.root);
 		return hold === null ? next : { why: hold };
 	};
 	/** @type {Map<string, number>} */
