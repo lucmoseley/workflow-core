@@ -19,7 +19,7 @@ const {
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 
 /**
- * @typedef {"source" | "require" | "import" | "run" | "launch" | "manifest-core" | "host" | "rule-file"} EdgeKind
+ * @typedef {"source" | "require" | "import" | "run" | "launch" | "manifest-core" | "host" | "rule-file" | "dirname-path"} EdgeKind
  * @typedef {{ kind: EdgeKind, to: string, bindings?: string[] }} Edge
  * @typedef {object} ReadOpts
  * @property {(rel: string) => boolean} [isFile]
@@ -36,6 +36,7 @@ const ALL_KINDS = /** @type {EdgeKind[]} */ ([
 	"manifest-core",
 	"host",
 	"rule-file",
+	"dirname-path",
 ]);
 
 const SOURCE_RE = /(?:^|[\s;&|(])(?:source|\.)[ \t]+([^;&|\n]+)/gm;
@@ -65,6 +66,12 @@ const VAR_PATH_RE = buildVarAssignRe(
 const VAR_DIR_RE = buildVarAssignRe(
 	"(?:\\.\\.|[\\w-][\\w.-]*)(?:\\/(?:\\.\\.|[\\w-][\\w.-]*))*",
 );
+
+const DIRNAME_PATH_RE = /\bpath\.(?:join|resolve)\(\s*__dirname\b/g;
+
+const LITERAL_ARG_RE = /\s*,\s*("[^"\n]*"|'[^'\n]*')/y;
+
+const CALL_CLOSE_RE = /\s*(?:,\s*)?\)/y;
 
 const LEAD_VAR_RE = /^\{?(\w+)\}?"?$/;
 
@@ -118,6 +125,7 @@ const READERS = {
 		return host ? [host] : [];
 	},
 	"rule-file": ({ text }) => parseRuleFiles(text),
+	"dirname-path": ({ dir, text }) => parseDirnamePaths(dir, text),
 };
 
 /**
@@ -364,6 +372,30 @@ function parseRuleFiles(text) {
 	for (const m of emissionMatches(text))
 		for (const a of (m[1] ?? "").matchAll(RULE_ARG_RE)) if (a[1]) ids.add(a[1]);
 	return [...ids].sort().map((id) => `${RULES_DIR}/${id}.txt`);
+}
+
+/**
+ * @param {string} dir
+ * @param {string} text
+ * @returns {string[]}
+ */
+function parseDirnamePaths(dir, text) {
+	/** @type {Set<string>} */
+	const out = new Set();
+	for (const m of text.matchAll(DIRNAME_PATH_RE)) {
+		const parts = [];
+		let end = m.index + m[0].length;
+		LITERAL_ARG_RE.lastIndex = end;
+		for (let a = LITERAL_ARG_RE.exec(text); a; a = LITERAL_ARG_RE.exec(text)) {
+			parts.push(requiredGroup(a, 1, LITERAL_ARG_RE).slice(1, -1));
+			end = LITERAL_ARG_RE.lastIndex;
+		}
+		CALL_CLOSE_RE.lastIndex = end;
+		if (parts.length === 0 || !CALL_CLOSE_RE.test(text)) continue;
+		const to = path.posix.join(dir, ...parts);
+		if (!isUnder(to, [".."])) out.add(to);
+	}
+	return [...out].sort();
 }
 
 /**
