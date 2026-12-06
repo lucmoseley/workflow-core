@@ -123,7 +123,7 @@ describe("a pull request is denied", () => {
 		"r=--repo=o/r; gh pr $r create",
 		"m=POST; gh api -X $m repos/o/r/pulls",
 		"e=repos/o/r/pulls; gh api -X POST $e",
-	])("%s, a subcommand or verb held in a variable (#6976)", (command) => {
+	])("%s, a gh word held in a variable (#6976)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
@@ -138,7 +138,6 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 	it.each([
 		"gh pr merge dependabot/npm_and_yarn/next-16.3.8 --squash",
 		"gh pr merge 'dependabot/github_actions/x' --auto",
-		"s=dependabot/x; gh pr merge $s",
 	])("%s, from the branch named alone", (command) => {
 		const why = denial(command, shared, ghAnswering("exit 1"));
 		expect(why).toContain("merges a Dependabot pull request");
@@ -158,7 +157,6 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		[`gh pr "--repo=o/r" merge 12`, "pr view 12 -R o/r --json"],
 		["gh pr merge -b 'a body' 12 --repo o/r", "pr view 12 -R o/r --json"],
 		["gh pr merge --squash", "pr view --json"],
-		["r=o/r; gh pr merge 12 -R $r", "pr view 12 -R o/r --json"],
 		[
 			"timeout 30 gh pr merge https://github.com/o/r/pull/3",
 			"pr view https://github.com/o/r/pull/3 --json",
@@ -167,6 +165,21 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		const why = denial(command, shared, ghAnswering("echo true"));
 		expect(why).toContain(readRuleText("dependabot-merge"));
 		expect(readCalls()).toContain(view);
+	});
+
+	it("s=dependabot/x; gh pr merge $s, the branch held in a variable (#6976)", () => {
+		const why = denial(
+			"s=dependabot/x; gh pr merge $s",
+			shared,
+			ghAnswering("exit 1"),
+		);
+		expect(why).toContain(readRuleText("dependabot-merge"));
+		expect(readCalls()).toBe("");
+	});
+
+	it("r=o/r; gh pr merge 12 -R $r, the repo held in a variable (#6976)", () => {
+		denial("r=o/r; gh pr merge 12 -R $r", shared, ghAnswering("echo true"));
+		expect(readCalls()).toContain("pr view 12 -R o/r --json");
 	});
 
 	it("looks the PR up from the directory the command runs in", () => {
