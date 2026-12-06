@@ -432,33 +432,35 @@ class Lexer {
 
 	/**
 	 * @param {InstanceType<typeof TopScopes>} scopes
-	 * @param {LexState[]} [substitutions]
+	 * @param {LexState[]} substitutions
 	 */
-	startInside(scopes, substitutions = []) {
+	startInside(scopes, substitutions) {
 		this.carriedScopes = scopes;
 		this.scopes = scopes.clone();
 		this.carriedSubstitutions = substitutions;
 		this.substitutions = Lexer.loadSubstitutions(substitutions);
 	}
 
-	savedSubstitutions() {
+	saveSubstitutions() {
 		return this.substitutions.map((body) => body.save());
 	}
 
-	carryScopesAndBodies() {
+	/** #6742 */
+	carryScopesAndSubstitutions() {
+		for (const body of this.substitutions) body.lex("\n");
 		this.carriedScopes = this.scopes.buildCarried();
-		this.carriedSubstitutions = this.savedSubstitutions();
+		this.carriedSubstitutions = this.saveSubstitutions();
 	}
 
 	/** #6623 #6817 @param {string} text */
-	keepScopesAndBodiesOf(text) {
+	keepScopesAndSubstitutionsOf(text) {
 		const walk = this.buildCarrying([]);
 		walk.lex(text);
 		this.carriedScopes = walk.scopes.buildCarried({
 			out: walk.out,
 			restore: (lexed) => restoreSpans(lexed, walk.spans),
 		});
-		this.carriedSubstitutions = walk.savedSubstitutions();
+		this.carriedSubstitutions = walk.saveSubstitutions();
 	}
 
 	/** @param {string[]} spans */
@@ -471,7 +473,7 @@ class Lexer {
 	/** #6592 @param {string[]} spans @param {number} floor */
 	static buildOverRead(spans, floor) {
 		const lx = new Lexer(spans);
-		lx.startInside(TopScopes.buildOverRead(floor));
+		lx.startInside(TopScopes.buildOverRead(floor), []);
 		lx.isOverRead = true;
 		return lx;
 	}
@@ -533,7 +535,7 @@ class Lexer {
 			opened: this.opened.map((queue) => [...queue]),
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
-			substitutions: this.savedSubstitutions(),
+			substitutions: this.saveSubstitutions(),
 			substitutionCloses: [...this.substitutionCloses],
 			arrayCloses: [...this.arrayCloses],
 		};
