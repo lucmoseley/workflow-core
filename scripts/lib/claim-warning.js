@@ -6,16 +6,13 @@ const { buildArbiterCommand } = require("./build-arbiter-command.js");
 
 const WARN_MAX_BYTES = 4000;
 
-// 60 B measured, #5529
-const OVERFLOW_RESERVE = 80;
-
 // guess, lucmoseley/mantahostels#2363
 const SESSION_BUDGET_BYTES = 2000;
 
 // guess, lucmoseley/mantahostels#2364
 const POINTER_DECAY_MS = 60 * 60 * 1000;
 
-const pointer = () =>
+const buildPointer = () =>
 	"A live session holds a path this command writes; this guard has spent " +
 	`its ${SESSION_BUDGET_BYTES} B session budget (mantahostels#2345). It repeats hourly ` +
 	"on a NEW contended path (mantahostels#2364). Read the claims: " +
@@ -199,7 +196,7 @@ function contends(lock, target, sessionId, ports) {
  */
 function deliver(led, lines, fresh, now) {
 	const remaining =
-		SESSION_BUDGET_BYTES - Buffer.byteLength(pointer()) - led.bytes;
+		SESSION_BUDGET_BYTES - Buffer.byteLength(buildPointer()) - led.bytes;
 	const { text, kept } = clamp(
 		WARN_HEAD,
 		lines,
@@ -225,7 +222,7 @@ function deliver(led, lines, fresh, now) {
  * @returns {Warning}
  */
 function point(led, now) {
-	const text = pointer();
+	const text = buildPointer();
 	return {
 		text,
 		ledger: {
@@ -236,6 +233,10 @@ function point(led, now) {
 	};
 }
 
+/** @param {number} dropped */
+const buildOverflow = (dropped) =>
+	`\n  … and ${dropped} more — ${buildArbiterCommand`list`}`;
+
 /**
  * @param {string} head
  * @param {string[]} lines
@@ -244,21 +245,23 @@ function point(led, now) {
  * @returns {{ text: string, kept: number }}
  */
 function clamp(head, lines, tail, ceiling) {
-	const budget = ceiling - Buffer.byteLength(head + tail);
+	const budget =
+		ceiling -
+		Buffer.byteLength(head + tail) -
+		Buffer.byteLength(buildOverflow(lines.length));
 	/** @type {string[]} */
 	const kept = [];
 	let used = 0;
 	for (const l of lines) {
 		const cost = Buffer.byteLength(l) + 1;
-		if (used + cost > budget - OVERFLOW_RESERVE) break;
+		if (used + cost > budget) break;
 		kept.push(l);
 		used += cost;
 	}
 	const [first] = lines;
 	if (kept.length === 0 && first !== undefined) kept.push(first);
 	const dropped = lines.length - kept.length;
-	const overflow = `\n  … and ${dropped} more — ${buildArbiterCommand`list`}`;
-	const more = dropped ? overflow : "";
+	const more = dropped ? buildOverflow(dropped) : "";
 	return { text: head + kept.join("\n") + more + tail, kept: kept.length };
 }
 

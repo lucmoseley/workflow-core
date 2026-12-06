@@ -24,6 +24,7 @@ import { registrationsOf } from "./hook-wiring-testkit.ts";
 import { readHookPersistChars, readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 
 type Answer =
 	| { ok: true; stdout: string }
@@ -377,17 +378,15 @@ describe("the arbiter's verdict reaches the tool", () => {
 	});
 
 	it("names a held host file at the project's path in an adopter whose plugin carries the same path (#6485)", () => {
-		const core = path.join(sb.dir, "core");
-		for (const rel of ["package.json", "docs/environment.md"]) {
-			fs.mkdirSync(path.dirname(path.join(core, rel)), { recursive: true });
-			fs.writeFileSync(path.join(core, rel), "{}\n");
-		}
-		vi.stubEnv("WFC_SCRIPT_ROOT", core);
+		const core = useScratchCore(sb.dir);
+		fs.mkdirSync(path.join(core, "docs"));
+		fs.writeFileSync(path.join(core, "docs/environment.md"), "a\n");
 		const held = path.join(sb.repo, "docs/environment.md");
 		fs.writeFileSync(held, "a\n");
 		store.acquire("docs/environment.md", live(sb, "theirs"));
 		const said = run(buildWritePayload(held)).output?.additionalContext;
 		expect(said).toContain("docs/environment.md is also held by session");
+		expect(said).toContain(`node ${core}/scripts/session-arbiter.js list`);
 		expect(said).not.toContain(`${core}/docs/environment.md`);
 	});
 

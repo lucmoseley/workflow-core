@@ -15,6 +15,7 @@ import { registrationsOf } from "./hook-wiring-testkit.ts";
 import { kitContext } from "./kit-context.js";
 import { buildBashPayload } from "./pretool-guard-testkit.ts";
 import { readRuleText } from "./rule-text.js";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 
 const NAME = "guard-claimed-bash-write";
 
@@ -952,12 +953,9 @@ describe("cases a mutant must not survive", () => {
 	});
 
 	it("names a held host file at the project's path in an adopter whose plugin carries the same path (#6485)", () => {
-		const core = path.join(sb.dir, "core");
-		for (const rel of ["package.json", "docs/environment.md"]) {
-			fs.mkdirSync(path.dirname(path.join(core, rel)), { recursive: true });
-			fs.writeFileSync(path.join(core, rel), "{}\n");
-		}
-		vi.stubEnv("WFC_SCRIPT_ROOT", core);
+		const core = useScratchCore(sb.dir);
+		fs.mkdirSync(path.join(core, "docs"));
+		fs.writeFileSync(path.join(core, "docs/environment.md"), "a\n");
 		claimedBy("docs/environment.md", "theirs");
 		const d = decide(
 			"echo hi > docs/environment.md",
