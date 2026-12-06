@@ -618,8 +618,8 @@ describe("walkCommands", () => {
 		["f\\ oo=1 rm x", ["f\\ oo=1", "rm", "x"]],
 		["f\\oo=1 rm x", ["f\\oo=1", "rm", "x"]],
 		["a[x[0]]=1 rm x", ["rm", "x"]],
-		[`a[$${"{"}x:-]}]=1 rm x`, ["rm", "x"]],
-		[`a[$${"{"}x:-{}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-]")}]=1 rm x`, ["rm", "x"]],
+		[`a[${braced("x:-{")}]=1 rm x`, ["rm", "x"]],
 		["a[i]]=x rm x", ["a[i]]=x", "rm", "x"]],
 		["a[b]c[d]=e rm x", ["a[b]c[d]=e", "rm", "x"]],
 	])(
@@ -639,11 +639,31 @@ describe("walkCommands", () => {
 		["a[0 ]=1 rm x", ["a[0 ]=1"], ["rm", "x"]],
 		["a[x y]=1 git push", ["a[x y]=1"], ["git", "push"]],
 		["a[ ]=1 git push", ["a[ ]=1"], ["git", "push"]],
-		[`a[$${"{"}x:-]} y]=1 git push`, [`a[$${"{"}x:-]} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x#]} y]=1 git push`, [`a[$${"{"}x#]} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x/]/} y]=1 git push`, [`a[$${"{"}x/]/} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x:-[} y]=1 git push`, [`a[$${"{"}x:-[} y]=1`], ["git", "push"]],
-		[`a[$${"{"}x[0]} y]=1 git push`, [`a[$${"{"}x[0]} y]=1`], ["git", "push"]],
+		[
+			`a[${braced("x:-]")} y]=1 git push`,
+			[`a[${braced("x:-]")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x#]")} y]=1 git push`,
+			[`a[${braced("x#]")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x/]/")} y]=1 git push`,
+			[`a[${braced("x/]/")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x:-[")} y]=1 git push`,
+			[`a[${braced("x:-[")} y]=1`],
+			["git", "push"],
+		],
+		[
+			`a[${braced("x[0]")} y]=1 git push`,
+			[`a[${braced("x[0]")} y]=1`],
+			["git", "push"],
+		],
 		["a[1;2]=1 git push", ["a[1;2]=1"], ["git", "push"]],
 		["a[(1) | 2]=1 git push", ["a[(1) | 2]=1"], ["git", "push"]],
 		["X=1 a[b[1 2] 3]=1 git push", ["X=1", "a[b[1 2] 3]=1"], ["git", "push"]],
@@ -2293,6 +2313,38 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"walks a split shell script inside a double-quoted substitution as a script, %s (#6717)",
 		(command, placed) => {
 			expect(cwds(command).filter((c) => c.startsWith("gh="))).toEqual(placed);
+		},
+	);
+
+	it.each([
+		[`bash -c 'cd /b\necho "$(gh y)"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho $(gh y)'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\necho "\`gh y\`"'`, ["cd=/start", "gh=/b", "echo=/b"]],
+		[`bash -c 'cd /b\nx="$(cd c; gh y)"'`, ["cd=/start", "cd=/b", "gh=/b/c"]],
+		[
+			`bash -c 'cd /b\necho "a$(echo "$(gh y)")"'`,
+			["cd=/start", "gh=/b", "echo=/b", "echo=/b"],
+		],
+	])(
+		"walks a substitution, double-quoted as bare, on a split shell script's later line, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command).slice(1)).toEqual(placed);
+		},
+	);
+
+	it("splits an open quote's later line at a guarded command inside a double-quoted substitution, as at a bare one (#6864)", () => {
+		const placed = ["echo=/start", "gh=/start", "echo=/start"];
+		expect(cwds(`echo 'a\necho $(gh y)'`)).toEqual(placed);
+		expect(cwds(`echo 'a\necho "$(gh y)"'`)).toEqual(placed);
+	});
+
+	it.each([
+		[`git commit -m 'a\necho "$(gh y)"'`, ["git=/start"]],
+		[`gh pr create --body 'a\n"$(gh y)" b'`, ["gh=/start"]],
+	])(
+		"keeps a held message whole where a later line holds a double-quoted substitution, %s (#6864)",
+		(command, placed) => {
+			expect(cwds(command)).toEqual(placed);
 		},
 	);
 

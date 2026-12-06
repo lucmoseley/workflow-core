@@ -11,7 +11,7 @@ import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 
 const FRAMING = "This command sets a git-hook escape";
-const OPEN = `$${"{"}`;
+const braced = (inner: string) => `$\{${inner}}`;
 
 interface Over {
 	ruleText?: (id: string) => string;
@@ -93,11 +93,11 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	it.each([
 		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		`a[${OPEN}x:-]}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x:-{}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x:+{]}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${OPEN}x#{}]=1 export WFC_ALLOW_BRANCH=1`,
-		`sudo a[${OPEN}x/{/}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:-]")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:-{")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x:+{]")}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${braced("x#{")}]=1 export WFC_ALLOW_BRANCH=1`,
+		`sudo a[${braced("x/{/")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
 		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
 		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -135,7 +135,7 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"a[$(cat <<E\nb\nE\n)]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 		"a[`cat <<E\nb\nE\n`]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
 		"a[0 $(cat <<E\nb\nE\n) ]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
-		`a[$${"{"}x:-]} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
+		`a[${braced("x:-]")} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
 	])(
 		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
 		(command) => {
@@ -263,9 +263,9 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'git status && export "WFC_ALLOW_BRANCH=1"',
 		'S="WFC_ALLOW_BRANCH=1 git commit -m x"; bash -c "$S"',
 		'S="export WFC_ALLOW_BRANCH=1"; sudo bash -c "$S"',
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash --norc -c "$S"`,
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
-		`A=WFC_ALLOW_; S="${OPEN}A}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
+		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
