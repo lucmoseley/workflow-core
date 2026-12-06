@@ -98,6 +98,7 @@ describe("an unwrapped one-shot", () => {
 		["env FOO=1 npx vitest run x.test.ts", "behind `env`"],
 		["timeout 60 npx vitest run x.test.ts", "behind `timeout`"],
 		["ls *.test.ts | xargs npx vitest run", "behind `xargs`"],
+		["find . -exec npx vitest run {} +", "behind `find -exec`"],
 	])("warns %s — %s", (command) => {
 		expect(verdict(command)).toBe("warn");
 	});
@@ -204,10 +205,16 @@ describe("the warning's content", () => {
 		);
 	});
 
-	it("offers no wrapped form for an `xargs` launch, whose files it cannot see (#6484)", () => {
+	it("offers no wrapped form for a launch `xargs` or `find -exec` feeds files it cannot see (#6484)", () => {
 		const text = message("ls *.test.ts | xargs npx vitest run");
 		expect(text).toMatch(/This command: xargs npx vitest run$/);
 		expect(text).not.toContain("Wrapped:");
+		expect(message("ls *.test.ts | 'xargs' npx vitest run")).not.toContain(
+			"Wrapped:",
+		);
+		expect(message("find . -exec npx vitest run {} +")).not.toContain(
+			"Wrapped:",
+		);
 	});
 
 	it("stops at a redirection rather than ending in a dangling `2>`", () => {

@@ -1,6 +1,6 @@
 const { ruleOrFallback, shown } = require("./guard-verdict.js");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
-const { runText } = require("./shell-words.js");
+const { afterSlash, literal, runText } = require("./shell-words.js");
 
 /** @typedef {import("./guard-verdict.js").Echoed} Echoed */
 
@@ -31,10 +31,6 @@ const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
 const isVitestWord = (word) =>
 	word !== undefined && (word === "vitest" || word.endsWith("/vitest"));
 
-/** @param {string | undefined} word */
-const isXargsWord = (word) =>
-	word !== undefined && (word === "xargs" || word.endsWith("/xargs"));
-
 /** @param {string[]} args */
 const isUnservable = (args) =>
 	args.some((w) => w === "--watch" || w.startsWith("--watch=")) ||
@@ -64,13 +60,13 @@ function vitestArgs(words) {
 /**
  * @param {Echoed} echoed
  * @param {string[]} args
- * @param {boolean} fedByXargs
+ * @param {boolean} filesFedIn
  * @param {WrapperContext} ctx
  */
-function body(echoed, args, fedByXargs, ctx) {
+function body(echoed, args, filesFedIn, ctx) {
 	const said = `This command: ${shown(echoed)}`;
 	// #6484
-	if (fedByXargs) return said;
+	if (filesFedIn) return said;
 	const forwarded =
 		args[0] === "run" || args[0] === "--run" ? args.slice(1) : args;
 	let suggestion = `${HEAP_CAP} node ${ctx.scriptPath("run-vitest.js")}`;
@@ -94,7 +90,7 @@ const wrapperRule = (ctx) =>
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	/** @type {{ echoed: Echoed, args: string[], fedByXargs: boolean }[]} */
+	/** @type {{ echoed: Echoed, args: string[], filesFedIn: boolean }[]} */
 	const hits = [];
 	walkCommands(
 		parseCommand(command),
@@ -105,9 +101,14 @@ function decide(command, ctx) {
 					hits.push({
 						echoed: { segment: runText(run, cmd.segment), spans: cmd.spans },
 						args,
-						fedByXargs: run.typedWrappers.some(([at]) =>
-							isXargsWord(cmd.words[at ?? -1]),
-						),
+						filesFedIn:
+							args.includes("{}") ||
+							run.typedWrappers.some(
+								([at]) =>
+									afterSlash(
+										literal(cmd.words[at ?? -1] ?? "", cmd.spans).text,
+									) === "xargs",
+							),
 					});
 			}
 		},
@@ -115,7 +116,7 @@ function decide(command, ctx) {
 	);
 	const [hit] = hits;
 	if (hit === undefined) return null;
-	const text = body(hit.echoed, hit.args, hit.fedByXargs, ctx);
+	const text = body(hit.echoed, hit.args, hit.filesFedIn, ctx);
 	if (ctx.told("vitest-wrapper"))
 		return { context: `${STANDING_LINE}\n\n${text}` };
 	return {
