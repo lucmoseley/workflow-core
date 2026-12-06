@@ -11263,7 +11263,7 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 						.runs(judged)
 						.map((run) => runScripts(run, c).map((script) => script.text)),
 				),
-			).toEqual([[[null, "x=gh; $x pr view; ls"], []]]);
+			).toEqual([[["x=gh; $x pr view; ls"], []]]);
 		},
 	);
 
