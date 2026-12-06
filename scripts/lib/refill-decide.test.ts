@@ -1482,6 +1482,34 @@ describe("an open throughput breaker (#5275)", () => {
 		expect(d.idle).toEqual(buildIdle("nothing launchable"));
 	});
 
+	it("passes over a row that cannot commit for its one trial launch (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 1, "wayfinder"), buildRow("wfc", 2)],
+			freeSlots: 3,
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 1,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
+	it("passes over a gate judgement for its one trial launch (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 2)],
+			judgements: [{ root: "wfc", number: 3, prompt: "/triage 3" }],
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 3,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
 	it("names the breaker where it alone skips every row", () => {
 		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(

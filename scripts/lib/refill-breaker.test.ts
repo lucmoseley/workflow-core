@@ -44,6 +44,7 @@ function replay(f: Fixture, from: string, to: string) {
 			root,
 			seat: "/seat",
 			issues: [i],
+			prompt: `/implement ${i}`,
 			jobId: `j${i}`,
 			sessionId: `s${i}`,
 			launchedAt: Date.parse(s.rows[0]?.[0] ?? s.endAt),
@@ -176,6 +177,7 @@ const busy = (
 		root: DV,
 		seat: "/seat",
 		issues: [400 + i],
+		prompt: `/implement ${400 + i}`,
 		jobId: `j${i}`,
 		sessionId: `s${i}`,
 		launchedAt: from,
@@ -347,6 +349,31 @@ describe("the breaker's steps", () => {
 				`open breaker in ${DV} waits on no launch without a job id: 1 launched at ${iso(NOW - MIN)}, never judged finished`,
 			],
 		});
+	});
+
+	it("takes no launch that cannot commit for its trial, leaving the breaker open (#7121)", () => {
+		const record = [buildEvent("open", NOW - HOUR)];
+		const wayfinder = busy(1, NOW - MIN, { prompt: "/wayfinder 6654" });
+		expect(step(wayfinder, readOf({ record }))).toEqual({
+			events: [],
+			room: { [DV]: 0 },
+			notes: [],
+		});
+		const implement = busy(1, NOW - MIN / 2, {
+			jobId: "t",
+			sessionId: "st",
+			issues: [6583],
+			prompt: "/implement 6583",
+		});
+		expect(
+			step([...wayfinder, ...implement], readOf({ record })).events,
+		).toEqual([
+			expect.objectContaining({
+				event: "trial-start",
+				session: "st",
+				ticket: 6583,
+			}),
+		]);
 	});
 
 	it("takes no session that ran before the open for its trial", () => {
