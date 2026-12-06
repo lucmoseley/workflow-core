@@ -40,7 +40,7 @@ const {
 	hasNamedTestFiles,
 	pytestPathWords,
 	suiteLaunchKind,
-	buildIsWrapperScript,
+	buildRunLaunchPorts,
 } = require("./suite-launch.js");
 const { isNpmRun, npmCanon } = require("./npm-options.js");
 const { tscDenial, tscLaunchBin } = require("./tsc-slot.js");
@@ -54,6 +54,7 @@ const { treeOrHost } = require("./tree-or.js");
 
 /**
  * @typedef {import("./suite-launch.js").Launch} Launch
+ * @typedef {import("./shell-parse.js").CommandRun} Run
  * @typedef {import("./suite-ladder.js").Running} Running
  * @typedef {import("./suite-queue.js").ClimbScope} ClimbScope
  * @typedef {import("./shell-parse.js").Command} Command
@@ -79,6 +80,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {() => string | null} declaredTest
  * @property {(tree: string) => boolean} testProven
  * @property {(argv: string[], tree: string) => { plain: boolean } | { fault: string }} fullLaunchPlain
+ * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
  * @typedef {import("./shell-parse.js").WalkPorts & SuitePorts &
  *   Pick<import("./kit-context.js").KitContext, "scriptPath" | "corePaths" | "ruleText" | "docPath"> & {
  *   log: (what: string, detail?: string) => void,
@@ -198,7 +200,8 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {Ctx} ctx
  * @property {string[]} spans
  * @property {(w: string) => string} typed
- * @property {import("./suite-launch.js").LaunchPorts} launchPorts
+ * @property {() => string[]} runners
+ * @property {import("./suite-launch.js").RunLaunchPorts} portsOf
  * @property {() => import("./suite-ladder.js").PsRow[] | null} readPs
  * @property {(scope: ClimbScope) => number} readClimb
  * @property {string} watcherSegment
@@ -260,17 +263,16 @@ function buildState(command, parsed, ctx) {
 	let ps;
 	/** @type {Partial<Record<ClimbScope, number>>} */
 	const climb = {};
+	const readRunners = () => {
+		runners ??= ctx.runners();
+		return runners;
+	};
 	return {
 		ctx,
 		spans,
 		typed: (w) => typedWord(w, spans),
-		launchPorts: {
-			runners: () => {
-				runners ??= ctx.runners();
-				return runners;
-			},
-			isWrapperScript: buildIsWrapperScript(() => treeOrHost(ctx), ctx.log),
-		},
+		runners: readRunners,
+		portsOf: buildRunLaunchPorts(ctx, readRunners),
 		readPs: () => {
 			if (ps === undefined) ps = ctx.psRows();
 			return ps;
@@ -288,18 +290,17 @@ function buildState(command, parsed, ctx) {
 	};
 }
 
-/** @param {St} st @param {string[]} words */
-const launchOf = (st, words) =>
-	suiteLaunchKind(words.map(st.typed), st.launchPorts);
-
 /** @param {St} st @param {import("./shell-parse.js").Parsed} parsed */
 function prePass(st, parsed) {
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (const { words } of cmd.runs()) {
-				if (words.length === 0) continue;
-				const launch = launchOf(st, words);
+			for (const run of cmd.runs()) {
+				if (run.words.length === 0) continue;
+				const launch = suiteLaunchKind(
+					run.words.map(st.typed),
+					st.portsOf(run),
+				);
 				if (launch?.kind === "npm-watch" && !st.watcherSegment)
 					st.watcherSegment = cmd.segment;
 			}
@@ -337,15 +338,14 @@ function wholeSuiteLaunch(st, parsed) {
 		parsed,
 		(cmd) => {
 			if (found) return;
-			found = cmd.runs().some(({ words }) => {
-				if (words.length === 0) return false;
-				const typed = words.map((w) => literal(w, cmd.spans).text);
+			found = cmd.runs().some((run) => {
+				if (run.words.length === 0) return false;
+				const typed = run.words.map((w) => literal(w, cmd.spans).text);
 				if (launchKey(typed) !== key) return false;
-				const launch = launchOf(st, words);
+				const ports = st.portsOf(run);
+				const launch = suiteLaunchKind(run.words.map(st.typed), ports);
 				if (launch?.kind === "wrapper") return false;
-				return !(
-					launch?.script && st.launchPorts.isWrapperScript(launch.script)
-				);
+				return !(launch?.script && ports.isWrapperScript(launch.script));
 			});
 		},
 		st.ctx,
@@ -383,9 +383,10 @@ const buildBlankSubject = () => ({
  * @param {St} st
  * @param {Launch} launch
  * @param {string[]} words
+ * @param {boolean} plain
  * @returns {Subject}
  */
-function buildTestSubject(st, launch, words) {
+function buildTestSubject(st, launch, words, plain) {
 	const s = { ...buildBlankSubject(), launchKind: launch.kind };
 	st.ruleSubject = true;
 	if (launch.kind === "other")
@@ -403,7 +404,7 @@ function buildTestSubject(st, launch, words) {
 		(w) => literal(w, st.spans).text,
 	);
 	const watch = launch.kind === "npm-watch";
-	const route = routedLaunch(st, launch, words);
+	const route = plain ? null : routedLaunch(st, launch, words);
 	const weight = launchWeigh(st, route, files);
 	if (weight.part) {
 		s.workers = weight.workers;
@@ -414,7 +415,7 @@ function buildTestSubject(st, launch, words) {
 	}
 	const own = launchOwnWords(launch, words);
 	s.narrowed = files !== null || (!watch && !hasFullFlag(own));
-	s.plain = !!launch.script && !st.launchPorts.isWrapperScript(launch.script);
+	s.plain = plain;
 	s.reaps =
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") && !s.plain;
 	s.queued = !s.plain && !watch && hasQueueFlag(own);
@@ -444,8 +445,6 @@ function launchWeigh(st, route, files) {
 function routedLaunch(st, launch, words) {
 	const argv = launchArgv(launch, words);
 	if (argv === null || launch.script === "test:changed") return null;
-	if (launch.script && !st.launchPorts.isWrapperScript(launch.script))
-		return null;
 	const { isTouchedRun, launchRoute } = require("./launch-route.js");
 	const route = launchRoute(
 		argv.map((w) => literal(w, st.spans).text),
@@ -460,13 +459,15 @@ function routedLaunch(st, launch, words) {
 
 /**
  * @param {St} st
- * @param {string[]} words
+ * @param {Run} run
  * @param {Command} cmd
  * @returns {{ subject: Subject } | { verdict: Verdict | undefined }}
  */
-function subjectOf(st, words, cmd) {
+function subjectOf(st, run, cmd) {
 	const { segment } = cmd;
-	const launch = launchOf(st, words);
+	const { words } = run;
+	const ports = st.portsOf(run);
+	const launch = suiteLaunchKind(words.map(st.typed), ports);
 	if (launch?.kind === "npm-py") {
 		const argv = launchOwnWords(launch, words).map(
 			(w) => literal(w, st.spans).text,
@@ -484,7 +485,15 @@ function subjectOf(st, words, cmd) {
 				}
 			: { verdict: undefined };
 	}
-	if (launch) return { subject: buildTestSubject(st, launch, words) };
+	if (launch)
+		return {
+			subject: buildTestSubject(
+				st,
+				launch,
+				words,
+				!!launch.script && !ports.isWrapperScript(launch.script),
+			),
+		};
 	if (isNextLaunch("build", words)) {
 		const denied = denySecondNext(st, "build", "", segment);
 		return denied
@@ -616,7 +625,7 @@ function readRunning(st, s) {
 		);
 	return runningSuites(
 		out,
-		(w) => isOtherRunner(w, st.launchPorts.runners),
+		(w) => isOtherRunner(w, st.runners),
 		st.ctx.carriedOf,
 		seats,
 	);
@@ -957,12 +966,13 @@ function judge(st, cmd) {
 /**
  * @param {St} st
  * @param {Command} cmd
- * @param {import("./shell-words.js").Unwrapped} run
+ * @param {Run} run
  * @returns {Verdict | null | undefined}
  */
-function judgeRun(st, cmd, { words, scriptWords }) {
+function judgeRun(st, cmd, run) {
+	const { words, scriptWords } = run;
 	if (words.length === 0) return;
-	const got = subjectOf(st, words, cmd);
+	const got = subjectOf(st, run, cmd);
 	if (!("subject" in got)) return got.verdict;
 	const s = got.subject;
 	const mb = st.ctx.availableMb();
