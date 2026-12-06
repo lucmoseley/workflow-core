@@ -53,9 +53,29 @@ describe("a pull request is denied", () => {
 		'x="gh pr create --fill"; eval "$x"',
 		'eval "gh pr create --fill"',
 		'x="gh pr create --fill"; bash -c "$x"',
-	])("%s, a command held in an array or a variable (#6818)", (command) => {
-		expect(denial(command)).toContain("opens a pull request");
-	});
+		`a=(gh pr); command "\${a[@]}" create --fill`,
+		`a=(gh pr); env "\${a[@]}" create --fill`,
+		`a=(gh pr); sudo "\${a[@]}" create --fill`,
+		`a=(gh pr); nohup "\${a[@]}" create --fill`,
+		"x=gh; command $x pr create --fill",
+		"x=pr; gh $x create --fill",
+		`a=(pr create); gh "\${a[@]}" --fill`,
+		`a=(gh pr create); command "\${a[@]}"`,
+		`a=(gh pr create); nohup "\${a[@]}"`,
+		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
+		`a=(gh pr); a+=(create); command "\${a[@]}"`,
+		`a=(gh pr); a+=(create); nohup "\${a[@]}"`,
+		`a=(gh pr); a+=(create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
+		'x="gh pr create"; command $x',
+		'x="1 gh pr create --fill"; env A=$x',
+		'x="1 gh pr create --fill"; sudo B=$x',
+		'x="gh pr create --fill"; xargs $x',
+	])(
+		"%s, a command held in an array or a variable (#6818, #6827)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
 
 	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
@@ -270,6 +290,17 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 });
 
 describe("what it leaves alone on gh", () => {
+	it.each([
+		'command "$u" pr create --fill',
+		`nohup "\${u[@]}" pr create --fill`,
+		"x='gh pr create'; bash -c $x",
+	])(
+		"%s runs no pull request, its head unknown or bash -c running a bare gh (#6827)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
 	it.each([
 		"gh pr list --state all",
 		`a=(gh pr); "\${a[@]}" list`,
