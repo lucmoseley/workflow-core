@@ -167,18 +167,24 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(readCalls()).toContain(view);
 	});
 
-	it("s=dependabot/x; gh pr merge $s, the branch held in a variable (#6976)", () => {
+	it("s=dependabot/x; gh pr merge $s is denied from the branch the variable holds (#6976)", () => {
 		const why = denial(
 			"s=dependabot/x; gh pr merge $s",
 			shared,
 			ghAnswering("exit 1"),
 		);
+		expect(why).toContain("merges a Dependabot pull request");
 		expect(why).toContain(readRuleText("dependabot-merge"));
 		expect(readCalls()).toBe("");
 	});
 
-	it("r=o/r; gh pr merge 12 -R $r, the repo held in a variable (#6976)", () => {
-		denial("r=o/r; gh pr merge 12 -R $r", shared, ghAnswering("echo true"));
+	it("r=o/r; gh pr merge 12 -R $r is denied after a lookup in the repo the variable holds (#6976)", () => {
+		const why = denial(
+			"r=o/r; gh pr merge 12 -R $r",
+			shared,
+			ghAnswering("echo true"),
+		);
+		expect(why).toContain(readRuleText("dependabot-merge"));
 		expect(readCalls()).toContain("pr view 12 -R o/r --json");
 	});
 
