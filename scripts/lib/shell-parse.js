@@ -994,7 +994,7 @@ function withScratchSpans(spans, read) {
 
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
-	const lx = new Lexer(spans);
+	const lx = new Lexer(spans, { heredocBodiesStripped: true });
 	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
@@ -2047,7 +2047,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
 		keepJoinedUnlessLiftFails();
 	}
-	if (lx.inBackticks) keepJoinedUnlessLiftFails();
+	if (lx.inBackticks && !lx.hasOpenSubscript()) keepJoinedUnlessLiftFails();
 	keepPerLine(true);
 	const unclosed = splitter.drain();
 	if (unclosed) keep(unclosed.texts, unclosed.slots, unclosed.path);
@@ -2686,7 +2686,7 @@ function buildFallbackSplitter(lx, spans) {
 	const maskInQuote = (line, slots, floor, split) => {
 		const opens = overRead === null && !continuesLine;
 		const subshellStart = opens ? ["("] : [];
-		if (opens) overRead = { walk: Lexer.buildOverRead(lx.spans, floor), floor };
+		if (opens) overRead = { walk: lx.buildOverRead(floor), floor };
 		const open = overRead;
 		/** @param {string} text */
 		const maskInWalk = (text) => maskText(open?.walk ?? lx, text);
