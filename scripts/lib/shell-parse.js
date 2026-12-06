@@ -2959,7 +2959,7 @@ function lookupVar(ref, scope, mode = "strict") {
 	if (Array.isArray(val))
 		return isFieldMode(mode) &&
 			(val.length === 0 || val.includes("")) &&
-			!isSurelyEmpty(name, 1, scope)
+			!isSurelyUnchanged(name, 1, scope)
 			? null
 			: arrayValue(val, at, { scope, mode });
 	return at === undefined || !/^[1-9]/.test(at)
@@ -2973,7 +2973,7 @@ function scalarValue(name, scope, mode) {
 	if (
 		val === "" &&
 		(isFieldMode(mode)
-			? isSurelyEmpty(name, 1, scope)
+			? isSurelyUnchanged(name, 1, scope)
 			: isProvablyEmpty(name, 1, scope))
 	)
 		return "";
@@ -3044,13 +3044,14 @@ const SOURCING_RE =
 
 /** @param {string} name @param {number} allowed @param {Scope} scope */
 function isProvablyEmpty(name, allowed, scope) {
-	if (!scope.emptyUnset || !isSurelyEmpty(name, allowed, scope)) return false;
+	if (!scope.emptyUnset || !isSurelyUnchanged(name, allowed, scope))
+		return false;
 	if (!allowed) scope.emptyNames.push(name);
 	return true;
 }
 
 /** @param {string} name @param {number} allowed @param {Scope} scope */
-const isSurelyEmpty = (name, allowed, { subject, conditional }) =>
+const isSurelyUnchanged = (name, allowed, { subject, conditional }) =>
 	conditional < 0 &&
 	!SOURCING_RE.test(subject) &&
 	bareMentions(name, subject) <= allowed;
@@ -3125,14 +3126,25 @@ function expandMasked(raw, scope, mode = "strict") {
 			head === null || quote === null
 				? null
 				: expandSpan(quote.recorded, scope, mode);
-		if (span === null) ok = false;
-		const held =
-			mode === "fields" && quote !== null && isFieldKeepingSpan(quote.recorded);
-		return { text: `${head}${held ? FIELD_KEPT : ""}${span}`, stepPast: true };
+		if (span === null || isTypedFieldMark(quote, mode)) ok = false;
+		return { text: `${head}${fieldMark(quote, mode)}${span}`, stepPast: true };
 	});
+	if (mode === "fields" && rest.includes(FIELD_KEPT)) return null;
 	const tail = ok ? expandVars(rest, scope, mode) : null;
 	return tail === null ? null : out + tail;
 }
+
+/** @param {{ lit: string, recorded: string } | null} quote @param {ExpandMode} mode */
+const fieldMark = (quote, mode) =>
+	mode === "fields" && quote !== null && isFieldKeepingSpan(quote.recorded)
+		? FIELD_KEPT
+		: "";
+
+/** @param {{ lit: string, recorded: string } | null} quote @param {ExpandMode} mode */
+const isTypedFieldMark = (quote, mode) =>
+	mode === "fields" &&
+	quote !== null &&
+	`${quote.lit}${quote.recorded}`.includes(FIELD_KEPT);
 
 const ELEMENTS_ONLY_RE = new RegExp(`^"(?:\\$\\{${NAME}\\[@\\]\\})+$`);
 
