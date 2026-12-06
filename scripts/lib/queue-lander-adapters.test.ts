@@ -39,6 +39,7 @@ import { copyRequireClosure } from "./require-closure-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
+// #4485
 const require = createRequire(__filename);
 const {
 	TransientFault,
