@@ -24,6 +24,8 @@ const METACHARACTERS = `${SPACE};&|<>()`;
 
 const OPEN_TAIL_RE = new RegExp(`[${MARK_BYTES}\`]`, "g");
 
+const SUBSCRIPT_OR_MARK = new RegExp(`[${MARK_BYTES}[]`);
+
 const COPROC_NAME_END = new RegExp(
 	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
 );
@@ -56,6 +58,13 @@ function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
 		if (chars.includes(text.charAt(j))) return j;
 	return -1;
+}
+
+/** @param {string} text */
+function wordTail(text) {
+	let start = text.length;
+	while (start > 0 && !METACHARACTERS.includes(text.charAt(start - 1))) start--;
+	return text.slice(start);
 }
 
 /** @param {string} text @param {number} from */
@@ -598,13 +607,17 @@ class Lexer {
 	/** @param {string} piece */
 	spanQuoted(piece) {
 		if (this.isInLiteralQuote())
-			for (let k = piece.indexOf("`"); k >= 0; k = piece.indexOf("`", k + 1))
+			for (let k = piece.indexOf("`"); k >= 0; k = piece.indexOf("`", k + 1)) {
+				if (piece.slice(0, k).includes("[")) break;
 				this.quotedTicks.push(this.span.length + k);
+			}
 		this.span += piece;
 	}
 
 	isInLiteralQuote() {
-		return !this.isOverRead && (this.frames === "S" || this.frames === "E");
+		if (this.isOverRead || (this.frames !== "S" && this.frames !== "E"))
+			return false;
+		return !SUBSCRIPT_OR_MARK.test(wordTail(this.prefix) + this.span);
 	}
 
 	/** @param {string} text @param {number} [alreadyFed] */

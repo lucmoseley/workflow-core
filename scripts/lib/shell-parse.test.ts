@@ -9367,6 +9367,30 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 		},
 	);
 
+	it.each([
+		"a['%s']=1",
+		"a[ '%s' ]=1",
+		"a[$'%s']=1",
+		"declare a['%s']=1",
+		"local a['%s']=1",
+		"a=( ['%s']=1 )",
+		"a+=( ['%s']=1 )",
+		"read 'a[%s]'",
+		"read $'a[%s]'",
+		"printf -v 'a[%s]' x",
+		"[[ -v 'a[%s]' ]]",
+		"declare 'a[%s]=1'",
+		"let 'a[%s]=1'",
+	])(
+		"still walks a backtick single-quoted in an array subscript, which bash evaluates: %j",
+		(template) => {
+			const command = template.replace("%s", '`git push -f "a\nb"`');
+			expect(walkWritten(`${command}; echo "\ngit s"`)).toContainEqual(
+				expect.stringMatching(/^git push -f/),
+			);
+		},
+	);
+
 	it("leaves the cwd unchanged by a cd in the backtick's text", () => {
 		expect(
 			walkMap("echo '`cd /c\nb`'; git push; echo \"\ngit s\"", (c) => c.cwd, {
