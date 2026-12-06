@@ -1,5 +1,5 @@
+const { BREAKER_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
-const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const { isImplementPrompt } = require("./unclosed-launch.js");
 
@@ -12,8 +12,6 @@ const BREAKER_FLOOR = 0.3;
 
 // guess, #5275
 const SILENCE_CAP_MS = HOUR_MS;
-// #5275
-const BREAKER_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
 const WORKING_STATES = new Set(["working", "running"]);
 
 /**
@@ -367,7 +365,6 @@ const foldBreakerAt = (events, root, at) =>
 	);
 
 module.exports = {
-	BREAKER_RETAIN_MS,
 	SILENCE_CAP_MS,
 	appendBreakerEvents,
 	breakerRecordPath,
