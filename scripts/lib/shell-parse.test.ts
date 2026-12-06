@@ -9503,7 +9503,7 @@ describe("a quoted multi-line substitution inside a bare backtick opened before 
 		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" true)"; git status`',
 		'echo `cd /x && echo "$(cd /tmp && echo \'(\' && flock "a\nb" true)"; git status`',
 	])(
-		"keeps the backtick's cd for its later commands, as the $(…)-wrapped rows of #6649 do: %j",
+		"keeps the backtick's cd for its later commands, as the $(…)-wrapped row of #6649 does: %j",
 		(command) => {
 			expect(
 				walkMap(
