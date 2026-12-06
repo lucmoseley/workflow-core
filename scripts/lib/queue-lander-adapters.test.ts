@@ -239,6 +239,28 @@ describe("merging a batch", () => {
 		});
 	});
 
+	it("names the member its own merge gates refuse on the stack, merging none again alone as a batch refusal does (#7050)", () => {
+		const seed = git(work, "rev-parse", "HEAD");
+		const members = ["p", "q", "r"].map((name, i) => ({
+			name,
+			sha: pushQueue(name, seed),
+			pushedAt: i,
+		}));
+		const calls = stubHooks(
+			["pre-commit"],
+			'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+		);
+
+		expect(queueGit(work).mergeMembers(seed, members)).toMatchObject({
+			kind: "refused",
+			name: "q",
+		});
+		expect(calls()).toEqual([
+			"pre-commit --gates=merge",
+			"pre-commit --gates=merge",
+		]);
+	});
+
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [

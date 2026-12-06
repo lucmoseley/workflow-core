@@ -2879,6 +2879,8 @@ async function runQueueLander(deps) {
 		};
 		try {
 			while (true) {
+				// #7050
+				await new Promise((r) => setImmediate(r));
 				const from = run;
 				const next = await remote(
 					retried,

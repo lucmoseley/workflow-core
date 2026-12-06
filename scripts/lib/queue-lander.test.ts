@@ -22,6 +22,7 @@ import {
 	type TrackerDroppedRef,
 	type Verdict,
 } from "./queue-lander.js";
+import { sleepSync } from "./sleep-sync.mts";
 import { parseFailingTests } from "./suite-output.js";
 
 const require = createRequire(__filename);
@@ -999,7 +1000,7 @@ describe("verdicts", () => {
 
 		const first = await land(remote, disk, {
 			fault: (c) =>
-				c === "refs" && ++listings === 5 ? new Error("killed") : undefined,
+				c === "refs" && ++listings === 4 ? new Error("killed") : undefined,
 		});
 		expect(first.end).toEqual({
 			kind: "exit",
@@ -2827,7 +2828,7 @@ describe("the red path", () => {
 		expect(remote.main).toBe("merge(m0;c1)");
 	});
 
-	it("drops the one culprit red alone twice, landing a ref pushed during the search beside it and the passers as a batch of their own (#4556)", async () => {
+	it("drops the one culprit red alone twice, landing the passers as a batch of their own ahead of a ref pushed during the search (#4556)", async () => {
 		const remote = abc();
 		const disk = buildFreshDisk();
 		const isos = ["merge(m0;a1)", "merge(m0;b1)", "merge(m0;c1)"];
@@ -2852,8 +2853,8 @@ describe("the red path", () => {
 		expect(end).toEqual(NO_QUEUE);
 		expect(taken(actions)).toEqual([
 			["a@a1", "b@b1", "c@c1"],
-			["d@d1"],
 			["a@a1", "c@c1"],
+			["d@d1"],
 		]);
 		const drop = {
 			name: "b",
@@ -2876,7 +2877,7 @@ describe("the red path", () => {
 		expect(asked.filter((a) => a === `merge(m0;b1):${RedB}`)).toHaveLength(2);
 		expect(asked).not.toContain("merge(m0;a1):scripts/x.test.ts");
 		expect(disk.baseRed[0]).toBe("m0 scripts/x.test.ts");
-		expect(remote.main).toBe("merge(merge(m0;d1);a1,c1)");
+		expect(remote.main).toBe("merge(merge(m0;a1,c1);d1)");
 		expect(remote.dropped).toEqual(new Map([["dropped/b", "b1"]]));
 		expect(remote.refs.size).toBe(0);
 		expect(disk.log).toContain("drop b@b1");
@@ -4004,15 +4005,55 @@ describe("the pipeline (#4556)", () => {
 			});
 
 			expect(end).toEqual(NO_QUEUE);
-			expect(kinds(actions).slice(0, 5)).toEqual([
+			expect(kinds(actions).slice(0, 4)).toEqual([
 				"take-batch",
 				"merge-members",
 				"test-sha",
-				"take-batch",
 				"fast-forward-main",
 			]);
 			expect(kinds(actions)).not.toContain("defer-member");
 			expect(dropsOf(actions).map((d) => [d.name, d.onto])).toEqual([["b", A]]);
+		});
+
+		it("reads the head's verdict between a follower's slow merges, landing it before any deferral #4839's held head still makes (#7050)", async () => {
+			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
+			const disk = buildFreshDisk();
+			const followers = ["b", "c", "d", "e"];
+			const merge = (
+				onto: string,
+				members: readonly Member[],
+				fresh?: boolean,
+			) => {
+				// guess, #7050
+				sleepSync(5);
+				return onto.includes("a1") &&
+					members.some((m) => followers.includes(m.name))
+					? ({
+							kind: "conflict",
+							name: members[0]?.name ?? "",
+							files: ["x.txt"],
+						} as const)
+					: fakeMerge(remote, onto, members, fresh);
+			};
+			let gateChecks = 0;
+
+			const { events, actions } = await land(remote, disk, {
+				parallel: true,
+				onAsk: (sha, r) => {
+					if (sha !== A) return;
+					for (const [k, name] of followers.entries())
+						r.refs.set(name, { sha: `${name}1`, pushedAt: 2 + k });
+				},
+				merge,
+				gate: (key) => key !== A || ++gateChecks > 1,
+			});
+
+			const landedAt = actions.findIndex((x) => x.kind === "fast-forward-main");
+			const deferredBefore = actions
+				.slice(0, landedAt)
+				.filter((x) => x.kind === "defer-member").length;
+			expect(deferredBefore).toBe(0);
+			expect(at(events, `verdict ${A}`)).toBeLessThan(at(events, `main ${A}`));
 		});
 
 		it("holds the deferred member untaken, through a later take, while the tip it was taken onto is in the line", async () => {
@@ -4161,10 +4202,13 @@ describe("the pipeline (#4556)", () => {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key) => key !== A || alone > 0,
+			gate: (key) =>
+				key !== A ||
+				(disk.pipeline?.line ?? []).some((b) => b.deferred.includes("b")),
 		});
 
 		expect(end).toEqual(NO_QUEUE);
+		expect(alone).toBe(1);
 		expect(
 			actions.filter((a) => a.kind === "defer-member").map((a) => a.name),
 		).toEqual(["b"]);
@@ -4191,7 +4235,10 @@ describe("the pipeline (#4556)", () => {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key) => key !== A || alone > 1,
+			gate: (key) =>
+				key !== A ||
+				(alone > 1 &&
+					(disk.pipeline?.line ?? []).some((b) => b.deferred.includes("b"))),
 		});
 
 		expect(taken(actions).slice(0, 3)).toEqual([["a@a1"], ["b@b1"], ["b@b2"]]);
