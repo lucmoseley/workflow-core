@@ -9518,11 +9518,13 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 	);
 });
 
-describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764)", () => {
+describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764, #7009)", () => {
 	it.each([
 		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" true)"; git status`',
 		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" true)"; git status`',
 		'echo `cd /x && echo "$(cd /tmp && echo \'(\' && flock "a\nb" true)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" \\$y)"; git status`',
+		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" \\$y)"; git status`',
 	])(
 		"keeps the backtick's cd for its later commands, as the $(…)-wrapped row of #6649 does: %j",
 		(command) => {
@@ -9536,18 +9538,18 @@ describe("a quoted multi-line substitution inside a bare backtick opened before 
 		},
 	);
 	it.each([
-		'echo `cd /x && echo "$(cd /tmp && flock "a\nb" \\$y)"; git status`',
-		'echo `cd /x && echo "$(cd /tmp # (\nflock "a\nb" \\$y)"; git status`',
+		["gh $x create", "pr"],
+		["command $x pr create", "gh"],
+		["nohup $x pr create", "gh"],
 	])(
-		"keeps it where bash's backslash pass changes the body (#7009): %j",
-		(command) => {
+		"keeps the backtick's own value of a name the substitution sets, for its later %j (#7009)",
+		(later, outer) => {
 			expect(
 				walkMap(
-					`${command}; git push; echo "\ngit s"`,
-					(c) => `${c.words[0]}@${c.cwd}`,
-					{ isDir: () => true },
-				).filter((run) => run.startsWith("git")),
-			).toEqual(["git@/x", "git@/start", "git@/start"]);
+					`echo \`x=${outer} && echo "$(x=zz && flock "a\nb" \\$y)"; ${later}\`; true; echo "\ngit s"`,
+					(c) => [c.words[0], c.resolveWord("$x")],
+				).filter(([head]) => later.startsWith(head ?? "")),
+			).toEqual([[later.split(" ")[0], outer]]);
 		},
 	);
 });

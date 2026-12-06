@@ -115,6 +115,16 @@ describe("a pull request is denied", () => {
 		},
 	);
 
+	it.each([
+		'echo `x=gh && echo "$(x=zz && flock "a\nb" \\$y)"; $x pr create`; true; echo "\ngit s"',
+		`echo \`a=(gh pr) && echo "$(a=(zz) && flock "a\nb" \\$y)"; "${"$"}{a[@]}" create\`; true; echo "\ngit s"`,
+	])(
+		"%j, a command held in a name the backtick's quoted $(…) sets again, past text bash's backslash pass changes (#7009)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
