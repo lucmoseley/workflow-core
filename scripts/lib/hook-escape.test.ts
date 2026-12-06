@@ -191,6 +191,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		`export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c 'e=eval; $e "$S"'`,
 		"e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"env e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash <<<'$e WFC_ALLOW_BRANCH=1 git commit'",
 	])(
 		"%s, a -c script's head from a variable passed to it (#7038)",
 		(command) => {
@@ -201,6 +202,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	it.each([
 		"e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 	])(
 		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
 		(command) => {

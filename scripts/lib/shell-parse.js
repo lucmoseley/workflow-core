@@ -639,6 +639,16 @@ function skipExec(words, start) {
 	return wi;
 }
 
+/** @param {string[]} execWords */
+function execClearsEnv(execWords) {
+	for (let wi = 1; wi < execWords.length; wi++) {
+		const w = execWords[wi] ?? "";
+		if (/^-[^-]*c/.test(w)) return true;
+		if (w.endsWith("a")) wi++;
+	}
+	return false;
+}
+
 /** @param {string} p */
 function normAbs(p) {
 	/** @type {string[]} */
@@ -4043,7 +4053,12 @@ function walkCommands(parsed, fn, ports) {
 				settleScriptWord: (word) => settleWord(word, scope, "eval"),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
-				childScope: (passed, envReset) => childScopeAt(walk, passed, envReset),
+				childScope: (passed, envReset) =>
+					childScopeAt(
+						walk,
+						passed,
+						envReset || execClearsEnv(words.slice(assignEnd, wi)),
+					),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
