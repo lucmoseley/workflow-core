@@ -4531,15 +4531,41 @@ function walkCommands(parsed, fn, ports) {
 				evalScope: () => evalScopeAt(walk, leading),
 				loops: () => forLoopsAround(parsed, segIdx),
 			};
-			if (cmd.fallback !== null && ports.judged?.(cmd)) {
-				refused = /** @type {RefusedCommand} */ (cmd);
-				return;
-			}
+			refused = refusalOf(cmd, ports.judged);
+			if (refused !== null) return;
 			fn(cmd);
 			if (ran) stepCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
+}
+
+/**
+ * #7188
+ * @param {Command} cmd
+ * @param {((cmd: Command) => boolean) | null} judged
+ * @returns {RefusedCommand | null}
+ */
+function refusalOf(cmd, judged) {
+	if (judged === null) return null;
+	if (cmd.fallback !== null)
+		return judged(cmd) ? /** @type {RefusedCommand} */ (cmd) : null;
+	const fallback = cmd
+		.runs()
+		.map((run) => run.fallback)
+		.reduce(likelierFallback, null);
+	if (fallback === null) return null;
+	/** @type {RefusedCommand} */
+	const narrowed = {
+		...cmd,
+		fallback,
+		runs: (stops) => {
+			const runs = cmd.runs(stops);
+			const [first, ...rest] = runs.filter((run) => run.fallback !== null);
+			return first === undefined ? runs : [first, ...rest];
+		},
+	};
+	return judged(narrowed) ? narrowed : null;
 }
 
 /** @typedef {{ redirs: RedirectEntry[], segIdx: number }} CommandSite */
@@ -4737,6 +4763,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {string | null} stdin
+ * @property {FallbackPath | null} fallback
  */
 
 /**
@@ -5053,6 +5080,7 @@ function stepScriptCommand(
 				segIdx: head,
 				inherited: stdin,
 			}),
+			fallback: commandFallback(parsed, head, null),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const stepped = cw.ran
@@ -5415,7 +5443,12 @@ function walkGit(parsed, fn, ports, opts) {
 		});
 		const fallback = commandFallback(parsed, segIdx, ports.fallback);
 		for (const git of gits)
-			judgeGit(walk, segment, git, { fn: judging, ports, opts, fallback });
+			judgeGit(walk, segment, git, {
+				fn: judging,
+				ports,
+				opts,
+				fallback: likelierFallback(fallback, git.fallback),
+			});
 	});
 	return refused;
 }
@@ -5505,7 +5538,7 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @param {CommandWords} cw
  * @param {number} segIdx
  * @param {{ unwrapped: boolean, isDir: (path: string) => boolean }} how
- * @returns {(GitTarget & { sub: string, args: string[] })[]}
+ * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
  */
 function parseGitSegment(
 	walk,
@@ -5525,16 +5558,23 @@ function parseGitSegment(
 	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
 	const unwrapped = unwrap(own, walk.scope.spans, [], { stdin });
+	/** @type {(Pick<Unwrapped, "words" | "wrapperWords" | "chdirs" | "unread" | "fallback">)[]} */
 	const runs = how.unwrapped
 		? unwrapped
 		: [
-				{ words: own, wrapperWords: [], chdirs: [], unread: [] },
+				{
+					words: own,
+					wrapperWords: [],
+					chdirs: [],
+					unread: [],
+					fallback: null,
+				},
 				...unwrapped.filter((run) => run.scriptWords !== null),
 			];
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(walk, run, { leading, scopes }, how.isDir);
-		return git ? [git] : [];
+		return git ? [{ ...git, fallback: run.fallback }] : [];
 	});
 	if (gitRuns.length < runs.length) markRepoVarsUnread(walk, words, false);
 	return gits;
@@ -9627,6 +9667,7 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
 		opensScript: st.opensScript,
+		fallback: st.fallback,
 	};
 }
 
@@ -9696,6 +9737,7 @@ const buildBareRun = (words) => ({
 	scriptText: null,
 	scriptEntry: null,
 	opensScript: false,
+	fallback: null,
 });
 
 /**
@@ -9727,6 +9769,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	opensScript: run.opensScript,
 	stdin,
 	pending,
+	fallback: run.fallback,
 });
 
 /** @param {Strip} st @param {number} n */
@@ -9785,6 +9828,7 @@ const resetsEnv = (w, flags) =>
  * @property {ScriptEntry | null} scriptEntry
  * @property {boolean} opensScript
  * @property {string | null} stdin
+ * @property {FallbackPath | null} fallback
  */
 
 /**
@@ -9889,6 +9933,7 @@ function queueFindExecs(st, spans) {
 						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
+						fallback: null,
 					}),
 				);
 		i = first;
@@ -9938,12 +9983,12 @@ function buildStartDirs(starts, spans) {
 /**
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
- *   stdin: string | null, lastpipeEnv: boolean }} run
+ *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
 	st,
-	{ words, leading, chdirs, unread, stdin, lastpipeEnv },
+	{ words, leading, chdirs, unread, stdin, lastpipeEnv, fallback },
 ) => ({
 	words,
 	wrapperWords: [...st.wrapperWords, ...leading],
@@ -9961,6 +10006,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+	fallback: likelierFallback(st.fallback, fallback),
 });
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
@@ -10163,6 +10209,7 @@ function runScript(st, { script, from, lastpipe }, spans) {
 			chdirs: first.chdirs,
 			unread: first.unread,
 			stdin: first.stdin,
+			fallback: first.fallback,
 		});
 	st.pending.unshift(...later);
 }

@@ -874,6 +874,7 @@ const WRAPPERS = new Map([
  * @property {boolean} opensScript
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {import("./shell-parse.js").FallbackPath | null} fallback
  */
 
 /**

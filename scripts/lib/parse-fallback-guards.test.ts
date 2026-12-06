@@ -3,7 +3,12 @@ import type { CoreContext, LoadedCore } from "./core-contract.js";
 import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
+import {
+	buildFallbackShapes,
+	buildHeredoc,
+	buildHereString,
+	STDIN_SHAPES,
+} from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const TRIGGERS: Record<
@@ -322,6 +327,21 @@ const UNWALKED = new Set<string>([
 	"guard-practice-note",
 ]);
 
+// #7188
+const STDIN_SCRIPT_BLIND = new Set<string>([
+	"guard-check-sh",
+	"guard-claimed-bash-write",
+	"guard-cpu-load",
+	"guard-headroom-read",
+	"guard-job-dir-scratch",
+	"guard-npm-install",
+	"guard-pip-install",
+	"guard-root-scratch",
+	"guard-scratch-git",
+	"guard-self-match",
+	"guard-ugrep-pattern",
+]);
+
 const commandGuards = loadedCores("PreToolUse").filter(
 	(c): c is LoadedCore =>
 		!("loadFault" in c) && [c.field].flat().includes("command"),
@@ -357,9 +377,12 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			expect(JSON.stringify(verdict)).not.toContain("rule:parse-fallback");
 		});
 
-		it.each(buildFallbackShapes(command))(
-			"refuses the trigger %s reads with the shared deny",
-			(path, shaped) => {
+		const blind = STDIN_SCRIPT_BLIND.has(name);
+		const shapes = buildFallbackShapes(command);
+
+		it.each(shapes.filter(({ shape }) => !(blind && STDIN_SHAPES.has(shape))))(
+			"refuses the trigger a $shape shape reads with the shared deny",
+			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
 				expect(deny).toContain("rule:parse-fallback");
 				expect(deny).toContain(
@@ -371,6 +394,17 @@ describe("every command guard refuses a judged command a fallback path read (#71
 				);
 			},
 		);
+
+		if (blind)
+			it.each(shapes.filter(({ shape }) => STDIN_SHAPES.has(shape)))(
+				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+				({ shape, shaped }) => {
+					const fed = (shape === "heredoc" ? buildHeredoc : buildHereString)(
+						command,
+					);
+					expect(verdictOf(name, shaped)).toEqual(verdictOf(name, fed));
+				},
+			);
 	});
 
 	describe("guard-cpu-load on a capped load", () => {
@@ -380,13 +414,22 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
 		});
 
-		it.each(buildFallbackShapes(capped))(
-			"refuses it where %s reads it",
-			(_path, shaped) => {
-				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
-					"rule:parse-fallback",
-				);
-			},
-		);
+		it.each(
+			buildFallbackShapes(capped).filter(
+				({ shape }) => !STDIN_SHAPES.has(shape),
+			),
+		)("refuses it in a $shape shape", ({ shaped }) => {
+			expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
+				"rule:parse-fallback",
+			);
+		});
+
+		it.each(
+			buildFallbackShapes(capped).filter(({ shape }) =>
+				STDIN_SHAPES.has(shape),
+			),
+		)("passes it in a $shape shape, as on the main path", ({ shaped }) => {
+			expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
+		});
 	});
 });

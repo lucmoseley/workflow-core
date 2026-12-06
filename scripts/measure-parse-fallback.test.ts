@@ -53,7 +53,12 @@ const measure = (records: object[]) => {
 
 describe("the parse-fallback replay (#7141)", () => {
 	it("counts each distinct command in the window once, and the refusals by path and guard", async () => {
-		const shapes = Object.fromEntries(buildFallbackShapes("rm -rf $X/y"));
+		const shapes = Object.fromEntries(
+			buildFallbackShapes("rm -rf $X/y").map(({ shape, shaped }) => [
+				shape,
+				shaped,
+			]),
+		);
 		const out = measure([
 			buildCall("git status", "t1"),
 			buildCall("git status", "t2"),
