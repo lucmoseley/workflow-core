@@ -3990,7 +3990,7 @@ function walkCommands(parsed, fn, ports) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
-			const lastpipeEnv = () =>
+			const isLastpipeEnvOn = () =>
 				ports.launch?.lastpipeEnv === true ||
 				hasLastpipeAssignment(leading, scope.spans) ||
 				LASTPIPE_ENV_NAMES.some((name) => scope.exported.has(name)) ||
@@ -4009,7 +4009,7 @@ function walkCommands(parsed, fn, ports) {
 				cwd: cwdOf(walk),
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
-					lastpipeEnv,
+					isLastpipeEnvOn,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -4029,7 +4029,7 @@ function walkCommands(parsed, fn, ports) {
 				evalScope: () => evalScopeAt(walk, leading),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
-					lastpipeEnv: lastpipeEnv(),
+					lastpipeEnv: isLastpipeEnvOn(),
 				}),
 				loops: () => forLoopsAround(parsed, segIdx),
 			});
@@ -4173,10 +4173,10 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 /**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ lastpipeEnv: () => boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
+ * @param {{ isLastpipeEnvOn: () => boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
-function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
+function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
 	/** @param {Unwrapped} run @returns {CommandRun} */
@@ -4199,7 +4199,7 @@ function commandRuns(words, cwds, { lastpipeEnv, scope, isDir, stdin }) {
 		if (known) return known;
 		const [first, ...later] = unwrap(words, scope.spans, judged, {
 			stdin: stdin(),
-			lastpipeEnv: lastpipeEnv(),
+			lastpipeEnv: isLastpipeEnvOn(),
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
