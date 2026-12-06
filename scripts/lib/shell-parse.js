@@ -2183,15 +2183,14 @@ function isMessageOpen(lx) {
 }
 
 const PLAIN_SCRIPT = /^[\w/.,:+@%^ \t\n;&|-]*$/;
+const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
 const EVALUATING_OPTION =
-	/^(?:--(?:rcfile|init-file|login|interactive)|[-+][^-]*[ilx]|xtrace$)/;
+	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
 
 /** @param {string} word @param {string[]} spans */
 const isPlainOptionWord = (word, spans) => {
 	const { text, known } = literal(word, spans);
-	return (
-		known && /^[\w+=.,:/@%-]*$/.test(text) && !EVALUATING_OPTION.test(text)
-	);
+	return known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
 };
 
 const PLAIN_WRAPPERS = new Set(["sudo", "command", "nohup", "nice"]);
@@ -2209,7 +2208,7 @@ const INERT_COMMANDS = new Set([
 ]);
 
 /** @param {string} text */
-const runsOnlyInertCommands = (text) =>
+const isInertScript = (text) =>
 	text.split(/[;&|\n]+/).every((segment) => {
 		const head = entryAt(segment.trim().split(/[ \t]+/), 0, "command head");
 		return head === "" || INERT_COMMANDS.has(head);
@@ -2232,7 +2231,7 @@ function isInertScriptArgumentAt(lx, spans, prefix) {
 	const options = words.slice(head + 1, head + 1 + at);
 	if (!options.every((o) => isPlainOptionWord(o, spans))) return false;
 	const { text, known } = literal(script, spans);
-	return known && PLAIN_SCRIPT.test(text) && runsOnlyInertCommands(text);
+	return known && PLAIN_SCRIPT.test(text) && isInertScript(text);
 }
 
 /** @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */

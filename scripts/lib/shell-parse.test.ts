@@ -2203,6 +2203,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`PS4='$(eval "$1")' bash -xc 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
 		[`bash -o xtrace -c 'echo hi' x "true\ngh y"`, ["gh=/start"]],
 		[`env SHELLOPTS=xtrace bash -c 'echo hi' x 'true\ngh y'`, ["gh=/start"]],
+		[`bash --debugger -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
+		[`bash -O extdebug -c 'cd /b' x "a\ngh y"`, ["gh=/start"]],
 		[
 			`echo() { eval "$0"; }; export -f echo; bash -c 'echo hi' 'true\ngh y'`,
 			["gh=/start"],
