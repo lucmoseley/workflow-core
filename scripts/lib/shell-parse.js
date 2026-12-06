@@ -105,8 +105,12 @@ const SCOPE_OPEN = `${SCOPE_MARK}(`;
 const SCOPE_CLOSE = `${SCOPE_MARK})`;
 const ENV_RESET_SHELL = `${CHILD_SHELL_MARK}-`;
 
-/** #6814 @param {string} segment */
+/** @param {string} segment */
 const isChildShellMark = (segment) => segment.startsWith(CHILD_SHELL_MARK);
+
+/** @param {string} segment */
+const isMarkSegment = (segment) =>
+	segment.startsWith(SCOPE_MARK) || isChildShellMark(segment);
 
 /** @param {string} segment */
 const isScopeSegment = (segment) =>
@@ -2001,9 +2005,7 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 	const segments = flatSegments(masked);
 	const opening = segments.findIndex(
 		(seg) =>
-			!seg.startsWith(SCOPE_MARK) &&
-			!isChildShellMark(seg) &&
-			commandWords(seg, { bare: true }).words.length > 0,
+			!isMarkSegment(seg) && commandWords(seg, { bare: true }).words.length > 0,
 	);
 	return segments.some(
 		(seg, i) =>
@@ -3679,7 +3681,11 @@ function openScope(walk) {
 
 /** #6814 @param {Scope} scope @param {boolean} envReset */
 function enterChildShell(scope, envReset) {
-	if (envReset) return forgetNames(scope, [null]);
+	if (envReset)
+		return forgetNames(scope, [
+			...scope.locals.keys(),
+			...Object.keys(scope.vars),
+		]);
 	for (const [name, val] of scope.locals)
 		if (!scope.exported.has(name) || Array.isArray(val))
 			recordAssignment(scope, name, null);
@@ -4255,6 +4261,8 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		const scopeEdge = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
+		if (isChildShellMark(typed))
+			state = enterScriptChildShell(state, typed === ENV_RESET_SHELL, spans);
 		if (typed === SCOPE_OPEN || isChildShellMark(typed)) return;
 		const command = commandAt(parsed, segIdx, typed, scopeEdge);
 		if (command === null) return;
@@ -4482,6 +4490,25 @@ function settleScriptChain(state, depth) {
 		...state,
 		chdirs: [...state.chdirs.slice(0, -1), settled],
 		pending: state.pending.filter((p) => p.depth < depth),
+	};
+}
+
+/** @param {ScriptState} state @param {boolean} envReset @param {string[]} spans @returns {ScriptState} */
+function enterScriptChildShell(state, envReset, spans) {
+	const exports = envReset ? [] : state.exports;
+	const kept = new Set(exports.map((w) => assignedName(w, spans)));
+	return {
+		...state,
+		exports,
+		locals: new Map([...state.locals].filter(([name]) => kept.has(name))),
+		lost: settleLost(
+			state.lost,
+			[
+				...state.locals.keys(),
+				...state.exports.map((w) => assignedName(w, spans)),
+			].filter((name) => !kept.has(name)),
+			false,
+		),
 	};
 }
 
@@ -9470,7 +9497,7 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
-	isChildShellMark,
+	isMarkSegment,
 	commandHead,
 	buildSegmentPlace,
 	unwrapArgv,
