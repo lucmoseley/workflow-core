@@ -332,6 +332,8 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 		["echo '$y pr create' | bash", " bash"],
 		["echo 'export WFC_ALLOW_BRANCH=1' | bash", " bash"],
 		["bash < f.sh", "bash < f.sh"],
+		["bash < 'f.sh'", "bash < 'f.sh'"],
+		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
 		["bash", "bash"],
 	])(
 		"%s, whose text or head cannot be read, passes logged as unjudged once",

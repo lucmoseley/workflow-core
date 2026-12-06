@@ -1,5 +1,6 @@
 const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const {
+	asWritten,
 	parseCommand,
 	runScripts,
 	settledWordText,
@@ -83,7 +84,7 @@ function escapeSetter(command, spans, ctx) {
 			return escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null;
 		ctx.log(
 			"hook-escape: a script's text, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
-			cmd.segment,
+			asWritten(cmd.segment, parsed.spans),
 		);
 		return false;
 	};
