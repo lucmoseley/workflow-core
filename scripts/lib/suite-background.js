@@ -269,26 +269,23 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const noteLaunch = (leading, run) => {
-		const { words, wrapperWords } = run;
+		const { words } = run;
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
-		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
+		if (carriesVar("WFC_SUITE_DETACH", leading, run)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {Run} first
+	 * @param {Run} run
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
-	const typedTimeouts = (
-		cmd,
-		{ words, wrapperWords, typedWrappers },
-		launch,
-	) => {
+	const typedTimeouts = (cmd, run, launch) => {
+		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
 		return typedWrappers
 			.map((at) => at.map((i) => cmd.words[i] ?? ""))
 			.filter(([w = ""]) => isTimeoutWord(w));
@@ -360,8 +357,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		cmd,
 		{ run, words, literals, body, parsedBody, inner },
 	) => {
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
-			return null;
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return null;
 		if (inner.timed.length === 0) return null;
 		const untimed = applyTimed(
 			{ text: body, parsed: parsedBody },
@@ -473,7 +469,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {string[]} rest
 	 */
 	const isTimedUnknownLaunch = (cmd, first, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first.wrapperWords) &&
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first) &&
 		first.typedWrappers.some(([w]) =>
 			isTimeoutWord(cmd.words[w ?? -1] ?? ""),
 		) &&
