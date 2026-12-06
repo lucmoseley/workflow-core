@@ -17,6 +17,7 @@ const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
 const { UUID } = require("./session-uuid.js");
 const {
 	BREAKER_OPEN,
+	BREAKER_TRIAL,
 	buildLaunchRoom,
 	PROBE_HELD,
 	UNPROVEN_LIMIT,
@@ -838,7 +839,9 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			(n) => taken.has(key(row.root, n)),
 		);
 		if ("why" in next) return next;
-		const hold = buildTrustHoldWhy(resumeOf(next)?.seat ?? seat, row.root);
+		const hold =
+			room.trialWhy(row.root, next.prompt) ??
+			buildTrustHoldWhy(resumeOf(next)?.seat ?? seat, row.root);
 		return hold === null ? next : { why: hold };
 	};
 	/** @type {Map<string, number>} */
@@ -906,7 +909,9 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	for (const j of judgements) {
 		if (launches.length >= slots) break;
 		const why =
-			buildHeldWhy(j.root, j.number) ?? buildTrustHoldWhy(seat, j.root);
+			buildHeldWhy(j.root, j.number) ??
+			room.trialWhy(j.root, j.prompt) ??
+			buildTrustHoldWhy(seat, j.root);
 		if (why === null) launch(j.root, [j.number], j.prompt, { gate: true });
 		else skipped.push({ root: j.root, number: j.number, why });
 	}
@@ -1101,7 +1106,7 @@ function decideLaunches(
 	};
 }
 
-const CHECKOUT_SKIPS = [PROBE_HELD, BREAKER_OPEN, UNPROVEN_HELD];
+const CHECKOUT_SKIPS = [PROBE_HELD, BREAKER_OPEN, BREAKER_TRIAL, UNPROVEN_HELD];
 
 /** @param {Decision} decision */
 const isFrontierDependent = (decision) =>
