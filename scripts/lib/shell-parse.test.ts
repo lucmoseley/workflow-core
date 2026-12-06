@@ -107,6 +107,11 @@ const walkMap = <T>(
 	return out;
 };
 
+const scriptTexts = (command: string) =>
+	walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+	);
+
 const walkWritten = (command: string): string[] => {
 	const parsed = parseCommand(command);
 	const out: string[] = [];
@@ -11150,11 +11155,6 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 		expect(words(command)).not.toContain("gh x");
 	});
 });
-
-const scriptTexts = (command: string) =>
-	walkMap(command, (c) =>
-		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
-	);
 
 const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
 	walkMap(
