@@ -1302,7 +1302,7 @@ const isHelpWord = (w, spans) => {
 function ghCall(ws, spans) {
 	const [cmd, ...args] = ws;
 	if (cmd === undefined || !isGhCommand(literal(cmd, spans).text)) return null;
-	const gh = stepGhFlags(args, spans);
+	const gh = stepGhFlags(args, (w) => literal(w, spans));
 	const own = args.slice(0, gh ? args.length - gh.args.length : 0);
 	const help = own.some(
 		(w, i) => isHelpWord(w, spans) && !isRepoFlag(own[i - 1], spans),
@@ -1316,7 +1316,11 @@ const isRepoFlag = (w, spans) => {
 	return text === "-R" || text === "--repo";
 };
 
-/** @typedef {{ text: string, known: boolean }} GhRepo */
+/**
+ * @typedef {{ text: string, known: boolean }} WordRead
+ * @typedef {(word: string) => WordRead} WordReader
+ * @typedef {WordRead} GhRepo
+ */
 
 /**
  * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "after-gh" }} GhCall
@@ -1324,21 +1328,21 @@ const isRepoFlag = (w, spans) => {
 
 /**
  * @param {string[]} words
- * @param {string[]} spans
+ * @param {WordReader} read
  * @param {GhRepo | null} [repo]
  * @returns {GhCall | null}
  */
-function stepGhFlags(words, spans, repo = null) {
+function stepGhFlags(words, read, repo = null) {
 	let args = words;
 	let r = repo;
 	for (let raw = args[0]; raw !== undefined; raw = args[0]) {
-		const f = literal(raw, spans);
+		const f = read(raw);
 		if (!f.text.startsWith("-")) break;
 		let step = 1;
 		if (f.text === "-R" || f.text === "--repo") {
 			const value = args[1];
 			if (value === undefined) return null;
-			r = valueAfter(literal(value, spans), "");
+			r = valueAfter(read(value), "");
 			step = 2;
 		} else if (f.text.startsWith("--repo=")) r = valueAfter(f, "--repo=");
 		else if (f.text.startsWith("-R")) r = valueAfter(f, "-R");
