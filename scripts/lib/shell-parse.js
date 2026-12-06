@@ -740,7 +740,7 @@ const buildSplicePass = (values, unread, holdable) => ({
 	holdable,
 });
 
-/** #6858 https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html */
+/** #6858 */
 const HOLD_UNSOUND_ENV =
 	/^(?:BASH_ENV|ENV|PS4|SHELLOPTS|BASHOPTS|BASH_FUNC_.*)$/;
 
@@ -1845,7 +1845,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		}
 		if (verdict === "checkLift") liftOwed = true;
 		lx.lex(line);
-		if (lx.open() || isInScriptSubstitution(lx, spans)) continue;
+		if (lx.open() || isSubstitutionHeld(lx, spans)) continue;
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2322,7 +2322,7 @@ function openCommandWords(lx, prefix) {
 }
 
 /** #6698 #6811 @param {InstanceType<typeof Lexer>} lx @param {string[]} spans */
-function isInScriptSubstitution(lx, spans) {
+function isSubstitutionHeld(lx, spans) {
 	const lexed = lx.masked();
 	return lx.openSubstitutionStarts().some((at) => {
 		const prefix = lexed.slice(0, at);
@@ -2628,11 +2628,11 @@ function buildHeldWordTest(tracker, quoteOpen, spans) {
 		const depth = tracker.frames.length - 1;
 		return (line) => tracker.clone().lexFrameEnd(line, 0, depth) < 0;
 	}
-	if (!isInScriptSubstitution(tracker, spans)) return null;
+	if (!isSubstitutionHeld(tracker, spans)) return null;
 	return (line) => {
 		const after = tracker.clone();
 		after.lex(line);
-		return isInScriptSubstitution(after, spans);
+		return isSubstitutionHeld(after, spans);
 	};
 }
 
