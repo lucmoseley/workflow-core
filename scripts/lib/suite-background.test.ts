@@ -182,6 +182,14 @@ describe("lib/suite-background.js", () => {
 			expect(verdict(command), command).toBe("deny");
 	});
 
+	it("denies the escape a wrapper drops before npm runs (#6854)", () => {
+		for (const command of [
+			"WFC_SUITE_DETACH=1 sudo npm run test &",
+			"WFC_SUITE_DETACH=1 env -i npm run test &",
+		])
+			expect(verdict(command), command).toBe("deny");
+	});
+
 	it("honours the escape carried through a wrapper", () => {
 		for (const command of [
 			"env WFC_SUITE_DETACH=1 npm run test &",
@@ -194,7 +202,8 @@ describe("lib/suite-background.js", () => {
 			"WFC_SUITE_DETACH=1 setsid npm run test",
 			"WFC_SUITE_DETACH=1 scripts/bg-run.sh run s3 npm run test &",
 			"env WFC_SUITE_DETACH=1 scripts/bg-run.sh run s4 npm run test &",
-			"WFC_SUITE_DETACH=1 sudo npm run test &",
+			"sudo WFC_SUITE_DETACH=1 npm run test &",
+			"WFC_SUITE_DETACH=1 sudo -E npm run test &",
 			"WFC_SUITE_DETACH=1 nice -n 5 npm run test &",
 			"WFC_SUITE_DETACH=1 ionice -c 2 npm run test &",
 			"WFC_SUITE_DETACH=1 xargs -n 1 npm run test &",
