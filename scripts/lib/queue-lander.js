@@ -362,17 +362,20 @@ const aloneAt = (s, name, onto) =>
 	s.alone?.name === name && s.alone.onto === onto ? s.alone.result : null;
 
 /**
- * @param {readonly Member[]} members
+ * @param {Batch} b
  * @param {QueueState} s
  * @param {UnmergedQueue} u
  * @param {string} main
  * @returns {QueueAction}
  */
-function unmergedAction(members, s, u, main) {
+function unmergedAction(b, s, u, main) {
 	const { name } = u.result;
+	const members = included(b);
 	const m = members.find((x) => x.name === name);
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
+	const gone = leaveWithdrawn(s, [m]) ?? movedIn(b, s, [m]);
+	if (gone) return gone;
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
 	if (members[0] === m && u.onto === main)
 		return dropAction(m, main, u.result, s);
@@ -1073,6 +1076,16 @@ const fastForward = (b, s, sha) =>
  */
 function retakeMoved(b, s, members) {
 	if (!retakesMoved(b) && !hasNoVerdict(b, s)) return null;
+	return movedIn(b, s, members);
+}
+
+/**
+ * @param {Batch} b
+ * @param {QueueState} s
+ * @param {readonly Member[]} members
+ * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
+ */
+function movedIn(b, s, members) {
 	for (const m of members) {
 		const r = s.queue.find((q) => q.name === m.name);
 		if (r && r.sha !== m.sha)
@@ -1131,8 +1144,7 @@ function headAction(b, s, main, live) {
 	const landed = landedStep(b, s, main);
 	if (landed) return landed;
 	if (live.search?.phase === "serial") return WAIT;
-	if (s.unmerged?.onto === main)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === main) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const sha = b.integration;
@@ -1156,8 +1168,7 @@ function followerAction(b, s, main, { prev, search }) {
 	const base = prev.integration;
 	if (search?.phase === "serial" || base === null || prev.phase === "merging")
 		return WAIT;
-	if (s.unmerged?.onto === base)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === base) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, base);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const r = wholeRun(b.integration);
@@ -2402,7 +2413,12 @@ async function act(deps, action, run) {
 			if (sha !== null) dropRunsAt(deps, run, { sha, slot: b.slot });
 			const batch = withdrawnFrom(b, action.name);
 			record.write(batch);
-			return { ...run, acting: batch, unmerged: null, alone: null };
+			return {
+				...run,
+				acting: batch,
+				unmerged: unmergedAfter(run.unmerged, action.name),
+				alone: null,
+			};
 		}
 		case "retake-member": {
 			const { member } = action;
@@ -2415,7 +2431,12 @@ async function act(deps, action, run) {
 			});
 			record.write(batch);
 			deps.logQueue("take", member);
-			return { ...run, acting: batch, unmerged: null, alone: null };
+			return {
+				...run,
+				acting: batch,
+				unmerged: unmergedAfter(run.unmerged, member.name),
+				alone: null,
+			};
 		}
 		case "take-waiting": {
 			const b = batchOf(run);

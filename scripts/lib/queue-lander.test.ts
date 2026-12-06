@@ -1521,6 +1521,56 @@ describe("drop and defer", () => {
 		expect(remote.refs.size).toBe(0);
 	});
 
+	describe("settles a later skipped member at the sha it holds now (#7129)", () => {
+		const skipTwo = () =>
+			buildRemoteOf("m0", {
+				a: { sha: "a1", pushedAt: 1 },
+				b: { sha: "b1", pushedAt: 2, conflicts: ["main"] },
+				c: { sha: "c1", pushedAt: 3, refused: "rule:size-line refused it" },
+			});
+		const whileBSettles =
+			(remote: Remote, then: () => void) =>
+			(onto: string, members: readonly Member[]): MergeResult => {
+				if (members.length === 1 && members[0]?.name === "b") then();
+				return fakeMerge(remote, onto, members);
+			};
+
+		it("takes one pushed again in place of the old sha", async () => {
+			const remote = skipTwo();
+			const merge = whileBSettles(remote, () =>
+				remote.refs.set("c", { sha: "c2", pushedAt: 3 }),
+			);
+
+			const { end, actions } = await land(remote, buildFreshDisk(), {
+				merge,
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions).map((d) => d.name)).toEqual(["b"]);
+			expect(kinds(actions)).not.toContain("defer-member");
+			expect(actions).toContainEqual(
+				expect.objectContaining({ kind: "retake-member", was: "c1" }),
+			);
+			expect(remote.main).toBe("merge(m0;a1,c2)");
+		});
+
+		it("leaves one withdrawn without dropping it", async () => {
+			const remote = skipTwo();
+			const merge = whileBSettles(remote, () => remote.refs.delete("c"));
+
+			const { end, actions } = await land(remote, buildFreshDisk(), {
+				merge,
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions).map((d) => d.name)).toEqual(["b"]);
+			expect(actions).toContainEqual(
+				expect.objectContaining({ kind: "leave-withdrawn", name: "c" }),
+			);
+			expect(remote.main).toBe("merge(m0;a1)");
+		});
+	});
+
 	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
@@ -4254,21 +4304,23 @@ describe("the pipeline (#4556)", () => {
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {
 		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		const disk = buildFreshDisk();
-		const merge = (onto: string, members: readonly Member[]): MergeResult => {
-			const b = remote.refs.get("b");
-			if (b?.sha === "b1" && onto === "m0")
-				remote.refs.set("b", { ...b, sha: "b2" });
-			return members.some((m) => m.name === "b") && onto.includes("a1")
+		const merge = (onto: string, members: readonly Member[]): MergeResult =>
+			members.some((m) => m.name === "b") && onto.includes("a1")
 				? { kind: "conflict", name: "b", files: ["b.txt"] }
 				: fakeMerge(remote, onto, members);
-		};
 
 		const { actions } = await land(remote, disk, {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key, ev) =>
-				key !== A || ev.filter((e) => e === "act defer-member").length > 1,
+			gate: (key, ev) => {
+				const b = remote.refs.get("b");
+				if (b?.sha === "b1" && ev.includes("act defer-member"))
+					remote.refs.set("b", { ...b, sha: "b2" });
+				return (
+					key !== A || ev.filter((e) => e === "act defer-member").length > 1
+				);
+			},
 		});
 
 		expect(taken(actions).slice(0, 3)).toEqual([["a@a1"], ["b@b1"], ["b@b2"]]);
