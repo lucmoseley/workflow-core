@@ -1772,7 +1772,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 	/** @param {string[]} texts @param {HeredocBody[]} slots */
 	const keep = (texts, slots) => {
 		kept.push(...texts);
-		lx.keepOpeningsOf(`${texts.join("\n")}\n`);
+		lx.keepScopesAndBodiesOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
@@ -2377,7 +2377,7 @@ function buildFallbackSplitter(lx, spans) {
 		const maskInOverRead = (text) => {
 			if (open === null) return maskText(lx, text);
 			const masked = maskText(open.walk, text);
-			open.walk.carryOpenings();
+			open.walk.carryScopesAndBodies();
 			return masked;
 		};
 		if (split === null)

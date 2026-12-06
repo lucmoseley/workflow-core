@@ -428,20 +428,20 @@ class Lexer {
 		this.carriedScopes = scopes;
 		this.scopes = scopes.clone();
 		this.carriedSubstitutions = substitutions;
-		this.substitutions = substitutions.map((body) => Lexer.buildLoaded(body));
+		this.substitutions = Lexer.loadSubstitutions(substitutions);
 	}
 
 	savedSubstitutions() {
 		return this.substitutions.map((body) => body.save());
 	}
 
-	carryOpenings() {
+	carryScopesAndBodies() {
 		this.carriedScopes = this.scopes.buildCarried();
 		this.carriedSubstitutions = this.savedSubstitutions();
 	}
 
 	/** #6623 #6817 @param {string} text */
-	keepOpeningsOf(text) {
+	keepScopesAndBodiesOf(text) {
 		const walk = this.buildCarrying([]);
 		walk.lex(text);
 		this.carriedScopes = walk.scopes.buildCarried({
@@ -548,7 +548,7 @@ class Lexer {
 				(command) => command && Lexer.buildLoaded(command),
 			),
 			scopes: saved.scopes.clone(),
-			substitutions: saved.substitutions.map((body) => Lexer.buildLoaded(body)),
+			substitutions: Lexer.loadSubstitutions(saved.substitutions),
 			substitutionCloses: [...saved.substitutionCloses],
 			arrayCloses: [...saved.arrayCloses],
 		});
@@ -559,6 +559,11 @@ class Lexer {
 		const lx = new Lexer([]);
 		lx.load(saved);
 		return lx;
+	}
+
+	/** @param {LexState[]} saved */
+	static loadSubstitutions(saved) {
+		return saved.map((body) => Lexer.buildLoaded(body));
 	}
 
 	/** @param {boolean} arithmetic */
