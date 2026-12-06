@@ -2640,6 +2640,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"eval 'cd /'",
 		`eval "alias x='cd /c'"\nx`,
 		'alias x="$UNSET_6714"\nx',
+		'V=cd; alias x="$V /c"\nx',
+		'N=x; alias "$N=cd /c"\nx',
 		"alias x='cd /c'\neval x",
 		`X='a; cd /c'; eval "bash -c 'cd /b; echo '"$X"'"`,
 		`eval "bash -c 'a; cd /c; echo '"$UNSET_6714"`,

@@ -4656,6 +4656,7 @@ function stepScript(state, cw, where) {
 	const stepped = isMaybeCd(own, {
 		text: (w) => knownText(w, spans),
 		argText: (w) => knownText(w, spans),
+		spans,
 		callerScope: null,
 		vars: {},
 		functions: state.functions,
@@ -8196,6 +8197,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 		!isMaybeCd(own, {
 			text: (w) => headText(w, scope),
 			argText: (w) => scopeEvalText(w, scope),
+			spans: walk.parsed.spans,
 			callerScope: copyVars(scope),
 			vars: scope.vars,
 			functions: walk.functions,
@@ -8221,6 +8223,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
  * @typedef {Omit<Bindings, "integers"> & {
  *   text: (word: string) => string | null,
  *   argText: (word: string) => string | null,
+ *   spans: string[],
  *   callerScope: ScopeVars | null,
  *   vars: Record<string, string | undefined>,
  *   bodyMovesCwd: boolean }} CodeReading
@@ -8232,7 +8235,11 @@ function isMaybeCd(own, reading) {
 	const at = commandHeadAt(texts);
 	const head = texts[at];
 	if (head === null || !runsUnshownCode(texts, at)) return false;
-	if (head === "alias") return texts.slice(at + 1).includes(null);
+	if (head === "alias")
+		return (
+			literalAliases(buildReadCommand(own, reading.spans, reading.text)) ===
+			null
+		);
 	return head !== "eval" || !isCwdKeepingEval(own.slice(at + 1), reading);
 }
 
