@@ -167,8 +167,6 @@ const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none lef
 
 const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it with no result and no pass/fail marker when the clock runs out — and the clock counts time spent waiting in the \`--queue\` too. The Bash tool's own timeout does not kill it: an overrun is moved to the background and notifies, and you ${WAIT_SLOT} If guard-suite-concurrency refuses the re-issue, take its corrected command. A run naming its own test files is not refused. Genuinely need the shell timeout? Prefix the command with \`WFC_SUITE_TIMEOUT=1\`.`;
 
-const TYPED_WORD = /^[^ \t\n]+/;
-
 /**
  * #6827
  * @param {Judged} cmd
@@ -178,7 +176,7 @@ const TYPED_WORD = /^[^ \t\n]+/;
  */
 function typedSpelling(cmd, indices, spans) {
 	const cover = typedCover(cmd, indices, spans);
-	return cover?.every((c) => c.quotedRest.length === 0)
+	return cover.every((c) => c.quotedRest.length === 0)
 		? cover.map((c) => c.spelling)
 		: null;
 }
@@ -188,43 +186,44 @@ function typedSpelling(cmd, indices, spans) {
  * @param {Judged} cmd
  * @param {number[]} indices
  * @param {string[]} spans
- * @returns {TypedCover[] | null}
+ * @returns {TypedCover[]}
  */
 function typedCover(cmd, indices, spans) {
-	const cover = [...new Set(indices.map((i) => startAt(cmd, i)))].map(
-		(start) => {
-			const fields = cmd.starts.flatMap((s, i) => (s === start ? [i] : []));
-			const spelling = spellingAt(cmd, start, fields);
-			const quotedRest = fields
-				.filter((i) => !indices.includes(i))
-				.map((i) => shellQuote(literal(wordAt(cmd, i), spans).text));
-			return spelling === null ? null : { start, spelling, quotedRest };
-		},
-	);
-	return cover.every((c) => c !== null) ? cover : null;
+	return [...new Set(indices.map((i) => typedWordAt(cmd, i)))].map((source) => {
+		const fields = cmd.typed.flatMap((t, i) => (t === source ? [i] : []));
+		const quotedRest = fields
+			.filter((i) => !indices.includes(i))
+			.map((i) => shellQuote(literal(wordAt(cmd, i), spans).text));
+		return {
+			start: source.start,
+			spelling: spellingOf(cmd, source, fields),
+			quotedRest,
+		};
+	});
 }
 
-/** @param {Judged} cmd @param {number} at */
-const wordAt = (cmd, at) => entryAt(cmd.words, at, "typed word");
-
-/** @param {Judged} cmd @param {number} at */
-const startAt = (cmd, at) => entryAt(cmd.starts, at, "typed start");
-
-/** @param {Judged} cmd @param {number} start @param {number[]} fields */
-function spellingAt(cmd, start, fields) {
+/**
+ * @param {Judged} cmd @param {import("./shell-parse.js").TypedWord} source
+ * @param {number[]} fields
+ */
+function spellingOf(cmd, source, fields) {
 	const [only, extra] = fields;
 	const own =
-		only !== undefined && extra === undefined ? cmd.words[only] : undefined;
-	return own !== undefined && cmd.segment.startsWith(own, start)
-		? own
-		: (TYPED_WORD.exec(cmd.segment.slice(start))?.[0] ?? null);
+		only === undefined || extra !== undefined ? null : wordAt(cmd, only);
+	return own !== null && source.text.startsWith(own) ? own : source.text;
 }
+
+/** @param {Judged} cmd @param {number} at */
+const wordAt = (cmd, at) => entryAt(cmd.words, at, "field");
+
+/** @param {Judged} cmd @param {number} at */
+const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
 
 /**
  * @typedef {object} Judged
  * @property {string} segment
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {import("./shell-parse.js").TypedWord[]} typed
  * @property {string[]} leading
  * @property {() => [Run, ...Run[]]} runs
  * @property {Chain} chain
@@ -275,7 +274,9 @@ function findLaunches(parsed, ctx, portsOf) {
 	 */
 	const typedAt = (cmd, at) => {
 		const [word] = typedSpelling(cmd, [at], spans) ?? [];
-		return word === undefined ? null : placed(cmd, startAt(cmd, at), word);
+		return word === undefined
+			? null
+			: placed(cmd, typedWordAt(cmd, at).start, word);
 	};
 	/** @param {Judged} cmd @param {number[]} indices */
 	const scriptEnds = (cmd, indices) => {
@@ -317,8 +318,8 @@ function findLaunches(parsed, ctx, portsOf) {
 		);
 		if (detachers.length > 0) detached = true;
 		for (const took of detachers) {
-			const edits = typedCover(cmd, took, spans)?.map((c) => coverEdit(cmd, c));
-			if (edits?.every((e) => e !== null)) drops.push(...edits);
+			const edits = typedCover(cmd, took, spans).map((c) => coverEdit(cmd, c));
+			if (edits.every((e) => e !== null)) drops.push(...edits);
 			else
 				ctx.log(
 					`suite-background: the detacher \`${wrapperHead(cmd, took)}\` sits where the re-issue cannot place it — it is re-issued as typed`,
@@ -380,11 +381,10 @@ function findLaunches(parsed, ctx, portsOf) {
 			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
 			.map((took) => {
 				const cover = typedCover(cmd, took, spans);
-				return /** @type {[string[], string[]]} */ (
-					cover
-						? [cover.map((c) => c.spelling), cover.flatMap((c) => c.quotedRest)]
-						: [took.map((i) => wordAt(cmd, i)), []]
-				);
+				return /** @type {[string[], string[]]} */ ([
+					cover.map((c) => c.spelling),
+					cover.flatMap((c) => c.quotedRest),
+				]);
 			});
 	};
 	/** @param {Judged} cmd @param {number[]} took */
@@ -549,7 +549,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		judge({
 			...cmd,
 			words: rest,
-			starts: cmd.starts.slice(at + 1),
+			typed: cmd.typed.slice(at + 1),
 			runs: () => {
 				const [head, ...tail] = unwrap(rest, spans);
 				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
