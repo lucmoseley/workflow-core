@@ -228,6 +228,17 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
+	it.each(['eval "$X"', 'bash -c "$1"', 'S=x; bash -c "$S$1"'])(
+		"%s logs one unjudged line",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledOnce();
+		},
+	);
+});
+
 describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
 	it.each([
 		"ev''al \"$X\"",
@@ -359,6 +370,24 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		const log = vi.fn();
 		expect(denial(command, { log })).toBeNull();
 		expect(log).not.toHaveBeenCalled();
+	});
+});
+
+describe("a -c script or eval text read in part (#6866)", () => {
+	it.each([
+		'bash -c "export WFC_ALLOW_BRANCH=1; echo $S"',
+		'eval "export WFC_ALLOW_BRANCH=1; echo $S"',
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it('bash -c "true; export $S" passes, logged as unjudged', () => {
+		const log = vi.fn();
+		expect(denial('bash -c "true; export $S"', { log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("went unjudged"),
+			expect.any(String),
+		);
 	});
 });
 
