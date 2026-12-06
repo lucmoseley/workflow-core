@@ -13,13 +13,13 @@ const {
 	ghWords,
 	parseCommand,
 	runScripts,
+	settledLiteral,
 	unmask,
 	walkCommands,
 	walkGit,
 } = require("./shell-parse.js");
 const {
 	carriesVar,
-	literal,
 	scanFlags,
 	stepGhFlags,
 	valueAfter,
@@ -33,6 +33,7 @@ const { WORKTREES } = require("./worktree-dirs.js");
  * @property {(cwd: string, args: string[]) => string | null} ghLookup
  * @typedef {import("./core-contract.js").CoreContext & BranchPublishPorts} BranchPublishContext
  * @typedef {{ reason: string, segment: string }} Refusal
+ * @typedef {import("./shell-words.js").WordReader} WordReader
  */
 
 const MERGE_VALUE_FLAGS =
@@ -381,23 +382,23 @@ function judgeScriptText(
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-words.js").GhCall & { wrapperWords: string[], cwd: string }} gh
- * @param {{ segment: string, leading: string[], spans: string[] }} cmd
+ * @param {Pick<import("./shell-parse.js").Command, "segment" | "leading" | "spans" | "settleWord">} cmd
  * @returns {Refusal | null}
  */
-function judgeGhRun(ctx, gh, { segment, leading, spans }) {
+function judgeGhRun(ctx, gh, { segment, leading, spans, settleWord }) {
 	const repoEnv = carriesVar("GH_REPO", leading, gh.wrapperWords);
-	/** @param {string | undefined} w */
-	const lit = (w) => literal(w ?? "", spans).text;
-	const first = lit(gh.args[0]);
-	if (first === "api") return judgeApi(ctx, spans, segment, gh.args.slice(1));
+	/** @param {string} w */
+	const read = (w) => settledLiteral(w, spans, settleWord);
+	const first = read(gh.args[0] ?? "").text;
+	if (first === "api") return judgeApi(ctx, read, segment, gh.args.slice(1));
 	if (first !== "pr") return null;
-	const pr = stepGhFlags(gh.args.slice(1), spans, gh.repo);
+	const pr = stepGhFlags(gh.args.slice(1), read, gh.repo);
 	if (!pr) return null;
-	const verb = lit(pr.args[0]);
+	const verb = read(pr.args[0] ?? "").text;
 	if (verb === "create" || verb === "new")
 		return refuse(ctx, "This opens a pull request", segment);
 	if (verb !== "merge") return null;
-	return judgeMerge(ctx, spans, {
+	return judgeMerge(ctx, spans, read, {
 		segment,
 		repo: pr.repo,
 		repoEnv,
@@ -410,13 +411,13 @@ const BODY_FLAGS = ["-f", "--raw-field", "-F", "--field", "--input"];
 
 /**
  * @param {BranchPublishContext} ctx
- * @param {string[]} spans
+ * @param {WordReader} read
  * @param {string} segment
  * @param {string[]} args
  * @returns {Refusal | null}
  */
-function judgeApi(ctx, spans, segment, args) {
-	const { endpoint, method, body, mutation } = readApi(args, spans);
+function judgeApi(ctx, read, segment, args) {
+	const { endpoint, method, body, mutation } = readApi(args, read);
 	if (endpoint === "graphql")
 		return mutation
 			? refuse(
@@ -438,22 +439,22 @@ function judgeApi(ctx, spans, segment, args) {
 
 /**
  * @param {string[]} args
- * @param {string[]} spans
+ * @param {WordReader} read
  */
-function readApi(args, spans) {
-	const read = { endpoint: "", method: "", body: false, mutation: false };
+function readApi(args, read) {
+	const found = { endpoint: "", method: "", body: false, mutation: false };
 	/** @param {string} w */
-	const lit = (w) => literal(w, spans).text;
+	const lit = (w) => read(w).text;
 	scanFlags(API_VALUE_FLAGS, args, (kind, name, value) => {
-		if (kind === "arg") read.endpoint ||= lit(value);
+		if (kind === "arg") found.endpoint ||= lit(value);
 		else if (kind === "opt" && (name === "-X" || name === "--method"))
-			read.method = lit(value);
+			found.method = lit(value);
 		else if (kind === "opt" && BODY_FLAGS.includes(name)) {
-			read.body = true;
-			read.mutation ||= lit(value).includes("createPullRequest");
+			found.body = true;
+			found.mutation ||= lit(value).includes("createPullRequest");
 		}
 	});
-	return read;
+	return found;
 }
 
 /**
@@ -468,10 +469,11 @@ function readApi(args, spans) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {string[]} spans
+ * @param {WordReader} read
  * @param {Merge} merge
  * @returns {Refusal | null}
  */
-function judgeMerge(ctx, spans, { segment, repo, repoEnv, cwd, args }) {
+function judgeMerge(ctx, spans, read, { segment, repo, repoEnv, cwd, args }) {
 	let rawSelector = "";
 	/** @type {string | null} */
 	let mergeRepo = null;
@@ -490,14 +492,13 @@ function judgeMerge(ctx, spans, { segment, repo, repoEnv, cwd, args }) {
 	};
 	let selector = "";
 	if (rawSelector) {
-		const sel = literal(rawSelector, spans);
+		const sel = read(rawSelector);
 		if (!sel.known) return unchecked("unreadable pr merge selector");
 		selector = sel.text;
 	}
 	if (selector.startsWith("dependabot/")) return dependabotMerge(ctx, segment);
 	const view = ["pr", "view", ...(selector ? [selector] : [])];
-	const r =
-		mergeRepo === null ? repo : valueAfter(literal(mergeRepo, spans), "");
+	const r = mergeRepo === null ? repo : valueAfter(read(mergeRepo), "");
 	if (r) {
 		if (!r.known) return unchecked("unreadable pr merge repo");
 		view.push("-R", r.text);
