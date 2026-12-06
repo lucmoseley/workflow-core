@@ -26,6 +26,8 @@ const OPEN_TAIL_RE = new RegExp(`[${MARK_BYTES}\`]`, "g");
 
 const IN_COMMAND_FRAMES = /CP*$/;
 
+const UNQUOTED_SUBST_FRAMES = /^C+$/;
+
 const PLAIN_WORD_HEAD = /^[\w.,:/=+@%~-]*$/;
 
 const COPROC_NAME_END = new RegExp(
@@ -258,6 +260,7 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {boolean} escaped
  * @property {boolean} inComment
  * @property {boolean} inBackticks
+ * @property {boolean} heredocBodiesStripped
  * @property {string} heredocLine
  * @property {{ from: LexState, text: string } | null} arith
  * @property {(Body | undefined)[]} bodies
@@ -377,10 +380,11 @@ function closersOf(frames, bodies) {
 }
 
 class Lexer {
-	/** @param {string[]} spans */
-	constructor(spans) {
+	/** @param {string[]} spans @param {{ heredocBodiesStripped?: boolean }} [options] */
+	constructor(spans, { heredocBodiesStripped = false } = {}) {
 		this.spans = spans;
 		this.opens = 0;
+		this.heredocBodiesStripped = heredocBodiesStripped;
 	}
 
 	frames = "";
@@ -423,7 +427,8 @@ class Lexer {
 	isOverRead = false;
 
 	reset(inBackticks = false) {
-		this.load(new Lexer(this.spans).save());
+		const { heredocBodiesStripped } = this;
+		this.load(new Lexer(this.spans, { heredocBodiesStripped }).save());
 		this.inBackticks = inBackticks;
 		this.scopes = this.carriedScopes.clone();
 	}
@@ -496,6 +501,7 @@ class Lexer {
 			escaped,
 			inComment,
 			inBackticks,
+			heredocBodiesStripped,
 			heredocLine,
 			arith,
 			subscripts,
@@ -512,6 +518,7 @@ class Lexer {
 			escaped,
 			inComment,
 			inBackticks,
+			heredocBodiesStripped,
 			heredocLine,
 			arith,
 			subscripts,
@@ -561,9 +568,9 @@ class Lexer {
 		return lx;
 	}
 
-	/** @param {boolean} arithmetic */
-	static buildSubst(arithmetic) {
-		const lx = new Lexer([]);
+	/** @param {boolean} arithmetic @param {boolean} [heredocBodiesStripped] */
+	static buildSubst(arithmetic, heredocBodiesStripped = false) {
+		const lx = new Lexer([], { heredocBodiesStripped });
 		lx.pushSubst(arithmetic);
 		return lx;
 	}
@@ -1077,7 +1084,10 @@ class Lexer {
 		const sigil = this.out.slice(-1);
 		const opens =
 			sigil === "$" ? this.isDollarOpen() : SUBST_SIGILS.includes(sigil);
-		if (sigil && opens) this.substitutions.push(Lexer.buildSubst(false));
+		if (sigil && opens)
+			this.substitutions.push(
+				Lexer.buildSubst(false, this.heredocBodiesStripped),
+			);
 		this.scopes.openParen(this.out.length, this.out);
 		this.out += "(";
 	}
@@ -1250,6 +1260,13 @@ class Lexer {
 
 	/** @param {number} n */
 	openHeredocBody(n) {
+		if (
+			this.heredocBodiesStripped &&
+			UNQUOTED_SUBST_FRAMES.test(this.frames.slice(0, n + 1))
+		) {
+			this.openedAt(n).length = 0;
+			return;
+		}
 		const next = this.openedAt(n).shift();
 		if (!next) return;
 		this.push("H", next);
