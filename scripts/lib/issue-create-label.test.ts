@@ -1329,6 +1329,7 @@ describe("the basis limb (#672)", () => {
 			`${create} --body-file - <<'BODY'\n${lapsing}\n\nre-run the census after a week live\nBODY`,
 		);
 		expect(unbasedToo).toContain(unbased);
+		expect(unbasedToo).not.toContain("whose gate date lapses");
 	});
 
 	it("allows the same bodies once a basis is written, and a measurement window", () => {
