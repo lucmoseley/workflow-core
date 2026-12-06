@@ -11417,6 +11417,15 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		},
 	);
 
+	it("names none on a bare backtick left open at the end, read whole to the end (#6762)", () => {
+		expect(fallbacks("echo `a\nb; npm run test")).toEqual([
+			[`echo ${"$"}`, null],
+			["a", null],
+			["b", null],
+			["npm run test", null],
+		]);
+	});
+
 	it("names the likelier path where two read one command", () => {
 		expect(
 			fallbacks('x="a\nb"; echo `a \\`git push\\` c`; echo "\ngit s"'),

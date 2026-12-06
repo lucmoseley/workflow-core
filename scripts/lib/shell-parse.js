@@ -2028,10 +2028,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		lx.lex(line);
 		return true;
 	};
-	lx.reset();
-	for (const { line, slots } of commandLines) {
-		if (!lexLine(line, slots)) continue;
-		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
+	const keepJoinedUnlessLiftFails = () => {
 		if (liftOwed && !isEveryGuardedWalked(lx.out, pending, spans))
 			keepPerLine();
 		else {
@@ -2043,7 +2040,14 @@ function joinLogicalLines(commandLines, lx, spans) {
 			lx.reset();
 		}
 		liftOwed = false;
+	};
+	lx.reset();
+	for (const { line, slots } of commandLines) {
+		if (!lexLine(line, slots)) continue;
+		if (lx.open() || isInJoinedWordSubstitution(lx, spans)) continue;
+		keepJoinedUnlessLiftFails();
 	}
+	if (lx.inBackticks) keepJoinedUnlessLiftFails();
 	keepPerLine(true);
 	const unclosed = splitter.drain();
 	if (unclosed) keep(unclosed.texts, unclosed.slots, unclosed.path);
