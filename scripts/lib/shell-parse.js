@@ -9453,23 +9453,18 @@ const ghWords = (cmd) =>
 
 /**
  * @param {string} w
- * @param {Pick<Command, "settleWord">} cmd
  * @param {string[]} spans
- * @param {(word: string) => string | null} [settle]
+ * @param {(word: string) => string | null} settle
  * @returns {string | null}
  */
-function settledWordText(w, cmd, spans, settle = cmd.settleWord) {
+function settledWordText(w, spans, settle) {
 	const { text, known } = literal(w, spans);
 	return settledText(settle(w)) ?? (known ? text : null);
 }
 
 /** @param {string} w @param {Scope} scope */
 const scopeEvalText = (w, scope) =>
-	settledWordText(
-		w,
-		{ settleWord: (word) => settleWord(word, scope, "eval") },
-		scope.spans,
-	);
+	settledWordText(w, scope.spans, (word) => settleWord(word, scope, "eval"));
 
 /** @param {(string | null)[]} texts */
 const joinedOrNull = (texts) =>
@@ -9487,11 +9482,9 @@ const NOT_EVAL = Symbol("not eval");
 function evalText(words, cmd, spans) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, cmd, spans);
+	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	const args = rest.map((w) =>
-		settledWordText(w, cmd, spans, cmd.settleScriptWord),
-	);
+	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
 	if (args[0] === "--") args.shift();
 	return joinedOrNull(args);
 }
@@ -9510,7 +9503,7 @@ function scriptInVariable(run, cmd, spans) {
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
 	return joinedOrNull(
-		words.map((w) => settledWordText(w, cmd, spans, cmd.settleScriptWord)),
+		words.map((w) => settledWordText(w, spans, cmd.settleScriptWord)),
 	);
 }
 
