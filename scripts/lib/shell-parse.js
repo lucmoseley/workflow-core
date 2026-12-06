@@ -8055,9 +8055,7 @@ function isMaybeCd(own, reading) {
 /** @param {string[]} args @param {CodeReading} reading */
 function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
-	const texts = args.map(reading.argText);
-	if (texts[0] === "--") texts.shift();
-	const text = joinedOrNull(texts);
+	const text = evalScript(args, reading.argText);
 	if (text === null) return false;
 	const parsed = parseCommand(text);
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
@@ -9470,6 +9468,13 @@ const scopeEvalText = (w, scope) =>
 const joinedOrNull = (texts) =>
 	texts.some((t) => t === null) ? null : texts.join(" ");
 
+/** @param {string[]} args @param {(word: string) => string | null} toText */
+function evalScript(args, toText) {
+	const texts = args.map(toText);
+	if (texts[0] === "--") texts.shift();
+	return joinedOrNull(texts);
+}
+
 const NOT_EVAL = Symbol("not eval");
 
 /**
@@ -9484,9 +9489,9 @@ function evalText(words, cmd, spans) {
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, cmd.settleWord);
 	if (head !== "eval") return head === null ? null : NOT_EVAL;
-	const args = rest.map((w) => settledWordText(w, spans, cmd.settleScriptWord));
-	if (args[0] === "--") args.shift();
-	return joinedOrNull(args);
+	return evalScript(rest, (w) =>
+		settledWordText(w, spans, cmd.settleScriptWord),
+	);
 }
 
 const NOT_IN_VARIABLE = Symbol("not in a variable");
