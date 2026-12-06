@@ -1840,14 +1840,51 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
 
+	const lastCwd = (command: string, isDir: (p: string) => boolean) =>
+		walkMap(
+			command,
+			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+			{ vars: { PWD: "/p", OLDPWD: "/o" }, isDir },
+		).at(-1);
+
 	it.each([
 		["cd /x; cd $PWD; gh y", "/x"],
 		["cd /x; cd /y; cd $OLDPWD; gh y", "/x"],
 		["cd /x; cd $OLDPWD; gh y", "/start"],
-		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/x"],
-	])("reads no stale PWD or OLDPWD after a cd (#6816): %s", (command, dir) => {
-		const env = { PWD: "/p", OLDPWD: "/o" };
-		expect([`gh=${dir}`, "gh="]).toContain(cwds(command, "/start", env).at(-1));
+		["cd /x; PWD=/q; cd $PWD; gh y", "/q"],
+		["cd /x; OLDPWD=/q; cd $OLDPWD; gh y", "/q"],
+		["cd /x && true; cd $PWD; gh y", "/x"],
+		["cd /x; cd ..; cd $OLDPWD; gh y", "/x"],
+	])("sets PWD and OLDPWD after a sure cd (#6952): %s", (command, dir) => {
+		expect(lastCwd(command, () => true)).toBe(`gh=${dir}`);
+	});
+
+	it.each([
+		"cd /x; cd $PWD; gh y",
+		"cd /x; cd /y; cd $OLDPWD; gh y",
+		"cd /x && true; cd $PWD; gh y",
+		"cd /x && cd /y; cd $OLDPWD; gh y",
+		"cd /x || true; cd $PWD; gh y",
+		`cd "$(f)"; cd $PWD; gh y`,
+		"pushd /x; cd $PWD; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown after a cd that may not have run (#6952): %s",
+		(command) => {
+			expect(lastCwd(command, () => false)).toBe("gh=");
+		},
+	);
+
+	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6952)", () => {
+		expect(
+			lastCwd(`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, () => true),
+		).toBe("gh=");
+	});
+
+	it("forgets a PWD set inside a chain whose cd may have failed, once the chain ends (#6952)", () => {
+		const isDir = (p: string) => p !== "/m";
+		expect(lastCwd("cd /m && cd /x; cd $PWD; gh y", isDir)).toBe("gh=");
+		expect(lastCwd("cd /m && cd /x && cd $PWD && gh y", isDir)).toBe("gh=/x");
+		expect(lastCwd("cd /m && cd /x; cd $OLDPWD; gh y", isDir)).toBe("gh=");
 	});
 
 	it("keeps PWD and OLDPWD where no cd ran, or a subshell's cd ended (#6816)", () => {
@@ -4179,6 +4216,20 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	])("moves a -c string's later run through its cd: %s", (command, dirs) => {
 		expect(runDirs(command)).toEqual(dirs);
 	});
+
+	it.each([
+		["flock /l -c 'cd /x; env -C $PWD find . -x'", [""]],
+		[`flock /l -c 'eval "cd /x"; env -C $PWD find . -x'`, [""]],
+		[`flock /l -c 'source ./y; env -C "$OLDPWD" find . -x'`, [""]],
+		["X=/o; flock /l -c 'X=/a; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; cd /x; env -C $X find . -x'", ["/a"]],
+	])(
+		"reads a -c string's wrapper directory in the string's own variables (#6952): %s",
+		(command, dirs) => {
+			const env = { PWD: "/p", OLDPWD: "/o", X: "/env" };
+			expect(runDirs(command, env)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it("does not move a -c string's later run through a cd a function shadows (#6434)", () => {
 		expect(
