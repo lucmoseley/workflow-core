@@ -2602,8 +2602,8 @@ function scriptStart(run, spans) {
  * @returns {ChildLaunch}
  */
 function parseChildLaunch(tracker, run, spans) {
-	const unread = { envReset: true, own: [] };
-	if (!isShellScriptNext(run, spans)) return unread;
+	const resetLaunch = { envReset: true, own: [] };
+	if (!isShellScriptNext(run, spans)) return resetLaunch;
 	const st = buildStrippedRun(run, spans);
 	const { words, assignStart, assignEnd, wi } = commandWords(
 		splitAtOpenWord(tracker).before,
@@ -2611,20 +2611,20 @@ function parseChildLaunch(tracker, run, spans) {
 	const execFlags = words
 		.slice(assignEnd + 1, wi)
 		.map((w) => literal(w, spans).text);
-	if (st.envReset || execFlags.some((f) => /^-[a-z]*c/.test(f))) return unread;
+	if (st.envReset || execFlags.some((f) => /^-[a-z]*c/.test(f)))
+		return resetLaunch;
 	const own = [...words.slice(assignStart, assignEnd), ...st.wrapperWords].map(
 		(w) => launchAssignmentText(w, spans),
 	);
 	return own.every((w) => w !== null)
 		? { envReset: false, own: /** @type {string[]} */ (own) }
-		: unread;
+		: resetLaunch;
 }
 
 const SUBSTITUTION_RE = /\$\(|`|[<>]\(/;
 const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
 
 /**
- * #6954
  * @param {string} w @param {string[]} spans
  * @returns {string | null}
  */
