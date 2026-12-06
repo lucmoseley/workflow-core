@@ -19,7 +19,7 @@ import { loadCores } from "./guard-core-load.js";
 import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
 
-branchPublishFixture();
+branchPublishFixture("read-only");
 
 describe("a pull request is denied", () => {
 	it.each([

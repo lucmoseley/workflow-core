@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { dataOrThrow, readText } from "./file-read.js";
 import { stubGhScript } from "./gh-stub.ts";
 import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture.ts";
@@ -16,6 +16,8 @@ export let elsewhere: string;
 export let logs: string[];
 
 const SHARED = "shared";
+const WORKTREE = "wt";
+const ELSEWHERE = "elsewhere";
 
 const template = defineTemplate((root) => {
 	trioTemplate()(root);
@@ -25,17 +27,38 @@ const template = defineTemplate((root) => {
 	execFileSync("git", ["tag", "v1.2.3"], { cwd: repo });
 });
 
-export const branchPublishFixture = () => {
-	beforeEach(() => {
+const REPOS = [SHARED, WORKTREE, ELSEWHERE];
+
+const setWritable = (writable: boolean) => {
+	for (const repo of REPOS)
+		execFileSync("chmod", ["-R", writable ? "u+w" : "a-w", repo], {
+			cwd: dir,
+		});
+};
+
+export const branchPublishFixture = (
+	repos: "writable" | "read-only" = "writable",
+) => {
+	const readOnly = repos === "read-only";
+	const [setUp, tearDown] = readOnly
+		? [beforeAll, afterAll]
+		: [beforeEach, afterEach];
+	setUp(() => {
 		dir = mkScratchDir("branch-publish-");
 		shared = path.join(dir, SHARED);
-		worktree = path.join(dir, "wt");
-		elsewhere = path.join(dir, "elsewhere");
+		worktree = path.join(dir, WORKTREE);
+		elsewhere = path.join(dir, ELSEWHERE);
 		template.instantiate(dir);
-		logs = [];
+		if (readOnly) setWritable(false);
 	});
 
-	afterEach(() => {
+	beforeEach(() => {
+		logs = [];
+		fs.rmSync(callsPath(), { force: true });
+	});
+
+	tearDown(() => {
+		if (readOnly) setWritable(true);
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 };
