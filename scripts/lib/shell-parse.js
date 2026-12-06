@@ -9037,7 +9037,9 @@ function stripRun(run, { spans, judged, pending, stdin }) {
 		scriptWords: st.scriptWords,
 		scriptText: st.scriptText,
 		scriptEntry: st.scriptEntry,
-		...(st.stdinScriptUnread && { stdinScriptUnread: st.stdinScriptUnread }),
+		...(st.stdinScriptUnread && {
+			stdinScriptUnread: /** @type {const} */ (true),
+		}),
 	};
 }
 
@@ -9135,6 +9137,7 @@ const buildStrip = (run, judged, pending, stdin = null) => ({
 	scriptText: run.scriptText,
 	scriptEntry: run.scriptEntry,
 	stdin,
+	stdinScriptUnread: false,
 	pending,
 });
 
@@ -9193,7 +9196,7 @@ const resetsEnv = (w, flags) =>
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
  * @property {string | null} stdin
- * @property {true} [stdinScriptUnread]
+ * @property {boolean} stdinScriptUnread
  */
 
 /**
@@ -9442,14 +9445,14 @@ function isLastpipeAssignment(word, spans) {
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	if (!readsStdinScript(st, w, spans)) return null;
+	if (!isStdinScriptShell(st, w, spans)) return null;
 	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
 	st.stdinScriptUnread = true;
 	return "done";
 }
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
-const readsStdinScript = (st, w, spans) =>
+const isStdinScriptShell = (st, w, spans) =>
 	SHELLS.includes(w) &&
 	programSource(
 		w,

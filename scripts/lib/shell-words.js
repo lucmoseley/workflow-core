@@ -524,14 +524,19 @@ function commandName(w) {
 const isGhCommand = (w) => commandName(w) === "gh";
 
 /**
- * @typedef {"inline" | "script" | "stdin"} ProgramSource
+ * @typedef {"inline" | "script" | "stdin" | "none"} ProgramSource
  * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
  *   bundles: boolean, plus: boolean }} InterpreterFlags
  */
 
 /** @type {InterpreterFlags} */
 const SHELL_FLAGS = {
-	program: { "-c": "inline", "-s": "stdin" },
+	program: {
+		"-c": "inline",
+		"-s": "stdin",
+		"--version": "none",
+		"--help": "none",
+	},
 	valued: new Set(["-o", "-O", "--rcfile", "--init-file"]),
 	bundles: true,
 	plus: true,
@@ -699,6 +704,7 @@ const hasProgramOption = (options, source) =>
  */
 function shellProgramSource(words) {
 	const { options, at } = parseShellOptions(words);
+	if (hasProgramOption(options, "none")) return { source: "none" };
 	if (hasProgramOption(options, "inline")) return { source: "inline" };
 	if (hasProgramOption(options, "stdin")) return { source: "stdin" };
 	return scriptAt(words, at);
