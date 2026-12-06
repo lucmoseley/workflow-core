@@ -8,6 +8,7 @@ import {
 	buildAgentsBranch,
 	buildListedRow,
 } from "./lib/agents-stop-fake.ts";
+import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	declareOverflowSeat,
@@ -142,6 +143,7 @@ describe("the allowance CLI's trust-drives-exit-code contract (#293, #294)", () 
 
 describe("--cap (#371)", () => {
 	const capEnv = (listing: AgentsAnswer) => {
+		fs.mkdirSync(path.join(dir, "sessions"), { recursive: true });
 		const bin = writeClaudeStub(path.join(dir, "claude"), [
 			buildAgentsBranch(listing),
 		]);
@@ -161,6 +163,7 @@ describe("--cap (#371)", () => {
 			WFC_CLAUDE_BIN: bin,
 			WFC_SESSION_COST_TABLE: table,
 			CLAUDE_CONFIG_DIR: dir,
+			CLAUDE_CODE_SESSION_ID: "",
 			HOME: dir,
 		};
 	};
@@ -228,10 +231,25 @@ describe("--cap (#371)", () => {
 		expect(unreadable).toEqual(readable);
 	});
 
-	it("reads an empty listing as nothing running, not as unreadable", () => {
+	it("reads an empty listing as nothing running where the session registry also lists nobody (#7111)", () => {
 		const cap = capRun(thresholds, []);
 		expect(cap.error).toBeUndefined();
 		expect(cap).toMatchObject({ launch: 2, running: [] });
+	});
+
+	it("refuses an empty listing where the session registry lists a live session (#7111)", () => {
+		fs.mkdirSync(path.join(dir, "sessions"));
+		fs.writeFileSync(
+			path.join(dir, "sessions", "1.json"),
+			JSON.stringify({
+				pid: process.pid,
+				procStart: readProcStartOf(process.pid),
+				sessionId: "s-registry",
+			}),
+		);
+		const cap = capRun(thresholds, []);
+		expect(cap).toMatchObject({ launch: 0 });
+		expect(cap.error).toMatch(/running sessions unreadable/);
 	});
 
 	it("counts only the spend projected to land before the bar resets (#2925)", () => {
