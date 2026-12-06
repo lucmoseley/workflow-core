@@ -144,6 +144,16 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	);
 
 	it.each([
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nx\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+	])(
+		"%s, its $(…) closed past a here-document whose body was read out (#6772)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
 		"x=$'\\'' WFC_ALLOW_BRANCH=1 git commit -m x",
 		"echo $'a\\'b'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"echo \\$'x'; WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -311,6 +321,8 @@ describe("what it does not judge", () => {
 		"gh issue comment 1 --body 'Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a'",
 		"echo 'x <<EOF\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF' > a.txt",
 		"cat > a.txt <<'EOF'\nWFC_ALLOW_BRANCH=1 git commit -m y\nEOF",
+		"a[$(cat <<E\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
+		"a[$(cat <<E; b[0\n]=1 y\nWFC_ALLOW_BRANCH=1 git commit -m x\nE\n)]=1 y",
 		'gh issue comment 1 --body "Run this:\nWFC_ALLOW_BRANCH=1 git commit -m x -- a"',
 		"echo 'x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		'echo "x\nWFC_ALLOW_BRANCH=1 git commit -m x -- a',

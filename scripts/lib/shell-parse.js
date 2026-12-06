@@ -913,7 +913,7 @@ function withScratchSpans(spans, read) {
 
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
-	const lx = new Lexer(spans);
+	const lx = new Lexer(spans, { heredocBodiesStripped: true });
 	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
 		parseCommandLines(subject, lx),
 	);
