@@ -176,7 +176,6 @@ module.exports = {
 	bootLinkProgram,
 	execCopy,
 	handOff,
-	readPinnedCopy,
 	readPinnedCopyOrSay,
 	readRunningProgram,
 	runPinnedCopy,

@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeProcRoot, writeCwd } from "./proc-fake.ts";
 import {
-	readPinnedCopy,
 	readPinnedCopyOrSay,
 	readRunningProgram,
 } from "./refill-control-code.js";
@@ -46,7 +45,7 @@ describe("readRunningProgram (#5571)", () => {
 	});
 });
 
-describe("readPinnedCopy (#7110)", () => {
+describe("readPinnedCopyOrSay (#7110)", () => {
 	let refillDir: string;
 	const pinDir = () =>
 		path.join(refillDir, ".refill-loop-code", "a".repeat(40));
@@ -56,6 +55,10 @@ describe("readPinnedCopy (#7110)", () => {
 		fs.writeFileSync(file, "");
 		return fs.realpathSync(file);
 	};
+	const readSilent = (self: string) =>
+		readPinnedCopyOrSay(self, (line) => {
+			throw new Error(`said: ${line}`);
+		});
 	const pin = () => {
 		writeScript(pinDir(), "refill-loop.js");
 		fs.symlinkSync(pinDir(), path.join(refillDir, ".refill-loop-code.current"));
@@ -77,13 +80,13 @@ describe("readPinnedCopy (#7110)", () => {
 			path.join(refillDir, "checkout"),
 			"refill-panel.js",
 		);
-		expect(readPinnedCopy(self)).toBe(pinned);
+		expect(readSilent(self)).toBe(pinned);
 	});
 
 	it("names nothing for the pinned copy itself", () => {
 		pin();
 		const pinned = writeScript(pinDir(), "refill-panel.js");
-		expect(readPinnedCopy(pinned)).toBeNull();
+		expect(readSilent(pinned)).toBeNull();
 	});
 
 	it("names nothing where the pin carries no such script", () => {
@@ -92,7 +95,7 @@ describe("readPinnedCopy (#7110)", () => {
 			path.join(refillDir, "checkout"),
 			"refill-panel.js",
 		);
-		expect(readPinnedCopy(self)).toBeNull();
+		expect(readSilent(self)).toBeNull();
 	});
 
 	it("names nothing where no loop is pinned", () => {
@@ -100,7 +103,7 @@ describe("readPinnedCopy (#7110)", () => {
 			path.join(refillDir, "checkout"),
 			"refill-panel.js",
 		);
-		expect(readPinnedCopy(self)).toBeNull();
+		expect(readSilent(self)).toBeNull();
 	});
 
 	it("names the failed read and runs its own copy where the pin will not read", () => {
