@@ -1,6 +1,7 @@
 const { refillPath } = require("./refill-dir.js");
 const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
+const { isCommittingPrompt } = require("./unclosed-launch.js");
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -32,8 +33,8 @@ const WORKING_STATES = new Set(["working", "running"]);
  *   | {state: "open", since: number}
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
  * @typedef {{root: string, seat: string, issues: number[], jobId: string|null,
- *   sessionId?: string, pastSessionIds?: string[], launchedAt: number,
- *   finishedAt: number|null}} BreakerLaunch
+ *   prompt: string, sessionId?: string, pastSessionIds?: string[],
+ *   launchedAt: number, finishedAt: number|null}} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
@@ -207,7 +208,12 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 			: { event: null, room: null };
 	if (state.state === "open") {
 		const trial = mine
-			.filter((l) => l.launchedAt > state.since && idsOf(l).length > 0)
+			.filter(
+				(l) =>
+					l.launchedAt > state.since &&
+					idsOf(l).length > 0 &&
+					isCommittingPrompt(l.prompt),
+			)
 			.toSorted((a, b) => a.launchedAt - b.launchedAt)[0];
 		if (trial)
 			return {

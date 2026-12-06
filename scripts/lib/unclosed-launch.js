@@ -3,6 +3,10 @@ const { takesValue } = require("./takes-label.js");
 const IMPLEMENT = takesValue("implement");
 const IMPLEMENT_PREFIX = `/${IMPLEMENT} `;
 
+/** @param {string|undefined} prompt */
+const isCommittingPrompt = (prompt) =>
+	prompt?.startsWith(IMPLEMENT_PREFIX) === true;
+
 /**
  * @typedef {object} UnclosedRecord
  * @property {string} root
@@ -16,7 +20,7 @@ const IMPLEMENT_PREFIX = `/${IMPLEMENT} `;
 /** @param {UnclosedRecord} l @returns {Record<string, number>|null} */
 function readImplementActs(l) {
 	if (l.finishedAt === null || l.issues.length !== 1) return null;
-	if (!l.prompt?.startsWith(IMPLEMENT_PREFIX)) return null;
+	if (!isCommittingPrompt(l.prompt)) return null;
 	return typeof l.acts === "object" ? l.acts : null;
 }
 
@@ -103,6 +107,7 @@ function buildRowPrompt(row, launches) {
 
 module.exports = {
 	buildRowPrompt,
+	isCommittingPrompt,
 	unclosedLaunchOf,
 	unclosedLaunches,
 };

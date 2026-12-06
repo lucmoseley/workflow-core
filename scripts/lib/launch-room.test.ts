@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	BREAKER_OPEN,
+	BREAKER_TRIAL,
 	buildLaunchRoom,
 	buildSpentRoom,
 	PROBE_HELD,
@@ -57,6 +58,13 @@ describe("buildLaunchRoom", () => {
 		expect(room.resumeLeft(ROOT)).toBe(0);
 		room.spend(ROOT);
 		expect(room.spentWhy(ROOT)).toBe(BREAKER_OPEN);
+	});
+
+	it("takes only an /implement launch as an open breaker's trial (#7121)", () => {
+		const room = roomOf({ breakerRoom: { [ROOT]: 1 } });
+		expect(room.trialWhy(ROOT, "/wayfinder 6654")).toBe(BREAKER_TRIAL);
+		expect(room.trialWhy(ROOT, "/implement 6583")).toBeNull();
+		expect(roomOf({}).trialWhy(ROOT, "/wayfinder 6654")).toBeNull();
 	});
 });
 

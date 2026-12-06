@@ -1,9 +1,13 @@
+const { isCommittingPrompt } = require("./unclosed-launch.js");
+
 // guess, #1920
 const UNPROVEN_LIMIT = 3;
 
 const UNPROVEN_HELD = `${UNPROVEN_LIMIT} launches since its checkout's last act are running`;
 const BREAKER_OPEN = "its checkout's throughput breaker is open";
 const PROBE_HELD = "a probe hold stops launches into its checkout";
+const BREAKER_TRIAL =
+	"its checkout's throughput breaker is open and takes only an /implement launch as its trial";
 
 /**
  * @typedef {{history: import("./refill-decide.js").LaunchRecord[],
@@ -80,6 +84,9 @@ function buildLaunchRoom(input) {
 	return {
 		heldWhy,
 		launchLeft: launch.left,
+		/** @param {string} root @param {string} prompt @returns {string|null} */
+		trialWhy: (root, prompt) =>
+			isBreakerOpen(root) && !isCommittingPrompt(prompt) ? BREAKER_TRIAL : null,
 		/** @param {string} root */
 		resumeLeft: (root) => (isBreakerOpen(root) ? 0 : launch.left(root)),
 		/** @param {string} root @returns {string|null} */
@@ -97,6 +104,7 @@ function buildLaunchRoom(input) {
 
 module.exports = {
 	BREAKER_OPEN,
+	BREAKER_TRIAL,
 	buildLaunchRoom,
 	buildProbeHeldRoots,
 	UNPROVEN_LIMIT,
