@@ -9399,6 +9399,12 @@ describe("a quote the per-line fallback sees close inside a quoted backtick subs
 			).toEqual(["git@/start", "git@/start"]);
 		},
 	);
+
+	it("splits the whole stack where a backtick closes over an open inner quote (#6744)", () => {
+		const runs = walkWritten('echo "`\n\\\\\\`\'\\\\\n`"; git push "\ngit s"');
+		expect(runs).toContain('git push "');
+		expect(runs).toContain("git s");
+	});
 });
 
 describe("a heredoc the per-line fallback reads inside a quoted substitution (#6744)", () => {
@@ -9430,12 +9436,6 @@ describe("a heredoc the per-line fallback reads inside a quoted substitution (#6
 			expect(runs).not.toContain("E");
 		},
 	);
-
-	it("splits the whole stack where a backtick closes over an open inner quote", () => {
-		const runs = walkWritten('echo "`\n\\\\\\`\'\\\\\n`"; git push "\ngit s"');
-		expect(runs).toContain('git push "');
-		expect(runs).toContain("git s");
-	});
 
 	it.each([
 		['echo "$(flock "a\nb" cat <<E\n$(git push)\nE\n)"', ["git push"]],
