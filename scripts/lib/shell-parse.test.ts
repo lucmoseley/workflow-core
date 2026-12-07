@@ -92,6 +92,9 @@ const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	...over,
 });
 
+const replayPorts = (everyPass: boolean): Partial<WalkPorts> =>
+	everyPass ? { everyPass: { onSpent: noop } } : {};
+
 const walkMap = <T>(
 	command: string,
 	fn: (cmd: Command) => T,
@@ -797,7 +800,7 @@ describe("walkCommands", () => {
 		(command) => {
 			const settled = (everyPass: boolean) =>
 				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
-					everyPass,
+					...replayPorts(everyPass),
 				}).flat();
 			expect(settled(true)).toContain("A=1");
 			expect(settled(false)).not.toContain("A=1");
@@ -809,7 +812,7 @@ describe("walkCommands", () => {
 			walkMap(
 				"x=A; f() { export $x=1; }; x=B; f",
 				(c) => c.words.map((w) => c.settleWord(w)),
-				{ everyPass: true },
+				replayPorts(true),
 			).flat(),
 		).not.toContain("A=1");
 	});
@@ -822,7 +825,7 @@ describe("walkCommands", () => {
 		(command, settled) => {
 			const settles = (everyPass: boolean) =>
 				walkMap(command, (c) => c.words.map((w) => c.settleWord(w)), {
-					everyPass,
+					...replayPorts(everyPass),
 				}).flat();
 			expect(settles(true)).toContain(settled);
 			expect(settles(false)).not.toContain(settled);
@@ -834,7 +837,7 @@ describe("walkCommands", () => {
 			walkMap(
 				"x=A; f() { x=B; }; f; echo $x",
 				(c) => c.words.map((w) => c.settleWord(w)),
-				{ everyPass },
+				replayPorts(everyPass),
 			).at(-1);
 		expect(settles(true)).toEqual(settles(false));
 	});

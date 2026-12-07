@@ -161,9 +161,10 @@ function decide(command, ctx) {
 		},
 	};
 	const replayPorts = {
-		everyPass: true,
-		onReplaySpent: () => {
-			refused ??= replaySpent(ctx, command);
+		everyPass: {
+			onSpent: () => {
+				refused ??= replaySpent(ctx, command);
+			},
 		},
 	};
 	const pushFell = walkGit(
@@ -420,9 +421,10 @@ function judgeScriptText(
 		},
 		{
 			...ctx,
-			everyPass: true,
-			onReplaySpent: () => {
-				refused ??= replaySpent(ctx, segment);
+			everyPass: {
+				onSpent: () => {
+					refused ??= replaySpent(ctx, segment);
+				},
 			},
 			cwds,
 			callerScope,

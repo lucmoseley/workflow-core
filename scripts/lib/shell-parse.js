@@ -98,7 +98,6 @@ const {
 	TIME_OPTIONS,
 } = require("./shell-body-words.mts");
 const gitAlias = require("./git-alias.js");
-const { noop } = require("./noop.js");
 const {
 	CONFIG_FILE_VARS,
 	UNREAD_ALIAS,
@@ -3732,8 +3731,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
- * @property {boolean} [everyPass]
- * @property {() => void} [onReplaySpent]
+ * @property {{ onSpent: () => void }} [everyPass]
  * @property {FallbackPath | null} [fallback]
  */
 
@@ -4760,9 +4758,9 @@ const walkStart = ({ cwd, fallbackCwd }) =>
 	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
 
 /** @param {WalkBase} ports @returns {Replay | null} */
-const buildReplay = ({ everyPass, onReplaySpent }) =>
+const buildReplay = ({ everyPass }) =>
 	everyPass
-		? { left: REPLAY_STEPS, calling: new Set(), onSpent: onReplaySpent ?? noop }
+		? { left: REPLAY_STEPS, calling: new Set(), onSpent: everyPass.onSpent }
 		: null;
 
 /**
