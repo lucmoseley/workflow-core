@@ -345,7 +345,7 @@ describe("the pre-commit Biome gate", () => {
 		const { code, output } = run(repo, `${CHECK_STAGED} 2>&1`, {
 			WFC_BIOME: stub(repo, "biome", `touch '${marker}'\n`),
 			WFC_MEMINFO: writeMeminfo(100),
-			WFC_STAGED_BIOME_WAIT_MS: "0",
+			WFC_BIOME_WAIT_MS: "0",
 		});
 		expect(code).toBe(2);
 		expect(output).toMatch(

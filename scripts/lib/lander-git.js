@@ -234,10 +234,30 @@ const relandsNamesIn = (text) =>
 		.filter((v) => SHA.test(v));
 
 /**
- * @typedef {{readonly on: string, readonly holds: ReadonlySet<string>}} Reland
- * @typedef {{readonly named: readonly string[],
+ * @typedef {{readonly named: string, readonly by: string}} RelandsName
+ * @typedef {{readonly on: RelandsName,
+ *   readonly holds: ReadonlySet<string>}} Reland
+ * @typedef {{readonly named: readonly RelandsName[],
  *   readonly relands: readonly Reland[]}} RelandsGraph
  */
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ * @returns {ReadonlyArray<{readonly sha: string,
+ *   readonly names: readonly string[]}>}
+ */
+const readLogRelands = (root, args) =>
+	readGit(root, ["log", "--format=%x00%H%n%B", ...args])
+		.split("\0")
+		.slice(1)
+		.map((entry) => {
+			const cut = entry.indexOf("\n");
+			return {
+				sha: entry.slice(0, cut),
+				names: relandsNamesIn(entry.slice(cut + 1)),
+			};
+		});
 
 /**
  * #6909
@@ -246,22 +266,18 @@ const relandsNamesIn = (text) =>
  * @returns {RelandsGraph}
  */
 function relandsGraph(root, of) {
-	const named = relandsNamesIn(
-		readGit(root, [
-			"log",
-			"--format=%B",
-			"--regexp-ignore-case",
-			`--grep=^${RELANDS_TRAILER}:`,
-			of,
-		]),
-	);
+	const named = readLogRelands(root, [
+		"--regexp-ignore-case",
+		`--grep=^${RELANDS_TRAILER}:`,
+		of,
+	]).flatMap(({ sha, names }) => names.map((n) => ({ named: n, by: sha })));
 	/** @type {Set<string>} */
 	const seen = new Set();
 	/** @type {Reland[]} */
 	const relands = [];
-	let hops = named.map((v) => ({ v, on: v }));
+	let hops = named.map((on) => ({ v: on.named, on }));
 	while (hops.length > 0) {
-		/** @type {Array<{v: string, on: string}>} */
+		/** @type {Array<{v: string, on: RelandsName}>} */
 		const next = [];
 		for (const { v, on } of hops) {
 			const at = commitSha(root, v);
@@ -269,16 +285,9 @@ function relandsGraph(root, of) {
 			seen.add(at);
 			/** @type {Set<string>} */
 			const holds = new Set();
-			const entries = readGit(root, [
-				"log",
-				"--format=%x00%H%n%B",
-				`${of}..${at}`,
-			]).split("\0");
-			for (const entry of entries.slice(1)) {
-				const cut = entry.indexOf("\n");
-				holds.add(entry.slice(0, cut));
-				for (const w of relandsNamesIn(entry.slice(cut + 1)))
-					next.push({ v: w, on });
+			for (const { sha, names } of readLogRelands(root, [`${of}..${at}`])) {
+				holds.add(sha);
+				for (const w of names) next.push({ v: w, on });
 			}
 			relands.push({ on, holds });
 		}
@@ -292,16 +301,16 @@ function relandsGraph(root, of) {
  * @param {string} root
  * @param {RelandsGraph} graph
  * @param {string} sha
- * @returns {{named: string, direct: boolean}|null}
+ * @returns {(RelandsName & {readonly direct: boolean})|null}
  */
 function relandedBy(root, { named, relands }, sha) {
 	if (named.length === 0) return null;
 	const tip = commitSha(root, sha);
 	if (tip === null) return null;
-	const direct = named.find((v) => tip.startsWith(v));
-	if (direct !== undefined) return { named: direct, direct: true };
+	const direct = named.find((n) => tip.startsWith(n.named));
+	if (direct !== undefined) return { ...direct, direct: true };
 	const hop = relands.find((r) => r.holds.has(tip));
-	return hop === undefined ? null : { named: hop.on, direct: false };
+	return hop === undefined ? null : { ...hop.on, direct: false };
 }
 
 /**

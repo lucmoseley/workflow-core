@@ -2278,9 +2278,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 						ps: () => ({ ok: false as const, error: "no ps" }),
 					});
 					expect(live).toEqual([]);
-					expect(unread?.chargeMb).toBe(
-						launchChargeMb({ kind: "staged-biome" }),
-					);
+					expect(unread?.chargeMb).toBe(launchChargeMb({ kind: "biome" }));
 					expect(unread?.why).toMatch(/`ps` would not list \(no ps\)/);
 				});
 			});
@@ -2289,7 +2287,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				const Named = "grep scripts/biome-staged.js notes";
 				const Bare =
 					"node /plug/scripts/biome-staged.js --no-errors-on-unmatched";
-				const Charge = launchChargeMb({ kind: "staged-biome" });
+				const Charge = launchChargeMb({ kind: "biome" });
 
 				it("charges a running staged check at every gate, less its tree's PSS, and no line merely naming it", () => {
 					const { suiteDir, tscDir } = queues();
@@ -2320,6 +2318,36 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 							chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
 						},
 					]);
+				});
+
+				it("holds a Biome binary a session launched directly, and the route's wrapper, but not the binary under a wrapper or the editor server (#7313)", () => {
+					const { suiteDir, tscDir } = queues();
+					const Binary =
+						"/r/.dep-stores/c4/node_modules/@biomejs/cli-linux-arm64/biome check --write a.js";
+					const Route = "node scripts/biome-run.mts check a.js";
+					const m = {
+						...buildMachine(
+							{
+								44: Binary,
+								55: Route,
+								56: Binary,
+								66: "grep @biomejs/cli-linux-arm64/biome notes",
+								77: "/r/node_modules/@biomejs/cli-linux-arm64/biome lsp-proxy",
+								88: "/r/node_modules/@biomejs/cli-linux-arm64/biome __run_server",
+							},
+							{ 56: 55 },
+						),
+						treePssKb: () => 300 * 1024,
+					};
+					expect(climbOn(tscDir, m)).toBe(2 * (Charge - 300));
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					expect(readLivePrecommits(m)).toEqual({
+						live: [
+							{ pid: 44, chargeMb: Charge },
+							{ pid: 55, chargeMb: Charge },
+						],
+						unread: null,
+					});
 				});
 
 				it("charges nothing for a row the caller leaves uncharged", () => {

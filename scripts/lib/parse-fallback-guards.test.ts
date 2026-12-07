@@ -148,6 +148,7 @@ const TRIGGERS: Record<
 	"guard-chrome-merge": {
 		command: "node scripts/claude-child.js chrome x 2>&1",
 	},
+	"guard-biome-route": { command: "npx @biomejs/biome check a.js" },
 	"guard-root-find": {
 		command: "find / -name x",
 		ctx: () => ({ pluginRoot: () => "/plugin" }) as Partial<CoreContext>,

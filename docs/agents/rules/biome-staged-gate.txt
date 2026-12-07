@@ -6,8 +6,8 @@ Commit the rest with `commit-paths.js --patch`, which the gate judges as
 committed (#2429).
 
 ONE ROUTE IT DOES NOT COVER: repo-wide drift arriving without a commit. After a
-Biome version bump, run `biome migrate --write` before a repo-wide
-`npx @biomejs/biome check .`.
+Biome version bump, run `biome migrate --write` before a repo-wide Biome
+check.
 
 A LINKED WORKTREE ESCAPES THE MAIN CHECKOUT'S BRANCH CHECK, BUT NOT THE
 GATES: it runs the same gates on the same staged paths (mantahostels#344).
