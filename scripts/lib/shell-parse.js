@@ -7895,15 +7895,29 @@ const isHiddenName = (name) =>
 function runsUnshownCode(texts, at) {
 	const head = texts[at];
 	if (head === undefined) return false;
-	const args = texts.slice(at + 1);
-	if (head === "trap")
+	if (head === "trap") {
+		const args = texts.slice(at + 1);
 		return !(args.every((arg) => arg !== null) && trapsOnlyExit(args));
+	}
 	return head === null || CODE_RUNNERS.has(head);
 }
 
 const NAME_DECLARERS = new Set(["declare", "typeset", "local"]);
 
 const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
+
+/** #7148 */
+const NAME_WRITERS = new Set([
+	...ATTRIBUTE_SETTERS,
+	"let",
+	"unset",
+	"printf",
+	"wait",
+	"read",
+	"getopts",
+	"mapfile",
+	"readarray",
+]);
 
 const READ_VALUED_OPTIONS = "adinNptu";
 
@@ -8018,6 +8032,8 @@ function loopName(word, spans) {
 function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
+	if (typeof head !== "string" || !NAME_WRITERS.has(head))
+		return { harvested: [], unmodelled: [] };
 	const args = texts.slice(at + 1);
 	if (head === "let")
 		return { harvested: [], unmodelled: namesOrUnknown(args, bareNames) };
