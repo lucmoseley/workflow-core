@@ -474,9 +474,14 @@ function readAgentsAllowingEmpty() {
 	return refuseOnThrow(undefined, false, checkedListing, { allowEmpty: true });
 }
 
-/** @returns {Listing} */
-function readAgentsAfterBoot() {
-	return readAgentsAllowingEmpty();
+/**
+ * @param {boolean} emptyTrusted
+ * @returns {Listing}
+ */
+function readAgentsTrusting(emptyTrusted) {
+	return emptyTrusted
+		? readAgentsAllowingEmpty()
+		: listedAgents({ requireSelf: false });
 }
 
 /** @returns {Listing} */
@@ -637,7 +642,7 @@ module.exports = {
 	isListedLive,
 	isTerminalAgent,
 	listedAgents,
-	readAgentsAfterBoot,
+	readAgentsTrusting,
 	readAgentsForBudget,
 	readAgentsForCompaction,
 	readAgentsForCutover,
