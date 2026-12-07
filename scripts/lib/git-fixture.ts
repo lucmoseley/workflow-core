@@ -11,6 +11,7 @@ export type LeakCheckMode = "always" | "first-only";
 
 export interface DefineTemplateOptions {
 	leakCheck?: LeakCheckMode;
+	outsideRepo?: boolean;
 }
 
 export interface InstantiateOptions {
@@ -83,10 +84,12 @@ class Template {
 	private leakChecked = false;
 	private readonly build: BuildFn;
 	private readonly leakCheckMode: LeakCheckMode;
+	private readonly outsideRepo: boolean;
 
-	constructor(build: BuildFn, leakCheckMode: LeakCheckMode) {
+	constructor(build: BuildFn, options: DefineTemplateOptions) {
 		this.build = build;
-		this.leakCheckMode = leakCheckMode;
+		this.leakCheckMode = options.leakCheck ?? "always";
+		this.outsideRepo = options.outsideRepo ?? false;
 	}
 
 	dispose(): void {
@@ -96,7 +99,9 @@ class Template {
 
 	private ensureBuilt(): string {
 		if (this.dir === null) {
-			const dir = mkScratchDir("git-fixture-tpl-");
+			const dir = this.outsideRepo
+				? mkDirOutsideRepo("git-fixture-tpl-")
+				: mkScratchDir("git-fixture-tpl-");
 			try {
 				this.build(dir);
 			} catch (err) {
@@ -396,10 +401,8 @@ export function defineTemplate(
 	buildOrVariants: BuildFn | Record<string, BuildFn>,
 	options: DefineTemplateOptions = {},
 ): TemplateHandle | VariantTemplateHandle {
-	const leakCheckMode = options.leakCheck ?? "always";
-
 	if (typeof buildOrVariants === "function") {
-		const template = new Template(buildOrVariants, leakCheckMode);
+		const template = new Template(buildOrVariants, options);
 		afterAll(() => template.dispose());
 		return {
 			instantiate: (destination: string, instOpts?: InstantiateOptions) =>
@@ -409,7 +412,7 @@ export function defineTemplate(
 
 	const templates = new Map<string, Template>();
 	for (const [name, build] of Object.entries(buildOrVariants))
-		templates.set(name, new Template(build, leakCheckMode));
+		templates.set(name, new Template(build, options));
 	afterAll(() => {
 		for (const template of templates.values()) template.dispose();
 	});
@@ -442,7 +445,6 @@ export function defineKeyedTemplate<
 	buildFor: (key: K) => BuildFn,
 	options: DefineTemplateOptions = {},
 ): KeyedTemplateHandle<K> {
-	const leakCheckMode = options.leakCheck ?? "always";
 	const templates = new Map<string, Template>();
 	afterAll(() => {
 		for (const template of templates.values()) template.dispose();
@@ -453,7 +455,7 @@ export function defineKeyedTemplate<
 			const id = JSON.stringify(key);
 			let template = templates.get(id);
 			if (!template) {
-				template = new Template(buildFor(key), leakCheckMode);
+				template = new Template(buildFor(key), options);
 				templates.set(id, template);
 			}
 			return template.instantiate(destination, instOpts);

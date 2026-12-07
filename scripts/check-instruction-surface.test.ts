@@ -13,7 +13,11 @@ import {
 	it,
 } from "vitest";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	type TemplateHandle,
+} from "./lib/git-fixture.ts";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -89,32 +93,51 @@ const buildBaseline = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
-const writeBaseline = (over: Record<string, unknown> = {}) => {
-	write(BASELINE, JSON.stringify(buildBaseline(over), null, "\t"));
-	run("--rebaseline", "--no-claim");
+const runIn = (at: string, ...args: string[]) => {
+	const r = runInProcess(SCRIPT, ["--root", at, ...args], {
+		env: { ...process.env, GITHUB_ACTIONS: "" },
+	});
+	return {
+		status: r.status,
+		stdout: r.stdout,
+		out: `${r.stdout}${r.stderr}`,
+		json: () => JSON.parse(r.stdout),
+	};
+};
+const run = (...args: string[]) => runIn(dir, ...args);
+
+const writeBaselineIn = (at: string, over: Record<string, unknown> = {}) => {
+	writeIn(at, BASELINE, JSON.stringify(buildBaseline(over), null, "\t"));
+	runIn(at, "--rebaseline", "--no-claim");
 	if (Object.keys(over).length > 0) {
-		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
-		write(BASELINE, JSON.stringify({ ...live, ...over }, null, "\t"));
+		const live = JSON.parse(fs.readFileSync(path.join(at, BASELINE), "utf8"));
+		writeIn(at, BASELINE, JSON.stringify({ ...live, ...over }, null, "\t"));
 	}
 };
+const writeBaseline = (over: Record<string, unknown> = {}) =>
+	writeBaselineIn(dir, over);
 
 const LIB_CORE = "scripts/lib/issue-create-label.js";
 const TAKES_LABEL = "scripts/lib/takes-label.js";
 
-const anchorLibCore = () => {
-	write(
+const anchorLibCoreIn = (at: string) => {
+	writeIn(
+		at,
 		LIB_CORE,
 		'const { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY } };\n',
 	);
-	write(
+	writeIn(
+		at,
 		TAKES_LABEL,
 		'module.exports = { TRIED_WAY: "List what you tried." };\n',
 	);
-	write(
+	writeIn(
+		at,
 		"scripts/lib/shell-parse.js",
 		"module.exports = { parseCommand: (c) => c };\n",
 	);
-	write(
+	writeIn(
+		at,
 		BASELINE,
 		JSON.stringify(
 			buildBaseline({
@@ -131,40 +154,58 @@ const anchorLibCore = () => {
 			"\t",
 		),
 	);
-	run("--rebaseline", "--no-claim");
-};
-
-const run = (...args: string[]) => {
-	const r = runInProcess(SCRIPT, ["--root", dir, ...args], {
-		env: { ...process.env, GITHUB_ACTIONS: "" },
-	});
-	return {
-		status: r.status,
-		stdout: r.stdout,
-		out: `${r.stdout}${r.stderr}`,
-		json: () => JSON.parse(r.stdout),
-	};
+	runIn(at, "--rebaseline", "--no-claim");
 };
 
 const MTS_LIB = "scripts/lib/mts-sibling.mts";
 
-const anchorMtsLibCore = () => {
-	write(
+const anchorMtsLibCoreIn = (at: string) => {
+	writeIn(
+		at,
 		MTS_LIB,
 		'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trim());\n',
 	);
-	write(
+	writeIn(
+		at,
 		"scripts/lib/mts-deep.js",
 		'module.exports = { noted: (s) => readRuleText("mts-deep") + s };\n',
 	);
-	write("docs/agents/rules/mts-deep.txt", "Deep through an import.\n");
-	anchorLibCore();
-	write(
+	writeIn(at, "docs/agents/rules/mts-deep.txt", "Deep through an import.\n");
+	anchorLibCoreIn(at);
+	writeIn(
+		at,
 		LIB_CORE,
 		'const { TRIED_WAY } = require("./takes-label.js");\nconst { trim } = require("./mts-sibling.mts");\nmodule.exports = { decide: (c) => trim(c) && { deny: TRIED_WAY } };\n',
 	);
-	run("--rebaseline", "--no-claim");
+	runIn(at, "--rebaseline", "--no-claim");
 };
+
+const startFrom = (template: TemplateHandle) => {
+	fs.rmSync(dir, { recursive: true, force: true });
+	template.instantiate(dir);
+};
+
+const baselinedTree = defineTemplate(
+	(at) => {
+		buildTreeIn(at);
+		writeBaselineIn(at);
+	},
+	{ outsideRepo: true },
+);
+const libCoreTree = defineTemplate(
+	(at) => {
+		buildTreeIn(at);
+		anchorLibCoreIn(at);
+	},
+	{ outsideRepo: true },
+);
+const mtsLibCoreTree = defineTemplate(
+	(at) => {
+		buildTreeIn(at);
+		anchorMtsLibCoreIn(at);
+	},
+	{ outsideRepo: true },
+);
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "instr-surface-"));
@@ -174,7 +215,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("a tree that still matches its baseline", () => {
 	it("is OK, and says what it counted", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.out).toMatch(/OK/);
@@ -184,7 +225,7 @@ describe("a tree that still matches its baseline", () => {
 
 describe("the mechanical counts", () => {
 	it("warns HOOK-COUNT when a hook entry appears, naming the event, and exits 0", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 		const r = run();
 		expect(r.status).toBe(0);
@@ -207,7 +248,7 @@ describe("the mechanical counts", () => {
 	});
 
 	it("says so where the baseline names no census edition", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 		expect(run().out).toMatch(
 			/against the instruction-surface census as anchored/,
@@ -216,13 +257,13 @@ describe("the mechanical counts", () => {
 
 	describe("hook command text (mantahostels#1923)", () => {
 		it("stays quiet when no hook command's text has moved", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(".claude/settings.json", settings({ PreToolUse: 2, Stop: 1 }));
 			expect(run().out).not.toMatch(/HOOK-COMMAND\b/);
 		});
 
 		it("warns, on tag and subject together, when a hook command's text changes at an unchanged count, quoting the new text and raising no other tag — mantahostels#1899 (a --detach flag added to a live hook command)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				settings({ PreToolUse: 2, Stop: 1 }).replace(
@@ -240,7 +281,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("warns HOOK-COMMAND-GONE when a hook command's script disappears entirely, naming the event and script", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(".claude/settings.json", settings({ PreToolUse: 1, Stop: 1 }));
 			const r = run();
 			expect(r.out).toMatch(/HOOK-COMMAND-GONE\s+PreToolUse scripts\/h1\.sh/);
@@ -248,7 +289,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("reports a hook that moved event honestly, not as gone", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -279,7 +320,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("warns HOOK-COMMAND-NEW for a live command with no baseline row, naming the event and script, a .mts one included (mantahostels#2648, #6227)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -319,7 +360,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("stays quiet on HOOK-COMMAND-NEW where the key is only a moved event", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -357,7 +398,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("reports a second wiring of an already-anchored script as new", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -397,7 +438,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("reports the extra wiring where a script both moves and gains one", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -462,7 +503,7 @@ describe("the mechanical counts", () => {
 			);
 
 		it("warns HOOK-COMMAND-COUNT when two entries collide on one key, giving the key and entry counts", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				bashSettings([
@@ -478,7 +519,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("still warns HOOK-COMMAND-COUNT when two entries share a script and an `if` condition", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			const h = { command: "scripts/h0.sh", if: "Bash(*cat *)" };
 			write(".claude/settings.json", bashSettings([h, h]));
 			expect(run().out).toMatch(
@@ -487,7 +528,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("keys one script wired under two `if` conditions as two rows, not a collision (#1604)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				bashSettings([
@@ -508,7 +549,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("reports an anchored hook that gained an `if` condition as a condition change, not as gone", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				bashSettings([
@@ -527,7 +568,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("--only names a conditioned hook by its whole key", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				bashSettings([
@@ -546,7 +587,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("--only drops a named hook row gone from the live tree, as it reports (#1661)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				bashSettings([
@@ -568,7 +609,7 @@ describe("the mechanical counts", () => {
 		});
 
 		it("counts an exec-form entry by its args, not just command (mantahostels#2301)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				".claude/settings.json",
 				JSON.stringify(
@@ -608,7 +649,7 @@ describe("the mechanical counts", () => {
 	});
 
 	it("warns SKILL-COUNT when a skill directory appears, giving the new count", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		skill("gamma");
 		const r = run();
 		expect(r.out).toMatch(/SKILL-COUNT/);
@@ -638,14 +679,14 @@ describe("the mechanical counts", () => {
 
 describe("the pool the rule inventory was taken over", () => {
 	it("stays quiet on drift under the threshold", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("CLAUDE.md", "x".repeat(1050));
 		expect(run().status).toBe(0);
 		expect(run().out).not.toMatch(/POOL-DRIFT/);
 	});
 
 	it("warns POOL-DRIFT once a pool file has moved past it, naming the file and the inventory it puts in doubt", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("CLAUDE.md", "x".repeat(1200));
 		const r = run();
 		expect(r.out).toMatch(/POOL-DRIFT/);
@@ -654,13 +695,13 @@ describe("the pool the rule inventory was taken over", () => {
 	});
 
 	it("takes the threshold from the command line", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("CLAUDE.md", "x".repeat(1050));
 		expect(run("--threshold", "1").out).toMatch(/POOL-DRIFT/);
 	});
 
 	it("warns POOL-GONE when a pool file has gone missing", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		fs.rmSync(path.join(dir, "AGENTS.md"));
 		expect(run().out).toMatch(/POOL-GONE/);
 	});
@@ -668,7 +709,7 @@ describe("the pool the rule inventory was taken over", () => {
 
 describe("the behavioural verdicts", () => {
 	it("warns when a guard's content has moved, naming its verdict", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("scripts/guard-two.sh", "#!/bin/sh\necho rule two, reworded\n");
 		const r = run();
 		expect(r.status).toBe(0);
@@ -678,7 +719,7 @@ describe("the behavioural verdicts", () => {
 	});
 
 	it("prints the sufficiency half too, not the timing half alone", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("scripts/guard-one.sh", "#!/bin/sh\necho reworded\n");
 		expect(run().out).toMatch(/self-sufficient "yes"/);
 	});
@@ -700,7 +741,7 @@ describe("the behavioural verdicts", () => {
 	});
 
 	it("stays quiet when no guard has moved", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);
 	});
 
@@ -728,7 +769,7 @@ describe("the behavioural verdicts", () => {
 		};
 
 		it("stays quiet on a comments-and-blank-lines edit to a shell guard", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(
 				"scripts/guard-two.sh",
 				"#!/bin/sh\n# why it says so\n\necho rule two   # trailing note\n",
@@ -1168,7 +1209,7 @@ describe("the behavioural verdicts", () => {
 
 	describe("a core in lib/ folds the libs beside it it requires, kit libs aside (#4667)", () => {
 		it("expires the core on a code edit to scripts/lib/takes-label.js", () => {
-			anchorLibCore();
+			startFrom(libCoreTree);
 			write(
 				TAKES_LABEL,
 				'module.exports = { TRIED_WAY: "List the ways you tried." };\n',
@@ -1181,7 +1222,7 @@ describe("the behavioural verdicts", () => {
 		});
 
 		it("expires nothing on a comment-only edit to it", () => {
-			anchorLibCore();
+			startFrom(libCoreTree);
 			write(
 				TAKES_LABEL,
 				'// why\nmodule.exports = { TRIED_WAY: "List what you tried." };\n',
@@ -1190,7 +1231,7 @@ describe("the behavioural verdicts", () => {
 		});
 
 		it("expires nothing on a code edit to a kit lib it requires", () => {
-			anchorLibCore();
+			startFrom(libCoreTree);
 			write(
 				"scripts/lib/shell-parse.js",
 				"module.exports = { parseCommand: (c) => c.trim() };\n",
@@ -1201,7 +1242,7 @@ describe("the behavioural verdicts", () => {
 
 	describe("a core folds a .mts lib beside it, and the rule files its imports reach (#6264)", () => {
 		it("expires the core on a code edit to the .mts lib", () => {
-			anchorMtsLibCore();
+			startFrom(mtsLibCoreTree);
 			write(
 				MTS_LIB,
 				'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trimEnd());\n',
@@ -1212,7 +1253,7 @@ describe("the behavioural verdicts", () => {
 		});
 
 		it("expires nothing on a comment or type-only edit to it", () => {
-			anchorMtsLibCore();
+			startFrom(mtsLibCoreTree);
 			write(
 				MTS_LIB,
 				'// why\nimport { noted } from "./mts-deep.js";\nexport const trim = (s: String): unknown => noted(s.trim());\n',
@@ -1221,7 +1262,7 @@ describe("the behavioural verdicts", () => {
 		});
 
 		it("expires the core on a reworded rule a lib the .mts lib imports names", () => {
-			anchorMtsLibCore();
+			startFrom(mtsLibCoreTree);
 			write("docs/agents/rules/mts-deep.txt", "Deep, reworded.\n");
 			expect(run().out).toMatch(
 				/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js/,
@@ -1230,7 +1271,7 @@ describe("the behavioural verdicts", () => {
 	});
 
 	it("warns GUARD-GONE when a guard the census measured has gone, naming it", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		fs.rmSync(path.join(dir, "scripts/guard-one.sh"));
 		const r = run();
 		expect(r.out).toMatch(/GUARD-GONE/);
@@ -1257,7 +1298,7 @@ describe("the behavioural verdicts", () => {
 
 describe("re-baselining", () => {
 	it("re-anchors the digests and keeps the authored verdicts", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write("scripts/guard-two.sh", "#!/bin/sh\necho rule two, reworded\n");
 		expect(run().out).toMatch(/GUARD-CHANGED/);
 
@@ -1269,7 +1310,7 @@ describe("re-baselining", () => {
 	});
 
 	it("re-anchors the counts too", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		skill("gamma");
 		run("--rebaseline", "--no-claim");
 		expect(run().out).not.toMatch(/SKILL-COUNT/);
@@ -1277,7 +1318,7 @@ describe("re-baselining", () => {
 
 	describe("--only (mantahostels#2105)", () => {
 		it("re-anchors a named guard and leaves an unnamed one still expired", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
 			write("scripts/guard-two.sh", "#!/bin/sh\necho rule two, reworded\n");
 			const before = run().out;
@@ -1293,7 +1334,7 @@ describe("re-baselining", () => {
 		});
 
 		it("leaves the counts untouched even where they have also drifted", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
 			skill("gamma");
 			run("--rebaseline", "--no-claim", "--only", "scripts/guard-one.sh");
@@ -1304,7 +1345,7 @@ describe("re-baselining", () => {
 		});
 
 		it("re-counts the hook entries alone when named as `hooks` (#1879)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 			write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
 			skill("gamma");
@@ -1324,7 +1365,7 @@ describe("re-baselining", () => {
 		});
 
 		it("re-counts the skill directories alone when named as `skills` (#1879)", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 			skill("gamma");
 
@@ -1381,7 +1422,7 @@ describe("re-baselining", () => {
 		});
 
 		it("re-anchors a named poolFiles row and leaves an unnamed one still drifted", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write("CLAUDE.md", "x".repeat(1200));
 			write("AGENTS.md", "y".repeat(700));
 			const before = run().out;
@@ -1397,7 +1438,7 @@ describe("re-baselining", () => {
 		});
 
 		it("takes a comma-separated list of keys", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write("scripts/guard-one.sh", "#!/bin/sh\necho one, reworded\n");
 			write("scripts/guard-two.sh", "#!/bin/sh\necho two, reworded\n");
 			run(
@@ -1410,14 +1451,14 @@ describe("re-baselining", () => {
 		});
 
 		it("is BROKEN on an empty --only", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			const r = run("--rebaseline", "--no-claim", "--only", "");
 			expect(r.status).toBe(2);
 			expect(r.out).toMatch(/--only named no key/);
 		});
 
 		it("is BROKEN on a key naming no row, rather than silently re-anchoring nothing", () => {
-			writeBaseline();
+			startFrom(baselinedTree);
 			write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
 			const r = run(
 				"--rebaseline",
@@ -1442,6 +1483,28 @@ describe("reading git rather than the working tree", () => {
 		identityRepoTemplate(at);
 		gitAt("add", "-A");
 		gitAt("commit", "-q", "-m", "fixture");
+	});
+	const commitIn = (at: string, msg: string) => {
+		gitIn(at, "add", "-A");
+		gitIn(at, "commit", "-q", "-m", msg);
+	};
+	const repoWith = (build: (at: string) => void) =>
+		defineTemplate((at) => {
+			committedTree.instantiate(at);
+			build(at);
+		});
+	const baselinedRepo = repoWith((at) => writeBaselineIn(at));
+	const anchoredRepo = repoWith((at) => {
+		writeBaselineIn(at);
+		commitIn(at, "anchor");
+	});
+	const anchoredLibCoreRepo = repoWith((at) => {
+		anchorLibCoreIn(at);
+		commitIn(at, "anchor");
+	});
+	const anchoredMtsLibCoreRepo = repoWith((at) => {
+		anchorMtsLibCoreIn(at);
+		commitIn(at, "anchor");
 	});
 
 	beforeEach(() => {
@@ -1471,13 +1534,13 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("ignores an uncommitted edit to a guard", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		write("scripts/guard-two.sh", "#!/bin/sh\necho reworded but unsaved\n");
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);
 	});
 
 	it("sees the same edit once it is committed", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 		git("add", "-A");
 		git("commit", "-q", "-m", "reword");
@@ -1494,22 +1557,29 @@ describe("reading git rather than the working tree", () => {
 		expect(run().out).toMatch(/GUARD-CHANGED/);
 	});
 
-	const reword = (wording: string) =>
-		write("scripts/guard-two.sh", `#!/bin/sh\necho ${wording}\n`);
-	const commitGuard = (msg: string) =>
-		git("commit", "-q", "-m", msg, "--", "scripts/guard-two.sh");
+	const rewordIn = (at: string, wording: string) =>
+		writeIn(at, "scripts/guard-two.sh", `#!/bin/sh\necho ${wording}\n`);
+	const commitGuardIn = (at: string, msg: string) =>
+		gitIn(at, "commit", "-q", "-m", msg, "--", "scripts/guard-two.sh");
+	const reword = (wording: string) => rewordIn(dir, wording);
+	const commitGuard = (msg: string) => commitGuardIn(dir, msg);
 
+	let divergedBase = "";
+	const divergedRepo = defineTemplate((at) => {
+		const gitAt = (...args: string[]) => gitIn(at, ...args);
+		baselinedRepo.instantiate(at);
+		divergedBase = gitAt("rev-parse", "--abbrev-ref", "HEAD").trim();
+		gitAt("checkout", "-q", "-b", "side");
+		rewordIn(at, "side wording");
+		commitGuardIn(at, "side");
+		gitAt("checkout", "-q", divergedBase);
+		rewordIn(at, "base wording");
+		commitGuardIn(at, "base");
+		gitAt("checkout", "-q", "side");
+	});
 	const divergeOnGuard = () => {
-		writeBaseline();
-		const base = git("rev-parse", "--abbrev-ref", "HEAD").trim();
-		git("checkout", "-q", "-b", "side");
-		reword("side wording");
-		commitGuard("side");
-		git("checkout", "-q", base);
-		reword("base wording");
-		commitGuard("base");
-		git("checkout", "-q", "side");
-		return base;
+		startFrom(divergedRepo);
+		return divergedBase;
 	};
 
 	const expectRefused = (inProgress: string, finish: string) => {
@@ -1555,7 +1625,7 @@ describe("reading git rather than the working tree", () => {
 	])(
 		"refuses to re-anchor while %s stands, naming how to finish (#6079)",
 		(marker, what, finish) => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			const head = git("rev-parse", "HEAD").trim();
 			fs.writeFileSync(
 				git("rev-parse", "--path-format=absolute", "--git-path", marker).trim(),
@@ -1621,7 +1691,7 @@ describe("reading git rather than the working tree", () => {
 		);
 
 		it("refuses during a conflicted fixup, naming git rebase --continue", () => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			for (const wording of ["first", "second", "third"]) {
 				reword(wording);
 				commitGuard(wording);
@@ -1631,7 +1701,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("re-anchors at a clean edit stop, and names git commit --amend once it stages a change", () => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			reword("edited wording");
 			commitGuard("edit me");
 			rebaseWith("1s/^pick/edit/", "HEAD~1");
@@ -1646,7 +1716,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("leaves a break stop's staged change to the ordinary re-anchor", () => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			reword("before the break");
 			commitGuard("before the break");
 			rebaseWith("1a break", "HEAD~1");
@@ -1659,7 +1729,7 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("ignores an uncommitted hook entry, in the counts and the command texts (#1879)", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 		const out = run().out;
 		expect(out).not.toMatch(/HOOK-COUNT/);
@@ -1667,8 +1737,8 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("--at counts the hook entries at the tree named, not the working tree (#1879)", () => {
+		startFrom(baselinedRepo);
 		const measuredAt = git("rev-parse", "HEAD").trim();
-		writeBaseline();
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 		git("add", "-A");
 		git("commit", "-q", "-m", "hook");
@@ -1687,7 +1757,7 @@ describe("reading git rather than the working tree", () => {
 	it.each(["hooks", "skills"])(
 		"refuses a --only %s --at git cannot resolve, before reading anything (#1977, #2052)",
 		(key) => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			const r = run(
 				"--rebaseline",
 				"--no-claim",
@@ -1703,7 +1773,7 @@ describe("reading git rather than the working tree", () => {
 	);
 
 	it("refuses a settings file git has not been told about, rather than reading it from disk (#2052)", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		git("rm", "-q", "--cached", ".claude/settings.json");
 		git("commit", "-q", "-m", "untrack settings");
 		const r = run();
@@ -1712,7 +1782,7 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("ignores an uncommitted skill directory, in the check and a re-anchor (#1977)", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		skill("gamma");
 		expect(run().out).not.toMatch(/SKILL-COUNT/);
 		run("--rebaseline", "--no-claim", "--only", "skills");
@@ -1722,8 +1792,8 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("--at counts the skill directories at the tree named, not the working tree (#1977)", () => {
+		startFrom(baselinedRepo);
 		const measuredAt = git("rev-parse", "HEAD").trim();
-		writeBaseline();
 		skill("gamma");
 		git("add", "-A");
 		git("commit", "-q", "-m", "skill");
@@ -1740,7 +1810,7 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("counts no committed directory that holds no SKILL.md (#1977)", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		write(".claude/skills/gamma/notes.md", "not a skill\n");
 		git("add", "-A");
 		git("commit", "-q", "-m", "stray dir");
@@ -1748,7 +1818,7 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	it("counts at a root below the repository's top (#1977)", () => {
-		writeBaseline();
+		startFrom(baselinedRepo);
 		const sub = path.join(dir, "sub");
 		fs.mkdirSync(sub);
 		for (const name of fs.readdirSync(dir))
@@ -1853,14 +1923,10 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
-		const commit = (msg: string) => {
-			git("add", "-A");
-			git("commit", "-q", "-m", msg);
-		};
+		const commit = (msg: string) => commitIn(dir, msg);
 
 		it("names a measured guard the commit changed, and the row to re-anchor", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 			commit("reword");
 			const r = run("--touched-by", "HEAD");
@@ -1873,8 +1939,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured guard a merge brought in from its second parent (#6345)", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			git("checkout", "-qb", "side");
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 			commit("reword");
@@ -1889,8 +1954,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("owes every change since the anchor where the row was stale before the commit", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			write("scripts/guard-two.sh", "#!/bin/sh\necho a neighbour's reword\n");
 			commit("neighbour");
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded again\n");
@@ -1903,8 +1967,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("says nothing of a guard another commit left stale", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 			commit("reword");
 			write("CLAUDE.md", "x".repeat(5000));
@@ -1915,7 +1978,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("says nothing where the commit left a guard's bytes as anchored", () => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 			commit("reword");
 			run("--rebaseline", "--no-claim", "--only", "scripts/guard-two.sh");
@@ -2021,8 +2084,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a guard a root commit changed, reading no parent from disk (#5955)", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			git("checkout", "-q", "--orphan", "fresh");
 			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 			commit("a root commit");
@@ -2070,8 +2132,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured lib/ core whose sibling lib the commit changed (#4667)", () => {
-			anchorLibCore();
-			commit("anchor");
+			startFrom(anchoredLibCoreRepo);
 			write(
 				TAKES_LABEL,
 				'module.exports = { TRIED_WAY: "List the ways you tried." };\n',
@@ -2085,7 +2146,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured lib/ core through a script its sibling spawns (#6488)", () => {
-			anchorLibCore();
+			anchorLibCoreIn(dir);
 			write(
 				TAKES_LABEL,
 				'const JUDGE = path.join(__dirname, "..", "judge.js");\nmodule.exports = { TRIED_WAY: "List what you tried.", judge: () => spawnSync(process.execPath, [JUDGE]) };\n',
@@ -2101,8 +2162,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured lib/ core through a .mts lib its sibling imports from (#6264)", () => {
-			anchorMtsLibCore();
-			commit("anchor");
+			startFrom(anchoredMtsLibCoreRepo);
 			write(
 				"scripts/lib/mts-deep.js",
 				"module.exports = { noted: (s) => s };\n",
@@ -2114,8 +2174,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured lib/ core whose .mts sibling the commit changed (#6264)", () => {
-			anchorMtsLibCore();
-			commit("anchor");
+			startFrom(anchoredMtsLibCoreRepo);
 			write(
 				MTS_LIB,
 				'import { noted } from "./mts-deep.js";\nexport const trim = (s: string): string => noted(s.trimEnd());\n',
@@ -2136,8 +2195,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured guard the commit deleted", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			git("rm", "-q", "scripts/guard-one.sh");
 			git("commit", "-q", "-m", "retire");
 			const r = run("--touched-by", "HEAD");
@@ -2150,8 +2208,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("is BROKEN beside --rebaseline", () => {
-			writeBaseline();
-			commit("anchor");
+			startFrom(anchoredRepo);
 			const r = run("--rebaseline", "--no-claim", "--touched-by", "HEAD");
 			expect(r.status).toBe(2);
 			expect(r.out).toMatch(/does not combine with --rebaseline/);
@@ -2163,8 +2220,7 @@ describe("reading git rather than the working tree", () => {
 		])(
 			"is BROKEN past its ceiling on a hung `%s`, naming the git read it killed (#2210, #3167)",
 			(word, read) => {
-				writeBaseline();
-				commit("anchor");
+				startFrom(anchoredRepo);
 				write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 				commit("reword");
 				const hung = writeFaultyGit({ words: [word] }, { sleep: 30 });
@@ -2192,7 +2248,7 @@ describe("reading git rather than the working tree", () => {
 		);
 
 		it("is BROKEN on a revision git cannot resolve", () => {
-			writeBaseline();
+			startFrom(baselinedRepo);
 			const r = run("--touched-by", "no-such-rev");
 			expect(r.status).toBe(2);
 			expect(r.out).toMatch(/git cannot list what no-such-rev changed/);
@@ -2240,7 +2296,7 @@ describe("when it cannot run at all", () => {
 	});
 
 	it("is BROKEN on an unreadable baseline", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write(BASELINE, "{ not json");
 		expect(run().status).toBe(2);
 	});
@@ -2257,7 +2313,7 @@ describe("when it cannot run at all", () => {
 
 describe("the json envelope", () => {
 	it("carries the live and baselined figures side by side", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		write(".claude/settings.json", settings({ PreToolUse: 3, Stop: 1 }));
 		const j = run("--json").json();
 		expect(j.outcome).toBe("WARN");
@@ -2270,7 +2326,7 @@ describe("the json envelope", () => {
 
 describe("a git that will not answer (#3068)", () => {
 	it("is BROKEN, never read as a tree that is no git repo", () => {
-		writeBaseline();
+		startFrom(baselinedTree);
 		const exitsOne = path.join(dir, "git");
 		fs.writeFileSync(exitsOne, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 		const r = runInProcess(SCRIPT, ["--root", dir, "--rebaseline"], {
