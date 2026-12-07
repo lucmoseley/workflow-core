@@ -2026,6 +2026,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
 
+	const headsAtCwd = (command: string, isDir: (p: string) => boolean) =>
+		walkMap(
+			command,
+			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+			{ vars: { PWD: "/p", OLDPWD: "/o" }, isDir },
+		);
+	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
+		headsAtCwd(command, isDir).at(-1);
+
 	it.each([
 		['q && X=/c && cd "$X" && gh y', "gh=/c"],
 		['q && export X=/c && cd "$X" && gh y', "gh=/c"],
@@ -2042,10 +2051,105 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /x; cd $PWD; gh y", "/x"],
 		["cd /x; cd /y; cd $OLDPWD; gh y", "/x"],
 		["cd /x; cd $OLDPWD; gh y", "/start"],
-		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/x"],
-	])("reads no stale PWD or OLDPWD after a cd (#6816): %s", (command, dir) => {
-		const env = { PWD: "/p", OLDPWD: "/o" };
-		expect([`gh=${dir}`, "gh="]).toContain(cwds(command, "/start", env).at(-1));
+		["cd /x; PWD=/q; cd $PWD; gh y", "/q"],
+		["cd /x; OLDPWD=/q; cd $OLDPWD; gh y", "/q"],
+		["cd /x && true; cd $PWD; gh y", "/x"],
+		["cd /x; cd ..; cd $OLDPWD; gh y", "/x"],
+		["cd /x; cd /y; cd -; gh y", "/x"],
+		["cd /x; cd -; cd -; gh y", "/x"],
+	])(
+		"sets PWD and OLDPWD after a sure cd (#6816, #6952): %s",
+		(command, dir) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe(`gh=${dir}`);
+		},
+	);
+
+	it.each([
+		"cd /x; cd $PWD; gh y",
+		"cd /x; cd /y; cd $OLDPWD; gh y",
+		"cd /x && true; cd $PWD; gh y",
+		"cd /x && cd /y; cd $OLDPWD; gh y",
+		"cd /x || true; cd $PWD; gh y",
+		`cd "$(f)"; cd $PWD; gh y`,
+		"pushd /x; cd $PWD; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown after a cd that may not have run (#6816, #6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => false)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /x; cd /y; test -d /z || cd /y; cd $OLDPWD; gh y",
+		"cd /x; PWD=/q; test -d /z || cd /x; cd $PWD; gh y",
+		"cd /x; PWD=/q; if test -d /z; then cd /x; fi; cd $PWD; gh y",
+		"cd /x; cd /y; test -d /z && cd /y && true; cd $OLDPWD; gh y",
+		"cd /x; PWD=/q; test -d /z && cd /x && true; cd $PWD; gh y",
+		"cd /x; PWD=/q; if test -d /z; then cd /x && true; fi; cd $PWD; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown after a cd that may not run to where the walk stands (#6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /x; PWD=/q cd /y; cd $OLDPWD; gh y",
+		"cd /x; readonly PWD; cd /y; cd $PWD; gh y",
+		"cd /x; declare -r OLDPWD; cd /y; cd $OLDPWD; gh y",
+		`cd /x; eval "readonly PWD"; cd /y; cd $PWD; gh y`,
+		"cd /x; cd /y; OLDPWD=/q cd -; gh y",
+		"cd -; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown where bash may not hold the walked cd's values, which a sure cd sets (#6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /y; for i in a b; do cd $OLDPWD; gh y; cd /x; done",
+		"cd /y; while :; do cd $PWD; gh y; cd ..; done",
+		`cd /y; for i in a b; do cd $PWD; gh y; eval "cd /x"; done`,
+		"cd /y; for i in a b; do cd $PWD; gh y; x=cd; $x /x; done",
+	])(
+		"forgets PWD and OLDPWD through a loop whose body may cd, which a sure cd before it sets (#6952): %s",
+		(command) => {
+			const heads = headsAtCwd(command, () => true);
+			expect(heads.find((h) => h.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it("keeps PWD exact past a command that only mentions readonly (#6952)", () => {
+		expect(
+			lastHeadAtCwd(
+				`cd /x; gh pr create --title "make it readonly"; cd $PWD; gh y`,
+				() => true,
+			),
+		).toBe("gh=/x");
+	});
+
+	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6816, #6952)", () => {
+		expect(
+			lastHeadAtCwd(`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, () => true),
+		).toBe("gh=");
+	});
+
+	it("forgets a PWD set inside a chain whose cd may have failed, once the chain ends (#6952)", () => {
+		const isDir = (p: string) => p !== "/m";
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $PWD; gh y", isDir)).toBe("gh=");
+		expect(lastHeadAtCwd("cd /m && cd /x && cd $PWD && gh y", isDir)).toBe(
+			"gh=/x",
+		);
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $OLDPWD; gh y", isDir)).toBe(
+			"gh=",
+		);
+	});
+
+	it("forgets every variable after a source it cannot read, which an unsourced walk keeps (#6952)", () => {
+		expect(cwds("X=/a; cd $X; gh y").at(-1)).toBe("gh=/a");
+		expect(cwds("X=/a; . ./s; cd $X; gh y").at(-1)).toBe("gh=");
+		expect(cwds("X=/a; source ./s; cd $X; gh y").at(-1)).toBe("gh=");
 	});
 
 	it("keeps PWD and OLDPWD where no cd ran, or a subshell's cd ended (#6816)", () => {
@@ -4950,6 +5054,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	])("moves a -c string's later run through its cd: %s", (command, dirs) => {
 		expect(runDirs(command)).toEqual(dirs);
 	});
+
+	it.each([
+		["flock /l -c 'cd /x; env -C $PWD find . -x'", [""]],
+		[`flock /l -c 'eval "cd /x"; env -C $PWD find . -x'`, [""]],
+		[`flock /l -c 'source ./y; env -C "$OLDPWD" find . -x'`, [""]],
+		["X=/o; flock /l -c 'X=/a; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; cd /x; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; for X in /b; do :; done; env -C $X find . -x'", [""]],
+		[
+			"flock /l -c 'X=/a; select X in /b; do break; done; env -C $X find . -x'",
+			[""],
+		],
+		["flock /l -c 'X=/a; source ./s; env -C $X find . -x'", [""]],
+	])(
+		"reads a -c string's wrapper directory in the string's own variables (#6952): %s",
+		(command, dirs) => {
+			const env = { PWD: "/p", OLDPWD: "/o", X: "/env" };
+			expect(runDirs(command, env)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it("does not move a -c string's later run through a cd a function shadows (#6434)", () => {
 		expect(
@@ -7956,27 +8080,36 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		);
 	});
 
+	it("checks the tree a sure cd leaves in PWD, where eval, source and trap leave it unknown (#6952)", () => {
+		expect(
+			treesAndLog(
+				`cd ${SHARED}; git -C "$PWD" checkout x`,
+				{ scope: "shared" },
+				{
+					vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE },
+					isDir: () => true,
+				},
+			),
+		).toEqual([[SHARED], []]);
+	});
+
 	it.each([`eval 'cd ${SHARED}'`, "source ./s", `trap 'cd ${SHARED}' DEBUG`])(
-		"reads no stale PWD or OLDPWD after %s, as after a cd (#6714, #6816)",
+		"reads no stale PWD or OLDPWD after %s (#6714, #6816)",
 		(runs) => {
-			const judged = (command: string) =>
-				treesAndLog(
-					command,
-					{ scope: "shared" },
-					{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
-				);
-			for (const name of ["PWD", "OLDPWD"]) {
-				const afterCd = judged(`cd ${SHARED}; git -C "$${name}" checkout x`);
-				expect(afterCd, name).toEqual([
+			for (const name of ["PWD", "OLDPWD"])
+				expect(
+					treesAndLog(
+						`${runs}; git -C "$${name}" checkout x`,
+						{ scope: "shared" },
+						{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
+					),
+					name,
+				).toEqual([
 					[],
 					[
 						"could not resolve the working tree for a git checkout — branch move allowed unchecked",
 					],
 				]);
-				expect(judged(`${runs}; git -C "$${name}" checkout x`), name).toEqual(
-					afterCd,
-				);
-			}
 		},
 	);
 

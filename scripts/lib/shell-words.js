@@ -905,6 +905,7 @@ const WRAPPERS = new Map([
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
  */
 
