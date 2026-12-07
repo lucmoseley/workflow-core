@@ -472,7 +472,7 @@ const CORE_LABELS = [
 		name: FAMILY_BRAKE_LABEL,
 		color: "B60205",
 		description:
-			"An area's findings breed faster than they close: new ones are posted here, not filed, until it closes.",
+			"An area's findings breed faster than they close: new ones post here, not filed, until it closes.",
 	},
 	{
 		name: URGENT_LABEL,
