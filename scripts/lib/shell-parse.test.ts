@@ -9147,6 +9147,15 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
 
+	it("judges a function body's git once, at its definition, doubting an export there that a top-level one settles while the scope settles an assignment beside it (#3997, #7247)", () => {
+		expect(
+			trees(`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`),
+		).toEqual([SHARED]);
+		expect(
+			trees(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
+		).toEqual([WORKTREE, SHARED]);
+	});
+
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
 			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(

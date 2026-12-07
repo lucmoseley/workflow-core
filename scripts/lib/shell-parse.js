@@ -3731,8 +3731,6 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
- * @property {boolean} [everyPass]
- * @property {() => void} [onReplaySpent]
  * @property {FallbackPath | null} [fallback]
  */
 
@@ -3741,7 +3739,12 @@ function settleWord(word, scope, mode = "split") {
  * @typedef {{ judged: ((item: T) => boolean) | null }} Judging
  */
 
-/** @typedef {WalkBase & Judging<Command>} WalkPorts */
+/**
+ * @typedef {WalkBase & Judging<Command> & {
+ *   everyPass?: boolean,
+ *   onReplaySpent?: () => void,
+ * }} WalkPorts
+ */
 
 /** @type {WalkPorts} */
 const TEXT_ONLY_PORTS = Object.freeze({
