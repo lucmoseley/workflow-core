@@ -688,10 +688,11 @@ const isWriteRedirect = (kind) =>
  * @property {Join[]} joins
  * @property {boolean[]} lifted
  * @property {Map<number, HeldChain>} chains
- * @property {Map<number, (string | null)[]>} unreadSplices
+ * @property {Map<number, UnreadSplices>} unreadSplices
  * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
+ * @typedef {{ names: (string | null)[], scriptEnd: number }} UnreadSplices
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
@@ -876,15 +877,43 @@ function probeSplice(name, scope) {
  * @param {Parsed} parsed @param {Splice[]} found @param {Map<string, Probed>} values
  */
 function splicesBySegment(parsed, found, values) {
-	/** @type {Map<number, (string | null)[]>} */
+	/** @type {Map<number, UnreadSplices>} */
 	const bySegment = new Map();
+	const ends = scriptEnds(parsed.segments);
 	parsed.segments.forEach((segment, segIdx) => {
-		const names = marksIn(asWritten(segment, parsed.spans), SPLICE_RE, found)
-			.filter((s) => splicedText(values, s) === null)
-			.map((s) => (values.get(s.key)?.kind === "env" ? s.name : null));
-		if (names.length > 0) bySegment.set(segIdx, names);
+		const text = asWritten(segment, parsed.spans);
+		const names = [...text.matchAll(SPLICE_RE)].flatMap((m) => {
+			const s = found[Number(requiredGroup(m, 1, SPLICE_RE))];
+			if (s === undefined || splicedText(values, s) !== null) return [];
+			const after = text.charAt((m.index ?? 0) + m[0].length);
+			const env = values.get(s.key)?.kind === "env";
+			return [env && !SPLICE_JOINED.test(after) ? s.name : null];
+		});
+		const scriptEnd = ends.get(segIdx) ?? segIdx + 1;
+		if (names.length > 0) bySegment.set(segIdx, { names, scriptEnd });
 	});
 	return bySegment;
+}
+
+/** #7152 */
+const SPLICE_JOINED = /[<>=[(+]/;
+
+/** #7152 @param {string[]} segments @returns {Map<number, number>} */
+function scriptEnds(segments) {
+	/** @type {Map<number, number>} */
+	const ends = new Map();
+	/** @type {number[]} */
+	const opens = [];
+	segments.forEach((segment, segIdx) => {
+		if (segment === SCOPE_OPEN) opens.push(segIdx);
+		if (segment !== SCOPE_CLOSE) return;
+		const open = opens.pop();
+		if (open === undefined || !isChildShellMark(segments[open + 1] ?? ""))
+			return;
+		for (let inner = open + 1; inner < segIdx; inner++)
+			if (!ends.has(inner)) ends.set(inner, segIdx);
+	});
+	return ends;
 }
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
@@ -3793,6 +3822,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {string} arPrev
  * @property {string} arLast
  * @property {Replay | null} replay
+ * @property {number} spliceDoubtEnd
  */
 
 /**
@@ -3841,6 +3871,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	arPrev: "",
 	arLast: "",
 	replay: null,
+	spliceDoubtEnd: -1,
 });
 
 /**
@@ -5150,6 +5181,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
 	const { possibleRuns } = shellDefinitions(parsed);
+	let doubtEnd = -1;
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, {
 			snapshot: () => scriptSnapshot(state),
@@ -5159,7 +5191,8 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		const before = call ? scriptSnapshot(state) : null;
 		state = doubtScriptBodyWrites(state, parsed, segIdx, spans);
 		stepScriptSegment(segment, segIdx);
-		if (isSpliceUnread(parsed, segIdx, scriptScope))
+		doubtEnd = Math.max(doubtEnd, spliceDoubtEnd(parsed, segIdx, scriptScope));
+		if (segIdx < doubtEnd)
 			state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
 		if (call && before) {
 			const where = { parsed, segIdx: call.head, spans };
@@ -9313,23 +9346,38 @@ const EVAL_START = "/\0eval";
 const cwdOf = (walk) => walk.dirs.dirs[0];
 
 /** @param {Parsed} parsed @param {number} segIdx @param {Scope} scope */
-const isSpliceUnread = (parsed, segIdx, scope) =>
-	(parsed.unreadSplices.get(segIdx) ?? []).some(
+const spliceDoubtEnd = (parsed, segIdx, scope) => {
+	const unread = parsed.unreadSplices.get(segIdx);
+	const isUnread = unread?.names.some(
 		(name) => name === null || !isEnvWord(name, scope),
 	);
+	return unread && isUnread ? unread.scriptEnd : -1;
+};
 
-/** @param {string} name @param {Scope} scope */
+/** #7152 @param {string} name @param {Scope} scope */
 function isEnvWord(name, scope) {
 	const value = scope.vars[name];
 	if (value === undefined || scope.locals.has(name) || scope.dead.has(name))
 		return false;
-	return Boolean(literalValue(value, scope, "strict"));
+	return Boolean(literalValue(value, scope, "strict")) && isInertText(value);
 }
+
+/** @param {string} value */
+const isInertText = (value) =>
+	/^[\w./:+%@-]+$/.test(value) && !RESERVED_WORDS.has(value);
+
+/** https://www.gnu.org/software/bash/manual/html_node/Reserved-Words.html */
+const RESERVED_WORDS = new Set(
+	"if then elif else fi time for in until while do done case esac coproc select function".split(
+		" ",
+	),
+);
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
 function doubtSplicedCwd(walk, segIdx, segment) {
-	if (!isSpliceUnread(walk.parsed, segIdx, walk.scope)) return;
-	doubtCwdAt(walk, segIdx, segment);
+	const end = spliceDoubtEnd(walk.parsed, segIdx, walk.scope);
+	walk.spliceDoubtEnd = Math.max(walk.spliceDoubtEnd, end);
+	if (segIdx < walk.spliceDoubtEnd) doubtCwdAt(walk, segIdx, segment);
 }
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */

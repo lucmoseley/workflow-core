@@ -2744,6 +2744,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`X='a; cd /c'; bash -c "cd /b; echo $X\ngh y"`, {}, "gh=/c"],
 		[`X=('a; cd /c' b); bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
 		[`bash -c 'cd /b\ncd '"$X"'\ngh y'`, { X: "/c" }, "gh=/c"],
+		[`bash -c "cd /b; echo $X; cd /c\ngh y"`, { X: "a" }, "gh=/c"],
 		[`bash -c "cd /b; echo $?\ngh y"`, {}, "gh=/b"],
 	])(
 		"walks an outer variable spliced into a split shell script as script text, %s (#6697)",
@@ -2765,6 +2766,31 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"loses the cwd at a splice a split shell script cannot read, %s (#6697)",
 		(command, vars) => {
 			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		[`bash -c "cd /b; echo $X; cd /c\ngh y"`, { X: "#" }],
+		[`bash -c "cd $X\ngh y"`, { X: "~", HOME: "/home/u" }],
+		[`bash -c "cd /b; $X true; then cd /c; fi\ngh y"`, { X: "if" }],
+		[`f() { bash -c 'cd /b; echo '"$1"'; cd /c\ngh y'; }; f '#'`, {}],
+		[`bash -c "cd $X</dev/null\ngh y"`, { X: "7" }],
+		[`bash -c "$X=/z; cd c\ngh y"`, { X: "CDPATH" }],
+		[`bash -c "cd {$X}\ngh y"`, { X: "/c,/d" }],
+	])(
+		"loses the cwd at an env value a split shell script reads as syntax, unlike #7152's inert-value row, %s (#7152)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		[`bash -c "cd /a; echo $X; X=1; cd /c\ngh y"`, { X: "ok" }],
+		[`bash -c "cd $X; unset X; cd /c\ngh y"`, { X: "/d" }],
+	])(
+		"keeps an env splice read at its own segment read after its script rebinds the name, %s (#7152)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=/c");
 		},
 	);
 
