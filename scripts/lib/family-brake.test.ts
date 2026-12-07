@@ -9,6 +9,7 @@ import {
 	brakesOf,
 	heldBehind,
 	isRankedBug,
+	isReachAdded,
 	parseFilings,
 	reachRefusal,
 	replay as replayFilings,
@@ -357,6 +358,17 @@ describe("reachRefusal", () => {
 				typed(["git -C ../x status"], ["/r/scripts/lib/shell-parse.js"]),
 			),
 		).toContain("edited /r/scripts/lib/shell-parse.js");
+	});
+});
+
+describe("isReachAdded (#7262)", () => {
+	it("is true only where the edit writes a first Reached by line the body did not hold", () => {
+		expect(isReachAdded("Repro.\n", REACHED)).toBe(true);
+		expect(isReachAdded("Repro.\n", "Repro.\n\nMore.\n")).toBe(false);
+		expect(isReachAdded(REACHED, `${REACHED}\nMore.\n`)).toBe(false);
+		expect(
+			isReachAdded(REACHED, REACHED.replace("../x status", "../y status")),
+		).toBe(true);
 	});
 });
 

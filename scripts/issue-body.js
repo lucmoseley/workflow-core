@@ -23,6 +23,8 @@ const { caught, ignoreFailure } = require("./lib/caught.js");
 const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
+const { isReachAdded, reachRefusal } = require("./lib/family-brake.mts");
+const { readSessionCalls } = require("./lib/session-calls.mts");
 
 /**
  * @typedef {{command?: string, issue?: string, repo?: string, file?: string,
@@ -254,13 +256,30 @@ const repoArgs = (repo) => (repo ? ["--repo", repo] : []);
  * @returns {string}
  */
 function fetchBody(issue, repo) {
+	return fetchField(issue, repo, "body").replace(/\r\n/g, "\n");
+}
+
+/**
+ * @param {number|string} issue
+ * @param {string|undefined} repo
+ * @returns {string}
+ */
+const fetchTitle = (issue, repo) => fetchField(issue, repo, "title");
+
+/**
+ * @param {number|string} issue
+ * @param {string|undefined} repo
+ * @param {"body" | "title"} field
+ * @returns {string}
+ */
+function fetchField(issue, repo, field) {
 	const out = gh([
 		"issue",
 		"view",
 		String(issue),
 		...repoArgs(repo),
 		"--json",
-		"body",
+		field,
 	]);
 	/** @type {unknown} */
 	let parsed;
@@ -272,10 +291,10 @@ function fetchBody(issue, repo) {
 			{ cause: e },
 		);
 	}
-	const body = asObject(parsed)?.body;
-	if (typeof body !== "string")
-		throw new Error(`issue ${issue} returned no body field`);
-	return body.replace(/\r\n/g, "\n");
+	const value = asObject(parsed)?.[field];
+	if (typeof value !== "string")
+		throw new Error(`issue ${issue} returned no ${field} field`);
+	return value;
 }
 
 /**
@@ -758,6 +777,29 @@ function readGateWriteOnce(before, after, own) {
 	return read;
 }
 
+/** @type {Map<string, string | null>} */
+const reachVerdicts = new Map();
+
+/**
+ * @param {string} before
+ * @param {string} after
+ * @param {string|undefined} repo
+ * @param {number|string} issue
+ * @returns {string | null}
+ */
+function reachRefusalOnce(before, after, repo, issue) {
+	if (!isReachAdded(before, after)) return null;
+	const key = JSON.stringify([issue, repo, after]);
+	const known = reachVerdicts.get(key);
+	if (known !== undefined) return known;
+	const verdict = reachRefusal(
+		{ title: fetchTitle(issue, repo), body: after },
+		(session) => readSessionCalls(session),
+	);
+	reachVerdicts.set(key, verdict);
+	return verdict;
+}
+
 /**
  * @param {string} before
  * @param {string} after
@@ -773,6 +815,8 @@ function refuseGateFaults(before, after, repo, issue) {
 		writeFd(2, handover);
 	}
 	refuseNonIssueNumber(issue);
+	const reach = reachRefusalOnce(before, after, repo, issue);
+	if (reach) throw new CallerError(`Nothing written: ${reach}`);
 	const selfReview = selfReviewRefusal(after, before);
 	if (selfReview)
 		throw new CallerError(`Nothing written: this edit adds ${selfReview}`);
