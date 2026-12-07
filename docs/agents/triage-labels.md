@@ -136,7 +136,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `origin:<class>`
 
-**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which ranks and brakes apart from other filings (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
+**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which ranks apart and alone trips a brake (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
 
 ## `fault-signature`
 
