@@ -30,8 +30,8 @@ interface StdinScriptRow extends FallbackRow {
 
 export const buildFallbackShapes = (
 	command: string,
-): { read: FallbackRow[]; stdinFed: StdinScriptRow[] } => ({
-	read: [
+): { outer: FallbackRow[]; stdinScript: StdinScriptRow[] } => ({
+	outer: [
 		{ shape: "line-split", path: "line-split", shaped: inLineSplit(command) },
 		{
 			shape: "here-string",
@@ -49,7 +49,7 @@ export const buildFallbackShapes = (
 			shaped: inNestedBacktick(command),
 		},
 	],
-	stdinFed: [
+	stdinScript: [
 		{
 			shape: "here-string-backtick",
 			path: "nested-backtick",
