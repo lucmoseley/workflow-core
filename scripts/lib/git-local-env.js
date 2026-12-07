@@ -1,4 +1,5 @@
 const os = require("node:os");
+const path = require("node:path");
 const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 
 const CONFIG_INJECTION = new Set(["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"]);
@@ -10,7 +11,7 @@ let names;
 function readGitLocalEnvVars() {
 	if (names) return names;
 	const r = spawnGitSync(["rev-parse", "--local-env-vars"], {
-		cwd: os.tmpdir(),
+		cwd: path.parse(os.tmpdir()).root,
 		encoding: "utf8",
 		timeout: GIT_TIMEOUT_MS,
 	});
