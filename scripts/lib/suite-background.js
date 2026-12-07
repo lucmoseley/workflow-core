@@ -607,8 +607,6 @@ function findLaunches(parsed, ctx, portsOf) {
 		const runs = cmd.runs();
 		const [first, ...later] = runs;
 		const behind = afterSubstitution(cmd, first);
-		if (behind !== null && isTimedUnknownLaunch(cmd, first, behind.words))
-			reissueAsTyped(cmd, first);
 		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
 		for (const run of first.words.length === 0 ? later : runs) {
@@ -618,19 +616,25 @@ function findLaunches(parsed, ctx, portsOf) {
 		const scriptRuns = scriptsReachingLaunch(cmd, runs);
 		noteLaunchDetachers(cmd, launches, scriptRuns);
 		for (const script of scriptRuns) noteScript(cmd, script);
-		noteTimedFix(cmd, timedSwaps(cmd, launches, scriptRuns), behind !== null);
+		noteTimedFix(cmd, first, behind, timedSwaps(cmd, launches, scriptRuns));
 		if (behind !== null) judge(behind);
 	};
 	/**
+	 * #7342
 	 * @param {Judged} cmd
+	 * @param {Run} first
+	 * @param {Judged | null} behind
 	 * @param {[string[], string[]][]} swaps
-	 * @param {boolean} headUnknown
 	 */
-	const noteTimedFix = (cmd, swaps, headUnknown) => {
-		if (swaps.length === 0) return;
-		const [first] = cmd.runs();
-		if (headUnknown && hasTypedTimeout(cmd, first)) reissueAsTyped(cmd, first);
-		else noteTimed(cmd, swaps);
+	const noteTimedFix = (cmd, first, behind, swaps) => {
+		if (typedSegments.has(cmd.segIdx)) return;
+		const asTyped =
+			behind !== null &&
+			(swaps.length > 0
+				? hasTypedTimeout(cmd, first)
+				: isTimedUnknownLaunch(cmd, first, behind.words));
+		if (asTyped) reissueAsTyped(cmd, first);
+		else if (swaps.length > 0) noteTimed(cmd, swaps);
 	};
 	/**
 	 * @param {Judged} cmd
@@ -653,12 +657,10 @@ function findLaunches(parsed, ctx, portsOf) {
 		];
 	};
 	/**
-	 * #7277
 	 * @param {Judged} cmd
 	 * @param {Run} first
 	 */
 	const reissueAsTyped = (cmd, first) => {
-		if (typedSegments.has(cmd.segIdx)) return;
 		typedSegments.add(cmd.segIdx);
 		ctx.log(
 			"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
