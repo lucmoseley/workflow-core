@@ -2777,8 +2777,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c "cd $X</dev/null\ngh y"`, { X: "7" }],
 		[`bash -c "$X=/z; cd c\ngh y"`, { X: "CDPATH" }],
 		[`bash -c "cd {$X}\ngh y"`, { X: "/c,/d" }],
+		[`bash -c "cd /{$X}\ngh y"`, { X: "b..b" }],
+		[`bash -c "cd /{a$X}\ngh y"`, { X: "..a" }],
 	])(
-		"loses the cwd at an env value a split shell script reads as syntax, unlike #7152's inert-value row, %s (#7152)",
+		"loses the cwd at an env value a split shell script reads as syntax, unlike the #6697 block's inert-value row, %s (#7152)",
 		(command, vars) => {
 			expect(lastGh(command, vars)).toBe("gh=");
 		},

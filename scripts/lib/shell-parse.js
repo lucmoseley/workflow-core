@@ -820,11 +820,20 @@ const PROBE_RE = markRe(PROBE_MARK);
 /** @param {string} mark @param {number} n */
 const markText = (mark, n) => `\${${mark}${n}}`;
 
-/** @param {string} text @param {RegExp} re @param {Splice[]} found @returns {Splice[]} */
+/**
+ * @typedef {{ splice: Splice, from: number, to: number }} MarkAt
+ * @param {string} text @param {RegExp} re @param {Splice[]} found @returns {MarkAt[]}
+ */
+const marksAt = (text, re, found) =>
+	[...text.matchAll(re)].flatMap((m) => {
+		const splice = found[Number(requiredGroup(m, 1, re))];
+		const from = m.index ?? 0;
+		return splice ? [{ splice, from, to: from + m[0].length }] : [];
+	});
+
+/** @param {string} text @param {RegExp} re @param {Splice[]} found */
 const marksIn = (text, re, found) =>
-	[...text.matchAll(re)].flatMap(
-		(m) => found[Number(requiredGroup(m, 1, re))] ?? [],
-	);
+	marksAt(text, re, found).map((mark) => mark.splice);
 
 /** @param {Map<string, Probed>} values @param {Splice} s */
 function splicedText(values, s) {
@@ -882,12 +891,11 @@ function splicesBySegment(parsed, found, values) {
 	const ends = scriptEnds(parsed.segments);
 	parsed.segments.forEach((segment, segIdx) => {
 		const text = asWritten(segment, parsed.spans);
-		const names = [...text.matchAll(SPLICE_RE)].flatMap((m) => {
-			const s = found[Number(requiredGroup(m, 1, SPLICE_RE))];
-			if (s === undefined || splicedText(values, s) !== null) return [];
-			const after = text.charAt((m.index ?? 0) + m[0].length);
+		const names = marksAt(text, SPLICE_RE, found).flatMap((mark) => {
+			const s = mark.splice;
+			if (splicedText(values, s) !== null) return [];
 			const env = values.get(s.key)?.kind === "env";
-			return [env && !SPLICE_JOINED.test(after) ? s.name : null];
+			return [env && !isJoinedSplice(text, mark) ? s.name : null];
 		});
 		const scriptEnd = ends.get(segIdx) ?? segIdx + 1;
 		if (names.length > 0) bySegment.set(segIdx, { names, scriptEnd });
@@ -895,8 +903,15 @@ function splicesBySegment(parsed, found, values) {
 	return bySegment;
 }
 
-/** #7152 */
-const SPLICE_JOINED = /[<>=[(+]/;
+/** #7152 @param {string} text @param {MarkAt} mark */
+function isJoinedSplice(text, mark) {
+	if (/[<>=[(+]/.test(text.charAt(mark.to))) return true;
+	const before = text.slice(0, mark.from).split(SPLICE_WORD_BREAK).at(-1);
+	const after = text.slice(mark.to).split(SPLICE_WORD_BREAK)[0];
+	return /[{}]/.test(`${before}${after}`.replace(SPLICE_RE, ""));
+}
+
+const SPLICE_WORD_BREAK = /[\s;&|<>()]/;
 
 /** #7152 @param {string[]} segments @returns {Map<number, number>} */
 function scriptEnds(segments) {
@@ -3822,7 +3837,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {string} arPrev
  * @property {string} arLast
  * @property {Replay | null} replay
- * @property {number} spliceDoubtEnd
+ * @property {number} spliceDoubtUntil
  */
 
 /**
@@ -3871,7 +3886,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	arPrev: "",
 	arLast: "",
 	replay: null,
-	spliceDoubtEnd: -1,
+	spliceDoubtUntil: -1,
 });
 
 /**
@@ -5181,7 +5196,7 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
 	const { possibleRuns } = shellDefinitions(parsed);
-	let doubtEnd = -1;
+	let doubtUntil = -1;
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, {
 			snapshot: () => scriptSnapshot(state),
@@ -5191,8 +5206,8 @@ function parseScriptCommands(script, spans, stdin, launchedLastpipe) {
 		const before = call ? scriptSnapshot(state) : null;
 		state = doubtScriptBodyWrites(state, parsed, segIdx, spans);
 		stepScriptSegment(segment, segIdx);
-		doubtEnd = Math.max(doubtEnd, spliceDoubtEnd(parsed, segIdx, scriptScope));
-		if (segIdx < doubtEnd)
+		doubtUntil = widenSpliceDoubt(doubtUntil, parsed, segIdx, scriptScope);
+		if (segIdx < doubtUntil)
 			state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
 		if (call && before) {
 			const where = { parsed, segIdx: call.head, spans };
@@ -9345,14 +9360,18 @@ const EVAL_START = "/\0eval";
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];
 
-/** @param {Parsed} parsed @param {number} segIdx @param {Scope} scope */
-const spliceDoubtEnd = (parsed, segIdx, scope) => {
+/**
+ * #7152
+ * @param {number} until @param {Parsed} parsed @param {number} segIdx @param {Scope} scope
+ * @returns {number}
+ */
+function widenSpliceDoubt(until, parsed, segIdx, scope) {
 	const unread = parsed.unreadSplices.get(segIdx);
 	const isUnread = unread?.names.some(
 		(name) => name === null || !isEnvWord(name, scope),
 	);
-	return unread && isUnread ? unread.scriptEnd : -1;
-};
+	return unread && isUnread ? Math.max(until, unread.scriptEnd) : until;
+}
 
 /** #7152 @param {string} name @param {Scope} scope */
 function isEnvWord(name, scope) {
@@ -9375,9 +9394,14 @@ const RESERVED_WORDS = new Set(
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
 function doubtSplicedCwd(walk, segIdx, segment) {
-	const end = spliceDoubtEnd(walk.parsed, segIdx, walk.scope);
-	walk.spliceDoubtEnd = Math.max(walk.spliceDoubtEnd, end);
-	if (segIdx < walk.spliceDoubtEnd) doubtCwdAt(walk, segIdx, segment);
+	const { parsed, scope } = walk;
+	walk.spliceDoubtUntil = widenSpliceDoubt(
+		walk.spliceDoubtUntil,
+		parsed,
+		segIdx,
+		scope,
+	);
+	if (segIdx < walk.spliceDoubtUntil) doubtCwdAt(walk, segIdx, segment);
 }
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
