@@ -1248,9 +1248,38 @@ describe("lib/suite-background.js", () => {
 			buildFallbackShapes(command).filter(
 				({ stdinScriptTwin }) => stdinScriptTwin === null,
 			),
-		)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
-			expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
-		});
+		)(
+			"refuses it in a $shape shape with the shared deny, echoing the launch",
+			({ shaped }) => {
+				const deny = readDenyReason(shaped);
+				expect(deny).toContain("rule:parse-fallback");
+				expect(deny).toContain("$X");
+			},
+		);
+
+		it.each(
+			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
+				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+			),
+		)(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+
+		it.each(
+			buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)(
+			"refuses a timed script behind it in a $shape shape, echoing the launch",
+			({ shaped }) => {
+				expect(readDenyReason(shaped)).toContain(
+					'(rule:parse-fallback): $X bash -c "…"',
+				);
+			},
+		);
 	});
 
 	describe("a timed launch behind an unknown command word inside a script (#7306)", () => {

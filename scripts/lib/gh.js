@@ -463,11 +463,12 @@ function readIssuesEndpoint(repo, state, extra, opts) {
 
 /**
  * @param {"all"|"open"|"closed"} state
+ * @param {string} [repo]
  * @returns {Record<string, unknown>[]}
  */
-function ghIssuesInState(state) {
-	const rows = readIssuesEndpoint("{owner}/{repo}", state, [], {});
-	return state === "closed" ? rows : assertOpenRead(rows, "{owner}/{repo}");
+function ghIssuesInState(state, repo = "{owner}/{repo}") {
+	const rows = readIssuesEndpoint(repo, state, [], {});
+	return state === "closed" ? rows : assertOpenRead(rows, repo);
 }
 
 // #6110
@@ -502,9 +503,12 @@ function assertOpenRead(rows, repo) {
 	);
 }
 
-/** @returns {Record<string, unknown>[]} */
-function ghOpenIssues() {
-	return ghIssuesInState("open");
+/**
+ * @param {string} [repo]
+ * @returns {Record<string, unknown>[]}
+ */
+function ghOpenIssues(repo) {
+	return ghIssuesInState("open", repo);
 }
 
 /**
