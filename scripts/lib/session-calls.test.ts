@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readSessionCalls } from "./session-calls.mts";
+import { buildCall } from "./session-calls-testkit.ts";
 
 const SESSION = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
 
@@ -12,12 +13,6 @@ beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "session-calls-"));
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-
-const buildCall = (name: string, input: object) =>
-	JSON.stringify({
-		type: "assistant",
-		message: { content: [{ type: "tool_use", name, input }] },
-	});
 
 describe("readSessionCalls (#7118)", () => {
 	it("reads the Bash commands and edited files of a session and its subagents", () => {

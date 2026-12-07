@@ -137,6 +137,14 @@ export const isRankedBug = (issue: {
 	issue.labels.includes("bug") &&
 	(!isFinding(issue.labels) || isReached(issue.body));
 
+const firstReachLine = (body: string) =>
+	REACHED_LINE.exec(body)?.[0].trim() ?? null;
+
+export const isReachAdded = (before: string, after: string) => {
+	const line = firstReachLine(after);
+	return line !== null && line !== firstReachLine(before);
+};
+
 const reachFormText = () =>
 	`Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. ${docPath("agents/issue-tracker.md")} §Family brake.`;
 

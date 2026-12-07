@@ -344,9 +344,9 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 
 While the brake is open, every filing whose title names the area in any identifier goes there too, whatever its origin, and `pick-next.js` holds every such open issue. Exempt: a script's or the founder's filing, one parented to the brake, and a reached one. The decision is whether to redesign the area, decline its corners or fix what is open. The close disposes of each posted finding on a line of the resolve comment holding its title and `filed #<n>`, `folded` or `declined`; closing releases the brake.
 
-**A reached finding's body carries ``**Reached by:** `<command>` in session <session id>``**: a command a session not working on that code typed, as #7140 defines. `file-issue.js` refuses the line unless that session's transcript on this machine holds the command and shows no edit to a file the title names. A reached finding is filed and ranks `urgent` as a `bug`.
+**A reached finding's body carries ``**Reached by:** `<command>` in session <session id>``**: a command a session not working on that code typed, as #7140 defines. `file-issue.js`, and `issue-body.js` on an edit that writes the line, refuse it unless that session's transcript on this machine holds the command and shows no edit to a file the title names. A reached finding is filed and ranks `urgent` as a `bug`.
 
-**Enforced** by `file-issue.js`, `pick-next.js`, `resolve-ticket.js` and `guard-issue-create-label`, which refuses a hand `gh issue create` naming a braked area, a hand-made finding, and a `bug` with no `origin:` label. A gh read that fails files the finding with a warning.
+**Enforced** by `file-issue.js`, `issue-body.js`, `pick-next.js`, `resolve-ticket.js` and `guard-issue-create-label`, which refuses a hand `gh issue create` naming a braked area, a hand-made finding, and a `bug` with no `origin:` label. A gh read that fails files the finding with a warning.
 
 ## Claiming — the issue you are working now, and only that one
 
