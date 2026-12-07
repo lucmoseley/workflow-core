@@ -111,7 +111,7 @@ function waitTimeoutMs() {
 }
 
 /** @returns {Promise<number>} */
-async function main() {
+async function checkStaged() {
 	const paths = readStagedPaths();
 	if (paths.length === 0) return 0;
 
@@ -155,12 +155,25 @@ async function main() {
 	}
 }
 
-main().then(
-	(code) => {
-		process.exitCode = code;
-	},
-	(e) => {
+/** @returns {Promise<number>} */
+async function main() {
+	try {
+		return await checkStaged();
+	} catch (e) {
 		process.stderr.write(`biome-staged: ${caught(e).message}\n`);
-		process.exitCode = 2;
-	},
-);
+		return 2;
+	}
+}
+
+module.exports = { main };
+
+if (require.main === module)
+	main().then(
+		(code) => {
+			process.exitCode = code;
+		},
+		(e) => {
+			process.stderr.write(`biome-staged: ${caught(e).message}\n`);
+			process.exitCode = 2;
+		},
+	);

@@ -11,6 +11,7 @@ import {
 	emptyRepoTemplate,
 } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
+import { buildMeminfo } from "./meminfo-fake.ts";
 import { isShipped } from "./plugin-tree.js";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -296,7 +297,7 @@ describe("the helper-surface commands", () => {
 		TEST_TIMEOUT_MS,
 	);
 
-	it("scripts/biome-staged.js hands its argv to biome check, and keeps its exit codes", () => {
+	it("scripts/biome-staged.js hands its argv to biome check, and keeps its exit codes", async () => {
 		const cmd = manifest.commands["scripts/biome-staged.js"];
 		expect(cmd.positionals.map((p) => p.name)).toEqual(["biome-args"]);
 		expect(cmd.flags).toEqual([]);
@@ -311,35 +312,45 @@ describe("the helper-surface commands", () => {
 				`#!/bin/sh\nprintf '%s\\n' "$@" > '${argvFile}'\nexit "$BIOME_EXIT"\n`,
 				{ mode: 0o755 },
 			);
+			const meminfo = path.join(dir, "meminfo");
+			fs.writeFileSync(
+				meminfo,
+				buildMeminfo({ availableMb: 1_000_000, swapTotalMb: 0, swapFreeMb: 0 }),
+			);
 			const noBiome = (process.env.PATH ?? "")
 				.split(path.delimiter)
 				.filter((d) => d && !fs.existsSync(path.join(d, "biome")));
 			const git = gitIn(repo);
 			const codes = exitCodes();
-			const check = (withStandIn: boolean, biomeExit = "0") => {
-				const r = run("scripts/biome-staged.js", ["--max-diagnostics=5"], {
-					cwd: repo,
-					env: {
-						...process.env,
-						PATH: [...(withStandIn ? [bin] : []), ...noBiome].join(
-							path.delimiter,
-						),
-						BIOME_EXIT: biomeExit,
+			const check = async (withStandIn: boolean, biomeExit = "0") => {
+				const r = await runInProcessAsync(
+					path.join(ROOT, "scripts/biome-staged.js"),
+					["--max-diagnostics=5"],
+					{
+						cwd: repo,
+						env: {
+							...process.env,
+							PATH: [...(withStandIn ? [bin] : []), ...noBiome].join(
+								path.delimiter,
+							),
+							BIOME_EXIT: biomeExit,
+							WFC_MEMINFO: meminfo,
+						},
 					},
-				});
+				);
 				codes.add(r.status);
 				return r;
 			};
-			expect(check(false).status).toBe(0);
+			expect((await check(false)).status).toBe(0);
 			fs.writeFileSync(path.join(repo, "a.js"), "export const a = 1;\n");
 			git("add", "a.js");
-			expect(check(true, "0").status).toBe(0);
+			expect((await check(true, "0")).status).toBe(0);
 			expect(fs.readFileSync(argvFile, "utf8")).toBe(
 				"check\n--max-diagnostics=5\na.js\n",
 			);
-			expect(check(true, "1").status).toBe(1);
-			expect(check(true, "3").status).toBe(1);
-			expect(check(false).status).toBe(2);
+			expect((await check(true, "1")).status).toBe(1);
+			expect((await check(true, "3")).status).toBe(1);
+			expect((await check(false)).status).toBe(2);
 			codes.expectListed(cmd);
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
