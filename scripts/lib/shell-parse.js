@@ -3320,16 +3320,16 @@ function asWritten(text, spans) {
  * @param {string} text
  * @param {Scope} scope
  * @param {ExpandMode} [mode]
- * @param {(lit: string) => string | null} [literalRun]
+ * @param {(lit: string) => string | null} [readLiteral]
  * @returns {string | null}
  */
-function expandVars(text, scope, mode = "strict", literalRun = (lit) => lit) {
+function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
 	if (text.includes("$(") || text.includes("`")) return null;
 	let s = text;
 	let out = "";
 	while (true) {
 		const at = s.indexOf("$");
-		const lit = literalRun(at < 0 ? s : s.slice(0, at));
+		const lit = readLiteral(at < 0 ? s : s.slice(0, at));
 		if (lit === null) return null;
 		out += lit;
 		if (at < 0) return out;
