@@ -14,6 +14,7 @@ const {
 } = require("./landing-refs.js");
 const { QUEUE_LOG_RETAIN_MS } = require("./queue-log.js");
 const { isNetworkFault, REMOTE_TRIES } = require("./network-fault.js");
+const { noop } = require("./noop.js");
 
 // guess, #4485
 const SPAWN_FAULTS = ["EAGAIN", "ENOMEM", "EMFILE", "ENFILE"];
@@ -45,6 +46,7 @@ class TransientFault extends Error {}
  *   readonly line: string} | {readonly kind: "lease-lost",
  *   readonly names: readonly string[]}} PushResult
  * @typedef {import("./lander-records.js").Member} Member
+ * @typedef {import("./lander-git.js").RefDelete} RefDelete
  * @typedef {import("./lander-records.js").Hold} Hold
  * @typedef {import("./lander-records.js").Blame} Blame
  * @typedef {import("./lander-records.js").Isolated} Isolated
@@ -1745,7 +1747,7 @@ function stepOrEnd(s) {
  *   options?: MergeOptions) => StackMerge} mergeMembers
  * @property {(sha: string, leases: readonly Lease[]) => PushResult} pushMain
  * @property {(sha: string) => readonly RuleFailure[]|null} ruleFailures
- * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
+ * @property {(branch: string, sha: string, remote?: string) => RefDelete} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => string|null} carriageOf
  * @property {(sha: string, of: string) => boolean} hasLanderCode
@@ -1915,9 +1917,20 @@ function dropMember(deps, d, run) {
 	if (left && left !== batch) deps.record.write(left);
 	deps.git.createRef(d.ref, d.sha);
 	deps.beat();
-	deps.git.deleteRef(queueBranch(d.name), d.sha);
-	deps.logQueue("drop", d);
-	return { ...run, acting: left, unmerged: null, alone: null };
+	const queueRef = deps.git.deleteRef(queueBranch(d.name), d.sha);
+	const after = { ...run, acting: left, unmerged: null, alone: null };
+	if (queueRef === "deleted" || (stands && was.ticket !== null)) {
+		deps.logQueue("drop", d);
+		return after;
+	}
+	deps.drops.write(stands ? drops.filter((x) => x !== was) : drops);
+	if (was === undefined || stands || was.reapedAt !== undefined)
+		deps.git.deleteRef(d.ref, d.sha);
+	const { say = noop } = deps;
+	say(
+		`${d.name}@${short(d.sha)} not dropped: ${queueBranch(d.name)} ${queueRef === "moved" ? "was pushed again" : "was withdrawn"}`,
+	);
+	return after;
 }
 
 /**
@@ -1936,7 +1949,7 @@ function rewriteDrops(deps, pick, to) {
  * @returns {QueueRun}
  */
 function fileFixTicket(deps, { drop: d, held }, run) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	let filed;
 	try {
 		filed = deps.tracker.fileDropTicket(d, held);
@@ -1978,7 +1991,7 @@ function fileFixTicket(deps, { drop: d, held }, run) {
  * @returns {QueueRun}
  */
 function leaveToNextRun(deps, run, ref, why) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	say(`fix ticket for ${ref} ${why}; left for the next run`);
 	return { ...run, leftToNextRun: [...run.leftToNextRun, ref] };
 }
@@ -1990,7 +2003,7 @@ function leaveToNextRun(deps, run, ref, why) {
  * @param {{drop: Drop, held: readonly DroppedRef[]}} refresh
  */
 function refreshTicket(deps, ticket, reaped, { drop, held }) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	try {
 		deps.tracker.refreshDropTicket(ticket, drop, held);
 	} catch (err) {
@@ -2248,7 +2261,7 @@ function dropRunsAt(deps, run, { sha, slot }) {
  * @param {readonly string[]} expected
  */
 function cancelRuns(deps, slot, keep, expected) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	const branch = batchBranch(slot);
 	/** @type {string[]|undefined} */
 	let listed;
@@ -2332,7 +2345,7 @@ const FILED = /#(\d+)/;
  * @returns {QueueRun}
  */
 function fileBaseRed(deps, sha, files, run) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	const baseFiled = [...run.baseFiled, baseKey(sha, files)];
 	try {
 		const line = deps.tracker.fileBaseRed(sha, files);
@@ -2623,9 +2636,9 @@ async function act(deps, action, run) {
 		case "record-landed":
 			return recordLanded(deps, run);
 		case "delete-landed-ref":
-			return git.deleteRef(queueBranch(action.name), action.sha)
-				? run
-				: { ...run, kept: [...run.kept, `${action.name}@${action.sha}`] };
+			return git.deleteRef(queueBranch(action.name), action.sha) === "moved"
+				? { ...run, kept: [...run.kept, `${action.name}@${action.sha}`] }
+				: run;
 		case "delete-dropped-ref":
 			git.deleteRef(action.ref, action.sha, action.remote);
 			deps.drops.write(
@@ -2992,7 +3005,7 @@ function readClosedTickets(deps) {
  * @returns {boolean}
  */
 function readClosed(deps, ticket, ref) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	try {
 		return deps.tracker.stateOf(ticket) === "closed";
 	} catch (err) {
@@ -3019,7 +3032,7 @@ function pruneReaped(deps) {
  * @returns {Promise<QueueEnd>}
  */
 async function runQueueLander(deps) {
-	const { lock, log = () => undefined, say = () => undefined } = deps;
+	const { lock, log = noop, say = noop } = deps;
 	if (!lock.acquire()) {
 		const held = exit(LOCK_HELD);
 		log(held);

@@ -448,12 +448,12 @@ function queueGit(
 		},
 		carriageOf: (sha, of) => carriageOf(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
-			const gone = deleteRemoteRef(root, branch, sha, remote);
-			if (gone && trackerDropped !== null)
+			const outcome = deleteRemoteRef(root, branch, sha, remote);
+			if (outcome !== "moved" && trackerDropped !== null)
 				trackerDropped = trackerDropped.filter(
 					(r) => !(r.ref === branch && r.sha === sha && r.remote === remote),
 				);
-			return gone;
+			return outcome;
 		},
 		createRef: (branch, sha) => createRemoteRef(root, branch, sha),
 	};
