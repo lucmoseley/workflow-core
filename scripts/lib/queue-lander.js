@@ -275,13 +275,15 @@ const byPushOrder = (a, b) =>
 const memberOf = ({ name, sha, pushedAt }) => ({ name, sha, pushedAt });
 
 /** @param {Batch} b */
-const included = (b) =>
-	b.members.filter(
-		(m) => !b.deferred.includes(m.name) && !b.dropped.includes(m.name),
-	);
+const undropped = (b) => b.members.filter((m) => !b.dropped.includes(m.name));
 
 /** @param {Batch} b */
-const undropped = (b) => b.members.filter((m) => !b.dropped.includes(m.name));
+const included = (b) =>
+	undropped(b).filter((m) => !b.deferred.includes(m.name));
+
+/** @param {Live} live */
+const inFlight = ({ line, search }) =>
+	search && !isDone(search) ? [...line, search] : line;
 
 /** @param {Batch} b */
 const unlanded = (b) =>
@@ -303,9 +305,9 @@ const landedOf = (b) =>
  * @param {Pipeline} p
  * @returns {QueueAction}
  */
-function takeBatch({ waiting: queue, queued }, onto, ahead, p) {
-	const first = queue.filter((r) => ahead.includes(r.name));
-	const members = (first.length > 0 ? first : queue)
+function takeBatch({ waiting, queued }, onto, ahead, p) {
+	const first = waiting.filter((r) => ahead.includes(r.name));
+	const members = (first.length > 0 ? first : waiting)
 		.map(memberOf)
 		.sort(byPushOrder);
 	/** @type {Batch} */
@@ -319,17 +321,19 @@ function takeBatch({ waiting: queue, queued }, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
+	const line = [...p.line, batch];
 	/** @param {string} n */
-	const leftQueued = (n) =>
-		queued.some((r) => r.name === n) && !members.some((m) => m.name === n);
+	const untaken = (n) =>
+		queued.some((r) => r.name === n) &&
+		!line.some((b) => b.members.some((m) => m.name === n));
 	const passerWaits =
-		p.search?.phase === "requeued" && p.search.ahead.some(leftQueued);
+		p.search?.phase === "requeued" && p.search.ahead.some(untaken);
 	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
-	const owed = p.owedAhead.filter(leftQueued);
+	const owed = p.owedAhead.filter(untaken);
 	return {
 		kind: "take-batch",
 		batch,
-		pipeline: { ...p, search, line: [...p.line, batch], owedAhead: owed },
+		pipeline: { ...p, search, line, owedAhead: owed },
 	};
 }
 
@@ -1473,11 +1477,9 @@ function landerCodeRef(s, waiting, search) {
  * @param {Live} live
  * @param {QueueRef|undefined} landerRef
  */
-const landerCodeHolds = (s, { line, search }, landerRef) =>
+const landerCodeHolds = (s, live, landerRef) =>
 	landerRef !== undefined ||
-	[...line, ...(search && !isDone(search) ? [search] : [])].some((b) =>
-		undropped(b).some((m) => s.hasLanderCode(m.sha)),
-	);
+	inFlight(live).some((b) => undropped(b).some((m) => s.hasLanderCode(m.sha)));
 
 /**
  * @param {QueueRef|undefined} landerRef
@@ -1579,9 +1581,7 @@ const isDeferredBehind = (deferrals, main, line, r) =>
  */
 function waitingOf(s, { line, search }) {
 	const flying = new Set(
-		[...line, ...(search && !isDone(search) ? [search] : [])].flatMap((b) =>
-			b.members.map((m) => m.name),
-		),
+		inFlight({ line, search }).flatMap((b) => b.members.map((m) => m.name)),
 	);
 	const landed = batchesOf(s.pipeline).flatMap((b) =>
 		landedOf(b).map((m) => `${m.name}@${m.sha}`),

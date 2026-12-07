@@ -645,6 +645,54 @@ describe("the green path", () => {
 		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
 	});
 
+	it("fills no batch behind the line while a search holds a lander-code ref, as behind a lander-code ref that waits (#7153)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			own: { sha: "o1", pushedAt: 2 },
+			b: { sha: "b1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		const A = "merge(m0;a1)";
+		let polls = 0;
+		disk.pipeline = {
+			line: [
+				{
+					...redPathAtRest(),
+					slot: 0,
+					members: [{ name: "a", sha: "a1", pushedAt: 1 }],
+					deferred: [],
+					dropped: [],
+					onto: "m0",
+					integration: A,
+					phase: "testing" as const,
+				},
+			],
+			search: {
+				...redPathAtRest(),
+				slot: 1,
+				members: [{ name: "own", sha: "o1", pushedAt: 2 }],
+				deferred: [],
+				dropped: [],
+				onto: "m0",
+				integration: "merge(m0;o1)",
+				phase: "testing" as const,
+			},
+			depth: 2,
+			owedAhead: [],
+		};
+
+		const { actions } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			gate: (_key, events) =>
+				events.includes(`ask merge(${A};b1)`) || ++polls > 50,
+		});
+
+		expect(
+			actions.filter((a) => a.kind === "take-batch" && a.batch.onto === A),
+		).toEqual([]);
+	});
+
 	it("fills no batch behind a lone lander-code ref in flight, so its landing relaunches before old code takes another (#7134)", async () => {
 		const remote = buildRemoteOf("m0", { own: { sha: "o1", pushedAt: 1 } });
 		const L = "merge(m0;o1)";
@@ -4593,7 +4641,7 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
 
-	it("keeps a re-batched search's passers next when the lander-code ref that jumped them goes red, as when it lands (#7153)", async () => {
+	it("keeps a re-batched search's passers next when the lander-code ref that jumped them goes red, as they keep their place after it when it lands (#7153)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 3 },
@@ -4626,7 +4674,7 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
 
-	it("keeps a re-batched search's passers next when the push of the lander-code ref that jumped them is refused, as when it lands (#7153)", async () => {
+	it("keeps a re-batched search's passers next when the push of the lander-code ref that jumped them is refused, as they keep their place after it when it lands (#7153)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 3 },
