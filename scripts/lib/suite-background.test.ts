@@ -1282,6 +1282,14 @@ describe("lib/suite-background.js", () => {
 		).toContain("rule:parse-fallback");
 	});
 
+	it("passes a backgrounded stdin script whose launch only a fallback path reads, behind the detach escape (#7310)", () => {
+		expect(
+			run(
+				"WFC_SUITE_DETACH=1 bash <<< 'echo `a \\`npm run test\\` c`' & echo done",
+			),
+		).toBeNull();
+	});
+
 	describe.each([
 		{
 			ticket: "#7303",

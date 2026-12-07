@@ -11,6 +11,7 @@ const {
 	asWritten,
 	backgroundPlaces,
 	chainAt,
+	commandFallback,
 	entryAt,
 	joinPlaces,
 	operatorAfter,
@@ -391,7 +392,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			sharedWordGroups(
 				cmd,
 				run.typedWrappers.filter((took) =>
-					isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
+					isDetacherWord(wrapperHead(cmd, took), DETACHERS),
 				),
 			),
 		);
@@ -715,20 +716,15 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const isFramedOutside = (cmd, run) => {
-		const [head] = chainAt(parsed, cmd.segIdx).members;
-		if (head === undefined)
-			throw new Error("isFramedOutside: a command with no segment");
-		if (
-			(ctx.fallback ?? null) !== null ||
-			parsed.fallbacks.slice(head, cmd.segIdx + 1).some((f) => f !== null)
-		)
-			return true;
+		if (commandFallback(parsed, cmd.segIdx, ctx.fallback) !== null) return true;
+		const heads = run.typedWrappers.map((took) => wrapperHead(cmd, took));
+		const detaches =
+			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).head).length > 0 ||
+			heads.some((word) => isDetacherWord(word, DETACHERS));
 		return (
-			backgroundPlaces(parsed, head).length > 0 ||
-			run.typedWrappers.some((took) => {
-				const word = wrapperHead(cmd, took);
-				return isTimeoutWord(word) || isDetacherWord(word, ["nohup", "setsid"]);
-			})
+			(detaches && !carriesVar("WFC_SUITE_DETACH", cmd.leading, run)) ||
+			(heads.some(isTimeoutWord) &&
+				!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run))
 		);
 	};
 	/**
@@ -844,6 +840,8 @@ function runsOf(typed) {
 	}
 	return out;
 }
+
+const DETACHERS = ["nohup", "setsid"];
 
 /** @param {Run} run */
 const isFedOnStdin = (run) => run.scriptWords?.length === 0;

@@ -12365,6 +12365,7 @@ module.exports = {
 	reemit,
 	joinPlaces,
 	chainAt,
+	commandFallback,
 	walkCommands,
 	walkStart,
 	buildStatementClears,
