@@ -605,23 +605,14 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Walked} cmd
 	 * @returns {[Run, ...Run[]]}
 	 */
-	const runsBeforeSubstitution = (cmd) => {
+	const runsBeforeVanishedHead = (cmd) => {
 		const [first, ...later] = cmd.runs();
-		const behind = afterSubstitution(cmd, first);
-		if (behind === null) return [first, ...later];
-		const { words } = behind;
-		return [
-			first,
-			...later.filter(
-				(run) =>
-					run.words.length !== words.length ||
-					run.words.some((w, i) => w !== words[i]),
-			),
-		];
+		if (afterSubstitution(cmd, first) === null) return [first, ...later];
+		return [first, ...later.filter((run) => run.vanishedHeads !== 1)];
 	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
-		const runs = runsBeforeSubstitution(cmd);
+		const runs = runsBeforeVanishedHead(cmd);
 		const [first, ...later] = runs;
 		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
@@ -712,7 +703,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @returns {boolean}
 	 */
 	const reachesLaunch = (cmd) => {
-		const runs = runsBeforeSubstitution(cmd);
+		const runs = runsBeforeVanishedHead(cmd);
 		if (
 			runs.some((run) => {
 				const launch = suiteLaunchKind(run.words.map(typed), portsOf(run));

@@ -11476,6 +11476,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
 		...(st.stdinScriptUnread && {
 			stdinScriptUnread: /** @type {const} */ (true),
 		}),
+		...(st.vanishedHeads > 0 && { vanishedHeads: st.vanishedHeads }),
 	};
 }
 
@@ -11594,6 +11595,7 @@ const buildStrip = (
 	scriptVars: run.scriptVars,
 	stdin,
 	stdinScriptUnread: false,
+	vanishedHeads: run.vanishedHeads ?? 0,
 	pending,
 	fallback: run.fallback,
 });
@@ -11653,6 +11655,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {Map<string, string | null> | null} scriptVars
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
+ * @property {number} vanishedHeads
  * @property {FallbackPath | null} fallback
  */
 
@@ -11681,7 +11684,7 @@ function stripOne(st, first, spans) {
 	const shell = stripShellIn(st, w, spans);
 	if (shell !== null) return shell;
 	const wrapper = WRAPPERS.get(w);
-	if (!wrapper) return endAtHead(st, first, spans);
+	if (!wrapper) return queuePastVanishableHead(st, first, spans);
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
 	if (!sweepWrapperFlags(st, wrapper, spans)) return "cut";
@@ -11690,8 +11693,7 @@ function stripOne(st, first, spans) {
 	return stepAfterFlags(st, wrapper, spans);
 }
 
-const LONE_PARAM =
-	/^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/;
+const LONE_PARAM = new RegExp(`^\\$(?:\\{(${NAME})\\}|(${NAME}))$`);
 
 const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
 
@@ -11702,10 +11704,9 @@ const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
 function isSetInScript(vars, head) {
 	const m = LONE_PARAM.exec(head);
 	const assigned = m && vars?.get(m[1] ?? m[2] ?? "");
-	return (
-		typeof assigned === "string" &&
-		PLAIN_VALUE.test(assigned.slice(assigned.indexOf("=") + 1))
-	);
+	if (typeof assigned !== "string") return false;
+	const at = parseAssignment(assigned);
+	return at !== null && PLAIN_VALUE.test(assigned.slice(at.valueStart));
 }
 
 /**
@@ -11713,15 +11714,15 @@ function isSetInScript(vars, head) {
  * @param {Strip} st @param {string} first @param {string[]} spans
  * @returns {"done"}
  */
-function endAtHead(st, first, spans) {
+function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
 		return "done";
-	st.pending.unshift(
-		buildPendingRun(st, {
+	st.pending.unshift({
+		...buildPendingRun(st, {
 			words: st.ws.slice(1),
 			leading: [],
 			chdirs: [],
@@ -11733,7 +11734,8 @@ function endAtHead(st, first, spans) {
 			vars: st.scriptVars,
 			innermostLaunch: st.innermostLaunch,
 		}),
-	);
+		vanishedHeads: st.vanishedHeads + 1,
+	});
 	return "done";
 }
 
@@ -11890,6 +11892,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+	...(st.vanishedHeads > 0 && { vanishedHeads: st.vanishedHeads }),
 	scriptVars: vars,
 	fallback: likelierFallback(st.fallback, fallback),
 });
