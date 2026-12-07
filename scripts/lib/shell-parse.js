@@ -5094,11 +5094,11 @@ function parseScript(received, spans, stdin, launchedLastpipe) {
 	return { commands, lastpipe, lastpipeEnv };
 }
 
-/** #7136 @param {string} located @param {string[]} spans */
-function receivedSpliceSegments(located, spans) {
-	const marked = parseCommand(located, spans, undefined, false);
-	return marked.segments.flatMap((segment, segIdx) =>
-		asWritten(segment, marked.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
+/** #7136 @param {string} marked @param {string[]} spans */
+function receivedSpliceSegments(marked, spans) {
+	const parsed = parseCommand(marked, spans, undefined, false);
+	return parsed.segments.flatMap((segment, segIdx) =>
+		asWritten(segment, parsed.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
 	);
 }
 
@@ -5108,15 +5108,15 @@ function receivedSpliceSegments(located, spans) {
  * @param {ReceivedScript} received @param {string[]} spans @param {string | null} stdin @param {boolean} launchedLastpipe @returns {ScriptParse}
  */
 function parseScriptCommands(
-	{ script, located },
+	{ script, marked },
 	spans,
 	stdin,
 	launchedLastpipe,
 ) {
 	const spansBefore = [...spans];
 	const parsed = parseCommand(script, spans, undefined, false);
-	if (located !== script)
-		for (const segIdx of receivedSpliceSegments(located, spansBefore))
+	if (marked !== script)
+		for (const segIdx of receivedSpliceSegments(marked, spansBefore))
 			parsed.unreadSplices.set(segIdx, [
 				...(parsed.unreadSplices.get(segIdx) ?? []),
 				null,
@@ -10604,30 +10604,31 @@ const shellStringIn = (st, w, spans) =>
 /**
  * #6642, #7136
  * @param {Strip} st
- * @param {number[]} at
+ * @param {number} start
+ * @param {number | undefined} end
  * @param {string[]} spans
  * @returns {ReceivedScript}
  */
-function receivedScript(st, at, spans) {
+function receivedScript(st, start, end, spans) {
+	const words = st.ws.slice(start, end);
+	const outerWrote = st.wordAt
+		.slice(start, end)
+		.map((i) => i !== null && !st.fromArgv);
 	/** @param {SpliceWord | null} outer */
 	const scriptText = (outer) =>
-		at
+		words
 			.map(
-				(i) =>
-					closedPiecesValue(
-						st.ws[i] ?? "",
-						spans,
-						st.wordAt[i] === null || st.fromArgv ? null : outer,
-					).text,
+				(w, k) =>
+					closedPiecesValue(w, spans, outerWrote[k] ? outer : null).text,
 			)
 			.join(" ");
 	return {
 		script: scriptText(null),
-		located: scriptText(() => UNREAD_SPLICE),
+		marked: scriptText(() => UNREAD_SPLICE),
 	};
 }
 
-/** @typedef {{ script: string, located: string }} ReceivedScript */
+/** @typedef {{ script: string, marked: string }} ReceivedScript */
 
 /**
  * #6047
@@ -10639,7 +10640,7 @@ function receivedScript(st, at, spans) {
 function stripShell(st, at, spans) {
 	st.inEnv = false;
 	if (st.ws[at] === undefined) throw new Error(`no -c script at word ${at}`);
-	const received = receivedScript(st, [at], spans);
+	const received = receivedScript(st, at, at + 1, spans);
 	runScript(
 		st,
 		{
@@ -10716,7 +10717,7 @@ function stripStdinShell(st, stdin, spans) {
 		st,
 		{
 			script: stdin,
-			located: stdin,
+			marked: stdin,
 			from: [],
 			lastpipe: isLastpipeMaybeFlagged(
 				st.ws.slice(1).map(unglobbedText(spans)),
@@ -10743,7 +10744,7 @@ function stepAfterFlags(st, wrapper, spans) {
 				st.awaitsScript = true;
 				return "cut";
 			}
-			const received = receivedScript(st, [1], spans);
+			const received = receivedScript(st, 1, 2, spans);
 			runScript(
 				st,
 				{
@@ -10762,11 +10763,7 @@ function stepAfterFlags(st, wrapper, spans) {
 			return "cut";
 		}
 		if (!st.execs) {
-			const received = receivedScript(
-				st,
-				st.ws.map((_, i) => i),
-				spans,
-			);
+			const received = receivedScript(st, 0, undefined, spans);
 			runScript(
 				st,
 				{ ...received, from: typedIndices(st.wordAt), lastpipe: false },
@@ -10829,7 +10826,7 @@ const isUnexport = (head, flags) =>
  * @param {ReceivedScript & { from: number[], lastpipe: boolean }} source
  * @param {string[]} spans
  */
-function runScript(st, { script, located, from, lastpipe }, spans) {
+function runScript(st, { script, marked, from, lastpipe }, spans) {
 	st.script = script;
 	st.scriptWords ??= from;
 	if (st.scriptText === null) {
@@ -10846,7 +10843,7 @@ function runScript(st, { script, located, from, lastpipe }, spans) {
 	};
 	noteWrapper(st, []);
 	const parsedScript = parseScript(
-		{ script, located },
+		{ script, marked },
 		spans,
 		st.stdin,
 		launchedLastpipe,

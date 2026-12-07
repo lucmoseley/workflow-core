@@ -162,7 +162,7 @@ describe("a shared script parse", () => {
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
 			memoScriptParse(
-				[{ script: "echo hi", located: "echo hi" }, spans, null, false],
+				[{ script: "echo hi", marked: "echo hi" }, spans, null, false],
 				() => ({
 					commands: [
 						{

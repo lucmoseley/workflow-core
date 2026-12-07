@@ -5318,10 +5318,10 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
-	const tscDirs = (runs: { words: string[]; chdirs: unknown[] }[]) =>
+	const tscDirs = (runs: ReturnType<typeof unwrapArgv>) =>
 		runs
 			.filter((r) => r.words[0] === "tsc")
-			.map((r) => r.chdirs.map((cd) => (cd as { dir: string }).dir));
+			.map((r) => r.chdirs.map((cd) => cd.dir));
 
 	it.each([
 		[["sh", "-c", "cd /b; echo $C; tsc"]],
