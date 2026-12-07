@@ -45,14 +45,24 @@ function readSupersededFiles(root, code, sha) {
 }
 
 /**
+ * #7157
  * @param {string} root
  * @param {string} sha
  * @param {string} of
+ * @param {readonly string[]} loaded
  */
-const hasLanderCode = (root, sha, of) =>
-	readGit(root, ["diff", "--name-only", "--no-renames", `${of}...${sha}`])
+function hasLanderCode(root, sha, of, loaded) {
+	const loadedLander = new Set(loaded.filter(isLanderCode));
+	if (loadedLander.size === 0) return false;
+	return readGit(root, [
+		"diff",
+		"--name-only",
+		"--no-renames",
+		`${of}...${sha}`,
+	])
 		.split("\n")
-		.some(isLanderCode);
+		.some((f) => loadedLander.has(f));
+}
 
 /**
  * @param {string} root
