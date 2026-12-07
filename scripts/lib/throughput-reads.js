@@ -344,6 +344,7 @@ function readThroughputWindow({ roots, launches, lo, hi }) {
 
 module.exports = {
 	GIT_LOG_TIMEOUT_MS,
+	readBreakerRecord,
 	readCommitsByEach,
 	readSuiteCommand,
 	readThroughput,

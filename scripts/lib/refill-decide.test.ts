@@ -1532,6 +1532,74 @@ describe("an open throughput breaker (#5275)", () => {
 			),
 		);
 	});
+
+	describe("landing-repair work (#7133)", () => {
+		const alarm = buildRow("wfc", 2, "implement", {
+			labels: ["takes:implement", "origin:lander-script", "urgent"],
+		});
+		const landerFix = buildRow("wfc", 3, "implement", {
+			writeSet: ["scripts/lib/lander-git.js", "scripts/lib/lander-git.test.ts"],
+		});
+		const repairs = [buildRow("wfc", 1), alarm, landerFix];
+
+		it("launches one repair row through the breaker, marked, and holds the next", () => {
+			const d = tick({
+				frontier: repairs,
+				freeSlots: 3,
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#2"]);
+			expect(d.launches[0]).toEqual(expect.objectContaining({ repair: true }));
+			expect(d.skipped.map((s) => s.number)).toEqual([1, 3]);
+		});
+
+		it("launches a row writing only the lander's code and tests where no alarm row stands", () => {
+			const d = tick({
+				frontier: [buildRow("wfc", 1), landerFix],
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#3"]);
+		});
+
+		it("launches none while a repair launch still runs there", () => {
+			const d = tick({
+				frontier: repairs,
+				breakerRoom: { wfc: 0 },
+				history: [
+					{
+						root: "wfc",
+						issues: [9],
+						jobId: "r",
+						launchedAt: NOW - HOUR,
+						finishedAt: null,
+						repair: true,
+					},
+				],
+			});
+			expect(launched(d)).toEqual([]);
+		});
+
+		it("takes no row whose write-set reaches past the lander, nor one under a probe hold", () => {
+			const wider = buildRow("wfc", 4, "implement", {
+				writeSet: ["scripts/lib/lander-git.js", "scripts/lib/refill-decide.js"],
+			});
+			expect(
+				launched(tick({ frontier: [wider], breakerRoom: { wfc: 0 } })),
+			).toEqual([]);
+			const held = tick({
+				frontier: [alarm],
+				breakerRoom: { wfc: 0 },
+				holds: [{ root: "wfc", kind: "probe", issue: null }],
+			});
+			expect(launched(held)).toEqual([]);
+		});
+
+		it("spends a breaker's room on its ordinary trial first, one repair beside it", () => {
+			const d = tick({ frontier: repairs, breakerRoom: { wfc: 1 } });
+			expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([undefined, true]);
+		});
+	});
 });
 
 describe("decideTick launch filter", () => {

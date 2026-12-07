@@ -65,6 +65,11 @@ const {
 	readTickRefusal,
 } = require("./lib/refill-repos.js");
 const loop = require("./lib/refill-loop.js");
+const {
+	appendBreakerEvents,
+	buildHandClose,
+} = require("./lib/refill-breaker.js");
+const { readBreakerRecord } = require("./lib/throughput-reads.js");
 const { isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
@@ -121,6 +126,7 @@ const USAGE = `usage: node ${scriptPath("refill-loop.js")} start | stop | set | 
   set --goal 'unblock <ref>'                   the same for the ref and what holds it out across repos, worked out each tick
   set --goal-issues <ref,…> --goal-text <text> the same, for a confirmed topic: its issues, and the text they came from
   set --clear-goal                             run bare
+  set --close-breaker <dir> --reason <text>    close the checkout's open throughput breaker by hand, the reason kept in its record; it takes no other flag
   set --json <flags>                           print one object once its flags parse, whatever the exit: refused, null or its reason, remedy and box at fault; warning, the same for a change no process takes yet; and lines, what it says without --json
   status [--json]                              --json: the code sha, the stop and whether it died with none, the pause, a live launch hold, the last tick, the mode, when away was switched on and the sessions handed off since, the goal, every candidate checkout, the launch rows, each with its seat and why, the seats line's fields, each overflow key's budget, and burn mode's state
   <dir> is a checkout's directory name in the home directory; a <ref> is <dir>#N, or #N with one repo ticked, naming an open issue; set takes any of its flags together`;
@@ -148,6 +154,8 @@ function rootsNamed(names, refusalOf) {
  * @returns {string|null}
  */
 function setConflictOf({ flags, lists }) {
+	if (flags["--reason"] !== undefined)
+		return "--reason goes with --close-breaker";
 	if (flags["--pause"] && flags["--resume"])
 		return "set takes one of --pause and --resume";
 	if (flags["--away"] && flags["--normal"])
@@ -586,6 +594,8 @@ function noteSetSource(line) {
 
 /** @param {import("./lib/cli-args").Parsed} parsed */
 function set(parsed) {
+	if (parsed.flags["--close-breaker"] !== undefined)
+		return closeBreaker(parsed);
 	const json = parsed.flags["--json"] === true;
 	const ask = checkAsk(parseSetAsk(parsed), null);
 	if (isNotice(ask)) {
@@ -623,6 +633,59 @@ function set(parsed) {
 	}
 	wakes.touchWake(files.wake);
 	return json ? sayPlanAsJson(plan) : sayPlan(plan);
+}
+
+/**
+ * @param {string[]} others
+ * @param {boolean} reasoned
+ * @param {string} name
+ * @returns {string|null}
+ */
+function closeUsageOf(others, reasoned, name) {
+	if (others.length > 0)
+		return `--close-breaker takes only --reason, not ${others.join(", ")}`;
+	if (!reasoned) return "--close-breaker needs --reason <text>";
+	return readCheckoutRefusal(name, homeDir());
+}
+
+/** @param {import("./lib/cli-args").Parsed} parsed */
+function closeBreaker({ flags, lists }) {
+	const name = String(flags["--close-breaker"]);
+	const others = [...Object.keys(flags), ...Object.keys(lists)].filter(
+		(f) => f !== "--close-breaker" && f !== "--reason",
+	);
+	const usage = closeUsageOf(others, flags["--reason"] !== undefined, name);
+	if (usage !== null) {
+		refuseUsage(buildNotice(usage, null, name));
+		return 2;
+	}
+	const root = path.join(homeDir(), name);
+	const record = readBreakerRecord();
+	if (record === null)
+		return refuseWrite(
+			"breaker not closed",
+			buildNotice("its record will not read"),
+		);
+	const close = buildHandClose(record, {
+		root,
+		reason: String(flags["--reason"]),
+		now: now(),
+	});
+	if ("refused" in close)
+		return refuseWrite("breaker not closed", buildNotice(close.refused));
+	let taken = true;
+	appendBreakerEvents([close.event], {
+		log: (line) => {
+			taken = false;
+			writeFd(2, `refill loop: ${line}\n`);
+		},
+	});
+	if (!taken) return 1;
+	say(
+		`refill loop: closed the throughput breaker in ${root}: ${close.event.reason}`,
+	);
+	wakes.touchWake(files.wake);
+	return 0;
 }
 
 /** @param {import("./lib/refill-commands.js").SetPlan} plan */
@@ -929,6 +992,8 @@ const CLI = {
 				"--goal-issues": "value",
 				"--goal-text": "value",
 				"--clear-goal": "boolean",
+				"--close-breaker": "value",
+				"--reason": "value",
 				"--json": "boolean",
 			},
 		},

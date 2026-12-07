@@ -2,14 +2,9 @@ const { loadedUnder } = require("./esm-closure.mts");
 const { execGit } = require("./git.js");
 const { LANDER_GIT_TIMEOUT_MS } = require("./lander-git.js");
 const { relativeUnder } = require("./is-under.mts");
+const { isLanderCode } = require("./landing-repair.js");
 
 /** @typedef {{sha: string, loaded: () => string[]}} RunCode */
-
-const LANDER_CODE =
-	/^scripts\/(?:queue-lander|lib\/queue-lander[^/]*|lib\/lander-[^/]*)\.(?:js|mts)$/;
-
-/** @param {string} file */
-const isLanderCode = (file) => LANDER_CODE.test(file);
 
 /** @param {string} root @param {string[]} args */
 const readGit = (root, args) =>

@@ -14,6 +14,7 @@ const { loneCommandOf, TAKES_PREFIX } = require("./takes-label.js");
 const { withoutStamps } = require("./stamp-paths.js");
 const { buildRowPrompt } = require("./unclosed-launch.js");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
+const { isLandingRepair } = require("./landing-repair.js");
 const { UUID } = require("./session-uuid.js");
 const {
 	BREAKER_OPEN,
@@ -109,6 +110,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
  * @property {number} [parkStopped]
  * @property {SeatReason} [reason]
  * @property {true} [releaseBump]
+ * @property {true} [repair]
  */
 
 /**
@@ -228,6 +230,7 @@ const buildLaunchHoldText = (hold) => buildIdleText(buildLaunchHoldIdle(hold));
  * @property {true} [gate]
  * @property {({resume: ResumeTarget}|{afresh: string}) & {limitParks?: number}} [parkedRoute]
  * @property {true} [releaseBump]
+ * @property {true} [repair]
  */
 
 /**
@@ -812,11 +815,17 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	/**
 	 * @param {string} root @param {number[]} issues @param {string} prompt
 	 * @param {{gate?: boolean, parkedRoute?: Launch["parkedRoute"],
-	 *   releaseBump?: boolean}} kind
+	 *   releaseBump?: boolean, repair?: boolean}} kind
 	 */
-	const launch = (root, issues, prompt, { gate, parkedRoute, releaseBump }) => {
+	const launch = (
+		root,
+		issues,
+		prompt,
+		{ gate, parkedRoute, releaseBump, repair },
+	) => {
 		for (const n of issues) taken.add(key(root, n));
-		room.spend(root);
+		if (repair) room.spendRepair(root);
+		else room.spend(root);
 		launches.push({
 			root,
 			issues,
@@ -827,11 +836,19 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			...(gate ? { gate: /** @type {const} */ (true) } : {}),
 			...(parkedRoute ? { parkedRoute } : {}),
 			...(releaseBump ? { releaseBump: /** @type {const} */ (true) } : {}),
+			...(repair ? { repair: /** @type {const} */ (true) } : {}),
 		});
 	};
 	/** @param {MergedRow} row */
+	/** @param {MergedRow} row @param {boolean} repair */
+	const buildRowHeldWhy = (row, repair) => {
+		if (!repair) return buildHeldWhy(row.root, row.number);
+		return taken.has(key(row.root, row.number)) ? ALREADY_RUNNING : null;
+	};
+	/** @param {MergedRow} row */
 	const nextOf = (row) => {
-		const why = buildHeldWhy(row.root, row.number);
+		const repair = isLandingRepair(row) && room.repairOpen(row.root);
+		const why = buildRowHeldWhy(row, repair);
 		if (why !== null) return { why };
 		const next = routedLaunch(
 			row,
@@ -840,9 +857,9 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 		);
 		if ("why" in next) return next;
 		const hold =
-			room.trialWhy(row.root, next.prompt) ??
+			(repair ? null : room.trialWhy(row.root, next.prompt)) ??
 			buildTrustHoldWhy(resumeOf(next)?.seat ?? seat, row.root);
-		return hold === null ? next : { why: hold };
+		return hold === null ? { ...next, repair } : { why: hold };
 	};
 	/** @type {Map<string, number>} */
 	const writtenBy = new Map();
@@ -882,6 +899,7 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 		launch(row.root, next.issues, next.prompt, {
 			parkedRoute: next.parkedRoute,
 			releaseBump: row.labels.includes(RELEASE_BUMP_LABEL),
+			repair: next.repair,
 		});
 	};
 	/** @param {MergedRow} row @param {string} why */

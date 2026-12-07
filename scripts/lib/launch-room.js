@@ -81,6 +81,11 @@ function buildLaunchRoom(input) {
 	);
 	/** @param {string} root */
 	const isBreakerOpen = (root) => breakerRoom[root] !== undefined;
+	const repairing = new Set(
+		input.history
+			.filter((l) => l.repair && l.finishedAt === null)
+			.map((l) => l.root),
+	);
 	return {
 		heldWhy,
 		launchLeft: launch.left,
@@ -97,6 +102,15 @@ function buildLaunchRoom(input) {
 			);
 		},
 		spend: launch.spend,
+		/** @param {string} root */
+		repairOpen: (root) =>
+			isBreakerOpen(root) &&
+			!probeHeld.has(root) &&
+			launch.left(root) <= 0 &&
+			unprovenRoom(input, root) > 0 &&
+			!repairing.has(root),
+		/** @param {string} root */
+		spendRepair: (root) => repairing.add(root),
 	};
 }
 

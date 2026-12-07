@@ -199,6 +199,7 @@ function readLaunched(batch, calledAt, io) {
 			finishedAt: null,
 			...(l.gate ? { gate: l.gate } : {}),
 			...(l.releaseBump ? { releaseBump: l.releaseBump } : {}),
+			...(l.repair ? { repair: l.repair } : {}),
 			...(sessionId === undefined ? {} : { sessionId }),
 			...limitParksOf(l),
 		});

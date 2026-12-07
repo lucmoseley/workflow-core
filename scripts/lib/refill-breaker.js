@@ -1,6 +1,7 @@
 const { THROUGHPUT_RECORD_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
+const { STALL_MS } = require("./queue-tickets.js");
 const { isImplementPrompt } = require("./unclosed-launch.js");
 
 const MIN_MS = 60 * 1000;
@@ -24,6 +25,7 @@ const WORKING_STATES = new Set(["working", "running"]);
  * @property {number} workingHours
  * @property {string} [session]
  * @property {number} [ticket]
+ * @property {string} [reason]
  * @typedef {{at: string, state: string}} TimelineRow
  * @typedef {{rows: TimelineRow[], endAt: number}} SessionTimeline
  * @typedef {{commits: number, workingHours: number, rate: number|null}} Reading
@@ -250,6 +252,14 @@ function stepTrial({ root, state, mine, reading, read, now }) {
 			room: outcome === "close" ? null : 0,
 		};
 	if (outcome === "running") return { event: null, room: 0 };
+	if (outcome === "queued" && now - (trial.finishedAt ?? now) > STALL_MS)
+		return {
+			event: {
+				...buildEvent(root, "close", { reading, now }, trial),
+				reason: `its commits waited in the landing queue past the ${STALL_MS / MIN_MS} min landing-stall limit, so it is judged on its commit alone`,
+			},
+			room: null,
+		};
 	const why =
 		outcome === "queued"
 			? "its commits wait in the landing queue"
@@ -358,6 +368,26 @@ function stepBreakers({ roots, launches, read, now }) {
 }
 
 /**
+ * @param {BreakerEvent[]} record
+ * @param {{root: string, reason: string, now: number}} close
+ * @returns {{event: BreakerEvent} | {refused: string}}
+ */
+function buildHandClose(record, { root, reason, now }) {
+	if (reason.trim() === "") return { refused: "--reason is empty" };
+	if (foldBreaker(record, root).state === "closed")
+		return { refused: `the throughput breaker in ${root} is already closed` };
+	return {
+		event: {
+			...buildEvent(root, "close", {
+				reading: { commits: 0, workingHours: 0, rate: null },
+				now,
+			}),
+			reason: reason.trim(),
+		},
+	};
+}
+
+/**
  * @param {BreakerEvent[]} events
  * @param {string} root
  * @param {number} at
@@ -372,6 +402,7 @@ module.exports = {
 	SILENCE_CAP_MS,
 	appendBreakerEvents,
 	breakerRecordPath,
+	buildHandClose,
 	buildLookbackOf,
 	foldBreakerAt,
 	landingOf,
