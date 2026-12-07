@@ -209,7 +209,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit -m e'",
 		"export e=env; echo e; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; eval true; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'; source /dev/null",
 		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit; . /dev/null'",
 		`export S="WFC_ALLOW_BRANCH=1 git commit"; echo S; bash -c 'e=eval; $e "$S"'`,
 		"x=env; e=$x bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
@@ -227,6 +227,9 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; env -u e bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"e=env env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"A=env env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"export _=env; bash -c '$_ WFC_ALLOW_BRANCH=1 git commit'",
 	])(
 		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
 		(command) => {
@@ -265,6 +268,22 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 
 	it.each(['eval "$X"', 'eval "$(ssh-agent -s)"', "eval $1 git commit -m x"])(
 		"%s, whose text cannot be read, passes logged as unjudged",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				expect.any(String),
+			);
+		},
+	);
+
+	it.each([
+		"e=env; source x; $e WFC_ALLOW_BRANCH=1 git commit",
+		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head a sourced file may have rewritten, passes logged as unjudged (#6952)",
 		(command) => {
 			const log = vi.fn();
 			expect(denial(command, { log })).toBeNull();
