@@ -259,6 +259,7 @@ function readOtherTrackerRemotes(root) {
  * @param {boolean} [options.suiteRepeats]
  * @param {() => void} [options.beat]
  * @param {(api: string) => unknown} [options.readRuleSuite]
+ * @param {typeof runHook} [options.runGates]
  * @param {() => string[]} [options.loaded]
  * @returns {QueueGit}
  */
@@ -272,6 +273,7 @@ function queueGit(
 		gateGraceMs = HOOK_GRACE_MS,
 		beat = noop,
 		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
+		runGates = runHook,
 		loaded = () => [],
 	} = {},
 ) {
@@ -734,7 +736,7 @@ function queueGit(
 				return;
 			}
 			beat();
-			runHook(hook, set, {
+			runGates(hook, set, {
 				dir,
 				limitMs: mergeTimeoutMs,
 				graceMs: gateGraceMs,
