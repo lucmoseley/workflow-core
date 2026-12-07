@@ -3,7 +3,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execGit, GIT_TIMEOUT_MS } = require("./git.js");
-const { closeOf, inertSpans, topLevelArgs } = require("./js-lex.js");
+const {
+	closeOf,
+	bracketCloses,
+	inertSpans,
+	topLevelArgs,
+} = require("./js-lex.js");
 const { blankComments } = require("./strip-comments.js");
 const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
@@ -278,35 +283,36 @@ const bindingTextOf = (el) =>
 /** @param {string} text @returns {boolean} */
 const isPattern = (text) => text.startsWith("{") || text.startsWith("[");
 
-/** @param {string} pattern @param {string} name @returns {boolean} */
-function hasPatternBinding(pattern, name) {
+/** @param {string} pattern @returns {string[]} */
+function patternNames(pattern) {
 	const p = pattern.trim();
-	if (!isPattern(p)) return p === name;
+	if (!isPattern(p)) return [p];
 	const close = closeOf(p, 0);
-	if (close === -1) return false;
-	return topLevelArgs(p.slice(1, close - 1)).some((el) => {
+	if (close === -1) return [];
+	return topLevelArgs(p.slice(1, close - 1)).flatMap((el) => {
 		const b = bindingTextOf(el);
 		const colon = p.startsWith("{") ? b.indexOf(":") : -1;
-		return hasPatternBinding(colon === -1 ? b : b.slice(colon + 1), name);
+		return patternNames(colon === -1 ? b : b.slice(colon + 1));
 	});
 }
 
 /**
  * @param {string} el
- * @param {string} name
  * @param {boolean} typedOnly
- * @returns {boolean}
+ * @returns {string[]}
  */
-function hasElementBinding(el, name, typedOnly) {
+function elementNames(el, typedOnly) {
 	const b = bindingTextOf(el).replace(MODIFIERS, "");
 	if (isPattern(b)) {
 		const close = closeOf(b, 0);
-		if (close === -1) return false;
-		if (typedOnly && !/^\s*:/.test(b.slice(close))) return false;
-		return hasPatternBinding(b.slice(0, close), name);
+		if (close === -1) return [];
+		if (typedOnly && !/^\s*:/.test(b.slice(close))) return [];
+		return patternNames(b.slice(0, close));
 	}
 	const head = /^([\w$]+)\s*\??\s*(:?)/.exec(b);
-	return head?.[1] === name && (!typedOnly || head[2] === ":");
+	return head?.[1] !== undefined && (!typedOnly || head[2] === ":")
+		? [head[1]]
+		: [];
 }
 
 /** @param {string} code @param {number} at @returns {number} */
@@ -326,12 +332,12 @@ function declarationEnd(code, at) {
 	return code.length;
 }
 
-/** @param {string} code @param {string} name @returns {boolean} */
-const hasDeclaredBinding = (code, name) =>
-	[...code.matchAll(DECLARATION)].some((m) => {
+/** @param {string} code @returns {string[]} */
+const declaredNames = (code) =>
+	[...code.matchAll(DECLARATION)].flatMap((m) => {
 		const at = (m.index ?? 0) + m[0].length;
-		return topLevelArgs(code.slice(at, declarationEnd(code, at))).some((el) =>
-			hasElementBinding(el, name, false),
+		return topLevelArgs(code.slice(at, declarationEnd(code, at))).flatMap(
+			(el) => elementNames(el, false),
 		);
 	});
 
@@ -339,12 +345,15 @@ const hasDeclaredBinding = (code, name) =>
 const isFunctionHead = (code, start) =>
 	ENDS_IN_FUNCTION.test(code.slice(Math.max(0, start - 16), start).trimEnd());
 
-/** @param {string} code @param {string} name @returns {boolean} */
-function hasParamBinding(code, name) {
+/** @param {string} code @returns {string[]} */
+function paramNames(code) {
+	/** @type {string[]} */
+	const names = [];
+	const closes = bracketCloses(code);
 	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
 		const { word, start } = wordBefore(code, i);
 		if (NOT_PARAMS.has(word)) continue;
-		const close = closeOf(code, i);
+		const close = closes.get(i) ?? closeOf(code, i);
 		const kind = close === -1 ? null : bodyAfter(code, close);
 		if (!kind) continue;
 		const callLike =
@@ -352,22 +361,23 @@ function hasParamBinding(code, name) {
 			word !== "function" &&
 			!isFunctionHead(code, start);
 		const group = code.slice(i + 1, close - 1);
-		if (topLevelArgs(group).some((el) => hasElementBinding(el, name, callLike)))
-			return true;
+		for (const el of topLevelArgs(group))
+			names.push(...elementNames(el, callLike));
 	}
-	return false;
+	return names;
 }
 
-/** @param {string} code @param {string} name @returns {boolean} */
-function isRebound(code, name) {
+// #7239
+/** @param {string} code @returns {Set<string>} */
+const boundNames = (code) =>
+	new Set([...declaredNames(code), ...paramNames(code)]);
+
+/** @param {string} code @param {string} name @param {Set<string>} bound @returns {boolean} */
+function isRebound(code, name, bound) {
 	const assigned = new RegExp(
 		`(?:^|[^\\w$.])${escapeRe(name)}\\s*(?:=>|=(?![=>]))|\\b(?:function\\s*\\*?|class)\\s*${escapeRe(name)}(?![\\w$])`,
 	);
-	return (
-		assigned.test(code) ||
-		hasDeclaredBinding(code, name) ||
-		hasParamBinding(code, name)
-	);
+	return assigned.test(code) || bound.has(name);
 }
 
 /** @param {string} code @returns {{ at: number, end: number, list: string, spec: string }[]} */
@@ -403,7 +413,10 @@ function readImportedConstants(source, self, tracked, read) {
 			if (lit !== null) out.set(local, lit);
 		}
 	}
-	for (const local of out.keys()) if (isRebound(rest, local)) out.delete(local);
+	if (out.size === 0) return out;
+	const bound = boundNames(rest);
+	for (const local of out.keys())
+		if (isRebound(rest, local, bound)) out.delete(local);
 	return out;
 }
 

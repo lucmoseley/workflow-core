@@ -1,4 +1,4 @@
-const { scanJs } = require("./strip-comments.js");
+const { bracketClose, scanJs } = require("./strip-comments.js");
 
 // measured 79 scans for one file at peak, #3667
 const SCANS_KEPT = 256;
@@ -59,7 +59,7 @@ function tokenEnd(text, i) {
  */
 function closeOf(text, open) {
 	if (isInsideInert(text, open)) {
-		const end = closeOf(text.slice(open), 0);
+		const end = bracketClose(text.slice(open));
 		return end === -1 ? -1 : open + end;
 	}
 	let depth = 0;
@@ -70,6 +70,27 @@ function closeOf(text, open) {
 		else if (")]}".includes(c) && --depth === 0) return i + 1;
 	}
 	return -1;
+}
+
+/**
+ * @param {string} text
+ * @returns {Map<number, number>}
+ */
+function bracketCloses(text) {
+	/** @type {Map<number, number>} */
+	const closes = new Map();
+	/** @type {number[]} */
+	const open = [];
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charAt(i);
+		if (tokenEnd(text, i) !== i) i = tokenEnd(text, i);
+		else if ("([{".includes(c)) open.push(i);
+		else if (")]}".includes(c)) {
+			const at = open.pop();
+			if (at !== undefined) closes.set(at, i + 1);
+		}
+	}
+	return closes;
 }
 
 /**
@@ -126,6 +147,7 @@ function inertSpans(text) {
 
 module.exports = {
 	closeOf,
+	bracketCloses,
 	inertSpans,
 	statementEnd,
 	topLevelArgs,

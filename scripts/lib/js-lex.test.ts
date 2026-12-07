@@ -1,7 +1,13 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { closeOf, inertSpans, statementEnd, topLevelArgs } from "./js-lex.js";
+import {
+	bracketCloses,
+	closeOf,
+	inertSpans,
+	statementEnd,
+	topLevelArgs,
+} from "./js-lex.js";
 
 describe("closeOf", () => {
 	it("finds the bracket closing the one at the index, past nested ones", () => {
@@ -30,6 +36,26 @@ describe("closeOf", () => {
 
 	it("returns -1 for a bracket never closed", () => {
 		expect(closeOf("f(a, b", 1)).toBe(-1);
+	});
+});
+
+describe("bracketCloses", () => {
+	it("gives each bracket outside a string the close closeOf gives it (#7239)", () => {
+		const text = 'f(a(b), [c], ")", /\\)/, {d: (e) => e})(g';
+		const closes = bracketCloses(text);
+		const opens = [...text.matchAll(/[([{]/g)]
+			.map((m) => m.index ?? 0)
+			.filter(
+				(i) =>
+					closeOf(text, i) !== -1 &&
+					inertSpans(text).every(([a, b]) => i <= a || i > b),
+			);
+		expect([...closes.keys()].sort((x, y) => x - y)).toEqual(opens);
+		for (const i of opens) expect(closes.get(i)).toBe(closeOf(text, i));
+	});
+
+	it("names no close for a bracket never closed", () => {
+		expect(bracketCloses("f(a, (b)").has(1)).toBe(false);
 	});
 });
 
