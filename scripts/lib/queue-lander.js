@@ -281,6 +281,9 @@ const included = (b) =>
 	);
 
 /** @param {Batch} b */
+const undropped = (b) => b.members.filter((m) => !b.dropped.includes(m.name));
+
+/** @param {Batch} b */
 const unlanded = (b) =>
 	included(b).filter((m) => !b.serial?.landed.includes(m.name));
 
@@ -294,13 +297,13 @@ const landedOf = (b) =>
 		: included(b).filter((m) => b.serial?.landed.includes(m.name));
 
 /**
- * @param {readonly QueueRef[]} queue
+ * @param {{waiting: readonly QueueRef[], queued: readonly QueueRef[]}} refs
  * @param {string} onto
  * @param {readonly string[]} ahead
  * @param {Pipeline} p
  * @returns {QueueAction}
  */
-function takeBatch(queue, onto, ahead, p) {
+function takeBatch({ waiting: queue, queued }, onto, ahead, p) {
 	const first = queue.filter((r) => ahead.includes(r.name));
 	const members = (first.length > 0 ? first : queue)
 		.map(memberOf)
@@ -316,17 +319,13 @@ function takeBatch(queue, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
+	/** @param {string} n */
+	const leftQueued = (n) =>
+		queued.some((r) => r.name === n) && !members.some((m) => m.name === n);
 	const passerWaits =
-		p.search?.phase === "requeued" &&
-		p.search.ahead.some(
-			(n) =>
-				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
-		);
+		p.search?.phase === "requeued" && p.search.ahead.some(leftQueued);
 	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
-	const owed = p.owedAhead.filter(
-		(n) =>
-			queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
-	);
+	const owed = p.owedAhead.filter(leftQueued);
 	return {
 		kind: "take-batch",
 		batch,
@@ -1471,15 +1470,13 @@ function landerCodeRef(s, waiting, search) {
 
 /**
  * @param {QueueState} s
- * @param {readonly Batch[]} line
+ * @param {Live} live
  * @param {QueueRef|undefined} landerRef
  */
-const landerCodeHolds = (s, line, landerRef) =>
+const landerCodeHolds = (s, { line, search }, landerRef) =>
 	landerRef !== undefined ||
-	line.some((b) =>
-		b.members.some(
-			(m) => !b.dropped.includes(m.name) && s.hasLanderCode(m.sha),
-		),
+	[...line, ...(search && !isDone(search) ? [search] : [])].some((b) =>
+		undropped(b).some((m) => s.hasLanderCode(m.sha)),
 	);
 
 /**
@@ -1514,9 +1511,9 @@ function fillAction(s, main, { line, search }, waiting) {
 		return null;
 	const landerRef = landerCodeRef(s, waiting, search);
 	// #7134
-	if (tail && landerCodeHolds(s, line, landerRef)) return null;
+	if (tail && landerCodeHolds(s, { line, search }, landerRef)) return null;
 	return takeBatch(
-		waiting,
+		{ waiting, queued: s.queue },
 		onto,
 		aheadOf(landerRef, search, s.pipeline.owedAhead),
 		{

@@ -71,7 +71,7 @@ describe("the pipeline record", () => {
 		});
 	});
 
-	it("reads a pipeline written before owedAhead as owing none (#7153)", () => {
+	it("reads a pipeline written before owedAhead as owing none, as it reads back what it wrote (#7153)", () => {
 		const { owedAhead, ...older } = buildHolding(b);
 		writeRaw(older);
 		expect(pipelineRecord(file).read()).toEqual({

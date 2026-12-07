@@ -610,7 +610,7 @@ describe("the green path", () => {
 		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
 	});
 
-	it("fills no batch behind one in flight that deferred a lander-code member, then takes it alone onto main (#7153)", async () => {
+	it("fills no batch behind one in flight that deferred a lander-code member, then takes it alone onto main, as behind a lander-code ref that waits (#7153)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			own: { sha: "o1", pushedAt: 2 },
@@ -4593,7 +4593,7 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
 
-	it("keeps a re-batched search's passers next when the lander-code ref that jumped them goes red (#7153)", async () => {
+	it("keeps a re-batched search's passers next when the lander-code ref that jumped them goes red, as when it lands (#7153)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 3 },
@@ -4626,7 +4626,7 @@ describe("the pipeline (#4556)", () => {
 		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
 
-	it("keeps a re-batched search's passers next when the push of the lander-code ref that jumped them is refused (#7153)", async () => {
+	it("keeps a re-batched search's passers next when the push of the lander-code ref that jumped them is refused, as when it lands (#7153)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			c: { sha: "c1", pushedAt: 3 },
