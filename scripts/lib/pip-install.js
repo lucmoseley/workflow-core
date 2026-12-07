@@ -14,6 +14,7 @@ const {
 	unvettableText,
 	vettedRule,
 } = require("./package-vetting.js");
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
@@ -953,20 +954,22 @@ function decide(command, ctx) {
 		if (names === undefined) names = loadDeclared(ctx);
 		return names;
 	};
-	/** @param {import("./shell-parse.js").Command} cmd */
-	const installOf = (cmd) =>
-		parseInstall(
-			cmd.words.map((w) => literal(w, parsed.spans).text),
-			ctx,
-		);
+	const installOf = perCommand(
+		/** @param {import("./shell-parse.js").Command} cmd */
+		(cmd) =>
+			parseInstall(
+				cmd.words.map((w) => literal(w, parsed.spans).text),
+				ctx,
+			),
+	);
 	/** @type {{ deny: string } | null} */
 	let verdict = null;
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (verdict !== null) return;
-			const install = installOf(cmd);
-			if (install !== null) verdict = judge(install, cmd, declared, ctx);
+			const install = /** @type {Install} */ (installOf(cmd));
+			verdict = judge(install, cmd, declared, ctx);
 		},
 		{ ...ctx, judged: (cmd) => installOf(cmd) !== null },
 	);

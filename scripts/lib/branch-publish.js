@@ -11,6 +11,7 @@ const {
 	QUEUE_PREFIX,
 } = require("./landing-refs.js");
 const { remoteRewindRule } = require("./main-rewind.js");
+const { perCommand } = require("./per-command.mts");
 const { readPush } = require("./push-dests.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
@@ -413,13 +414,17 @@ function judgeScriptText(
 	/** @type {GhRefusal | null} */
 	let refused = null;
 	const clearsBefore = buildStatementClears(envClears, wrapperWords.length);
-	/** @type {WeakMap<import("./shell-parse.js").Command, import("./shell-words.js").EnvClear[]>} */
-	const clearsAt = new WeakMap();
+	const clearsAt = perCommand(
+		/** @param {import("./shell-parse.js").Command} inner */
+		(inner) => clearsBefore(inner.words, inner.spans),
+	);
 	const fell = walkCommands(
 		parseCommand(text),
 		(inner) => {
-			const clears = clearsAt.get(inner) ?? [];
-			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: clears });
+			refused ??= judgeGh(ctx, inner, {
+				wrapperWords,
+				envClears: clearsAt(inner),
+			});
 		},
 		{
 			...ctx,
@@ -433,9 +438,7 @@ function judgeScriptText(
 			fallback,
 			launch,
 			judged: isGhJudged,
-			observe: (inner) => {
-				clearsAt.set(inner, clearsBefore(inner.words, inner.spans));
-			},
+			observe: clearsAt,
 		},
 	);
 	if (fell !== null) return { fell };

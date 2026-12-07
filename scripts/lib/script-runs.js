@@ -1,3 +1,4 @@
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { absolute, literal } = require("./shell-words.js");
 
@@ -41,8 +42,10 @@ function scriptRuns(command, ports, routes) {
 	const out = [];
 	/** @type {import("./shell-parse.js").RefusedCommand | null} */
 	let inner = null;
-	/** @param {Command} cmd */
-	const runsOf = (cmd) => segmentRuns(cmd, parsed.spans, ports, routes);
+	const runsOf = perCommand(
+		/** @param {Command} cmd */
+		(cmd) => segmentRuns(cmd, parsed.spans, ports, routes),
+	);
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
