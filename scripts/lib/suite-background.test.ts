@@ -1239,16 +1239,13 @@ describe("lib/suite-background.js", () => {
 
 	describe("a timed launch behind an unknown command word (#7303)", () => {
 		const command = "$X timeout 590 npm run test";
+		const { read, stdinFed } = buildFallbackShapes(command);
 
 		it("strips its timeout on the main path", () => {
 			expect(readFix(command)).toBe("$X npm run test");
 		});
 
-		it.each(
-			buildFallbackShapes(command).filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)(
+		it.each(read)(
 			"refuses it in a $shape shape with the shared deny, echoing the launch",
 			({ shaped }) => {
 				const deny = readDenyReason(shaped);
@@ -1257,22 +1254,14 @@ describe("lib/suite-background.js", () => {
 			},
 		);
 
-		it.each(
-			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-			),
-		)(
+		it.each(stdinFed)(
 			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 			({ shaped, stdinScriptTwin }) => {
 				expect(run(shaped)).toEqual(run(stdinScriptTwin));
 			},
 		);
 
-		it.each(
-			buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)(
+		it.each(buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").read)(
 			"refuses a timed script behind it in a $shape shape, echoing the launch",
 			({ shaped }) => {
 				expect(readDenyReason(shaped)).toContain(
