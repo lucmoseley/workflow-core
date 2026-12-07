@@ -522,6 +522,13 @@ function stripRedirects(typedIn, noRedirects) {
 }
 
 /** @param {string[]} words */
+const unredirectedWords = (words) =>
+	stripRedirects(
+		words.map((text) => ({ start: 0, text })),
+		false,
+	).words;
+
+/** @param {string[]} words */
 function isConditionalTail(words) {
 	for (const w of words) {
 		if (w === "[[") return false;
@@ -3897,7 +3904,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => ScriptLaunch} shellLaunch
  * @property {(env: RunEnv) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
- * @property {number[]} callers - #6409
+ * @property {number[]} callers
  */
 
 /** @typedef {{ name: string, list: string[] }} ForLoop */
@@ -12340,7 +12347,7 @@ module.exports = {
 	isMarkSegment,
 	entryAt,
 	commandHead,
-	stripRedirects,
+	unredirectedWords,
 	buildSegmentPlace,
 	unwrapArgv,
 	wrapperScript,

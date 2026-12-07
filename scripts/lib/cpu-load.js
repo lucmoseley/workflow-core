@@ -4,7 +4,7 @@ const {
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
-	stripRedirects,
+	unredirectedWords,
 	typedPlaces,
 	unmask,
 	unwrap,
@@ -598,17 +598,14 @@ function scanCommand(st, command, idx) {
 	if (loop !== undefined) return loop;
 	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
-	const ran = stripRedirects(
-		words.map((text) => ({ start: 0, text })),
-		false,
-	).words[0];
-	if (top && ran === "break") top.breaks = true;
+	const runWord = unredirectedWords(words)[0];
+	if (top && runWord === "break") top.breaks = true;
 	if (
 		top &&
-		ran !== undefined &&
-		!BUSY_BODY.includes(ran) &&
-		parseArithmeticCommand(ran, st.spans) === null &&
-		!/^[A-Za-z_].*=/s.test(ran)
+		runWord !== undefined &&
+		!BUSY_BODY.includes(runWord) &&
+		parseArithmeticCommand(runWord, st.spans) === null &&
+		!/^[A-Za-z_].*=/s.test(runWord)
 	)
 		top.busy = false;
 	if (!isRelevant(words)) return null;
