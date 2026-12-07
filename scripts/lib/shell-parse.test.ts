@@ -1903,6 +1903,8 @@ describe("walkCommands", () => {
 		["c && x=gh && d || $x", null],
 		["c && x=gh && d; $x", null],
 		["c || x=gh && $x", null],
+		["c && eval x=gh && $x", "gh"],
+		["x=git; c && eval x=gh && d; $x", null],
 	])(
 		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
 		(command, head) => {
@@ -11809,6 +11811,19 @@ describe("an assignment list assigns each name before the next value expands (#7
 			"pr",
 			"create",
 		]);
+	});
+});
+
+describe("an eval text read only in part (#6839)", () => {
+	it.each([
+		[`x=a; eval "$y; x=b"; echo $x`, null],
+		[`x=a; eval "$y; z=b"; echo $x`, "a"],
+	])("%s reads $x after the eval as %j", (command, value) => {
+		expect(
+			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
+				([head]) => head === "echo",
+			),
+		).toEqual([["echo", value]]);
 	});
 });
 

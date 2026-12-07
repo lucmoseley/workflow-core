@@ -65,6 +65,7 @@ const {
 } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { noop } = require("./noop.js");
 const { memoScriptParse } = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
@@ -4309,22 +4310,79 @@ function harvestSegment(walk, cw, segIdx) {
 	const held =
 		chainEnd === null ? null : { end: chainEnd, before: apartSnapshot(walk) };
 	const sure = certain || held !== null;
+	const head = command.texts[command.at];
 	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
 	else if (command.at < command.words.length) {
 		const own = command.words.slice(command.at);
-		const head = command.texts[command.at];
 		harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 			segIdx,
 			sure,
 		});
 	}
+	if (head === "eval") harvestEval(walk, cw, command, sure);
+	else forgetWritten(scope, cw, command);
 	if (held)
 		walk.chainHeld.push({
 			...ownSpan(segIdx, held.end),
 			moves: walkMoves(walk, { ...held.before, ...ownSpan(segIdx, segIdx) }),
 		});
-	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
+
+/** @param {Scope} scope @param {CommandWords} cw @param {ReadCommand} command */
+const forgetWritten = (scope, cw, command) =>
+	forgetNames(scope, writtenNames(cw, command).unmodelled);
+
+/**
+ * #6839
+ * @param {Walk} walk @param {CommandWords} cw
+ * @param {ReadCommand} command @param {boolean} sure
+ */
+function harvestEval(walk, cw, command, sure) {
+	const { scope } = walk;
+	const read = evalText(
+		{ words: command.words.slice(command.at), scriptEntry: null },
+		scope.spans,
+		buildSettlers(scope),
+	);
+	if (read === NOT_EVAL) return forgetWritten(scope, cw, command);
+	if (read.text === null) return;
+	const leading = cw.words.slice(0, cw.assignEnd);
+	const inner = buildWalk(
+		parseCommand(read.text),
+		scope.vars,
+		cwdOf(walk),
+		scope.emptyUnset,
+	);
+	Object.assign(inner.scope, evalScopeAt(walk, leading));
+	const before = copyVars(inner.scope);
+	eachSegment(inner, noop);
+	const after = inner.scope;
+	const wrapper = command.texts
+		.slice(0, command.at)
+		.findLast((t) => t !== null && BUILTIN_WRAPPERS.has(t));
+	const { harvested, unmodelled } = assignmentWrites(leading, scope.spans);
+	const restored = wrapper === "builtin" ? [] : [...harvested, ...unmodelled];
+	const written = [
+		...differing(before.locals, after.locals),
+		...after.dead.difference(before.dead),
+	].filter((name) => !restored.includes(name));
+	for (const name of new Set(written))
+		recordAssignment(
+			scope,
+			name,
+			sure && !read.unread ? (after.locals.get(name) ?? null) : null,
+		);
+	for (const name of after.exported.difference(before.exported))
+		scope.exported.add(name);
+}
+
+/** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */
+
+/** @param {Scope} scope @returns {Settlers} */
+const buildSettlers = (scope) => ({
+	settleWord: (word) => settleWord(word, scope),
+	settleScriptWord: (word, mode) => settleWord(word, scope, mode),
+});
 
 /** @param {Scope} scope @param {(string | null)[]} names */
 function forgetNames(scope, names) {
@@ -4833,8 +4891,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
-				settleWord: (word) => settleWord(word, scope),
-				settleScriptWord: (word, mode) => settleWord(word, scope, mode),
+				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				shellLaunch: () => ({
@@ -10959,20 +11016,20 @@ const NOT_EVAL = Symbol("not eval");
 
 /**
  * #6790 #6999
- * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {Pick<CommandRun, "words" | "scriptEntry">} run
  * @param {string[]} spans
+ * @param {Settlers} settlers
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, scriptEntry }, cmd, spans) {
+function evalText({ words, scriptEntry }, spans, settlers) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, spans, cmd.settleWord);
+	const head = settledWordText(first, spans, settlers.settleWord);
 	if (head !== "eval")
 		return head === null && scriptEntry === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
-	return readScript(rest, { cmd, spans, join: evalArgsText });
+	return readScript(rest, { settlers, spans, join: evalArgsText });
 }
 
 /** @typedef {{ text: string, unread: boolean } | { text: null, unread: true }} ScriptRead */
@@ -10983,14 +11040,16 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 /**
  * #6866
  * @param {string[]} words
- * @param {{ cmd: Command, spans: string[], join: typeof joinedWords }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { cmd, spans, join }) {
+function readScript(words, { settlers, spans, join }) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(words, (w) =>
-			settledWordText(w, spans, (word) => cmd.settleScriptWord(word, mode)),
+			settledWordText(w, spans, (word) =>
+				settlers.settleScriptWord(word, mode),
+			),
 		);
 	const text = read("script");
 	return text === null
@@ -11011,7 +11070,7 @@ function scriptInVariable(run, cmd, spans) {
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return readScript(words, { cmd, spans, join: joinedWords });
+	return readScript(words, { settlers: cmd, spans, join: joinedWords });
 }
 
 /**
@@ -11059,7 +11118,7 @@ function firstRunScript(run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run, cmd, cmd.spans);
+	const evaled = evalText(run, cmd.spans, cmd);
 	const script = run.opensScript
 		? scriptInVariable(run, cmd, cmd.spans)
 		: NOT_IN_VARIABLE;

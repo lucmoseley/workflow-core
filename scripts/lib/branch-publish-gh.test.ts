@@ -121,6 +121,23 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		`eval 'x="gh pr create --fill"'; $x`,
+		`eval 'a=(gh pr)'; "\${a[@]}" create --fill`,
+		`eval 'eval "x=\\"gh pr create --fill\\""'; $x`,
+		`x="gh pr create --fill"; y=1 eval 'y=2'; $x`,
+		`x="gh pr create --fill"; eval '$x; x=1'`,
+		`x="gh pr create --fill"; eval '$x; unset x'`,
+		`x="gh pr create --fill"; eval "$x; x=1"`,
+		`x=1 builtin eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin -- eval 'x="gh pr create --fill"'; $x`,
+		`eval 'x=1'; x="gh pr create --fill"; $x`,
+		`x="gh pr create --fill"; eval "$(cat f)"; $x`,
+		`true && eval 'x=gh' && $x pr create --fill`,
+	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`bash -c 'x="gh pr create --fill"; $x'`,
 		`bash -c "x=gh; \\$x pr create --fill"`,
 		`bash -c 'bash -c "x=\\"gh pr create --fill\\"; \\$x"'`,
@@ -432,6 +449,16 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 });
 
 describe("what it leaves alone on gh", () => {
+	it.each([
+		`eval 'x="gh pr view 1"'; $x`,
+		`x="gh pr view 1"; x=1 eval 'x="gh pr create --fill"'; $x`,
+		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
+		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
+	])("%s, eval text writing a read-only head (#6839)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
 	it.each([
 		'command "$u" pr create --fill',
 		`nohup "\${u[@]}" pr create --fill`,
