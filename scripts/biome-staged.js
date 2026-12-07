@@ -155,13 +155,21 @@ async function checkStaged() {
 	}
 }
 
+/**
+ * @param {unknown} e
+ * @returns {number}
+ */
+function reportBroken(e) {
+	process.stderr.write(`biome-staged: ${caught(e).message}\n`);
+	return 2;
+}
+
 /** @returns {Promise<number>} */
 async function main() {
 	try {
 		return await checkStaged();
 	} catch (e) {
-		process.stderr.write(`biome-staged: ${caught(e).message}\n`);
-		return 2;
+		return reportBroken(e);
 	}
 }
 
@@ -173,7 +181,6 @@ if (require.main === module)
 			process.exitCode = code;
 		},
 		(e) => {
-			process.stderr.write(`biome-staged: ${caught(e).message}\n`);
-			process.exitCode = 2;
+			process.exitCode = reportBroken(e);
 		},
 	);

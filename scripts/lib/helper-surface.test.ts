@@ -313,9 +313,11 @@ describe("the helper-surface commands", () => {
 				{ mode: 0o755 },
 			);
 			const meminfo = path.join(dir, "meminfo");
+			// guess, #7304: far above the staged check's rung plus any live queue climb the wait subtracts
+			const roomyMb = 1_000_000;
 			fs.writeFileSync(
 				meminfo,
-				buildMeminfo({ availableMb: 1_000_000, swapTotalMb: 0, swapFreeMb: 0 }),
+				buildMeminfo({ availableMb: roomyMb, swapTotalMb: 0, swapFreeMb: 0 }),
 			);
 			const noBiome = (process.env.PATH ?? "")
 				.split(path.delimiter)
@@ -350,7 +352,11 @@ describe("the helper-surface commands", () => {
 			);
 			expect((await check(true, "1")).status).toBe(1);
 			expect((await check(true, "3")).status).toBe(1);
-			expect((await check(false)).status).toBe(2);
+			const unstarted = await check(false);
+			expect(unstarted.status).toBe(2);
+			expect(unstarted.stderr).toMatch(
+				/^biome-staged: biome would not start: /m,
+			);
 			codes.expectListed(cmd);
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
