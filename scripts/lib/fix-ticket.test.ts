@@ -52,6 +52,7 @@ describe("dropTicketFiler", () => {
 		const bodies: { n: number; body: string }[] = [];
 		const comments: { n: number; text: string }[] = [];
 		const closes: { n: number; comment: string }[] = [];
+		const reopens: { n: number; comment: string }[] = [];
 		const tracker = dropTicketFiler({
 			subjectsOf: (base, tip) => {
 				ranges.push(`${base}..${tip}`);
@@ -97,8 +98,9 @@ describe("dropTicketFiler", () => {
 				if (!state) throw new Error(`no issue #${n}`);
 				return state;
 			},
-			reopen: (n) => {
+			reopen: (n, comment) => {
 				reopened.push(n);
+				reopens.push({ n, comment });
 			},
 		});
 		return {
@@ -123,9 +125,12 @@ describe("dropTicketFiler", () => {
 				d: Partial<Drop>,
 				held: { ref: string; sha: string }[],
 			) => tracker.refreshDropTicket(n, { ...DROP, ...d }, held),
+			reopen: (n: number, left: { ref: string; sha: string; how: string }) =>
+				tracker.reopenDropTicket(n, DROP, left),
 			bodies,
 			comments,
 			closes,
+			reopens,
 		};
 	}
 
@@ -285,6 +290,20 @@ describe("dropTicketFiler", () => {
 			{
 				n: 5,
 				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line in ${R} names the dropped tip. That ref is not on \`main\` yet, so \`dropped/wt-1\` stays until \`main\` holds the work.`,
+			},
+		]);
+	});
+
+	it("reopens a ticket with a comment naming the ref that left unlanded and the dropped ref still holding the work (#7260)", () => {
+		const f = dropFiler([], { 5: "closed" });
+		const Q = "e".repeat(40);
+
+		f.reopen(5, { ref: "queue/implement-9-new", sha: Q, how: "x" });
+
+		expect(f.reopens).toEqual([
+			{
+				n: 5,
+				comment: `Reopened by the queue lander: \`queue/implement-9-new\` at ${Q}, which held the work of \`queue/wt-1\` dropped at ${A}, left without reaching \`main\`. \`dropped/wt-1\` still holds that work.`,
 			},
 		]);
 	});
