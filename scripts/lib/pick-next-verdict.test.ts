@@ -17,6 +17,7 @@ const daysAgo = (d: number) => new Date(NOW - d * 86_400_000).toISOString();
 
 interface FxIssue {
 	number: number;
+	title?: string;
 	labels?: string[];
 	assignees?: string[];
 	body?: string;
@@ -61,7 +62,7 @@ async function verdictOf(fx: Fx) {
 	const raw = fx.issues.map((i) => ({
 		number: i.number,
 		state: "open",
-		title: `issue ${i.number}`,
+		title: i.title ?? `issue ${i.number}`,
 		url: `http://example/${i.number}`,
 		createdAt: daysAgo(i.ageDays ?? 30),
 		assignees: i.assignees ?? [],
@@ -213,6 +214,62 @@ describe("why an issue is held out of the frontier", () => {
 			["gated on", "gated"],
 		]);
 		expect(v.of(1).exclusionCategory).toBeNull();
+	});
+
+	describe("the family brake (#7118)", () => {
+		const reached =
+			"**Reached by:** `cd x && git status` in session 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+		const brake = {
+			number: 1,
+			title: "Brake the shell-parse findings family",
+			labels: ["family-brake", "urgent"],
+			body: "**Area:** `shell-parse`",
+		};
+		const filings = [
+			{
+				number: 2,
+				title: "shell-parse: a corner",
+				labels: ["bug", "origin:found-in-passing"],
+			},
+			{
+				number: 3,
+				title: "shell-parse: a live one",
+				labels: ["origin:found-in-passing"],
+				body: reached,
+			},
+			{
+				number: 4,
+				title: "hook-escape: a corner",
+				labels: ["origin:found-in-passing"],
+			},
+			{
+				number: 5,
+				title: "Keep `shell-parse` from x",
+				labels: ["origin:follow-up"],
+			},
+		];
+
+		it("holds every unreached filing naming its area while it is open", async () => {
+			const v = await verdictOf({
+				issues: [brake, ...filings],
+				timeline: { 1: [{ label: "urgent", days: 1 }] },
+			});
+			expect([v.of(2).exclusionCategory, String(v.of(2).excluded)]).toEqual([
+				"braked",
+				"held behind family brake #1, an unreached filing in its area",
+			]);
+			expect(v.of(5).exclusionCategory).toBe("braked");
+			expect(v.order).toEqual([1, 3, 4]);
+		});
+
+		it("returns the held filings to the frontier once the brake has closed", async () => {
+			const v = await verdictOf({ issues: filings });
+			expect([2, 5].map((n) => v.of(n).exclusionCategory)).toEqual([
+				null,
+				null,
+			]);
+			expect(v.order).toEqual(expect.arrayContaining([2, 3, 4, 5]));
+		});
 	});
 
 	it("excludes an issue whose prose `**Blocked on**` names a still-open issue (mantahostels#1289)", async () => {
@@ -449,6 +506,27 @@ describe("the tiers an issue ranks on", () => {
 		});
 		expect(v.order).toEqual([3, 2, 1]);
 		expect(v.of(3)).toMatchObject({ bug: true, urgent: true, urgentVia: null });
+	});
+
+	it("ranks a found-in-passing or code-review bug urgent only with a Reached by line (#7118)", async () => {
+		const reached =
+			"**Reached by:** `git -C ../x status` in session 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+		const v = await verdictOf({
+			issues: [
+				{ number: 1, labels: ["bug", "origin:found-in-passing"] },
+				{ number: 2, labels: ["bug", "origin:code-review"], body: reached },
+				{ number: 3, labels: ["bug", "origin:triage"] },
+				{ number: 4 },
+				{ number: 5 },
+			],
+			deps: {
+				1: [{ number: 4, state: "open" }],
+				2: [{ number: 5, state: "open" }],
+			},
+		});
+		expect([1, 2, 3].map((n) => v.of(n).bug)).toEqual([false, true, true]);
+		expect(v.of(1).urgent).toBe(false);
+		expect([v.of(4).bug, v.of(5).bug]).toEqual([false, true]);
 	});
 
 	it("passes goal-set membership to every issue holding a member out (#3222)", async () => {

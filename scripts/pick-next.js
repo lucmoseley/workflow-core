@@ -2198,7 +2198,7 @@ async function main() {
 	if (resolvedGoal?.notice) writeFd(2, `${resolvedGoal.notice}\n`);
 	for (const n of resolvedGoal?.ranked ?? []) goalRanked.add(n);
 
-	const { mapNumbers, specNumbers } = kindSetsOf(issues);
+	const { mapNumbers, specNumbers, brakes } = kindSetsOf(issues);
 
 	const timelineByIssue = await timelinesByIssue(issues);
 
@@ -2220,6 +2220,7 @@ async function main() {
 		dispatched,
 		openChildren,
 		goalRanked,
+		brakes,
 		now: Date.now,
 	};
 	const { enriched, inherit } = enrichAll(withDeps, byNumber, ctx);
