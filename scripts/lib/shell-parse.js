@@ -3995,13 +3995,13 @@ function stepSegment(walk, typed, segIdx, fn) {
 
 /** #7199 @param {Walk} walk @param {number} scopeOpenAt */
 function storeAssignmentsLeftOf(walk, scopeOpenAt) {
-	const held = substitutionHostAt(walk.parsed, scopeOpenAt);
-	if (held === null) return;
-	const { words, assignStart, assignEnd } = commandWords(held.host, {
-		place: buildSegmentPlace(walk.parsed, held.head),
+	const site = substitutionHostAt(walk.parsed, scopeOpenAt);
+	if (site === null) return;
+	const { words, assignStart, assignEnd } = commandWords(site.host, {
+		place: buildSegmentPlace(walk.parsed, site.head),
 	});
 	const leading = words.slice(assignStart, assignEnd);
-	const at = leading.findIndex((w) => w.includes(buildSpanWord(held.span)));
+	const at = leading.findIndex((w) => w.includes(buildSpanWord(site.span)));
 	if (at > 0)
 		Object.assign(walk.scope, evalScopeAt(walk, leading.slice(0, at)));
 }
