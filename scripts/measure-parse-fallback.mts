@@ -2,10 +2,8 @@
 
 import fs from "node:fs";
 import readline from "node:readline";
-import { caught } from "./lib/caught.js";
 import { flagValue, parseOrExit } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
-import type { LoadedCore } from "./lib/core-contract.js";
 import { withGitReadMemo } from "./lib/git-read-memo.js";
 import { loadCores } from "./lib/guard-core-load.js";
 import { isAdmitted } from "./lib/guard-cores.js";
@@ -17,15 +15,17 @@ import { gitTopLevel, hostRoot } from "./lib/host-root.js";
 import { isObject } from "./lib/json-shape.mts";
 import { parseJsonlRow } from "./lib/jsonl.js";
 import {
+	isCommandCore,
 	measure,
 	type Replay,
-	type Replayed,
+	replayEach,
 	type Seen,
 } from "./lib/parse-fallback-tally.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 // #7140 guess: set by the spec, untraced there
 const DEFAULT_DAYS = 3;
+// #7140 guess: the spec's "20 most frequent refused commands", untraced there
 const DEFAULT_TOP = 20;
 // #7141 guess: enough of a command to recognise it on one report line
 const SHOWN_CHARS = 200;
@@ -79,10 +79,7 @@ const inert = <C extends object>(ctx: C): C => {
 function buildReplay(root: string, here: string): Replay {
 	const quiet = () => undefined;
 	const adapters = hostAdapters(root, quiet);
-	const cores = loadCores("PreToolUse").filter(
-		(c): c is LoadedCore =>
-			!("loadFault" in c) && [c.field].flat().includes("command"),
-	);
+	const cores = loadCores("PreToolUse").filter(isCommandCore);
 	return (command, cwd) => {
 		const payload = {
 			session_id: "measure-parse-fallback",
@@ -92,22 +89,17 @@ function buildReplay(root: string, here: string): Replay {
 			cwd: cwd !== null && fs.existsSync(cwd) ? cwd : here,
 		};
 		const tree = lazyTree(payload, adapters, root);
-		const out: Replayed = { refusedBy: [], threw: [] };
-		for (const core of cores) {
-			if (!isAdmitted(core, payload, quiet)) continue;
-			try {
+		return replayEach(
+			cores.filter((core) => isAdmitted(core, payload, quiet)),
+			(core) => {
 				const ctx = coreContext(
 					core,
 					{ payload, root, adapters, log: quiet },
 					tree,
 				);
-				const path = fallbackPathOf(denyOf(core.decide(command, inert(ctx))));
-				if (path !== null) out.refusedBy.push({ name: core.name, path });
-			} catch (e) {
-				out.threw.push({ name: core.name, message: caught(e).message });
-			}
-		}
-		return out;
+				return fallbackPathOf(denyOf(core.decide(command, inert(ctx))));
+			},
+		);
 	};
 }
 
@@ -128,7 +120,7 @@ function writeText(out: Report) {
 		"most typed refused commands:",
 		...out.top.map(
 			(r) =>
-				`  ${r.typed}× [${r.path}; ${r.guards.join(", ")}] ${JSON.stringify(r.command.slice(0, SHOWN_CHARS))}`,
+				`  ${r.typed}× [${r.paths.join(", ")}; ${r.guards.join(", ")}] ${JSON.stringify(r.command.slice(0, SHOWN_CHARS))}`,
 		),
 	];
 	writeFd(1, `${lines.join("\n")}\n`);
