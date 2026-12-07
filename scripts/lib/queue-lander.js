@@ -1563,7 +1563,7 @@ const isAbandoned = (s, d) =>
 	d.ticket !== null &&
 	s.isClosed(d.ticket) &&
 	s.drops.some(
-		(x) => x.at > d.at && x.ticket === d.ticket && !isSettledOffMain(x),
+		(x) => x.at > d.at && x.ticket === d.ticket && x.state !== "settled",
 	);
 
 /**
@@ -1589,12 +1589,13 @@ function reapCarriage(s, d, main) {
 		);
 	const how =
 		s.carriageOnMain(d.sha) ??
-		(s.hasLandedAfter(d.name, d.at) ? landedAfter(d) : null);
+		(s.hasLandedAfter(d.name, d.at) ? landedAfterHow(d) : null);
 	return how === null ? null : { ref: VERIFIED_BRANCH, sha: main, how };
 }
 
 /** @param {Drop} d */
-const landedAfter = (d) => `\`${queueBranch(d.name)}\` landed after this drop`;
+const landedAfterHow = (d) =>
+	`\`${queueBranch(d.name)}\` landed after this drop`;
 
 /**
  * @param {OwningSessionState} state
@@ -1630,7 +1631,7 @@ function dropDecision(s, main, skip) {
 			return settleAction(s, d, {
 				ref: VERIFIED_BRANCH,
 				sha: main,
-				how: landedAfter(d),
+				how: landedAfterHow(d),
 			});
 		if (ticketed || isDeferredToOwningSession(s.owningSessionStateOf(d.name)))
 			continue;
@@ -2308,7 +2309,7 @@ function reopenTicket(deps, ticket, d, left) {
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
 		return {
-			unread: `#${ticket}'s state not read: ${parseRefusal(parseErrorText(err))}`,
+			unread: `not reopened, #${ticket}'s state unread: ${parseRefusal(parseErrorText(err))}`,
 		};
 	}
 	if (state === "open") return { kept: ticket };

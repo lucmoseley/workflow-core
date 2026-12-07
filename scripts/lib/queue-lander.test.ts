@@ -2657,7 +2657,60 @@ describe("a drop owed a decision (#4950)", () => {
 			["settled", 7],
 		]);
 		expect(remote.dropped.size).toBe(1);
-		expect(said).toContainEqual(expect.stringContaining("#7's state not read"));
+		expect(said).toContainEqual(
+			"fix ticket for dropped/implement-50-a1 not reopened, #7's state unread: no issue #7; left for the next run",
+		);
+	});
+
+	it("reaps a drop settled in a queue ref on main, reopening nothing, once its own branch has landed after it though main does not carry its tip (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "closed");
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+		disk.landedAt = [{ name: "implement-50-a1", at: NOW - 1000 }];
+
+		await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
+			["main", NOW],
+		]);
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("returns a drop to standing under its ticket, reopening nothing, where that ticket was reopened by hand before its carrier left (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+
+		await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.drops.map((d) => [d.state, d.ticket, d.settled])).toEqual([
+			["ticketed", 7, undefined],
+		]);
+		expect(remote.dropped.size).toBe(1);
 	});
 
 	it("reaps an older drop and leaves its shared ticket closed once that ticket is closed by hand while a newer drop of the same branch carries it (#7260)", async () => {
