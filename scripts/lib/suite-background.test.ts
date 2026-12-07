@@ -1238,6 +1238,59 @@ describe("lib/suite-background.js", () => {
 	});
 
 	describe.each([
+		"timeout 590 npm run test",
+		"bash -c 'timeout 590 npm run test'",
+		"nohup npm run test",
+	])("a detached or timed launch, %s (#7310)", (command) => {
+		it.each(buildFallbackShapes(command).outer)(
+			"refuses it in a $shape shape with the shared deny",
+			({ shaped }) => {
+				expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+			},
+		);
+
+		it.each(buildFallbackShapes(command).stdinScript)(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+	});
+
+	describe.each([
+		"timeout 590 bash <<< 'npm run test'",
+		"nohup bash <<< 'npm run test' & echo done",
+	])(
+		"a launch fed on stdin that the typed command frames, %s (#7310)",
+		(command) => {
+			it("is denied on the main path", () => {
+				expect(run(command)?.permissionDecision).toBe("deny");
+			});
+
+			it.each(buildFallbackShapes(command).outer)(
+				"refuses it in a $shape shape with the shared deny",
+				({ shaped }) => {
+					expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+				},
+			);
+		},
+	);
+
+	it("refuses a backgrounded stdin script whose launch only a fallback path reads (#7310)", () => {
+		expect(
+			readDenyReason("bash <<< 'echo `a \\`npm run test\\` c`' & echo done"),
+		).toContain("rule:parse-fallback");
+	});
+
+	it("passes a backgrounded stdin script whose launch only a fallback path reads, behind the detach escape (#7310)", () => {
+		expect(
+			run(
+				"WFC_SUITE_DETACH=1 bash <<< 'echo `a \\`npm run test\\` c`' & echo done",
+			),
+		).toBeNull();
+	});
+
+	describe.each([
 		{
 			ticket: "#7303",
 			command: "$X timeout 590 npm run test",

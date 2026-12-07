@@ -685,6 +685,19 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 		return { root, tip, sha: git("rev-parse", "HEAD") };
 	}
 
+	const buildGateEnv = (
+		root: string,
+		inherited: Record<string, string> = {},
+	) => ({
+		...process.env,
+		...claims,
+		CLAUDE_PROJECT_DIR: root,
+		WFC_RULES_DIR: "",
+		WFC_RULES_FALLBACK_DIR: "",
+		WFC_MODULES: "",
+		...inherited,
+	});
+
 	const push = (
 		root: string,
 		line: string,
@@ -697,15 +710,7 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 				cwd: root,
 				encoding: "utf8",
 				input: `${line}\n`,
-				env: {
-					...process.env,
-					...claims,
-					CLAUDE_PROJECT_DIR: root,
-					WFC_RULES_DIR: "",
-					WFC_RULES_FALLBACK_DIR: "",
-					WFC_MODULES: "",
-					...inherited,
-				},
+				env: buildGateEnv(root, inherited),
 			},
 		);
 
@@ -717,6 +722,25 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 		expect(r.stderr).toContain(
 			`pre-push: refused — ${sha} expires guard-registry row(s) on main's tree at ${tip}`,
 		);
+	});
+
+	it("keeps its refusal exit when its stderr reader closed before the report, as 'refuses a push creating a queue ref whose tree expires a row fresh on origin/main's tip, naming main' does with it open (#6812)", async () => {
+		const { root, sha } = staleOnTip();
+		const child = keptSpawn("fd").spawn(
+			"node",
+			[path.join(root, "scripts", "landing-registry-gate.js")],
+			{
+				cwd: root,
+				stdio: ["pipe", "ignore", "pipe"],
+				env: buildGateEnv(root),
+			},
+		);
+		const status = new Promise<number | null>((resolve) =>
+			child.on("close", resolve),
+		);
+		child.stderr.destroy();
+		child.stdin.end(`HEAD ${sha} refs/heads/queue/wt-a ${Zero}\n`);
+		expect(await status).toBe(2);
 	});
 
 	it("judges a fast-forward of a queue ref against main's tip, not the ref's own", () => {

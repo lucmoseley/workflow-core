@@ -9,10 +9,12 @@ const {
 	queueNameOf,
 	VERIFIED_REF,
 } = require("./lib/landing-refs.js");
-const { buildUnchecked, runPrePushGate } = require("./lib/pre-push-gate.js");
-const { writeFd } = require("./lib/write-fd.js");
+const {
+	buildUnchecked,
+	refuse,
+	runPrePushGate,
+} = require("./lib/pre-push-gate.js");
 
-const REFUSE = 2;
 const CHECK = path.join(__dirname, "check-guard-registry.js");
 
 const unchecked = buildUnchecked(
@@ -59,13 +61,10 @@ function judgeOne(push, tree) {
 		[CHECK, "--against", tip, "--head", sha],
 		{ stdio: ["ignore", 2, 2] },
 	);
-	if (r.status === 1) {
-		writeFd(
-			2,
+	if (r.status === 1)
+		return refuse(
 			`pre-push: refused — ${sha} expires guard-registry row(s) on main's tree at ${tip}, named above.\n`,
 		);
-		return REFUSE;
-	}
 	if (r.status !== 0)
 		unchecked(
 			`the checker could not judge ${sha} against ${tip} (${r.error?.message ?? `exit ${r.status}`})`,

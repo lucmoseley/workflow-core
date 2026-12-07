@@ -339,6 +339,7 @@ const STDIN_SCRIPT_BLIND = new Set<string>([
 	"guard-root-scratch",
 	"guard-scratch-git",
 	"guard-self-match",
+	"guard-suite-background",
 	"guard-ugrep-pattern",
 ]);
 
