@@ -100,7 +100,8 @@ const RUNNER_RERUNS = 2;
  * @typedef {{suite: string, named: string, suiteStep: string}} Workflows
  * @typedef {Required<Pick<QueueTester, "requiresRun" | "parallel"
  *   | "repeatsGates" | "repeatsSuite">>} Flags
- * @typedef {{shards: number, seconds: number}} Timed
+ * @typedef {{run: number, attempt: number, shards: number, seconds: number}}
+ *   Timed
  * @typedef {Verdict | {kind: "local", reason: string}
  *   | {kind: "unknown", reason: string, transient?: true, offActions: true}
  *   | (Extract<Verdict, {kind: "green" | "red"}> & {timed: Timed})}
@@ -208,12 +209,13 @@ const hasStartedStep = (job) =>
 
 /**
  * @param {string} sha
- * @param {number} id
+ * @param {Run} run
  * @param {Job[]} jobs
  * @param {On} on
  * @returns {RunVerdict}
  */
-function passedVerdict(sha, id, jobs, { reads, suiteStep }) {
+function passedVerdict(sha, run, jobs, { reads, suiteStep }) {
+	const id = run.databaseId;
 	const gap = greenGap(jobs);
 	if (gap !== null)
 		return { kind: "unknown", reason: `run ${id} passed, but ${gap}` };
@@ -224,7 +226,7 @@ function passedVerdict(sha, id, jobs, { reads, suiteStep }) {
 		kind: "green",
 		run: id,
 		...(cleared.length > 0 ? { cleared } : {}),
-		timed: timing(jobs, suiteStep),
+		timed: timing(run, jobs, suiteStep),
 	};
 }
 
@@ -243,10 +245,10 @@ function runVerdict(sha, on, after) {
 	const id = run.databaseId;
 	const jobs = reads.jobsOf(id);
 	if (isUnconcluded(jobs)) return { kind: "pending", run: id };
-	if (run.conclusion === "success") return passedVerdict(sha, id, jobs, on);
+	if (run.conclusion === "success") return passedVerdict(sha, run, jobs, on);
 	if (run.conclusion !== "failure")
 		return { kind: "unknown", reason: `run ${id} ended ${run.conclusion}` };
-	const unfailed = unfailedVerdict(id, jobs, suiteStep);
+	const unfailed = unfailedVerdict(run, jobs, suiteStep);
 	if (unfailed !== null) return unfailed;
 	const failed = jobs.filter((j) => j.conclusion === "failure");
 	if (fallsBack && failed.length > 0 && !failed.some(hasStartedStep))
@@ -262,16 +264,17 @@ function runVerdict(sha, on, after) {
 			attempt: run.attempt,
 			reason: `run ${id}'s ${fault}, which judges no code`,
 		};
-	return judgeRed(sha, { id, jobs, failed }, on);
+	return judgeRed(sha, { run, jobs, failed }, on);
 }
 
 /**
- * @param {number} id
+ * @param {Run} run
  * @param {readonly Job[]} jobs
  * @param {string} suiteStep
  * @returns {Extract<SuiteRunVerdict, {kind: "suitePassed" | "jobless"}>|null}
  */
-function unfailedVerdict(id, jobs, suiteStep) {
+function unfailedVerdict(run, jobs, suiteStep) {
+	const id = run.databaseId;
 	const others = jobs.filter((j) => j.name !== SUITE_PASSED_JOB);
 	if (
 		!others.every(
@@ -293,13 +296,13 @@ function unfailedVerdict(id, jobs, suiteStep) {
 				kind: "suitePassed",
 				run: id,
 				reason: `run ${id} failed only at its ${SUITE_PASSED_JOB} job`,
-				timed: timing(jobs, suiteStep),
+				timed: timing(run, jobs, suiteStep),
 			}
 		: null;
 }
 
 /**
- * @typedef {{id: number, jobs: Job[], failed: Job[]}} Ran
+ * @typedef {{run: Run, jobs: Job[], failed: Job[]}} Ran
  */
 
 /**
@@ -309,14 +312,15 @@ function unfailedVerdict(id, jobs, suiteStep) {
  * @returns {SuiteRunVerdict}
  */
 function judgeRed(sha, ran, { reads, fallsBack, suiteStep }) {
-	const raw = reads.failedLogOf(ran.id);
+	const id = ran.run.databaseId;
+	const raw = reads.failedLogOf(id);
 	const red = readRed(sha, ran, raw, reads);
 	if (fallsBack && !red.typecheck) {
 		const shard = unjudgedShard(ran.failed, raw);
 		if (shard !== null || red.files.length === 0)
-			return { kind: "local", reason: unjudgedReason(ran.id, raw, shard) };
+			return { kind: "local", reason: unjudgedReason(id, raw, shard) };
 	}
-	return { ...red, timed: timing(ran.jobs, suiteStep) };
+	return { ...red, timed: timing(ran.run, ran.jobs, suiteStep) };
 }
 
 /**
@@ -371,13 +375,16 @@ function unjudgedReason(id, raw, job = null) {
 }
 
 /**
+ * @param {Pick<Run, "databaseId" | "attempt">} run
  * @param {readonly Job[]} jobs
  * @param {string} suiteStep
  * @returns {Timed}
  */
-function timing(jobs, suiteStep) {
+function timing(run, jobs, suiteStep) {
 	const shards = jobs.filter((j) => SHARD_JOB.test(j.name));
 	return {
+		run: run.databaseId,
+		attempt: run.attempt,
 		shards: shards.length,
 		seconds: shards.reduce((sum, j) => sum + stepSeconds(j, suiteStep), 0),
 	};
@@ -396,12 +403,12 @@ function stepSeconds(job, name) {
 
 /**
  * @param {string} sha
- * @param {Pick<Ran, "id" | "failed">} ran
+ * @param {Pick<Ran, "run" | "failed">} ran
  * @param {string} raw
  * @param {Pick<Reads, "presentAt">} reads
  * @returns {Extract<SuiteRunVerdict, {kind: "red"}>}
  */
-function readRed(sha, { id, failed }, raw, reads) {
+function readRed(sha, { run, failed }, raw, reads) {
 	const names = failed.map((j) => j.name);
 	const shards = failed.filter((j) => j.name !== SUITE_PASSED_JOB);
 	const atRetry =
@@ -414,7 +421,7 @@ function readRed(sha, { id, failed }, raw, reads) {
 	return {
 		kind: "red",
 		...read,
-		run: id,
+		run: run.databaseId,
 		jobs: names,
 		...(retried ? { retried } : {}),
 		...(typed.length > 0 ? { typecheck: parseTypeErrors(raw, typed) } : {}),
@@ -1147,6 +1154,8 @@ function queueTester({
 					verdict: v.kind,
 					tester: "actions",
 					suiteSeconds: v.timed.seconds,
+					run: v.timed.run,
+					attempt: v.timed.attempt,
 				});
 			return toVerdict(v);
 		},
