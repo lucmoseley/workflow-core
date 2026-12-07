@@ -1702,6 +1702,12 @@ function liveOf(s) {
 	};
 }
 
+const LANDING_KINDS = new Set([
+	"fast-forward-main",
+	"record-landed",
+	"delete-landed-ref",
+]);
+
 /**
  * @param {QueueState} s
  * @param {string} main
@@ -1710,16 +1716,25 @@ function liveOf(s) {
  */
 function batchStep(s, main, live) {
 	const { line, search } = live;
-	if (search) {
-		const action = searchAction(search, s, main);
-		if (action.kind !== "wait") return { action, slot: search.slot };
-	}
-	for (const [k, b] of line.entries()) {
-		const prev = line[k - 1];
-		const action = prev
-			? followerAction(b, s, main, { prev, search })
-			: headAction(b, s, main, live);
+	const [head, ...followers] = line;
+	const steps = [
+		...(search
+			? [{ action: searchAction(search, s, main), slot: search.slot }]
+			: []),
+		...(head
+			? [{ action: headAction(head, s, main, live), slot: head.slot }]
+			: []),
+	];
+	const ready =
+		// #7164
+		steps.find(({ action }) => LANDING_KINDS.has(action.kind)) ??
+		steps.find(({ action }) => action.kind !== "wait");
+	if (ready || !head) return ready ?? null;
+	let prev = head;
+	for (const b of followers) {
+		const action = followerAction(b, s, main, { prev, search });
 		if (action.kind !== "wait") return { action, slot: b.slot };
+		prev = b;
 	}
 	return null;
 }
