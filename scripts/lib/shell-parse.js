@@ -4170,7 +4170,10 @@ function enterLoops(walk, segIdx) {
  */
 function loopCwdTargets(walk, from, end) {
 	const { parsed } = walk;
-	const reading = codeReading(walk);
+	const pass = {
+		...walk,
+		scope: buildScratchScope(walk.scope, copyVars(walk.scope)),
+	};
 	const spans = [...apartSpans(parsed).values()].flat();
 	/** @type {string[]} */
 	const targets = [];
@@ -4179,30 +4182,54 @@ function loopCwdTargets(walk, from, end) {
 		const segment = segmentAt(parsed.segments, i);
 		if (segment === SCOPE_OPEN) depth++;
 		if (segment === SCOPE_CLOSE) depth--;
-		const around = spans.filter(
-			(span) => !span.body && isWithin(span.from, span.end, i),
-		);
 		if (depth > 0 || isScopeSegment(segment)) continue;
-		const escapes = (/** @type {FoundSpan} */ span) =>
-			span.last || (span.coproc && walk.coprocRedefinable);
-		if (!around.every(escapes)) continue;
-		const target = passCwdTarget(walk, i, reading);
-		if (target !== null) targets.push(around.length > 0 ? "" : target);
+		const target = scanPassSegment(pass, spans, i);
+		if (target !== null) targets.push(target);
 	}
 	return targets;
 }
 
 /**
- * @param {Walk} walk @param {number} segIdx @param {CodeReading} reading
+ * @param {Walk} pass @param {FoundSpan[]} spans @param {number} segIdx
  * @returns {string | null}
  */
-function passCwdTarget(walk, segIdx, reading) {
-	const { parsed, scope } = walk;
+function scanPassSegment(pass, spans, segIdx) {
+	const { parsed, scope } = pass;
+	const apart = apartAt(pass, spans, segIdx);
+	if (apart === "kept") return null;
 	const cw = expandRunWords(
 		segmentWords(parsed, segIdx),
 		scope,
-		walk.typedArgs,
+		pass.typedArgs,
 	);
+	const target = passCwdTarget(pass, cw, segIdx);
+	if (cw.ran) forgetNames(scope, segmentWrites(parsed, segIdx));
+	else harvest(scope, cw.words.slice(0, cw.assignEnd), true);
+	return target !== null && apart === "escapes" ? "" : target;
+}
+
+/**
+ * @param {Walk} walk @param {FoundSpan[]} spans @param {number} segIdx
+ * @returns {"kept" | "escapes" | "runs"}
+ */
+function apartAt(walk, spans, segIdx) {
+	const around = spans.filter(
+		(span) => !span.body && isWithin(span.from, span.end, segIdx),
+	);
+	if (around.length === 0) return "runs";
+	return around.every(
+		(span) => span.last || (span.coproc && walk.coprocRedefinable),
+	)
+		? "escapes"
+		: "kept";
+}
+
+/**
+ * @param {Walk} walk @param {CommandWords} cw @param {number} segIdx
+ * @returns {string | null}
+ */
+function passCwdTarget(walk, cw, segIdx) {
+	const { parsed, scope } = walk;
 	const own = cw.ran ? cw.words.slice(cw.wi) : [];
 	const texts = literalTexts(own, scope.spans);
 	if (texts[0] === "cd") {
@@ -4210,14 +4237,17 @@ function passCwdTarget(walk, segIdx, reading) {
 		if (r && "empty" in r) return null;
 		return r?.path.startsWith("/") ? normAbs(r.path) : "";
 	}
-	const head = headText(own[0] ?? "", scope);
+	const text = (/** @type {string} */ w) => headText(w, scope);
+	const command = buildReadCommand(own, parsed.spans, text);
+	const called = [
+		...cw.words.slice(0, cw.wi).map(text),
+		...command.texts.slice(0, command.at + 1),
+	].filter((word) => word !== null);
 	const mayMove =
 		isSpliceUnread(parsed, segIdx, scope) ||
 		losesCwd(texts) ||
-		(cw.ran && isMaybeCd(own, reading)) ||
-		(head !== null &&
-			((walk.aliasesUnread && ALIAS_NAME.test(head)) ||
-				isRunByAlias(head, walk, isCwdMover, new Set())));
+		(cw.ran && isMaybeCd(own, codeReading(walk))) ||
+		aliasCallMovesCwd(called, walk);
 	return mayMove ? "" : null;
 }
 
@@ -4739,7 +4769,7 @@ function cdResolved(walk, words, segIdx) {
 	const {
 		head,
 		rest: [arg],
-	} = splitHead(words, "moveCwd");
+	} = splitHead(words, "cdResolved");
 	const texts = literalTexts(words, walk.scope.spans);
 	if (
 		losesCwd(texts) ||
@@ -8303,17 +8333,14 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
-	const isAliasCall = (/** @type {string} */ word) =>
-		reading.aliases.has(word) ||
-		(reading.aliasesUnread && ALIAS_NAME.test(word));
 	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
 		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
-	if (called.some(isAliasCall))
+	if (called.some((word) => isAliasCall(word, reading)))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: reading.aliasesUnread || isRunByCall(isCwdMover),
+			movesCwd: aliasCallMovesCwd(called, reading),
 			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (runsApart(parsed, head)) return UNBOUND;
@@ -8422,6 +8449,18 @@ const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
 
 /** @param {string} word */
 const isCwdMover = (word) => CWD_MOVERS.has(word);
+
+/** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBound */
+
+/** @param {string} word @param {AliasBound} bound */
+const isAliasCall = (word, bound) =>
+	bound.aliases.has(word) || (bound.aliasesUnread && ALIAS_NAME.test(word));
+
+/** @param {string[]} called @param {AliasBound} bound */
+const aliasCallMovesCwd = (called, bound) =>
+	called.some((word) => isAliasCall(word, bound)) &&
+	(bound.aliasesUnread ||
+		called.some((word) => isRunByAlias(word, bound, isCwdMover, new Set())));
 
 /** @param {string} word */
 const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);

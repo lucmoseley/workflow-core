@@ -4318,6 +4318,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		["f() { cd /x; }; cd /y; for i in a b; do gh y; f; done", ["", "/y"]],
 		["cd /y; for i in a b; do gh y; f; f() { cd /x; }; done", ["/y", "/x"]],
 		["c=cd; cd /y; for i in a b; do gh y; $c /x; done", ["/y", "/x"]],
+		["cd /y; for i in a b; do gh y; c=cd; $c /x; done", ["/y", "/x"]],
 		["cd() { :; }; cd /y; for i in a b; do gh y; cd /x; done", ["", "/start"]],
 		[
 			"shopt -s lastpipe; cd /y; for i in a b; do gh y; echo | cd /x; done",
