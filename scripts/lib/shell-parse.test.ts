@@ -1907,6 +1907,8 @@ describe("walkCommands", () => {
 		["c && x=gh && d || $x", null],
 		["c && x=gh && d; $x", null],
 		["c || x=gh && $x", null],
+		["c && eval x=gh && $x", "gh"],
+		["x=git; c && eval x=gh && d; $x", null],
 	])(
 		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
 		(command, head) => {
@@ -1926,6 +1928,67 @@ describe("walkCommands", () => {
 		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
+		["{ c && x=gh; } && $x"],
+		["{ c && x=gh && d; } && $x"],
+		["{ d; c && x=gh; } && $x"],
+		["c && { d && x=gh; } && $x"],
+		["{ { c && x=gh; }; } && $x"],
+		["{ c && x=gh; } >/dev/null && $x"],
+		["{ c && x=gh; } && d && $x"],
+		["eval 'c && x=gh' && $x"],
+		["c && eval 'c && x=gh' && $x"],
+		["eval 'c && x=gh' && d && $x"],
+		["eval \"eval 'c && x=gh'\" && $x"],
+		["{ eval 'c && x=gh'; } && $x"],
+		["eval '{ c && x=gh; }' && $x"],
+		["if :; then { c && x=gh; } && $x; fi"],
+		["c || d && { e && x=gh; } && $x"],
+	])(
+		"holds an && write in a group or eval for the outer chain that reads its status: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe("gh");
+		},
+	);
+
+	it.each([
+		["{ c && x=gh; }; $x"],
+		["{ c && x=gh; } && d; $x"],
+		["{ c && x=gh; } || $x"],
+		["{ c && x=gh; d; } && $x"],
+		["{ c && x=gh; } | d && $x"],
+		["{ c && x=gh; } && d | e; $x"],
+		["{ { c && x=gh; }; d; } && $x"],
+		["f() { c && x=gh; } && $x"],
+		["eval 'c && x=gh'; $x"],
+		["eval 'c && x=gh' || $x"],
+		["eval 'c && x=gh' && d; $x"],
+		["eval 'c && x=gh; d' && $x"],
+		["eval \"eval 'c && x=gh'; d\" && $x"],
+		["eval 'c && x=gh' | d && $x"],
+		["eval 'c && x=gh' & $x"],
+		["eval \"eval 'c && x=gh' &\" && $x"],
+		["{ c && x=gh; } & $x"],
+		["{ c && x=gh; } && d & $x"],
+		["d | { c && x=gh; } && $x"],
+		["! { c && x=gh; } && $x"],
+		["{ ! { c && x=gh; }; } && $x"],
+		["for i in 1; { c && x=gh; } && $x"],
+		["{ (c && x=gh); } && $x"],
+		["x=hub; c || { d && x=gh; } && $x"],
+		["x=hub; true || { c && x=gh; } && $x"],
+		["x=hub; { c || { d && x=gh; }; } && $x"],
+		["x=hub; eval 'c || { d && x=gh; }' && $x"],
+		["x=hub; ! eval 'c && x=gh' && $x"],
+		["x=hub; c || eval 'd && x=gh' && $x"],
+		["x=hub; eval '! eval \"c && x=gh\"' && $x"],
+	])(
+		"doubts an && write in a group or eval whose status no outer && reads: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBeNull();
 		},
 	);
 
@@ -12439,6 +12502,19 @@ describe("an assignment list assigns each name before the next value expands (#7
 			"pr",
 			"create",
 		]);
+	});
+});
+
+describe("an eval text read only in part (#6839)", () => {
+	it.each([
+		[`x=a; eval "$y; x=b"; echo $x`, null],
+		[`x=a; eval "$y; z=b"; echo $x`, "a"],
+	])("%s reads $x after the eval as %j", (command, value) => {
+		expect(
+			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
+				([head]) => head === "echo",
+			),
+		).toEqual([["echo", value]]);
 	});
 });
 

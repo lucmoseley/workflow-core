@@ -69,6 +69,7 @@ const {
 } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
+const { noop } = require("./noop.js");
 const { memoScriptParse } = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
@@ -3898,6 +3899,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
  * @property {AndHold[]} andHolds
+ * @property {WalkMoves[] | null} heldPastEnd
  * @property {boolean} noRedirects
  * @property {boolean} typedArgs
  * @property {string} arPrev
@@ -3947,6 +3949,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	openLoops: [],
 	bodyMoves: [],
 	andHolds: [],
+	heldPastEnd: null,
 	noRedirects: false,
 	typedArgs: false,
 	arPrev: "",
@@ -4013,19 +4016,57 @@ function movesOver(walk, from, end, act) {
  * @returns {number | null}
  */
 function andChainEnd(parsed, segIdx) {
-	let end = chainAt(parsed, segIdx).end;
-	if (parsed.joins[segIdx] !== JOIN.AND || joinAfter(parsed, end) === JOIN.PIPE)
-		return null;
-	for (
-		let next = nextInList(parsed, end);
-		parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE;
-		next = nextInList(parsed, end)
+	return parsed.joins[segIdx] === JOIN.AND ? successEnd(parsed, segIdx) : null;
+}
+
+/**
+ * #7228
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {number | null}
+ */
+function successEnd(parsed, segIdx) {
+	const end = chainAt(parsed, segIdx).end;
+	if (joinAfter(parsed, end) === JOIN.PIPE) return null;
+	let held = end;
+	for (let next = nextInList(parsed, held); ; next = nextInList(parsed, held))
+		if (parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE)
+			held = Math.max(
+				chainAt(parsed, next).end,
+				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
+			);
+		else if (isStatusGroupClose(parsed, next)) held = next;
+		else return held;
+}
+
+const STATUS_GROUP_LEAD = new Set(["{", "then", "do", "else"]);
+
+/** @param {Parsed} parsed @param {number} close */
+function isStatusGroupClose(parsed, close) {
+	if (close >= parsed.segments.length) return false;
+	const spans = spansUnderEveryReading(parsed);
+	const closing = spans.filter(([, to]) => to === close);
+	const from = closing[0]?.[0];
+	if (
+		from === undefined ||
+		closing.some(
+			([at, , opener, body, coproc]) =>
+				at !== from || opener !== "{" || body || coproc,
+		) ||
+		parsed.joins[from] === JOIN.OR ||
+		parsed.joins[from] === JOIN.PIPE ||
+		joinAfter(parsed, close) === JOIN.PIPE ||
+		isBackgroundedUnderSomeReading(parsed, close)
 	)
-		end = Math.max(
-			chainAt(parsed, next).end,
-			...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
-		);
-	return end;
+		return false;
+	const words = leadWords(parsed.segments, from);
+	const leading = words.findIndex((w) => !STATUS_GROUP_LEAD.has(w));
+	const braces = words
+		.slice(0, leading === -1 ? words.length : leading)
+		.filter((w) => w === "{").length;
+	const opened = spans.filter(
+		([at, , opener]) => at === from && opener === "{",
+	);
+	return braces >= new Set(opened.map(([, to]) => to)).size;
 }
 
 /**
@@ -4608,26 +4649,113 @@ function harvestSegment(walk, cw, segIdx) {
 		});
 	const chainEnd = sureAlready ? null : andChainEnd(parsed, segIdx);
 	const sureHere = sureAlready || chainEnd !== null;
+	const head = command.texts[command.at];
 	const write = () => {
 		if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sureHere);
 		else if (command.at < command.words.length) {
 			const own = command.words.slice(command.at);
-			const head = command.texts[command.at];
 			harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 				segIdx,
 				sure: sureHere,
 			});
 		}
+		if (head === "eval") harvestEval(walk, { cw, segIdx }, command, sureHere);
+		else forgetWritten(scope, cw, command);
 	};
 	if (chainEnd === null) write();
 	else
-		walk.andHolds.push({
+		holdOver(walk, {
 			from: segIdx,
 			end: chainEnd,
 			moves: movesOver(walk, segIdx, segIdx, write),
 		});
-	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
+
+/** #7228 @param {Walk} walk @param {AndHold} hold */
+function holdOver(walk, hold) {
+	const { heldPastEnd } = walk;
+	if (heldPastEnd !== null && isPastEnd(walk.parsed, hold.end))
+		heldPastEnd.push(hold.moves);
+	else walk.andHolds.push(hold);
+}
+
+/** @param {Parsed} parsed @param {number} end */
+const isPastEnd = (parsed, end) =>
+	nextInList(parsed, end) >= parsed.segments.length;
+
+/** @param {Scope} scope @param {CommandWords} cw @param {ReadCommand} command */
+const forgetWritten = (scope, cw, command) =>
+	forgetNames(scope, writtenNames(cw, command).unmodelled);
+
+/**
+ * #6839
+ * @param {Walk} walk @param {{ cw: CommandWords, segIdx: number }} at
+ * @param {ReadCommand} command @param {boolean} sure
+ */
+function harvestEval(walk, { cw, segIdx }, command, sure) {
+	const { scope } = walk;
+	const read = evalText(
+		{ words: command.words.slice(command.at), scriptEntry: null },
+		scope.spans,
+		buildSettlers(scope),
+	);
+	if (read === NOT_EVAL) return forgetWritten(scope, cw, command);
+	if (read.text === null) return;
+	const leading = cw.words.slice(0, cw.assignEnd);
+	const inner = buildWalk(
+		parseCommand(read.text),
+		scope.vars,
+		cwdOf(walk),
+		scope.emptyUnset,
+	);
+	Object.assign(inner.scope, evalScopeAt(walk, leading));
+	inner.heldPastEnd = [];
+	const before = copyVars(inner.scope);
+	eachSegment(inner, noop);
+	const after = inner.scope;
+	const wrapper = command.texts
+		.slice(0, command.at)
+		.findLast((t) => t !== null && BUILTIN_WRAPPERS.has(t));
+	const { harvested, unmodelled } = assignmentWrites(leading, scope.spans);
+	const restored = wrapper === "builtin" ? [] : [...harvested, ...unmodelled];
+	const written = [
+		...differing(before.locals, after.locals),
+		...after.dead.difference(before.dead),
+	].filter((name) => !restored.includes(name));
+	const end = chainAt(walk.parsed, segIdx).end;
+	const heldTo = successEnd(walk.parsed, segIdx);
+	const passed = new Set(inner.heldPastEnd.flatMap((moves) => moves.vars));
+	const holds =
+		heldTo !== null &&
+		!isNegated(walk.parsed.segments, segIdx) &&
+		(heldTo > end ||
+			(walk.heldPastEnd !== null && isPastEnd(walk.parsed, end)));
+	const isKept = (/** @type {string} */ name) =>
+		sure && !read.unread && (holds || !passed.has(name));
+	for (const name of new Set(written))
+		recordAssignment(
+			scope,
+			name,
+			isKept(name) ? (after.locals.get(name) ?? null) : null,
+		);
+	for (const name of after.exported.difference(before.exported))
+		scope.exported.add(name);
+	const held = written.filter((name) => passed.has(name));
+	if (heldTo !== null && holds && held.length > 0)
+		holdOver(walk, {
+			from: segIdx,
+			end: heldTo,
+			moves: { vars: held, exported: [], gitEnv: [], cwd: null },
+		});
+}
+
+/** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */
+
+/** @param {Scope} scope @returns {Settlers} */
+const buildSettlers = (scope) => ({
+	settleWord: (word) => settleWord(word, scope),
+	settleScriptWord: (word, mode) => settleWord(word, scope, mode),
+});
 
 /** @param {Scope} scope @param {(string | null)[]} names */
 function forgetNames(scope, names) {
@@ -5207,8 +5335,7 @@ function walkCommands(parsed, fn, ports) {
 						isDir: ports.isDir,
 					}),
 				resolveWord: (word) => resolveWord(word, scope),
-				settleWord: (word) => settleWord(word, scope),
-				settleScriptWord: (word, mode) => settleWord(word, scope, mode),
+				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading),
 				shellLaunch: () => ({
@@ -11791,20 +11918,20 @@ const NOT_EVAL = Symbol("not eval");
 
 /**
  * #6790 #6999
- * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {Pick<CommandRun, "words" | "scriptEntry">} run
  * @param {string[]} spans
+ * @param {Settlers} settlers
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, scriptEntry }, cmd, spans) {
+function evalText({ words, scriptEntry }, spans, settlers) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, spans, cmd.settleWord);
+	const head = settledWordText(first, spans, settlers.settleWord);
 	if (head !== "eval")
 		return head === null && scriptEntry === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
-	return readScript(rest, { cmd, spans, join: evalArgsText });
+	return readScript(rest, { settlers, spans, join: evalArgsText });
 }
 
 /** @typedef {{ text: string, unread: boolean } | { text: null, unread: true }} ScriptRead */
@@ -11815,14 +11942,16 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 /**
  * #6866
  * @param {string[]} words
- * @param {{ cmd: Command, spans: string[], join: typeof joinedWords }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { cmd, spans, join }) {
+function readScript(words, { settlers, spans, join }) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(words, (w) =>
-			settledWordText(w, spans, (word) => cmd.settleScriptWord(word, mode)),
+			settledWordText(w, spans, (word) =>
+				settlers.settleScriptWord(word, mode),
+			),
 		);
 	const text = read("script");
 	return text === null
@@ -11843,7 +11972,7 @@ function scriptInVariable(run, cmd, spans) {
 	const words = cmd.words.filter((_, i) => at.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return readScript(words, { cmd, spans, join: joinedWords });
+	return readScript(words, { settlers: cmd, spans, join: joinedWords });
 }
 
 /**
@@ -11891,7 +12020,7 @@ function firstRunScript(run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run, cmd, cmd.spans);
+	const evaled = evalText(run, cmd.spans, cmd);
 	const script = run.opensScript
 		? scriptInVariable(run, cmd, cmd.spans)
 		: NOT_IN_VARIABLE;
