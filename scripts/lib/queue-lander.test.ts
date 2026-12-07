@@ -708,6 +708,37 @@ describe("the green path", () => {
 		});
 		expect(remote.main).toBe(mergeSha("m1", members));
 	});
+
+	it("retakes a member pushed again since its batch's merge before merging that batch onto a moved main, though its old tip is green (#7129)", async () => {
+		const remote = buildRemoteOf("m1", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b2", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+		const members = [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "b", sha: "b1", pushedAt: 2 },
+		];
+		const integration = mergeSha("m0", members);
+		seed(disk, {
+			...redPathAtRest(),
+			members,
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration,
+			phase: "testing",
+		});
+
+		disk.green.add(integration);
+
+		const { actions } = await land(remote, disk);
+
+		expect(actions[0]).toMatchObject({ kind: "retake-member", was: "b1" });
+		expect(remote.main).toBe(
+			mergeSha("m1", [members[0], { name: "b", sha: "b2", pushedAt: 2 }]),
+		);
+	});
 });
 
 describe("a batch's run started before its gate pass (#4573)", () => {
@@ -1607,7 +1638,7 @@ describe("drop and defer", () => {
 		expect(remote.main).toBe("merge(merge(m0;a1);b1)");
 	});
 
-	describe("settles the member a stack pass could not merge at the sha it holds now, beside the drop-and-defer pass (#7129)", () => {
+	describe('settles the member a stack pass could not merge at the sha it holds now, paired with "drops a member failing alone too from the pass that defers an earlier one" (#7129)', () => {
 		const buildDropBRemote = () =>
 			buildRemoteOf("m0", {
 				a: { sha: "a1", pushedAt: 1 },

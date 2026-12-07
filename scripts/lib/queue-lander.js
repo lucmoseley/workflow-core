@@ -379,7 +379,7 @@ function unmergedAction(b, s, u, main) {
 	const m = members.find((x) => x.name === name);
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
-	const stale = leaveWithdrawn(s, [m]) ?? retakeIfMoved(b, s, [m]);
+	const stale = leaveWithdrawn(s, [m]) ?? retakeMoved(b, s, [m]);
 	if (stale) return stale;
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
 	if (isHeadOnMain(members, m, u.onto, main))
@@ -1089,17 +1089,6 @@ const fastForward = (b, s, sha) =>
  * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
  */
 function retakeMoved(b, s, members) {
-	if (!retakesMoved(b) && !hasNoVerdict(b, s)) return null;
-	return retakeIfMoved(b, s, members);
-}
-
-/**
- * @param {Batch} b
- * @param {QueueState} s
- * @param {readonly Member[]} members
- * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
- */
-function retakeIfMoved(b, s, members) {
 	for (const m of members) {
 		const r = s.queue.find((q) => q.name === m.name);
 		if (r && r.sha !== m.sha)
@@ -1124,10 +1113,12 @@ function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
-	const moved = retakeMoved(b, s, members);
+	const merges =
+		b.phase === "merging" || b.onto !== base || b.integration === null;
+	const moved =
+		merges || hasNoVerdict(b, s) ? retakeMoved(b, s, members) : null;
 	if (moved) return moved;
-	if (b.phase !== "merging" && b.onto === base && b.integration !== null)
-		return null;
+	if (!merges) return null;
 	return {
 		kind: "merge-members",
 		onto: base,
