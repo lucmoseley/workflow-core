@@ -1865,7 +1865,7 @@ function rewriteDrops(deps, pick, to) {
  * @returns {QueueRun}
  */
 function fileFixTicket(deps, { drop: d, held }, run) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	let filed;
 	try {
 		filed = deps.tracker.fileDropTicket(d, held);
@@ -1907,7 +1907,7 @@ function fileFixTicket(deps, { drop: d, held }, run) {
  * @returns {QueueRun}
  */
 function leaveToNextRun(deps, run, ref, why) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	say(`fix ticket for ${ref} ${why}; left for the next run`);
 	return { ...run, leftToNextRun: [...run.leftToNextRun, ref] };
 }
@@ -1919,7 +1919,7 @@ function leaveToNextRun(deps, run, ref, why) {
  * @param {{drop: Drop, held: readonly DroppedRef[]}} refresh
  */
 function refreshTicket(deps, ticket, reaped, { drop, held }) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	try {
 		deps.tracker.refreshDropTicket(ticket, drop, held);
 	} catch (err) {
@@ -2175,7 +2175,7 @@ function dropRunsAt(deps, run, { sha, slot }) {
  * @param {readonly string[]} expected
  */
 function cancelRuns(deps, slot, keep, expected) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	const branch = batchBranch(slot);
 	/** @type {string[]|undefined} */
 	let listed;
@@ -2259,7 +2259,7 @@ const FILED = /#(\d+)/;
  * @returns {QueueRun}
  */
 function fileBaseRed(deps, sha, files, run) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	const baseFiled = [...run.baseFiled, baseKey(sha, files)];
 	try {
 		const line = deps.tracker.fileBaseRed(sha, files);
@@ -2913,7 +2913,7 @@ function readClosedTickets(deps) {
  * @returns {boolean}
  */
 function readClosed(deps, ticket, ref) {
-	const { say = () => undefined } = deps;
+	const { say = noop } = deps;
 	try {
 		return deps.tracker.stateOf(ticket) === "closed";
 	} catch (err) {
@@ -2940,7 +2940,7 @@ function pruneReaped(deps) {
  * @returns {Promise<QueueEnd>}
  */
 async function runQueueLander(deps) {
-	const { lock, log = () => undefined, say = () => undefined } = deps;
+	const { lock, log = noop, say = noop } = deps;
 	if (!lock.acquire()) {
 		const held = exit(LOCK_HELD);
 		log(held);
