@@ -676,7 +676,7 @@ const runsAtSha = (listed, sha) =>
  * @param {string} sha
  * @param {string} file
  */
-function matchesMainAt(root, sha, file) {
+function isMainFileAt(root, sha, file) {
 	try {
 		readGit(root, [
 			"diff",
@@ -705,7 +705,7 @@ function hasMainSuiteAt(root, sha, workflow) {
 	const seen = new Set([workflow]);
 	const queue = [workflow];
 	for (let file = queue.shift(); file; file = queue.shift()) {
-		if (!matchesMainAt(root, sha, file)) return false;
+		if (!isMainFileAt(root, sha, file)) return false;
 		if (!readGit(root, ["ls-tree", "--name-only", sha, "--", file])) continue;
 		const text = readGit(root, ["show", `${sha}:${file}`]);
 		for (const call of text.matchAll(LOCAL_WORKFLOW_CALL)) {
