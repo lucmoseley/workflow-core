@@ -527,14 +527,19 @@ function commandName(w) {
 const isGhCommand = (w) => commandName(w) === "gh";
 
 /**
- * @typedef {"inline" | "script" | "stdin"} ProgramSource
+ * @typedef {"inline" | "script" | "stdin" | "none"} ProgramSource
  * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
  *   bundles: boolean, plus: boolean }} InterpreterFlags
  */
 
 /** @type {InterpreterFlags} */
 const SHELL_FLAGS = {
-	program: { "-c": "inline", "-s": "stdin" },
+	program: {
+		"-c": "inline",
+		"-s": "stdin",
+		"--version": "none",
+		"--help": "none",
+	},
 	valued: new Set(["-o", "-O", "--rcfile", "--init-file"]),
 	bundles: true,
 	plus: true,
@@ -692,9 +697,11 @@ function parseShellOptions(words) {
 	return { options, at: Math.min(i, words.length), unknown: false };
 }
 
-/** @param {ShellOption[]} options @param {ProgramSource} source */
-const hasProgramOption = (options, source) =>
-	options.some((o) => SHELL_FLAGS.program[o.name] === source);
+/** @param {ShellOption[]} options @returns {ProgramSource | undefined} */
+const optionProgramSource = (options) =>
+	/** @type {ProgramSource[]} */ (["none", "inline", "stdin"]).find((source) =>
+		options.some((o) => SHELL_FLAGS.program[o.name] === source),
+	);
 
 /**
  * @param {string[]} words
@@ -702,9 +709,8 @@ const hasProgramOption = (options, source) =>
  */
 function shellProgramSource(words) {
 	const { options, at } = parseShellOptions(words);
-	if (hasProgramOption(options, "inline")) return { source: "inline" };
-	if (hasProgramOption(options, "stdin")) return { source: "stdin" };
-	return scriptAt(words, at);
+	const source = optionProgramSource(options);
+	return source ? { source } : scriptAt(words, at);
 }
 
 /**
@@ -713,7 +719,7 @@ function shellProgramSource(words) {
  */
 function shellOperandAt(words) {
 	const { options, at } = parseShellOptions(words);
-	return { at, inline: hasProgramOption(options, "inline") };
+	return { at, inline: optionProgramSource(options) === "inline" };
 }
 
 /** @param {(string | null)[]} flags */
@@ -896,6 +902,7 @@ const WRAPPERS = new Map([
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {true} [stdinScriptUnread]
  */
 
 /**
