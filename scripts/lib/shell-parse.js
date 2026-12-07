@@ -18,6 +18,8 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	isVanishable,
+	UNKNOWN_IN_SCRIPT,
 	unexpandedText,
 	typedWord,
 	commandName,
@@ -3369,9 +3371,6 @@ const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
  * #6006, #6832, #6852
  * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim" | "script" | "script-quoted"} ExpandMode
  */
-
-/** #6866 */
-const UNKNOWN_IN_SCRIPT = "$$";
 
 /** @type {Partial<Record<ExpandMode, ExpandMode>>} */
 const SCRIPT_BASE_MODE = { script: "eval", "script-quoted": "verbatim" };
@@ -10404,13 +10403,35 @@ function stripOne(st, first, spans) {
 	const shell = stripShellIn(st, w, spans);
 	if (shell !== null) return shell;
 	const wrapper = WRAPPERS.get(w);
-	if (!wrapper) return "done";
+	if (!wrapper) return endAtHead(st, first, spans);
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
 	if (!sweepWrapperFlags(st, wrapper, spans)) return "cut";
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
+}
+
+/**
+ * #7209
+ * @param {Strip} st @param {string} first @param {string[]} spans
+ * @returns {"done"}
+ */
+function endAtHead(st, first, spans) {
+	if (st.ws.length < 2 || !isVanishable(first, spans)) return "done";
+	st.pending.unshift(
+		buildPendingRun(st, {
+			words: st.ws.slice(1),
+			leading: [],
+			chdirs: [],
+			unread: [],
+			stdin: st.stdin,
+			lastpipeEnv: st.lastpipeEnv,
+			envClears: [],
+			innermostLaunch: st.innermostLaunch,
+		}),
+	);
+	return "done";
 }
 
 /**
