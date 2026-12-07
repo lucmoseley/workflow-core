@@ -36,7 +36,7 @@ function decide(command, ctx) {
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			if (refused === null && startsAtRoot(cmd, parsed.spans)) refused = cmd;
+			refused ??= cmd;
 		},
 		{ ...ctx, judged: (cmd) => startsAtRoot(cmd, parsed.spans) },
 	);
