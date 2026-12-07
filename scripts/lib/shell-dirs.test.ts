@@ -148,7 +148,7 @@ describe("isSureStep", () => {
 		[["/a"], buildMove("/a", "maybe"), false],
 		[["/h", "/a"], buildMove("b", "if-dir"), false],
 	] as [Dirs, Move, boolean][])(
-		"from %j, %j surely runs: %s (#6952)",
+		"counts a move sure only where it runs and succeeds from every directory the walk may stand in (#6952): from %j, %j → %s",
 		(dirs, move, sure) => {
 			expect(isSureStep(startDirs(dirs), move, isDir)).toBe(sure);
 		},

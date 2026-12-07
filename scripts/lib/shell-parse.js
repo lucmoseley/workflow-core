@@ -9249,14 +9249,21 @@ function stepCwd(walk, own, segIdx, isDir) {
 	walk.dirs = stepDirs(before, step, isDir);
 	walk.cdAt = cdAt;
 	const { parsed } = walk;
+	const sure = isSureStep(before, step, isDir);
+	const chainEnd = sure || !move.chained ? null : andChainEnd(parsed, segIdx);
 	if (
 		resolved &&
-		(move.chained || isSureStep(before, step, isDir)) &&
+		(sure || chainEnd !== null) &&
 		!hasCdSetsPrefix(parsed, segIdx) &&
 		!mayFreezeCdSets(parsed)
-	)
+	) {
 		setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
-	else forgetCdSets(walk.scope);
+		if (chainEnd !== null)
+			walk.chainHeld.push({
+				...ownSpan(segIdx, chainEnd),
+				moves: { vars: CD_SETS, exported: [], gitEnv: [], cwd: null },
+			});
+	} else forgetCdSets(walk.scope);
 	return true;
 }
 
@@ -9389,16 +9396,23 @@ function hasCdSetsPrefix(parsed, segIdx) {
 	);
 }
 
+const READONLY_FLAG = "[-+]\\w*r";
+const READONLY_FLAG_RE = new RegExp(`^${READONLY_FLAG}`);
 const FREEZES_RE = new RegExp(
-	`\\breadonly\\b|\\b(?:${[...NAME_DECLARERS].map(escapeRe).join("|")})\\b[^;&|\\n]*\\s[-+]\\w*r`,
+	`\\breadonly\\b|\\b(?:${[...NAME_DECLARERS].map(escapeRe).join("|")})\\b[^;&|\\n]*\\s${READONLY_FLAG}`,
 );
+
+/** @type {WeakMap<Parsed, boolean>} */
+const mayFreezeMemo = new WeakMap();
 
 /**
  * #6952
  * @param {Parsed} parsed
  */
-const mayFreezeCdSets = (parsed) =>
-	parsed.segments.some((_, i) => {
+function mayFreezeCdSets(parsed) {
+	const known = mayFreezeMemo.get(parsed);
+	if (known !== undefined) return known;
+	const freezes = parsed.segments.some((_, i) => {
 		const cw = segmentWords(parsed, i);
 		const { texts, at } = literalCommand(cw, parsed.spans);
 		const head = texts[at];
@@ -9409,9 +9423,12 @@ const mayFreezeCdSets = (parsed) =>
 		return (
 			head === "readonly" ||
 			(NAME_DECLARERS.has(head) &&
-				args.some((arg) => arg === null || /^[-+]\w*r/.test(arg)))
+				args.some((arg) => arg === null || READONLY_FLAG_RE.test(arg)))
 		);
 	});
+	mayFreezeMemo.set(parsed, freezes);
+	return freezes;
+}
 
 /** @param {Walk} walk */
 const cwdOf = (walk) => walk.dirs.dirs[0];

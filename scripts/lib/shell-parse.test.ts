@@ -2064,6 +2064,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"cd /x; cd /y; test -d /z || cd /y; cd $OLDPWD; gh y",
 		"cd /x; PWD=/q; test -d /z || cd /x; cd $PWD; gh y",
 		"cd /x; PWD=/q; if test -d /z; then cd /x; fi; cd $PWD; gh y",
+		"cd /x; cd /y; test -d /z && cd /y && true; cd $OLDPWD; gh y",
+		"cd /x; PWD=/q; test -d /z && cd /x && true; cd $PWD; gh y",
+		"cd /x; PWD=/q; if test -d /z; then cd /x && true; fi; cd $PWD; gh y",
 	])(
 		"keeps PWD and OLDPWD unknown after a cd that may not run to where the walk stands (#6952): %s",
 		(command) => {
