@@ -611,8 +611,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	const judgeAfterSubstitution = (cmd, first) => {
 		const behind = afterSubstitution(cmd, first);
 		if (behind === null) return;
-		const { rest } = behind;
-		if (isTimedUnknownLaunch(cmd, first, rest)) {
+		if (isTimedUnknownLaunch(cmd, first, behind.words)) {
 			ctx.log(
 				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
 			);
@@ -624,14 +623,14 @@ function findLaunches(parsed, ctx, portsOf) {
 				to: asWritten(cmd.segment, spans),
 			});
 		}
-		judge(behind.cmd);
+		judge(behind);
 	};
 	/**
 	 * #7303
 	 * @template {Walked} C
 	 * @param {C} cmd
 	 * @param {Run} first
-	 * @returns {{ rest: string[], cmd: C } | null}
+	 * @returns {C | null}
 	 */
 	const afterSubstitution = (cmd, first) => {
 		const [named] = first.words;
@@ -640,21 +639,18 @@ function findLaunches(parsed, ctx, portsOf) {
 		if (literal(named, spans).known) return null;
 		const rest = cmd.words.slice(at + 1);
 		return {
-			rest,
-			cmd: {
-				...cmd,
-				words: rest,
-				typed: cmd.typed.slice(at + 1),
-				runs: () => {
-					const [head, ...tail] = unwrap(rest, spans);
-					/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
-					const withFirstsDirs = (r) => ({
-						...r,
-						dirs: first.dirs,
-						entryDirs: first.entryDirs,
-					});
-					return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
-				},
+			...cmd,
+			words: rest,
+			typed: cmd.typed.slice(at + 1),
+			runs: () => {
+				const [head, ...tail] = unwrap(rest, spans);
+				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
+				const withFirstsDirs = (r) => ({
+					...r,
+					dirs: first.dirs,
+					entryDirs: first.entryDirs,
+				});
+				return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
 			},
 		};
 	};
@@ -665,13 +661,17 @@ function findLaunches(parsed, ctx, portsOf) {
 	 */
 	const reachesLaunch = (cmd) => {
 		const runs = cmd.runs();
-		if (runs.some((run) => suiteLaunchKind(run.words.map(typed), portsOf(run))))
+		if (
+			runs.some(
+				(run) => suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null,
+			)
+		)
 			return true;
 		const [first] = runs;
 		const behind = afterSubstitution(cmd, first);
 		if (behind === null) return false;
 		return (
-			isTimedUnknownLaunch(cmd, first, behind.rest) || reachesLaunch(behind.cmd)
+			isTimedUnknownLaunch(cmd, first, behind.words) || reachesLaunch(behind)
 		);
 	};
 	/**
