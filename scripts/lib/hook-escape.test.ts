@@ -266,19 +266,33 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		expect(log).not.toHaveBeenCalled();
 	});
 
+	it.each(['eval "$X"', 'eval "$(ssh-agent -s)"', "eval $1 git commit -m x"])(
+		"%s, whose text cannot be read, passes logged as unjudged",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				expect.any(String),
+			);
+		},
+	);
+
 	it.each([
-		'eval "$X"',
-		'eval "$(ssh-agent -s)"',
-		"eval $1 git commit -m x",
+		"e=env; source x; $e WFC_ALLOW_BRANCH=1 git commit",
 		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-	])("%s, whose text cannot be read, passes logged as unjudged", (command) => {
-		const log = vi.fn();
-		expect(denial(command, { log })).toBeNull();
-		expect(log).toHaveBeenCalledWith(
-			expect.stringContaining("went unjudged"),
-			expect.any(String),
-		);
-	});
+		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head a sourced file may have rewritten, passes logged as unjudged (#6952)",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("went unjudged"),
+				expect.any(String),
+			);
+		},
+	);
 });
 
 describe("an export's words are read before its own assignments land (#6928)", () => {
