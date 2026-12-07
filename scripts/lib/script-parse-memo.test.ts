@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import type { ScriptOptions } from "./shell-parse.js";
 
 const {
 	memoScriptParse,
@@ -30,6 +31,7 @@ interface Run {
 
 const CD_AND_ARRAY_COMMAND = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
 const LASTPIPE_SCRIPT = "echo | alias cd=false; cd /usr; gh x";
+const ALLEXPORT_SCRIPT = `$'D=/c; bash -c \\'cd /b; cd "$D"\\ngh x\\''`;
 const WALK_PORTS = { ...TEXT_ONLY_PORTS, cwd: "/r" };
 
 function walkParsedCommand(
@@ -156,13 +158,20 @@ describe("a shared script parse", () => {
 		expect(plain).not.toEqual(lastpipe);
 	});
 
+	it("keys a script parse on whether its shell was launched with allexport (#6978)", () => {
+		const command = `bash -c ${ALLEXPORT_SCRIPT}; bash -a -c ${ALLEXPORT_SCRIPT}`;
+		const [plain, allexport] = ghDirs(expectSharedParsesMatchAlone(command, 1));
+		expect(plain).not.toEqual(allexport);
+	});
+
 	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
 		const parsed = parseCommand(`bash -c 'echo hi'`);
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
+			const launched: ScriptOptions = { lastpipe: false, allexport: false };
 			memoScriptParse(
-				[{ script: "echo hi", marked: "echo hi" }, spans, null, false],
+				[{ script: "echo hi", marked: "echo hi" }, spans, null, launched],
 				() => ({
 					commands: [
 						{

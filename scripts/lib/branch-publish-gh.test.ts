@@ -21,6 +21,8 @@ import { shellQuote } from "./sh-quote.mts";
 
 branchPublishFixture("read-only");
 
+const braced = (inner: string) => `$\{${inner}}`;
+
 describe("a pull request is denied", () => {
 	it.each([
 		"gh pr create",
@@ -70,8 +72,10 @@ describe("a pull request is denied", () => {
 		'x="1 gh pr create --fill"; env A=$x',
 		'x="1 gh pr create --fill"; sudo B=$x',
 		'x="gh pr create --fill"; xargs $x',
+		`x=pr; gh ${braced("x:-zz")} create --fill`,
+		`x=gh; ${braced("x:-zz")} pr create --fill`,
 	])(
-		"%s, a command held in an array or a variable (#6818, #6827)",
+		"%s, a command held in an array or a variable (#6818, #6827, #7042)",
 		(command) => {
 			expect(denial(command)).toContain("opens a pull request");
 		},
@@ -152,6 +156,17 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"true && eval 'true && x=gh' && $x pr create --fill",
+		"eval 'c && x=gh' && $x pr create --fill",
+		"{ c && x=gh; } && $x pr create --fill",
+	])(
+		"%s, a word assigned in an eval or group whose status an outer && chain reads (#7228)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
 		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
 		`x="gh pr create --fill"; eval 'eval "$x"'`,
@@ -164,6 +179,32 @@ describe("a pull request is denied", () => {
 		`x="gh pr view 1"; eval "x=\\"gh pr create --fill\\"; \\$x"`,
 		`x="gh pr view 1"; eval 'eval "x=\\"gh pr create --fill\\"; \\$x"'`,
 	])("%s, eval text reading the outer shell's variables (#6828)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
+		`eval 'x="gh pr create --fill"'; $x`,
+		`eval 'a=(gh pr)'; "\${a[@]}" create --fill`,
+		`eval 'eval "x=\\"gh pr create --fill\\""'; $x`,
+		`x="gh pr create --fill"; y=1 eval 'y=2'; $x`,
+		`x="gh pr create --fill"; eval '$x; x=1'`,
+		`x="gh pr create --fill"; eval '$x; unset x'`,
+		`x="gh pr create --fill"; eval "$x; x=1"`,
+		`x=1 builtin eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin -- eval 'x="gh pr create --fill"'; $x`,
+		`eval 'x=1'; x="gh pr create --fill"; $x`,
+		`x="gh pr create --fill"; eval "$(cat f)"; $x`,
+		`true && eval 'x=gh' && $x pr create --fill`,
+	])("%s, eval text writing the outer shell's variables (#6839)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
+		`x="gh pr create --fill"; local x="gh pr view 1"; $x`,
+		`f() { x="gh pr view 1"; eval 'local x="gh pr create --fill"; $x'; }; f`,
+		`f() { x="gh pr view 1"; eval 'local x="gh pr create --fill"'; $x; }; f`,
+		`x="gh pr view 1"; function f { local x="gh pr create --fill"; $x; }; f`,
+	])("%s, local assigning only inside a function (#7244)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
@@ -533,6 +574,22 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 
 describe("what it leaves alone on gh", () => {
 	it.each([
+		`eval 'x="gh pr view 1"'; $x`,
+		`x="gh pr view 1"; x=1 eval 'x="gh pr create --fill"'; $x`,
+		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
+		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
+	])("%s, eval text writing a read-only head (#6839)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+
+	it('leaves x="gh pr view 1"; local x="gh pr create --fill"; $x alone, local outside a function assigning nothing (#7244)', () => {
+		expect(
+			denial(`x="gh pr view 1"; local x="gh pr create --fill"; $x`),
+		).toBeNull();
+	});
+
+	it.each([
 		'command "$u" pr create --fill',
 		`nohup "\${u[@]}" pr create --fill`,
 		"x='gh pr create'; bash -c $x",
@@ -554,6 +611,8 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; bash -c '$x'`,
 		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
+		`x=gh; ${braced("x:+echo")} pr create --fill`,
+		`x=pr; gh $x ${braced("x:+view")} 12`,
 		'IFS=:; x="gh pr create --fill"; $x',
 		'IFS=; x="gh pr create --fill"; $x',
 		"y=view; gh pr $y 12",

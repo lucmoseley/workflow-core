@@ -167,6 +167,15 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	});
 });
 
+const passesUnjudged = (command: string) => {
+	const log = vi.fn();
+	expect(denial(command, { log })).toBeNull();
+	expect(log).toHaveBeenCalledWith(
+		expect.stringContaining("went unjudged"),
+		expect.any(String),
+	);
+};
+
 describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
 	it.each([
 		"eval WFC_ALLOW_BRANCH=1 git commit -m x",
@@ -209,7 +218,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit -m e'",
 		"export e=env; echo e; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; eval true; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'; source /dev/null",
 		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit; . /dev/null'",
 		`export S="WFC_ALLOW_BRANCH=1 git commit"; echo S; bash -c 'e=eval; $e "$S"'`,
 		"x=env; e=$x bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
@@ -268,14 +277,26 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 
 	it.each(['eval "$X"', 'eval "$(ssh-agent -s)"', "eval $1 git commit -m x"])(
 		"%s, whose text cannot be read, passes logged as unjudged",
+		passesUnjudged,
+	);
+
+	it.each([
+		"e=env; $e WFC_ALLOW_BRANCH=1 git commit",
+		"e=env; $e WFC_ALLOW_BRANCH=1 git commit; source x",
+	])(
+		"%s, its head read before any source, is refused: the pair of the #6952 case below and of the after-the--c source rows above",
 		(command) => {
-			const log = vi.fn();
-			expect(denial(command, { log })).toBeNull();
-			expect(log).toHaveBeenCalledWith(
-				expect.stringContaining("went unjudged"),
-				expect.any(String),
-			);
+			expect(denial(command)).toContain(FRAMING);
 		},
+	);
+
+	it.each([
+		"e=env; source x; $e WFC_ALLOW_BRANCH=1 git commit",
+		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head a sourced file may have rewritten, passes logged as unjudged (#6952)",
+		passesUnjudged,
 	);
 });
 

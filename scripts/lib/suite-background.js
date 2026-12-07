@@ -289,22 +289,21 @@ function sharedWordGroups(cmd, wrappers) {
 	);
 }
 
-/** @param {Judged} cmd @param {number} at */
+/** @param {Walked} cmd @param {number} at */
 const wordAt = (cmd, at) => entryAt(cmd.words, at, "field");
 
 /** @param {Judged} cmd @param {number} at */
 const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
 
 /**
- * @typedef {object} Judged
+ * @typedef {object} Walked
  * @property {string} segment
  * @property {string[]} words
  * @property {import("./shell-parse.js").TypedWord[]} typed
  * @property {string[]} leading
  * @property {() => [Run, ...Run[]]} runs
- * @property {Chain} chain
- * @property {number[] | null} textAt
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ * @typedef {Walked & { chain: Chain, textAt: number[] | null }} Judged
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
@@ -468,7 +467,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			]);
 		});
 	};
-	/** @param {Judged} cmd @param {number[]} took */
+	/** @param {Walked} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) =>
 		wordAt(cmd, entryAt(took, 0, "word of a typed wrapper"));
 	/** @param {string} w */
@@ -610,11 +609,9 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} first
 	 */
 	const judgeAfterSubstitution = (cmd, first) => {
-		const [named] = first.words;
-		const at = cmd.words.length - first.words.length;
-		if (named === undefined || cmd.words[at] !== named) return;
-		if (literal(named, spans).known) return;
-		const rest = cmd.words.slice(at + 1);
+		const behind = afterSubstitution(cmd, first);
+		if (behind === null) return;
+		const { rest } = behind;
 		if (isTimedUnknownLaunch(cmd, first, rest)) {
 			ctx.log(
 				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
@@ -627,24 +624,58 @@ function findLaunches(parsed, ctx, portsOf) {
 				to: asWritten(cmd.segment, spans),
 			});
 		}
-		judge({
-			...cmd,
-			words: rest,
-			typed: cmd.typed.slice(at + 1),
-			runs: () => {
-				const [head, ...tail] = unwrap(rest, spans);
-				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
-				const withFirstsDirs = (r) => ({
-					...r,
-					dirs: first.dirs,
-					entryDirs: first.entryDirs,
-				});
-				return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
-			},
-		});
+		judge(behind.cmd);
 	};
 	/**
-	 * @param {Judged} cmd
+	 * #7303
+	 * @template {Walked} C
+	 * @param {C} cmd
+	 * @param {Run} first
+	 * @returns {{ rest: string[], cmd: C } | null}
+	 */
+	const afterSubstitution = (cmd, first) => {
+		const [named] = first.words;
+		const at = cmd.words.length - first.words.length;
+		if (named === undefined || cmd.words[at] !== named) return null;
+		if (literal(named, spans).known) return null;
+		const rest = cmd.words.slice(at + 1);
+		return {
+			rest,
+			cmd: {
+				...cmd,
+				words: rest,
+				typed: cmd.typed.slice(at + 1),
+				runs: () => {
+					const [head, ...tail] = unwrap(rest, spans);
+					/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
+					const withFirstsDirs = (r) => ({
+						...r,
+						dirs: first.dirs,
+						entryDirs: first.entryDirs,
+					});
+					return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
+				},
+			},
+		};
+	};
+	/**
+	 * #7303
+	 * @param {Walked} cmd
+	 * @returns {boolean}
+	 */
+	const reachesLaunch = (cmd) => {
+		const runs = cmd.runs();
+		if (runs.some((run) => suiteLaunchKind(run.words.map(typed), portsOf(run))))
+			return true;
+		const [first] = runs;
+		const behind = afterSubstitution(cmd, first);
+		if (behind === null) return false;
+		return (
+			isTimedUnknownLaunch(cmd, first, behind.rest) || reachesLaunch(behind.cmd)
+		);
+	};
+	/**
+	 * @param {Walked} cmd
 	 * @param {Run} first
 	 * @param {string[]} rest
 	 */
@@ -670,13 +701,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		},
 		{
 			...ctx,
-			judged: (walked) =>
-				walked
-					.runs()
-					.some(
-						(run) =>
-							suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null,
-					),
+			judged: reachesLaunch,
 		},
 	);
 	const edits = detached
