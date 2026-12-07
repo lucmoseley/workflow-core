@@ -1298,22 +1298,20 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it.each([
-		"WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'echo `a \\`npm run test\\` c`'",
-		"timeout 60 bash <<< 'echo `a \\`pytest\\` c`'",
-	])(
-		"passes a timed stdin script whose launch only a fallback path reads, escaped or bounded, as its main-path twin does: `%s` (#7310)",
-		(command) => {
-			expect(run(command)).toBeNull();
+		{
+			shaped:
+				"WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'echo `a \\`npm run test\\` c`'",
+			twin: "WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'npm run test'",
 		},
-	);
-
-	it.each([
-		"WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'npm run test'",
-		"timeout 60 bash <<< 'pytest'",
+		{
+			shaped: "timeout 60 bash <<< 'echo `a \\`pytest\\` c`'",
+			twin: "timeout 60 bash <<< 'pytest'",
+		},
 	])(
-		"passes the main-path twin of an escaped or bounded timed stdin script: `%s` (#7310)",
-		(command) => {
-			expect(run(command)).toBeNull();
+		"passes a timed stdin script whose launch only a fallback path reads, escaped or bounded, as its main-path twin does: `$shaped` (#7310)",
+		({ shaped, twin }) => {
+			expect(run(shaped)).toBeNull();
+			expect(run(shaped)).toEqual(run(twin));
 		},
 	);
 

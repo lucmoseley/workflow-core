@@ -736,7 +736,12 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const isTypedTimed = (cmd, run, launch) =>
-		isUnbounded(launch, run.words, spans) &&
+		isUnbounded(launch, run.words, spans) && hasTypedTimeout(cmd, run);
+	/**
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 */
+	const hasTypedTimeout = (cmd, run) =>
 		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run) &&
 		run.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took)));
 	/**
@@ -745,8 +750,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {string[]} rest
 	 */
 	const isTimedUnknownLaunch = (cmd, first, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first) &&
-		first.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took))) &&
+		hasTypedTimeout(cmd, first) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), portsOf(first));
