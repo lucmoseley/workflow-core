@@ -3791,6 +3791,8 @@
 			"scripts/check-suite-size-drift.test.ts",
 			"scripts/file-morning-review.test.ts",
 			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/claimed-bash-write.test.ts",
+			"scripts/lib/file-claim.test.ts",
 			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/plugin-tree.test.ts",

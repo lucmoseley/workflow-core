@@ -12208,7 +12208,6 @@ function evalText({ words, scriptEntry }, spans, settlers) {
 const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
- * #6866
  * @param {string[]} words
  * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords }} reading
  * @returns {ScriptRead}
