@@ -1052,6 +1052,7 @@ describe("set (#3856)", () => {
 			working: 6,
 			printRuns: 2,
 			waiting: [],
+			boundBy: "memory",
 			listingReadAt: Date.parse(at),
 		});
 	});
