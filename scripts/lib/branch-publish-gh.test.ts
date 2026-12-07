@@ -182,7 +182,7 @@ describe("a pull request is denied", () => {
 		"S=gh bash -c '$S pr create'",
 		`export S=gh; bash -c '$S pr create '"$1"`,
 	])(
-		"%s, a shell script's head read from an inherited variable, is refused (#7038)",
+		"%s, a shell script's head read from an inherited variable (#7038)",
 		(command) => {
 			expect(denial(command)).toContain("opens a pull request");
 		},
