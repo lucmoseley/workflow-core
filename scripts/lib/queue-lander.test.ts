@@ -521,8 +521,8 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 	const batch = { slot: 0, ...b };
 	disk.pipeline = ["merging", "testing", "landed"].includes(b.phase)
-		? { line: [batch], search: null, depth: 2 }
-		: { line: [], search: batch, depth: 1 };
+		? { line: [batch], search: null, depth: 2, owedAhead: [] }
+		: { line: [], search: batch, depth: 1, owedAhead: [] };
 };
 
 const batchIn = (disk: Disk) =>
@@ -608,6 +608,89 @@ describe("the green path", () => {
 
 		expect(taken(actions)).toEqual([["a@a1"], ["own@o1"], ["b@b1"]]);
 		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
+	});
+
+	it("fills no batch behind one in flight that deferred a lander-code member, then takes it alone onto main, as behind a lander-code ref that waits (#7153)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			own: { sha: "o1", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+		const A = "merge(m0;a1)";
+		let polls = 0;
+		seed(disk, {
+			...redPathAtRest(),
+			members: [
+				{ name: "a", sha: "a1", pushedAt: 1 },
+				{ name: "own", sha: "o1", pushedAt: 2 },
+			],
+			deferred: ["own"],
+			dropped: [],
+			onto: "m0",
+			integration: A,
+			phase: "testing",
+		});
+
+		const { actions, pushed } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			onAsk: (sha, r) => {
+				if (sha === A) r.refs.set("b", { sha: "b1", pushedAt: 3 });
+			},
+			gate: (key, events) =>
+				key !== A || events.includes(`ask merge(${A};b1)`) || ++polls > 50,
+		});
+
+		expect(taken(actions)).toEqual([["own@o1"], ["b@b1"]]);
+		expect(pushed).toEqual([A, `merge(${A};o1)`, `merge(merge(${A};o1);b1)`]);
+	});
+
+	it("fills no batch behind the line while a search holds a lander-code ref, as behind a lander-code ref that waits (#7153)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			own: { sha: "o1", pushedAt: 2 },
+			b: { sha: "b1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		const A = "merge(m0;a1)";
+		let polls = 0;
+		disk.pipeline = {
+			line: [
+				{
+					...redPathAtRest(),
+					slot: 0,
+					members: [{ name: "a", sha: "a1", pushedAt: 1 }],
+					deferred: [],
+					dropped: [],
+					onto: "m0",
+					integration: A,
+					phase: "testing" as const,
+				},
+			],
+			search: {
+				...redPathAtRest(),
+				slot: 1,
+				members: [{ name: "own", sha: "o1", pushedAt: 2 }],
+				deferred: [],
+				dropped: [],
+				onto: "m0",
+				integration: "merge(m0;o1)",
+				phase: "testing" as const,
+			},
+			depth: 2,
+			owedAhead: [],
+		};
+
+		const { actions } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			gate: (_key, events) =>
+				events.includes(`ask merge(${A};b1)`) || ++polls > 50,
+		});
+
+		expect(
+			actions.filter((a) => a.kind === "take-batch" && a.batch.onto === A),
+		).toEqual([]);
 	});
 
 	it("fills no batch behind a lone lander-code ref in flight, so its landing relaunches before old code takes another (#7134)", async () => {
@@ -4278,7 +4361,7 @@ describe("the pipeline (#4556)", () => {
 		it("holds the deferred member untaken, through a later take, while the tip it was taken onto is in the line", async () => {
 			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 			const disk = buildFreshDisk();
-			disk.pipeline = { line: [], search: null, depth: 3 };
+			disk.pipeline = { line: [], search: null, depth: 3, owedAhead: [] };
 			const merge = conflictWithA(remote);
 
 			const { end, actions } = await land(remote, disk, {
@@ -4378,6 +4461,7 @@ describe("the pipeline (#4556)", () => {
 			line: [buildBatch("a", 0, "m0"), buildBatch("b", 1, A)],
 			search: null,
 			depth: 2,
+			owedAhead: [],
 		};
 		disk.verdicts.set(verdictKey(A, [], 1), { kind: "red", files: [RedA] });
 
@@ -4556,6 +4640,69 @@ describe("the pipeline (#4556)", () => {
 
 		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
 	});
+
+	it("keeps a re-batched search's passers next when the lander-code ref that jumped them goes red, as they keep their place after it when it lands (#7153)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			c: { sha: "c1", pushedAt: 3 },
+			d: { sha: "d1", pushedAt: 2 },
+			own: { sha: "o1", pushedAt: 4 },
+		});
+		const disk = buildFreshDisk();
+		seed(disk, {
+			...redPathAtRest(),
+			members: [
+				{ name: "a", sha: "a1", pushedAt: 1 },
+				{ name: "c", sha: "c1", pushedAt: 3 },
+			],
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration: "merge(m0;a1,c1)",
+			phase: "requeued",
+			ahead: ["a", "c"],
+		});
+
+		const { actions } = await land(remote, disk, {
+			landerCode: ["o1"],
+			verdict: (sha) =>
+				sha.includes("o1")
+					? { kind: "red", files: ["scripts/x.test.ts"] }
+					: { kind: "green", run: 1, cleared: [] },
+		});
+
+		expect(taken(actions)).toEqual([["own@o1"], ["a@a1", "c@c1"], ["d@d1"]]);
+	});
+
+	it("keeps a re-batched search's passers next when the push of the lander-code ref that jumped them is refused, as they keep their place after it when it lands (#7153)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			c: { sha: "c1", pushedAt: 3 },
+			d: { sha: "d1", pushedAt: 2 },
+			own: { sha: "o1", pushedAt: 4 },
+		});
+		const disk = buildFreshDisk();
+		seed(disk, {
+			...redPathAtRest(),
+			members: [
+				{ name: "a", sha: "a1", pushedAt: 1 },
+				{ name: "c", sha: "c1", pushedAt: 3 },
+			],
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration: "merge(m0;a1,c1)",
+			phase: "requeued",
+			ahead: ["a", "c"],
+		});
+
+		const { actions } = await land(remote, disk, {
+			landerCode: ["o1"],
+			refuse: (sha) => (sha.includes("o1") ? "refused" : undefined),
+		});
+
+		expect(taken(actions).slice(0, 2)).toEqual([["own@o1"], ["a@a1", "c@c1"]]);
+	});
 });
 
 describe("a base holding gating guard-registry faults (#4807)", () => {
@@ -4724,6 +4871,7 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 				hold: { kind: "base", main: "m0", files: [], ticket: 7 },
 			},
 			depth: 2,
+			owedAhead: [],
 		};
 
 		const { end, actions } = await land(remote, disk, {
