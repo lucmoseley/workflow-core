@@ -206,6 +206,14 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; bash <<<'$e WFC_ALLOW_BRANCH=1 git commit'",
 		"env -i e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		`export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit '"$1"`,
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit -m e'",
+		"export e=env; echo e; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; eval true; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit; . /dev/null'",
+		`export S="WFC_ALLOW_BRANCH=1 git commit"; echo S; bash -c 'e=eval; $e "$S"'`,
+		"x=env; e=$x bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
 	])(
 		"%s, a -c script's head read from an inherited variable, is refused (#7038)",
 		(command) => {
