@@ -692,7 +692,8 @@ const isWriteRedirect = (kind) =>
  * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
- * @typedef {{ names: (string | null)[], scriptEnd: number }} UnreadSplices
+ * @typedef {{ name: string | null, before: string, after: string }} EnvSplice
+ * @typedef {{ splices: EnvSplice[], scriptEnd: number }} UnreadSplices
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
 
@@ -831,10 +832,6 @@ const marksAt = (text, re, found) =>
 		return splice ? [{ splice, from, to: from + m[0].length }] : [];
 	});
 
-/** @param {string} text @param {RegExp} re @param {Splice[]} found */
-const marksIn = (text, re, found) =>
-	marksAt(text, re, found).map((mark) => mark.splice);
-
 /** @param {Map<string, Probed>} values @param {Splice} s */
 function splicedText(values, s) {
 	const probed = values.get(s.key);
@@ -855,7 +852,8 @@ function probedValues(parsed, found) {
 	const walk = buildWalk(parsed, {}, "/", false);
 	eachSegment(walk, (segment) => {
 		const text = asWritten(segment, parsed.spans);
-		for (const { key, name } of marksIn(text, PROBE_RE, found)) {
+		for (const { splice } of marksAt(text, PROBE_RE, found)) {
+			const { key, name } = splice;
 			const probed = probeSplice(name, walk.scope);
 			const had = values.get(key);
 			const agrees = had === undefined || isSameProbe(had, probed);
@@ -888,47 +886,67 @@ function probeSplice(name, scope) {
 function splicesBySegment(parsed, found, values) {
 	/** @type {Map<number, UnreadSplices>} */
 	const bySegment = new Map();
-	const ends = scriptEnds(parsed.segments);
+	const scriptEndAt = scriptEnds(parsed);
 	parsed.segments.forEach((segment, segIdx) => {
 		const text = asWritten(segment, parsed.spans);
-		const names = marksAt(text, SPLICE_RE, found).flatMap((mark) => {
-			const s = mark.splice;
-			if (splicedText(values, s) !== null) return [];
-			const env = values.get(s.key)?.kind === "env";
-			return [env && !isJoinedSplice(text, mark) ? s.name : null];
-		});
-		const scriptEnd = ends.get(segIdx) ?? segIdx + 1;
-		if (names.length > 0) bySegment.set(segIdx, { names, scriptEnd });
+		const splices = marksAt(text, SPLICE_RE, found).flatMap((mark) =>
+			splicedText(values, mark.splice) === null
+				? [envSplice(text, mark, values)]
+				: [],
+		);
+		const scriptEnd = scriptEndAt(segIdx);
+		if (splices.length > 0) bySegment.set(segIdx, { splices, scriptEnd });
 	});
 	return bySegment;
 }
 
-/** #7152 @param {string} text @param {MarkAt} mark */
-function isJoinedSplice(text, mark) {
-	if (/[<>=[(+]/.test(text.charAt(mark.to))) return true;
-	const before = text.slice(0, mark.from).split(SPLICE_WORD_BREAK).at(-1);
-	const after = text.slice(mark.to).split(SPLICE_WORD_BREAK)[0];
-	return /[{}]/.test(`${before}${after}`.replace(SPLICE_RE, ""));
+/**
+ * #7152
+ * @param {string} text @param {MarkAt} mark @param {Map<string, Probed>} values
+ * @returns {EnvSplice}
+ */
+function envSplice(text, mark, values) {
+	const before = text.slice(0, mark.from).split(SPLICE_WORD_BREAK).at(-1) ?? "";
+	const after = text.slice(mark.to).split(SPLICE_WORD_BREAK)[0] ?? "";
+	const isEnv = values.get(mark.splice.key)?.kind === "env";
+	const joined =
+		/[<>=[(+]/.test(text.charAt(mark.to)) ||
+		/[{}]|\$\{/.test(`${before}${after}`);
+	return { name: isEnv && !joined ? mark.splice.name : null, before, after };
 }
 
 const SPLICE_WORD_BREAK = /[\s;&|<>()]/;
 
-/** #7152 @param {string[]} segments @returns {Map<number, number>} */
-function scriptEnds(segments) {
+/** #7152 @param {Parsed} parsed @returns {(segIdx: number) => number} */
+function scriptEnds(parsed) {
+	const { segments } = parsed;
+	const pairs = scopePairs(parsed);
+	if (pairs === null) return () => segments.length;
 	/** @type {Map<number, number>} */
 	const ends = new Map();
+	for (const [open, close] of pairs) {
+		if (!isChildShellMark(segments[open + 1] ?? "")) continue;
+		for (let inner = open + 1; inner < close; inner++)
+			if (!ends.has(inner)) ends.set(inner, close);
+	}
+	return (segIdx) => ends.get(segIdx) ?? segIdx + 1;
+}
+
+/** @param {Parsed} parsed @returns {[number, number][] | null} */
+function scopePairs(parsed) {
+	const caseWords = caseWordMarks(parsed);
+	/** @type {[number, number][]} */
+	const pairs = [];
 	/** @type {number[]} */
 	const opens = [];
-	segments.forEach((segment, segIdx) => {
+	for (const [segIdx, segment] of parsed.segments.entries()) {
 		if (segment === SCOPE_OPEN) opens.push(segIdx);
-		if (segment !== SCOPE_CLOSE) return;
+		if (segment !== SCOPE_CLOSE || caseWords[segIdx]) continue;
 		const open = opens.pop();
-		if (open === undefined || !isChildShellMark(segments[open + 1] ?? ""))
-			return;
-		for (let inner = open + 1; inner < segIdx; inner++)
-			if (!ends.has(inner)) ends.set(inner, segIdx);
-	});
-	return ends;
+		if (open === undefined) return null;
+		pairs.push([open, segIdx]);
+	}
+	return pairs;
 }
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
@@ -9367,23 +9385,22 @@ const cwdOf = (walk) => walk.dirs.dirs[0];
  */
 function widenSpliceDoubt(until, parsed, segIdx, scope) {
 	const unread = parsed.unreadSplices.get(segIdx);
-	const isUnread = unread?.names.some(
-		(name) => name === null || !isEnvWord(name, scope),
-	);
+	const isUnread = unread?.splices.some((splice) => !isEnvWord(splice, scope));
 	return unread && isUnread ? Math.max(until, unread.scriptEnd) : until;
 }
 
-/** #7152 @param {string} name @param {Scope} scope */
-function isEnvWord(name, scope) {
+/** #7152 @param {EnvSplice} splice @param {Scope} scope */
+function isEnvWord({ name, before, after }, scope) {
+	if (name === null) return false;
 	const value = scope.vars[name];
 	if (value === undefined || scope.locals.has(name) || scope.dead.has(name))
 		return false;
-	return Boolean(literalValue(value, scope, "strict")) && isInertText(value);
+	return (
+		Boolean(literalValue(value, scope, "strict")) &&
+		/^[\w./:+%@-]+$/.test(value) &&
+		!RESERVED_WORDS.has(`${before}${value}${after}`)
+	);
 }
-
-/** @param {string} value */
-const isInertText = (value) =>
-	/^[\w./:+%@-]+$/.test(value) && !RESERVED_WORDS.has(value);
 
 /** https://www.gnu.org/software/bash/manual/html_node/Reserved-Words.html */
 const RESERVED_WORDS = new Set(

@@ -2779,6 +2779,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`bash -c "cd {$X}\ngh y"`, { X: "/c,/d" }],
 		[`bash -c "cd /{$X}\ngh y"`, { X: "b..b" }],
 		[`bash -c "cd /{a$X}\ngh y"`, { X: "..a" }],
+		[`bash -c "cd /a; if false; then cd /b; f$X\ngh y"`, { X: "i" }],
+		[`bash -c "cd /a; for d i$X; do cd /c; done\ngh y"`, { X: "n" }],
+		[`bash -c "cd /a; case x i$X y) cd /c;; esac\ngh y"`, { X: "n" }],
+		[`bash -c "cd /a; if false; then :; e$X cd /c; fi\ngh y"`, { X: "lse" }],
 	])(
 		"loses the cwd at an env value a split shell script reads as syntax, unlike the #6697 block's inert-value row, %s (#7152)",
 		(command, vars) => {
