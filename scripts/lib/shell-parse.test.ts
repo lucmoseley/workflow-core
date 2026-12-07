@@ -32,6 +32,7 @@ import {
 	unmask,
 	unsetText,
 	unwrap,
+	unwrapArgv,
 	walkCommands,
 	walkGit,
 } from "./shell-parse.js";
@@ -5316,6 +5317,25 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			expect(ghFirstDirs(command, vars)).toEqual(["gh="]);
 		},
 	);
+
+	const tscDirs = (runs: { words: string[]; chdirs: unknown[] }[]) =>
+		runs
+			.filter((r) => r.words[0] === "tsc")
+			.map((r) => r.chdirs.map((cd) => (cd as { dir: string }).dir));
+
+	it.each([
+		[["sh", "-c", "cd /b; echo $C; tsc"]],
+		[["find", ".", "-exec", "sh", "-c", "cd /b; echo $C; tsc", ";"]],
+	])(
+		"keeps the cwd past a $C in an argv's -c script, which only the child expands, %j (#7250)",
+		(argv) => {
+			expect(tscDirs(unwrapArgv(argv))).toEqual([["/b"]]);
+		},
+	);
+
+	it("loses the cwd past the same $C where an outer shell wrote the script (#7250)", () => {
+		expect(ghFirstDirs(`bash -c "cd /b; echo $C; gh y"`)).toEqual(["gh="]);
+	});
 
 	it("keeps the cwd before a splice a one-line -c string cannot read (#7136)", () => {
 		expect(ghFirstDirs(`X=$(f); bash -c "cd /b; gh y; echo $X; gh z"`)).toEqual(

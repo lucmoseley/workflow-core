@@ -10174,14 +10174,14 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
- * @param {{ stdin?: string | null, lastpipeEnv?: boolean }} [launch]
+ * @param {{ stdin?: string | null, lastpipeEnv?: boolean, fromArgv?: boolean }} [launch]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
 function unwrap(
 	words,
 	spans,
 	judged = [],
-	{ stdin = null, lastpipeEnv = false } = {},
+	{ stdin = null, lastpipeEnv = false, fromArgv = false } = {},
 ) {
 	/** @type {PendingRun[]} */
 	const pending = [];
@@ -10194,11 +10194,14 @@ function unwrap(
 		judged,
 		pending,
 		stdin,
+		fromArgv,
 	});
 	/** @type {Unwrapped[]} */
 	const later = [];
 	for (let run = pending.shift(); run !== undefined; run = pending.shift())
-		later.push(stripRun(run, { spans, judged, pending, stdin: run.stdin }));
+		later.push(
+			stripRun(run, { spans, judged, pending, stdin: run.stdin, fromArgv }),
+		);
 	return [first, ...later];
 }
 
@@ -10206,7 +10209,7 @@ function unwrap(
 function unwrapArgv(argv) {
 	/** @type {string[]} */
 	const spans = [];
-	return unwrap(argv, spans).map((run) => ({
+	return unwrap(argv, spans, [], { fromArgv: true }).map((run) => ({
 		...run,
 		words: run.words.map((w) => literal(w, spans).text),
 	}));
@@ -10214,11 +10217,11 @@ function unwrapArgv(argv) {
 
 /**
  * @param {Unwrapped} run
- * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null }} with
+ * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean }} with
  * @returns {Unwrapped}
  */
-function stripRun(run, { spans, judged, pending, stdin }) {
-	const st = buildStrip(run, judged, pending, stdin);
+function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
+	const st = buildStrip(run, judged, pending, { stdin, fromArgv });
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -10313,12 +10316,18 @@ const buildBareRun = (words) => ({
  * @param {Unwrapped} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
- * @param {string | null} [stdin]
+ * @param {{ stdin?: string | null, fromArgv?: boolean }} [launch]
  * @returns {Strip}
  */
-const buildStrip = (run, judged, pending, stdin = null) => ({
+const buildStrip = (
+	run,
+	judged,
+	pending,
+	{ stdin = null, fromArgv = false } = {},
+) => ({
 	ws: [...run.words],
 	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
+	fromArgv,
 	judged,
 	inEnv: false,
 	envReset: run.envReset ?? false,
@@ -10374,6 +10383,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @typedef {object} Strip
  * @property {string[]} ws
  * @property {(number | null)[]} wordAt
+ * @property {boolean} fromArgv #7250
  * @property {number[][]} typedWrappers
  * @property {(number | null)[]} stepAt
  * @property {string[]} judged
@@ -10607,7 +10617,7 @@ function receivedScript(st, at, spans) {
 					closedPiecesValue(
 						st.ws[i] ?? "",
 						spans,
-						st.wordAt[i] === null ? null : outer,
+						st.wordAt[i] === null || st.fromArgv ? null : outer,
 					).text,
 			)
 			.join(" ");
