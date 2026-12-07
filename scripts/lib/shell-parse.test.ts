@@ -1903,6 +1903,8 @@ describe("walkCommands", () => {
 		["c && x=gh && d || $x", null],
 		["c && x=gh && d; $x", null],
 		["c || x=gh && $x", null],
+		["c && eval x=gh && $x", "gh"],
+		["x=git; c && eval x=gh && d; $x", null],
 	])(
 		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
 		(command, head) => {
