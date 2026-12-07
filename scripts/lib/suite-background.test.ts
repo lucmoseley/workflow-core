@@ -887,13 +887,40 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it("drops the whole typed word a redirect is cut from where its expansion holds a timeout or its duration (#6917)", () => {
+	it("keeps a redirect stuck to a typed word whose expansion holds a timeout, its duration or a detacher (#6917, #7237)", () => {
 		for (const [command, fix] of [
 			[
 				'x="timeout 900 npm"; $x>/dev/null run test',
-				'x="timeout 900 npm"; npm run test',
+				'x="timeout 900 npm"; npm >/dev/null run test',
 			],
-			["x=900; timeout $x>/dev/null npm test", "x=900; npm test"],
+			["x=900; timeout $x>/dev/null npm test", "x=900; >/dev/null npm test"],
+			[
+				'x="900 npm"; timeout $x>/dev/null run test',
+				'x="900 npm"; npm >/dev/null run test',
+			],
+			["x=900; timeout $x>|out npm test", "x=900; >|out npm test"],
+			["x=900; timeout $x> out npm test", "x=900; > out npm test"],
+			["x=900; timeout $x&>/dev/null npm test", "x=900; &>/dev/null npm test"],
+			[
+				"x=nohup; $x>/dev/null npm run test",
+				"x=nohup; >/dev/null npm run test",
+			],
+			[
+				'x="nohup npm"; $x>/dev/null run test &',
+				'x="nohup npm"; npm >/dev/null run test',
+			],
+			[
+				'x="nohup npm run test"; $x>/dev/null &',
+				'x="nohup npm run test"; npm run test >/dev/null',
+			],
+			[
+				'x="nohup npm run test"; ($x>/dev/null &)',
+				'x="nohup npm run test"; (npm run test >/dev/null)',
+			],
+			[
+				'x="nohup npm run test"; ($x &)',
+				'x="nohup npm run test"; (npm run test)',
+			],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
