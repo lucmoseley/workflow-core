@@ -84,6 +84,19 @@ describe("a launch with stderr merged", () => {
 		["|& after an array prefix (#6787)", `a=(1) ${LAUNCH} |& cat`],
 		["|& after a substitution prefix (#6787)", `x=$(y) ${LAUNCH} |& cat`],
 		["on the outer of two groups", `{ { ${LAUNCH}; } > out; } 2>&1`],
+		["2>&1 on a call to a function NAME", `function f { ${LAUNCH}; }; f 2>&1`],
+		["|& after a call to a NAME()", `f() { ${LAUNCH}; }; f |& jq .`],
+		["&> on a call to a subshell body", `f() ( ${LAUNCH} ); f &> out`],
+		["2>&1 on a call on the next line", `function f { ${LAUNCH}; }\nf 2>&1`],
+		["2>&1 on a group around a call", `f() { ${LAUNCH}; }; { f; } 2>&1`],
+		[
+			"2>&1 on a call to a function calling it",
+			`f() { ${LAUNCH}; }; g() { f; }; g 2>&1`,
+		],
+		[
+			"2>&1 on a call inside a function's body",
+			`f() { ${LAUNCH}; }; g() { f 2>&1; }; g`,
+		],
 	])("is refused: %s", (_label, command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -108,7 +121,25 @@ describe("what passes", () => {
 		],
 		["a merge on a substitution's holder", `x=$( ${LAUNCH} ) 2>&1`],
 		["a merge on an array assignment", `a=( $(${LAUNCH}) ) 2>&1`],
+		["stdout alone off a call", `function f { ${LAUNCH}; }; f > out`],
+		["a merge on another call", `function f { ${LAUNCH}; }; g 2>&1`],
+		["a merge on a call before the definition", `f 2>&1; f() { ${LAUNCH}; }`],
+		["a merge on a call to a quiet function", `f() { ls; }; f 2>&1; ${LAUNCH}`],
+		[
+			"a merge on a call to a quiet redefinition",
+			`f() { ${LAUNCH}; }; f() { ls; }; f 2>&1`,
+		],
 	])("passes %s", (_label, command) => {
 		expect(emission(command)).toBeNull();
+	});
+});
+
+describe("a call to a launching function with stderr merged", () => {
+	it("is refused, naming the function and the call (#6409)", () => {
+		expect(
+			emission(`f() { ${LAUNCH}; }; f 2>&1`).permissionDecisionReason,
+		).toMatch(
+			/^This calls `f`, a function that launches a Chrome child, with its stderr merged into stdout: f 2>&1\n\nRead the launcher's stdout alone/,
+		);
 	});
 });

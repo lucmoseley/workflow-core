@@ -3810,6 +3810,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => ScriptLaunch} shellLaunch
  * @property {(env: RunEnv) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
+ * @property {number[]} callers - #6409
  */
 
 /** @typedef {{ name: string, list: string[] }} ForLoop */
@@ -4110,7 +4111,7 @@ function substitutionHostAt(parsed, scopeOpenAt) {
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
 
-/** @typedef {{ left: number, calling: Set<number>, onSpent: () => void }} Replay */
+/** @typedef {{ left: number, calling: Set<number>, callers: number[], onSpent: () => void }} Replay */
 
 // guess, #7046
 const REPLAY_STEPS = 2000;
@@ -4159,7 +4160,7 @@ function replayLoop(walk, [from, to], fn, replay) {
 	}
 }
 
-/** @typedef {Definition & { leading: string[] }} Call */
+/** @typedef {Definition & { leading: string[], site: number }} Call */
 
 /**
  * @param {Walk} walk @param {Call} called
@@ -4168,8 +4169,10 @@ function replayLoop(walk, [from, to], fn, replay) {
 function replayCall(walk, called, fn, replay) {
 	if (replay.calling.has(called.at)) return;
 	replay.calling.add(called.at);
+	replay.callers.push(called.site);
 	harvest(walk.scope, called.leading, true);
 	replayRange(walk, [called.at, called.end], fn, replay);
+	replay.callers.pop();
 	replay.calling.delete(called.at);
 }
 
@@ -4203,7 +4206,9 @@ function calledDefinition(walk, cw, segIdx) {
 		(d) => d.name === name,
 	);
 	const def = named.findLast(({ at }) => at < segIdx) ?? named.at(-1);
-	return def ? { ...def, leading: cw.words.slice(0, cw.assignEnd) } : null;
+	return def
+		? { ...def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
+		: null;
 }
 
 /** @param {Scope} scope */
@@ -5155,7 +5160,12 @@ const walkStart = ({ cwd, fallbackCwd }) =>
 /** @param {WalkBase} ports @returns {Replay | null} */
 const buildReplay = ({ everyPass }) =>
 	everyPass
-		? { left: REPLAY_STEPS, calling: new Set(), onSpent: everyPass.onSpent }
+		? {
+				left: REPLAY_STEPS,
+				calling: new Set(),
+				callers: [],
+				onSpent: everyPass.onSpent,
+			}
 		: null;
 
 /**
@@ -5254,6 +5264,7 @@ function walkCommands(parsed, fn, ports) {
 						leading.length,
 					),
 				loops: () => forLoopsAround(parsed, segIdx),
+				callers: [...(walk.replay?.callers ?? [])],
 			};
 			refused = refusalOf(cmd, ports.judged);
 			if (refused !== null) return;
