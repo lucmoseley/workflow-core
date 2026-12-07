@@ -50,7 +50,7 @@
 	"scripts/cutover-main-checkout.js": "d3825f26fe4a510d",
 	"scripts/export-compile-cache.sh": "51cbcdef8630b606",
 	"scripts/guard-automode-refusal.js": "2edba7595c31e5ec",
-	"scripts/guard-dispatch.js": "563e99249f4bb0c4",
+	"scripts/guard-dispatch.js": "4e7353310de1ad18",
 	"scripts/guard-exhausted-map.js": "a92b8d29c2233746",
 	"scripts/guard-failed-call-rules.js": "82370077410081ab",
 	"scripts/guard-held-ticket.js": "26fc852b26fcdcc1",
