@@ -1004,7 +1004,7 @@ describe("the checker breaking is not the same event as a rule being false", () 
 		"reports a tracked directory it cannot read as BROKEN, not as a clean scan",
 		() => {
 			const root = build({ claude: wellFormed() });
-			fs.mkdirSync(path.join(root, "docs"));
+			fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 			fs.writeFileSync(path.join(root, "docs", "rules.md"), wellFormed());
 			fs.chmodSync(path.join(root, "docs"), 0o000);
 
