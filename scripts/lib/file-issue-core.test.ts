@@ -8,7 +8,7 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 };
 import { issueClaims, store } from "./arbiter-testkit.ts";
 import { FileIssueCrash } from "./file-issue-core.js";
-import { NEW } from "./file-issue-gh-fake.ts";
+import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import {
 	ASSIGN_CALL,
 	buildIssue,
@@ -1557,5 +1557,59 @@ describe("--assign-self failing once the issue is placed", () => {
 		expect(r.stderr).toContain(`Recorded the arbiter claim for session ${ME}.`);
 		expect(r.stderr).toContain(`assigning #${NEW} failed (HTTP 403: no)`);
 		expect(r.stderr).toContain(`node scripts/claim-issue.js ${NEW}`);
+	});
+});
+
+describe("the family brake (#7118)", () => {
+	const Finding = [
+		"--title",
+		"shell-parse: a new corner",
+		"--label",
+		"takes:implement",
+		"--standalone",
+		"a parser corner",
+		"--body-file",
+		"-",
+		"--origin",
+		"found-in-passing",
+		"--no-fault",
+	];
+	const Brake = {
+		number: 90,
+		title: "Brake the shell-parse findings family",
+		state: "OPEN",
+		labels: [{ name: "family-brake" }],
+		body: "**Area:** `shell-parse`",
+	};
+
+	it("posts a finding on its area's open brake and creates no issue", () => {
+		setUp();
+		const served = fileIssueGh(sb.dir);
+		const commented: string[] = [];
+		const r = run(Finding, {
+			ports: {
+				gh: (args, opts) => {
+					if (args[1] === "list" && args.includes("family-brake"))
+						return JSON.stringify([Brake]);
+					if (args[1] === "comment") {
+						commented.push(args[2]);
+						return "";
+					}
+					return served(args, opts);
+				},
+			},
+		});
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("Routed: posted on family brake #90");
+		expect(commented).toEqual(["90"]);
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("files a finding whose area holds no brake and has not tripped", () => {
+		setUp();
+		const r = run(Finding);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("Routed");
+		expect(readCreates()).toHaveLength(1);
 	});
 });

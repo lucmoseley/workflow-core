@@ -336,6 +336,10 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 
 **Read parentage from `parent_issue_url`** on the issue payload; there is no `.parent` field. Never rebuild it by walking every issue's `/sub_issues` — one call per issue, and it defaults to `per_page=30`, which silently truncates.
 
+### Family brake
+
+**A findings family that breeds faster than it closes is braked, not filed** (#7118). A finding is a filing with `--origin found-in-passing` or `code-review`; its area is its title's first word where that word is a code identifier (`docs/agents/triage-labels.md` §`family-brake`). Where an area's findings filed over the trailing 3 days outnumber those closed, at least 8 filed, `file-issue.js` opens a `family-brake` decision ticket, `urgent`, and posts the finding there as a comment; while it is open, every later unreached finding in that area goes there too, and `pick-next.js` holds the area's open unreached findings. The decision is whether to redesign the area, decline its corners or fix what is open; closing the ticket releases the brake. **A finding with a `**Reached by:**` line is exempt**: it quotes a real command a session not working on that code typed, as #7140 defines, and is filed and ranked as before. **Enforced** by `file-issue.js` and `pick-next.js`; a hand `gh issue create` is not seen, and a gh read that fails files the finding with a warning.
+
 ## Claiming — the issue you are working now, and only that one
 
 <!-- rule:issue-created-assigned:begin -->

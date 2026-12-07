@@ -10,6 +10,7 @@ const { withoutSelfPlugin } = require("./core-hooks.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
+const { FAMILY_BRAKE_LABEL } = require("./family-brake-label.js");
 const { RESOLVE_CORE_SCRIPT } = require("./tree-core.js");
 const { realPathOrNull } = require("./real-path.js");
 const { FAIL_OPEN_HOOKS, SHIM_MARK, isHookShim } = require("./hook-shim.js");
@@ -466,6 +467,12 @@ const CORE_LABELS = [
 		color: "D4C5F9",
 		description:
 			"A closed issue whose Gated on: check the gate sweep still runs; a met reading reopens it.",
+	},
+	{
+		name: FAMILY_BRAKE_LABEL,
+		color: "B60205",
+		description:
+			"An area's findings breed faster than they close: new ones are posted here, not filed, until it closes.",
 	},
 	{
 		name: URGENT_LABEL,

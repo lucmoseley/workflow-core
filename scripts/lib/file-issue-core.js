@@ -35,6 +35,7 @@ const {
 	secondMapVerdict,
 	selfReviewRefusal,
 } = require("./issue-gate.js");
+const { routeFinding } = require("./family-brake.js");
 const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
@@ -357,7 +358,43 @@ function checkTitle(io, ports, { flags, lists }, titles) {
  */
 function run(io, ports, parsed) {
 	const filing = checkFiling(io, ports, parsed);
-	return isStop(filing) ? filing : fileAndPlace(io, ports, filing);
+	if (isStop(filing)) return filing;
+	if (routeToBrake(io, ports, filing)) return null;
+	return fileAndPlace(io, ports, filing);
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {Exclude<ReturnType<typeof checkFiling>, Stop>} filing
+ * @returns {boolean}
+ */
+function routeToBrake(io, ports, { opts, body, repo, labels }) {
+	const routed = routeFinding(
+		{
+			repo,
+			title: /** @type {string} */ (opts.title),
+			labels,
+			body,
+			now: ports.now(),
+		},
+		ports.gh,
+	);
+	if (routed === null) return false;
+	if ("warning" in routed) {
+		io.warn(
+			`the family brake could not be read (${routed.warning}), so this finding is filed as a ticket.`,
+		);
+		return false;
+	}
+	const { routed: n, opened } = routed;
+	const openedLine = opened
+		? `Family brake #${n} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
+		: "";
+	io.out(
+		`${openedLine}Routed: posted on family brake #${n} as a comment; no ticket filed. Work #${n}, or give the finding a **Reached by:** line quoting a real command an ordinary session typed (docs/agents/issue-tracker.md §Family brake).\n`,
+	);
+	return true;
 }
 
 /**

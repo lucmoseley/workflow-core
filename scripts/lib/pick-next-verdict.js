@@ -5,6 +5,7 @@ const {
 	compareLevels,
 	WAITING_LABEL,
 } = require("./frontier-order.js");
+const { brakesOf, heldBehind, ranksAsBug } = require("./family-brake.js");
 const { resolveGate } = require("./issue-gate.js");
 const { parseIssueRef } = require("./issue-ref.mts");
 const { labelAge } = require("./label-age.js");
@@ -107,7 +108,10 @@ function inheritanceOf(graph, byNumber, goalRanked) {
 	/** @param {number} n @param {string} label */
 	const has = (n, label) => byNumber.get(n)?.labels.includes(label) === true;
 	return blockerGraph.inheritance(graph, {
-		bug: (n) => has(n, "bug"),
+		bug: (n) => {
+			const issue = byNumber.get(n);
+			return issue !== undefined && ranksAsBug(issue);
+		},
 		urgent: (n) => has(n, URGENT_LABEL),
 		goal: (n) => goalRanked.has(n),
 	});
@@ -191,6 +195,7 @@ const isQuestionType = (issue) =>
  * @property {{byIssue: Map<number, import("./dispatch-ledger").DispatchRecord[]>}} dispatched
  * @property {Map<number, number>} openChildren
  * @property {Set<number>} goalRanked
+ * @property {Map<string, number>} brakes
  * @property {() => number} now
  */
 
@@ -199,6 +204,7 @@ const EXCLUSION_CATEGORIES = /** @type {const} */ ([
 	"blocked",
 	"claimed",
 	"already dispatched",
+	"braked",
 	"container",
 	"gated",
 ]);
@@ -242,6 +248,12 @@ function exclusionOf(i, ctx, facts) {
 		};
 	if (dispatchReason)
 		return { category: "already dispatched", text: dispatchReason };
+	const brake = heldBehind(i, ctx.brakes);
+	if (brake !== null)
+		return {
+			category: "braked",
+			text: `held behind family brake #${brake}, an unreached finding in its area`,
+		};
 	if (openChildren.get(i.number) && !i.labels.includes(TO_SPEC_LABEL)) {
 		const unread = ctx.blockers.childrenUnread.get(i.number);
 		return {
@@ -275,7 +287,7 @@ function enrichIssue(i, ctx) {
 	const { bug: bugVia, urgent: urgentVia, goal: goalVia } = held.via;
 	const tiers = tiersOf(
 		{
-			bug: i.labels.includes("bug"),
+			bug: ranksAsBug(i),
 			urgent: i.labels.includes(URGENT_LABEL),
 			goal: ctx.goalRanked.has(i.number),
 		},
@@ -345,6 +357,7 @@ function kindSetsOf(issues) {
 	return {
 		mapNumbers: numbersWith("wayfinder:map"),
 		specNumbers: numbersWith("kind:spec"),
+		brakes: brakesOf(issues),
 	};
 }
 
