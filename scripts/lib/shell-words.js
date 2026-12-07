@@ -739,6 +739,23 @@ function isLastpipeMaybeFlagged(flags) {
 	);
 }
 
+/**
+ * @param {(string | null)[]} flags
+ * @returns {boolean | null}
+ */
+function allexportFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	if (unknown) return false;
+	/** @type {boolean | null} */
+	let on = null;
+	for (const o of options) {
+		if (o.name === "-a" || (o.name === "-o" && o.value === "allexport"))
+			on = o.on;
+		else if (o.name === "-o" && o.value === null) on = false;
+	}
+	return on;
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -883,7 +900,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} innermostLaunch
+ * @property {InnerLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
@@ -905,7 +922,13 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipeEnv
  */
 
+/** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
+
 /** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
+
+/** @param {EnvClear} clear @param {string} name */
+const isNameCleared = ({ only, except }, name) =>
+	(only ?? name) === name && !except.includes(name);
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
@@ -1079,9 +1102,7 @@ function carriesVar(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		0,
-		...envClears
-			.filter((c) => (c.only ?? name) === name && !c.except.includes(name))
-			.map((c) => c.at),
+		...envClears.filter((c) => isNameCleared(c, name)).map((c) => c.at),
 	);
 	const last = wrapperWords
 		.slice(from)
@@ -1697,6 +1718,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	isNameCleared,
 	nestRun,
 	NO_RUN_ENV,
 	commandName,
@@ -1705,6 +1727,7 @@ module.exports = {
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
+	allexportFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,
