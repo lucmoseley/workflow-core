@@ -7,6 +7,8 @@ import { readProgramLibs } from "../lib-closure-fixture.ts";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { coreCall } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
+import { citedRuleIds, emittedRuleIds } from "./rule-emission-calls.js";
+import { RULES_DIR } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
 
 export const REAL_SCRIPT = path.join(
@@ -36,6 +38,54 @@ const FIXTURE_LIBS = new Set([
 	...readProgramLibs("landing-registry-gate.js"),
 	"rule-text.sh",
 ]);
+
+const CORE_RULES = path.join(__dirname, "..", "..", RULES_DIR);
+const RULE_INCLUDE = /\{rule:([a-z0-9-]+)\}/g;
+
+const CLOSURE_WIRING = ".github/workflows/guard-registry.yml";
+
+const namedRuleIds = (text: string): string[] =>
+	[...emittedRuleIds(text), ...citedRuleIds(text)].map(({ id }) => id);
+
+let closureNames: Map<string, string[]> | undefined;
+
+function readClosureNames(): Map<string, string[]> {
+	closureNames ??= new Map(
+		[...FIXTURE_LIBS].map((lib) => [
+			`scripts/lib/${lib}`,
+			namedRuleIds(fs.readFileSync(path.join(__dirname, lib), "utf8")),
+		]),
+	);
+	return closureNames;
+}
+
+// #7201
+function seatClosureRules(root: string, files: Record<string, string>): void {
+	const ids = new Set<string>();
+	const printing: string[] = [];
+	for (const [rel, real] of readClosureNames()) {
+		const named = rel in files ? namedRuleIds(files[rel] ?? "") : real;
+		if (named.length > 0) printing.push(rel);
+		for (const id of named) ids.add(id);
+	}
+	if (printing.length === 0) return;
+	const store = path.join(root, RULES_DIR);
+	fs.mkdirSync(store, { recursive: true });
+	const seat = (id: string): void => {
+		const dest = path.join(store, `${id}.txt`);
+		if (fs.existsSync(dest)) return;
+		const body = fs.readFileSync(path.join(CORE_RULES, `${id}.txt`), "utf8");
+		fs.writeFileSync(dest, body);
+		for (const m of body.matchAll(RULE_INCLUDE)) if (m[1]) seat(m[1]);
+	};
+	for (const id of ids) seat(id);
+	const wiring = path.join(root, CLOSURE_WIRING);
+	fs.mkdirSync(path.dirname(wiring), { recursive: true });
+	fs.writeFileSync(
+		wiring,
+		`jobs:\n  closure:\n    steps:\n${printing.map((rel) => `      - run: node ${rel}\n`).join("")}`,
+	);
+}
 
 export const ANCHORS = ".claude/guard-registry-anchors.json";
 
@@ -82,6 +132,7 @@ export function build(fx: Fixture): string {
 		fs.mkdirSync(path.dirname(abs), { recursive: true });
 		fs.writeFileSync(abs, body);
 	}
+	seatClosureRules(root, files);
 	return root;
 }
 

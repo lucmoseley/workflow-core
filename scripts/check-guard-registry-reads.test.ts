@@ -554,7 +554,13 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		"scans through a scan root that is a symlink to %s (#4170)",
 		(_name, link, target, doc) => {
 			const root = gitRepo({ claude, files: { ...files, [doc]: trigger } });
-			fs.symlinkSync(target, path.join(root, link));
+			const at = path.join(root, link);
+			// #7201
+			if (fs.existsSync(at)) {
+				fs.cpSync(at, path.join(root, target), { recursive: true });
+				fs.rmSync(at, { recursive: true });
+			}
+			fs.symlinkSync(target, at);
 			const r = run(root);
 			expect(r.kinds).toContain("ORPHAN-TRIGGER");
 			expect(r.code).toBe(1);
