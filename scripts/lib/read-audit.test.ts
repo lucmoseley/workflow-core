@@ -205,6 +205,19 @@ describe("what a test file reads, as the audit sees it", () => {
 		expect(reads.dirs).toEqual([".claude"]);
 	});
 
+	it("keeps the reads of a file whose worker sits in the checkout when the suite setup asks git its local variables (#6627)", () => {
+		const root = checkout();
+		const log = audited(
+			root,
+			T,
+			[
+				`process.chdir(${JSON.stringify(root)});`,
+				`require(${JSON.stringify(path.join(__dirname, "git-local-env.js"))}).readGitLocalEnvVars();`,
+			].join("\n"),
+		);
+		expect(doubtOf(readAudits(log, root).get(T))).toBeUndefined();
+	});
+
 	it("charges a Node child's reads to the file that spawned it", () => {
 		const root = checkout();
 		write(root, "scripts/child.js", 'require("./lib/hooks.js")();\n');

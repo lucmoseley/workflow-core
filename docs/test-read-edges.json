@@ -37926,6 +37926,7 @@
 			"scripts/lib/precommit-gate.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters.test.ts",
+			"scripts/lib/read-audit.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/serialised.test.ts",
 			"scripts/lib/tsc-seed.test.ts",
