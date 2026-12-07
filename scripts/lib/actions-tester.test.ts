@@ -545,7 +545,8 @@ it("reads a run red only at Suite passed again after the ref is pushed again as 
 	expect(r.reran).toEqual([]);
 });
 
-it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further, recording the attempt it judged (#6416, #6794)", async () => {
+	const root = namedRoot();
 	const r = queueReads([
 		() => [buildRun(4, "failure")],
 		() => [buildRun(4, "failure", { attempt: 2 })],
@@ -554,7 +555,7 @@ it("reads a run red only at Suite passed again after GitHub reruns it as a red a
 		...shards("success"),
 		{ name: "Suite passed", conclusion: "failure" },
 	];
-	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+	expect(await queueOf(r, root).verdict(BATCH0, SHA, [], true)).toEqual({
 		kind: "red",
 		files: [],
 		run: 4,
@@ -562,6 +563,9 @@ it("reads a run red only at Suite passed again after GitHub reruns it as a red a
 	});
 	expect(r.reran).toEqual([4]);
 	expect(r.repushed).toEqual([]);
+	expect(
+		readJsonl(path.join(markersDir(root), ".lander-runs.jsonl"))?.rows,
+	).toMatchObject([{ verdict: "red", run: 4, attempt: 2 }]);
 });
 
 it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
