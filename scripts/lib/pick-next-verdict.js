@@ -5,7 +5,7 @@ const {
 	compareLevels,
 	WAITING_LABEL,
 } = require("./frontier-order.js");
-const { brakesOf, heldBehind, ranksAsBug } = require("./family-brake.js");
+const { brakesOf, heldBehind, isRankedBug } = require("./family-brake.mts");
 const { resolveGate } = require("./issue-gate.js");
 const { parseIssueRef } = require("./issue-ref.mts");
 const { labelAge } = require("./label-age.js");
@@ -110,7 +110,7 @@ function inheritanceOf(graph, byNumber, goalRanked) {
 	return blockerGraph.inheritance(graph, {
 		bug: (n) => {
 			const issue = byNumber.get(n);
-			return issue !== undefined && ranksAsBug(issue);
+			return issue !== undefined && isRankedBug(issue);
 		},
 		urgent: (n) => has(n, URGENT_LABEL),
 		goal: (n) => goalRanked.has(n),
@@ -214,6 +214,13 @@ const TO_SPEC_LABEL = takesLabel("to-spec");
 
 /**
  * @param {DepsResolved} i
+ * @param {Map<string, number>} brakes
+ */
+const brakeHolding = (i, brakes) =>
+	heldBehind({ ...i, parent: parseIssueRef(i.parent)?.number ?? null }, brakes);
+
+/**
+ * @param {DepsResolved} i
  * @param {EnrichContext} ctx
  * @param {{openBlockers: import("./blocker-graph.js").BlockerRow[], dispatchReason: string|null, resolved: ReturnType<typeof resolveGate>}} facts
  * @returns {{category: ExclusionCategory, text: string}|null}
@@ -248,11 +255,11 @@ function exclusionOf(i, ctx, facts) {
 		};
 	if (dispatchReason)
 		return { category: "already dispatched", text: dispatchReason };
-	const brake = heldBehind(i, ctx.brakes);
+	const brake = brakeHolding(i, ctx.brakes);
 	if (brake !== null)
 		return {
 			category: "braked",
-			text: `held behind family brake #${brake}, an unreached finding in its area`,
+			text: `held behind family brake #${brake}, an unreached filing in its area`,
 		};
 	if (openChildren.get(i.number) && !i.labels.includes(TO_SPEC_LABEL)) {
 		const unread = ctx.blockers.childrenUnread.get(i.number);
@@ -287,7 +294,7 @@ function enrichIssue(i, ctx) {
 	const { bug: bugVia, urgent: urgentVia, goal: goalVia } = held.via;
 	const tiers = tiersOf(
 		{
-			bug: ranksAsBug(i),
+			bug: isRankedBug(i),
 			urgent: i.labels.includes(URGENT_LABEL),
 			goal: ctx.goalRanked.has(i.number),
 		},

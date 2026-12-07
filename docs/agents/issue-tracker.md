@@ -338,7 +338,13 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 
 ### Family brake
 
-**A findings family that breeds faster than it closes is braked, not filed** (#7118). A finding is a filing with `--origin found-in-passing` or `code-review`; its area is its title's first word where that word is a code identifier (`docs/agents/triage-labels.md` §`family-brake`). Where an area's findings filed over the trailing 3 days outnumber those closed, at least 8 filed, `file-issue.js` opens a `family-brake` decision ticket, `urgent`, and posts the finding there as a comment; while it is open, every later unreached finding in that area goes there too, and `pick-next.js` holds the area's open unreached findings. The decision is whether to redesign the area, decline its corners or fix what is open; closing the ticket releases the brake. **A finding with a `**Reached by:**` line is exempt**: it quotes a real command a session not working on that code typed, as #7140 defines, and is filed and ranked as before. **Enforced** by `file-issue.js` and `pick-next.js`; a hand `gh issue create` is not seen, and a gh read that fails files the finding with a warning.
+**A findings family that breeds faster than it closes is braked, not filed** (#7118). A finding is a filing with `--origin found-in-passing` or `code-review`; its area is its title's first word where that word is a code identifier (`docs/agents/triage-labels.md` §`family-brake`). Where an area's findings filed over the trailing 3 days, or since its last brake closed if later, outnumber those closed, at least 8 filed, `file-issue.js` opens a `family-brake` decision ticket, `urgent`, and posts the finding there as a comment.
+
+While the brake is open, every filing whose title names the area in any identifier goes there too, whatever its origin, and `pick-next.js` holds every such open issue. Exempt: a script's or the founder's filing, one parented to the brake, and a reached one. The decision is whether to redesign the area, decline its corners or fix what is open. The close disposes of each posted finding on a line of the resolve comment holding its title and `filed #<n>`, `folded` or `declined`; closing releases the brake.
+
+**A reached finding's body carries ``**Reached by:** `<command>` in session <session id>``**: a command a session not working on that code typed, as #7140 defines. `file-issue.js` refuses the line unless that session's transcript on this machine holds the command and shows no edit to a file the title names. A reached finding is filed and ranks `urgent` as a `bug`.
+
+**Enforced** by `file-issue.js`, `pick-next.js`, `resolve-ticket.js` and `guard-issue-create-label`, which refuses a hand `gh issue create` naming a braked area, a hand-made finding, and a `bug` with no `origin:` label. A gh read that fails files the finding with a warning.
 
 ## Claiming — the issue you are working now, and only that one
 

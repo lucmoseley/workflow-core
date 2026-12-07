@@ -162,9 +162,9 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `family-brake`
 
-**It marks an area's decision ticket that holds a findings family breeding faster than it closes** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's first word where that word is a code identifier (`shell-parse:`, `hook-escape`), read without a file extension or a `guard-` prefix.
+**It marks an area's decision ticket that holds a findings family breeding faster than it closes** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's first word where that word is a code identifier (`shell-parse:`, `hook-escape`), read without backticks, a trailing `'s`, a file extension, a `.test` suffix or a `guard-` prefix, in any case, camelCase read as kebab-case.
 
-**Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.js`, never by hand. Filing an unreached `found-in-passing` or `code-review` finding in an area where more were filed than closed over the trailing 3 days, at least 8 filed, opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js` posts each later unreached finding in the area on it as a comment instead of filing it, and `scripts/pick-next.js` holds the area's open unreached findings out of the frontier as `braked`. Closing the ticket releases both. Rule: `docs/agents/issue-tracker.md` §Family brake.
+**Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.mts`, never by hand. Filing an unreached `found-in-passing` or `code-review` finding in an area where more were filed than closed over the trailing 3 days, or since its last brake closed, at least 8 filed, opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js` posts each later filing naming the area on it as a comment instead of filing it, `scripts/pick-next.js` holds the open issues naming it out of the frontier as `braked`, `guard-issue-create-label` refuses a hand create naming it, and `scripts/resolve-ticket.js` refuses a close that leaves a posted finding undisposed. Closing the ticket releases the brake. Rule: `docs/agents/issue-tracker.md` §Family brake.
 
 ## `waiting:external`
 

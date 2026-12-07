@@ -4520,6 +4520,7 @@
 			"scripts/lib/post-write.test.ts",
 			"scripts/lib/ruff.contract.test.ts",
 			"scripts/markdown-tooling-declined.test.ts",
+			"scripts/measure-family-brake.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/precommit-ruff-gate.test.ts",
 			"scripts/tooling-matrix.test.ts"
@@ -32967,7 +32968,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/family-brake-label.js": [
+		"scripts/lib/family-brake-label.mts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts",
@@ -33019,7 +33020,7 @@
 			"scripts/status-report.test.ts",
 			"scripts/upgrade.test.ts"
 		],
-		"scripts/lib/family-brake.js": [
+		"scripts/lib/family-brake.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -34975,6 +34976,7 @@
 			"scripts/lib/doc-map-generator.test.ts",
 			"scripts/lib/echo-call.test.ts",
 			"scripts/lib/echo-record.worktree.test.ts",
+			"scripts/lib/family-brake.test.ts",
 			"scripts/lib/file-claim.test.ts",
 			"scripts/lib/file-issue-core.test.ts",
 			"scripts/lib/file-issue-link.contract.test.ts",
@@ -35063,6 +35065,7 @@
 			"scripts/log-late-signature.test.ts",
 			"scripts/log-queue-push.test.ts",
 			"scripts/measure-ci-billing.test.ts",
+			"scripts/measure-family-brake.test.ts",
 			"scripts/measure-outcome-review.test.ts",
 			"scripts/measure-session-cost.test.ts",
 			"scripts/name-issue-session.test.ts",
@@ -71698,6 +71701,63 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/lib/session-calls.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/lib/session-calls.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/session-calls.test.ts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/queue-lander-adapters.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/lib/session-checkout.js": [
 			"scripts/admission.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -84463,12 +84523,22 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/measure-family-brake.js": [
+		"scripts/measure-family-brake.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/measure-family-brake.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/measure-family-brake.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"

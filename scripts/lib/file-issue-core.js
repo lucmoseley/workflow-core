@@ -35,7 +35,7 @@ const {
 	secondMapVerdict,
 	selfReviewRefusal,
 } = require("./issue-gate.js");
-const { routeFinding } = require("./family-brake.js");
+const { reachRefusal, routeFinding } = require("./family-brake.mts");
 const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
@@ -95,6 +95,7 @@ const SPEC = {
  * @property {(file: string) => string} readBody
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
+ * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
  */
 
 /** @typedef {{stop: number}} Stop */
@@ -376,25 +377,30 @@ function routeToBrake(io, ports, { opts, body, repo, labels }) {
 			title: /** @type {string} */ (opts.title),
 			labels,
 			body,
+			parent: opts.parent ?? null,
 			now: ports.now(),
 		},
 		ports.gh,
 	);
-	if (routed === null) return false;
-	if ("warning" in routed) {
-		io.warn(
-			`the family brake could not be read (${routed.warning}), so this finding is filed as a ticket.`,
-		);
-		return false;
+	switch (routed.kind) {
+		case "file":
+			return false;
+		case "unread":
+			io.warn(
+				`the family brake could not be read (${routed.warning}), so this is filed as a ticket.`,
+			);
+			return false;
+		case "routed": {
+			const { brake, opened } = routed;
+			const openedLine = opened
+				? `Family brake #${brake} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
+				: "";
+			io.out(
+				`${openedLine}Routed: posted on family brake #${brake} as a comment; no ticket filed. Work #${brake}, or give the filing a **Reached by:** line naming a command a session not working on that code typed (docs/agents/issue-tracker.md §Family brake).\n`,
+			);
+			return true;
+		}
 	}
-	const { routed: n, opened } = routed;
-	const openedLine = opened
-		? `Family brake #${n} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
-		: "";
-	io.out(
-		`${openedLine}Routed: posted on family brake #${n} as a comment; no ticket filed. Work #${n}, or give the finding a **Reached by:** line quoting a real command an ordinary session typed (docs/agents/issue-tracker.md §Family brake).\n`,
-	);
-	return true;
 }
 
 /**
@@ -416,7 +422,12 @@ function checkFiling(io, ports, parsed) {
 		);
 	const repo = readTracker(io);
 	if (isStop(repo)) return repo;
-	const bodyStop = checkBody(io, ports, { repo, labels: opts.labels, body });
+	const bodyStop = checkBody(io, ports, {
+		repo,
+		labels: opts.labels,
+		body,
+		title: /** @type {string} */ (opts.title),
+	});
 	if (bodyStop) return bodyStop;
 	const declared = checkSignatureFile(io, opts.signatureFile);
 	if (isStop(declared)) return declared;
@@ -594,14 +605,16 @@ function logSignature(io, pending, issue) {
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {{repo: string, labels: string[], body: string}} filing
+ * @param {{repo: string, labels: string[], body: string, title: string}} filing
  * @returns {Stop | null}
  */
-function checkBody(io, ports, { repo, labels, body }) {
+function checkBody(io, ports, { repo, labels, body, title }) {
 	if (labels.includes(HUMAN_LABEL))
 		io.raw(`${readRuleText("founder-deliverable")}\n\n`);
 	const takes = takesRefusal(labels, body);
 	if (takes) return io.fail(`${takes} Nothing filed.`, 2);
+	const reach = reachRefusal({ title, body }, ports.readSession);
+	if (reach) return io.fail(`${reach} Nothing filed.`, 2);
 
 	const handover = gateRuleHandover("", body, () =>
 		readRuleText("roadmap-gating"),
