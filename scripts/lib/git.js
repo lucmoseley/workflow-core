@@ -380,6 +380,7 @@ function writeMergeTree(root, ours, theirs, timeout = GIT_TIMEOUT_MS) {
 			root,
 			"merge-tree",
 			"--write-tree",
+			"--no-messages",
 			"--name-only",
 			"-z",
 			ours,

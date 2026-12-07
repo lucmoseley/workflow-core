@@ -2773,9 +2773,9 @@ function readParentStaged(dirty) {
 		if (tree.error) return { paths, error: tree.error };
 		for (const p of whole) if (index.get(p) === tree.blobs.get(p)) paths.add(p);
 	}
-	const alone = readMergedAlone(parents, index, whole);
-	if (alone.merged === null) return { paths, error: alone.error };
-	for (const p of alone.merged) paths.add(p);
+	const cleanMerge = readMergedAlone(parents, index, whole);
+	if (cleanMerge.merged === null) return { paths, error: cleanMerge.error };
+	for (const p of cleanMerge.merged) paths.add(p);
 	return { paths, error: null };
 }
 

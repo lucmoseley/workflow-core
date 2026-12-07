@@ -218,6 +218,15 @@ const resolveByHand = ({ root, git, tryGit }: Repo) => {
 	git("add", LIB_A);
 };
 
+const MERGE_TREE_OF_HEAD = [
+	"merge-tree",
+	"--write-tree",
+	"--no-messages",
+	"--name-only",
+	"-z",
+	"HEAD",
+];
+
 describe("a merge carries a row whose sides changed different files of its closure (#4514), or one file git merged cleanly (#6784)", () => {
 	const eachSideChanged = stateOf(
 		({ change }) => change("side", { [LIB_B]: lines("b() { exit 1; }") }),
@@ -385,11 +394,11 @@ describe("a merge carries a row whose sides changed different files of its closu
 		},
 	);
 
-	it("refuses a merge whose clean-merge read of a library both sides changed fails, naming the failure (#7287)", () => {
+	it("refuses a merge whose clean-merge read of a library both sides changed fails, naming the failure — the pair of 'commits the merge with the row fresh … git merged it cleanly (#6784)' (#7287)", () => {
 		const { root, git } = hunksChanged();
 		git("merge", "--no-ff", "--no-commit", "side");
 		const faulty = writeFaultyGit(
-			{ words: ["merge-tree", "--write-tree", "--name-only", "-z", "HEAD"] },
+			{ words: MERGE_TREE_OF_HEAD },
 			{ script: "echo broken >&2\nexit 128" },
 			{ under: path.join(root, ".git") },
 		);
@@ -721,5 +730,26 @@ describe("a named --review inside a merge of two changes to one library (#6504)"
 		expect(r.stdout).toContain(`not anchored ${GUARD} — ${LIB_A} is dirty`);
 		expect(r.stdout).toContain("0 path(s) re-anchored");
 		expect(r.stdout).toContain(`claim ${LIB_A} if yours`);
+	});
+
+	it("anchors nothing where git's clean merge of the library goes unread, naming the failure — the pair of 'anchors the row with no claim, the library staged as git's clean merge wrote it' (#7287)", () => {
+		const { root } = bothChanged();
+		const faulty = writeFaultyGit(
+			{ words: MERGE_TREE_OF_HEAD },
+			{ script: "echo broken >&2\nexit 128" },
+			{ under: path.join(root, ".git") },
+		);
+
+		const r = runInProcess(
+			path.join(root, "scripts", "check-guard-registry.js"),
+			["--review", GUARD],
+			{ cwd: root, env: { ...buildEnv(root), WFC_GIT: faulty.git } },
+		);
+
+		expect(r.status).toBe(1);
+		expect(faulty.hits()).toBe(1);
+		expect(r.stdout).toContain(
+			"not anchored — git would not say which digest inputs are dirty (git merge-tree failed (broken))",
+		);
 	});
 });
