@@ -8,10 +8,10 @@ const {
 	batchBranch,
 	droppedNameOf,
 	droppedRefsOf,
-	ownerTicketOf,
 	REMOTE,
 	VERIFIED_BRANCH,
 } = require("./landing-refs.js");
+const { ownerTicketOf } = require("./owner-ticket.js");
 const { QUEUE_LOG_RETAIN_MS } = require("./queue-log.js");
 const { isNetworkFault, REMOTE_TRIES } = require("./network-fault.js");
 const { noop } = require("./noop.js");

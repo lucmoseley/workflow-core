@@ -17,11 +17,8 @@ const {
 	RELANDS_TRAILER,
 	short,
 } = require("./lander-git.js");
-const {
-	ownerTicketOf,
-	queueBranch,
-	VERIFIED_BRANCH,
-} = require("./landing-refs.js");
+const { queueBranch, VERIFIED_BRANCH } = require("./landing-refs.js");
+const { ownerTicketOf } = require("./owner-ticket.js");
 const { liveQueueDeps } = require("./queue-issue.js");
 const { takesLabel } = require("./takes-label.js");
 const { tickBeforeClose } = require("./ticket-criteria.js");
