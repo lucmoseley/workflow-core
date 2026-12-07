@@ -244,9 +244,10 @@ const relandsNamesIn = (text) =>
 /**
  * @param {string} root
  * @param {string[]} args
- * @returns {Array<{sha: string, names: string[]}>}
+ * @returns {ReadonlyArray<{readonly sha: string,
+ *   readonly names: readonly string[]}>}
  */
-const readRelandsEntries = (root, args) =>
+const readLogRelands = (root, args) =>
 	readGit(root, ["log", "--format=%x00%H%n%B", ...args])
 		.split("\0")
 		.slice(1)
@@ -265,7 +266,7 @@ const readRelandsEntries = (root, args) =>
  * @returns {RelandsGraph}
  */
 function relandsGraph(root, of) {
-	const named = readRelandsEntries(root, [
+	const named = readLogRelands(root, [
 		"--regexp-ignore-case",
 		`--grep=^${RELANDS_TRAILER}:`,
 		of,
@@ -284,7 +285,7 @@ function relandsGraph(root, of) {
 			seen.add(at);
 			/** @type {Set<string>} */
 			const holds = new Set();
-			for (const { sha, names } of readRelandsEntries(root, [`${of}..${at}`])) {
+			for (const { sha, names } of readLogRelands(root, [`${of}..${at}`])) {
 				holds.add(sha);
 				for (const w of names) next.push({ v: w, on });
 			}
@@ -300,7 +301,7 @@ function relandsGraph(root, of) {
  * @param {string} root
  * @param {RelandsGraph} graph
  * @param {string} sha
- * @returns {{named: string, by: string, direct: boolean}|null}
+ * @returns {(RelandsName & {readonly direct: boolean})|null}
  */
 function relandedBy(root, { named, relands }, sha) {
 	if (named.length === 0) return null;
