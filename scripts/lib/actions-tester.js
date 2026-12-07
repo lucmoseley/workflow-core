@@ -264,7 +264,7 @@ function runVerdict(sha, on, after) {
 			attempt: run.attempt,
 			reason: `run ${id}'s ${fault}, which judges no code`,
 		};
-	return judgeRed(sha, { id, attempt: run.attempt, jobs, failed }, on);
+	return judgeRed(sha, { run, jobs, failed }, on);
 }
 
 /**
@@ -302,7 +302,7 @@ function unfailedVerdict(run, jobs, suiteStep) {
 }
 
 /**
- * @typedef {{id: number, attempt: number, jobs: Job[], failed: Job[]}} Ran
+ * @typedef {{run: Run, jobs: Job[], failed: Job[]}} Ran
  */
 
 /**
@@ -312,21 +312,15 @@ function unfailedVerdict(run, jobs, suiteStep) {
  * @returns {SuiteRunVerdict}
  */
 function judgeRed(sha, ran, { reads, fallsBack, suiteStep }) {
-	const raw = reads.failedLogOf(ran.id);
+	const id = ran.run.databaseId;
+	const raw = reads.failedLogOf(id);
 	const red = readRed(sha, ran, raw, reads);
 	if (fallsBack && !red.typecheck) {
 		const shard = unjudgedShard(ran.failed, raw);
 		if (shard !== null || red.files.length === 0)
-			return { kind: "local", reason: unjudgedReason(ran.id, raw, shard) };
+			return { kind: "local", reason: unjudgedReason(id, raw, shard) };
 	}
-	return {
-		...red,
-		timed: timing(
-			{ databaseId: ran.id, attempt: ran.attempt },
-			ran.jobs,
-			suiteStep,
-		),
-	};
+	return { ...red, timed: timing(ran.run, ran.jobs, suiteStep) };
 }
 
 /**
@@ -409,12 +403,12 @@ function stepSeconds(job, name) {
 
 /**
  * @param {string} sha
- * @param {Pick<Ran, "id" | "failed">} ran
+ * @param {Pick<Ran, "run" | "failed">} ran
  * @param {string} raw
  * @param {Pick<Reads, "presentAt">} reads
  * @returns {Extract<SuiteRunVerdict, {kind: "red"}>}
  */
-function readRed(sha, { id, failed }, raw, reads) {
+function readRed(sha, { run, failed }, raw, reads) {
 	const names = failed.map((j) => j.name);
 	const shards = failed.filter((j) => j.name !== SUITE_PASSED_JOB);
 	const atRetry =
@@ -427,7 +421,7 @@ function readRed(sha, { id, failed }, raw, reads) {
 	return {
 		kind: "red",
 		...read,
-		run: id,
+		run: run.databaseId,
 		jobs: names,
 		...(retried ? { retried } : {}),
 		...(typed.length > 0 ? { typecheck: parseTypeErrors(raw, typed) } : {}),

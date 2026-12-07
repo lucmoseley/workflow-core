@@ -2282,7 +2282,14 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 	const b = adopterOf(red);
 	await b.tester.verdict(BATCH0, SHA);
 	expect(b.recorded).toMatchObject([
-		{ verdict: "red", tester: "actions", shards: 1, suiteSeconds: 60 },
+		{
+			verdict: "red",
+			tester: "actions",
+			shards: 1,
+			suiteSeconds: 60,
+			run: 2,
+			attempt: 1,
+		},
 	]);
 });
 
