@@ -11716,6 +11716,7 @@ module.exports = {
 	entryAt,
 	isChildShellMark,
 	commandHead,
+	stripRedirects,
 	buildSegmentPlace,
 	unwrapArgv,
 	wrapperScript,
