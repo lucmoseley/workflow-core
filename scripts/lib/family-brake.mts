@@ -3,6 +3,7 @@ import { type GhRun, parseErrLine } from "./gh.js";
 import { isScriptOrigin, originLabel, originOfLabels } from "./issue-origin.js";
 import { labelNames, objectsOrThrow, stringOrNull } from "./json-shape.mts";
 import { requiredGroup } from "./regex-group.mts";
+import { docCitation, docPath } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
 import { URGENT_LABEL } from "./urgent-label.js";
@@ -23,7 +24,7 @@ const BRAKE_LIST_LIMIT = 100;
 // guess, #7118: over the most filings one listing has held (347 in 3 days, 12-07)
 const LIST_LIMIT = 1000;
 // guess, #7118: a week holds the 12-02 flood and its run-up
-const DEFAULT_DAYS = 7;
+export const DEFAULT_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 const AREA_LINE = /^\*\*Area:\*\*\s*`([^`\n]+)`/m;
@@ -138,7 +139,7 @@ export const isRankedBug = (issue: {
 	issue.labels.includes("bug") &&
 	(!isFinding(issue.labels) || isReached(issue.body));
 
-const REACH_FORM_TEXT = `Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. docs/agents/issue-tracker.md §Family brake.`;
+const REACH_FORM_TEXT = `Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. ${docPath("agents/issue-tracker.md")} §Family brake.`;
 
 export function reachRefusal(
 	{ title, body }: { title: string; body: string },
@@ -294,7 +295,7 @@ function buildBrakeBody(v: Trip) {
 		"",
 		"## Closing",
 		"",
-		"Each comment opening `**Finding:**` is disposed of in the resolve comment, on a line holding its title and one of `filed #<n>` (through `file-issue.js`), `folded` (into the redesign) or `declined`; `resolve-ticket.js` refuses a close that leaves one out. Rule: `docs/agents/issue-tracker.md` §Family brake.",
+		`Each comment opening \`**Finding:**\` is disposed of in the resolve comment, on a line holding its title and one of \`filed #<n>\` (through \`file-issue.js\`), \`folded\` (into the redesign) or \`declined\`; \`resolve-ticket.js\` refuses a close that leaves one out. Rule: ${docCitation("agents/issue-tracker.md")} §Family brake.`,
 		"",
 		buildStandaloneLine(
 			`opened by file-issue.js's family brake (#7118); the area's findings have no common parent`,
@@ -484,23 +485,15 @@ export function brakeCloseRefusal(
 		return title && !lines.some((l) => l.includes(title)) ? [title] : [];
 	});
 	if (left.length === 0) return "";
-	return `#${n} is a family brake, and the resolve comment disposes of ${left.length === 1 ? "one posted finding" : `${left.length} posted findings`} on no line:\n${left.map((t) => `  - ${t}`).join("\n")}\nGive each its own line holding its title and one of \`filed #<n>\`, \`folded\` or \`declined\` (docs/agents/issue-tracker.md §Family brake).`;
+	return `#${n} is a family brake, and the resolve comment disposes of ${left.length === 1 ? "one posted finding" : `${left.length} posted findings`} on no line:\n${left.map((t) => `  - ${t}`).join("\n")}\nGive each its own line holding its title and one of \`filed #<n>\`, \`folded\` or \`declined\` (${docPath("agents/issue-tracker.md")} §Family brake).`;
 }
 
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 export function measureFamilyBrake(
-	{ days: given, json }: { days: string | null; json: boolean },
+	{ days, json }: { days: number; json: boolean },
 	{ gh, repo, now }: { gh: GhRun; repo: string; now: number },
-): { code: number; stdout: string; stderr: string } {
-	const days = given === null ? DEFAULT_DAYS : Number(given);
-	if (!Number.isInteger(days) || days < 1)
-		return {
-			code: 2,
-			stdout: "",
-			stderr:
-				"measure-family-brake: --days takes a whole number of days, 1 or more.\n",
-		};
+): string {
 	const from = now - days * DAY_MS;
 	const readFrom = from - WINDOW_DAYS * DAY_MS;
 	const read = (search: string) =>
@@ -545,13 +538,7 @@ export function measureFamilyBrake(
 				`  ${a.area}: tripped ${a.trippedAt} by #${a.trippedBy} (${a.filed} filed, ${a.closed} closed over ${WINDOW_DAYS}d); ${a.diverted} findings diverted`,
 		),
 	];
-	return {
-		code: 0,
-		stdout: json
-			? `${JSON.stringify(result, null, 2)}\n`
-			: `${lines.join("\n")}\n`,
-		stderr: "",
-	};
+	return json
+		? `${JSON.stringify(result, null, 2)}\n`
+		: `${lines.join("\n")}\n`;
 }
-
-export const MEASURE_USAGE = `usage: node scripts/measure-family-brake.mts [--days N] [--json]\n  Replays the last N days (default ${DEFAULT_DAYS}) of filings through the family brake.`;

@@ -7,6 +7,7 @@ import {
 	brakeCloseRefusal,
 	brakeForTitle,
 	brakesOf,
+	DEFAULT_DAYS,
 	heldBehind,
 	isRankedBug,
 	measureFamilyBrake,
@@ -122,7 +123,7 @@ describe("the area a title names", () => {
 
 const replay = (issues: object[]) => {
 	const out = measureFamilyBrake(
-		{ days: "3", json: true },
+		{ days: 3, json: true },
 		{
 			gh: (args) =>
 				ghServe({
@@ -138,7 +139,7 @@ const replay = (issues: object[]) => {
 		},
 	);
 	const areas: { area: string; trippedBy: number; diverted: number }[] =
-		JSON.parse(out.stdout).areas;
+		JSON.parse(out).areas;
 	return new Map(areas.map((a) => [a.area, a]));
 };
 
@@ -417,17 +418,6 @@ describe("measureFamilyBrake", () => {
 		now: NOW,
 	});
 
-	it("refuses a --days that is not a whole number of days", () => {
-		expect(
-			measureFamilyBrake({ days: "0.5", json: false }, buildPorts([])),
-		).toEqual({
-			code: 2,
-			stdout: "",
-			stderr:
-				"measure-family-brake: --days takes a whole number of days, 1 or more.\n",
-		});
-	});
-
 	it("reports each tripped area and what it would divert, or that none tripped", () => {
 		const issues = [
 			...Array.from({ length: 12 }, (_, i) =>
@@ -439,19 +429,21 @@ describe("measureFamilyBrake", () => {
 			),
 		];
 		const out = measureFamilyBrake(
-			{ days: null, json: false },
+			{ days: DEFAULT_DAYS, json: false },
 			buildPorts(issues),
 		);
-		expect(out.code).toBe(0);
-		expect(out.stdout).toContain(
+		expect(out).toContain(
 			`shell-parse: tripped ${hoursAgo(33)} by #${MIN_FILED} (${MIN_FILED} filed, 0 closed over 3d); 5 findings diverted`,
 		);
-		expect(out.stdout).not.toContain("cpu-load");
+		expect(out).not.toContain("cpu-load");
 		expect(
-			measureFamilyBrake({ days: "1", json: false }, buildPorts([])).stdout,
+			measureFamilyBrake({ days: 1, json: false }, buildPorts([])),
 		).toContain("No area would have tripped.");
-		const json = measureFamilyBrake({ days: null, json: true }, buildPorts([]));
-		expect(JSON.parse(json.stdout).window.from).toBe(
+		const json = measureFamilyBrake(
+			{ days: DEFAULT_DAYS, json: true },
+			buildPorts([]),
+		);
+		expect(JSON.parse(json).window.from).toBe(
 			new Date(NOW - 7 * DAY).toISOString(),
 		);
 	});

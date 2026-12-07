@@ -396,7 +396,7 @@ function routeToBrake(io, ports, { opts, body, repo, labels }) {
 				? `Family brake #${brake} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
 				: "";
 			io.out(
-				`${openedLine}Routed: posted on family brake #${brake} as a comment; no ticket filed. Work #${brake}, or give the filing a **Reached by:** line naming a command a session not working on that code typed (docs/agents/issue-tracker.md §Family brake).\n`,
+				`${openedLine}Routed: posted on family brake #${brake} as a comment; no ticket filed. Work #${brake}, or give the filing a **Reached by:** line naming a command a session not working on that code typed (${docPath("agents/issue-tracker.md")} §Family brake).\n`,
 			);
 			return true;
 		}
