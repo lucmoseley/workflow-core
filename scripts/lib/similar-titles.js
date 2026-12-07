@@ -57,4 +57,31 @@ const buildDistinctFromHint = (numbers) =>
 const readDistinctFromHint = (text) =>
 	/--distinct-from ([\d,]+)\.$/m.exec(text)?.[1] ?? null;
 
-module.exports = { buildDistinctFromHint, readDistinctFromHint, similarOpen };
+// guess, #7168
+const FILER_RUNS = 3;
+
+/**
+ * #7168
+ * @template {{status: number|null, stderr?: string|null}} R
+ * @param {readonly string[]} args
+ * @param {(args: string[]) => R} file
+ * @returns {R}
+ */
+function fileDistinctFromSimilar(args, file) {
+	let ran = file([...args]);
+	let named = null;
+	for (let runs = 1; runs < FILER_RUNS; runs++) {
+		const hint =
+			ran.status === 2 ? readDistinctFromHint(ran.stderr || "") : null;
+		if (hint === null || hint === named) break;
+		named = hint;
+		ran = file([...args, "--distinct-from", hint]);
+	}
+	return ran;
+}
+
+module.exports = {
+	buildDistinctFromHint,
+	fileDistinctFromSimilar,
+	similarOpen,
+};

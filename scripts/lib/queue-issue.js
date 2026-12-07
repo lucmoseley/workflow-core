@@ -8,7 +8,7 @@ const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh.js");
 const { objectsOrThrow, stringMembers } = require("./json-shape.mts");
 const { gateLinesOf } = require("./issue-gate.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
-const { similarTitles } = require("./tracker-ops.js");
+const { fileDistinctFromSimilar } = require("./similar-titles.js");
 const { refresh: refreshBody } = require("./tracking-issue.js");
 const { takesLabel } = require("./takes-label.js");
 const { tickBeforeClose } = require("./ticket-criteria.js");
@@ -21,7 +21,6 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @typedef {object} QueueIssueDeps
  * @property {(title: string) =>
  *   {number: number, labels: string[], body: string}|null} openIssue
- * @property {(title: string) => {number: number, title: string}[]} similar
  * @property {(args: string[], input: string) =>
  *   import("./fix-ticket.js").Ran} fileIssue
  * @property {(n: number, body: string) => string} refresh
@@ -39,13 +38,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @param {QueueIssueDeps} deps
  * @returns {(issue: QueueIssue, body: string) => string}
  */
-function queueIssueFiler({
-	openIssue,
-	similar,
-	fileIssue,
-	refresh,
-	addLabels,
-}) {
+function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 	return ({ title, standalone, noun, subject, origin }, text) => {
 		const body = `${text.trimEnd()}\n\n${buildStandaloneLine(standalone)}\n`;
 		const found = openIssue(title);
@@ -54,17 +47,13 @@ function queueIssueFiler({
 			const kept = gateLines === null ? body : `${body}\n${gateLines}\n`;
 			return `${noun}: ${refresh(found.number, kept)}${relabel(found, addLabels)}`;
 		}
-		const listed = similar(title);
-		const ran = fileIssue(
-			buildScriptFilerArgv({
-				title,
-				labels: LABELS,
-				placement: { standalone },
-				origin,
-				distinctFrom: listed.map((c) => c.number),
-			}),
-			body,
-		);
+		const args = buildScriptFilerArgv({
+			title,
+			labels: LABELS,
+			placement: { standalone },
+			origin,
+		});
+		const ran = fileDistinctFromSimilar(args, (a) => fileIssue(a, body));
 		if (ran.status === 0) return parseFiledLine(ran.stdout).line;
 		throw new Error(
 			`file-issue refused it for ${subject}: ${parseFirstLine(ran.stderr)}`,
@@ -154,13 +143,6 @@ function liveQueueDeps(root) {
 						body: typeof found.body === "string" ? found.body : "",
 					}
 				: null;
-		},
-		similar: (title) => {
-			try {
-				return similarTitles(repo(), title).found;
-			} catch {
-				return [];
-			}
 		},
 		fileIssue: fileIssueIn(root),
 		refresh: (n, body) => refreshBody(n, body, { repo: repo() }),

@@ -268,7 +268,7 @@ describe("the drop record", () => {
 		]);
 	});
 
-	it("reads as owed a decision only the open drops with no ticket, no reap and no filing refused for good", () => {
+	it("reads as owed a decision only the open drops with no ticket, no reap and no filing refused", () => {
 		dropRecord(file).write([
 			d,
 			{ ...d, sha: "s4", filingRefused: "rule:x refused it" },

@@ -19,7 +19,6 @@ const filer = (
 	const file = queueIssueFiler({
 		openIssue: () =>
 			labels === null ? null : { number: 7, labels, body: "body" },
-		similar: () => [],
 		fileIssue: (args) => {
 			filed.push(args);
 			return { status: 0, stdout: "Filed #7: https://x/7\n", stderr: "" };
@@ -82,7 +81,6 @@ it("keeps a gate a session wrote on the body, and its basis, through a refresh (
 			labels: LABELS,
 			body: `old body\n\n${gate}\n`,
 		}),
-		similar: () => [],
 		fileIssue: () => ({ status: 0, stdout: "", stderr: "" }),
 		refresh: (_, body) => {
 			refreshed.push(body);
@@ -109,7 +107,6 @@ it("keeps a gate with no basis beneath it alone, leaving a basis above it behind
 			labels: LABELS,
 			body: `**Gate basis:** a stray basis above the gate\n\nold body\n\n${gate}\n`,
 		}),
-		similar: () => [],
 		fileIssue: () => ({ status: 0, stdout: "", stderr: "" }),
 		refresh: (_, body) => {
 			refreshed.push(body);

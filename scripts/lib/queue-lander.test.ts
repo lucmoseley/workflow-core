@@ -511,7 +511,6 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 	dropTicketFiler({
 		subjectsOf: () => ["Tidy"],
 		openUnits: () => [],
-		similar: () => [],
 		openTitled: () => [],
 		refresh: () => undefined,
 		comment: () => undefined,
@@ -2017,7 +2016,7 @@ describe("drop and defer", () => {
 		]);
 	});
 
-	it("stops the run on a fix ticket the tracker refuses for good, naming the refusal", async () => {
+	it('keeps the run going past a fix ticket the tracker refuses, naming the refusal, and files it on the next run (#7168; pairs with "leaves a fix ticket that fails to file twice to the next run")', async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 			b: { sha: "b1", pushedAt: 2, onMain: true },
@@ -2025,19 +2024,23 @@ describe("drop and defer", () => {
 		const disk = buildFreshDisk();
 		const refusal = "fix ticket for a commit on queue/a not filed: rule:x";
 
-		const { end, said } = await land(remote, disk, {
+		const first = await land(remote, disk, {
 			fileFault: () => new FilingRefusedError(refusal),
 		});
 
-		expect(end).toEqual({
-			kind: "exit",
-			reason: `stopped on an error: ${refusal}`,
-		});
-		expect(said).toEqual([]);
+		expect(first.end).toEqual(NO_QUEUE);
+		expect(first.said).toContain(
+			`fix ticket for dropped/a refused: ${refusal}; left for the next run`,
+		);
 		expect(disk.drops.map((d) => [d.ticket, d.filingRefused])).toEqual([
 			[null, refusal],
 		]);
-		expect(remote.main).toBe("m0");
+
+		await land(remote, disk);
+
+		expect(disk.drops.map((d) => [d.ticket, d.filingRefused])).toEqual([
+			[100, undefined],
+		]);
 	});
 
 	it("finishes a drop a crash cut short after its records, so the member never lands once it would merge", async () => {
