@@ -176,10 +176,19 @@ function buildDropCloseComment(d, by) {
 }
 
 /**
+ * @param {Drop} d
+ * @param {import("./queue-lander.js").Carriage} left
+ * @returns {string}
+ */
+function buildDropReopenComment(d, left) {
+	return `Reopened by the queue lander: \`${left.ref}\` at ${left.sha}, which held the work of \`${queueBranch(d.name)}\` dropped at ${d.sha}, left without reaching \`main\`. \`${d.ref}\` still holds that work.`;
+}
+
+/**
  * @param {DropFilerDeps} deps
  * @returns {Pick<import("./queue-lander.js").QueueTracker,
  *   "fileDropTicket" | "findDropTicket" | "refreshDropTicket"
- *   | "closeDropTicket">}
+ *   | "closeDropTicket" | "reopenDropTicket">}
  */
 function dropTicketFiler(deps) {
 	return {
@@ -210,6 +219,10 @@ function dropTicketFiler(deps) {
 				deps.refresh,
 			);
 			deps.close(ticket, buildDropCloseComment(d, by));
+		},
+		reopenDropTicket(ticket, d, left) {
+			if (deps.stateOf(ticket) === "closed")
+				deps.reopen(ticket, buildDropReopenComment(d, left));
 		},
 	};
 }

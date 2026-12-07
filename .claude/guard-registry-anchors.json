@@ -98,7 +98,7 @@
 	"scripts/self-plugin-canary.sh": "c365fa051f756b28",
 	"scripts/session-arbiter.js": "62e5c2555ab61a1e",
 	"scripts/session-checkout.js": "23fcd66948a19fcd",
-	"scripts/session-start-sweeps.sh": "c80f2d508ecf6350",
+	"scripts/session-start-sweeps.sh": "8a507511d2e739c5",
 	"scripts/start-lander-on-push.js": "add26558227084f1",
 	"scripts/unpark-on-prompt.js": "322c1ecb9ee1c300",
 	"scripts/vitest-inflight-reporter.ts": "9e273c4bf4d562df",

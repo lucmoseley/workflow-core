@@ -90,6 +90,7 @@ const buildFreshDisk = () => ({
 	}[],
 	closed: [] as { ticket: number; main: string }[],
 	closedBy: [] as { ticket: number; ref: string; sha: string; how: string }[],
+	reopened: [] as { ticket: number; left: string }[],
 	titled: new Map<string, number>(),
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
@@ -128,6 +129,7 @@ interface Options {
 	quarantineFault?: () => Error | undefined;
 	findFault?: () => Error | undefined;
 	closeFault?: () => Error | undefined;
+	reopenFault?: () => Error | undefined;
 	owningSessionState?: (name: string) => OwningSessionState;
 	onMain?: readonly string[];
 	twinned?: readonly string[];
@@ -453,6 +455,13 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				disk.tickets.set(ticket, "closed");
 				disk.closed.push({ ticket, main: by.sha });
 				disk.closedBy.push({ ticket, ...by });
+			},
+			reopenDropTicket: (ticket, _d, left) => {
+				const err = o.reopenFault?.();
+				if (err) throw err;
+				if (disk.tickets.get(ticket) === "open") return;
+				disk.tickets.set(ticket, "open");
+				disk.reopened.push({ ticket, left: left.ref });
 			},
 			fileBaseRed: (sha, files) => {
 				disk.baseRed.push(`${sha} ${files.join(",")}`);
@@ -2453,6 +2462,11 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.log).toEqual(["close a@a2"]);
 	});
 
+	const buildUnlanded = (): Verdict => ({
+		kind: "unknown",
+		reason: "no run at the sha",
+	});
+
 	const chain = (sha: string, ticket: number, at: number) =>
 		ticketed(sha, ticket, {
 			name: `implement-50-${sha}`,
@@ -2485,6 +2499,7 @@ describe("a drop owed a decision (#4950)", () => {
 				"b1@d1": "the dropped tip is in its history",
 				"c1@d1": "a Relands line in c9 names the dropped tip",
 			},
+			verdict: buildUnlanded,
 		});
 
 		expect(disk.closedBy).toEqual([
@@ -2520,7 +2535,40 @@ describe("a drop owed a decision (#4950)", () => {
 		]);
 	});
 
-	it("keeps a queue-carried drop's dropped ref once its ticket closes, so the carrier leaving unlanded loses no work, and reaps it once main carries it (#7117)", async () => {
+	it("keeps a queue-carried drop's dropped ref once its ticket closes, and reaps it once main carries it (#7117)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
+			{ "dropped/implement-50-a1": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [chain("a1", 7, NOW - DAY)];
+
+		await land(remote, disk, {
+			carried: { "a1@d1": "the dropped tip is in its history" },
+			verdict: buildUnlanded,
+		});
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(remote.dropped).toEqual(
+			new Map([["dropped/implement-50-a1", "a1"]]),
+		);
+		expect(
+			disk.drops.map((d) => [d.state, d.settled?.ref, d.reapedAt]),
+		).toEqual([["settled", "queue/implement-50-d", undefined]]);
+
+		remote.refs.delete("implement-50-d");
+		await land(remote, disk, { onMain: ["a1"] });
+
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.reopened).toEqual([]);
+		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
+			["main", NOW],
+		]);
+	});
+
+	it("reopens a drop's ticket and keeps its dropped ref once the queue ref it settled in is withdrawn unlanded (#7260)", async () => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
@@ -2531,26 +2579,86 @@ describe("a drop owed a decision (#4950)", () => {
 		disk.drops = [chain("a1", 7, NOW - DAY)];
 		const carried = { "a1@d1": "the dropped tip is in its history" };
 
-		await land(remote, disk, { carried });
+		await land(remote, disk, { carried, verdict: buildUnlanded });
 
 		expect(disk.tickets.get(7)).toBe("closed");
 		remote.refs.delete("implement-50-d");
-		await land(remote, disk, { carried });
+		const { actions } = await land(remote, disk, { carried });
 
+		expect(disk.reopened).toEqual([
+			{ ticket: 7, left: "queue/implement-50-d" },
+		]);
+		expect(disk.tickets.get(7)).toBe("open");
 		expect(remote.dropped).toEqual(
 			new Map([["dropped/implement-50-a1", "a1"]]),
 		);
 		expect(
-			disk.drops.map((d) => [d.state, d.settled?.ref, d.reapedAt]),
-		).toEqual([["settled", "queue/implement-50-d", undefined]]);
-
-		await land(remote, disk, { onMain: ["a1"] });
-
-		expect(remote.dropped.size).toBe(0);
-		expect(disk.closed).toEqual([{ ticket: 7, main: "d1" }]);
-		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
-			["main", NOW],
+			disk.drops.map((d) => [d.state, d.ticket, d.settled, d.reapedAt]),
+		).toEqual([["ticketed", 7, undefined, undefined]]);
+		expect(
+			actions.flatMap((a) =>
+				a.kind === "unsettle-drop" ? [buildQueueActionLine(a)] : [],
+			),
+		).toEqual([
+			"unsettle-drop dropped/implement-50-a1@a1: queue/implement-50-d@d1 left unlanded, reopening #7",
 		]);
+	});
+
+	it("files a fix ticket in place of one the tracker refuses to reopen once the carrier leaves unlanded (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
+			{ "dropped/implement-50-a1": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [chain("a1", 7, NOW - DAY)];
+		const carried = { "a1@d1": "the dropped tip is in its history" };
+
+		await land(remote, disk, { carried, verdict: buildUnlanded });
+		remote.refs.delete("implement-50-d");
+		const { said } = await land(remote, disk, {
+			carried,
+			reopenFault: () => new Error("HTTP 403: locked"),
+		});
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(disk.filed.map((f) => f.drop.sha)).toEqual(["a1"]);
+		expect(disk.drops.map((d) => [d.state, d.ticket])).toEqual([
+			["ticketed", 101],
+		]);
+		expect(remote.dropped.size).toBe(1);
+		expect(said).toContainEqual(
+			expect.stringContaining("#7 not reopened for dropped/implement-50-a1"),
+		);
+	});
+
+	it("reopens an older drop's ticket once the newer drop carrying it has its ticket closed by hand (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{},
+			{
+				"dropped/implement-50-a1": "a1",
+				"dropped/implement-50-b1": "b1",
+			},
+		);
+		const disk = buildFreshDisk();
+		for (const n of [7, 8]) disk.tickets.set(n, "open");
+		disk.drops = [chain("a1", 7, NOW - 2 * DAY), chain("b1", 8, NOW - DAY)];
+		const carried = { "a1@b1": "the dropped tip is in its history" };
+
+		await land(remote, disk, { carried });
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		disk.tickets.set(8, "closed");
+		await land(remote, disk, { carried });
+
+		expect(disk.reopened).toEqual([
+			{ ticket: 7, left: "dropped/implement-50-b1" },
+		]);
+		expect(remote.dropped).toEqual(
+			new Map([["dropped/implement-50-a1", "a1"]]),
+		);
 	});
 
 	it("closes the older tickets of a three-drop chain that ends in a dropped ref, leaving the newest open and every dropped ref kept (#7117)", async () => {
