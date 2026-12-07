@@ -3789,6 +3789,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
  * @property {ChainHeld[]} chainHeld
+ * @property {WalkMoves[] | null} heldPastEnd
  * @property {boolean} noRedirects
  * @property {boolean} typedArgs
  * @property {string} arPrev
@@ -3837,6 +3838,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	openLoops: [],
 	bodyMoves: [],
 	chainHeld: [],
+	heldPastEnd: null,
 	noRedirects: false,
 	typedArgs: false,
 	arPrev: "",
@@ -3898,23 +3900,61 @@ function leaveChains(walk, segIdx) {
  * @returns {number | null}
  */
 function andChainEnd(parsed, segIdx) {
-	let end = chainAt(parsed, segIdx).end;
+	return parsed.joins[segIdx] === JOIN.AND ? successEnd(parsed, segIdx) : null;
+}
+
+/**
+ * #7228
+ * @param {Parsed} parsed @param {number} segIdx
+ * @returns {number | null}
+ */
+function successEnd(parsed, segIdx) {
+	const end = chainAt(parsed, segIdx).end;
 	if (
-		parsed.joins[segIdx] !== JOIN.AND ||
 		joinAfter(parsed, end) === JOIN.PIPE ||
 		isBackgroundedUnderSomeReading(parsed, segIdx)
 	)
 		return null;
-	for (
-		let next = nextInList(parsed, end);
-		parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE;
-		next = nextInList(parsed, end)
+	let held = end;
+	for (let next = nextInList(parsed, held); ; next = nextInList(parsed, held))
+		if (parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE)
+			held = Math.max(
+				chainAt(parsed, next).end,
+				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
+			);
+		else if (isStatusGroupClose(parsed, next)) held = next;
+		else return held;
+}
+
+const STATUS_GROUP_LEAD = new Set(["{", "then", "do", "else"]);
+
+/** @param {Parsed} parsed @param {number} close */
+function isStatusGroupClose(parsed, close) {
+	if (close >= parsed.segments.length) return false;
+	const spans = spansUnderEveryReading(parsed);
+	const closing = spans.filter(([, to]) => to === close);
+	const from = closing[0]?.[0];
+	if (
+		from === undefined ||
+		closing.some(
+			([at, , opener, body, coproc]) =>
+				at !== from || opener !== "{" || body || coproc,
+		) ||
+		parsed.joins[from] === JOIN.OR ||
+		parsed.joins[from] === JOIN.PIPE ||
+		joinAfter(parsed, close) === JOIN.PIPE ||
+		isBackgroundedUnderSomeReading(parsed, close)
 	)
-		end = Math.max(
-			chainAt(parsed, next).end,
-			...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
-		);
-	return end;
+		return false;
+	const words = leadWords(parsed.segments, from);
+	const leading = words.findIndex((w) => !STATUS_GROUP_LEAD.has(w));
+	const braces = words
+		.slice(0, leading === -1 ? words.length : leading)
+		.filter((w) => w === "{").length;
+	const opened = spans.filter(
+		([at, , opener]) => at === from && opener === "{",
+	);
+	return braces >= new Set(opened.map(([, to]) => to)).size;
 }
 
 /**
@@ -4319,14 +4359,30 @@ function harvestSegment(walk, cw, segIdx) {
 			sure,
 		});
 	}
-	if (head === "eval") harvestEval(walk, cw, command, sure);
+	if (head === "eval") harvestEval(walk, { cw, segIdx }, command, sure);
 	else forgetWritten(scope, cw, command);
 	if (held)
-		walk.chainHeld.push({
-			...ownSpan(segIdx, held.end),
-			moves: walkMoves(walk, { ...held.before, ...ownSpan(segIdx, segIdx) }),
-		});
+		holdOver(
+			walk,
+			ownSpan(segIdx, held.end),
+			walkMoves(walk, { ...held.before, ...ownSpan(segIdx, segIdx) }),
+		);
 }
+
+/**
+ * #7228
+ * @param {Walk} walk @param {ApartSpan} span @param {WalkMoves} moves
+ */
+function holdOver(walk, span, moves) {
+	const { heldPastEnd } = walk;
+	if (heldPastEnd !== null && isPastEnd(walk.parsed, span.end))
+		heldPastEnd.push(moves);
+	else walk.chainHeld.push({ ...span, moves });
+}
+
+/** @param {Parsed} parsed @param {number} end */
+const isPastEnd = (parsed, end) =>
+	nextInList(parsed, end) >= parsed.segments.length;
 
 /** @param {Scope} scope @param {CommandWords} cw @param {ReadCommand} command */
 const forgetWritten = (scope, cw, command) =>
@@ -4334,10 +4390,10 @@ const forgetWritten = (scope, cw, command) =>
 
 /**
  * #6839
- * @param {Walk} walk @param {CommandWords} cw
+ * @param {Walk} walk @param {{ cw: CommandWords, segIdx: number }} at
  * @param {ReadCommand} command @param {boolean} sure
  */
-function harvestEval(walk, cw, command, sure) {
+function harvestEval(walk, { cw, segIdx }, command, sure) {
 	const { scope } = walk;
 	const read = evalText(
 		{ words: command.words.slice(command.at), scriptEntry: null },
@@ -4354,6 +4410,7 @@ function harvestEval(walk, cw, command, sure) {
 		scope.emptyUnset,
 	);
 	Object.assign(inner.scope, evalScopeAt(walk, leading));
+	inner.heldPastEnd = [];
 	const before = copyVars(inner.scope);
 	eachSegment(inner, noop);
 	const after = inner.scope;
@@ -4366,14 +4423,32 @@ function harvestEval(walk, cw, command, sure) {
 		...differing(before.locals, after.locals),
 		...after.dead.difference(before.dead),
 	].filter((name) => !restored.includes(name));
+	const end = chainAt(walk.parsed, segIdx).end;
+	const heldTo = successEnd(walk.parsed, segIdx);
+	const passed = new Set(inner.heldPastEnd.flatMap((moves) => moves.vars));
+	const holds =
+		heldTo !== null &&
+		!isNegated(walk.parsed.segments, segIdx) &&
+		(heldTo > end ||
+			(walk.heldPastEnd !== null && isPastEnd(walk.parsed, end)));
+	const isKept = (/** @type {string} */ name) =>
+		sure && !read.unread && (holds || !passed.has(name));
 	for (const name of new Set(written))
 		recordAssignment(
 			scope,
 			name,
-			sure && !read.unread ? (after.locals.get(name) ?? null) : null,
+			isKept(name) ? (after.locals.get(name) ?? null) : null,
 		);
 	for (const name of after.exported.difference(before.exported))
 		scope.exported.add(name);
+	const held = written.filter((name) => passed.has(name));
+	if (heldTo !== null && holds && held.length > 0)
+		holdOver(walk, ownSpan(segIdx, heldTo), {
+			vars: held,
+			exported: [],
+			gitEnv: [],
+			cwd: null,
+		});
 }
 
 /** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */

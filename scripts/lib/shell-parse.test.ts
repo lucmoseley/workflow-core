@@ -1912,6 +1912,67 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["{ c && x=gh; } && $x"],
+		["{ c && x=gh && d; } && $x"],
+		["{ d; c && x=gh; } && $x"],
+		["c && { d && x=gh; } && $x"],
+		["{ { c && x=gh; }; } && $x"],
+		["{ c && x=gh; } >/dev/null && $x"],
+		["{ c && x=gh; } && d && $x"],
+		["eval 'c && x=gh' && $x"],
+		["c && eval 'c && x=gh' && $x"],
+		["eval 'c && x=gh' && d && $x"],
+		["eval \"eval 'c && x=gh'\" && $x"],
+		["{ eval 'c && x=gh'; } && $x"],
+		["eval '{ c && x=gh; }' && $x"],
+		["if :; then { c && x=gh; } && $x; fi"],
+		["c || d && { e && x=gh; } && $x"],
+	])(
+		"holds an && write in a group or eval for the outer chain that reads its status: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe("gh");
+		},
+	);
+
+	it.each([
+		["{ c && x=gh; }; $x"],
+		["{ c && x=gh; } && d; $x"],
+		["{ c && x=gh; } || $x"],
+		["{ c && x=gh; d; } && $x"],
+		["{ c && x=gh; } | d && $x"],
+		["{ c && x=gh; } && d | e; $x"],
+		["{ { c && x=gh; }; d; } && $x"],
+		["f() { c && x=gh; } && $x"],
+		["eval 'c && x=gh'; $x"],
+		["eval 'c && x=gh' || $x"],
+		["eval 'c && x=gh' && d; $x"],
+		["eval 'c && x=gh; d' && $x"],
+		["eval \"eval 'c && x=gh'; d\" && $x"],
+		["eval 'c && x=gh' | d && $x"],
+		["eval 'c && x=gh' & $x"],
+		["eval \"eval 'c && x=gh' &\" && $x"],
+		["{ c && x=gh; } & $x"],
+		["{ c && x=gh; } && d & $x"],
+		["d | { c && x=gh; } && $x"],
+		["! { c && x=gh; } && $x"],
+		["{ ! { c && x=gh; }; } && $x"],
+		["for i in 1; { c && x=gh; } && $x"],
+		["{ (c && x=gh); } && $x"],
+		["x=hub; c || { d && x=gh; } && $x"],
+		["x=hub; true || { c && x=gh; } && $x"],
+		["x=hub; { c || { d && x=gh; }; } && $x"],
+		["x=hub; eval 'c || { d && x=gh; }' && $x"],
+		["x=hub; ! eval 'c && x=gh' && $x"],
+		["x=hub; c || eval 'd && x=gh' && $x"],
+		["x=hub; eval '! eval \"c && x=gh\"' && $x"],
+	])(
+		"doubts an && write in a group or eval whose status no outer && reads: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBeNull();
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
