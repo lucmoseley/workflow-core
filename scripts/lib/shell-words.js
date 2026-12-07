@@ -290,6 +290,10 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string} word @param {string[]} spans */
+const hasBraceExpansion = (word, spans) =>
+	word.includes("{") && parseLiteral(word, spans).braced;
+
 /**
  * @param {string} word @param {string[]} spans
  * @returns {string | null}
@@ -426,6 +430,7 @@ function parseLiteral(
 		text: seen,
 		known: unknownHead === null,
 		tildeLead: tilde === 0 && brace < 0 && exprHead === null,
+		braced: brace >= 0,
 		head: unknownHead ?? seen,
 		glob: isGlobPattern(bare)
 			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
@@ -739,6 +744,23 @@ function isLastpipeMaybeFlagged(flags) {
 	);
 }
 
+/**
+ * @param {(string | null)[]} flags
+ * @returns {boolean | null}
+ */
+function allexportFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	if (unknown) return false;
+	/** @type {boolean | null} */
+	let on = null;
+	for (const o of options) {
+		if (o.name === "-a" || (o.name === "-o" && o.value === "allexport"))
+			on = o.on;
+		else if (o.name === "-o" && o.value === null) on = false;
+	}
+	return on;
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -883,11 +905,12 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} innermostLaunch
+ * @property {InnerLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
  */
 
@@ -904,6 +927,8 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
  */
+
+/** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
 /** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
 
@@ -1695,6 +1720,7 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	hasBraceExpansion,
 	unexpandedText,
 	literalPlaces,
 	runText,
@@ -1708,6 +1734,7 @@ module.exports = {
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
+	allexportFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,
