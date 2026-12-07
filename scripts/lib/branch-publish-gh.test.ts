@@ -138,6 +138,15 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		`x="gh pr create --fill"; local x="gh pr view 1"; $x`,
+		`f() { x="gh pr view 1"; eval 'local x="gh pr create --fill"; $x'; }; f`,
+		`f() { x="gh pr view 1"; eval 'local x="gh pr create --fill"'; $x; }; f`,
+		`x="gh pr view 1"; function f { local x="gh pr create --fill"; $x; }; f`,
+	])("%s, local assigning only inside a function (#7244)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`bash -c 'x="gh pr create --fill"; $x'`,
 		`bash -c "x=gh; \\$x pr create --fill"`,
 		`bash -c 'bash -c "x=\\"gh pr create --fill\\"; \\$x"'`,
@@ -457,6 +466,12 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
 	])("%s, eval text writing a read-only head (#6839)", (command) => {
 		expect(denial(command)).toBeNull();
+	});
+
+	it('leaves x="gh pr view 1"; local x="gh pr create --fill"; $x alone, local outside a function assigning nothing (#7244)', () => {
+		expect(
+			denial(`x="gh pr view 1"; local x="gh pr create --fill"; $x`),
+		).toBeNull();
 	});
 
 	it.each([

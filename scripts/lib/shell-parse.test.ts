@@ -11827,6 +11827,25 @@ describe("an eval text read only in part (#6839)", () => {
 	});
 });
 
+describe("local assigns nothing outside a function (#7244)", () => {
+	it.each([
+		["y=gh; local y=ls w=$y; $w pr create", ["$w", "pr", "create"]],
+		["y=gh; local y=ls w=$y; $y pr create", ["gh", "pr", "create"]],
+		["w=gh; local w; $w pr create", ["gh", "pr", "create"]],
+		[`w=ls; eval 'local w=gh'; $w pr create`, ["ls", "pr", "create"]],
+		["f() { y=gh; local y=ls w=$y; $w pr create; }", ["gh", "pr", "create"]],
+		["w=ls; function f { local w=gh; $w pr create; }", ["gh", "pr", "create"]],
+		[`w=ls; f() { eval 'local w=gh'; $w pr create; }`, ["gh", "pr", "create"]],
+		[`x=gh; f() { eval "declare x"; $x pr create; }`, ["$x", "pr", "create"]],
+		[
+			`w=ls; f() { eval 'eval "local w=gh"'; $w pr create; }`,
+			["gh", "pr", "create"],
+		],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+});
+
 describe("a declaration builtin's assignment whose value holds a space settles its name (#6842)", () => {
 	it.each([
 		`v="gh pr create"; declare y="$v"; $y`,
