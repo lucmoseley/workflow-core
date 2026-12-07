@@ -345,26 +345,25 @@ function pushRemote(root, args, to = REMOTE) {
 	}
 }
 
+/** @typedef {"deleted" | "gone" | "moved"} RefDelete */
+
 const STALE = /\(stale info\)/;
-const GONE = /remote ref does not exist/;
 
 /**
  * @param {string} root
  * @param {string} branch
  * @param {string} sha
  * @param {string} [to]
- * @returns {boolean}
+ * @returns {RefDelete}
  */
 function deleteRemoteRef(root, branch, sha, to = REMOTE) {
 	const ref = `refs/heads/${branch}`;
 	try {
 		pushRemote(root, [`--force-with-lease=${ref}:${sha}`, `:${ref}`], to);
-		return true;
+		return "deleted";
 	} catch (err) {
-		const refused = parseErrorText(err);
-		if (GONE.test(refused)) return true;
-		if (STALE.test(refused)) return false;
-		throw err;
+		if (!STALE.test(parseErrorText(err))) throw err;
+		return readGit(root, ["ls-remote", to, ref]) === "" ? "gone" : "moved";
 	}
 }
 
