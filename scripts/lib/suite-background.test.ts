@@ -13,7 +13,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
-import { splitFallbackShapes } from "./parse-fallback-testkit.ts";
+import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -1253,13 +1253,13 @@ describe("lib/suite-background.js", () => {
 	])(
 		"a timed launch behind an unknown command word: $command ($ticket)",
 		({ command, fix, echo }) => {
-			const { read, stdinFed } = splitFallbackShapes(command);
+			const { outer, stdinScript } = buildFallbackShapes(command);
 
 			it("strips its timeout on the main path", () => {
 				expect(readFix(command)).toBe(fix);
 			});
 
-			it.each(read)(
+			it.each(outer)(
 				"refuses it in a $shape shape with the shared deny, echoing the launch",
 				({ shaped }) => {
 					const deny = readDenyReason(shaped);
@@ -1268,7 +1268,7 @@ describe("lib/suite-background.js", () => {
 				},
 			);
 
-			it.each(stdinFed)(
+			it.each(stdinScript)(
 				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 				({ shaped, stdinScriptTwin }) => {
 					expect(run(shaped)).toEqual(run(stdinScriptTwin));
@@ -1277,7 +1277,7 @@ describe("lib/suite-background.js", () => {
 		},
 	);
 
-	it.each(splitFallbackShapes("$X bash -c 'timeout 590 npm run test'").read)(
+	it.each(buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").outer)(
 		"refuses a timed script behind an unknown command word in a $shape shape, echoing the launch (#7303)",
 		({ shaped }) => {
 			expect(readDenyReason(shaped)).toContain(

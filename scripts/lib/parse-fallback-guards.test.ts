@@ -3,10 +3,7 @@ import type { CoreContext, LoadedCore } from "./core-contract.js";
 import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import {
-	buildFallbackShapes,
-	splitFallbackShapes,
-} from "./parse-fallback-testkit.ts";
+import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const TRIGGERS: Record<
@@ -378,9 +375,9 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		});
 
 		const blind = STDIN_SCRIPT_BLIND.has(name);
-		const { read, stdinFed } = splitFallbackShapes(command);
+		const { outer, stdinScript } = buildFallbackShapes(command);
 
-		it.each(blind ? read : buildFallbackShapes(command))(
+		it.each(blind ? outer : [...outer, ...stdinScript])(
 			"refuses the trigger a $shape shape reads with the shared deny",
 			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
@@ -396,7 +393,7 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		);
 
 		if (blind)
-			it.each(stdinFed)(
+			it.each(stdinScript)(
 				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 				({ shaped, stdinScriptTwin }) => {
 					expect(verdictOf(name, shaped)).toEqual(
@@ -408,27 +405,23 @@ describe("every command guard refuses a judged command a fallback path read (#71
 
 	describe("guard-cpu-load on a capped load", () => {
 		const capped = "taskset -c 0 yes > /dev/null";
+		const { outer, stdinScript } = buildFallbackShapes(capped);
 
 		it("passes it on the main path", () => {
 			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
 		});
 
-		it.each(
-			buildFallbackShapes(capped).filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)("refuses it in a $shape shape", ({ shaped }) => {
+		it.each(outer)("refuses it in a $shape shape", ({ shaped }) => {
 			expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
 				"rule:parse-fallback",
 			);
 		});
 
-		it.each(
-			buildFallbackShapes(capped).filter(
-				({ stdinScriptTwin }) => stdinScriptTwin !== null,
-			),
-		)("passes it in a $shape shape, as on the main path", ({ shaped }) => {
-			expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
-		});
+		it.each(stdinScript)(
+			"passes it in a $shape shape, as on the main path",
+			({ shaped }) => {
+				expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
+			},
+		);
 	});
 });
