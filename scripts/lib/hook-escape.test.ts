@@ -227,6 +227,9 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; env -u e bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"e=env env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"A=env env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"export _=env; bash -c '$_ WFC_ALLOW_BRANCH=1 git commit'",
 	])(
 		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
 		(command) => {
