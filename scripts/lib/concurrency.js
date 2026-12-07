@@ -1,6 +1,5 @@
 const { heldFields } = require("./admission-figures.js");
 const { caught, orFallback } = require("./caught.js");
-const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
@@ -27,7 +26,13 @@ const RETAIN_MS = 28 * DAY_MS;
 const LOOP_OFF = "loop not running";
 const LAUNCH_HOLD = "launch hold";
 const WINDOWS_MEMORY = "Windows memory";
-const SESSIONS_FILL = " sessions fill the ceiling of ";
+const ADMISSION_HELD = "admission";
+const RESOURCE_LIMITS = new Set([
+	"memory",
+	WINDOWS_MEMORY,
+	"CPU",
+	ADMISSION_HELD,
+]);
 const NONE = "none";
 // guess, #3315
 const SPREAD_CAP = 10;
@@ -122,16 +127,6 @@ function policyFailing(input, decision) {
 }
 
 /**
- * @param {number|string|null} sessions
- * @param {number|string|null} ceiling
- * @returns {Failing}
- */
-const buildSessionsFill = (sessions, ceiling) => ({
-	limit: "CPU",
-	why: `${sessions}${SESSIONS_FILL}${ceiling}`,
-});
-
-/**
  * @param {AdmissionJson|null} a
  * @returns {Failing[]}
  */
@@ -163,7 +158,10 @@ function resourceFailing(a) {
 	if (load.overloaded)
 		out.push({ limit: "CPU", why: `load1 ${load.load1} over ${load.ceiling}` });
 	else if (cpu.full || cpu.slots === 0)
-		out.push(buildSessionsFill(cpu.sessions, cpu.ceiling));
+		out.push({
+			limit: "CPU",
+			why: `${cpu.sessions} sessions fill the ceiling of ${cpu.ceiling}`,
+		});
 	return out;
 }
 
@@ -192,7 +190,7 @@ function failingLimb(f, t) {
 	if (f.limit === WINDOWS_MEMORY) return WINDOWS_MEMORY;
 	if (f.limit !== "CPU") return;
 	if (f.why.startsWith("load1 ")) return "load";
-	return f.why.includes(SESSIONS_FILL) ? "sessions" : null;
+	return f.why.includes(" sessions fill ") ? "sessions" : null;
 }
 
 /**
@@ -206,30 +204,27 @@ function failingAt({ input, decision, admission }) {
 	];
 }
 
-const SESSION_CEILING =
-	/^(\d+) session\(s\) running on the machine.* against the (\d+)-session CPU ceiling/;
-const WINDOWS_HELD = / held on Windows memory|memory Windows cannot back/;
-
 /**
- * @param {string} reason
- * @returns {Failing}
+ * @param {{admission: AdmissionJson|null}} reread
+ * @returns {Failing[]}
  */
-function admissionHoldFailing(reason) {
-	if (reason.startsWith("load1 ")) return { limit: "CPU", why: reason };
-	const ceiling = SESSION_CEILING.exec(reason);
-	if (ceiling)
-		return buildSessionsFill(
-			requiredGroup(ceiling, 1, SESSION_CEILING),
-			requiredGroup(ceiling, 2, SESSION_CEILING),
-		);
-	if (WINDOWS_HELD.test(reason)) return { limit: WINDOWS_MEMORY, why: reason };
-	return { limit: "memory", why: reason };
-}
+const failingOnHold = ({ admission }) => {
+	const found = resourceFailing(admission);
+	return found.length > 0
+		? found
+		: [
+				{
+					limit: ADMISSION_HELD,
+					why: "a launch this tick was held on admission, whose re-read admits again",
+				},
+			];
+};
 
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, admissionHold: string|null,
+ *   admission: AdmissionJson|null,
+ *   holdReread: {admission: AdmissionJson|null}|null,
  *   liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
@@ -285,21 +280,22 @@ function waitingOffSeat(agents, typedSeat) {
  */
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
-	const holdFailing = tick.admissionHold
-		? admissionHoldFailing(tick.admissionHold)
-		: null;
-	const [binding = null, ...also] = holdFailing
-		? [
-				holdFailing,
-				...failingAt(tick).filter((f) => f.limit !== holdFailing.limit),
-			]
-		: failingAt(tick);
+	const holdFailings = tick.holdReread ? failingOnHold(tick.holdReread) : [];
+	const [binding = null, ...also] = [
+		...holdFailings,
+		...failingAt(tick).filter(
+			(f) => !holdFailings.some((h) => h.limit === f.limit),
+		),
+	];
 	const admitted = a?.memory.live.count ?? null;
 	const live = admitted === null ? null : admitted + liveChange;
 	return {
 		at: new Date(input.now).toISOString(),
 		live,
-		ceiling: holdFailing || !a || admitted === null ? live : admitted + a.slots,
+		ceiling:
+			holdFailings.length > 0 || !a || admitted === null
+				? live
+				: admitted + a.slots,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
 		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
@@ -551,6 +547,11 @@ const readNewestTick = (match) =>
 /** @param {Record<string, unknown>|TickRecord} row */
 const isListingRead = (row) => typeof row.working === "number";
 
+/** @param {TickRecord} t */
+const resourceLimitOf = (t) =>
+	[t.binding, ...(t.also ?? [])].find((f) => f && RESOURCE_LIMITS.has(f.limit))
+		?.limit ?? null;
+
 /** @param {number} now */
 function readConcurrencyStatus(now) {
 	const newest = readNewestTick();
@@ -563,7 +564,7 @@ function readConcurrencyStatus(now) {
 	return {
 		live: tick?.live ?? null,
 		ceiling: tick?.ceiling ?? null,
-		bound: tick?.binding?.limit ?? null,
+		boundBy: tick ? resourceLimitOf(tick) : null,
 		working: tick?.working ?? null,
 		printRuns: tick?.printRuns ?? null,
 		waiting: tick?.waiting ?? null,

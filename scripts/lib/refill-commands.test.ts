@@ -39,7 +39,7 @@ const NO_SEATS = {
 const NO_CONCURRENCY = {
 	live: null,
 	ceiling: null,
-	bound: null,
+	boundBy: null,
 	working: null,
 	printRuns: null,
 	waiting: [],

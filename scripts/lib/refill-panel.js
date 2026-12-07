@@ -291,11 +291,13 @@ const buildGapSegment = (from, less, label) =>
 /**
  * @param {number|null} ceiling
  * @param {number|null} live
- * @param {string|null} bound
+ * @param {string|null} boundBy
  */
-const buildRoomSegment = (ceiling, live, bound) =>
+const buildRoomSegment = (ceiling, live, boundBy) =>
 	buildGapSegment(ceiling, live, (gap) =>
-		gap === 0 && bound ? `room for 0, bound by ${bound}` : `room for ${gap}`,
+		gap === 0 && boundBy
+			? `room for 0, bound by ${boundBy}`
+			: `room for ${gap}`,
 	);
 
 /** @param {number|null} printRuns */
@@ -306,12 +308,12 @@ const buildPrintRunSegment = (printRuns) =>
  * @param {PanelStatus["concurrency"]} concurrency
  * @param {number} now
  */
-function buildUnreadText({ live, ceiling, bound, listingReadAt }, now) {
+function buildUnreadText({ live, ceiling, boundBy, listingReadAt }, now) {
 	return [
 		listingReadAt === null
 			? "Session list unread"
 			: `Session list unread since ${buildClock(listingReadAt, now)}`,
-		...buildRoomSegment(ceiling, live, bound),
+		...buildRoomSegment(ceiling, live, boundBy),
 	].join(" · ");
 }
 
@@ -320,7 +322,7 @@ function buildUnreadText({ live, ceiling, bound, listingReadAt }, now) {
  * @param {number} working
  */
 const buildCountedText = (
-	{ printRuns, live, ceiling, bound, waiting },
+	{ printRuns, live, ceiling, boundBy, waiting },
 	working,
 ) =>
 	[
@@ -331,7 +333,7 @@ const buildCountedText = (
 			working + (printRuns ?? 0),
 			(gap) => `${gap} idle`,
 		),
-		...buildRoomSegment(ceiling, live, bound),
+		...buildRoomSegment(ceiling, live, boundBy),
 		...(waiting ?? []).map(
 			(w) =>
 				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,

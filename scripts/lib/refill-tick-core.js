@@ -746,7 +746,7 @@ function settleDecided(
 	const {
 		decision: settled,
 		launched,
-		admissionHold,
+		heldOnAdmission,
 	} = settleTick(
 		{
 			input,
@@ -783,7 +783,9 @@ function settleDecided(
 			input,
 			decision: settled,
 			admission,
-			admissionHold,
+			holdReread: heldOnAdmission
+				? io.readFreeSlots(admissionRoot(served, io.typecheckPeakMb))
+				: null,
 			liveChange: limitChange + launched,
 			agents: seen.agents,
 			argvOf: io.readArgv,

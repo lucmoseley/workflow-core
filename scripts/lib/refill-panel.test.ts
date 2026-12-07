@@ -294,9 +294,9 @@ describe("the panel's rows", () => {
 
 	it("names what binds where no room is left (#7329)", () => {
 		expect(
-			line1({ live: 8, ceiling: 8, working: 2, bound: "Windows memory" }),
+			line1({ live: 8, ceiling: 8, working: 2, boundBy: "Windows memory" }),
 		).toBe("2 working · 6 idle · room for 0, bound by Windows memory");
-		expect(line1({ live: 7, ceiling: 9, working: 2, bound: "memory" })).toBe(
+		expect(line1({ live: 7, ceiling: 9, working: 2, boundBy: "memory" })).toBe(
 			"2 working · 5 idle · room for 2",
 		);
 	});
