@@ -184,7 +184,7 @@ describe("messages a shipped script prints", () => {
 		path.join(SCRIPTS, "inject-tracker-docs.js"),
 		path.join(SCRIPTS, "concision-backstop.sh"),
 	];
-	const resolvesLine = /\bdoc(?:_?[pP]ath|Citation)\b/;
+	const resolvesLine = /\bdoc_?[pP]ath\b/;
 
 	it("name no skill by its path, and no shipped doc unresolved", () => {
 		const found: string[] = [];

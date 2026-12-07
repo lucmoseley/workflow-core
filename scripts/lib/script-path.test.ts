@@ -276,7 +276,7 @@ describe("in a plugin install", () => {
 	});
 
 	it("cites a doc for a tracker by name, never by this machine's path (#7283)", () => {
-		const root = install([], "doc cite '");
+		const root = install([]);
 		vi.stubEnv("WFC_SCRIPT_ROOT", root);
 		expect(docCitation("environment.md")).toBe(
 			"workflow-core's `docs/environment.md`",
