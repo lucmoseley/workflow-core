@@ -1,6 +1,7 @@
 const { isBackgroundJob } = require("./job-paths.js");
 const { readComment } = require("./gh-call-acts.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { perCommand } = require("./per-command.js");
 const { refuseOnce } = require("./refuse-once.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
@@ -61,15 +62,10 @@ function readRounds(subject, ctx) {
 		!call.body.hidden &&
 		call.body.given &&
 		hasRoundMarker(call.body.text);
-	/** @type {WeakMap<import("./shell-parse.js").Command, NonNullable<ReturnType<typeof readCall>>[]>} */
-	const read = new WeakMap();
-	/** @param {import("./shell-parse.js").Command} cmd */
-	const callsOf = (cmd) => {
-		const calls =
-			read.get(cmd) ?? ghRuns(cmd).flatMap((run) => readCall(run) ?? []);
-		read.set(cmd, calls);
-		return calls;
-	};
+	const callsOf = perCommand(
+		(/** @type {import("./shell-parse.js").Command} */ cmd) =>
+			ghRuns(cmd).flatMap((run) => readCall(run) ?? []),
+	);
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {

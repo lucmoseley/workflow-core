@@ -63,11 +63,9 @@ function judge(run, cmd) {
 	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
 		const echoed = { segment, spans: cmd.spans };
-		if (sub === "issue") {
-			if (verb !== "create") continue;
-			if (readRoadmapOrOpen(run) === null) return;
+		if (sub === "issue" && verb === "create")
 			judgeCreate(run, echoed, gh.args.slice(2));
-		} else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
+		else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
 	}
 }
 

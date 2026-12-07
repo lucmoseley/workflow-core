@@ -462,6 +462,16 @@ describe("what it fails open on, and records", () => {
 		expect(readFaults()).toEqual([]);
 	});
 
+	it("lets a throw from the roadmap read in the predicate escape, as before the gate (#7321)", () => {
+		const tree = () => {
+			throw new Error("tree down");
+		};
+		expect(() =>
+			run('gh issue create -t "search-core — a thing" -b x', { tree }),
+		).toThrow("tree down");
+		expect(run("gh issue list", { tree })).toBeNull();
+	});
+
 	it("allows a REST creation where no roadmap exists and records nothing (#5576)", () => {
 		fs.rmSync(at("docs/reference-roadmap.html"));
 		expect(

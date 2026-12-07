@@ -30,8 +30,7 @@ function decide(command, ctx) {
 	const isInert = (args) => args.some((a) => INERT.includes(a));
 	const refused = walkGit(
 		parseCommand(command),
-		({ tree, args }) => {
-			if (isInert(args)) return;
+		({ tree }) => {
 			pushed = true;
 			pushTree ||= tree;
 		},

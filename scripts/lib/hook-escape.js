@@ -4,6 +4,7 @@ const {
 	ruleOrFallback,
 } = require("./guard-verdict.js");
 const { noop } = require("./noop.js");
+const { perCommand } = require("./per-command.js");
 const {
 	asWritten,
 	parseCommand,
@@ -133,13 +134,7 @@ function escapeSetter(command, spans, ctx) {
 		if (!sets) return null;
 		return inner !== null && "fell" in inner ? inner : { setter: cmd };
 	};
-	/** @type {WeakMap<Command, Refusal | null>} */
-	const verdicts = new WeakMap();
-	/** @param {Command} cmd */
-	const verdictOf = (cmd) => {
-		if (!verdicts.has(cmd)) verdicts.set(cmd, settingVerdict(cmd));
-		return verdicts.get(cmd) ?? null;
-	};
+	const verdictOf = perCommand(settingVerdict);
 	/** @param {Command} cmd */
 	const isNamedTrigger = (cmd) => {
 		const named = isNamed(asWritten(cmd.segment, cmd.spans));
