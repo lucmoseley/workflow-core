@@ -87,9 +87,42 @@ function scan(subject, ctx) {
 			...ctx,
 			typedArgs: true,
 			judged: ({ runs }) => runs(SHELLS).some(({ words }) => runsRm(words)),
+			observe: ({ runs }) => {
+				for (const run of runs(SHELLS)) observeRun(run.words, seen, lit);
+			},
 		},
 	);
 	return fell === null ? seen : { fell };
+}
+
+/**
+ * @param {string[]} run
+ * @param {(w: string) => { text: string, known: boolean }} lit
+ */
+function headOf(run, lit) {
+	const [first] = run;
+	if (first === undefined) return null;
+	const head = lit(first);
+	return head.known ? head.text.slice(head.text.lastIndexOf("/") + 1) : null;
+}
+
+/**
+ * @param {string[]} run
+ * @param {Scan} seen
+ * @param {(w: string) => { text: string, known: boolean }} lit
+ */
+function observeRun(run, seen, lit) {
+	switch (headOf(run, lit)) {
+		case "cd":
+			seen.cdSeen = true;
+			return;
+		case "export":
+		case "declare":
+		case "typeset":
+		case "readonly":
+		case "local":
+			return noteDeclare(run.slice(1), seen, lit);
+	}
 }
 
 /**
@@ -98,28 +131,16 @@ function scan(subject, ctx) {
  *   assigned: (name: string) => boolean }} with
  */
 function judgeRun(run, { seen, lit, assigned }) {
-	if (run.length === 0) return;
-	const head = lit(run[0] ?? "");
-	if (!head.known) return;
 	const args = run.slice(1);
-	switch (head.text.slice(head.text.lastIndexOf("/") + 1)) {
+	switch (headOf(run, lit)) {
 		case "rm":
 			return judgeRm(args, seen, lit, assigned);
-		case "cd":
-			seen.cdSeen = true;
-			return;
 		case "bash":
 		case "sh":
 		case "zsh":
 		case "dash":
 			if (!seen.shellRun) judgeShell(args, seen, lit);
 			return;
-		case "export":
-		case "declare":
-		case "typeset":
-		case "readonly":
-		case "local":
-			return judgeDeclare(args, seen, lit);
 	}
 }
 
@@ -208,7 +229,7 @@ function readScript(text, dashC, seen) {
  * @param {Scan} seen
  * @param {(w: string) => { text: string, known: boolean }} lit
  */
-function judgeDeclare(args, seen, lit) {
+function noteDeclare(args, seen, lit) {
 	for (const word of args) {
 		const m = DECLARATION.exec(word);
 		if (m && lit(m[2] ?? "").known) seen.declared.add(m[1] ?? "");

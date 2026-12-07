@@ -1,6 +1,7 @@
 const { isBackgroundJob } = require("./job-paths.js");
 const { readComment } = require("./gh-call-acts.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { perCommand } = require("./per-command.mts");
 const { refuseOnce } = require("./refuse-once.js");
 const { hasRoundMarker } = require("./round-marker.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
@@ -61,14 +62,14 @@ function readRounds(subject, ctx) {
 		!call.body.hidden &&
 		call.body.given &&
 		hasRoundMarker(call.body.text);
+	const callsOf = perCommand(
+		(/** @type {import("./shell-parse.js").Command} */ cmd) =>
+			ghRuns(cmd).flatMap((run) => readCall(run) ?? []),
+	);
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (const run of ghRuns(cmd)) {
-				const call = readCall(run);
-				if (!call) continue;
-				if (call.body.fault || call.body.hidden)
-					ctx.log(`${call.body.fault || "body hidden"} — round unseen`);
+			for (const call of callsOf(cmd)) {
 				const [issue] = call.issues;
 				if (issue !== undefined && isRound(call))
 					rounds.push({ issue, body: call.body.text });
@@ -76,11 +77,12 @@ function readRounds(subject, ctx) {
 		},
 		{
 			...ctx,
-			judged: (cmd) =>
-				ghRuns(cmd).some((run) => {
-					const call = readCall(run);
-					return call !== null && isRound(call);
-				}),
+			judged: (cmd) => callsOf(cmd).some(isRound),
+			observe: (cmd) => {
+				for (const { body } of callsOf(cmd))
+					if (body.fault || body.hidden)
+						ctx.log(`${body.fault || "body hidden"} — round unseen`);
+			},
 		},
 	);
 	return { rounds, fell };

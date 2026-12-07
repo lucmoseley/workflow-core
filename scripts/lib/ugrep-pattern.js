@@ -55,7 +55,6 @@ function decide(command, ctx) {
 	const refused = walkCommands(
 		parsed,
 		(cmd) => {
-			if (!judge(cmd.words, parsed.spans)) return;
 			verdict.fires = true;
 			if (silencesStderr(cmd.redirects())) verdict.silenced = true;
 		},

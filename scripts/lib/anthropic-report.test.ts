@@ -104,6 +104,7 @@ describe("a write it refuses", () => {
 		'env GH_REPO=anthropics/claude-code gh issue create --title "x" --body "y"',
 		'GH_REPO=anthropics/claude-code gh api repos/{owner}/{repo}/issues -f title="x"',
 		'export GH_REPO=anthropics/claude-code && gh issue create --title "x" --body "y"',
+		'export GH_REPO=anthropics/claude-code; gh issue create --title "x" --body "y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; gh issue create --title x --body y"',
 		'flock /l -c "GH_REPO=anthropics/claude-code gh issue create --title x --body y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',

@@ -413,10 +413,12 @@ function judgeScriptText(
 	/** @type {GhRefusal | null} */
 	let refused = null;
 	const clearsBefore = buildStatementClears(envClears, wrapperWords.length);
+	/** @type {WeakMap<import("./shell-parse.js").Command, import("./shell-words.js").EnvClear[]>} */
+	const clearsAt = new WeakMap();
 	const fell = walkCommands(
 		parseCommand(text),
 		(inner) => {
-			const clears = clearsBefore(inner.words, inner.spans);
+			const clears = clearsAt.get(inner) ?? [];
 			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: clears });
 		},
 		{
@@ -431,6 +433,9 @@ function judgeScriptText(
 			fallback,
 			launch,
 			judged: isGhJudged,
+			observe: (inner) => {
+				clearsAt.set(inner, clearsBefore(inner.words, inner.spans));
+			},
 		},
 	);
 	if (fell !== null) return { fell };

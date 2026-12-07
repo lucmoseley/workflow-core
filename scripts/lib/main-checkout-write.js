@@ -254,7 +254,7 @@ function findWrite(subject, ctx) {
 	const gitFell = walkGit(
 		parsed,
 		(call) => {
-			if (!found && isGitWrite(call)) found = { kind: "git", git: call };
+			found ??= { kind: "git", git: call };
 		},
 		{ ...ctx, judged: isGitWrite },
 		{ subs: WRITERS, noun: "main-checkout write", scope: "shared" },

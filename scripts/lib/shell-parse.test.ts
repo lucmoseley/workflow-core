@@ -12,6 +12,7 @@ import type {
 	GitWalkOpts,
 	GitWalkPorts,
 	RunScript,
+	WalkBase,
 	WalkPorts,
 } from "./shell-parse.js";
 import {
@@ -84,11 +85,16 @@ const ELSEWHERE = `${DIR}/elsewhere`;
 
 const ENV = { CLAUDE_PROJECT_DIR: SHARED };
 
-const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+const buildBase = (over: Partial<WalkBase> = {}): WalkBase => ({
 	cwd: "/start",
 	fallbackCwd: SHARED,
 	vars: {},
 	isDir: () => false,
+	...over,
+});
+
+const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+	...buildBase(),
 	judged: null,
 	...over,
 });
@@ -8098,7 +8104,7 @@ const walkGitWith = (
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
 		},
 		{
-			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
+			...buildBase({ fallbackCwd: SHARED, vars: ENV }),
 			judged: null,
 			treeClass,
 			log: (what, detail) => {
@@ -8495,7 +8501,7 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...buildPorts(), judged: null, treeClass, log: noop },
+			{ ...buildBase(), judged: null, treeClass, log: noop },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
 		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
@@ -9004,7 +9010,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...buildPorts(), judged: null, treeClass, log: noop },
+					{ ...buildBase(), judged: null, treeClass, log: noop },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -9389,7 +9395,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...buildPorts(), judged: null, treeClass, log: noop },
+				{ ...buildBase(), judged: null, treeClass, log: noop },
 				{
 					subs: ["checkout"],
 					noun: "branch move",
@@ -12522,20 +12528,50 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			buildPorts({ judged: (c) => c.words[0] === "git" }),
 		);
 		expect(refused?.words.join(" ")).toBe("git push");
-		expect(seen).toEqual(["b"]);
+		expect(seen).toEqual([]);
 	});
 
-	it("returns null, handing every command to fn, where nothing judged fell back", () => {
-		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+	it("hands fn only the commands its predicate accepts, on the main and fallback reads (#7321)", () => {
+		const parsed = parseCommand("ls; rm f; echo `a \\`rm g\\` c`; ls h");
 		const seen: string[] = [];
 		expect(
 			walkCommands(
 				parsed,
-				(c) => seen.push(c.words[0] ?? ""),
-				buildPorts({ judged: (c) => c.words[0] === "rm" }),
+				(c) => seen.push(c.words.join(" ")),
+				buildPorts({ judged: (c) => c.words[0] === "ls" }),
 			),
 		).toBeNull();
+		expect(seen).toEqual(["ls", "ls h"]);
+	});
+
+	it("hands every command to fn and refuses none where judged is null", () => {
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+		const seen: string[] = [];
+		expect(
+			walkCommands(parsed, (c) => seen.push(c.words[0] ?? ""), buildPorts()),
+		).toBeNull();
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
+	});
+
+	it("hands observe every command in walk order, each before fn, the fallback-read ones included (#7321)", () => {
+		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`");
+		const order: string[] = [];
+		walkCommands(
+			parsed,
+			(c) => order.push(`fn ${c.words[0]}`),
+			buildPorts({
+				judged: (c) => c.words[0] === "rm",
+				observe: (c) => order.push(`observe ${c.words[0]}`),
+			}),
+		);
+		expect(order).toEqual([
+			"observe ls",
+			"observe rm",
+			"fn rm",
+			"observe ls",
+			"observe a",
+			"observe echo",
+		]);
 	});
 
 	describe("a script fed to a shell on stdin or by -c (#7188)", () => {
@@ -12610,7 +12646,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			).toBeNull();
 		});
 
-		it("hands the command to fn where no run it judges fell back", () => {
+		it("neither refuses nor visits the command where its predicate judges no run", () => {
 			const seen: string[] = [];
 			expect(
 				walkCommands(
@@ -12621,7 +12657,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 					}),
 				),
 			).toBeNull();
-			expect(seen).toEqual(["bash"]);
+			expect(seen).toEqual([]);
 		});
 
 		it("returns a git call in that script as walkGit's refusal", () => {
@@ -12630,7 +12666,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 				parseCommand(Heredoc),
 				(c) => calls.push(c.sub),
 				{
-					...buildPorts(),
+					...buildBase(),
 					judged: () => true,
 					treeClass,
 					log: noop,
@@ -12639,6 +12675,53 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			);
 			expect(refused?.fallback).toBe("line-split");
 			expect(calls).toEqual([]);
+		});
+	});
+
+	describe("walkGit's gate and observer (#7321)", () => {
+		const gitWalk = (
+			command: string,
+			judged: GitWalkPorts["judged"],
+			order: string[],
+		) =>
+			walkGit(
+				parseCommand(command),
+				(c) => order.push(`fn ${c.sub}`),
+				{
+					...buildBase(),
+					judged,
+					observe: (c) => order.push(`observe ${c.sub}`),
+					treeClass,
+					log: noop,
+				},
+				{ subs: ["push", "fetch"], noun: "push", scope: "shared" },
+			);
+
+		it("observes every call in order before fn, and hands fn only the calls judged accepts", () => {
+			const order: string[] = [];
+			expect(
+				gitWalk("git fetch; git push", (c) => c.sub === "push", order),
+			).toBeNull();
+			expect(order).toEqual(["observe fetch", "observe push", "fn push"]);
+		});
+
+		it("returns a fallback-read call judged accepts, never handing it to fn", () => {
+			const order: string[] = [];
+			const refused = gitWalk(
+				'git fetch; x="a\nb"; git push; echo "\ngit s"',
+				(c) => c.sub === "push",
+				order,
+			);
+			expect(refused?.sub).toBe("push");
+			expect(order).toEqual(["observe fetch", "observe push"]);
+		});
+
+		it("visits every call and refuses none where judged is null", () => {
+			const order: string[] = [];
+			expect(
+				gitWalk('x="a\nb"; git push; echo "\ngit s"', null, order),
+			).toBeNull();
+			expect(order).toEqual(["observe push", "fn push"]);
 		});
 	});
 });
