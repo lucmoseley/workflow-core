@@ -3425,6 +3425,7 @@ function asWritten(text, spans) {
  * @property {number} conditional
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
+ * @property {boolean} inFunction
  * @property {boolean} [replaying]
  */
 
@@ -3925,6 +3926,7 @@ const buildScope = (parsed, vars, emptyUnset) => ({
 	conditional: parsed.conditional,
 	emptyUnset,
 	emptyNames: [],
+	inFunction: false,
 });
 
 /**
@@ -4133,7 +4135,10 @@ function storeAssignmentsLeftOf(walk, scopeOpenAt) {
 	const leading = words.slice(assignStart, assignEnd);
 	const at = leading.findIndex((w) => w.includes(buildSpanWord(site.span)));
 	if (at > 0)
-		Object.assign(walk.scope, evalScopeAt(walk, leading.slice(0, at)));
+		Object.assign(
+			walk.scope,
+			evalScopeAt(walk, leading.slice(0, at), site.head),
+		);
 }
 
 /**
@@ -4507,7 +4512,7 @@ function passCwdTarget(walk, cw, segIdx) {
 	const mayMove =
 		isSpliceUnread(parsed, segIdx, scope) ||
 		losesCwd(texts) ||
-		(cw.ran && isMaybeCd(own, codeReading(walk))) ||
+		(cw.ran && isMaybeCd(own, codeReading(walk, segIdx))) ||
 		aliasCallMovesCwd(called, walk);
 	return mayMove ? "" : null;
 }
@@ -4708,7 +4713,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 		cwdOf(walk),
 		scope.emptyUnset,
 	);
-	Object.assign(inner.scope, evalScopeAt(walk, leading));
+	Object.assign(inner.scope, evalScopeAt(walk, leading, segIdx));
 	inner.heldPastEnd = [];
 	const before = copyVars(inner.scope);
 	eachSegment(inner, noop);
@@ -4855,7 +4860,7 @@ function arithScope(walk, segment, segIdx) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "allexport">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "allexport" | "inFunction">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
@@ -4863,15 +4868,17 @@ const copyVars = (scope) => ({
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
 	allexport: scope.allexport,
+	inFunction: scope.inFunction,
 });
 
 /**
- * #6828
- * @param {Walk} walk @param {string[]} leading
+ * #6828 #7244
+ * @param {Walk} walk @param {string[]} leading @param {number} segIdx
  * @returns {ScopeVars}
  */
-function evalScopeAt(walk, leading) {
+function evalScopeAt(walk, leading, segIdx) {
 	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
+	scope.inFunction = isInFunction(walk.scope, walk.parsed, segIdx);
 	harvest(scope, leading, true);
 	forgetNames(scope, assignmentWrites(leading, scope.spans).unmodelled);
 	return copyVars(scope);
@@ -5123,9 +5130,9 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 	const { head, rest } = splitHead(own, "harvestExport");
 	const kind = exportKind(head, rest);
 	if (kind === null && !ATTRIBUTE_SETTERS.has(head)) return;
-	const unsets =
-		head === "unset" ||
-		(NAME_DECLARERS.has(head) && shellDefinitions(parsed).inBody[segIdx]);
+	const effect = declarationEffect(scope, parsed, head, segIdx);
+	if (effect === "none") return;
+	const unsets = effect === "unsets";
 	const expansion = buildScratchScope(scope, copyVars(scope));
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
 		if (!isName(name)) continue;
@@ -5140,6 +5147,32 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 		if (kind === "export" && sure) scope.exported.add(name);
 		else if (kind === "drop") scope.exported.delete(name);
 	}
+}
+
+/**
+ * #7244
+ * @param {Scope} scope @param {Parsed} parsed @param {string} head @param {number} segIdx
+ * @returns {"none" | "unsets" | "assigns"}
+ */
+function declarationEffect(scope, parsed, head, segIdx) {
+	if (head === "unset") return "unsets";
+	if (!NAME_DECLARERS.has(head)) return "assigns";
+	if (isInFunction(scope, parsed, segIdx)) return "unsets";
+	return head === "local" ? "none" : "assigns";
+}
+
+/** @param {Scope} scope @param {Parsed} parsed @param {number} segIdx */
+const isInFunction = (scope, parsed, segIdx) =>
+	scope.inFunction || runsInBody(parsed, segIdx);
+
+/** @param {Parsed} parsed @param {number} segIdx */
+function runsInBody(parsed, segIdx) {
+	if (entryAt(shellDefinitions(parsed).inBody, segIdx, "body mark"))
+		return true;
+	const { definitions, words } = segmentHead(
+		segmentAt(parsed.segments, segIdx),
+	);
+	return definitions.some((d) => d.form === "keyword") && words.length > 0;
 }
 
 /** @param {Scope} scope @param {string} name @param {boolean} loses */
@@ -5337,7 +5370,7 @@ function walkCommands(parsed, fn, ports) {
 				resolveWord: (word) => resolveWord(word, scope),
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
-				evalScope: () => evalScopeAt(walk, leading),
+				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
@@ -9998,7 +10031,7 @@ function stepRunCwd(walk, own, segIdx, isDir) {
 function stepCodeCwd(walk, own, segIdx, isDir) {
 	const { scope } = walk;
 	if (
-		!isMaybeCd(own, codeReading(walk)) ||
+		!isMaybeCd(own, codeReading(walk, segIdx)) ||
 		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
 	)
 		return;
@@ -10013,14 +10046,17 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 	forgetCdSets(scope);
 }
 
-/** @param {Walk} walk @returns {CodeReading} */
-function codeReading(walk) {
+/** @param {Walk} walk @param {number} segIdx @returns {CodeReading} */
+function codeReading(walk, segIdx) {
 	const { scope } = walk;
 	return {
 		text: (w) => headText(w, scope),
 		argText: (w) => scopeEvalText(w, scope),
 		spans: walk.parsed.spans,
-		callerScope: copyVars(scope),
+		callerScope: {
+			...copyVars(scope),
+			inFunction: isInFunction(scope, walk.parsed, segIdx),
+		},
 		vars: scope.vars,
 		functions: walk.functions,
 		aliases: walk.aliases,
@@ -10460,6 +10496,7 @@ const buildBareScope = (spans) => ({
 	conditional: -1,
 	emptyUnset: false,
 	emptyNames: [],
+	inFunction: false,
 });
 
 const SHELL_SET = [...CD_SETS, "_"];
