@@ -85205,6 +85205,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/place-new-issue.sh": [
+			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/file-issue.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -89165,6 +89166,7 @@
 		"self-plugin/hooks/hooks.json": [
 			"scripts/adopter-landing.test.ts",
 			"scripts/check-ci-status.test.ts",
+			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
