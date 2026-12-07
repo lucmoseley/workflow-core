@@ -1232,6 +1232,9 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(
 			statusOf(line({ binding: { limit: "allowance", why: "w" } })).boundBy,
 		).toBeNull();
+		expect(
+			statusOf(line({ binding: { limit: "admission", why: "w" } })).boundBy,
+		).toBeNull();
 	});
 
 	it("takes a launch-held tick's counts, its loop still running (#5905)", () => {

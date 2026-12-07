@@ -1360,25 +1360,16 @@ describe("a launch hold through the tick (#4354)", () => {
 					const admission = verdicts.shift() ?? null;
 					return { slots: admission?.slots ?? 0, admission };
 				},
-				launchBatch: (batch) =>
-					held
-						? {
-								launched: [],
-								refused: batch.map((launch) => ({
-									launch,
-									reason: "slots 0 — HOLD: held",
-								})),
-								heldOnAdmission: true,
-							}
-						: {
-								launched: batch.map((l) => ({
-									...l,
-									jobId: `job${l.issues[0]}`,
-									launchedAt: NOW,
-									finishedAt: null,
-								})),
-								refused: [],
-							},
+				...(held && {
+					launchBatch: (batch: Parameters<TickIo["launchBatch"]>[0]) => ({
+						launched: [],
+						refused: batch.map((launch) => ({
+							launch,
+							reason: "slots 0 — HOLD: held",
+						})),
+						heldOnAdmission: true,
+					}),
+				}),
 				appendTick: (tickRecord) => {
 					records.push(tickRecord);
 				},
