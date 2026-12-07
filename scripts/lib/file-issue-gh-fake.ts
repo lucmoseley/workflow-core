@@ -20,7 +20,24 @@ const ROUTE = String.raw`function routeFileIssueGh(argv, input, fs, dir) {
 	fs.appendFileSync(at("gh-calls"), joined + "\n");
 	if (joined.startsWith("issue create")) {
 		fs.writeFileSync(at("body-seen"), input);
+		fs.writeFileSync(at("created"), "");
 		return ok(has("create-silent") ? "" : buildCreateAnswer("acme/widgets", ${NEW}));
+	}
+	const serveRows = (f, keep) => {
+		const rows = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : [];
+		return ok(asRecorded("issueListRows", rows.filter(keep).map((r) => askedFields(argv, r))) + "\n");
+	};
+	const flag = (name) => argv[argv.indexOf(name) + 1];
+	if (joined.startsWith("issue list") && flag("--label") === "family-brake") {
+		if (has("brakes-fail")) return failed("HTTP 502: Bad Gateway\n");
+		const f = has("created") && has("brakes-after-create") ? at("brakes-after-create") : at("brakes");
+		return serveRows(f, (r) => flag("--state") === "all" || r.state === "OPEN");
+	}
+	if (joined.startsWith("issue list") && (flag("--label") ?? "").startsWith("origin:"))
+		return serveRows(at("window"), (r) => r.labels.some((l) => l.name === flag("--label")));
+	if (joined.startsWith("issue comment")) {
+		fs.appendFileSync(at("comments"), argv[2] + "\n" + input + "\n");
+		return ok("https://github.com/acme/widgets/issues/" + argv[2] + "#issuecomment-1\n");
 	}
 	if (joined.startsWith("issue list")) {
 		if (has("list-fails")) return failed("HTTP 502: Bad Gateway\n");

@@ -38,6 +38,8 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
+const { brakeCloseRefusal } = require("./lib/family-brake.mts");
+const { FAMILY_BRAKE_LABEL } = require("./lib/family-brake-label.mts");
 const {
 	buildFindingsRefusal,
 	hasRecordMention,
@@ -317,6 +319,22 @@ function checkFindingsOrFail(comment, repo, n) {
 }
 
 /**
+ * @param {string} comment
+ * @param {string} repo
+ * @param {Issue} issue
+ */
+function checkBrakeFindingsOrFail(comment, repo, issue) {
+	if (!issue.labels.includes(FAMILY_BRAKE_LABEL)) return;
+	checkRefusalOrFail("family brake", issue.number, () =>
+		brakeCloseRefusal(
+			issue.number,
+			readTicketComments(repo, issue.number),
+			comment,
+		),
+	);
+}
+
+/**
  * @param {string} check
  * @param {number} n
  * @param {() => string} refuse
@@ -517,6 +535,7 @@ function main() {
 	if (issue.state !== "closed") {
 		checkNoOpenChildOrFail(repo, n);
 		checkFindingsOrFail(comment, repo, n);
+		checkBrakeFindingsOrFail(comment, repo, issue);
 	}
 
 	if (!notPlanned) {

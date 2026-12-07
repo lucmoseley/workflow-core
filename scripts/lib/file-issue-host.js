@@ -6,6 +6,7 @@ const { now } = require("./check.js");
 const { readFdAll } = require("./read-fd.js");
 const { gitReader } = require("./git.js");
 const { readCommit } = require("./commit-sha.js");
+const { readSessionCalls } = require("./session-calls.mts");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -27,6 +28,7 @@ const buildHostPorts = () => ({
 			: fs.readFileSync(file, "utf8"),
 	readCommit: (rev) => readCommit(gitReader(), rev),
 	now,
+	readSession: (session) => readSessionCalls(session),
 });
 
 module.exports = { buildHostPorts, link };
