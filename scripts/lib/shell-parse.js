@@ -5451,14 +5451,13 @@ function isExecEnvClear([head, ...flags], spans) {
 	const exec = WRAPPERS.get("exec");
 	if (!exec || head === undefined || literal(head, spans).text !== "exec")
 		return false;
-	for (let i = 0; i < flags.length; ) {
-		const flag = flags[i] ?? "";
+	for (let i = 0, flag = flags[0]; flag !== undefined; flag = flags[i]) {
 		const { options, taken } = scanWrapperFlag(
 			exec,
 			[flag, flags[i + 1]],
 			spans,
 		);
-		if (options.some((o) => o.name === "-c")) return true;
+		if (options.some(isExecEnvClearOption)) return true;
 		i += 1 + taken;
 	}
 	return false;
@@ -5585,6 +5584,8 @@ function assignAlone(state, words, assigned, where) {
 
 const BARE_NAME_RE = /(?<![\w$])(?<!\$\{)[A-Za-z_]\w*/g;
 
+const ELEMENT_ASSIGN_RE = /^(\w+)\[/;
+
 /** @param {string[]} texts @param {boolean} empties */
 function assignedNames(texts, empties) {
 	/** @type {string[]} */
@@ -5593,8 +5594,8 @@ function assignedNames(texts, empties) {
 	const lostTo = [];
 	for (const t of texts) {
 		const name = beforeFirst(t, "=").replace(/\+$/, "");
-		const element = /^(\w+)\[/.exec(name)?.[1];
-		if (element !== undefined) lostTo.push(element);
+		const element = ELEMENT_ASSIGN_RE.exec(name);
+		if (element) lostTo.push(requiredGroup(element, 1, ELEMENT_ASSIGN_RE));
 		else if (empties || /^[^=]*\+=/.test(t)) lostTo.push(name);
 		else if (t.includes("=")) set.push(name);
 	}
@@ -11022,7 +11023,7 @@ function runScript(st, { script, from, flags }, spans) {
 	const innermostLaunch = {
 		lastpipe: parsedScript.lastpipe,
 		lastpipeEnv,
-		envAt: st.wrapperWords.length,
+		ownEnvFrom: st.wrapperWords.length,
 	};
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
 	const launched = buildLaunchedChdirs(st, spans);
@@ -11063,7 +11064,7 @@ function buildLaunchedChdirs(
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
 	wrapperWords.forEach((w, i) => {
-		if (i < (innermostLaunch?.envAt ?? 0)) return;
+		if (i < (innermostLaunch?.ownEnvFrom ?? 0)) return;
 		const name = assignedName(w, spans);
 		const cleared = envClears.some((c) => c.at > i && isNameCleared(c, name));
 		if (!cleared) env.set(name, isAssignment(w) ? w : null);
@@ -11126,8 +11127,9 @@ function clearEnv(st, only, except = []) {
 }
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
-function noteEnvOption(st, wrapper, { name, value }, read) {
-	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, name);
+function noteEnvOption(st, wrapper, option, read) {
+	const { name, value } = option;
+	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, option);
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
 		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
@@ -11138,10 +11140,13 @@ function noteEnvOption(st, wrapper, { name, value }, read) {
 	else if (name === "--preserve-env") st.preserved.push(...value.split(","));
 }
 
-/** #7214 @param {Strip} st @param {string} name */
-function noteExecOption(st, name) {
-	if (name === "-c") clearEnv(st, null);
+/** #7214 @param {Strip} st @param {WrapperOption} option */
+function noteExecOption(st, option) {
+	if (isExecEnvClearOption(option)) clearEnv(st, null);
 }
+
+/** @param {WrapperOption} option */
+const isExecEnvClearOption = ({ name }) => name === "-c";
 
 /**
  * @param {Strip} st

@@ -919,7 +919,7 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipeEnv
  */
 
-/** @typedef {ScriptLaunch & { envAt: number }} InnerLaunch */
+/** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
 /** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
 
