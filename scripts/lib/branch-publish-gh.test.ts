@@ -178,6 +178,21 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
+		"export S=gh; bash -c '$S pr create'",
+		"S=gh bash -c '$S pr create'",
+		`export S=gh; bash -c '$S pr create '"$1"`,
+	])(
+		"%s, a shell script's head read from an inherited variable (#7038)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it("S=gh; bash -c '$S pr create' passes, S not exported (#7038)", () => {
+		expect(denial("S=gh; bash -c '$S pr create'")).toBeNull();
+	});
+
+	it.each([
 		'x="gh pr view 1"; x="gh pr create --fill"; $x',
 		`bash -c 'x="gh pr view 1"; x="gh pr create --fill"; $x'`,
 	])("%s, a name reassigned in straight-line code (#6847)", (command) => {

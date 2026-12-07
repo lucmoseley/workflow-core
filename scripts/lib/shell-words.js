@@ -909,6 +909,10 @@ const WRAPPERS = new Map([
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
+/** @param {EnvClear} clear @param {string} name */
+const clearsName = (clear, name) =>
+	(clear.only ?? name) === name && !clear.except.includes(name);
+
 /** @type {RunEnv} */
 const NO_RUN_ENV = { wrapperWords: [], envClears: [] };
 
@@ -1079,9 +1083,7 @@ function carriesVar(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		0,
-		...envClears
-			.filter((c) => (c.only ?? name) === name && !c.except.includes(name))
-			.map((c) => c.at),
+		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
 	);
 	const last = wrapperWords
 		.slice(from)
@@ -1697,6 +1699,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	clearsName,
 	nestRun,
 	NO_RUN_ENV,
 	commandName,

@@ -198,6 +198,46 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		);
 	});
 
+	it.each([
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		`export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c 'e=eval; $e "$S"'`,
+		"e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash <<<'$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env -i e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		`export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit '"$1"`,
+	])(
+		"%s, a -c script's head read from an inherited variable, is refused (#7038)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
+		"e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; env -u e bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"e=env env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		"export S=gh; bash -c '$S pr create'",
+		`bash -c 'export x=gh; bash -c "\\$x pr create"'`,
+	])(
+		"%s, a -c script's head settled from an exported variable, logs nothing (#7038)",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).not.toHaveBeenCalled();
+		},
+	);
+
 	it("names the eval segment in the refusal", () => {
 		expect(
 			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),
