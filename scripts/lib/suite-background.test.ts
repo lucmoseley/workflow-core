@@ -898,6 +898,15 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops a timeout and its value spelt before a redirect stuck to them, keeping the redirect (#7216)", () => {
+		for (const [command, fix] of [
+			["timeout>/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout 5s>/dev/null npm test", ">/dev/null npm test"],
+			["timeout -k>/dev/null 30 590 npm test", ">/dev/null npm test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("re-issues the launch's own fields where one typed word holds both the wrapper and the launch (#6827)", () => {
 		for (const [command, fix] of [
 			['x="900 npm"; timeout $x run test', 'x="900 npm"; npm run test'],

@@ -141,14 +141,31 @@ function swapWords(seg, swaps) {
 	return lead + kept.join(" ") + trail;
 }
 
-/** @param {string[]} words @param {string[]} drop @param {string[]} put */
+/**
+ * #7216
+ * @param {string[]} words @param {string[]} drop @param {string[]} put
+ */
 function swap(words, drop, put) {
-	const at = words.findIndex((_, i) =>
-		drop.every((w, j) => words[i + j] === w),
-	);
-	return at < 0
-		? null
-		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
+	/** @param {number} at */
+	const stuck = (at) =>
+		drop.map((w, j) => {
+			const word = words[at + j];
+			if (word === w) return "";
+			if (word?.startsWith(w) && /^&?[<>]/.test(word.slice(w.length)))
+				return word.slice(w.length);
+			return null;
+		});
+	for (let at = 0; at + drop.length <= words.length; at++) {
+		const rests = stuck(at);
+		if (rests.every((r) => r !== null))
+			return [
+				...words.slice(0, at),
+				...put,
+				...rests.filter(Boolean),
+				...words.slice(at + drop.length),
+			];
+	}
+	return null;
 }
 
 /** @param {boolean} snapshot */
