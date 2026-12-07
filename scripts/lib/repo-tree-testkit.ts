@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { OUT } from "./read-edges-render.js";
+import { OUT } from "./read-edges-out.mts";
 
 export const writeIn = (root: string, file: string, body: string) => {
 	fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
