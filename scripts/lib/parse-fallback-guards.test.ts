@@ -322,6 +322,23 @@ const UNWALKED = new Set<string>([
 	"guard-practice-note",
 ]);
 
+// #7188
+const STDIN_SCRIPT_BLIND = new Set<string>([
+	"guard-check-sh",
+	"guard-claimed-bash-write",
+	"guard-cpu-load",
+	"guard-headroom-read",
+	"guard-job-dir-scratch",
+	"guard-npm-install",
+	"guard-main-checkout-write",
+	"guard-pip-install",
+	"guard-rm-unchecked",
+	"guard-root-scratch",
+	"guard-scratch-git",
+	"guard-self-match",
+	"guard-ugrep-pattern",
+]);
+
 const commandGuards = loadedCores("PreToolUse").filter(
 	(c): c is LoadedCore =>
 		!("loadFault" in c) && [c.field].flat().includes("command"),
@@ -357,9 +374,16 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			expect(JSON.stringify(verdict)).not.toContain("rule:parse-fallback");
 		});
 
-		it.each(buildFallbackShapes(command))(
-			"refuses the trigger in its %s shape with the shared deny",
-			(_shape, path, shaped) => {
+		const blind = STDIN_SCRIPT_BLIND.has(name);
+		const shapes = buildFallbackShapes(command);
+
+		it.each(
+			shapes.filter(
+				({ stdinScriptTwin }) => !(blind && stdinScriptTwin !== null),
+			),
+		)(
+			"refuses the trigger a $shape shape reads with the shared deny",
+			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
 				expect(deny).toContain("rule:parse-fallback");
 				expect(deny).toContain(
@@ -371,6 +395,20 @@ describe("every command guard refuses a judged command a fallback path read (#71
 				);
 			},
 		);
+
+		if (blind)
+			it.each(
+				shapes.flatMap(({ stdinScriptTwin, ...shape }) =>
+					stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+				),
+			)(
+				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+				({ shaped, stdinScriptTwin }) => {
+					expect(verdictOf(name, shaped)).toEqual(
+						verdictOf(name, stdinScriptTwin),
+					);
+				},
+			);
 	});
 
 	describe("guard-cpu-load on a capped load", () => {
@@ -380,13 +418,22 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
 		});
 
-		it.each(buildFallbackShapes(capped))(
-			"refuses it in its %s shape",
-			(_shape, _path, shaped) => {
-				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
-					"rule:parse-fallback",
-				);
-			},
-		);
+		it.each(
+			buildFallbackShapes(capped).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)("refuses it in a $shape shape", ({ shaped }) => {
+			expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
+				"rule:parse-fallback",
+			);
+		});
+
+		it.each(
+			buildFallbackShapes(capped).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin !== null,
+			),
+		)("passes it in a $shape shape, as on the main path", ({ shaped }) => {
+			expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
+		});
 	});
 });

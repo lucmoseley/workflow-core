@@ -1222,10 +1222,10 @@ describe("lib/suite-background.js", () => {
 		);
 	});
 
-	it("refuses an ANSI-C quoted script whose decoded body leaves a quote open, which the parser reads only line by line (#7141)", () => {
+	it("refuses the launch of an ANSI-C quoted script whose decoded body leaves a quote open, echoing the launch (#7141, #7188)", () => {
 		expect(
 			readDenyReason("flock /l -c $'timeout 590 npm run test -- -t it\\'s'"),
-		).toContain("one line at a time (rule:parse-fallback): timeout 590");
+		).toContain('one line at a time (rule:parse-fallback): flock /l -c $"…"');
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
