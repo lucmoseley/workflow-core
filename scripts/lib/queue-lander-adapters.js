@@ -230,11 +230,11 @@ function carriageReader(root, derived, beat) {
 			return "each dropped commit has a patch twin there";
 		if (isAbsorbedOn(root, sha, of, derived))
 			return "merging the dropped tip there changes only derived files";
-		const by = relandedBy(root, graphOf(of), sha);
-		if (by === null) return null;
-		return by.direct
-			? "a Relands line there names the dropped tip"
-			: `a Relands line there names ${by.named}, a re-land carrying the dropped tip`;
+		const reland = relandedBy(root, graphOf(of), sha);
+		if (reland === null) return null;
+		return reland.direct
+			? `a Relands line in ${reland.by} names the dropped tip`
+			: `a Relands line in ${reland.by} names ${reland.named}, a re-land carrying the dropped tip`;
 	};
 }
 

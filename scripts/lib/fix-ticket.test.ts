@@ -273,17 +273,18 @@ describe("dropTicketFiler", () => {
 	it("closes a ticket whose work a live queue ref carries with a comment naming that ref, its sha and how, and that it is not on main yet (#7117)", () => {
 		const f = dropFiler([], { 5: "open" });
 		const Q = "e".repeat(40);
+		const R = "f".repeat(40);
 
 		f.close(5, {
 			ref: "queue/implement-9-new",
 			sha: Q,
-			how: "a Relands line there names the dropped tip",
+			how: `a Relands line in ${R} names the dropped tip`,
 		});
 
 		expect(f.closes).toEqual([
 			{
 				n: 5,
-				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line there names the dropped tip. That ref is not on \`main\` yet, so \`dropped/wt-1\` stays until \`main\` holds the work.`,
+				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line in ${R} names the dropped tip. That ref is not on \`main\` yet, so \`dropped/wt-1\` stays until \`main\` holds the work.`,
 			},
 		]);
 	});
