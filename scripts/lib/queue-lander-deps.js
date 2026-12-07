@@ -175,6 +175,7 @@ function buildLanderDeps(
 			ciRepeats: built.repeatsGates === true,
 			suiteRepeats: built.repeatsSuite === true,
 			beat,
+			loaded: code?.loaded,
 		}),
 		tester: built,
 		ledger: fileLedger(files.ledger),

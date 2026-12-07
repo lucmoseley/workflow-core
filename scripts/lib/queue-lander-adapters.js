@@ -260,6 +260,7 @@ function readOtherTrackerRemotes(root) {
  * @param {() => void} [options.beat]
  * @param {(api: string) => unknown} [options.readRuleSuite]
  * @param {typeof runHook} [options.runGates]
+ * @param {() => string[]} [options.loaded]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -273,6 +274,7 @@ function queueGit(
 		beat = noop,
 		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
 		runGates = runHook,
+		loaded = () => [],
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
@@ -465,7 +467,7 @@ function queueGit(
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		hasLanderCode: (sha, of) => {
 			beat();
-			return hasLanderCode(root, sha, of);
+			return hasLanderCode(root, sha, of, loaded());
 		},
 		carriageOf,
 		deleteRef: (branch, sha, remote) => {
