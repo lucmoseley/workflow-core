@@ -76,7 +76,7 @@ const packs = (repo: string) =>
 
 const HOOK = path.join(__dirname, "..", ".husky", "pre-auto-gc");
 
-function commitWithHook(repo: string, hooked: boolean) {
+function gcWithHook(repo: string, hooked: boolean) {
 	const hooks = path.join(path.dirname(repo), "hooks");
 	fs.mkdirSync(hooks, { recursive: true });
 	if (hooked)
@@ -85,19 +85,7 @@ function commitWithHook(repo: string, hooked: boolean) {
 			`#!/bin/sh\nexec sh -e ${shellQuote(HOOK)}\n`,
 			{ mode: 0o755 },
 		);
-	return git(repo, [
-		"-c",
-		`core.hooksPath=${hooks}`,
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@t",
-		"commit",
-		"-q",
-		"--allow-empty",
-		"-m",
-		"next",
-	]);
+	return git(repo, ["-c", `core.hooksPath=${hooks}`, "gc", "--auto"]);
 }
 
 const runScript = (repo: string) =>
@@ -168,16 +156,16 @@ describe("the shared repo's gc step (#5938, #7267)", () => {
 	);
 
 	it(
-		"packs them from .husky/pre-auto-gc too, so the gc a commit starts prints no warning, deleting none",
+		"packs them from .husky/pre-auto-gc too, so git's own gc --auto prints no warning, deleting none",
 		() => {
 			const config = [["gc.auto", LOW_GC_AUTO]];
 			const unhooked = repoWithUnreachableBlobs(BLOBS_OVER_LOW_GC_AUTO, config);
-			expect(commitWithHook(unhooked.repo, false).stderr).toContain(WARNING);
+			expect(gcWithHook(unhooked.repo, false).stderr).toContain(WARNING);
 			const { repo, ids } = repoWithUnreachableBlobs(
 				BLOBS_OVER_LOW_GC_AUTO,
 				config,
 			);
-			expect(commitWithHook(repo, true).stderr).not.toContain(WARNING);
+			expect(gcWithHook(repo, true).stderr).not.toContain(WARNING);
 			expect(looseCount(repo)).toBeLessThan(Number(LOW_GC_AUTO));
 			const checked = git(repo, ["cat-file", "--batch-check"], ids.join("\n"));
 			expect(checked.stdout).not.toMatch(/ missing$/m);

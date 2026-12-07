@@ -2,6 +2,8 @@
 
 set -e
 # #7267
+# shellcheck source=scripts/lib/hook-root.sh
+[ ! -r "${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-root.sh" ] || . "${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-root.sh"
 packer="${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/pack-loose-objects.sh"
 gitdir=$(git rev-parse --absolute-git-dir) || {
   echo "pre-auto-gc: no git directory resolves, so loose objects were not packed before this gc." >&2
