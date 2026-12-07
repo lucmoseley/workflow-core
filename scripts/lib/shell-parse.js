@@ -2,7 +2,7 @@ const { posix } = require("node:path");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
-	spanWord,
+	buildSpanWord,
 	hasExpansion,
 	isBareSpan,
 	BARE_BODY,
@@ -3995,13 +3995,13 @@ function stepSegment(walk, typed, segIdx, fn) {
 
 /** #7199 @param {Walk} walk @param {number} scopeOpenAt */
 function storeAssignmentsLeftOf(walk, scopeOpenAt) {
-	const held = heldSubstitutionAt(walk.parsed, scopeOpenAt);
+	const held = substitutionHostAt(walk.parsed, scopeOpenAt);
 	if (held === null) return;
 	const { words, assignStart, assignEnd } = commandWords(held.host, {
 		place: buildSegmentPlace(walk.parsed, held.head),
 	});
 	const leading = words.slice(assignStart, assignEnd);
-	const at = leading.findIndex((w) => w.includes(spanWord(held.span)));
+	const at = leading.findIndex((w) => w.includes(buildSpanWord(held.span)));
 	if (at > 0)
 		Object.assign(walk.scope, evalScopeAt(walk, leading.slice(0, at)));
 }
@@ -4010,7 +4010,7 @@ function storeAssignmentsLeftOf(walk, scopeOpenAt) {
  * @param {Parsed} parsed @param {number} scopeOpenAt
  * @returns {{ head: number, host: string, span: number } | null}
  */
-function heldSubstitutionAt(parsed, scopeOpenAt) {
+function substitutionHostAt(parsed, scopeOpenAt) {
 	const lifted = parsed.liftedFrom.get(scopeOpenAt);
 	if (lifted) {
 		const at = scopeOpenAt + lifted.hostAfter;
@@ -4203,7 +4203,7 @@ function wordFields(word, scope, declares) {
 	const fields = splitFields(settled);
 	if (fields.length === 0) return null;
 	return fields.map((f) =>
-		knownText(f, []) === f ? f : spanWord(scope.spans.push(`'${f}`) - 1),
+		knownText(f, []) === f ? f : buildSpanWord(scope.spans.push(`'${f}`) - 1),
 	);
 }
 
@@ -9015,7 +9015,7 @@ function buildChain(head, steps, hold) {
 	for (const { at, opener, kind, next } of steps) {
 		const idx = hold(at, kind);
 		if (kind === HELD_SUBSTITUTION) substitutionSpans.push(idx);
-		segment += `${kind.kept(opener)}${spanWord(idx)}`;
+		segment += `${kind.kept(opener)}${buildSpanWord(idx)}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;

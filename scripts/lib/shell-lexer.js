@@ -1,5 +1,5 @@
 const {
-	spanWord,
+	buildSpanWord,
 	MARK_BYTES,
 	BARE_BODY,
 	EXTGLOB_SIGILS,
@@ -619,7 +619,7 @@ class Lexer {
 	/** @param {string} recorded */
 	recordSpan(recorded) {
 		this.spans.push(recorded);
-		return spanWord(this.spans.length - 1);
+		return buildSpanWord(this.spans.length - 1);
 	}
 
 	/** @param {string} c */

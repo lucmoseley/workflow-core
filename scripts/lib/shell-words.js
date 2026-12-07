@@ -74,7 +74,7 @@ const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 const RECORDED_SPAN = new RegExp(`${QUOTED}([0-9]+)${SENTINEL_BYTE}`, "g");
 
 /** @param {number} idx */
-const spanWord = (idx) => `${QUOTED}${idx}${SENTINEL_BYTE}`;
+const buildSpanWord = (idx) => `${QUOTED}${idx}${SENTINEL_BYTE}`;
 
 /** @param {string} text @param {string[]} spans */
 const restoreSpans = (text, spans) =>
@@ -1660,7 +1660,7 @@ module.exports = {
 	isAssignment,
 	QUOTED,
 	SENTINEL_BYTE,
-	spanWord,
+	buildSpanWord,
 	SCOPE_MARK,
 	OP_MARK,
 	MARK_BYTES,
