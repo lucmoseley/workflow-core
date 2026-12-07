@@ -1850,6 +1850,7 @@ const INDEX_SOURCES = [
 const TRIGGER_RE = /`rule:([a-z0-9-]+)`/g;
 
 const {
+	ACCESSOR_LIBS,
 	citedRuleIds,
 	emittedRuleIds,
 } = require("./lib/rule-emission-calls.js");
@@ -1866,10 +1867,9 @@ const EMITTER_ROOTS = ["scripts", ".claude"];
 
 const EMITTER_SKIP = new Set([...SKIP_DIRS, "worktrees"]);
 
-const NOT_EMITTERS = new Set([
-	path.join("scripts", "lib", "rule-text.js"),
-	path.join("scripts", "lib", "rule-text.sh"),
-]);
+const NOT_EMITTERS = new Set(
+	ACCESSOR_LIBS.map((lib) => path.join("scripts", "lib", lib)),
+);
 
 /**
  * @param {string} base

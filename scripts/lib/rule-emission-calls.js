@@ -1,3 +1,5 @@
+const ACCESSOR_LIBS = ["rule-text.js", "rule-text.sh"];
+
 const RULE_ID = "(?:rule:)?[a-z0-9]+(?:-[a-z0-9]+)*";
 
 const EMISSION_NAMES = {
@@ -99,6 +101,7 @@ function directRuleCounts(text) {
 }
 
 module.exports = {
+	ACCESSOR_LIBS,
 	citedRuleIds,
 	directAccessorCalls,
 	directRuleCounts,
