@@ -2320,7 +2320,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					]);
 				});
 
-				it("holds a Biome binary a session launched directly, and the route's wrapper, but not the binary under a wrapper (#7313)", () => {
+				it("holds a Biome binary a session launched directly, and the route's wrapper, but not the binary under a wrapper or the editor server (#7313)", () => {
 					const { suiteDir, tscDir } = queues();
 					const Binary =
 						"/r/.dep-stores/c4/node_modules/@biomejs/cli-linux-arm64/biome check --write a.js";
@@ -2332,6 +2332,8 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 								55: Route,
 								56: Binary,
 								66: "grep @biomejs/cli-linux-arm64/biome notes",
+								77: "/r/node_modules/@biomejs/cli-linux-arm64/biome lsp-proxy",
+								88: "/r/node_modules/@biomejs/cli-linux-arm64/biome __run_server",
 							},
 							{ 56: 55 },
 						),

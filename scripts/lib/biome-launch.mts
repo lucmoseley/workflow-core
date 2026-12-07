@@ -11,6 +11,10 @@ export function biomeCommand(cwd: string): string {
 	return fs.existsSync(local) ? local : "biome";
 }
 
+export function buildNotStartedMessage(detail: string, again: string): string {
+	return `biome would not start: ${detail}; put Biome on PATH or set WFC_BIOME to it (\`npm install\` restores node_modules/.bin/biome), then ${again}`;
+}
+
 export function deathSignal(r: {
 	status: number | null;
 	signal: NodeJS.Signals | null;
