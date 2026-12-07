@@ -722,7 +722,7 @@ function liveReads(root) {
 			gh(["run", "rerun", String(run), "--failed"]);
 		},
 		repush: (to, sha) => {
-			if (!deleteRemoteRef(root, to, sha)) return false;
+			if (deleteRemoteRef(root, to, sha) === "moved") return false;
 			createRemoteRef(root, to, sha);
 			return true;
 		},
