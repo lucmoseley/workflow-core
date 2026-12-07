@@ -833,20 +833,6 @@ function splicedText(values, s) {
 	return scriptSafeText(value, s.double);
 }
 
-/** @param {Scope} scope @returns {SpliceWord} */
-const outerSplice = (scope) => (word) =>
-	scriptSafeText(outerValue(word.name, scope), word.double);
-
-/** #7136 @param {string | null} name @param {Scope} scope */
-function outerValue(name, scope) {
-	const probed = probeSplice(name, scope);
-	if (probed.kind === "local") return probed.value;
-	const env = name === null ? undefined : scope.vars[name];
-	return probed.kind === "env" && env !== undefined
-		? literalValue(env, scope, "strict")
-		: null;
-}
-
 /** @param {string | null} value @param {boolean} double */
 function scriptSafeText(value, double) {
 	if (!value || /['"\\`$(){}<\n\r]/.test(value)) return null;
@@ -3075,7 +3061,7 @@ function scriptWordValue(tracker, wordFrom, splice = null) {
 	return closedPiecesValue(out.slice(wordFrom), spans, splice);
 }
 
-/** @typedef {(word: SplicedWord) => string | null} SpliceWord */
+/** @typedef {(word: SplicedWord) => string} SpliceWord */
 
 /** #6697 @param {InstanceType<typeof Lexer>} tracker @param {number} wordFrom */
 function recordScriptSplices(tracker, wordFrom) {
@@ -3197,8 +3183,8 @@ const EMPTY_SUBSTITUTION = "$()";
  */
 function expandedName(raw, end, name, { double, splice }) {
 	const written = `\${${name}}`;
-	const spliced = splice?.({ name, written, double }) ?? null;
-	if (spliced !== null) return { text: spliced, end, runs: null };
+	if (splice)
+		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
 		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
 	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
@@ -3228,11 +3214,12 @@ function expandedAt(raw, at, double, splice) {
 			double,
 			splice,
 		});
-	const special =
-		c === "$" && SPECIAL_PARAM_RE.test(next)
-			? (splice?.({ name: null, written: `$${next}`, double }) ?? null)
-			: null;
-	if (special !== null) return { text: special, end: at + 2, runs: null };
+	if (splice && c === "$" && SPECIAL_PARAM_RE.test(next))
+		return {
+			text: splice({ name: null, written: `$${next}`, double }),
+			end: at + 2,
+			runs: null,
+		};
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
@@ -3241,8 +3228,9 @@ function expandedAt(raw, at, double, splice) {
 	const braced = BRACED_NAME_RE.exec(expansion);
 	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
-		text:
-			splice?.({ name: bracedName, written: expansion, double }) ?? expansion,
+		text: splice
+			? splice({ name: bracedName, written: expansion, double })
+			: expansion,
 		end,
 		runs: null,
 	};
@@ -5042,7 +5030,6 @@ function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
 		const [first, ...later] = unwrap(words, scope.spans, judged, {
 			stdin: stdin(),
 			lastpipeEnv: isLastpipeEnvOn(),
-			splice: outerSplice(scope),
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
@@ -5917,10 +5904,7 @@ function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
-	const unwrapped = unwrap(own, walk.scope.spans, [], {
-		stdin,
-		splice: outerSplice(walk.scope),
-	});
+	const unwrapped = unwrap(own, walk.scope.spans, [], { stdin });
 	const runs = how.unwrapped
 		? unwrapped
 		: [
@@ -10190,14 +10174,14 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
- * @param {{ stdin?: string | null, lastpipeEnv?: boolean, splice?: SpliceWord | null }} [launch]
+ * @param {{ stdin?: string | null, lastpipeEnv?: boolean }} [launch]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
 function unwrap(
 	words,
 	spans,
 	judged = [],
-	{ stdin = null, lastpipeEnv = false, splice = null } = {},
+	{ stdin = null, lastpipeEnv = false } = {},
 ) {
 	/** @type {PendingRun[]} */
 	const pending = [];
@@ -10205,13 +10189,16 @@ function unwrap(
 	const launched = lastpipeEnv
 		? { ...bare, lastpipeEnv: /** @type {const} */ (true) }
 		: bare;
-	const first = stripRun(launched, { spans, judged, pending, stdin, splice });
+	const first = stripRun(launched, {
+		spans,
+		judged,
+		pending,
+		stdin,
+	});
 	/** @type {Unwrapped[]} */
 	const later = [];
 	for (let run = pending.shift(); run !== undefined; run = pending.shift())
-		later.push(
-			stripRun(run, { spans, judged, pending, stdin: run.stdin, splice }),
-		);
+		later.push(stripRun(run, { spans, judged, pending, stdin: run.stdin }));
 	return [first, ...later];
 }
 
@@ -10227,11 +10214,11 @@ function unwrapArgv(argv) {
 
 /**
  * @param {Unwrapped} run
- * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, splice: SpliceWord | null }} with
+ * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null }} with
  * @returns {Unwrapped}
  */
-function stripRun(run, { spans, judged, pending, stdin, splice }) {
-	const st = buildStrip(run, judged, pending, { stdin, splice });
+function stripRun(run, { spans, judged, pending, stdin }) {
+	const st = buildStrip(run, judged, pending, stdin);
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -10326,15 +10313,10 @@ const buildBareRun = (words) => ({
  * @param {Unwrapped} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
- * @param {{ stdin?: string | null, splice?: SpliceWord | null }} [launch]
+ * @param {string | null} [stdin]
  * @returns {Strip}
  */
-const buildStrip = (
-	run,
-	judged,
-	pending,
-	{ stdin = null, splice = null } = {},
-) => ({
+const buildStrip = (run, judged, pending, stdin = null) => ({
 	ws: [...run.words],
 	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
 	judged,
@@ -10361,7 +10343,6 @@ const buildStrip = (
 	stdin,
 	stdinScriptUnread: false,
 	pending,
-	splice,
 });
 
 /** @param {Strip} st @param {number} n */
@@ -10417,7 +10398,6 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} opensScript
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
- * @property {SpliceWord | null} splice
  */
 
 /**
@@ -10619,19 +10599,22 @@ const shellStringIn = (st, w, spans) =>
  * @returns {ReceivedScript}
  */
 function receivedScript(st, at, spans) {
-	/** @param {() => string | null} unread */
-	const read = (unread) =>
+	/** @param {SpliceWord | null} outer */
+	const scriptText = (outer) =>
 		at
-			.map((i) => {
-				const { splice } = st;
-				const outer =
-					splice === null || st.wordAt[i] === null
-						? null
-						: (/** @type {SplicedWord} */ word) => splice(word) ?? unread();
-				return closedPiecesValue(st.ws[i] ?? "", spans, outer).text;
-			})
+			.map(
+				(i) =>
+					closedPiecesValue(
+						st.ws[i] ?? "",
+						spans,
+						st.wordAt[i] === null ? null : outer,
+					).text,
+			)
 			.join(" ");
-	return { script: read(() => null), located: read(() => UNREAD_SPLICE) };
+	return {
+		script: scriptText(null),
+		located: scriptText(() => UNREAD_SPLICE),
+	};
 }
 
 /** @typedef {{ script: string, located: string }} ReceivedScript */
