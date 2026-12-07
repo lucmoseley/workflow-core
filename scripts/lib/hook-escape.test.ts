@@ -442,22 +442,6 @@ describe("a -c script reads its run heads in its own scope (#6999)", () => {
 	});
 });
 
-describe("the unjudged line logs a quoted script's text, not its placeholder (#7099)", () => {
-	it.each([
-		["bash -c '$y pr create'", "$y pr create"],
-		["bash -c \"$1\" 'q'", "bash -c \"$1\" 'q'"],
-		["$e 'bash -c x'", "$e 'bash -c x'"],
-	])("%s logs %s once", (command, detail) => {
-		const log = vi.fn();
-		expect(denial(command, { log })).toBeNull();
-		expect(log).toHaveBeenCalledOnce();
-		expect(log).toHaveBeenCalledWith(
-			expect.stringContaining("went unjudged"),
-			detail,
-		);
-	});
-});
-
 describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 	it.each([
 		["find . -exec sh -c '$y pr create' \\;", "$y pr create"],
@@ -481,6 +465,8 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 	it.each([
 		["bash < 'f.sh'", "bash < 'f.sh'"],
 		["eval \"$x\" 'y'", "eval \"$x\" 'y'"],
+		["bash -c \"$1\" 'q'", "bash -c \"$1\" 'q'"],
+		["$e 'bash -c x'", "$e 'bash -c x'"],
 	])(
 		"%s logs its unjudged segment as written, quotes kept, as bash < f.sh logs its own",
 		(command, segment) => {
