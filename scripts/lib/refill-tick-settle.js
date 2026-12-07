@@ -134,7 +134,7 @@ const isControlBarred = (control, now) =>
  */
 function launchUntilBarred(batches, barOf, launch) {
 	/** @type {Outcome} */
-	const outcome = { launched: [], refused: [], barred: null };
+	const outcome = { launched: [], refused: [], barred: null, hold: null };
 	for (const [i, batch] of batches.entries()) {
 		const bar = barOf();
 		if (bar !== null) {
@@ -144,6 +144,9 @@ function launchUntilBarred(batches, barOf, launch) {
 		const r = launch(batch);
 		outcome.launched.push(...r.launched);
 		outcome.refused.push(...r.refused);
+		outcome.hold =
+			admissionHoldOf(r.refused) ??
+			(r.launched.length > 0 ? null : outcome.hold);
 		const { resumeRefused: reason } = r;
 		if (reason) {
 			outcome.refused.push(
@@ -199,7 +202,8 @@ function clashNotes(skipped) {
 
 /**
  * @typedef {BatchOutcome & {barred: {by: string,
- *   unreached: import("./refill-decide.js").Launch[]}|null}} Outcome
+ *   unreached: import("./refill-decide.js").Launch[]}|null,
+ *   hold: string|null}} Outcome
  */
 
 /** @param {Outcome} o */
@@ -520,7 +524,7 @@ function settleTick(
 	return {
 		decision: late ?? decision,
 		launched: outcome.launched.length + started,
-		admissionHold: admissionHoldOf(outcome.refused),
+		admissionHold: outcome.hold,
 	};
 }
 

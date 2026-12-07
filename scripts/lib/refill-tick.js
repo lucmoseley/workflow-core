@@ -666,10 +666,13 @@ function tendClosedParks(served) {
  * @param {string} root
  * @returns {string|null}
  */
-const admitResume = (root) =>
-	readFreeSlots(root).slots > 0
-		? null
+function admitResume(root) {
+	const { slots, admission } = readFreeSlots(root);
+	if (slots > 0) return null;
+	return admission
+		? refillBatch.buildAdmissionHoldLine(admission.reason)
 		: "admission's re-read finds no free slot";
+}
 
 const staggerResume = () => sleepSync(refillBatch.readStaggerMs());
 

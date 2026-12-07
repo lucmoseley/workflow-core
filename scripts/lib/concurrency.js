@@ -1,5 +1,6 @@
 const { heldFields } = require("./admission-figures.js");
 const { caught, orFallback } = require("./caught.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
@@ -26,6 +27,7 @@ const RETAIN_MS = 28 * DAY_MS;
 const LOOP_OFF = "loop not running";
 const LAUNCH_HOLD = "launch hold";
 const WINDOWS_MEMORY = "Windows memory";
+const SESSIONS_FILL = " sessions fill the ceiling of ";
 const NONE = "none";
 // guess, #3315
 const SPREAD_CAP = 10;
@@ -120,6 +122,16 @@ function policyFailing(input, decision) {
 }
 
 /**
+ * @param {number|string|null} sessions
+ * @param {number|string|null} ceiling
+ * @returns {Failing}
+ */
+const buildSessionsFill = (sessions, ceiling) => ({
+	limit: "CPU",
+	why: `${sessions}${SESSIONS_FILL}${ceiling}`,
+});
+
+/**
  * @param {AdmissionJson|null} a
  * @returns {Failing[]}
  */
@@ -151,10 +163,7 @@ function resourceFailing(a) {
 	if (load.overloaded)
 		out.push({ limit: "CPU", why: `load1 ${load.load1} over ${load.ceiling}` });
 	else if (cpu.full || cpu.slots === 0)
-		out.push({
-			limit: "CPU",
-			why: `${cpu.sessions} sessions fill the ceiling of ${cpu.ceiling}`,
-		});
+		out.push(buildSessionsFill(cpu.sessions, cpu.ceiling));
 	return out;
 }
 
@@ -183,7 +192,7 @@ function failingLimb(f, t) {
 	if (f.limit === WINDOWS_MEMORY) return WINDOWS_MEMORY;
 	if (f.limit !== "CPU") return;
 	if (f.why.startsWith("load1 ")) return "load";
-	return f.why.includes(" sessions fill ") ? "sessions" : null;
+	return f.why.includes(SESSIONS_FILL) ? "sessions" : null;
 }
 
 /**
@@ -199,6 +208,7 @@ function failingAt({ input, decision, admission }) {
 
 const SESSION_CEILING =
 	/^(\d+) session\(s\) running on the machine.* against the (\d+)-session CPU ceiling/;
+const WINDOWS_HELD = / held on Windows memory|memory Windows cannot back/;
 
 /**
  * @param {string} reason
@@ -206,21 +216,20 @@ const SESSION_CEILING =
  */
 function admissionHoldFailing(reason) {
 	if (reason.startsWith("load1 ")) return { limit: "CPU", why: reason };
-	if (reason.includes(" held on Windows memory"))
-		return { limit: WINDOWS_MEMORY, why: reason };
 	const ceiling = SESSION_CEILING.exec(reason);
 	if (ceiling)
-		return {
-			limit: "CPU",
-			why: `${ceiling[1]} sessions fill the ceiling of ${ceiling[2]}`,
-		};
+		return buildSessionsFill(
+			requiredGroup(ceiling, 1, SESSION_CEILING),
+			requiredGroup(ceiling, 2, SESSION_CEILING),
+		);
+	if (WINDOWS_HELD.test(reason)) return { limit: WINDOWS_MEMORY, why: reason };
 	return { limit: "memory", why: reason };
 }
 
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, admissionHold?: string|null,
+ *   admission: AdmissionJson|null, admissionHold: string|null,
  *   liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
@@ -276,18 +285,21 @@ function waitingOffSeat(agents, typedSeat) {
  */
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
-	const held = tick.admissionHold
+	const holdFailing = tick.admissionHold
 		? admissionHoldFailing(tick.admissionHold)
 		: null;
-	const [binding = null, ...also] = held
-		? [held, ...failingAt(tick).filter((f) => f.limit !== held.limit)]
+	const [binding = null, ...also] = holdFailing
+		? [
+				holdFailing,
+				...failingAt(tick).filter((f) => f.limit !== holdFailing.limit),
+			]
 		: failingAt(tick);
 	const admitted = a?.memory.live.count ?? null;
 	const live = admitted === null ? null : admitted + liveChange;
 	return {
 		at: new Date(input.now).toISOString(),
 		live,
-		ceiling: held || !a || admitted === null ? live : admitted + a.slots,
+		ceiling: holdFailing || !a || admitted === null ? live : admitted + a.slots,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
 		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
@@ -551,6 +563,7 @@ function readConcurrencyStatus(now) {
 	return {
 		live: tick?.live ?? null,
 		ceiling: tick?.ceiling ?? null,
+		bound: tick?.binding?.limit ?? null,
 		working: tick?.working ?? null,
 		printRuns: tick?.printRuns ?? null,
 		waiting: tick?.waiting ?? null,

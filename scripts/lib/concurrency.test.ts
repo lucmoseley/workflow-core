@@ -2,7 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdmissionJson, MemoryBreakdown } from "./admission.js";
+import {
+	type AdmissionJson,
+	buildSessionCeilingText,
+	type MemoryBreakdown,
+} from "./admission.js";
 import {
 	buildBlockText,
 	buildTickRecord,
@@ -15,6 +19,7 @@ import {
 	type UnlistedDir,
 	type UnlistedRead,
 } from "./concurrency.js";
+import { buildOverloadText } from "./cpu-sample.js";
 import {
 	CHECKOUTS_HELD,
 	type Decision,
@@ -46,9 +51,16 @@ const noArgv = () => null;
 const record = (
 	tick: Omit<
 		Parameters<typeof buildTickRecord>[0],
-		"liveChange" | "agents" | "argvOf"
-	>,
-) => buildTickRecord({ ...tick, liveChange: 0, agents: null, argvOf: noArgv });
+		"liveChange" | "agents" | "argvOf" | "admissionHold"
+	> & { admissionHold?: string },
+) =>
+	buildTickRecord({
+		admissionHold: null,
+		...tick,
+		liveChange: 0,
+		agents: null,
+		argvOf: noArgv,
+	});
 
 const buildMinute = (ms: number, sessions: number | null) => ({
 	ts: iso(ms),
@@ -791,6 +803,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				input: buildInput({ freeSlots: 0, typedSeat }),
 				decision: buildLaunched(0),
 				admission: buildAdmission({ slots: 0 }),
+				admissionHold: null,
 				liveChange: 0,
 				agents: rows,
 				argvOf: noArgv,
@@ -827,6 +840,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			admissionHold: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -840,6 +854,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 0 }),
 			decision: buildLaunched(0),
 			admission: buildAdmission({ slots: 0 }),
+			admissionHold: null,
 			liveChange: -1,
 			agents: null,
 			argvOf: noArgv,
@@ -849,7 +864,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 	});
 
 	describe("a launch refused on admission mid-tick (#7329)", () => {
-		const Hold =
+		const testsHeld =
 			"1 queued test run(s) are held on Windows memory, so no session is added until they run (#4956)";
 		const buildMember = (root: string, n: number) => ({
 			root,
@@ -859,8 +874,8 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			seat: "s",
 			reason: "soonest reset" as const,
 		});
-		const settleBatches = (secondAdmits: boolean) => {
-			const input = buildInput({ freeSlots: 3 });
+		const buildSettledRecord = (refusedRoot: string | null) => {
+			const input = buildInput({ freeSlots: 4 });
 			const decision: Decision = {
 				launches: [
 					buildMember("/a", 1),
@@ -894,12 +909,12 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 						damaged: null,
 					}),
 					launchBatch: (batch) =>
-						batch[0].root === "/b" && !secondAdmits
+						batch[0].root === refusedRoot
 							? {
 									launched: [],
 									refused: batch.map((launch) => ({
 										launch,
-										reason: `slots 0 — HOLD: ${Hold}`,
+										reason: `slots 0 — HOLD: ${testsHeld}`,
 									})),
 								}
 							: {
@@ -926,7 +941,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			return buildTickRecord({
 				input,
 				decision: settled.decision,
-				admission: buildAdmission({ slots: 3 }),
+				admission: buildAdmission({ slots: 4 }),
 				admissionHold: settled.admissionHold,
 				liveChange: settled.launched,
 				agents: null,
@@ -935,52 +950,68 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		};
 
 		it("records no room left and binds on the refusal's limit", () => {
-			const r = settleBatches(false);
+			const r = buildSettledRecord("/b");
 			expect(r.live).toBe(LIVE_COUNT + 2);
 			expect(r.ceiling).toBe(r.live);
-			expect(r.binding).toEqual({ limit: "Windows memory", why: Hold });
-		});
-
-		it("keeps the opening admission's ceiling where every launch admits", () => {
-			const r = settleBatches(true);
-			expect(r.live).toBe(LIVE_COUNT + 3);
-			expect(r.ceiling).toBe(LIVE_COUNT + 3);
-			expect(r.binding).toBeNull();
+			expect(r.binding).toEqual({ limit: "Windows memory", why: testsHeld });
 		});
 
 		it.each([
+			{ name: "every launch admits", refusedRoot: null, launched: 3 },
 			{
-				hold: "load1 50 is at or above the 48 ceiling (#830)",
-				binding: {
-					limit: "CPU",
-					why: "load1 50 is at or above the 48 ceiling (#830)",
-				},
+				name: "a later batch launches past the hold",
+				refusedRoot: "/a",
+				launched: 1,
+			},
+		])(
+			"keeps the opening admission's ceiling where $name",
+			({ refusedRoot, launched }) => {
+				const r = buildSettledRecord(refusedRoot);
+				expect(r.live).toBe(LIVE_COUNT + launched);
+				expect(r.ceiling).toBe(LIVE_COUNT + 4);
+				expect(r.binding).toBeNull();
+			},
+		);
+
+		it.each([
+			{
+				hold: buildOverloadText({ load1: 50, ceiling: 48, overloaded: true }),
+				limit: "CPU",
+				limb: "load",
 			},
 			{
-				hold: "12 session(s) running on the machine against the 12-session CPU ceiling (#2141), so 0 slot(s)",
-				binding: { limit: "CPU", why: "12 sessions fill the ceiling of 12" },
+				hold: buildSessionCeilingText({
+					sessions: 12,
+					ceiling: 12,
+					slots: 0,
+					idleSpares: null,
+					full: true,
+					unknown: null,
+				}),
+				limit: "CPU",
+				limb: "sessions",
+			},
+			{
+				hold: "1200 MB available, less 900 MB of guest free memory Windows cannot back",
+				limit: "Windows memory",
+				limb: "Windows memory",
 			},
 			{
 				hold: "1200 MB available; one more needs 2400 MB",
-				binding: {
-					limit: "memory",
-					why: "1200 MB available; one more needs 2400 MB",
-				},
+				limit: "memory",
+				limb: "memory",
 			},
-		])(
-			"names $binding.limit off the hold reason $hold",
-			({ hold, binding }) => {
-				const r = record({
-					input: buildInput({ freeSlots: 2 }),
-					decision: buildLaunched(1),
-					admission: buildAdmission({ slots: 2 }),
-					admissionHold: hold,
-				});
-				expect(r.binding).toEqual(binding);
-				expect(r.ceiling).toBe(r.live);
-				expect(tickLimb(r)).not.toBeNull();
-			},
-		);
+		])("names $limit off the hold reason $hold", ({ hold, limit, limb }) => {
+			const r = record({
+				input: buildInput({ freeSlots: 2 }),
+				decision: buildLaunched(1),
+				admission: buildAdmission({ slots: 2 }),
+				admissionHold: hold,
+			});
+			expect(r.binding?.limit).toBe(limit);
+			expect(r.ceiling).toBe(r.live);
+			expect(tickLimb(r)).toBe(limb);
+		});
 	});
 
 	it("says the last tick filled the free slots, not that one is free, where its launches reached the ceiling (#3770)", () => {
@@ -988,6 +1019,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			admissionHold: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -1011,6 +1043,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			admissionHold: null,
 			liveChange: 0,
 			agents,
 			argvOf: noArgv,
@@ -1037,6 +1070,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			admissionHold: null,
 			liveChange: 0,
 			agents: [
 				...agents,
@@ -1089,6 +1123,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	const Unread = {
 		live: null,
 		ceiling: null,
+		bound: null,
 		working: null,
 		printRuns: null,
 		waiting: null,
@@ -1129,6 +1164,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(line({ live: 1 }), line())).toEqual({
 			live: 9,
 			ceiling: 9,
+			bound: "memory",
 			working: 6,
 			printRuns: 2,
 			waiting: null,

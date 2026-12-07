@@ -94,7 +94,7 @@ function buildWouldRunLine(call) {
  */
 
 const SET_HEADER = /^\s*(REFUSED: |DROPPING |CAPPED: )/;
-const ADMISSION_HOLD = /^slots 0 — HOLD: /;
+const ADMISSION_HOLD = /^slots 0 — HOLD\b:?\s*/;
 /** @param {string} reason */
 const isHeldRefusal = (reason) =>
 	ADMISSION_HOLD.test(reason) || reason.startsWith(LOOP_BARRED.trim());
@@ -108,6 +108,9 @@ const admissionHoldOf = (refused) =>
 		.map((r) => r.reason)
 		.find((reason) => ADMISSION_HOLD.test(reason))
 		?.replace(ADMISSION_HOLD, "") ?? null;
+
+/** @param {string} reason */
+const buildAdmissionHoldLine = (reason) => `slots 0 — HOLD: ${reason}`;
 
 /**
  * @param {string} out
@@ -383,6 +386,7 @@ function launchOrResume(batch, io) {
 module.exports = {
 	admissionHoldOf,
 	adoptLaunching,
+	buildAdmissionHoldLine,
 	batchesOf,
 	buildWouldRunLine,
 	dispatchCall,
