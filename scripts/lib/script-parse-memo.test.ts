@@ -161,19 +161,22 @@ describe("a shared script parse", () => {
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
-			memoScriptParse(["echo hi", spans, null, false], () => ({
-				commands: [
-					{
-						words: ["seeded"],
-						leading: [],
-						chdirs: [],
-						unread: [],
-						stdin: null,
-					},
-				],
-				lastpipeEnv: false,
-				spansAfter: spans,
-			}));
+			memoScriptParse(
+				[{ script: "echo hi", located: "echo hi" }, spans, null, false],
+				() => ({
+					commands: [
+						{
+							words: ["seeded"],
+							leading: [],
+							chdirs: [],
+							unread: [],
+							stdin: null,
+						},
+					],
+					lastpipeEnv: false,
+					spansAfter: spans,
+				}),
+			);
 			walkCommands(
 				parsed,
 				(cmd) => {
