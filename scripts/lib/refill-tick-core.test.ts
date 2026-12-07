@@ -721,7 +721,7 @@ describe("an unread listing on the tick (#6541)", () => {
 		expect(unread).toEqual([]);
 	});
 
-	it.each([
+	it.each<[string, RegistryListing]>([
 		[
 			"lists a session",
 			{ seats: [SEAT], faults: [], agents: [{ sessionId: "s1" }] },
@@ -730,7 +730,7 @@ describe("an unread listing on the tick (#6541)", () => {
 	])(
 		"leaves the empty listing unread where the registry %s (#7111)",
 		async (_, registry) => {
-			const { records, unread } = await emptyTick(registry as RegistryListing);
+			const { records, unread } = await emptyTick(registry);
 			expect(records).toEqual([expect.objectContaining({ working: null })]);
 			expect(unread).toEqual([
 				"the session listing is unread: listed no agents at all",
