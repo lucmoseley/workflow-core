@@ -634,3 +634,20 @@ describe("its deliberate limits", () => {
 		},
 	);
 });
+
+describe("a throw from the cut-over read in the predicate (#7321)", () => {
+	const buildDown = () => ({
+		...harness().ctx,
+		git: (): GitRead => {
+			throw new Error("git down");
+		},
+	});
+
+	it("escapes decide", () => {
+		expect(() => decide("git checkout other", buildDown())).toThrow("git down");
+	});
+
+	it("is never reached by a worktree command", () => {
+		expect(() => decide("git worktree list", buildDown())).not.toThrow();
+	});
+});

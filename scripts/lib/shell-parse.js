@@ -3931,8 +3931,10 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
+ * #7321
  * @template T
- * @typedef {{ judged: ((item: T) => boolean) | null }} Judging
+ * @typedef {{ judged: ((item: T) => boolean) | null,
+ *   observe?: (item: T) => void }} Judging
  */
 
 /** @typedef {WalkBase & Judging<Command>} WalkPorts */
@@ -5549,13 +5551,27 @@ function walkCommands(parsed, fn, ports) {
 				loops: () => forLoopsAround(parsed, segIdx),
 				callers: [...(walk.replay?.callers ?? [])],
 			};
-			refused = refusalOf(cmd, ports.judged);
+			refused = visitGated(cmd, fn, ports);
 			if (refused !== null) return;
-			fn(cmd);
 			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
+}
+
+/**
+ * #7321
+ * @param {Command} cmd
+ * @param {(cmd: Command) => void} fn
+ * @param {Judging<Command>} ports
+ * @returns {RefusedCommand | null}
+ */
+function visitGated(cmd, fn, { judged, observe }) {
+	observe?.(cmd);
+	const refused = refusalOf(cmd, judged);
+	if (refused !== null) return refused;
+	if (judged === null || (cmd.fallback === null && judged(cmd))) fn(cmd);
+	return null;
 }
 
 /**
@@ -6646,9 +6662,11 @@ function walkGit(parsed, fn, ports, opts) {
 	/** @param {GitCall} call */
 	const judging = (call) => {
 		if (refused !== null) return;
-		if (call.fallback !== null && ports.judged?.(call))
-			refused = /** @type {RefusedGitCall} */ (call);
-		else fn(call);
+		ports.observe?.(call);
+		if (ports.judged === null) return fn(call);
+		if (!ports.judged(call)) return;
+		if (call.fallback === null) fn(call);
+		else refused = /** @type {RefusedGitCall} */ (call);
 	};
 	eachSegment(walk, (segment, cw, segIdx) => {
 		const gits = parseGitSegment(walk, cw, segIdx, {

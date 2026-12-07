@@ -38,9 +38,7 @@ function decide(command, ctx) {
 	const refused = walkCommands(
 		parsed,
 		(cmd) => {
-			if (!sites.has(cmd.segIdx)) sites.set(cmd.segIdx, cmd);
-			if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
-			if (isChromeLaunch(cmd, parsed.spans)) launches.push(cmd);
+			launches.push(cmd);
 		},
 		{
 			...ctx,
@@ -53,6 +51,10 @@ function decide(command, ctx) {
 					),
 			},
 			judged: (cmd) => isChromeLaunch(cmd, parsed.spans),
+			observe: (cmd) => {
+				if (!sites.has(cmd.segIdx)) sites.set(cmd.segIdx, cmd);
+				if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
+			},
 		},
 	);
 	if (refused !== null) return fallbackDeny(ctx, refused);

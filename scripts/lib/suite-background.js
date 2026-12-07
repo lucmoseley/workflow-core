@@ -33,6 +33,7 @@ const { fallbackDeny } = require("./guard-verdict.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { noop } = require("./noop.js");
+const { perCommand } = require("./per-command.mts");
 const { endRun } = require("./trim-run.mts");
 const {
 	MOVED_RUN_WAIT,
@@ -740,23 +741,21 @@ function findLaunches(parsed, ctx, portsOf) {
 			const launch = suiteLaunchKind(words.map(typed), portsOf(first));
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
-	const fell = walkCommands(
-		parsed,
-		(walked) => {
-			const chain = chainAt(parsed, walked.segIdx);
-			const cmd = {
-				...walked,
-				chain,
-				textAt: joinPlaces(places, chain, text)?.textAt ?? null,
-			};
-			if (!chains.has(walked.segIdx)) noteDisown(cmd, walked.segIdx);
-			judge(cmd);
+	const framed = perCommand((/** @type {Walked} */ walked) => {
+		const chain = chainAt(parsed, walked.segIdx);
+		return {
+			...walked,
+			chain,
+			textAt: joinPlaces(places, chain, text)?.textAt ?? null,
+		};
+	});
+	const fell = walkCommands(parsed, (walked) => judge(framed(walked)), {
+		...ctx,
+		judged: reachesLaunch,
+		observe: (walked) => {
+			if (!chains.has(walked.segIdx)) noteDisown(framed(walked), walked.segIdx);
 		},
-		{
-			...ctx,
-			judged: reachesLaunch,
-		},
-	);
+	});
 	const edits = detached
 		? [
 				...drops,

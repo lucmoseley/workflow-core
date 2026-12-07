@@ -136,6 +136,16 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 	});
 });
 
+describe("context an unjudged command gives a later rm (#7321)", () => {
+	it("refuses cd d; rm *.tmp as a relative glob after the cd", () => {
+		refused("cd d; rm *.tmp", cdGlob("*.tmp"));
+	});
+
+	it("passes export X=1; rm $X/, the export having set X", () => {
+		expect(judge("export X=1; rm $X/")).toEqual({ decision: null, logs: [] });
+	});
+});
+
 describe("an rm the harness resolves passes silently", () => {
 	it.each([
 		["rm -rf .claude/tmp/abc-1234", "a literal path"],

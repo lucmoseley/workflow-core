@@ -1,3 +1,4 @@
+const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, programSource } = require("./shell-words.js");
 const { treeOrHost } = require("./tree-or.js");
@@ -163,20 +164,28 @@ function writes(subject, ctx, tree) {
 	const rd = { spans: parsed.spans, tree, out: noWrites() };
 	/** @type {Set<string>} */
 	const inlineDirs = new Set();
-	/** @param {import("./shell-parse.js").Command} cmd */
-	const isWrite = (cmd) => {
-		const probe = { ...rd, out: noWrites() };
-		return (
-			readCommand(cmd, probe) ||
-			Object.values(probe.out).some((rows) => rows.length > 0)
-		);
-	};
+	const readOf = perCommand(
+		(/** @type {import("./shell-parse.js").Command} */ cmd) => {
+			const probe = { ...rd, out: noWrites() };
+			return { inline: readCommand(cmd, probe), out: probe.out };
+		},
+	);
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			if (readCommand(cmd, rd)) inlineDirs.add(onlyDir(cmd.cwds));
+			const { inline, out } = readOf(cmd);
+			for (const key of /** @type {(keyof Writes)[]} */ (Object.keys(out)))
+				rd.out[key].push(...out[key]);
+			if (inline) inlineDirs.add(onlyDir(cmd.cwds));
 		},
-		{ ...ctx, bareRedirects: true, judged: isWrite },
+		{
+			...ctx,
+			bareRedirects: true,
+			judged: (cmd) => {
+				const { inline, out } = readOf(cmd);
+				return inline || Object.values(out).some((rows) => rows.length > 0);
+			},
+		},
 	);
 	if (fell !== null) return { fell };
 	if (inlineDirs.size > 0) {

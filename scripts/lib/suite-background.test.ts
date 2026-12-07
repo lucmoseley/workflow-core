@@ -288,6 +288,7 @@ describe("lib/suite-background.js", () => {
 			["a=(1) bash -c 'nohup npm run test'", "a=(1) bash -c 'npm run test'"],
 			["setsid -f npm run test:py", "npm run test:py"],
 			["npm run test & disown", "npm run test"],
+			["npm test & disown", "npm test"],
 			["npm run test & disown -h %1; echo done", "npm run test ; echo done"],
 			[
 				"nohup scripts/bg-run.sh run s1 npm run test >/dev/null 2>&1 &",

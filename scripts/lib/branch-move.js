@@ -53,7 +53,7 @@ function decide(command, ctx) {
 		parsed,
 		(call) => {
 			const { sub, tree, args, emptyVars } = call;
-			if (refusal !== null || (sub !== "worktree" && readCutOverOnce())) return;
+			if (refusal !== null) return;
 			const verdict = judge(sub, tree, args, ctx);
 			if (verdict === "rule") ruleSubject = true;
 			else if (verdict !== "allow")
