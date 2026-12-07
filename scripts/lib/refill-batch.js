@@ -199,6 +199,7 @@ function readLaunched(batch, calledAt, io) {
 			finishedAt: null,
 			...(l.gate ? { gate: l.gate } : {}),
 			...(l.releaseBump ? { releaseBump: l.releaseBump } : {}),
+			...(l.repair ? { repair: l.repair } : {}),
 			...(sessionId === undefined ? {} : { sessionId }),
 			...limitParksOf(l),
 		});
@@ -281,6 +282,7 @@ function buildParkedRecord(l, target, r, { launchedAt, actsBefore }) {
 		...(r.copy ? { pastSessionIds: [target.sessionId] } : {}),
 		actsBefore,
 		...(hasNothingToRepeat(target.parkCause) ? { nothingToRepeat: true } : {}),
+		...(l.repair ? { repair: l.repair } : {}),
 		...limitParksOf(l),
 	};
 	return withUnretired(record, r);
