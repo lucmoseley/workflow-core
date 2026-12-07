@@ -4736,40 +4736,48 @@ function evalScopeAt(walk, leading) {
 
 /**
  * #7038
- * @param {Walk} walk @param {RunEnv} env
+ * @param {Walk} walk @param {RunEnv} env @param {number} prefixEnd
  * @returns {ScopeVars}
  */
-function childScopeAt(walk, { wrapperWords, envClears }) {
+function childScopeAt(walk, { wrapperWords, envClears }, prefixEnd) {
 	const caller = buildScratchScope(walk.scope, copyVars(walk.scope));
-	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
-	for (const [name, val] of scope.locals)
-		if (!scope.exported.has(name) || Array.isArray(val))
-			recordAssignment(scope, name, null);
-	let from = 0;
-	for (const clear of [...envClears, null]) {
-		const to = clear?.at ?? wrapperWords.length;
-		const words = wrapperWords.slice(from, to);
-		harvest(caller, words, true);
-		const { harvested, unmodelled } = assignmentWrites(words, caller.spans);
-		forgetNames(caller, unmodelled);
-		forgetNames(scope, unmodelled);
+	const child = buildScratchScope(walk.scope, copyVars(walk.scope));
+	for (const [name, val] of child.locals)
+		if (!child.exported.has(name) || Array.isArray(val))
+			recordAssignment(child, name, null);
+	const clearsAt = (/** @type {number} */ i) => {
+		for (const clear of envClears)
+			if (clear.at === i) clearChildEnv(child, clear);
+	};
+	wrapperWords.forEach((word, i) => {
+		clearsAt(i);
+		const reads =
+			i < prefixEnd
+				? caller
+				: buildScratchScope(walk.scope, copyVars(walk.scope));
+		const { harvested, unmodelled } = assignPrefix(reads, [word]);
+		forgetNames(child, unmodelled);
 		for (const name of harvested) {
-			const val = caller.locals.get(name);
-			recordAssignment(scope, name, typeof val === "string" ? val : null);
-			scope.exported.add(name);
+			const val = reads.locals.get(name);
+			recordAssignment(child, name, typeof val === "string" ? val : null);
+			child.exported.add(name);
 		}
-		from = to;
-		if (clear !== null) clearChildEnv(scope, clear);
-	}
-	return copyVars(scope);
+	});
+	clearsAt(wrapperWords.length);
+	for (const name of SHELL_SET) recordAssignment(child, name, null);
+	for (const [name, val] of SHELL_START) recordAssignment(child, name, val);
+	return copyVars(child);
 }
 
-/** @param {Scope} scope @param {string[]} words @returns {string[]} */
+/**
+ * @param {Scope} scope @param {string[]} words
+ * @returns {WrittenNames}
+ */
 function assignPrefix(scope, words) {
 	harvest(scope, words, true);
-	const { harvested, unmodelled } = assignmentWrites(words, scope.spans);
-	forgetNames(scope, unmodelled);
-	return harvested;
+	const written = assignmentWrites(words, scope.spans);
+	forgetNames(scope, written.unmodelled);
+	return written;
 }
 
 /** @param {Scope} scope @param {EnvClear} clear */
@@ -5232,26 +5240,59 @@ function walkCommands(parsed, fn, ports) {
 					lastpipeEnv: isLastpipeEnvOn(),
 				}),
 				childScope: (env) =>
-					childScopeAt(walk, {
-						...env,
-						envClears: [
-							...(execClearsEnv
-								? [{ at: leading.length, only: null, except: [] }]
-								: []),
-							...env.envClears,
-						],
-					}),
+					childScopeAt(
+						walk,
+						{
+							...env,
+							envClears: [
+								...(execClearsEnv
+									? [{ at: leading.length, only: null, except: [] }]
+									: []),
+								...env.envClears,
+							],
+						},
+						leading.length,
+					),
 				loops: () => forLoopsAround(parsed, segIdx),
 			};
-			if (cmd.fallback !== null && ports.judged?.(cmd)) {
-				refused = /** @type {RefusedCommand} */ (cmd);
-				return;
-			}
+			refused = refusalOf(cmd, ports.judged);
+			if (refused !== null) return;
 			fn(cmd);
 			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
+}
+
+/**
+ * #7188
+ * @param {Command} cmd
+ * @param {((cmd: Command) => boolean) | null} judged
+ * @returns {RefusedCommand | null}
+ */
+function refusalOf(cmd, judged) {
+	if (judged === null) return null;
+	if (cmd.fallback !== null)
+		return judged(cmd) ? /** @type {RefusedCommand} */ (cmd) : null;
+	const fallback = cmd
+		.runs()
+		.map((run) => run.fallback)
+		.reduce(likelierFallback, null);
+	if (fallback === null) return null;
+	let readUnfallen = false;
+	/** @type {RefusedCommand} */
+	const narrowed = {
+		...cmd,
+		fallback,
+		runs: (stops) => {
+			const runs = cmd.runs(stops);
+			const [first, ...rest] = runs.filter((run) => run.fallback !== null);
+			if (first !== undefined) return [first, ...rest];
+			readUnfallen = true;
+			return runs;
+		},
+	};
+	return judged(narrowed) && !readUnfallen ? narrowed : null;
 }
 
 /** @typedef {{ redirs: RedirectEntry[], segIdx: number }} CommandSite */
@@ -5449,6 +5490,7 @@ function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {string | null} stdin
+ * @property {FallbackPath | null} fallback
  */
 
 /**
@@ -5789,6 +5831,7 @@ function stepScriptCommand(
 				segIdx: head,
 				inherited: stdin,
 			}),
+			fallback: commandFallback(parsed, head, null),
 		});
 	const where = { parsed, segIdx: head, spans };
 	const stepped = cw.ran
@@ -6200,7 +6243,12 @@ function walkGit(parsed, fn, ports, opts) {
 		});
 		const fallback = commandFallback(parsed, segIdx, ports.fallback);
 		for (const git of gits)
-			judgeGit(walk, segment, git, { fn: judging, ports, opts, fallback });
+			judgeGit(walk, segment, git, {
+				fn: judging,
+				ports,
+				opts,
+				fallback: likelierFallback(fallback, git.fallback),
+			});
 	});
 	return refused;
 }
@@ -6292,7 +6340,7 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @param {CommandWords} cw
  * @param {number} segIdx
  * @param {GitSegmentHow} how
- * @returns {(GitTarget & { sub: string, args: string[] })[]}
+ * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
  */
 function parseGitSegment(
 	walk,
@@ -6322,7 +6370,7 @@ function parseGitSegment(
  * @param {Pick<CommandWords, "words" | "wi" | "assignEnd" | "redirs">} cw
  * @param {number} segIdx
  * @param {GitSegmentHow} how
- * @returns {(GitTarget & { sub: string, args: string[] })[]}
+ * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
  */
 function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
 	const own = words.slice(wi);
@@ -6331,16 +6379,23 @@ function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
 	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
 	const unwrapped = unwrap(own, walk.scope.spans, [], { stdin });
+	/** @type {(Pick<Unwrapped, "words" | "wrapperWords" | "chdirs" | "unread" | "fallback">)[]} */
 	const runs = how.unwrapped
 		? unwrapped
 		: [
-				{ words: own, wrapperWords: [], chdirs: [], unread: [] },
+				{
+					words: own,
+					wrapperWords: [],
+					chdirs: [],
+					unread: [],
+					fallback: null,
+				},
 				...unwrapped.filter((run) => run.scriptWords !== null),
 			];
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(walk, run, { leading, scopes }, how.isDir);
-		return git ? [git] : [];
+		return git ? [{ ...git, fallback: run.fallback }] : [];
 	});
 	if (gitRuns.length < runs.length) markRepoVarsUnread(walk, words, false);
 	return gits;
@@ -10696,6 +10751,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
 		scriptEntry: st.scriptEntry,
 		innermostLaunch: st.innermostLaunch,
 		opensScript: st.opensScript,
+		fallback: st.fallback,
 		envClears: st.envClears,
 		...(st.stdinScriptUnread && {
 			stdinScriptUnread: /** @type {const} */ (true),
@@ -10773,6 +10829,7 @@ const buildBareRun = (words) => ({
 	scriptEntry: null,
 	innermostLaunch: null,
 	opensScript: false,
+	fallback: null,
 	envClears: [],
 });
 
@@ -10816,6 +10873,7 @@ const buildStrip = (
 	stdin,
 	stdinScriptUnread: false,
 	pending,
+	fallback: run.fallback,
 });
 
 /** @param {Strip} st @param {number} n */
@@ -10872,6 +10930,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} opensScript
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
+ * @property {FallbackPath | null} fallback
  */
 
 /**
@@ -10970,6 +11029,7 @@ function queueFindExecs(st, spans) {
 						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
+						fallback: null,
 						envClears: [],
 						innermostLaunch: st.innermostLaunch,
 					}),
@@ -11021,8 +11081,8 @@ function buildStartDirs(starts, spans) {
 /**
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
- *   stdin: string | null, lastpipeEnv: boolean, envClears: EnvClear[],
- *   innermostLaunch: ScriptLaunch | null }} run
+ *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null,
+ *   envClears: EnvClear[], innermostLaunch: ScriptLaunch | null }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
@@ -11034,6 +11094,7 @@ const buildPendingRun = (
 		unread,
 		stdin,
 		lastpipeEnv,
+		fallback,
 		envClears,
 		innermostLaunch,
 	},
@@ -11056,6 +11117,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+	fallback: likelierFallback(st.fallback, fallback),
 });
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
@@ -11334,6 +11396,7 @@ function runScript(st, { script, marked, from, lastpipe }, spans) {
 			chdirs: first.chdirs,
 			unread: first.unread,
 			stdin: first.stdin,
+			fallback: first.fallback,
 		});
 	st.pending.unshift(...later);
 }
