@@ -64,7 +64,12 @@ export const buildFallbackShapes = (
 	},
 ];
 
-export const buildStdinTwinShapes = (command: string) =>
-	buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-		stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-	);
+export const splitFallbackShapes = (command: string) => {
+	const shapes = buildFallbackShapes(command);
+	return {
+		read: shapes.filter(({ stdinScriptTwin }) => stdinScriptTwin === null),
+		stdinFed: shapes.flatMap(({ stdinScriptTwin, ...shape }) =>
+			stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+		),
+	};
+};

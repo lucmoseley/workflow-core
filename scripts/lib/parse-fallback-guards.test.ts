@@ -5,7 +5,7 @@ import { loadedCores } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import {
 	buildFallbackShapes,
-	buildStdinTwinShapes,
+	splitFallbackShapes,
 } from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
@@ -379,13 +379,9 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		});
 
 		const blind = STDIN_SCRIPT_BLIND.has(name);
-		const shapes = buildFallbackShapes(command);
+		const { read, stdinFed } = splitFallbackShapes(command);
 
-		it.each(
-			shapes.filter(
-				({ stdinScriptTwin }) => !(blind && stdinScriptTwin !== null),
-			),
-		)(
+		it.each(blind ? read : buildFallbackShapes(command))(
 			"refuses the trigger a $shape shape reads with the shared deny",
 			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
@@ -401,7 +397,7 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		);
 
 		if (blind)
-			it.each(buildStdinTwinShapes(command))(
+			it.each(stdinFed)(
 				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 				({ shaped, stdinScriptTwin }) => {
 					expect(verdictOf(name, shaped)).toEqual(
