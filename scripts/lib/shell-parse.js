@@ -3879,7 +3879,7 @@ function eachSegment(walk, fn) {
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
 		} else step();
 		leaveLoops(walk, segIdx);
-		leaveApart(walk, segIdx);
+		leaveApartAndHolds(walk, segIdx);
 	});
 }
 
@@ -4205,16 +4205,13 @@ function leaveLoops(walk, segIdx) {
  * #7138
  * @param {Walk} walk @param {number} segIdx
  */
-function leaveApart(walk, segIdx) {
-	const holds = popEndingAt(walk.andHolds, segIdx);
+function leaveApartAndHolds(walk, segIdx) {
+	let holds = popEndingAt(walk.andHolds, segIdx);
 	/** @param {number} from */
 	const endHolds = (from) => {
-		const outer = holds.findIndex((hold) => hold.from <= from);
-		for (const { moves } of holds.splice(
-			0,
-			outer === -1 ? holds.length : outer,
-		))
-			doubtMoves(walk, moves);
+		const inner = holds.filter((hold) => hold.from > from);
+		holds = holds.filter((hold) => hold.from <= from);
+		for (const { moves } of inner) doubtMoves(walk, moves);
 	};
 	for (const span of popEndingAt(walk.apart, segIdx)) {
 		endHolds(span.from);

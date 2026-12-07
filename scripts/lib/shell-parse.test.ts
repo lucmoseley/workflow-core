@@ -1903,13 +1903,23 @@ describe("walkCommands", () => {
 		["c && x=gh && d || $x", null],
 		["c && x=gh && d; $x", null],
 		["c || x=gh && $x", null],
+	])(
+		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
 		["c && x=gh && $x &", "gh"],
 		["c && x=gh && d & $x", null],
 		["x=git; c && x=gh && d & $x", "git"],
 		["x=git; c && x=gh && $x & wait; $x", "git"],
 		["x=git; (c && x=gh && d) & $x", "git"],
+		["x=git; c && x=gh && d | e & $x", "git"],
+		["x=git; c && x=gh && d || e & $x", "git"],
 	])(
-		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
+		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
 		},
