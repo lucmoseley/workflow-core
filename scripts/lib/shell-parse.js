@@ -136,7 +136,7 @@ const buildChildShellMark = ({ envReset, allexport }) =>
 	`${CHILD_SHELL_MARK}${envReset ? "-" : ""}${ALLEXPORT_MARKS.get(allexport) ?? ""}`;
 
 /** #6954 #6978 @param {string} segment @returns {{ launch: ChildLaunch, words: string[] }} */
-function readChildShellMark(segment) {
+function parseChildShellMark(segment) {
 	const [mark, ...words] = commandWords(segment, { bare: true }).words;
 	if (mark === undefined) throw new Error("a child-shell mark with no head");
 	const allexport =
@@ -4714,6 +4714,10 @@ function knownText(word, spans) {
 const literalCommand = (cw, spans) =>
 	buildReadCommand(cw.words.slice(cw.wi), spans, unglobbedText(spans));
 
+/** @param {CommandWords} cw @param {string[]} spans */
+const knownCommand = (cw, spans) =>
+	buildReadCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans));
+
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
 function harvestSegment(walk, cw, segIdx) {
 	const { scope, parsed } = walk;
@@ -5064,7 +5068,7 @@ function openScope(walk) {
  * @param {Scope} scope @param {string} mark
  */
 function enterChildShell(scope, mark) {
-	const { launch, words } = readChildShellMark(mark);
+	const { launch, words } = parseChildShellMark(mark);
 	const { envReset } = launch;
 	scope.allexport = childAllexport(
 		launch,
@@ -5861,7 +5865,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (isChildShellMark(typed)) {
-			state = enterScriptChildShell(state, readChildShellMark(typed).launch);
+			state = enterScriptChildShell(state, parseChildShellMark(typed).launch);
 			return;
 		}
 		if (typed === SCOPE_OPEN) return;
@@ -5922,7 +5926,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 function doubtScriptBodyWrites(state, parsed, segIdx) {
 	const names = bodyWrites(parsed).get(segIdx);
 	if (!names) return state;
-	const held = [...state.locals.keys(), ...state.exports.keys()];
+	const held = scriptNames(state);
 	return doubtScriptMoves(state, {
 		names: names.includes(null)
 			? held
@@ -6107,19 +6111,13 @@ function stepScriptCommand(
 	if (cw.ran && !runsApart(parsed, head))
 		next = {
 			...next,
-			allexport: allexportAfter(
-				next.allexport,
-				buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
-					knownText(w, spans),
-				),
-				{
-					sure: isSureMove(parsed, head, {
-						coprocRedefinable: next.coprocRedefinable,
-						ownRun: true,
-					}),
-					functions: next.functions,
-				},
-			),
+			allexport: allexportAfter(next.allexport, knownCommand(cw, spans), {
+				sure: isSureMove(parsed, head, {
+					coprocRedefinable: next.coprocRedefinable,
+					ownRun: true,
+				}),
+				functions: next.functions,
+			}),
 		};
 	const losing = loseScriptWrites(next, cw, spans);
 	const stepped = cw.ran
@@ -6171,14 +6169,16 @@ const losePrefixNames = (state, prefix, spans) =>
 				),
 			};
 
+/** @param {ScriptState} state */
+const scriptNames = (state) => [
+	...state.locals.keys(),
+	...state.exports.keys(),
+];
+
 /** #7214 @param {ScriptState} state @returns {ScriptState} */
 const loseEveryName = (state) => ({
 	...state,
-	lost: settleLost(
-		state.lost,
-		[...state.locals.keys(), ...state.exports.keys()],
-		false,
-	),
+	lost: settleLost(state.lost, scriptNames(state), false),
 });
 
 /** #7214 @param {ScriptState} state */
@@ -6195,9 +6195,7 @@ function unreadExports(state) {
  * @returns {ScriptState}
  */
 function loseScriptWrites(state, cw, spans) {
-	const command = buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
-		knownText(w, spans),
-	);
+	const command = knownCommand(cw, spans);
 	const names = writtenNames(cw, command).unmodelled;
 	if (names.length === 0) return state;
 	const lost = names.includes(null)
@@ -6241,9 +6239,7 @@ function enterScriptChildShell(state, launch) {
 		locals: new Map([...state.locals].filter(([name]) => exports.has(name))),
 		lost: settleLost(
 			state.lost,
-			[...state.locals.keys(), ...state.exports.keys()].filter(
-				(name) => !exports.has(name),
-			),
+			scriptNames(state).filter((name) => !exports.has(name)),
 			false,
 		),
 	};
