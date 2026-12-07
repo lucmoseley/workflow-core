@@ -213,6 +213,32 @@ function spellingOf(cmd, source, fields) {
 	return own !== null && source.text.startsWith(own) ? own : source.text;
 }
 
+/**
+ * #7043
+ * @param {Judged} cmd
+ * @param {number[][]} wrappers
+ * @returns {number[][]}
+ */
+function sharedWordGroups(cmd, wrappers) {
+	/** @type {number[][]} */
+	let groups = [];
+	for (const took of wrappers) {
+		const sources = new Set(took.map((i) => typedWordAt(cmd, i)));
+		/** @param {number[]} g */
+		const shares = (g) => g.some((i) => sources.has(typedWordAt(cmd, i)));
+		const merged = new Set([took, ...groups.filter(shares)].flat());
+		groups = [
+			...groups.filter((g) => !shares(g)),
+			[...merged].sort((a, b) => a - b),
+		];
+	}
+	return groups.sort(
+		(a, b) =>
+			entryAt(a, 0, "word of a wrapper group") -
+			entryAt(b, 0, "word of a wrapper group"),
+	);
+}
+
 /** @param {Judged} cmd @param {number} at */
 const wordAt = (cmd, at) => entryAt(cmd.words, at, "field");
 
@@ -312,8 +338,11 @@ function findLaunches(parsed, ctx, portsOf) {
 			detached = true;
 		}
 		const detachers = launches.flatMap(({ run }) =>
-			run.typedWrappers.filter((took) =>
-				isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
+			sharedWordGroups(
+				cmd,
+				run.typedWrappers.filter((took) =>
+					isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
+				),
 			),
 		);
 		if (detachers.length > 0) detached = true;
@@ -377,15 +406,16 @@ function findLaunches(parsed, ctx, portsOf) {
 		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
-		return typedWrappers
-			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
-			.map((took) => {
-				const cover = typedCover(cmd, took, spans);
-				return /** @type {[string[], string[]]} */ ([
-					cover.map((c) => c.spelling),
-					cover.flatMap((c) => c.quotedRest),
-				]);
-			});
+		return sharedWordGroups(
+			cmd,
+			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
+		).map((group) => {
+			const cover = typedCover(cmd, group, spans);
+			return /** @type {[string[], string[]]} */ ([
+				cover.map((c) => c.spelling),
+				cover.flatMap((c) => c.quotedRest),
+			]);
+		});
 	};
 	/** @param {Judged} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) =>

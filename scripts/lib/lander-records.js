@@ -104,6 +104,8 @@ const PHASES = Object.freeze(
  * @property {DropState} state
  * @property {number} decidedAt
  * @property {string} [settledOn]
+ * @property {string} [settledIn]
+ * @property {string} [settledHow]
  * @property {string} [filingRefused]
  * @property {number} [reapedAt]
  * @typedef {object} DropRecord
@@ -385,6 +387,8 @@ function parseDrop(d) {
 		!DROP_STATES.includes(String(state)) ||
 		!Number.isFinite(decidedAt) ||
 		!isOptionalString(o.settledOn) ||
+		!isOptionalString(o.settledIn) ||
+		!isOptionalString(o.settledHow) ||
 		!isOptionalString(o.filingRefused) ||
 		!(o.reapedAt === undefined || Number.isFinite(o.reapedAt))
 	)
@@ -400,6 +404,8 @@ function parseDrop(d) {
 		state,
 		decidedAt,
 		...(o.settledOn === undefined ? {} : { settledOn: o.settledOn }),
+		...(o.settledIn === undefined ? {} : { settledIn: o.settledIn }),
+		...(o.settledHow === undefined ? {} : { settledHow: o.settledHow }),
 		...(o.filingRefused === undefined
 			? {}
 			: { filingRefused: o.filingRefused }),
