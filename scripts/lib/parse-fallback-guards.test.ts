@@ -377,7 +377,11 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		const blind = STDIN_SCRIPT_BLIND.has(name);
 		const shapes = buildFallbackShapes(command);
 
-		it.each(shapes.filter(({ fed }) => !(blind && fed !== null)))(
+		it.each(
+			shapes.filter(
+				({ stdinScriptTwin }) => !(blind && stdinScriptTwin !== null),
+			),
+		)(
 			"refuses the trigger a $shape shape reads with the shared deny",
 			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
@@ -394,13 +398,15 @@ describe("every command guard refuses a judged command a fallback path read (#71
 
 		if (blind)
 			it.each(
-				shapes.flatMap(({ fed, ...shape }) =>
-					fed === null ? [] : [{ ...shape, fed }],
+				shapes.flatMap(({ stdinScriptTwin, ...shape }) =>
+					stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
 				),
 			)(
 				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
-				({ shaped, fed }) => {
-					expect(verdictOf(name, shaped)).toEqual(verdictOf(name, fed));
+				({ shaped, stdinScriptTwin }) => {
+					expect(verdictOf(name, shaped)).toEqual(
+						verdictOf(name, stdinScriptTwin),
+					);
 				},
 			);
 	});
@@ -412,20 +418,22 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
 		});
 
-		it.each(buildFallbackShapes(capped).filter(({ fed }) => fed === null))(
-			"refuses it in a $shape shape",
-			({ shaped }) => {
-				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
-					"rule:parse-fallback",
-				);
-			},
-		);
+		it.each(
+			buildFallbackShapes(capped).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)("refuses it in a $shape shape", ({ shaped }) => {
+			expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
+				"rule:parse-fallback",
+			);
+		});
 
-		it.each(buildFallbackShapes(capped).filter(({ fed }) => fed !== null))(
-			"passes it in a $shape shape, as on the main path",
-			({ shaped }) => {
-				expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
-			},
-		);
+		it.each(
+			buildFallbackShapes(capped).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin !== null,
+			),
+		)("passes it in a $shape shape, as on the main path", ({ shaped }) => {
+			expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
+		});
 	});
 });

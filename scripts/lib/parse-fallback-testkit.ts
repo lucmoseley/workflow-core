@@ -14,10 +14,9 @@ const inNestedBacktick = (text: string) =>
 
 const inLineSplit = (command: string) => `x="a\nb"; ${command}; echo "\ngit s"`;
 
-const buildHereString = (script: string) =>
-	`bash <<< ${shellQuoteAlways(script)}`;
+const inHereString = (script: string) => `bash <<< ${shellQuoteAlways(script)}`;
 
-const buildHeredoc = (script: string) => `bash <<'E'\n${script}\nE`;
+const inHeredoc = (script: string) => `bash <<'E'\n${script}\nE`;
 
 export const buildFallbackShapes = (
 	command: string,
@@ -25,42 +24,42 @@ export const buildFallbackShapes = (
 	shape: FallbackShape;
 	path: FallbackPath;
 	shaped: string;
-	fed: string | null;
+	stdinScriptTwin: string | null;
 }[] => [
 	{
 		shape: "line-split",
 		path: "line-split",
 		shaped: inLineSplit(command),
-		fed: null,
+		stdinScriptTwin: null,
 	},
 	{
 		shape: "here-string",
 		path: "script-join",
-		shaped: buildHereString(inLineSplit(command)),
-		fed: null,
+		shaped: inHereString(inLineSplit(command)),
+		stdinScriptTwin: null,
 	},
 	{
 		shape: "dash-c",
 		path: "script-join",
 		shaped: `bash -c ${shellQuoteAlways(`git s\n${command}`)}`,
-		fed: null,
+		stdinScriptTwin: null,
 	},
 	{
 		shape: "nested-backtick",
 		path: "nested-backtick",
 		shaped: inNestedBacktick(command),
-		fed: null,
+		stdinScriptTwin: null,
 	},
 	{
 		shape: "here-string-backtick",
 		path: "nested-backtick",
-		shaped: buildHereString(inNestedBacktick(command)),
-		fed: buildHereString(command),
+		shaped: inHereString(inNestedBacktick(command)),
+		stdinScriptTwin: inHereString(command),
 	},
 	{
 		shape: "heredoc",
 		path: "line-split",
-		shaped: buildHeredoc(inLineSplit(command)),
-		fed: buildHeredoc(command),
+		shaped: inHeredoc(inLineSplit(command)),
+		stdinScriptTwin: inHeredoc(command),
 	},
 ];
