@@ -721,18 +721,22 @@ describe("an unread listing on the tick (#6541)", () => {
 		expect(unread).toEqual([]);
 	});
 
-	it("leaves the empty listing unread where the registry lists a session or did not read (#7111)", async () => {
-		for (const registry of [
+	it.each([
+		[
+			"lists a session",
 			{ seats: [SEAT], faults: [], agents: [{ sessionId: "s1" }] },
-			{ seats: [SEAT], faults: ["x"], agents: [] },
-		]) {
-			const { records, unread } = await emptyTick(registry);
+		],
+		["did not read", { seats: [SEAT], faults: ["x"], agents: [] }],
+	])(
+		"leaves the empty listing unread where the registry %s (#7111)",
+		async (_, registry) => {
+			const { records, unread } = await emptyTick(registry as RegistryListing);
 			expect(records).toEqual([expect.objectContaining({ working: null })]);
 			expect(unread).toEqual([
 				"the session listing is unread: listed no agents at all",
 			]);
-		}
-	});
+		},
+	);
 });
 
 describe("the unproven cap through the tick (#4223)", () => {
