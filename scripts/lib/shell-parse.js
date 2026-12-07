@@ -2559,7 +2559,7 @@ function isScriptOpen(lx, spans) {
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
  * @typedef {{ head: string, start: string, envReset: boolean, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
- * @typedef {{ opener: MaskedLine, expands: boolean, backticks: BacktickFrame | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
+ * @typedef {{ opener: MaskedLine, expands: boolean, backticks: BacktickFrame[], body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
 
 /** @type {MaskedLine} */
@@ -2745,7 +2745,7 @@ function buildFallbackSplitter(lx, spans) {
 		heredoc = {
 			opener: shown,
 			expands: frame.expands,
-			backticks: quotes.backtickFrame(),
+			backticks: quotes.nestedBacktickFrames(),
 			body: [],
 			slots: [],
 		};
@@ -2753,8 +2753,10 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	/** @param {HeldHeredoc} open @returns {MaskedLine} */
 	const releaseHeredoc = ({ opener, expands, backticks, body, slots }) => {
-		const text = body.join("\n");
-		const read = backticks ? backtickCommand(text, backticks.quoted) : text;
+		const read = backticks.reduce(
+			(text, { quoted }) => backtickCommand(text, quoted),
+			body.join("\n"),
+		);
 		return {
 			texts: opener.texts,
 			slots: [...opener.slots, { expands, text: read }, ...slots],

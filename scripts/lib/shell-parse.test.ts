@@ -11631,6 +11631,14 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		);
 	};
 
+	const walkedWords = (command: string) => {
+		const { spans } = parseCommand(command);
+		return walkMap(command, (c) => [
+			c.words.map((w) => asWritten(w, spans)),
+			c.fallback,
+		]);
+	};
+
 	it("names the per-line fallback on a line read one line at a time", () => {
 		expect(fallbacks('ls\nx="a\nb"; git push; echo "\ngit s"')).toEqual([
 			["ls", null],
@@ -11710,13 +11718,24 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	])(
 		"walks and names a multi-line nested backtick in a quoted body the per-line fallback cut: %j (#6762)",
 		(command) => {
-			const { spans } = parseCommand(command);
-			const read = walkMap(command, (c) => [
-				c.words.map((w) => asWritten(w, spans)),
-				c.fallback,
-			]);
+			const read = walkedWords(command);
 			expect(read).toContainEqual([["gh", "pr", "create"], "nested-backtick"]);
 			expect(read.flatMap(([words]) => words)).not.toContain("q");
+		},
+	);
+
+	it.each([
+		[
+			'echo "`true; echo \\`cat <<E\n\\\\\\`gh pr create\\\\\\`\nE\n\\``"; echo "\ngit s"',
+		],
+		[
+			'echo "`true; echo \\`true; cat <<E\n\\\\\\$(gh pr create)\nE\n\\``"; echo "\ngit s"',
+		],
+	])(
+		"walks a substitution only the nested pass exposes in a heredoc in a nested backtick the per-line fallback cut: %j (#7198)",
+		(command) => {
+			const read = walkedWords(command);
+			expect(read).toContainEqual([["gh", "pr", "create"], "nested-backtick"]);
 		},
 	);
 
