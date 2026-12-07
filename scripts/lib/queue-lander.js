@@ -369,17 +369,20 @@ const aloneAt = (s, name, onto) =>
 	s.alone?.name === name && s.alone.onto === onto ? s.alone.result : null;
 
 /**
- * @param {readonly Member[]} members
+ * @param {Batch} b
  * @param {QueueState} s
  * @param {{onto: string, result: Unmerged}} u
  * @param {string} main
  * @returns {QueueAction}
  */
-function unmergedAction(members, s, u, main) {
+function unmergedAction(b, s, u, main) {
 	const { name } = u.result;
+	const members = included(b);
 	const m = members.find((x) => x.name === name);
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
+	const stale = leaveWithdrawn(s, [m]) ?? retakeMoved(b, s, [m]);
+	if (stale) return stale;
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
 	if (isHeadOnMain(members, m, u.onto, main))
 		return dropAction(m, main, u.result, s);
@@ -1088,7 +1091,6 @@ const fastForward = (b, s, sha) =>
  * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
  */
 function retakeMoved(b, s, members) {
-	if (!retakesMoved(b) && !hasNoVerdict(b, s)) return null;
 	for (const m of members) {
 		const r = s.queue.find((q) => q.name === m.name);
 		if (r && r.sha !== m.sha)
@@ -1113,10 +1115,11 @@ function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
-	const moved = retakeMoved(b, s, members);
+	const merges = retakesMoved(b) || b.onto !== base || b.integration === null;
+	const moved =
+		merges || hasNoVerdict(b, s) ? retakeMoved(b, s, members) : null;
 	if (moved) return moved;
-	if (b.phase !== "merging" && b.onto === base && b.integration !== null)
-		return null;
+	if (!merges) return null;
 	return {
 		kind: "merge-members",
 		onto: base,
@@ -1149,8 +1152,7 @@ function headAction(b, s, main, live) {
 	const landed = landedStep(b, s, main);
 	if (landed) return landed;
 	if (live.search?.phase === "serial") return WAIT;
-	if (s.unmerged?.onto === main)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === main) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, main, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const sha = b.integration;
@@ -1174,8 +1176,7 @@ function followerAction(b, s, main, { prev, search }) {
 	const base = prev.integration;
 	if (search?.phase === "serial" || base === null || prev.phase === "merging")
 		return WAIT;
-	if (s.unmerged?.onto === base)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === base) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, base, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const r = wholeRun(b.integration);
