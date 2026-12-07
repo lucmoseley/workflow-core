@@ -4239,6 +4239,9 @@ function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 	};
 }
 
+/** @type {Readonly<WalkMoves>} */
+const NO_MOVES = { vars: [], exported: [], gitEnv: [], cwd: null };
+
 /** @param {number} from @param {number} end @returns {ApartSpan} */
 const ownSpan = (from, end) => ({
 	from,
@@ -9467,12 +9470,7 @@ function trackExport(walk, own, segIdx) {
 	if (chainEnd !== null && args.length > 0)
 		walk.chainHeld.push({
 			...ownSpan(segIdx, chainEnd),
-			moves: {
-				vars: [],
-				exported: [],
-				gitEnv: args.map(({ name }) => name),
-				cwd: null,
-			},
+			moves: { ...NO_MOVES, gitEnv: args.map(({ name }) => name) },
 		});
 	return true;
 }

@@ -9154,22 +9154,29 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			),
 		);
 
+	const strictTrees = (command: string) =>
+		walkGitRun(command, { scope: "repo", strict: true }).calls.map(
+			(c) => c.tree,
+		);
+	const held = [WORKTREE, SHARED];
+	const doubted = ["", SHARED];
+	const set = `export GIT_DIR=${WORKTREE}/.git`;
+
 	it.each([
-		[`c && export GIT_DIR=${WORKTREE}/.git && git checkout x`, true],
-		[`c && d && export GIT_DIR=${WORKTREE}/.git && git checkout x`, true],
-		[`c && export GIT_DIR=${WORKTREE}/.git && d | git checkout x`, true],
-		[`c && export GIT_DIR=${WORKTREE}/.git; git checkout x`, false],
-		[`c && export GIT_DIR=${WORKTREE}/.git && d; git checkout x`, false],
-		[`c && export GIT_DIR=${WORKTREE}/.git && d || git checkout x`, false],
-		[`c || export GIT_DIR=${WORKTREE}/.git && git checkout x`, false],
+		[`c && ${set} && git checkout x`, held],
+		[`c && d && ${set} && git checkout x`, held],
+		[`c && ${set} && d | git checkout x`, held],
+		[`c && ${set}; git checkout x`, doubted],
+		[`c && ${set} && d; git checkout x`, doubted],
+		[`c && ${set} && d || git checkout x`, doubted],
+		[`c || ${set} && git checkout x`, doubted],
+		[`${set}; c && unset GIT_DIR && git checkout x`, [SHARED]],
+		[`${set}; c && export -n GIT_DIR && git checkout x`, [SHARED]],
+		[`${set}; c && unset GIT_DIR; git checkout x`, doubted],
 	])(
 		"reads an && export for the rest of its own chain alone: %s (#7218)",
-		(command, held) => {
-			expect(
-				walkGitRun(command, { scope: "repo", strict: true }).calls.map(
-					(c) => c.tree,
-				),
-			).toEqual([held ? WORKTREE : "", SHARED]);
+		(command, expected) => {
+			expect(strictTrees(command)).toEqual(expected);
 		},
 	);
 
