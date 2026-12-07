@@ -2203,6 +2203,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		["echo `cd /e; bash -c 'cd b\ngh y'`", ["gh=/e/b"]],
+		[
+			`export X=/a; echo \`export -n X; bash -c 'cd /b; cd "$X"\ngh y'\``,
+			["gh=/b", "gh="],
+		],
+		[
+			`export X=/a; echo \`unset X; bash -c 'cd /b; cd "$X"\ngh y'\``,
+			["gh=/b", "gh="],
+		],
+		[`export X=/a; echo \`X=/d\nbash -c 'cd /b; cd "$X"\ngh y'\``, ["gh=/d"]],
+	])(
+		"walks a split bash -c inside a bare backtick after the backtick's earlier statements, %s (#7151)",
+		(command, either) => {
+			expect(either).toContain(cwds(command).find((c) => c.startsWith("gh=")));
+		},
+	);
+
+	it.each([
 		["echo 'x\ncd /c; gh y'; gh z", "gh=/start"],
 		["echo $'x\ncd /c; gh y'; gh z", "gh=/start"],
 		['echo "x\ncd /c; gh y"; gh z', "gh=/start"],
