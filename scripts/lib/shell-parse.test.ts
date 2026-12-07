@@ -2896,6 +2896,48 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		[`export X=/a; X=/c bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh=/c"],
+		[`export X=/a; env X=/c bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh=/c"],
+		[`export X=/a; env 'X=/c' bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh=/c"],
+		[
+			`export X=/a; env "X=$Y" bash -c 'cd /b; cd "$X"\ngh y'`,
+			{ Y: "/e" },
+			"gh=/e",
+		],
+		[`X=/c env -u X bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`X=/c env -i bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`X=/c env --unset=X bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`X=/c nice env -u X bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`env X=/c env -u X bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export X=/c; X=/d env -u X bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`X=/c exec -c bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export X=/c; exec -c bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export X=/c; env $U=/d bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`Y=/c; X=$Y bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh=/c"],
+		[`export X=/a; X=$(f) bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export -n X; bash -c 'cd /b; cd "$X"\ngh y'`, { X: "/c" }, "gh="],
+		[`declare +x X; bash -c 'cd /b; cd "$X"\ngh y'`, { X: "/c" }, "gh="],
+		[`export X=/c; W=env; $W -i bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`bash -c 'cd /b; cd "$X"\ngh y'`, { X: "/c" }, "gh=/c"],
+		[`export X=/a; bash -c 'X=/b; cd "$X"\ngh y'`, {}, "gh=/b"],
+		[`PWD=/p bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
+		[`env PWD=/p bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
+		[`export PWD=/p; bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
+		[`bash -c 'cd "$PWD"\ngh y'`, { PWD: "/p" }, "gh="],
+		[`OLDPWD=/o bash -c 'cd "$OLDPWD"\ngh y'`, {}, "gh="],
+		[`IFS=b bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`env IFS=b bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`export IFS=b; bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`bash -c 'X=/ab; cd $X\ngh y'`, { IFS: "b" }, "gh=/ab"],
+		[`IFS=/ bash -c 'X=/b; cd $X\ngh y'`, {}, "gh=/b"],
+	])(
+		"walks a split shell script with the launch's own environment, %s (#6954)",
+		(command, vars, placed) => {
+			expect(cwds(command, "/start", vars).at(-1)).toBe(placed);
+		},
+	);
+
+	it.each([
 		["env -C /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["sudo -D /e bash -c 'cd b\ngh y'", "gh=/e/b"],
 		["env -C /e bash -c 'true\ngh y'", "gh=/e"],
@@ -4820,6 +4862,17 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			vars,
 			isDir,
 		}).at(-1);
+
+	it.each([
+		["IFS=b flock /l -c 'X=/ab; cd $X; find . -x'", {}],
+		["export IFS=b; flock /l -c 'X=/ab; cd $X; find . -x'", {}],
+		["flock /l -c 'X=/ab; cd $X; find . -x'", { IFS: "b" }],
+	])(
+		"splits a -c script's words on bash's default IFS, not an inherited one: %s (#6954)",
+		(command, vars) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(["/ab"]);
+		},
+	);
 
 	it.each([
 		["env -C / find . -x", [["/"]]],
