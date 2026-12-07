@@ -98,7 +98,11 @@ function decide(command, ctx) {
 	const verdict = walkVerdict(
 		run.parsed,
 		(cmd) => judge(run, cmd, run.parsed),
-		{ ...ctx, judged: (cmd) => isJudged(run, cmd) },
+		{
+			...ctx,
+			judged: (cmd) => isJudged(run, cmd),
+			observe: (cmd) => noteExport(run, cmd.words),
+		},
 	);
 	if (run.fell !== null) return fallbackDeny(ctx, run.fell);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
@@ -178,7 +182,6 @@ const isJudged = (run, cmd) =>
  * @param {Parsed} parsed
  */
 function judge(run, cmd, parsed) {
-	if (cmd.words[0] === "export") noteExport(run, cmd.words);
 	for (const { words, wrapperWords, dirs } of cmd.runs()) {
 		const [head, ...args] = words;
 		if (head !== undefined && isEval(run, head))
@@ -260,6 +263,7 @@ function judgeText(run, cmd, words) {
 		callerScope: cmd.evalScope(),
 		fallback: cmd.fallback,
 		judged: (inner) => isJudged(run, inner),
+		observe: (inner) => noteExport(run, inner.words),
 	});
 }
 
@@ -287,6 +291,7 @@ function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
  * @param {string[]} words
  */
 function noteExport(run, words) {
+	if (words[0] !== "export") return;
 	for (const w of words.slice(1))
 		if (w.startsWith("GH_REPO="))
 			run.exported = captured(run, w.slice("GH_REPO=".length));

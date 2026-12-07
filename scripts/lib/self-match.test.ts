@@ -282,6 +282,15 @@ describe("ps piped into grep warns, checking a job's liveness", () => {
 	});
 });
 
+describe("a pipe stage between ps and grep (#7321)", () => {
+	it.each([
+		"ps aux | sort | grep foo",
+		"ps -ef | grep '[n]ode'; ps aux | sort | grep x",
+	])("%s is silent, the stage breaking the ps-to-grep adjacency", (command) => {
+		expect(verdict(command)).toBe("silent");
+	});
+});
+
 describe("a ps | grep whose pattern cannot match its own text", () => {
 	it("passes the build-concurrency rule's own recipe, read from the fragment", () => {
 		const fragment = fs.readFileSync(

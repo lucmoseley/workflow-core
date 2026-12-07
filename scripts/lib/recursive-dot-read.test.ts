@@ -354,6 +354,7 @@ describe("a search that does not read the whole project directory passes untouch
 		],
 		["cd app; grep -rn PAT .", "the same with a plain separator"],
 		["pushd app; grep -rn PAT .", "pushd moves it too"],
+		["cd x; rg -r pat .", "a search after a cd, judged from there (#7321)"],
 		["env -C app grep -rn PAT .", "a launcher's directory too (#5075)"],
 	])("%s — %s", (command) => {
 		expect(emission(command)).toBeNull();

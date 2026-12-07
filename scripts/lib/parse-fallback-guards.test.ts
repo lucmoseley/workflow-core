@@ -314,6 +314,27 @@ const suiteCtx = () => {
 	};
 };
 
+// #7321
+const LATER_TRIGGERS: [string, string][] = [
+	[
+		"guard-anthropic-report",
+		"g$(true)h -R anthropics/claude-code issue create -t x -b y",
+	],
+	["guard-hook-escape", 'n=WFC_ALLOW_BRANCH; export "$n"'],
+	[
+		"guard-issue-body",
+		'gh api repos/o/r/issues/5 -f query=\'mutation{updateIssue(input:{id:"x",body:"y"})}\'',
+	],
+];
+
+const TRIGGER_ROWS: [string, string][] = [
+	...Object.entries(TRIGGERS).map(([name, { command }]): [string, string] => [
+		name,
+		command,
+	]),
+	...LATER_TRIGGERS,
+];
+
 const UNWALKED = new Set<string>([
 	"guard-bg-job",
 	"guard-wait-loop",
@@ -365,9 +386,7 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		).toEqual([]);
 	});
 
-	describe.each(Object.keys(TRIGGERS))("%s", (name) => {
-		const { command } = TRIGGERS[name] ?? { command: "" };
-
+	describe.each(TRIGGER_ROWS)("%s on %j", (name, command) => {
 		it("draws its ordinary verdict on the trigger the main path reads", () => {
 			const verdict = verdictOf(name, command);
 			expect(verdict).not.toBeNull();
