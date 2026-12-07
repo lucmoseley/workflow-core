@@ -363,7 +363,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 			"git ls-files failed (broken)",
 		],
 	])(
-		"refuses a merge whose index entry for a library both sides changed %s, naming the failure, the pair of its clean-merge carry (#7131)",
+		"refuses a merge whose index entry for a library both sides changed %s, naming the failure — the pair of 'commits the merge with the row fresh … git merged it cleanly (#6784)' (#7131)",
 		(_, action, failure) => {
 			const { root, git } = hunksChanged();
 			git("merge", "--no-ff", "--no-commit", "side");

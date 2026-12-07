@@ -197,18 +197,19 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 		ours.paths.has(p) && them.paths.has(p);
 	const mergeOwn = (/** @type {string} */ p) =>
 		notOurs.paths.has(p) && notTheirs.paths.has(p);
-	const asMerged = readAsGitMerged(
+	const { merged, unread } = readAsGitMerged(
 		root,
 		theirs,
 		inputs.filter((p) => bothChanged(p) || mergeOwn(p)),
 	);
 	return rows.flatMap((w) => {
-		const refused = w.hashes.filter((p) => !asMerged.merged?.has(p));
+		const refused =
+			merged === null ? w.hashes : w.hashes.filter((p) => !merged.has(p));
 		const both = refused.filter(bothChanged);
 		const own = refused.filter(mergeOwn);
 		if (both.length === 0 && own.length === 0)
 			return [{ ...w, merged: w.hashes.filter(bothChanged) }];
-		kept.push({ guard: w.guard, why: keptWhy(both, own, asMerged.unread) });
+		kept.push({ guard: w.guard, why: keptWhy(both, own, unread) });
 		return [];
 	});
 }
