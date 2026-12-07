@@ -5517,13 +5517,38 @@ function stepScript(state, cw, where) {
 		: state;
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return stepped;
-	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const named = scriptWrites(
+		buildReadCommand(own, spans, (w) => knownText(w, spans)),
+	);
 	return markScriptUnread(
 		{ ...stepped, lost: settleLost(stepped.lost, named, false) },
 		cw.words,
 		false,
 		spans,
 	);
+}
+
+/**
+ * #7148
+ * @param {ReadCommand} command
+ * @returns {string[]}
+ */
+function scriptWrites(command) {
+	const { words, texts, spans } = command;
+	const bareFrom = (/** @type {number} */ at) =>
+		words.slice(at).flatMap((w) => bareNames(literal(w, spans).text));
+	/** @type {string[]} */
+	const names = [];
+	for (let at = 0; at < texts.length; at++) {
+		if (runsUnshownCode(texts, at)) return [...names, ...bareFrom(at)];
+		const { harvested, unmodelled } = commandWrites({ ...command, at }, false);
+		if (unmodelled.includes(null)) return [...names, ...bareFrom(at + 1)];
+		for (const name of [...harvested, ...unmodelled]) {
+			const base = beforeFirst(name ?? "", "[");
+			if (isName(base)) names.push(base);
+		}
+	}
+	return names;
 }
 
 /**
@@ -7995,7 +8020,7 @@ function commandWrites(command, headExpanded) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
 	if (head === "let")
-		return { harvested: [], unmodelled: namesOrUnknown(args, letNames) };
+		return { harvested: [], unmodelled: namesOrUnknown(args, bareNames) };
 	if (head === "unset")
 		return {
 			harvested: [],
@@ -8043,8 +8068,8 @@ function declarationArgs({ words, texts, at }, headExpanded) {
 const namesOrUnknown = (args, names) =>
 	args.flatMap((arg) => (arg === null ? [null] : names(arg)));
 
-/** @param {string} arg */
-const letNames = (arg) => arg.match(BARE_NAME_RE) ?? [];
+/** @param {string} text */
+const bareNames = (text) => text.match(BARE_NAME_RE) ?? [];
 
 /** @param {string} arg */
 const unsetName = (arg) => (arg.startsWith("-") ? [] : [beforeFirst(arg, "[")]);
