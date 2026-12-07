@@ -917,8 +917,7 @@ function buildEnvSplice(text, mark, values) {
 		"word after a splice",
 	);
 	const joined =
-		/[<>=[(+]/.test(text.charAt(mark.to)) ||
-		/[{}]|\$\{/.test(`${before}${after}`);
+		/[<>=[(+]/.test(text.charAt(mark.to)) || /[{}]/.test(`${before}${after}`);
 	if (name === null || joined || values.get(key)?.kind !== "env")
 		return { kind: "unread" };
 	return { kind: "env", name, before, after };
