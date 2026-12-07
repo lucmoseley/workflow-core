@@ -88,6 +88,7 @@ function decide(raw, ctx) {
 			inWatch: false,
 		},
 	};
+	// #7192
 	const refused = walkCommands(parsed, (cmd) => judge(scene, cmd), {
 		...ctx,
 		judged: (cmd) =>
