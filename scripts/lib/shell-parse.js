@@ -8030,7 +8030,7 @@ function commandWrites(command, headExpanded) {
 			unmodelled: given.includes("-f") ? [] : namesOrUnknown(given, unsetName),
 		};
 	}
-	if (typeof head === "string" && ATTRIBUTE_SETTERS.has(head)) {
+	if (isAttributeSetter(command)) {
 		const declArgs = declarationArgs(command, headExpanded);
 		if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	}
