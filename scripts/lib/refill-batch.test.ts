@@ -726,14 +726,17 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		expect(out.launched[0]).toMatchObject({ jobId: "j-9", limitParks: 1 });
 	});
 
-	it("carries a landing-repair member's mark on to its resume's record (#7133)", () => {
-		const parked = buildMember(1, {
-			parkedRoute: { resume: target },
-			repair: true,
-		});
-		const { out } = run([parked], fakeResume);
-		expect(out.launched[0]).toMatchObject({ jobId: "j-9", repair: true });
-	});
+	it.each(["gate", "releaseBump", "repair"] as const)(
+		"carries a parked member's %s mark on to its resume's record (#7133, #7233)",
+		(mark) => {
+			const parked = buildMember(1, {
+				parkedRoute: { resume: target },
+				[mark]: true,
+			});
+			const { out } = run([parked], fakeResume);
+			expect(out.launched[0]).toMatchObject({ jobId: "j-9", [mark]: true });
+		},
+	);
 
 	it("marks a resume parked on an API error or a limit, and no other, as having nothing to repeat (#3949)", () => {
 		const resumedOn = (parkCause: string | undefined) =>

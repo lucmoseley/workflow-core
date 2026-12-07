@@ -33,9 +33,10 @@ const WORKING_STATES = new Set(["working", "running"]);
  * @typedef {{state: "closed", since: number|null}
  *   | {state: "open", since: number}
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
- * @typedef {{root: string, seat: string, issues: number[], jobId: string|null,
- *   prompt: string, sessionId?: string, pastSessionIds?: string[],
- *   launchedAt: number, finishedAt: number|null, repair?: true}} BreakerLaunch
+ * @typedef {import("./launch-marks.mts").LaunchMarks & {root: string,
+ *   seat: string, issues: number[], jobId: string|null, prompt: string,
+ *   sessionId?: string, pastSessionIds?: string[], launchedAt: number,
+ *   finishedAt: number|null}} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
