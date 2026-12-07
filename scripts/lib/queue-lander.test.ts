@@ -2481,9 +2481,9 @@ describe("a drop owed a decision (#4950)", () => {
 		await land(remote, disk, {
 			carried: {
 				"a1@d1":
-					"a Relands line there names b1, a re-land carrying the dropped tip",
+					"a Relands line in c9 names b1, a re-land carrying the dropped tip",
 				"b1@d1": "the dropped tip is in its history",
-				"c1@d1": "a Relands line there names the dropped tip",
+				"c1@d1": "a Relands line in c9 names the dropped tip",
 			},
 		});
 
@@ -2492,7 +2492,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 9,
 				ref: "queue/implement-50-d",
 				sha: "d1",
-				how: "a Relands line there names the dropped tip",
+				how: "a Relands line in c9 names the dropped tip",
 			},
 			{
 				ticket: 8,
@@ -2504,7 +2504,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 7,
 				ref: "queue/implement-50-d",
 				sha: "d1",
-				how: "a Relands line there names b1, a re-land carrying the dropped tip",
+				how: "a Relands line in c9 names b1, a re-land carrying the dropped tip",
 			},
 		]);
 		expect(disk.log.slice(0, 3)).toEqual([
@@ -2574,7 +2574,7 @@ describe("a drop owed a decision (#4950)", () => {
 		await land(remote, disk, {
 			carried: {
 				"a1@c1":
-					"a Relands line there names b1, a re-land carrying the dropped tip",
+					"a Relands line in c9 names b1, a re-land carrying the dropped tip",
 				"b1@c1": "the dropped tip is in its history",
 			},
 		});
@@ -2590,7 +2590,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 7,
 				ref: "dropped/implement-50-c1",
 				sha: "c1",
-				how: "a Relands line there names b1, a re-land carrying the dropped tip",
+				how: "a Relands line in c9 names b1, a re-land carrying the dropped tip",
 			},
 		]);
 		expect(disk.tickets.get(9)).toBe("open");

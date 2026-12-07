@@ -147,13 +147,13 @@ const relandChanged = (message: string) => {
 };
 const tip = () => git("rev-parse", "dropped");
 
-it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line (#6879)", () => {
+it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line, naming that commit (#6879, #6908)", () => {
 	relandChanged(`Relands: ${tip().slice(0, 9)}`);
 
 	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
 	expect(queueGit(root).carriageOf("dropped", "main")).toBe(
-		"a Relands line there names the dropped tip",
+		`a Relands line in ${git("rev-parse", "main")} names the dropped tip`,
 	);
 });
 
@@ -201,6 +201,7 @@ it("reads a Relands line on a merge commit main took as naming the drop", () => 
 
 	expect(relanded("dropped")).toEqual({
 		named: tip(),
+		by: git("rev-parse", "main"),
 		direct: true,
 	});
 });
@@ -221,28 +222,29 @@ it("reads every drop of a three-drop chain as carried by the live queue ref that
 	commit(root, "c.txt");
 	git("checkout", "-q", "main");
 	const third = git("rev-parse", "third");
-	relandOn("queue", "b, third try", third);
+	const queue = relandOn("queue", "b, third try", third);
 
 	const { carriageOf } = queueGit(root);
 	expect(carriageOf(third, "queue")).toBe(
-		"a Relands line there names the dropped tip",
+		`a Relands line in ${queue} names the dropped tip`,
 	);
 	expect(carriageOf(second, "queue")).toBe(
-		`a Relands line there names ${third}, a re-land carrying the dropped tip`,
+		`a Relands line in ${queue} names ${third}, a re-land carrying the dropped tip`,
 	);
 	expect(carriageOf(first, "queue")).toBe(
-		`a Relands line there names ${third}, a re-land carrying the dropped tip`,
+		`a Relands line in ${queue} names ${third}, a re-land carrying the dropped tip`,
 	);
 });
 
 it("reads a drop as landed once main re-lands a dropped re-land of it, a chain one Relands hop misses (#6909)", () => {
 	const first = tip();
 	const second = relandOn("second", "b, second try", first);
-	relandOn("landed", "b, landed try", second);
+	const landed = relandOn("landed", "b, landed try", second);
 	git("merge", "-q", "--ff-only", "landed");
 
 	expect(relanded(first)).toEqual({
 		named: second,
+		by: landed,
 		direct: false,
 	});
 });
