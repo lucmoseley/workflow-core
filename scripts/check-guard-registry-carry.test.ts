@@ -159,44 +159,41 @@ const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
 
 type Change = Repo["change"];
 
-const mainChangesFirstLine = (change: Change) => {
-	const [, ...rest] = LIB_A_BODY;
-	change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
-};
+const FIRST_LINE_CHANGED = lines("a1() { exit 1; }", ...LIB_A_BODY.slice(1));
+const LAST_LINE_CHANGED = lines(...LIB_A_BODY.slice(0, -1), "a2() { exit 1; }");
 
-const sideChangesSameLine = (change: Change) => {
+const changeMainFirstLine = (change: Change) =>
+	change("main", { [LIB_A]: FIRST_LINE_CHANGED });
+
+const changeSideSameLine = (change: Change) => {
 	const [, ...rest] = LIB_A_BODY;
 	change("side", { [LIB_A]: lines("a1() { exit 2; }", ...rest) });
 };
 
 const bothChangeLine = (change: Change) => {
-	mainChangesFirstLine(change);
-	sideChangesSameLine(change);
+	changeMainFirstLine(change);
+	changeSideSameLine(change);
 };
 
-const mainChangedFirstLine = stateOf(({ change }) =>
-	mainChangesFirstLine(change),
+const firstLineChangedOnMain = stateOf(({ change }) =>
+	changeMainFirstLine(change),
 );
 
 const hunksChanged = stateOf(({ change }) => {
-	const [first, ...rest] = LIB_A_BODY;
-	change("side", {
-		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
-	});
-}, mainChangedFirstLine);
+	change("side", { [LIB_A]: LAST_LINE_CHANGED });
+}, firstLineChangedOnMain);
 
 const mainChangedA = stateOf(({ change }) =>
 	change("main", { [LIB_A]: lines("a() { exit 1; }") }),
 );
 
 const hunksChangedBesideAConflict = stateOf(({ change }) => {
-	const [first, ...rest] = LIB_A_BODY;
 	change("main", {
-		[LIB_A]: lines("a1() { exit 1; }", ...rest),
+		[LIB_A]: FIRST_LINE_CHANGED,
 		"other.txt": lines("main"),
 	});
 	change("side", {
-		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
+		[LIB_A]: LAST_LINE_CHANGED,
 		"other.txt": lines("side"),
 	});
 });
@@ -307,9 +304,9 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("refuses a merge where both sides changed one library and git conflicted on it, resolved by hand, naming the row and the file, in lines the queue lander's fix ticket keeps (#4800)", () => {
-		const repo = mainChangedFirstLine();
+		const repo = firstLineChangedOnMain();
 		const { root, git, tryGit, change, hooks } = repo;
-		sideChangesSameLine(change);
+		changeSideSameLine(change);
 		const before = readAnchors(root)[GUARD];
 		hooks();
 
@@ -444,7 +441,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("carries a row HEAD holds none of, a guard the merged-in side added, where only HEAD changed its library (#4801)", () => {
-		const repo = mainChangedFirstLine();
+		const repo = firstLineChangedOnMain();
 		const { root, git } = repo;
 		sideAddsGuard(repo);
 
@@ -457,7 +454,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row the merged-in side added where both sides changed its library and the merge resolved it by hand, naming the file (#4801)", () => {
-		const repo = mainChangedFirstLine();
+		const repo = firstLineChangedOnMain();
 		const { root } = repo;
 		const [, ...rest] = LIB_A_BODY;
 		sideAddsGuard(repo, lines("a1() { exit 2; }", ...rest));
@@ -584,7 +581,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 	});
 
 	it("keeps refusing an orphaned row both parents hold, its pair", () => {
-		const { root, git, change } = mergeRepo();
+		const { root, git } = mainChangedA();
 		git("checkout", "-q", "side");
 		fs.rmSync(path.join(root, GUARD));
 		fs.writeFileSync(path.join(root, "CLAUDE.md"), region());
@@ -592,7 +589,6 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 		git("add", "-A");
 		git("commit", "-qm", "side deletes the guard, keeping its row");
 		git("checkout", "-q", "main");
-		change("main", { [LIB_A]: lines("a() { exit 1; }") });
 
 		git("merge", "--no-ff", "--no-commit", "side");
 		const r = run(root, ["--against", "HEAD"], { env: buildEnv(root) });
