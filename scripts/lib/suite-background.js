@@ -298,6 +298,7 @@ const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
 /**
  * @typedef {object} Walked
  * @property {string} segment
+ * @property {number} segIdx
  * @property {string[]} words
  * @property {import("./shell-parse.js").TypedWord[]} typed
  * @property {string[]} leading
@@ -678,7 +679,9 @@ function findLaunches(parsed, ctx, portsOf) {
 		const runs = cmd.runs();
 		if (
 			runs.some(
-				(run) => suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null,
+				(run) =>
+					suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null &&
+					(!isFedOnStdin(run) || isFramedOutside(cmd, run)),
 			)
 		)
 			return true;
@@ -688,6 +691,28 @@ function findLaunches(parsed, ctx, portsOf) {
 		if (behind === null) return false;
 		return (
 			isTimedUnknownLaunch(cmd, first, behind.words) || reachesLaunch(behind)
+		);
+	};
+	/**
+	 * #7310
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 */
+	const isFramedOutside = (cmd, run) => {
+		const [head] = chainAt(parsed, cmd.segIdx).members;
+		if (head === undefined)
+			throw new Error("isFramedOutside: a command with no segment");
+		if (
+			(ctx.fallback ?? null) !== null ||
+			parsed.fallbacks.slice(head, cmd.segIdx + 1).some((f) => f !== null)
+		)
+			return true;
+		return (
+			backgroundPlaces(parsed, head).length > 0 ||
+			run.typedWrappers.some((took) => {
+				const word = wrapperHead(cmd, took);
+				return isTimeoutWord(word) || isDetacherWord(word, ["nohup", "setsid"]);
+			})
 		);
 	};
 	/**
@@ -803,6 +828,9 @@ function runsOf(typed) {
 	}
 	return out;
 }
+
+/** @param {Run} run */
+const isFedOnStdin = (run) => run.scriptWords?.length === 0;
 
 /** @param {Run[]} runs @returns {ScriptRun[]} */
 function distinctScripts(runs) {

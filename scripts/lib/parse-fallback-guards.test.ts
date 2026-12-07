@@ -3,7 +3,10 @@ import type { CoreContext, LoadedCore } from "./core-contract.js";
 import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
+import {
+	buildFallbackShapes,
+	buildStdinTwinShapes,
+} from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const TRIGGERS: Record<
@@ -336,6 +339,7 @@ const STDIN_SCRIPT_BLIND = new Set<string>([
 	"guard-root-scratch",
 	"guard-scratch-git",
 	"guard-self-match",
+	"guard-suite-background",
 	"guard-ugrep-pattern",
 ]);
 
@@ -397,11 +401,7 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		);
 
 		if (blind)
-			it.each(
-				shapes.flatMap(({ stdinScriptTwin, ...shape }) =>
-					stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-				),
-			)(
+			it.each(buildStdinTwinShapes(command))(
 				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 				({ shaped, stdinScriptTwin }) => {
 					expect(verdictOf(name, shaped)).toEqual(

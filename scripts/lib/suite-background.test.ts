@@ -13,7 +13,10 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
-import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
+import {
+	buildFallbackShapes,
+	buildStdinTwinShapes,
+} from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -1237,6 +1240,53 @@ describe("lib/suite-background.js", () => {
 		);
 	});
 
+	describe.each([
+		"timeout 590 npm run test",
+		"bash -c 'timeout 590 npm run test'",
+		"nohup npm run test",
+	])("a detached or timed launch, %s (#7310)", (command) => {
+		it.each(
+			buildFallbackShapes(command).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
+			expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+		});
+
+		it.each(buildStdinTwinShapes(command))(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+	});
+
+	describe.each([
+		"timeout 590 bash <<< 'npm run test'",
+		"nohup bash <<< 'npm run test' & echo done",
+	])(
+		"a launch fed on stdin that the typed command frames, %s (#7310)",
+		(command) => {
+			it("is denied on the main path", () => {
+				expect(run(command)?.permissionDecision).toBe("deny");
+			});
+
+			it.each(
+				buildFallbackShapes(command).filter(
+					({ stdinScriptTwin }) => stdinScriptTwin === null,
+				),
+			)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
+				expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+			});
+		},
+	);
+
+	it("refuses a backgrounded stdin script whose launch only a fallback path reads (#7310)", () => {
+		expect(
+			readDenyReason("bash <<< 'echo `a \\`npm run test\\` c`' & echo done"),
+		).toContain("rule:parse-fallback");
+	});
+
 	describe("a timed launch behind an unknown command word (#7303)", () => {
 		const command = "$X timeout 590 npm run test";
 
@@ -1257,11 +1307,7 @@ describe("lib/suite-background.js", () => {
 			},
 		);
 
-		it.each(
-			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-			),
-		)(
+		it.each(buildStdinTwinShapes(command))(
 			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 			({ shaped, stdinScriptTwin }) => {
 				expect(run(shaped)).toEqual(run(stdinScriptTwin));
@@ -1299,11 +1345,7 @@ describe("lib/suite-background.js", () => {
 			);
 		});
 
-		it.each(
-			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-			),
-		)(
+		it.each(buildStdinTwinShapes(command))(
 			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
 			({ shaped, stdinScriptTwin }) => {
 				expect(run(shaped)).toEqual(run(stdinScriptTwin));
