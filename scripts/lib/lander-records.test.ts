@@ -49,7 +49,12 @@ const b = {
 	bases: [{ sha: "m0", files: ["a.ts"], verdict: noFile }],
 };
 
-const buildHolding = (x: unknown) => ({ line: [x], search: x, depth: 1 });
+const buildHolding = (x: unknown) => ({
+	line: [x],
+	search: x,
+	depth: 1,
+	owedAhead: ["c"],
+});
 
 const writeRaw = (value: unknown) =>
 	fs.writeFileSync(
@@ -63,6 +68,15 @@ describe("the pipeline record", () => {
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
 			value: buildHolding(b),
+		});
+	});
+
+	it("reads a pipeline written before owedAhead as owing none (#7153)", () => {
+		const { owedAhead, ...older } = buildHolding(b);
+		writeRaw(older);
+		expect(pipelineRecord(file).read()).toEqual({
+			kind: "read",
+			value: { ...older, owedAhead: [] },
 		});
 	});
 

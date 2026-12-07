@@ -201,7 +201,12 @@ const wholeRun = (sha, pass = 1) => ({ sha, files: [], pass });
 const WAIT = { kind: "wait" };
 
 /** @returns {Pipeline} */
-const emptyPipeline = () => ({ line: [], search: null, depth: DEPTH_START });
+const emptyPipeline = () => ({
+	line: [],
+	search: null,
+	depth: DEPTH_START,
+	owedAhead: [],
+});
 
 /**
  * @param {import("./lander-records.js").RecordRead<Pipeline>} r
@@ -318,10 +323,14 @@ function takeBatch(queue, onto, ahead, p) {
 				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
 		);
 	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
+	const owed = p.owedAhead.filter(
+		(n) =>
+			queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
+	);
 	return {
 		kind: "take-batch",
 		batch,
-		pipeline: { ...p, search, line: [...p.line, batch] },
+		pipeline: { ...p, search, line: [...p.line, batch], owedAhead: owed },
 	};
 }
 
@@ -1032,7 +1041,12 @@ function detachAction(s, { line, search }, red) {
 		kind: "detach",
 		slot: head.slot,
 		cancel,
-		pipeline: { line: rebuilt, search: head, depth },
+		pipeline: {
+			line: rebuilt,
+			search: head,
+			depth,
+			owedAhead: aheadOf(undefined, search, s.pipeline.owedAhead),
+		},
 	};
 }
 
@@ -1462,16 +1476,22 @@ function landerCodeRef(s, waiting, search) {
  */
 const landerCodeHolds = (s, line, landerRef) =>
 	landerRef !== undefined ||
-	line.some((b) => included(b).some((m) => s.hasLanderCode(m.sha)));
+	line.some((b) =>
+		b.members.some(
+			(m) => !b.dropped.includes(m.name) && s.hasLanderCode(m.sha),
+		),
+	);
 
 /**
  * @param {QueueRef|undefined} landerRef
  * @param {Batch|null} search
+ * @param {readonly string[]} owed
  * @returns {readonly string[]}
  */
-function aheadOf(landerRef, search) {
+function aheadOf(landerRef, search, owed) {
 	if (landerRef) return [landerRef.name];
-	return search?.phase === "requeued" ? search.ahead : [];
+	const passers = search?.phase === "requeued" ? search.ahead : [];
+	return [...new Set([...owed, ...passers])];
 }
 
 /**
@@ -1495,11 +1515,16 @@ function fillAction(s, main, { line, search }, waiting) {
 	const landerRef = landerCodeRef(s, waiting, search);
 	// #7134
 	if (tail && landerCodeHolds(s, line, landerRef)) return null;
-	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
-		...s.pipeline,
-		line: [...line],
-		search,
-	});
+	return takeBatch(
+		waiting,
+		onto,
+		aheadOf(landerRef, search, s.pipeline.owedAhead),
+		{
+			...s.pipeline,
+			line: [...line],
+			search,
+		},
+	);
 }
 
 /**
