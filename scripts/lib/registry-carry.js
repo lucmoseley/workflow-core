@@ -136,10 +136,10 @@ function changedSince(root, sides, inputs) {
  * @param {string} root
  * @param {string} theirs
  * @param {string[]} suspects
- * @returns {Set<string>}
+ * @returns {{ merged: Set<string>, unread: string | null }}
  */
 function readAsGitMerged(root, theirs, suspects) {
-	if (suspects.length === 0) return new Set();
+	if (suspects.length === 0) return { merged: new Set(), unread: null };
 	const listed = git(root, [
 		"--literal-pathspecs",
 		"ls-files",
@@ -148,15 +148,26 @@ function readAsGitMerged(root, theirs, suspects) {
 		"--",
 		...suspects,
 	]);
+	if (listed.error)
+		return {
+			merged: new Set(),
+			unread: `git ls-files failed (${listed.error})`,
+		};
 	/** @type {Map<string, string>} */
 	const index = new Map();
+	const unmerged = new Set();
 	try {
 		for (const e of parseIndexEntries(listed.out))
-			index.set(e.path, e.stage === "0" ? e.oid : "unmerged");
-	} catch {
-		return new Set();
+			if (e.stage === "0") index.set(e.path, e.oid);
+			else unmerged.add(e.path);
+	} catch (e) {
+		return { merged: new Set(), unread: caught(e).message };
 	}
-	return readStagedAsMerged(root, theirs, index, suspects);
+	const stageZero = suspects.filter((p) => !unmerged.has(p));
+	return {
+		merged: readStagedAsMerged(root, theirs, index, stageZero),
+		unread: null,
+	};
 }
 
 /**
@@ -184,20 +195,27 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 		inputs.filter((p) => bothChanged(p) || mergeOwn(p)),
 	);
 	return rows.flatMap((w) => {
-		const refused = w.hashes.filter((p) => !asMerged.has(p));
+		const refused = w.hashes.filter((p) => !asMerged.merged.has(p));
 		const both = refused.filter(bothChanged);
 		const own = refused.filter(mergeOwn);
 		if (both.length === 0 && own.length === 0)
 			return [{ ...w, merged: w.hashes.filter(bothChanged) }];
-		kept.push({
-			guard: w.guard,
-			why:
-				both.length > 0
-					? `both sides changed ${both.join(", ")}`
-					: `the merge itself changed ${own.join(", ")}`,
-		});
+		kept.push({ guard: w.guard, why: keptWhy(both, own, asMerged.unread) });
 		return [];
 	});
+}
+
+/**
+ * @param {string[]} both
+ * @param {string[]} own
+ * @param {string | null} unread
+ */
+function keptWhy(both, own, unread) {
+	if (unread !== null)
+		return `the index entry of ${[...new Set([...both, ...own])].join(", ")} went unread: ${unread}`;
+	return both.length > 0
+		? `both sides changed ${both.join(", ")}`
+		: `the merge itself changed ${own.join(", ")}`;
 }
 
 // #6684
