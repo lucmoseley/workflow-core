@@ -921,6 +921,8 @@ async function run() {
 			if (line) log(line);
 			return read;
 		},
+		runCloses: (root, since) =>
+			gates.runNamedGates(root, { env: buildCheckoutEnv(root), since }),
 		log,
 		cadenceMs: gates.GATE_SWEEP_MS,
 	});

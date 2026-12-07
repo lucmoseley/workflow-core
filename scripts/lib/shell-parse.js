@@ -5944,7 +5944,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 function doubtScriptBodyWrites(state, parsed, segIdx) {
 	const names = bodyWrites(parsed).get(segIdx);
 	if (!names) return state;
-	const held = scriptNames(state);
+	const held = heldNames(state);
 	return doubtScriptMoves(state, {
 		names: names.includes(null)
 			? held
@@ -6188,15 +6188,12 @@ const losePrefixNames = (state, prefix, spans) =>
 			};
 
 /** @param {ScriptState} state */
-const scriptNames = (state) => [
-	...state.locals.keys(),
-	...state.exports.keys(),
-];
+const heldNames = (state) => [...state.locals.keys(), ...state.exports.keys()];
 
 /** #7214 @param {ScriptState} state @returns {ScriptState} */
 const loseEveryName = (state) => ({
 	...state,
-	lost: settleLost(state.lost, scriptNames(state), false),
+	lost: settleLost(state.lost, heldNames(state), false),
 });
 
 /** #7214 @param {ScriptState} state */
@@ -6257,7 +6254,7 @@ function enterScriptChildShell(state, launch) {
 		locals: new Map([...state.locals].filter(([name]) => exports.has(name))),
 		lost: settleLost(
 			state.lost,
-			scriptNames(state).filter((name) => !exports.has(name)),
+			heldNames(state).filter((name) => !exports.has(name)),
 			false,
 		),
 	};
