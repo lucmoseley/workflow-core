@@ -534,6 +534,18 @@ const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 		: { line: [], search: batch, depth: 1, owedAhead: [] };
 };
 
+const seedRequeued = (disk: Disk, members: Member[]) =>
+	seed(disk, {
+		...redPathAtRest(),
+		members,
+		deferred: [],
+		dropped: [],
+		onto: "m0",
+		integration: `merge(m0;${members.map((m) => m.sha).join(",")})`,
+		phase: "requeued",
+		ahead: members.map((m) => m.name),
+	});
+
 const batchIn = (disk: Disk) =>
 	disk.pipeline?.search ?? disk.pipeline?.line[0] ?? null;
 
@@ -5302,19 +5314,10 @@ describe("the pipeline (#4556)", () => {
 			d: { sha: "d1", pushedAt: 2 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk);
 
@@ -5329,19 +5332,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, { landerCode: ["o1"] });
 
@@ -5356,19 +5350,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5389,19 +5374,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5418,19 +5394,10 @@ describe("the pipeline (#4556)", () => {
 			d: { sha: "d1", pushedAt: 3 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "own", sha: "o1", pushedAt: 1 },
-				{ name: "a", sha: "a1", pushedAt: 2 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;o1,a1)",
-			phase: "requeued",
-			ahead: ["own", "a"],
-		});
+		seedRequeued(disk, [
+			{ name: "own", sha: "o1", pushedAt: 1 },
+			{ name: "a", sha: "a1", pushedAt: 2 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			parallel: true,
@@ -5461,16 +5428,7 @@ describe("the pipeline (#4556)", () => {
 			d: { sha: "d1", pushedAt: 2 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [{ name: "p", sha: "p1", pushedAt: 1 }],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;p1)",
-			phase: "requeued",
-			ahead: ["p"],
-		});
+		seedRequeued(disk, [{ name: "p", sha: "p1", pushedAt: 1 }]);
 
 		const { actions } = await land(remote, disk, {
 			verdict: (sha) =>
