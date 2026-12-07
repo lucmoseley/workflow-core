@@ -2201,6 +2201,38 @@ describe("reading git rather than the working tree", () => {
 });
 
 describe("when it cannot run at all", () => {
+	const AtPair = "--at anchors against the tree the measurement was taken on";
+	const OnlyPair = "--only names a conditioned hook by its whole key";
+	it.each([
+		{ flag: "--at", args: ["--at", "HEAD"], advice: true, pair: AtPair },
+		{
+			flag: "--only",
+			args: ["--only", "hooks"],
+			advice: false,
+			pair: OnlyPair,
+		},
+		{ flag: "--no-claim", args: ["--no-claim"], advice: false, pair: OnlyPair },
+	])(
+		"refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is $pair (#6329)",
+		({ flag, args, advice }) => {
+			const r = run(...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(
+				`${flag} shapes a re-anchor, so it takes --rebaseline.`,
+			);
+			expect(r.out.includes("git worktree add")).toBe(advice);
+		},
+	);
+
+	it("refuses --at beside --touched-by as a re-anchor --touched-by never runs, never sending it to --rebaseline (#6666)", () => {
+		const r = run("--touched-by", "HEAD", "--at", "HEAD");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"--at shapes a re-anchor, which --touched-by never runs",
+		);
+		expect(r.out).not.toContain("takes --rebaseline");
+	});
+
 	it("is BROKEN with no baseline", () => {
 		const r = run();
 		expect(r.status).toBe(2);
