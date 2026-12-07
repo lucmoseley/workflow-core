@@ -1232,10 +1232,16 @@ describe("lib/suite-background.js", () => {
 
 	it("refuses a falling-back script behind an unknown command word, echoing the decoded script's line rather than the launch (#7300)", () => {
 		expect(
-			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
+			readDenyReason(`"$X" bash -c $'timeout 590 npm run test -- -t it\\'s'`),
 		).toContain(
 			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
 		);
+	});
+
+	it("refuses a falling-back script behind an unquoted unknown command word in the outer walk, which reads past a head bash may expand to nothing (#7209)", () => {
+		expect(
+			readDenyReason(`$X bash -c $'timeout 590 npm run test -- -t it\\'s'`),
+		).toContain('one line at a time (rule:parse-fallback): $X bash -c $"…"\n');
 	});
 
 	describe.each([

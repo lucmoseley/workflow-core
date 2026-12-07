@@ -600,9 +600,28 @@ function findLaunches(parsed, ctx, portsOf) {
 		];
 		if (reaching.length > 0) noteDetachers(cmd, reaching);
 	};
+	/**
+	 * #7277
+	 * @param {Walked} cmd
+	 * @returns {[Run, ...Run[]]}
+	 */
+	const runsBeforeSubstitution = (cmd) => {
+		const [first, ...later] = cmd.runs();
+		const behind = afterSubstitution(cmd, first);
+		if (behind === null) return [first, ...later];
+		const { words } = behind;
+		return [
+			first,
+			...later.filter(
+				(run) =>
+					run.words.length !== words.length ||
+					run.words.some((w, i) => w !== words[i]),
+			),
+		];
+	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
-		const runs = cmd.runs();
+		const runs = runsBeforeSubstitution(cmd);
 		const [first, ...later] = runs;
 		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
@@ -693,7 +712,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @returns {boolean}
 	 */
 	const reachesLaunch = (cmd) => {
-		const runs = cmd.runs();
+		const runs = runsBeforeSubstitution(cmd);
 		if (
 			runs.some((run) => {
 				const launch = suiteLaunchKind(run.words.map(typed), portsOf(run));

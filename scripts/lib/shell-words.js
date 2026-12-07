@@ -294,6 +294,49 @@ function literal(word, spans) {
 const hasBraceExpansion = (word, spans) =>
 	word.includes("{") && parseLiteral(word, spans).braced;
 
+/** #6866 */
+const UNKNOWN_IN_SCRIPT = "$$";
+
+const INNERMOST_BRACE = /\$\{[^{}]*\}/g;
+
+const DEFAULTED = /^\$\{[^:=-]+:?[-=][^$`]+\}$/;
+
+const BARE_PARAM = /\$(?:[A-Za-z_][A-Za-z0-9_]*|[0-9@*])/g;
+
+const SUBSTITUTION_SPAN = /^(\$\((?!\()|`)/;
+
+/**
+ * #7209
+ * @param {string} lit
+ */
+function isOnlyExpansions(lit) {
+	let text = lit.split(UNKNOWN_IN_SCRIPT).join("");
+	for (let last = ""; last !== text; ) {
+		last = text;
+		text = text.replace(INNERMOST_BRACE, (m) => (DEFAULTED.test(m) ? "x" : ""));
+	}
+	return text.replace(BARE_PARAM, "") === "";
+}
+
+/**
+ * #7209
+ * @param {string} word @param {string[]} spans
+ */
+function isVanishable(word, spans) {
+	let only = true;
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		const span = idx === null ? undefined : spans[idx];
+		if (
+			!isOnlyExpansions(lit) ||
+			span === undefined ||
+			!SUBSTITUTION_SPAN.test(span)
+		)
+			only = false;
+		return { text: "", stepPast: true };
+	});
+	return word !== "" && only && isOnlyExpansions(rest);
+}
+
 /**
  * @param {string} word @param {string[]} spans
  * @returns {string | null}
@@ -1722,6 +1765,8 @@ module.exports = {
 	decodeDollarQuote,
 	literal,
 	hasBraceExpansion,
+	isVanishable,
+	UNKNOWN_IN_SCRIPT,
 	unexpandedText,
 	literalPlaces,
 	runText,
