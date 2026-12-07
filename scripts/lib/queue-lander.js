@@ -1488,7 +1488,7 @@ const workOf = (name) => {
  * @returns {Carriage|null}
  */
 function carrierOf(s, d) {
-	const carriers = carriersOf(s, d);
+	const carriers = candidateCarriersOf(s, d);
 	if (carriers.length === 0) return null;
 	if (d.ticket !== null && s.isClaimed(d.ticket)) return null;
 	return firstCarrying(s, d, carriers);
@@ -1500,7 +1500,7 @@ function carrierOf(s, d) {
  * @param {Drop} d
  * @returns {DroppedRef[]}
  */
-function carriersOf(s, d) {
+function candidateCarriersOf(s, d) {
 	const work = workOf(d.name);
 	return [
 		...s.queue
@@ -1535,18 +1535,36 @@ function firstCarrying(s, d, carriers) {
  * @returns {QueueAction|null}
  */
 function unsettleAction(s) {
-	const left = newestFirst(
+	const stranded = newestFirst(
 		s.drops.filter(
-			(d) =>
-				isSettledOffMain(d) &&
-				d.reapedAt === undefined &&
-				!s.leftToNextRun.includes(d.ref),
+			(d) => isKeptSettled(s, d) && isSettledOffMain(d) && !isAbandoned(s, d),
 		),
-	).find((d) => firstCarrying(s, d, carriersOf(s, d)) === null);
-	return left?.settled === undefined
+	).find((d) => firstCarrying(s, d, candidateCarriersOf(s, d)) === null);
+	return stranded?.settled === undefined
 		? null
-		: { kind: "unsettle-drop", drop: left, left: left.settled };
+		: { kind: "unsettle-drop", drop: stranded, left: stranded.settled };
 }
+
+/**
+ * @param {QueueState} s
+ * @param {Drop} d
+ */
+const isKeptSettled = (s, d) =>
+	d.state === "settled" &&
+	d.reapedAt === undefined &&
+	!s.leftToNextRun.includes(d.ref);
+
+/**
+ * #7260
+ * @param {QueueState} s
+ * @param {Drop} d
+ */
+const isAbandoned = (s, d) =>
+	d.ticket !== null &&
+	s.isClosed(d.ticket) &&
+	s.drops.some(
+		(x) => x.at > d.at && x.ticket === d.ticket && !isSettledOffMain(x),
+	);
 
 /**
  * #7117
@@ -1564,19 +1582,19 @@ const isSettledOffMain = (d) =>
  * @returns {Carriage|null}
  */
 function reapCarriage(s, d, main) {
-	if (
-		d.state !== "settled" ||
-		d.reapedAt !== undefined ||
-		s.leftToNextRun.includes(d.ref)
-	)
-		return null;
+	if (!isKeptSettled(s, d)) return null;
 	if (!isSettledOffMain(d))
 		return (
 			d.settled ?? { ref: VERIFIED_BRANCH, sha: main, how: EARLIER_SETTLING }
 		);
-	const how = s.carriageOnMain(d.sha);
+	const how =
+		s.carriageOnMain(d.sha) ??
+		(s.hasLandedAfter(d.name, d.at) ? landedAfter(d) : null);
 	return how === null ? null : { ref: VERIFIED_BRANCH, sha: main, how };
 }
+
+/** @param {Drop} d */
+const landedAfter = (d) => `\`${queueBranch(d.name)}\` landed after this drop`;
 
 /**
  * @param {OwningSessionState} state
@@ -1612,7 +1630,7 @@ function dropDecision(s, main, skip) {
 			return settleAction(s, d, {
 				ref: VERIFIED_BRANCH,
 				sha: main,
-				how: `\`${queueBranch(d.name)}\` landed after this drop`,
+				how: landedAfter(d),
 			});
 		if (ticketed || isDeferredToOwningSession(s.owningSessionStateOf(d.name)))
 			continue;
@@ -1831,7 +1849,7 @@ function idleAction(s, main, search, waiting) {
 			d.reapedAt === undefined &&
 			d.ticket !== null &&
 			s.isClosed(d.ticket) &&
-			!isSettledOffMain(d),
+			(!isSettledOffMain(d) || isAbandoned(s, d)),
 	);
 	if (reaped)
 		return {
@@ -2257,19 +2275,11 @@ function settleDrop(
  * @returns {QueueRun}
  */
 function unsettleDrop(deps, { drop: d, left }, run) {
-	const { say = noop } = deps;
-	const { ticket } = d;
-	let kept = ticket;
-	if (ticket !== null)
-		try {
-			deps.tracker.reopenDropTicket(ticket, d, left);
-		} catch (err) {
-			if (isTransientFault(err)) throw err;
-			say(
-				`#${ticket} not reopened for ${d.ref}, a fix ticket is filed in its place: ${parseRefusal(parseErrorText(err))}`,
-			);
-			kept = null;
-		}
+	const reopened =
+		d.ticket === null ? { kept: null } : reopenTicket(deps, d.ticket, d, left);
+	if ("unread" in reopened)
+		return leaveToNextRun(deps, run, d.ref, reopened.unread);
+	const { kept } = reopened;
 	const at = deps.now();
 	rewriteDrops(deps, sameDropAs(d), ({ settled: _, ...x }) => ({
 		...x,
@@ -2281,6 +2291,37 @@ function unsettleDrop(deps, { drop: d, left }, run) {
 	return kept === null
 		? run
 		: { ...run, isClosed: (n) => n !== kept && isClosed(n) };
+}
+
+/**
+ * @param {BatchDeps} deps
+ * @param {number} ticket
+ * @param {Drop} d
+ * @param {Carriage} left
+ * @returns {{kept: number|null} | {unread: string}}
+ */
+function reopenTicket(deps, ticket, d, left) {
+	const { say = noop } = deps;
+	let state;
+	try {
+		state = deps.tracker.stateOf(ticket);
+	} catch (err) {
+		if (isTransientFault(err)) throw err;
+		return {
+			unread: `#${ticket}'s state not read: ${parseRefusal(parseErrorText(err))}`,
+		};
+	}
+	if (state === "open") return { kept: ticket };
+	try {
+		deps.tracker.reopenDropTicket(ticket, d, left);
+	} catch (err) {
+		if (isTransientFault(err)) throw err;
+		say(
+			`#${ticket} not reopened for ${d.ref}, left for a fix ticket: ${parseRefusal(parseErrorText(err))}`,
+		);
+		return { kept: null };
+	}
+	return { kept: ticket };
 }
 
 /**

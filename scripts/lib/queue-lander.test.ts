@@ -2563,6 +2563,7 @@ describe("a drop owed a decision (#4950)", () => {
 
 		expect(remote.dropped.size).toBe(0);
 		expect(disk.reopened).toEqual([]);
+		expect(disk.closed).toEqual([{ ticket: 7, main: "d1" }]);
 		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
 			["main", NOW],
 		]);
@@ -2631,6 +2632,60 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(said).toContainEqual(
 			expect.stringContaining("#7 not reopened for dropped/implement-50-a1"),
 		);
+	});
+
+	it("keeps a drop settled and its ticket closed where the ticket's state will not read once its carrier leaves, leaving it to the next run (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+
+		const { said } = await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.filed).toEqual([]);
+		expect(disk.drops.map((d) => [d.state, d.ticket])).toEqual([
+			["settled", 7],
+		]);
+		expect(remote.dropped.size).toBe(1);
+		expect(said).toContainEqual(expect.stringContaining("#7's state not read"));
+	});
+
+	it("reaps an older drop and leaves its shared ticket closed once that ticket is closed by hand while a newer drop of the same branch carries it (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{},
+			{ "dropped/a-a1": "a1", "dropped/a-a2": "a2" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [
+			ticketed("a1", 7, { ref: "dropped/a-a1", at: NOW - 2 * DAY }),
+			ticketed("a2", 7, { ref: "dropped/a-a2", at: NOW - DAY }),
+		];
+		const carried = { "a1@a2": "the dropped tip is in its history" };
+
+		await land(remote, disk, { carried });
+
+		expect(disk.drops.map((d) => d.settled?.ref)).toEqual([
+			"dropped/a-a2",
+			undefined,
+		]);
+		disk.tickets.set(7, "closed");
+		await land(remote, disk, { carried });
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(remote.dropped.size).toBe(0);
 	});
 
 	it("reopens an older drop's ticket once the newer drop carrying it has its ticket closed by hand (#7260)", async () => {

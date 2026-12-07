@@ -221,8 +221,7 @@ function dropTicketFiler(deps) {
 			deps.close(ticket, buildDropCloseComment(d, by));
 		},
 		reopenDropTicket(ticket, d, left) {
-			if (deps.stateOf(ticket) === "closed")
-				deps.reopen(ticket, buildDropReopenComment(d, left));
+			deps.reopen(ticket, buildDropReopenComment(d, left));
 		},
 	};
 }

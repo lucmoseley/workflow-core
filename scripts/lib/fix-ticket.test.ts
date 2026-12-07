@@ -294,13 +294,11 @@ describe("dropTicketFiler", () => {
 		]);
 	});
 
-	it("reopens a closed ticket with a comment naming the ref that left unlanded and the dropped ref still holding the work, and leaves an open one alone (#7260)", () => {
-		const f = dropFiler([], { 5: "closed", 6: "open" });
+	it("reopens a ticket with a comment naming the ref that left unlanded and the dropped ref still holding the work (#7260)", () => {
+		const f = dropFiler([], { 5: "closed" });
 		const Q = "e".repeat(40);
-		const left = { ref: "queue/implement-9-new", sha: Q, how: "x" };
 
-		f.reopen(5, left);
-		f.reopen(6, left);
+		f.reopen(5, { ref: "queue/implement-9-new", sha: Q, how: "x" });
 
 		expect(f.reopens).toEqual([
 			{
