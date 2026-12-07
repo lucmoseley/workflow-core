@@ -9978,6 +9978,12 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		[`${exportGitDir}; c && unset GIT_DIR; git checkout x`, doubted],
 		[`{ c && ${exportGitDir}; } && git checkout x`, held],
 		[`{ c && ${exportGitDir}; }; git checkout x`, doubted],
+		[`export() { :; }; c && ${exportGitDir} && git checkout x`, doubted],
+		[`export() { :; }; ${exportGitDir}; git checkout x`, doubted],
+		[
+			`f() { c && ${exportGitDir} && git checkout x; }; export() { :; }; f`,
+			doubted,
+		],
 	])(
 		"holds an && export or unset of a git variable for its own chain alone: %s (#7218)",
 		(command, expected) => {

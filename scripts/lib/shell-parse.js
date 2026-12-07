@@ -4928,7 +4928,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 		holdOver(walk, {
 			from: segIdx,
 			end: heldTo,
-			moves: { vars: held, exported: [], gitEnv: [], cwd: null },
+			moves: { ...NO_MOVES, vars: held },
 		});
 }
 
@@ -10330,7 +10330,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 			walk.andHolds.push({
 				from: segIdx,
 				end: chainEnd,
-				moves: { vars: CD_SETS, exported: [], gitEnv: [], cwd: null },
+				moves: { ...NO_MOVES, vars: CD_SETS },
 			});
 	} else forgetCdSets(walk.scope);
 	return true;
@@ -10694,17 +10694,22 @@ function trackExport(walk, own, segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) return true;
-	const certain = isSureAssignment(
-		{ parsed: walk.parsed, segIdx },
-		walk.coprocRedefinable,
+	const shadowed = isShadowed(
+		walk.functions,
+		walk.parsed,
+		segIdx,
+		literalTexts(own, walk.scope.spans)[0] ?? head,
 	);
-	const chainEnd = certain ? null : andChainEnd(walk.parsed, segIdx);
+	const sure =
+		!shadowed &&
+		isSureAssignment({ parsed: walk.parsed, segIdx }, walk.coprocRedefinable);
+	const chainEnd = sure || shadowed ? null : andChainEnd(walk.parsed, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),
 	);
 	walk.gitEnv = exportedGitEnv(walk.gitEnv, args, {
 		kind,
-		sure: certain || chainEnd !== null,
+		sure: sure || chainEnd !== null,
 	});
 	if (chainEnd !== null && args.length > 0)
 		holdOver(walk, {
