@@ -9,8 +9,6 @@ import { commonDirOrSkip } from "./lib/common-dir-check.mts";
 import { readText } from "./lib/file-read.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
-// measured, #6253: 402 of 3016 unreachable loose objects were over 12h old
-const PRUNE_GRACE = "12.hours.ago";
 const LOG_NAME = "gc.log";
 const LOOSE_OBJECTS = /unreachable loose objects/;
 
@@ -49,7 +47,7 @@ export const SPEC: CheckSpec = {
 					"  git's automatic gc skips while this log is younger than gc.logExpiry (default 1 day), and each later run rewrites it while the cause stands.\n" +
 					`  Clear it: \`${git} gc\`.\n` +
 					(LOOSE_OBJECTS.test(found.text)
-						? `  Keep auto gc from writing it again: \`${git} config gc.pruneExpire ${PRUNE_GRACE}\`.\n`
+						? "  .husky/pre-auto-gc packs these objects before auto gc meets them (#7267), so this log means that hook was skipped or its pack failed: check that `git config core.hooksPath` names a .husky/_ holding pre-auto-gc and that HUSKY is not 0.\n"
 						: "") +
 					"  Nothing was run; this check only reports.\n",
 			);
