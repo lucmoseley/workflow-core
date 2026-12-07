@@ -1833,52 +1833,16 @@ describe("drop and defer", () => {
 		);
 	});
 
-	it("repeats a drop a crash cut short at its own dropped/<name>, keeping the ticket it filed", async () => {
+	const buildRepeatDrop = (
+		ticket: number | null,
+		dropped: Record<string, string> = {},
+		earlier: Partial<Drop> = {},
+	) => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a1", pushedAt: 1, conflicts: ["main"] } },
-			{ "dropped/a": "a1" },
+			dropped,
 		);
-		const disk = buildFreshDisk();
-		const members = [{ name: "a", sha: "a1", pushedAt: 1 }];
-		seed(disk, {
-			...redPathAtRest(),
-			members,
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: null,
-			phase: "merging",
-		});
-		disk.tickets.set(7, "open");
-		disk.drops = [
-			{
-				name: "a",
-				sha: "a1",
-				ref: "dropped/a",
-				onto: "m0",
-				cause: { kind: "conflict", name: "a", files: ["a.txt"] },
-				at: NOW,
-				ticket: 7,
-				...TICKETED,
-			},
-		];
-
-		const { end, actions } = await land(remote, disk);
-
-		expect(end).toEqual(NO_QUEUE);
-		expect(kinds(actions)).toEqual(["merge-members", "drop-member", "exit"]);
-		expect(disk.drops.map((d) => [d.ref, d.ticket])).toEqual([
-			["dropped/a", 7],
-		]);
-		expect(disk.filed).toEqual([]);
-		expect(remote.refs.size).toBe(0);
-	});
-
-	const crashCutDrop = (ticket: number | null) => {
-		const remote = buildRemoteOf("m0", {
-			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
-		});
 		const disk = buildFreshDisk();
 		seed(disk, {
 			...redPathAtRest(),
@@ -1902,13 +1866,28 @@ describe("drop and defer", () => {
 				...(ticket === null
 					? { state: "open" as const, decidedAt: NOW }
 					: TICKETED),
+				...earlier,
 			},
 		];
 		return { remote, disk };
 	};
 
-	it("voids an unticketed drop a crash cut short before its dropped/<name>, its ref withdrawn since, where the unwithdrawn repeat keeps its drop (#7150)", async () => {
-		const { remote, disk } = crashCutDrop(null);
+	it("repeats a drop a crash cut short at its own dropped/<name>, keeping the ticket it filed", async () => {
+		const { remote, disk } = buildRepeatDrop(7, { "dropped/a": "a1" });
+
+		const { end, actions } = await land(remote, disk);
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(kinds(actions)).toEqual(["merge-members", "drop-member", "exit"]);
+		expect(disk.drops.map((d) => [d.ref, d.ticket])).toEqual([
+			["dropped/a", 7],
+		]);
+		expect(disk.filed).toEqual([]);
+		expect(remote.refs.size).toBe(0);
+	});
+
+	it("voids an unticketed drop a crash cut short before its dropped/<name>, its ref withdrawn since, where one finished after its records drops (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(null);
 
 		const { end } = await land(remote, disk, {
 			beforeDelete: (branch, r) => {
@@ -1922,8 +1901,8 @@ describe("drop and defer", () => {
 		expect(remote.dropped.size).toBe(0);
 	});
 
-	it("keeps a ticketed drop a crash cut short, its ref pushed again since, as the unmoved repeat does (#7150)", async () => {
-		const { remote, disk } = crashCutDrop(7);
+	it("keeps a ticketed drop a crash cut short, its ref pushed again since, as one repeated at its own dropped/<name> keeps the ticket it filed (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(7);
 
 		await land(remote, disk, {
 			beforeDelete: (branch, r) => {
@@ -1938,6 +1917,23 @@ describe("drop and defer", () => {
 		expect(remote.dropped).toEqual(new Map([["dropped/a", "a1"]]));
 		expect(disk.filed).toEqual([]);
 		expect(remote.main).toBe("a2");
+	});
+
+	it("deletes the dropped/<name> it recreated for a sha whose earlier drop was reaped, its ref withdrawn since, where one decided afresh keeps it (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(7, {}, { reapedAt: NOW - 1000 });
+		disk.tickets.set(7, "closed");
+
+		await land(remote, disk, {
+			beforeDelete: (branch, r) => {
+				if (branch === "queue/a") r.refs.delete("a");
+			},
+		});
+
+		expect(disk.drops.map((d) => [d.ticket, d.reapedAt])).toEqual([
+			[7, NOW - 1000],
+		]);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.filed).toEqual([]);
 	});
 
 	it("files again, before the run ends, a fix ticket that would not file, having landed the rest", async () => {

@@ -1863,7 +1863,8 @@ function dropMember(deps, d, run) {
 		return after;
 	}
 	deps.drops.write(stands ? drops.filter((x) => x !== was) : drops);
-	if (was === undefined || stands) deps.git.deleteRef(d.ref, d.sha);
+	if (was === undefined || stands || was.reapedAt !== undefined)
+		deps.git.deleteRef(d.ref, d.sha);
 	const { say = noop } = deps;
 	say(
 		`${d.name}@${short(d.sha)} not dropped: ${queueBranch(d.name)} ${queueRef === "moved" ? "was pushed again" : "was withdrawn"}`,
