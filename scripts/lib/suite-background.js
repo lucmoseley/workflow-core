@@ -493,12 +493,11 @@ function findLaunches(parsed, ctx, portsOf) {
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
 	/**
-	 * #7306
 	 * @param {Walked} cmd
 	 * @param {Run[]} runs
 	 * @returns {ScriptRead[]}
 	 */
-	const reachingScripts = (cmd, runs) =>
+	const scriptsReachingLaunch = (cmd, runs) =>
 		distinctScripts(runs)
 			.map((script) => parseScriptBody(cmd, script))
 			.filter(({ inner }) => inner.foundSuite || inner.fell !== null);
@@ -580,20 +579,37 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {ScriptRead} script
 	 */
 	const noteScript = (cmd, script) => {
-		innerFell ??= script.inner.fell;
+		const { inner } = script;
+		innerFell ??= inner.fell;
+		foundSuite ||= inner.foundSuite;
+		snapshot &&= inner.snapshot;
 		noteScriptDetach(cmd, script);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {{ run: Run }[]} launches
+	 * @param {ScriptRead[]} scriptRuns
+	 */
+	const noteLaunchDetachers = (cmd, launches, scriptRuns) => {
+		const runs = launches.map(({ run }) => run);
+		const reaching = [
+			...launches,
+			...scriptRuns.filter(({ run }) => !runs.includes(run)),
+		];
+		if (reaching.length > 0) noteDetachers(cmd, reaching);
 	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
-		const [first, ...later] = cmd.runs();
+		const runs = cmd.runs();
+		const [first, ...later] = runs;
 		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
-		for (const run of first.words.length === 0 ? later : [first, ...later]) {
+		for (const run of first.words.length === 0 ? later : runs) {
 			const launch = noteLaunch(cmd.leading, run);
 			if (launch) launches.push({ run, launch });
 		}
-		if (launches.length > 0) noteDetachers(cmd, launches);
-		const scriptRuns = reachingScripts(cmd, [first, ...later]);
+		const scriptRuns = scriptsReachingLaunch(cmd, runs);
+		noteLaunchDetachers(cmd, launches, scriptRuns);
 		for (const script of scriptRuns) noteScript(cmd, script);
 		const swaps = timedSwaps(cmd, launches, scriptRuns);
 		if (swaps.length > 0) noteTimed(cmd, swaps);
@@ -682,7 +698,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			)
 		)
 			return true;
-		if (reachingScripts(cmd, runs).length > 0) return true;
+		if (scriptsReachingLaunch(cmd, runs).length > 0) return true;
 		const [first] = runs;
 		const behind = afterSubstitution(cmd, first);
 		if (behind === null) return false;
