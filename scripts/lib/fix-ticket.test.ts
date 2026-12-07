@@ -276,7 +276,7 @@ describe("dropTicketFiler", () => {
 		expect(f.closes).toEqual([
 			{
 				n: 5,
-				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line there names the dropped tip. That queue ref is not on \`main\` yet; were it dropped, its own fix ticket carries this work.`,
+				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line there names the dropped tip. That ref is not on \`main\` yet, so \`dropped/wt-1\` stays until \`main\` holds the work.`,
 			},
 		]);
 	});

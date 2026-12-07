@@ -196,9 +196,9 @@ function queueRefStates(r) {
  */
 function standingOf(d, held) {
 	if (d.state === "settled")
-		return d.settledOn === undefined
+		return d.settled === undefined
 			? "settled"
-			: `settled at ${short(d.settledOn)}`;
+			: `settled in ${d.settled.ref} at ${short(d.settled.sha)}`;
 	if (d.ticket !== null) return `fix ticket #${d.ticket}`;
 	if (held) return "held: a newer push waits";
 	return d.filingRefused === undefined

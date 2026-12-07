@@ -413,19 +413,23 @@ describe("a dropped ref", () => {
 		);
 	});
 
-	it("reads a settled drop with the main sha that settled it, its dropped ref reaped or not (#4950)", () => {
-		const settled = { state: "settled", settledOn: seed };
+	it("reads a settled drop with the ref and sha that settled it, its dropped ref reaped or not (#4950, #7117)", () => {
+		const how = "the dropped tip is in its history";
+		const onMain = {
+			state: "settled",
+			settled: { ref: "main", sha: seed, how },
+			reapedAt: SINCE + 120_000,
+		};
+		const onQueue = {
+			state: "settled",
+			settled: { ref: "queue/beta", sha: seed, how },
+		};
 
-		expect(
-			lines({
-				waiting: null,
-				drops: [buildDrop({ ...settled, reapedAt: SINCE + 120_000 })],
-			}),
-		).toEqual([
-			`dropped: queue/alpha at ${short(member)} — settled at ${short(seed)}`,
+		expect(lines({ waiting: null, drops: [buildDrop(onMain)] })).toEqual([
+			`dropped: queue/alpha at ${short(member)} — settled in main at ${short(seed)}`,
 		]);
-		expect(lines({ waiting: null, drops: [buildDrop(settled)] })).toEqual([
-			`dropped: queue/alpha at ${short(member)} — settled at ${short(seed)}; kept as dropped/alpha${why()}`,
+		expect(lines({ waiting: null, drops: [buildDrop(onQueue)] })).toEqual([
+			`dropped: queue/alpha at ${short(member)} — settled in queue/beta at ${short(seed)}; kept as dropped/alpha${why()}`,
 		]);
 	});
 

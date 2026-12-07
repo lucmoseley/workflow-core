@@ -35,6 +35,7 @@ const {
 	readGit,
 	readRemoteHeads,
 	relandedBy,
+	relandsGraph,
 	short,
 	withThrowawayTree,
 } = require("./lander-git.js");
@@ -205,21 +206,33 @@ function stackMembers(members, reset, mergeOne, tryAlone) {
 /**
  * #6909
  * @param {string} root
- * @param {string} sha
- * @param {string} of
  * @param {ReadonlySet<string>} derived
- * @returns {string|null}
+ * @param {() => void} beat
+ * @returns {(sha: string, of: string) => string|null}
  */
-function carriageOf(root, sha, of, derived) {
-	if (isTwinnedOn(root, sha, of))
-		return "each dropped commit has a patch twin there";
-	if (isAbsorbedOn(root, sha, of, derived))
-		return "merging the dropped tip there changes only derived files";
-	const by = relandedBy(root, sha, of);
-	if (by === null) return null;
-	return by.direct
-		? "a Relands line there names the dropped tip"
-		: `a Relands line there names ${by.named}, a re-land carrying the dropped tip`;
+function carriageReader(root, derived, beat) {
+	/** @type {Map<string, import("./lander-git.js").RelandsGraph>} */
+	const graphs = new Map();
+	/** @param {string} of */
+	const graphOf = (of) => {
+		const known = graphs.get(of);
+		if (known !== undefined) return known;
+		beat();
+		const built = relandsGraph(root, of);
+		graphs.set(of, built);
+		return built;
+	};
+	return (sha, of) => {
+		if (isTwinnedOn(root, sha, of))
+			return "each dropped commit has a patch twin there";
+		if (isAbsorbedOn(root, sha, of, derived))
+			return "merging the dropped tip there changes only derived files";
+		const by = relandedBy(root, graphOf(of), sha);
+		if (by === null) return null;
+		return by.direct
+			? "a Relands line there names the dropped tip"
+			: `a Relands line there names ${by.named}, a re-land carrying the dropped tip`;
+	};
 }
 
 /**
@@ -259,6 +272,7 @@ function queueGit(
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
 	const derived = new Set([...regenerated.keys(), ...ANCHOR_FILES]);
+	const carriageOf = carriageReader(root, derived, beat);
 	/**
 	 * @param {string} dir
 	 * @returns {(rel: string) => string}
@@ -446,7 +460,7 @@ function queueGit(
 			beat();
 			return hasLanderCode(root, sha, of);
 		},
-		carriageOf: (sha, of) => carriageOf(root, sha, of, derived),
+		carriageOf,
 		deleteRef: (branch, sha, remote) => {
 			const outcome = deleteRemoteRef(root, branch, sha, remote);
 			if (outcome !== "moved" && trackerDropped !== null)
