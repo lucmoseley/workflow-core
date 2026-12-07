@@ -62,6 +62,55 @@ function readMerge(root, env = process.env) {
 	return theirs.length > 0 ? { theirs, lands: false } : null;
 }
 
+// #7274
+/**
+ * @param {string} root
+ * @param {string[]} bases
+ * @returns {{ rev: string, error: null } | { rev: null, error: string }}
+ */
+function virtualBase(root, bases) {
+	const [first, ...rest] = [...bases].reverse();
+	if (first === undefined)
+		return { rev: null, error: "the merge has 0 merge bases" };
+	let prev = first;
+	let tree = first;
+	for (const [i, next] of rest.entries()) {
+		const r = spawnGitSync(
+			["-C", root, "merge-tree", "--write-tree", "--no-messages", prev, next],
+			{
+				encoding: "utf8",
+				timeout: GIT_TIMEOUT_MS,
+				stdio: ["ignore", "pipe", "pipe"],
+			},
+		);
+		[tree = ""] = String(r.stdout ?? "").split("\n");
+		if (r.error || (r.status !== 0 && r.status !== 1) || !tree)
+			return {
+				rev: null,
+				error: `git merge-tree of the merge bases failed (${r.error?.message ?? (String(r.stderr).trim() || `exit ${r.status}`)})`,
+			};
+		if (i === rest.length - 1) break;
+		const made = git(root, [
+			"-c",
+			"user.name=virtual merge base",
+			"-c",
+			"user.email=virtual@merge.base",
+			"commit-tree",
+			tree,
+			"-p",
+			prev,
+			"-p",
+			next,
+			"-m",
+			"merged tree",
+		]);
+		if (made.error)
+			return { rev: null, error: `git commit-tree failed (${made.error})` };
+		prev = made.out.trim();
+	}
+	return { rev: tree, error: null };
+}
+
 /**
  * @param {string} root
  * @param {[string, string]} sides
@@ -207,10 +256,9 @@ function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
 		);
 	const bases = git(root, ["merge-base", "--all", "HEAD", theirs]);
 	if (bases.error) return nothing(`git merge-base failed (${bases.error})`);
-	const baseList = bases.out.split("\n").filter(Boolean);
-	const [base] = baseList;
-	if (baseList.length !== 1 || base === undefined)
-		return nothing(`the merge has ${baseList.length} merge bases`);
+	const virtual = virtualBase(root, bases.out.split("\n").filter(Boolean));
+	if (virtual.rev === null) return nothing(virtual.error);
+	const base = virtual.rev;
 	Object.assign(settled, judgeDropped(root, { base, theirs }, stale));
 	if (oursStale === null) return nothing("HEAD's rows went unread");
 
