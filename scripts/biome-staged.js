@@ -8,6 +8,10 @@ const { spawnSync } = require("node:child_process");
 const { extractTree, git, indexTree } = require("./lib/check");
 const { listTree } = require("./lib/git-objects");
 const { caught } = require("./lib/caught.js");
+const {
+	STAGED_BIOME_WAIT_MS,
+	awaitStagedBiomeRoom,
+} = require("./lib/staged-biome-wait.mts");
 
 /** @returns {string[]} */
 function readStagedPaths() {
@@ -98,7 +102,16 @@ function buildBiomeLaunch(tree, env, check) {
 }
 
 /** @returns {number} */
-function main() {
+function waitTimeoutMs() {
+	const raw = process.env.WFC_STAGED_BIOME_WAIT_MS?.trim();
+	const lowered = raw ? Number(raw) : Number.NaN;
+	return Number.isFinite(lowered) && lowered >= 0
+		? Math.min(lowered, STAGED_BIOME_WAIT_MS)
+		: STAGED_BIOME_WAIT_MS;
+}
+
+/** @returns {Promise<number>} */
+async function main() {
 	const paths = readStagedPaths();
 	if (paths.length === 0) return 0;
 
@@ -126,6 +139,8 @@ function main() {
 			...process.argv.slice(2),
 			...present,
 		]);
+		const room = await awaitStagedBiomeRoom({ timeoutMs: waitTimeoutMs() });
+		if (!room.ok) throw new Error(room.reason);
 		const r = spawnSync(command, args, { cwd: tree, env, stdio: "inherit" });
 		if (r.error) throw new Error(`biome would not start: ${r.error.message}`);
 		const signal = deathSignal(r);
@@ -140,9 +155,12 @@ function main() {
 	}
 }
 
-try {
-	process.exitCode = main();
-} catch (e) {
-	process.stderr.write(`biome-staged: ${caught(e).message}\n`);
-	process.exitCode = 2;
-}
+main().then(
+	(code) => {
+		process.exitCode = code;
+	},
+	(e) => {
+		process.stderr.write(`biome-staged: ${caught(e).message}\n`);
+		process.exitCode = 2;
+	},
+);

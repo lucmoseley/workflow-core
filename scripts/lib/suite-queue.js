@@ -19,6 +19,7 @@ const {
 } = require("./suite-ladder.js");
 const { pidAlive } = require("./arbiter-proc.js");
 const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
+const { escapeRe } = require("./regex-group.mts");
 const {
 	FIELD,
 	readAncestorsOf,
@@ -51,7 +52,7 @@ const {
 /**
  * @typedef {{ readdirSync: (dir: string) => string[], readFileSync: (file: string, encoding: "utf8") => string }} MarkerFs
  */
-/** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null }} ClimbOptions */
+/** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null, uncharged?: (row: { pid: number, args: string }) => boolean }} ClimbOptions */
 /** @typedef {"all" | "off-rung"} ClimbScope */
 /**
  * @typedef {import("./gate-wait.js").GateDenial} GateDenial
@@ -235,6 +236,7 @@ function readClimbMb(
 		parentOf = readParentOf,
 		carriedOf = readCarriedWeightOf,
 		rungQueue = null,
+		uncharged = () => false,
 	} = {},
 ) {
 	const { runners, unmarked } = readUnmarkedRunners(queueDirs, {
@@ -262,6 +264,7 @@ function readClimbMb(
 	});
 	const names = queueDirs.map((dir) => path.basename(dir));
 	const bare = unmarked.flatMap((row) => {
+		if (uncharged(row)) return [];
 		const runner = runnerOf(row.args);
 		const charged =
 			runner !== undefined &&
@@ -322,6 +325,31 @@ const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => true };
 const isOtherSuiteLine = (args) =>
 	isOtherRunner(args.trim().split(/\s+/), NO_HOST_PORTS.runners);
 
+/** @param {string} script */
+const buildNodeScriptLine = (script) =>
+	new RegExp(
+		String.raw`^ *(\S*\/)?node(js)?${NODE_OPTIONS_PATTERN} +(\S*\/)?scripts\/${escapeRe(script)}( |$)`,
+	);
+
+const DISPATCHER_LINE = buildNodeScriptLine("precommit-dispatch.js");
+const STAGED_BIOME_LINE = buildNodeScriptLine("biome-staged.js");
+
+/** @param {string} args */
+const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
+/** @param {string} args */
+const isStagedBiomeLine = (args) => STAGED_BIOME_LINE.test(args);
+
+const PRECOMMIT_STAGES = [
+	{
+		isLine: isDispatcherLine,
+		chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
+	},
+	{
+		isLine: isStagedBiomeLine,
+		chargeMb: launchChargeMb({ kind: "staged-biome" }),
+	},
+];
+
 /**
  * @type {{ queue: string | null, isRunner: (args: string) => boolean, peakMbOf: (row: { pid: number, args: string }, carriedOf: typeof readCarriedWeightOf) => number }[]}
  */
@@ -353,22 +381,15 @@ const RUNNERS = [
 		isRunner: (args) => isNextRunnerLine("build", args),
 		peakMbOf: () => launchChargeMb({ kind: "next-build" }),
 	},
-	{
+	...PRECOMMIT_STAGES.map(({ isLine, chargeMb }) => ({
 		queue: null,
-		isRunner: (args) => isDispatcherLine(args),
-		peakMbOf: () => launchChargeMb({ kind: "precommit-dispatch" }),
-	},
+		isRunner: isLine,
+		peakMbOf: () => chargeMb,
+	})),
 ];
 
 /** @param {string} args */
 const runnerOf = (args) => RUNNERS.find((r) => r.isRunner(args));
-
-const DISPATCHER_LINE = new RegExp(
-	String.raw`^ *(\S*\/)?node(js)?${NODE_OPTIONS_PATTERN} +(\S*\/)?scripts\/precommit-dispatch\.js( |$)`,
-);
-
-/** @param {string} args */
-const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
 
 /**
  * @param {string[]} words
@@ -433,9 +454,9 @@ function readUnmarkedRunners(
 
 /**
  * @param {Pick<ClimbOptions, "queueFs" | "alive" | "ps" | "parentOf">} [options]
- * @returns {{ live: number[], unread: import("./admission.js").UnreadReserve | null }}
+ * @returns {import("./admission.js").Precommits}
  */
-function readLiveDispatchers({
+function readLivePrecommits({
 	queueFs = fs,
 	alive = pidAlive,
 	ps = readPs,
@@ -451,8 +472,10 @@ function readLiveDispatchers({
 			onUnread: (what, error) => {
 				if (what === "ps")
 					unread = {
-						why: `one dispatcher's peak: \`ps\` would not list (${error instanceof Error ? error.message : String(error)})`,
-						chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
+						why: `one pre-commit stage's peak: \`ps\` would not list (${error instanceof Error ? error.message : String(error)})`,
+						chargeMb: Math.max(
+							...PRECOMMIT_STAGES.map(({ chargeMb }) => chargeMb),
+						),
 					};
 			},
 			ps,
@@ -460,9 +483,10 @@ function readLiveDispatchers({
 		},
 	);
 	return {
-		live: unmarked
-			.filter(({ args }) => isDispatcherLine(args))
-			.map(({ pid }) => pid),
+		live: unmarked.flatMap(({ pid, args }) => {
+			const stage = PRECOMMIT_STAGES.find(({ isLine }) => isLine(args));
+			return stage ? [{ pid, chargeMb: stage.chargeMb }] : [];
+		}),
 		unread,
 	};
 }
@@ -1488,7 +1512,8 @@ module.exports = {
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
-	readLiveDispatchers,
+	readLivePrecommits,
+	isStagedBiomeLine,
 	queuedRunnerPeakMb,
 	gateDenies,
 	peerClimbTurn,

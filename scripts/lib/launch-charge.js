@@ -18,6 +18,8 @@ const NODE_TEST_PEAK_MB = 381;
 const NEXT_BUILD_PEAK_MB = 979;
 // measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
+// measured 1,137 MiB, the highest cgroup memory.peak of 9 staged checks at 1-20 staged files, rounded up, #7304
+const STAGED_BIOME_PEAK_MB = 1150;
 
 // measured 2,045 MB (TypeScript 5) and 2,034 MB (7, the highest of 1,122 cold runs in .tsc-peaks.jsonl, rounded up) cgroup memory.peak, #4849 #6353 #6377
 const TSC_PEAKS_MB = new Map([
@@ -40,6 +42,7 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "node-test" }
  *   | { kind: "next-build" }
  *   | { kind: "precommit-dispatch" }
+ *   | { kind: "staged-biome" }
  *   | { kind: "tsc", major?: number | null, warm?: boolean }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
  */
@@ -78,6 +81,8 @@ function chargeMb(launch) {
 			return NEXT_BUILD_PEAK_MB;
 		case "precommit-dispatch":
 			return PRECOMMIT_DISPATCH_PEAK_MB;
+		case "staged-biome":
+			return STAGED_BIOME_PEAK_MB;
 		case "tsc":
 			return (
 				(launch.warm ? warmTscMb(launch.major) : null) ??
