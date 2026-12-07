@@ -136,7 +136,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `origin:<class>`
 
-**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which routes (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
+**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which ranks and brakes apart from other filings (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
 
 ## `fault-signature`
 
@@ -162,7 +162,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `family-brake`
 
-**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's leading code identifier (`shell-parse:`, `hook-escape`), normalised as `scripts/lib/family-brake.mts` reads it.
+**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's first word where that word is a code identifier (`shell-parse:`, `hook-escape`), normalised as `scripts/lib/family-brake.mts` reads it.
 
 **Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.mts`, never by hand. It opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js`, `scripts/pick-next.js` (as `braked`), `guard-issue-create-label` and `scripts/resolve-ticket.js`. Rule: `docs/agents/issue-tracker.md` §Family brake.
 

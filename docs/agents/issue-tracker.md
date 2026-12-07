@@ -340,7 +340,7 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 
 ### Family brake
 
-**A findings family that breeds faster than it closes is braked, not filed** (#7118). A finding is a filing with `--origin found-in-passing` or `code-review`; its area is its title's first word where that word is a code identifier (`docs/agents/triage-labels.md` §`family-brake`). Where an area's findings filed over the trailing 3 days, or since its last brake closed if later, outnumber those closed, at least 8 filed, `file-issue.js` opens a `family-brake` decision ticket, `urgent`, and posts the finding there as a comment.
+**A findings family that breeds faster than it closes is braked, not filed** (#7118). A finding is a filing with `--origin found-in-passing` or `code-review`; its area is its title's first word where that word is a code identifier (`docs/agents/triage-labels.md` §`family-brake`). Where an area's unreached findings filed over the trailing 3 days, or since its last brake closed if later, outnumber those closed, at least 8 filed, `file-issue.js` opens a `family-brake` decision ticket, `urgent`, and posts the finding there as a comment.
 
 While the brake is open, every filing whose title names the area in any identifier goes there too, whatever its origin, and `pick-next.js` holds every such open issue. Exempt: a script's or the founder's filing, one parented to the brake, and a reached one. The close disposes of each posted finding on a line of the resolve comment holding its title and `filed #<n>`, `folded` or `declined`; closing releases the brake.
 
