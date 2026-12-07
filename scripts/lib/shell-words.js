@@ -290,6 +290,10 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string} word @param {string[]} spans */
+const hasBraceExpansion = (word, spans) =>
+	word.includes("{") && parseLiteral(word, spans).braced;
+
 /**
  * @param {string} word @param {string[]} spans
  * @returns {string | null}
@@ -426,6 +430,7 @@ function parseLiteral(
 		text: seen,
 		known: unknownHead === null,
 		tildeLead: tilde === 0 && brace < 0 && exprHead === null,
+		braced: brace >= 0,
 		head: unknownHead ?? seen,
 		glob: isGlobPattern(bare)
 			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
@@ -1715,6 +1720,7 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	hasBraceExpansion,
 	unexpandedText,
 	literalPlaces,
 	runText,
