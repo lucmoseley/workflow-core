@@ -232,12 +232,12 @@ describe("the drop record", () => {
 		]);
 	});
 
-	it("keeps a settled entry's main sha, and skips an entry in a state it does not know", () => {
+	it("keeps a settled entry's carriage, and skips an entry in a state it does not know", () => {
 		const settled = {
 			...d,
 			state: "settled" as const,
 			decidedAt: 9,
-			settledOn: "m9",
+			settled: { ref: "queue/b", sha: "b9", how: "in its history" },
 			reapedAt: 9,
 		};
 		dropRecord(file).write([settled, { ...d, state: "parked" } as never]);
@@ -245,12 +245,36 @@ describe("the drop record", () => {
 		expect(dropRecord(file).read()).toEqual([settled]);
 	});
 
+	it("reads an older settled entry's bare main sha as a carriage on main", () => {
+		fs.writeFileSync(
+			file,
+			JSON.stringify([{ ...d, state: "settled", settledOn: "m9" }]),
+		);
+
+		expect(dropRecord(file).read()).toEqual([
+			{
+				...d,
+				state: "settled",
+				settled: {
+					ref: "main",
+					sha: "m9",
+					how: "an earlier run settled it there",
+				},
+			},
+		]);
+	});
+
 	it("reads as owed a decision only the open drops with no ticket, no reap and no filing refused for good", () => {
 		dropRecord(file).write([
 			d,
 			{ ...d, sha: "s4", filingRefused: "rule:x refused it" },
 			{ ...d, sha: "s1", ticket: 7, state: "ticketed" },
-			{ ...d, sha: "s2", state: "settled", settledOn: "m9" },
+			{
+				...d,
+				sha: "s2",
+				state: "settled",
+				settled: { ref: "main", sha: "m9", how: "in its history" },
+			},
 			{ ...d, sha: "s3", reapedAt: 4 },
 		]);
 

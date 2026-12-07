@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
 	asObject,
 	isStringOrNull,
@@ -14,6 +15,7 @@ const {
  * @typedef {import("./queue-lander.js").Verdict} Verdict
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
  * @typedef {import("./queue-lander.js").Unmerged} Unmerged
+ * @typedef {import("./queue-lander.js").Carriage} Carriage
  */
 
 const PHASES = Object.freeze(
@@ -103,9 +105,7 @@ const PHASES = Object.freeze(
  * @property {number} at
  * @property {DropState} state
  * @property {number} decidedAt
- * @property {string} [settledOn]
- * @property {string} [settledIn]
- * @property {string} [settledHow]
+ * @property {Carriage} [settled]
  * @property {string} [filingRefused]
  * @property {number} [reapedAt]
  * @typedef {object} DropRecord
@@ -368,6 +368,30 @@ const isCause = (u) => {
 /** @type {readonly string[]} */
 const DROP_STATES = ["open", "settled", "ticketed"];
 
+const EARLIER_SETTLING = "an earlier run settled it there";
+
+/**
+ * #7117
+ * @param {Record<string, unknown>|null} o
+ * @returns {Carriage|null|undefined}
+ */
+function settledOf(o) {
+	const at = o?.settled;
+	if (at !== undefined) {
+		const c = asObject(at);
+		return typeof c?.ref === "string" &&
+			typeof c.sha === "string" &&
+			typeof c.how === "string"
+			? { ref: c.ref, sha: c.sha, how: c.how }
+			: null;
+	}
+	const on = o?.settledOn;
+	if (on === undefined) return;
+	return typeof on === "string"
+		? { ref: VERIFIED_BRANCH, sha: on, how: EARLIER_SETTLING }
+		: null;
+}
+
 /**
  * @param {unknown} d
  * @returns {Drop|null}
@@ -376,6 +400,7 @@ function parseDrop(d) {
 	const o = asObject(d);
 	const state = orDefault(o?.state, o?.ticket === null ? "open" : "ticketed");
 	const decidedAt = orDefault(o?.decidedAt, o?.at);
+	const settled = settledOf(o);
 	if (
 		typeof o?.name !== "string" ||
 		typeof o.sha !== "string" ||
@@ -386,9 +411,7 @@ function parseDrop(d) {
 		!Number.isFinite(o.at) ||
 		!DROP_STATES.includes(String(state)) ||
 		!Number.isFinite(decidedAt) ||
-		!isOptionalString(o.settledOn) ||
-		!isOptionalString(o.settledIn) ||
-		!isOptionalString(o.settledHow) ||
+		settled === null ||
 		!isOptionalString(o.filingRefused) ||
 		!(o.reapedAt === undefined || Number.isFinite(o.reapedAt))
 	)
@@ -403,9 +426,7 @@ function parseDrop(d) {
 		at: o.at,
 		state,
 		decidedAt,
-		...(o.settledOn === undefined ? {} : { settledOn: o.settledOn }),
-		...(o.settledIn === undefined ? {} : { settledIn: o.settledIn }),
-		...(o.settledHow === undefined ? {} : { settledHow: o.settledHow }),
+		...(settled === undefined ? {} : { settled }),
 		...(o.filingRefused === undefined
 			? {}
 			: { filingRefused: o.filingRefused }),
@@ -520,6 +541,7 @@ const redPathAtRest = () => ({
 
 module.exports = {
 	dropRecord,
+	EARLIER_SETTLING,
 	readOwedDrops,
 	parseVerdict,
 	pipelineRecord,

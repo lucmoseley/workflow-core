@@ -1,7 +1,7 @@
 const { caught, parseErrorText } = require("./caught.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { HEARTBEAT_MS } = require("./lander-files.js");
-const { redPathAtRest } = require("./lander-records.js");
+const { EARLIER_SETTLING, redPathAtRest } = require("./lander-records.js");
 const { parseRefusal, remote, short } = require("./lander-git.js");
 const {
 	queueBranch,
@@ -11,7 +11,7 @@ const {
 	REMOTE,
 	VERIFIED_BRANCH,
 } = require("./landing-refs.js");
-const { ownerTicketOf } = require("./owner-ticket.js");
+const { ownerTicketOf } = require("./owner-ticket.mts");
 const { QUEUE_LOG_RETAIN_MS } = require("./queue-log.js");
 const { isNetworkFault, REMOTE_TRIES } = require("./network-fault.js");
 const { noop } = require("./noop.js");
@@ -168,7 +168,7 @@ class TransientFault extends Error {}
  * @property {readonly string[]} unfiled
  * @property {readonly string[]} leftToNextRun
  * @property {(sha: string) => string|null} carriageOnMain
- * @property {(sha: string, q: QueueRef) => string|null} carriageOn
+ * @property {(sha: string, of: string) => string|null} carriageOn
  * @property {(ticket: number) => boolean} isClaimed
  * @property {(sha: string) => boolean} hasLanderCode
  * @property {(name: string, at: number) => boolean} hasLandedAfter
@@ -1354,7 +1354,7 @@ function settleAction(s, d, by) {
 		kind: "settle-drop",
 		drop: d,
 		by,
-		close: d.ticket !== null && newer === undefined,
+		close: d.ticket !== null && newer === undefined && !s.isClosed(d.ticket),
 		remote: holderOf(s, d),
 		refresh:
 			newer === undefined
@@ -1408,30 +1408,57 @@ const workOf = (name) => {
  * @param {Drop} d
  * @returns {Carriage|null}
  */
-function queueCarriageOf(s, d) {
+function carrierOf(s, d) {
 	const work = workOf(d.name);
-	const carriers = s.queue.filter(
-		(q) => q.sha !== d.sha && workOf(q.name) === work,
-	);
+	const carriers = [
+		...s.queue
+			.filter((q) => q.sha !== d.sha && workOf(q.name) === work)
+			.map((q) => ({ ref: queueBranch(q.name), sha: q.sha })),
+		...newestFirst(
+			s.drops.filter(
+				(x) =>
+					x.at > d.at && workOf(x.name) === work && isStanding(x, s.isClosed),
+			),
+		).map(({ ref, sha }) => ({ ref, sha })),
+	];
 	if (carriers.length === 0) return null;
 	if (d.ticket !== null && s.isClaimed(d.ticket)) return null;
-	for (const q of carriers) {
-		const how = s.carriageOn(d.sha, q);
-		if (how !== null) return { ref: queueBranch(q.name), sha: q.sha, how };
+	for (const c of carriers) {
+		const how = s.carriageOn(d.sha, c.sha);
+		if (how !== null) return { ...c, how };
 	}
 	return null;
 }
 
 /**
+ * #7117
+ * @param {Drop} d
+ */
+const isSettledOffMain = (d) =>
+	d.state === "settled" &&
+	d.settled !== undefined &&
+	d.settled.ref !== VERIFIED_BRANCH;
+
+/**
+ * @param {QueueState} s
  * @param {Drop} d
  * @param {string} main
- * @returns {Carriage}
+ * @returns {Carriage|null}
  */
-const settledCarriage = (d, main) => ({
-	ref: d.settledIn ?? VERIFIED_BRANCH,
-	sha: d.settledOn ?? main,
-	how: d.settledHow ?? "an earlier run settled it there",
-});
+function reapCarriage(s, d, main) {
+	if (
+		d.state !== "settled" ||
+		d.reapedAt !== undefined ||
+		s.leftToNextRun.includes(d.ref)
+	)
+		return null;
+	if (!isSettledOffMain(d))
+		return (
+			d.settled ?? { ref: VERIFIED_BRANCH, sha: main, how: EARLIER_SETTLING }
+		);
+	const how = s.carriageOnMain(d.sha);
+	return how === null ? null : { ref: VERIFIED_BRANCH, sha: main, how };
+}
 
 /**
  * @param {OwningSessionState} state
@@ -1460,7 +1487,7 @@ function dropDecision(s, main, skip) {
 				how: onMain,
 			});
 		const ticketed = d.ticket !== null;
-		const carrier = queueCarriageOf(s, d);
+		const carrier = carrierOf(s, d);
 		if (carrier !== null) return settleAction(s, d, carrier);
 		if (!ticketed && s.queue.some((q) => q.name === d.name)) continue;
 		if (s.hasLandedAfter(d.name, d.at))
@@ -1482,14 +1509,12 @@ function dropDecision(s, main, skip) {
  * @returns {QueueAction|null}
  */
 function owedAction(s) {
-	const unreaped = s.drops.find(
-		(d) =>
-			d.state === "settled" &&
-			d.reapedAt === undefined &&
-			!s.leftToNextRun.includes(d.ref),
-	);
-	if (unreaped && s.main !== null)
-		return settleAction(s, unreaped, settledCarriage(unreaped, s.main));
+	const { main } = s;
+	if (main !== null)
+		for (const d of s.drops) {
+			const by = reapCarriage(s, d, main);
+			if (by !== null) return settleAction(s, d, by);
+		}
 	const cut = s.drops.find(
 		(d) =>
 			isStanding(d, s.isClosed) &&
@@ -1668,7 +1693,10 @@ function waitingOf(s, { line, search }) {
 function idleAction(s, main, search, waiting) {
 	const reaped = s.drops.find(
 		(d) =>
-			d.reapedAt === undefined && d.ticket !== null && s.isClosed(d.ticket),
+			d.reapedAt === undefined &&
+			d.ticket !== null &&
+			s.isClosed(d.ticket) &&
+			!isSettledOffMain(d),
 	);
 	if (reaped)
 		return {
@@ -2009,9 +2037,32 @@ function refreshTicket(deps, ticket, reaped, { drop, held }) {
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
 		say(
-			`fix ticket #${ticket} still names ${reaped}, reaped: ${parseRefusal(parseErrorText(err))}`,
+			`fix ticket #${ticket} still names ${reaped}, settled: ${parseRefusal(parseErrorText(err))}`,
 		);
 	}
+}
+
+/**
+ * @param {BatchDeps} deps
+ * @param {Drop} d
+ * @param {Carriage} by
+ * @param {boolean} close
+ * @returns {string|null}
+ */
+function closeOrLog(deps, d, by, close) {
+	const { ticket } = d;
+	if (!close || ticket === null) {
+		deps.logQueue("settle", d);
+		return null;
+	}
+	try {
+		deps.tracker.closeDropTicket(ticket, d, by);
+	} catch (err) {
+		if (isTransientFault(err)) throw err;
+		return `#${ticket} not closed: ${parseRefusal(parseErrorText(err))}`;
+	}
+	deps.logQueue("close", d);
+	return null;
 }
 
 /**
@@ -2026,32 +2077,28 @@ function settleDrop(
 	run,
 ) {
 	const at = deps.now();
-	if (d.state !== "settled")
+	const { ticket } = d;
+	const onMain = by.ref === VERIFIED_BRANCH;
+	if (!onMain && ticket !== null && deps.isClaimed(ticket))
+		return leaveToNextRun(
+			deps,
+			run,
+			d.ref,
+			`#${ticket} not closed: a live session claims it`,
+		);
+	if (d.state !== "settled" || d.settled?.ref !== by.ref)
 		rewriteDrops(deps, sameDropAs(d), (x) => ({
 			...x,
 			state: "settled",
-			decidedAt: at,
-			settledOn: by.sha,
-			settledIn: by.ref,
-			settledHow: by.how,
+			decidedAt: x.state === "settled" ? x.decidedAt : at,
+			settled: by,
 		}));
-	const { ticket } = d;
-	if (close && ticket !== null) {
-		try {
-			deps.tracker.closeDropTicket(ticket, d, by);
-		} catch (err) {
-			if (isTransientFault(err)) throw err;
-			return leaveToNextRun(
-				deps,
-				run,
-				d.ref,
-				`#${ticket} not closed: ${parseRefusal(parseErrorText(err))}`,
-			);
-		}
-		deps.logQueue("close", d);
-	} else deps.logQueue("settle", d);
-	deps.git.deleteRef(d.ref, d.sha, holder);
-	rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, reapedAt: at }));
+	const refused = closeOrLog(deps, d, by, close);
+	if (refused !== null) return leaveToNextRun(deps, run, d.ref, refused);
+	if (onMain) {
+		deps.git.deleteRef(d.ref, d.sha, holder);
+		rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, reapedAt: at }));
+	}
 	if (refresh && ticket !== null) refreshTicket(deps, ticket, d.ref, refresh);
 	const { isClosed } = run;
 	return close && ticket !== null
@@ -2914,7 +2961,7 @@ async function step(deps, before, log) {
 		drops: deps.drops.read(),
 		carriageOnMain: (sha) =>
 			refs.main === null ? null : carriage(sha, refs.main),
-		carriageOn: (sha, q) => carriage(sha, q.sha),
+		carriageOn: carriage,
 		isClaimed: (ticket) =>
 			readOnce(run.claimed, `${ticket}`, () => deps.isClaimed(ticket)),
 		hasLanderCode: (sha) =>
