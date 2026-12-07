@@ -1,5 +1,5 @@
 // @vitest-environment node
-// #6514
+// #6514 #7156
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -996,10 +996,18 @@ describe("the adapters", () => {
 		];
 		const genAt = (sha: string) =>
 			`${git(work, "show", `${sha}:${genFile}`)}\n`;
-		const merge = (seed: string, a: string, b: string) => {
-			const g = queueGit(work, { regenerated: generated });
+		const merge = (
+			seed: string,
+			a: string,
+			b: string,
+			{
+				ciRepeats = false,
+				started,
+			}: { ciRepeats?: boolean; started?: (sha: string) => void } = {},
+		) => {
+			const g = queueGit(work, { regenerated: generated, ciRepeats });
 			g.refs();
-			return g.mergeMembers(seed, members(a, b)).result;
+			return g.mergeMembers(seed, members(a, b), { started }).result;
 		};
 		it("lands a merge whose text-merged copy is clean but stale", () => {
 			const seed = seeded(counting);
@@ -1044,13 +1052,12 @@ describe("the adapters", () => {
 			const b = pushGenerated("b", seed);
 			fs.rmSync(runs, { force: true });
 			const started: string[] = [];
-			const g = queueGit(work, { regenerated: generated, ciRepeats: true });
-			g.refs();
 
 			const sha = mergedSha(
-				g.mergeMembers(seed, members(a, b), {
+				merge(seed, a, b, {
+					ciRepeats: true,
 					started: (at) => started.push(at),
-				}).result,
+				}),
 			);
 
 			expect(fs.readFileSync(runs, "utf8")).toBe("run\n");
@@ -1059,6 +1066,17 @@ describe("the adapters", () => {
 				"Regenerate the batch's derived files",
 			);
 			expect(genAt(sha)).toBe(`${txtsAt(sha).sort().join("\n")}\n`);
+		});
+
+		it("renders nothing where every member is already on the base, its stale copy left as it is (#7253)", () => {
+			const seed = seeded(listing);
+			const a = pushGenerated("a", seed);
+			git(work, "checkout", "-q", "--detach", a);
+			fs.writeFileSync(path.join(work, "late.txt"), "late");
+			git(work, "add", "-A");
+			const onto = commit("late, unrendered");
+
+			expect(mergedSha(merge(onto, a, seed))).toBe(onto);
 		});
 
 		it("still drops a merge conflicting in any other file, naming that file", () => {
