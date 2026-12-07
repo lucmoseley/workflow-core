@@ -1,7 +1,7 @@
 import { shellQuoteAlways } from "./sh-quote.mts";
 import type { FallbackPath } from "./shell-parse.js";
 
-export type FallbackShape =
+type FallbackShape =
 	| "line-split"
 	| "here-string"
 	| "dash-c"
@@ -18,48 +18,49 @@ const inHereString = (script: string) => `bash <<< ${shellQuoteAlways(script)}`;
 
 const inHeredoc = (script: string) => `bash <<'E'\n${script}\nE`;
 
-export const buildFallbackShapes = (
-	command: string,
-): {
+interface FallbackRow {
 	shape: FallbackShape;
 	path: FallbackPath;
 	shaped: string;
-	stdinScriptTwin: string | null;
-}[] => [
-	{
-		shape: "line-split",
-		path: "line-split",
-		shaped: inLineSplit(command),
-		stdinScriptTwin: null,
-	},
-	{
-		shape: "here-string",
-		path: "script-join",
-		shaped: inHereString(inLineSplit(command)),
-		stdinScriptTwin: null,
-	},
-	{
-		shape: "dash-c",
-		path: "script-join",
-		shaped: `bash -c ${shellQuoteAlways(`git s\n${command}`)}`,
-		stdinScriptTwin: null,
-	},
-	{
-		shape: "nested-backtick",
-		path: "nested-backtick",
-		shaped: inNestedBacktick(command),
-		stdinScriptTwin: null,
-	},
-	{
-		shape: "here-string-backtick",
-		path: "nested-backtick",
-		shaped: inHereString(inNestedBacktick(command)),
-		stdinScriptTwin: inHereString(command),
-	},
-	{
-		shape: "heredoc",
-		path: "line-split",
-		shaped: inHeredoc(inLineSplit(command)),
-		stdinScriptTwin: inHeredoc(command),
-	},
-];
+}
+
+interface StdinScriptRow extends FallbackRow {
+	stdinScriptTwin: string;
+}
+
+export const buildFallbackShapes = (
+	command: string,
+): { read: FallbackRow[]; stdinFed: StdinScriptRow[] } => ({
+	read: [
+		{ shape: "line-split", path: "line-split", shaped: inLineSplit(command) },
+		{
+			shape: "here-string",
+			path: "script-join",
+			shaped: inHereString(inLineSplit(command)),
+		},
+		{
+			shape: "dash-c",
+			path: "script-join",
+			shaped: `bash -c ${shellQuoteAlways(`git s\n${command}`)}`,
+		},
+		{
+			shape: "nested-backtick",
+			path: "nested-backtick",
+			shaped: inNestedBacktick(command),
+		},
+	],
+	stdinFed: [
+		{
+			shape: "here-string-backtick",
+			path: "nested-backtick",
+			shaped: inHereString(inNestedBacktick(command)),
+			stdinScriptTwin: inHereString(command),
+		},
+		{
+			shape: "heredoc",
+			path: "line-split",
+			shaped: inHeredoc(inLineSplit(command)),
+			stdinScriptTwin: inHeredoc(command),
+		},
+	],
+});

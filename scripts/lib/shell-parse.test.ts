@@ -8250,7 +8250,7 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+			{ ...buildPorts(), judged: null, treeClass, log: noop },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
 		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
@@ -8759,7 +8759,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+					{ ...buildPorts(), judged: null, treeClass, log: noop },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -9013,7 +9013,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+				{ ...buildPorts(), judged: null, treeClass, log: noop },
 				{
 					subs: ["checkout"],
 					noun: "branch move",
@@ -12028,13 +12028,15 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
 	});
 
-	describe("a script fed to a shell on stdin (#7188)", () => {
+	describe("a script fed to a shell on stdin or by -c (#7188)", () => {
 		const Heredoc = `bash <<'E'\nx="a\nb"; git push; echo "\ngit s"\nE`;
 		const HereString = "bash <<< 'echo `a \\`git push\\` c`'";
+		const DashC = "bash -c 'echo `a \\`git push\\` c`'";
 
 		it.each([
 			[Heredoc, "line-split"],
 			[HereString, "nested-backtick"],
+			[DashC, "nested-backtick"],
 		])(
 			"hands the runs of %j the path that read their script",
 			(command, path) => {
@@ -12052,7 +12054,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			},
 		);
 
-		it.each([Heredoc, HereString])(
+		it.each([Heredoc, HereString, DashC])(
 			"returns the judged run of %j as the refusal, never handing its command to fn",
 			(command) => {
 				const seen: string[] = [];
@@ -12121,7 +12123,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 					...buildPorts(),
 					judged: () => true,
 					treeClass,
-					log: () => undefined,
+					log: noop,
 				},
 				{ subs: ["push"], noun: "push", scope: "shared", unwrap: true },
 			);
