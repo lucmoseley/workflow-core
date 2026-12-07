@@ -49,10 +49,10 @@ const PHASES = Object.freeze(
  * @property {readonly string[]} members
  * @typedef {{readonly name: string, readonly sha: string,
  *   readonly iso: string}} Isolated
- * @typedef {{readonly name: string, readonly sha: string,
+ * @typedef {{readonly names: readonly string[], readonly sha: string,
  *   readonly onto: string}} Step
  * @typedef {{readonly landed: readonly string[],
- *   readonly step: Step|null}} Serial
+ *   readonly step: Step|null, readonly width: number}} Serial
  * @typedef {{readonly sha: string, readonly files: readonly string[],
  *   readonly verdict: Exclude<Verdict, {kind: "unknown"}>}} BaseVerdict
  * @typedef {object} Batch
@@ -220,8 +220,10 @@ const isSerial = (s) => {
 	const step = asObject(o?.step);
 	return (
 		isStrings(o?.landed) &&
+		typeof o?.width === "number" &&
+		o.width >= 1 &&
 		(o?.step === null ||
-			(typeof step?.name === "string" &&
+			(isStrings(step?.names) &&
 				typeof step.sha === "string" &&
 				typeof step.onto === "string"))
 	);

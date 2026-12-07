@@ -38,7 +38,11 @@ const b = {
 	ahead: ["a"],
 	blame: { files: ["a.ts"], base: [], members: ["a"] },
 	isolated: [{ name: "a", sha: "s0", iso: "i0" }],
-	serial: { landed: [], step: { name: "a", sha: "t0", onto: "m0" } },
+	serial: {
+		landed: [],
+		step: { names: ["a"], sha: "t0", onto: "m0" },
+		width: 1,
+	},
 	hold: {
 		kind: "base" as const,
 		main: "m0",
