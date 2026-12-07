@@ -4098,12 +4098,12 @@ function expandRunWords(cw, scope, typedArgs) {
 	const head = typed === undefined ? null : knownText(typed, scope.spans);
 	if (head === CONDITIONAL_HEAD) return cw;
 	const declares = isBareDeclarer(typed, head);
-	const fields = cw.words.map(
-		(w, i) =>
-			(i < cw.wi || (typedArgs && i > cw.wi)
-				? null
-				: wordFields(w, scope, declares)) ?? [w],
+	const fields = cw.words.map((w, i) =>
+		i < cw.wi || (typedArgs && i > cw.wi)
+			? [w]
+			: (wordFields(w, scope, declares) ?? [w]),
 	);
+	if (typedArgs) expandUnwrappedHead(fields, cw.wi, scope, declares);
 	return {
 		...cw,
 		words: fields.flat(),
@@ -4112,6 +4112,36 @@ function expandRunWords(cw, scope, typedArgs) {
 		),
 		headExpanded: fields[cw.wi]?.[0] !== typed,
 	};
+}
+
+/**
+ * #7191
+ * @param {string[][]} fields @param {number} wi @param {Scope} scope @param {boolean} declares
+ */
+function expandUnwrappedHead(fields, wi, scope, declares) {
+	for (
+		let at = unwrappedHeadAt(fields, wi, scope.spans);
+		at !== null && at > wi;
+	) {
+		const word = entryAt(entryAt(fields, at, "field"), 0, "word");
+		const expanded = wordFields(word, scope, declares);
+		if (expanded === null) return;
+		fields[at] = expanded;
+		const next = unwrappedHeadAt(fields, wi, scope.spans);
+		if (next === null || next <= at) return;
+		at = next;
+	}
+}
+
+/**
+ * @param {string[][]} fields @param {number} wi @param {string[]} spans
+ * @returns {number | null}
+ */
+function unwrappedHeadAt(fields, wi, spans) {
+	const run = fields.slice(wi);
+	const fieldOf = run.flatMap((held, i) => held.map(() => wi + i));
+	const at = buildStrippedRun(run.flat(), spans).wordAt[0];
+	return at == null ? null : entryAt(fieldOf, at, "field");
 }
 
 const TYPED_EXPANDABLE = /[*?[{]/;

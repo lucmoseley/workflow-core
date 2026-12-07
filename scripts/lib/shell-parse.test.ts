@@ -11842,3 +11842,17 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		).toEqual(["$y", "pr", "create"]);
 	});
 });
+
+describe("a head behind a wrapper expands as the bare head does, its arguments typed (#7191)", () => {
+	it.each([
+		["x=rm; $x -rf $d", ["rm", "-rf", "$d"]],
+		["x=rm; command $x -rf $d", ["command", "rm", "-rf", "$d"]],
+		["w=command; x=rm; $w $x -rf $d", ["command", "rm", "-rf", "$d"]],
+		["x=rm; sudo -u $u $x $d", ["sudo", "-u", "$u", "rm", "$d"]],
+		["x=rm; FOO=1 command $x $d", ["command", "rm", "$d"]],
+	])("reads %s as %j", (command, words) => {
+		expect(lastRun(`d=/x; u=me; ${command}`, { typedArgs: true })).toEqual(
+			words,
+		);
+	});
+});
