@@ -161,7 +161,8 @@ describe("a shared script parse", () => {
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
-			memoScriptParse(["echo hi", spans, null, false], () => ({
+			const launched = { lastpipe: false, allexport: false };
+			memoScriptParse(["echo hi", spans, null, launched], () => ({
 				commands: [
 					{
 						words: ["seeded"],
