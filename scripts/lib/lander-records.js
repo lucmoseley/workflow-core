@@ -71,6 +71,7 @@ const PHASES = Object.freeze(
  * @property {readonly Batch[]} line
  * @property {Batch|null} search
  * @property {number} depth
+ * @property {readonly string[]} owedAhead
  * @typedef {object} PipelineRecord
  * @property {() => RecordRead<Pipeline>} read
  * @property {(p: Pipeline) => void} write
@@ -317,6 +318,8 @@ function parseBatch(parsed) {
 function parsePipeline(parsed) {
 	const p = asObject(parsed);
 	if (!p || !Array.isArray(p.line) || !Number.isInteger(p.depth)) return null;
+	const owedAhead = orDefault(p.owedAhead, []);
+	if (!isStrings(owedAhead)) return null;
 	const line = p.line.map(parseBatch);
 	const search = p.search === null ? null : parseBatch(p.search);
 	if (line.some((b) => b === null) || (p.search !== null && search === null))
@@ -325,6 +328,7 @@ function parsePipeline(parsed) {
 		line: /** @type {Batch[]} */ (line),
 		search,
 		depth: /** @type {number} */ (p.depth),
+		owedAhead,
 	};
 }
 

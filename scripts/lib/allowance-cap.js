@@ -4,7 +4,7 @@ const {
 	isWarned,
 	POINTS_PER_USD,
 } = require("./allowance");
-const { listedAgents } = require("./agent-liveness");
+const { readAgentsTrusting } = require("./agent-liveness");
 const { caught } = require("./caught.js");
 const { readDeclaredOverflowLookup } = require("./dispatch-ledger.js");
 const { readDeclaredSeats } = require("./refill-seats.js");
@@ -21,7 +21,13 @@ const {
  *   | {launch: 0, error: string}} Cap
  */
 
-const readListedAgents = () => listedAgents({ requireSelf: false });
+const readListedAgents = () => {
+	const {
+		isRegistryEmpty,
+		readRegistryAgents,
+	} = require("./registry-agents.js");
+	return readAgentsTrusting(isRegistryEmpty(readRegistryAgents()));
+};
 
 /**
  * @param {ReturnType<typeof import("./allowance").readAllowance>} result
@@ -81,9 +87,7 @@ function capOf(
 			error: `the session cost table is unreadable — build it: node ${scriptPath("measure-session-cost.js")} --write`,
 		};
 	const listed = readAgents();
-	const agents = listed.why?.includes("listed no agents at all")
-		? []
-		: listed.agents;
+	const agents = listed.agents;
 	if (!agents)
 		return { launch: 0, error: `running sessions unreadable: ${listed.why}` };
 	let overflowLaunchOf;

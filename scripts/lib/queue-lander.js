@@ -201,7 +201,12 @@ const wholeRun = (sha, pass = 1) => ({ sha, files: [], pass });
 const WAIT = { kind: "wait" };
 
 /** @returns {Pipeline} */
-const emptyPipeline = () => ({ line: [], search: null, depth: DEPTH_START });
+const emptyPipeline = () => ({
+	line: [],
+	search: null,
+	depth: DEPTH_START,
+	owedAhead: [],
+});
 
 /**
  * @param {import("./lander-records.js").RecordRead<Pipeline>} r
@@ -270,10 +275,15 @@ const byPushOrder = (a, b) =>
 const memberOf = ({ name, sha, pushedAt }) => ({ name, sha, pushedAt });
 
 /** @param {Batch} b */
+const undropped = (b) => b.members.filter((m) => !b.dropped.includes(m.name));
+
+/** @param {Batch} b */
 const included = (b) =>
-	b.members.filter(
-		(m) => !b.deferred.includes(m.name) && !b.dropped.includes(m.name),
-	);
+	undropped(b).filter((m) => !b.deferred.includes(m.name));
+
+/** @param {Live} live */
+const inFlight = ({ line, search }) =>
+	search && !isDone(search) ? [...line, search] : line;
 
 /** @param {Batch} b */
 const unlanded = (b) =>
@@ -289,15 +299,15 @@ const landedOf = (b) =>
 		: included(b).filter((m) => b.serial?.landed.includes(m.name));
 
 /**
- * @param {readonly QueueRef[]} queue
+ * @param {{waiting: readonly QueueRef[], queued: readonly QueueRef[]}} refs
  * @param {string} onto
  * @param {readonly string[]} ahead
  * @param {Pipeline} p
  * @returns {QueueAction}
  */
-function takeBatch(queue, onto, ahead, p) {
-	const first = queue.filter((r) => ahead.includes(r.name));
-	const members = (first.length > 0 ? first : queue)
+function takeBatch({ waiting, queued }, onto, ahead, p) {
+	const first = waiting.filter((r) => ahead.includes(r.name));
+	const members = (first.length > 0 ? first : waiting)
 		.map(memberOf)
 		.sort(byPushOrder);
 	/** @type {Batch} */
@@ -311,17 +321,19 @@ function takeBatch(queue, onto, ahead, p) {
 		phase: "merging",
 		...redPathAtRest(),
 	};
+	const line = [...p.line, batch];
+	/** @param {string} n */
+	const untaken = (n) =>
+		queued.some((r) => r.name === n) &&
+		!line.some((b) => b.members.some((m) => m.name === n));
 	const passerWaits =
-		p.search?.phase === "requeued" &&
-		p.search.ahead.some(
-			(n) =>
-				queue.some((r) => r.name === n) && !members.some((m) => m.name === n),
-		);
+		p.search?.phase === "requeued" && p.search.ahead.some(untaken);
 	const search = p.search && isDone(p.search) && !passerWaits ? null : p.search;
+	const owed = p.owedAhead.filter(untaken);
 	return {
 		kind: "take-batch",
 		batch,
-		pipeline: { ...p, search, line: [...p.line, batch] },
+		pipeline: { ...p, search, line, owedAhead: owed },
 	};
 }
 
@@ -367,17 +379,20 @@ const aloneAt = (s, name, onto) =>
 	s.alone?.name === name && s.alone.onto === onto ? s.alone.result : null;
 
 /**
- * @param {readonly Member[]} members
+ * @param {Batch} b
  * @param {QueueState} s
  * @param {{onto: string, result: Unmerged}} u
  * @param {string} main
  * @returns {QueueAction}
  */
-function unmergedAction(members, s, u, main) {
+function unmergedAction(b, s, u, main) {
 	const { name } = u.result;
+	const members = included(b);
 	const m = members.find((x) => x.name === name);
 	if (!m)
 		return exit(`${queueBranch(name)} did not merge, but is no batch member`);
+	const stale = leaveWithdrawn(s, [m]) ?? retakeMoved(b, s, [m]);
+	if (stale) return stale;
 	if (u.result.kind === "stale-base") return staleBaseAction(s, u.result, main);
 	if (isHeadOnMain(members, m, u.onto, main))
 		return dropAction(m, main, u.result, s);
@@ -1029,7 +1044,12 @@ function detachAction(s, { line, search }, red) {
 		kind: "detach",
 		slot: head.slot,
 		cancel,
-		pipeline: { line: rebuilt, search: head, depth },
+		pipeline: {
+			line: rebuilt,
+			search: head,
+			depth,
+			owedAhead: aheadOf(undefined, search, s.pipeline.owedAhead),
+		},
 	};
 }
 
@@ -1086,7 +1106,6 @@ const fastForward = (b, s, sha) =>
  * @returns {Extract<QueueAction, {kind: "retake-member"}>|null}
  */
 function retakeMoved(b, s, members) {
-	if (!retakesMoved(b) && !hasNoVerdict(b, s)) return null;
 	for (const m of members) {
 		const r = s.queue.find((q) => q.name === m.name);
 		if (r && r.sha !== m.sha)
@@ -1111,10 +1130,11 @@ function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
-	const moved = retakeMoved(b, s, members);
+	const merges = retakesMoved(b) || b.onto !== base || b.integration === null;
+	const moved =
+		merges || hasNoVerdict(b, s) ? retakeMoved(b, s, members) : null;
 	if (moved) return moved;
-	if (b.phase !== "merging" && b.onto === base && b.integration !== null)
-		return null;
+	if (!merges) return null;
 	return {
 		kind: "merge-members",
 		onto: base,
@@ -1147,8 +1167,7 @@ function headAction(b, s, main, live) {
 	const landed = landedStep(b, s, main);
 	if (landed) return landed;
 	if (live.search?.phase === "serial") return WAIT;
-	if (s.unmerged?.onto === main)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === main) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, main, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const sha = b.integration;
@@ -1172,8 +1191,7 @@ function followerAction(b, s, main, { prev, search }) {
 	const base = prev.integration;
 	if (search?.phase === "serial" || base === null || prev.phase === "merging")
 		return WAIT;
-	if (s.unmerged?.onto === base)
-		return unmergedAction(included(b), s, s.unmerged, main);
+	if (s.unmerged?.onto === base) return unmergedAction(b, s, s.unmerged, main);
 	const merge = mergeStep(b, s, base, main);
 	if (merge || b.integration === null) return merge ?? WAIT;
 	const r = wholeRun(b.integration);
@@ -1456,21 +1474,23 @@ function landerCodeRef(s, waiting, search) {
 
 /**
  * @param {QueueState} s
- * @param {readonly Batch[]} line
+ * @param {Live} live
  * @param {QueueRef|undefined} landerRef
  */
-const landerCodeHolds = (s, line, landerRef) =>
+const landerCodeHolds = (s, live, landerRef) =>
 	landerRef !== undefined ||
-	line.some((b) => included(b).some((m) => s.hasLanderCode(m.sha)));
+	inFlight(live).some((b) => undropped(b).some((m) => s.hasLanderCode(m.sha)));
 
 /**
  * @param {QueueRef|undefined} landerRef
  * @param {Batch|null} search
+ * @param {readonly string[]} owed
  * @returns {readonly string[]}
  */
-function aheadOf(landerRef, search) {
+function aheadOf(landerRef, search, owed) {
 	if (landerRef) return [landerRef.name];
-	return search?.phase === "requeued" ? search.ahead : [];
+	const passers = search?.phase === "requeued" ? search.ahead : [];
+	return [...new Set([...owed, ...passers])];
 }
 
 /**
@@ -1493,12 +1513,17 @@ function fillAction(s, main, { line, search }, waiting) {
 		return null;
 	const landerRef = landerCodeRef(s, waiting, search);
 	// #7134
-	if (tail && landerCodeHolds(s, line, landerRef)) return null;
-	return takeBatch(waiting, onto, aheadOf(landerRef, search), {
-		...s.pipeline,
-		line: [...line],
-		search,
-	});
+	if (tail && landerCodeHolds(s, { line, search }, landerRef)) return null;
+	return takeBatch(
+		{ waiting, queued: s.queue },
+		onto,
+		aheadOf(landerRef, search, s.pipeline.owedAhead),
+		{
+			...s.pipeline,
+			line: [...line],
+			search,
+		},
+	);
 }
 
 /**
@@ -1556,9 +1581,7 @@ const isDeferredBehind = (deferrals, main, line, r) =>
  */
 function waitingOf(s, { line, search }) {
 	const flying = new Set(
-		[...line, ...(search && !isDone(search) ? [search] : [])].flatMap((b) =>
-			b.members.map((m) => m.name),
-		),
+		inFlight({ line, search }).flatMap((b) => b.members.map((m) => m.name)),
 	);
 	const landed = batchesOf(s.pipeline).flatMap((b) =>
 		landedOf(b).map((m) => `${m.name}@${m.sha}`),
