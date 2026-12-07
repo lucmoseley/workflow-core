@@ -1455,7 +1455,7 @@ it("pushes again once, then reads a run that never appeared as Actions behind, n
 	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
 	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	const asked: unknown[][] = [];
 	const local = queueTester({
@@ -1701,7 +1701,7 @@ const stagedClone = defineTemplate((root) => {
 	git(work, "add", ".");
 });
 
-it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git and gh, pushes named files alone to lander/iso-<k>, and cancels a run through gh (#4458, #4556, #4910)", async () => {
+it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git and gh, pushes named files alone to lander/iso-<k>, drops a tree whose suite or any workflow it calls differs from main's, and cancels a run through gh (#4458, #4556, #4910, #6802)", async () => {
 	tmp = stagedClone.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "queue-tester-")),
 	);
@@ -1810,7 +1810,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	git(work, "fetch", "-q", "origin");
 	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 	fs.writeFileSync(
@@ -1825,6 +1825,48 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		kind: "red",
 		files: [],
 		noRun: true,
+	});
+	const flows = path.join(work, ".github/workflows");
+	const writeFlow = (file: string, text: string) =>
+		fs.writeFileSync(path.join(flows, file), text);
+	writeFlow(
+		"scheduled-checks.yml",
+		"jobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n  # uses: ./.github/workflows/off.yml\n",
+	);
+	writeFlow(
+		"ci.yml",
+		"jobs:\n  guards:\n    uses: './.github/workflows/guards.yml'\n",
+	);
+	writeFlow("guards.yml", "on: workflow_call\n");
+	writeFlow("off.yml", "on: workflow_call\n");
+	git(work, "add", ".");
+	commit("calls");
+	const calls = git(work, "rev-parse", "HEAD");
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
+	const changing = (edit: () => void) => {
+		git(work, "checkout", "-q", "--detach", calls);
+		edit();
+		git(work, "add", "-A");
+		commit("edit");
+		return git(work, "rev-parse", "HEAD");
+	};
+	const appended = (file: string) => () =>
+		fs.appendFileSync(path.join(flows, file), "# x\n");
+	for (const tree of [
+		changing(appended("ci.yml")),
+		changing(appended("guards.yml")),
+		changing(() => fs.rmSync(path.join(flows, "ci.yml"))),
+	])
+		expect(await tester.verdict(ISO1, tree)).toEqual({
+			kind: "red",
+			files: [],
+			noRun: true,
+		});
+	const offEdited = changing(appended("off.yml"));
+	expect(await tester.verdict(ISO1, offEdited)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${offEdited.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	expect(
 		git(work, "ls-remote", "origin", "refs/heads/lander/iso-suite-0"),

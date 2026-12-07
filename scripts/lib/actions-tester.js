@@ -40,6 +40,7 @@ const {
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { writeFd } = require("./write-fd.js");
+const { requiredGroup } = require("./regex-group.mts");
 const {
 	asObject,
 	objectsOrThrow,
@@ -692,6 +693,32 @@ function matchesMainAt(root, sha, file) {
 	}
 }
 
+const LOCAL_WORKFLOW_CALL =
+	/^[ \t]*uses:[ \t]*["']?\.\/(\.github\/workflows\/[^"'\s#]+)/gm;
+
+/**
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} workflow
+ */
+function hasMainSuiteAt(root, sha, workflow) {
+	const seen = new Set([workflow]);
+	const queue = [workflow];
+	for (let file = queue.shift(); file; file = queue.shift()) {
+		if (!matchesMainAt(root, sha, file)) return false;
+		if (!readGit(root, ["ls-tree", "--name-only", sha, "--", file])) continue;
+		const text = readGit(root, ["show", `${sha}:${file}`]);
+		for (const call of text.matchAll(LOCAL_WORKFLOW_CALL)) {
+			const called = requiredGroup(call, 1, LOCAL_WORKFLOW_CALL);
+			if (!seen.has(called)) {
+				seen.add(called);
+				queue.push(called);
+			}
+		}
+	}
+	return true;
+}
+
 /**
  * @param {string} root
  * @returns {Omit<Reads, "runs">}
@@ -1035,7 +1062,7 @@ const liveQueueReads = (root, workflows) => ({
 	runsOn: (branch) => pushRunsOn(listRuns(workflows.suite), branch),
 	runsAt: (sha) => runsAtSha(listRuns(workflows.suite), sha),
 	hasMainSuite: (sha) =>
-		matchesMainAt(root, sha, `.github/workflows/${workflows.suite}`),
+		hasMainSuiteAt(root, sha, `.github/workflows/${workflows.suite}`),
 	cancel: (run) => {
 		gh(["run", "cancel", String(run)]);
 	},
@@ -1092,7 +1119,7 @@ function queueTester({
 			return failedCall(`${workflows.suite} unread at ${at}`, err);
 		}
 		return offActions(
-			`no run was listed at ${at} within ${APPEAR_MS / 60_000} min of either push, though its ${workflows.suite} is main's: Actions is behind, not the tree`,
+			`no run was listed at ${at} within ${APPEAR_MS / 60_000} min of either push, though its ${workflows.suite} and the workflows it calls are main's: Actions is behind, not the tree`,
 		);
 	}
 	/**
