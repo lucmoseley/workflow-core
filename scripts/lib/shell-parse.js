@@ -24,6 +24,7 @@ const {
 	stepGitOptions,
 	isGlobPattern,
 	isAssignment,
+	clearsName,
 	WRAPPERS,
 	afterSlash,
 	scanWrapperFlag,
@@ -5407,7 +5408,7 @@ function stepScriptCommand(
 			words: cw.words.slice(cw.wi),
 			leading: [...exportedWords(next.exports), ...assigned],
 			chdirs: next.chdirs,
-			unread: next.unread,
+			unread: unreadExports(next),
 			stdin: commandStdin(parsed, scope, {
 				redirs: cw.redirs,
 				segIdx: head,
@@ -5439,6 +5440,14 @@ function stepScriptCommand(
 		state: { ...stepped, ...withRebinding(stepped, rebinding) },
 		rebinding,
 	};
+}
+
+/** #7214 @param {ScriptState} state */
+function unreadExports(state) {
+	const unsure = [...state.exports]
+		.filter(([name, w]) => w === null || state.lost.includes(name))
+		.map(([name]) => name);
+	return withUnread(state, unsure).unread;
 }
 
 /** @param {ScriptState} state @param {string} name @param {string[]} spans */
@@ -10948,10 +10957,12 @@ function runScript(st, { script, from, flags }, spans) {
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	const innermostLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
+	const launched = buildLaunchedChdirs(st, spans);
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
 		buildPendingRun(st, {
 			...cmd,
+			chdirs: cmd.chdirs.map(launched),
 			lastpipeEnv,
 			envClears: clearsBefore(cmd.words, spans),
 			innermostLaunch,
@@ -10969,6 +10980,34 @@ function runScript(st, { script, from, flags }, spans) {
 			stdin: first.stdin,
 		});
 	st.pending.unshift(...later);
+}
+
+/**
+ * #7214
+ * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread">} st
+ * @param {string[]} spans
+ * @returns {(cd: Chdir) => Chdir}
+ */
+function buildLaunchedChdirs({ wrapperWords, envClears, unread }, spans) {
+	/** @type {Map<string, string | null>} */
+	const env = new Map();
+	wrapperWords.forEach((w, i) => {
+		const name = assignedName(w, spans);
+		const cleared = envClears.some((c) => c.at > i && clearsName(c, name));
+		if (!cleared) env.set(name, isAssignment(w) ? w : null);
+	});
+	for (const name of unread) env.set(name, null);
+	if (env.size === 0) return (cd) => cd;
+	/** @type {Map<Chdir, Chdir>} */
+	const seen = new Map();
+	return (cd) => {
+		if (!cd.vars) return cd;
+		const known = seen.get(cd);
+		if (known) return known;
+		const launched = { ...cd, vars: new Map([...env, ...cd.vars]) };
+		seen.set(cd, launched);
+		return launched;
+	};
 }
 
 /**

@@ -8550,6 +8550,49 @@ describe("path resolution through the git walk", () => {
 	});
 });
 
+describe("walkGit — a shell an unsplit bash -c script launches reads the variables it exports (#7214)", () => {
+	const pushed = (outer: string) => {
+		const inner = `cd ${SHARED}; cd "$D"; git push`;
+		const run = walkGitWith(
+			`bash -c $'${outer} bash -c \\'${inner}\\''`,
+			{ subs: ["push"], noun: "push", scope: "repo" },
+			{},
+		);
+		return { tree: run.calls[0]?.tree, logged: run.logged };
+	};
+
+	it.each([
+		`export D=${WORKTREE};`,
+		`set -a; D=${WORKTREE};`,
+		`set -o allexport; D=${WORKTREE};`,
+		`D=${WORKTREE}; export D;`,
+		`export D=${WORKTREE}; env`,
+		`env D=${WORKTREE}`,
+	])("walks the inner cd to the exported value: %s", (outer) => {
+		expect(pushed(outer)).toEqual({ tree: WORKTREE, logged: [] });
+	});
+
+	it.each([
+		`D=${WORKTREE};`,
+		`(set -a); D=${WORKTREE};`,
+		`set -a; set +a; D=${WORKTREE};`,
+		`true || set -a; D=${WORKTREE};`,
+		`true && set -a; D=${WORKTREE};`,
+		`set -a | true; D=${WORKTREE};`,
+		`false && export D=${WORKTREE};`,
+		`export D=${WORKTREE}; read D;`,
+		`export D=${WORKTREE}; env -u D`,
+		`export D=${WORKTREE}; env -i`,
+	])(
+		"leaves the inner cd where it stood, its target unresolved: %s",
+		(outer) => {
+			const { tree, logged } = pushed(outer);
+			expect(tree).toBe(SHARED);
+			expect(logged).toHaveLength(1);
+		},
+	);
+});
+
 describe("the unresolved-tree record's fourth field (#320)", () => {
 	const details = (command: string) =>
 		walkGitRun(command, {}, ELSEWHERE).details;
