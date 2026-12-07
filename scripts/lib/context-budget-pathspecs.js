@@ -7,7 +7,7 @@ const { CONFIG_PATH } = require("./workflow-core-config");
 const { getPoolFiles } = require("./always-loaded-pool");
 const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
 const { AFTER_EVENTS } = require("./hook-events.js");
-const { worktreeRoot } = require("./host-root.js");
+const { gitTopLevel } = require("./host-root.js");
 const { coreIsCheckout, isCoreRepo } = require("./script-path.js");
 const { TRACKER_TEXT } = require("./load-text-module.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
@@ -65,7 +65,9 @@ function readRuleSourcePathspecs(rev) {
 	/** @type {import("./guard-cores.js").Manifest | undefined} */
 	let manifest;
 	try {
-		settings = { hooks: readOwnHooks(worktreeRoot(), { rev }) ?? {} };
+		settings = {
+			hooks: readOwnHooks(gitTopLevel(process.cwd()), { rev }) ?? {},
+		};
 		manifest = readManifestAtRev(rev);
 	} catch (e) {
 		throw brokenError(
