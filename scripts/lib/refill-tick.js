@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { listedAgents, readAgentsAfterBoot } = require("./agent-liveness.js");
+const { readAgentsTrusting } = require("./agent-liveness.js");
 const { readCurrentBootId } = require("./arbiter-proc.js");
 const { readRegistryAgents } = require("./registry-agents.js");
 const { readActsBy, readLastActAt } = require("./arbiter-store.js");
@@ -864,8 +864,7 @@ const productionIo = {
 	retireContainers,
 	runMachineChild,
 	tendHolds: (roots, served, now) => tendHolds(roots, served, now, { log }),
-	readListing: (trusted) =>
-		trusted ? readAgentsAfterBoot() : listedAgents({ requireSelf: false }),
+	readListing: readAgentsTrusting,
 	recordListedOverflowSessions,
 	stopOverAllowance,
 	blockIo,
