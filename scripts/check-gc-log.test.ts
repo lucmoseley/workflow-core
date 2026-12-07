@@ -35,11 +35,12 @@ describe("standing gc.log (#6253)", () => {
 		expect(r.stderr).toContain("STANDING-GC-LOG");
 		expect(r.stderr).toContain("too many unreachable loose objects");
 		expect(r.stderr).toMatch(/git -C \S+ gc`/);
-		expect(r.stderr).toContain("config gc.pruneExpire 12.hours.ago");
+		expect(r.stderr).toContain(".husky/pre-auto-gc");
+		expect(r.stderr).toContain("git config core.hooksPath");
 		expect(fs.existsSync(at)).toBe(true);
 	});
 
-	it("names the gc command but no pruneExpire for a log another failure wrote", async () => {
+	it("names the gc command but not the hook for a log another failure wrote", async () => {
 		fs.writeFileSync(
 			path.join(repo, ".git", "gc.log"),
 			"fatal: failed to run repack\n",
@@ -47,7 +48,7 @@ describe("standing gc.log (#6253)", () => {
 		const r = await run();
 		expect(r.stderr).toContain("STANDING-GC-LOG");
 		expect(r.stderr).toMatch(/git -C \S+ gc`/);
-		expect(r.stderr).not.toContain("gc.pruneExpire");
+		expect(r.stderr).not.toContain("pre-auto-gc");
 	});
 
 	it("is quiet when no gc.log stands", async () => {
