@@ -68,8 +68,8 @@ const loop = require("./lib/refill-loop.js");
 const {
 	appendBreakerEvents,
 	buildHandClose,
+	readBreakerRecord,
 } = require("./lib/refill-breaker.js");
-const { readBreakerRecord } = require("./lib/throughput-reads.js");
 const { isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {

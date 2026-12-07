@@ -15,8 +15,8 @@ const { readQueueStays } = require("./queue-ref-status.js");
 const { readConfig } = require("./workflow-core-config.js");
 const {
 	SILENCE_CAP_MS,
-	breakerRecordPath,
 	foldBreakerAt,
+	readBreakerRecord,
 	sessionIdsOf,
 	workingMsOf,
 } = require("./refill-breaker.js");
@@ -82,10 +82,6 @@ const readSuiteCommand = (root) =>
 		() => readConfig({ root, quiet: true }).commands?.test ?? null,
 		null,
 	);
-
-/** @returns {BreakerEvent[]|null} */
-const readBreakerRecord = () =>
-	/** @type {BreakerEvent[]|null} */ (readRows(breakerRecordPath()));
 
 /**
  * @param {TimedJob} job
@@ -344,7 +340,6 @@ function readThroughputWindow({ roots, launches, lo, hi }) {
 
 module.exports = {
 	GIT_LOG_TIMEOUT_MS,
-	readBreakerRecord,
 	readCommitsByEach,
 	readSuiteCommand,
 	readThroughput,
