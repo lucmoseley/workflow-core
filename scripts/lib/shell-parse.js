@@ -136,7 +136,7 @@ const buildChildShellMark = ({ envReset, allexport }) =>
 	`${CHILD_SHELL_MARK}${envReset ? "-" : ""}${ALLEXPORT_MARKS.get(allexport) ?? ""}`;
 
 /** #6954 #6978 @param {string} segment @returns {{ launch: ChildLaunch, words: string[] }} */
-function readChildShellMark(segment) {
+function parseChildShellMark(segment) {
 	const [mark, ...words] = commandWords(segment, { bare: true }).words;
 	if (mark === undefined) throw new Error("a child-shell mark with no head");
 	const allexport =
@@ -3897,6 +3897,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => ScriptLaunch} shellLaunch
  * @property {(env: RunEnv) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
+ * @property {number[]} callers - #6409
  */
 
 /** @typedef {{ name: string, list: string[] }} ForLoop */
@@ -4243,7 +4244,7 @@ function substitutionHostAt(parsed, scopeOpenAt) {
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
 
-/** @typedef {{ left: number, calling: Set<number>, onSpent: () => void }} Replay */
+/** @typedef {{ left: number, calling: Set<number>, callers: number[], onSpent: () => void }} Replay */
 
 // guess, #7046
 const REPLAY_STEPS = 2000;
@@ -4292,7 +4293,7 @@ function replayLoop(walk, [from, to], fn, replay) {
 	}
 }
 
-/** @typedef {Definition & { leading: string[] }} Call */
+/** @typedef {Definition & { leading: string[], site: number }} Call */
 
 /**
  * @param {Walk} walk @param {Call} called
@@ -4301,8 +4302,10 @@ function replayLoop(walk, [from, to], fn, replay) {
 function replayCall(walk, called, fn, replay) {
 	if (replay.calling.has(called.at)) return;
 	replay.calling.add(called.at);
+	replay.callers.push(called.site);
 	harvest(walk.scope, called.leading, true);
 	replayRange(walk, [called.at, called.end], fn, replay);
+	replay.callers.pop();
 	replay.calling.delete(called.at);
 }
 
@@ -4336,7 +4339,9 @@ function calledDefinition(walk, cw, segIdx) {
 		(d) => d.name === name,
 	);
 	const def = named.findLast(({ at }) => at < segIdx) ?? named.at(-1);
-	return def ? { ...def, leading: cw.words.slice(0, cw.assignEnd) } : null;
+	return def
+		? { ...def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
+		: null;
 }
 
 /** @param {Scope} scope */
@@ -4714,6 +4719,10 @@ function knownText(word, spans) {
 const literalCommand = (cw, spans) =>
 	buildReadCommand(cw.words.slice(cw.wi), spans, unglobbedText(spans));
 
+/** @param {CommandWords} cw @param {string[]} spans */
+const knownCommand = (cw, spans) =>
+	buildReadCommand(cw.words.slice(cw.wi), spans, (w) => knownText(w, spans));
+
 /** @param {Walk} walk @param {CommandWords} cw @param {number} segIdx */
 function harvestSegment(walk, cw, segIdx) {
 	const { scope, parsed } = walk;
@@ -5064,7 +5073,7 @@ function openScope(walk) {
  * @param {Scope} scope @param {string} mark
  */
 function enterChildShell(scope, mark) {
-	const { launch, words } = readChildShellMark(mark);
+	const { launch, words } = parseChildShellMark(mark);
 	const { envReset } = launch;
 	scope.allexport = childAllexport(
 		launch,
@@ -5429,7 +5438,12 @@ const walkStart = ({ cwd, fallbackCwd }) =>
 /** @param {WalkBase} ports @returns {Replay | null} */
 const buildReplay = ({ everyPass }) =>
 	everyPass
-		? { left: REPLAY_STEPS, calling: new Set(), onSpent: everyPass.onSpent }
+		? {
+				left: REPLAY_STEPS,
+				calling: new Set(),
+				callers: [],
+				onSpent: everyPass.onSpent,
+			}
 		: null;
 
 /**
@@ -5526,6 +5540,7 @@ function walkCommands(parsed, fn, ports) {
 						leading.length,
 					),
 				loops: () => forLoopsAround(parsed, segIdx),
+				callers: [...(walk.replay?.callers ?? [])],
 			};
 			refused = refusalOf(cmd, ports.judged);
 			if (refused !== null) return;
@@ -5861,7 +5876,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (isChildShellMark(typed)) {
-			state = enterScriptChildShell(state, readChildShellMark(typed).launch);
+			state = enterScriptChildShell(state, parseChildShellMark(typed).launch);
 			return;
 		}
 		if (typed === SCOPE_OPEN) return;
@@ -5922,7 +5937,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 function doubtScriptBodyWrites(state, parsed, segIdx) {
 	const names = bodyWrites(parsed).get(segIdx);
 	if (!names) return state;
-	const held = [...state.locals.keys(), ...state.exports.keys()];
+	const held = heldNames(state);
 	return doubtScriptMoves(state, {
 		names: names.includes(null)
 			? held
@@ -6107,19 +6122,13 @@ function stepScriptCommand(
 	if (cw.ran && !runsApart(parsed, head))
 		next = {
 			...next,
-			allexport: allexportAfter(
-				next.allexport,
-				buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
-					knownText(w, spans),
-				),
-				{
-					sure: isSureMove(parsed, head, {
-						coprocRedefinable: next.coprocRedefinable,
-						ownRun: true,
-					}),
-					functions: next.functions,
-				},
-			),
+			allexport: allexportAfter(next.allexport, knownCommand(cw, spans), {
+				sure: isSureMove(parsed, head, {
+					coprocRedefinable: next.coprocRedefinable,
+					ownRun: true,
+				}),
+				functions: next.functions,
+			}),
 		};
 	const losing = loseScriptWrites(next, cw, spans);
 	const stepped = cw.ran
@@ -6171,14 +6180,13 @@ const losePrefixNames = (state, prefix, spans) =>
 				),
 			};
 
+/** @param {ScriptState} state */
+const heldNames = (state) => [...state.locals.keys(), ...state.exports.keys()];
+
 /** #7214 @param {ScriptState} state @returns {ScriptState} */
 const loseEveryName = (state) => ({
 	...state,
-	lost: settleLost(
-		state.lost,
-		[...state.locals.keys(), ...state.exports.keys()],
-		false,
-	),
+	lost: settleLost(state.lost, heldNames(state), false),
 });
 
 /** #7214 @param {ScriptState} state */
@@ -6195,9 +6203,7 @@ function unreadExports(state) {
  * @returns {ScriptState}
  */
 function loseScriptWrites(state, cw, spans) {
-	const command = buildReadCommand(cw.words.slice(cw.wi), spans, (w) =>
-		knownText(w, spans),
-	);
+	const command = knownCommand(cw, spans);
 	const names = writtenNames(cw, command).unmodelled;
 	if (names.length === 0) return state;
 	const lost = names.includes(null)
@@ -6241,9 +6247,7 @@ function enterScriptChildShell(state, launch) {
 		locals: new Map([...state.locals].filter(([name]) => exports.has(name))),
 		lost: settleLost(
 			state.lost,
-			[...state.locals.keys(), ...state.exports.keys()].filter(
-				(name) => !exports.has(name),
-			),
+			heldNames(state).filter((name) => !exports.has(name)),
 			false,
 		),
 	};
@@ -12333,6 +12337,7 @@ module.exports = {
 	isMarkSegment,
 	entryAt,
 	commandHead,
+	stripRedirects,
 	buildSegmentPlace,
 	unwrapArgv,
 	wrapperScript,

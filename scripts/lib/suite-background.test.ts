@@ -13,6 +13,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
+import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -1233,6 +1234,51 @@ describe("lib/suite-background.js", () => {
 			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
 		).toContain(
 			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
+		);
+	});
+
+	describe("a timed launch behind an unknown command word (#7303)", () => {
+		const command = "$X timeout 590 npm run test";
+
+		it("strips its timeout on the main path", () => {
+			expect(readFix(command)).toBe("$X npm run test");
+		});
+
+		it.each(
+			buildFallbackShapes(command).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)(
+			"refuses it in a $shape shape with the shared deny, echoing the launch",
+			({ shaped }) => {
+				const deny = readDenyReason(shaped);
+				expect(deny).toContain("rule:parse-fallback");
+				expect(deny).toContain("$X");
+			},
+		);
+
+		it.each(
+			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
+				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+			),
+		)(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+
+		it.each(
+			buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)(
+			"refuses a timed script behind it in a $shape shape, echoing the launch",
+			({ shaped }) => {
+				expect(readDenyReason(shaped)).toContain(
+					'(rule:parse-fallback): $X bash -c "…"',
+				);
+			},
 		);
 	});
 
