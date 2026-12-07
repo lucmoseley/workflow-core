@@ -3879,17 +3879,10 @@ function eachSegment(walk, fn) {
 		}
 		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
-		leaveChains(walk, segIdx);
 	});
 }
 
 /** @typedef {ApartSpan & { moves: WalkMoves }} ChainHeld */
-
-/** @param {Walk} walk @param {number} segIdx */
-function leaveChains(walk, segIdx) {
-	for (const { moves } of popEndingAt(walk.chainHeld, segIdx))
-		doubtMoves(walk, moves);
-}
 
 /**
  * #7040
@@ -3898,11 +3891,7 @@ function leaveChains(walk, segIdx) {
  */
 function andChainEnd(parsed, segIdx) {
 	let end = chainAt(parsed, segIdx).end;
-	if (
-		parsed.joins[segIdx] !== JOIN.AND ||
-		joinAfter(parsed, end) === JOIN.PIPE ||
-		isBackgroundedUnderSomeReading(parsed, segIdx)
-	)
+	if (parsed.joins[segIdx] !== JOIN.AND || joinAfter(parsed, end) === JOIN.PIPE)
 		return null;
 	for (
 		let next = nextInList(parsed, end);
@@ -4200,14 +4189,29 @@ function leaveLoops(walk, segIdx) {
 		doubtMoves(walk, { ...walkMoves(walk, loop), cwd: null });
 }
 
-/** @param {Walk} walk @param {number} segIdx */
+/**
+ * #7138
+ * @param {Walk} walk @param {number} segIdx
+ */
 function leaveApart(walk, segIdx) {
+	const holds = popEndingAt(walk.chainHeld, segIdx);
+	/** @param {number} from */
+	const endHolds = (from) => {
+		const outer = holds.findIndex((hold) => hold.from <= from);
+		for (const { moves } of holds.splice(
+			0,
+			outer === -1 ? holds.length : outer,
+		))
+			doubtMoves(walk, moves);
+	};
 	for (const span of popEndingAt(walk.apart, segIdx)) {
+		endHolds(span.from);
 		const moves = walkMoves(walk, span);
 		if (span.last) doubtMoves(walk, moves);
 		else restoreApart(walk, span);
 		if (span.body) walk.bodyMoves.push(moves);
 	}
+	endHolds(-1);
 }
 
 /** @param {Walk} walk @param {ApartSaved} saved */
