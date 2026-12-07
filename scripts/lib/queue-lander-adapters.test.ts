@@ -622,16 +622,17 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 });
 
 describe("the adapters", () => {
-	it("compare-and-deletes a queue ref only at the sha it was given, keeping one that moved", () => {
+	it("compare-and-deletes a queue ref only at the sha it was given, keeping one that moved and telling one gone", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a1 = pushQueue("a", seed);
 		const a2 = commit("a2");
 		git(work, "push", "-q", "origin", `${a2}:refs/heads/queue/a`);
 		const g = queueGit(work);
 
-		expect(g.deleteRef("queue/a", a1)).toBe(false);
+		expect(g.deleteRef("queue/a", a1)).toBe("moved");
 		expect(git(remote, "rev-parse", "queue/a")).toBe(a2);
-		expect(g.deleteRef("queue/a", a2)).toBe(true);
+		expect(g.deleteRef("queue/a", a2)).toBe("deleted");
+		expect(g.deleteRef("queue/a", a2)).toBe("gone");
 		expect(remoteHeads()).not.toContain("queue/a");
 	});
 
@@ -829,7 +830,7 @@ describe("the adapters", () => {
 			{ ref: "dropped/a", sha: a, remote: "archive" },
 		]);
 
-		expect(g.deleteRef("dropped/a", a, "archive")).toBe(true);
+		expect(g.deleteRef("dropped/a", a, "archive")).toBe("deleted");
 		expect(g.refs().trackerDropped).toEqual([]);
 		expect(
 			git(path.join(tmp, "tracker.git"), "branch", "--list"),
