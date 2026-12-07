@@ -52,7 +52,8 @@ const PHASES = Object.freeze(
  * @typedef {{readonly names: readonly string[], readonly sha: string,
  *   readonly onto: string}} Step
  * @typedef {{readonly landed: readonly string[],
- *   readonly step: Step|null, readonly width: number}} Serial
+ *   readonly step: Step|null, readonly width: number,
+ *   readonly span: readonly string[]}} Serial
  * @typedef {{readonly sha: string, readonly files: readonly string[],
  *   readonly verdict: Exclude<Verdict, {kind: "unknown"}>}} BaseVerdict
  * @typedef {object} Batch
@@ -86,8 +87,8 @@ const PHASES = Object.freeze(
  *   readonly failures?: readonly QuotedFailure[]}} RedMarks
  * @typedef {{readonly kind: "red", readonly name: string,
  *   readonly files: readonly string[], readonly iso: string,
- *   readonly mainRun?: number, readonly mainRed?: readonly string[]}
- *   & RedMarks} RedAlone
+ *   readonly mainRun?: number, readonly mainRed?: readonly string[],
+ *   readonly unnamed?: true} & RedMarks} RedAlone
  * @typedef {{readonly kind: "collision", readonly name: string,
  *   readonly files: readonly string[], readonly step: string,
  *   readonly after: readonly string[]} & RedMarks} Collision
@@ -214,19 +215,33 @@ const isIsolated = (i) => {
 	);
 };
 
-/** @param {unknown} s @returns {s is Serial} */
-const isSerial = (s) => {
+/**
+ * #7257
+ * @param {unknown} s
+ * @returns {Serial|null}
+ */
+const parseSerial = (s) => {
 	const o = asObject(s);
-	const step = asObject(o?.step);
-	return (
-		isStrings(o?.landed) &&
-		typeof o?.width === "number" &&
-		o.width >= 1 &&
-		(o?.step === null ||
-			(isStrings(step?.names) &&
-				typeof step.sha === "string" &&
-				typeof step.onto === "string"))
-	);
+	if (!isStrings(o?.landed)) return null;
+	const isOld = o.width === undefined;
+	const width = isOld ? 1 : o.width;
+	const span = o.span ?? [];
+	if (typeof width !== "number" || !Number.isInteger(width) || width < 1)
+		return null;
+	if (!isStrings(span)) return null;
+	if (o.step === null) return { landed: o.landed, step: null, width, span };
+	const step = asObject(o.step);
+	const names = isOld ? [step?.name] : step?.names;
+	return isStrings(names) &&
+		typeof step?.sha === "string" &&
+		typeof step.onto === "string"
+		? {
+				landed: o.landed,
+				step: { names, sha: step.sha, onto: step.onto },
+				width,
+				span,
+			}
+		: null;
 };
 
 /** @param {unknown} h @returns {h is Hold} */
@@ -279,6 +294,7 @@ function parseBatch(parsed) {
 	const deferred = orDefault(b.deferred, []);
 	const bases = orDefault(b.bases, []);
 	const baseVerdicts = Array.isArray(bases) ? bases.map(parseBaseVerdict) : [];
+	const serial = b.serial === null ? null : parseSerial(b.serial);
 	if (
 		!Number.isInteger(slot) ||
 		!Array.isArray(members) ||
@@ -292,7 +308,7 @@ function parseBatch(parsed) {
 		!(b.blame === null || isBlame(b.blame)) ||
 		!Array.isArray(isolated) ||
 		!isolated.every(isIsolated) ||
-		!(b.serial === null || isSerial(b.serial)) ||
+		(b.serial !== null && serial === null) ||
 		!(b.hold === null || isHold(b.hold)) ||
 		!Array.isArray(bases) ||
 		baseVerdicts.some((x) => x === null)
@@ -309,7 +325,7 @@ function parseBatch(parsed) {
 		ahead,
 		blame: b.blame,
 		isolated,
-		serial: b.serial,
+		serial,
 		hold: b.hold,
 		bases: /** @type {BaseVerdict[]} */ (baseVerdicts),
 	};
@@ -354,6 +370,7 @@ const isCause = (u) => {
 			typeof o.iso === "string" &&
 			isOptionalNumber(o.mainRun) &&
 			(o.mainRed === undefined || isStrings(o.mainRed)) &&
+			(o.unnamed === undefined || o.unnamed === true) &&
 			marksValid,
 		unrecorded: () => true,
 		collision: () =>

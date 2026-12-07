@@ -40,8 +40,9 @@ const b = {
 	isolated: [{ name: "a", sha: "s0", iso: "i0" }],
 	serial: {
 		landed: [],
-		step: { names: ["a"], sha: "t0", onto: "m0" },
-		width: 1,
+		step: { names: ["a", "b"], sha: "t0", onto: "m0" },
+		width: 2,
+		span: ["a", "b", "c"],
 	},
 	hold: {
 		kind: "base" as const,
@@ -109,6 +110,40 @@ describe("the pipeline record", () => {
 			kind: "read",
 			value: buildHolding({ ...b, hold }),
 		});
+	});
+
+	it("reads a serial record written before #7257 as one member a step, so a deploy mid-search keeps what it landed", () => {
+		const serial = {
+			landed: ["c"],
+			step: { name: "a", sha: "t0", onto: "m0" },
+		};
+		writeRaw(buildHolding({ ...b, serial }));
+		expect(pipelineRecord(file).read()).toEqual({
+			kind: "read",
+			value: buildHolding({
+				...b,
+				serial: {
+					landed: ["c"],
+					step: { names: ["a"], sha: "t0", onto: "m0" },
+					width: 1,
+					span: [],
+				},
+			}),
+		});
+	});
+
+	it("reads a serial record written before the span with an empty one, so a deploy mid-search keeps what it landed", () => {
+		const { span, ...serial } = b.serial;
+		writeRaw(buildHolding({ ...b, serial }));
+		expect(pipelineRecord(file).read()).toEqual({
+			kind: "read",
+			value: buildHolding({ ...b, serial: { ...serial, span: [] } }),
+		});
+	});
+
+	it("reads a serial record whose width is not a whole member as torn", () => {
+		writeRaw(buildHolding({ ...b, serial: { ...b.serial, width: 1.5 } }));
+		expect(pipelineRecord(file).read()).toEqual({ kind: "torn" });
 	});
 
 	it("ignores a field it does not know", () => {
@@ -352,6 +387,7 @@ describe("every field a verdict or a cause holds", () => {
 			iso: "i0",
 			mainRun: 7,
 			mainRed: ["x.ts"],
+			unnamed: true,
 			...marks,
 		} satisfies Required<Extract<Cause, { kind: "red" }>>,
 		collision: {
