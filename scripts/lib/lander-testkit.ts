@@ -38,10 +38,14 @@ const commitIn = (dir: string, message: string) => {
 
 export const commit = (message: string) => commitIn(work, message);
 
-export const pushQueue = (name: string, from: string, write?: () => void) => {
+export const commitAt = (name: string, from: string, write?: () => void) => {
 	git(work, "checkout", "-q", "--detach", from);
 	write?.();
-	const sha = commit(name);
+	return commit(name);
+};
+
+export const pushQueue = (name: string, from: string, write?: () => void) => {
+	const sha = commitAt(name, from, write);
 	git(work, "push", "-q", "origin", `${sha}:refs/heads/queue/${name}`);
 	return sha;
 };
