@@ -859,8 +859,6 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 	});
 
 	describe("a launch refused on admission mid-tick (#7329)", () => {
-		const testsHeld =
-			"1 queued test run(s) are held on Windows memory, so no session is added until they run (#4956)";
 		const buildMember = (root: string, n: number) => ({
 			root,
 			issues: [n],
@@ -909,7 +907,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 									launched: [],
 									refused: batch.map((launch) => ({
 										launch,
-										reason: `slots 0 — HOLD: ${testsHeld}`,
+										reason: "slots 0 — HOLD: held",
 									})),
 									heldOnAdmission: true,
 								}
@@ -947,7 +945,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			});
 		};
 
-		it("records no room left and binds on the refusal's limit", () => {
+		it("records no room left and binds on the re-read's limit", () => {
 			const r = buildSettledRecord("/b");
 			expect(r.live).toBe(LIVE_COUNT + 2);
 			expect(r.ceiling).toBe(r.live);

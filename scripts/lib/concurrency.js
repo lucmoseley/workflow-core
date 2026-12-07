@@ -26,13 +26,7 @@ const RETAIN_MS = 28 * DAY_MS;
 const LOOP_OFF = "loop not running";
 const LAUNCH_HOLD = "launch hold";
 const WINDOWS_MEMORY = "Windows memory";
-const ADMISSION_HELD = "admission";
-const RESOURCE_LIMITS = new Set([
-	"memory",
-	WINDOWS_MEMORY,
-	"CPU",
-	ADMISSION_HELD,
-]);
+const ADMISSION_LIMIT = "admission";
 const NONE = "none";
 // guess, #3315
 const SPREAD_CAP = 10;
@@ -172,13 +166,16 @@ function resourceFailing(a) {
  * @returns {Limb | null}
  */
 function tickLimb(t) {
-	for (const f of [t.binding, ...(t.also ?? [])]) {
-		if (!f) continue;
-		const limb = failingLimb(f, t);
-		if (limb !== undefined) return limb;
-	}
+	const f = firstResourceFailing(t);
+	if (f) return failingLimb(f, t) ?? null;
 	return t.memory ? NONE : null;
 }
+
+/** @param {TickRecord} t */
+const firstResourceFailing = (t) =>
+	[t.binding, ...(t.also ?? [])].find(
+		(f) => f && failingLimb(f, t) !== undefined,
+	);
 
 /**
  * @param {Failing} f
@@ -214,7 +211,7 @@ const failingOnHold = ({ admission }) => {
 		? found
 		: [
 				{
-					limit: ADMISSION_HELD,
+					limit: ADMISSION_LIMIT,
 					why: "a launch this tick was held on admission, whose re-read admits again",
 				},
 			];
@@ -547,11 +544,6 @@ const readNewestTick = (match) =>
 /** @param {Record<string, unknown>|TickRecord} row */
 const isListingRead = (row) => typeof row.working === "number";
 
-/** @param {TickRecord} t */
-const resourceLimitOf = (t) =>
-	[t.binding, ...(t.also ?? [])].find((f) => f && RESOURCE_LIMITS.has(f.limit))
-		?.limit ?? null;
-
 /** @param {number} now */
 function readConcurrencyStatus(now) {
 	const newest = readNewestTick();
@@ -564,7 +556,7 @@ function readConcurrencyStatus(now) {
 	return {
 		live: tick?.live ?? null,
 		ceiling: tick?.ceiling ?? null,
-		boundBy: tick ? resourceLimitOf(tick) : null,
+		boundBy: (tick && firstResourceFailing(tick)?.limit) ?? null,
 		working: tick?.working ?? null,
 		printRuns: tick?.printRuns ?? null,
 		waiting: tick?.waiting ?? null,

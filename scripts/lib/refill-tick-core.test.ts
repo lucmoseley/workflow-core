@@ -1348,6 +1348,71 @@ describe("a launch hold through the tick (#4354)", () => {
 		);
 	});
 
+	describe("a launch held on admission mid-tick (#7329)", () => {
+		const tickHeld = async (held: boolean) => {
+			const records: object[] = [];
+			const verdicts = [
+				buildAdmission({ slots: 3 }),
+				buildAdmission({ testsHeld: 1 }),
+			];
+			const { io, calls } = fakeIo(stateOf(), {
+				readFreeSlots: () => {
+					const admission = verdicts.shift() ?? null;
+					return { slots: admission?.slots ?? 0, admission };
+				},
+				launchBatch: (batch) =>
+					held
+						? {
+								launched: [],
+								refused: batch.map((launch) => ({
+									launch,
+									reason: "slots 0 — HOLD: held",
+								})),
+								heldOnAdmission: true,
+							}
+						: {
+								launched: batch.map((l) => ({
+									...l,
+									jobId: `job${l.issues[0]}`,
+									launchedAt: NOW,
+									finishedAt: null,
+								})),
+								refused: [],
+							},
+				appendTick: (tickRecord) => {
+					records.push(tickRecord);
+				},
+			});
+			await tickOf(io, buildControl());
+			return {
+				records,
+				reads: calls.filter((c) => c === "readFreeSlots").length,
+			};
+		};
+
+		it("re-reads admission and binds the tick's row on it, leaving no room", async () => {
+			const { records, reads } = await tickHeld(true);
+			expect(reads).toBe(2);
+			const { count } = ADMISSION_VERDICT.memory.live;
+			expect(records).toEqual([
+				expect.objectContaining({
+					live: count,
+					ceiling: count,
+					binding: expect.objectContaining({ limit: "Windows memory" }),
+				}),
+			]);
+		});
+
+		it("reads admission once where every launch admits", async () => {
+			const { records, reads } = await tickHeld(false);
+			expect(reads).toBe(1);
+			const { count } = ADMISSION_VERDICT.memory.live;
+			expect(records).toEqual([
+				expect.objectContaining({ live: count + 1, ceiling: count + 3 }),
+			]);
+		});
+	});
+
 	it("records the live, ceiling and working counts while held, launching nothing (#5905)", async () => {
 		const records: object[] = [];
 		const agents = [{ sessionId: "s0", state: "working" }];
