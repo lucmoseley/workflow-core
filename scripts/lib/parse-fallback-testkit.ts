@@ -63,3 +63,13 @@ export const buildFallbackShapes = (
 		stdinScriptTwin: inHeredoc(command),
 	},
 ];
+
+export const splitFallbackShapes = (command: string) => {
+	const shapes = buildFallbackShapes(command);
+	return {
+		read: shapes.filter(({ stdinScriptTwin }) => stdinScriptTwin === null),
+		stdinFed: shapes.flatMap(({ stdinScriptTwin, ...shape }) =>
+			stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+		),
+	};
+};

@@ -13,7 +13,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
-import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
+import { splitFallbackShapes } from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -1237,78 +1237,83 @@ describe("lib/suite-background.js", () => {
 		);
 	});
 
-	describe("a timed launch behind an unknown command word (#7303)", () => {
-		const command = "$X timeout 590 npm run test";
+	describe.each([
+		{
+			ticket: "#7303",
+			command: "$X timeout 590 npm run test",
+			fix: "$X npm run test",
+			echo: "$X",
+		},
+		{
+			ticket: "#7306",
+			command: "bash -c '$X timeout 590 npm run test'",
+			fix: "bash -c '$X npm run test'",
+			echo: "(rule:parse-fallback): bash -c ",
+		},
+	])(
+		"a timed launch behind an unknown command word: $command ($ticket)",
+		({ command, fix, echo }) => {
+			const { read, stdinFed } = splitFallbackShapes(command);
 
-		it("strips its timeout on the main path", () => {
-			expect(readFix(command)).toBe("$X npm run test");
-		});
+			it("strips its timeout on the main path", () => {
+				expect(readFix(command)).toBe(fix);
+			});
 
-		it.each(
-			buildFallbackShapes(command).filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)(
-			"refuses it in a $shape shape with the shared deny, echoing the launch",
-			({ shaped }) => {
-				const deny = readDenyReason(shaped);
-				expect(deny).toContain("rule:parse-fallback");
-				expect(deny).toContain("$X");
-			},
-		);
+			it.each(read)(
+				"refuses it in a $shape shape with the shared deny, echoing the launch",
+				({ shaped }) => {
+					const deny = readDenyReason(shaped);
+					expect(deny).toContain("rule:parse-fallback");
+					expect(deny).toContain(echo);
+				},
+			);
 
-		it.each(
-			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-			),
-		)(
-			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
-			({ shaped, stdinScriptTwin }) => {
-				expect(run(shaped)).toEqual(run(stdinScriptTwin));
-			},
-		);
+			it.each(stdinFed)(
+				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+				({ shaped, stdinScriptTwin }) => {
+					expect(run(shaped)).toEqual(run(stdinScriptTwin));
+				},
+			);
+		},
+	);
 
-		it.each(
-			buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)(
-			"refuses a timed script behind it in a $shape shape, echoing the launch",
-			({ shaped }) => {
-				expect(readDenyReason(shaped)).toContain(
-					'(rule:parse-fallback): $X bash -c "…"',
-				);
-			},
-		);
-	});
-
-	describe("a timed launch behind an unknown command word inside a script (#7306)", () => {
-		const command = "bash -c '$X timeout 590 npm run test'";
-
-		it("strips its timeout on the main path", () => {
-			expect(readFix(command)).toBe("bash -c '$X npm run test'");
-		});
-
-		it.each(
-			buildFallbackShapes(command).filter(
-				({ stdinScriptTwin }) => stdinScriptTwin === null,
-			),
-		)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
+	it.each(splitFallbackShapes("$X bash -c 'timeout 590 npm run test'").read)(
+		"refuses a timed script behind an unknown command word in a $shape shape, echoing the launch (#7303)",
+		({ shaped }) => {
 			expect(readDenyReason(shaped)).toContain(
-				"(rule:parse-fallback): bash -c ",
+				'(rule:parse-fallback): $X bash -c "…"',
+			);
+		},
+	);
+
+	describe("a script whose launch stands behind an unknown command word (#7306)", () => {
+		it("re-issues a queued launch with the queued run's Bash timeout", () => {
+			expect(
+				readDenyReason("bash -c '$X timeout 590 npm run test -- --queue'"),
+			).toContain("timeout: 600000");
+		});
+
+		it("brings a backgrounded script to the foreground in the re-issue", () => {
+			expect(readFix("bash -c '$X timeout 590 npm run test' &")).toBe(
+				"bash -c '$X npm run test'",
 			);
 		});
 
-		it.each(
-			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
-				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
-			),
-		)(
-			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
-			({ shaped, stdinScriptTwin }) => {
-				expect(run(shaped)).toEqual(run(stdinScriptTwin));
-			},
-		);
+		it("brings a suite the script itself backgrounds to the foreground", () => {
+			expect(readFix("bash -c '$X npm run test &'")).toBe(
+				"bash -c '$X npm run test'",
+			);
+		});
+
+		it("refuses its ANSI-C quoted twin whose decoded body leaves a quote open", () => {
+			expect(
+				readDenyReason("bash -c $'$X timeout 590 npm run test -- -t it\\'s'"),
+			).toContain("rule:parse-fallback");
+		});
+
+		it("passes one that times no suite", () => {
+			expect(run("bash -c '$X timeout 5 echo hi'")).toBeNull();
+		});
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
