@@ -1228,6 +1228,14 @@ describe("lib/suite-background.js", () => {
 		).toContain('one line at a time (rule:parse-fallback): flock /l -c $"…"');
 	});
 
+	it("refuses a falling-back script behind an unknown command word, echoing the script's line, which only its own walk of the script reads (#7300)", () => {
+		expect(
+			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
+		).toContain(
+			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
+		);
+	});
+
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
 		for (const [command, fix] of [
 			["timeout 590 npm run test -- -t `date`", "npm run test -- -t `date`"],
