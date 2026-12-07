@@ -11476,7 +11476,6 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
 		...(st.stdinScriptUnread && {
 			stdinScriptUnread: /** @type {const} */ (true),
 		}),
-		...(st.vanishedHeads > 0 && { vanishedHeads: st.vanishedHeads }),
 	};
 }
 
@@ -11595,7 +11594,6 @@ const buildStrip = (
 	scriptVars: run.scriptVars,
 	stdin,
 	stdinScriptUnread: false,
-	vanishedHeads: run.vanishedHeads ?? 0,
 	pending,
 	fallback: run.fallback,
 });
@@ -11655,7 +11653,6 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {Map<string, string | null> | null} scriptVars
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
- * @property {number} vanishedHeads
  * @property {FallbackPath | null} fallback
  */
 
@@ -11721,8 +11718,8 @@ function queuePastVanishableHead(st, first, spans) {
 		isSetInScript(st.scriptVars, first)
 	)
 		return "done";
-	st.pending.unshift({
-		...buildPendingRun(st, {
+	st.pending.unshift(
+		buildPendingRun(st, {
 			words: st.ws.slice(1),
 			leading: [],
 			chdirs: [],
@@ -11734,8 +11731,7 @@ function queuePastVanishableHead(st, first, spans) {
 			vars: st.scriptVars,
 			innermostLaunch: st.innermostLaunch,
 		}),
-		vanishedHeads: st.vanishedHeads + 1,
-	});
+	);
 	return "done";
 }
 
@@ -11892,7 +11888,6 @@ const buildPendingRun = (
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
-	...(st.vanishedHeads > 0 && { vanishedHeads: st.vanishedHeads }),
 	scriptVars: vars,
 	fallback: likelierFallback(st.fallback, fallback),
 });

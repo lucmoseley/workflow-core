@@ -1111,12 +1111,6 @@ describe("lib/suite-background.js", () => {
 		expect(readFix("x=$(a)b nohup npm run test")).toBe("x=$(a)b npm run test");
 	});
 
-	it("refuses a timed launch behind two heads bash may expand to nothing (#7277)", () => {
-		expect(readDenyReason("timeout 590 $u $v npm run test")).toContain(
-			"npm run test",
-		);
-	});
-
 	it("re-issues as typed, and logs it, a timeout whose command word is an expansion (#5917)", () => {
 		for (const [command, fix = command] of [
 			["timeout 590 $(echo npm) run test"],
@@ -1124,6 +1118,9 @@ describe("lib/suite-background.js", () => {
 			['timeout 590 "$(echo npm)" run test'],
 			["timeout 590 $RUNNER run test"],
 			["timeout 590 $(echo env) npm run test"],
+			["timeout 590 $u $v npm run test"],
+			["timeout 590 $u env A=1 npm run test"],
+			["timeout 590 $u bash -c 'npm run test'"],
 			[
 				"timeout 590 $(echo npm) run test &",
 				"timeout 590 $(echo npm) run test",
