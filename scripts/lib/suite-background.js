@@ -456,9 +456,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const typedTimeouts = (cmd, run, launch) => {
-		const { words, typedWrappers } = run;
-		if (!isUnbounded(launch, words, spans)) return [];
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
+		const { typedWrappers } = run;
+		if (!isTypedTimed(cmd, run, launch)) return [];
 		return sharedWordGroups(
 			cmd,
 			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
@@ -696,11 +695,13 @@ function findLaunches(parsed, ctx, portsOf) {
 	const reachesLaunch = (cmd) => {
 		const runs = cmd.runs();
 		if (
-			runs.some(
-				(run) =>
-					suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null &&
-					(!isFedOnStdin(run) || isFramedOutside(cmd, run)),
-			)
+			runs.some((run) => {
+				const launch = suiteLaunchKind(run.words.map(typed), portsOf(run));
+				return (
+					launch !== null &&
+					(!isFedOnStdin(run) || isFramedByTypedCommand(cmd, run, launch))
+				);
+			})
 		)
 			return true;
 		if (scriptsReachingLaunch(cmd, runs).length > 0) return true;
@@ -715,19 +716,29 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * #7310
 	 * @param {Walked} cmd
 	 * @param {Run} run
+	 * @param {import("./suite-launch.js").Launch} launch
 	 */
-	const isFramedOutside = (cmd, run) => {
+	const isFramedByTypedCommand = (cmd, run, launch) => {
 		if (commandFallback(parsed, cmd.segIdx, ctx.fallback) !== null) return true;
-		const heads = run.typedWrappers.map((took) => wrapperHead(cmd, took));
 		const detaches =
 			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).head).length > 0 ||
-			heads.some((word) => isDetacherWord(word, DETACHERS));
+			run.typedWrappers.some((took) =>
+				isDetacherWord(wrapperHead(cmd, took), DETACHERS),
+			);
 		return (
 			(detaches && !carriesVar("WFC_SUITE_DETACH", cmd.leading, run)) ||
-			(heads.some(isTimeoutWord) &&
-				!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run))
+			isTypedTimed(cmd, run, launch)
 		);
 	};
+	/**
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 * @param {import("./suite-launch.js").Launch} launch
+	 */
+	const isTypedTimed = (cmd, run, launch) =>
+		isUnbounded(launch, run.words, spans) &&
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run) &&
+		run.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took)));
 	/**
 	 * @param {Walked} cmd
 	 * @param {Run} first

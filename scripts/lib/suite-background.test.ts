@@ -1291,6 +1291,32 @@ describe("lib/suite-background.js", () => {
 		).toBeNull();
 	});
 
+	it("refuses a timed stdin script whose launch only a fallback path reads (#7310)", () => {
+		expect(
+			readDenyReason("timeout 590 bash <<< 'echo `a \\`npm run test\\` c`'"),
+		).toContain("rule:parse-fallback");
+	});
+
+	it.each([
+		"WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'echo `a \\`npm run test\\` c`'",
+		"timeout 60 bash <<< 'echo `a \\`pytest\\` c`'",
+	])(
+		"passes a timed stdin script whose launch only a fallback path reads, escaped or bounded, as its main-path twin does: `%s` (#7310)",
+		(command) => {
+			expect(run(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		"WFC_SUITE_TIMEOUT=1 timeout 590 bash <<< 'npm run test'",
+		"timeout 60 bash <<< 'pytest'",
+	])(
+		"passes the main-path twin of an escaped or bounded timed stdin script: `%s` (#7310)",
+		(command) => {
+			expect(run(command)).toBeNull();
+		},
+	);
+
 	describe.each([
 		{
 			ticket: "#7303",
