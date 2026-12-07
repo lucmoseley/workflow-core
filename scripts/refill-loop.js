@@ -62,12 +62,12 @@ const {
 	buildCheckoutEnv,
 	readExclusionWhy,
 	isOptedOut,
-	homeDir,
 	readCandidates,
 	readCheckoutRefusal,
 	readHostTracker,
 	readTickRefusal,
 } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const loop = require("./lib/refill-loop.js");
 const { isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");

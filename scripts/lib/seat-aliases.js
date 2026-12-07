@@ -4,7 +4,7 @@ const { readText } = require("./file-read.js");
 const { expandShellHome } = require("./home-path.js");
 const { isUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { homeDir } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const { writeFd } = require("./write-fd.js");
 
 /**

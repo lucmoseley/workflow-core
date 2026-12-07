@@ -11,7 +11,8 @@ const { isAncestor } = require("./lib/lander-git.js");
 const { landerLog, parseStartedCode } = require("./lib/lander-start.js");
 const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state.js");
 const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
-const { homeDir, readAdopterCheckouts } = require("./lib/refill-repos.js");
+const { readAdopterCheckouts } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const {
 	ISO_TIME_RE,

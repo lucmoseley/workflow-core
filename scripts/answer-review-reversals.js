@@ -18,7 +18,8 @@ const review = require("./lib/morning-review.js");
 const reversal = require("./lib/review-reversal.js");
 const { pidLock } = require("./lib/pid-lock.js");
 const { refillPath } = require("./lib/refill-dir.js");
-const { discoverRepos, homeDir } = require("./lib/refill-repos.js");
+const { discoverRepos } = require("./lib/refill-repos.js");
+const { foldHomeText, homeDir } = require("./lib/home-path.js");
 const { readReviewIssues } = require("./lib/review-issues.js");
 const { scriptIo } = require("./lib/tracker-ops.js");
 const { repoSlug, requireKey } = require("./lib/workflow-core-config.js");
@@ -166,7 +167,7 @@ function fileReversal(run, request) {
 	if (n !== undefined) return recordFiled(n);
 	if (filed.status === 2)
 		return {
-			why: `file-issue.js refused it: ${buildQuotedFirstLine(filed.stderr ?? "")}`,
+			why: `file-issue.js refused it: ${foldHomeText(buildQuotedFirstLine(filed.stderr ?? ""))}`,
 		};
 	writeFd(
 		2,

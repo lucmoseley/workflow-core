@@ -14,6 +14,7 @@ import {
 	docPath,
 	expandPastePaths,
 	resolveScriptPaths,
+	scriptCommand,
 	scriptPath,
 } from "./script-path.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit.ts";
@@ -92,6 +93,12 @@ describe("in a source checkout", () => {
 
 	it("cites a doc for a tracker as a repo-relative code span (#7283)", () => {
 		expect(docCitation("environment.md")).toBe("`docs/environment.md`");
+	});
+
+	it("spells a command for a tracker repo-relative (#7288)", () => {
+		expect(scriptCommand("peak-tripwire.js")).toBe(
+			"node scripts/peak-tripwire.js",
+		);
 	});
 
 	it("names a doc repo-relative", () => {
@@ -281,6 +288,16 @@ describe("in a plugin install", () => {
 		expect(docCitation("environment.md")).toBe(
 			"workflow-core's `docs/environment.md`",
 		);
+	});
+
+	it("spells a command for a tracker through resolve-core.js, never this machine's path (#7288)", () => {
+		const root = install(["peak-tripwire.js"]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		const command = scriptCommand("peak-tripwire.js");
+		expect(command).toBe(
+			"node scripts/lib/resolve-core.js scripts/peak-tripwire.js",
+		);
+		expect(resolveScriptPaths(command)).toBe(command);
 	});
 
 	it("names a doc under the plugin root (#1010)", () => {

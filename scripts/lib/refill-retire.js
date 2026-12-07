@@ -1,6 +1,7 @@
 const { buildLoopComment } = require("./loop-comment.js");
 const { shortJobId } = require("./job-paths.js");
 const { launchName } = require("./refill-block-core.js");
+const { foldHome } = require("./home-path.js");
 
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
 /** @typedef {import("./refill-blocks.js").Unretired} Unretired */
@@ -16,7 +17,7 @@ const RETIRE_TRIES = 3;
  * @param {string} failed
  */
 const buildGiveUpFix = (u, original, failed) =>
-	`two rows of this session are live in \`claude agents\` on ${u.seat}: original job ${original} and its copy ${u.copyJobId}. The original would not retire after ${RETIRE_TRIES} tries (${failed}); stop and remove it by hand (\`claude stop ${original}\`, then \`claude rm ${original}\`) so only the copy is revived.`;
+	`two rows of this session are live in \`claude agents\` on ${foldHome(u.seat)}: original job ${original} and its copy ${u.copyJobId}. The original would not retire after ${RETIRE_TRIES} tries (${failed}); stop and remove it by hand (\`claude stop ${original}\`, then \`claude rm ${original}\`) so only the copy is revived.`;
 
 /**
  * @param {LoopLaunch[]} launches

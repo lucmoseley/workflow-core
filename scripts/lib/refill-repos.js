@@ -1,6 +1,5 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const {
 	hasConfig,
@@ -144,8 +143,6 @@ function readAbsence(root) {
 	return git ? null : { carried: true, why: "no .git" };
 }
 
-const homeDir = () => process.env.HOME || os.homedir();
-
 /**
  * @param {string} root
  * @param {NodeJS.ProcessEnv} [env]
@@ -243,5 +240,4 @@ module.exports = {
 	readTickRefusal,
 	readExclusionWhy,
 	isOptedOut,
-	homeDir,
 };

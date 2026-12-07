@@ -1,5 +1,6 @@
 const { heldIssues } = require("./arbiter-issue-claims.js");
-const { homeDir, readCheckoutTracking } = require("./refill-repos.js");
+const { readCheckoutTracking } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const { MAP_LABEL } = require("./issue-gate.js");
 const { isInOtherRepo, parseIssueRef, refLabel } = require("./issue-ref.mts");
 

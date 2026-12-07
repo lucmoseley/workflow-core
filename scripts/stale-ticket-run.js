@@ -33,10 +33,10 @@ const { readControlChecked, loopFiles } = require("./lib/refill-files.js");
 const { scopeRoots } = require("./lib/refill-loop.js");
 const {
 	buildCheckoutEnv,
-	homeDir,
 	readAdopterCheckouts,
 	readExclusionWhy,
 } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const { labelPin } = require("./lib/release-lag.js");
 const { scriptPath } = require("./lib/script-path.js");
 const plan = require("./lib/stale-run-plan.js");

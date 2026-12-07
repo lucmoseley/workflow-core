@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const { asObject } = require("./lib/json-shape.mts");
-const { scriptPath } = require("./lib/script-path.js");
+const { scriptPath, scriptCommand } = require("./lib/script-path.js");
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
 const { configDirs } = require("./lib/arbiter-store");
@@ -81,8 +81,8 @@ const ACCEPT =
 const CLASSES = ["a", "b", "c", "d", "e", "f"];
 
 const REMEDY =
-	"Correct the file named above — `git restore` it where it is tracked, fix the line where it is a log or a --classes file — then re-run `node " +
-	scriptPath("report-round-check-reading.js") +
+	"Correct the file named above — `git restore` it where it is tracked, fix the line where it is a log or a --classes file — then re-run `" +
+	scriptCommand("report-round-check-reading.js") +
 	" --dry-run`.";
 const SENT_BACK = new Set(["b", "c"]);
 
@@ -438,8 +438,8 @@ function repoPool(rounds, { base, repos }, side) {
 }
 
 const CLASS_STEP =
-	'1. Class each listed reply with the six send-back classes (#1682): (a) answered; (b) asked for more checks or research; (c) challenged or overturned a premise; (d) asked for a clarification only; (e) other (admin, `/compact`, "resume", information, a new topic); (f) rejected or rewrote a draft on taste, with no premise disputed. A reply that answers some blocks and sends one back is (b) or (c), and a critique naming a wrong fact or rule is (c), not (f). Write them to a JSON file under `.claude/tmp/` as `{"<session>@<reply time>": "<class>"}`, and run `node ' +
-	scriptPath("report-round-check-reading.js") +
+	'1. Class each listed reply with the six send-back classes (#1682): (a) answered; (b) asked for more checks or research; (c) challenged or overturned a premise; (d) asked for a clarification only; (e) other (admin, `/compact`, "resume", information, a new topic); (f) rejected or rewrote a draft on taste, with no premise disputed. A reply that answers some blocks and sends one back is (b) or (c), and a critique naming a wrong fact or rule is (c), not (f). Write them to a JSON file under `.claude/tmp/` as `{"<session>@<reply time>": "<class>"}`, and run `' +
+	scriptCommand("report-round-check-reading.js") +
 	" --dry-run --classes <file>` for the decided lines, r and the flip.";
 
 /**

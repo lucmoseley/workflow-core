@@ -18,6 +18,7 @@ const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
 const { witaDayStart } = require("./wita.js");
+const { foldHome } = require("./home-path.js");
 
 const FLOOR_DAYS = AGE_UNIT_DAYS;
 // guess, #5857
@@ -333,7 +334,7 @@ function planStaleRun(snap) {
 	for (const r of snap.repos) {
 		if (r.fault !== null || !r.tracker) {
 			ctx.repoLines.push(
-				`${r.tracker ?? r.root}: 0 takeable, oldest 0 d, unserved because config or tracker fault: ${r.fault ?? "no tracker resolves"}`,
+				`${r.tracker ?? foldHome(r.root)}: 0 takeable, oldest 0 d, unserved because config or tracker fault: ${r.fault ?? "no tracker resolves"}`,
 			);
 			if (r.tracker) carryTakeable(ctx, r.tracker);
 		} else planned.push(planRepo(ctx, r, r.tracker));

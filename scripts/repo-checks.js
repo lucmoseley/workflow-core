@@ -33,7 +33,7 @@ const {
 	gateFault,
 	readHost,
 } = require("./lib/repo-checks-registry");
-const { coreRoot, scriptPath } = require("./lib/script-path");
+const { coreRoot, scriptCommand } = require("./lib/script-path");
 const { reportOwner } = require("./lib/session-id");
 const {
 	fileOrRefresh,
@@ -490,7 +490,7 @@ const isSameSets = (a, b) => {
 function buildStandingBody(jobs, sets, startMs) {
 	const date = new Date(startMs).toISOString().slice(0, 10);
 	const lines = [
-		`Filed automatically by \`${scriptPath("repo-checks.js")}\`, which runs this repo's own checks once a day at session start and rewrites this body whenever a check's findings change. **Edit it by hand and the next change silently overwrites it** — put anything you want kept in a comment.`,
+		`Filed automatically by \`${scriptCommand("repo-checks.js")}\`, which runs this repo's own checks once a day at session start and rewrites this body whenever a check's findings change. **Edit it by hand and the next change silently overwrites it** — put anything you want kept in a comment.`,
 		"",
 	];
 	const held = jobs.flatMap((j) => {
