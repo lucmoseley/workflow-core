@@ -2,6 +2,7 @@ const { posix } = require("node:path");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
+	spanWord,
 	hasExpansion,
 	isBareSpan,
 	BARE_BODY,
@@ -682,6 +683,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} heredocLines
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
+ * @property {Map<number, LiftedFrom>} liftedFrom
  * @property {Map<number, string[]>} expandingBodies
  * @property {Map<number, string[]>} heredocBodies
  * @property {number} conditional
@@ -912,6 +914,8 @@ function parseOnce(subject, spans) {
 	const fallbacks = [];
 	/** @type {Map<number, number>} */
 	const bodyLifted = new Map();
+	/** @type {Map<number, LiftedFrom>} */
+	const liftedFrom = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
 	/** @type {Map<number, string[]>} */
@@ -923,9 +927,15 @@ function parseOnce(subject, spans) {
 		const { lifts, bodyLifts, expanding, heredocs, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
-		run.forEach(({ chainFromHead }, n) => {
+		run.forEach(({ chainFromHead, fromSpan, liftedFrom: from }, n) => {
 			if (chainFromHead)
 				addChain(chains, shiftChain(chainFromHead, segments.length + n));
+			const lift =
+				from ??
+				(fromSpan === undefined
+					? undefined
+					: { span: fromSpan, hostAfter: run.length - 1 - n });
+			if (lift) liftedFrom.set(segments.length + n, lift);
 		});
 		segments.push(...run.map((sub) => sub.segment));
 		joins.push(...run.map((sub) => sub.join));
@@ -952,6 +962,7 @@ function parseOnce(subject, spans) {
 		joins,
 		lifted,
 		bodyLifted,
+		liftedFrom,
 		expandingBodies,
 		heredocBodies,
 		fallbacks,
@@ -1192,7 +1203,10 @@ function flatSegments(masked) {
 	return lines;
 }
 
-/** @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain, fallback?: FallbackPath | null }} JoinedSegment */
+/**
+ * @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain, fallback?: FallbackPath | null, fromSpan?: number, liftedFrom?: LiftedFrom }} JoinedSegment
+ * @typedef {{ span: number, hostAfter: number }} LiftedFrom
+ */
 
 /** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
 function joinedSegments(masked, lineJoins) {
@@ -1246,31 +1260,41 @@ function liftSubstitutions(segment, spans) {
 	const lifted = [];
 	scanSentinels(segment, (_lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
-		if (span !== undefined)
-			lifted.push(...liftInner(spanSubstitutions(span), spans));
+		if (idx !== null && span !== undefined)
+			lifted.push(...liftInner(spanSubstitutions(span), spans, idx));
 		return { text: "", stepPast: true };
 	});
 	return lifted;
 }
 
-/** @param {Substitution[]} subs @param {string[]} spans @returns {JoinedSegment[]} */
-function liftInner(subs, spans) {
+/**
+ * @param {Substitution[]} subs @param {string[]} spans @param {number} [fromSpan]
+ * @returns {JoinedSegment[]}
+ */
+function liftInner(subs, spans, fromSpan) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	for (const { text: inner } of subs) {
 		const body = parseCommand(inner, spans);
 		const firstOwn = body.lifted.indexOf(false);
-		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN });
+		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
 		body.segments.forEach((segment, i) => {
 			const own = body.joins[i];
 			if (own === undefined) throw new Error("a segment with no join");
 			const join = i === firstOwn ? JOIN.OPEN : own;
 			const chain = body.chains.get(i);
 			const fallback = body.fallbacks[i] ?? null;
+			const liftedFrom = body.liftedFrom.get(i);
 			lifted.push(
 				chain?.head === i
-					? { segment, join, fallback, chainFromHead: shiftChain(chain, -i) }
-					: { segment, join, fallback },
+					? {
+							segment,
+							join,
+							fallback,
+							liftedFrom,
+							chainFromHead: shiftChain(chain, -i),
+						}
+					: { segment, join, fallback, liftedFrom },
 			);
 		});
 		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
@@ -3934,7 +3958,12 @@ function stepSegment(walk, typed, segIdx, fn) {
 		enterChildShell(walk.scope, typed === ENV_RESET_SHELL);
 		return null;
 	}
-	const command = commandAt(parsed, segIdx, typed, arithScope(walk, typed));
+	const command = commandAt(
+		parsed,
+		segIdx,
+		typed,
+		arithScope(walk, typed, segIdx),
+	);
 	if (command === null) return null;
 	const { segment, head } = command;
 	const place = buildSegmentPlace(parsed, head);
@@ -3962,6 +3991,45 @@ function stepSegment(walk, typed, segIdx, fn) {
 	Object.assign(walk, withRebinding(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 	return cw;
+}
+
+/** #7199 @param {Walk} walk @param {number} scopeOpenAt */
+function storeAssignmentsLeftOf(walk, scopeOpenAt) {
+	const held = heldSubstitutionAt(walk.parsed, scopeOpenAt);
+	if (held === null) return;
+	const { words, assignStart, assignEnd } = commandWords(held.host, {
+		place: buildSegmentPlace(walk.parsed, held.head),
+	});
+	const leading = words.slice(assignStart, assignEnd);
+	const at = leading.findIndex((w) => w.includes(spanWord(held.span)));
+	if (at > 0)
+		Object.assign(walk.scope, evalScopeAt(walk, leading.slice(0, at)));
+}
+
+/**
+ * @param {Parsed} parsed @param {number} scopeOpenAt
+ * @returns {{ head: number, host: string, span: number } | null}
+ */
+function heldSubstitutionAt(parsed, scopeOpenAt) {
+	const lifted = parsed.liftedFrom.get(scopeOpenAt);
+	if (lifted) {
+		const at = scopeOpenAt + lifted.hostAfter;
+		const chain = parsed.chains.get(at);
+		return {
+			head: chain?.head ?? at,
+			host: chain?.segment ?? segmentAt(parsed.segments, at),
+			span: lifted.span,
+		};
+	}
+	const chain = parsed.chains.get(scopeOpenAt - 1);
+	const step = chain?.members.indexOf(scopeOpenAt - 1) ?? -1;
+	if (!chain || chain.kinds[step] !== HELD_SUBSTITUTION) return null;
+	const nth = chain.kinds
+		.slice(0, step)
+		.filter((kind) => kind === HELD_SUBSTITUTION).length;
+	const span = chain.substitutionSpans[nth];
+	if (span === undefined) throw new Error("a held substitution with no span");
+	return { head: chain.head, host: chain.segment, span };
 }
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
@@ -4135,9 +4203,7 @@ function wordFields(word, scope, declares) {
 	const fields = splitFields(settled);
 	if (fields.length === 0) return null;
 	return fields.map((f) =>
-		knownText(f, []) === f
-			? f
-			: `${QUOTED}${scope.spans.push(`'${f}`) - 1}${SENTINEL_BYTE}`,
+		knownText(f, []) === f ? f : spanWord(scope.spans.push(`'${f}`) - 1),
 	);
 }
 
@@ -4415,12 +4481,14 @@ function segmentWrites(parsed, i) {
 	return [...harvested, ...unmodelled];
 }
 
-/** @param {Walk} walk @param {string} segment */
-function arithScope(walk, segment) {
+/** @param {Walk} walk @param {string} segment @param {number} segIdx */
+function arithScope(walk, segment, segIdx) {
 	const isOpen = segment === SCOPE_OPEN;
 	const isClose = segment === SCOPE_CLOSE;
-	if (isOpen) openScope(walk);
-	else if (isClose) closeScope(walk);
+	if (isOpen) {
+		openScope(walk);
+		storeAssignmentsLeftOf(walk, segIdx);
+	} else if (isClose) closeScope(walk);
 	else if (segment !== "") walk.arLast = "";
 	else if (walk.arLast === "open") walk.arLast = "open-empty";
 	walk.arPrev = segment;
@@ -8947,7 +9015,7 @@ function buildChain(head, steps, hold) {
 	for (const { at, opener, kind, next } of steps) {
 		const idx = hold(at, kind);
 		if (kind === HELD_SUBSTITUTION) substitutionSpans.push(idx);
-		segment += `${kind.kept(opener)}${QUOTED}${idx}${SENTINEL_BYTE}`;
+		segment += `${kind.kept(opener)}${spanWord(idx)}`;
 		if (next !== null) members.push(next);
 	}
 	const openEnd = last.next === null;
