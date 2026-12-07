@@ -9452,20 +9452,45 @@ function trackExport(walk, own, segIdx) {
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) return true;
-	const sure = isSureAssignment(
+	const certain = isSureAssignment(
 		{ parsed: walk.parsed, segIdx },
 		walk.coprocRedefinable,
 	);
-	const env = new Map(walk.gitEnv);
-	for (const { text, name, appends } of exportArgs(rest, walk.scope.spans)) {
-		if (!GIT_ENV_NAME.test(name)) continue;
+	const chainEnd = certain ? null : andChainEnd(walk.parsed, segIdx);
+	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
+		GIT_ENV_NAME.test(name),
+	);
+	walk.gitEnv = exportedGitEnv(walk.gitEnv, args, {
+		kind,
+		sure: certain || chainEnd !== null,
+	});
+	if (chainEnd !== null && args.length > 0)
+		walk.chainHeld.push({
+			...ownSpan(segIdx, chainEnd),
+			moves: {
+				vars: [],
+				exported: [],
+				gitEnv: args.map(({ name }) => name),
+				cwd: null,
+			},
+		});
+	return true;
+}
+
+/**
+ * @param {GitEnv} gitEnv @param {ExportArg[]} args
+ * @param {{ kind: "export" | "drop", sure: boolean }} how
+ * @returns {GitEnv}
+ */
+function exportedGitEnv(gitEnv, args, { kind, sure }) {
+	const env = new Map(gitEnv);
+	for (const { text, name, appends } of args) {
 		if (!sure || appends) env.set(name, null);
 		else if (kind === "drop") env.delete(name);
 		else
 			env.set(name, text === name ? `$${name}` : text.slice(name.length + 1));
 	}
-	walk.gitEnv = env;
-	return true;
+	return env;
 }
 
 /**

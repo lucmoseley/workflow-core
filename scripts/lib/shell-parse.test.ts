@@ -9155,6 +9155,25 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		);
 
 	it.each([
+		[`c && export GIT_DIR=${WORKTREE}/.git && git checkout x`, true],
+		[`c && d && export GIT_DIR=${WORKTREE}/.git && git checkout x`, true],
+		[`c && export GIT_DIR=${WORKTREE}/.git && d | git checkout x`, true],
+		[`c && export GIT_DIR=${WORKTREE}/.git; git checkout x`, false],
+		[`c && export GIT_DIR=${WORKTREE}/.git && d; git checkout x`, false],
+		[`c && export GIT_DIR=${WORKTREE}/.git && d || git checkout x`, false],
+		[`c || export GIT_DIR=${WORKTREE}/.git && git checkout x`, false],
+	])(
+		"reads an && export for the rest of its own chain alone: %s (#7218)",
+		(command, held) => {
+			expect(
+				walkGitRun(command, { scope: "repo", strict: true }).calls.map(
+					(c) => c.tree,
+				),
+			).toEqual([held ? WORKTREE : "", SHARED]);
+		},
+	);
+
+	it.each([
 		`{ export GIT_DIR=${WORKTREE}/.git; } | cat; git checkout x`,
 		`{ GIT_DIR=${WORKTREE}/.git; export GIT_DIR; } | cat; git checkout x`,
 		`{ export GIT_DIR=${WORKTREE}/.git; } & git checkout x`,
