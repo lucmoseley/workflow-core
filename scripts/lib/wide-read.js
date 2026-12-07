@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { fallbackDeny } = require("./guard-verdict.js");
-const { perCommand } = require("./per-command.js");
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");

@@ -100,8 +100,9 @@ function scan(subject, ctx) {
  * @param {(w: string) => { text: string, known: boolean }} lit
  */
 function headOf(run, lit) {
-	if (run.length === 0) return null;
-	const head = lit(run[0] ?? "");
+	const [first] = run;
+	if (first === undefined) return null;
+	const head = lit(first);
 	return head.known ? head.text.slice(head.text.lastIndexOf("/") + 1) : null;
 }
 
@@ -120,7 +121,7 @@ function observeRun(run, seen, lit) {
 		case "typeset":
 		case "readonly":
 		case "local":
-			return judgeDeclare(run.slice(1), seen, lit);
+			return noteDeclare(run.slice(1), seen, lit);
 	}
 }
 
@@ -228,7 +229,7 @@ function readScript(text, dashC, seen) {
  * @param {Scan} seen
  * @param {(w: string) => { text: string, known: boolean }} lit
  */
-function judgeDeclare(args, seen, lit) {
+function noteDeclare(args, seen, lit) {
 	for (const word of args) {
 		const m = DECLARATION.exec(word);
 		if (m && lit(m[2] ?? "").known) seen.declared.add(m[1] ?? "");

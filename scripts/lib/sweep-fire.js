@@ -1,4 +1,4 @@
-const { perCommand } = require("./per-command.js");
+const { perCommand } = require("./per-command.mts");
 const { ghWords, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { fallbackDeny, ruleOrFallback, shown } = require("./guard-verdict.js");

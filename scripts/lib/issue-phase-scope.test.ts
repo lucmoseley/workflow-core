@@ -462,7 +462,7 @@ describe("what it fails open on, and records", () => {
 		expect(readFaults()).toEqual([]);
 	});
 
-	it("lets a throw from the roadmap read in the predicate escape, as before the gate (#7321)", () => {
+	it("lets a throw from the roadmap read in the predicate escape decide (#7321)", () => {
 		const tree = () => {
 			throw new Error("tree down");
 		};

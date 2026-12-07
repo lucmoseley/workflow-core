@@ -115,7 +115,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/noop.js",
 			"lib/npm-options.js",
 			"lib/outcome-error.js",
-			"lib/per-command.js",
+			"lib/per-command.mts",
 			"lib/pgrep-args.js",
 			"lib/posix-ere.js",
 			"lib/practice-note.js",

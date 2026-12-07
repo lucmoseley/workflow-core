@@ -1,4 +1,4 @@
-const { perCommand } = require("./per-command.js");
+const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, programSource } = require("./shell-words.js");
 const { treeOrHost } = require("./tree-or.js");

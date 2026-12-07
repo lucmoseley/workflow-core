@@ -4,7 +4,7 @@ const {
 	ruleOrFallback,
 } = require("./guard-verdict.js");
 const { noop } = require("./noop.js");
-const { perCommand } = require("./per-command.js");
+const { perCommand } = require("./per-command.mts");
 const {
 	asWritten,
 	parseCommand,

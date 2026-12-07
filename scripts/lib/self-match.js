@@ -248,8 +248,9 @@ const psArm = (key) =>
  * @param {string[]} spans
  */
 function judge(st, c, spans) {
-	const cmd = base(c.words[0] ?? "");
-	const args = c.words.slice(1);
+	const [word, ...args] = c.words;
+	if (word === undefined) return;
+	const cmd = base(word);
 	if (st.grepFed && GREPS.includes(cmd)) judgeGrep(st, cmd, args, spans);
 	if (st.claudeNamed && cmd === "ps" && psCountsComm(args, spans))
 		st.commCount = true;

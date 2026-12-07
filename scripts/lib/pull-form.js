@@ -563,7 +563,7 @@ const WALKS = [
 		EVERY_CALL,
 	],
 	[
-		(j, call) => (isReconcileJudged(j, call) ? judgeReconcile(j, call) : null),
+		judgeReconcile,
 		"the reconciliation",
 		"shared",
 		["pull", "merge", "rebase"],
