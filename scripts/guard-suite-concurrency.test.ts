@@ -432,7 +432,7 @@ describe("the production adapters, crossed for real", () => {
 
 	const readGraphTree = defineTemplate(buildReadGraphTree);
 
-	it("reaches the real read-graph render without faulting", () => {
+	it("judges a real `--full` over a cold derive cache from the committed graph, without faulting (#6918)", () => {
 		const tree = readGraphTree.instantiate(path.join(dir, "tree"));
 		const out = dispatchCoreOutput(
 			CORE,
