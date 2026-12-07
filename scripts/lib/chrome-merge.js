@@ -68,21 +68,11 @@ function decide(command, ctx) {
 		const at = [launch.segIdx, ...launch.callers.toReversed()].find(isMerged);
 		if (at === undefined) continue;
 		const call = at === launch.segIdx ? undefined : sites.get(at);
-		if (call === undefined)
-			return {
-				deny: denyText(
-					ctx,
-					launch,
-					`This launches a Chrome child with its stderr merged into stdout: @CMD@\n\n${REASON}`,
-				),
-			};
-		const name = literal(call.words[0] ?? "", parsed.spans).text;
+		const opening = call
+			? `This calls \`${literal(call.words[0] ?? "", parsed.spans).text}\`, a function that launches a Chrome child, with its stderr merged into stdout`
+			: "This launches a Chrome child with its stderr merged into stdout";
 		return {
-			deny: denyText(
-				ctx,
-				call,
-				`This calls \`${name}\`, a function that launches a Chrome child, with its stderr merged into stdout: @CMD@\n\n${REASON}`,
-			),
+			deny: denyText(ctx, call ?? launch, `${opening}: @CMD@\n\n${REASON}`),
 		};
 	}
 	return null;

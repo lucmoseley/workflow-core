@@ -12775,3 +12775,24 @@ describe("a head behind a wrapper expands as the bare head does, its arguments t
 		);
 	});
 });
+
+describe("Command.callers (#6409)", () => {
+	it("names the call segments a replayed body runs under, outermost first", () => {
+		const seen = walkMap(
+			"f() { x; }; g() { f; }; g",
+			(c) => [c.words[0], c.segIdx, c.callers] as const,
+			replayPorts(true),
+		);
+		const at = (word: string) => seen.find(([w]) => w === word)?.[1];
+		expect(
+			seen.filter(([w, , callers]) => w === "x" && callers.length > 0),
+		).toEqual([["x", at("x"), [at("g"), at("f")]]]);
+		expect(seen.filter(([w]) => w === "g")).toEqual([["g", at("g"), []]]);
+	});
+
+	it("is empty on a default walk, which replays no call", () => {
+		expect(
+			walkMap("f() { x; }; f", (c) => c.callers, replayPorts(false)).flat(),
+		).toEqual([]);
+	});
+});
