@@ -100,8 +100,14 @@ describe("dropTicketFiler", () => {
 			said: (d: Partial<Drop> = {}) =>
 				tracker.fileDropTicket({ ...DROP, ...d }, HELD).line,
 			found: () => tracker.findDropTicket(DROP.name),
-			close: (n: number, main: string) =>
-				tracker.closeDropTicket(n, DROP, main),
+			close: (
+				n: number,
+				by: { ref: string; sha: string; how: string } = {
+					ref: "main",
+					sha: M,
+					how: "the dropped tip is in its history",
+				},
+			) => tracker.closeDropTicket(n, DROP, by),
 			files,
 			ranges,
 			reopened,
@@ -234,16 +240,16 @@ describe("dropTicketFiler", () => {
 		expect(f.comments).toEqual([]);
 	});
 
-	it("closes an open ticket with a comment naming the main sha that holds the work, and leaves a closed one alone", () => {
+	it("closes an open ticket with a comment naming the main sha that holds the work and how, and leaves a closed one alone", () => {
 		const f = dropFiler([], { 5: "open", 6: "closed" });
 
-		f.close(5, M);
-		f.close(6, M);
+		f.close(5);
+		f.close(6);
 
 		expect(f.closes).toEqual([
 			{
 				n: 5,
-				comment: `Closed by the queue lander: \`main\` at ${M} holds the work of \`queue/wt-1\` dropped at ${A}.`,
+				comment: `Closed by the queue lander: \`main\` at ${M} holds the work of \`queue/wt-1\` dropped at ${A}: the dropped tip is in its history.`,
 			},
 		]);
 		expect(f.bodies).toEqual([
@@ -253,6 +259,24 @@ describe("dropTicketFiler", () => {
 					`- [ ] ${buildDropAcceptance(DROP)}`,
 					`- [x] ${buildDropAcceptance(DROP)}`,
 				),
+			},
+		]);
+	});
+
+	it("closes a ticket whose work a live queue ref carries with a comment naming that ref, its sha and how, and that it is not on main yet (#7117)", () => {
+		const f = dropFiler([], { 5: "open" });
+		const Q = "e".repeat(40);
+
+		f.close(5, {
+			ref: "queue/implement-9-new",
+			sha: Q,
+			how: "a Relands line there names the dropped tip",
+		});
+
+		expect(f.closes).toEqual([
+			{
+				n: 5,
+				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line there names the dropped tip. That queue ref is not on \`main\` yet; were it dropped, its own fix ticket carries this work.`,
 			},
 		]);
 	});

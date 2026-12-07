@@ -89,6 +89,7 @@ const buildFreshDisk = () => ({
 		held: readonly DroppedRef[];
 	}[],
 	closed: [] as { ticket: number; main: string }[],
+	closedBy: [] as { ticket: number; ref: string; sha: string; how: string }[],
 	titled: new Map<string, number>(),
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
@@ -131,6 +132,8 @@ interface Options {
 	onMain?: readonly string[];
 	twinned?: readonly string[];
 	twinAsks?: string[];
+	carried?: Readonly<Record<string, string>>;
+	claimed?: readonly number[];
 	landerCode?: readonly string[];
 	acquired?: boolean;
 	now?: number;
@@ -297,9 +300,10 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			},
 			isAncestor: (sha, of) => sha === of || (o.onMain ?? []).includes(sha),
 			hasLanderCode: (sha) => (o.landerCode ?? []).includes(sha),
-			isLandedOn: (sha, of) => {
+			carriageOf: (sha, of) => {
 				o.twinAsks?.push(`${sha}@${of}`);
-				return (o.twinned ?? []).includes(sha);
+				if ((o.twinned ?? []).includes(sha)) return "twinned";
+				return o.carried?.[`${sha}@${of}`] ?? null;
 			},
 			createRef: (branch, sha) => {
 				call("createRef");
@@ -442,12 +446,13 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			refreshDropTicket: (ticket, d, held) => {
 				disk.refreshed.push({ ticket, sha: d.sha, held });
 			},
-			closeDropTicket: (ticket, _d, main) => {
+			closeDropTicket: (ticket, _d, by) => {
 				const err = o.closeFault?.();
 				if (err) throw err;
 				if (disk.tickets.get(ticket) === "closed") return;
 				disk.tickets.set(ticket, "closed");
-				disk.closed.push({ ticket, main });
+				disk.closed.push({ ticket, main: by.sha });
+				disk.closedBy.push({ ticket, ...by });
 			},
 			fileBaseRed: (sha, files) => {
 				disk.baseRed.push(`${sha} ${files.join(",")}`);
@@ -466,6 +471,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 		},
 		landings: () => disk.landedAt,
 		owningSessionStateOf: (name) => o.owningSessionState?.(name) ?? "stopped",
+		isClaimed: (ticket) => (o.claimed ?? []).includes(ticket),
 		lock: { acquire: () => o.acquired ?? true, release: () => undefined },
 		beat: (batch) => beats.push(batch),
 		wait: async (ms) => {
@@ -2225,6 +2231,8 @@ describe("a drop owed a decision (#4950)", () => {
 				state: "settled",
 				decidedAt: NOW,
 				settledOn: "m0",
+				settledIn: "main",
+				settledHow: "the dropped tip is in its history",
 				reapedAt: NOW,
 			},
 		]);
@@ -2396,6 +2404,101 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.closed).toEqual([{ ticket: 7, main: "m0" }]);
 		expect(remote.dropped.size).toBe(0);
 		expect(disk.log).toEqual(["close a@a2"]);
+	});
+
+	const chain = (sha: string, ticket: number, at: number) =>
+		ticketed(sha, ticket, {
+			name: `implement-50-${sha}`,
+			ref: `dropped/implement-50-${sha}`,
+			at,
+		});
+
+	it("closes each ticket of a three-drop chain a live queue ref for the same ticket carries, naming that ref and how, before it lands (#7117)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
+			{
+				"dropped/implement-50-a1": "a1",
+				"dropped/implement-50-b1": "b1",
+				"dropped/implement-50-c1": "c1",
+			},
+		);
+		const disk = buildFreshDisk();
+		for (const n of [7, 8, 9]) disk.tickets.set(n, "open");
+		disk.drops = [
+			chain("a1", 7, NOW - 3 * DAY),
+			chain("b1", 8, NOW - 2 * DAY),
+			chain("c1", 9, NOW - DAY),
+		];
+
+		await land(remote, disk, {
+			carried: {
+				"a1@d1":
+					"a Relands line there names b1, a re-land carrying the dropped tip",
+				"b1@d1": "the dropped tip is in its history",
+				"c1@d1": "a Relands line there names the dropped tip",
+			},
+		});
+
+		expect(disk.closedBy).toEqual([
+			{
+				ticket: 9,
+				ref: "queue/implement-50-d",
+				sha: "d1",
+				how: "a Relands line there names the dropped tip",
+			},
+			{
+				ticket: 8,
+				ref: "queue/implement-50-d",
+				sha: "d1",
+				how: "the dropped tip is in its history",
+			},
+			{
+				ticket: 7,
+				ref: "queue/implement-50-d",
+				sha: "d1",
+				how: "a Relands line there names b1, a re-land carrying the dropped tip",
+			},
+		]);
+		expect(disk.log.slice(0, 3)).toEqual([
+			"close implement-50-c1@c1",
+			"close implement-50-b1@b1",
+			"close implement-50-a1@a1",
+		]);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops.map((d) => [d.settledIn, d.settledOn])).toEqual([
+			["queue/implement-50-d", "d1"],
+			["queue/implement-50-d", "d1"],
+			["queue/implement-50-d", "d1"],
+		]);
+	});
+
+	it("leaves open a carried drop's ticket a live session claims, and asks no queue ref of other work (#7117)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{
+				"implement-50-d": { sha: "d1", pushedAt: 4 },
+				"implement-51-e": { sha: "e1", pushedAt: 4 },
+			},
+			{ "dropped/implement-50-a1": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [chain("a1", 7, NOW - DAY)];
+		const twinAsks: string[] = [];
+
+		await land(remote, disk, {
+			carried: { "a1@d1": "the dropped tip is in its history" },
+			claimed: [7],
+			twinAsks,
+		});
+
+		expect(disk.closed).toEqual([]);
+		expect(disk.tickets.get(7)).toBe("open");
+		expect(remote.dropped).toEqual(
+			new Map([["dropped/implement-50-a1", "a1"]]),
+		);
+		expect(twinAsks.filter((a) => a.endsWith("@e1"))).toEqual([]);
 	});
 
 	it("leaves a ticketed drop's ticket open while only an older drop of its branch is on main", async () => {

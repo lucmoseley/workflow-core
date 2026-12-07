@@ -27,7 +27,6 @@ const {
 	deleteRemoteRef,
 	isAbsorbedOn,
 	isAncestor,
-	isRelandedOn,
 	isTwinnedOn,
 	parseGateRefusal,
 	parseRefusal,
@@ -35,6 +34,7 @@ const {
 	readConflictedFiles,
 	readGit,
 	readRemoteHeads,
+	relandedBy,
 	short,
 	withThrowawayTree,
 } = require("./lander-git.js");
@@ -200,6 +200,26 @@ function stackMembers(members, reset, mergeOne, tryAlone) {
 		deferred: deferred.filter((m) => m !== member),
 		last,
 	};
+}
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ * @param {ReadonlySet<string>} derived
+ * @returns {string|null}
+ */
+function carriageOf(root, sha, of, derived) {
+	if (isTwinnedOn(root, sha, of))
+		return "each dropped commit has a patch twin there";
+	if (isAbsorbedOn(root, sha, of, derived))
+		return "merging the dropped tip there changes only derived files";
+	const by = relandedBy(root, sha, of);
+	if (by === null) return null;
+	return by.direct
+		? "a Relands line there names the dropped tip"
+		: `a Relands line there names ${by.named}, a re-land carrying the dropped tip`;
 }
 
 /**
@@ -426,10 +446,7 @@ function queueGit(
 			beat();
 			return hasLanderCode(root, sha, of);
 		},
-		isLandedOn: (sha, of) =>
-			isTwinnedOn(root, sha, of) ||
-			isAbsorbedOn(root, sha, of, derived) ||
-			isRelandedOn(root, sha, of),
+		carriageOf: (sha, of) => carriageOf(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
 			const outcome = deleteRemoteRef(root, branch, sha, remote);
 			if (outcome !== "moved" && trackerDropped !== null)
