@@ -164,21 +164,43 @@ function step(st, i) {
 	return punctuatorEnd(st, i);
 }
 
+/** @param {string} source @returns {State} */
+const startState = (source) => ({
+	source,
+	comments: [],
+	literals: [],
+	inert: [],
+	placeholders: [],
+	templateAt: -1,
+	regexOk: true,
+});
+
 /** @param {string} source @returns {Scan} */
 function scanJs(source) {
-	/** @type {State} */
-	const st = {
-		source,
-		comments: [],
-		literals: [],
-		inert: [],
-		placeholders: [],
-		templateAt: -1,
-		regexOk: true,
-	};
+	const st = startState(source);
 	for (let i = 0; i < source.length; ) i = step(st, i);
 	if (st.templateAt >= 0) st.inert.push([st.templateAt, source.length]);
 	return { comments: st.comments, literals: st.literals, inert: st.inert };
+}
+
+/**
+ * @param {string} source
+ * @returns {number}
+ */
+function bracketClose(source) {
+	const st = startState(source);
+	let depth = 0;
+	for (let i = 0; i < source.length; ) {
+		const c = source.charAt(i);
+		const inCode = st.templateAt < 0;
+		const next = step(st, i);
+		if (inCode && st.templateAt < 0 && next === i + 1) {
+			if ("([{".includes(c)) depth++;
+			else if (")]}".includes(c) && --depth === 0) return i + 1;
+		}
+		i = next;
+	}
+	return -1;
 }
 
 /** @param {string} source */
@@ -211,4 +233,10 @@ const blankComments = (source) => blankRanges(source, scanJs(source).comments);
 /** @param {string} source */
 const blankInert = (source) => blankRanges(source, scanJs(source).inert);
 
-module.exports = { blankComments, blankInert, scanJs, stripComments };
+module.exports = {
+	blankComments,
+	blankInert,
+	bracketClose,
+	scanJs,
+	stripComments,
+};

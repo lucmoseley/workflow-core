@@ -32,7 +32,7 @@ import {
 	queuedRunnerPeakMb,
 	queueSeat,
 	readLiveCharged,
-	readLiveDispatchers,
+	readLivePrecommits,
 	readLiveTypechecks,
 	readMarkers,
 	readQueuesClimbMb,
@@ -2237,8 +2237,11 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					expect(climbOn(tscDir, m)).toBe(2 * (Peak - 150));
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
 					expect(readQueuesClimbMb("off-rung", m)).toBe(2 * (Peak - 150));
-					expect(readLiveDispatchers(m)).toEqual({
-						live: [44, 45],
+					expect(readLivePrecommits(m)).toEqual({
+						live: [
+							{ pid: 44, chargeMb: Peak },
+							{ pid: 45, chargeMb: Peak },
+						],
 						unread: null,
 					});
 				});
@@ -2264,19 +2267,102 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					);
 					expect(climbOn(tscDir, m)).toBe(SUITE_PEAK_MB - 400);
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-					expect(readLiveDispatchers(m)).toEqual({ live: [], unread: null });
+					expect(readLivePrecommits(m)).toEqual({ live: [], unread: null });
 				});
 
-				it("charges one dispatcher's peak, and says why, where `ps` will not list", () => {
+				it("charges the larger pre-commit stage's peak, and says why, where `ps` will not list", () => {
 					const { suiteDir } = queues();
 					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
-					const { live, unread } = readLiveDispatchers({
+					const { live, unread } = readLivePrecommits({
 						...buildMachine({}),
 						ps: () => ({ ok: false as const, error: "no ps" }),
 					});
 					expect(live).toEqual([]);
-					expect(unread?.chargeMb).toBe(Peak);
+					expect(unread?.chargeMb).toBe(launchChargeMb({ kind: "biome" }));
 					expect(unread?.why).toMatch(/`ps` would not list \(no ps\)/);
+				});
+			});
+
+			describe("pre-commit's staged Biome check (#7304)", () => {
+				const Named = "grep scripts/biome-staged.js notes";
+				const Bare =
+					"node /plug/scripts/biome-staged.js --no-errors-on-unmatched";
+				const Charge = launchChargeMb({ kind: "biome" });
+
+				it("charges a running staged check at every gate, less its tree's PSS, and no line merely naming it", () => {
+					const { suiteDir, tscDir } = queues();
+					const m = {
+						...buildMachine({ 44: Bare, 45: Named }),
+						treePssKb: () => 300 * 1024,
+					};
+					expect(climbOn(suiteDir, m)).toBe(Charge - 300);
+					expect(climbOn(tscDir, m)).toBe(Charge - 300);
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					expect(readLivePrecommits(m)).toEqual({
+						live: [{ pid: 44, chargeMb: Charge }],
+						unread: null,
+					});
+				});
+
+				it("holds both pre-commit stages of concurrent commits, each at its own charge", () => {
+					const { suiteDir } = queues();
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					const m = buildMachine({
+						44: Bare,
+						55: "node ./scripts/precommit-dispatch.js",
+					});
+					expect(readLivePrecommits(m).live).toEqual([
+						{ pid: 44, chargeMb: Charge },
+						{
+							pid: 55,
+							chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
+						},
+					]);
+				});
+
+				it("holds a Biome binary a session launched directly, and the route's wrapper, but not the binary under a wrapper or the editor server (#7313)", () => {
+					const { suiteDir, tscDir } = queues();
+					const Binary =
+						"/r/.dep-stores/c4/node_modules/@biomejs/cli-linux-arm64/biome check --write a.js";
+					const Route = "node scripts/biome-run.mts check a.js";
+					const m = {
+						...buildMachine(
+							{
+								44: Binary,
+								55: Route,
+								56: Binary,
+								66: "grep @biomejs/cli-linux-arm64/biome notes",
+								77: "/r/node_modules/@biomejs/cli-linux-arm64/biome lsp-proxy",
+								88: "/r/node_modules/@biomejs/cli-linux-arm64/biome __run_server",
+							},
+							{ 56: 55 },
+						),
+						treePssKb: () => 300 * 1024,
+					};
+					expect(climbOn(tscDir, m)).toBe(2 * (Charge - 300));
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					expect(readLivePrecommits(m)).toEqual({
+						live: [
+							{ pid: 44, chargeMb: Charge },
+							{ pid: 55, chargeMb: Charge },
+						],
+						unread: null,
+					});
+				});
+
+				it("charges nothing for a row the caller leaves uncharged", () => {
+					const { suiteDir } = queues();
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					const m = {
+						...buildMachine({ 44: Bare, 45: Bare }),
+						treePssKb: () => 0,
+					};
+					expect(
+						readQueuesClimbMb("all", {
+							...m,
+							uncharged: ({ pid }) => pid === 45,
+						}),
+					).toBe(Charge);
 				});
 			});
 

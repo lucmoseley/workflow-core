@@ -396,6 +396,14 @@
 			"if": ["Bash(*vitest *)", "Bash(*npx *)"]
 		},
 		{
+			"name": "guard-biome-route",
+			"core": "biome-route.mts",
+			"tools": "Bash",
+			"failure": "open",
+			"tree": "host",
+			"if": ["Bash(*biome *)"]
+		},
+		{
 			"name": "guard-root-find",
 			"core": "find-start.js",
 			"tools": "Bash",

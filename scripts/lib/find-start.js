@@ -1,4 +1,4 @@
-const { spliceCmd } = require("./guard-verdict.js");
+const { fallbackDeny, spliceCmd } = require("./guard-verdict.js");
 const {
 	BASH_SPACE,
 	normAbs,
@@ -33,13 +33,14 @@ function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	/** @type {Echoed | null} */
 	let refused = null;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			if (refused === null && startsAtRoot(cmd, parsed.spans)) refused = cmd;
+			refused ??= cmd;
 		},
-		ctx,
+		{ ...ctx, judged: (cmd) => startsAtRoot(cmd, parsed.spans) },
 	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (refused === null) return null;
 	const root = ctx.pluginRoot();
 	if (root === null || !root.startsWith("/")) {

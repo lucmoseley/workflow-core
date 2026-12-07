@@ -106,7 +106,7 @@ function decide(subject, ctx) {
 			for (const { gh } of ghRuns(cmd))
 				recordCall(gh, parsed.spans, recorders, { sessionId, origin });
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return null;
 }

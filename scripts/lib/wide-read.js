@@ -1,4 +1,6 @@
 const path = require("node:path");
+const { fallbackDeny } = require("./guard-verdict.js");
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
@@ -62,11 +64,16 @@ function decide(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {string[]} */
 	const findings = [];
-	walkCommands(
-		parsed,
-		(cmd) => findings.push(...judge(cmd, parsed.spans, ctx, t)),
-		ctx,
+	const findingsOf = perCommand(
+		(/** @type {import("./shell-parse.js").Command} */ cmd) =>
+			judge(cmd, parsed.spans, ctx, t),
 	);
+	const refused = walkCommands(
+		parsed,
+		(cmd) => findings.push(...findingsOf(cmd)),
+		{ ...ctx, judged: (cmd) => findingsOf(cmd).length > 0 },
+	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	return findings.length > 0
 		? { context: ctx.corePaths(`${findings.join("\n\n")}\n\n${FOOTER}`) }
 		: null;

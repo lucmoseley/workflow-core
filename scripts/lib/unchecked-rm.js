@@ -1,5 +1,9 @@
 const { refuseOnce } = require("./refuse-once.js");
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { SHELLS, literal } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -8,6 +12,7 @@ const VAR_SLASH = /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?\//;
 const VAR_NAME = /\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;
 const RM_IN_SCRIPT = /(^|[ \t\n\v\f\r;&|(])rm[ \t\n\v\f\r]/;
 const DECLARATION = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
+const RM_RUNNERS = new Set(["rm", ...SHELLS]);
 
 /**
  * @typedef {object} RmPorts
@@ -31,7 +36,9 @@ const DECLARATION = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
  */
 function decide(command, ctx) {
 	const subject = trimEndRun(command, "\n");
-	const reason = reasonFor(scan(subject, ctx));
+	const seen = scan(subject, ctx);
+	if ("fell" in seen) return fallbackDeny(ctx, seen.fell);
+	const reason = reasonFor(seen);
 	if (reason === null) return null;
 	return refuseOnce(
 		{
@@ -44,7 +51,11 @@ function decide(command, ctx) {
 	);
 }
 
-/** @param {string} subject @param {RmContext} ctx @returns {Scan} */
+/**
+ * @param {string} subject
+ * @param {RmContext} ctx
+ * @returns {Scan | import("./shell-parse.js").Fell}
+ */
 function scan(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {Scan} */
@@ -61,15 +72,57 @@ function scan(subject, ctx) {
 		const r = literal(w, parsed.spans);
 		return { text: trimEndRun(r.text, "\n"), known: r.known };
 	};
-	walkCommands(
+	/** @param {string[]} words */
+	const runsRm = (words) => {
+		const { text, known } = lit(words[0] ?? "");
+		return known && RM_RUNNERS.has(text.slice(text.lastIndexOf("/") + 1));
+	};
+	const fell = walkCommands(
 		parsed,
 		({ runs, assigned }) => {
 			for (const run of runs(SHELLS))
 				judgeRun(run.words, { seen, lit, assigned });
 		},
-		ctx,
+		{
+			...ctx,
+			typedArgs: true,
+			judged: ({ runs }) => runs(SHELLS).some(({ words }) => runsRm(words)),
+			observe: ({ runs }) => {
+				for (const run of runs(SHELLS)) observeRun(run.words, seen, lit);
+			},
+		},
 	);
-	return seen;
+	return fell === null ? seen : { fell };
+}
+
+/**
+ * @param {string[]} run
+ * @param {(w: string) => { text: string, known: boolean }} lit
+ */
+function headOf(run, lit) {
+	const [first] = run;
+	if (first === undefined) return null;
+	const head = lit(first);
+	return head.known ? head.text.slice(head.text.lastIndexOf("/") + 1) : null;
+}
+
+/**
+ * @param {string[]} run
+ * @param {Scan} seen
+ * @param {(w: string) => { text: string, known: boolean }} lit
+ */
+function observeRun(run, seen, lit) {
+	switch (headOf(run, lit)) {
+		case "cd":
+			seen.cdSeen = true;
+			return;
+		case "export":
+		case "declare":
+		case "typeset":
+		case "readonly":
+		case "local":
+			return noteDeclare(run.slice(1), seen, lit);
+	}
 }
 
 /**
@@ -78,28 +131,16 @@ function scan(subject, ctx) {
  *   assigned: (name: string) => boolean }} with
  */
 function judgeRun(run, { seen, lit, assigned }) {
-	if (run.length === 0) return;
-	const head = lit(run[0] ?? "");
-	if (!head.known) return;
 	const args = run.slice(1);
-	switch (head.text.slice(head.text.lastIndexOf("/") + 1)) {
+	switch (headOf(run, lit)) {
 		case "rm":
 			return judgeRm(args, seen, lit, assigned);
-		case "cd":
-			seen.cdSeen = true;
-			return;
 		case "bash":
 		case "sh":
 		case "zsh":
 		case "dash":
 			if (!seen.shellRun) judgeShell(args, seen, lit);
 			return;
-		case "export":
-		case "declare":
-		case "typeset":
-		case "readonly":
-		case "local":
-			return judgeDeclare(args, seen, lit);
 	}
 }
 
@@ -188,7 +229,7 @@ function readScript(text, dashC, seen) {
  * @param {Scan} seen
  * @param {(w: string) => { text: string, known: boolean }} lit
  */
-function judgeDeclare(args, seen, lit) {
+function noteDeclare(args, seen, lit) {
 	for (const word of args) {
 		const m = DECLARATION.exec(word);
 		if (m && lit(m[2] ?? "").known) seen.declared.add(m[1] ?? "");

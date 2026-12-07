@@ -1,9 +1,13 @@
+const { isImplementPrompt } = require("./unclosed-launch.js");
+
 // guess, #1920
 const UNPROVEN_LIMIT = 3;
 
 const UNPROVEN_HELD = `${UNPROVEN_LIMIT} launches since its checkout's last act are running`;
 const BREAKER_OPEN = "its checkout's throughput breaker is open";
 const PROBE_HELD = "a probe hold stops launches into its checkout";
+const BREAKER_TRIAL =
+	"its checkout's throughput breaker is open and takes only an /implement launch as its trial";
 
 /**
  * @typedef {{history: import("./refill-decide.js").LaunchRecord[],
@@ -77,9 +81,17 @@ function buildLaunchRoom(input) {
 	);
 	/** @param {string} root */
 	const isBreakerOpen = (root) => breakerRoom[root] !== undefined;
+	const repairing = new Set(
+		input.history
+			.filter((l) => l.repair && l.finishedAt === null)
+			.map((l) => l.root),
+	);
 	return {
 		heldWhy,
 		launchLeft: launch.left,
+		/** @param {string} root @param {string} prompt @returns {string|null} */
+		trialWhy: (root, prompt) =>
+			isBreakerOpen(root) && !isImplementPrompt(prompt) ? BREAKER_TRIAL : null,
 		/** @param {string} root */
 		resumeLeft: (root) => (isBreakerOpen(root) ? 0 : launch.left(root)),
 		/** @param {string} root @returns {string|null} */
@@ -90,6 +102,14 @@ function buildLaunchRoom(input) {
 			);
 		},
 		spend: launch.spend,
+		/** @param {string} root */
+		repairOpen: (root) =>
+			isBreakerOpen(root) &&
+			!probeHeld.has(root) &&
+			unprovenRoom(input, root) > 0 &&
+			!repairing.has(root),
+		/** @param {string} root */
+		spendRepair: (root) => repairing.add(root),
 	};
 }
 
@@ -97,6 +117,7 @@ function buildLaunchRoom(input) {
 
 module.exports = {
 	BREAKER_OPEN,
+	BREAKER_TRIAL,
 	buildLaunchRoom,
 	buildProbeHeldRoots,
 	UNPROVEN_LIMIT,

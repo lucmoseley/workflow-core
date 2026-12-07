@@ -165,6 +165,11 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"a search in a later segment",
 		],
 		[
+			"f=-r; grep $f PAT",
+			"f=-r; grep $f PAT <EXP>",
+			"a recursive flag a variable settles, judged as bash runs it (#7192)",
+		],
+		[
 			'flock /l -c "grep -rn gp_begin ."',
 			"grep -rn gp_begin <EXP>",
 			"a flock -c string's search",
@@ -349,6 +354,7 @@ describe("a search that does not read the whole project directory passes untouch
 		],
 		["cd app; grep -rn PAT .", "the same with a plain separator"],
 		["pushd app; grep -rn PAT .", "pushd moves it too"],
+		["cd x; rg -r pat .", "a search after a cd, judged from there (#7321)"],
 		["env -C app grep -rn PAT .", "a launcher's directory too (#5075)"],
 	])("%s — %s", (command) => {
 		expect(emission(command)).toBeNull();

@@ -13,8 +13,6 @@ export function withScriptParseMemo<T>(fn: () => T): T {
 export function memoScriptParse<T>(inputs: unknown[], compute: () => T): T {
 	if (kept === null) return compute();
 	const key = JSON.stringify(inputs);
-	if (kept.has(key)) return kept.get(key) as T;
-	const value = compute();
-	kept.set(key, value);
-	return value;
+	if (!kept.has(key)) kept.set(key, compute());
+	return structuredClone(kept.get(key) as T);
 }

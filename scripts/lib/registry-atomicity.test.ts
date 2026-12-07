@@ -2493,15 +2493,11 @@ describe("a target reached through a variable (#313, #327)", () => {
 		]);
 	});
 
-	it("allows a default-value target, and records that it did", () => {
+	it("judges an unset variable's default-value `cd` as its default (#7042)", () => {
 		add("scripts/check-new.js", "// new\n");
-		expect(
-			run(`cd "\${UNSET_327:-.}" && ${commit("scripts/check-new.js")}`).denied,
-		).toBe(false);
-		expect(readFaultReasons()).toEqual([
-			expect.stringMatching(
-				/could not resolve the working tree for a git commit/,
-			),
-		]);
+		const v = run(`cd "\${UNSET_327:-.}" && ${commit("scripts/check-new.js")}`);
+		expect(v.denied).toBe(true);
+		expect(v.reason).toContain("scripts/check-new.js is a new checker");
+		expect(readFaultReasons()).toEqual([]);
 	});
 });

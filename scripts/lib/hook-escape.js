@@ -1,5 +1,12 @@
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
 const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
+const { noop } = require("./noop.js");
+const { perCommand } = require("./per-command.mts");
+const {
+	asWritten,
 	parseCommand,
 	runScripts,
 	settledWordText,
@@ -32,8 +39,22 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
+ * @typedef {import("./shell-parse.js").Command} Command
  * @typedef {import("./kit-context.js").KitContext} HookEscapeContext
+ * @typedef {{ setter: Echoed } | import("./shell-parse.js").Fell} Refusal
  */
+
+/** @param {string} text */
+const isNamed = (text) =>
+	MENTION_RE.test(text) || MENTION_RE.test(text.replace(QUOTE_MARKS_RE, ""));
+
+/** @param {string} text */
+function isTrigger(text) {
+	const unmarked = text.replace(QUOTE_MARKS_RE, "");
+	return (
+		isNamed(text) || EVAL_RE.test(unmarked) || SCRIPT_RUNNER_RE.test(unmarked)
+	);
+}
 
 /**
  * @param {string} command
@@ -41,16 +62,12 @@ const FRAMING = "This command sets a git-hook escape: @CMD@";
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const unmarked = command.replace(QUOTE_MARKS_RE, "");
-	if (
-		!MENTION_RE.test(command) &&
-		!MENTION_RE.test(unmarked) &&
-		!EVAL_RE.test(unmarked) &&
-		!SCRIPT_RUNNER_RE.test(unmarked)
-	)
-		return null;
+	if (!isTrigger(command)) return null;
 	const refused = escapeSetter(command, [], ctx);
-	return refused === null ? null : { deny: refusalText(refused, ctx) };
+	if (refused === null) return null;
+	return "fell" in refused
+		? fallbackDeny(ctx, refused.fell)
+		: { deny: refusalText(refused.setter, ctx) };
 }
 
 /**
@@ -58,13 +75,13 @@ function decide(command, ctx) {
  * @param {string} command
  * @param {string[]} spans
  * @param {HookEscapeContext} ctx
- * @returns {Echoed | null}
+ * @returns {Refusal | null}
  */
 function escapeSetter(command, spans, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
 	const parsed = parseCommand(command, spans);
-	const firstUnbalanced = parsed.segments.findIndex((s) =>
-		RAW_QUOTE_RE.test(s),
+	const firstUnbalanced = parsed.segments.findIndex(
+		(s, i) => parsed.fallbacks[i] === "line-split" && RAW_QUOTE_RE.test(s),
 	);
 	/** @param {import("./shell-parse.js").Command} cmd */
 	const isJudged = (cmd) =>
@@ -72,20 +89,33 @@ function escapeSetter(command, spans, ctx) {
 		parsed.lifted[cmd.segIdx] === true ||
 		firstUnbalanced < 0 ||
 		cmd.segIdx < firstUnbalanced;
-	/** @type {Echoed | null} */
+	/** @type {Refusal | null} */
 	let refused = null;
+	/** @type {Refusal | null} */
+	let inner = null;
 	/**
-	 * @param {import("./shell-parse.js").Command} cmd
-	 * @param {import("./shell-parse.js").RunScript} script
+	 * @param {Command} cmd
+	 * @param {import("./shell-parse.js").CommandRun} run
 	 */
-	const isEscapingText = (cmd, { text, callerScope }) => {
-		if (text !== null)
-			return escapeSetter(text, parsed.spans, { ...ctx, callerScope }) !== null;
-		ctx.log(
-			"hook-escape: an eval's text, a -c script, or a command name that may be eval, could not be read — whether it sets a WFC_ALLOW_* escape went unjudged",
-			cmd.segment,
-		);
-		return false;
+	const isEscapingScript = (cmd, run) => {
+		const scripts = runScripts(run, cmd);
+		const unread = scripts.some((script) => script.unread);
+		if (unread)
+			ctx.log(
+				"hook-escape: a script's text, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+				asWritten(cmd.segment, parsed.spans).trim(),
+			);
+		const log = unread ? noop : ctx.log;
+		return scripts.some(({ text, callerScope, fallback }) => {
+			if (text === null) return false;
+			inner = escapeSetter(text, parsed.spans, {
+				...ctx,
+				callerScope,
+				fallback,
+				log,
+			});
+			return inner !== null;
+		});
 	};
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
@@ -94,20 +124,49 @@ function escapeSetter(command, spans, ctx) {
 				run,
 				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
 			)) ||
-		runScripts(run, cmd).some((script) => isEscapingText(cmd, script));
-	walkCommands(
+		isEscapingScript(cmd, run);
+	/** @param {Command} cmd @returns {Refusal | null} */
+	const settingVerdict = (cmd) => {
+		inner = null;
+		const sets =
+			(isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
+			cmd.runs().some((run) => isSettingRun(cmd, run));
+		if (!sets) return null;
+		return inner !== null && "fell" in inner ? inner : { setter: cmd };
+	};
+	const verdictOf = perCommand(settingVerdict);
+	/** @param {Command} cmd */
+	const isNamedTrigger = (cmd) => {
+		const named = isNamed(asWritten(cmd.segment, cmd.spans));
+		return (
+			(named && isJudged(cmd)) ||
+			cmd
+				.runs()
+				.some(
+					(run) =>
+						runScripts(run, cmd).length > 0 ||
+						(named && run.scriptText !== null),
+				)
+		);
+	};
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			if (
-				refused === null &&
-				((isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
-					cmd.runs().some((run) => isSettingRun(cmd, run)))
-			)
-				refused = cmd;
+			refused ??= verdictOf(cmd);
 		},
-		ctx,
+		{
+			...ctx,
+			everyPass: {
+				onSpent: () =>
+					ctx.log(
+						"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
+						command,
+					),
+			},
+			judged: (cmd) => isNamedTrigger(cmd) || verdictOf(cmd) !== null,
+		},
 	);
-	return refused;
+	return fell === null ? refused : { fell };
 }
 
 /** @param {string} s */

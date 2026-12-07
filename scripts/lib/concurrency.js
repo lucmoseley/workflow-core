@@ -4,6 +4,7 @@ const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
+	CHECKOUTS_HELD,
 	UNTRUSTED_HELD,
 	buildIdleText,
 	buildPauseText,
@@ -78,6 +79,13 @@ function largestHolder(a) {
 	return best;
 }
 
+/** @type {Map<string, string>} */
+const HOLD_LIMITS = new Map([
+	[UNTRUSTED_HELD, "workspace trust"],
+	[PROBE_HOLD_WAIT, "probe hold"],
+	[CHECKOUTS_HELD, "checkout hold"],
+]);
+
 /**
  * @param {import("./refill-decide.js").TickInput} input
  * @param {import("./refill-decide.js").Decision} decision
@@ -99,10 +107,9 @@ function policyFailing(input, decision) {
 			limit: "empty frontier",
 			why: "nothing in the frontier is launchable",
 		});
-	if (decision.idle?.reason === UNTRUSTED_HELD)
-		out.push({ limit: "workspace trust", why: buildIdleText(decision.idle) });
-	if (decision.idle?.reason === PROBE_HOLD_WAIT)
-		out.push({ limit: "probe hold", why: buildIdleText(decision.idle) });
+	const held = decision.idle && HOLD_LIMITS.get(decision.idle.reason);
+	if (decision.idle && held)
+		out.push({ limit: held, why: buildIdleText(decision.idle) });
 	const pick = input.freeSlots > 0 ? pickSeat(input) : null;
 	if (pick && pick.seat === null)
 		out.push({
@@ -190,10 +197,31 @@ function failingAt({ input, decision, admission }) {
 	];
 }
 
+const SESSION_CEILING =
+	/^(\d+) session\(s\) running on the machine.* against the (\d+)-session CPU ceiling/;
+
+/**
+ * @param {string} reason
+ * @returns {Failing}
+ */
+function admissionHoldFailing(reason) {
+	if (reason.startsWith("load1 ")) return { limit: "CPU", why: reason };
+	if (reason.includes(" held on Windows memory"))
+		return { limit: WINDOWS_MEMORY, why: reason };
+	const ceiling = SESSION_CEILING.exec(reason);
+	if (ceiling)
+		return {
+			limit: "CPU",
+			why: `${ceiling[1]} sessions fill the ceiling of ${ceiling[2]}`,
+		};
+	return { limit: "memory", why: reason };
+}
+
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, liveChange: number,
+ *   admission: AdmissionJson|null, admissionHold?: string|null,
+ *   liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
  */
@@ -248,12 +276,18 @@ function waitingOffSeat(agents, typedSeat) {
  */
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
-	const [binding = null, ...also] = failingAt(tick);
+	const held = tick.admissionHold
+		? admissionHoldFailing(tick.admissionHold)
+		: null;
+	const [binding = null, ...also] = held
+		? [held, ...failingAt(tick).filter((f) => f.limit !== held.limit)]
+		: failingAt(tick);
 	const admitted = a?.memory.live.count ?? null;
+	const live = admitted === null ? null : admitted + liveChange;
 	return {
 		at: new Date(input.now).toISOString(),
-		live: admitted === null ? null : admitted + liveChange,
-		ceiling: admitted !== null && a ? admitted + a.slots : null,
+		live,
+		ceiling: held || !a || admitted === null ? live : admitted + a.slots,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
 		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,

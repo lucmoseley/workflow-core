@@ -8,6 +8,7 @@ import { freshSandbox, live, store, storeAt } from "./arbiter-testkit.ts";
 import { plan } from "./bash-write-plan.js";
 import { decide } from "./claimed-bash-write.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
+import { denyOf } from "./decision-testkit.ts";
 import { cutWorktree, defineTemplate } from "./git-fixture.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
@@ -120,6 +121,7 @@ function judgeSplit(command: string): {
 	selects: string[];
 } | null {
 	const p = plan(command, ctxFor(command));
+	if ("fell" in p) throw new Error(`a fallback path read: ${p.fell.segment}`);
 	if (p.targets.length + p.credit.length + p.select.length === 0) return null;
 	return {
 		parts: {
@@ -703,8 +705,11 @@ describe("the inline-interpreter arm (mantahostels#2854)", () => {
 		).toBe(null);
 	});
 
-	it("requires a quote to be closed by its own kind", () => {
-		expect(targets(`node -e 'x' ; echo "docs/a.md'`)).toBe(null);
+	it("refuses an inline interpreter beside a quote no kind closes, read only by the per-line fallback (#7141)", () => {
+		const command = `node -e 'x' ; echo "docs/a.md'`;
+		expect(denyOf(decide(command, ctxFor(command)))).toContain(
+			"one line at a time (rule:parse-fallback): node -e",
+		);
 	});
 
 	it("reads a versioned interpreter name", () => {

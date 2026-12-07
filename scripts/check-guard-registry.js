@@ -1849,15 +1849,10 @@ const INDEX_SOURCES = [
 
 const TRIGGER_RE = /`rule:([a-z0-9-]+)`/g;
 
-const SOURCE_CITATION_RE = /\\?`rule:([a-z0-9-]+)\\?`/g;
-const CITED_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** @param {string} id */
-const isCitedId = (id) => id.length > 1 && CITED_ID_RE.test(id);
-
 const {
-	directAccessorCalls,
-	emissionMatches,
-	RULE_ARG_RE,
+	ACCESSOR_LIBS,
+	citedRuleIds,
+	emittedRuleIds,
 } = require("./lib/rule-emission-calls.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { gitReader, SHORT_SHA, spawnGitSync } = require("./lib/git.js");
@@ -1865,16 +1860,16 @@ const { parseIndexEntries } = require("./lib/git-objects.js");
 /** @typedef {import("./lib/git-objects.js").IndexEntry} IndexEntry */
 const { isInsideAnyRepo } = require("./lib/git-tree.js");
 const { readMergeHeadLines } = require("./lib/merge-heads.js");
+const { readStagedAsMerged } = require("./lib/clean-merge.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 const EMITTER_ROOTS = ["scripts", ".claude"];
 
 const EMITTER_SKIP = new Set([...SKIP_DIRS, "worktrees"]);
 
-const NOT_EMITTERS = new Set([
-	path.join("scripts", "lib", "rule-text.js"),
-	path.join("scripts", "lib", "rule-text.sh"),
-]);
+const NOT_EMITTERS = new Set(
+	ACCESSOR_LIBS.map((lib) => path.join("scripts", "lib", lib)),
+);
 
 /**
  * @param {string} base
@@ -1998,33 +1993,15 @@ function readIndexSource(rel) {
 }
 
 /**
+ * @param {{ id: string, index: number }[]} hits
  * @param {string} text
  * @returns {{ id: string, line: number }[]}
  */
-function accessorCalls(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const calls = directAccessorCalls(text).map(({ id, index }) => ({
-		id,
-		line: lineOf(text, index),
-	}));
-	calls.push(...emitRuleCalls(text));
-	return calls;
-}
+const atLines = (hits, text) =>
+	hits.map(({ id, index }) => ({ id, line: lineOf(text, index) }));
 
-/**
- * @param {string} text
- * @returns {{ id: string, line: number }[]}
- */
-function emitRuleCalls(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const calls = [];
-	for (const m of emissionMatches(text)) {
-		const line = lineOf(text, m.index ?? 0);
-		for (const a of (m[1] ?? "").matchAll(RULE_ARG_RE))
-			if (a[1]) calls.push({ id: a[1], line });
-	}
-	return calls;
-}
+/** @param {string} text */
+const accessorCalls = (text) => atLines(emittedRuleIds(text), text);
 
 /**
  * @param {Map<string, string>} texts
@@ -2119,18 +2096,8 @@ function readEmitters() {
 	return { callsBy, texts, citationsBy };
 }
 
-/**
- * @param {string} text
- * @returns {{ id: string, line: number }[]}
- */
-function citationsIn(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const cited = [];
-	for (const m of text.matchAll(SOURCE_CITATION_RE))
-		if (m[1] && isCitedId(m[1]))
-			cited.push({ id: m[1], line: lineOf(text, m.index ?? 0) });
-	return cited;
-}
+/** @param {string} text */
+const citationsIn = (text) => atLines(citedRuleIds(text), text);
 
 /**
  * @param {Map<string, { id: string, line: number }[]>} callsBy
@@ -2801,28 +2768,26 @@ function readParentStaged(dirty) {
 	if (staged.error) return { paths, error: staged.error };
 	const { index, whole } = staged;
 	if (whole.length === 0) return { paths, error: null };
-	for (const sha of [...parents, ...readCleanMerge(parents)]) {
+	for (const sha of parents) {
 		const tree = readTreeBlobs(sha, whole);
 		if (tree.error) return { paths, error: tree.error };
 		for (const p of whole) if (index.get(p) === tree.blobs.get(p)) paths.add(p);
 	}
+	for (const p of readMergedAlone(parents, index, whole)) paths.add(p);
 	return { paths, error: null };
 }
 
 /**
  * @param {string[]} parents
- * @returns {string[]}
+ * @param {Map<string, string>} index
+ * @param {string[]} whole
+ * @returns {Set<string>}
  */
-// #6504
-function readCleanMerge(parents) {
+function readMergedAlone(parents, index, whole) {
 	const [theirs] = parents;
-	if (parents.length !== 1 || theirs === undefined) return [];
-	const r = spawnGitSync(
-		["-C", root, "merge-tree", "--write-tree", "HEAD", theirs],
-		{ encoding: "utf8" },
-	);
-	const [tree] = r.stdout.split("\n");
-	return gitFailure(r) === null && tree ? [tree] : [];
+	return parents.length === 1 && theirs !== undefined
+		? readStagedAsMerged(root, theirs, index, whole)
+		: new Set();
 }
 
 /**
@@ -3132,6 +3097,12 @@ function settleStale(ctx, added, sides) {
 	};
 }
 
+/** @param {string[]} merged */
+const carryReason = (merged) =>
+	merged.length > 0
+		? `git merged ${merged.join(", ")}, which both sides changed, cleanly, and the merge staged that (#6784)`
+		: "each side changed different files of its closure (#4514)";
+
 /**
  * @param {Ctx} ctx
  * @param {StaleWarning[]} stale
@@ -3183,7 +3154,7 @@ function carryMerge(ctx, stale, sides) {
 	}
 	for (const c of carried)
 		ctx.say(
-			`${merge.lands ? "carried" : "carries"} ${c.guard} across the merge, anchored ${c.digest}: each side changed different files of its closure (#4514).`,
+			`${merge.lands ? "carried" : "carries"} ${c.guard} across the merge, anchored ${c.digest}: ${carryReason(c.merged)}.`,
 		);
 	for (const g of dropped)
 		ctx.say(

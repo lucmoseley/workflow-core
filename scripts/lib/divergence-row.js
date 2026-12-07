@@ -65,6 +65,7 @@ function firstRefusable(command, cwd, isDir) {
 			isDir,
 			treeClass: () => "shared",
 			log: () => undefined,
+			judged: null,
 		},
 		{
 			subs: ["pull", "push"],

@@ -96,6 +96,11 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 			"rm beside a shell running a variable's script",
 			shell("$g"),
 		],
+		[
+			"g=x.sh; bash $g; rm -rf .claude/tmp/lit",
+			"a shell's script word the walk settles, read as typed as the check reads it (#6827)",
+			shell("$g"),
+		],
 		["bash -c 'rm -rf \"$x\"'", "an rm inside a shell -c script", shell("-c")],
 		[
 			"bash -c 'make'; rm -rf .claude/tmp/lit",
@@ -128,6 +133,16 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 		refused("rm -rf $U/*", varSlash("$U/*"), {
 			latches: [latchOf("rm -rf $T/*")],
 		});
+	});
+});
+
+describe("context an unjudged command gives a later rm (#7321)", () => {
+	it("refuses cd d; rm *.tmp as a relative glob after the cd", () => {
+		refused("cd d; rm *.tmp", cdGlob("*.tmp"));
+	});
+
+	it("passes export X=1; rm $X/, the export having set X", () => {
+		expect(judge("export X=1; rm $X/")).toEqual({ decision: null, logs: [] });
 	});
 });
 
@@ -313,6 +328,53 @@ describe("the shell limb", () => {
 
 	it("names a cd glob ahead of a shell in the same command", () => {
 		refused("cd x; bash -c 'y'; rm c/*", cdGlob("c/*"));
+	});
+});
+
+describe("a head behind a wrapper reads as the bare head does (#7191)", () => {
+	it.each([
+		["x=rm; $x -rf $d/x", "the bare head", varSlash("$d/x")],
+		["x=rm; command $x -rf $d/x", "behind command", varSlash("$d/x")],
+		["x=rm; env $x -rf $d/x", "behind env", varSlash("$d/x")],
+		["x=rm; sudo $x -rf $d/x", "behind sudo", varSlash("$d/x")],
+		[
+			"w=command; x=rm; $w $x -rf $d/x",
+			"behind a wrapper a variable names",
+			varSlash("$d/x"),
+		],
+		[
+			"x=rm; FOO=1 command $x -rf $d/x",
+			"behind command, after an assignment prefix",
+			varSlash("$d/x"),
+		],
+		[
+			"x=rm; if true; then command $x -rf $d/x; fi",
+			"behind command, opening a then body",
+			varSlash("$d/x"),
+		],
+		[
+			"b=bash; $b -c 'make'; rm -rf .claude/tmp/lit",
+			"a bare shell head",
+			shell("-c"),
+		],
+		[
+			"b=bash; command $b -c 'make'; rm -rf .claude/tmp/lit",
+			"a shell head behind command",
+			shell("-c"),
+		],
+		["y=cd; $y sub; rm -rf *.log", "a bare cd head", cdGlob("*.log")],
+		[
+			"y=cd; command $y sub; rm -rf *.log",
+			"a cd head behind command",
+			cdGlob("*.log"),
+		],
+		[
+			"y=cd; while false; do command $y sub; done; rm -rf *.log",
+			"a cd head behind command, opening a do body",
+			cdGlob("*.log"),
+		],
+	])("%s is refused — %s", (command, _why, clause) => {
+		refused(command, clause);
 	});
 });
 

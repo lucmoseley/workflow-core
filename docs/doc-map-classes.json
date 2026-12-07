@@ -2268,7 +2268,7 @@
 		"section": "Research runs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The census `scripts/check-instruction-surface.js` reads (#1604): 54 always-loaded rules (41 printed by nothing at need), 68 hook entries, 71 guards each fed a triggering payload, 41 skill directories. Its first section lists the guard defects the measurement found, filed at #1717.",
+		"role": "The census `scripts/check-instruction-surface.js` reads (#1604): 54 always-loaded rules (41 printed by nothing at need), 68 hook entries, 73 guards each fed a triggering payload, 41 skill directories. Its first section lists the guard defects the measurement found, filed at #1717.",
 		"route": "Replaced whole by the next census; anchored by scripts/instruction-surface-anchors.json",
 		"consumes": null,
 		"reader": "agent"
@@ -2323,7 +2323,7 @@
 		"class": "generated-only",
 		"classQualifier": null,
 		"role": "The read-graph vitest cannot see: a tracked file mapped to the test files reaching it through readFileSync rather than an import. `--changed` unions these in, so a doc change selects the tests asserting over it instead of the zero it selected at mantahostels#2031.",
-		"route": "`npm run gen:test-read-edges`, re-derived from the tracked test corpus; never hand-edited. The queue lander regenerates and stages it at every member merge.",
+		"route": "`npm run gen:test-read-edges`, re-derived from the tracked test corpus; never hand-edited. The queue lander regenerates and commits it once per merged stack.",
 		"consumes": null
 	},
 	"docs/working-contract.md": {

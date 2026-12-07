@@ -1,4 +1,5 @@
 const { SELF_PLUGIN_HOOKS } = require("./core-hooks.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { registeredGuards } = require("./guard-fires.js");
 const { CORPUS_DIRS } = require("./needle-corpus.js");
 const {
@@ -87,7 +88,7 @@ const WHY =
 function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	let refusal = "";
-	walkGit(
+	const commitFell = walkGit(
 		parsed,
 		({ tree, args, emptyVars }) => {
 			const spec = readCommit(args);
@@ -96,7 +97,7 @@ function decide(command, ctx) {
 				unset: unsetText(emptyVars),
 			});
 		},
-		ctx,
+		{ ...ctx, judged: () => true },
 		{
 			subs: ["commit"],
 			noun: "commit",
@@ -105,13 +106,15 @@ function decide(command, ctx) {
 			unwrap: true,
 		},
 	);
-	walkCommands(
+	if (commitFell !== null) return fallbackDeny(ctx, commitFell);
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			refusal += judgeCommitPaths(cmd, ctx);
 		},
-		ctx,
+		{ ...ctx, judged: (cmd) => commitPathsArgs(cmd).length > 0 },
 	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (!refusal) return null;
 	return { deny: ctx.corePaths(`${refusal.replace(/\n\n$/, "")}\n\n${WHY}`) };
 }

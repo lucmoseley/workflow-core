@@ -427,17 +427,17 @@ describe("hard cases at the edge of the parser", () => {
 		);
 	});
 
-	it.each([
-		["an escaped quote", 'echo \\"', 'echo \\"'],
-		["an apostrophe in prose", "echo it's fine", "echo that's all"],
-	])(
-		"%s does not let the line before swallow the move",
-		(_l, before, after) => {
-			expect(reason(`${before}\ngit checkout -b evil\n${after}`)).toContain(
-				`${MOVED}: git checkout -b evil`,
-			);
-		},
-	);
+	it("an escaped quote does not let the line before swallow the move", () => {
+		expect(reason('echo \\"\ngit checkout -b evil\necho \\"')).toContain(
+			`${MOVED}: git checkout -b evil`,
+		);
+	});
+
+	it("an apostrophe in prose leaves the move to a fallback read, which is refused (#7141)", () => {
+		expect(
+			reason("echo it's fine\ngit checkout -b evil\necho that's all"),
+		).toContain("rule:parse-fallback): git checkout -b evil");
+	});
 
 	it("still strips a genuine heredoc, including a quoted delimiter", () => {
 		expect(verdict("cat <<'EOF' > f.md\ngit checkout -b foo\nEOF")).toBe(
@@ -633,4 +633,21 @@ describe("its deliberate limits", () => {
 			]);
 		},
 	);
+});
+
+describe("a throw from the cut-over read in the predicate (#7321)", () => {
+	const buildDown = () => ({
+		...harness().ctx,
+		git: (): GitRead => {
+			throw new Error("git down");
+		},
+	});
+
+	it("escapes decide", () => {
+		expect(() => decide("git checkout other", buildDown())).toThrow("git down");
+	});
+
+	it("is never reached by a worktree command", () => {
+		expect(() => decide("git worktree list", buildDown())).not.toThrow();
+	});
 });

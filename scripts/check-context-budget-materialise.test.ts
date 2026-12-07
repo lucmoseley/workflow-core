@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { CheckContext } from "./lib/check.js";
 import { materialisePathspecs } from "./lib/context-budget-pathspecs.js";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
@@ -90,5 +91,75 @@ describe("--against's materialised trees", () => {
 			figures(fetched),
 			"a file the plain run reads is missing from the checker's pathspecs",
 		).toEqual(plain);
+	});
+});
+
+describe("#7137 (the pathspecs read a revision's hooks in the checkout that owns it)", () => {
+	const buildHooksJson = (command: string) =>
+		JSON.stringify({
+			hooks: {
+				PostToolUse: [
+					{ matcher: "Bash", hooks: [{ type: "command", command }] },
+				],
+			},
+		});
+	const commitHooks = (cwd: string, hooksJson: string) => {
+		fs.writeFileSync(path.join(cwd, "self-plugin/hooks/hooks.json"), hooksJson);
+		execFileSync("git", ["commit", "-qam", "hooks"], { cwd });
+	};
+	const wiredRepo = defineTemplate((dir) => {
+		identityRepoTemplate(dir);
+		fs.mkdirSync(path.join(dir, "scripts"));
+		fs.writeFileSync(path.join(dir, "scripts/place-new-issue.sh"), "exit 0\n");
+		fs.mkdirSync(path.join(dir, "self-plugin/hooks"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "self-plugin/hooks/hooks.json"),
+			buildHooksJson(`"\${CLAUDE_PLUGIN_ROOT}"/../scripts/place-new-issue.sh`),
+		);
+		execFileSync("git", ["add", "-A"], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", "wire"], { cwd: dir });
+	});
+	const pathspecsIn = (cwd: string, host: string | undefined) => {
+		const before = process.cwd();
+		onTestFinished(() => process.chdir(before));
+		process.chdir(cwd);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+		return materialisePathspecs(new CheckContext([], { usage: "" }), "HEAD");
+	};
+	const scratch = () => {
+		const work = fs.realpathSync(
+			fs.mkdtempSync(path.join(os.tmpdir(), "ctxbudget-worktree-")),
+		);
+		onTestFinished(() => fs.rmSync(work, { recursive: true, force: true }));
+		return work;
+	};
+
+	it.each([
+		["the main checkout", "main"],
+		["the linked worktree", "linked"],
+		["no checkout", undefined],
+	] as const)(
+		"list a script a linked worktree's HEAD wires through the plugin root while the main checkout's HEAD does not, CLAUDE_PROJECT_DIR naming %s",
+		(_, declared) => {
+			const work = scratch();
+			const main = wiredRepo.instantiate(path.join(work, "main"));
+			const linked = path.join(work, "linked");
+			execFileSync("git", ["worktree", "add", "-q", "--detach", linked], {
+				cwd: main,
+			});
+			commitHooks(main, buildHooksJson("true"));
+			const host = declared && { main, linked }[declared];
+
+			expect(pathspecsIn(linked, host)).toContain("scripts/place-new-issue.sh");
+		},
+	);
+
+	it("refuse, naming the revision, when HEAD's hooks cannot be read", () => {
+		const main = wiredRepo.instantiate(path.join(scratch(), "main"));
+		commitHooks(main, "{ not json");
+
+		expect(() => pathspecsIn(main, main)).toThrow(
+			/cannot read the hooks HEAD registers/,
+		);
 	});
 });

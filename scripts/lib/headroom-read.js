@@ -1,3 +1,4 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 
 const NO_READING = new Set(["--help", "-V", "--version"]);
@@ -11,18 +12,19 @@ function isMemoryRead(words) {
 
 /**
  * @param {string} command
- * @param {import("./shell-parse.js").WalkPorts} ports
+ * @param {import("./kit-context.js").KitContext} ctx
  * @returns {import("./guard-entry.js").Decision | null}
  */
-function decide(command, ports) {
+function decide(command, ctx) {
 	let reads = false;
-	walkCommands(
+	const refused = walkCommands(
 		parseCommand(command),
-		(cmd) => {
-			if (isMemoryRead(cmd.words)) reads = true;
+		() => {
+			reads = true;
 		},
-		ports,
+		{ ...ctx, judged: (cmd) => isMemoryRead(cmd.words) },
 	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	return reads ? { injectRules: ["headroom-reap"] } : null;
 }
 

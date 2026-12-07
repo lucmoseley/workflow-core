@@ -154,14 +154,16 @@ describe("a repo hold (#3860)", () => {
 		);
 	});
 
-	it("idles on nothing launchable where a row was skipped for more than the hold", () => {
+	it("idles on the probe hold, as where it alone skipped every row, where the other skipped row was already running (#7112)", () => {
 		const d = tick({
 			frontier,
 			running: [{ root: "other", issues: [2] }],
 			holds: [{ root: "wfc", kind: "probe", issue: 9, raisedAt: NOW }],
 		});
 
-		expect(d.idle).toEqual(buildIdle("nothing launchable"));
+		expect(d.idle).toEqual(
+			buildIdle("a probe hold stops every launch", ": wfc #9, held 0m"),
+		);
 	});
 
 	it("withholds nothing for a park hold", () => {
@@ -1446,6 +1448,81 @@ describe("an open throughput breaker (#5275)", () => {
 		expect(d.resumes).toEqual([]);
 	});
 
+	it("names the breaker, as where it alone skips every row, where rows no loop launches skip beside it (#7112)", () => {
+		const d = tick({
+			frontier: [
+				buildRow("wfc", 1),
+				{ ...buildRow("dv", 2, "human"), root: "dv" },
+				{
+					...buildRow("dv", 3),
+					root: "dv",
+					labels: ["takes:implement", "waiting:external"],
+				},
+			],
+			breakerRoom: { wfc: 0 },
+		});
+		expect(d.skipped.map((s) => s.why)).toEqual([
+			"its checkout's throughput breaker is open",
+			"takes:human",
+			"waiting:external",
+		]);
+		expect(d.idle).toEqual(
+			buildIdle(
+				"every launchable checkout is held",
+				": wfc its checkout's throughput breaker is open",
+			),
+		);
+	});
+
+	it("reads nothing launchable, unlike a breaker's skip, where only rows no loop launches skip (#7112)", () => {
+		const d = tick({
+			frontier: [{ ...buildRow("dv", 2, "human"), root: "dv" }],
+			breakerRoom: { wfc: 0 },
+		});
+		expect(d.idle).toEqual(buildIdle("nothing launchable"));
+	});
+
+	it("passes over a row that cannot commit for its one trial launch, launching the /implement row as the trial instead (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 1, "wayfinder"), buildRow("wfc", 2)],
+			freeSlots: 3,
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 1,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
+	it("passes over a gate judgement for its one trial launch, launching the /implement row as the trial instead (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 2)],
+			judgements: [{ root: "wfc", number: 3, prompt: "/triage 3" }],
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 3,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
+	it("names the trial hold where it alone skips every row (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 1, "wayfinder")],
+			breakerRoom: { wfc: 1 },
+		});
+		expect(d.idle).toEqual(
+			buildIdle(
+				"every launchable checkout is held",
+				": wfc its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+			),
+		);
+	});
+
 	it("names the breaker where it alone skips every row", () => {
 		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(
@@ -1454,6 +1531,84 @@ describe("an open throughput breaker (#5275)", () => {
 				": wfc its checkout's throughput breaker is open",
 			),
 		);
+	});
+
+	describe("landing-repair work (#7133)", () => {
+		const alarm = buildRow("wfc", 2, "implement", {
+			labels: ["takes:implement", "origin:lander-script", "urgent"],
+		});
+		const landerFix = buildRow("wfc", 3, "implement", {
+			writeSet: ["scripts/lib/lander-git.js", "scripts/lib/lander-git.test.ts"],
+		});
+		const repairs = [buildRow("wfc", 1), alarm, landerFix];
+
+		it("launches one repair row through the breaker, marked, and holds the next", () => {
+			const d = tick({
+				frontier: repairs,
+				freeSlots: 3,
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#2"]);
+			expect(d.launches[0]).toEqual(expect.objectContaining({ repair: true }));
+			expect(d.skipped.map((s) => s.number)).toEqual([1, 3]);
+		});
+
+		it("launches a row writing only the lander's code and tests where no alarm row stands", () => {
+			const d = tick({
+				frontier: [buildRow("wfc", 1), landerFix],
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#3"]);
+		});
+
+		it("launches none while a repair launch still runs there", () => {
+			const d = tick({
+				frontier: repairs,
+				breakerRoom: { wfc: 0 },
+				history: [
+					{
+						root: "wfc",
+						issues: [9],
+						jobId: "r",
+						launchedAt: NOW - HOUR,
+						finishedAt: null,
+						repair: true,
+					},
+				],
+			});
+			expect(launched(d)).toEqual([]);
+		});
+
+		it("takes no row whose write-set reaches past the lander, nor one under a probe hold", () => {
+			const wider = buildRow("wfc", 4, "implement", {
+				writeSet: ["scripts/lib/lander-git.js", "scripts/lib/refill-decide.js"],
+			});
+			expect(
+				launched(tick({ frontier: [wider], breakerRoom: { wfc: 0 } })),
+			).toEqual([]);
+			const held = tick({
+				frontier: [alarm],
+				breakerRoom: { wfc: 0 },
+				holds: [{ root: "wfc", kind: "probe", issue: null }],
+			});
+			expect(launched(held)).toEqual([]);
+		});
+
+		it("spends a breaker's room on its ordinary trial first, one repair beside it", () => {
+			const d = tick({ frontier: repairs, breakerRoom: { wfc: 1 } });
+			expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([undefined, true]);
+		});
+
+		it("marks an alarm ranked ahead of the trial as repair, leaving the trial's room to the ordinary row", () => {
+			const d = tick({
+				frontier: [alarm, buildRow("wfc", 1)],
+				freeSlots: 3,
+				breakerRoom: { wfc: 1 },
+			});
+			expect(launched(d)).toEqual(["wfc#2", "wfc#1"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([true, undefined]);
+		});
 	});
 });
 
@@ -2413,5 +2568,17 @@ describe("decideTick on a workspace its seat does not trust (#5921)", () => {
 			holds: [{ root: "wfc", kind: "probe" }],
 		});
 		expect(beside.idle?.reason).toBe("a probe hold stops every launch");
+	});
+
+	it("names only the untrusted repo, as where it skips every row, where rows no loop launches skip beside it (#7112)", () => {
+		const d = tick({
+			mode: "normal",
+			frontier: [buildRow("dv", 1), buildRow("wfc", 2, "human")],
+			seats: [buildSeat("/s1", 10, 10)],
+			untrusted: [{ seat: "/s1", root: "dv" }],
+		});
+		expect(d.idle).toEqual(
+			buildIdle("every launchable repo is untrusted on its seat", ": dv"),
+		);
 	});
 });

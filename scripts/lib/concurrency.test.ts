@@ -16,13 +16,20 @@ import {
 	type UnlistedRead,
 } from "./concurrency.js";
 import {
+	CHECKOUTS_HELD,
 	type Decision,
 	FULL,
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
 	type TickInput,
 } from "./refill-decide.js";
-import { buildSizedSeat } from "./refill-loop-fixture.ts";
+import {
+	buildAwayConfig,
+	buildSizedSeat,
+	stateFileFake,
+} from "./refill-loop-fixture.ts";
+import { loopStateOf } from "./refill-state-testkit.ts";
+import { settleTick } from "./refill-tick-settle.js";
 import type { WindowsRead } from "./windows-memory.js";
 
 const T0 = Date.parse("2026-10-28T00:00:00Z");
@@ -155,7 +162,7 @@ const buildAdmission = (over: Partial<AdmissionJson> = {}): AdmissionJson => ({
 	landerMb: 0,
 	gateMb: 0,
 	heldRunMb: 0,
-	dispatcherMb: 0,
+	precommitMb: 0,
 	typecheckReserveMb: 0,
 	windowsChargeMb: 0,
 	windowsCapped: false,
@@ -566,6 +573,15 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			limits: ["probe hold", "memory"],
 		},
 		{
+			name: "reads a tick a checkout hold idled as that hold, as a probe hold's, never an empty frontier (#7112)",
+			tick: {
+				input: buildInput({ freeSlots: 1 }),
+				decision: buildIdle(CHECKOUTS_HELD),
+				admission: buildAdmission({ memorySlots: 0 }),
+			},
+			limits: ["checkout hold", "memory"],
+		},
+		{
 			name: "reads a pause as the loop not running, no resource known to bind (#3856)",
 			tick: {
 				input: buildInput({ paused: { by: "founder", at: T0 } }),
@@ -830,6 +846,141 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		});
 		expect(r.live).toBe(LIVE_COUNT - 1);
 		expect(r.ceiling).toBe(LIVE_COUNT);
+	});
+
+	describe("a launch refused on admission mid-tick (#7329)", () => {
+		const Hold =
+			"1 queued test run(s) are held on Windows memory, so no session is added until they run (#4956)";
+		const buildMember = (root: string, n: number) => ({
+			root,
+			issues: [n],
+			prompt: `/implement ${n}`,
+			model: "opus" as const,
+			seat: "s",
+			reason: "soonest reset" as const,
+		});
+		const settleBatches = (secondAdmits: boolean) => {
+			const input = buildInput({ freeSlots: 3 });
+			const decision: Decision = {
+				launches: [
+					buildMember("/a", 1),
+					buildMember("/a", 2),
+					buildMember("/b", 3),
+				],
+				skipped: [],
+				idle: null,
+				held: [],
+				resumes: [],
+			};
+			const state = loopStateOf(null);
+			const settled = settleTick(
+				{
+					input,
+					decision,
+					state,
+					judged: [],
+					probes: [],
+					read: null,
+					probeBrokenRoots: [],
+				},
+				{
+					readControl: () => ({
+						control: {
+							runFrom: T0,
+							stopRequested: false,
+							seats: [],
+							scope: buildAwayConfig([]),
+						},
+						damaged: null,
+					}),
+					launchBatch: (batch) =>
+						batch[0].root === "/b" && !secondAdmits
+							? {
+									launched: [],
+									refused: batch.map((launch) => ({
+										launch,
+										reason: `slots 0 — HOLD: ${Hold}`,
+									})),
+								}
+							: {
+									launched: batch.map((l) => ({
+										...l,
+										jobId: "job",
+										launchedAt: T0,
+										finishedAt: null,
+									})),
+									refused: [],
+								},
+					resumeHeld: (_resumes, launches) => ({
+						launches,
+						started: 0,
+						waiting: false,
+					}),
+					runReview: (lastRunOn) => lastRunOn,
+					updateState: stateFileFake(state, []),
+					readOmittedDirs: () => [],
+					log: () => undefined,
+					now: () => T0,
+				},
+			);
+			return buildTickRecord({
+				input,
+				decision: settled.decision,
+				admission: buildAdmission({ slots: 3 }),
+				admissionHold: settled.admissionHold,
+				liveChange: settled.launched,
+				agents: null,
+				argvOf: noArgv,
+			});
+		};
+
+		it("records no room left and binds on the refusal's limit", () => {
+			const r = settleBatches(false);
+			expect(r.live).toBe(LIVE_COUNT + 2);
+			expect(r.ceiling).toBe(r.live);
+			expect(r.binding).toEqual({ limit: "Windows memory", why: Hold });
+		});
+
+		it("keeps the opening admission's ceiling where every launch admits", () => {
+			const r = settleBatches(true);
+			expect(r.live).toBe(LIVE_COUNT + 3);
+			expect(r.ceiling).toBe(LIVE_COUNT + 3);
+			expect(r.binding).toBeNull();
+		});
+
+		it.each([
+			{
+				hold: "load1 50 is at or above the 48 ceiling (#830)",
+				binding: {
+					limit: "CPU",
+					why: "load1 50 is at or above the 48 ceiling (#830)",
+				},
+			},
+			{
+				hold: "12 session(s) running on the machine against the 12-session CPU ceiling (#2141), so 0 slot(s)",
+				binding: { limit: "CPU", why: "12 sessions fill the ceiling of 12" },
+			},
+			{
+				hold: "1200 MB available; one more needs 2400 MB",
+				binding: {
+					limit: "memory",
+					why: "1200 MB available; one more needs 2400 MB",
+				},
+			},
+		])(
+			"names $binding.limit off the hold reason $hold",
+			({ hold, binding }) => {
+				const r = record({
+					input: buildInput({ freeSlots: 2 }),
+					decision: buildLaunched(1),
+					admission: buildAdmission({ slots: 2 }),
+					admissionHold: hold,
+				});
+				expect(r.binding).toEqual(binding);
+				expect(r.ceiling).toBe(r.live);
+				expect(tickLimb(r)).not.toBeNull();
+			},
+		);
 	});
 
 	it("says the last tick filled the free slots, not that one is free, where its launches reached the ceiling (#3770)", () => {

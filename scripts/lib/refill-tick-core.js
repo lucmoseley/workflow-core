@@ -35,7 +35,11 @@ const {
 } = require("./refill-loop.js");
 const { settleTick } = require("./refill-tick-settle.js");
 const { killSettled, withoutLaunching } = require("./refill-state.js");
-const { buildDriftLines } = require("./registry-agents.js");
+const {
+	buildDriftLines,
+	isRegistryEmpty,
+	isRegistryRead,
+} = require("./registry-agents.js");
 const {
 	loggedOutAfter,
 	overflowReadings,
@@ -280,10 +284,6 @@ const settleOptedOut = (io, dryRun, control) =>
 		},
 	);
 
-/** @param {RegistryListing} registry */
-const isRegistryRead = (registry) =>
-	registry.seats.length > 0 && registry.faults.length === 0;
-
 /**
  * @param {import("./refill-decide.js").LaunchHold|undefined} hold
  * @param {AgentRecord[]|null} agents
@@ -490,11 +490,12 @@ function settleKilled(io, read, { served, acts }) {
  * @param {RegistryListing} registry
  */
 function readTickListing(io, dryRun, state, registry) {
-	const trusted = !dryRun && Boolean(isEmptyListingTrusted(state, registry));
-	const read = io.readListing(trusted);
+	const restartTrusted =
+		!dryRun && Boolean(isEmptyListingTrusted(state, registry));
+	const read = io.readListing(restartTrusted || isRegistryEmpty(registry));
 	if (read.why)
 		io.log(
-			trusted || (!dryRun && state.sameBootRestart)
+			restartTrusted || (!dryRun && state.sameBootRestart)
 				? `a restart's killed launches wait on the listing: ${read.why}`
 				: `the session listing is unread: ${read.why}`,
 		);
@@ -506,8 +507,7 @@ function readTickListing(io, dryRun, state, registry) {
  * @param {RegistryListing} registry
  */
 const noticeAgentsOf = (agents, registry) =>
-	agents ??
-	(isRegistryRead(registry) && registry.agents.length === 0 ? [] : null);
+	agents ?? (isRegistryEmpty(registry) ? [] : null);
 
 /** @param {{seats: string[]}|null} parsed */
 const isSeatListRead = (parsed) => parsed !== null && parsed.seats.length > 0;
@@ -743,7 +743,11 @@ function settleDecided(
 		managerRestart,
 	},
 ) {
-	const { decision: settled, launched } = settleTick(
+	const {
+		decision: settled,
+		launched,
+		admissionHold,
+	} = settleTick(
 		{
 			input,
 			decision,
@@ -779,6 +783,7 @@ function settleDecided(
 			input,
 			decision: settled,
 			admission,
+			admissionHold,
 			liveChange: limitChange + launched,
 			agents: seen.agents,
 			argvOf: io.readArgv,

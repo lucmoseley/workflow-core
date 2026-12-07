@@ -1,9 +1,11 @@
 const { SPACE, bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { expandHome } = require("./home-path.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
+const { perCommand } = require("./per-command.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 const { ghCall, literal, scanFlags } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -264,7 +266,7 @@ function scanJobDir(parsed, ctx) {
 				);
 			}
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return seen;
 }
@@ -306,7 +308,20 @@ function decide(command, ctx) {
 	const call = { parsed, ctx, jobDirSeen: scanJobDir(parsed, ctx) };
 	/** @type {Set<string>} */
 	const matched = new Set();
-	walkCommands(parsed, (cmd) => judge(cmd, matched, call), ctx);
+	const rowsOf = perCommand((/** @type {Command} */ cmd) => {
+		/** @type {Set<string>} */
+		const rows = new Set();
+		judge(cmd, rows, call);
+		return rows;
+	});
+	const fell = walkCommands(
+		parsed,
+		(cmd) => {
+			for (const id of rowsOf(cmd)) matched.add(id);
+		},
+		{ ...ctx, judged: (cmd) => rowsOf(cmd).size > 0 },
+	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (matched.size === 0) return null;
 	const framing = ctx.told(PRELUDE_LATCH)
 		? {}

@@ -16,13 +16,15 @@ const {
 	readDeclaredSeats,
 } = require("./lib/refill-seats.js");
 const { orFallback } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
+const { clipToSentence } = require("./lib/clip-sentence.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 // #4071 guess
 const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 30_000;
 const PROMPT_FILE = path.join(__dirname, "lib", "console-credit-prompt.txt");
+// guess, #7149: the panel line for a logged-out ~/.claude2 measured 330 chars
+const FAILURE_CHARS = 400;
 
 /**
  * @typedef {{status: number|null, stdout: string, stderr: string}} ChildRun
@@ -55,7 +57,7 @@ function parseChildRun(child, planDir) {
 	if (child.status !== 0) {
 		const firstLine = child.stderr.trim().replace(/\n[\s\S]*/, "");
 		return {
-			why: `the Chrome child failed: ${firstLine.slice(0, CHILD_ERROR_CHARS) || `exit ${child.status}`}`,
+			why: `the Chrome child failed: ${clipToSentence(firstLine, FAILURE_CHARS) || `exit ${child.status}`}`,
 		};
 	}
 	return parseConsoleRead(child.stdout, readSeatAccount(planDir));

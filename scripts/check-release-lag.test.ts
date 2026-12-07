@@ -302,7 +302,7 @@ describe("an adopter's main checkout behind origin/main (#5845)", () => {
 
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(
-			"MAIN-BEHIND — lagging's main checkout is 2 commit(s) behind origin/main (fetched 2h ago):\nclear: the next levelling pass takes main to origin/main, after discarding hook.js, which origin/main holds byte for byte — `node scripts/level-main.js` runs one now",
+			"MAIN-BEHIND — lagging's main checkout is 2 commit(s) behind origin/main (fetched 2h ago):\nclear: the next levelling pass takes main to origin/main, after discarding hook.js, which origin/main already holds — `node scripts/level-main.js` runs one now",
 		);
 		expect(buildSnapshot(root)).toEqual(before);
 	});

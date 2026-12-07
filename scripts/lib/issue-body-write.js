@@ -33,7 +33,10 @@ const { QUOTED } = require("./shell-words.js");
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = { parsed: parseCommand(command), ctx, warning: "" };
-	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx);
+	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+		...ctx,
+		judged: (cmd) => isJudged(run, cmd),
+	});
 	if (stopped !== undefined) return stopped;
 	return run.warning
 		? { injectRules: [], prelude: ctx.corePaths(run.warning) }
@@ -109,14 +112,32 @@ const unread = (word) => word.includes(QUOTED) || word.includes("$");
  * @param {Run} run
  * @param {Command} cmd
  */
+const isJudged = (run, cmd) =>
+	ghRuns(cmd).some(({ gh }) => {
+		const [sub, verb] = gh.args;
+		if (sub === "issue") return verb === "edit" && editsBody(gh.args.slice(2));
+		if (sub !== "api") return false;
+		const call = scanApi(gh.args.slice(1), run.parsed.spans);
+		const { query } = scanGraphql(call.fields, run.parsed.spans);
+		return (
+			isGraphql(call.endpoint) ||
+			call.method.toUpperCase() === "PATCH" ||
+			unread(call.method) ||
+			mutationArgs(query, "updateIssue") !== null
+		);
+	});
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ */
 function judge(run, cmd) {
 	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
 		const echoed = { segment, spans: cmd.spans };
-		if (sub === "issue") {
-			if (verb === "edit" && editsBody(gh.args.slice(2)))
-				refuseClobber(run, echoed);
-		} else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
+		if (sub === "issue" && verb === "edit" && editsBody(gh.args.slice(2)))
+			refuseClobber(run, echoed);
+		else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
 	}
 }
 

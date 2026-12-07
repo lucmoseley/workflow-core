@@ -21,7 +21,6 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 	const tend = alarmTicketTender(
 		{
 			openIssue: () => (body === "" ? null : { number: 3, labels: [], body }),
-			similar: () => [],
 			fileIssue: (_args, input) => {
 				body = input;
 				return { status: 0, stdout: "Filed #3: https://x/3\n", stderr: "" };

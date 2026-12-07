@@ -191,7 +191,7 @@ function countLaunches(subject, ctx) {
 				if (kind === "npm-vitest" || kind === "wrapper") launches += 1;
 			}
 		},
-		ctx,
+		{ ...ctx, judged: null },
 	);
 	return launches;
 }

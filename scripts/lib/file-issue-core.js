@@ -8,7 +8,7 @@ const {
 	describePair,
 } = require("./label-contradictions.js");
 const { parseErrLine, ghApiSlurp } = require("./gh.js");
-const { buildDistinctFromHint } = require("./similar-titles.js");
+const { buildSimilarRefusal } = require("./similar-titles.js");
 const {
 	buildStandaloneLine,
 	hasStandaloneLine,
@@ -35,6 +35,7 @@ const {
 	secondMapVerdict,
 	selfReviewRefusal,
 } = require("./issue-gate.js");
+const { reachRefusal, routeFinding } = require("./family-brake.mts");
 const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
@@ -94,6 +95,7 @@ const SPEC = {
  * @property {(file: string) => string} readBody
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
+ * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
  */
 
 /** @typedef {{stop: number}} Stop */
@@ -357,7 +359,48 @@ function checkTitle(io, ports, { flags, lists }, titles) {
  */
 function run(io, ports, parsed) {
 	const filing = checkFiling(io, ports, parsed);
-	return isStop(filing) ? filing : fileAndPlace(io, ports, filing);
+	if (isStop(filing)) return filing;
+	if (routeToBrake(io, ports, filing)) return null;
+	return fileAndPlace(io, ports, filing);
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {Exclude<ReturnType<typeof checkFiling>, Stop>} filing
+ * @returns {boolean}
+ */
+function routeToBrake(io, ports, { opts, body, repo, labels }) {
+	const routed = routeFinding(
+		{
+			repo,
+			title: /** @type {string} */ (opts.title),
+			labels,
+			body,
+			parent: opts.parent ?? null,
+			now: ports.now(),
+		},
+		ports.gh,
+	);
+	switch (routed.kind) {
+		case "file":
+			return false;
+		case "unread":
+			io.warn(
+				`the family brake could not be read (${routed.warning}), so this is filed as a ticket.`,
+			);
+			return false;
+		case "routed": {
+			const { brake, opened } = routed;
+			const openedLine = opened
+				? `Family brake #${brake} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
+				: "";
+			io.out(
+				`${openedLine}Routed: posted on family brake #${brake} as a comment; no ticket filed. Work #${brake}, or give the filing a **Reached by:** line naming a command a session not working on that code typed (${docPath("agents/issue-tracker.md")} §Family brake).\n`,
+			);
+			return true;
+		}
+	}
 }
 
 /**
@@ -379,7 +422,12 @@ function checkFiling(io, ports, parsed) {
 		);
 	const repo = readTracker(io);
 	if (isStop(repo)) return repo;
-	const bodyStop = checkBody(io, ports, { repo, labels: opts.labels, body });
+	const bodyStop = checkBody(io, ports, {
+		repo,
+		labels: opts.labels,
+		body,
+		title: /** @type {string} */ (opts.title),
+	});
 	if (bodyStop) return bodyStop;
 	const declared = checkSignatureFile(io, opts.signatureFile);
 	if (isStop(declared)) return declared;
@@ -557,14 +605,16 @@ function logSignature(io, pending, issue) {
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {{repo: string, labels: string[], body: string}} filing
+ * @param {{repo: string, labels: string[], body: string, title: string}} filing
  * @returns {Stop | null}
  */
-function checkBody(io, ports, { repo, labels, body }) {
+function checkBody(io, ports, { repo, labels, body, title }) {
 	if (labels.includes(HUMAN_LABEL))
 		io.raw(`${readRuleText("founder-deliverable")}\n\n`);
 	const takes = takesRefusal(labels, body);
 	if (takes) return io.fail(`${takes} Nothing filed.`, 2);
+	const reach = reachRefusal({ title, body }, ports.readSession);
+	if (reach) return io.fail(`${reach} Nothing filed.`, 2);
 
 	const handover = gateRuleHandover("", body, () =>
 		readRuleText("roadmap-gating"),
@@ -790,7 +840,10 @@ function checkSimilar(io, ports, repo, opts) {
 	);
 	if (unchecked.length > 0)
 		return io.fail(
-			`${similar.text}Nothing filed: ${unchecked.map((c) => `#${c.number}`).join(", ")} ${unchecked.length === 1 ? "is" : "are"} not yet checked. Read each listed issue. A duplicate is not filed — add to it instead; a natural parent is --parent. Where every one is different, re-run with ${buildDistinctFromHint(similar.found.map((c) => c.number))}`,
+			`${similar.text}${buildSimilarRefusal(
+				unchecked.map((c) => c.number),
+				similar.found.map((c) => c.number),
+			)}`,
 			2,
 		);
 	io.out(similar.text);

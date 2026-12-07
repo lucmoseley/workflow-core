@@ -27,7 +27,6 @@ const {
 	deleteRemoteRef,
 	isAbsorbedOn,
 	isAncestor,
-	isRelandedOn,
 	isTwinnedOn,
 	parseGateRefusal,
 	parseRefusal,
@@ -35,9 +34,12 @@ const {
 	readConflictedFiles,
 	readGit,
 	readRemoteHeads,
+	relandedBy,
+	relandsGraph,
 	short,
 	withThrowawayTree,
 } = require("./lander-git.js");
+const { hasLanderCode } = require("./lander-code.js");
 const {
 	DROPPED_PREFIX,
 	isQueueHead,
@@ -56,7 +58,12 @@ const {
 	readEnqueueTimes,
 	readNewestEvent,
 } = require("./queue-log.js");
-const { TransientFault, fileSetKey } = require("./queue-lander.js");
+const {
+	TransientFault,
+	fileSetKey,
+	mergedAlone,
+} = require("./queue-lander.js");
+const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
@@ -98,6 +105,7 @@ class GateTimeout extends Error {}
  * @typedef {import("./queue-lander.js").Verdict} Verdict
  * @typedef {import("./lander-records.js").Member} Member
  * @typedef {import("./queue-lander.js").MergeResult} MergeResult
+ * @typedef {import("./queue-lander.js").MergeOptions} MergeOptions
  * @typedef {import("./queue-lander.js").QueueGit} QueueGit
  * @typedef {import("./queue-lander.js").RuleFailure} RuleFailure
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
@@ -107,10 +115,8 @@ class GateTimeout extends Error {}
  * @typedef {import("./queue-lander.js").TrackerDroppedRef} TrackerDroppedRef
  * @typedef {import("./queue-lander.js").QueueLanderDeps} QueueLanderDeps
  * @typedef {import("./regenerated-files.js").Regenerated} Regenerated
- * @typedef {{dir: string,
- *   inTree: (args: string[], timeout?: number) => string,
- *   gates: (set: "merge") => void,
- *   gateCopy: (rel: string) => string}} MergeTree
+ * @typedef {{inTree: (args: string[], timeout?: number) => string,
+ *   gates: (set: "merge") => void}} MergeTree
  */
 
 /**
@@ -156,6 +162,83 @@ function readEnvelope(r, sha, timeoutMs) {
 }
 
 /**
+ * @param {string} head
+ * @param {Member} m
+ */
+const memberMergeKey = (head, m) => `${head} ${m.name} ${m.sha}`;
+
+/**
+ * #7080
+ * @param {{members: readonly Member[], lastStacked: Member|undefined}} stack
+ * @param {() => void} reset
+ * @param {(m: Member) => MergeResult|null} mergeOne
+ * @param {(m: Member) => MergeResult|null} tryAlone
+ * @returns {{failed: MergeResult|null, alone: MergeResult|null,
+ *   deferred: readonly Member[], last: Member|undefined}}
+ */
+function stackMembers({ members, lastStacked }, reset, mergeOne, tryAlone) {
+	/** @type {Member[]} */
+	const deferred = [];
+	let last = lastStacked;
+	/** @type {{member: Member, failed: MergeResult, alone: MergeResult}|null} */
+	let first = null;
+	for (const m of members) {
+		const failed = mergeOne(m);
+		if (!failed) {
+			last = m;
+			continue;
+		}
+		reset();
+		const alone = tryAlone(m);
+		if (alone === null || !mergedAlone(alone))
+			return { failed, alone, deferred, last };
+		first ??= { member: m, failed, alone };
+		deferred.push(m);
+	}
+	if (first === null || last !== undefined)
+		return { failed: null, alone: null, deferred, last };
+	const { member, failed, alone } = first;
+	return {
+		failed,
+		alone,
+		deferred: deferred.filter((m) => m !== member),
+		last,
+	};
+}
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {ReadonlySet<string>} derived
+ * @param {() => void} beat
+ * @returns {(sha: string, of: string) => string|null}
+ */
+function carriageReader(root, derived, beat) {
+	/** @type {Map<string, import("./lander-git.js").RelandsGraph>} */
+	const graphs = new Map();
+	/** @param {string} of */
+	const graphOf = (of) => {
+		const known = graphs.get(of);
+		if (known !== undefined) return known;
+		beat();
+		const built = relandsGraph(root, of);
+		graphs.set(of, built);
+		return built;
+	};
+	return (sha, of) => {
+		if (isTwinnedOn(root, sha, of))
+			return "each dropped commit has a patch twin there";
+		if (isAbsorbedOn(root, sha, of, derived))
+			return "merging the dropped tip there changes only derived files";
+		const reland = relandedBy(root, graphOf(of), sha);
+		if (reland === null) return null;
+		return reland.direct
+			? `a Relands line in ${reland.by} names the dropped tip`
+			: `a Relands line in ${reland.by} names ${reland.named}, a re-land carrying the dropped tip`;
+	};
+}
+
+/**
  * @param {string} root
  * @returns {string[]}
  */
@@ -192,6 +275,9 @@ function queueGit(
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
 	const derived = new Set([...regenerated.keys(), ...ANCHOR_FILES]);
+	const carriageOf = carriageReader(root, derived, beat);
+	/** @type {Map<string, string>} #7253 */
+	const memberMerges = new Map();
 	/**
 	 * @param {string} dir
 	 * @returns {(rel: string) => string}
@@ -324,23 +410,27 @@ function queueGit(
 					trackerDropped: readTrackerDropped(),
 				};
 			}),
-		mergeMembers: (onto, members, fresh, started) =>
+		mergeMembers: (onto, members, { fresh = false, started, defer } = {}) =>
 			repairing(() => {
 				const [lone] = members;
-				if (
-					!fresh &&
-					members.length === 1 &&
-					lone &&
-					isAncestor(root, onto, lone.sha)
-				)
-					return judgeWhole(onto, { kind: "merged", sha: lone.sha }, lone);
-				const whole = mergeGated(onto, members, started);
-				if (whole.kind !== "refused" || members.length === 1) return whole;
-				for (const m of members) {
-					const alone = mergeGated(onto, [m]);
-					if (alone.kind !== "merged") return alone;
-				}
-				return whole;
+				const landed =
+					members.length === 1 && lone ? onAncestor(onto, lone, fresh) : null;
+				if (landed) return { result: landed, deferred: [], alone: null };
+				const {
+					result: whole,
+					byMember,
+					deferred,
+					alone,
+				} = mergeGated(onto, members, started, aloneFor(defer));
+				const names = deferred.map((m) => m.name);
+				if (whole.kind !== "refused" || byMember || members.length === 1)
+					return { result: whole, deferred: names, alone };
+				const stacked = members.filter((x) => !deferred.includes(x));
+				return {
+					result: firstAloneFailure(onto, stacked) ?? whole,
+					deferred: names,
+					alone: null,
+				};
 			}),
 		pushMain(sha, leases) {
 			const leasing = leases.flatMap((l) => {
@@ -371,32 +461,73 @@ function queueGit(
 		},
 		ruleFailures: (sha) => readRuleFailures(readRuleSuite, root, sha),
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
-		isLandedOn: (sha, of) =>
-			isTwinnedOn(root, sha, of) ||
-			isAbsorbedOn(root, sha, of, derived) ||
-			isRelandedOn(root, sha, of),
+		hasLanderCode: (sha, of) => {
+			beat();
+			return hasLanderCode(root, sha, of);
+		},
+		carriageOf,
 		deleteRef: (branch, sha, remote) => {
-			const gone = deleteRemoteRef(root, branch, sha, remote);
-			if (gone && trackerDropped !== null)
+			const outcome = deleteRemoteRef(root, branch, sha, remote);
+			if (outcome !== "moved" && trackerDropped !== null)
 				trackerDropped = trackerDropped.filter(
 					(r) => !(r.ref === branch && r.sha === sha && r.remote === remote),
 				);
-			return gone;
+			return outcome;
 		},
 		createRef: (branch, sha) => createRemoteRef(root, branch, sha),
 	};
 
 	/**
+	 * @param {MergeOptions["defer"]} defer
+	 * @returns {(m: Member) => MergeResult|null}
+	 */
+	function aloneFor(defer) {
+		return (m) =>
+			defer?.names.includes(m.name)
+				? (onAncestor(defer.onto, m, false) ??
+					mergeGated(defer.onto, [m]).result)
+				: null;
+	}
+
+	/**
+	 * @param {string} onto
+	 * @param {readonly Member[]} members
+	 * @returns {MergeResult|null}
+	 */
+	function firstAloneFailure(onto, members) {
+		for (const m of members) {
+			const { result } = mergeGated(onto, [m]);
+			if (result.kind !== "merged") return result;
+		}
+		return null;
+	}
+
+	/**
+	 * @param {string} onto
+	 * @param {Member} m
+	 * @param {boolean} fresh
+	 * @returns {MergeResult|null}
+	 */
+	function onAncestor(onto, m, fresh) {
+		return !fresh && isAncestor(root, onto, m.sha)
+			? judgeWhole(onto, { kind: "merged", sha: m.sha }, m)
+			: null;
+	}
+
+	/**
 	 * @param {string} onto
 	 * @param {readonly Member[]} members
 	 * @param {(sha: string) => void} [started]
-	 * @returns {MergeResult}
+	 * @param {(m: Member) => MergeResult|null} [tryAlone]
+	 * @returns {{result: MergeResult, byMember: boolean,
+	 *   deferred: readonly Member[], alone: MergeResult|null}}
 	 */
-	function mergeGated(onto, members, started) {
+	function mergeGated(onto, members, started, tryAlone = () => null) {
 		beat();
+		const { head: from, reused, rest } = stackedPrefix(onto, members);
 		return withThrowawayTree(
 			root,
-			onto,
+			from,
 			{ program: "queue-lander", use: "merge" },
 			(dir, unbeaten) => {
 				/** @type {MergeTree["inTree"]} */
@@ -406,22 +537,55 @@ function queueGit(
 				};
 				const gates = hookGates(dir, inTree);
 				const gateCopy = gateCopies(dir);
-				for (const m of members) {
-					const failed = mergeFailure(m, inTree, () =>
-						mergeMember(m, { dir, inTree, gates, gateCopy }),
-					);
-					if (failed) return failed;
-				}
-				const sha = inTree(["rev-parse", "HEAD"]).trim();
-				const last = members.at(-1);
-				if (sha === onto || !last) return { kind: "merged", sha };
-				if (ciRepeats) started?.(sha);
-				return judgeWhole(
-					onto,
-					batchPass({ onto, sha, last }, inTree, gates),
-					last,
-					gateCopy,
+				const linked = linkedIgnorePatterns(dir).flatMap((p) => ["-e", p]);
+				let head = from;
+				const stacked = stackMembers(
+					{ members: rest, lastStacked: reused.at(-1) },
+					() => {
+						inTree(["reset", "--hard", "--quiet", "HEAD"]);
+						inTree(["clean", "-fdq", ...linked]);
+					},
+					(m) => {
+						const failed = mergeFailure(m, inTree, () =>
+							mergeMember(m, { inTree, gates }),
+						);
+						if (failed) return failed;
+						const at = inTree(["rev-parse", "HEAD"]).trim();
+						memberMerges.set(memberMergeKey(head, m), at);
+						head = at;
+						return null;
+					},
+					tryAlone,
 				);
+				const { failed, alone, deferred, last } = stacked;
+				if (failed) return { result: failed, byMember: true, deferred, alone };
+				// #7253
+				const unrendered =
+					last &&
+					head !== onto &&
+					mergeFailure(last, inTree, () => regenerate(dir, inTree, gateCopy));
+				if (unrendered)
+					return { result: unrendered, byMember: false, deferred, alone: null };
+				const sha = inTree(["rev-parse", "HEAD"]).trim();
+				if (sha === onto || !last)
+					return {
+						result: { kind: "merged", sha },
+						byMember: false,
+						deferred,
+						alone: null,
+					};
+				if (ciRepeats) started?.(sha);
+				return {
+					result: judgeWhole(
+						onto,
+						batchPass({ onto, sha, last }, inTree, gates),
+						last,
+						gateCopy,
+					),
+					byMember: false,
+					deferred,
+					alone: null,
+				};
 			},
 		);
 	}
@@ -577,10 +741,29 @@ function queueGit(
 	}
 
 	/**
+	 * #7253
+	 * @param {string} onto
+	 * @param {readonly Member[]} members
+	 * @returns {{head: string, reused: readonly Member[],
+	 *   rest: readonly Member[]}}
+	 */
+	function stackedPrefix(onto, members) {
+		let head = onto;
+		let i = 0;
+		for (const m of members) {
+			const at = memberMerges.get(memberMergeKey(head, m));
+			if (at === undefined) break;
+			head = at;
+			i++;
+		}
+		return { head, reused: members.slice(0, i), rest: members.slice(i) };
+	}
+
+	/**
 	 * @param {Member} m
 	 * @param {MergeTree} tree
 	 */
-	function mergeMember(m, { dir, inTree, gates, gateCopy }) {
+	function mergeMember(m, { inTree, gates }) {
 		try {
 			inTree(
 				[
@@ -598,10 +781,10 @@ function queueGit(
 			const settles = (/** @type {string} */ f) =>
 				regenerated.has(f) && changedOnBothSides(inTree, f);
 			if (files.length === 0 || !files.every(settles)) throw err;
-			for (const f of files) inTree(["checkout", "--ours", "--", f]);
+			inTree(["checkout", "--ours", "--", ...files]);
+			inTree(["add", "--", ...files]);
 		}
 		if (!isMerging(inTree)) return;
-		regenerate(dir, inTree, gateCopy);
 		gates("merge");
 		inTree(
 			["-c", "core.hooksPath=/dev/null", "commit", "--no-edit"],
@@ -611,7 +794,7 @@ function queueGit(
 
 	/**
 	 * @param {string} dir
-	 * @param {(args: string[]) => string} inTree
+	 * @param {MergeTree["inTree"]} inTree
 	 * @param {(rel: string) => string} gateCopy
 	 */
 	function regenerate(dir, inTree, gateCopy) {
@@ -626,6 +809,18 @@ function queueGit(
 			});
 			inTree(["add", "--", file]);
 		}
+		if (inTree(["diff", "--cached", "--name-only"]).trim() === "") return;
+		inTree(
+			[
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"--quiet",
+				"-m",
+				"Regenerate the batch's derived files",
+			],
+			mergeTimeoutMs,
+		);
 	}
 
 	/**

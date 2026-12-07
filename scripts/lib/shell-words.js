@@ -39,6 +39,9 @@ const holdRedirectOps = (text) =>
 const releaseRedirectOps = (text) =>
 	text.replaceAll(AMP_HOLD, "&").replaceAll(BAR_HOLD, "|");
 
+/** #6762 */
+const BARE_BODY = "\x07";
+
 /** @param {string} recorded */
 const isBareSpan = (recorded) => !["'", '"'].includes(recorded.charAt(0));
 
@@ -69,6 +72,9 @@ const expansionOpenLength = (recorded) =>
 const SPAN_WORD = new RegExp(`^${QUOTED}([0-9]+)${SENTINEL_BYTE}$`);
 
 const RECORDED_SPAN = new RegExp(`${QUOTED}([0-9]+)${SENTINEL_BYTE}`, "g");
+
+/** @param {number} idx */
+const buildSpanWord = (idx) => `${QUOTED}${idx}${SENTINEL_BYTE}`;
 
 /** @param {string} text @param {string[]} spans */
 const restoreSpans = (text, spans) =>
@@ -284,6 +290,10 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string} word @param {string[]} spans */
+const hasBraceExpansion = (word, spans) =>
+	word.includes("{") && parseLiteral(word, spans).braced;
+
 /**
  * @param {string} word @param {string[]} spans
  * @returns {string | null}
@@ -420,6 +430,7 @@ function parseLiteral(
 		text: seen,
 		known: unknownHead === null,
 		tildeLead: tilde === 0 && brace < 0 && exprHead === null,
+		braced: brace >= 0,
 		head: unknownHead ?? seen,
 		glob: isGlobPattern(bare)
 			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
@@ -524,14 +535,19 @@ function commandName(w) {
 const isGhCommand = (w) => commandName(w) === "gh";
 
 /**
- * @typedef {"inline" | "script" | "stdin"} ProgramSource
+ * @typedef {"inline" | "script" | "stdin" | "none"} ProgramSource
  * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
  *   bundles: boolean, plus: boolean }} InterpreterFlags
  */
 
 /** @type {InterpreterFlags} */
 const SHELL_FLAGS = {
-	program: { "-c": "inline", "-s": "stdin" },
+	program: {
+		"-c": "inline",
+		"-s": "stdin",
+		"--version": "none",
+		"--help": "none",
+	},
 	valued: new Set(["-o", "-O", "--rcfile", "--init-file"]),
 	bundles: true,
 	plus: true,
@@ -689,9 +705,11 @@ function parseShellOptions(words) {
 	return { options, at: Math.min(i, words.length), unknown: false };
 }
 
-/** @param {ShellOption[]} options @param {ProgramSource} source */
-const hasProgramOption = (options, source) =>
-	options.some((o) => SHELL_FLAGS.program[o.name] === source);
+/** @param {ShellOption[]} options @returns {ProgramSource | undefined} */
+const optionProgramSource = (options) =>
+	/** @type {ProgramSource[]} */ (["none", "inline", "stdin"]).find((source) =>
+		options.some((o) => SHELL_FLAGS.program[o.name] === source),
+	);
 
 /**
  * @param {string[]} words
@@ -699,9 +717,8 @@ const hasProgramOption = (options, source) =>
  */
 function shellProgramSource(words) {
 	const { options, at } = parseShellOptions(words);
-	if (hasProgramOption(options, "inline")) return { source: "inline" };
-	if (hasProgramOption(options, "stdin")) return { source: "stdin" };
-	return scriptAt(words, at);
+	const source = optionProgramSource(options);
+	return source ? { source } : scriptAt(words, at);
 }
 
 /**
@@ -710,7 +727,7 @@ function shellProgramSource(words) {
  */
 function shellOperandAt(words) {
 	const { options, at } = parseShellOptions(words);
-	return { at, inline: hasProgramOption(options, "inline") };
+	return { at, inline: optionProgramSource(options) === "inline" };
 }
 
 /** @param {(string | null)[]} flags */
@@ -725,6 +742,23 @@ function isLastpipeMaybeFlagged(flags) {
 			false,
 		)
 	);
+}
+
+/**
+ * @param {(string | null)[]} flags
+ * @returns {boolean | null}
+ */
+function allexportFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	if (unknown) return false;
+	/** @type {boolean | null} */
+	let on = null;
+	for (const o of options) {
+		if (o.name === "-a" || (o.name === "-o" && o.value === "allexport"))
+			on = o.on;
+		else if (o.name === "-o" && o.value === null) on = false;
+	}
+	return on;
 }
 
 /** #6737 */
@@ -871,13 +905,20 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
+ * @property {InnerLaunch | null} innermostLaunch
+ * @property {boolean} opensScript
+ * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {Map<string, string | null> | null} scriptVars
+ * @property {true} [stdinScriptUnread]
+ * @property {import("./shell-parse.js").FallbackPath | null} fallback
  */
 
 /**
  * @typedef {object} ScriptEntry
  * @property {string[]} wrapperWords
+ * @property {EnvClear[]} envClears
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
  */
@@ -887,6 +928,36 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
  */
+
+/** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
+
+/** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
+
+/** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
+
+/** @param {EnvClear} clear @param {string} name */
+const clearsName = (clear, name) =>
+	(clear.only ?? name) === name && !clear.except.includes(name);
+
+/** @type {RunEnv} */
+const NO_RUN_ENV = { wrapperWords: [], envClears: [] };
+
+/**
+ * @param {RunEnv} outer
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {RunEnv}
+ */
+function nestRun(outer, leading, run) {
+	const before = outer.wrapperWords.length + leading.length;
+	return {
+		wrapperWords: [...outer.wrapperWords, ...leading, ...run.wrapperWords],
+		envClears: [
+			...outer.envClears,
+			...run.envClears.map((c) => ({ ...c, at: c.at + before })),
+		],
+	};
+}
 
 /**
  * @typedef {ChdirWord & Pick<import("./shell-dirs.js").Move,
@@ -1032,12 +1103,18 @@ function stepEnvEscape(split, next) {
 /**
  * @param {string} name
  * @param {string[]} leading
- * @param {string[]} wrapperWords
+ * @param {RunEnv} run
  */
-function carriesVar(name, leading, wrapperWords) {
-	return [...leading, ...wrapperWords].some(
-		(w) => w.startsWith(`${name}=`) && w.length > name.length + 1,
+function carriesVar(name, leading, run) {
+	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
+	const from = Math.max(
+		0,
+		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
 	);
+	const last = wrapperWords
+		.slice(from)
+		.findLast((w) => w.startsWith(`${name}=`));
+	return last !== undefined && last.length > name.length + 1;
 }
 
 /**
@@ -1611,6 +1688,7 @@ module.exports = {
 	isAssignment,
 	QUOTED,
 	SENTINEL_BYTE,
+	buildSpanWord,
 	SCOPE_MARK,
 	OP_MARK,
 	MARK_BYTES,
@@ -1620,7 +1698,7 @@ module.exports = {
 	absolute,
 	hasExpansion,
 	isBareSpan,
-	BACKTICK_ESCAPES,
+	BARE_BODY,
 	backtickEscapes,
 	DOUBLE_ESCAPES,
 	parseEscapeRuns,
@@ -1643,16 +1721,21 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	hasBraceExpansion,
 	unexpandedText,
 	literalPlaces,
 	runText,
 	carriesVar,
+	clearsName,
+	nestRun,
+	NO_RUN_ENV,
 	commandName,
 	typedWord,
 	programSource,
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
+	allexportFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

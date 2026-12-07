@@ -1,20 +1,21 @@
 const {
 	commandHead,
-	isChildShellMark,
+	isMarkSegment,
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
+	unredirectedWords,
 	typedPlaces,
 	unmask,
 	unwrap,
 	walkStart,
 	wrapperScript,
 } = require("./shell-parse.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const {
 	afterSlash,
 	parseArithmeticCommand,
 	literal,
-	SCOPE_MARK,
 	SHELLS: SHELL_NAMES,
 	WRAPPERS,
 } = require("./shell-words.js");
@@ -108,6 +109,9 @@ const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
  * @typedef {object} Verdict
  * @property {"generator" | "capped" | "multi"} kind
  * @property {string} where
+ * @property {FallbackRead} [fell]
+ * @typedef {{ segment: string, spans: string[],
+ *   fallback: import("./shell-parse.js").FallbackPath }} FallbackRead
  */
 
 /**
@@ -462,7 +466,8 @@ const isRelevant = (words) =>
 	});
 
 /**
- * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean }} Command
+ * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean,
+ *   segment: string, fallback: import("./shell-parse.js").FallbackPath | null }} Command
  * @typedef {object} ScanState
  * @property {Command[]} commands
  * @property {string[]} spans
@@ -470,7 +475,7 @@ const isRelevant = (words) =>
  * @property {string} suffix
  * @property {Scan} scan
  * @property {Verdict | null} capped
- * @property {{ busy: boolean, head: string }[]} frames
+ * @property {{ busy: boolean, breaks: boolean, innerRunaway: string | null, head: string }[]} frames
  */
 
 const UNPLACED = { op: "", from: -1, to: -1 };
@@ -493,7 +498,7 @@ function listCommands(parsed) {
 	const commands = [];
 	let last = UNPLACED;
 	parsed.segments.forEach((segment, i) => {
-		if (segment.startsWith(SCOPE_MARK) || isChildShellMark(segment)) return;
+		if (isMarkSegment(segment)) return;
 		const after = operatorAfter(parsed.subject, places[i]) ?? UNPLACED;
 		const repeat =
 			after.op !== "" && after.from === last.from && after.to === last.to;
@@ -504,6 +509,8 @@ function listCommands(parsed) {
 		commands.push({
 			sep: after.op || "\n",
 			raw,
+			segment,
+			fallback: parsed.fallbacks[i] ?? null,
 			caseWord: place.caseWord,
 			...loopKeptHead(raw, place),
 		});
@@ -538,6 +545,8 @@ function loopWord(st, { sep, closes, words }) {
 	if (LOOPS.includes(words[0] ?? "")) {
 		st.frames.push({
 			busy: isBusyHead(words, st.spans),
+			breaks: false,
+			innerRunaway: null,
 			head: words.join(" "),
 		});
 		return null;
@@ -545,10 +554,14 @@ function loopWord(st, { sep, closes, words }) {
 	if (!closes.includes("done")) return;
 	const top = st.frames.pop();
 	if (!top) return null;
+	const own = top.busy ? top.head : null;
+	const runaway = top.innerRunaway ?? (top.breaks ? null : own);
 	const parent = st.frames.at(-1);
-	if (parent) parent.busy = false;
-	return top.busy && sep === "&"
-		? buildGenerator(`${unmask(top.head, st.spans)}; do …; done &${st.suffix}`)
+	if (parent && runaway !== null) parent.innerRunaway ??= runaway;
+	else if (parent) parent.busy = false;
+	const spinner = top.innerRunaway ?? own;
+	return spinner !== null && sep === "&"
+		? buildGenerator(`${unmask(spinner, st.spans)}; do …; done &${st.suffix}`)
 		: null;
 }
 
@@ -585,11 +598,14 @@ function scanCommand(st, command, idx) {
 	if (loop !== undefined) return loop;
 	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
+	const runWord = unredirectedWords(words)[0];
+	if (top && runWord === "break") top.breaks = true;
 	if (
 		top &&
-		!BUSY_BODY.includes(first) &&
-		parseArithmeticCommand(first, st.spans) === null &&
-		!/^[A-Za-z_].*=/s.test(first)
+		runWord !== undefined &&
+		!BUSY_BODY.includes(runWord) &&
+		parseArithmeticCommand(runWord, st.spans) === null &&
+		!/^[A-Za-z_].*=/s.test(runWord)
 	)
 		top.busy = false;
 	if (!isRelevant(words)) return null;
@@ -622,8 +638,15 @@ function scanSubject(text, depth, file, scan) {
 		frames: [],
 	};
 	for (const [idx, command] of st.commands.entries()) {
-		const verdict = scanCommand(st, command, idx);
-		if (verdict !== null) return verdict;
+		const cappedBefore = st.capped;
+		const verdict =
+			scanCommand(st, command, idx) ??
+			(st.capped === cappedBefore ? null : st.capped);
+		if (verdict === null) continue;
+		const { segment, fallback } = command;
+		if (fallback !== null)
+			return { ...verdict, fell: { segment, spans: parsed.spans, fallback } };
+		if (verdict !== st.capped) return verdict;
 	}
 	return st.capped;
 }
@@ -655,6 +678,7 @@ function decide(command, ctx) {
 		base,
 		ctx,
 	});
+	if (verdict?.fell) return fallbackDeny(ctx, verdict.fell);
 	if (verdict === null || verdict.kind === "capped") return null;
 	const reason = `Refused: \`${verdict.where}\` ${WHY[verdict.kind]}. Every session shares this machine's ${cores} cores; on 23 Oct 2026 eight uncapped \`yes\` loops starved the kernel's RCU thread and WSL had to be restarted (#2710).
 

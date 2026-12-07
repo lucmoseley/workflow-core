@@ -31,6 +31,8 @@ const WATCH_MS = 1000;
  *   resolveTopic: import("./refill-panel.js").TopicResolver,
  *   returnFocus: import("./refill-panel.js").FocusReturner,
  *   isAlive: (pid: number) => boolean, now: () => number,
+ *   readMoved: () => string|null, isBusy: () => boolean,
+ *   exec: (program: string) => void, log: (line: string) => void,
  *   reportCrash: (err: unknown) => void}} io
  */
 function openPanel({
@@ -44,6 +46,10 @@ function openPanel({
 	returnFocus,
 	isAlive,
 	now,
+	readMoved,
+	isBusy,
+	exec,
+	log,
 	reportCrash,
 }) {
 	const { crash, isRestored } = holdTerminal({
@@ -155,13 +161,40 @@ function openPanel({
 		stdout.write(CLEAR);
 		draw();
 	});
+	/** @type {string|null} */
+	let refused = null;
+	let moving = false;
+	/** @param {string} program */
+	const handOver = (program) => {
+		stdin.setRawMode(false);
+		stdout.write(SCREEN_OFF);
+		try {
+			exec(program);
+		} catch (err) {
+			refused = program;
+			stdin.setRawMode(true);
+			stdout.write(SCREEN_ON);
+			draw();
+			log(
+				`refill-panel: staying on this panel's code, ${program} would not run: ${err instanceof Error ? err.message : err}`,
+			);
+		}
+	};
 	const poll = () => {
-		panel.refreshStatus().catch(crash);
+		if (!moving) panel.refreshStatus().catch(crash);
 	};
 	poll();
 	setInterval(poll, POLL_MS);
 	setInterval(() => {
-		if (!isAlive(pid)) proc.exit(0);
+		if (!isAlive(pid)) {
+			proc.exit(0);
+			return;
+		}
+		const moved = readMoved();
+		moving = moved !== null && moved !== refused;
+		if (!moving || isBusy()) return;
+		moving = false;
+		handOver(/** @type {string} */ (moved));
 	}, WATCH_MS);
 }
 

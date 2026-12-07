@@ -6,6 +6,7 @@ const {
 	unmask,
 	walkCommands,
 } = require("./shell-parse.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { escapeRe } = require("./regex-group.mts");
 const { findStarts, literal, runText, scanFlags } = require("./shell-words.js");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
@@ -87,7 +88,17 @@ function decide(raw, ctx) {
 			inWatch: false,
 		},
 	};
-	walkCommands(parsed, (cmd) => judge(scene, cmd), ctx);
+	// #7192
+	const refused = walkCommands(parsed, (cmd) => judge(scene, cmd), {
+		...ctx,
+		judged: (cmd) =>
+			cmd.runs().some(({ words: [head] }) => isSearch(head ?? "")),
+		observe: (cmd) => {
+			if (cmd.runs().some(({ words: [head] }) => MOVERS.has(head ?? "")))
+				scene.judgement.moved = true;
+		},
+	});
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	const { judgement } = scene;
 	if (!judgement.fires)
 		return judgement.heavyTree ? { injectRules: ["heavy-tree-search"] } : null;
@@ -291,6 +302,11 @@ const SEARCHES = new Map([
 	["rg", RG_KIND],
 ]);
 
+const MOVERS = new Set(["cd", "pushd", "popd"]);
+
+/** @param {string} head */
+const isSearch = (head) => SEARCHES.has(head) || head === "find";
+
 /**
  * @param {string} w
  * @param {string} root
@@ -318,8 +334,6 @@ function judge(scene, { segment, words, runs }) {
 		const launched = run.chdirs.length > 0;
 		if (kind)
 			judgeSearch(scene, { ...own, base, cwd, launched, head, kind, args });
-		else if (head === "cd" || head === "pushd" || head === "popd")
-			scene.judgement.moved = true;
 		else if (head === "find") judgeFind(scene, args, cwd);
 	}
 }

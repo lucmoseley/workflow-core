@@ -1,4 +1,4 @@
-const { denyText, shown } = require("./guard-verdict.js");
+const { denyText, fallbackDeny, shown } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { compileEre } = require("./posix-ere.js");
@@ -125,6 +125,8 @@ const breDiffers = (line) =>
 	line.slice(1).includes("^") ||
 	line.replace(/\$$/, "").includes("$");
 
+const GREPS = ["grep", "egrep", "fgrep"];
+
 /** @param {string} whole */
 function newState(whole) {
 	const namesShell = whole.includes("$$") || whole.includes("$PPID");
@@ -139,6 +141,7 @@ function newState(whole) {
 		/** @type {Finding[]} */
 		found: [],
 		afterPs: false,
+		grepFed: false,
 		psGreps: 0,
 		psGrepUnsure: false,
 		/** @type {{ pattern: string, mode: string }[]} */
@@ -245,14 +248,10 @@ const psArm = (key) =>
  * @param {string[]} spans
  */
 function judge(st, c, spans) {
-	const word = c.words[0];
+	const [word, ...args] = c.words;
 	if (word === undefined) return;
 	const cmd = base(word);
-	const args = c.words.slice(1);
-
-	if (st.wantArgv)
-		st.argvText += `\n${[cmd, ...args.map((w) => literal(w, spans).text)].join(" ")}`;
-	if (st.psPiped) trackPsGrep(st, cmd, args, spans);
+	if (st.grepFed && GREPS.includes(cmd)) judgeGrep(st, cmd, args, spans);
 	if (st.claudeNamed && cmd === "ps" && psCountsComm(args, spans))
 		st.commCount = true;
 	if (cmd === "pgrep" || cmd === "pkill") judgePgrep(st, c, cmd, spans);
@@ -260,18 +259,29 @@ function judge(st, c, spans) {
 
 /**
  * @param {State} st
- * @param {string} cmd
- * @param {string[]} args
+ * @param {Command} c
  * @param {string[]} spans
  */
-function trackPsGrep(st, cmd, args, spans) {
-	const fed = st.afterPs;
-	st.afterPs = false;
-	if (cmd === "ps") st.afterPs = true;
-	else if (["grep", "egrep", "fgrep"].includes(cmd) && fed) {
-		st.afterPs = true;
-		judgeGrep(st, cmd, args, spans);
-	}
+function observe(st, { words: [word, ...args] }, spans) {
+	if (word === undefined) return;
+	const cmd = base(word);
+	if (st.wantArgv)
+		st.argvText += `\n${[cmd, ...args.map((w) => literal(w, spans).text)].join(" ")}`;
+	if (!st.psPiped) return;
+	st.grepFed = st.afterPs && GREPS.includes(cmd);
+	st.afterPs = cmd === "ps" || st.grepFed;
+}
+
+/**
+ * @param {State} st
+ * @param {import("./shell-parse.js").Command} c
+ */
+function isJudged(st, { words: [word] }) {
+	if (word === undefined) return false;
+	const cmd = base(word);
+	if (cmd === "pgrep" || cmd === "pkill") return true;
+	if (cmd === "ps") return st.psPiped || st.claudeNamed;
+	return st.psPiped && GREPS.includes(cmd);
 }
 
 /**
@@ -378,7 +388,12 @@ function pgrepWarning(kind, cmd) {
 function decide(whole, ctx) {
 	const parsed = parseCommand(whole);
 	const st = newState(whole);
-	walkCommands(parsed, (c) => judge(st, c, parsed.spans), ctx);
+	const refused = walkCommands(parsed, (c) => judge(st, c, parsed.spans), {
+		...ctx,
+		judged: (c) => isJudged(st, c),
+		observe: (c) => observe(st, c, parsed.spans),
+	});
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	const v = verdict(st, `/bin/bash -c ${whole}${st.argvText}`);
 	if ("deny" in v) return { deny: denyText(ctx, v.echoed, v.deny) };
 	if (st.claudeNamed && whole.includes("/proc/") && COMM_PATH.test(whole))

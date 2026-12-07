@@ -1,6 +1,7 @@
+const { perCommand } = require("./per-command.mts");
 const { ghWords, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
-const { ruleOrFallback, shown } = require("./guard-verdict.js");
+const { fallbackDeny, ruleOrFallback, shown } = require("./guard-verdict.js");
 const { trimEndRun } = require("./trim-run.mts");
 
 /**
@@ -70,10 +71,11 @@ function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	/** @type {Decision | null} */
 	let verdict = null;
-	walkCommands(
+	const firesOf = perCommand(sweepFires);
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (let n = sweepFires(cmd); n > 0 && !verdict; n--) {
+			for (let n = firesOf(cmd); n > 0 && !verdict; n--) {
 				const spend = ctx.spendSweep(ctx.env);
 				if ("fault" in spend) {
 					// lucmoseley/mantahostels#103
@@ -85,9 +87,9 @@ function decide(command, ctx) {
 				if (spend.out) verdict = { deny: refusal(spend, cmd, ctx) };
 			}
 		},
-		ctx,
+		{ ...ctx, judged: (cmd) => firesOf(cmd) > 0 },
 	);
-	return verdict;
+	return fell === null ? verdict : fallbackDeny(ctx, fell);
 }
 
 module.exports = { field: "command", noun: "command", decide };
