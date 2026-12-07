@@ -13,6 +13,8 @@ const RETRY_MS = HOUR_MS / 2;
 const STALE_MS = 24 * HOUR_MS;
 // guess, #4579
 const KEPT = 5;
+// guess, #6626
+const SKEW_MS = 60 * 1000;
 const ATTEMPTED = "attempted";
 const PASSED = "passed";
 const HELD = /^(\d+)\.csv$/;
@@ -46,16 +48,20 @@ function readHeldRuns(dir) {
 }
 
 /**
+ * #6626
  * @param {string} dir
  * @param {string} name
+ * @param {number} now
  * @returns {number|null}
  */
-function readStamp(dir, name) {
+function readStamp(dir, name, now) {
+	let at;
 	try {
-		return fs.statSync(path.join(dir, name)).mtimeMs;
+		at = fs.statSync(path.join(dir, name)).mtimeMs;
 	} catch {
 		return null;
 	}
+	return at - now > SKEW_MS ? null : at;
 }
 
 /**
@@ -76,8 +82,8 @@ function writeStamp(dir, name, now) {
  * @param {number} now
  */
 function claimDueCheck(dir, now) {
-	const passed = readStamp(dir, PASSED);
-	const attempted = readStamp(dir, ATTEMPTED);
+	const passed = readStamp(dir, PASSED, now);
+	const attempted = readStamp(dir, ATTEMPTED, now);
 	if (passed !== null && now - passed < CHECK_MS) return false;
 	if (attempted !== null && now - attempted < RETRY_MS) return false;
 	writeStamp(dir, ATTEMPTED, now);
@@ -127,8 +133,10 @@ function latestTimings(root, { now = Date.now(), fetch = fetchNewest } = {}) {
 	} catch (error) {
 		failed = caught(error).message.trim();
 	}
-	const passed = readStamp(dir, PASSED);
-	if (passed === null || now - passed >= STALE_MS)
+	const passed = readStamp(dir, PASSED, now);
+	if (passed === null)
+		return { file: null, failed: failed ?? "no passed check is on record" };
+	if (now - passed >= STALE_MS)
 		return {
 			file: null,
 			failed: failed ?? "the last passed check is a day old",
