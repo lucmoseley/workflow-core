@@ -165,6 +165,11 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"a search in a later segment",
 		],
 		[
+			"f=-r; grep $f PAT",
+			"f=-r; grep $f PAT <EXP>",
+			"a recursive flag a variable settles, judged as bash runs it (#7192)",
+		],
+		[
 			'flock /l -c "grep -rn gp_begin ."',
 			"grep -rn gp_begin <EXP>",
 			"a flock -c string's search",
@@ -307,13 +312,6 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 		expect(fix).toContain(".claude");
 		expect(fix).toContain("newdir");
 	});
-});
-
-it("judges the flag a variable settles, as bash runs it (#7192)", () => {
-	expect(warning("f=-r; grep $f PAT")).toContain(
-		"That is your search with its root expanded",
-	);
-	expect(logs).toEqual([]);
 });
 
 describe("a search that does not read the whole project directory passes untouched", () => {
