@@ -28,6 +28,8 @@ const HOUR = 60 * 60 * 1000;
 const CHECK_MS = 6 * HOUR;
 const RETRY_MS = HOUR / 2;
 const STALE_MS = 24 * HOUR;
+const YEAR = 365 * 24 * HOUR;
+const SKEW_MS = 60 * 1000;
 const row = (seconds: number) => [
 	{ file: "a.test.ts", seconds, tests: 1, status: "passed", notRun: [] },
 ];
@@ -119,6 +121,43 @@ describe("latestTimings", () => {
 		expect(
 			latestTimings(repo, { now: T0 + STALE_MS + RETRY_MS, fetch: failing }),
 		).toEqual({ file: null, failed: "HTTP 502: Bad Gateway" });
+	});
+
+	const stampAt = (name: string, at: number) => {
+		fs.writeFileSync(path.join(cache, name), "");
+		fs.utimesSync(path.join(cache, name), new Date(at), new Date(at));
+	};
+
+	it("checks at once where the stamps are dated past now, as a run under a shifted clock leaves them (#6626)", () => {
+		latestTimings(repo, { now: T0 + YEAR, fetch: github(7).fetch });
+		const gh = github(9);
+		expect(latestTimings(repo, { now: T0, fetch: gh.fetch })).toEqual({
+			file: path.join(cache, "9.csv"),
+			failed: null,
+		});
+		expect(gh.calls).toEqual([false]);
+		expect(fs.statSync(path.join(cache, "passed")).mtimeMs).toBe(T0);
+	});
+
+	it("reads none where the only passed stamp is dated past now and the check fails (#6626)", () => {
+		latestTimings(repo, { now: T0 + YEAR, fetch: github(7).fetch });
+		expect(latestTimings(repo, { now: T0, fetch: failing })).toEqual({
+			file: null,
+			failed: "HTTP 502: Bad Gateway",
+		});
+		expect(
+			latestTimings(repo, { now: T0 + RETRY_MS - 1, fetch: failing }),
+		).toEqual({ file: null, failed: "no passed check is on record" });
+	});
+
+	it("still holds off for a stamp a racing process dated a moment past now", () => {
+		latestTimings(repo, { now: T0, fetch: github(7).fetch });
+		stampAt("passed", T0 + SKEW_MS);
+		const gh = github(7);
+		expect(latestTimings(repo, { now: T0, fetch: gh.fetch }).file).toBe(
+			path.join(cache, "7.csv"),
+		);
+		expect(gh.calls).toEqual([]);
 	});
 
 	it("reads none where nothing is held and no green run holds reports", () => {
