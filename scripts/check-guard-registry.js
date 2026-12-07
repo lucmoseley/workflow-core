@@ -2773,7 +2773,9 @@ function readParentStaged(dirty) {
 		if (tree.error) return { paths, error: tree.error };
 		for (const p of whole) if (index.get(p) === tree.blobs.get(p)) paths.add(p);
 	}
-	for (const p of readMergedAlone(parents, index, whole)) paths.add(p);
+	const alone = readMergedAlone(parents, index, whole);
+	if (alone.merged === null) return { paths, error: alone.error };
+	for (const p of alone.merged) paths.add(p);
 	return { paths, error: null };
 }
 
@@ -2781,13 +2783,12 @@ function readParentStaged(dirty) {
  * @param {string[]} parents
  * @param {Map<string, string>} index
  * @param {string[]} whole
- * @returns {Set<string>}
  */
 function readMergedAlone(parents, index, whole) {
 	const [theirs] = parents;
 	return parents.length === 1 && theirs !== undefined
 		? readStagedAsMerged(root, theirs, index, whole)
-		: new Set();
+		: { merged: new Set(), error: null };
 }
 
 /**

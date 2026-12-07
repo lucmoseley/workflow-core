@@ -385,6 +385,26 @@ describe("a merge carries a row whose sides changed different files of its closu
 		},
 	);
 
+	it("refuses a merge whose clean-merge read of a library both sides changed fails, naming the failure (#7287)", () => {
+		const { root, git } = hunksChanged();
+		git("merge", "--no-ff", "--no-commit", "side");
+		const faulty = writeFaultyGit(
+			{ words: ["merge-tree", "--write-tree", "--name-only", "-z", "HEAD"] },
+			{ script: "echo broken >&2\nexit 128" },
+			{ under: path.join(root, ".git") },
+		);
+
+		const r = run(root, ["--against", "HEAD"], {
+			env: { ...buildEnv(root), WFC_GIT: faulty.git },
+		});
+
+		expect(r.code).toBe(1);
+		expect(faulty.hits()).toBe(1);
+		expect(r.report).toContain(
+			`not carried ${GUARD} — git's clean merge of ${LIB_A} went unread: git merge-tree failed (broken)`,
+		);
+	});
+
 	it("refuses an octopus merge with no row carried, in a line the queue lander's fix ticket keeps", () => {
 		const { git, tryGit, change, hooks } = mergeRepo();
 		git("branch", "third");
