@@ -2871,6 +2871,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`export PWD=/p; bash -c 'cd "$PWD"\ngh y'`, {}, "gh="],
 		[`bash -c 'cd "$PWD"\ngh y'`, { PWD: "/p" }, "gh="],
 		[`OLDPWD=/o bash -c 'cd "$OLDPWD"\ngh y'`, {}, "gh="],
+		[`IFS=b bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`env IFS=b bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`export IFS=b; bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
+		[`bash -c 'X=/ab; cd $X\ngh y'`, { IFS: "b" }, "gh=/ab"],
+		[`IFS=/ bash -c 'X=/b; cd $X\ngh y'`, {}, "gh=/b"],
 	])(
 		"walks a split shell script with the launch's own environment, %s (#6954)",
 		(command, vars, placed) => {
@@ -4769,6 +4774,17 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			vars,
 			isDir,
 		}).at(-1);
+
+	it.each([
+		["IFS=b flock /l -c 'X=/ab; cd $X; find . -x'", {}],
+		["export IFS=b; flock /l -c 'X=/ab; cd $X; find . -x'", {}],
+		["flock /l -c 'X=/ab; cd $X; find . -x'", { IFS: "b" }],
+	])(
+		"splits a -c script's words on bash's default IFS, not an inherited one: %s (#6954)",
+		(command, vars) => {
+			expect(runDirs(command, vars)?.at(-1)).toEqual(["/ab"]);
+		},
+	);
 
 	it.each([
 		["env -C / find . -x", [["/"]]],

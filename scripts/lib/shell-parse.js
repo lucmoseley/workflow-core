@@ -2558,7 +2558,7 @@ function isScriptOpen(lx, spans) {
 
 /**
  * @typedef {{ texts: string[], slots: HeredocBody[] }} MaskedLine
- * @typedef {{ head: string, start: string, launch: ChildLaunch, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
+ * @typedef {{ head: string, start: string, env: ChildEnv, tracker: InstanceType<typeof Lexer>, wordFrom: number, slots: HeredocBody[] }} OpenScript
  * @typedef {{ tracker: InstanceType<typeof Lexer>, isOpenAfter: (line: string) => boolean, lines: string[], slots: HeredocBody[] }} HeldWord
  * @typedef {{ opener: MaskedLine, expands: boolean, backticks: BacktickFrame | null, body: string[], slots: HeredocBody[] }} HeldHeredoc
  */
@@ -2601,13 +2601,13 @@ function buildFallbackSplitter(lx, spans) {
 	};
 	let scriptJoins = 0;
 	/** @param {OpenScript} open @returns {MaskedLine} */
-	const maskScript = ({ head, start, launch, tracker, wordFrom, slots }) => {
+	const maskScript = ({ head, start, env, tracker, wordFrom, slots }) => {
 		scriptJoins++;
 		const { text, outer } = recordScriptSplices(tracker, wordFrom);
 		const entry = maskSubject(start, spans).masked;
 		const mark = [
-			launch.envReset ? ENV_RESET_SHELL : CHILD_SHELL_MARK,
-			...launch.own.map((w) => maskSubject(w, spans).masked),
+			env.envReset ? ENV_RESET_SHELL : CHILD_SHELL_MARK,
+			...env.own.map((w) => maskSubject(w, spans).masked),
 		].join(" ");
 		const inner = maskSubject(text, spans);
 		return {
@@ -2631,7 +2631,7 @@ function buildFallbackSplitter(lx, spans) {
 			script = {
 				head: line.slice(0, wordStart - operatorWidth),
 				start,
-				launch: parseChildLaunch(tracker, run, trackerSpans),
+				env: parseChildEnv(tracker, run, trackerSpans),
 				tracker,
 				wordFrom: tracker.prefix.length - wordSoFar.length,
 				slots: [...slots],
@@ -2938,16 +2938,16 @@ function scriptStart(run, spans) {
 		: null;
 }
 
-/** @typedef {{ envReset: boolean, own: string[] }} ChildLaunch */
+/** @typedef {{ envReset: boolean, own: string[] }} ChildEnv */
 
 /**
  * @param {InstanceType<typeof Lexer>} tracker @param {string[]} run @param {string[]} spans
- * @returns {ChildLaunch}
+ * @returns {ChildEnv}
  */
-function parseChildLaunch(tracker, run, spans) {
-	const resetLaunch = { envReset: true, own: [] };
-	if (!isShellScriptNext(run, spans)) return resetLaunch;
+function parseChildEnv(tracker, run, spans) {
+	const resetEnv = { envReset: true, own: [] };
 	const st = buildStrippedRun(run, spans);
+	if (!isShellScriptHead(st, spans)) return resetEnv;
 	const { words, assignStart, assignEnd, wi } = commandWords(
 		splitAtOpenWord(tracker).before,
 	);
@@ -2955,13 +2955,13 @@ function parseChildLaunch(tracker, run, spans) {
 		.slice(assignEnd + 1, wi)
 		.map((w) => literal(w, spans).text);
 	if (st.envReset || execFlags.some((f) => /^-[a-z]*c/.test(f)))
-		return resetLaunch;
+		return resetEnv;
 	const own = [...words.slice(assignStart, assignEnd), ...st.wrapperWords].map(
 		(w) => launchAssignmentText(w, spans),
 	);
 	return own.every((w) => w !== null)
 		? { envReset: false, own: /** @type {string[]} */ (own) }
-		: resetLaunch;
+		: resetEnv;
 }
 
 const SUBSTITUTION_RE = /\$\(|`|[<>]\(/;
@@ -2973,10 +2973,11 @@ const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
  */
 function launchAssignmentText(w, spans) {
 	const { text, known } = literal(w, spans);
-	const at = text.indexOf("=");
-	const name = text.slice(0, at);
-	if (at < 0 || !isName(name)) return null;
-	if (known) return `${name}=${shellQuoteAlways(text.slice(at + 1))}`;
+	const m = ASSIGNMENT.exec(text);
+	if (m === null) return null;
+	const name = requiredGroup(m, 1, ASSIGNMENT);
+	if (known)
+		return `${name}=${shellQuoteAlways(requiredGroup(m, 2, ASSIGNMENT))}`;
 	const written = asWritten(w, spans);
 	return BARE_ASSIGNMENT_RE.test(w) && !SUBSTITUTION_RE.test(written)
 		? written
@@ -4524,6 +4525,7 @@ function enterChildShell(scope, mark) {
 		else env.delete(name);
 	}
 	for (const name of SHELL_SET) env.delete(name);
+	for (const [name, val] of SHELL_START) env.set(name, val);
 	const known = new Set([
 		...scope.locals.keys(),
 		...Object.keys(scope.vars),
@@ -9670,6 +9672,7 @@ const buildBareScope = (spans) => ({
 });
 
 const SHELL_SET = [...CD_SETS, "_"];
+const SHELL_START = new Map([["IFS", DEFAULT_IFS]]);
 
 /** @param {Chdir} cd @param {Scope} outer @returns {Scope} */
 function buildScriptScope({ vars = new Map(), envReset = false }, outer) {
@@ -9687,6 +9690,10 @@ function buildScriptScope({ vars = new Map(), envReset = false }, outer) {
 		const val = raw === undefined ? null : assignedValue(raw, scope);
 		if (val) locals.set(name, val);
 		else dead.add(name);
+	}
+	for (const [name, val] of SHELL_START) {
+		locals.set(name, val);
+		dead.delete(name);
 	}
 	return { ...scope, locals, dead, emptyNames: [] };
 }
@@ -10306,9 +10313,12 @@ const isScriptNext = (words, spans) =>
 
 /** @param {string[]} words @param {string[]} spans */
 function isShellScriptNext(words, spans) {
-	const [head, ...args] = buildStrippedRun(words, spans).ws.map(
-		(w) => literal(w, spans).text,
-	);
+	return isShellScriptHead(buildStrippedRun(words, spans), spans);
+}
+
+/** @param {Strip} st @param {string[]} spans @returns {boolean} */
+function isShellScriptHead(st, spans) {
+	const [head, ...args] = st.ws.map((w) => literal(w, spans).text);
 	return head !== undefined && isShellStringAwaited(afterSlash(head), args);
 }
 
