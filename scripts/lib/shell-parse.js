@@ -4726,13 +4726,24 @@ function evalScopeAt(walk, leading) {
  * @returns {ScopeVars}
  */
 function childScopeAt(walk, { wrapperWords, envClears }) {
+	const caller = buildScratchScope(walk.scope, copyVars(walk.scope));
 	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
-	enterChildShell(scope, CHILD_SHELL_MARK);
+	for (const [name, val] of scope.locals)
+		if (!scope.exported.has(name) || Array.isArray(val))
+			recordAssignment(scope, name, null);
 	let from = 0;
 	for (const clear of [...envClears, null]) {
 		const to = clear?.at ?? wrapperWords.length;
-		for (const name of assignPrefix(scope, wrapperWords.slice(from, to)))
+		const words = wrapperWords.slice(from, to);
+		harvest(caller, words, true);
+		const { harvested, unmodelled } = assignmentWrites(words, caller.spans);
+		forgetNames(caller, unmodelled);
+		forgetNames(scope, unmodelled);
+		for (const name of harvested) {
+			const val = caller.locals.get(name);
+			recordAssignment(scope, name, typeof val === "string" ? val : null);
 			scope.exported.add(name);
+		}
 		from = to;
 		if (clear !== null) clearChildEnv(scope, clear);
 	}
