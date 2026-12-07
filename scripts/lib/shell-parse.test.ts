@@ -2048,6 +2048,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		["cd /{b..b}; gh y", "gh="],
+		["cd /{b,c}; gh y", "gh="],
+		["cd /a{b,c}d/e; gh y", "gh="],
+		['D=/d; cd "$D"/{b..b}; gh y', "gh="],
+		["cd /{b}; gh y", "gh=/{b}"],
+		["cd '/{b..b}'; gh y", "gh=/{b..b}"],
+		["cd /\\{b,c}; gh y", "gh=/{b,c}"],
+		[`cd /\${HOME}/"x"'y'; gh y`, "gh=/h/xy"],
+		['X=/{b,c}; cd "$X"; gh y', "gh=/{b,c}"],
+		["X=/{b..b}; cd $X; gh y", "gh=/{b..b}"],
+	])(
+		"reads a cd target's brace as bash expands it: %s (#7231)",
+		(command, cwd) => {
+			expect(cwds(command, "/start", { HOME: "h" }).at(-1)).toBe(cwd);
+		},
+	);
+
+	it.each([
 		"cd -",
 		"cd",
 		"cd -P /a",

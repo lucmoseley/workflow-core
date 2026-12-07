@@ -18,6 +18,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	hasBraceExpansion,
 	unexpandedText,
 	typedWord,
 	commandName,
@@ -4702,7 +4703,9 @@ function moveCwd(walk, words, segIdx) {
 	if (
 		losesCwd(texts) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
-		arg === undefined
+		arg === undefined ||
+		// #7231
+		hasBraceExpansion(arg, walk.scope.spans)
 	) {
 		loseCwd(walk, words);
 		return null;
@@ -9597,7 +9600,8 @@ function chdirArg(cd, scope) {
 			resolved: cd.dir ? { path: cd.dir } : { empty: true },
 			emptyNames: [],
 		};
-	if (isGlobPattern(cd.dir)) return none;
+	if (isGlobPattern(cd.dir) || hasBraceExpansion(cd.dir, scope.spans))
+		return none;
 	const inner = cd.vars ? buildScriptScope(cd, scope) : scope;
 	const r = pathArg(cd.dir, inner);
 	if (r && "path" in r && r.path.startsWith("-")) return none;
