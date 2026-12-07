@@ -948,6 +948,34 @@ describe("lib/suite-background.js", () => {
 		},
 	);
 
+	it("drops every wrapper one typed word holds, in one edit (#7043)", () => {
+		for (const [command, fix] of [
+			['x="nohup setsid"; $x npm run test &', 'x="nohup setsid"; npm run test'],
+			[
+				`a=(nohup setsid); "\${a[@]}" npm run test &`,
+				"a=(nohup setsid); npm run test",
+			],
+			[
+				'x="nohup setsid npm"; $x run test &',
+				'x="nohup setsid npm"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout 9"; $x npm run test',
+				'x="timeout 9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout"; y="9 timeout 9"; $x $y npm run test',
+				'x="timeout"; y="9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout"; y="9 nohup"; $x $y npm run test &',
+				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
+			],
+			["timeout 9 env timeout 9 npm run test", "env npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
 			[
