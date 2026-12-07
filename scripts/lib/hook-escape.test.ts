@@ -283,19 +283,16 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	it.each([
 		"e=env; $e WFC_ALLOW_BRANCH=1 git commit",
 		"e=env; $e WFC_ALLOW_BRANCH=1 git commit; source x",
-	])(
-		"%s, its head read before any source, is refused: the pair of the #6952 case below and of the after-the--c source rows above",
-		(command) => {
-			expect(denial(command)).toContain(FRAMING);
-		},
-	);
+	])("%s, its head read before any source, is refused (#6952)", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
 
 	it.each([
 		"e=env; source x; $e WFC_ALLOW_BRANCH=1 git commit",
 		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 	])(
-		"%s, whose head a sourced file may have rewritten, passes logged as unjudged (#6952)",
+		"%s, whose head a sourced file may have rewritten, passes logged as unjudged where its head read before any source is refused (#6952)",
 		passesUnjudged,
 	);
 });
@@ -367,14 +364,10 @@ describe("an eval spelled split by quotes or a backslash is read as eval (#6789)
 		'e"v"al "$X"',
 		'ev\\\nal "$X"',
 		"$'ev'al \"$X\"",
-	])("%s, whose text cannot be read, passes logged as unjudged", (command) => {
-		const log = vi.fn();
-		expect(denial(command, { log })).toBeNull();
-		expect(log).toHaveBeenCalledWith(
-			expect.stringContaining("went unjudged"),
-			expect.any(String),
-		);
-	});
+	])(
+		"%s, whose text cannot be read, passes logged as unjudged",
+		passesUnjudged,
+	);
 
 	it.each([
 		"ev''al 'WFC_ALLOW_BRANCH=1 git commit -m x'",
@@ -472,14 +465,7 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'watch "$1"',
 	])(
 		"%s, whose inline script cannot be settled, passes logged as unjudged",
-		(command) => {
-			const log = vi.fn();
-			expect(denial(command, { log })).toBeNull();
-			expect(log).toHaveBeenCalledWith(
-				expect.stringContaining("went unjudged"),
-				expect.any(String),
-			);
-		},
+		passesUnjudged,
 	);
 
 	it.each([
