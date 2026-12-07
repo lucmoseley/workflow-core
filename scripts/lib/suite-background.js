@@ -11,6 +11,8 @@ const {
 	asWritten,
 	backgroundPlaces,
 	chainAt,
+	commandFallback,
+	entryAt,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
@@ -19,6 +21,7 @@ const {
 	typedPlaces,
 	unwrap,
 	walkCommands,
+	wordBeforeRedirect,
 } = require("./shell-parse.js");
 const {
 	afterSlash,
@@ -26,6 +29,7 @@ const {
 	buildRunLaunchPorts,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
+const { fallbackDeny } = require("./guard-verdict.js");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { noop } = require("./noop.js");
@@ -98,11 +102,17 @@ function foregroundAmp(text, amp, drops) {
  * @returns {TextEdit}
  */
 function dropWord(typed, text) {
+	const { from, last } = typedEnds(typed);
+	return { from, to: pastBlanks(text, last + 1), put: "" };
+}
+
+/** @param {number[]} typed */
+function typedEnds(typed) {
 	const [from] = typed;
 	const last = typed.at(-1);
 	if (from === undefined || last === undefined)
-		throw new Error("dropWord: a word with no typed characters");
-	return { from, to: pastBlanks(text, last + 1), put: "" };
+		throw new Error("suite-background: a word with no typed characters");
+	return { from, last };
 }
 
 /** @param {string} quote @param {string} body @param {string} untimed */
@@ -135,12 +145,60 @@ function swapWords(seg, swaps) {
 
 /** @param {string[]} words @param {string[]} drop @param {string[]} put */
 function swap(words, drop, put) {
-	const at = words.findIndex((_, i) =>
-		drop.every((w, j) => words[i + j] === w),
-	);
-	return at < 0
-		? null
-		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
+	for (let at = 0; at < words.length; at++) {
+		const matched = matchDrop(words, at, drop);
+		if (matched)
+			return [
+				...words.slice(0, at),
+				...put,
+				...matched.kept,
+				...words.slice(matched.end),
+			];
+	}
+	return null;
+}
+
+const REDIRECT_OPENER = /^(?:\d+|\{\w+\}|&)?[<>]/;
+const STUCK_REDIRECT_OPENER = /^&?[<>]/;
+const BARE_REDIRECT = /^(?:\d+|\{\w+\}|&)?(?:[<>]+&?|>\||<<-)$/;
+
+/**
+ * #7216
+ * @param {string[]} words @param {number} at @param {string[]} drop
+ * @returns {{ kept: string[], end: number } | null}
+ */
+function matchDrop(words, at, drop) {
+	/** @type {string[]} */
+	const kept = [];
+	let i = at;
+	/** @param {string} redirect @returns {number} */
+	const keep = (redirect) => {
+		kept.push(redirect);
+		const target = BARE_REDIRECT.test(redirect) ? words[i] : undefined;
+		if (target === undefined) return 0;
+		kept.push(target);
+		return 1;
+	};
+	for (const [j, w] of drop.entries()) {
+		for (let word = words[i]; j > 0 && word !== undefined; word = words[i]) {
+			if (!REDIRECT_OPENER.test(word) || word === w) break;
+			i++;
+			i += keep(word);
+		}
+		const word = words[i];
+		if (word === undefined) return null;
+		i++;
+		if (word === w) continue;
+		const rest = word.slice(w.length);
+		if (
+			!word.startsWith(w) ||
+			/^\d+$/.test(w) ||
+			!STUCK_REDIRECT_OPENER.test(rest)
+		)
+			return null;
+		i += keep(rest);
+	}
+	return { kept, end: i };
 }
 
 /** @param {boolean} snapshot */
@@ -160,17 +218,98 @@ const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none lef
 const TIMED_TEXT = `This suite is WRAPPED IN A SHELL \`timeout\`, which kills it with no result and no pass/fail marker when the clock runs out — and the clock counts time spent waiting in the \`--queue\` too. The Bash tool's own timeout does not kill it: an overrun is moved to the background and notifies, and you ${WAIT_SLOT} If guard-suite-concurrency refuses the re-issue, take its corrected command. A run naming its own test files is not refused. Genuinely need the shell timeout? Prefix the command with \`WFC_SUITE_TIMEOUT=1\`.`;
 
 /**
- * @typedef {object} Judged
+ * #6827
+ * @param {Judged} cmd
+ * @param {number[]} indices
+ * @param {string[]} spans
+ * @returns {string[] | null}
+ */
+function typedSpelling(cmd, indices, spans) {
+	const cover = typedCover(cmd, indices, spans);
+	return cover.every((c) => c.quotedRest.length === 0)
+		? cover.map((c) => c.spelling)
+		: null;
+}
+
+/**
+ * #6827
+ * @param {Judged} cmd
+ * @param {number[]} indices
+ * @param {string[]} spans
+ * @returns {TypedCover[]}
+ */
+function typedCover(cmd, indices, spans) {
+	return [...new Set(indices.map((i) => typedWordAt(cmd, i)))].map((source) => {
+		const fields = cmd.typed.flatMap((t, i) => (t === source ? [i] : []));
+		const quotedRest = fields
+			.filter((i) => !indices.includes(i))
+			.map((i) => shellQuote(literal(wordAt(cmd, i), spans).text));
+		return {
+			start: source.start,
+			spelling: spellingOf(cmd, source, fields),
+			quotedRest,
+		};
+	});
+}
+
+/**
+ * @param {Judged} cmd @param {import("./shell-parse.js").TypedWord} source
+ * @param {number[]} fields
+ */
+function spellingOf(cmd, source, fields) {
+	const [only, extra] = fields;
+	const own =
+		only === undefined || extra !== undefined ? null : wordAt(cmd, only);
+	const spelt = wordBeforeRedirect(source.text);
+	return own !== null && spelt.startsWith(own) ? own : spelt;
+}
+
+/**
+ * #7043
+ * @param {Judged} cmd
+ * @param {number[][]} wrappers
+ * @returns {number[][]}
+ */
+function sharedWordGroups(cmd, wrappers) {
+	/** @type {number[][]} */
+	let groups = [];
+	for (const took of wrappers) {
+		const sources = new Set(took.map((i) => typedWordAt(cmd, i)));
+		/** @param {number[]} g */
+		const shares = (g) => g.some((i) => sources.has(typedWordAt(cmd, i)));
+		const merged = new Set([took, ...groups.filter(shares)].flat());
+		groups = [
+			...groups.filter((g) => !shares(g)),
+			[...merged].sort((a, b) => a - b),
+		];
+	}
+	return groups.sort(
+		(a, b) =>
+			entryAt(a, 0, "word of a wrapper group") -
+			entryAt(b, 0, "word of a wrapper group"),
+	);
+}
+
+/** @param {Walked} cmd @param {number} at */
+const wordAt = (cmd, at) => entryAt(cmd.words, at, "field");
+
+/** @param {Judged} cmd @param {number} at */
+const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
+
+/**
+ * @typedef {object} Walked
  * @property {string} segment
+ * @property {number} segIdx
  * @property {string[]} words
- * @property {number[]} starts
+ * @property {import("./shell-parse.js").TypedWord[]} typed
  * @property {string[]} leading
  * @property {() => [Run, ...Run[]]} runs
- * @property {Chain} chain
- * @property {number[] | null} textAt
+ * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ * @typedef {Walked & { chain: Chain, textAt: number[] | null }} Judged
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string }} Timed
  * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
+ * @typedef {{ start: number, spelling: string, quotedRest: string[] }} TypedCover
  * @typedef {object} ScriptRead
  * @property {Run} run
  * @property {string[]} words
@@ -196,6 +335,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	let escaped = false;
 	let snapshot = true;
 	let detached = false;
+	/** @type {import("./shell-parse.js").RefusedCommand | null} */
+	let innerFell = null;
 	/** @type {Timed[]} */
 	const timed = [];
 	/** @type {TextEdit[]} */
@@ -209,9 +350,27 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {number} at
 	 */
 	const typedAt = (cmd, at) => {
-		const word = cmd.words[at];
-		const start = cmd.starts[at];
-		if (word === undefined || start === undefined || !cmd.textAt) return null;
+		const [word] = typedSpelling(cmd, [at], spans) ?? [];
+		return word === undefined
+			? null
+			: placed(cmd, typedWordAt(cmd, at).start, word);
+	};
+	/** @param {Judged} cmd @param {number[]} indices */
+	const scriptEnds = (cmd, indices) => {
+		const [firstAt] = indices;
+		const lastAt = indices.at(-1);
+		return {
+			first: firstAt === undefined ? undefined : typedAt(cmd, firstAt)?.[0],
+			last: lastAt === undefined ? undefined : typedAt(cmd, lastAt)?.at(-1),
+		};
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {number} start
+	 * @param {string} word
+	 */
+	const placed = (cmd, start, word) => {
+		if (!cmd.textAt) return null;
 		const from = asWritten(cmd.segment.slice(0, start), spans).length;
 		const length = asWritten(word, spans).length;
 		const found = cmd.textAt.slice(from, from + length);
@@ -230,19 +389,36 @@ function findLaunches(parsed, ctx, portsOf) {
 			detached = true;
 		}
 		const detachers = launches.flatMap(({ run }) =>
-			run.typedWrappers.filter((took) =>
-				isDetacherWord(cmd.words[took[0] ?? -1], ["nohup", "setsid"]),
+			sharedWordGroups(
+				cmd,
+				run.typedWrappers.filter((took) =>
+					isDetacherWord(wrapperHead(cmd, took), DETACHERS),
+				),
 			),
 		);
 		if (detachers.length > 0) detached = true;
-		for (const at of detachers.flat()) {
-			const word = typedAt(cmd, at);
-			if (word) drops.push(dropWord(word, text));
+		for (const took of detachers) {
+			const edits = typedCover(cmd, took, spans).map((c) => coverEdit(cmd, c));
+			if (edits.every((e) => e !== null)) drops.push(...edits);
 			else
 				ctx.log(
-					`suite-background: the detacher \`${cmd.words[at]}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+					`suite-background: the detacher \`${wrapperHead(cmd, took)}\` sits where the re-issue cannot place it — it is re-issued as typed`,
 				);
 		}
+	};
+	/**
+	 * #6827
+	 * @param {Judged} cmd
+	 * @param {TypedCover} cover
+	 * @returns {TextEdit | null}
+	 */
+	const coverEdit = (cmd, cover) => {
+		const at = placed(cmd, cover.start, cover.spelling);
+		if (!at) return null;
+		if (cover.quotedRest.length === 0) return dropWord(at, text);
+		const { from, last } = typedEnds(at);
+		const stuck = STUCK_REDIRECT_OPENER.test(text.slice(last + 1)) ? " " : "";
+		return { from, to: last + 1, put: cover.quotedRest.join(" ") + stuck };
 	};
 	/** @param {Judged} cmd @param {number} segIdx */
 	const noteDisown = (cmd, segIdx) => {
@@ -265,37 +441,44 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const noteLaunch = (leading, run) => {
-		const { words, wrapperWords } = run;
+		const { words } = run;
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
-		if (carriesVar("WFC_SUITE_DETACH", leading, wrapperWords)) escaped = true;
+		if (carriesVar("WFC_SUITE_DETACH", leading, run)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
 	/**
 	 * @param {Judged} cmd
-	 * @param {Run} first
+	 * @param {Run} run
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
-	const typedTimeouts = (
-		cmd,
-		{ words, wrapperWords, typedWrappers },
-		launch,
-	) => {
+	const typedTimeouts = (cmd, run, launch) => {
+		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, wrapperWords)) return [];
-		return typedWrappers
-			.map((at) => at.map((i) => cmd.words[i] ?? ""))
-			.filter(([w = ""]) => isTimeoutWord(w));
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
+		return sharedWordGroups(
+			cmd,
+			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
+		).map((group) => {
+			const cover = typedCover(cmd, group, spans);
+			return /** @type {[string[], string[]]} */ ([
+				cover.map((c) => c.spelling),
+				cover.flatMap((c) => c.quotedRest),
+			]);
+		});
 	};
+	/** @param {Walked} cmd @param {number[]} took */
+	const wrapperHead = (cmd, took) =>
+		wordAt(cmd, entryAt(took, 0, "word of a typed wrapper"));
 	/** @param {string} w */
 	const isTimeoutWord = (w) => afterSlash(literal(w, spans).text) === "timeout";
 	/** @param {string | undefined} word @param {string[]} names */
 	const isDetacherWord = (word, names) =>
 		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
 	/**
-	 * @param {Judged} cmd
+	 * @param {Walked} cmd
 	 * @param {ScriptRun} script
 	 * @returns {ScriptRead}
 	 */
@@ -306,11 +489,20 @@ function findLaunches(parsed, ctx, portsOf) {
 		const parsedBody = parseCommand(body);
 		const inner = findLaunches(
 			parsedBody,
-			{ ...ctx, cwds: run.entryDirs() },
+			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
 			portsOf,
 		);
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
+	/**
+	 * @param {Walked} cmd
+	 * @param {Run[]} runs
+	 * @returns {ScriptRead[]}
+	 */
+	const scriptsReachingLaunch = (cmd, runs) =>
+		distinctScripts(runs)
+			.map((script) => parseScriptBody(cmd, script))
+			.filter(({ inner }) => inner.foundSuite || inner.fell !== null);
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRead} script
@@ -331,8 +523,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			return;
 		}
 		const fixed = reemit(body, inner.detach.edits);
-		const first = typedAt(cmd, wordIndices[0] ?? -1)?.[0];
-		const last = typedAt(cmd, wordIndices.at(-1) ?? -1)?.at(-1);
+		const { first, last } = scriptEnds(cmd, wordIndices);
 		if (
 			fixed !== null &&
 			first !== undefined &&
@@ -355,8 +546,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		cmd,
 		{ run, words, literals, body, parsedBody, inner },
 	) => {
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run.wrapperWords))
-			return null;
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return null;
 		if (inner.timed.length === 0) return null;
 		const untimed = applyTimed(
 			{ text: body, parsed: parsedBody },
@@ -386,20 +576,43 @@ function findLaunches(parsed, ctx, portsOf) {
 			to: asWritten(swapped ?? cmd.segment, spans),
 		});
 	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRead} script
+	 */
+	const noteScript = (cmd, script) => {
+		const { inner } = script;
+		innerFell ??= inner.fell;
+		foundSuite ||= inner.foundSuite;
+		snapshot &&= inner.snapshot;
+		noteScriptDetach(cmd, script);
+	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {{ run: Run }[]} launches
+	 * @param {ScriptRead[]} scriptRuns
+	 */
+	const noteLaunchDetachers = (cmd, launches, scriptRuns) => {
+		const runs = launches.map(({ run }) => run);
+		const reaching = [
+			...launches,
+			...scriptRuns.filter(({ run }) => !runs.includes(run)),
+		];
+		if (reaching.length > 0) noteDetachers(cmd, reaching);
+	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
-		const [first, ...later] = cmd.runs();
+		const runs = cmd.runs();
+		const [first, ...later] = runs;
 		/** @type {{ run: Run, launch: import("./suite-launch.js").Launch }[]} */
 		const launches = [];
-		for (const run of first.words.length === 0 ? later : [first, ...later]) {
+		for (const run of first.words.length === 0 ? later : runs) {
 			const launch = noteLaunch(cmd.leading, run);
 			if (launch) launches.push({ run, launch });
 		}
-		if (launches.length > 0) noteDetachers(cmd, launches);
-		const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
-			(script) => parseScriptBody(cmd, script),
-		);
-		for (const script of scriptRuns) noteScriptDetach(cmd, script);
+		const scriptRuns = scriptsReachingLaunch(cmd, runs);
+		noteLaunchDetachers(cmd, launches, scriptRuns);
+		for (const script of scriptRuns) noteScript(cmd, script);
 		const swaps = timedSwaps(cmd, launches, scriptRuns);
 		if (swaps.length > 0) noteTimed(cmd, swaps);
 		judgeAfterSubstitution(cmd, first);
@@ -415,12 +628,12 @@ function findLaunches(parsed, ctx, portsOf) {
 			.map(({ run, launch }) => typedTimeouts(cmd, run, launch))
 			.filter((t) => t.length > 0);
 		return [
-			...timeouts.map((t) => /** @type {[string[], string[]]} */ ([t, []])),
+			...timeouts,
 			...scriptRuns.flatMap((script) => {
 				const put = buildScriptFix(cmd, script);
-				return put
-					? [/** @type {[string[], string[]]} */ ([script.words, put])]
-					: [];
+				const drop =
+					typedSpelling(cmd, script.wordIndices, spans) ?? script.words;
+				return put ? [/** @type {[string[], string[]]} */ ([drop, put])] : [];
 			}),
 		];
 	};
@@ -429,12 +642,9 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} first
 	 */
 	const judgeAfterSubstitution = (cmd, first) => {
-		const [named] = first.words;
-		const at = cmd.words.length - first.words.length;
-		if (named === undefined || cmd.words[at] !== named) return;
-		if (literal(named, spans).known) return;
-		const rest = cmd.words.slice(at + 1);
-		if (isTimedUnknownLaunch(cmd, first, rest)) {
+		const behind = afterSubstitution(cmd, first);
+		if (behind === null) return;
+		if (isTimedUnknownLaunch(cmd, first, behind.words)) {
 			ctx.log(
 				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
 			);
@@ -446,10 +656,25 @@ function findLaunches(parsed, ctx, portsOf) {
 				to: asWritten(cmd.segment, spans),
 			});
 		}
-		judge({
+		judge(behind);
+	};
+	/**
+	 * #7303
+	 * @template {Walked} C
+	 * @param {C} cmd
+	 * @param {Run} first
+	 * @returns {C | null}
+	 */
+	const afterSubstitution = (cmd, first) => {
+		const [named] = first.words;
+		const at = cmd.words.length - first.words.length;
+		if (named === undefined || cmd.words[at] !== named) return null;
+		if (literal(named, spans).known) return null;
+		const rest = cmd.words.slice(at + 1);
+		return {
 			...cmd,
 			words: rest,
-			starts: cmd.starts.slice(at + 1),
+			typed: cmd.typed.slice(at + 1),
 			runs: () => {
 				const [head, ...tail] = unwrap(rest, spans);
 				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
@@ -460,24 +685,62 @@ function findLaunches(parsed, ctx, portsOf) {
 				});
 				return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
 			},
-		});
+		};
 	};
 	/**
-	 * @param {Judged} cmd
+	 * #7303
+	 * @param {Walked} cmd
+	 * @returns {boolean}
+	 */
+	const reachesLaunch = (cmd) => {
+		const runs = cmd.runs();
+		if (
+			runs.some(
+				(run) =>
+					suiteLaunchKind(run.words.map(typed), portsOf(run)) !== null &&
+					(!isFedOnStdin(run) || isFramedOutside(cmd, run)),
+			)
+		)
+			return true;
+		if (scriptsReachingLaunch(cmd, runs).length > 0) return true;
+		const [first] = runs;
+		const behind = afterSubstitution(cmd, first);
+		if (behind === null) return false;
+		return (
+			isTimedUnknownLaunch(cmd, first, behind.words) || reachesLaunch(behind)
+		);
+	};
+	/**
+	 * #7310
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 */
+	const isFramedOutside = (cmd, run) => {
+		if (commandFallback(parsed, cmd.segIdx, ctx.fallback) !== null) return true;
+		const heads = run.typedWrappers.map((took) => wrapperHead(cmd, took));
+		const detaches =
+			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).head).length > 0 ||
+			heads.some((word) => isDetacherWord(word, DETACHERS));
+		return (
+			(detaches && !carriesVar("WFC_SUITE_DETACH", cmd.leading, run)) ||
+			(heads.some(isTimeoutWord) &&
+				!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run))
+		);
+	};
+	/**
+	 * @param {Walked} cmd
 	 * @param {Run} first
 	 * @param {string[]} rest
 	 */
 	const isTimedUnknownLaunch = (cmd, first, rest) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first.wrapperWords) &&
-		first.typedWrappers.some(([w]) =>
-			isTimeoutWord(cmd.words[w ?? -1] ?? ""),
-		) &&
+		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, first) &&
+		first.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took))) &&
 		[[], ["npm"], ["node"]].some((head) => {
 			const words = [...head, ...rest];
 			const launch = suiteLaunchKind(words.map(typed), portsOf(first));
 			return launch !== null && isUnbounded(launch, words, spans);
 		});
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(walked) => {
 			const chain = chainAt(parsed, walked.segIdx);
@@ -489,7 +752,10 @@ function findLaunches(parsed, ctx, portsOf) {
 			if (!chains.has(walked.segIdx)) noteDisown(cmd, walked.segIdx);
 			judge(cmd);
 		},
-		ctx,
+		{
+			...ctx,
+			judged: reachesLaunch,
+		},
 	);
 	const edits = detached
 		? [
@@ -499,6 +765,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			]
 		: [];
 	return {
+		fell: fell ?? innerFell,
 		foundSuite,
 		escaped,
 		snapshot,
@@ -573,6 +840,11 @@ function runsOf(typed) {
 	}
 	return out;
 }
+
+const DETACHERS = ["nohup", "setsid"];
+
+/** @param {Run} run */
+const isFedOnStdin = (run) => run.scriptWords?.length === 0;
 
 /** @param {Run[]} runs @returns {ScriptRun[]} */
 function distinctScripts(runs) {
@@ -652,23 +924,16 @@ function applyTimed({ text, parsed }, timed, ctx) {
 }
 
 /**
- * @param {string} command
- * @param {Ctx} ctx
- * @returns {import("./guard-entry.js").Decision | null}
+ * @param {{ command: string, parsed: import("./shell-parse.js").Parsed,
+ *   timed: Parameters<typeof applyTimed>[1],
+ *   detach: ReturnType<typeof findLaunches>["detach"] | null }} launch
+ * @param {Parameters<typeof decide>[1]} ctx
+ * @param {ReturnType<typeof buildRunLaunchPorts>} portsOf
+ * @returns {string}
  */
-function decide(command, ctx) {
-	const parsed = parseCommand(command);
-	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
-	const { foundSuite, escaped, snapshot, timed, detach } = findLaunches(
-		parsed,
-		ctx,
-		portsOf,
-	);
-	const detached = foundSuite && !escaped && detach.detached;
-	if (!detached && timed.length === 0) return null;
-
+function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
 	let fix = applyTimed({ text: command, parsed }, timed, ctx);
-	if (detached) {
+	if (detach) {
 		const { edits } =
 			timed.length === 0
 				? detach
@@ -681,12 +946,35 @@ function decide(command, ctx) {
 			);
 		fix = undetached ?? fix;
 	}
-	if (fix.trim() === "") {
-		ctx.log(
-			"the re-issue came out empty — the deny re-issues the command as typed",
-		);
-		fix = command;
-	}
+	if (fix.trim() !== "") return fix;
+	ctx.log(
+		"the re-issue came out empty — the deny re-issues the command as typed",
+	);
+	return command;
+}
+
+/**
+ * @param {string} command
+ * @param {Ctx} ctx
+ * @returns {import("./guard-entry.js").Decision | null}
+ */
+function decide(command, ctx) {
+	const parsed = parseCommand(command);
+	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
+	const { fell, foundSuite, escaped, snapshot, timed, detach } = findLaunches(
+		parsed,
+		ctx,
+		portsOf,
+	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
+	const detached = foundSuite && !escaped && detach.detached;
+	if (!detached && timed.length === 0) return null;
+
+	const fix = reissued(
+		{ command, parsed, timed, detach: detached ? detach : null },
+		ctx,
+		portsOf,
+	);
 	let reason = `${fixOpener(snapshot)}${fix}`;
 	if (snapshot && ctx.agent)
 		reason += `\nPast ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s the run moves to the background; then ${SUBAGENT_WAIT}`;

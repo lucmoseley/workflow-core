@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import type { ScriptOptions } from "./shell-parse.js";
 
 const {
 	memoScriptParse,
@@ -28,21 +29,28 @@ interface Run {
 	chdirs: unknown;
 }
 
+const CD_AND_ARRAY_COMMAND = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
+const LASTPIPE_SCRIPT = "echo | alias cd=false; cd /usr; gh x";
+const ALLEXPORT_SCRIPT = `$'D=/c; bash -c \\'cd /b; cd "$D"\\ngh x\\''`;
+const WALK_PORTS = { ...TEXT_ONLY_PORTS, cwd: "/r" };
+
+function walkParsedCommand(
+	command: string,
+	visit: Parameters<typeof walkCommands>[1],
+): void {
+	walkCommands(parseCommand(command), visit, WALK_PORTS);
+}
+
 function walkRuns(command: string): Run[] {
-	const parsed = parseCommand(command);
 	const runs: Run[] = [];
-	walkCommands(
-		parsed,
-		(cmd) => {
-			for (const run of cmd.runs())
-				runs.push({
-					words: run.words.map((w) => unmask(w, cmd.spans)),
-					dirs: run.dirs,
-					chdirs: run.chdirs,
-				});
-		},
-		{ ...TEXT_ONLY_PORTS, cwd: "/r" },
-	);
+	walkParsedCommand(command, (cmd) => {
+		for (const run of cmd.runs())
+			runs.push({
+				words: run.words.map((w) => unmask(w, cmd.spans)),
+				dirs: run.dirs(),
+				chdirs: run.chdirs,
+			});
+	});
 	return JSON.parse(
 		JSON.stringify(runs, (_key, value) =>
 			value instanceof Map ? [...value] : value,
@@ -50,8 +58,21 @@ function walkRuns(command: string): Run[] {
 	);
 }
 
+function expectSharedParsesMatchAlone(command: string, cores: number): Run[] {
+	const alone = walkRuns(command);
+	const shared = withScriptParseMemo(() =>
+		Array.from({ length: cores }, () => walkRuns(command)),
+	);
+	for (const runs of shared) expect(runs).toEqual(alone);
+	return alone;
+}
+
+function ghDirs(runs: Run[]): unknown[] {
+	return runs.filter((run) => run.words[0] === "gh").map((run) => run.dirs);
+}
+
 describe("memoScriptParse", () => {
-	it("computes equal inputs once inside the scope and every time outside it", () => {
+	it("computes equal inputs once inside the scope, and every time outside it returning the built value as is", () => {
 		const inside = counted();
 		withScriptParseMemo(() => {
 			memoScriptParse(["s", ["a"], null], inside.compute);
@@ -65,6 +86,20 @@ describe("memoScriptParse", () => {
 		memoScriptParse(["s", ["a"], null], outside.compute);
 		memoScriptParse(["s", ["a"], null], outside.compute);
 		expect(outside.calls()).toBe(2);
+		const built = {};
+		expect(memoScriptParse(["s"], () => built)).toBe(built);
+	});
+
+	it("hands each call inside the scope its own copy of the kept value", () => {
+		const [first, second] = withScriptParseMemo(() => {
+			const buildValue = () => ({ list: [{ map: new Map([["k", "v"]]) }] });
+			const a = memoScriptParse(["s"], buildValue);
+			a.list[0].map.set("k", "edited");
+			a.list.push({ map: new Map() });
+			return [a, memoScriptParse(["s"], buildValue)];
+		});
+		expect(second).toEqual({ list: [{ map: new Map([["k", "v"]]) }] });
+		expect(second.list[0]).not.toBe(first.list[0]);
 	});
 
 	it("starts each scope empty", () => {
@@ -78,25 +113,55 @@ describe("memoScriptParse", () => {
 describe("a shared script parse", () => {
 	it("gives every core of a dispatch the runs a lone parse gives (#6718)", () => {
 		const command = `bash -c "echo 'a b'; ls \\"x y\\" && sh -c 'rm \\"q r\\"'"`;
-		const alone = walkRuns(command);
+		const alone = expectSharedParsesMatchAlone(command, 3);
 		expect(alone.map((run) => run.words[0])).toEqual(["echo", "ls", "rm"]);
-		const shared = withScriptParseMemo(() => [
-			walkRuns(command),
-			walkRuns(command),
-			walkRuns(command),
-		]);
-		for (const runs of shared) expect(runs).toEqual(alone);
 	});
 
 	it("gives every core the chdirs and held array spans a lone parse gives (#6718)", () => {
-		const command = `bash -c 'cd /t && a=(x "y z") && ls "p q"'`;
-		const alone = walkRuns(command);
+		const alone = expectSharedParsesMatchAlone(CD_AND_ARRAY_COMMAND, 2);
 		expect(alone.map((run) => run.words[0])).toEqual(["cd", "x", "ls"]);
-		const shared = withScriptParseMemo(() => [
-			walkRuns(command),
-			walkRuns(command),
-		]);
-		for (const runs of shared) expect(runs).toEqual(alone);
+	});
+
+	it("keeps one core's edits to its runs out of the next core's (#6718; the memo is hit: 'reads a bash -c script's commands through the dispatch memo')", () => {
+		const alone = walkRuns(CD_AND_ARRAY_COMMAND);
+		const next = withScriptParseMemo(() => {
+			walkParsedCommand(CD_AND_ARRAY_COMMAND, (cmd) => {
+				for (const run of cmd.runs()) {
+					run.words.push("edited");
+					for (const cd of run.chdirs) {
+						cd.dir = "/edited";
+						cd.vars?.set("edited", "edited");
+					}
+				}
+			});
+			return walkRuns(CD_AND_ARRAY_COMMAND);
+		});
+		expect(next).toEqual(alone);
+	});
+
+	it("gives every core a lone parse's lastpipe dirs from an exported BASHOPTS (#6718)", () => {
+		const define = `f() { bash -c '${LASTPIPE_SCRIPT}'; }`;
+		const alone = expectSharedParsesMatchAlone(
+			`bash -c "${define}; export BASHOPTS=lastpipe; f"`,
+			2,
+		);
+		const unexported = walkRuns(`bash -c "${define}; f"`);
+		expect(ghDirs(alone)).toHaveLength(1);
+		expect(ghDirs(alone)).not.toEqual(ghDirs(unexported));
+	});
+
+	it("keys a script parse on whether its shell was launched with lastpipe (#6718)", () => {
+		const command = `bash -c '${LASTPIPE_SCRIPT}'; bash -O lastpipe -c '${LASTPIPE_SCRIPT}'`;
+		const alone = expectSharedParsesMatchAlone(command, 1);
+		expect(ghDirs(alone)).toHaveLength(2);
+		const [plain, lastpipe] = ghDirs(alone);
+		expect(plain).not.toEqual(lastpipe);
+	});
+
+	it("keys a script parse on whether its shell was launched with allexport (#6978)", () => {
+		const command = `bash -c ${ALLEXPORT_SCRIPT}; bash -a -c ${ALLEXPORT_SCRIPT}`;
+		const [plain, allexport] = ghDirs(expectSharedParsesMatchAlone(command, 1));
+		expect(plain).not.toEqual(allexport);
 	});
 
 	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
@@ -104,25 +169,29 @@ describe("a shared script parse", () => {
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {
-			memoScriptParse(["echo hi", spans, null, false], () => ({
-				commands: [
-					{
-						words: ["seeded"],
-						leading: [],
-						chdirs: [],
-						unread: [],
-						stdin: null,
-					},
-				],
-				lastpipeEnv: false,
-				spansAfter: spans,
-			}));
+			const launched: ScriptOptions = { lastpipe: false, allexport: false };
+			memoScriptParse(
+				[{ script: "echo hi", marked: "echo hi" }, spans, null, launched],
+				() => ({
+					commands: [
+						{
+							words: ["seeded"],
+							leading: [],
+							chdirs: [],
+							unread: [],
+							stdin: null,
+						},
+					],
+					lastpipeEnv: false,
+					spansAfter: spans,
+				}),
+			);
 			walkCommands(
 				parsed,
 				(cmd) => {
 					for (const run of cmd.runs()) words.push(run.words);
 				},
-				{ ...TEXT_ONLY_PORTS, cwd: "/r" },
+				WALK_PORTS,
 			);
 		});
 		expect(words).toEqual([["seeded"]]);

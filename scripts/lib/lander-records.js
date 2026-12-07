@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
 	asObject,
 	isStringOrNull,
@@ -14,6 +15,7 @@ const {
  * @typedef {import("./queue-lander.js").Verdict} Verdict
  * @typedef {import("./queue-lander.js").QueueRef} QueueRef
  * @typedef {import("./queue-lander.js").Unmerged} Unmerged
+ * @typedef {import("./queue-lander.js").Carriage} Carriage
  */
 
 const PHASES = Object.freeze(
@@ -47,10 +49,11 @@ const PHASES = Object.freeze(
  * @property {readonly string[]} members
  * @typedef {{readonly name: string, readonly sha: string,
  *   readonly iso: string}} Isolated
- * @typedef {{readonly name: string, readonly sha: string,
+ * @typedef {{readonly names: readonly string[], readonly sha: string,
  *   readonly onto: string}} Step
  * @typedef {{readonly landed: readonly string[],
- *   readonly step: Step|null}} Serial
+ *   readonly step: Step|null, readonly width: number,
+ *   readonly span: readonly string[]}} Serial
  * @typedef {{readonly sha: string, readonly files: readonly string[],
  *   readonly verdict: Exclude<Verdict, {kind: "unknown"}>}} BaseVerdict
  * @typedef {object} Batch
@@ -71,6 +74,7 @@ const PHASES = Object.freeze(
  * @property {readonly Batch[]} line
  * @property {Batch|null} search
  * @property {number} depth
+ * @property {readonly string[]} owedAhead
  * @typedef {object} PipelineRecord
  * @property {() => RecordRead<Pipeline>} read
  * @property {(p: Pipeline) => void} write
@@ -83,8 +87,8 @@ const PHASES = Object.freeze(
  *   readonly failures?: readonly QuotedFailure[]}} RedMarks
  * @typedef {{readonly kind: "red", readonly name: string,
  *   readonly files: readonly string[], readonly iso: string,
- *   readonly mainRun?: number, readonly mainRed?: readonly string[]}
- *   & RedMarks} RedAlone
+ *   readonly mainRun?: number, readonly mainRed?: readonly string[],
+ *   readonly unnamed?: true} & RedMarks} RedAlone
  * @typedef {{readonly kind: "collision", readonly name: string,
  *   readonly files: readonly string[], readonly step: string,
  *   readonly after: readonly string[]} & RedMarks} Collision
@@ -102,7 +106,7 @@ const PHASES = Object.freeze(
  * @property {number} at
  * @property {DropState} state
  * @property {number} decidedAt
- * @property {string} [settledOn]
+ * @property {Carriage} [settled]
  * @property {string} [filingRefused]
  * @property {number} [reapedAt]
  * @typedef {object} DropRecord
@@ -211,17 +215,33 @@ const isIsolated = (i) => {
 	);
 };
 
-/** @param {unknown} s @returns {s is Serial} */
-const isSerial = (s) => {
+/**
+ * #7257
+ * @param {unknown} s
+ * @returns {Serial|null}
+ */
+const parseSerial = (s) => {
 	const o = asObject(s);
-	const step = asObject(o?.step);
-	return (
-		isStrings(o?.landed) &&
-		(o?.step === null ||
-			(typeof step?.name === "string" &&
-				typeof step.sha === "string" &&
-				typeof step.onto === "string"))
-	);
+	if (!isStrings(o?.landed)) return null;
+	const isOld = o.width === undefined;
+	const width = isOld ? 1 : o.width;
+	const span = o.span ?? [];
+	if (typeof width !== "number" || !Number.isInteger(width) || width < 1)
+		return null;
+	if (!isStrings(span)) return null;
+	if (o.step === null) return { landed: o.landed, step: null, width, span };
+	const step = asObject(o.step);
+	const names = isOld ? [step?.name] : step?.names;
+	return isStrings(names) &&
+		typeof step?.sha === "string" &&
+		typeof step.onto === "string"
+		? {
+				landed: o.landed,
+				step: { names, sha: step.sha, onto: step.onto },
+				width,
+				span,
+			}
+		: null;
 };
 
 /** @param {unknown} h @returns {h is Hold} */
@@ -274,6 +294,7 @@ function parseBatch(parsed) {
 	const deferred = orDefault(b.deferred, []);
 	const bases = orDefault(b.bases, []);
 	const baseVerdicts = Array.isArray(bases) ? bases.map(parseBaseVerdict) : [];
+	const serial = b.serial === null ? null : parseSerial(b.serial);
 	if (
 		!Number.isInteger(slot) ||
 		!Array.isArray(members) ||
@@ -287,7 +308,7 @@ function parseBatch(parsed) {
 		!(b.blame === null || isBlame(b.blame)) ||
 		!Array.isArray(isolated) ||
 		!isolated.every(isIsolated) ||
-		!(b.serial === null || isSerial(b.serial)) ||
+		(b.serial !== null && serial === null) ||
 		!(b.hold === null || isHold(b.hold)) ||
 		!Array.isArray(bases) ||
 		baseVerdicts.some((x) => x === null)
@@ -304,7 +325,7 @@ function parseBatch(parsed) {
 		ahead,
 		blame: b.blame,
 		isolated,
-		serial: b.serial,
+		serial,
 		hold: b.hold,
 		bases: /** @type {BaseVerdict[]} */ (baseVerdicts),
 	};
@@ -317,6 +338,8 @@ function parseBatch(parsed) {
 function parsePipeline(parsed) {
 	const p = asObject(parsed);
 	if (!p || !Array.isArray(p.line) || !Number.isInteger(p.depth)) return null;
+	const owedAhead = orDefault(p.owedAhead, []);
+	if (!isStrings(owedAhead)) return null;
 	const line = p.line.map(parseBatch);
 	const search = p.search === null ? null : parseBatch(p.search);
 	if (line.some((b) => b === null) || (p.search !== null && search === null))
@@ -325,6 +348,7 @@ function parsePipeline(parsed) {
 		line: /** @type {Batch[]} */ (line),
 		search,
 		depth: /** @type {number} */ (p.depth),
+		owedAhead,
 	};
 }
 
@@ -346,6 +370,7 @@ const isCause = (u) => {
 			typeof o.iso === "string" &&
 			isOptionalNumber(o.mainRun) &&
 			(o.mainRed === undefined || isStrings(o.mainRed)) &&
+			(o.unnamed === undefined || o.unnamed === true) &&
 			marksValid,
 		unrecorded: () => true,
 		collision: () =>
@@ -362,6 +387,30 @@ const isCause = (u) => {
 /** @type {readonly string[]} */
 const DROP_STATES = ["open", "settled", "ticketed"];
 
+const EARLIER_SETTLING = "an earlier run settled it there";
+
+/**
+ * #7117
+ * @param {Record<string, unknown>|null} o
+ * @returns {Carriage|null|undefined}
+ */
+function settledOf(o) {
+	const at = o?.settled;
+	if (at !== undefined) {
+		const c = asObject(at);
+		return typeof c?.ref === "string" &&
+			typeof c.sha === "string" &&
+			typeof c.how === "string"
+			? { ref: c.ref, sha: c.sha, how: c.how }
+			: null;
+	}
+	const on = o?.settledOn;
+	if (on === undefined) return;
+	return typeof on === "string"
+		? { ref: VERIFIED_BRANCH, sha: on, how: EARLIER_SETTLING }
+		: null;
+}
+
 /**
  * @param {unknown} d
  * @returns {Drop|null}
@@ -370,6 +419,7 @@ function parseDrop(d) {
 	const o = asObject(d);
 	const state = orDefault(o?.state, o?.ticket === null ? "open" : "ticketed");
 	const decidedAt = orDefault(o?.decidedAt, o?.at);
+	const settled = settledOf(o);
 	if (
 		typeof o?.name !== "string" ||
 		typeof o.sha !== "string" ||
@@ -380,7 +430,7 @@ function parseDrop(d) {
 		!Number.isFinite(o.at) ||
 		!DROP_STATES.includes(String(state)) ||
 		!Number.isFinite(decidedAt) ||
-		!isOptionalString(o.settledOn) ||
+		settled === null ||
 		!isOptionalString(o.filingRefused) ||
 		!(o.reapedAt === undefined || Number.isFinite(o.reapedAt))
 	)
@@ -395,7 +445,7 @@ function parseDrop(d) {
 		at: o.at,
 		state,
 		decidedAt,
-		...(o.settledOn === undefined ? {} : { settledOn: o.settledOn }),
+		...(settled === undefined ? {} : { settled }),
 		...(o.filingRefused === undefined
 			? {}
 			: { filingRefused: o.filingRefused }),
@@ -510,6 +560,7 @@ const redPathAtRest = () => ({
 
 module.exports = {
 	dropRecord,
+	EARLIER_SETTLING,
 	readOwedDrops,
 	parseVerdict,
 	pipelineRecord,

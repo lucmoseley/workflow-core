@@ -468,7 +468,7 @@ function modelRefusal(model, afterPatterns, override) {
  * @param {{model: JudgedFault[]}|{fallback: string}|null} read
  * @param {{reason: string}|null} override
  * @param {string} [citedNote]
- * @returns {{refusal: string|null, advice: string}}
+ * @returns {GateWriteVerdict}
  */
 function answer(patterns, read, override, citedNote = "") {
 	const model = read && "model" in read ? read.model : null;
@@ -481,21 +481,33 @@ function answer(patterns, read, override, citedNote = "") {
 		);
 	if (model && reason) notes.push(overrideNote(reason, model));
 	const refusing = reason ? [] : (model ?? []);
-	if (patterns.length === 0 && refusing.length === 0)
-		return { refusal: null, advice: notes.join("\n\n") };
+	const [first, ...rest] = new Set(
+		[...patterns, ...refusing].map((f) => f.kind),
+	);
+	if (first === undefined)
+		return { refusal: null, advice: notes.join("\n\n"), kinds: [] };
 	const parts =
 		patterns.length > 0 ? [basisRefusal(patterns, "the wording patterns")] : [];
 	if (refusing.length > 0)
 		parts.push(modelRefusal(refusing, parts.length > 0, override));
-	return { refusal: [...parts, ...notes].join("\n\n"), advice: "" };
+	return {
+		refusal: [...parts, ...notes].join("\n\n"),
+		advice: "",
+		kinds: [first, ...rest],
+	};
 }
 
+/**
+ * @typedef {import("./issue-gate.js").BasisFault["kind"]} RefusedKind
+ * @typedef {{refusal: null, advice: string, kinds: []}
+ *   | {refusal: string, advice: "", kinds: [RefusedKind, ...RefusedKind[]]}} GateWriteVerdict
+ */
 /**
  * @param {string} body
  * @param {{route: "create-guard"|"file-issue"|"issue-body", own?: number,
  *   before?: string, leftMs?: number, env?: NodeJS.ProcessEnv}} opts
  * @param {GatePorts} [ports]
- * @returns {{refusal: string|null, advice: string}}
+ * @returns {GateWriteVerdict}
  */
 function readGateWrite(
 	body,
@@ -503,7 +515,7 @@ function readGateWrite(
 	{ judge, cited: gh } = {},
 ) {
 	if (before !== undefined && before === body)
-		return { refusal: null, advice: "" };
+		return { refusal: null, advice: "", kinds: [] };
 	const startedAt = Date.now();
 	const cited = readCitedPatterns(body, {
 		own,

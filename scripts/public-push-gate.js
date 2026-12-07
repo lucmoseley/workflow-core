@@ -7,12 +7,13 @@ const {
 	fetchTrackerCommand,
 } = require("./lib/tracker-remotes.js");
 const { isZeroSha, parseRefLines } = require("./lib/push-refs.js");
-const { buildUnchecked, runPrePushGate } = require("./lib/pre-push-gate.js");
+const {
+	buildUnchecked,
+	refuse,
+	runPrePushGate,
+} = require("./lib/pre-push-gate.js");
 const { caught } = require("./lib/caught.js");
-const { writeFd } = require("./lib/write-fd.js");
 const { execGit, spawnGitSync } = require("./lib/git.js");
-
-const REFUSE = 2;
 
 const unchecked = buildUnchecked(
 	"public-push-gate",
@@ -53,9 +54,8 @@ function hasSharedHistory(sha, refs) {
 }
 
 /** @param {string[]} lines */
-function refuse(lines) {
-	writeFd(2, [...lines, ""].join("\n"));
-	return REFUSE;
+function refuseLines(lines) {
+	return refuse([...lines, ""].join("\n"));
 }
 
 /**
@@ -64,7 +64,7 @@ function refuse(lines) {
  * @param {string} url
  */
 function refuseUnfetched(remotes, tracker, url) {
-	return refuse([
+	return refuseLines([
 		`pre-push: refused — this pushes to ${url}, not the tracker ${tracker}, and no fetched remote here holds the tracker's history to tell it apart (#1954).`,
 		`Fetch it and push again: ${fetchTrackerCommand(remotes, tracker)}`,
 	]);
@@ -105,13 +105,13 @@ function judge(stdin, url, tree) {
 		if (refs.length === 0) return refuseUnfetched(remotes, tracker, url);
 		leaking = shas.filter((sha) => hasSharedHistory(sha, refs));
 	} catch (e) {
-		return refuse([
+		return refuseLines([
 			`pre-push: refused — this pushes to ${url}, not the tracker ${tracker}, and git could not say whether it carries the tracker's history (${caught(e).message}).`,
 			"Fix the git fault and push again; a push off the tracker is never let through unjudged (#1954).",
 		]);
 	}
 	if (leaking.length === 0) return 0;
-	return refuse([
+	return refuseLines([
 		`pre-push: refused — ${leaking.join(", ")} shares history with the private tracker ${tracker}, and pushing it to ${url} would publish that history (#1954).`,
 		"Rebuild the work on the public repo's main: git fetch origin && git rebase --onto origin/main <base> <branch>, where <base> is the tracker commit the work started from.",
 	]);

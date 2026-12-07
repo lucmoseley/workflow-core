@@ -7,6 +7,7 @@ const {
 	REPAIR_STATES,
 	parseVerdict,
 } = require("./gate-check.js");
+const { SINCE_SKEW_MS } = require("./gh.js");
 const { readJson, writeJson } = require("./refill-json.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { asObject, stringRecord } = require("./json-shape.mts");
@@ -21,19 +22,27 @@ const REJUDGE_UNCHECKED_MS = 14 * 24 * 60 * 60 * 1000;
 const REJUDGE_UNMET_MS = 14 * 24 * 60 * 60 * 1000;
 const ROOT_SWEEP_TIMEOUT_MS = GATE_SWEEP_MS;
 
+// guess, #6539
+const CLOSE_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
+
 const CHECK_GATES = path.join(__dirname, "..", "check-gates.js");
+const NAMED_GATES = path.join(__dirname, "..", "named-gates.mts");
 const RELEASE_DUE = path.join(__dirname, "..", "report-release-due.js");
 // guess, #5435
 const RELEASE_DUE_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** @typedef {{root: string, number: number, prompt: string}} Judgement */
 
+/** @typedef {Judgement & {gate: string|null, closes: number[]}} StoredJudgement */
+
 /**
  * @typedef {object} GateStore
  * @property {Record<string, string>} readings
  * @property {Record<string, number>} queuedAt
- * @property {Judgement[]} pending
+ * @property {StoredJudgement[]} pending
  * @property {number|null} lastSweepAt
+ * @property {Record<string, number>} closesSince
+ * @property {Record<string, number>} closeQueuedAt
  */
 
 /** @param {string} root @param {number} n */
@@ -65,24 +74,66 @@ const buildRepairPrompt = (row, state) =>
 const buildUncheckedPrompt = (row) =>
 	`/triage ${row.number} — its Gated on: line carries no check:${buildWatchNote(row)}. Judge the condition by hand: met, ${buildMetAct(row)}; unmet, leave the gate, and where one command could test the condition add it as the line's check: segment so that it prints what it saw (for example ${PRINTING_FIX}), run check-gates.js --issue ${row.number} to see it print, and end.`;
 
+/** @param {number[]} closes */
+const buildCloseClause = (closes) =>
+	`${closes.map((c) => `#${c}`).join(", ")} closed and named it: re-read its gate against what that close did. A comment newer than the close already re-judged it, end without change; overtaken, comment the evidence and strip the gate line; still holding, leave it and end.`;
+
+/**
+ * @param {number} number
+ * @param {string|null} gate
+ * @param {number[]} closes
+ */
+function buildPendingPrompt(number, gate, closes) {
+	if (closes.length === 0) return gate ?? `/triage ${number}`;
+	const clause = buildCloseClause(closes);
+	return gate === null
+		? `/triage ${number} — ${clause}`
+		: `${gate} Also, ${clause}`;
+}
+
 /** @param {string} state */
 const buildStateSeen = (state) => `[${state}]`;
 
 /** @param {unknown} raw @returns {Record<string, unknown>} */
 const recordOf = (raw) => asObject(raw) ?? {};
 
-/** @param {unknown} raw @returns {Judgement[]} */
+/** @param {unknown} raw @returns {number[]} */
+const closesOf = (raw) =>
+	Array.isArray(raw)
+		? raw.filter((c) => typeof c === "number" && Number.isInteger(c))
+		: [];
+
+/** @param {unknown} raw @returns {StoredJudgement[]} */
 function judgementsOf(raw) {
 	if (!Array.isArray(raw)) return [];
 	return raw.flatMap((item) => {
-		const { root, number, prompt } = recordOf(item);
-		return typeof root === "string" &&
-			typeof number === "number" &&
-			Number.isInteger(number) &&
-			typeof prompt === "string"
-			? [{ root, number, prompt }]
-			: [];
+		const { root, number, prompt, gate, closes } = recordOf(item);
+		if (
+			typeof root !== "string" ||
+			typeof number !== "number" ||
+			!Number.isInteger(number) ||
+			typeof prompt !== "string"
+		)
+			return [];
+		return [
+			{
+				root,
+				number,
+				prompt,
+				gate: typeof gate === "string" || gate === null ? gate : prompt,
+				closes: closesOf(closes),
+			},
+		];
 	});
+}
+
+/** @param {unknown} raw @returns {Record<string, number>} */
+function numberRecord(raw) {
+	/** @type {Record<string, number>} */
+	const out = {};
+	for (const [k, v] of Object.entries(recordOf(raw)))
+		if (typeof v === "number") out[k] = v;
+	return out;
 }
 
 /**
@@ -92,16 +143,13 @@ function judgementsOf(raw) {
  */
 function readGateStore(file, log) {
 	const raw = recordOf(readJson(file, log));
-	const readings = stringRecord(raw.readings);
-	/** @type {Record<string, number>} */
-	const queuedAt = {};
-	for (const [k, v] of Object.entries(recordOf(raw.queuedAt)))
-		if (typeof v === "number") queuedAt[k] = v;
 	return {
-		readings,
-		queuedAt,
+		readings: stringRecord(raw.readings),
+		queuedAt: numberRecord(raw.queuedAt),
 		pending: judgementsOf(raw.pending),
 		lastSweepAt: typeof raw.lastSweepAt === "number" ? raw.lastSweepAt : null,
+		closesSince: numberRecord(raw.closesSince),
+		closeQueuedAt: numberRecord(raw.closeQueuedAt),
 	};
 }
 
@@ -202,16 +250,44 @@ function isDue(row, stored, last, now) {
 }
 
 /**
- * @param {Judgement[]} pending
+ * @param {StoredJudgement[]} pending
  * @param {string} root
  * @param {SweptRow} row
  */
 function enqueue(pending, root, row) {
-	const { number } = row;
-	const prompt = buildPrompt(row);
+	setPending(pending, root, row.number, (j) => ({
+		gate: buildPrompt(row),
+		closes: j?.closes ?? [],
+	}));
+}
+
+/**
+ * @param {string} root
+ * @param {number} number
+ * @param {string|null} gate
+ * @param {number[]} closes
+ * @returns {StoredJudgement}
+ */
+const buildStoredJudgement = (root, number, gate, closes) => ({
+	root,
+	number,
+	prompt: buildPendingPrompt(number, gate, closes),
+	gate,
+	closes,
+});
+
+/**
+ * @param {StoredJudgement[]} pending
+ * @param {string} root
+ * @param {number} number
+ * @param {(j: StoredJudgement|undefined) => {gate: string|null, closes: number[]}} next
+ */
+function setPending(pending, root, number, next) {
 	const at = pending.findIndex((j) => j.root === root && j.number === number);
-	if (at < 0) pending.push({ root, number, prompt });
-	else pending[at] = { root, number, prompt };
+	const { gate, closes } = next(at < 0 ? undefined : pending[at]);
+	const judgement = buildStoredJudgement(root, number, gate, closes);
+	if (at < 0) pending.push(judgement);
+	else pending[at] = judgement;
 }
 
 /**
@@ -232,7 +308,11 @@ function withSweep(store, root, rows, now) {
 	const queuedAt = {};
 	for (const [k, v] of Object.entries(store.queuedAt))
 		if (kept(k)) queuedAt[k] = v;
-	const pending = store.pending.filter((j) => kept(keyOf(j.root, j.number)));
+	const pending = store.pending.flatMap((j) => {
+		if (kept(keyOf(j.root, j.number))) return [j];
+		if (j.closes.length === 0) return [];
+		return [buildStoredJudgement(j.root, j.number, null, j.closes)];
+	});
 	/** @type {number[]} */
 	const queued = [];
 	for (const row of rows) {
@@ -244,6 +324,84 @@ function withSweep(store, root, rows, now) {
 		enqueue(pending, root, row);
 	}
 	return { store: { ...store, readings, queuedAt, pending }, queued };
+}
+
+/**
+ * @typedef {{closing: number, closedAt: string, gated: {number: number}[]}} NamedClose
+ */
+
+/**
+ * @param {string} stdout
+ * @returns {{closes: NamedClose[], unread: number[]} | null}
+ */
+function parseNamedCloses(stdout) {
+	let raw;
+	try {
+		raw = recordOf(JSON.parse(stdout));
+	} catch {
+		return null;
+	}
+	if (!Array.isArray(raw.closes)) return null;
+	const closes = raw.closes.flatMap((c) => {
+		const { closing, closedAt, gated } = recordOf(c);
+		if (
+			typeof closing !== "number" ||
+			typeof closedAt !== "string" ||
+			!Array.isArray(gated)
+		)
+			return [];
+		return [
+			{
+				closing,
+				closedAt,
+				gated: gated.flatMap((g) => {
+					const { number } = recordOf(g);
+					return typeof number === "number" ? [{ number }] : [];
+				}),
+			},
+		];
+	});
+	const unread = (Array.isArray(raw.unread) ? raw.unread : []).flatMap((u) => {
+		const { closing } = recordOf(u);
+		return typeof closing === "number" ? [closing] : [];
+	});
+	return { closes, unread };
+}
+
+/**
+ * @param {GateStore} store
+ * @param {string} root
+ * @param {NamedClose[]} closes
+ * @param {number} now
+ */
+function withCloses(store, root, closes, now) {
+	/** @type {Record<string, number>} */
+	const closeQueuedAt = {};
+	for (const [k, at] of Object.entries(store.closeQueuedAt))
+		if (now - at < CLOSE_MEMORY_MS) closeQueuedAt[k] = at;
+	const pending = [...store.pending];
+	/** @type {number[]} */
+	const queued = [];
+	for (const { closing, closedAt, gated } of closes)
+		for (const { number } of gated) {
+			const key = `${keyOf(root, closing)}@${closedAt}>${number}`;
+			if (closeQueuedAt[key] !== undefined) continue;
+			closeQueuedAt[key] = now;
+			queued.push(number);
+			setPending(pending, root, number, (j) => ({
+				gate: j?.gate ?? null,
+				closes: [...(j?.closes ?? []), closing],
+			}));
+		}
+	return {
+		store: {
+			...store,
+			pending,
+			closeQueuedAt,
+			closesSince: { ...store.closesSince, [root]: now },
+		},
+		queued,
+	};
 }
 
 /**
@@ -279,13 +437,14 @@ function recordJudged(file, { root, number, seen, now }, log) {
 }
 
 /**
- * @param {string} root
- * @param {{env: NodeJS.ProcessEnv, script?: string}} opts
+ * @param {string} script
+ * @param {string[]} args
+ * @param {{root: string, env: NodeJS.ProcessEnv, exitMatters: boolean}} run
  * @returns {Promise<{stdout: string} | {error: string}>}
  */
-function runCheckGates(root, { env, script = CHECK_GATES }) {
+function runJson(script, args, { root, env, exitMatters }) {
 	return new Promise((resolve) => {
-		const child = spawn(process.execPath, [script, "--json"], {
+		const child = spawn(process.execPath, [script, ...args], {
 			cwd: root,
 			env,
 			stdio: ["ignore", "pipe", "ignore"],
@@ -297,9 +456,33 @@ function runCheckGates(root, { env, script = CHECK_GATES }) {
 			if (stdout.length < CHILD_MAX_BUFFER) stdout += d;
 		});
 		child.on("error", (err) => resolve({ error: err.message }));
-		child.on("close", (_code, signal) =>
-			resolve(signal ? { error: `killed by ${signal}` } : { stdout }),
-		);
+		child.on("close", (code, signal) => {
+			if (signal) resolve({ error: `killed by ${signal}` });
+			else if (exitMatters && code !== 0) resolve({ error: `exited ${code}` });
+			else resolve({ stdout });
+		});
+	});
+}
+
+/**
+ * @param {string} root
+ * @param {{env: NodeJS.ProcessEnv, script?: string}} opts
+ * @returns {Promise<{stdout: string} | {error: string}>}
+ */
+function runCheckGates(root, { env, script = CHECK_GATES }) {
+	return runJson(script, ["--json"], { root, env, exitMatters: false });
+}
+
+/**
+ * @param {string} root
+ * @param {{env: NodeJS.ProcessEnv, since: number, script?: string}} opts
+ * @returns {Promise<{stdout: string} | {error: string}>}
+ */
+function runNamedGates(root, { env, since, script = NAMED_GATES }) {
+	return runJson(script, ["--since", new Date(since).toISOString()], {
+		root,
+		env,
+		exitMatters: true,
 	});
 }
 
@@ -332,15 +515,47 @@ function runReleaseDue(root, { env, script = RELEASE_DUE }) {
 /**
  * @param {{file: string,
  *   runRoot: (root: string) => Promise<{stdout: string} | {error: string}>,
+ *   runCloses: (root: string, since: number) => Promise<{stdout: string} | {error: string}>,
  *   log: (line: string) => void, cadenceMs: number}} deps
  */
-function gateSweeper({ file, runRoot, log, cadenceMs }) {
+function gateSweeper({ file, runRoot, runCloses, log, cadenceMs }) {
 	/** @type {Promise<void>|null} */
 	let inFlight = null;
+
+	/** @param {string} root @param {number} now */
+	async function sweepCloses(root, now) {
+		const since =
+			(readGateStore(file, log).closesSince[root] ?? now - cadenceMs) -
+			SINCE_SKEW_MS;
+		const r = await runCloses(root, since);
+		const read = "error" in r ? null : parseNamedCloses(r.stdout);
+		if (read === null) {
+			log(
+				`close sweep in ${root}: ${"error" in r ? r.error : "no closes in named-gates.mts's envelope"}; retried next sweep`,
+			);
+			return;
+		}
+		if (read.unread.length > 0)
+			log(
+				`close sweep in ${root}: closed ${read.unread.map((n) => `#${n}`).join(", ")} could not be read, so the gates they name were not queued`,
+			);
+		const { store, queued } = withCloses(
+			readGateStore(file, log),
+			root,
+			read.closes,
+			now,
+		);
+		writeJson(file, store);
+		if (queued.length > 0)
+			log(
+				`close sweep in ${root}: a closed issue names gated ${queued.map((n) => `#${n}`).join(", ")}; judgement queued`,
+			);
+	}
 
 	/** @param {string[]} roots @param {number} now */
 	async function sweep(roots, now) {
 		for (const root of roots) {
+			await sweepCloses(root, now);
 			const r = await runRoot(root);
 			const rows = "error" in r ? null : sweptRows(r.stdout);
 			if (rows === null) {
@@ -392,5 +607,6 @@ module.exports = {
 	readGateStore,
 	recordJudged,
 	runCheckGates,
+	runNamedGates,
 	runReleaseDue,
 };

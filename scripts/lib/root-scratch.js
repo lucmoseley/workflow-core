@@ -3,7 +3,7 @@ const { absolute, literal } = require("./shell-words.js");
 const { remedyKind } = require("./scratch-remedy.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { ruleOrFallback } = require("./guard-verdict.js");
+const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 
 /**
@@ -116,6 +116,7 @@ function considerTarget(word, spans, ctx) {
 function decide(subject, ctx) {
 	try {
 		const stray = findStray(subject, ctx);
+		if (stray !== null && "fell" in stray) return fallbackDeny(ctx, stray.fell);
 		return stray ? { deny: ctx.corePaths(refusal(stray, ctx)) } : null;
 	} catch (e) {
 		if (!(e instanceof GitUnanswered)) throw e;
@@ -127,7 +128,7 @@ function decide(subject, ctx) {
 /**
  * @param {string} subject
  * @param {CoreContext} ctx
- * @returns {Stray | null}
+ * @returns {Stray | import("./shell-parse.js").Fell | null}
  */
 function findStray(subject, ctx) {
 	if (ctx.tool !== "Bash") {
@@ -137,16 +138,27 @@ function findStray(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {Stray | null} */
 	let stray = null;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			for (const t of cmd.writeTargets())
 				if (!stray && t.mode === "write")
 					stray = considerTarget(t.target, parsed.spans, ctx);
 		},
-		{ ...ctx, bareRedirects: true },
+		{
+			...ctx,
+			bareRedirects: true,
+			judged: (cmd) =>
+				cmd
+					.writeTargets()
+					.some(
+						(t) =>
+							t.mode === "write" &&
+							considerTarget(t.target, parsed.spans, ctx) !== null,
+					),
+		},
 	);
-	return stray;
+	return fell === null ? stray : { fell };
 }
 
 /** @param {string} s */

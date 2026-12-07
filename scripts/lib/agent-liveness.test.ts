@@ -308,9 +308,9 @@ describe("the array is empty", () => {
 
 	it("reads as nothing live after a boot, outside a session alone (#3880)", () => {
 		fakeClaude([]);
-		expect(liveness.readAgentsAfterBoot().agents).toEqual([]);
+		expect(liveness.readAgentsTrusting(true).agents).toEqual([]);
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "me");
-		expect(liveness.readAgentsAfterBoot().why).toContain(
+		expect(liveness.readAgentsTrusting(true).why).toContain(
 			"listed no agents at all",
 		);
 	});

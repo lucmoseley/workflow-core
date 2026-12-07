@@ -263,14 +263,64 @@ it("discards an edit already landed byte for byte on origin/main, then fast-forw
 
 	expect(o).toMatchObject({ status: "forwarded", head: green });
 	expect(o.discarded).toEqual([
-		{ path: "fresh.js", blob: freshBlob, commit: holds },
-		{ path: "hook.js", blob, commit: holds },
+		{ path: "fresh.js", blob: freshBlob, commit: holds, held: "blob" },
+		{ path: "hook.js", blob, commit: holds, held: "blob" },
 	]);
 	expect(git(main, "status", "--porcelain", "-uall")).toBe("");
 	expect(fs.readFileSync(path.join(main, "hook.js"), "utf8")).toBe("v3\n");
 	expect(renderOutcome(o, Date.now())).toContain(
 		`discarded hook.js from the main checkout: its blob ${blob.slice(0, 9)} is the file at ${holds.slice(0, 9)} on origin/main, so nothing was lost`,
 	);
+});
+
+it("discards an append-only edit whose every added line origin/main holds among rows of its own, then fast-forwards (#7010)", () => {
+	const green = landOnMain({ "hook.js": "v1\nrow-a\nrow-b\nrow-c\n" });
+	fs.writeFileSync(path.join(main, "hook.js"), "v1\nrow-b\n");
+	const blob = git(main, "hash-object", "hook.js");
+
+	const o = pass();
+
+	expect(o).toMatchObject({ status: "forwarded", head: green });
+	expect(o.discarded).toEqual([
+		{ path: "hook.js", blob, commit: green, held: "appended" },
+	]);
+	expect(git(main, "status", "--porcelain", "-uall")).toBe("");
+	expect(renderOutcome(o, Date.now())).toContain(
+		`discarded hook.js from the main checkout: every line it appended is in the file at ${green.slice(0, 9)} on origin/main, so nothing was lost`,
+	);
+});
+
+it("discards an untracked file whose every line origin/main holds, then fast-forwards (#7010)", () => {
+	const green = landOnMain({ "rows.jsonl": "row-a\nrow-b\n" });
+	fs.writeFileSync(path.join(main, "rows.jsonl"), "row-b\n");
+
+	const o = pass();
+
+	expect(o).toMatchObject({ status: "forwarded", head: green });
+	expect(o.discarded).toMatchObject([
+		{ path: "rows.jsonl", commit: green, held: "appended" },
+	]);
+	expect(git(main, "status", "--porcelain", "-uall")).toBe("");
+	expect(fs.readFileSync(path.join(main, "rows.jsonl"), "utf8")).toBe(
+		"row-a\nrow-b\n",
+	);
+});
+
+it.each([
+	["drops a line HEAD holds", "row-b\n"],
+	["adds a line more times than origin/main holds it", "v1\nrow-b\nrow-b\n"],
+	["adds a line origin/main lacks", "v1\nrow-b\nrow-z\n"],
+	["adds a line above HEAD's last", "row-b\nv1\n"],
+])("keeps refusing an edit that %s (#7010)", (_why, text) => {
+	const before = git(main, "rev-parse", "HEAD");
+	landOnMain({ "hook.js": "v1\nrow-a\nrow-b\n" });
+	fs.writeFileSync(path.join(main, "hook.js"), text);
+
+	const o = pass();
+
+	expect(o).toMatchObject({ status: "blocked", discarded: [] });
+	expect(git(main, "rev-parse", "HEAD")).toBe(before);
+	expect(fs.readFileSync(path.join(main, "hook.js"), "utf8")).toBe(text);
 });
 
 it("keeps refusing over an edit origin/main never held, discarding not even the landed one beside it (#5808)", () => {

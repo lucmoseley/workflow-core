@@ -135,6 +135,29 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 		expect(run(root).code).toBe(0);
 	});
 
+	it("passes it still when a lib of the checker's own closure prints and cites a rule id (#7201)", () => {
+		const lib = "scripts/lib/script-path.js";
+		const printing = `${fs.readFileSync(path.join(__dirname, "lib", "script-path.js"), "utf8")}
+// Refused: see \`rule:founder-acts\`.
+const printFounderActs = () => readRuleText("founder-acts");
+`;
+		const root = build({
+			claude: rules,
+			files: {
+				[lib]: printing,
+				"scripts/post-write.sh": script,
+				...rowFor("scripts/post-write.sh"),
+				[SELF_PLUGIN_HOOKS]: buildEventWiring(
+					"PostToolUse",
+					"scripts/post-write.sh",
+				),
+			},
+		});
+		const r = run(root);
+		expect(r.kinds).toEqual([]);
+		expect(r.code).toBe(0);
+	});
+
 	it("fails a row for a script no wiring runs, as UNWIRED-ROW", () => {
 		const root = build({
 			claude: rules,

@@ -275,7 +275,7 @@ function discardLanded(root, landed, discarded) {
 		try {
 			discard(root, copy.path, inHead);
 		} catch (err) {
-			return `discarding ${copy.path}, which ${UPSTREAM} holds byte for byte, failed: ${(caught(err).stderr || caught(err).message).trim()}`;
+			return `discarding ${copy.path}, which ${UPSTREAM} already holds, failed: ${(caught(err).stderr || caught(err).message).trim()}`;
 		}
 		discarded.push(copy);
 	}
@@ -570,7 +570,7 @@ function renderSurvey(s, now) {
 	const landed =
 		s.landed.length === 0
 			? ""
-			: `, after discarding ${s.landed.map((l) => l.path).join(", ")}, which ${UPSTREAM} holds byte for byte`;
+			: `, after discarding ${s.landed.map((l) => l.path).join(", ")}, which ${UPSTREAM} already holds`;
 	return [
 		`clear: the next levelling pass takes main to ${UPSTREAM}${landed} — \`node ${scriptPath("level-main.js")}\` runs one now`,
 	];
@@ -653,10 +653,15 @@ function renderStatus(o, now) {
  */
 function renderOutcome(o, now) {
 	const short = (/** @type {string} */ sha) => sha.slice(0, SHORT_SHA);
+	/** @type {Record<Discard["held"], (d: Discard) => string>} */
+	const heldAs = {
+		blob: (d) => `its blob ${short(d.blob)} is the file`,
+		appended: () => "every line it appended is in the file",
+	};
 	const lines = renderStatus(o, now);
 	for (const d of o.discarded)
 		lines.push(
-			`discarded ${d.path} from the main checkout: its blob ${short(d.blob)} is the file at ${short(d.commit)} on ${UPSTREAM}, so nothing was lost`,
+			`discarded ${d.path} from the main checkout: ${heldAs[d.held](d)} at ${short(d.commit)} on ${UPSTREAM}, so nothing was lost`,
 		);
 	if (o.fetchError !== null)
 		lines.push(

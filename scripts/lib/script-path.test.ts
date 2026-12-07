@@ -10,6 +10,7 @@ import { cutWorktree, defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { readRuleText } from "./rule-text.js";
 import {
 	corePath,
+	docCitation,
 	docPath,
 	expandPastePaths,
 	resolveScriptPaths,
@@ -88,6 +89,10 @@ describe("in a source checkout", () => {
 			expect(bash(`expand_paste_paths '${host}'`, {}, text)).toBe(want);
 		},
 	);
+
+	it("cites a doc for a tracker as a repo-relative code span (#7283)", () => {
+		expect(docCitation("environment.md")).toBe("`docs/environment.md`");
+	});
 
 	it("names a doc repo-relative", () => {
 		expect(docPath("agents/issue-tracker.md")).toBe(
@@ -268,6 +273,14 @@ describe("in a plugin install", () => {
 		expect(
 			bash("script_path session-arbiter.js", { WFC_SCRIPT_ROOT: root }),
 		).toBe(want);
+	});
+
+	it("cites a doc for a tracker by name, never by this machine's path (#7283)", () => {
+		const root = install([]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		expect(docCitation("environment.md")).toBe(
+			"workflow-core's `docs/environment.md`",
+		);
 	});
 
 	it("names a doc under the plugin root (#1010)", () => {

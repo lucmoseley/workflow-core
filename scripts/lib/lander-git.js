@@ -4,6 +4,7 @@ const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
 const { SHA } = require("./cause-line.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { commitSha } = require("./commit-sha.js");
 const {
 	isPushFaultText,
@@ -224,26 +225,92 @@ const RELANDS_LINE = new RegExp(
 );
 
 /**
- * #6879
- * @param {string} root
- * @param {string} sha
- * @param {string} of
+ * @param {string} text
+ * @returns {string[]}
  */
-function isRelandedOn(root, sha, of) {
-	const named = [
-		...readGit(root, [
-			"log",
-			"--format=%B",
-			"--regexp-ignore-case",
-			`--grep=^${RELANDS_TRAILER}:`,
-			`${sha}..${of}`,
-		]).matchAll(RELANDS_LINE),
-	]
-		.map((m) => (m[1] ?? "").toLowerCase())
+const relandsNamesIn = (text) =>
+	[...text.matchAll(RELANDS_LINE)]
+		.map((m) => requiredGroup(m, 1, RELANDS_LINE).toLowerCase())
 		.filter((v) => SHA.test(v));
-	if (named.length === 0) return false;
+
+/**
+ * @typedef {{readonly named: string, readonly by: string}} RelandsName
+ * @typedef {{readonly on: RelandsName,
+ *   readonly holds: ReadonlySet<string>}} Reland
+ * @typedef {{readonly named: readonly RelandsName[],
+ *   readonly relands: readonly Reland[]}} RelandsGraph
+ */
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ * @returns {ReadonlyArray<{readonly sha: string,
+ *   readonly names: readonly string[]}>}
+ */
+const readLogRelands = (root, args) =>
+	readGit(root, ["log", "--format=%x00%H%n%B", ...args])
+		.split("\0")
+		.slice(1)
+		.map((entry) => {
+			const cut = entry.indexOf("\n");
+			return {
+				sha: entry.slice(0, cut),
+				names: relandsNamesIn(entry.slice(cut + 1)),
+			};
+		});
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {string} of
+ * @returns {RelandsGraph}
+ */
+function relandsGraph(root, of) {
+	const named = readLogRelands(root, [
+		"--regexp-ignore-case",
+		`--grep=^${RELANDS_TRAILER}:`,
+		of,
+	]).flatMap(({ sha, names }) => names.map((n) => ({ named: n, by: sha })));
+	/** @type {Set<string>} */
+	const seen = new Set();
+	/** @type {Reland[]} */
+	const relands = [];
+	let hops = named.map((on) => ({ v: on.named, on }));
+	while (hops.length > 0) {
+		/** @type {Array<{v: string, on: RelandsName}>} */
+		const next = [];
+		for (const { v, on } of hops) {
+			const at = commitSha(root, v);
+			if (at === null || seen.has(at)) continue;
+			seen.add(at);
+			/** @type {Set<string>} */
+			const holds = new Set();
+			for (const { sha, names } of readLogRelands(root, [`${of}..${at}`])) {
+				holds.add(sha);
+				for (const w of names) next.push({ v: w, on });
+			}
+			relands.push({ on, holds });
+		}
+		hops = next;
+	}
+	return { named, relands };
+}
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {RelandsGraph} graph
+ * @param {string} sha
+ * @returns {(RelandsName & {readonly direct: boolean})|null}
+ */
+function relandedBy(root, { named, relands }, sha) {
+	if (named.length === 0) return null;
 	const tip = commitSha(root, sha);
-	return tip !== null && named.some((v) => tip.startsWith(v));
+	if (tip === null) return null;
+	const direct = named.find((n) => tip.startsWith(n.named));
+	if (direct !== undefined) return { ...direct, direct: true };
+	const hop = relands.find((r) => r.holds.has(tip));
+	return hop === undefined ? null : { ...hop.on, direct: false };
 }
 
 /**
@@ -345,26 +412,25 @@ function pushRemote(root, args, to = REMOTE) {
 	}
 }
 
+/** @typedef {"deleted" | "gone" | "moved"} RefDelete */
+
 const STALE = /\(stale info\)/;
-const GONE = /remote ref does not exist/;
 
 /**
  * @param {string} root
  * @param {string} branch
  * @param {string} sha
  * @param {string} [to]
- * @returns {boolean}
+ * @returns {RefDelete}
  */
 function deleteRemoteRef(root, branch, sha, to = REMOTE) {
 	const ref = `refs/heads/${branch}`;
 	try {
 		pushRemote(root, [`--force-with-lease=${ref}:${sha}`, `:${ref}`], to);
-		return true;
+		return "deleted";
 	} catch (err) {
-		const refused = parseErrorText(err);
-		if (GONE.test(refused)) return true;
-		if (STALE.test(refused)) return false;
-		throw err;
+		if (!STALE.test(parseErrorText(err))) throw err;
+		return readGit(root, ["ls-remote", to, ref]) === "" ? "gone" : "moved";
 	}
 }
 
@@ -391,7 +457,8 @@ module.exports = {
 	LANDER_GIT_TIMEOUT_MS,
 	isAbsorbedOn,
 	isAncestor,
-	isRelandedOn,
+	relandedBy,
+	relandsGraph,
 	RELANDS_TRAILER,
 	isTwinnedOn,
 	parseRefusal,

@@ -581,7 +581,7 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 
 	it("holds nothing while no dispatcher runs", () => {
 		const { json } = run({ ...big, psPath: twoFormatPs([[701, "claude"]]) });
-		expect(json.dispatcherMb).toBe(0);
+		expect(json.precommitMb).toBe(0);
 	});
 
 	it("holds a running dispatcher's peak less its tree's PSS, and says so", () => {
@@ -597,16 +597,31 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 		};
 		const { json } = run(running);
 		const { stdout } = run({ ...running, json: false });
-		expect(json.dispatcherMb).toBe(Peak - 170);
+		expect(json.precommitMb).toBe(Peak - 170);
 		expect(json.budgetMb).toBe(without.budgetMb - (Peak - 170));
 		expect(json.reason).toMatch(
 			new RegExp(
-				`holding ${Peak - 170} MB for pre-commit's running dispatchers`,
+				`holding ${Peak - 170} MB for pre-commit's running dispatchers and Biome launches`,
 			),
 		);
 		expect(stdout).toMatch(
 			new RegExp(`− ${Peak - 170} pre-commit − ${FLOOR} floor`),
 		);
+	});
+
+	it("holds a running staged Biome check at its own charge less its tree's PSS (#7304)", () => {
+		const Charge = launchChargeMb({ kind: "biome" });
+		const { json } = run({
+			...big,
+			mb: 3000 + HELD + PAIR + Charge,
+			psPath: twoFormatPs([
+				[9200, "node /plug/scripts/biome-staged.js"],
+				[9201, "/r/node_modules/@biomejs/cli-linux-arm64/biome check a.js"],
+			]),
+			pss: { ...GROWN_PSS, "9200": mbKb(40), "9201": mbKb(260) },
+			parents: { "9201": "9200" },
+		});
+		expect(json.precommitMb).toBe(Charge - 300);
 	});
 
 	it("sums the dispatchers running at once, each floored at nothing", () => {
@@ -624,14 +639,14 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 				"9400": mbKb(Peak + 50),
 			},
 		});
-		expect(json.dispatcherMb).toBe(Peak - 100 + Peak - 200);
+		expect(json.precommitMb).toBe(Peak - 100 + Peak - 200);
 	});
 
-	it("holds one dispatcher's peak, and says why, where `ps` will not list", () => {
+	it("holds the larger pre-commit stage's peak, and says why, where `ps` will not list", () => {
 		const { json } = run({ ...big, psFails: true });
-		expect(json.dispatcherMb).toBe(Peak);
+		expect(json.precommitMb).toBe(launchChargeMb({ kind: "biome" }));
 		expect(json.reason).toMatch(
-			/pre-commit's running dispatchers, as one dispatcher's peak: `ps` would not list/,
+			/pre-commit's running dispatchers and Biome launches, as one pre-commit stage's peak: `ps` would not list/,
 		);
 	});
 
@@ -646,7 +661,7 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 			pss: { ...GROWN_PSS, "9501": mbKb(20) },
 			parents: { "9501": "9500" },
 		});
-		expect(json.dispatcherMb).toBe(0);
+		expect(json.precommitMb).toBe(0);
 	});
 });
 
@@ -843,7 +858,10 @@ describe("daemon + spare-pool reservation", () => {
 
 	it("fails open to no reservation where the overhead scan cannot run", () => {
 		const { json, status } = run({
-			mb: 4000,
+			mb:
+				4000 +
+				launchChargeMb({ kind: "biome" }) -
+				launchChargeMb({ kind: "precommit-dispatch" }),
 			psFails: true,
 		});
 		expect(status).toBe(0);
@@ -1984,7 +2002,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				gates: readLiveGateSeats(),
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
-				dispatchers: { live: [], unread: null },
+				precommits: { live: [], unread: null },
 				testsHeld: 0,
 			},
 		});

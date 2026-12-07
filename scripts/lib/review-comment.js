@@ -23,7 +23,14 @@ function decide(command, ctx) {
 				for (const run of ghRuns(cmd))
 					judgeComment(run, { command, spans: cmd.spans }, ctx);
 			},
-			ctx,
+			{
+				...ctx,
+				judged: (cmd) =>
+					ghRuns(cmd).some(
+						(run) =>
+							postedComment(run, { command, spans: cmd.spans }, ctx) !== null,
+					),
+			},
 		) ?? null
 	);
 }
@@ -33,7 +40,7 @@ function decide(command, ctx) {
  * @param {{ command: string, spans: string[] }} at
  * @param {ReviewCommentContext} ctx
  */
-function judgeComment({ gh, segment, cwd }, { command, spans }, ctx) {
+function postedComment({ gh, cwd }, { command, spans }, ctx) {
 	const call = readComment(gh, {
 		spans,
 		subject: command,
@@ -41,7 +48,19 @@ function judgeComment({ gh, segment, cwd }, { command, spans }, ctx) {
 		home: ctx.home,
 		readFile: ctx.readFile,
 	});
-	if (!call || call.noPost || !call.body.given) return;
+	return !call || call.noPost || !call.body.given ? null : call;
+}
+
+/**
+ * @param {import("./shell-parse.js").GhRun} run
+ * @param {{ command: string, spans: string[] }} at
+ * @param {ReviewCommentContext} ctx
+ */
+function judgeComment(run, at, ctx) {
+	const call = postedComment(run, at, ctx);
+	if (!call) return;
+	const { segment } = run;
+	const { spans } = at;
 	if (call.body.fault || call.body.hidden) {
 		ctx.log(
 			`${call.body.fault || "body hidden"} — review comment's TICKETED lines unchecked`,

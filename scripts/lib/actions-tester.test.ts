@@ -15,6 +15,7 @@ import {
 import { RECORDED_SHAPES } from "./gh-fake.js";
 import { installGhStubServer } from "./gh-stub.js";
 import { defineTemplate } from "./git-fixture.ts";
+import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
 import type { Placement } from "./queue-lander.js";
@@ -544,7 +545,8 @@ it("reads a run red only at Suite passed again after the ref is pushed again as 
 	expect(r.reran).toEqual([]);
 });
 
-it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further (#6416)", async () => {
+it("reads a run red only at Suite passed again after GitHub reruns it as a red at that job, pushing the ref no further, recording the attempt it judged (#6416, #6794)", async () => {
+	const root = namedRoot();
 	const r = queueReads([
 		() => [buildRun(4, "failure")],
 		() => [buildRun(4, "failure", { attempt: 2 })],
@@ -553,7 +555,7 @@ it("reads a run red only at Suite passed again after GitHub reruns it as a red a
 		...shards("success"),
 		{ name: "Suite passed", conclusion: "failure" },
 	];
-	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+	expect(await queueOf(r, root).verdict(BATCH0, SHA, [], true)).toEqual({
 		kind: "red",
 		files: [],
 		run: 4,
@@ -561,6 +563,9 @@ it("reads a run red only at Suite passed again after GitHub reruns it as a red a
 	});
 	expect(r.reran).toEqual([4]);
 	expect(r.repushed).toEqual([]);
+	expect(
+		readJsonl(path.join(markersDir(root), ".lander-runs.jsonl"))?.rows,
+	).toMatchObject([{ verdict: "red", run: 4, attempt: 2 }]);
 });
 
 it("reruns a run whose Suite passed job failed at a runner step, never reading it as red at that job (#6416)", async () => {
@@ -1450,7 +1455,7 @@ it("pushes again once, then reads a run that never appeared as Actions behind, n
 	const behind = queueReads([], { runsOn: () => [], mainSuite: true });
 	expect(await queueOf(behind).verdict(BASE, SHA)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${SHA.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	const asked: unknown[][] = [];
 	const local = queueTester({
@@ -1696,7 +1701,7 @@ const stagedClone = defineTemplate((root) => {
 	git(work, "add", ".");
 });
 
-it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git and gh, pushes named files alone to lander/iso-<k>, and cancels a run through gh (#4458, #4556, #4910)", async () => {
+it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git and gh, pushes named files alone to lander/iso-<k>, drops a tree whose suite or any workflow it calls differs from main's, and cancels a run through gh (#4458, #4556, #4910, #6802)", async () => {
 	tmp = stagedClone.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "queue-tester-")),
 	);
@@ -1805,7 +1810,7 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 	git(work, "fetch", "-q", "origin");
 	expect(await tester.verdict(ISO1, unheld)).toEqual({
 		kind: "unknown",
-		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml is main's: Actions is behind, not the tree`,
+		reason: `no run was listed at ${unheld.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	fs.mkdirSync(path.join(work, ".github/workflows"), { recursive: true });
 	fs.writeFileSync(
@@ -1820,6 +1825,48 @@ it("pushes and reads lander/batch-<k> and lander/iso-suite-* runs through git an
 		kind: "red",
 		files: [],
 		noRun: true,
+	});
+	const flows = path.join(work, ".github/workflows");
+	const writeFlow = (file: string, text: string) =>
+		fs.writeFileSync(path.join(flows, file), text);
+	writeFlow(
+		"scheduled-checks.yml",
+		"jobs:\n  ci:\n    uses: ./.github/workflows/ci.yml\n  # uses: ./.github/workflows/off.yml\n",
+	);
+	writeFlow(
+		"ci.yml",
+		"jobs:\n  guards:\n    uses: './.github/workflows/guards.yml'\n",
+	);
+	writeFlow("guards.yml", "on: workflow_call\n");
+	writeFlow("off.yml", "on: workflow_call\n");
+	git(work, "add", ".");
+	commit("calls");
+	const calls = git(work, "rev-parse", "HEAD");
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main");
+	git(work, "fetch", "-q", "origin");
+	const changing = (edit: () => void) => {
+		git(work, "checkout", "-q", "--detach", calls);
+		edit();
+		git(work, "add", "-A");
+		commit("edit");
+		return git(work, "rev-parse", "HEAD");
+	};
+	const appended = (file: string) => () =>
+		fs.appendFileSync(path.join(flows, file), "# x\n");
+	for (const tree of [
+		changing(appended("ci.yml")),
+		changing(appended("guards.yml")),
+		changing(() => fs.rmSync(path.join(flows, "ci.yml"))),
+	])
+		expect(await tester.verdict(ISO1, tree)).toEqual({
+			kind: "red",
+			files: [],
+			noRun: true,
+		});
+	const offEdited = changing(appended("off.yml"));
+	expect(await tester.verdict(ISO1, offEdited)).toEqual({
+		kind: "unknown",
+		reason: `no run was listed at ${offEdited.slice(0, 9)} within 3 min of either push, though its scheduled-checks.yml and the workflows it calls are main's: Actions is behind, not the tree`,
 	});
 	expect(
 		git(work, "ls-remote", "origin", "refs/heads/lander/iso-suite-0"),
@@ -2264,6 +2311,8 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 			verdict: "green",
 			tester: "actions",
 			suiteSeconds: 450,
+			run: 1,
+			attempt: 1,
 		},
 	]);
 	const red = queueReads([() => [buildRun(2, "failure")]]);
@@ -2279,7 +2328,45 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 	const b = adopterOf(red);
 	await b.tester.verdict(BATCH0, SHA);
 	expect(b.recorded).toMatchObject([
-		{ verdict: "red", tester: "actions", shards: 1, suiteSeconds: 60 },
+		{
+			verdict: "red",
+			tester: "actions",
+			shards: 1,
+			suiteSeconds: 60,
+			run: 2,
+			attempt: 1,
+		},
+	]);
+});
+
+it("records each attempt of a rerun run under its run id, so the rows read back as one run with two attempts (#6794)", async () => {
+	const root = namedRoot();
+	const r = queueReads([
+		() =>
+			r.reran.length === 0
+				? [buildRun(4, "failure")]
+				: [buildRun(4, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = () =>
+		r.reran.length === 0
+			? shards("failure")
+			: [...shards("success"), SUITE_PASSED];
+	r.failedLogOf = () => ONE_SHARD_LOG;
+	const tester = queueOf(r, root);
+	expect(await tester.verdict(BATCH0, SHA)).toMatchObject({ kind: "red" });
+	expect(await tester.verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+	const rows = readJsonl(path.join(markersDir(root), ".lander-runs.jsonl"))
+		?.rows as { run: number; attempt: number; verdict: string }[];
+	const attempts = Map.groupBy(rows, (row) => row.run);
+	expect([...attempts.keys()]).toEqual([4]);
+	expect(
+		attempts.get(4)?.map(({ attempt, verdict }) => ({ attempt, verdict })),
+	).toEqual([
+		{ attempt: 1, verdict: "red" },
+		{ attempt: 2, verdict: "green" },
 	]);
 });
 

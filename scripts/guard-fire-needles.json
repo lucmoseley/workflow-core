@@ -1012,6 +1012,12 @@
 					"text": "This launches a Chrome child with its stderr merged into stdout"
 				},
 				{
+					"id": "biome-route",
+					"core": "guard-biome-route",
+					"kind": "deny",
+					"text": "scan the whole project whatever paths they are given"
+				},
+				{
 					"id": "checker-unwired",
 					"core": "guard-registry-atomicity",
 					"kind": "deny",

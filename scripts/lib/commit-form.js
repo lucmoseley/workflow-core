@@ -1,5 +1,9 @@
 const { closingMatch } = require("./closing-keyword.js");
-const { denyText, ruleOrFallback } = require("./guard-verdict.js");
+const {
+	denyText,
+	fallbackDeny,
+	ruleOrFallback,
+} = require("./guard-verdict.js");
 const { ruleModule } = require("./rule-gates.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const {
@@ -458,7 +462,7 @@ function listRewritten(j, file) {
 			if (cmd.redirects().some((r) => truncatesInto(r, file, j.spans)))
 				hit = true;
 		},
-		{ ...j.ctx, bareRedirects: true },
+		{ ...j.ctx, bareRedirects: true, judged: null },
 	);
 	return hit;
 }
@@ -581,7 +585,7 @@ function commitPathsCalls(j) {
 	let subject = false;
 	/** @type {string[]} */
 	const paths = [];
-	walkCommands(
+	const fell = walkCommands(
 		j.parsed,
 		(cmd) => {
 			for (const cpArgs of commitPathsArgs(cmd)) {
@@ -590,9 +594,9 @@ function commitPathsCalls(j) {
 				if (call !== null) paths.push(...commitPathsWords(j, call, cmd.cwd));
 			}
 		},
-		j.ctx,
+		{ ...j.ctx, judged: (cmd) => commitPathsArgs(cmd).length > 0 },
 	);
-	return { subject, paths };
+	return { subject, paths, fell };
 }
 
 /**
@@ -657,25 +661,37 @@ function decide(command, ctx) {
 		ruleDir: "",
 		lastWords: [],
 	};
-	walkGit(parsed, (call) => judge(j, call), ctx, {
-		subs: [
-			"add",
-			"stage",
-			"commit",
-			"merge",
-			"rebase",
-			"cherry-pick",
-			"revert",
-			"am",
-		],
-		noun: "commit form",
-		scope: "repo",
-		emptyUnset: true,
-		unwrap: true,
-	});
+	const fell = walkGit(
+		parsed,
+		(call) => judge(j, call),
+		{
+			...ctx,
+			judged: ({ sub, args }) =>
+				!(sub in NV_SPELLINGS) ||
+				skipsHooks(/** @type {keyof typeof NV_SPELLINGS} */ (sub), args),
+		},
+		{
+			subs: [
+				"add",
+				"stage",
+				"commit",
+				"merge",
+				"rebase",
+				"cherry-pick",
+				"revert",
+				"am",
+			],
+			noun: "commit form",
+			scope: "repo",
+			emptyUnset: true,
+			unwrap: true,
+		},
+	);
+	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (j.denied !== null) return { deny: j.denied };
 
 	const cp = commitPathsCalls(j);
+	if (cp.fell !== null) return fallbackDeny(ctx, cp.fell);
 	const warning = j.warning || j.leftBehind;
 	if (warning) return { injectRules: [], prelude: ctx.corePaths(warning) };
 

@@ -1027,8 +1027,10 @@ describe("the behavioural verdicts", () => {
 			write(core, "module.exports = { decide: () => null };\n");
 			write(
 				"scripts/lib/four-host.js",
-				'const { refusal } = require("./deeper");\nmodule.exports = { buildHostPorts: () => ({ refusal }) };\n',
+				'const { refusal } = require("./deeper");\nconst ARBITER = path.join(__dirname, "..", "arbiter.js");\nconst DATA = path.join(__dirname, "four-data.json");\nmodule.exports = { buildHostPorts: () => ({ refusal, arbiter: () => spawnSync(process.execPath, [ARBITER]), data: () => readFileSync(DATA) }) };\n',
 			);
+			write("scripts/arbiter.js", 'console.log("held by another session");\n');
+			write("scripts/lib/four-data.json", '{ "n": 1 }\n');
 			write(
 				"scripts/lib/deeper.js",
 				'const { parse } = require("./shared.js");\nrequire("./noted-inject.js");\nrequire("./noted-fallback.js");\nrequire("./noted-text.js");\nmodule.exports = { refusal: () => readRuleTextOr("deep", parse("x")) };\n',
@@ -1107,6 +1109,30 @@ describe("the behavioural verdicts", () => {
 				"module.exports = { buildHostPorts: () => ({}) };\n",
 			);
 			expectExpired();
+		});
+
+		it("expires the core on a code edit to a script its host spawns (#6488)", () => {
+			anchorCore();
+			write(
+				"scripts/arbiter.js",
+				'console.log("held by another session, now");\n',
+			);
+			expectExpired();
+		});
+
+		it("expires nothing on a comment-only edit to that script (#6488)", () => {
+			anchorCore();
+			write(
+				"scripts/arbiter.js",
+				'// why\nconsole.log("held by another session");\n',
+			);
+			expectNone();
+		});
+
+		it("expires nothing on an edit to a data file its host reads (#6488)", () => {
+			anchorCore();
+			write("scripts/lib/four-data.json", '{ "n": 2 }\n');
+			expectNone();
 		});
 
 		it("expires the core on a reworded fragment a lib its host requires names", () => {
@@ -2058,6 +2084,22 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain(`--rebaseline --only ${LIB_CORE}`);
 		});
 
+		it("names a measured lib/ core through a script its sibling spawns (#6488)", () => {
+			anchorLibCore();
+			write(
+				TAKES_LABEL,
+				'const JUDGE = path.join(__dirname, "..", "judge.js");\nmodule.exports = { TRIED_WAY: "List what you tried.", judge: () => spawnSync(process.execPath, [JUDGE]) };\n',
+			);
+			write("scripts/judge.js", 'console.log("judged");\n');
+			run("--rebaseline", "--no-claim");
+			commit("anchor");
+			write("scripts/judge.js", 'console.log("judged again");\n');
+			commit("change the spawned script");
+			expect(run("--touched-by", "HEAD").out).toContain(
+				`${LIB_CORE} (through scripts/judge.js)`,
+			);
+		});
+
 		it("names a measured lib/ core through a .mts lib its sibling imports from (#6264)", () => {
 			anchorMtsLibCore();
 			commit("anchor");
@@ -2159,6 +2201,38 @@ describe("reading git rather than the working tree", () => {
 });
 
 describe("when it cannot run at all", () => {
+	const AtPair = "--at anchors against the tree the measurement was taken on";
+	const OnlyPair = "--only names a conditioned hook by its whole key";
+	it.each([
+		{ flag: "--at", args: ["--at", "HEAD"], advice: true, pair: AtPair },
+		{
+			flag: "--only",
+			args: ["--only", "hooks"],
+			advice: false,
+			pair: OnlyPair,
+		},
+		{ flag: "--no-claim", args: ["--no-claim"], advice: false, pair: OnlyPair },
+	])(
+		"refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is $pair (#6329)",
+		({ flag, args, advice }) => {
+			const r = run(...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(
+				`${flag} shapes a re-anchor, so it takes --rebaseline.`,
+			);
+			expect(r.out.includes("git worktree add")).toBe(advice);
+		},
+	);
+
+	it("refuses --at beside --touched-by as a re-anchor --touched-by never runs, never sending it to --rebaseline (#6666)", () => {
+		const r = run("--touched-by", "HEAD", "--at", "HEAD");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"--at shapes a re-anchor, which --touched-by never runs",
+		);
+		expect(r.out).not.toContain("takes --rebaseline");
+	});
+
 	it("is BROKEN with no baseline", () => {
 		const r = run();
 		expect(r.status).toBe(2);

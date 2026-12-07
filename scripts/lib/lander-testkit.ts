@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.js";
 import { installGhStubServer } from "./gh-stub.js";
+import { logEnqueue, queueLogFile } from "./queue-log.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -43,6 +44,31 @@ export const pushQueue = (name: string, from: string, write?: () => void) => {
 	const sha = commit(name);
 	git(work, "push", "-q", "origin", `${sha}:refs/heads/queue/${name}`);
 	return sha;
+};
+
+export const logPushOrder = (...refs: [name: string, sha: string][]) => {
+	fs.mkdirSync(markers(), { recursive: true });
+	const log = queueLogFile(work);
+	const at = Date.now();
+	for (const [i, [name, sha]] of refs.entries())
+		logEnqueue(log, {
+			ref: `refs/heads/queue/${name}`,
+			sha,
+			at: at - 1000 * (refs.length - i),
+		});
+};
+
+export const useAnchorsMergeDriver = (anchors: string, driver: string) => {
+	fs.writeFileSync(
+		path.join(work, ".git", "info", "attributes"),
+		`${anchors} merge=registry-anchors\n`,
+	);
+	git(
+		work,
+		"config",
+		"merge.registry-anchors.driver",
+		`node ${shellQuote(driver)} %O %A %B`,
+	);
 };
 
 export const remoteHeads = () =>

@@ -24,7 +24,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { worktreeLabel } from "./lib/session-worktrees.js";
-import { buildDistinctFromHint } from "./lib/similar-titles.js";
+import { buildSimilarRefusal } from "./lib/similar-titles.js";
 
 const SCRIPT = path.join(__dirname, "check-orphaned-edits.js");
 const HOUR = 3_600_000;
@@ -297,6 +297,16 @@ describe("check-orphaned-edits", () => {
 			);
 		});
 
+		it("files an append-only edit origin/main holds before the cutover, naming how it holds it (#7010)", async () => {
+			landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\n" });
+			dirty("a.txt", 30, "seed\nrow-b\n");
+
+			const r = await run();
+
+			expect(r.out).toContain("on origin/main: yes, every line it appends");
+			expect(readFilings()).toHaveLength(1);
+		});
+
 		it("files again when the same path holds a different blob", async () => {
 			dirty("a.txt", 30, "first\n");
 			await run();
@@ -316,10 +326,7 @@ describe("check-orphaned-edits", () => {
 
 		it("names the titles file-issue.js lists as distinct, and files", async () => {
 			dirty("a.txt", 30);
-			fakeFiler(
-				0,
-				`Nothing filed: #3 is not yet checked. Re-run with ${buildDistinctFromHint([3, 4])}`,
-			);
+			fakeFiler(0, buildSimilarRefusal([3], [3, 4]));
 			await run();
 
 			const calls = readFilings();
@@ -1051,6 +1058,19 @@ describe("a cut-over main checkout's dirt", () => {
 		expect(r.out).toContain(
 			"triage:  not filed: landed byte for byte on origin/main; clears at the next level",
 		);
+		expect(readFilings()).toEqual([]);
+	});
+
+	it("files no append-only edit whose every added line origin/main holds, which levelling clears (#7010)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		dirty("a.txt", 0, "seed\nrow-b\n");
+
+		const r = await cutOver();
+
+		expect(r.out).toContain(
+			"triage:  not filed: landed every line it appends on origin/main; clears at the next level",
+		);
+		expect(r.out).toContain("on origin/main: yes, every line it appends");
 		expect(readFilings()).toEqual([]);
 	});
 

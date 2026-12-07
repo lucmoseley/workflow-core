@@ -11,8 +11,9 @@ import {
 import {
 	isAbsorbedOn,
 	isAncestor,
-	isRelandedOn,
 	isTwinnedOn,
+	relandedBy,
+	relandsGraph,
 } from "./lander-git.js";
 import { queueGit } from "./queue-lander-adapters.js";
 
@@ -36,6 +37,8 @@ const forked = defineTemplate((at) => {
 
 let root = "";
 const git = (...args: string[]) => run(root, ...args);
+const relanded = (sha: string) =>
+	relandedBy(root, relandsGraph(root, "main"), sha);
 
 beforeEach(() => {
 	root = forked.instantiate(mkScratchDir("twins-"));
@@ -85,7 +88,9 @@ it("reads a drop as absorbed once its change reaches main squashed into another 
 
 	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(true);
-	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(true);
+	expect(queueGit(root).carriageOf("dropped", "main")).toBe(
+		"merging the dropped tip there changes only derived files",
+	);
 });
 
 it("reads a drop as absorbed when merging it onto main moves only a derived file (#6669)", () => {
@@ -103,7 +108,7 @@ it("reads a drop as not absorbed while part of its change is missing from main",
 	git("commit", "-qm", "Land half the dropped work");
 
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
-	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(false);
+	expect(queueGit(root).carriageOf("dropped", "main")).toBeNull();
 });
 
 it("reads a drop as not absorbed when merging it onto main conflicts", () => {
@@ -142,12 +147,14 @@ const relandChanged = (message: string) => {
 };
 const tip = () => git("rev-parse", "dropped");
 
-it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line (#6879)", () => {
+it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line, naming that commit (#6879, #6908)", () => {
 	relandChanged(`Relands: ${tip().slice(0, 9)}`);
 
 	expect(isTwinnedOn(root, "dropped", "main")).toBe(false);
 	expect(isAbsorbedOn(root, "dropped", "main", derived)).toBe(false);
-	expect(queueGit(root).isLandedOn("dropped", "main")).toBe(true);
+	expect(queueGit(root).carriageOf("dropped", "main")).toBe(
+		`a Relands line in ${git("rev-parse", "main")} names the dropped tip`,
+	);
 });
 
 it.each([
@@ -176,7 +183,7 @@ it.each([
 ])("reads a Relands line naming %s as %s", (_, message, landed) => {
 	relandChanged(message());
 
-	expect(isRelandedOn(root, "dropped", "main")).toBe(landed);
+	expect(relanded("dropped") !== null).toBe(landed);
 });
 
 it("reads a Relands line on a merge commit main took as naming the drop", () => {
@@ -192,5 +199,60 @@ it("reads a Relands line on a merge commit main took as naming the drop", () => 
 		"side",
 	);
 
-	expect(isRelandedOn(root, "dropped", "main")).toBe(true);
+	expect(relanded("dropped")).toEqual({
+		named: tip(),
+		by: git("rev-parse", "main"),
+		direct: true,
+	});
+});
+
+const relandOn = (branch: string, text: string, relands: string) => {
+	git("checkout", "-qb", branch, "main");
+	writeFileSync(path.join(root, "b.txt"), `${text}\n`);
+	git("add", "b.txt");
+	git("commit", "-qm", `Re-land as ${branch}\n\nRelands: ${relands}`);
+	git("checkout", "-q", "main");
+	return git("rev-parse", branch);
+};
+
+it("reads every drop of a three-drop chain as carried by the live queue ref that re-lands its last drop (#7117)", () => {
+	const first = tip();
+	const second = relandOn("second", "b, second try", first);
+	git("checkout", "-qb", "third", "second");
+	commit(root, "c.txt");
+	git("checkout", "-q", "main");
+	const third = git("rev-parse", "third");
+	const queue = relandOn("queue", "b, third try", third);
+
+	const { carriageOf } = queueGit(root);
+	expect(carriageOf(third, "queue")).toBe(
+		`a Relands line in ${queue} names the dropped tip`,
+	);
+	expect(carriageOf(second, "queue")).toBe(
+		`a Relands line in ${queue} names ${third}, a re-land carrying the dropped tip`,
+	);
+	expect(carriageOf(first, "queue")).toBe(
+		`a Relands line in ${queue} names ${third}, a re-land carrying the dropped tip`,
+	);
+});
+
+it("reads a drop as landed once main re-lands a dropped re-land of it, a chain one Relands hop misses (#6909)", () => {
+	const first = tip();
+	const second = relandOn("second", "b, second try", first);
+	const landed = relandOn("landed", "b, landed try", second);
+	git("merge", "-q", "--ff-only", "landed");
+
+	expect(relanded(first)).toEqual({
+		named: second,
+		by: landed,
+		direct: false,
+	});
+});
+
+it("reads no carriage where a chain's Relands lines name only commits that do not hold the tip, or that git cannot find", () => {
+	const unrelated = relandOn("unrelated", "b, other work", "0".repeat(40));
+	relandOn("landed", "b, landed try", unrelated);
+	git("merge", "-q", "--ff-only", "landed");
+
+	expect(relanded("dropped")).toBeNull();
 });

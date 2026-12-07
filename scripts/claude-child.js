@@ -55,7 +55,11 @@ const { configDirs } = require("./lib/arbiter-store.js");
 const { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
-const { launchAuthRefusal, NOT_LOGGED_IN } = require("./lib/launch-auth.js");
+const {
+	buildLoginRemedy,
+	launchAuthRefusal,
+	NOT_LOGGED_IN,
+} = require("./lib/launch-auth.js");
 const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -503,9 +507,9 @@ function seatLaunch(seat, cwd, loginNeed) {
 		return launch;
 	const job = readJobSeatKey(seat, seatEnv);
 	if ("why" in job)
-		return `${launch} The overflow job's seat cannot be told: ${job.why}.`;
+		return `The overflow job's seat cannot be told: ${job.why}. ${launch}`;
 	if (job.keyVar === null) return launch;
-	return `${seat} is this overflow job's seat (key=${job.keyVar}), and \`claude auth status\` there reads authMethod "none", so it has no claude.ai login. This child cannot bill the job's key instead: ${loginNeed}. Log that seat in to claude.ai, or run this from a session on a plan seat.`;
+	return `${seat} is this overflow job's seat (key=${job.keyVar}), and \`claude auth status\` there reads authMethod "none", so it has no claude.ai login. This child cannot bill the job's key instead: ${loginNeed}. ${buildLoginRemedy(seat)} Or run this from a session on a plan seat.`;
 }
 
 /**

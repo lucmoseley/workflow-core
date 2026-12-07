@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { STALL_MS } from "./queue-tickets.js";
 import {
+	buildHandClose,
 	buildLookbackOf,
 	foldBreakerAt,
 	stepBreakers,
@@ -44,6 +46,7 @@ function replay(f: Fixture, from: string, to: string) {
 			root,
 			seat: "/seat",
 			issues: [i],
+			prompt: `/implement ${i}`,
 			jobId: `j${i}`,
 			sessionId: `s${i}`,
 			launchedAt: Date.parse(s.rows[0]?.[0] ?? s.endAt),
@@ -176,6 +179,7 @@ const busy = (
 		root: DV,
 		seat: "/seat",
 		issues: [400 + i],
+		prompt: `/implement ${400 + i}`,
 		jobId: `j${i}`,
 		sessionId: `s${i}`,
 		launchedAt: from,
@@ -337,6 +341,20 @@ describe("the breaker's steps", () => {
 		expect(room).toEqual({ [DV]: 0 });
 	});
 
+	it("takes no landing-repair launch for its trial, nor lets one running hold the trial's room (#7133)", () => {
+		const record = [buildEvent("open", NOW - HOUR)];
+		const repair = busy(1, NOW - MIN, {
+			jobId: "r",
+			sessionId: "sr",
+			repair: true,
+		});
+		expect(step(repair, readOf({ record }))).toEqual({
+			events: [],
+			room: { [DV]: 1 },
+			notes: [],
+		});
+	});
+
 	it("takes no launch without an id for its trial, and waits on none, saying so (#5301)", () => {
 		const record = [buildEvent("open", NOW - HOUR)];
 		const trial = busy(1, NOW - MIN, { jobId: null, sessionId: undefined });
@@ -347,6 +365,31 @@ describe("the breaker's steps", () => {
 				`open breaker in ${DV} waits on no launch without a job id: 1 launched at ${iso(NOW - MIN)}, never judged finished`,
 			],
 		});
+	});
+
+	it("takes no launch that cannot commit for its trial, leaving the breaker open (#7121)", () => {
+		const record = [buildEvent("open", NOW - HOUR)];
+		const wayfinder = busy(1, NOW - MIN, { prompt: "/wayfinder 6654" });
+		expect(step(wayfinder, readOf({ record }))).toEqual({
+			events: [],
+			room: { [DV]: 0 },
+			notes: [],
+		});
+		const implement = busy(1, NOW - MIN / 2, {
+			jobId: "t",
+			sessionId: "st",
+			issues: [6583],
+			prompt: "/implement 6583",
+		});
+		expect(
+			step([...wayfinder, ...implement], readOf({ record })).events,
+		).toEqual([
+			expect.objectContaining({
+				event: "trial-start",
+				session: "st",
+				ticket: 6583,
+			}),
+		]);
 	});
 
 	it("takes no session that ran before the open for its trial", () => {
@@ -412,6 +455,23 @@ describe("the breaker's steps", () => {
 			expect(step(ended(), landed, NOW + 30 * MIN).events).toEqual([
 				expect.objectContaining({ event: "close", session: "st" }),
 			]);
+		});
+
+		it("closes on its commit alone once it has waited in the landing queue past the landing-stall limit, saying why (#7133)", () => {
+			const waiting = committed({
+				queueOf: () => ({ state: "waiting" as const }),
+			});
+			const at = NOW - MIN + STALL_MS;
+			expect(step(ended(), waiting, at).events).toEqual([]);
+			const { events, room } = step(ended(), waiting, at + MIN);
+			expect(events).toEqual([
+				expect.objectContaining({
+					event: "close",
+					session: "st",
+					reason: expect.stringContaining("judged on its commit alone"),
+				}),
+			]);
+			expect(room).toEqual({});
 		});
 
 		it("closes where its queue ref landed ahead of origin/main showing it", () => {
@@ -504,6 +564,37 @@ describe("the breaker's state off its record, across a restart", () => {
 		expect(foldBreakerAt([], DV, NOW)).toEqual({
 			state: "closed",
 			since: null,
+		});
+	});
+});
+
+describe("buildHandClose", () => {
+	const open = [buildEvent("open", NOW - HOUR)];
+
+	it("closes an open breaker, keeping the reason (#7133)", () => {
+		const close = buildHandClose(open, {
+			root: DV,
+			reason: " landing jammed ",
+			now: NOW,
+		});
+		expect(close).toEqual({
+			event: expect.objectContaining({
+				at: iso(NOW),
+				repo: DV,
+				event: "close",
+				reason: "landing jammed",
+			}),
+		});
+		if ("event" in close)
+			expect(foldBreakerAt([...open, close.event], DV, NOW)).toEqual({
+				state: "closed",
+				since: NOW,
+			});
+	});
+
+	it("refuses a breaker already closed", () => {
+		expect(buildHandClose([], { root: DV, reason: "x", now: NOW })).toEqual({
+			refused: `the throughput breaker in ${DV} is already closed`,
 		});
 	});
 });

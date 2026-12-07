@@ -45,15 +45,11 @@ function moveDir(at, resolved) {
  * @returns {DirsState}
  */
 function stepDirs(state, move, isDir) {
-	const left = move.afterFailed ? state.went : new Set();
-	const unsure = left.has("");
+	const runs = runsFrom(state, move, isDir);
 	/** @param {string} from */
 	const step = (from) => {
 		const at = moveDir(from, move.resolved);
-		const held =
-			at === from ||
-			(!unsure && !left.has(from) && holdsAt(move.holds, at, isDir));
-		return { from, at, held };
+		return { from, at, held: at === from || runs(from) };
 	};
 	const [head, ...tail] = state.dirs;
 	const headStep = step(head);
@@ -75,6 +71,30 @@ function stepDirs(state, move, isDir) {
 		went: new Set(moved),
 	};
 }
+
+/**
+ * @param {DirsState} state
+ * @param {Move} move
+ * @param {(path: string) => boolean} isDir
+ * @returns {(from: string) => boolean}
+ */
+function runsFrom(state, move, isDir) {
+	const left = move.afterFailed ? state.went : new Set();
+	const unsure = left.has("");
+	return (from) =>
+		!unsure &&
+		!left.has(from) &&
+		holdsAt(move.holds, moveDir(from, move.resolved), isDir);
+}
+
+/**
+ * #6952
+ * @param {DirsState} state
+ * @param {Move} move
+ * @param {(path: string) => boolean} isDir
+ */
+const isSureStep = (state, move, isDir) =>
+	state.dirs.every(runsFrom(state, move, isDir));
 
 /**
  * @param {DirsState} state
@@ -132,11 +152,23 @@ const distinct = (first, rest) => [
 	...new Set(rest.filter((d) => d !== first)),
 ];
 
+/**
+ * @param {DirsState} state
+ * @param {string[]} added
+ * @returns {DirsState}
+ */
+const widenDirs = (state, added) => {
+	const [first, ...rest] = state.dirs;
+	return { ...state, dirs: distinct(first, [...rest, ...added]) };
+};
+
 module.exports = {
 	startDirs,
 	moveDir,
 	stepDirs,
+	isSureStep,
 	settleDirs,
 	openChainScope,
 	dirsAfter,
+	widenDirs,
 };

@@ -6,6 +6,14 @@ const {
 	selfReviewRefusal,
 } = require("./issue-gate.js");
 const { addedCheckVerdict } = require("./gate-check.js");
+const { caught } = require("./caught.js");
+const {
+	brakeForTitle,
+	isBrakeExempt,
+	isFinding,
+	namesIdentifier,
+	readOpenBrakes,
+} = require("./family-brake.mts");
 const {
 	defaultsToPost,
 	endpointRepo,
@@ -92,6 +100,13 @@ const DELIVERABLE_POINTER_LEAD =
 const GRAPHQL_FIX =
 	'gh issue create --title "…" --body "…" --label takes:triage';
 
+const UNBASED_LEAD = `This files an issue whose body sets a wait with nothing behind it: @CMD@
+
+Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.`;
+
+const EARLY_LAPSE_LEAD =
+	"This files an issue whose gate date lapses before the moment its own words name: @CMD@";
+
 const FLAG_FORM_COST =
 	"A `gh issue create` naming a label GitHub does not know ABORTS THE WHOLE CREATE AND STILL EXITS 0: nothing is filed, and the call reads as success.";
 const FLAG_FORM_BLANK = `gh files an issue from an absent or empty body file as a blank issue, and exits 0 (mantahostels#3443).
@@ -139,7 +154,10 @@ function decide(command, ctx) {
 		humanApplied: false,
 		leftMs: WRITE_BOUND_MS,
 	};
-	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), ctx);
+	const stopped = walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+		...ctx,
+		judged: (cmd) => isJudged(run, cmd),
+	});
 	if (stopped !== undefined) return stopped;
 	// #983
 	const pointer = run.humanApplied
@@ -156,6 +174,36 @@ const valuesLine = () => TAKES_VALUES.map((v) => `  takes:${v}`).join("\n");
 /** @param {LabelContext} ctx */
 const readActsLine = (ctx) =>
 	ruleOrFallback(ctx, "founder-acts", "one of the founder's own acts");
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ */
+const isJudged = (run, cmd) =>
+	ghRuns(cmd).some(({ gh }) => {
+		const [sub, verb] = gh.args;
+		if (sub === "api") return isCreatingApi(run, gh.args.slice(1));
+		if (sub !== "issue") return false;
+		if (verb === "create") return true;
+		if (verb !== "edit") return false;
+		const edit = scanEdit(run, gh.args.slice(2), gh.repo);
+		return edit !== null && (isHumanRelabel(edit) || hasPairLabel(edit.labels));
+	});
+
+/**
+ * @param {Run} run
+ * @param {string[]} args
+ */
+function isCreatingApi(run, args) {
+	const call = scanApi(args, run.parsed.spans);
+	const method = captured(call.method, run.parsed.spans);
+	const endpoint = captured(call.endpoint, run.parsed.spans);
+	if (method === "" && !defaultsToPost(call)) return false;
+	if (method && method.toUpperCase() !== "POST") return false;
+	return (
+		endpoint === null || isGraphql(endpoint) || isIssueCollection(endpoint)
+	);
+}
 
 /**
  * @param {Run} run
@@ -182,6 +230,7 @@ const seedRepo = (repo) => ({
 /**
  * @typedef {object} Creation
  * @property {string[]} labels
+ * @property {string | null} title
  * @property {Body} body
  * @property {string} repo
  * @property {boolean} repoHidden
@@ -233,6 +282,7 @@ function judgeCreate(run, cmd, args, repo) {
 	/** @type {Creation} */
 	const made = {
 		labels: [],
+		title: null,
 		body: newBody(),
 		...seedRepo(repo),
 		route: {
@@ -256,6 +306,7 @@ function judgeCreate(run, cmd, args, repo) {
 		open(run.ctx, `${scan.unreadable} — create allowed unchecked`);
 	judgeBody(run, cmd, made);
 	judgeLabels(run, cmd, made);
+	judgeFamily(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 	if (made.body.fault)
 		open(run.ctx, `${made.body.fault} — create allowed unchecked`);
@@ -275,9 +326,16 @@ const readRepo = (scan, value) => {
 	else scan.made.repo = repo;
 };
 
+/** @type {(scan: CreateScan, value: string) => void} */
+const readTitle = (scan, value) => {
+	scan.made.title = captured(value, scan.run.parsed.spans);
+};
+
 const CREATE_READS = new Map([
 	["--label", readLabel],
 	["-l", readLabel],
+	["--title", readTitle],
+	["-t", readTitle],
 	["--repo", readRepo],
 	["-R", readRepo],
 ]);
@@ -353,7 +411,7 @@ ${route.blank}`,
  */
 function judgeBasis(run, echoed, text) {
 	const startedAt = run.ctx.now();
-	const { refusal, advice } = readGateWrite(text, {
+	const { refusal, advice, kinds } = readGateWrite(text, {
 		route: "create-guard",
 		leftMs: run.leftMs,
 		env: run.ctx.vars,
@@ -366,9 +424,7 @@ function judgeBasis(run, echoed, text) {
 	deny(
 		run.ctx,
 		echoed,
-		`This files an issue whose body sets a wait with nothing behind it: @CMD@
-
-Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.
+		`${kinds.every((k) => k === "early-lapse") ? EARLY_LAPSE_LEAD : UNBASED_LEAD}
 
 It carries ${refusal}`,
 	);
@@ -662,6 +718,72 @@ ${deliverableRule(run.ctx)}`,
  * @param {Command} cmd
  * @param {Creation} made
  */
+function judgeFamily(run, cmd, made) {
+	const fileIssue = `node ${run.ctx.scriptPath("file-issue.js")} --title "…" --label takes:… (--parent <n> | --standalone "<why>") --origin <class> (--fault-signature <file> | --no-fault) --body-file -`;
+	if (made.labels.includes("bug") && !made.labels.some(isOriginLabel))
+		deny(
+			run.ctx,
+			cmd,
+			`This creates a \`bug\` with no \`origin:\` label: @CMD@
+
+An open \`bug\` ranks urgent (#2664) unless it is a finding with no reach (#7118), which only its origin tells. File it through file-issue.js, which stamps the origin:
+
+  ${fileIssue}`,
+		);
+	if (isFinding(made.labels))
+		deny(
+			run.ctx,
+			cmd,
+			`This creates a found-in-passing or code-review finding by hand: @CMD@
+
+A finding goes through file-issue.js, which checks its \`**Reached by:**\` line and its area's family brake (#7118):
+
+  ${fileIssue}`,
+		);
+	if (
+		made.title === null ||
+		!namesIdentifier(made.title) ||
+		isBrakeExempt(made.labels)
+	)
+		return;
+	const { ctx } = run;
+	if (made.repoHidden)
+		return ctx.log(
+			"could not read which repo a gh issue create files into — family brake unchecked on this create",
+		);
+	const dir = cmd.cwd && ctx.isDir(cmd.cwd) ? cmd.cwd : ctx.fallbackCwd;
+	let brake;
+	try {
+		brake = brakeForTitle(
+			made.title,
+			readOpenBrakes((args) => ctx.gh(args, dir), made.repo),
+		);
+	} catch (e) {
+		return ctx.log(
+			"the family brakes could not be read — family brake unchecked on this create",
+			caught(e).message,
+		);
+	}
+	if (brake !== null)
+		deny(
+			run.ctx,
+			cmd,
+			`This creates an issue naming an area held by family brake #${brake}: @CMD@
+
+While #${brake} is open, a filing in its area is posted there as a comment, not filed (docs/agents/issue-tracker.md §Family brake). File it through file-issue.js, which does that:
+
+  ${fileIssue}`,
+		);
+}
+
+/** @param {string} label */
+const isOriginLabel = (label) => label.startsWith("origin:");
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {Creation} made
+ */
 function judgeSecondMap(run, cmd, made) {
 	if (!made.labels.includes(MAP_LABEL)) return;
 	const { ctx } = run;
@@ -942,14 +1064,12 @@ function denyUnreadRelabel(run, echoed) {
  * @param {string[]} args
  */
 function judgeApi(run, cmd, args) {
+	if (!isCreatingApi(run, args)) return;
 	const call = scanApi(args, run.parsed.spans);
 	const method = captured(call.method, run.parsed.spans);
 	const endpoint = captured(call.endpoint, run.parsed.spans);
-	if (method === "" && !defaultsToPost(call)) return;
-	if (method && method.toUpperCase() !== "POST") return;
 	if (endpoint !== null && isGraphql(endpoint))
 		return judgeGraphql(run, cmd, call);
-	if (endpoint !== null && !isIssueCollection(endpoint)) return;
 	if (method === null || endpoint === null || call.input)
 		return open(
 			run.ctx,
@@ -966,6 +1086,7 @@ function judgeApi(run, cmd, args) {
 	/** @type {Creation} */
 	const made = {
 		labels: [],
+		title: null,
 		body: newBody(),
 		repo: repo ?? "",
 		repoHidden: repo === null,
@@ -980,6 +1101,7 @@ function judgeApi(run, cmd, args) {
 	readApiFields(run, call, made);
 	judgeBody(run, cmd, made);
 	judgeLabels(run, cmd, made);
+	judgeFamily(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 }
 
@@ -1007,6 +1129,10 @@ function readApiField(run, field, magic, made) {
 		made.body.given = true;
 		if (!known || (magic && value.startsWith("@"))) made.body.hidden = true;
 		else made.body.text = magic && value === "null" ? "" : value;
+		return;
+	}
+	if (text.startsWith("title=")) {
+		if (known) made.title = text.slice("title=".length);
 		return;
 	}
 	const label = /^labels(\[\])?=/.exec(text);

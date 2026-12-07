@@ -1,8 +1,8 @@
 # Instruction-surface census, second edition — 15 October 2026
 
-Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups.
+Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328 at `116710c56`: Table B and the headline guard tallies.
 
-**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's rows marked with a ticket carry the verdict that ticket's fed payload anchored. Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
+**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's second column names the batch or ticket that first measured each guard; its timing and self-sufficiency read as that guard's row in the anchors' `guards` does (#6328). Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
 **What a verdict means.** *Timing*: does it print while the session is about to make the mistake, not after. *Self-sufficient*: could a session that never read `CLAUDE.md` act correctly on the printed text alone.
 
@@ -14,12 +14,12 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 | Skill descriptions (41 directories, at `bba80f019`) | **3,633 B** | every session | trigger text only |
 | Skill bodies (41 directories, at `bba80f019`) | **337,986 B** | on trigger | — |
 | Hook entries (the self-plugin's and `.claude/settings.json`'s, at `2d5c826e9`, #6262) | **68** across 10 events | per matching event | Table A |
-| Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **71** measured | per triggering call | Table B |
+| Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **73** measured | per triggering call | Table B |
 
 - **41 of 54 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **34 (63%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
 - **Subject split: 0 manta-world rules, 54 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
-- **Timing across 71 guards: at need 64 · at need but also firing on a wrong trigger 3 · too late 3 · never fires on the common path 1**, the October measurement; the defects section below is re-checked at `e234279a9`.
-- **Self-sufficient: yes 67 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`, which warns the founder's screen and never the session).
+- **Timing across 73 guards: at need 71 · too late 2.**
+- **Self-sufficient: yes 69 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`: its choice flag warns the founder's screen and never the session; its fix-or-file notice reaches the session and carries its rule, #5833).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
 - **Fourteen guards print a literal `rule:<id>`**, by their anchors rows and their code at `9ba87ccd7`: `guard-inventory.js`, `guard-unpushed-commits.js`, `guard-held-ticket.js`, `guard-exhausted-map.js`, `guard-priced-options.js`, `guard-session-ceiling.js`, `concision-backstop.sh`, `inject-tracker-docs.js`'s fetch-by-id index, the cores `agent-poll.js`, `dispatch-rewrite.js`, `push-rules.js` and `issue-create-label.js`, `guard-jev-advisory.js`'s fix-or-file notice, and `vitest-wrapper.js` on its short repeat only. Each names a rule by id, as a pointer or a label; a guard that prints a rule file whole, as `pip-install.js`, `check-weakens-line.js` and `citation-write.js` do, prints its text without the id. Part 2's per-guard entries are the October record and may disagree.
 
@@ -273,16 +273,16 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |---|---|---|---|---|---|
 |68|`*`|—|`reconcile-plugin.js` `--session-end`|—|on every SessionEnd, where the founder's yes for this exact repo+tag is pending and no other Claude session is live under this config dir, runs `claude plugin marketplace add` →…|
 
-## Table B — measured guards (71)
+## Table B — measured guards (73)
 
 | Script | Batch, or the ticket that measured it | Timing | Self-sufficient | Against the first edition |
 |---|---|---|---|---|
-|`guard-branch.js`|A|at need (checkout/switch onto a branch|yes|confirmed|
+|`guard-branch.js`|A|at need|yes|confirmed|
 |`guard-commit-form.js`|A|at need|yes (deny limbs)|confirmed|
 |`guard-pull-form.js`|A|at need|yes|confirmed|
 |`guard-push-rules.js`|A|at need|yes|not measured|
-|`guard-registry-atomicity.js`|A|never fires on the common path|yes when it fires|not measured|
-|`guard-branch-publish.sh`|A|at need on the bare spellings. Wrong trigger / blind on wrapped git pushes: `env`, `timeout 30`, `timeout 30s` and `command` before `git push origin feat` ar…|yes|not measured|
+|`guard-registry-atomicity.js`|#3268|at need, on both commit forms (hand `git commit` and `commit-paths.js`)|yes when it fires|not measured|
+|`guard-branch-publish.sh`|A|at need on the bare and the wrapped spellings|yes|not measured|
 |`guard-hook-escape.js`|A|at need|yes|not measured|
 |`guard-sweep-fire.sh`|A|at need for the deny (4th fire of the UTC day, before it runs). The three allowed fires each spend a unit with 0 B printed|yes for the deny|not measured|
 |`check-roadmap-valid.js`|A|at need|yes|confirmed|
@@ -291,21 +291,19 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |`guard-issue-create-label.js`|B|at need|yes for the fix|confirmed|
 |`guard-issue-phase-scope.js`|B|at need|yes|confirmed|
 |`guard-tracker-rules.sh`|B|at need on the first engaging call of the session|yes|not measured|
-|`guard-last30days.sh`|B|at need|yes|confirmed|
 |`guard-review-rules.sh`|B|at need|yes|not measured|
 |`inject-review-tier.sh`|G|at need|yes|confirmed|
 |`inject-founder-wording.sh`|B|at need on both routes|yes|not measured|
 |`inject-tracker-docs.sh`|G|at need|same subject only (/implement); yes (/code-review)|not measured|
-|`guard-stale-script.sh`|C|at need (before the run)|yes|confirmed|
-|`guard-self-match.sh`|C|at need (all three limbs, before the command runs)|yes for pkill and pgrep (mechanism + pid-capture recipe + the $$/$PPID escape inline)|confirmed|
+|`guard-self-match.sh`|C|at need (all four limbs, before the command runs)|yes for pkill and pgrep (mechanism + pid-capture recipe + the $$/$PPID escape inline)|confirmed|
 |`guard-wide-read.sh`|C|at need, all four limbs|yes|revised|
 |`guard-agent-poll.sh`|C|too late|yes, but late|confirmed|
-|`guard-echo-call.sh`|C|at need for the runaway (3rd identical call, before it runs)|yes for a parent session|not measured|
-|`guard-recursive-dot-read.sh`|C|at need, before the search runs|yes|not measured|
-|`guard-root-find.js`|C|at need, on the first such call|yes|not measured|
+|`guard-echo-call.sh`|C|at need for the runaway (3rd identical call, before it runs)|yes|not measured|
+|`guard-recursive-dot-read.sh`|C|at need, before the search runs, on a root named or none|yes|not measured|
+|`guard-root-find.js`|C|at need, on every such call, unlatched|yes|not measured|
 |`guard-ugrep-pattern.js`|C|at need for the first ranged-repeat grep of a session|yes|not measured|
 |`guard-headroom-read.js`|C|at need|yes for the action (reap with `node scripts/reap-finished-sessions.js`, re-read)|not measured|
-|`guard-wait-loop.sh`|C|at need for both limbs. Warn limb also fires on the wrong trigger: a loop written inside a quoted argument (documented LIMIT, raw regex)|yes, both|not measured|
+|`guard-wait-loop.sh`|C|at need for all three limbs|yes, both|not measured|
 |`lib/bg-job.js`|C|at need on the first `run_in_background` call of a session|yes|not measured|
 |`guard-suite-concurrency.js`|D|at need|yes|revised|
 |`guard-vitest-wrapper.js`|D|at need|yes|not measured|
@@ -318,14 +316,14 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |`guard-claimed-bash-write.sh`|E|at need|yes|not measured|
 |`guard-job-dir-scratch.sh`|E|at need|yes|not measured|
 |`guard-root-scratch.sh`|E|at need|yes|not measured|
-|`guard-scratch-overwrite.sh`|E|too late on the call it fires on|yes|not measured|
+|`guard-scratch-overwrite.sh`|E|at need (refuses the first Write over the unrecorded file, before its bytes are replaced)|yes|not measured|
 |`guard-dispatch-rewrite.sh`|E|at need|yes|not measured|
 |`guard-priced-options.js`|G|at need, both limbs; the shape limb goes quiet past the session ceiling|yes|confirmed|
 |`guard-selection-sum.js`|F|at need (the dispatch turn's Stop)|yes|confirmed|
 |`guard-uncommitted-work.js`|F|at need below the cap|yes, below the cap|revised|
-|`guard-session-ceiling.js`|F|at need (wind-up band on a session-ending `result:` turn|yes on the first block (full rule inline)|confirmed|
+|`guard-session-ceiling.js`|F|at need (wind-up band on a session-ending `result:` turn)|yes on the first block (full rule inline)|confirmed|
 |`guard-inventory.js`|F|at need (the ending turn of a background job)|yes|not measured|
-|`guard-jev-advisory.js`|H|at need for the founder (the turn's Stop)|no (for the session)|not measured|
+|`guard-jev-advisory.js`|H, #5833|at need (the turn's Stop): the choice flag for the founder, the fix-or-file notice for the session|no (choice flag, for the session); yes (fix-or-file notice)|not measured|
 |`guard-lost-deny.js`|F|too late by construction for the act (the escaped call already ran) but at the earliest point the session can still act|yes|not measured|
 |`guard-automode-refusal.js`|F|at need (end of the turn carrying the refusal, while the session can still act)|yes|not measured|
 |`guard-unpushed-commits.js`|F|at need (end of the turn holding the session's unpushed commits)|same subject only|not measured|
@@ -343,11 +341,15 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |`guard-rm-unchecked.js`|I|at need (before the call, once per command)|yes|not measured|
 |`self-plugin-canary.sh`|I|at need (every tool call of a session the self-plugin did not load)|yes|not measured|
 |`guard-cpu-load.js`|J|at need (before the call, every time)|yes|not measured|
-|`guard-typecheck-owed.js`|#5371|at need (the Stop ending a turn whose commit's type-check found the slot held, or ran RED unheard)|yes|not measured|
+|`guard-typecheck-owed.js`|#5371|at need (the Stop ending a turn whose commit's type-check ran RED with no Bash call since to hear it, or is still running in this session's own after-commit run)|yes|not measured|
 |`guard-exhausted-map.js`|#5371|at need (the Stop of a session claiming an exhausted map)|yes|not measured|
 |`guard-held-ticket.js`|#5371|at need (the Stop ending on `result:` or no marker while the session claims an unfinished build unit)|yes|not measured|
 |`guard-session-id-prose.js`|#5371|at need (the Stop carrying the reply, before the founder reads it)|yes|not measured|
 |`guard-main-checkout-job.js`|#5371|at need (the SessionStart before a background job's first turn in the main checkout)|yes|not measured|
+|`lib/pip-install.js`|#5232|at need (every limb before the install runs)|yes|not measured|
+|`practice-guard.sh`|#5384|at need (a session's first `docs/practice/` touch, an off-list note's Write, and the Stop of a session that wrote with no **Practice:** line)|yes|not measured|
+|`browser-profile-guard.sh`|#5389|at need (a Bash call opening a URL in a Chrome profile it did not name, before it runs)|yes|not measured|
+|`inject-job-scratch-path.mts`|#6221|at need (every SessionStart of a background job, before its first write)|yes|not measured|
 
 ## Measurement blocks
 
@@ -1087,6 +1089,7 @@ Measured under #2263 at `a6d66be90`: the hook commands added since `437c94164` t
 - Timing: at need for the founder (the turn's Stop); never reaches the session — systemMessage is screen-only, so the model that wrote the choice is told nothing; `npm run status` (status-report.js, through `check-jev-flags.js --notify`) quotes the flag back.
 - Self-sufficient: no (for the session) — the session never sees it; for the founder yes: what is wrong, what to ask for, and the command to judge the flag.
 - Against Batch F: confirmed, but the pointer moved — no longer `check-jev-flags.js` at the next session start, which #2038 took off SessionStart, but `status-report.js` on demand.
+- Since #5833: a second limb, the fix-or-file notice, reaches the session as Stop `additionalContext` and carries its rule — self-sufficient yes for the session; the anchors' `guards` row holds that measurement whole.
 
 ### Batch I
 

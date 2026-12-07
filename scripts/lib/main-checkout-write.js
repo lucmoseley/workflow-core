@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { buildCutCommand, readCutOver } = require("./cutover.js");
-const { denyText } = require("./guard-verdict.js");
+const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const { lastLineTerminator } = require("./line-terminators.js");
 const {
@@ -195,7 +195,7 @@ function interpreterDir(cmd, spans, ctx) {
 function runDir(words, cwd, ctx) {
 	const prog = path.basename(words[0] ?? "");
 	const program = programSource(prog, words.slice(1));
-	if (!program) return null;
+	if (!program || program.source === "none") return null;
 	if (!cwd) {
 		ctx.log(`the walk lost the cwd of a ${prog} — run unchecked`);
 		return null;
@@ -211,12 +211,14 @@ function runDir(words, cwd, ctx) {
 /**
  * @typedef {{ kind: "rel", rel: string } | { kind: "git", git: Echoed }
  *   | { kind: "interp", interp: Echoed, dir: string }} Write
+ * @typedef {Write | { fell: import("./shell-parse.js").RefusedCommand
+ *   | import("./shell-parse.js").RefusedGitCall }} Found
  */
 
 /**
  * @param {string} subject
  * @param {CoreContext} ctx
- * @returns {Write | null}
+ * @returns {Found | null}
  */
 function findWrite(subject, ctx) {
 	if (ctx.tool !== "Bash") {
@@ -226,7 +228,11 @@ function findWrite(subject, ctx) {
 	const parsed = parseCommand(subject);
 	/** @type {Write | null} */
 	let found = null;
-	walkCommands(
+	/** @param {import("./shell-parse.js").Command} cmd */
+	const isWriting = (cmd) =>
+		cmd.writeTargets().some((t) => t.path && refusedPath(t.path, ctx)) ||
+		interpreterDir(cmd, parsed.spans, ctx) !== null;
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			for (const t of cmd.writeTargets()) {
@@ -238,24 +244,22 @@ function findWrite(subject, ctx) {
 			const dir = interpreterDir(cmd, parsed.spans, ctx);
 			if (dir !== null) found = { kind: "interp", interp: cmd, dir };
 		},
-		{ ...ctx, bareRedirects: true },
+		{ ...ctx, bareRedirects: true, judged: isWriting },
 	);
 	if (found) return found;
-	walkGit(
+	if (fell !== null) return { fell };
+	/** @param {import("./shell-parse.js").GitCall} call */
+	const isGitWrite = ({ sub, args, tree }) =>
+		!READ_ONLY[sub]?.(args) && !RESTORES[sub]?.(args, tree, ctx.statKind);
+	const gitFell = walkGit(
 		parsed,
 		(call) => {
-			const { sub, args, tree } = call;
-			if (
-				!found &&
-				!READ_ONLY[sub]?.(args) &&
-				!RESTORES[sub]?.(args, tree, ctx.statKind)
-			)
-				found = { kind: "git", git: call };
+			if (!found && isGitWrite(call)) found = { kind: "git", git: call };
 		},
-		ctx,
+		{ ...ctx, judged: isGitWrite },
 		{ subs: WRITERS, noun: "main-checkout write", scope: "shared" },
 	);
-	return found;
+	return found ?? (gitFell === null ? null : { fell: gitFell });
 }
 
 /**
@@ -340,6 +344,7 @@ function decide(subject, ctx) {
 		if (w === null) return null;
 		const ground = refusalGround(ctx);
 		if (ground === null) return null;
+		if ("fell" in w) return fallbackDeny(ctx, w.fell);
 		const refusal = refusalOf(w);
 		const text = `${refusal.what}: @CMD@\n\n${ground} ${route(w, ctx)} Gitignored stores under it stay writable${refusal.back(ctx.root)}.`;
 		return { deny: denyText(ctx, refusal.cmd(subject), text) };

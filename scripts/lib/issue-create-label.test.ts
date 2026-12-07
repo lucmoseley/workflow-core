@@ -32,6 +32,7 @@ import { UNFILLED_DESTINATION } from "./issue-gate.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
+import { shellQuote } from "./sh-quote.mts";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
@@ -53,6 +54,7 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
+	brakes?: unknown[];
 	labels?: Record<string, unknown[]>;
 	fail?: boolean;
 	absent?: boolean;
@@ -64,16 +66,18 @@ function answering(fixture: string, stdout: string): string {
 	return at;
 }
 
+function answerList(setup: Gh, args: string[]) {
+	const rows = args.includes("family-brake") ? setup.brakes : setup.maps;
+	const text = typeof rows === "string" ? rows : JSON.stringify(rows ?? []);
+	return ghFake(answering(MAP_LIST, text))(args);
+}
+
 const ghPort = (setup: Gh) => (args: string[], cwd: string) => {
 	calls.push(`${args.join(" ")} (in ${cwd})`);
 	if (setup.absent)
 		throw Object.assign(new Error("spawnSync gh ENOENT"), { code: "ENOENT" });
 	if (setup.fail) return ghFake(NOT_FOUND)(args);
-	if (args[1] === "list") {
-		const { maps } = setup;
-		const text = typeof maps === "string" ? maps : JSON.stringify(maps ?? []);
-		return ghFake(answering(MAP_LIST, text))(args);
-	}
+	if (args[1] === "list") return answerList(setup, args);
 	const n = args[2] ?? "";
 	const body = setup.bodies?.[n] ?? setup.body ?? "";
 	const labels = (setup.labels?.[n] ?? []).map((name) => ({ name }));
@@ -384,7 +388,9 @@ describe("the command shapes the parser once lost the label in (#490)", () => {
 	it("reads a label after a $(cat <<'EOF') body whose text quotes and brackets", () => {
 		const body = (label: string) =>
 			`gh issue create --title "t" --body "$(cat <<'EOF'\nsee the "report's" caveat (and a stray ) too)\nEOF\n)" \\\n  ${label} 2>&1 | tail -5`;
-		expect(verdict(body("--label bug --label takes:implement"))).toBe("allow");
+		expect(verdict(body("--label kind:ticket --label takes:implement"))).toBe(
+			"allow",
+		);
 		expect(readDenyReason(body("--label takes:agent"))).toContain(INVALID);
 		const bare = (label: string) =>
 			`gh issue create --title "x" --body "$(cat <<\\EOF\nit's\nEOF\n)" ${label}`;
@@ -986,11 +992,18 @@ describe("the takes:human body limb (mantahostels#2775)", () => {
 				"cat <<'BODY' | gh issue create --label takes:human --body-file -\ncut lines",
 				"cat <<-'BODY' | gh issue create --label takes:human --body-file -\n\tcut lines\n\tBODY",
 				"cat <<'BODY' | gh issue create --label takes:human --body-file - \\\n--title x\ncut lines\nBODY",
-				"cat <<'BODY\" | gh issue create --label takes:human --body-file -\ncut lines\nBODY",
 			]) {
 				expect(readDenyReason(call)).toContain(unread);
 			}
 			expect(readFaults()).toEqual([]);
+		});
+
+		it("refuses a delimiter whose quotes do not match as a fallback read (#7141)", () => {
+			expect(
+				readDenyReason(
+					"cat <<'BODY\" | gh issue create --label takes:human --body-file -\ncut lines\nBODY",
+				),
+			).toContain("rule:parse-fallback");
 		});
 	});
 
@@ -1133,12 +1146,12 @@ describe("the blank-body limb (mantahostels#3443)", () => {
 		expect(verdict(`${create} --body-file ''`)).toBe("allow");
 	});
 
-	it("reads an unquoted `~/` --body-file under HOME (#2796)", () => {
+	it("reads an unquoted `~/` --body-file under HOME, naming the path bash reads (#2796, #6827)", () => {
 		vi.stubEnv("HOME", shared);
 		fs.writeFileSync(path.join(shared, "present.md"), "why\n");
 		expect(verdict(`${create} --body-file ~/present.md`)).toBe("allow");
 		expect(readDenyReason(`${create} --body-file ~/gone.md`)).toContain(
-			`${blank} is read from a file that does not exist: \`~/gone.md\``,
+			`${blank} is read from a file that does not exist: \`${shared}/gone.md\``,
 		);
 	});
 
@@ -1312,6 +1325,24 @@ describe("the basis limb (#672)", () => {
 			'the basis "the body asks for a day", which carries no warrant, as the wording patterns read it. Every gate line',
 		);
 		expect(out).toContain("baseline 3/30 VM boots");
+	});
+
+	it("heads a refusal whose only fault is an early lapse with the date, not the basis (#6483)", () => {
+		const lapsing = `**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)`;
+		const out = readDenyReason(
+			`${create} --body-file - <<'BODY'\n${lapsing}\nBODY`,
+		);
+		expect(out).toContain(
+			"whose gate date lapses before the moment its own words name",
+		);
+		expect(out).toContain("the date that holds is no earlier than 2026-12-04");
+		expect(out).not.toContain(unbased);
+		expect(out).not.toContain("Ask of the window");
+		const unbasedToo = readDenyReason(
+			`${create} --body-file - <<'BODY'\n${lapsing}\n\nre-run the census after a week live\nBODY`,
+		);
+		expect(unbasedToo).toContain(unbased);
+		expect(unbasedToo).not.toContain("whose gate date lapses");
 	});
 
 	it("allows the same bodies once a basis is written, and a measurement window", () => {
@@ -2346,5 +2377,87 @@ const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: re
 		expect(denyOf(JSON.parse(out.stdout))).toContain(
 			'It carries "3 days", a window the `**Gate basis:**` line does not name; and the basis',
 		);
+	});
+});
+
+describe("the family-brake limb (#7118)", () => {
+	const brakes = [
+		{
+			number: 90,
+			state: "OPEN",
+			labels: [{ name: "family-brake" }],
+			body: "**Area:** `shell-parse`",
+		},
+	];
+	const create = (title: string, labels = "--label takes:implement") =>
+		`gh issue create --repo o/r --title ${shellQuote(title)} ${labels} --body b`;
+
+	it("denies a hand create whose title names an area an open brake holds, whatever its origin", () => {
+		const out = readDenyReason(create("Keep `shell-parse` from x"), { brakes });
+		expect(out).toContain("naming an area held by family brake #90");
+		expect(out).toContain("file-issue.js");
+		expect(
+			verdict(
+				create(
+					"Shell-parse misreads x",
+					"--label takes:implement --label origin:follow-up",
+				),
+				shared,
+				{ brakes },
+			),
+		).toBe("deny");
+		expect(
+			verdict(
+				"gh api --method POST repos/o/r/issues -f title='shell-parse: x' -f body=b -f 'labels[]=takes:implement'",
+				shared,
+				{ brakes },
+			),
+		).toBe("deny");
+	});
+
+	it("allows a create in an area no open brake holds, or by a script's origin", () => {
+		expect(verdict(create("Keep `shell-parse` from x"), shared, {})).toBe(
+			"allow",
+		);
+		expect(
+			verdict(
+				create(
+					"shell-parse: x",
+					"--label takes:implement --label origin:lander-script",
+				),
+				shared,
+				{ brakes },
+			),
+		).toBe("allow");
+		expect(readFaults()).toEqual([]);
+	});
+
+	it("denies a hand-made bug with no origin label, and a hand-made finding", () => {
+		expect(
+			readDenyReason(create("Keep x", "--label takes:implement --label bug")),
+		).toContain("creates a `bug` with no `origin:` label");
+		expect(
+			readDenyReason(
+				create(
+					"Keep x",
+					"--label takes:implement --label origin:found-in-passing",
+				),
+			),
+		).toContain("found-in-passing or code-review finding by hand");
+		expect(
+			verdict(
+				create(
+					"Keep x",
+					"--label takes:implement --label bug --label origin:triage",
+				),
+			),
+		).toBe("allow");
+	});
+
+	it("allows the create, logging it, where the brakes cannot be read", () => {
+		expect(verdict(create("shell-parse: x"), shared, { fail: true })).toBe(
+			"allow",
+		);
+		expect(readFaults().join("\n")).toContain("family brake unchecked");
 	});
 });

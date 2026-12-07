@@ -110,6 +110,47 @@ describe("the exit code", () => {
 	});
 });
 
+describe("a spawn that fails", () => {
+	async function spawnFailure(argv: string[], root: string) {
+		const { spawnFn } = spawnReturning({
+			error: Object.assign(new Error("spawn vitest ENOENT"), {
+				code: "ENOENT",
+			}),
+			code: 1,
+		});
+		const said = sink();
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await main(argv, { spawnFn, root, fs: fakeFs(), err: said });
+		} finally {
+			stdout.mockRestore();
+		}
+		return said.text.join("");
+	}
+
+	it("names the attach command where the worktree holds no node_modules", async () => {
+		const root = repo();
+		const text = await spawnFailure(WHOLE, root);
+		expect(text).toContain(`${root} has no node_modules`);
+		expect(text).toContain(`session-checkout.js attach ${root}\n`);
+	});
+
+	it("names the session's own worktree, not the frozen one, on an isolated run", async () => {
+		const root = repo();
+		const text = await spawnFailure(["--full=coverage"], root);
+		expect(text).toContain("isolated-");
+		expect(text).toContain(`session-checkout.js attach ${root}\n`);
+	});
+
+	it("gives the bare error where node_modules is there", async () => {
+		const root = repo();
+		fs.mkdirSync(path.join(root, "node_modules"));
+		const text = await spawnFailure(WHOLE, root);
+		expect(text).toContain("vitest could not be run from");
+		expect(text).not.toContain("attach");
+	});
+});
+
 describe("the tee", () => {
 	it("forwards every stdout/stderr chunk to this process's own streams, unchanged", async () => {
 		const { spawnFn } = spawnReturning({

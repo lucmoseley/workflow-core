@@ -13,6 +13,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
+import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -182,6 +183,14 @@ describe("lib/suite-background.js", () => {
 			expect(verdict(command), command).toBe("deny");
 	});
 
+	it("denies the escape a wrapper drops before npm runs, where `sudo -E` keeps it (#6854)", () => {
+		for (const command of [
+			"WFC_SUITE_DETACH=1 sudo npm run test &",
+			"WFC_SUITE_DETACH=1 env -i npm run test &",
+		])
+			expect(verdict(command), command).toBe("deny");
+	});
+
 	it("honours the escape carried through a wrapper", () => {
 		for (const command of [
 			"env WFC_SUITE_DETACH=1 npm run test &",
@@ -194,7 +203,8 @@ describe("lib/suite-background.js", () => {
 			"WFC_SUITE_DETACH=1 setsid npm run test",
 			"WFC_SUITE_DETACH=1 scripts/bg-run.sh run s3 npm run test &",
 			"env WFC_SUITE_DETACH=1 scripts/bg-run.sh run s4 npm run test &",
-			"WFC_SUITE_DETACH=1 sudo npm run test &",
+			"sudo WFC_SUITE_DETACH=1 npm run test &",
+			"WFC_SUITE_DETACH=1 sudo -E npm run test &",
 			"WFC_SUITE_DETACH=1 nice -n 5 npm run test &",
 			"WFC_SUITE_DETACH=1 ionice -c 2 npm run test &",
 			"WFC_SUITE_DETACH=1 xargs -n 1 npm run test &",
@@ -869,6 +879,157 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops the typed word a timeout's or detacher's value came from, not its expansion (#6827)", () => {
+		for (const [command, fix] of [
+			["x=900; timeout $x npm run test", "x=900; npm run test"],
+			["x=nohup; command $x npm run test", "x=nohup; command npm run test"],
+			["x=nohup; $x npm run test", "x=nohup; npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("keeps a redirect stuck to a typed word whose expansion holds a timeout, its duration or a detacher (#6917, #7237)", () => {
+		for (const [command, fix] of [
+			[
+				'x="timeout 900 npm"; $x>/dev/null run test',
+				'x="timeout 900 npm"; npm >/dev/null run test',
+			],
+			["x=900; timeout $x>/dev/null npm test", "x=900; >/dev/null npm test"],
+			[
+				'x="900 npm"; timeout $x>/dev/null run test',
+				'x="900 npm"; npm >/dev/null run test',
+			],
+			["x=900; timeout $x>|out npm test", "x=900; >|out npm test"],
+			["x=900; timeout $x> out npm test", "x=900; > out npm test"],
+			["x=900; timeout $x&>/dev/null npm test", "x=900; &>/dev/null npm test"],
+			[
+				"x=nohup; $x>/dev/null npm run test",
+				"x=nohup; >/dev/null npm run test",
+			],
+			[
+				'x="nohup npm"; $x>/dev/null run test &',
+				'x="nohup npm"; npm >/dev/null run test',
+			],
+			[
+				'x="nohup npm run test"; $x>/dev/null &',
+				'x="nohup npm run test"; npm run test >/dev/null',
+			],
+			[
+				'x="nohup npm run test"; ($x>/dev/null &)',
+				'x="nohup npm run test"; (npm run test >/dev/null)',
+			],
+			[
+				'x="nohup npm run test"; ($x &)',
+				'x="nohup npm run test"; (npm run test)',
+			],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("drops a timeout and its value spelt before a redirect stuck to them, keeping the redirect, as 'opens with the command less its timeout' does (#7216)", () => {
+		for (const [command, fix] of [
+			["timeout>/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout> /dev/null 590 npm test", "> /dev/null npm test"],
+			["timeout>| x 590 npm test", ">| x npm test"],
+			["timeout 5s>/dev/null npm test", ">/dev/null npm test"],
+			["timeout -k>/dev/null 30 590 npm test", ">/dev/null npm test"],
+			[
+				'bash -c "timeout 590 npm test">/dev/null',
+				'bash -c "npm test" >/dev/null',
+			],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("drops a timeout and its value with a redirect typed between or after them, keeping the redirect, as 'opens with the command less its timeout' does (#7216)", () => {
+		for (const [command, fix] of [
+			["timeout >/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout 2> /dev/null 590 npm test", "2> /dev/null npm test"],
+			["timeout -k >| x 5 590 npm test", ">| x npm test"],
+			["timeout {fd}> x 590 npm test", "{fd}> x npm test"],
+			["timeout 590 2>/dev/null npm test", "2>/dev/null npm test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("re-issues the launch's own fields where one typed word holds both the wrapper and the launch (#6827)", () => {
+		for (const [command, fix] of [
+			['x="900 npm"; timeout $x run test', 'x="900 npm"; npm run test'],
+			[
+				`a=(timeout 900 npm); "\${a[@]}" run test`,
+				"a=(timeout 900 npm); npm run test",
+			],
+			['x="nohup npm"; $x run test &', 'x="nohup npm"; npm run test'],
+			[`a=(nohup npm); "\${a[@]}" run test &`, "a=(nohup npm); npm run test"],
+			['x="nohup npm run test"; $x &', 'x="nohup npm run test"; npm run test'],
+			[
+				'x="setsid npm run test"; $x  &',
+				'x="setsid npm run test"; npm run test',
+			],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it.each([
+		[
+			"x='nohup npm run test -- $HOME'; $x &",
+			"x='nohup npm run test -- $HOME'; npm run test -- '$HOME'",
+		],
+		[
+			`x="nohup npm run test -- --x='y'"; $x &`,
+			`x="nohup npm run test -- --x='y'"; npm run test -- '--x='\\''y'\\'''`,
+		],
+		[
+			'x="nohup npm run test ;"; $x &',
+			`x="nohup npm run test ;"; npm run test ';'`,
+		],
+		[
+			"x='nohup npm run test -- a\\b'; $x &",
+			"x='nohup npm run test -- a\\b'; npm run test -- 'a\\b'",
+		],
+		[
+			`y='nohup npm run test &'; bash -c "$y"`,
+			"y='nohup npm run test &'; bash -c 'npm run test'",
+		],
+		[
+			"x='-c'; bash $x 'nohup npm run test &'",
+			"x='-c'; bash $x 'npm run test'",
+		],
+	])(
+		"re-issues %s's launch with the fields bash splits its value into (#6977)",
+		(command, fix) => {
+			expect(readFix(command)).toBe(fix);
+		},
+	);
+
+	it("drops every wrapper one typed word holds, in one edit (#7043)", () => {
+		for (const [command, fix] of [
+			['x="nohup setsid"; $x npm run test &', 'x="nohup setsid"; npm run test'],
+			[
+				`a=(nohup setsid); "\${a[@]}" npm run test &`,
+				"a=(nohup setsid); npm run test",
+			],
+			[
+				'x="nohup setsid npm"; $x run test &',
+				'x="nohup setsid npm"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout 9"; $x npm run test',
+				'x="timeout 9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout"; y="9 timeout 9"; $x $y npm run test',
+				'x="timeout"; y="9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout"; y="9 nohup"; $x $y npm run test &',
+				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
+			],
+			["timeout 9 env timeout 9 npm run test", "env npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
 			[
@@ -1057,14 +1218,155 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("strips a timeout from an ANSI-C quoted script, re-quoting its decoded body in single quotes (#5951)", () => {
-		for (const [command, fix] of [
-			["flock /l -c $'timeout 590 npm run test'", "flock /l -c 'npm run test'"],
-			[
-				"flock /l -c $'timeout 590 npm run test -- -t it\\'s'",
-				"flock /l -c 'npm run test -- -t it'\\''s'",
-			],
-		])
-			expect(readFix(command), command).toBe(fix);
+		expect(readFix("flock /l -c $'timeout 590 npm run test'")).toBe(
+			"flock /l -c 'npm run test'",
+		);
+	});
+
+	it("refuses the launch of an ANSI-C quoted script whose decoded body leaves a quote open, echoing the launch (#7141, #7188)", () => {
+		expect(
+			readDenyReason("flock /l -c $'timeout 590 npm run test -- -t it\\'s'"),
+		).toContain('one line at a time (rule:parse-fallback): flock /l -c $"…"');
+	});
+
+	it("refuses a falling-back script behind an unknown command word, echoing the decoded script's line rather than the launch (#7300)", () => {
+		expect(
+			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
+		).toContain(
+			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
+		);
+	});
+
+	describe.each([
+		"timeout 590 npm run test",
+		"bash -c 'timeout 590 npm run test'",
+		"nohup npm run test",
+	])("a detached or timed launch, %s (#7310)", (command) => {
+		it.each(buildFallbackShapes(command).outer)(
+			"refuses it in a $shape shape with the shared deny",
+			({ shaped }) => {
+				expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+			},
+		);
+
+		it.each(buildFallbackShapes(command).stdinScript)(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+	});
+
+	describe.each([
+		"timeout 590 bash <<< 'npm run test'",
+		"nohup bash <<< 'npm run test' & echo done",
+	])(
+		"a launch fed on stdin that the typed command frames, %s (#7310)",
+		(command) => {
+			it("is denied on the main path", () => {
+				expect(run(command)?.permissionDecision).toBe("deny");
+			});
+
+			it.each(buildFallbackShapes(command).outer)(
+				"refuses it in a $shape shape with the shared deny",
+				({ shaped }) => {
+					expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+				},
+			);
+		},
+	);
+
+	it("refuses a backgrounded stdin script whose launch only a fallback path reads (#7310)", () => {
+		expect(
+			readDenyReason("bash <<< 'echo `a \\`npm run test\\` c`' & echo done"),
+		).toContain("rule:parse-fallback");
+	});
+
+	it("passes a backgrounded stdin script whose launch only a fallback path reads, behind the detach escape (#7310)", () => {
+		expect(
+			run(
+				"WFC_SUITE_DETACH=1 bash <<< 'echo `a \\`npm run test\\` c`' & echo done",
+			),
+		).toBeNull();
+	});
+
+	describe.each([
+		{
+			ticket: "#7303",
+			command: "$X timeout 590 npm run test",
+			fix: "$X npm run test",
+			echo: "$X",
+		},
+		{
+			ticket: "#7306",
+			command: "bash -c '$X timeout 590 npm run test'",
+			fix: "bash -c '$X npm run test'",
+			echo: "(rule:parse-fallback): bash -c ",
+		},
+	])(
+		"a timed launch behind an unknown command word: $command ($ticket)",
+		({ command, fix, echo }) => {
+			const { outer, stdinScript } = buildFallbackShapes(command);
+
+			it("strips its timeout on the main path", () => {
+				expect(readFix(command)).toBe(fix);
+			});
+
+			it.each(outer)(
+				"refuses it in a $shape shape with the shared deny, echoing the launch",
+				({ shaped }) => {
+					const deny = readDenyReason(shaped);
+					expect(deny).toContain("rule:parse-fallback");
+					expect(deny).toContain(echo);
+				},
+			);
+
+			it.each(stdinScript)(
+				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+				({ shaped, stdinScriptTwin }) => {
+					expect(run(shaped)).toEqual(run(stdinScriptTwin));
+				},
+			);
+		},
+	);
+
+	it.each(buildFallbackShapes("$X bash -c 'timeout 590 npm run test'").outer)(
+		"refuses a timed script behind an unknown command word in a $shape shape, echoing the launch (#7303)",
+		({ shaped }) => {
+			expect(readDenyReason(shaped)).toContain(
+				'(rule:parse-fallback): $X bash -c "…"',
+			);
+		},
+	);
+
+	describe("a script whose launch stands behind an unknown command word (#7306)", () => {
+		it("re-issues a queued launch with the queued run's Bash timeout", () => {
+			expect(
+				readDenyReason("bash -c '$X timeout 590 npm run test -- --queue'"),
+			).toContain("timeout: 600000");
+		});
+
+		it("brings a backgrounded script to the foreground in the re-issue", () => {
+			expect(readFix("bash -c '$X timeout 590 npm run test' &")).toBe(
+				"bash -c '$X npm run test'",
+			);
+		});
+
+		it("brings a suite the script itself backgrounds to the foreground", () => {
+			expect(readFix("bash -c '$X npm run test &'")).toBe(
+				"bash -c '$X npm run test'",
+			);
+		});
+
+		it("refuses its ANSI-C quoted twin whose decoded body leaves a quote open", () => {
+			expect(
+				readDenyReason("bash -c $'$X timeout 590 npm run test -- -t it\\'s'"),
+			).toContain("rule:parse-fallback");
+		});
+
+		it("passes one that times no suite", () => {
+			expect(run("bash -c '$X timeout 5 echo hi'")).toBeNull();
+		});
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {

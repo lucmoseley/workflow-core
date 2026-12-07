@@ -8,7 +8,11 @@ const {
 	verbOf,
 } = require("./npm-options.js");
 const { asObject, isObject } = require("./json-shape.mts");
-const { ruleOrFallback, spliceCmd } = require("./guard-verdict.js");
+const {
+	fallbackDeny,
+	ruleOrFallback,
+	spliceCmd,
+} = require("./guard-verdict.js");
 const {
 	UNREACHABLE,
 	ageOf,
@@ -671,7 +675,7 @@ function decide(command, ctx) {
 	};
 	/** @type {Verdict | null} */
 	let verdict = null;
-	walkCommands(
+	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (verdict !== null) return;
@@ -682,9 +686,13 @@ function decide(command, ctx) {
 					judgeNpm(cmd, args, cmd.cwd, st) ?? judgeNpmExec(cmd, args, st);
 			else if (name === "npx") verdict = judgeNpx(cmd, args, st);
 		},
-		ctx,
+		{
+			...ctx,
+			judged: ({ words: [head = ""] }) =>
+				["npm", "npx"].includes(path.basename(head)),
+		},
 	);
-	return verdict;
+	return fell === null ? verdict : fallbackDeny(ctx, fell);
 }
 
 module.exports = { field: "command", noun: "command", decide };

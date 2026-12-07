@@ -5,11 +5,13 @@ const { parseLedgerShas, queueLanderFiles } = require("./lib/lander-files.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const { isZeroSha, parseRefLines } = require("./lib/push-refs.js");
-const { buildUnchecked, runPrePushGate } = require("./lib/pre-push-gate.js");
-const { writeFd } = require("./lib/write-fd.js");
+const {
+	buildUnchecked,
+	refuse,
+	runPrePushGate,
+} = require("./lib/pre-push-gate.js");
 const { spawnGitSync } = require("./lib/git.js");
 
-const REFUSE = 2;
 const MAIN = `refs/heads/${VERIFIED_BRANCH}`;
 
 const unchecked = buildUnchecked("landing-push-gate", "push to main");
@@ -57,11 +59,9 @@ function judge(stdin, root) {
 	const ledger = readText(file);
 	if (ledger.state === "unreadable") {
 		// #4856
-		writeFd(
-			2,
+		return refuse(
 			`pre-push: refused — the lander's green ledger ${file} will not read (${ledger.message}), so no push to ${VERIFIED_BRANCH} can be shown tested. Fix the file, then push again.\n`,
 		);
-		return REFUSE;
 	}
 	const ledgered = parseLedgerShas(ledger.state === "read" ? ledger.data : "");
 	const held = new Set(ledgered);
@@ -72,8 +72,7 @@ function judge(stdin, root) {
 		return !held.has(sha) && (pushedTree === null || !green.has(pushedTree));
 	});
 	if (untested.length === 0) return 0;
-	writeFd(
-		2,
+	return refuse(
 		[
 			`pre-push: refused — this pushes ${untested.join(", ")} to ${VERIFIED_BRANCH}, and the lander's green ledger holds neither it nor its tree.`,
 			`Only the queue lander moves ${VERIFIED_BRANCH}, to a sha the full suite passed (#4458).`,
@@ -81,7 +80,6 @@ function judge(stdin, root) {
 			"",
 		].join("\n"),
 	);
-	return REFUSE;
 }
 
 process.exitCode = runPrePushGate(unchecked, (stdin) => {

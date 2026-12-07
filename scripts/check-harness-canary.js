@@ -8,7 +8,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { runCheck } = require("./lib/check");
 const { caught, ignoreFailure } = require("./lib/caught.js");
-const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
+const { clipToSentence } = require("./lib/clip-sentence.mts");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 const { asObject, isStrings } = require("./lib/json-shape.mts");
@@ -244,7 +244,7 @@ function probe(version) {
 		if (r.error) return verdictOf("unprobed", [r.error.message]);
 		if (r.status !== 0)
 			return verdictOf("unprobed", [
-				`\`claude -p\` exited ${r.status}: ${(r.stderr || r.stdout || "").trim().slice(0, CHILD_ERROR_CHARS)}`,
+				`\`claude -p\` exited ${r.status}: ${clipToSentence((r.stderr || r.stdout || "").trim())}`,
 			]);
 		const t = transcript
 			? parseTranscript(fs.readFileSync(transcript, "utf8"))

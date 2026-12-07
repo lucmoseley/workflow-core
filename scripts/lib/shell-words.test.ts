@@ -26,6 +26,7 @@ import {
 	tildeLiteral,
 } from "./shell-words.js";
 
+const braced = (inner: string) => `$\{${inner}}`;
 const each = <T>(
 	command: string,
 	fn: (cmd: Command, spans: string[]) => T,
@@ -33,6 +34,7 @@ const each = <T>(
 	const parsed = parseCommand(command);
 	const out: T[] = [];
 	walkCommands(parsed, (c) => out.push(fn(c, parsed.spans)), {
+		judged: null,
 		cwd: "/start",
 		fallbackCwd: "/fx/shared",
 		vars: {},
@@ -357,7 +359,7 @@ describe("tildeLiteral (#6574)", () => {
 		},
 	);
 
-	it.each(["cat a[x[0]]=~/b.md", `cat a[$${"{"}x:-{]}]=~/b.md`])(
+	it.each(["cat a[x[0]]=~/b.md", `cat a[${braced("x:-{]")}]=~/b.md`])(
 		"returns null for %s, whose subscript closes where bash closes it, so the tilde expands (#6583)",
 		(command) => {
 			expect(read(command)).toBeNull();
@@ -409,9 +411,7 @@ describe("stepGitOptions (#5076)", () => {
 describe("carriesVar (#1499)", () => {
 	const carriesFoo = (command: string) =>
 		each(command, (c, spans) =>
-			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0].wrapperWords)
-				? "yes"
-				: "no",
+			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0]) ? "yes" : "no",
 		);
 
 	it.each([
@@ -419,6 +419,14 @@ describe("carriesVar (#1499)", () => {
 		["env FOO=1 npm run test", "an assignment an env carried"],
 		["env A=/x/y FOO=1 npm run test", "env with a /-valued earlier assignment"],
 		["time FOO=1 npm run test", "a keyword-led command (#1013)"],
+		["env -i FOO=1 npm run test", "an assignment after env's reset (#6854)"],
+		["sudo FOO=1 npm run test", "an assignment after sudo's reset (#6854)"],
+		["FOO=1 env -u BAR npm run test", "a different NAME unset (#6854)"],
+		[
+			"env -u FOO FOO=1 npm run test",
+			"a NAME set again after its unset (#6854)",
+		],
+		["FOO=1 sudo -E npm run test", "sudo -E keeping it (#6854)"],
 	])("answers yes for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["yes"]);
 	});
@@ -428,6 +436,15 @@ describe("carriesVar (#1499)", () => {
 		["npm run test -- FOO=1", "a NAME after the command word"],
 		["BAR=1 npm run test", "a different NAME"],
 		["env BAR=1 npm run test", "a different NAME through env"],
+		["FOO=1 env -i npm run test", "env -i dropping it (#6854)"],
+		["env FOO=1 env - npm run test", "env - dropping it (#6854)"],
+		["FOO=1 env --ignore-env npm run test", "a long reset abbreviated (#6854)"],
+		["FOO=1 env -u FOO npm run test", "env -u removing it (#6854)"],
+		["FOO=1 env --unset=FOO npm run test", "env --unset= removing it (#6854)"],
+		["FOO=1 sudo npm run test", "sudo resetting the environment (#6854)"],
+		["FOO=1 FOO= npm run test", "a later empty value (#6854)"],
+		["FOO=1 env FOO= npm run test", "a later empty value env carried (#6854)"],
+		["FOO=1 bash -c 'FOO= npm run test'", "a script's empty prefix (#6854)"],
 	])("answers no for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["no"]);
 	});
@@ -437,6 +454,12 @@ describe("carriesVar (#1499)", () => {
 			"yes",
 			"no",
 		]);
+	});
+	it("drops it for a script's runs after an unset in that script (#6854)", () => {
+		const runs = each(`FOO=1 bash -c 'npm t; unset FOO; npm t'`, (c, spans) =>
+			unwrap(c.words, spans).map((r) => carriesVar("FOO", c.leading, r)),
+		);
+		expect(runs).toEqual([[true, true, false]]);
 	});
 });
 
@@ -455,6 +478,11 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 				scriptWords: null,
 				scriptText: null,
 				scriptEntry: null,
+				innermostLaunch: null,
+				opensScript: false,
+				fallback: null,
+				envClears: [],
+				scriptVars: null,
 			},
 		]);
 	});
@@ -514,6 +542,11 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			innermostLaunch: null,
+			opensScript: false,
+			fallback: null,
+			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -528,6 +561,11 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			innermostLaunch: null,
+			opensScript: false,
+			fallback: null,
+			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -560,6 +598,11 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			innermostLaunch: null,
+			opensScript: false,
+			fallback: null,
+			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -786,6 +829,11 @@ describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 			scriptWords: null,
 			scriptText: null,
 			scriptEntry: null,
+			innermostLaunch: null,
+			opensScript: false,
+			fallback: null,
+			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -888,9 +936,15 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			scriptText: "true; git push",
 			scriptEntry: {
 				wrapperWords: ["A=1"],
+				envClears: [],
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
 				launch: { lastpipe: false, lastpipeEnv: false },
 			},
+			innermostLaunch: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
+			opensScript: false,
+			fallback: null,
+			envClears: [],
+			scriptVars: new Map(),
 		});
 	});
 

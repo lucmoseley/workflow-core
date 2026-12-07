@@ -16,6 +16,14 @@ const { withPanelSource } = require("./lib/refill-commands.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { FETCH_TIMEOUT_MS } = require("./lib/pinned-code.js");
+const { readChildPids } = require("./lib/proc-children.js");
+const {
+	execCopy,
+	readPinnedCopyOrSay,
+	runPinnedCopy,
+} = require("./lib/refill-control-code.js");
+const { appendLoopLog } = require("./lib/refill-files.js");
+const { ignoreFailure } = require("./lib/caught.js");
 
 const USAGE = `usage: node ${scriptPath("refill-panel.js")} <agents-view-pid> [windows-terminal|tmux]
        node ${scriptPath("refill-panel.js")} --print [--columns <n> [--rows <n>]]
@@ -74,6 +82,17 @@ const reportCrash = (err) =>
 		2,
 		`refill-panel: ${err instanceof Error ? (err.stack ?? err.message) : err}\n`,
 	);
+
+/** @param {string} line */
+const logToLoop = (line) => ignoreFailure(() => appendLoopLog(line));
+
+/** @type {string|null} */
+let unreadWhy = null;
+/** @param {string} line */
+const logOnce = (line) => {
+	if (line !== unreadWhy) logToLoop(line);
+	unreadWhy = line;
+};
 
 /** @param {string} given */
 const isCount = (given) => /^[1-9]\d*$/.test(given);
@@ -199,6 +218,13 @@ function main(argv = process.argv.slice(2)) {
 			: async () => FOCUS_NOT_MOVED,
 		isAlive: pidAlive,
 		now: Date.now,
+		readMoved: () => readPinnedCopyOrSay(__filename, logOnce),
+		isBusy: () => {
+			const children = readChildPids();
+			return children === null || children.length > 0;
+		},
+		exec: execCopy,
+		log: logToLoop,
 		reportCrash,
 	});
 	return null;
@@ -207,6 +233,7 @@ function main(argv = process.argv.slice(2)) {
 module.exports = { main };
 
 if (require.main === module) {
+	runPinnedCopy(__filename, (line) => writeFd(2, `${line}\n`));
 	const code = main();
 	if (code instanceof Promise)
 		code.then(

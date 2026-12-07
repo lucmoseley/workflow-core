@@ -692,6 +692,51 @@ describe("an unread listing on the tick (#6541)", () => {
 			"the session listing is unread: the listing failed",
 		);
 	});
+
+	const emptyTick = async (registry: RegistryListing) => {
+		const records: unknown[] = [];
+		const { io, lines } = fakeIo(stateOf(), {
+			readRegistry: () => registry,
+			readListing: (trusted) =>
+				trusted
+					? { agents: [], why: null }
+					: { agents: null, why: "listed no agents at all" },
+			appendTick: (tickRecord) => {
+				records.push(tickRecord);
+			},
+		});
+		await tickOf(io);
+		return { records, unread: lines.filter((l) => l.includes("unread")) };
+	};
+
+	it("trusts an empty listing where the registry reads cleanly and lists nobody (#7111)", async () => {
+		const { records, unread } = await emptyTick({
+			seats: [SEAT],
+			faults: [],
+			agents: [],
+		});
+		expect(records).toEqual([
+			expect.objectContaining({ working: 0, printRuns: 0, waiting: [] }),
+		]);
+		expect(unread).toEqual([]);
+	});
+
+	it.each<[string, RegistryListing]>([
+		[
+			"lists a session",
+			{ seats: [SEAT], faults: [], agents: [{ sessionId: "s1" }] },
+		],
+		["did not read", { seats: [SEAT], faults: ["x"], agents: [] }],
+	])(
+		"leaves the empty listing unread where the registry %s (#7111)",
+		async (_, registry) => {
+			const { records, unread } = await emptyTick(registry);
+			expect(records).toEqual([expect.objectContaining({ working: null })]);
+			expect(unread).toEqual([
+				"the session listing is unread: listed no agents at all",
+			]);
+		},
+	);
 });
 
 describe("the unproven cap through the tick (#4223)", () => {

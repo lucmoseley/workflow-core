@@ -1,3 +1,4 @@
+const { fallbackDeny } = require("./guard-verdict.js");
 const { parseCommand, walkGit } = require("./shell-parse.js");
 
 const INERT = ["-h", "--help", "-n", "--dry-run"];
@@ -25,16 +26,19 @@ const REVIEW_SUM = "sum.push-review-warn";
 function decide(command, ctx) {
 	let pushed = false;
 	let pushTree = "";
-	walkGit(
+	/** @param {string[]} args */
+	const isInert = (args) => args.some((a) => INERT.includes(a));
+	const refused = walkGit(
 		parseCommand(command),
 		({ tree, args }) => {
-			if (args.some((a) => INERT.includes(a))) return;
+			if (isInert(args)) return;
 			pushed = true;
 			pushTree ||= tree;
 		},
-		ctx,
+		{ ...ctx, judged: ({ args }) => !isInert(args) },
 		{ subs: ["push"], noun: "push", scope: "repo", strict: true },
 	);
+	if (refused !== null) return fallbackDeny(ctx, refused);
 	if (!pushed) return null;
 	return {
 		injectRules: ["push-cadence", "vercel-build-on-push", "ci-status-lag"],

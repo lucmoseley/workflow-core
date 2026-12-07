@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { copyBiomeConfig } from "./lib/biome-config-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { inferCommands } from "./lib/infer-commands.js";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import {
 	coreCall,
 	writeCheckerDelegates,
@@ -19,6 +20,17 @@ const CHECK_STAGED: string = JSON.parse(
 ).scripts["check:staged"];
 
 const temps: string[] = [];
+
+function writeMeminfo(availableMb: number): string {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "staged-gate-mem-"));
+	temps.push(dir);
+	const file = path.join(dir, "meminfo");
+	fs.writeFileSync(
+		file,
+		buildMeminfo({ availableMb, swapTotalMb: 0, swapFreeMb: 0 }),
+	);
+	return file;
+}
 
 afterEach(() => {
 	for (const t of temps.splice(0))
@@ -68,6 +80,7 @@ function run(
 			env: {
 				...process.env,
 				PATH: `${path.join(ROOT, "node_modules", ".bin")}:${process.env.PATH}`,
+				WFC_MEMINFO: writeMeminfo(1_000_000),
 				...env,
 			},
 		});
@@ -325,6 +338,21 @@ describe("the pre-commit Biome gate", () => {
 		expect(output).toContain("killed by SIGTERM");
 		expect(output).toContain("earlyoom");
 	}
+
+	it("waits for memory before launching Biome, and names the wait's expiry (#7304)", () => {
+		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
+		const marker = path.join(repo, ".biome-ran");
+		const { code, output } = run(repo, `${CHECK_STAGED} 2>&1`, {
+			WFC_BIOME: stub(repo, "biome", `touch '${marker}'\n`),
+			WFC_MEMINFO: writeMeminfo(100),
+			WFC_BIOME_WAIT_MS: "0",
+		});
+		expect(code).toBe(2);
+		expect(output).toMatch(
+			/biome-staged: waited 0 s for memory and Biome never launched: 100 MB available.*commit again once memory recovers/,
+		);
+		expect(fs.existsSync(marker)).toBe(false);
+	});
 
 	it("names the signal, and the memory killer, when Biome is killed (#6946)", () => {
 		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });

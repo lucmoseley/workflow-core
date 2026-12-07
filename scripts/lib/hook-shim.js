@@ -3,6 +3,7 @@ const FAIL_OPEN_HOOKS = new Set([
 	"post-commit",
 	"post-merge",
 	"post-checkout",
+	"pre-auto-gc",
 ]);
 
 const SHIM_MARK = "# workflow-core hook shim:";
