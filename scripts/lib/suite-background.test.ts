@@ -1228,7 +1228,7 @@ describe("lib/suite-background.js", () => {
 		).toContain('one line at a time (rule:parse-fallback): flock /l -c $"…"');
 	});
 
-	it("refuses a falling-back script behind an unknown command word, echoing the script's line, which only its own walk of the script reads (#7300)", () => {
+	it("refuses a falling-back script behind an unknown command word, echoing the decoded script's line rather than the launch (#7300)", () => {
 		expect(
 			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
 		).toContain(
