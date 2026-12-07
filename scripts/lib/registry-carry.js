@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
+const { GIT_TIMEOUT_MS, spawnGitSync, writeMergeTree } = require("./git.js");
 const { parseIndexEntries } = require("./git-objects.js");
 const { caught } = require("./caught.js");
 const { readStagedAsMerged } = require("./clean-merge.mts");
@@ -31,10 +31,9 @@ const isCandidate = (w) =>
  * @param {string} root
  * @param {string[]} args
  * @param {string | Buffer} [input]
- * @param {readonly number[]} [accepted]
  * @returns {{ out: string, error: string | null }}
  */
-function git(root, args, input, accepted = [0]) {
+function git(root, args, input) {
 	const r = spawnGitSync(["-C", root, ...args], {
 		encoding: "utf8",
 		timeout: GIT_TIMEOUT_MS,
@@ -42,7 +41,7 @@ function git(root, args, input, accepted = [0]) {
 		stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 	});
 	if (r.error) return { out: "", error: r.error.message };
-	if (r.status === null || !accepted.includes(r.status))
+	if (r.status !== 0)
 		return {
 			out: "",
 			error: String(r.stderr).trim() || `git ${args[0]} exited ${r.status}`,
@@ -76,18 +75,10 @@ function virtualBase(root, bases) {
 	let prev = first;
 	let treeish = first;
 	for (const [i, next] of rest.entries()) {
-		const merged = git(
-			root,
-			["merge-tree", "--write-tree", "--no-messages", prev, next],
-			undefined,
-			[0, 1],
-		);
-		[treeish = ""] = merged.out.split("\n");
-		if (merged.error || !treeish)
-			return {
-				rev: null,
-				error: `git merge-tree of the merge bases failed (${merged.error ?? "no tree"})`,
-			};
+		const merged = writeMergeTree(root, prev, next);
+		if (merged.error !== null)
+			return { rev: null, error: `${merged.error} on the merge bases` };
+		treeish = merged.tree;
 		if (i === rest.length - 1) break;
 		const made = git(root, [
 			"-c",
@@ -156,15 +147,23 @@ function readIndexEntries(root, paths) {
 }
 
 /**
+ * @typedef {{ what: string, error: string }} Unread
+ */
+
+/**
  * @param {string} root
  * @param {string} theirs
  * @param {string[]} suspects
- * @returns {{ merged: Set<string>, unread: null } | { merged: null, unread: string }}
+ * @returns {{ merged: Set<string>, unread: null } | { merged: null, unread: Unread }}
  */
 function readAsGitMerged(root, theirs, suspects) {
 	if (suspects.length === 0) return { merged: new Set(), unread: null };
 	const listed = readIndexEntries(root, suspects);
-	if (listed.entries === null) return { merged: null, unread: listed.error };
+	if (listed.entries === null)
+		return {
+			merged: null,
+			unread: { what: "the index entry", error: listed.error },
+		};
 	/** @type {Map<string, string>} */
 	const index = new Map();
 	const unmerged = new Set();
@@ -172,10 +171,10 @@ function readAsGitMerged(root, theirs, suspects) {
 		if (e.stage === "0") index.set(e.path, e.oid);
 		else unmerged.add(e.path);
 	const stageZero = suspects.filter((p) => !unmerged.has(p));
-	return {
-		merged: readStagedAsMerged(root, theirs, index, stageZero),
-		unread: null,
-	};
+	const { merged, error } = readStagedAsMerged(root, theirs, index, stageZero);
+	return merged === null
+		? { merged, unread: { what: "git's clean merge", error } }
+		: { merged, unread: null };
 }
 
 /**
@@ -217,11 +216,11 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 /**
  * @param {string[]} both
  * @param {string[]} own
- * @param {string | null} unread
+ * @param {Unread | null} unread
  */
 function keptWhy(both, own, unread) {
 	if (unread !== null)
-		return `the index entry of ${[...new Set([...both, ...own])].join(", ")} went unread: ${unread}`;
+		return `${unread.what} of ${[...new Set([...both, ...own])].join(", ")} went unread: ${unread.error}`;
 	return both.length > 0
 		? `both sides changed ${both.join(", ")}`
 		: `the merge itself changed ${own.join(", ")}`;

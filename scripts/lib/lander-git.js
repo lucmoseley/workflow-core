@@ -15,7 +15,7 @@ const {
 } = require("./network-fault.js");
 const { parseFirstLine } = require("./first-line.js");
 const { REMOTE } = require("./landing-refs.js");
-const { execGit, SHORT_SHA } = require("./git.js");
+const { execGit, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
 const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
 
@@ -194,25 +194,10 @@ function isTwinnedOn(root, sha, of) {
  * @param {ReadonlySet<string>} derived
  */
 function isAbsorbedOn(root, sha, of, derived) {
-	let merged;
-	try {
-		merged = readGit(root, [
-			"merge-tree",
-			"--write-tree",
-			"--name-only",
-			of,
-			sha,
-		]);
-	} catch (err) {
-		const e = caught(err);
-		if (e.status !== 1) throw err;
-		merged = String(e.stdout);
-	}
-	const lines = merged.split("\n");
-	const [tree, ...conflicted] = lines.slice(0, lines.indexOf(""));
-	if (tree === undefined || !conflicted.every((file) => derived.has(file)))
-		return false;
-	return readGit(root, ["diff-tree", "-r", "--name-only", of, tree])
+	const merged = writeMergeTree(root, of, sha, LANDER_GIT_TIMEOUT_MS);
+	if (merged.error !== null) throw new Error(merged.error);
+	if (!merged.conflicted.every((file) => derived.has(file))) return false;
+	return readGit(root, ["diff-tree", "-r", "--name-only", of, merged.tree])
 		.split("\n")
 		.filter(Boolean)
 		.every((file) => derived.has(file));

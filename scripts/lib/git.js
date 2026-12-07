@@ -363,6 +363,48 @@ function gitOutcome(args, noMatch, cwd, timeout = GIT_TIMEOUT_MS) {
 }
 
 /**
+ * @typedef {{ tree: string, conflicted: string[], error: null } | { tree: null, conflicted: null, error: string }} MergeTree
+ */
+
+/**
+ * @param {string} root
+ * @param {string} ours
+ * @param {string} theirs
+ * @param {number} [timeout]
+ * @returns {MergeTree}
+ */
+function writeMergeTree(root, ours, theirs, timeout = GIT_TIMEOUT_MS) {
+	const r = spawnGitSync(
+		[
+			"-C",
+			root,
+			"merge-tree",
+			"--write-tree",
+			"--no-messages",
+			"--name-only",
+			"-z",
+			ours,
+			theirs,
+		],
+		{ encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] },
+	);
+	const failed = (/** @type {string} */ why) => ({
+		tree: null,
+		conflicted: null,
+		error: `git merge-tree failed (${why})`,
+	});
+	if (r.error) return failed(r.error.message);
+	if (r.status !== 0 && r.status !== 1)
+		return failed(String(r.stderr).trim() || `exited ${r.status}`);
+	const [tree, ...rest] = String(r.stdout).split("\0");
+	if (!tree) return failed("it printed no tree");
+	const end = rest.indexOf("");
+	const conflicted =
+		r.status === 1 ? rest.slice(0, end < 0 ? rest.length : end) : [];
+	return { tree, conflicted, error: null };
+}
+
+/**
  * @param {string} [cwd]
  * @param {number} [timeout]
  * @returns {GitReader}
@@ -404,6 +446,7 @@ module.exports = {
 	spawnGitSync,
 	gitOutcome,
 	gitReader,
+	writeMergeTree,
 	execGitAsync,
 	HOOK_GIT_TIMEOUT_MS,
 	GIT_TIMEOUT_MS,
