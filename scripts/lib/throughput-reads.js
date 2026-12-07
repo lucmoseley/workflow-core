@@ -7,6 +7,7 @@ const { gateRunLogPath, readGateRunsAt } = require("./gate-seat.js");
 const { gitOrNull } = require("./git.js");
 const { jobDirPath, readJobCwd, shortJobId } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
+const { readJsonlRecord } = require("./jsonl-record.mts");
 const { ownQueueName } = require("./landing-refs.js");
 const { isLoopJob, jobKeyOf, loopJobsPath } = require("./loop-jobs.js");
 const { queueGit } = require("./queue-lander-adapters.js");
@@ -15,8 +16,8 @@ const { readQueueStays } = require("./queue-ref-status.js");
 const { readConfig } = require("./workflow-core-config.js");
 const {
 	SILENCE_CAP_MS,
-	breakerRecordPath,
 	foldBreakerAt,
+	readBreakerRecord,
 	sessionIdsOf,
 	workingMsOf,
 } = require("./refill-breaker.js");
@@ -62,14 +63,6 @@ function readMainCommits(root, since) {
 		});
 }
 
-/** @param {string|null} file @returns {Record<string, unknown>[]|null} */
-function readRows(file) {
-	if (file === null) return null;
-	const read = readText(file);
-	if (read.state === "absent") return [];
-	return read.state === "read" ? parseJsonl(read.data).rows : null;
-}
-
 /** @param {string} root @returns {GateRun[]|null} */
 const readGateRuns = (root) => readGateRunsAt(gateRunLogPath(root));
 
@@ -82,10 +75,6 @@ const readSuiteCommand = (root) =>
 		() => readConfig({ root, quiet: true }).commands?.test ?? null,
 		null,
 	);
-
-/** @returns {BreakerEvent[]|null} */
-const readBreakerRecord = () =>
-	/** @type {BreakerEvent[]|null} */ (readRows(breakerRecordPath()));
 
 /**
  * @param {TimedJob} job
@@ -160,7 +149,7 @@ const launchJobsOf = (launches, now) => [
  *  timelinesUnread: string[]}>, recordRead: boolean}}
  */
 function readLoopSessions({ roots, launches, lookbackOf, now }) {
-	const record = readRows(loopJobsPath());
+	const record = readJsonlRecord(loopJobsPath());
 	const recorded = foldLoopJobs(record ?? []);
 	/** @type {Map<string, TimedJob>} */
 	const timed = new Map();
