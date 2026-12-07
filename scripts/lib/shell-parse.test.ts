@@ -5188,6 +5188,35 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it.each([
+		"bash -c 'n=/usr; echo n; cd $n; gh x'",
+		"bash -c 'n=/usr; n; cd $n; gh x'",
+		"bash -c 'n=/usr; ls n; cd $n; gh x'",
+	])(
+		"keeps a -c script's name a command only passes as a word: %s (#7148)",
+		(command) => {
+			expect(ghRunDirs(command)).toEqual([["/usr"]]);
+		},
+	);
+
+	it.each([
+		"bash -c 'n=/usr; read n; cd $n; gh x'",
+		"bash -c 'n=/usr; printf -v n /a; cd $n; gh x'",
+		"bash -c 'n=/usr; command read n; cd $n; gh x'",
+		"bash -c 'n=/usr; foo read n; cd $n; gh x'",
+		"bash -c 'n=/usr; eval n=/a; cd $n; gh x'",
+		"bash -c 'n=/usr; $f n; cd $n; gh x'",
+		"bash -c 'n=/usr; read $m n; cd $n; gh x'",
+		"bash -c 'n=/usr; declare n=/a; cd $n; gh x'",
+		"bash -c 'n=/usr; readonly n=/a; cd $n; gh x'",
+		"bash -c 'n=/usr; printf -v n[0] /a; cd $n; gh x'",
+	])(
+		"doubts a -c script's name a command may write through: %s (#7148)",
+		(command) => {
+			expect(ghRunDirs(command)).toEqual([["", "/start"]]);
+		},
+	);
+
+	it.each([
 		"flock /l -c 'n=x\nalias $n=\"cd /b\"\nx; gh x'",
 		"flock /l -c 'BASH_ALIASES[x]=\"cd /b\"\nx; gh x'",
 	])(

@@ -5831,13 +5831,38 @@ function stepScript(state, cw, where) {
 		: state;
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return stepped;
-	const named = texts.flatMap((t) => t.match(BARE_NAME_RE) ?? []);
+	const named = scriptWrites(
+		buildReadCommand(own, spans, (w) => knownText(w, spans)),
+	);
 	return markScriptUnread(
 		{ ...stepped, lost: settleLost(stepped.lost, named, false) },
 		cw.words,
 		false,
 		spans,
 	);
+}
+
+/**
+ * #7148
+ * @param {ReadCommand} command
+ * @returns {string[]}
+ */
+function scriptWrites(command) {
+	const { words, texts, spans } = command;
+	const bareFrom = (/** @type {number} */ at) =>
+		words.slice(at).flatMap((w) => bareNames(literal(w, spans).text));
+	/** @type {string[]} */
+	const names = [];
+	for (let at = 0; at < texts.length; at++) {
+		if (runsUnshownCode(texts, at)) return [...names, ...bareFrom(at)];
+		const { harvested, unmodelled } = commandWrites({ ...command, at }, false);
+		if (unmodelled.includes(null)) return [...names, ...bareFrom(at + 1)];
+		for (const name of [...harvested, ...unmodelled]) {
+			const base = beforeFirst(name ?? "", "[");
+			if (isName(base)) names.push(base);
+		}
+	}
+	return names;
 }
 
 /**
@@ -8185,9 +8210,10 @@ const isHiddenName = (name) =>
 function runsUnshownCode(texts, at) {
 	const head = texts[at];
 	if (head === undefined) return false;
-	const args = texts.slice(at + 1);
-	if (head === "trap")
+	if (head === "trap") {
+		const args = texts.slice(at + 1);
 		return !(args.every((arg) => arg !== null) && trapsOnlyExit(args));
+	}
 	return head === null || CODE_RUNNERS.has(head);
 }
 
@@ -8223,7 +8249,7 @@ function unsetsHiddenName({ texts, at }) {
 function mayWriteName(command, isTarget) {
 	const { texts, at } = command;
 	const head = texts[at];
-	const args = texts.slice(at + 1);
+	const args = () => texts.slice(at + 1);
 	const optionNames = (/** @type {string} */ letter) => {
 		const name = lastOptionValue(command, letter);
 		return name !== undefined && isTarget(name);
@@ -8231,12 +8257,13 @@ function mayWriteName(command, isTarget) {
 	if (head === "printf") return optionNames("v");
 	if (head === "wait") return optionNames("p");
 	if (head === "read") {
-		const names = readNames(args);
+		const names = readNames(args());
 		return (names.length > 0 ? names : ["REPLY"]).some(isTarget);
 	}
-	if (head === "getopts") return args.length > 1 && isTarget(args[1]);
+	if (head === "getopts")
+		return texts.length > at + 2 && isTarget(texts[at + 2]);
 	if (head === "mapfile" || head === "readarray")
-		return isTarget(mapfileName(args));
+		return isTarget(mapfileName(args()));
 	return declaresName(command, isTarget);
 }
 
@@ -8308,16 +8335,20 @@ function loopName(word, spans) {
 function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
-	const args = texts.slice(at + 1);
+	const args = () => texts.slice(at + 1);
 	if (head === "let")
-		return { harvested: [], unmodelled: namesOrUnknown(args, letNames) };
-	if (head === "unset")
+		return { harvested: [], unmodelled: namesOrUnknown(args(), bareNames) };
+	if (head === "unset") {
+		const given = args();
 		return {
 			harvested: [],
-			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
+			unmodelled: given.includes("-f") ? [] : namesOrUnknown(given, unsetName),
 		};
-	const declArgs = declarationArgs(command, headExpanded);
-	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
+	}
+	if (isAttributeSetter(command)) {
+		const declArgs = declarationArgs(command, headExpanded);
+		if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
+	}
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
@@ -8358,8 +8389,8 @@ function declarationArgs({ words, texts, at }, headExpanded) {
 const namesOrUnknown = (args, names) =>
 	args.flatMap((arg) => (arg === null ? [null] : names(arg)));
 
-/** @param {string} arg */
-const letNames = (arg) => arg.match(BARE_NAME_RE) ?? [];
+/** @param {string} text */
+const bareNames = (text) => text.match(BARE_NAME_RE) ?? [];
 
 /** @param {string} arg */
 const unsetName = (arg) => (arg.startsWith("-") ? [] : [beforeFirst(arg, "[")]);
