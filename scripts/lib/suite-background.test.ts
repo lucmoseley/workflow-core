@@ -898,11 +898,19 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it("drops a timeout and its value spelt before a redirect stuck to them, keeping the redirect (#7216)", () => {
+	it("drops a timeout and its value spelt before a redirect stuck to them, keeping the redirect, as the whole-word swap above (#7216)", () => {
 		for (const [command, fix] of [
 			["timeout>/dev/null 590 npm test", ">/dev/null npm test"],
 			["timeout 5s>/dev/null npm test", ">/dev/null npm test"],
 			["timeout -k>/dev/null 30 590 npm test", ">/dev/null npm test"],
+			["timeout 590 2>/dev/null npm test", "2>/dev/null npm test"],
+			["timeout> /dev/null 590 npm test", "> /dev/null npm test"],
+			["timeout >/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout 2> /dev/null 590 npm test", "2> /dev/null npm test"],
+			[
+				'bash -c "timeout 590 npm test">/dev/null',
+				'bash -c "npm test" >/dev/null',
+			],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
