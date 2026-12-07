@@ -1120,6 +1120,10 @@ describe("lib/suite-background.js", () => {
 			["timeout 590 $(echo env) npm run test"],
 			["timeout 590 $u $v npm run test"],
 			["timeout 590 $u timeout 5 npm run test"],
+			[
+				"nohup $u timeout 590 $v npm run test &",
+				"$u timeout 590 $v npm run test",
+			],
 			["timeout 590 $u env A=1 npm run test"],
 			["timeout 590 $u bash -c 'npm run test'"],
 			[

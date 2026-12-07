@@ -308,7 +308,7 @@ const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
  * @typedef {Walked & { chain: Chain, textAt: number[] | null }} Judged
  * @typedef {import("./shell-parse.js").Chain} Chain
- * @typedef {{ chain: Chain, to: string }} Timed
+ * @typedef {{ chain: Chain, to: string, segIdx?: number }} Timed
  * @typedef {{ run: Run, wordIndices: number[] }} ScriptRun
  * @typedef {{ start: number, spelling: string, quotedRest: string[] }} TypedCover
  * @typedef {object} ScriptRead
@@ -576,6 +576,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		timed.push({
 			chain: cmd.chain,
 			to: asWritten(swapped ?? cmd.segment, spans),
+			segIdx: cmd.segIdx,
 		});
 	};
 	/**
@@ -668,6 +669,8 @@ function findLaunches(parsed, ctx, portsOf) {
 		foundSuite = true;
 		snapshot = false;
 		noteDetachers(cmd, [{ run: first }]);
+		const strips = timed.filter((t) => t.segIdx === cmd.segIdx);
+		for (const strip of strips) timed.splice(timed.indexOf(strip), 1);
 		timed.push({
 			chain: cmd.chain,
 			to: asWritten(cmd.segment, spans),

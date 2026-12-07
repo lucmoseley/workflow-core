@@ -955,6 +955,7 @@ const WRAPPERS = new Map([
  * @property {true} [lastpipeEnv]
  * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
+ * @property {(number | null)[]} [wordAt]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
  */
 

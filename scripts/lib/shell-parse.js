@@ -11568,7 +11568,9 @@ const buildStrip = (
 	{ stdin = null, fromArgv = false } = {},
 ) => ({
 	ws: [...run.words],
-	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
+	wordAt:
+		run.wordAt ??
+		run.words.map((_, i) => (run.scriptWords === null ? i : null)),
 	fromArgv,
 	judged,
 	inEnv: false,
@@ -11718,8 +11720,8 @@ function queuePastVanishableHead(st, first, spans) {
 		isSetInScript(st.scriptVars, first)
 	)
 		return "done";
-	st.pending.unshift(
-		buildPendingRun(st, {
+	st.pending.unshift({
+		...buildPendingRun(st, {
 			words: st.ws.slice(1),
 			leading: [],
 			chdirs: [],
@@ -11731,7 +11733,8 @@ function queuePastVanishableHead(st, first, spans) {
 			vars: st.scriptVars,
 			innermostLaunch: st.innermostLaunch,
 		}),
-	);
+		wordAt: st.wordAt.slice(1),
+	});
 	return "done";
 }
 
