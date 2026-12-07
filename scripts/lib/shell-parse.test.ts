@@ -8620,6 +8620,33 @@ describe("walkGit — a shell an unsplit bash -c script launches reads the varia
 	);
 });
 
+describe("walkGit — a top-level exec -c launches its shell with no exported names (#7246)", () => {
+	const pushed = (exec: string) => {
+		const run = walkGitWith(
+			`export D=${WORKTREE}; ${exec} bash -c 'cd ${SHARED}; cd "$D"; git push'`,
+			{ subs: ["push"], noun: "push", scope: "repo" },
+			{},
+		);
+		return { tree: run.calls[0]?.tree, logged: run.logged };
+	};
+
+	it.each(["exec -c", "exec -cl", "exec -l -c", "exec -a x -c"])(
+		"leaves the inner cd where it stood, its target unresolved: %s",
+		(exec) => {
+			const { tree, logged } = pushed(exec);
+			expect(tree).toBe(SHARED);
+			expect(logged).toHaveLength(1);
+		},
+	);
+
+	it.each(["exec", "exec -l", "exec -a x"])(
+		"walks the inner cd to the exported value: %s",
+		(exec) => {
+			expect(pushed(exec)).toEqual({ tree: WORKTREE, logged: [] });
+		},
+	);
+});
+
 describe("the unresolved-tree record's fourth field (#320)", () => {
 	const details = (command: string) =>
 		walkGitRun(command, {}, ELSEWHERE).details;

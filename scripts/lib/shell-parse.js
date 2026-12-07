@@ -5405,11 +5405,7 @@ function stepScriptCommand(
 		next = { ...next, chdirs: [...next.chdirs, LOST_CHDIR] };
 	if (cw.ran)
 		out.push({
-			words: cw.words.slice(
-				isExecEnvClear(cw.words.slice(cw.assignEnd, cw.wi), spans)
-					? cw.assignEnd
-					: cw.wi,
-			),
+			words: launchedWords(cw, spans),
 			leading: [...exportedWords(next.exports), ...assigned],
 			chdirs: next.chdirs,
 			unread: unreadExports(next),
@@ -5445,6 +5441,12 @@ function stepScriptCommand(
 		rebinding,
 	};
 }
+
+/** #7214 #7246 @param {Pick<CommandWords, "words" | "wi" | "assignEnd">} cw @param {string[]} spans */
+const launchedWords = ({ words, wi, assignEnd }, spans) =>
+	words.slice(
+		isExecEnvClear(words.slice(assignEnd, wi), spans) ? assignEnd : wi,
+	);
 
 /** #7214 @param {string[]} exec @param {string[]} spans */
 function isExecEnvClear([head, ...flags], spans) {
@@ -6037,7 +6039,12 @@ function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
-	const unwrapped = unwrap(own, walk.scope.spans, [], { stdin });
+	const unwrapped = unwrap(
+		launchedWords({ words, wi, assignEnd }, walk.scope.spans),
+		walk.scope.spans,
+		[],
+		{ stdin },
+	);
 	const runs = how.unwrapped
 		? unwrapped
 		: [
