@@ -448,7 +448,7 @@ const isChainEnd = (joins, segIdx) =>
  * @property {RedirectEntry[]} redirs
  * @property {boolean} ran
  * @property {boolean} [headExpanded]
- * @property {boolean} [execClearsEnv]
+ * @property {boolean} execClearsEnv
  */
 
 /**
@@ -605,6 +605,7 @@ function commandWords(
 			assignEnd: assignStart,
 			redirs,
 			ran: false,
+			execClearsEnv: false,
 		};
 	let wi = assignStart;
 	for (let w = words[wi]; w !== undefined && isAssignment(w); w = words[wi])
@@ -4592,12 +4593,16 @@ function harvestSegment(walk, cw, segIdx) {
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
 
+/** @param {Scope} scope */
+const scopeNames = (scope) => [
+	...scope.locals.keys(),
+	...Object.keys(scope.vars),
+];
+
 /** @param {Scope} scope @param {(string | null)[]} names */
 function forgetNames(scope, names) {
 	const unknown = names.includes(null);
-	const all = unknown
-		? [...scope.locals.keys(), ...Object.keys(scope.vars)]
-		: [];
+	const all = unknown ? scopeNames(scope) : [];
 	if (unknown) scope.emptyUnset = false;
 	for (const name of [...all, ...names])
 		if (name !== null && isName(name)) recordAssignment(scope, name, null);
@@ -4744,13 +4749,11 @@ function assignPrefix(scope, words) {
 
 /** @param {Scope} scope @param {EnvClear} clear */
 function clearChildEnv(scope, clear) {
-	if (clear.only !== null) return forgetNames(scope, [clear.only]);
-	scope.emptyUnset = false;
+	if (clear.only === null) scope.emptyUnset = false;
+	const names = clear.only === null ? scopeNames(scope) : [clear.only];
 	forgetNames(
 		scope,
-		[...scope.locals.keys(), ...Object.keys(scope.vars)].filter((name) =>
-			clearsName(clear, name),
-		),
+		names.filter((name) => clearsName(clear, name)),
 	);
 }
 

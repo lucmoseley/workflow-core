@@ -207,7 +207,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"env -i e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		`export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit '"$1"`,
 	])(
-		"%s, a -c script's head from a variable passed to it (#7038)",
+		"%s, a -c script's head read from an inherited variable, is refused (#7038)",
 		(command) => {
 			expect(denial(command)).toContain(FRAMING);
 		},
