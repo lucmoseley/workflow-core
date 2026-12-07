@@ -184,7 +184,7 @@ describe("a waiting ref", () => {
 				batch: buildBatch({ phase: "testing", integration: merged }),
 			}),
 		).toEqual([
-			`queued: queue/alpha at ${short(later)} — moved past its snapshot ${short(member)} in the batch under test, so it waits for the next batch, or for this one to take it should its test reach no verdict`,
+			`queued: queue/alpha at ${short(later)} — moved past its snapshot ${short(member)} in the batch under test, so it waits for the next batch, or for this one to take it should its test reach no verdict or it merge again onto a moved base`,
 		]);
 	});
 

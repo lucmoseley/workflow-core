@@ -708,6 +708,37 @@ describe("the green path", () => {
 		});
 		expect(remote.main).toBe(mergeSha("m1", members));
 	});
+
+	it('retakes a member pushed again since its batch\'s merge before merging that batch onto a moved main, though its old tip is green, paired with "merges a batch again onto main where main moved under it since its merge" (#7129)', async () => {
+		const remote = buildRemoteOf("m1", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b2", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+		const members = [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "b", sha: "b1", pushedAt: 2 },
+		];
+		const integration = mergeSha("m0", members);
+		seed(disk, {
+			...redPathAtRest(),
+			members,
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration,
+			phase: "testing",
+		});
+
+		disk.green.add(integration);
+
+		const { actions } = await land(remote, disk);
+
+		expect(actions[0]).toMatchObject({ kind: "retake-member", was: "b1" });
+		expect(remote.main).toBe(
+			mergeSha("m1", [members[0], { name: "b", sha: "b2", pushedAt: 2 }]),
+		);
+	});
 });
 
 describe("a batch's run started before its gate pass (#4573)", () => {
@@ -1605,6 +1636,55 @@ describe("drop and defer", () => {
 			],
 		]);
 		expect(remote.main).toBe("merge(merge(m0;a1);b1)");
+	});
+
+	describe('settles the member a stack pass could not merge at the sha it holds now, paired with "drops a member failing alone too from the pass that defers an earlier one" (#7129)', () => {
+		const buildDropBRemote = () =>
+			buildRemoteOf("m0", {
+				a: { sha: "a1", pushedAt: 1 },
+				b: { sha: "b1", pushedAt: 2, conflicts: ["main"] },
+			});
+		const fakeMergeThenMoveB =
+			(remote: Remote, move: () => void) =>
+			(onto: string, members: readonly Member[]): MergeResult => {
+				const result = fakeMerge(remote, onto, members);
+				if (remote.refs.get("b")?.sha === "b1" && members.length > 1) move();
+				return result;
+			};
+
+		it("takes one pushed again in place of the old sha", async () => {
+			const remote = buildDropBRemote();
+			const merge = fakeMergeThenMoveB(remote, () =>
+				remote.refs.set("b", { sha: "b2", pushedAt: 2 }),
+			);
+
+			const { end, actions } = await land(remote, buildFreshDisk(), {
+				merge,
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions)).toEqual([]);
+			expect(actions).toContainEqual(
+				expect.objectContaining({ kind: "retake-member", was: "b1" }),
+			);
+			expect(remote.main).toBe("merge(m0;a1,b2)");
+		});
+
+		it("leaves one withdrawn without dropping it", async () => {
+			const remote = buildDropBRemote();
+			const merge = fakeMergeThenMoveB(remote, () => remote.refs.delete("b"));
+
+			const { end, actions } = await land(remote, buildFreshDisk(), {
+				merge,
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions)).toEqual([]);
+			expect(actions).toContainEqual(
+				expect.objectContaining({ kind: "leave-withdrawn", name: "b" }),
+			);
+			expect(remote.main).toBe("merge(m0;a1)");
+		});
 	});
 
 	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
@@ -4384,21 +4464,23 @@ describe("the pipeline (#4556)", () => {
 	it("takes a deferred member onto the same base again once its ref moves (#4839)", async () => {
 		const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 		const disk = buildFreshDisk();
-		const merge = (onto: string, members: readonly Member[]): MergeResult => {
-			const b = remote.refs.get("b");
-			if (b?.sha === "b1" && onto === "m0")
-				remote.refs.set("b", { ...b, sha: "b2" });
-			return members.some((m) => m.name === "b") && onto.includes("a1")
+		const merge = (onto: string, members: readonly Member[]): MergeResult =>
+			members.some((m) => m.name === "b") && onto.includes("a1")
 				? { kind: "conflict", name: "b", files: ["b.txt"] }
 				: fakeMerge(remote, onto, members);
-		};
 
 		const { actions } = await land(remote, disk, {
 			parallel: true,
 			onAsk: pushB,
 			merge,
-			gate: (key, ev) =>
-				key !== A || ev.filter((e) => e === "act defer-member").length > 1,
+			gate: (key, ev) => {
+				const b = remote.refs.get("b");
+				if (b?.sha === "b1" && ev.includes("act defer-member"))
+					remote.refs.set("b", { ...b, sha: "b2" });
+				return (
+					key !== A || ev.filter((e) => e === "act defer-member").length > 1
+				);
+			},
 		});
 
 		expect(taken(actions).slice(0, 3)).toEqual([["a@a1"], ["b@b1"], ["b@b2"]]);
