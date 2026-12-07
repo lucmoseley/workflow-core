@@ -280,19 +280,20 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 					const at = tracker.findIndex(
 						(r) => r.ref === branch && r.sha === sha && r.remote === on,
 					);
-					if (at === -1) return false;
+					if (at === -1) return "gone";
 					tracker.splice(at, 1);
-					return true;
+					return "deleted";
 				}
 				const [kind, name = ""] = branch.split(/\/(.*)/);
-				if (kind === "dropped") {
-					if (remote.dropped.get(branch) !== sha) return false;
-					remote.dropped.delete(branch);
-					return true;
-				}
-				if (remote.refs.get(name)?.sha !== sha) return false;
-				remote.refs.delete(name);
-				return true;
+				const held =
+					kind === "dropped"
+						? remote.dropped.get(branch)
+						: remote.refs.get(name)?.sha;
+				if (held === undefined) return "gone";
+				if (held !== sha) return "moved";
+				if (kind === "dropped") remote.dropped.delete(branch);
+				else remote.refs.delete(name);
+				return "deleted";
 			},
 			isAncestor: (sha, of) => sha === of || (o.onMain ?? []).includes(sha),
 			hasLanderCode: (sha) => (o.landerCode ?? []).includes(sha),
@@ -1770,7 +1771,7 @@ describe("drop and defer", () => {
 		});
 	});
 
-	it("keeps a ref pushed again after its snapshot queued, still keeping the dropped sha under dropped/<name>", async () => {
+	it("drops nothing when a ref is pushed again before its drop deletes it, landing the new sha, where an unmoved one drops with a ticket (#7150)", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
 		});
@@ -1785,9 +1786,32 @@ describe("drop and defer", () => {
 
 		expect(end).toEqual(NO_QUEUE);
 		expect(taken(actions)).toEqual([["a@a1"], ["a@a2"]]);
-		expect(remote.dropped).toEqual(new Map([["dropped/a", "a1"]]));
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops).toEqual([]);
+		expect(disk.filed).toEqual([]);
+		expect(disk.log).not.toContain("drop a@a1");
 		expect(remote.main).toBe("a2");
 		expect(remote.refs.size).toBe(0);
+	});
+
+	it("drops nothing when a ref is withdrawn before its drop deletes it, filing no ticket, where an unmoved one drops with a ticket (#7150)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1, conflicts: ["main"] },
+		});
+		const disk = buildFreshDisk();
+
+		const { end } = await land(remote, disk, {
+			beforeDelete: (branch, r) => {
+				if (branch === "queue/a") r.refs.delete("a");
+			},
+		});
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops).toEqual([]);
+		expect(disk.filed).toEqual([]);
+		expect(disk.log).not.toContain("drop a@a1");
+		expect(remote.main).toBe("m0");
 	});
 
 	it("leaves a dropped/<name> holding an earlier drop to its own ticket, taking dropped/<name>-<sha>", async () => {
@@ -1809,24 +1833,27 @@ describe("drop and defer", () => {
 		);
 	});
 
-	it("repeats a drop a crash cut short at its own dropped/<name>, keeping the ticket it filed", async () => {
+	const buildRepeatDrop = (
+		ticket: number | null,
+		dropped: Record<string, string> = {},
+		earlier: Partial<Drop> = {},
+	) => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ a: { sha: "a1", pushedAt: 1, conflicts: ["main"] } },
-			{ "dropped/a": "a1" },
+			dropped,
 		);
 		const disk = buildFreshDisk();
-		const members = [{ name: "a", sha: "a1", pushedAt: 1 }];
 		seed(disk, {
 			...redPathAtRest(),
-			members,
+			members: [{ name: "a", sha: "a1", pushedAt: 1 }],
 			deferred: [],
 			dropped: [],
 			onto: "m0",
 			integration: null,
 			phase: "merging",
 		});
-		disk.tickets.set(7, "open");
+		if (ticket !== null) disk.tickets.set(ticket, "open");
 		disk.drops = [
 			{
 				name: "a",
@@ -1835,10 +1862,18 @@ describe("drop and defer", () => {
 				onto: "m0",
 				cause: { kind: "conflict", name: "a", files: ["a.txt"] },
 				at: NOW,
-				ticket: 7,
-				...TICKETED,
+				ticket,
+				...(ticket === null
+					? { state: "open" as const, decidedAt: NOW }
+					: TICKETED),
+				...earlier,
 			},
 		];
+		return { remote, disk };
+	};
+
+	it("repeats a drop a crash cut short at its own dropped/<name>, keeping the ticket it filed", async () => {
+		const { remote, disk } = buildRepeatDrop(7, { "dropped/a": "a1" });
 
 		const { end, actions } = await land(remote, disk);
 
@@ -1849,6 +1884,56 @@ describe("drop and defer", () => {
 		]);
 		expect(disk.filed).toEqual([]);
 		expect(remote.refs.size).toBe(0);
+	});
+
+	it("voids an unticketed drop a crash cut short before its dropped/<name>, its ref withdrawn since, where one finished after its records drops (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(null);
+
+		const { end } = await land(remote, disk, {
+			beforeDelete: (branch, r) => {
+				if (branch === "queue/a") r.refs.delete("a");
+			},
+		});
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(disk.drops).toEqual([]);
+		expect(disk.filed).toEqual([]);
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("keeps a ticketed drop a crash cut short, its ref pushed again since, as one repeated at its own dropped/<name> keeps the ticket it filed (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(7);
+
+		await land(remote, disk, {
+			beforeDelete: (branch, r) => {
+				if (branch === "queue/a" && r.refs.get("a")?.sha === "a1")
+					r.refs.set("a", { sha: "a2", pushedAt: 2, onMain: true });
+			},
+		});
+
+		expect(disk.drops.map((d) => [d.ref, d.sha, d.ticket])).toEqual([
+			["dropped/a", "a1", 7],
+		]);
+		expect(remote.dropped).toEqual(new Map([["dropped/a", "a1"]]));
+		expect(disk.filed).toEqual([]);
+		expect(remote.main).toBe("a2");
+	});
+
+	it("deletes the dropped/<name> it recreated for a sha whose earlier drop was reaped, its ref withdrawn since, where one decided afresh keeps it (#7150)", async () => {
+		const { remote, disk } = buildRepeatDrop(7, {}, { reapedAt: NOW - 1000 });
+		disk.tickets.set(7, "closed");
+
+		await land(remote, disk, {
+			beforeDelete: (branch, r) => {
+				if (branch === "queue/a") r.refs.delete("a");
+			},
+		});
+
+		expect(disk.drops.map((d) => [d.ticket, d.reapedAt])).toEqual([
+			[7, NOW - 1000],
+		]);
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.filed).toEqual([]);
 	});
 
 	it("files again, before the run ends, a fix ticket that would not file, having landed the rest", async () => {
