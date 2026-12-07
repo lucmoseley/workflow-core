@@ -1028,10 +1028,6 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
  * @param {{ guards: Record<string, GuardAnchor>, measuredAt?: { document?: string } }} baseline
  */
 function runTouched(ctx, root, file, baseline) {
-	if (ctx.has("--rebaseline"))
-		ctx.usageError(
-			"--touched-by reports; it does not combine with --rebaseline.",
-		);
 	const rev = ctx.value("--touched-by", "HEAD");
 	const ceiling = touchedByCeiling();
 	let touched;
@@ -1090,12 +1086,20 @@ function runTouched(ctx, root, file, baseline) {
 const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];
 
 /** @param {import("./lib/check").Ctx} ctx */
-function refuseRebaselineOnlyFlags(ctx) {
+function refuseFlagClashes(ctx) {
+	if (ctx.has("--touched-by") && ctx.has("--rebaseline"))
+		ctx.usageError(
+			"--touched-by reports; it does not combine with --rebaseline.",
+		);
 	if (ctx.has("--rebaseline")) return;
 	const flag = REBASELINE_ONLY_FLAGS.find((f) => ctx.has(f));
 	if (!flag) return;
+	if (ctx.has("--touched-by"))
+		ctx.usageError(
+			`${flag} shapes a re-anchor, which --touched-by never runs: it reports on the revision it names.`,
+		);
 	const checkout =
-		flag === "--at" && !ctx.has("--touched-by")
+		flag === "--at"
 			? " The plain check reads HEAD and the working tree, never another revision: to check an older tree, check it out (git worktree add) and run the check there."
 			: "";
 	ctx.usageError(
@@ -1137,7 +1141,7 @@ function runChecks(ctx) {
 	if (!Number.isFinite(threshold) || threshold <= 0)
 		ctx.usageError(`--threshold must be a positive number, got ${threshold}`);
 
-	refuseRebaselineOnlyFlags(ctx);
+	refuseFlagClashes(ctx);
 
 	const baseline = readBaseline(ctx, file);
 

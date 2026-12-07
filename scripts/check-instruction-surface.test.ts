@@ -2212,12 +2212,6 @@ describe("when it cannot run at all", () => {
 			pair: OnlyPair,
 		},
 		{ flag: "--no-claim", args: ["--no-claim"], advice: false, pair: OnlyPair },
-		{
-			flag: "--at",
-			args: ["--touched-by", "HEAD", "--at", "HEAD"],
-			advice: false,
-			pair: AtPair,
-		},
 	])(
 		"refuses $args outside --rebaseline as a usage error naming --rebaseline; its pair is $pair (#6329)",
 		({ flag, args, advice }) => {
@@ -2229,6 +2223,15 @@ describe("when it cannot run at all", () => {
 			expect(r.out.includes("git worktree add")).toBe(advice);
 		},
 	);
+
+	it("refuses --at beside --touched-by as a re-anchor --touched-by never runs, never sending it to --rebaseline (#6666)", () => {
+		const r = run("--touched-by", "HEAD", "--at", "HEAD");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain(
+			"--at shapes a re-anchor, which --touched-by never runs",
+		);
+		expect(r.out).not.toContain("takes --rebaseline");
+	});
 
 	it("is BROKEN with no baseline", () => {
 		const r = run();
