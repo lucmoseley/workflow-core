@@ -96,6 +96,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
 
 /** @typedef {LaunchRecordFields & LaunchMarks} LaunchRecord */
 /** @typedef {import("./launch-marks.mts").LaunchMarks} LaunchMarks */
+/** @typedef {import("./launch-marks.mts").LaunchMarkFlags} LaunchMarkFlags */
 
 /**
  * @typedef {object} LaunchRecordFields
@@ -814,7 +815,7 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	let seatsLeft = seats;
 	/**
 	 * @param {string} root @param {number[]} issues @param {string} prompt
-	 * @param {import("./launch-marks.mts").LaunchMarkFlags & {parkedRoute?: Launch["parkedRoute"]}} kind
+	 * @param {LaunchMarkFlags & {parkedRoute?: Launch["parkedRoute"]}} kind
 	 */
 	const launch = (root, issues, prompt, kind) => {
 		const { parkedRoute } = kind;
