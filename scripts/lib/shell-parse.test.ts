@@ -9803,6 +9803,8 @@ describe("walkGit hands a child shell the names allexport exported (#6978)", () 
 	const grandchild = `bash -c 'D=/c\nbash -c "cd /b; cd \\$D; git push"'`;
 	const inScript = (prefix: string, launch = "bash -c") =>
 		`${launch} $'${prefix}D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`;
+	const launchedWith = (assignment: string) =>
+		`bash -c $'${assignment} bash -c \\'D=/c\\nbash -c "cd /b; cd \\\\$D; git push"\\''`;
 
 	it.each([
 		[`set -a; D=/c; ${child}`, "/c", []],
@@ -9838,6 +9840,8 @@ describe("walkGit hands a child shell the names allexport exported (#6978)", () 
 		[inScript("", "bash -o allexport -c"), "/c", []],
 		[inScript("", "bash -a +a -c"), "/b", [pushOpen]],
 		[inScript("f() { set +a; }; f; ", "bash -a -c"), "/b", [pushOpen]],
+		[launchedWith("aa=1"), "/b", [pushOpen]],
+		[launchedWith("zz=1"), "/b", [pushOpen]],
 		[`set -a; export SHELLOPTS; ${grandchild}`, "/c", []],
 		[`set -a; ${grandchild}`, "/b", [pushOpen]],
 		[`export SHELLOPTS; ${grandchild}`, "/b", [pushOpen]],

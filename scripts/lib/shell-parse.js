@@ -135,13 +135,15 @@ const ALLEXPORT_MARKS = new Map([
 const buildChildShellMark = ({ envReset, allexport }) =>
 	`${CHILD_SHELL_MARK}${envReset ? "-" : ""}${ALLEXPORT_MARKS.get(allexport) ?? ""}`;
 
-/** @param {string} mark @returns {ChildLaunch} */
-const parseChildShellMark = (mark) => ({
-	envReset: mark.includes("-"),
-	allexport:
+/** #6954 #6978 @param {string} segment @returns {{ launch: ChildLaunch, words: string[] }} */
+function readChildShellMark(segment) {
+	const [mark, ...words] = commandWords(segment, { bare: true }).words;
+	if (mark === undefined) throw new Error("a child-shell mark with no head");
+	const allexport =
 		[...ALLEXPORT_MARKS].find(([, letter]) => mark.includes(letter))?.[0] ??
-		null,
-});
+		null;
+	return { launch: { envReset: mark.includes("-"), allexport }, words };
+}
 
 /**
  * #6978
@@ -4983,8 +4985,7 @@ function openScope(walk) {
  * @param {Scope} scope @param {string} mark
  */
 function enterChildShell(scope, mark) {
-	const [kind = "", ...words] = commandWords(mark, { bare: true }).words;
-	const launch = parseChildShellMark(kind);
+	const { launch, words } = readChildShellMark(mark);
 	const { envReset } = launch;
 	scope.allexport = childAllexport(
 		launch,
@@ -5733,7 +5734,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
 			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
 		if (isChildShellMark(typed)) {
-			state = enterScriptChildShell(state, parseChildShellMark(typed));
+			state = enterScriptChildShell(state, readChildShellMark(typed).launch);
 			return;
 		}
 		if (typed === SCOPE_OPEN) return;
