@@ -4722,40 +4722,48 @@ function evalScopeAt(walk, leading) {
 
 /**
  * #7038
- * @param {Walk} walk @param {RunEnv} env
+ * @param {Walk} walk @param {RunEnv} env @param {number} prefixEnd
  * @returns {ScopeVars}
  */
-function childScopeAt(walk, { wrapperWords, envClears }) {
+function childScopeAt(walk, { wrapperWords, envClears }, prefixEnd) {
 	const caller = buildScratchScope(walk.scope, copyVars(walk.scope));
-	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
-	for (const [name, val] of scope.locals)
-		if (!scope.exported.has(name) || Array.isArray(val))
-			recordAssignment(scope, name, null);
-	let from = 0;
-	for (const clear of [...envClears, null]) {
-		const to = clear?.at ?? wrapperWords.length;
-		const words = wrapperWords.slice(from, to);
-		harvest(caller, words, true);
-		const { harvested, unmodelled } = assignmentWrites(words, caller.spans);
-		forgetNames(caller, unmodelled);
-		forgetNames(scope, unmodelled);
+	const child = buildScratchScope(walk.scope, copyVars(walk.scope));
+	for (const [name, val] of child.locals)
+		if (!child.exported.has(name) || Array.isArray(val))
+			recordAssignment(child, name, null);
+	const clearsAt = (/** @type {number} */ i) => {
+		for (const clear of envClears)
+			if (clear.at === i) clearChildEnv(child, clear);
+	};
+	wrapperWords.forEach((word, i) => {
+		clearsAt(i);
+		const reads =
+			i < prefixEnd
+				? caller
+				: buildScratchScope(walk.scope, copyVars(walk.scope));
+		const { harvested, unmodelled } = assignPrefix(reads, [word]);
+		forgetNames(child, unmodelled);
 		for (const name of harvested) {
-			const val = caller.locals.get(name);
-			recordAssignment(scope, name, typeof val === "string" ? val : null);
-			scope.exported.add(name);
+			const val = reads.locals.get(name);
+			recordAssignment(child, name, typeof val === "string" ? val : null);
+			child.exported.add(name);
 		}
-		from = to;
-		if (clear !== null) clearChildEnv(scope, clear);
-	}
-	return copyVars(scope);
+	});
+	clearsAt(wrapperWords.length);
+	for (const name of SHELL_SET) recordAssignment(child, name, null);
+	for (const [name, val] of SHELL_START) recordAssignment(child, name, val);
+	return copyVars(child);
 }
 
-/** @param {Scope} scope @param {string[]} words @returns {string[]} */
+/**
+ * @param {Scope} scope @param {string[]} words
+ * @returns {WrittenNames}
+ */
 function assignPrefix(scope, words) {
 	harvest(scope, words, true);
-	const { harvested, unmodelled } = assignmentWrites(words, scope.spans);
-	forgetNames(scope, unmodelled);
-	return harvested;
+	const written = assignmentWrites(words, scope.spans);
+	forgetNames(scope, written.unmodelled);
+	return written;
 }
 
 /** @param {Scope} scope @param {EnvClear} clear */
@@ -5218,15 +5226,19 @@ function walkCommands(parsed, fn, ports) {
 					lastpipeEnv: isLastpipeEnvOn(),
 				}),
 				childScope: (env) =>
-					childScopeAt(walk, {
-						...env,
-						envClears: [
-							...(execClearsEnv
-								? [{ at: leading.length, only: null, except: [] }]
-								: []),
-							...env.envClears,
-						],
-					}),
+					childScopeAt(
+						walk,
+						{
+							...env,
+							envClears: [
+								...(execClearsEnv
+									? [{ at: leading.length, only: null, except: [] }]
+									: []),
+								...env.envClears,
+							],
+						},
+						leading.length,
+					),
 				loops: () => forLoopsAround(parsed, segIdx),
 			};
 			if (cmd.fallback !== null && ports.judged?.(cmd)) {
