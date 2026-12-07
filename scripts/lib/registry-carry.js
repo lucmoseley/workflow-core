@@ -31,9 +31,10 @@ const isCandidate = (w) =>
  * @param {string} root
  * @param {string[]} args
  * @param {string | Buffer} [input]
+ * @param {readonly number[]} [accepted]
  * @returns {{ out: string, error: string | null }}
  */
-function git(root, args, input) {
+function git(root, args, input, accepted = [0]) {
 	const r = spawnGitSync(["-C", root, ...args], {
 		encoding: "utf8",
 		timeout: GIT_TIMEOUT_MS,
@@ -41,7 +42,7 @@ function git(root, args, input) {
 		stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 	});
 	if (r.error) return { out: "", error: r.error.message };
-	if (r.status !== 0)
+	if (r.status === null || !accepted.includes(r.status))
 		return {
 			out: "",
 			error: String(r.stderr).trim() || `git ${args[0]} exited ${r.status}`,
@@ -73,21 +74,19 @@ function virtualBase(root, bases) {
 	if (first === undefined)
 		return { rev: null, error: "the merge has 0 merge bases" };
 	let prev = first;
-	let tree = first;
+	let treeish = first;
 	for (const [i, next] of rest.entries()) {
-		const r = spawnGitSync(
-			["-C", root, "merge-tree", "--write-tree", "--no-messages", prev, next],
-			{
-				encoding: "utf8",
-				timeout: GIT_TIMEOUT_MS,
-				stdio: ["ignore", "pipe", "pipe"],
-			},
+		const merged = git(
+			root,
+			["merge-tree", "--write-tree", "--no-messages", prev, next],
+			undefined,
+			[0, 1],
 		);
-		[tree = ""] = String(r.stdout ?? "").split("\n");
-		if (r.error || (r.status !== 0 && r.status !== 1) || !tree)
+		[treeish = ""] = merged.out.split("\n");
+		if (merged.error || !treeish)
 			return {
 				rev: null,
-				error: `git merge-tree of the merge bases failed (${r.error?.message ?? (String(r.stderr).trim() || `exit ${r.status}`)})`,
+				error: `git merge-tree of the merge bases failed (${merged.error ?? "no tree"})`,
 			};
 		if (i === rest.length - 1) break;
 		const made = git(root, [
@@ -96,7 +95,7 @@ function virtualBase(root, bases) {
 			"-c",
 			"user.email=virtual@merge.base",
 			"commit-tree",
-			tree,
+			treeish,
 			"-p",
 			prev,
 			"-p",
@@ -108,7 +107,7 @@ function virtualBase(root, bases) {
 			return { rev: null, error: `git commit-tree failed (${made.error})` };
 		prev = made.out.trim();
 	}
-	return { rev: tree, error: null };
+	return { rev: treeish, error: null };
 }
 
 /**
