@@ -2888,6 +2888,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`export X=/c; sudo bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
 		[`export X=/c; env bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
 		["env -i bash -c 'cd /b\ngh y'", "gh=/b"],
+		[`true || export X; X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; true || export X; bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
 	])(
 		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
 		(command, placed) => {
@@ -4301,6 +4303,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; [[ $v -eq 1 ]]; x",
 		"f() { cd /o; }; echo $[v]; x",
 		"f() { cd /o; }; set -o xtrace; :; x",
+		"f() { cd /o; }; set -eo xtrace; :; x",
 		"f() { cd /o; }; set -euox pipefail; :; x",
 		"f() { cd /o; }; shopt -so xtrace; :; x",
 		`f() { cd /o; }; echo "${braced("s:v")}"; x`,
@@ -8644,6 +8647,18 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		expect(r.logged).toEqual([]);
 	});
 
+	it.each([
+		`env -i bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+		`sudo bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+	])(
+		'keeps judging %s in the cwd past an env-reset child shell, as the bare cd "$UNSET_325" row does (#6814)',
+		(command) => {
+			const r = walkEmpty(command, SHARED);
+			expect(r.out).toContain(`[checkout][${SHARED}]`);
+			expect(r.logged).toEqual([]);
+		},
+	);
+
 	it("moves on a cd after arithmetic on a provably empty name, which reads as 0 (#6608)", () => {
 		const r = walkEmpty(
 			`echo $(( $UNSET_325 )); cd ${SHARED} && git checkout x`,
@@ -9121,6 +9136,127 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 		expect(
 			walkGitRun('cd "$GIT_DIR"; git checkout x', { emptyUnset: true }).logged,
 		).toEqual([]);
+	});
+});
+
+describe("walkGit reads a split script's child shell with only that script's exported names (#6814)", () => {
+	const walk = (command: string) =>
+		walkGitWith(
+			command,
+			{ subs: ["push"], noun: "push", scope: "shared" },
+			{ isDir: () => true, treeClass: () => "shared" },
+		);
+	const pushOpen =
+		"could not resolve the working tree for a git push — push allowed unchecked";
+
+	it.each([
+		[
+			`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; env -i bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'declare -x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'true || export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'export D; D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+	])("walks %s's push in %s, logging %j", (command, tree, logged) => {
+		const run = walk(command);
+		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
+		expect(run.logged).toEqual(logged);
+	});
+});
+
+describe("walkGit hands a child shell the names allexport exported (#6978)", () => {
+	const walk = (command: string) =>
+		walkGitWith(
+			command,
+			{ subs: ["push"], noun: "push", scope: "shared" },
+			{ isDir: () => true, treeClass: () => "shared" },
+		);
+	const pushOpen =
+		"could not resolve the working tree for a git push — push allowed unchecked";
+	const child = `bash -c 'cd /b; cd "$D"\ngit push'`;
+	const grandchild = `bash -c 'D=/c\nbash -c "cd /b; cd \\$D; git push"'`;
+	const inScript = (prefix: string, launch = "bash -c") =>
+		`${launch} $'${prefix}D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`;
+
+	it.each([
+		[`set -a; D=/c; ${child}`, "/c", []],
+		[`set -o allexport; D=/c; ${child}`, "/c", []],
+		[`set -ea; D=/c; ${child}`, "/c", []],
+		[`set -a; D=/c; set +a; ${child}`, "/c", []],
+		[`set -a; set +a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; set +o allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`D=/c; set -a; ${child}`, "/b", [pushOpen]],
+		[`D=/c; ${child}`, "/b", [pushOpen]],
+		[`true || set -a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`true && set -a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; true || set +a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set "$O"; D=/c; ${child}`, "/b", [pushOpen]],
+		[`(set -a); D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; D=(/c); ${child}`, "/b", [pushOpen]],
+		[`f() { set -a; }; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; f() { set +a; }; f; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; shopt -uo allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`shopt -so allexport; D=/c; ${child}`, "/c", []],
+		[`shopt -su -o allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a | cat; D=/c; ${child}`, "/b", [pushOpen]],
+		[inScript("set -a; "), "/c", []],
+		[inScript("set -o allexport; "), "/c", []],
+		[inScript("set -a; set +a; "), "/b", [pushOpen]],
+		[inScript(""), "/b", [pushOpen]],
+		[inScript("true || set -a; "), "/b", [pushOpen]],
+		[inScript("set -a | cat; "), "/b", [pushOpen]],
+		[inScript("echo | set -a; "), "/b", [pushOpen]],
+		[inScript("shopt -su -o allexport; "), "/b", [pushOpen]],
+		[inScript("", "bash -a -c"), "/c", []],
+		[inScript("", "bash -ac"), "/c", []],
+		[inScript("", "bash -o allexport -c"), "/c", []],
+		[inScript("", "bash -a +a -c"), "/b", [pushOpen]],
+		[inScript("f() { set +a; }; f; ", "bash -a -c"), "/b", [pushOpen]],
+		[`set -a; export SHELLOPTS; ${grandchild}`, "/c", []],
+		[`set -a; ${grandchild}`, "/b", [pushOpen]],
+		[`export SHELLOPTS; ${grandchild}`, "/b", [pushOpen]],
+	])("walks %s's push in %s, logging %j", (command, tree, logged) => {
+		const run = walk(command);
+		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
+		expect(run.logged).toEqual(logged);
 	});
 });
 
