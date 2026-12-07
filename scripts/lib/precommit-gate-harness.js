@@ -203,16 +203,20 @@ function expectFixtureSupplies(anchor, supplied, hook = HOOK) {
 function buildTempRepo(prefix, temps) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 	temps.push(root);
-	/** @param {string[]} args */
-	const git = (...args) =>
-		execFileSync("git", args, {
-			cwd: root,
-			env: withoutGitRedirects(process.env),
-		});
+	const git = gitIn(root);
 	git("init", "-q", ".");
 	git("config", "user.email", "t@t");
 	git("config", "user.name", "t");
 	return { root, git };
+}
+
+/**
+ * @param {string} cwd
+ * @returns {(...args: string[]) => Buffer}
+ */
+function gitIn(cwd) {
+	return (...args) =>
+		execFileSync("git", args, { cwd, env: withoutGitRedirects(process.env) });
 }
 
 /**
@@ -275,6 +279,7 @@ function gateTmpdir(root) {
 }
 
 module.exports = {
+	gitIn,
 	armingPattern,
 	cutGateFragment,
 	cutGateScript,

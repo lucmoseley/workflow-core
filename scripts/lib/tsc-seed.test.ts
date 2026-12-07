@@ -9,7 +9,7 @@ import { TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { withoutGitRedirects } from "./git-local-env.js";
 import { hookEnv, runAfterCommit } from "./post-commit-testkit.ts";
-import { registerTempCleanup } from "./precommit-gate-harness.js";
+import { gitIn, registerTempCleanup } from "./precommit-gate-harness.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { seedStoreOf, seedTree, storeTree } from "./tsc-seed.mts";
 import { capKillWhy, tscLaunch } from "./tsc-slot.js";
@@ -74,12 +74,7 @@ interface Shape {
 	branches?: string[];
 }
 
-type Git = (...args: string[]) => Buffer;
-
-const gitIn =
-	(cwd: string): Git =>
-	(...args) =>
-		execFileSync("git", args, { cwd, env: withoutGitRedirects(process.env) });
+type Git = ReturnType<typeof gitIn>;
 
 function whereIn(cwd: string) {
 	const where = { cwd, env: hookEnv() };
@@ -172,7 +167,7 @@ const buildShape = (shape: Shape) => (dir: string) => {
 
 const ROW_COMMAND = ". ./row.sh";
 
-const shapes = defineTemplate({
+const SHAPES = {
 	cold: buildShape({}),
 	stored: buildShape({
 		stored: true,
@@ -184,7 +179,11 @@ const shapes = defineTemplate({
 		branches: ["merge-out-40"],
 	}),
 	row: buildShape({ typecheck: ROW_COMMAND, branches: ["edit"] }),
-});
+};
+
+type ShapeName = keyof typeof SHAPES;
+
+const shapes = defineTemplate(SHAPES);
 
 let root = "";
 beforeEach(() => {
@@ -192,7 +191,7 @@ beforeEach(() => {
 	temps.push(root, `${root}-trees`);
 });
 
-function repoOf(shape: "cold" | "stored" | "include" | "row") {
+function repoOf(shape: ShapeName) {
 	shapes.instantiate(root, shape);
 	const git = gitIn(root);
 	const sha = (rev: string) => git("rev-parse", rev).toString().trim();
@@ -346,7 +345,7 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 });
 
 describe("seeding across a merge from main (#6916)", () => {
-	function seed(rev: string, shape: "stored" | "include" = "stored") {
+	function seed(rev: string, shape: ShapeName = "stored") {
 		const repo = repoOf(shape);
 		const sha = repo.sha(rev);
 		const tree = treeAt(repo, sha);
