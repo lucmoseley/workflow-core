@@ -20,7 +20,7 @@ const PEAK_RUN_FLOOR = 10;
  * @typedef {{sha: string, kind: "whole" | "named", files: number,
  *   shards: number, peakMb?: number, samples?: number,
  *   verdict: import("./queue-lander.js").Verdict["kind"], tester: TesterKind,
- *   suiteSeconds: number}} RunLine
+ *   suiteSeconds: number, run?: number, attempt?: number}} RunLine
  */
 
 /** @param {string} root */

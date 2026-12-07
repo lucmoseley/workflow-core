@@ -15,6 +15,7 @@ import {
 import { RECORDED_SHAPES } from "./gh-fake.js";
 import { installGhStubServer } from "./gh-stub.js";
 import { defineTemplate } from "./git-fixture.ts";
+import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
 import type { Placement } from "./queue-lander.js";
@@ -2264,6 +2265,8 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 			verdict: "green",
 			tester: "actions",
 			suiteSeconds: 450,
+			run: 1,
+			attempt: 1,
 		},
 	]);
 	const red = queueReads([() => [buildRun(2, "failure")]]);
@@ -2280,6 +2283,37 @@ it("records each whole run it judges, green or red, its suite seconds summed acr
 	await b.tester.verdict(BATCH0, SHA);
 	expect(b.recorded).toMatchObject([
 		{ verdict: "red", tester: "actions", shards: 1, suiteSeconds: 60 },
+	]);
+});
+
+it("records each attempt of a rerun run under its run id, so the rows read back as one run with two attempts (#6794)", async () => {
+	const root = namedRoot();
+	const r = queueReads([
+		() =>
+			r.reran.length === 0
+				? [buildRun(4, "failure")]
+				: [buildRun(4, "success", { attempt: 2 })],
+	]);
+	r.jobsOf = () =>
+		r.reran.length === 0
+			? shards("failure")
+			: [...shards("success"), SUITE_PASSED];
+	r.failedLogOf = () => ONE_SHARD_LOG;
+	const tester = queueOf(r, root);
+	expect(await tester.verdict(BATCH0, SHA)).toMatchObject({ kind: "red" });
+	expect(await tester.verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+	const rows = readJsonl(path.join(markersDir(root), ".lander-runs.jsonl"))
+		?.rows as { run: number; attempt: number; verdict: string }[];
+	const attempts = Map.groupBy(rows, (row) => row.run);
+	expect([...attempts.keys()]).toEqual([4]);
+	expect(
+		attempts.get(4)?.map(({ attempt, verdict }) => ({ attempt, verdict })),
+	).toEqual([
+		{ attempt: 1, verdict: "red" },
+		{ attempt: 2, verdict: "green" },
 	]);
 });
 
