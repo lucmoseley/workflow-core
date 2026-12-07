@@ -643,7 +643,7 @@ describe("a throw from the cut-over read in the predicate (#7321)", () => {
 		},
 	});
 
-	it("escapes decide", () => {
+	it("escapes decide as the git read's own error", () => {
 		expect(() => decide("git checkout other", buildDown())).toThrow("git down");
 	});
 

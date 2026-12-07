@@ -1653,7 +1653,7 @@ describe("a throw from the cut-over read in the reconciliation predicate (#7321)
 		},
 	});
 
-	it("escapes decide", () => {
+	it("escapes decide as the git read's own error", () => {
 		expect(() => decide("git pull --ff-only", buildDown())).toThrow("git down");
 	});
 });

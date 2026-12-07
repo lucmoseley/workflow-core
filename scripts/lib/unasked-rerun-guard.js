@@ -1,4 +1,5 @@
 const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const { literal, typedWord } = require("./shell-words.js");
 const { launchOwnWords, suiteLaunchKind } = require("./suite-launch.js");
@@ -30,23 +31,27 @@ function bareSegment(command, ports) {
 	const { spans } = parsed;
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);
-	/** @param {import("./shell-parse.js").Command} cmd */
-	const bareRun = (cmd) =>
-		cmd.runs().find(({ words }) => {
-			const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
-			if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
-			return !launchOwnWords(launch, words).some(
-				(w) => w !== "--" && literal(w, spans).text !== "--queue",
-			);
-		});
+	const bareRun = perCommand(
+		/** @param {import("./shell-parse.js").Command} cmd */
+		(cmd) =>
+			cmd.runs().find(({ words }) => {
+				const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
+				if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
+				return !launchOwnWords(launch, words).some(
+					(w) => w !== "--" && literal(w, spans).text !== "--queue",
+				);
+			}),
+	);
 	/** @type {Bare | null} */
 	let found = null;
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (found) return;
-			const bare = bareRun(cmd);
-			if (bare) found = { segment: cmd.segment, spans, cwd: bare.dirs()[0] };
+			const bare = /** @type {NonNullable<ReturnType<typeof bareRun>>} */ (
+				bareRun(cmd)
+			);
+			found = { segment: cmd.segment, spans, cwd: bare.dirs()[0] };
 		},
 		{ ...ports, judged: (cmd) => bareRun(cmd) !== undefined },
 	);
