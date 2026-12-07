@@ -332,12 +332,21 @@ const buildNodeScriptLine = (script) =>
 	);
 
 const DISPATCHER_LINE = buildNodeScriptLine("precommit-dispatch.js");
-const STAGED_BIOME_LINE = buildNodeScriptLine("biome-staged.js");
+const BIOME_WRAPPER_LINES = [
+	buildNodeScriptLine("biome-staged.js"),
+	buildNodeScriptLine("biome-run.mts"),
+];
+const BIOME_BINARY_LINE =
+	/^ *\S*\/@biomejs\/cli-[^/ ]+\/biome(\.exe)?( +(?!(lsp-proxy|__run_server|start|stop)( |$))\S|$)/;
 
 /** @param {string} args */
 const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
 /** @param {string} args */
-const isStagedBiomeLine = (args) => STAGED_BIOME_LINE.test(args);
+const isBiomeWrapperLine = (args) =>
+	BIOME_WRAPPER_LINES.some((line) => line.test(args));
+/** @param {string} args */
+const isBiomeLine = (args) =>
+	isBiomeWrapperLine(args) || BIOME_BINARY_LINE.test(args);
 
 const PRECOMMIT_STAGES = [
 	{
@@ -345,8 +354,8 @@ const PRECOMMIT_STAGES = [
 		chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),
 	},
 	{
-		isLine: isStagedBiomeLine,
-		chargeMb: launchChargeMb({ kind: "staged-biome" }),
+		isLine: isBiomeLine,
+		chargeMb: launchChargeMb({ kind: "biome" }),
 	},
 ];
 
@@ -1513,7 +1522,7 @@ module.exports = {
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
 	readLivePrecommits,
-	isStagedBiomeLine,
+	isBiomeWrapperLine,
 	queuedRunnerPeakMb,
 	gateDenies,
 	peerClimbTurn,
