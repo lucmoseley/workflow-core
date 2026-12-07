@@ -2366,15 +2366,20 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
-	it.each(["env", "command"])(
-		"walks a guarded command behind %s in an over-read line's substitution at the over-read's cwd (#7195)",
+	it.each(["", "env ", "command "])(
+		"walks a guarded command behind '%s' in an over-read line's substitution at the over-read's cwd, as a bare one is walked (#7195)",
 		(wrapper) => {
-			const walked = walkMap(
-				`echo 'x\ncd /c; echo "$(${wrapper} gh y)"'; gh z`,
-				(c) => `${c.words.join(" ")}=${c.cwd}`,
-			);
-			expect(walked).toContain(`${wrapper} gh y=/c`);
-			expect(walked.at(-1)).toBe("gh z=/start");
+			expect(
+				walkMap(
+					`echo 'x\ncd /c; echo "$(${wrapper}gh y)"'; gh z`,
+					(c) => `${c.words.join(" ")}=${c.cwd}`,
+				).slice(1),
+			).toEqual([
+				"cd /c=/start",
+				`${wrapper}gh y=/c`,
+				expect.stringMatching(/^echo .*=\/c$/),
+				"gh z=/start",
+			]);
 		},
 	);
 
@@ -2737,6 +2742,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 
 	it.each([
 		[`git commit -m 'a\necho "$(gh y)"'`, ["git=/start"]],
+		[`git commit -m 'a\necho "$(env gh y)"'`, ["git=/start"]],
 		[`gh pr create --body 'a\n"$(gh y)" b'`, ["gh=/start"]],
 	])(
 		"keeps a held message whole where a later line holds a double-quoted substitution, %s (#6864)",
