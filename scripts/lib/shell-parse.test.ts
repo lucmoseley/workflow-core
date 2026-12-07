@@ -8583,12 +8583,39 @@ describe("walkGit — a shell an unsplit bash -c script launches reads the varia
 		`export D=${WORKTREE}; read D;`,
 		`export D=${WORKTREE}; env -u D`,
 		`export D=${WORKTREE}; env -i`,
+		`export D=${WORKTREE}; exec -c`,
+		`export D=${WORKTREE}; exec -cl`,
+		`export D=${WORKTREE}; . f;`,
+		`export D=${WORKTREE}; eval "$X";`,
+		`export D=${WORKTREE}; for D in /z; do :; done;`,
+		`export D=${WORKTREE}; printf -v D /z;`,
+		`export D=${WORKTREE}; D=/z export D;`,
+		`export D=${WORKTREE}; D[1]=/z;`,
 	])(
 		"leaves the inner cd where it stood, its target unresolved: %s",
 		(outer) => {
 			const { tree, logged } = pushed(outer);
 			expect(tree).toBe(SHARED);
 			expect(logged).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		`env D=${WORKTREE} bash -c 'D=/z; bash -c "cd ${SHARED}; cd \\"\\$D\\"; git push"'`,
+		`bash -c $'export D=${WORKTREE}; bash -c \\'D=/z; bash -c "cd ${SHARED}; cd \\\\$D; git push"\\''`,
+		`bash -c $'export D=${WORKTREE}; set -k; bash -c \\'cd ${SHARED}; cd "$D"; git push\\' D=/z'`,
+		`bash -c $'export D=${WORKTREE}; D=/z export D; cd ${SHARED}; cd "$D"; git push'`,
+		`bash -c $'export D=${WORKTREE}; D[0]=/z; cd ${SHARED}; cd "$D"; git push'`,
+	])(
+		"leaves the inner cd unresolved where a launcher between may have reset the name: %s",
+		(command) => {
+			const run = walkGitWith(
+				command,
+				{ subs: ["push"], noun: "push", scope: "repo" },
+				{},
+			);
+			expect(run.calls[0]?.tree).toBe(SHARED);
+			expect(run.logged).toHaveLength(1);
 		},
 	);
 });

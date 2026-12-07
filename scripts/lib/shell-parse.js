@@ -24,7 +24,7 @@ const {
 	stepGitOptions,
 	isGlobPattern,
 	isAssignment,
-	clearsName,
+	isNameCleared,
 	WRAPPERS,
 	afterSlash,
 	scanWrapperFlag,
@@ -5405,7 +5405,11 @@ function stepScriptCommand(
 		next = { ...next, chdirs: [...next.chdirs, LOST_CHDIR] };
 	if (cw.ran)
 		out.push({
-			words: cw.words.slice(cw.wi),
+			words: cw.words.slice(
+				isExecEnvClear(cw.words.slice(cw.assignEnd, cw.wi), spans)
+					? cw.assignEnd
+					: cw.wi,
+			),
 			leading: [...exportedWords(next.exports), ...assigned],
 			chdirs: next.chdirs,
 			unread: unreadExports(next),
@@ -5441,6 +5445,51 @@ function stepScriptCommand(
 		rebinding,
 	};
 }
+
+/** #7214 @param {string[]} exec @param {string[]} spans */
+function isExecEnvClear([head, ...flags], spans) {
+	const exec = WRAPPERS.get("exec");
+	if (!exec || head === undefined || literal(head, spans).text !== "exec")
+		return false;
+	for (let i = 0; i < flags.length; ) {
+		const flag = flags[i] ?? "";
+		const { options, taken } = scanWrapperFlag(
+			exec,
+			[flag, flags[i + 1]],
+			spans,
+		);
+		if (options.some((o) => o.name === "-c")) return true;
+		i += 1 + taken;
+	}
+	return false;
+}
+
+/**
+ * #7214
+ * @param {ScriptState} state @param {string[]} prefix @param {string[]} spans
+ * @returns {ScriptState}
+ */
+const losePrefixNames = (state, prefix, spans) =>
+	prefix.length === 0
+		? state
+		: {
+				...state,
+				lost: settleLost(
+					state.lost,
+					prefix.map((w) => assignedName(w, spans)),
+					false,
+				),
+			};
+
+/** #7214 @param {ScriptState} state @returns {ScriptState} */
+const loseEveryName = (state) => ({
+	...state,
+	lost: settleLost(
+		state.lost,
+		[...state.locals.keys(), ...state.exports.keys()],
+		false,
+	),
+});
 
 /** #7214 @param {ScriptState} state */
 function unreadExports(state) {
@@ -5544,7 +5593,9 @@ function assignedNames(texts, empties) {
 	const lostTo = [];
 	for (const t of texts) {
 		const name = beforeFirst(t, "=").replace(/\+$/, "");
-		if (empties || /^[^=]*\+=/.test(t)) lostTo.push(name);
+		const element = /^(\w+)\[/.exec(name)?.[1];
+		if (element !== undefined) lostTo.push(element);
+		else if (empties || /^[^=]*\+=/.test(t)) lostTo.push(name);
 		else if (t.includes("=")) set.push(name);
 	}
 	return { set, lostTo };
@@ -5593,7 +5644,11 @@ function stepScript(state, cw, where) {
 	);
 	const kind = exportKind(head, rest);
 	if (kind !== null)
-		return exportInScript(state, { head, kind }, own.slice(1), where);
+		return losePrefixNames(
+			exportInScript(state, { head, kind }, own.slice(1), where),
+			cw.words.slice(cw.assignStart, cw.assignEnd),
+			spans,
+		);
 	const texts = [head, ...rest];
 	if (movesCwd(texts)) return cdInScript(state, own, where, false);
 	const stepped = isMaybeCd(own, {
@@ -5609,7 +5664,7 @@ function stepScript(state, cw, where) {
 		coprocRedefinable: state.coprocRedefinable,
 		bodyMovesCwd: true,
 	})
-		? cdInScript(state, own, where, true)
+		? loseEveryName(cdInScript(state, own, where, true))
 		: state;
 	const runs = unwrap(own, spans);
 	if (runs.every(isGitRun)) return stepped;
@@ -10298,6 +10353,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
  * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
+ * @typedef {import("./shell-words.js").InnerLaunch} InnerLaunch
  */
 
 /** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
@@ -10535,7 +10591,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} innermostLaunch
+ * @property {InnerLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
@@ -10689,7 +10745,7 @@ function buildStartDirs(starts, spans) {
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
  *   stdin: string | null, lastpipeEnv: boolean, envClears: EnvClear[],
- *   innermostLaunch: ScriptLaunch | null }} run
+ *   innermostLaunch: InnerLaunch | null }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
@@ -10752,6 +10808,7 @@ function stripShell(st, at, spans) {
 	const script = st.ws[at];
 	if (script === undefined) throw new Error(`no -c script at word ${at}`);
 	st.script = receivedScript([script], spans);
+	unreadKeywordArgs(st, st.ws.slice(at + 1), spans);
 	runScript(
 		st,
 		{
@@ -10762,6 +10819,12 @@ function stripShell(st, at, spans) {
 		spans,
 	);
 	return "next";
+}
+
+/** #7214 @param {Strip} st @param {string[]} args @param {string[]} spans */
+function unreadKeywordArgs(st, args, spans) {
+	const named = args.filter(isAssignment).map((w) => assignedName(w, spans));
+	st.unread = [...new Set([...st.unread, ...named])];
 }
 
 /** @param {string} shell @param {string[]} args @param {string[]} spans */
@@ -10823,6 +10886,7 @@ function stripStdinShell(st, stdin, spans) {
 	st.inEnv = false;
 	st.stdin = null;
 	st.script = stdin;
+	unreadKeywordArgs(st, st.ws.slice(1), spans);
 	runScript(
 		st,
 		{
@@ -10955,7 +11019,11 @@ function runScript(st, { script, from, flags }, spans) {
 		allexport: allexportFlagged(flags) === true,
 	});
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const innermostLaunch = { lastpipe: parsedScript.lastpipe, lastpipeEnv };
+	const innermostLaunch = {
+		lastpipe: parsedScript.lastpipe,
+		lastpipeEnv,
+		envAt: st.wrapperWords.length,
+	};
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
 	const launched = buildLaunchedChdirs(st, spans);
 	/** @type {PendingRun[]} */
@@ -10984,16 +11052,20 @@ function runScript(st, { script, from, flags }, spans) {
 
 /**
  * #7214
- * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread">} st
+ * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread" | "innermostLaunch">} st
  * @param {string[]} spans
  * @returns {(cd: Chdir) => Chdir}
  */
-function buildLaunchedChdirs({ wrapperWords, envClears, unread }, spans) {
+function buildLaunchedChdirs(
+	{ wrapperWords, envClears, unread, innermostLaunch },
+	spans,
+) {
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
 	wrapperWords.forEach((w, i) => {
+		if (i < (innermostLaunch?.envAt ?? 0)) return;
 		const name = assignedName(w, spans);
-		const cleared = envClears.some((c) => c.at > i && clearsName(c, name));
+		const cleared = envClears.some((c) => c.at > i && isNameCleared(c, name));
 		if (!cleared) env.set(name, isAssignment(w) ? w : null);
 	});
 	for (const name of unread) env.set(name, null);
@@ -11055,6 +11127,7 @@ function clearEnv(st, only, except = []) {
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
 function noteEnvOption(st, wrapper, { name, value }, read) {
+	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, name);
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
 		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
@@ -11063,6 +11136,11 @@ function noteEnvOption(st, wrapper, { name, value }, read) {
 	if (name === "-E" || (name === "--preserve-env" && value === ""))
 		st.keepsEnv = true;
 	else if (name === "--preserve-env") st.preserved.push(...value.split(","));
+}
+
+/** #7214 @param {Strip} st @param {string} name */
+function noteExecOption(st, name) {
+	if (name === "-c") clearEnv(st, null);
 }
 
 /**

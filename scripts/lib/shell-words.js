@@ -897,7 +897,7 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} innermostLaunch
+ * @property {InnerLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
@@ -919,10 +919,12 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipeEnv
  */
 
+/** @typedef {ScriptLaunch & { envAt: number }} InnerLaunch */
+
 /** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
 
 /** @param {EnvClear} clear @param {string} name */
-const clearsName = ({ only, except }, name) =>
+const isNameCleared = ({ only, except }, name) =>
 	(only ?? name) === name && !except.includes(name);
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
@@ -1097,7 +1099,7 @@ function carriesVar(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		0,
-		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
+		...envClears.filter((c) => isNameCleared(c, name)).map((c) => c.at),
 	);
 	const last = wrapperWords
 		.slice(from)
@@ -1712,7 +1714,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
-	clearsName,
+	isNameCleared,
 	nestRun,
 	NO_RUN_ENV,
 	commandName,
