@@ -4522,12 +4522,13 @@ const ASSIGNMENT = new RegExp(`^(${NAME})=(.*)$`, "s");
  * @param {Scope} scope
  * @param {string[]} words
  * @param {boolean} sure
+ * @param {Scope} expansion
  */
-function harvest(scope, words, sure) {
+function harvest(scope, words, sure, expansion = scope) {
 	for (const w of words) {
 		const array = parseArrayAssignment(w, scope.spans);
 		if (array !== null) {
-			harvestArray(scope, array, !sure);
+			harvestArray(scope, array, !sure, expansion);
 			countHarvested(scope, array.name);
 			continue;
 		}
@@ -4535,7 +4536,7 @@ function harvest(scope, words, sure) {
 		if (!m) continue;
 		const name = requiredGroup(m, 1, ASSIGNMENT);
 		const val = sure
-			? assignedValue(requiredGroup(m, 2, ASSIGNMENT), scope)
+			? assignedValue(requiredGroup(m, 2, ASSIGNMENT), expansion)
 			: null;
 		recordAssignment(scope, name, val);
 		countHarvested(scope, name);
@@ -4559,18 +4560,17 @@ function parseArrayAssignment(w, spans) {
 }
 
 /**
- * #6818
+ * #6818 #7208
  * @param {Scope} scope @param {ArrayAssignment} array @param {boolean} skipped
+ * @param {Scope} expansion
  */
-function harvestArray(scope, { name, appends, body }, skipped) {
-	const elements = skipped ? null : arrayElements(body, scope);
-	if (!appends) {
-		recordAssignment(scope, name, elements);
-		return;
-	}
-	const prior = appendBase(scope, name);
-	if (elements === null || prior === null) recordAssignment(scope, name, null);
-	else scope.locals.set(name, [...prior, ...elements]);
+function harvestArray(scope, { name, appends, body }, skipped, expansion) {
+	const elements = skipped ? null : arrayElements(body, expansion);
+	const prior = appends ? appendBase(scope, name) : [];
+	const val =
+		elements === null || prior === null ? null : [...prior, ...elements];
+	recordAssignment(scope, name, val);
+	if (expansion !== scope) recordAssignment(expansion, name, val);
 }
 
 /** @param {Scope} scope @param {string} name */
@@ -4647,6 +4647,8 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 	const unsets =
 		head === "unset" ||
 		(NAME_DECLARERS.has(head) && shellDefinitions(parsed).inBody[segIdx]);
+	/** @type {Scope | null} */
+	let expansion = null;
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
 		if (!isName(name)) continue;
 		const m = ASSIGNMENT.exec(w);
@@ -4654,9 +4656,10 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 			m !== null &&
 			requiredGroup(m, 1, ASSIGNMENT) === name &&
 			head !== "unset"
-		)
-			harvest(scope, [w], sure);
-		else harvestUnvalued(scope, name, unsets || text !== name);
+		) {
+			expansion ??= buildScratchScope(scope, copyVars(scope));
+			harvest(scope, [w], sure, expansion);
+		} else harvestUnvalued(scope, name, unsets || text !== name);
 		if (kind === "export") scope.exported.add(name);
 		else if (kind === "drop") scope.exported.delete(name);
 	}
