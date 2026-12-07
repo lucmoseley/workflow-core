@@ -3787,7 +3787,7 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {ApartSaved[]} apart
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
- * @property {ChainHeld[]} chainHeld
+ * @property {AndHold[]} andHolds
  * @property {boolean} noRedirects
  * @property {boolean} typedArgs
  * @property {string} arPrev
@@ -3835,7 +3835,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	apart: [],
 	openLoops: [],
 	bodyMoves: [],
-	chainHeld: [],
+	andHolds: [],
 	noRedirects: false,
 	typedArgs: false,
 	arPrev: "",
@@ -3860,29 +3860,41 @@ function eachSegment(walk, fn) {
 			segIdx,
 			walk.bodyMoves,
 		);
-		const before = call ? apartSnapshot(walk) : null;
-		doubtBodyWrites(walk, segIdx);
-		enterLoops(walk, segIdx);
-		const stepped = stepSegment(walk, typed, segIdx, fn);
-		replayRuns(walk, { segIdx, stepped }, fn);
-		doubtSplicedCwd(walk, segIdx, typed);
-		if (call && before) {
-			const { head, end } = call;
+		const step = () => {
+			doubtBodyWrites(walk, segIdx);
+			enterLoops(walk, segIdx);
+			const stepped = stepSegment(walk, typed, segIdx, fn);
+			replayRuns(walk, { segIdx, stepped }, fn);
+			doubtSplicedCwd(walk, segIdx, typed);
+		};
+		if (call) {
+			const moved = movesOver(walk, call.head, call.end, step);
 			const own = isSureAssignment(
-				{ parsed: walk.parsed, segIdx: head },
+				{ parsed: walk.parsed, segIdx: call.head },
 				walk.coprocRedefinable,
 			)
-				? walkMoves(walk, { ...before, ...ownSpan(head, end) })
+				? moved
 				: null;
 			for (const moves of walk.bodyMoves)
 				doubtMoves(walk, own ? withoutWalkMoves(moves, own) : moves);
-		}
+		} else step();
 		leaveLoops(walk, segIdx);
 		leaveApart(walk, segIdx);
 	});
 }
 
-/** @typedef {ApartSpan & { moves: WalkMoves }} ChainHeld */
+/** @typedef {{ from: number, end: number, moves: WalkMoves }} AndHold */
+
+/**
+ * @param {Walk} walk @param {number} from @param {number} end
+ * @param {() => void} act
+ * @returns {WalkMoves}
+ */
+function movesOver(walk, from, end, act) {
+	const before = apartSnapshot(walk);
+	act();
+	return walkMoves(walk, { ...before, ...ownSpan(from, end) });
+}
 
 /**
  * #7040
@@ -4194,7 +4206,7 @@ function leaveLoops(walk, segIdx) {
  * @param {Walk} walk @param {number} segIdx
  */
 function leaveApart(walk, segIdx) {
-	const holds = popEndingAt(walk.chainHeld, segIdx);
+	const holds = popEndingAt(walk.andHolds, segIdx);
 	/** @param {number} from */
 	const endHolds = (from) => {
 		const outer = holds.findIndex((hold) => hold.from <= from);
@@ -4308,24 +4320,26 @@ function harvestSegment(walk, cw, segIdx) {
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 		headText(w, scope),
 	);
-	const certain = scope.replaying === true || isSureWrite(walk, segIdx);
-	const chainEnd = certain ? null : andChainEnd(parsed, segIdx);
-	const held =
-		chainEnd === null ? null : { end: chainEnd, before: apartSnapshot(walk) };
-	const sure = certain || held !== null;
-	if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sure);
-	else if (command.at < command.words.length) {
-		const own = command.words.slice(command.at);
-		const head = command.texts[command.at];
-		harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
-			segIdx,
-			sure,
-		});
-	}
-	if (held)
-		walk.chainHeld.push({
-			...ownSpan(segIdx, held.end),
-			moves: walkMoves(walk, { ...held.before, ...ownSpan(segIdx, segIdx) }),
+	const sureAlready = scope.replaying === true || isSureWrite(walk, segIdx);
+	const chainEnd = sureAlready ? null : andChainEnd(parsed, segIdx);
+	const sureHere = sureAlready || chainEnd !== null;
+	const write = () => {
+		if (!cw.ran) harvest(scope, cw.words.slice(0, cw.assignEnd), sureHere);
+		else if (command.at < command.words.length) {
+			const own = command.words.slice(command.at);
+			const head = command.texts[command.at];
+			harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
+				segIdx,
+				sure: sureHere,
+			});
+		}
+	};
+	if (chainEnd === null) write();
+	else
+		walk.andHolds.push({
+			from: segIdx,
+			end: chainEnd,
+			moves: movesOver(walk, segIdx, segIdx, write),
 		});
 	forgetNames(scope, writtenNames(cw, command).unmodelled);
 }
@@ -6172,7 +6186,7 @@ function pushApart(stack, parsed, segIdx, { snapshot, coprocRedefinable }) {
 }
 
 /**
- * @template {ApartSpan} T
+ * @template {{ end: number }} T
  * @param {T[]} stack
  * @param {number} segIdx
  * @returns {T[]}
