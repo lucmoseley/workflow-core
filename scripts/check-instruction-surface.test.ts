@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #7326
 
 import fs from "node:fs";
 import os from "node:os";
@@ -185,27 +186,17 @@ const startFrom = (template: TemplateHandle) => {
 	template.instantiate(dir);
 };
 
-const baselinedTree = defineTemplate(
-	(at) => {
-		buildTreeIn(at);
-		writeBaselineIn(at);
-	},
-	{ outsideRepo: true },
-);
-const libCoreTree = defineTemplate(
-	(at) => {
-		buildTreeIn(at);
-		anchorLibCoreIn(at);
-	},
-	{ outsideRepo: true },
-);
-const mtsLibCoreTree = defineTemplate(
-	(at) => {
-		buildTreeIn(at);
-		anchorMtsLibCoreIn(at);
-	},
-	{ outsideRepo: true },
-);
+const treeWith = (build: (at: string) => void) =>
+	defineTemplate(
+		(at) => {
+			buildTreeIn(at);
+			build(at);
+		},
+		{ outsideRepo: true },
+	);
+const baselinedTree = treeWith((at) => writeBaselineIn(at));
+const libCoreTree = treeWith(anchorLibCoreIn);
+const mtsLibCoreTree = treeWith(anchorMtsLibCoreIn);
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "instr-surface-"));
@@ -1493,19 +1484,16 @@ describe("reading git rather than the working tree", () => {
 			committedTree.instantiate(at);
 			build(at);
 		});
+	const anchoredWith = (build: (at: string) => void) =>
+		repoWith((at) => {
+			build(at);
+			commitIn(at, "anchor");
+		});
 	const baselinedRepo = repoWith((at) => writeBaselineIn(at));
-	const anchoredRepo = repoWith((at) => {
-		writeBaselineIn(at);
-		commitIn(at, "anchor");
-	});
-	const anchoredLibCoreRepo = repoWith((at) => {
-		anchorLibCoreIn(at);
-		commitIn(at, "anchor");
-	});
-	const anchoredMtsLibCoreRepo = repoWith((at) => {
-		anchorMtsLibCoreIn(at);
-		commitIn(at, "anchor");
-	});
+	const anchoredRepo = anchoredWith((at) => writeBaselineIn(at));
+	const libCoreRepo = repoWith(anchorLibCoreIn);
+	const anchoredLibCoreRepo = anchoredWith(anchorLibCoreIn);
+	const anchoredMtsLibCoreRepo = anchoredWith(anchorMtsLibCoreIn);
 
 	beforeEach(() => {
 		fs.rmSync(dir, { recursive: true, force: true });
@@ -1564,22 +1552,22 @@ describe("reading git rather than the working tree", () => {
 	const reword = (wording: string) => rewordIn(dir, wording);
 	const commitGuard = (msg: string) => commitGuardIn(dir, msg);
 
-	let divergedBase = "";
+	const DivergedBase = "base";
 	const divergedRepo = defineTemplate((at) => {
 		const gitAt = (...args: string[]) => gitIn(at, ...args);
 		baselinedRepo.instantiate(at);
-		divergedBase = gitAt("rev-parse", "--abbrev-ref", "HEAD").trim();
+		gitAt("branch", "-m", DivergedBase);
 		gitAt("checkout", "-q", "-b", "side");
 		rewordIn(at, "side wording");
 		commitGuardIn(at, "side");
-		gitAt("checkout", "-q", divergedBase);
+		gitAt("checkout", "-q", DivergedBase);
 		rewordIn(at, "base wording");
 		commitGuardIn(at, "base");
 		gitAt("checkout", "-q", "side");
 	});
 	const divergeOnGuard = () => {
 		startFrom(divergedRepo);
-		return divergedBase;
+		return DivergedBase;
 	};
 
 	const expectRefused = (inProgress: string, finish: string) => {
@@ -2146,7 +2134,7 @@ describe("reading git rather than the working tree", () => {
 		});
 
 		it("names a measured lib/ core through a script its sibling spawns (#6488)", () => {
-			anchorLibCoreIn(dir);
+			startFrom(libCoreRepo);
 			write(
 				TAKES_LABEL,
 				'const JUDGE = path.join(__dirname, "..", "judge.js");\nmodule.exports = { TRIED_WAY: "List what you tried.", judge: () => spawnSync(process.execPath, [JUDGE]) };\n',
