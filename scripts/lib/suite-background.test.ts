@@ -13,6 +13,7 @@ import {
 	splitCheckout,
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
+import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 
 let dir: string;
 
@@ -1234,6 +1235,22 @@ describe("lib/suite-background.js", () => {
 		).toContain(
 			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
 		);
+	});
+
+	describe("a timed launch behind an unknown command word (#7303)", () => {
+		const command = "$X timeout 590 npm run test";
+
+		it("strips its timeout on the main path", () => {
+			expect(readFix(command)).toBe("$X npm run test");
+		});
+
+		it.each(
+			buildFallbackShapes(command).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
+			expect(readDenyReason(shaped)).toContain("rule:parse-fallback");
+		});
 	});
 
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
