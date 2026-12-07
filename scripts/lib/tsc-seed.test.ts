@@ -1,19 +1,19 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { TYPECHECK_ROW } from "./after-commit-notice-host.mts";
-import { writeConfig } from "./after-commit-testkit.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { withoutGitRedirects } from "./git-local-env.js";
 import { hookEnv, runAfterCommit } from "./post-commit-testkit.ts";
-import {
-	buildTempRepo,
-	registerTempCleanup,
-} from "./precommit-gate-harness.js";
+import { registerTempCleanup } from "./precommit-gate-harness.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { seedStoreOf, seedTree, storeTree } from "./tsc-seed.mts";
 import { capKillWhy, tscLaunch } from "./tsc-slot.js";
+import { CONFIG_PATH } from "./workflow-core-config.js";
 
 const temps = registerTempCleanup();
 const INFOS = ["tsconfig.tsbuildinfo", "sub/tsconfig.tsbuildinfo"];
@@ -26,25 +26,180 @@ const STUB_LEAD_S = 0.1;
 const DEAD_PID = 999_999_999;
 const TYPECHECK = ["sh", "-c", "tsc --noEmit && tsc -p sub --noEmit"];
 
-function buildRepo() {
-	const repo = buildTempRepo("tsc-seed-", temps);
-	temps.push(`${repo.root}-trees`);
-	fs.mkdirSync(path.join(repo.root, "sub"));
-	for (const name of ["tsconfig.json", "sub/tsconfig.json"])
-		fs.writeFileSync(path.join(repo.root, name), "{}");
-	const commit = (file: string, text: string) => {
-		fs.writeFileSync(path.join(repo.root, file), text);
-		repo.git("add", "-A");
-		repo.git("commit", "-q", "-m", file);
-		return repo.git("rev-parse", "HEAD").toString().trim();
-	};
-	const where = { cwd: repo.root, env: hookEnv() };
-	const store = seedStoreOf(where);
-	if (store === null) throw new Error("no git dir");
-	return { ...repo, commit, where, store };
+const writeInfos = (tree: string) => {
+	for (const rel of INFOS)
+		fs.writeFileSync(path.join(tree, rel), `{"version":"${VERSION}"}`);
+};
+
+type Step = { commit: Record<string, string> } | { merge: string[] };
+
+const buildEdit = (n: number): Step => ({ commit: { "a.ts": `${n}\n` } });
+const buildMerge = (files: string[]): Step => ({ merge: files });
+const typedFiles = (n: number, dir = "side") =>
+	Array.from({ length: n }, (_, i) => `${dir}/f${i}.ts`);
+const mergesInARow = (n: number) =>
+	Array.from({ length: n }, (_, i) => buildMerge(typedFiles(1, `m${i}`)));
+const TOUCHED_CONFIG = '{"compilerOptions":{}}';
+
+const BRANCHES: Record<string, Step[]> = {
+	edit: [buildEdit(2)],
+	"edit-twice": [buildEdit(2), buildEdit(3)],
+	"tsconfig.json": [{ commit: { "tsconfig.json": TOUCHED_CONFIG } }],
+	"sub/tsconfig.json": [{ commit: { "sub/tsconfig.json": TOUCHED_CONFIG } }],
+	merge: [buildMerge(typedFiles(3)), buildEdit(2)],
+	"merges-2": [...mergesInARow(2), buildEdit(2)],
+	"merges-3": [...mergesInARow(3), buildEdit(2)],
+	"merges-4": [...mergesInARow(4), buildEdit(2)],
+	"plain-36": [
+		{
+			commit: {
+				...Object.fromEntries(typedFiles(35).map((f) => [f, "1\n"])),
+				"a.ts": "2\n",
+			},
+		},
+	],
+	"merge-35-untyped": [
+		buildMerge([...typedFiles(34), "side/notes.md", "side/data.json"]),
+		buildEdit(2),
+	],
+	"merge-36": [buildMerge(typedFiles(35)), buildEdit(2)],
+	"merge-sub-config": [buildMerge(["sub/tsconfig.json"]), buildEdit(2)],
+	"merge-out-40": [buildMerge(typedFiles(40, "out")), buildEdit(2)],
+};
+
+interface Shape {
+	tsconfig?: string;
+	typecheck?: string;
+	stored?: boolean;
+	branches?: string[];
 }
 
-type Repo = ReturnType<typeof buildRepo>;
+type Git = (...args: string[]) => Buffer;
+
+const gitIn =
+	(cwd: string): Git =>
+	(...args) =>
+		execFileSync("git", args, { cwd, env: withoutGitRedirects(process.env) });
+
+function whereIn(cwd: string) {
+	const where = { cwd, env: hookEnv() };
+	const store = seedStoreOf(where);
+	if (store === null) throw new Error("no git dir");
+	return { where, store };
+}
+
+function storeHead(dir: string, git: Git): void {
+	const { where, store } = whereIn(dir);
+	const since = Date.now() - RUN_LEAD_MS;
+	writeInfos(dir);
+	const commit = git("rev-parse", "HEAD").toString().trim();
+	const fault = storeTree(store, { commit, tree: dir, since, env: where.env });
+	if (fault !== null) throw new Error(fault);
+	for (const rel of INFOS) fs.rmSync(path.join(dir, rel));
+}
+
+const dataOf = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+
+class ImportStream {
+	private text = "";
+	private marks = 0;
+
+	commit(
+		ref: string,
+		files: Record<string, string>,
+		parents: number[] = [],
+	): number {
+		const [from, ...merged] = parents;
+		const mark = ++this.marks;
+		this.text += `commit refs/heads/${ref}\nmark :${mark}\ncommitter t <t@t> 0 +0000\n${dataOf(ref)}`;
+		if (from !== undefined) this.text += `from :${from}\n`;
+		for (const parent of merged) this.text += `merge :${parent}\n`;
+		for (const [rel, body] of Object.entries(files))
+			this.text += `M 100644 inline ${rel}\n${dataOf(body)}`;
+		this.text += "\n";
+		return mark;
+	}
+
+	tag(name: string, mark: number): void {
+		this.text += `reset refs/tags/${name}\nfrom :${mark}\n\n`;
+	}
+
+	write(dir: string): void {
+		execFileSync("git", ["fast-import", "--quiet"], {
+			cwd: dir,
+			input: this.text,
+			env: withoutGitRedirects(process.env),
+		});
+	}
+}
+
+function growBranch(stream: ImportStream, name: string, s0: number): void {
+	let head = s0;
+	for (const [i, step] of (BRANCHES[name] ?? []).entries()) {
+		const tag = `${name}.${i + 1}`;
+		if ("merge" in step) {
+			const sideFiles = Object.fromEntries(
+				step.merge.map((f) => [f, `${tag}\n`]),
+			);
+			const side = stream.commit(`${tag}-side`, sideFiles, [head]);
+			head = stream.commit(name, sideFiles, [head, side]);
+		} else head = stream.commit(name, step.commit, [head]);
+		stream.tag(tag, head);
+	}
+}
+
+const configOf = (typecheck: string | undefined) =>
+	typecheck === undefined
+		? {}
+		: { [CONFIG_PATH]: JSON.stringify({ commands: { typecheck } }) };
+
+const buildShape = (shape: Shape) => (dir: string) => {
+	identityRepoTemplate(dir);
+	const git = gitIn(dir);
+	const stream = new ImportStream();
+	const s0 = stream.commit("main", {
+		"tsconfig.json": shape.tsconfig ?? "{}",
+		"sub/tsconfig.json": "{}",
+		...configOf(shape.typecheck),
+		"a.ts": "1\n",
+	});
+	stream.tag("s0", s0);
+	for (const name of shape.branches ?? []) growBranch(stream, name, s0);
+	stream.write(dir);
+	git("reset", "-q", "--hard");
+	if (shape.stored) storeHead(dir, git);
+};
+
+const ROW_COMMAND = ". ./row.sh";
+
+const shapes = defineTemplate({
+	cold: buildShape({}),
+	stored: buildShape({
+		stored: true,
+		branches: Object.keys(BRANCHES).filter((name) => name !== "merge-out-40"),
+	}),
+	include: buildShape({
+		stored: true,
+		tsconfig: JSON.stringify({ include: ["*.ts"] }),
+		branches: ["merge-out-40"],
+	}),
+	row: buildShape({ typecheck: ROW_COMMAND, branches: ["edit"] }),
+});
+
+let root = "";
+beforeEach(() => {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-seed-"));
+	temps.push(root, `${root}-trees`);
+});
+
+function repoOf(shape: "cold" | "stored" | "include" | "row") {
+	shapes.instantiate(root, shape);
+	const git = gitIn(root);
+	const sha = (rev: string) => git("rev-parse", rev).toString().trim();
+	return { root, git, sha, ...whereIn(root) };
+}
+
+type Repo = ReturnType<typeof repoOf>;
 
 let trees = 0;
 function treeAt(repo: Repo, sha: string): string {
@@ -66,29 +221,13 @@ function treeAt(repo: Repo, sha: string): string {
 	return dir;
 }
 
-const writeInfos = (tree: string) => {
-	for (const rel of INFOS)
-		fs.writeFileSync(path.join(tree, rel), `{"version":"${VERSION}"}`);
-};
-
-function storeRun(repo: Repo, sha: string): void {
-	const tree = treeAt(repo, sha);
-	const since = Date.now() - RUN_LEAD_MS;
-	writeInfos(tree);
-	expect(
-		storeTree(repo.store, { commit: sha, tree, since, env: repo.where.env }),
-	).toBeNull();
-}
-
 const warm = (tree: string) =>
 	tscLaunch(tree, TYPECHECK, { scoped: true }).warm;
 
 describe("seeding the after-commit type-check from the parent's run (#6387)", () => {
 	it("seeds a commit whose first parent has the stored entry, which reads warm", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
-		storeRun(repo, one);
-		const two = repo.commit("a.ts", "2\n");
+		const repo = repoOf("stored");
+		const two = repo.sha("edit.1");
 		const tree = treeAt(repo, two);
 		expect(warm(tree)).toBe(false);
 
@@ -99,10 +238,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("copies the stored build info, never links it", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
-		storeRun(repo, one);
-		const two = repo.commit("a.ts", "2\n");
+		const repo = repoOf("stored");
+		const two = repo.sha("edit.1");
 		const tree = treeAt(repo, two);
 		seedTree(repo.store, repo.where, { commit: two, tree });
 
@@ -117,8 +254,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("leaves a worktree's first commit cold", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
+		const repo = repoOf("cold");
+		const one = repo.sha("s0");
 		const tree = treeAt(repo, one);
 		expect(
 			seedTree(repo.store, repo.where, { commit: one, tree }).outcome,
@@ -127,11 +264,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("leaves a commit whose parent's run stored nothing cold, as when it was superseded", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
-		storeRun(repo, one);
-		repo.commit("a.ts", "2\n");
-		const three = repo.commit("a.ts", "3\n");
+		const repo = repoOf("stored");
+		const three = repo.sha("edit-twice.2");
 		const tree = treeAt(repo, three);
 		expect(
 			seedTree(repo.store, repo.where, { commit: three, tree }).outcome,
@@ -142,10 +276,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	it.each(["tsconfig.json", "sub/tsconfig.json"])(
 		"leaves a commit that touches %s cold",
 		(config) => {
-			const repo = buildRepo();
-			const one = repo.commit("a.ts", "1\n");
-			storeRun(repo, one);
-			const two = repo.commit(config, '{"compilerOptions":{}}');
+			const repo = repoOf("stored");
+			const two = repo.sha(`${config}.1`);
 			const tree = treeAt(repo, two);
 			expect(
 				seedTree(repo.store, repo.where, { commit: two, tree }).outcome,
@@ -155,10 +287,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	);
 
 	it("leaves a seed that cannot be copied whole cold, with the fault named", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
-		storeRun(repo, one);
-		const two = repo.commit("a.ts", "2\n");
+		const repo = repoOf("stored");
+		const two = repo.sha("edit.1");
 		const tree = treeAt(repo, two);
 		fs.writeFileSync(path.join(tree, INFOS[1] ?? ""), "already here");
 
@@ -169,8 +299,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("names the fault where the store cannot be written", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
+		const repo = repoOf("cold");
+		const one = repo.sha("s0");
 		const tree = treeAt(repo, one);
 		writeInfos(tree);
 		const store = path.join(repo.root, "a.ts", "seed");
@@ -185,8 +315,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("stores every build info a green run leaves, rewritten or not, and clears a dead run's half-made store", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
+		const repo = repoOf("cold");
+		const one = repo.sha("s0");
 		const tree = treeAt(repo, one);
 		writeInfos(tree);
 		const leftover = `${repo.store}.${DEAD_PID}`;
@@ -203,8 +333,8 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 
 	it("stores only the build info the run wrote, so a stale seed is not passed on", () => {
-		const repo = buildRepo();
-		const one = repo.commit("a.ts", "1\n");
+		const repo = repoOf("cold");
+		const one = repo.sha("s0");
 		const tree = treeAt(repo, one);
 		writeInfos(tree);
 		const since = Date.now() + RUN_LEAD_MS;
@@ -215,49 +345,23 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 	});
 });
 
-function mergeSide(repo: Repo, branch: string, files: string[]): string {
-	repo.git("checkout", "-q", "-b", branch);
-	for (const file of files) {
-		fs.mkdirSync(path.dirname(path.join(repo.root, file)), { recursive: true });
-		fs.writeFileSync(path.join(repo.root, file), `${branch}\n`);
-	}
-	repo.git("add", "-A");
-	repo.git("commit", "-q", "-m", branch);
-	repo.git("checkout", "-q", "-");
-	repo.git("merge", "-q", "--no-ff", "--no-edit", branch);
-	return repo.git("rev-parse", "HEAD").toString().trim();
-}
-
-const typedFiles = (n: number, dir = "side") =>
-	Array.from({ length: n }, (_, i) => `${dir}/f${i}.ts`);
-
 describe("seeding across a merge from main (#6916)", () => {
-	function afterMerges(sides: string[][], tsconfig = "{}") {
-		const repo = buildRepo();
-		fs.writeFileSync(path.join(repo.root, "tsconfig.json"), tsconfig);
-		const ours = repo.commit("a.ts", "1\n");
-		storeRun(repo, ours);
-		const merges = sides.map((files, i) => mergeSide(repo, `side${i}`, files));
-		const after = repo.commit("a.ts", "2\n");
-		const seed = (sha: string) => {
-			const tree = treeAt(repo, sha);
-			return {
-				outcome: seedTree(repo.store, repo.where, { commit: sha, tree })
-					.outcome,
-				warm: warm(tree),
-			};
+	function seed(rev: string, shape: "stored" | "include" = "stored") {
+		const repo = repoOf(shape);
+		const sha = repo.sha(rev);
+		const tree = treeAt(repo, sha);
+		return {
+			outcome: seedTree(repo.store, repo.where, { commit: sha, tree }).outcome,
+			warm: warm(tree),
 		};
-		return { merges, after, seed };
 	}
 
 	it("seeds the commit after a merge whose first parent is the stored commit, which reads warm", () => {
-		const { after, seed } = afterMerges([typedFiles(3)]);
-		expect(seed(after)).toEqual({ outcome: "seeded", warm: true });
+		expect(seed("merge.2")).toEqual({ outcome: "seeded", warm: true });
 	});
 
 	it("seeds a merge commit whose first parent is the stored commit", () => {
-		const { merges, seed } = afterMerges([typedFiles(3)]);
-		expect(seed(merges[0] ?? "").outcome).toBe("seeded");
+		expect(seed("merge.1").outcome).toBe("seeded");
 	});
 
 	it.each([
@@ -265,66 +369,51 @@ describe("seeding across a merge from main (#6916)", () => {
 		[3, "seeded"],
 		[4, "past the merge walk"],
 	])("after %i merges in a row, reads %s", (n, outcome) => {
-		const { after, seed } = afterMerges(
-			Array.from({ length: n }, (_, i) => typedFiles(1, `m${i}`)),
-		);
-		expect(seed(after).outcome).toBe(outcome);
+		expect(seed(`merges-${n}.${n + 1}`).outcome).toBe(outcome);
 	});
 
 	it("leaves a plain commit of 36 typed files after the stored one cold", () => {
-		const repo = buildRepo();
-		const ours = repo.commit("a.ts", "1\n");
-		storeRun(repo, ours);
-		fs.mkdirSync(path.join(repo.root, "side"));
-		for (const file of typedFiles(35))
-			fs.writeFileSync(path.join(repo.root, file), "1\n");
-		const two = repo.commit("a.ts", "2\n");
-		const tree = treeAt(repo, two);
-		expect(
-			seedTree(repo.store, repo.where, { commit: two, tree }).outcome,
-		).toBe("too many typed files");
+		expect(seed("plain-36.1").outcome).toBe("too many typed files");
 	});
 
 	it("counts no file outside tsconfig.json's include", () => {
-		const { after, seed } = afterMerges(
-			[typedFiles(40, "out")],
-			JSON.stringify({ include: ["*.ts"] }),
-		);
-		expect(seed(after).outcome).toBe("seeded");
+		expect(seed("merge-out-40.2", "include").outcome).toBe("seeded");
 	});
 
 	it("seeds at 35 typed files, counting no file tsc does not type", () => {
-		const { after, seed } = afterMerges([
-			[...typedFiles(34), "side/notes.md", "side/data.json"],
-		]);
-		expect(seed(after).outcome).toBe("seeded");
+		expect(seed("merge-35-untyped.2").outcome).toBe("seeded");
 	});
 
 	it("leaves the commit after a merge whose diff from the stored commit holds 36 typed files cold", () => {
-		const { after, seed } = afterMerges([typedFiles(35)]);
-		expect(seed(after)).toEqual({
+		expect(seed("merge-36.2")).toEqual({
 			outcome: "too many typed files",
 			warm: false,
 		});
 	});
 
 	it("leaves the commit after a merge that brings a tsconfig change cold", () => {
-		const { after, seed } = afterMerges([["sub/tsconfig.json"]]);
-		expect(seed(after)).toEqual({ outcome: "tsconfig changed", warm: false });
+		expect(seed("merge-sub-config.2")).toEqual({
+			outcome: "tsconfig changed",
+			warm: false,
+		});
 	});
 });
 
 describe("the after-commit type-check row's seed store (#6387)", () => {
 	const writeInfo = `sleep ${STUB_LEAD_S}; printf '{"version":"${VERSION}"}' > tsconfig.tsbuildinfo`;
 
-	function rowRepo(typecheck: string) {
-		const repo = buildRepo();
-		writeConfig(repo.root, JSON.stringify({ commands: { typecheck } }));
-		const sha = repo.commit("a.js", "1\n");
-		const tree = treeAt(repo, sha);
+	function rowRepo(script: string) {
+		const repo = repoOf("row");
+		const rowTree = (rev: string) => {
+			const tree = treeAt(repo, repo.sha(rev));
+			fs.writeFileSync(path.join(tree, "row.sh"), script);
+			return tree;
+		};
+		const sha = repo.sha("s0");
+		const tree = rowTree(sha);
 		const run = () =>
 			runAfterCommit(repo.where, [TYPECHECK_ROW], tree).then(() => tree);
-		return { repo, sha, tree, run };
+		return { repo, sha, tree, rowTree, run };
 	}
 
 	const stored = (repo: Repo) =>
@@ -333,8 +422,8 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 	it.each([
 		["green", `${writeInfo}`],
 		["red", `${writeInfo}; exit 1`],
-	])("stores a run that ends %s on a tsc exit", async (_, typecheck) => {
-		const { repo, sha, run } = rowRepo(typecheck);
+	])("stores a run that ends %s on a tsc exit", async (_, script) => {
+		const { repo, sha, run } = rowRepo(script);
 		await run();
 		expect(stored(repo)).toBe(true);
 		expect(
@@ -351,8 +440,8 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 			`${writeInfo}; echo "queue-run.js: ${capKillWhy(1750, 2050)}."`,
 		],
 		["a run refused before it ran", `${writeInfo}; exit ${SUITE_NOT_RUN_EXIT}`],
-	])("stores nothing for %s", async (_, typecheck) => {
-		const { repo, run } = rowRepo(typecheck);
+	])("stores nothing for %s", async (_, script) => {
+		const { repo, run } = rowRepo(script);
 		await run();
 		expect(stored(repo)).toBe(false);
 	});
@@ -373,12 +462,12 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 		const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-seed-log-"));
 		temps.push(logDir);
 		const log = path.join(logDir, "log");
-		const { repo, run } = rowRepo(
+		const { repo, rowTree, run } = rowRepo(
 			`if [ -e tsconfig.tsbuildinfo ]; then echo seeded >> ${log}; else echo cold >> ${log}; fi; ${writeInfo}`,
 		);
 		await run();
-		repo.commit("a.js", "2\n");
-		const tree = treeAt(repo, "HEAD");
+		repo.git("checkout", "-q", "--detach", "edit.1");
+		const tree = rowTree("HEAD");
 		await runAfterCommit(repo.where, [TYPECHECK_ROW], tree);
 		expect(fs.readFileSync(log, "utf8")).toBe("cold\nseeded\n");
 	});
