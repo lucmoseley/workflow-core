@@ -73,6 +73,32 @@ const looseCount = (repo: string) =>
 const packs = (repo: string) =>
 	fs.readdirSync(path.join(repo, ".git", "objects", "pack"));
 
+const HOOK = path.join(__dirname, "..", ".husky", "pre-auto-gc");
+
+function commitWithHook(repo: string, hooked: boolean) {
+	const hooks = path.join(path.dirname(repo), "hooks");
+	fs.mkdirSync(hooks, { recursive: true });
+	if (hooked)
+		fs.writeFileSync(
+			path.join(hooks, "pre-auto-gc"),
+			`#!/bin/sh\nexec sh -e ${JSON.stringify(HOOK)}\n`,
+			{ mode: 0o755 },
+		);
+	return git(repo, [
+		"-c",
+		`core.hooksPath=${hooks}`,
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@t",
+		"commit",
+		"-q",
+		"--allow-empty",
+		"-m",
+		"next",
+	]);
+}
+
 const runScript = (repo: string) =>
 	spawnSync("bash", [SCRIPT, repo], {
 		encoding: "utf8",
@@ -81,7 +107,7 @@ const runScript = (repo: string) =>
 
 const INIT_COMMIT_AND_TREE = 2;
 
-describe("the shared repo's gc step (#5938)", () => {
+describe("the shared repo's gc step (#5938, #7267)", () => {
 	it(
 		"brings young unreachable loose objects under gc.auto, so its gc prints the warning plain gc --auto prints no more, deleting none",
 		() => {
@@ -136,6 +162,24 @@ describe("the shared repo's gc step (#5938)", () => {
 			expect(runScript(repo).status).toBe(0);
 			expect(looseCount(repo)).toBe(ids.length + INIT_COMMIT_AND_TREE);
 			expect(packs(repo)).toEqual([]);
+		},
+		SLOW_CASE_MS,
+	);
+
+	it(
+		"packs them from .husky/pre-auto-gc too, so the gc a commit starts prints no warning, deleting none",
+		() => {
+			const config = [["gc.auto", LOW_GC_AUTO]];
+			const unhooked = repoWithUnreachableBlobs(BLOBS_OVER_LOW_GC_AUTO, config);
+			expect(commitWithHook(unhooked.repo, false).stderr).toContain(WARNING);
+			const { repo, ids } = repoWithUnreachableBlobs(
+				BLOBS_OVER_LOW_GC_AUTO,
+				config,
+			);
+			expect(commitWithHook(repo, true).stderr).not.toContain(WARNING);
+			expect(looseCount(repo)).toBeLessThan(Number(LOW_GC_AUTO));
+			const checked = git(repo, ["cat-file", "--batch-check"], ids.join("\n"));
+			expect(checked.stdout).not.toMatch(/ missing$/m);
 		},
 		SLOW_CASE_MS,
 	);

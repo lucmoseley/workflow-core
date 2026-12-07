@@ -284,6 +284,7 @@ const HOOKS = [
 	"post-merge",
 	"post-checkout",
 	"pre-push",
+	"pre-auto-gc",
 ];
 
 const SECRET_DENIES = [

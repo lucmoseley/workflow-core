@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+
+set -e
+# #7267
+packer="${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/pack-loose-objects.sh"
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+[ -r "$packer" ] || exit 0
+bash "$packer" "$gitdir" || :
