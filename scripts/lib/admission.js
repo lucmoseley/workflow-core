@@ -798,7 +798,7 @@ const heldReserves = ({ landers, gates, heldRuns, precommits }, tree) => [
 		...heldOrUnread(
 			precommits.unread,
 			() => precommitHeldMb(precommits.live, tree),
-			{ holding: "pre-commit's running dispatchers and staged Biome checks" },
+			{ holding: "pre-commit's running dispatchers and Biome launches" },
 		),
 		term: "pre-commit",
 	},

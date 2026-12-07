@@ -601,7 +601,7 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 		expect(json.budgetMb).toBe(without.budgetMb - (Peak - 170));
 		expect(json.reason).toMatch(
 			new RegExp(
-				`holding ${Peak - 170} MB for pre-commit's running dispatchers and staged Biome checks`,
+				`holding ${Peak - 170} MB for pre-commit's running dispatchers and Biome launches`,
 			),
 		);
 		expect(stdout).toMatch(
@@ -610,7 +610,7 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 	});
 
 	it("holds a running staged Biome check at its own charge less its tree's PSS (#7304)", () => {
-		const Charge = launchChargeMb({ kind: "staged-biome" });
+		const Charge = launchChargeMb({ kind: "biome" });
 		const { json } = run({
 			...big,
 			mb: 3000 + HELD + PAIR + Charge,
@@ -644,9 +644,9 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 
 	it("holds the larger pre-commit stage's peak, and says why, where `ps` will not list", () => {
 		const { json } = run({ ...big, psFails: true });
-		expect(json.precommitMb).toBe(launchChargeMb({ kind: "staged-biome" }));
+		expect(json.precommitMb).toBe(launchChargeMb({ kind: "biome" }));
 		expect(json.reason).toMatch(
-			/pre-commit's running dispatchers and staged Biome checks, as one pre-commit stage's peak: `ps` would not list/,
+			/pre-commit's running dispatchers and Biome launches, as one pre-commit stage's peak: `ps` would not list/,
 		);
 	});
 
@@ -860,7 +860,7 @@ describe("daemon + spare-pool reservation", () => {
 		const { json, status } = run({
 			mb:
 				4000 +
-				launchChargeMb({ kind: "staged-biome" }) -
+				launchChargeMb({ kind: "biome" }) -
 				launchChargeMb({ kind: "precommit-dispatch" }),
 			psFails: true,
 		});

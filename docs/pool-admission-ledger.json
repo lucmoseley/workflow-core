@@ -39,7 +39,7 @@
 		},
 		{
 			"file": "CLAUDE.md",
-			"headline": "Biome on named files is `node_modules/.bin/biome check <paths>` (in a worktree `npx @biomejs/biome check <paths>`), never a bare `npx biome`.",
+			"headline": "Biome on named files is `npm run biome -- check <paths>`, which waits for Biome's memory; never `npx biome`.",
 			"claim": "A session runs `npx biome …` and `guard-npm-install.sh` refuses it (#2282: 35 refusals in 34 of 50 arm-B runs)",
 			"route": "pre-first-tool-call"
 		},
