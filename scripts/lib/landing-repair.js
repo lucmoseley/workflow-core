@@ -9,7 +9,8 @@ const isLanderCode = (file) => LANDER_CODE.test(file);
 
 /** @param {string} file */
 const isLanderFile = (file) =>
-	isLanderCode(file) || isLanderCode(file.replace(/\.test\.ts$/, ".js"));
+	isLanderCode(file) ||
+	[".js", ".mts"].some((ext) => isLanderCode(file.replace(/\.test\.ts$/, ext)));
 
 const LANDER_ALARM_LABELS = [originLabel("lander-script"), URGENT_LABEL];
 

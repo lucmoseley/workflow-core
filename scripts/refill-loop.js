@@ -673,12 +673,8 @@ function closeBreaker({ flags, lists }) {
 	});
 	if ("refused" in close)
 		return refuseWrite("breaker not closed", buildNotice(close.refused));
-	let taken = true;
-	appendBreakerEvents([close.event], {
-		log: (line) => {
-			taken = false;
-			writeFd(2, `refill loop: ${line}\n`);
-		},
+	const taken = appendBreakerEvents([close.event], {
+		log: (line) => writeFd(2, `refill loop: ${line}\n`),
 	});
 	if (!taken) return 1;
 	say(

@@ -839,7 +839,6 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			...(repair ? { repair: /** @type {const} */ (true) } : {}),
 		});
 	};
-	/** @param {MergedRow} row */
 	/** @param {MergedRow} row @param {boolean} repair */
 	const buildRowHeldWhy = (row, repair) => {
 		if (!repair) return buildHeldWhy(row.root, row.number);

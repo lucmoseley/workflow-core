@@ -341,6 +341,20 @@ describe("the breaker's steps", () => {
 		expect(room).toEqual({ [DV]: 0 });
 	});
 
+	it("takes no landing-repair launch for its trial, nor lets one running hold the trial's room (#7133)", () => {
+		const record = [buildEvent("open", NOW - HOUR)];
+		const repair = busy(1, NOW - MIN, {
+			jobId: "r",
+			sessionId: "sr",
+			repair: true,
+		});
+		expect(step(repair, readOf({ record }))).toEqual({
+			events: [],
+			room: { [DV]: 1 },
+			notes: [],
+		});
+	});
+
 	it("takes no launch without an id for its trial, and waits on none, saying so (#5301)", () => {
 		const record = [buildEvent("open", NOW - HOUR)];
 		const trial = busy(1, NOW - MIN, { jobId: null, sessionId: undefined });

@@ -9,6 +9,7 @@ import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { writeCostTable } from "./lib/cost-table-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { readJsonl } from "./lib/jsonl.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { withPanelSource } from "./lib/refill-commands.js";
 import { writeCheckout } from "./lib/refill-loop-fixture.ts";
@@ -1844,12 +1845,7 @@ describe("the command line", () => {
 describe("set --close-breaker (#7133)", () => {
 	const ledger = () => path.join(dir, ".refill-breaker.jsonl");
 	const repo = () => path.join(dir, "wfc");
-	const readEvents = () =>
-		fs
-			.readFileSync(ledger(), "utf8")
-			.trim()
-			.split("\n")
-			.map((l) => JSON.parse(l));
+	const readEvents = () => readJsonl(ledger())?.rows ?? [];
 	const openBreaker = () => {
 		fs.mkdirSync(path.join(repo(), ".claude"), { recursive: true });
 		fs.writeFileSync(
@@ -1883,6 +1879,15 @@ describe("set --close-breaker (#7133)", () => {
 				reason: "landing jammed",
 			}),
 		);
+	});
+
+	it("refuses where the record will not read", async () => {
+		openBreaker();
+		fs.rmSync(ledger());
+		fs.mkdirSync(ledger());
+		const r = await run("set", "--close-breaker", "wfc", "--reason", "x");
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("its record will not read");
 	});
 
 	it("refuses a breaker already closed, writing nothing", async () => {

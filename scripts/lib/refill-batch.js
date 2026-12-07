@@ -282,6 +282,7 @@ function buildParkedRecord(l, target, r, { launchedAt, actsBefore }) {
 		...(r.copy ? { pastSessionIds: [target.sessionId] } : {}),
 		actsBefore,
 		...(hasNothingToRepeat(target.parkCause) ? { nothingToRepeat: true } : {}),
+		...(l.repair ? { repair: l.repair } : {}),
 		...limitParksOf(l),
 	};
 	return withUnretired(record, r);

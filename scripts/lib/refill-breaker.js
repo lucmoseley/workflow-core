@@ -34,7 +34,7 @@ const WORKING_STATES = new Set(["working", "running"]);
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
  * @typedef {{root: string, seat: string, issues: number[], jobId: string|null,
  *   prompt: string, sessionId?: string, pastSessionIds?: string[],
- *   launchedAt: number, finishedAt: number|null}} BreakerLaunch
+ *   launchedAt: number, finishedAt: number|null, repair?: true}} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
@@ -52,15 +52,20 @@ const breakerRecordPath = () => refillPath(".refill-breaker.jsonl");
 /**
  * @param {BreakerEvent[]} events
  * @param {{log: (line: string) => void, now?: () => number}} at
+ * @returns {boolean}
  */
 function appendBreakerEvents(events, { log, now = Date.now }) {
+	let tookAll = true;
 	for (const e of events)
 		if (
 			!appendRetained(breakerRecordPath(), e, THROUGHPUT_RECORD_RETAIN_MS, {
 				now,
 			})
-		)
+		) {
+			tookAll = false;
 			log(`breaker record would not take ${e.event} in ${e.repo}`);
+		}
+	return tookAll;
 }
 
 /**
@@ -214,6 +219,7 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 		const trial = mine
 			.filter(
 				(l) =>
+					!l.repair &&
 					l.launchedAt > state.since &&
 					idsOf(l).length > 0 &&
 					isImplementPrompt(l.prompt),
@@ -226,7 +232,7 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 			};
 		return {
 			event: null,
-			room: mine.some(isRunning) ? 0 : 1,
+			room: mine.some((l) => isRunning(l) && !l.repair) ? 0 : 1,
 			...idlessNote(root, mine),
 		};
 	}
