@@ -7,15 +7,14 @@ import {
 	brakeCloseRefusal,
 	brakeForTitle,
 	brakesOf,
-	DEFAULT_DAYS,
 	heldBehind,
 	isRankedBug,
-	measureFamilyBrake,
+	parseFilings,
 	reachRefusal,
+	replay as replayFilings,
 	routeFinding,
 } from "./family-brake.mts";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
-import { asRecorded, ghServe } from "./gh-fake.ts";
 
 const NOW = Date.parse("2026-12-07T03:00:00Z");
 const DAY = 86_400_000;
@@ -121,27 +120,11 @@ describe("the area a title names", () => {
 	});
 });
 
-const replay = (issues: object[]) => {
-	const out = measureFamilyBrake(
-		{ days: 3, json: true },
-		{
-			gh: (args) =>
-				ghServe({
-					status: 0,
-					stdout: asRecorded(
-						"issueListRows",
-						args.includes("--search") ? issues : [],
-					),
-					stderr: "",
-				})(args),
-			repo: "acme/widgets",
-			now: NOW,
-		},
-	);
-	const areas: { area: string; trippedBy: number; diverted: number }[] =
-		JSON.parse(out).areas;
-	return new Map(areas.map((a) => [a.area, a]));
-};
+const replay = (issues: object[]) =>
+	replayFilings(parseFilings(JSON.stringify(issues)), {
+		from: NOW - 3 * DAY,
+		to: NOW,
+	});
 
 describe("isRankedBug", () => {
 	it("ranks a found-in-passing or code-review bug only with a well-formed Reached by line", () => {
@@ -264,6 +247,9 @@ describe("routeFinding", () => {
 		const body = readOr("body-seen");
 		expect(body).toMatch(/^\*\*Area:\*\* `shell-parse`/);
 		expect(body).toContain("`filed #<n>`");
+		expect(body).toContain(
+			"Rule: `docs/agents/issue-tracker.md` §Family brake.",
+		);
 		expect(readOr("comments")).toContain(`${NEW}\n**Finding:**`);
 	});
 
@@ -400,51 +386,5 @@ describe("brakeCloseRefusal", () => {
 				"- shell-parse: corner a — folded\n- shell-parse: corner b — declined",
 			),
 		).toBe("");
-	});
-});
-
-describe("measureFamilyBrake", () => {
-	const buildPorts = (rows: object[]) => ({
-		gh: (args: string[]) =>
-			ghServe({
-				status: 0,
-				stdout: asRecorded(
-					"issueListRows",
-					args.some((a) => a.includes("created:<")) ? [] : rows,
-				),
-				stderr: "",
-			})(args),
-		repo: "acme/widgets",
-		now: NOW,
-	});
-
-	it("reports each tripped area and what it would divert, or that none tripped", () => {
-		const issues = [
-			...Array.from({ length: 12 }, (_, i) =>
-				buildFinding(i + 1, `shell-parse: corner ${i}`, 40 - i),
-			),
-			buildFinding(30, "shell-parse: live", 20, { body: REACHED }),
-			...Array.from({ length: 6 }, (_, i) =>
-				buildFinding(40 + i, `cpu-load: corner ${i}`, 30 - i),
-			),
-		];
-		const out = measureFamilyBrake(
-			{ days: DEFAULT_DAYS, json: false },
-			buildPorts(issues),
-		);
-		expect(out).toContain(
-			`shell-parse: tripped ${hoursAgo(33)} by #${MIN_FILED} (${MIN_FILED} filed, 0 closed over 3d); 5 findings diverted`,
-		);
-		expect(out).not.toContain("cpu-load");
-		expect(
-			measureFamilyBrake({ days: 1, json: false }, buildPorts([])),
-		).toContain("No area would have tripped.");
-		const json = measureFamilyBrake(
-			{ days: DEFAULT_DAYS, json: true },
-			buildPorts([]),
-		);
-		expect(JSON.parse(json).window.from).toBe(
-			new Date(NOW - 7 * DAY).toISOString(),
-		);
 	});
 });

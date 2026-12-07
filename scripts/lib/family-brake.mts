@@ -14,18 +14,16 @@ const FINDING_LABELS = [
 ];
 
 // guess, #7118
-const WINDOW_DAYS = 3;
+export const WINDOW_DAYS = 3;
 // guess, #7118
-const MIN_FILED = 8;
+export const MIN_FILED = 8;
 // guess, #7118
-const RATIO = 1;
+export const RATIO = 1;
 // guess, #7118: far over the brakes a tracker holds, open and closed
 const BRAKE_LIST_LIMIT = 100;
 // guess, #7118: over the most filings one listing has held (347 in 3 days, 12-07)
-const LIST_LIMIT = 1000;
-// guess, #7118: a week holds the 12-02 flood and its run-up
-export const DEFAULT_DAYS = 7;
-const DAY_MS = 86_400_000;
+export const LIST_LIMIT = 1000;
+export const DAY_MS = 86_400_000;
 
 const AREA_LINE = /^\*\*Area:\*\*\s*`([^`\n]+)`/m;
 const REACHED_LINE = /^[ \t]*\*\*Reached by:\*\*(.*)$/m;
@@ -35,7 +33,7 @@ const PLACEHOLDER = /^(?:<[^>]*>|n\/?a|none|tbd|todo|\.{3}|…|command|cmd)$/i;
 const REACH_SHAPE =
 	"**Reached by:** `<the command, as typed>` in session <the session id that typed it>";
 
-interface Filing {
+export interface Filing {
 	number: number;
 	title: string;
 	labels: string[];
@@ -139,7 +137,8 @@ export const isRankedBug = (issue: {
 	issue.labels.includes("bug") &&
 	(!isFinding(issue.labels) || isReached(issue.body));
 
-const REACH_FORM_TEXT = `Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. ${docPath("agents/issue-tracker.md")} §Family brake.`;
+const reachFormText = () =>
+	`Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. ${docPath("agents/issue-tracker.md")} §Family brake.`;
 
 export function reachRefusal(
 	{ title, body }: { title: string; body: string },
@@ -148,16 +147,16 @@ export function reachRefusal(
 	const reach = readReach(body);
 	if (reach.kind === "none") return null;
 	if (reach.kind === "malformed")
-		return `the body's **Reached by:** line is not in its form. ${REACH_FORM_TEXT}`;
+		return `the body's **Reached by:** line is not in its form. ${reachFormText()}`;
 	const calls = readSession(reach.session);
 	if (calls === null)
-		return `the **Reached by:** line names session ${reach.session}, and no transcript of it is on this machine. ${REACH_FORM_TEXT}`;
+		return `the **Reached by:** line names session ${reach.session}, and no transcript of it is on this machine. ${reachFormText()}`;
 	if (!calls.commands.some((c) => c.includes(reach.command)))
-		return `session ${reach.session} typed no Bash command holding \`${reach.command}\`, so the **Reached by:** line shows no reach. ${REACH_FORM_TEXT}`;
+		return `session ${reach.session} typed no Bash command holding \`${reach.command}\`, so the **Reached by:** line shows no reach. ${reachFormText()}`;
 	const areas = new Set(titleAreas(title));
 	const worked = calls.edited.find((f) => areas.has(normalised(f)));
 	if (worked !== undefined)
-		return `session ${reach.session} edited ${worked}, so it was working on the code this finding names; a corner a session reaches while working on that code is no reach. ${REACH_FORM_TEXT}`;
+		return `session ${reach.session} edited ${worked}, so it was working on the code this finding names; a corner a session reaches while working on that code is no reach. ${reachFormText()}`;
 	return null;
 }
 
@@ -249,7 +248,10 @@ interface Tripped {
 	diverted: number[];
 }
 
-function replay(issues: Filing[], { from, to }: { from: number; to: number }) {
+export function replay(
+	issues: Filing[],
+	{ from, to }: { from: number; to: number },
+) {
 	const ordered = [...issues].sort(
 		(a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
 	);
@@ -312,7 +314,7 @@ const BRAKE_LABELS = [
 	originLabel("family-brake-script"),
 ];
 
-function parseFilings(text: string): Filing[] {
+export function parseFilings(text: string): Filing[] {
 	return objectsOrThrow(JSON.parse(text || "[]"), "gh issue list", {
 		number: "number",
 	}).map((r) => ({
@@ -326,7 +328,7 @@ function parseFilings(text: string): Filing[] {
 	}));
 }
 
-const readFilings = (
+export const readFilings = (
 	gh: GhRun,
 	repo: string,
 	filter: string[],
@@ -486,59 +488,4 @@ export function brakeCloseRefusal(
 	});
 	if (left.length === 0) return "";
 	return `#${n} is a family brake, and the resolve comment disposes of ${left.length === 1 ? "one posted finding" : `${left.length} posted findings`} on no line:\n${left.map((t) => `  - ${t}`).join("\n")}\nGive each its own line holding its title and one of \`filed #<n>\`, \`folded\` or \`declined\` (${docPath("agents/issue-tracker.md")} §Family brake).`;
-}
-
-const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
-
-export function measureFamilyBrake(
-	{ days, json }: { days: number; json: boolean },
-	{ gh, repo, now }: { gh: GhRun; repo: string; now: number },
-): string {
-	const from = now - days * DAY_MS;
-	const readFrom = from - WINDOW_DAYS * DAY_MS;
-	const read = (search: string) =>
-		readFilings(
-			gh,
-			repo,
-			["--state", "all", "--search", search, "--limit", String(LIST_LIMIT)],
-			"number,title,labels,body,createdAt,closedAt",
-		);
-	const byNumber = new Map<number, Filing>();
-	for (let at = readFrom; at <= now; at += DAY_MS)
-		for (const r of read(`created:${dayOf(at)}`)) byNumber.set(r.number, r);
-	for (const r of read(
-		`closed:>=${dayOf(readFrom)} created:<${dayOf(readFrom)}`,
-	))
-		byNumber.set(r.number, r);
-	const areas = [...replay([...byNumber.values()], { from, to: now })].map(
-		([area, t]) => ({
-			area,
-			trippedAt: t.at,
-			trippedBy: t.number,
-			filed: t.filed,
-			closed: t.closed,
-			diverted: t.diverted.length,
-		}),
-	);
-	const window = {
-		from: new Date(from).toISOString(),
-		to: new Date(now).toISOString(),
-	};
-	const result = {
-		window,
-		values: { windowDays: WINDOW_DAYS, minFiled: MIN_FILED, ratio: RATIO },
-		read: byNumber.size,
-		areas,
-	};
-	const lines = [
-		`Family brake replay, ${window.from} to ${window.to}: ${byNumber.size} issues read.`,
-		...(areas.length === 0 ? ["No area would have tripped."] : []),
-		...areas.map(
-			(a) =>
-				`  ${a.area}: tripped ${a.trippedAt} by #${a.trippedBy} (${a.filed} filed, ${a.closed} closed over ${WINDOW_DAYS}d); ${a.diverted} findings diverted`,
-		),
-	];
-	return json
-		? `${JSON.stringify(result, null, 2)}\n`
-		: `${lines.join("\n")}\n`;
 }
