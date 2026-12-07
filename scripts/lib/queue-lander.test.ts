@@ -543,6 +543,18 @@ const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 		: { line: [], search: batch, depth: 1, owedAhead: [] };
 };
 
+const seedRequeued = (disk: Disk, members: readonly Member[]) =>
+	seed(disk, {
+		...redPathAtRest(),
+		members: [...members],
+		deferred: [],
+		dropped: [],
+		onto: "m0",
+		integration: mergeSha("m0", members),
+		phase: "requeued",
+		ahead: members.map((m) => m.name),
+	});
+
 const batchIn = (disk: Disk) =>
 	disk.pipeline?.search ?? disk.pipeline?.line[0] ?? null;
 
@@ -5518,19 +5530,10 @@ describe("the pipeline (#4556)", () => {
 			d: { sha: "d1", pushedAt: 2 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk);
 
@@ -5545,19 +5548,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, { landerCode: ["o1"] });
 
@@ -5572,19 +5566,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5605,19 +5590,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5625,6 +5601,62 @@ describe("the pipeline (#4556)", () => {
 		});
 
 		expect(taken(actions).slice(0, 2)).toEqual([["own@o1"], ["a@a1", "c@c1"]]);
+	});
+
+	it("keeps the place of a passer its own red search holds at a take, taking its next push ahead of a ref that waited beside it, as it takes a re-batched search's passers ahead of a ref that waits beside them (#7232)", async () => {
+		const remote = buildRemoteOf("m0", {
+			own: { sha: "o1", pushedAt: 1 },
+			a: { sha: "a1", pushedAt: 2 },
+			d: { sha: "d1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		seedRequeued(disk, [
+			{ name: "own", sha: "o1", pushedAt: 1 },
+			{ name: "a", sha: "a1", pushedAt: 2 },
+		]);
+
+		const { actions } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			verdict: (sha) =>
+				sha.includes("o1")
+					? { kind: "red", files: ["scripts/x.test.ts"] }
+					: { kind: "green", run: 1, cleared: [] },
+			gate: (key, ev) =>
+				!key.startsWith("merge(m0;o1):") || ev.includes("ask merge(m0;a1)"),
+			onAsk: (sha, r) => {
+				if (sha === "merge(m0;a1)")
+					r.refs.set("own", { sha: "o2", pushedAt: 4 });
+			},
+		});
+
+		expect(taken(actions)).toEqual([
+			["own@o1"],
+			["a@a1"],
+			["own@o2"],
+			["d@d1"],
+		]);
+	});
+
+	it("takes a passer pushed again after going red in the batch it was taken into beside a ref that waits, in push order, where it takes a re-batched search's passers ahead of a ref that waits beside them (#7232)", async () => {
+		const remote = buildRemoteOf("m0", {
+			p: { sha: "p1", pushedAt: 1 },
+			d: { sha: "d1", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+		seedRequeued(disk, [{ name: "p", sha: "p1", pushedAt: 1 }]);
+
+		const { actions } = await land(remote, disk, {
+			verdict: (sha) =>
+				sha.includes("p1")
+					? { kind: "red", files: ["scripts/x.test.ts"] }
+					: { kind: "green", run: 1, cleared: [] },
+			onAsk: (sha, r) => {
+				if (sha === "m0") r.refs.set("p", { sha: "p2", pushedAt: 3 });
+			},
+		});
+
+		expect(taken(actions)).toEqual([["p@p1"], ["d@d1", "p@p2"]]);
 	});
 });
 

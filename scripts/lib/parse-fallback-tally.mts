@@ -5,7 +5,7 @@ export interface Seen {
 	typed: number;
 	cwd: string | null;
 }
-export interface Replayed {
+interface Replayed {
 	refusedBy: { name: string; path: string }[];
 	threw: { name: string; message: string }[];
 }

@@ -85,15 +85,15 @@ index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118
  	let names;
  	try {
 diff --git a/scripts/check-instruction-surface.test.ts b/scripts/check-instruction-surface.test.ts
-index 27aeb0187e73852ef7acaa011e5139d80eed8074..59ccc42c54b97004e544044bf083b52f419c02ee 100644
+index 6a48fc3c7bbe921ed1f679356e9f78238c1676d8..dec61c57d8204c9eaa4de7b2394f0ec4813fd439 100644
 --- a/scripts/check-instruction-surface.test.ts
 +++ b/scripts/check-instruction-surface.test.ts
-@@ -1685,6 +1685,147 @@ describe("reading git rather than the working tree", () => {
+@@ -1769,6 +1769,147 @@ describe("reading git rather than the working tree", () => {
  		expect(r.out).toMatch(/no \.claude\/settings\.json at HEAD/);
  	});
  
 +	it("ignores an uncommitted skill directory, in the check and a re-anchor (#1977)", () => {
-+		writeBaseline();
++		startFrom(baselinedRepo);
 +		skill("gamma");
 +		expect(run().out).not.toMatch(/SKILL-COUNT/);
 +		run("--rebaseline", "--no-claim", "--only", "skills");
@@ -103,8 +103,8 @@ index 27aeb0187e73852ef7acaa011e5139d80eed8074..59ccc42c54b97004e544044bf083b52f
 +	});
 +
 +	it("--at counts the skill directories at the tree named, not the working tree (#1977)", () => {
++		startFrom(baselinedRepo);
 +		const measuredAt = git("rev-parse", "HEAD").trim();
-+		writeBaseline();
 +		skill("gamma");
 +		git("add", "-A");
 +		git("commit", "-q", "-m", "skill");
@@ -121,7 +121,7 @@ index 27aeb0187e73852ef7acaa011e5139d80eed8074..59ccc42c54b97004e544044bf083b52f
 +	});
 +
 +	it("counts no committed directory that holds no SKILL.md (#1977)", () => {
-+		writeBaseline();
++		startFrom(baselinedRepo);
 +		write(".claude/skills/gamma/notes.md", "not a skill\n");
 +		git("add", "-A");
 +		git("commit", "-q", "-m", "stray dir");
@@ -129,7 +129,7 @@ index 27aeb0187e73852ef7acaa011e5139d80eed8074..59ccc42c54b97004e544044bf083b52f
 +	});
 +
 +	it("counts at a root below the repository's top (#1977)", () => {
-+		writeBaseline();
++		startFrom(baselinedRepo);
 +		const sub = path.join(dir, "sub");
 +		fs.mkdirSync(sub);
 +		for (const name of fs.readdirSync(dir))
@@ -234,5 +234,5 @@ index 27aeb0187e73852ef7acaa011e5139d80eed8074..59ccc42c54b97004e544044bf083b52f
 +	});
 +
  	describe("--touched-by, the post-commit notice (#1810)", () => {
- 		const commit = (msg: string) => {
- 			git("add", "-A");
+ 		const commit = (msg: string) => commitIn(dir, msg);
+ 

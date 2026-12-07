@@ -24,7 +24,8 @@ const { QUOTED } = require("./shell-words.js");
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./guard-entry.js").Decision} Decision
  * @typedef {import("./gh-api-call.js").ApiCall} ApiCall
- * @typedef {{ call: ApiCall, graphql: ReturnType<typeof scanGraphql> }} ApiScan
+ * @typedef {{ call: ApiCall, graphql: ReturnType<typeof scanGraphql>,
+ *   mutation: ReturnType<typeof mutationArgs> }} ApiScan
  * @typedef {ReturnType<typeof ghRuns>[number] & { api: ApiScan | null }} GhScan
  * @typedef {{ parsed: Parsed, ctx: BodyContext, warning: string,
  *   scansOf: (cmd: Command) => GhScan[] }} Run
@@ -130,12 +131,12 @@ const isJudged = (run, cmd) =>
 		const [sub, verb] = gh.args;
 		if (sub === "issue") return verb === "edit" && editsBody(gh.args.slice(2));
 		if (api === null) return false;
-		const { call, graphql } = api;
+		const { call, mutation } = api;
 		return (
 			isGraphql(call.endpoint) ||
 			call.method.toUpperCase() === "PATCH" ||
 			unread(call.method) ||
-			mutationArgs(graphql.query, "updateIssue") !== null
+			mutation !== null
 		);
 	});
 
@@ -148,10 +149,9 @@ function scanGhRuns(spans, cmd) {
 	return ghRuns(cmd).map((ghRun) => {
 		if (ghRun.gh.args[0] !== "api") return { ...ghRun, api: null };
 		const call = scanApi(ghRun.gh.args.slice(1), spans);
-		return {
-			...ghRun,
-			api: { call, graphql: scanGraphql(call.fields, spans) },
-		};
+		const graphql = scanGraphql(call.fields, spans);
+		const mutation = mutationArgs(graphql.query, "updateIssue");
+		return { ...ghRun, api: { call, graphql, mutation } };
 	});
 }
 
@@ -174,8 +174,8 @@ function judge(run, cmd) {
  * @param {Echoed} echoed
  * @param {ApiScan} api
  */
-function judgeApi(run, echoed, { call, graphql }) {
-	const hiddenInput = judgeMutation(run, echoed, graphql.query);
+function judgeApi(run, echoed, { call, graphql, mutation }) {
+	const hiddenInput = judgeMutation(run, echoed, mutation);
 	if (isGraphql(call.endpoint)) {
 		if (graphql.hidden || call.opaque || call.input || hiddenInput)
 			warnOnce(
@@ -192,11 +192,10 @@ function judgeApi(run, echoed, { call, graphql }) {
 /**
  * @param {Run} run
  * @param {Echoed} echoed
- * @param {string} query
+ * @param {ApiScan["mutation"]} mutation
  * @returns {boolean}
  */
-function judgeMutation(run, echoed, query) {
-	const mutation = mutationArgs(query, "updateIssue");
+function judgeMutation(run, echoed, mutation) {
 	if (mutation === null) return false;
 	if (mutation.includes("body:")) refuseClobber(run, echoed);
 	return mutation.includes("input:$");
