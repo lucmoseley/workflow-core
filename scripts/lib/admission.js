@@ -56,7 +56,6 @@ const {
 	heldFields,
 } = require("./admission-figures.js");
 const { descendantsPssKb } = require("./descendants-pss-kb.js");
-const { chargeMb: launchChargeMb } = require("./launch-charge.js");
 
 /**
  * @typedef {import("./cpu-sample.js").LoadReading} LoadReading
@@ -138,10 +137,12 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ meanMb: number, sigmaMb: number, skew: number, declared: boolean, skewDeclared: boolean, problem?: string }} SessionDraw
  * @typedef {{ sessions: number, meanMb: number, varianceMb2: number, thirdMomentMb3: number, pssMb: number, unread: number, noProcessCharged: number, noProcessUncharged: number, problems: string[], refused?: boolean }} LiveDraw
  * @typedef {{ why: string, chargeMb: number }} UnreadReserve
- * @typedef {{ live: { pid: number, chargeMb: number }[], unread: UnreadReserve | null }} Landers
+ * @typedef {{ live: { pid: number, chargeMb: number }[], unread: UnreadReserve | null }} ChargedLive
+ * @typedef {ChargedLive} Landers
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
- * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, dispatchers: { live: number[], unread: UnreadReserve | null }, testsHeld: number }} Reserves
+ * @typedef {ChargedLive} Precommits
+ * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
@@ -750,13 +751,13 @@ const heldRunMb = (heldRuns) =>
 	);
 
 /**
- * @param {number[]} dispatchers
+ * @param {Precommits["live"]} precommits
  * @param {Pick<HeldTree, "pssKbOf" | "children">} tree
  */
-function dispatcherHeldMb(dispatchers, { pssKbOf, children }) {
-	const peakMb = launchChargeMb({ kind: "precommit-dispatch" });
+function precommitHeldMb(precommits, { pssKbOf, children }) {
 	let mb = 0;
-	for (const pid of dispatchers.map(String)) {
+	for (const { pid: n, chargeMb: peakMb } of precommits) {
+		const pid = String(n);
 		const ownKb = pssKbOf(pid);
 		if (ownKb === null) continue;
 		const treeKb =
@@ -771,7 +772,7 @@ function dispatcherHeldMb(dispatchers, { pssKbOf, children }) {
  * @param {Reserves} reserves
  * @param {HeldTree} tree
  */
-const heldReserves = ({ landers, gates, heldRuns, dispatchers }, tree) => [
+const heldReserves = ({ landers, gates, heldRuns, precommits }, tree) => [
 	{
 		field: /** @type {const} */ ("landerMb"),
 		...heldOrUnread(landers.unread, () => landerHeldMb(landers, tree), {
@@ -793,11 +794,11 @@ const heldReserves = ({ landers, gates, heldRuns, dispatchers }, tree) => [
 		term: "held run",
 	},
 	{
-		field: /** @type {const} */ ("dispatcherMb"),
+		field: /** @type {const} */ ("precommitMb"),
 		...heldOrUnread(
-			dispatchers.unread,
-			() => dispatcherHeldMb(dispatchers.live, tree),
-			{ holding: "pre-commit's running dispatchers" },
+			precommits.unread,
+			() => precommitHeldMb(precommits.live, tree),
+			{ holding: "pre-commit's running dispatchers and staged Biome checks" },
 		),
 		term: "pre-commit",
 	},
