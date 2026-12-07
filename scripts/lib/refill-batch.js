@@ -83,7 +83,7 @@ function buildWouldRunLine(call) {
 /**
  * @typedef {{launch: import("./refill-decide.js").Launch, reason: string}} Refusal
  * @typedef {{launched: import("./refill-loop.js").LoopLaunch[], refused: Refusal[],
- *   resumeRefused?: string|null}} BatchOutcome
+ *   resumeRefused?: string|null, heldOnAdmission?: boolean}} BatchOutcome
  * @typedef {{resume: (l: import("./refill-decide.js").Launch,
  *   target: import("./refill-decide.js").ResumeTarget) =>
  *   import("./refill-blocks.js").Resumed,
@@ -94,20 +94,10 @@ function buildWouldRunLine(call) {
  */
 
 const SET_HEADER = /^\s*(REFUSED: |DROPPING |CAPPED: )/;
-const ADMISSION_HOLD = /^slots 0 — HOLD: /;
+const ADMISSION_HOLD = /^slots 0 — HOLD\b/;
 /** @param {string} reason */
 const isHeldRefusal = (reason) =>
 	ADMISSION_HOLD.test(reason) || reason.startsWith(LOOP_BARRED.trim());
-
-/**
- * @param {Refusal[]} refused
- * @returns {string|null}
- */
-const admissionHoldOf = (refused) =>
-	refused
-		.map((r) => r.reason)
-		.find((reason) => ADMISSION_HOLD.test(reason))
-		?.replace(ADMISSION_HOLD, "") ?? null;
 
 /**
  * @param {string} out
@@ -168,7 +158,8 @@ function launchBatch(batch, io) {
 		refused.filter((f) => isHeldRefusal(f.reason)).map((f) => f.launch),
 	);
 	const tried = (r.failed ? reached : batch).filter((l) => !held.has(l));
-	return { launched, refused, tried, ...r };
+	const heldOnAdmission = refused.some((f) => ADMISSION_HOLD.test(f.reason));
+	return { launched, refused, tried, heldOnAdmission, ...r };
 }
 
 /**
@@ -377,11 +368,11 @@ function launchOrResume(batch, io) {
 		launched: [...resumed, ...out.launched],
 		refused: [...refused, ...out.refused],
 		resumeRefused: refusal,
+		heldOnAdmission: refusal !== null || out.heldOnAdmission === true,
 	};
 }
 
 module.exports = {
-	admissionHoldOf,
 	adoptLaunching,
 	batchesOf,
 	buildWouldRunLine,

@@ -46,9 +46,16 @@ const noArgv = () => null;
 const record = (
 	tick: Omit<
 		Parameters<typeof buildTickRecord>[0],
-		"liveChange" | "agents" | "argvOf"
-	>,
-) => buildTickRecord({ ...tick, liveChange: 0, agents: null, argvOf: noArgv });
+		"liveChange" | "agents" | "argvOf" | "holdReread"
+	> & { holdReread?: { admission: AdmissionJson | null } },
+) =>
+	buildTickRecord({
+		holdReread: null,
+		...tick,
+		liveChange: 0,
+		agents: null,
+		argvOf: noArgv,
+	});
 
 const buildMinute = (ms: number, sessions: number | null) => ({
 	ts: iso(ms),
@@ -791,6 +798,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				input: buildInput({ freeSlots: 0, typedSeat }),
 				decision: buildLaunched(0),
 				admission: buildAdmission({ slots: 0 }),
+				holdReread: null,
 				liveChange: 0,
 				agents: rows,
 				argvOf: noArgv,
@@ -827,6 +835,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			holdReread: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -840,6 +849,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 0 }),
 			decision: buildLaunched(0),
 			admission: buildAdmission({ slots: 0 }),
+			holdReread: null,
 			liveChange: -1,
 			agents: null,
 			argvOf: noArgv,
@@ -849,8 +859,6 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 	});
 
 	describe("a launch refused on admission mid-tick (#7329)", () => {
-		const Hold =
-			"1 queued test run(s) are held on Windows memory, so no session is added until they run (#4956)";
 		const buildMember = (root: string, n: number) => ({
 			root,
 			issues: [n],
@@ -859,8 +867,8 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			seat: "s",
 			reason: "soonest reset" as const,
 		});
-		const settleBatches = (secondAdmits: boolean) => {
-			const input = buildInput({ freeSlots: 3 });
+		const buildSettledRecord = (refusedRoot: string | null) => {
+			const input = buildInput({ freeSlots: 4 });
 			const decision: Decision = {
 				launches: [
 					buildMember("/a", 1),
@@ -894,13 +902,14 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 						damaged: null,
 					}),
 					launchBatch: (batch) =>
-						batch[0].root === "/b" && !secondAdmits
+						batch[0].root === refusedRoot
 							? {
 									launched: [],
 									refused: batch.map((launch) => ({
 										launch,
-										reason: `slots 0 — HOLD: ${Hold}`,
+										reason: "slots 0 — HOLD: held",
 									})),
+									heldOnAdmission: true,
 								}
 							: {
 									launched: batch.map((l) => ({
@@ -926,59 +935,90 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			return buildTickRecord({
 				input,
 				decision: settled.decision,
-				admission: buildAdmission({ slots: 3 }),
-				admissionHold: settled.admissionHold,
+				admission: buildAdmission({ slots: 4 }),
+				holdReread: settled.heldOnAdmission
+					? { admission: buildAdmission({ testsHeld: 1 }) }
+					: null,
 				liveChange: settled.launched,
 				agents: null,
 				argvOf: noArgv,
 			});
 		};
 
-		it("records no room left and binds on the refusal's limit", () => {
-			const r = settleBatches(false);
+		it("records no room left and binds on the re-read's limit", () => {
+			const r = buildSettledRecord("/b");
 			expect(r.live).toBe(LIVE_COUNT + 2);
 			expect(r.ceiling).toBe(r.live);
-			expect(r.binding).toEqual({ limit: "Windows memory", why: Hold });
-		});
-
-		it("keeps the opening admission's ceiling where every launch admits", () => {
-			const r = settleBatches(true);
-			expect(r.live).toBe(LIVE_COUNT + 3);
-			expect(r.ceiling).toBe(LIVE_COUNT + 3);
-			expect(r.binding).toBeNull();
+			expect(r.binding).toEqual({
+				limit: "Windows memory",
+				why: "1 queued test run(s) are held on it",
+			});
 		});
 
 		it.each([
+			{ name: "every launch admits", refusedRoot: null, launched: 3 },
 			{
-				hold: "load1 50 is at or above the 48 ceiling (#830)",
-				binding: {
-					limit: "CPU",
-					why: "load1 50 is at or above the 48 ceiling (#830)",
-				},
-			},
-			{
-				hold: "12 session(s) running on the machine against the 12-session CPU ceiling (#2141), so 0 slot(s)",
-				binding: { limit: "CPU", why: "12 sessions fill the ceiling of 12" },
-			},
-			{
-				hold: "1200 MB available; one more needs 2400 MB",
-				binding: {
-					limit: "memory",
-					why: "1200 MB available; one more needs 2400 MB",
-				},
+				name: "a later batch launches past the hold",
+				refusedRoot: "/a",
+				launched: 1,
 			},
 		])(
-			"names $binding.limit off the hold reason $hold",
-			({ hold, binding }) => {
+			"keeps the opening admission's ceiling where $name",
+			({ refusedRoot, launched }) => {
+				const r = buildSettledRecord(refusedRoot);
+				expect(r.live).toBe(LIVE_COUNT + launched);
+				expect(r.ceiling).toBe(LIVE_COUNT + 4);
+				expect(r.binding).toBeNull();
+			},
+		);
+
+		it.each([
+			{
+				name: "an overloaded CPU",
+				admission: buildAdmission({
+					load: { overloaded: true, load1: 60, ceiling: 48 },
+				}),
+				binding: { limit: "CPU", why: "load1 60 over 48" },
+				limb: "load",
+			},
+			{
+				name: "a full session ceiling",
+				admission: buildAdmission({
+					cpu: { ...MEMORY.cpu, full: true, slots: 0, sessions: 12 },
+				}),
+				binding: { limit: "CPU", why: "12 sessions fill the ceiling of 12" },
+				limb: "sessions",
+			},
+			{
+				name: "no usable verdict",
+				admission: null,
+				binding: {
+					limit: "memory",
+					why: "admission.js gave no usable verdict, so no slot is admitted",
+				},
+				limb: "memory",
+			},
+			{
+				name: "a re-read that admits again",
+				admission: buildAdmission({ slots: 2 }),
+				binding: {
+					limit: "admission",
+					why: "a launch this tick was held on admission, whose re-read admits again",
+				},
+				limb: "none",
+			},
+		])(
+			"binds on $name where the re-read reads it",
+			({ admission, binding, limb }) => {
 				const r = record({
 					input: buildInput({ freeSlots: 2 }),
 					decision: buildLaunched(1),
 					admission: buildAdmission({ slots: 2 }),
-					admissionHold: hold,
+					holdReread: { admission },
 				});
 				expect(r.binding).toEqual(binding);
 				expect(r.ceiling).toBe(r.live);
-				expect(tickLimb(r)).not.toBeNull();
+				expect(tickLimb(r)).toBe(limb);
 			},
 		);
 	});
@@ -988,6 +1028,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			holdReread: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -1011,6 +1052,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			holdReread: null,
 			liveChange: 0,
 			agents,
 			argvOf: noArgv,
@@ -1037,6 +1079,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			holdReread: null,
 			liveChange: 0,
 			agents: [
 				...agents,
@@ -1089,6 +1132,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	const Unread = {
 		live: null,
 		ceiling: null,
+		boundBy: null,
 		working: null,
 		printRuns: null,
 		waiting: null,
@@ -1129,6 +1173,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(line({ live: 1 }), line())).toEqual({
 			live: 9,
 			ceiling: 9,
+			boundBy: "memory",
 			working: 6,
 			printRuns: 2,
 			waiting: null,
@@ -1176,6 +1221,20 @@ describe("what status --json carries for the panel (#4062)", () => {
 			...Unread,
 			listingReadAt: T0 - STALE_MS - 1,
 		});
+	});
+
+	it("names the resource that sets the room, past a policy limit binding first (#7329)", () => {
+		const policyFirst = {
+			binding: { limit: "allowance", why: "w" },
+			also: [{ limit: "Windows memory", why: "w" }],
+		};
+		expect(statusOf(line(policyFirst)).boundBy).toBe("Windows memory");
+		expect(
+			statusOf(line({ binding: { limit: "allowance", why: "w" } })).boundBy,
+		).toBeNull();
+		expect(
+			statusOf(line({ binding: { limit: "admission", why: "w" } })).boundBy,
+		).toBeNull();
 	});
 
 	it("takes a launch-held tick's counts, its loop still running (#5905)", () => {

@@ -292,6 +292,15 @@ describe("the panel's rows", () => {
 		expect(line1({ live: null, ceiling: null, working: 2 })).toBe("2 working");
 	});
 
+	it("names what binds where no room is left (#7329)", () => {
+		expect(
+			line1({ live: 8, ceiling: 8, working: 2, boundBy: "Windows memory" }),
+		).toBe("2 working · 6 idle · room for 0, bound by Windows memory");
+		expect(line1({ live: 7, ceiling: 9, working: 2, boundBy: "memory" })).toBe(
+			"2 working · 5 idle · room for 2",
+		);
+	});
+
 	it("says an unread session list and when it was last read, never bare ? counts (#6541)", () => {
 		const unread = { working: null, printRuns: null, waiting: null };
 		const readAt = new Date(2026, 10, 2, 13, 12).getTime();

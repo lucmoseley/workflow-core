@@ -152,6 +152,7 @@ describe("a refused member's reason (#2500)", () => {
 			}),
 		});
 		expect(r.tried).toEqual([]);
+		expect(r.heldOnAdmission).toBe(true);
 	});
 
 	it("keeps a member the loop's own control refused untried, naming the bar (#6540)", () => {
@@ -163,6 +164,7 @@ describe("a refused member's reason (#2500)", () => {
 			}),
 		});
 		expect(r.tried).toEqual([]);
+		expect(r.heldOnAdmission).toBe(false);
 		expect(r.refused.map((f) => f.reason)).toEqual([
 			`${LOOP_BARRED}a stop was requested`,
 		]);
@@ -653,6 +655,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 			{ launch: parked(2), reason: "no free slot" },
 			{ launch: buildMember(3), reason: "no free slot" },
 		]);
+		expect(out.heldOnAdmission).toBe(true);
 	});
 
 	it("asks no re-read for a member routed afresh, which the dispatcher re-reads itself (#3872)", () => {
