@@ -148,7 +148,7 @@ describe("#7137 (the pathspecs read a revision's hooks in the checkout that owns
 				cwd: main,
 			});
 			commitHooks(main, buildHooksJson("true"));
-			const host = { main, linked, undefined }[String(declared)];
+			const host = declared && { main, linked }[declared];
 
 			expect(pathspecsIn(linked, host)).toContain("scripts/place-new-issue.sh");
 		},

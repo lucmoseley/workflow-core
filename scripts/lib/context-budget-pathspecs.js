@@ -53,10 +53,11 @@ const SHED_REGISTERS = {
 };
 
 /**
+ * @param {string} root
  * @param {string} rev
  * @returns {string[]}
  */
-function readRuleSourcePathspecs(rev) {
+function readRuleSourcePathspecs(root, rev) {
 	const specs = new Set([CAP_SOURCE]);
 	/** @type {RegExpMatchArray[]} */
 	const matches = [];
@@ -65,13 +66,11 @@ function readRuleSourcePathspecs(rev) {
 	/** @type {import("./guard-cores.js").Manifest | undefined} */
 	let manifest;
 	try {
-		settings = {
-			hooks: readOwnHooks(gitTopLevel(process.cwd()), { rev }) ?? {},
-		};
+		settings = { hooks: readOwnHooks(root, { rev }) ?? {} };
 		manifest = readManifestAtRev(rev);
 	} catch (e) {
 		throw brokenError(
-			`cannot read the hooks ${rev} registers, so its guard scripts cannot be materialised: ${caught(e).message}`,
+			`cannot read the hooks ${rev} registers or its ${MANIFEST_REL}, so its guard scripts cannot be materialised: ${caught(e).message}`,
 			{ cause: e },
 		);
 	}
@@ -130,14 +129,17 @@ const readBlobsAt = (rev, rels) =>
  * @param {string} rev
  * @returns {string[]}
  */
-const materialisePathspecs = (_ctx, rev) => [
-	...getPoolFiles({ root: process.cwd(), rev }),
-	...CAPPED_PATHSPECS,
-	...MEASURED_ONLY,
-	LEDGER_PATH,
-	...Object.values(SHED_REGISTERS),
-	...readRuleSourcePathspecs(rev),
-];
+const materialisePathspecs = (_ctx, rev) => {
+	const root = gitTopLevel(process.cwd());
+	return [
+		...getPoolFiles({ root, rev }),
+		...CAPPED_PATHSPECS,
+		...MEASURED_ONLY,
+		LEDGER_PATH,
+		...Object.values(SHED_REGISTERS),
+		...readRuleSourcePathspecs(root, rev),
+	];
+};
 
 const KEYED_ENV = [
 	"WFC_MODULES",
