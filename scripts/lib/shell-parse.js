@@ -692,7 +692,7 @@ const isWriteRedirect = (kind) =>
  * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
- * @typedef {{ name: string | null, before: string, after: string }} EnvSplice
+ * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number }} UnreadSplices
  * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
  */
@@ -891,7 +891,7 @@ function splicesBySegment(parsed, found, values) {
 		const text = asWritten(segment, parsed.spans);
 		const splices = marksAt(text, SPLICE_RE, found).flatMap((mark) =>
 			splicedText(values, mark.splice) === null
-				? [envSplice(text, mark, values)]
+				? [buildEnvSplice(text, mark, values)]
 				: [],
 		);
 		const scriptEnd = scriptEndAt(segIdx);
@@ -905,14 +905,23 @@ function splicesBySegment(parsed, found, values) {
  * @param {string} text @param {MarkAt} mark @param {Map<string, Probed>} values
  * @returns {EnvSplice}
  */
-function envSplice(text, mark, values) {
-	const before = text.slice(0, mark.from).split(SPLICE_WORD_BREAK).at(-1) ?? "";
-	const after = text.slice(mark.to).split(SPLICE_WORD_BREAK)[0] ?? "";
-	const isEnv = values.get(mark.splice.key)?.kind === "env";
+function buildEnvSplice(text, mark, values) {
+	const { name, key } = mark.splice;
+	const before = lastEntry(
+		text.slice(0, mark.from).split(SPLICE_WORD_BREAK),
+		"word before a splice",
+	);
+	const after = entryAt(
+		text.slice(mark.to).split(SPLICE_WORD_BREAK),
+		0,
+		"word after a splice",
+	);
 	const joined =
 		/[<>=[(+]/.test(text.charAt(mark.to)) ||
 		/[{}]|\$\{/.test(`${before}${after}`);
-	return { name: isEnv && !joined ? mark.splice.name : null, before, after };
+	if (name === null || joined || values.get(key)?.kind !== "env")
+		return { kind: "unread" };
+	return { kind: "env", name, before, after };
 }
 
 const SPLICE_WORD_BREAK = /[\s;&|<>()]/;
@@ -920,33 +929,31 @@ const SPLICE_WORD_BREAK = /[\s;&|<>()]/;
 /** #7152 @param {Parsed} parsed @returns {(segIdx: number) => number} */
 function scriptEnds(parsed) {
 	const { segments } = parsed;
-	const pairs = scopePairs(parsed);
-	if (pairs === null) return () => segments.length;
+	if (!isScopeBalanced(parsed)) return () => segments.length;
 	/** @type {Map<number, number>} */
 	const ends = new Map();
-	for (const [open, close] of pairs) {
-		if (!isChildShellMark(segments[open + 1] ?? "")) continue;
-		for (let inner = open + 1; inner < close; inner++)
-			if (!ends.has(inner)) ends.set(inner, close);
-	}
+	segments.forEach((segment, open) => {
+		const opensScript = segments
+			.slice(open + 1, open + 2)
+			.some(isChildShellMark);
+		if (segment !== SCOPE_OPEN || !opensScript) return;
+		const close = closingBracket(parsed, open);
+		for (let inner = open + 1; inner < close; inner++) ends.set(inner, close);
+	});
 	return (segIdx) => ends.get(segIdx) ?? segIdx + 1;
 }
 
-/** @param {Parsed} parsed @returns {[number, number][] | null} */
-function scopePairs(parsed) {
+/** @param {Parsed} parsed */
+function isScopeBalanced(parsed) {
 	const caseWords = caseWordMarks(parsed);
-	/** @type {[number, number][]} */
-	const pairs = [];
-	/** @type {number[]} */
-	const opens = [];
-	for (const [segIdx, segment] of parsed.segments.entries()) {
-		if (segment === SCOPE_OPEN) opens.push(segIdx);
-		if (segment !== SCOPE_CLOSE || caseWords[segIdx]) continue;
-		const open = opens.pop();
-		if (open === undefined) return null;
-		pairs.push([open, segIdx]);
-	}
-	return pairs;
+	let depth = 0;
+	const neverUnder = parsed.segments.every((segment, segIdx) => {
+		if (entryAt(caseWords, segIdx, "case-word mark")) return true;
+		if (segment === SCOPE_OPEN) depth++;
+		if (segment === SCOPE_CLOSE) depth--;
+		return depth >= 0;
+	});
+	return neverUnder && depth === 0;
 }
 
 /** @param {string} subject @param {string[]} spans @returns {Parsed} */
@@ -9390,8 +9397,9 @@ function widenSpliceDoubt(until, parsed, segIdx, scope) {
 }
 
 /** #7152 @param {EnvSplice} splice @param {Scope} scope */
-function isEnvWord({ name, before, after }, scope) {
-	if (name === null) return false;
+function isEnvWord(splice, scope) {
+	if (splice.kind === "unread") return false;
+	const { name, before, after } = splice;
 	const value = scope.vars[name];
 	if (value === undefined || scope.locals.has(name) || scope.dead.has(name))
 		return false;
