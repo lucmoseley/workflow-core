@@ -2366,6 +2366,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each(["env", "command"])(
+		"walks a guarded command behind %s in an over-read line's substitution at the over-read's cwd (#7195)",
+		(wrapper) => {
+			const walked = walkMap(
+				`echo 'x\ncd /c; echo "$(${wrapper} gh y)"'; gh z`,
+				(c) => `${c.words.join(" ")}=${c.cwd}`,
+			);
+			expect(walked).toContain(`${wrapper} gh y=/c`);
+			expect(walked.at(-1)).toBe("gh z=/start");
+		},
+	);
+
 	it.each([
 		["bash -c 'true\\\ncd /b\ngh y'", "gh=/start"],
 		['bash -c "true\\\ncd /b\ngh y"', "gh=/start"],

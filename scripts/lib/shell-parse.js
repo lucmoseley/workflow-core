@@ -2252,7 +2252,7 @@ function isMaskedAbsorbed(masked, spans, inScript) {
 				({ segment }) =>
 					guardedWords(segment, spans, {
 						bare: true,
-						unwrapHeads: inScript,
+						unwrapHeads: true,
 					}) !== null,
 			),
 	);
