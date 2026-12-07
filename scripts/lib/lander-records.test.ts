@@ -132,6 +132,15 @@ describe("the pipeline record", () => {
 		});
 	});
 
+	it("reads a serial record written before the span with an empty one, so a deploy mid-search keeps what it landed", () => {
+		const { span, ...serial } = b.serial;
+		writeRaw(buildHolding({ ...b, serial }));
+		expect(pipelineRecord(file).read()).toEqual({
+			kind: "read",
+			value: buildHolding({ ...b, serial: { ...serial, span: [] } }),
+		});
+	});
+
 	it("reads a serial record whose width is not a whole member as torn", () => {
 		writeRaw(buildHolding({ ...b, serial: { ...b.serial, width: 1.5 } }));
 		expect(pipelineRecord(file).read()).toEqual({ kind: "torn" });

@@ -225,7 +225,7 @@ const parseSerial = (s) => {
 	if (!isStrings(o?.landed)) return null;
 	const isOld = o.width === undefined;
 	const width = isOld ? 1 : o.width;
-	const span = isOld ? [] : o.span;
+	const span = o.span ?? [];
 	if (typeof width !== "number" || !Number.isInteger(width) || width < 1)
 		return null;
 	if (!isStrings(span)) return null;

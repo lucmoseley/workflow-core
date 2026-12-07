@@ -4685,11 +4685,7 @@ describe("a red batch whose passers interact (#7257)", () => {
 		expect(kinds(actions).filter((k) => k === "start-isolation")).toHaveLength(
 			1,
 		);
-		expect(
-			actions.flatMap((a) =>
-				a.kind === "serial-land-step" ? [a.members.map((m) => m.name)] : [],
-			),
-		).toEqual([
+		expect(stepsOf(actions)).toEqual([
 			["a", "b", "d", "e"],
 			["f", "g", "h"],
 			["f", "g"],
