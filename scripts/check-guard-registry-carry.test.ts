@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildDropEvidence } from "./lib/drop-evidence.js";
+import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
 	ANCHORS,
 	buildOwnClaimsEnv,
@@ -350,25 +351,39 @@ describe("a merge carries a row whose sides changed different files of its closu
 		);
 	});
 
-	it("refuses a merge whose index entry for a library both sides changed does not parse, naming the parse failure (#7131)", () => {
-		const { root, git } = hunksChanged();
-		git("merge", "--no-ff", "--no-commit", "side");
-		const shim = path.join(root, ".git", "garbled-git");
-		fs.writeFileSync(
-			shim,
-			`#!/bin/sh\ncase " $* " in *" ls-files -s -z -- ${LIB_A} "*) echo garbled; exit 0;; esac\nexec git "$@"\n`,
-			{ mode: 0o755 },
-		);
+	it.each([
+		[
+			"does not parse",
+			{ script: "echo garbled\nexit 0" },
+			"git ls-files --stage printed an unparsed line: garbled",
+		],
+		[
+			"cannot be listed",
+			{ script: "echo broken >&2\nexit 128" },
+			"git ls-files failed (broken)",
+		],
+	])(
+		"refuses a merge whose index entry for a library both sides changed %s, naming the failure — the pair of 'commits the merge with the row fresh … git merged it cleanly (#6784)' (#7131)",
+		(_, action, failure) => {
+			const { root, git } = hunksChanged();
+			git("merge", "--no-ff", "--no-commit", "side");
+			const faulty = writeFaultyGit(
+				{ words: ["ls-files", "-s", "-z", "--", LIB_A] },
+				action,
+				{ under: path.join(root, ".git") },
+			);
 
-		const r = run(root, ["--against", "HEAD"], {
-			env: { ...buildEnv(root), WFC_GIT: shim },
-		});
+			const r = run(root, ["--against", "HEAD"], {
+				env: { ...buildEnv(root), WFC_GIT: faulty.git },
+			});
 
-		expect(r.code).toBe(1);
-		expect(r.report).toContain(
-			`not carried ${GUARD} — the index entry of ${LIB_A} went unread: git ls-files --stage printed an unparsed line: garbled`,
-		);
-	});
+			expect(r.code).toBe(1);
+			expect(faulty.hits()).toBe(1);
+			expect(r.report).toContain(
+				`not carried ${GUARD} — the index entry of ${LIB_A} went unread: ${failure}`,
+			);
+		},
+	);
 
 	it("refuses an octopus merge with no row carried, in a line the queue lander's fix ticket keeps", () => {
 		const { git, tryGit, change, hooks } = mergeRepo();
