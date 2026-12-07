@@ -1,6 +1,5 @@
 const {
-	QUOTED,
-	SENTINEL_BYTE,
+	buildSpanWord,
 	MARK_BYTES,
 	BARE_BODY,
 	EXTGLOB_SIGILS,
@@ -625,7 +624,7 @@ class Lexer {
 	/** @param {string} recorded */
 	recordSpan(recorded) {
 		this.spans.push(recorded);
-		return `${QUOTED}${this.spans.length - 1}${SENTINEL_BYTE}`;
+		return buildSpanWord(this.spans.length - 1);
 	}
 
 	/** @param {string} c */
