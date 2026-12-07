@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	buildDistinctFromHint,
+	buildSimilarRefusal,
 	fileDistinctFromSimilar,
 } from "./similar-titles.js";
 
@@ -13,7 +13,7 @@ interface Ran {
 
 const buildRefusal = (numbers: number[]): Ran => ({
 	status: 2,
-	stderr: `file-issue: Open issues whose titles resemble this one — a duplicate, or its natural parent?\nNothing filed. Where every one is different, re-run with ${buildDistinctFromHint(numbers)}\n`,
+	stderr: `file-issue: Open issues whose titles resemble this one — a duplicate, or its natural parent?\n${buildSimilarRefusal(numbers, numbers)}\n`,
 });
 
 function filer(answers: Ran[]) {

@@ -49,9 +49,16 @@ function similarOpen(query, issues) {
 		.slice(0, SIMILAR_TOP);
 }
 
-/** @param {number[]} numbers */
+/** @param {readonly number[]} numbers */
 const buildDistinctFromHint = (numbers) =>
 	`--distinct-from ${numbers.join(",")}.`;
+
+/**
+ * @param {readonly number[]} unchecked
+ * @param {readonly number[]} found
+ */
+const buildSimilarRefusal = (unchecked, found) =>
+	`Nothing filed: ${unchecked.map((n) => `#${n}`).join(", ")} ${unchecked.length === 1 ? "is" : "are"} not yet checked. Read each listed issue. A duplicate is not filed — add to it instead; a natural parent is --parent. Where every one is different, re-run with ${buildDistinctFromHint(found)}`;
 
 /** @param {string} text */
 const readDistinctFromHint = (text) =>
@@ -81,7 +88,7 @@ function fileDistinctFromSimilar(args, file) {
 }
 
 module.exports = {
-	buildDistinctFromHint,
+	buildSimilarRefusal,
 	fileDistinctFromSimilar,
 	similarOpen,
 };

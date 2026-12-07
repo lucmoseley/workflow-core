@@ -6,7 +6,7 @@ import { buildDropAcceptance } from "./drop-evidence.js";
 import { dropTicketFiler } from "./fix-ticket.js";
 import { parseGateRefusal } from "./lander-git.js";
 import type { Drop } from "./queue-lander.js";
-import { buildDistinctFromHint } from "./similar-titles.js";
+import { buildSimilarRefusal } from "./similar-titles.js";
 
 const require = createRequire(__filename);
 // #5529
@@ -79,7 +79,7 @@ describe("dropTicketFiler", () => {
 					return {
 						status: 2,
 						stdout: "",
-						stderr: `file-issue: Open issues whose titles resemble this one — a duplicate, or its natural parent?\nNothing filed: ${similar.map((n) => `#${n}`).join(", ")} are not yet checked. Read each listed issue. A duplicate is not filed — add to it instead; a natural parent is --parent. Where every one is different, re-run with ${buildDistinctFromHint(similar)}\n`,
+						stderr: `file-issue: Open issues whose titles resemble this one — a duplicate, or its natural parent?\n${buildSimilarRefusal(similar, similar)}\n`,
 					};
 				if (refuseParent !== null && args.includes("--parent"))
 					return {
