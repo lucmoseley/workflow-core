@@ -19,7 +19,7 @@ function readFullLaunchPlain(argv, tree) {
 		if (project || !isFullRunArgv(rest)) return { plain: false };
 		// #6918
 		if (seam === "") {
-			const { OUT } = require("./read-edges-out.js");
+			const { OUT } = require("./read-edges-out.mts");
 			JSON.parse(fs.readFileSync(path.join(tree, OUT), "utf8"));
 		}
 		return { plain: seam === "" || seam === "1" };
