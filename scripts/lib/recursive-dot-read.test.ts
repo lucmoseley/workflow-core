@@ -309,6 +309,13 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 	});
 });
 
+it("judges the flag a variable settles, as bash runs it (#7192)", () => {
+	expect(warning("f=-r; grep $f PAT")).toContain(
+		"That is your search with its root expanded",
+	);
+	expect(logs).toEqual([]);
+});
+
 describe("a search that does not read the whole project directory passes untouched", () => {
 	it.each([
 		["grep -rn PAT app docs", "an explicit directory list"],
