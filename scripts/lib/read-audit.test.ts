@@ -205,7 +205,7 @@ describe("what a test file reads, as the audit sees it", () => {
 		expect(reads.dirs).toEqual([".claude"]);
 	});
 
-	it("keeps the reads of a file whose worker sits in the checkout when the suite setup asks git its local variables (#6627)", () => {
+	it("keeps the reads of a file whose worker sits in the checkout when the suite setup asks git its local variables, where an untraced git run in the checkout is still doubted (#6627)", () => {
 		const root = checkout();
 		const log = audited(
 			root,
