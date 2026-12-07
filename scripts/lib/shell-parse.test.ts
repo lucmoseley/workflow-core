@@ -1913,6 +1913,21 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["c && x=gh && $x &", "gh"],
+		["c && x=gh && d & $x", null],
+		["x=git; c && x=gh && d & $x", "git"],
+		["x=git; c && x=gh && $x & wait; $x", "git"],
+		["x=git; (c && x=gh && d) & $x", "git"],
+		["x=git; c && x=gh && d | e & $x", "git"],
+		["x=git; c && x=gh && d || e & $x", "git"],
+	])(
+		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(

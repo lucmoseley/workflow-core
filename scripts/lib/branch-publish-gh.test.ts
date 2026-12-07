@@ -141,6 +141,17 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"true && x=gh && $x pr create --fill &",
+		"true && x=pr && gh $x create --fill &",
+		"true && x=gh && $x pr create --fill & wait",
+	])(
+		"%s, a word assigned in its own backgrounded && chain (#7138)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
 		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
 		`x="gh pr create --fill"; eval 'eval "$x"'`,
