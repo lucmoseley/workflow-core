@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { readFdAll } = require("./lib/read-fd.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { REFUSE, refuse } = require("./lib/pre-push-gate.js");
 const { isZeroSha, parsePushes } = require("./lib/push-refs.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { caught, orFallback } = require("./lib/caught.js");
@@ -17,7 +18,6 @@ const { claudeBin } = require("./lib/claude-bin.js");
 const MODS = [".claude/skills/wfc-delivery", ".claude/skills/wfc-liveness"];
 /* A guess at a ceiling for a hung runner, not a measurement (#857). */
 const TIMEOUT_MS = 120_000;
-const REFUSE = 2;
 const FAIL_COUNT = /^[^\S\n\r\u2028\u2029]*[1-9]\d* fail$/m;
 const FOLDER_REFUSED = "claude plugin test: ";
 const TEST_FLOOR =
@@ -162,8 +162,7 @@ function judge(sha, mod) {
 		);
 		return false;
 	}
-	writeFd(
-		2,
+	refuse(
 		`${r.output}\n\npre-push: ${name}'s plugin tests fail at ${at} on \`claude\` ${readClaudeVersionOnce() ?? "of unread version"}, so the push is refused (#857).\n` +
 			`  Fix the mod, commit, and push again; \`claude plugin test ${mod}\` reruns them on the working tree.\n`,
 	);
@@ -217,11 +216,11 @@ function main() {
 		);
 		return 0;
 	}
-	let refuse = false;
+	let refused = false;
 	for (const { sha, remoteSha } of parsePushes(stdin, { skipTags: true })) {
 		try {
 			for (const mod of touchedMods(sha, readBaseOf(sha, remoteSha)))
-				refuse = judge(sha, mod) || refuse;
+				refused = judge(sha, mod) || refused;
 		} catch (e) {
 			writeFd(
 				2,
@@ -229,7 +228,7 @@ function main() {
 			);
 		}
 	}
-	return refuse ? REFUSE : 0;
+	return refused ? REFUSE : 0;
 }
 
 process.exitCode = main();

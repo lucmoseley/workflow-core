@@ -1,7 +1,27 @@
 const { readFdAll } = require("./read-fd.js");
 const { readTopLevel } = require("./git-tree.js");
-const { caught } = require("./caught.js");
+const { caught, ignoreFailure } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
+
+const REFUSE = 2;
+
+/** @param {unknown} e */
+function exitRefusedOnCrash(e) {
+	writeFd(2, `${(e instanceof Error && e.stack) || String(e)}\n`);
+	process.exit(REFUSE);
+}
+
+/**
+ * #6812
+ * @param {string} text
+ * @returns {number}
+ */
+function refuse(text) {
+	if (!process.listeners("uncaughtException").includes(exitRefusedOnCrash))
+		process.on("uncaughtException", exitRefusedOnCrash);
+	ignoreFailure(() => writeFd(2, text));
+	return REFUSE;
+}
 
 /**
  * @param {string} gate
@@ -34,5 +54,7 @@ function runPrePushGate(unchecked, judge) {
 
 module.exports = {
 	buildUnchecked,
+	REFUSE,
+	refuse,
 	runPrePushGate,
 };
