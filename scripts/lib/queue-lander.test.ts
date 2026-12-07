@@ -709,7 +709,7 @@ describe("the green path", () => {
 		expect(remote.main).toBe(mergeSha("m1", members));
 	});
 
-	it("retakes a member pushed again since its batch's merge before merging that batch onto a moved main, though its old tip is green (#7129)", async () => {
+	it('retakes a member pushed again since its batch\'s merge before merging that batch onto a moved main, though its old tip is green, paired with "merges a batch again onto main where main moved under it since its merge" (#7129)', async () => {
 		const remote = buildRemoteOf("m1", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b2", pushedAt: 2 },

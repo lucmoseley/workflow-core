@@ -1113,8 +1113,7 @@ function mergeStep(b, s, base, main) {
 	const members = included(b);
 	const withdrawn = leaveWithdrawn(s, members);
 	if (withdrawn) return withdrawn;
-	const merges =
-		b.phase === "merging" || b.onto !== base || b.integration === null;
+	const merges = retakesMoved(b) || b.onto !== base || b.integration === null;
 	const moved =
 		merges || hasNoVerdict(b, s) ? retakeMoved(b, s, members) : null;
 	if (moved) return moved;
