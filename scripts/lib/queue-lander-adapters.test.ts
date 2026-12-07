@@ -66,6 +66,11 @@ const stubCoreScript = (core: string, rel: string, body: string) => {
 	fs.writeFileSync(path.join(core, rel), body);
 };
 
+const mergedSha = (r: { kind: string; sha?: string }) => {
+	expect(r.kind).toBe("merged");
+	return r.sha ?? "";
+};
+
 const onBatchPass = (body: string) =>
 	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
 
@@ -379,6 +384,104 @@ describe("merging a batch", () => {
 				defer: { onto: main, names: ["q", "r"] },
 			}),
 		).toMatchObject({ result: { kind: "merged" }, deferred: ["q"] });
+	});
+
+	describe("merging the same stack again (#7253)", () => {
+		const merges = (sha: string) => {
+			git(work, "fetch", "-q", work, sha);
+			return git(work, "log", "--format=%H %s", `${sha}`)
+				.split("\n")
+				.filter((l) => / Merge queue\//.test(l));
+		};
+		const mergeOf = (sha: string, name: string) =>
+			merges(sha).find((l) => l.includes(` Merge queue/${name} `));
+		it("re-merges only from a retaken member, keeping the merges before it", () => {
+			const seed = git(work, "rev-parse", "HEAD");
+			const [a, b, c] = ["a", "b", "c"].map((name, i) => ({
+				name,
+				sha: pushQueue(name, seed),
+				pushedAt: i,
+			}));
+			if (!a || !b || !c) throw new Error("three members");
+			const calls = stubHooks(["pre-commit"]);
+			const g = queueGit(work);
+			const first = mergedSha(g.mergeMembers(seed, [a, b, c]).result);
+			const moved = {
+				...b,
+				sha: pushQueue("b", b.sha, () =>
+					fs.writeFileSync(path.join(work, "b2.txt"), "b2"),
+				),
+			};
+			const ran = calls().length;
+
+			const again = mergedSha(g.mergeMembers(seed, [a, moved, c]).result);
+
+			expect(
+				calls()
+					.slice(ran)
+					.map((l) => l.trimEnd()),
+			).toEqual([
+				"pre-commit --gates=merge",
+				"pre-commit --gates=merge",
+				"pre-commit",
+			]);
+			expect(mergeOf(again, "a")).toBe(mergeOf(first, "a"));
+			expect(mergeOf(again, "b")).not.toBe(mergeOf(first, "b"));
+			expect(git(work, "show", `${again}:b2.txt`)).toBe("b2");
+		});
+
+		it("re-merges only the members after one dropped mid-stack, onto the last good merge", () => {
+			const seed = git(work, "rev-parse", "HEAD");
+			const clash = (body: string) => () =>
+				fs.writeFileSync(path.join(work, "clash.md"), body);
+			const a = {
+				name: "a",
+				sha: pushQueue("a", seed, clash("one")),
+				pushedAt: 1,
+			};
+			const b = {
+				name: "b",
+				sha: pushQueue("b", seed, clash("two")),
+				pushedAt: 2,
+			};
+			const c = { name: "c", sha: pushQueue("c", seed), pushedAt: 3 };
+			const calls = stubHooks(["pre-commit"]);
+			const g = queueGit(work);
+			expect(g.mergeMembers(seed, [a, b, c]).result).toMatchObject({
+				kind: "conflict",
+				name: "b",
+			});
+			const ran = calls().length;
+
+			const merged = mergedSha(g.mergeMembers(seed, [a, c]).result);
+
+			expect(
+				calls()
+					.slice(ran)
+					.map((l) => l.trimEnd()),
+			).toEqual(["pre-commit --gates=merge", "pre-commit"]);
+			expect(merges(merged)).toHaveLength(2);
+		});
+
+		it("defers a member after a kept prefix as it would after that prefix merged anew", () => {
+			const seed = git(work, "rev-parse", "HEAD");
+			const main = pushQueue("main", seed);
+			const p = { name: "p", sha: pushQueue("p", seed), pushedAt: 1 };
+			const q = { name: "q", sha: pushQueue("q", seed), pushedAt: 2 };
+			stubHooks(
+				["pre-commit"],
+				'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
+			);
+			const g = queueGit(work);
+			mergedSha(g.mergeMembers(main, [p]).result);
+
+			const { result, deferred } = g.mergeMembers(main, [p, q], {
+				defer: { onto: main, names: ["q"] },
+			});
+
+			expect(deferred).toEqual(["q"]);
+			expect(merges(mergedSha(result))).toHaveLength(1);
+		});
 	});
 
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
@@ -898,18 +1001,13 @@ describe("the adapters", () => {
 			g.refs();
 			return g.mergeMembers(seed, members(a, b)).result;
 		};
-		const landed = (r: ReturnType<typeof merge>) => {
-			expect(r.kind).toBe("merged");
-			return r.kind === "merged" ? r.sha : "";
-		};
-
 		it("lands a merge whose text-merged copy is clean but stale", () => {
 			const seed = seeded(counting);
 			const a = pushGenerated("a", seed);
 			const b = pushGenerated("b", seed);
 			expect(genAt(a)).toBe(genAt(b));
 
-			const sha = landed(merge(seed, a, b));
+			const sha = mergedSha(merge(seed, a, b));
 
 			expect(genAt(sha)).toBe(`${Number(genAt(a)) + 1}\n`);
 		});
@@ -919,7 +1017,7 @@ describe("the adapters", () => {
 			const a = pushGenerated("a", seed);
 			const b = pushGenerated("b", seed);
 
-			const sha = landed(merge(seed, a, b));
+			const sha = mergedSha(merge(seed, a, b));
 
 			expect(genAt(sha)).toBe(`${txtsAt(sha).sort().join("\n")}\n`);
 			expect(txtsAt(sha)).toEqual(expect.arrayContaining(["a.txt", "b.txt"]));
@@ -932,9 +1030,35 @@ describe("the adapters", () => {
 			);
 			const b = pushGenerated("b", seed);
 
-			const sha = landed(merge(seed, a, b));
+			const sha = mergedSha(merge(seed, a, b));
 
 			expect(genAt(sha)).toBe(`${txtsAt(sha).length}\n`);
+		});
+
+		it("renders once per stack, in a commit the sha given to `started` carries (#7253)", () => {
+			const runs = path.join(tmp, "gen.runs");
+			const seed = seeded(
+				`require("node:fs").appendFileSync(${JSON.stringify(runs)}, "run\\n");${listing}`,
+			);
+			const a = pushGenerated("a", seed);
+			const b = pushGenerated("b", seed);
+			fs.rmSync(runs, { force: true });
+			const started: string[] = [];
+			const g = queueGit(work, { regenerated: generated, ciRepeats: true });
+			g.refs();
+
+			const sha = mergedSha(
+				g.mergeMembers(seed, members(a, b), {
+					started: (at) => started.push(at),
+				}).result,
+			);
+
+			expect(fs.readFileSync(runs, "utf8")).toBe("run\n");
+			expect(started).toEqual([sha]);
+			expect(git(work, "log", "-1", "--format=%s", sha)).toBe(
+				"Regenerate the batch's derived files",
+			);
+			expect(genAt(sha)).toBe(`${txtsAt(sha).sort().join("\n")}\n`);
 		});
 
 		it("still drops a merge conflicting in any other file, naming that file", () => {
