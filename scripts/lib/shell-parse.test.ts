@@ -9160,21 +9160,21 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		);
 	const held = [WORKTREE, SHARED];
 	const doubted = ["", SHARED];
-	const set = `export GIT_DIR=${WORKTREE}/.git`;
+	const exportGitDir = `export GIT_DIR=${WORKTREE}/.git`;
 
 	it.each([
-		[`c && ${set} && git checkout x`, held],
-		[`c && d && ${set} && git checkout x`, held],
-		[`c && ${set} && d | git checkout x`, held],
-		[`c && ${set}; git checkout x`, doubted],
-		[`c && ${set} && d; git checkout x`, doubted],
-		[`c && ${set} && d || git checkout x`, doubted],
-		[`c || ${set} && git checkout x`, doubted],
-		[`${set}; c && unset GIT_DIR && git checkout x`, [SHARED]],
-		[`${set}; c && export -n GIT_DIR && git checkout x`, [SHARED]],
-		[`${set}; c && unset GIT_DIR; git checkout x`, doubted],
+		[`c && ${exportGitDir} && git checkout x`, held],
+		[`c && d && ${exportGitDir} && git checkout x`, held],
+		[`c && ${exportGitDir} && d | git checkout x`, held],
+		[`c && ${exportGitDir}; git checkout x`, doubted],
+		[`c && ${exportGitDir} && d; git checkout x`, doubted],
+		[`c && ${exportGitDir} && d || git checkout x`, doubted],
+		[`c || ${exportGitDir} && git checkout x`, doubted],
+		[`${exportGitDir}; c && unset GIT_DIR && git checkout x`, [SHARED]],
+		[`${exportGitDir}; c && export -n GIT_DIR && git checkout x`, [SHARED]],
+		[`${exportGitDir}; c && unset GIT_DIR; git checkout x`, doubted],
 	])(
-		"reads an && export for the rest of its own chain alone: %s (#7218)",
+		"holds an && export or unset of a git variable for its own chain alone: %s (#7218)",
 		(command, expected) => {
 			expect(strictTrees(command)).toEqual(expected);
 		},
