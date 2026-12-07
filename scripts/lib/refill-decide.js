@@ -14,7 +14,7 @@ const { loneCommandOf, TAKES_PREFIX } = require("./takes-label.js");
 const { withoutStamps } = require("./stamp-paths.js");
 const { buildRowPrompt } = require("./unclosed-launch.js");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
-const { isLandingRepair } = require("./landing-repair.js");
+const { isLandingRepair } = require("./landing-repair.mts");
 const { UUID } = require("./session-uuid.js");
 const {
 	BREAKER_OPEN,

@@ -1,5 +1,4 @@
-const { readText } = require("./file-read.js");
-const { parseJsonl } = require("./jsonl.js");
+const { readJsonlRecord } = require("./jsonl-record.mts");
 const { THROUGHPUT_RECORD_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
 const { appendRetained } = require("./retained-jsonl.js");
@@ -52,13 +51,8 @@ const WORKING_STATES = new Set(["working", "running"]);
 const breakerRecordPath = () => refillPath(".refill-breaker.jsonl");
 
 /** @returns {BreakerEvent[]|null} */
-function readBreakerRecord() {
-	const read = readText(breakerRecordPath());
-	if (read.state === "absent") return [];
-	return read.state === "read"
-		? /** @type {BreakerEvent[]} */ (parseJsonl(read.data).rows)
-		: null;
-}
+const readBreakerRecord = () =>
+	/** @type {BreakerEvent[]|null} */ (readJsonlRecord(breakerRecordPath()));
 
 /**
  * @param {BreakerEvent[]} events
@@ -390,7 +384,6 @@ function stepBreakers({ roots, launches, read, now }) {
  * @returns {{event: BreakerEvent} | {refused: string}}
  */
 function buildHandClose(record, { root, reason, now }) {
-	if (reason.trim() === "") return { refused: "--reason is empty" };
 	if (foldBreaker(record, root).state === "closed")
 		return { refused: `the throughput breaker in ${root} is already closed` };
 	return {

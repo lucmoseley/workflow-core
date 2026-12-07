@@ -7,6 +7,7 @@ const { gateRunLogPath, readGateRunsAt } = require("./gate-seat.js");
 const { gitOrNull } = require("./git.js");
 const { jobDirPath, readJobCwd, shortJobId } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
+const { readJsonlRecord } = require("./jsonl-record.mts");
 const { ownQueueName } = require("./landing-refs.js");
 const { isLoopJob, jobKeyOf, loopJobsPath } = require("./loop-jobs.js");
 const { queueGit } = require("./queue-lander-adapters.js");
@@ -60,14 +61,6 @@ function readMainCommits(root, since) {
 			const [sha = "", ct = "0"] = line.split(" ");
 			return { sha, at: Number(ct) * 1000 };
 		});
-}
-
-/** @param {string|null} file @returns {Record<string, unknown>[]|null} */
-function readRows(file) {
-	if (file === null) return null;
-	const read = readText(file);
-	if (read.state === "absent") return [];
-	return read.state === "read" ? parseJsonl(read.data).rows : null;
 }
 
 /** @param {string} root @returns {GateRun[]|null} */
@@ -156,7 +149,7 @@ const launchJobsOf = (launches, now) => [
  *  timelinesUnread: string[]}>, recordRead: boolean}}
  */
 function readLoopSessions({ roots, launches, lookbackOf, now }) {
-	const record = readRows(loopJobsPath());
+	const record = readJsonlRecord(loopJobsPath());
 	const recorded = foldLoopJobs(record ?? []);
 	/** @type {Map<string, TimedJob>} */
 	const timed = new Map();

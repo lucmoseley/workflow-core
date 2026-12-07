@@ -1887,7 +1887,8 @@ describe("set --close-breaker (#7133)", () => {
 		fs.mkdirSync(ledger());
 		const r = await run("set", "--close-breaker", "wfc", "--reason", "x");
 		expect(r.status).toBe(1);
-		expect(r.stderr).toContain("its record will not read");
+		expect(r.stderr).toContain(`its record ${ledger()} will not read`);
+		expect(r.stderr).toContain("make it a readable JSON-lines file");
 	});
 
 	it("refuses a breaker already closed, writing nothing", async () => {
@@ -1902,6 +1903,10 @@ describe("set --close-breaker (#7133)", () => {
 
 	it.each([
 		[["--close-breaker", "wfc"], "--close-breaker needs --reason <text>"],
+		[
+			["--close-breaker", "wfc", "--reason", " "],
+			"--close-breaker needs --reason <text>",
+		],
 		[
 			["--close-breaker", "wfc", "--reason", "x", "--pause"],
 			"--close-breaker takes only --reason, not --pause",

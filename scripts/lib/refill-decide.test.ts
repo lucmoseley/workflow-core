@@ -1599,6 +1599,16 @@ describe("an open throughput breaker (#5275)", () => {
 			expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
 			expect(d.launches.map((l) => l.repair)).toEqual([undefined, true]);
 		});
+
+		it("marks an alarm ranked ahead of the trial as repair, leaving the trial's room to the ordinary row", () => {
+			const d = tick({
+				frontier: [alarm, buildRow("wfc", 1)],
+				freeSlots: 3,
+				breakerRoom: { wfc: 1 },
+			});
+			expect(launched(d)).toEqual(["wfc#2", "wfc#1"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([true, undefined]);
+		});
 	});
 });
 

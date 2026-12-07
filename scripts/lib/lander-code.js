@@ -2,7 +2,7 @@ const { loadedUnder } = require("./esm-closure.mts");
 const { execGit } = require("./git.js");
 const { LANDER_GIT_TIMEOUT_MS } = require("./lander-git.js");
 const { relativeUnder } = require("./is-under.mts");
-const { isLanderCode } = require("./landing-repair.js");
+const { isLanderCode } = require("./landing-repair.mts");
 
 /** @typedef {{sha: string, loaded: () => string[]}} RunCode */
 

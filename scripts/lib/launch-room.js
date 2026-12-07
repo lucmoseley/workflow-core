@@ -106,7 +106,6 @@ function buildLaunchRoom(input) {
 		repairOpen: (root) =>
 			isBreakerOpen(root) &&
 			!probeHeld.has(root) &&
-			launch.left(root) <= 0 &&
 			unprovenRoom(input, root) > 0 &&
 			!repairing.has(root),
 		/** @param {string} root */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLandingRepair } from "./landing-repair.js";
+import { isLandingRepair } from "./landing-repair.mts";
 
 describe("isLandingRepair (#7133)", () => {
 	const writing = (...writeSet: string[]) =>

@@ -65,11 +65,6 @@ const {
 	readTickRefusal,
 } = require("./lib/refill-repos.js");
 const loop = require("./lib/refill-loop.js");
-const {
-	appendBreakerEvents,
-	buildHandClose,
-	readBreakerRecord,
-} = require("./lib/refill-breaker.js");
 const { isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
@@ -637,14 +632,14 @@ function set(parsed) {
 
 /**
  * @param {string[]} others
- * @param {boolean} reasoned
+ * @param {string} reason
  * @param {string} name
  * @returns {string|null}
  */
-function closeUsageOf(others, reasoned, name) {
+function closeUsageOf(others, reason, name) {
 	if (others.length > 0)
 		return `--close-breaker takes only --reason, not ${others.join(", ")}`;
-	if (!reasoned) return "--close-breaker needs --reason <text>";
+	if (reason === "") return "--close-breaker needs --reason <text>";
 	return readCheckoutRefusal(name, homeDir());
 }
 
@@ -654,21 +649,32 @@ function closeBreaker({ flags, lists }) {
 	const others = [...Object.keys(flags), ...Object.keys(lists)].filter(
 		(f) => f !== "--close-breaker" && f !== "--reason",
 	);
-	const usage = closeUsageOf(others, flags["--reason"] !== undefined, name);
+	const reason =
+		typeof flags["--reason"] === "string" ? flags["--reason"].trim() : "";
+	const usage = closeUsageOf(others, reason, name);
 	if (usage !== null) {
 		refuseUsage(buildNotice(usage, null, name));
 		return 2;
 	}
+	const {
+		appendBreakerEvents,
+		breakerRecordPath,
+		buildHandClose,
+		readBreakerRecord,
+	} = require("./lib/refill-breaker.js");
 	const root = path.join(homeDir(), name);
 	const record = readBreakerRecord();
 	if (record === null)
 		return refuseWrite(
 			"breaker not closed",
-			buildNotice("its record will not read"),
+			buildNotice(
+				`its record ${breakerRecordPath()} will not read`,
+				"make it a readable JSON-lines file, then run this again",
+			),
 		);
 	const close = buildHandClose(record, {
 		root,
-		reason: String(flags["--reason"]),
+		reason,
 		now: now(),
 	});
 	if ("refused" in close)

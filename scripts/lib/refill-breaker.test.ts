@@ -592,12 +592,9 @@ describe("buildHandClose", () => {
 			});
 	});
 
-	it("refuses a breaker already closed, or an empty reason", () => {
+	it("refuses a breaker already closed", () => {
 		expect(buildHandClose([], { root: DV, reason: "x", now: NOW })).toEqual({
 			refused: `the throughput breaker in ${DV} is already closed`,
-		});
-		expect(buildHandClose(open, { root: DV, reason: " ", now: NOW })).toEqual({
-			refused: "--reason is empty",
 		});
 	});
 });
