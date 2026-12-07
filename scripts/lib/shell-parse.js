@@ -4727,7 +4727,7 @@ function evalScopeAt(walk, leading) {
  */
 function childScopeAt(walk, { wrapperWords, envClears }) {
 	const scope = buildScratchScope(walk.scope, copyVars(walk.scope));
-	enterChildShell(scope, false);
+	enterChildShell(scope, CHILD_SHELL_MARK);
 	let from = 0;
 	for (const clear of [...envClears, null]) {
 		const to = clear?.at ?? wrapperWords.length;
