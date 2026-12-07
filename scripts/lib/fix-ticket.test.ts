@@ -6,6 +6,7 @@ import { buildDropAcceptance } from "./drop-evidence.js";
 import { dropTicketFiler } from "./fix-ticket.js";
 import { parseGateRefusal } from "./lander-git.js";
 import type { Drop } from "./queue-lander.js";
+import { buildSimilarRefusal } from "./similar-titles.js";
 
 const require = createRequire(__filename);
 // #5529
@@ -42,6 +43,7 @@ describe("dropTicketFiler", () => {
 			refuseParent = null as string | null,
 			stderr = "file-issue: rule:x refused it\n",
 			had = [] as { n: number; text: string }[],
+			similar = [] as number[],
 		} = {},
 	) {
 		const files: { args: string[]; input: string }[] = [];
@@ -56,7 +58,6 @@ describe("dropTicketFiler", () => {
 				return subjects;
 			},
 			openUnits: (parent) => units[String(parent)] ?? [],
-			similar: () => listed,
 			openTitled: (prefix) =>
 				listed
 					.filter((c) => c.title.startsWith(prefix))
@@ -74,6 +75,12 @@ describe("dropTicketFiler", () => {
 			},
 			fileIssue: (args, input) => {
 				files.push({ args, input });
+				if (similar.length > 0 && !args.includes("--distinct-from"))
+					return {
+						status: 2,
+						stdout: "",
+						stderr: `file-issue: Open issues whose titles resemble this one — a duplicate, or its natural parent?\n${buildSimilarRefusal(similar, similar)}\n`,
+					};
 				if (refuseParent !== null && args.includes("--parent"))
 					return {
 						status: 2,
@@ -100,8 +107,14 @@ describe("dropTicketFiler", () => {
 			said: (d: Partial<Drop> = {}) =>
 				tracker.fileDropTicket({ ...DROP, ...d }, HELD).line,
 			found: () => tracker.findDropTicket(DROP.name),
-			close: (n: number, main: string) =>
-				tracker.closeDropTicket(n, DROP, main),
+			close: (
+				n: number,
+				by: { ref: string; sha: string; how: string } = {
+					ref: "main",
+					sha: M,
+					how: "the dropped tip is in its history",
+				},
+			) => tracker.closeDropTicket(n, DROP, by),
 			files,
 			ranges,
 			reopened,
@@ -234,16 +247,16 @@ describe("dropTicketFiler", () => {
 		expect(f.comments).toEqual([]);
 	});
 
-	it("closes an open ticket with a comment naming the main sha that holds the work, and leaves a closed one alone", () => {
+	it("closes an open ticket with a comment naming the main sha that holds the work and how, and leaves a closed one alone", () => {
 		const f = dropFiler([], { 5: "open", 6: "closed" });
 
-		f.close(5, M);
-		f.close(6, M);
+		f.close(5);
+		f.close(6);
 
 		expect(f.closes).toEqual([
 			{
 				n: 5,
-				comment: `Closed by the queue lander: \`main\` at ${M} holds the work of \`queue/wt-1\` dropped at ${A}.`,
+				comment: `Closed by the queue lander: \`main\` at ${M} holds the work of \`queue/wt-1\` dropped at ${A}: the dropped tip is in its history.`,
 			},
 		]);
 		expect(f.bodies).toEqual([
@@ -253,6 +266,24 @@ describe("dropTicketFiler", () => {
 					`- [ ] ${buildDropAcceptance(DROP)}`,
 					`- [x] ${buildDropAcceptance(DROP)}`,
 				),
+			},
+		]);
+	});
+
+	it("closes a ticket whose work a live queue ref carries with a comment naming that ref, its sha and how, and that it is not on main yet (#7117)", () => {
+		const f = dropFiler([], { 5: "open" });
+		const Q = "e".repeat(40);
+
+		f.close(5, {
+			ref: "queue/implement-9-new",
+			sha: Q,
+			how: "a Relands line there names the dropped tip",
+		});
+
+		expect(f.closes).toEqual([
+			{
+				n: 5,
+				comment: `Closed by the queue lander: \`queue/implement-9-new\` at ${Q} holds the work of \`queue/wt-1\` dropped at ${A}: a Relands line there names the dropped tip. That ref is not on \`main\` yet, so \`dropped/wt-1\` stays until \`main\` holds the work.`,
 			},
 		]);
 	});
@@ -361,15 +392,17 @@ describe("dropTicketFiler", () => {
 		);
 	});
 
-	it("names every other listed title distinct", () => {
-		const f = dropFiler(["Tidy"], {}, [
-			{ number: 5, title: "Tidy" },
-			{ number: 6, title: "Tidy fixes" },
-		]);
+	it("files a ticket whose title resembles open issues' by naming as distinct the ones file-issue's own read lists (#7168; pairs with \"files standalone where no commit cites a ticket\")", () => {
+		const f = dropFiler(["Tidy"], {}, [], { similar: [5, 6] });
 
-		f.said();
-
-		expect(flag(f.files[0].args, "--distinct-from")).toBe("5,6");
+		expect(f.said()).toBe("Filed #9: https://x/9");
+		expect(
+			f.files.map((c) =>
+				c.args.includes("--distinct-from")
+					? flag(c.args, "--distinct-from")
+					: null,
+			),
+		).toEqual([null, "5,6"]);
 	});
 
 	it("files an unassigned takes:implement sub-issue of the ticket the newest citing commit cites, titled by the queue ref's name alone, naming the ref, sha, dropped ref, conflicted files and the trailer that settles a changed re-landing", () => {

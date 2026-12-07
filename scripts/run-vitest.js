@@ -120,6 +120,7 @@ const {
 /** @typedef {import("./lib/launch-route.js").LaunchRoute} LaunchRoute */
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
+const { scriptPath } = require("./lib/script-path.js");
 const { nameTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
@@ -565,6 +566,22 @@ function withLaunch(options, fields) {
 }
 
 /**
+ * @param {string} bin
+ * @param {Error} error
+ * @param {string} depsRoot
+ * @returns {string}
+ */
+function spawnFault(bin, error, depsRoot) {
+	const said = `vitest could not be run from ${bin}: ${error}\n`;
+	if (
+		!bin.endsWith(path.join("node_modules", ".bin", "vitest")) ||
+		fs.existsSync(path.join(depsRoot, "node_modules"))
+	)
+		return said;
+	return `${said}${depsRoot} has no node_modules, so no vitest. Link the dependency store into it, then re-run:\n  node ${scriptPath("session-checkout.js")} attach ${shellQuote(depsRoot)}\n`;
+}
+
+/**
  * @param {string[]} argv
  * @param {{ spawnFn?: SpawnVitest, root?: string, fs?: WrapperFs, bin?: string, stall?: number, ceiling?: number, inflightFile?: string, timingsFile?: string,
  *    expand?: typeof expandChanged, out?: { write: (s: string) => unknown },
@@ -574,7 +591,7 @@ function withLaunch(options, fields) {
  *    admission?: PartAdmission|null,
  *    readAdmission?: ((words: string[]) => PartAdmission|null)|null,
  *    yieldCpu?: (child: { pid?: number }, options: { err: Writer }) => unknown,
- *    killCarrier?: typeof killPid }} options
+ *    killCarrier?: typeof killPid, depsRoot?: string }} options
  * @returns {Promise<number>}
  */
 function runOnce(
@@ -600,6 +617,7 @@ function runOnce(
 		killCarrier = killPid,
 		admission: admitted = null,
 		readAdmission = null,
+		depsRoot = root,
 		...expandOptions
 	},
 ) {
@@ -726,7 +744,7 @@ function runOnce(
 		onSpawn(admission?.mode === "peak" ? { chargeMb: admission.p99Mb } : {});
 
 		child.on("error", (error) => {
-			err.write(`vitest could not be run from ${bin}: ${error}\n`);
+			err.write(spawnFault(bin, error, depsRoot));
 		});
 
 		/** @type {ReturnType<typeof setTimeout>|null} */
@@ -1415,6 +1433,7 @@ function runIsolated(argv, options) {
 			runOnce(argv, {
 				...withLaunch(options, { isolated: true }),
 				root: dir,
+				depsRoot: root,
 			}),
 		teardown,
 	);
@@ -1466,6 +1485,7 @@ function runSnapshot(route, options) {
 			runOnce(inSnapshot(route.rest, root), {
 				...withLaunch(options, { isolated: true }),
 				root: dir,
+				depsRoot: root,
 			}),
 		teardown,
 	);

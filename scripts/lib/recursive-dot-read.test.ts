@@ -165,6 +165,11 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"a search in a later segment",
 		],
 		[
+			"f=-r; grep $f PAT",
+			"f=-r; grep $f PAT <EXP>",
+			"a recursive flag a variable settles, judged as bash runs it (#7192)",
+		],
+		[
 			'flock /l -c "grep -rn gp_begin ."',
 			"grep -rn gp_begin <EXP>",
 			"a flock -c string's search",

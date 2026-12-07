@@ -137,12 +137,13 @@ function escapeSetter(command, spans, ctx) {
 		},
 		{
 			...ctx,
-			everyPass: true,
-			onReplaySpent: () =>
-				ctx.log(
-					"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
-					command,
-				),
+			everyPass: {
+				onSpent: () =>
+					ctx.log(
+						"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
+						command,
+					),
+			},
 			judged: (cmd) => {
 				const named = isNamed(asWritten(cmd.segment, cmd.spans));
 				return (

@@ -24,7 +24,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { worktreeLabel } from "./lib/session-worktrees.js";
-import { buildDistinctFromHint } from "./lib/similar-titles.js";
+import { buildSimilarRefusal } from "./lib/similar-titles.js";
 
 const SCRIPT = path.join(__dirname, "check-orphaned-edits.js");
 const HOUR = 3_600_000;
@@ -326,10 +326,7 @@ describe("check-orphaned-edits", () => {
 
 		it("names the titles file-issue.js lists as distinct, and files", async () => {
 			dirty("a.txt", 30);
-			fakeFiler(
-				0,
-				`Nothing filed: #3 is not yet checked. Re-run with ${buildDistinctFromHint([3, 4])}`,
-			);
+			fakeFiler(0, buildSimilarRefusal([3], [3, 4]));
 			await run();
 
 			const calls = readFilings();

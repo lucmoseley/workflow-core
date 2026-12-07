@@ -88,6 +88,17 @@ function docPath(name, env = process.env) {
 }
 
 /**
+ * #7283
+ * @param {string} name
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+function docCitation(name, env = process.env) {
+	const span = `\`docs/${name}\``;
+	return isCoreRepo(env) ? span : `workflow-core's ${span}`;
+}
+
+/**
  * @param {string} rel
  * @returns {string}
  */
@@ -204,6 +215,7 @@ module.exports = {
 	scriptPath,
 	coreScriptPath,
 	docPath,
+	docCitation,
 	corePath,
 	expandPastePaths,
 	resolveScriptPaths,

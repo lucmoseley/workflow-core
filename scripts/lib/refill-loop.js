@@ -409,10 +409,10 @@ const buildSeatText = (l) =>
 
 /**
  * @param {{root: string, prompt: string, seat: string, reason?: string,
- *   releaseBump?: true}[]} launches
+ *   releaseBump?: true, repair?: true}[]} launches
  */
 const buildLaunchLine = (launches) =>
-	`launch ${launches.map((l) => `${launchName(l)}${l.releaseBump ? " (release bump)" : ""} ${buildSeatText(l)}`).join("; ")}`;
+	`launch ${launches.map((l) => `${launchName(l)}${l.releaseBump ? " (release bump)" : ""}${l.repair ? " (landing repair, through the open breaker)" : ""} ${buildSeatText(l)}`).join("; ")}`;
 
 /** @param {import("./refill-decide.js").Decision} d */
 function summaryOf(d) {

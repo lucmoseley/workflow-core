@@ -78,6 +78,42 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"f() { gh $x create --fill; }; x=pr; f",
+		"f() { $x pr create --fill; }; x=gh; f",
+	])(
+		"%s is denied, its function body read with the caller's values (#7041)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it("passes a function body its caller settles to a read (#7041)", () => {
+		expect(denial("f() { gh $x create --fill; }; x=view; f")).toBeNull();
+	});
+
+	it("denies a loop's later pass that settles the call (#7041)", () => {
+		expect(
+			denial("x=view; for i in 1 2; do gh pr $x --fill; x=create; done"),
+		).toContain("opens a pull request");
+	});
+
+	it.each([
+		"b=spike/x; for i in 1 2; do git push origin $b; b=$(cat y); done",
+		"f() { gh $x create --fill; }; x=pr; f",
+		"f() { git $x origin main; }; x=push; f",
+	])("%s is denied once its replay spends the step budget (#7041)", (tail) => {
+		const pad = `for a in 1; do ${Array.from({ length: 2100 }, () => "true").join("; ")}; done`;
+		expect(denial(`${pad}; ${tail}`)).toContain("past what this guard reads");
+	});
+
+	it("denies a -c script whose replay spends the step budget (#7041)", () => {
+		const pad = `for a in 1; do ${Array.from({ length: 2100 }, () => "true").join("; ")}; done`;
+		expect(
+			denial(`bash -c '${pad}; f() { gh $x create --fill; }; x=pr; f'`),
+		).toContain("past what this guard reads");
+	});
+
+	it.each([
 		'x=-c; bash $x "gh pr create"',
 		'x=-c; sh $x "gh pr create"',
 		'x="-n 1"; xargs $x gh pr create',
@@ -99,6 +135,17 @@ describe("a pull request is denied", () => {
 		"case a in a) true && x=gh && $x pr create --fill ;; esac",
 	])(
 		"%s, a word assigned earlier on the line or in its own && chain (#7040)",
+		(command) => {
+			expect(denial(command)).toContain("opens a pull request");
+		},
+	);
+
+	it.each([
+		"true && x=gh && $x pr create --fill &",
+		"true && x=pr && gh $x create --fill &",
+		"true && x=gh && $x pr create --fill & wait",
+	])(
+		"%s, a word assigned in its own backgrounded && chain (#7138)",
 		(command) => {
 			expect(denial(command)).toContain("opens a pull request");
 		},
@@ -210,6 +257,24 @@ describe("a pull request is denied", () => {
 		},
 	);
 
+	it.each([
+		"y=create; gh pr $y",
+		"x=gh; y=pr; $x $y create",
+		"y=api; gh $y -X POST repos/o/r/pulls",
+		"f=--repo; gh pr $f o/r create",
+		"r=--repo=o/r; gh pr $r create",
+		"m=POST; gh api -X $m repos/o/r/pulls",
+		"e=repos/o/r/pulls; gh api -X POST $e",
+	])("%s, a gh word held in a variable (#6976)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it("a pr held in a variable, on a part the line-split fallback read, is refused (#6976)", () => {
+		expect(
+			denial('x="a\nb"; y=pr; gh $y create --fill; echo "\ngit s"'),
+		).toContain("rule:parse-fallback");
+	});
+
 	it("bash fed gh pr create by a heredoc (#6689)", () => {
 		const why = denial("bash <<OUT\ngh pr create --fill\nOUT");
 		expect(why).toContain("opens a pull request");
@@ -299,6 +364,25 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(logs.join("\n")).toContain("GH_REPO override");
 	});
 
+	it.each(["s=dependabot/x; gh pr merge $s"])(
+		"%s is denied from the branch the variable holds (#6976)",
+		(command) => {
+			const why = denial(command, shared, ghAnswering("exit 1"));
+			expect(why).toContain("merges a Dependabot pull request");
+			expect(why).toContain(readRuleText("dependabot-merge"));
+			expect(readCalls()).toBe("");
+		},
+	);
+
+	it.each(["r=o/r; gh pr merge 12 -R $r"])(
+		"%s is denied after a lookup in the repo the variable holds (#6976)",
+		(command) => {
+			const why = denial(command, shared, ghAnswering("echo true"));
+			expect(why).toContain(readRuleText("dependabot-merge"));
+			expect(readCalls()).toContain("pr view 12 -R o/r --json");
+		},
+	);
+
 	it("looks the PR up from the directory the command runs in", () => {
 		denial(
 			`cd ${elsewhere} && gh pr merge 12`,
@@ -341,6 +425,7 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"gh pr merge --disable-auto 12",
 		"gh pr merge --help",
 		"echo gh pr merge 12",
+		"s=feature-x; gh pr merge $s",
 	])("%s passes silently where it is not Dependabot's merge", (command) => {
 		expect(denial(command, shared, ghAnswering("echo false"))).toBeNull();
 		expect(logs).toEqual([]);
@@ -483,6 +568,13 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
 		'IFS=:; x="gh pr create --fill"; $x',
 		'IFS=; x="gh pr create --fill"; $x',
+		"y=view; gh pr $y 12",
+		"y=issue; gh $y create -t x -b y",
+		"m=GET; gh api -X $m repos/o/r/pulls -f state=open",
+		"f=--repo; gh pr $f o/r view 12",
+		"r=--repo=o/r; gh pr $r view 12",
+		"e=repos/o/r/issues; gh api $e",
+		'x="a\nb"; y=issue; gh $y create -t x -b y; echo "\ngit s"',
 		"gh pr view 12",
 		"gh pr create --help",
 		"gh api repos/o/r/pulls",

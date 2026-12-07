@@ -196,14 +196,14 @@ function queueRefStates(r) {
  */
 function standingOf(d, held) {
 	if (d.state === "settled")
-		return d.settledOn === undefined
+		return d.settled === undefined
 			? "settled"
-			: `settled at ${short(d.settledOn)}`;
+			: `settled in ${d.settled.ref} at ${short(d.settled.sha)}`;
 	if (d.ticket !== null) return `fix ticket #${d.ticket}`;
 	if (held) return "held: a newer push waits";
 	return d.filingRefused === undefined
 		? "returned to this session; no ticket while it works"
-		: `no fix ticket, its filing refused for good: ${d.filingRefused}`;
+		: `no fix ticket, its filing refused, tried again each lander run: ${d.filingRefused}`;
 }
 
 /** @param {Extract<RefState, {state: "dropped"}>} s */

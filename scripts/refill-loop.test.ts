@@ -9,6 +9,7 @@ import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { writeCostTable } from "./lib/cost-table-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { readJsonl } from "./lib/jsonl.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { withPanelSource } from "./lib/refill-commands.js";
 import { writeCheckout } from "./lib/refill-loop-fixture.ts";
@@ -1838,5 +1839,88 @@ describe("the command line", () => {
 	it("refuses a stray flag or no command at all", async () => {
 		expect((await run("status", "--now")).status).toBe(2);
 		expect((await run()).status).toBe(2);
+	});
+});
+
+describe("set --close-breaker (#7133)", () => {
+	const ledger = () => path.join(dir, ".refill-breaker.jsonl");
+	const repo = () => path.join(dir, "wfc");
+	const readEvents = () => readJsonl(ledger())?.rows ?? [];
+	const openBreaker = () => {
+		fs.mkdirSync(path.join(repo(), ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(repo(), ".claude", "workflow-core.json"),
+			"{}\n",
+		);
+		fs.writeFileSync(
+			ledger(),
+			`${JSON.stringify({ at: AT, repo: repo(), event: "open", rate: 0.1, workingHours: 14 })}\n`,
+		);
+	};
+
+	it("writes the close event with its reason", async () => {
+		openBreaker();
+		const r = await runAt(
+			LATER,
+			"set",
+			"--close-breaker",
+			"wfc",
+			"--reason",
+			"landing jammed",
+		);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("closed the throughput breaker");
+		expect(readEvents().at(-1)).toEqual(
+			expect.objectContaining({
+				at: LATER,
+				repo: repo(),
+				event: "close",
+				reason: "landing jammed",
+			}),
+		);
+	});
+
+	it("refuses where the record will not read", async () => {
+		openBreaker();
+		fs.rmSync(ledger());
+		fs.mkdirSync(ledger());
+		const r = await run("set", "--close-breaker", "wfc", "--reason", "x");
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(`its record ${ledger()} will not read`);
+		expect(r.stderr).toContain("make it a readable JSON-lines file");
+	});
+
+	it("refuses a breaker already closed, writing nothing", async () => {
+		openBreaker();
+		const args = ["set", "--close-breaker", "wfc", "--reason", "x"];
+		expect((await run(...args)).status).toBe(0);
+		const again = await run(...args);
+		expect(again.status).toBe(1);
+		expect(again.stderr).toContain("already closed");
+		expect(readEvents()).toHaveLength(2);
+	});
+
+	it.each([
+		[["--close-breaker", "wfc"], "--close-breaker needs --reason <text>"],
+		[
+			["--close-breaker", "wfc", "--reason", " "],
+			"--close-breaker needs --reason <text>",
+		],
+		[
+			["--close-breaker", "wfc", "--reason", "x", "--pause"],
+			"--close-breaker takes only --reason, not --pause",
+		],
+		[["--reason", "x"], "--reason goes with --close-breaker"],
+		[
+			["--close-breaker", "nope", "--reason", "x"],
+			"nope is no workflow-core checkout",
+		],
+	])("refuses %j as a usage error", async (flags, why) => {
+		openBreaker();
+		const r = await run("set", ...flags);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(why);
+		expect(readEvents()).toHaveLength(1);
 	});
 });

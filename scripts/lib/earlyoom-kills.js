@@ -16,7 +16,7 @@ const {
 	toSecond,
 } = require("./journalctl.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { docPath } = require("./script-path.js");
+const { docCitation } = require("./script-path.js");
 
 // guess, #3082
 const INCIDENT_GAP_MS = 30 * 60 * 1000;
@@ -520,7 +520,7 @@ ${i.kills
 
 ## What to find
 
-Why admission let memory run out. Start from \`journalctl -u earlyoom --since @${from} --until @${to}\`, then \`~/memwatch.log\` and \`~/memwatch-archive.log\` around ${localMinute(first)}: which sessions and suites were running, and what admitted them (\`${docPath("environment.md")}\` §8).
+Why admission let memory run out. Start from \`journalctl -u earlyoom --since @${from} --until @${to}\`, then \`~/memwatch.log\` and \`~/memwatch-archive.log\` around ${localMinute(first)}: which sessions and suites were running, and what admitted them (${docCitation("environment.md")} §8).
 
 ## Acceptance criteria
 

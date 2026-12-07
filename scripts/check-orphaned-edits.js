@@ -19,7 +19,7 @@ const { gitCommonDir, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { adoptHostRoot } = require("./lib/host-root.js");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
-const { readDistinctFromHint } = require("./lib/similar-titles.js");
+const { fileDistinctFromSimilar } = require("./lib/similar-titles.js");
 const {
 	readLanded,
 	readLevelClear,
@@ -389,9 +389,7 @@ function fileOne(f, root, supersedes) {
 			encoding: "utf8",
 			timeout: Math.max(1, deadline - Date.now()),
 		});
-	let res = spawnFiler(args);
-	const hint = res.status === 2 ? readDistinctFromHint(res.stderr || "") : null;
-	if (hint) res = spawnFiler([...args, "--distinct-from", hint]);
+	const res = fileDistinctFromSimilar(args, spawnFiler);
 	if (res.status === 0) {
 		const filed = findFiledLine(res.stdout || "");
 		return filed

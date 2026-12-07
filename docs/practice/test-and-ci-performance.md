@@ -247,6 +247,16 @@ Researched 2026-11-10.
 - workflow-core's lander (`scripts/queue-lander.js`) takes parallel isolation with the confirm as a twin: on a tester that runs named files in parallel, each member's two runs alone are asked together, and a member is dropped only where both are red (#4951). Reason: its red batches are mostly one-member, so the gain is in the confirm's round trip, not in a split. It does not drop a lone red batch unisolated: a flaky file's lone batches pass alone and land. Successor-evidence landing is not taken; it needs a full-suite run beside the isolation. Its time-to-land target is house: `docs/environment.md` §6. `scripts/queue-lander.js` (what the tool does) [standard or field body]
 - Unread: Ananthanarayanan et al., EuroSys 2019, in primary (403); Beheshtian, Bavand, Rigby, TSE 2021 (source of the 40% threshold); Bavand and Rigby, ICSME 2021.
 
+### Members that pass alone and fail together
+
+Researched 2026-12-07.
+
+- Fowler: a semantic conflict is two changes that "can be safely merged on a textual level but cause the program to behave differently"; "We can't automatically resolve semantic conflicts", and self-testing code catches "lots of" them. https://martinfowler.com/bliki/SemanticConflict.html. [named expert]
+- bors-ng gives the case by name: one PR renames `bifurcate()` and another adds a call to it. Each passes alone; the batch "will still fail", and bisection separates them: the first half "will pass, since the PR it conflicts with … is sitting behind it in the queue". Batching with bisection is O(E log N) runs, one at a time O(N). https://github.com/bors-ng/bors-ng/blob/master/README.md. [standard or field body]
+- Zuul tests each change on top of the changes ahead of it ("merge changes A, B and C, then test"). The failing change is dropped and the changes ahead of it merge, so the later member of an interacting pair is the one dropped. https://zuul-ci.org/docs/zuul/latest/gating.html. [standard or field body]
+- Agreement (Fowler, bors-ng, Zuul): testing each member alone cannot find an interaction. Only a cumulative run (a prefix of the batch on the base) can, and the member to drop is the one whose addition turns that prefix red. Halving the prefix finds it in O(log n) runs. Lands the green prefix as it goes.
+- workflow-core's lander (`scripts/lib/queue-lander.js`) keeps per-member isolation for red-alone members, its common case, and re-batches the passers only when the dropped members' own red files cover every blamed file. Any red left unexplained goes to a serial search that bisects: it tests cumulative chunks of the members left, starting at half the batch, lands a green chunk, halves on a red one, and drops a lone red member as the collision (#7257).
+
 ## Mutation-test runs
 
 - PIT runs mutants in child JVMs and applies each mutant by rewriting a loaded class, which is "orders of magnitude faster than starting a new jvm or creating a new classloader"; a new JVM starts only on a timeout. https://pitest.org/faq/. [named expert]

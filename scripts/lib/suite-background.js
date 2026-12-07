@@ -143,12 +143,60 @@ function swapWords(seg, swaps) {
 
 /** @param {string[]} words @param {string[]} drop @param {string[]} put */
 function swap(words, drop, put) {
-	const at = words.findIndex((_, i) =>
-		drop.every((w, j) => words[i + j] === w),
-	);
-	return at < 0
-		? null
-		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
+	for (let at = 0; at < words.length; at++) {
+		const matched = matchDrop(words, at, drop);
+		if (matched)
+			return [
+				...words.slice(0, at),
+				...put,
+				...matched.kept,
+				...words.slice(matched.end),
+			];
+	}
+	return null;
+}
+
+const REDIRECT_OPENER = /^(?:\d+|\{\w+\}|&)?[<>]/;
+const STUCK_REDIRECT_OPENER = /^&?[<>]/;
+const BARE_REDIRECT = /^(?:\d+|\{\w+\}|&)?(?:[<>]+&?|>\||<<-)$/;
+
+/**
+ * #7216
+ * @param {string[]} words @param {number} at @param {string[]} drop
+ * @returns {{ kept: string[], end: number } | null}
+ */
+function matchDrop(words, at, drop) {
+	/** @type {string[]} */
+	const kept = [];
+	let i = at;
+	/** @param {string} redirect @returns {number} */
+	const keep = (redirect) => {
+		kept.push(redirect);
+		const target = BARE_REDIRECT.test(redirect) ? words[i] : undefined;
+		if (target === undefined) return 0;
+		kept.push(target);
+		return 1;
+	};
+	for (const [j, w] of drop.entries()) {
+		for (let word = words[i]; j > 0 && word !== undefined; word = words[i]) {
+			if (!REDIRECT_OPENER.test(word) || word === w) break;
+			i++;
+			i += keep(word);
+		}
+		const word = words[i];
+		if (word === undefined) return null;
+		i++;
+		if (word === w) continue;
+		const rest = word.slice(w.length);
+		if (
+			!word.startsWith(w) ||
+			/^\d+$/.test(w) ||
+			!STUCK_REDIRECT_OPENER.test(rest)
+		)
+			return null;
+		i += keep(rest);
+	}
+	return { kept, end: i };
 }
 
 /** @param {boolean} snapshot */
@@ -211,6 +259,32 @@ function spellingOf(cmd, source, fields) {
 	const own =
 		only === undefined || extra !== undefined ? null : wordAt(cmd, only);
 	return own !== null && source.text.startsWith(own) ? own : source.text;
+}
+
+/**
+ * #7043
+ * @param {Judged} cmd
+ * @param {number[][]} wrappers
+ * @returns {number[][]}
+ */
+function sharedWordGroups(cmd, wrappers) {
+	/** @type {number[][]} */
+	let groups = [];
+	for (const took of wrappers) {
+		const sources = new Set(took.map((i) => typedWordAt(cmd, i)));
+		/** @param {number[]} g */
+		const shares = (g) => g.some((i) => sources.has(typedWordAt(cmd, i)));
+		const merged = new Set([took, ...groups.filter(shares)].flat());
+		groups = [
+			...groups.filter((g) => !shares(g)),
+			[...merged].sort((a, b) => a - b),
+		];
+	}
+	return groups.sort(
+		(a, b) =>
+			entryAt(a, 0, "word of a wrapper group") -
+			entryAt(b, 0, "word of a wrapper group"),
+	);
 }
 
 /** @param {Judged} cmd @param {number} at */
@@ -312,8 +386,11 @@ function findLaunches(parsed, ctx, portsOf) {
 			detached = true;
 		}
 		const detachers = launches.flatMap(({ run }) =>
-			run.typedWrappers.filter((took) =>
-				isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
+			sharedWordGroups(
+				cmd,
+				run.typedWrappers.filter((took) =>
+					isDetacherWord(wrapperHead(cmd, took), ["nohup", "setsid"]),
+				),
 			),
 		);
 		if (detachers.length > 0) detached = true;
@@ -377,15 +454,16 @@ function findLaunches(parsed, ctx, portsOf) {
 		const { words, typedWrappers } = run;
 		if (!isUnbounded(launch, words, spans)) return [];
 		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return [];
-		return typedWrappers
-			.filter((took) => isTimeoutWord(wrapperHead(cmd, took)))
-			.map((took) => {
-				const cover = typedCover(cmd, took, spans);
-				return /** @type {[string[], string[]]} */ ([
-					cover.map((c) => c.spelling),
-					cover.flatMap((c) => c.quotedRest),
-				]);
-			});
+		return sharedWordGroups(
+			cmd,
+			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
+		).map((group) => {
+			const cover = typedCover(cmd, group, spans);
+			return /** @type {[string[], string[]]} */ ([
+				cover.map((c) => c.spelling),
+				cover.flatMap((c) => c.quotedRest),
+			]);
+		});
 	};
 	/** @param {Judged} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) =>

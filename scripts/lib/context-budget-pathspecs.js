@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
+const { caught } = require("./caught.js");
 const { brokenError } = require("./check");
 const { listTree, readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
@@ -7,7 +7,7 @@ const { CONFIG_PATH } = require("./workflow-core-config");
 const { getPoolFiles } = require("./always-loaded-pool");
 const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
 const { AFTER_EVENTS } = require("./hook-events.js");
-const { hostRoot } = require("./host-root.js");
+const { gitTopLevel } = require("./host-root.js");
 const { coreIsCheckout, isCoreRepo } = require("./script-path.js");
 const { TRACKER_TEXT } = require("./load-text-module.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
@@ -53,21 +53,31 @@ const SHED_REGISTERS = {
 };
 
 /**
+ * @param {string} root
  * @param {string} rev
  * @returns {string[]}
  */
-function readRuleSourcePathspecs(rev) {
+function readRuleSourcePathspecs(root, rev) {
 	const specs = new Set([CAP_SOURCE]);
 	/** @type {RegExpMatchArray[]} */
 	const matches = [];
-	ignoreFailure(() => {
-		const settings = { hooks: readOwnHooks(hostRoot(), { rev }) ?? {} };
-		const manifest = readManifestAtRev(rev);
-		if (manifest) specs.add(MANIFEST_REL);
-		for (const event of [EVENT, ...AFTER_EVENTS])
-			for (const { commandLine } of registrationsOn(settings, event, manifest))
-				matches.push(...commandLine.matchAll(WIRED_SCRIPT_RE));
-	});
+	/** @type {{ hooks: Hooks }} */
+	let settings;
+	/** @type {import("./guard-cores.js").Manifest | undefined} */
+	let manifest;
+	try {
+		settings = { hooks: readOwnHooks(root, { rev }) ?? {} };
+		manifest = readManifestAtRev(rev);
+	} catch (e) {
+		throw brokenError(
+			`cannot read the hooks ${rev} registers or its ${MANIFEST_REL}, so its guard scripts cannot be materialised: ${caught(e).message}`,
+			{ cause: e },
+		);
+	}
+	if (manifest) specs.add(MANIFEST_REL);
+	for (const event of [EVENT, ...AFTER_EVENTS])
+		for (const { commandLine } of registrationsOn(settings, event, manifest))
+			matches.push(...commandLine.matchAll(WIRED_SCRIPT_RE));
 	const guards = [
 		...new Set(matches.map((m) => requiredGroup(m, 1, WIRED_SCRIPT_RE))),
 	];
@@ -119,14 +129,17 @@ const readBlobsAt = (rev, rels) =>
  * @param {string} rev
  * @returns {string[]}
  */
-const materialisePathspecs = (_ctx, rev) => [
-	...getPoolFiles({ root: process.cwd(), rev }),
-	...CAPPED_PATHSPECS,
-	...MEASURED_ONLY,
-	LEDGER_PATH,
-	...Object.values(SHED_REGISTERS),
-	...readRuleSourcePathspecs(rev),
-];
+const materialisePathspecs = (_ctx, rev) => {
+	const root = gitTopLevel(process.cwd());
+	return [
+		...getPoolFiles({ root, rev }),
+		...CAPPED_PATHSPECS,
+		...MEASURED_ONLY,
+		LEDGER_PATH,
+		...Object.values(SHED_REGISTERS),
+		...readRuleSourcePathspecs(root, rev),
+	];
+};
 
 const KEYED_ENV = [
 	"WFC_MODULES",

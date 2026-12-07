@@ -1849,15 +1849,10 @@ const INDEX_SOURCES = [
 
 const TRIGGER_RE = /`rule:([a-z0-9-]+)`/g;
 
-const SOURCE_CITATION_RE = /\\?`rule:([a-z0-9-]+)\\?`/g;
-const CITED_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** @param {string} id */
-const isCitedId = (id) => id.length > 1 && CITED_ID_RE.test(id);
-
 const {
-	directAccessorCalls,
-	emissionMatches,
-	RULE_ARG_RE,
+	ACCESSOR_LIBS,
+	citedRuleIds,
+	emittedRuleIds,
 } = require("./lib/rule-emission-calls.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { gitReader, SHORT_SHA, spawnGitSync } = require("./lib/git.js");
@@ -1872,10 +1867,9 @@ const EMITTER_ROOTS = ["scripts", ".claude"];
 
 const EMITTER_SKIP = new Set([...SKIP_DIRS, "worktrees"]);
 
-const NOT_EMITTERS = new Set([
-	path.join("scripts", "lib", "rule-text.js"),
-	path.join("scripts", "lib", "rule-text.sh"),
-]);
+const NOT_EMITTERS = new Set(
+	ACCESSOR_LIBS.map((lib) => path.join("scripts", "lib", lib)),
+);
 
 /**
  * @param {string} base
@@ -1999,33 +1993,15 @@ function readIndexSource(rel) {
 }
 
 /**
+ * @param {{ id: string, index: number }[]} hits
  * @param {string} text
  * @returns {{ id: string, line: number }[]}
  */
-function accessorCalls(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const calls = directAccessorCalls(text).map(({ id, index }) => ({
-		id,
-		line: lineOf(text, index),
-	}));
-	calls.push(...emitRuleCalls(text));
-	return calls;
-}
+const atLines = (hits, text) =>
+	hits.map(({ id, index }) => ({ id, line: lineOf(text, index) }));
 
-/**
- * @param {string} text
- * @returns {{ id: string, line: number }[]}
- */
-function emitRuleCalls(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const calls = [];
-	for (const m of emissionMatches(text)) {
-		const line = lineOf(text, m.index ?? 0);
-		for (const a of (m[1] ?? "").matchAll(RULE_ARG_RE))
-			if (a[1]) calls.push({ id: a[1], line });
-	}
-	return calls;
-}
+/** @param {string} text */
+const accessorCalls = (text) => atLines(emittedRuleIds(text), text);
 
 /**
  * @param {Map<string, string>} texts
@@ -2120,18 +2096,8 @@ function readEmitters() {
 	return { callsBy, texts, citationsBy };
 }
 
-/**
- * @param {string} text
- * @returns {{ id: string, line: number }[]}
- */
-function citationsIn(text) {
-	/** @type {{ id: string, line: number }[]} */
-	const cited = [];
-	for (const m of text.matchAll(SOURCE_CITATION_RE))
-		if (m[1] && isCitedId(m[1]))
-			cited.push({ id: m[1], line: lineOf(text, m.index ?? 0) });
-	return cited;
-}
+/** @param {string} text */
+const citationsIn = (text) => atLines(citedRuleIds(text), text);
 
 /**
  * @param {Map<string, { id: string, line: number }[]>} callsBy

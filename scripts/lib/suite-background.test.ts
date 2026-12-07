@@ -898,6 +898,32 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops a timeout and its value spelt before a redirect stuck to them, keeping the redirect, as 'opens with the command less its timeout' does (#7216)", () => {
+		for (const [command, fix] of [
+			["timeout>/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout> /dev/null 590 npm test", "> /dev/null npm test"],
+			["timeout>| x 590 npm test", ">| x npm test"],
+			["timeout 5s>/dev/null npm test", ">/dev/null npm test"],
+			["timeout -k>/dev/null 30 590 npm test", ">/dev/null npm test"],
+			[
+				'bash -c "timeout 590 npm test">/dev/null',
+				'bash -c "npm test" >/dev/null',
+			],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("drops a timeout and its value with a redirect typed between or after them, keeping the redirect, as 'opens with the command less its timeout' does (#7216)", () => {
+		for (const [command, fix] of [
+			["timeout >/dev/null 590 npm test", ">/dev/null npm test"],
+			["timeout 2> /dev/null 590 npm test", "2> /dev/null npm test"],
+			["timeout -k >| x 5 590 npm test", ">| x npm test"],
+			["timeout {fd}> x 590 npm test", "{fd}> x npm test"],
+			["timeout 590 2>/dev/null npm test", "2>/dev/null npm test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("re-issues the launch's own fields where one typed word holds both the wrapper and the launch (#6827)", () => {
 		for (const [command, fix] of [
 			['x="900 npm"; timeout $x run test', 'x="900 npm"; npm run test'],
@@ -947,6 +973,34 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command)).toBe(fix);
 		},
 	);
+
+	it("drops every wrapper one typed word holds, in one edit (#7043)", () => {
+		for (const [command, fix] of [
+			['x="nohup setsid"; $x npm run test &', 'x="nohup setsid"; npm run test'],
+			[
+				`a=(nohup setsid); "\${a[@]}" npm run test &`,
+				"a=(nohup setsid); npm run test",
+			],
+			[
+				'x="nohup setsid npm"; $x run test &',
+				'x="nohup setsid npm"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout 9"; $x npm run test',
+				'x="timeout 9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout"; y="9 timeout 9"; $x $y npm run test',
+				'x="timeout"; y="9 timeout 9"; npm run test',
+			],
+			[
+				'x="timeout 9 timeout"; y="9 nohup"; $x $y npm run test &',
+				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
+			],
+			["timeout 9 env timeout 9 npm run test", "env npm run test"],
+		])
+			expect(readFix(command), command).toBe(fix);
+	});
 
 	it("keeps the words after a substitution as arguments of the command holding it (#5897)", () => {
 		for (const [command, fix] of [
