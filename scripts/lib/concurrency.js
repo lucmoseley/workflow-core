@@ -197,10 +197,31 @@ function failingAt({ input, decision, admission }) {
 	];
 }
 
+const SESSION_CEILING =
+	/^(\d+) session\(s\) running on the machine.* against the (\d+)-session CPU ceiling/;
+
+/**
+ * @param {string} reason
+ * @returns {Failing}
+ */
+function admissionHoldFailing(reason) {
+	if (reason.startsWith("load1 ")) return { limit: "CPU", why: reason };
+	if (reason.includes(" held on Windows memory"))
+		return { limit: WINDOWS_MEMORY, why: reason };
+	const ceiling = SESSION_CEILING.exec(reason);
+	if (ceiling)
+		return {
+			limit: "CPU",
+			why: `${ceiling[1]} sessions fill the ceiling of ${ceiling[2]}`,
+		};
+	return { limit: "memory", why: reason };
+}
+
 /**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, liveChange: number,
+ *   admission: AdmissionJson|null, admissionHold?: string|null,
+ *   liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
  */
@@ -255,12 +276,18 @@ function waitingOffSeat(agents, typedSeat) {
  */
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
-	const [binding = null, ...also] = failingAt(tick);
+	const held = tick.admissionHold
+		? admissionHoldFailing(tick.admissionHold)
+		: null;
+	const [binding = null, ...also] = held
+		? [held, ...failingAt(tick).filter((f) => f.limit !== held.limit)]
+		: failingAt(tick);
 	const admitted = a?.memory.live.count ?? null;
+	const live = admitted === null ? null : admitted + liveChange;
 	return {
 		at: new Date(input.now).toISOString(),
-		live: admitted === null ? null : admitted + liveChange,
-		ceiling: admitted !== null && a ? admitted + a.slots : null,
+		live,
+		ceiling: held || !a || admitted === null ? live : admitted + a.slots,
 		working: agents ? agents.filter((r) => r.state === "working").length : null,
 		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
 		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
