@@ -321,6 +321,53 @@ describe("the shell limb", () => {
 	});
 });
 
+describe("a head behind a wrapper reads as the bare head does (#7191)", () => {
+	it.each([
+		["x=rm; $x -rf $d/x", "the bare head", varSlash("$d/x")],
+		["x=rm; command $x -rf $d/x", "behind command", varSlash("$d/x")],
+		["x=rm; env $x -rf $d/x", "behind env", varSlash("$d/x")],
+		["x=rm; sudo $x -rf $d/x", "behind sudo", varSlash("$d/x")],
+		[
+			"w=command; x=rm; $w $x -rf $d/x",
+			"behind a wrapper a variable names",
+			varSlash("$d/x"),
+		],
+		[
+			"x=rm; FOO=1 command $x -rf $d/x",
+			"behind command, after an assignment prefix",
+			varSlash("$d/x"),
+		],
+		[
+			"x=rm; if true; then command $x -rf $d/x; fi",
+			"behind command, opening a then body",
+			varSlash("$d/x"),
+		],
+		[
+			"b=bash; $b -c 'make'; rm -rf .claude/tmp/lit",
+			"a bare shell head",
+			shell("-c"),
+		],
+		[
+			"b=bash; command $b -c 'make'; rm -rf .claude/tmp/lit",
+			"a shell head behind command",
+			shell("-c"),
+		],
+		["y=cd; $y sub; rm -rf *.log", "a bare cd head", cdGlob("*.log")],
+		[
+			"y=cd; command $y sub; rm -rf *.log",
+			"a cd head behind command",
+			cdGlob("*.log"),
+		],
+		[
+			"y=cd; while false; do command $y sub; done; rm -rf *.log",
+			"a cd head behind command, opening a do body",
+			cdGlob("*.log"),
+		],
+	])("%s is refused — %s", (command, _why, clause) => {
+		refused(command, clause);
+	});
+});
+
 describe("the once", () => {
 	it("keys the latch on the command with its trailing newlines gone", () => {
 		const name = latchOf("rm -rf $T/x");

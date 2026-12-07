@@ -1,6 +1,5 @@
 const {
-	QUOTED,
-	SENTINEL_BYTE,
+	buildSpanWord,
 	MARK_BYTES,
 	BARE_BODY,
 	EXTGLOB_SIGILS,
@@ -138,6 +137,11 @@ const SPAN_FORCING = new RegExp(`[${METACHARACTERS}\`${MARK_BYTES}]`);
 
 /** @typedef {{ term: string, dash: string, inSubst: boolean }} Heredoc */
 /** @typedef {{ quoted: boolean }} BacktickFrame */
+
+/** @param {string} frames @param {number} at @returns {BacktickFrame} */
+const backtickFrameAt = (frames, at) => ({
+	quoted: frames.charAt(at - 1) === "D",
+});
 
 /** @typedef {{ term: string, dash: string, expands: boolean }} OpenedHeredoc */
 
@@ -620,7 +624,7 @@ class Lexer {
 	/** @param {string} recorded */
 	recordSpan(recorded) {
 		this.spans.push(recorded);
-		return `${QUOTED}${this.spans.length - 1}${SENTINEL_BYTE}`;
+		return buildSpanWord(this.spans.length - 1);
 	}
 
 	/** @param {string} c */
@@ -1558,7 +1562,7 @@ class Lexer {
 	/** @returns {BacktickFrame | null} */
 	backtickFrame() {
 		if (!this.inBacktickFrame()) return null;
-		return { quoted: this.frames.endsWith("DT") };
+		return backtickFrameAt(this.frames, this.frames.length - 1);
 	}
 
 	/** #6590 */
@@ -1591,6 +1595,14 @@ class Lexer {
 		if (command) return command.heredocFrame();
 		if (!this.frames.endsWith("H")) return null;
 		return { expands: this.heredocAt(this.frames.length - 1).expands };
+	}
+
+	/** @returns {BacktickFrame[]} */
+	nestedBacktickFrames() {
+		const frames = this.nestedFrames();
+		return [...frames].flatMap((frame, i) =>
+			frame === "T" ? [backtickFrameAt(frames, i)] : [],
+		);
 	}
 
 	/** @param {string} letters */

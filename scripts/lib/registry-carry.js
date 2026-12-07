@@ -31,9 +31,10 @@ const isCandidate = (w) =>
  * @param {string} root
  * @param {string[]} args
  * @param {string | Buffer} [input]
+ * @param {readonly number[]} [accepted]
  * @returns {{ out: string, error: string | null }}
  */
-function git(root, args, input) {
+function git(root, args, input, accepted = [0]) {
 	const r = spawnGitSync(["-C", root, ...args], {
 		encoding: "utf8",
 		timeout: GIT_TIMEOUT_MS,
@@ -41,7 +42,7 @@ function git(root, args, input) {
 		stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 	});
 	if (r.error) return { out: "", error: r.error.message };
-	if (r.status !== 0)
+	if (r.status === null || !accepted.includes(r.status))
 		return {
 			out: "",
 			error: String(r.stderr).trim() || `git ${args[0]} exited ${r.status}`,
@@ -60,6 +61,53 @@ function readMerge(root, env = process.env) {
 		return { theirs: lines, lands: env.WFC_INDEX_FROZEN !== "1" };
 	const theirs = githeadShas(env);
 	return theirs.length > 0 ? { theirs, lands: false } : null;
+}
+
+// #7274
+/**
+ * @param {string} root
+ * @param {string[]} bases
+ * @returns {{ rev: string, error: null } | { rev: null, error: string }}
+ */
+function virtualBase(root, bases) {
+	const [first, ...rest] = [...bases].reverse();
+	if (first === undefined)
+		return { rev: null, error: "the merge has 0 merge bases" };
+	let prev = first;
+	let treeish = first;
+	for (const [i, next] of rest.entries()) {
+		const merged = git(
+			root,
+			["merge-tree", "--write-tree", "--no-messages", prev, next],
+			undefined,
+			[0, 1],
+		);
+		[treeish = ""] = merged.out.split("\n");
+		if (merged.error || !treeish)
+			return {
+				rev: null,
+				error: `git merge-tree of the merge bases failed (${merged.error ?? "no tree"})`,
+			};
+		if (i === rest.length - 1) break;
+		const made = git(root, [
+			"-c",
+			"user.name=virtual merge base",
+			"-c",
+			"user.email=virtual@merge.base",
+			"commit-tree",
+			treeish,
+			"-p",
+			prev,
+			"-p",
+			next,
+			"-m",
+			"merged tree",
+		]);
+		if (made.error)
+			return { rev: null, error: `git commit-tree failed (${made.error})` };
+		prev = made.out.trim();
+	}
+	return { rev: treeish, error: null };
 }
 
 /**
@@ -207,10 +255,9 @@ function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
 		);
 	const bases = git(root, ["merge-base", "--all", "HEAD", theirs]);
 	if (bases.error) return nothing(`git merge-base failed (${bases.error})`);
-	const baseList = bases.out.split("\n").filter(Boolean);
-	const [base] = baseList;
-	if (baseList.length !== 1 || base === undefined)
-		return nothing(`the merge has ${baseList.length} merge bases`);
+	const virtual = virtualBase(root, bases.out.split("\n").filter(Boolean));
+	if (virtual.rev === null) return nothing(virtual.error);
+	const base = virtual.rev;
 	Object.assign(settled, judgeDropped(root, { base, theirs }, stale));
 	if (oursStale === null) return nothing("HEAD's rows went unread");
 

@@ -9,7 +9,7 @@ const {
 	utcMinute,
 } = require("./incident-tickets.js");
 const { readJsonl } = require("./jsonl.js");
-const { docPath } = require("./script-path.js");
+const { docCitation } = require("./script-path.js");
 
 const TITLE_PREFIX = "Process runaway from ";
 
@@ -90,7 +90,7 @@ function buildEpisodeBody(e) {
 	const [first] = e.firings;
 	return `## What happened
 
-memwatch read ${first?.procs} processes after the count had held its line since ${localMinute(new Date(e.since))} machine time (\`${docPath("environment.md")}\` §4).
+memwatch read ${first?.procs} processes after the count had held its line since ${localMinute(new Date(e.since))} machine time (${docCitation("environment.md")} §4).
 
 ${
 	killed > 0

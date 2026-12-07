@@ -13,6 +13,7 @@ import {
 	isAncestor,
 	isTwinnedOn,
 	relandedBy,
+	relandsGraph,
 } from "./lander-git.js";
 import { queueGit } from "./queue-lander-adapters.js";
 
@@ -36,6 +37,8 @@ const forked = defineTemplate((at) => {
 
 let root = "";
 const git = (...args: string[]) => run(root, ...args);
+const relanded = (sha: string) =>
+	relandedBy(root, relandsGraph(root, "main"), sha);
 
 beforeEach(() => {
 	root = forked.instantiate(mkScratchDir("twins-"));
@@ -180,7 +183,7 @@ it.each([
 ])("reads a Relands line naming %s as %s", (_, message, landed) => {
 	relandChanged(message());
 
-	expect(relandedBy(root, "dropped", "main") !== null).toBe(landed);
+	expect(relanded("dropped") !== null).toBe(landed);
 });
 
 it("reads a Relands line on a merge commit main took as naming the drop", () => {
@@ -196,7 +199,7 @@ it("reads a Relands line on a merge commit main took as naming the drop", () => 
 		"side",
 	);
 
-	expect(relandedBy(root, "dropped", "main")).toEqual({
+	expect(relanded("dropped")).toEqual({
 		named: tip(),
 		direct: true,
 	});
@@ -238,7 +241,7 @@ it("reads a drop as landed once main re-lands a dropped re-land of it, a chain o
 	relandOn("landed", "b, landed try", second);
 	git("merge", "-q", "--ff-only", "landed");
 
-	expect(relandedBy(root, first, "main")).toEqual({
+	expect(relanded(first)).toEqual({
 		named: second,
 		direct: false,
 	});
@@ -249,5 +252,5 @@ it("reads no carriage where a chain's Relands lines name only commits that do no
 	relandOn("landed", "b, landed try", unrelated);
 	git("merge", "-q", "--ff-only", "landed");
 
-	expect(relandedBy(root, "dropped", "main")).toBeNull();
+	expect(relanded("dropped")).toBeNull();
 });

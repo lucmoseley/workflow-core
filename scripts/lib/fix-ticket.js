@@ -18,11 +18,11 @@ const {
 	short,
 } = require("./lander-git.js");
 const { queueBranch, VERIFIED_BRANCH } = require("./landing-refs.js");
-const { ownerTicketOf } = require("./owner-ticket.js");
+const { ownerTicketOf } = require("./owner-ticket.mts");
 const { liveQueueDeps } = require("./queue-issue.js");
 const { takesLabel } = require("./takes-label.js");
 const { tickBeforeClose } = require("./ticket-criteria.js");
-const { similarTitles } = require("./tracker-ops.js");
+const { fileDistinctFromSimilar } = require("./similar-titles.js");
 const { readOwnFilings } = require("./own-acts.js");
 const { readSubIssues } = require("./issue-tree.js");
 const { requireKey } = require("./workflow-core-config.js");
@@ -50,7 +50,6 @@ const quoteSubject = (/** @type {string} */ subject) =>
  * @typedef {{status: number|null, stdout: string, stderr: string}} Ran
  * @typedef {import("./script-filer-argv.js").Placement} Placement
  * @typedef {object} FilerDeps
- * @property {(title: string) => {number: number, title: string}[]} similar
  * @property {(args: string[], input: string) => Ran} fileIssue
  * @property {(n: number) => "open" | "closed"} stateOf
  * @property {(n: number, comment: string) => void} reopen
@@ -115,7 +114,7 @@ Its owning session was not read as working on it. The lander keeps each drop of 
 
 ${kept}
 
-It closes this ticket and deletes them once \`main\`, or a live queue ref for the same ticket, holds the work, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Open a line of that commit's message, or of any later one, with \`${RELANDS_TRAILER}: ${sha}\`: once \`main\` or such a queue ref holds it, the lander reads the drop as carried. A re-land of a re-land counts: a \`${RELANDS_TRAILER}:\` line naming a later drop's tip carries every drop that tip names in turn.
+It closes this ticket once \`main\`, a live queue ref for the same ticket or a later drop of it holds the work, deletes them once \`main\` holds it, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Open a line of that commit's message, or of any later one, with \`${RELANDS_TRAILER}: ${sha}\`: once \`main\` or such a ref holds it, the lander reads the drop as carried. A re-land of a re-land counts: a \`${RELANDS_TRAILER}:\` line naming a later drop's tip carries every drop that tip names in turn.
 
 Tip commit: ${quoteSubject(subject)}
 
@@ -173,7 +172,7 @@ function buildDropCloseComment(d, by) {
 	const held = `Closed by the queue lander: \`${by.ref}\` at ${by.sha} holds the work of \`${queueBranch(d.name)}\` dropped at ${d.sha}: ${by.how}.`;
 	return by.ref === VERIFIED_BRANCH
 		? held
-		: `${held} That queue ref is not on \`main\` yet; were it dropped, its own fix ticket carries this work.`;
+		: `${held} That ref is not on \`main\` yet, so \`${d.ref}\` stays until \`main\` holds the work.`;
 }
 
 /**
@@ -256,22 +255,19 @@ function updateTicket(deps, open, d, body) {
  * @returns {{line: string, n: number}}
  */
 function fileTicket(deps, t) {
-	const listed = deps.similar(t.title);
 	/** @param {Placement} placement */
-	const file = (placement) =>
-		deps.fileIssue(
-			buildScriptFilerArgv({
-				title: t.title,
-				labels: [takesLabel("implement"), "kind:ticket"],
-				placement,
-				origin: "lander-script",
-				distinctFrom: listed.map((c) => c.number),
-				sizeLineChecked: t.checked(
-					"parent" in placement ? placement.parent : null,
-				),
-			}),
-			t.body,
-		);
+	const file = (placement) => {
+		const args = buildScriptFilerArgv({
+			title: t.title,
+			labels: [takesLabel("implement"), "kind:ticket"],
+			placement,
+			origin: "lander-script",
+			sizeLineChecked: t.checked(
+				"parent" in placement ? placement.parent : null,
+			),
+		});
+		return fileDistinctFromSimilar(args, (a) => deps.fileIssue(a, t.body));
+	};
 	const placed = fileUnderCited(t, file, deps);
 	if ("filed" in placed) return placed.filed;
 	const ran = file({ standalone: placed.why });
@@ -343,7 +339,6 @@ function liveFilerDeps(root) {
 			readGitIn(root, ["log", "--format=%s", `${base}..${tip}`])
 				.split("\n")
 				.filter(Boolean),
-		similar: (title) => similarTitles(repo(), title).found,
 		openTitled: (prefix) =>
 			objectsOrThrow(
 				ghIssueListAll("drop fix tickets", [

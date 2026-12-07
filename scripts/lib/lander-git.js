@@ -4,6 +4,7 @@ const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
 const { SHA } = require("./cause-line.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { commitSha } = require("./commit-sha.js");
 const {
 	isPushFaultText,
@@ -224,52 +225,40 @@ const RELANDS_LINE = new RegExp(
 );
 
 /**
- * @param {string} root
- * @param {string} range
+ * @param {string} text
  * @returns {string[]}
  */
-const readRelandsNames = (root, range) =>
-	[
-		...readGit(root, [
+const relandsNamesIn = (text) =>
+	[...text.matchAll(RELANDS_LINE)]
+		.map((m) => requiredGroup(m, 1, RELANDS_LINE).toLowerCase())
+		.filter((v) => SHA.test(v));
+
+/**
+ * @typedef {{readonly on: string, readonly holds: ReadonlySet<string>}} Reland
+ * @typedef {{readonly named: readonly string[],
+ *   readonly relands: readonly Reland[]}} RelandsGraph
+ */
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {string} of
+ * @returns {RelandsGraph}
+ */
+function relandsGraph(root, of) {
+	const named = relandsNamesIn(
+		readGit(root, [
 			"log",
 			"--format=%B",
 			"--regexp-ignore-case",
 			`--grep=^${RELANDS_TRAILER}:`,
-			range,
-		]).matchAll(RELANDS_LINE),
-	]
-		.map((m) => (m[1] ?? "").toLowerCase())
-		.filter((v) => SHA.test(v));
-
-/**
- * #6909
- * @param {string} root
- * @param {string} sha
- * @param {string} of
- * @returns {{named: string, direct: boolean}|null}
- */
-function relandedBy(root, sha, of) {
-	const named = readRelandsNames(root, `${sha}..${of}`);
-	if (named.length === 0) return null;
-	const tip = commitSha(root, sha);
-	if (tip === null) return null;
-	const direct = named.find((v) => tip.startsWith(v));
-	if (direct !== undefined) return { named: direct, direct: true };
-	const on = chainedTo(root, tip, of, named);
-	return on === null ? null : { named: on, direct: false };
-}
-
-/**
- * #6909
- * @param {string} root
- * @param {string} tip
- * @param {string} of
- * @param {readonly string[]} named
- * @returns {string|null}
- */
-function chainedTo(root, tip, of, named) {
+			of,
+		]),
+	);
 	/** @type {Set<string>} */
 	const seen = new Set();
+	/** @type {Reland[]} */
+	const relands = [];
 	let hops = named.map((v) => ({ v, on: v }));
 	while (hops.length > 0) {
 		/** @type {Array<{v: string, on: string}>} */
@@ -278,13 +267,41 @@ function chainedTo(root, tip, of, named) {
 			const at = commitSha(root, v);
 			if (at === null || seen.has(at)) continue;
 			seen.add(at);
-			if (tip === at || isAncestor(root, tip, at)) return on;
-			for (const w of readRelandsNames(root, `${of}..${at}`))
-				next.push({ v: w, on });
+			/** @type {Set<string>} */
+			const holds = new Set();
+			const entries = readGit(root, [
+				"log",
+				"--format=%x00%H%n%B",
+				`${of}..${at}`,
+			]).split("\0");
+			for (const entry of entries.slice(1)) {
+				const cut = entry.indexOf("\n");
+				holds.add(entry.slice(0, cut));
+				for (const w of relandsNamesIn(entry.slice(cut + 1)))
+					next.push({ v: w, on });
+			}
+			relands.push({ on, holds });
 		}
 		hops = next;
 	}
-	return null;
+	return { named, relands };
+}
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {RelandsGraph} graph
+ * @param {string} sha
+ * @returns {{named: string, direct: boolean}|null}
+ */
+function relandedBy(root, { named, relands }, sha) {
+	if (named.length === 0) return null;
+	const tip = commitSha(root, sha);
+	if (tip === null) return null;
+	const direct = named.find((v) => tip.startsWith(v));
+	if (direct !== undefined) return { named: direct, direct: true };
+	const hop = relands.find((r) => r.holds.has(tip));
+	return hop === undefined ? null : { named: hop.on, direct: false };
 }
 
 /**
@@ -432,6 +449,7 @@ module.exports = {
 	isAbsorbedOn,
 	isAncestor,
 	relandedBy,
+	relandsGraph,
 	RELANDS_TRAILER,
 	isTwinnedOn,
 	parseRefusal,

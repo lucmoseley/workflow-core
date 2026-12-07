@@ -9,7 +9,6 @@ const filer = (
 ): ReturnType<typeof baseRedFiler> =>
 	baseRedFiler({
 		openIssue: () => null,
-		similar: () => [],
 		fileIssue: () => ({
 			status: 0,
 			stdout: "Filed #9: https://x/9\n",

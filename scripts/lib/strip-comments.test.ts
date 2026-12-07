@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	blankComments,
 	blankInert,
+	bracketClose,
 	scanJs,
 	stripComments,
 } from "./strip-comments.js";
@@ -81,5 +82,20 @@ describe("scanJs", () => {
 		expect(
 			scanJs(source).inert.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["/x/g", `\`\${/* c */ "y"}\``, "// z", "`open"]);
+	});
+});
+
+describe("bracketClose", () => {
+	it("closes the opening bracket past strings, comments, regexes and templates (#7239)", () => {
+		const text = `(a, ")", /* ) */ /\\)/, \`)\${(b)}\`, [c])`;
+		expect(bracketClose(text)).toBe(text.length);
+	});
+
+	it("stops at the close whatever follows it", () => {
+		expect(bracketClose("(a) + `never closed")).toBe(3);
+	});
+
+	it("returns -1 for a bracket never closed", () => {
+		expect(bracketClose("(a, (b)")).toBe(-1);
 	});
 });

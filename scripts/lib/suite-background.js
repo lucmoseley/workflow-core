@@ -143,12 +143,60 @@ function swapWords(seg, swaps) {
 
 /** @param {string[]} words @param {string[]} drop @param {string[]} put */
 function swap(words, drop, put) {
-	const at = words.findIndex((_, i) =>
-		drop.every((w, j) => words[i + j] === w),
-	);
-	return at < 0
-		? null
-		: [...words.slice(0, at), ...put, ...words.slice(at + drop.length)];
+	for (let at = 0; at < words.length; at++) {
+		const matched = matchDrop(words, at, drop);
+		if (matched)
+			return [
+				...words.slice(0, at),
+				...put,
+				...matched.kept,
+				...words.slice(matched.end),
+			];
+	}
+	return null;
+}
+
+const REDIRECT_OPENER = /^(?:\d+|\{\w+\}|&)?[<>]/;
+const STUCK_REDIRECT_OPENER = /^&?[<>]/;
+const BARE_REDIRECT = /^(?:\d+|\{\w+\}|&)?(?:[<>]+&?|>\||<<-)$/;
+
+/**
+ * #7216
+ * @param {string[]} words @param {number} at @param {string[]} drop
+ * @returns {{ kept: string[], end: number } | null}
+ */
+function matchDrop(words, at, drop) {
+	/** @type {string[]} */
+	const kept = [];
+	let i = at;
+	/** @param {string} redirect @returns {number} */
+	const keep = (redirect) => {
+		kept.push(redirect);
+		const target = BARE_REDIRECT.test(redirect) ? words[i] : undefined;
+		if (target === undefined) return 0;
+		kept.push(target);
+		return 1;
+	};
+	for (const [j, w] of drop.entries()) {
+		for (let word = words[i]; j > 0 && word !== undefined; word = words[i]) {
+			if (!REDIRECT_OPENER.test(word) || word === w) break;
+			i++;
+			i += keep(word);
+		}
+		const word = words[i];
+		if (word === undefined) return null;
+		i++;
+		if (word === w) continue;
+		const rest = word.slice(w.length);
+		if (
+			!word.startsWith(w) ||
+			/^\d+$/.test(w) ||
+			!STUCK_REDIRECT_OPENER.test(rest)
+		)
+			return null;
+		i += keep(rest);
+	}
+	return { kept, end: i };
 }
 
 /** @param {boolean} snapshot */

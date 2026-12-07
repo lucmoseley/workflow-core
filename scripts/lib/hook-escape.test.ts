@@ -255,6 +255,28 @@ describe("an export's words are read before its own assignments land (#6928)", (
 	});
 });
 
+describe("a substitution in an assignment's value sees the assignments to its left (#7199)", () => {
+	it.each([
+		"x=WFC_ALLOW_BRANCH y=$(export $x=1; git commit -m m)",
+		"x=WFC_ALLOW_BRANCH y=$(declare -x $x=1; git commit -m m)",
+		"x=WFC_ALLOW_BRANCH y=`export $x=1; git commit -m m`",
+		'x=WFC_ALLOW_BRANCH y=$(eval "export \\$x=1"; git commit -m m)',
+		"x=WFC_ALLOW_BRANCH y=$(export $x=1; git commit -m m) true",
+		'x=WFC_ALLOW_BRANCH y="$(export $x=1; git commit -m m)"',
+		'x=WFC_ALLOW_BRANCH y="a$(export $x=1; git commit -m m)" true',
+		'x=WFC_ALLOW_BRANCH y="`export $x=1; git commit -m m`"',
+	])("%s is refused, x set where the substitution runs", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		"y=$(export $x=1; git commit -m m) x=WFC_ALLOW_BRANCH",
+		"x=WFC_ALLOW_BRANCH true $(export $x=1; git commit -m m)",
+	])("%s passes, x unset where the substitution runs", (command) => {
+		expect(denial(command)).toBeNull();
+	});
+});
+
 describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
 	it.each(['eval "$X"', 'bash -c "$1"', 'S=x; bash -c "$S$1"'])(
 		"%s logs one unjudged line",

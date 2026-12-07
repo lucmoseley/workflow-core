@@ -8,7 +8,7 @@ const {
 	describePair,
 } = require("./label-contradictions.js");
 const { parseErrLine, ghApiSlurp } = require("./gh.js");
-const { buildDistinctFromHint } = require("./similar-titles.js");
+const { buildSimilarRefusal } = require("./similar-titles.js");
 const {
 	buildStandaloneLine,
 	hasStandaloneLine,
@@ -840,7 +840,10 @@ function checkSimilar(io, ports, repo, opts) {
 	);
 	if (unchecked.length > 0)
 		return io.fail(
-			`${similar.text}Nothing filed: ${unchecked.map((c) => `#${c.number}`).join(", ")} ${unchecked.length === 1 ? "is" : "are"} not yet checked. Read each listed issue. A duplicate is not filed — add to it instead; a natural parent is --parent. Where every one is different, re-run with ${buildDistinctFromHint(similar.found.map((c) => c.number))}`,
+			`${similar.text}${buildSimilarRefusal(
+				unchecked.map((c) => c.number),
+				similar.found.map((c) => c.number),
+			)}`,
 			2,
 		);
 	io.out(similar.text);
