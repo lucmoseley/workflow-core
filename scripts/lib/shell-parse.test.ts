@@ -12537,6 +12537,108 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		).toBeNull();
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
 	});
+
+	describe("a script fed to a shell on stdin (#7188)", () => {
+		const Heredoc = `bash <<'E'\nx="a\nb"; git push; echo "\ngit s"\nE`;
+		const HereString = "bash <<< 'echo `a \\`git push\\` c`'";
+
+		it.each([
+			[Heredoc, "line-split"],
+			[HereString, "nested-backtick"],
+		])(
+			"hands the runs of %j the path that read their script",
+			(command, path) => {
+				const runs: [string, string | null][] = [];
+				walkCommands(
+					parseCommand(command),
+					(c) => {
+						expect(c.fallback).toBeNull();
+						for (const run of c.runs())
+							runs.push([run.words.join(" "), run.fallback]);
+					},
+					buildPorts(),
+				);
+				expect(runs).toContainEqual(["git push", path]);
+			},
+		);
+
+		it.each([Heredoc, HereString])(
+			"returns the judged run of %j as the refusal, never handing its command to fn",
+			(command) => {
+				const seen: string[] = [];
+				const refused = walkCommands(
+					parseCommand(command),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) => c.runs().some((run) => run.words[0] === "git"),
+					}),
+				);
+				expect(refused?.runs().map((run) => run.words.join(" "))).toContain(
+					"git push",
+				);
+				expect(seen).toEqual([]);
+			},
+		);
+
+		it("hands fn a launch its predicate judged through a stop list no fallen run survives", () => {
+			const seen: string[] = [];
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) =>
+							c.runs(["bash"]).some((run) => run.words[0] === "bash"),
+					}),
+				),
+			).toBeNull();
+			expect(seen).toEqual(["bash"]);
+		});
+
+		it("judges the runs a stop list leaves, where none of them fell back", () => {
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					noop,
+					buildPorts({
+						judged: (c) =>
+							c.runs(["bash"]).some((run) => run.words[0] === "git"),
+					}),
+				),
+			).toBeNull();
+		});
+
+		it("hands the command to fn where no run it judges fell back", () => {
+			const seen: string[] = [];
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) => c.runs().some((run) => run.words[0] === "rm"),
+					}),
+				),
+			).toBeNull();
+			expect(seen).toEqual(["bash"]);
+		});
+
+		it("returns a git call in that script as walkGit's refusal", () => {
+			const calls: string[] = [];
+			const refused = walkGit(
+				parseCommand(Heredoc),
+				(c) => calls.push(c.sub),
+				{
+					...buildPorts(),
+					judged: () => true,
+					treeClass,
+					log: () => undefined,
+				},
+				{ subs: ["push"], noun: "push", scope: "shared", unwrap: true },
+			);
+			expect(refused?.fallback).toBe("line-split");
+			expect(calls).toEqual([]);
+		});
+	});
 });
 
 describe("a declaration builtin expands every argument before it assigns a scalar (#7208)", () => {
