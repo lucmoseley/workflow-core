@@ -8,7 +8,9 @@ const {
 	batchBranch,
 	droppedNameOf,
 	droppedRefsOf,
+	ownerTicketOf,
 	REMOTE,
+	VERIFIED_BRANCH,
 } = require("./landing-refs.js");
 const { QUEUE_LOG_RETAIN_MS } = require("./queue-log.js");
 const { isNetworkFault, REMOTE_TRIES } = require("./network-fault.js");
@@ -54,6 +56,8 @@ class TransientFault extends Error {}
  * @typedef {import("./lander-records.js").PipelineRecord} PipelineRecord
  * @typedef {import("./lander-records.js").DropRecord} DropRecord
  * @typedef {{readonly ref: string, readonly sha: string}} DroppedRef
+ * @typedef {{readonly ref: string, readonly sha: string,
+ *   readonly how: string}} Carriage
  * @typedef {DroppedRef & {readonly remote: string}} TrackerDroppedRef
  * @typedef {{readonly main: string|null, readonly queue: readonly QueueRef[],
  *   readonly dropped: readonly DroppedRef[],
@@ -95,7 +99,7 @@ class TransientFault extends Error {}
  *   | {readonly kind: "file-fix-ticket", readonly drop: Drop,
  *     readonly held: readonly DroppedRef[]}
  *   | {readonly kind: "settle-drop", readonly drop: Drop,
- *     readonly main: string, readonly close: boolean,
+ *     readonly by: Carriage, readonly close: boolean,
  *     readonly remote: string,
  *     readonly refresh: {readonly drop: Drop,
  *       readonly held: readonly DroppedRef[]}|null}
@@ -161,8 +165,9 @@ class TransientFault extends Error {}
  * @property {readonly string[]} kept
  * @property {readonly string[]} unfiled
  * @property {readonly string[]} leftToNextRun
- * @property {(sha: string) => boolean} isOnMain
- * @property {(sha: string) => boolean} isLandedOnMain
+ * @property {(sha: string) => string|null} carriageOnMain
+ * @property {(sha: string, q: QueueRef) => string|null} carriageOn
+ * @property {(ticket: number) => boolean} isClaimed
  * @property {(sha: string) => boolean} hasLanderCode
  * @property {(name: string, at: number) => boolean} hasLandedAfter
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
@@ -1292,6 +1297,8 @@ function heldExit({ hold, members }, now, main, waiting) {
 	);
 }
 
+const IN_HISTORY = "the dropped tip is in its history";
+
 /** @param {Drop} d */
 const isUnsettled = (d) => d.state !== "settled" && d.reapedAt === undefined;
 
@@ -1328,10 +1335,10 @@ const newestFirst = (drops) => [...drops].sort((a, b) => b.at - a.at);
 /**
  * @param {QueueState} s
  * @param {Drop} d
- * @param {string} main
+ * @param {Carriage} by
  * @returns {QueueAction}
  */
-function settleAction(s, d, main) {
+function settleAction(s, d, by) {
 	const [newer] = newestFirst(
 		s.drops.filter(
 			(x) =>
@@ -1344,7 +1351,7 @@ function settleAction(s, d, main) {
 	return {
 		kind: "settle-drop",
 		drop: d,
-		main,
+		by,
 		close: d.ticket !== null && newer === undefined,
 		remote: holderOf(s, d),
 		refresh:
@@ -1384,6 +1391,47 @@ function filingOf(s, d) {
 }
 
 /**
+ * #7117
+ * @param {string} name
+ * @returns {string}
+ */
+const workOf = (name) => {
+	const ticket = ownerTicketOf(name);
+	return ticket === null ? name : `#${ticket}`;
+};
+
+/**
+ * #7117
+ * @param {QueueState} s
+ * @param {Drop} d
+ * @returns {Carriage|null}
+ */
+function queueCarriageOf(s, d) {
+	const work = workOf(d.name);
+	const carriers = s.queue.filter(
+		(q) => q.sha !== d.sha && workOf(q.name) === work,
+	);
+	if (carriers.length === 0) return null;
+	if (d.ticket !== null && s.isClaimed(d.ticket)) return null;
+	for (const q of carriers) {
+		const how = s.carriageOn(d.sha, q);
+		if (how !== null) return { ref: queueBranch(q.name), sha: q.sha, how };
+	}
+	return null;
+}
+
+/**
+ * @param {Drop} d
+ * @param {string} main
+ * @returns {Carriage}
+ */
+const settledCarriage = (d, main) => ({
+	ref: d.settledIn ?? VERIFIED_BRANCH,
+	sha: d.settledOn ?? main,
+	how: d.settledHow ?? "an earlier run settled it there",
+});
+
+/**
  * @param {OwningSessionState} state
  * @returns {boolean}
  */
@@ -1402,11 +1450,23 @@ function dropDecision(s, main, skip) {
 		),
 	);
 	for (const d of standing) {
-		if (s.isOnMain(d.sha) || s.isLandedOnMain(d.sha))
-			return settleAction(s, d, main);
+		const onMain = s.carriageOnMain(d.sha);
+		if (onMain !== null)
+			return settleAction(s, d, {
+				ref: VERIFIED_BRANCH,
+				sha: main,
+				how: onMain,
+			});
 		const ticketed = d.ticket !== null;
+		const carrier = queueCarriageOf(s, d);
+		if (carrier !== null) return settleAction(s, d, carrier);
 		if (!ticketed && s.queue.some((q) => q.name === d.name)) continue;
-		if (s.hasLandedAfter(d.name, d.at)) return settleAction(s, d, main);
+		if (s.hasLandedAfter(d.name, d.at))
+			return settleAction(s, d, {
+				ref: VERIFIED_BRANCH,
+				sha: main,
+				how: `\`${queueBranch(d.name)}\` landed after this drop`,
+			});
 		if (ticketed || isDeferredToOwningSession(s.owningSessionStateOf(d.name)))
 			continue;
 		const filing = filingOf(s, d);
@@ -1427,7 +1487,7 @@ function owedAction(s) {
 			!s.leftToNextRun.includes(d.ref),
 	);
 	if (unreaped && s.main !== null)
-		return settleAction(s, unreaped, unreaped.settledOn ?? s.main);
+		return settleAction(s, unreaped, settledCarriage(unreaped, s.main));
 	const cut = s.drops.find(
 		(d) =>
 			isStanding(d, s.isClosed) &&
@@ -1687,7 +1747,7 @@ function stepOrEnd(s) {
  * @property {(sha: string) => readonly RuleFailure[]|null} ruleFailures
  * @property {(branch: string, sha: string, remote?: string) => boolean} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
- * @property {(sha: string, of: string) => boolean} isLandedOn
+ * @property {(sha: string, of: string) => string|null} carriageOf
  * @property {(sha: string, of: string) => boolean} hasLanderCode
  * @property {(branch: string, sha: string) => void} createRef
  * @typedef {object} MergeOptions
@@ -1702,7 +1762,7 @@ function stepOrEnd(s) {
  *   line: string}} fileDropTicket
  * @property {(name: string) => number|null} findDropTicket
  * @property {(ticket: number, d: Drop, held: readonly DroppedRef[]) => void} refreshDropTicket
- * @property {(ticket: number, d: Drop, main: string) => void} closeDropTicket
+ * @property {(ticket: number, d: Drop, by: Carriage) => void} closeDropTicket
  * @property {(sha: string, files: readonly string[]) => string} fileBaseRed
  * @property {(n: number) => "open" | "closed"} stateOf
  * @typedef {"take" | "land" | "drop" | "settle" | "close"} LanderEvent
@@ -1730,6 +1790,7 @@ function stepOrEnd(s) {
  * @property {(event: LanderEvent, m: Pick<Member, "name" | "sha">) => void} logQueue
  * @property {() => readonly Landing[]} landings
  * @property {(name: string) => OwningSessionState} owningSessionStateOf
+ * @property {(ticket: number) => boolean} isClaimed
  * @property {{acquire: () => boolean, release: () => void}} lock
  * @property {(batch?: string|null) => void} beat
  * @property {(ms: number) => Promise<void>} wait
@@ -1741,7 +1802,7 @@ function stepOrEnd(s) {
  *   | "deferrals" | "kept" | "unfiled" | "leftToNextRun" | "isClosed" | "baseFiled"
  *   | "baseTicket" | "superseded"> & {pending: Map<string, Pending>,
  *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>,
- *   landedOnMain: Map<string, boolean>,
+ *   carriages: Map<string, string|null>, claimed: Map<string, boolean>,
  *   landerCode: Map<string, boolean>}} QueueRun
  * @typedef {{readonly runs: readonly TestRun[],
  *   readonly settled: Promise<Settled>, got: Settled|null}} Pending
@@ -1948,7 +2009,7 @@ function refreshTicket(deps, ticket, reaped, { drop, held }) {
  */
 function settleDrop(
 	deps,
-	{ drop: d, main, close, remote: holder, refresh },
+	{ drop: d, by, close, remote: holder, refresh },
 	run,
 ) {
 	const at = deps.now();
@@ -1957,12 +2018,14 @@ function settleDrop(
 			...x,
 			state: "settled",
 			decidedAt: at,
-			settledOn: main,
+			settledOn: by.sha,
+			settledIn: by.ref,
+			settledHow: by.how,
 		}));
 	const { ticket } = d;
 	if (close && ticket !== null) {
 		try {
-			deps.tracker.closeDropTicket(ticket, d, main);
+			deps.tracker.closeDropTicket(ticket, d, by);
 		} catch (err) {
 			if (isTransientFault(err)) throw err;
 			return leaveToNextRun(
@@ -2813,6 +2876,14 @@ async function step(deps, before, log) {
 	deps.beat(search?.integration ?? line[0]?.integration ?? null);
 	const refs = deps.git.refs();
 	/**
+	 * @param {string} sha
+	 * @param {string} of
+	 */
+	const carriage = (sha, of) =>
+		readOnce(run.carriages, `${sha}@${of}`, () =>
+			deps.git.isAncestor(sha, of) ? IN_HISTORY : deps.git.carriageOf(sha, of),
+		);
+	/**
 	 * @param {Map<string, boolean>} known
 	 * @param {string} sha
 	 * @param {(sha: string, of: string) => boolean} ask
@@ -2828,13 +2899,11 @@ async function step(deps, before, log) {
 		...refs,
 		...run,
 		drops: deps.drops.read(),
-		isOnMain: (sha) => {
-			if (refs.main === null) return false;
-			deps.beat();
-			return deps.git.isAncestor(sha, refs.main);
-		},
-		isLandedOnMain: (sha) =>
-			againstMain(run.landedOnMain, sha, deps.git.isLandedOn),
+		carriageOnMain: (sha) =>
+			refs.main === null ? null : carriage(sha, refs.main),
+		carriageOn: (sha, q) => carriage(sha, q.sha),
+		isClaimed: (ticket) =>
+			readOnce(run.claimed, `${ticket}`, () => deps.isClaimed(ticket)),
 		hasLanderCode: (sha) =>
 			againstMain(run.landerCode, sha, deps.git.hasLanderCode),
 		hasLandedAfter: (name, at) => {
@@ -2987,7 +3056,8 @@ async function runQueueLander(deps) {
 			unfiled: [],
 			leftToNextRun: [],
 			owningSessionStates: new Map(),
-			landedOnMain: new Map(),
+			carriages: new Map(),
+			claimed: new Map(),
 			landerCode: new Map(),
 			isClosed: readClosedTickets(deps),
 			baseFiled: [],
@@ -3097,7 +3167,7 @@ function buildQueueActionLine(a) {
 		case "file-fix-ticket":
 			return `file-fix-ticket ${a.drop.ref}@${short(a.drop.sha)}`;
 		case "settle-drop":
-			return `settle-drop ${a.drop.ref}@${short(a.drop.sha)} on ${a.remote} on main@${short(a.main)}${a.close ? `, closing #${a.drop.ticket}` : ""}`;
+			return `settle-drop ${a.drop.ref}@${short(a.drop.sha)} on ${a.remote} on ${a.by.ref}@${short(a.by.sha)}${a.close ? `, closing #${a.drop.ticket}` : ""}`;
 		case "adopt-dropped-ref":
 			return `adopt-dropped-ref ${a.ref}@${short(a.sha)}`;
 		case "delete-landed-ref":

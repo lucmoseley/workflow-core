@@ -224,26 +224,67 @@ const RELANDS_LINE = new RegExp(
 );
 
 /**
- * #6879
  * @param {string} root
- * @param {string} sha
- * @param {string} of
+ * @param {string} range
+ * @returns {string[]}
  */
-function isRelandedOn(root, sha, of) {
-	const named = [
+const readRelandsNames = (root, range) =>
+	[
 		...readGit(root, [
 			"log",
 			"--format=%B",
 			"--regexp-ignore-case",
 			`--grep=^${RELANDS_TRAILER}:`,
-			`${sha}..${of}`,
+			range,
 		]).matchAll(RELANDS_LINE),
 	]
 		.map((m) => (m[1] ?? "").toLowerCase())
 		.filter((v) => SHA.test(v));
-	if (named.length === 0) return false;
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ * @returns {{named: string, direct: boolean}|null}
+ */
+function relandedBy(root, sha, of) {
+	const named = readRelandsNames(root, `${sha}..${of}`);
+	if (named.length === 0) return null;
 	const tip = commitSha(root, sha);
-	return tip !== null && named.some((v) => tip.startsWith(v));
+	if (tip === null) return null;
+	const direct = named.find((v) => tip.startsWith(v));
+	if (direct !== undefined) return { named: direct, direct: true };
+	const on = chainedTo(root, tip, of, named);
+	return on === null ? null : { named: on, direct: false };
+}
+
+/**
+ * #6909
+ * @param {string} root
+ * @param {string} tip
+ * @param {string} of
+ * @param {readonly string[]} named
+ * @returns {string|null}
+ */
+function chainedTo(root, tip, of, named) {
+	/** @type {Set<string>} */
+	const seen = new Set();
+	let hops = named.map((v) => ({ v, on: v }));
+	while (hops.length > 0) {
+		/** @type {Array<{v: string, on: string}>} */
+		const next = [];
+		for (const { v, on } of hops) {
+			const at = commitSha(root, v);
+			if (at === null || seen.has(at)) continue;
+			seen.add(at);
+			if (tip === at || isAncestor(root, tip, at)) return on;
+			for (const w of readRelandsNames(root, `${of}..${at}`))
+				next.push({ v: w, on });
+		}
+		hops = next;
+	}
+	return null;
 }
 
 /**
@@ -391,7 +432,7 @@ module.exports = {
 	LANDER_GIT_TIMEOUT_MS,
 	isAbsorbedOn,
 	isAncestor,
-	isRelandedOn,
+	relandedBy,
 	RELANDS_TRAILER,
 	isTwinnedOn,
 	parseRefusal,

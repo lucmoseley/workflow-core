@@ -1,4 +1,6 @@
 const { adopterTester, queueTester } = require("./actions-tester.js");
+const { listedSessionIds } = require("./agent-liveness.js");
+const { heldIssues } = require("./arbiter-issue-claims.js");
 const { baseRedFiler } = require("./base-red-issue.js");
 const { parseErrorText } = require("./caught.js");
 const { now } = require("./check.js");
@@ -129,6 +131,17 @@ function afterMainMove(root, { say, code, beat }, sha) {
 }
 
 /**
+ * #7117
+ * @param {string} root
+ * @param {number} ticket
+ * @returns {boolean}
+ */
+function isClaimedTicket(root, ticket) {
+	const { held, kept, why } = heldIssues(listedSessionIds(), root);
+	return held.has(ticket) || (why !== null && !kept);
+}
+
+/**
  * @param {string} root
  * @param {() => void} beat
  * @returns {import("./queue-lander.js").QueueTracker}
@@ -176,6 +189,7 @@ function buildLanderDeps(
 				.filter((r) => r.event === "land" && isQueueHead(r.ref))
 				.map((r) => ({ name: queueNameOf(r.ref), at: r.at })),
 		owningSessionStateOf: (name) => readOwningSessionState(root, name),
+		isClaimed: (ticket) => isClaimedTicket(root, ticket),
 		lock: landerLock(root),
 		beat,
 		wait: pause,
