@@ -4647,8 +4647,7 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 	const unsets =
 		head === "unset" ||
 		(NAME_DECLARERS.has(head) && shellDefinitions(parsed).inBody[segIdx]);
-	/** @type {Scope | null} */
-	let expansion = null;
+	const expansion = buildScratchScope(scope, copyVars(scope));
 	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
 		if (!isName(name)) continue;
 		const m = ASSIGNMENT.exec(w);
@@ -4656,10 +4655,9 @@ function harvestExport(scope, parsed, own, { segIdx, sure }) {
 			m !== null &&
 			requiredGroup(m, 1, ASSIGNMENT) === name &&
 			head !== "unset"
-		) {
-			expansion ??= buildScratchScope(scope, copyVars(scope));
+		)
 			harvest(scope, [w], sure, expansion);
-		} else harvestUnvalued(scope, name, unsets || text !== name);
+		else harvestUnvalued(scope, name, unsets || text !== name);
 		if (kind === "export") scope.exported.add(name);
 		else if (kind === "drop") scope.exported.delete(name);
 	}

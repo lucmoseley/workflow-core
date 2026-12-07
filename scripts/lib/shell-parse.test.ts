@@ -11783,7 +11783,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 });
 
-describe("a declaration builtin expands every argument before it assigns a scalar, an assignment list in order (#7208)", () => {
+describe("a declaration builtin expands every argument before it assigns a scalar (#7208)", () => {
 	it.each([
 		[
 			`y=gh; v="ls -l"; declare y=$v w=$y; $w pr create`,
@@ -11796,9 +11796,19 @@ describe("a declaration builtin expands every argument before it assigns a scala
 		["y=gh; declare y=ls b=($y); $b pr create", ["gh", "pr", "create"]],
 		["a=ls; declare a=(gh) w=$a; $w pr create", ["gh", "pr", "create"]],
 		["y=ls; declare y=gh w=$y; $y pr create", ["gh", "pr", "create"]],
-		["v=gh; y=$v w=$y; $w pr create", ["gh", "pr", "create"]],
+		["f() { y=gh; local y w=$y; $w pr create; }", ["gh", "pr", "create"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
+	});
+});
+
+describe("an assignment list assigns each name before the next value expands (#7208)", () => {
+	it("walks v=gh; y=$v w=$y; $w pr create as gh pr create", () => {
+		expect(lastRun("v=gh; y=$v w=$y; $w pr create")).toEqual([
+			"gh",
+			"pr",
+			"create",
+		]);
 	});
 });
 
