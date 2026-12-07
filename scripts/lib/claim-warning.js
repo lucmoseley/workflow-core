@@ -2,7 +2,9 @@
 /** @typedef {Exclude<Lock, { unreadable: true }>} LiveLock */
 
 const { asObject } = require("./json-shape.mts");
-const { buildArbiterCommand } = require("./build-arbiter-command.js");
+/** @returns {typeof import("./build-arbiter-command.js").buildArbiterCommand} */
+const arbiterCommand = () =>
+	require("./build-arbiter-command.js").buildArbiterCommand;
 
 const WARN_MAX_BYTES = 4000;
 
@@ -16,7 +18,7 @@ const buildPointer = () =>
 	"A live session holds a path this command writes; this guard has spent " +
 	`its ${SESSION_BUDGET_BYTES} B session budget (mantahostels#2345). It repeats hourly ` +
 	"on a NEW contended path (mantahostels#2364). Read the claims: " +
-	`\`${buildArbiterCommand`list`}\`.`;
+	`\`${arbiterCommand()`list`}\`.`;
 
 const WARN_HEAD =
 	"This command writes through Bash to a file another LIVE session holds. " +
@@ -235,7 +237,7 @@ function point(led, now) {
 
 /** @param {number} dropped */
 const buildOverflow = (dropped) =>
-	`\n  … and ${dropped} more — ${buildArbiterCommand`list`}`;
+	`\n  … and ${dropped} more — ${arbiterCommand()`list`}`;
 
 /**
  * @param {string} head
