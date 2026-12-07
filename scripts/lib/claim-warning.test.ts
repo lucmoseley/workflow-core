@@ -19,6 +19,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { runCore } from "./guard-core-testkit.ts";
 import { buildBashPayload } from "./pretool-guard-testkit.ts";
 import { gitIn } from "./repo-tree-testkit.ts";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 
 const lockFile = (rel: string) =>
 	`${createHash("sha256").update(rel).digest("hex").slice(0, 16)}.json`;
@@ -716,5 +717,43 @@ describe("cases a mutant must not survive", () => {
 		const out = judgeWith(led, "mine", ...many);
 		expect(out).toContain("HELD");
 		expect(out).not.toContain("session budget");
+	});
+});
+
+describe("its arbiter command in an adopter (#6485)", () => {
+	const ports = {
+		listLocks: () => null,
+		claimKey: (p: string) => p,
+		isWarned: () => true,
+		subjectsOverlap: (a: string, b: string) => a === b,
+		now: () => 10 * 60 * 60 * 1000,
+	};
+	const held = (n: number) =>
+		Array.from({ length: n }, (_, i) => ({
+			...buildLockRecord({
+				path: `docs/held-${i}.md`,
+				sessionId: `holder-${i}`,
+				pid: 1,
+			}),
+			alive: true,
+		}));
+
+	it("points at the core's arbiter in the overflow line and the hourly pointer", () => {
+		const core = useScratchCore(sb.dir);
+		const command = `node ${core}/scripts/session-arbiter.js list`;
+		const locks = held(80);
+		const targets = locks.map((l) => l.path);
+		const full = warnings(
+			targets,
+			{ session: "mine", locks, ledger: null },
+			ports,
+		);
+		expect(full.text).toContain(`more — ${command}`);
+		const pointer = warnings(
+			targets,
+			{ session: "mine", locks, ledger: JSON.stringify({ pointedAt: 1 }) },
+			ports,
+		);
+		expect(pointer.text).toContain(`\`${command}\``);
 	});
 });
