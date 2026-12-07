@@ -2035,7 +2035,7 @@ function fileFixTicket(deps, { drop: d, held }, run) {
 		const why = parseRefusal(parseErrorText(err));
 		if (err instanceof FilingRefusedError) {
 			rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, filingRefused: why }));
-			throw err;
+			return leaveToNextRun(deps, run, d.ref, `refused: ${why}`);
 		}
 		if (run.unfiled.includes(d.ref))
 			return leaveToNextRun(deps, run, d.ref, `not filed again: ${why}`);

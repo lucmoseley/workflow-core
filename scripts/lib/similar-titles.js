@@ -49,12 +49,46 @@ function similarOpen(query, issues) {
 		.slice(0, SIMILAR_TOP);
 }
 
-/** @param {number[]} numbers */
+/** @param {readonly number[]} numbers */
 const buildDistinctFromHint = (numbers) =>
 	`--distinct-from ${numbers.join(",")}.`;
+
+/**
+ * @param {readonly number[]} unchecked
+ * @param {readonly number[]} found
+ */
+const buildSimilarRefusal = (unchecked, found) =>
+	`Nothing filed: ${unchecked.map((n) => `#${n}`).join(", ")} ${unchecked.length === 1 ? "is" : "are"} not yet checked. Read each listed issue. A duplicate is not filed — add to it instead; a natural parent is --parent. Where every one is different, re-run with ${buildDistinctFromHint(found)}`;
 
 /** @param {string} text */
 const readDistinctFromHint = (text) =>
 	/--distinct-from ([\d,]+)\.$/m.exec(text)?.[1] ?? null;
 
-module.exports = { buildDistinctFromHint, readDistinctFromHint, similarOpen };
+// guess, #7168
+const FILER_RUNS = 3;
+
+/**
+ * #7168
+ * @template {{status: number|null, stderr?: string|null}} R
+ * @param {readonly string[]} args
+ * @param {(args: string[]) => R} file
+ * @returns {R}
+ */
+function fileDistinctFromSimilar(args, file) {
+	let ran = file([...args]);
+	let named = null;
+	for (let runs = 1; runs < FILER_RUNS; runs++) {
+		const hint =
+			ran.status === 2 ? readDistinctFromHint(ran.stderr || "") : null;
+		if (hint === null || hint === named) break;
+		named = hint;
+		ran = file([...args, "--distinct-from", hint]);
+	}
+	return ran;
+}
+
+module.exports = {
+	buildSimilarRefusal,
+	fileDistinctFromSimilar,
+	similarOpen,
+};

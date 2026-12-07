@@ -47,7 +47,6 @@ describe("queueAlertTender", () => {
 					const f = open.get(title);
 					return f ? { ...f, labels: [] } : null;
 				},
-				similar: () => [],
 				fileIssue: (args, body) => {
 					const title = args[args.indexOf("--title") + 1] ?? "";
 					calls.push(`file ${title}`);

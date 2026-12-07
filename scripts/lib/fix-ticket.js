@@ -22,7 +22,7 @@ const { ownerTicketOf } = require("./owner-ticket.mts");
 const { liveQueueDeps } = require("./queue-issue.js");
 const { takesLabel } = require("./takes-label.js");
 const { tickBeforeClose } = require("./ticket-criteria.js");
-const { similarTitles } = require("./tracker-ops.js");
+const { fileDistinctFromSimilar } = require("./similar-titles.js");
 const { readOwnFilings } = require("./own-acts.js");
 const { readSubIssues } = require("./issue-tree.js");
 const { requireKey } = require("./workflow-core-config.js");
@@ -50,7 +50,6 @@ const quoteSubject = (/** @type {string} */ subject) =>
  * @typedef {{status: number|null, stdout: string, stderr: string}} Ran
  * @typedef {import("./script-filer-argv.js").Placement} Placement
  * @typedef {object} FilerDeps
- * @property {(title: string) => {number: number, title: string}[]} similar
  * @property {(args: string[], input: string) => Ran} fileIssue
  * @property {(n: number) => "open" | "closed"} stateOf
  * @property {(n: number, comment: string) => void} reopen
@@ -256,22 +255,19 @@ function updateTicket(deps, open, d, body) {
  * @returns {{line: string, n: number}}
  */
 function fileTicket(deps, t) {
-	const listed = deps.similar(t.title);
 	/** @param {Placement} placement */
-	const file = (placement) =>
-		deps.fileIssue(
-			buildScriptFilerArgv({
-				title: t.title,
-				labels: [takesLabel("implement"), "kind:ticket"],
-				placement,
-				origin: "lander-script",
-				distinctFrom: listed.map((c) => c.number),
-				sizeLineChecked: t.checked(
-					"parent" in placement ? placement.parent : null,
-				),
-			}),
-			t.body,
-		);
+	const file = (placement) => {
+		const args = buildScriptFilerArgv({
+			title: t.title,
+			labels: [takesLabel("implement"), "kind:ticket"],
+			placement,
+			origin: "lander-script",
+			sizeLineChecked: t.checked(
+				"parent" in placement ? placement.parent : null,
+			),
+		});
+		return fileDistinctFromSimilar(args, (a) => deps.fileIssue(a, t.body));
+	};
 	const placed = fileUnderCited(t, file, deps);
 	if ("filed" in placed) return placed.filed;
 	const ran = file({ standalone: placed.why });
@@ -343,7 +339,6 @@ function liveFilerDeps(root) {
 			readGitIn(root, ["log", "--format=%s", `${base}..${tip}`])
 				.split("\n")
 				.filter(Boolean),
-		similar: (title) => similarTitles(repo(), title).found,
 		openTitled: (prefix) =>
 			objectsOrThrow(
 				ghIssueListAll("drop fix tickets", [

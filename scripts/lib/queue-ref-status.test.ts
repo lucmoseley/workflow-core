@@ -396,11 +396,11 @@ describe("a dropped ref", () => {
 		]);
 	});
 
-	it("reads a drop whose filing was refused for good as having no fix ticket, naming the refusal, and as held once a newer push waits", () => {
+	it("reads a drop whose filing was refused as having no fix ticket, naming the refusal, and as held once a newer push waits", () => {
 		const refused = buildDrop({ ...open, filingRefused: "rule:x refused it" });
 
 		expect(lines({ waiting: null, drops: [refused] })).toEqual([
-			`dropped: queue/alpha at ${short(member)} — no fix ticket, its filing refused for good: rule:x refused it; kept as dropped/alpha${why()}`,
+			`dropped: queue/alpha at ${short(member)} — no fix ticket, its filing refused, tried again each lander run: rule:x refused it; kept as dropped/alpha${why()}`,
 		]);
 		expect(lines({ waiting: seed, drops: [refused] })[0]).toBe(
 			`dropped: queue/alpha at ${short(member)} — held: a newer push waits; kept as dropped/alpha${why()}`,
