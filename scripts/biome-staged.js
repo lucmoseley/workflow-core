@@ -35,6 +35,8 @@ function readStagedPaths() {
 const MOUNT_FAILED = 125;
 const NOT_STARTED = new Set([126, 127]);
 const RETRY = "not the commit's content: commit again once memory recovers";
+const NOT_STARTED_REMEDY =
+	"; put Biome on PATH or set WFC_BIOME to it (`npm install` restores node_modules/.bin/biome), then commit again";
 
 /**
  * @param {string} tree
@@ -113,13 +115,18 @@ async function checkStaged() {
 		});
 		if (!room.ok) throw new Error(room.reason);
 		const r = spawnSync(command, args, { cwd: tree, env, stdio: "inherit" });
-		if (r.error) throw new Error(`biome would not start: ${r.error.message}`);
+		if (r.error)
+			throw new Error(
+				`biome would not start: ${r.error.message}${NOT_STARTED_REMEDY}`,
+			);
 		const signal = deathSignal(r);
 		if (signal) throw new Error(buildSignalDeathMessage(signal, RETRY));
 		if (r.status === MOUNT_FAILED)
 			throw new Error("could not mount node_modules into the extracted tree");
 		if (NOT_STARTED.has(r.status ?? 0))
-			throw new Error(`biome would not start: exit ${r.status}`);
+			throw new Error(
+				`biome would not start: exit ${r.status}${NOT_STARTED_REMEDY}`,
+			);
 		return r.status === 0 ? 0 : 1;
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });

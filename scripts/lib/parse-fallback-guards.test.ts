@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CoreContext, LoadedCore } from "./core-contract.js";
+import type { CoreContext } from "./core-contract.js";
 import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
+import { fallbackPathOf } from "./guard-verdict.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { isCommandCore } from "./parse-fallback-tally.mts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
@@ -340,10 +342,7 @@ const STDIN_SCRIPT_BLIND = new Set<string>([
 	"guard-ugrep-pattern",
 ]);
 
-const commandGuards = loadedCores("PreToolUse").filter(
-	(c): c is LoadedCore =>
-		!("loadFault" in c) && [c.field].flat().includes("command"),
-);
+const commandGuards = loadedCores("PreToolUse").filter(isCommandCore);
 
 const verdictOf = (name: string, command: string) => {
 	const core = commandGuards.find((c) => c.name === name);
@@ -382,14 +381,7 @@ describe("every command guard refuses a judged command a fallback path read (#71
 			"refuses the trigger a $shape shape reads with the shared deny",
 			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
-				expect(deny).toContain("rule:parse-fallback");
-				expect(deny).toContain(
-					{
-						"line-split": "one line at a time",
-						"script-join": "rejoins a shell script",
-						"nested-backtick": "a backtick inside a backtick",
-					}[path],
-				);
+				expect(fallbackPathOf(deny ?? "")).toBe(path);
 			},
 		);
 
