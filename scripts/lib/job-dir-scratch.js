@@ -136,11 +136,19 @@ function landing({ target: word, path: resolved }, cwd, { spans, where }) {
 	if (!lit) return null;
 	const p = resolved || landingOf(lit, cwd);
 	if (!p || !isJobDir(p, where)) return null;
-	const landed = isUnder(p, [JOB_DIR_STANDIN])
+	const typed = shownPath(lit);
+	const landed = shownPath(p);
+	return {
+		shown: landed === typed ? typed : `${typed} (lands at ${landed})`,
+		p,
+	};
+}
+
+/** #6827 @param {string} p */
+const shownPath = (p) =>
+	isUnder(p, [JOB_DIR_STANDIN])
 		? `$CLAUDE_JOB_DIR${p.slice(JOB_DIR_STANDIN.length)}`
 		: p;
-	return { shown: landed === lit ? lit : `${lit} (lands at ${landed})`, p };
-}
 
 /** @type {Record<import("./scratch-remedy.js").RemedyKind, (sanctioned: string) => string>} */
 const REMEDY = {

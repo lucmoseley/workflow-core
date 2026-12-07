@@ -85,6 +85,7 @@ function scan(subject, ctx) {
 		},
 		{
 			...ctx,
+			typedArgs: true,
 			judged: ({ runs }) => runs(SHELLS).some(({ words }) => runsRm(words)),
 		},
 	);

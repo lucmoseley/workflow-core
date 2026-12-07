@@ -1482,6 +1482,47 @@ describe("an open throughput breaker (#5275)", () => {
 		expect(d.idle).toEqual(buildIdle("nothing launchable"));
 	});
 
+	it("passes over a row that cannot commit for its one trial launch, launching the /implement row as the trial instead (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 1, "wayfinder"), buildRow("wfc", 2)],
+			freeSlots: 3,
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 1,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
+	it("passes over a gate judgement for its one trial launch, launching the /implement row as the trial instead (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 2)],
+			judgements: [{ root: "wfc", number: 3, prompt: "/triage 3" }],
+			breakerRoom: { wfc: 1 },
+		});
+		expect(launched(d)).toEqual(["wfc#2"]);
+		expect(d.skipped).toContainEqual({
+			root: "wfc",
+			number: 3,
+			why: "its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+		});
+	});
+
+	it("names the trial hold where it alone skips every row (#7121)", () => {
+		const d = tick({
+			frontier: [buildRow("wfc", 1, "wayfinder")],
+			breakerRoom: { wfc: 1 },
+		});
+		expect(d.idle).toEqual(
+			buildIdle(
+				"every launchable checkout is held",
+				": wfc its checkout's throughput breaker is open and takes only an /implement launch as its trial",
+			),
+		);
+	});
+
 	it("names the breaker where it alone skips every row", () => {
 		const d = tick({ frontier: [buildRow("wfc", 1)], breakerRoom: { wfc: 0 } });
 		expect(d.idle).toEqual(
@@ -1490,6 +1531,84 @@ describe("an open throughput breaker (#5275)", () => {
 				": wfc its checkout's throughput breaker is open",
 			),
 		);
+	});
+
+	describe("landing-repair work (#7133)", () => {
+		const alarm = buildRow("wfc", 2, "implement", {
+			labels: ["takes:implement", "origin:lander-script", "urgent"],
+		});
+		const landerFix = buildRow("wfc", 3, "implement", {
+			writeSet: ["scripts/lib/lander-git.js", "scripts/lib/lander-git.test.ts"],
+		});
+		const repairs = [buildRow("wfc", 1), alarm, landerFix];
+
+		it("launches one repair row through the breaker, marked, and holds the next", () => {
+			const d = tick({
+				frontier: repairs,
+				freeSlots: 3,
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#2"]);
+			expect(d.launches[0]).toEqual(expect.objectContaining({ repair: true }));
+			expect(d.skipped.map((s) => s.number)).toEqual([1, 3]);
+		});
+
+		it("launches a row writing only the lander's code and tests where no alarm row stands", () => {
+			const d = tick({
+				frontier: [buildRow("wfc", 1), landerFix],
+				breakerRoom: { wfc: 0 },
+			});
+			expect(launched(d)).toEqual(["wfc#3"]);
+		});
+
+		it("launches none while a repair launch still runs there", () => {
+			const d = tick({
+				frontier: repairs,
+				breakerRoom: { wfc: 0 },
+				history: [
+					{
+						root: "wfc",
+						issues: [9],
+						jobId: "r",
+						launchedAt: NOW - HOUR,
+						finishedAt: null,
+						repair: true,
+					},
+				],
+			});
+			expect(launched(d)).toEqual([]);
+		});
+
+		it("takes no row whose write-set reaches past the lander, nor one under a probe hold", () => {
+			const wider = buildRow("wfc", 4, "implement", {
+				writeSet: ["scripts/lib/lander-git.js", "scripts/lib/refill-decide.js"],
+			});
+			expect(
+				launched(tick({ frontier: [wider], breakerRoom: { wfc: 0 } })),
+			).toEqual([]);
+			const held = tick({
+				frontier: [alarm],
+				breakerRoom: { wfc: 0 },
+				holds: [{ root: "wfc", kind: "probe", issue: null }],
+			});
+			expect(launched(held)).toEqual([]);
+		});
+
+		it("spends a breaker's room on its ordinary trial first, one repair beside it", () => {
+			const d = tick({ frontier: repairs, breakerRoom: { wfc: 1 } });
+			expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([undefined, true]);
+		});
+
+		it("marks an alarm ranked ahead of the trial as repair, leaving the trial's room to the ordinary row", () => {
+			const d = tick({
+				frontier: [alarm, buildRow("wfc", 1)],
+				freeSlots: 3,
+				breakerRoom: { wfc: 1 },
+			});
+			expect(launched(d)).toEqual(["wfc#2", "wfc#1"]);
+			expect(d.launches.map((l) => l.repair)).toEqual([true, undefined]);
+		});
 	});
 });
 

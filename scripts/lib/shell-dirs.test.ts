@@ -2,7 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 import type { Dirs, Move } from "./shell-dirs.js";
-import { dirsAfter, settleDirs, startDirs, stepDirs } from "./shell-dirs.js";
+import {
+	dirsAfter,
+	isSureStep,
+	settleDirs,
+	startDirs,
+	stepDirs,
+} from "./shell-dirs.js";
 
 const there = new Set(["/h", "/a", "/a/b"]);
 const isDir = (p: string) => there.has(p);
@@ -132,6 +138,21 @@ describe("stepDirs", () => {
 		);
 		expect(second.dirs).toEqual(["/a", "", "/h"]);
 	});
+});
+
+describe("isSureStep", () => {
+	it.each([
+		[["/h"], buildMove("/a", "always"), true],
+		[["/h"], buildMove("/a", "if-dir"), true],
+		[["/h"], buildMove("/z", "if-dir"), false],
+		[["/a"], buildMove("/a", "maybe"), false],
+		[["/h", "/a"], buildMove("b", "if-dir"), false],
+	] as [Dirs, Move, boolean][])(
+		"from %j, %j surely runs: %s (#6952)",
+		(dirs, move, sure) => {
+			expect(isSureStep(startDirs(dirs), move, isDir)).toBe(sure);
+		},
+	);
 });
 
 describe("dirsAfter", () => {

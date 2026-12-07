@@ -1,6 +1,9 @@
+const { readJsonlRecord } = require("./jsonl-record.mts");
+const { THROUGHPUT_RECORD_RETAIN_MS } = require("./loop-jobs.js");
 const { refillPath } = require("./refill-dir.js");
-const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
+const { STALL_MS } = require("./queue-tickets.js");
+const { isImplementPrompt } = require("./unclosed-launch.js");
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -11,8 +14,6 @@ const BREAKER_FLOOR = 0.3;
 
 // guess, #5275
 const SILENCE_CAP_MS = HOUR_MS;
-// #5275
-const BREAKER_RETAIN_MS = QUEUE_EXIT_RETAIN_MS;
 const WORKING_STATES = new Set(["working", "running"]);
 
 /**
@@ -25,6 +26,7 @@ const WORKING_STATES = new Set(["working", "running"]);
  * @property {number} workingHours
  * @property {string} [session]
  * @property {number} [ticket]
+ * @property {string} [reason]
  * @typedef {{at: string, state: string}} TimelineRow
  * @typedef {{rows: TimelineRow[], endAt: number}} SessionTimeline
  * @typedef {{commits: number, workingHours: number, rate: number|null}} Reading
@@ -32,8 +34,8 @@ const WORKING_STATES = new Set(["working", "running"]);
  *   | {state: "open", since: number}
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
  * @typedef {{root: string, seat: string, issues: number[], jobId: string|null,
- *   sessionId?: string, pastSessionIds?: string[], launchedAt: number,
- *   finishedAt: number|null}} BreakerLaunch
+ *   prompt: string, sessionId?: string, pastSessionIds?: string[],
+ *   launchedAt: number, finishedAt: number|null, repair?: true}} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
@@ -48,14 +50,27 @@ const WORKING_STATES = new Set(["working", "running"]);
 
 const breakerRecordPath = () => refillPath(".refill-breaker.jsonl");
 
+/** @returns {BreakerEvent[]|null} */
+const readBreakerRecord = () =>
+	/** @type {BreakerEvent[]|null} */ (readJsonlRecord(breakerRecordPath()));
+
 /**
  * @param {BreakerEvent[]} events
  * @param {{log: (line: string) => void, now?: () => number}} at
+ * @returns {boolean}
  */
 function appendBreakerEvents(events, { log, now = Date.now }) {
+	let tookAll = true;
 	for (const e of events)
-		if (!appendRetained(breakerRecordPath(), e, BREAKER_RETAIN_MS, { now }))
+		if (
+			!appendRetained(breakerRecordPath(), e, THROUGHPUT_RECORD_RETAIN_MS, {
+				now,
+			})
+		) {
+			tookAll = false;
 			log(`breaker record would not take ${e.event} in ${e.repo}`);
+		}
+	return tookAll;
 }
 
 /**
@@ -207,7 +222,13 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 			: { event: null, room: null };
 	if (state.state === "open") {
 		const trial = mine
-			.filter((l) => l.launchedAt > state.since && idsOf(l).length > 0)
+			.filter(
+				(l) =>
+					!l.repair &&
+					l.launchedAt > state.since &&
+					idsOf(l).length > 0 &&
+					isImplementPrompt(l.prompt),
+			)
 			.toSorted((a, b) => a.launchedAt - b.launchedAt)[0];
 		if (trial)
 			return {
@@ -216,7 +237,7 @@ function stepBreaker({ root, state, launches, reading, read, now }) {
 			};
 		return {
 			event: null,
-			room: mine.some(isRunning) ? 0 : 1,
+			room: mine.some((l) => isRunning(l) && !l.repair) ? 0 : 1,
 			...idlessNote(root, mine),
 		};
 	}
@@ -242,6 +263,14 @@ function stepTrial({ root, state, mine, reading, read, now }) {
 			room: outcome === "close" ? null : 0,
 		};
 	if (outcome === "running") return { event: null, room: 0 };
+	if (outcome === "queued" && now - (trial.finishedAt ?? now) > STALL_MS)
+		return {
+			event: {
+				...buildEvent(root, "close", { reading, now }, trial),
+				reason: `its commits waited in the landing queue past the ${STALL_MS / MIN_MS} min landing-stall limit, so it is judged on its commit alone`,
+			},
+			room: null,
+		};
 	const why =
 		outcome === "queued"
 			? "its commits wait in the landing queue"
@@ -350,6 +379,25 @@ function stepBreakers({ roots, launches, read, now }) {
 }
 
 /**
+ * @param {BreakerEvent[]} record
+ * @param {{root: string, reason: string, now: number}} close
+ * @returns {{event: BreakerEvent} | {refused: string}}
+ */
+function buildHandClose(record, { root, reason, now }) {
+	if (foldBreaker(record, root).state === "closed")
+		return { refused: `the throughput breaker in ${root} is already closed` };
+	return {
+		event: {
+			...buildEvent(root, "close", {
+				reading: { commits: 0, workingHours: 0, rate: null },
+				now,
+			}),
+			reason: reason.trim(),
+		},
+	};
+}
+
+/**
  * @param {BreakerEvent[]} events
  * @param {string} root
  * @param {number} at
@@ -361,12 +409,13 @@ const foldBreakerAt = (events, root, at) =>
 	);
 
 module.exports = {
-	BREAKER_RETAIN_MS,
 	SILENCE_CAP_MS,
 	appendBreakerEvents,
 	breakerRecordPath,
+	buildHandClose,
 	buildLookbackOf,
 	foldBreakerAt,
+	readBreakerRecord,
 	landingOf,
 	sessionIdsOf,
 	stepBreakers,
