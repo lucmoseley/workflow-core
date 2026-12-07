@@ -476,7 +476,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	const isDetacherWord = (word, names) =>
 		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
 	/**
-	 * @param {Judged} cmd
+	 * @param {Walked} cmd
 	 * @param {ScriptRun} script
 	 * @returns {ScriptRead}
 	 */
@@ -490,9 +490,18 @@ function findLaunches(parsed, ctx, portsOf) {
 			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
 			portsOf,
 		);
-		innerFell ??= inner.fell;
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
+	/**
+	 * #7306
+	 * @param {Walked} cmd
+	 * @param {Run[]} runs
+	 * @returns {ScriptRead[]}
+	 */
+	const reachingScripts = (cmd, runs) =>
+		distinctScripts(runs)
+			.map((script) => parseScriptBody(cmd, script))
+			.filter(({ inner }) => inner.foundSuite || inner.fell !== null);
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRead} script
@@ -566,6 +575,14 @@ function findLaunches(parsed, ctx, portsOf) {
 			to: asWritten(swapped ?? cmd.segment, spans),
 		});
 	};
+	/**
+	 * @param {Judged} cmd
+	 * @param {ScriptRead} script
+	 */
+	const noteScript = (cmd, script) => {
+		innerFell ??= script.inner.fell;
+		noteScriptDetach(cmd, script);
+	};
 	/** @param {Judged} cmd */
 	const judge = (cmd) => {
 		const [first, ...later] = cmd.runs();
@@ -576,10 +593,8 @@ function findLaunches(parsed, ctx, portsOf) {
 			if (launch) launches.push({ run, launch });
 		}
 		if (launches.length > 0) noteDetachers(cmd, launches);
-		const scriptRuns = distinctScripts(launches.map(({ run }) => run)).map(
-			(script) => parseScriptBody(cmd, script),
-		);
-		for (const script of scriptRuns) noteScriptDetach(cmd, script);
+		const scriptRuns = reachingScripts(cmd, [first, ...later]);
+		for (const script of scriptRuns) noteScript(cmd, script);
 		const swaps = timedSwaps(cmd, launches, scriptRuns);
 		if (swaps.length > 0) noteTimed(cmd, swaps);
 		judgeAfterSubstitution(cmd, first);
@@ -667,6 +682,7 @@ function findLaunches(parsed, ctx, portsOf) {
 			)
 		)
 			return true;
+		if (reachingScripts(cmd, runs).length > 0) return true;
 		const [first] = runs;
 		const behind = afterSubstitution(cmd, first);
 		if (behind === null) return false;
