@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import {
 	hasLanderCode,
 	isCarried,
@@ -105,7 +106,7 @@ describe("hasLanderCode", () => {
 		return commit(file, "x\n");
 	};
 
-	it("names a ref changing the lander's entry or its own lib modules, and not their tests or a shared lib (#7134)", () => {
+	it("names a ref changing lander code the lander loads, and not their tests, a shared lib or lander code it never loads (#7134, #7157)", () => {
 		const base = git("rev-parse", "HEAD");
 		const own = [
 			"scripts/queue-lander.js",
@@ -114,17 +115,44 @@ describe("hasLanderCode", () => {
 			"scripts/lib/lander-git.js",
 			"scripts/lib/lander-git.mts",
 		];
+		const loaded = [...own, "scripts/lib/git.js", "scripts/start-lander.js"];
 		const other = [
 			"scripts/lib/queue-lander.test.ts",
 			"scripts/lib/lander-git.test.ts",
 			"scripts/lib/git.js",
 			"scripts/start-lander.js",
+			"scripts/lib/lander-start.js",
 			"x/scripts/queue-lander.js",
 		];
-		const has = (file: string) => hasLanderCode(repo, forkOf(base, file), base);
+		const has = (file: string) =>
+			hasLanderCode(repo, forkOf(base, file), base, loaded);
 
 		expect(own.filter(has)).toEqual(own);
 		expect(other.filter(has)).toEqual([]);
+	});
+
+	it("agrees with the relaunch on the running lander's own closure: lander-start.js batches, queue-lander.js goes alone and supersedes (#7157)", () => {
+		const core = path.resolve(__dirname, "../..");
+		const closure: string[] = JSON.parse(
+			keptSpawn("boundary").execFileSync(
+				process.execPath,
+				[
+					"-e",
+					`require(${JSON.stringify(path.join(core, OWN))});
+process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(core, "scripts/lib/esm-closure.mts"))}).loadedUnder(${JSON.stringify(core)})));`,
+				],
+				{ encoding: "utf8" },
+			),
+		);
+		const code = { sha: git("rev-parse", "HEAD"), loaded: () => closure };
+		const start = forkOf(code.sha, "scripts/lib/lander-start.js");
+		const ownFork = forkOf(code.sha, OWN);
+
+		expect(closure).toContain(OWN);
+		expect(hasLanderCode(repo, start, code.sha, closure)).toBe(false);
+		expect(readSupersededFiles(repo, code, start)).toEqual([]);
+		expect(hasLanderCode(repo, ownFork, code.sha, closure)).toBe(true);
+		expect(readSupersededFiles(repo, code, ownFork)).toEqual([OWN]);
 	});
 
 	it("names a ref that renames lander code away (#7134)", () => {
@@ -132,7 +160,9 @@ describe("hasLanderCode", () => {
 		git("mv", OWN, "scripts/elsewhere.js");
 		git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "mv");
 
-		expect(hasLanderCode(repo, git("rev-parse", "HEAD"), base)).toBe(true);
+		expect(hasLanderCode(repo, git("rev-parse", "HEAD"), base, [OWN])).toBe(
+			true,
+		);
 	});
 });
 
