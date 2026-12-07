@@ -5326,12 +5326,9 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		[["sh", "-c", "cd /b; echo $C; tsc"]],
 		[["find", ".", "-exec", "sh", "-c", "cd /b; echo $C; tsc", ";"]],
-	])(
-		"keeps the cwd past a $C in an argv's -c script, which only the child expands, %j (#7250)",
-		(argv) => {
-			expect(tscDirs(unwrapArgv(argv))).toEqual([["/b"]]);
-		},
-	);
+	])("keeps the cwd past a $C in an argv's -c script, %j (#7250)", (argv) => {
+		expect(tscDirs(unwrapArgv(argv))).toEqual([["/b"]]);
+	});
 
 	it("loses the cwd past the same $C where an outer shell wrote the script (#7250)", () => {
 		expect(ghFirstDirs(`bash -c "cd /b; echo $C; gh y"`)).toEqual(["gh="]);
