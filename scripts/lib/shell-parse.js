@@ -5551,7 +5551,7 @@ function walkCommands(parsed, fn, ports) {
 				loops: () => forLoopsAround(parsed, segIdx),
 				callers: [...(walk.replay?.callers ?? [])],
 			};
-			refused = visitGated(cmd, fn, ports);
+			refused = visitGated(cmd, fn, ports, refusalOf);
 			if (refused !== null) return;
 			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
@@ -5561,16 +5561,19 @@ function walkCommands(parsed, fn, ports) {
 
 /**
  * #7321
- * @param {Command} cmd
- * @param {(cmd: Command) => void} fn
- * @param {Judging<Command>} ports
- * @returns {RefusedCommand | null}
+ * @template {{ fallback: FallbackPath | null }} T
+ * @template {T} R
+ * @param {T} item
+ * @param {(item: T) => void} fn
+ * @param {Judging<T>} ports
+ * @param {(item: T, judged: ((item: T) => boolean) | null) => R | null} refuse
+ * @returns {R | null}
  */
-function visitGated(cmd, fn, { judged, observe }) {
-	observe?.(cmd);
-	const refused = refusalOf(cmd, judged);
+function visitGated(item, fn, { judged, observe }, refuse) {
+	observe?.(item);
+	const refused = refuse(item, judged);
 	if (refused !== null) return refused;
-	if (judged === null || (cmd.fallback === null && judged(cmd))) fn(cmd);
+	if (judged === null || (item.fallback === null && judged(item))) fn(item);
 	return null;
 }
 
@@ -6661,12 +6664,7 @@ function walkGit(parsed, fn, ports, opts) {
 	let refused = null;
 	/** @param {GitCall} call */
 	const judging = (call) => {
-		if (refused !== null) return;
-		ports.observe?.(call);
-		if (ports.judged === null) return fn(call);
-		if (!ports.judged(call)) return;
-		if (call.fallback === null) fn(call);
-		else refused = /** @type {RefusedGitCall} */ (call);
+		if (refused === null) refused = visitGated(call, fn, ports, gitRefusalOf);
 	};
 	eachSegment(walk, (segment, cw, segIdx) => {
 		const gits = parseGitSegment(walk, cw, segIdx, {
@@ -6683,6 +6681,16 @@ function walkGit(parsed, fn, ports, opts) {
 			});
 	});
 	return refused;
+}
+
+/**
+ * @param {GitCall} call
+ * @param {((call: GitCall) => boolean) | null} judged
+ * @returns {RefusedGitCall | null}
+ */
+function gitRefusalOf(call, judged) {
+	if (judged === null || call.fallback === null || !judged(call)) return null;
+	return /** @type {RefusedGitCall} */ (call);
 }
 
 /**
@@ -12208,7 +12216,6 @@ function evalText({ words, scriptEntry }, spans, settlers) {
 const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
- * #6866
  * @param {string[]} words
  * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords }} reading
  * @returns {ScriptRead}

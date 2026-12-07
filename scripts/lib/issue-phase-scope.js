@@ -138,7 +138,6 @@ function judgeApi(run, echoed, args) {
 	const { spans } = run.parsed;
 	const method = literal(call.method, spans);
 	const endpoint = literal(call.endpoint, spans);
-	if (readRoadmapOrOpen(run) === null) return;
 	if (!method.known || !endpoint.known || call.input)
 		open(
 			run.ctx,
