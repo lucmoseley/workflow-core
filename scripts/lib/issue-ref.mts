@@ -37,6 +37,15 @@ export const refLabel = (ref: IssueRef, childRepo: string | null): string =>
 		? `${ref.repo}#${ref.number}`
 		: `#${ref.number}`;
 
+export function refRepoOf<S extends string | null>(
+	ref: { owner: string | null; name: string | null },
+	self: S,
+): string | S {
+	if (ref.name === null) return self;
+	const owner = ref.owner ?? self?.split("/")[0] ?? null;
+	return [owner, ref.name].filter(Boolean).join("/");
+}
+
 export const refKey = (ref: IssueRef): string =>
 	`${(ref.repo ?? "").toLowerCase()}#${ref.number}`;
 
