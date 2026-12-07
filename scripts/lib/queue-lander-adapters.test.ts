@@ -74,7 +74,7 @@ const mergedSha = (r: { kind: string; sha?: string }) => {
 };
 
 // #7156
-const runStubHook = (
+const runHookUnbudgeted = (
 	hook: string,
 	set: string,
 	{ dir, limitMs }: { dir: string; limitMs: number },
@@ -87,8 +87,8 @@ const runStubHook = (
 	});
 };
 
-const lander = (options: Parameters<typeof queueGit>[1] = {}) =>
-	queueGit(work, { runGates: runStubHook, ...options });
+const stubGatedGit = (options: Parameters<typeof queueGit>[1] = {}) =>
+	queueGit(work, { runGates: runHookUnbudgeted, ...options });
 
 const onBatchPass = (body: string) =>
 	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
@@ -106,7 +106,7 @@ describe("reading a ref's lander code (#7134)", () => {
 		writeLander("scripts/queue-lander.js")();
 		const main = commit("main");
 
-		const g = lander();
+		const g = stubGatedGit();
 
 		expect(g.hasLanderCode(own, main)).toBe(true);
 		expect(g.hasLanderCode(plain, main)).toBe(false);
@@ -130,7 +130,9 @@ describe("merging a batch", () => {
 		fs.chmodSync(path.join(hooks, "pre-commit"), 0o644);
 		const stderr = spyStderr();
 		try {
-			expect(lander().mergeMembers(seed, members).result.kind).toBe("merged");
+			expect(stubGatedGit().mergeMembers(seed, members).result.kind).toBe(
+				"merged",
+			);
 		} finally {
 			restoreStderr();
 		}
@@ -158,7 +160,7 @@ describe("merging a batch", () => {
 		const beat = () => {
 			ranAtBeat.push(fs.existsSync(log) ? calls().length : 0);
 		};
-		expect(lander({ beat }).mergeMembers(seed, members).result.kind).toBe(
+		expect(stubGatedGit({ beat }).mergeMembers(seed, members).result.kind).toBe(
 			"merged",
 		);
 		const gates = calls().length;
@@ -231,7 +233,7 @@ describe("merging a batch", () => {
 		const started: { sha: string; before: string[] }[] = [];
 		const record = (at: string) => started.push({ sha: at, before: calls() });
 
-		const merged = lander({
+		const merged = stubGatedGit({
 			ciRepeats: true,
 		}).mergeMembers(seed, members, { started: record }).result;
 
@@ -243,7 +245,7 @@ describe("merging a batch", () => {
 		const sha = merged.kind === "merged" ? merged.sha : "";
 		git(work, "fetch", "-q", work, sha);
 		expect(git(work, "rev-parse", `${sha}^`)).toBe(started[0]?.sha);
-		lander().mergeMembers(seed, members, { started: record });
+		stubGatedGit().mergeMembers(seed, members, { started: record });
 		expect(started).toHaveLength(1);
 	});
 
@@ -260,7 +262,7 @@ describe("merging a batch", () => {
 		const started: string[] = [];
 
 		expect(
-			lander({ ciRepeats: true }).mergeMembers(seed, members, {
+			stubGatedGit({ ciRepeats: true }).mergeMembers(seed, members, {
 				started: (sha) => started.push(sha),
 			}).result,
 		).toMatchObject({ kind: "refused", name: "b" });
@@ -275,7 +277,7 @@ describe("merging a batch", () => {
 		];
 		stubHooks(["pre-commit"], onBatchPass("[ -f b.txt ] && exit 1"));
 
-		expect(lander().mergeMembers(seed, members).result).toMatchObject({
+		expect(queueGit(work).mergeMembers(seed, members).result).toMatchObject({
 			kind: "refused",
 			name: "b",
 		});
@@ -293,7 +295,7 @@ describe("merging a batch", () => {
 			'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
 		);
 
-		expect(lander().mergeMembers(seed, members).result).toMatchObject({
+		expect(stubGatedGit().mergeMembers(seed, members).result).toMatchObject({
 			kind: "refused",
 			name: "q",
 		});
@@ -316,7 +318,7 @@ describe("merging a batch", () => {
 			'case "$*" in --gates=merge) [ -f p.txt ] && { [ -f q.txt ] || [ -f s.txt ]; } && exit 1 ;; esac\nexit 0\n',
 		);
 
-		const { result, deferred } = lander().mergeMembers(main, members, {
+		const { result, deferred } = stubGatedGit().mergeMembers(main, members, {
 			defer: { onto: main, names: ["q", "r", "s"] },
 		});
 
@@ -344,7 +346,7 @@ describe("merging a batch", () => {
 		);
 
 		expect(
-			lander().mergeMembers(main, members, {
+			stubGatedGit().mergeMembers(main, members, {
 				defer: { onto: main, names: ["q", "r"] },
 			}),
 		).toMatchObject({
@@ -369,7 +371,7 @@ describe("merging a batch", () => {
 		);
 
 		expect(
-			lander().mergeMembers(base, members, {
+			stubGatedGit().mergeMembers(base, members, {
 				defer: { onto: main, names: ["p", "q"] },
 			}),
 		).toMatchObject({
@@ -397,7 +399,7 @@ describe("merging a batch", () => {
 		);
 
 		expect(
-			lander().mergeMembers(main, members, {
+			stubGatedGit().mergeMembers(main, members, {
 				defer: { onto: main, names: ["q", "r"] },
 			}),
 		).toMatchObject({ result: { kind: "merged" }, deferred: ["q"] });
@@ -421,7 +423,7 @@ describe("merging a batch", () => {
 			}));
 			if (!a || !b || !c) throw new Error("three members");
 			const calls = stubHooks(["pre-commit"]);
-			const g = lander();
+			const g = stubGatedGit();
 			const first = mergedSha(g.mergeMembers(seed, [a, b, c]).result);
 			const moved = {
 				...b,
@@ -463,7 +465,7 @@ describe("merging a batch", () => {
 			};
 			const c = { name: "c", sha: commitAt("c", seed), pushedAt: 3 };
 			const calls = stubHooks(["pre-commit"]);
-			const g = lander();
+			const g = stubGatedGit();
 			expect(g.mergeMembers(seed, [a, b, c]).result).toMatchObject({
 				kind: "conflict",
 				name: "b",
@@ -489,7 +491,7 @@ describe("merging a batch", () => {
 				["pre-commit"],
 				'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
 			);
-			const g = lander();
+			const g = stubGatedGit();
 			mergedSha(g.mergeMembers(main, [p]).result);
 
 			const { result, deferred } = g.mergeMembers(main, [p, q], {
@@ -512,7 +514,7 @@ describe("merging a batch", () => {
 			onBatchPass("echo fixed > fix.txt && git add fix.txt"),
 		);
 
-		const merged = lander().mergeMembers(seed, members).result;
+		const merged = stubGatedGit().mergeMembers(seed, members).result;
 
 		expect(merged.kind).toBe("merged");
 		const sha = merged.kind === "merged" ? merged.sha : "";
@@ -561,7 +563,7 @@ describe("merging a batch", () => {
 			`node -e 'process.exit(require(${JSON.stringify(path.join(core, "scripts/lib/formatters.js"))}).loadShfmt() ? 0 : 1)' && [ -f .fmt/rules ] || exit 1\n`,
 		);
 
-		const merged = lander().mergeMembers(seed, members).result;
+		const merged = stubGatedGit().mergeMembers(seed, members).result;
 		expect(merged.kind, JSON.stringify(merged)).toBe("merged");
 		expect(
 			fs.existsSync(path.join(work, "node_modules", "@wasm-fmt", "shfmt")),
@@ -578,7 +580,7 @@ describe("merging a batch", () => {
 			{ name: "b", sha: commitAt("b", seed), pushedAt: 2 },
 		];
 
-		expect(() => lander().mergeMembers(seed, members)).toThrow(
+		expect(() => stubGatedGit().mergeMembers(seed, members)).toThrow(
 			/could not link node_modules into/,
 		);
 	});
@@ -613,7 +615,7 @@ describe("merging a batch", () => {
 			const main = staleMain();
 			const a = commitAt("a", main);
 			const b = commitAt("b", main);
-			const g = lander();
+			const g = stubGatedGit();
 
 			for (const members of [
 				[buildMember("a", a)],
@@ -637,7 +639,9 @@ describe("merging a batch", () => {
 				fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 4\n"),
 			);
 
-			const r = lander().mergeMembers(clean, [buildMember("a", a)]).result;
+			const r = stubGatedGit().mergeMembers(clean, [
+				buildMember("a", a),
+			]).result;
 			expect(r).toMatchObject({ kind: "refused", name: "a" });
 			expect(r.kind === "refused" && r.reason).toContain(guard);
 		});
@@ -649,7 +653,7 @@ describe("merging a batch", () => {
 			);
 
 			expect(
-				lander().mergeMembers(main, [buildMember("fix", fix)]).result,
+				stubGatedGit().mergeMembers(main, [buildMember("fix", fix)]).result,
 			).toEqual({
 				kind: "merged",
 				sha: fix,
@@ -679,7 +683,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				const stderr = spyStderr();
 				try {
 					expect(
-						lander().mergeMembers(main, [buildMember("a", a)]).result,
+						stubGatedGit().mergeMembers(main, [buildMember("a", a)]).result,
 					).toEqual({
 						kind: "merged",
 						sha: a,
@@ -697,7 +701,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 			it("throws a plain error, naming the commit, on a BROKEN envelope and on output that is no envelope", () => {
 				const main = staleMain();
 				const a = commitAt("a", main);
-				const g = lander();
+				const g = stubGatedGit();
 				const fault = () => {
 					try {
 						g.mergeMembers(main, [buildMember("a", a)]);
@@ -726,7 +730,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 				// #4485 guess
 				let thrown: unknown;
 				try {
-					lander({ mergeTimeoutMs: 3000 }).mergeMembers(main, [
+					stubGatedGit({ mergeTimeoutMs: 3000 }).mergeMembers(main, [
 						buildMember("a", a),
 					]);
 				} catch (err) {
@@ -745,7 +749,7 @@ describe("the adapters", () => {
 		const a1 = commitAt("a", seed);
 		const a2 = commit("a2");
 		git(work, "push", "-q", "origin", `${a2}:refs/heads/queue/a`);
-		const g = lander();
+		const g = stubGatedGit();
 
 		expect(g.deleteRef("queue/a", a1)).toBe("moved");
 		expect(git(remote, "rev-parse", "queue/a")).toBe(a2);
@@ -765,7 +769,7 @@ describe("the adapters", () => {
 				mode: 0o755,
 			},
 		);
-		const g = lander();
+		const g = stubGatedGit();
 
 		expect(g.pushMain(a, [])).toEqual({
 			kind: "refused",
@@ -800,7 +804,7 @@ describe("the adapters", () => {
 			};
 
 		it("returns the failing rules of the sha's newest record, read from the code repo's main", () => {
-			const g = lander({
+			const g = stubGatedGit({
 				readRuleSuite: suites(
 					{
 						rule_type: "required_status_checks",
@@ -824,7 +828,9 @@ describe("the adapters", () => {
 		});
 
 		it("returns null where no failed record names the sha", () => {
-			expect(lander({ readRuleSuite: suites() }).ruleFailures("c1")).toBeNull();
+			expect(
+				stubGatedGit({ readRuleSuite: suites() }).ruleFailures("c1"),
+			).toBeNull();
 			expect(asked).toHaveLength(1);
 		});
 	});
@@ -833,7 +839,7 @@ describe("the adapters", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = pushQueue("a", seed);
 		const b = pushQueue("b", seed);
-		const g = lander();
+		const g = stubGatedGit();
 		const leases = [
 			{ name: "a", sha: a },
 			{ name: "b", sha: b },
@@ -859,7 +865,7 @@ describe("the adapters", () => {
 			{ mode: 0o755 },
 		);
 
-		expect(() => lander().pushMain(a, [])).toThrow(
+		expect(() => stubGatedGit().pushMain(a, [])).toThrow(
 			/fatal error in commit_refs_rules/,
 		);
 	});
@@ -877,7 +883,7 @@ describe("the adapters", () => {
 			{ mode: 0o755 },
 		);
 
-		expect(lander().pushMain(a, [])).toEqual({
+		expect(stubGatedGit().pushMain(a, [])).toEqual({
 			kind: "refused",
 			line: expect.stringMatching(/^! \[remote rejected\] .*main/),
 		});
@@ -893,7 +899,7 @@ describe("the adapters", () => {
 
 		let thrown: unknown;
 		try {
-			lander().pushMain(a, []);
+			stubGatedGit().pushMain(a, []);
 		} catch (err) {
 			thrown = err;
 		}
@@ -906,7 +912,7 @@ describe("the adapters", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = commit("a");
 		git(work, "push", "-q", "origin", `${a}:refs/heads/queue/a`);
-		const g = lander();
+		const g = stubGatedGit();
 
 		g.createRef("dropped/a", a);
 		g.createRef("dropped/a", a);
@@ -938,7 +944,7 @@ describe("the adapters", () => {
 			);
 		}
 
-		const g = lander();
+		const g = stubGatedGit();
 		const { dropped, trackerDropped } = g.refs();
 
 		expect(dropped).toEqual([]);
@@ -956,7 +962,7 @@ describe("the adapters", () => {
 	it("merges a lone member descending from main as a new commit where asked fresh, never its own sha", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = commitAt("a", seed);
-		const g = lander();
+		const g = stubGatedGit();
 		g.refs();
 		const member = { name: "a", sha: a, pushedAt: 1 };
 
@@ -1018,7 +1024,7 @@ describe("the adapters", () => {
 				started,
 			}: { ciRepeats?: boolean; started?: (sha: string) => void } = {},
 		) => {
-			const g = lander({ regenerated: generated, ciRepeats });
+			const g = stubGatedGit({ regenerated: generated, ciRepeats });
 			g.refs();
 			return g.mergeMembers(seed, members(a, b), { started }).result;
 		};
@@ -1156,7 +1162,7 @@ describe("the adapters", () => {
 			});
 		const a = pushRendered("a");
 		const b = pushRendered("b");
-		const g = lander();
+		const g = stubGatedGit();
 		g.refs();
 
 		const r = g.mergeMembers(seed, [
@@ -1208,7 +1214,7 @@ describe("the adapters", () => {
 			const { seed, members } = twoMembers();
 			vi.stubEnv("WORKFLOW_CORE_DIR", core);
 
-			const r = lander().mergeMembers(seed, members).result;
+			const r = stubGatedGit().mergeMembers(seed, members).result;
 
 			expect(r.kind).toBe("merged");
 			const lines = fs.readFileSync(ran, "utf8").split("\n");
@@ -1221,7 +1227,7 @@ describe("the adapters", () => {
 			vi.stubEnv("WORKFLOW_CORE_DIR", undefined);
 			vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(tmp, "config"));
 
-			const r = lander().mergeMembers(seed, members).result;
+			const r = stubGatedGit().mergeMembers(seed, members).result;
 
 			expect(r).toMatchObject({ kind: "refused", name: "a" });
 			expect(r.kind === "refused" ? r.reason : "").toMatch(
@@ -1234,7 +1240,7 @@ describe("the adapters", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const a = commitAt("a", seed);
 		const b = commitAt("b", seed);
-		const g = lander({ mergeTimeoutMs: 1 });
+		const g = stubGatedGit({ mergeTimeoutMs: 1 });
 		g.refs();
 
 		expect(() =>
@@ -1280,7 +1286,7 @@ describe("the adapters", () => {
 		logEnqueue(log, { ref: "refs/heads/queue/a", sha: a, at });
 		logEnqueue(log, { ref: "refs/heads/queue/b", sha: a, at: at + 1000 });
 
-		const { main, queue } = lander().refs();
+		const { main, queue } = stubGatedGit().refs();
 
 		expect(main).toBe(other);
 		expect(queue).toEqual([
@@ -1311,7 +1317,7 @@ describe("the adapters", () => {
 		);
 		const a = git(elsewhere, "rev-parse", "HEAD");
 		git(elsewhere, "push", "-q", "origin", `${a}:refs/heads/queue/a`);
-		const g = lander();
+		const g = stubGatedGit();
 		g.refs();
 		const object = path.join(
 			work,
