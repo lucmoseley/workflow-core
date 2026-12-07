@@ -51831,7 +51831,6 @@
 			"scripts/init-adopter-commit.test.ts",
 			"scripts/init-adopter-subjects.test.ts",
 			"scripts/init-adopter.test.ts",
-			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/landing-quiet-workflow.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/arm-secondary.test.ts",
