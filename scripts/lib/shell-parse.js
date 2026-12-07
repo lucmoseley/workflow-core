@@ -3783,8 +3783,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {ScriptLaunch} [launch]
- * @property {boolean} [everyPass]
- * @property {() => void} [onReplaySpent]
+ * @property {{ onSpent: () => void }} [everyPass]
  * @property {FallbackPath | null} [fallback]
  */
 
@@ -4956,6 +4955,12 @@ function absoluteIn(cwd, word, scope) {
 const walkStart = ({ cwd, fallbackCwd }) =>
 	typeof cwd === "string" && cwd.startsWith("/") ? cwd : fallbackCwd;
 
+/** @param {WalkBase} ports @returns {Replay | null} */
+const buildReplay = ({ everyPass }) =>
+	everyPass
+		? { left: REPLAY_STEPS, calling: new Set(), onSpent: everyPass.onSpent }
+		: null;
+
 /**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
@@ -4974,12 +4979,7 @@ function walkCommands(parsed, fn, ports) {
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
 	const walk = buildWalk(launched, ports.vars, seed, false);
-	if (ports.everyPass)
-		walk.replay = {
-			left: REPLAY_STEPS,
-			calling: new Set(),
-			onSpent: ports.onReplaySpent ?? (() => undefined),
-		};
+	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
 	const { scope } = walk;
@@ -5935,6 +5935,7 @@ function walkGit(parsed, fn, ports, opts) {
 		ports.fallbackCwd,
 		opts.emptyUnset ?? false,
 	);
+	walk.replay = buildReplay(ports);
 	/** @type {RefusedGitCall | null} */
 	let refused = null;
 	/** @param {GitCall} call */
