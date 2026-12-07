@@ -7906,19 +7906,6 @@ const NAME_DECLARERS = new Set(["declare", "typeset", "local"]);
 
 const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
 
-/** #7148 */
-const NAME_WRITERS = new Set([
-	...ATTRIBUTE_SETTERS,
-	"let",
-	"unset",
-	"printf",
-	"wait",
-	"read",
-	"getopts",
-	"mapfile",
-	"readarray",
-]);
-
 const READ_VALUED_OPTIONS = "adinNptu";
 
 /** @param {ReadCommand} command */
@@ -7947,7 +7934,7 @@ function unsetsHiddenName({ texts, at }) {
 function mayWriteName(command, isTarget) {
 	const { texts, at } = command;
 	const head = texts[at];
-	const args = texts.slice(at + 1);
+	const args = () => texts.slice(at + 1);
 	const optionNames = (/** @type {string} */ letter) => {
 		const name = lastOptionValue(command, letter);
 		return name !== undefined && isTarget(name);
@@ -7955,12 +7942,13 @@ function mayWriteName(command, isTarget) {
 	if (head === "printf") return optionNames("v");
 	if (head === "wait") return optionNames("p");
 	if (head === "read") {
-		const names = readNames(args);
+		const names = readNames(args());
 		return (names.length > 0 ? names : ["REPLY"]).some(isTarget);
 	}
-	if (head === "getopts") return args.length > 1 && isTarget(args[1]);
+	if (head === "getopts")
+		return texts.length > at + 2 && isTarget(texts[at + 2]);
 	if (head === "mapfile" || head === "readarray")
-		return isTarget(mapfileName(args));
+		return isTarget(mapfileName(args()));
 	return declaresName(command, isTarget);
 }
 
@@ -8032,18 +8020,20 @@ function loopName(word, spans) {
 function commandWrites(command, headExpanded) {
 	const { texts, at } = command;
 	const head = texts[at];
-	if (typeof head !== "string" || !NAME_WRITERS.has(head))
-		return { harvested: [], unmodelled: [] };
-	const args = texts.slice(at + 1);
+	const args = () => texts.slice(at + 1);
 	if (head === "let")
-		return { harvested: [], unmodelled: namesOrUnknown(args, bareNames) };
-	if (head === "unset")
+		return { harvested: [], unmodelled: namesOrUnknown(args(), bareNames) };
+	if (head === "unset") {
+		const given = args();
 		return {
 			harvested: [],
-			unmodelled: args.includes("-f") ? [] : namesOrUnknown(args, unsetName),
+			unmodelled: given.includes("-f") ? [] : namesOrUnknown(given, unsetName),
 		};
-	const declArgs = declarationArgs(command, headExpanded);
-	if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
+	}
+	if (typeof head === "string" && ATTRIBUTE_SETTERS.has(head)) {
+		const declArgs = declarationArgs(command, headExpanded);
+		if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
+	}
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
 	const collect = (/** @type {string | null | undefined} */ name) => {
