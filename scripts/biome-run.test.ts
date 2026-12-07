@@ -3,27 +3,24 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildMeminfo } from "./lib/meminfo-fake.ts";
 
 const ROUTE = path.join(__dirname, "biome-run.mts");
 
-const temps: string[] = [];
+let dir: string;
+beforeEach(() => {
+	dir = fs.mkdtempSync(path.join(os.tmpdir(), "biome-run-"));
+});
 afterEach(() => {
-	for (const dir of temps.splice(0)) fs.rmSync(dir, { recursive: true });
+	fs.rmSync(dir, { recursive: true });
 });
 
-function scratch(): string {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "biome-run-"));
-	temps.push(dir);
-	return dir;
-}
-
-function runRoute(body: string, availableMb: number) {
-	const dir = scratch();
+const runRoute = (body: string | null, availableMb: number) => {
 	const biome = path.join(dir, "biome");
-	fs.writeFileSync(biome, `#!/bin/sh\n${body}`, { mode: 0o755 });
+	if (body !== null)
+		fs.writeFileSync(biome, `#!/bin/sh\n${body}`, { mode: 0o755 });
 	const meminfo = path.join(dir, "meminfo");
 	fs.writeFileSync(
 		meminfo,
@@ -44,23 +41,31 @@ function runRoute(body: string, availableMb: number) {
 			},
 		},
 	);
-	return { dir, code: r.status, stderr: r.stderr };
-}
+	return { code: r.status, stderr: r.stderr };
+};
 
 describe("the session's Biome route (#7313)", () => {
 	it("runs Biome on its arguments once memory reaches the rung, passing Biome's exit code on", () => {
-		const { dir, code } = runRoute('echo "$@" > ran\nexit 3\n', 1_000_000);
+		const { code } = runRoute('echo "$@" > ran\nexit 3\n', 1_000_000);
 		expect(code).toBe(3);
 		expect(fs.readFileSync(path.join(dir, "ran"), "utf8")).toBe("check a.js\n");
 	});
 
 	it("never launches Biome where the wait gives up, exiting 2 with its reason", () => {
-		const { dir, code, stderr } = runRoute("touch ran\n", 100);
+		const { code, stderr } = runRoute("touch ran\n", 100);
 		expect(code).toBe(2);
 		expect(stderr).toMatch(
 			/biome-run: waited 0 s for memory and Biome never launched: 100 MB available.*not the files' content: run it again once memory recovers/,
 		);
 		expect(fs.existsSync(path.join(dir, "ran"))).toBe(false);
+	});
+
+	it("names the way out where Biome will not start, exiting 2", () => {
+		const { code, stderr } = runRoute(null, 1_000_000);
+		expect(code).toBe(2);
+		expect(stderr).toMatch(
+			/biome-run: biome would not start: .*ENOENT.*set WFC_BIOME to it .*then run it again/,
+		);
 	});
 
 	it("names the memory killer where Biome dies by SIGTERM, exiting 2", () => {

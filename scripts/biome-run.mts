@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	biomeCommand,
+	buildNotStartedMessage,
 	buildSignalDeathMessage,
 	deathSignal,
 } from "./lib/biome-launch.mts";
@@ -19,7 +20,10 @@ export async function main(argv: string[]): Promise<number> {
 	});
 	if (!room.ok) return reportBroken(room.reason);
 	const r = spawnSync(biomeCommand(process.cwd()), argv, { stdio: "inherit" });
-	if (r.error) return reportBroken(`biome would not start: ${r.error.message}`);
+	if (r.error)
+		return reportBroken(
+			buildNotStartedMessage(r.error.message, "run it again"),
+		);
 	const signal = deathSignal(r);
 	if (signal) return reportBroken(buildSignalDeathMessage(signal, RETRY));
 	return r.status ?? 1;
