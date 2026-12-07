@@ -743,7 +743,11 @@ function settleDecided(
 		managerRestart,
 	},
 ) {
-	const { decision: settled, launched } = settleTick(
+	const {
+		decision: settled,
+		launched,
+		admissionHold,
+	} = settleTick(
 		{
 			input,
 			decision,
@@ -779,6 +783,7 @@ function settleDecided(
 			input,
 			decision: settled,
 			admission,
+			admissionHold,
 			liveChange: limitChange + launched,
 			agents: seen.agents,
 			argvOf: io.readArgv,

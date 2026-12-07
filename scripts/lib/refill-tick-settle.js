@@ -1,4 +1,4 @@
-const { batchesOf } = require("./refill-batch.js");
+const { admissionHoldOf, batchesOf } = require("./refill-batch.js");
 const { isLive, isStepResume, launchName } = require("./refill-block-core.js");
 const {
 	buildResumeWaitLine,
@@ -398,7 +398,7 @@ const buildLastTick = (decision, at, summary) => ({
  *   readOmittedDirs: () => string[],
  *   log: (line: string) => void, now: () => number}} io
  * @returns {{decision: import("./refill-decide.js").Decision,
- *   launched: number}}
+ *   launched: number, admissionHold: string|null}}
  */
 function settleTick(
 	{
@@ -520,6 +520,7 @@ function settleTick(
 	return {
 		decision: late ?? decision,
 		launched: outcome.launched.length + started,
+		admissionHold: admissionHoldOf(outcome.refused),
 	};
 }
 
