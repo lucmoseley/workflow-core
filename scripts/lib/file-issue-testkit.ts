@@ -227,6 +227,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 				file === "-" ? stdin : fs.readFileSync(file, "utf8"),
 			readCommit: () => ({ ok: true, sha: null }),
 			now: () => NOW,
+			readSession: () => null,
 			...ports,
 		});
 		return { status: code, stdout, stderr };

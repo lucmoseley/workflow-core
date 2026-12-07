@@ -540,16 +540,13 @@ function cutRedirects(word, words, start, { out, redirs }) {
 	let w = word;
 	let i = start;
 	while (w) {
-		const m = REDIRECT_RE.exec(w);
-		if (!m) {
+		const cut = parseFirstRedirect(w);
+		if (!cut) {
 			out.push(w);
 			break;
 		}
-		const { fd, op, rest } = parseOperator(
-			requiredGroup(m, 1, REDIRECT_RE),
-			requiredGroup(m, 2, REDIRECT_RE),
-			out,
-		);
+		const { fd, op, rest, before } = cut;
+		if (before) out.push(before);
 		const t = parseTarget(rest, words, i);
 		if (!t) return words.length;
 		redirs.push({ fd, op, target: t.target });
@@ -561,8 +558,23 @@ function cutRedirects(word, words, start, { out, redirs }) {
 
 const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
 
-/** @param {string} before @param {string} from @param {string[]} out */
-function parseOperator(before, from, out) {
+/** @param {string} word */
+function parseFirstRedirect(word) {
+	const m = REDIRECT_RE.exec(word);
+	return (
+		m &&
+		parseOperator(
+			requiredGroup(m, 1, REDIRECT_RE),
+			requiredGroup(m, 2, REDIRECT_RE),
+		)
+	);
+}
+
+/** @param {string} word */
+const wordBeforeRedirect = (word) => parseFirstRedirect(word)?.before ?? word;
+
+/** @param {string} before @param {string} from */
+function parseOperator(before, from) {
 	let pre = before;
 	let rest = from;
 	let fd = "";
@@ -571,10 +583,12 @@ function parseOperator(before, from, out) {
 		rest = `&${rest}`;
 		fd = "&";
 	}
-	if (!fd && WHOLE_REDIRECT_FD.test(pre)) fd = pre;
-	else if (pre) out.push(pre);
+	if (!fd && WHOLE_REDIRECT_FD.test(pre)) {
+		fd = pre;
+		pre = "";
+	}
 	const op = redirectOperatorAt(rest);
-	return { fd, op, rest: rest.slice(op.length) };
+	return { fd, op, rest: rest.slice(op.length), before: pre };
 }
 
 /**
@@ -12274,5 +12288,6 @@ module.exports = {
 	normAbs,
 	walkGit,
 	unsetText,
+	wordBeforeRedirect,
 	BASH_SPACE: SPACE,
 };

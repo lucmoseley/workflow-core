@@ -1559,3 +1559,81 @@ describe("--assign-self failing once the issue is placed", () => {
 		expect(r.stderr).toContain(`node scripts/claim-issue.js ${NEW}`);
 	});
 });
+
+describe("the family brake (#7118)", () => {
+	const Session = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+	const filingOf = (origin: string, title = "shell-parse: a new corner") => [
+		"--title",
+		title,
+		"--label",
+		"takes:implement",
+		"--standalone",
+		"a parser corner",
+		"--body-file",
+		"-",
+		"--origin",
+		origin,
+		"--no-fault",
+	];
+	const finding = filingOf("found-in-passing");
+	const buildBrake = (closedAt: string | null) => ({
+		number: 90,
+		title: "Brake the shell-parse findings family",
+		state: closedAt === null ? "OPEN" : "CLOSED",
+		labels: [{ name: "family-brake" }],
+		body: "**Area:** `shell-parse`",
+		closedAt,
+	});
+	const putRows = (name: string, rows: unknown) =>
+		fs.writeFileSync(at(name), JSON.stringify(rows));
+	const readComments = () =>
+		fs.existsSync(at("comments"))
+			? fs.readFileSync(at("comments"), "utf8")
+			: "";
+
+	it("posts a filing of any origin on its area's open brake and creates no issue", () => {
+		setUp();
+		putRows("brakes", [buildBrake(null)]);
+		const r = run(filingOf("follow-up", "Keep `shell-parse` from x"));
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("Routed: posted on family brake #90");
+		expect(readComments()).toMatch(
+			/^90\n\*\*Finding:\*\* Keep `shell-parse` from x/,
+		);
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("files a finding once its area's brake has closed and the window is quiet", () => {
+		setUp();
+		putRows("brakes", [buildBrake("2026-01-01T00:00:00Z")]);
+		const r = run(finding);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("Routed");
+		expect(readComments()).toBe("");
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("refuses a Reached by line its session's transcript does not bear out, and files one it does", () => {
+		setUp();
+		putRows("brakes", [buildBrake(null)]);
+		const stdin = `The corner.\n\n**Reached by:** \`git -C ../x status\` in session ${Session}\n`;
+		const refused = run(finding, {
+			stdin,
+			ports: { readSession: () => ({ commands: ["git status"], edited: [] }) },
+		});
+		expect(refused.status).toBe(2);
+		expect(refused.stderr).toContain("typed no Bash command");
+		expect(readCreates()).toEqual([]);
+		const filed = run(finding, {
+			stdin,
+			ports: {
+				readSession: (s) =>
+					s === Session
+						? { commands: ["git -C ../x status"], edited: [] }
+						: null,
+			},
+		});
+		expect(filed.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+});
