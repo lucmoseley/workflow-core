@@ -134,35 +134,43 @@ function changedSince(root, sides, inputs) {
 
 /**
  * @param {string} root
- * @param {string} theirs
- * @param {string[]} suspects
- * @returns {{ merged: Set<string>, unread: string | null }}
+ * @param {string[]} paths
+ * @returns {{ entries: import("./git-objects.js").IndexEntry[], error: null } | { entries: null, error: string }}
  */
-function readAsGitMerged(root, theirs, suspects) {
-	if (suspects.length === 0) return { merged: new Set(), unread: null };
+function readIndexEntries(root, paths) {
 	const listed = git(root, [
 		"--literal-pathspecs",
 		"ls-files",
 		"-s",
 		"-z",
 		"--",
-		...suspects,
+		...paths,
 	]);
 	if (listed.error)
-		return {
-			merged: new Set(),
-			unread: `git ls-files failed (${listed.error})`,
-		};
+		return { entries: null, error: `git ls-files failed (${listed.error})` };
+	try {
+		return { entries: parseIndexEntries(listed.out), error: null };
+	} catch (e) {
+		return { entries: null, error: caught(e).message };
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {string} theirs
+ * @param {string[]} suspects
+ * @returns {{ merged: Set<string>, unread: null } | { merged: null, unread: string }}
+ */
+function readAsGitMerged(root, theirs, suspects) {
+	if (suspects.length === 0) return { merged: new Set(), unread: null };
+	const listed = readIndexEntries(root, suspects);
+	if (listed.entries === null) return { merged: null, unread: listed.error };
 	/** @type {Map<string, string>} */
 	const index = new Map();
 	const unmerged = new Set();
-	try {
-		for (const e of parseIndexEntries(listed.out))
-			if (e.stage === "0") index.set(e.path, e.oid);
-			else unmerged.add(e.path);
-	} catch (e) {
-		return { merged: new Set(), unread: caught(e).message };
-	}
+	for (const e of listed.entries)
+		if (e.stage === "0") index.set(e.path, e.oid);
+		else unmerged.add(e.path);
 	const stageZero = suspects.filter((p) => !unmerged.has(p));
 	return {
 		merged: readStagedAsMerged(root, theirs, index, stageZero),
@@ -195,7 +203,7 @@ function dropBothChanged(root, { base, theirs }, rows, kept) {
 		inputs.filter((p) => bothChanged(p) || mergeOwn(p)),
 	);
 	return rows.flatMap((w) => {
-		const refused = w.hashes.filter((p) => !asMerged.merged.has(p));
+		const refused = w.hashes.filter((p) => !asMerged.merged?.has(p));
 		const both = refused.filter(bothChanged);
 		const own = refused.filter(mergeOwn);
 		if (both.length === 0 && own.length === 0)
@@ -314,22 +322,8 @@ function judgeCarry(root, merge, stale, { oursStale, readTheirsFresh }) {
  */
 function writeSettled(root, { carried, dropped }) {
 	const rel = ANCHORS;
-	const listed = git(root, [
-		"--literal-pathspecs",
-		"ls-files",
-		"-s",
-		"-z",
-		"--",
-		rel,
-	]);
-	if (listed.error) return `git ls-files failed (${listed.error})`;
-	/** @type {import("./git-objects.js").IndexEntry[]} */
-	let entries;
-	try {
-		entries = parseIndexEntries(listed.out);
-	} catch (e) {
-		return caught(e).message;
-	}
+	const { entries, error } = readIndexEntries(root, [rel]);
+	if (entries === null) return error;
 	const [entry] = entries;
 	if (entries.length !== 1 || entry?.stage !== "0")
 		return `${rel} is not one merged entry in the index`;
