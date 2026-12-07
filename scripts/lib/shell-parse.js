@@ -505,7 +505,7 @@ function cutRedirects(word, words, start, { out, redirs }) {
 	let w = word;
 	let i = start;
 	while (w) {
-		const cut = firstRedirect(w);
+		const cut = parseFirstRedirect(w);
 		if (!cut) {
 			out.push(w);
 			break;
@@ -524,7 +524,7 @@ function cutRedirects(word, words, start, { out, redirs }) {
 const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
 
 /** @param {string} word */
-function firstRedirect(word) {
+function parseFirstRedirect(word) {
 	const m = REDIRECT_RE.exec(word);
 	return (
 		m &&
@@ -536,7 +536,7 @@ function firstRedirect(word) {
 }
 
 /** @param {string} word */
-const wordBeforeRedirect = (word) => firstRedirect(word)?.before ?? word;
+const wordBeforeRedirect = (word) => parseFirstRedirect(word)?.before ?? word;
 
 /** @param {string} before @param {string} from */
 function parseOperator(before, from) {

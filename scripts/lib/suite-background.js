@@ -259,8 +259,8 @@ function spellingOf(cmd, source, fields) {
 	const [only, extra] = fields;
 	const own =
 		only === undefined || extra !== undefined ? null : wordAt(cmd, only);
-	const typed = wordBeforeRedirect(source.text);
-	return own !== null && typed.startsWith(own) ? own : typed;
+	const spelt = wordBeforeRedirect(source.text);
+	return own !== null && spelt.startsWith(own) ? own : spelt;
 }
 
 /**
