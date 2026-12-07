@@ -282,7 +282,7 @@ describe("ps piped into grep warns, checking a job's liveness", () => {
 	});
 });
 
-describe("a pipe stage between ps and grep, where a bare ps | grep foo is refused (#7321)", () => {
+describe("a pipe stage between ps and grep, where ps -ef | grep node warns (#7321)", () => {
 	it.each([
 		"ps aux | sort | grep foo",
 		"ps -ef | grep '[n]ode'; ps aux | sort | grep x",

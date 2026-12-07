@@ -1,10 +1,12 @@
-// #7321
 export function perCommand<K extends object, V>(
 	compute: (key: K) => V,
 ): (key: K) => V {
-	const memo = new WeakMap<K, V>();
+	const memo = new WeakMap<K, { value: V }>();
 	return (key) => {
-		if (!memo.has(key)) memo.set(key, compute(key));
-		return memo.get(key) as V;
+		const hit = memo.get(key);
+		if (hit) return hit.value;
+		const entry = { value: compute(key) };
+		memo.set(key, entry);
+		return entry.value;
 	};
 }
