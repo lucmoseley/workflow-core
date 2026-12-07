@@ -65,8 +65,7 @@ const base = templateOf(() => {
 				WFC_ANCHOR_LOCKS: "[]",
 			}),
 	);
-	const git = (...args: string[]) =>
-		execFileSync("git", args, { cwd: root, env: buildEnv(root) });
+	const { git } = repoAt(root);
 	git("branch", "-M", "main");
 	git("branch", "side");
 	fs.writeFileSync(
@@ -85,9 +84,9 @@ const mergeRepo = () => repoAt(base());
 
 type Repo = ReturnType<typeof repoAt>;
 
-const stateOf = (reach: (repo: Repo) => void) => {
+const stateOf = (reach: (repo: Repo) => void, from: () => Repo = mergeRepo) => {
 	const copy = templateOf(() => {
-		const repo = mergeRepo();
+		const repo = from();
 		reach(repo);
 		return repo.root;
 	});
@@ -160,21 +159,35 @@ const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
 
 type Change = Repo["change"];
 
-const bothChangeHunks = (change: Change) => {
-	const [first, ...rest] = LIB_A_BODY;
-	change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
-	change("side", {
-		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
-	});
-};
-
-const bothChangeLine = (change: Change) => {
+const mainChangesFirstLine = (change: Change) => {
 	const [, ...rest] = LIB_A_BODY;
 	change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
+};
+
+const sideChangesSameLine = (change: Change) => {
+	const [, ...rest] = LIB_A_BODY;
 	change("side", { [LIB_A]: lines("a1() { exit 2; }", ...rest) });
 };
 
-const hunksChanged = stateOf(({ change }) => bothChangeHunks(change));
+const bothChangeLine = (change: Change) => {
+	mainChangesFirstLine(change);
+	sideChangesSameLine(change);
+};
+
+const mainChangedFirstLine = stateOf(({ change }) =>
+	mainChangesFirstLine(change),
+);
+
+const hunksChanged = stateOf(({ change }) => {
+	const [first, ...rest] = LIB_A_BODY;
+	change("side", {
+		[LIB_A]: lines(first ?? "", ...rest.slice(0, -1), "a2() { exit 1; }"),
+	});
+}, mainChangedFirstLine);
+
+const mainChangedA = stateOf(({ change }) =>
+	change("main", { [LIB_A]: lines("a() { exit 1; }") }),
+);
 
 const hunksChangedBesideAConflict = stateOf(({ change }) => {
 	const [first, ...rest] = LIB_A_BODY;
@@ -208,10 +221,10 @@ const resolveByHand = ({ root, git, tryGit }: Repo) => {
 };
 
 describe("a merge carries a row whose sides changed different files of its closure (#4514), or one file git merged cleanly (#6784)", () => {
-	const eachSideChanged = stateOf(({ change }) => {
-		change("main", { [LIB_A]: lines("a() { exit 1; }") });
-		change("side", { [LIB_B]: lines("b() { exit 1; }") });
-	});
+	const eachSideChanged = stateOf(
+		({ change }) => change("side", { [LIB_B]: lines("b() { exit 1; }") }),
+		mainChangedA,
+	);
 	const sideChangedOnStaleMain = stateOf(({ change }) => {
 		change("main", { [LIB_B]: lines("b() { exit 1; }") }, { stale: true });
 		change("side", { [LIB_A]: lines("a() { exit 1; }") });
@@ -294,9 +307,9 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("refuses a merge where both sides changed one library and git conflicted on it, resolved by hand, naming the row and the file, in lines the queue lander's fix ticket keeps (#4800)", () => {
-		const repo = mergeRepo();
+		const repo = mainChangedFirstLine();
 		const { root, git, tryGit, change, hooks } = repo;
-		bothChangeLine(change);
+		sideChangesSameLine(change);
 		const before = readAnchors(root)[GUARD];
 		hooks();
 
@@ -374,8 +387,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row the merged-in side left stale", () => {
-		const { root, git, tryGit, change, hooks } = mergeRepo();
-		change("main", { [LIB_A]: lines("a() { exit 1; }") });
+		const { root, git, tryGit, change, hooks } = mainChangedA();
 		change("side", { [LIB_B]: lines("b() { exit 1; }") }, { stale: true });
 		const before = readAnchors(root)[GUARD];
 		hooks();
@@ -432,10 +444,8 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("carries a row HEAD holds none of, a guard the merged-in side added, where only HEAD changed its library (#4801)", () => {
-		const repo = mergeRepo();
-		const { root, git, change } = repo;
-		const [, ...rest] = LIB_A_BODY;
-		change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
+		const repo = mainChangedFirstLine();
+		const { root, git } = repo;
 		sideAddsGuard(repo);
 
 		git("merge", "--no-ff", "--no-commit", "side");
@@ -447,10 +457,9 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row the merged-in side added where both sides changed its library and the merge resolved it by hand, naming the file (#4801)", () => {
-		const repo = mergeRepo();
-		const { root, change } = repo;
+		const repo = mainChangedFirstLine();
+		const { root } = repo;
 		const [, ...rest] = LIB_A_BODY;
-		change("main", { [LIB_A]: lines("a1() { exit 1; }", ...rest) });
 		sideAddsGuard(repo, lines("a1() { exit 2; }", ...rest));
 
 		resolveByHand(repo);
@@ -540,10 +549,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 		git("commit", "-qm", "side deletes the guard");
 		git("checkout", "-q", "main");
 	};
-	const sideDeletedMainChanged = stateOf((repo) => {
-		sideDeletesGuard(repo);
-		repo.change("main", { [LIB_A]: lines("a() { exit 1; }") });
-	});
+	const sideDeletedMainChanged = stateOf(sideDeletesGuard, mainChangedA);
 
 	it("commits the merge with the row gone, where the anchors driver kept HEAD's re-anchor", () => {
 		const { root, git, tryGit, hooks } = sideDeletedMainChanged();
