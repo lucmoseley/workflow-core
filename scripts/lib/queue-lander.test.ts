@@ -534,14 +534,14 @@ const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 		: { line: [], search: batch, depth: 1, owedAhead: [] };
 };
 
-const seedRequeued = (disk: Disk, members: Member[]) =>
+const seedRequeued = (disk: Disk, members: readonly Member[]) =>
 	seed(disk, {
 		...redPathAtRest(),
-		members,
+		members: [...members],
 		deferred: [],
 		dropped: [],
 		onto: "m0",
-		integration: `merge(m0;${members.map((m) => m.sha).join(",")})`,
+		integration: mergeSha("m0", members),
 		phase: "requeued",
 		ahead: members.map((m) => m.name),
 	});
