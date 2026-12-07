@@ -3781,6 +3781,7 @@
 			"scripts/lib/file-issue.contract.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/plugin-tree.test.ts",
+			"scripts/lib/script-path.test.ts",
 			"scripts/lib/suite-background.test.ts"
 		],
 		"docs/machinery-superseded.json": [
