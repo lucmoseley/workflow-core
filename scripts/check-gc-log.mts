@@ -47,7 +47,7 @@ export const SPEC: CheckSpec = {
 					"  git's automatic gc skips while this log is younger than gc.logExpiry (default 1 day), and each later run rewrites it while the cause stands.\n" +
 					`  Clear it: \`${git} gc\`.\n` +
 					(LOOSE_OBJECTS.test(found.text)
-						? "  .husky/pre-auto-gc packs these objects before auto gc meets them (#7267), so this log means that hook did not run: check `npm run status -- --only husky-shim`.\n"
+						? "  .husky/pre-auto-gc packs these objects before auto gc meets them (#7267), so this log means that hook was skipped or its pack failed: check that `git config core.hooksPath` names a .husky/_ holding pre-auto-gc and that HUSKY is not 0.\n"
 						: "") +
 					"  Nothing was run; this check only reports.\n",
 			);

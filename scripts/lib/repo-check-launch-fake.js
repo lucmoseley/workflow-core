@@ -57,7 +57,7 @@ function writeStubChecker(file, spec) {
 	fs.writeFileSync(
 		file,
 		file.endsWith(".mts")
-			? `import { createRequire } from "node:module";\nexport const { answer } = createRequire(import.meta.url)(${lib}).stubChecker(${args}, import.meta.main);\n`
+			? `import { stubChecker } from ${lib};\nexport const { answer } = stubChecker(${args}, import.meta.main);\n`
 			: `module.exports = require(${lib}).stubChecker(${args}, require.main === module);\n`,
 	);
 }

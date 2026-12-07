@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "gc-shared-repo.sh");
 
@@ -81,7 +82,7 @@ function commitWithHook(repo: string, hooked: boolean) {
 	if (hooked)
 		fs.writeFileSync(
 			path.join(hooks, "pre-auto-gc"),
-			`#!/bin/sh\nexec sh -e ${JSON.stringify(HOOK)}\n`,
+			`#!/bin/sh\nexec sh -e ${shellQuote(HOOK)}\n`,
 			{ mode: 0o755 },
 		);
 	return git(repo, [

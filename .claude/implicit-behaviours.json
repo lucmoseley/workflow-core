@@ -27,7 +27,7 @@
 	".husky/pre-auto-gc": {
 		"IMPLICIT": "runs scripts/pack-loose-objects.sh each time git's own `gc --auto` decides to gc — after a commit, merge, rebase or fetch — which, where git's own estimate counts more loose objects than `gc.auto` and `gc.cruftPacks` is not off, packs every loose object, unreachable ones included, into one pack and deletes none; it never stops the gc.",
 		"JUSTIFIED": "fail-safe — git's own auto gc reaches `gc.auto` before any session start's gc step does, and its incremental repack leaves young unreachable objects loose, so it writes `gc.log` and stops auto gc for a day while fetches print the warning (#7267). Packed objects keep git's full prune grace, counted from the pack's mtime (#5938).",
-		"DEFEAT": "`HUSKY=0`, `core.hooksPath` pointed off `.husky/_`, `gc.auto 0` or `gc.cruftPacks false`; skipped where scripts/pack-loose-objects.sh is missing; a failed pack lets the gc go on as before."
+		"DEFEAT": "`HUSKY=0`, `core.hooksPath` pointed off `.husky/_`, `gc.auto 0` or `gc.cruftPacks false`; skipped, with one line saying so, where scripts/pack-loose-objects.sh or the git directory is missing; a failed pack prints one line and lets the gc go on as before."
 	},
 	".husky/pre-commit": {
 		"IMPLICIT": "runs every gate below on each commit — the shared-tree branch check, the linters, the secret scan and the repo checkers — and refuses the commit on a red. Deliberately not enumerated: this file has carried ~14 gates and gains more, and a list here is one that goes stale (mantahostels#1261).",

@@ -36,6 +36,7 @@ describe("standing gc.log (#6253)", () => {
 		expect(r.stderr).toContain("too many unreachable loose objects");
 		expect(r.stderr).toMatch(/git -C \S+ gc`/);
 		expect(r.stderr).toContain(".husky/pre-auto-gc");
+		expect(r.stderr).toContain("git config core.hooksPath");
 		expect(fs.existsSync(at)).toBe(true);
 	});
 
