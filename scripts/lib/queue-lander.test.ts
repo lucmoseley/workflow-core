@@ -544,6 +544,21 @@ const verdictKey = (sha: string, files: readonly string[], pass: number) =>
 	`${sha} ${files.join(",")}${pass === 1 ? "" : ` #${pass}`}`;
 
 const kinds = (actions: QueueAction[]) => actions.map((a) => a.kind);
+
+const Y = "scripts/y.test.ts";
+const Z = "scripts/z.test.ts";
+
+const redWhere =
+	(rules: readonly (readonly [readonly string[], string])[]) =>
+	(sha: string, _: Remote, files: readonly string[]): Verdict => {
+		const failing = rules
+			.filter(([held]) => held.every((n) => sha.includes(`${n}1`)))
+			.map(([, file]) => file)
+			.filter((f) => files.length === 0 || files.includes(f));
+		return failing.length > 0
+			? { kind: "red", files: failing }
+			: { kind: "green", run: 1 };
+	};
 // guess, #4556
 const MAX_ACTIONS = 400;
 const taken = (actions: QueueAction[]) =>
@@ -582,6 +597,26 @@ describe("the green path", () => {
 		expect(said.filter((l) => l.startsWith("flake "))).toEqual([
 			"flake a1 run 42: green after its retry cleared scripts/x.test.ts, scripts/y.test.ts",
 		]);
+	});
+
+	it("deletes a waiting ref main already holds rather than taking it, logging no second landing (#7257)", async () => {
+		const remote = buildRemoteOf("m0", {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+
+		const { end, actions } = await land(remote, disk, { onMain: ["a1"] });
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(actions[0]).toEqual({
+			kind: "delete-landed-ref",
+			name: "a",
+			sha: "a1",
+		});
+		expect(taken(actions)).toEqual([["b@b1"]]);
+		expect(disk.log).toEqual(["take b@b1", "land b@b1"]);
+		expect(remote.main).toBe("merge(m0;b1)");
 	});
 
 	it("takes a ref touching the lander's own code alone onto main before the batch pushed ahead of it (#7134)", async () => {
@@ -3062,16 +3097,9 @@ describe("the red path", () => {
 	const RedB = "scripts/b.test.ts";
 	const buildRed = (...files: string[]): Verdict => ({ kind: "red", files });
 	const Green: Verdict = { kind: "green", run: 1 };
-	const redWhereHeld =
-		(...names: string[]) =>
-		(sha: string, _: Remote, files: readonly string[]): Verdict => {
-			const failing = names
-				.filter((n) => sha.includes(`${n}1`))
-				.map((n) => `scripts/${n}.test.ts`)
-				.filter((f) => files.length === 0 || files.includes(f));
-			return failing.length > 0 ? buildRed(...failing) : Green;
-		};
-	const abc = () =>
+	const redWhereHeld = (...names: string[]) =>
+		redWhere(names.map((n) => [[n], `scripts/${n}.test.ts`]));
+	const buildAbcRemote = () =>
 		buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
@@ -3468,7 +3496,7 @@ describe("the red path", () => {
 	});
 
 	it("drops the one culprit red alone twice, landing a ref pushed during the search beside it and the passers as a batch of their own (#4556)", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const disk = buildFreshDisk();
 		const isos = ["merge(m0;a1)", "merge(m0;b1)", "merge(m0;c1)"];
 		const base = redWhereHeld("b");
@@ -3527,7 +3555,7 @@ describe("the red path", () => {
 	});
 
 	it("drops two culprits in one isolation and lands the one passer", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const disk = buildFreshDisk();
 
 		const { end, actions } = await land(remote, disk, {
@@ -3542,7 +3570,7 @@ describe("the red path", () => {
 	});
 
 	it("keeps a member red alone once that passes its confirm, landing it with the other passer", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const disk = buildFreshDisk();
 		const culprit = redWhereHeld("c");
 
@@ -3563,7 +3591,7 @@ describe("the red path", () => {
 	});
 
 	it("settles a collision by landing members one at a time in push order, dropping only the one that brings the failure back", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const disk = buildFreshDisk();
 		const collides = (sha: string) => sha.includes("a1") && sha.includes("b1");
 
@@ -3591,7 +3619,7 @@ describe("the red path", () => {
 				...OPEN,
 			},
 		]);
-		expect(taken(actions)).toEqual([["a@a1", "b@b1", "c@c1"], ["c@c1"]]);
+		expect(taken(actions)).toEqual([["a@a1", "b@b1", "c@c1"]]);
 		expect(remote.main).toBe("merge(merge(m0;a1);c1)");
 		expect(disk.green.has("merge(m0;a1)")).toBe(true);
 		expect(disk.green.has(step)).toBe(false);
@@ -3629,6 +3657,7 @@ describe("the red path", () => {
 				landed: [],
 				step: { names: ["a"], sha: "merge(m0;a1)", onto: "m0" },
 				width: 1,
+				span: [],
 			},
 			hold: null,
 		});
@@ -3704,7 +3733,14 @@ describe("the red path", () => {
 
 		expect(end).toEqual(NO_QUEUE);
 		expect(dropsOf(actions).map((d) => d.cause)).toEqual([
-			{ kind: "red", name: "b", files: [], iso: "merge(m0;b1)", mainRun: 1 },
+			{
+				kind: "red",
+				name: "b",
+				files: [],
+				iso: "merge(m0;b1)",
+				mainRun: 1,
+				unnamed: true,
+			},
 		]);
 		expect(remote.main).toBe("merge(m0;a1)");
 	});
@@ -3779,6 +3815,7 @@ describe("the red path", () => {
 				iso: "merge(m0;b1)",
 				typecheck,
 				mainRun: 1,
+				unnamed: true,
 			},
 		]);
 	});
@@ -3797,7 +3834,14 @@ describe("the red path", () => {
 
 		expect(end).toEqual(NO_QUEUE);
 		expect(dropsOf(actions).map((d) => d.cause)).toEqual([
-			{ kind: "red", name: "b", files: [], iso: "merge(m0;b1)", noRun: true },
+			{
+				kind: "red",
+				name: "b",
+				files: [],
+				iso: "merge(m0;b1)",
+				noRun: true,
+				unnamed: true,
+			},
 		]);
 		expect(remote.main).toBe("merge(m0;a1)");
 	});
@@ -3989,7 +4033,7 @@ describe("the red path", () => {
 
 	it("tests isolation members at once on a parallel tester and one at a time on any other", async () => {
 		const run = (parallel?: boolean) =>
-			land(abc(), buildFreshDisk(), {
+			land(buildAbcRemote(), buildFreshDisk(), {
 				verdict: redWhereHeld("b"),
 				...(parallel === undefined ? {} : { parallel }),
 			});
@@ -4003,11 +4047,15 @@ describe("the red path", () => {
 		events.filter((e) => e === `ask ${key}`).length === 2;
 
 	it("asks each member's confirm beside its first run alone on a parallel tester, dropping the culprit on the pair (#4951)", async () => {
-		const { end, actions, peak } = await land(abc(), buildFreshDisk(), {
-			parallel: true,
-			verdict: redWhereHeld("b"),
-			gate: pairGate,
-		});
+		const { end, actions, peak } = await land(
+			buildAbcRemote(),
+			buildFreshDisk(),
+			{
+				parallel: true,
+				verdict: redWhereHeld("b"),
+				gate: pairGate,
+			},
+		);
 
 		expect(peak).toBe(6);
 		expect(kinds(actions).filter((k) => /^(isolate|confirm)-/.test(k))).toEqual(
@@ -4018,7 +4066,7 @@ describe("the red path", () => {
 	});
 
 	it("never stops on a passer's confirm that reached no verdict (#4951)", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const culprit = redWhereHeld("b");
 
 		const { end, actions } = await land(remote, buildFreshDisk(), {
@@ -4036,7 +4084,7 @@ describe("the red path", () => {
 	});
 
 	it("never stops on a passer's confirm that reaches no verdict before its first run alone does, an exit waiting on a run in flight (#4951)", async () => {
-		const remote = abc();
+		const remote = buildAbcRemote();
 		const culprit = redWhereHeld("b");
 		let confirmed = false;
 		// guess, #4951
@@ -4386,8 +4434,6 @@ describe("a serial step", () => {
 			a: { sha: "a1", pushedAt: 1 },
 			b: { sha: "b1", pushedAt: 2 },
 		});
-	const Y = "scripts/y.test.ts";
-	const Z = "scripts/z.test.ts";
 	const step = "merge(merge(m0;a1);b1)";
 	const collision =
 		(
@@ -4605,31 +4651,26 @@ describe("a serial step", () => {
 
 describe("a red batch whose passers interact (#7257)", () => {
 	const R = "scripts/r.test.ts";
-	const Y = "scripts/y.test.ts";
 	const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
-	const eight = () =>
+	const buildEightRemote = () =>
 		buildRemoteOf(
 			"m0",
 			Object.fromEntries(
 				names.map((n, k) => [n, { sha: `${n}1`, pushedAt: k + 1 }]),
 			),
 		);
-	const redWhere =
-		(rules: readonly (readonly [readonly string[], string])[]) =>
-		(sha: string, _: Remote, files: readonly string[]): Verdict => {
-			const failing = rules
-				.filter(([held]) => held.every((n) => sha.includes(`${n}1`)))
-				.map(([, file]) => file)
-				.filter((f) => files.length === 0 || files.includes(f));
-			return failing.length > 0
-				? { kind: "red", files: failing }
-				: { kind: "green", run: 1 };
-		};
 	const wholeRuns = (asked: readonly string[]) =>
 		asked.filter((a) => !a.includes(":"));
+	const stepsOf = (actions: QueueAction[]) =>
+		actions.flatMap((a) =>
+			a.kind === "serial-land-step" ? [a.members.map((m) => m.name)] : [],
+		);
+	const isolations = (actions: QueueAction[]) =>
+		kinds(actions).filter((k) => k === "start-isolation").length;
+	const Whole = "merge(m0;a1,b1,c1,d1,e1,f1,g1,h1)";
 
-	it("drops the red-alone member and the second of an interacting pair, bisecting the passers in 7 whole runs where re-batching took 9 and a second isolation", async () => {
-		const r = eight();
+	it("drops the red-alone member and the second of an interacting pair, bisecting the passers in 7 whole runs where re-batching took 9 and a second isolation, going on with the rest once the drops explain every blamed file", async () => {
+		const r = buildEightRemote();
 		const disk = buildFreshDisk();
 
 		const { end, actions, asked } = await land(r, disk, {
@@ -4648,7 +4689,14 @@ describe("a red batch whose passers interact (#7257)", () => {
 			actions.flatMap((a) =>
 				a.kind === "serial-land-step" ? [a.members.map((m) => m.name)] : [],
 			),
-		).toEqual([["a", "b", "d", "e"], ["f", "g", "h"], ["f", "g"], ["f"]]);
+		).toEqual([
+			["a", "b", "d", "e"],
+			["f", "g", "h"],
+			["f", "g"],
+			["f"],
+			["g", "h"],
+		]);
+		expect(kinds(actions)).not.toContain("rebatch-passers");
 		expect(wholeRuns(asked)).toEqual([
 			"merge(m0;a1,b1,c1,d1,e1,f1,g1,h1)",
 			"merge(m0;a1,b1,d1,e1)",
@@ -4658,15 +4706,185 @@ describe("a red batch whose passers interact (#7257)", () => {
 			"merge(merge(m0;a1,b1,d1,e1);f1)",
 			"merge(merge(m0;a1,b1,d1,e1);g1,h1)",
 		]);
-		expect(wholeRuns(asked).length).toBeLessThanOrEqual(
-			2 * Math.ceil(Math.log2(names.length)) + 2,
-		);
 		expect(r.main).toBe("merge(merge(m0;a1,b1,d1,e1);g1,h1)");
 		expect([...r.refs.keys()]).toEqual([]);
 	});
 
+	it("goes on with the serial search after a collision leaves a blamed file unexplained, dropping both pairs in one isolation and 9 whole runs where re-batching took 8 and a second isolation", async () => {
+		const r = buildEightRemote();
+		const disk = buildFreshDisk();
+
+		const { end, actions, asked } = await land(r, disk, {
+			verdict: redWhere([
+				[["c"], R],
+				[["b", "f"], Y],
+				[["d", "h"], Z],
+			]),
+		});
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(dropsOf(actions).map((d) => d.name)).toEqual(["c", "f", "h"]);
+		expect(isolations(actions)).toBe(1);
+		expect(kinds(actions)).not.toContain("rebatch-passers");
+		expect(stepsOf(actions)).toEqual([
+			["a", "b", "d", "e"],
+			["f", "g", "h"],
+			["f", "g"],
+			["f"],
+			["g"],
+			["h"],
+		]);
+		expect(wholeRuns(asked)).toEqual([
+			Whole,
+			"merge(m0;a1,b1,d1,e1)",
+			"merge(merge(m0;a1,b1,d1,e1);f1,g1,h1)",
+			"merge(merge(m0;a1,b1,d1,e1);f1,g1)",
+			"merge(merge(m0;a1,b1,d1,e1);f1)",
+			"merge(merge(m0;a1,b1,d1,e1);f1)",
+			"merge(merge(m0;a1,b1,d1,e1);g1)",
+			"merge(merge(merge(m0;a1,b1,d1,e1);g1);h1)",
+			"merge(merge(merge(m0;a1,b1,d1,e1);g1);h1)",
+		]);
+		expect(r.main).toBe("merge(merge(m0;a1,b1,d1,e1);g1)");
+	});
+
+	it("bisects the passers where the batch's red named no file and the dropped member's own red named one", async () => {
+		const r = buildEightRemote();
+		const disk = buildFreshDisk();
+		const verdict = (
+			sha: string,
+			_: Remote,
+			files: readonly string[],
+		): Verdict => {
+			if (sha.includes("b1") && sha.includes("f1"))
+				return { kind: "red", files: [], typecheck: ["scripts/f.js"] };
+			return sha.includes("c1") && (files.length === 0 || files.includes(R))
+				? { kind: "red", files: [R] }
+				: { kind: "green", run: 1 };
+		};
+
+		const { end, actions } = await land(r, disk, { verdict });
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(dropsOf(actions).map((d) => d.name)).toEqual(["c", "f"]);
+		expect(actions).toContainEqual({
+			kind: "start-serial",
+			blame: {
+				files: [],
+				base: [],
+				members: ["a", "b", "d", "e", "f", "g", "h"],
+			},
+		});
+		expect(kinds(actions)).not.toContain("rebatch-passers");
+		expect(stepsOf(actions)).toEqual([
+			["a", "b", "d", "e"],
+			["f", "g", "h"],
+			["f", "g"],
+			["f"],
+			["g", "h"],
+		]);
+		expect(r.main).toBe("merge(merge(m0;a1,b1,d1,e1);g1,h1)");
+	});
+
+	it.each([
+		{
+			label: "one flake",
+			flaky: ["merge(m0;a1,b1,c1,d1)"],
+			steps: [
+				["a", "b", "c", "d"],
+				["a", "b"],
+				["c", "d"],
+				["e", "f"],
+				["g", "h"],
+			],
+		},
+		{
+			label: "a flake at each of two depths",
+			flaky: ["merge(m0;a1,b1,c1,d1)", "merge(m0;a1,b1)"],
+			steps: [
+				["a", "b", "c", "d"],
+				["a", "b"],
+				["a"],
+				["b"],
+				["c", "d", "e"],
+				["f", "g", "h"],
+			],
+		},
+	])(
+		"goes back to half the members left once the span a flake narrowed has landed green: $label",
+		async ({ flaky, steps }) => {
+			const r = buildEightRemote();
+
+			const { end, actions, asked } = await land(r, buildFreshDisk(), {
+				verdict: (sha, _, __, nth) =>
+					sha === Whole || (flaky.includes(sha) && nth === 1)
+						? { kind: "red", files: [Y] }
+						: { kind: "green", run: 1 },
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions)).toEqual([]);
+			expect(stepsOf(actions)).toEqual(steps);
+			expect(wholeRuns(asked)).toHaveLength(steps.length + 1);
+			expect(r.main).toBe(asked.at(-1));
+		},
+	);
+
+	it("resumes a search a restart caught with a two-member step on main but unrecorded, recording both", async () => {
+		const at = "merge(m0;a1,b1)";
+		const remote = buildRemoteOf(at, {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2 },
+			c: { sha: "c1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		disk.green.add(at);
+		disk.log = ["take a@a1", "take b@b1", "take c@c1"];
+		seed(disk, {
+			...redPathAtRest(),
+			members: [
+				{ name: "a", sha: "a1", pushedAt: 1 },
+				{ name: "b", sha: "b1", pushedAt: 2 },
+				{ name: "c", sha: "c1", pushedAt: 3 },
+			],
+			deferred: [],
+			dropped: [],
+			onto: "m0",
+			integration: "merge(m0;a1,b1,c1)",
+			phase: "serial",
+			ahead: [],
+			blame: { files: [Y], base: [], members: ["a", "b", "c"] },
+			isolated: [],
+			serial: {
+				landed: [],
+				step: { names: ["a", "b"], sha: at, onto: "m0" },
+				width: 2,
+				span: [],
+			},
+			hold: null,
+		});
+
+		const { end, actions } = await land(remote, disk, {
+			verdict: () => ({ kind: "green", run: 1 }),
+		});
+
+		expect(end).toEqual(NO_QUEUE);
+		expect(actions[0]).toEqual({
+			kind: "record-step",
+			sha: at,
+			names: ["a", "b"],
+		});
+		expect(stepsOf(actions)).toEqual([["c"]]);
+		expect(disk.log.filter((l) => l.startsWith("land"))).toEqual([
+			"land a@a1",
+			"land b@b1",
+			"land c@c1",
+		]);
+		expect(remote.main).toBe(`merge(${at};c1)`);
+	});
+
 	it("re-batches the passers in one whole run where the dropped member's own red covers every blamed file", async () => {
-		const r = eight();
+		const r = buildEightRemote();
 		const disk = buildFreshDisk();
 
 		const { end, actions, asked } = await land(r, disk, {
