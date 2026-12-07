@@ -1282,6 +1282,35 @@ describe("lib/suite-background.js", () => {
 		);
 	});
 
+	describe("a timed launch behind an unknown command word inside a script (#7306)", () => {
+		const command = "bash -c '$X timeout 590 npm run test'";
+
+		it("strips its timeout on the main path", () => {
+			expect(readFix(command)).toBe("bash -c '$X npm run test'");
+		});
+
+		it.each(
+			buildFallbackShapes(command).filter(
+				({ stdinScriptTwin }) => stdinScriptTwin === null,
+			),
+		)("refuses it in a $shape shape with the shared deny", ({ shaped }) => {
+			expect(readDenyReason(shaped)).toContain(
+				"(rule:parse-fallback): bash -c ",
+			);
+		});
+
+		it.each(
+			buildFallbackShapes(command).flatMap(({ stdinScriptTwin, ...shape }) =>
+				stdinScriptTwin === null ? [] : [{ ...shape, stdinScriptTwin }],
+			),
+		)(
+			"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+			({ shaped, stdinScriptTwin }) => {
+				expect(run(shaped)).toEqual(run(stdinScriptTwin));
+			},
+		);
+	});
+
 	it("strips a timeout from a launch holding a backtick substitution, keeping the backticks (#5882)", () => {
 		for (const [command, fix] of [
 			["timeout 590 npm run test -- -t `date`", "npm run test -- -t `date`"],
