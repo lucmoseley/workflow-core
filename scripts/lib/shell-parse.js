@@ -73,6 +73,7 @@ const {
 	settleDirs,
 	startDirs,
 	stepDirs,
+	widenDirs,
 } = require("./shell-dirs.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
@@ -4185,10 +4186,105 @@ function loopSpans(parsed) {
 	return spans;
 }
 
-/** @param {Walk} walk @param {number} segIdx */
+/**
+ * #7074
+ * @param {Walk} walk @param {number} segIdx
+ */
 function enterLoops(walk, segIdx) {
-	for (const [from, end] of loopsAt(walk.parsed, segIdx, 0))
+	const loops = loopsAt(walk.parsed, segIdx, 0);
+	walk.dirs = widenDirs(
+		walk.dirs,
+		loops.flatMap(([from, end]) => loopCwdTargets(walk, from, end)),
+	);
+	for (const [from, end] of loops)
 		walk.openLoops.push({ ...apartSnapshot(walk), ...ownSpan(from, end) });
+}
+
+/**
+ * @param {Walk} walk @param {number} from @param {number} end
+ * @returns {string[]}
+ */
+function loopCwdTargets(walk, from, end) {
+	const { parsed } = walk;
+	const pass = {
+		...walk,
+		scope: buildScratchScope(walk.scope, copyVars(walk.scope)),
+	};
+	const spans = [...apartSpans(parsed).values()].flat();
+	/** @type {string[]} */
+	const targets = [];
+	let depth = 0;
+	for (let i = from; i <= end; i++) {
+		const segment = segmentAt(parsed.segments, i);
+		if (segment === SCOPE_OPEN) depth++;
+		if (segment === SCOPE_CLOSE) depth--;
+		if (depth > 0 || isScopeSegment(segment)) continue;
+		const target = scanPassSegment(pass, spans, i);
+		if (target !== null) targets.push(target);
+	}
+	return targets;
+}
+
+/**
+ * @param {Walk} pass @param {FoundSpan[]} spans @param {number} segIdx
+ * @returns {string | null}
+ */
+function scanPassSegment(pass, spans, segIdx) {
+	const { parsed, scope } = pass;
+	const apart = apartAt(pass, spans, segIdx);
+	if (apart === "kept") return null;
+	const cw = expandRunWords(
+		segmentWords(parsed, segIdx),
+		scope,
+		pass.typedArgs,
+	);
+	const target = passCwdTarget(pass, cw, segIdx);
+	if (cw.ran) forgetNames(scope, segmentWrites(parsed, segIdx));
+	else harvest(scope, cw.words.slice(0, cw.assignEnd), true);
+	return target !== null && apart === "escapes" ? "" : target;
+}
+
+/**
+ * @param {Walk} walk @param {FoundSpan[]} spans @param {number} segIdx
+ * @returns {"kept" | "escapes" | "runs"}
+ */
+function apartAt(walk, spans, segIdx) {
+	const around = spans.filter(
+		(span) => !span.body && isWithin(span.from, span.end, segIdx),
+	);
+	if (around.length === 0) return "runs";
+	return around.every(
+		(span) => span.last || (span.coproc && walk.coprocRedefinable),
+	)
+		? "escapes"
+		: "kept";
+}
+
+/**
+ * @param {Walk} walk @param {CommandWords} cw @param {number} segIdx
+ * @returns {string | null}
+ */
+function passCwdTarget(walk, cw, segIdx) {
+	const { parsed, scope } = walk;
+	const own = cw.ran ? cw.words.slice(cw.wi) : [];
+	const texts = literalTexts(own, scope.spans);
+	if (texts[0] === "cd") {
+		const r = cdResolved(walk, own, segIdx);
+		if (r && "empty" in r) return null;
+		return r?.path.startsWith("/") ? normAbs(r.path) : "";
+	}
+	const text = (/** @type {string} */ w) => headText(w, scope);
+	const command = buildReadCommand(own, parsed.spans, text);
+	const called = [
+		...cw.words.slice(0, cw.wi).map(text),
+		...command.texts.slice(0, command.at + 1),
+	].filter((word) => word !== null);
+	const mayMove =
+		isSpliceUnread(parsed, segIdx, scope) ||
+		losesCwd(texts) ||
+		(cw.ran && isMaybeCd(own, codeReading(walk))) ||
+		aliasCallMovesCwd(called, walk);
+	return mayMove ? "" : null;
 }
 
 /**
@@ -4694,33 +4790,40 @@ function leadingScopes(walk, leading) {
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function moveCwd(walk, words, segIdx) {
-	const {
-		head,
-		rest: [arg],
-	} = splitHead(words, "moveCwd");
-	const texts = literalTexts(words, walk.scope.spans);
-	if (
-		losesCwd(texts) ||
-		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
-		arg === undefined
-	) {
+	const r = cdResolved(walk, words, segIdx);
+	if (r === null) {
 		loseCwd(walk, words);
 		return null;
 	}
-	const r = pathArg(arg, walk.scope);
 	const names = walk.scope.emptyNames;
-	if (r && "empty" in r) {
+	if ("empty" in r) {
 		walk.cwdNames = [...walk.cwdNames, ...names];
 		return r;
-	}
-	if (!r || r.path.startsWith("-")) {
-		loseCwd(walk, words);
-		return null;
 	}
 	walk.cwdNames = r.path.startsWith("/")
 		? [...names]
 		: [...walk.cwdNames, ...names];
 	return r;
+}
+
+/**
+ * @param {Walk} walk @param {string[]} words @param {number} segIdx
+ * @returns {import("./shell-dirs.js").Resolved | null}
+ */
+function cdResolved(walk, words, segIdx) {
+	const {
+		head,
+		rest: [arg],
+	} = splitHead(words, "cdResolved");
+	const texts = literalTexts(words, walk.scope.spans);
+	if (
+		losesCwd(texts) ||
+		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
+		arg === undefined
+	)
+		return null;
+	const r = pathArg(arg, walk.scope);
+	return r && "path" in r && r.path.startsWith("-") ? null : r;
 }
 
 /** @param {(string | null)[]} words */
@@ -8275,17 +8378,14 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...cw.words.slice(0, cw.wi).map(reading.text),
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
-	const isAliasCall = (/** @type {string} */ word) =>
-		reading.aliases.has(word) ||
-		(reading.aliasesUnread && ALIAS_NAME.test(word));
 	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
 		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
-	if (called.some(isAliasCall))
+	if (called.some((word) => isAliasCall(word, reading)))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: reading.aliasesUnread || isRunByCall(isCwdMover),
+			movesCwd: aliasCallMovesCwd(called, reading),
 			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (runsApart(parsed, head)) return UNBOUND;
@@ -8394,6 +8494,18 @@ const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
 
 /** @param {string} word */
 const isCwdMover = (word) => CWD_MOVERS.has(word);
+
+/** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBound */
+
+/** @param {string} word @param {AliasBound} bound */
+const isAliasCall = (word, bound) =>
+	bound.aliases.has(word) || (bound.aliasesUnread && ALIAS_NAME.test(word));
+
+/** @param {string[]} called @param {AliasBound} bound */
+const aliasCallMovesCwd = (called, bound) =>
+	called.some((word) => isAliasCall(word, bound)) &&
+	(bound.aliasesUnread ||
+		called.some((word) => isRunByAlias(word, bound, isCwdMover, new Set())));
 
 /** @param {string} word */
 const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);
@@ -9213,19 +9325,7 @@ function stepRunCwd(walk, own, segIdx, isDir) {
 function stepCodeCwd(walk, own, segIdx, isDir) {
 	const { scope } = walk;
 	if (
-		!isMaybeCd(own, {
-			text: (w) => headText(w, scope),
-			argText: (w) => scopeEvalText(w, scope),
-			spans: walk.parsed.spans,
-			callerScope: copyVars(scope),
-			vars: scope.vars,
-			functions: walk.functions,
-			aliases: walk.aliases,
-			aliasValues: walk.aliasValues,
-			aliasesUnread: walk.aliasesUnread,
-			coprocRedefinable: walk.coprocRedefinable,
-			bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
-		}) ||
+		!isMaybeCd(own, codeReading(walk)) ||
 		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
 	)
 		return;
@@ -9238,6 +9338,24 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 	);
 	walk.cdAt = -1;
 	forgetCdSets(scope);
+}
+
+/** @param {Walk} walk @returns {CodeReading} */
+function codeReading(walk) {
+	const { scope } = walk;
+	return {
+		text: (w) => headText(w, scope),
+		argText: (w) => scopeEvalText(w, scope),
+		spans: walk.parsed.spans,
+		callerScope: copyVars(scope),
+		vars: scope.vars,
+		functions: walk.functions,
+		aliases: walk.aliases,
+		aliasValues: walk.aliasValues,
+		aliasesUnread: walk.aliasesUnread,
+		coprocRedefinable: walk.coprocRedefinable,
+		bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
+	};
 }
 
 /**
