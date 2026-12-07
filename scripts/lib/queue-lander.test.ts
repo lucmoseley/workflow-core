@@ -5078,6 +5078,76 @@ describe("the pipeline (#4556)", () => {
 		);
 	});
 
+	const C = "merge(m0;c1)";
+	const besideSearch = (main: string, green: boolean) => {
+		const remote = buildRemoteOf(main, {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2 },
+			c: { sha: "c1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		disk.pipeline = {
+			line: [
+				{
+					...redPathAtRest(),
+					slot: 1,
+					members: [{ name: "c", sha: "c1", pushedAt: 3 }],
+					deferred: [],
+					dropped: [],
+					onto: "m0",
+					integration: C,
+					phase: "testing",
+				},
+			],
+			search: {
+				...redPathAtRest(),
+				slot: 0,
+				members: [
+					{ name: "a", sha: "a1", pushedAt: 1 },
+					{ name: "b", sha: "b1", pushedAt: 2 },
+				],
+				deferred: [],
+				dropped: [],
+				onto: "m0",
+				integration: "merge(m0;a1,b1)",
+				phase: "isolating",
+				blame: { files: [RedA], base: [], members: ["a", "b"] },
+				isolated: [],
+			},
+			depth: 1,
+			owedAhead: [],
+		};
+		if (green)
+			disk.verdicts.set(verdictKey(C, [], 1), { kind: "green", run: 1 });
+		return land(remote, disk, { verdict: redWhereA });
+	};
+
+	it("lands a green batch in line before the next isolation merge of a red batch's search (#7164)", async () => {
+		const { actions, pushed } = await besideSearch("m0", true);
+
+		expect(kinds(actions).slice(0, 3)).toEqual([
+			"fast-forward-main",
+			"delete-landed-ref",
+			"merge-iso",
+		]);
+		expect(pushed[0]).toBe(C);
+	});
+
+	it("takes a red batch's isolation merge ahead of a batch in line still awaiting its verdict (#7164)", async () => {
+		const { actions } = await besideSearch("m0", false);
+
+		expect(kinds(actions)[0]).toBe("merge-iso");
+	});
+
+	it("records a green batch in line that main already carries before the next isolation merge (#7164)", async () => {
+		const { actions } = await besideSearch(C, true);
+
+		expect(kinds(actions).slice(0, 2)).toEqual([
+			"record-landed",
+			"delete-landed-ref",
+		]);
+	});
+
 	it("cancels a follower's run on a restart that finds its head red, though this run never asked it", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },

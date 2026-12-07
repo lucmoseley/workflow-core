@@ -87,7 +87,9 @@ describe("reading a ref's lander code (#7134)", () => {
 		writeLander("scripts/queue-lander.js")();
 		const main = commit("main");
 
-		const g = queueGit(work);
+		const g = queueGit(work, {
+			loaded: () => ["scripts/lib/lander-x.js", "scripts/queue-lander.js"],
+		});
 
 		expect(g.hasLanderCode(own, main)).toBe(true);
 		expect(g.hasLanderCode(plain, main)).toBe(false);
