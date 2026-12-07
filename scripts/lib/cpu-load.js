@@ -4,6 +4,7 @@ const {
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
+	unredirectedWords,
 	typedPlaces,
 	unmask,
 	unwrap,
@@ -474,7 +475,7 @@ const isRelevant = (words) =>
  * @property {string} suffix
  * @property {Scan} scan
  * @property {Verdict | null} capped
- * @property {{ busy: boolean, head: string }[]} frames
+ * @property {{ busy: boolean, breaks: boolean, innerRunaway: string | null, head: string }[]} frames
  */
 
 const UNPLACED = { op: "", from: -1, to: -1 };
@@ -544,6 +545,8 @@ function loopWord(st, { sep, closes, words }) {
 	if (LOOPS.includes(words[0] ?? "")) {
 		st.frames.push({
 			busy: isBusyHead(words, st.spans),
+			breaks: false,
+			innerRunaway: null,
 			head: words.join(" "),
 		});
 		return null;
@@ -551,10 +554,14 @@ function loopWord(st, { sep, closes, words }) {
 	if (!closes.includes("done")) return;
 	const top = st.frames.pop();
 	if (!top) return null;
+	const own = top.busy ? top.head : null;
+	const runaway = top.innerRunaway ?? (top.breaks ? null : own);
 	const parent = st.frames.at(-1);
-	if (parent) parent.busy = false;
-	return top.busy && sep === "&"
-		? buildGenerator(`${unmask(top.head, st.spans)}; do …; done &${st.suffix}`)
+	if (parent && runaway !== null) parent.innerRunaway ??= runaway;
+	else if (parent) parent.busy = false;
+	const spinner = top.innerRunaway ?? own;
+	return spinner !== null && sep === "&"
+		? buildGenerator(`${unmask(spinner, st.spans)}; do …; done &${st.suffix}`)
 		: null;
 }
 
@@ -591,11 +598,14 @@ function scanCommand(st, command, idx) {
 	if (loop !== undefined) return loop;
 	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
+	const runWord = unredirectedWords(words)[0];
+	if (top && runWord === "break") top.breaks = true;
 	if (
 		top &&
-		!BUSY_BODY.includes(first) &&
-		parseArithmeticCommand(first, st.spans) === null &&
-		!/^[A-Za-z_].*=/s.test(first)
+		runWord !== undefined &&
+		!BUSY_BODY.includes(runWord) &&
+		parseArithmeticCommand(runWord, st.spans) === null &&
+		!/^[A-Za-z_].*=/s.test(runWord)
 	)
 		top.busy = false;
 	if (!isRelevant(words)) return null;

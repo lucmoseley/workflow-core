@@ -31,37 +31,51 @@ function decide(command, ctx) {
 	const places = typedPlaces(parsed);
 	/** @type {Set<number>} */
 	const merged = new Set();
+	/** @type {Map<number, Command>} */
+	const sites = new Map();
 	/** @type {Command[]} */
 	const launches = [];
 	const refused = walkCommands(
 		parsed,
 		(cmd) => {
+			if (!sites.has(cmd.segIdx)) sites.set(cmd.segIdx, cmd);
 			if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
 			if (isChromeLaunch(cmd, parsed.spans)) launches.push(cmd);
 		},
 		{
 			...ctx,
 			bareRedirects: true,
+			everyPass: {
+				onSpent: () =>
+					ctx.log(
+						"chrome-merge: a loop or function body ran past the replay budget — its later calls went unjudged",
+						command,
+					),
+			},
 			judged: (cmd) => isChromeLaunch(cmd, parsed.spans),
 		},
 	);
 	if (refused !== null) return fallbackDeny(ctx, refused);
-	const launch = launches.find(({ segIdx }) =>
+	/** @param {number} segIdx */
+	const isMerged = (segIdx) =>
 		[segIdx, ...enclosingTails(parsed, segIdx)].some(
 			(at) =>
 				merged.has(at) ||
 				operatorAfter(parsed.subject, places[chainAt(parsed, at).end])?.op ===
 					"|&",
-		),
-	);
-	if (!launch) return null;
-	return {
-		deny: denyText(
-			ctx,
-			launch,
-			`This launches a Chrome child with its stderr merged into stdout: @CMD@\n\n${REASON}`,
-		),
-	};
+		);
+	for (const launch of launches) {
+		const at = [launch.segIdx, ...launch.callers.toReversed()].find(isMerged);
+		if (at === undefined) continue;
+		const call = at === launch.segIdx ? undefined : sites.get(at);
+		const opening = call
+			? `This calls \`${literal(call.words[0] ?? "", parsed.spans).text}\`, a function that launches a Chrome child, with its stderr merged into stdout`
+			: "This launches a Chrome child with its stderr merged into stdout";
+		return {
+			deny: denyText(ctx, call ?? launch, `${opening}: @CMD@\n\n${REASON}`),
+		};
+	}
+	return null;
 }
 
 /**
