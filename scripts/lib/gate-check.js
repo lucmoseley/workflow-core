@@ -10,7 +10,12 @@ const {
 } = require("./run-budgeted.js");
 const { now: clockNow } = require("./clock.js");
 const { parseErrorFirstLine } = require("./first-line.js");
-const { docPath, isCoreRepo, scriptPath } = require("./script-path");
+const {
+	coreScriptPath,
+	docPath,
+	isCoreRepo,
+	scriptPath,
+} = require("./script-path");
 const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
@@ -510,6 +515,10 @@ function unfetchedCheckout(command) {
 	return null;
 }
 
+/** @param {string} script */
+const releaseContainsCommand = (script) =>
+	`\`node ${script} <sha> --pinned-by <owner/repo>\``;
+
 /**
  * @param {string} command
  * @param {string} dir
@@ -517,7 +526,7 @@ function unfetchedCheckout(command) {
 const buildUnfetchedRefusal = (command, dir) => {
 	const ghContentsRead = `\`gh api -H "Accept: application/vnd.github.raw+json" repos/<owner/repo>/contents/<path>\``;
 	const live = isCoreRepo()
-		? `for an adopter's workflow-core pin, \`node ${scriptPath("release-contains.js")} <sha> --pinned-by <owner/repo>\`; for any other file, ${ghContentsRead}`
+		? `for an adopter's workflow-core pin, ${releaseContainsCommand(scriptPath("release-contains.js"))}; for any other file, ${ghContentsRead}`
 		: ghContentsRead;
 	return `the \`check:\` \`${command}\` on the \`**Gated on:**\` line reads an \`origin/\` ref in ${dir}, which nothing fetches, so its reading never changes and no judge is queued when the condition comes true (#5697). Read GitHub live instead: ${live}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 };
@@ -656,8 +665,8 @@ const RELEASE_ROOT =
 
 const buildAncestryFix = () =>
 	isCoreRepo()
-		? `\`node ${scriptPath("release-contains.js")} <sha> --pinned-by <owner/repo>\`, which prints \`met:\` or \`unmet:\``
-		: "a gate on the workflow-core issue that ships the commit, whose check is workflow-core's `release-contains.js <sha> --pinned-by <owner/repo>`";
+		? `${releaseContainsCommand(scriptPath("release-contains.js"))}, which prints \`met:\` or \`unmet:\``
+		: `a gate on the workflow-core issue that ships the commit, whose check is ${releaseContainsCommand(coreScriptPath("release-contains.js"))}`;
 
 /**
  * @param {string} command
