@@ -256,6 +256,12 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 		"git -C ~ fetch && git -C ~/x show origin/main:a",
 		"bash -c 'git -C ~/x show origin/main:a'",
 		'eval "git -C ~/x show origin/main:a"',
+		'eval -- "git -C ~/x show origin/main:a"',
+		'"eval" "git -C ~/x show origin/main:a"',
+		"eval git -C ~/x show origin/main:a '$x'",
+		'sudo eval "git -C ~/x show origin/main:a"',
+		`bash -c 'git -C ~/x show origin/main:a; eval "$X"'`,
+		"bash -c 'eval true; git -C ~/x show origin/main:a'",
 		"sudo -u git git -C ~/x show origin/main:a",
 	])(
 		"refuses one reading another checkout's origin through %s (#5755)",
@@ -291,6 +297,15 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 			"git -C . show origin/main:a",
 			"cd ~/x | true; git show origin/main:a",
 			"cd .. && git show origin/main:a",
+		])
+			expect(verdictOf("", gate(check), false).refusals).toEqual([]);
+	});
+
+	it("passes an eval whose unread words hold no origin ref (#6790)", () => {
+		for (const check of [
+			'eval "$CHECK"',
+			'eval "git -C ~/x show $REF"',
+			'$e "git -C ~/x show origin/main:a"',
 		])
 			expect(verdictOf("", gate(check), false).refusals).toEqual([]);
 	});

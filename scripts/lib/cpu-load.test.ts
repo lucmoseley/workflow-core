@@ -606,6 +606,11 @@ describe("where it looks", () => {
 		expect(refusal("./capped.sh & ./capped.sh")).toContain("two caps add up");
 	});
 
+	it("reads eval's text past one leading `--`, and keeps a word it cannot read as written (#6790)", () => {
+		expect(refusal("eval -- yes")).toContain(G);
+		expect(refusal('eval yes "$CMD"')).toContain(G);
+	});
+
 	it("follows a string or script two shells past the command, and no further", () => {
 		expect(refusal("bash -c stress")).toContain(G);
 		expect(refusal("bash -c 'bash -c \"stress\"'")).toContain(G);

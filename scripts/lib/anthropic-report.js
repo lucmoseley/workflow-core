@@ -14,16 +14,12 @@ const {
 } = require("./guard-verdict.js");
 const {
 	chainAt,
+	evalText,
 	parseCommand,
 	shellScripts,
 	walkCommands,
 } = require("./shell-parse.js");
-const {
-	literal,
-	oneField,
-	possibleGhCalls,
-	settledText,
-} = require("./shell-words.js");
+const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -156,10 +152,15 @@ function urlRepo(word) {
 }
 
 /**
+ * #6032 #6790
  * @param {Run} run
- * @param {string} head
+ * @param {Command} cmd
+ * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} r
  */
-const isEval = (run, head) => literal(head, run.parsed.spans).text === "eval";
+const evalScript = (run, cmd, r) => {
+	const read = evalText(r, run.parsed.spans, cmd, { asWritten: true });
+	return typeof read === "symbol" ? null : read.text;
+};
 
 /**
  * @param {Run} run
@@ -169,9 +170,9 @@ const isJudged = (run, cmd) =>
 	cmd
 		.runs()
 		.some(
-			({ words }) =>
-				(words[0] !== undefined && isEval(run, words[0])) ||
-				possibleGhCalls(words, run.parsed.spans, cmd.settleWord).some((gh) =>
+			(r) =>
+				evalScript(run, cmd, r) !== null ||
+				possibleGhCalls(r.words, run.parsed.spans, cmd.settleWord).some((gh) =>
 					["issue", "pr", "api"].includes(
 						captured(run, gh.args[0] ?? "") ?? "",
 					),
@@ -194,19 +195,11 @@ function judge(run, cmd, parsed) {
 	);
 	// #7346
 	const walked = new Set(scripts.map(({ of }) => of));
-	for (const { words, wrapperWords, dirs, scriptText } of runs) {
+	for (const r of runs) {
+		const { words, wrapperWords, dirs, scriptText } = r;
 		if (scriptText !== null && walked.has(scriptText)) continue;
-		const [head, ...args] = words;
-		if (head !== undefined && isEval(run, head))
-			judgeText(
-				run,
-				cmd,
-				args.map(
-					(w) =>
-						settledText(cmd.settleScriptWord(w, "eval")) ??
-						literal(w, run.parsed.spans).text,
-				),
-			);
+		const evaled = evalScript(run, cmd, r);
+		if (evaled !== null) judgeText(run, cmd, [evaled]);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
