@@ -653,7 +653,7 @@ function commandWords(
 		bare || place.caseWord
 			? { at: 0, namesOnly: false }
 			: commandHead(words, place);
-	if (place.caseWord || namesOnly || opensHeader(words[assignStart]))
+	if (place.caseWord || namesOnly || isHeaderOpener(words[assignStart]))
 		return {
 			words,
 			typed,
@@ -707,7 +707,7 @@ function reservedWidth(words, wi, place) {
 		for (const option of TIME_OPTIONS) if (words[wi + n] === option) n++;
 		return n;
 	}
-	if (w === "coproc") return opensNamedCoproc(words, wi + 2, place) ? 2 : 1;
+	if (w === "coproc") return isNamedCoprocOpener(words, wi + 2, place) ? 2 : 1;
 	return w !== undefined && COMMAND_OPENING_WORDS.includes(w) ? 1 : 0;
 }
 
@@ -2287,7 +2287,7 @@ function commandVerdicts(lx, spans) {
 		if (heldAt !== at) {
 			heldAt = at;
 			liftsBody =
-				lx.inSubstitutionBody() || isScriptOpenInSubstitutionBody(lx, spans);
+				lx.isInSubstitutionBody() || isScriptOpenInSubstitutionBody(lx, spans);
 			held = liftsBody || isJoinHeld(lx, spans);
 			isAbsorbed = openAbsorber(lx, spans);
 		}
@@ -6527,7 +6527,7 @@ function scriptWrites(command) {
 	/** @type {string[]} */
 	const names = [];
 	for (let at = 0; at < texts.length; at++) {
-		if (runsUnshownCode(texts, at)) return [...names, ...bareFrom(at)];
+		if (hasUnshownCode(texts, at)) return [...names, ...bareFrom(at)];
 		const { harvested, unmodelled } = commandWrites({ ...command, at }, false);
 		if (unmodelled.includes(null)) return [...names, ...bareFrom(at + 1)];
 		for (const name of [...harvested, ...unmodelled]) {
@@ -7082,7 +7082,7 @@ function isLastpipeMaybeOn(parsed) {
 	const exports = isLastpipeEnvExportedIn(parsed);
 	let may = parsed.launchedLastpipe === true;
 	for (let i = 0; !may && i < parsed.segments.length; i++) {
-		const read = readSegmentCommand(parsed, i);
+		const read = buildSegmentCommand(parsed, i);
 		if (read === null) continue;
 		const launch = scriptLaunchOf(read.command, read.prefix);
 		may =
@@ -7102,7 +7102,7 @@ function isLastpipeEnvExportedIn(parsed) {
 	const known = lastpipeExportMemo.get(parsed);
 	if (known !== undefined) return known;
 	const exports = parsed.segments.some((_, i) => {
-		const read = readSegmentCommand(parsed, i);
+		const read = buildSegmentCommand(parsed, i);
 		return read !== null && exportsLastpipeEnv(read.command);
 	});
 	lastpipeExportMemo.set(parsed, exports);
@@ -7110,7 +7110,7 @@ function isLastpipeEnvExportedIn(parsed) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function readSegmentCommand(parsed, segIdx) {
+function buildSegmentCommand(parsed, segIdx) {
 	const segment = segmentAt(parsed.segments, segIdx);
 	if (isMarkSegment(segment)) return null;
 	const cw = segmentWords(parsed, segIdx);
@@ -7369,7 +7369,7 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 }
 
 /** @param {Join[]} joins @param {number} segIdx */
-const opensList = (joins, segIdx) =>
+const isListOpener = (joins, segIdx) =>
 	joins[segIdx] !== JOIN.AND && joins[segIdx] !== JOIN.OR;
 
 /**
@@ -7459,7 +7459,7 @@ const leadWords = (segments, segIdx) =>
  * @param {boolean} coprocRedefinable
  */
 const isSurelyReached = (parsed, segIdx, coprocRedefinable) =>
-	opensList(parsed.joins, segIdx) ||
+	isListOpener(parsed.joins, segIdx) ||
 	(parsed.joins[segIdx] === JOIN.AND &&
 		isAfterSureCoproc(parsed, segIdx, coprocRedefinable));
 
@@ -7783,7 +7783,7 @@ const HEADER_OPENERS = new Set(
 );
 
 /** @param {string[]} words @param {number} at @param {SegmentPlace} place */
-function opensNamedCoproc(words, at, { spans, subshellNext }) {
+function isNamedCoprocOpener(words, at, { spans, subshellNext }) {
 	const name = words[at - 1];
 	if (name === undefined || name === "[[" || OPENERS.has(name)) return false;
 	const word = words[at];
@@ -8194,7 +8194,7 @@ const textBefore = (segments, at) =>
 	at === 0 ? "" : segmentAt(segments, at - 1);
 
 /** @param {string | undefined} word */
-const opensHeader = (word) => word !== undefined && HEADER_OPENERS.has(word);
+const isHeaderOpener = (word) => word !== undefined && HEADER_OPENERS.has(word);
 
 /** @param {string[]} segments @param {number} at */
 function holdsCommands(segments, at) {
@@ -8602,16 +8602,16 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 	return (
 		hasFunsub(parsed, segment, i) ||
 		(!opens.includes("case") && written.some(hasLiveFunsubOpener)) ||
-		mayWriteAliases(cw, command) ||
+		isAliasTableMaybeWritten(cw, command) ||
 		isEvaluatingSegment(
 			parsed,
 			{ segment, at: i, head: command.texts[command.at] },
 			() => false,
 		) ||
-		runsUnshownCode(command.texts, command.at) ||
-		mayWriteHiddenName(command) ||
+		hasUnshownCode(command.texts, command.at) ||
+		isHiddenNameMaybeWritten(command) ||
 		testsHiddenName(command) ||
-		evaluatesOnAssign(command)
+		isEvaluatedOnAssign(command)
 	);
 }
 
@@ -8893,7 +8893,8 @@ function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
 				isIntegerName(name) &&
 				(value === null || !isInertArithmetic(value, isNumberName)),
 		) ||
-		(!isAttributeSetter(at.command) && mayWriteName(at.command, isIntegerName))
+		(!isAttributeSetter(at.command) &&
+			isNameMaybeWritten(at.command, isIntegerName))
 	);
 }
 
@@ -8942,7 +8943,7 @@ const isHiddenName = (name) =>
 	name === null || name === undefined || /\[[^\]]*[^\]\d]/.test(name);
 
 /** @param {(string | null)[]} texts @param {number} at */
-function runsUnshownCode(texts, at) {
+function hasUnshownCode(texts, at) {
 	const head = texts[at];
 	if (head === undefined) return false;
 	if (head === "trap") {
@@ -8959,8 +8960,8 @@ const ATTRIBUTE_SETTERS = new Set([...NAME_DECLARERS, "export", "readonly"]);
 const READ_VALUED_OPTIONS = "adinNptu";
 
 /** @param {ReadCommand} command */
-const mayWriteHiddenName = (command) =>
-	unsetsHiddenName(command) || mayWriteName(command, isHiddenName);
+const isHiddenNameMaybeWritten = (command) =>
+	unsetsHiddenName(command) || isNameMaybeWritten(command, isHiddenName);
 
 /** @param {string | null | undefined} name */
 const isUnknownName = (name) => name === null || name === undefined;
@@ -8981,7 +8982,7 @@ function unsetsHiddenName({ texts, at }) {
  * @param {ReadCommand} command
  * @param {(name: string | null | undefined) => boolean} isTarget
  */
-function mayWriteName(command, isTarget) {
+function isNameMaybeWritten(command, isTarget) {
 	const { texts, at } = command;
 	const head = texts[at];
 	const args = () => texts.slice(at + 1);
@@ -9092,7 +9093,7 @@ function commandWrites(command, headExpanded) {
 		unmodelled.push(name ?? null);
 		return false;
 	};
-	if (mayWriteName(command, collect)) unmodelled.push(null);
+	if (isNameMaybeWritten(command, collect)) unmodelled.push(null);
 	return { harvested: [], unmodelled };
 }
 
@@ -9200,7 +9201,7 @@ function lastOptionValue(command, letter) {
 }
 
 /** @param {string} text */
-const leadsOptions = (text) => /^-(?!-)/.test(text);
+const isOptionLead = (text) => /^-(?!-)/.test(text);
 
 /**
  * @param {ReadCommand} command @param {number} k
@@ -9210,9 +9211,9 @@ function optionWord({ words, texts, at, spans }, k) {
 	const arg = entryAt(texts, at + 1 + k, "word text");
 	if (arg === null) {
 		const head = literal(entryAt(words, at + 1 + k, "word"), spans).head ?? "";
-		return head === "" || leadsOptions(head) ? null : undefined;
+		return head === "" || isOptionLead(head) ? null : undefined;
 	}
-	return arg !== "-" && leadsOptions(arg) ? arg : undefined;
+	return arg !== "-" && isOptionLead(arg) ? arg : undefined;
 }
 
 /** @param {(string | null)[]} args @returns {(string | null)[]} */
@@ -9237,11 +9238,11 @@ function readNames(args) {
 }
 
 /** @param {ReadCommand} command */
-function evaluatesOnAssign({ texts, at }) {
+function isEvaluatedOnAssign({ texts, at }) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
 	if (head === "let") return true;
-	if (head === "set") return setsXtrace(optionWords(args));
+	if (head === "set") return isXtraceSet(optionWords(args));
 	if (head === "shopt")
 		return (
 			args.includes(null) ||
@@ -9279,7 +9280,7 @@ const isOptionNameFlag = (arg) =>
 function allexportAfter(on, { texts, at }, { sure, functions }) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
-	if (runsUnshownCode(texts, at) || (head && functions.has(head))) return false;
+	if (hasUnshownCode(texts, at) || (head && functions.has(head))) return false;
 	const read = head ? ALLEXPORT_PARSERS.get(head) : undefined;
 	const after = read ? read(args) : null;
 	if (after === null) return on;
@@ -9321,7 +9322,7 @@ function parseShoptAllexport(args) {
 }
 
 /** @param {(string | null)[]} options */
-const setsXtrace = (options) =>
+const isXtraceSet = (options) =>
 	options.some(
 		(arg, k) =>
 			arg === null ||
@@ -9474,7 +9475,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	return {
 		...UNBOUND,
 		commands:
-			aliasesUnread || runsUnshownCode(command.texts, command.at)
+			aliasesUnread || hasUnshownCode(command.texts, command.at)
 				? UNSHOWN_REDEFINABLE
 				: [],
 		aliases: wholeNameAliases,
@@ -9646,8 +9647,8 @@ const isNamingAliasTable = (cw, command) =>
 	);
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
-const mayWriteAliases = (cw, command) =>
-	isNamingAliasTable(cw, command) || mayWriteName(command, isUnknownName);
+const isAliasTableMaybeWritten = (cw, command) =>
+	isNamingAliasTable(cw, command) || isNameMaybeWritten(command, isUnknownName);
 
 /** #6982 */
 const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
@@ -9659,7 +9660,7 @@ const WHOLE_NAME_SETTERS = new Set(["export", "readonly"]);
  */
 function unreadAliasWrites(cw, command, aliasOperandsRead) {
 	const verb = command.texts[command.at];
-	const writes = mayWriteAliases(cw, command);
+	const writes = isAliasTableMaybeWritten(cw, command);
 	const setsWholeName =
 		typeof verb === "string" &&
 		WHOLE_NAME_SETTERS.has(verb) &&
@@ -10448,7 +10449,7 @@ function isMaybeCd(own, reading) {
 	const texts = own.map(reading.text);
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	if (head === null || !runsUnshownCode(texts, at)) return false;
+	if (head === null || !hasUnshownCode(texts, at)) return false;
 	if (head === "alias")
 		return (
 			literalAliases(buildReadCommand(own, reading.spans, reading.text)) ===
@@ -10481,7 +10482,7 @@ function isCwdKeepingEval(args, reading) {
 		const command = buildReadCommand(own, parsed.spans, (w) =>
 			headText(w, inner.scope),
 		);
-		callsOuter ||= mayWriteAliases(cw, command);
+		callsOuter ||= isAliasTableMaybeWritten(cw, command);
 		if (!cw.ran) return;
 		const head = command.texts[command.at];
 		callsOuter ||=
