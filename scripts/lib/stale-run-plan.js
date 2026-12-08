@@ -40,7 +40,6 @@ const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
-const ROUND = /❓ \*\*Q/;
 const LABEL_TAGS = new Set(["NO-TAKES", "MANY-TAKES", "CONTRADICTED"]);
 const EDGE_TAGS = new Set(["SHIPPED-GATED", "PROSE-BLOCKED"]);
 const CONTAINER_TAGS = new Set(["STALE-CONTAINER", "UNMARKED-CONTAINER"]);
@@ -212,20 +211,6 @@ function labelledAt(timeline, label) {
 		.map((e) => e.created_at)
 		.sort();
 	return at.at(-1) ?? null;
-}
-
-/**
- * @param {SnapIssue} iss
- * @param {TimelineRow[]} tl
- * @returns {string|null}
- */
-function openRoundAt(iss, tl) {
-	const comments = tl
-		.filter((e) => e.event === "commented")
-		.sort((a, b) => a.created_at.localeCompare(b.created_at));
-	const last = comments.at(-1);
-	if (last) return ROUND.test(last.body ?? "") ? last.created_at : null;
-	return ROUND.test(iss.body) ? iss.createdAt : null;
 }
 
 /**
@@ -839,8 +824,6 @@ function planOwed(rc, iss, tl) {
 		);
 		return d;
 	};
-	const roundAt = openRoundAt(iss, tl);
-	if (roundAt) return asked(roundAt);
 	if (iss.labels.includes(HUMAN_LABEL)) {
 		if (openBlockerRefs(iss, rc.repo).length > 0) return null;
 		return asked(labelledAt(tl, HUMAN_LABEL) ?? iss.createdAt);
