@@ -453,6 +453,29 @@ function armSelfPlugin(configDir, clone) {
 
 /**
  * @param {string} clone
+ * @param {string} at
+ * @param {string[]} identity
+ * @returns {string | null}
+ */
+function regenerateStart(clone, at, identity) {
+	for (const [file, { generator }] of REGENERATED_FILES) {
+		if (!fs.existsSync(path.join(clone, file))) continue;
+		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
+			cwd: clone,
+			encoding: "utf8",
+			timeout: GENERATOR_TIMEOUT_MS,
+		});
+		if (r.status !== 0)
+			return `${generator} could not regenerate ${file} in the task's start (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}); fix it at ${at}, then build again${r.stderr ? `:\n${r.stderr.trim()}` : "."}`;
+		git(clone, ["add", "--", file]);
+	}
+	if (git(clone, ["diff", "--cached", "--name-only"]) !== "")
+		git(clone, [...identity, "commit", "--quiet", "--amend", "--no-edit"]);
+	return null;
+}
+
+/**
+ * @param {string} clone
  * @param {string[]} reverts
  * @param {string[]} unapplied
  * @param {string} at
@@ -484,20 +507,7 @@ function startTask(clone, reverts, unapplied, at) {
 	}
 	git(clone, ["reset", "--quiet", "--soft", start]);
 	git(clone, [...identity, "commit", "--quiet", "-m", "Start the task"]);
-	for (const [file, { generator }] of REGENERATED_FILES) {
-		if (!fs.existsSync(path.join(clone, file))) continue;
-		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
-			cwd: clone,
-			encoding: "utf8",
-			timeout: GENERATOR_TIMEOUT_MS,
-		});
-		if (r.status !== 0)
-			return `${generator} could not regenerate ${file} in the task's start (exit ${r.status ?? r.signal}); fix it at ${at}, then build again:\n${String(r.stderr).trim()}`;
-		git(clone, ["add", "--", file]);
-	}
-	if (git(clone, ["diff", "--cached", "--name-only"]) !== "")
-		git(clone, [...identity, "commit", "--quiet", "--amend", "--no-edit"]);
-	return null;
+	return regenerateStart(clone, at, identity);
 }
 
 /**
