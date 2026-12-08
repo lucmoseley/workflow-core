@@ -1430,8 +1430,7 @@ function liftInner(subs, spans, fromSpan) {
 		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
 		body.segments.forEach((segment, i) => {
-			const own = body.joins[i];
-			if (own === undefined) throw new Error("a segment with no join");
+			const own = joinAt(body.joins, i);
 			const join = i === firstOwn ? JOIN.OPEN : own;
 			const chain = body.chains.get(i);
 			const fallback = body.fallbacks[i] ?? null;
@@ -4195,6 +4194,9 @@ function andChainEnd(parsed, segIdx) {
 		: null;
 }
 
+/** @type {readonly (Join | null)[]} */
+const HELD_ON = [JOIN.AND, JOIN.PIPE];
+
 /**
  * #7228
  * @param {Parsed} parsed @param {number} segIdx
@@ -4205,10 +4207,7 @@ function successEnd(parsed, segIdx) {
 	if (joinAfter(parsed, end) === JOIN.PIPE) return null;
 	let held = end;
 	for (let next = nextInList(parsed, held); ; next = nextInList(parsed, held))
-		if (
-			joinWithin(parsed.joins, next) === JOIN.AND ||
-			joinWithin(parsed.joins, next) === JOIN.PIPE
-		)
+		if (HELD_ON.includes(joinWithin(parsed.joins, next)))
 			held = Math.max(
 				chainAt(parsed, next).end,
 				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
@@ -7588,8 +7587,8 @@ const isRunIntoScope = (places, text, at) => {
  * @param {number} at
  */
 function substitutionTail(parsed, places, text, at) {
-	const { segments, lifted } = parsed;
-	const inLifted = isLiftedWithin(parsed.lifted, at);
+	const { segments, joins, lifted } = parsed;
+	const inLifted = isLiftedWithin(lifted, at);
 	let end = at;
 	while (
 		segments[end + 1] === SCOPE_OPEN &&
@@ -7599,7 +7598,7 @@ function substitutionTail(parsed, places, text, at) {
 		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
 			? places[close + 1]?.from === endPlace(parsed, places, text, close)?.to
-			: joinWithin(parsed.joins, close + 1) === JOIN.AFTER_CLOSE;
+			: joinWithin(joins, close + 1) === JOIN.AFTER_CLOSE;
 		if (!tail) return close;
 		end = close + 1;
 	}
@@ -9840,8 +9839,10 @@ function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
  * @param {string} closer @param {number} at
  */
 function closeCompound(open, groups, closer, at) {
+	const openers = CLOSERS.get(closer);
+	if (openers === undefined) throw new Error(`no openers for closer ${closer}`);
 	const top = open.pop();
-	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
+	if (!top || !openers.includes(top.opener)) return false;
 	groups.push(buildClosedCompound(top, at));
 	if (top.loop) {
 		open.pop();
@@ -10167,7 +10168,7 @@ function heldAfter(parsed, at) {
 	if (segments[close] !== SCOPE_CLOSE || isMaybeCaseWord(parsed, close))
 		return null;
 	let next = close + 1;
-	while (isLiftedWithin(parsed.lifted, next)) next++;
+	while (isLiftedWithin(lifted, next)) next++;
 	const tail = segments[next];
 	if (tail === undefined)
 		return { at, opener, kind, close, next: null, tail: "" };
