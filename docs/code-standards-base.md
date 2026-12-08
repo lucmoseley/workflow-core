@@ -194,7 +194,7 @@ The fixes, best first: the test drives the program end to end through `run-in-pr
 
 Three kinds of export are not test-only:
 
-- **A program's entry point**, exported so `run-in-process` can run it: a `main` exported by a file carrying a `require.main` guard, or in a `.mts` an `import.meta.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"*.
+- **A program's entry point**, exported so `run-in-process` or `scripts/lib/check-in-process-testkit.ts` can run it: a `main` or a `SPEC` exported by a file carrying a `require.main` guard, or in a `.mts` an `import.meta.main` guard, as `scripts/audit-escape-lines.js:430` does — *"module.exports = { main };"* — and `scripts/check-gc-log.mts` does for its `SPEC`.
 - **Test support.** A testkit, harness, fixture, stub or fake module, named for what it is, and anything under a `fixtures/` directory. `scripts/lib/precommit-gate-harness.js`, the machinery the `.husky/pre-commit` gate suites share, is one.
 - **A module built ahead of its caller**, whose opening comment is the directive `Unbuilt caller: <caller> (#N)`, naming the caller and the open issue that builds it.
 
