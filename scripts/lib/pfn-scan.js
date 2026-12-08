@@ -294,9 +294,9 @@ const REPORT_ROWS = 40;
 
 /**
  * @param {Scan} scan
- * @param {{dump: string, combining: string, earlier: Set<string>}} context
+ * @param {{dump: string, earlier: Set<string>}} context
  */
-function formatReport(scan, { dump, combining, earlier }) {
+function formatReport(scan, { dump, earlier }) {
 	const pct =
 		scan.entries === BigInt(0)
 			? 0
@@ -304,7 +304,6 @@ function formatReport(scan, { dump, combining, earlier }) {
 	const lines = [
 		`**PFN scan — \`${dump}\`** (#5804)`,
 		"",
-		`- Page combining before the dump: ${combining}`,
 		`- Entries read: ${scan.read} of ${scan.entries} (${pct}%)`,
 		`- Flagged +0x28 qwords: **${scan.flagged.length}**`,
 	];

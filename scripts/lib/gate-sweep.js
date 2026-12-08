@@ -4,6 +4,7 @@ const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const {
 	NOT_STATED,
 	PRINTING_FIX,
+	RELEASE_ANCESTRY,
 	REPAIR_STATES,
 	parseVerdict,
 } = require("./gate-check.js");
@@ -66,9 +67,15 @@ const buildWatchNote = ({ closed }) =>
 const buildJudgementPrompt = (row) =>
 	`/triage ${row.number} — its Gated on: reading changed${buildWatchNote(row)}. Run check-gates.js --issue ${row.number} and judge the reading against the condition: met, ${buildMetAct(row)}; unmet, leave the gate and end.`;
 
+/** @param {string} state */
+const buildRewriteStep = (state) =>
+	state === RELEASE_ANCESTRY
+		? "rewrite the check: as its check-gates.js reading names"
+		: `rewrite the check: so that it prints what it saw (for example ${PRINTING_FIX})`;
+
 /** @param {PromptRow} row @param {string} state */
 const buildRepairPrompt = (row, state) =>
-	`/triage ${row.number} — its Gated on: check reads ${state}${buildWatchNote(row)}. Judge the condition by hand: met, ${buildMetAct(row)}; unmet, rewrite the check: so that it prints what it saw (for example ${PRINTING_FIX}), run check-gates.js --issue ${row.number} to see it print, and end.`;
+	`/triage ${row.number} — its Gated on: check reads ${state}${buildWatchNote(row)}. Judge the condition by hand: met, ${buildMetAct(row)}; unmet, ${buildRewriteStep(state)}, run check-gates.js --issue ${row.number} to see it print, and end.`;
 
 /** @param {PromptRow} row */
 const buildUncheckedPrompt = (row) =>
