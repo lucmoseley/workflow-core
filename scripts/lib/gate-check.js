@@ -427,7 +427,7 @@ function commandStart(words, cwd) {
 function innerScript(words) {
 	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
 	const evaled = commandEvalText(words.join(" "));
-	if (typeof evaled !== "symbol") return evaled.text ?? "";
+	if (typeof evaled !== "symbol" && evaled.text !== null) return evaled.text;
 	if (!SHELLS.has(path.posix.basename(words[0] ?? ""))) return;
 	const script = words[words.indexOf("-c") + 1];
 	return words.includes("-c") && script !== undefined

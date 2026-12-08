@@ -155,10 +155,10 @@ function urlRepo(word) {
  * #6032 #6790
  * @param {Run} run
  * @param {Command} cmd
- * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} r
+ * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} cmdRun
  */
-const evalScript = (run, cmd, r) => {
-	const read = evalText(r, run.parsed.spans, cmd, { asWritten: true });
+const evalScript = (run, cmd, cmdRun) => {
+	const read = evalText(cmdRun, run.parsed.spans, cmd, { asWritten: true });
 	return typeof read === "symbol" ? null : read.text;
 };
 
@@ -170,12 +170,13 @@ const isJudged = (run, cmd) =>
 	cmd
 		.runs()
 		.some(
-			(r) =>
-				evalScript(run, cmd, r) !== null ||
-				possibleGhCalls(r.words, run.parsed.spans, cmd.settleWord).some((gh) =>
-					["issue", "pr", "api"].includes(
-						captured(run, gh.args[0] ?? "") ?? "",
-					),
+			(cmdRun) =>
+				evalScript(run, cmd, cmdRun) !== null ||
+				possibleGhCalls(cmdRun.words, run.parsed.spans, cmd.settleWord).some(
+					(gh) =>
+						["issue", "pr", "api"].includes(
+							captured(run, gh.args[0] ?? "") ?? "",
+						),
 				),
 		);
 
@@ -195,10 +196,10 @@ function judge(run, cmd, parsed) {
 	);
 	// #7346
 	const walked = new Set(scripts.map(({ of }) => of));
-	for (const r of runs) {
-		const { words, wrapperWords, dirs, scriptText } = r;
+	for (const cmdRun of runs) {
+		const { words, wrapperWords, dirs, scriptText } = cmdRun;
 		if (scriptText !== null && walked.has(scriptText)) continue;
-		const evaled = evalScript(run, cmd, r);
+		const evaled = evalScript(run, cmd, cmdRun);
 		if (evaled !== null) judgeText(run, cmd, [evaled]);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
