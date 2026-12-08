@@ -12,54 +12,68 @@ const {
 	walkCommands,
 	TEXT_ONLY_PORTS,
 } = require("./lib/shell-parse.js");
-const { literal } = require("./lib/shell-words.js");
+const { commandName, literal } = require("./lib/shell-words.js");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
-/** @typedef {"bare" | "wrapped" | "pathspelled" | "quoted"} Invocation */
+/** @typedef {"bare" | "wrapped" | "pathspelled" | "scripted"} Invocation */
 
 /**
- * @typedef {object} ReadRun
+ * @typedef {object} RunHead
  * @property {string} head
- * @property {boolean} wrapped
- * @property {boolean} scripted
+ * @property {"direct" | "wrapper" | "script"} via
  */
 
 /**
- * @typedef {object} ReadCommand
+ * @typedef {object} CommandHeads
+ * @property {boolean} headAsWritten
  * @property {string} head
  * @property {number} length
- * @property {ReadRun[]} runs
+ * @property {RunHead[]} runs
  */
 
-/** @param {string} word */
-const basename = (word) => word.slice(word.lastIndexOf("/") + 1);
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+/**
+ * @param {import("./lib/shell-parse.js").Command} c
+ * @returns {boolean}
+ */
+function isHeadAsWritten(c) {
+	const [first] = c.typed;
+	if (first === undefined || !c.leading.every((w) => ASSIGNMENT.test(w)))
+		return false;
+	const before = c.leading.reduce(
+		(rest, w) => rest.replace(w, ""),
+		c.segment.slice(0, first.start),
+	);
+	return before.trim() === "";
+}
 
 /**
  * @param {string} cmd
- * @returns {ReadCommand[]}
+ * @returns {CommandHeads[]}
  */
-function readCommands(cmd) {
+function parseCommands(cmd) {
 	const parsed = parseCommand(cmd, [], {});
 	/** @param {string | undefined} word */
 	const text = (word) =>
 		word === undefined ? "" : literal(word, parsed.spans).text;
-	/** @type {ReadCommand[]} */
+	/** @type {CommandHeads[]} */
 	const out = [];
 	walkCommands(
 		parsed,
 		(c) => {
 			const head = text(c.words[0]);
 			out.push({
+				headAsWritten: isHeadAsWritten(c) && head === c.words[0],
 				head,
 				length: c.words.length,
 				runs: c.runs().map((run) => {
 					const runHead = text(run.words[0]);
-					return {
-						head: runHead,
-						wrapped: runHead !== head,
-						scripted: run.scriptWords !== null,
-					};
+					/** @type {RunHead["via"]} */
+					let via = runHead === head ? "direct" : "wrapper";
+					if (run.scriptWords !== null && !run.watched) via = "script";
+					return { head: runHead, via };
 				}),
 			});
 		},
@@ -69,29 +83,29 @@ function readCommands(cmd) {
 }
 
 /**
- * @param {ReadCommand[]} commands
+ * @param {CommandHeads[]} commands
  * @param {string} tool
  */
 const anchoredFires = (commands, tool) =>
-	commands.some((c) => c.head === tool && c.length > 1);
+	commands.some((c) => c.headAsWritten && c.head === tool && c.length > 1);
 
 /**
- * @param {ReadRun} run
+ * @param {RunHead} run
  * @param {string} tool
  * @returns {Invocation | null}
  */
 function runInvocation(run, tool) {
-	if (basename(run.head) !== tool) return null;
-	if (run.scripted) return "quoted";
-	if (run.wrapped) return "wrapped";
+	if (commandName(run.head) !== tool) return null;
+	if (run.via === "script") return "scripted";
+	if (run.via === "wrapper") return "wrapped";
 	return run.head === tool ? "bare" : "pathspelled";
 }
 
 /** @type {Record<Invocation, number>} */
-const RANK = { bare: 0, wrapped: 1, pathspelled: 1, quoted: 2 };
+const RANK = { bare: 0, wrapped: 1, pathspelled: 1, scripted: 2 };
 
 /**
- * @param {ReadCommand[]} commands
+ * @param {CommandHeads[]} commands
  * @param {string} tool
  * @returns {Invocation | null}
  */
@@ -147,7 +161,7 @@ const write = (text) => writeFd(1, text);
 function readFlags() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
 		usage:
-			"usage: node scripts/measure-if-overmatch.js [--dir <path>] [--json] [--limit <n>] [--dump wrapped|quoted]",
+			"usage: node scripts/measure-if-overmatch.js [--dir <path>] [--json] [--limit <n>] [--dump wrapped|scripted]",
 		flags: {
 			"--dir": "value",
 			"--json": "boolean",
@@ -183,7 +197,7 @@ function chooseFiles(files, limit) {
  * @property {number} matchedUnanchored
  * @property {number} matchedAnchored
  * @property {number} matchedSpaced
- * @property {{bare: number, wrapped: number, pathspelled: number, quoted: number}} invoked
+ * @property {{bare: number, wrapped: number, pathspelled: number, scripted: number}} invoked
  * @property {number} wrappedMatchedSpaced
  * @property {number} wastedUnanchored
  * @property {number} wastedSpaced
@@ -213,7 +227,7 @@ function newCounts(tools, dump) {
 			matchedUnanchored: 0,
 			matchedAnchored: 0,
 			matchedSpaced: 0,
-			invoked: { bare: 0, wrapped: 0, pathspelled: 0, quoted: 0 },
+			invoked: { bare: 0, wrapped: 0, pathspelled: 0, scripted: 0 },
 			wrappedMatchedSpaced: 0,
 			wastedUnanchored: 0,
 			wastedSpaced: 0,
@@ -233,14 +247,14 @@ function countCommand(acc, cmd, id) {
 	if (acc.seen.has(id)) return;
 	acc.seen.add(id);
 	acc.calls++;
-	const commands = readCommands(cmd);
+	const commands = parseCommands(cmd);
 	for (const tool of acc.tools) countTool(acc, cmd, commands, tool);
 }
 
 /**
  * @param {Counts} acc
  * @param {string} cmd
- * @param {ReadCommand[]} commands
+ * @param {CommandHeads[]} commands
  * @param {string} tool
  */
 function countTool(acc, cmd, commands, tool) {
@@ -290,12 +304,12 @@ function buildToolReport(s) {
 			s.invoked.bare +
 			s.invoked.wrapped +
 			s.invoked.pathspelled +
-			s.invoked.quoted,
+			s.invoked.scripted,
 		invokedBare: s.invoked.bare,
 		invokedWrapped: s.invoked.wrapped,
 		invokedPathspelled: s.invoked.pathspelled,
 		wrappedMatchedSpaced: s.wrappedMatchedSpaced,
-		invokedQuoted: s.invoked.quoted,
+		invokedScripted: s.invoked.scripted,
 		wastedUnanchored: s.wastedUnanchored,
 		wastedSpaced: s.wastedSpaced,
 		wasteShareUnanchored: s.matchedUnanchored
@@ -342,7 +356,7 @@ function writeText(out, tools) {
 		write(`  Bash(${tool} *)  matched ${s.matchedAnchored}  wasted 0\n`);
 		write(
 			`  invoked ${s.invoked} = bare ${s.invokedBare} + wrapped ${s.invokedWrapped}` +
-				` + path-spelled ${s.invokedPathspelled} + quoted ${s.invokedQuoted}\n`,
+				` + path-spelled ${s.invokedPathspelled} + scripted ${s.invokedScripted}\n`,
 		);
 		write(
 			`  anchored misses ${s.invoked - s.matchedAnchored} invoking call(s)\n`,
