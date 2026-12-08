@@ -147,7 +147,6 @@ describe("formatReport", () => {
 		scanInto(scan, l, BigInt(0x1_00), entries([BigInt("0x71b53de1c168c949")]));
 		const text = formatReport(scan, {
 			dump: "live-261128-0700.dmp",
-			combining: "on",
 			earlier: new Set(["0x100"]),
 		});
 		expect(text).toContain("Flagged +0x28 qwords: **1**");
