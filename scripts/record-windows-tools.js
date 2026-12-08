@@ -18,8 +18,7 @@ const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE =
-	"usage: record-windows-tools.js cdb|schtasks|powershell|wslpath|desktop-helper";
-const PROBE_TASK = "workflow-core contract probe";
+	"usage: record-windows-tools.js cdb|powershell|wslpath|desktop-helper";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
 
@@ -104,32 +103,6 @@ function recordCdb() {
 		};
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
-	}
-}
-
-function recordSchtasks() {
-	const bin = "/mnt/c/Windows/System32/schtasks.exe";
-	const made = call(bin, [
-		"/Create",
-		"/TN",
-		PROBE_TASK,
-		"/TR",
-		"cmd.exe /c exit 0",
-		"/SC",
-		"ONCE",
-		"/ST",
-		"23:59",
-		"/F",
-	]);
-	if (made.status !== 0)
-		throw new Error(`schtasks /Create exited ${made.status}: ${made.stderr}`);
-	try {
-		return {
-			run: call(bin, ["/Run", "/TN", PROBE_TASK]),
-			missing: call(bin, ["/Run", "/TN", `${PROBE_TASK} absent`]),
-		};
-	} finally {
-		call(bin, ["/Delete", "/TN", PROBE_TASK, "/F"]);
 	}
 }
 
@@ -274,7 +247,6 @@ async function recordDesktopHelper() {
 /** @type {Record<string, () => object | Promise<object>>} */
 const RECORDERS = {
 	cdb: recordCdb,
-	schtasks: recordSchtasks,
 	powershell: recordPowershell,
 	wslpath: recordWslpath,
 	"desktop-helper": recordDesktopHelper,
