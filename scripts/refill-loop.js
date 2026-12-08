@@ -30,6 +30,7 @@ const {
 	shownSeatBudget,
 } = require("./lib/overflow-budget.js");
 const { readAgentsForDisplay } = require("./lib/agent-liveness.js");
+const { readArgv } = require("./lib/proc-table.js");
 const { planSeatBasisOf } = require("./lib/overflow-notice.js");
 const {
 	overflowSeatsOf,
@@ -791,7 +792,11 @@ function status({ flags }) {
 					burnMode: readBurnState(),
 					overflow: readOverflowStatus(budgetOf),
 					concurrency: withWaitingAliases(
-						readConcurrencyStatus(at),
+						readConcurrencyStatus(at, {
+							listing: readAgentsForDisplay(),
+							typedSeat: readLastTypedSeat(readDeclaredSeats()),
+							argvOf: readArgv,
+						}),
 						readSeatAliases(),
 					),
 					now: at,

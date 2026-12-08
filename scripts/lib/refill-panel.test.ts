@@ -7,6 +7,7 @@ import {
 	type FocusReturner,
 	findHoverRow,
 	type Key,
+	POLL_MS,
 	type Row,
 	type Runner,
 	type TopicResolver,
@@ -95,7 +96,13 @@ const RUNNING = {
 		paused: false,
 		planWait: null,
 	},
-	concurrency: { live: 9, ceiling: 9, working: 6, waiting: [] },
+	concurrency: {
+		live: 9,
+		working: 6,
+		waiting: [],
+		listingReadAt: LATER,
+		room: { live: 9, ceiling: 9, boundBy: null, at: LATER },
+	},
 	mode: "normal",
 	handedOffSinceAway: 0,
 	repos: [],
@@ -272,12 +279,64 @@ function heldUntil() {
 }
 
 describe("the panel's rows", () => {
-	const line1 = (concurrency: object) =>
-		summary(
+	interface Line1 {
+		live?: number | null;
+		ceiling?: number | null;
+		boundBy?: string;
+		roomLive?: number;
+		roomAt?: number;
+		[field: string]: unknown;
+	}
+	const line1 = ({
+		ceiling = null,
+		boundBy,
+		roomLive,
+		roomAt = LATER,
+		...counts
+	}: Line1) => {
+		const live = roomLive ?? counts.live ?? null;
+		const room =
+			ceiling === null || live === null
+				? null
+				: { live, ceiling, boundBy: boundBy ?? null, at: roomAt };
+		return summary(
 			rowsOf({
-				status: { ...RUNNING, concurrency: { waiting: [], ...concurrency } },
+				status: {
+					...RUNNING,
+					concurrency: { waiting: [], listingReadAt: LATER, ...counts, room },
+				},
 			}),
 		)[2][0];
+	};
+
+	it("dates the listing's counts and the tick's room each by its own clock once older than one poll, and never a fresh one (#7354)", () => {
+		const counted = { live: 7, ceiling: 9, working: 2, roomLive: 8 };
+		expect(line1({ ...counted, roomAt: AT })).toBe(
+			"2 working · 5 idle · room for 1 at 14:05",
+		);
+		expect(
+			line1({ ...counted, listingReadAt: LATER - POLL_MS - 1, roomAt: AT }),
+		).toBe("2 working · 5 idle at 14:05 · room for 1 at 14:05");
+		expect(line1({ ...counted, listingReadAt: LATER - POLL_MS })).toBe(
+			"2 working · 5 idle · room for 1",
+		);
+		expect(
+			line1({
+				live: 9,
+				ceiling: 9,
+				working: 4,
+				boundBy: "Windows memory",
+				roomAt: AT,
+			}),
+		).toBe("4 working · 5 idle · room for 0 at 14:05, bound by Windows memory");
+		expect(
+			line1({
+				...counted,
+				listingReadAt: AT,
+				waiting: [{ seat: "/x/.claude2", count: 1, cwd: null, alias: "m2" }],
+			}),
+		).toBe("2 working · 5 idle · 1 needs input on m2 at 14:05 · room for 1");
+	});
 
 	it("reads line 1 as the working, idle and room counts (#4747, #5158)", () => {
 		expect(line1({ live: 7, ceiling: 9, working: 2 })).toBe(
@@ -341,7 +400,7 @@ describe("the panel's rows", () => {
 				],
 			}),
 		).toBe(
-			"2 working · 5 idle · room for 2 · 5 need input on manta2 · 1 needs input on /nowhere/.claude9",
+			"2 working · 5 idle · 5 need input on manta2 · 1 needs input on /nowhere/.claude9 · room for 2",
 		);
 		expect(line1({ ...counted, waiting: null })).toBe(
 			"2 working · 5 idle · room for 2",
@@ -356,10 +415,10 @@ describe("the panel's rows", () => {
 		expect(rows[3].text).toBe("");
 		const concurrency = {
 			live: null,
-			ceiling: null,
 			working: null,
 			waiting: null,
 			listingReadAt: null,
+			room: null,
 		};
 		const unread = rowsOf({ status: { ...RUNNING, lastTick, concurrency } });
 		expect(unread[2].text).toBe("Session list unread");
