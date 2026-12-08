@@ -134,9 +134,6 @@ function recordSchtasks() {
 }
 
 function recordPowershell() {
-	const ps1 = path.join(diagDir(), "page-combining.ps1");
-	if (!fs.existsSync(ps1))
-		throw new Error(`${ps1} is absent: run scripts/install-combining-trial.sh`);
 	const ps = powershellBin();
 	const cwd = diagDir();
 	return {
@@ -148,18 +145,6 @@ function recordPowershell() {
 		failing: call(ps, ["-NoProfile", "-Command", "& 'cmd.exe' /c 'exit 3'"], {
 			cwd,
 		}),
-		check: call(
-			ps,
-			[
-				"-NoProfile",
-				"-ExecutionPolicy",
-				"Bypass",
-				"-File",
-				toWin(ps1),
-				"-Check",
-			],
-			{ cwd },
-		),
 	};
 }
 

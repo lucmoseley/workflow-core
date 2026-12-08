@@ -558,7 +558,9 @@ hcsdiag kill <GUID>
 
 `hcsdiag` was not tried on 3 Nov, so its effect on a clock leap's hung shutdown is unmeasured (#4081).
 
-**A kernel dump's PFN database is scanned by `node scripts/pfn-scan.js <dump>`** (#5804): every entry's +0x28 qword, flagged where its frame is not RAM, its partition is not 0 or its high bits are rare, as #5735 traced by hand. It runs `cdbARM64.exe` through PowerShell and fetches the kernel PDB from Microsoft's symbol server into `C:\diag\5743\sym\` itself. **The combining-on nights of #5743's Verifier pass** run from `bash scripts/install-combining-trial.sh`, one UAC prompt: elevated tasks "Verifier 5743 combining on", "… combining off" and "… live dump" (`page-combining.ps1`); user timers turning combining on at 23:00 on 3 nights, and at 07:00 each morning to 4 Dec taking a live kernel dump to `C:\diag\5743\dumps\`, turning combining off and posting the scan on #5743. Combining turns off after a crash: through `on-bugcheck.ps1` where a dump was saved, and through the off task at each sign-in.
+**A kernel dump's PFN database is scanned by `node scripts/pfn-scan.js <dump>`** (#5804): every entry's +0x28 qword, flagged where its frame is not RAM, its partition is not 0 or its high bits are rare, as #5735 traced by hand. It runs `cdbARM64.exe` through PowerShell and fetches the kernel PDB from Microsoft's symbol server into `C:\diag\5743\sym\` itself.
+
+**Page combining is off for good** (#6654), the fix for #4264's 0xBE resets: `Disable-MMAgent -PageCombining` and the DWORD `DisablePageCombining = 1` under `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management`, set on 6 Dec 2026 and in effect from that day's 18:33 +08 restart. `reg.exe query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management" /v DisablePageCombining` reads it back without elevation. Turning it back on is `reg delete … /v DisablePageCombining /f` plus `Enable-MMAgent -PageCombining`, then a restart. Driver Verifier is off and the `Verifier 5743` tasks are gone; #4729's recorders stay armed, and `C:\diag\disarm-watchdog-diag.ps1` undoes them.
 
 ---
 
