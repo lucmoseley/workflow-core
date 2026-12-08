@@ -343,29 +343,9 @@ function isWordBreak(lexed, k) {
 
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
-	const lx = new Lexer([]);
-	const bodyLexer = Lexer.buildSubst(false);
-	let heredocClosers = "";
-	for (const [i, line] of text.split("\n").entries()) {
-		if (i > 0) {
-			lx.lex("\n");
-			bodyLexer.lex("\n");
-		}
-		const inHeredoc = bodyLexer.frames.endsWith("H");
-		bodyLexer.lex(line);
-		lx.lex(line);
-		const unquoted = [...lx.frames]
-			.filter((frame) => !QUOTE_FRAMES.includes(frame))
-			.join("");
-		if (!inHeredoc || unquoted === lx.frames) continue;
-		const kept = closersOf(unquoted, []);
-		if (kept === null) return null;
-		heredocClosers = `${kept}${heredocClosers}`;
-		lx.reset(lx.inBackticks);
-	}
-	const closers = closersOf(lx.frames, []);
-	if (closers === null) return null;
-	return `${closers}${heredocClosers}${lx.inBackticks ? "`" : ""}`;
+	const body = Lexer.buildSubst(false);
+	body.lex(text);
+	return closersOf(body.frames.slice(1), []);
 }
 
 /** @param {string} frames @param {string[]} bodies @returns {string | null} */
@@ -430,10 +410,9 @@ class Lexer {
 	replayed = false;
 	isOverRead = false;
 
-	reset(inBackticks = false) {
+	reset() {
 		const { heredocBodiesStripped } = this;
 		this.load(new Lexer(this.spans, { heredocBodiesStripped }).save());
-		this.inBackticks = inBackticks;
 		this.startInside(this.carriedScopes, this.carriedSubstitutions);
 	}
 
