@@ -7,7 +7,7 @@ const { lastLineTerminator } = require("./line-terminators.js");
 const {
 	SHELLS,
 	absolute,
-	literal,
+	decodedWords,
 	programSource,
 } = require("./shell-words.js");
 const { parseCommand, walkCommands, walkGit } = require("./shell-parse.js");
@@ -164,7 +164,7 @@ function refusedPath(p, ctx, dir = false) {
  */
 function interpreterDir(cmd, spans, ctx) {
 	for (const run of cmd.runs(SHELLS)) {
-		const words = run.words.map((w) => literal(w, spans).text);
+		const words = decodedWords(run.words, spans);
 		for (const cwd of run.dirs()) {
 			const dir = runDir(words, cwd, ctx);
 			if (dir !== null) return dir;

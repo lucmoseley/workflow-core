@@ -16,7 +16,7 @@ const {
 } = require("./package-vetting.js");
 const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, scanFlags } = require("./shell-words.js");
+const { decodedWords, scanFlags } = require("./shell-words.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -832,7 +832,7 @@ function shellWords(value, ctx) {
 	const argvs = [];
 	walkCommands(
 		parsed,
-		(cmd) => argvs.push(cmd.words.map((w) => literal(w, parsed.spans).text)),
+		(cmd) => argvs.push(decodedWords(cmd.words, parsed.spans)),
 		{ ...ctx, judged: null },
 	);
 	return argvs;
@@ -956,11 +956,7 @@ function decide(command, ctx) {
 	};
 	const installOf = perCommand(
 		/** @param {import("./shell-parse.js").Command} cmd */
-		(cmd) =>
-			parseInstall(
-				cmd.words.map((w) => literal(w, parsed.spans).text),
-				ctx,
-			),
+		(cmd) => parseInstall(decodedWords(cmd.words, parsed.spans), ctx),
 	);
 	/** @type {{ deny: string } | null} */
 	let verdict = null;

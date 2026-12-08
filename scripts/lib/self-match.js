@@ -1,6 +1,6 @@
 const { denyText, fallbackDeny, shown } = require("./guard-verdict.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, scanFlags } = require("./shell-words.js");
+const { decodedWords, literal, scanFlags } = require("./shell-words.js");
 const { compileEre } = require("./posix-ere.js");
 const { SHELL_NAME, pgrepSelects, readPgrepArgs } = require("./pgrep-args.js");
 
@@ -266,7 +266,7 @@ function observe(st, { words: [word, ...args] }, spans) {
 	if (word === undefined) return;
 	const cmd = base(word);
 	if (st.wantArgv)
-		st.argvText += `\n${[cmd, ...args.map((w) => literal(w, spans).text)].join(" ")}`;
+		st.argvText += `\n${[cmd, ...decodedWords(args, spans)].join(" ")}`;
 	if (!st.psPiped) return;
 	st.grepFed = st.afterPs && GREPS.includes(cmd);
 	st.afterPs = cmd === "ps" || st.grepFed;

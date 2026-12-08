@@ -1,6 +1,6 @@
 const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, programSource } = require("./shell-words.js");
+const { decodedWords, literal, programSource } = require("./shell-words.js");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
@@ -146,7 +146,7 @@ function readCommand(cmd, rd) {
 		INTERPRETER.test(prog) &&
 		inlineInterp(
 			prog,
-			cmd.words.slice(1).map((w) => literal(w, rd.spans).text),
+			decodedWords(cmd.words.slice(1), rd.spans),
 			cmd.redirects,
 		)
 	);

@@ -24,7 +24,7 @@ const {
 } = require("./package-vetting.js");
 const { isUnder } = require("./is-under.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, scanFlags } = require("./shell-words.js");
+const { decodedWords, literal, scanFlags } = require("./shell-words.js");
 
 const NPX_SWITCHES = new Set(
 	"browser always-spawn ignore-existing shell-auto-fallback no-install quiet q version v help h".split(
@@ -596,7 +596,7 @@ function packageOf(name, value) {
  * @returns {Verdict | null}
  */
 function judgeNpx(echoed, args, st) {
-	const words = args.map((w) => literal(w, st.spans).text);
+	const words = decodedWords(args, st.spans);
 	return judgeBareExec(echoed, npmCanon(npxPreparse(words)), st);
 }
 
@@ -608,7 +608,7 @@ function judgeNpx(echoed, args, st) {
  * @returns {Verdict | null}
  */
 function judgeNpmExec(echoed, args, st) {
-	const canon = npmCanon(args.map((w) => literal(w, st.spans).text));
+	const canon = npmCanon(decodedWords(args, st.spans));
 	const verb = verbOf(canon);
 	if (verb === undefined || !isNpmExec(verb.value)) return null;
 	return judgeBareExec(

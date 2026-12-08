@@ -20,6 +20,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	decodedWords,
 	hasBraceExpansion,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
@@ -3120,9 +3121,7 @@ function parseChildEnv(tracker, run, spans) {
 	const { words, assignStart, assignEnd, wi } = commandWords(
 		splitAtOpenWord(tracker).before,
 	);
-	const execFlags = words
-		.slice(assignEnd + 1, wi)
-		.map((w) => literal(w, spans).text);
+	const execFlags = decodedWords(words.slice(assignEnd + 1, wi), spans);
 	if (st.envReset || execFlags.some((f) => /^-[a-z]*c/.test(f)))
 		return resetEnv;
 	const own = [...words.slice(assignStart, assignEnd), ...st.wrapperWords].map(
@@ -5779,7 +5778,7 @@ function parseCommandWords(text) {
 	const out = [];
 	walkCommands(
 		parseCommand(text),
-		({ words, spans }) => out.push(words.map((w) => literal(w, spans).text)),
+		({ words, spans }) => out.push(decodedWords(words, spans)),
 		TEXT_ONLY_PORTS,
 	);
 	return out;
@@ -6397,10 +6396,7 @@ function assignAlone(state, words, assigned, where) {
 		locals.set(name, w);
 		if (exports.has(name) || state.allexport) setAsNewest(exports, name, w);
 	}
-	const { set, lostTo } = assignedNames(
-		assigned.map((w) => literal(w, spans).text),
-		false,
-	);
+	const { set, lostTo } = assignedNames(decodedWords(assigned, spans), false);
 	const lost = settleLost(
 		settleLost(
 			state.lost,
@@ -6478,10 +6474,7 @@ const settleLost = (lost, names, sure) =>
 function stepScript(state, cw, where) {
 	const { spans } = where;
 	const own = cw.words.slice(cw.wi);
-	const { head, rest } = splitHead(
-		own.map((w) => literal(w, spans).text),
-		"stepScript",
-	);
+	const { head, rest } = splitHead(decodedWords(own, spans), "stepScript");
 	const kind = exportKind(head, rest);
 	if (kind !== null)
 		return losePrefixNames(
@@ -6646,7 +6639,7 @@ function cdInScript(state, own, where, mayMove) {
 		isNeverReached(where.parsed, where.segIdx, state.bindings.coprocRedefinable)
 	)
 		return { ...state, cdAt: -1 };
-	const texts = own.map((w) => literal(w, where.spans).text);
+	const texts = decodedWords(own, where.spans);
 	const [head, arg] = texts;
 	const known =
 		!mayMove &&
@@ -10712,7 +10705,7 @@ function markRepoVarsUnread(walk, words, assigning) {
  * @param {string[]} spans
  */
 function repoVarsNamed(words, assigning, spans) {
-	const text = words.map((w) => literal(w, spans).text).join(" ");
+	const text = decodedWords(words, spans).join(" ");
 	const candidates = [
 		...REPO_VARS,
 		...CONFIG_FILE_VARS.filter((name) => assigning || name.startsWith("GIT_")),
@@ -11588,7 +11581,7 @@ function unwrapArgv(argv) {
 	const spans = [];
 	return unwrap(argv, spans, [], { fromArgv: true }).map((run) => ({
 		...run,
-		words: run.words.map((w) => literal(w, spans).text),
+		words: decodedWords(run.words, spans),
 	}));
 }
 
@@ -11658,7 +11651,7 @@ function isShellScriptNext(words, spans) {
 
 /** @param {Strip} st @param {string[]} spans @returns {boolean} */
 function isShellScriptHead(st, spans) {
-	const [head, ...args] = st.ws.map((w) => literal(w, spans).text);
+	const [head, ...args] = decodedWords(st.ws, spans);
 	return head !== undefined && isShellStringAwaited(afterSlash(head), args);
 }
 
@@ -12118,10 +12111,7 @@ function unreadKeywordArgs(st, args, spans) {
 
 /** @param {string} shell @param {string[]} args @param {string[]} spans */
 const isShellFileRun = (shell, args, spans) =>
-	programSource(
-		shell,
-		args.map((w) => literal(w, spans).text),
-	)?.source === "script";
+	programSource(shell, decodedWords(args, spans))?.source === "script";
 
 // #6737
 const LASTPIPE_ENV_NAMES = ["BASHOPTS", "BASH_ENV"];

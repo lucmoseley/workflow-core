@@ -288,6 +288,9 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string[]} words @param {string[]} spans @returns {string[]} */
+const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
+
 /** @param {string} word @param {string[]} spans */
 const hasBraceExpansion = (word, spans) =>
 	word.includes("{") && parseLiteral(word, spans).braced;
@@ -1559,7 +1562,7 @@ const FIND_EXPRESSION_OPENERS = ["(", "\\(", "!", "\\!", ","];
 
 /** @param {string[]} words @param {string[]} spans @returns {string[]} */
 function findStarts(words, spans) {
-	const texts = words.map((w) => literal(w, spans).text);
+	const texts = decodedWords(words, spans);
 	const from = skipFindOptions(texts);
 	const end = texts.findIndex(
 		(w, i) =>
@@ -1762,6 +1765,7 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	decodedWords,
 	hasBraceExpansion,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
