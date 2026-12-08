@@ -29,7 +29,6 @@ const {
 const { basisOf, gateOnOf, parseAddedGateLines } = require("./issue-gate.js");
 const { hostRoot } = require("./host-root.js");
 const { isSameRepo } = require("./issue-ref.mts");
-const { commandEvalText } = require("./shell-parse.js");
 const {
 	buildCheckoutEnv,
 	homeDir,
@@ -420,12 +419,13 @@ function commandStart(words, cwd) {
 }
 
 /**
- * #5755 #6790
+ * #5755 #6790 #4821
  * @param {string[]} words
  * @returns {string|undefined}
  */
 function innerScript(words) {
 	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
+	const { commandEvalText } = require("./shell-parse.js");
 	const evaled = commandEvalText(words.join(" "));
 	if (typeof evaled !== "symbol" && evaled.text !== null) return evaled.text;
 	if (!SHELLS.has(path.posix.basename(words[0] ?? ""))) return;
