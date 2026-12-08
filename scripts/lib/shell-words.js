@@ -1,4 +1,5 @@
 const { expansionReadings } = require("./if-clause.js");
+const { entryAt } = require("./list-entry.mts");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
@@ -78,12 +79,9 @@ const buildSpanWord = (idx) => `${QUOTED}${idx}${SENTINEL_BYTE}`;
 
 /** @param {string} text @param {string[]} spans */
 const restoreSpans = (text, spans) =>
-	text.replace(RECORDED_SPAN, (sentinel, at) => {
-		const span = spans[Number(at)];
-		if (span === undefined)
-			throw new Error(`no recorded span for ${JSON.stringify(sentinel)}`);
-		return span;
-	});
+	text.replace(RECORDED_SPAN, (sentinel, at) =>
+		entryAt(spans, Number(at), `recorded span for ${JSON.stringify(sentinel)}`),
+	);
 
 /** @param {string} word @param {string[]} spans */
 function heldSpan(word, spans) {

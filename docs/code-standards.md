@@ -29,6 +29,7 @@ The core's own primitives, beside the base's table.
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
 | Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.mts` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
 | Reading a regex capture group the pattern guarantees | `requiredGroup` in `scripts/lib/regex-group.mts` | `scripts/lander-ci.js` | §T8 | Standards axis criterion |
+| Reading a list entry a broken invariant guarantees | `entryAt`, or `lastEntry` for the last entry, in `scripts/lib/list-entry.mts` | `scripts/lib/shell-parse.js` | §T8 | Standards axis criterion |
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |

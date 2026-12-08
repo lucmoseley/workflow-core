@@ -1,4 +1,5 @@
 const { spawnSync } = require("node:child_process");
+const { entryAt } = require("./list-entry.mts");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -96,8 +97,7 @@ function oracleCacheKey(bin = claudeBin(), dirs = oracleDirs()) {
  * @returns {string[]}
  */
 function runOracle(bin, timeoutMs, dirs) {
-	const [seat] = dirs;
-	if (seat === undefined) throw new Error("runOracle was given no config dir");
+	const seat = entryAt(dirs, 0, "config dir given runOracle");
 	const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "oracle-"));
 	/** @type {import("node:child_process").SpawnSyncOptionsWithStringEncoding & {detached: boolean}} */
 	const opts = {
@@ -169,9 +169,11 @@ function parseListing(raw, call) {
  * @returns {ReturnType<typeof parseListing>}
  */
 function readSeatListing(dir, timeoutMs, run = runOracle) {
-	const [raw] = run(claudeBin(), timeoutMs, [dir]);
-	if (raw === undefined)
-		throw new Error(`runOracle answered no stdout for its one dir, ${dir}`);
+	const raw = entryAt(
+		run(claudeBin(), timeoutMs, [dir]),
+		0,
+		`runOracle stdout for ${dir}`,
+	);
 	return parseListing(raw, oracleCall());
 }
 
@@ -187,11 +189,11 @@ function unionOf(stdouts, call, dirs) {
 	for (const [i, raw] of stdouts.entries()) {
 		const parsed = parseListing(raw, call);
 		if ("why" in parsed) return parsed;
-		const dir = dirs[i];
-		if (dir === undefined)
-			throw new Error(
-				`runOracle answered ${stdouts.length} stdouts for ${dirs.length} dirs`,
-			);
+		const dir = entryAt(
+			dirs,
+			i,
+			`config dir for runOracle stdout ${i} of ${stdouts.length} (${dirs.length} dirs)`,
+		);
 		const seat = seatDir(dir, os.homedir());
 		all.push(
 			...parsed.agents.map((a) =>

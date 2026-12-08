@@ -1,3 +1,5 @@
+const { entryAt } = require("./list-entry.mts");
+
 /**
  * @param {{ file: string, seconds: number|null }[]} rows
  * @returns {Map<string, number>}
@@ -14,10 +16,9 @@ function median(values) {
 	if (values.length === 0) return 1;
 	const sorted = [...values].sort((a, b) => a - b);
 	const mid = Math.floor(sorted.length / 2);
-	const upper = sorted[mid];
-	const lower = sorted.length % 2 ? upper : sorted[mid - 1];
-	if (upper === undefined || lower === undefined)
-		throw new Error(`no middle value in ${sorted.length} timings`);
+	const upper = entryAt(sorted, mid, "middle timing");
+	const lower =
+		sorted.length % 2 ? upper : entryAt(sorted, mid - 1, "middle timing");
 	return (lower + upper) / 2;
 }
 

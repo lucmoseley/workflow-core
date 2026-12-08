@@ -1,4 +1,5 @@
 const { spawnSync } = require("node:child_process");
+const { lastEntry } = require("./list-entry.mts");
 const path = require("node:path");
 
 const { brokenError } = require("./check");
@@ -217,18 +218,6 @@ const OPTIONS_WITH_VALUE = new Set([
 ]);
 const FETCHES = new Set(["fetch", "pull", "remote update"]);
 
-/**
- * #5755
- * @template T
- * @param {T[]} stack
- * @returns {T}
- */
-function topOf(stack) {
-	const top = stack.at(-1);
-	if (top === undefined) throw new Error("gate-check: empty shell stack");
-	return top;
-}
-
 /** @param {string} word */
 const unquoted = (word) => word.replace(/["']/g, "");
 
@@ -317,7 +306,7 @@ class ShellLexer {
 	}
 
 	get frame() {
-		return topOf(this.frames);
+		return lastEntry(this.frames, "shell frame");
 	}
 
 	/** @param {number} offset */
@@ -497,7 +486,7 @@ function unfetchedCheckout(command) {
 	/** @type {ShellScope[]} */
 	const scopes = [{ cwd: null, words: [], piped: false }];
 	for (const token of new ShellLexer(command).lex()) {
-		const scope = topOf(scopes);
+		const scope = lastEntry(scopes, "shell scope");
 		if (token.kind === "word") scope.words.push(token.text);
 		else if (token.kind === "open")
 			scopes.push({ cwd: scope.cwd, words: [], piped: false });
@@ -642,14 +631,16 @@ function findAncestryTest(command) {
 	/** @type {PinScope[]} */
 	const scopes = [{ words: [], substitutions: [], readsPin: false }];
 	for (const token of new ShellLexer(command).lex()) {
-		const scope = topOf(scopes);
+		const scope = lastEntry(scopes, "shell scope");
 		if (token.kind === "word") scope.words.push(readPinWord(scope, token.text));
 		else if (token.kind === "open")
 			scopes.push({ words: [], substitutions: [], readsPin: false });
 		else if (token.kind === "close") {
 			const inner = scopes.pop();
 			if (token.substituted)
-				topOf(scopes).substitutions.push(inner?.readsPin ?? false);
+				lastEntry(scopes, "shell scope").substitutions.push(
+					inner?.readsPin ?? false,
+				);
 		} else {
 			const words = scope.words.splice(0);
 			scope.readsPin ||= words.some(readsPin);

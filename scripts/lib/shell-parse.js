@@ -1,4 +1,5 @@
 const { posix } = require("node:path");
+const { entryAt, lastEntry } = require("./list-entry.mts");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -147,11 +148,11 @@ const buildChildShellMark = ({ envReset, allexport }) =>
 
 /** #6954 #6978 @param {string} segment @returns {{ launch: ChildLaunch, words: string[] }} */
 function parseChildShellMark(segment) {
-	const [mark, ...words] = commandWords(segment, { bare: true }).words;
-	if (mark === undefined) throw new Error("a child-shell mark with no head");
+	const marked = commandWords(segment, { bare: true }).words;
+	const mark = entryAt(marked, 0, "child-shell mark head");
 	return {
 		launch: { envReset: mark.includes("-"), allexport: allexportOf(mark) },
-		words,
+		words: marked.slice(1),
 	};
 }
 
@@ -1361,11 +1362,10 @@ function flatSegments(masked) {
 
 /** @param {string} masked @param {Join[]} lineJoins @returns {JoinedSegment[]} */
 function joinedSegments(masked, lineJoins) {
-	return flatSegments(masked).map((segment, i) => {
-		const join = lineJoins[i];
-		if (join === undefined) throw new Error("a segment with no join");
-		return { segment, join };
-	});
+	return flatSegments(masked).map((segment, i) => ({
+		segment,
+		join: entryAt(lineJoins, i, "segment join"),
+	}));
 }
 
 /** @param {JoinedSegment} joined @param {string[]} spans @returns {JoinedSegment[]} */
@@ -4341,9 +4341,11 @@ function substitutionHostAt(parsed, scopeOpenAt) {
 	const nth = chain.kinds
 		.slice(0, step)
 		.filter((kind) => kind === HELD_SUBSTITUTION).length;
-	const span = chain.substitutionSpans[nth];
-	if (span === undefined) throw new Error("a held substitution with no span");
-	return { head: chain.head, host: chain.segment, span };
+	return {
+		head: chain.head,
+		host: chain.segment,
+		span: entryAt(chain.substitutionSpans, nth, "held substitution span"),
+	};
 }
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
@@ -8183,17 +8185,6 @@ function compoundWords(segment) {
 	};
 }
 
-/**
- * @template T
- * @param {readonly T[]} list @param {number} at @param {string} what
- * @returns {T}
- */
-function entryAt(list, at, what) {
-	const entry = list[at];
-	if (entry === undefined) throw new Error(`no ${what} at ${at}`);
-	return entry;
-}
-
 /** @param {readonly Join[]} joins @param {number} at */
 const joinAt = (joins, at) => entryAt(joins, at, "join");
 
@@ -8212,20 +8203,14 @@ const isLiftedWithin = (lifted, at) =>
 	at >= 0 && at < lifted.length && isLifted(lifted, at);
 
 /**
- * @template T
- * @param {readonly T[]} list @param {string} what
- * @returns {T}
- */
-const lastEntry = (list, what) => entryAt(list, list.length - 1, what);
-
-/**
  * @param {readonly string[]} words @param {string} who
  * @returns {{ head: string, rest: string[] }}
  */
 function splitHead(words, who) {
-	const [head, ...rest] = words;
-	if (head === undefined) throw new Error(`${who}: no command word`);
-	return { head, rest };
+	return {
+		head: entryAt(words, 0, `${who} command word`),
+		rest: words.slice(1),
+	};
 }
 
 /** @param {string[]} segments @param {number} at */
@@ -8362,10 +8347,10 @@ function segmentDefinitions(parsed) {
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function hasDefinitionAt(parsed, segIdx) {
-	const definitions = segmentDefinitions(parsed)[segIdx];
-	if (definitions === undefined)
-		throw new Error(`no segment ${segIdx} to read definitions from`);
-	return definitions.length > 0;
+	return (
+		entryAt(segmentDefinitions(parsed), segIdx, "segment's definitions")
+			.length > 0
+	);
 }
 
 /**
@@ -8551,9 +8536,7 @@ const hasFunsub = (parsed, segment, i) =>
 	hasLiveFunsubOpener(segment) ||
 	(parsed.expandingBodies.get(i) ?? []).some(hasLiveFunsubOpener) ||
 	spanIndices(segment).some((idx) => {
-		const span = parsed.spans[idx];
-		if (span === undefined)
-			throw new Error(`segment ${i} names no span ${idx}`);
+		const span = entryAt(parsed.spans, idx, `span segment ${i} names`);
 		return !span.startsWith("'") && hasLiveFunsubOpener(span);
 	});
 
@@ -12131,7 +12114,7 @@ function receivedScript(st, start, end, spans) {
  */
 function stripShell(st, at, spans) {
 	st.inEnv = false;
-	if (st.ws[at] === undefined) throw new Error(`no -c script at word ${at}`);
+	entryAt(st.ws, at, "-c script word");
 	const received = receivedScript(st, at, at + 1, spans);
 	unreadKeywordArgs(st, st.ws.slice(at + 1), spans);
 	runScript(
@@ -12755,7 +12738,6 @@ const commitPathsArgs = (cmd) =>
 module.exports = {
 	unwrap,
 	isMarkSegment,
-	entryAt,
 	commandHead,
 	unredirectedWords,
 	buildSegmentPlace,
