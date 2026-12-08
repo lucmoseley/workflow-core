@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clausesAdmit } from "./if-clause.js";
+import { clausesAdmit, expansionReadings } from "./if-clause.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { shellQuoteAlways } from "./sh-quote.mts";
 
@@ -65,6 +65,25 @@ describe("clausesAdmit", () => {
 		},
 	);
 
+	it.each([
+		[`FOO="a\\\nb" rm x`, true],
+		[`FOO=$'a\\\nb' rm x`, true],
+		[`FOO=$"a\\\nb" rm x`, true],
+		["FOO=a\\\nb rm x", true],
+		[`FOO="a\\\nb" gh x`, false],
+	])(
+		"reads an escaped newline in an assignment value as bash's line continuation: %j admits Bash(rm *): %s (#6723)",
+		(command, admitted) => {
+			expect(clausesAdmit(["Bash(rm *)"], "Bash", command)).toBe(admitted);
+		},
+	);
+
+	it("ends a $' quote inside an expansion where bash does: at its first unescaped ' (#6723)", () => {
+		expect(expansionReadings(`echo \${x:-$'a\\'b'}; rm x`).empty).toBe(
+			"echo ; rm x",
+		);
+	});
+
 	it("reads a subscript nesting 20000 expansions deep without overflowing the stack (#6670)", () => {
 		const command = `a[${"${".repeat(20_000)}; gh issue edit 5 --body x`;
 		expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
@@ -73,6 +92,8 @@ describe("clausesAdmit", () => {
 	it.each([
 		['""', "#2188"],
 		["$'x'", "#6670"],
+		['$"x"', "#6723"],
+		["$$'x'", "#6723"],
 	])("reads a long run of %s with no command after it (%s)", (quote) => {
 		const r = keptSpawn("timeout").spawnSync(
 			process.execPath,

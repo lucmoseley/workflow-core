@@ -1,4 +1,5 @@
-const { requiredGroup } = require("./regex-group.mts");
+const { requiredGroup, escapeRe } = require("./regex-group.mts");
+const { entryAt } = require("./list-entry.mts");
 const { parseAssignment } = require("./assignment-word.js");
 
 // #6332
@@ -44,8 +45,100 @@ const SEGMENT_RE = /&&|\|\||[;|&\n(`]|\$\(/;
 
 const KEYWORD_RE = /\s*(?:if|then|elif|else|do|while|until|time|!|\{)(?=\s)/y;
 
-const ASSIGNMENT_VALUE_RE =
-	/(?:"(?:[^"\\]|\\.)*"|\$\$|\$'(?:[^'\\]|\\.)*'|'[^']*'|\\.|\$(?![$'])|[^\s"'\\$])*(?=\s)/y;
+const DOUBLE_ESCAPE_RE = /\\([$`"\\\n])/g;
+
+/** @param {string} c */
+const unescaped = (c) => (c === "\n" ? "" : c);
+
+/** @param {string} _ @param {string} c */
+const unescapedGroup = (_, c) => unescaped(c);
+
+/** @param {string} body */
+const decodeDouble = (body) => body.replace(DOUBLE_ESCAPE_RE, unescapedGroup);
+
+const DOUBLE_QUOTE = '"';
+
+/**
+ * @typedef {{ open: string, body: string, close: string,
+ *   decode: (body: string) => string, readsSubstitutions?: boolean,
+ *   keptInDouble?: boolean }} QuoteArm
+ * @type {QuoteArm[]}
+ */
+const QUOTE_ARMS = [
+	{ open: "$$", body: "", close: "", decode: () => "$$", keptInDouble: true },
+	{ open: "'", body: "[^']*", close: "'", decode: (body) => body },
+	{
+		open: "$'",
+		body: "(?:\\\\[\\s\\S]|[^'\\\\])*",
+		close: "'",
+		decode: (body) => require("./ansi-c.js").decodeAnsiC(body),
+	},
+	...["", "$"].map((prefix) => ({
+		open: `${prefix}${DOUBLE_QUOTE}`,
+		body: `(?:\\\\[\\s\\S]|[^${DOUBLE_QUOTE}\\\\])*`,
+		close: DOUBLE_QUOTE,
+		decode: decodeDouble,
+		readsSubstitutions: true,
+	})),
+	{
+		open: "\\",
+		body: "[\\s\\S]",
+		close: "",
+		decode: unescaped,
+		keptInDouble: true,
+	},
+];
+
+/** @param {string} chars */
+const classBody = (chars) => chars.replace(/[\\\]^-]/g, "\\$&");
+
+/**
+ * @param {QuoteArm} arm
+ * @param {"closed" | "open" | "captured"} form
+ */
+function armSource({ open, body, close }, form) {
+	if (form === "closed") return `${escapeRe(open)}${body}${escapeRe(close)}`;
+	const tail = `${body}|$`;
+	const shut = close === "" ? "" : `${escapeRe(close)}?`;
+	return `${escapeRe(open)}${form === "captured" ? `(${tail})` : `(?:${tail})`}${shut}`;
+}
+
+/** @param {QuoteArm[]} arms @param {"closed" | "open" | "captured"} form */
+const armsSource = (arms, form) =>
+	arms.map((arm) => armSource(arm, form)).join("|");
+
+const LEADS = [...new Set(QUOTE_ARMS.map((arm) => arm.open.charAt(0)))];
+
+const LONE_LEADS = LEADS.filter(
+	(lead) => !QUOTE_ARMS.some((arm) => arm.open === lead),
+).map((lead) => {
+	const next = QUOTE_ARMS.filter((arm) => arm.open.startsWith(lead)).map(
+		(arm) => arm.open.charAt(1),
+	);
+	return `${escapeRe(lead)}(?![${classBody(next.join(""))}])`;
+});
+
+const ASSIGNMENT_VALUE_RE = new RegExp(
+	`(?:${[armsSource(QUOTE_ARMS, "closed"), ...LONE_LEADS, `[^\\s${classBody(LEADS.join(""))}]`].join("|")})*(?=\\s)`,
+	"y",
+);
+
+const QUOTING_RE = new RegExp(armsSource(QUOTE_ARMS, "captured"), "g");
+
+const QUOTED_PIECE = armsSource(QUOTE_ARMS, "open");
+
+const OPAQUE_ARMS = QUOTE_ARMS.filter((arm) => !arm.readsSubstitutions);
+const ATOM_RE = new RegExp(armsSource(OPAQUE_ARMS, "open"), "y");
+const ATOM_IN_DOUBLE_RE = new RegExp(
+	armsSource(
+		OPAQUE_ARMS.filter((arm) => arm.keptInDouble),
+		"open",
+	),
+	"y",
+);
+const ATOM_LEADS = new Set(OPAQUE_ARMS.map((arm) => arm.open.charAt(0)));
+const QUOTE_RE = new RegExp(armsSource(QUOTE_ARMS, "open"), "y");
+const QUOTE_LEADS = new Set(QUOTE_ARMS.map((arm) => arm.open.charAt(0)));
 
 /**
  * #6670
@@ -68,37 +161,12 @@ function afterPrefix(segment) {
 	}
 }
 
-/** @type {Array<[open: string, body: string, close: string]>} */
-const QUOTE_ARMS = [
-	["\\$\\$", "", ""],
-	["'", "[^']*", "'?"],
-	["\\$'", "(?:\\\\[\\s\\S]|[^'\\\\])*", "'?"],
-	['\\$?"', '(?:\\\\[\\s\\S]|[^"\\\\])*', '"?'],
-	["\\\\", "[\\s\\S]?", ""],
-];
-
-/** @param {(body: string) => string} wrap */
-const quotePieces = (wrap) =>
-	QUOTE_ARMS.map(([open, body, close]) => `${open}${wrap(body)}${close}`).join(
-		"|",
-	);
-
-const QUOTING_RE = new RegExp(
-	quotePieces((body) => `(${body})`),
-	"g",
-);
-
-const DOUBLE_ESCAPE_RE = /\\([$`"\\\n])/g;
-
-/** @param {string} c */
-const unescaped = (c) => (c === "\n" ? "" : c);
-
-/** @param {string} _ @param {string} c */
-const unescapedGroup = (_, c) => unescaped(c);
-
 /** @param {string} text */
 const unquote = (text) =>
-	text.replace(QUOTING_RE, (_, ...groups) => unquotedPiece(groups));
+	text.replace(QUOTING_RE, (_, ...groups) => {
+		const at = groups.findIndex((g) => g !== undefined);
+		return entryAt(QUOTE_ARMS, at, "quote arm").decode(groups[at]);
+	});
 
 const WORD_END_RE = /\t|(?<![<>])(?=[<>])/g;
 
@@ -215,9 +283,12 @@ function closeAt(text, from, close, nest) {
  */
 function stepInside(text, scan, parens, nest) {
 	const c = text.charAt(scan.i);
-	if (c === "'" || c === '"') {
-		scan.i = quoteEnd(text, scan.i, c);
-		return;
+	if (QUOTE_LEADS.has(c)) {
+		QUOTE_RE.lastIndex = scan.i;
+		if (QUOTE_RE.exec(text)) {
+			scan.i = QUOTE_RE.lastIndex - 1;
+			return;
+		}
 	}
 	const nested = expansionAt(text, scan.i, nest);
 	if (nested !== null) scan.i = nested.end - 1;
@@ -225,25 +296,15 @@ function stepInside(text, scan, parens, nest) {
 	else if (parens && c === ")") scan.depth--;
 }
 
-/** @param {string} text @param {number} open @param {string} quote */
-function quoteEnd(text, open, quote) {
-	for (let i = open + 1; i < text.length; i++) {
-		const c = text.charAt(i);
-		if (c === "\\" && quote === '"') i++;
-		else if (c === quote) return i;
-	}
-	return text.length;
-}
-
 /**
- * @typedef {{ close: string, quote: string, buf: string }} Frame
+ * @typedef {{ close: string, double: boolean, buf: string }} Frame
  * @typedef {{ text: string, i: number, root: Frame, stack: Frame[], out: string[] }} Split
  */
 
 const SUBSTITUTION = "$@";
 
 /** @param {string} close @returns {Frame} */
-const buildFrame = (close, buf = "") => ({ close, quote: "", buf });
+const buildFrame = (close, buf = "") => ({ close, double: false, buf });
 
 /** @param {string} subject */
 function quotedSegments(subject) {
@@ -264,19 +325,24 @@ function quotedSegments(subject) {
 /** @param {Split} split */
 const top = (split) => split.stack.at(-1) ?? split.root;
 
+/** @param {Split} split @param {Frame} f */
+function stepAtom(split, f) {
+	if (!ATOM_LEADS.has(split.text.charAt(split.i))) return false;
+	const re = f.double ? ATOM_IN_DOUBLE_RE : ATOM_RE;
+	re.lastIndex = split.i;
+	if (!re.exec(split.text)) return false;
+	f.buf += split.text.slice(split.i, re.lastIndex);
+	split.i = re.lastIndex - 1;
+	return true;
+}
+
 /** @param {Split} split */
 function stepSplit(split) {
 	const { text, i } = split;
 	const f = top(split);
 	const c = text.charAt(i);
-	if (f.quote === "'" || f.quote === "$'") return stepSingle(split, f, c);
-	if (c === "\\") {
-		f.buf += text.slice(i, i + 2);
-		split.i++;
-	} else if (text.startsWith("$$", i)) {
-		f.buf += "$$";
-		split.i++;
-	} else if (text.startsWith("$(", i)) {
+	if (stepAtom(split, f)) return;
+	if (text.startsWith("$(", i)) {
 		f.buf += SUBSTITUTION;
 		split.stack.push(buildFrame(")"));
 		split.i++;
@@ -284,25 +350,16 @@ function stepSplit(split) {
 	else if (text.startsWith("${", i)) {
 		split.stack.push(buildFrame("}", "${"));
 		split.i++;
-	} else if (f.quote === '"') {
+	} else if (f.double) {
 		f.buf += c;
-		if (c === '"') f.quote = "";
+		if (c === DOUBLE_QUOTE) f.double = false;
 	} else if (f.close === "}") stepBrace(split, f, c);
 	else stepBare(split, f, c);
 }
 
-/** @param {Split} split @param {Frame} f @param {string} c */
-function stepSingle(split, f, c) {
-	f.buf += c;
-	if (c === "\\" && f.quote === "$'") {
-		f.buf += split.text.charAt(split.i + 1);
-		split.i++;
-	} else if (c === "'") f.quote = "";
-}
-
 /** @param {Split} split @param {Frame} f */
 function stepBacktick(split, f) {
-	if (f.close === "`" && f.quote === "") return closeFrame(split);
+	if (f.close === "`" && !f.double) return closeFrame(split);
 	f.buf += SUBSTITUTION;
 	split.stack.push(buildFrame("`"));
 }
@@ -311,7 +368,7 @@ function stepBacktick(split, f) {
 function stepBrace(split, f, c) {
 	f.buf += c;
 	if (c === "}") closeFrame(split);
-	else openQuote(split, f, c);
+	else if (c === DOUBLE_QUOTE) f.double = true;
 }
 
 /** @param {Split} split @param {Frame} f @param {string} c */
@@ -330,17 +387,8 @@ function stepBare(split, f, c) {
 		split.i = (end < 0 ? text.length : end) - 1;
 	} else {
 		f.buf += c;
-		openQuote(split, f, c);
+		if (c === DOUBLE_QUOTE) f.double = true;
 	}
-}
-
-/** @param {Split} split @param {Frame} f @param {string} c */
-function openQuote(split, f, c) {
-	if (c === "$" && split.text.charAt(split.i + 1) === "'") {
-		f.buf += "'";
-		split.i++;
-		f.quote = "$'";
-	} else if (c === "'" || c === '"') f.quote = c;
 }
 
 /** @param {Split} split */
@@ -355,16 +403,6 @@ function closeFrame(split) {
 function cut(split, f) {
 	split.out.push(f.buf);
 	f.buf = "";
-}
-
-/** @param {Array<string | undefined>} groups */
-function unquotedPiece([processId, single, ansi, double, escaped = ""]) {
-	if (processId !== undefined) return "$$";
-	if (single !== undefined) return single;
-	if (ansi !== undefined) return require("./ansi-c.js").decodeAnsiC(ansi);
-	if (double !== undefined)
-		return double.replace(DOUBLE_ESCAPE_RE, unescapedGroup);
-	return unescaped(escaped);
 }
 
 /**
@@ -418,8 +456,6 @@ function commandReadings(subject, depth) {
 		),
 	);
 }
-
-const QUOTED_PIECE = quotePieces((body) => body);
 
 const INLINE_SCRIPT_RE = new RegExp(
 	`(?<!\\S)-[A-Za-z]*c[A-Za-z]*\\s+(?:-\\S*\\s+)*((?:${QUOTED_PIECE}|[^\\s'"\\\\])+)`,
