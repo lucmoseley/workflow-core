@@ -188,12 +188,14 @@ describe("heredoc bodies", () => {
 	});
 });
 
-describe("the measure's own wrapper walk", () => {
+describe("wrapper reach, the guards' own", () => {
 	const walks: [string, string][] = [
 		["timeout 60 gh issue view 1", "a bare duration"],
 		["timeout 5m gh issue view 1", "a suffixed duration"],
 		["nice -n 10 gh issue view 1", "nice's own -n pair"],
 		["env nohup gh issue view 1", "two wrappers in a row"],
+		["env FOO=1 gh issue view 1", "an env assignment"],
+		["timeout --signal=INT 60 gh issue view 1", "a timeout flag"],
 	];
 	for (const [cmd, why] of walks) {
 		it(`walks past ${why}`, async () => {
@@ -201,15 +203,11 @@ describe("the measure's own wrapper walk", () => {
 		});
 	}
 
-	const stops: [string, string][] = [
-		["env FOO=1 gh issue view 1", "an env assignment"],
-		["timeout --signal=INT 60 gh issue view 1", "a timeout flag"],
-	];
-	for (const [cmd, why] of stops) {
-		it(`stops on ${why}`, async () => {
-			expect(await invocation(cmd, "gh")).toBeNull();
-		});
-	}
+	it("keeps a wrapper inside a -c script quoted, not wrapped", async () => {
+		expect(await invocation(`bash -c 'timeout 5 gh issue view 1'`, "gh")).toBe(
+			"quoted",
+		);
+	});
 });
 
 describe("path-spelled invocations", () => {
