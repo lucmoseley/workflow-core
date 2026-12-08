@@ -196,17 +196,17 @@ describe("the commit rules are handed over once a session", () => {
 		].map((id) => ruleSeenFrom(id));
 		const cap = readRuleCap();
 		const first = emission(command, "wide", at).additionalContext as string;
-		const kept = texts.findIndex(
+		const lastKept = texts.findIndex(
 			(_, k) => texts.slice(0, k + 1).join("\n\n") === first,
 		);
-		expect(kept).toBeGreaterThanOrEqual(0);
-		expect(kept).toBeLessThan(texts.length - 1);
+		expect(lastKept).toBeGreaterThanOrEqual(0);
+		expect(lastKept).toBeLessThan(texts.length - 1);
 		expect(Buffer.byteLength(first, "utf8")).toBeLessThanOrEqual(cap);
 		expect(
-			Buffer.byteLength(`${first}\n\n${texts[kept + 1]}`, "utf8"),
+			Buffer.byteLength(`${first}\n\n${texts[lastKept + 1]}`, "utf8"),
 		).toBeGreaterThan(cap);
 		expect(emission(command, "wide", at).additionalContext).toBe(
-			texts.slice(kept + 1).join("\n\n"),
+			texts.slice(lastKept + 1).join("\n\n"),
 		);
 	});
 });
