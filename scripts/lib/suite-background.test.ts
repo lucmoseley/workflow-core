@@ -44,7 +44,6 @@ const HELD_OPENER =
 
 const expectFixFirst = (command: string, reason: string) => {
 	const fix = reissueIn(cutFixLine(reason));
-	expect(fix, `opener for: ${command}`).not.toBe(null);
 	expect(fix, `fix for: ${command}`).toMatch(
 		/npm|run-vitest\.js|pytest|node --test/,
 	);
@@ -93,9 +92,12 @@ const FENCED_FIX = new RegExp(
 	`${FIX_OPENER.source.replace(/: $/, ":")}\\n(?<fence>\`{3,})\\n(?<body>[\\s\\S]*)\\n\\k<fence>$`,
 );
 
-const reissueIn = (text: string) =>
-	FENCED_FIX.exec(text)?.groups?.body ??
-	(FIX_OPENER.test(text) ? text.replace(FIX_OPENER, "") : null);
+const reissueIn = (text: string) => {
+	const fenced = FENCED_FIX.exec(text)?.groups?.body;
+	if (fenced !== undefined) return fenced;
+	if (!FIX_OPENER.test(text)) throw new Error(`no re-issue opener in: ${text}`);
+	return text.replace(FIX_OPENER, "");
+};
 
 const readFix = (command: string) =>
 	reissueIn(cutFixLine(readDenyReason(command)));
