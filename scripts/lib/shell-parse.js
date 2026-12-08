@@ -4677,9 +4677,9 @@ function passCwdTarget(walk, cw, segIdx) {
 	].filter((word) => word !== null);
 	const mayMove =
 		isSpliceUnread(parsed, segIdx, scope) ||
-		losesCwd(texts) ||
+		isCwdLosingCommand(texts) ||
 		(cw.ran && isMaybeCd(own, codeReading(walk, segIdx))) ||
-		aliasCallMovesCwd(called, walk);
+		isAliasCallMovingCwd(called, walk);
 	return mayMove ? "" : null;
 }
 
@@ -5397,10 +5397,10 @@ function declarationEffect(scope, parsed, head, segIdx) {
 
 /** @param {Scope} scope @param {Parsed} parsed @param {number} segIdx */
 const isInFunction = (scope, parsed, segIdx) =>
-	scope.inFunction || runsInBody(parsed, segIdx);
+	scope.inFunction || isRunInBody(parsed, segIdx);
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function runsInBody(parsed, segIdx) {
+function isRunInBody(parsed, segIdx) {
 	if (entryAt(shellDefinitions(parsed).inBody, segIdx, "body mark"))
 		return true;
 	const { definitions, words } = segmentHead(
@@ -5468,7 +5468,7 @@ function cdResolved(walk, words, segIdx) {
 	} = splitHead(words, "cdResolved");
 	const texts = literalTexts(words, walk.scope.spans);
 	if (
-		losesCwd(texts) ||
+		isCwdLosingCommand(texts) ||
 		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
 		arg === undefined ||
 		// #7231
@@ -5494,12 +5494,13 @@ function oldPwdArg({ scope, parsed }, segIdx) {
 }
 
 /** @param {(string | null)[]} words */
-const movesCwd = (words) => words[0] === "cd" || losesCwd(words);
+const isCwdMovingCommand = (words) =>
+	words[0] === "cd" || isCwdLosingCommand(words);
 
 const BUILTIN_WRAPPERS = new Set(["builtin", "command"]);
 
 /** @param {(string | null)[]} words */
-function losesCwd(words) {
+function isCwdLosingCommand(words) {
 	const at = commandHeadAt(words);
 	const head = words[at];
 	return head === "pushd" || head === "popd" || (at > 0 && head === "cd");
@@ -5736,7 +5737,7 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 function fedText(parsed, scope, { redirs, segIdx }) {
 	const redirects = parseRedirects(redirs, scope, () => "");
 	const fed = redirects.findLast(
-		(r) => r.fd === "0" && !passesStdin(r, parsed.spans),
+		(r) => r.fd === "0" && !isStdinPassing(r, parsed.spans),
 	);
 	if (fed === undefined) return null;
 	if (fed.kind === "here-string")
@@ -5751,7 +5752,7 @@ function fedText(parsed, scope, { redirs, segIdx }) {
 const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 
 /** @param {Redirect} redirect @param {string[]} spans */
-function passesStdin({ kind, target }, spans) {
+function isStdinPassing({ kind, target }, spans) {
 	const text = literal(target, spans).text;
 	if (kind === "copy") return text === "0";
 	return kind === "read" && text !== null && STDIN_PATHS.has(text);
@@ -6242,7 +6243,7 @@ function stepScriptCommand(
 			fallback: commandFallback(parsed, head, null),
 		});
 	const where = { parsed, segIdx: head, spans };
-	if (cw.ran && !runsApart(parsed, head))
+	if (cw.ran && !isRunApart(parsed, head))
 		next = {
 			...next,
 			allexport: allexportAfter(next.allexport, knownCommand(cw, spans), {
@@ -6486,7 +6487,7 @@ function stepScript(state, cw, where) {
 			spans,
 		);
 	const texts = [head, ...rest];
-	if (movesCwd(texts)) return cdInScript(state, own, where, false);
+	if (isCwdMovingCommand(texts)) return cdInScript(state, own, where, false);
 	const stepped = isMaybeCd(own, {
 		text: (w) => knownText(w, spans),
 		argText: (w) => knownText(w, spans),
@@ -6527,7 +6528,7 @@ function scriptWrites(command) {
 	/** @type {string[]} */
 	const names = [];
 	for (let at = 0; at < texts.length; at++) {
-		if (hasUnshownCode(texts, at)) return [...names, ...bareFrom(at)];
+		if (isUnshownCodeRunner(texts, at)) return [...names, ...bareFrom(at)];
 		const { harvested, unmodelled } = commandWrites({ ...command, at }, false);
 		if (unmodelled.includes(null)) return [...names, ...bareFrom(at + 1)];
 		for (const name of [...harvested, ...unmodelled]) {
@@ -7065,7 +7066,7 @@ const joinAfter = (parsed, segIdx) => parsed.joins[nextInList(parsed, segIdx)];
  * @param {Parsed} parsed
  * @param {number} segIdx
  */
-function runsApart(parsed, segIdx) {
+function isRunApart(parsed, segIdx) {
 	return (
 		isSurelyApart(parsed, segIdx) ||
 		(parsed.joins[segIdx] === JOIN.PIPE && !isLastpipeMaybeOn(parsed))
@@ -7103,7 +7104,7 @@ function isLastpipeEnvExportedIn(parsed) {
 	if (known !== undefined) return known;
 	const exports = parsed.segments.some((_, i) => {
 		const read = buildSegmentCommand(parsed, i);
-		return read !== null && exportsLastpipeEnv(read.command);
+		return read !== null && isLastpipeEnvExport(read.command);
 	});
 	lastpipeExportMemo.set(parsed, exports);
 	return exports;
@@ -7130,7 +7131,7 @@ function isShoptLastpipe({ texts, at }) {
 }
 
 /** @param {ReadCommand} command */
-function exportsLastpipeEnv({ words, texts, at, spans }) {
+function isLastpipeEnvExport({ words, texts, at, spans }) {
 	const head = texts[at];
 	if (head === null || head === undefined) return false;
 	const args = texts.slice(at + 1).map((a) => a ?? "");
@@ -7557,7 +7558,7 @@ function operatorAfter(text, place) {
  * @param {string} text
  * @param {number} at
  */
-const runsIntoScope = (places, text, at) => {
+const isRunIntoScope = (places, text, at) => {
 	const place = places[at];
 	return place != null && /[(`]/.test(text.charAt(place.to));
 };
@@ -7575,7 +7576,7 @@ function substitutionTail(parsed, places, text, at) {
 	while (
 		segments[end + 1] === SCOPE_OPEN &&
 		Boolean(lifted[end + 1]) === inLifted &&
-		(!inLifted || runsIntoScope(places, text, end))
+		(!inLifted || isRunIntoScope(places, text, end))
 	) {
 		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
@@ -7632,7 +7633,7 @@ function listTail({ parsed, places, text, extglobOn }, segIdx) {
 function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 	const ends = enclosingOpens(parsed, segIdx).map((open) =>
 		parsed.lifted[open] &&
-		!(parsed.lifted[open - 1] && runsIntoScope(places, text, open - 1))
+		!(parsed.lifted[open - 1] && isRunIntoScope(places, text, open - 1))
 			? liftedHolder(parsed, open)
 			: substitutionTail(parsed, places, text, open - 1),
 	);
@@ -7702,7 +7703,7 @@ function readEnclosingLevels(parsed, segIdx) {
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!lifted[open] &&
-			holdsCommands(segments, open) &&
+			hasCommands(segments, open) &&
 			!SUBSTITUTION_SIGIL.test(textBefore(segments, open))
 		)
 			levels.push({ open, tail: closingBracket(parsed, open) + 1 });
@@ -8197,7 +8198,7 @@ const textBefore = (segments, at) =>
 const isHeaderOpener = (word) => word !== undefined && HEADER_OPENERS.has(word);
 
 /** @param {string[]} segments @param {number} at */
-function holdsCommands(segments, at) {
+function hasCommands(segments, at) {
 	const before = textBefore(segments, at);
 	if (/[=]\s*$/.test(before)) return false;
 	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
@@ -8490,10 +8491,10 @@ function segmentReach(parsed, segment, i, names) {
 	if (isSurelyRunApart(parsed, i)) return "none";
 	const cw = commandWords(segment, { place });
 	const command = literalCommand(cw, parsed.spans);
-	if (armsLaterCommands(parsed, segment, i, { opens, cw, command }))
+	if (isArmingLaterCommands(parsed, segment, i, { opens, cw, command }))
 		return "arms";
 	if (!cw.ran) return "none";
-	return callsDefined(command, names) ? "call" : "plain";
+	return isDefinedCall(command, names) ? "call" : "plain";
 }
 
 const FUNSUB_OPEN = /\$\{[\s|]/;
@@ -8585,7 +8586,7 @@ function withDefinitions(functions, parsed, segIdx) {
  */
 
 /** @param {ReadCommand} command @param {ReadonlySet<string>} names */
-function callsDefined({ texts, at }, names) {
+function isDefinedCall({ texts, at }, names) {
 	return (
 		texts[at] !== undefined &&
 		texts.slice(0, at + 1).some((word) => word !== null && names.has(word))
@@ -8596,7 +8597,7 @@ function callsDefined({ texts, at }, names) {
  * @param {Parsed} parsed @param {string} segment @param {number} i
  * @param {{ opens: string[], cw: CommandWords, command: ReadCommand }} read
  */
-function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
+function isArmingLaterCommands(parsed, segment, i, { opens, cw, command }) {
 	const { spans } = parsed;
 	const written = cw.words.map((word) => asWritten(word, spans));
 	return (
@@ -8608,10 +8609,10 @@ function armsLaterCommands(parsed, segment, i, { opens, cw, command }) {
 			{ segment, at: i, head: command.texts[command.at] },
 			() => false,
 		) ||
-		hasUnshownCode(command.texts, command.at) ||
+		isUnshownCodeRunner(command.texts, command.at) ||
 		isHiddenNameMaybeWritten(command) ||
-		testsHiddenName(command) ||
-		isEvaluatedOnAssign(command)
+		isHiddenNameTest(command) ||
+		isAssignEvaluationMaybeOn(command)
 	);
 }
 
@@ -8695,7 +8696,7 @@ const hasEvaluatingRegion = (text, regions, isNumberName) =>
 	);
 
 /** @param {string} text @param {IsNumberName} isNumberName */
-function expansionEvaluates(text, isNumberName) {
+function isEvaluatingExpansion(text, isNumberName) {
 	const unescaped = maskEscapes(text);
 	return (
 		NAME_EVALUATIONS.some((re) => re.test(unescaped)) ||
@@ -8710,8 +8711,8 @@ function expansionEvaluates(text, isNumberName) {
  * @param {string} text @param {string | null | undefined} head
  * @param {IsNumberName} isNumberName
  */
-function evaluatesValue(text, head, isNumberName) {
-	if (expansionEvaluates(text, isNumberName)) return true;
+function isValueEvaluating(text, head, isNumberName) {
+	if (isEvaluatingExpansion(text, isNumberName)) return true;
 	if (hasEvaluatingRegion(text, ASSIGNMENT_REGIONS, isNumberName)) return true;
 	if (hasEvaluatingArithmetic(text, ARITHMETIC_COMMAND, isNumberName))
 		return true;
@@ -8742,13 +8743,13 @@ function isEvaluatingSegment(parsed, { segment, at, head }, isNumberName) {
 		heldSubstitutionSpans.has(idx) ? EMPTY_SUBSTITUTION : evaluatedSpan(span),
 	);
 	return (
-		evaluatesValue(
+		isValueEvaluating(
 			asWritten(segment + arrayLiteral(parsed, at), spans),
 			head,
 			isNumberName,
 		) ||
 		(parsed.expandingBodies.get(at) ?? []).some((body) =>
-			expansionEvaluates(body, isNumberName),
+			isEvaluatingExpansion(body, isNumberName),
 		)
 	);
 }
@@ -8932,7 +8933,7 @@ function bodyBeforeClose(text, from, { nest, close }) {
 }
 
 /** @param {ReadCommand} command */
-function testsHiddenName({ texts, at }) {
+function isHiddenNameTest({ texts, at }) {
 	const head = texts[at];
 	if (typeof head !== "string" || !TEST_HEADS.has(head)) return false;
 	return texts.some((text, k) => text === "-v" && isHiddenName(texts[k + 1]));
@@ -8943,12 +8944,12 @@ const isHiddenName = (name) =>
 	name === null || name === undefined || /\[[^\]]*[^\]\d]/.test(name);
 
 /** @param {(string | null)[]} texts @param {number} at */
-function hasUnshownCode(texts, at) {
+function isUnshownCodeRunner(texts, at) {
 	const head = texts[at];
 	if (head === undefined) return false;
 	if (head === "trap") {
 		const args = texts.slice(at + 1);
-		return !(args.every((arg) => arg !== null) && trapsOnlyExit(args));
+		return !(args.every((arg) => arg !== null) && isExitOnlyTrap(args));
 	}
 	return head === null || CODE_RUNNERS.has(head);
 }
@@ -8961,13 +8962,13 @@ const READ_VALUED_OPTIONS = "adinNptu";
 
 /** @param {ReadCommand} command */
 const isHiddenNameMaybeWritten = (command) =>
-	unsetsHiddenName(command) || isNameMaybeWritten(command, isHiddenName);
+	isHiddenNameUnset(command) || isNameMaybeWritten(command, isHiddenName);
 
 /** @param {string | null | undefined} name */
 const isUnknownName = (name) => name === null || name === undefined;
 
 /** @param {ReadCommand} command */
-function unsetsHiddenName({ texts, at }) {
+function isHiddenNameUnset({ texts, at }) {
 	const args = texts.slice(at + 1);
 	return (
 		texts[at] === "unset" &&
@@ -9000,7 +9001,7 @@ function isNameMaybeWritten(command, isTarget) {
 		return texts.length > at + 2 && isTarget(texts[at + 2]);
 	if (head === "mapfile" || head === "readarray")
 		return isTarget(mapfileName(args()));
-	return declaresName(command, isTarget);
+	return isNameDeclaration(command, isTarget);
 }
 
 const MAPFILE_VALUED_OPTIONS = "dnOsuCc";
@@ -9164,7 +9165,7 @@ function isPlainDeclaration(head, args) {
  * @param {ReadCommand} command
  * @param {(name: string | null | undefined) => boolean} isTarget
  */
-function declaresName({ words, texts, at, spans }, isTarget) {
+function isNameDeclaration({ words, texts, at, spans }, isTarget) {
 	const head = texts[at];
 	if (typeof head !== "string" || !ATTRIBUTE_SETTERS.has(head)) return false;
 	const args = texts.slice(at + 1);
@@ -9238,11 +9239,11 @@ function readNames(args) {
 }
 
 /** @param {ReadCommand} command */
-function isEvaluatedOnAssign({ texts, at }) {
+function isAssignEvaluationMaybeOn({ texts, at }) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
 	if (head === "let") return true;
-	if (head === "set") return isXtraceSet(optionWords(args));
+	if (head === "set") return isXtraceMaybeSet(optionWords(args));
 	if (head === "shopt")
 		return (
 			args.includes(null) ||
@@ -9280,7 +9281,8 @@ const isOptionNameFlag = (arg) =>
 function allexportAfter(on, { texts, at }, { sure, functions }) {
 	const head = texts[at];
 	const args = texts.slice(at + 1);
-	if (hasUnshownCode(texts, at) || (head && functions.has(head))) return false;
+	if (isUnshownCodeRunner(texts, at) || (head && functions.has(head)))
+		return false;
 	const read = head ? ALLEXPORT_PARSERS.get(head) : undefined;
 	const after = read ? read(args) : null;
 	if (after === null) return on;
@@ -9322,7 +9324,7 @@ function parseShoptAllexport(args) {
 }
 
 /** @param {(string | null)[]} options */
-const isXtraceSet = (options) =>
+const isXtraceMaybeSet = (options) =>
 	options.some(
 		(arg, k) =>
 			arg === null ||
@@ -9421,10 +9423,10 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: aliasCallMovesCwd(called, reading),
+			movesCwd: isAliasCallMovingCwd(called, reading),
 			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
-	if (runsApart(parsed, head)) return UNBOUND;
+	if (isRunApart(parsed, head)) return UNBOUND;
 	const reassigned = new Set(
 		cw.words
 			.slice(cw.assignStart, cw.assignEnd - 1)
@@ -9475,7 +9477,7 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 	return {
 		...UNBOUND,
 		commands:
-			aliasesUnread || hasUnshownCode(command.texts, command.at)
+			aliasesUnread || isUnshownCodeRunner(command.texts, command.at)
 				? UNSHOWN_REDEFINABLE
 				: [],
 		aliases: wholeNameAliases,
@@ -9538,7 +9540,7 @@ const isAliasCall = (word, bound) =>
 	bound.aliases.has(word) || (bound.aliasesUnread && ALIAS_NAME.test(word));
 
 /** @param {string[]} called @param {AliasBound} bound */
-const aliasCallMovesCwd = (called, bound) =>
+const isAliasCallMovingCwd = (called, bound) =>
 	called.some((word) => isAliasCall(word, bound)) &&
 	(bound.aliasesUnread ||
 		called.some((word) => isRunByAlias(word, bound, isCwdMover, new Set())));
@@ -9689,7 +9691,7 @@ function hasArrayOrUnreadOption(args) {
 const EXIT_SIGNALS = new Set(["EXIT", "SIGEXIT", "0"]);
 
 /** @param {(string | null)[]} args */
-function trapsOnlyExit(args) {
+function isExitOnlyTrap(args) {
 	const [, ...signals] = args[0] === "--" ? args.slice(1) : args;
 	return (
 		signals.length > 0 &&
@@ -9706,7 +9708,7 @@ function commandStarts(parsed, extglobOn) {
 	let afterBracket = false;
 	return scopeMarks(parsed).map((mark, i) => {
 		if (mark === "open") {
-			brackets.push({ from: i, holds: holdsCommands(segments, i) });
+			brackets.push({ from: i, holds: hasCommands(segments, i) });
 			return false;
 		}
 		if (mark === "close") {
@@ -10348,7 +10350,7 @@ function setCdSets(scope, before, after) {
  * @param {(path: string) => boolean} isDir
  */
 function stepCwd(walk, own, segIdx, isDir) {
-	if (!movesCwd(literalTexts(own, walk.scope.spans))) return false;
+	if (!isCwdMovingCommand(literalTexts(own, walk.scope.spans))) return false;
 	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
@@ -10366,7 +10368,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 		resolved &&
 		(sure || chainEnd !== null) &&
 		!hasCdSetsPrefix(parsed, segIdx) &&
-		!mayFreezeCdSets(parsed)
+		!isCdSetMaybeFrozen(parsed)
 	) {
 		setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
 		if (chainEnd !== null)
@@ -10449,7 +10451,7 @@ function isMaybeCd(own, reading) {
 	const texts = own.map(reading.text);
 	const at = commandHeadAt(texts);
 	const head = texts[at];
-	if (head === null || !hasUnshownCode(texts, at)) return false;
+	if (head === null || !isUnshownCodeRunner(texts, at)) return false;
 	if (head === "alias")
 		return (
 			literalAliases(buildReadCommand(own, reading.spans, reading.text)) ===
@@ -10530,7 +10532,7 @@ const mayFreezeMemo = new WeakMap();
  * #6952
  * @param {Parsed} parsed
  */
-function mayFreezeCdSets(parsed) {
+function isCdSetMaybeFrozen(parsed) {
 	const known = mayFreezeMemo.get(parsed);
 	if (known !== undefined) return known;
 	const freezes = parsed.segments.some((_, i) => {
@@ -11794,7 +11796,7 @@ function isSetInScript(vars, head) {
  * #7349
  * @param {string} head
  */
-const holdsNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
+const hasNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 
 /**
  * #7209, #7349
@@ -11804,8 +11806,7 @@ const holdsNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		(parseAssignment(st.ws[1] ?? "") !== null &&
-			holdsNoOuterExpansion(first)) ||
+		(parseAssignment(st.ws[1] ?? "") !== null && hasNoOuterExpansion(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
