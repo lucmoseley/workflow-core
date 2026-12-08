@@ -11740,6 +11740,13 @@ function isSetInScript(vars, head) {
 }
 
 /**
+ * #7349
+ * @param {string} head
+ */
+const expandsInThisParse = (head) =>
+	head.split(UNKNOWN_IN_SCRIPT).join("") !== "";
+
+/**
  * #7209, #7349
  * @param {Strip} st @param {string} first @param {string[]} spans
  * @returns {"done"}
@@ -11747,7 +11754,7 @@ function isSetInScript(vars, head) {
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		parseAssignment(st.ws[1]) !== null ||
+		(parseAssignment(st.ws[1] ?? "") !== null && expandsInThisParse(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
