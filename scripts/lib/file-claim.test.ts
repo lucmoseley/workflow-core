@@ -16,9 +16,14 @@ import { recordToolWrite } from "./arbiter-tool-record.js";
 import type { FileClaimContext } from "./file-claim.js";
 import { buildHostPorts } from "./file-claim-host.js";
 import { cutWorktree } from "./git-fixture.ts";
-import { loadedCores, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import {
+	dispatchAdmitted,
+	loadedCores,
+	runCore,
+	splitCheckout,
+} from "./guard-core-testkit.ts";
 import { type Adapters, hostAdapters } from "./guard-host-ports.js";
-import { dispatch, type Output } from "./guard-judge.js";
+import type { Output } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
 import { registrationsOf } from "./hook-wiring-testkit.ts";
 import { readHookPersistChars, readRuleCap } from "./rule-emission.js";
@@ -88,7 +93,7 @@ const run = (
 		env,
 		arbiterCheck,
 	};
-	const { output, latches } = dispatch(
+	const { output, latches } = dispatchAdmitted(
 		cores.map((c) => ({ ...c, host: undefined })),
 		{
 			payload,
