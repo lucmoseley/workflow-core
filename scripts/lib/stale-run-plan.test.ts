@@ -948,7 +948,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.lines).toEqual([]);
 	});
 
-	it("C8: an unparked round owes nothing, newest comment or followed by an agent's note, #7375", () => {
+	it("C8: an unparked round owes nothing, newest comment or followed by an agent's note, #7375 (a parked round stays owed)", () => {
 		const round = {
 			event: "commented",
 			created_at: daysAgo(9),
@@ -974,7 +974,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.owed).toEqual([]);
 	});
 
-	it("C8: an issue body naming the round marker in backticks owes nothing, #7375", () => {
+	it("C8: an issue body naming the round marker in backticks owes nothing, #7375 (a parked round stays owed)", () => {
 		const p = buildPlan([
 			buildRepo({
 				issues: [
