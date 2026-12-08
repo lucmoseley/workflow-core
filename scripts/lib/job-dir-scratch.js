@@ -6,7 +6,8 @@ const { isJobDir, jobRel } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
 const { remedyKind } = require("./scratch-remedy.js");
 const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
-const { treeOrHost } = require("./tree-or.js");
+const { treeOr } = require("./tree-or.js");
+const { realKey } = require("./deref.js");
 const { isUnder } = require("./is-under.mts");
 
 /**
@@ -158,12 +159,23 @@ const REMEDY = {
 };
 
 /**
+ * @param {CoreContext} ctx
+ * @returns {string}
+ */
+function scratchRoot(ctx) {
+	const tree = treeOr(ctx, null);
+	if (tree) return tree.root;
+	const declared = ctx.env.CLAUDE_PROJECT_DIR;
+	return declared ? realKey(declared) : ctx.root;
+}
+
+/**
  * @param {Found} found
  * @param {string} rule
  * @param {CoreContext} ctx
  */
 function refusal(found, rule, ctx) {
-	const sanctioned = `${treeOrHost(ctx).root}/${SCRATCH_DIR}${found.flatName}`;
+	const sanctioned = `${scratchRoot(ctx)}/${SCRATCH_DIR}${found.flatName}`;
 	return `Refused: this writes a file straight into the job directory's own tmp folder — ${found.flat}
 
 Session scratch goes in \`.claude/tmp/\`. ${REMEDY[remedyKind(ctx.tool)](sanctioned)}
