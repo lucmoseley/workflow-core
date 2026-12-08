@@ -12460,11 +12460,7 @@ function firstRunScript(run, cmd) {
  */
 function runScripts(run, cmd) {
 	const evaled = evalText(run, cmd.spans, cmd);
-	const script = run.opensScript
-		? scriptInVariable(run, cmd, cmd.spans)
-		: NOT_IN_VARIABLE;
-	const env = nestRun(NO_RUN_ENV, cmd.leading, run);
-	const context = { fallback: cmd.fallback, ...env, cwds: run.dirs() };
+	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.innermostLaunch ?? cmd.shellLaunch();
 	return [
 		...(evaled === NOT_EVAL
@@ -12488,16 +12484,36 @@ function runScripts(run, cmd) {
 					},
 				]
 			: []),
-		...(script === NOT_IN_VARIABLE || run.scriptEntry === null
-			? firstRunScript(run, cmd)
-			: [
-					{
-						...script,
-						callerScope: cmd.childScope(env),
-						...context,
-						launch: run.scriptEntry.launch,
-					},
-				]),
+		...shellScripts(run, cmd, context),
+	];
+}
+
+/** @param {CommandRun} run @param {Command} cmd */
+function buildRunContext(run, cmd) {
+	const env = nestRun(NO_RUN_ENV, cmd.leading, run);
+	return { fallback: cmd.fallback, ...env, cwds: run.dirs() };
+}
+
+/**
+ * #7346
+ * @param {CommandRun} run
+ * @param {Command} cmd
+ * @param {ReturnType<typeof buildRunContext>} [context]
+ * @returns {RunScript[]}
+ */
+function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
+	const script = run.opensScript
+		? scriptInVariable(run, cmd, cmd.spans)
+		: NOT_IN_VARIABLE;
+	if (script === NOT_IN_VARIABLE || run.scriptEntry === null)
+		return firstRunScript(run, cmd);
+	return [
+		{
+			...script,
+			callerScope: cmd.childScope(context),
+			...context,
+			launch: run.scriptEntry.launch,
+		},
 	];
 }
 
@@ -12539,6 +12555,7 @@ module.exports = {
 	gitWords,
 	ghWords,
 	runScripts,
+	shellScripts,
 	settledWordText,
 	ghRuns,
 	commitPathsArgs,
