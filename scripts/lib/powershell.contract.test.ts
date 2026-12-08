@@ -50,10 +50,7 @@ const reachable = (file: string) => {
 		return false;
 	}
 };
-const live: Record<Key, boolean> = {
-	command: reachable(REAL),
-	failing: reachable(REAL),
-};
+const live = reachable(REAL);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "powershell-contract-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -73,7 +70,7 @@ describe("the fake", () => {
 
 describe("the live powershell.exe, given the recorded arguments", () => {
 	for (const c of CASES)
-		it.skipIf(!live[c.key])(c.name, { timeout: 30_000 }, () =>
+		it.skipIf(!live)(c.name, { timeout: 30_000 }, () =>
 			c.check(
 				spawnSync(REAL, recorded.responses[c.key].argv ?? [], {
 					encoding: "utf8",
