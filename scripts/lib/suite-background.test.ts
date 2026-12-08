@@ -1111,13 +1111,21 @@ describe("lib/suite-background.js", () => {
 		expect(readFix("x=$(a)b nohup npm run test")).toBe("x=$(a)b npm run test");
 	});
 
-	it("re-issues as typed, and logs it, a timeout whose command word is an expansion (#5917)", () => {
+	it("re-issues as typed, and logs it, a timeout whose command word is an expansion, or that a run past such a word reveals (#5917, #7342)", () => {
 		for (const [command, fix = command] of [
 			["timeout 590 $(echo npm) run test"],
 			["timeout 590 `which node` scripts/run-vitest.js"],
 			['timeout 590 "$(echo npm)" run test'],
 			["timeout 590 $RUNNER run test"],
 			["timeout 590 $(echo env) npm run test"],
+			["timeout 590 $u $v npm run test"],
+			["timeout 590 $u timeout 5 npm run test"],
+			[
+				"nohup $u timeout 590 $v npm run test &",
+				"$u timeout 590 $v npm run test",
+			],
+			["timeout 590 $u env A=1 npm run test"],
+			["timeout 590 $u bash -c 'npm run test'"],
 			[
 				"timeout 590 $(echo npm) run test &",
 				"timeout 590 $(echo npm) run test",
@@ -1232,10 +1240,16 @@ describe("lib/suite-background.js", () => {
 
 	it("refuses a falling-back script behind an unknown command word, echoing the decoded script's line rather than the launch (#7300)", () => {
 		expect(
-			readDenyReason("$X bash -c $'timeout 590 npm run test -- -t it\\'s'"),
+			readDenyReason(`"$X" bash -c $'timeout 590 npm run test -- -t it\\'s'`),
 		).toContain(
 			"one line at a time (rule:parse-fallback): timeout 590 npm run test -- -t it's\n",
 		);
+	});
+
+	it("refuses a falling-back script behind an unquoted unknown command word in the outer walk, which reads past a head bash may expand to nothing (#7209)", () => {
+		expect(
+			readDenyReason(`$X bash -c $'timeout 590 npm run test -- -t it\\'s'`),
+		).toContain('one line at a time (rule:parse-fallback): $X bash -c $"…"\n');
 	});
 
 	describe.each([
