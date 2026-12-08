@@ -1,3 +1,5 @@
+const { entryAt } = require("./list-entry.mts");
+
 const {
 	judgedFaultsAdded,
 	isEitherHeld,
@@ -168,9 +170,11 @@ function wilson(k, n) {
  * @returns {number}
  */
 function quantile(sorted, q) {
-	const v = sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-	if (v === undefined) throw new Error("no quantile of an empty list");
-	return v;
+	return entryAt(
+		sorted,
+		Math.min(sorted.length - 1, Math.floor(q * sorted.length)),
+		"quantile of an empty list",
+	);
 }
 
 module.exports = {

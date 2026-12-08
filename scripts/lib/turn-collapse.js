@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
+const { entryAt } = require("./list-entry.mts");
 const { parseJsonl } = require("./jsonl.js");
 
 const { configDirs } = require("./arbiter-store");
@@ -121,10 +122,11 @@ function trailingBusyRate(hist, at) {
 	}
 	if (busy.length < BUSY_HOURS) return null;
 	busy.sort((a, b) => b - a);
-	const [upper, lower] = busy.slice(BUSY_HOURS / 2 - 1, BUSY_HOURS / 2 + 1);
-	if (upper === undefined || lower === undefined)
-		throw new Error(`${busy.length} busy hours hold no middle pair`);
-	return (upper + lower) / 2;
+	return (
+		(entryAt(busy, BUSY_HOURS / 2 - 1, "middle busy hour") +
+			entryAt(busy, BUSY_HOURS / 2, "middle busy hour")) /
+		2
+	);
 }
 
 /**

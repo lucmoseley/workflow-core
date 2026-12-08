@@ -1,4 +1,5 @@
 const { readLinksMany } = require("./link-batch.js");
+const { entryAt } = require("./list-entry.mts");
 const { refKey, refLabel } = require("./issue-ref.mts");
 const { gateRefsOf } = require("./issue-gate.js");
 
@@ -74,7 +75,7 @@ async function readNodes(refs) {
 	/** @type {Map<string, NodeRead>} */
 	const reads = new Map();
 	for (const group of byRepo.values()) {
-		const first = must(group[0]);
+		const first = entryAt(group, 0, "ref in a repo group");
 		for (const [k, r] of await readRepoNodes(first.repo, group))
 			reads.set(k, r);
 	}
@@ -324,7 +325,7 @@ const byRef = (home) => (a, b) => {
 /** @param {string[]} members @param {Graph} g @returns {Link[]} */
 function examplePath(members, g) {
 	const inComp = new Set(members);
-	const start = must(members[0]);
+	const start = entryAt(members, 0, "cycle member");
 	/** @type {Map<string, {from: string, kind: Kind}>} */
 	const via = new Map();
 	const queue = [start];
@@ -385,7 +386,12 @@ async function loops(seeds, { home }) {
 			const members = comp.map((k) => must(g.refs.get(k))).sort(order);
 			return { members, path: examplePath(members.map(refKey), g) };
 		})
-		.sort((a, b) => order(must(a.members[0]), must(b.members[0])));
+		.sort((a, b) =>
+			order(
+				entryAt(a.members, 0, "cycle member"),
+				entryAt(b.members, 0, "cycle member"),
+			),
+		);
 	return { cycles, nodes: g.refs.size, unread: settledUnread(g) };
 }
 

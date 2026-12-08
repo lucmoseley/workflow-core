@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { entryAt } = require("./list-entry.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root");
 const { parseJsonl } = require("./jsonl.js");
@@ -216,11 +217,11 @@ function spendOf(requests, prices) {
 function requestUsd(usage, price) {
 	const tokens = pricedTokens(usage);
 	return (
-		price.reduce((sum, rate, i) => {
-			const n = tokens[i];
-			if (n === undefined) throw new Error(`no token count for price ${i}`);
-			return sum + n * rate;
-		}, 0) / 1e6
+		price.reduce(
+			(sum, rate, i) =>
+				sum + entryAt(tokens, i, "token count for a price") * rate,
+			0,
+		) / 1e6
 	);
 }
 
@@ -350,9 +351,11 @@ const readCostTableIn = (root) =>
  */
 function expectedRemainderUsd(spentUsd, table) {
 	if (spentUsd <= 0) return table.meanUsd;
-	const u = table.quantilesUsd.at(-2);
-	if (u === undefined)
-		throw new Error("cost table holds fewer than two quantiles");
+	const u = entryAt(
+		table.quantilesUsd,
+		table.quantilesUsd.length - 2,
+		"second-last cost quantile",
+	);
 	if (spentUsd >= u) return table.tailRemainderUsd;
 	const points = [
 		...table.quantilesUsd.slice(0, -1),

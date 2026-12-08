@@ -12,7 +12,6 @@ const {
 	backgroundPlaces,
 	chainAt,
 	commandFallback,
-	entryAt,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
@@ -30,6 +29,7 @@ const {
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { entryAt, lastEntry } = require("./list-entry.mts");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { noop } = require("./noop.js");
@@ -109,11 +109,10 @@ function dropWord(typed, text) {
 
 /** @param {number[]} typed */
 function typedEnds(typed) {
-	const [from] = typed;
-	const last = typed.at(-1);
-	if (from === undefined || last === undefined)
-		throw new Error("suite-background: a word with no typed characters");
-	return { from, last };
+	return {
+		from: entryAt(typed, 0, "typed character"),
+		last: lastEntry(typed, "typed character"),
+	};
 }
 
 /** @param {string} quote @param {string} body @param {string} untimed */
@@ -384,9 +383,7 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {{ run: Run }[]} launches
 	 */
 	const noteDetachers = (cmd, launches) => {
-		const [head] = cmd.chain.members;
-		if (head === undefined)
-			throw new Error("noteDetachers: a command with no segment");
+		const head = entryAt(cmd.chain.members, 0, "command segment");
 		for (const amp of backgroundPlaces(parsed, head)) {
 			amps.set(amp.from, amp);
 			detached = true;
@@ -822,10 +819,7 @@ function scriptCharsAt(wordsAt, wordPlaces) {
 			chars.push(
 				Array.from({ length: at[0] - prevEnd - 1 }, (_, k) => prevEnd + 1 + k),
 			);
-		const places = wordPlaces[j];
-		if (places === undefined)
-			throw new Error("scriptCharsAt: a word with no places");
-		for (const place of places)
+		for (const place of entryAt(wordPlaces, j, "word's places"))
 			chars.push(place && at.slice(place[0], place[1]));
 	}
 	return chars;

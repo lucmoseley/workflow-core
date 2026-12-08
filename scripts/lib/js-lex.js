@@ -1,4 +1,5 @@
 const { bracketClose, scanJs } = require("./strip-comments.js");
+const { entryAt } = require("./list-entry.mts");
 
 // measured 79 scans for one file at peak, #3667
 const SCANS_KEPT = 256;
@@ -34,8 +35,7 @@ function isInsideInert(text, i) {
 	let hi = spans.length;
 	while (lo < hi) {
 		const mid = (lo + hi) >> 1;
-		const span = spans[mid];
-		if (span === undefined) throw new Error(`no inert span at ${mid}`);
+		const span = entryAt(spans, mid, "inert span");
 		if (span[0] < i) lo = mid + 1;
 		else hi = mid;
 	}

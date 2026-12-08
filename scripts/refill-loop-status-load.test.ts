@@ -135,6 +135,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/launch-hold.js",
 			"lib/launch-marks.mts",
 			"lib/launch-room.js",
+			"lib/list-entry.mts",
 			"lib/local-date.js",
 			"lib/local-requires.js",
 			"lib/loop-comment.js",

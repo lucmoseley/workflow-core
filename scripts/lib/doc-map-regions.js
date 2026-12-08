@@ -4,6 +4,7 @@ const {
 	jsonStringEnd,
 } = require("./doc-map.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { entryAt } = require("./list-entry.mts");
 const { trimEndRun, trimRun } = require("./trim-run.mts");
 
 const SECTION_LETTER = /^Section ([A-Za-z])\b/;
@@ -274,10 +275,10 @@ function resolveRegion(text, anchor, anchorLength, rel) {
 			region: null,
 			why: `anchor occurs in ${distinct.length} regions (${distinct.join(", ")})`,
 		};
-	const [region] = distinct;
-	if (region === undefined)
-		throw new Error(`anchor's ${at.length} occurrences placed no region`);
-	return { region, why: null };
+	return {
+		region: entryAt(distinct, 0, "region an anchor occurs in"),
+		why: null,
+	};
 }
 
 /**

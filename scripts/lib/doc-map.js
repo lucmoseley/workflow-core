@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { entryAt, lastEntry } = require("./list-entry.mts");
 const path = require("node:path");
 const {
 	TRIGGER_VERDICT_MIN_WORDS,
@@ -466,9 +467,8 @@ function sectionBEntryRate(mapPath, currentEntries) {
 	const now = Date.now();
 	const cutoff = now - SEVEN_DAYS_MS;
 	const baseline =
-		commits.find((c) => c.date.getTime() <= cutoff) ?? commits.at(-1);
-	if (baseline === undefined)
-		throw new Error(`git log of ${relPath} printed text but no commit`);
+		commits.find((c) => c.date.getTime() <= cutoff) ??
+		lastEntry(commits, `commit in git log of ${relPath}`);
 
 	const days = (now - baseline.date.getTime()) / (24 * 60 * 60 * 1000);
 	if (days < MIN_SPAN_DAYS) return null;
@@ -1280,10 +1280,7 @@ function mapSkipLine(file, lines, mapRel, { sectionB = false } = {}) {
 	return (i) => {
 		if (b && i >= b.start && i < b.end) return true;
 		if (!a || i < a.start || i >= a.end) return false;
-		const line = lines[i];
-		if (line === undefined)
-			throw new Error(`line ${i} is past the map's ${lines.length} lines`);
-		return registerRowPaths(line).length > 0;
+		return registerRowPaths(entryAt(lines, i, "doc-map line")).length > 0;
 	};
 }
 
@@ -1960,11 +1957,11 @@ function resolveLinePins(acc, row, at) {
 			acc.pins.push({ path: row.path, file, line: n, fileLines: eof });
 			continue;
 		}
-		const line = lines[n - 1];
-		if (line === undefined)
-			throw new Error(
-				`${row.path} pins ${file} at line ${n}, below line 1, which validation refuses`,
-			);
+		const line = entryAt(
+			lines,
+			n - 1,
+			`line of ${file} that ${row.path} pins, below line 1, which validation refuses`,
+		);
 		if (!matches(line))
 			acc.pins.push({
 				path: row.path,

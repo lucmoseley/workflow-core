@@ -1,4 +1,5 @@
 const { maskMentions } = require("./review-findings.js");
+const { entryAt } = require("./list-entry.mts");
 const { scriptPath } = require("./script-path.js");
 
 const REVIEWED_THROUGH = /\*\*Reviewed through:\*\*/;
@@ -85,9 +86,7 @@ function isIssueAt(line, at, { owner, issue }) {
 	if (owner[at]) return true;
 	const path = URL_HEAD(line, at);
 	if (path === -1) return false;
-	const last = issue[path];
-	if (last === undefined)
-		throw new Error(`ticketed-tags: no issue-table entry at ${path}`);
+	const last = entryAt(issue, path, "issue-table entry");
 	return last > path;
 }
 
@@ -106,11 +105,11 @@ function untaggedTicketed(comment) {
 	const raw = comment.split("\n");
 	return masked.flatMap((line, i) => {
 		if (!hasTicketing(line)) return [];
-		const text = raw[i];
-		if (text === undefined)
-			throw new Error(
-				`ticketed-tags: the mask changed the line count at line ${i + 1}`,
-			);
+		const text = entryAt(
+			raw,
+			i,
+			"unmasked line: the mask changed the line count",
+		);
 		return TAG.test(text) ? [] : [text.trim()];
 	});
 }
