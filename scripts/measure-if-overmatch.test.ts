@@ -28,7 +28,7 @@ const measure = async (records: object[]) => {
 	return JSON.parse(r.stdout);
 };
 
-type Invocation = "bare" | "wrapped" | "pathspelled" | "quoted";
+type Invocation = "bare" | "wrapped" | "pathspelled" | "scripted";
 
 const verdict = async (cmd: string, tool: string) => {
 	const s = (await measure([buildBashCall(cmd, "t1")]))[tool];
@@ -36,7 +36,7 @@ const verdict = async (cmd: string, tool: string) => {
 		bare: s.invokedBare,
 		wrapped: s.invokedWrapped,
 		pathspelled: s.invokedPathspelled,
-		quoted: s.invokedQuoted,
+		scripted: s.invokedScripted,
 	})
 		.filter(([, n]) => n)
 		.map(([kind]) => kind);
@@ -73,7 +73,7 @@ describe("segments", () => {
 	it("does not split inside a quoted span", async () => {
 		const cmd = `sh -c "gh issue close 1; gh issue close 2"`;
 		expect(await verdict(cmd, "gh")).toEqual({
-			invocation: "quoted",
+			invocation: "scripted",
 			anchored: false,
 		});
 	});
@@ -105,6 +105,16 @@ describe("anchoredFires", () => {
 	it("does not fire on a bare tool word with no argument", async () => {
 		expect(await anchoredFires("gh", "gh")).toBe(false);
 	});
+
+	for (const cmd of [
+		"time gh issue view 1",
+		">out gh issue view 1",
+		"\\gh issue view 1",
+	]) {
+		it(`does not fire where a keyword, redirect or escape precedes the tool word: ${cmd}`, async () => {
+			expect(await anchoredFires(cmd, "gh")).toBe(false);
+		});
+	}
 });
 
 describe("invocation", () => {
@@ -146,8 +156,8 @@ describe("invocation", () => {
 		expect(await invocation("nohup gh issue view 1 &", "gh")).toBe("wrapped");
 	});
 
-	it("reads a quoted body as quoted, and a bare mention as neither", async () => {
-		expect(await invocation(`sh -c "gh issue view 1"`, "gh")).toBe("quoted");
+	it("reads a -c body as scripted, and a bare mention as neither", async () => {
+		expect(await invocation(`sh -c "gh issue view 1"`, "gh")).toBe("scripted");
 		expect(await invocation("the gh guard is silent", "gh")).toBeNull();
 	});
 
@@ -188,12 +198,14 @@ describe("heredoc bodies", () => {
 	});
 });
 
-describe("the measure's own wrapper walk", () => {
+describe("wrapper reach, the guards' own", () => {
 	const walks: [string, string][] = [
 		["timeout 60 gh issue view 1", "a bare duration"],
 		["timeout 5m gh issue view 1", "a suffixed duration"],
 		["nice -n 10 gh issue view 1", "nice's own -n pair"],
 		["env nohup gh issue view 1", "two wrappers in a row"],
+		["env FOO=1 gh issue view 1", "an env assignment"],
+		["timeout --signal=INT 60 gh issue view 1", "a timeout flag"],
 	];
 	for (const [cmd, why] of walks) {
 		it(`walks past ${why}`, async () => {
@@ -201,15 +213,18 @@ describe("the measure's own wrapper walk", () => {
 		});
 	}
 
-	const stops: [string, string][] = [
-		["env FOO=1 gh issue view 1", "an env assignment"],
-		["timeout --signal=INT 60 gh issue view 1", "a timeout flag"],
-	];
-	for (const [cmd, why] of stops) {
-		it(`stops on ${why}`, async () => {
-			expect(await invocation(cmd, "gh")).toBeNull();
-		});
-	}
+	it("reads watch as a wrapper, though it runs its words as a script", async () => {
+		expect(await invocation("watch -n 5 gh pr checks", "gh")).toBe("wrapped");
+	});
+
+	it("keeps a wrapper inside a -c script scripted, not wrapped", async () => {
+		expect(await invocation(`bash -c 'timeout 5 gh issue view 1'`, "gh")).toBe(
+			"scripted",
+		);
+		expect(await invocation(`bash -c 'watch gh pr checks'`, "gh")).toBe(
+			"scripted",
+		);
+	});
 });
 
 describe("path-spelled invocations", () => {
@@ -241,11 +256,11 @@ describe("anchored matches are a subset of bare invocations", () => {
 	}
 });
 
-describe("quoted spans", () => {
-	it("reads each quoted span's contents, and nothing outside one", async () => {
+describe("-c scripts", () => {
+	it("reads a -c script's runs, and no quoted word that no shell runs", async () => {
 		expect(
 			await invocation(`echo 'a b' && sh -c "gh issue view 1"`, "gh"),
-		).toBe("quoted");
+		).toBe("scripted");
 		expect(await invocation(`echo 'a b' gh issue view 1`, "gh")).toBeNull();
 	});
 });

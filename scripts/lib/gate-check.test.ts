@@ -26,6 +26,17 @@ const gate = (check: string) =>
 const verdictOf = (before: string, after: string, run = true) =>
 	addedCheckVerdict(before, after, { run, timeoutMs: TIMEOUT_MS });
 
+function inAdopter<T>(judge: () => T): T {
+	const adopter = fs.mkdtempSync(path.join(os.tmpdir(), "gate-adopter-"));
+	try {
+		execFileSync("git", ["init", "-q", adopter]);
+		vi.stubEnv("GIT_DIR", path.join(adopter, ".git"));
+		return judge();
+	} finally {
+		fs.rmSync(adopter, { recursive: true, force: true });
+	}
+}
+
 describe("a check the write adds", () => {
 	it.each([
 		["true", "NO-OUTPUT"],
@@ -196,17 +207,12 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 	);
 
 	it("names only the gh api read in an adopter, which ships no release-contains.js, where the case above names both (#5757)", () => {
-		const adopter = fs.mkdtempSync(path.join(os.tmpdir(), "gate-adopter-"));
-		try {
-			execFileSync("git", ["init", "-q", adopter]);
-			vi.stubEnv("GIT_DIR", path.join(adopter, ".git"));
-			const { refusals } = verdictOf("", gate(`\`${pinRead}\``), false);
-			expect(refusals).toHaveLength(1);
-			expect(refusals[0]).toContain("gh api");
-			expect(refusals[0]).not.toContain("release-contains");
-		} finally {
-			fs.rmSync(adopter, { recursive: true, force: true });
-		}
+		const { refusals } = inAdopter(() =>
+			verdictOf("", gate(`\`${pinRead}\``), false),
+		);
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toContain("gh api");
+		expect(refusals[0]).not.toContain("release-contains");
 	});
 
 	it("passes one that fetches that checkout first, and a read of the host's own origin", () => {
@@ -305,6 +311,63 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 		expect(
 			verdictOf("", gate(`git -C ~/y fetch && ${cdRead}`), false).refusals,
 		).toHaveLength(1);
+	});
+});
+
+describe("a check that tests a release by git ancestry (#6616)", () => {
+	it.each([
+		"git merge-base --is-ancestor 5f045060d v4.3.1 && echo met || echo unmet",
+		"git tag --contains 5f045060d | grep -q . && echo met || echo unmet",
+		"git -C ~/workflow-core merge-base --is-ancestor X refs/tags/v4.3.1^{commit} && echo met",
+		"git branch -a --contains=X v4.3.1 | grep -q . && echo met",
+		'p=$(gh api repos/o/r/contents/.claude/settings.json | jq -r .ref); git merge-base --is-ancestor X "$p" && echo met',
+		'git merge-base --is-ancestor X "$(jq -r .ref .claude/settings.json)" && echo met',
+		"tag=v4.3.1; git merge-base --is-ancestor X $tag && echo met",
+		"bash -c 'git merge-base --is-ancestor X v4.3.1' && echo met",
+		"git merge-base --is-ancestor X tags/v4.3.1 && echo met",
+		'export pin=$(jq -r .ref .claude/settings.json); git merge-base --is-ancestor X "$pin" && echo met',
+		"readonly T=v4.3.1; git merge-base --is-ancestor X $T && echo met",
+	])("refuses `%s`, naming release-contains.js", (check) => {
+		const { refusals } = verdictOf("", gate(`\`${check}\``), false);
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toContain("tests a release by git ancestry");
+		expect(refusals[0]).toContain(
+			"release-contains.js <sha> --pinned-by <owner/repo>",
+		);
+	});
+
+	it("names the git command it read", () => {
+		const { refusals } = verdictOf(
+			"",
+			gate("`git log -1 && git merge-base --is-ancestor X v4.3.1`"),
+			false,
+		);
+		expect(refusals[0]).toContain("(`git merge-base --is-ancestor X v4.3.1`)");
+	});
+
+	it.each([
+		'git merge-base --is-ancestor X origin/main && echo "met: on main" || echo "unmet: not on main"',
+		"node scripts/release-contains.js 5f045060d --pinned-by o/r",
+		'p=$(jq -r .ref .claude/settings.json); echo "unmet: pin $p"',
+		'(echo .claude/settings.json); x=$(echo a); git merge-base --is-ancestor HEAD "$x" && echo met',
+		"git log -1 v4.3.1 && echo met",
+		"git merge-base X v4.3.1 && echo met",
+		'pin=$(jq -r .ref .claude/settings.json); pin=origin/main; git merge-base --is-ancestor X "$pin" && echo met',
+	])("passes `%s`", (check) => {
+		expect(verdictOf("", gate(`\`${check}\``), false).refusals).toEqual([]);
+	});
+
+	it("points an adopter's check at the workflow-core issue that ships the commit", () => {
+		const { refusals } = inAdopter(() =>
+			verdictOf(
+				"",
+				gate("`git tag --contains X | grep -q . && echo met`"),
+				false,
+			),
+		);
+		expect(refusals[0]).toContain(
+			"a gate on the workflow-core issue that ships the commit, whose check is `node scripts/release-contains.js <sha> --pinned-by <owner/repo>`",
+		);
 	});
 });
 

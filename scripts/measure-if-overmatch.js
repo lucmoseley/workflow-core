@@ -7,243 +7,118 @@ const { parseJsonlRow } = require("./lib/jsonl.js");
 const { transcriptDirs, readTranscriptCorpus } = require("./lib/guard-fires");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 
-const { commandName } = require("./lib/shell-words.js");
-
-const WRAPPERS = [
-	"env",
-	"command",
-	"exec",
-	"nohup",
-	"nice",
-	"timeout",
-	"stdbuf",
-	"setsid",
-];
-
-/** @param {string[]} w */
-function unwrapped(w) {
-	let ws = w;
-	while (ws.length > 0 && WRAPPERS.includes(commandName(ws[0] ?? ""))) {
-		const was = commandName(ws[0] ?? "");
-		ws = ws.slice(1);
-		if (was === "timeout" && /^[0-9]+([.][0-9]+)?[smhd]?$/.test(ws[0] ?? ""))
-			ws = ws.slice(1);
-		else if (was === "nice" && ws[0] === "-n") ws = ws.slice(2);
-	}
-	return ws;
-}
+const {
+	parseCommand,
+	walkCommands,
+	TEXT_ONLY_PORTS,
+} = require("./lib/shell-parse.js");
+const { commandName, literal } = require("./lib/shell-words.js");
+const { SH_ASSIGN } = require("./lib/shell-script-lexer.js");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
-/** @param {string} word */
-const basename = (word) => word.slice(word.lastIndexOf("/") + 1);
+/** @typedef {"bare" | "wrapped" | "pathspelled" | "scripted"} Invocation */
 
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/**
+ * @typedef {object} RunHead
+ * @property {string} head
+ * @property {"direct" | "wrapper" | "script"} via
+ */
+
+/**
+ * @typedef {object} CommandHeads
+ * @property {boolean} headAsWritten
+ * @property {string} head
+ * @property {number} length
+ * @property {RunHead[]} runs
+ */
+
+/**
+ * @param {import("./lib/shell-parse.js").Command} c
+ * @param {string} head
+ * @returns {boolean}
+ */
+function isHeadAsWritten(c, head) {
+	const [first] = c.typed;
+	if (head !== c.words[0]) return false;
+	if (first === undefined || !c.leading.every((w) => SH_ASSIGN.test(w)))
+		return false;
+	const before = c.leading.reduce(
+		(rest, w) => rest.replace(w, ""),
+		c.segment.slice(0, first.start),
+	);
+	return before.trim() === "";
+}
 
 /**
  * @param {string} cmd
- * @returns {string}
+ * @returns {CommandHeads[]}
  */
-function stripHeredocs(cmd) {
-	const lines = cmd.split("\n").values();
-	/** @type {string[]} */
+function parseCommands(cmd) {
+	const parsed = parseCommand(cmd, [], {});
+	/** @param {string | undefined} word */
+	const text = (word) =>
+		word === undefined ? "" : literal(word, parsed.spans).text;
+	/** @type {CommandHeads[]} */
 	const out = [];
-	for (const line of lines) {
-		out.push(line);
-		const m = line.match(
-			/<<-?\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*))/,
-		);
-		if (!m) continue;
-		const delim = m[1] ?? m[2] ?? m[3];
-		if (delim === undefined)
-			throw new Error(
-				`a heredoc match took no delimiter group: ${JSON.stringify(m[0])}`,
-			);
-		for (const body of lines) if (body.trim() === delim) break;
-	}
-	return out.join("\n");
+	walkCommands(
+		parsed,
+		(c) => {
+			const head = text(c.words[0]);
+			out.push({
+				headAsWritten: isHeadAsWritten(c, head),
+				head,
+				length: c.words.length,
+				runs: c.runs().map((run) => {
+					const runHead = text(run.words[0]);
+					/** @type {RunHead["via"]} */
+					let via = runHead === head ? "direct" : "wrapper";
+					const watchedHere = run.watched && commandName(head) === "watch";
+					if (run.scriptWords !== null && !watchedHere) via = "script";
+					return { head: runHead, via };
+				}),
+			});
+		},
+		TEXT_ONLY_PORTS,
+	);
+	return out;
 }
 
 /**
- * @param {string} rawCmd
- * @returns {string[]}
- */
-function segments(rawCmd) {
-	/** @type {Walk} */
-	const w = { cmd: stripHeredocs(rawCmd), i: 0, cur: "", quote: "", out: [] };
-	for (; w.i < w.cmd.length; w.i++) {
-		const c = w.cmd.charAt(w.i);
-		if (w.quote) segmentInQuote(w, c);
-		else segmentOutside(w, c);
-	}
-	w.out.push(w.cur);
-	return w.out;
-}
-
-/** @typedef {{ cmd: string, i: number, cur: string, quote: string, out: string[] }} Walk */
-
-const SEGMENT_BREAKS = new Set(["(", ")", "`", "{", "}", ";", "\n"]);
-
-/**
- * @param {Walk} w
- * @param {string} c
- */
-function segmentInQuote(w, c) {
-	if (c === "\\" && w.quote === '"') {
-		w.cur += c + (w.cmd[w.i + 1] ?? "");
-		w.i++;
-		return;
-	}
-	if (c === w.quote) {
-		w.quote = "";
-		return;
-	}
-	w.cur += c;
-}
-
-/** @param {Walk} w */
-function cutSegment(w) {
-	w.out.push(w.cur);
-	w.cur = "";
-}
-
-/**
- * @param {Walk} w
- * @param {string} c
- */
-function segmentOutside(w, c) {
-	if (c === "'" || c === '"') {
-		w.quote = c;
-		return;
-	}
-	if (c === "\\") {
-		w.i++;
-		return;
-	}
-	if (c === "$" && w.cmd[w.i + 1] === "(") {
-		cutSegment(w);
-		w.i++;
-		return;
-	}
-	if (SEGMENT_BREAKS.has(c)) {
-		cutSegment(w);
-		return;
-	}
-	if (c === "&" || c === "|") {
-		cutSegment(w);
-		if (w.cmd[w.i + 1] === c) w.i++;
-		return;
-	}
-	w.cur += c;
-}
-
-/**
- * @param {string} seg
- * @returns {string[]}
- */
-function words(seg) {
-	const parts = seg.trim().split(/\s+/).filter(Boolean);
-	let i = 0;
-	for (const part of parts) {
-		if (!ASSIGNMENT.test(part)) break;
-		i++;
-	}
-	return parts.slice(i);
-}
-
-/**
- * @param {string} cmd
+ * @param {CommandHeads[]} commands
  * @param {string} tool
  */
-function anchoredFires(cmd, tool) {
-	for (const seg of segments(cmd)) {
-		const w = words(seg);
-		if (w[0] === tool && w.length > 1) return true;
-	}
-	return false;
-}
+const anchoredFires = (commands, tool) =>
+	commands.some((c) => c.headAsWritten && c.head === tool && c.length > 1);
 
 /**
- * @param {string} rawCmd
- * @returns {string[]}
- */
-function quotedSpans(rawCmd) {
-	/** @type {Walk} */
-	const w = { cmd: stripHeredocs(rawCmd), i: 0, cur: "", quote: "", out: [] };
-	for (; w.i < w.cmd.length; w.i++) {
-		const c = w.cmd.charAt(w.i);
-		if (w.quote) spanInQuote(w, c);
-		else if (c === "\\") w.i++;
-		else if (c === "'" || c === '"') w.quote = c;
-	}
-	return w.out;
-}
-
-/**
- * @param {Walk} w
- * @param {string} c
- */
-function spanInQuote(w, c) {
-	if (c === "\\" && w.quote === '"') {
-		w.cur += w.cmd[w.i + 1] ?? "";
-		w.i++;
-		return;
-	}
-	if (c === w.quote) {
-		w.out.push(w.cur);
-		w.cur = "";
-		w.quote = "";
-		return;
-	}
-	w.cur += c;
-}
-
-/**
- * @param {string[]} w
- * @returns {number}
- */
-const wrapperEnd = (w) => w.length - unwrapped(w).length;
-
-/**
- * @param {string[]} w
+ * @param {RunHead} run
  * @param {string} tool
- * @returns {"pathspelled" | "wrapped" | null}
+ * @returns {Invocation | null}
  */
-function indirectReach(w, tool) {
-	const [head] = w;
-	if (head !== undefined && basename(head) === tool) return "pathspelled";
-	const i = wrapperEnd(w);
-	if (i > 0 && basename(w[i] ?? "") === tool) return "wrapped";
-	return null;
+function runInvocation(run, tool) {
+	if (commandName(run.head) !== tool) return null;
+	if (run.via === "script") return "scripted";
+	if (run.via === "wrapper") return "wrapped";
+	return run.head === tool ? "bare" : "pathspelled";
 }
 
+/** @type {Record<Invocation, number>} */
+const RANK = { bare: 0, wrapped: 1, pathspelled: 1, scripted: 2 };
+
 /**
- * @param {string} cmd
+ * @param {CommandHeads[]} commands
  * @param {string} tool
- * @returns {"bare" | "wrapped" | "pathspelled" | "quoted" | null}
+ * @returns {Invocation | null}
  */
-function invocation(cmd, tool) {
-	/** @type {"bare" | "wrapped" | "pathspelled" | "quoted" | null} */
+function invocation(commands, tool) {
+	/** @type {Invocation | null} */
 	let best = null;
-	/**
-	 * @param {string[]} segs
-	 * @param {"bare" | "quoted"} kind
-	 * @returns {"bare" | "quoted" | null}
-	 */
-	const consider = (segs, kind) => {
-		for (const seg of segs) {
-			const w = words(seg);
-			if (w[0] === tool) return kind;
-			const reach = indirectReach(w, tool);
-			if (reach) best = best || reach;
+	for (const c of commands)
+		for (const run of c.runs) {
+			const inv = runInvocation(run, tool);
+			if (inv !== null && (best === null || RANK[inv] < RANK[best])) best = inv;
 		}
-		return null;
-	};
-	if (consider(segments(cmd), "bare") === "bare") return "bare";
-	for (const span of quotedSpans(cmd)) {
-		if (consider(segments(span), "quoted") === "quoted")
-			return best || "quoted";
-	}
 	return best;
 }
 
@@ -288,7 +163,7 @@ const write = (text) => writeFd(1, text);
 function readFlags() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
 		usage:
-			"usage: node scripts/measure-if-overmatch.js [--dir <path>] [--json] [--limit <n>] [--dump wrapped|quoted]",
+			"usage: node scripts/measure-if-overmatch.js [--dir <path>] [--json] [--limit <n>] [--dump wrapped|scripted]",
 		flags: {
 			"--dir": "value",
 			"--json": "boolean",
@@ -324,7 +199,7 @@ function chooseFiles(files, limit) {
  * @property {number} matchedUnanchored
  * @property {number} matchedAnchored
  * @property {number} matchedSpaced
- * @property {{bare: number, wrapped: number, pathspelled: number, quoted: number}} invoked
+ * @property {{bare: number, wrapped: number, pathspelled: number, scripted: number}} invoked
  * @property {number} wrappedMatchedSpaced
  * @property {number} wastedUnanchored
  * @property {number} wastedSpaced
@@ -354,7 +229,7 @@ function newCounts(tools, dump) {
 			matchedUnanchored: 0,
 			matchedAnchored: 0,
 			matchedSpaced: 0,
-			invoked: { bare: 0, wrapped: 0, pathspelled: 0, quoted: 0 },
+			invoked: { bare: 0, wrapped: 0, pathspelled: 0, scripted: 0 },
 			wrappedMatchedSpaced: 0,
 			wastedUnanchored: 0,
 			wastedSpaced: 0,
@@ -374,22 +249,24 @@ function countCommand(acc, cmd, id) {
 	if (acc.seen.has(id)) return;
 	acc.seen.add(id);
 	acc.calls++;
-	for (const tool of acc.tools) countTool(acc, cmd, tool);
+	const commands = parseCommands(cmd);
+	for (const tool of acc.tools) countTool(acc, cmd, commands, tool);
 }
 
 /**
  * @param {Counts} acc
  * @param {string} cmd
+ * @param {CommandHeads[]} commands
  * @param {string} tool
  */
-function countTool(acc, cmd, tool) {
+function countTool(acc, cmd, commands, tool) {
 	const s = /** @type {ToolStats} */ (acc.stats[tool]);
 	const substring = cmd.includes(tool);
 	const spaced = cmd.includes(`${tool} `);
-	const inv = invocation(cmd, tool);
+	const inv = invocation(commands, tool);
 	if (substring) s.matchedUnanchored++;
 	if (spaced) s.matchedSpaced++;
-	if (anchoredFires(cmd, tool)) s.matchedAnchored++;
+	if (anchoredFires(commands, tool)) s.matchedAnchored++;
 	if (inv !== null) s.invoked[inv]++;
 	if (inv === "wrapped" && spaced) s.wrappedMatchedSpaced++;
 	if (acc.dump && inv === acc.dump) {
@@ -429,12 +306,12 @@ function buildToolReport(s) {
 			s.invoked.bare +
 			s.invoked.wrapped +
 			s.invoked.pathspelled +
-			s.invoked.quoted,
+			s.invoked.scripted,
 		invokedBare: s.invoked.bare,
 		invokedWrapped: s.invoked.wrapped,
 		invokedPathspelled: s.invoked.pathspelled,
 		wrappedMatchedSpaced: s.wrappedMatchedSpaced,
-		invokedQuoted: s.invoked.quoted,
+		invokedScripted: s.invoked.scripted,
 		wastedUnanchored: s.wastedUnanchored,
 		wastedSpaced: s.wastedSpaced,
 		wasteShareUnanchored: s.matchedUnanchored
@@ -481,7 +358,7 @@ function writeText(out, tools) {
 		write(`  Bash(${tool} *)  matched ${s.matchedAnchored}  wasted 0\n`);
 		write(
 			`  invoked ${s.invoked} = bare ${s.invokedBare} + wrapped ${s.invokedWrapped}` +
-				` + path-spelled ${s.invokedPathspelled} + quoted ${s.invokedQuoted}\n`,
+				` + path-spelled ${s.invokedPathspelled} + scripted ${s.invokedScripted}\n`,
 		);
 		write(
 			`  anchored misses ${s.invoked - s.matchedAnchored} invoking call(s)\n`,

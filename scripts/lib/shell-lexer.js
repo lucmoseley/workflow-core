@@ -1555,7 +1555,7 @@ class Lexer {
 		return this.inComment || /[SE]$/.test(this.nestedFrames());
 	}
 
-	inBacktickFrame() {
+	isInBacktickFrame() {
 		return this.frames.endsWith("T");
 	}
 
@@ -1567,13 +1567,13 @@ class Lexer {
 
 	/** @returns {BacktickFrame | null} */
 	backtickFrame() {
-		if (!this.inBacktickFrame()) return null;
+		if (!this.isInBacktickFrame()) return null;
 		return backtickFrameAt(this.frames, this.frames.length - 1);
 	}
 
 	/** #6590 */
 	outerOpeners() {
-		const outer = this.inBacktickFrame()
+		const outer = this.isInBacktickFrame()
 			? this.frames.slice(0, -1)
 			: this.frames;
 		const openers = [...outer].map((frame) => FRAME_OPENERS[frame]);
@@ -1582,8 +1582,8 @@ class Lexer {
 			: "";
 	}
 
-	inSubstitutionBody() {
-		return this.frames.endsWith("C") || this.inBacktickFrame();
+	isInSubstitutionBody() {
+		return this.frames.endsWith("C") || this.isInBacktickFrame();
 	}
 
 	/** #6717 @returns {string | null} */

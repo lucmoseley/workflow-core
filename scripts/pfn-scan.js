@@ -10,7 +10,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { requireKey } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
 
-const USAGE = `usage: node ${scriptPath("pfn-scan.js")} <dump> [--combining <text>] [--post <issue>]`;
+const USAGE = `usage: node ${scriptPath("pfn-scan.js")} <dump> [--post <issue>]`;
 
 /**
  * @param {number} issue
@@ -33,10 +33,10 @@ function postComment(issue, body) {
 
 /**
  * @param {string} dump
- * @param {{combining?: string, post?: number}} opts
+ * @param {number | undefined} post
  * @returns {string}
  */
-function scanAndReport(dump, { combining = "not recorded", post }) {
+function scanAndReport(dump, post) {
 	const earlier = earlierFlagged(dump);
 	const scan = scanDump(dump);
 	fs.writeFileSync(
@@ -45,7 +45,6 @@ function scanAndReport(dump, { combining = "not recorded", post }) {
 	);
 	const report = formatReport(scan, {
 		dump: dump.split("/").pop() ?? dump,
-		combining,
 		earlier,
 	});
 	if (post !== undefined) postComment(post, report);
@@ -58,7 +57,7 @@ function main(argv = process.argv.slice(2)) {
 		usage: USAGE,
 		min: 1,
 		max: 1,
-		flags: { "--combining": "value", "--post": "value" },
+		flags: { "--post": "value" },
 	});
 	if (typeof parsed === "number") return parsed;
 	const post = flagValue(parsed.flags, "--post");
@@ -67,10 +66,10 @@ function main(argv = process.argv.slice(2)) {
 		return 2;
 	}
 	try {
-		const report = scanAndReport(parsed.positionals[0] ?? "", {
-			combining: flagValue(parsed.flags, "--combining"),
-			post: post === undefined ? undefined : Number(post),
-		});
+		const report = scanAndReport(
+			parsed.positionals[0] ?? "",
+			post === undefined ? undefined : Number(post),
+		);
 		writeFd(1, `${report}\n`);
 		return 0;
 	} catch (e) {
@@ -81,4 +80,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { main, postComment, scanAndReport };
+module.exports = { main };
