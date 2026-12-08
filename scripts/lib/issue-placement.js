@@ -1,3 +1,4 @@
+const { asObject } = require("./json-shape.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /**
@@ -8,6 +9,7 @@ const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
  *   claimFirstInPrompt: (promptId: string) => boolean,
  * }} PlacementPorts
  * @typedef {{ orphanWhy: string, takesChoices: string }} PlacementRules
+ * @typedef {import("./kit-context.js").KitContext & PlacementPorts & { session: string }} PlacementContext
  */
 
 // #5528 guess: a 3s session-issue lookup plus MAX_ASK 2s lookups inside the dispatch's PostToolUse budget
@@ -24,7 +26,7 @@ const CARD_TITLE = /^[a-z0-9][a-z0-9-]* — /;
 /** @param {unknown} response */
 function outputOf(response) {
 	if (typeof response === "string") return response;
-	const r = require("./json-shape.mts").asObject(response);
+	const r = asObject(response);
 	if (!r) return "";
 	return typeof r.stdout === "string" || typeof r.stderr === "string"
 		? `${r.stdout ?? ""}\n${r.stderr ?? ""}`
@@ -33,7 +35,7 @@ function outputOf(response) {
 
 /** @param {unknown} response */
 const backgrounded = (response) =>
-	!!require("./json-shape.mts").asObject(response)?.backgroundTaskId ||
+	!!asObject(response)?.backgroundTaskId ||
 	BACKGROUNDED.test(outputOf(response));
 
 /** @param {string} line */
@@ -44,7 +46,6 @@ function issueOfUrlLine(line) {
 	return url.includes("/issues/") && /^\d+$/.test(n) ? n : "";
 }
 
-// #6704
 /** @param {string} out */
 const createdIn = (out) => [
 	...new Set(out.split("\n").map(issueOfUrlLine).filter(Boolean)),
@@ -65,25 +66,46 @@ function takesChoice(line) {
 }
 
 /**
- * @param {import("./core-contract.js").CoreContext} ctx
+ * @param {PlacementContext} ctx
+ * @param {string} id
+ * @param {string} lead
+ * @returns {{ text: string, read: boolean }}
+ */
+function readRule(ctx, id, lead) {
+	let read = true;
+	const text = require("./guard-verdict.js").ruleOrFallback(
+		ctx,
+		id,
+		lead,
+		() => {
+			read = false;
+		},
+	);
+	return { text, read };
+}
+
+/**
+ * @param {PlacementContext} ctx
  * @returns {PlacementRules}
  */
 function readRules(ctx) {
-	const { ruleOrFallback } = require("./guard-verdict.js");
-	const unplaced = ruleOrFallback(
+	const unplaced = readRule(
 		ctx,
 		"issue-parent-unplaced",
 		"An issue with no parent sits outside every map",
 	);
-	const vocabulary = ruleOrFallback(
+	const vocabulary = readRule(
 		ctx,
 		"takes-value-vocabulary",
 		"Every issue carries one takes: label",
 	);
-	const choices = vocabulary.split("\n").map(takesChoice).filter(Boolean);
 	return {
-		orphanWhy: unplaced.slice(0, unplaced.indexOf(". ") + 1) || unplaced,
-		takesChoices: choices.length > 0 ? choices.join(", ") : vocabulary,
+		orphanWhy: unplaced.read
+			? unplaced.text.slice(0, unplaced.text.indexOf(". ") + 1)
+			: unplaced.text,
+		takesChoices: vocabulary.read
+			? vocabulary.text.split("\n").map(takesChoice).filter(Boolean).join(", ")
+			: vocabulary.text.replace(/\.$/, ""),
 	};
 }
 
@@ -102,7 +124,7 @@ const issueOfName = (name) => /^[A-Za-z]+ +(\d+):/.exec(name)?.[1] ?? "";
 
 /**
  * @param {string} subject
- * @param {import("./core-contract.js").CoreContext} ctx
+ * @param {PlacementContext} ctx
  */
 function createsIssue(subject, ctx) {
 	let creates = false;
@@ -176,15 +198,14 @@ function placeAsk(created, sessionIssue, rules) {
 	const opening = `Place it before anything else: ${rules.orphanWhy}`;
 	if (!sessionIssue)
 		return `You created #${created}. ${opening} If it was spawned by another issue — split out of it, or surfaced while implementing it — make it that issue's sub-issue, or that issue's own parent's where it is takes:implement, takes:human or a map question (#5915). If it ${CARD_OR_CROSS_CUTTING}, leave it standalone and say so in its body. ${link}`;
-	const s = sessionIssue;
-	return `You created #${created} while working #${s}. ${opening} Choose one — (a) #${created} exists because of #${s} (split out of it, surfaced while implementing it) → make it a sub-issue of #${s} where #${s} takes children (a spec, map, brief or takes:children), else give it #${s}'s own parent — a takes:implement, takes:human or map question with a child is held back as a container (#5915); (b) #${created} is peer work that #${s}'s own parent owns, not caused by #${s} → give it that same parent (gh api repos/{owner}/{repo}/issues/${s} --jq .parent_issue_url); (c) #${created} ${CARD_OR_CROSS_CUTTING} → leave it standalone and say so in its body. ${link}`;
+	return `You created #${created} while working #${sessionIssue}. ${opening} Choose one — (a) #${created} exists because of #${sessionIssue} (split out of it, surfaced while implementing it) → make it a sub-issue of #${sessionIssue} where #${sessionIssue} takes children (a spec, map, brief or takes:children), else give it #${sessionIssue}'s own parent — a takes:implement, takes:human or map question with a child is held back as a container (#5915); (b) #${created} is peer work that #${sessionIssue}'s own parent owns, not caused by #${sessionIssue} → give it that same parent (gh api repos/{owner}/{repo}/issues/${sessionIssue} --jq .parent_issue_url); (c) #${created} ${CARD_OR_CROSS_CUTTING} → leave it standalone and say so in its body. ${link}`;
 }
 
 /**
  * @param {[string, ...string[]]} created
  * @param {boolean} place
  * @param {PlacementRules} rules
- * @param {import("./core-contract.js").CoreContext & PlacementPorts} ctx
+ * @param {PlacementContext} ctx
  */
 function createdAsk(created, place, rules, ctx) {
 	const sessionIssue = issueOfName(ctx.sessionName(ctx.session));
@@ -219,7 +240,7 @@ function createdAsk(created, place, rules, ctx) {
 
 /**
  * @param {string} subject
- * @param {import("./core-contract.js").CoreContext & PlacementPorts} ctx
+ * @param {PlacementContext} ctx
  */
 function decide(subject, ctx) {
 	if (ctx.tool !== "Bash" || !createsIssue(subject, ctx)) return null;

@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CoreContext } from "./core-contract.js";
 import { stubGhScript } from "./gh-stub.ts";
 import { runCore } from "./guard-core-testkit.ts";
 import { decide } from "./issue-placement.js";
 import { buildHostPorts } from "./issue-placement-host.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths } from "./script-path.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -62,7 +62,7 @@ const urls = (created: number | number[]) =>
 		.map((n) => `https://github.com/o/r/issues/${n}`)
 		.join("\n");
 
-const place = ({
+const decideOn = ({
 	created = 137 as number | number[],
 	command = 'gh issue create --title "x" --body "y"',
 	response = { stdout: urls(created), stderr: "" } as unknown,
@@ -70,10 +70,11 @@ const place = ({
 	sessionIssue = 130 as number | null,
 	promptId = "p" as string | undefined,
 	corePaths = (t: string) => t,
+	ruleText = readRuleText as (id: string) => string,
 } = {}) => {
 	if (views) stubGh(views);
 	sessionOn(sessionIssue);
-	const decision = decide(
+	return decide(
 		command,
 		fakeKitContext({
 			input: { command },
@@ -81,11 +82,14 @@ const place = ({
 			promptId,
 			session: "sid",
 			corePaths,
+			ruleText,
 			...buildHostPorts(),
-		}) as unknown as CoreContext & ReturnType<typeof buildHostPorts>,
+		}),
 	);
-	return decision?.context ?? "";
 };
+
+const place = (opts: Parameters<typeof decideOn>[0] = {}) =>
+	decideOn(opts)?.context ?? "";
 
 describe("which calls it speaks on", () => {
 	it.each([
@@ -101,18 +105,7 @@ describe("which calls it speaks on", () => {
 		],
 		["a split head inside bash -c", `bash -c 'g""h issue create -t x -b y'`],
 	])("asks on %s, as context alone", (_, command) => {
-		stubGh({ 137: {} });
-		sessionOn(130);
-		const decision = decide(
-			command,
-			fakeKitContext({
-				input: { command },
-				response: { stdout: urls(137) },
-				promptId: "p",
-				session: "sid",
-				...buildHostPorts(),
-			}) as unknown as CoreContext & ReturnType<typeof buildHostPorts>,
-		);
+		const decision = decideOn({ command, views: { 137: {} } });
 		expect(Object.keys(decision ?? {})).toEqual(["context"]);
 		expect(decision?.context).toContain("You created #137");
 	});
@@ -158,19 +151,9 @@ describe("placement prompt", () => {
 			path.join(sessions, "12345.json"),
 			JSON.stringify({ sessionId: "sid", name: "Issue 130: something" }),
 		);
-		stubGh({ 137: {}, 130: {} });
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 		vi.stubEnv("HOME", path.join(dir, "home"));
-		const text = decide(
-			"gh issue create -t x -b y",
-			fakeKitContext({
-				input: {},
-				response: { stdout: urls(137) },
-				promptId: "p",
-				session: "sid",
-				...buildHostPorts(),
-			}) as unknown as CoreContext & ReturnType<typeof buildHostPorts>,
-		)?.context;
+		const text = place({ sessionIssue: null, views: { 137: {}, 130: {} } });
 		expect(text).toContain("while working #130");
 	});
 
@@ -428,6 +411,23 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 		const text = place({ command, response: { stdout: urls(137) } });
 		expect(text).toContain("#137");
 		expect(text).not.toContain("cannot see which issue it made");
+	});
+});
+
+describe("a rule fragment it cannot read", () => {
+	const unreadable = () => {
+		throw new Error("ENOENT");
+	};
+
+	it("keeps the restore line in the placement and takes: asks", () => {
+		const text = place({ views: { 137: {} }, ruleText: unreadable });
+		expect(text).toContain(
+			"Place it before anything else: An issue with no parent sits outside every map; the rule could not be read from docs/agents/rules/issue-parent-unplaced.txt. Restore",
+		);
+		expect(text).toContain(
+			"Pick one — Every issue carries one takes: label; the rule could not be read from docs/agents/rules/takes-value-vocabulary.txt. Restore",
+		);
+		expect(text).not.toContain("..");
 	});
 });
 
