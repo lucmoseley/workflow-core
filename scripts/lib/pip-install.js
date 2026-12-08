@@ -552,7 +552,7 @@ function parseArgv(words, spec, stopAfter = Number.POSITIVE_INFINITY) {
 	const opts = [];
 	/** @type {string[]} */
 	const args = [];
-	scanFlags(spec.replace(/\s+/g, " "), words, (kind, name, value) => {
+	scanFlags(spec.replace(/\s+/g, " "), words, (kind, { name, value }) => {
 		if (kind === "arg") {
 			args.push(value);
 			return args.length < stopAfter;

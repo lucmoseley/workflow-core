@@ -96,7 +96,7 @@ function judgeCreate(run, echoed, args) {
 	const scanned = scanFlags(
 		ISSUE_VALUE_FLAGS.create,
 		args,
-		(kind, name, value) => createWord(scan, kind, name, value),
+		(kind, { name, value }) => createWord(scan, kind, name, value),
 	);
 	if (!scanned) return;
 	if (scan.title) judgeTitle(run, echoed, scan.title);

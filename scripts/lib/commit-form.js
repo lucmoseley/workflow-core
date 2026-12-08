@@ -143,7 +143,7 @@ function scanCommit(args, spans) {
 		words: [],
 		message: "",
 	};
-	scanFlags(gitValueFlags("commit"), args, (kind, name, value) => {
+	scanFlags(gitValueFlags("commit"), args, (kind, { name, value }) => {
 		const set =
 			kind === "flag" && Object.hasOwn(COMMIT_FLAG, name)
 				? COMMIT_FLAG[name]
@@ -200,7 +200,7 @@ function addFlags(args) {
  */
 function skipsHooks(sub, args) {
 	let hit = false;
-	scanFlags(NV_VALUE_FLAGS[sub], args, (kind, name) => {
+	scanFlags(NV_VALUE_FLAGS[sub], args, (kind, { name }) => {
 		if (kind === "flag" && NV_SPELLINGS[sub].includes(name)) hit = true;
 	});
 	return hit;
@@ -379,7 +379,7 @@ function scanIntentAdded(j, args, { intent, dry, force, nul }, dir) {
 	if (!intent || dry) return;
 	/** @param {string} p */
 	const record = (p) => recordIntent(j, p, dir, force);
-	scanFlags("--pathspec-from-file --chmod", args, (kind, name, value) => {
+	scanFlags("--pathspec-from-file --chmod", args, (kind, { name, value }) => {
 		if (kind === "arg") {
 			const l = literal(value, j.spans);
 			if (l.known) record(l.text);

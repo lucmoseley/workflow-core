@@ -34,7 +34,7 @@ function isSweepRun(args, spans) {
 	if (read(args[0]) !== "workflow" || read(args[1]) !== "run") return false;
 	let named = false;
 	let seen = false;
-	scanFlags(GH_VALUE_FLAGS, args.slice(2), (kind, _name, value) => {
+	scanFlags(GH_VALUE_FLAGS, args.slice(2), (kind, { value }) => {
 		if (kind !== "arg" || seen) return;
 		seen = true;
 		const lit = literal(value, spans);

@@ -112,7 +112,7 @@ function readFlags(args) {
 		/** @type {string[]} */
 		positional: [],
 	};
-	scanFlags(PUSH_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(PUSH_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "arg") read.positional.push(value);
 		else if (kind === "opt") read.lease ||= abbreviated(name) === "lease";
 		else if (kind === "flag") {

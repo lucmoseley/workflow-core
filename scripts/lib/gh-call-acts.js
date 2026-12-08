@@ -95,11 +95,11 @@ function readIssueCall(gh, at) {
 		noPost: false,
 		body: newBody(),
 	};
-	scanFlags(ISSUE_VALUE_FLAGS[sub], args, (kind, name, value, joined) => {
-		if (kind === "opt") readOpt(call, { name, value, joined }, env);
-		else if (kind === "flag" && NO_POST.has(name)) call.noPost = true;
+	scanFlags(ISSUE_VALUE_FLAGS[sub], args, (kind, word) => {
+		if (kind === "opt") readOpt(call, word, env);
+		else if (kind === "flag" && NO_POST.has(word.name)) call.noPost = true;
 		else if (kind === "arg") {
-			const ref = issueWord(value, env.spans);
+			const ref = issueWord(word.value, env.spans);
 			if (!ref) return;
 			if (ref.repo) call.urlRepo = ref.repo;
 			call.issues.push(ref.number);
