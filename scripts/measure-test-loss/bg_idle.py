@@ -26,7 +26,7 @@ def union_s(spans):
     return total
 
 
-def scan_file(path, repo, start, end, *, tally):
+def scan_session(paths, repo, start, end, *, tally):
     launches = {}
     fgtests = {}
     open_waits = {}
@@ -34,7 +34,7 @@ def scan_file(path, repo, start, end, *, tally):
     covered_to = ""
     last_asst = None
     rows = []
-    for line, r in corpus.records_with_lines(path, tally, (ASSISTANT, RESULT, NOTICE)):
+    for line, r in corpus.session_records(paths, tally, (ASSISTANT, RESULT, NOTICE)):
         if ASSISTANT in line[:ROLE_WITHIN]:
             if not r.get("timestamp"):
                 continue
@@ -99,9 +99,9 @@ def scan_file(path, repo, start, end, *, tally):
                     rows.append(
                         {
                             "repo": repo,
-                            "sub": corpus.is_subagent(path),
+                            "sub": corpus.is_subagent(paths[0]),
                             "at": t0,
-                            "file": corpus.row_file(path),
+                            "file": corpus.row_file(paths[0]),
                             "kind": k,
                             "how": how,
                             "run_s": epoch(tn) - epoch(t0),
@@ -113,5 +113,5 @@ def scan_file(path, repo, start, end, *, tally):
 
 if __name__ == "__main__":
     corpus.run_scanner(
-        "Idle wait for a background test run, from the transcripts.", scan_file
+        "Idle wait for a background test run, from the transcripts.", scan_session
     )

@@ -13,8 +13,8 @@ def test_a_malformed_timestamp_is_skipped_and_reported(tmp_path, capsys):
     p = tmp_path / "s1.jsonl"
     p.write_text(json.dumps({"type": "assistant", "timestamp": "not a time"}) + "\n")
     tally = Counter()
-    rows = active.scan_file(
-        str(p),
+    rows = active.scan_session(
+        [str(p)],
         "workflow-core",
         "2026-10-10T00:00:00Z",
         "2026-10-12T00:00:00Z",

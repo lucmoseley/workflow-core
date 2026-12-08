@@ -1,4 +1,5 @@
 import argparse
+import heapq
 import json
 import os
 import re
@@ -125,7 +126,37 @@ def transcripts(roots, t_start, tally, *, subagents=True, repos=None):
                     yield repo, p
 
 
-def run_scanner(description, scan_file, subagents=True):
+def sessions(roots, t_start, tally, *, subagents=True, repos=None):
+    copies = {}
+    for root in roots:
+        for repo, p in transcripts(
+            [root], t_start, tally, subagents=subagents, repos=repos
+        ):
+            copies.setdefault(os.path.relpath(p, root), (repo, []))[1].append(p)
+    for key, (repo, paths) in copies.items():
+        yield repo, key, paths
+
+
+def _stamped(path, tally, needle):
+    t = ""
+    for line, r in records_with_lines(path, tally, needle):
+        if isinstance(r.get("timestamp"), str):
+            t = r["timestamp"]
+        yield t, line, r
+
+
+def session_records(paths, tally, needle=None):
+    seen = set()
+    for _t, line, r in heapq.merge(
+        *(_stamped(p, tally, needle) for p in paths), key=lambda x: x[0]
+    ):
+        k = r.get("uuid") or line
+        if k not in seen:
+            seen.add(k)
+            yield line, r
+
+
+def run_scanner(description, scan_session, subagents=True):
     ap = argparse.ArgumentParser(description=description.splitlines()[0])
     ap.add_argument("out", help="JSONL file the rows are written to")
     ap.add_argument("roots", nargs="*", help="projects dirs (default: every seat's)")
@@ -137,10 +168,10 @@ def run_scanner(description, scan_file, subagents=True):
     tally = Counter()
     nfiles = 0
     with open(a.out, "w") as out:
-        for repo, p in transcripts(
+        for repo, _key, paths in sessions(
             a.roots or default_roots(), epoch(a.start), tally, subagents=subagents
         ):
-            nfiles += 1
-            for row in scan_file(p, repo, a.start, a.end, tally=tally):
+            nfiles += len(paths)
+            for row in scan_session(paths, repo, a.start, a.end, tally=tally):
                 out.write(json.dumps(row) + "\n")
     print("files read", nfiles, counts_line(tally), file=sys.stderr)

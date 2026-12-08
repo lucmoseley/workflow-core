@@ -387,3 +387,78 @@ def test_two_runs_ending_in_one_idle_stretch_count_it_once_unlike_test_backgroun
     )
     blocked, _ = daily(roots)
     assert blocked == {"2026-10-10": 298.0 + 30.0}
+
+
+def uuids(records):
+    for i, r in enumerate(records):
+        r["uuid"] = f"u{i}"
+    return records
+
+
+def seats(tmp_path, a, b):
+    return tree(tmp_path / "seat-a", a) + tree(tmp_path / "seat-b", b)
+
+
+# #7415
+def test_a_session_held_in_two_seats_counts_its_shared_history_once_unlike_test_a_day_counts_each_session_file_with_blocked_or_active_time(
+    tmp_path,
+):
+    resumed = uuids(
+        [
+            assistant("2026-10-10T10:00:00Z"),
+            bash("2026-10-10T10:01:00Z", "t1", "npm run test -- a.test.ts"),
+            result("2026-10-10T10:02:00Z", "t1"),
+            bash("2026-10-10T10:03:00Z", "t2", "npm run test", background=True),
+            assistant("2026-10-10T10:03:30Z"),
+            notice("2026-10-10T10:08:30Z", "t2"),
+            assistant("2026-10-10T10:10:00Z"),
+        ]
+    )
+    days = report.pooled(
+        report.daily_by_repo(
+            seats(tmp_path, resumed[:-1], resumed),
+            START,
+            END,
+            {"workflow-core"},
+            checkouts=CHECKOUTS,
+            tally=Counter(),
+        )
+    )
+    assert days == {
+        "2026-10-10": {
+            ("workflow-core", "-home-x-workflow-core/s1.jsonl"): [360.0, 600.0]
+        }
+    }
+
+
+# #7415
+def test_a_two_seat_session_yields_its_foreground_run_once(tmp_path):
+    shared = uuids(
+        [
+            bash("2026-10-10T10:01:00Z", "t1", "npm run test -- a.test.ts"),
+            result("2026-10-10T10:02:00Z", "t1"),
+        ]
+    )
+    paths = [
+        os.path.join(root, "-home-x-workflow-core", "s1.jsonl")
+        for root in seats(tmp_path, shared, shared)
+    ]
+    rows = report.blocked.scan_session(
+        paths, "workflow-core", START, END, tally=Counter()
+    )
+    assert [r["s"] for r in rows] == [60.0]
+
+
+# #7415
+def test_copies_that_diverged_after_the_move_are_read_in_time_order_unlike_test_gap_ending_in_a_typed_prompt_is_not_active(
+    tmp_path,
+):
+    start = {**assistant("2026-10-10T10:00:00Z"), "uuid": "u0"}
+    a = [start, {**prompt("2026-10-10T10:20:00Z"), "uuid": "a1"}]
+    b = [
+        start,
+        {**assistant("2026-10-10T10:10:00Z"), "uuid": "b1"},
+        {**assistant("2026-10-10T10:21:00Z"), "uuid": "b2"},
+    ]
+    _, active = daily(seats(tmp_path, a, b))
+    assert active == {"2026-10-10": 660.0}

@@ -144,12 +144,12 @@ def refused(result):
     return bool(result.get("is_error")) and bool(REFUSED.match(str(content or "")))
 
 
-def scan_file(path, repo, start, end, *, tally):
-    sub = corpus.is_subagent(path)
+def scan_session(paths, repo, start, end, *, tally):
+    sub = corpus.is_subagent(paths[0])
     pend = {}
     rows = []
-    for _line, r in corpus.records_with_lines(
-        path, tally, ('"tool_use"', '"tool_result"')
+    for _line, r in corpus.session_records(
+        paths, tally, ('"tool_use"', '"tool_result"')
     ):
         t = r.get("timestamp")
         msg = r.get("message")
@@ -180,7 +180,7 @@ def scan_file(path, repo, start, end, *, tally):
                                     "cls": "bg",
                                     "kind": k,
                                     "s": 0,
-                                    "file": corpus.row_file(path),
+                                    "file": corpus.row_file(paths[0]),
                                     "cmd": cmd[:CMD_CHARS],
                                 }
                             )
@@ -221,7 +221,7 @@ def scan_file(path, repo, start, end, *, tally):
                         "kind": k,
                         "autobg": autobg,
                         "s": max(0.0, epoch(t) - epoch(t0)),
-                        "file": corpus.row_file(path),
+                        "file": corpus.row_file(paths[0]),
                         "cmd": cmd,
                     }
                 )
@@ -241,5 +241,5 @@ def foreground(rows):
 if __name__ == "__main__":
     corpus.run_scanner(
         "Time sessions sit blocked in a test run, from the Claude Code session transcripts.",
-        scan_file,
+        scan_session,
     )
