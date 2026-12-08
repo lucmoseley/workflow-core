@@ -42,12 +42,7 @@ const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
 const ROUND = /❓ \*\*Q/;
-const LABEL_TAGS = new Set([
-	"NO-TAKES",
-	"MANY-TAKES",
-	"CONTRADICTED",
-	"HUMAN-UNREVIEWED",
-]);
+const LABEL_TAGS = new Set(["NO-TAKES", "MANY-TAKES", "CONTRADICTED"]);
 const EDGE_TAGS = new Set(["SHIPPED-GATED", "PROSE-BLOCKED"]);
 const CONTAINER_TAGS = new Set(["STALE-CONTAINER", "UNMARKED-CONTAINER"]);
 const PLACEMENT_TAGS = new Set(["UNDISCHARGED-MAP", "UNPLACED"]);
@@ -304,6 +299,14 @@ function owe(rc, n, text, ageDays) {
 	});
 }
 
+/** @param {SnapIssue} iss @param {string} repo */
+const openBlockerRefs = (iss, repo) => [
+	...iss.blockedBy
+		.filter((b) => b.state === "open")
+		.map((b) => ({ repo: b.repo ?? repo, number: b.number })),
+	...gateRefsOf(iss.body, repo),
+];
+
 /** @param {Snapshot} snap @returns {Map<string, number>} */
 function countHolds(snap) {
 	/** @type {Map<string, number>} */
@@ -312,12 +315,7 @@ function countHolds(snap) {
 		const self = r.tracker;
 		if (!self) continue;
 		for (const iss of r.issues) {
-			const refs = [
-				...iss.blockedBy
-					.filter((b) => b.state === "open")
-					.map((b) => refKey({ repo: b.repo ?? self, number: b.number })),
-				...gateRefsOf(iss.body, self).map(refKey),
-			];
+			const refs = openBlockerRefs(iss, self).map(refKey);
 			for (const k of new Set(refs)) held.set(k, (held.get(k) ?? 0) + 1);
 		}
 	}
@@ -844,8 +842,10 @@ function planOwed(rc, iss, tl) {
 	};
 	const roundAt = openRoundAt(iss, tl);
 	if (roundAt) return asked(roundAt);
-	if (iss.labels.includes(HUMAN_LABEL))
+	if (iss.labels.includes(HUMAN_LABEL)) {
+		if (openBlockerRefs(iss, rc.repo).length > 0) return null;
 		return asked(labelledAt(tl, HUMAN_LABEL) ?? iss.createdAt);
+	}
 	if (!iss.labels.includes(PARKED_LABEL) || !planParkedOnQuestion(rc, n))
 		return null;
 	if (answeredAfter(tl, labelledAt(tl, PARKED_LABEL)))
@@ -973,12 +973,7 @@ function planAllStuckBlockers(planned) {
  */
 function planStuckBlockers(rc, iss, named) {
 	const refs = new Map(
-		[
-			...iss.blockedBy
-				.filter((e) => e.state === "open")
-				.map((b) => ({ repo: b.repo ?? rc.repo, number: b.number })),
-			...gateRefsOf(iss.body, rc.repo),
-		].map((ref) => [refKey(ref), ref]),
+		openBlockerRefs(iss, rc.repo).map((ref) => [refKey(ref), ref]),
 	);
 	let grew = false;
 	for (const [key, ref] of refs) {

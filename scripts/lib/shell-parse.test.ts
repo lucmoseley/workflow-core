@@ -4058,6 +4058,24 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		expect(last("coproc true || cd /usr; gh x")).toEqual(["/start"]);
 	});
 
+	it.each([
+		"cd /a; for d in x y; do gh x; case $d in x) (cd /etc);; esac; done",
+		"cd /a; for d in x y; do gh x; case $d in (x) (cd /etc);; esac; done",
+	])(
+		"counts no cd in a subshell after a case pattern's paren as a loop's own (#6418): %s",
+		(command) => {
+			expect(ghCwds(command)).toEqual(["/a"]);
+		},
+	);
+
+	it("counts a case arm's own cd in a loop as one the loop may leave (#6418)", () => {
+		expect(
+			ghCwds(
+				"cd /a; for d in x y; do gh x; case $d in x) cd /etc;; esac; done",
+			),
+		).toEqual(["/a", "/etc"]);
+	});
+
 	it("is sure of a cd for what a && chains off it, not after", () => {
 		expect(last("cd /missing && gh x")).toEqual(["/missing"]);
 		expect(last("cd /missing && true; gh x")).toEqual(["/missing", "/start"]);
