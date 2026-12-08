@@ -13,6 +13,7 @@ const {
 	TEXT_ONLY_PORTS,
 } = require("./lib/shell-parse.js");
 const { commandName, literal } = require("./lib/shell-words.js");
+const { SH_ASSIGN } = require("./lib/shell-script-lexer.js");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
@@ -32,15 +33,15 @@ const { commandName, literal } = require("./lib/shell-words.js");
  * @property {RunHead[]} runs
  */
 
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-
 /**
  * @param {import("./lib/shell-parse.js").Command} c
+ * @param {string} head
  * @returns {boolean}
  */
-function isHeadAsWritten(c) {
+function isHeadAsWritten(c, head) {
 	const [first] = c.typed;
-	if (first === undefined || !c.leading.every((w) => ASSIGNMENT.test(w)))
+	if (head !== c.words[0]) return false;
+	if (first === undefined || !c.leading.every((w) => SH_ASSIGN.test(w)))
 		return false;
 	const before = c.leading.reduce(
 		(rest, w) => rest.replace(w, ""),
@@ -65,14 +66,15 @@ function parseCommands(cmd) {
 		(c) => {
 			const head = text(c.words[0]);
 			out.push({
-				headAsWritten: isHeadAsWritten(c) && head === c.words[0],
+				headAsWritten: isHeadAsWritten(c, head),
 				head,
 				length: c.words.length,
 				runs: c.runs().map((run) => {
 					const runHead = text(run.words[0]);
 					/** @type {RunHead["via"]} */
 					let via = runHead === head ? "direct" : "wrapper";
-					if (run.scriptWords !== null && !run.watched) via = "script";
+					const watchedHere = run.watched && commandName(head) === "watch";
+					if (run.scriptWords !== null && !watchedHere) via = "script";
 					return { head: runHead, via };
 				}),
 			});

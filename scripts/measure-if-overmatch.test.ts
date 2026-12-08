@@ -106,15 +106,15 @@ describe("anchoredFires", () => {
 		expect(await anchoredFires("gh", "gh")).toBe(false);
 	});
 
-	it("does not fire where a keyword, redirect or escape precedes the tool word", async () => {
-		for (const cmd of [
-			"time gh issue view 1",
-			">out gh issue view 1",
-			"\\gh issue view 1",
-		]) {
+	for (const cmd of [
+		"time gh issue view 1",
+		">out gh issue view 1",
+		"\\gh issue view 1",
+	]) {
+		it(`does not fire where a keyword, redirect or escape precedes the tool word: ${cmd}`, async () => {
 			expect(await anchoredFires(cmd, "gh")).toBe(false);
-		}
-	});
+		});
+	}
 });
 
 describe("invocation", () => {
@@ -219,6 +219,9 @@ describe("wrapper reach, the guards' own", () => {
 
 	it("keeps a wrapper inside a -c script scripted, not wrapped", async () => {
 		expect(await invocation(`bash -c 'timeout 5 gh issue view 1'`, "gh")).toBe(
+			"scripted",
+		);
+		expect(await invocation(`bash -c 'watch gh pr checks'`, "gh")).toBe(
 			"scripted",
 		);
 	});
