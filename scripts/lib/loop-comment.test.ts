@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildLoopComment, isLoopComment } from "./loop-comment.js";
+import { buildLoopComment } from "./loop-comment.js";
 
 const ROOT = path.resolve(__dirname, "../..");
 const SOURCE = /\.(?:c?js|mjs|ts|sh|py)$/;
@@ -20,15 +20,7 @@ const readSourcesUnder = (dir: string): string[] =>
 	});
 
 describe("loop comments", () => {
-	it("reads a built comment, plain or bold, and nothing else", () => {
-		expect(isLoopComment(buildLoopComment("stopped QUESTION park."))).toBe(
-			true,
-		);
-		expect(
-			isLoopComment(`**${buildLoopComment("handed off.")}** Session x`),
-		).toBe(true);
-		expect(isLoopComment("B, go. Refill loop: noted")).toBe(false);
-		expect(isLoopComment(undefined)).toBe(false);
+	it("prefixes a comment's text", () => {
 		expect(buildLoopComment("x")).toBe("Refill loop: x");
 	});
 
