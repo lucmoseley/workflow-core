@@ -7,6 +7,7 @@ import path from "node:path";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { stubGhScript } from "./lib/gh-stub.ts";
+import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -57,6 +58,17 @@ const patchPaths = (patch: string, side: "---" | "+++") => [
 			.map((m) => m[2]),
 	),
 ];
+
+const headerPaths = (patch: string) => [
+	...new Set([...patchPaths(patch, "---"), ...patchPaths(patch, "+++")]),
+];
+
+const regeneratedHunks = (patches: string[]) =>
+	patches.flatMap((p) =>
+		headerPaths(p)
+			.filter((f) => REGENERATED_FILES.has(f))
+			.map((f) => `${path.basename(p)}: ${f}`),
+	);
 
 const rebuildStart = (from: string, patch: string, id: string): Labelled[] => {
 	const dir = path.join(tmp, id);
@@ -183,15 +195,16 @@ describe("the committed task set", () => {
 		}
 	});
 
+	const listed = fs
+		.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
+		.filter((f) => f.endsWith(".patch"));
+
 	it("unapplies every fix patch from the tree, applies every hidden-test patch to it, and holds exactly the patches the tasks name (#3165)", () => {
 		const fixes = new Set(tasks.flatMap((t) => (t.fix ? [t.fix] : [])));
 		const hidden = new Set(
 			tasks.flatMap((t) => t.hiddenTests.flatMap((h) => h.patch ?? [])),
 		);
-		const listed = fs
-			.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
-			.filter((f) => f.endsWith(".patch"));
-		expect(listed.sort()).toEqual([...fixes, ...hidden].sort());
+		expect([...listed].sort()).toEqual([...fixes, ...hidden].sort());
 		expect(
 			listed.flatMap((f) =>
 				fixes.has(f)
@@ -201,16 +214,19 @@ describe("the committed task set", () => {
 		).toEqual([]);
 	});
 
-	it("carries no hunk of a generated-only file in any patch, the sandbox regenerating it instead (#6533)", () => {
-		const generated = fs
-			.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
-			.filter((f) => f.endsWith(".patch"))
-			.flatMap((f) =>
-				[...patchPaths(taskPatch(f), "---"), ...patchPaths(taskPatch(f), "+++")]
-					.filter((p) => classes[p]?.class === "generated-only")
-					.map((p) => `${f}: ${p}`),
-			);
-		expect([...new Set(generated)]).toEqual([]);
+	it("carries no hunk of a file the sandbox regenerates in the task's start (#6533)", () => {
+		expect(regeneratedHunks(listed.map(taskPatch))).toEqual([]);
+	});
+
+	it("names a patch carrying a hunk of a regenerated file (#6533)", () => {
+		const patch = path.join(tmp, "edges.fix.patch");
+		fs.writeFileSync(
+			patch,
+			"--- a/docs/test-read-edges.json\n+++ b/docs/test-read-edges.json\n@@ -1 +1 @@\n-{}\n+{ }\n",
+		);
+		expect(regeneratedHunks([patch])).toEqual([
+			"edges.fix.patch: docs/test-read-edges.json",
+		]);
 	});
 
 	it("rebuilds a starting tree that declares no name it never reads, so no unused name hints at the fix (#6294)", () => {
@@ -243,13 +259,8 @@ describe("the committed task set", () => {
 			fs.readFileSync(path.join(ROOT, "docs/test-read-edges.json"), "utf8"),
 		);
 		const self = "scripts/arm-tasks.test.ts";
-		const unselected = fs
-			.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
-			.filter((f) => f.endsWith(".patch"))
-			.flatMap((f) => [
-				...patchPaths(taskPatch(f), "---"),
-				...patchPaths(taskPatch(f), "+++"),
-			])
+		const unselected = listed
+			.flatMap((f) => headerPaths(taskPatch(f)))
 			.filter((p) => fs.existsSync(path.join(ROOT, p)))
 			.filter((p) => !edges[p]?.includes(self));
 		expect([...new Set(unselected)]).toEqual([]);

@@ -497,7 +497,7 @@ describe("task: one run's sandbox", () => {
 		);
 	});
 
-	it("regenerates each derived file from the start commit, so no stored patch carries a hunk of one (#6533)", () => {
+	const withGenerator = (body: string) => {
 		const repo = sourceRepo();
 		const patch = path.join(tmp, "landing.patch");
 		fs.writeFileSync(patch, git(repo, "diff", "HEAD~1", "HEAD").stdout);
@@ -505,7 +505,7 @@ describe("task: one run's sandbox", () => {
 		fs.mkdirSync(path.join(repo, "docs"));
 		fs.writeFileSync(
 			path.join(repo, "scripts", "generate-test-read-edges.js"),
-			'const { execFileSync } = require("node:child_process");\nrequire("node:fs").writeFileSync("docs/test-read-edges.json", execFileSync("git", ["show", "HEAD:f.txt"]));\n',
+			body,
 		);
 		fs.writeFileSync(
 			path.join(repo, "docs", "test-read-edges.json"),
@@ -513,6 +513,13 @@ describe("task: one run's sandbox", () => {
 		);
 		git(repo, "add", "scripts", "docs");
 		git(repo, "commit", "--quiet", "-m", "a generator");
+		return { repo, patch };
+	};
+
+	it("regenerates each derived file from the start commit, so no stored patch carries a hunk of one (#6533)", () => {
+		const { repo, patch } = withGenerator(
+			'const { execFileSync } = require("node:child_process");\nrequire("node:fs").writeFileSync("docs/test-read-edges.json", execFileSync("git", ["show", "HEAD:f.txt"]));\n',
+		);
 		const base = git(repo, "rev-parse", "HEAD").stdout.trim();
 		const r = buildTask(repo, "--unapply", patch);
 		expect(r.code, r.err).toBe(0);
@@ -522,6 +529,18 @@ describe("task: one run's sandbox", () => {
 		);
 		expect(git(clone, "status", "--porcelain", "--", "docs").stdout).toBe("");
 		expect(git(clone, "rev-parse", "HEAD~1").stdout.trim()).toBe(base);
+	});
+
+	it("refuses a start whose generator fails, naming it, and builds nothing (#6533)", () => {
+		const { repo, patch } = withGenerator(
+			'process.stderr.write("no edges\\n");\nprocess.exit(3);\n',
+		);
+		const r = buildTask(repo, "--unapply", patch);
+		expect(r.code).toBe(1);
+		expect(r.err).toContain(
+			"✗ scripts/generate-test-read-edges.js could not regenerate docs/test-read-edges.json in the task's start (exit 3); fix it at HEAD, then build again:\nno edges",
+		);
+		expect(fs.existsSync(path.join(tmp, "run-1"))).toBe(false);
 	});
 
 	it("reverse-applies an --unapply patch by its context alone, at a twin of the section it names, as arm-tasks.test.ts pins it (#3979)", () => {
