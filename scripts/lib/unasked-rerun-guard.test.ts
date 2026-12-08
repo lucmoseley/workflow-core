@@ -155,7 +155,7 @@ describe("a bare test run is judged", () => {
 
 	it("once, on the first bare segment of a compound command", () => {
 		run("npm run test -- a.test.ts && npm test && npm run test:changed");
-		expect(calls.map((c) => c.command)).toEqual(["npm test "]);
+		expect(calls.map((c) => c.command)).toEqual(["npm test"]);
 	});
 });
 
