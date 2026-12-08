@@ -329,7 +329,7 @@ function valueStrings(text, open) {
 	let brackets = 0;
 	let braces = 0;
 	for (const { match: m, multiLine } of tokensFrom(text, open)) {
-		if (stringBraces === 1 && opensHeader(text, m, brackets))
+		if (stringBraces === 1 && isTableHeaderOpener(text, m, brackets))
 			return { strings: [], end: text.lastIndexOf("\n", m.index) };
 		const step = NESTING[m[0]];
 		if (step !== undefined) {
@@ -353,7 +353,7 @@ function valueStrings(text, open) {
  * @param {RegExpExecArray} m
  * @param {number} brackets
  */
-const opensHeader = (text, m, brackets) => {
+const isTableHeaderOpener = (text, m, brackets) => {
 	if (m[0] !== "[" || brackets !== 0) return false;
 	const nl = text.lastIndexOf("\n", m.index - 1);
 	return nl >= 0 && text.slice(nl + 1, m.index).trim() === "";
