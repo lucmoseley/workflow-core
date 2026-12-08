@@ -1,3 +1,5 @@
+import { escapeRe } from "./regex-group.mts";
+
 const BLANKS = " \t\v\f\r";
 
 const FUNCTION_NAME = /^[A-Za-z_][\w.:-]*$/;
@@ -20,6 +22,19 @@ export const VARIABLE_LOOPS = ["for", "select"];
 export const LOOP_BODIES = ["do", "{"];
 
 export const TIME_OPTIONS = ["-p", "--"];
+
+const TIME_OPTION_TAIL = TIME_OPTIONS.map(
+	(option) => `(?:[ \\t]+${escapeRe(option)})?`,
+).join("");
+
+export const buildCommandOpenerAlternation = (
+	extra: readonly string[],
+): string =>
+	[...COMMAND_OPENING_WORDS, ...extra]
+		.map((word) =>
+			word === "time" ? `time${TIME_OPTION_TAIL}` : escapeRe(word),
+		)
+		.join("|");
 
 export const REDIRECT_START = /[<>]|&>/;
 

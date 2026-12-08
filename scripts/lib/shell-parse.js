@@ -100,6 +100,7 @@ const {
 const {
 	BodyWords,
 	COMMAND_OPENING_WORDS,
+	buildCommandOpenerAlternation,
 	VARIABLE_LOOPS,
 	LOOP_BODIES,
 	REDIRECT_START,
@@ -8477,8 +8478,9 @@ const isSurelyRunApart = (parsed, end) =>
 		isRunApartUnder(parsed, end, extglobOn),
 	);
 
-const COMMAND_START =
-	/(?:^|[;&|]|(?:^|\s)(?:\{|!|then|do|else|if|elif|while|until|time))$/;
+const COMMAND_START = new RegExp(
+	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
+);
 
 /**
  * @param {Parsed} parsed
