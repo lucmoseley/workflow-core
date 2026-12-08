@@ -49,8 +49,10 @@ interface Editable {
 	modes: Record<string, { route: Record<string, unknown> }>;
 }
 
+const readFixture = () => JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+
 const routingWith = (dir: string, edit: (f: Editable) => void) => {
-	const f = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+	const f = readFixture();
 	edit(f);
 	const file = path.join(dir, `routing-${Math.random()}.json`);
 	fs.writeFileSync(file, JSON.stringify(f));
@@ -242,7 +244,7 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		["a type whose definition pins no model", { subagent_type: "unpinned" }],
 		["`inherit`", { subagent_type: "concision-reader", model: "inherit" }],
 	])(
-		"routes %s off a routed-away session's model by its standard row, in either mode",
+		"routes %s off a routed-away session's model by its standard row, in either mode — #6225's review (a class hit skipped #4992's pin), paired with the not-routed-away case",
 		(_n, call) => {
 			routingWith(dir, (f) => {
 				f.classes.unpinned = "high";
@@ -437,7 +439,6 @@ describe("a routing file that will not load", () => {
 		);
 		return file;
 	};
-	const fixture = () => JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 	beforeAll(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-"));
 	});
@@ -448,7 +449,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an alias missing from a mode",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				delete f.modes.burn.route.sonnet;
 				return f;
 			},
@@ -457,7 +458,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an unknown `to`",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modes.standard.route.opus.to = "gpt";
 				return f;
 			},
@@ -466,7 +467,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an effort that is no level",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modes.burn.route.haiku.effort = "huge";
 				return f;
 			},
@@ -475,7 +476,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a settings effort that is null",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modelSettings.haiku = null;
 				return f;
 			},
@@ -484,7 +485,7 @@ describe("a routing file that will not load", () => {
 		[
 			"no per-class table",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				delete f.classes;
 				return f;
 			},
@@ -493,7 +494,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class row keyed by a fork",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { fork: "high" };
 				return f;
 			},
@@ -502,7 +503,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class row keyed by a prefixed type",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { "workflow-core:concision-reader": "high" };
 				return f;
 			},
@@ -511,7 +512,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class effort that is no level",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { "concision-reader": "huge" };
 				return f;
 			},
@@ -520,7 +521,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a name two aliases claim",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.models.fable.also = ["opusish"];
 				return f;
 			},
@@ -536,7 +537,7 @@ describe("a routing file that will not load", () => {
 	});
 
 	it("loads an empty per-class table", () => {
-		const f = fixture();
+		const f = readFixture();
 		f.classes = {};
 		const file = write("empty-classes.json", f);
 		expect(loadRouting({ WFC_MODEL_ROUTING: file }).classes).toEqual({});
@@ -591,10 +592,7 @@ describe("the concision reader's live class (#6229)", () => {
 			"utf8",
 		);
 		const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+		expect(front).toMatch(/^model: haiku$/m);
 		expect(front).not.toMatch(/^(?:effort|tools):/m);
-		vi.stubEnv("WFC_MODEL_ROUTING", REAL);
-		expect(
-			remapModel({ subagent_type: "concision-reader" }, false)?.input.model,
-		).toBe("haiku");
 	});
 });
