@@ -419,13 +419,13 @@ function commandStart(words, cwd) {
 }
 
 /**
- * #5755 #6790 #4821
+ * #5755 #6790
  * @param {string[]} words
  * @returns {string|undefined}
  */
 function innerScript(words) {
-	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
 	const { commandEvalText } = require("./shell-parse.js");
+	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
 	const evaled = commandEvalText(words.join(" "));
 	if (typeof evaled !== "symbol" && evaled.text !== null) return evaled.text;
 	if (!SHELLS.has(path.posix.basename(words[0] ?? ""))) return;
