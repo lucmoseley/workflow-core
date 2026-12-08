@@ -51,6 +51,14 @@
 			"tree": "session"
 		},
 		{
+			"name": "guard-node-modules-stray",
+			"core": "node-modules-stray.mts",
+			"tools": "Bash",
+			"failure": "open",
+			"tree": "session",
+			"if": ["Bash(*node_modules*)", "Bash(*--prefix*)", "Bash(*npm *-C *)"]
+		},
+		{
 			"name": "guard-scratch-overwrite",
 			"core": "scratch-overwrite.js",
 			"tools": "Write",
