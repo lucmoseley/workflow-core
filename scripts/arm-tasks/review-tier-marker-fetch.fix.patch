@@ -15,18 +15,6 @@ index 8a8592a31..e4abe36bd 100644
 @@ -1 +1 @@
 -AN AREA NOT MARKED `live` RAISES NO ULTRAREVIEW. If one marked `not live` above now serves real users or money, ask the founder before setting its `live: true`.
 +AN AREA NOT MARKED `live` RAISES NO ULTRAREVIEW. If one now serves real users or money, ask the founder before setting `live: true`.
-diff --git a/docs/test-read-edges.json b/docs/test-read-edges.json
-index e12d36090..01d98cb08 100644
---- a/docs/test-read-edges.json
-+++ b/docs/test-read-edges.json
-@@ -66595,6 +66595,7 @@
- 			"scripts/lib/project-slug-scan.test.ts",
- 			"scripts/lib/queue-lander-adapters.test.ts",
- 			"scripts/lib/resume-io.contract.test.ts",
-+			"scripts/lib/review-tier.test.ts",
- 			"scripts/lib/rule-text.test.ts",
- 			"scripts/lib/script-path-scan.test.ts",
- 			"scripts/lib/script-path.test.ts",
 diff --git a/scripts/lib/review-tier.js b/scripts/lib/review-tier.js
 index d13c3a356..59404532a 100644
 --- a/scripts/lib/review-tier.js
