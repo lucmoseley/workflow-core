@@ -11773,8 +11773,7 @@ function isSetInScript(vars, head) {
  * #7349
  * @param {string} head
  */
-const expandsInThisParse = (head) =>
-	head.split(UNKNOWN_IN_SCRIPT).join("") !== "";
+const holdsNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 
 /**
  * #7209, #7349
@@ -11784,7 +11783,8 @@ const expandsInThisParse = (head) =>
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		(parseAssignment(st.ws[1] ?? "") !== null && expandsInThisParse(first)) ||
+		(parseAssignment(st.ws[1] ?? "") !== null &&
+			holdsNoOuterExpansion(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
