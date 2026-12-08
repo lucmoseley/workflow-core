@@ -43,10 +43,7 @@ const HELD_OPENER =
 	"Run instead, in the foreground with the Bash tool's `timeout: 600000`: ";
 
 const expectFixFirst = (command: string, reason: string) => {
-	const fixText = cutFixLine(reason);
-	const opener = FIX_OPENER.exec(fixText);
-	expect(opener, `opener for: ${command}`).not.toBe(null);
-	const fix = fixText.slice(opener?.[0].length);
+	const fix = reissueIn(cutFixLine(reason));
 	expect(fix, `fix for: ${command}`).toMatch(
 		/npm|run-vitest\.js|pytest|node --test/,
 	);
@@ -87,18 +84,23 @@ const heredocWrite = (body: string) =>
 	["cat > /tmp/x.sh <<'EOF'", body, "EOF"].join("\n");
 
 const expectedFix = (opener: string, fix: string) =>
-	fix.trim().includes("\n") || fix.includes("\\\n")
+	/[\r\n]/.test(fix.trimEnd()) || fix.includes("\\\n")
 		? `${opener.trimEnd()}\n\`\`\`\n${fix}\n\`\`\``
 		: `${opener}${fix}`;
 
 const FENCED_FIX = new RegExp(
-	`${FIX_OPENER.source.replace(/: $/, ":")}\\n(\`{3,})\\n([\\s\\S]*)\\n\\2$`,
+	`${FIX_OPENER.source.replace(/: $/, ":")}\\n(?<fence>\`{3,})\\n(?<body>[\\s\\S]*)\\n\\k<fence>$`,
 );
 
-const readFix = (command: string) => {
-	const text = cutFixLine(readDenyReason(command));
-	return FENCED_FIX.exec(text)?.[3] ?? text.replace(FIX_OPENER, "");
+const reissueIn = (text: string) => {
+	const fenced = FENCED_FIX.exec(text)?.groups?.body;
+	if (fenced !== undefined) return fenced;
+	if (!FIX_OPENER.test(text)) throw new Error(`no re-issue opener in: ${text}`);
+	return text.replace(FIX_OPENER, "");
 };
+
+const readFix = (command: string) =>
+	reissueIn(cutFixLine(readDenyReason(command)));
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-background-"));
@@ -1504,12 +1506,19 @@ describe("lib/suite-background.js", () => {
 		).toBe(
 			`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`:\n\`\`\`\`\n${heredocWrite(body)}\nnpm run test\n\`\`\`\``,
 		);
+		for (const [command, fix] of [
+			["\ntimeout 590 npm run test", "\nnpm run test"],
+			['timeout 590 npm run test -- -t "a\rb"', 'npm run test -- -t "a\rb"'],
+		])
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`:\n\`\`\`\n${fix}\n\`\`\``,
+			);
 		for (const command of [
 			"timeout 590 npm run test",
 			"timeout 590 npm run test\n",
 		])
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
-				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`: ${command.slice(12)}`,
+				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`: ${command.replace(/^timeout 590 /, "")}`,
 			);
 	});
 

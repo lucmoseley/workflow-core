@@ -213,7 +213,7 @@ const fixOpener = (snapshot) =>
  * @param {string} fix
  */
 function renderReissue(opener, fix) {
-	if (!fix.trim().includes("\n") && !fix.includes("\\\n"))
+	if (!/[\r\n]/.test(fix.trimEnd()) && !fix.includes("\\\n"))
 		return `${opener}${fix}`;
 	const fence = fenceFor(fix);
 	return `${opener.trimEnd()}\n${fence}\n${fix}\n${fence}`;
