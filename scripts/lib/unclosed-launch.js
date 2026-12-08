@@ -8,13 +8,9 @@ const isImplementPrompt = (prompt) =>
 	prompt?.startsWith(IMPLEMENT_PREFIX) === true;
 
 /**
- * @typedef {object} UnclosedRecord
- * @property {string} root
- * @property {number[]} issues
- * @property {string} [prompt]
- * @property {number|null} finishedAt
- * @property {Record<string, number>|string} [acts]
- * @property {true} [gate]
+ * @typedef {Pick<import("./launch-marks.mts").LaunchMarks, "gate"> & {
+ *   root: string, issues: number[], prompt?: string,
+ *   finishedAt: number|null, acts?: Record<string, number>|string}} UnclosedRecord
  */
 
 /** @param {UnclosedRecord} l @returns {Record<string, number>|null} */
