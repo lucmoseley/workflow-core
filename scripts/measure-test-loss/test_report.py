@@ -9,7 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import blocked  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+from blocked import scan_session  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 import report  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 
 START, END = "2026-10-10T00:00:00Z", "2026-10-12T00:00:00Z"
@@ -446,7 +446,7 @@ def test_a_two_seat_session_yields_its_foreground_run_once_unlike_test_foregroun
         os.path.join(root, "-home-x-workflow-core", "s1.jsonl")
         for root in seats(tmp_path, shared, shared)
     ]
-    rows = blocked.scan_session(paths, "workflow-core", START, END, tally=Counter())
+    rows = scan_session(paths, "workflow-core", START, END, tally=Counter())
     assert [r["s"] for r in rows] == [60.0]
 
 
