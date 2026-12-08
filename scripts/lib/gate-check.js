@@ -652,7 +652,7 @@ function findAncestryTest(command) {
 }
 
 const RELEASE_ROOT =
-	"a release is a root commit, so no commit on main is its ancestor and the check never reads met (#6616)";
+	"a release is a root commit, so no commit on main is its ancestor (#6616)";
 
 const buildAncestryFix = () =>
 	isCoreRepo()
