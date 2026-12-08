@@ -1,3 +1,4 @@
+const { fenceFor } = require("./md-fence.mts");
 const {
 	carriesVar,
 	isBareSpan,
@@ -205,6 +206,18 @@ function matchDrop(words, at, drop) {
 /** @param {boolean} snapshot */
 const fixOpener = (snapshot) =>
 	`Run instead, in the foreground with the Bash tool's \`timeout: ${snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000}\`: `;
+
+/**
+ * #6705
+ * @param {string} opener
+ * @param {string} fix
+ */
+function renderReissue(opener, fix) {
+	if (!fix.trim().includes("\n") && !fix.includes("\\\n"))
+		return `${opener}${fix}`;
+	const fence = fenceFor(fix);
+	return `${opener.trimEnd()}\n${fence}\n${fix}\n${fence}`;
+}
 
 const DETACHED_TEXT = `This suite is DETACHED INSIDE THE SHELL — \`&\`, \`nohup\`, \`setsid\` or \`disown\` — so the call registers no job for the run and nothing will ever tell you it ended. \`run_in_background\` with a detachment does not help: the job is then the wrapper shell, which exits at once. An overrun is moved to the background and notifies: then ${WAIT_SLOT} A \`--full=<cause>\` or \`--queue\` run may overrun, so wrap it in \`scripts/bg-run.sh run <name>\` in the same call: a \`killed\` notification often lies, so before relaunching read \`scripts/bg-run.sh check <name>\`, which tells KILLED from DONE. If guard-suite-concurrency refuses the re-issue, no job exists: take its corrected command rather than reporting \`waiting:\`. Genuinely need the detachment? Prefix the command with \`WFC_SUITE_DETACH=1\`.`;
 
@@ -1008,7 +1021,7 @@ function decide(command, ctx) {
 		ctx,
 		portsOf,
 	);
-	let reason = `${fixOpener(snapshot)}${fix}`;
+	let reason = renderReissue(fixOpener(snapshot), fix);
 	if (snapshot && ctx.agent)
 		reason += `\nPast ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s the run moves to the background; then ${SUBAGENT_WAIT}`;
 	const subagentOverrun = snapshot
@@ -1021,7 +1034,7 @@ function decide(command, ctx) {
 	};
 	if (detached) reason += `\n${withWait(DETACHED_TEXT, overrun("detached"))}`;
 	if (timed.length > 0) reason += `\n${withWait(TIMED_TEXT, overrun("timed"))}`;
-	return { deny: ctx.corePaths(reason.replace(/\n$/, "")) };
+	return { deny: ctx.corePaths(reason) };
 }
 
 /**
