@@ -3740,8 +3740,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { coproc ( cd() { :; } ); }; f; cd /tmp",
+		"f() { time -p ( cd() { :; } ); }; f; cd /tmp",
 	])(
-		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
@@ -3778,8 +3780,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
 		"function coproc { cd() { :; }; }; \\coproc; cd /tmp",
+		"f() { time -p { cd() { :; }; }; }; f; cd /tmp",
+		"f() { for ((i = 0; i < 1; i++)); do cd() { :; }; done; }; f; cd /tmp",
 	])(
-		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6648)",
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6491, #6648)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},

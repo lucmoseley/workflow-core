@@ -12,7 +12,10 @@ const {
 const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { BodyWords } = require("./shell-body-words.mts");
+const {
+	BodyWords,
+	buildCommandOpenerAlternation,
+} = require("./shell-body-words.mts");
 const { TopScopes } = require("./shell-top-scopes.mts");
 
 /** @typedef {InstanceType<typeof BodyWords>} Body */
@@ -35,8 +38,11 @@ const COPROC_NAME_END = new RegExp(
 
 const COMMAND_STOP = ";&|(\n";
 
-const COMMAND_OPENER_END =
-	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
+const ARITHMETIC_FOR = "for";
+
+const COMMAND_OPENER_END = new RegExp(
+	`(?:${buildCommandOpenerAlternation([ARITHMETIC_FOR])})$`,
+);
 
 const TOP_STOPS = `'"\\#(){[\`${MARK_BYTES}`;
 
