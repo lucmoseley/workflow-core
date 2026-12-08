@@ -657,7 +657,7 @@ const RELEASE_ROOT =
 const buildAncestryFix = () =>
 	isCoreRepo()
 		? `\`node ${scriptPath("release-contains.js")} <sha> --pinned-by <owner/repo>\`, which prints \`met:\` or \`unmet:\``
-		: "a gate on the workflow-core issue that ships the commit, whose check is `node scripts/release-contains.js <sha> --pinned-by <owner/repo>`";
+		: "a gate on the workflow-core issue that ships the commit, whose check is workflow-core's `release-contains.js <sha> --pinned-by <owner/repo>`";
 
 /**
  * @param {string} command
