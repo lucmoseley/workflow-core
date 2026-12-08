@@ -269,6 +269,22 @@ describe("a pull request is denied", () => {
 	);
 
 	it.each([
+		"$u gh pr create",
+		"eval $1 gh pr create",
+		`$u ${"$"}{v} gh pr create --fill`,
+		"timeout 30 $u gh pr create",
+		"$(true) gh pr create",
+		"x=; $x gh pr create",
+		`${"$"}{u:-${"$"}{v}} gh pr create`,
+		`${"$"}{u:-} gh pr create`,
+		`bash -c '$u gh pr create'`,
+		`bash -c 'x=; $x gh pr create'`,
+		`bash -c 'x=$(true); $x gh pr create'`,
+	])("%s, a head bash expands to nothing (#7209)", (command) => {
+		expect(denial(command)).toContain("opens a pull request");
+	});
+
+	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
@@ -599,6 +615,18 @@ describe("what it leaves alone on gh", () => {
 			expect(denial(command)).toBeNull();
 		},
 	);
+
+	it.each([
+		"x=echo; $x gh pr create",
+		'"$u" gh pr create',
+		"a$u gh pr create",
+		`${"$"}{u:-x} gh pr create`,
+		`${"$"}{u-echo} gh pr create`,
+		"$((0)) gh pr create",
+		`bash -c 'x=echo; $x gh pr create'`,
+	])("%s, a head that cannot expand to nothing (#7209, #7277)", (command) => {
+		expect(denial(command)).toBeNull();
+	});
 
 	it.each([
 		"gh pr list --state all",

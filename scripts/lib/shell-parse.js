@@ -20,6 +20,8 @@ const {
 	decodeDollarQuote,
 	literal,
 	hasBraceExpansion,
+	isVanishable,
+	UNKNOWN_IN_SCRIPT,
 	unexpandedText,
 	typedWord,
 	commandName,
@@ -3604,9 +3606,6 @@ const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
  * #6006, #6832, #6852
  * @typedef {"strict" | "quoted" | "split" | "assign" | "eval" | "verbatim" | "script" | "script-quoted"} ExpandMode
  */
-
-/** #6866 */
-const UNKNOWN_IN_SCRIPT = "$$";
 
 /** @type {Partial<Record<ExpandMode, ExpandMode>>} */
 const SCRIPT_BASE_MODE = { script: "eval", "script-quoted": "verbatim" };
@@ -11435,7 +11434,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").InnerLaunch} InnerLaunch
  */
 
-/** @typedef {Unwrapped & { stdin: string | null }} PendingRun */
+/** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[] }} PendingRun */
 
 /**
  * @param {string[]} words
@@ -11483,7 +11482,7 @@ function unwrapArgv(argv) {
 }
 
 /**
- * @param {Unwrapped} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
  * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean }} with
  * @returns {Unwrapped}
  */
@@ -11587,7 +11586,7 @@ const buildBareRun = (words) => ({
 });
 
 /**
- * @param {Unwrapped} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
  * @param {{ stdin?: string | null, fromArgv?: boolean }} [launch]
@@ -11600,7 +11599,9 @@ const buildStrip = (
 	{ stdin = null, fromArgv = false } = {},
 ) => ({
 	ws: [...run.words],
-	wordAt: run.words.map((_, i) => (run.scriptWords === null ? i : null)),
+	wordAt:
+		run.wordAt ??
+		run.words.map((_, i) => (run.scriptWords === null ? i : null)),
 	fromArgv,
 	judged,
 	inEnv: false,
@@ -11713,13 +11714,59 @@ function stripOne(st, first, spans) {
 	const shell = stripShellIn(st, w, spans);
 	if (shell !== null) return shell;
 	const wrapper = WRAPPERS.get(w);
-	if (!wrapper) return "done";
+	if (!wrapper) return queuePastVanishableHead(st, first, spans);
 	st.inEnv = w === "env" || w === "sudo";
 	drop(st, 1);
 	if (!sweepWrapperFlags(st, wrapper, spans)) return "cut";
 	if (st.ws.length < wrapper.positionals) return "cut";
 	drop(st, wrapper.positionals);
 	return stepAfterFlags(st, wrapper, spans);
+}
+
+const LONE_PARAM = new RegExp(`^\\$(?:\\{(${NAME})\\}|(${NAME}))$`);
+
+const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
+
+/**
+ * #7277
+ * @param {Map<string, string | null> | null} vars @param {string} head
+ */
+function isSetInScript(vars, head) {
+	const m = LONE_PARAM.exec(head);
+	const assigned = m && vars?.get(m[1] ?? m[2] ?? "");
+	if (typeof assigned !== "string") return false;
+	const at = parseAssignment(assigned);
+	return at !== null && PLAIN_VALUE.test(assigned.slice(at.valueStart));
+}
+
+/**
+ * #7209
+ * @param {Strip} st @param {string} first @param {string[]} spans
+ * @returns {"done"}
+ */
+function queuePastVanishableHead(st, first, spans) {
+	if (
+		st.ws.length < 2 ||
+		!isVanishable(first, spans) ||
+		isSetInScript(st.scriptVars, first)
+	)
+		return "done";
+	st.pending.unshift(
+		buildPendingRun(st, {
+			words: st.ws.slice(1),
+			wordAt: st.wordAt.slice(1),
+			leading: [],
+			chdirs: [],
+			unread: [],
+			stdin: st.stdin,
+			lastpipeEnv: st.lastpipeEnv,
+			fallback: null,
+			envClears: [],
+			vars: st.scriptVars,
+			innermostLaunch: st.innermostLaunch,
+		}),
+	);
+	return "done";
 }
 
 /**
@@ -11839,7 +11886,7 @@ function buildStartDirs(starts, spans) {
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
  *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null,
  *   envClears: EnvClear[], innermostLaunch: InnerLaunch | null,
- *   vars: Map<string, string | null> | null }} run
+ *   vars: Map<string, string | null> | null, wordAt?: (number | null)[] }} run
  * @returns {PendingRun}
  */
 const buildPendingRun = (
@@ -11855,6 +11902,7 @@ const buildPendingRun = (
 		envClears,
 		innermostLaunch,
 		vars,
+		wordAt,
 	},
 ) => ({
 	envClears: [...st.envClears, ...envClears],
@@ -11877,6 +11925,7 @@ const buildPendingRun = (
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 	scriptVars: vars,
 	fallback: likelierFallback(st.fallback, fallback),
+	...(wordAt && { wordAt }),
 });
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
