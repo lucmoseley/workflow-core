@@ -791,11 +791,11 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	it.each([
 		[
 			"git push origin feature-x && git push origin feature-y",
-			"This publishes a branch other than main, feature-x: git push origin feature-x ",
+			"This publishes a branch other than main, feature-x: git push origin feature-x",
 		],
 		[
 			"gh pr create && gh api -X POST repos/o/r/pulls",
-			"This opens a pull request: gh pr create ",
+			"This opens a pull request: gh pr create",
 		],
 	])("names the first of two refusals in %s", (command, first) => {
 		expect(denial(command)?.split("\n")[0]).toBe(first);
