@@ -497,6 +497,33 @@ describe("task: one run's sandbox", () => {
 		);
 	});
 
+	it("regenerates each derived file from the start commit, so no stored patch carries a hunk of one (#6533)", () => {
+		const repo = sourceRepo();
+		const patch = path.join(tmp, "landing.patch");
+		fs.writeFileSync(patch, git(repo, "diff", "HEAD~1", "HEAD").stdout);
+		fs.mkdirSync(path.join(repo, "scripts"));
+		fs.mkdirSync(path.join(repo, "docs"));
+		fs.writeFileSync(
+			path.join(repo, "scripts", "generate-test-read-edges.js"),
+			'const { execFileSync } = require("node:child_process");\nrequire("node:fs").writeFileSync("docs/test-read-edges.json", execFileSync("git", ["show", "HEAD:f.txt"]));\n',
+		);
+		fs.writeFileSync(
+			path.join(repo, "docs", "test-read-edges.json"),
+			"after\n",
+		);
+		git(repo, "add", "scripts", "docs");
+		git(repo, "commit", "--quiet", "-m", "a generator");
+		const base = git(repo, "rev-parse", "HEAD").stdout.trim();
+		const r = buildTask(repo, "--unapply", patch);
+		expect(r.code, r.err).toBe(0);
+		const { repo: clone } = JSON.parse(r.out);
+		expect(git(clone, "show", "HEAD:docs/test-read-edges.json").stdout).toBe(
+			"before\n",
+		);
+		expect(git(clone, "status", "--porcelain", "--", "docs").stdout).toBe("");
+		expect(git(clone, "rev-parse", "HEAD~1").stdout.trim()).toBe(base);
+	});
+
 	it("reverse-applies an --unapply patch by its context alone, at a twin of the section it names, as arm-tasks.test.ts pins it (#3979)", () => {
 		const repo = sourceRepo();
 		const section = "p\nq\nr\nx\ns\nt\nu\n";

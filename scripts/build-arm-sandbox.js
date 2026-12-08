@@ -17,6 +17,7 @@ const { writeFd } = require("./lib/write-fd.js");
 const { jobStorePath } = require("./lib/job-paths.js");
 const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 const { escapeRe } = require("./lib/regex-group.mts");
+const { REGENERATED_FILES } = require("./lib/regenerated-files.js");
 const {
 	SELF_PLUGIN_DIR,
 	SELF_PLUGIN_ID,
@@ -481,6 +482,16 @@ function startTask(clone, reverts, unapplied, at) {
 	}
 	git(clone, ["reset", "--quiet", "--soft", start]);
 	git(clone, [...identity, "commit", "--quiet", "-m", "Start the task"]);
+	for (const [file, { generator }] of REGENERATED_FILES) {
+		if (!fs.existsSync(path.join(clone, file))) continue;
+		execFileSync(process.execPath, [path.join(clone, generator)], {
+			cwd: clone,
+			stdio: "pipe",
+		});
+		git(clone, ["add", "--", file]);
+	}
+	if (git(clone, ["diff", "--cached", "--name-only"]) !== "")
+		git(clone, [...identity, "commit", "--quiet", "--amend", "--no-edit"]);
 	return null;
 }
 

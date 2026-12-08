@@ -201,6 +201,18 @@ describe("the committed task set", () => {
 		).toEqual([]);
 	});
 
+	it("carries no hunk of a generated-only file in any patch, the sandbox regenerating it instead (#6533)", () => {
+		const generated = fs
+			.readdirSync(path.join(ROOT, "scripts/arm-tasks"))
+			.filter((f) => f.endsWith(".patch"))
+			.flatMap((f) =>
+				[...patchPaths(taskPatch(f), "---"), ...patchPaths(taskPatch(f), "+++")]
+					.filter((p) => classes[p]?.class === "generated-only")
+					.map((p) => `${f}: ${p}`),
+			);
+		expect([...new Set(generated)]).toEqual([]);
+	});
+
 	it("rebuilds a starting tree that declares no name it never reads, so no unused name hints at the fix (#6294)", () => {
 		const rebuilt = tasks.flatMap((t) =>
 			t.fix ? rebuildStart(ROOT, taskPatch(t.fix), t.id) : [],
