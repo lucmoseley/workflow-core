@@ -593,18 +593,43 @@ describe("planStaleRun: the catalogue", () => {
 						],
 					}),
 				],
-				checkFindings: [
-					{ tag: "MANY-TAKES", number: 1 },
-					{ tag: "HUMAN-UNREVIEWED", number: 3 },
-				],
+				checkFindings: [{ tag: "MANY-TAKES", number: 1 }],
 			}),
 		]);
 		expect(texts(p)).toEqual([
 			"o/r#1 MANY-TAKES",
 			"o/r#2 parked, its park marker is gone",
-			"o/r#3 HUMAN-UNREVIEWED",
 			"o/r#3 urgent, held on an answer 15 d",
 		]);
+	});
+
+	it("C8, not C5: an unreviewed takes:human is owed once and lists no session line, #6566", () => {
+		const p = buildPlan([
+			buildRepo({
+				issues: [buildIssue(1, { labels: ["takes:human"] })],
+				checkFindings: [{ tag: "HUMAN-UNREVIEWED", number: 1 }],
+			}),
+		]);
+		expect(p.lines).toEqual([]);
+		expect(p.owed.map((o: { number: number }) => o.number)).toEqual([1]);
+	});
+
+	it("C8: a takes:human blocked by an open issue is owed only once its blocker closes, #6566", () => {
+		const planWith = (state: string) =>
+			buildPlan([
+				buildRepo({
+					issues: [
+						buildIssue(1, {
+							labels: ["takes:human"],
+							blockedBy: [{ repo: null, number: 2, state }],
+						}),
+					],
+				}),
+			]);
+		expect(planWith("open").owed).toEqual([]);
+		expect(
+			planWith("closed").owed.map((o: { number: number }) => o.number),
+		).toEqual([1]);
 	});
 
 	it("C6: releases only an ended holder's claim, reports a live or unrecorded one", () => {

@@ -42,12 +42,7 @@ const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
 const ROUND = /❓ \*\*Q/;
-const LABEL_TAGS = new Set([
-	"NO-TAKES",
-	"MANY-TAKES",
-	"CONTRADICTED",
-	"HUMAN-UNREVIEWED",
-]);
+const LABEL_TAGS = new Set(["NO-TAKES", "MANY-TAKES", "CONTRADICTED"]);
 const EDGE_TAGS = new Set(["SHIPPED-GATED", "PROSE-BLOCKED"]);
 const CONTAINER_TAGS = new Set(["STALE-CONTAINER", "UNMARKED-CONTAINER"]);
 const PLACEMENT_TAGS = new Set(["UNDISCHARGED-MAP", "UNPLACED"]);
@@ -844,8 +839,10 @@ function planOwed(rc, iss, tl) {
 	};
 	const roundAt = openRoundAt(iss, tl);
 	if (roundAt) return asked(roundAt);
-	if (iss.labels.includes(HUMAN_LABEL))
+	if (iss.labels.includes(HUMAN_LABEL)) {
+		if (iss.blockedBy.some((b) => b.state === "open")) return null;
 		return asked(labelledAt(tl, HUMAN_LABEL) ?? iss.createdAt);
+	}
 	if (!iss.labels.includes(PARKED_LABEL) || !planParkedOnQuestion(rc, n))
 		return null;
 	if (answeredAfter(tl, labelledAt(tl, PARKED_LABEL)))
