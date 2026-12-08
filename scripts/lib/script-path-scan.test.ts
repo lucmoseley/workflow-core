@@ -180,7 +180,6 @@ describe("messages a shipped script prints", () => {
 					].includes(f),
 			)
 			.map((f) => path.join(__dirname, f)),
-		path.join(SCRIPTS, "place-new-issue.sh"),
 		path.join(SCRIPTS, "inject-tracker-docs.js"),
 		path.join(SCRIPTS, "concision-backstop.sh"),
 	];
