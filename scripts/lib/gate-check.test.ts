@@ -366,7 +366,7 @@ describe("a check that tests a release by git ancestry (#6616)", () => {
 			),
 		);
 		expect(refusals[0]).toContain(
-			"a gate on the workflow-core issue that ships the commit",
+			"a gate on the workflow-core issue that ships the commit, whose check is `node scripts/release-contains.js <sha> --pinned-by <owner/repo>`",
 		);
 	});
 });
