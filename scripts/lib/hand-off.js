@@ -1,3 +1,5 @@
+const { fenceFor } = require("./md-fence.mts");
+
 const HEADER = "**Hand-off:**";
 // GitHub refuses a comment body past 65,536 characters: https://github.com/dead-claudia/github-limits
 const COMMENT_LIMIT = 65_536;
@@ -136,14 +138,6 @@ function handOffFaults(body, question) {
 	faults.push(...diffFaults(h));
 	return faults;
 }
-
-/**
- * @param {string} text
- */
-const fenceFor = (text) =>
-	"`".repeat(
-		Math.max(3, ...(text.match(/`+/g) ?? []).map((r) => r.length + 1)),
-	);
 
 /**
  * @param {{head: string, narration: string, base: string, done: string,

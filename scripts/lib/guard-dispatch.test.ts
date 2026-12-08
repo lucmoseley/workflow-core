@@ -960,6 +960,7 @@ describe("the manifest", () => {
 				"closed",
 				"function",
 			],
+			["guard-node-modules-stray", "Bash", "open", "function"],
 			["guard-scratch-overwrite", "Write", "closed", "function"],
 			["guard-self-match", "Bash", "closed", "function"],
 			["guard-wait-loop", "Bash", "closed", "function"],
@@ -1039,6 +1040,11 @@ describe("the manifest", () => {
 			"guard-round-holds": ["Bash(gh *)"],
 			"guard-review-comment": ["Bash(gh *)"],
 			"guard-rm-unchecked": ["Bash(*rm *)"],
+			"guard-node-modules-stray": [
+				"Bash(*node_modules*)",
+				"Bash(*--prefix*)",
+				"Bash(*npm *-C *)",
+			],
 			"guard-npm-install": ["Bash(*npm *)", "Bash(*npx *)"],
 			"guard-pip-install": ["Bash(*pip*)", "Bash(*uv *)", "Bash(*uvx*)"],
 			"guard-anthropic-report": [

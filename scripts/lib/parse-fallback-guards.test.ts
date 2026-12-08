@@ -162,6 +162,10 @@ const TRIGGERS: Record<
 		command: "echo x > .foo",
 		ctx: () => ({ root: "/repo", tree: () => fakeTreePorts({}) }),
 	},
+	"guard-node-modules-stray": {
+		command: "ln -s /wt/node_modules /tmp/node_modules",
+		ctx: () => ({ root: "/repo", tree: () => fakeTreePorts({}) }),
+	},
 	"guard-recursive-dot-read": {
 		command: "grep -r foo node_modules",
 		ctx: () =>
@@ -354,6 +358,7 @@ const STDIN_SCRIPT_BLIND = new Set<string>([
 	"guard-job-dir-scratch",
 	"guard-npm-install",
 	"guard-main-checkout-write",
+	"guard-node-modules-stray",
 	"guard-pip-install",
 	"guard-rm-unchecked",
 	"guard-root-scratch",
