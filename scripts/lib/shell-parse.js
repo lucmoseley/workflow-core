@@ -4048,7 +4048,7 @@ function commandFallback(parsed, segIdx, inherited) {
 /** @typedef {Map<string, string | null>} GitEnv */
 
 /**
- * @typedef {WalkOwn & Bindings} Walk
+ * @typedef {WalkOwn & Bound} Walk
  */
 
 /**
@@ -4061,9 +4061,9 @@ function commandFallback(parsed, segIdx, inherited) {
  * @property {string} cwdLost
  * @property {boolean} aliasWritten
  * @property {GitEnv} gitEnv
- * @property {(Bindings & { dirs: import("./shell-dirs.js").DirsState,
+ * @property {{ bindings: Bindings, dirs: import("./shell-dirs.js").DirsState,
  *   names: string[], noRedirects: boolean, gitEnv: GitEnv,
- *   vars: ScopeVars })[]} stack
+ *   vars: ScopeVars }[]} stack
  * @property {ApartSaved[]} apart
  * @property {ApartSaved[]} openLoops
  * @property {WalkMoves[]} bodyMoves
@@ -4115,7 +4115,7 @@ const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
 	cwdLost: "",
 	aliasWritten: false,
 	gitEnv: new Map(),
-	...emptyBindings(),
+	...emptyBound(),
 	stack: [],
 	apart: [],
 	openLoops: [],
@@ -4140,7 +4140,7 @@ function eachSegment(walk, fn) {
 	walk.parsed.segments.forEach((typed, segIdx) => {
 		pushApart(walk.apart, walk.parsed, segIdx, {
 			snapshot: () => apartSnapshot(walk),
-			coprocRedefinable: walk.coprocRedefinable,
+			coprocRedefinable: walk.bindings.coprocRedefinable,
 		});
 		const call = callEndingAt(
 			walk.parsed,
@@ -4159,7 +4159,7 @@ function eachSegment(walk, fn) {
 			const moved = movesOver(walk, call.head, call.end, step);
 			const own = isSureAssignment(
 				{ parsed: walk.parsed, segIdx: call.head },
-				walk.coprocRedefinable,
+				walk.bindings.coprocRedefinable,
 			)
 				? moved
 				: null;
@@ -4276,7 +4276,10 @@ function stepSegment(walk, typed, segIdx, fn) {
 	if (command === null) return null;
 	const { segment, head } = command;
 	settleCwdDoubt(walk, head);
-	walk.functions = withDefinitions(walk.functions, parsed, head);
+	walk.bindings = {
+		...walk.bindings,
+		functions: withDefinitions(walk.bindings.functions, parsed, head),
+	};
 	const cw = expandRunWords(
 		chainWords(parsed, command, walk.noRedirects),
 		walk.scope,
@@ -4288,16 +4291,14 @@ function stepSegment(walk, typed, segIdx, fn) {
 		{
 			text: (w) => headText(w, walk.scope),
 			isNumberName: (name) => isKnownNumber(lookupVar(name, walk.scope)),
-			aliases: walk.aliases,
-			aliasValues: walk.aliasValues,
-			aliasesUnread: walk.aliasesUnread,
+			bindings: walk.bindings,
 			integers: walk.integers,
 		},
 	);
 	if (rebinding.movesCwd) doubtAliasCall(walk, head, segment);
 	fn(segment, cw, head);
 	harvestSegment(walk, cw, head);
-	Object.assign(walk, withRebinding(walk, rebinding));
+	Object.assign(walk, withRebound(walk, rebinding));
 	walk.stack = withEnclosingRebinding(walk.stack, rebinding);
 	return cw;
 }
@@ -4439,7 +4440,7 @@ function calledDefinition(walk, cw, segIdx) {
 	const word = cw?.ran ? cw.words[cw.wi] : undefined;
 	if (cw === null || word === undefined) return null;
 	const name = headText(word, walk.scope);
-	if (name === null || !walk.functions.has(name)) return null;
+	if (name === null || !walk.bindings.functions.has(name)) return null;
 	const named = shellDefinitions(walk.parsed).definitions.filter(
 		(d) => d.name === name,
 	);
@@ -4664,7 +4665,7 @@ function apartAt(walk, spans, segIdx) {
 	);
 	if (around.length === 0) return "runs";
 	return around.every(
-		(span) => span.last || (span.coproc && walk.coprocRedefinable),
+		(span) => span.last || (span.coproc && walk.bindings.coprocRedefinable),
 	)
 		? "escapes"
 		: "kept";
@@ -4693,7 +4694,7 @@ function passCwdTarget(walk, cw, segIdx) {
 		isSpliceUnread(parsed, segIdx, scope) ||
 		isCwdLosingCommand(texts) ||
 		(cw.ran && isMaybeCd(own, codeReading(walk, segIdx))) ||
-		isAliasCallMovingCwd(called, walk);
+		isAliasCallMovingCwd(called, walk.bindings);
 	return mayMove ? "" : null;
 }
 
@@ -4837,7 +4838,7 @@ function harvestSegment(walk, cw, segIdx) {
 	if (cw.ran)
 		scope.allexport = allexportAfter(scope.allexport, command, {
 			sure: sureAlready,
-			functions: walk.functions,
+			functions: walk.bindings.functions,
 		});
 	const chainEnd = sureAlready ? null : andChainEnd(parsed, segIdx);
 	const sureHere = sureAlready || chainEnd !== null;
@@ -5142,29 +5143,9 @@ const buildScratchScope = (scope, vars) => ({
 
 /** @param {Walk} walk */
 function openScope(walk) {
-	const { dirs, cwdNames: names, noRedirects, gitEnv } = walk;
-	const {
-		functions,
-		coprocRedefinable,
-		aliases,
-		aliasValues,
-		aliasesUnread,
-		integers,
-	} = walk;
+	const { bindings, dirs, cwdNames: names, noRedirects, gitEnv } = walk;
 	const vars = copyVars(walk.scope);
-	walk.stack.push({
-		dirs,
-		names,
-		noRedirects,
-		gitEnv,
-		functions,
-		coprocRedefinable,
-		aliases,
-		aliasValues,
-		aliasesUnread,
-		integers,
-		vars,
-	});
+	walk.stack.push({ bindings, dirs, names, noRedirects, gitEnv, vars });
 	walk.dirs = openChainScope(dirs);
 	if (walk.arLast === "open-empty") {
 		walk.noRedirects = true;
@@ -5239,11 +5220,7 @@ function closeScope(walk) {
 		walk.cwdNames = back.names;
 		walk.noRedirects = back.noRedirects;
 		walk.gitEnv = back.gitEnv;
-		walk.functions = back.functions;
-		walk.coprocRedefinable = back.coprocRedefinable;
-		walk.aliases = back.aliases;
-		walk.aliasValues = back.aliasValues;
-		walk.aliasesUnread = back.aliasesUnread;
+		walk.bindings = back.bindings;
 		Object.assign(walk.scope, back.vars);
 	}
 	walk.arLast = "";
@@ -5483,7 +5460,12 @@ function cdResolved(walk, words, segIdx) {
 	const texts = literalTexts(words, walk.scope.spans);
 	if (
 		isCwdLosingCommand(texts) ||
-		isShadowed(walk.functions, walk.parsed, segIdx, texts[0] ?? head) ||
+		isShadowed(
+			walk.bindings.functions,
+			walk.parsed,
+			segIdx,
+			texts[0] ?? head,
+		) ||
 		arg === undefined ||
 		// #7231
 		hasBraceExpansion(arg, walk.scope.spans)
@@ -5924,7 +5906,7 @@ function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
  */
 
 /**
- * @typedef {ScriptOwn & Bindings} ScriptState
+ * @typedef {ScriptOwn & Bound} ScriptState
  */
 
 /**
@@ -6002,7 +5984,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		locals: new Map(),
 		lost: [],
 		unread: [],
-		...emptyBindings(),
+		...emptyBound(),
 		cdAt: -1,
 	};
 	/** @type {ScriptState[]} */
@@ -6047,7 +6029,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	parsed.segments.forEach((segment, segIdx) => {
 		pushApart(apart, parsed, segIdx, {
 			snapshot: () => scriptSnapshot(state),
-			coprocRedefinable: state.coprocRedefinable,
+			coprocRedefinable: state.bindings.coprocRedefinable,
 		});
 		const call = callEndingAt(parsed, possibleRuns, segIdx, bodyMoves);
 		const before = call ? scriptSnapshot(state) : null;
@@ -6097,7 +6079,7 @@ function doubtScriptBodyWrites(state, parsed, segIdx) {
  * @returns {ScriptState}
  */
 function doubtScriptCall(state, bodyMoves, before, where) {
-	const own = isSureAssignment(where, state.coprocRedefinable)
+	const own = isSureAssignment(where, state.bindings.coprocRedefinable)
 		? scriptMoves(state, before).names
 		: [];
 	return bodyMoves.reduce(
@@ -6229,8 +6211,9 @@ function stepScriptCommand(
 ) {
 	const ends = chainEndDepth(parsed, head);
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
-	const functions = withDefinitions(next.functions, parsed, head);
-	if (functions !== next.functions) next = { ...next, functions };
+	const functions = withDefinitions(next.bindings.functions, parsed, head);
+	if (functions !== next.bindings.functions)
+		next = { ...next, bindings: { ...next.bindings, functions } };
 	const cw = chainWords(parsed, { segment, head });
 	const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 	const rebinding = rebindingAt(
@@ -6239,9 +6222,7 @@ function stepScriptCommand(
 		{
 			text: (w) => knownText(w, spans),
 			isNumberName: (name) => isScriptNumberName(next, name, spans),
-			aliases: next.aliases,
-			aliasValues: next.aliasValues,
-			aliasesUnread: next.aliasesUnread,
+			bindings: next.bindings,
 			integers: next.integers,
 		},
 	);
@@ -6267,10 +6248,10 @@ function stepScriptCommand(
 			...next,
 			allexport: allexportAfter(next.allexport, knownCommand(cw, spans), {
 				sure: isSureMove(parsed, head, {
-					coprocRedefinable: next.coprocRedefinable,
+					coprocRedefinable: next.bindings.coprocRedefinable,
 					ownRun: true,
 				}),
-				functions: next.functions,
+				functions: next.bindings.functions,
 			}),
 		};
 	const losing = loseScriptWrites(next, cw, spans);
@@ -6278,7 +6259,7 @@ function stepScriptCommand(
 		? stepScript(losing, cw, where)
 		: assignAlone(losing, cw.words, assigned, where);
 	return {
-		state: { ...stepped, ...withRebinding(stepped, rebinding) },
+		state: { ...stepped, ...withRebound(stepped, rebinding) },
 		rebinding,
 	};
 }
@@ -6424,7 +6405,7 @@ function assignAlone(state, words, assigned, where) {
 		settleLost(
 			state.lost,
 			set,
-			isSureAssignment(where, state.coprocRedefinable),
+			isSureAssignment(where, state.bindings.coprocRedefinable),
 		),
 		lostTo,
 		false,
@@ -6476,8 +6457,11 @@ const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
 	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: false });
 
 /** @param {Walk} walk @param {number} segIdx */
-const isSureWrite = ({ parsed, coprocRedefinable }, segIdx) =>
-	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: true });
+const isSureWrite = ({ parsed, bindings }, segIdx) =>
+	isSureMove(parsed, segIdx, {
+		coprocRedefinable: bindings.coprocRedefinable,
+		ownRun: true,
+	});
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
 const settleLost = (lost, names, sure) =>
@@ -6513,11 +6497,7 @@ function stepScript(state, cw, where) {
 		spans,
 		callerScope: null,
 		vars: {},
-		functions: state.functions,
-		aliases: state.aliases,
-		aliasValues: state.aliasValues,
-		aliasesUnread: state.aliasesUnread,
-		coprocRedefinable: state.coprocRedefinable,
+		bindings: state.bindings,
 		bodyMovesCwd: true,
 	})
 		? loseEveryName(cdInScript(state, own, where, true))
@@ -6566,7 +6546,9 @@ function scriptWrites(command) {
  * @returns {ScriptState}
  */
 function exportInScript(state, command, args, where) {
-	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
+	if (
+		isNeverReached(where.parsed, where.segIdx, state.bindings.coprocRedefinable)
+	)
 		return state;
 	const { spans } = where;
 	const exported = exportArgs(args, spans);
@@ -6574,7 +6556,7 @@ function exportInScript(state, command, args, where) {
 		exported.map((a) => a.text),
 		command.kind === "drop" && command.head === "unset",
 	);
-	const sure = isSureAssignment(where, state.coprocRedefinable);
+	const sure = isSureAssignment(where, state.bindings.coprocRedefinable);
 	const lost = settleLost(settleLost(state.lost, set, sure), lostTo, false);
 	const next = { ...exportWords(state, command, args, { spans, sure }), lost };
 	if (sure) return next;
@@ -6660,14 +6642,16 @@ function scriptVars(state) {
  * @returns {ScriptState}
  */
 function cdInScript(state, own, where, mayMove) {
-	if (isNeverReached(where.parsed, where.segIdx, state.coprocRedefinable))
+	if (
+		isNeverReached(where.parsed, where.segIdx, state.bindings.coprocRedefinable)
+	)
 		return { ...state, cdAt: -1 };
 	const texts = own.map((w) => literal(w, where.spans).text);
 	const [head, arg] = texts;
 	const known =
 		!mayMove &&
 		head === "cd" &&
-		!isShadowed(state.functions, where.parsed, where.segIdx, head) &&
+		!isShadowed(state.bindings.functions, where.parsed, where.segIdx, head) &&
 		arg !== undefined &&
 		!arg.startsWith("-") &&
 		own[1];
@@ -9424,8 +9408,7 @@ function buildReadCommand(words, spans, text) {
 /**
  * @param {Parsed} parsed
  * @param {{ segment: string, head: number, cw: CommandWords }} at
- * @param {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread" |
- *   "integers"> & {
+ * @param {{ bindings: AliasBindings, integers: ReadonlySet<string>,
  *   text: (word: string) => string | null, isNumberName: IsNumberName }} reading
  * @returns {Rebinding}
  */
@@ -9440,13 +9423,15 @@ function rebindingAt(parsed, { segment, head, cw }, reading) {
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
 	const isRunByCall = (/** @type {(word: string) => boolean} */ runner) =>
-		called.some((word) => isRunByAlias(word, reading, runner, new Set()));
-	if (called.some((word) => isAliasCall(word, reading)))
+		called.some((word) =>
+			isRunByAlias(word, reading.bindings, runner, new Set()),
+		);
+	if (called.some((word) => isAliasCall(word, reading.bindings)))
 		return {
 			...UNBOUND,
 			commands: UNSHOWN_REDEFINABLE,
 			reachesEnclosing: true,
-			movesCwd: isAliasCallMovingCwd(called, reading),
+			movesCwd: isAliasCallMovingCwd(called, reading.bindings),
 			aliasesUnread: isRunByCall(isAliasDefiner),
 		};
 	if (isRunApart(parsed, head)) return UNBOUND;
@@ -9556,13 +9541,13 @@ const ALIAS_NAME = /^[^\s/$`\\'"|&;()<>]+$/;
 /** @param {string} word */
 const isCwdMover = (word) => CWD_MOVERS.has(word);
 
-/** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBound */
+/** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBindings */
 
-/** @param {string} word @param {AliasBound} bound */
+/** @param {string} word @param {AliasBindings} bound */
 const isAliasCall = (word, bound) =>
 	bound.aliases.has(word) || (bound.aliasesUnread && ALIAS_NAME.test(word));
 
-/** @param {string[]} called @param {AliasBound} bound */
+/** @param {string[]} called @param {AliasBindings} bound */
 const isAliasCallMovingCwd = (called, bound) =>
 	called.some((word) => isAliasCall(word, bound)) &&
 	(bound.aliasesUnread ||
@@ -9621,30 +9606,26 @@ function withValues(map, added) {
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
  *   aliases: ReadonlySet<string>,
  *   aliasValues: ReadonlyMap<string, readonly string[]>,
- *   aliasesUnread: boolean, integers: ReadonlySet<string> }} Bindings
+ *   aliasesUnread: boolean }} Bindings
+ * @typedef {{ bindings: Bindings, integers: ReadonlySet<string> }} Bound
  * @typedef {{ name: string, value: string }} AliasValue
  */
 
-/** @returns {Bindings} */
-const emptyBindings = () => ({
-	functions: new Set(),
-	coprocRedefinable: false,
-	aliases: new Set(),
-	aliasValues: new Map(),
-	aliasesUnread: false,
+/** @returns {Bound} */
+const emptyBound = () => ({
+	bindings: {
+		functions: new Set(),
+		coprocRedefinable: false,
+		aliases: new Set(),
+		aliasValues: new Map(),
+		aliasesUnread: false,
+	},
 	integers: new Set(),
 });
 
-/** @param {Bindings} state @param {Rebinding} rebinding @returns {Bindings} */
+/** @param {Bindings} bindings @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{
-		functions,
-		coprocRedefinable,
-		aliases,
-		aliasValues,
-		aliasesUnread,
-		integers,
-	},
+	{ functions, coprocRedefinable, aliases, aliasValues, aliasesUnread },
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
@@ -9652,17 +9633,25 @@ const withRebinding = (
 	aliases: withNames(aliases, rebinding.aliases),
 	aliasValues: withValues(aliasValues, rebinding.aliasValues),
 	aliasesUnread: aliasesUnread || rebinding.aliasesUnread,
+});
+
+/** @param {Bound} bound @param {Rebinding} rebinding @returns {Bound} */
+const withRebound = ({ bindings, integers }, rebinding) => ({
+	bindings: withRebinding(bindings, rebinding),
 	integers: withNames(integers, rebinding.integers),
 });
 
 /**
- * @template {Bindings} F
+ * @template {{ bindings: Bindings }} F
  * @param {readonly F[]} frames @param {Rebinding} rebinding
  * @returns {F[]}
  */
 const withEnclosingRebinding = (frames, rebinding) =>
 	rebinding.reachesEnclosing
-		? frames.map((frame) => ({ ...frame, ...withRebinding(frame, rebinding) }))
+		? frames.map((frame) => ({
+				...frame,
+				bindings: withRebinding(frame.bindings, rebinding),
+			}))
 		: [...frames];
 
 /** @param {CommandWords} cw @param {ReadCommand} command */
@@ -10312,12 +10301,12 @@ function isSureMove(parsed, segIdx, { coprocRedefinable, ownRun }) {
  * @param {Parsed} parsed
  * @param {number} segIdx
  * @param {string[]} own
- * @param {{ cdAt: number, coprocRedefinable: boolean }} at
+ * @param {{ cdAt: number, bindings: Pick<Bindings, "coprocRedefinable"> }} at
  * @returns {{ holds: "if-dir" | "maybe", afterFailed: boolean,
  *   chained: boolean, depth: number, cdAt: number }}
  */
-function classifyCd(parsed, segIdx, own, { cdAt, coprocRedefinable }) {
-	const opens = isSurelyReached(parsed, segIdx, coprocRedefinable);
+function classifyCd(parsed, segIdx, own, { cdAt, bindings }) {
+	const opens = isSurelyReached(parsed, segIdx, bindings.coprocRedefinable);
 	const afterFailed = isAfterCd(parsed, segIdx, cdAt);
 	return {
 		holds:
@@ -10374,7 +10363,7 @@ function setCdSets(scope, before, after) {
  */
 function stepCwd(walk, own, segIdx, isDir) {
 	if (!isCwdMovingCommand(literalTexts(own, walk.scope.spans))) return false;
-	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) {
+	if (isNeverReached(walk.parsed, segIdx, walk.bindings.coprocRedefinable)) {
 		walk.cdAt = -1;
 		return true;
 	}
@@ -10424,7 +10413,7 @@ function stepCodeCwd(walk, own, segIdx, isDir) {
 	const { scope } = walk;
 	if (
 		!isMaybeCd(own, codeReading(walk, segIdx)) ||
-		isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)
+		isNeverReached(walk.parsed, segIdx, walk.bindings.coprocRedefinable)
 	)
 		return;
 	const { cdAt, ...move } = classifyCd(walk.parsed, segIdx, own, walk);
@@ -10450,17 +10439,13 @@ function codeReading(walk, segIdx) {
 			inFunction: isInFunction(scope, walk.parsed, segIdx),
 		},
 		vars: scope.vars,
-		functions: walk.functions,
-		aliases: walk.aliases,
-		aliasValues: walk.aliasValues,
-		aliasesUnread: walk.aliasesUnread,
-		coprocRedefinable: walk.coprocRedefinable,
+		bindings: walk.bindings,
 		bodyMovesCwd: walk.bodyMoves.some((moves) => moves.cwd !== null),
 	};
 }
 
 /**
- * @typedef {Omit<Bindings, "integers"> & {
+ * @typedef {{ bindings: Bindings,
  *   text: (word: string) => string | null,
  *   argText: (word: string) => string | null,
  *   spans: string[],
@@ -10492,15 +10477,7 @@ function isCwdKeepingEval(args, reading) {
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
-	const { functions, aliases, aliasValues, aliasesUnread, coprocRedefinable } =
-		reading;
-	Object.assign(inner, {
-		functions,
-		aliases,
-		aliasValues,
-		aliasesUnread,
-		coprocRedefinable,
-	});
+	inner.bindings = reading.bindings;
 	let callsOuter = false;
 	eachSegment(inner, (_segment, cw, segIdx) => {
 		const own = cw.words.slice(cw.wi);
@@ -10514,7 +10491,7 @@ function isCwdKeepingEval(args, reading) {
 			head === "alias" ||
 			(typeof head === "string" &&
 				reading.bodyMovesCwd &&
-				reading.functions.has(head));
+				reading.bindings.functions.has(head));
 		stepRunCwd(inner, own, segIdx, () => false);
 	});
 	return (
@@ -10761,16 +10738,20 @@ function trackExport(walk, own, segIdx) {
 	const { head, rest } = splitHead(own, "trackExport");
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
-	if (isNeverReached(walk.parsed, segIdx, walk.coprocRedefinable)) return true;
+	if (isNeverReached(walk.parsed, segIdx, walk.bindings.coprocRedefinable))
+		return true;
 	const shadowed = isShadowed(
-		walk.functions,
+		walk.bindings.functions,
 		walk.parsed,
 		segIdx,
 		literalTexts(own, walk.scope.spans)[0] ?? head,
 	);
 	const sure =
 		!shadowed &&
-		isSureAssignment({ parsed: walk.parsed, segIdx }, walk.coprocRedefinable);
+		isSureAssignment(
+			{ parsed: walk.parsed, segIdx },
+			walk.bindings.coprocRedefinable,
+		);
 	const chainEnd = sure || shadowed ? null : andChainEnd(walk.parsed, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),
