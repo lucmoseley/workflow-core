@@ -3957,6 +3957,8 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} path
  */
 
+/** @typedef {{ creates?: boolean }} TargetOpts */
+
 /**
  * @typedef {object} WriteTarget
  * @property {"write" | "move-source" | "delete"} mode
@@ -3978,7 +3980,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {(judged?: string[]) => [CommandRun, ...CommandRun[]]} runs
  * @property {() => Redirect[]} redirects
- * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
+ * @property {(words?: string[], cwd?: string, opts?: TargetOpts) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
@@ -5615,13 +5617,18 @@ function walkCommands(parsed, fn, ports) {
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
 				}),
 				redirects,
-				writeTargets: (w = own, cwd = cwdOf(walk)) =>
-					writeTargets(w, parseRedirects(redirs, scope, at(cwd)), {
-						spans: scope.spans,
-						resolveAbs: at(cwd),
-						resolve: (word) => resolveWord(word, scope),
-						isDir: ports.isDir,
-					}),
+				writeTargets: (w = own, cwd = cwdOf(walk), opts = {}) =>
+					writeTargets(
+						w,
+						parseRedirects(redirs, scope, at(cwd)),
+						{
+							spans: scope.spans,
+							resolveAbs: at(cwd),
+							resolve: (word) => resolveWord(word, scope),
+							isDir: ports.isDir,
+						},
+						opts,
+					),
 				resolveWord: (word) => resolveWord(word, scope),
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
@@ -11160,9 +11167,10 @@ function recordAssignment(scope, name, val) {
  * @param {string[]} words
  * @param {Redirect[]} redirects
  * @param {{ spans: string[], resolveAbs: (w: string) => string, resolve: (w: string) => string | null, isDir: (p: string) => boolean }} ctx
+ * @param {TargetOpts} [opts]
  * @returns {WriteTarget[]}
  */
-function writeTargets(words, redirects, ctx) {
+function writeTargets(words, redirects, ctx, { creates = false } = {}) {
 	/** @type {WriteTarget[]} */
 	const rows = [];
 	let route = "redirect";
@@ -11180,6 +11188,7 @@ function writeTargets(words, redirects, ctx) {
 	const [sub] = args;
 	route = base === "git" && sub !== undefined ? `git ${sub}` : base;
 	COMMAND_TARGETS.get(base)?.(args, add, ctx);
+	if (creates) CREATE_TARGETS.get(base)?.(args, add, ctx);
 	return rows;
 }
 
@@ -11217,6 +11226,57 @@ const COMMAND_TARGETS = new Map([
 	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
 	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
+
+/**
+ * @type {Map<string, (args: string[], add: AddTarget, ctx: TargetCtx) => void>}
+ */
+const CREATE_TARGETS = new Map([
+	["ln", (args, add, ctx) => linkTargets(args, add, ctx)],
+	[
+		"mkdir",
+		(args, add, ctx) =>
+			bareTargets(
+				{ mode: "write", skip: ["-m", "--mode", "--context"] },
+				args,
+				add,
+				ctx,
+			),
+	],
+	["npm", (args, add, ctx) => npmPrefixTargets(args, add, ctx)],
+]);
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function linkTargets(args, add, ctx) {
+	const { dest, srcs } = parseCopyArgs(args, ctx);
+	const [only, ...more] = srcs;
+	if (dest || only === undefined || more.length > 0)
+		return copyTargets("ln", args, add, ctx);
+	addIntoTarget(only, { base: ".", dpath: ctx.resolveAbs(".") }, add, ctx);
+}
+
+const PREFIX_INSTALLS = new Set([
+	"install",
+	"ci",
+	"install-test",
+	"install-ci-test",
+	"update",
+]);
+
+const PREFIX_OPTION = "--prefix=";
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function npmPrefixTargets(args, add, ctx) {
+	const { npmCanon, treeCommandOf, verbOf } = require("./npm-options.js");
+	const canon = npmCanon(args.map((w) => typedText(w, ctx)));
+	const verb = verbOf(canon);
+	if (verb === undefined) return;
+	if (!PREFIX_INSTALLS.has(treeCommandOf(verb.value) ?? "")) return;
+	for (const opt of canon) {
+		if (!opt.startsWith(PREFIX_OPTION)) continue;
+		const target = `${opt.slice(PREFIX_OPTION.length)}/node_modules`;
+		add("write", target, /[$`]/.test(target) ? "" : ctx.resolveAbs(target));
+	}
+}
 
 /** @param {string} w @param {TargetCtx} ctx */
 const typedText = (w, ctx) => typedWord(w, ctx.spans);
