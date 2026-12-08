@@ -19,7 +19,9 @@ const { malformedAnswerError } = require("./lib/outcome-error.js");
 const {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
+	RELEASE_ANCESTRY,
 	REPAIR_STATES,
+	buildAncestryReading,
 	runCheckCommand,
 	unwrap,
 } = require("./lib/gate-check.js");
@@ -145,6 +147,14 @@ function gateRow(iss, timeoutMs) {
 	if (!u.ok) {
 		return { ...row, state: "NOT-A-COMMAND", reading: u.why };
 	}
+	const ancestry = buildAncestryReading(u.command);
+	if (ancestry !== null)
+		return {
+			...row,
+			command: u.command,
+			state: RELEASE_ANCESTRY,
+			reading: ancestry,
+		};
 	return {
 		...row,
 		command: u.command,
@@ -175,8 +185,9 @@ function printTable(ctx, rows, warned) {
 				"  reading — or by the daily stale-ticket run on a reading that says met:\n" +
 				"  comment the evidence, strip the marker, and the issue re-enters\n" +
 				`  the batch, a closed one reopened and its \`${WATCH_CLOSED_LABEL}\` stripped first. A DEAD, NO-OUTPUT,\n` +
-				"  OVER-BUDGET or NOT-A-COMMAND segment is repaired or deleted, and is never\n" +
-				"  itself the blocker in either direction (mantahostels#1332).\n",
+				"  OVER-BUDGET, NOT-A-COMMAND or RELEASE-ANCESTRY segment is repaired or\n" +
+				"  deleted, and is never itself the blocker in either direction\n" +
+				"  (mantahostels#1332).\n",
 		);
 	}
 }

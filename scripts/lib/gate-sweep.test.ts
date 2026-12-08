@@ -602,6 +602,16 @@ describe("a closed watch (#5801)", () => {
 		);
 	});
 
+	it("sends a release-ancestry repair to its check-gates.js reading, which names the fix its repo can run, not the printing fix (#6616)", async () => {
+		const { store } = await sweepOnce(
+			envelope([buildRow(5509, "", "RELEASE-ANCESTRY")]),
+		);
+		expect(store.pending[0].prompt).toContain(
+			"unmet, rewrite the check: as its check-gates.js reading names, run check-gates.js --issue 5509",
+		);
+		expect(store.pending[0].prompt).not.toContain("for example");
+	});
+
 	it("words an open issue's prompt without a reopen", async () => {
 		const { store } = await sweepOnce(envelope([buildRow(7, "met: done")]));
 		expect(store.pending[0].prompt).not.toMatch(/reopen|watch:closed/);
