@@ -708,6 +708,30 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		expect(r.children).toEqual(plain.children);
 	});
 
+	it("starts one gh issue view per created issue, and no shell, on a gh issue create (#6704)", () => {
+		const response = {
+			stdout: "https://github.com/o/r/issues/7\n",
+			stderr: "",
+			interrupted: false,
+			isImage: false,
+		};
+		const plain = dispatch({
+			hook_event_name: "PostToolUse",
+			...ls,
+			tool_response: response,
+		});
+		const gh = path.join(fx.dir, "gh");
+		fs.writeFileSync(gh, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+		fx.env.WFC_GH = gh;
+		const r = dispatch({
+			hook_event_name: "PostToolUse",
+			tool_name: "Bash",
+			tool_input: { command: "gh issue create -t x -b y" },
+			tool_response: response,
+		});
+		expect(r.children).toEqual([...plain.children, "gh issue"]);
+	});
+
 	it("costs a plain Write these modules and starts", () => {
 		const call = buildWrite();
 		fs.writeFileSync(call.tool_input.file_path, call.tool_input.content);

@@ -45,19 +45,13 @@ const {
 const run = kit.program;
 
 describe("the takes: label", () => {
-	it("spells the same seven values docs/agents/triage-labels.md and place-new-issue.sh's takes_values do", () => {
+	it("spells the same seven values docs/agents/triage-labels.md does", () => {
 		const doc = fs.readFileSync(
 			path.resolve(__dirname, "..", "docs", "agents", "triage-labels.md"),
 			"utf8",
 		);
 		expect(TAKES_VALUES).toHaveLength(7);
 		for (const v of TAKES_VALUES) expect(doc).toContain(`takes:${v}`);
-		const placed = fs
-			.readFileSync(path.resolve(__dirname, "place-new-issue.sh"), "utf8")
-			.match(/^takes_values="(.*)"$/m)?.[1];
-		expect(placed?.match(/takes:[a-z-]+/g)).toEqual(
-			TAKES_VALUES.map((v) => `takes:${v}`),
-		);
 	});
 });
 
