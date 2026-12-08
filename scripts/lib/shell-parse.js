@@ -3178,9 +3178,7 @@ const HERE_STRING_GLUED = /^0?<<</;
 
 /** @param {string[]} run @param {string[]} spans */
 function isStdinShellNext(run, spans) {
-	const [head, ...args] = buildStrippedRun(run, spans).ws.map(
-		(w) => literal(w, spans).text ?? "",
-	);
+	const [head, ...args] = decodedWords(buildStrippedRun(run, spans).ws, spans);
 	if (head === undefined) return false;
 	return isStdinShell(afterSlash(head), args);
 }
