@@ -1,5 +1,7 @@
 const { decodeAnsiC } = require("./ansi-c.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { NAME: NAME_PATTERN } = require("./assignment-word.js");
+const { REDIRECT_OPS } = require("./shell-words.js");
 
 /**
  * @typedef {{type: "word", value: string, raw: string, quoted: boolean,
@@ -11,24 +13,12 @@ const { requiredGroup } = require("./regex-group.mts");
  */
 
 const BLANKS = " \t";
+// #6823
 const META = " \t\n;&|<>()";
 const OPS = ["&&", "||", ";;", "|&", ";", "|", "&", "(", ")", "\n"];
-const REDIRECTS = [
-	"&>>",
-	"&>",
-	"<<<",
-	"<<-",
-	"<<",
-	"<>",
-	"<&",
-	">&",
-	">>",
-	">|",
-	"<",
-	">",
-];
+const REDIRECTS = [...REDIRECT_OPS, "<", ">"];
 const FD = /\d+(?=[<>])/y;
-const NAME = /[A-Za-z_]\w*/y;
+const NAME = new RegExp(NAME_PATTERN, "y");
 const SPECIAL_PARAMS = "0123456789@*#?!$-";
 const BRACE_EXPANSION = /\{([^\s{}]*)\}/y;
 // #4088 guess

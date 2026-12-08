@@ -88,7 +88,7 @@ const {
 const { shellQuoteAlways } = require("./sh-quote.mts");
 const { endRun, trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
-const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
+const { isArrayAssignEnd } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
 	SPACE,
@@ -8619,7 +8619,7 @@ function arrayLiteral(parsed, i) {
 	const { segments } = parsed;
 	if (
 		segments[i + 1] !== SCOPE_OPEN ||
-		!ARRAY_ASSIGN_END.test(segmentAt(segments, i))
+		!isArrayAssignEnd(segmentAt(segments, i))
 	)
 		return "";
 	const close = closingBracket(parsed, i + 1);
@@ -10121,7 +10121,7 @@ function buildChain(head, steps, hold) {
 
 /** @param {string} opener @returns {HeldKind | null} */
 function heldKind(opener) {
-	if (ARRAY_ASSIGN_END.test(opener)) return HELD_ARRAY;
+	if (isArrayAssignEnd(opener)) return HELD_ARRAY;
 	return isSubstitutionOpener(opener) ? HELD_SUBSTITUTION : null;
 }
 

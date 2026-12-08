@@ -1,7 +1,17 @@
+import { parseAssignment } from "./assignment-word.js";
 import { BodyWords } from "./shell-body-words.mts";
 
-export const ARRAY_ASSIGN_END =
-	/(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
+const WORD_START_AFTER = /[\s;&|()]/;
+
+export const isArrayAssignEnd = (before: string): boolean => {
+	if (!before.endsWith("=")) return false;
+	for (let start = before.length - 1; start >= 0; start--) {
+		if (start > 0 && !WORD_START_AFTER.test(before.charAt(start - 1))) continue;
+		const word = before.slice(start);
+		if (parseAssignment(word)?.valueStart === word.length) return true;
+	}
+	return false;
+};
 
 const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
 const SIGIL_READ_AS_WORD = "$";
@@ -168,7 +178,7 @@ export class TopScopes {
 			head: null,
 		};
 		this.stack.push(
-			ARRAY_ASSIGN_END.test(before)
+			isArrayAssignEnd(before)
 				? { ...opening, kind: "array" }
 				: { ...opening, kind: "group", words: new BodyWords() },
 		);

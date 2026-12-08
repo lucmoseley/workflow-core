@@ -590,6 +590,12 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it("keeps a nested-subscript array prefix among the leading assignments (#6823)", () => {
+		expect(pushLeading("a[b[1]]=(1) git push")).toEqual([
+			["git push", ["a[b[1]]=(1)"]],
+		]);
+	});
+
 	it.each(["a=(1 2); git push", "a=(1 2)\ngit push"])(
 		"keeps no compound assignment a separator ends: %s (#6787)",
 		(command) => {
