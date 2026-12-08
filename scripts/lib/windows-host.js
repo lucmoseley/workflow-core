@@ -6,15 +6,13 @@ const powershellBin = () =>
 
 const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 
-const schtasksBin = () =>
-	process.env.WFC_SCHTASKS || "/mnt/c/Windows/System32/schtasks.exe";
+const SCHTASKS_EXE = "/mnt/c/Windows/System32/schtasks.exe";
 
 /**
  * @param {string} name
  * @returns {string | null}
  */
-const runTask = (name) =>
-	runCommand(schtasksBin(), ["/Run", "/TN", name]).error;
+const runTask = (name) => runCommand(SCHTASKS_EXE, ["/Run", "/TN", name]).error;
 
 /**
  * @param {"-w" | "-u"} way

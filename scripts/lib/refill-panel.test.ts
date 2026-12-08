@@ -513,12 +513,12 @@ describe("the panel's rows", () => {
 	it("names the launch hold's holder (#5905)", () => {
 		const idle = {
 			reason: "launches held by",
-			detail: " pfn-scan until 2026-11-28T16:30:10.714Z",
+			detail: " wsl-disk-compaction until 2026-11-28T16:30:10.714Z",
 		};
 		const lastTick = { at: AT, summary: "", idle, paused: false };
 
 		expect(rowsOf({ status: { ...RUNNING, lastTick } })[3].text).toBe(
-			"Launches held by pfn-scan until 2026-11-28T16:30:10.714Z",
+			"Launches held by wsl-disk-compaction until 2026-11-28T16:30:10.714Z",
 		);
 	});
 

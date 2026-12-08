@@ -136,6 +136,8 @@ function recordSchtasks() {
 function recordPowershell() {
 	const ps = powershellBin();
 	const cwd = diagDir();
+	if (!fs.existsSync(cwd))
+		throw new Error(`${cwd} is absent: powershell.exe runs from it`);
 	return {
 		command: call(
 			ps,
