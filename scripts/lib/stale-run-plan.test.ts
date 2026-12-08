@@ -627,9 +627,24 @@ describe("planStaleRun: the catalogue", () => {
 				}),
 			]);
 		expect(planWith("open").owed).toEqual([]);
+		expect(planWith("open").lines).toEqual([]);
 		expect(
 			planWith("closed").owed.map((o: { number: number }) => o.number),
 		).toEqual([1]);
+	});
+
+	it("C8: a takes:human gated on an issue's closing is not owed, #6566", () => {
+		const p = buildPlan([
+			buildRepo({
+				issues: [
+					buildIssue(1, {
+						labels: ["takes:human"],
+						body: buildGate("#2 closes"),
+					}),
+				],
+			}),
+		]);
+		expect(p.owed).toEqual([]);
 	});
 
 	it("C6: releases only an ended holder's claim, reports a live or unrecorded one", () => {
