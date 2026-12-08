@@ -1,7 +1,6 @@
 const { AGE_UNIT_DAYS, WAITING_LABEL } = require("./frontier-order.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { PARKED_LABEL } = require("./parked.js");
-const { isLoopComment } = require("./loop-comment.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { NOT_STATED, parseVerdict } = require("./gate-check.js");
@@ -848,24 +847,8 @@ function planOwed(rc, iss, tl) {
 	}
 	if (!iss.labels.includes(PARKED_LABEL) || !planParkedOnQuestion(rc, n))
 		return null;
-	if (answeredAfter(tl, labelledAt(tl, PARKED_LABEL)))
-		add(rc, {
-			n,
-			cls: "C5",
-			sig: "parked, answered",
-			text: "parked, its question has a later comment",
-		});
-	else return asked(labelledAt(tl, PARKED_LABEL) ?? iss.createdAt);
-	return null;
+	return asked(labelledAt(tl, PARKED_LABEL) ?? iss.createdAt);
 }
-
-/** @param {TimelineRow[]} tl @param {string|null} since */
-const answeredAfter = (tl, since) =>
-	since !== null &&
-	tl.some(
-		(e) =>
-			e.event === "commented" && e.created_at > since && !isLoopComment(e.body),
-	);
 
 /**
  * @param {RepoCtx} rc @param {SnapIssue} iss @param {TimelineRow[]} tl
