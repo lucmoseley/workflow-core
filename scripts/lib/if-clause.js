@@ -94,7 +94,7 @@ const classBody = (chars) => chars.replace(/[\\\]^-]/g, "\\$&");
 
 /**
  * @param {QuoteArm} arm
- * @param {"closed" | "open" | "captured"} form
+ * @param {"closed" | "unclosed" | "captured"} form
  */
 function armSource({ open, body, close }, form) {
 	if (form === "closed") return `${escapeRe(open)}${body}${escapeRe(close)}`;
@@ -103,11 +103,14 @@ function armSource({ open, body, close }, form) {
 	return `${escapeRe(open)}${form === "captured" ? `(${tail})` : `(?:${tail})`}${shut}`;
 }
 
-/** @param {QuoteArm[]} arms @param {"closed" | "open" | "captured"} form */
+/** @param {QuoteArm[]} arms @param {"closed" | "unclosed" | "captured"} form */
 const armsSource = (arms, form) =>
 	arms.map((arm) => armSource(arm, form)).join("|");
 
-const LEADS = [...new Set(QUOTE_ARMS.map((arm) => arm.open.charAt(0)))];
+/** @param {QuoteArm[]} arms */
+const leadsOf = (arms) => new Set(arms.map((arm) => arm.open.charAt(0)));
+
+const LEADS = [...leadsOf(QUOTE_ARMS)];
 
 const LONE_LEADS = LEADS.filter(
 	(lead) => !QUOTE_ARMS.some((arm) => arm.open === lead),
@@ -125,20 +128,20 @@ const ASSIGNMENT_VALUE_RE = new RegExp(
 
 const QUOTING_RE = new RegExp(armsSource(QUOTE_ARMS, "captured"), "g");
 
-const QUOTED_PIECE = armsSource(QUOTE_ARMS, "open");
+const QUOTED_PIECE = armsSource(QUOTE_ARMS, "unclosed");
 
 const OPAQUE_ARMS = QUOTE_ARMS.filter((arm) => !arm.readsSubstitutions);
-const ATOM_RE = new RegExp(armsSource(OPAQUE_ARMS, "open"), "y");
+const ATOM_RE = new RegExp(armsSource(OPAQUE_ARMS, "unclosed"), "y");
 const ATOM_IN_DOUBLE_RE = new RegExp(
 	armsSource(
 		OPAQUE_ARMS.filter((arm) => arm.keptInDouble),
-		"open",
+		"unclosed",
 	),
 	"y",
 );
-const ATOM_LEADS = new Set(OPAQUE_ARMS.map((arm) => arm.open.charAt(0)));
-const QUOTE_RE = new RegExp(armsSource(QUOTE_ARMS, "open"), "y");
-const QUOTE_LEADS = new Set(QUOTE_ARMS.map((arm) => arm.open.charAt(0)));
+const ATOM_LEADS = leadsOf(OPAQUE_ARMS);
+const QUOTE_RE = new RegExp(QUOTED_PIECE, "y");
+const QUOTE_LEADS = leadsOf(QUOTE_ARMS);
 
 /**
  * #6670
