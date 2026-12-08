@@ -414,10 +414,16 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 	});
 });
 
-describe("a rule fragment it cannot read", () => {
+describe("a rule fragment it reads, and one it cannot (#6704)", () => {
 	const unreadable = () => {
 		throw new Error("ENOENT");
 	};
+
+	it("cuts a readable placement rule to its first sentence", () => {
+		const text = place({ views: { 137: {} } });
+		expect(text).toContain("the work it describes is never scheduled. ");
+		expect(text).not.toContain("Every issue created mid-session");
+	});
 
 	it("keeps the restore line in the placement and takes: asks", () => {
 		const text = place({ views: { 137: {} }, ruleText: unreadable });
@@ -426,6 +432,20 @@ describe("a rule fragment it cannot read", () => {
 		);
 		expect(text).toContain(
 			"Pick one — Every issue carries one takes: label; the rule could not be read from docs/agents/rules/takes-value-vocabulary.txt. Restore",
+		);
+		expect(text).not.toContain("..");
+	});
+
+	it("keeps the restore line in the backgrounded ask", () => {
+		const text = place({
+			response: { stdout: "", backgroundTaskId: "b1" },
+			ruleText: unreadable,
+		});
+		expect(text).toContain(
+			"Pick one: Every issue carries one takes: label; the rule could not be read from docs/agents/rules/takes-value-vocabulary.txt. Restore",
+		);
+		expect(text).toContain(
+			"Place it too: An issue with no parent sits outside every map; the rule could not be read from docs/agents/rules/issue-parent-unplaced.txt. Restore",
 		);
 		expect(text).not.toContain("..");
 	});

@@ -67,45 +67,36 @@ function takesChoice(line) {
 
 /**
  * @param {PlacementContext} ctx
- * @param {string} id
- * @param {string} lead
- * @returns {{ text: string, read: boolean }}
- */
-function readRule(ctx, id, lead) {
-	let read = true;
-	const text = require("./guard-verdict.js").ruleOrFallback(
-		ctx,
-		id,
-		lead,
-		() => {
-			read = false;
-		},
-	);
-	return { text, read };
-}
-
-/**
- * @param {PlacementContext} ctx
  * @returns {PlacementRules}
  */
 function readRules(ctx) {
-	const unplaced = readRule(
+	const { ruleOrFallback } = require("./guard-verdict.js");
+	let unplacedRead = true;
+	let vocabularyRead = true;
+	const unplaced = ruleOrFallback(
 		ctx,
 		"issue-parent-unplaced",
 		"An issue with no parent sits outside every map",
+		() => {
+			unplacedRead = false;
+		},
 	);
-	const vocabulary = readRule(
+	const vocabulary = ruleOrFallback(
 		ctx,
 		"takes-value-vocabulary",
 		"Every issue carries one takes: label",
+		() => {
+			vocabularyRead = false;
+		},
 	);
 	return {
-		orphanWhy: unplaced.read
-			? unplaced.text.slice(0, unplaced.text.indexOf(". ") + 1)
-			: unplaced.text,
-		takesChoices: vocabulary.read
-			? vocabulary.text.split("\n").map(takesChoice).filter(Boolean).join(", ")
-			: vocabulary.text.replace(/\.$/, ""),
+		orphanWhy:
+			(unplacedRead && unplaced.slice(0, unplaced.indexOf(". ") + 1)) ||
+			unplaced,
+		takesChoices:
+			(vocabularyRead &&
+				vocabulary.split("\n").map(takesChoice).filter(Boolean).join(", ")) ||
+			vocabulary.replace(/\.$/, ""),
 	};
 }
 
