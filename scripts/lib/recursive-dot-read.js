@@ -423,7 +423,7 @@ function scan(scene, search, dotOk) {
 		heavy: false,
 		dotRoot: false,
 	};
-	scanFlags(kind.spec, search.args, (k, name, value) => {
+	scanFlags(kind.spec, search.args, (k, { name, value }) => {
 		if (k === "flag") readFlag(out, kind, name);
 		else if (k === "opt" && PATTERN_FLAGS.includes(name))
 			out.patternByFlag = true;

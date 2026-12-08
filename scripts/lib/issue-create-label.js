@@ -295,11 +295,8 @@ function judgeCreate(run, cmd, args, repo) {
 	};
 	/** @type {CreateScan} */
 	const scan = { run, made, env: bodyEnv(run, cmd), unreadable: "" };
-	const scanned = scanFlags(
-		ISSUE_VALUE_FLAGS.create,
-		args,
-		(kind, name, value, joined) =>
-			createWord(scan, kind, { name, value, joined }),
+	const scanned = scanFlags(ISSUE_VALUE_FLAGS.create, args, (kind, word) =>
+		createWord(scan, kind, word),
 	);
 	if (!scanned) return;
 	if (scan.unreadable)
@@ -994,7 +991,7 @@ function scanEdit(run, args, repo) {
 	const scanned = scanFlags(
 		ISSUE_VALUE_FLAGS.edit,
 		args,
-		(kind, name, value) => {
+		(kind, { name, value }) => {
 			if (name === "--help" || name === "-h") return false;
 			if (kind === "opt") EDIT_READS.get(name)?.(edit, value);
 			else if (kind === "arg" && /[$`]/.test(value)) edit.unreadable = true;

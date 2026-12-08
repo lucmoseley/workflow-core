@@ -512,7 +512,7 @@ function readApi(args, spans) {
 	const read = { endpoint: "", method: "", body: false, mutation: false };
 	/** @param {string} w */
 	const lit = (w) => literal(w, spans).text;
-	scanFlags(API_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(API_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "arg") read.endpoint ||= lit(value);
 		else if (kind === "opt" && (name === "-X" || name === "--method"))
 			read.method = lit(value);
@@ -544,7 +544,7 @@ function judgeMerge(ctx, spans, { segment, repo, repoEnv, cwd, args }) {
 	/** @type {string | null} */
 	let mergeRepo = null;
 	let disable = false;
-	scanFlags(MERGE_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(MERGE_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "arg") rawSelector ||= value;
 		else if (kind === "opt" && (name === "-R" || name === "--repo"))
 			mergeRepo = value;

@@ -1590,7 +1590,7 @@ function skipFindOptions(texts) {
 /**
  * @param {string} spec
  * @param {string[]} words
- * @param {(kind: FlagKind, name: string, value: string, joined: boolean) => boolean | undefined | void} fn
+ * @param {(kind: FlagKind, word: FlagWord) => boolean | undefined | void} fn
  * @param {(flag: string) => string} [gitLong]
  */
 function scanFlags(spec, words, fn, gitLong) {
@@ -1600,7 +1600,7 @@ function scanFlags(spec, words, fn, gitLong) {
 		expandLong: gitLong ?? ((flag) => flag),
 		endsAtEndOfOptions: gitLong !== undefined,
 		emit: (kind, name, value, joined = false) => {
-			if (fn(kind, name, value, joined) === false) ctx.stopped = true;
+			if (fn(kind, { name, value, joined }) === false) ctx.stopped = true;
 		},
 		ended: false,
 		stopped: false,

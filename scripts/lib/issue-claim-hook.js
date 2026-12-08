@@ -29,7 +29,7 @@ function localIssues(words, spans, spec, origin) {
 	/** @type {string[]} */
 	const issues = [];
 	let scoped = false;
-	scanFlags(spec, words, (kind, name, value) => {
+	scanFlags(spec, words, (kind, { name, value }) => {
 		const repoFlag = name === "-R" || name === "--repo";
 		if ((kind === "opt" || kind === "dangling") && repoFlag) scoped = true;
 		else if (kind === "arg") {
@@ -55,7 +55,7 @@ const limbs = (ctx) => [
 		sub: "edit",
 		wants: (args, spans) => {
 			let me = false;
-			scanFlags(ISSUE_VALUE_FLAGS.edit, args, (kind, name, value) => {
+			scanFlags(ISSUE_VALUE_FLAGS.edit, args, (kind, { name, value }) => {
 				if (kind === "opt" && name === "--add-assignee")
 					me ||= `,${literal(value, spans).text},`.includes(",@me,");
 			});

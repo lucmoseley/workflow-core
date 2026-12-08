@@ -70,7 +70,7 @@ function readPgrepArgs(words) {
 	scanFlags(
 		VALUE_FLAGS,
 		words.filter((w) => !isSignalWord(w)),
-		(kind, name, value) => {
+		(kind, { name, value }) => {
 			const flag = Flags[name];
 			if (kind === "flag" && flag) a[flag] = true;
 			else if (kind === "arg" && a.pattern === "") a.pattern = value;
