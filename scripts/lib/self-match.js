@@ -166,7 +166,7 @@ function judgeGrep(st, cmd, args, spans) {
 	let firstSet = false;
 	/** @type {string[]} */
 	const patterns = [];
-	scanFlags(GREP_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(GREP_VALUE_FLAGS, args, (kind, { name, value }) => {
 		const key = `${kind}:${name}`;
 		if (key === "opt:-e" || key === "opt:--regexp") patterns.push(value);
 		else if (GREP_UNSURE.has(key) || kind === "dangling") unsure = true;

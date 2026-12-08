@@ -66,7 +66,7 @@ const API_VALUE_FLAGS =
 /** @type {Predicate} */
 const dependencyEndpoint = (words, { parsed }) => {
 	let endpoint = "";
-	scanFlags(API_VALUE_FLAGS, words.slice(1), (kind, _name, value) => {
+	scanFlags(API_VALUE_FLAGS, words.slice(1), (kind, { value }) => {
 		if (kind !== "arg") return;
 		endpoint = value;
 		return false;
@@ -92,8 +92,8 @@ const opensNotReady = (words, { parsed, ctx, cmd }) => {
 	scanFlags(
 		"-b --body -F --body-file -R --repo",
 		words.slice(2),
-		(kind, name, value, joined) => {
-			if (kind === "opt") bodyFlag(body, { name, value, joined }, env);
+		(kind, word) => {
+			if (kind === "opt") bodyFlag(body, word, env);
 		},
 	);
 	if (body.fault)
@@ -210,24 +210,24 @@ const API_BODY_FLAGS = "-F --field --input";
 function ghBodyPaths(args, spans) {
 	/** @type {BodyPath[]} */
 	const found = [];
-	/** @param {string} value @param {boolean} joined */
-	const take = (value, joined) =>
+	/** @param {import("./shell-words.js").FlagWord} word */
+	const take = ({ value, joined }) =>
 		found.push({ text: lit(value, spans), tilde: !joined });
 	const [group = "", sub = ""] = args;
 	if (group === "api") {
-		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, name, value, joined) => {
+		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, word) => {
 			if (kind !== "opt") return;
-			const text = lit(value, spans);
-			if (name === "--input") take(value, joined);
+			const text = lit(word.value, spans);
+			if (word.name === "--input") take(word);
 			else if (text.includes("=@"))
 				found.push({ text: text.slice(text.indexOf("=@") + 2), tilde: false });
 		});
 	} else if (group === "issue" && Object.hasOwn(ISSUE_VALUE_FLAGS, sub)) {
 		const spec =
 			ISSUE_VALUE_FLAGS[/** @type {keyof typeof ISSUE_VALUE_FLAGS} */ (sub)];
-		scanFlags(spec, args.slice(2), (kind, name, value, joined) => {
-			if (kind === "opt" && (name === "-F" || name === "--body-file"))
-				take(value, joined);
+		scanFlags(spec, args.slice(2), (kind, word) => {
+			if (kind === "opt" && (word.name === "-F" || word.name === "--body-file"))
+				take(word);
 		});
 	}
 	return found;

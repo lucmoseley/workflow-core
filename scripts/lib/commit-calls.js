@@ -51,7 +51,7 @@ function commitMessages(cmd) {
 		if (git.sub !== "commit") continue;
 		/** @type {{ flag: string, word: string } | null} */
 		let msg = null;
-		scanFlags(gitValueFlags("commit"), git.args, (kind, name, value) => {
+		scanFlags(gitValueFlags("commit"), git.args, (kind, { name, value }) => {
 			if (msg !== null || kind !== "opt") return;
 			if (name === "-m" || name === "--message")
 				msg = { flag: "m", word: value };

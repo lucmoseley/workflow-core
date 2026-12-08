@@ -105,7 +105,7 @@ function scanPatterns(args) {
 	const patterns = [];
 	/** @type {string[]} */
 	const bare = [];
-	scanFlags(UGREP_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(UGREP_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "flag") {
 			const m = MODE_FLAGS.get(name);
 			if (m) mode.add(m);

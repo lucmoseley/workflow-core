@@ -65,7 +65,7 @@ function readArgs(args, { sub, spec, table, state, onArg }) {
 	scanFlags(
 		spec,
 		args,
-		(kind, name, value) => {
+		(kind, { name, value }) => {
 			const key = `${kind}:${name}`;
 			if (key === "flag:--help" || key === "flag:-h") {
 				state.helping = true;

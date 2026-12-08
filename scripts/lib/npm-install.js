@@ -316,7 +316,7 @@ function parseTreeWrite(canon) {
 	let fix = false;
 	let prefix = "";
 	let off = false;
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			positional++;
 			if (positional === 1) command = treeCommandOf(value);
@@ -391,7 +391,7 @@ function readInstall(canon) {
 	const specs = [];
 	let ignore = false;
 	let helping = false;
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			if (sub === "") sub = value;
 			else specs.push(value);
@@ -563,7 +563,7 @@ function readNpx(canon) {
 	let helping = false;
 	/** @type {string[]} */
 	const pkgs = [];
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			if (bin === "") bin = value;
 			return;
