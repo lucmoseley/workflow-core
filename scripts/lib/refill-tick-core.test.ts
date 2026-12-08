@@ -1340,11 +1340,11 @@ describe("a launch hold through the tick (#4354)", () => {
 		await tickOf(
 			io,
 			buildControl({
-				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
+				launchHold: { holder: "pfn-scan", until: NOW + 20 * MIN },
 			}),
 		);
 		expect(lines.join("\n")).toContain(
-			`idle: launches held by page-combining-trial until ${new Date(NOW + 20 * MIN).toISOString()}`,
+			`idle: launches held by pfn-scan until ${new Date(NOW + 20 * MIN).toISOString()}`,
 		);
 	});
 
@@ -1524,10 +1524,10 @@ describe("a launch hold through the tick (#4354)", () => {
 
 		it("leaves a named holder's hold alone, whatever the listing shows", async () => {
 			const control = buildControl({
-				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
+				launchHold: { holder: "pfn-scan", until: NOW + 20 * MIN },
 			});
 			const { calls, onDisk } = await tickWith(buildListing([]), control);
-			expect(onDisk.launchHold?.holder).toBe("page-combining-trial");
+			expect(onDisk.launchHold?.holder).toBe("pfn-scan");
 			expect(calls).not.toContain("launchBatch");
 		});
 	});
