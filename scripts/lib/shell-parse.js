@@ -2165,7 +2165,7 @@ function joinLogicalLines(commandLines, lx, spans) {
 		endHoldUnlessInert(texts);
 		kept.push(...texts);
 		paths.push(...texts.map(() => path));
-		lx.keepScopesAndSubstitutionsOf(`${texts.join("\n")}\n`);
+		lx.keepScopesOf(`${texts.join("\n")}\n`);
 		const shown = slotsShown(texts.join("\n"), slots, spans);
 		bodies.inOrder.push(...shown.inOrder);
 		bodies.stray.push(...shown.stray);
@@ -2876,8 +2876,7 @@ function buildFallbackSplitter(lx, spans) {
 		const maskInWalk = (text) => maskText(open?.walk ?? lx, text);
 		if (split === null) {
 			const masked = maskInWalk(line);
-			open?.walk.endLineInSubstitutions();
-			open?.walk.carryScopesAndSubstitutions();
+			open?.walk.carryScopes();
 			return { texts: [...subshellStart, masked], slots };
 		}
 		overRead = null;
