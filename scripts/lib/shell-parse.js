@@ -11842,7 +11842,8 @@ const hasNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		(parseAssignment(st.ws[1] ?? "") !== null && hasNoOuterExpansion(first)) ||
+		(parseAssignment(entryAt(st.ws, 1, "word")) !== null &&
+			hasNoOuterExpansion(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
