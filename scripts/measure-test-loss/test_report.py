@@ -9,6 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import blocked  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 import report  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 
 START, END = "2026-10-10T00:00:00Z", "2026-10-12T00:00:00Z"
@@ -389,7 +390,7 @@ def test_two_runs_ending_in_one_idle_stretch_count_it_once_unlike_test_backgroun
     assert blocked == {"2026-10-10": 298.0 + 30.0}
 
 
-def uuids(records):
+def with_uuids(records):
     for i, r in enumerate(records):
         r["uuid"] = f"u{i}"
     return records
@@ -403,7 +404,7 @@ def seats(tmp_path, a, b):
 def test_a_session_held_in_two_seats_counts_its_shared_history_once_unlike_test_a_day_counts_each_session_file_with_blocked_or_active_time(
     tmp_path,
 ):
-    resumed = uuids(
+    resumed = with_uuids(
         [
             assistant("2026-10-10T10:00:00Z"),
             bash("2026-10-10T10:01:00Z", "t1", "npm run test -- a.test.ts"),
@@ -432,8 +433,10 @@ def test_a_session_held_in_two_seats_counts_its_shared_history_once_unlike_test_
 
 
 # #7415
-def test_a_two_seat_session_yields_its_foreground_run_once(tmp_path):
-    shared = uuids(
+def test_a_two_seat_session_yields_its_foreground_run_once_unlike_test_foreground_test_call_is_blocked_for_its_duration(
+    tmp_path,
+):
+    shared = with_uuids(
         [
             bash("2026-10-10T10:01:00Z", "t1", "npm run test -- a.test.ts"),
             result("2026-10-10T10:02:00Z", "t1"),
@@ -443,9 +446,7 @@ def test_a_two_seat_session_yields_its_foreground_run_once(tmp_path):
         os.path.join(root, "-home-x-workflow-core", "s1.jsonl")
         for root in seats(tmp_path, shared, shared)
     ]
-    rows = report.blocked.scan_session(
-        paths, "workflow-core", START, END, tally=Counter()
-    )
+    rows = blocked.scan_session(paths, "workflow-core", START, END, tally=Counter())
     assert [r["s"] for r in rows] == [60.0]
 
 
