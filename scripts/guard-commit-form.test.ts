@@ -13,6 +13,7 @@ import {
 	trioTemplate,
 } from "./lib/git-fixture.ts";
 import { buildBashPayload } from "./lib/pretool-guard-testkit.ts";
+import { readRuleCap } from "./lib/rule-emission.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -183,12 +184,29 @@ describe("the commit rules are handed over once a session", () => {
 		git(shared, "commit", "-qm", "fixture");
 		const command = 'git commit -m "x" -- docs/roadmap-digest.md scripts/y.sh';
 		const at = { env: { WFC_MODULES: "roadmap" } };
+		// #6572
+		const texts = [
+			"commit-pathspec",
+			"commit-show-diff",
+			"commit-message",
+			"digest-version-drift",
+			"guard-registry-gate",
+			"machinery-superseded",
+			"push-cadence",
+		].map((id) => ruleSeenFrom(id));
+		const cap = readRuleCap();
 		const first = emission(command, "wide", at).additionalContext as string;
-		expect(Buffer.byteLength(first, "utf8")).toBeLessThanOrEqual(4000);
-		expect(first).toContain(ruleSeenFrom("machinery-superseded"));
-		expect(first).not.toContain(ruleSeenFrom("push-cadence"));
+		const kept = texts.findIndex(
+			(_, k) => texts.slice(0, k + 1).join("\n\n") === first,
+		);
+		expect(kept).toBeGreaterThanOrEqual(0);
+		expect(kept).toBeLessThan(texts.length - 1);
+		expect(Buffer.byteLength(first, "utf8")).toBeLessThanOrEqual(cap);
+		expect(
+			Buffer.byteLength(`${first}\n\n${texts[kept + 1]}`, "utf8"),
+		).toBeGreaterThan(cap);
 		expect(emission(command, "wide", at).additionalContext).toBe(
-			ruleSeenFrom("push-cadence"),
+			texts.slice(kept + 1).join("\n\n"),
 		);
 	});
 });
