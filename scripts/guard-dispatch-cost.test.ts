@@ -112,6 +112,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/main-checkout-write.js",
 			"lib/main-checkout.js",
 			"lib/main-rewind.js",
+			"lib/md-fence.mts",
 			"lib/noop.js",
 			"lib/npm-options.js",
 			"lib/outcome-error.js",
