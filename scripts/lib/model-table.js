@@ -402,7 +402,8 @@ function remapModel(input, burn, inherited = "") {
 	if (type === "fork") return null;
 	const from = dispatchedModel(call);
 	const classEffort = classEffortOf(type);
-	if (classEffort) return routeClass(call, from, burn, classEffort);
+	if (classEffort)
+		return routeClass(call, modelSource(from, inherited), burn, classEffort);
 	return from ? routeNamed(call, from, burn) : pinInherited(call, inherited);
 }
 
@@ -417,31 +418,64 @@ function classEffortOf(type) {
 }
 
 /**
- * @param {Record<string, unknown>} call
+ * @typedef {{model: string, inherited: boolean}} ModelSource
+ */
+
+/**
  * @param {string} from
+ * @param {string} inherited
+ * @returns {ModelSource}
+ */
+function modelSource(from, inherited) {
+	if (from) return { model: from, inherited: false };
+	return isRoutedAway(inherited)
+		? { model: inherited, inherited: true }
+		: { model: "", inherited: false };
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {ModelSource} source
  * @param {boolean} burn
  * @param {string} effort
  */
-function routeClass(call, from, burn, effort) {
-	const alias = from ? aliasOf(from) : "";
-	const to = alias ? rowOf(burn, alias).to : trimmed(call.model);
-	if (to === trimmed(call.model) && effort === trimmed(call.effort))
-		return null;
-	const bare = bareType(trimmed(call.subagent_type));
-	const burned = burn && alias !== "" && rowOf(false, alias).to !== to;
-	const moved = alias && to !== from ? ` from \`${from}\`` : "";
+function routeClass(call, source, burn, effort) {
+	const named = trimmed(call.model);
+	const alias = source.model ? aliasOf(source.model) : "";
+	const byBurn = burn && !source.inherited;
+	const to = alias ? rowOf(byBurn, alias).to : named;
+	if (to === named && effort === trimmed(call.effort)) return null;
+	const burned = byBurn && alias !== "" && rowOf(false, alias).to !== to;
 	return {
 		input: { ...call, ...(to ? { model: to } : {}), effort },
 		note:
-			`This \`${bare}\` dispatch runs${to ? ` on \`${to}\`` : ""}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${standingSource()}).` +
-			(burned
-				? ` Burn mode moved its model (\`${scriptPath("burn-mode.sh")} off\` ends it).`
-				: ""),
+			classNote(bareType(trimmed(call.subagent_type)), source, to, effort) +
+			(burned ? ` Burn mode moved its model (${burnEnds()}).` : ""),
 	};
+}
+
+/**
+ * @param {string} bare
+ * @param {ModelSource} source
+ * @param {string} to
+ * @param {string} effort
+ */
+function classNote(bare, source, to, effort) {
+	const would = source.inherited
+		? `, which would have inherited this session's \`${source.model}\`,`
+		: "";
+	const on = to && to !== "inherit" ? ` on \`${to}\`` : "";
+	const moved =
+		source.model && !source.inherited && to !== source.model
+			? ` from \`${source.model}\``
+			: "";
+	return `This \`${bare}\` dispatch${would} runs${on}${moved} at \`${effort}\`: the per-class row \`classes.${bare}\` sets its effort (${standingSource()}).`;
 }
 
 const standingSource = () =>
 	`${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
+
+const burnEnds = () => `\`${scriptPath("burn-mode.sh")} off\` ends it`;
 
 /** @param {string} effort */
 const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
@@ -480,7 +514,7 @@ function routeNamed(call, from, burn) {
 	return {
 		input: { ...call, model: to, ...(effort ? { effort } : {}) },
 		note: burned
-			? `Burn mode moved this dispatch from ${what} (scripts/burn-mode.sh; \`${scriptPath("burn-mode.sh")} off\` ends it).`
+			? `Burn mode moved this dispatch from ${what} (scripts/burn-mode.sh; ${burnEnds()}).`
 			: `The standing model table moved this dispatch from ${what} (${standingSource()}).`,
 	};
 }

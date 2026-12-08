@@ -44,6 +44,19 @@ const dispatched = (call: Record<string, unknown>, burn: boolean) => {
 	return `${out.model ?? ""}${out.effort ? ` · ${out.effort}` : ""}`;
 };
 
+interface Editable {
+	classes: Record<string, string>;
+	modes: Record<string, { route: Record<string, unknown> }>;
+}
+
+const routingWith = (dir: string, edit: (f: Editable) => void) => {
+	const f = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+	edit(f);
+	const file = path.join(dir, `routing-${Math.random()}.json`);
+	fs.writeFileSync(file, JSON.stringify(f));
+	vi.stubEnv("WFC_MODEL_ROUTING", file);
+};
+
 const launched = (model: string) => {
 	const r = cli(["launch", model]);
 	expect(r.status, r.stderr).toBe(0);
@@ -121,12 +134,10 @@ describe("remapModel — the table's transform over one Agent call", () => {
 	});
 
 	it("credits burn mode only with a move its rows make that the standard rows do not (#5006)", () => {
-		const routing = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
-		routing.modes.burn.route.opus = routing.modes.standard.route.opus;
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-same-"));
-		const file = path.join(dir, "routing.json");
-		fs.writeFileSync(file, JSON.stringify(routing));
-		vi.stubEnv("WFC_MODEL_ROUTING", file);
+		routingWith(dir, (f) => {
+			f.modes.burn.route.opus = f.modes.standard.route.opus;
+		});
 		try {
 			const out = remapModel({ model: "opus", effort: "low" }, true);
 			expect(out?.input.effort).toBe("high");
@@ -181,22 +192,11 @@ describe("a dispatch inheriting a routed-away session model (#4992)", () => {
 
 describe("a dispatch whose agent type has a per-class row", () => {
 	let dir: string;
-	interface Editable {
-		classes: Record<string, string>;
-		modes: Record<string, { route: Record<string, unknown> }>;
-	}
-	const routingWith = (edit: (f: Editable) => void) => {
-		const f = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
-		edit(f);
-		const file = path.join(dir, `routing-${Math.random()}.json`);
-		fs.writeFileSync(file, JSON.stringify(f));
-		vi.stubEnv("WFC_MODEL_ROUTING", file);
-	};
 	beforeAll(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-class-"));
 	});
 	beforeEach(() =>
-		routingWith((f) => {
+		routingWith(dir, (f) => {
 			f.modes.burn.route.haiku = { to: "haiku", effort: "max" };
 		}),
 	);
@@ -238,6 +238,34 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		expect(burned?.note).toContain("Burn mode moved its model");
 	});
 
+	it.each([
+		["a type whose definition pins no model", { subagent_type: "unpinned" }],
+		["`inherit`", { subagent_type: "concision-reader", model: "inherit" }],
+	])(
+		"routes %s off a routed-away session's model by its standard row, in either mode",
+		(_n, call) => {
+			routingWith(dir, (f) => {
+				f.classes.unpinned = "high";
+			});
+			for (const burn of [false, true]) {
+				const r = remapModel(call, burn, "test-sonnet-1[1m]");
+				expect(r?.input).toMatchObject({ model: "opus", effort: "high" });
+				expect(r?.note).toContain("would have inherited");
+				expect(r?.note).toContain("`classes.");
+			}
+		},
+	);
+
+	it("leaves an inheriting dispatch's model alone on a session not routed away", () => {
+		const r = remapModel(
+			{ subagent_type: "concision-reader", model: "inherit" },
+			false,
+			"test-fable-1",
+		);
+		expect(r?.input).toMatchObject({ model: "inherit", effort: "high" });
+		expect(r?.note).not.toContain("on `inherit`");
+	});
+
 	it("is null where the call already runs on the row's model at its effort", () => {
 		expect(
 			remapModel(
@@ -260,7 +288,7 @@ describe("a dispatch whose agent type has a per-class row", () => {
 	});
 
 	it("routes the type by its per-model row alone once the table is empty", () => {
-		routingWith((f) => {
+		routingWith(dir, (f) => {
 			f.classes = {};
 		});
 		expect(dispatched({ subagent_type: "concision-reader" }, false)).toBe(
@@ -563,7 +591,10 @@ describe("the concision reader's live class (#6229)", () => {
 			"utf8",
 		);
 		const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
-		expect(front).toMatch(/^model: haiku$/m);
 		expect(front).not.toMatch(/^(?:effort|tools):/m);
+		vi.stubEnv("WFC_MODEL_ROUTING", REAL);
+		expect(
+			remapModel({ subagent_type: "concision-reader" }, false)?.input.model,
+		).toBe("haiku");
 	});
 });
