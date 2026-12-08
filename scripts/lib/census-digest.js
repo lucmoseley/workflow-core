@@ -16,13 +16,12 @@ const {
 } = require("./rule-emission-calls.js");
 const { bareCitationGrep } = require("./qualify-citations.js");
 const { RULES_DIR } = require("./rule-text.js");
+const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
 const { isJsPath, isProgramPath } = require("./test-kind.mts");
 
 const DIGEST_HEX_LENGTH = 16;
-
-const DEFAULT_ANCHORS = "scripts/instruction-surface-anchors.json";
 
 /** @typedef {{ disk?: boolean, ceiling?: import("./git-ceiling.js").GitCeiling }} CensusReadOpts */
 
@@ -725,7 +724,7 @@ function readExpiredRows(root, n, opts) {
 		throw new Error(
 			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
 		);
-	const bytes = readCommittedBytes(root, DEFAULT_ANCHORS, "HEAD", {
+	const bytes = readCommittedBytes(root, SURFACE_ANCHORS, "HEAD", {
 		...opts,
 		disk: false,
 	});
@@ -745,16 +744,16 @@ function readExpiredRows(root, n, opts) {
 function parseAnchorGuards(raw) {
 	const anchors = asObject(raw);
 	if (anchors === null)
-		throw new Error(`${DEFAULT_ANCHORS} is not a JSON object`);
+		throw new Error(`${SURFACE_ANCHORS} is not a JSON object`);
 	const guards = asObject(anchors.guards ?? {});
 	if (guards === null)
-		throw new Error(`${DEFAULT_ANCHORS}'s guards is not a JSON object`);
+		throw new Error(`${SURFACE_ANCHORS}'s guards is not a JSON object`);
 	/** @type {Record<string, { digest: string }>} */
 	const out = {};
 	for (const [rel, row] of Object.entries(guards)) {
 		const digest = asObject(row)?.digest;
 		if (typeof digest !== "string")
-			throw new Error(`${DEFAULT_ANCHORS} gives ${rel} no digest`);
+			throw new Error(`${SURFACE_ANCHORS} gives ${rel} no digest`);
 		out[rel] = { digest };
 	}
 	return out;
@@ -767,11 +766,10 @@ function parseAnchorGuards(raw) {
 function censusRefusal(n, rows) {
 	const one = rows.length === 1;
 	const censusScript = scriptPath("check-instruction-surface.js");
-	return `#${n}'s commits changed what ${rows.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${rows.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${rows.join(",")}  and commit ${DEFAULT_ANCHORS}. Or, leaving ${one ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
+	return `#${n}'s commits changed what ${rows.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${rows.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${rows.join(",")}  and commit ${SURFACE_ANCHORS}. Or, leaving ${one ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
 }
 
 module.exports = {
-	DEFAULT_ANCHORS,
 	DIGEST_HEX_LENGTH,
 	DigestUnavailable,
 	GIT_MAX_BUFFER,

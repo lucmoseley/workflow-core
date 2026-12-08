@@ -66,6 +66,7 @@ const {
 const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
+const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
@@ -92,7 +93,7 @@ const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
-const ANCHOR_FILES = [ANCHORS, "scripts/instruction-surface-anchors.json"];
+const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 

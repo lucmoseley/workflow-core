@@ -28,6 +28,7 @@ const { byCodeUnit } = require("./by-code-unit.js");
 const { readGateSeats } = require("./suite-queue.js");
 const idSeam = require("./session-id.js");
 const { EDGES_FILE, shortSha } = require("./test-pass-marker.js");
+const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 /** @typedef {import("./own-selection.js").OwnSet} OwnSet */
@@ -48,7 +49,7 @@ const CHECKER_ONLY = [
 		checkers: ["scripts/lib/generated-rule-copies.test.ts"],
 	},
 	{
-		file: "scripts/instruction-surface-anchors.json",
+		file: SURFACE_ANCHORS,
 		checkers: [
 			"scripts/check-instruction-surface.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
