@@ -4208,12 +4208,12 @@ const STATUS_GROUP_LEAD = new Set(["{", "then", "do", "else"]);
 function isStatusGroupClose(parsed, close) {
 	if (close >= parsed.segments.length) return false;
 	const spans = spansUnderEveryReading(parsed);
-	const closing = spans.filter(([, to]) => to === close);
-	const from = closing[0]?.[0];
+	const closing = spans.filter(({ to }) => to === close);
+	const from = closing[0]?.from;
 	if (
 		from === undefined ||
 		closing.some(
-			([at, , opener, body, coproc]) =>
+			({ from: at, opener, body, coproc }) =>
 				at !== from || opener !== "{" || body || coproc,
 		) ||
 		parsed.joins[from] === JOIN.OR ||
@@ -4228,9 +4228,9 @@ function isStatusGroupClose(parsed, close) {
 		.slice(0, leading === -1 ? words.length : leading)
 		.filter((w) => w === "{").length;
 	const opened = spans.filter(
-		([at, , opener]) => at === from && opener === "{",
+		({ from: at, opener }) => at === from && opener === "{",
 	);
-	return braces >= new Set(opened.map(([, to]) => to)).size;
+	return braces >= new Set(opened.map(({ to }) => to)).size;
 }
 
 /**
@@ -4572,11 +4572,8 @@ function loopSpans(parsed) {
 	const spans = [
 		...new Map(
 			spansUnderEveryReading(parsed)
-				.filter(([, , opener]) => LOOP_OPENERS.has(opener))
-				.map(([from, to]) => [
-					`${from}:${to}`,
-					/** @type {[number, number]} */ ([from, to]),
-				]),
+				.filter(({ opener }) => LOOP_OPENERS.has(opener))
+				.map((span) => [`${span.from}:${span.to}`, extentOf(span)]),
 		).values(),
 	];
 	loopSpansMemo.set(parsed, spans);
@@ -4986,7 +4983,7 @@ function bodyWrites(parsed, everyPass = false) {
 	const known = memo.get(parsed);
 	if (known) return known;
 	const { definitions } = shellDefinitions(parsed);
-	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
+	const loops = spansUnderEveryReading(parsed).filter(({ opener }) =>
 		LOOP_OPENERS.has(opener),
 	);
 	/** @type {Map<number, (string | null)[]>} */
@@ -5008,7 +5005,7 @@ function bodyWrites(parsed, everyPass = false) {
 			add(at, (i) => (i > end || inDefinition(i)) && !isWithin(at, end, i));
 		return out;
 	}
-	for (const [from, to] of loops) add(from, (i) => isWithin(from, to, i));
+	for (const { from, to } of loops) add(from, (i) => isWithin(from, to, i));
 	for (const { at } of definitions) add(at, (i) => i >= at || inDefinition(i));
 	return out;
 }
@@ -7263,7 +7260,7 @@ function apartSpansUnder(parsed, extglobOn) {
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
 	const starts = commandStarts(parsed, extglobOn);
 	for (const [from, end] of [
-		...compounds,
+		...compounds.map(extentOf),
 		...simpleCommands(parsed, compounds, starts),
 	]) {
 		const pipedIn = isPipedIn(parsed, from, end, extglobOn);
@@ -7297,8 +7294,8 @@ function apartSpansUnder(parsed, extglobOn) {
  */
 const simpleCommands = (parsed, compounds, starts) =>
 	starts.flatMap((start, i) => {
-		if (!start || compounds.some(([, to]) => to === i)) return [];
-		if (compounds.some(([from]) => from === i))
+		if (!start || compounds.some(({ to }) => to === i)) return [];
+		if (compounds.some(({ from }) => from === i))
 			return joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
 		return chainHeadedAt(parsed, i);
 	});
@@ -7326,9 +7323,16 @@ function coprocesses(parsed, compounds, starts) {
 			? chainHeadedAt(parsed, i)
 			: [],
 	);
-	return [...compounds.filter(([, , , , coproc]) => coproc), ...commands].map(
-		([from, end]) => ({ from, end, last: false, body: false, coproc: true }),
-	);
+	return [
+		...compounds.filter(({ coproc }) => coproc).map(extentOf),
+		...commands,
+	].map(([from, end]) => ({
+		from,
+		end,
+		last: false,
+		body: false,
+		coproc: true,
+	}));
 }
 
 /**
@@ -7344,13 +7348,13 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 	parsed.segments.forEach((_, from) => {
 		if (
 			!entryAt(starts, from, "command-start mark") ||
-			compounds.some(([, to]) => to === from)
+			compounds.some(({ to }) => to === from)
 		)
 			return;
 		const outer = commandEnd(parsed, from, extglobOn);
 		const inner = compounds
-			.filter(([start]) => start === from)
-			.map(([, to]) => to);
+			.filter(({ from: start }) => start === from)
+			.map(({ to }) => to);
 		for (const first of new Set([from, ...inner, outer])) {
 			if (first === outer && isInList(parsed.joins[from])) continue;
 			const { end, after } = listTail(reading, first);
@@ -7392,7 +7396,9 @@ function sureCoprocEnds(parsed, extglobOn) {
 				.filter(
 					({ from, end }) =>
 						(from === end ||
-							compounds.some(([f, t]) => f === from && t === end)) &&
+							compounds.some(
+								(span) => span.from === from && span.to === end,
+							)) &&
 						!isInList(parsed.joins[from]) &&
 						isBareCoproc(parsed, from),
 				)
@@ -7628,7 +7634,7 @@ function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 			: substitutionTail(parsed, places, text, open - 1),
 	);
 	if (parsed.lifted[segIdx]) return ends;
-	for (const [from] of spansAround(
+	for (const { from } of spansAround(
 		compoundSpans(parsed, extglobOn) ?? [],
 		segIdx,
 	))
@@ -7645,7 +7651,7 @@ function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 
 /** @param {Compound[]} spans @param {number} segIdx */
 const spansAround = (spans, segIdx) =>
-	spans.filter(([from, to]) => from <= segIdx && segIdx <= to);
+	spans.filter(({ from, to }) => from <= segIdx && segIdx <= to);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function enclosingOpens(parsed, segIdx) {
@@ -7688,7 +7694,7 @@ const enclosingLevelsMemo = new WeakMap();
 function readEnclosingLevels(parsed, segIdx) {
 	const { segments, lifted } = parsed;
 	const levels = spansAround(spansUnderEveryReading(parsed), segIdx).map(
-		([open, tail]) => ({ open, tail }),
+		({ from: open, to: tail }) => ({ open, tail }),
 	);
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
@@ -7758,7 +7764,7 @@ function reemit(text, edits) {
 /** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
-/** @typedef {[from: number, to: number, opener: string, body: boolean, coproc: boolean]} Compound */
+/** @typedef {{ from: number, to: number, opener: string, body: boolean, coproc: boolean }} Compound */
 
 const CLOSERS = new Map([
 	["}", ["{"]],
@@ -8355,7 +8361,7 @@ function shellDefinitions(parsed) {
 	const readings = extglobReadings(parsed);
 	const endsUntrusted =
 		readings.length > 1 || compoundSpans(parsed, EXTGLOB_OFF) === null;
-	const loops = spansUnderEveryReading(parsed).filter(([, , opener]) =>
+	const loops = spansUnderEveryReading(parsed).filter(({ opener }) =>
 		LOOP_OPENERS.has(opener),
 	);
 	const apartByReading = compoundsRunApartByReading(parsed);
@@ -8407,8 +8413,8 @@ function compoundsRunApartByReading(parsed) {
 	const known = runApartMemo.get(parsed);
 	if (known) return known;
 	const apart = extglobReadings(parsed).map((extglobOn) =>
-		(compoundSpans(parsed, extglobOn) ?? []).filter(([, close]) =>
-			isRunApartUnder(parsed, extendEnd(parsed, close, extglobOn), extglobOn),
+		(compoundSpans(parsed, extglobOn) ?? []).filter(({ to }) =>
+			isRunApartUnder(parsed, extendEnd(parsed, to, extglobOn), extglobOn),
 		),
 	);
 	runApartMemo.set(parsed, apart);
@@ -8417,7 +8423,7 @@ function compoundsRunApartByReading(parsed) {
 
 /** @param {Compound[]} spans @param {number} from @param {number} to */
 const isHeldBy = (spans, from, to) =>
-	spans.some(([open, close]) => open <= from && to <= close);
+	spans.some((span) => span.from <= from && to <= span.to);
 
 /** @param {Definition[]} defs */
 const topLevelNames = (defs) =>
@@ -9803,24 +9809,27 @@ function closeCompound(open, groups, closer, at) {
 	return true;
 }
 
+/** @param {Compound} compound @returns {[number, number]} */
+const extentOf = ({ from, to }) => [from, to];
+
 /** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
-const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => [
+const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => ({
 	from,
 	to,
 	opener,
 	body,
 	coproc,
-];
+});
 
 /** @param {Parsed} parsed @param {number} segIdx @returns {ForLoop[]} */
 function forLoopsAround(parsed, segIdx) {
 	const heads = new Set(
 		spansUnderEveryReading(parsed)
 			.filter(
-				([from, to, opener]) =>
+				({ from, to, opener }) =>
 					opener === "for" && from < segIdx && segIdx < to,
 			)
-			.map(([from]) => from),
+			.map(({ from }) => from),
 	);
 	return [...heads]
 		.sort((a, b) => a - b)
@@ -9851,14 +9860,14 @@ const readingDepths = (parsed, isEnclosing) =>
 /** @param {Parsed} parsed @param {number} segIdx */
 const runDepth = (parsed, segIdx) =>
 	Math.max(
-		...readingDepths(parsed, ([from, to]) => from <= segIdx && segIdx < to),
+		...readingDepths(parsed, ({ from, to }) => from <= segIdx && segIdx < to),
 	);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function chainEndDepth(parsed, segIdx) {
 	if (!isChainEnd(parsed.joins, segIdx)) return;
 	return Math.min(
-		...readingDepths(parsed, ([from, to]) => from < segIdx && segIdx <= to),
+		...readingDepths(parsed, ({ from, to }) => from < segIdx && segIdx <= to),
 	);
 }
 
@@ -9874,8 +9883,8 @@ function definitionEnd(parsed, at, definition) {
 	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
 	const spans = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
 	const atDepth = spans
-		.filter(([from]) => from === at)
-		.map(([, to]) => to)
+		.filter(({ from }) => from === at)
+		.map(({ to }) => to)
 		.sort((a, b) => b - a)[definition.opensBefore];
 	const body =
 		atDepth === undefined ? nextLineBodyEnd(parsed, spans, at) : atDepth;
@@ -9892,7 +9901,7 @@ function nextLineBodyEnd(parsed, spans, at) {
 		!segmentAt(parsed.segments, next).trim()
 	)
 		next++;
-	return spans.find(([from, , , body]) => from === next && body)?.[1];
+	return spans.find(({ from, body }) => from === next && body)?.to;
 }
 
 /** @param {Parsed} parsed @param {number} from @param {boolean} extglobOn */
@@ -10189,7 +10198,7 @@ function joinPlaces(places, { members, openEnd, kinds }, text) {
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
 function closingCompound(parsed, segIdx, extglobOn) {
 	let end = segIdx;
-	for (const [from, to] of compoundSpans(parsed, extglobOn) ?? [])
+	for (const { from, to } of compoundSpans(parsed, extglobOn) ?? [])
 		if (from === segIdx && to > end) end = to;
 	return end;
 }
@@ -10211,22 +10220,22 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
 	const enclosing = groups.filter(
-		([from, to]) => segIdx >= from && segIdx <= to,
+		({ from, to }) => segIdx >= from && segIdx <= to,
 	);
 	const floor = ownRun
 		? Math.max(
 				-1,
 				...enclosing
 					.filter(
-						([from, , opener, body]) =>
+						({ from, opener, body }) =>
 							opener === "(" ||
 							LOOP_OPENERS.has(opener) ||
 							isDefinedBody(parsed, from, body),
 					)
-					.map(([from]) => from),
+					.map(({ from }) => from),
 			)
 		: -1;
-	return enclosing.every(([from, to, opener, body]) => {
+	return enclosing.every(({ from, to, opener, body }) => {
 		if (from <= floor) return true;
 		if (opener !== "{") return false;
 		const before = parsed.joins[from];
