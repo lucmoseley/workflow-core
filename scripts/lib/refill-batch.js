@@ -7,6 +7,7 @@ const {
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { carriedOnto, parkedCarryOf } = require("./refill-carry.js");
 const { seatIdOf } = require("./refill-seats.js");
+const { marksOf } = require("./launch-marks.mts");
 const {
 	DEFAULT_STAGGER_SECONDS,
 	LOOP_BARRED,
@@ -198,9 +199,7 @@ function readLaunched(batch, calledAt, io) {
 			jobId: entry.jobId,
 			launchedAt: Date.parse(entry.ts),
 			finishedAt: null,
-			...(l.gate ? { gate: l.gate } : {}),
-			...(l.releaseBump ? { releaseBump: l.releaseBump } : {}),
-			...(l.repair ? { repair: l.repair } : {}),
+			...marksOf(l),
 			...(sessionId === undefined ? {} : { sessionId }),
 			...limitParksOf(l),
 		});
@@ -283,7 +282,7 @@ function buildParkedRecord(l, target, r, { launchedAt, actsBefore }) {
 		...(r.copy ? { pastSessionIds: [target.sessionId] } : {}),
 		actsBefore,
 		...(hasNothingToRepeat(target.parkCause) ? { nothingToRepeat: true } : {}),
-		...(l.repair ? { repair: l.repair } : {}),
+		...marksOf(l),
 		...limitParksOf(l),
 	};
 	return withUnretired(record, r);
