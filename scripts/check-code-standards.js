@@ -343,6 +343,7 @@ const EXPORT_CALLERS = "docs/export-callers.json";
 const GATE_TABLE = "scripts/lib/precommit-gates.js";
 const GATE_SCRIPT_RE = /\bscript:\s*"([^"]+)"/g;
 const GATE_EXPORTS = new Set(["SPEC", "PROGRAM"]);
+const ENTRY_EXPORTS = new Set(["main", "SPEC"]);
 const BINARY_EXT =
 	/\.(?:png|jpe?g|gif|webp|avif|ico|pdf|woff2?|ttf|zip|gz|xlsx?|docx?|ods)$/i;
 
@@ -466,7 +467,7 @@ function blockEntries(entries, { blockExempt, isEntryPoint }) {
 		const name = requiredGroup(hit, 1, EXPORT_ENTRY);
 		named.push({
 			name,
-			exempt: blockExempt || (isEntryPoint && name === "main"),
+			exempt: blockExempt || (isEntryPoint && ENTRY_EXPORTS.has(name)),
 		});
 	}
 	return { named, unparsed };
