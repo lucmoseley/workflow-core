@@ -11740,13 +11740,14 @@ function isSetInScript(vars, head) {
 }
 
 /**
- * #7209
+ * #7209, #7349
  * @param {Strip} st @param {string} first @param {string[]} spans
  * @returns {"done"}
  */
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
+		parseAssignment(st.ws[1]) !== null ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)
