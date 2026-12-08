@@ -484,9 +484,7 @@ function subjectOf(st, run, cmd) {
 	const ports = st.portsOf(run);
 	const launch = suiteLaunchKind(words.map(st.typed), ports);
 	if (launch?.kind === "npm-py") {
-		const argv = launchOwnWords(launch, words).map(
-			(w) => literal(w, st.spans).text,
-		);
+		const argv = decodedWords(launchOwnWords(launch, words), st.spans);
 		notePytestFigure(st, argv);
 		const whole = isWholePytestRun(argv);
 		return whole

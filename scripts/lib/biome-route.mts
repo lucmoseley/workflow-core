@@ -3,7 +3,7 @@ import { denyText, type Echoed, fallbackDeny } from "./guard-verdict.js";
 import type { KitContext } from "./kit-context.js";
 import { chargeMb } from "./launch-charge.js";
 import { parseCommand, unmask, walkCommands } from "./shell-parse.js";
-import { literal, runText } from "./shell-words.js";
+import { decodedWords, literal, runText } from "./shell-words.js";
 
 const SCANNING = new Set(["check", "lint", "ci"]);
 
@@ -26,7 +26,7 @@ function npxTarget(words: string[]) {
 }
 
 function biomeArgs(words: string[], spans: string[]): string[] | null {
-	const text = words.map((w) => literal(w, spans).text);
+	const text = decodedWords(words, spans);
 	const [head] = text;
 	if (head === undefined) return null;
 	if (isBiomeWord(head)) return words.slice(1);

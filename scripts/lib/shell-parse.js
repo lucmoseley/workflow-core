@@ -12045,10 +12045,7 @@ const buildPendingRun = (
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	shellStringAt(
-		w,
-		st.ws.slice(1).map((x) => literal(x, spans).text),
-	);
+	shellStringAt(w, decodedWords(st.ws.slice(1), spans));
 
 /**
  * #6642, #7136
@@ -12143,13 +12140,7 @@ function isLastpipeAssignment(word, spans) {
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	if (
-		!isStdinShell(
-			w,
-			st.ws.slice(1).map((x) => literal(x, spans).text),
-		)
-	)
-		return null;
+	if (!isStdinShell(w, decodedWords(st.ws.slice(1), spans))) return null;
 	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
 	st.stdinScriptUnread = true;
 	return "done";
