@@ -16,6 +16,7 @@ const { buildRowPrompt } = require("./unclosed-launch.js");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
 const { isLandingRepair } = require("./landing-repair.mts");
 const { UUID } = require("./session-uuid.js");
+const { marksOf } = require("./launch-marks.mts");
 const {
 	BREAKER_OPEN,
 	BREAKER_TRIAL,
@@ -93,8 +94,12 @@ const buildUntrustedWhy = ({ seat, root }) =>
  * @property {string|null} why
  */
 
+/** @typedef {LaunchRecordFields & LaunchMarks} LaunchRecord */
+/** @typedef {import("./launch-marks.mts").LaunchMarks} LaunchMarks */
+/** @typedef {import("./launch-marks.mts").LaunchMarkFlags} LaunchMarkFlags */
+
 /**
- * @typedef {object} LaunchRecord
+ * @typedef {object} LaunchRecordFields
  * @property {string} root
  * @property {number[]} issues
  * @property {string} [prompt]
@@ -105,12 +110,9 @@ const buildUntrustedWhy = ({ seat, root }) =>
  * @property {{resumedAt?: number}} [limitHeld]
  * @property {number|null} finishedAt
  * @property {Record<string, number>|typeof UNREAD} [acts]
- * @property {true} [gate]
  * @property {true} [nothingToRepeat]
  * @property {number} [parkStopped]
  * @property {SeatReason} [reason]
- * @property {true} [releaseBump]
- * @property {true} [repair]
  */
 
 /**
@@ -218,8 +220,10 @@ const buildLaunchHoldText = (hold) => buildIdleText(buildLaunchHoldIdle(hold));
  *   line: string, parked?: true, to?: string}} HeldResume
  */
 
+/** @typedef {LaunchFields & LaunchMarks} Launch */
+
 /**
- * @typedef {object} Launch
+ * @typedef {object} LaunchFields
  * @property {string} root
  * @property {number[]} issues
  * @property {string} prompt
@@ -227,10 +231,7 @@ const buildLaunchHoldText = (hold) => buildIdleText(buildLaunchHoldIdle(hold));
  * @property {string} seat
  * @property {string} [keyVar]
  * @property {SeatReason} reason
- * @property {true} [gate]
  * @property {({resume: ResumeTarget}|{afresh: string}) & {limitParks?: number}} [parkedRoute]
- * @property {true} [releaseBump]
- * @property {true} [repair]
  */
 
 /**
@@ -814,17 +815,13 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	let seatsLeft = seats;
 	/**
 	 * @param {string} root @param {number[]} issues @param {string} prompt
-	 * @param {{gate?: boolean, parkedRoute?: Launch["parkedRoute"],
-	 *   releaseBump?: boolean, repair?: boolean}} kind
+	 * @param {LaunchMarkFlags & {parkedRoute?: Launch["parkedRoute"]}} kind
 	 */
-	const launch = (
-		root,
-		issues,
-		prompt,
-		{ gate, parkedRoute, releaseBump, repair },
-	) => {
+	const launch = (root, issues, prompt, kind) => {
+		const { parkedRoute } = kind;
+		const marks = marksOf(kind);
 		for (const n of issues) taken.add(key(root, n));
-		if (repair) room.spendRepair(root);
+		if (marks.repair) room.spendRepair(root);
 		else room.spend(root);
 		launches.push({
 			root,
@@ -833,10 +830,8 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			model: MODEL,
 			...seatIdOf({ seat, keyVar }),
 			reason,
-			...(gate ? { gate: /** @type {const} */ (true) } : {}),
+			...marks,
 			...(parkedRoute ? { parkedRoute } : {}),
-			...(releaseBump ? { releaseBump: /** @type {const} */ (true) } : {}),
-			...(repair ? { repair: /** @type {const} */ (true) } : {}),
 		});
 	};
 	/** @param {MergedRow} row @param {boolean} repair */
