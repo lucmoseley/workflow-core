@@ -463,6 +463,23 @@ describe("launchBatch's records", () => {
 		expect(r.launched[1]).not.toHaveProperty("gate");
 	});
 
+	it.each(["gate", "releaseBump", "repair"] as const)(
+		"carries a member's %s mark into its record (#7233)",
+		(mark) => {
+			const member = {
+				...launch,
+				root: "/home/u/wfc",
+				prompt: "/implement 7",
+				[mark]: true as const,
+			};
+			const r = launchBatch(
+				[member],
+				buildSeededIo([buildEntry(member.prompt, NOW, "job0")]),
+			);
+			expect(r.launched[0]).toMatchObject({ [mark]: true });
+		},
+	);
+
 	it("takes a ledger entry as a launch only from the injected clock's reading on", () => {
 		const member = { ...launch, root: "/home/u/wfc", prompt: "/implement 7" };
 		const at = (ts: number) =>
