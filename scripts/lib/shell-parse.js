@@ -1017,12 +1017,9 @@ function scriptEnds(parsed) {
 
 /** @param {Parsed} parsed */
 function isScopeBalanced(parsed) {
-	const caseWords = caseWordMarks(parsed);
 	let depth = 0;
-	const neverUnder = parsed.segments.every((segment, segIdx) => {
-		if (entryAt(caseWords, segIdx, "case-word mark")) return true;
-		if (segment === SCOPE_OPEN) depth++;
-		if (segment === SCOPE_CLOSE) depth--;
+	const neverUnder = scopeMarks(parsed).every((mark) => {
+		depth += scopeStep(mark);
 		return depth >= 0;
 	});
 	return neverUnder && depth === 0;
@@ -3074,12 +3071,7 @@ function openScopeCount(masked) {
 /** #6649, #6681 @param {string} masked @returns {number[]} */
 function scopeSteps(masked) {
 	const segments = flatSegments(masked);
-	const caseWords = caseWordMarks({ segments, joins: parseJoins(masked) });
-	return segments.map((segment, i) => {
-		if (entryAt(caseWords, i, "case-word mark")) return 0;
-		if (segment === SCOPE_OPEN) return 1;
-		return segment === SCOPE_CLOSE ? -1 : 0;
-	});
+	return scopeMarks({ segments, joins: parseJoins(masked) }).map(scopeStep);
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -4244,11 +4236,8 @@ function isStatusGroupClose(parsed, close) {
  */
 function stepSegment(walk, typed, segIdx, fn) {
 	const { parsed } = walk;
-	if (
-		buildSegmentPlace(parsed, segIdx).caseWord &&
-		typed.startsWith(SCOPE_MARK)
-	)
-		return null;
+	const mark = scopeMarkAt(parsed, segIdx);
+	if (mark === "pattern") return null;
 	if (isChildShellMark(typed)) {
 		walk.launchScopes.set(
 			segIdx,
@@ -4261,15 +4250,14 @@ function stepSegment(walk, typed, segIdx, fn) {
 		parsed,
 		segIdx,
 		typed,
-		arithScope(walk, typed, segIdx),
+		arithScope(walk, typed, segIdx, mark),
 	);
 	if (command === null) return null;
 	const { segment, head } = command;
 	settleCwdDoubt(walk, head);
-	const place = buildSegmentPlace(parsed, head);
 	walk.functions = withDefinitions(walk.functions, parsed, head);
 	const cw = expandRunWords(
-		commandWords(segment, { noRedirects: walk.noRedirects, place }),
+		chainWords(parsed, command, walk.noRedirects),
 		walk.scope,
 		walk.typedArgs,
 	);
@@ -4618,8 +4606,7 @@ function loopCwdTargets(walk, from, end) {
 	let depth = 0;
 	for (let i = from; i <= end; i++) {
 		const segment = segmentAt(parsed.segments, i);
-		if (segment === SCOPE_OPEN) depth++;
-		if (segment === SCOPE_CLOSE) depth--;
+		depth += scopeStep(scopeMarkAt(parsed, i));
 		if (depth > 0 || isMarkSegment(segment)) continue;
 		const target = scanPassSegment(pass, spans, i);
 		if (target !== null) targets.push(target);
@@ -5030,9 +5017,13 @@ function segmentWrites(parsed, i) {
 }
 
 /** @param {Walk} walk @param {string} segment @param {number} segIdx */
-function arithScope(walk, segment, segIdx) {
-	const isOpen = segment === SCOPE_OPEN;
-	const isClose = segment === SCOPE_CLOSE;
+/**
+ * @param {Walk} walk @param {string} segment @param {number} segIdx
+ * @param {ScopeMark} mark
+ */
+function arithScope(walk, segment, segIdx, mark) {
+	const isOpen = mark === "open";
+	const isClose = mark === "close";
 	if (isOpen) {
 		openScope(walk);
 		storeAssignmentsLeftOf(walk, segIdx);
@@ -5760,11 +5751,19 @@ function passesStdin({ kind, target }, spans) {
 	return kind === "read" && text !== null && STDIN_PATHS.has(text);
 }
 
+/**
+ * #6418
+ * @param {Parsed} parsed @param {ChainCommand} command @param {boolean} [noRedirects]
+ */
+const chainWords = (parsed, { segment, head }, noRedirects = false) =>
+	commandWords(segment, {
+		noRedirects,
+		place: buildSegmentPlace(parsed, head),
+	});
+
 /** @param {Parsed} parsed @param {number} at */
 const segmentWords = (parsed, at) =>
-	commandWords(segmentAt(parsed.segments, at), {
-		place: buildSegmentPlace(parsed, at),
-	});
+	chainWords(parsed, { segment: segmentAt(parsed.segments, at), head: at });
 
 /**
  * @param {string} text
@@ -5989,15 +5988,15 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const apart = [];
 	/** @param {string} typed @param {number} segIdx */
 	const stepScriptSegment = (typed, segIdx) => {
-		const scopeEdge = typed === SCOPE_OPEN || typed === SCOPE_CLOSE;
-		if (scopeEdge && !buildSegmentPlace(parsed, segIdx).caseWord)
-			state = stepScriptScope(typed === SCOPE_OPEN, state, stack);
+		const mark = scopeMarkAt(parsed, segIdx);
+		if (mark === "pattern") return;
+		if (mark !== null) state = stepScriptScope(mark === "open", state, stack);
 		if (isChildShellMark(typed)) {
 			state = enterScriptChildShell(state, parseChildShellMark(typed).launch);
 			return;
 		}
-		if (typed === SCOPE_OPEN) return;
-		const command = commandAt(parsed, segIdx, typed, scopeEdge);
+		if (mark === "open") return;
+		const command = commandAt(parsed, segIdx, typed, mark !== null);
 		if (command === null) return;
 		const step = stepScriptCommand(state, command, {
 			parsed,
@@ -6209,7 +6208,7 @@ function stepScriptCommand(
 	let next = ends === undefined ? state : settleScriptChain(state, ends);
 	const functions = withDefinitions(next.functions, parsed, head);
 	if (functions !== next.functions) next = { ...next, functions };
-	const cw = commandWords(segment, { place: buildSegmentPlace(parsed, head) });
+	const cw = chainWords(parsed, { segment, head });
 	const assigned = cw.words.slice(cw.assignStart, cw.assignEnd);
 	const rebinding = rebindingAt(
 		parsed,
@@ -7647,15 +7646,14 @@ const spansAround = (spans, segIdx) =>
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function enclosingOpens(parsed, segIdx) {
-	const { segments } = parsed;
-	const caseWords = caseWordMarks(parsed);
+	const marks = scopeMarks(parsed);
 	/** @type {number[]} */
 	const opens = [];
 	let depth = 0;
 	for (let i = segIdx - 1; i >= 0; i--) {
-		if (entryAt(caseWords, i, "case-word mark")) continue;
-		if (segments[i] === SCOPE_CLOSE) depth++;
-		else if (segments[i] !== SCOPE_OPEN) continue;
+		const mark = entryAt(marks, i, "scope mark");
+		if (mark === "close") depth++;
+		else if (mark !== "open") continue;
 		else if (depth > 0) depth--;
 		else opens.push(i);
 	}
@@ -7811,6 +7809,47 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 
 /** @type {WeakMap<SegmentRead, boolean[]>} */
 const caseWordMemo = new WeakMap();
+
+/**
+ * #6418
+ * @typedef {"open" | "close" | "pattern" | null} ScopeMark
+ */
+
+/** @type {ReadonlyMap<string, ScopeMark>} */
+const SCOPE_EDGES = new Map([
+	[SCOPE_OPEN, "open"],
+	[SCOPE_CLOSE, "close"],
+]);
+
+/** @type {WeakMap<SegmentRead, ScopeMark[]>} */
+const scopeMarkMemo = new WeakMap();
+
+/** #6418 @param {SegmentRead} parsed @returns {ScopeMark[]} */
+function scopeMarks(parsed) {
+	const known = scopeMarkMemo.get(parsed);
+	if (known) return known;
+	const caseWords = caseWordMarks(parsed);
+	const marks = parsed.segments.map((segment, i) => {
+		const edge = SCOPE_EDGES.get(segment);
+		if (edge === undefined) return null;
+		return entryAt(caseWords, i, "case-word mark") ? "pattern" : edge;
+	});
+	scopeMarkMemo.set(parsed, marks);
+	return marks;
+}
+
+/** @param {SegmentRead} parsed @param {number} at */
+const scopeMarkAt = (parsed, at) =>
+	entryAt(scopeMarks(parsed), at, "scope mark");
+
+/** @type {ReadonlyMap<ScopeMark, number>} */
+const SCOPE_STEPS = new Map([
+	["open", 1],
+	["close", -1],
+]);
+
+/** @param {ScopeMark} mark */
+const scopeStep = (mark) => SCOPE_STEPS.get(mark) ?? 0;
 
 /**
  * @typedef {object} CaseFrame
@@ -8489,14 +8528,9 @@ const COMMAND_START = new RegExp(
  */
 function isInSubshell(parsed, owner, at) {
 	const { segments } = parsed;
-	const caseWords = caseWordMarks(parsed);
-	return segments.some((segment, i) => {
-		if (i <= owner.at || i >= at || segment !== SCOPE_OPEN) return false;
-		if (
-			entryAt(caseWords, i, "case-word mark") ||
-			!COMMAND_START.test(textBefore(segments, i).trimEnd())
-		)
-			return false;
+	return scopeMarks(parsed).some((mark, i) => {
+		if (i <= owner.at || i >= at || mark !== "open") return false;
+		if (!COMMAND_START.test(textBefore(segments, i).trimEnd())) return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});
@@ -9661,20 +9695,20 @@ function commandStarts(parsed, extglobOn) {
 	/** @type {{ from: number, holds: boolean }[]} */
 	const brackets = [];
 	let afterBracket = false;
-	return segments.map((segment, i) => {
-		if (entryAt(caseWords, i, "case-word mark")) {
-			afterBracket = false;
-			return false;
-		}
-		if (segment === SCOPE_OPEN) {
+	return scopeMarks(parsed).map((mark, i) => {
+		if (mark === "open") {
 			brackets.push({ from: i, holds: holdsCommands(segments, i) });
 			return false;
 		}
-		if (segment === SCOPE_CLOSE) {
+		if (mark === "close") {
 			const closed = brackets.pop();
 			afterBracket =
 				closed !== undefined &&
 				!isFunctionParens(segments, closed.from, i, extglobOn);
+			return false;
+		}
+		if (entryAt(caseWords, i, "case-word mark")) {
+			afterBracket = false;
 			return false;
 		}
 		const rest = joins[i] === JOIN.AFTER_CLOSE && afterBracket;
@@ -9705,12 +9739,11 @@ function pairCompounds(parsed, starts) {
 	const open = [];
 	/** @type {Compound[]} */
 	const groups = [];
-	const caseWords = caseWordMarks(parsed);
+	const marks = scopeMarks(parsed);
 	/** @type {BodyAwaited[]} */
 	const awaitedByDepth = ["none"];
 	for (const [i, segment] of parsed.segments.entries()) {
-		if (!entryAt(caseWords, i, "case-word mark"))
-			stepAwaitedDepth(awaitedByDepth, segment);
+		stepAwaitedDepth(awaitedByDepth, entryAt(marks, i, "scope mark"));
 		if (!entryAt(starts, i, "command-start mark") || segment.trim() === "")
 			continue;
 		const { closes, opens, loopBraces, bodies, coprocs, firstWord, awaits } =
@@ -9736,11 +9769,10 @@ function markAwaited(awaited, firstWord, { loopBraces, bodies }) {
 	if (awaited === "body" && OPENERS.has(firstWord)) bodies.add(0);
 }
 
-/** @param {BodyAwaited[]} awaitedByDepth @param {string} segment */
-function stepAwaitedDepth(awaitedByDepth, segment) {
-	if (segment === SCOPE_OPEN) awaitedByDepth.push("none");
-	if (segment === SCOPE_CLOSE && awaitedByDepth.length > 1)
-		awaitedByDepth.pop();
+/** @param {BodyAwaited[]} awaitedByDepth @param {ScopeMark} mark */
+function stepAwaitedDepth(awaitedByDepth, mark) {
+	if (mark === "open") awaitedByDepth.push("none");
+	if (mark === "close" && awaitedByDepth.length > 1) awaitedByDepth.pop();
 }
 
 /**
@@ -9901,15 +9933,13 @@ function stepPast(parsed, end, extglobOn) {
 
 /** @param {SegmentList} parsed @param {number} openIdx */
 function closingBracket(parsed, openIdx) {
-	const { segments } = parsed;
-	const caseWords = caseWordMarks(parsed);
+	const marks = scopeMarks(parsed);
 	let depth = 1;
-	for (let i = openIdx + 1; i < segments.length; i++) {
-		if (entryAt(caseWords, i, "case-word mark")) continue;
-		if (segments[i] === SCOPE_OPEN) depth++;
-		else if (segments[i] === SCOPE_CLOSE && --depth === 0) return i;
+	for (let i = openIdx + 1; i < marks.length; i++) {
+		depth += scopeStep(entryAt(marks, i, "scope mark"));
+		if (depth === 0) return i;
 	}
-	return segments.length - 1;
+	return marks.length - 1;
 }
 
 /** @param {string} segment */
