@@ -7,8 +7,8 @@ const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
+const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
 const {
-	DEFAULT_ANCHORS,
 	DigestUnavailable,
 	readAt,
 	readSnapshot,
@@ -1134,7 +1134,7 @@ const SPEC = {
 /** @param {import("./lib/check").Ctx} ctx */
 function runChecks(ctx) {
 	const root = path.resolve(ctx.value("--root", process.cwd()));
-	const file = path.resolve(root, ctx.value("--baseline", DEFAULT_ANCHORS));
+	const file = path.resolve(root, ctx.value("--baseline", SURFACE_ANCHORS));
 	const threshold = Number(
 		ctx.value("--threshold", String(DEFAULT_THRESHOLD_PCT)),
 	);
