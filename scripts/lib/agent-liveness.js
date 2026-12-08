@@ -33,7 +33,7 @@ const headless = require("./headless-runs.js");
  * @typedef {SessionsRefused|SessionsListed} ListedSessions
  * @typedef {(bin: string, timeoutMs: number, dirs: string[]) => string[]} RunOracle
  * @typedef {{requireSelf?: unknown, allowEmpty?: boolean, shared?: boolean,
- *   shownAgeMs?: number, run?: RunOracle}} ReadOpts
+ *   shownAgeMs?: number, cachedOnly?: boolean, run?: RunOracle}} ReadOpts
  * @typedef {{read?: (o: ReadOpts) => any, run?: RunOracle,
  *   requireSelf?: unknown, allowEmpty?: boolean}} Opts
  */
@@ -248,6 +248,27 @@ function failure(e) {
 const wouldNotRun = (call, e) => `${call} would not run (${failure(e)})`;
 
 /**
+ * @param {string} key
+ * @param {string} call
+ * @param {ReadOpts|undefined} opts
+ * @param {(cached: import("./oracle-cache.js").Hit|null) => Listing|null} served
+ * @returns {Listing|null}
+ */
+function readKept(key, call, opts, served) {
+	if (opts?.shared || opts?.shownAgeMs !== undefined) {
+		const hit = served(cache.readFresh(key, undefined, opts.shownAgeMs));
+		if (hit) return hit;
+		const refused = cache.readRefusal(key);
+		if (refused !== null) return { why: `${refused} (a shared reading)` };
+	}
+	if (opts?.cachedOnly)
+		return {
+			why: `no ${call} reading in the last ${Math.round((opts.shownAgeMs ?? 0) / 1000)} s to serve`,
+		};
+	return null;
+}
+
+/**
  * @param {ReadOpts} [opts]
  * @returns {Listing}
  */
@@ -268,12 +289,8 @@ function readListing(opts) {
 		const answer = classifyRaw(cached.raw, call, opts, runs.agents);
 		return answer.why ? null : dated(answer, cached.at);
 	};
-	if (opts?.shared || opts?.shownAgeMs !== undefined) {
-		const hit = served(cache.readFresh(key, undefined, opts.shownAgeMs));
-		if (hit) return hit;
-		const refused = cache.readRefusal(key);
-		if (refused !== null) return { why: `${refused} (a shared reading)` };
-	}
+	const kept = readKept(key, call, opts, served);
+	if (kept) return kept;
 
 	const leading = cache.acquire(key);
 	if (!leading) {
@@ -517,6 +534,16 @@ function readAgentsForDisplay() {
 	});
 }
 
+// #7354
+/** @returns {Listing} */
+function readCachedAgentsForDisplay() {
+	return refuseOnThrow(undefined, false, checkedListing, {
+		allowEmpty: true,
+		shownAgeMs: DISPLAY_MAX_AGE_MS,
+		cachedOnly: true,
+	});
+}
+
 /** @param {AgentRecord} a */
 const isFinishedAgent = (a) =>
 	a.kind === "background" && a.state === "done" && a.tempo !== "active";
@@ -648,6 +675,7 @@ module.exports = {
 	readAgentsForCutover,
 	readAgentsForLevelling,
 	readAgentsForDisplay,
+	readCachedAgentsForDisplay,
 	readEverySeat,
 	listedSessionIds,
 	admissionSessionIds,

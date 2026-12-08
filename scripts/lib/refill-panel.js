@@ -304,7 +304,7 @@ const buildRoomSegment = (room, now) =>
 		? []
 		: buildGapSegment(
 				room.ceiling,
-				room.live,
+				room.admitted,
 				(gap) =>
 					`room for ${gap}${buildReadClock(room.at, now)}${gap === 0 && room.boundBy ? `, bound by ${room.boundBy}` : ""}`,
 			);
@@ -348,14 +348,10 @@ function buildCountedText(
 			(w) =>
 				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
 		),
-	];
+	].join(" · ");
 	const readClock =
 		listingReadAt === null ? "" : buildReadClock(listingReadAt, now);
-	return [
-		...counts.slice(0, -1),
-		`${counts.at(-1)}${readClock}`,
-		...buildRoomSegment(room, now),
-	].join(" · ");
+	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(" · ");
 }
 
 /**

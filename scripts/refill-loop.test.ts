@@ -1030,7 +1030,7 @@ describe("set (#3856)", () => {
 		});
 	});
 
-	it("carries the live listing's counts and the newest tick's room in status --json (#4062, #7354)", async () => {
+	it("carries the newest tick's room in status --json, and no tick's counts where no listing reading is cached (#4062, #7354)", async () => {
 		writeControl();
 		const at = new Date().toISOString();
 		fs.writeFileSync(
@@ -1045,22 +1045,14 @@ describe("set (#3856)", () => {
 				binding: { limit: "memory", why: "w" },
 			})}\n`,
 		);
-		const agents = [
-			{ sessionId: "w", kind: "interactive", state: "working" },
-			{ sessionId: "i", kind: "interactive", state: "idle" },
-		];
-		const claude = path.join(dir, "listing-claude");
-		fs.writeFileSync(claude, `#!/bin/sh\necho '${JSON.stringify(agents)}'\n`, {
-			mode: 0o755,
-		});
-		const r = await runEnv({ WFC_CLAUDE_BIN: claude }, "status", "--json");
-		expect(JSON.parse(r.stdout).concurrency).toMatchObject({
-			live: 2,
-			working: 1,
-			printRuns: 0,
-			waiting: [],
-			listingReadAt: expect.any(Number),
-			room: { live: 9, ceiling: 9, boundBy: "memory", at: Date.parse(at) },
+		const r = await run("status", "--json");
+		expect(JSON.parse(r.stdout).concurrency).toEqual({
+			live: null,
+			working: null,
+			printRuns: null,
+			waiting: null,
+			listingReadAt: Date.parse(at),
+			room: { admitted: 9, ceiling: 9, boundBy: "memory", at: Date.parse(at) },
 		});
 	});
 

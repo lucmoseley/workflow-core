@@ -101,7 +101,7 @@ const RUNNING = {
 		working: 6,
 		waiting: [],
 		listingReadAt: LATER,
-		room: { live: 9, ceiling: 9, boundBy: null, at: LATER },
+		room: { admitted: 9, ceiling: 9, boundBy: null, at: LATER },
 	},
 	mode: "normal",
 	handedOffSinceAway: 0,
@@ -283,22 +283,27 @@ describe("the panel's rows", () => {
 		live?: number | null;
 		ceiling?: number | null;
 		boundBy?: string;
-		roomLive?: number;
+		admitted?: number;
 		roomAt?: number;
 		[field: string]: unknown;
 	}
 	const line1 = ({
 		ceiling = null,
 		boundBy,
-		roomLive,
+		admitted,
 		roomAt = LATER,
 		...counts
 	}: Line1) => {
-		const live = roomLive ?? counts.live ?? null;
+		const roomAdmitted = admitted ?? counts.live ?? null;
 		const room =
-			ceiling === null || live === null
+			ceiling === null || roomAdmitted === null
 				? null
-				: { live, ceiling, boundBy: boundBy ?? null, at: roomAt };
+				: {
+						admitted: roomAdmitted,
+						ceiling,
+						boundBy: boundBy ?? null,
+						at: roomAt,
+					};
 		return summary(
 			rowsOf({
 				status: {
@@ -310,7 +315,7 @@ describe("the panel's rows", () => {
 	};
 
 	it("dates the listing's counts and the tick's room each by its own clock once older than one poll, and never a fresh one (#7354)", () => {
-		const counted = { live: 7, ceiling: 9, working: 2, roomLive: 8 };
+		const counted = { live: 7, ceiling: 9, working: 2, admitted: 8 };
 		expect(line1({ ...counted, roomAt: AT })).toBe(
 			"2 working · 5 idle · room for 1 at 14:05",
 		);

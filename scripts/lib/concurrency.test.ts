@@ -1175,7 +1175,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
 	});
 
-	it("counts the sessions off the live listing, never the tick's counts, and takes the room off the newest tick (#7354)", () => {
+	it("counts the sessions off the live listing, each session once as admission does, never the tick's counts, and takes the room off the newest tick (#7354)", () => {
 		writeTicks(line({ live: 1 }), line());
 		const agents = [
 			{ sessionId: "w", kind: "interactive", state: "working" },
@@ -1195,6 +1195,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 				seat: "/h/.claude",
 			},
 			{ sessionId: "d", kind: "background", state: "done" },
+			{ sessionId: "i", kind: "interactive", state: "idle" },
 		];
 		expect(
 			readConcurrencyStatus(T0, {
@@ -1208,7 +1209,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 			printRuns: 1,
 			waiting: [{ seat: "/h/.claude2", count: 1, cwd: "/r" }],
 			listingReadAt: T0 - 5000,
-			room: { live: 9, ceiling: 9, boundBy: "memory", at: T0 - MIN },
+			room: { admitted: 9, ceiling: 9, boundBy: "memory", at: T0 - MIN },
 		});
 	});
 
@@ -1234,7 +1235,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	});
 
 	it("takes the room off a tick up to the staleness bound, and not past it", () => {
-		expect(statusOf(line({}, STALE_MS)).room?.live).toBe(9);
+		expect(statusOf(line({}, STALE_MS)).room?.admitted).toBe(9);
 		expect(statusOf(line({}, STALE_MS + 1)).room).toBeNull();
 	});
 
@@ -1260,7 +1261,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 
 	it("takes a launch-held tick's room, its loop still running (#5905)", () => {
 		const held = { binding: { limit: "launch hold", why: "w" } };
-		expect(statusOf(line(held)).room?.live).toBe(9);
+		expect(statusOf(line(held)).room?.admitted).toBe(9);
 	});
 
 	it("reads a stop tick as no room", () => {
@@ -1272,7 +1273,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	});
 
 	it("falls back to the tick before a torn last line", () => {
-		expect(statusOf(line(), '{"at": "2026-').room?.live).toBe(9);
+		expect(statusOf(line(), '{"at": "2026-').room?.admitted).toBe(9);
 	});
 });
 

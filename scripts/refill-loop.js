@@ -29,7 +29,10 @@ const {
 	buildBudgetLine,
 	shownSeatBudget,
 } = require("./lib/overflow-budget.js");
-const { readAgentsForDisplay } = require("./lib/agent-liveness.js");
+const {
+	readAgentsForDisplay,
+	readCachedAgentsForDisplay,
+} = require("./lib/agent-liveness.js");
 const { readArgv } = require("./lib/proc-table.js");
 const { planSeatBasisOf } = require("./lib/overflow-notice.js");
 const {
@@ -128,6 +131,7 @@ const USAGE = `usage: node ${scriptPath("refill-loop.js")} start | stop | set | 
   <dir> is a checkout's directory name in the home directory; a <ref> is <dir>#N, or #N with one repo ticked, naming an open issue; set takes any of its flags together`;
 
 /** @typedef {import("./lib/refill-notice.js").Notice} Notice */
+/** @typedef {ReturnType<typeof readDeclaredSeats>} DeclaredSeats */
 
 const lock = pidLock(files.pid, "refill-loop.js");
 const launchLock = pidLock(files.launch, "refill-loop.js");
@@ -326,13 +330,13 @@ const sizingRoot = (served) => served[0] ?? hostRoot();
 /**
  * @param {string[]} planSeats
  * @param {{root: string, budgetOf: BudgetOf, at: number, callerSeat?: string,
- *   loggedOut: import("./lib/seat-reading.js").LoggedOut}} view
+ *   loggedOut: import("./lib/seat-reading.js").LoggedOut,
+ *   declared: DeclaredSeats}} view
  */
 function readSeatsView(
 	planSeats,
-	{ root, budgetOf, at, callerSeat, loggedOut },
+	{ root, budgetOf, at, callerSeat, loggedOut, declared },
 ) {
-	const declared = readDeclaredSeats();
 	const ceilings = seatReading.ceilingsOf(process.env);
 	const sizeCap = seatReading.capSizer(
 		root,
@@ -503,6 +507,7 @@ function start(parsed) {
 						at,
 						callerSeat: seatDir(configDir(), homeDir()),
 						loggedOut: readState(log).loggedOut,
+						declared: readDeclaredSeats(),
 					}),
 					at,
 				),
@@ -743,9 +748,11 @@ function buildShownBudgets(root) {
 	};
 }
 
-/** @param {BudgetOf} budgetOf */
-function readOverflowStatus(budgetOf) {
-	const declared = readDeclaredSeats();
+/**
+ * @param {BudgetOf} budgetOf
+ * @param {DeclaredSeats} declared
+ */
+function readOverflowStatus(budgetOf, declared) {
 	if (declared.errors.length > 0)
 		return [
 			{
@@ -770,11 +777,13 @@ function status({ flags }) {
 	const state = readState(note);
 	const root = sizingRoot(served);
 	const budgetOf = buildShownBudgets(root);
+	const declared = readDeclaredSeats();
 	const seats = readSeatsView(control?.seats ?? readConfiguredSeats(), {
 		root,
 		budgetOf,
 		at,
 		loggedOut: state.loggedOut,
+		declared,
 	});
 	const running =
 		pid === null ? null : refillCode.readRunningCode(pid, files.code);
@@ -790,11 +799,11 @@ function status({ flags }) {
 					codeSha,
 					candidates: readCandidates(homeDir()),
 					burnMode: readBurnState(),
-					overflow: readOverflowStatus(budgetOf),
+					overflow: readOverflowStatus(budgetOf, declared),
 					concurrency: withWaitingAliases(
 						readConcurrencyStatus(at, {
-							listing: readAgentsForDisplay(),
-							typedSeat: readLastTypedSeat(readDeclaredSeats()),
+							listing: readCachedAgentsForDisplay(),
+							typedSeat: readLastTypedSeat(declared),
 							argvOf: readArgv,
 						}),
 						readSeatAliases(),
