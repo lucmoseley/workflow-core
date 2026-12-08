@@ -67,7 +67,7 @@ const straceStallsOnce = () => {
 	return straceStalls;
 };
 // #6609
-const straceSkips = () =>
+const isStraceCaseSkipped = () =>
 	process.env.GITHUB_ACTIONS !== "true" && !straceStallsOnce();
 
 const sendStalled = async (
@@ -161,8 +161,8 @@ describe("the in-scope wrapper", () => {
 		expect(r.code).toBe(9);
 	});
 
-	it.skipIf(straceSkips())(
-		'holds a signal that lands while the command is still being started, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped without strace, off CI)',
+	it.skipIf(isStraceCaseSkipped())(
+		'holds a signal that lands while the command is still being started, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped off CI without strace)',
 		async () => {
 			const r = await runWrapped(TRAPS_TERM, {
 				signal: "SIGTERM",
@@ -173,8 +173,8 @@ describe("the in-scope wrapper", () => {
 		},
 	);
 
-	it.skipIf(straceSkips())(
-		'exits on the command\'s status where the command exits during the forwarding trap, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped without strace, off CI)',
+	it.skipIf(isStraceCaseSkipped())(
+		'exits on the command\'s status where the command exits during the forwarding trap, unlike "forwards SIGTERM to the command and exits on its status" (#6510; skipped off CI without strace)',
 		async () => {
 			const r = await runWrapped(TRAPS_TERM, {
 				signal: "SIGTERM",
