@@ -11112,6 +11112,24 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 			),
 		).toContain("b");
 	});
+
+	it("reads a backtick on a heredoc line in the body as data, not an open substitution (#6653)", () => {
+		expect(
+			walkedRuns(
+				'echo "$(cat <<E\n`\nE\nflock "a\nb" git push)"; echo "\ngit s"',
+			),
+		).toEqual([
+			"cat",
+			'flock "a',
+			"b",
+			`echo "${quotedWord(3)}`,
+			"cat",
+			`flock ${quotedWord(2)} git push`,
+			`echo ${quotedWord(1)}`,
+			'echo "',
+			"git s",
+		]);
+	});
 });
 
 describe("a quote the per-line fallback sees close inside a quoted backtick substitution (#6644)", () => {
