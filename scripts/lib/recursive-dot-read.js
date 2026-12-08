@@ -144,7 +144,7 @@ It covers ${root}/.env, named by the \`Read(./.env)\` deny rule in
 .claude/settings.json, so this session's \`${mode || "default"}\` permission mode
 shows a permission prompt whether or not a .env exists (mantahostels#2717).
 Auto mode shows none (#482).`;
-	const warning = ctx.corePaths(`${trimEndRun(unmask(rewritten, spans), "\n")}
+	const warning = ctx.corePaths(`${unmask(rewritten, spans)}
 
 That is your search with its root expanded; yours runs as written.${why}
 

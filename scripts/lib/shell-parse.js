@@ -82,7 +82,7 @@ const {
 	widenDirs,
 } = require("./shell-dirs.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
-const { endRun, trimEndRun } = require("./trim-run.mts");
+const { endRun, trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { ARRAY_ASSIGN_END } = require("./shell-top-scopes.mts");
 const {
@@ -3480,14 +3480,17 @@ const QUOTE_SHOWN = '"…"';
 
 /** @param {string} segment @param {string[]} spans */
 function unmask(segment, spans) {
-	const { out, rest } = scanSentinels(segment, (lit, idx) => {
-		const span = idx === null ? undefined : spans[idx];
-		return {
-			text: lit + (span === undefined ? QUOTE_SHOWN : spanShown(span)),
-			stepPast: idx !== null,
-		};
-	});
-	return (out + rest).replace(/^[ \t\n\v\f\r]+/, "");
+	const { out, rest } = scanSentinels(
+		trimEndRun(segment, SPACE),
+		(lit, idx) => {
+			const span = idx === null ? undefined : spans[idx];
+			return {
+				text: lit + (span === undefined ? QUOTE_SHOWN : spanShown(span)),
+				stepPast: idx !== null,
+			};
+		},
+	);
+	return trimStartRun(out + rest, SPACE);
 }
 
 /** @param {string} span */

@@ -81,6 +81,18 @@ describe("each exit", () => {
 		expect(readFailOpenRecords(config, dir)).toEqual([]);
 	});
 
+	it.each([
+		'gh issue create --title "t" --body "b" &',
+		'[[ -n x ]] && gh issue create --title "t" --body "b"',
+	])(
+		"quotes %j without the whitespace around it, as the bare refusal above does (#6490)",
+		(command) => {
+			expect(emission(command).permissionDecisionReason).toContain(
+				'This creates an issue with no `takes:` label: gh issue create --title "…" --body "…"\n',
+			);
+		},
+	);
+
 	it("refuses a takes:human create with no Close-when line, splicing the founder-deliverable rule", () => {
 		const out = emission(
 			"gh issue create --title t --label takes:human --body '**Outside Claude Code:** email the hostel.'",

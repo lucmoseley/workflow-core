@@ -179,6 +179,14 @@ describe("unmask", () => {
 		expect(unmask("   git status", [])).toBe("git status");
 	});
 
+	it("drops the trailing whitespace a backgrounding `&` leaves (#6490)", () => {
+		expect(unmask("git status  ", [])).toBe("git status");
+	});
+
+	it("keeps an escaped trailing space while dropping the whitespace after it (#6490)", () => {
+		expect(unmask(`echo foo${quotedWord(0)}  `, ["\\ "])).toBe("echo foo\\ ");
+	});
+
 	it("leaves a segment with no quoted span alone", () => {
 		expect(unmask("git status", [])).toBe("git status");
 	});
