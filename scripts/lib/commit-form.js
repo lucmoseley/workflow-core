@@ -8,6 +8,7 @@ const { ruleModule } = require("./rule-gates.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const {
 	commitPathsArgs,
+	isTruncatingRedirect,
 	normAbs,
 	parseCommand,
 	unsetText,
@@ -434,12 +435,12 @@ function readPathspecsFromFile(j, word, dir, nul) {
 }
 
 /**
- * @param {{ kind: string, path: string | null, target: string }} r
+ * @param {import("./shell-parse.js").Redirect} r
  * @param {string} file
  * @param {string[]} spans
  */
 function truncatesInto(r, file, spans) {
-	if (!["truncate", "clobber", "read-write"].includes(r.kind)) return false;
+	if (!isTruncatingRedirect(r.kind)) return false;
 	if (!r.path || r.path === file) return true;
 	const l = literal(r.target, spans);
 	const base = file.slice(file.lastIndexOf("/") + 1);

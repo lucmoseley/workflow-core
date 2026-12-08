@@ -736,9 +736,15 @@ function normAbs(p) {
 	return `/${out.join("/")}`;
 }
 
-/** @param {string} kind */
+/** @type {ReadonlySet<RedirectKind>} */
+const TRUNCATING_REDIRECTS = new Set(["truncate", "clobber", "read-write"]);
+
+/** @param {RedirectKind} kind */
+const isTruncatingRedirect = (kind) => TRUNCATING_REDIRECTS.has(kind);
+
+/** @param {RedirectKind} kind */
 const isWriteRedirect = (kind) =>
-	["truncate", "clobber", "append", "read-write"].includes(kind);
+	kind === "append" || isTruncatingRedirect(kind);
 
 /**
  * @typedef {object} Parsed
@@ -3934,9 +3940,10 @@ function settleWord(word, scope, mode = "split") {
 }
 
 /**
+ * @typedef {"truncate" | "clobber" | "append" | "read" | "read-write" | "here-string" | "heredoc" | "copy" | "close" | "pipe"} RedirectKind
  * @typedef {object} Redirect
  * @property {string} fd
- * @property {string} kind
+ * @property {RedirectKind} kind
  * @property {string} target
  * @property {string} path
  */
@@ -11015,7 +11022,7 @@ function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 		op === ">&" || op === "<&"
 			? parseDescriptorCopy(op, written, target, scope)
 			: null;
-	const kind = copy ? copy.kind : (REDIRECT_KINDS.get(op) ?? "");
+	const kind = copy ? copy.kind : kindOfOperator(op);
 	let fd = copy ? copy.fd : written;
 	if (!fd) fd = op.startsWith("<") ? "0" : "1";
 	if (kind !== "read" && !isWriteRedirect(kind))
@@ -11026,6 +11033,7 @@ function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
 	return { fd, kind, target, path: resolveAbs(target) };
 }
 
+/** @type {ReadonlyMap<string, RedirectKind>} */
 const REDIRECT_KINDS = new Map([
 	[">", "truncate"],
 	["&>", "truncate"],
@@ -11039,11 +11047,19 @@ const REDIRECT_KINDS = new Map([
 	["<<-", "heredoc"],
 ]);
 
+/** @param {string} op */
+function kindOfOperator(op) {
+	const kind = REDIRECT_KINDS.get(op);
+	if (kind === undefined) throw new Error(`no redirect kind for ${op}`);
+	return kind;
+}
+
 /**
  * @param {string} op
  * @param {string} fd
  * @param {string} target
  * @param {Scope} scope
+ * @returns {{ kind: RedirectKind, fd: string }}
  */
 function parseDescriptorCopy(op, fd, target, scope) {
 	const word = resolveWord(target, scope) ?? "1";
@@ -12671,5 +12687,6 @@ module.exports = {
 	walkGit,
 	unsetText,
 	wordBeforeRedirect,
+	isTruncatingRedirect,
 	BASH_SPACE: SPACE,
 };
