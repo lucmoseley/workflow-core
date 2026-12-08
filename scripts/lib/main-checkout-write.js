@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { buildCutCommand, readCutOver } = require("./cutover.js");
+const { existingDir } = require("./existing-dir.mts");
 const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const { lastLineTerminator } = require("./line-terminators.js");
@@ -129,20 +130,6 @@ class GitUnanswered extends Error {}
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./kit-context.js").KitContext["statKind"]} StatKindOf
  */
-
-/**
- * @param {string} p
- * @param {StatKindOf} statKind
- */
-function existingDir(p, statKind) {
-	let d = p;
-	while (statKind(d) !== "dir") {
-		const up = path.dirname(d);
-		if (up === d) return d;
-		d = up;
-	}
-	return d;
-}
 
 /**
  * @param {string} p

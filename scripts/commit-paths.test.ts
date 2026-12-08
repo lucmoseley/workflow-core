@@ -909,6 +909,23 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 });
 
 describe("an adopter's plugin copy", () => {
+	const readModulesAbove = (start: string) => {
+		const found: string[] = [];
+		for (let d = start; d !== path.dirname(d); d = path.dirname(d))
+			if (fs.existsSync(path.join(d, "node_modules")))
+				found.push(path.join(d, "node_modules"));
+		return found;
+	};
+
+	it("names each node_modules above a directory, so a stray one is named on failure (#6628)", () => {
+		const deep = path.join(sb.dir, "above", "mid", "low");
+		fs.mkdirSync(deep, { recursive: true });
+		fs.mkdirSync(path.join(sb.dir, "above", "node_modules"));
+		expect(readModulesAbove(deep)).toContain(
+			path.join(sb.dir, "above", "node_modules"),
+		);
+	});
+
 	it("runs as an adopter's plugin copy with Node alone, no node_modules anywhere above it (#587)", () => {
 		const plugin = path.join(sb.dir, "plugin", "scripts");
 		installLib(path.join(plugin, "lib"), {
@@ -918,8 +935,7 @@ describe("an adopter's plugin copy", () => {
 			path.join(__dirname, "commit-paths.js"),
 			path.join(plugin, "commit-paths.js"),
 		);
-		for (let d = plugin; d !== path.dirname(d); d = path.dirname(d))
-			expect(fs.existsSync(path.join(d, "node_modules"))).toBe(false);
+		expect(readModulesAbove(plugin)).toEqual([]);
 
 		write("a.md", "edited\n");
 		const { NODE_PATH: _, ...env } = process.env;

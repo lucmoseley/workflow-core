@@ -128,24 +128,31 @@ const SCOPE_CLOSE = `${SCOPE_MARK})`;
  * @typedef {{ envReset: boolean, allexport: boolean | null }} ChildLaunch
  */
 
-/** @type {Map<boolean | null, string>} */
-const ALLEXPORT_MARKS = new Map([
-	[true, "a"],
-	[false, "A"],
-]);
+/** @param {boolean | null} allexport */
+function allexportMark(allexport) {
+	if (allexport === null) return "";
+	return allexport ? "a" : "A";
+}
+
+/** @param {string} mark @returns {boolean | null} */
+function allexportOf(mark) {
+	if (mark.includes("a")) return true;
+	if (mark.includes("A")) return false;
+	return null;
+}
 
 /** @param {ChildLaunch} launch */
 const buildChildShellMark = ({ envReset, allexport }) =>
-	`${CHILD_SHELL_MARK}${envReset ? "-" : ""}${ALLEXPORT_MARKS.get(allexport) ?? ""}`;
+	`${CHILD_SHELL_MARK}${envReset ? "-" : ""}${allexportMark(allexport)}`;
 
 /** #6954 #6978 @param {string} segment @returns {{ launch: ChildLaunch, words: string[] }} */
 function parseChildShellMark(segment) {
 	const [mark, ...words] = commandWords(segment, { bare: true }).words;
 	if (mark === undefined) throw new Error("a child-shell mark with no head");
-	const allexport =
-		[...ALLEXPORT_MARKS].find(([, letter]) => mark.includes(letter))?.[0] ??
-		null;
-	return { launch: { envReset: mark.includes("-"), allexport }, words };
+	return {
+		launch: { envReset: mark.includes("-"), allexport: allexportOf(mark) },
+		words,
+	};
 }
 
 /**
@@ -472,7 +479,7 @@ const CHAIN_HELD = [JOIN.AND, JOIN.PIPE, JOIN.OPEN, JOIN.AFTER_CLOSE];
 
 /** @param {Join[]} joins @param {number} segIdx */
 const isChainEnd = (joins, segIdx) =>
-	!CHAIN_HELD.includes(entryAt(joins, segIdx, "join"));
+	!CHAIN_HELD.includes(joinAt(joins, segIdx));
 
 /**
  * @typedef {object} CommandWords
@@ -1423,8 +1430,7 @@ function liftInner(subs, spans, fromSpan) {
 		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
 		body.segments.forEach((segment, i) => {
-			const own = body.joins[i];
-			if (own === undefined) throw new Error("a segment with no join");
+			const own = joinAt(body.joins, i);
 			const join = i === firstOwn ? JOIN.OPEN : own;
 			const chain = body.chains.get(i);
 			const fallback = body.fallbacks[i] ?? null;
@@ -1477,7 +1483,7 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 	/** @type {(BacktickBody | null)[]} */
 	const backtickBodies = [];
 	segments.forEach((segment, i) => {
-		if (lifted[i]) return;
+		if (isLifted(lifted, i)) return;
 		const liftedCount = i - liftedFrom;
 		liftedFrom = i + 1;
 		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
@@ -3951,6 +3957,8 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} path
  */
 
+/** @typedef {{ creates?: boolean }} TargetOpts */
+
 /**
  * @typedef {object} WriteTarget
  * @property {"write" | "move-source" | "delete"} mode
@@ -3972,7 +3980,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {(judged?: string[]) => [CommandRun, ...CommandRun[]]} runs
  * @property {() => Redirect[]} redirects
- * @property {(words?: string[], cwd?: string) => WriteTarget[]} writeTargets
+ * @property {(words?: string[], cwd?: string, opts?: TargetOpts) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
  * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
@@ -4183,8 +4191,13 @@ function movesOver(walk, from, end, act) {
  * @returns {number | null}
  */
 function andChainEnd(parsed, segIdx) {
-	return parsed.joins[segIdx] === JOIN.AND ? successEnd(parsed, segIdx) : null;
+	return joinAt(parsed.joins, segIdx) === JOIN.AND
+		? successEnd(parsed, segIdx)
+		: null;
 }
+
+/** @type {readonly (Join | null)[]} */
+const HELD_ON = [JOIN.AND, JOIN.PIPE];
 
 /**
  * #7228
@@ -4196,7 +4209,7 @@ function successEnd(parsed, segIdx) {
 	if (joinAfter(parsed, end) === JOIN.PIPE) return null;
 	let held = end;
 	for (let next = nextInList(parsed, held); ; next = nextInList(parsed, held))
-		if (parsed.joins[next] === JOIN.AND || parsed.joins[next] === JOIN.PIPE)
+		if (HELD_ON.includes(joinWithin(parsed.joins, next)))
 			held = Math.max(
 				chainAt(parsed, next).end,
 				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
@@ -4219,8 +4232,8 @@ function isStatusGroupClose(parsed, close) {
 			({ from: at, opener, body, coproc }) =>
 				at !== from || opener !== "{" || body || coproc,
 		) ||
-		parsed.joins[from] === JOIN.OR ||
-		parsed.joins[from] === JOIN.PIPE ||
+		joinAt(parsed.joins, from) === JOIN.OR ||
+		joinAt(parsed.joins, from) === JOIN.PIPE ||
 		joinAfter(parsed, close) === JOIN.PIPE ||
 		isBackgroundedUnderSomeReading(parsed, close)
 	)
@@ -5604,13 +5617,18 @@ function walkCommands(parsed, fn, ports) {
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
 				}),
 				redirects,
-				writeTargets: (w = own, cwd = cwdOf(walk)) =>
-					writeTargets(w, parseRedirects(redirs, scope, at(cwd)), {
-						spans: scope.spans,
-						resolveAbs: at(cwd),
-						resolve: (word) => resolveWord(word, scope),
-						isDir: ports.isDir,
-					}),
+				writeTargets: (w = own, cwd = cwdOf(walk), opts = {}) =>
+					writeTargets(
+						w,
+						parseRedirects(redirs, scope, at(cwd)),
+						{
+							spans: scope.spans,
+							resolveAbs: at(cwd),
+							resolve: (word) => resolveWord(word, scope),
+							isDir: ports.isDir,
+						},
+						opts,
+					),
 				resolveWord: (word) => resolveWord(word, scope),
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
@@ -5709,7 +5727,7 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const levels = enclosingLevels(parsed, segIdx);
 	/** @param {number} open @param {number} tail */
 	const isPiped = (open, tail) =>
-		parsed.joins[open] === JOIN.PIPE &&
+		joinAt(parsed.joins, open) === JOIN.PIPE &&
 		!levels.some((l) => l.open === open && l.tail > tail);
 	if (isPiped(segIdx, segIdx)) return inherited;
 	const def = definitionAround(parsed, segIdx);
@@ -6956,8 +6974,11 @@ function parseGitRun(walk, run, { leading, scopes }, isDir) {
 	const dirEnv = new Map();
 	for (const [name, word] of walk.gitEnv)
 		dirEnv.set(name, { word, scope: walk.scope });
-	for (const [name, word] of leading.flatMap(parseGitEnvWord))
-		dirEnv.set(name, { word, scope: scopes.get(name) ?? walk.scope });
+	for (const [name, word] of leading.flatMap(parseGitEnvWord)) {
+		const scope = scopes.get(name);
+		if (scope === undefined) throw new Error(`no leading scope for ${name}`);
+		dirEnv.set(name, { word, scope });
+	}
 	for (const [name, word] of run.wrapperWords.flatMap(parseGitEnvWord))
 		dirEnv.set(name, { word, scope: walk.scope });
 	for (const name of run.unread)
@@ -7015,10 +7036,9 @@ function parseGitRun(walk, run, { leading, scopes }, isDir) {
 
 /** @param {Parsed} parsed @param {number} segIdx */
 function nextInList(parsed, segIdx) {
-	const { lifted } = parsed;
-	if (lifted[segIdx]) return segIdx + 1;
+	if (isLifted(parsed.lifted, segIdx)) return segIdx + 1;
 	let i = chainAt(parsed, segIdx).end + 1;
-	while (lifted[i]) i++;
+	while (isLiftedWithin(parsed.lifted, i)) i++;
 	return i;
 }
 
@@ -7051,15 +7071,16 @@ function callEndingAt(parsed, possibleRuns, segIdx, bodyMoves) {
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-function prevInList({ lifted }, segIdx) {
+function prevInList(parsed, segIdx) {
 	let i = segIdx - 1;
-	if (lifted[segIdx]) return i;
-	while (lifted[i]) i--;
+	if (isLifted(parsed.lifted, segIdx)) return i;
+	while (isLiftedWithin(parsed.lifted, i)) i--;
 	return i;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
-const joinAfter = (parsed, segIdx) => parsed.joins[nextInList(parsed, segIdx)];
+const joinAfter = (parsed, segIdx) =>
+	joinWithin(parsed.joins, nextInList(parsed, segIdx));
 
 /**
  * #6614
@@ -7069,7 +7090,7 @@ const joinAfter = (parsed, segIdx) => parsed.joins[nextInList(parsed, segIdx)];
 function isRunApart(parsed, segIdx) {
 	return (
 		isSurelyApart(parsed, segIdx) ||
-		(parsed.joins[segIdx] === JOIN.PIPE && !isLastpipeMaybeOn(parsed))
+		(joinAt(parsed.joins, segIdx) === JOIN.PIPE && !isLastpipeMaybeOn(parsed))
 	);
 }
 
@@ -7184,7 +7205,7 @@ function isSurelyApart(parsed, segIdx) {
  * @param {boolean} extglobOn
  */
 const isPipedIn = (parsed, from, end, extglobOn) =>
-	parsed.joins[from] === JOIN.PIPE &&
+	joinAt(parsed.joins, from) === JOIN.PIPE &&
 	closingCompound(parsed, from, extglobOn) === end;
 
 /** @typedef {{ from: number, end: number, last: boolean, body: boolean }} ApartSpan */
@@ -7360,7 +7381,7 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 			.filter(({ from: start }) => start === from)
 			.map(({ to }) => to);
 		for (const first of new Set([from, ...inner, outer])) {
-			if (first === outer && isInList(parsed.joins[from])) continue;
+			if (first === outer && isInList(joinAt(parsed.joins, from))) continue;
 			const { end, after } = listTail(reading, first);
 			if (after?.op === "&")
 				spans.push({ from, end, last: false, body: false, coproc: false });
@@ -7370,8 +7391,10 @@ function backgroundedLists(parsed, extglobOn, { compounds, starts }) {
 }
 
 /** @param {Join[]} joins @param {number} segIdx */
-const isListOpener = (joins, segIdx) =>
-	joins[segIdx] !== JOIN.AND && joins[segIdx] !== JOIN.OR;
+function isListOpener(joins, segIdx) {
+	const join = joinAt(joins, segIdx);
+	return join !== JOIN.AND && join !== JOIN.OR;
+}
 
 /**
  * #6569
@@ -7403,7 +7426,7 @@ function sureCoprocEnds(parsed, extglobOn) {
 							compounds.some(
 								(span) => span.from === from && span.to === end,
 							)) &&
-						!isInList(parsed.joins[from]) &&
+						!isInList(joinAt(parsed.joins, from)) &&
 						isBareCoproc(parsed, from),
 				)
 				.map(({ from, end }) =>
@@ -7443,8 +7466,8 @@ function isBareCoproc(parsed, segIdx) {
 	if (head !== "coproc" || name === undefined) return head === "coproc";
 	const subshellNext =
 		parsed.segments[segIdx + 1] === SCOPE_OPEN &&
-		parsed.joins[segIdx + 1] === JOIN.NONE &&
-		!parsed.lifted[segIdx + 1];
+		joinAt(parsed.joins, segIdx + 1) === JOIN.NONE &&
+		!isLifted(parsed.lifted, segIdx + 1);
 	const named =
 		subshellNext ||
 		reservedWidth(words, 0, buildSegmentPlace(parsed, segIdx)) === 2;
@@ -7461,7 +7484,7 @@ const leadWords = (segments, segIdx) =>
  */
 const isSurelyReached = (parsed, segIdx, coprocRedefinable) =>
 	isListOpener(parsed.joins, segIdx) ||
-	(parsed.joins[segIdx] === JOIN.AND &&
+	(joinAt(parsed.joins, segIdx) === JOIN.AND &&
 		isAfterSureCoproc(parsed, segIdx, coprocRedefinable));
 
 /**
@@ -7469,12 +7492,13 @@ const isSurelyReached = (parsed, segIdx, coprocRedefinable) =>
  * @param {boolean} coprocRedefinable
  */
 const isNeverReached = (parsed, segIdx, coprocRedefinable) =>
-	parsed.joins[segIdx] === JOIN.OR &&
+	joinAt(parsed.joins, segIdx) === JOIN.OR &&
 	isAfterSureCoproc(parsed, segIdx, coprocRedefinable);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {number} cdAt */
 const isAfterCd = (parsed, segIdx, cdAt) =>
-	parsed.joins[segIdx] === JOIN.OR && cdAt === prevInList(parsed, segIdx);
+	joinAt(parsed.joins, segIdx) === JOIN.OR &&
+	cdAt === prevInList(parsed, segIdx);
 
 /** @param {string[]} segments @param {number} segIdx */
 function isNegated(segments, segIdx) {
@@ -7484,14 +7508,14 @@ function isNegated(segments, segIdx) {
 /** @param {Parsed} parsed @param {number} segIdx */
 const isChainedOff = (parsed, segIdx) =>
 	joinAfter(parsed, segIdx) === JOIN.AND &&
-	parsed.joins[segIdx] !== JOIN.OR &&
+	joinAt(parsed.joins, segIdx) !== JOIN.OR &&
 	!isNegated(parsed.segments, segIdx);
 
 /** @type {readonly Join[]} */
 const IN_LIST = [JOIN.AND, JOIN.OR, JOIN.PIPE];
 
-/** @param {Join | undefined} join */
-const isInList = (join) => join !== undefined && IN_LIST.includes(join);
+/** @param {Join} join */
+const isInList = (join) => IN_LIST.includes(join);
 
 /** @param {Parsed} parsed @param {number} segIdx @param {boolean} extglobOn */
 const isListBackgroundedUnder = (parsed, segIdx, extglobOn) =>
@@ -7571,17 +7595,17 @@ const isFollowedByScopeOpener = (places, text, at) => {
  */
 function substitutionTail(parsed, places, text, at) {
 	const { segments, joins, lifted } = parsed;
-	const inLifted = Boolean(lifted[at]);
+	const inLifted = isLiftedWithin(lifted, at);
 	let end = at;
 	while (
 		segments[end + 1] === SCOPE_OPEN &&
-		Boolean(lifted[end + 1]) === inLifted &&
+		isLifted(lifted, end + 1) === inLifted &&
 		(!inLifted || isFollowedByScopeOpener(places, text, end))
 	) {
 		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
 			? places[close + 1]?.from === endPlace(parsed, places, text, close)?.to
-			: joins[close + 1] === JOIN.AFTER_CLOSE;
+			: joinWithin(joins, close + 1) === JOIN.AFTER_CLOSE;
 		if (!tail) return close;
 		end = close + 1;
 	}
@@ -7597,7 +7621,7 @@ function substitutionTail(parsed, places, text, at) {
  */
 function endPlace(parsed, places, text, at) {
 	const { segments, joins } = parsed;
-	if (segments[at] === "" && joins[at] === JOIN.AFTER_CLOSE)
+	if (segments[at] === "" && joinAt(joins, at) === JOIN.AFTER_CLOSE)
 		return endPlace(parsed, places, text, at - 1);
 	if (segments[at] !== SCOPE_CLOSE) return places[at] ?? null;
 	const lastPlace = places.slice(0, at).findLast((place) => place != null);
@@ -7632,14 +7656,15 @@ function listTail({ parsed, places, text, extglobOn }, segIdx) {
 /** @param {TypedReading} reading @param {number} segIdx @returns {number[]} */
 function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 	const ends = enclosingOpens(parsed, segIdx).map((open) =>
-		parsed.lifted[open] &&
+		isLifted(parsed.lifted, open) &&
 		!(
-			parsed.lifted[open - 1] && isFollowedByScopeOpener(places, text, open - 1)
+			isLiftedWithin(parsed.lifted, open - 1) &&
+			isFollowedByScopeOpener(places, text, open - 1)
 		)
 			? liftedHolder(parsed, open)
 			: substitutionTail(parsed, places, text, open - 1),
 	);
-	if (parsed.lifted[segIdx]) return ends;
+	if (isLifted(parsed.lifted, segIdx)) return ends;
 	for (const { from } of spansAround(
 		compoundSpans(parsed, extglobOn) ?? [],
 		segIdx,
@@ -7704,7 +7729,7 @@ function readEnclosingLevels(parsed, segIdx) {
 	);
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
-			!lifted[open] &&
+			!isLifted(lifted, open) &&
 			isCommandBracket(segments, open) &&
 			!SUBSTITUTION_SIGIL.test(textBefore(segments, open))
 		)
@@ -7723,7 +7748,7 @@ const enclosingTails = (parsed, segIdx) =>
 function liftedHolder(parsed, open) {
 	const { segments, lifted } = parsed;
 	let holder = closingBracket(parsed, open) + 1;
-	while (segments[holder] === SCOPE_OPEN && lifted[holder])
+	while (segments[holder] === SCOPE_OPEN && isLifted(lifted, holder))
 		holder = closingBracket(parsed, holder) + 1;
 	return holder;
 }
@@ -7802,7 +7827,7 @@ function isNamedCoprocOpener(words, at, { spans, subshellNext }) {
 const isSubshellNext = ({ segments, lifted }, segIdx) =>
 	/[\w \t]$/.test(segmentAt(segments, segIdx)) &&
 	segments[segIdx + 1] === SCOPE_OPEN &&
-	!lifted[segIdx + 1];
+	!isLifted(lifted, segIdx + 1);
 
 /** @param {Parsed} parsed @param {number} segIdx */
 const isFunctionName = ({ segments }, segIdx) => {
@@ -7853,14 +7878,11 @@ function scopeMarks(parsed) {
 const scopeMarkAt = (parsed, at) =>
 	entryAt(scopeMarks(parsed), at, "scope mark");
 
-/** @type {ReadonlyMap<ScopeMark, number>} */
-const SCOPE_STEPS = new Map([
-	["open", 1],
-	["close", -1],
-]);
+/** @type {Readonly<Record<ScopeMark, number>>} */
+const SCOPE_STEPS = { open: 1, close: -1, pattern: 0, none: 0 };
 
 /** @param {ScopeMark} mark */
-const scopeStep = (mark) => SCOPE_STEPS.get(mark) ?? 0;
+const scopeStep = (mark) => SCOPE_STEPS[mark];
 
 /**
  * @typedef {object} CaseFrame
@@ -7953,17 +7975,17 @@ function markCaseWord(scan, { segments, joins }, segment, i) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
 	}
+	const join = joinAt(joins, i);
 	const own = ownCase(scan);
-	if (own?.at === "arm" && joins[i] === JOIN.ARM_END) {
+	if (own?.at === "arm" && join === JOIN.ARM_END) {
 		own.at = "pattern";
 		own.atListStart = true;
 	}
 	if (own && own.at !== "arm") {
-		const glued = joins[i] === JOIN.AFTER_CLOSE && /^\S/.test(segment);
+		const glued = join === JOIN.AFTER_CLOSE && /^\S/.test(segment);
 		return stepCaseWords(scan, segment.trim().split(/\s+/), glued);
 	}
-	if (joins[i] !== JOIN.AFTER_CLOSE || startsCommand)
-		caseCommand(scan, segment);
+	if (join !== JOIN.AFTER_CLOSE || startsCommand) caseCommand(scan, segment);
 	return false;
 }
 
@@ -8171,6 +8193,23 @@ function entryAt(list, at, what) {
 	if (entry === undefined) throw new Error(`no ${what} at ${at}`);
 	return entry;
 }
+
+/** @param {readonly Join[]} joins @param {number} at */
+const joinAt = (joins, at) => entryAt(joins, at, "join");
+
+/** @param {readonly boolean[]} lifted @param {number} at */
+const isLifted = (lifted, at) => entryAt(lifted, at, "lifted mark");
+
+/**
+ * @param {readonly Join[]} joins @param {number} at
+ * @returns {Join | null}
+ */
+const joinWithin = (joins, at) =>
+	at < 0 || at >= joins.length ? null : joinAt(joins, at);
+
+/** @param {readonly boolean[]} lifted @param {number} at */
+const isLiftedWithin = (lifted, at) =>
+	at >= 0 && at < lifted.length && isLifted(lifted, at);
 
 /**
  * @template T
@@ -8511,7 +8550,7 @@ const hasLiveFunsubOpener = (text) => FUNSUB_OPEN.test(maskEscapes(text));
 const hasFunsub = (parsed, segment, i) =>
 	hasLiveFunsubOpener(segment) ||
 	(parsed.expandingBodies.get(i) ?? []).some(hasLiveFunsubOpener) ||
-	spanIndices([segment], [false], 0).some((idx) => {
+	spanIndices(segment).some((idx) => {
 		const span = parsed.spans[idx];
 		if (span === undefined)
 			throw new Error(`segment ${i} names no span ${idx}`);
@@ -9724,7 +9763,7 @@ function commandStarts(parsed, extglobOn) {
 			afterBracket = false;
 			return false;
 		}
-		const rest = joins[i] === JOIN.AFTER_CLOSE && afterBracket;
+		const rest = joinAt(joins, i) === JOIN.AFTER_CLOSE && afterBracket;
 		return !rest && brackets.every((b) => b.holds);
 	});
 }
@@ -9807,8 +9846,10 @@ function openCompounds(open, at, opens, { loopBraces, bodies, coprocs }) {
  * @param {string} closer @param {number} at
  */
 function closeCompound(open, groups, closer, at) {
+	const openers = CLOSERS.get(closer);
+	if (openers === undefined) throw new Error(`no openers for closer ${closer}`);
 	const top = open.pop();
-	if (!top || !CLOSERS.get(closer)?.includes(top.opener)) return false;
+	if (!top || !openers.includes(top.opener)) return false;
 	groups.push(buildClosedCompound(top, at));
 	if (top.loop) {
 		open.pop();
@@ -9932,11 +9973,12 @@ const groupEnd = (parsed, segIdx, extglobOn) =>
 
 /** @param {Parsed} parsed @param {number} end @param {boolean} extglobOn */
 function stepPast(parsed, end, extglobOn) {
-	const { segments, joins } = parsed;
+	const { segments } = parsed;
 	const next = end + 1;
-	if (joins[next] === JOIN.AFTER_CLOSE)
+	const join = joinWithin(parsed.joins, next);
+	if (join === JOIN.AFTER_CLOSE)
 		return closingCompound(parsed, next, extglobOn);
-	if (segments[next] !== SCOPE_OPEN || joins[next] !== JOIN.NONE) return end;
+	if (segments[next] !== SCOPE_OPEN || join !== JOIN.NONE) return end;
 	const close = closingBracket(parsed, next);
 	if (!isFunctionParens(segments, next, close, extglobOn))
 		return segmentAt(segments, end).trim() ? close : end;
@@ -10046,7 +10088,7 @@ function heldSteps(parsed) {
 	/** @type {Set<number>} */
 	const tails = new Set();
 	parsed.segments.forEach((_, head) => {
-		if (parsed.lifted[head] || tails.has(head)) return;
+		if (isLifted(parsed.lifted, head) || tails.has(head)) return;
 		/** @type {HeldStep[]} */
 		const steps = [];
 		for (let sub = heldAfter(parsed, head); sub; ) {
@@ -10128,30 +10170,27 @@ function heldAfter(parsed, at) {
 	if (opener === undefined) return null;
 	const kind = heldKind(opener);
 	if (!kind) return null;
-	if (segments[open] !== SCOPE_OPEN || lifted[open]) return null;
+	if (segments[open] !== SCOPE_OPEN || isLifted(lifted, open)) return null;
 	const close = closingBracket(parsed, open);
 	if (segments[close] !== SCOPE_CLOSE || isMaybeCaseWord(parsed, close))
 		return null;
 	let next = close + 1;
-	while (lifted[next]) next++;
+	while (isLiftedWithin(lifted, next)) next++;
 	const tail = segments[next];
 	if (tail === undefined)
 		return { at, opener, kind, close, next: null, tail: "" };
-	return joins[next] === JOIN.AFTER_CLOSE
+	return joinAt(joins, next) === JOIN.AFTER_CLOSE
 		? { at, opener, kind, close, next, tail }
 		: null;
 }
 
-/** @param {string[]} segments @param {boolean[]} lifted @param {number} from */
-function spanIndices(segments, lifted, from) {
+/** @param {string} segment */
+function spanIndices(segment) {
 	/** @type {number[]} */
 	const found = [];
-	segments.forEach((segment, i) => {
-		if (lifted[from + i]) return;
-		scanSentinels(segment, (_lit, idx) => {
-			if (idx !== null) found.push(idx);
-			return { text: "", stepPast: true };
-		});
+	scanSentinels(segment, (_lit, idx) => {
+		if (idx !== null) found.push(idx);
+		return { text: "", stepPast: true };
 	});
 	return found;
 }
@@ -10246,7 +10285,7 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	return enclosing.every(({ from, to, opener, body }) => {
 		if (from <= floor) return true;
 		if (opener !== "{") return false;
-		const before = parsed.joins[from];
+		const before = joinAt(parsed.joins, from);
 		return (
 			!isDefinedBody(parsed, from, body) &&
 			!isInList(before) &&
@@ -10259,7 +10298,7 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 /** @param {Parsed} parsed @param {number} from @param {boolean} body */
 function isDefinedBody(parsed, from, body) {
 	if (body) return true;
-	const before = parsed.joins[from];
+	const before = joinAt(parsed.joins, from);
 	if (before !== JOIN.NONE && before !== JOIN.AFTER_CLOSE) return false;
 	let prev = prevInList(parsed, from);
 	while (prev >= 0 && segmentAt(parsed.segments, prev).trim() === "")
@@ -11128,9 +11167,10 @@ function recordAssignment(scope, name, val) {
  * @param {string[]} words
  * @param {Redirect[]} redirects
  * @param {{ spans: string[], resolveAbs: (w: string) => string, resolve: (w: string) => string | null, isDir: (p: string) => boolean }} ctx
+ * @param {TargetOpts} [opts]
  * @returns {WriteTarget[]}
  */
-function writeTargets(words, redirects, ctx) {
+function writeTargets(words, redirects, ctx, { creates = false } = {}) {
 	/** @type {WriteTarget[]} */
 	const rows = [];
 	let route = "redirect";
@@ -11148,6 +11188,7 @@ function writeTargets(words, redirects, ctx) {
 	const [sub] = args;
 	route = base === "git" && sub !== undefined ? `git ${sub}` : base;
 	COMMAND_TARGETS.get(base)?.(args, add, ctx);
+	if (creates) CREATE_TARGETS.get(base)?.(args, add, ctx);
 	return rows;
 }
 
@@ -11185,6 +11226,57 @@ const COMMAND_TARGETS = new Map([
 	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
 	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
+
+/**
+ * @type {Map<string, (args: string[], add: AddTarget, ctx: TargetCtx) => void>}
+ */
+const CREATE_TARGETS = new Map([
+	["ln", (args, add, ctx) => linkTargets(args, add, ctx)],
+	[
+		"mkdir",
+		(args, add, ctx) =>
+			bareTargets(
+				{ mode: "write", skip: ["-m", "--mode", "--context"] },
+				args,
+				add,
+				ctx,
+			),
+	],
+	["npm", (args, add, ctx) => npmPrefixTargets(args, add, ctx)],
+]);
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function linkTargets(args, add, ctx) {
+	const { dest, srcs } = parseCopyArgs(args, ctx);
+	const [only, ...more] = srcs;
+	if (dest || only === undefined || more.length > 0)
+		return copyTargets("ln", args, add, ctx);
+	addIntoTarget(only, { base: ".", dpath: ctx.resolveAbs(".") }, add, ctx);
+}
+
+const PREFIX_INSTALLS = new Set([
+	"install",
+	"ci",
+	"install-test",
+	"install-ci-test",
+	"update",
+]);
+
+const PREFIX_OPTION = "--prefix=";
+
+/** @param {string[]} args @param {AddTarget} add @param {TargetCtx} ctx */
+function npmPrefixTargets(args, add, ctx) {
+	const { npmCanon, treeCommandOf, verbOf } = require("./npm-options.js");
+	const canon = npmCanon(args.map((w) => typedText(w, ctx)));
+	const verb = verbOf(canon);
+	if (verb === undefined) return;
+	if (!PREFIX_INSTALLS.has(treeCommandOf(verb.value) ?? "")) return;
+	for (const opt of canon) {
+		if (!opt.startsWith(PREFIX_OPTION)) continue;
+		const target = `${opt.slice(PREFIX_OPTION.length)}/node_modules`;
+		add("write", target, /[$`]/.test(target) ? "" : ctx.resolveAbs(target));
+	}
+}
 
 /** @param {string} w @param {TargetCtx} ctx */
 const typedText = (w, ctx) => typedWord(w, ctx.spans);
@@ -11778,7 +11870,7 @@ function stripOne(st, first, spans) {
 	return stepAfterFlags(st, wrapper, spans);
 }
 
-const LONE_PARAM = new RegExp(`^\\$(?:\\{(${NAME})\\}|(${NAME}))$`);
+const LONE_PARAM = new RegExp(`^\\$(\\{?)(${NAME})(\\}?)$`);
 
 const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
 
@@ -11788,7 +11880,10 @@ const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
  */
 function isSetInScript(vars, head) {
 	const m = LONE_PARAM.exec(head);
-	const assigned = m && vars?.get(m[1] ?? m[2] ?? "");
+	if (m === null) return false;
+	const braced = requiredGroup(m, 1, LONE_PARAM) === "{";
+	if (braced !== (requiredGroup(m, 3, LONE_PARAM) === "}")) return false;
+	const assigned = vars?.get(requiredGroup(m, 2, LONE_PARAM));
 	if (typeof assigned !== "string") return false;
 	const at = parseAssignment(assigned);
 	return at !== null && PLAIN_VALUE.test(assigned.slice(at.valueStart));
@@ -11808,7 +11903,8 @@ const hasNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		(parseAssignment(st.ws[1] ?? "") !== null && hasNoOuterExpansion(first)) ||
+		(parseAssignment(entryAt(st.ws, 1, "word")) !== null &&
+			hasNoOuterExpansion(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)
 	)

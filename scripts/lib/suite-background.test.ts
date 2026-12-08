@@ -86,8 +86,19 @@ const cutFixLine = (reason: string) => reason.split("\nThis suite is ")[0];
 const heredocWrite = (body: string) =>
 	["cat > /tmp/x.sh <<'EOF'", body, "EOF"].join("\n");
 
-const readFix = (command: string) =>
-	cutFixLine(readDenyReason(command)).replace(FIX_OPENER, "");
+const expectedFix = (opener: string, fix: string) =>
+	fix.trim().includes("\n") || fix.includes("\\\n")
+		? `${opener.trimEnd()}\n\`\`\`\n${fix}\n\`\`\``
+		: `${opener}${fix}`;
+
+const FENCED_FIX = new RegExp(
+	`${FIX_OPENER.source.replace(/: $/, ":")}\\n(\`{3,})\\n([\\s\\S]*)\\n\\2$`,
+);
+
+const readFix = (command: string) => {
+	const text = cutFixLine(readDenyReason(command));
+	return FENCED_FIX.exec(text)?.[3] ?? text.replace(FIX_OPENER, "");
+};
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-background-"));
@@ -455,7 +466,7 @@ describe("lib/suite-background.js", () => {
 			],
 		])
 			expect(readDenyReason(command).split("\n")[0], command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
+				expectedFix(SNAPSHOT_OPENER, fix),
 			);
 	});
 
@@ -517,7 +528,7 @@ describe("lib/suite-background.js", () => {
 			],
 		]) {
 			expect(readDenyReason(command).split("\n")[0], command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
+				expectedFix(SNAPSHOT_OPENER, fix),
 			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
@@ -542,7 +553,7 @@ describe("lib/suite-background.js", () => {
 			["watch -n 5 npm run test '&' true", "watch -n 5 npm run test ';' true"],
 		]) {
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
+				expectedFix(SNAPSHOT_OPENER, fix),
 			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
@@ -573,7 +584,7 @@ describe("lib/suite-background.js", () => {
 			["npm run test \\\\&", "npm run test \\\\"],
 		]) {
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
-				`${SNAPSHOT_OPENER}${fix}`,
+				expectedFix(SNAPSHOT_OPENER, fix),
 			);
 			expect(verdict(fix), fix).toBe("allow");
 		}
@@ -601,7 +612,9 @@ describe("lib/suite-background.js", () => {
 			[`${timedBody}\ntimeout 600 npm run test`, `${timedBody}\nnpm run test`],
 		]) {
 			const reason = readDenyReason(command);
-			expect(cutFixLine(reason), command).toBe(`${SNAPSHOT_OPENER}${fix}`);
+			expect(cutFixLine(reason), command).toBe(
+				expectedFix(SNAPSHOT_OPENER, fix),
+			);
 		}
 	});
 
@@ -617,27 +630,33 @@ describe("lib/suite-background.js", () => {
 			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${inner}\n)"${tail}`;
 		expect(
 			cutFixLine(readDenyReason(substituted("timeout 600 npm run test"))),
-		).toBe(`${SNAPSHOT_OPENER}${substituted("npm run test")}`);
+		).toBe(expectedFix(SNAPSHOT_OPENER, substituted("npm run test")));
 		expect(verdict(`${heredocWrite("a\n\nb")}\necho done`)).toBe("allow");
 		expect(
 			cutFixLine(
 				readDenyReason(`${heredocWrite("a\n\nb")}\ntimeout 600 npm run test`),
 			),
-		).toBe(`${SNAPSHOT_OPENER}${heredocWrite("a\n\nb")}\nnpm run test`);
+		).toBe(
+			expectedFix(SNAPSHOT_OPENER, `${heredocWrite("a\n\nb")}\nnpm run test`),
+		);
 		for (const body of ["a\n\nb", "a\n\n\n\nb", "\na", template])
 			expect(
 				cutFixLine(readDenyReason(`${heredocWrite(body)}\nnpm run test &`)),
 				body,
-			).toBe(`${SNAPSHOT_OPENER}${heredocWrite(body)}\nnpm run test`);
+			).toBe(
+				expectedFix(SNAPSHOT_OPENER, `${heredocWrite(body)}\nnpm run test`),
+			);
 		expect(
 			cutFixLine(readDenyReason(substituted("echo x", "; npm run test &"))),
-		).toBe(`${SNAPSHOT_OPENER}${substituted("echo x", "; npm run test")}`);
+		).toBe(
+			expectedFix(SNAPSHOT_OPENER, substituted("echo x", "; npm run test")),
+		);
 	});
 
 	it("refuses a detachment past a tab-indented `<<-` terminator (#6439)", () => {
 		const heredoc = ["cat <<-EOF", "\tbody", "\tEOF"].join("\n");
 		expect(cutFixLine(readDenyReason(`${heredoc}\nnpm run test &`))).toBe(
-			`${SNAPSHOT_OPENER}${heredoc}\nnpm run test`,
+			expectedFix(SNAPSHOT_OPENER, `${heredoc}\nnpm run test`),
 		);
 	});
 
@@ -650,7 +669,7 @@ describe("lib/suite-background.js", () => {
 			].join("\n");
 			const command = `${write}\nnpm run test &`;
 			expect(cutFixLine(readDenyReason(command)), JSON.stringify(mark)).toBe(
-				`${SNAPSHOT_OPENER}${write}\nnpm run test`,
+				expectedFix(SNAPSHOT_OPENER, `${write}\nnpm run test`),
 			);
 		}
 	});
@@ -704,7 +723,7 @@ describe("lib/suite-background.js", () => {
 			for (const code of [...codes, ...free]) {
 				const [command, fix] = shape(String.fromCharCode(code));
 				const got = fixOf(command);
-				if (got !== `${SNAPSHOT_OPENER}${fix}`)
+				if (got !== expectedFix(SNAPSHOT_OPENER, fix))
 					wrong.push(`${JSON.stringify(command)} -> ${JSON.stringify(got)}`);
 			}
 		expect(wrong).toEqual([]);
@@ -1473,6 +1492,25 @@ describe("lib/suite-background.js", () => {
 			],
 		])
 			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("fences a re-issue spanning lines, with a fence its own backticks cannot close, and leaves a one-line re-issue inline (#6705)", () => {
+		expect(cutFixLine(readDenyReason("timeout 590 npm run \\\ntest"))).toBe(
+			"Run instead, in the foreground with the Bash tool's `timeout: 30000`:\n```\nnpm run \\\ntest\n```",
+		);
+		const body = "```";
+		expect(
+			cutFixLine(readDenyReason(`${heredocWrite(body)}\nnpm run test &`)),
+		).toBe(
+			`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`:\n\`\`\`\`\n${heredocWrite(body)}\nnpm run test\n\`\`\`\``,
+		);
+		for (const command of [
+			"timeout 590 npm run test",
+			"timeout 590 npm run test\n",
+		])
+			expect(cutFixLine(readDenyReason(command)), command).toBe(
+				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`: ${command.slice(12)}`,
+			);
 	});
 
 	it("re-issues an edit overlapping another as typed, and logs it (#5890)", () => {
