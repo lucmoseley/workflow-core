@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { hookEnv, rowOf, STEPS } from "./lib/post-commit-testkit.ts";
+import { buildHookEnv, rowOf, STEPS } from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
@@ -23,7 +23,9 @@ function reviewed() {
 }
 
 function runStep(cwd: string) {
-	const r = STEPS.droppedReviewTier(STEPS.buildRunIo({ cwd, env: hookEnv() }));
+	const r = STEPS.droppedReviewTier(
+		STEPS.buildRunIo({ cwd, env: buildHookEnv() }),
+	);
 	expect(r.exit).toBe(0);
 	expect(r.stdout).toBe("");
 	return r.stderr;

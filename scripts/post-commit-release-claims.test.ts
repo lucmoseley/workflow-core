@@ -14,8 +14,8 @@ import {
 import { scrubbedGitEnv } from "./lib/git.js";
 import { buildRunIo, releaseClaimsRow } from "./lib/post-commit-steps.js";
 import {
+	buildHookEnv,
 	fakeEchoArgv,
-	hookEnv,
 	linkedCommit,
 	plantSentinel,
 	programs,
@@ -51,7 +51,10 @@ const headOf = (repo: { git: (...a: string[]) => Buffer }) =>
 
 function runStep(cwd: string, env: NodeJS.ProcessEnv = {}) {
 	const arbiter = stubProgram("session-arbiter.js", fakeEchoArgv);
-	const r = releaseClaimsRow(buildRunIo({ cwd, env: hookEnv(env) }), programs);
+	const r = releaseClaimsRow(
+		buildRunIo({ cwd, env: buildHookEnv(env) }),
+		programs,
+	);
 	expect(r.exit).toBe(0);
 	return { ...r, arbiter, argv: r.stdout.split("\n").filter(Boolean) };
 }
@@ -59,7 +62,7 @@ function runStep(cwd: string, env: NodeJS.ProcessEnv = {}) {
 async function runRegistry(cwd: string) {
 	quietPrograms();
 	const arbiter = stubProgram("session-arbiter.js", fakeEchoArgv);
-	const r = await runPostCommit({ cwd, env: hookEnv() });
+	const r = await runPostCommit({ cwd, env: buildHookEnv() });
 	expect(r.exit).toBe(0);
 	return { ...r, arbiter };
 }
@@ -164,7 +167,7 @@ describe(".husky/post-commit's release-on-commit step", () => {
 
 		expect(
 			releaseClaimsRow(
-				buildRunIo({ cwd: repo.root, env: hookEnv() }),
+				buildRunIo({ cwd: repo.root, env: buildHookEnv() }),
 				programs,
 			),
 		).toEqual(SILENT);
@@ -177,7 +180,7 @@ describe(".husky/post-commit's release-on-commit step", () => {
 			throw new Error("boom");
 		});
 
-		const r = await runPostCommit({ cwd: repo.root, env: hookEnv() });
+		const r = await runPostCommit({ cwd: repo.root, env: buildHookEnv() });
 
 		expect(r.exit).toBe(0);
 		expect(r.stderr).toBe("post-commit: the claim-release step threw: boom\n");
@@ -192,8 +195,10 @@ describe(".husky/post-commit's release-on-commit step", () => {
 		}));
 
 		expect(
-			releaseClaimsRow(buildRunIo({ cwd: repo.root, env: hookEnv() }), programs)
-				.stderr,
+			releaseClaimsRow(
+				buildRunIo({ cwd: repo.root, env: buildHookEnv() }),
+				programs,
+			).stderr,
 		).toBe("session-arbiter: clobbered\n");
 	});
 

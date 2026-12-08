@@ -9,7 +9,7 @@ import { coreFile } from "./lib/core-path-testkit.ts";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
 import { ROWS } from "./lib/post-commit-rows.js";
 import {
-	hookEnv,
+	buildHookEnv,
 	linkedCommit,
 	programs,
 	quietPrograms,
@@ -483,7 +483,7 @@ describe(".husky/post-commit's record step", () => {
 	function runStep(cwd: string, env: NodeJS.ProcessEnv) {
 		stubArbiter();
 		const r = STEPS.recordCommitRow(
-			STEPS.buildRunIo({ cwd, env: hookEnv(env) }),
+			STEPS.buildRunIo({ cwd, env: buildHookEnv(env) }),
 			programs,
 		);
 		expect(r.exit).toBe(0);
@@ -493,7 +493,7 @@ describe(".husky/post-commit's record step", () => {
 	async function runRegistry(cwd: string, env: NodeJS.ProcessEnv) {
 		quietPrograms();
 		stubArbiter();
-		const r = await runPostCommit({ cwd, env: hookEnv(env) });
+		const r = await runPostCommit({ cwd, env: buildHookEnv(env) });
 		expect(r.exit).toBe(0);
 		return { head: headOf(cwd), out: r.stdout };
 	}

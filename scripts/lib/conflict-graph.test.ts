@@ -391,7 +391,6 @@ describe("reading the live file claims", () => {
 		repo = path.join(dir, "repo");
 		vi.stubEnv("CLAUDE_CONFIG_DIR", dir);
 		vi.stubEnv("CLAUDE_PROJECT_DIR", repo);
-		vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 	});
 	afterEach(() => {
 		fs.rmSync(dir, { recursive: true, force: true });

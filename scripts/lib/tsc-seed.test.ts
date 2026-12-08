@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { withoutGitRedirects } from "./git-local-env.js";
-import { hookEnv, runAfterCommit } from "./post-commit-testkit.ts";
+import { buildHookEnv, runAfterCommit } from "./post-commit-testkit.ts";
 import { gitIn, registerTempCleanup } from "./precommit-gate-harness.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { seedStoreOf, seedTree, storeTree } from "./tsc-seed.mts";
@@ -77,7 +77,7 @@ interface Shape {
 type Git = ReturnType<typeof gitIn>;
 
 function whereIn(cwd: string) {
-	const where = { cwd, env: hookEnv() };
+	const where = { cwd, env: buildHookEnv() };
 	const store = seedStoreOf(where);
 	if (store === null) throw new Error("no git dir");
 	return { where, store };

@@ -89,7 +89,6 @@ beforeEach(() => {
 	vi.stubEnv("STUB_COUNTER", counter);
 	vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 	vi.stubEnv("CLAUDE_JOB_DIR", path.join(dir, "job"));
-	vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 });
 
 afterEach(() => {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ROWS } from "./lib/post-commit-rows.js";
 import {
-	hookEnv,
+	buildHookEnv,
 	linkedCommit,
 	programs,
 	quietPrograms,
@@ -68,7 +68,7 @@ describe("the registry", () => {
 		vi.stubEnv("WFC_GIT", shim);
 		await runPostCommit({
 			cwd: repo.root,
-			env: hookEnv({ WFC_GIT: shim, CLAUDE_CODE_SESSION_ID: "s1" }),
+			env: buildHookEnv({ WFC_GIT: shim, CLAUDE_CODE_SESSION_ID: "s1" }),
 		});
 
 		const spawns = fs.readFileSync(log, "utf8").split("\n");
@@ -91,7 +91,7 @@ describe("the registry", () => {
 
 		expect(
 			STEPS.keepShimsRow(
-				STEPS.buildRunIo({ cwd: repo.root, env: hookEnv() }),
+				STEPS.buildRunIo({ cwd: repo.root, env: buildHookEnv() }),
 				programs,
 			),
 		).toEqual({
@@ -161,9 +161,8 @@ describe("the real .husky/post-commit, as git fires it", () => {
 		);
 		const config = path.join(dir, "claude-home");
 		fs.mkdirSync(config);
-		const { CLAUDE_CODE_SESSION_ID: _, ...inherited } = process.env;
 		const env: NodeJS.ProcessEnv = {
-			...inherited,
+			...process.env,
 			WFC_PLUGIN_ROOT: pluginRoot,
 			CLAUDE_CONFIG_DIR: config,
 			WFC_SHARED_FAULT_CHECKERS: JSON.stringify({ "guard-registry": checker }),
