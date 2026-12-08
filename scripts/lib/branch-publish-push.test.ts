@@ -36,6 +36,12 @@ describe("a push of a branch other than main or a queue ref is denied", () => {
 		expect(why).toContain(readRuleText("branch-publish"));
 	});
 
+	it("judges the push after a head bash expands to nothing (#7209)", () => {
+		expect(denial("$u git push origin feature-x")).toContain(
+			"a branch other than main, feature-x",
+		);
+	});
+
 	it("judges `env -C` against the tree it moves to, as `git -C` is (#4009)", () => {
 		expect(denial("env -C ../wt git push origin HEAD")).toContain(
 			"a branch other than main, side",

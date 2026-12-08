@@ -26,12 +26,11 @@ const aliasOf = (seat: string, cwd: string | null) =>
 	withWaitingAliases(
 		{
 			live: 1,
-			ceiling: 2,
-			boundBy: null,
 			working: 1,
 			printRuns: 0,
 			waiting: [{ seat: path.join(home, seat), count: 3, cwd }],
 			listingReadAt: 0,
+			room: null,
 		},
 		readSeatAliases(home),
 	).waiting?.[0]?.alias;
@@ -93,12 +92,11 @@ describe("withWaitingAliases", () => {
 			withWaitingAliases(
 				{
 					live: null,
-					ceiling: null,
-					boundBy: null,
 					working: null,
 					printRuns: null,
 					waiting: null,
 					listingReadAt: null,
+					room: null,
 				},
 				readSeatAliases(home),
 			).waiting,

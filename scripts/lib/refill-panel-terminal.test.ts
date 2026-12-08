@@ -11,7 +11,7 @@ const STATUS = JSON.stringify({
 	codeSha: "abc1234",
 	paused: null,
 	lastTick: null,
-	concurrency: { live: 1, ceiling: 2, working: 1, waiting: [] },
+	concurrency: { live: 1, working: 1, waiting: [], room: null },
 	repos: [],
 	seats: { readings: [] },
 	overflow: [],

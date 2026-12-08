@@ -55,7 +55,7 @@ function quotedTokens(text) {
 /**
  * @param {string} prog
  * @param {string[]} args
- * @param {() => { kind: string }[]} redirects
+ * @param {() => import("./shell-parse.js").Redirect[]} redirects
  */
 function inlineInterp(prog, args, redirects) {
 	const source = programSource(prog, args)?.source;
