@@ -1461,9 +1461,9 @@ describe("scanFlags", () => {
 		const done = scanFlags(
 			"-c",
 			["--title", "--help", "--label"],
-			(_, { name: n }) => {
-				seen.push(n);
-				return n !== "--help";
+			(_, { name }) => {
+				seen.push(name);
+				return name !== "--help";
 			},
 		);
 		expect(seen).toEqual(["--title", "--help"]);
@@ -1472,9 +1472,9 @@ describe("scanFlags", () => {
 
 	it("stops inside a short-flag bundle too", () => {
 		const seen: string[] = [];
-		const done = scanFlags("-l", ["-qhl", "x"], (_, { name: n }) => {
-			seen.push(n);
-			return n !== "-h";
+		const done = scanFlags("-l", ["-qhl", "x"], (_, { name }) => {
+			seen.push(name);
+			return name !== "-h";
 		});
 		expect(seen).toEqual(["-q", "-h"]);
 		expect(done).toBe(false);

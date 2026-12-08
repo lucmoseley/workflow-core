@@ -93,10 +93,8 @@ function readRoadmapOrOpen(run) {
 function judgeCreate(run, echoed, args) {
 	/** @type {CreateScan} */
 	const scan = { spans: run.parsed.spans, title: "", unreadable: "" };
-	const scanned = scanFlags(
-		ISSUE_VALUE_FLAGS.create,
-		args,
-		(kind, { name, value }) => createWord(scan, kind, name, value),
+	const scanned = scanFlags(ISSUE_VALUE_FLAGS.create, args, (kind, word) =>
+		createWord(scan, kind, word),
 	);
 	if (!scanned) return;
 	if (scan.title) judgeTitle(run, echoed, scan.title);
@@ -109,10 +107,9 @@ function judgeCreate(run, echoed, args) {
 /**
  * @param {CreateScan} scan
  * @param {import("./shell-words.js").FlagKind} kind
- * @param {string} name
- * @param {string} value
+ * @param {import("./shell-words.js").FlagWord} word
  */
-function createWord(scan, kind, name, value) {
+function createWord(scan, kind, { name, value }) {
 	if (name === "--help" || name === "-h") return false;
 	const isTitle = name === "--title" || name === "-t";
 	if (kind === "opt" && isTitle) {

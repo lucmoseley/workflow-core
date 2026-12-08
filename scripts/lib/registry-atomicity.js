@@ -125,14 +125,14 @@ function readCommit(args) {
 	let hasAll = false;
 	/** @type {string[]} */
 	const words = [];
-	scanFlags(COMMIT_VALUE_FLAGS, args, (kind, { name: flag, value }) => {
+	scanFlags(COMMIT_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (
 			(kind === "opt" || kind === "dangling") &&
-			flag === "--pathspec-from-file"
+			name === "--pathspec-from-file"
 		)
 			hasPathspec = true;
-		else if (kind === "flag" && flag === "-") hasPathspec = true;
-		else if (kind === "flag" && (flag === "-a" || flag === "--all"))
+		else if (kind === "flag" && name === "-") hasPathspec = true;
+		else if (kind === "flag" && (name === "-a" || name === "--all"))
 			hasAll = true;
 		else if (kind === "arg") {
 			hasPathspec = true;
