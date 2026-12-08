@@ -9543,15 +9543,16 @@ const isCwdMover = (word) => CWD_MOVERS.has(word);
 
 /** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBindings */
 
-/** @param {string} word @param {AliasBindings} bound */
-const isAliasCall = (word, bound) =>
-	bound.aliases.has(word) || (bound.aliasesUnread && ALIAS_NAME.test(word));
+/** @param {string} word @param {AliasBindings} bindings */
+const isAliasCall = (word, bindings) =>
+	bindings.aliases.has(word) ||
+	(bindings.aliasesUnread && ALIAS_NAME.test(word));
 
-/** @param {string[]} called @param {AliasBindings} bound */
-const isAliasCallMovingCwd = (called, bound) =>
-	called.some((word) => isAliasCall(word, bound)) &&
-	(bound.aliasesUnread ||
-		called.some((word) => isRunByAlias(word, bound, isCwdMover, new Set())));
+/** @param {string[]} called @param {AliasBindings} bindings */
+const isAliasCallMovingCwd = (called, bindings) =>
+	called.some((word) => isAliasCall(word, bindings)) &&
+	(bindings.aliasesUnread ||
+		called.some((word) => isRunByAlias(word, bindings, isCwdMover, new Set())));
 
 /** @param {string} word */
 const isAliasDefiner = (word) => word === "alias" || isAliasTableWord(word);
@@ -9561,15 +9562,15 @@ const isAliasTableWord = (word) => word.includes("BASH_ALIASES");
 
 /**
  * @param {string} name
- * @param {Pick<Bindings, "aliases" | "aliasValues">} bound
+ * @param {Pick<Bindings, "aliases" | "aliasValues">} bindings
  * @param {(word: string) => boolean} runner
  * @param {Set<string>} seen
  * @returns {boolean}
  */
-function isRunByAlias(name, bound, runner, seen) {
-	if (seen.has(name) || !bound.aliases.has(name)) return false;
+function isRunByAlias(name, bindings, runner, seen) {
+	if (seen.has(name) || !bindings.aliases.has(name)) return false;
 	seen.add(name);
-	const values = bound.aliasValues.get(name);
+	const values = bindings.aliasValues.get(name);
 	if (values === undefined) return true;
 	return values.some(
 		(value) =>
@@ -9577,7 +9578,7 @@ function isRunByAlias(name, bound, runner, seen) {
 			value
 				.split(ALIAS_VALUE_BREAK)
 				.some(
-					(word) => runner(word) || isRunByAlias(word, bound, runner, seen),
+					(word) => runner(word) || isRunByAlias(word, bindings, runner, seen),
 				),
 	);
 }
