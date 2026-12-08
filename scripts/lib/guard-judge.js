@@ -10,7 +10,7 @@ const { hasOwnText, render } = require("./guard-render.js");
 const { kitContext } = require("./kit-context.js");
 const { sessionDir, sessionTree } = require("./host-root.js");
 const { TreeUnresolved } = require("./tree-or.js");
-const { corePath, isDispatchedOn } = require("./guard-cores.js");
+const { corePath, isEnabledOn } = require("./guard-cores.js");
 const { treePorts } = require("./guard-host-ports.js");
 
 /**
@@ -91,7 +91,7 @@ function judgeAndMerge(cores, env) {
 	const host = { disabled, moduleOn: adapters.moduleOn };
 	const tree = lazyTree(payload, adapters, env.root);
 	const judged = cores
-		.filter((core) => isDispatchedOn(core, payload, host))
+		.filter((core) => isEnabledOn(core, host))
 		.map((core) => runCore(core, env, tree));
 	const reserve = noticeRoom(judged, env.persistChars);
 	const { parts, latches, dropped } = fitToCap(

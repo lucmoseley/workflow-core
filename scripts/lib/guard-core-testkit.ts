@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Core } from "./core-contract.js";
 import { defineTemplate, trioTemplate } from "./git-fixture.ts";
 import { loadCores } from "./guard-core-load.js";
+import { isAdmittedTo } from "./guard-cores.js";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch, type Output } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
@@ -10,6 +12,18 @@ import { readHookPersistChars } from "./rule-emission.js";
 
 // #4153
 const MANIFEST = path.join(__dirname, "guard-cores.json");
+
+export const dispatchAdmitted = (
+	cores: Core[],
+	env: Parameters<typeof dispatch>[1],
+) =>
+	dispatch(
+		cores.filter((c) => isAdmittedTo(c, env.payload)),
+		env,
+	);
+
+export const isRowForTool = (row: Pick<Core, "tools">, tool: string) =>
+	isAdmittedTo({ tools: row.tools }, { tool_name: tool });
 
 export const loadedCores = (event: string) => {
 	const cores = loadCores(event, { manifest: MANIFEST });
@@ -112,7 +126,7 @@ function dispatchCores(
 	const log = (what: string) => {
 		logs.push(what);
 	};
-	const { output, latches } = dispatch(cores, {
+	const { output, latches } = dispatchAdmitted(cores, {
 		payload: input,
 		root,
 		adapters: {

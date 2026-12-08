@@ -7,12 +7,7 @@ const { emit, guardFile } = require("./guard-entry.js");
 const { writeLatches } = require("./guard-render.js");
 const { logger, readPayload } = require("./entry-input.js");
 const { hostRoot } = require("./host-root.js");
-const {
-	isAdmitted,
-	isCoreFor,
-	readDispatchRows,
-	toolOf,
-} = require("./guard-cores.js");
+const { isAdmittedTo, readDispatchRows } = require("./guard-cores.js");
 const { loadCores } = require("./guard-core-load.js");
 const { hostAdapters } = require("./guard-host-ports.js");
 const { dispatch } = require("./guard-judge.js");
@@ -67,12 +62,10 @@ function runEntry(only) {
  * @param {(what: string) => void} [log]
  */
 function admittedCores(event, payload, only, log) {
-	const tool = toolOf(payload);
 	return loadCores(event, {
 		keep: (row) =>
 			(only === undefined || row.name === only) &&
-			isCoreFor(row, tool) &&
-			isAdmitted(row, payload, log),
+			isAdmittedTo(row, payload, log),
 	});
 }
 

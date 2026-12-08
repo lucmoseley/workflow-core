@@ -12,10 +12,10 @@ import type {
 	UnloadedCore,
 } from "./core-contract.js";
 import { loadCores } from "./guard-core-load.js";
+import { dispatchAdmitted, isRowForTool } from "./guard-core-testkit.ts";
 import {
 	corePath,
 	isAdmitted,
-	isCoreFor,
 	parseManifest,
 	readDispatchRows,
 } from "./guard-cores.js";
@@ -83,21 +83,33 @@ const buildPayload = (over: Record<string, unknown> = {}) => ({
 	...over,
 });
 
+const buildEnv = (
+	p: Record<string, unknown>,
+	{ disabled = [] as string[], persistChars = 10_000 } = {},
+) => ({
+	payload: p,
+	root: dir,
+	adapters: {
+		...hostAdapters(dir, (w) => logs.push(`entry\t${w}`)),
+		fallbackCwd: dir,
+	},
+	logFor: (name: string) => (what: string) => logs.push(`${name}\t${what}`),
+	disabled: (name: string) => disabled.includes(name),
+	persistChars: () => persistChars,
+});
+
 function run(
 	cores: Core[],
-	{ p = buildPayload(), disabled = [] as string[], persistChars = 10_000 } = {},
+	{
+		p = buildPayload(),
+		...host
+	}: {
+		p?: Record<string, unknown>;
+		disabled?: string[];
+		persistChars?: number;
+	} = {},
 ) {
-	const r = dispatch(cores, {
-		payload: p,
-		root: dir,
-		adapters: {
-			...hostAdapters(dir, (w) => logs.push(`entry\t${w}`)),
-			fallbackCwd: dir,
-		},
-		logFor: (name: string) => (what: string) => logs.push(`${name}\t${what}`),
-		disabled: (name: string) => disabled.includes(name),
-		persistChars: () => persistChars,
-	});
+	const r = dispatchAdmitted(cores, buildEnv(p, host));
 	for (const set of r.latches)
 		writeLatches({ root: dir, payload: p, log: set.log }, set.latches);
 	return r.output;
@@ -284,7 +296,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 		});
 		const call = buildPayload({ tool_input: { command: "ls" } });
 		const narrowedClosed = readDispatchRows("PreToolUse").filter(
-			(r) => r.if && r.failure === "closed" && isCoreFor(r, "Bash"),
+			(r) => r.if && r.failure === "closed" && isRowForTool(r, "Bash"),
 		);
 		expect(narrowedClosed.length).toBeGreaterThan(0);
 		const said: string[] = [];
@@ -293,7 +305,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 		).map((c) => c.name);
 		expect(names).toEqual(
 			readDispatchRows("PreToolUse")
-				.filter((r) => isCoreFor(r, "Bash"))
+				.filter((r) => isRowForTool(r, "Bash"))
 				.map((r) => r.name),
 		);
 		expect(said[0]).toMatch(
@@ -307,6 +319,26 @@ describe("every enabled core runs, none stopping the rest", () => {
 			{ failure: "closed", if: ["Bash(git *)"] },
 		);
 		expect(run([fence], { p: call })?.permissionDecision).toBe("deny");
+	});
+
+	it("tests each core's if clauses once per call: at admission, never again in the judge (#6710)", () => {
+		const ifClause: typeof import("./if-clause.js") = require("./if-clause.js");
+		const admit = vi.spyOn(ifClause, "clausesAdmit");
+		const call = buildPayload({ tool_input: { command: "git status" } });
+		admittedCores("PreToolUse", call);
+		expect(admit).toHaveBeenCalledTimes(
+			readDispatchRows("PreToolUse").filter(
+				(r) => r.if && isRowForTool(r, "Bash"),
+			).length,
+		);
+		admit.mockClear();
+		const narrowed = buildCore("a", answers({ deny: "refused by a" }), {
+			if: ["Bash(git *)"],
+		});
+		expect(
+			dispatch([narrowed], buildEnv(call)).output?.permissionDecision,
+		).toBe("deny");
+		expect(admit).not.toHaveBeenCalled();
 	});
 
 	it("refuses a manifest row whose tools is no pattern, before a call can throw on it (#6686)", () => {
@@ -891,7 +923,7 @@ describe("the entry's core load", () => {
 		const rows = readDispatchRows("PreToolUse");
 		const loaded = (skill: boolean) =>
 			rows
-				.filter((r) => isCoreFor(r, "Skill") === skill)
+				.filter((r) => isRowForTool(r, "Skill") === skill)
 				.map((r) => corePath(r.core))
 				.filter((file) => file in require.cache);
 		expect(skillCall([]).status).toBe(0);
