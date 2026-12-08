@@ -4566,10 +4566,7 @@ function loopSpans(parsed) {
 		...new Map(
 			spansUnderEveryReading(parsed)
 				.filter(({ opener }) => LOOP_OPENERS.has(opener))
-				.map(({ from, to }) => [
-					`${from}:${to}`,
-					/** @type {[number, number]} */ ([from, to]),
-				]),
+				.map((span) => [`${span.from}:${span.to}`, extentOf(span)]),
 		).values(),
 	];
 	loopSpansMemo.set(parsed, spans);
