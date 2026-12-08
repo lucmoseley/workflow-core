@@ -466,7 +466,7 @@ function regenerateStart(clone, at, identity) {
 			timeout: GENERATOR_TIMEOUT_MS,
 		});
 		if (r.status !== 0)
-			return `${generator} could not regenerate ${file} in the task's start (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}); fix it at ${at}, then build again:\n${String(r.stderr).trim()}`;
+			return `${generator} could not regenerate ${file} in the task's start (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}); fix it at ${at}, then build again${r.stderr ? `:\n${r.stderr.trim()}` : "."}`;
 		git(clone, ["add", "--", file]);
 	}
 	if (git(clone, ["diff", "--cached", "--name-only"]) !== "")
