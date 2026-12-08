@@ -179,7 +179,7 @@ describe("unmask", () => {
 		expect(unmask("   git status", [])).toBe("git status");
 	});
 
-	it("drops the trailing whitespace a backgrounding `&` leaves (#6490)", () => {
+	it("drops the trailing whitespace a backgrounding `&` leaves, an escaped space kept as the next case shows (#6490)", () => {
 		expect(unmask("git status  ", [])).toBe("git status");
 	});
 
