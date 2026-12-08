@@ -86947,6 +86947,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/release-contains.js": [
+			"scripts/check-gates.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

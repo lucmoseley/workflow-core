@@ -258,6 +258,24 @@ describe("a segment that owes a repair", () => {
 		expect(fs.existsSync(substituted)).toBe(false);
 	});
 
+	it("tags a check that tests a release by git ancestry RELEASE-ANCESTRY, naming release-contains.js and running nothing (#6616)", () => {
+		const ran = path.join(dir, "ran");
+		const r = run(
+			[],
+			stubGh([
+				{
+					number: 5509,
+					body: gatedOn(
+						`\`touch ${shellQuote(ran)}; git merge-base --is-ancestor 5f045060d v4.3.1 && echo met || echo unmet\``,
+					),
+				},
+			]),
+		);
+		expect(r.out).toContain("#5509  [RELEASE-ANCESTRY]");
+		expect(r.out).toContain("release-contains.js");
+		expect(fs.existsSync(ran)).toBe(false);
+	});
+
 	it("refuses an empty pair of backticks, tagging it NOT-A-COMMAND", () => {
 		const r = run([], stubGh([{ number: 7, body: gatedOn("``") }]));
 		expect(r.out).toContain("[NOT-A-COMMAND]");

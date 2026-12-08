@@ -41,11 +41,14 @@ const KILL_AFTER_MS = 5000;
 
 const NOT_STATED = "NOT-STATED";
 
+const RELEASE_ANCESTRY = "RELEASE-ANCESTRY";
+
 const REPAIR_STATES = new Set([
 	"NO-OUTPUT",
 	"NOT-A-COMMAND",
 	"DEAD",
 	"OVER-BUDGET",
+	RELEASE_ANCESTRY,
 ]);
 
 /**
@@ -285,12 +288,16 @@ function parseGit(words, cwd, envDir) {
 		if (name === "-C") base = gitCheckout(value, base);
 		else if (CHECKOUT_DIR_OPTIONS.has(name)) gitDir = gitCheckout(value, base);
 	}
-	return { dir: gitDir ?? base, sub: words[i], next: words[i + 1] };
+	return {
+		dir: gitDir ?? base,
+		sub: words[i],
+		rest: words.slice(i + 1),
+	};
 }
 
 /**
  * #5755
- * @typedef {{kind: "word", text: string} | {kind: "end" | "pipe" | "open" | "close"}} ShellToken
+ * @typedef {{kind: "word", text: string} | {kind: "end" | "pipe" | "open"} | {kind: "close", substituted: boolean}} ShellToken
  * @typedef {{word: string, quote: string, closer: string}} LexFrame
  */
 class ShellLexer {
@@ -393,8 +400,9 @@ class ShellLexer {
 		this.end("end");
 		const { closer } = this.frame;
 		this.frames.pop();
-		this.out.push({ kind: "close" });
-		if (closer !== ")") this.frame.word += SUBSTITUTED;
+		const substituted = closer !== ")";
+		this.out.push({ kind: "close", substituted });
+		if (substituted) this.frame.word += SUBSTITUTED;
 	}
 }
 
@@ -462,7 +470,7 @@ function unfetchedReadOf(scope, fetched, piped) {
 	const git = parseGit(words.slice(at + 1), scope.cwd, envDir);
 	const { dir } = git;
 	if (dir === null) return null;
-	if (FETCHES.has(`${git.sub}`) || FETCHES.has(`${git.sub} ${git.next}`))
+	if (FETCHES.has(`${git.sub}`) || FETCHES.has(`${git.sub} ${git.rest[0]}`))
 		fetched.add(dir.key);
 	else if (
 		words.some((w) => w.includes("origin/")) &&
@@ -514,6 +522,171 @@ const buildUnfetchedRefusal = (command, dir) => {
 	return `the \`check:\` \`${command}\` on the \`**Gated on:**\` line reads an \`origin/\` ref in ${dir}, which nothing fetches, so its reading never changes and no judge is queued when the condition comes true (#5697). Read GitHub live instead: ${live}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 };
 
+const RELEASE_REF =
+	/^(?:(?:refs\/)?tags\/)?v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\^\{\w*\}|[~^]\d*)*$/;
+const PIN_FILE = "settings.json";
+const ANCESTRY_FLAGS = new Map([
+	["merge-base", "--is-ancestor"],
+	["branch", "--contains"],
+	["tag", "--contains"],
+]);
+const DECLARERS = new Set(["export", "readonly", "local", "declare"]);
+
+/**
+ * @typedef {{text: string, pinned: boolean}} PinWord
+ * @typedef {{words: PinWord[], substitutions: boolean[], readsPin: boolean}} PinScope
+ */
+
+/**
+ * @param {PinWord} word
+ * @param {Set<string>} pinVars
+ */
+function isReleaseRef({ text, pinned }, pinVars) {
+	const bare = unquoted(text);
+	const variable = /^\$\{?(\w+)\}?$/.exec(bare)?.[1];
+	return (
+		pinned ||
+		RELEASE_REF.test(bare) ||
+		(variable !== undefined && pinVars.has(variable))
+	);
+}
+
+/**
+ * @param {PinWord[]} assignments
+ * @param {Set<string>} pinVars
+ */
+function recordPinVars(assignments, pinVars) {
+	for (const word of assignments) {
+		const [name = "", value] = word.text.split(/[=](.*)/s);
+		if (value === undefined) continue;
+		const pinned =
+			word.pinned ||
+			value.includes(PIN_FILE) ||
+			isReleaseRef({ text: value, pinned: false }, pinVars);
+		if (pinned) pinVars.add(name);
+		else pinVars.delete(name);
+	}
+}
+
+/**
+ * @param {PinWord[]} scopeWords
+ * @param {Set<string>} pinVars
+ * @returns {string|null}
+ */
+function ancestryTestIn(scopeWords, pinVars) {
+	const at = scopeWords.findIndex(
+		({ text }) => !SHELL_KEYWORDS.has(text) && !ASSIGNMENT.test(text),
+	);
+	recordPinVars(at < 0 ? scopeWords : scopeWords.slice(0, at), pinVars);
+	if (at < 0) return null;
+	const words = scopeWords.slice(at);
+	const texts = words.map(({ text }) => text);
+	if (DECLARERS.has(texts[0] ?? "")) {
+		recordPinVars(words.slice(1), pinVars);
+		return null;
+	}
+	const inner = innerScript(texts);
+	if (inner !== undefined) return findAncestryTest(inner);
+	const git = texts.findIndex(
+		(w, i) => isGitWord(w) && !isGitWord(texts[i + 1] ?? ""),
+	);
+	if (git < 0) return null;
+	const { sub, rest } = parseGit(texts.slice(git + 1), null, null);
+	const flag = ANCESTRY_FLAGS.get(`${sub}`);
+	if (
+		flag === undefined ||
+		!rest.some((w) => w === flag || w.startsWith(`${flag}=`))
+	)
+		return null;
+	const shown = texts.slice(git).join(" ");
+	if (sub === "tag") return shown;
+	const operands = words
+		.slice(words.length - rest.length)
+		.filter(({ text }) => !text.startsWith("-"));
+	return operands.some((w) => isReleaseRef(w, pinVars)) ? shown : null;
+}
+
+/** @param {PinWord} word */
+const readsPin = ({ text, pinned }) => pinned || text.includes(PIN_FILE);
+
+/**
+ * @param {PinScope} scope
+ * @param {string} text
+ * @returns {PinWord}
+ */
+function readPinWord(scope, text) {
+	const count = text.split(SUBSTITUTED).length - 1;
+	return {
+		text,
+		pinned: scope.substitutions.splice(0, count).some(Boolean),
+	};
+}
+
+/**
+ * #6616
+ * @param {string} command
+ * @returns {string|null}
+ */
+function findAncestryTest(command) {
+	/** @type {Set<string>} */
+	const pinVars = new Set();
+	/** @type {PinScope[]} */
+	const scopes = [{ words: [], substitutions: [], readsPin: false }];
+	for (const token of new ShellLexer(command).lex()) {
+		const scope = topOf(scopes);
+		if (token.kind === "word") scope.words.push(readPinWord(scope, token.text));
+		else if (token.kind === "open")
+			scopes.push({ words: [], substitutions: [], readsPin: false });
+		else if (token.kind === "close") {
+			const inner = scopes.pop();
+			if (token.substituted)
+				topOf(scopes).substitutions.push(inner?.readsPin ?? false);
+		} else {
+			const words = scope.words.splice(0);
+			scope.readsPin ||= words.some(readsPin);
+			const found = ancestryTestIn(words, pinVars);
+			if (found !== null) return found;
+		}
+	}
+	return null;
+}
+
+const RELEASE_ROOT =
+	"a release is a root commit, so no commit on main is its ancestor and the check never reads met (#6616)";
+
+const buildAncestryFix = () =>
+	isCoreRepo()
+		? `\`node ${scriptPath("release-contains.js")} <sha> --pinned-by <owner/repo>\`, which prints \`met:\` or \`unmet:\``
+		: "a gate on the workflow-core issue that ships the commit, whose check is `node scripts/release-contains.js <sha> --pinned-by <owner/repo>`";
+
+/**
+ * @param {string} command
+ * @param {string} git
+ */
+const buildAncestryRefusal = (command, git) =>
+	`the \`check:\` \`${command}\` on the \`**Gated on:**\` line tests a release by git ancestry (\`${git}\`): ${RELEASE_ROOT}. Ask the release instead: ${buildAncestryFix()}. Rule: ${docPath("agents/adopter-upgrade.md")} §Which release carries a commit.`;
+
+/**
+ * @param {string} command
+ * @returns {string|null}
+ */
+function buildAncestryReading(command) {
+	const git = findAncestryTest(command);
+	if (git === null) return null;
+	return `tests a release by git ancestry: \`${git}\`\n${RELEASE_ROOT}\nask the release instead: ${buildAncestryFix()}`;
+}
+
+/**
+ * @param {string} command
+ * @returns {string|null}
+ */
+function shapeFaultOf(command) {
+	const git = findAncestryTest(command);
+	if (git !== null) return buildAncestryRefusal(command, git);
+	const unfetched = unfetchedCheckout(command);
+	return unfetched === null ? null : buildUnfetchedRefusal(command, unfetched);
+}
+
 /**
  * @param {string} [repo]
  * @returns {{root: string, env?: NodeJS.ProcessEnv} | {why: string}}
@@ -553,9 +726,9 @@ function addedCheckVerdict(
 			refusals.push(buildSilentRefusal(gateOn.command, u.why, "NOT-A-COMMAND"));
 			continue;
 		}
-		const unfetched = unfetchedCheckout(u.command);
-		if (unfetched !== null) {
-			refusals.push(buildUnfetchedRefusal(u.command, unfetched));
+		const shapeFault = shapeFaultOf(u.command);
+		if (shapeFault !== null) {
+			refusals.push(shapeFault);
 			continue;
 		}
 		const gate = buildHistoryGate(line, after, u.command, { repo, issue, now });
@@ -724,8 +897,10 @@ module.exports = {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
 	PRINTING_FIX,
+	RELEASE_ANCESTRY,
 	REPAIR_STATES,
 	addedCheckVerdict,
+	buildAncestryReading,
 	parseVerdict,
 	runCheckCommand,
 	unwrap,
