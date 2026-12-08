@@ -1129,14 +1129,18 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 
 describe("what status --json carries for the panel (#4062)", () => {
 	let dir: string;
+	const Refused = {
+		listing: { why: "no daemon" },
+		typedSeat: null,
+		argvOf: noArgv,
+	};
 	const Unread = {
 		live: null,
-		ceiling: null,
-		boundBy: null,
 		working: null,
 		printRuns: null,
 		waiting: null,
 		listingReadAt: null,
+		room: null,
 	};
 	const line = (over: object = {}, ago = MIN) =>
 		JSON.stringify({
@@ -1148,12 +1152,14 @@ describe("what status --json carries for the panel (#4062)", () => {
 			binding: { limit: "memory", why: "w" },
 			...over,
 		});
-	const statusOf = (...lines: string[]) => {
+	const writeTicks = (...lines: string[]) =>
 		fs.writeFileSync(
 			path.join(dir, "concurrency.jsonl"),
 			`${lines.join("\n")}\n`,
 		);
-		return readConcurrencyStatus(T0);
+	const statusOf = (...lines: string[]) => {
+		writeTicks(...lines);
+		return readConcurrencyStatus(T0, Refused);
 	};
 
 	beforeEach(() => {
@@ -1165,23 +1171,49 @@ describe("what status --json carries for the panel (#4062)", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("reads no record as unread", () => {
-		expect(readConcurrencyStatus(T0)).toEqual(Unread);
+	it("reads no record and a refused listing as unread", () => {
+		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
 	});
 
-	it("takes the newest tick's counts and ceiling", () => {
-		expect(statusOf(line({ live: 1 }), line())).toEqual({
-			live: 9,
-			ceiling: 9,
-			boundBy: "memory",
-			working: 6,
-			printRuns: 2,
-			waiting: null,
-			listingReadAt: T0 - MIN,
+	it("counts the sessions off the live listing, each session once as admission does, never the tick's counts, and takes the room off the newest tick (#7354)", () => {
+		writeTicks(line({ live: 1 }), line());
+		const agents = [
+			{ sessionId: "w", kind: "interactive", state: "working" },
+			{ sessionId: "i", kind: "interactive", state: "idle" },
+			{ sessionId: "p", kind: "interactive", state: "idle", pid: 7 },
+			{
+				sessionId: "n",
+				kind: "interactive",
+				state: "needs_input",
+				seat: "/h/.claude2",
+				cwd: "/r",
+			},
+			{
+				sessionId: "t",
+				kind: "interactive",
+				state: "needs_input",
+				seat: "/h/.claude",
+			},
+			{ sessionId: "d", kind: "background", state: "done" },
+			{ sessionId: "i", kind: "interactive", state: "idle" },
+		];
+		expect(
+			readConcurrencyStatus(T0, {
+				listing: { agents, readAt: T0 - 5000 },
+				typedSeat: "/h/.claude",
+				argvOf: (pid: number) => (pid === 7 ? ["claude", "-p"] : null),
+			}),
+		).toEqual({
+			live: 5,
+			working: 1,
+			printRuns: 1,
+			waiting: [{ seat: "/h/.claude2", count: 1, cwd: "/r" }],
+			listingReadAt: T0 - 5000,
+			room: { admitted: 9, ceiling: 9, boundBy: "memory", at: T0 - MIN },
 		});
 	});
 
-	it("dates an unread listing by the newest tick that read it, stale or not, else none (#6541)", () => {
+	it("dates a refused listing by the newest tick that read one, stale or not, else none (#6541)", () => {
 		const unreadListing = line({ live: 3, working: null, printRuns: null });
 		expect(
 			statusOf(
@@ -1189,7 +1221,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 				line({ working: null }, 2 * MIN),
 				unreadListing,
 			),
-		).toMatchObject({ live: 3, working: null, listingReadAt: T0 - 4 * MIN });
+		).toMatchObject({ working: null, listingReadAt: T0 - 4 * MIN });
 		expect(statusOf(line({}, STALE_MS + MIN))).toEqual({
 			...Unread,
 			listingReadAt: T0 - STALE_MS - MIN,
@@ -1197,30 +1229,18 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(unreadListing).listingReadAt).toBeNull();
 	});
 
-	it("reads an unreadable record as unread", () => {
+	it("reads an unreadable record as no room", () => {
 		fs.mkdirSync(path.join(dir, "concurrency.jsonl"));
-		expect(readConcurrencyStatus(T0)).toEqual(Unread);
+		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
 	});
 
-	it("reads a tick recorded before the print-run count as unread on it (#5973)", () => {
-		expect(statusOf(line({ printRuns: undefined })).printRuns).toBeNull();
+	it("takes the room off a tick up to the staleness bound, and not past it", () => {
+		expect(statusOf(line({}, STALE_MS)).room?.admitted).toBe(9);
+		expect(statusOf(line({}, STALE_MS + 1)).room).toBeNull();
 	});
 
-	it("takes the newest tick's waiting seats (#5293)", () => {
-		const waiting = [{ seat: "/h/.claude2", count: 5, cwd: null }];
-		expect(statusOf(line({ waiting })).waiting).toEqual(waiting);
-	});
-
-	it("reads a tick recorded before the working count as unread on it (#4747)", () => {
-		expect(statusOf(line({ working: undefined })).working).toBeNull();
-	});
-
-	it("trusts a tick up to the staleness bound, and not past it", () => {
-		expect(statusOf(line({}, STALE_MS)).live).toBe(9);
-		expect(statusOf(line({}, STALE_MS + 1))).toEqual({
-			...Unread,
-			listingReadAt: T0 - STALE_MS - 1,
-		});
+	it("gives no room off a tick that read no ceiling", () => {
+		expect(statusOf(line({ ceiling: null })).room).toBeNull();
 	});
 
 	it("names the resource that sets the room, past a policy limit binding first (#7329)", () => {
@@ -1228,21 +1248,23 @@ describe("what status --json carries for the panel (#4062)", () => {
 			binding: { limit: "allowance", why: "w" },
 			also: [{ limit: "Windows memory", why: "w" }],
 		};
-		expect(statusOf(line(policyFirst)).boundBy).toBe("Windows memory");
+		expect(statusOf(line(policyFirst)).room?.boundBy).toBe("Windows memory");
 		expect(
-			statusOf(line({ binding: { limit: "allowance", why: "w" } })).boundBy,
+			statusOf(line({ binding: { limit: "allowance", why: "w" } })).room
+				?.boundBy,
 		).toBeNull();
 		expect(
-			statusOf(line({ binding: { limit: "admission", why: "w" } })).boundBy,
+			statusOf(line({ binding: { limit: "admission", why: "w" } })).room
+				?.boundBy,
 		).toBeNull();
 	});
 
-	it("takes a launch-held tick's counts, its loop still running (#5905)", () => {
+	it("takes a launch-held tick's room, its loop still running (#5905)", () => {
 		const held = { binding: { limit: "launch hold", why: "w" } };
-		expect(statusOf(line(held)).live).toBe(9);
+		expect(statusOf(line(held)).room?.admitted).toBe(9);
 	});
 
-	it("reads a stop tick as unread", () => {
+	it("reads a stop tick as no room", () => {
 		const stop = { binding: { limit: "loop not running", why: "w" } };
 		expect(statusOf(line(stop))).toEqual({
 			...Unread,
@@ -1251,7 +1273,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	});
 
 	it("falls back to the tick before a torn last line", () => {
-		expect(statusOf(line(), '{"at": "2026-').live).toBe(9);
+		expect(statusOf(line(), '{"at": "2026-').room?.admitted).toBe(9);
 	});
 });
 
