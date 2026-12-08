@@ -1929,7 +1929,7 @@ function parseCommandLines(subject, lx) {
 			return;
 		}
 		const openParens = trackNesting(nests, lx.out);
-		const inSubst = inSubstitution(nests);
+		const inSubst = isInSubstitution(nests);
 		const opened = openHeredocs(lx, inSubst, openParens);
 		commandLines.push({ line, slots: opened.slots });
 		const atSubscriptLevel = lx.isAtSubscriptLevel();
@@ -1989,7 +1989,7 @@ function heredocBodyEnd(heredoc, line) {
  * @param {Nest[]} nests
  * @returns {boolean}
  */
-function inSubstitution(nests) {
+function isInSubstitution(nests) {
 	const sinceTick = nests.slice(
 		nests.findLastIndex((n) => n.kind === "tick") + 1,
 	);
@@ -7575,7 +7575,7 @@ function operatorAfter(text, place) {
  * @param {string} text
  * @param {number} at
  */
-const isRunIntoScope = (places, text, at) => {
+const isFollowedByScopeOpener = (places, text, at) => {
 	const place = places[at];
 	return place != null && /[(`]/.test(text.charAt(place.to));
 };
@@ -7593,7 +7593,7 @@ function substitutionTail(parsed, places, text, at) {
 	while (
 		segments[end + 1] === SCOPE_OPEN &&
 		isLifted(lifted, end + 1) === inLifted &&
-		(!inLifted || isRunIntoScope(places, text, end))
+		(!inLifted || isFollowedByScopeOpener(places, text, end))
 	) {
 		const close = closingBracket(parsed, end + 1);
 		const tail = inLifted
@@ -7652,7 +7652,7 @@ function enclosingEnds({ parsed, places, text, extglobOn }, segIdx) {
 		isLifted(parsed.lifted, open) &&
 		!(
 			isLiftedWithin(parsed.lifted, open - 1) &&
-			isRunIntoScope(places, text, open - 1)
+			isFollowedByScopeOpener(places, text, open - 1)
 		)
 			? liftedHolder(parsed, open)
 			: substitutionTail(parsed, places, text, open - 1),
@@ -7723,7 +7723,7 @@ function readEnclosingLevels(parsed, segIdx) {
 	for (const open of enclosingOpens(parsed, segIdx))
 		if (
 			!isLifted(lifted, open) &&
-			hasCommands(segments, open) &&
+			isCommandBracket(segments, open) &&
 			!SUBSTITUTION_SIGIL.test(textBefore(segments, open))
 		)
 			levels.push({ open, tail: closingBracket(parsed, open) + 1 });
@@ -8232,7 +8232,7 @@ const textBefore = (segments, at) =>
 const isHeaderOpener = (word) => word !== undefined && HEADER_OPENERS.has(word);
 
 /** @param {string[]} segments @param {number} at */
-function hasCommands(segments, at) {
+function isCommandBracket(segments, at) {
 	const before = textBefore(segments, at);
 	if (/[=]\s*$/.test(before)) return false;
 	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
@@ -8745,7 +8745,7 @@ function isEvaluatingExpansion(text, isNumberName) {
  * @param {string} text @param {string | null | undefined} head
  * @param {IsNumberName} isNumberName
  */
-function isValueEvaluating(text, head, isNumberName) {
+function isEvaluatingValue(text, head, isNumberName) {
 	if (isEvaluatingExpansion(text, isNumberName)) return true;
 	if (hasEvaluatingRegion(text, ASSIGNMENT_REGIONS, isNumberName)) return true;
 	if (hasEvaluatingArithmetic(text, ARITHMETIC_COMMAND, isNumberName))
@@ -8777,7 +8777,7 @@ function isEvaluatingSegment(parsed, { segment, at, head }, isNumberName) {
 		heldSubstitutionSpans.has(idx) ? EMPTY_SUBSTITUTION : evaluatedSpan(span),
 	);
 	return (
-		isValueEvaluating(
+		isEvaluatingValue(
 			asWritten(segment + arrayLiteral(parsed, at), spans),
 			head,
 			isNumberName,
@@ -9742,7 +9742,7 @@ function commandStarts(parsed, extglobOn) {
 	let afterBracket = false;
 	return scopeMarks(parsed).map((mark, i) => {
 		if (mark === "open") {
-			brackets.push({ from: i, holds: hasCommands(segments, i) });
+			brackets.push({ from: i, holds: isCommandBracket(segments, i) });
 			return false;
 		}
 		if (mark === "close") {
@@ -10560,16 +10560,16 @@ const FREEZES_RE = new RegExp(
 );
 
 /** @type {WeakMap<Parsed, boolean>} */
-const mayFreezeMemo = new WeakMap();
+const cdSetFrozenMemo = new WeakMap();
 
 /**
  * #6952
  * @param {Parsed} parsed
  */
 function isCdSetMaybeFrozen(parsed) {
-	const known = mayFreezeMemo.get(parsed);
+	const known = cdSetFrozenMemo.get(parsed);
 	if (known !== undefined) return known;
-	const freezes = parsed.segments.some((_, i) => {
+	const frozen = parsed.segments.some((_, i) => {
 		const cw = segmentWords(parsed, i);
 		const { texts, at } = literalCommand(cw, parsed.spans);
 		const head = texts[at];
@@ -10583,8 +10583,8 @@ function isCdSetMaybeFrozen(parsed) {
 				args.some((arg) => arg === null || READONLY_FLAG_RE.test(arg)))
 		);
 	});
-	mayFreezeMemo.set(parsed, freezes);
-	return freezes;
+	cdSetFrozenMemo.set(parsed, frozen);
+	return frozen;
 }
 
 /** @param {Walk} walk */
