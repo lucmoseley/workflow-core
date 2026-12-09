@@ -14,16 +14,14 @@ from scan_doc_reads import (
     RULE_ID,
     RULE_PREFIX,
     RULE_STOPS,
-    SEGMENT,
     commands_in_record,
     corpus_paths,
-    fetcher_args,
     in_window,
-    strip_heredoc_bodies,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
+from shell_words import commands, script_args
 from fail_open import fail_open
 
 
@@ -114,8 +112,8 @@ def fetches_in_record(rec):
         command = str((b.get("input") or {}).get("command", ""))
         if FETCHER not in command:
             continue
-        for segment in SEGMENT.split(strip_heredoc_bodies(command)):
-            args = fetcher_args(segment)
+        for words in commands(command):
+            args = script_args(words, FETCHER)
             if args is None:
                 continue
             called = True

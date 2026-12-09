@@ -1,18 +1,20 @@
 import json
 import os
 import re
+import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+)
 import corpus
 from corpus import epoch
+from shell_words import commands, from_program
 
 # guess, #2812
 CMD_CHARS = 160
 
-PREFIX = re.compile(
-    r"^(?:\s*(?:[A-Z_][A-Z0-9_]*=\S*|env|timeout\s+(?:-\S+\s+)*\d+[smh]?|nice(?:\s+-n\s*-?\d+)?|ionice\s+-c\s*\d+|time|exec|(?:bash\s+)?(?:\S*/)?bg-run\.sh\s+run\s+\S+|cd\s+\S+\s*)\s+)*"
-)
 END_WORD = r"(?![\w./-])"
 VITEST = rf"(?:npx\s+)?(?:\S*/)?vitest{END_WORD}"
 HEAD = re.compile(
@@ -28,7 +30,6 @@ COMMIT = re.compile(
 WAIT = re.compile(
     rf"^(?:(?:node\s+)?\S*in-flight-runs\.js|(?:bash\s+)?\S*bg-run\.sh)\s+wait{END_WORD}"
 )
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w-]*)\1")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
 COMMIT_CLASS = "commit"
 SCRATCH_REPO = re.compile(rf"^git\s+init{END_WORD}")
@@ -36,71 +37,8 @@ NO_GATE = re.compile(r"\s(?:--no-verify|-[a-zA-Z]*n[a-zA-Z]*)(?!\S)|core\.hooksP
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
-def past_heredocs(cmd, i, words):
-    for word in words:
-        while i < len(cmd):
-            nl = cmd.find("\n", i + 1)
-            nl = len(cmd) if nl == -1 else nl
-            line, i = cmd[i + 1 : nl], nl
-            if line.strip() == word:
-                break
-    return i
-
-
 def segments(cmd):
-    out, cur, quote, words, i, opened_with, arith = [], [], None, [], 0, 0, 0
-    while i < len(cmd):
-        ch = cmd[i]
-        if quote != "'" and cmd.startswith("$((", i):
-            arith += 1
-            cur.append("$((")
-            i += 2
-        elif quote != "'" and arith and cmd.startswith("))", i):
-            arith -= 1
-            cur.append("))")
-            i += 1
-        elif quote != "'" and cmd.startswith("<<<", i):
-            cur.append("<<<")
-            i += 2
-        elif quote != "'" and not arith and ch == "<" and (m := HEREDOC.match(cmd, i)):
-            words.append(m.group(2))
-            cur.append(m.group(0))
-            i = m.end() - 1
-        elif quote == '"' and ch == "\n" and words:
-            cur.append(ch)
-            i = past_heredocs(cmd, i, words)
-            words = []
-        elif quote:
-            cur.append(ch)
-            if ch == "\\" and quote == '"':
-                cur.append(cmd[i + 1 : i + 2])
-                i += 1
-            elif ch == quote:
-                quote = None
-                del words[opened_with:]
-        elif ch in "'\"":
-            quote = ch
-            opened_with = len(words)
-            cur.append(ch)
-        elif ch == "\\":
-            cur.append(cmd[i : i + 2])
-            i += 1
-        elif ch == "#" and (not cur or cur[-1].isspace()):
-            nl = cmd.find("\n", i)
-            i = (len(cmd) if nl == -1 else nl) - 1
-        elif ch == "\n" or ch in ";|" or cmd.startswith("&&", i):
-            out.append("".join(cur))
-            cur = []
-            if ch == "\n" and words:
-                i = past_heredocs(cmd, i, words)
-                words = []
-            elif cmd.startswith(("&&", "||"), i):
-                i += 1
-        else:
-            cur.append(ch)
-        i += 1
-    out.append("".join(cur))
-    return [PREFIX.sub("", seg.strip()) for seg in out if seg.strip()]
+    return [shlex.join(run) for words in commands(cmd) if (run := from_program(words))]
 
 
 def is_wait(cmd):

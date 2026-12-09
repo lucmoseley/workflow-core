@@ -466,6 +466,13 @@ def test_an_escaped_heredoc_opener_still_strips_its_body(transcript):
     assert sdr.scan_file(p, Counter())["mutated_tracker"] is False
 
 
+# #7443
+def test_a_quoted_separator_does_not_split_a_read(transcript):
+    cmd = f'grep -n "a;b" {TRACKER}'
+    p = transcript("s", [injection(), tool_use("Bash", {"command": cmd})])
+    assert sdr.scan_file(p, Counter())["read"] == ["issue-tracker"]
+
+
 def test_a_mutating_call_beside_a_non_mutating_segment_still_counts(transcript):
     p = transcript(
         "s",
