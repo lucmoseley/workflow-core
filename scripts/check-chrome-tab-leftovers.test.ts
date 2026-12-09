@@ -288,9 +288,20 @@ describe("the window", () => {
 		expect(await keys(["--all"])).toHaveLength(1);
 	});
 
-	it("refuses --since beside --all", async () => {
+	it("refuses --since beside --all as a bad invocation, naming both and asking for one", async () => {
 		const r = await run(["--all", "--since", "2"]);
-		expect(r.stdout + r.stderr).toContain("--since and --all contradict");
+		expect(r.status).toBe(2);
+		expect(r.stdout + r.stderr).toContain(
+			"--since and --all contradict each other; pass one",
+		);
+	});
+
+	it("refuses a window beside --turnaround as a bad invocation, saying to drop it", async () => {
+		const r = await run(["--turnaround", "--all"]);
+		expect(r.status).toBe(2);
+		expect(r.stdout + r.stderr).toContain(
+			"--turnaround reads every held tab; drop --since and --all",
+		);
 	});
 });
 
