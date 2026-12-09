@@ -41,7 +41,7 @@ def inputs(tmp_path, *, torn=False):
     return runs, write(tmp_path / "ql.jsonl", [exit_], torn=torn)
 
 
-def fg_sums(tmp_path, *, torn=False):
+def fg_sums(tmp_path, *, torn=False, **over):
     call = {
         "repo": "workflow-core",
         "sub": False,
@@ -51,6 +51,7 @@ def fg_sums(tmp_path, *, torn=False):
         "s": 1800.0,
         "file": f"x/{SID}.jsonl",
         "cmd": "npm run test -- a.test.ts",
+        **over,
     }
     out = run(
         "fg_split.py",
@@ -62,7 +63,7 @@ def fg_sums(tmp_path, *, torn=False):
         for line in out.stdout.splitlines()
         if " sum " in line
     }
-    return sums, out.stderr
+    return sums, out
 
 
 # #6447
@@ -75,11 +76,35 @@ def test_a_call_holds_only_the_part_of_its_run_inside_it(tmp_path):
     )
 
 
+# #6836
+def test_a_call_moved_before_its_run_started_is_counted_apart(tmp_path):
+    sums, out = fg_sums(tmp_path, s=36.0, autobg=True)
+    assert sums["call"] == "0.00"
+    assert sums["moved before its run"] == "0.01"
+    assert out.stdout.endswith("queue wait 0.01 h\ndirect vitest n 0 sum    0.00 h\n")
+
+
+# #6836
+def test_a_direct_vitest_call_is_counted_apart_from_a_run_inside_it(tmp_path):
+    sums, _ = fg_sums(tmp_path, cmd="npx vitest run a.test.ts")
+    assert sums["call"] == "0.00"
+    assert sums["direct vitest"] == "0.50"
+
+
+# #6836
+def test_a_wrapped_run_beside_a_direct_vitest_still_joins(tmp_path):
+    sums, _ = fg_sums(
+        tmp_path, cmd="node_modules/.bin/vitest run a.test.ts && npm run test"
+    )
+    assert sums["direct vitest"] == "0.00"
+    assert sums["vitest"] == "0.40"
+
+
 # #6447
 def test_fg_split_skips_a_torn_queue_line(tmp_path):
-    sums, err = fg_sums(tmp_path, torn=True)
+    sums, out = fg_sums(tmp_path, torn=True)
     assert sums["queue wait"] == "0.10"
-    assert "unparsed lines: 1" in err
+    assert "unparsed lines: 1" in out.stderr
 
 
 # #6447

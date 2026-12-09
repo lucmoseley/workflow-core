@@ -17,6 +17,7 @@ END_WORD = r"(?![\w./-])"
 HEAD = re.compile(
     rf"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?{END_WORD}|npm\s+t{END_WORD}|(?:node\s+)?\S*run-vitest\.js{END_WORD}|(?:npx\s+)?(?:\S*/)?vitest{END_WORD}|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest{END_WORD}|(?:node\s+)?\S*run-pytest\.js{END_WORD}|(?:node\s+)?\S*queue-run\.js{END_WORD})"
 )
+DIRECT_VITEST = re.compile(rf"^(?:npx\s+)?(?:\S*/)?vitest{END_WORD}")
 TYPECHECK = re.compile(
     rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js\s.*--tsc{END_WORD}"
 )
@@ -103,6 +104,11 @@ def segments(cmd):
 
 def is_wait(cmd):
     return any(WAIT.match(s) for s in segments(cmd))
+
+
+def direct_vitest(cmd):
+    tests = [seg for seg in segments(cmd) if HEAD.match(seg)]
+    return bool(tests) and all(DIRECT_VITEST.match(seg) for seg in tests)
 
 
 def kind_of(s):

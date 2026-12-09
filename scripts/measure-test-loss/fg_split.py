@@ -31,6 +31,9 @@ class ForegroundSplit:
         default_factory=lambda: collections.defaultdict(float)
     )
     vitest_by_kind: dict = field(default_factory=lambda: collections.defaultdict(float))
+    moved: list = field(default_factory=list)
+    moved_queue_wait: list = field(default_factory=list)
+    direct: list = field(default_factory=list)
 
 
 def split(rows, runs, qs):
@@ -41,11 +44,19 @@ def split(rows, runs, qs):
         sid = corpus.session_of(r["file"])
         a = epoch(r["at"])
         b = a + r["s"]
+        if blocked.direct_vitest(r["cmd"]):
+            by_repo[r["repo"]].direct.append(r["s"])
+            continue
         inside = [x for x in runs.get(sid, []) if a <= x[0] <= b]
+        w = min(overlap_s(qs.get(sid, []), a, b), b - a)
+        if not inside and r.get("autobg"):
+            s = by_repo[r["repo"]]
+            s.moved.append(r["s"])
+            s.moved_queue_wait.append(w)
+            continue
         if len(inside) != 1:
             continue
         x0, x1, kind, verdict = inside[0]
-        w = min(overlap_s(qs.get(sid, []), a, b), b - a)
         v = min(overlap_s([(x0, x1)], a, b), b - a - w)
         s = by_repo[r["repo"]]
         s.queue_and_vitest_by_kind[kind] += v + w
@@ -79,6 +90,10 @@ def main():
         print("queue + vitest by run kind (h):", hours_desc(s.queue_and_vitest_by_kind))
         print("vitest by verdict (h):", hours_desc(s.vitest_by_verdict))
         print("vitest only by run kind (h):", hours_desc(s.vitest_by_kind))
+        print(
+            f"moved before its run n {len(s.moved)} sum {sum(s.moved) / 3600:7.2f} h  queue wait {sum(s.moved_queue_wait) / 3600:.2f} h"
+        )
+        print(f"direct vitest n {len(s.direct)} sum {sum(s.direct) / 3600:7.2f} h")
     print("skipped:", corpus.counts_line(tally), file=sys.stderr)
 
 
