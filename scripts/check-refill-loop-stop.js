@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-const { noop } = require("./lib/noop.js");
 const fs = require("node:fs");
 const { now: clockNow, runCheck } = require("./lib/check");
+const { noop } = require("./lib/noop.js");
 const hookMessage = require("./lib/hook-message");
 const { isFounderNoticeHeld } = require("./lib/background-start.js");
 const {

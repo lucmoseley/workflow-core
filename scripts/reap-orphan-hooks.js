@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // #5865
 
-const { noop } = require("./lib/noop.js");
 const { runCheck } = require("./lib/check");
+const { noop } = require("./lib/noop.js");
 const { ignoreFailure, parseErrorText } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
 const fs = require("node:fs");

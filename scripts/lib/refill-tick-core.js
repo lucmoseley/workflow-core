@@ -1,5 +1,5 @@
-const { noop } = require("./noop.js");
 const { isTerminalAgent } = require("./agent-liveness.js");
+const { noop } = require("./noop.js");
 const { buildErrorText } = require("./caught.js");
 const { buildTickRecord } = require("./concurrency.js");
 const { neverStartedJobs } = require("./hung-jobs.js");

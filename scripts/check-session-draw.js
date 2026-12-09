@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-const { noop } = require("./lib/noop.js");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
+const { noop } = require("./lib/noop.js");
 const { readSessionDraw } = require("./lib/admission.js");
 const { DEFAULT_SESSION_DRAW } = require("./lib/admission-figures.js");
 const { caught } = require("./lib/caught.js");

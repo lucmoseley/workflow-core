@@ -1,5 +1,5 @@
-const { noop } = require("./noop.js");
 const { isHeld, isLive, launchName } = require("./refill-block-core.js");
+const { noop } = require("./noop.js");
 const {
 	hasJobEnded,
 	isBootKillable,

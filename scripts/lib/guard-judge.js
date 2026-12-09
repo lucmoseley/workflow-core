@@ -1,7 +1,7 @@
 // code-edges loads: guard-cores.json host
 
-const { noop } = require("./noop.js");
 const { CORE_FAULT_TEXT } = require("./core-fault.js");
+const { noop } = require("./noop.js");
 const { caught } = require("./caught.js");
 const { watchRepoFault } = require("./refuse-on-throw.js");
 const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");

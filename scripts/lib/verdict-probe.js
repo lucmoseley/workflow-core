@@ -1,8 +1,8 @@
-const { noop } = require("./noop.js");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { writeFileAtomic } = require("./atomic-write.js");
+const { noop } = require("./noop.js");
 const { caught, orFallback } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");

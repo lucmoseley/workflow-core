@@ -1,6 +1,6 @@
-const { noop } = require("./noop.js");
 const path = require("node:path");
 const { readText } = require("./file-read.js");
+const { noop } = require("./noop.js");
 const { repoPath } = require("./read-audit-paths.js");
 const { fileReach, isFile, isScript, languageOf } = require("./file-reach.js");
 

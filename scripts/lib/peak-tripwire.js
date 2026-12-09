@@ -1,6 +1,6 @@
-const { noop } = require("./noop.js");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
+const { noop } = require("./noop.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { hostRoot } = require("./host-root.js");

@@ -1,8 +1,8 @@
-const { noop } = require("./noop.js");
 const { execFile } = require("node:child_process");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { caught } = require("./caught.js");
+const { noop } = require("./noop.js");
 const { asObject } = require("./json-shape.mts");
 const { claudeBin } = require("./claude-bin.js");
 const { ISSUE_LIST_LIMIT, assertWholeTracker, ghAsync } = require("./gh.js");

@@ -1,6 +1,6 @@
-const { noop } = require("./noop.js");
 const { basename } = require("node:path").posix;
 const { asObject } = require("./json-shape.mts");
+const { noop } = require("./noop.js");
 
 const REJECTED = "[rejected]";
 const FETCH_FIRST = "fetch first";

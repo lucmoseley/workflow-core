@@ -1,7 +1,7 @@
-const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
+const { noop } = require("./noop.js");
 const { readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 const text = require("./tracker-inject-text.js");

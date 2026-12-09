@@ -1,7 +1,7 @@
-const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { artefactFile } = require("./dispatch-artefact.js");
+const { noop } = require("./noop.js");
 const { makeDir } = require("./guard-entry.js");
 const { caught } = require("./caught.js");
 const { REVIEW_IN_FLIGHT_PREFIX, markersDir } = require("./marker-root.js");

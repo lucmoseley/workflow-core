@@ -1,5 +1,5 @@
-const { noop } = require("./noop.js");
 const { recordJobs } = require("./loop-jobs.js");
+const { noop } = require("./noop.js");
 const { parseOverflowStart } = require("./overflow-notice.js");
 const { REFILL_STATE_FILE, refillPath } = require("./refill-dir.js");
 const { parseGoalProgress } = require("./refill-goal.js");

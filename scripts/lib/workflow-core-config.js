@@ -1,7 +1,7 @@
-const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
+const { noop } = require("./noop.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");

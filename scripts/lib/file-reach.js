@@ -1,6 +1,6 @@
-const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const { entryAt } = require("./list-entry.mts");
+const { noop } = require("./noop.js");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { isBuiltin } = require("node:module");

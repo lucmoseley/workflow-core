@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 // #4337
-const { noop } = require("./lib/noop.js");
 const { handOff } = require("./lib/refill-control-code.js");
 
 if (require.main === module) {
@@ -13,6 +12,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { buildErrorText, caught } = require("./lib/caught.js");
+const { noop } = require("./lib/noop.js");
 const { readBurnState } = require("./lib/burn-mode.js");
 const { readConcurrencyStatus } = require("./lib/concurrency.js");
 const {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-const { noop } = require("./lib/noop.js");
 const { now: clockNow, runCheck } = require("./lib/check");
+const { noop } = require("./lib/noop.js");
 const { ghAsync } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
 const {

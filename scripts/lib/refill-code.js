@@ -1,8 +1,8 @@
-const { noop } = require("./noop.js");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isUnder } = require("./is-under.mts");
+const { noop } = require("./noop.js");
 const { readProcCwd } = require("./claude-sessions.js");
 const { loadedUnder } = require("./esm-closure.mts");
 const { procRoot } = require("./proc-root.mts");

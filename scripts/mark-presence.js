@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // #5865
 
-const { noop } = require("./lib/noop.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./lib/caught.js");
+const { noop } = require("./lib/noop.js");
 const { isFounderTyping } = require("./lib/founder-typing");
 const hookMessage = require("./lib/hook-message");
 const { hostRoot } = require("./lib/host-root");
