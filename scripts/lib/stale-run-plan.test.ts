@@ -807,13 +807,20 @@ describe("planStaleRun: the catalogue", () => {
 			],
 			{ previous },
 		);
-	const buildGateRow = (d: number, a: number, since: number) => ({
+	const buildGateRow = (
+		d: number,
+		a: number,
+		since: number,
+		{ b = 50, issue = 1 } = {},
+	) => ({
 		repo: REPO,
-		issue: 1,
+		issue,
 		command: "echo x",
 		at: Date.parse(daysAgo(d)),
-		counts: [{ a, b: 50, since: Date.parse(daysAgo(since)) }],
+		counts: [{ a, b, since: Date.parse(daysAgo(since)) }],
 	});
+	const sessionDecidesSuffix =
+		"; C1 wrong measure or C7 data not accruing, the session decides";
 	const boundGate = buildGate("x reaches 50", "the wait set at #5687 Q1");
 	const boundHistory = [
 		buildGateRow(8, 1, 8),
@@ -821,14 +828,13 @@ describe("planStaleRun: the catalogue", () => {
 		buildGateRow(0, 5, 0),
 	];
 
-	it("C1/C7: a count reading unmoved over its window is data not accruing", () => {
+	it("C1: a count reading unmoved over its window plans one stall line and its data-route filing", () => {
 		const p = buildCountGatePlan("3 of 50", [
 			buildGateRow(9, 3, 9),
 			buildGateRow(0, 3, 9),
 		]);
 		expect(texts(p)).toEqual([
-			"o/r#1 gate READING: 3 of 50; unmoved 9 d",
-			"o/r#1 data not accruing (3 of 50, 9 d)",
+			`o/r#1 gate READING: 3 of 50; unmoved 9 d${sessionDecidesSuffix}`,
 		]);
 		expect(p.filings).toMatchObject([
 			{
@@ -841,15 +847,69 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings[0].body).toContain("has not moved for 9 d");
 	});
 
-	it("C1/C7: a count reading projected past its bound is data not accruing", () => {
+	it.each([
+		["0 of 1 round-log rows", 0, 1],
+		["unmet: 7 of 8 such verdicts", 7, 8],
+	])(
+		"#6900: an event reading unmoved 10 d plans no line and files nothing: %s",
+		(reading, a, b) => {
+			const p = buildCountGatePlan(
+				reading,
+				[buildGateRow(10, a, 10, { b }), buildGateRow(0, a, 10, { b })],
+				buildGate("x reaches 50"),
+				{
+					previous: buildPrevRow({
+						gates: { "o/r#1": { reading, since: daysAgo(10) } },
+					}),
+				},
+			);
+			expect(p.lines).toEqual([]);
+			expect(p.filings).toEqual([]);
+		},
+	);
+
+	it("a count two events short unmoved 10 d plans one line and one data-route filing", () => {
+		const p = buildCountGatePlan("0 of 5 proper", [
+			buildGateRow(10, 0, 10, { b: 5 }),
+			buildGateRow(0, 0, 10, { b: 5 }),
+		]);
+		expect(texts(p)).toEqual([
+			`o/r#1 gate READING: 0 of 5 proper; unmoved 10 d${sessionDecidesSuffix}`,
+		]);
+		expect(p.filings).toMatchObject([{ kind: "data-route" }]);
+	});
+
+	it("#6900: two stalled count gates file one cause ticket", () => {
+		const issues = [1, 2].map((n) =>
+			buildIssue(n, {
+				createdAt: daysAgo(20),
+				body: buildGate("x reaches 50"),
+			}),
+		);
+		const gates = [1, 2].map((n) => ({
+			number: n,
+			state: "READING",
+			reading: "3 of 50",
+			closed: false,
+			history: [
+				buildGateRow(9, 3, 9, { issue: n }),
+				buildGateRow(0, 3, 9, { issue: n }),
+			],
+		}));
+		const p = buildPlan([buildRepo({ issues, gates })]);
+		expect(p.filings.filter((f: Filing) => f.kind === "cause")).toMatchObject([
+			{ title: "Stale-ticket cause: C1 count gate unmoved" },
+		]);
+	});
+
+	it("C1: a count reading projected past its bound plans one stall line and its data-route filing", () => {
 		const p = buildCountGatePlan("5 of 50", [
 			buildGateRow(8, 1, 8),
 			buildGateRow(2, 4, 2),
 			buildGateRow(0, 5, 0),
 		]);
 		expect(texts(p)).toEqual([
-			"o/r#1 gate READING: 5 of 50; projected met 2027-02-26",
-			"o/r#1 data not accruing (5 of 50, 7 d)",
+			`o/r#1 gate READING: 5 of 50; projected met 2027-02-26${sessionDecidesSuffix}`,
 		]);
 		expect(p.filings).toMatchObject([
 			{ kind: "data-route", title: "Gate data not accruing: #1" },
@@ -880,14 +940,14 @@ describe("planStaleRun: the catalogue", () => {
 			[buildGateRow(9, 3, 9), buildGateRow(0, 3, 9)],
 			ruled,
 		);
-		expect(classOf(unmoved, 1)).toEqual(["C1", "C7"]);
+		expect(classOf(unmoved, 1)).toEqual(["C1"]);
 	});
 
 	it("a basis citing only the bound's own round lists on workflow-core's own tracker", () => {
 		const p = buildCountGatePlan("5 of 50", boundHistory, boundGate, {
 			tracker: UPSTREAM_TRACKER,
 		});
-		expect(classOf(p, 1)).toEqual(["C1", "C7"]);
+		expect(classOf(p, 1)).toEqual(["C1"]);
 	});
 
 	it("a basis citing #5687 Q1 in an adopter reads as its own founder round", () => {
@@ -927,8 +987,7 @@ describe("planStaleRun: the catalogue", () => {
 			"**Gated on:** x reaches 50 — check: `echo x` — abandon if: never",
 		);
 		expect(texts(p)).toEqual([
-			"o/r#1 gate READING: 3 of 50; unmoved 9 d",
-			"o/r#1 data not accruing (3 of 50, 9 d)",
+			`o/r#1 gate READING: 3 of 50; unmoved 9 d${sessionDecidesSuffix}`,
 			"o/r#1 gate READING states no basis: 3 of 50",
 		]);
 		expect(p.filings).toHaveLength(1);
