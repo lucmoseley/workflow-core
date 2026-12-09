@@ -11,7 +11,8 @@ const { buildSkipLine, periodicReading } = require("./periodic-reading");
 const { isFounderMessage, textOf } = require("./tool-calls-since");
 const { createIssue, findTrackingIssue } = require("./tracking-issue");
 const { writeFd } = require("./write-fd.js");
-const { readAdopterCheckouts, homeDir } = require("./refill-repos");
+const { readAdopterCheckouts } = require("./refill-repos");
+const { homeDir } = require("./home-path.js");
 const { readSessionHead, repoRootOf } = require("./session-head.js");
 
 const DAY_MS = 86_400_000;

@@ -19,7 +19,8 @@ const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { SHA_SHAPE, gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");
-const { homeDir, readCheckoutTracking } = require("./lib/refill-repos");
+const { readCheckoutTracking } = require("./lib/refill-repos");
+const { homeDir } = require("./lib/home-path.js");
 const { QUEUE_REFSPEC, QUEUE_TRACKING_GLOB } = require("./lib/landing-refs");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const {

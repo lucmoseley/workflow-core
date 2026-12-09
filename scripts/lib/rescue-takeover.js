@@ -22,6 +22,7 @@ const {
 	sampleHolder,
 } = require("./rescue-probe.js");
 const { scriptPath } = require("./script-path.js");
+const { foldHomeText } = require("./home-path.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */
@@ -584,7 +585,7 @@ function adoptClaim(io, { n, me }, { sessionId, kept }, oracle) {
  */
 function buildTakeoverComment(t) {
 	const core = require("./arbiter-core");
-	return [
+	const lines = [
 		`**Taken over** by session ${t.me}, through \`rescue-sessions.js takeover\`.`,
 		"",
 		`- ${t.claimsStuck ? "Ended session, not stopped — its file claims stay held" : "Stopped session"}: ${t.sessionId}${t.name ? ` (${t.name})` : ""}`,
@@ -593,7 +594,8 @@ function buildTakeoverComment(t) {
 		...t.evidence.map((e) => `  - ${e}`),
 		...(t.overruled ? [`- Reason for overruling: ${t.reason}`] : []),
 		`- Snapshot: ${path.relative(core.repoRoot(), t.out)}`,
-	].join("\n");
+	];
+	return foldHomeText(lines.join("\n"));
 }
 
 /**

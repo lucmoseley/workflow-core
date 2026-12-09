@@ -15,7 +15,8 @@ const {
 } = require("./lib/plugin-state.js");
 const store = require("./lib/arbiter-store");
 const { readMainLag, renderSurvey } = require("./lib/level-main.js");
-const { homeDir, readAdopterCheckouts } = require("./lib/refill-repos.js");
+const { readAdopterCheckouts } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const {
 	LAG_WARN_DAYS,
 	MAIN,

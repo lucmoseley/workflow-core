@@ -18,11 +18,8 @@ const { pidLock } = require("./lib/pid-lock.js");
 const loop = require("./lib/refill-loop.js");
 const refillFiles = require("./lib/refill-files.js");
 const { readState } = require("./lib/refill-state.js");
-const {
-	discoverRepos,
-	homeDir,
-	readHostTracker,
-} = require("./lib/refill-repos.js");
+const { discoverRepos, readHostTracker } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const { readTickHolds } = require("./lib/repo-holds.js");
 const { servedRoots } = require("./lib/refill-io.js");
 const { readScopeChanges } = require("./lib/refill-scope-record.mts");

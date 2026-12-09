@@ -81,9 +81,9 @@ const {
 	buildCheckoutEnv,
 	discoverRepos,
 	startDetachedIn,
-	homeDir,
 	isOptedOut,
 } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const { startLevelling } = require("./level-main.js");
 const { buildSweepLine, containerSweepGate } = require("./container-retag.mts");
 const loop = require("./refill-loop.js");

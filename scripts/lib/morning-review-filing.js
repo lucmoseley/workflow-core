@@ -14,7 +14,8 @@ const runaways = require("./process-runaways.js");
 const { localDate } = require("./local-date.js");
 const review = require("./morning-review.js");
 const carry = require("./review-carry.js");
-const { readAbsence, discoverRepos, homeDir } = require("./refill-repos.js");
+const { readAbsence, discoverRepos } = require("./refill-repos.js");
+const { foldHome, foldHomeText, homeDir } = require("./home-path.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
 const { PARKED_LABEL } = require("./parked.js");
@@ -283,7 +284,7 @@ function readCountLine(ctx, root) {
  * @returns {{envelope: Record<string, any>, missing: string} | {why: string}}
  */
 function judgeEnvelope(script, r) {
-	if (r.error) return { why: `${script}: ${r.error.message}` };
+	if (r.error) return { why: `${script}: ${foldHomeText(r.error.message)}` };
 	const envelope = parseEnvelope(r.stdout ?? "");
 	const missing = `${script}: ${envelope?.summary ?? `no --json envelope (exit ${r.status})`}`;
 	return envelope === null ? { why: missing } : { envelope, missing };
@@ -583,7 +584,8 @@ async function readIdle(started) {
 function readStaleRun() {
 	const file = staleRunRecord.recordPath();
 	const row = staleRunRecord.readNewestRow(file);
-	if (row === null) return { why: `no stale-ticket run recorded in ${file}` };
+	if (row === null)
+		return { why: `no stale-ticket run recorded in ${foldHome(file)}` };
 	return {
 		date: row.date,
 		repoLines: row.repoLines,
