@@ -1,8 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
 	buildRekeyedResponse,
 	FAKE_COPY,
 	type ResumeKind,
 } from "./bg-resume-fake.ts";
+import { transcriptPath } from "./project-slug.js";
 
 type ResumeIo = import("./refill-resume.js").ResumeIo;
 type ChildRun = ReturnType<ResumeIo["runClaude"]>;
@@ -12,6 +15,12 @@ type OverflowLaunch = NonNullable<
 
 export const SESSION = "5e55101d-job7";
 export const JOB = SESSION.slice(0, 8);
+export function writeTranscript(seat: string, cwd: string): string {
+	const file = transcriptPath(seat, cwd, SESSION);
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, "");
+	return file;
+}
 export const COPY_SESSION = "s-copy";
 export const KEY_VAR = "K2";
 export const HEADLESS_JOB = "0e0e0e0e";

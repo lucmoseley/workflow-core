@@ -15,8 +15,8 @@ VALUED_FLAGS_OF_WRAPPER = {
 }
 WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
-VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O")
-INLINE_FLAG = re.compile(r"-[a-z]*c[a-z]*")
+VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
+INLINE_FLAG = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 INTERPRETERS = ("node", "bash")
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
@@ -34,7 +34,7 @@ def commands(cmd):
     try:
         lexer.parse(0, inner=False)
     except _UnterminatedError as error:
-        expected(error, "an unterminated quote runs no command")
+        expected(error, "an unterminated quote or substitution runs no command")
         return []
     return [inner for words in lexer.out for inner in _inline_scripts(words)]
 

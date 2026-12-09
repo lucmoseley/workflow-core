@@ -36,6 +36,7 @@ import {
 	LOST_AGENT_NOTIFICATION,
 	LOST_NOTIFICATION,
 	SESSION,
+	writeTranscript,
 } from "./resume-io-fake.ts";
 import { runInProcess } from "./run-in-process.js";
 import {
@@ -119,15 +120,8 @@ function writeJobRecord(jobId: string, record: unknown) {
 	fs.writeFileSync(jobStatePath(seat, jobId), JSON.stringify(record));
 }
 
-const writeTranscript = (onSeat: string) => {
-	const file = transcriptPath(onSeat, root, SESSION);
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, "");
-	return file;
-};
-
 const lostIn = (notification: string) => {
-	const file = writeTranscript(seat);
+	const file = writeTranscript(seat, root);
 	fs.writeFileSync(
 		file,
 		`${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: notification })}\n`,
@@ -136,7 +130,7 @@ const lostIn = (notification: string) => {
 };
 
 const namedSession = (name: string) => {
-	const file = writeTranscript(seat);
+	const file = writeTranscript(seat, root);
 	const title = (customTitle: string) =>
 		`${JSON.stringify({ type: "custom-title", customTitle, sessionId: SESSION })}\n`;
 	fs.writeFileSync(file, title("first") + title(name));
@@ -411,14 +405,14 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 	},
 	findResumed: {
 		none: () => {
-			writeTranscript(seat);
+			writeTranscript(seat, root);
 			fs.mkdirSync(path.join(seat, "jobs"));
 			return io().findResumed(seat, { sessionId: SESSION, cwd: root }, 0, []);
 		},
 	},
 	copyTranscript: {
 		copied: () => {
-			writeTranscript(seat);
+			writeTranscript(seat, root);
 			return io().copyTranscript({
 				from: seat,
 				to: target,
@@ -427,7 +421,7 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 			});
 		},
 		uncopied: () => {
-			writeTranscript(seat);
+			writeTranscript(seat, root);
 			fs.mkdirSync(transcriptPath(target, root, SESSION), { recursive: true });
 			return io().copyTranscript({
 				from: seat,
@@ -454,7 +448,10 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 				intent: `look at ${first}`,
 			});
 			const turn = { type: "user", message: { content: `and ${later}` } };
-			fs.writeFileSync(writeTranscript(seat), `${JSON.stringify(turn)}\n`);
+			fs.writeFileSync(
+				writeTranscript(seat, root),
+				`${JSON.stringify(turn)}\n`,
+			);
 			return io().carryJobFiles(seat, JOB, root);
 		},
 		uncopyable: () => {
@@ -513,7 +510,7 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 		none: () => io().sessionSpendUsd(transcriptPath(seat, root, SESSION)),
 	},
 	lostNotifications: {
-		none: () => io().lostNotifications(writeTranscript(seat)),
+		none: () => io().lostNotifications(writeTranscript(seat, root)),
 		lost: () => lostIn(LOST_NOTIFICATION),
 		handedBack: () => {
 			const file = transcriptPath(seat, root, SESSION);
@@ -533,7 +530,7 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 			io().lostNotifications(transcriptPath(seat, root, SESSION)),
 	},
 	sessionName: {
-		unnamed: () => io().sessionName(writeTranscript(seat)),
+		unnamed: () => io().sessionName(writeTranscript(seat, root)),
 		named: () => namedSession("Implement 7: a title"),
 		unreadable: () => {
 			fs.mkdirSync(transcriptPath(seat, root, SESSION), { recursive: true });
