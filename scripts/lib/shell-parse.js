@@ -12622,10 +12622,10 @@ const NOT_IN_VARIABLE = Symbol("not in a variable");
 /**
  * @param {Launched} launched
  * @param {Command} cmd
- * @param {string[]} spans
  * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
-function scriptInVariable(launched, cmd, spans) {
+function scriptInVariable(launched, cmd) {
+	const { spans } = cmd;
 	const words = cmd.words.filter((_, i) => launched.wordIndices.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
@@ -12722,7 +12722,7 @@ function buildRunContext(run, cmd) {
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 	const { launched } = run;
 	if (launched === null || !run.opensScript) return [];
-	const script = scriptInVariable(launched, cmd, cmd.spans);
+	const script = scriptInVariable(launched, cmd);
 	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [
 		{
