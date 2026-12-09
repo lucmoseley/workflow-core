@@ -63,6 +63,8 @@ const {
 	redirectOperatorAt,
 	operatorAt,
 	findStarts,
+	SPACE,
+	WORD_START_AFTER,
 } = require("./shell-words.js");
 const {
 	NAME,
@@ -91,7 +93,6 @@ const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isArrayAssignEnd } = require("./shell-top-scopes.mts");
 const {
 	Lexer,
-	SPACE,
 	METACHARACTERS,
 	backtickEnd,
 	backtickLevel,
@@ -350,7 +351,7 @@ function dropComments(body) {
 			continue;
 		}
 		out += c === "\\" ? body.slice(i, ++i + 1) : c;
-		wordStart = c !== "\\" && `${SPACE};&|()`.includes(c);
+		wordStart = c !== "\\" && WORD_START_AFTER.includes(c);
 	}
 	return out;
 }

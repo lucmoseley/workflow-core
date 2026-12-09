@@ -1,12 +1,12 @@
 import { parseAssignment } from "./assignment-word.js";
 import { BodyWords } from "./shell-body-words.mts";
-
-const WORD_START_AFTER = /[\s;&|()]/;
+import { WORD_START_AFTER } from "./shell-words.js";
 
 export const isArrayAssignEnd = (before: string): boolean => {
 	if (!before.endsWith("=")) return false;
 	for (let start = before.length - 1; start >= 0; start--) {
-		if (start > 0 && !WORD_START_AFTER.test(before.charAt(start - 1))) continue;
+		if (start > 0 && !WORD_START_AFTER.includes(before.charAt(start - 1)))
+			continue;
 		const word = before.slice(start);
 		if (parseAssignment(word)?.valueStart === word.length) return true;
 	}

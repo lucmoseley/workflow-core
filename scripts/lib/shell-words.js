@@ -1205,6 +1205,10 @@ function dispatchingGhCall(ws, spans) {
 
 const WORD_BREAK = "\0";
 
+const SPACE = " \t\n\v\f\r";
+
+const WORD_START_AFTER = `${SPACE};&|()`;
+
 const REDIRECT_OPS = [
 	"&>>",
 	"&>",
@@ -1719,6 +1723,8 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	SPACE,
+	WORD_START_AFTER,
 	REDIRECT_OPS,
 	REDIRECT_FD,
 	redirectOperatorAt,

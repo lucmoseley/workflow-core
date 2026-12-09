@@ -8,6 +8,8 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 	restoreSpans,
+	SPACE,
+	WORD_START_AFTER,
 } = require("./shell-words.js");
 const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
@@ -19,8 +21,6 @@ const {
 const { TopScopes } = require("./shell-top-scopes.mts");
 
 /** @typedef {InstanceType<typeof BodyWords>} Body */
-
-const SPACE = " \t\n\v\f\r";
 
 const METACHARACTERS = `${SPACE};&|<>()`;
 
@@ -744,7 +744,7 @@ class Lexer {
 
 	isAtWordStart(lexed = this.out) {
 		const last = lexed.slice(-1);
-		return last === "" || `${SPACE};&|()`.includes(last);
+		return last === "" || WORD_START_AFTER.includes(last);
 	}
 
 	/** @param {RegExp} wordEnd */
@@ -1623,7 +1623,6 @@ class Lexer {
 
 module.exports = {
 	Lexer,
-	SPACE,
 	METACHARACTERS,
 	backtickEnd,
 	backtickLevel,
