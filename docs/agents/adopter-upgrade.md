@@ -150,7 +150,7 @@ text — before touching the file. `decline` only ever touches a `choice`; decli
 The `guard-plugin-gap.js` SessionStart reporter (#243) surfaces every
 undeclined `stepsOwed` entry — alongside the version-gap report where one is
 open, and on its own where it is not. Its report carries the exact `clear`/
-`decline` command for each entry. It also re-reads each declined choice's revisit condition and, once the figure is over its threshold, names a figure this plugin does not read, or reads from a log that cannot be read, prints the choice, the reading and the ruling, with the `clear` command for taking it and the `decline` command for keeping it under a new condition.
+`decline` command for each entry. It also re-reads each declined choice's revisit condition, and reports one that is met or cannot be checked.
 
 The same reporter checks the `.husky/*` hooks, also whatever the gap state.
 Each hook is a shim that finds the core at run time through
