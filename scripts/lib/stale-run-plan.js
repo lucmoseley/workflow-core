@@ -617,6 +617,14 @@ function planCount(rc, g, iss, basis) {
 	return "stalled";
 }
 
+/**
+ * #6899
+ * @param {string} reading
+ * @returns {"waiting"|"unjudged"}
+ */
+const uncountedState = (reading) =>
+	parseVerdict(reading) === "unmet" ? "waiting" : "unjudged";
+
 /** @param {RepoCtx} rc @param {{g: GateRow, iss: SnapIssue, d: number, changed: boolean}} at */
 function planReading(rc, { g, iss, d, changed }) {
 	const shown = oneLine(g.reading);
@@ -631,10 +639,10 @@ function planReading(rc, { g, iss, d, changed }) {
 		return;
 	}
 	const { basis } = resolveGate(iss.body, rc.ctx.now);
-	const counted =
-		parseCounts(g.reading).length > 0
-			? planCount(rc, g, iss, basis ?? "")
-			: "unjudged";
+	const hasCounts = parseCounts(g.reading).length > 0;
+	const counted = hasCounts
+		? planCount(rc, g, iss, basis ?? "")
+		: uncountedState(g.reading);
 	if (!basis)
 		add(rc, {
 			n,
@@ -648,12 +656,22 @@ function planReading(rc, { g, iss, d, changed }) {
 	)
 		rc.excluded.add(n);
 	else if (counted === "unjudged")
-		add(rc, {
-			n,
-			cls: "C1",
-			sig: "gate unmoved",
-			text: `gate READING: ${shown}; unmoved ${d} d`,
-		});
+		add(
+			rc,
+			hasCounts
+				? {
+						n,
+						cls: "C1",
+						sig: "count gate unmoved",
+						text: `gate READING: ${shown}; unmoved ${d} d`,
+					}
+				: {
+						n,
+						cls: "C1",
+						sig: "gate states no verdict",
+						text: `gate READING states no verdict: ${shown}`,
+					},
+		);
 }
 
 /** @param {RepoCtx} rc @param {SnapIssue} iss */
