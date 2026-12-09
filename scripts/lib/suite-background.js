@@ -468,18 +468,16 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const typedTimeouts = (cmd, run, launch) => {
-		const { typedWrappers } = run;
 		if (!isTypedTimed(cmd, run, launch)) return [];
-		return sharedWordGroups(
-			cmd,
-			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
-		).map((group) => {
-			const cover = typedCover(cmd, group, spans);
-			return /** @type {[string[], string[]]} */ ([
-				cover.map((c) => c.spelling),
-				cover.flatMap((c) => c.quotedRest),
-			]);
-		});
+		return sharedWordGroups(cmd, unescapedTimeoutWrappers(cmd, run)).map(
+			(group) => {
+				const cover = typedCover(cmd, group, spans);
+				return /** @type {[string[], string[]]} */ ([
+					cover.map((c) => c.spelling),
+					cover.flatMap((c) => c.quotedRest),
+				]);
+			},
+		);
 	};
 	/** @param {Walked} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) =>
@@ -771,8 +769,17 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const hasTypedTimeout = (cmd, run) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run) &&
-		run.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took)));
+		unescapedTimeoutWrappers(cmd, run).length > 0;
+	/**
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 */
+	const unescapedTimeoutWrappers = (cmd, run) =>
+		carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)
+			? []
+			: run.typedWrappers.filter((took) =>
+					isTimeoutWord(wrapperHead(cmd, took)),
+				);
 	/**
 	 * @param {Walked} cmd
 	 * @param {Run} first
