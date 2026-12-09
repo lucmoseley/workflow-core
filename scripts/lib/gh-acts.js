@@ -20,7 +20,7 @@ function decide(subject, ctx) {
 	const sessionId = sessionOf(ctx);
 	if (!sessionId) return null;
 	const output = callOutput(ctx.response);
-	const parsed = parseCommand(subject);
+	const parsed = parseCommand(subject, [], ctx.vars);
 	const at = { subject, spans: parsed.spans, output, ctx };
 	walkCommands(
 		parsed,

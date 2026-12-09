@@ -1049,7 +1049,7 @@ function injectionOf(st, whole) {
  * @returns {Verdict | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const st = buildState(command, parsed, ctx);
 	prePass(st, parsed);
 	const whole = wholeSuiteLaunch(st, parsed);

@@ -67,7 +67,7 @@ function decide(raw, ctx) {
 	const tree = treeOr(ctx, null);
 	const root = tree?.root ?? "";
 	const rootReal = tree ? ctx.realpath(root) : "";
-	const parsed = parseCommand(raw);
+	const parsed = parseCommand(raw, [], ctx.vars);
 	/** @type {Scene} */
 	const scene = {
 		raw,

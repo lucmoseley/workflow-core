@@ -577,7 +577,7 @@ const WALKS = [
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	/** @type {Map<string, ReturnType<PullFormContext["treeClass"]>>} */
 	const classes = new Map();
 	/** @type {Map<string, import("./git-alias.js").FileAliases | null>} */
