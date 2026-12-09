@@ -288,6 +288,28 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 		},
 	);
 
+	it.each([
+		'eval "cd /srv/cc; gh issue create $y"',
+		"eval 'cd /srv/cc; gh issue create $y'",
+		'eval "d=/srv/cc; cd \\$d; gh issue create $y"',
+		'eval "cd $y; cd /srv/cc; gh issue create -t x"',
+		'eval cd /srv/cc ";" gh issue create $y',
+		'eval "cd /srv/cc; $y issue create -t x"',
+	])(
+		"refuses %s, eval text read through shell-parse's script reader with an outer name it cannot settle (#6998)",
+		(command) => {
+			expect(movedVerdict(command)).toBe("deny");
+			expect(faults).toEqual([]);
+		},
+	);
+
+	it("allows eval text that moves to another repo's clone before an outer name it cannot settle (#6998)", () => {
+		expect(movedVerdict('eval "cd /srv/other; gh issue create $y"')).toBe(
+			"allow",
+		);
+		expect(faults).toEqual([]);
+	});
+
 	it("allows it where every directory it may stand in is another repo's clone", () => {
 		expect(movedVerdict('gh issue create --title "x" --body "y"')).toBe(
 			"allow",
