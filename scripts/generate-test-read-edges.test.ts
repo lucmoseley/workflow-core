@@ -94,6 +94,19 @@ describe("generate-test-read-edges.js", () => {
 		expect(fs.readFileSync(path.join(dir, OUT), "utf8")).toBe(first);
 	});
 
+	it("lists a testkit's untraceable read at the testkit's line, naming the test that imports it (#6829)", () => {
+		write(
+			"scripts/read-testkit.ts",
+			"const ROOT = process.cwd();\nfs.readFileSync(path.join(ROOT, pick()));",
+		);
+		write("scripts/kit.test.ts", `import { f } from "./read-testkit";`);
+		git("add", "-A");
+		const r = runInProcess(SCRIPT, ["--root", dir, "--unseen"], { cwd: dir });
+		expect(r.stdout).toContain(
+			"scripts/read-testkit.ts:2: a computed path argument, in a helper scripts/kit.test.ts imports\n",
+		);
+	});
+
 	it("ignores an untracked test file, matching what a commit can carry", () => {
 		write("scripts/untracked.test.ts", `process.cwd(); read("${DOC}");`);
 		run();

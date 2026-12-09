@@ -49,7 +49,12 @@ const WAYS_OUT =
  */
 function listUnseen(root) {
 	const lines = Object.entries(render(root, { sites: true }).unseen).flatMap(
-		([file, sites]) => sites.map((s) => `${file}:${s.line}: ${s.shape}`),
+		([file, sites]) =>
+			sites.map((s) =>
+				"in" in s
+					? `${s.in}:${s.line}: ${s.shape}, in a helper ${file} imports`
+					: `${file}:${s.line}: ${s.shape}`,
+			),
 	);
 	writeFd(
 		1,
