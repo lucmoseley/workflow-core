@@ -1,6 +1,7 @@
 const { WRITE_BOUND_MS, readGateWrite } = require("./gate-judge.js");
 const {
 	MAP_LABEL,
+	MISMATCH_FIX,
 	openMapsArgs,
 	secondMapVerdict,
 	selfReviewRefusal,
@@ -100,12 +101,49 @@ const DELIVERABLE_POINTER_LEAD =
 const GRAPHQL_FIX =
 	'gh issue create --title "…" --body "…" --label takes:triage';
 
-const UNBASED_LEAD = `This files an issue whose body sets a wait with nothing behind it: @CMD@
+const ASK_OF_WINDOW =
+	"Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.";
 
-Ask of the window: what data sets it, and does anything shorter hold? Where the answer is a round figure, cut the window to what the data defends.`;
+/** @type {{[K in RefusedKind]: {head: string, next: string}}} */
+const GATE_LEADS = {
+	"no-basis": {
+		head: "whose body sets a wait with nothing behind it",
+		next: ASK_OF_WINDOW,
+	},
+	"unnamed-window": {
+		head: "whose body sets a wait its `**Gate basis:**` line does not name",
+		next: ASK_OF_WINDOW,
+	},
+	"no-warrant": {
+		head: "whose `**Gate basis:**` carries no warrant for its wait",
+		next: ASK_OF_WINDOW,
+	},
+	"window-mismatch": {
+		head: "whose `**Gate basis:**` figures give a different window from the one it states",
+		next: `${MISMATCH_FIX.charAt(0).toUpperCase()}${MISMATCH_FIX.slice(1)}.`,
+	},
+	"early-lapse": {
+		head: "whose gate date lapses before the moment its own words name",
+		next: "",
+	},
+};
 
-const EARLY_LAPSE_LEAD =
-	"This files an issue whose gate date lapses before the moment its own words name: @CMD@";
+/** @typedef {import("./gate-judge.js").RefusedKind} RefusedKind */
+
+/** @param {[RefusedKind, ...RefusedKind[]]} kinds */
+function gateHead(kinds) {
+	if (kinds.includes("no-basis")) return GATE_LEADS["no-basis"].head;
+	if (kinds.length === 1) return GATE_LEADS[kinds[0]].head;
+	return "whose gate does not hold up as written";
+}
+
+/** @param {[RefusedKind, ...RefusedKind[]]} kinds */
+function buildGateLead(kinds) {
+	const next = new Set(kinds.map((k) => GATE_LEADS[k].next).filter(Boolean));
+	return [`This files an issue ${gateHead(kinds)}: @CMD@`, ...next].join(
+		"\n\n",
+	);
+}
 
 const FLAG_FORM_COST =
 	"A `gh issue create` naming a label GitHub does not know ABORTS THE WHOLE CREATE AND STILL EXITS 0: nothing is filed, and the call reads as success.";
@@ -421,7 +459,7 @@ function judgeBasis(run, echoed, text) {
 	deny(
 		run.ctx,
 		echoed,
-		`${kinds.every((k) => k === "early-lapse") ? EARLY_LAPSE_LEAD : UNBASED_LEAD}
+		`${buildGateLead(kinds)}
 
 It carries ${refusal}`,
 	);

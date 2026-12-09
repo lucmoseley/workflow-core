@@ -1177,6 +1177,9 @@ const isLapseOwed = (f, at) =>
  */
 /** @typedef {{[K in BasisFault["kind"]]: FaultKind<Extract<BasisFault, {kind: K}>>}} FaultKinds */
 
+const MISMATCH_FIX =
+	"re-gate to the window the basis's own figures give, or correct the figures";
+
 /** @type {FaultKinds} */
 const FAULT_KINDS = {
 	"no-basis": {
@@ -1221,7 +1224,7 @@ const FAULT_KINDS = {
 			` (it states n = ${r.stated}, where ${r.says} gives n = ${r.computed})`,
 		warn: (f) => ({
 			says: `\`**Gate basis:**\` whose own figures do not give its window — ${quotedFault(f)}`,
-			fix: "re-gate to the window the basis's own figures give, or correct the figures",
+			fix: MISMATCH_FIX,
 		}),
 	},
 	"early-lapse": {
@@ -1391,6 +1394,7 @@ function secondMapVerdict(labels, readMaps) {
 }
 
 module.exports = {
+	MISMATCH_FIX,
 	basisOf,
 	gateOf,
 	gateLineOf,
