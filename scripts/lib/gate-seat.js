@@ -130,10 +130,12 @@ const longestOf = (runs) => Math.max(...runs.map((r) => r.runS));
  * @returns {number | null}
  */
 function longestRecentGateRunS(runs, repo) {
-	return maxPerCommand(runs, repo, (command) => {
-		const last = lastGateRuns(runs, { repo, command });
-		return last ? longestOf(last) : null;
-	});
+	const latest = runs.findLast(
+		(r) => r.repo === repo && (r.outcome === "pass" || r.outcome === "red"),
+	);
+	if (latest === undefined) return null;
+	const last = lastGateRuns(runs, { repo, command: latest.command });
+	return last ? longestOf(last) : null;
 }
 
 /**
@@ -346,6 +348,7 @@ module.exports = {
 	GATE_ROLE,
 	GATE_SEAT_DEFAULT_MB,
 	GATE_SELECTION_ENV,
+	SHORT_GATE_MAX_S,
 	appendGateRun,
 	gatePositionLine,
 	gateRepoName,

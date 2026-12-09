@@ -1,5 +1,6 @@
 const {
 	GATE_PEAK_RUNS,
+	SHORT_GATE_MAX_S,
 	gateRepoName,
 	gateRunLogPath,
 	longestRecentGateRunS,
@@ -29,7 +30,7 @@ const FIGURES = {
 			: {
 					state: "read",
 					value,
-					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red gate runs, in seconds; over 60, the short-gate pass (#5450) is lost`,
+					means: `the longest of the live gate command's last ${GATE_PEAK_RUNS} passed or red gate runs, in seconds; over ${SHORT_GATE_MAX_S}, the short-gate pass (#5450) is lost`,
 				};
 	},
 };
