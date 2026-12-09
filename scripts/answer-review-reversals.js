@@ -2,7 +2,7 @@
 // #5865
 
 const fs = require("node:fs");
-const { scriptPath } = require("./lib/script-path.js");
+const { foldPostedText, scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { parseErrLine, gh, ghIssuesUpdatedSince } = require("./lib/gh.js");
@@ -19,7 +19,7 @@ const reversal = require("./lib/review-reversal.js");
 const { pidLock } = require("./lib/pid-lock.js");
 const { refillPath } = require("./lib/refill-dir.js");
 const { discoverRepos } = require("./lib/refill-repos.js");
-const { foldHomeText, homeDir } = require("./lib/home-path.js");
+const { homeDir } = require("./lib/home-path.js");
 const { readReviewIssues } = require("./lib/review-issues.js");
 const { scriptIo } = require("./lib/tracker-ops.js");
 const { repoSlug, requireKey } = require("./lib/workflow-core-config.js");
@@ -167,7 +167,7 @@ function fileReversal(run, request) {
 	if (n !== undefined) return recordFiled(n);
 	if (filed.status === 2)
 		return {
-			why: `file-issue.js refused it: ${foldHomeText(buildQuotedFirstLine(filed.stderr ?? ""))}`,
+			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(filed.stderr ?? ""))}`,
 		};
 	writeFd(
 		2,

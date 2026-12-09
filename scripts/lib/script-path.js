@@ -29,12 +29,12 @@ const coreRepoAnswers = new Map();
 // #5581, #5584
 /**
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [cwd]
  * @returns {boolean}
  */
-function isCoreRepo(env = process.env) {
+function isCoreRepo(env = process.env, cwd = process.cwd()) {
 	if (!coreIsCheckout(env)) return false;
 	const core = coreRoot(env);
-	const cwd = process.cwd();
 	const key = [core, cwd, env.GIT_DIR ?? ""].join("\0");
 	let answer = coreRepoAnswers.get(key);
 	if (answer === undefined) {
@@ -102,10 +102,11 @@ function docCitation(name, env = process.env) {
  * #7288
  * @param {string} name
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [cwd]
  * @returns {string}
  */
-function scriptCommand(name, env = process.env) {
-	return isCoreRepo(env)
+function scriptCommand(name, env = process.env, cwd = process.cwd()) {
+	return isCoreRepo(env, cwd)
 		? `node ${coreScriptPath(name)}`
 		: `node scripts/lib/resolve-core.js ${coreScriptPath(name)}`;
 }
@@ -219,6 +220,29 @@ function resolveScriptPaths(text, env = process.env) {
 	});
 }
 
+/**
+ * @param {string} text
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+function foldPostedText(text, env = process.env) {
+	const { foldHomeText } = require("./home-path.js");
+	const core = trimEndRun(coreRoot(env), "/");
+	const adopter = !isCoreRepo(env);
+	const coreWord = new RegExp(
+		`(node[ \\t]+)?(')?${escapeRe(core)}/((?:${CORE_DIRS.map(escapeRe).join("|")})/[^\\s']*)\\2`,
+		"g",
+	);
+	const folded = text.replace(coreWord, (_, node, _quote, word) => {
+		const rel = trimEndRun(word, ".");
+		const tail = word.slice(rel.length);
+		if (node)
+			return `${adopter ? "node scripts/lib/resolve-core.js" : "node"} ${rel}${tail}`;
+		return `${adopter ? "workflow-core's " : ""}${rel}${tail}`;
+	});
+	return foldHomeText(folded);
+}
+
 module.exports = {
 	coreRoot,
 	coreIsCheckout,
@@ -229,6 +253,7 @@ module.exports = {
 	docPath,
 	docCitation,
 	scriptCommand,
+	foldPostedText,
 	corePath,
 	expandPastePaths,
 	resolveScriptPaths,

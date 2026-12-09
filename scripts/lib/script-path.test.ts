@@ -13,6 +13,7 @@ import {
 	docCitation,
 	docPath,
 	expandPastePaths,
+	foldPostedText,
 	resolveScriptPaths,
 	scriptCommand,
 	scriptPath,
@@ -99,6 +100,15 @@ describe("in a source checkout", () => {
 		expect(scriptCommand("peak-tripwire.js")).toBe(
 			"node scripts/peak-tripwire.js",
 		);
+		expect(scriptCommand("peak-tripwire.js", process.env, os.tmpdir())).toBe(
+			"node scripts/lib/resolve-core.js scripts/peak-tripwire.js",
+		);
+	});
+
+	it("folds this checkout's own paths in posted text repo-relative (#7288)", () => {
+		expect(
+			foldPostedText(`node ${SCRIPTS}/peak-tripwire.js; ${SCRIPTS}/x.js`),
+		).toBe("node scripts/peak-tripwire.js; scripts/x.js");
 	});
 
 	it("names a doc repo-relative", () => {
@@ -298,6 +308,18 @@ describe("in a plugin install", () => {
 			"node scripts/lib/resolve-core.js scripts/peak-tripwire.js",
 		);
 		expect(resolveScriptPaths(command)).toBe(command);
+	});
+
+	it("folds a quoted refusal's plugin paths to forms that outlive an upgrade (#7288)", () => {
+		const root = install(["peak-tripwire.js"]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		expect(
+			foldPostedText(
+				`run node ${shellQuote(`${root}/scripts/peak-tripwire.js`)} --x; see ${root}/docs/agents/t.md.`,
+			),
+		).toBe(
+			"run node scripts/lib/resolve-core.js scripts/peak-tripwire.js --x; see workflow-core's docs/agents/t.md.",
+		);
 	});
 
 	it("names a doc under the plugin root (#1010)", () => {

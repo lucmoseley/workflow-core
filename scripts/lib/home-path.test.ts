@@ -77,7 +77,10 @@ describe("folding a path under home for tracker text (#7288)", () => {
 				"ENOENT: '/home/u/x.log' and /home/u, not /home/u2/y or /x/home/u/z",
 				"/home/u",
 			),
-		).toBe("ENOENT: '~/x.log' and ~, not /home/u2/y or /x/home/u/z");
+		).toBe("ENOENT: ~/x.log and ~, not /home/u2/y or /x/home/u/z");
+		expect(foldHomeText("cat '/home/u/a b.md' '/home/u'", "/home/u")).toBe(
+			"cat ~/'a b.md' ~",
+		);
 		expect(foldHomeText("/a/b", "/")).toBe("/a/b");
 	});
 });

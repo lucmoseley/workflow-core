@@ -34,7 +34,7 @@ const POSTED_BUILDERS: Record<string, string[]> = {
 const TOP_LEVEL =
 	/^(?:\/\*\*|\/\/|(?:async )?function |const |let |module\.exports)/m;
 
-function readBuilder(text: string, name: string): string | null {
+function builderSource(text: string, name: string): string | null {
 	const head = new RegExp(
 		`^(?:(?:async )?function ${escapeRe(name)}\\(|const ${escapeRe(name)} =)`,
 		"m",
@@ -53,7 +53,7 @@ describe("text a shipped script posts to the tracker (#7288)", () => {
 		const text = fs.readFileSync(path.join(ROOT, rel), "utf8");
 		return names.map((name) => ({
 			at: `${rel} ${name}`,
-			source: readBuilder(text, name),
+			source: builderSource(text, name),
 		}));
 	});
 
@@ -79,10 +79,10 @@ describe("text a shipped script posts to the tracker (#7288)", () => {
 	it("catches a builder that reverts to docPath, and reads no further than it", () => {
 		const reverted =
 			'function buildX() {\n\treturn docPath("a.md");\n}\nconst y = docPath("b.md");\n';
-		expect(readBuilder(reverted, "buildX")).toBe(
+		expect(builderSource(reverted, "buildX")).toBe(
 			') {\n\treturn docPath("a.md");\n}\n',
 		);
-		expect(MACHINE_SPELLED.test(readBuilder(reverted, "buildX") ?? "")).toBe(
+		expect(MACHINE_SPELLED.test(builderSource(reverted, "buildX") ?? "")).toBe(
 			true,
 		);
 	});

@@ -75,10 +75,14 @@ function foldHomeWord(p, home = homeDir()) {
 function foldHomeText(text, home = homeDir()) {
 	const root = trimEndRun(home, "/");
 	if (!root || !path.isAbsolute(root)) return text;
-	return text.replace(
-		new RegExp(`(?<![\\w.~/-])${escapeRe(root)}(?![\\w.-])`, "g"),
-		"~",
-	);
+	return text
+		.replace(new RegExp(`'${escapeRe(root)}(?:/([^']*))?'`, "g"), (_, rest) =>
+			rest ? `~/${shellQuote(rest)}` : "~",
+		)
+		.replace(
+			new RegExp(`(?<![\\w.~/-])${escapeRe(root)}(?![\\w.-])`, "g"),
+			"~",
+		);
 }
 
 module.exports = {
