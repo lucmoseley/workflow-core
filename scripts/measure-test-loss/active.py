@@ -1,7 +1,7 @@
 import os
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
@@ -10,6 +10,7 @@ from blocked import COMMIT_CLASS, test_kind
 from fail_open import fail_open
 
 BAD_TIMESTAMP = "bad timestamps"
+NOTICE = "<task-notification>"
 NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 MARKER_HEAD = 400  # #7433 guess: a message names its kind in its first 400 characters
 
@@ -38,7 +39,7 @@ def notified_ids(r):
         text = str(r.get("content") or "") if r.get("operation") == "enqueue" else ""
     else:
         text = user_text(r) or ""
-    if "<task-notification>" not in text[:MARKER_HEAD]:
+    if NOTICE not in text[:MARKER_HEAD]:
         return None
     return NOTIF_ID.findall(text)
 
@@ -91,9 +92,12 @@ def scan_session(paths, repo, start, end, *, tally):
     tests = set()
     running = set()
     buckets = defaultdict(float)
-    records = [r for _line, r in corpus.session_records(paths, tally, '"timestamp"')]
-    notified = {i for r in records for i in notified_ids(r) or ()}
-    for r in records:
+    notified = {
+        i
+        for _line, r in corpus.session_records(paths, Counter(), NOTICE)
+        for i in notified_ids(r) or ()
+    }
+    for _line, r in corpus.session_records(paths, tally, '"timestamp"'):
         t = r.get("timestamp")
         if not isinstance(t, str):
             continue
