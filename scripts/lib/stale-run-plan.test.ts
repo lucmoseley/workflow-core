@@ -369,6 +369,51 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.acts).toEqual([]);
 	});
 
+	const buildUnchangedPlan = (reading: string, numbers: number[]) =>
+		buildPlan(
+			[
+				buildRepo({
+					issues: numbers.map((n) => buildIssue(n, { body: buildGate("x") })),
+					gates: numbers.map((number) => ({
+						number,
+						state: "READING",
+						reading,
+						closed: false,
+						history: [],
+					})),
+				}),
+			],
+			{
+				previous: buildPrevRow({
+					gates: Object.fromEntries(
+						numbers.map((n) => [`o/r#${n}`, { reading, since: daysAgo(9) }]),
+					),
+				}),
+			},
+		);
+
+	it("an unmet reading unchanged past a week lists nothing and files nothing", () => {
+		const p = buildUnchangedPlan("unmet: no drag surface on main", [1, 2]);
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
+	});
+
+	it("C1: a reading with no verdict unchanged past a week needs repair; two file one cause", () => {
+		const p = buildUnchangedPlan("#3092 is OPEN", [1, 2]);
+		expect(p.lines).toMatchObject([
+			{
+				number: 1,
+				cls: "C1",
+				sig: "C1 gate states no verdict",
+				text: "o/r#1 gate READING states no verdict: #3092 is OPEN",
+			},
+			{ number: 2, cls: "C1", sig: "C1 gate states no verdict" },
+		]);
+		expect(p.filings).toMatchObject([
+			{ kind: "cause", title: "Stale-ticket cause: C1 gate states no verdict" },
+		]);
+	});
+
 	it("C3: an open blocker that is itself stuck is named with its class and age", () => {
 		const p = buildPlan([
 			buildRepo({
@@ -852,7 +897,12 @@ describe("planStaleRun: the catalogue", () => {
 				gates: { "o/r#1": { reading: "3 of 50", since: daysAgo(8) } },
 			}),
 		});
-		expect(texts(p)).toEqual(["o/r#1 gate READING: 3 of 50; unmoved 8 d"]);
+		expect(p.lines).toMatchObject([
+			{
+				sig: "C1 count gate unmoved",
+				text: "o/r#1 gate READING: 3 of 50; unmoved 8 d",
+			},
+		]);
 		expect(p.filings).toEqual([]);
 	});
 
