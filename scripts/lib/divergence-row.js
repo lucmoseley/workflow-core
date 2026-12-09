@@ -54,7 +54,7 @@ function firstRefusable(command, cwd, isDir) {
 	/** @type {{ kind: string, tree: string } | null} */
 	let found = null;
 	walkGit(
-		parseCommand(command),
+		parseCommand(command, [], {}),
 		({ sub, tree }) => {
 			found ??= { kind: sub, tree };
 		},

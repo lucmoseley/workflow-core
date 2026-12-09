@@ -43,7 +43,7 @@ function buildRefusalText(holdLines, issue, ctx) {
  *   fell: import("./shell-parse.js").RefusedCommand | null }}
  */
 function readRounds(subject, ctx) {
-	const parsed = parseCommand(subject);
+	const parsed = parseCommand(subject, [], ctx.vars);
 	/** @type {{issue: string, body: string}[]} */
 	const rounds = [];
 	/** @param {import("./shell-parse.js").GhRun} run */

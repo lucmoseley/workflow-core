@@ -151,7 +151,7 @@ const dependabotMerge = (ctx, segment) => ({
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	/** @type {GhRefusal | null} */
 	let refused = null;
 	/** @type {BranchPublishContext} */
@@ -419,7 +419,7 @@ function judgeScriptText(
 		(inner) => clearsBefore(inner.words, inner.spans),
 	);
 	const fell = walkCommands(
-		parseCommand(text),
+		parseCommand(text, [], ctx.vars),
 		(inner) => {
 			refused ??= judgeGh(ctx, inner, {
 				wrapperWords,
