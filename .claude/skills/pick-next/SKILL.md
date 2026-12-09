@@ -988,11 +988,9 @@ node scripts/refill-loop.js set --goal-issues '<dir>#N,<dir>#N…' --goal-text '
 
 so the loop's goal reads `topic "<text>"`, never a bare list of numbers. Every
 goal value goes inside single quotes, each `'` in it written `'\''`: an unquoted
-`#` starts a shell comment. `--goal-issues` takes §1's set comma-joined, each ref
-written `<dir>#N`. Where `start` refused a `--repo`, run it again without that
+`#` starts a shell comment. `--goal-issues` takes §1's set comma-joined. Where `start` refused a `--repo`, run it again without that
 directory and drop that directory's refs from `--goal-issues`; on a busy lock,
-run it again unchanged; on any other refusal, skip `set`: it refuses the same
-loop.
+run it again unchanged; on any other refusal, skip `set`.
 
 The release lifts only the hold, never a pause. `start` starts the machine's one
 loop only where its process ended with no explicit stop, from its settings as they were, or on a machine's first run, ticking this
@@ -1005,8 +1003,7 @@ the `drain` or `unblock` text, if there is one (#2119); a ref it refuses stops
 the whole call, so copy the refusal and run it again without `--goal`.
 `set` refuses the whole call over one named ref: drop a ref it names closed,
 not ticked or not served, and run it again; where a ref will not read or the
-lock is busy, run it again unchanged; where no ref is left, skip `set`. Copy
-each refusal into the message.
+lock is busy, run it again unchanged; where no ref is left, skip `set`.
 Never pass a mode. Copy the lines `start` and `set` print — the loop's state,
 mode, repos, goal, seats, and that this repo is unchecked on the panel — and any
 `WARNING:`, into the message.
