@@ -12,6 +12,12 @@ never `c1167.md`. Two sessions on one issue pick the same fixed name, and
 file there your session has not written; re-send the same call if the file is
 yours (#1728).
 
+A SUBAGENT ENDS ITS NAMES IN THE SCRATCH STEM ITS PROMPT NAMES — `c1167-66a5e2ef-3fa9c1.md`.
+Every agent of one session shares its id, so the eight characters alone collide
+between parallel agents, and that refusal watches only `Write`, never a shell
+or a script (#7432). `scripts/guard-dispatch.js` appends the stem to each
+dispatch's prompt.
+
 ONE THING BREAKS UNDER THE JOB DIR, and it is not `gh`'s fault — falsified at
 mantahostels#2688: `gh` reads a resolved job-dir path fine, piped stdin
 included. `$CLAUDE_JOB_DIR` can fail to resolve,

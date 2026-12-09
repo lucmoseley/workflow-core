@@ -2,6 +2,7 @@ const path = require("node:path");
 const { normAbs } = require("./shell-parse.js");
 const { reviewSuffix, segment } = require("./review-suffix.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
+const { endsInStem } = require("./scratch-stem.js");
 
 /**
  * @typedef {{ path: string, has: (target: string) => boolean | null,
@@ -50,7 +51,7 @@ function decide(given, ctx) {
 	const name = path.basename(target);
 	const dot = name.lastIndexOf(".");
 	const stem = dot > 0 ? name.slice(0, dot) : name;
-	if (stem.endsWith(suffix)) return null;
+	if (endsInStem(stem, ctx.session)) return null;
 	const suggested =
 		stem === name ? `${name}${suffix}` : `${stem}${suffix}${name.slice(dot)}`;
 	return {
