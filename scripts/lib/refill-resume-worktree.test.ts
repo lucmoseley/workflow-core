@@ -9,6 +9,7 @@ import { buildRekeyedResponse, FAKE_COPY } from "./bg-resume-fake.ts";
 import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { jobDirPath, jobStatePath } from "./job-paths.js";
+import { transcriptPath } from "./project-slug.js";
 import { resumeSteps } from "./refill-resume.js";
 import { buildResumeIo } from "./resume-io.js";
 import { JOB, SESSION } from "./resume-io-fake.ts";
@@ -64,6 +65,9 @@ it("runs the --bg --resume in the job record's worktree, leaving its uncommitted
 		record,
 		JSON.stringify({ sessionId: SESSION, cwd: wt, state: "stopped" }),
 	);
+	const transcript = transcriptPath(seat, wt, SESSION);
+	fs.mkdirSync(path.dirname(transcript), { recursive: true });
+	fs.writeFileSync(transcript, "");
 	const woke = buildRekeyedResponse("woke", JOB, FAKE_COPY);
 	const out = path.join(dir, "bg-out");
 	fs.writeFileSync(out, woke.stdout);

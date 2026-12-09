@@ -33,6 +33,7 @@ def test_text_inside_a_heredoc_a_quote_a_comment_or_a_file_name_runs_no_test(cmd
         "cat <<EOF > x\nhi\nEOF\nnpm run test -- a.test.ts",
         'python3 -c "x = 1 << shift"\nnpm run test -- a.test.ts',
         "echo $((x << shift))\nnpm run test -- a.test.ts",
+        "bash -c 'npm run test -- a.test.ts'",
     ],
 )
 def test_a_test_after_a_heredoc_or_a_shift_counts_unlike_test_text_inside_a_heredoc_a_quote_a_comment_or_a_file_name_runs_no_test(
