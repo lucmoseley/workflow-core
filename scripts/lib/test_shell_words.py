@@ -94,7 +94,7 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
     ("words", "want"),
     [
         pytest.param(["X=1", "env", "Y=2", "a", "b"], ["a", "b"], id="assignments"),
-        pytest.param(["if", "!", "a"], ["a"], id="keywords"),
+        pytest.param(["do", "then", "if", "!", "a"], ["a"], id="keywords"),
         pytest.param(["timeout", "-k", "5", "-v", "60", "a"], ["a"], id="timeout"),
         pytest.param(
             ["nice", "-n", "10", "ionice", "-c", "3", "a"], ["a"], id="nice-ionice"

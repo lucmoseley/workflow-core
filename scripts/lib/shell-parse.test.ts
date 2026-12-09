@@ -5787,7 +5787,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
 		(command, script) => {
 			const texts = walkMap(command, (c) =>
-				c.runs().map((r) => r.scriptText),
+				c.runs().map((r) => r.launched?.text ?? null),
 			).flat();
 			expect(texts).toContain(script);
 		},
@@ -7087,6 +7087,41 @@ describe("logical lines (mantahostels#182)", () => {
 	])("holds gh release's notes as a message: %s (#6735)", (opener) => {
 		expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
 	});
+
+	it.each([
+		"gh pr create -db x'",
+		"gh pr create -dwt x'",
+		"gh pr create -dbx'",
+		"gh release create v1 -dn x'",
+		"gh release create v1 -pdnx'",
+		"gh pr merge 1 -sdb x'",
+		"gh pr comment 1 -eb x'",
+		"gh pr review 1 -ab x'",
+		"gh issue create -wt x'",
+		"gh issue comment 1 -eb x'",
+		"gh secret set N -ub x'",
+	])(
+		"holds a gh prose flag bundled after argument-less short flags: %s (#6925)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		"gh pr create -Rb x'",
+		"gh pr create -Tb x'",
+		"gh release create v1 -Rn x'",
+		"gh pr edit 1 -db x'",
+		"gh label create x -db x'",
+		"gh pr create -bd x'",
+	])(
+		"still splits a prose letter that a value-taking or unknown flag consumes: %s (#6925)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["checkout", "-b", "evil"]),
+			);
+		},
+	);
 
 	it.each([
 		"gh run download 1 -n x'",
@@ -10784,7 +10819,9 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 	const scriptRuns = (command: string) =>
 		walkMap(command, (c) =>
-			c.runs().map((r) => [r.words.join(" "), r.scriptText] as const),
+			c
+				.runs()
+				.map((r) => [r.words.join(" "), r.launched?.text ?? null] as const),
 		).flat();
 
 	it.each([

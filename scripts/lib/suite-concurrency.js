@@ -760,7 +760,7 @@ function chargeOf(st, s, { busy, queued }) {
 
 /**
  * @param {St} st
- * @param {{ segment: string } & Pick<import("./shell-words.js").Unwrapped, "words" | "scriptWords">} at
+ * @param {{ segment: string } & Pick<import("./shell-words.js").Unwrapped, "words" | "launched">} at
  * @param {Subject} s
  * @param {number} readMb
  * @returns {Judged}
@@ -983,7 +983,7 @@ function judge(st, cmd) {
  * @returns {Verdict | null | undefined}
  */
 function judgeRun(st, cmd, run) {
-	const { words, scriptWords } = run;
+	const { words, launched } = run;
 	if (words.length === 0) return;
 	const got = subjectOf(st, run, cmd);
 	if (!("subject" in got)) return got.verdict;
@@ -996,7 +996,7 @@ function judgeRun(st, cmd, run) {
 		return null;
 	}
 	noteMemoryFigure(st, s, mb);
-	const j = judgedOf(st, { segment: cmd.segment, words, scriptWords }, s, mb);
+	const j = judgedOf(st, { segment: cmd.segment, words, launched }, s, mb);
 	const verdict =
 		countVerdict(st, j) ??
 		(s.countOnly ? undefined : (memoryVerdict(st, j) ?? windowsVerdict(st, j)));
