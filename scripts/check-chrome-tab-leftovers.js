@@ -24,11 +24,16 @@ function turnaround(ctx) {
 /** @param {Ctx} ctx */
 async function run(ctx) {
 	if (ctx.has("--turnaround")) return turnaround(ctx);
+	const all = ctx.has("--all");
+	if (all && ctx.value("--since") !== null)
+		ctx.usageError("--since and --all contradict each other; pass one");
 	const days = ctx.numberValue("--since", 30, "positive");
 	const firstLaunch = readFirstLaunch();
 	if (firstLaunch === null)
 		ctx.skip("no Chrome child has run under the recording launcher yet.");
-	const fromMs = Math.max(now() - days * DAY_MS, firstLaunch);
+	const fromMs = all
+		? firstLaunch
+		: Math.max(now() - days * DAY_MS, firstLaunch);
 	const census = await readCensus(fromMs);
 	if (census.listed === 0)
 		ctx.skip(
@@ -80,9 +85,9 @@ async function run(ctx) {
 const SPEC = {
 	name: "chrome-tab-leftovers",
 	usage:
-		"node check-chrome-tab-leftovers.js [--since <days>] [--turnaround] [--json] [--warn]",
+		"node check-chrome-tab-leftovers.js [--since <days> | --all] [--turnaround] [--json] [--warn]",
 	valueFlags: ["--since"],
-	flags: ["--turnaround"],
+	flags: ["--turnaround", "--all"],
 	run,
 };
 
