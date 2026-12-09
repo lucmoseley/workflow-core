@@ -9,6 +9,7 @@ const {
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
 	citesOtherFounderRound,
+	isEventReading,
 	parseCounts,
 	project,
 } = require("./gate-projection.js");
@@ -38,6 +39,8 @@ const HUB_STANDALONE = "the daily stale-ticket run's report (#5857).";
 const FILING_STANDALONE = "a cause the daily stale-ticket run found.";
 const CAUSE_PREFIX = "Stale-ticket cause: ";
 const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
+const STALL_CLASS_CALL =
+	"; C1 wrong measure or C7 data not accruing, the session decides";
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -561,6 +564,11 @@ function notAccruing(rc, iss, { sig, shown, d, why }) {
 		sig,
 		text: `data not accruing (${shown}, ${d} d)`,
 	});
+	fileDataRoute(rc, iss, why);
+}
+
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why */
+function fileDataRoute(rc, iss, why) {
 	rc.ctx.filings.push({
 		kind: "data-route",
 		tracker: rc.repo,
@@ -581,7 +589,6 @@ function countStall(p, shown) {
 			projected: false,
 			sig: "count gate unmoved",
 			state: `unmoved ${d} d`,
-			d,
 			why: `count gate reads \`${shown}\` and has not moved for ${d} d`,
 		};
 	}
@@ -592,17 +599,17 @@ function countStall(p, shown) {
 		projected: true,
 		sig: "count gate projected past bound",
 		state: `projected met ${met}`,
-		d,
 		why: `count gate reads \`${shown}\` and, at its rate over the last ${d} d, is projected to be met ${met}, past the ${BOUND_DAYS}-day bound`,
 	};
 }
 
 /**
- * @param {RepoCtx} rc @param {GateRow} g @param {SnapIssue} iss @param {string} basis
+ * @param {RepoCtx} rc @param {GateRow} g @param {SnapIssue} iss
+ * @param {{counts: import("./gate-projection.js").Count[], basis: string}} at
  * @returns {"fresh"|"stalled"|"unjudged"}
  */
-function planCount(rc, g, iss, basis) {
-	const p = project(g.history, parseCounts(g.reading), rc.ctx.now);
+function planCount(rc, g, iss, { counts, basis }) {
+	const p = project(g.history, counts, rc.ctx.now);
 	if (p.verdict === "on-track") return "fresh";
 	const shown = oneLine(g.reading);
 	const stall = p.verdict === "unreachable" ? countStall(p, shown) : null;
@@ -612,9 +619,9 @@ function planCount(rc, g, iss, basis) {
 		n: g.number,
 		cls: "C1",
 		sig: stall.sig,
-		text: `gate READING: ${shown}; ${stall.state}`,
+		text: `gate READING: ${shown}; ${stall.state}${STALL_CLASS_CALL}`,
 	});
-	notAccruing(rc, iss, { ...stall, shown });
+	fileDataRoute(rc, iss, stall.why);
 	return "stalled";
 }
 
@@ -640,9 +647,10 @@ function planReading(rc, { g, iss, d, changed }) {
 		return;
 	}
 	const { basis } = resolveGate(iss.body, rc.ctx.now);
-	const hasCounts = parseCounts(g.reading).length > 0;
-	const state = hasCounts
-		? planCount(rc, g, iss, basis ?? "")
+	const counts = parseCounts(g.reading);
+	const projectable = counts.length > 0 && !isEventReading(counts);
+	const state = projectable
+		? planCount(rc, g, iss, { counts, basis: basis ?? "" })
 		: uncountedState(g.reading);
 	if (!basis)
 		add(rc, {
@@ -656,12 +664,12 @@ function planReading(rc, { g, iss, d, changed }) {
 	else if (state === "unjudged")
 		add(
 			rc,
-			hasCounts
+			projectable
 				? {
 						n,
 						cls: "C1",
 						sig: "count gate unmoved",
-						text: `gate READING: ${shown}; unmoved ${d} d`,
+						text: `gate READING: ${shown}; unmoved ${d} d${STALL_CLASS_CALL}`,
 					}
 				: {
 						n,

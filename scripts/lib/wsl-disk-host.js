@@ -1,12 +1,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { fileThrough } = require("./file-through.js");
+const { findFiledLine } = require("./filed-line.js");
 const { readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.mts");
+const { hostRoot } = require("./host-root.js");
 const { runCommand } = require("./run-command.js");
+const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 
 const LOG_NAME = "wsl-compact.log";
 const USERS_DIR = "/mnt/c/Users";
+const SPARSE_ORIGIN = /** @type {const} */ ("disk-watch-script");
 
 /**
  * @typedef {{usedBytes: number, sizeBytes: number}} GuestDisk
@@ -130,8 +135,39 @@ function appendCompactLog(file, line) {
 	fs.appendFileSync(file, `${line}\r\n`);
 }
 
+/**
+ * @param {string} title
+ * @param {string} body
+ * @param {(args: string[]) => import("./file-through.js").FilerRun} [spawn]
+ * @returns {string | {why: string}}
+ */
+function fileSparseTicket(title, body, spawn) {
+	const ran = fileThrough(
+		buildScriptFilerArgv({
+			title,
+			labels: ["takes:wayfinder"],
+			placement: {
+				standalone:
+					"the sparse watch of workflow-core#5044, whose ticket is closed",
+			},
+			origin: SPARSE_ORIGIN,
+		}),
+		body,
+		hostRoot(),
+		spawn,
+	);
+	const filed = findFiledLine(ran.stdout ?? "");
+	if (filed !== null) return filed.url;
+	const why = [ran.stderr, ran.error?.message]
+		.map((t) => (t ?? "").trim())
+		.find((t) => t !== "");
+	return { why: why ?? `file-issue.js exited ${ran.status}` };
+}
+
 module.exports = {
+	SPARSE_ORIGIN,
 	appendCompactLog,
+	fileSparseTicket,
 	readCompactLog,
 	readFreeGB,
 	readGuestDisk,
