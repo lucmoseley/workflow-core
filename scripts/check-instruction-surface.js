@@ -93,12 +93,12 @@ function readIfPresent(file) {
 	}
 }
 
-/** #6878 */
+// measured, #6878: verdicts' median 4,855 characters, re-feed passages' p90 1,578
 const VERDICT_CAP = 8000;
+// guess, #6878
 const EXCERPT_CHARS = 160;
 
 /**
- * #6878
  * @param {string} text
  * @returns {string}
  */
@@ -973,21 +973,21 @@ function checkGuards(raise, digests, baseline) {
 }
 
 /**
- * #6878
  * @param {Raise} raise
  * @param {Pick<Baseline, "guards">} baseline
  */
 function checkVerdictSizes(raise, baseline) {
-	for (const [rel, anchor] of Object.entries(baseline.guards)) {
-		const size = anchor.verdict.length;
-		if (size <= VERDICT_CAP) continue;
-		raise(
-			"VERDICT-LONG",
-			`${rel}'s verdict is ${size} characters, over the ${VERDICT_CAP} cap. Rewrite it to what the guard does now, keeping only the latest measurement of each behaviour, as the anchors file's $comment says.`,
-			{ path: rel, size, cap: VERDICT_CAP },
-			`VERDICT-LONG\t${rel}`,
-		);
-	}
+	for (const [rel, anchor] of Object.entries(baseline.guards))
+		for (const half of /** @type {const} */ (["verdict", "selfSufficient"])) {
+			const size = (anchor[half] ?? "").length;
+			if (size <= VERDICT_CAP) continue;
+			raise(
+				"VERDICT-LONG",
+				`${rel}'s ${half} is ${size} characters, over the ${VERDICT_CAP} cap. Rewrite it as the anchors file's $comment "7" says.`,
+				{ path: rel, half, size, cap: VERDICT_CAP },
+				`VERDICT-LONG\t${rel}\t${half}`,
+			);
+		}
 }
 
 /**

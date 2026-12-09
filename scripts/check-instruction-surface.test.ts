@@ -715,45 +715,33 @@ describe("the behavioural verdicts", () => {
 		expect(run().out).toMatch(/self-sufficient "yes"/);
 	});
 
-	it("says so where an anchor records no sufficiency verdict", () => {
+	const withGuardOne = (anchor: Record<string, string>) =>
 		write(
 			BASELINE,
 			JSON.stringify(
 				buildBaseline({
-					guards: {
-						"scripts/guard-one.sh": { digest: "0", verdict: "at need" },
-					},
+					guards: { "scripts/guard-one.sh": { digest: "0", ...anchor } },
 				}),
 				null,
 				"\t",
 			),
 		);
+
+	it("says so where an anchor records no sufficiency verdict", () => {
+		withGuardOne({ verdict: "at need" });
 		expect(run().out).toMatch(/self-sufficient "unrecorded"/);
 	});
 
 	describe("a verdict's size (#6878)", () => {
-		const withVerdict = (verdict: string) =>
-			write(
-				BASELINE,
-				JSON.stringify(
-					buildBaseline({
-						guards: {
-							"scripts/guard-one.sh": {
-								digest: "0",
-								verdict,
-								selfSufficient: "yes",
-							},
-						},
-					}),
-					null,
-					"\t",
-				),
-			);
+		const withVerdict = (verdict: string, selfSufficient = "yes") =>
+			withGuardOne({ verdict, selfSufficient });
 
 		it("prints a bounded excerpt of a long verdict, not the whole", () => {
 			withVerdict(`at need — ${"word ".repeat(1000)}TAIL`);
-			const line = run()
-				.out.split("\n")
+			const r = run();
+			expect(r.status).toBe(0);
+			const line = r.out
+				.split("\n")
 				.find((l) => l.includes("GUARD-CHANGED  scripts/guard-one.sh"));
 			expect(line).toMatch(/timing "at need — word/);
 			expect(line).toMatch(/more characters in the anchors file/);
@@ -763,8 +751,17 @@ describe("the behavioural verdicts", () => {
 
 		it("reports a verdict over the cap as VERDICT-LONG", () => {
 			withVerdict("x".repeat(8001));
+			const r = run();
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(
+				/VERDICT-LONG\s+scripts\/guard-one\.sh's verdict is 8001 characters, over the 8000 cap\. Rewrite it as the anchors file's \$comment "7" says\./,
+			);
+		});
+
+		it("reports a sufficiency half over the cap too", () => {
+			withVerdict("at need", "y".repeat(8001));
 			expect(run().out).toMatch(
-				/VERDICT-LONG\s+scripts\/guard-one\.sh's verdict is 8001 characters, over the 8000 cap/,
+				/VERDICT-LONG\s+scripts\/guard-one\.sh's selfSufficient is 8001 characters/,
 			);
 		});
 
