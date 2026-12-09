@@ -458,6 +458,7 @@ def test_only_the_claims_own_segment_names_its_tracker(
     [
         pytest.param("node scripts/claim-issue.js 42", [42], [], id="claim"),
         pytest.param("X=1 node /a/scripts/claim-issue.js --x 7", [7], [], id="flags"),
+        pytest.param("timeout -k 5 60 gh issue close 6", [], [6], id="close"),
         pytest.param("gh issue edit 3 --add-assignee @me", [3], [], id="assign"),
         pytest.param("gh issue edit 3 --add-label x", [], [], id="edit-no-assign"),
         pytest.param("echo claim-issue.js 5", [], [], id="not-the-command"),
