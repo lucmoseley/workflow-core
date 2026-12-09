@@ -34,8 +34,10 @@ const {
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
 const { buildHookCommandLine } = require("./lib/rule-emission");
+/** #6526: a commit that reaches no measured guard never loads the replay */
+const replayLib = () => require("./lib/census-replay.mts");
 
-/** @typedef {{ digest: string, verdict: string, selfSufficient?: string, source?: string }} GuardAnchor */
+/** @typedef {{ digest: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
 /** @typedef {{ total: number, byEvent: Record<string, number> }} HookCounts */
 /** @typedef {{ distinct: number, own: number, vendored: number, disabled: number }} SkillCounts */
 /** @typedef {{ link: boolean, text: string | null }} SkillEntry */
@@ -1011,17 +1013,10 @@ function sayFindings(ctx, against, counted, lines) {
 }
 
 /**
- * @param {string} root
- * @param {string} rev
  * @param {Map<string, string>} touched
- * @param {object} from
- * @param {Record<string, GuardAnchor>} from.anchored
- * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
+ * @param {(file: string) => string[]} guardsOf
  */
-function rowsTouched(root, rev, touched, { anchored, ceiling }) {
-	const guardsOf = guardsChangedBy(root, Object.keys(anchored), rev, {
-		ceiling,
-	});
+function readReached(touched, guardsOf) {
 	/** @type {Set<string>} */
 	const reached = new Set();
 	/** @type {Map<string, string[]>} */
@@ -1032,8 +1027,63 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 			if (rel !== changed)
 				through.set(rel, [...(through.get(rel) ?? []), changed]);
 		}
+	return { reached, through };
+}
+
+/**
+ * @param {string[]} unreplayed
+ * @returns {string}
+ */
+function unreplayedNote(unreplayed) {
+	if (unreplayed.length === 0) return "";
+	const one = unreplayed.length === 1;
+	return ` ${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked (#7476): ${unreplayed.join(", ")}.`;
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {string} rev
+ * @param {Record<string, string[]>} moved
+ * @param {Map<string, string[]>} through
+ * @returns {string[]}
+ */
+function warnMoved(ctx, rev, moved, through) {
+	return Object.entries(moved).map(([rel, names]) => {
+		const one = names.length === 1;
+		const message = `${rel}'s census payload${one ? "" : "s"} ${names.join(", ")} print${one ? "s" : ""} differently at ${rev} than at its parent, through ${(through.get(rel) ?? []).join(", ")}.`;
+		ctx.warn(
+			"GUARD-OUTPUT-MOVED",
+			message,
+			{ path: rel, payloads: names },
+			`GUARD-OUTPUT-MOVED\t${rel}`,
+		);
+		return `  GUARD-OUTPUT-MOVED  ${message}`;
+	});
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @param {Map<string, string>} touched
+ * @param {object} from
+ * @param {Record<string, GuardAnchor>} from.anchored
+ * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
+ */
+function rowsTouched(root, rev, touched, { anchored, ceiling }) {
+	const { reached, through } = readReached(
+		touched,
+		guardsChangedBy(root, Object.keys(anchored), rev, { ceiling }),
+	);
 	if (reached.size === 0)
-		return { guards: {}, digests: {}, before: {}, through };
+		return {
+			guards: {},
+			digests: {},
+			before: {},
+			through,
+			replay: {},
+			unreplayed: [],
+			sha: null,
+		};
 	const at = readSnapshot(root, rev, { ceiling });
 	const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
 	prefetchReach([
@@ -1046,16 +1096,45 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 	const digests = {};
 	/** @type {Record<string, string | null>} */
 	const before = {};
+	/** @type {Record<string, import("./lib/census-replay.mts").Payload[]>} */
+	const replay = {};
+	/** @type {string[]} */
+	const unreplayed = [];
 	for (const [rel, anchor] of Object.entries(anchored)) {
 		if (!reached.has(rel)) continue;
 		const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
 		const was = digestAt(parent, rel);
-		if (now === was) continue;
-		guards[rel] = anchor;
-		digests[rel] = now;
-		before[rel] = was;
+		if (now !== was) {
+			guards[rel] = anchor;
+			digests[rel] = now;
+			before[rel] = was;
+		} else if (now !== null && through.has(rel)) {
+			const payloads = replayLib().payloadsOf(rel, anchor.payloads);
+			if (payloads.length > 0) replay[rel] = payloads;
+			else unreplayed.push(rel);
+		}
 	}
-	return { guards, digests, before, through };
+	return {
+		guards,
+		digests,
+		before,
+		through,
+		replay,
+		unreplayed,
+		sha: at.commit,
+	};
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @param {ReturnType<typeof rowsTouched>} rows
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @returns {Record<string, string[]>}
+ */
+function replayRows(root, rev, { replay, sha }, ceiling) {
+	if (sha === null || Object.keys(replay).length === 0) return {};
+	return replayLib().replayMoved(root, { sha, rev }, replay, { ceiling });
 }
 
 /**
@@ -1076,10 +1155,21 @@ function runTouched(ctx, root, file, baseline) {
 			`git cannot list what ${rev} changed: ${errMessage(e).split("\n")[0]}`,
 		);
 	}
-	const { guards, digests, before, through } = rowsTouched(root, rev, touched, {
-		anchored: baseline.guards,
-		ceiling,
-	});
+	let rows;
+	let moved;
+	try {
+		rows = rowsTouched(root, rev, touched, {
+			anchored: baseline.guards,
+			ceiling,
+		});
+		moved = replayRows(root, rev, rows, ceiling);
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return ctx.broken(
+			`${errMessage(e)}. Nothing replayed; fix the payload in ${path.relative(root, file)}, whose shape its $comment documents.`,
+		);
+	}
+	const { guards, digests, through, unreplayed } = rows;
 	/** @type {string[]} */
 	const lines = [];
 	checkGuards(
@@ -1090,17 +1180,35 @@ function runTouched(ctx, root, file, baseline) {
 		digests,
 		{ guards },
 	);
+	lines.push(...warnMoved(ctx, rev, moved, through));
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `${rev} left every guard the census measured as anchored.`,
+			okLine: `${rev} left every guard the census measured as anchored.${unreplayedNote(unreplayed)}`,
 		};
-	const keys = Object.keys(guards);
-	const anchors = path.relative(root, file);
 	ctx.say(
 		"This commit changed a guard the instruction-surface census measured, or a rule file one prints (#1810, #1914):",
 	);
 	for (const line of lines) ctx.say(line);
-	for (const rel of keys) {
+	sayReanchors(ctx, path.relative(root, file), baseline, { ...rows, moved });
+	return {
+		noun: "census row this commit expired",
+		count: Object.keys(guards).length + Object.keys(moved).length,
+	};
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {string} anchors
+ * @param {{ measuredAt?: { document?: string } }} baseline
+ * @param {ReturnType<typeof rowsTouched> & { moved: Record<string, string[]> }} rows
+ */
+function sayReanchors(
+	ctx,
+	anchors,
+	baseline,
+	{ guards, digests, before, through, moved },
+) {
+	for (const rel of Object.keys(guards)) {
 		const reanchor = `node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}`;
 		if (digests[rel] === null) {
 			ctx.say(
@@ -1117,7 +1225,10 @@ function runTouched(ctx, root, file, baseline) {
 			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; re-anchor that row alone with  ${reanchor}  and commit ${anchors}.`,
 		);
 	}
-	return { noun: "census row this commit expired", count: keys.length };
+	for (const rel of Object.keys(moved))
+		ctx.say(
+			`  Check that ${rel}'s new output is the one you meant, then rewrite its verdict in ${anchors} from it and commit ${anchors}. Its digest did not move, so no re-anchor is owed.`,
+		);
 }
 
 const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];

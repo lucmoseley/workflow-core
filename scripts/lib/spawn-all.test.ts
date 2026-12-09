@@ -78,6 +78,35 @@ describe("spawnAllSync (#4297)", () => {
 		},
 	);
 
+	it("feeds a job's input on its stdin (#7020)", () => {
+		const [r] = spawnAllSync([
+			{
+				...buildNode(
+					`process.stdout.write(require("node:fs").readFileSync(0, "utf8"))`,
+				),
+				input: '{"hook_event_name":"Stop"}',
+			},
+		]);
+		expect(r?.stdout).toBe('{"hook_event_name":"Stop"}');
+	});
+
+	it("kills a job past its timeout and reports the signal (#7020)", () => {
+		// guess, #7020: a hang far past a timeout far past a node start
+		const [r] = spawnAllSync([
+			{ ...buildNode("setTimeout(() => {}, 60_000)"), timeoutMs: 200 },
+		]);
+		expect(r?.status).toBeNull();
+		expect(r?.signal).toBe("SIGKILL");
+	});
+
+	it("takes a child that never reads its input as finished, not failed (#7020)", () => {
+		// guess, #7020: past a pipe buffer, so the write meets EPIPE
+		const [r] = spawnAllSync([
+			{ ...buildNode("process.exit(0)"), input: "x".repeat(1024 * 1024) },
+		]);
+		expect(r).toEqual({ status: 0, signal: null, stdout: "", stderr: "" });
+	});
+
 	it("starts no process for an empty list", () => {
 		expect(spawnAllSync([])).toEqual([]);
 	});
