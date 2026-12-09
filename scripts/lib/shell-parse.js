@@ -136,7 +136,7 @@ const SCOPE_CLOSE = `${SCOPE_MARK})`;
  * @property {boolean | null} allexport
  */
 
-/** @typedef {"positioned" | "whole-command"} Inheritance */
+/** @typedef {"at-launch" | "whole-command"} InheritedReading */
 
 /** @type {LaunchEnv} */
 const NO_LAUNCH_ENV = { words: [], clears: [], prefixEnd: 0, allexport: null };
@@ -5200,11 +5200,11 @@ function evalScopeAt(walk, leading, segIdx) {
 /**
  * #6995 #7038
  * @param {Scope} outer @param {LaunchEnv} launch
- * @param {Inheritance} inheritance
+ * @param {InheritedReading} reading
  * @returns {ScopeVars}
  */
-function buildChildScope(outer, launch, inheritance) {
-	const env = buildInheritedEnv(outer, launch, inheritance);
+function buildChildScope(outer, launch, reading) {
+	const env = buildInheritedEnv(outer, launch, reading);
 	const known = new Set([
 		...outer.locals.keys(),
 		...Object.keys(outer.vars),
@@ -5722,7 +5722,7 @@ function walkCommands(parsed, fn, ports) {
 							unplacedReset: run.unplacedReset ?? false,
 							allexport: run.allexport ?? null,
 						}),
-						"positioned",
+						"at-launch",
 					),
 				loops: () => forLoopsAround(parsed, segIdx),
 				callers: [...(walk.replay?.callers ?? [])],
@@ -11128,15 +11128,15 @@ function buildScriptScope(
 /**
  * #6814, #6995
  * @param {Scope} outer @param {LaunchEnv} launch
- * @param {Inheritance} inheritance
+ * @param {InheritedReading} reading
  * @returns {Map<string, string | null>}
  */
-function buildInheritedEnv(outer, launch, inheritance) {
+function buildInheritedEnv(outer, launch, reading) {
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
-	const wholeCommand = inheritance === "whole-command";
+	const wholeCommand = reading === "whole-command";
 	if (wholeCommand && SOURCING_RE.test(outer.subject)) return env;
-	const childValue = wholeCommand ? inheritedValue : positionedValue;
+	const childValue = wholeCommand ? inheritedValue : atLaunchValue;
 	const isPort = (/** @type {string} */ name) =>
 		outer.vars[name] !== undefined && !outer.dead.has(name);
 	const crosses = crossesChildShell(
@@ -11149,8 +11149,9 @@ function buildInheritedEnv(outer, launch, inheritance) {
 }
 
 /** #7038 @param {Scope} outer @param {string} name @returns {string | null} */
-function positionedValue(outer, name) {
-	if (!outer.exported.has(name)) return outer.vars[name] ?? null;
+function atLaunchValue(outer, name) {
+	if (!outer.exported.has(name))
+		return outer.locals.has(name) ? null : (outer.vars[name] ?? null);
 	return Array.isArray(outer.locals.get(name))
 		? null
 		: lookupVar(name, outer, "verbatim");
@@ -11158,12 +11159,11 @@ function positionedValue(outer, name) {
 
 /** #6814 @param {Scope} outer @param {string} name @returns {string | null} */
 function inheritedValue(outer, name) {
-	const mentions = bareMentions(name, outer.subject);
-	if (!outer.exported.has(name))
-		return mentions === 0 ? (outer.vars[name] ?? null) : null;
-	return mentions === (outer.harvested.get(name) ?? 0) &&
-		!Array.isArray(outer.locals.get(name))
-		? lookupVar(name, outer, "verbatim")
+	const unharvested = outer.exported.has(name)
+		? (outer.harvested.get(name) ?? 0)
+		: 0;
+	return bareMentions(name, outer.subject) === unharvested
+		? atLaunchValue(outer, name)
 		: null;
 }
 

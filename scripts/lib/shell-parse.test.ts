@@ -5322,6 +5322,16 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	it("reads a port variable a local shadows as unknown in an inline -c script's cd (#6995)", () => {
+		expect(
+			runDirs(`HOME=/d; bash -c 'cd /b; cd "$HOME"; gh y'`, {
+				HOME: "/h",
+			})
+				?.at(-1)
+				?.at(0),
+		).toBe("");
+	});
+
 	it.each([
 		["env -C / find . -x", [["/"]]],
 		["sudo -D / find -x", [["/"]]],
