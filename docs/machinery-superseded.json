@@ -717,6 +717,15 @@
 					"| §Machine limits, the 1.7 / 2.1 / 2.4 GB gates |",
 					"that count's dip — 589 / 990 / 1271 MB"
 				]
+			},
+			{
+				"path": "docs/environment.md",
+				"anchors": [
+					{
+						"anchor": "must reach the 1,150 MB charge plus earlyoom's 794 MB line and the 300 MB margin, ~2,250 MB",
+						"needle": "2,250 MB"
+					}
+				]
 			}
 		]
 	},
@@ -2705,6 +2714,17 @@
 			{
 				"needle": "2630 MB",
 				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "docs/environment.md",
+				"anchors": [
+					{
+						"anchor": "must reach the 1,150 MB charge plus earlyoom's 794 MB line and the 300 MB margin, ~2,250 MB",
+						"needle": "1,150 MB"
+					}
+				]
 			}
 		]
 	},
