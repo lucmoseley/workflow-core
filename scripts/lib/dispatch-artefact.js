@@ -82,12 +82,8 @@ function artefactPath(prompt) {
 }
 
 // #565, #5496
-const EXEMPT_AGENT_TYPES = new Set([
-	"statusline-setup",
-	"web-fetch",
-	"Explore",
-	"Plan",
-]);
+const SHELL_LESS_TYPES = new Set(["statusline-setup", "web-fetch"]);
+const EXEMPT_AGENT_TYPES = new Set([...SHELL_LESS_TYPES, "Explore", "Plan"]);
 
 const AGENTS_DIR = path.join(".claude", "tmp", "agents");
 
@@ -221,4 +217,5 @@ module.exports = {
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
+	SHELL_LESS_TYPES,
 };

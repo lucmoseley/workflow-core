@@ -106,6 +106,29 @@ describe("the first Write over an existing scratch file this session never wrote
 		expect(refusal).toContain("rel-bbbbbbbb.md");
 	});
 
+	it("inside a subagent, pointing at its prompt's scratch stem, never the bare session ending (#7432)", () => {
+		fs.writeFileSync(scratch("held.md"), "x");
+		const refusal = write(
+			B,
+			scratch("held.md"),
+			buildToolCall(
+				"Write",
+				{ file_path: scratch("held.md"), content: B },
+				{ session_id: B, cwd: repo, agent_id: "a1" },
+			),
+		);
+		expect(refusal).toContain("`Scratch stem:` your prompt names");
+		expect(refusal).toContain("held-<that stem>.md");
+		expect(refusal).not.toContain("held-bbbbbbbb.md");
+	});
+
+	it("on a name ending in another session's agent scratch stem (#7432)", () => {
+		fs.writeFileSync(scratch("c1882-aaaaaaaa-3fa9c1.md"), "x");
+		expect(write(B, scratch("c1882-aaaaaaaa-3fa9c1.md"))).toContain(
+			"c1882-aaaaaaaa-3fa9c1-bbbbbbbb.md",
+		);
+	});
+
 	it("on a name carrying the session's id anywhere but its suffix", () => {
 		fs.writeFileSync(scratch("x-bbbbbbbb-old.md"), "x");
 		expect(write(B, scratch("x-bbbbbbbb-old.md"))).toContain(
@@ -132,6 +155,11 @@ describe("never refused", () => {
 	it("on a name already carrying this session's suffix", () => {
 		fs.writeFileSync(scratch("c1882-bbbbbbbb.md"), "x");
 		expect(write(B, scratch("c1882-bbbbbbbb.md"))).toBeNull();
+	});
+
+	it("on a name ending in one of this session's agent scratch stems (#7432)", () => {
+		fs.writeFileSync(scratch("c1882-bbbbbbbb-3fa9c1.md"), "x");
+		expect(write(B, scratch("c1882-bbbbbbbb-3fa9c1.md"))).toBeNull();
 	});
 
 	it("outside .claude/tmp/, an existing file included", () => {
