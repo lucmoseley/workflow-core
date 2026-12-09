@@ -487,6 +487,12 @@ def test_only_the_claims_own_segment_names_its_tracker(
         pytest.param("echo 'open; gh issue close 2", [], [], id="unterminated"),
         pytest.param('grep x <<< "$v"\ngh issue close 5', [], [5], id="here-string"),
         pytest.param(
+            'gh issue comment 1 --body "$(cat <<\'EOF\'\nsays "hi\nEOF\n)"\ngh issue close 8',
+            [],
+            [8],
+            id="quote-in-heredoc-in-substitution",
+        ),
+        pytest.param(
             "node scripts/resolve-ticket.js --comment-file 7 '#8'",
             [],
             [8],

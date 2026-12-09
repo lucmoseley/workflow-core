@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import transcript_corpus as tc
 from fail_open import expected, fail_open
 from is_under import relative_under
+from shell_words import commands, from_program, script_args
 from wfc_bin import bin_path
 
 TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
@@ -40,27 +41,6 @@ ISSUE_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node li
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
 REPO_NAME = re.compile(r"[\w.-]+/[\w.-]+")
-ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
-WRAPPER_WORDS = (
-    "env",
-    "setsid",
-    "nohup",
-    "time",
-    "exec",
-    "command",
-    "do",
-    "then",
-    "else",
-    "elif",
-    "if",
-    "while",
-    "until",
-    "!",
-    "{",
-)
-HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([^\s'\";&|()<>]+)\1")
-BG_RUN = "bg-run.sh"
-LAUNCHER = "resolve-core.js"
 ISSUE_NUMBER = re.compile(r"#?\d+")
 VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
@@ -149,104 +129,6 @@ def ts_of(s):
 
 def iso(t):
     return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _skip_heredocs(cmd, i, delims):
-    for d in delims:
-        while i < len(cmd):
-            nl = cmd.find("\n", i)
-            line, i = (cmd[i:], len(cmd)) if nl < 0 else (cmd[i:nl], nl + 1)
-            if line.strip() == d:
-                break
-    return i
-
-
-def _quoted_end(cmd, i):
-    q = cmd[i]
-    j = i + 1
-    while j < len(cmd) and cmd[j] != q:
-        j += 2 if q == '"' and cmd[j] == "\\" else 1
-    return j if j < len(cmd) else None
-
-
-def commands(cmd):
-    cmds, words, word, delims = [], [], None, []
-    i = 0
-    while i < len(cmd):
-        ch = cmd[i]
-        heredoc = HEREDOC.match(cmd, i) if ch == "<" else None
-        if ch in " \t\r;&|()\n" or heredoc:
-            if word is not None:
-                words.append(word)
-                word = None
-            if heredoc:
-                delims.append(heredoc.group(2))
-                i = heredoc.end()
-                continue
-            if ch not in " \t\r" and words:
-                cmds.append(words)
-                words = []
-            i += 1
-            if ch == "\n" and delims:
-                i, delims = _skip_heredocs(cmd, i, delims), []
-        elif ch == "#" and word is None:
-            nl = cmd.find("\n", i)
-            i = len(cmd) if nl < 0 else nl
-        elif cmd.startswith("\\\n", i):
-            i += 2
-        elif ch == "\\":
-            word = (word or "") + cmd[i + 1 : i + 2]
-            i += 2
-        elif ch in "'\"":
-            j = _quoted_end(cmd, i)
-            if j is None:
-                return []
-            word = (word or "") + cmd[i + 1 : j]
-            i = j + 1
-        else:
-            word = (word or "") + ch
-            i += 1
-    if word is not None:
-        words.append(word)
-    if words:
-        cmds.append(words)
-    return [inner for words in cmds for inner in _inline_scripts(words)]
-
-
-def _inline_scripts(words):
-    run = from_program(words)
-    if run[:1] in (["bash"], ["sh"]) and "-c" in run[:-1]:
-        return commands(run[run.index("-c") + 1])
-    return [words]
-
-
-def from_program(words):
-    while words:
-        if ASSIGNMENT.match(words[0]) or words[0] in WRAPPER_WORDS:
-            words = words[1:]
-        elif words[0] in ("bash", "sh") and words[1:2] and words[1].endswith(BG_RUN):
-            words = words[1:]
-        elif words[0].endswith(BG_RUN) and words[1:2] == ["run"]:
-            words = words[3:]
-        elif words[0] == "timeout":
-            words = words[1:]
-            while words and words[0].startswith("-"):
-                words = words[2:] if words[0] in ("-k", "-s") else words[1:]
-            words = words[1:]
-        else:
-            break
-    return words
-
-
-def script_args(words, name):
-    words = from_program(words)
-    if words[:1] == ["node"]:
-        words = words[1:]
-    if words and words[0].endswith(LAUNCHER):
-        words = words[1:]
-    if words and (words[0] == name or words[0].endswith("/" + name)):
-        return words[1:]
-    return None
 
 
 def issue_arg(args):
