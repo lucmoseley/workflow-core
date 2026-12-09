@@ -453,31 +453,9 @@ def test_only_the_claims_own_segment_names_its_tracker(
 
 
 # #7433
-@pytest.mark.parametrize(
-    ("cmd", "claims", "closes"),
-    [
-        pytest.param("node scripts/claim-issue.js 42", [42], [], id="claim"),
-        pytest.param("X=1 node /a/scripts/claim-issue.js --x 7", [7], [], id="flags"),
-        pytest.param("timeout -k 5 60 gh issue close 6", [], [6], id="close"),
-        pytest.param("gh issue edit 3 --add-assignee @me", [3], [], id="assign"),
-        pytest.param("gh issue edit 3 --add-label x", [], [], id="edit-no-assign"),
-        pytest.param("echo claim-issue.js 5", [], [], id="not-the-command"),
-        pytest.param(
-            "node scripts/resolve-ticket.js --comment-file 7 '#8'",
-            [],
-            [8],
-            id="number-after-flags",
-        ),
-    ],
-)
-def test_only_a_commands_own_words_claim_or_close(cmd, claims, closes):
-    words = c.commands(cmd)
-    assert [n for w in words if (n := c.claim_of(w)) is not None] == claims
-    assert [n for w in words if (n := c.close_of(w)) is not None] == closes
-
-
-# #7433
-def test_a_notification_mid_reply_is_processing_not_bgwait(tmp_path, monkeypatch):
+def test_a_notification_mid_reply_is_processing_unlike_a_wait_on_a_background_call(
+    tmp_path, monkeypatch
+):
     notif = "<task-notification>\n<tool-use-id>gone</tool-use-id>\n</task-notification>"
     records = ticket_session()[:2] + [
         assistant(10, "m2", ("c2", "Read", {"file_path": "x"})),
@@ -507,36 +485,6 @@ def test_fixture_text_claims_nothing_beside_the_real_claim(
     assert row["issue"] == 42
     assert open_doc(tmp_path)["open"] == []
     assert "o/r" not in capsys.readouterr().err
-
-
-# #7433
-@pytest.mark.parametrize(
-    ("cmd", "landed"),
-    [
-        pytest.param("node scripts/session-checkout.js land", True, id="land"),
-        pytest.param("git -C w push origin HEAD", True, id="git-push"),
-        pytest.param("timeout 60 node scripts/lander.js", True, id="lander"),
-        pytest.param('git commit -m "then git push"', False, id="quoted-push"),
-        pytest.param(
-            "setsid nohup bash -c 'node scripts/session-checkout.js land > l 2>&1'",
-            True,
-            id="bash-c",
-        ),
-        pytest.param(
-            "bash scripts/bg-run.sh run l1 node scripts/session-checkout.js land",
-            True,
-            id="bg-run",
-        ),
-        pytest.param("echo session-checkout.js land", False, id="not-the-command"),
-        pytest.param(
-            "node scripts/lib/resolve-core.js scripts/session-checkout.js land",
-            True,
-            id="launcher",
-        ),
-    ],
-)
-def test_only_a_commands_own_words_land(cmd, landed):
-    assert any(c.lands(w) for w in c.commands(cmd)) is landed
 
 
 def test_a_transcript_gone_since_listing_is_skipped_quietly(

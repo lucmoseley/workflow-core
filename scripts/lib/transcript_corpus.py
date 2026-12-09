@@ -2,6 +2,7 @@ import functools
 import glob
 import json
 import os
+import re
 from collections import defaultdict
 
 from fail_open import expected, fail_open, tallied
@@ -9,6 +10,7 @@ from host_root import host_root
 from is_under import relative_under
 from project_slug import project_slug
 
+NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 UNREADABLE = "unreadable files"
 UNPARSED = "unparsed lines"
 

@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import transcript_corpus as tc
 from fail_open import expected, fail_open
 from is_under import relative_under
-from shell_words import commands, from_program, script_args
+from shell_words import commands, script_args
+from ticket_commands import claim_of, close_of, lands
 from wfc_bin import bin_path
 
 TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
@@ -41,8 +42,6 @@ ISSUE_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node li
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
 REPO_NAME = re.compile(r"[\w.-]+/[\w.-]+")
-ISSUE_NUMBER = re.compile(r"#?\d+")
-VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
 CLAIM_NEEDLES = (b"claim-issue.js", b"--add-assignee", b"--assign-self")
 NEEDLE_OVERLAP = max(map(len, CLAIM_NEEDLES)) - 1
@@ -95,7 +94,6 @@ TOOL_CLASSES = {
 }
 BGRUN_RUN = re.compile(r"bg-run\.sh\s+run\s+(\S+)\s+([^\n;&|]*)")
 BGRUN_WAIT = re.compile(r"bg-run\.sh\s+(?:wait|check)\s+(\S+)")
-NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 SKIP_PREFIXES = (
     '{"type":"api-request',
     '{"type":"data-flow',
@@ -131,63 +129,11 @@ def iso(t):
     return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def issue_arg(args):
-    rest = iter(args)
-    for a in rest:
-        if ISSUE_NUMBER.fullmatch(a):
-            return int(a.lstrip("#"))
-        if a in VALUE_FLAGS:
-            next(rest, None)
-    return None
-
-
-def gh_issue(words, verb):
-    words = from_program(words)
-    if words[:3] == ["gh", "issue", verb] and len(words) > 3 and words[3].isdigit():
-        return int(words[3])
-    return None
-
-
 def repo_flag(words):
     for flag, value in itertools.pairwise(words):
         if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
             return value
     return None
-
-
-def claim_of(words):
-    n = gh_issue(words, "edit")
-    if n is not None:
-        return n if "--add-assignee" in words and "@me" in words else None
-    args = script_args(words, "claim-issue.js")
-    return None if args is None else issue_arg(args)
-
-
-def close_of(words):
-    n = gh_issue(words, "close")
-    if n is not None:
-        return n
-    args = script_args(words, "resolve-ticket.js")
-    return None if args is None else issue_arg(args)
-
-
-def git_subcommand(words):
-    words = from_program(words)
-    if words[:1] != ["git"]:
-        return None
-    rest = words[1:]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
-    return rest[0] if rest else None
-
-
-def lands(words):
-    checkout = script_args(words, "session-checkout.js")
-    return (
-        (checkout is not None and checkout[:1] == ["land"])
-        or script_args(words, "lander.js") is not None
-        or git_subcommand(words) == "push"
-    )
 
 
 def assigns_self(words):
@@ -289,7 +235,7 @@ class Session:
                 self._notif(ts, txt)
 
     def _notif(self, ts, txt):
-        mm = NOTIF_ID.search(txt)
+        mm = tc.NOTIF_ID.search(txt)
         self.ev.append((ts, "N", mm.group(1) if mm else None))
 
     def _assistant(self, ts, r):
@@ -569,7 +515,7 @@ def review_rounds(s, t0, t1):
     notif_at = {}
     for t, txt in s.notifs:
         if t0 <= t <= t1:
-            m = NOTIF_ID.search(txt)
+            m = tc.NOTIF_ID.search(txt)
             if m and m.group(1) not in notif_at:
                 notif_at[m.group(1)] = t
     useseq = [u for u in s.uses if t0 <= u.ts <= t1]
