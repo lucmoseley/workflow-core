@@ -136,15 +136,24 @@ def background_test(minute):
 
 
 # #7444
-def test_an_away_summary_inside_a_background_test_wait_stays_active(tmp_path):
+@pytest.mark.parametrize(
+    ("mark", "minutes"),
+    [
+        pytest.param(AWAY_SUMMARY, 16, id="away-summary-stays-active"),
+        pytest.param(RESUME_HOOK, 7, id="resume-closes-the-gap"),
+    ],
+)
+def test_inside_a_background_test_wait_an_away_summary_stays_active_a_resume_not(
+    tmp_path, mark, minutes
+):
     records = [
         *background_test(0),
         turn(1, tool=False),
-        stamped(10, **AWAY_SUMMARY),
+        stamped(10, **mark),
         stamped(15, type="user", message={"content": TEST_NOTIF}),
         turn(16, tool=False),
     ]
-    assert active_minutes(tmp_path, records) == 16
+    assert active_minutes(tmp_path, records) == minutes
 
 
 # #7444
