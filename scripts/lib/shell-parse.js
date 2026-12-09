@@ -17,6 +17,7 @@ const {
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
+	EXPANSION_PAIRS,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -2661,7 +2662,7 @@ const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
 const EVALUATING_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
 
-/** @param {{ text: string, known: boolean }} word */
+/** @param {WordRead} word */
 const isPlainOptionWord = ({ text, known }) =>
 	known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
 
@@ -8689,11 +8690,11 @@ const ASSIGNMENT_REGIONS = [
 ];
 
 const EXPANSION_OPENERS = [
-	{ open: "$((", nest: "(", close: ")" },
-	{ open: "$[", nest: "[", close: "]" },
+	{ open: "$((", nests: "(", close: ")" },
+	EXPANSION_PAIRS.B,
 ];
 
-const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
+const ARITHMETIC_COMMAND = { open: "((", nests: "(", close: ")" };
 
 const TEST_HEADS = new Set(["[[", "[", "test"]);
 
@@ -8935,7 +8936,7 @@ function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
 	);
 }
 
-/** @typedef {{ open: string, nest: string, close: string }} ArithmeticOpener */
+/** @typedef {import("./shell-words.js").MatchedPair} ArithmeticOpener */
 
 /**
  * @param {string} text @param {ArithmeticOpener} opener
@@ -8958,11 +8959,11 @@ function hasEvaluatingArithmetic(text, opener, isNumberName) {
 }
 
 /** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
-function bodyBeforeClose(text, from, { nest, close }) {
+function bodyBeforeClose(text, from, { nests, close }) {
 	let depth = 1;
 	for (let k = from; k < text.length; k++) {
-		const c = text[k];
-		if (c === nest) depth++;
+		const c = text.charAt(k);
+		if (nests.includes(c)) depth++;
 		else if (c === close && --depth === 0) return text.slice(from, k);
 	}
 	return text.slice(from);
@@ -11582,6 +11583,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
+ * @typedef {import("./shell-words.js").WordRead} WordRead
  * @typedef {import("./shell-words.js").EnvClear} EnvClear
  * @typedef {import("./shell-words.js").RunEnv} RunEnv
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
@@ -11995,7 +11997,7 @@ function queueFindExecs(st, spans) {
 }
 
 /**
- * @param {{ text: string, known: boolean }[]} read
+ * @param {WordRead[]} read
  * @param {number} at
  * @param {boolean} batches
  * @returns {number[]}
@@ -12553,7 +12555,7 @@ const LITERAL_SETTLERS = Object.freeze({
  * @param {Pick<CommandRun, "words" | "launched">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
- * @param {{ asWritten?: boolean }} [opts]
+ * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function evalText({ words, launched }, spans, settlers, opts = {}) {
@@ -12568,7 +12570,9 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 		settlers,
 		spans,
 		join: evalArgsText,
-		keepUnsettled: opts.asWritten,
+		scriptFallback: opts.keepUnsettled
+			? (w) => literal(w, spans).text
+			: undefined,
 	});
 }
 
@@ -12587,7 +12591,7 @@ function commandEvalText(text) {
 		{ words: run.words, launched: null },
 		parsed.spans,
 		LITERAL_SETTLERS,
-		{ asWritten: true },
+		{ keepUnsettled: true },
 	);
 }
 
@@ -12598,10 +12602,13 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, keepUnsettled?: boolean }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
+function readScript(
+	words,
+	{ settlers, spans, join, scriptFallback = () => null },
+) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
@@ -12609,8 +12616,7 @@ function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
 			(w) =>
 				settledWordText(w, spans, (word) =>
 					settlers.settleScriptWord(word, mode),
-				) ??
-				(keepUnsettled && mode === "script" ? literal(w, spans).text : null),
+				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
 	const text = read("script");
 	return text === null

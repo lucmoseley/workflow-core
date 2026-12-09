@@ -78,6 +78,16 @@ const readDenyReason = (command: string) => {
 	return reason;
 };
 
+const readLoggedDeny = (command: string) => {
+	const { output, logs } = runCore(
+		"guard-suite-background",
+		buildToolCall("Bash", { command }),
+		{ root: dir },
+	);
+	expect(output?.permissionDecision, command).toBe("deny");
+	return { reason: output?.permissionDecisionReason ?? "", logs };
+};
+
 const cutFixLine = (reason: string) => reason.split("\nThis suite is ")[0];
 
 const heredocWrite = (body: string) =>
@@ -1024,7 +1034,7 @@ describe("lib/suite-background.js", () => {
 		},
 	);
 
-	it("drops every wrapper one typed word holds, in one edit (#7043)", () => {
+	it("drops every wrapper one typed word holds, in one edit (#7043, #7091)", () => {
 		for (const [command, fix] of [
 			['x="nohup setsid"; $x npm run test &', 'x="nohup setsid"; npm run test'],
 			[
@@ -1048,6 +1058,11 @@ describe("lib/suite-background.js", () => {
 				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
 			],
 			["timeout 9 env timeout 9 npm run test", "env npm run test"],
+			['x="setsid nohup"; $x npm run test &', 'x="setsid nohup"; npm run test'],
+			[
+				'x="nohup nohup npm run test"; $x &',
+				'x="nohup nohup npm run test"; npm run test',
+			],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
@@ -1156,22 +1171,29 @@ describe("lib/suite-background.js", () => {
 				"timeout 590 $(echo npm) run test",
 			],
 		]) {
-			const { output, logs } = runCore(
-				"guard-suite-background",
-				buildToolCall("Bash", { command }),
-				{ root: dir },
-			);
-			expect(output?.permissionDecision, command).toBe("deny");
+			const { reason, logs } = readLoggedDeny(command);
 			expect(logs, command).toContain(
 				"a shell timeout wraps an expansion standing as the command word, so the launch's words are not known — the deny re-issues the command as typed",
 			);
-			expect(
-				cutFixLine(output?.permissionDecisionReason ?? "").replace(
-					FIX_OPENER,
-					"",
-				),
-				command,
-			).toBe(fix);
+			expect(cutFixLine(reason).replace(FIX_OPENER, ""), command).toBe(fix);
+		}
+	});
+
+	it("re-issues as typed, and logs it, a detacher in a heredoc body's substitution, which has no place in the typed text (#7091)", () => {
+		for (const [command, detachers] of [
+			["cat <<EOF\n$(nohup npm run test)\nEOF", ["nohup"]],
+			["cat <<EOF\n`x=nohup; $x npm run test`\nEOF", ["nohup"]],
+			[
+				"cat <<EOF; echo\n$(nohup setsid npm run test)\nEOF",
+				["nohup", "setsid"],
+			],
+		] as const) {
+			const { reason, logs } = readLoggedDeny(command);
+			for (const detacher of detachers)
+				expect(logs, command).toContain(
+					`suite-background: the detacher \`${detacher}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+				);
+			expect(reissueIn(cutFixLine(reason)), command).toBe(command);
 		}
 	});
 
@@ -1525,18 +1547,11 @@ describe("lib/suite-background.js", () => {
 	it("re-issues an edit overlapping another as typed, and logs it (#5890)", () => {
 		const command =
 			'timeout 590 npm run test -- -t "$(timeout 590 npm run test)"  --queue';
-		const { output, logs } = runCore(
-			"guard-suite-background",
-			buildToolCall("Bash", { command }),
-			{ root: dir },
-		);
-		expect(output?.permissionDecision).toBe("deny");
+		const { reason, logs } = readLoggedDeny(command);
 		expect(logs).toContain(
 			"a timed launch has no place of its own in the typed command — the deny re-issues it as typed",
 		);
-		expect(output?.permissionDecisionReason?.split("\n")[0]).toContain(
-			"timeout 590",
-		);
+		expect(reason.split("\n")[0]).toContain("timeout 590");
 	});
 
 	it("re-issues a timed script as one single-quoted word where its own quotes cannot hold the rewrite (#5874)", () => {

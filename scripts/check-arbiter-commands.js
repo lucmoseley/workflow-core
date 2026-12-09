@@ -6,7 +6,6 @@ const {
 	heresySpec,
 } = require("./lib/heresy-scan.js");
 const { runCheck } = require("./lib/check");
-const { exemptMarker } = require("./lib/exempt-markers.js");
 
 const ARBITER = "session-arbiter\\.js";
 const NODE = "node +(?:--?[\\w=.-]+ +)*";
@@ -27,7 +26,6 @@ const HAND_SPELT = new RegExp(
 const LITERAL_PATH = new RegExp(
 	`${NODE}["']?(?:\\.{1,2}/)*(?:scripts/)?${ARBITER}`,
 );
-const EXEMPT = exemptMarker("arbiter-literal");
 const BUILDER = "scripts/lib/build-arbiter-command.js";
 
 const FIX = `print it through ${TAG} from ${BUILDER}, its words bare, as scripts/lib/tracker-ops.js does: \${${TAG}\`release \${path}\`}`;
@@ -39,7 +37,6 @@ function findHandSpelt(program) {
 	const literal = parseLineSites(
 		program,
 		(line, i) => LITERAL_PATH.test(line) && !wordLines.has(i + 1),
-		EXEMPT,
 	);
 	return [...withWord, ...literal];
 }
@@ -59,7 +56,7 @@ const SPEC = heresySpec({
 	summary: { phrase: "spell an arbiter command by hand", fix: FIX },
 	finish(_ctx, scanned) {
 		return {
-			okLine: `${scanned} program(s), no arbiter command spelt by hand but a marked literal.`,
+			okLine: `${scanned} program(s), no arbiter command spelt by hand.`,
 			noun: "hand-spelt arbiter command(s)",
 		};
 	},

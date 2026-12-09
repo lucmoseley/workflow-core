@@ -295,8 +295,9 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 		'eval "cd $y; cd /srv/cc; gh issue create -t x"',
 		'eval cd /srv/cc ";" gh issue create $y',
 		'eval "cd /srv/cc; $y issue create -t x"',
+		'D="/srv/cc; gh"; eval "cd $D issue create $y"',
 	])(
-		"refuses %s, eval text read through shell-parse's script reader with an outer name it cannot settle (#6998)",
+		"refuses %s, an eval that moves into the clone beside an outer name it cannot settle (#6998)",
 		(command) => {
 			expect(movedVerdict(command)).toBe("deny");
 			expect(faults).toEqual([]);
@@ -308,6 +309,15 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 			"allow",
 		);
 		expect(faults).toEqual([]);
+	});
+
+	it("fails open, recorded, on eval text whose cd reads a name its own prefix assigns, as bash expands it before the assignment (#6998)", () => {
+		expect(movedVerdict('D=/srv/cc eval "cd $D; gh issue create $y"')).toBe(
+			"allow",
+		);
+		expect(faults).toEqual([
+			"could not tell which directory a gh write runs in — its clone's remotes unchecked for an Anthropic repo",
+		]);
 	});
 
 	it("allows it where every directory it may stand in is another repo's clone", () => {
