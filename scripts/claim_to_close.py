@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import glob
+import itertools
 import json
 import math
 import os
@@ -38,18 +39,30 @@ GH_TRIES = 2  # #6234 guess: one retry clears gh's occasional empty reply
 ISSUE_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
-CLAIM_RES = [
-    re.compile(r"claim-issue\.js\s+(?:--?\S+\s+)*#?(\d+)"),
-    re.compile(r"gh\s+issue\s+edit\s+#?(\d+).*--add-assignee\s+@me"),
-]
-ASSIGN_SELF = re.compile(r"file-issue\.js.*--assign-self")
-CLOSE_RES = [
-    re.compile(r"resolve-ticket\.js\s+(?:--?\S+\s+)*#?(\d+)"),
-    re.compile(r"gh\s+issue\s+close\s+#?(\d+)"),
-]
-LAND_RE = re.compile(r"session-checkout\.js\s+land|\blander\.js|\bgit\s+push\b")
-REPO_FLAG = re.compile(r"(?:--repo|-R)\s+([\w.-]+/[\w.-]+)")
-SEGMENT_SPLIT = re.compile(r"[;&|\n]+")
+REPO_NAME = re.compile(r"[\w.-]+/[\w.-]+")
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
+WRAPPER_WORDS = (
+    "env",
+    "setsid",
+    "nohup",
+    "time",
+    "exec",
+    "command",
+    "do",
+    "then",
+    "else",
+    "elif",
+    "if",
+    "while",
+    "until",
+    "!",
+    "{",
+)
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([^\s'\";&|()<>]+)\1")
+BG_RUN = "bg-run.sh"
+LAUNCHER = "resolve-core.js"
+ISSUE_NUMBER = re.compile(r"#?\d+")
+VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
 CLAIM_NEEDLES = (b"claim-issue.js", b"--add-assignee", b"--assign-self")
 NEEDLE_OVERLAP = max(map(len, CLAIM_NEEDLES)) - 1
@@ -136,6 +149,168 @@ def ts_of(s):
 
 def iso(t):
     return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _skip_heredocs(cmd, i, delims):
+    for d in delims:
+        while i < len(cmd):
+            nl = cmd.find("\n", i)
+            line, i = (cmd[i:], len(cmd)) if nl < 0 else (cmd[i:nl], nl + 1)
+            if line.strip() == d:
+                break
+    return i
+
+
+def _quoted_end(cmd, i):
+    q = cmd[i]
+    j = i + 1
+    while j < len(cmd) and cmd[j] != q:
+        j += 2 if q == '"' and cmd[j] == "\\" else 1
+    return j if j < len(cmd) else None
+
+
+def commands(cmd):
+    cmds, words, word, delims = [], [], None, []
+    i = 0
+    while i < len(cmd):
+        ch = cmd[i]
+        heredoc = HEREDOC.match(cmd, i) if ch == "<" else None
+        if ch in " \t\r;&|()\n" or heredoc:
+            if word is not None:
+                words.append(word)
+                word = None
+            if heredoc:
+                delims.append(heredoc.group(2))
+                i = heredoc.end()
+                continue
+            if ch not in " \t\r" and words:
+                cmds.append(words)
+                words = []
+            i += 1
+            if ch == "\n" and delims:
+                i, delims = _skip_heredocs(cmd, i, delims), []
+        elif ch == "#" and word is None:
+            nl = cmd.find("\n", i)
+            i = len(cmd) if nl < 0 else nl
+        elif cmd.startswith("\\\n", i):
+            i += 2
+        elif ch == "\\":
+            word = (word or "") + cmd[i + 1 : i + 2]
+            i += 2
+        elif ch in "'\"":
+            j = _quoted_end(cmd, i)
+            if j is None:
+                return []
+            word = (word or "") + cmd[i + 1 : j]
+            i = j + 1
+        else:
+            word = (word or "") + ch
+            i += 1
+    if word is not None:
+        words.append(word)
+    if words:
+        cmds.append(words)
+    return [inner for words in cmds for inner in _inline_scripts(words)]
+
+
+def _inline_scripts(words):
+    run = from_program(words)
+    if run[:1] in (["bash"], ["sh"]) and "-c" in run[:-1]:
+        return commands(run[run.index("-c") + 1])
+    return [words]
+
+
+def from_program(words):
+    while words:
+        if ASSIGNMENT.match(words[0]) or words[0] in WRAPPER_WORDS:
+            words = words[1:]
+        elif words[0] in ("bash", "sh") and words[1:2] and words[1].endswith(BG_RUN):
+            words = words[1:]
+        elif words[0].endswith(BG_RUN) and words[1:2] == ["run"]:
+            words = words[3:]
+        elif words[0] == "timeout":
+            words = words[1:]
+            while words and words[0].startswith("-"):
+                words = words[2:] if words[0] in ("-k", "-s") else words[1:]
+            words = words[1:]
+        else:
+            break
+    return words
+
+
+def script_args(words, name):
+    words = from_program(words)
+    if words[:1] == ["node"]:
+        words = words[1:]
+    if words and words[0].endswith(LAUNCHER):
+        words = words[1:]
+    if words and (words[0] == name or words[0].endswith("/" + name)):
+        return words[1:]
+    return None
+
+
+def issue_arg(args):
+    rest = iter(args)
+    for a in rest:
+        if ISSUE_NUMBER.fullmatch(a):
+            return int(a.lstrip("#"))
+        if a in VALUE_FLAGS:
+            next(rest, None)
+    return None
+
+
+def gh_issue(words, verb):
+    words = from_program(words)
+    if words[:3] == ["gh", "issue", verb] and len(words) > 3 and words[3].isdigit():
+        return int(words[3])
+    return None
+
+
+def repo_flag(words):
+    for flag, value in itertools.pairwise(words):
+        if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
+            return value
+    return None
+
+
+def claim_of(words):
+    n = gh_issue(words, "edit")
+    if n is not None:
+        return n if "--add-assignee" in words and "@me" in words else None
+    args = script_args(words, "claim-issue.js")
+    return None if args is None else issue_arg(args)
+
+
+def close_of(words):
+    n = gh_issue(words, "close")
+    if n is not None:
+        return n
+    args = script_args(words, "resolve-ticket.js")
+    return None if args is None else issue_arg(args)
+
+
+def git_subcommand(words):
+    words = from_program(words)
+    if words[:1] != ["git"]:
+        return None
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+    return rest[0] if rest else None
+
+
+def lands(words):
+    checkout = script_args(words, "session-checkout.js")
+    return (
+        (checkout is not None and checkout[:1] == ["land"])
+        or script_args(words, "lander.js") is not None
+        or git_subcommand(words) == "push"
+    )
+
+
+def assigns_self(words):
+    args = script_args(words, "file-issue.js")
+    return args is not None and "--assign-self" in args
 
 
 def bash_class(cmd):
@@ -280,21 +455,17 @@ class Session:
         }
         if name != "Bash":
             return
-        segs = SEGMENT_SPLIT.split(cmd.replace("\\\n", " "))
-        for seg in segs:
-            rf = REPO_FLAG.search(seg)
-            for rx in CLAIM_RES:
-                for mm in rx.finditer(seg):
-                    self.claims.append(
-                        (ts, int(mm.group(1)), rf.group(1) if rf else None)
-                    )
-        if any(ASSIGN_SELF.search(seg) for seg in segs):
-            self.pending_assign[b["id"]] = True
-        for rx in CLOSE_RES:
-            for mm in rx.finditer(cmd):
-                self.close_tool[b["id"]] = int(mm.group(1))
-        if LAND_RE.search(cmd):
-            self.land_tool[b["id"]] = True
+        for words in commands(cmd):
+            n = claim_of(words)
+            if n is not None:
+                self.claims.append((ts, n, repo_flag(words)))
+            if assigns_self(words):
+                self.pending_assign[b["id"]] = True
+            n = close_of(words)
+            if n is not None:
+                self.close_tool[b["id"]] = n
+            if lands(words):
+                self.land_tool[b["id"]] = True
 
     def _user(self, ts, r):
         m = r.get("message") or {}
@@ -433,7 +604,7 @@ def _tool_segments(tb, ts, nts):
     return [(ts, nts, "tool:" + tb["cls"], None)]
 
 
-def _decided(nkind, ndata, *, idle_gap, msgs, tools):
+def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
     if nkind == "C":
         return "compaction", None
     if nkind == "A":
@@ -445,6 +616,8 @@ def _decided(nkind, ndata, *, idle_gap, msgs, tools):
         return "model", mid
     if nkind == "H":
         return "founder_wait", None
+    if nkind in ("N", "P") and not idle:
+        return "model", None
     if nkind == "N":
         t = tools.get(ndata)
         return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", None
@@ -487,6 +660,7 @@ def attribute(ev, tools, msgs):
         decided, mid = _decided(
             nkind,
             ndata,
+            idle=idle,
             idle_gap=idle and nts - pending_start > IDLE_GAP_S,
             msgs=msgs,
             tools=tools,
@@ -502,7 +676,9 @@ def roll(c):
         return ROLL[c]
     if c.startswith("stall:"):
         return "stall_over_cap"
-    if c.startswith(("tool:", "bgwait:")):
+    if c.startswith("bgwait:"):
+        return "BGWAIT"
+    if c.startswith("tool:"):
         return c.split(":", 1)[1]
     return c
 
@@ -574,6 +750,7 @@ def window_row(s, w, segs):
     calls = [t for t in s.tools.values() if a <= t["start"] <= b]
     per_msg = Counter(t["mid"] for t in calls)
     founder, stall = cls.pop("FOUNDER", 0.0), cls.pop("stall_over_cap", 0.0)
+    bgwait = cls.pop("BGWAIT", 0.0)
     rounds = review_rounds(s, a, b)
     return {
         "issue": w["n"],
@@ -581,9 +758,10 @@ def window_row(s, w, segs):
         "close_kind": w["close_kind"],
         "claim": iso(a),
         "close": iso(b),
-        "processing_min": round((b - a - founder - stall) / 60, 2),
+        "processing_min": round((b - a - founder - stall - bgwait) / 60, 2),
         "founder_wait_min": round(founder / 60, 2),
         "stall_min": round(stall / 60, 2),
+        "bgwait_min": round(bgwait / 60, 2),
         "classes": {
             k: round(v / 60, 2) for k, v in sorted(cls.items()) if round(v / 60, 2)
         },
@@ -811,6 +989,7 @@ FIELDS = (
     "processing_min",
     "founder_wait_min",
     "stall_min",
+    "bgwait_min",
     "classes",
     "responses",
     "tool_calls",

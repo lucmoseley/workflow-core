@@ -480,7 +480,7 @@ function start(parsed) {
 			},
 		);
 		if ("refused" in plan) return { at, plan };
-		if (plan.write) writeControlFile(plan.write);
+		if (plan.write) writeControlFile(plan.write, buildCommandWriter("start"));
 		if (plan.action === "start") updateState(runForgotten(), log);
 		return { at, plan };
 	});
@@ -566,11 +566,14 @@ function stop() {
 	const written = withControlLock(() => {
 		const control = readControlFile(log);
 		if (control && !control.stopRequested)
-			writeControlFile({
-				...control,
-				stopRequested: true,
-				stopRequestedAt: now(),
-			});
+			writeControlFile(
+				{
+					...control,
+					stopRequested: true,
+					stopRequestedAt: now(),
+				},
+				buildCommandWriter("stop"),
+			);
 	});
 	if ("busy" in written)
 		return refuseWrite("stop not recorded", buildBusyRefusal(written.busy));
@@ -592,6 +595,13 @@ function noteSetSource(line) {
 		writeFd(2, `refill loop: not logged: ${line}: ${buildErrorText(e)}\n`);
 	}
 }
+
+/** @param {string} command */
+const buildCommandWriter = (command) => ({
+	source: `${command} from ${commands.buildSetSource(process.env)}`,
+	log: noteSetSource,
+	now,
+});
 
 /** @param {import("./lib/cli-args").Parsed} parsed */
 function set(parsed) {
@@ -616,7 +626,7 @@ function set(parsed) {
 			},
 		);
 		if ("write" in plan && plan.write) {
-			writeControlFile(plan.write);
+			writeControlFile(plan.write, buildCommandWriter("set"));
 			const line = commands.buildSetPauseLogLine(plan, process.env);
 			if (line !== null) noteSetSource(line);
 		}

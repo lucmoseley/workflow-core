@@ -1472,7 +1472,9 @@ describe("a ticked repo its owner opts out, on the real tick (#4188)", () => {
 		const r = await settled(running, "run past an opt-out");
 
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(`unticked: ${repo} (opted out)`);
+		expect(r.stdout).toContain(
+			`scope change by the refill loop (the opt-out untick): unticked ${repo}; repos before [${repo}], after []`,
+		);
 		expect(readControl().scope.repos).toEqual([]);
 	});
 });

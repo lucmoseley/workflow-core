@@ -233,7 +233,7 @@ describe("check-idle-efforts.js", () => {
 		expect(r.calls.sort()).toEqual(["o/core", "o/product"]);
 		expect(r.out).toContain(STOP_LINE);
 		expect(r.out).toContain(
-			"o/core: 1 idle past 2 days (the refill loop does not serve it); oldest #3 (issue 3), idle 10.0 days; skip reason: none, the launch filter passes it",
+			"o/core: 1 idle past 2 days (the refill loop does not serve it; no scope change on record); oldest #3 (issue 3), idle 10.0 days; skip reason: none, the launch filter passes it",
 		);
 		expect(r.out).toContain("  urgent #8 (issue 8), idle 10.0 days");
 		expect(r.out).toContain("WARN:");
@@ -312,7 +312,7 @@ describe("check-idle-efforts.js", () => {
 				"o/product": [buildNode(1), buildNode(2), buildNode(3)],
 			});
 			expect(r.out).toContain(
-				"o/product: 1 idle past 2 days (the refill loop does not serve it); oldest #1 (issue 1), idle 5.0 days; skip reason: stopped on its weekly limit (reset Fri)",
+				"o/product: 1 idle past 2 days (the refill loop does not serve it; no scope change on record); oldest #1 (issue 1), idle 5.0 days; skip reason: stopped on its weekly limit (reset Fri)",
 			);
 		});
 	});

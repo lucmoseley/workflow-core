@@ -165,7 +165,7 @@
 			"why": "an out-of-scope entry states the current rule citing the requesting issues by number, with no prior-requests list (#2259 row 1, #3358)"
 		},
 		".agents/skills/wayfinder/SKILL.md": {
-			"editedHash": "9381e7d1b8725feb407c3d4ffdf6afb9a85fe5bc0c3a45cf04f1dc89ee9a65d5",
+			"editedHash": "31d5baf72b94834784a850b413cfbe33f6dae4a6bbd5ffec5ac75c5d4d6d78bc",
 			"issue": 7431,
 			"why": "the hand-off check after claiming (#2391, #4244, #4506); the HITL paragraph's house-decision gloss and its research-settled ticket line (#1701, #1706); v1.3.2's line that wayfinder: labels are the only labels a map and its tickets carry declined, since every map and ticket here also carries a takes: label (docs/agents/triage-labels.md); step 5's research subagent appends to .claude/tmp/research-<name>.md, posted on the ticket, in place of a pushed research/<name> branch, which branch-publish refuses (#2335, #4633); the Task type and step 5 file a build as wayfinder:task + kind:ticket + takes:implement, off the frontier, blocking what waits on it (#7431)"
 		},

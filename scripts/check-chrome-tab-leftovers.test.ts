@@ -279,6 +279,19 @@ describe("the window", () => {
 		]);
 		expect(await keys(["--since", "7"])).toHaveLength(2);
 	});
+
+	it("reads back to the first recorded launch under --all, the hand route repo-checks prints", async () => {
+		child([[1, "https://old.example/", "Old"]], {
+			at: new Date(Date.parse(NOW) - 72 * HOUR).toISOString(),
+		});
+		expect(await keys(["--since", "2"])).toEqual([]);
+		expect(await keys(["--all"])).toHaveLength(1);
+	});
+
+	it("refuses --since beside --all", async () => {
+		const r = await run(["--all", "--since", "2"]);
+		expect(r.stdout + r.stderr).toContain("--since and --all contradict");
+	});
 });
 
 describe("--turnaround", () => {
