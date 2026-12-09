@@ -812,16 +812,17 @@ function dropSettledLifted(settled) {
 
 /**
  * @param {(c: import("./refill-loop.js").Control) => import("./refill-loop.js").Control|null} change
+ * @param {string} source
  * @param {number} waitMs
  * @returns {import("./refill-tick-core.js").ControlWrite|{busy: string}}
  */
-function changeControl(change, waitMs) {
+function changeControl(change, source, waitMs) {
 	const written = withControlLock(() => {
 		const fresh = readControl().control;
 		const write = fresh && change(fresh);
-		if (!fresh || !write) return { control: fresh, wrote: null };
-		writeControlFile(write);
-		return { control: write, wrote: { write, fresh } };
+		if (!fresh || !write) return { control: fresh, wrote: false };
+		writeControlFile(write, { source, log, now: Date.now });
+		return { control: write, wrote: true };
 	}, waitMs);
 	return "busy" in written ? { busy: written.busy } : written.done;
 }
@@ -843,7 +844,8 @@ const productionIo = {
 	now: Date.now,
 	log,
 	readControl,
-	changeControl: (change) => changeControl(change, TICK_LOCK_WAIT_MS),
+	changeControl: (change, source) =>
+		changeControl(change, source, TICK_LOCK_WAIT_MS),
 	isOptedOut,
 	readConfiguredSeats,
 	readIncluded,

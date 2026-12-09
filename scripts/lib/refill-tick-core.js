@@ -166,7 +166,7 @@ function stopNeverStarted(registry, jobs, stop) {
  * @typedef {import("./seat-reading.js").Probe} Probe
  * @typedef {{seats: import("./refill-decide.js").SizedSeat[], probes: Probe[]}} SeatsRead
  * @typedef {{control: Control|null,
- *   wrote: {write: Control, fresh: Control}|null}} ControlWrite
+ *   wrote: boolean}} ControlWrite
  * @typedef {{
  *   now: () => number,
  *   log: (line: string) => void,
@@ -211,7 +211,7 @@ function stopNeverStarted(registry, jobs, stop) {
  *   readArgv: (pid: number) => string[]|null,
  * }} TickReads
  * @typedef {{
- *   changeControl: (change: (c: Control) => Control|null) =>
+ *   changeControl: (change: (c: Control) => Control|null, source: string) =>
  *     ControlWrite|{busy: string},
  *   reap: () => void,
  *   adoptKilledLaunches: (state: LoopState, served: string[]) => LoopState,
@@ -252,19 +252,19 @@ function stopNeverStarted(registry, jobs, stop) {
  * @param {TickIo} io
  * @param {Control|null} control
  * @param {(c: Control) => Control|null} change
- * @param {{what: string, said?: (write: Control, fresh: Control) => void,
+ * @param {{what: string, said?: () => void,
  *   dryRun: boolean}} how
  */
 function settleUnderLock(io, control, change, { what, said, dryRun }) {
 	const next = control && change(control);
 	if (!next) return control;
 	if (dryRun) return next;
-	const written = io.changeControl(change);
+	const written = io.changeControl(change, `the refill loop (${what})`);
 	if ("busy" in written) {
 		io.log(`${what} waits for the next tick: ${written.busy}`);
 		return control;
 	}
-	if (written.wrote) said?.(written.wrote.write, written.wrote.fresh);
+	if (written.wrote) said?.();
 	return written.control;
 }
 
@@ -278,17 +278,7 @@ const settleOptedOut = (io, dryRun, control) =>
 		io,
 		control,
 		(c) => controlWithoutOptedOut(c, io.isOptedOut)?.control ?? null,
-		{
-			dryRun,
-			what: "the opt-out untick",
-			said: (write, fresh) => {
-				for (const root of fresh.scope.repos)
-					if (!write.scope.repos.includes(root))
-						io.log(
-							`unticked: ${root} (opted out); a return needs a fresh tick`,
-						);
-			},
-		},
+		{ dryRun, what: "the opt-out untick" },
 	);
 
 /**

@@ -1182,7 +1182,15 @@ describe("the idle efforts section (#3644)", () => {
 	it("renders a damaged file's line above the trackers (#3918)", () => {
 		const body = idleRender({
 			loopRunning: true,
-			trackers: [{ repo: "acme/a", served: true, error: null, idle: [] }],
+			trackers: [
+				{
+					repo: "acme/a",
+					served: true,
+					scopeChange: null,
+					error: null,
+					idle: [],
+				},
+			],
 			damaged: ["/r/state is damaged (x)"],
 		});
 		expect(section(body)).toContain(
@@ -1198,10 +1206,17 @@ describe("the idle efforts section (#3644)", () => {
 			loopRunning: false,
 			damaged: [],
 			trackers: [
-				{ repo: "acme/a", served: true, error: null, idle: [] },
+				{
+					repo: "acme/a",
+					served: true,
+					scopeChange: null,
+					error: null,
+					idle: [],
+				},
 				{
 					repo: "acme/b",
 					served: false,
+					scopeChange: null,
 					error: null,
 					idle: [
 						{

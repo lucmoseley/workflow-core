@@ -116,7 +116,7 @@ const buildSetSource = (env) => {
 	const session = env.CLAUDE_CODE_SESSION_ID;
 	return session
 		? `a command in session ${session}`
-		: "a command typed by hand";
+		: "a command outside any session";
 };
 
 /**
@@ -1102,6 +1102,7 @@ module.exports = {
 	buildUntickedLines,
 	planSet,
 	buildSetPauseLogLine,
+	buildSetSource,
 	withPanelSource,
 	buildSetJson,
 	buildSetPlanJson,

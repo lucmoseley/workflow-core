@@ -197,8 +197,13 @@ describe("start ensures a process runs (#3868)", () => {
 		}).env;
 	const start = (...argv: string[]) =>
 		runEnv({ ...stubbedGh(), CLAUDE_PROJECT_DIR: core }, "start", ...argv);
-	const noProcessStarted = () =>
-		expect(fs.existsSync(path.join(dir, ".refill-loop.log"))).toBe(false);
+	const noProcessStarted = () => {
+		const read = readText(path.join(dir, ".refill-loop.log"));
+		const lines = read.state === "read" ? read.data.split("\n") : [];
+		expect(
+			lines.filter((l) => l !== "" && !l.includes(" scope change by ")),
+		).toEqual([]);
+	};
 	const Unchecked =
 		"core is unchecked on the panel: the loop does not serve it";
 
@@ -900,11 +905,11 @@ describe("set (#3856)", () => {
 			return read.state === "read" ? read.data : "";
 		};
 
-		it("names a command typed by hand, and a session's", async () => {
+		it("names a command outside any session, and a session's", async () => {
 			writeControl();
 			holdPidfile();
 			await runEnv({ CLAUDE_CODE_SESSION_ID: "" }, "set", "--pause");
-			expect(readLog()).toMatch(/Z paused by a command typed by hand\n$/);
+			expect(readLog()).toMatch(/Z paused by a command outside any session\n$/);
 			await runEnv({ CLAUDE_CODE_SESSION_ID: "s1" }, "set", "--resume");
 			expect(readLog()).toMatch(/Z resumed by a command in session s1\n$/);
 		});
@@ -1456,6 +1461,47 @@ describe("the ticked set and the mode (#3862)", () => {
 			expect(readControl().scope.repos).toEqual([core, manta]);
 			expect(readControl().scope.mode).toBe(mode);
 		}
+	});
+
+	it("records each scope write's time, source and repos before and after, in the record and the log (#7430)", async () => {
+		await runEnv(
+			{ WFC_NOW: AT, CLAUDE_CODE_SESSION_ID: "s1" },
+			"set",
+			"--tick",
+			"manta",
+		);
+		await runEnv(
+			{ WFC_NOW: LATER, ...(withPanelSource({}) as Record<string, string>) },
+			"set",
+			"--untick",
+			"core",
+		);
+		await run("set", "--away");
+		await run("set", "--tick", "manta");
+		const record = fs
+			.readFileSync(path.join(dir, ".refill-scope-changes.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		expect(record).toEqual([
+			{
+				at: AT,
+				source: "set from a command in session s1",
+				before: [core],
+				after: [core, manta],
+			},
+			{
+				at: LATER,
+				source: "set from the panel",
+				before: [core, manta],
+				after: [manta],
+			},
+		]);
+		expect(
+			fs.readFileSync(path.join(dir, ".refill-loop.log"), "utf8"),
+		).toContain(
+			`scope change by set from the panel: unticked ${core}; repos before [${core}, ${manta}], after [${manta}]`,
+		);
 	});
 
 	it("says a tick already held changes nothing, and touches the wake", async () => {
