@@ -416,7 +416,11 @@ describe("a takes: contradicted by the issue's own kind", () => {
 			[],
 			stubGh([
 				{ number: 213, labels: ["wayfinder:map", "takes:children"] },
-				{ number: 214, parent: 213, labels: ["wayfinder:task"] },
+				{
+					number: 214,
+					parent: 213,
+					labels: ["wayfinder:task", "takes:wayfinder"],
+				},
 			]),
 		);
 		expect(r.status).toBe(1);
@@ -437,6 +441,66 @@ describe("a takes: contradicted by the issue's own kind", () => {
 					labels: ["kind:ticket", "takes:implement"],
 				},
 			]),
+		);
+		expect(r.out).not.toContain("CONTRADICTED");
+		expect(r.status).toBe(0);
+	});
+
+	it("leaves takes:children on a map whose only open child is a build alone (#7431)", async () => {
+		const r = await run(
+			[],
+			stubGh([
+				{ number: 230, labels: ["wayfinder:map", "takes:children"] },
+				{
+					number: 231,
+					parent: 230,
+					labels: ["wayfinder:task", "kind:ticket", "takes:implement"],
+				},
+			]),
+		);
+		expect(r.out).not.toContain("CONTRADICTED");
+		expect(r.status).toBe(0);
+	});
+
+	it("flags takes:wayfinder on a map whose only open child is a build, as CONTRADICTED (#7431)", async () => {
+		const r = await run(
+			[],
+			stubGh([
+				{ number: 232, labels: ["wayfinder:map", "takes:wayfinder"] },
+				{
+					number: 233,
+					parent: 232,
+					labels: ["wayfinder:task", "kind:ticket", "takes:implement"],
+				},
+			]),
+		);
+		expect(r.out).toContain("CONTRADICTED");
+		expect(r.out).toContain("#232");
+		expect(r.status).toBe(1);
+	});
+
+	it("leaves takes:wayfinder on a map whose open children are a build and an unlabelled child alone (#7431)", async () => {
+		const r = await run(
+			[],
+			stubGh([
+				{ number: 235, labels: ["wayfinder:map", "takes:wayfinder"] },
+				{
+					number: 236,
+					parent: 235,
+					labels: ["wayfinder:task", "kind:ticket", "takes:implement"],
+				},
+				{ number: 237, parent: 235, labels: ["takes:triage"] },
+			]),
+		);
+		expect(r.out).not.toContain("CONTRADICTED");
+		expect(r.out).toContain("#237");
+		expect(r.status).toBe(1);
+	});
+
+	it("leaves takes:wayfinder on a map with no open child alone, a map still to chart (#7431)", async () => {
+		const r = await run(
+			[],
+			stubGh([{ number: 234, labels: ["wayfinder:map", "takes:wayfinder"] }]),
 		);
 		expect(r.out).not.toContain("CONTRADICTED");
 		expect(r.status).toBe(0);

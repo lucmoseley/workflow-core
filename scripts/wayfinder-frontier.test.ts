@@ -399,6 +399,41 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			expect(calls).not.toMatch(/i412: issue/);
 		});
 
+		it("drops a build, which /implement takes, naming it on stderr, and keeps a grilling beside it (#7431)", async () => {
+			fakeClaude(["alice"]);
+			const routes = mapWith(1080, [[1145, "open"]]);
+			(routes[subIssues(1080)] as { labels: unknown }[])[0].labels = [
+				{ name: "wayfinder:grilling" },
+			];
+			(routes[subIssues(1080)] as unknown[]).push({
+				number: 1146,
+				state: "open",
+				labels: [
+					{ name: "wayfinder:task" },
+					{ name: "kind:ticket" },
+					{ name: "takes:implement" },
+				],
+			});
+			const r = await mapAsAlice(1080, fakeGh(routes));
+			expect(r.status).toBe(0);
+			expect(r.stdout).toBe("1145\n");
+			expect(r.stderr).toMatch(/#1146 is a build, which \/implement takes/);
+			expect(ghCalls().join("\n")).not.toContain(blockedBy(1146));
+		});
+
+		it("keeps a decision-unblocking wayfinder:task that takes:wayfinder (#7431)", async () => {
+			fakeClaude(["alice"]);
+			const routes = mapWith(1080, [[1145, "open"]]);
+			(routes[subIssues(1080)] as { labels: unknown }[])[0].labels = [
+				{ name: "wayfinder:task" },
+				{ name: "takes:wayfinder" },
+			];
+			const r = await mapAsAlice(1080, fakeGh(routes));
+			expect(r.status).toBe(0);
+			expect(r.stdout).toBe("1145\n");
+			expect(r.stderr).not.toMatch(/#1145/);
+		});
+
 		it("names a kind:brief child as an expected drop, not a missing label (#579)", async () => {
 			fakeClaude(["alice"]);
 			const routes = mapWith(1080, [[1145, "open"]]);

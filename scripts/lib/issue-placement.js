@@ -159,7 +159,7 @@ function familyAsk(iss, view, sessionIssue, mine) {
 		!has("kind:spec") &&
 		!has("kind:brief")
 	)
-		return `#${iss} carries no label. Its parent-to-be sits under a wayfinder map (#${sessionIssue} is labelled: ${mine.join(" ")}), so it needs a wayfinder:<type> — research (AFK, resolved by a /research subagent), prototype (build a rough artefact to react to), grilling (a conversation, the default), or task (manual work that unblocks a decision). pick-next.js sorts an unlabelled grilling ticket as a repo-writer. Apply it: gh issue edit ${iss} --add-label wayfinder:<type>. Rules: docs/agents/triage-labels.md.`;
+		return `#${iss} carries no label. Its parent-to-be sits under a wayfinder map (#${sessionIssue} is labelled: ${mine.join(" ")}), so it needs a wayfinder:<type> — research (AFK, resolved by a /research subagent), prototype (build a rough artefact to react to), grilling (a conversation, the default), or task (manual work that unblocks a decision). A build, whose resolution is a commit delivering the destination, takes wayfinder:task, kind:ticket and takes:implement, so /implement takes it off the frontier. pick-next.js sorts an unlabelled grilling ticket as a repo-writer. Apply it: gh issue edit ${iss} --add-label wayfinder:<type>, or for a build gh issue edit ${iss} --add-label wayfinder:task,kind:ticket,takes:implement. Rules: docs/agents/triage-labels.md.`;
 	if (mine.includes("kind:spec") && !has("kind:ticket"))
 		return `#${iss} carries no label. #${sessionIssue} is a spec, so a ticket under it takes kind:ticket. Apply it: gh issue edit ${iss} --add-label kind:ticket. Rules: docs/agents/triage-labels.md.`;
 	return null;

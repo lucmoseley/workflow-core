@@ -1,6 +1,10 @@
 const path = require("node:path");
 const { flagValue, parse, CliExit } = require("./cli-args.js");
-const { isRouteStep } = require("./decision-labels.js");
+const {
+	BUILD_SHAPE,
+	hasWayfinderType,
+	isFrontierStep,
+} = require("./decision-labels.js");
 const {
 	NEW_ISSUE,
 	PAIR_FIX,
@@ -774,13 +778,13 @@ function readParent(io, ports, { repo, number, labels }) {
 			: [];
 	// #578, #714
 	if (
-		isRouteStep(parent.labels) &&
-		!isRouteStep(labels) &&
+		isFrontierStep(parent.labels) &&
+		!hasWayfinderType(labels) &&
 		!labels.includes("kind:spec") &&
 		!labels.includes("kind:brief")
 	)
 		return io.fail(
-			`#${number} is a wayfinder map or a map's child (${parent.labels.join(", ")}), so a child of it takes a wayfinder:<type> — research, prototype, grilling or task — or the map's frontier cannot read it; a kind:spec or kind:brief is exempt. Nothing filed.`,
+			`#${number} is a wayfinder map or a map's child (${parent.labels.join(", ")}), so a child of it takes a wayfinder:<type> — research, prototype, grilling or task — or the map's frontier cannot read it; a build takes ${BUILD_SHAPE}, and a kind:spec or kind:brief is exempt. Nothing filed.`,
 			2,
 		);
 	return { parent, added };

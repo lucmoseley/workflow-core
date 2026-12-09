@@ -20,6 +20,11 @@ beforeEach(() => {
 	vi.stubEnv("WFC_MODEL_ROUTING", FIXTURE);
 });
 const WATCHER = path.join(__dirname, "..", "watch-artefact.js");
+const STEM_TAIL = /\n\nScratch stem: `s1-[0-9a-f]{6}`\.[^\n]*\n$/;
+const unstemmed = (prompt: string) => {
+	expect(prompt).toMatch(STEM_TAIL);
+	return prompt.replace(STEM_TAIL, "");
+};
 
 function rewrite(
 	input: unknown,
@@ -106,7 +111,15 @@ describe("the composed rewrite", () => {
 			{ prompt: "Artefact: a/b.md", model: "haiku", effort: "low" },
 			{ file: FILE, burn: false },
 		);
-		expect(out).not.toHaveProperty("updatedInput");
+		expect(Object.keys(out?.updatedInput ?? {}).sort()).toEqual([
+			"effort",
+			"model",
+			"prompt",
+		]);
+		expect(out?.updatedInput).toMatchObject({ model: "haiku", effort: "low" });
+		expect(unstemmed(String(out?.updatedInput?.prompt))).toBe(
+			"Artefact: a/b.md",
+		);
 		expect(out?.prelude).toContain("This dispatch names its artefact: a/b.md.");
 		expect(out?.prelude).toContain("watch-artefact.js a/b.md 120");
 	});
@@ -420,8 +433,10 @@ describe("the artefact line", () => {
 		const v = envelopeOf(
 			buildDispatch({ prompt: "Do it.\nArtefact: .claude/tmp/x.md" }),
 		);
-		expect(v).not.toHaveProperty("updatedInput");
-		expect(v).not.toHaveProperty("permissionDecision");
+		expect(unstemmed(v.updatedInput.prompt)).toBe(
+			"Do it.\nArtefact: .claude/tmp/x.md",
+		);
+		expect(v.permissionDecision).toBe("allow");
 		expect(v.additionalContext).toContain(
 			"This dispatch names its artefact: .claude/tmp/x.md.",
 		);
@@ -440,7 +455,9 @@ describe("the artefact line", () => {
 		const lines = v.updatedInput.prompt.split("\n");
 		expect(lines[0]).toBe("Do it.");
 		expect(lines[1]).toMatch(/^Artefact: \/.+\.md$/);
-		expect(lines.at(-1)).toBe("Then report.");
+		expect(unstemmed(v.updatedInput.prompt).split("\n").at(-1)).toBe(
+			"Then report.",
+		);
 		expect(v.updatedInput.prompt).not.toContain("<path>");
 	});
 
@@ -464,6 +481,50 @@ describe("the artefact line", () => {
 		expect(path.isAbsolute(pathOf(a))).toBe(true);
 		expect(path.isAbsolute(pathOf(b))).toBe(true);
 		expect(pathOf(a)).not.toBe(pathOf(b));
+	});
+});
+
+describe("the scratch stem line (#7432)", () => {
+	const stemOf = (prompt: string) =>
+		/^Scratch stem: `([^`]+)`/m.exec(prompt)?.[1] ?? null;
+
+	it("ends every dispatch's prompt, after the artefact line", () => {
+		const prompt = envelopeOf(buildDispatch({})).updatedInput.prompt;
+		expect(stemOf(prompt)).toMatch(/^s1-[0-9a-f]{6}$/);
+		expect(prompt.indexOf("Scratch stem:")).toBeGreaterThan(
+			prompt.indexOf("Artefact:"),
+		);
+	});
+
+	it("differs between two dispatches of one session", () => {
+		const a = stemOf(envelopeOf(buildDispatch({})).updatedInput.prompt);
+		const b = stemOf(envelopeOf(buildDispatch({})).updatedInput.prompt);
+		expect(a).not.toBe(b);
+	});
+
+	it.each(["Explore", "Plan"])(
+		"reaches an %s agent, which has a shell though no artefact",
+		(type) => {
+			const v = envelopeOf(buildDispatch({ subagent_type: type }));
+			expect(stemOf(v.updatedInput.prompt)).not.toBeNull();
+		},
+	);
+
+	it.each(["web-fetch", "statusline-setup"])(
+		"is not given to a %s agent, which has no shell",
+		(type) => {
+			expect(
+				envelopeOf(buildDispatch({ subagent_type: type })),
+			).not.toHaveProperty("updatedInput");
+		},
+	);
+
+	it("is not given with no session id", () => {
+		const v = envelopeOf({
+			...buildDispatch({ prompt: "Artefact: .claude/tmp/x.md" }),
+			session_id: "",
+		});
+		expect(v).not.toHaveProperty("updatedInput");
 	});
 });
 
@@ -555,11 +616,12 @@ describe("burn mode, in the same rewrite", () => {
 			buildDispatch({ model: "opus", effort: "high", prompt }),
 		);
 		expect(v.updatedInput).toEqual({
-			prompt,
+			prompt: expect.stringMatching(STEM_TAIL),
 			description: "do a thing",
 			model: "sonnet",
 			effort: "high",
 		});
+		expect(unstemmed(v.updatedInput.prompt)).toBe(prompt);
 		expect(v.additionalContext).toContain("names its artefact");
 	});
 
@@ -571,7 +633,12 @@ describe("burn mode, in the same rewrite", () => {
 		const v = envelopeOf(
 			buildDispatch({ ...call, prompt: "Artefact: .claude/tmp/x.md" }),
 		);
-		expect(v).not.toHaveProperty("updatedInput");
+		expect(v.updatedInput).toEqual({
+			...call,
+			description: "do a thing",
+			prompt: expect.stringMatching(STEM_TAIL),
+		});
+		expect(unstemmed(v.updatedInput.prompt)).toBe("Artefact: .claude/tmp/x.md");
 	});
 
 	it("routes by the standard rows while the marker is absent", () => {
