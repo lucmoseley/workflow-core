@@ -86,12 +86,11 @@ function revisitFinding(r, reading) {
 			: `${r.figure} is ${reading.value}, over the ${r.over} that ${r.source} set — ${reading.means}`;
 	if (reading.state === "unread")
 		return `${r.source}'s condition goes unchecked: ${reading.why}`;
-	if (reading.state !== "unknown") {
-		/** @type {never} */
-		const unhandled = reading;
-		throw new Error(`unhandled figure reading: ${JSON.stringify(unhandled)}`);
-	}
-	return `its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${REVISIT_FIGURE_NAMES.join(", ")}`;
+	if (reading.state === "unknown")
+		return `its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${REVISIT_FIGURE_NAMES.join(", ")}`;
+	/** @type {never} */
+	const unhandled = reading;
+	throw new Error(`unhandled figure reading: ${JSON.stringify(unhandled)}`);
 }
 
 /**

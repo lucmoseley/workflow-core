@@ -56,17 +56,17 @@ describe("gate-run-recent-max-s (#7428)", () => {
 		});
 	});
 
-	it("takes the longest across gate commands", () => {
+	it("reads only the latest run's command, so a retired command drops out", () => {
 		writeRuns([
-			...runs(10, 10, 10, 10, 10),
-			...[70, 1, 1, 1, 1].map((runS) => ({ runS, command: "npm test" })),
+			...[70, 70, 70, 70, 70].map((runS) => ({ runS, command: "old.sh" })),
+			...runs(10, 12, 10, 10, 10),
 		]);
 		expect(readFigure("gate-run-recent-max-s", root)).toMatchObject({
-			value: 70,
+			value: 12,
 		});
 	});
 
-	it("is thin under 5 runs of any command", () => {
+	it("is thin under 5 runs of the live command", () => {
 		writeRuns(runs(200, 200, 200, 200));
 		expect(readFigure("gate-run-recent-max-s", root)).toEqual({
 			state: "thin",
