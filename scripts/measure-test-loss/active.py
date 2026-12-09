@@ -4,6 +4,9 @@ import sys
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+)
 import corpus
 from corpus import NOTICE, epoch
 from blocked import COMMIT_CLASS, test_kind
