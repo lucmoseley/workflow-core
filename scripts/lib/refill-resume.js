@@ -9,12 +9,14 @@ const { buildErrorText } = require("./caught.js");
 const { movedOnto } = require("./refill-limits.js");
 const { buildLaunchRecordReader } = require("./launch-record.js");
 const { buildCarriedNote } = require("./carry-job-files.js");
+const { buildLostNote } = require("./lost-notifications.mts");
 const { stringsOrNull } = require("./json-shape.mts");
 const { parseModelFlag, relaunchFlags } = require("./model-table.js");
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
 /** @typedef {import("./refill-blocks.js").Adopted} Adopted */
 /** @typedef {import("./refill-limits.js").MoveTarget} MoveTarget */
+/** @typedef {import("./lost-notifications.mts").LostNotification} LostNotification */
 /** @typedef {import("./refill-blocks.js").JobLaunch} JobLaunch */
 /** @typedef {import("./refill-loop.js").LoopLaunch} LoopLaunch */
 /**
@@ -44,6 +46,8 @@ const { parseModelFlag, relaunchFlags } = require("./model-table.js");
  *   copyTranscript: typeof import("./seat-move.js").copyTranscript,
  *   hasJobRecord: (seat: string, jobId: string) => boolean,
  *   carryJobFiles: (seat: string, jobId: string, cwd: string) => Carry,
+ *   lostNotifications:
+ *     typeof import("./lost-notifications.mts").readLostNotifications,
  *   writeJobName: typeof import("./job-name.js").writeJobName,
  *   stop: (seat: string, jobId: string) => import("./claude-stop.js").StopOutcome,
  *   overflowLookup: (root: string) => OverflowLookup,
@@ -351,11 +355,26 @@ function resumeSteps(io) {
 	}
 
 	/**
+	 * @param {string} seat
+	 * @param {string} cwd
+	 * @param {string} sessionId
+	 * @returns {LostNotification[]}
+	 */
+	function readLost(seat, cwd, sessionId) {
+		const { lost, unread } = io.lostNotifications(
+			transcriptPath(seat, cwd, sessionId),
+		);
+		for (const why of unread)
+			log(`${sessionId}'s lost task notifications not read from ${why}`);
+		return lost;
+	}
+
+	/**
 	 * @param {StoppedResumable} session
 	 * @param {string} prompt
 	 * @param {{sessionId: string, cwd: string}} target
 	 * @param {{move?: MoveTarget, name?: string, flags?: string[],
-	 *   carried?: Carry}} [moved]
+	 *   carried?: Carry, lost?: LostNotification[]}} [moved]
 	 * @returns {Resumed}
 	 */
 	function resumeStopped(session, prompt, target, moved = {}) {
@@ -371,15 +390,11 @@ function resumeSteps(io) {
 	 * @param {string} prompt
 	 * @param {{sessionId: string, cwd: string}} target
 	 * @param {{move?: MoveTarget, name?: string, flags?: string[],
-	 *   carried?: Carry}} [moved]
+	 *   carried?: Carry, lost?: LostNotification[]}} [moved]
 	 * @returns {Resumed}
 	 */
-	function startResume(
-		session,
-		prompt,
-		{ sessionId, cwd },
-		{ move, name, flags = [], carried } = {},
-	) {
+	function startResume(session, prompt, { sessionId, cwd }, moved = {}) {
+		const { move, name, flags = [], carried } = moved;
 		const l = { ...session, issues: session.issues ?? [] };
 		const carry =
 			carried ?? io.carryJobFiles(l.seat, shortJobId(sessionId), cwd);
@@ -387,8 +402,14 @@ function resumeSteps(io) {
 			log(
 				`${sessionId}'s job files not carried before its resume: ${carry.why}`,
 			);
-		const note = "why" in carry ? "" : buildCarriedNote(carry.carried);
-		const told = note ? `${prompt}\n\n${note}` : prompt;
+		const lost = moved.lost ?? readLost(l.seat, cwd, sessionId);
+		const told = [
+			prompt,
+			"why" in carry ? "" : buildCarriedNote(carry.carried),
+			buildLostNote(lost),
+		]
+			.filter(Boolean)
+			.join("\n\n");
 		if (l.keyVar)
 			return resumeHeadless({ ...l, keyVar: l.keyVar }, told, {
 				sessionId,
@@ -655,6 +676,7 @@ function resumeSteps(io) {
 		const { sessionId, cwd } = ids;
 		const carried = io.carryJobFiles(l.seat, shortJobId(sessionId), cwd);
 		if ("why" in carried) return { failed: carried.why };
+		const lost = readLost(l.seat, cwd, sessionId);
 		const prepared =
 			io.copyTranscript({ from: l.seat, to: seat, sessionId, cwd }) ??
 			removeJobRecord(seat, sessionId, cwd);
@@ -664,6 +686,7 @@ function resumeSteps(io) {
 			move: target,
 			name,
 			carried,
+			lost,
 		});
 		if (r.failed === null) return r;
 		stopFailed(seat, sessionId);
