@@ -2610,11 +2610,7 @@ function buildDeriver(tracked, given, ledger) {
 		let imports;
 		const seen = (/** @type {string} */ p) => {
 			if (found.has(p)) return true;
-			imports ??= new Set(
-				[t, ...helpers].flatMap((f) => [
-					...vitestImports(f === t ? source : read(f), f, tracked),
-				]),
-			);
+			imports ??= esmReach([t], tracked, read);
 			return imports.has(p);
 		};
 		const known = { seen, libsOf: programLibsOf };
