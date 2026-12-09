@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
+const { SHA_SHAPE } = require("../../../../scripts/lib/git.js");
 
 const USAGE = `usage: check-facts.js <before-file> <after-file> [--verbose]
 
@@ -21,7 +22,7 @@ const PATTERNS = [
 	[/\b\d+\.\d+(?:\([a-z]\))?/g, "clause/decimal"],
 	[/\b\d[\d,]*(?:\.\d+)?\s?%/g, "percentage"],
 	[/\b\d[\d,]*(?:\.\d+)?\b/g, "number"],
-	[/\b(?=\d*[a-f])[0-9a-f]{7,40}\b/g, "sha"],
+	[new RegExp(`\\b(?=\\d*[a-f])${SHA_SHAPE}\\b`, "g"), "sha"],
 	[/`[^`\n]{2,80}`/g, "code span"],
 	[/[“][^”\n]{3,80}[”]/g, "quotation"],
 	[/"[^"\n]{3,80}"/g, "quotation"],

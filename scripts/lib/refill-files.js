@@ -86,7 +86,7 @@ function writeControlFile(control, { source, log, now }) {
 	);
 	if (change === null) return;
 	log(scopeRecord.buildScopeChangeLine(change));
-	if (!scopeRecord.appendScopeChange(change, now))
+	if (!scopeRecord.appendScopeChange(change))
 		log(`scope change not recorded: ${scopeRecord.scopeRecordPath()}`);
 }
 

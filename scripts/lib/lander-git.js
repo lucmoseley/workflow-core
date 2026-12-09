@@ -3,7 +3,6 @@ const os = require("node:os");
 const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { caught, parseErrorText } = require("./caught.js");
-const { SHA } = require("./cause-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { commitSha } = require("./commit-sha.js");
 const {
@@ -15,7 +14,7 @@ const {
 } = require("./network-fault.js");
 const { parseFirstLine } = require("./first-line.js");
 const { REMOTE } = require("./landing-refs.js");
-const { execGit, SHORT_SHA, writeMergeTree } = require("./git.js");
+const { execGit, SHA_RE, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
 const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
 
@@ -216,7 +215,7 @@ const RELANDS_LINE = new RegExp(
 const relandsNamesIn = (text) =>
 	[...text.matchAll(RELANDS_LINE)]
 		.map((m) => requiredGroup(m, 1, RELANDS_LINE).toLowerCase())
-		.filter((v) => SHA.test(v));
+		.filter((v) => SHA_RE.test(v));
 
 /**
  * @typedef {{readonly named: string, readonly by: string}} RelandsName

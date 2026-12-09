@@ -16,7 +16,7 @@ const {
 } = require("./lib/gh");
 const { readCommit } = require("./lib/commit-sha");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
-const { gitOutcome, gitReader } = require("./lib/git");
+const { SHA_SHAPE, gitOutcome, gitReader } = require("./lib/git");
 const { matchSensitivePaths } = require("./lib/sensitive-paths");
 const { hostRoot } = require("./lib/host-root");
 const { homeDir, readCheckoutTracking } = require("./lib/refill-repos");
@@ -26,7 +26,6 @@ const {
 	COUNTED_TIERS,
 	day,
 	group,
-	HEX_RUN,
 	isSameReview,
 	isSameSha,
 	parseIssue,
@@ -67,7 +66,7 @@ const TRAILER =
 	/^(escalated|mission-critical);\s*areas=[^;]*;\s*base=([0-9a-f]{40});\s*tree=([0-9a-f]{40});\s*paths=(.+)$/;
 const REVERTS = /^This reverts commit ([0-9a-f]{40})\b/gm;
 const JUDGED_REF = "refs/remotes/origin/main";
-const LANDED_CLAUSE = new RegExp(`\\blanded\\b[^,]*?\\b(${HEX_RUN})\\b`);
+const LANDED_CLAUSE = new RegExp(`\\blanded\\b[^,]*?\\b(${SHA_SHAPE})\\b`);
 
 const DELETE_RECORD =
 	"edit the old comment to delete that record's **Review findings:** head and its list";

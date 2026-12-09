@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const { now, runCheck } = require("./lib/check.js");
+const { runCheck } = require("./lib/check.js");
+const { sinceWindow } = require("./lib/since-window.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { readCensus, readTurnarounds } = require("./lib/chrome-child-census.js");
 const { named } = require("./lib/chrome-child.js");
 const { HOLD_MS, readFirstLaunch } = require("./lib/chrome-child-store.js");
-const DAY_MS = 86_400_000;
 
 /** @typedef {import("./lib/check.js").Ctx} Ctx */
 
@@ -23,17 +23,18 @@ function turnaround(ctx) {
 
 /** @param {Ctx} ctx */
 async function run(ctx) {
-	if (ctx.has("--turnaround")) return turnaround(ctx);
-	const all = ctx.has("--all");
-	if (all && ctx.value("--since") !== null)
-		ctx.usageError("--since and --all contradict each other; pass one");
-	const days = ctx.numberValue("--since", 30, "positive");
+	if (ctx.has("--turnaround")) {
+		if (ctx.has("--since") || ctx.has("--all"))
+			ctx.usageError(
+				"--turnaround reads every held tab; drop --since and --all",
+			);
+		return turnaround(ctx);
+	}
+	const { fromMs: windowMs } = sinceWindow(ctx, 30);
 	const firstLaunch = readFirstLaunch();
 	if (firstLaunch === null)
 		ctx.skip("no Chrome child has run under the recording launcher yet.");
-	const fromMs = all
-		? firstLaunch
-		: Math.max(now() - days * DAY_MS, firstLaunch);
+	const fromMs = Math.max(windowMs ?? firstLaunch, firstLaunch);
 	const census = await readCensus(fromMs);
 	if (census.listed === 0)
 		ctx.skip(
@@ -85,7 +86,7 @@ async function run(ctx) {
 const SPEC = {
 	name: "chrome-tab-leftovers",
 	usage:
-		"node check-chrome-tab-leftovers.js [--since <days> | --all] [--turnaround] [--json] [--warn]",
+		"node check-chrome-tab-leftovers.js [--since <days> | --all | --turnaround] [--json] [--warn]",
 	valueFlags: ["--since"],
 	flags: ["--turnaround", "--all"],
 	run,

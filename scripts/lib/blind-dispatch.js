@@ -1,4 +1,5 @@
 const { readCommit } = require("./commit-sha.js");
+const { SHA_SHAPE } = require("./git.js");
 const { textOf } = require("./guard-entry.js");
 const { trimEndRun } = require("./trim-run.mts");
 
@@ -7,7 +8,10 @@ const MAX_LINES = 20;
 
 const BLIND = /\bblind(?:ed|ness)?\b(?![ \t\r\f\v-]+spots?\b)/i;
 
-const CHECKED = /^[ \t\r\f\v]*Blind-checked:[ \t\r\f\v]*([0-9a-fA-F]{7,40})/;
+const CHECKED = new RegExp(
+	`^[ \\t\\r\\f\\v]*Blind-checked:[ \\t\\r\\f\\v]*(${SHA_SHAPE})`,
+	"i",
+);
 
 const GIT_OFF = /^(?:1|true|yes|on)$/i;
 

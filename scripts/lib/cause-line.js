@@ -1,11 +1,10 @@
+const { SHA_SHAPE } = require("./git.js");
 const { escapeRe } = require("./regex-group.mts");
 
 const CAUSED_BY = "**Caused by:**";
 
-const HEX = "[0-9a-f]{7,40}";
-const SHA = new RegExp(`^${HEX}$`);
 const CAUSE_LINE = new RegExp(`^\\s*(?:[-*]\\s+)?${escapeRe(CAUSED_BY)}(.*)$`);
-const NEXT_SHA = new RegExp(`^\\s*\`?(${HEX})\`?(?![0-9A-Za-z])\\s*(,?)`);
+const NEXT_SHA = new RegExp(`^\\s*\`?(${SHA_SHAPE})\`?(?![0-9A-Za-z])\\s*(,?)`);
 
 /**
  * @param {string[]} shas
@@ -32,4 +31,4 @@ function parseCauseShas(text) {
 	});
 }
 
-module.exports = { SHA, buildCauseLine, parseCauseShas };
+module.exports = { buildCauseLine, parseCauseShas };

@@ -8,6 +8,7 @@ const {
 } = require("./line-terminators.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { statusSignal } = require("./signal-status.js");
+const { SHA_SHAPE } = require("./git.js");
 
 const CLEARED = "retry-failed-files: cleared by one retry:";
 const STILL_FAILING = "retry-failed-files: still failing after one retry:";
@@ -56,7 +57,7 @@ const buildSignature = (text) =>
 			text
 				.replace(/(?<![\w.])(?:\/[^\s/:'"`]+)+\//g, "")
 				.replace(TEMP_TAIL, "~")
-				.replace(/\b[0-9a-f]{7,40}\b/g, "#")
+				.replace(new RegExp(`\\b${SHA_SHAPE}\\b`, "g"), "#")
 				.replace(/\d+/g, "#"),
 		)
 		.digest("hex")

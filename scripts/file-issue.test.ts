@@ -298,7 +298,7 @@ describe("--caused-by against the real repo (#5781)", () => {
 		});
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"--caused-by 'deadbee' names no commit in this repo: give a sha of 7 to 40 lowercase hex digits that `git rev-parse` resolves here. Nothing filed.",
+			"--caused-by 'deadbee' names no commit in this repo: give a sha of 7 to 64 hex digits that `git rev-parse` resolves here. Nothing filed.",
 		);
 		expect(readCreates()).toEqual([]);
 	});

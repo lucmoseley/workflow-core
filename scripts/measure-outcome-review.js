@@ -50,6 +50,7 @@ const { RUN_RECORD } = require("./lib/retro-record");
 const { SIGNATURE_LABEL } = require("./lib/signature-label");
 const { canonicalJson } = require("./lib/canonical-json");
 const { parseCauseShas } = require("./lib/cause-line");
+const { SHA_SHAPE } = require("./lib/git.js");
 
 const DAY_MS = 86_400_000;
 // guess, #4796
@@ -489,7 +490,9 @@ function hitsFor(requests, registry, failures) {
 	});
 }
 
-const REVERT = /^Revert "|This reverts commit [0-9a-f]{7,40}/m;
+const REVERTS_COMMIT = `This reverts commit (${SHA_SHAPE})`;
+const REVERT = new RegExp(`^Revert "|${REVERTS_COMMIT}`, "m");
+const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
 
 /**
  * @param {Commit[]} commits
@@ -510,7 +513,7 @@ function revertsOf(commits, fix) {
 		.filter((c) => c.at > fix.at && c.sha !== fix.sha)
 		.filter(
 			(c) =>
-				[...c.message.matchAll(/This reverts commit ([0-9a-f]{7,40})/g)].some(
+				[...c.message.matchAll(REVERTED_SHAS)].some(
 					(m) => m[1] !== undefined && fix.sha.startsWith(m[1]),
 				) || c.subject === `Revert "${fix.subject}"`,
 		)
