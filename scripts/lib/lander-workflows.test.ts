@@ -388,7 +388,7 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 			write(root, "group-out.txt", out);
 			write(root, "group-exit.txt", String(code));
 		};
-		const owed = () => {
+		const readOutput = () => {
 			const got = readText(output);
 			return got.state === "read" ? got.data : "";
 		};
@@ -401,17 +401,17 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 				commands: { full_test: "node group.js", test: "node run.js" },
 			});
 		});
-		const TwoRed = " FAIL  red.check.js > it\n FAIL  a.check.js > it\n";
+		const twoRed = " FAIL  red.check.js > it\n FAIL  a.check.js > it\n";
 
 		it("hands a red naming files in the tree to the retry step, warning which, and passes", () => {
-			red(`${TwoRed} FAIL  gone.check.js > it\n`);
+			red(`${twoRed} FAIL  gone.check.js > it\n`);
 			const r = group(true);
 			expect(r.status).toBe(0);
 			expect(fs.readFileSync(list(), "utf8").trim().split("\n")).toEqual([
 				"red.check.js",
 				"a.check.js",
 			]);
-			expect(owed()).toBe(`${RETRY_HANDOFF.output}=true\n`);
+			expect(readOutput()).toBe(`${RETRY_HANDOFF.output}=true\n`);
 			expect(r.stdout).toMatch(
 				new RegExp(
 					`^::warning title=${GROUP_STEP}::.*"${RETRY_STEP}": red\\.check\\.js, a\\.check\\.js$`,
@@ -421,7 +421,13 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 		});
 
 		it.each([
-			{ where: "the mode is off", out: TwoRed, code: 1, handOff: false },
+			{
+				where: "the mode is off",
+				out: twoRed,
+				code: 1,
+				handOff: false,
+				why: "lander-ci: node group.js failed\n",
+			},
 			{
 				where: "the red names no file",
 				out: "boom\n",
@@ -431,30 +437,30 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 			},
 			{
 				where: "the group ends without a verdict",
-				out: TwoRed,
+				out: twoRed,
 				code: SUITE_NOT_RUN_EXIT,
 				handOff: true,
 				why: "refused before the suite ran",
 			},
 		])(
-			"fails as today, handing nothing, where $where",
+			"fails, handing nothing, where $where",
 			({ out, code, handOff, why }) => {
 				red(out, code);
 				const r = group(handOff);
 				expect(r.status).toBe(1);
 				expect(fs.existsSync(list())).toBe(false);
-				expect(owed()).toBe("");
-				if (why) expect(r.stderr).toContain(why);
+				expect(readOutput()).toBe("");
+				expect(r.stderr).toContain(why);
 			},
 		);
 
-		it("fails as today, handing nothing, where the files have no rerun plan", () => {
+		it("fails, handing nothing, where the files have no rerun plan", () => {
 			config({ commands: { full_test: "node group.js" } });
-			red(TwoRed);
+			red(twoRed);
 			const r = group(true);
 			expect(r.status).toBe(1);
 			expect(fs.existsSync(list())).toBe(false);
-			expect(owed()).toBe("");
+			expect(readOutput()).toBe("");
 			expect(r.stderr).toContain("no test command is declared");
 		});
 	});
@@ -465,15 +471,15 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 			if (files) fs.writeFileSync(listFile(), files.join("\n"));
 			return lander("retry", listFile());
 		};
-		const lineOf = (out: string, prefix: string) =>
+		const parseLine = (out: string, prefix: string) =>
 			out
 				.split("\n")
 				.find((l) => l.startsWith(prefix))
 				?.slice(prefix.length)
 				.trim();
 		const parseVerdict = (out: string) => ({
-			cleared: lineOf(out, CLEARED),
-			still: lineOf(out, STILL_FAILING),
+			cleared: parseLine(out, CLEARED),
+			still: parseLine(out, STILL_FAILING),
 		});
 
 		it("passes where the rerun clears every file, naming them cleared", () => {
