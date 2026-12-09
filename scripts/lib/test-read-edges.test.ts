@@ -1979,6 +1979,17 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 		).toBeUndefined();
 	});
 
+	it("still reports a read whose file only a require() hop reaches, which vitest's import graph never follows", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `const k = require("./own-testkit");\nconst ROOT = path.resolve(__dirname, "..", "..");\nconst LIB = path.join(ROOT, "scripts", "lib");\nexport const load = () => fs.readFileSync(path.join(LIB, "own.js"));`,
+				"scripts/zz/own-testkit.ts": `import { f } from "../lib/own.js";`,
+				"scripts/lib/own.js": "",
+			})?.map((s) => s.shape),
+		).toEqual(["a path composed through a declared name"]);
+	});
+
 	it("reports nothing for a test whose header leaves its reads to the full sweep", () => {
 		expect(
 			sitesOf({
