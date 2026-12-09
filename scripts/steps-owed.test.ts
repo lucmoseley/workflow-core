@@ -76,6 +76,48 @@ describe("steps-owed.js CLI", () => {
 		]);
 	});
 
+	it("decline records a revisit condition given by its three flags (#7428)", () => {
+		appendStepsOwed(root, "v2.0.0", [{ type: "choice", text: "pick" }]);
+		const r = run([
+			"decline",
+			"v2.0.0",
+			"pick",
+			"--revisit",
+			"gate-run-median-s",
+			"--over",
+			"60",
+			"--source",
+			"workflow-core#5469",
+		]);
+		expect(r.status).toBe(0);
+		expect(readStepsOwed(root)[0]?.revisit).toEqual({
+			figure: "gate-run-median-s",
+			over: 60,
+			source: "workflow-core#5469",
+		});
+	});
+
+	it("decline refuses a partial or non-numeric revisit (#7428)", () => {
+		appendStepsOwed(root, "v2.0.0", [{ type: "choice", text: "pick" }]);
+		const partial = run(["decline", "v2.0.0", "pick", "--over", "60"]);
+		expect(partial.status).toBe(2);
+		expect(partial.stderr).toContain("all three");
+		const nan = run([
+			"decline",
+			"v2.0.0",
+			"pick",
+			"--revisit",
+			"gate-run-median-s",
+			"--over",
+			"sixty",
+			"--source",
+			"x",
+		]);
+		expect(nan.status).toBe(2);
+		expect(nan.stderr).toContain("finite number");
+		expect(readStepsOwed(root)[0]).not.toHaveProperty("declined");
+	});
+
 	it("refuses an unknown type on clear with usage-shaped guidance", () => {
 		const r = run(["clear", "v2.0.0", "bogus", "x"]);
 		expect(r.status).toBe(2);

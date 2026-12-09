@@ -12,6 +12,7 @@ const { ignoreFailure, orFallback } = require("./lib/caught.js");
 const { run } = require("./lib/guard-entry.js");
 const { isDeclined, readPendingConsent } = require("./lib/adopter-consent.js");
 const { readStepsOwed } = require("./lib/steps-owed.js");
+const { FIGURES, readFigure } = require("./lib/revisit-figures.js");
 const { hasWalkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
@@ -73,6 +74,48 @@ function buildOwedBlock(root, pluginRoot) {
 		);
 	}
 	return lines.join("\n");
+}
+
+/**
+ * #7428
+ * @param {string} root
+ * @param {string} pluginRoot
+ * @returns {string|null}
+ */
+function buildRevisitBlock(root, pluginRoot) {
+	let watched;
+	try {
+		watched = readStepsOwed(root).filter((e) => e.declined && e.revisit);
+	} catch {
+		return null;
+	}
+	const cli = shellQuote(`${pluginRoot}/scripts/steps-owed.js`);
+	const lines = [];
+	for (const e of watched) {
+		const r = /** @type {import("./lib/steps-owed.js").Revisit} */ (e.revisit);
+		const figure = Object.hasOwn(FIGURES, r.figure)
+			? FIGURES[r.figure]
+			: undefined;
+		const reading = figure ? readFigure(r.figure, root) : null;
+		if (figure && (reading === null || reading.value <= r.over)) continue;
+		lines.push(`  [choice] (${e.tag}) ${e.text}`);
+		lines.push(
+			figure && reading
+				? `    ${r.figure} is ${reading.value} (${reading.basis}), over the ${r.over} that ${r.source} set — ${figure.means}`
+				: `    its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${Object.keys(FIGURES).join(", ")}`,
+		);
+		lines.push(
+			"    Taken: carry the step out, then clear it:",
+			`      node ${cli} clear ${shellQuote(e.tag)} choice ${shellQuote(e.text)}`,
+			"    Kept: decline it again, with the condition the new ruling sets:",
+			`      node ${cli} decline ${shellQuote(e.tag)} ${shellQuote(e.text)} --revisit ${shellQuote(r.figure)} --over <number> --source <ruling>`,
+		);
+	}
+	if (lines.length === 0) return null;
+	return [
+		"A declined choice's revisit condition is met, or cannot be read. Put each to the founder again as a priced question, citing the figure:",
+		...lines,
+	].join("\n");
 }
 
 /** @param {string} root @returns {string} */
@@ -293,6 +336,7 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 			buildShimBlock(root),
 			buildHookRootBlock(root, runningRoot),
 			buildOwedBlock(root, pluginRoot),
+			buildRevisitBlock(root, pluginRoot),
 		]
 			.filter(Boolean)
 			.join("\n\n") || null;

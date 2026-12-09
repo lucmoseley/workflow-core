@@ -129,3 +129,51 @@ describe("steps-owed.js", () => {
 		]);
 	});
 });
+
+describe("a declined choice's revisit condition (#7428)", () => {
+	const revisit = {
+		figure: "gate-run-median-s",
+		over: 60,
+		source: "workflow-core#5469",
+	};
+
+	it("carries the condition on the declined entry", () => {
+		appendStepsOwed(root, "v3.0.0", [{ type: "choice", text: "pick" }]);
+		declineStepOwed(root, { tag: "v3.0.0", text: "pick", revisit });
+		expect(readStepsOwed(root)).toEqual([
+			{ tag: "v3.0.0", type: "choice", text: "pick", declined: true, revisit },
+		]);
+	});
+
+	it("replaces the condition on a re-decline, and drops it when none is given", () => {
+		appendStepsOwed(root, "v3.0.0", [{ type: "choice", text: "pick" }]);
+		declineStepOwed(root, { tag: "v3.0.0", text: "pick", revisit });
+		declineStepOwed(root, {
+			tag: "v3.0.0",
+			text: "pick",
+			revisit: { ...revisit, over: 120 },
+		});
+		expect(readStepsOwed(root)[0]?.revisit?.over).toBe(120);
+		declineStepOwed(root, { tag: "v3.0.0", text: "pick" });
+		expect(readStepsOwed(root)[0]).not.toHaveProperty("revisit");
+	});
+
+	it("refuses a figure no reader knows, and a threshold that is not a number", () => {
+		appendStepsOwed(root, "v3.0.0", [{ type: "choice", text: "pick" }]);
+		expect(() =>
+			declineStepOwed(root, {
+				tag: "v3.0.0",
+				text: "pick",
+				revisit: { ...revisit, figure: "bogus" },
+			}),
+		).toThrow(/unknown revisit figure "bogus"/);
+		expect(() =>
+			declineStepOwed(root, {
+				tag: "v3.0.0",
+				text: "pick",
+				revisit: { ...revisit, over: Number.NaN },
+			}),
+		).toThrow(/finite number/);
+		expect(readStepsOwed(root)[0]).not.toHaveProperty("declined");
+	});
+});

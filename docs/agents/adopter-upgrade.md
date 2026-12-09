@@ -129,7 +129,9 @@ the full history of what a walk once owed survives.
 - **`choice`** — put it to the founder as a priced question. A decline is
   recorded as declined, not cleared, so his preference travels with the repo
   (in git) rather than being re-asked on the next machine or the next
-  session here.
+  session here. A decline that rests on a measured figure records its
+  revisit condition with it — the figure, the threshold, the ruling that set
+  them — so the reporter below re-reads it (#7428).
 - **`notice`** — print it once, then clear it.
 
 **The discharge route**, `scripts/steps-owed.js` — the only writer of this
@@ -138,17 +140,17 @@ field outside the walker:
 ```
 node scripts/steps-owed.js list
 node scripts/steps-owed.js clear   <tag> <act|choice|notice> "<text>"
-node scripts/steps-owed.js decline <tag> "<text>"
+node scripts/steps-owed.js decline <tag> "<text>" [--revisit <figure> --over <number> --source <ruling>]
 ```
 
 `<tag>` and `<text>` must match the entry exactly, as `list` prints it.
 `clear` refuses a malformed identifier — an unknown type, an empty tag or
-text — before touching the file. `decline` only ever touches a `choice`.
+text — before touching the file. `decline` only ever touches a `choice`; declining one again replaces its revisit condition, or drops it when no flags are given. The figures a revisit can name live in `scripts/lib/revisit-figures.js`: `gate-run-median-s`, the median commit-gate run over the last 7 days from the gate-run log, read only from 5 or more runs.
 
 The `guard-plugin-gap.js` SessionStart reporter (#243) surfaces every
 undeclined `stepsOwed` entry — alongside the version-gap report where one is
 open, and on its own where it is not. Its report carries the exact `clear`/
-`decline` command for each entry.
+`decline` command for each entry. It also re-reads each declined choice's revisit condition and, once the figure is over its threshold or names a figure this plugin does not read, prints the choice, the reading and the ruling, with the `clear` command for taking it and the `decline` command for keeping it under a new condition.
 
 The same reporter checks the `.husky/*` hooks, also whatever the gap state.
 Each hook is a shim that finds the core at run time through
