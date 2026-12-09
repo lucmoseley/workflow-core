@@ -171,10 +171,9 @@ const passesUnjudged = (command: string) => {
 	const log = vi.fn();
 	expect(denial(command, { log })).toBeNull();
 	expect(log).toHaveBeenCalledOnce();
-	expect(log).toHaveBeenCalledWith(
-		expect.stringContaining("went unjudged"),
-		expect.not.stringContaining("\u0001"),
-	);
+	const [what, segment] = log.mock.calls[0] ?? [];
+	expect(what).toContain("went unjudged");
+	expect(command.replaceAll("\\\n", "")).toContain(segment);
 };
 
 describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
@@ -510,14 +509,8 @@ describe("a -c script or eval text read in part (#6866)", () => {
 		expect(denial(command)).toContain(FRAMING);
 	});
 
-	it('bash -c "true; export $S" passes, logged as unjudged', () => {
-		const log = vi.fn();
-		expect(denial('bash -c "true; export $S"', { log })).toBeNull();
-		expect(log).toHaveBeenCalledWith(
-			expect.stringContaining("went unjudged"),
-			expect.any(String),
-		);
-	});
+	it('bash -c "true; export $S" passes, logged as unjudged', () =>
+		passesUnjudged('bash -c "true; export $S"'));
 });
 
 describe("a -c script reads its run heads in its own scope (#6999)", () => {
