@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
+from shell_words import commands, from_program, script_args
 
 COMMANDS = {
     "wayfinder",
@@ -55,20 +56,12 @@ READING_PROGRAMS = {
     "jq",
 }
 
-SEGMENT = re.compile(r"&&|\|\||[;|\n]")
-
 FETCHER = "rule-text.sh"
-
-INTERPRETERS = {"bash"}
 
 RULE_PREFIX = "rule:"
 RULE_ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 RULE_STOPS = re.compile(r"[<>#$`]")
-
-HEREDOC_OPEN = re.compile(r"(?<!<)<<-?(?!<)\s*\\?['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
-
-QUOTES = "\"'`"
 
 MUTATING_ISSUE_SUBCOMMANDS = {"create", "edit", "close", "comment"}
 
@@ -101,55 +94,21 @@ def persistence_of(rec):
     return "persisted" if "<persisted-output>" in text else "inline"
 
 
-def program_of(words):
-    idx = next((i for i, w in enumerate(words) if "=" not in w.split("/")[0]), None)
-    return idx, (words[idx] if idx is not None else "")
-
-
 def bash_opens_path(command, path):
-    for segment in SEGMENT.split(command):
-        if path not in segment:
-            continue
-        _, program = program_of(segment.split())
-        if os.path.basename(program) in READING_PROGRAMS:
-            return True
+    for words in commands(command):
+        run = from_program(words)
+        if run and os.path.basename(run[0]) in READING_PROGRAMS:
+            if any(path in w for w in run[1:]):
+                return True
     return False
-
-
-def strip_heredoc_bodies(command):
-    if "<<" not in command:
-        return command
-    out, terminator = [], None
-    for line in command.split("\n"):
-        if terminator is not None:
-            if line.strip() == terminator:
-                terminator = None
-            continue
-        out.append(line)
-        m = HEREDOC_OPEN.search(line)
-        if m:
-            terminator = m.group(1)
-    return "\n".join(out)
-
-
-def fetcher_args(segment):
-    words = [w for w in (w.strip(QUOTES) for w in segment.split()) if w]
-    idx, _ = program_of(words)
-    if idx is None:
-        return None
-    if os.path.basename(words[idx]) in INTERPRETERS:
-        idx += 1
-    if idx >= len(words) or os.path.basename(words[idx]) != FETCHER:
-        return None
-    return words[idx + 1 :]
 
 
 def rule_fetches_in_command(command):
     called, ids = False, set()
     if FETCHER not in command:
         return called, ids
-    for segment in SEGMENT.split(strip_heredoc_bodies(command)):
-        args = fetcher_args(segment)
+    for words in commands(command):
+        args = script_args(words, FETCHER)
         if args is None:
             continue
         if not any(not t.startswith("-") for t in args):
@@ -167,12 +126,11 @@ def rule_fetches_in_command(command):
 
 
 def command_mutates_tracker(command):
-    for segment in SEGMENT.split(strip_heredoc_bodies(command)):
-        words = segment.split()
-        idx, program = program_of(words)
-        if idx is None or os.path.basename(program) != "gh":
+    for words in commands(command):
+        run = from_program(words)
+        if not run or os.path.basename(run[0]) != "gh":
             continue
-        rest = words[idx + 1 :]
+        rest = run[1:]
         if not rest:
             continue
         if (

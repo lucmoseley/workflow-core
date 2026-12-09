@@ -32,6 +32,9 @@ import {
 	fakeResumeIo,
 	JOB,
 	KEY_VAR,
+	LOST_AGENT,
+	LOST_AGENT_NOTIFICATION,
+	LOST_NOTIFICATION,
 	SESSION,
 } from "./resume-io-fake.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -121,6 +124,15 @@ const writeTranscript = (onSeat: string) => {
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, "");
 	return file;
+};
+
+const lostIn = (notification: string) => {
+	const file = writeTranscript(seat);
+	fs.writeFileSync(
+		file,
+		`${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: notification })}\n`,
+	);
+	return io().lostNotifications(file);
 };
 
 const namedSession = (name: string) => {
@@ -243,6 +255,17 @@ const SHAPES: Record<string, (v: unknown) => unknown> = {
 					from: path.basename(c.from),
 					to: c.to.split(`${path.sep}.claude${path.sep}`)[1],
 				}));
+	},
+	lostNotifications: (v) => {
+		const r = v as ReturnType<ResumeIo["lostNotifications"]>;
+		return {
+			lost: r.lost.map((l) => ({
+				keys: Object.keys(l).sort(),
+				taskId: typeof l.taskId,
+				report: "report" in l ? typeof l.report : "none",
+			})),
+			unread: r.unread.map((u) => u.replace(/ \S+: /, " <path>: ")),
+		};
 	},
 	writeJobName: errnoOf,
 	stop: (v) => {
@@ -488,6 +511,26 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 	},
 	sessionSpendUsd: {
 		none: () => io().sessionSpendUsd(transcriptPath(seat, root, SESSION)),
+	},
+	lostNotifications: {
+		none: () => io().lostNotifications(writeTranscript(seat)),
+		lost: () => lostIn(LOST_NOTIFICATION),
+		handedBack: () => {
+			const file = transcriptPath(seat, root, SESSION);
+			const log = path.join(
+				file.replace(/\.jsonl$/, ""),
+				"subagents",
+				`agent-${LOST_AGENT}.jsonl`,
+			);
+			fs.mkdirSync(path.dirname(log), { recursive: true });
+			fs.writeFileSync(
+				log,
+				`${JSON.stringify({ message: { content: [{ type: "tool_use", name: "SubagentHandback", input: { message: "a report" } }] } })}\n`,
+			);
+			return lostIn(LOST_AGENT_NOTIFICATION);
+		},
+		noTranscript: () =>
+			io().lostNotifications(transcriptPath(seat, root, SESSION)),
 	},
 	sessionName: {
 		unnamed: () => io().sessionName(writeTranscript(seat)),

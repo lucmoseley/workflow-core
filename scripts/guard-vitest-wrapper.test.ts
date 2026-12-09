@@ -176,6 +176,44 @@ describe("each production adapter, crossed once", () => {
 	});
 });
 
+describe("a repo whose `test` script is the wrapper (#6920)", () => {
+	beforeEach(() =>
+		fs.writeFileSync(
+			path.join(dir, "package.json"),
+			JSON.stringify({
+				scripts: {
+					test: "NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js",
+				},
+			}),
+		),
+	);
+
+	const refusal = (command: string) => {
+		const out = output(buildBashPayload(command, "test"));
+		expect(out?.permissionDecision).toBe("deny");
+		return out.permissionDecisionReason as string;
+	};
+
+	it("refuses a bare run, and its re-send meets the 30 s foreground refusal", () => {
+		const reason = refusal("npx vitest run scripts/foo.test.ts");
+		const resend = reason.match(/^Re-send as: +(.+)$/m)?.[1];
+		expect(resend).toBe("npm run test -- scripts/foo.test.ts");
+		const timed = dispatchCoreOutput(
+			"guard-test-timeout",
+			buildBashPayload(resend ?? "", "test"),
+			{ project: dir, config, cwd: dir },
+		);
+		expect(timed?.permissionDecision).toBe("deny");
+		expect(timed.permissionDecisionReason).toContain("timeout: 30000");
+	});
+
+	it("only warns on a run carrying the escape", () => {
+		expect(
+			message("WFC_VITEST_BARE=1 npx vitest run scripts/foo.test.ts"),
+		).toContain(fragment());
+	});
+});
+
 describe("the context-budget scan against this guard as it stands", () => {
 	it("reads its bound as bounded, from its core", () => {
 		const root = path.resolve(__dirname, "..");
