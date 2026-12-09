@@ -21,7 +21,7 @@ const SPAWN_ALL_CONCURRENCY = Math.max(
 );
 
 /**
- * @typedef {{ file: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv }} Job
+ * @typedef {{ file: string, args: string[], cwd?: string, env?: NodeJS.ProcessEnv, input?: string, timeoutMs?: number }} Job
  * @typedef {{ status: number | null, signal: string | null, stdout: string, stderr: string, error?: Error }} JobResult
  * @typedef {Omit<JobResult, "error"> & { error?: string }} WireResult
  */
@@ -48,7 +48,9 @@ function isJob(value) {
 		stringMembers(job.args).length !== job.args.length
 	)
 		return false;
-	if (!isOptionalString(job.cwd)) return false;
+	if (!isOptionalString(job.cwd) || !isOptionalString(job.input)) return false;
+	if (job.timeoutMs !== undefined && typeof job.timeoutMs !== "number")
+		return false;
 	if (job.env === undefined) return true;
 	const env = asObject(job.env);
 	return env !== null && Object.values(env).every(isOptionalString);
@@ -95,8 +97,17 @@ function runJob(job) {
 		const child = spawn(job.file, job.args, {
 			cwd: job.cwd,
 			env: job.env,
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: "pipe",
+			...(job.timeoutMs !== undefined && {
+				timeout: job.timeoutMs,
+				killSignal: "SIGKILL",
+			}),
 		});
+		child.stdin
+			.on("error", (e) => {
+				if (caught(e).code !== "EPIPE") got.error = e.message;
+			})
+			.end(job.input ?? "");
 		/** @param {"stdout" | "stderr"} name */
 		const collect = (name) => (/** @type {string} */ chunk) => {
 			if (got[name].length + chunk.length > CHILD_MAX_BUFFER) {

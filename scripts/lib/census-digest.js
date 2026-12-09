@@ -33,6 +33,7 @@ const MODULE_EDGES = /** @type {const} */ (["require", "import"]);
 const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 
 const LIB_DIR = "lib";
+const SCRIPTS_DIR = "scripts";
 const COMPOSED_BINDINGS = ["decide", "buildHostPorts"];
 const KIT_LIBS = new Set([
 	"guard-entry.js",
@@ -525,8 +526,49 @@ function readComposed(snap, rel, code, ruleFiles) {
 	}
 	const deeper = readDeeperReach(snap, [rel, ...composed]);
 	for (const file of deeper.ruleFiles) ruleFiles.add(file);
-	return { libs, reached: [MANIFEST_REL, ...deeper.modules] };
+	return {
+		libs,
+		reached: [
+			MANIFEST_REL,
+			...deeper.modules,
+			...readDataInputs(snap, [rel, ...composed, ...deeper.modules]),
+		],
+	};
 }
+
+const DATA_EDGES = /** @type {const} */ ([...MODULE_EDGES, "dirname-path"]);
+
+/**
+ * #7020
+ * @param {Snapshot} snap
+ * @param {string[]} rels
+ * @returns {string[]}
+ */
+function readDataInputs(snap, rels) {
+	/** @type {Set<string>} */
+	const inputs = new Set();
+	for (const rel of rels.filter(isJsPath)) {
+		const code = readAt(snap, rel);
+		if (code === null) continue;
+		for (const { to } of parseEdges(rel, code.toString("utf8"), {
+			kinds: DATA_EDGES,
+		}))
+			if (!isProgramPath(to) && hasFile(snap, to)) inputs.add(to);
+	}
+	return [...inputs].sort();
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
+ */
+const hasFile = (snap, rel) =>
+	snap.tree
+		? snap.tree.has(rel)
+		: snap.disk &&
+			fs
+				.statSync(path.join(snap.root, rel), { throwIfNoEntry: false })
+				?.isFile() === true;
 
 /**
  * @param {Snapshot} snap
@@ -708,7 +750,8 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-const isReachInput = (file) => isProgramPath(file) || file === MANIFEST_REL;
+const isReachInput = (file) =>
+	isProgramPath(file) || file === MANIFEST_REL || isUnder(file, [SCRIPTS_DIR]);
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");

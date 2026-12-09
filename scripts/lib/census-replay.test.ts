@@ -1,0 +1,162 @@
+// @vitest-environment node
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PayloadFault, payloadsOf, replayMoved } from "./census-replay.mts";
+import { NO_CEILING } from "./git-ceiling.js";
+import { identityRepoTemplate } from "./git-fixture.ts";
+import { gitIn, writeIn } from "./repo-tree-testkit.ts";
+
+let dir: string;
+beforeEach(() => {
+	dir = fs.mkdtempSync(path.join(os.tmpdir(), "census-replay-test-"));
+	identityRepoTemplate(dir);
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const commit = (file: string, body: string) => {
+	writeIn(dir, file, body);
+	gitIn(dir, "add", "-A");
+	gitIn(dir, "commit", "-q", "-m", file);
+};
+
+const buildEchoing = (name: string, script: string, extra = {}) => ({
+	name,
+	argv: ["node", "-e", script],
+	stdin: "",
+	...extra,
+});
+
+const replay = (payloads: unknown[]) =>
+	replayMoved(
+		dir,
+		{ sha: gitIn(dir, "rev-parse", "HEAD").trim(), rev: "HEAD" },
+		{ "scripts/guard.js": payloadsOf("scripts/guard.js", payloads) },
+		{ ceiling: NO_CEILING },
+	);
+
+describe("payloadsOf (#7020)", () => {
+	it("reads a row with no payloads as none", () => {
+		expect(payloadsOf("g.js", undefined)).toEqual([]);
+	});
+
+	it.each([
+		["not a list", {}, "g.js's payloads is not a list"],
+		["no name", [{ argv: ["x"], stdin: "" }], "payload 1 has no name"],
+		[
+			"a repeated name",
+			[
+				{ name: "a", argv: ["x"], stdin: "" },
+				{ name: "a", argv: ["x"], stdin: "" },
+			],
+			"payload 2 repeats the name a",
+		],
+		["an empty argv", [{ name: "a", argv: [], stdin: "" }], "no argv"],
+		["no stdin", [{ name: "a", argv: ["x"] }], "(a) has no stdin"],
+		[
+			"an env of non-strings",
+			[{ name: "a", argv: ["x"], stdin: "", env: { N: 1 } }],
+			"env of non-strings",
+		],
+		[
+			"a mask that is no regex",
+			[{ name: "a", argv: ["x"], stdin: "", mask: ["("] }],
+			"has a mask that is no regex: (",
+		],
+	])("refuses %s", (_, raw, message) => {
+		expect(() => payloadsOf("g.js", raw)).toThrow(PayloadFault);
+		expect(() => payloadsOf("g.js", raw)).toThrow(message);
+	});
+});
+
+describe("replayMoved (#7020)", () => {
+	it("names only the payloads whose stdout moved between the parent and the commit", () => {
+		commit("scripts/data.json", '{ "a": 1, "b": 1 }\n');
+		commit("scripts/data.json", '{ "a": 2, "b": 1 }\n');
+		const read = (key: string) =>
+			`process.stdout.write(String(require("./scripts/data.json").${key}))`;
+		expect(
+			replay([buildEchoing("a", read("a")), buildEchoing("b", read("b"))]),
+		).toEqual({
+			"scripts/guard.js": ["a"],
+		});
+	});
+
+	it("counts a changed exit as moved", () => {
+		commit("scripts/code.txt", "0\n");
+		commit("scripts/code.txt", "3\n");
+		expect(
+			replay([
+				buildEchoing(
+					"exit",
+					'process.exit(Number(require("node:fs").readFileSync("scripts/code.txt", "utf8")))',
+				),
+			]),
+		).toEqual({ "scripts/guard.js": ["exit"] });
+	});
+
+	it("fills $TREE and $STATE in stdin, env and files, the same paths on both sides", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		const script = `const fs = require("node:fs");
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process.env.CLAUDE_PROJECT_DIR, fs.readFileSync(process.env.NOTE, "utf8")].join(" "));`;
+		expect(
+			replay([
+				buildEchoing("paths", script, {
+					stdin: { cwd: "$TREE" },
+					env: { WHERE: "$TREE", NOTE: "$STATE/note.txt" },
+					files: { "note.txt": "at $TREE" },
+				}),
+			]),
+		).toEqual({});
+	});
+
+	it("gives each payload a fresh state directory on each side", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		const latch = `const fs = require("node:fs"), p = process.env.TMPDIR + "/latch";
+process.stdout.write(fs.existsSync(p) ? "latched" : "first"); fs.writeFileSync(p, "");`;
+		expect(
+			replay([buildEchoing("one", latch), buildEchoing("two", latch)]),
+		).toEqual({});
+	});
+
+	it("compares stdout with each mask's matches replaced", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		const tagged =
+			'process.stdout.write("tag " + Math.random().toString(16).slice(2))';
+		expect(
+			replay([
+				buildEchoing("masked", tagged, { mask: ["tag [0-9a-f]+"] }),
+				buildEchoing("bare", tagged),
+			]),
+		).toEqual({ "scripts/guard.js": ["bare"] });
+	});
+
+	it("refuses, naming the payload, one that did not finish (#7020)", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		expect(() =>
+			replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]),
+		).toThrow(PayloadFault);
+		expect(() =>
+			replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]),
+		).toThrow(
+			"scripts/guard.js's payload dies did not finish at HEAD^: killed by SIGKILL",
+		);
+	});
+
+	it("leaves no clone of its own behind", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		replay([buildEchoing("a", "1")]);
+		expect(
+			fs
+				.readdirSync(os.tmpdir())
+				.filter((b) => b.startsWith(`census-replay-${process.pid}-`)),
+		).toEqual([]);
+	});
+});
