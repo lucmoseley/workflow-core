@@ -10,7 +10,7 @@ import corpus
 from corpus import SESSIONED_FROM, epoch, overlap_s
 
 
-UNLEDGERED = ("tsc", "pytest")
+NO_SESSIONED_RUN = ("tsc", "pytest")
 
 
 def q(x, p):
@@ -59,7 +59,7 @@ def split(rows, runs, qs):
         if (
             not inside
             and r.get("autobg")
-            and r["kind"] not in UNLEDGERED
+            and r["kind"] not in NO_SESSIONED_RUN
             and held_past(qs.get(sid, []), b)
         ):
             s = by_repo[r["repo"]]

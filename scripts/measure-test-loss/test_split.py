@@ -93,10 +93,13 @@ def test_a_moved_call_no_gate_held_past_its_end_is_not_counted_apart(tmp_path):
 
 
 # #6836
-@pytest.mark.parametrize("kind", ["tsc", "pytest"])
-def test_a_moved_type_check_or_pytest_call_is_not_counted_apart(tmp_path, kind):
+@pytest.mark.parametrize(
+    ("kind", "cmd"),
+    [("tsc", "npm run typecheck && npm run test"), ("pytest", "npm run test:py")],
+)
+def test_a_moved_type_check_or_pytest_call_is_not_counted_apart(tmp_path, kind, cmd):
     sums, _ = fg_sums(
-        tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True, kind=kind
+        tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True, kind=kind, cmd=cmd
     )
     assert not sums
 
