@@ -34,7 +34,7 @@ const {
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
 const { buildHookCommandLine } = require("./lib/rule-emission");
-/** #6526: a commit that reaches no measured guard never loads the replay */
+/** #6526 */
 const replayLib = () => require("./lib/census-replay.mts");
 
 /** @typedef {{ digest: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
@@ -1166,7 +1166,7 @@ function runTouched(ctx, root, file, baseline) {
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return ctx.broken(
-			`${errMessage(e)}. Nothing replayed; fix the payload in ${path.relative(root, file)}, whose shape its $comment documents.`,
+			`${errMessage(e)}. Nothing replayed; fix the payload in ${path.relative(root, file)}.`,
 		);
 	}
 	const { guards, digests, through, unreplayed } = rows;
@@ -1190,6 +1190,7 @@ function runTouched(ctx, root, file, baseline) {
 	);
 	for (const line of lines) ctx.say(line);
 	sayReanchors(ctx, path.relative(root, file), baseline, { ...rows, moved });
+	if (unreplayed.length > 0) ctx.say(unreplayedNote(unreplayed).trimStart());
 	return {
 		noun: "census row this commit expired",
 		count: Object.keys(guards).length + Object.keys(moved).length,

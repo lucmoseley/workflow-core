@@ -2239,6 +2239,19 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain("no re-anchor is owed");
 			});
 
+			it("names a reached row with no payloads beside an expired one (#7476)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(undefined);
+				write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
+				write(Words, '{ "word": "two" }\n');
+				commit("reword a guard and change the data");
+				const r = run("--touched-by", "HEAD");
+				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
+				expect(r.out).toContain(
+					`carries no payloads, so went unchecked (#7476): ${LIB_CORE}.`,
+				);
+			});
+
 			it("names a row whose payload prints differently through a kit lib", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(payloadSet);
@@ -2247,7 +2260,9 @@ describe("reading git rather than the working tree", () => {
 					'module.exports = { parseCommand: (c) => c + "!" };\n',
 				);
 				commit("change the kit lib");
-				expect(run("--touched-by", "HEAD").out).toContain(
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
 					"payload parsed prints differently at HEAD than at its parent, through scripts/lib/shell-parse.js",
 				);
 			});
@@ -2272,7 +2287,10 @@ describe("reading git rather than the working tree", () => {
 				expect(r.status).toBe(2);
 				expect(r.out).toMatch(/BROKEN/);
 				expect(r.out).toContain(
-					`${LIB_CORE}'s payload 1 (word) has no argv of strings. Nothing replayed; fix the payload in ${BASELINE}, whose shape its $comment documents.`,
+					`${LIB_CORE}'s payload 1 (word) has no argv of strings (a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }:`,
+				);
+				expect(r.out).toContain(
+					`Nothing replayed; fix the payload in ${BASELINE}.`,
 				);
 			});
 
