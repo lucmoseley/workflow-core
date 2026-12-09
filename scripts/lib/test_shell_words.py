@@ -69,6 +69,11 @@ from shell_words import commands, from_program, script_args
             "/bin/bash -o pipefail -ec 'a x'", [["a", "x"]], id="payload-past-options"
         ),
         pytest.param(
+            "bash --rcfile f -Eeuc 'a x'",
+            [["a", "x"]],
+            id="payload-past-valued-options",
+        ),
+        pytest.param(
             "bash x.sh -exec y; z",
             [["bash", "x.sh", "-exec", "y"], ["z"]],
             id="script-flag-not-payload",
