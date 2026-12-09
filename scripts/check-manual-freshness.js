@@ -9,7 +9,7 @@ const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
 const { asObject, isOptionalString } = require("./lib/json-shape.mts");
 const { noop } = require("./lib/noop.js");
-const { execGit } = require("./lib/git.js");
+const { SHA_SHAPE, execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
 
 const MANUAL = "docs/operating-manual.md";
@@ -56,8 +56,9 @@ function commitUnixDate(sha) {
 }
 
 const LABEL = "**Corrections since last sync:**";
-const ENTRY =
-	/^- (?<date>\d{4}-\d{2}-\d{2}) · repo (?<anchor>[0-9a-f]{7,40}) · source (?<source>\S[^—]*?) — (?<what>\S.*)$/;
+const ENTRY = new RegExp(
+	`^- (?<date>\\d{4}-\\d{2}-\\d{2}) · repo (?<anchor>${SHA_SHAPE}) · source (?<source>\\S[^—]*?) — (?<what>\\S.*)$`,
+);
 // guess, origin untraced, #5621
 const LOG_WINDOW = 6;
 
@@ -68,8 +69,8 @@ const TOKEN = /^[A-Za-z0-9_@.][A-Za-z0-9_@.+-]*(\/[A-Za-z0-9_@.+-]+)*\/?$/;
 const INLINE_CODE = /`([^`\n]+)`/g;
 
 const MANUAL_VERSION = /roadmap v(\d+)\.(\d+)/;
-const ROADMAP_SHA = /roadmap commit ([0-9a-f]{7,40})/;
-const REPO_SHA = /reviewed against repo at ([0-9a-f]{7,40})/;
+const ROADMAP_SHA = new RegExp(`roadmap commit (${SHA_SHAPE})`);
+const REPO_SHA = new RegExp(`reviewed against repo at (${SHA_SHAPE})`);
 const ROADMAP_VERSION = /v(\d+)\.(\d+) · updated/;
 // guess, lucmoseley/mantahostels#1149
 const MAX_MISSES = 5;

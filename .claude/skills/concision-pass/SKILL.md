@@ -211,7 +211,7 @@ literal, or a token surviving only as a regex literal (`/§B/`) rather than in
 prose; and a short span that survives nested inside a longer one.
 
 **A clean run only covers the tokens it reads.** It reads a version stamp
-(`v2.25`) and a bare git sha (`1349d2a5c`, 7-40 lowercase hex characters with at
+(`v2.25`) and a bare git sha (`1349d2a5c`, 7-64 lowercase hex characters with at
 least one `a`-`f` letter) as their own kinds (`mantahostels#3323`). It is blind to a figure
 with a unit glued on — `12h`, `7d` — a version with no dot (`v7`) or an
 uppercase `v`, a sha that happens to be all-digit, and any **rule carrying no

@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const { ignoreFailure } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { stampFile } = require("./delivery-stamp.js");
+const { SHA_SHAPE } = require("./git.js");
 const {
 	readSessionStartRoster,
 	KEY_OVERRIDES,
@@ -60,7 +61,10 @@ function mask(text) {
 		)
 		.replace(/\bpid\s*\d+/gi, "pid <n>")
 		.replace(/\b(in \d+ of )\d+ session\(s\)/g, "$1<n> session(s)")
-		.replace(/\b(?=[0-9a-f]{7,40}\b)[0-9]*[a-f][0-9a-f]*\b/g, "<sha>")
+		.replace(
+			new RegExp(`\\b(?=${SHA_SHAPE}\\b)[0-9]*[a-f][0-9a-f]*\\b`, "g"),
+			"<sha>",
+		)
 		.replace(/(?<![ \t])[ \t]+$/gm, "")
 		.replace(/\n{2,}/g, "\n")
 		.trim();

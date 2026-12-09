@@ -328,6 +328,10 @@ const HOOK_GIT_TIMEOUT_MS = 3000;
 const GIT_TIMEOUT_MS = 30_000;
 // guess, #2607
 const SHORT_SHA = 9;
+// git's default abbreviation (core.abbrev auto, from 7) to a full SHA-256 name (64; SHA-1's 40)
+// https://git-scm.com/docs/git-config#Documentation/git-config.txt-coreabbrev
+const SHA_SHAPE = "[0-9a-f]{7,64}";
+const SHA_RE = new RegExp(`^${SHA_SHAPE}$`, "i");
 // guess: a sha in a report line, unique where 9 may not be, #892
 const WIDE_SHA = 12;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -430,6 +434,8 @@ module.exports = {
 	EMPTY_TREE,
 	scrubbedGitEnv,
 	SHORT_SHA,
+	SHA_SHAPE,
+	SHA_RE,
 	WIDE_SHA,
 	gitBinary,
 	gitSpawnOptions,

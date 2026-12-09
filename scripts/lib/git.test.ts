@@ -21,6 +21,7 @@ import {
 	gitCommonDirOrThrow,
 	gitOrNull,
 	gitSpawnOptions,
+	SHA_RE,
 	spawnGitSync,
 } from "./git.js";
 
@@ -187,6 +188,8 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 				"scripts/*.mts",
 				".claude/skills/*/scripts/*.js",
 				".claude/skills/*/scripts/*.mts",
+				"scripts/*.ts",
+				":!scripts/*.test.ts",
 			],
 			new Set(["scripts/lib/git.js"]),
 		);
@@ -308,5 +311,45 @@ describe("no `rev-parse … ^{commit}` probe outside readCommit (#3068, #3396)",
 			exempt,
 		);
 		expect(offendersIn(files, probeLines)).toEqual([]);
+	});
+});
+
+describe("one sha shape, git.js's SHA_SHAPE (#6905)", () => {
+	it("takes git's 7-hex floor up to a full SHA-256 name", () => {
+		expect(SHA_RE.test("a".repeat(6))).toBe(false);
+		expect(SHA_RE.test("a".repeat(7))).toBe(true);
+		expect(SHA_RE.test("a".repeat(40))).toBe(true);
+		expect(SHA_RE.test("a".repeat(64))).toBe(true);
+		expect(SHA_RE.test("a".repeat(65))).toBe(false);
+		expect(SHA_RE.test("ABCDEF1")).toBe(true);
+	});
+
+	const shapeLines = (src: string) =>
+		uncommentedLines(src, /\[(?:0-9a-f|a-f0-9|\\da-f)(?:A-F)?\]\{7[,}]/g);
+
+	it("catches a spelt-out shape, and passes one in a comment", () => {
+		expect(shapeLines("const SHA = /^[0-9a-f]{7,40}$/;")).toEqual([1]);
+		expect(shapeLines("x(\n\t/[0-9a-fA-F]{7,}/,\n);")).toEqual([2]);
+		expect(shapeLines("/^[a-f0-9]{7}$/")).toEqual([1]);
+		expect(shapeLines("/[\\da-f]{7,}/")).toEqual([1]);
+		expect(shapeLines("// [0-9a-f]{7,40}")).toEqual([]);
+	});
+
+	it("finds none in a tracked script outside git.js", () => {
+		const files = readTrackedScripts(
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"scripts/*.js",
+				"scripts/*.mts",
+				".claude/skills/*/scripts/*.js",
+				".claude/skills/*/scripts/*.mts",
+				"scripts/*.ts",
+				":!scripts/*.test.ts",
+			],
+			new Set(["scripts/lib/git.js"]),
+		);
+		expect(offendersIn(files, shapeLines)).toEqual([]);
 	});
 });
