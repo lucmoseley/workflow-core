@@ -43,13 +43,24 @@ def notified_ids(r):
     return NOTIF_ID.findall(text)
 
 
-def tool_uses(r):
+def blocks(r, kind):
     content = (r.get("message") or {}).get("content")
     return [
         b
         for b in (content if isinstance(content, list) else [])
-        if isinstance(b, dict) and b.get("type") == "tool_use"
+        if isinstance(b, dict) and b.get("type") == kind
     ]
+
+
+def finished_ids(r):
+    tool_use_result = r.get("toolUseResult")
+    if isinstance(tool_use_result, dict) and tool_use_result.get("backgroundTaskId"):
+        return []
+    return [b.get("tool_use_id") for b in blocks(r, "tool_result")]
+
+
+def tool_uses(r):
+    return blocks(r, "tool_use")
 
 
 def test_run(b):
@@ -64,11 +75,21 @@ def idle_wait(r, tests):
     return ids is not None and not tests.intersection(ids)
 
 
+def away_summary(r):
+    return r.get("type") == "system" and r.get("subtype") == "away_summary"
+
+
+def resumed(r):
+    hook = (r.get("attachment") or {}).get("hookName")
+    return r.get("type") == "attachment" and hook == "SessionStart:resume"
+
+
 def scan_session(paths, repo, start, end, *, tally):
     t_start, t_end = epoch(start), epoch(end)
     prev = None
     ended = False
     tests = set()
+    running = set()
     buckets = defaultdict(float)
     for _line, r in corpus.session_records(paths, tally, '"timestamp"'):
         t = r.get("timestamp")
@@ -84,17 +105,30 @@ def scan_session(paths, repo, start, end, *, tally):
             prev is not None
             and t > prev
             and not human_prompt(r)
-            and not (ended and idle_wait(r, tests))
+            and not (
+                ended
+                and (
+                    idle_wait(r, tests)
+                    or resumed(r)
+                    or (away_summary(r) and not running)
+                )
+            )
             and t_start <= t <= t_end
         ):
             buckets[int(t // 3600)] += min(t - prev, corpus.CAP_S)
         if prev is None or t > prev:
             prev = t
+        running.difference_update(notified_ids(r) or ())
+        if resumed(r):
+            running.clear()
         if r.get("type") == "assistant":
             uses = tool_uses(r)
-            tests.update(b.get("id") for b in uses if test_run(b))
+            launched = {b.get("id") for b in uses if test_run(b)}
+            tests |= launched
+            running |= launched
             ended = not uses
         elif r.get("type") == "user":
+            running.difference_update(finished_ids(r))
             ended = False
     return [
         {"repo": repo, "file": corpus.row_file(paths[0]), "hour": h, "s": round(s, 1)}
