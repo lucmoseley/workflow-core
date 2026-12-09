@@ -8,17 +8,12 @@ const {
 const { caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
 const { parseOrCode } = require("./lib/cli-args.js");
-const { buildFilerSpawn } = require("./lib/file-through.js");
-const { findFiledLine } = require("./lib/filed-line.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
 const { objectOrThrow, objectsOrThrow } = require("./lib/json-shape.mts");
-const { hostRoot } = require("./lib/host-root.js");
 const { originLabel } = require("./lib/issue-origin.js");
 const { setLaunchHold } = require("./lib/launch-hold.js");
 const { runCommand } = require("./lib/run-command.js");
-const { buildScriptFilerArgv } = require("./lib/script-filer-argv.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { fileDistinctFromSimilar } = require("./lib/similar-titles.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { runCompaction, runSparseWatch } = require("./lib/wsl-disk.js");
@@ -32,7 +27,6 @@ const { runTask } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const TASK = "WSL Disk Compaction";
-const ORIGIN = "disk-watch-script";
 
 const HOLDER = "wsl-disk-compaction";
 
@@ -56,36 +50,6 @@ function ghRead(read) {
 	} catch (e) {
 		return { why: parseErrLine(e) };
 	}
-}
-
-/**
- * @param {string} title
- * @param {string} body
- * @param {(args: string[]) => import("node:child_process").SpawnSyncReturns<string>} [spawn]
- * @returns {string | {why: string}}
- */
-function fileTicket(title, body, spawn = buildFilerSpawn(body, hostRoot())) {
-	const ran = fileDistinctFromSimilar(
-		buildScriptFilerArgv({
-			title,
-			labels: ["takes:wayfinder"],
-			placement: {
-				standalone:
-					"the sparse watch of workflow-core#5044, whose ticket is closed",
-			},
-			origin: ORIGIN,
-		}),
-		spawn,
-	);
-	const filed = findFiledLine(ran.stdout ?? "");
-	if (filed !== null) return filed.url;
-	return {
-		why: (
-			ran.stderr ||
-			ran.error?.message ||
-			`file-issue.js exited ${ran.status}`
-		).trim(),
-	};
 }
 
 /** @type {import("./lib/wsl-disk.js").SparsePorts} */
@@ -130,10 +94,12 @@ const sparsePorts = {
 	findFiled: (title) =>
 		ghRead(
 			() =>
-				findTrackingIssue({ title, label: originLabel(ORIGIN) }, "all")
-					?.number ?? null,
+				findTrackingIssue(
+					{ title, label: originLabel(host.SPARSE_ORIGIN) },
+					"all",
+				)?.number ?? null,
 		),
-	file: fileTicket,
+	file: host.fileSparseTicket,
 };
 
 /** @returns {{live: number, waiting: number} | {why: string}} */
@@ -180,4 +146,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { fileTicket, main };
+module.exports = { main };
