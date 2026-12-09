@@ -967,7 +967,7 @@ const WRAPPERS = new Map([
  * @property {Launched | null} launched
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
- * @property {true} [envReset]
+ * @property {true} [unplacedReset]
  * @property {true} [lastpipeEnv]
  * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
@@ -1038,7 +1038,7 @@ function nestRun(outer, leading, run) {
  * @property {boolean} read
  * @property {Map<string, string | null>} [vars]
  * @property {ChdirLaunch} [launch]
- * @property {boolean} [envReset]
+ * @property {boolean} [unplacedReset]
  */
 
 /**

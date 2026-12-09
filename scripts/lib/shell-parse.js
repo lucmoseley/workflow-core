@@ -145,10 +145,14 @@ const CLEAR_ALL = { at: 0, only: null, except: [] };
 /**
  * #6995
  * @param {string[]} leading @param {RunEnv} run
- * @param {{ execClearsEnv: boolean, envReset: boolean, allexport: boolean | null }} how
+ * @param {{ execClearsEnv: boolean, unplacedReset: boolean, allexport: boolean | null }} how
  * @returns {LaunchEnv}
  */
-function buildLaunchEnv(leading, run, { execClearsEnv, envReset, allexport }) {
+function buildLaunchEnv(
+	leading,
+	run,
+	{ execClearsEnv, unplacedReset, allexport },
+) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const clears = [
 		...(execClearsEnv ? [{ ...CLEAR_ALL, at: leading.length }] : []),
@@ -156,10 +160,9 @@ function buildLaunchEnv(leading, run, { execClearsEnv, envReset, allexport }) {
 	];
 	return {
 		words: wrapperWords,
-		clears:
-			envReset && clears.length === 0
-				? [{ ...CLEAR_ALL, at: wrapperWords.length }]
-				: clears,
+		clears: unplacedReset
+			? [...clears, { ...CLEAR_ALL, at: wrapperWords.length }]
+			: clears,
 		prefixEnd: leading.length,
 		allexport,
 	};
@@ -3240,7 +3243,7 @@ function parseChildEnv(tracker, run, spans) {
 	const execFlags = decodedWords(words.slice(assignEnd + 1, wi), spans);
 	const launch = buildLaunchEnv(words.slice(assignStart, assignEnd), st, {
 		execClearsEnv: execFlags.some((f) => /^-[a-z]*c/.test(f)),
-		envReset: st.envReset,
+		unplacedReset: st.unplacedReset,
 		allexport,
 	});
 	const written = launch.words.map((w) => launchAssignmentText(w, spans));
@@ -4100,7 +4103,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {() => ScriptLaunch} shellLaunch
- * @property {(run: RunEnv & { envReset?: boolean, allexport?: boolean | null }) => ScopeVars} childScope
+ * @property {(run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  */
@@ -5710,7 +5713,7 @@ function walkCommands(parsed, fn, ports) {
 						walk.scope,
 						buildLaunchEnv(leading, run, {
 							execClearsEnv,
-							envReset: run.envReset ?? false,
+							unplacedReset: run.unplacedReset ?? false,
 							allexport: run.allexport ?? null,
 						}),
 					),
@@ -10785,7 +10788,7 @@ function runCwd(cwds, chdirs, { scope, isDir, prefix }) {
  * @returns {import("./shell-dirs.js").Move}
  */
 const chdirMove = (
-	{ dir, read, vars, launch, envReset, ...move },
+	{ dir, read, vars, launch, unplacedReset, ...move },
 	resolved,
 ) => ({
 	resolved,
@@ -11078,7 +11081,7 @@ const SHELL_START = new Map([["IFS", DEFAULT_IFS]]);
  * @returns {Scope}
  */
 function buildScriptScope(
-	{ vars = new Map(), launch, envReset = false },
+	{ vars = new Map(), launch, unplacedReset = false },
 	outer,
 	{ leading, execClearsEnv },
 ) {
@@ -11086,8 +11089,8 @@ function buildScriptScope(
 	const child = buildChildScope(
 		outer,
 		buildLaunchEnv(outermost ? leading : [], launch ?? NO_RUN_ENV, {
-			execClearsEnv: outermost && execClearsEnv,
-			envReset,
+			execClearsEnv,
+			unplacedReset,
 			allexport: null,
 		}),
 	);
@@ -11859,7 +11862,7 @@ const buildStrip = (
 	fromArgv,
 	judged,
 	inEnv: false,
-	envReset: run.envReset ?? false,
+	unplacedReset: run.unplacedReset ?? false,
 	lastpipeEnv: run.lastpipeEnv ?? false,
 	execs: false,
 	awaitsScript: false,
@@ -11916,7 +11919,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {(number | null)[]} stepAt
  * @property {string[]} judged
  * @property {boolean} inEnv
- * @property {boolean} envReset
+ * @property {boolean} unplacedReset
  * @property {boolean} lastpipeEnv
  * @property {EnvClear[]} envClears
  * @property {boolean} keepsEnv
@@ -12167,14 +12170,16 @@ const buildPendingRun = (
 	typedWrappers: st.typedWrappers,
 	chdirs: [
 		...st.chdirs,
-		...chdirs.map((cd) => (st.envReset ? { ...cd, envReset: true } : cd)),
+		...chdirs.map((cd) =>
+			st.unplacedReset ? { ...cd, unplacedReset: true } : cd,
+		),
 	],
 	unread: [...st.unread, ...unread],
 	watched: st.watched,
 	launched: st.launched,
 	opensScript: false,
 	stdin,
-	...(st.envReset && { envReset: /** @type {const} */ (true) }),
+	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 	scriptVars: vars,
 	fallback: likelierFallback(st.fallback, fallback),
@@ -12520,15 +12525,14 @@ function sweepWrapperFlags(st, wrapper, spans) {
 	st.preserved = [];
 	if (!sweepFlags(st, wrapper, spans)) return false;
 	if (wrapper !== WRAPPERS.get("sudo")) return true;
-	st.envReset = true;
-	if (!st.keepsEnv) clearEnv(st, null, st.preserved);
+	if (st.keepsEnv) st.unplacedReset = true;
+	else clearEnv(st, null, st.preserved);
 	return true;
 }
 
 /** @param {Strip} st @param {string | null} only @param {string[]} [except] */
 function clearEnv(st, only, except = []) {
 	st.envClears.push({ at: st.wrapperWords.length, only, except });
-	st.envReset = true;
 }
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */

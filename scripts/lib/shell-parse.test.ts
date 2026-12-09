@@ -3280,6 +3280,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`X=/a; env -i X=/d Y=$X bash -c 'cd "$Y"\ngh y'`, {}, "gh=/a"],
 		[`export X=/c Y=/e; env -u X bash -c 'cd "$Y"\ngh y'`, {}, "gh=/e"],
 		[`export X=/c; sudo -E bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export X=/a; env -u Y sudo -E bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
 	])(
 		"walks a split shell script with the launch's own environment, %s (#6954)",
 		(command, vars, placed) => {
@@ -5309,6 +5310,10 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`export X=/c Y=/e; env -u X bash -c 'cd "$Y"; gh y'`, "/e"],
 		[`export X=/c; exec -c bash -c 'cd /b; cd "$X"; gh y'`, ""],
 		[`export X=/c; sudo -E bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; env -u Y sudo -E bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; sudo -E env -u Y bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; env -u Y sudo -E flock /l -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; exec -c bash -c 'bash -c "cd /b; cd $X; gh y"'`, ""],
 		[`export X=/c; X=/d env -u X bash -c 'cd /b; cd "$X"; gh y'`, ""],
 	])(
 		"walks an inline -c script's cd in the child scope its launch builds: %s (#6995)",
