@@ -1,8 +1,7 @@
 const { CUT_MARK, short } = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { scriptCommand } = require("./script-path.js");
-const { foldHomeText } = require("./home-path.js");
+const { foldPostedText, scriptCommand } = require("./script-path.js");
 
 /** @param {readonly string[]} files */
 const buildFileList = (files) => files.map((f) => `- \`${f}\``).join("\n");
@@ -167,7 +166,7 @@ function buildDropEvidence({ sha, onto, cause }) {
 		case "conflict":
 			return `${alone}, it conflicts with \`main\` in:\n${buildFileList(cause.files)}`;
 		case "refused":
-			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(foldHomeText(cause.reason))}${buildReanchorRoute({ sha, onto }, cause.reason)}`;
+			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(foldPostedText(cause.reason))}${buildReanchorRoute({ sha, onto }, cause.reason)}`;
 		case "red":
 			return `${alone} as ${cause.iso}, ${cause.noRun ? NO_RUN : `it ${buildFailed(cause, true)}${buildMainRed(cause)}${buildCited(cause)}`}`;
 		case "unrecorded":

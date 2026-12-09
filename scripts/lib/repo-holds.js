@@ -35,8 +35,8 @@ const {
 } = require("./run-budgeted.js");
 const { takesLabel } = require("./takes-label.js");
 const { resolveKey } = require("./workflow-core-config.js");
-const { foldHome, foldHomeText } = require("./home-path.js");
-const { scriptCommand } = require("./script-path.js");
+const { foldHome } = require("./home-path.js");
+const { foldPostedText, scriptCommand } = require("./script-path.js");
 
 /**
  * @typedef {{command: string} | {issueClosed: number} | {probe: true}} ClearCheck
@@ -1098,9 +1098,9 @@ function readProbeHold(root) {
 const buildProbeIssueBody = (root, failure) =>
 	`The refill loop's probe of the main checkout \`${foldHome(root)}\` failed, so the loop launches nothing into that checkout until it passes.
 
-**Failure:** ${foldHomeText(failure)}
+**Failure:** ${foldPostedText(failure)}
 
-**To clear:** repair the checkout. The loop re-runs the probe each tick, lifts its hold the tick it passes and closes this issue. Where \`${scriptCommand("repo-hold.js")} list\` shows no \`probe\` hold for this checkout and this issue is still open, its close failed: close it.`;
+**To clear:** repair the checkout. The loop re-runs the probe each tick, lifts its hold the tick it passes and closes this issue. Where \`${scriptCommand("repo-hold.js", process.env, root)} list\` shows no \`probe\` hold for this checkout and this issue is still open, its close failed: close it.`;
 
 /**
  * @param {string} root
