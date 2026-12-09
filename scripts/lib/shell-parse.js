@@ -136,6 +136,8 @@ const SCOPE_CLOSE = `${SCOPE_MARK})`;
  * @property {boolean | null} allexport
  */
 
+/** @typedef {"positioned" | "whole-command"} Inheritance */
+
 /** @type {LaunchEnv} */
 const NO_LAUNCH_ENV = { words: [], clears: [], prefixEnd: 0, allexport: null };
 
@@ -5196,12 +5198,13 @@ function evalScopeAt(walk, leading, segIdx) {
 }
 
 /**
- * #6995
+ * #6995 #7038
  * @param {Scope} outer @param {LaunchEnv} launch
+ * @param {Inheritance} inheritance
  * @returns {ScopeVars}
  */
-function buildChildScope(outer, launch) {
-	const env = buildInheritedEnv(outer, launch);
+function buildChildScope(outer, launch, inheritance) {
+	const env = buildInheritedEnv(outer, launch, inheritance);
 	const known = new Set([
 		...outer.locals.keys(),
 		...Object.keys(outer.vars),
@@ -5296,7 +5299,10 @@ function openScope(walk) {
  * @param {Scope} scope @param {string} mark
  */
 function enterChildShell(scope, mark) {
-	Object.assign(scope, buildChildScope(scope, parseChildShellMark(mark)));
+	Object.assign(
+		scope,
+		buildChildScope(scope, parseChildShellMark(mark), "whole-command"),
+	);
 }
 
 /** @param {Walk} walk */
@@ -5716,6 +5722,7 @@ function walkCommands(parsed, fn, ports) {
 							unplacedReset: run.unplacedReset ?? false,
 							allexport: run.allexport ?? null,
 						}),
+						"positioned",
 					),
 				loops: () => forLoopsAround(parsed, segIdx),
 				callers: [...(walk.replay?.callers ?? [])],
@@ -11093,6 +11100,7 @@ function buildScriptScope(
 			unplacedReset,
 			allexport: null,
 		}),
+		"whole-command",
 	);
 	/** @type {Scope} */
 	const scope = {
@@ -11120,12 +11128,15 @@ function buildScriptScope(
 /**
  * #6814, #6995
  * @param {Scope} outer @param {LaunchEnv} launch
+ * @param {Inheritance} inheritance
  * @returns {Map<string, string | null>}
  */
-function buildInheritedEnv(outer, launch) {
+function buildInheritedEnv(outer, launch, inheritance) {
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
-	if (SOURCING_RE.test(outer.subject)) return env;
+	const wholeCommand = inheritance === "whole-command";
+	if (wholeCommand && SOURCING_RE.test(outer.subject)) return env;
+	const childValue = wholeCommand ? inheritedValue : positionedValue;
 	const isPort = (/** @type {string} */ name) =>
 		outer.vars[name] !== undefined && !outer.dead.has(name);
 	const crosses = crossesChildShell(
@@ -11133,8 +11144,16 @@ function buildInheritedEnv(outer, launch) {
 		(name) => outer.exported.has(name) || isPort(name),
 	);
 	for (const name of new Set([...Object.keys(outer.vars), ...outer.exported]))
-		if (crosses(name)) env.set(name, inheritedValue(outer, name));
+		if (crosses(name)) env.set(name, childValue(outer, name));
 	return env;
+}
+
+/** #7038 @param {Scope} outer @param {string} name @returns {string | null} */
+function positionedValue(outer, name) {
+	if (!outer.exported.has(name)) return outer.vars[name] ?? null;
+	return Array.isArray(outer.locals.get(name))
+		? null
+		: lookupVar(name, outer, "verbatim");
 }
 
 /** #6814 @param {Scope} outer @param {string} name @returns {string | null} */
