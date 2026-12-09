@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const path = require("node:path");
-const { scriptPath } = require("./lib/script-path.js");
+const { scriptPath, scriptCommand } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { logError } = require("./lib/arbiter-core");
 const { errMessage, now } = require("./lib/check");
@@ -235,7 +235,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		"",
 		...(core
 			? [
-					`What held each wait — the count cap, the memory rung, the FIFO turn, the load hold — and who held the whole-suite slot: \`node ${scriptPath("replay-suite-queue-wait.js")} --since ${new Date(from).toISOString()} --until ${new Date(nowMs).toISOString()}\`, adding \`--era <label>=<utc>\` at each change to the gate that landed in the window (#3060).`,
+					`What held each wait — the count cap, the memory rung, the FIFO turn, the load hold — and who held the whole-suite slot: \`${scriptCommand("replay-suite-queue-wait.js")} --since ${new Date(from).toISOString()} --until ${new Date(nowMs).toISOString()}\`, adding \`--era <label>=<utc>\` at each change to the gate that landed in the window (#3060).`,
 					"",
 				]
 			: []),

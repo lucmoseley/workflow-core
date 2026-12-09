@@ -99,6 +99,18 @@ function docCitation(name, env = process.env) {
 }
 
 /**
+ * #7288
+ * @param {string} name
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+function scriptCommand(name, env = process.env) {
+	return isCoreRepo(env)
+		? `node ${coreScriptPath(name)}`
+		: `node scripts/lib/resolve-core.js ${coreScriptPath(name)}`;
+}
+
+/**
  * @param {string} rel
  * @returns {string}
  */
@@ -216,6 +228,7 @@ module.exports = {
 	coreScriptPath,
 	docPath,
 	docCitation,
+	scriptCommand,
 	corePath,
 	expandPastePaths,
 	resolveScriptPaths,

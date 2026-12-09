@@ -22,8 +22,6 @@ describe("messages a shipped script prints", () => {
 		/^const SUBAGENT_WAIT = `wait inside the turn — what you wait on in the foreground with \\`timeout: 600000\\`, a bg-run\.sh job with \\`scripts\/bg-run\.sh wait <name>\\`/,
 		/^\tbyHand: "`node scripts\/claim-issue\.js <n>` to claim an issue by hand",$/,
 		/^\t"node scripts\/lib\/resolve-core\.js scripts\/status-report\.js";$/,
-		/^\t\t\? "node scripts\/upgrade\.js"$/,
-		/^\t\t: "node scripts\/lib\/resolve-core\.js scripts\/upgrade\.js";$/,
 		/^\t\t\t\trecordedBy: "node scripts\/record-headless-run\.js",$/,
 		/^const RECORDED_BY = "node scripts\/record-claude-responses\.js";$/,
 		/^const RECORDED_BY = "node scripts\/record-claude-plugin\.js";$/,

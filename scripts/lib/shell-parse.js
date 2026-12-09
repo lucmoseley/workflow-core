@@ -17,6 +17,7 @@ const {
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
+	EXPANSION_PAIRS,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -799,19 +800,19 @@ const likelierFallback = (a, b) =>
 		: a;
 
 /**
- * #6697 #6858
- * @param {string} subject @param {string[]} [spans]
- * @param {Record<string, string | undefined>} [env]
+ * #6697 #6858 #7054
+ * @param {string} subject @param {string[]} spans
+ * @param {Record<string, string | undefined>} vars
  * @param {boolean} [inheritedHoldable]
  * @returns {Parsed}
  */
 function parseCommand(
 	subject,
-	spans = [],
-	env = splicePass === null ? process.env : {},
+	spans,
+	vars,
 	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
-	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(vars);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
@@ -835,6 +836,13 @@ function parseCommand(
 		unreadSplices: unread,
 	});
 }
+
+/**
+ * #7054
+ * @param {string} subject @param {string[]} [spans]
+ */
+const parseWithoutVars = (subject, spans = []) =>
+	parseCommand(subject, spans, {}, splicePass?.holdable === true);
 
 /**
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
@@ -1428,7 +1436,7 @@ function liftInner(subs, spans, fromSpan) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	for (const { text: inner } of subs) {
-		const body = parseCommand(inner, spans);
+		const body = parseWithoutVars(inner, spans);
 		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
 		body.segments.forEach((segment, i) => {
@@ -1766,7 +1774,7 @@ function placeLifted(
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const sub of spanSubstitutions(span)) {
-			const inner = parseCommand(sub.text);
+			const inner = parseWithoutVars(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
 				null,
@@ -2654,7 +2662,7 @@ const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
 const EVALUATING_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
 
-/** @param {{ text: string, known: boolean }} word */
+/** @param {WordRead} word */
 const isPlainOptionWord = ({ text, known }) =>
 	known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
 
@@ -4924,7 +4932,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	if (read.text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
-		parseCommand(read.text),
+		parseCommand(read.text, [], scope.vars),
 		scope.vars,
 		cwdOf(walk),
 		scope.emptyUnset,
@@ -5333,7 +5341,7 @@ const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
  * @returns {string[] | null}
  */
 function arrayElements(body, scope) {
-	const parsed = parseCommand(body.slice(1, -1));
+	const parsed = parseCommand(body.slice(1, -1), [], scope.vars);
 	const [segment, ...more] = parsed.segments;
 	if (segment === undefined) return [];
 	if (more.length > 0) return null;
@@ -5806,7 +5814,7 @@ function parseCommandWords(text) {
 	/** @type {string[][]} */
 	const out = [];
 	walkCommands(
-		parseCommand(text),
+		parseCommand(text, [], TEXT_ONLY_PORTS.vars),
 		({ words, spans }) => out.push(decodedWords(words, spans)),
 		TEXT_ONLY_PORTS,
 	);
@@ -5974,7 +5982,7 @@ function parseScript(received, spans, stdin, launched) {
 
 /** #7136 @param {string} marked @param {string[]} spans */
 function receivedSpliceSegments(marked, spans) {
-	const parsed = parseCommand(marked, spans, undefined, false);
+	const parsed = parseCommand(marked, spans, {}, false);
 	return parsed.segments.flatMap((segment, segIdx) =>
 		asWritten(segment, parsed.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
 	);
@@ -5987,7 +5995,7 @@ function receivedSpliceSegments(marked, spans) {
  */
 function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const spansBefore = [...spans];
-	const parsed = parseCommand(script, spans, undefined, false);
+	const parsed = parseCommand(script, spans, {}, false);
 	if (marked !== script)
 		for (const segIdx of receivedSpliceSegments(marked, spansBefore))
 			parsed.unreadSplices.set(segIdx, {
@@ -8682,11 +8690,11 @@ const ASSIGNMENT_REGIONS = [
 ];
 
 const EXPANSION_OPENERS = [
-	{ open: "$((", nest: "(", close: ")" },
-	{ open: "$[", nest: "[", close: "]" },
+	{ open: "$((", nests: "(", close: ")" },
+	EXPANSION_PAIRS.B,
 ];
 
-const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
+const ARITHMETIC_COMMAND = { open: "((", nests: "(", close: ")" };
 
 const TEST_HEADS = new Set(["[[", "[", "test"]);
 
@@ -8928,7 +8936,7 @@ function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
 	);
 }
 
-/** @typedef {{ open: string, nest: string, close: string }} ArithmeticOpener */
+/** @typedef {import("./shell-words.js").MatchedPair} ArithmeticOpener */
 
 /**
  * @param {string} text @param {ArithmeticOpener} opener
@@ -8951,11 +8959,11 @@ function hasEvaluatingArithmetic(text, opener, isNumberName) {
 }
 
 /** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
-function bodyBeforeClose(text, from, { nest, close }) {
+function bodyBeforeClose(text, from, { nests, close }) {
 	let depth = 1;
 	for (let k = from; k < text.length; k++) {
-		const c = text[k];
-		if (c === nest) depth++;
+		const c = text.charAt(k);
+		if (nests.includes(c)) depth++;
 		else if (c === close && --depth === 0) return text.slice(from, k);
 	}
 	return text.slice(from);
@@ -10513,7 +10521,7 @@ function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
 	const text = evalArgsText(args, reading.argText);
 	if (text === null) return false;
-	const parsed = parseCommand(text);
+	const parsed = parseCommand(text, [], reading.vars);
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
@@ -11575,6 +11583,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
+ * @typedef {import("./shell-words.js").WordRead} WordRead
  * @typedef {import("./shell-words.js").EnvClear} EnvClear
  * @typedef {import("./shell-words.js").RunEnv} RunEnv
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
@@ -11988,7 +11997,7 @@ function queueFindExecs(st, spans) {
 }
 
 /**
- * @param {{ text: string, known: boolean }[]} read
+ * @param {WordRead[]} read
  * @param {number} at
  * @param {boolean} batches
  * @returns {number[]}
@@ -12546,7 +12555,7 @@ const LITERAL_SETTLERS = Object.freeze({
  * @param {Pick<CommandRun, "words" | "launched">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
- * @param {{ asWritten?: boolean }} [opts]
+ * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function evalText({ words, launched }, spans, settlers, opts = {}) {
@@ -12561,7 +12570,9 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 		settlers,
 		spans,
 		join: evalArgsText,
-		keepUnsettled: opts.asWritten,
+		scriptFallback: opts.keepUnsettled
+			? (w) => literal(w, spans).text
+			: undefined,
 	});
 }
 
@@ -12571,7 +12582,7 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function commandEvalText(text) {
-	const parsed = parseCommand(text);
+	const parsed = parseWithoutVars(text);
 	const at = parsed.segments.findIndex((seg) => !isMarkSegment(seg));
 	if (at < 0) return NOT_EVAL;
 	const cw = segmentWords(parsed, at);
@@ -12580,7 +12591,7 @@ function commandEvalText(text) {
 		{ words: run.words, launched: null },
 		parsed.spans,
 		LITERAL_SETTLERS,
-		{ asWritten: true },
+		{ keepUnsettled: true },
 	);
 }
 
@@ -12591,10 +12602,13 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, keepUnsettled?: boolean }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
+function readScript(
+	words,
+	{ settlers, spans, join, scriptFallback = () => null },
+) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
@@ -12602,8 +12616,7 @@ function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
 			(w) =>
 				settledWordText(w, spans, (word) =>
 					settlers.settleScriptWord(word, mode),
-				) ??
-				(keepUnsettled && mode === "script" ? literal(w, spans).text : null),
+				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
 	const text = read("script");
 	return text === null
@@ -12616,10 +12629,10 @@ const NOT_IN_VARIABLE = Symbol("not in a variable");
 /**
  * @param {Launched} launched
  * @param {Command} cmd
- * @param {string[]} spans
  * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
-function scriptInVariable(launched, cmd, spans) {
+function scriptInVariable(launched, cmd) {
+	const { spans } = cmd;
 	const words = cmd.words.filter((_, i) => launched.wordIndices.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
@@ -12716,7 +12729,7 @@ function buildRunContext(run, cmd) {
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 	const { launched } = run;
 	if (launched === null || !run.opensScript) return [];
-	const script = scriptInVariable(launched, cmd, cmd.spans);
+	const script = scriptInVariable(launched, cmd);
 	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [
 		{

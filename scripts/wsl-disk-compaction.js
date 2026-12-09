@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // #5865
 
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const {
 	isTerminalAgent,
 	readAgentsForCompaction,
@@ -30,7 +27,6 @@ const { runTask } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const TASK = "WSL Disk Compaction";
-const ORIGIN = "disk-watch-script";
 
 const HOLDER = "wsl-disk-compaction";
 
@@ -53,41 +49,6 @@ function ghRead(read) {
 		return read();
 	} catch (e) {
 		return { why: parseErrLine(e) };
-	}
-}
-
-/**
- * @param {string} title
- * @param {string} body
- * @returns {string | {why: string}}
- */
-function fileTicket(title, body) {
-	const fileIssue = path.join(__dirname, "file-issue.js");
-	const similar = runCommand(process.execPath, [fileIssue, "--check", title]);
-	if (similar.error !== null) return { why: similar.error };
-	const distinct = [...similar.out.matchAll(/^ *#(\d+) /gm)].map((m) => m[1]);
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-sparse-"));
-	const file = path.join(dir, "body.md");
-	fs.writeFileSync(file, body);
-	try {
-		const r = runCommand(process.execPath, [
-			fileIssue,
-			"--title",
-			title,
-			"--label",
-			"takes:wayfinder",
-			"--standalone",
-			"the sparse watch of workflow-core#5044, whose ticket is closed",
-			"--body-file",
-			file,
-			"--origin",
-			ORIGIN,
-			"--no-fault",
-			...(distinct.length > 0 ? ["--distinct-from", distinct.join(",")] : []),
-		]);
-		return r.error === null ? r.out : { why: r.error };
-	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
 	}
 }
 
@@ -133,10 +94,12 @@ const sparsePorts = {
 	findFiled: (title) =>
 		ghRead(
 			() =>
-				findTrackingIssue({ title, label: originLabel(ORIGIN) }, "all")
-					?.number ?? null,
+				findTrackingIssue(
+					{ title, label: originLabel(host.SPARSE_ORIGIN) },
+					"all",
+				)?.number ?? null,
 		),
-	file: fileTicket,
+	file: host.fileSparseTicket,
 };
 
 /** @returns {{live: number, waiting: number} | {why: string}} */

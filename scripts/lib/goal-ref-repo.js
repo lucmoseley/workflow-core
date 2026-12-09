@@ -1,5 +1,6 @@
 const nodePath = require("node:path");
-const { homeDir, readHostTracker } = require("./refill-repos.js");
+const { readHostTracker } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 
 /**
  * @param {import("./refill-goal.js").AskedRef} ref

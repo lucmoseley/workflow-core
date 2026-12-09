@@ -49,6 +49,7 @@ const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
+const { foldHome, foldHomeWord } = require("./lib/home-path.js");
 
 const ORPHAN_LABEL = takesLabel("triage");
 
@@ -210,7 +211,7 @@ async function readUnfiledOrphans(filings, root) {
 /** @param {{path: string, worktree: string|null, tree: string}} o */
 function buildCommands(o) {
 	const p = shellQuote(o.path);
-	const git = o.worktree ? `git -C ${shellQuote(o.tree)}` : "git";
+	const git = o.worktree ? `git -C ${foldHomeWord(o.tree)}` : "git";
 	return {
 		inspect: `${git} diff HEAD -- ${p}`,
 		commit: `${git} commit -m "<why, in plain language>" -- ${p}`,
@@ -299,7 +300,8 @@ function describeUnlanded(unlanded) {
  * @param {string|null} supersedes
  */
 function buildWorktreeIssue(f, supersedes) {
-	const tree = shellQuote(f.tree);
+	const tree = foldHomeWord(f.tree);
+	const label = foldHome(f.worktree ?? f.tree);
 	const out = buildWaysOut(f.tree);
 	const rows = f.orphans.map(
 		(o) =>
@@ -330,7 +332,7 @@ function buildWorktreeIssue(f, supersedes) {
 	const body = [
 		"## What",
 		"",
-		`The worktree \`${f.worktree}\` holds ${String(f.orphans.length)} uncommitted file(s) no live session owns (each an **Orphaned edit**, \`.claude/workflow-core.glossary.md\`). Reported by \`scripts/check-orphaned-edits.js\` at session start (#813, #4439).`,
+		`The worktree \`${label}\` holds ${String(f.orphans.length)} uncommitted file(s) no live session owns (each an **Orphaned edit**, \`.claude/workflow-core.glossary.md\`). Reported by \`scripts/check-orphaned-edits.js\` at session start (#813, #4439).`,
 		"",
 		`| File | Unchanged | Blob | On \`${LANDED_REF}\` |`,
 		"| --- | --- | --- | --- |",
@@ -356,7 +358,7 @@ function buildWorktreeIssue(f, supersedes) {
 		...decide,
 	].join("\n");
 	return {
-		title: `Orphaned edits: ${String(f.orphans.length)} file(s) in ${f.worktree} (state ${stateTag(f)})`,
+		title: `Orphaned edits: ${String(f.orphans.length)} file(s) in ${label} (state ${stateTag(f)})`,
 		body,
 	};
 }

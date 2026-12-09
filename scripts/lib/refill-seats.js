@@ -4,8 +4,7 @@ const { sessionDirs } = require("./arbiter-core.js");
 const { caught } = require("./caught.js");
 const { realKey } = require("./deref.js");
 const { configDir, seatDir } = require("./config-dir.js");
-const { homeDir } = require("./refill-repos.js");
-const { relativeUnder } = require("./is-under.mts");
+const { foldHome, homeDir } = require("./home-path.js");
 
 /**
  * @typedef {{dir: string, kind: "plan"}} PlanSeat
@@ -217,10 +216,7 @@ function readConfiguredSeats() {
  * @param {string} seat
  * @param {string} [home]
  */
-function buildSeatName(seat, home = homeDir()) {
-	const rel = relativeUnder(home, seat);
-	return rel ? `~/${rel}` : seat;
-}
+const buildSeatName = (seat, home = homeDir()) => foldHome(seat, home);
 
 /** @param {string} seat */
 const buildSignInText = (seat) =>

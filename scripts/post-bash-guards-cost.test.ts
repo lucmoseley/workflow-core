@@ -59,6 +59,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/hook-deadline.js",
 			"lib/host-root.js",
 			"lib/if-clause.js",
+			"lib/is-under.mts",
 			"lib/json-shape.mts",
 			"lib/kit-context.js",
 			"lib/lander-on-push.js",

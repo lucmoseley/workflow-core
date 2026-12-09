@@ -468,18 +468,16 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const typedTimeouts = (cmd, run, launch) => {
-		const { typedWrappers } = run;
 		if (!isTypedTimed(cmd, run, launch)) return [];
-		return sharedWordGroups(
-			cmd,
-			typedWrappers.filter((took) => isTimeoutWord(wrapperHead(cmd, took))),
-		).map((group) => {
-			const cover = typedCover(cmd, group, spans);
-			return /** @type {[string[], string[]]} */ ([
-				cover.map((c) => c.spelling),
-				cover.flatMap((c) => c.quotedRest),
-			]);
-		});
+		return sharedWordGroups(cmd, unescapedTimeoutWrappers(cmd, run)).map(
+			(group) => {
+				const cover = typedCover(cmd, group, spans);
+				return /** @type {[string[], string[]]} */ ([
+					cover.map((c) => c.spelling),
+					cover.flatMap((c) => c.quotedRest),
+				]);
+			},
+		);
 	};
 	/** @param {Walked} cmd @param {number[]} took */
 	const wrapperHead = (cmd, took) =>
@@ -498,7 +496,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
-		const parsedBody = parseCommand(body);
+		const parsedBody = parseCommand(body, [], ctx.vars);
 		const inner = findLaunches(
 			parsedBody,
 			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
@@ -771,8 +769,17 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {Run} run
 	 */
 	const hasTypedTimeout = (cmd, run) =>
-		!carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run) &&
-		run.typedWrappers.some((took) => isTimeoutWord(wrapperHead(cmd, took)));
+		unescapedTimeoutWrappers(cmd, run).length > 0;
+	/**
+	 * @param {Walked} cmd
+	 * @param {Run} run
+	 */
+	const unescapedTimeoutWrappers = (cmd, run) =>
+		carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)
+			? []
+			: run.typedWrappers.filter((took) =>
+					isTimeoutWord(wrapperHead(cmd, took)),
+				);
 	/**
 	 * @param {Walked} cmd
 	 * @param {Run} first
@@ -977,8 +984,11 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
 		const { edits } =
 			timed.length === 0
 				? detach
-				: findLaunches(parseCommand(fix), { ...ctx, log: noop }, portsOf)
-						.detach;
+				: findLaunches(
+						parseCommand(fix, [], ctx.vars),
+						{ ...ctx, log: noop },
+						portsOf,
+					).detach;
 		const undetached = reemit(fix, edits);
 		if (undetached === null)
 			ctx.log(
@@ -999,7 +1009,7 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
 	const { fell, foundSuite, escaped, snapshot, timed, detach } = findLaunches(
 		parsed,

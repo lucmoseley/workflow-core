@@ -1003,10 +1003,10 @@ describe("repo-checks: the standing issue (#1554)", () => {
 		const body = f.issueBody.body();
 		expect(body).toContain("As of 2026-10-13, 2 check(s) hold findings:");
 		expect(body).toContain(
-			`- \`digest-version\` — FAIL, 2 finding(s). List them: \`node ${f.core}/scripts/check-digest-version.js\``,
+			"- `digest-version` — FAIL, 2 finding(s). List them: `node scripts/lib/resolve-core.js scripts/check-digest-version.js`",
 		);
 		expect(body).toContain(
-			`- \`roadmap-valid\` — WARN, 3 finding(s). List them: \`node ${f.core}/scripts/check-roadmap-valid.js --tree\``,
+			"- `roadmap-valid` — WARN, 3 finding(s). List them: `node scripts/lib/resolve-core.js scripts/check-roadmap-valid.js --tree`",
 		);
 		expect(body).not.toContain("digest-render");
 		expect(readGuardErrorsLog(f.config)).toBe("");

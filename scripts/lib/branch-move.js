@@ -39,7 +39,7 @@ const MOVE_FLAGS = [
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	/** @type {boolean | undefined} */
 	let cutOver;
 	const readCutOverOnce = () => {

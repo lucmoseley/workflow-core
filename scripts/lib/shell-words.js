@@ -3,7 +3,7 @@ const { entryAt } = require("./list-entry.mts");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
-const { requiredGroup } = require("./regex-group.mts");
+const { requiredGroup, escapeRe } = require("./regex-group.mts");
 const { parseAssignment, NAME } = require("./assignment-word.js");
 
 const QUOTED = "\x01QSTR\x01";
@@ -60,7 +60,20 @@ const isEscapeSpan = (recorded) => recorded.startsWith("\\");
 
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
-const EXPANSION_OPEN = new RegExp(`${ARITHMETIC_OPEN.source}|^\\$[{[]`);
+/** @typedef {{ open: string, close: string, nests: string }} MatchedPair */
+
+/** @type {Record<"P" | "B", MatchedPair>} */
+const EXPANSION_PAIRS = {
+	P: { open: "${", close: "}", nests: "" },
+	B: { open: "$[", close: "]", nests: "[" },
+};
+
+const EXPANSION_OPEN = new RegExp(
+	[
+		ARITHMETIC_OPEN.source,
+		...Object.values(EXPANSION_PAIRS).map(({ open }) => `^${escapeRe(open)}`),
+	].join("|"),
+);
 
 /** @param {string} recorded */
 const arithmeticOpenLength = (recorded) =>
@@ -280,6 +293,11 @@ function decodeDollarQuote(lit, recorded) {
 }
 
 const PLAIN_WORD = /^[\w./,:=@%+-]*$/;
+
+/**
+ * @typedef {{ text: string, known: boolean }} WordRead
+ * @typedef {(word: string) => WordRead} WordReader
+ */
 
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
@@ -1446,7 +1464,7 @@ const isRepoFlag = (w, spans) => {
 	return text === "-R" || text === "--repo";
 };
 
-/** @typedef {{ text: string, known: boolean }} GhRepo */
+/** @typedef {WordRead} GhRepo */
 
 /**
  * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "after-gh" }} GhCall
@@ -1728,6 +1746,7 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	EXPANSION_PAIRS,
 	SPACE,
 	WORD_START_AFTER,
 	REDIRECT_OPS,

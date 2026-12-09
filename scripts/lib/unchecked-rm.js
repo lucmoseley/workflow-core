@@ -18,6 +18,7 @@ const RM_RUNNERS = new Set(["rm", ...SHELLS]);
  * @typedef {object} RmPorts
  * @property {() => boolean} isLatchWritable
  * @typedef {import("./kit-context.js").KitContext & RmPorts} RmContext
+ * @typedef {import("./shell-words.js").WordReader} WordReader
  * @typedef {object} Scan
  * @property {string} varSlash
  * @property {string} cdGlob
@@ -57,7 +58,7 @@ function decide(command, ctx) {
  * @returns {Scan | import("./shell-parse.js").Fell}
  */
 function scan(subject, ctx) {
-	const parsed = parseCommand(subject);
+	const parsed = parseCommand(subject, [], ctx.vars);
 	/** @type {Scan} */
 	const seen = {
 		varSlash: "",
@@ -97,7 +98,7 @@ function scan(subject, ctx) {
 
 /**
  * @param {string[]} run
- * @param {(w: string) => { text: string, known: boolean }} lit
+ * @param {WordReader} lit
  */
 function headOf(run, lit) {
 	const [first] = run;
@@ -109,7 +110,7 @@ function headOf(run, lit) {
 /**
  * @param {string[]} run
  * @param {Scan} seen
- * @param {(w: string) => { text: string, known: boolean }} lit
+ * @param {WordReader} lit
  */
 function observeRun(run, seen, lit) {
 	switch (headOf(run, lit)) {
@@ -127,7 +128,7 @@ function observeRun(run, seen, lit) {
 
 /**
  * @param {string[]} run
- * @param {{ seen: Scan, lit: (w: string) => { text: string, known: boolean },
+ * @param {{ seen: Scan, lit: WordReader,
  *   assigned: (name: string) => boolean }} with
  */
 function judgeRun(run, { seen, lit, assigned }) {
@@ -147,7 +148,7 @@ function judgeRun(run, { seen, lit, assigned }) {
 /**
  * @param {string[]} args
  * @param {Scan} seen
- * @param {(w: string) => { text: string, known: boolean }} lit
+ * @param {WordReader} lit
  * @param {(name: string) => boolean} assigned
  */
 function judgeRm(args, seen, lit, assigned) {
@@ -195,7 +196,7 @@ function allAssigned(text, seen, assigned) {
 /**
  * @param {string[]} args
  * @param {Scan} seen
- * @param {(w: string) => { text: string, known: boolean }} lit
+ * @param {WordReader} lit
  */
 function judgeShell(args, seen, lit) {
 	let dashC = false;
@@ -227,7 +228,7 @@ function readScript(text, dashC, seen) {
 /**
  * @param {string[]} args
  * @param {Scan} seen
- * @param {(w: string) => { text: string, known: boolean }} lit
+ * @param {WordReader} lit
  */
 function noteDeclare(args, seen, lit) {
 	for (const word of args) {

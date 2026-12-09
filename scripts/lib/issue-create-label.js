@@ -185,7 +185,7 @@ const API_FORM_COST =
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = {
-		parsed: parseCommand(command),
+		parsed: parseCommand(command, [], ctx.vars),
 		ctx,
 		warning: "",
 		checkNotes: [],

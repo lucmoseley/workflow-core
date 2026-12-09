@@ -3,9 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FilerRun } from "./file-through.js";
 import { writeGuestDisk } from "./proc-fake.ts";
+import { buildSimilarRefusal } from "./similar-titles.js";
 import {
 	appendCompactLog,
+	fileSparseTicket,
 	readCompactLog,
 	readFreeGB,
 	readGuestDisk,
@@ -151,5 +154,59 @@ describe("readGuestDisk", () => {
 		});
 		vi.stubEnv("WFC_GUEST_ROOT", path.join(dir, "gone"));
 		expect(readGuestDisk()).toEqual({ why: expect.stringContaining("ENOENT") });
+	});
+});
+
+describe("fileSparseTicket — filing through the refusal's own hint (#7286)", () => {
+	const filedOut = "Filed #9: https://github.com/x/y/issues/9\n";
+	const buildRun = (status: number, stdout: string, stderr = ""): FilerRun => ({
+		status,
+		stdout,
+		stderr,
+	});
+	const buildRecordingSpawn = (answer: (argv: string[]) => FilerRun) => {
+		const calls: string[][] = [];
+		const spawn = (argv: string[]) => {
+			calls.push(argv);
+			return answer(argv);
+		};
+		return { calls, spawn };
+	};
+
+	it("files once, reading no --check, where nothing refuses", () => {
+		const { calls, spawn } = buildRecordingSpawn(() => buildRun(0, filedOut));
+		expect(fileSparseTicket("T", "B", spawn)).toBe(
+			"https://github.com/x/y/issues/9",
+		);
+		expect(calls).toHaveLength(1);
+		expect(calls.flat()).not.toContain("--check");
+	});
+
+	it("files on the re-run naming a similar-title refusal's own --distinct-from hint", () => {
+		const { calls, spawn } = buildRecordingSpawn((argv) =>
+			argv.includes("--distinct-from")
+				? buildRun(0, filedOut)
+				: buildRun(2, "", buildSimilarRefusal([3], [3, 4])),
+		);
+		expect(fileSparseTicket("T", "B", spawn)).toBe(
+			"https://github.com/x/y/issues/9",
+		);
+		expect(calls).toHaveLength(2);
+		expect(calls[1]?.slice(-2)).toEqual(["--distinct-from", "3,4"]);
+		expect(calls.flat()).not.toContain("--check");
+	});
+
+	it("names the filer's reason where it files nothing", () => {
+		const { spawn } = buildRecordingSpawn(() =>
+			buildRun(1, "", "gh: offline\n"),
+		);
+		expect(fileSparseTicket("T", "B", spawn)).toEqual({ why: "gh: offline" });
+	});
+
+	it("names the exit status where the filer says nothing", () => {
+		const { spawn } = buildRecordingSpawn(() => buildRun(1, "", "\n"));
+		expect(fileSparseTicket("T", "B", spawn)).toEqual({
+			why: "file-issue.js exited 1",
+		});
 	});
 });

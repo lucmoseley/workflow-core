@@ -47,11 +47,8 @@ const {
 	readBlockedByOne,
 	edgeOf,
 } = require("./lib/blocked-by-batch");
-const {
-	homeDir,
-	readCheckoutTracking,
-	readHostTracker,
-} = require("./lib/refill-repos");
+const { readCheckoutTracking, readHostTracker } = require("./lib/refill-repos");
+const { homeDir } = require("./lib/home-path.js");
 const { readState } = require("./lib/refill-state.js");
 const {
 	buildRowPrompt,

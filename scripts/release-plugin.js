@@ -38,10 +38,10 @@ const { RELEASE_BUMP_LABEL } = require("./lib/issue-origin.js");
 const { takesLabel } = require("./lib/takes-label.js");
 const { URGENT_LABEL } = require("./lib/urgent-label.js");
 const {
-	homeDir,
 	readAdopterCheckouts,
 	readHostTracker,
 } = require("./lib/refill-repos.js");
+const { homeDir } = require("./lib/home-path.js");
 const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
 const { isMalformedAnswer } = require("./lib/outcome-error.js");

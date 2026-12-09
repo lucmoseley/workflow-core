@@ -49,7 +49,7 @@ const NOTE_TAIL =
  */
 function decide(command, ctx) {
 	if (ctx.told(LATCH)) return null;
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	/** @type {Verdict} */
 	const verdict = { fires: false, silenced: false };
 	const refused = walkCommands(

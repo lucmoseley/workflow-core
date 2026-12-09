@@ -2,7 +2,7 @@
 
 const { parseOrExit } = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
-const { scriptPath } = require("./lib/script-path.js");
+const { scriptPath, scriptCommand } = require("./lib/script-path.js");
 const { STAMP_ALARM_DAYS } = require("./lib/stale-run-plan.js");
 const {
 	DAY_MS,
@@ -14,6 +14,7 @@ const { fileOrRefresh } = require("./lib/tracking-issue.js");
 const { originLabel } = require("./lib/issue-origin.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { foldHome } = require("./lib/home-path.js");
 
 const TITLE = `The daily stale-ticket run has not run for ${STAMP_ALARM_DAYS} days`;
 const LABEL = takesLabel("triage");
@@ -23,7 +24,7 @@ const USAGE = `usage: node ${scriptPath("report-stale-run-stamp.js")} [--dry-run
 function readFault(nowMs) {
 	const file = recordPath();
 	const row = readNewestRow(file);
-	if (row === null) return `no run is recorded in ${file}`;
+	if (row === null) return `no run is recorded in ${foldHome(file)}`;
 	const days = (nowMs - Date.parse(row.date)) / DAY_MS;
 	return days > STAMP_ALARM_DAYS
 		? `its newest run, ${row.date}, is ${Math.floor(days)} days old`
@@ -39,7 +40,7 @@ function buildBody(fault) {
 		"",
 		"## What to do",
 		"",
-		`Read the timer's state with \`systemctl --user status stale-ticket-run.timer\` and its last run with \`journalctl --user -u stale-ticket-run.service\`. Where the timer is not installed, install it with \`node ${scriptPath("install-stale-run-timer.js")}\`. Close this issue once a run is recorded.`,
+		`Read the timer's state with \`systemctl --user status stale-ticket-run.timer\` and its last run with \`journalctl --user -u stale-ticket-run.service\`. Where the timer is not installed, install it with \`${scriptCommand("install-stale-run-timer.js")}\`. Close this issue once a run is recorded.`,
 		"",
 		buildStandaloneLine("the stale-ticket run's timer alarm (#5857)."),
 	].join("\n");
