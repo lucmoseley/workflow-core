@@ -11,14 +11,11 @@ const {
 	RETRY_STEP,
 } = require("./lib/lander-job-names.js");
 const { readRunsAt } = require("./lib/local-tester.js");
+const { entryAt } = require("./lib/list-entry.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { coreRoot, scriptPath } = require("./lib/script-path.js");
-const {
-	CLEARED,
-	noVerdictWhy,
-	parseFailingFiles,
-	STILL_FAILING,
-} = require("./lib/suite-output.js");
+const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.js");
+const { noVerdictWhy, parseFailingFiles } = require("./lib/suite-output.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const SHARD = /^(\d+)\/(\d+)$/;
@@ -124,8 +121,9 @@ function planRerun(root, files) {
  */
 function readRuns(root, command, positionals) {
 	if (command === "files") return planNamed(root, positionals);
-	const m = SHARD.exec(positionals[0] ?? "");
-	const bad = `"${positionals[0]}" is no group k/n with 1 <= k <= n`;
+	const shard = entryAt(positionals, 0, "group k/n");
+	const m = SHARD.exec(shard);
+	const bad = `"${shard}" is no group k/n with 1 <= k <= n`;
 	if (!m) return bad;
 	const k = Number(requiredGroup(m, 1, SHARD));
 	const n = Number(requiredGroup(m, 2, SHARD));
@@ -209,18 +207,12 @@ async function runGroup(runs, root) {
 	return 1;
 }
 
-/** @param {string[]} files */
-const buildFileList = (files) => (files.length > 0 ? files.join(", ") : "none");
-
 /**
  * @param {string[]} cleared
  * @param {string[]} still
  */
 const writeRetryLines = (cleared, still) =>
-	writeFd(
-		1,
-		`${CLEARED} ${buildFileList(cleared)}\n${STILL_FAILING} ${buildFileList(still)}\n`,
-	);
+	writeFd(1, buildRetryLines(cleared, still));
 
 /**
  * @param {string} file
@@ -264,10 +256,7 @@ async function runRetry(listFile, root) {
 		writeRetryLines([], typeof files === "string" ? [] : files);
 		return 1;
 	}
-	writeFd(
-		1,
-		`retry-failed-files: re-running ${files.length} failed file(s) once: ${files.join(", ")}\n`,
-	);
+	writeFd(1, buildRerunLine(files));
 	const ran = await runAll(plan, root);
 	const rerun = new Set(plan.flatMap((r) => r.args));
 	const still = new Set([
@@ -297,7 +286,7 @@ async function main(argv = process.argv.slice(2)) {
 	if (typeof parsed === "number") return parsed;
 	const root = hostRoot();
 	if (parsed.command === "retry")
-		return runRetry(parsed.positionals[0] ?? "", root);
+		return runRetry(entryAt(parsed.positionals, 0, "retry list file"), root);
 	const runs = readRuns(
 		root,
 		/** @type {"group" | "files"} */ (parsed.command),

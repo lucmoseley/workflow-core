@@ -26,6 +26,7 @@ import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
 import type { Placement } from "./queue-lander.js";
 import { CLEARED, STILL_FAILING } from "./suite-output.js";
+import { loadWorkflow } from "./workflow-yaml-testkit.ts";
 
 const require = createRequire(__filename);
 const {
@@ -166,7 +167,10 @@ const clock = (start = 0) => {
 
 const verdictOf = (
 	r: ReturnType<typeof reads>,
-	extra: Pick<Parameters<typeof queueTester>[0], "workflows" | "record"> = {},
+	extra: Pick<
+		Parameters<typeof queueTester>[0],
+		"workflows" | "record" | "fallback"
+	> = {},
 ) =>
 	queueTester({
 		root: "/",
@@ -285,6 +289,16 @@ x\tRetry failed files\tT retry-failed-files: still failing after one retry: none
 	).not.toHaveProperty("retried");
 });
 
+it("finds ci.yml's retry step under RETRY_STEP, the name it reads a retried red and a cleared green by", () => {
+	const ci = loadWorkflow(
+		path.join(__dirname, "..", "..", ".github", "workflows", "ci.yml"),
+	);
+	const retrySteps = Object.values(ci.jobs).flatMap((j) =>
+		(j.steps ?? []).filter((s) => s.run?.includes("retry-failed-files.js")),
+	);
+	expect(retrySteps.map((s) => s.name)).toEqual([RETRY_STEP]);
+});
+
 it("names on a batch's whole-suite green the files its in-job retry cleared, off each retried shard's retry step, as its flakes (#4558)", async () => {
 	const buildShard = (k: number, retry: string | null): Job => ({
 		name: `Full suite / Vitest (${k}/2)`,
@@ -362,13 +376,17 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 	});
 	const suiteSecondsOf = (recorded: unknown[]) =>
 		(recorded as { suiteSeconds: number }[]).map((l) => l.suiteSeconds);
-
-	it("marks a shard failed at its retry step retried, blaming only the files its STILL_FAILING line names, and times the group step alone", async () => {
-		const failedLog = [
-			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z  FAIL  scripts/lib/a.test.ts > a > b`,
-			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:01.0Z  FAIL  scripts/test_b.py > fixture`,
-			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:02.0Z ${STILL_FAILING} scripts/lib/a.test.ts`,
-		].join("\n");
+	const fellBack: unknown[][] = [];
+	const fallback = {
+		verdict: async (...a: unknown[]) => {
+			fellBack.push(a);
+			return { kind: "green" as const };
+		},
+	};
+	beforeEach(() => {
+		fellBack.length = 0;
+	});
+	const failedAtRetry = (failedLog: string) => {
 		const r = reads(
 			[() => [buildRun(1, "failure")]],
 			[
@@ -378,11 +396,21 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 			],
 		);
 		r.failedLogOf = () => failedLog;
+		return r;
+	};
+
+	it("marks a shard failed at its retry step retried, blaming only the files its STILL_FAILING line names, and times the group step alone", async () => {
+		const failedLog = [
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z  FAIL  scripts/lib/a.test.ts > a > b`,
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:01.0Z  FAIL  scripts/test_b.py > fixture`,
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:02.0Z ${STILL_FAILING} scripts/lib/a.test.ts`,
+		].join("\n");
 		const recorded: unknown[] = [];
 		expect(
-			await verdictOf(r, {
+			await verdictOf(failedAtRetry(failedLog), {
 				workflows: ADOPTER_WORKFLOWS,
 				record: (l) => recorded.push(l),
+				fallback,
 			}),
 		).toMatchObject({
 			kind: "red",
@@ -390,6 +418,25 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 			retried: true,
 		});
 		expect(suiteSecondsOf(recorded)).toEqual([120]);
+		expect(fellBack).toEqual([]);
+	});
+
+	it("marks a shard retried, never falling back to a local run, where its rerun failed naming no file and STILL_FAILING names every listed one", async () => {
+		const failedLog = [
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z Killed`,
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:01.0Z ${STILL_FAILING} scripts/lib/a.test.ts`,
+		].join("\n");
+		expect(
+			await verdictOf(failedAtRetry(failedLog), {
+				workflows: ADOPTER_WORKFLOWS,
+				fallback,
+			}),
+		).toMatchObject({
+			kind: "red",
+			files: ["scripts/lib/a.test.ts"],
+			retried: true,
+		});
+		expect(fellBack).toEqual([]);
 	});
 
 	it("names on a green the files a shard's succeeded retry step cleared, and times the group step alone", async () => {
