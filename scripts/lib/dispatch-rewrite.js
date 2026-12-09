@@ -7,12 +7,13 @@ const {
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
+	SHELL_LESS_TYPES,
 } = require("./dispatch-artefact.js");
 const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { scratchStem, withStem } = require("./scratch-stem.js");
+const { scratchStem, withStem } = require("./scratch-stem.mts");
 
 /**
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |
@@ -26,9 +27,6 @@ const { scratchStem, withStem } = require("./scratch-stem.js");
  * @typedef {Pick<typeof import("./model-table.js"), "isRoutedAway" | "isOverflowSession" | "remapModel" | "standardRoute">} ModelTable
  */
 
-// #7432
-const SHELL_LESS_TYPES = new Set(["statusline-setup", "web-fetch"]);
-
 /**
  * @param {Record<string, unknown>} call
  * @param {string | null} stem
@@ -38,8 +36,7 @@ function stamped(call, stem) {
 	if (stem === null || typeof call.prompt !== "string" || !call.prompt.trim())
 		return call;
 	if (SHELL_LESS_TYPES.has(agentTypeOf(call))) return call;
-	const prompt = withStem(call.prompt, stem);
-	return prompt === call.prompt ? call : { ...call, prompt };
+	return { ...call, prompt: withStem(call.prompt, stem) };
 }
 
 const WATCHER = path.resolve(__dirname, "..", "watch-artefact.js");

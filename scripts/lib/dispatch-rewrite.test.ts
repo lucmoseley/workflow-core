@@ -436,6 +436,7 @@ describe("the artefact line", () => {
 		expect(unstemmed(v.updatedInput.prompt)).toBe(
 			"Do it.\nArtefact: .claude/tmp/x.md",
 		);
+		expect(v.permissionDecision).toBe("allow");
 		expect(v.additionalContext).toContain(
 			"This dispatch names its artefact: .claude/tmp/x.md.",
 		);
@@ -517,14 +518,6 @@ describe("the scratch stem line (#7432)", () => {
 			).not.toHaveProperty("updatedInput");
 		},
 	);
-
-	it("is not doubled on a prompt that already carries one", () => {
-		const prompt =
-			"Do it.\nArtefact: .claude/tmp/x.md\n\nScratch stem: `s1-000000`. x";
-		expect(envelopeOf(buildDispatch({ prompt }))).not.toHaveProperty(
-			"updatedInput",
-		);
-	});
 
 	it("is not given with no session id", () => {
 		const v = envelopeOf({
@@ -645,6 +638,7 @@ describe("burn mode, in the same rewrite", () => {
 			description: "do a thing",
 			prompt: expect.stringMatching(STEM_TAIL),
 		});
+		expect(unstemmed(v.updatedInput.prompt)).toBe("Artefact: .claude/tmp/x.md");
 	});
 
 	it("routes by the standard rows while the marker is absent", () => {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { endsInStem, scratchStem, withStem } from "./scratch-stem.js";
+import { hasStemEnding, scratchStem, withStem } from "./scratch-stem.mts";
 
 const SID = "66a5e2ef-1111-2222-3333-444444444444";
 
@@ -26,27 +26,33 @@ describe("the scratch stem (#7432)", () => {
 });
 
 describe("the stem line", () => {
-	it("is appended once, naming the stem and the name it shapes", () => {
+	it("ends the prompt, naming the stem, the name it shapes and the rule", () => {
 		const out = withStem("Do it.\n", "66a5e2ef-3fa9c1");
 		expect(out.startsWith("Do it.\n\nScratch stem: `66a5e2ef-3fa9c1`.")).toBe(
 			true,
 		);
 		expect(out).toContain("`notes-66a5e2ef-3fa9c1.md`");
-		expect(out).toContain("its `-66a5e2ef` ending is not yours alone");
-		expect(withStem(out, "66a5e2ef-000000")).toBe(out);
+		expect(
+			out.trimEnd().endsWith("(`docs/agents/rules/job-dir-scratch.txt`)."),
+		).toBe(true);
 	});
 });
 
 describe("a name ending in a stem", () => {
+	it.each(["notes-66a5e2ef", "notes-66a5e2ef-3fa9c1"])(
+		"counts %s as ending in this session's stamp",
+		(name) => {
+			expect(hasStemEnding(name, SID)).toBe(true);
+		},
+	);
+
 	it.each([
-		["notes-66a5e2ef", true],
-		["notes-66a5e2ef-3fa9c1", true],
-		["notes-66a5e2ef-old", false],
-		["notes-66a5e2ef-3fa9c1x", false],
-		["notes-bbbbbbbb-3fa9c1", false],
-		["66a5e2ef-3fa9c1", false],
-		["notes", false],
-	])("%s → %s", (name, ends) => {
-		expect(endsInStem(name, SID)).toBe(ends);
+		"notes-66a5e2ef-old",
+		"notes-66a5e2ef-3fa9c1x",
+		"notes-bbbbbbbb-3fa9c1",
+		"66a5e2ef-3fa9c1",
+		"notes",
+	])("does not count %s", (name) => {
+		expect(hasStemEnding(name, SID)).toBe(false);
 	});
 });
