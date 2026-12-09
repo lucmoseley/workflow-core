@@ -77,27 +77,30 @@ def test_a_call_holds_only_the_part_of_its_run_inside_it(tmp_path):
 
 
 # #6836
-def test_a_call_moved_before_its_run_started_is_counted_apart(tmp_path):
-    sums, out = fg_sums(tmp_path, s=36.0, autobg=True)
+def test_a_call_moved_while_the_gate_held_its_run_is_counted_apart(tmp_path):
+    sums, out = fg_sums(tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True)
     assert sums["call"] == "0.00"
-    assert sums["moved before its run"] == "0.01"
-    assert out.stdout.endswith("queue wait 0.01 h\ndirect vitest n 0 sum    0.00 h\n")
+    assert sums["moved before its run"] == "0.03"
+    assert "queue wait 0.01 h" in out.stdout
+
+
+# #6836
+def test_a_moved_call_no_gate_held_past_its_end_is_not_counted_apart(tmp_path):
+    sums, _ = fg_sums(tmp_path, at="2026-11-30T10:07:00Z", s=36.0, autobg=True)
+    assert not sums
+
+
+# #6836
+def test_a_moved_call_whose_run_started_inside_it_still_joins(tmp_path):
+    sums, _ = fg_sums(tmp_path, autobg=True)
+    assert (sums["vitest"], sums["moved before its run"]) == ("0.40", "0.00")
 
 
 # #6836
 def test_a_direct_vitest_call_is_counted_apart_from_a_run_inside_it(tmp_path):
-    sums, _ = fg_sums(tmp_path, cmd="npx vitest run a.test.ts")
+    sums, _ = fg_sums(tmp_path, direct=True)
     assert sums["call"] == "0.00"
     assert sums["direct vitest"] == "0.50"
-
-
-# #6836
-def test_a_wrapped_run_beside_a_direct_vitest_still_joins(tmp_path):
-    sums, _ = fg_sums(
-        tmp_path, cmd="node_modules/.bin/vitest run a.test.ts && npm run test"
-    )
-    assert sums["direct vitest"] == "0.00"
-    assert sums["vitest"] == "0.40"
 
 
 # #6447

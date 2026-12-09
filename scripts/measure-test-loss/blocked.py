@@ -14,10 +14,11 @@ PREFIX = re.compile(
     r"^(?:\s*(?:[A-Z_][A-Z0-9_]*=\S*|env|timeout\s+(?:-\S+\s+)*\d+[smh]?|nice(?:\s+-n\s*-?\d+)?|ionice\s+-c\s*\d+|time|exec|(?:bash\s+)?(?:\S*/)?bg-run\.sh\s+run\s+\S+|cd\s+\S+\s*)\s+)*"
 )
 END_WORD = r"(?![\w./-])"
+VITEST = rf"(?:npx\s+)?(?:\S*/)?vitest{END_WORD}"
 HEAD = re.compile(
-    rf"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?{END_WORD}|npm\s+t{END_WORD}|(?:node\s+)?\S*run-vitest\.js{END_WORD}|(?:npx\s+)?(?:\S*/)?vitest{END_WORD}|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest{END_WORD}|(?:node\s+)?\S*run-pytest\.js{END_WORD}|(?:node\s+)?\S*queue-run\.js{END_WORD})"
+    rf"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?{END_WORD}|npm\s+t{END_WORD}|(?:node\s+)?\S*run-vitest\.js{END_WORD}|{VITEST}|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest{END_WORD}|(?:node\s+)?\S*run-pytest\.js{END_WORD}|(?:node\s+)?\S*queue-run\.js{END_WORD})"
 )
-DIRECT_VITEST = re.compile(rf"^(?:npx\s+)?(?:\S*/)?vitest{END_WORD}")
+DIRECT_VITEST = re.compile(rf"^{VITEST}")
 TYPECHECK = re.compile(
     rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js\s.*--tsc{END_WORD}"
 )
@@ -106,7 +107,7 @@ def is_wait(cmd):
     return any(WAIT.match(s) for s in segments(cmd))
 
 
-def direct_vitest(cmd):
+def is_direct_vitest(cmd):
     tests = [seg for seg in segments(cmd) if HEAD.match(seg)]
     return bool(tests) and all(DIRECT_VITEST.match(seg) for seg in tests)
 
@@ -191,7 +192,7 @@ def scan_session(paths, repo, start, end, *, tally):
                                 }
                             )
                     else:
-                        pend[c["id"]] = (t, "fg", k, cmd[:CMD_CHARS])
+                        pend[c["id"]] = (t, "fg", k, cmd)
                 elif name == "Monitor":
                     cmd = (
                         str(inp.get("command", ""))
@@ -226,9 +227,10 @@ def scan_session(paths, repo, start, end, *, tally):
                         "cls": cls,
                         "kind": k,
                         "autobg": autobg,
+                        "direct": cls == "fg" and is_direct_vitest(cmd),
                         "s": max(0.0, epoch(t) - epoch(t0)),
                         "file": corpus.row_file(paths[0]),
-                        "cmd": cmd,
+                        "cmd": cmd[:CMD_CHARS],
                     }
                 )
     return rows

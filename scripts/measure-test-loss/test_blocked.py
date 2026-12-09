@@ -95,3 +95,19 @@ def test_a_commit_that_runs_no_gate_leaves_a_test_unlike_test_a_call_that_commit
     cmd,
 ):
     assert blocked.test_kind(cmd) == "named"
+
+
+# #6836
+@pytest.mark.parametrize(
+    ("cmd", "direct"),
+    [
+        ("npx vitest run a.test.ts", True),
+        ("cd x && node_modules/.bin/vitest run a.test.ts", True),
+        ("node_modules/.bin/vitest run a.test.ts && npm run test", False),
+        (f"npx vitest run {'a' * 160}.test.ts && npm run test", False),
+        ("node scripts/run-vitest.js a.test.ts", False),
+        ("echo done", False),
+    ],
+)
+def test_a_direct_vitest_call_runs_no_wrapper_anywhere_in_the_command(cmd, direct):
+    assert blocked.is_direct_vitest(cmd) is direct

@@ -36,6 +36,12 @@ class ForegroundSplit:
     direct: list = field(default_factory=list)
 
 
+def held_past(sid, b, runs, qs):
+    return any(x <= b < y for x, y in qs.get(sid, [])) and any(
+        x[0] > b for x in runs.get(sid, [])
+    )
+
+
 def split(rows, runs, qs):
     by_repo = collections.defaultdict(ForegroundSplit)
     for r in blocked.foreground(rows):
@@ -44,12 +50,12 @@ def split(rows, runs, qs):
         sid = corpus.session_of(r["file"])
         a = epoch(r["at"])
         b = a + r["s"]
-        if blocked.direct_vitest(r["cmd"]):
+        if r.get("direct"):
             by_repo[r["repo"]].direct.append(r["s"])
             continue
         inside = [x for x in runs.get(sid, []) if a <= x[0] <= b]
         w = min(overlap_s(qs.get(sid, []), a, b), b - a)
-        if not inside and r.get("autobg"):
+        if not inside and r.get("autobg") and held_past(sid, b, runs, qs):
             s = by_repo[r["repo"]]
             s.moved.append(r["s"])
             s.moved_queue_wait.append(w)
