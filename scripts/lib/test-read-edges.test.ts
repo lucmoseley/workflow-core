@@ -1968,6 +1968,17 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 		).toBeUndefined();
 	});
 
+	it("counts a module another testkit on the test's import path imports as seen", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `import { g } from "./own-testkit";\nconst ROOT = path.resolve(__dirname, "..", "..");\nconst LIB = path.join(ROOT, "scripts", "lib");\nexport const load = () => fs.readFileSync(path.join(LIB, "own.js"));`,
+				"scripts/zz/own-testkit.ts": `import { f } from "../lib/own.js";`,
+				"scripts/lib/own.js": "",
+			}),
+		).toBeUndefined();
+	});
+
 	it("reports nothing for a test whose header leaves its reads to the full sweep", () => {
 		expect(
 			sitesOf({

@@ -2308,21 +2308,12 @@ const helperSites = (helpers, { tracked, read, helperScan }, known) =>
 	helpers
 		// #5855
 		.filter((h) => isTestSupport(h) && h !== PROGRAM_LIBS_HOME)
-		.flatMap((h) => {
-			const source = read(h);
-			/** @type {Set<string> | undefined} */
-			let imports;
-			const seen = (/** @type {string} */ p) => {
-				if (known.seen(p)) return true;
-				imports ??= vitestImports(source, h, tracked);
-				return imports.has(p);
-			};
-			return unseenSitesFor(source, tracked, h, {
+		.flatMap((h) =>
+			unseenSitesFor(read(h), tracked, h, {
 				...known,
-				seen,
 				consts: helperScan(h).consts,
-			}).map((s) => ({ ...s, in: h }));
-		});
+			}).map((s) => ({ ...s, in: h })),
+		);
 
 /**
  * @param {string} helper
@@ -2359,7 +2350,7 @@ const PROGRAM_DIR = path.posix.dirname(PROGRAM_LIBS_HOME);
  * @param {(p: string) => string} read
  * @returns {import("./program-libs.js").ScriptsDir}
  */
-const programDir = (tracked, read) => ({
+const buildProgramDir = (tracked, read) => ({
 	read: (rel) => read(`${PROGRAM_DIR}/${rel}`),
 	exists: (rel) => tracked.has(`${PROGRAM_DIR}/${rel}`),
 });
@@ -2369,8 +2360,8 @@ const programDir = (tracked, read) => ({
  * @param {(p: string) => string} read
  * @returns {(program: string) => string[] | null}
  */
-const programLibsIn = (tracked, read) => {
-	const dir = programDir(tracked, read);
+const buildLibsResolver = (tracked, read) => {
+	const dir = buildProgramDir(tracked, read);
 	return (program) => (dir.exists(program) ? programLibs(program, dir) : null);
 };
 
@@ -2589,7 +2580,7 @@ function buildDeriver(tracked, given, ledger) {
 			isFile: (c) => tracked.has(c),
 		}).flatMap((e) => [e.to, ...loadsOnce(e.to)]),
 	);
-	const programLibsOf = once(programLibsIn(tracked, read));
+	const programLibsOf = once(buildLibsResolver(tracked, read));
 	const programReadsOnce = once((p) => {
 		const found = programLibReads(p, read(p), tracked, programLibsOf);
 		ledger.warn(found.warnings);
@@ -2619,7 +2610,11 @@ function buildDeriver(tracked, given, ledger) {
 		let imports;
 		const seen = (/** @type {string} */ p) => {
 			if (found.has(p)) return true;
-			imports ??= vitestImports(source, t, tracked);
+			imports ??= new Set(
+				[t, ...helpers].flatMap((f) => [
+					...vitestImports(f === t ? source : read(f), f, tracked),
+				]),
+			);
 			return imports.has(p);
 		};
 		const known = { seen, libsOf: programLibsOf };
