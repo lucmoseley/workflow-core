@@ -158,7 +158,7 @@ function urlRepo(word) {
  * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} cmdRun
  */
 const evalScript = (run, cmd, cmdRun) => {
-	const read = evalText(cmdRun, run.parsed.spans, cmd, { asWritten: true });
+	const read = evalText(cmdRun, run.parsed.spans, cmd, { keepUnsettled: true });
 	return typeof read === "symbol" ? null : read.text;
 };
 

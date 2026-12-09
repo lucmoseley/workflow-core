@@ -12549,7 +12549,7 @@ const LITERAL_SETTLERS = Object.freeze({
  * @param {Pick<CommandRun, "words" | "scriptEntry">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
- * @param {{ asWritten?: boolean }} [opts]
+ * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function evalText({ words, scriptEntry }, spans, settlers, opts = {}) {
@@ -12564,7 +12564,7 @@ function evalText({ words, scriptEntry }, spans, settlers, opts = {}) {
 		settlers,
 		spans,
 		join: evalArgsText,
-		keepUnsettled: opts.asWritten,
+		keepUnsettled: opts.keepUnsettled,
 	});
 }
 
@@ -12583,7 +12583,7 @@ function commandEvalText(text) {
 		{ words: run.words, scriptEntry: null },
 		parsed.spans,
 		LITERAL_SETTLERS,
-		{ asWritten: true },
+		{ keepUnsettled: true },
 	);
 }
 
