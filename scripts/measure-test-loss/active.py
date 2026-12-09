@@ -91,7 +91,9 @@ def scan_session(paths, repo, start, end, *, tally):
     tests = set()
     running = set()
     buckets = defaultdict(float)
-    for _line, r in corpus.session_records(paths, tally, '"timestamp"'):
+    records = [r for _line, r in corpus.session_records(paths, tally, '"timestamp"')]
+    notified = {i for r in records for i in notified_ids(r) or ()}
+    for r in records:
         t = r.get("timestamp")
         if not isinstance(t, str):
             continue
@@ -119,13 +121,11 @@ def scan_session(paths, repo, start, end, *, tally):
         if prev is None or t > prev:
             prev = t
         running.difference_update(notified_ids(r) or ())
-        if resumed(r):
-            running.clear()
         if r.get("type") == "assistant":
             uses = tool_uses(r)
             launched = {b.get("id") for b in uses if test_run(b)}
             tests |= launched
-            running |= launched
+            running |= launched & notified
             ended = not uses
         elif r.get("type") == "user":
             running.difference_update(finished_ids(r))

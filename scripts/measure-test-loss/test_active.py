@@ -148,16 +148,14 @@ def test_an_away_summary_inside_a_background_test_wait_stays_active(tmp_path):
 
 
 # #7444
-def test_a_resume_ends_a_background_test_wait_the_old_process_took_down(tmp_path):
+def test_a_background_test_never_notified_holds_no_wait_open(tmp_path):
     records = [
         *background_test(0),
         turn(1, tool=False),
-        stamped(10, **RESUME_HOOK),
+        stamped(10, **AWAY_SUMMARY),
         turn(11, tool=False),
-        stamped(20, **AWAY_SUMMARY),
-        turn(21, tool=False),
     ]
-    assert active_minutes(tmp_path, records) == 3
+    assert active_minutes(tmp_path, records) == 2
 
 
 # #7444
