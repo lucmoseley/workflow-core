@@ -12,13 +12,14 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { chainAt, parseCommand, walkCommands } = require("./shell-parse.js");
 const {
-	literal,
-	oneField,
-	possibleGhCalls,
-	settledText,
-} = require("./shell-words.js");
+	chainAt,
+	evalText,
+	parseCommand,
+	shellScripts,
+	walkCommands,
+} = require("./shell-parse.js");
+const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -73,7 +74,6 @@ const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
  * @typedef {object} Run
  * @property {Parsed} parsed
  * @property {ReportContext} ctx
- * @property {string | null} exported
  * @property {boolean} unsettled
  * @property {import("./shell-parse.js").RefusedCommand | null} fell
  */
@@ -91,14 +91,16 @@ function decide(command, ctx) {
 	const run = {
 		parsed: parseCommand(command),
 		ctx,
-		exported: "",
 		unsettled: false,
 		fell: null,
 	};
 	const verdict = walkVerdict(
 		run.parsed,
 		(cmd) => judge(run, cmd, run.parsed),
-		{ ...ctx, judged: (cmd) => isJudged(run, cmd) },
+		{
+			...ctx,
+			judged: (cmd) => isJudged(run, cmd),
+		},
 	);
 	if (run.fell !== null) return fallbackDeny(ctx, run.fell);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
@@ -150,10 +152,15 @@ function urlRepo(word) {
 }
 
 /**
+ * #6032 #6790
  * @param {Run} run
- * @param {string} head
+ * @param {Command} cmd
+ * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} cmdRun
  */
-const isEval = (run, head) => literal(head, run.parsed.spans).text === "eval";
+const evalScript = (run, cmd, cmdRun) => {
+	const read = evalText(cmdRun, run.parsed.spans, cmd, { asWritten: true });
+	return typeof read === "symbol" ? null : read.text;
+};
 
 /**
  * @param {Run} run
@@ -163,12 +170,13 @@ const isJudged = (run, cmd) =>
 	cmd
 		.runs()
 		.some(
-			({ words }) =>
-				(words[0] !== undefined && isEval(run, words[0])) ||
-				possibleGhCalls(words, run.parsed.spans, cmd.settleWord).some((gh) =>
-					["issue", "pr", "api"].includes(
-						captured(run, gh.args[0] ?? "") ?? "",
-					),
+			(cmdRun) =>
+				evalScript(run, cmd, cmdRun) !== null ||
+				possibleGhCalls(cmdRun.words, run.parsed.spans, cmd.settleWord).some(
+					(gh) =>
+						["issue", "pr", "api"].includes(
+							captured(run, gh.args[0] ?? "") ?? "",
+						),
 				),
 		);
 
@@ -178,24 +186,26 @@ const isJudged = (run, cmd) =>
  * @param {Parsed} parsed
  */
 function judge(run, cmd, parsed) {
-	if (cmd.words[0] === "export") noteExport(run, cmd.words);
-	for (const { words, wrapperWords, dirs } of cmd.runs()) {
-		const [head, ...args] = words;
-		if (head !== undefined && isEval(run, head))
-			judgeText(
-				run,
-				cmd,
-				args.map(
-					(w) =>
-						settledText(cmd.settleScriptWord(w, "eval")) ??
-						literal(w, run.parsed.spans).text,
-				),
-			);
+	const runs = cmd.runs();
+	const scripts = runs.flatMap((r) =>
+		shellScripts(r, cmd).flatMap((script) =>
+			script.text === null || r.scriptText === null
+				? []
+				: [{ script, of: r.scriptText }],
+		),
+	);
+	// #7346
+	const walked = new Set(scripts.map(({ of }) => of));
+	for (const cmdRun of runs) {
+		const { words, wrapperWords, dirs, scriptText } = cmdRun;
+		if (scriptText !== null && walked.has(scriptText)) continue;
+		const evaled = evalScript(run, cmd, cmdRun);
+		if (evaled !== null) judgeText(run, cmd, [evaled]);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
 	judgeGluedAt(run, cmd, parsed);
-	for (const script of scriptTexts(cmd)) judgeScript(run, cmd, script);
+	for (const { script } of scripts) judgeScript(run, script);
 }
 
 const EMPTYABLE_EXPANSION = "{_}";
@@ -215,35 +225,21 @@ function judgeGluedAt(run, cmd, parsed) {
 	judgeText(run, cmd, [glued]);
 }
 
-/** @param {Command} cmd */
-function scriptTexts(cmd) {
-	const texts = cmd
-		.runs()
-		.flatMap(({ scriptText }) => (scriptText === null ? [] : [scriptText]));
-	return [...new Set(texts)];
-}
-
 /**
- * #5980, #6047
+ * #5980, #6047, #7346
  * @param {Run} run
- * @param {Command} cmd
- * @param {string} script
+ * @param {import("./shell-parse.js").ReadScript} script
  */
-function judgeScript(run, cmd, script) {
-	const parsed = parseCommand(script, run.parsed.spans);
-	run.fell ??= walkCommands(
-		parsed,
-		(inner) => {
-			judgeGluedAt(run, inner, parsed);
-			for (const nested of scriptTexts(inner)) judgeScript(run, inner, nested);
-		},
-		{
-			...run.ctx,
-			cwd: cmd.cwd,
-			fallback: cmd.fallback,
-			judged: (inner) => isJudged(run, inner),
-		},
-	);
+function judgeScript(run, { text, callerScope, fallback, cwds, launch }) {
+	const parsed = parseCommand(text, run.parsed.spans);
+	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
+		...run.ctx,
+		callerScope,
+		cwds,
+		launch,
+		fallback,
+		judged: (inner) => isJudged(run, inner),
+	});
 }
 
 /**
@@ -280,16 +276,6 @@ function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
 	const group = captured(run, gh.args[0] ?? "");
 	if (group === "issue" || group === "pr") judgeFlagForm(run, at, group, gh);
 	else if (group === "api") judgeApi(run, at, gh);
-}
-
-/**
- * @param {Run} run
- * @param {string[]} words
- */
-function noteExport(run, words) {
-	for (const w of words.slice(1))
-		if (w.startsWith("GH_REPO="))
-			run.exported = captured(run, w.slice("GH_REPO=".length));
 }
 
 /**
@@ -460,17 +446,17 @@ function readRepoFlag(scan, i, word) {
  */
 function judgeUnnamed(run, cmd, onRepo) {
 	const env = ghRepoEnv(run, cmd);
-	if (env === null)
-		return open(
-			run.ctx,
-			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
-		);
-	if (env !== "") {
+	if (env !== null && env !== "") {
 		if (anthropicRepo(env)) onRepo(run, cmd, env);
 		return;
 	}
 	const repo = cloneRepo(run, cmd);
 	if (repo) onRepo(run, cmd, repo);
+	if (env === null)
+		open(
+			run.ctx,
+			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
+		);
 }
 
 /** @typedef {(run: Run, echoed: Echoed, repo: string) => never} OnRepo */
@@ -507,8 +493,10 @@ const POLICIES = {
 function ghRepoEnv(run, cmd) {
 	const set = cmd.leading.findLast((w) => w.startsWith("GH_REPO="));
 	if (set !== undefined) return captured(run, set.slice("GH_REPO=".length));
-	if (run.exported !== "") return run.exported;
-	return cmd.resolveWord("$GH_REPO") ?? "";
+	const value = cmd.settleWord("$GH_REPO");
+	if (value !== null) return value;
+	const { locals, dead } = cmd.evalScope();
+	return locals.has("GH_REPO") || dead.has("GH_REPO") ? null : "";
 }
 
 /**

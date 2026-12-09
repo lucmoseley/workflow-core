@@ -1340,12 +1340,68 @@ describe("a launch hold through the tick (#4354)", () => {
 		await tickOf(
 			io,
 			buildControl({
-				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
+				launchHold: { holder: "wsl-disk-compaction", until: NOW + 20 * MIN },
 			}),
 		);
 		expect(lines.join("\n")).toContain(
-			`idle: launches held by page-combining-trial until ${new Date(NOW + 20 * MIN).toISOString()}`,
+			`idle: launches held by wsl-disk-compaction until ${new Date(NOW + 20 * MIN).toISOString()}`,
 		);
+	});
+
+	describe("a launch held on admission mid-tick (#7329)", () => {
+		const tickHeld = async (held: boolean) => {
+			const records: object[] = [];
+			const verdicts = [
+				buildAdmission({ slots: 3 }),
+				buildAdmission({ testsHeld: 1 }),
+			];
+			const { io, calls } = fakeIo(stateOf(), {
+				readFreeSlots: () => {
+					const admission = verdicts.shift() ?? null;
+					return { slots: admission?.slots ?? 0, admission };
+				},
+				...(held && {
+					launchBatch: (batch: Parameters<TickIo["launchBatch"]>[0]) => ({
+						launched: [],
+						refused: batch.map((launch) => ({
+							launch,
+							reason: "slots 0 — HOLD: held",
+						})),
+						heldOnAdmission: true,
+					}),
+				}),
+				appendTick: (tickRecord) => {
+					records.push(tickRecord);
+				},
+			});
+			await tickOf(io, buildControl());
+			return {
+				records,
+				reads: calls.filter((c) => c === "readFreeSlots").length,
+			};
+		};
+
+		it("re-reads admission and binds the tick's row on it, leaving no room", async () => {
+			const { records, reads } = await tickHeld(true);
+			expect(reads).toBe(2);
+			const { count } = ADMISSION_VERDICT.memory.live;
+			expect(records).toEqual([
+				expect.objectContaining({
+					live: count,
+					ceiling: count,
+					binding: expect.objectContaining({ limit: "Windows memory" }),
+				}),
+			]);
+		});
+
+		it("reads admission once where every launch admits", async () => {
+			const { records, reads } = await tickHeld(false);
+			expect(reads).toBe(1);
+			const { count } = ADMISSION_VERDICT.memory.live;
+			expect(records).toEqual([
+				expect.objectContaining({ live: count + 1, ceiling: count + 3 }),
+			]);
+		});
 	});
 
 	it("records the live, ceiling and working counts while held, launching nothing (#5905)", async () => {
@@ -1468,10 +1524,10 @@ describe("a launch hold through the tick (#4354)", () => {
 
 		it("leaves a named holder's hold alone, whatever the listing shows", async () => {
 			const control = buildControl({
-				launchHold: { holder: "page-combining-trial", until: NOW + 20 * MIN },
+				launchHold: { holder: "wsl-disk-compaction", until: NOW + 20 * MIN },
 			});
 			const { calls, onDisk } = await tickWith(buildListing([]), control);
-			expect(onDisk.launchHold?.holder).toBe("page-combining-trial");
+			expect(onDisk.launchHold?.holder).toBe("wsl-disk-compaction");
 			expect(calls).not.toContain("launchBatch");
 		});
 	});

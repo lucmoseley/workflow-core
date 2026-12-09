@@ -2,7 +2,7 @@ const path = require("node:path");
 const { stripVTControlCharacters } = require("node:util");
 const { suiteLaunchKind } = require("./suite-launch.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal } = require("./shell-words.js");
+const { decodedWords } = require("./shell-words.js");
 
 /**
  * @typedef {object} VerdictPorts
@@ -186,7 +186,7 @@ function countLaunches(subject, ctx) {
 		parsed,
 		({ runs }) => {
 			for (const run of runs()) {
-				const own = run.words.map((w) => literal(w, parsed.spans).text);
+				const own = decodedWords(run.words, parsed.spans);
 				const kind = suiteLaunchKind(own, ctx)?.kind;
 				if (kind === "npm-vitest" || kind === "wrapper") launches += 1;
 			}

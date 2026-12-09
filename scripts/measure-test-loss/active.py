@@ -25,18 +25,18 @@ def human_prompt(r):
     )
 
 
-def scan_file(path, repo, start, end, *, tally):
+def scan_session(paths, repo, start, end, *, tally):
     t_start, t_end = epoch(start), epoch(end)
     prev = None
     buckets = defaultdict(float)
-    for _line, r in corpus.records_with_lines(path, tally, '"timestamp"'):
+    for _line, r in corpus.session_records(paths, tally, '"timestamp"'):
         t = r.get("timestamp")
         if not isinstance(t, str):
             continue
         try:
             t = epoch(t)
         except ValueError as e:
-            fail_open(e, f"timestamp in {path} skipped")
+            fail_open(e, f"timestamp in {', '.join(paths)} skipped")
             tally[BAD_TIMESTAMP] += 1
             continue
         if (
@@ -49,7 +49,7 @@ def scan_file(path, repo, start, end, *, tally):
         if prev is None or t > prev:
             prev = t
     return [
-        {"repo": repo, "file": corpus.row_file(path), "hour": h, "s": round(s, 1)}
+        {"repo": repo, "file": corpus.row_file(paths[0]), "hour": h, "s": round(s, 1)}
         for h, s in buckets.items()
     ]
 
@@ -57,6 +57,6 @@ def scan_file(path, repo, start, end, *, tally):
 if __name__ == "__main__":
     corpus.run_scanner(
         "Active session time, the denominator for blocked time, from the Claude Code transcripts.",
-        scan_file,
+        scan_session,
         subagents=False,
     )

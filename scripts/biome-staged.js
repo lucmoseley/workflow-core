@@ -8,6 +8,13 @@ const { spawnSync } = require("node:child_process");
 const { extractTree, git, indexTree } = require("./lib/check");
 const { listTree } = require("./lib/git-objects");
 const { caught } = require("./lib/caught.js");
+const { awaitBiomeRoom } = require("./lib/biome-wait.mts");
+const {
+	biomeCommand,
+	buildNotStartedMessage,
+	buildSignalDeathMessage,
+	deathSignal,
+} = require("./lib/biome-launch.mts");
 
 /** @returns {string[]} */
 function readStagedPaths() {
@@ -28,32 +35,7 @@ function readStagedPaths() {
 
 const MOUNT_FAILED = 125;
 const NOT_STARTED = new Set([126, 127]);
-const SHELL_SIGNAL_BASE = 128;
-const MEMORY_KILLER_SIGNALS = new Set(["SIGTERM", "SIGKILL"]);
-
-/**
- * @param {{ status: number | null, signal: NodeJS.Signals | null }} r
- * @returns {string | null}
- */
-function deathSignal(r) {
-	if (r.signal) return r.signal;
-	if (r.status === null || r.status <= SHELL_SIGNAL_BASE) return null;
-	const n = r.status - SHELL_SIGNAL_BASE;
-	return (
-		Object.entries(os.constants.signals).find(([, v]) => v === n)?.[0] ?? null
-	);
-}
-
-/**
- * @param {string} signal
- * @returns {string}
- */
-function buildSignalDeathMessage(signal) {
-	const base = `biome was killed by ${signal} before giving a verdict`;
-	return MEMORY_KILLER_SIGNALS.has(signal)
-		? `${base}; the likely sender is the memory killer (earlyoom), so this is machine load, not the commit's content: commit again once memory recovers`
-		: base;
-}
+const RETRY = "not the commit's content: commit again once memory recovers";
 
 /**
  * @param {string} tree
@@ -62,7 +44,7 @@ function buildSignalDeathMessage(signal) {
  * @returns {{ command: string, args: string[] }}
  */
 function buildBiomeLaunch(tree, env, check) {
-	const biome = process.env.WFC_BIOME || "biome";
+	const biome = biomeCommand(process.cwd());
 	const plain = { command: biome, args: check };
 	if (process.platform !== "linux") return plain;
 	const target = path.join(tree, "node_modules");
@@ -97,8 +79,8 @@ function buildBiomeLaunch(tree, env, check) {
 	return plain;
 }
 
-/** @returns {number} */
-function main() {
+/** @returns {Promise<number>} */
+async function checkStaged() {
 	const paths = readStagedPaths();
 	if (paths.length === 0) return 0;
 
@@ -126,23 +108,54 @@ function main() {
 			...process.argv.slice(2),
 			...present,
 		]);
+		const room = await awaitBiomeRoom({
+			onWait: (line) => process.stderr.write(`biome-staged: ${line}\n`),
+			retry: RETRY,
+		});
+		if (!room.ok) throw new Error(room.reason);
 		const r = spawnSync(command, args, { cwd: tree, env, stdio: "inherit" });
-		if (r.error) throw new Error(`biome would not start: ${r.error.message}`);
+		if (r.error)
+			throw new Error(buildNotStartedMessage(r.error.message, "commit again"));
 		const signal = deathSignal(r);
-		if (signal) throw new Error(buildSignalDeathMessage(signal));
+		if (signal) throw new Error(buildSignalDeathMessage(signal, RETRY));
 		if (r.status === MOUNT_FAILED)
 			throw new Error("could not mount node_modules into the extracted tree");
 		if (NOT_STARTED.has(r.status ?? 0))
-			throw new Error(`biome would not start: exit ${r.status}`);
+			throw new Error(
+				buildNotStartedMessage(`exit ${r.status}`, "commit again"),
+			);
 		return r.status === 0 ? 0 : 1;
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
 	}
 }
 
-try {
-	process.exitCode = main();
-} catch (e) {
+/**
+ * @param {unknown} e
+ * @returns {number}
+ */
+function reportBroken(e) {
 	process.stderr.write(`biome-staged: ${caught(e).message}\n`);
-	process.exitCode = 2;
+	return 2;
 }
+
+/** @returns {Promise<number>} */
+async function main() {
+	try {
+		return await checkStaged();
+	} catch (e) {
+		return reportBroken(e);
+	}
+}
+
+module.exports = { main };
+
+if (require.main === module)
+	main().then(
+		(code) => {
+			process.exitCode = code;
+		},
+		(e) => {
+			process.exitCode = reportBroken(e);
+		},
+	);

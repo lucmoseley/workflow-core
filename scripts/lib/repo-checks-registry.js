@@ -15,6 +15,7 @@ const path = require("node:path");
 const { CI_WORKFLOW } = require("./ci-workflow.js");
 const { gitOrNull } = require("./git.js");
 const { isCoreHost } = require("./plugin-state.js");
+const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { readConfig, resolveKey } = require("./workflow-core-config.js");
 
 const ROADMAP = { modules: ["roadmap"] };
@@ -78,7 +79,7 @@ const REPO_CHECKS = [
 		id: "instruction-surface",
 		script: "check-instruction-surface.js",
 		kind: "check",
-		gate: { input: "scripts/instruction-surface-anchors.json" },
+		gate: { input: SURFACE_ANCHORS },
 	},
 	{
 		id: "suite-size",
@@ -97,6 +98,12 @@ const REPO_CHECKS = [
 		script: "check-chrome-tab-leftovers.js",
 		kind: "check",
 		since: true,
+		gate: { core: true },
+	},
+	{
+		id: "gc-log",
+		script: "check-gc-log.mts",
+		kind: "check",
 		gate: { core: true },
 	},
 	{

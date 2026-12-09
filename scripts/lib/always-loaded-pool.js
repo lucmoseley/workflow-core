@@ -1,4 +1,5 @@
 const { readImportedFiles } = require("./pool-imports.js");
+const { entryAt } = require("./list-entry.mts");
 const { readConfig } = require("./workflow-core-config.js");
 const { cutAt } = require("./cut-at.js");
 const { caught } = require("./caught.js");
@@ -133,8 +134,7 @@ function stagedPoolDelta(revs) {
  * @returns {string}
  */
 const entryIssue = (entry) => {
-	const [head] = entry;
-	if (head === undefined) throw new Error("a shed-ledger entry with no lines");
+	const head = entryAt(entry, 0, "shed-ledger entry line");
 	return (head.match(/#\d+/) || ["(unnumbered)"])[0];
 };
 
@@ -143,8 +143,7 @@ const entryIssue = (entry) => {
  * @returns {string}
  */
 const entryLabel = (entry) => {
-	const [head] = entry;
-	if (head === undefined) throw new Error("a shed-ledger entry with no lines");
+	const head = entryAt(entry, 0, "shed-ledger entry line");
 	return (head.match(/#\d+(?: [a-z]+(?=[\s,.*]|$))?/) || ["(unnumbered)"])[0];
 };
 

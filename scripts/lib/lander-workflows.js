@@ -4,6 +4,8 @@ const {
 	ADOPTER_WORKFLOWS,
 	GROUP_STEP,
 	NAMED_JOB,
+	RETRY_HANDOFF,
+	RETRY_STEP,
 	SUITE_PASSED_JOB,
 	shardJobName,
 } = require("./lander-job-names.js");
@@ -15,6 +17,7 @@ const LANDER_NAMED_WORKFLOW = `.github/workflows/${ADOPTER_WORKFLOWS.named}`;
 /** @param {string} e */
 const expr = (e) => `\${{ ${e} }}`;
 const SHA_INPUT = expr("inputs.sha");
+const GROUP_ID = "group";
 
 /* #5464 */
 const DEFAULT_RUNNER = "ubuntu-24.04-arm";
@@ -66,7 +69,13 @@ function renderSuiteWorkflow(config) {
     name: ${shardJobName(i + 1, n)}
 ${renderJobHead(config)}${renderJobEnv()}${renderSetupSteps({ setup: config.ciSetup })}
       - name: ${GROUP_STEP}
+        id: ${GROUP_ID}
+        env:
+          ${RETRY_HANDOFF.env}: ${expr("startsWith(github.ref_name, 'lander/batch-')")}
         run: node .workflow-core/scripts/lander-ci.js group ${i + 1}/${n}
+      - name: ${RETRY_STEP}
+        if: ${expr(`!cancelled() && steps.${GROUP_ID}.outputs.${RETRY_HANDOFF.output} == 'true'`)}
+        run: node .workflow-core/scripts/lander-ci.js retry "$RUNNER_TEMP/${RETRY_HANDOFF.list}"
 `,
 		)
 		.join("\n");

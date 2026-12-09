@@ -82,6 +82,19 @@ describe("each exit path", () => {
 		);
 	});
 
+	it.each([
+		"npx vitest run scripts/foo.test.ts &",
+		"[[ -n x ]] && npx vitest run scripts/foo.test.ts",
+		"echo a;  npx vitest run scripts/foo.test.ts  | cat",
+	])(
+		"quotes %j without the whitespace around it, as the first-run case above does (#6490)",
+		(command) => {
+			expect(message(command)).toContain(
+				"This command: npx vitest run scripts/foo.test.ts\nWrapped:",
+			);
+		},
+	);
+
 	it("keeps the latch marker where a compaction clear will find it", () => {
 		message("vitest run x.test.ts");
 		expect(readLatches()).toEqual([

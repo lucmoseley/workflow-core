@@ -1,4 +1,5 @@
 const { expansionReadings } = require("./if-clause.js");
+const { entryAt } = require("./list-entry.mts");
 const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
@@ -78,12 +79,9 @@ const buildSpanWord = (idx) => `${QUOTED}${idx}${SENTINEL_BYTE}`;
 
 /** @param {string} text @param {string[]} spans */
 const restoreSpans = (text, spans) =>
-	text.replace(RECORDED_SPAN, (sentinel, at) => {
-		const span = spans[Number(at)];
-		if (span === undefined)
-			throw new Error(`no recorded span for ${JSON.stringify(sentinel)}`);
-		return span;
-	});
+	text.replace(RECORDED_SPAN, (sentinel, at) =>
+		entryAt(spans, Number(at), `recorded span for ${JSON.stringify(sentinel)}`),
+	);
 
 /** @param {string} word @param {string[]} spans */
 function heldSpan(word, spans) {
@@ -290,6 +288,56 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string[]} words @param {string[]} spans @returns {string[]} */
+const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
+
+/** @param {string} word @param {string[]} spans */
+const hasBraceExpansion = (word, spans) =>
+	word.includes("{") && parseLiteral(word, spans).braced;
+
+/** #6866 */
+const UNKNOWN_IN_SCRIPT = "$$";
+
+const INNERMOST_BRACE = /\$\{[^{}]*\}/g;
+
+const DEFAULTED = /^\$\{[^:=-]+:?[-=][^$`]+\}$/;
+
+const BARE_PARAM = new RegExp(`\\$(?:${NAME}|[0-9@*])`, "g");
+
+const SUBSTITUTION_SPAN = /^(\$\((?!\()|`)/;
+
+/**
+ * #7209
+ * @param {string} lit
+ */
+function isOnlyExpansions(lit) {
+	let text = lit.split(UNKNOWN_IN_SCRIPT).join("");
+	for (let last = ""; last !== text; ) {
+		last = text;
+		text = text.replace(INNERMOST_BRACE, (m) => (DEFAULTED.test(m) ? "x" : ""));
+	}
+	return text.replace(BARE_PARAM, "") === "";
+}
+
+/**
+ * #7209
+ * @param {string} word @param {string[]} spans
+ */
+function isVanishable(word, spans) {
+	let only = true;
+	const { rest } = scanSentinels(word, (lit, idx) => {
+		const span = idx === null ? undefined : spans[idx];
+		if (
+			!isOnlyExpansions(lit) ||
+			span === undefined ||
+			!SUBSTITUTION_SPAN.test(span)
+		)
+			only = false;
+		return { text: "", stepPast: true };
+	});
+	return word !== "" && only && isOnlyExpansions(rest);
+}
+
 /**
  * @param {string} word @param {string[]} spans
  * @returns {string | null}
@@ -426,6 +474,7 @@ function parseLiteral(
 		text: seen,
 		known: unknownHead === null,
 		tildeLead: tilde === 0 && brace < 0 && exprHead === null,
+		braced: brace >= 0,
 		head: unknownHead ?? seen,
 		glob: isGlobPattern(bare)
 			? buildLiteralGlob(buildGlobRuns(seen, bare, empties))
@@ -739,6 +788,23 @@ function isLastpipeMaybeFlagged(flags) {
 	);
 }
 
+/**
+ * @param {(string | null)[]} flags
+ * @returns {boolean | null}
+ */
+function allexportFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	if (unknown) return false;
+	/** @type {boolean | null} */
+	let on = null;
+	for (const o of options) {
+		if (o.name === "-a" || (o.name === "-o" && o.value === "allexport"))
+			on = o.on;
+		else if (o.name === "-o" && o.value === null) on = false;
+	}
+	return on;
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -883,12 +949,14 @@ const WRAPPERS = new Map([
  * @property {number[] | null} scriptWords
  * @property {string | null} scriptText
  * @property {ScriptEntry | null} scriptEntry
- * @property {ScriptLaunch | null} innermostLaunch
+ * @property {InnerLaunch | null} innermostLaunch
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
  * @property {true} [lastpipeEnv]
+ * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
+ * @property {import("./shell-parse.js").FallbackPath | null} fallback
  */
 
 /**
@@ -905,9 +973,15 @@ const WRAPPERS = new Map([
  * @property {boolean} lastpipeEnv
  */
 
+/** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
+
 /** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
+
+/** @param {EnvClear} clear @param {string} name */
+const clearsName = (clear, name) =>
+	(clear.only ?? name) === name && !clear.except.includes(name);
 
 /** @type {RunEnv} */
 const NO_RUN_ENV = { wrapperWords: [], envClears: [] };
@@ -1079,9 +1153,7 @@ function carriesVar(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		0,
-		...envClears
-			.filter((c) => (c.only ?? name) === name && !c.except.includes(name))
-			.map((c) => c.at),
+		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
 	);
 	const last = wrapperWords
 		.slice(from)
@@ -1132,6 +1204,10 @@ function dispatchingGhCall(ws, spans) {
 }
 
 const WORD_BREAK = "\0";
+
+const SPACE = " \t\n\v\f\r";
+
+const WORD_START_AFTER = `${SPACE};&|()`;
 
 const REDIRECT_OPS = [
 	"&>>",
@@ -1490,7 +1566,7 @@ const FIND_EXPRESSION_OPENERS = ["(", "\\(", "!", "\\!", ","];
 
 /** @param {string[]} words @param {string[]} spans @returns {string[]} */
 function findStarts(words, spans) {
-	const texts = words.map((w) => literal(w, spans).text);
+	const texts = decodedWords(words, spans);
 	const from = skipFindOptions(texts);
 	const end = texts.findIndex(
 		(w, i) =>
@@ -1519,7 +1595,7 @@ function skipFindOptions(texts) {
 /**
  * @param {string} spec
  * @param {string[]} words
- * @param {(kind: FlagKind, name: string, value: string, joined: boolean) => boolean | undefined | void} fn
+ * @param {(kind: FlagKind, word: FlagWord) => boolean | undefined | void} fn
  * @param {(flag: string) => string} [gitLong]
  */
 function scanFlags(spec, words, fn, gitLong) {
@@ -1529,7 +1605,7 @@ function scanFlags(spec, words, fn, gitLong) {
 		expandLong: gitLong ?? ((flag) => flag),
 		endsAtEndOfOptions: gitLong !== undefined,
 		emit: (kind, name, value, joined = false) => {
-			if (fn(kind, name, value, joined) === false) ctx.stopped = true;
+			if (fn(kind, { name, value, joined }) === false) ctx.stopped = true;
 		},
 		ended: false,
 		stopped: false,
@@ -1647,6 +1723,8 @@ function gitValueFlags(sub) {
 }
 
 module.exports = {
+	SPACE,
+	WORD_START_AFTER,
 	REDIRECT_OPS,
 	REDIRECT_FD,
 	redirectOperatorAt,
@@ -1693,10 +1771,15 @@ module.exports = {
 	beforeFirst,
 	decodeDollarQuote,
 	literal,
+	decodedWords,
+	hasBraceExpansion,
+	isVanishable,
+	UNKNOWN_IN_SCRIPT,
 	unexpandedText,
 	literalPlaces,
 	runText,
 	carriesVar,
+	clearsName,
 	nestRun,
 	NO_RUN_ENV,
 	commandName,
@@ -1705,6 +1788,7 @@ module.exports = {
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
+	allexportFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

@@ -37,16 +37,19 @@ FLOOR_SESSIONS = 50
 def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
     cells = {r: defaultdict(lambda: defaultdict(lambda: [0.0, 0.0])) for r in repos}
     fg_rows = []
-    for r, p in corpus.transcripts(
+    for r, key, paths in corpus.sessions(
         roots, epoch(start), tally, subagents=False, repos=checkouts
     ):
         if r not in repos:
             continue
-        fg_rows += blocked.scan_file(p, r, start, end, tally=tally)
-        for row in bg_idle.scan_file(p, r, start, end, tally=tally):
-            cells[r][row["at"][:10]][row["file"]][0] += row["idle_s"]
-        for row in active.scan_file(p, r, start, end, tally=tally):
-            cells[r][day_of_hour(row["hour"])][row["file"]][1] += row["s"]
+        fg_rows += [
+            {**row, "file": key}
+            for row in blocked.scan_session(paths, r, start, end, tally=tally)
+        ]
+        for row in bg_idle.scan_session(paths, r, start, end, tally=tally):
+            cells[r][row["at"][:10]][key][0] += row["idle_s"]
+        for row in active.scan_session(paths, r, start, end, tally=tally):
+            cells[r][day_of_hour(row["hour"])][key][1] += row["s"]
     for row in blocked.foreground(fg_rows):
         cells[row["repo"]][row["at"][:10]][row["file"]][0] += row["s"]
     return cells

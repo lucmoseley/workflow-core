@@ -14,8 +14,9 @@ const {
 	unvettableText,
 	vettedRule,
 } = require("./package-vetting.js");
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, scanFlags } = require("./shell-words.js");
+const { decodedWords, scanFlags } = require("./shell-words.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -328,7 +329,7 @@ function valueStrings(text, open) {
 	let brackets = 0;
 	let braces = 0;
 	for (const { match: m, multiLine } of tokensFrom(text, open)) {
-		if (stringBraces === 1 && opensHeader(text, m, brackets))
+		if (stringBraces === 1 && isTableHeaderOpener(text, m, brackets))
 			return { strings: [], end: text.lastIndexOf("\n", m.index) };
 		const step = NESTING[m[0]];
 		if (step !== undefined) {
@@ -352,7 +353,7 @@ function valueStrings(text, open) {
  * @param {RegExpExecArray} m
  * @param {number} brackets
  */
-const opensHeader = (text, m, brackets) => {
+const isTableHeaderOpener = (text, m, brackets) => {
 	if (m[0] !== "[" || brackets !== 0) return false;
 	const nl = text.lastIndexOf("\n", m.index - 1);
 	return nl >= 0 && text.slice(nl + 1, m.index).trim() === "";
@@ -551,7 +552,7 @@ function parseArgv(words, spec, stopAfter = Number.POSITIVE_INFINITY) {
 	const opts = [];
 	/** @type {string[]} */
 	const args = [];
-	scanFlags(spec.replace(/\s+/g, " "), words, (kind, name, value) => {
+	scanFlags(spec.replace(/\s+/g, " "), words, (kind, { name, value }) => {
 		if (kind === "arg") {
 			args.push(value);
 			return args.length < stopAfter;
@@ -831,7 +832,7 @@ function shellWords(value, ctx) {
 	const argvs = [];
 	walkCommands(
 		parsed,
-		(cmd) => argvs.push(cmd.words.map((w) => literal(w, parsed.spans).text)),
+		(cmd) => argvs.push(decodedWords(cmd.words, parsed.spans)),
 		{ ...ctx, judged: null },
 	);
 	return argvs;
@@ -953,20 +954,18 @@ function decide(command, ctx) {
 		if (names === undefined) names = loadDeclared(ctx);
 		return names;
 	};
-	/** @param {import("./shell-parse.js").Command} cmd */
-	const installOf = (cmd) =>
-		parseInstall(
-			cmd.words.map((w) => literal(w, parsed.spans).text),
-			ctx,
-		);
+	const installOf = perCommand(
+		/** @param {import("./shell-parse.js").Command} cmd */
+		(cmd) => parseInstall(decodedWords(cmd.words, parsed.spans), ctx),
+	);
 	/** @type {{ deny: string } | null} */
 	let verdict = null;
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
 			if (verdict !== null) return;
-			const install = installOf(cmd);
-			if (install !== null) verdict = judge(install, cmd, declared, ctx);
+			const install = /** @type {Install} */ (installOf(cmd));
+			verdict = judge(install, cmd, declared, ctx);
 		},
 		{ ...ctx, judged: (cmd) => installOf(cmd) !== null },
 	);

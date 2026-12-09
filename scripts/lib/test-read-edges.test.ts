@@ -1889,3 +1889,113 @@ describe("a read through an imported path constant (#6443)", () => {
 		]);
 	});
 });
+
+describe("buildManifest's unseen read sites in a helper the test imports (#6829)", () => {
+	const kit = "scripts/zz/read-testkit.ts";
+	const docIn = ["docs", "kit.md"].join("/");
+	const anchored = 'const ROOT = path.resolve(__dirname, "..", "..");\n';
+	const sitesOf = (files: Record<string, string>) =>
+		buildManifest(new Set(Object.keys(files)), (p) => files[p] ?? "", {
+			sites: true,
+		}).unseen[T];
+
+	it("reports a testkit's unresolvable read against the test, naming the testkit and its line", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `${anchored}export const load = () => fs.readFileSync(path.join(ROOT, pick()));`,
+				[docIn]: "",
+			}),
+		).toEqual([{ line: 2, shape: "a computed path argument", in: kit }]);
+	});
+
+	it("reports nothing, and yields the edge, where the testkit spells the path", () => {
+		const files = {
+			[T]: `import { load } from "./read-testkit";`,
+			[kit]: `${anchored}const readJson = (rel) => fs.readFileSync(path.join(ROOT, rel));\nexport const load = () => readJson("${docIn}");`,
+			[docIn]: "",
+		};
+		expect(sitesOf(files)).toBeUndefined();
+		expect(build(files).edges[docIn]).toEqual([T]);
+	});
+
+	it("leaves a production module's untraceable read unlisted, a gap #7426 owns", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "../lib/reader.js";`,
+				"scripts/lib/reader.js": `${anchored}exports.load = () => fs.readFileSync(path.join(ROOT, pick()));`,
+			}),
+		).toBeUndefined();
+	});
+
+	it("traces a testkit's loop over a program's libs to the libs readProgramLibs names", () => {
+		expect(
+			sitesOf({
+				"scripts/p.js": `require("./lib/a");`,
+				"scripts/lib/a.js": "",
+				[T]: `import { names } from "./read-testkit";`,
+				[kit]: `const LIBS = new Set([...readProgramLibs("p.js")]);\nexport const names = () => [...LIBS].map((lib) => fs.readFileSync(path.join(__dirname, "..", "lib", lib)));`,
+			}),
+		).toBeUndefined();
+	});
+
+	it("still reports a loop over the libs of a program it cannot find", () => {
+		expect(
+			sitesOf({
+				[T]: `import { names } from "./read-testkit";`,
+				[kit]: `const LIBS = new Set([...readProgramLibs("gone.js")]);\nexport const names = () => [...LIBS].map((lib) => fs.readFileSync(path.join(__dirname, "..", "lib", lib)));`,
+			})?.map((s) => ("in" in s ? s.in : null)),
+		).toEqual([kit]);
+	});
+
+	it("leaves the module defining readProgramLibs to the call-site model (#5855)", () => {
+		expect(
+			sitesOf({
+				[T]: `import { readProgramLibs } from "../lib-closure-fixture";`,
+				"scripts/lib-closure-fixture.ts":
+					"export const readProgramLibs = (p) => programLibs(p, { read: (rel) => fs.readFileSync(path.resolve(__dirname, rel)) });",
+			}),
+		).toBeUndefined();
+	});
+
+	it("counts a module the testkit itself imports as seen", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `import { f } from "../lib/own.js";\nconst ROOT = path.resolve(__dirname, "..", "..");\nconst LIB = path.join(ROOT, "scripts", "lib");\nexport const load = () => fs.readFileSync(path.join(LIB, "own.js"));`,
+				"scripts/lib/own.js": "",
+			}),
+		).toBeUndefined();
+	});
+
+	it("counts a module another testkit on the test's import path imports as seen", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `import { g } from "./own-testkit";\nconst ROOT = path.resolve(__dirname, "..", "..");\nconst LIB = path.join(ROOT, "scripts", "lib");\nexport const load = () => fs.readFileSync(path.join(LIB, "own.js"));`,
+				"scripts/zz/own-testkit.ts": `import { f } from "../lib/own.js";`,
+				"scripts/lib/own.js": "",
+			}),
+		).toBeUndefined();
+	});
+
+	it("still reports a read whose file only a require() hop reaches, which vitest's import graph never follows", () => {
+		expect(
+			sitesOf({
+				[T]: `import { load } from "./read-testkit";`,
+				[kit]: `const k = require("./own-testkit");\nconst ROOT = path.resolve(__dirname, "..", "..");\nconst LIB = path.join(ROOT, "scripts", "lib");\nexport const load = () => fs.readFileSync(path.join(LIB, "own.js"));`,
+				"scripts/zz/own-testkit.ts": `import { f } from "../lib/own.js";`,
+				"scripts/lib/own.js": "",
+			})?.map((s) => s.shape),
+		).toEqual(["a path composed through a declared name"]);
+	});
+
+	it("reports nothing for a test whose header leaves its reads to the full sweep", () => {
+		expect(
+			sitesOf({
+				[T]: `// full-sweep-only: #6829\nimport { load } from "./read-testkit";`,
+				[kit]: `${anchored}export const load = () => fs.readFileSync(path.join(ROOT, pick()));`,
+			}),
+		).toBeUndefined();
+	});
+});

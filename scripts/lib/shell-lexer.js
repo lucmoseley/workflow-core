@@ -8,16 +8,19 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 	restoreSpans,
+	SPACE,
+	WORD_START_AFTER,
 } = require("./shell-words.js");
 const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { BodyWords } = require("./shell-body-words.mts");
+const {
+	BodyWords,
+	buildCommandOpenerAlternation,
+} = require("./shell-body-words.mts");
 const { TopScopes } = require("./shell-top-scopes.mts");
 
 /** @typedef {InstanceType<typeof BodyWords>} Body */
-
-const SPACE = " \t\n\v\f\r";
 
 const METACHARACTERS = `${SPACE};&|<>()`;
 
@@ -35,8 +38,11 @@ const COPROC_NAME_END = new RegExp(
 
 const COMMAND_STOP = ";&|(\n";
 
-const COMMAND_OPENER_END =
-	/(?:while|until|if|elif|then|do|else|for|time(?:[ \t]+-p)?(?:[ \t]+--)?|coproc|!|\{)$/;
+const ARITHMETIC_FOR = "for";
+
+const COMMAND_OPENER_END = new RegExp(
+	`(?:${buildCommandOpenerAlternation([ARITHMETIC_FOR])})$`,
+);
 
 const TOP_STOPS = `'"\\#(){[\`${MARK_BYTES}`;
 
@@ -264,13 +270,11 @@ function heredocEnd(line, { term, dash, inSubst }) {
  * @property {OpenedHeredoc[][]} opened
  * @property {(LexState | undefined)[]} backtickCommands
  * @property {InstanceType<typeof TopScopes>} scopes
- * @property {LexState[]} substitutions
- * @property {string[]} substitutionCloses
  * @property {string[]} arrayCloses
  * @property {Subscript[]} subscripts
  */
 
-/** @typedef {{ depth: number, openedInSubstitutions: number }} Subscript */
+/** @typedef {{ depth: number, openSubstitutionCount: number }} Subscript */
 
 /** @typedef {{ start: number, closeAt: number }} QuoteWord */
 
@@ -337,29 +341,9 @@ function isWordBreak(lexed, k) {
 
 /** @param {string} text @returns {string | null} */
 function closersAfter(text) {
-	const lx = new Lexer([]);
-	const bodyLexer = Lexer.buildSubst(false);
-	let heredocClosers = "";
-	for (const [i, line] of text.split("\n").entries()) {
-		if (i > 0) {
-			lx.lex("\n");
-			bodyLexer.lex("\n");
-		}
-		const inHeredoc = bodyLexer.frames.endsWith("H");
-		bodyLexer.lex(line);
-		lx.lex(line);
-		const unquoted = [...lx.frames]
-			.filter((frame) => !QUOTE_FRAMES.includes(frame))
-			.join("");
-		if (!inHeredoc || unquoted === lx.frames) continue;
-		const kept = closersOf(unquoted, []);
-		if (kept === null) return null;
-		heredocClosers = `${kept}${heredocClosers}`;
-		lx.reset(lx.inBackticks);
-	}
-	const closers = closersOf(lx.frames, []);
-	if (closers === null) return null;
-	return `${closers}${heredocClosers}${lx.inBackticks ? "`" : ""}`;
+	const body = Lexer.buildSubst(false);
+	body.lex(text);
+	return closersOf(body.frames.slice(1), []);
 }
 
 /** @param {string} frames @param {string[]} bodies @returns {string | null} */
@@ -411,67 +395,43 @@ class Lexer {
 	scopes = new TopScopes();
 	/** #6623 */
 	carriedScopes = new TopScopes();
-	/** #6738 @type {Lexer[]} */
-	substitutions = [];
-	/** @type {LexState[]} */
-	carriedSubstitutions = [];
-	/** #6738 @type {string[]} */
-	substitutionCloses = [];
 	/** @type {string[]} */
 	arrayCloses = [];
 	/** @type {Subscript[]} */
 	subscripts = [];
-	replayed = false;
 	isOverRead = false;
 
-	reset(inBackticks = false) {
+	reset() {
 		const { heredocBodiesStripped } = this;
 		this.load(new Lexer(this.spans, { heredocBodiesStripped }).save());
-		this.inBackticks = inBackticks;
-		this.startInside(this.carriedScopes, this.carriedSubstitutions);
+		this.startInside(this.carriedScopes);
 	}
 
-	/**
-	 * @param {InstanceType<typeof TopScopes>} scopes
-	 * @param {LexState[]} substitutions
-	 */
-	startInside(scopes, substitutions) {
+	/** @param {InstanceType<typeof TopScopes>} scopes */
+	startInside(scopes) {
 		this.carriedScopes = scopes;
 		this.scopes = scopes.clone();
-		this.carriedSubstitutions = substitutions;
-		this.substitutions = Lexer.buildLoadedSubstitutions(substitutions);
 	}
 
-	saveSubstitutions() {
-		return this.substitutions.map((body) => body.save());
-	}
-
-	/** #6742 */
-	endLineInSubstitutions() {
-		for (const body of this.substitutions) body.lex("\n");
-	}
-
-	carryScopesAndSubstitutions() {
+	carryScopes() {
 		this.carriedScopes = this.scopes.buildCarried();
-		this.carriedSubstitutions = this.saveSubstitutions();
 	}
 
 	/** #6623 #6817 @param {string} text */
-	keepScopesAndSubstitutionsOf(text) {
+	keepScopesOf(text) {
 		const walk = this.buildCarrying([]);
 		walk.lex(text);
 		this.carriedScopes = walk.scopes.buildCarried({
 			out: walk.out,
 			restore: (lexed) => restoreSpans(lexed, walk.spans),
 		});
-		this.carriedSubstitutions = walk.saveSubstitutions();
 	}
 
 	/** @param {string[]} spans */
 	buildCarrying(spans) {
 		const { heredocBodiesStripped } = this;
 		const lx = new Lexer(spans, { heredocBodiesStripped });
-		lx.startInside(this.carriedScopes, this.carriedSubstitutions);
+		lx.startInside(this.carriedScopes);
 		return lx;
 	}
 
@@ -479,7 +439,7 @@ class Lexer {
 	buildOverRead(floor) {
 		const { heredocBodiesStripped } = this;
 		const lx = new Lexer(this.spans, { heredocBodiesStripped });
-		lx.startInside(TopScopes.buildOverRead(floor), []);
+		lx.startInside(TopScopes.buildOverRead(floor));
 		lx.isOverRead = true;
 		return lx;
 	}
@@ -543,8 +503,6 @@ class Lexer {
 			opened: this.opened.map((queue) => [...queue]),
 			backtickCommands: this.backtickCommands.map((command) => command?.save()),
 			scopes: this.scopes.clone(),
-			substitutions: this.saveSubstitutions(),
-			substitutionCloses: [...this.substitutionCloses],
 			arrayCloses: [...this.arrayCloses],
 		};
 	}
@@ -553,7 +511,6 @@ class Lexer {
 		const copy = new Lexer([...this.spans]);
 		copy.load(this.save());
 		copy.carriedScopes = this.carriedScopes;
-		copy.carriedSubstitutions = this.carriedSubstitutions;
 		copy.isOverRead = this.isOverRead;
 		return copy;
 	}
@@ -572,8 +529,6 @@ class Lexer {
 				(command) => command && Lexer.buildLoaded(command),
 			),
 			scopes: saved.scopes.clone(),
-			substitutions: Lexer.buildLoadedSubstitutions(saved.substitutions),
-			substitutionCloses: [...saved.substitutionCloses],
 			arrayCloses: [...saved.arrayCloses],
 		});
 	}
@@ -585,14 +540,9 @@ class Lexer {
 		return lx;
 	}
 
-	/** @param {LexState[]} saved */
-	static buildLoadedSubstitutions(saved) {
-		return saved.map((body) => Lexer.buildLoaded(body));
-	}
-
-	/** @param {boolean} arithmetic @param {boolean} [heredocBodiesStripped] */
-	static buildSubst(arithmetic, heredocBodiesStripped = false) {
-		const lx = new Lexer([], { heredocBodiesStripped });
+	/** @param {boolean} arithmetic */
+	static buildSubst(arithmetic) {
+		const lx = new Lexer([]);
 		lx.pushSubst(arithmetic);
 		return lx;
 	}
@@ -681,36 +631,12 @@ class Lexer {
 		return !this.isOverRead && (this.frames === "S" || this.frames === "E");
 	}
 
-	/** @param {string} text @param {number} [alreadyFed] */
-	lex(text, alreadyFed = 0) {
+	/** @param {string} text */
+	lex(text) {
 		if (this.arith)
 			this.arith = { ...this.arith, text: this.arith.text + text };
 		let i = 0;
-		while (i >= 0 && i < text.length)
-			i = this.lexStepFeeding(text, i, alreadyFed);
-	}
-
-	/** #6738 @param {string} text @param {number} i @param {number} [alreadyFed] */
-	lexStepFeeding(text, i, alreadyFed = 0) {
-		const openBefore = this.substitutions.length;
-		this.replayed = false;
-		const next = this.lexStep(text, i);
-		const step = text.slice(i, next < 0 ? undefined : next);
-		if (!this.replayed) this.feedSubstitutions(step, alreadyFed, openBefore);
-		return next;
-	}
-
-	/** #6738 @param {string} step @param {number} from @param {number} to */
-	feedSubstitutions(step, from, to) {
-		for (let n = to - 1; n >= from; n--) {
-			const body = this.substitutions[n];
-			if (!body) throw new Error("a substitution index with no body lexer");
-			const end = body.lexFrameEnd(step, 0);
-			if (end < 0) continue;
-			this.substitutions.splice(n, 1);
-			if (n === to - 1 && end === step.length && this.out.endsWith(")"))
-				this.substitutionCloses.push(this.out);
-		}
+		while (i >= 0 && i < text.length) i = this.lexStep(text, i);
 	}
 
 	/** @param {string} text @param {number} i */
@@ -818,7 +744,7 @@ class Lexer {
 
 	isAtWordStart(lexed = this.out) {
 		const last = lexed.slice(-1);
-		return last === "" || `${SPACE};&|()`.includes(last);
+		return last === "" || WORD_START_AFTER.includes(last);
 	}
 
 	/** @param {RegExp} wordEnd */
@@ -859,7 +785,7 @@ class Lexer {
 				...this.subscripts,
 				{
 					depth: 1,
-					openedInSubstitutions: this.substitutions.length,
+					openSubstitutionCount: this.scopes.openSubstitutionCount(),
 				},
 			];
 		this.addTop("[");
@@ -882,7 +808,7 @@ class Lexer {
 	/** @param {string} lexed */
 	isAfterWordPart(lexed) {
 		return (
-			this.substitutionCloses.includes(lexed) ||
+			this.scopes.isSubstitutionCloseAt(lexed.length - 1) ||
 			this.arrayCloses.includes(lexed)
 		);
 	}
@@ -906,7 +832,7 @@ class Lexer {
 		const open = this.subscripts.at(-1);
 		return (
 			open !== undefined &&
-			open.openedInSubstitutions === this.substitutions.length &&
+			open.openSubstitutionCount === this.scopes.openSubstitutionCount() &&
 			!this.inBackticks
 		);
 	}
@@ -1123,7 +1049,8 @@ class Lexer {
 		const before = trimEndRun(lexed, " \t");
 		const last = before.slice(-1);
 		if (last === "" || COMMAND_STOP.includes(last)) return true;
-		if (last === ")") return !this.substitutionCloses.includes(before);
+		if (last === ")")
+			return !this.scopes.isSubstitutionCloseAt(before.length - 1);
 		const opener = COMMAND_OPENER_END.exec(before);
 		return opener !== null && this.isAtWordStart(before.slice(0, opener.index));
 	}
@@ -1151,11 +1078,7 @@ class Lexer {
 		const sigil = this.out.slice(-1);
 		const opens =
 			sigil === "$" ? this.isDollarOpen() : SUBST_SIGILS.includes(sigil);
-		if (sigil && opens)
-			this.substitutions.push(
-				Lexer.buildSubst(false, this.heredocBodiesStripped),
-			);
-		this.scopes.openParen(this.out.length, this.out);
+		this.scopes.openParen(this.out.length, this.out, sigil !== "" && opens);
 		this.out += "(";
 	}
 
@@ -1191,7 +1114,6 @@ class Lexer {
 		this.load(arith.from);
 		this.openLiteralParen();
 		this.lex(arith.text.slice(1));
-		this.replayed = true;
 		return -1;
 	}
 
@@ -1368,7 +1290,7 @@ class Lexer {
 			return i + endInPiece;
 		}
 		this.span = this.span.slice(0, endInPiece);
-		this.lex(carried.slice(end), this.substitutions.length);
+		this.lex(carried.slice(end));
 		return i;
 	}
 
@@ -1412,7 +1334,7 @@ class Lexer {
 		while (i >= 0 && i < text.length) {
 			const before = this.nestedDepth();
 			const next = this.lexStepToCrossing(text, i, depth, (t, j) =>
-				this.lexStepFeeding(t, j),
+				this.lexStep(t, j),
 			);
 			if (before < depth && this.nestedDepth() >= depth) opened = next - 1;
 			i = next;
@@ -1449,7 +1371,7 @@ class Lexer {
 			probe.nestedDepth() >= commandDepth === above
 		)
 			k = probe.lexStepToCrossing(body, k, commandDepth, (t, j) =>
-				probe.lexStepFeeding(t, j),
+				probe.lexStep(t, j),
 			);
 		const cut = k < 0 ? body.length : k;
 		return cut < body.length ? (rawAt[cut] ?? null) : null;
@@ -1549,7 +1471,7 @@ class Lexer {
 		return this.inComment || /[SE]$/.test(this.nestedFrames());
 	}
 
-	inBacktickFrame() {
+	isInBacktickFrame() {
 		return this.frames.endsWith("T");
 	}
 
@@ -1561,13 +1483,13 @@ class Lexer {
 
 	/** @returns {BacktickFrame | null} */
 	backtickFrame() {
-		if (!this.inBacktickFrame()) return null;
+		if (!this.isInBacktickFrame()) return null;
 		return backtickFrameAt(this.frames, this.frames.length - 1);
 	}
 
 	/** #6590 */
 	outerOpeners() {
-		const outer = this.inBacktickFrame()
+		const outer = this.isInBacktickFrame()
 			? this.frames.slice(0, -1)
 			: this.frames;
 		const openers = [...outer].map((frame) => FRAME_OPENERS[frame]);
@@ -1576,8 +1498,8 @@ class Lexer {
 			: "";
 	}
 
-	inSubstitutionBody() {
-		return this.frames.endsWith("C") || this.inBacktickFrame();
+	isInSubstitutionBody() {
+		return this.frames.endsWith("C") || this.isInBacktickFrame();
 	}
 
 	/** #6717 @returns {string | null} */
@@ -1701,7 +1623,6 @@ class Lexer {
 
 module.exports = {
 	Lexer,
-	SPACE,
 	METACHARACTERS,
 	backtickEnd,
 	backtickLevel,

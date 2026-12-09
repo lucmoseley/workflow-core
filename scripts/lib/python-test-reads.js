@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { entryAt } = require("./list-entry.mts");
 const {
 	isCloser,
 	isOpener,
@@ -694,8 +695,11 @@ function listingShape(r, listing, { tracked, reads, bases }) {
 	const dirSegs = cut === -1 ? segs : segs.slice(0, cut);
 	const pattern = cut === -1 ? "" : segs.slice(cut).join("/");
 	if (listing === "pathGlob" && !pattern) return null;
-	const base = bases[Math.min(r.anchor ?? 0, bases.length - 1)];
-	if (base === undefined) throw new Error("a test path with no base directory");
+	const base = entryAt(
+		bases,
+		Math.min(r.anchor ?? 0, bases.length - 1),
+		"test path base directory",
+	);
 	const dir = path.posix.normalize(
 		[base, ...dirSegs].filter(Boolean).join("/"),
 	);

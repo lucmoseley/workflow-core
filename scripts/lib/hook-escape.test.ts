@@ -167,6 +167,15 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	});
 });
 
+const passesUnjudged = (command: string) => {
+	const log = vi.fn();
+	expect(denial(command, { log })).toBeNull();
+	expect(log).toHaveBeenCalledWith(
+		expect.stringContaining("went unjudged"),
+		expect.any(String),
+	);
+};
+
 describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
 	it.each([
 		"eval WFC_ALLOW_BRANCH=1 git commit -m x",
@@ -198,6 +207,80 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		);
 	});
 
+	it.each([
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		`export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c 'e=eval; $e "$S"'`,
+		"e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash <<<'$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env -i e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		`export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit '"$1"`,
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit -m e'",
+		"export e=env; echo e; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; eval true; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'; source /dev/null",
+		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit; . /dev/null'",
+		`export S="WFC_ALLOW_BRANCH=1 git commit"; echo S; bash -c 'e=eval; $e "$S"'`,
+		"x=env; e=$x bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, a -c script's head read from an inherited variable, is refused (#7038)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
+		"e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; env -u e bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"e=env env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"env A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"A=env env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
+		"export _=env; bash -c '$_ WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		"export S=gh; bash -c '$S pr create'",
+		`bash -c 'export x=gh; bash -c "\\$x pr create"'`,
+	])(
+		"%s, a -c script's head settled from an exported variable, logs nothing (#7038)",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		"eval $u WFC_ALLOW_BRANCH=1 git commit",
+		'eval "$u WFC_ALLOW_BRANCH=1 git commit"',
+		'bash -c "$u WFC_ALLOW_BRANCH=1 git commit"',
+		"eval $u'$v' WFC_ALLOW_BRANCH=1 git commit",
+		`bash -c "$u"'$v WFC_ALLOW_BRANCH=1 git commit'`,
+	])(
+		"%s, whose head expands before the text is parsed again, is refused (#7349)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
+		"$u WFC_ALLOW_BRANCH=1 git commit",
+		"eval '$u WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose escape word is the command name once the head expands to nothing, sets no escape (#7349)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
 	it("names the eval segment in the refusal", () => {
 		expect(
 			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),
@@ -217,14 +300,23 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 
 	it.each(['eval "$X"', 'eval "$(ssh-agent -s)"', "eval $1 git commit -m x"])(
 		"%s, whose text cannot be read, passes logged as unjudged",
-		(command) => {
-			const log = vi.fn();
-			expect(denial(command, { log })).toBeNull();
-			expect(log).toHaveBeenCalledWith(
-				expect.stringContaining("went unjudged"),
-				expect.any(String),
-			);
-		},
+		passesUnjudged,
+	);
+
+	it.each([
+		"e=env; $e WFC_ALLOW_BRANCH=1 git commit",
+		"e=env; $e WFC_ALLOW_BRANCH=1 git commit; source x",
+	])("%s, its head read before any source, is refused (#6952)", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		"e=env; source x; $e WFC_ALLOW_BRANCH=1 git commit",
+		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head a sourced file may have rewritten, passes logged as unjudged where its head read before any source is refused (#6952)",
+		passesUnjudged,
 	);
 });
 
@@ -295,14 +387,10 @@ describe("an eval spelled split by quotes or a backslash is read as eval (#6789)
 		'e"v"al "$X"',
 		'ev\\\nal "$X"',
 		"$'ev'al \"$X\"",
-	])("%s, whose text cannot be read, passes logged as unjudged", (command) => {
-		const log = vi.fn();
-		expect(denial(command, { log })).toBeNull();
-		expect(log).toHaveBeenCalledWith(
-			expect.stringContaining("went unjudged"),
-			expect.any(String),
-		);
-	});
+	])(
+		"%s, whose text cannot be read, passes logged as unjudged",
+		passesUnjudged,
+	);
 
 	it.each([
 		"ev''al 'WFC_ALLOW_BRANCH=1 git commit -m x'",
@@ -400,14 +488,7 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'watch "$1"',
 	])(
 		"%s, whose inline script cannot be settled, passes logged as unjudged",
-		(command) => {
-			const log = vi.fn();
-			expect(denial(command, { log })).toBeNull();
-			expect(log).toHaveBeenCalledWith(
-				expect.stringContaining("went unjudged"),
-				expect.any(String),
-			);
-		},
+		passesUnjudged,
 	);
 
 	it.each([

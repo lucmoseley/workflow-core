@@ -7,6 +7,7 @@ import {
 	type FocusReturner,
 	findHoverRow,
 	type Key,
+	POLL_MS,
 	type Row,
 	type Runner,
 	type TopicResolver,
@@ -95,7 +96,13 @@ const RUNNING = {
 		paused: false,
 		planWait: null,
 	},
-	concurrency: { live: 9, ceiling: 9, working: 6, waiting: [] },
+	concurrency: {
+		live: 9,
+		working: 6,
+		waiting: [],
+		listingReadAt: LATER,
+		room: { admitted: 9, ceiling: 9, boundBy: null, at: LATER },
+	},
 	mode: "normal",
 	handedOffSinceAway: 0,
 	repos: [],
@@ -272,12 +279,69 @@ function heldUntil() {
 }
 
 describe("the panel's rows", () => {
-	const line1 = (concurrency: object) =>
-		summary(
+	interface Line1 {
+		live?: number | null;
+		ceiling?: number | null;
+		boundBy?: string;
+		admitted?: number;
+		roomAt?: number;
+		[field: string]: unknown;
+	}
+	const line1 = ({
+		ceiling = null,
+		boundBy,
+		admitted,
+		roomAt = LATER,
+		...counts
+	}: Line1) => {
+		const roomAdmitted = admitted ?? counts.live ?? null;
+		const room =
+			ceiling === null || roomAdmitted === null
+				? null
+				: {
+						admitted: roomAdmitted,
+						ceiling,
+						boundBy: boundBy ?? null,
+						at: roomAt,
+					};
+		return summary(
 			rowsOf({
-				status: { ...RUNNING, concurrency: { waiting: [], ...concurrency } },
+				status: {
+					...RUNNING,
+					concurrency: { waiting: [], listingReadAt: LATER, ...counts, room },
+				},
 			}),
 		)[2][0];
+	};
+
+	it("dates the listing's counts and the tick's room each by its own clock once older than one poll, and never a fresh one (#7354)", () => {
+		const counted = { live: 7, ceiling: 9, working: 2, admitted: 8 };
+		expect(line1({ ...counted, roomAt: AT })).toBe(
+			"2 working · 5 idle · room for 1 at 14:05",
+		);
+		expect(
+			line1({ ...counted, listingReadAt: LATER - POLL_MS - 1, roomAt: AT }),
+		).toBe("2 working · 5 idle at 14:05 · room for 1 at 14:05");
+		expect(line1({ ...counted, listingReadAt: LATER - POLL_MS })).toBe(
+			"2 working · 5 idle · room for 1",
+		);
+		expect(
+			line1({
+				live: 9,
+				ceiling: 9,
+				working: 4,
+				boundBy: "Windows memory",
+				roomAt: AT,
+			}),
+		).toBe("4 working · 5 idle · room for 0 at 14:05, bound by Windows memory");
+		expect(
+			line1({
+				...counted,
+				listingReadAt: AT,
+				waiting: [{ seat: "/x/.claude2", count: 1, cwd: null, alias: "m2" }],
+			}),
+		).toBe("2 working · 5 idle · 1 needs input on m2 at 14:05 · room for 1");
+	});
 
 	it("reads line 1 as the working, idle and room counts (#4747, #5158)", () => {
 		expect(line1({ live: 7, ceiling: 9, working: 2 })).toBe(
@@ -290,6 +354,15 @@ describe("the panel's rows", () => {
 			"2 working · 5 idle",
 		);
 		expect(line1({ live: null, ceiling: null, working: 2 })).toBe("2 working");
+	});
+
+	it("names what binds where no room is left (#7329)", () => {
+		expect(
+			line1({ live: 8, ceiling: 8, working: 2, boundBy: "Windows memory" }),
+		).toBe("2 working · 6 idle · room for 0, bound by Windows memory");
+		expect(line1({ live: 7, ceiling: 9, working: 2, boundBy: "memory" })).toBe(
+			"2 working · 5 idle · room for 2",
+		);
 	});
 
 	it("says an unread session list and when it was last read, never bare ? counts (#6541)", () => {
@@ -332,7 +405,7 @@ describe("the panel's rows", () => {
 				],
 			}),
 		).toBe(
-			"2 working · 5 idle · room for 2 · 5 need input on manta2 · 1 needs input on /nowhere/.claude9",
+			"2 working · 5 idle · 5 need input on manta2 · 1 needs input on /nowhere/.claude9 · room for 2",
 		);
 		expect(line1({ ...counted, waiting: null })).toBe(
 			"2 working · 5 idle · room for 2",
@@ -347,10 +420,10 @@ describe("the panel's rows", () => {
 		expect(rows[3].text).toBe("");
 		const concurrency = {
 			live: null,
-			ceiling: null,
 			working: null,
 			waiting: null,
 			listingReadAt: null,
+			room: null,
 		};
 		const unread = rowsOf({ status: { ...RUNNING, lastTick, concurrency } });
 		expect(unread[2].text).toBe("Session list unread");
@@ -440,12 +513,12 @@ describe("the panel's rows", () => {
 	it("names the launch hold's holder (#5905)", () => {
 		const idle = {
 			reason: "launches held by",
-			detail: " page-combining-trial until 2026-11-28T16:30:10.714Z",
+			detail: " wsl-disk-compaction until 2026-11-28T16:30:10.714Z",
 		};
 		const lastTick = { at: AT, summary: "", idle, paused: false };
 
 		expect(rowsOf({ status: { ...RUNNING, lastTick } })[3].text).toBe(
-			"Launches held by page-combining-trial until 2026-11-28T16:30:10.714Z",
+			"Launches held by wsl-disk-compaction until 2026-11-28T16:30:10.714Z",
 		);
 	});
 

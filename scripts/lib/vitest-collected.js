@@ -57,9 +57,8 @@ function readVitestCollected(root, paths, execFn) {
 	)
 		return files;
 	const bin = path.join(root, "node_modules", ".bin", "vitest");
-	const listed = new Set(
-		vitestList(bin, root, execFn, ["--filesOnly", ...files]),
-	);
+	// #7189
+	const listed = new Set(vitestList(bin, root, execFn, ["--filesOnly"]));
 	return files.filter((f) => listed.has(f));
 }
 

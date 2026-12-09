@@ -20,8 +20,10 @@ import {
 import { asRecorded } from "./lib/gh-fake.ts";
 import { installGhStubServer, stubGhScript } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
+import { projectDirs } from "./lib/project-dirs.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { buildCall } from "./lib/session-calls-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const judgeFake = installJudgeFake();
@@ -36,7 +38,7 @@ const path = require("node:path");
 const store = env.STUB_STORE;
 const counter = env.STUB_COUNTER;
 if (argv[0] === "issue" && argv[1] === "view") {
-	out(JSON.stringify({ body: fs.readFileSync(store, "utf8") }));
+	out(JSON.stringify({ body: fs.readFileSync(store, "utf8"), title: "shell-parse: a corner" }));
 	exit(0);
 }
 if (argv[0] === "repo" && argv[1] === "view") {
@@ -87,7 +89,6 @@ beforeEach(() => {
 	vi.stubEnv("STUB_COUNTER", counter);
 	vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 	vi.stubEnv("CLAUDE_JOB_DIR", path.join(dir, "job"));
-	vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 });
 
 afterEach(() => {
@@ -1200,5 +1201,56 @@ describe("the gate act (#3301)", () => {
 		expect(replaceWith(`${Gate}\n`, "--dry-run").status).toBe(0);
 		expect(readEdits()).toBe(2);
 		expect(acts()).toEqual([]);
+	});
+});
+
+describe("a Reached by line written after filing (#7262)", () => {
+	const session = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+	const reached = (command: string) =>
+		`**Reached by:** \`${command}\` in session ${session}`;
+	const typed = (command: string) => {
+		const project = projectDirs()[0] ?? "";
+		fs.mkdirSync(project, { recursive: true });
+		fs.writeFileSync(
+			path.join(project, `${session}.jsonl`),
+			buildCall("Bash", { command }),
+		);
+	};
+
+	it("refuses an append whose session's transcript does not hold the command", () => {
+		fs.writeFileSync(store, "Repro.\n");
+		typed("git status");
+		const r = ib("append", "96", "--text", reached("git -C ../x status"));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			`session ${session} typed no Bash command holding \`git -C ../x status\``,
+		);
+		expect(r.stderr).toContain("or drop the line");
+		expect(readEdits()).toBe(0);
+	});
+
+	it("refuses a replace naming a session with no transcript here", () => {
+		fs.writeFileSync(store, "Repro.\n");
+		const file = path.join(dir, "next.md");
+		fs.writeFileSync(file, `Repro.\n\n${reached("git -C ../y status")}\n`);
+		const r = ib("replace", "96", "--file", file);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			`names session ${session}, and no transcript of it is on this machine`,
+		);
+		expect(r.stderr).toContain("or drop the line");
+		expect(readEdits()).toBe(0);
+	});
+
+	it("writes a line the transcript bears out, and leaves a line already there unchecked", () => {
+		fs.writeFileSync(store, "Repro.\n");
+		typed("cd y && git -C ../z status");
+		expect(
+			ib("append", "96", "--text", reached("git -C ../z status")).status,
+		).toBe(0);
+		expect(readBody()).toContain(reached("git -C ../z status"));
+		fs.rmSync(projectDirs()[0] ?? "", { recursive: true, force: true });
+		expect(ib("append", "96", "--text", "More.").status).toBe(0);
+		expect(readEdits()).toBe(2);
 	});
 });

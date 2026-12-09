@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { readCommit } = require("./lib/commit-sha.js");
 const { execGit, gitReader, spawnGitSync } = require("./lib/git.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
@@ -17,6 +17,7 @@ const { writeFd } = require("./lib/write-fd.js");
 const { jobStorePath } = require("./lib/job-paths.js");
 const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 const { escapeRe } = require("./lib/regex-group.mts");
+const { REGENERATED_FILES } = require("./lib/regenerated-files.js");
 const {
 	SELF_PLUGIN_DIR,
 	SELF_PLUGIN_ID,
@@ -29,6 +30,8 @@ const { asObject, objectsIn } = require("./lib/json-shape.mts");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;
+// guess, #6533: the read-edges generator runs in ~8 s on this repo
+const GENERATOR_TIMEOUT_MS = 120_000;
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
@@ -450,6 +453,29 @@ function armSelfPlugin(configDir, clone) {
 
 /**
  * @param {string} clone
+ * @param {string} at
+ * @param {string[]} identity
+ * @returns {string | null}
+ */
+function regenerateStart(clone, at, identity) {
+	for (const [file, { generator }] of REGENERATED_FILES) {
+		if (!fs.existsSync(path.join(clone, file))) continue;
+		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
+			cwd: clone,
+			encoding: "utf8",
+			timeout: GENERATOR_TIMEOUT_MS,
+		});
+		if (r.status !== 0)
+			return `${generator} could not regenerate ${file} in the task's start (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}); fix it at ${at}, then build again${r.stderr ? `:\n${r.stderr.trim()}` : "."}`;
+		git(clone, ["add", "--", file]);
+	}
+	if (git(clone, ["diff", "--cached", "--name-only"]) !== "")
+		git(clone, [...identity, "commit", "--quiet", "--amend", "--no-edit"]);
+	return null;
+}
+
+/**
+ * @param {string} clone
  * @param {string[]} reverts
  * @param {string[]} unapplied
  * @param {string} at
@@ -481,7 +507,7 @@ function startTask(clone, reverts, unapplied, at) {
 	}
 	git(clone, ["reset", "--quiet", "--soft", start]);
 	git(clone, [...identity, "commit", "--quiet", "-m", "Start the task"]);
-	return null;
+	return regenerateStart(clone, at, identity);
 }
 
 /**

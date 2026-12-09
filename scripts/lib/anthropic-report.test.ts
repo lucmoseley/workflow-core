@@ -104,6 +104,7 @@ describe("a write it refuses", () => {
 		'env GH_REPO=anthropics/claude-code gh issue create --title "x" --body "y"',
 		'GH_REPO=anthropics/claude-code gh api repos/{owner}/{repo}/issues -f title="x"',
 		'export GH_REPO=anthropics/claude-code && gh issue create --title "x" --body "y"',
+		'export GH_REPO=anthropics/claude-code; gh issue create --title "x" --body "y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; gh issue create --title x --body y"',
 		'flock /l -c "GH_REPO=anthropics/claude-code gh issue create --title x --body y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',
@@ -212,6 +213,15 @@ describe("a write naming no repo, run inside a clone", () => {
 		expect(readDenyReason('gh pr create --title "x" --body "y"', at)).toContain(
 			"(anthropics/claude-code)",
 		);
+	});
+
+	it.each([
+		"unset GH_REPO; gh issue create --title x",
+		'GH_REPO="$X"; gh issue create --title x',
+		"export GH_REPO=me/x; unset GH_REPO; gh issue create --title x",
+	])("refuses it where GH_REPO is unset or unreadable: %s", (call) => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(verdict(call, at)).toBe("deny");
 	});
 
 	it("follows a cd into the clone", () => {
@@ -408,5 +418,36 @@ describe("a write naming no repo, from a session in its own worktree (#4242)", (
 			{ root: at.main, worktree: at.worktree },
 		).output;
 		expect(out?.permissionDecision).toBe("deny");
+	});
+});
+
+describe("a repo the caller's shell state supplies (#7345, #7346)", () => {
+	it.each([
+		"export GH_REPO=me/x; GH_REPO=anthropics/claude-code; gh issue create --title x",
+		"export R=anthropics/claude-code; bash -c 'gh issue create --repo \"$R\" --title t'",
+		"export R=anthropics/claude-code; bash -c 'bash -c \"gh issue create --repo \\$R --title t\"'",
+		"export R=anthropics/claude-code; bash -c 'eval \"gh issue create --repo \\$R\"'",
+		"export GH_REPO=me/x; bash -c 'GH_REPO=anthropics/claude-code; gh issue create --title t'",
+	])("refuses it: %s", (call) => {
+		expect(readDenyReason(call)).toContain("(anthropics/claude-code)");
+		expect(faults).toEqual([]);
+	});
+
+	it.each([
+		"export GH_REPO=anthropics/claude-code; GH_REPO=me/x; gh issue create --title x",
+		"export R=me/x; bash -c 'gh issue create --repo \"$R\" --title t'",
+	])("lets it through: %s", (call) => {
+		expect(verdict(call)).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it.each([
+		'GH_REPO="$X"; export GH_REPO; gh issue create --title x',
+		"export GH_REPO=anthropics/claude-code; unset GH_REPO; gh issue create --title x",
+	])("fails open, recorded, on a GH_REPO it cannot read: %s", (call) => {
+		expect(verdict(call)).toBe("allow");
+		expect(faults).toEqual([
+			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
+		]);
 	});
 });

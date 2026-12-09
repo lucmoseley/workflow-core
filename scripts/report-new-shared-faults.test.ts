@@ -13,7 +13,7 @@ import {
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
 import {
-	hookEnv,
+	buildHookEnv,
 	linkedCommit,
 	plantSentinel,
 	programs,
@@ -625,7 +625,7 @@ describe(".husky/post-commit's fault-notice step", () => {
 	function runStep(cwd: string, answer: Result, env: NodeJS.ProcessEnv = {}) {
 		const program = stubProgram("report-new-shared-faults.js", () => answer);
 		const r = STEPS.newSharedFaultsRow(
-			STEPS.buildRunIo({ cwd, env: hookEnv(env) }),
+			STEPS.buildRunIo({ cwd, env: buildHookEnv(env) }),
 			programs,
 		);
 		expect(r.exit).toBe(0);
@@ -636,7 +636,7 @@ describe(".husky/post-commit's fault-notice step", () => {
 		quietPrograms();
 		stubProgram("report-new-shared-faults.js", () => Notice);
 		const start = rowOf("after-commit");
-		const r = await runPostCommit({ cwd, env: hookEnv() }, [
+		const r = await runPostCommit({ cwd, env: buildHookEnv() }, [
 			{
 				...start,
 				run: async (io) => {
@@ -689,7 +689,7 @@ describe(".husky/post-commit's fault-notice step", () => {
 			throw new Error("reporter exploded");
 		});
 
-		const r = await runAfterCommit({ cwd: repo.root, env: hookEnv() });
+		const r = await runAfterCommit({ cwd: repo.root, env: buildHookEnv() });
 
 		expect(r.exit).toBe(0);
 		expect(r.stderr).toBe(

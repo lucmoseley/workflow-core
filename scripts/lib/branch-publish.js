@@ -11,6 +11,7 @@ const {
 	QUEUE_PREFIX,
 } = require("./landing-refs.js");
 const { remoteRewindRule } = require("./main-rewind.js");
+const { perCommand } = require("./per-command.mts");
 const { readPush } = require("./push-dests.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
@@ -413,11 +414,17 @@ function judgeScriptText(
 	/** @type {GhRefusal | null} */
 	let refused = null;
 	const clearsBefore = buildStatementClears(envClears, wrapperWords.length);
+	const clearsAt = perCommand(
+		/** @param {import("./shell-parse.js").Command} inner */
+		(inner) => clearsBefore(inner.words, inner.spans),
+	);
 	const fell = walkCommands(
 		parseCommand(text),
 		(inner) => {
-			const clears = clearsBefore(inner.words, inner.spans);
-			refused ??= judgeGh(ctx, inner, { wrapperWords, envClears: clears });
+			refused ??= judgeGh(ctx, inner, {
+				wrapperWords,
+				envClears: clearsAt(inner),
+			});
 		},
 		{
 			...ctx,
@@ -431,6 +438,7 @@ function judgeScriptText(
 			fallback,
 			launch,
 			judged: isGhJudged,
+			observe: clearsAt,
 		},
 	);
 	if (fell !== null) return { fell };
@@ -504,7 +512,7 @@ function readApi(args, spans) {
 	const read = { endpoint: "", method: "", body: false, mutation: false };
 	/** @param {string} w */
 	const lit = (w) => literal(w, spans).text;
-	scanFlags(API_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(API_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "arg") read.endpoint ||= lit(value);
 		else if (kind === "opt" && (name === "-X" || name === "--method"))
 			read.method = lit(value);
@@ -536,7 +544,7 @@ function judgeMerge(ctx, spans, { segment, repo, repoEnv, cwd, args }) {
 	/** @type {string | null} */
 	let mergeRepo = null;
 	let disable = false;
-	scanFlags(MERGE_VALUE_FLAGS, args, (kind, name, value) => {
+	scanFlags(MERGE_VALUE_FLAGS, args, (kind, { name, value }) => {
 		if (kind === "arg") rawSelector ||= value;
 		else if (kind === "opt" && (name === "-R" || name === "--repo"))
 			mergeRepo = value;

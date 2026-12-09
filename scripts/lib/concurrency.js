@@ -1,4 +1,5 @@
 const { heldFields } = require("./admission-figures.js");
+const { isFinishedAgent } = require("./agent-liveness.js");
 const { caught, orFallback } = require("./caught.js");
 const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
 const {
@@ -26,6 +27,7 @@ const RETAIN_MS = 28 * DAY_MS;
 const LOOP_OFF = "loop not running";
 const LAUNCH_HOLD = "launch hold";
 const WINDOWS_MEMORY = "Windows memory";
+const ADMISSION_LIMIT = "admission";
 const NONE = "none";
 // guess, #3315
 const SPREAD_CAP = 10;
@@ -165,13 +167,16 @@ function resourceFailing(a) {
  * @returns {Limb | null}
  */
 function tickLimb(t) {
-	for (const f of [t.binding, ...(t.also ?? [])]) {
-		if (!f) continue;
-		const limb = failingLimb(f, t);
-		if (limb !== undefined) return limb;
-	}
+	const f = firstResourceFailing(t);
+	if (f) return failingLimb(f, t) ?? null;
 	return t.memory ? NONE : null;
 }
+
+/** @param {TickRecord} t */
+const firstResourceFailing = (t) =>
+	[t.binding, ...(t.also ?? [])].find(
+		(f) => f && failingLimb(f, t) !== undefined,
+	);
 
 /**
  * @param {Failing} f
@@ -198,9 +203,27 @@ function failingAt({ input, decision, admission }) {
 }
 
 /**
+ * @param {{admission: AdmissionJson|null}} reread
+ * @returns {Failing[]}
+ */
+const failingOnHold = ({ admission }) => {
+	const found = resourceFailing(admission);
+	return found.length > 0
+		? found
+		: [
+				{
+					limit: ADMISSION_LIMIT,
+					why: "a launch this tick was held on admission, whose re-read admits again",
+				},
+			];
+};
+
+/**
  * @typedef {{input: import("./refill-decide.js").TickInput,
  *   decision: import("./refill-decide.js").Decision,
- *   admission: AdmissionJson|null, liveChange: number,
+ *   admission: AdmissionJson|null,
+ *   holdReread: {admission: AdmissionJson|null}|null,
+ *   liveChange: number,
  *   agents: import("./agent-liveness.js").AgentRecord[]|null,
  *   argvOf: (pid: number) => string[]|null}} Tick
  */
@@ -250,20 +273,40 @@ function waitingOffSeat(agents, typedSeat) {
 }
 
 /**
+ * @typedef {{agents: import("./agent-liveness.js").AgentRecord[]|null,
+ *   typedSeat: string|null, argvOf: (pid: number) => string[]|null}} CountInput
+ */
+
+/** @param {CountInput} input */
+const countAgents = ({ agents, typedSeat, argvOf }) => ({
+	working: agents ? agents.filter((r) => r.state === "working").length : null,
+	printRuns: agents ? countPrintRuns(agents, argvOf) : null,
+	waiting: agents ? waitingOffSeat(agents, typedSeat) : null,
+});
+
+/**
  * @param {Tick} tick
  * @returns {TickRecord}
  */
 function buildTickRecord(tick) {
 	const { input, admission: a, liveChange, agents, argvOf } = tick;
-	const [binding = null, ...also] = failingAt(tick);
+	const holdFailings = tick.holdReread ? failingOnHold(tick.holdReread) : [];
+	const [binding = null, ...also] = [
+		...holdFailings,
+		...failingAt(tick).filter(
+			(f) => !holdFailings.some((h) => h.limit === f.limit),
+		),
+	];
 	const admitted = a?.memory.live.count ?? null;
+	const live = admitted === null ? null : admitted + liveChange;
 	return {
 		at: new Date(input.now).toISOString(),
-		live: admitted === null ? null : admitted + liveChange,
-		ceiling: admitted !== null && a ? admitted + a.slots : null,
-		working: agents ? agents.filter((r) => r.state === "working").length : null,
-		printRuns: agents ? countPrintRuns(agents, argvOf) : null,
-		waiting: agents ? waitingOffSeat(agents, input.typedSeat ?? null) : null,
+		live,
+		ceiling:
+			holdFailings.length > 0 || !a || admitted === null
+				? live
+				: admitted + a.slots,
+		...countAgents({ agents, typedSeat: input.typedSeat ?? null, argvOf }),
 		binding,
 		also,
 		memory: a ? buildTickMemory(a) : null,
@@ -512,8 +555,30 @@ const readNewestTick = (match) =>
 /** @param {Record<string, unknown>|TickRecord} row */
 const isListingRead = (row) => typeof row.working === "number";
 
-/** @param {number} now */
-function readConcurrencyStatus(now) {
+/** @param {import("./agent-liveness.js").AgentRecord[]} agents */
+const countLiveSessions = (agents) =>
+	new Set(agents.filter((a) => !isFinishedAgent(a)).map((a) => a.sessionId))
+		.size;
+
+/**
+ * @param {TickRecord|null} tick
+ * @returns {{admitted: number, ceiling: number, boundBy: string|null, at: number}|null}
+ */
+const roomOf = (tick) =>
+	tick && tick.live !== null && tick.ceiling !== null
+		? {
+				admitted: tick.live,
+				ceiling: tick.ceiling,
+				boundBy: firstResourceFailing(tick)?.limit ?? null,
+				at: Date.parse(tick.at),
+			}
+		: null;
+
+/**
+ * @param {number} now
+ * @param {{listing: import("./agent-liveness.js").Listing} & Omit<CountInput, "agents">} read
+ */
+function readConcurrencyStatus(now, { listing, typedSeat, argvOf }) {
 	const newest = readNewestTick();
 	const tick =
 		newest &&
@@ -521,13 +586,12 @@ function readConcurrencyStatus(now) {
 		newest.binding?.limit !== LOOP_OFF
 			? newest
 			: null;
+	const agents = listing.agents ?? null;
 	return {
-		live: tick?.live ?? null,
-		ceiling: tick?.ceiling ?? null,
-		working: tick?.working ?? null,
-		printRuns: tick?.printRuns ?? null,
-		waiting: tick?.waiting ?? null,
-		listingReadAt: readListingReadAt(newest),
+		live: agents ? countLiveSessions(agents) : null,
+		...countAgents({ agents, typedSeat, argvOf }),
+		listingReadAt: agents ? (listing.readAt ?? now) : readListingReadAt(newest),
+		room: roomOf(tick),
 	};
 }
 

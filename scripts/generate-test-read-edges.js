@@ -6,7 +6,8 @@ const path = require("node:path");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { gitTopLevel } = require("./lib/host-root.js");
-const { OUT, render } = require("./lib/read-edges-render.js");
+const { OUT } = require("./lib/read-edges-out.mts");
+const { render } = require("./lib/read-edges-render.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -48,7 +49,12 @@ const WAYS_OUT =
  */
 function listUnseen(root) {
 	const lines = Object.entries(render(root, { sites: true }).unseen).flatMap(
-		([file, sites]) => sites.map((s) => `${file}:${s.line}: ${s.shape}`),
+		([file, sites]) =>
+			sites.map((s) =>
+				"in" in s
+					? `${s.in}:${s.line}: ${s.shape}, in a helper ${file} imports`
+					: `${file}:${s.line}: ${s.shape}`,
+			),
 	);
 	writeFd(
 		1,

@@ -28,7 +28,6 @@ function decide(command, ctx) {
 	const refused = walkCommands(
 		parseCommand(command),
 		({ words }) => {
-			if (!isSubject(words)) return;
 			subject = true;
 			if (npmScript(words) === "check:sh") fullRun = true;
 		},

@@ -19,7 +19,7 @@ import {
 import { readText } from "./lib/file-read.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { chargeMb } from "./lib/launch-charge.js";
-import { hookEnv, runAfterCommit } from "./lib/post-commit-testkit.ts";
+import { buildHookEnv, runAfterCommit } from "./lib/post-commit-testkit.ts";
 import {
 	buildTempRepo,
 	registerTempCleanup,
@@ -49,7 +49,7 @@ function commitWithConfig(config: string | undefined) {
 	};
 }
 
-const buildHookIo = (root: string) => ({ cwd: root, env: hookEnv() });
+const buildHookIo = (root: string) => ({ cwd: root, env: buildHookEnv() });
 
 const runTypecheckRow = (root: string) =>
 	runAfterCommit(buildHookIo(root), [TYPECHECK_ROW]);

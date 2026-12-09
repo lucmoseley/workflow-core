@@ -93,6 +93,10 @@ function decide(raw, ctx) {
 		...ctx,
 		judged: (cmd) =>
 			cmd.runs().some(({ words: [head] }) => isSearch(head ?? "")),
+		observe: (cmd) => {
+			if (cmd.runs().some(({ words: [head] }) => MOVERS.has(head ?? "")))
+				scene.judgement.moved = true;
+		},
 	});
 	if (refused !== null) return fallbackDeny(ctx, refused);
 	const { judgement } = scene;
@@ -140,7 +144,7 @@ It covers ${root}/.env, named by the \`Read(./.env)\` deny rule in
 .claude/settings.json, so this session's \`${mode || "default"}\` permission mode
 shows a permission prompt whether or not a .env exists (mantahostels#2717).
 Auto mode shows none (#482).`;
-	const warning = ctx.corePaths(`${trimEndRun(unmask(rewritten, spans), "\n")}
+	const warning = ctx.corePaths(`${unmask(rewritten, spans)}
 
 That is your search with its root expanded; yours runs as written.${why}
 
@@ -298,6 +302,8 @@ const SEARCHES = new Map([
 	["rg", RG_KIND],
 ]);
 
+const MOVERS = new Set(["cd", "pushd", "popd"]);
+
 /** @param {string} head */
 const isSearch = (head) => SEARCHES.has(head) || head === "find";
 
@@ -328,8 +334,6 @@ function judge(scene, { segment, words, runs }) {
 		const launched = run.chdirs.length > 0;
 		if (kind)
 			judgeSearch(scene, { ...own, base, cwd, launched, head, kind, args });
-		else if (head === "cd" || head === "pushd" || head === "popd")
-			scene.judgement.moved = true;
 		else if (head === "find") judgeFind(scene, args, cwd);
 	}
 }
@@ -419,7 +423,7 @@ function scan(scene, search, dotOk) {
 		heavy: false,
 		dotRoot: false,
 	};
-	scanFlags(kind.spec, search.args, (k, name, value) => {
+	scanFlags(kind.spec, search.args, (k, { name, value }) => {
 		if (k === "flag") readFlag(out, kind, name);
 		else if (k === "opt" && PATTERN_FLAGS.includes(name))
 			out.patternByFlag = true;

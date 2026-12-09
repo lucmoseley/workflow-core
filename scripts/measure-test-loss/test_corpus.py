@@ -29,6 +29,31 @@ def test_a_file_that_will_not_stat_is_skipped_and_counted(tmp_path, capsys):
     assert capsys.readouterr().err == ""
 
 
+# #7415
+def test_an_unreadable_copy_is_counted_and_the_readable_one_still_read(tmp_path):
+    real = tmp_path / "s1.jsonl"
+    real.write_text('{"uuid": "u1", "timestamp": "2026-10-10T10:00:00Z"}\n')
+    tally = Counter()
+    got = [
+        r["uuid"]
+        for _line, r in corpus.session_records(
+            [str(tmp_path / "missing.jsonl"), str(real)], tally
+        )
+    ]
+    assert got == ["u1"]
+    assert tally[corpus.tc.UNREADABLE] == 1
+
+
+def test_a_record_with_no_uuid_is_kept_once_per_distinct_line(tmp_path):
+    copies = []
+    for seat in ("a", "b"):
+        p = tmp_path / f"{seat}.jsonl"
+        p.write_text('{"type": "summary"}\n{"type": "summary", "n": 2}\n')
+        copies.append(str(p))
+    got = [r for _line, r in corpus.session_records(copies, Counter())]
+    assert got == [{"type": "summary"}, {"type": "summary", "n": 2}]
+
+
 NAMES = ["workflow-core", "design-vault", "design-vault-proto-26", "health-and-fitness"]
 
 

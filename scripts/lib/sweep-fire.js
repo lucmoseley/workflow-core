@@ -1,3 +1,4 @@
+const { perCommand } = require("./per-command.mts");
 const { ghWords, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { fallbackDeny, ruleOrFallback, shown } = require("./guard-verdict.js");
@@ -33,7 +34,7 @@ function isSweepRun(args, spans) {
 	if (read(args[0]) !== "workflow" || read(args[1]) !== "run") return false;
 	let named = false;
 	let seen = false;
-	scanFlags(GH_VALUE_FLAGS, args.slice(2), (kind, _name, value) => {
+	scanFlags(GH_VALUE_FLAGS, args.slice(2), (kind, { value }) => {
 		if (kind !== "arg" || seen) return;
 		seen = true;
 		const lit = literal(value, spans);
@@ -70,10 +71,11 @@ function decide(command, ctx) {
 	const parsed = parseCommand(command);
 	/** @type {Decision | null} */
 	let verdict = null;
+	const firesOf = perCommand(sweepFires);
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (let n = sweepFires(cmd); n > 0 && !verdict; n--) {
+			for (let n = firesOf(cmd); n > 0 && !verdict; n--) {
 				const spend = ctx.spendSweep(ctx.env);
 				if ("fault" in spend) {
 					// lucmoseley/mantahostels#103
@@ -85,7 +87,7 @@ function decide(command, ctx) {
 				if (spend.out) verdict = { deny: refusal(spend, cmd, ctx) };
 			}
 		},
-		{ ...ctx, judged: (cmd) => sweepFires(cmd) > 0 },
+		{ ...ctx, judged: (cmd) => firesOf(cmd) > 0 },
 	);
 	return fell === null ? verdict : fallbackDeny(ctx, fell);
 }

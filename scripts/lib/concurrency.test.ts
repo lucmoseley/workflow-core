@@ -23,7 +23,13 @@ import {
 	PROBE_HOLD_WAIT,
 	type TickInput,
 } from "./refill-decide.js";
-import { buildSizedSeat } from "./refill-loop-fixture.ts";
+import {
+	buildAwayConfig,
+	buildSizedSeat,
+	stateFileFake,
+} from "./refill-loop-fixture.ts";
+import { loopStateOf } from "./refill-state-testkit.ts";
+import { settleTick } from "./refill-tick-settle.js";
 import type { WindowsRead } from "./windows-memory.js";
 
 const T0 = Date.parse("2026-10-28T00:00:00Z");
@@ -40,9 +46,16 @@ const noArgv = () => null;
 const record = (
 	tick: Omit<
 		Parameters<typeof buildTickRecord>[0],
-		"liveChange" | "agents" | "argvOf"
-	>,
-) => buildTickRecord({ ...tick, liveChange: 0, agents: null, argvOf: noArgv });
+		"liveChange" | "agents" | "argvOf" | "holdReread"
+	> & { holdReread?: { admission: AdmissionJson | null } },
+) =>
+	buildTickRecord({
+		holdReread: null,
+		...tick,
+		liveChange: 0,
+		agents: null,
+		argvOf: noArgv,
+	});
 
 const buildMinute = (ms: number, sessions: number | null) => ({
 	ts: iso(ms),
@@ -156,7 +169,7 @@ const buildAdmission = (over: Partial<AdmissionJson> = {}): AdmissionJson => ({
 	landerMb: 0,
 	gateMb: 0,
 	heldRunMb: 0,
-	dispatcherMb: 0,
+	precommitMb: 0,
 	typecheckReserveMb: 0,
 	windowsChargeMb: 0,
 	windowsCapped: false,
@@ -785,6 +798,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 				input: buildInput({ freeSlots: 0, typedSeat }),
 				decision: buildLaunched(0),
 				admission: buildAdmission({ slots: 0 }),
+				holdReread: null,
 				liveChange: 0,
 				agents: rows,
 				argvOf: noArgv,
@@ -821,6 +835,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			holdReread: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -834,6 +849,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput({ freeSlots: 0 }),
 			decision: buildLaunched(0),
 			admission: buildAdmission({ slots: 0 }),
+			holdReread: null,
 			liveChange: -1,
 			agents: null,
 			argvOf: noArgv,
@@ -842,11 +858,177 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		expect(r.ceiling).toBe(LIVE_COUNT);
 	});
 
+	describe("a launch refused on admission mid-tick (#7329)", () => {
+		const buildMember = (root: string, n: number) => ({
+			root,
+			issues: [n],
+			prompt: `/implement ${n}`,
+			model: "opus" as const,
+			seat: "s",
+			reason: "soonest reset" as const,
+		});
+		const buildSettledRecord = (refusedRoot: string | null) => {
+			const input = buildInput({ freeSlots: 4 });
+			const decision: Decision = {
+				launches: [
+					buildMember("/a", 1),
+					buildMember("/a", 2),
+					buildMember("/b", 3),
+				],
+				skipped: [],
+				idle: null,
+				held: [],
+				resumes: [],
+			};
+			const state = loopStateOf(null);
+			const settled = settleTick(
+				{
+					input,
+					decision,
+					state,
+					judged: [],
+					probes: [],
+					read: null,
+					probeBrokenRoots: [],
+				},
+				{
+					readControl: () => ({
+						control: {
+							runFrom: T0,
+							stopRequested: false,
+							seats: [],
+							scope: buildAwayConfig([]),
+						},
+						damaged: null,
+					}),
+					launchBatch: (batch) =>
+						batch[0].root === refusedRoot
+							? {
+									launched: [],
+									refused: batch.map((launch) => ({
+										launch,
+										reason: "slots 0 — HOLD: held",
+									})),
+									heldOnAdmission: true,
+								}
+							: {
+									launched: batch.map((l) => ({
+										...l,
+										jobId: "job",
+										launchedAt: T0,
+										finishedAt: null,
+									})),
+									refused: [],
+								},
+					resumeHeld: (_resumes, launches) => ({
+						launches,
+						started: 0,
+						waiting: false,
+					}),
+					runReview: (lastRunOn) => lastRunOn,
+					updateState: stateFileFake(state, []),
+					readOmittedDirs: () => [],
+					log: () => undefined,
+					now: () => T0,
+				},
+			);
+			return buildTickRecord({
+				input,
+				decision: settled.decision,
+				admission: buildAdmission({ slots: 4 }),
+				holdReread: settled.heldOnAdmission
+					? { admission: buildAdmission({ testsHeld: 1 }) }
+					: null,
+				liveChange: settled.launched,
+				agents: null,
+				argvOf: noArgv,
+			});
+		};
+
+		it("records no room left and binds on the re-read's limit", () => {
+			const r = buildSettledRecord("/b");
+			expect(r.live).toBe(LIVE_COUNT + 2);
+			expect(r.ceiling).toBe(r.live);
+			expect(r.binding).toEqual({
+				limit: "Windows memory",
+				why: "1 queued test run(s) are held on it",
+			});
+		});
+
+		it.each([
+			{ name: "every launch admits", refusedRoot: null, launched: 3 },
+			{
+				name: "a later batch launches past the hold",
+				refusedRoot: "/a",
+				launched: 1,
+			},
+		])(
+			"keeps the opening admission's ceiling where $name",
+			({ refusedRoot, launched }) => {
+				const r = buildSettledRecord(refusedRoot);
+				expect(r.live).toBe(LIVE_COUNT + launched);
+				expect(r.ceiling).toBe(LIVE_COUNT + 4);
+				expect(r.binding).toBeNull();
+			},
+		);
+
+		it.each([
+			{
+				name: "an overloaded CPU",
+				admission: buildAdmission({
+					load: { overloaded: true, load1: 60, ceiling: 48 },
+				}),
+				binding: { limit: "CPU", why: "load1 60 over 48" },
+				limb: "load",
+			},
+			{
+				name: "a full session ceiling",
+				admission: buildAdmission({
+					cpu: { ...MEMORY.cpu, full: true, slots: 0, sessions: 12 },
+				}),
+				binding: { limit: "CPU", why: "12 sessions fill the ceiling of 12" },
+				limb: "sessions",
+			},
+			{
+				name: "no usable verdict",
+				admission: null,
+				binding: {
+					limit: "memory",
+					why: "admission.js gave no usable verdict, so no slot is admitted",
+				},
+				limb: "memory",
+			},
+			{
+				name: "a re-read that admits again",
+				admission: buildAdmission({ slots: 2 }),
+				binding: {
+					limit: "admission",
+					why: "a launch this tick was held on admission, whose re-read admits again",
+				},
+				limb: "none",
+			},
+		])(
+			"binds on $name where the re-read reads it",
+			({ admission, binding, limb }) => {
+				const r = record({
+					input: buildInput({ freeSlots: 2 }),
+					decision: buildLaunched(1),
+					admission: buildAdmission({ slots: 2 }),
+					holdReread: { admission },
+				});
+				expect(r.binding).toEqual(binding);
+				expect(r.ceiling).toBe(r.live);
+				expect(tickLimb(r)).toBe(limb);
+			},
+		);
+	});
+
 	it("says the last tick filled the free slots, not that one is free, where its launches reached the ceiling (#3770)", () => {
 		const tick = buildTickRecord({
 			input: buildInput({ freeSlots: 2 }),
 			decision: buildLaunched(2),
 			admission: buildAdmission({ slots: 2 }),
+			holdReread: null,
 			liveChange: 2,
 			agents: null,
 			argvOf: noArgv,
@@ -870,6 +1052,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			holdReread: null,
 			liveChange: 0,
 			agents,
 			argvOf: noArgv,
@@ -896,6 +1079,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			input: buildInput(),
 			decision: buildIdle("no free slot"),
 			admission: buildAdmission(),
+			holdReread: null,
 			liveChange: 0,
 			agents: [
 				...agents,
@@ -945,13 +1129,18 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 
 describe("what status --json carries for the panel (#4062)", () => {
 	let dir: string;
+	const Refused = {
+		listing: { why: "no daemon" },
+		typedSeat: null,
+		argvOf: noArgv,
+	};
 	const Unread = {
 		live: null,
-		ceiling: null,
 		working: null,
 		printRuns: null,
 		waiting: null,
 		listingReadAt: null,
+		room: null,
 	};
 	const line = (over: object = {}, ago = MIN) =>
 		JSON.stringify({
@@ -963,12 +1152,14 @@ describe("what status --json carries for the panel (#4062)", () => {
 			binding: { limit: "memory", why: "w" },
 			...over,
 		});
-	const statusOf = (...lines: string[]) => {
+	const writeTicks = (...lines: string[]) =>
 		fs.writeFileSync(
 			path.join(dir, "concurrency.jsonl"),
 			`${lines.join("\n")}\n`,
 		);
-		return readConcurrencyStatus(T0);
+	const statusOf = (...lines: string[]) => {
+		writeTicks(...lines);
+		return readConcurrencyStatus(T0, Refused);
 	};
 
 	beforeEach(() => {
@@ -980,22 +1171,49 @@ describe("what status --json carries for the panel (#4062)", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("reads no record as unread", () => {
-		expect(readConcurrencyStatus(T0)).toEqual(Unread);
+	it("reads no record and a refused listing as unread", () => {
+		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
 	});
 
-	it("takes the newest tick's counts and ceiling", () => {
-		expect(statusOf(line({ live: 1 }), line())).toEqual({
-			live: 9,
-			ceiling: 9,
-			working: 6,
-			printRuns: 2,
-			waiting: null,
-			listingReadAt: T0 - MIN,
+	it("counts the sessions off the live listing, each session once as admission does, never the tick's counts, and takes the room off the newest tick (#7354)", () => {
+		writeTicks(line({ live: 1 }), line());
+		const agents = [
+			{ sessionId: "w", kind: "interactive", state: "working" },
+			{ sessionId: "i", kind: "interactive", state: "idle" },
+			{ sessionId: "p", kind: "interactive", state: "idle", pid: 7 },
+			{
+				sessionId: "n",
+				kind: "interactive",
+				state: "needs_input",
+				seat: "/h/.claude2",
+				cwd: "/r",
+			},
+			{
+				sessionId: "t",
+				kind: "interactive",
+				state: "needs_input",
+				seat: "/h/.claude",
+			},
+			{ sessionId: "d", kind: "background", state: "done" },
+			{ sessionId: "i", kind: "interactive", state: "idle" },
+		];
+		expect(
+			readConcurrencyStatus(T0, {
+				listing: { agents, readAt: T0 - 5000 },
+				typedSeat: "/h/.claude",
+				argvOf: (pid: number) => (pid === 7 ? ["claude", "-p"] : null),
+			}),
+		).toEqual({
+			live: 5,
+			working: 1,
+			printRuns: 1,
+			waiting: [{ seat: "/h/.claude2", count: 1, cwd: "/r" }],
+			listingReadAt: T0 - 5000,
+			room: { admitted: 9, ceiling: 9, boundBy: "memory", at: T0 - MIN },
 		});
 	});
 
-	it("dates an unread listing by the newest tick that read it, stale or not, else none (#6541)", () => {
+	it("dates a refused listing by the newest tick that read one, stale or not, else none (#6541)", () => {
 		const unreadListing = line({ live: 3, working: null, printRuns: null });
 		expect(
 			statusOf(
@@ -1003,7 +1221,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 				line({ working: null }, 2 * MIN),
 				unreadListing,
 			),
-		).toMatchObject({ live: 3, working: null, listingReadAt: T0 - 4 * MIN });
+		).toMatchObject({ working: null, listingReadAt: T0 - 4 * MIN });
 		expect(statusOf(line({}, STALE_MS + MIN))).toEqual({
 			...Unread,
 			listingReadAt: T0 - STALE_MS - MIN,
@@ -1011,38 +1229,42 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(unreadListing).listingReadAt).toBeNull();
 	});
 
-	it("reads an unreadable record as unread", () => {
+	it("reads an unreadable record as no room", () => {
 		fs.mkdirSync(path.join(dir, "concurrency.jsonl"));
-		expect(readConcurrencyStatus(T0)).toEqual(Unread);
+		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
 	});
 
-	it("reads a tick recorded before the print-run count as unread on it (#5973)", () => {
-		expect(statusOf(line({ printRuns: undefined })).printRuns).toBeNull();
+	it("takes the room off a tick up to the staleness bound, and not past it", () => {
+		expect(statusOf(line({}, STALE_MS)).room?.admitted).toBe(9);
+		expect(statusOf(line({}, STALE_MS + 1)).room).toBeNull();
 	});
 
-	it("takes the newest tick's waiting seats (#5293)", () => {
-		const waiting = [{ seat: "/h/.claude2", count: 5, cwd: null }];
-		expect(statusOf(line({ waiting })).waiting).toEqual(waiting);
+	it("gives no room off a tick that read no ceiling", () => {
+		expect(statusOf(line({ ceiling: null })).room).toBeNull();
 	});
 
-	it("reads a tick recorded before the working count as unread on it (#4747)", () => {
-		expect(statusOf(line({ working: undefined })).working).toBeNull();
+	it("names the resource that sets the room, past a policy limit binding first (#7329)", () => {
+		const policyFirst = {
+			binding: { limit: "allowance", why: "w" },
+			also: [{ limit: "Windows memory", why: "w" }],
+		};
+		expect(statusOf(line(policyFirst)).room?.boundBy).toBe("Windows memory");
+		expect(
+			statusOf(line({ binding: { limit: "allowance", why: "w" } })).room
+				?.boundBy,
+		).toBeNull();
+		expect(
+			statusOf(line({ binding: { limit: "admission", why: "w" } })).room
+				?.boundBy,
+		).toBeNull();
 	});
 
-	it("trusts a tick up to the staleness bound, and not past it", () => {
-		expect(statusOf(line({}, STALE_MS)).live).toBe(9);
-		expect(statusOf(line({}, STALE_MS + 1))).toEqual({
-			...Unread,
-			listingReadAt: T0 - STALE_MS - 1,
-		});
-	});
-
-	it("takes a launch-held tick's counts, its loop still running (#5905)", () => {
+	it("takes a launch-held tick's room, its loop still running (#5905)", () => {
 		const held = { binding: { limit: "launch hold", why: "w" } };
-		expect(statusOf(line(held)).live).toBe(9);
+		expect(statusOf(line(held)).room?.admitted).toBe(9);
 	});
 
-	it("reads a stop tick as unread", () => {
+	it("reads a stop tick as no room", () => {
 		const stop = { binding: { limit: "loop not running", why: "w" } };
 		expect(statusOf(line(stop))).toEqual({
 			...Unread,
@@ -1051,7 +1273,7 @@ describe("what status --json carries for the panel (#4062)", () => {
 	});
 
 	it("falls back to the tick before a torn last line", () => {
-		expect(statusOf(line(), '{"at": "2026-').live).toBe(9);
+		expect(statusOf(line(), '{"at": "2026-').room?.admitted).toBe(9);
 	});
 });
 

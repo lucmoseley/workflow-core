@@ -7,6 +7,7 @@ const {
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { carriedOnto, parkedCarryOf } = require("./refill-carry.js");
 const { seatIdOf } = require("./refill-seats.js");
+const { marksOf } = require("./launch-marks.mts");
 const {
 	DEFAULT_STAGGER_SECONDS,
 	LOOP_BARRED,
@@ -83,7 +84,7 @@ function buildWouldRunLine(call) {
 /**
  * @typedef {{launch: import("./refill-decide.js").Launch, reason: string}} Refusal
  * @typedef {{launched: import("./refill-loop.js").LoopLaunch[], refused: Refusal[],
- *   resumeRefused?: string|null}} BatchOutcome
+ *   resumeRefused?: string|null, heldOnAdmission?: boolean}} BatchOutcome
  * @typedef {{resume: (l: import("./refill-decide.js").Launch,
  *   target: import("./refill-decide.js").ResumeTarget) =>
  *   import("./refill-blocks.js").Resumed,
@@ -158,7 +159,8 @@ function launchBatch(batch, io) {
 		refused.filter((f) => isHeldRefusal(f.reason)).map((f) => f.launch),
 	);
 	const tried = (r.failed ? reached : batch).filter((l) => !held.has(l));
-	return { launched, refused, tried, ...r };
+	const heldOnAdmission = refused.some((f) => ADMISSION_HOLD.test(f.reason));
+	return { launched, refused, tried, heldOnAdmission, ...r };
 }
 
 /**
@@ -197,9 +199,7 @@ function readLaunched(batch, calledAt, io) {
 			jobId: entry.jobId,
 			launchedAt: Date.parse(entry.ts),
 			finishedAt: null,
-			...(l.gate ? { gate: l.gate } : {}),
-			...(l.releaseBump ? { releaseBump: l.releaseBump } : {}),
-			...(l.repair ? { repair: l.repair } : {}),
+			...marksOf(l),
 			...(sessionId === undefined ? {} : { sessionId }),
 			...limitParksOf(l),
 		});
@@ -282,7 +282,7 @@ function buildParkedRecord(l, target, r, { launchedAt, actsBefore }) {
 		...(r.copy ? { pastSessionIds: [target.sessionId] } : {}),
 		actsBefore,
 		...(hasNothingToRepeat(target.parkCause) ? { nothingToRepeat: true } : {}),
-		...(l.repair ? { repair: l.repair } : {}),
+		...marksOf(l),
 		...limitParksOf(l),
 	};
 	return withUnretired(record, r);
@@ -367,6 +367,7 @@ function launchOrResume(batch, io) {
 		launched: [...resumed, ...out.launched],
 		refused: [...refused, ...out.refused],
 		resumeRefused: refusal,
+		heldOnAdmission: refusal !== null || out.heldOnAdmission === true,
 	};
 }
 

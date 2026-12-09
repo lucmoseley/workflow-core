@@ -12,6 +12,7 @@ import type {
 	GitWalkOpts,
 	GitWalkPorts,
 	RunScript,
+	WalkBase,
 	WalkPorts,
 } from "./shell-parse.js";
 import {
@@ -84,11 +85,16 @@ const ELSEWHERE = `${DIR}/elsewhere`;
 
 const ENV = { CLAUDE_PROJECT_DIR: SHARED };
 
-const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+const buildBase = (over: Partial<WalkBase> = {}): WalkBase => ({
 	cwd: "/start",
 	fallbackCwd: SHARED,
 	vars: {},
 	isDir: () => false,
+	...over,
+});
+
+const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+	...buildBase(),
 	judged: null,
 	...over,
 });
@@ -171,6 +177,14 @@ describe("unmask", () => {
 
 	it("drops the leading whitespace the segment flattening leaves", () => {
 		expect(unmask("   git status", [])).toBe("git status");
+	});
+
+	it("drops the trailing whitespace a backgrounding `&` leaves, an escaped space kept as the next case shows (#6490)", () => {
+		expect(unmask("git status  ", [])).toBe("git status");
+	});
+
+	it("keeps an escaped trailing space while dropping the whitespace after it (#6490)", () => {
+		expect(unmask(`echo foo${quotedWord(0)}  `, ["\\ "])).toBe("echo foo\\ ");
 	});
 
 	it("leaves a segment with no quoted span alone", () => {
@@ -575,6 +589,12 @@ describe("walkCommands", () => {
 			expect(pushLeading(command)).toEqual([["git push", leading]]);
 		},
 	);
+
+	it("keeps a nested-subscript array prefix among the leading assignments (#6823)", () => {
+		expect(pushLeading("a[b[1]]=(1) git push")).toEqual([
+			["git push", ["a[b[1]]=(1)"]],
+		]);
+	});
 
 	it.each(["a=(1 2); git push", "a=(1 2)\ngit push"])(
 		"keeps no compound assignment a separator ends: %s (#6787)",
@@ -1939,6 +1959,95 @@ describe("walkCommands", () => {
 		},
 	);
 
+	it.each([
+		["{ c && x=gh; } && $x"],
+		["{ c && x=gh && d; } && $x"],
+		["{ d; c && x=gh; } && $x"],
+		["c && { d && x=gh; } && $x"],
+		["{ { c && x=gh; }; } && $x"],
+		["{ c && x=gh; } >/dev/null && $x"],
+		["{ c && x=gh; } && d && $x"],
+		["eval 'c && x=gh' && $x"],
+		["c && eval 'c && x=gh' && $x"],
+		["eval 'c && x=gh' && d && $x"],
+		["eval \"eval 'c && x=gh'\" && $x"],
+		["{ eval 'c && x=gh'; } && $x"],
+		["eval '{ c && x=gh; }' && $x"],
+		["if :; then { c && x=gh; } && $x; fi"],
+		["c || d && { e && x=gh; } && $x"],
+	])(
+		"holds an && write in a group or eval for the outer chain that reads its status: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe("gh");
+		},
+	);
+
+	it.each([
+		["{ c && x=gh; }; $x"],
+		["{ c && x=gh; } && d; $x"],
+		["{ c && x=gh; } || $x"],
+		["{ c && x=gh; d; } && $x"],
+		["{ c && x=gh; } | d && $x"],
+		["{ c && x=gh; } && d | e; $x"],
+		["{ { c && x=gh; }; d; } && $x"],
+		["f() { c && x=gh; } && $x"],
+		["eval 'c && x=gh'; $x"],
+		["eval 'c && x=gh' || $x"],
+		["eval 'c && x=gh' && d; $x"],
+		["eval 'c && x=gh; d' && $x"],
+		["eval \"eval 'c && x=gh'; d\" && $x"],
+		["eval 'c && x=gh' | d && $x"],
+		["eval 'c && x=gh' & $x"],
+		["eval \"eval 'c && x=gh' &\" && $x"],
+		["{ c && x=gh; } & $x"],
+		["{ c && x=gh; } && d & $x"],
+		["d | { c && x=gh; } && $x"],
+		["! { c && x=gh; } && $x"],
+		["{ ! { c && x=gh; }; } && $x"],
+		["for i in 1; { c && x=gh; } && $x"],
+		["{ (c && x=gh); } && $x"],
+		["x=hub; c || { d && x=gh; } && $x"],
+		["x=hub; true || { c && x=gh; } && $x"],
+		["x=hub; { c || { d && x=gh; }; } && $x"],
+		["x=hub; eval 'c || { d && x=gh; }' && $x"],
+		["x=hub; ! eval 'c && x=gh' && $x"],
+		["x=hub; c || eval 'd && x=gh' && $x"],
+		["x=hub; eval '! eval \"c && x=gh\"' && $x"],
+	])(
+		"doubts an && write in a group or eval whose status no outer && reads: %s (#7228)",
+		(command) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBeNull();
+		},
+	);
+
+	it.each([
+		[`x=gh; ${braced("x:-zz")}`, "gh"],
+		[`x=gh; ${braced("x-zz")}`, "gh"],
+		[`x=gh; ${braced("x:+zz")}`, "zz"],
+		[`x=gh; ${braced("x+zz")}`, "zz"],
+		[`y=gh; x=1; ${braced("x:+$y")}`, "gh"],
+		[`y=gh; x=1; ${braced(`x:+${braced("y")}`)}`, "gh"],
+		[`y=gh; x=1; ${braced(`x:+${braced("x:+$y")}`)}`, "gh"],
+		[`c && x=gh; ${braced("x:-zz")}`, null],
+		[`c && x=gh; ${braced("x:+zz")}`, null],
+		[braced("x:-zz"), null],
+		[`x=1; ${braced("x:+'zz'")}`, null],
+		[`x=1; ${braced("x:+~")}`, null],
+		[`x=1; ${braced("x:+*")}`, null],
+		[`x=1; ${braced("x:+$1")}`, null],
+		[`x=gh; ${braced("x:-$(date)")}`, null],
+	])("reads %s through its operator as %s (#7042)", (command, settled) => {
+		expect(
+			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
+		).toBe(settled);
+	});
+
+	it("splits an unquoted operand into fields (#7042)", () => {
+		expect(
+			walkMap(`x=1; echo ${braced("x:+a b")}`, (c) => c.words).at(-1),
+		).toEqual(["echo", "a", "b"]);
+	});
+
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
@@ -2036,6 +2145,15 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds(command).at(-1)).toBe(cwd);
 	});
 
+	const headsAtCwd = (command: string, isDir: (p: string) => boolean) =>
+		walkMap(
+			command,
+			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+			{ vars: { PWD: "/p", OLDPWD: "/o" }, isDir },
+		);
+	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
+		headsAtCwd(command, isDir).at(-1);
+
 	it.each([
 		['q && X=/c && cd "$X" && gh y', "gh=/c"],
 		['q && export X=/c && cd "$X" && gh y', "gh=/c"],
@@ -2052,10 +2170,105 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["cd /x; cd $PWD; gh y", "/x"],
 		["cd /x; cd /y; cd $OLDPWD; gh y", "/x"],
 		["cd /x; cd $OLDPWD; gh y", "/start"],
-		[`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, "/x"],
-	])("reads no stale PWD or OLDPWD after a cd (#6816): %s", (command, dir) => {
-		const env = { PWD: "/p", OLDPWD: "/o" };
-		expect([`gh=${dir}`, "gh="]).toContain(cwds(command, "/start", env).at(-1));
+		["cd /x; PWD=/q; cd $PWD; gh y", "/q"],
+		["cd /x; OLDPWD=/q; cd $OLDPWD; gh y", "/q"],
+		["cd /x && true; cd $PWD; gh y", "/x"],
+		["cd /x; cd ..; cd $OLDPWD; gh y", "/x"],
+		["cd /x; cd /y; cd -; gh y", "/x"],
+		["cd /x; cd -; cd -; gh y", "/x"],
+	])(
+		"sets PWD and OLDPWD after a sure cd (#6816, #6952): %s",
+		(command, dir) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe(`gh=${dir}`);
+		},
+	);
+
+	it.each([
+		"cd /x; cd $PWD; gh y",
+		"cd /x; cd /y; cd $OLDPWD; gh y",
+		"cd /x && true; cd $PWD; gh y",
+		"cd /x && cd /y; cd $OLDPWD; gh y",
+		"cd /x || true; cd $PWD; gh y",
+		`cd "$(f)"; cd $PWD; gh y`,
+		"pushd /x; cd $PWD; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown after a cd that may not have run (#6816, #6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => false)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /x; cd /y; test -d /z || cd /y; cd $OLDPWD; gh y",
+		"cd /x; PWD=/q; test -d /z || cd /x; cd $PWD; gh y",
+		"cd /x; PWD=/q; if test -d /z; then cd /x; fi; cd $PWD; gh y",
+		"cd /x; cd /y; test -d /z && cd /y && true; cd $OLDPWD; gh y",
+		"cd /x; PWD=/q; test -d /z && cd /x && true; cd $PWD; gh y",
+		"cd /x; PWD=/q; if test -d /z; then cd /x && true; fi; cd $PWD; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown after a cd that may not run to where the walk stands (#6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /x; PWD=/q cd /y; cd $OLDPWD; gh y",
+		"cd /x; readonly PWD; cd /y; cd $PWD; gh y",
+		"cd /x; declare -r OLDPWD; cd /y; cd $OLDPWD; gh y",
+		`cd /x; eval "readonly PWD"; cd /y; cd $PWD; gh y`,
+		"cd /x; cd /y; OLDPWD=/q cd -; gh y",
+		"cd -; gh y",
+	])(
+		"keeps PWD and OLDPWD unknown where bash may not hold the walked cd's values, which a sure cd sets (#6952): %s",
+		(command) => {
+			expect(lastHeadAtCwd(command, () => true)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		"cd /y; for i in a b; do cd $OLDPWD; gh y; cd /x; done",
+		"cd /y; while :; do cd $PWD; gh y; cd ..; done",
+		`cd /y; for i in a b; do cd $PWD; gh y; eval "cd /x"; done`,
+		"cd /y; for i in a b; do cd $PWD; gh y; x=cd; $x /x; done",
+	])(
+		"forgets PWD and OLDPWD through a loop whose body may cd, which a sure cd before it sets (#6952): %s",
+		(command) => {
+			const heads = headsAtCwd(command, () => true);
+			expect(heads.find((h) => h.startsWith("gh="))).toBe("gh=");
+		},
+	);
+
+	it("keeps PWD exact past a command that only mentions readonly (#6952)", () => {
+		expect(
+			lastHeadAtCwd(
+				`cd /x; gh pr create --title "make it readonly"; cd $PWD; gh y`,
+				() => true,
+			),
+		).toBe("gh=/x");
+	});
+
+	it("doubts a bash -c splice of the outer PWD after a cd, rather than reading the inner cd's (#6816, #6952)", () => {
+		expect(
+			lastHeadAtCwd(`cd /x; bash -c 'cd /b\ncd '"$PWD"'\ngh y'`, () => true),
+		).toBe("gh=");
+	});
+
+	it("forgets a PWD set inside a chain whose cd may have failed, once the chain ends (#6952)", () => {
+		const isDir = (p: string) => p !== "/m";
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $PWD; gh y", isDir)).toBe("gh=");
+		expect(lastHeadAtCwd("cd /m && cd /x && cd $PWD && gh y", isDir)).toBe(
+			"gh=/x",
+		);
+		expect(lastHeadAtCwd("cd /m && cd /x; cd $OLDPWD; gh y", isDir)).toBe(
+			"gh=",
+		);
+	});
+
+	it("forgets every variable after a source it cannot read, which an unsourced walk keeps (#6952)", () => {
+		expect(cwds("X=/a; cd $X; gh y").at(-1)).toBe("gh=/a");
+		expect(cwds("X=/a; . ./s; cd $X; gh y").at(-1)).toBe("gh=");
+		expect(cwds("X=/a; source ./s; cd $X; gh y").at(-1)).toBe("gh=");
 	});
 
 	it("keeps PWD and OLDPWD where no cd ran, or a subshell's cd ended (#6816)", () => {
@@ -2075,6 +2288,24 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(cwds("cd /a && echo $(cd /b) && gh y").at(-1)).toBe("gh=/a");
 		expect(cwds('cd /a && x="$(cd /b)" && gh y').at(-1)).toBe("gh=/a");
 	});
+
+	it.each([
+		["cd /{b..b}; gh y", "gh="],
+		["cd /{b,c}; gh y", "gh="],
+		["cd /a{b,c}d/e; gh y", "gh="],
+		['D=/d; cd "$D"/{b..b}; gh y', "gh="],
+		["cd /{b}; gh y", "gh=/{b}"],
+		["cd '/{b..b}'; gh y", "gh=/{b..b}"],
+		["cd /\\{b,c}; gh y", "gh=/{b,c}"],
+		[`cd /\${HOME}/"x"'y'; gh y`, "gh=/h/xy"],
+		['X=/{b,c}; cd "$X"; gh y', "gh=/{b,c}"],
+		["X=/{b..b}; cd $X; gh y", "gh=/{b..b}"],
+	])(
+		"reads a cd target's brace as bash expands it: %s (#7231)",
+		(command, cwd) => {
+			expect(cwds(command, "/start", { HOME: "h" }).at(-1)).toBe(cwd);
+		},
+	);
 
 	it.each([
 		"cd -",
@@ -2806,6 +3037,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`X='a; cd /c'; bash -c "cd /b; echo $X\ngh y"`, {}, "gh=/c"],
 		[`X=('a; cd /c' b); bash -c 'cd /b; echo '"$X"'\ngh y'`, {}, "gh=/c"],
 		[`bash -c 'cd /b\ncd '"$X"'\ngh y'`, { X: "/c" }, "gh=/c"],
+		[`bash -c "cd /b; echo $X; cd /c\ngh y"`, { X: "a" }, "gh=/c"],
 		[`bash -c "cd /b; echo $?\ngh y"`, {}, "gh=/b"],
 	])(
 		"walks an outer variable spliced into a split shell script as script text, %s (#6697)",
@@ -2827,6 +3059,45 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"loses the cwd at a splice a split shell script cannot read, %s (#6697)",
 		(command, vars) => {
 			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		[`bash -c "cd /b; echo $X; cd /c\ngh y"`, { X: "#" }],
+		[`bash -c "cd $X\ngh y"`, { X: "~", HOME: "/home/u" }],
+		[`bash -c "cd /b; $X true; then cd /c; fi\ngh y"`, { X: "if" }],
+		[`f() { bash -c 'cd /b; echo '"$1"'; cd /c\ngh y'; }; f '#'`, {}],
+		[`bash -c "cd $X</dev/null\ngh y"`, { X: "7" }],
+		[`bash -c "$X=/z; cd c\ngh y"`, { X: "CDPATH" }],
+		[`bash -c "cd {$X}\ngh y"`, { X: "/c,/d" }],
+		[`bash -c "cd /{$X}\ngh y"`, { X: "b..b" }],
+		[`bash -c "cd /{a$X}\ngh y"`, { X: "..a" }],
+		[`bash -c "cd /a; if false; then cd /b; f$X\ngh y"`, { X: "i" }],
+		[`bash -c "cd /a; for d i$X; do cd /c; done\ngh y"`, { X: "n" }],
+		[`bash -c "cd /a; case x i$X y) cd /c;; esac\ngh y"`, { X: "n" }],
+		[`bash -c "cd /a; if false; then :; e$X cd /c; fi\ngh y"`, { X: "lse" }],
+		[
+			`bash -c "cd /b; case x in (y) :;; esac; echo $X; cd /c\ngh y"`,
+			{ X: "#" },
+		],
+		[
+			`bash -c "cd /a; (case x in (a) :;; esac; echo $X)\ngh y"`,
+			{ X: "x); cd /z; (:" },
+		],
+	])(
+		"loses the cwd at an env value a split shell script reads as syntax, unlike the #6697 block's inert-value row, %s (#7152)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		[`bash -c "cd /a; echo $X; X=1; cd /c\ngh y"`, { X: "ok" }],
+		[`bash -c "cd $X; unset X; cd /c\ngh y"`, { X: "/d" }],
+	])(
+		"keeps an env splice read at its own segment read after its script rebinds the name, %s (#7152)",
+		(command, vars) => {
+			expect(lastGh(command, vars)).toBe("gh=/c");
 		},
 	);
 
@@ -2950,6 +3221,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`export X=/c; sudo bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
 		[`export X=/c; env bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
 		["env -i bash -c 'cd /b\ngh y'", "gh=/b"],
+		[`true || export X; X=/c; bash -c 'cd /b; cd "$X"\ngh y'`, "gh="],
+		[`export X=/c; true || export X; bash -c 'cd /b; cd "$X"\ngh y'`, "gh=/c"],
 	])(
 		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
 		(command, placed) => {
@@ -3489,8 +3762,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		"f() { coproc ( cd() { :; } ); }; f; cd /tmp",
+		"f() { time -p ( cd() { :; } ); }; f; cd /tmp",
 	])(
-		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437)",
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
@@ -3527,8 +3802,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { case x in (x) :;; esac; cd() { :; }; }; f; cd /tmp",
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
 		"function coproc { cd() { :; }; }; \\coproc; cd /tmp",
+		"f() { time -p { cd() { :; }; }; }; f; cd /tmp",
+		"f() { for ((i = 0; i < 1; i++)); do cd() { :; }; done; }; f; cd /tmp",
 	])(
-		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6648)",
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6491, #6648)",
 		(lead) => {
 			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
@@ -3801,6 +4078,24 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 			),
 		).toEqual(["", "/start"]);
 		expect(last("coproc true || cd /usr; gh x")).toEqual(["/start"]);
+	});
+
+	it.each([
+		"cd /a; for d in x y; do gh x; case $d in x) (cd /etc);; esac; done",
+		"cd /a; for d in x y; do gh x; case $d in (x) (cd /etc);; esac; done",
+	])(
+		"counts no cd in a subshell after a case pattern's paren as a loop's own (#6418): %s",
+		(command) => {
+			expect(ghCwds(command)).toEqual(["/a"]);
+		},
+	);
+
+	it("counts a case arm's own cd in a loop as one the loop may leave (#6418)", () => {
+		expect(
+			ghCwds(
+				"cd /a; for d in x y; do gh x; case $d in x) cd /etc;; esac; done",
+			),
+		).toEqual(["/a", "/etc"]);
 	});
 
 	it("is sure of a cd for what a && chains off it, not after", () => {
@@ -4405,6 +4700,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; [[ $v -eq 1 ]]; x",
 		"f() { cd /o; }; echo $[v]; x",
 		"f() { cd /o; }; set -o xtrace; :; x",
+		"f() { cd /o; }; set -eo xtrace; :; x",
 		"f() { cd /o; }; set -euox pipefail; :; x",
 		"f() { cd /o; }; shopt -so xtrace; :; x",
 		`f() { cd /o; }; echo "${braced("s:v")}"; x`,
@@ -4486,6 +4782,25 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"adds where a pass may leave the cwd on entering a loop: %s (#7074)",
 		(command, cwds) => {
 			expect(ghCwds(command)).toEqual(cwds);
+		},
+	);
+	it.each([
+		["a;cd /x", ["/y", ""]],
+		["a", ["/y"]],
+	])(
+		"judges an env splice in a loop body by the word it makes, X=%s (#7270)",
+		(value, cwds) => {
+			const command = `bash -c "cd /y; for i in a b; do gh y; echo $X; done\n:"`;
+			const dirs = walkMap(
+				command,
+				(c) => ({ head: c.words[0], cwds: c.cwds }),
+				{
+					cwd: "/start",
+					isDir,
+					vars: { X: value },
+				},
+			).find((r) => r.head === "gh")?.cwds;
+			expect(dirs).toEqual(cwds);
 		},
 	);
 	it.each([
@@ -4957,6 +5272,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	])("moves a -c string's later run through its cd: %s", (command, dirs) => {
 		expect(runDirs(command)).toEqual(dirs);
 	});
+
+	it.each([
+		["flock /l -c 'cd /x; env -C $PWD find . -x'", [""]],
+		[`flock /l -c 'eval "cd /x"; env -C $PWD find . -x'`, [""]],
+		[`flock /l -c 'source ./y; env -C "$OLDPWD" find . -x'`, [""]],
+		["X=/o; flock /l -c 'X=/a; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; cd /x; env -C $X find . -x'", ["/a"]],
+		["flock /l -c 'X=/a; for X in /b; do :; done; env -C $X find . -x'", [""]],
+		[
+			"flock /l -c 'X=/a; select X in /b; do break; done; env -C $X find . -x'",
+			[""],
+		],
+		["flock /l -c 'X=/a; source ./s; env -C $X find . -x'", [""]],
+	])(
+		"reads a -c string's wrapper directory in the string's own variables (#6952): %s",
+		(command, dirs) => {
+			const env = { PWD: "/p", OLDPWD: "/o", X: "/env" };
+			expect(runDirs(command, env)?.at(-1)).toEqual(dirs);
+		},
+	);
 
 	it("does not move a -c string's later run through a cd a function shadows (#6434)", () => {
 		expect(
@@ -5488,6 +5823,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`bash -c "cd /b; echo $X; gh y"`, {}],
 		[`bash -c "cd /b; echo $X; gh y"`, { X: "a; cd $(f)" }],
 		[`f() { bash -c "cd /b; echo $1; gh y"; }; f 'a; cd /c'`, {}],
+		[`X=$(f); bash -c "cd /b; echo $X; cd /c; gh y"`, {}],
 	])(
 		"loses the cwd at a splice a one-line -c string cannot read, %s (#7136)",
 		(command, vars) => {
@@ -6275,9 +6611,9 @@ describe("path resolution", () => {
 		expect(tree('cd "$(mktemp -d)" && git checkout x')).toBeNull();
 	});
 
-	it("refuses a brace-operator form even when the variable is set", () => {
+	it("resolves a brace-operator form through the set environment variable (#7042)", () => {
 		const command = `cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`;
-		expect(tree(command)).toBeNull();
+		expect(tree(command)).toBe(SHARED);
 	});
 
 	it("resolves a quoted variable whose value carries whitespace to the one word bash hands over (#6827)", () => {
@@ -7872,7 +8208,7 @@ const walkGitWith = (
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
 		},
 		{
-			...buildPorts({ fallbackCwd: SHARED, vars: ENV }),
+			...buildBase({ fallbackCwd: SHARED, vars: ENV }),
 			judged: null,
 			treeClass,
 			log: (what, detail) => {
@@ -7963,27 +8299,36 @@ describe('walkGit, scope "repo" — the same walk, widened past the shared tree 
 		);
 	});
 
+	it("checks the tree a sure cd leaves in PWD, where eval, source and trap leave it unknown (#6952)", () => {
+		expect(
+			treesAndLog(
+				`cd ${SHARED}; git -C "$PWD" checkout x`,
+				{ scope: "shared" },
+				{
+					vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE },
+					isDir: () => true,
+				},
+			),
+		).toEqual([[SHARED], []]);
+	});
+
 	it.each([`eval 'cd ${SHARED}'`, "source ./s", `trap 'cd ${SHARED}' DEBUG`])(
-		"reads no stale PWD or OLDPWD after %s, as after a cd (#6714, #6816)",
+		"reads no stale PWD or OLDPWD after %s (#6714, #6816)",
 		(runs) => {
-			const judged = (command: string) =>
-				treesAndLog(
-					command,
-					{ scope: "shared" },
-					{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
-				);
-			for (const name of ["PWD", "OLDPWD"]) {
-				const afterCd = judged(`cd ${SHARED}; git -C "$${name}" checkout x`);
-				expect(afterCd, name).toEqual([
+			for (const name of ["PWD", "OLDPWD"])
+				expect(
+					treesAndLog(
+						`${runs}; git -C "$${name}" checkout x`,
+						{ scope: "shared" },
+						{ vars: { ...ENV, PWD: WORKTREE, OLDPWD: WORKTREE } },
+					),
+					name,
+				).toEqual([
 					[],
 					[
 						"could not resolve the working tree for a git checkout — branch move allowed unchecked",
 					],
 				]);
-				expect(judged(`${runs}; git -C "$${name}" checkout x`), name).toEqual(
-					afterCd,
-				);
-			}
 		},
 	);
 
@@ -8260,7 +8605,7 @@ describe('walkGit, scope "shared"', () => {
 		walkGit(
 			parsed,
 			(c) => calls.push(bracket([c.sub, c.tree])),
-			{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+			{ ...buildBase(), judged: null, treeClass, log: noop },
 			{ subs: ["checkout"], noun: "branch move", scope: "shared" },
 		);
 		walkCommands(parsed, (c) => calls.push(bracket(c.words)), buildPorts());
@@ -8574,6 +8919,10 @@ describe("path resolution through the git walk", () => {
 			"the braced spelling",
 			`cd "${braced("CLAUDE_PROJECT_DIR")}" && git checkout x`,
 		],
+		[
+			"a brace-operator form on the set variable (#7042)",
+			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
+		],
 		["a variable in git -C", 'git -C "$CLAUDE_PROJECT_DIR" checkout x'],
 		[
 			"an assignment naming the shared tree (mantahostels#208)",
@@ -8671,10 +9020,6 @@ describe("path resolution through the git walk", () => {
 			"reads a -C word before the command's own prefix assignment (#5087)",
 			`WT=${SHARED} git -C "$WT" checkout x`,
 		],
-		[
-			"refuses a brace-operator form even when the variable is set",
-			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
-		],
 	])("%s, so the checkout is logged as allowed unchecked", (_, command) => {
 		unresolved(command);
 	});
@@ -8769,7 +9114,7 @@ describe("path resolution through the git walk", () => {
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
-					{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+					{ ...buildBase(), judged: null, treeClass, log: noop },
 					{
 						subs: ["checkout"],
 						noun: "branch move",
@@ -8782,6 +9127,103 @@ describe("path resolution through the git walk", () => {
 			},
 		);
 	});
+});
+
+describe("walkGit — a shell an unsplit bash -c script launches reads the variables it exports (#7214)", () => {
+	const pushed = (outer: string) => {
+		const inner = `cd ${SHARED}; cd "$D"; git push`;
+		const run = walkGitWith(
+			`bash -c $'${outer} bash -c \\'${inner}\\''`,
+			{ subs: ["push"], noun: "push", scope: "repo" },
+			{},
+		);
+		return { tree: run.calls[0]?.tree, logged: run.logged };
+	};
+
+	it.each([
+		`export D=${WORKTREE};`,
+		`set -a; D=${WORKTREE};`,
+		`set -o allexport; D=${WORKTREE};`,
+		`D=${WORKTREE}; export D;`,
+		`export D=${WORKTREE}; env`,
+		`env D=${WORKTREE}`,
+	])("walks the inner cd to the exported value: %s", (outer) => {
+		expect(pushed(outer)).toEqual({ tree: WORKTREE, logged: [] });
+	});
+
+	it.each([
+		`D=${WORKTREE};`,
+		`(set -a); D=${WORKTREE};`,
+		`set -a; set +a; D=${WORKTREE};`,
+		`true || set -a; D=${WORKTREE};`,
+		`true && set -a; D=${WORKTREE};`,
+		`set -a | true; D=${WORKTREE};`,
+		`false && export D=${WORKTREE};`,
+		`export D=${WORKTREE}; read D;`,
+		`export D=${WORKTREE}; env -u D`,
+		`export D=${WORKTREE}; env -i`,
+		`export D=${WORKTREE}; exec -c`,
+		`export D=${WORKTREE}; exec -cl`,
+		`export D=${WORKTREE}; . f;`,
+		`export D=${WORKTREE}; eval "$X";`,
+		`export D=${WORKTREE}; for D in /z; do :; done;`,
+		`export D=${WORKTREE}; printf -v D /z;`,
+		`export D=${WORKTREE}; D=/z export D;`,
+		`export D=${WORKTREE}; D[1]=/z;`,
+	])(
+		"leaves the inner cd where it stood, its target unresolved: %s",
+		(outer) => {
+			const { tree, logged } = pushed(outer);
+			expect(tree).toBe(SHARED);
+			expect(logged).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		`env D=${WORKTREE} bash -c 'D=/z; bash -c "cd ${SHARED}; cd \\"\\$D\\"; git push"'`,
+		`bash -c $'export D=${WORKTREE}; bash -c \\'D=/z; bash -c "cd ${SHARED}; cd \\\\$D; git push"\\''`,
+		`bash -c $'export D=${WORKTREE}; set -k; bash -c \\'cd ${SHARED}; cd "$D"; git push\\' D=/z'`,
+		`bash -c $'export D=${WORKTREE}; D=/z export D; cd ${SHARED}; cd "$D"; git push'`,
+		`bash -c $'export D=${WORKTREE}; D[0]=/z; cd ${SHARED}; cd "$D"; git push'`,
+	])(
+		"leaves the inner cd unresolved where a launcher between may have reset the name: %s",
+		(command) => {
+			const run = walkGitWith(
+				command,
+				{ subs: ["push"], noun: "push", scope: "repo" },
+				{},
+			);
+			expect(run.calls[0]?.tree).toBe(SHARED);
+			expect(run.logged).toHaveLength(1);
+		},
+	);
+});
+
+describe("walkGit — a top-level exec -c launches its shell with no exported names (#7246)", () => {
+	const pushed = (exec: string) => {
+		const run = walkGitWith(
+			`export D=${WORKTREE}; ${exec} bash -c 'cd ${SHARED}; cd "$D"; git push'`,
+			{ subs: ["push"], noun: "push", scope: "repo" },
+			{},
+		);
+		return { tree: run.calls[0]?.tree, logged: run.logged };
+	};
+
+	it.each(["exec -c", "exec -cl", "exec -l -c", "exec -a x -c"])(
+		"leaves the inner cd where it stood, its target unresolved: %s",
+		(exec) => {
+			const { tree, logged } = pushed(exec);
+			expect(tree).toBe(SHARED);
+			expect(logged).toHaveLength(1);
+		},
+	);
+
+	it.each(["exec", "exec -l", "exec -a x"])(
+		"walks the inner cd to the exported value: %s",
+		(exec) => {
+			expect(pushed(exec)).toEqual({ tree: WORKTREE, logged: [] });
+		},
+	);
 });
 
 describe("the unresolved-tree record's fourth field (#320)", () => {
@@ -8881,6 +9323,37 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		expect(r.logged).toEqual([]);
 	});
 
+	it.each([
+		`env -i bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+		`sudo bash -c 'cd /b\ngh y'; cd "$UNSET_325" && git checkout x`,
+	])(
+		'keeps judging %s in the cwd past an env-reset child shell, as the bare cd "$UNSET_325" row does (#6814)',
+		(command) => {
+			const r = walkEmpty(command, SHARED);
+			expect(r.out).toContain(`[checkout][${SHARED}]`);
+			expect(r.logged).toEqual([]);
+		},
+	);
+
+	it.each([
+		[`git -C "${braced(`UNSET_325:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`git -C "${braced(`UNSET_325-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`v=; git -C "${braced(`v:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`v=; git -C "${braced(`v-${SHARED}`)}" checkout x`, ELSEWHERE, false],
+		[`git -C "${braced(`UNSET_325:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`git -C "${braced(`UNSET_325+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`v=; git -C "${braced(`v:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`v=; git -C "${braced(`v+${ELSEWHERE}`)}" checkout x`, SHARED, false],
+	])(
+		"settles %s past an operator on an empty or unset name (#7042)",
+		(command, cwd, shared) => {
+			const r = walkEmpty(command, cwd);
+			expect(r.out.includes(`[checkout][${SHARED}]`)).toBe(shared);
+			expect(r.out === "").toBe(!shared);
+			expect(r.logged).toEqual([]);
+		},
+	);
+
 	it("moves on a cd after arithmetic on a provably empty name, which reads as 0 (#6608)", () => {
 		const r = walkEmpty(
 			`echo $(( $UNSET_325 )); cd ${SHARED} && git checkout x`,
@@ -8914,7 +9387,6 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 	it.each([
 		["an unquoted reference", "cd $UNSET_325 && git checkout x"],
 		["a command substitution", 'cd "$(pwd)" && git checkout x'],
-		["an operator form", `git -C "${braced("UNSET_325:-/x")}" checkout x`],
 		[
 			"an assignment it cannot harvest",
 			'declare -l UNSET_325=/x; git -C "$UNSET_325" checkout x',
@@ -8926,6 +9398,10 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		[
 			"a `||`, which may skip an assignment it cannot see",
 			'true || true; git -C "$UNSET_325" checkout x',
+		],
+		[
+			"an operator form past a `||`",
+			`true || true; git -C "${braced("UNSET_325:-/x")}" checkout x`,
 		],
 		["a name assigned from $(…)", 'U=$(pwd); git -C "$U" checkout x'],
 		["a name set empty twice over", 'U=; U=; git -C "$U" checkout x'],
@@ -9023,7 +9499,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
-				{ ...buildPorts(), judged: null, treeClass, log: () => undefined },
+				{ ...buildBase(), judged: null, treeClass, log: noop },
 				{
 					subs: ["checkout"],
 					noun: "branch move",
@@ -9361,6 +9837,131 @@ describe("walkGit follows where a cd leaves the command (#4009)", () => {
 	});
 });
 
+describe("walkGit reads a split script's child shell with only that script's exported names (#6814)", () => {
+	const walk = (command: string) =>
+		walkGitWith(
+			command,
+			{ subs: ["push"], noun: "push", scope: "shared" },
+			{ isDir: () => true, treeClass: () => "shared" },
+		);
+	const pushOpen =
+		"could not resolve the working tree for a git push — push allowed unchecked";
+
+	it.each([
+		[
+			`bash -c $'D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; env -i bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'declare -x D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'true || export D; D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/b",
+			[pushOpen],
+		],
+		[
+			`bash -c $'export D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+		[
+			`bash -c $'export D; D=/c; true || export D; bash -c \\'cd /b; cd "$D"\\ngit push\\''`,
+			"/c",
+			[],
+		],
+	])("walks %s's push in %s, logging %j", (command, tree, logged) => {
+		const run = walk(command);
+		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
+		expect(run.logged).toEqual(logged);
+	});
+});
+
+describe("walkGit hands a child shell the names allexport exported (#6978)", () => {
+	const walk = (command: string) =>
+		walkGitWith(
+			command,
+			{ subs: ["push"], noun: "push", scope: "shared" },
+			{ isDir: () => true, treeClass: () => "shared" },
+		);
+	const pushOpen =
+		"could not resolve the working tree for a git push — push allowed unchecked";
+	const child = `bash -c 'cd /b; cd "$D"\ngit push'`;
+	const grandchild = `bash -c 'D=/c\nbash -c "cd /b; cd \\$D; git push"'`;
+	const inScript = (prefix: string, launch = "bash -c") =>
+		`${launch} $'${prefix}D=/c; bash -c \\'cd /b; cd "$D"\\ngit push\\''`;
+	const launchedWith = (assignment: string) =>
+		`bash -c $'${assignment} bash -c \\'D=/c\\nbash -c "cd /b; cd \\\\$D; git push"\\''`;
+
+	it.each([
+		[`set -a; D=/c; ${child}`, "/c", []],
+		[`set -o allexport; D=/c; ${child}`, "/c", []],
+		[`set -ea; D=/c; ${child}`, "/c", []],
+		[`set -a; D=/c; set +a; ${child}`, "/c", []],
+		[`set -a; set +a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; set +o allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`D=/c; set -a; ${child}`, "/b", [pushOpen]],
+		[`D=/c; ${child}`, "/b", [pushOpen]],
+		[`true || set -a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`true && set -a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; true || set +a; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set "$O"; D=/c; ${child}`, "/b", [pushOpen]],
+		[`(set -a); D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; D=(/c); ${child}`, "/b", [pushOpen]],
+		[`f() { set -a; }; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; f() { set +a; }; f; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a; shopt -uo allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`shopt -so allexport; D=/c; ${child}`, "/c", []],
+		[`shopt -su -o allexport; D=/c; ${child}`, "/b", [pushOpen]],
+		[`set -a | cat; D=/c; ${child}`, "/b", [pushOpen]],
+		[inScript("set -a; "), "/c", []],
+		[inScript("set -o allexport; "), "/c", []],
+		[inScript("set -a; set +a; "), "/b", [pushOpen]],
+		[inScript(""), "/b", [pushOpen]],
+		[inScript("true || set -a; "), "/b", [pushOpen]],
+		[inScript("set -a | cat; "), "/b", [pushOpen]],
+		[inScript("echo | set -a; "), "/b", [pushOpen]],
+		[inScript("shopt -su -o allexport; "), "/b", [pushOpen]],
+		[inScript("", "bash -a -c"), "/c", []],
+		[inScript("", "bash -ac"), "/c", []],
+		[inScript("", "bash -o allexport -c"), "/c", []],
+		[inScript("", "bash -a +a -c"), "/b", [pushOpen]],
+		[inScript("f() { set +a; }; f; ", "bash -a -c"), "/b", [pushOpen]],
+		[launchedWith("aa=1"), "/b", [pushOpen]],
+		[launchedWith("zz=1"), "/b", [pushOpen]],
+		[`set -a; export SHELLOPTS; ${grandchild}`, "/c", []],
+		[`set -a; ${grandchild}`, "/b", [pushOpen]],
+		[`export SHELLOPTS; ${grandchild}`, "/b", [pushOpen]],
+	])("walks %s's push in %s, logging %j", (command, tree, logged) => {
+		const run = walk(command);
+		expect(run.calls.map((c) => c.tree)).toEqual([tree]);
+		expect(run.logged).toEqual(logged);
+	});
+});
+
 describe("walkGit reads the repository variables an export moves (#3997)", () => {
 	const trees = (command: string) =>
 		walkGitRun(command, { scope: "repo" }).calls.map((c) => c.tree);
@@ -9384,12 +9985,55 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
 
+	it("judges a function body's git once, at its definition, doubting an export there that a top-level one settles while the scope settles an assignment in a like body (#3997, #7247, #7259)", () => {
+		expect(
+			trees(`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`),
+		).toEqual([SHARED]);
+		expect(
+			trees(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
+		).toEqual([WORKTREE, SHARED]);
+	});
+
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
 			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
 				(c) => c.tree,
 			),
 		);
+
+	const strictTrees = (command: string) =>
+		walkGitRun(command, { scope: "repo", strict: true }).calls.map(
+			(c) => c.tree,
+		);
+	const held = [WORKTREE, SHARED];
+	const doubted = ["", SHARED];
+	const exportGitDir = `export GIT_DIR=${WORKTREE}/.git`;
+
+	it.each([
+		[`c && ${exportGitDir} && git checkout x`, held],
+		[`c && d && ${exportGitDir} && git checkout x`, held],
+		[`c && ${exportGitDir} && d | git checkout x`, held],
+		[`c && ${exportGitDir}; git checkout x`, doubted],
+		[`c && ${exportGitDir} && d; git checkout x`, doubted],
+		[`c && ${exportGitDir} && d || git checkout x`, doubted],
+		[`c || ${exportGitDir} && git checkout x`, doubted],
+		[`${exportGitDir}; c && unset GIT_DIR && git checkout x`, [SHARED]],
+		[`${exportGitDir}; c && export -n GIT_DIR && git checkout x`, [SHARED]],
+		[`${exportGitDir}; c && unset GIT_DIR; git checkout x`, doubted],
+		[`{ c && ${exportGitDir}; } && git checkout x`, held],
+		[`{ c && ${exportGitDir}; }; git checkout x`, doubted],
+		[`export() { :; }; c && ${exportGitDir} && git checkout x`, doubted],
+		[`export() { :; }; ${exportGitDir}; git checkout x`, doubted],
+		[
+			`f() { c && ${exportGitDir} && git checkout x; }; export() { :; }; f`,
+			doubted,
+		],
+	])(
+		"holds an && export or unset of a git variable for its own chain alone: %s (#7218)",
+		(command, expected) => {
+			expect(strictTrees(command)).toEqual(expected);
+		},
+	);
 
 	it.each([
 		`{ export GIT_DIR=${WORKTREE}/.git; } | cat; git checkout x`,
@@ -10481,6 +11125,24 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 				'echo "$(cat <<E\ndon\'t\nE\nflock "a\nb" true)"; echo "\ngit s"',
 			),
 		).toContain("b");
+	});
+
+	it("reads a backtick on a heredoc line in the body as data, not an open substitution (#6653)", () => {
+		expect(
+			walkedRuns(
+				'echo "$(cat <<E\n`\nE\nflock "a\nb" git push)"; echo "\ngit s"',
+			),
+		).toEqual([
+			"cat",
+			'flock "a',
+			"b",
+			`echo "${quotedWord(3)}`,
+			"cat",
+			`flock ${quotedWord(2)} git push`,
+			`echo ${quotedWord(1)}`,
+			'echo "',
+			"git s",
+		]);
 	});
 });
 
@@ -12022,33 +12684,201 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			buildPorts({ judged: (c) => c.words[0] === "git" }),
 		);
 		expect(refused?.words.join(" ")).toBe("git push");
-		expect(seen).toEqual(["b"]);
+		expect(seen).toEqual([]);
 	});
 
-	it("returns null, handing every command to fn, where nothing judged fell back", () => {
-		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+	it("hands fn only the commands its predicate accepts, on the main and fallback reads (#7321)", () => {
+		const parsed = parseCommand("ls; rm f; echo `a \\`rm g\\` c`; ls h");
 		const seen: string[] = [];
 		expect(
 			walkCommands(
 				parsed,
-				(c) => seen.push(c.words[0] ?? ""),
-				buildPorts({ judged: (c) => c.words[0] === "rm" }),
+				(c) => seen.push(c.words.join(" ")),
+				buildPorts({ judged: (c) => c.words[0] === "ls" }),
 			),
+		).toBeNull();
+		expect(seen).toEqual(["ls", "ls h"]);
+	});
+
+	it("hands every command to fn and refuses none where judged is null", () => {
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+		const seen: string[] = [];
+		expect(
+			walkCommands(parsed, (c) => seen.push(c.words[0] ?? ""), buildPorts()),
 		).toBeNull();
 		expect(seen).toEqual(["b", "ls", "echo", "git"]);
 	});
-});
 
-describe("an eval text read only in part (#6839)", () => {
-	it.each([
-		[`x=a; eval "$y; x=b"; echo $x`, null],
-		[`x=a; eval "$y; z=b"; echo $x`, "a"],
-	])("%s reads $x after the eval as %j", (command, value) => {
-		expect(
-			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
-				([head]) => head === "echo",
-			),
-		).toEqual([["echo", value]]);
+	it("hands observe every command in walk order, each before fn, the fallback-read ones included (#7321)", () => {
+		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`");
+		const order: string[] = [];
+		walkCommands(
+			parsed,
+			(c) => order.push(`fn ${c.words[0]}`),
+			buildPorts({
+				judged: (c) => c.words[0] === "rm",
+				observe: (c) => order.push(`observe ${c.words[0]}`),
+			}),
+		);
+		expect(order).toEqual([
+			"observe ls",
+			"observe rm",
+			"fn rm",
+			"observe ls",
+			"observe a",
+			"observe echo",
+		]);
+	});
+
+	describe("a script fed to a shell on stdin or by -c (#7188)", () => {
+		const Heredoc = `bash <<'E'\nx="a\nb"; git push; echo "\ngit s"\nE`;
+		const HereString = "bash <<< 'echo `a \\`git push\\` c`'";
+		const DashC = "bash -c 'echo `a \\`git push\\` c`'";
+
+		it.each([
+			[Heredoc, "line-split"],
+			[HereString, "nested-backtick"],
+			[DashC, "nested-backtick"],
+		])(
+			"hands the runs of %j the path that read their script",
+			(command, path) => {
+				const runs: [string, string | null][] = [];
+				walkCommands(
+					parseCommand(command),
+					(c) => {
+						expect(c.fallback).toBeNull();
+						for (const run of c.runs())
+							runs.push([run.words.join(" "), run.fallback]);
+					},
+					buildPorts(),
+				);
+				expect(runs).toContainEqual(["git push", path]);
+			},
+		);
+
+		it.each([Heredoc, HereString, DashC])(
+			"returns the judged run of %j as the refusal, never handing its command to fn",
+			(command) => {
+				const seen: string[] = [];
+				const refused = walkCommands(
+					parseCommand(command),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) => c.runs().some((run) => run.words[0] === "git"),
+					}),
+				);
+				expect(refused?.runs().map((run) => run.words.join(" "))).toContain(
+					"git push",
+				);
+				expect(seen).toEqual([]);
+			},
+		);
+
+		it("hands fn a launch its predicate judged through a stop list no fallen run survives", () => {
+			const seen: string[] = [];
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) =>
+							c.runs(["bash"]).some((run) => run.words[0] === "bash"),
+					}),
+				),
+			).toBeNull();
+			expect(seen).toEqual(["bash"]);
+		});
+
+		it("judges the runs a stop list leaves, where none of them fell back", () => {
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					noop,
+					buildPorts({
+						judged: (c) =>
+							c.runs(["bash"]).some((run) => run.words[0] === "git"),
+					}),
+				),
+			).toBeNull();
+		});
+
+		it("neither refuses nor visits the command where its predicate judges no run", () => {
+			const seen: string[] = [];
+			expect(
+				walkCommands(
+					parseCommand(Heredoc),
+					(c) => seen.push(c.words.join(" ")),
+					buildPorts({
+						judged: (c) => c.runs().some((run) => run.words[0] === "rm"),
+					}),
+				),
+			).toBeNull();
+			expect(seen).toEqual([]);
+		});
+
+		it("returns a git call in that script as walkGit's refusal", () => {
+			const calls: string[] = [];
+			const refused = walkGit(
+				parseCommand(Heredoc),
+				(c) => calls.push(c.sub),
+				{
+					...buildBase(),
+					judged: () => true,
+					treeClass,
+					log: noop,
+				},
+				{ subs: ["push"], noun: "push", scope: "shared", unwrap: true },
+			);
+			expect(refused?.fallback).toBe("line-split");
+			expect(calls).toEqual([]);
+		});
+	});
+
+	describe("walkGit's gate and observer (#7321)", () => {
+		const gitWalk = (
+			command: string,
+			judged: GitWalkPorts["judged"],
+			order: string[],
+		) =>
+			walkGit(
+				parseCommand(command),
+				(c) => order.push(`fn ${c.sub}`),
+				{
+					...buildBase(),
+					judged,
+					observe: (c) => order.push(`observe ${c.sub}`),
+					treeClass,
+					log: noop,
+				},
+				{ subs: ["push", "fetch"], noun: "push", scope: "shared" },
+			);
+
+		it("observes every call in order before fn, and hands fn only the calls judged accepts", () => {
+			const order: string[] = [];
+			expect(
+				gitWalk("git fetch; git push", (c) => c.sub === "push", order),
+			).toBeNull();
+			expect(order).toEqual(["observe fetch", "observe push", "fn push"]);
+		});
+
+		it("returns a fallback-read call judged accepts, never handing it to fn", () => {
+			const order: string[] = [];
+			const refused = gitWalk(
+				'git fetch; x="a\nb"; git push; echo "\ngit s"',
+				(c) => c.sub === "push",
+				order,
+			);
+			expect(refused?.sub).toBe("push");
+			expect(order).toEqual(["observe fetch", "observe push"]);
+		});
+
+		it("visits every call and refuses none where judged is null", () => {
+			const order: string[] = [];
+			expect(
+				gitWalk('x="a\nb"; git push; echo "\ngit s"', null, order),
+			).toBeNull();
+			expect(order).toEqual(["observe push", "fn push"]);
+		});
 	});
 });
 
@@ -12078,6 +12908,38 @@ describe("an assignment list assigns each name before the next value expands (#7
 			"pr",
 			"create",
 		]);
+	});
+});
+
+describe("an eval text read only in part (#6839)", () => {
+	it.each([
+		[`x=a; eval "$y; x=b"; echo $x`, null],
+		[`x=a; eval "$y; z=b"; echo $x`, "a"],
+	])("%s reads $x after the eval as %j", (command, value) => {
+		expect(
+			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
+				([head]) => head === "echo",
+			),
+		).toEqual([["echo", value]]);
+	});
+});
+
+describe("local assigns nothing outside a function (#7244)", () => {
+	it.each([
+		["y=gh; local y=ls w=$y; $w pr create", ["$w", "pr", "create"]],
+		["y=gh; local y=ls w=$y; $y pr create", ["gh", "pr", "create"]],
+		["w=gh; local w; $w pr create", ["gh", "pr", "create"]],
+		[`w=ls; eval 'local w=gh'; $w pr create`, ["ls", "pr", "create"]],
+		["f() { y=gh; local y=ls w=$y; $w pr create; }", ["gh", "pr", "create"]],
+		["w=ls; function f { local w=gh; $w pr create; }", ["gh", "pr", "create"]],
+		[`w=ls; f() { eval 'local w=gh'; $w pr create; }`, ["gh", "pr", "create"]],
+		[`x=gh; f() { eval "declare x"; $x pr create; }`, ["$x", "pr", "create"]],
+		[
+			`w=ls; f() { eval 'eval "local w=gh"'; $w pr create; }`,
+			["gh", "pr", "create"],
+		],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
 	});
 });
 
@@ -12152,5 +13014,26 @@ describe("a head behind a wrapper expands as the bare head does, its arguments t
 		expect(lastRun(`d=/x; u=me; ${command}`, { typedArgs: true })).toEqual(
 			words,
 		);
+	});
+});
+
+describe("Command.callers (#6409)", () => {
+	it("names the call segments a replayed body runs under, outermost first", () => {
+		const seen = walkMap(
+			"f() { x; }; g() { f; }; g",
+			(c) => [c.words[0], c.segIdx, c.callers] as const,
+			replayPorts(true),
+		);
+		const at = (word: string) => seen.find(([w]) => w === word)?.[1];
+		expect(
+			seen.filter(([w, , callers]) => w === "x" && callers.length > 0),
+		).toEqual([["x", at("x"), [at("g"), at("f")]]]);
+		expect(seen.filter(([w]) => w === "g")).toEqual([["g", at("g"), []]]);
+	});
+
+	it("is empty on a default walk, which replays no call", () => {
+		expect(
+			walkMap("f() { x; }; f", (c) => c.callers, replayPorts(false)).flat(),
+		).toEqual([]);
 	});
 });

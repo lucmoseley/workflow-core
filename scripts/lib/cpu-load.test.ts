@@ -345,11 +345,47 @@ describe("what counts as a generator", () => {
 			expect(refusal(`while true; do ${body}; done &`)).toBeNull();
 	});
 
-	it("takes a nested loop for a body that blocks", () => {
-		expect(refusal("while true; do while true; do :; done; done &")).toBeNull();
+	it("takes a nested loop for a body that blocks unless it is busy itself (#6342)", () => {
+		expect(refusal("while true; do while true; do :; done; done &")).toBe(
+			refused8("while true; do …; done &"),
+		);
+		expect(
+			refusal("while true; do while ((i < 3)); do :; done; done &"),
+		).toBeNull();
+		for (const loop of [
+			"while true; do sleep 1; while true; do :; done; done &",
+			"while true; do while true; do :; done; sleep 1; done &",
+		])
+			expect(refusal(loop)).toContain(G);
+		expect(
+			refusal(
+				"for i in 1; do for j in 1; do while true; do :; done; done; done &",
+			),
+		).toBe(refused8("while true; do …; done &"));
+		for (const loop of [
+			"while sleep 1; do while true; do echo hi; break; done; done &",
+			"while true; do while true; do :; break; done; sleep 1; done &",
+		])
+			expect(refusal(loop)).toBeNull();
 		expect(refusal("while true; do for i in 1; do :; done; done &")).toBeNull();
 		expect(refusal("while true; do :; done; done &")).toBeNull();
 		expect(refusal("done &")).toBeNull();
+	});
+
+	it("reads a redirect as no command, alone or beside a builtin (#6342)", () => {
+		for (const body of [
+			"if :; then :; fi >/dev/null",
+			"{ :; } >/dev/null",
+			"{ :; } 2>&1 > x",
+			">/dev/null",
+			":>/dev/null",
+			">/dev/null echo",
+			"2>&1 true",
+		])
+			expect(refusal(`while true; do ${body}; done &`)).toContain(G);
+		expect(
+			refusal("while true; do { :; } >/dev/null | cat; done &"),
+		).toBeNull();
 	});
 
 	it("knows a busy header only as `while true`, `while :` and `until false`", () => {
@@ -568,6 +604,11 @@ describe("where it looks", () => {
 		expect(refusal('eval "$CMD"')).toBeNull();
 		expect(refusal("./busy.sh")).toContain(G);
 		expect(refusal("./capped.sh & ./capped.sh")).toContain("two caps add up");
+	});
+
+	it("reads eval's text past one leading `--`, and keeps a word it cannot read as written (#6790)", () => {
+		expect(refusal("eval -- yes")).toContain(G);
+		expect(refusal('eval yes "$CMD"')).toContain(G);
 	});
 
 	it("follows a string or script two shells past the command, and no further", () => {

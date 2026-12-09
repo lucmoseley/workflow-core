@@ -5,6 +5,7 @@ const { expandHome } = require("./home-path.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
+const { perCommand } = require("./per-command.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 const { ghCall, literal, scanFlags } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -65,7 +66,7 @@ const API_VALUE_FLAGS =
 /** @type {Predicate} */
 const dependencyEndpoint = (words, { parsed }) => {
 	let endpoint = "";
-	scanFlags(API_VALUE_FLAGS, words.slice(1), (kind, _name, value) => {
+	scanFlags(API_VALUE_FLAGS, words.slice(1), (kind, { value }) => {
 		if (kind !== "arg") return;
 		endpoint = value;
 		return false;
@@ -91,8 +92,8 @@ const opensNotReady = (words, { parsed, ctx, cmd }) => {
 	scanFlags(
 		"-b --body -F --body-file -R --repo",
 		words.slice(2),
-		(kind, name, value, joined) => {
-			if (kind === "opt") bodyFlag(body, { name, value, joined }, env);
+		(kind, word) => {
+			if (kind === "opt") bodyFlag(body, word, env);
 		},
 	);
 	if (body.fault)
@@ -209,24 +210,24 @@ const API_BODY_FLAGS = "-F --field --input";
 function ghBodyPaths(args, spans) {
 	/** @type {BodyPath[]} */
 	const found = [];
-	/** @param {string} value @param {boolean} joined */
-	const take = (value, joined) =>
+	/** @param {import("./shell-words.js").FlagWord} word */
+	const take = ({ value, joined }) =>
 		found.push({ text: lit(value, spans), tilde: !joined });
 	const [group = "", sub = ""] = args;
 	if (group === "api") {
-		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, name, value, joined) => {
+		scanFlags(API_BODY_FLAGS, args.slice(1), (kind, word) => {
 			if (kind !== "opt") return;
-			const text = lit(value, spans);
-			if (name === "--input") take(value, joined);
+			const text = lit(word.value, spans);
+			if (word.name === "--input") take(word);
 			else if (text.includes("=@"))
 				found.push({ text: text.slice(text.indexOf("=@") + 2), tilde: false });
 		});
 	} else if (group === "issue" && Object.hasOwn(ISSUE_VALUE_FLAGS, sub)) {
 		const spec =
 			ISSUE_VALUE_FLAGS[/** @type {keyof typeof ISSUE_VALUE_FLAGS} */ (sub)];
-		scanFlags(spec, args.slice(2), (kind, name, value, joined) => {
-			if (kind === "opt" && (name === "-F" || name === "--body-file"))
-				take(value, joined);
+		scanFlags(spec, args.slice(2), (kind, word) => {
+			if (kind === "opt" && (word.name === "-F" || word.name === "--body-file"))
+				take(word);
 		});
 	}
 	return found;
@@ -307,15 +308,19 @@ function decide(command, ctx) {
 	const call = { parsed, ctx, jobDirSeen: scanJobDir(parsed, ctx) };
 	/** @type {Set<string>} */
 	const matched = new Set();
-	const fell = walkCommands(parsed, (cmd) => judge(cmd, matched, call), {
-		...ctx,
-		judged: (cmd) => {
-			/** @type {Set<string>} */
-			const rows = new Set();
-			judge(cmd, rows, call);
-			return rows.size > 0;
-		},
+	const rowsOf = perCommand((/** @type {Command} */ cmd) => {
+		/** @type {Set<string>} */
+		const rows = new Set();
+		judge(cmd, rows, call);
+		return rows;
 	});
+	const fell = walkCommands(
+		parsed,
+		(cmd) => {
+			for (const id of rowsOf(cmd)) matched.add(id);
+		},
+		{ ...ctx, judged: (cmd) => rowsOf(cmd).size > 0 },
+	);
 	if (fell !== null) return fallbackDeny(ctx, fell);
 	if (matched.size === 0) return null;
 	const framing = ctx.told(PRELUDE_LATCH)

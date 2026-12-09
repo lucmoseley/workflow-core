@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { entryAt } = require("./list-entry.mts");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { configDir: runningConfigDir } = require("./config-dir.js");
@@ -29,9 +30,9 @@ function base(configDir) {
 			.configDirs()
 			.map((cfg) => path.join(cfg, "adopter-upgrade", "consent"))
 			.sort();
-		const first = dirs[0];
-		if (first === undefined) throw new Error("configDirs() named no directory");
-		value = dirs.find(canHoldState) || first;
+		value =
+			dirs.find(canHoldState) ||
+			entryAt(dirs, 0, "directory configDirs() named");
 	} catch {
 		value = path.join(runningConfigDir(), "adopter-upgrade", "consent");
 	}

@@ -66,6 +66,7 @@ const {
 const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
+const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
@@ -92,7 +93,7 @@ const RULE_SUITE_PAGE = 100;
 const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
-const ANCHOR_FILES = [ANCHORS, "scripts/instruction-surface-anchors.json"];
+const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 
@@ -230,11 +231,11 @@ function carriageReader(root, derived, beat) {
 			return "each dropped commit has a patch twin there";
 		if (isAbsorbedOn(root, sha, of, derived))
 			return "merging the dropped tip there changes only derived files";
-		const by = relandedBy(root, graphOf(of), sha);
-		if (by === null) return null;
-		return by.direct
-			? "a Relands line there names the dropped tip"
-			: `a Relands line there names ${by.named}, a re-land carrying the dropped tip`;
+		const reland = relandedBy(root, graphOf(of), sha);
+		if (reland === null) return null;
+		return reland.direct
+			? `a Relands line in ${reland.by} names the dropped tip`
+			: `a Relands line in ${reland.by} names ${reland.named}, a re-land carrying the dropped tip`;
 	};
 }
 
@@ -259,6 +260,8 @@ function readOtherTrackerRemotes(root) {
  * @param {boolean} [options.suiteRepeats]
  * @param {() => void} [options.beat]
  * @param {(api: string) => unknown} [options.readRuleSuite]
+ * @param {typeof runHook} [options.runGates]
+ * @param {() => string[]} [options.loaded]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -271,6 +274,8 @@ function queueGit(
 		gateGraceMs = HOOK_GRACE_MS,
 		beat = noop,
 		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
+		runGates = runHook,
+		loaded = () => [],
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
@@ -463,7 +468,7 @@ function queueGit(
 		isAncestor: (sha, of) => isAncestor(root, sha, of),
 		hasLanderCode: (sha, of) => {
 			beat();
-			return hasLanderCode(root, sha, of);
+			return hasLanderCode(root, sha, of, loaded());
 		},
 		carriageOf,
 		deleteRef: (branch, sha, remote) => {
@@ -732,7 +737,7 @@ function queueGit(
 				return;
 			}
 			beat();
-			runHook(hook, set, {
+			runGates(hook, set, {
 				dir,
 				limitMs: mergeTimeoutMs,
 				graceMs: gateGraceMs,

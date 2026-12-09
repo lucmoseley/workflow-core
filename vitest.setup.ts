@@ -34,6 +34,9 @@ delete process.env.WFC_MERGE_PARENTS;
 /* #5547 */
 delete process.env.CLAUDE_JOB_DIR;
 
+/* #6712 */
+delete process.env.CLAUDE_CODE_SESSION_ID;
+
 delete process.env.WFC_PASS_STORE_CACHED;
 
 process.env.WFC_GATE_JUDGE = "off";

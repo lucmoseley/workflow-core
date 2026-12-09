@@ -44,6 +44,21 @@ const dispatched = (call: Record<string, unknown>, burn: boolean) => {
 	return `${out.model ?? ""}${out.effort ? ` · ${out.effort}` : ""}`;
 };
 
+interface Editable {
+	classes: Record<string, string>;
+	modes: Record<string, { route: Record<string, unknown> }>;
+}
+
+const readFixture = () => JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+
+const routingWith = (dir: string, edit: (f: Editable) => void) => {
+	const f = readFixture();
+	edit(f);
+	const file = path.join(dir, `routing-${Math.random()}.json`);
+	fs.writeFileSync(file, JSON.stringify(f));
+	vi.stubEnv("WFC_MODEL_ROUTING", file);
+};
+
 const launched = (model: string) => {
 	const r = cli(["launch", model]);
 	expect(r.status, r.stderr).toBe(0);
@@ -121,12 +136,10 @@ describe("remapModel — the table's transform over one Agent call", () => {
 	});
 
 	it("credits burn mode only with a move its rows make that the standard rows do not (#5006)", () => {
-		const routing = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
-		routing.modes.burn.route.opus = routing.modes.standard.route.opus;
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-same-"));
-		const file = path.join(dir, "routing.json");
-		fs.writeFileSync(file, JSON.stringify(routing));
-		vi.stubEnv("WFC_MODEL_ROUTING", file);
+		routingWith(dir, (f) => {
+			f.modes.burn.route.opus = f.modes.standard.route.opus;
+		});
 		try {
 			const out = remapModel({ model: "opus", effort: "low" }, true);
 			expect(out?.input.effort).toBe("high");
@@ -181,22 +194,11 @@ describe("a dispatch inheriting a routed-away session model (#4992)", () => {
 
 describe("a dispatch whose agent type has a per-class row", () => {
 	let dir: string;
-	interface Editable {
-		classes: Record<string, string>;
-		modes: Record<string, { route: Record<string, unknown> }>;
-	}
-	const routingWith = (edit: (f: Editable) => void) => {
-		const f = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
-		edit(f);
-		const file = path.join(dir, `routing-${Math.random()}.json`);
-		fs.writeFileSync(file, JSON.stringify(f));
-		vi.stubEnv("WFC_MODEL_ROUTING", file);
-	};
 	beforeAll(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-class-"));
 	});
 	beforeEach(() =>
-		routingWith((f) => {
+		routingWith(dir, (f) => {
 			f.modes.burn.route.haiku = { to: "haiku", effort: "max" };
 		}),
 	);
@@ -238,6 +240,34 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		expect(burned?.note).toContain("Burn mode moved its model");
 	});
 
+	it.each([
+		["a type whose definition pins no model", { subagent_type: "unpinned" }],
+		["`inherit`", { subagent_type: "concision-reader", model: "inherit" }],
+	])(
+		"routes %s off a routed-away session's model by its standard row, in either mode — #6225's review (a class hit skipped #4992's pin), paired with the not-routed-away case",
+		(_n, call) => {
+			routingWith(dir, (f) => {
+				f.classes.unpinned = "high";
+			});
+			for (const burn of [false, true]) {
+				const r = remapModel(call, burn, "test-sonnet-1[1m]");
+				expect(r?.input).toMatchObject({ model: "opus", effort: "high" });
+				expect(r?.note).toContain("would have inherited");
+				expect(r?.note).toContain("`classes.");
+			}
+		},
+	);
+
+	it("leaves an inheriting dispatch's model alone on a session not routed away", () => {
+		const r = remapModel(
+			{ subagent_type: "concision-reader", model: "inherit" },
+			false,
+			"test-fable-1",
+		);
+		expect(r?.input).toMatchObject({ model: "inherit", effort: "high" });
+		expect(r?.note).not.toContain("on `inherit`");
+	});
+
 	it("is null where the call already runs on the row's model at its effort", () => {
 		expect(
 			remapModel(
@@ -260,7 +290,7 @@ describe("a dispatch whose agent type has a per-class row", () => {
 	});
 
 	it("routes the type by its per-model row alone once the table is empty", () => {
-		routingWith((f) => {
+		routingWith(dir, (f) => {
 			f.classes = {};
 		});
 		expect(dispatched({ subagent_type: "concision-reader" }, false)).toBe(
@@ -409,7 +439,6 @@ describe("a routing file that will not load", () => {
 		);
 		return file;
 	};
-	const fixture = () => JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
 	beforeAll(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-"));
 	});
@@ -420,7 +449,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an alias missing from a mode",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				delete f.modes.burn.route.sonnet;
 				return f;
 			},
@@ -429,7 +458,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an unknown `to`",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modes.standard.route.opus.to = "gpt";
 				return f;
 			},
@@ -438,7 +467,7 @@ describe("a routing file that will not load", () => {
 		[
 			"an effort that is no level",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modes.burn.route.haiku.effort = "huge";
 				return f;
 			},
@@ -447,7 +476,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a settings effort that is null",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.modelSettings.haiku = null;
 				return f;
 			},
@@ -456,7 +485,7 @@ describe("a routing file that will not load", () => {
 		[
 			"no per-class table",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				delete f.classes;
 				return f;
 			},
@@ -465,7 +494,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class row keyed by a fork",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { fork: "high" };
 				return f;
 			},
@@ -474,7 +503,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class row keyed by a prefixed type",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { "workflow-core:concision-reader": "high" };
 				return f;
 			},
@@ -483,7 +512,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a per-class effort that is no level",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.classes = { "concision-reader": "huge" };
 				return f;
 			},
@@ -492,7 +521,7 @@ describe("a routing file that will not load", () => {
 		[
 			"a name two aliases claim",
 			() => {
-				const f = fixture();
+				const f = readFixture();
 				f.models.fable.also = ["opusish"];
 				return f;
 			},
@@ -508,7 +537,7 @@ describe("a routing file that will not load", () => {
 	});
 
 	it("loads an empty per-class table", () => {
-		const f = fixture();
+		const f = readFixture();
 		f.classes = {};
 		const file = write("empty-classes.json", f);
 		expect(loadRouting({ WFC_MODEL_ROUTING: file }).classes).toEqual({});

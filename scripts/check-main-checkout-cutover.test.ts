@@ -83,7 +83,6 @@ const check = (...args: string[]) => {
 		WFC_CLAUDE_BIN: path.join(config, "bin", "claude"),
 		WFC_NPM: path.join(tmp, "npm"),
 	};
-	delete env.CLAUDE_CODE_SESSION_ID;
 	return runInProcess(SCRIPT, args, { cwd: main, env });
 };
 

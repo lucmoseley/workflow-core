@@ -32,11 +32,11 @@ function answer(spec, argv, timeoutMs) {
 
 /**
  * @param {StubSpec} spec
- * @param {NodeJS.Module} shim
+ * @param {boolean} isMain
  * @returns {{ answer: (argv: string[], timeoutMs?: number) => StubAnswer }}
  */
-function stubChecker(spec, shim) {
-	if (require.main === shim) {
+function stubChecker(spec, isMain) {
+	if (isMain) {
 		const r = answer(spec, process.argv.slice(2));
 		if ("status" in r) {
 			process.stdout.write(r.stdout);
@@ -52,9 +52,13 @@ function stubChecker(spec, shim) {
  * @param {StubSpec} spec
  */
 function writeStubChecker(file, spec) {
+	const lib = JSON.stringify(__filename);
+	const args = JSON.stringify(spec);
 	fs.writeFileSync(
 		file,
-		`module.exports = require(${JSON.stringify(__filename)}).stubChecker(${JSON.stringify(spec)}, module);\n`,
+		file.endsWith(".mts")
+			? `import { stubChecker } from ${lib};\nexport const { answer } = stubChecker(${args}, import.meta.main);\n`
+			: `module.exports = require(${lib}).stubChecker(${args}, require.main === module);\n`,
 	);
 }
 

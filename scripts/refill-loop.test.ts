@@ -1030,7 +1030,7 @@ describe("set (#3856)", () => {
 		});
 	});
 
-	it("carries the newest tick's concurrency in status --json (#4062)", async () => {
+	it("carries the newest tick's room in status --json, and no tick's counts where no listing reading is cached (#4062, #7354)", async () => {
 		writeControl();
 		const at = new Date().toISOString();
 		fs.writeFileSync(
@@ -1047,12 +1047,12 @@ describe("set (#3856)", () => {
 		);
 		const r = await run("status", "--json");
 		expect(JSON.parse(r.stdout).concurrency).toEqual({
-			live: 9,
-			ceiling: 9,
-			working: 6,
-			printRuns: 2,
-			waiting: [],
+			live: null,
+			working: null,
+			printRuns: null,
+			waiting: null,
 			listingReadAt: Date.parse(at),
+			room: { admitted: 9, ceiling: 9, boundBy: "memory", at: Date.parse(at) },
 		});
 	});
 

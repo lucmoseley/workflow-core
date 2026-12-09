@@ -27,11 +27,9 @@ const template = defineTemplate(buildTemplate);
 
 const addTests = (n: number, prefix = "lib") => {
 	fs.mkdirSync(path.join(dir, prefix), { recursive: true });
-	for (let i = 0; i < n; i++) {
-		const p = path.join(prefix, `f${i}.test.ts`);
-		fs.writeFileSync(path.join(dir, p), "");
-		git("add", "--", p);
-	}
+	for (let i = 0; i < n; i++)
+		fs.writeFileSync(path.join(dir, prefix, `f${i}.test.ts`), "");
+	git("add", "--", prefix);
 };
 
 const track = (p: string) => {

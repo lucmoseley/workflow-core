@@ -1,12 +1,13 @@
 const path = require("node:path");
 const { buildCutCommand, readCutOver } = require("./cutover.js");
+const { existingDir } = require("./existing-dir.mts");
 const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const { lastLineTerminator } = require("./line-terminators.js");
 const {
 	SHELLS,
 	absolute,
-	literal,
+	decodedWords,
 	programSource,
 } = require("./shell-words.js");
 const { parseCommand, walkCommands, walkGit } = require("./shell-parse.js");
@@ -132,20 +133,6 @@ class GitUnanswered extends Error {}
 
 /**
  * @param {string} p
- * @param {StatKindOf} statKind
- */
-function existingDir(p, statKind) {
-	let d = p;
-	while (statKind(d) !== "dir") {
-		const up = path.dirname(d);
-		if (up === d) return d;
-		d = up;
-	}
-	return d;
-}
-
-/**
- * @param {string} p
  * @param {CoreContext} ctx
  * @param {boolean} [dir]
  * @returns {string | null}
@@ -177,7 +164,7 @@ function refusedPath(p, ctx, dir = false) {
  */
 function interpreterDir(cmd, spans, ctx) {
 	for (const run of cmd.runs(SHELLS)) {
-		const words = run.words.map((w) => literal(w, spans).text);
+		const words = decodedWords(run.words, spans);
 		for (const cwd of run.dirs()) {
 			const dir = runDir(words, cwd, ctx);
 			if (dir !== null) return dir;
@@ -254,7 +241,7 @@ function findWrite(subject, ctx) {
 	const gitFell = walkGit(
 		parsed,
 		(call) => {
-			if (!found && isGitWrite(call)) found = { kind: "git", git: call };
+			found ??= { kind: "git", git: call };
 		},
 		{ ...ctx, judged: isGitWrite },
 		{ subs: WRITERS, noun: "main-checkout write", scope: "shared" },

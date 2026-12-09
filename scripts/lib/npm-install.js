@@ -24,7 +24,7 @@ const {
 } = require("./package-vetting.js");
 const { isUnder } = require("./is-under.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
-const { literal, scanFlags } = require("./shell-words.js");
+const { decodedWords, literal, scanFlags } = require("./shell-words.js");
 
 const NPX_SWITCHES = new Set(
 	"browser always-spawn ignore-existing shell-auto-fallback no-install quiet q version v help h".split(
@@ -316,7 +316,7 @@ function parseTreeWrite(canon) {
 	let fix = false;
 	let prefix = "";
 	let off = false;
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			positional++;
 			if (positional === 1) command = treeCommandOf(value);
@@ -391,7 +391,7 @@ function readInstall(canon) {
 	const specs = [];
 	let ignore = false;
 	let helping = false;
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			if (sub === "") sub = value;
 			else specs.push(value);
@@ -563,7 +563,7 @@ function readNpx(canon) {
 	let helping = false;
 	/** @type {string[]} */
 	const pkgs = [];
-	scanFlags("", canon, (kind, name, value) => {
+	scanFlags("", canon, (kind, { name, value }) => {
 		if (kind === "arg") {
 			if (bin === "") bin = value;
 			return;
@@ -596,7 +596,7 @@ function packageOf(name, value) {
  * @returns {Verdict | null}
  */
 function judgeNpx(echoed, args, st) {
-	const words = args.map((w) => literal(w, st.spans).text);
+	const words = decodedWords(args, st.spans);
 	return judgeBareExec(echoed, npmCanon(npxPreparse(words)), st);
 }
 
@@ -608,7 +608,7 @@ function judgeNpx(echoed, args, st) {
  * @returns {Verdict | null}
  */
 function judgeNpmExec(echoed, args, st) {
-	const canon = npmCanon(args.map((w) => literal(w, st.spans).text));
+	const canon = npmCanon(decodedWords(args, st.spans));
 	const verb = verbOf(canon);
 	if (verb === undefined || !isNpmExec(verb.value)) return null;
 	return judgeBareExec(

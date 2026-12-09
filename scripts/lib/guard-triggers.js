@@ -13,6 +13,7 @@ const {
 	MANIFEST,
 	corePath,
 	expandDispatched,
+	isEnabledOn,
 	readManifest,
 } = require("./guard-cores.js");
 
@@ -174,7 +175,7 @@ function addCore(row, core, note) {
  * @param {Record<string, any>} settings
  * @param {string[]} guardDirs
  * @param {{scope?: "deny" | "nondeny" | "all", event?: "PreToolUse" | "PostToolUse",
- *   manifest?: string, host?: Parameters<typeof import("./guard-cores.js").isDispatchedOn>[2]}} [options]
+ *   manifest?: string, host?: import("./guard-cores.js").DispatchHost}} [options]
  * @returns {Map<string, Trigger>}
  */
 function triggerTable(settings, guardDirs, options = {}) {
@@ -224,12 +225,12 @@ function triggerTable(settings, guardDirs, options = {}) {
 /**
  * @param {string} manifestFile
  * @param {string} event
- * @param {Parameters<typeof import("./guard-cores.js").isDispatchedOn>[2]} host
+ * @param {import("./guard-cores.js").DispatchHost} host
  * @returns {import("./guard-cores.js").CoreRow[]}
  */
 function hostCores(manifestFile, event, host) {
-	return (readManifest(manifestFile)[event] ?? []).filter(
-		(c) => !host.disabled(c.name) && !(c.module && !host.moduleOn(c.module)),
+	return (readManifest(manifestFile)[event] ?? []).filter((c) =>
+		isEnabledOn(c, host),
 	);
 }
 

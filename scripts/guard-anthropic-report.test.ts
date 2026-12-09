@@ -311,6 +311,7 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 		'eval "gh issue create -R anthropics/claude-code"',
 		"x=create; gh issue $x -R anthropics/claude-code",
 		'c="gh issue create -R anthropics/claude-code"; eval "$c"',
+		'eval -- "gh issue create -R anthropics/claude-code"',
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -351,6 +352,12 @@ describe("an unsettled or splitting word after a literal gh (#6032)", () => {
 			emission('eval "gh issue view 5 -R anthropics/claude-code"'),
 		).toBeNull();
 		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+
+	it("passes a command word it cannot read as no eval, since reading every one as eval would judge every command under a fallback (#6790)", () => {
+		expect(
+			emission('$e "gh issue create -R anthropics/claude-code"'),
+		).toBeNull();
 	});
 });
 

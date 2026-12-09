@@ -76,12 +76,17 @@ if (a[0] === "api") {
 		if (fs.existsSync(f("comments-fail"))) no("HTTP 502: Bad Gateway");
 		say([comments()]);
 	}
+	if (a[1] === "repos/acme/widgets/issues" && a.includes("state=open")) {
+		if (fs.existsSync(f("open-fail"))) no("HTTP 502: Bad Gateway");
+		say([JSON.parse(optional("open.json") ?? "[]")]);
+	}
+	if (a[1] === "repos/acme/widgets") say({ open_issues_count: 0 });
 	const parent = a[1] === "repos/acme/widgets/issues/528" || a[1] === "acme/528" ? optional("parent.json") : null;
 	if (parent !== null) say({ ...JSON.parse(parent), body: fs.readFileSync(f("map.md"), "utf8") });
 	no("HTTP 404: Not Found");
 }
 if (a[0] === "issue" && a[1] === "comment") {
-	fs.writeFileSync(f("comments.json"), JSON.stringify([...comments(), { user: { login: "me" }, body: stdin }]));
+	fs.writeFileSync(f("comments.json"), JSON.stringify([...comments(), { user: { login: "me" }, body: stdin, created_at: "2026-12-07T00:00:00Z" }]));
 	say("https://github.com/acme/widgets/issues/534#issuecomment-1\\n");
 }
 if (a[0] === "issue" && a[1] === "close") {
@@ -1492,10 +1497,50 @@ describe("a review record in the close comment (#3846)", () => {
 		expect(posted()).toBe(0);
 	});
 
-	it("adds no comments read for a close that names no record", () => {
+	it("adds no comments read for a close that names no record, beside the second-post check's and the named gates'", () => {
 		setUp();
 		expect(run(DECISION).status).toBe(0);
-		expect(readCalls().filter((c) => c.includes("/comments"))).toHaveLength(1);
+		expect(readCalls().filter((c) => c.includes("/comments"))).toHaveLength(2);
+	});
+});
+
+describe("the gated issues a close names (#6539)", () => {
+	const Gate =
+		"**Gated until:** 2999-12-06 — only the republish to both fixed links is left";
+
+	const putOpen = () =>
+		put("open.json", [
+			{ number: 385, title: "Widen two reference pages", body: `x\n${Gate}\n` },
+			{ number: 400, title: "Never named", body: `x\n${Gate}\n` },
+		]);
+
+	it("prints the gated sibling its parent's body names, with its gate line, and not one left unnamed", () => {
+		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		putOpen();
+		const r = run(DECISION);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("GATES TO RE-JUDGE — #534's close names 1");
+		expect(r.stdout).toContain("#385  Widen two reference pages");
+		expect(r.stdout).toContain(Gate);
+		expect(r.stdout).not.toContain("#400");
+	});
+
+	it("prints the gated issue its resolution comment names", () => {
+		setUp({ parentLabels: null });
+		putOpen();
+		const r = run([], COMMENT.replace("Done.", "Done; overtakes #385."));
+		expect(r.stdout).toContain("#385  Widen two reference pages");
+	});
+
+	it("warns and still closes where the open issues cannot be read", () => {
+		setUp({ map: `${MAP}\n#385\n` });
+		put("open-fail", "");
+		const r = run(DECISION);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain(
+			"#534 is closed, but the open gated issues it names were not read",
+		);
+		expect(JSON.parse(read("issue.json")).state).toBe("closed");
 	});
 });
 

@@ -63,11 +63,9 @@ function judge(run, cmd) {
 	for (const { gh, segment } of ghRuns(cmd)) {
 		const [sub, verb] = gh.args;
 		const echoed = { segment, spans: cmd.spans };
-		if (sub === "issue") {
-			if (verb !== "create") continue;
-			if (readRoadmapOrOpen(run) === null) return;
+		if (sub === "issue" && verb === "create")
 			judgeCreate(run, echoed, gh.args.slice(2));
-		} else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
+		else if (sub === "api") judgeApi(run, echoed, gh.args.slice(1));
 	}
 }
 
@@ -95,10 +93,8 @@ function readRoadmapOrOpen(run) {
 function judgeCreate(run, echoed, args) {
 	/** @type {CreateScan} */
 	const scan = { spans: run.parsed.spans, title: "", unreadable: "" };
-	const scanned = scanFlags(
-		ISSUE_VALUE_FLAGS.create,
-		args,
-		(kind, name, value) => createWord(scan, kind, name, value),
+	const scanned = scanFlags(ISSUE_VALUE_FLAGS.create, args, (kind, word) =>
+		createWord(scan, kind, word),
 	);
 	if (!scanned) return;
 	if (scan.title) judgeTitle(run, echoed, scan.title);
@@ -111,10 +107,9 @@ function judgeCreate(run, echoed, args) {
 /**
  * @param {CreateScan} scan
  * @param {import("./shell-words.js").FlagKind} kind
- * @param {string} name
- * @param {string} value
+ * @param {import("./shell-words.js").FlagWord} word
  */
-function createWord(scan, kind, name, value) {
+function createWord(scan, kind, { name, value }) {
 	if (name === "--help" || name === "-h") return false;
 	const isTitle = name === "--title" || name === "-t";
 	if (kind === "opt" && isTitle) {
@@ -140,7 +135,6 @@ function judgeApi(run, echoed, args) {
 	const { spans } = run.parsed;
 	const method = literal(call.method, spans);
 	const endpoint = literal(call.endpoint, spans);
-	if (readRoadmapOrOpen(run) === null) return;
 	if (!method.known || !endpoint.known || call.input)
 		open(
 			run.ctx,

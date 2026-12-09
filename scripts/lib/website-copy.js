@@ -1,4 +1,5 @@
 const { requiredGroup } = require("./regex-group.mts");
+const { entryAt } = require("./list-entry.mts");
 
 /** @typedef {{ text: string, index: number }} Segment */
 /** @typedef {{ tag: string, fix: string, match: string, line: number, context: string }} Hit */
@@ -339,9 +340,7 @@ function lineIndex(source) {
 		let hi = starts.length - 1;
 		while (lo < hi) {
 			const mid = (lo + hi + 1) >> 1;
-			const start = starts[mid];
-			if (start === undefined)
-				throw new Error(`line index ${mid} is past the last line start`);
+			const start = entryAt(starts, mid, "line start");
 			if (start <= offset) lo = mid;
 			else hi = mid - 1;
 		}

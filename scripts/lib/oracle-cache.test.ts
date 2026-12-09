@@ -12,6 +12,7 @@ import {
 	listedSessionIds,
 	readAgentsForBudget,
 	readAgentsForDisplay,
+	readCachedAgentsForDisplay,
 	sharedSessionIds,
 } from "./agent-liveness.js";
 import { withStopClockLeft } from "./hook-deadline-testkit.ts";
@@ -214,6 +215,15 @@ describe("the shown reading the refill panel polls (#4169)", () => {
 		const fake = countingClaude(listing("a"));
 		const at = aged(fake.bin, 60_000);
 		expect(readAgentsForDisplay().readAt).toBe(at);
+	});
+
+	it("serves a polled reader inside its age, and refuses past it without a spawn (#7354)", () => {
+		const fake = countingClaude(listing("a", "b"));
+		const at = aged(fake.bin, 60_000);
+		expect(readCachedAgentsForDisplay()).toMatchObject({ readAt: at });
+		aged(fake.bin, DISPLAY_MAX_AGE_MS + 1000);
+		expect(readCachedAgentsForDisplay().why).toMatch(/no .* reading/);
+		expect(fake.spawns()).toBe(0);
 	});
 
 	it("spawns past its own age", () => {

@@ -62,6 +62,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/json-shape.mts",
 			"lib/kit-context.js",
 			"lib/lander-on-push.js",
+			"lib/list-entry.mts",
 			"lib/main-checkout.js",
 			"lib/noop.js",
 			"lib/outcome-error.js",

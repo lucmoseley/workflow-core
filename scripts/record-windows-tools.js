@@ -18,8 +18,7 @@ const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE =
-	"usage: record-windows-tools.js cdb|schtasks|powershell|wslpath|desktop-helper";
-const PROBE_TASK = "workflow-core contract probe";
+	"usage: record-windows-tools.js cdb|powershell|wslpath|desktop-helper";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
 
@@ -107,38 +106,11 @@ function recordCdb() {
 	}
 }
 
-function recordSchtasks() {
-	const bin = "/mnt/c/Windows/System32/schtasks.exe";
-	const made = call(bin, [
-		"/Create",
-		"/TN",
-		PROBE_TASK,
-		"/TR",
-		"cmd.exe /c exit 0",
-		"/SC",
-		"ONCE",
-		"/ST",
-		"23:59",
-		"/F",
-	]);
-	if (made.status !== 0)
-		throw new Error(`schtasks /Create exited ${made.status}: ${made.stderr}`);
-	try {
-		return {
-			run: call(bin, ["/Run", "/TN", PROBE_TASK]),
-			missing: call(bin, ["/Run", "/TN", `${PROBE_TASK} absent`]),
-		};
-	} finally {
-		call(bin, ["/Delete", "/TN", PROBE_TASK, "/F"]);
-	}
-}
-
 function recordPowershell() {
-	const ps1 = path.join(diagDir(), "page-combining.ps1");
-	if (!fs.existsSync(ps1))
-		throw new Error(`${ps1} is absent: run scripts/install-combining-trial.sh`);
 	const ps = powershellBin();
 	const cwd = diagDir();
+	if (!fs.existsSync(cwd))
+		throw new Error(`${cwd} is absent: powershell.exe runs from it`);
 	return {
 		command: call(
 			ps,
@@ -148,18 +120,6 @@ function recordPowershell() {
 		failing: call(ps, ["-NoProfile", "-Command", "& 'cmd.exe' /c 'exit 3'"], {
 			cwd,
 		}),
-		check: call(
-			ps,
-			[
-				"-NoProfile",
-				"-ExecutionPolicy",
-				"Bypass",
-				"-File",
-				toWin(ps1),
-				"-Check",
-			],
-			{ cwd },
-		),
 	};
 }
 
@@ -287,7 +247,6 @@ async function recordDesktopHelper() {
 /** @type {Record<string, () => object | Promise<object>>} */
 const RECORDERS = {
 	cdb: recordCdb,
-	schtasks: recordSchtasks,
 	powershell: recordPowershell,
 	wslpath: recordWslpath,
 	"desktop-helper": recordDesktopHelper,

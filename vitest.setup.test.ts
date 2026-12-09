@@ -240,6 +240,37 @@ test("probe", () => {
 	});
 });
 
+describe("the session id a test started from a session sees (#6712)", () => {
+	let dir: string;
+
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-session-env-"));
+		fs.writeFileSync(
+			path.join(dir, "probe.test.ts"),
+			`import fs from "node:fs";
+import path from "node:path";
+test("probe", () => {
+	fs.writeFileSync(
+		path.join(process.env.PROBE_OUT as string, "sid.json"),
+		JSON.stringify({ sid: process.env.CLAUDE_CODE_SESSION_ID ?? null }),
+	);
+});
+`,
+		);
+	});
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+	it("is none, as in CI, where the run starts with one", () => {
+		const seen = runNestedVitest(
+			dir,
+			{ ...process.env, CLAUDE_CODE_SESSION_ID: "sess-6712" },
+			"sid.json",
+			true,
+		);
+		expect(seen).toEqual({ sid: null });
+	});
+});
+
 describe("the setup file's own git call under the read audit (#4932)", () => {
 	let dir: string;
 

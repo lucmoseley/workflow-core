@@ -38,6 +38,8 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
+const { brakeCloseRefusal } = require("./lib/family-brake.mts");
+const { FAMILY_BRAKE_LABEL } = require("./lib/family-brake-label.mts");
 const {
 	buildFindingsRefusal,
 	hasRecordMention,
@@ -54,6 +56,10 @@ const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
+const {
+	buildNamedGatesText,
+	readNamedGates,
+} = require("./lib/named-gates.mts");
 
 const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<one line>"] [--reason completed|"not planned"]`;
 
@@ -317,6 +323,22 @@ function checkFindingsOrFail(comment, repo, n) {
 }
 
 /**
+ * @param {string} comment
+ * @param {string} repo
+ * @param {Issue} issue
+ */
+function checkBrakeFindingsOrFail(comment, repo, issue) {
+	if (!issue.labels.includes(FAMILY_BRAKE_LABEL)) return;
+	checkRefusalOrFail("family brake", issue.number, () =>
+		brakeCloseRefusal(
+			issue.number,
+			readTicketComments(repo, issue.number),
+			comment,
+		),
+	);
+}
+
+/**
  * @param {string} check
  * @param {number} n
  * @param {() => string} refuse
@@ -502,6 +524,26 @@ function retireParentContainer(issue, parent, repo) {
 	return 0;
 }
 
+/**
+ * @param {string} repo
+ * @param {Issue} issue
+ * @param {Issue | null} parent
+ */
+function reportNamedGates(repo, issue, parent) {
+	try {
+		io.out(
+			buildNamedGatesText(
+				issue.number,
+				readNamedGates(repo, { issue, parent }),
+			),
+		);
+	} catch (e) {
+		io.warn(
+			`#${issue.number} is closed, but the open gated issues it names were not read (${parseErrLine(e)}); the refill loop's gate sweep queues their re-judging on its next pass.`,
+		);
+	}
+}
+
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
@@ -517,6 +559,7 @@ function main() {
 	if (issue.state !== "closed") {
 		checkNoOpenChildOrFail(repo, n);
 		checkFindingsOrFail(comment, repo, n);
+		checkBrakeFindingsOrFail(comment, repo, issue);
 	}
 
 	if (!notPlanned) {
@@ -542,6 +585,7 @@ function main() {
 		recordOwnAct("close", repo, n);
 	}
 
+	reportNamedGates(repo, issue, parent);
 	let code = retireParentContainer(issue, parent, repo);
 	if (releaseOwnClaim(io, n) !== 0) code = 1;
 	if (releaseCleanFileClaims(io) !== 0) code = 1;

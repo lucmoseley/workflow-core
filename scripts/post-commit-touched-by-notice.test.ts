@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	hookEnv,
+	buildHookEnv,
 	programs,
 	quietPrograms,
 	type Result,
@@ -55,7 +55,7 @@ describe.each(CHECKERS)(
 		) {
 			const check = stubCheck((_spec, argv) => answer(argv));
 			const r = await STEPS.touchedByRow(checker)(
-				STEPS.buildRunIo({ cwd, env: hookEnv(env) }),
+				STEPS.buildRunIo({ cwd, env: buildHookEnv(env) }),
 				programs,
 			);
 			expect(r.exit).toBe(0);
@@ -68,7 +68,7 @@ describe.each(CHECKERS)(
 			quietPrograms();
 			const check = stubCheck(() => SILENT);
 			const committed = path.join(root, "committed-tree");
-			await runAfterCommit({ cwd: root, env: hookEnv() }, [id], committed);
+			await runAfterCommit({ cwd: root, env: buildHookEnv() }, [id], committed);
 			const [spec, argv, opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
@@ -79,7 +79,7 @@ describe.each(CHECKERS)(
 			const { root } = hookRepo("post-commit-touched-by-real-");
 			expect(
 				await STEPS.touchedByRow(checker)(
-					STEPS.buildRunIo({ cwd: root, env: hookEnv() }),
+					STEPS.buildRunIo({ cwd: root, env: buildHookEnv() }),
 					programs,
 				),
 			).toEqual(SILENT);
@@ -145,7 +145,7 @@ describe.each(CHECKERS)(
 				if (script.endsWith(checker)) throw new Error("boom");
 				return SILENT;
 			});
-			const r = await runAfterCommit({ cwd: root, env: hookEnv() });
+			const r = await runAfterCommit({ cwd: root, env: buildHookEnv() });
 			expect(r.exit).toBe(0);
 			expect(r.stderr).toBe(`after-commit: the ${id} step threw: boom\n`);
 			expect(quiet["report-new-shared-faults.js"]).toHaveBeenCalledOnce();
@@ -158,7 +158,7 @@ describe.each(CHECKERS)(
 			stubCheck((_spec, argv, { script }) =>
 				script.endsWith(checker) ? buildWarnResult(argv) : SILENT,
 			);
-			const r = await runAfterCommit({ cwd: root, env: hookEnv() });
+			const r = await runAfterCommit({ cwd: root, env: buildHookEnv() });
 			expect(r.stdout).toContain("This commit changed a guard");
 		});
 	},

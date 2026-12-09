@@ -13,7 +13,7 @@ const {
 	parseCommand,
 	walkCommands,
 } = require("./shell-parse.js");
-const { literal } = require("./shell-words.js");
+const { decodedWords, literal } = require("./shell-words.js");
 const { readText } = require("./file-read.js");
 const { markersDir } = require("./marker-root.js");
 const { scriptOfNpmLine } = require("./npm-options.js");
@@ -90,7 +90,7 @@ function commandPathWords(command) {
 		parseCommand(command),
 		(cmd) => {
 			for (const run of cmd.runs())
-				words.push(...run.words.map((w) => literal(w, cmd.spans).text));
+				words.push(...decodedWords(run.words, cmd.spans));
 			for (const { target } of cmd.redirects())
 				words.push(literal(target, cmd.spans).text);
 		},

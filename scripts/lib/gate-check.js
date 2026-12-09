@@ -1,4 +1,5 @@
 const { spawnSync } = require("node:child_process");
+const { lastEntry } = require("./list-entry.mts");
 const path = require("node:path");
 
 const { brokenError } = require("./check");
@@ -10,7 +11,12 @@ const {
 } = require("./run-budgeted.js");
 const { now: clockNow } = require("./clock.js");
 const { parseErrorFirstLine } = require("./first-line.js");
-const { docPath, isCoreRepo, scriptPath } = require("./script-path");
+const {
+	coreScriptPath,
+	docPath,
+	isCoreRepo,
+	scriptPath,
+} = require("./script-path");
 const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
@@ -41,11 +47,14 @@ const KILL_AFTER_MS = 5000;
 
 const NOT_STATED = "NOT-STATED";
 
+const RELEASE_ANCESTRY = "RELEASE-ANCESTRY";
+
 const REPAIR_STATES = new Set([
 	"NO-OUTPUT",
 	"NOT-A-COMMAND",
 	"DEAD",
 	"OVER-BUDGET",
+	RELEASE_ANCESTRY,
 ]);
 
 /**
@@ -209,18 +218,6 @@ const OPTIONS_WITH_VALUE = new Set([
 ]);
 const FETCHES = new Set(["fetch", "pull", "remote update"]);
 
-/**
- * #5755
- * @template T
- * @param {T[]} stack
- * @returns {T}
- */
-function topOf(stack) {
-	const top = stack.at(-1);
-	if (top === undefined) throw new Error("gate-check: empty shell stack");
-	return top;
-}
-
 /** @param {string} word */
 const unquoted = (word) => word.replace(/["']/g, "");
 
@@ -285,12 +282,16 @@ function parseGit(words, cwd, envDir) {
 		if (name === "-C") base = gitCheckout(value, base);
 		else if (CHECKOUT_DIR_OPTIONS.has(name)) gitDir = gitCheckout(value, base);
 	}
-	return { dir: gitDir ?? base, sub: words[i], next: words[i + 1] };
+	return {
+		dir: gitDir ?? base,
+		sub: words[i],
+		rest: words.slice(i + 1),
+	};
 }
 
 /**
  * #5755
- * @typedef {{kind: "word", text: string} | {kind: "end" | "pipe" | "open" | "close"}} ShellToken
+ * @typedef {{kind: "word", text: string} | {kind: "end" | "pipe" | "open"} | {kind: "close", substituted: boolean}} ShellToken
  * @typedef {{word: string, quote: string, closer: string}} LexFrame
  */
 class ShellLexer {
@@ -305,7 +306,7 @@ class ShellLexer {
 	}
 
 	get frame() {
-		return topOf(this.frames);
+		return lastEntry(this.frames, "shell frame");
 	}
 
 	/** @param {number} offset */
@@ -393,8 +394,9 @@ class ShellLexer {
 		this.end("end");
 		const { closer } = this.frame;
 		this.frames.pop();
-		this.out.push({ kind: "close" });
-		if (closer !== ")") this.frame.word += SUBSTITUTED;
+		const substituted = closer !== ")";
+		this.out.push({ kind: "close", substituted });
+		if (substituted) this.frame.word += SUBSTITUTED;
 	}
 }
 
@@ -417,13 +419,15 @@ function commandStart(words, cwd) {
 }
 
 /**
- * #5755
+ * #5755 #6790
  * @param {string[]} words
  * @returns {string|undefined}
  */
 function innerScript(words) {
+	const { commandEvalText } = require("./shell-parse.js");
 	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
-	if (words[0] === "eval") return words.slice(1).map(strip).join(" ");
+	const evaled = commandEvalText(words.join(" "));
+	if (typeof evaled !== "symbol" && evaled.text !== null) return evaled.text;
 	if (!SHELLS.has(path.posix.basename(words[0] ?? ""))) return;
 	const script = words[words.indexOf("-c") + 1];
 	return words.includes("-c") && script !== undefined
@@ -462,7 +466,7 @@ function unfetchedReadOf(scope, fetched, piped) {
 	const git = parseGit(words.slice(at + 1), scope.cwd, envDir);
 	const { dir } = git;
 	if (dir === null) return null;
-	if (FETCHES.has(`${git.sub}`) || FETCHES.has(`${git.sub} ${git.next}`))
+	if (FETCHES.has(`${git.sub}`) || FETCHES.has(`${git.sub} ${git.rest[0]}`))
 		fetched.add(dir.key);
 	else if (
 		words.some((w) => w.includes("origin/")) &&
@@ -484,7 +488,7 @@ function unfetchedCheckout(command) {
 	/** @type {ShellScope[]} */
 	const scopes = [{ cwd: null, words: [], piped: false }];
 	for (const token of new ShellLexer(command).lex()) {
-		const scope = topOf(scopes);
+		const scope = lastEntry(scopes, "shell scope");
 		if (token.kind === "word") scope.words.push(token.text);
 		else if (token.kind === "open")
 			scopes.push({ cwd: scope.cwd, words: [], piped: false });
@@ -502,6 +506,10 @@ function unfetchedCheckout(command) {
 	return null;
 }
 
+/** @param {string} script */
+const releaseContainsCommand = (script) =>
+	`\`node ${script} <sha> --pinned-by <owner/repo>\``;
+
 /**
  * @param {string} command
  * @param {string} dir
@@ -509,10 +517,177 @@ function unfetchedCheckout(command) {
 const buildUnfetchedRefusal = (command, dir) => {
 	const ghContentsRead = `\`gh api -H "Accept: application/vnd.github.raw+json" repos/<owner/repo>/contents/<path>\``;
 	const live = isCoreRepo()
-		? `for an adopter's workflow-core pin, \`node ${scriptPath("release-contains.js")} <sha> --pinned-by <owner/repo>\`; for any other file, ${ghContentsRead}`
+		? `for an adopter's workflow-core pin, ${releaseContainsCommand(scriptPath("release-contains.js"))}; for any other file, ${ghContentsRead}`
 		: ghContentsRead;
 	return `the \`check:\` \`${command}\` on the \`**Gated on:**\` line reads an \`origin/\` ref in ${dir}, which nothing fetches, so its reading never changes and no judge is queued when the condition comes true (#5697). Read GitHub live instead: ${live}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 };
+
+const RELEASE_REF =
+	/^(?:(?:refs\/)?tags\/)?v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\^\{\w*\}|[~^]\d*)*$/;
+const PIN_FILE = "settings.json";
+const ANCESTRY_FLAGS = new Map([
+	["merge-base", "--is-ancestor"],
+	["branch", "--contains"],
+	["tag", "--contains"],
+]);
+const DECLARERS = new Set(["export", "readonly", "local", "declare"]);
+
+/**
+ * @typedef {{text: string, pinned: boolean}} PinWord
+ * @typedef {{words: PinWord[], substitutions: boolean[], readsPin: boolean}} PinScope
+ */
+
+/**
+ * @param {PinWord} word
+ * @param {Set<string>} pinVars
+ */
+function isReleaseRef({ text, pinned }, pinVars) {
+	const bare = unquoted(text);
+	const variable = /^\$\{?(\w+)\}?$/.exec(bare)?.[1];
+	return (
+		pinned ||
+		RELEASE_REF.test(bare) ||
+		(variable !== undefined && pinVars.has(variable))
+	);
+}
+
+/**
+ * @param {PinWord[]} assignments
+ * @param {Set<string>} pinVars
+ */
+function recordPinVars(assignments, pinVars) {
+	for (const word of assignments) {
+		const [name = "", value] = word.text.split(/[=](.*)/s);
+		if (value === undefined) continue;
+		const pinned =
+			word.pinned ||
+			value.includes(PIN_FILE) ||
+			isReleaseRef({ text: value, pinned: false }, pinVars);
+		if (pinned) pinVars.add(name);
+		else pinVars.delete(name);
+	}
+}
+
+/**
+ * @param {PinWord[]} scopeWords
+ * @param {Set<string>} pinVars
+ * @returns {string|null}
+ */
+function ancestryTestIn(scopeWords, pinVars) {
+	const at = scopeWords.findIndex(
+		({ text }) => !SHELL_KEYWORDS.has(text) && !ASSIGNMENT.test(text),
+	);
+	recordPinVars(at < 0 ? scopeWords : scopeWords.slice(0, at), pinVars);
+	if (at < 0) return null;
+	const words = scopeWords.slice(at);
+	const texts = words.map(({ text }) => text);
+	if (DECLARERS.has(texts[0] ?? "")) {
+		recordPinVars(words.slice(1), pinVars);
+		return null;
+	}
+	const inner = innerScript(texts);
+	if (inner !== undefined) return findAncestryTest(inner);
+	const git = texts.findIndex(
+		(w, i) => isGitWord(w) && !isGitWord(texts[i + 1] ?? ""),
+	);
+	if (git < 0) return null;
+	const { sub, rest } = parseGit(texts.slice(git + 1), null, null);
+	const flag = ANCESTRY_FLAGS.get(`${sub}`);
+	if (
+		flag === undefined ||
+		!rest.some((w) => w === flag || w.startsWith(`${flag}=`))
+	)
+		return null;
+	const shown = texts.slice(git).join(" ");
+	if (sub === "tag") return shown;
+	const operands = words
+		.slice(words.length - rest.length)
+		.filter(({ text }) => !text.startsWith("-"));
+	return operands.some((w) => isReleaseRef(w, pinVars)) ? shown : null;
+}
+
+/** @param {PinWord} word */
+const readsPin = ({ text, pinned }) => pinned || text.includes(PIN_FILE);
+
+/**
+ * @param {PinScope} scope
+ * @param {string} text
+ * @returns {PinWord}
+ */
+function readPinWord(scope, text) {
+	const count = text.split(SUBSTITUTED).length - 1;
+	return {
+		text,
+		pinned: scope.substitutions.splice(0, count).some(Boolean),
+	};
+}
+
+/**
+ * #6616
+ * @param {string} command
+ * @returns {string|null}
+ */
+function findAncestryTest(command) {
+	/** @type {Set<string>} */
+	const pinVars = new Set();
+	/** @type {PinScope[]} */
+	const scopes = [{ words: [], substitutions: [], readsPin: false }];
+	for (const token of new ShellLexer(command).lex()) {
+		const scope = lastEntry(scopes, "shell scope");
+		if (token.kind === "word") scope.words.push(readPinWord(scope, token.text));
+		else if (token.kind === "open")
+			scopes.push({ words: [], substitutions: [], readsPin: false });
+		else if (token.kind === "close") {
+			const inner = scopes.pop();
+			if (token.substituted)
+				lastEntry(scopes, "shell scope").substitutions.push(
+					inner?.readsPin ?? false,
+				);
+		} else {
+			const words = scope.words.splice(0);
+			scope.readsPin ||= words.some(readsPin);
+			const found = ancestryTestIn(words, pinVars);
+			if (found !== null) return found;
+		}
+	}
+	return null;
+}
+
+const RELEASE_ROOT =
+	"a release is a root commit, so no commit on main is its ancestor (#6616)";
+
+const buildAncestryFix = () =>
+	isCoreRepo()
+		? `${releaseContainsCommand(scriptPath("release-contains.js"))}, which prints \`met:\` or \`unmet:\``
+		: `a gate on the workflow-core issue that ships the commit, whose check is ${releaseContainsCommand(coreScriptPath("release-contains.js"))}`;
+
+/**
+ * @param {string} command
+ * @param {string} git
+ */
+const buildAncestryRefusal = (command, git) =>
+	`the \`check:\` \`${command}\` on the \`**Gated on:**\` line tests a release by git ancestry (\`${git}\`): ${RELEASE_ROOT}. Ask the release instead: ${buildAncestryFix()}. Rule: ${docPath("agents/adopter-upgrade.md")} §Which release carries a commit.`;
+
+/**
+ * @param {string} command
+ * @returns {string|null}
+ */
+function buildAncestryReading(command) {
+	const git = findAncestryTest(command);
+	if (git === null) return null;
+	return `tests a release by git ancestry: \`${git}\`\n${RELEASE_ROOT}\nask the release instead: ${buildAncestryFix()}`;
+}
+
+/**
+ * @param {string} command
+ * @returns {string|null}
+ */
+function shapeFaultOf(command) {
+	const git = findAncestryTest(command);
+	if (git !== null) return buildAncestryRefusal(command, git);
+	const unfetched = unfetchedCheckout(command);
+	return unfetched === null ? null : buildUnfetchedRefusal(command, unfetched);
+}
 
 /**
  * @param {string} [repo]
@@ -553,9 +728,9 @@ function addedCheckVerdict(
 			refusals.push(buildSilentRefusal(gateOn.command, u.why, "NOT-A-COMMAND"));
 			continue;
 		}
-		const unfetched = unfetchedCheckout(u.command);
-		if (unfetched !== null) {
-			refusals.push(buildUnfetchedRefusal(u.command, unfetched));
+		const shapeFault = shapeFaultOf(u.command);
+		if (shapeFault !== null) {
+			refusals.push(shapeFault);
 			continue;
 		}
 		const gate = buildHistoryGate(line, after, u.command, { repo, issue, now });
@@ -724,8 +899,10 @@ module.exports = {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
 	PRINTING_FIX,
+	RELEASE_ANCESTRY,
 	REPAIR_STATES,
 	addedCheckVerdict,
+	buildAncestryReading,
 	parseVerdict,
 	runCheckCommand,
 	unwrap,

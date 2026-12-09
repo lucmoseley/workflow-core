@@ -1,5 +1,6 @@
 // #6740
 const crypto = require("node:crypto");
+const { entryAt } = require("./list-entry.mts");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
@@ -294,11 +295,7 @@ function openDeriveCache(root, { tracked, read, filterOf, say }) {
 	};
 
 	/** @param {number} i */
-	const pathAt = (i) => {
-		const p = paths[i];
-		if (p === undefined) throw new Error(`derive cache: no path at index ${i}`);
-		return p;
-	};
+	const pathAt = (i) => entryAt(paths, i, "derive cache path");
 	const checked = new Int8Array(paths.length);
 	/** @param {number} i */
 	const holdsAt = (i) => {

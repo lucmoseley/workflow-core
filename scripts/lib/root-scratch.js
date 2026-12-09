@@ -1,3 +1,4 @@
+const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { absolute, literal } = require("./shell-words.js");
 const { remedyKind } = require("./scratch-remedy.js");
@@ -136,26 +137,28 @@ function findStray(subject, ctx) {
 		return name === null ? null : { shown: subject, name };
 	}
 	const parsed = parseCommand(subject);
+	const strayOf = perCommand(
+		/** @param {import("./shell-parse.js").Command} cmd @returns {Stray | null} */
+		(cmd) => {
+			for (const t of cmd.writeTargets()) {
+				if (t.mode !== "write") continue;
+				const found = considerTarget(t.target, parsed.spans, ctx);
+				if (found !== null) return found;
+			}
+			return null;
+		},
+	);
 	/** @type {Stray | null} */
 	let stray = null;
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (const t of cmd.writeTargets())
-				if (!stray && t.mode === "write")
-					stray = considerTarget(t.target, parsed.spans, ctx);
+			stray ??= strayOf(cmd);
 		},
 		{
 			...ctx,
 			bareRedirects: true,
-			judged: (cmd) =>
-				cmd
-					.writeTargets()
-					.some(
-						(t) =>
-							t.mode === "write" &&
-							considerTarget(t.target, parsed.spans, ctx) !== null,
-					),
+			judged: (cmd) => strayOf(cmd) !== null,
 		},
 	);
 	return fell === null ? stray : { fell };

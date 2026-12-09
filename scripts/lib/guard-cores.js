@@ -150,23 +150,36 @@ function isAdmitted(row, payload, log) {
 }
 
 /**
+ * @param {Pick<CoreRow, "tools" | "if">} row
+ * @param {Record<string, unknown>} payload
+ * @param {(what: string) => void} [log]
+ */
+const isAdmittedTo = (row, payload, log) =>
+	isCoreFor(row, toolOf(payload)) && isAdmitted(row, payload, log);
+
+/**
+ * @typedef {{ disabled: (name: string) => boolean,
+ *   moduleOn: (module: Module) => boolean }} DispatchHost
+ */
+
+/**
+ * @param {Pick<CoreRow, "name" | "module">} row
+ * @param {DispatchHost} host
+ */
+const isEnabledOn = (row, { disabled, moduleOn }) =>
+	!disabled(row.name) && !(row.module && !moduleOn(row.module));
+
+/**
  * @param {CoreRow} row
  * @param {Record<string, unknown>} payload
- * @param {{ disabled: (name: string) => boolean,
- *   moduleOn: (module: Module) => boolean }} host
+ * @param {DispatchHost} host
  */
-function isDispatchedOn(row, payload, { disabled, moduleOn }) {
-	return (
-		isCoreFor(row, toolOf(payload)) &&
-		isAdmitted(row, payload) &&
-		!disabled(row.name) &&
-		!(row.module && !moduleOn(row.module))
-	);
-}
+const isDispatchedOn = (row, payload, host) =>
+	isAdmittedTo(row, payload) && isEnabledOn(row, host);
 
 /**
  * @param {Record<string, unknown>} payload
- * @param {Parameters<typeof isDispatchedOn>[2]} host
+ * @param {DispatchHost} host
  * @returns {string[]}
  */
 function denyingCoresOn(payload, host) {
@@ -247,6 +260,7 @@ module.exports = {
 	DISPATCH_ENTRY,
 	MANIFEST,
 	MANIFEST_REL,
+	isAdmittedTo,
 	corePath,
 	coresOf,
 	denyingCoresOn,
@@ -254,8 +268,7 @@ module.exports = {
 	readDispatchedCores,
 	expandDispatched,
 	isAdmitted,
-	isCoreFor,
-	isDispatchedOn,
+	isEnabledOn,
 	manifestAt,
 	readManifestRows,
 	modulePath,

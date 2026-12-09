@@ -152,6 +152,7 @@ describe("a refused member's reason (#2500)", () => {
 			}),
 		});
 		expect(r.tried).toEqual([]);
+		expect(r.heldOnAdmission).toBe(true);
 	});
 
 	it("keeps a member the loop's own control refused untried, naming the bar (#6540)", () => {
@@ -163,6 +164,7 @@ describe("a refused member's reason (#2500)", () => {
 			}),
 		});
 		expect(r.tried).toEqual([]);
+		expect(r.heldOnAdmission).toBe(false);
 		expect(r.refused.map((f) => f.reason)).toEqual([
 			`${LOOP_BARRED}a stop was requested`,
 		]);
@@ -461,6 +463,23 @@ describe("launchBatch's records", () => {
 		expect(r.launched[1]).not.toHaveProperty("gate");
 	});
 
+	it.each(["gate", "releaseBump", "repair"] as const)(
+		"carries a member's %s mark into its record (#7233)",
+		(mark) => {
+			const member = {
+				...launch,
+				root: "/home/u/wfc",
+				prompt: "/implement 7",
+				[mark]: true as const,
+			};
+			const r = launchBatch(
+				[member],
+				buildSeededIo([buildEntry(member.prompt, NOW, "job0")]),
+			);
+			expect(r.launched[0]).toMatchObject({ [mark]: true });
+		},
+	);
+
 	it("takes a ledger entry as a launch only from the injected clock's reading on", () => {
 		const member = { ...launch, root: "/home/u/wfc", prompt: "/implement 7" };
 		const at = (ts: number) =>
@@ -653,6 +672,7 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 			{ launch: parked(2), reason: "no free slot" },
 			{ launch: buildMember(3), reason: "no free slot" },
 		]);
+		expect(out.heldOnAdmission).toBe(true);
 	});
 
 	it("asks no re-read for a member routed afresh, which the dispatcher re-reads itself (#3872)", () => {
@@ -723,14 +743,17 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		expect(out.launched[0]).toMatchObject({ jobId: "j-9", limitParks: 1 });
 	});
 
-	it("carries a landing-repair member's mark on to its resume's record (#7133)", () => {
-		const parked = buildMember(1, {
-			parkedRoute: { resume: target },
-			repair: true,
-		});
-		const { out } = run([parked], fakeResume);
-		expect(out.launched[0]).toMatchObject({ jobId: "j-9", repair: true });
-	});
+	it.each(["gate", "releaseBump", "repair"] as const)(
+		"carries a parked member's %s mark on to its resume's record (#7133, #7233)",
+		(mark) => {
+			const parked = buildMember(1, {
+				parkedRoute: { resume: target },
+				[mark]: true,
+			});
+			const { out } = run([parked], fakeResume);
+			expect(out.launched[0]).toMatchObject({ jobId: "j-9", [mark]: true });
+		},
+	);
 
 	it("marks a resume parked on an API error or a limit, and no other, as having nothing to repeat (#3949)", () => {
 		const resumedOn = (parkCause: string | undefined) =>

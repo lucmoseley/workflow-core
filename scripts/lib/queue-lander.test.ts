@@ -90,6 +90,7 @@ const buildFreshDisk = () => ({
 	}[],
 	closed: [] as { ticket: number; main: string }[],
 	closedBy: [] as { ticket: number; ref: string; sha: string; how: string }[],
+	reopened: [] as { ticket: number; left: string }[],
 	titled: new Map<string, number>(),
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
@@ -128,6 +129,7 @@ interface Options {
 	quarantineFault?: () => Error | undefined;
 	findFault?: () => Error | undefined;
 	closeFault?: () => Error | undefined;
+	reopenFault?: () => Error | undefined;
 	owningSessionState?: (name: string) => OwningSessionState;
 	onMain?: readonly string[];
 	twinned?: readonly string[];
@@ -454,6 +456,13 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				disk.closed.push({ ticket, main: by.sha });
 				disk.closedBy.push({ ticket, ...by });
 			},
+			reopenDropTicket: (ticket, _d, left) => {
+				const err = o.reopenFault?.();
+				if (err) throw err;
+				if (disk.tickets.get(ticket) === "open") return;
+				disk.tickets.set(ticket, "open");
+				disk.reopened.push({ ticket, left: left.ref });
+			},
 			fileBaseRed: (sha, files) => {
 				disk.baseRed.push(`${sha} ${files.join(",")}`);
 				return "base-red issue: filed #90";
@@ -533,6 +542,18 @@ const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 		? { line: [batch], search: null, depth: 2, owedAhead: [] }
 		: { line: [], search: batch, depth: 1, owedAhead: [] };
 };
+
+const seedRequeued = (disk: Disk, members: readonly Member[]) =>
+	seed(disk, {
+		...redPathAtRest(),
+		members: [...members],
+		deferred: [],
+		dropped: [],
+		onto: "m0",
+		integration: mergeSha("m0", members),
+		phase: "requeued",
+		ahead: members.map((m) => m.name),
+	});
 
 const batchIn = (disk: Disk) =>
 	disk.pipeline?.search ?? disk.pipeline?.line[0] ?? null;
@@ -2453,6 +2474,11 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.log).toEqual(["close a@a2"]);
 	});
 
+	const buildUnlanded = (): Verdict => ({
+		kind: "unknown",
+		reason: "no run at the sha",
+	});
+
 	const chain = (sha: string, ticket: number, at: number) =>
 		ticketed(sha, ticket, {
 			name: `implement-50-${sha}`,
@@ -2481,10 +2507,11 @@ describe("a drop owed a decision (#4950)", () => {
 		await land(remote, disk, {
 			carried: {
 				"a1@d1":
-					"a Relands line there names b1, a re-land carrying the dropped tip",
+					"a Relands line in c9 names b1, a re-land carrying the dropped tip",
 				"b1@d1": "the dropped tip is in its history",
-				"c1@d1": "a Relands line there names the dropped tip",
+				"c1@d1": "a Relands line in c9 names the dropped tip",
 			},
+			verdict: buildUnlanded,
 		});
 
 		expect(disk.closedBy).toEqual([
@@ -2492,7 +2519,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 9,
 				ref: "queue/implement-50-d",
 				sha: "d1",
-				how: "a Relands line there names the dropped tip",
+				how: "a Relands line in c9 names the dropped tip",
 			},
 			{
 				ticket: 8,
@@ -2504,7 +2531,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 7,
 				ref: "queue/implement-50-d",
 				sha: "d1",
-				how: "a Relands line there names b1, a re-land carrying the dropped tip",
+				how: "a Relands line in c9 names b1, a re-land carrying the dropped tip",
 			},
 		]);
 		expect(disk.log.slice(0, 3)).toEqual([
@@ -2520,7 +2547,41 @@ describe("a drop owed a decision (#4950)", () => {
 		]);
 	});
 
-	it("keeps a queue-carried drop's dropped ref once its ticket closes, so the carrier leaving unlanded loses no work, and reaps it once main carries it (#7117)", async () => {
+	it("keeps a queue-carried drop's dropped ref once its ticket closes, and reaps it once main carries it (#7117)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
+			{ "dropped/implement-50-a1": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [chain("a1", 7, NOW - DAY)];
+
+		await land(remote, disk, {
+			carried: { "a1@d1": "the dropped tip is in its history" },
+			verdict: buildUnlanded,
+		});
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(remote.dropped).toEqual(
+			new Map([["dropped/implement-50-a1", "a1"]]),
+		);
+		expect(
+			disk.drops.map((d) => [d.state, d.settled?.ref, d.reapedAt]),
+		).toEqual([["settled", "queue/implement-50-d", undefined]]);
+
+		remote.refs.delete("implement-50-d");
+		await land(remote, disk, { onMain: ["a1"] });
+
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.reopened).toEqual([]);
+		expect(disk.closed).toEqual([{ ticket: 7, main: "d1" }]);
+		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
+			["main", NOW],
+		]);
+	});
+
+	it("reopens a drop's ticket and keeps its dropped ref once the queue ref it settled in is withdrawn unlanded (#7260)", async () => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
@@ -2531,26 +2592,193 @@ describe("a drop owed a decision (#4950)", () => {
 		disk.drops = [chain("a1", 7, NOW - DAY)];
 		const carried = { "a1@d1": "the dropped tip is in its history" };
 
-		await land(remote, disk, { carried });
+		await land(remote, disk, { carried, verdict: buildUnlanded });
 
 		expect(disk.tickets.get(7)).toBe("closed");
 		remote.refs.delete("implement-50-d");
-		await land(remote, disk, { carried });
+		const { actions } = await land(remote, disk, { carried });
 
+		expect(disk.reopened).toEqual([
+			{ ticket: 7, left: "queue/implement-50-d" },
+		]);
+		expect(disk.tickets.get(7)).toBe("open");
 		expect(remote.dropped).toEqual(
 			new Map([["dropped/implement-50-a1", "a1"]]),
 		);
 		expect(
-			disk.drops.map((d) => [d.state, d.settled?.ref, d.reapedAt]),
-		).toEqual([["settled", "queue/implement-50-d", undefined]]);
+			disk.drops.map((d) => [d.state, d.ticket, d.settled, d.reapedAt]),
+		).toEqual([["ticketed", 7, undefined, undefined]]);
+		expect(
+			actions.flatMap((a) =>
+				a.kind === "unsettle-drop" ? [buildQueueActionLine(a)] : [],
+			),
+		).toEqual([
+			"unsettle-drop dropped/implement-50-a1@a1: queue/implement-50-d@d1 left unlanded, reopening #7",
+		]);
+	});
 
-		await land(remote, disk, { onMain: ["a1"] });
+	it("files a fix ticket in place of one the tracker refuses to reopen once the carrier leaves unlanded (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{ "implement-50-d": { sha: "d1", pushedAt: 4 } },
+			{ "dropped/implement-50-a1": "a1" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [chain("a1", 7, NOW - DAY)];
+		const carried = { "a1@d1": "the dropped tip is in its history" };
 
-		expect(remote.dropped.size).toBe(0);
-		expect(disk.closed).toEqual([{ ticket: 7, main: "d1" }]);
+		await land(remote, disk, { carried, verdict: buildUnlanded });
+		remote.refs.delete("implement-50-d");
+		const { said } = await land(remote, disk, {
+			carried,
+			reopenFault: () => new Error("HTTP 403: locked"),
+		});
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(disk.filed.map((f) => f.drop.sha)).toEqual(["a1"]);
+		expect(disk.drops.map((d) => [d.state, d.ticket])).toEqual([
+			["ticketed", 101],
+		]);
+		expect(remote.dropped.size).toBe(1);
+		expect(said).toContainEqual(
+			expect.stringContaining("#7 not reopened for dropped/implement-50-a1"),
+		);
+	});
+
+	it("keeps a drop settled and its ticket closed where the ticket's state will not read once its carrier leaves, leaving it to the next run (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+
+		const { said } = await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.filed).toEqual([]);
+		expect(disk.drops.map((d) => [d.state, d.ticket])).toEqual([
+			["settled", 7],
+		]);
+		expect(remote.dropped.size).toBe(1);
+		expect(said).toContainEqual(
+			"fix ticket for dropped/implement-50-a1 not reopened, #7's state unread: no issue #7; left for the next run",
+		);
+	});
+
+	it("reaps a drop settled in a queue ref on main, reopening nothing, once its own branch has landed after it though main does not carry its tip (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "closed");
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+		disk.landedAt = [{ name: "implement-50-a1", at: NOW - 1000 }];
+
+		await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
 		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
 			["main", NOW],
 		]);
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("returns a drop to standing under its ticket, reopening nothing, where that ticket was reopened by hand before its carrier left (#7260)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [
+			{
+				...chain("a1", 7, NOW - DAY),
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+		];
+
+		await land(remote, disk);
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.drops.map((d) => [d.state, d.ticket, d.settled])).toEqual([
+			["ticketed", 7, undefined],
+		]);
+		expect(remote.dropped.size).toBe(1);
+	});
+
+	it("reaps an older drop and leaves its shared ticket closed once that ticket is closed by hand while a newer drop of the same branch carries it (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{},
+			{ "dropped/a-a1": "a1", "dropped/a-a2": "a2" },
+		);
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [
+			ticketed("a1", 7, { ref: "dropped/a-a1", at: NOW - 2 * DAY }),
+			ticketed("a2", 7, { ref: "dropped/a-a2", at: NOW - DAY }),
+		];
+		const carried = { "a1@a2": "the dropped tip is in its history" };
+
+		await land(remote, disk, { carried });
+
+		expect(disk.drops.map((d) => d.settled?.ref)).toEqual([
+			"dropped/a-a2",
+			undefined,
+		]);
+		disk.tickets.set(7, "closed");
+		await land(remote, disk, { carried });
+
+		expect(disk.reopened).toEqual([]);
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("reopens an older drop's ticket once the newer drop carrying it has its ticket closed by hand (#7260)", async () => {
+		const remote = buildRemoteOf(
+			"m0",
+			{},
+			{
+				"dropped/implement-50-a1": "a1",
+				"dropped/implement-50-b1": "b1",
+			},
+		);
+		const disk = buildFreshDisk();
+		for (const n of [7, 8]) disk.tickets.set(n, "open");
+		disk.drops = [chain("a1", 7, NOW - 2 * DAY), chain("b1", 8, NOW - DAY)];
+		const carried = { "a1@b1": "the dropped tip is in its history" };
+
+		await land(remote, disk, { carried });
+
+		expect(disk.tickets.get(7)).toBe("closed");
+		disk.tickets.set(8, "closed");
+		await land(remote, disk, { carried });
+
+		expect(disk.reopened).toEqual([
+			{ ticket: 7, left: "dropped/implement-50-b1" },
+		]);
+		expect(remote.dropped).toEqual(
+			new Map([["dropped/implement-50-a1", "a1"]]),
+		);
 	});
 
 	it("closes the older tickets of a three-drop chain that ends in a dropped ref, leaving the newest open and every dropped ref kept (#7117)", async () => {
@@ -2574,7 +2802,7 @@ describe("a drop owed a decision (#4950)", () => {
 		await land(remote, disk, {
 			carried: {
 				"a1@c1":
-					"a Relands line there names b1, a re-land carrying the dropped tip",
+					"a Relands line in c9 names b1, a re-land carrying the dropped tip",
 				"b1@c1": "the dropped tip is in its history",
 			},
 		});
@@ -2590,7 +2818,7 @@ describe("a drop owed a decision (#4950)", () => {
 				ticket: 7,
 				ref: "dropped/implement-50-c1",
 				sha: "c1",
-				how: "a Relands line there names b1, a re-land carrying the dropped tip",
+				how: "a Relands line in c9 names b1, a re-land carrying the dropped tip",
 			},
 		]);
 		expect(disk.tickets.get(9)).toBe("open");
@@ -5078,6 +5306,76 @@ describe("the pipeline (#4556)", () => {
 		);
 	});
 
+	const C = "merge(m0;c1)";
+	const besideSearch = (main: string, green: boolean) => {
+		const remote = buildRemoteOf(main, {
+			a: { sha: "a1", pushedAt: 1 },
+			b: { sha: "b1", pushedAt: 2 },
+			c: { sha: "c1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		disk.pipeline = {
+			line: [
+				{
+					...redPathAtRest(),
+					slot: 1,
+					members: [{ name: "c", sha: "c1", pushedAt: 3 }],
+					deferred: [],
+					dropped: [],
+					onto: "m0",
+					integration: C,
+					phase: "testing",
+				},
+			],
+			search: {
+				...redPathAtRest(),
+				slot: 0,
+				members: [
+					{ name: "a", sha: "a1", pushedAt: 1 },
+					{ name: "b", sha: "b1", pushedAt: 2 },
+				],
+				deferred: [],
+				dropped: [],
+				onto: "m0",
+				integration: "merge(m0;a1,b1)",
+				phase: "isolating",
+				blame: { files: [RedA], base: [], members: ["a", "b"] },
+				isolated: [],
+			},
+			depth: 1,
+			owedAhead: [],
+		};
+		if (green)
+			disk.verdicts.set(verdictKey(C, [], 1), { kind: "green", run: 1 });
+		return land(remote, disk, { verdict: redWhereA });
+	};
+
+	it("lands a green batch in line before the next isolation merge of a red batch's search (#7164)", async () => {
+		const { actions, pushed } = await besideSearch("m0", true);
+
+		expect(kinds(actions).slice(0, 3)).toEqual([
+			"fast-forward-main",
+			"delete-landed-ref",
+			"merge-iso",
+		]);
+		expect(pushed[0]).toBe(C);
+	});
+
+	it("takes a red batch's isolation merge ahead of a batch in line still awaiting its verdict (#7164)", async () => {
+		const { actions } = await besideSearch("m0", false);
+
+		expect(kinds(actions)[0]).toBe("merge-iso");
+	});
+
+	it("records a green batch in line that main already carries before the next isolation merge (#7164)", async () => {
+		const { actions } = await besideSearch(C, true);
+
+		expect(kinds(actions).slice(0, 2)).toEqual([
+			"record-landed",
+			"delete-landed-ref",
+		]);
+	});
+
 	it("cancels a follower's run on a restart that finds its head red, though this run never asked it", async () => {
 		const remote = buildRemoteOf("m0", {
 			a: { sha: "a1", pushedAt: 1 },
@@ -5232,19 +5530,10 @@ describe("the pipeline (#4556)", () => {
 			d: { sha: "d1", pushedAt: 2 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk);
 
@@ -5259,19 +5548,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, { landerCode: ["o1"] });
 
@@ -5286,19 +5566,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5319,19 +5590,10 @@ describe("the pipeline (#4556)", () => {
 			own: { sha: "o1", pushedAt: 4 },
 		});
 		const disk = buildFreshDisk();
-		seed(disk, {
-			...redPathAtRest(),
-			members: [
-				{ name: "a", sha: "a1", pushedAt: 1 },
-				{ name: "c", sha: "c1", pushedAt: 3 },
-			],
-			deferred: [],
-			dropped: [],
-			onto: "m0",
-			integration: "merge(m0;a1,c1)",
-			phase: "requeued",
-			ahead: ["a", "c"],
-		});
+		seedRequeued(disk, [
+			{ name: "a", sha: "a1", pushedAt: 1 },
+			{ name: "c", sha: "c1", pushedAt: 3 },
+		]);
 
 		const { actions } = await land(remote, disk, {
 			landerCode: ["o1"],
@@ -5339,6 +5601,62 @@ describe("the pipeline (#4556)", () => {
 		});
 
 		expect(taken(actions).slice(0, 2)).toEqual([["own@o1"], ["a@a1", "c@c1"]]);
+	});
+
+	it("keeps the place of a passer its own red search holds at a take, taking its next push ahead of a ref that waited beside it, as it takes a re-batched search's passers ahead of a ref that waits beside them (#7232)", async () => {
+		const remote = buildRemoteOf("m0", {
+			own: { sha: "o1", pushedAt: 1 },
+			a: { sha: "a1", pushedAt: 2 },
+			d: { sha: "d1", pushedAt: 3 },
+		});
+		const disk = buildFreshDisk();
+		seedRequeued(disk, [
+			{ name: "own", sha: "o1", pushedAt: 1 },
+			{ name: "a", sha: "a1", pushedAt: 2 },
+		]);
+
+		const { actions } = await land(remote, disk, {
+			parallel: true,
+			landerCode: ["o1"],
+			verdict: (sha) =>
+				sha.includes("o1")
+					? { kind: "red", files: ["scripts/x.test.ts"] }
+					: { kind: "green", run: 1, cleared: [] },
+			gate: (key, ev) =>
+				!key.startsWith("merge(m0;o1):") || ev.includes("ask merge(m0;a1)"),
+			onAsk: (sha, r) => {
+				if (sha === "merge(m0;a1)")
+					r.refs.set("own", { sha: "o2", pushedAt: 4 });
+			},
+		});
+
+		expect(taken(actions)).toEqual([
+			["own@o1"],
+			["a@a1"],
+			["own@o2"],
+			["d@d1"],
+		]);
+	});
+
+	it("takes a passer pushed again after going red in the batch it was taken into beside a ref that waits, in push order, where it takes a re-batched search's passers ahead of a ref that waits beside them (#7232)", async () => {
+		const remote = buildRemoteOf("m0", {
+			p: { sha: "p1", pushedAt: 1 },
+			d: { sha: "d1", pushedAt: 2 },
+		});
+		const disk = buildFreshDisk();
+		seedRequeued(disk, [{ name: "p", sha: "p1", pushedAt: 1 }]);
+
+		const { actions } = await land(remote, disk, {
+			verdict: (sha) =>
+				sha.includes("p1")
+					? { kind: "red", files: ["scripts/x.test.ts"] }
+					: { kind: "green", run: 1, cleared: [] },
+			onAsk: (sha, r) => {
+				if (sha === "m0") r.refs.set("p", { sha: "p2", pushedAt: 3 });
+			},
+		});
+
+		expect(taken(actions)).toEqual([["p@p1"], ["d@d1", "p@p2"]]);
 	});
 });
 

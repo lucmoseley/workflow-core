@@ -289,11 +289,25 @@ const buildGapSegment = (from, less, label) =>
 	from === null || less === null ? [] : [label(Math.max(0, from - less))];
 
 /**
- * @param {number|null} ceiling
- * @param {number|null} live
+ * @param {number} at
+ * @param {number} now
  */
-const buildRoomSegment = (ceiling, live) =>
-	buildGapSegment(ceiling, live, (gap) => `room for ${gap}`);
+const buildReadClock = (at, now) =>
+	now - at <= POLL_MS ? "" : ` at ${buildClock(at, now)}`;
+
+/**
+ * @param {PanelStatus["concurrency"]["room"]} room
+ * @param {number} now
+ */
+const buildRoomSegment = (room, now) =>
+	room === null
+		? []
+		: buildGapSegment(
+				room.ceiling,
+				room.admitted,
+				(gap) =>
+					`room for ${gap}${buildReadClock(room.at, now)}${gap === 0 && room.boundBy ? `, bound by ${room.boundBy}` : ""}`,
+			);
 
 /** @param {number|null} printRuns */
 const buildPrintRunSegment = (printRuns) =>
@@ -303,21 +317,26 @@ const buildPrintRunSegment = (printRuns) =>
  * @param {PanelStatus["concurrency"]} concurrency
  * @param {number} now
  */
-function buildUnreadText({ live, ceiling, listingReadAt }, now) {
+function buildUnreadText({ room, listingReadAt }, now) {
 	return [
 		listingReadAt === null
 			? "Session list unread"
 			: `Session list unread since ${buildClock(listingReadAt, now)}`,
-		...buildRoomSegment(ceiling, live),
+		...buildRoomSegment(room, now),
 	].join(" · ");
 }
 
 /**
  * @param {PanelStatus["concurrency"]} concurrency
  * @param {number} working
+ * @param {number} now
  */
-const buildCountedText = ({ printRuns, live, ceiling, waiting }, working) =>
-	[
+function buildCountedText(
+	{ printRuns, live, waiting, listingReadAt, room },
+	working,
+	now,
+) {
+	const counts = [
 		`${working} working`,
 		...buildPrintRunSegment(printRuns),
 		...buildGapSegment(
@@ -325,12 +344,15 @@ const buildCountedText = ({ printRuns, live, ceiling, waiting }, working) =>
 			working + (printRuns ?? 0),
 			(gap) => `${gap} idle`,
 		),
-		...buildRoomSegment(ceiling, live),
 		...(waiting ?? []).map(
 			(w) =>
 				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
 		),
 	].join(" · ");
+	const readClock =
+		listingReadAt === null ? "" : buildReadClock(listingReadAt, now);
+	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(" · ");
+}
 
 /**
  * @param {PanelStatus} status
@@ -339,7 +361,7 @@ const buildCountedText = ({ printRuns, live, ceiling, waiting }, working) =>
 const buildCountText = ({ concurrency }, now) =>
 	concurrency.working === null
 		? buildUnreadText(concurrency, now)
-		: buildCountedText(concurrency, concurrency.working);
+		: buildCountedText(concurrency, concurrency.working, now);
 
 /**
  * @param {PanelStatus} status

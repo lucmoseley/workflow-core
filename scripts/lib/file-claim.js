@@ -85,9 +85,7 @@ function relay(out, ctx) {
 		ctx.log(
 			`arbiter answered fields a dispatcher part cannot carry — dropped: ${dropped.join(", ")}`,
 		);
-	return typeof said === "string" && said
-		? { context: ctx.corePaths(said) }
-		: null;
+	return typeof said === "string" && said ? { context: said } : null;
 }
 
 /**
@@ -122,7 +120,7 @@ function readAnswer(stdout, ctx) {
 		Object.keys(hso).sort().join() === "additionalContext,hookEventName" &&
 		hso.hookEventName === "PreToolUse" &&
 		typeof said === "string";
-	if (isNote) return { note: ctx.corePaths(said) };
+	if (isNote) return { note: said };
 	return { decision: relay(out, ctx) };
 }
 

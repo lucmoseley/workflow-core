@@ -78,6 +78,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/echo-chain.js",
 			"lib/echo-record-host.js",
 			"lib/entry-input.js",
+			"lib/existing-dir.mts",
 			"lib/file-read.js",
 			"lib/gh-binary.js",
 			"lib/gh-body.js",
@@ -109,12 +110,15 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/kit-context.js",
 			"lib/landing-refs.js",
 			"lib/line-terminators.js",
+			"lib/list-entry.mts",
 			"lib/main-checkout-write.js",
 			"lib/main-checkout.js",
 			"lib/main-rewind.js",
+			"lib/md-fence.mts",
 			"lib/noop.js",
 			"lib/npm-options.js",
 			"lib/outcome-error.js",
+			"lib/per-command.mts",
 			"lib/pgrep-args.js",
 			"lib/posix-ere.js",
 			"lib/practice-note.js",
@@ -190,6 +194,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/dirty-tree.js",
 			"lib/entry-input.js",
 			"lib/exempt-markers.js",
+			"lib/existing-dir.mts",
 			"lib/file-claim-host.js",
 			"lib/file-claim.js",
 			"lib/file-read.js",
@@ -222,11 +227,13 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/kit-context.js",
 			"lib/landing-refs.js",
 			"lib/line-terminators.js",
+			"lib/list-entry.mts",
 			"lib/main-checkout-write.js",
 			"lib/main-checkout.js",
 			"lib/marker-root.js",
 			"lib/noop.js",
 			"lib/outcome-error.js",
+			"lib/per-command.mts",
 			"lib/practice-note.js",
 			"lib/push-refs.js",
 			"lib/qualify-citations.js",
@@ -296,6 +303,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/dirty-tree.js",
 			"lib/entry-input.js",
 			"lib/exempt-markers.js",
+			"lib/existing-dir.mts",
 			"lib/file-claim-host.js",
 			"lib/file-claim.js",
 			"lib/file-read.js",
@@ -333,11 +341,13 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/landing-refs.js",
 			"lib/line-scan.js",
 			"lib/line-terminators.js",
+			"lib/list-entry.mts",
 			"lib/main-checkout-write.js",
 			"lib/main-checkout.js",
 			"lib/marker-root.js",
 			"lib/noop.js",
 			"lib/outcome-error.js",
+			"lib/per-command.mts",
 			"lib/practice-note.js",
 			"lib/push-refs.js",
 			"lib/qualify-citations.js",
@@ -602,6 +612,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/kit-context.js",
 			"lib/landing-pin.js",
 			"lib/landing-refs.js",
+			"lib/list-entry.mts",
 			"lib/loop-jobs.js",
 			"lib/machine-marker.js",
 			"lib/machine-mirrored-rules.js",
@@ -703,6 +714,30 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/round-marker.js",
 		]);
 		expect(r.children).toEqual(plain.children);
+	});
+
+	it("starts one gh issue view per created issue, and no shell, on a gh issue create (#6704)", () => {
+		const response = {
+			stdout: "https://github.com/o/r/issues/7\n",
+			stderr: "",
+			interrupted: false,
+			isImage: false,
+		};
+		const plain = dispatch({
+			hook_event_name: "PostToolUse",
+			...ls,
+			tool_response: response,
+		});
+		const gh = path.join(fx.dir, "gh");
+		fs.writeFileSync(gh, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+		fx.env.WFC_GH = gh;
+		const r = dispatch({
+			hook_event_name: "PostToolUse",
+			tool_name: "Bash",
+			tool_input: { command: "gh issue create -t x -b y" },
+			tool_response: response,
+		});
+		expect(r.children).toEqual([...plain.children, "gh issue"]);
 	});
 
 	it("costs a plain Write these modules and starts", () => {
@@ -812,6 +847,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"lib/landing-pin.js",
 			"lib/landing-refs.js",
 			"lib/line-scan.js",
+			"lib/list-entry.mts",
 			"lib/loop-jobs.js",
 			"lib/machine-marker.js",
 			"lib/machine-mirrored-rules.js",

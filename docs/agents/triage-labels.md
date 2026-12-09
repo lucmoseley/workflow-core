@@ -130,13 +130,13 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 **A `takes:` value overrides a `wayfinder:*` or `kind:` label that disagrees with it** — mantahostels#172 is `wayfinder:task` but takes `/implement`. The older labels stay: machines read them.
 
-**A child of a `wayfinder:map` takes a `wayfinder:<type>`; a child of a `kind:spec` takes `kind:ticket`.** This binds whoever creates the issue, not only `/wayfinder`'s charting step — a ticket spun off a map while working another one needs the label just as much, and that is the path that left mantahostels#134 and mantahostels#135 unlabelled. Backstops: `scripts/place-new-issue.sh` asks at creation — **once per issue, not once per prompt**, since a batch shares one parent but not one disposition (mantahostels#314, the second issue of a batch, which a per-prompt ask left unlabelled; the fix had no ticket of its own) — and `scripts/check-issue-labels.js` reports on `npm run status` and daily from the session-start launcher.
+**A child of a `wayfinder:map` takes a `wayfinder:<type>`; a child of a `kind:spec` takes `kind:ticket`.** This binds whoever creates the issue, not only `/wayfinder`'s charting step — a ticket spun off a map while working another one needs the label just as much, and that is the path that left mantahostels#134 and mantahostels#135 unlabelled. Backstops: the `place-new-issue` core (`scripts/lib/issue-placement.js`) asks at creation — **once per issue, not once per prompt**, since a batch shares one parent but not one disposition (mantahostels#314, the second issue of a batch, which a per-prompt ask left unlabelled; the fix had no ticket of its own) — and `scripts/check-issue-labels.js` reports on `npm run status` and daily from the session-start launcher.
 
 **A spec's `takes:` moves the moment its tickets exist** — `takes:to-tickets` → `takes:children`, since the work now sits on the tickets. `/to-tickets` won't do it: its instructions end *"Do NOT close or modify any parent issue."* The sweep above makes the move, within one session start; move it by hand if you want it now. Left unmoved, the label invites a second `/to-tickets` run that duplicates tickets already created (mantahostels#1663).
 
 ## `origin:<class>`
 
-**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. Provenance, not state: nothing routes on it.
+**Names the flow that filed the issue**, so the weekly ticket-mix review counts origins (#4796). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which ranks apart and alone trips a brake (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
 
 ## `fault-signature`
 
@@ -157,8 +157,14 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 ## `urgent`
 
 <!-- rule:urgent-label:begin -->
-**Anyone may apply the `urgent` label, agent sessions included** — it carries what issue structure cannot see, and holds until the issue closes or someone removes it. It covers its descendants and blockers at any depth (#3250), and an open `bug` ranks urgent unlabelled (#2664), so neither needs labelling. Selection reads and displays it, never writes it (mantahostels#101, mantahostels#111).
+**Anyone may apply the `urgent` label, agent sessions included** — it carries what issue structure cannot see, and holds until the issue closes or someone removes it. It covers its descendants and blockers at any depth (#3250), and an open `bug` ranks urgent unlabelled (#2664), so neither needs labelling. A found-in-passing or code-review `bug` ranks so only with a `**Reached by:**` line (#7118). Selection reads and displays it, never writes it (mantahostels#101, mantahostels#111).
 <!-- rule:urgent-label:end -->
+
+## `family-brake`
+
+**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's first word where that word is a code identifier (`shell-parse:`, `hook-escape`), normalised as `scripts/lib/family-brake.mts` reads it.
+
+**Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.mts`, never by hand. It opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js`, `scripts/pick-next.js` (as `braked`), `guard-issue-create-label` and `scripts/resolve-ticket.js`. Rule: `docs/agents/issue-tracker.md` §Family brake.
 
 ## `waiting:external`
 

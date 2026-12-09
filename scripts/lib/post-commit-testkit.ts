@@ -89,9 +89,8 @@ export const fakeEchoArgv = ({ args }: ProgramIo): Result => ({
 	stderr: "",
 });
 
-export function hookEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
-	const { CLAUDE_CODE_SESSION_ID: _, ...env } = process.env;
-	return { ...env, GIT_INDEX_FILE: ".git/index", ...extra };
+export function buildHookEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+	return { ...process.env, GIT_INDEX_FILE: ".git/index", ...extra };
 }
 
 export const SYNC_ROWS = ROWS.filter((r) => r.id !== "after-commit");

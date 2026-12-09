@@ -18,7 +18,6 @@ let dir = "";
 const run = (script: string, args: string[], session: string | null) => {
 	const env = { ...process.env };
 	if (session) env.CLAUDE_CODE_SESSION_ID = session;
-	else delete env.CLAUDE_CODE_SESSION_ID;
 	const r = runInProcess(script, args, {
 		env,
 		cwd: path.resolve(__dirname, ".."),

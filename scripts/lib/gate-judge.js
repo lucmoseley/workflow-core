@@ -93,9 +93,14 @@ const buildPrompt = (body) =>
  * @typedef {{sentence: string, on: "time"|"data", window: string, basisNamesWindow: boolean}} JudgedWait
  * @typedef {{basis: string, class: "derived"|"inherited"|"restated"|"asserted"}} JudgedBasis
  * @typedef {{waits: JudgedWait[], bases: JudgedBasis[]}} Reading
- * @typedef {import("./issue-gate.js").BasisFault & {by: "patterns"|"model",
- *   on?: JudgedWait["on"], class?: JudgedBasis["class"]}} JudgedFault
- * @typedef {JudgedFault & {words: string, window?: string}} ModelFault
+ * @typedef {(import("./issue-gate.js").NoBasisFault|import("./issue-gate.js").UnnamedWindowFault)
+ *   & {by: "model", on: JudgedWait["on"]}} ModelWaitFault
+ * @typedef {import("./issue-gate.js").NoWarrantFault
+ *   & {by: "model", class: JudgedBasis["class"]}} ModelBasisFault
+ * @typedef {ModelWaitFault|ModelBasisFault} ModelJudged
+ * @typedef {(import("./issue-gate.js").BasisFault & {by: "patterns"})|ModelJudged} JudgedFault
+ * @typedef {(ModelWaitFault & {words: string, window: string})
+ *   |(ModelBasisFault & {words: string})} ModelFault
  * @typedef {import("./issue-gate.js").WordedFault} WordedFault
  */
 
@@ -256,28 +261,28 @@ function readingFaults(body, reading, own) {
 		...waits
 			.filter((w) => !hasBasis || !w.basisNamesWindow)
 			.map(
-				(w) =>
-					/** @type {ModelFault} */ ({
-						kind: hasBasis ? "unnamed-window" : "no-basis",
-						text: hasBasis ? windowText(w) : w.sentence.trim(),
-						by: "model",
-						on: w.on,
-						words: w.sentence,
-						window: w.window.trim(),
-					}),
+				/** @returns {ModelFault} */
+				(w) => ({
+					kind: hasBasis ? "unnamed-window" : "no-basis",
+					text: hasBasis ? windowText(w) : w.sentence.trim(),
+					by: "model",
+					on: w.on,
+					words: w.sentence,
+					window: w.window.trim(),
+				}),
 			),
 		...(facts.writesWindow || waits.length > 0 ? bases : [])
 			.filter((b) => isUnwarranted(b, own))
 			.map(
-				(b) =>
-					/** @type {ModelFault} */ ({
-						kind: "no-warrant",
-						text: b.basis,
-						cited: [],
-						by: "model",
-						class: b.class,
-						words: b.basis,
-					}),
+				/** @returns {ModelFault} */
+				(b) => ({
+					kind: "no-warrant",
+					text: b.basis,
+					cited: [],
+					by: "model",
+					class: b.class,
+					words: b.basis,
+				}),
 			),
 	];
 	const faults = raised.filter(
@@ -376,24 +381,24 @@ const CLASS_SAYS = {
 	asserted: "asserted, giving a reason with no figure behind it",
 };
 
-/** @param {JudgedFault} f */
+/** @param {ModelWaitFault} f */
 const waitsOn = (f) => (f.on === "time" ? "time passing" : "data accumulating");
 
-/** @param {JudgedFault} f */
+/** @param {ModelJudged} f */
 function modelFinding(f) {
 	if (f.kind === "no-basis")
 		return `"${f.text}" makes work wait on ${waitsOn(f)}, and the body gives it no basis (${QUESTION_WAIT})`;
 	if (f.kind === "unnamed-window")
 		return `"${f.text}" is a window the model read as a wait on ${waitsOn(f)}, and no basis names it (${QUESTION_WAIT})`;
-	return `the basis "${f.text}" reads as ${f.class ? CLASS_SAYS[f.class] : "unwarranted"} (${QUESTION_BASIS})`;
+	return `the basis "${f.text}" reads as ${CLASS_SAYS[f.class]} (${QUESTION_BASIS})`;
 }
 
-/** @param {JudgedFault[]} model */
+/** @param {ModelJudged[]} model */
 const findings = (model) => model.map((f) => `- ${modelFinding(f)}`).join("\n");
 
 /**
  * @param {string} reason
- * @param {JudgedFault[]} model
+ * @param {ModelJudged[]} model
  */
 const overrideNote = (reason, model) =>
 	`${OVERRIDE_LEAD} ("${reason}"): ${model.length > 0 ? `it clears the model reading's faults on this body:\n${findings(model)}\n` : "the model reading raised no fault on this body. "}It clears no wording-pattern fault, and \`scripts/check-issue-labels.js\` lists the issue for review as GATE-JUDGE-OVERRIDE.`;
@@ -446,7 +451,7 @@ function readCitedPatterns(body, { own, before, timeoutMs, env, gh }) {
 }
 
 /**
- * @param {JudgedFault[]} model
+ * @param {ModelJudged[]} model
  * @param {boolean} afterPatterns
  * @param {{reason: string}|null} override
  */
@@ -465,7 +470,7 @@ function modelRefusal(model, afterPatterns, override) {
 
 /**
  * @param {import("./issue-gate.js").BasisFault[]} patterns
- * @param {{model: JudgedFault[]}|{fallback: string}|null} read
+ * @param {{model: ModelJudged[]}|{fallback: string}|null} read
  * @param {{reason: string}|null} override
  * @param {string} [citedNote]
  * @returns {GateWriteVerdict}

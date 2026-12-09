@@ -408,8 +408,8 @@ const buildSeatText = (l) =>
 	`on ${buildSeatName(l.seat)}${l.reason ? ` (${l.reason})` : ""}`;
 
 /**
- * @param {{root: string, prompt: string, seat: string, reason?: string,
- *   releaseBump?: true, repair?: true}[]} launches
+ * @param {(import("./launch-marks.mts").LaunchMarks & {root: string,
+ *   prompt: string, seat: string, reason?: string})[]} launches
  */
 const buildLaunchLine = (launches) =>
 	`launch ${launches.map((l) => `${launchName(l)}${l.releaseBump ? " (release bump)" : ""}${l.repair ? " (landing repair, through the open breaker)" : ""} ${buildSeatText(l)}`).join("; ")}`;

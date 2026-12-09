@@ -2,7 +2,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import vitestConfig from "../vitest.config.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
@@ -152,8 +152,6 @@ const template = defineTemplate((dir) => {
 });
 
 beforeEach(() => {
-	/* #6693 */
-	vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 	tmp = mkDirOutsideRepo("checkout-");
 	template.instantiate(tmp);
 	origin = path.join(tmp, "origin.git");

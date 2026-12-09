@@ -65,7 +65,7 @@ function readArgs(args, { sub, spec, table, state, onArg }) {
 	scanFlags(
 		spec,
 		args,
-		(kind, name, value) => {
+		(kind, { name, value }) => {
 			const key = `${kind}:${name}`;
 			if (key === "flag:--help" || key === "flag:-h") {
 				state.helping = true;
@@ -563,7 +563,7 @@ const WALKS = [
 		EVERY_CALL,
 	],
 	[
-		(j, call) => (isReconcileJudged(j, call) ? judgeReconcile(j, call) : null),
+		judgeReconcile,
 		"the reconciliation",
 		"shared",
 		["pull", "merge", "rebase"],

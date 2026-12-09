@@ -139,6 +139,12 @@
 					"text": "is a dot-prefixed file directly at the repo root"
 				},
 				{
+					"id": "node-modules-stray",
+					"core": "guard-node-modules-stray",
+					"kind": "deny",
+					"text": "reroutes module resolution for every process and test sandbox below it"
+				},
+				{
 					"id": "scratch-overwrite",
 					"core": "guard-scratch-overwrite",
 					"kind": "deny",
@@ -1010,6 +1016,12 @@
 					"core": "guard-chrome-merge",
 					"kind": "deny",
 					"text": "This launches a Chrome child with its stderr merged into stdout"
+				},
+				{
+					"id": "biome-route",
+					"core": "guard-biome-route",
+					"kind": "deny",
+					"text": "scan the whole project whatever paths they are given"
 				},
 				{
 					"id": "checker-unwired",

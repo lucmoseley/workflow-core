@@ -242,7 +242,7 @@ function scanClose(run, echoed, words, repo) {
 		comment: "",
 		commentHidden: false,
 	};
-	scanFlags(ISSUE_VALUE_FLAGS.close, words, (kind, name, value) => {
+	scanFlags(ISSUE_VALUE_FLAGS.close, words, (kind, { name, value }) => {
 		const { text, known } = literal(value, run.parsed.spans);
 		if (kind === "arg") readIssue(close, text);
 		else if (kind === "opt") CLOSE_READS.get(name)?.(close, text, known);

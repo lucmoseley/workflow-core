@@ -196,7 +196,6 @@ describe("every seat's state lives in the first seat's store (#383)", () => {
 		);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", seat(".claude2"));
 		vi.stubEnv("WFC_SEAT_KEY", "WFC_TEST_KEY");
-		vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 		expect(store.stateDir()).toBe(stateIn(sb.home));
 	});
 

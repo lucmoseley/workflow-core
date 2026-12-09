@@ -22,6 +22,7 @@ const ORIGINS = /** @type {const} */ ([
 	"repo-checks-script",
 	"disk-watch-script",
 	"stale-run",
+	"family-brake-script",
 	"founder",
 ]);
 
@@ -35,6 +36,7 @@ const SCRIPT_ORIGINS = /** @type {readonly string[]} */ ([
 	"repo-checks-script",
 	"disk-watch-script",
 	"stale-run",
+	"family-brake-script",
 ]);
 
 const ORIGIN_PREFIX = "origin:";

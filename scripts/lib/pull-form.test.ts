@@ -1644,3 +1644,16 @@ describe("a subcommand, wrapper and tree are judged as what they reach (#4009)",
 		});
 	});
 });
+
+describe("a throw from the cut-over read in the reconciliation predicate (#7321)", () => {
+	const buildDown = () => ({
+		...harness().ctx,
+		git: (): GitRead => {
+			throw new Error("git down");
+		},
+	});
+
+	it("escapes decide as the git read's own error", () => {
+		expect(() => decide("git pull --ff-only", buildDown())).toThrow("git down");
+	});
+});

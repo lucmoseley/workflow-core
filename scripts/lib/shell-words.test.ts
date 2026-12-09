@@ -480,7 +480,9 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 				scriptEntry: null,
 				innermostLaunch: null,
 				opensScript: false,
+				fallback: null,
 				envClears: [],
+				scriptVars: null,
 			},
 		]);
 	});
@@ -542,7 +544,9 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptEntry: null,
 			innermostLaunch: null,
 			opensScript: false,
+			fallback: null,
 			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -559,7 +563,9 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptEntry: null,
 			innermostLaunch: null,
 			opensScript: false,
+			fallback: null,
 			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -594,7 +600,9 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 			scriptEntry: null,
 			innermostLaunch: null,
 			opensScript: false,
+			fallback: null,
 			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -823,7 +831,9 @@ describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 			scriptEntry: null,
 			innermostLaunch: null,
 			opensScript: false,
+			fallback: null,
 			envClears: [],
+			scriptVars: null,
 		});
 	});
 
@@ -930,9 +940,11 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
 				launch: { lastpipe: false, lastpipeEnv: false },
 			},
-			innermostLaunch: { lastpipe: false, lastpipeEnv: false },
+			innermostLaunch: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
 			opensScript: false,
+			fallback: null,
 			envClears: [],
+			scriptVars: new Map(),
 		});
 	});
 
@@ -1305,7 +1317,7 @@ describe("commitPathsParse (#2147, #2383)", () => {
 describe("scanFlags", () => {
 	const scan = (spec: string, ...words: string[]) => {
 		const out: string[] = [];
-		scanFlags(spec, words, (kind, name, value) => {
+		scanFlags(spec, words, (kind, { name, value }) => {
 			out.push(`${kind}|${name}|${value}`);
 		});
 		return out;
@@ -1316,7 +1328,7 @@ describe("scanFlags", () => {
 		scanFlags(
 			"-F --body-file -x?",
 			["--body-file=a", "-Fb", "-F=c", "-xd", "--body-file", "e", "-F", "f"],
-			(_kind, name, value, joined) => {
+			(_kind, { name, value, joined }) => {
 				seen.push(`${name}|${value}|${joined}`);
 			},
 		);
@@ -1336,7 +1348,7 @@ describe("scanFlags", () => {
 			scanFlags(
 				"",
 				["-f", "--end-of-options", "--no-force", "--"],
-				(kind, name, value) => {
+				(kind, { name, value }) => {
 					seen.push(`${kind}:${name || value}`);
 				},
 				gitLong,
@@ -1446,19 +1458,23 @@ describe("scanFlags", () => {
 
 	it("stops where the callback returns false, and says so", () => {
 		const seen: string[] = [];
-		const done = scanFlags("-c", ["--title", "--help", "--label"], (_, n) => {
-			seen.push(n);
-			return n !== "--help";
-		});
+		const done = scanFlags(
+			"-c",
+			["--title", "--help", "--label"],
+			(_, { name }) => {
+				seen.push(name);
+				return name !== "--help";
+			},
+		);
 		expect(seen).toEqual(["--title", "--help"]);
 		expect(done).toBe(false);
 	});
 
 	it("stops inside a short-flag bundle too", () => {
 		const seen: string[] = [];
-		const done = scanFlags("-l", ["-qhl", "x"], (_, n) => {
-			seen.push(n);
-			return n !== "-h";
+		const done = scanFlags("-l", ["-qhl", "x"], (_, { name }) => {
+			seen.push(name);
+			return name !== "-h";
 		});
 		expect(seen).toEqual(["-q", "-h"]);
 		expect(done).toBe(false);

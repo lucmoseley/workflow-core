@@ -1,7 +1,6 @@
 const { AGE_UNIT_DAYS, WAITING_LABEL } = require("./frontier-order.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { PARKED_LABEL } = require("./parked.js");
-const { isLoopComment } = require("./loop-comment.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { NOT_STATED, parseVerdict } = require("./gate-check.js");
@@ -41,13 +40,7 @@ const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
-const ROUND = /❓ \*\*Q/;
-const LABEL_TAGS = new Set([
-	"NO-TAKES",
-	"MANY-TAKES",
-	"CONTRADICTED",
-	"HUMAN-UNREVIEWED",
-]);
+const LABEL_TAGS = new Set(["NO-TAKES", "MANY-TAKES", "CONTRADICTED"]);
 const EDGE_TAGS = new Set(["SHIPPED-GATED", "PROSE-BLOCKED"]);
 const CONTAINER_TAGS = new Set(["STALE-CONTAINER", "UNMARKED-CONTAINER"]);
 const PLACEMENT_TAGS = new Set(["UNDISCHARGED-MAP", "UNPLACED"]);
@@ -221,20 +214,6 @@ function labelledAt(timeline, label) {
 }
 
 /**
- * @param {SnapIssue} iss
- * @param {TimelineRow[]} tl
- * @returns {string|null}
- */
-function openRoundAt(iss, tl) {
-	const comments = tl
-		.filter((e) => e.event === "commented")
-		.sort((a, b) => a.created_at.localeCompare(b.created_at));
-	const last = comments.at(-1);
-	if (last) return ROUND.test(last.body ?? "") ? last.created_at : null;
-	return ROUND.test(iss.body) ? iss.createdAt : null;
-}
-
-/**
  * @param {string} body
  * @returns {string}
  */
@@ -304,6 +283,14 @@ function owe(rc, n, text, ageDays) {
 	});
 }
 
+/** @param {SnapIssue} iss @param {string} repo */
+const openBlockerRefs = (iss, repo) => [
+	...iss.blockedBy
+		.filter((b) => b.state === "open")
+		.map((b) => ({ repo: b.repo ?? repo, number: b.number })),
+	...gateRefsOf(iss.body, repo),
+];
+
 /** @param {Snapshot} snap @returns {Map<string, number>} */
 function countHolds(snap) {
 	/** @type {Map<string, number>} */
@@ -312,12 +299,7 @@ function countHolds(snap) {
 		const self = r.tracker;
 		if (!self) continue;
 		for (const iss of r.issues) {
-			const refs = [
-				...iss.blockedBy
-					.filter((b) => b.state === "open")
-					.map((b) => refKey({ repo: b.repo ?? self, number: b.number })),
-				...gateRefsOf(iss.body, self).map(refKey),
-			];
+			const refs = openBlockerRefs(iss, self).map(refKey);
 			for (const k of new Set(refs)) held.set(k, (held.get(k) ?? 0) + 1);
 		}
 	}
@@ -842,30 +824,14 @@ function planOwed(rc, iss, tl) {
 		);
 		return d;
 	};
-	const roundAt = openRoundAt(iss, tl);
-	if (roundAt) return asked(roundAt);
-	if (iss.labels.includes(HUMAN_LABEL))
+	if (iss.labels.includes(HUMAN_LABEL)) {
+		if (openBlockerRefs(iss, rc.repo).length > 0) return null;
 		return asked(labelledAt(tl, HUMAN_LABEL) ?? iss.createdAt);
+	}
 	if (!iss.labels.includes(PARKED_LABEL) || !planParkedOnQuestion(rc, n))
 		return null;
-	if (answeredAfter(tl, labelledAt(tl, PARKED_LABEL)))
-		add(rc, {
-			n,
-			cls: "C5",
-			sig: "parked, answered",
-			text: "parked, its question has a later comment",
-		});
-	else return asked(labelledAt(tl, PARKED_LABEL) ?? iss.createdAt);
-	return null;
+	return asked(labelledAt(tl, PARKED_LABEL) ?? iss.createdAt);
 }
-
-/** @param {TimelineRow[]} tl @param {string|null} since */
-const answeredAfter = (tl, since) =>
-	since !== null &&
-	tl.some(
-		(e) =>
-			e.event === "commented" && e.created_at > since && !isLoopComment(e.body),
-	);
 
 /**
  * @param {RepoCtx} rc @param {SnapIssue} iss @param {TimelineRow[]} tl
@@ -973,12 +939,7 @@ function planAllStuckBlockers(planned) {
  */
 function planStuckBlockers(rc, iss, named) {
 	const refs = new Map(
-		[
-			...iss.blockedBy
-				.filter((e) => e.state === "open")
-				.map((b) => ({ repo: b.repo ?? rc.repo, number: b.number })),
-			...gateRefsOf(iss.body, rc.repo),
-		].map((ref) => [refKey(ref), ref]),
+		openBlockerRefs(iss, rc.repo).map((ref) => [refKey(ref), ref]),
 	);
 	let grew = false;
 	for (const [key, ref] of refs) {

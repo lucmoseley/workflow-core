@@ -16,14 +16,20 @@ import { recordToolWrite } from "./arbiter-tool-record.js";
 import type { FileClaimContext } from "./file-claim.js";
 import { buildHostPorts } from "./file-claim-host.js";
 import { cutWorktree } from "./git-fixture.ts";
-import { loadedCores, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import {
+	dispatchAdmitted,
+	loadedCores,
+	runCore,
+	splitCheckout,
+} from "./guard-core-testkit.ts";
 import { type Adapters, hostAdapters } from "./guard-host-ports.js";
-import { dispatch, type Output } from "./guard-judge.js";
+import type { Output } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
 import { registrationsOf } from "./hook-wiring-testkit.ts";
 import { readHookPersistChars, readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
+import { useScratchCore } from "./scratch-core-testkit.ts";
 
 type Answer =
 	| { ok: true; stdout: string }
@@ -87,7 +93,7 @@ const run = (
 		env,
 		arbiterCheck,
 	};
-	const { output, latches } = dispatch(
+	const { output, latches } = dispatchAdmitted(
 		cores.map((c) => ({ ...c, host: undefined })),
 		{
 			payload,
@@ -374,6 +380,19 @@ describe("the arbiter's verdict reaches the tool", () => {
 		live(sb, "bob");
 		expectAllowNoDeny(run(buildWritePayload(docMap(), { session_id: "bob" })));
 		expect(holderOf("docs/doc-map.md")).toBe("bob");
+	});
+
+	it("names a held host file at the project's path in an adopter whose plugin carries the same path (#6485)", () => {
+		const core = useScratchCore(sb.dir);
+		fs.mkdirSync(path.join(core, "docs"));
+		fs.writeFileSync(path.join(core, "docs/environment.md"), "a\n");
+		const held = path.join(sb.repo, "docs/environment.md");
+		fs.writeFileSync(held, "a\n");
+		store.acquire("docs/environment.md", live(sb, "theirs"));
+		const said = run(buildWritePayload(held)).output?.additionalContext;
+		expect(said).toContain("docs/environment.md is also held by session");
+		expect(said).toContain(`node ${core}/scripts/session-arbiter.js list`);
+		expect(said).not.toContain(`${core}/docs/environment.md`);
 	});
 
 	it("relays a note carrying a field it cannot carry, and names the field dropped (mantahostels#2387)", () => {

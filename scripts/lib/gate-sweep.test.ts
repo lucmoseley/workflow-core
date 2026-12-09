@@ -9,8 +9,10 @@ import {
 	gateSweeper,
 	readGateStore,
 	runCheckGates,
+	runNamedGates,
 	runReleaseDue,
 } from "./gate-sweep.js";
+import { SINCE_SKEW_MS } from "./gh.js";
 import { launchBatch } from "./refill-batch.js";
 import { decideTick, type Launch } from "./refill-decide.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
@@ -22,6 +24,8 @@ const day = 24 * hour;
 
 let dir: string;
 let file: string;
+
+const noCloses = async () => ({ stdout: JSON.stringify({ closes: [] }) });
 
 const throwOnLog = (line: string) => {
 	throw new Error(`unexpected log: ${line}`);
@@ -52,6 +56,7 @@ async function sweepOnce(stdout: string, now = NOW) {
 	const lines: string[] = [];
 	const sweeper = gateSweeper({
 		file,
+		runCloses: noCloses,
 		runRoot: async () => ({ stdout }),
 		log: (l: string) => lines.push(l),
 		cadenceMs: GATE_SWEEP_MS,
@@ -431,6 +436,7 @@ describe("the store across ticks and restarts", () => {
 		const lines: string[] = [];
 		const sweeper = gateSweeper({
 			file,
+			runCloses: noCloses,
 			runRoot: async () => ({
 				stdout: envelope([buildRow(7, "v1.3.15"), buildRow(8, "open")]),
 			}),
@@ -451,6 +457,7 @@ describe("the store across ticks and restarts", () => {
 
 		const restarted = gateSweeper({
 			file,
+			runCloses: noCloses,
 			runRoot: async () => ({ stdout }),
 			log: () => undefined,
 			cadenceMs: GATE_SWEEP_MS,
@@ -479,6 +486,7 @@ describe("never inside a tick", () => {
 		);
 		const sweeper = gateSweeper({
 			file,
+			runCloses: noCloses,
 			runRoot: (root: string) =>
 				runCheckGates(root, { env: process.env, script }),
 			log: () => undefined,
@@ -594,6 +602,16 @@ describe("a closed watch (#5801)", () => {
 		);
 	});
 
+	it("sends a release-ancestry repair to its check-gates.js reading, which names the fix its repo can run, not the printing fix (#6616)", async () => {
+		const { store } = await sweepOnce(
+			envelope([buildRow(5509, "", "RELEASE-ANCESTRY")]),
+		);
+		expect(store.pending[0].prompt).toContain(
+			"unmet, rewrite the check: as its check-gates.js reading names, run check-gates.js --issue 5509",
+		);
+		expect(store.pending[0].prompt).not.toContain("for example");
+	});
+
 	it("words an open issue's prompt without a reopen", async () => {
 		const { store } = await sweepOnce(envelope([buildRow(7, "met: done")]));
 		expect(store.pending[0].prompt).not.toMatch(/reopen|watch:closed/);
@@ -679,5 +697,145 @@ describe("the release-due run each sweep makes (#5435)", () => {
 		expect(await runReleaseDue(dir, { env: process.env, script: broken })).toBe(
 			`release-due in ${dir}: BROKEN: no origin/main`,
 		);
+	});
+});
+
+describe("a close that names a gated issue (#6539)", () => {
+	const closes = (
+		pairs: [number, number[], string?][],
+		unread: number[] = [],
+	) =>
+		JSON.stringify({
+			unread: unread.map((closing) => ({ closing, why: "HTTP 404" })),
+			closes: pairs.map(([closing, gated, closedAt]) => ({
+				closing,
+				closedAt: closedAt ?? "2026-10-21T16:50:00Z",
+				gated: gated.map((number) => ({
+					number,
+					title: "",
+					gateLine: "**Gated until:** 2026-12-06",
+				})),
+			})),
+		});
+
+	async function sweepCloses(
+		stdout: string | { error: string },
+		now = NOW,
+		rows = envelope([]),
+	) {
+		const lines: string[] = [];
+		const since: number[] = [];
+		const sweeper = gateSweeper({
+			file,
+			runRoot: async () => ({ stdout: rows }),
+			runCloses: async (_root: string, from: number) => {
+				since.push(from);
+				return typeof stdout === "string" ? { stdout } : stdout;
+			},
+			log: (l: string) => lines.push(l),
+			cadenceMs: GATE_SWEEP_MS,
+		});
+		await sweeper.startIfDue([WFC], now);
+		return { store: readGateStore(file, throwOnLog), lines, since };
+	}
+
+	it("queues /triage once per (close, gated issue) pair, and a later sweep over the same close queues nothing", async () => {
+		const first = await sweepCloses(closes([[516, [385, 390]]]));
+		expect(first.store.pending.map((j) => [j.number, j.prompt])).toEqual([
+			[385, expect.stringMatching(/^\/triage 385 — #516 closed and named it/)],
+			[390, expect.stringMatching(/^\/triage 390 — #516 closed/)],
+		]);
+		expect(first.lines).toEqual([
+			expect.stringContaining("names gated #385, #390; judgement queued"),
+		]);
+		dropTried(file, [{ root: WFC, issues: [385, 390] }], throwOnLog);
+		const again = await sweepCloses(
+			closes([[516, [385, 390]]]),
+			NOW + GATE_SWEEP_MS,
+		);
+		expect(again.store.pending).toEqual([]);
+	});
+
+	it("queues again for a second close of the same issue", async () => {
+		await sweepCloses(closes([[516, [385]]]));
+		dropTried(file, [{ root: WFC, issues: [385] }], throwOnLog);
+		const reclosed = await sweepCloses(
+			closes([[516, [385], "2026-10-21T17:20:00Z"]]),
+			NOW + GATE_SWEEP_MS,
+		);
+		expect(reclosed.store.pending.map((j) => j.number)).toEqual([385]);
+	});
+
+	it("logs a close it could not read and still moves its start on", async () => {
+		const { lines, store } = await sweepCloses(closes([], [9]));
+		expect(lines).toEqual([
+			expect.stringContaining("closed #9 could not be read"),
+		]);
+		expect(store.closesSince[WFC]).toBe(NOW);
+	});
+
+	it("reads closes from the last close sweep, less the skew, and from one cadence back on the first", async () => {
+		const first = await sweepCloses(closes([]));
+		expect(first.since).toEqual([NOW - GATE_SWEEP_MS - SINCE_SKEW_MS]);
+		const next = await sweepCloses(closes([]), NOW + GATE_SWEEP_MS);
+		expect(next.since).toEqual([NOW - SINCE_SKEW_MS]);
+	});
+
+	it("keeps a date gate's judgement through the next sweep, which check-gates.js never lists", async () => {
+		await sweepCloses(closes([[516, [385]]]));
+		const next = await sweepCloses(closes([]), NOW + GATE_SWEEP_MS);
+		expect(next.store.pending.map((j) => j.number)).toEqual([385]);
+	});
+
+	it("joins a close to a queued Gated on: judgement, and keeps the close when the reading's judgement is pruned", async () => {
+		const { store } = await sweepCloses(
+			closes([[516, [2046]]]),
+			NOW,
+			envelope([buildRow(2046, "3 of 4 runs ended")]),
+		);
+		expect(store.pending).toHaveLength(1);
+		expect(store.pending[0]?.prompt).toMatch(
+			/^\/triage 2046 — its Gated on: reading changed.* Also, #516 closed and named it/,
+		);
+		const pruned = await sweepCloses(closes([]), NOW + GATE_SWEEP_MS);
+		expect(pruned.store.pending.map((j) => j.prompt)).toEqual([
+			expect.stringMatching(/^\/triage 2046 — #516 closed/),
+		]);
+	});
+
+	it("logs a failed read and keeps where the next sweep reads from", async () => {
+		await sweepCloses(closes([]));
+		const failed = await sweepCloses(
+			{ error: "exited 1" },
+			NOW + GATE_SWEEP_MS,
+		);
+		expect(failed.lines).toEqual([
+			expect.stringContaining(`close sweep in ${WFC}: exited 1`),
+		]);
+		expect(failed.store.closesSince[WFC]).toBe(NOW);
+	});
+
+	it("runs named-gates.js with --since, and reads its non-zero exit as a failure", async () => {
+		const script = path.join(dir, "named.js");
+		fs.writeFileSync(
+			script,
+			"process.stdout.write(JSON.stringify({ argv: process.argv.slice(2) })); process.exitCode = Number(process.env.EXIT);",
+		);
+		const ok = await runNamedGates(dir, {
+			env: { ...process.env, EXIT: "0" },
+			since: NOW,
+			script,
+		});
+		expect(ok).toEqual({
+			stdout: JSON.stringify({
+				argv: ["--since", new Date(NOW).toISOString()],
+			}),
+		});
+		const failed = await runNamedGates(dir, {
+			env: { ...process.env, EXIT: "1" },
+			since: NOW,
+			script,
+		});
+		expect(failed).toEqual({ error: "exited 1" });
 	});
 });

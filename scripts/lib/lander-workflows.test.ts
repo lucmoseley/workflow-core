@@ -4,11 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CI_WORKFLOW } from "./ci-workflow.js";
+import { readText } from "./file-read.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	GROUP_STEP,
 	NAMED_JOB,
+	RETRY_HANDOFF,
+	RETRY_STEP,
 	RUNNER_STEPS,
 	SHARD_JOB,
 	SUITE_PASSED_JOB,
@@ -18,7 +21,12 @@ import {
 	LANDER_SUITE_WORKFLOW,
 	renderLanderWorkflows,
 } from "./lander-workflows.js";
-import { parseFailingFiles } from "./suite-output.js";
+import {
+	CLEARED,
+	parseFailingFiles,
+	STILL_FAILING,
+	SUITE_NOT_RUN_EXIT,
+} from "./suite-output.js";
 import { upgrade } from "./upgrade-walk.js";
 import { parseWorkflow } from "./workflow-yaml-testkit.ts";
 
@@ -264,6 +272,37 @@ describe("the job contract the Actions tester reads", () => {
 				(job.steps ?? []).map((s) => (s as { name?: string }).name),
 			).toContain(GROUP_STEP);
 	});
+
+	it("retries each shard's failed files once after its group, on a batch ref, through env and never an expression in `run:` (#7423)", () => {
+		const shards = Object.values(suite?.jobs ?? {}).filter((j) =>
+			SHARD_JOB.test(j.name ?? ""),
+		);
+		expect(shards.length).toBe(2);
+		for (const job of shards) {
+			const steps = job.steps ?? [];
+			const at = steps.findIndex((s) => s.name === GROUP_STEP);
+			const groupStep = steps[at];
+			const retryStep = steps[at + 1];
+			expect(retryStep?.name).toBe(RETRY_STEP);
+			expect(groupStep?.["continue-on-error"]).toBeUndefined();
+			expect(groupStep?.env?.[RETRY_HANDOFF.env]).toBe(
+				expr("startsWith(github.ref_name, 'lander/batch-')"),
+			);
+			expect(retryStep?.if).toBe(
+				expr(
+					`!cancelled() && steps.${groupStep?.id}.outputs.${RETRY_HANDOFF.output} == 'true'`,
+				),
+			);
+			expect(retryStep?.run).toContain(`"$RUNNER_TEMP/${RETRY_HANDOFF.list}"`);
+		}
+		const namedSteps = Object.values(named?.jobs ?? {}).flatMap(
+			(j) => j.steps ?? [],
+		);
+		for (const s of [...shards.flatMap((j) => j.steps ?? []), ...namedSteps])
+			expect(s.run ?? "").not.toContain("${{");
+		expect(namedSteps.map((s) => s.name)).not.toContain(RETRY_STEP);
+		expect(JSON.stringify(namedSteps)).not.toContain(RETRY_HANDOFF.env);
+	});
 });
 
 describe("lander-ci.js, each job's step", () => {
@@ -272,17 +311,19 @@ let red = false;
 const named = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const shard = process.argv.find((a) => a.startsWith("--shard="));
 fs.appendFileSync("ran.txt", (shard ?? "whole") + " " + named.join(" ") + "\\n");
+if (process.argv.includes("--nameless")) process.exit(1);
 for (const f of named) if (f.includes("red")) { red = true; console.log(f.endsWith(".py") ? "FAILED " + f + "::test_x - AssertionError" : " FAIL  " + f + " > it fails"); }
 process.exit(red ? 1 : 0);
 `;
-	const lander = (...args: string[]) => {
+	const landerWith = (extra: NodeJS.ProcessEnv, ...args: string[]) => {
 		const { WFC_MODULES: _, ...env } = process.env;
 		return keptSpawn("fd").spawnSync(process.execPath, [SCRIPT, ...args], {
 			cwd: root,
-			env: { ...env, CLAUDE_PROJECT_DIR: root },
+			env: { ...env, CLAUDE_PROJECT_DIR: root, ...extra },
 			encoding: "utf8",
 		});
 	};
+	const lander = (...args: string[]) => landerWith({}, ...args);
 	beforeEach(() => {
 		repoTemplate.instantiate(root);
 		write(root, "run.js", fakeRunner);
@@ -323,6 +364,203 @@ process.exit(red ? 1 : 0);
 			"red.check.js",
 			"red_test.py",
 		]);
+	});
+
+	describe("the group's hand-off to the retry step on a batch ref (#7423)", () => {
+		const groupRunner = `const fs = require("node:fs");
+process.stdout.write(fs.readFileSync("group-out.txt", "utf8"));
+process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
+`;
+		let temp: string;
+		let output: string;
+		const list = () => path.join(temp, RETRY_HANDOFF.list);
+		const group = (handOff: boolean) =>
+			landerWith(
+				{
+					RUNNER_TEMP: temp,
+					GITHUB_OUTPUT: output,
+					[RETRY_HANDOFF.env]: String(handOff),
+				},
+				"group",
+				"1/1",
+			);
+		const red = (out: string, code = 1) => {
+			write(root, "group-out.txt", out);
+			write(root, "group-exit.txt", String(code));
+		};
+		const readOutput = () => {
+			const got = readText(output);
+			return got.state === "read" ? got.data : "";
+		};
+		beforeEach(() => {
+			write(root, "group.js", groupRunner);
+			temp = path.join(tmp, "runner-temp");
+			fs.mkdirSync(temp, { recursive: true });
+			output = path.join(tmp, "github-output");
+			config({
+				commands: { full_test: "node group.js", test: "node run.js" },
+			});
+		});
+		const twoRed = " FAIL  red.check.js > it\n FAIL  a.check.js > it\n";
+
+		it("hands a red naming files in the tree to the retry step, warning which, and passes", () => {
+			red(`${twoRed} FAIL  gone.check.js > it\n`);
+			const r = group(true);
+			expect(r.status).toBe(0);
+			expect(fs.readFileSync(list(), "utf8").trim().split("\n")).toEqual([
+				"red.check.js",
+				"a.check.js",
+			]);
+			expect(readOutput()).toBe(`${RETRY_HANDOFF.output}=true\n`);
+			expect(r.stdout).toMatch(
+				new RegExp(
+					`^::warning title=${GROUP_STEP}::.*"${RETRY_STEP}": red\\.check\\.js, a\\.check\\.js$`,
+					"m",
+				),
+			);
+		});
+
+		it.each([
+			{
+				where: "the mode is off",
+				out: twoRed,
+				code: 1,
+				handOff: false,
+				why: "lander-ci: node group.js failed\n",
+			},
+			{
+				where: "the red names no file",
+				out: "boom\n",
+				code: 1,
+				handOff: true,
+				why: "named no failing file",
+			},
+			{
+				where: "the group ends without a verdict",
+				out: twoRed,
+				code: SUITE_NOT_RUN_EXIT,
+				handOff: true,
+				why: "refused before the suite ran",
+			},
+		])(
+			"fails, handing nothing, where $where",
+			({ out, code, handOff, why }) => {
+				red(out, code);
+				const r = group(handOff);
+				expect(r.status).toBe(1);
+				expect(fs.existsSync(list())).toBe(false);
+				expect(readOutput()).toBe("");
+				expect(r.stderr).toContain(why);
+			},
+		);
+
+		it("fails, handing nothing, where the files have no rerun plan", () => {
+			config({ commands: { full_test: "node group.js" } });
+			red(twoRed);
+			const r = group(true);
+			expect(r.status).toBe(1);
+			expect(fs.existsSync(list())).toBe(false);
+			expect(readOutput()).toBe("");
+			expect(r.stderr).toContain("no test command is declared");
+		});
+	});
+
+	describe("retry, the retry step's command (#7423)", () => {
+		const listFile = () => path.join(tmp, "retry-list.txt");
+		const retry = (files: string[] | null) => {
+			if (files) fs.writeFileSync(listFile(), files.join("\n"));
+			return lander("retry", listFile());
+		};
+		const parseLine = (out: string, prefix: string) =>
+			out
+				.split("\n")
+				.find((l) => l.startsWith(prefix))
+				?.slice(prefix.length)
+				.trim();
+		const parseVerdict = (out: string) => ({
+			cleared: parseLine(out, CLEARED),
+			still: parseLine(out, STILL_FAILING),
+		});
+
+		it("passes where the rerun clears every file, naming them cleared", () => {
+			config({ commands: { test: "node run.js" } });
+			const r = retry(["a.check.js"]);
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain(
+				"re-running 1 failed file(s) once: a.check.js",
+			);
+			expect(parseVerdict(r.stdout)).toEqual({
+				cleared: "a.check.js",
+				still: "none",
+			});
+			expect(r.stdout.indexOf(CLEARED)).toBeLessThan(
+				r.stdout.indexOf(STILL_FAILING),
+			);
+		});
+
+		it("fails naming only the files that failed again, the rest cleared, their FAIL lines in its output", () => {
+			config({ commands: { test: "node run.js" } });
+			const r = retry(["a.check.js", "red.check.js"]);
+			expect(r.status).toBe(1);
+			expect(parseVerdict(r.stdout)).toEqual({
+				cleared: "a.check.js",
+				still: "red.check.js",
+			});
+			expect(parseFailingFiles(r.stdout)).toEqual(["red.check.js"]);
+		});
+
+		it("leaves every file failing where the rerun fails naming none", () => {
+			config({ commands: { test: "node run.js --nameless" } });
+			const r = retry(["a.check.js", "red.check.js"]);
+			expect(r.status).toBe(1);
+			expect(parseVerdict(r.stdout)).toEqual({
+				cleared: "none",
+				still: "a.check.js, red.check.js",
+			});
+		});
+
+		it("reruns .py files through pytest where Python routes to test, the rest through commands.test", () => {
+			const core = path.join(tmp, "core");
+			write(
+				core,
+				"scripts/run-pytest.js",
+				fakeRunner.replace('(shard ?? "whole")', '"pytest"'),
+			);
+			config({
+				commands: { test: "node run.js" },
+				pythonRoutes: { "**/test_*.py": "test" },
+			});
+			write(root, "test_a.py", "");
+			fs.writeFileSync(listFile(), "a.check.js\ntest_a.py\n");
+			const r = landerWith({ WFC_SCRIPT_ROOT: core }, "retry", listFile());
+			expect(r.status).toBe(0);
+			expect(ran()).toEqual(["whole a.check.js", "pytest test_a.py"]);
+		});
+
+		it.each([
+			["missing", null, "no retry list at"],
+			["empty", [], "is empty"],
+		])("fails where the list is %s, printing both lines", (_, files, why) => {
+			config({ commands: { test: "node run.js" } });
+			const r = retry(files);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(why);
+			expect(parseVerdict(r.stdout)).toEqual({
+				cleared: "none",
+				still: "none",
+			});
+		});
+
+		it("fails where the list has no rerun plan, naming every file still failing", () => {
+			config();
+			const r = retry(["a.check.js"]);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain("no test command is declared");
+			expect(parseVerdict(r.stdout)).toEqual({
+				cleared: "none",
+				still: "a.check.js",
+			});
+		});
 	});
 
 	it("passes a repo declaring no suite, naming that nothing ran", () => {

@@ -7,8 +7,8 @@ const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
+const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
 const {
-	DEFAULT_ANCHORS,
 	DigestUnavailable,
 	readAt,
 	readSnapshot,
@@ -1028,10 +1028,6 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
  * @param {{ guards: Record<string, GuardAnchor>, measuredAt?: { document?: string } }} baseline
  */
 function runTouched(ctx, root, file, baseline) {
-	if (ctx.has("--rebaseline"))
-		ctx.usageError(
-			"--touched-by reports; it does not combine with --rebaseline.",
-		);
 	const rev = ctx.value("--touched-by", "HEAD");
 	const ceiling = touchedByCeiling();
 	let touched;
@@ -1087,6 +1083,30 @@ function runTouched(ctx, root, file, baseline) {
 	return { noun: "census row this commit expired", count: keys.length };
 }
 
+const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];
+
+/** @param {import("./lib/check").Ctx} ctx */
+function refuseFlagClashes(ctx) {
+	if (ctx.has("--touched-by") && ctx.has("--rebaseline"))
+		ctx.usageError(
+			"--touched-by reports; it does not combine with --rebaseline.",
+		);
+	if (ctx.has("--rebaseline")) return;
+	const flag = REBASELINE_ONLY_FLAGS.find((f) => ctx.has(f));
+	if (!flag) return;
+	if (ctx.has("--touched-by"))
+		ctx.usageError(
+			`${flag} shapes a re-anchor, which --touched-by never runs: it reports on the revision it names.`,
+		);
+	const checkout =
+		flag === "--at"
+			? " The plain check reads HEAD and the working tree, never another revision: to check an older tree, check it out (git worktree add) and run the check there."
+			: "";
+	ctx.usageError(
+		`${flag} shapes a re-anchor, so it takes --rebaseline.${checkout}`,
+	);
+}
+
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
@@ -1114,12 +1134,14 @@ const SPEC = {
 /** @param {import("./lib/check").Ctx} ctx */
 function runChecks(ctx) {
 	const root = path.resolve(ctx.value("--root", process.cwd()));
-	const file = path.resolve(root, ctx.value("--baseline", DEFAULT_ANCHORS));
+	const file = path.resolve(root, ctx.value("--baseline", SURFACE_ANCHORS));
 	const threshold = Number(
 		ctx.value("--threshold", String(DEFAULT_THRESHOLD_PCT)),
 	);
 	if (!Number.isFinite(threshold) || threshold <= 0)
 		ctx.usageError(`--threshold must be a positive number, got ${threshold}`);
+
+	refuseFlagClashes(ctx);
 
 	const baseline = readBaseline(ctx, file);
 

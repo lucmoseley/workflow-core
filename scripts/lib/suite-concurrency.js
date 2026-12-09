@@ -11,7 +11,12 @@ const {
 	unmask,
 	walkCommands,
 } = require("./shell-parse.js");
-const { literal, runText, typedWord } = require("./shell-words.js");
+const {
+	decodedWords,
+	literal,
+	runText,
+	typedWord,
+} = require("./shell-words.js");
 const {
 	SUITE_MAX,
 	WHOLE_SUITE_MAX,
@@ -344,7 +349,7 @@ function wholeSuiteLaunch(st, parsed) {
 			if (found) return;
 			found = cmd.runs().some((run) => {
 				if (run.words.length === 0) return false;
-				const typed = run.words.map((w) => literal(w, cmd.spans).text);
+				const typed = decodedWords(run.words, cmd.spans);
 				if (launchKey(typed) !== key) return false;
 				const ports = st.portsOf(run);
 				const launch = suiteLaunchKind(run.words.map(st.typed), ports);
@@ -398,9 +403,7 @@ function buildTestSubject(st, launch, words, plain) {
 			...s,
 			other: true,
 			queued: launch.queued,
-			part:
-				!launch.queued &&
-				hasNamedTestFiles(words.map((w) => literal(w, st.spans).text)),
+			part: !launch.queued && hasNamedTestFiles(decodedWords(words, st.spans)),
 		};
 	const files = launchTestFileCount(
 		launch,
@@ -450,10 +453,7 @@ function routedLaunch(st, launch, words) {
 	const argv = launchArgv(launch, words);
 	if (argv === null || launch.script === "test:changed") return null;
 	const { isTouchedRun, launchRoute } = require("./launch-route.js");
-	const route = launchRoute(
-		argv.map((w) => literal(w, st.spans).text),
-		null,
-	);
+	const route = launchRoute(decodedWords(argv, st.spans), null);
 	return {
 		kind: route.kind,
 		source: route.source,
@@ -484,9 +484,7 @@ function subjectOf(st, run, cmd) {
 	const ports = st.portsOf(run);
 	const launch = suiteLaunchKind(words.map(st.typed), ports);
 	if (launch?.kind === "npm-py") {
-		const argv = launchOwnWords(launch, words).map(
-			(w) => literal(w, st.spans).text,
-		);
+		const argv = decodedWords(launchOwnWords(launch, words), st.spans);
 		notePytestFigure(st, argv);
 		const whole = isWholePytestRun(argv);
 		return whole

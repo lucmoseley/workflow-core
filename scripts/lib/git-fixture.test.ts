@@ -258,6 +258,30 @@ describe("isSkippedFromLeakScan", () => {
 	});
 });
 
+describe("outsideRepo", () => {
+	let builtIn: string | undefined;
+	const template = defineTemplate(
+		(dir) => {
+			builtIn = dir;
+			fs.writeFileSync(path.join(dir, "a.md"), "a\n");
+		},
+		{ outsideRepo: true },
+	);
+
+	it("builds where git finds no enclosing repository, and copies the tree", () => {
+		const outside = mkDirOutsideRepo("git-fixture-outside-");
+		try {
+			template.instantiate(path.join(outside, "copy"));
+			expect(() => git(builtIn as string, "rev-parse", "--git-dir")).toThrow();
+			expect(fs.readFileSync(path.join(outside, "copy", "a.md"), "utf8")).toBe(
+				"a\n",
+			);
+		} finally {
+			fs.rmSync(outside, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("leakCheck: first-only", () => {
 	const leftoverFromStart = defineTemplate(
 		(dir) => {

@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isCoreFor, readDispatchRows } from "./guard-cores.js";
+import { isRowForTool } from "./guard-core-testkit.ts";
+import { readDispatchRows } from "./guard-cores.js";
 import { hookIsWired, readCoreHooks } from "./hook-wiring-testkit.ts";
 import {
 	buildHookCommandLine,
@@ -842,7 +843,7 @@ describe("agreement with scripts/lib/hook-wiring-testkit.ts", () => {
 		const row = rows.get(rel);
 		return row === undefined
 			? hookIsWired("PreToolUse", path.basename(rel), tool, settings)
-			: isCoreFor(row, tool) &&
+			: isRowForTool(row, tool) &&
 					hookIsWired(
 						"PreToolUse",
 						path.basename(DISPATCH_ENTRY),

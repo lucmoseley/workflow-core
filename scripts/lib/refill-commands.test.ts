@@ -38,11 +38,11 @@ const NO_SEATS = {
 
 const NO_CONCURRENCY = {
 	live: null,
-	ceiling: null,
 	working: null,
 	printRuns: null,
 	waiting: [],
 	listingReadAt: null,
+	room: null,
 };
 
 describe("what status prints", () => {

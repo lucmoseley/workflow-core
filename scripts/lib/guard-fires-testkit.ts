@@ -3,8 +3,8 @@ import path from "node:path";
 import { subjectsFor, transcriptFires } from "./guard-fires.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const readJson = (...parts: string[]) =>
-	JSON.parse(fs.readFileSync(path.join(ROOT, ...parts), "utf8"));
+const readJson = (rel: string) =>
+	JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
 
 export const buildDenyRecord = (text: string, isError = true) => ({
 	type: "user",
@@ -18,8 +18,8 @@ export const buildDenyRecord = (text: string, isError = true) => ({
 
 export function denyFires(reason: string): string[] {
 	const subjects = subjectsFor(
-		readJson("scripts", "guard-fire-needles.json"),
-		readJson("self-plugin", "hooks", "hooks.json"),
+		readJson("scripts/guard-fire-needles.json"),
+		readJson("self-plugin/hooks/hooks.json"),
 	);
 	return transcriptFires(
 		JSON.stringify(buildDenyRecord(reason)),

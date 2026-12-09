@@ -165,7 +165,6 @@ export function buildHookedRepo({
 	const config = path.join(dir, "claude-home");
 	fs.mkdirSync(config);
 	const {
-		CLAUDE_CODE_SESSION_ID: _sid,
 		CLAUDE_PROJECT_DIR: _project,
 		WFC_TSC_SLOT: _slot,
 		...inherited

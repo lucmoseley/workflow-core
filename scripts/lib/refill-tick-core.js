@@ -109,6 +109,13 @@ function admissionRoot(served, peakMbOf) {
 	return best;
 }
 
+/**
+ * @param {Pick<TickReads, "readFreeSlots"|"typecheckPeakMb">} io
+ * @param {string[]} served
+ */
+const readServedAdmission = (io, served) =>
+	io.readFreeSlots(admissionRoot(served, io.typecheckPeakMb));
+
 /** @param {LoopLaunch} l */
 function buildFinishLine(l) {
 	const read = actsRead(l);
@@ -542,8 +549,7 @@ function settleRoom(
 		acts,
 	},
 ) {
-	const readAdmission = () =>
-		io.readFreeSlots(admissionRoot(served, io.typecheckPeakMb));
+	const readAdmission = () => readServedAdmission(io, served);
 	if (seen.barred) {
 		acts.releaseEndedHolds(before, judged, seen.io);
 		return {
@@ -743,7 +749,11 @@ function settleDecided(
 		managerRestart,
 	},
 ) {
-	const { decision: settled, launched } = settleTick(
+	const {
+		decision: settled,
+		launched,
+		heldOnAdmission,
+	} = settleTick(
 		{
 			input,
 			decision,
@@ -779,6 +789,7 @@ function settleDecided(
 			input,
 			decision: settled,
 			admission,
+			holdReread: heldOnAdmission ? readServedAdmission(io, served) : null,
 			liveChange: limitChange + launched,
 			agents: seen.agents,
 			argvOf: io.readArgv,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CoreContext, LoadedCore } from "./core-contract.js";
+import type { CoreContext } from "./core-contract.js";
 import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
+import { fallbackPathOf } from "./guard-verdict.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { isCommandCore } from "./parse-fallback-tally.mts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
@@ -146,6 +148,7 @@ const TRIGGERS: Record<
 	"guard-chrome-merge": {
 		command: "node scripts/claude-child.js chrome x 2>&1",
 	},
+	"guard-biome-route": { command: "npx @biomejs/biome check a.js" },
 	"guard-root-find": {
 		command: "find / -name x",
 		ctx: () => ({ pluginRoot: () => "/plugin" }) as Partial<CoreContext>,
@@ -157,6 +160,10 @@ const TRIGGERS: Record<
 	},
 	"guard-root-scratch": {
 		command: "echo x > .foo",
+		ctx: () => ({ root: "/repo", tree: () => fakeTreePorts({}) }),
+	},
+	"guard-node-modules-stray": {
+		command: "ln -s /wt/node_modules /tmp/node_modules",
 		ctx: () => ({ root: "/repo", tree: () => fakeTreePorts({}) }),
 	},
 	"guard-recursive-dot-read": {
@@ -312,6 +319,26 @@ const suiteCtx = () => {
 	};
 };
 
+const LATER_TRIGGERS: [string, string][] = [
+	[
+		"guard-anthropic-report",
+		"g$(true)h -R anthropics/claude-code issue create -t x -b y",
+	],
+	["guard-hook-escape", 'n=WFC_ALLOW_BRANCH; export "$n"'],
+	[
+		"guard-issue-body",
+		'gh api repos/o/r/issues/5 -f query=\'mutation{updateIssue(input:{id:"x",body:"y"})}\'',
+	],
+];
+
+const TRIGGER_ROWS: [string, string][] = [
+	...Object.entries(TRIGGERS).map(([name, { command }]): [string, string] => [
+		name,
+		command,
+	]),
+	...LATER_TRIGGERS,
+];
+
 const UNWALKED = new Set<string>([
 	"guard-bg-job",
 	"guard-wait-loop",
@@ -322,10 +349,26 @@ const UNWALKED = new Set<string>([
 	"guard-practice-note",
 ]);
 
-const commandGuards = loadedCores("PreToolUse").filter(
-	(c): c is LoadedCore =>
-		!("loadFault" in c) && [c.field].flat().includes("command"),
-);
+// #7188
+const STDIN_SCRIPT_BLIND = new Set<string>([
+	"guard-check-sh",
+	"guard-claimed-bash-write",
+	"guard-cpu-load",
+	"guard-headroom-read",
+	"guard-job-dir-scratch",
+	"guard-npm-install",
+	"guard-main-checkout-write",
+	"guard-node-modules-stray",
+	"guard-pip-install",
+	"guard-rm-unchecked",
+	"guard-root-scratch",
+	"guard-scratch-git",
+	"guard-self-match",
+	"guard-suite-background",
+	"guard-ugrep-pattern",
+]);
+
+const commandGuards = loadedCores("PreToolUse").filter(isCommandCore);
 
 const verdictOf = (name: string, command: string) => {
 	const core = commandGuards.find((c) => c.name === name);
@@ -348,44 +391,53 @@ describe("every command guard refuses a judged command a fallback path read (#71
 		).toEqual([]);
 	});
 
-	describe.each(Object.keys(TRIGGERS))("%s", (name) => {
-		const { command } = TRIGGERS[name] ?? { command: "" };
-
+	describe.each(TRIGGER_ROWS)("%s on %j", (name, command) => {
 		it("draws its ordinary verdict on the trigger the main path reads", () => {
 			const verdict = verdictOf(name, command);
 			expect(verdict).not.toBeNull();
 			expect(JSON.stringify(verdict)).not.toContain("rule:parse-fallback");
 		});
 
-		it.each(buildFallbackShapes(command))(
-			"refuses the trigger in its %s shape with the shared deny",
-			(_shape, path, shaped) => {
+		const blind = STDIN_SCRIPT_BLIND.has(name);
+		const { outer, stdinScript } = buildFallbackShapes(command);
+
+		it.each(blind ? outer : [...outer, ...stdinScript])(
+			"refuses the trigger a $shape shape reads with the shared deny",
+			({ path, shaped }) => {
 				const deny = denyOf(verdictOf(name, shaped));
-				expect(deny).toContain("rule:parse-fallback");
-				expect(deny).toContain(
-					{
-						"line-split": "one line at a time",
-						"script-join": "rejoins a shell script",
-						"nested-backtick": "a backtick inside a backtick",
-					}[path],
-				);
+				expect(fallbackPathOf(deny ?? "")).toBe(path);
 			},
 		);
+
+		if (blind)
+			it.each(stdinScript)(
+				"draws its main-path verdict on a $shape shape, judging no run of a script fed on stdin",
+				({ shaped, stdinScriptTwin }) => {
+					expect(verdictOf(name, shaped)).toEqual(
+						verdictOf(name, stdinScriptTwin),
+					);
+				},
+			);
 	});
 
 	describe("guard-cpu-load on a capped load", () => {
 		const capped = "taskset -c 0 yes > /dev/null";
+		const { outer, stdinScript } = buildFallbackShapes(capped);
 
 		it("passes it on the main path", () => {
 			expect(verdictOf("guard-cpu-load", capped)).toBeNull();
 		});
 
-		it.each(buildFallbackShapes(capped))(
-			"refuses it in its %s shape",
-			(_shape, _path, shaped) => {
-				expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
-					"rule:parse-fallback",
-				);
+		it.each(outer)("refuses it in a $shape shape", ({ shaped }) => {
+			expect(denyOf(verdictOf("guard-cpu-load", shaped))).toContain(
+				"rule:parse-fallback",
+			);
+		});
+
+		it.each(stdinScript)(
+			"passes it in a $shape shape, as on the main path",
+			({ shaped }) => {
+				expect(verdictOf("guard-cpu-load", shaped)).toBeNull();
 			},
 		);
 	});

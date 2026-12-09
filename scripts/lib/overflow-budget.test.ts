@@ -57,7 +57,6 @@ beforeEach(() => {
 	vi.stubEnv("WFC_DISPATCH_ROOT", root);
 	vi.stubEnv("WFC_CLAUDE_BIN", stub);
 	vi.stubEnv("HOME", home);
-	vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
 });
 
 afterEach(() => {

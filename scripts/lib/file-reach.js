@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { entryAt } = require("./list-entry.mts");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { isBuiltin } = require("node:module");
@@ -775,9 +776,7 @@ class PyPathParser {
 	}
 
 	take() {
-		const t = this.tokens[this.i++];
-		if (t === undefined) throw new Error("ends early");
-		return t;
+		return entryAt(this.tokens, this.i++, "token");
 	}
 
 	/** @param {string} t */
@@ -859,8 +858,7 @@ class PyPathParser {
  * @returns {string}
  */
 function pyPathCall(name, args) {
-	const [first] = args;
-	if (first === undefined) throw new Error(`${name}() without a path`);
+	const first = entryAt(args, 0, `path given ${name}()`);
 	if (name === "os.path.join" || name === "Path") return pyJoin(args);
 	if (args.length !== 1) throw new Error(`${name} takes one path`);
 	if (name === "os.path.dirname") return path.dirname(first);
@@ -999,8 +997,7 @@ function placePyImport(walk, target) {
 		placeRelativePyImport(walk, target);
 		return;
 	}
-	const [top] = target.parts;
-	if (top === undefined) throw new Error("an absolute import names no module");
+	const top = entryAt(target.parts, 0, "module an absolute import names");
 	const placements = pySearches(walk.scope).map((search) =>
 		placePyTop(search, top, walk.reach),
 	);

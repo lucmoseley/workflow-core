@@ -4,6 +4,7 @@ const {
 	ruleOrFallback,
 } = require("./guard-verdict.js");
 const { noop } = require("./noop.js");
+const { perCommand } = require("./per-command.mts");
 const {
 	asWritten,
 	parseCommand,
@@ -124,16 +125,34 @@ function escapeSetter(command, spans, ctx) {
 				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
 			)) ||
 		isEscapingScript(cmd, run);
+	/** @param {Command} cmd @returns {Refusal | null} */
+	const settingVerdict = (cmd) => {
+		inner = null;
+		const sets =
+			(isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
+			cmd.runs().some((run) => isSettingRun(cmd, run));
+		if (!sets) return null;
+		return inner !== null && "fell" in inner ? inner : { setter: cmd };
+	};
+	const verdictOf = perCommand(settingVerdict);
+	/** @param {Command} cmd */
+	const isNamedTrigger = (cmd) => {
+		const named = isNamed(asWritten(cmd.segment, cmd.spans));
+		return (
+			(named && isJudged(cmd)) ||
+			cmd
+				.runs()
+				.some(
+					(run) =>
+						runScripts(run, cmd).length > 0 ||
+						(named && run.scriptText !== null),
+				)
+		);
+	};
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			inner = null;
-			if (
-				refused === null &&
-				((isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
-					cmd.runs().some((run) => isSettingRun(cmd, run)))
-			)
-				refused = inner !== null && "fell" in inner ? inner : { setter: cmd };
+			refused ??= verdictOf(cmd);
 		},
 		{
 			...ctx,
@@ -144,19 +163,7 @@ function escapeSetter(command, spans, ctx) {
 						command,
 					),
 			},
-			judged: (cmd) => {
-				const named = isNamed(asWritten(cmd.segment, cmd.spans));
-				return (
-					(named && isJudged(cmd)) ||
-					cmd
-						.runs()
-						.some(
-							(run) =>
-								runScripts(run, cmd).length > 0 ||
-								(named && run.scriptText !== null),
-						)
-				);
-			},
+			judged: (cmd) => isNamedTrigger(cmd) || verdictOf(cmd) !== null,
 		},
 	);
 	return fell === null ? refused : { fell };

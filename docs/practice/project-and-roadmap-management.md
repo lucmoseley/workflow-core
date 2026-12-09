@@ -110,6 +110,17 @@ Researched: 2026-11-28 for this section.
 
 **Not read (paywalled or not opened):** Vacanti, *Actionable Agile Metrics for Predictability* and *When Will It Be Done?* (books); Anderson, *Kanban* and the Kanban Maturity Model (paywalled); Wessel et al., "Don't Disturb Me", CSCW 2021 (not opened).
 
+## Braking a ticket family that breeds faster than it closes
+
+Researched: 2026-12-07 for this section.
+
+- Trip on arrivals outrunning completions: a queue whose arrival rate reaches its service rate has no steady state and grows without bound, so filed > closed over a window is the signal, at a ratio of 1. MIT 1.041, "Queuing models" (2026: stable "if and only if ρ < 1"); Aswani, Berkeley IEOR 151 lecture 20 (M/M/1 unstable when λ ≥ μ) [named expert]
+- Freeze the source of the overrun, not everything, and lift the freeze only once the measure recovers or an owner rules. Google SRE workbook, "Example Error Budget Policy" (sre.google/workbook/error-budget-policy: over "the preceding four-week window", "halt all changes and releases other than P0 issues or security fixes until the service is back within its SLO"; disputes go to an owner who decides) [named expert]
+- Keep the exceptions to a work control explicit and written. The Kanban Guide 2025.5 ("Kanban system members must explicitly control the number of work items in a workflow"; "Any acceptable exceptions to controlling WIP should be made explicit") [standard or field body]
+- Stop at the abnormality and fix what makes it recur, rather than processing each defect as it comes. Toyota, "Toyota Production System" (global.toyota: jidoka, "stopping immediately when abnormalities are detected", "preventing them from recurring") [named expert]
+- Require a run of evidence before alarming, since each added detection rule raises false alarms. NIST/SEMATECH e-Handbook §6.3.2 (WECO rules include "8 Consecutive Points on This Side of Control Line"; adding them moves false alarms from 1 in 371 points to about 1 in 91.75) [standard or field body]
+- Set the window from the system's own cycle, not a borrowed calendar figure: the SRE four weeks fits a service's release cycle, not a tracker whose findings close in hours. RFC 8289 §3.1-4.5, cited under §Flagging an aged item [standard or field body]. No source gives a window, minimum count or ratio for a ticket tracker; workflow-core's values (3 days, 8 filed, ratio 1) are its own, traced on #7118.
+
 ## Tools practitioners use
 
 - GitHub sub-issues and issue dependencies hold the parent spec, its tickets and the blocking edges natively, and the `gh` CLI shows them. GitHub.com is hosted and unversioned; gh 2.95.0; both read 2026-10-26. GitHub Docs, "Creating issue dependencies" [standard or field body]

@@ -1,15 +1,28 @@
+import { parseAssignment } from "./assignment-word.js";
 import { BodyWords } from "./shell-body-words.mts";
+import { WORD_START_AFTER } from "./shell-words.js";
 
-export const ARRAY_ASSIGN_END =
-	/(?:^|[\s;&|()])[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=$/;
+export const isArrayAssignEnd = (before: string): boolean => {
+	if (!before.endsWith("=")) return false;
+	for (let start = before.length - 1; start >= 0; start--) {
+		if (start > 0 && !WORD_START_AFTER.includes(before.charAt(start - 1)))
+			continue;
+		const word = before.slice(start);
+		if (parseAssignment(word)?.valueStart === word.length) return true;
+	}
+	return false;
+};
 
-const SUBSTITUTION_OPENER_END = /[$<>`]$/;
 const PROCESS_SUBSTITUTION_SIGIL = /[<>]/;
 const SIGIL_READ_AS_WORD = "$";
 
-interface ClosedSubstitution {
+interface SubstitutionSpan {
 	start: number;
 	bodyStart: number;
+}
+
+interface ClosedSubstitution {
+	span: SubstitutionSpan | null;
 	end: number;
 }
 
@@ -53,7 +66,7 @@ const substitutionSpan = ({
 	kind,
 	openedAt,
 	substitution,
-}: Scope): { start: number; bodyStart: number } | null => {
+}: Scope): SubstitutionSpan | null => {
 	if (openedAt === null || !substitution) return null;
 	return {
 		start: kind === "backtick" ? openedAt : openedAt - 1,
@@ -106,9 +119,7 @@ export class TopScopes {
 		return Object.assign(new TopScopes(), {
 			root: this.root.clone(),
 			stack: this.stack.map(cloneScope),
-			closedSubstitutions: this.closedSubstitutions.map((closed) => ({
-				...closed,
-			})),
+			closedSubstitutions: [...this.closedSubstitutions],
 			carriedHead: this.carriedHead,
 			overRead: this.overRead,
 		});
@@ -159,15 +170,15 @@ export class TopScopes {
 		this.words()?.markQuoted(c);
 	}
 
-	openParen(at: number, before: string): void {
+	openParen(at: number, before: string, substitution: boolean): void {
 		if (this.words()?.feedOpenParen() === "pattern") return;
 		const opening = {
 			openedAt: at,
-			substitution: SUBSTITUTION_OPENER_END.test(before),
+			substitution,
 			head: null,
 		};
 		this.stack.push(
-			ARRAY_ASSIGN_END.test(before)
+			isArrayAssignEnd(before)
 				? { ...opening, kind: "array" }
 				: { ...opening, kind: "group", words: new BodyWords() },
 		);
@@ -203,8 +214,8 @@ export class TopScopes {
 
 	recordClose(scope: Scope, at: number): void {
 		if (scope.head !== null) this.carriedHead = { ...scope.head, end: at };
-		const span = substitutionSpan(scope);
-		if (span !== null) this.closedSubstitutions.push({ ...span, end: at });
+		if (scope.substitution)
+			this.closedSubstitutions.push({ span: substitutionSpan(scope), end: at });
 	}
 
 	blankedViews(prefix: string): BlankedViews {
@@ -213,13 +224,17 @@ export class TopScopes {
 		const written = `${lead?.bodies ?? ""}${prefix}`;
 		const words = `${lead?.words ?? ""}${prefix}`.split("");
 		const bodies = written.split("");
-		const closed: ClosedSubstitution[] = this.closedSubstitutions
-			.filter(({ start }) => start < prefix.length)
-			.map(({ start, bodyStart, end }) => ({
-				start: start + leadLength,
-				bodyStart: bodyStart + leadLength,
-				end: end + leadLength,
-			}));
+		const closed = this.closedSubstitutions.flatMap(({ span, end }) =>
+			span === null || span.start >= prefix.length
+				? []
+				: [
+						{
+							start: span.start + leadLength,
+							bodyStart: span.bodyStart + leadLength,
+							end: end + leadLength,
+						},
+					],
+		);
 		if (lead !== null)
 			closed.push({
 				start: lead.start,
@@ -238,6 +253,14 @@ export class TopScopes {
 			leadLength,
 			lineStart: lead === null ? 0 : leadLength + lead.end + 1,
 		};
+	}
+
+	openSubstitutionCount(): number {
+		return this.stack.filter(({ substitution }) => substitution).length;
+	}
+
+	isSubstitutionCloseAt(at: number): boolean {
+		return this.closedSubstitutions.some(({ end }) => end === at);
 	}
 
 	openSubstitutionStarts(): number[] {

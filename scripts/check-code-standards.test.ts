@@ -1075,6 +1075,42 @@ describe("§N7 export blocks", () => {
 			expect(run().out).not.toContain("DEAD-EXPORT");
 		});
 
+		it("exempts the SPEC a guarded .mts check program exports for the in-process testkit", () => {
+			doc(docline);
+			track(
+				"scripts/check-probe.mts",
+				"export const SPEC = {};\n\nif (import.meta.main) runCheck(SPEC);\n",
+			);
+			track(
+				"scripts/check-probe.test.ts",
+				'const SCRIPT = path.join(__dirname, "check-probe.mts");\ninProcess(SCRIPT, [], repo);\n',
+			);
+			expect(run().out).not.toContain("DEAD-EXPORT");
+		});
+
+		it("exempts the SPEC a guarded CommonJS check program exports", () => {
+			doc(docline);
+			track(
+				"scripts/check-probe.js",
+				"const SPEC = {};\n\nmodule.exports = { SPEC };\nif (require.main === module) runCheck(SPEC);\n",
+			);
+			track(
+				"scripts/check-probe.test.ts",
+				'const SCRIPT = path.join(__dirname, "check-probe.js");\ninProcess(SCRIPT, [], repo);\n',
+			);
+			expect(run().out).not.toContain("DEAD-EXPORT");
+		});
+
+		it("still reports a SPEC exported from a file with no entry guard", () => {
+			doc(docline);
+			track("scripts/check-probe.mts", "export const SPEC = {};\n");
+			track(
+				"scripts/check-probe.test.ts",
+				'import { SPEC } from "./check-probe.mts";\n',
+			);
+			expect(run().out).toContain("only tests consume SPEC");
+		});
+
 		it("still reports a main exported from a file with no require.main guard, which run-in-process cannot drive", () => {
 			doc(docline);
 			track(

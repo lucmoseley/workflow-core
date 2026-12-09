@@ -4,7 +4,12 @@ const { docPath } = require("./script-path");
 const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
-const { REF_FORMS, refKey, scanIssueRefs } = require("./issue-ref.mts");
+const {
+	REF_FORMS,
+	refKey,
+	refRepoOf,
+	scanIssueRefs,
+} = require("./issue-ref.mts");
 
 const AT_LINE_HEAD = "^[ \\t]{0,3}";
 
@@ -154,6 +159,19 @@ function gateOnOf(body) {
 }
 
 /**
+ * @param {string} body
+ * @param {"until"|"on"} kind
+ * @returns {string|null}
+ */
+function gateLineOf(body, kind) {
+	const m = firstLiveMatch(
+		kind === "until" ? GATE_RE : GATE_ON_RE,
+		String(body || ""),
+	);
+	return m ? m[0].trim() : null;
+}
+
+/**
  * @template {string|null} S
  * @param {string} body
  * @param {S} self
@@ -162,17 +180,13 @@ function gateOnOf(body) {
 function gateRefsOf(body, self) {
 	const gate = gateOnOf(body);
 	if (!gate) return [];
-	const owner = self?.split("/")[0] ?? null;
 	/** @type {Map<string, {repo: string|S, number: number}>} */
 	const out = new Map();
 	const condition = gate.malformed
 		? (gate.raw.split(SEGMENT_HEAD)[0] ?? "")
 		: gate.condition;
 	for (const r of scanIssueRefs(condition, REF_FORMS.citation)) {
-		const repo =
-			r.name === null
-				? self
-				: [r.owner ?? owner, r.name].filter(Boolean).join("/");
+		const repo = refRepoOf(r, self);
 		out.set(refKey({ repo, number: r.number }), { repo, number: r.number });
 	}
 	return [...out.values()];
@@ -634,7 +648,9 @@ function followCited(text, m, own, follow) {
  * @typedef {{kind: "early-lapse", text: string,
  *   lapse: {moment: string, ends?: string, holds: string}}} EarlyLapseFault
  * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault} BasisFault
- * @typedef {BasisFault & {words: string, window?: string}} WordedFault
+ * @typedef {(NoBasisFault|UnnamedWindowFault) & {words: string, window: string}} WordedWaitFault
+ * @typedef {WordedWaitFault
+ *   |((NoWarrantFault|WindowMismatchFault|EarlyLapseFault) & {words: string})} WordedFault
  */
 /**
  * @template F
@@ -666,10 +682,11 @@ function wordedBasisFaults(body, own, follow) {
 		const line = gate?.[0].trim();
 		return [
 			...[
-				...(line ? [{ text: line, words: line }] : []),
+				...(line ? [{ text: line, words: line, window: line }] : []),
 				...liveWaits(text).map((m) => ({
 					text: m[0],
 					words: sentenceOf(text, m),
+					window: m[0],
 				})),
 			].map((f) => ({ kind: /** @type {const} */ ("no-basis"), ...f })),
 			...earlyLapseFaults(text),
@@ -1031,15 +1048,15 @@ function faultsAdded(faults, { body, before }) {
 }
 
 /**
- * @param {WordedFault} f
+ * @param {WordedWaitFault} f
  * @param {PriorBody} prior
  */
 const quotedBefore = (f, { before, facts }) =>
-	isLiveQuote(before, f.words, f.window ?? "", facts.isLiveAt);
+	isLiveQuote(before, f.words, f.window, facts.isLiveAt);
 
 /**
  * @template {WordedFault} F
- * @param {F} f
+ * @param {F & {window?: string}} f
  * @returns {BareFault<F>}
  */
 const bareFault = ({ words: _words, window: _window, ...f }) =>
@@ -1373,6 +1390,7 @@ function secondMapVerdict(labels, readMaps) {
 module.exports = {
 	basisOf,
 	gateOf,
+	gateLineOf,
 	gateOnOf,
 	gateRefsOf,
 	gateLinesOf,

@@ -13,7 +13,7 @@ import {
 	type ToolAnswer,
 } from "./windows-tool-recording-testkit.ts";
 
-type Key = "command" | "failing" | "check";
+type Key = "command" | "failing";
 
 const recorded = readRecording(
 	path.join(__dirname, "..", "fixtures", "powershell.json"),
@@ -40,14 +40,6 @@ const CASES: { key: Key; name: string; check: (a: ToolAnswer) => void }[] = [
 			expect(a.status).toBe(1);
 		},
 	},
-	{
-		key: "check",
-		name: "-File page-combining.ps1 -Check prints one line, ok or what is missing",
-		check(a) {
-			expect(a.status).toBe(0);
-			expect(withoutCr(a.stdout)).toMatch(/^(ok|missing: .+)\n$/);
-		},
-	},
 ];
 
 const reachable = (file: string) => {
@@ -58,11 +50,7 @@ const reachable = (file: string) => {
 		return false;
 	}
 };
-const live: Record<Key, boolean> = {
-	command: reachable(REAL),
-	failing: reachable(REAL),
-	check: reachable(REAL) && reachable(path.join(DIAG, "page-combining.ps1")),
-};
+const live = reachable(REAL);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "powershell-contract-"));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -75,14 +63,6 @@ describe("the fake", () => {
 	const argv: Record<Key, string[]> = {
 		command: ["-NoProfile", "-Command", `& '${probe}'`],
 		failing: ["-NoProfile", "-Command", `& '${failing}'`],
-		check: [
-			"-NoProfile",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-File",
-			path.join(dir, "page-combining.ps1"),
-			"-Check",
-		],
 	};
 	for (const c of CASES)
 		it(c.name, () => c.check(spawnSync(ps, argv[c.key], { encoding: "utf8" })));
@@ -90,7 +70,7 @@ describe("the fake", () => {
 
 describe("the live powershell.exe, given the recorded arguments", () => {
 	for (const c of CASES)
-		it.skipIf(!live[c.key])(c.name, { timeout: 30_000 }, () =>
+		it.skipIf(!live)(c.name, { timeout: 30_000 }, () =>
 			c.check(
 				spawnSync(REAL, recorded.responses[c.key].argv ?? [], {
 					encoding: "utf8",

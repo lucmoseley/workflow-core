@@ -6,12 +6,9 @@ const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readText } = require("./lib/file-read.js");
-const { CLEARED, STILL_FAILING } = require("./lib/suite-output.js");
+const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.mts");
 const { reportRoot } = require("./lib/suite-timings.js");
 const { writeFd } = require("./lib/write-fd.js");
-
-/** @param {string[]} files */
-const buildFileList = (files) => (files.length > 0 ? files.join(", ") : "none");
 
 /**
  * @param {string} file
@@ -58,10 +55,7 @@ function main(argv = process.argv.slice(2)) {
 		writeFd(2, `retry-failed-files: ${why}: nothing to re-run.\n`);
 		return 1;
 	}
-	writeFd(
-		1,
-		`retry-failed-files: re-running ${first.files.length} failed file(s) once: ${first.files.join(", ")}\n`,
-	);
+	writeFd(1, buildRerunLine(first.files));
 	const retryReport = report.replace(/(\.json)?$/, ".retry.json");
 	const r = spawnSync("npm", ["run", "test", "--", ...first.files], {
 		cwd: root,
@@ -74,10 +68,7 @@ function main(argv = process.argv.slice(2)) {
 	if (code !== 0 && !("why" in again) && again.files.length > 0)
 		still = again.files;
 	const cleared = first.files.filter((f) => !still.includes(f));
-	writeFd(
-		1,
-		`${CLEARED} ${buildFileList(cleared)}\n${STILL_FAILING} ${buildFileList(still)}\n`,
-	);
+	writeFd(1, buildRetryLines(cleared, still));
 	return code;
 }
 

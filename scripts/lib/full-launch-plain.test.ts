@@ -25,11 +25,20 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-it("renders over a cold derive cache without writing to the hook's stderr, where a plain render says it derives every test (read-edges-cache.test.ts) (#6797)", () => {
+it("answers a plain --full from the committed graph, deriving nothing over a cold derive cache and writing nothing to the hook's stderr (#6797, #6918)", () => {
 	const stderr = vi.spyOn(process.stderr, "write");
 	expect(readFullLaunchPlain(["--full"], dir)).toEqual({ plain: true });
+	expect(fs.existsSync(path.join(dir, ".git", "workflow-core"))).toBe(false);
 	expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe("");
-	expect(
-		fs.readdirSync(path.join(dir, ".git", "workflow-core", "read-edges")),
-	).toHaveLength(1);
+});
+
+it("reports a fault where the committed graph will not parse", () => {
+	fs.writeFileSync(path.join(dir, "docs", "test-read-edges.json"), "{");
+	expect(readFullLaunchPlain(["--full"], dir)).toHaveProperty("fault");
+});
+
+it("answers a --full narrowed by --project as not plain", () => {
+	expect(readFullLaunchPlain(["--full", "--project=unit"], dir)).toEqual({
+		plain: false,
+	});
 });

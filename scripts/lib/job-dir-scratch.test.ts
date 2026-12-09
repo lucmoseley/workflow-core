@@ -716,6 +716,26 @@ describe("a refusal for a session in its own worktree (#4242)", () => {
 		);
 	});
 
+	it("offers the worktree's own .claude/tmp/, as the root it names offers the host root's, where the hook's directory lies in no repository (#6610)", () => {
+		const elsewhere = fs.mkdtempSync(path.join(dir, "cwd-"));
+		const { output } = runCore(
+			"guard-job-dir-scratch",
+			buildToolCall(
+				"Bash",
+				{ command: "echo hi > $CLAUDE_JOB_DIR/tmp/x.out" },
+				{ cwd: elsewhere },
+			),
+			{
+				root: at.main,
+				worktree: at.worktree,
+				env: { CLAUDE_JOB_DIR: JOB_DIR, CLAUDE_PROJECT_DIR: `${at.worktree}/` },
+			},
+		);
+		expect(output?.permissionDecisionReason).toContain(
+			`sanctioned target: ${at.worktree}/.claude/tmp/x.out`,
+		);
+	});
+
 	it("bounds its warning by the host root's latch, not the worktree's (#4274)", () => {
 		const warnedAs = (sid: string, seededIn: string) => {
 			const latch = latchPath(seededIn, "warn.job-dir-scratch", {

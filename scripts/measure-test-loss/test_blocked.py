@@ -45,17 +45,27 @@ def test_a_test_after_a_heredoc_or_a_shift_counts_unlike_test_text_inside_a_here
 @pytest.mark.parametrize(
     "cmd",
     [
-        "node scripts/queue-run.js --tsc",
         "npm run typecheck && npm run test -- a.test.ts",
+        "node scripts/queue-run.js --tsc -- tsc --noEmit && npm run test -- a.test.ts",
     ],
 )
-def test_a_call_that_type_checks_by_either_spelling_is_the_tsc_class(cmd):
+def test_a_call_that_type_checks_by_either_spelling_and_tests_is_the_tsc_class(cmd):
     assert blocked.test_kind(cmd) == "tsc"
 
 
-# #6447
-def test_a_type_check_alone_by_npm_is_no_test_call():
-    assert blocked.test_kind("npm run typecheck") is None
+# #6837
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "npm run typecheck",
+        "node scripts/queue-run.js --tsc -- tsc --noEmit",
+        "npm run typecheck && node scripts/queue-run.js --tsc -- tsc -p x.json",
+    ],
+)
+def test_a_type_check_alone_by_either_spelling_is_no_test_call_unlike_test_a_call_that_type_checks_by_either_spelling_and_tests_is_the_tsc_class(
+    cmd,
+):
+    assert blocked.test_kind(cmd) is None
 
 
 # #6447
@@ -95,3 +105,31 @@ def test_a_commit_that_runs_no_gate_leaves_a_test_unlike_test_a_call_that_commit
     cmd,
 ):
     assert blocked.test_kind(cmd) == "named"
+
+
+# #6836
+@pytest.mark.parametrize(
+    ("cmd", "direct"),
+    [
+        ("npx vitest run a.test.ts", True),
+        ("cd x && node_modules/.bin/vitest run a.test.ts", True),
+        ("node_modules/.bin/vitest run a.test.ts && npm run test", False),
+        ("node scripts/run-vitest.js a.test.ts", False),
+        ("echo done", False),
+        ("npm run typecheck && npx vitest run a.test.ts", True),
+        (
+            "node scripts/queue-run.js --tsc -- tsc --noEmit && npx vitest run a.test.ts",
+            True,
+        ),
+    ],
+)
+def test_a_direct_vitest_call_runs_no_wrapper_anywhere_in_the_command(cmd, direct):
+    assert blocked.is_direct_vitest(cmd) is direct
+
+
+# #6837
+def test_a_tsc_flag_past_the_command_separator_is_the_wrapped_commands_own():
+    assert (
+        blocked.test_kind("node scripts/queue-run.js -- npx vitest run --tsc a.test.ts")
+        == "named"
+    )
