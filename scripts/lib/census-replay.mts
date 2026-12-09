@@ -1,0 +1,252 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pidAlive } from "./arbiter-proc.js";
+import { caught, ignoreFailure } from "./caught.js";
+import type { GitCeiling } from "./git-ceiling.js";
+import { CeilingPassed } from "./git-ceiling.js";
+import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
+import { entryAt } from "./list-entry.mts";
+import { escapeRe, requiredGroup } from "./regex-group.mts";
+import type { Job, JobResult } from "./spawn-all.js";
+import { spawnAllSync } from "./spawn-all.js";
+
+export interface Payload {
+	name: string;
+	argv: [string, ...string[]];
+	stdin: unknown;
+	env?: Record<string, string>;
+	files?: Record<string, string>;
+	mask?: RegExp[];
+}
+
+export class PayloadFault extends Error {}
+
+// guess, #7020: the 10s most hook entries in hooks/hooks.json carry
+const PAYLOAD_TIMEOUT_MS = 10_000;
+const LEFTOVER_PREFIX = "census-replay-";
+const LEFTOVER_NAME = new RegExp(`^${escapeRe(LEFTOVER_PREFIX)}(\\d+)-`);
+
+function recordOf(
+	value: unknown,
+	where: string,
+	field: string,
+): Record<string, string> | undefined {
+	if (value === undefined) return undefined;
+	if (!isStringRecord(value))
+		throw new PayloadFault(`${where} has ${field} of non-strings`);
+	return value;
+}
+
+function argvOf(value: unknown, where: string): [string, ...string[]] {
+	if (!isStrings(value) || value.length === 0)
+		throw new PayloadFault(`${where} has no argv of strings`);
+	return [entryAt(value, 0, "argv"), ...value.slice(1)];
+}
+
+function masksOf(raw: unknown, where: string): RegExp[] | undefined {
+	if (raw === undefined) return undefined;
+	if (!isStrings(raw))
+		throw new PayloadFault(`${where} has a mask that is not a list of strings`);
+	return raw.map((source) => {
+		try {
+			return new RegExp(source, "g");
+		} catch (e) {
+			throw new PayloadFault(
+				`${where} has a mask that is no regex: ${source}`,
+				{
+					cause: e,
+				},
+			);
+		}
+	});
+}
+
+export function payloadsOf(rel: string, raw: unknown): Payload[] {
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw))
+		throw new PayloadFault(`${rel}'s payloads is not a list`);
+	const names = new Set<string>();
+	return raw.map((item, i) => {
+		const p = asObject(item);
+		const at = `${rel}'s payload ${i + 1}`;
+		if (p === null || typeof p.name !== "string" || p.name === "")
+			throw new PayloadFault(`${at} has no name`);
+		if (names.has(p.name))
+			throw new PayloadFault(`${at} repeats the name ${p.name}`);
+		names.add(p.name);
+		const where = `${at} (${p.name})`;
+		const argv = argvOf(p.argv, where);
+		if (!("stdin" in p)) throw new PayloadFault(`${where} has no stdin`);
+		const env = recordOf(p.env, where, "an env");
+		const files = recordOf(p.files, where, "files");
+		const mask = masksOf(p.mask, where);
+		return {
+			name: p.name,
+			argv,
+			stdin: p.stdin,
+			...(env && { env }),
+			...(files && { files }),
+			...(mask && { mask }),
+		};
+	});
+}
+
+interface Place {
+	tree: string;
+	state: string;
+}
+
+const fill = (text: string, { tree, state }: Place): string =>
+	text.replaceAll("$TREE", tree).replaceAll("$STATE", state);
+
+const fillAll = (
+	record: Record<string, string> | undefined,
+	at: Place,
+): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(record ?? {}).map(([k, v]) => [k, fill(v, at)]),
+	);
+
+function writePayloadState(payload: Payload, at: Place): void {
+	for (const sub of ["home", "tmp", "config"])
+		fs.mkdirSync(path.join(at.state, sub), { recursive: true });
+	for (const [rel, text] of Object.entries(fillAll(payload.files, at))) {
+		const file = path.join(at.state, rel);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, text);
+	}
+}
+
+function buildJob(payload: Payload, at: Place, timeoutMs: number): Job {
+	const [head, ...args] = payload.argv;
+	return {
+		file: head === "node" ? process.execPath : head,
+		args,
+		cwd: at.tree,
+		env: {
+			PATH: process.env.PATH ?? "",
+			HOME: path.join(at.state, "home"),
+			TMPDIR: path.join(at.state, "tmp"),
+			CLAUDE_CONFIG_DIR: path.join(at.state, "config"),
+			CLAUDE_PROJECT_DIR: at.tree,
+			CLAUDE_PLUGIN_ROOT: at.tree,
+			...fillAll(payload.env, at),
+		},
+		input: fill(
+			typeof payload.stdin === "string"
+				? payload.stdin
+				: JSON.stringify(payload.stdin),
+			at,
+		),
+		timeoutMs,
+	};
+}
+
+function sweepLeftovers(): void {
+	const tmp = os.tmpdir();
+	for (const base of fs.readdirSync(tmp)) {
+		const m = LEFTOVER_NAME.exec(base);
+		if (m && !pidAlive(Number(requiredGroup(m, 1, LEFTOVER_NAME))))
+			fs.rmSync(path.join(tmp, base), { recursive: true, force: true });
+	}
+}
+
+interface Entry {
+	rel: string;
+	payload: Payload;
+}
+
+function outcomeOf(
+	{ rel, payload }: Entry,
+	r: JobResult,
+	side: string,
+): string {
+	if (r.error || r.signal !== null)
+		throw new PayloadFault(
+			`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}`,
+		);
+	const stdout = (payload.mask ?? []).reduce(
+		(out, re) => out.replace(re, "<masked>"),
+		r.stdout,
+	);
+	return `exit ${r.status}\0${stdout}`;
+}
+
+export function replayMoved(
+	root: string,
+	{ sha, rev }: { sha: string; rev: string },
+	rows: Record<string, Payload[]>,
+	{ ceiling }: { ceiling: GitCeiling },
+): Record<string, string[]> {
+	const entries: Entry[] = Object.entries(rows).flatMap(([rel, payloads]) =>
+		payloads.map((payload) => ({ rel, payload })),
+	);
+	if (entries.length === 0) return {};
+	const git = (args: string[], what: string) =>
+		String(
+			ceiling.git(
+				["-C", root, ...args],
+				{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+				what,
+			),
+		);
+	ignoreFailure(sweepLeftovers);
+	const scratch = fs.mkdtempSync(
+		path.join(os.tmpdir(), `${LEFTOVER_PREFIX}${process.pid}-`),
+	);
+	const tree = path.join(scratch, "tree");
+	try {
+		git(
+			["clone", "--quiet", "--shared", "--no-checkout", root, tree],
+			"git clone --shared",
+		);
+		const modules = path.join(root, "node_modules");
+		if (fs.existsSync(modules))
+			fs.symlinkSync(modules, path.join(tree, "node_modules"));
+		const runSide = (at: string, side: string) => {
+			git(
+				["-C", tree, "checkout", "--detach", "--quiet", at],
+				`git checkout ${side}`,
+			);
+			git(["-C", tree, "clean", "-ffdxq", "-e", "/node_modules"], "git clean");
+			const stateRoot = path.join(scratch, "state");
+			fs.rmSync(stateRoot, { recursive: true, force: true });
+			const timeoutMs = Math.max(
+				1,
+				Math.min(PAYLOAD_TIMEOUT_MS, ceiling.msLeft()),
+			);
+			const jobs = entries.map(({ payload }, i) => {
+				const place = { tree, state: path.join(stateRoot, String(i)) };
+				writePayloadState(payload, place);
+				return buildJob(payload, place, timeoutMs);
+			});
+			const results = spawnAllSync(jobs);
+			if (ceiling.msLeft() <= 0)
+				throw new CeilingPassed(
+					`--touched-by passed its ceiling replaying ${entries.length} census payloads; nothing it found is reported.`,
+				);
+			return entries.map((entry, i) =>
+				outcomeOf(entry, entryAt(results, i, "replay result"), side),
+			);
+		};
+		const before = runSide(`${sha}^`, `${rev}^`);
+		const after = runSide(sha, rev);
+		const moved: Record<string, string[]> = {};
+		entries.forEach(({ rel, payload }, i) => {
+			if (before[i] !== after[i])
+				moved[rel] = [...(moved[rel] ?? []), payload.name];
+		});
+		return moved;
+	} catch (e) {
+		if (e instanceof PayloadFault || e instanceof CeilingPassed) throw e;
+		throw new PayloadFault(
+			`replaying census payloads failed: ${caught(e).message}`,
+			{
+				cause: e,
+			},
+		);
+	} finally {
+		fs.rmSync(scratch, { recursive: true, force: true });
+	}
+}

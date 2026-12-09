@@ -2189,6 +2189,106 @@ describe("reading git rather than the working tree", () => {
 			);
 		});
 
+		describe("a row's payloads replay where an unhashed input changed (#7020)", () => {
+			const Words = "scripts/lib/words.json";
+			const buildPrinting = (expr: string) => ({
+				argv: ["node", "-e", `process.stdout.write(String(${expr}))`],
+				stdin: "",
+			});
+			const anchorPayloads = (payloads: unknown) => {
+				write(
+					TAKES_LABEL,
+					'const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
+				);
+				write(Words, '{ "word": "one" }\n');
+				run("--rebaseline", "--no-claim");
+				const live = JSON.parse(
+					fs.readFileSync(path.join(dir, BASELINE), "utf8"),
+				);
+				live.guards[LIB_CORE].payloads = payloads;
+				write(BASELINE, JSON.stringify(live, null, "\t"));
+				commit("anchor");
+			};
+			const payloadSet = [
+				{
+					name: "word",
+					...buildPrinting('require("./scripts/lib/words.json").word'),
+				},
+				{
+					name: "parsed",
+					...buildPrinting(
+						'require("./scripts/lib/shell-parse.js").parseCommand("x")',
+					),
+				},
+			];
+
+			it("names a row whose payload prints differently through a data file it requires", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(payloadSet);
+				write(Words, '{ "word": "two" }\n');
+				commit("change the data");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toMatch(
+					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
+				);
+				expect(r.out).toContain(
+					`payload word prints differently at HEAD than at its parent, through ${Words}`,
+				);
+				expect(r.out).not.toMatch(/GUARD-CHANGED/);
+				expect(r.out).toContain("no re-anchor is owed");
+			});
+
+			it("names a row whose payload prints differently through a kit lib", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(payloadSet);
+				write(
+					"scripts/lib/shell-parse.js",
+					'module.exports = { parseCommand: (c) => c + "!" };\n',
+				);
+				commit("change the kit lib");
+				expect(run("--touched-by", "HEAD").out).toContain(
+					"payload parsed prints differently at HEAD than at its parent, through scripts/lib/shell-parse.js",
+				);
+			});
+
+			it("says nothing where every payload prints as before", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(payloadSet);
+				write(Words, '{ "word": "one", "unread": true }\n');
+				commit("change the data unread");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toMatch(/^OK: /m);
+				expect(r.out).not.toContain("went unchecked");
+			});
+
+			it("reports BROKEN on a payload with no argv", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads([{ name: "word", stdin: "" }]);
+				write(Words, '{ "word": "two" }\n');
+				commit("change the data");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(2);
+				expect(r.out).toMatch(/BROKEN/);
+				expect(r.out).toContain(
+					`${LIB_CORE}'s payload 1 (word) has no argv of strings. Nothing replayed; fix the payload in ${BASELINE}, whose shape its $comment documents.`,
+				);
+			});
+
+			it("names a reached row with no payloads as unchecked in its OK line (#7476)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(undefined);
+				write(Words, '{ "word": "two" }\n');
+				commit("change the data");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					`1 row it reached only through a lib or data file the digest leaves out carries no payloads, so went unchecked (#7476): ${LIB_CORE}.`,
+				);
+			});
+		});
+
 		it("names a measured lib/ core through a .mts lib its sibling imports from (#6264)", () => {
 			startFrom(anchoredMtsLibCoreRepo);
 			write(
