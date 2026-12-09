@@ -304,7 +304,7 @@ const runsIssueBody = (words, spans) =>
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const call = { parsed, ctx, jobDirSeen: scanJobDir(parsed, ctx) };
 	/** @type {Set<string>} */
 	const matched = new Set();
