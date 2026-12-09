@@ -11,6 +11,7 @@ const { refKey } = require("./issue-ref.mts");
 const { isGateHolding } = require("./issue-gate.js");
 const { scriptPath } = require("./script-path.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
+const { buildUntickText } = require("./refill-scope-record.mts");
 const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ const QUERY =
  * @typedef {object} TrackerReading
  * @property {string} repo
  * @property {boolean} served
+ * @property {string|null} scopeChange
  * @property {boolean} probeHeld
  * @property {boolean} holdsUnread
  * @property {string|null} loopWait
@@ -73,6 +75,7 @@ const QUERY =
  * @typedef {object} TrackerFinding
  * @property {string} repo
  * @property {boolean} served
+ * @property {string|null} scopeChange
  * @property {boolean} holdsUnread
  * @property {string|null} loopWait
  * @property {string|null} error
@@ -103,6 +106,7 @@ const QUERY =
  * @property {import("./refill-decide.js").TickHold[]} repoHolds
  * @property {string|null} loopWait
  * @property {string[]} holdsUnreadRoots
+ * @property {import("./refill-scope-record.mts").ScopeChange[]|null} scopeChanges
  */
 
 /**
@@ -200,6 +204,10 @@ function buildReadings({ rootsOf, trackers, loop, now }) {
 			return {
 				repo,
 				served: served.length > 0,
+				scopeChange: buildUntickText(
+					loop.scopeChanges,
+					rootsOf.get(repo) ?? [],
+				),
 				probeHeld:
 					served.length > 0 && served.every((r) => probeHeldRoots.has(r)),
 				holdsUnread:
@@ -394,6 +402,7 @@ function findIdleEfforts(readings) {
 	return readings.trackers.map((t) => ({
 		repo: t.repo,
 		served: t.served,
+		scopeChange: t.scopeChange,
 		holdsUnread: t.holdsUnread,
 		loopWait: t.loopWait,
 		error: t.error,
@@ -453,7 +462,10 @@ function buildIdleLines(findings, omitStopLine, damaged) {
 	/** @param {string} text */
 	const buildNestedLine = (text) => ({ text, nested: true });
 	const lines = findings.flatMap((f) => {
-		const unserved = f.served ? "" : " (the refill loop does not serve it)";
+		const why = f.scopeChange === null ? "" : `; ${f.scopeChange}`;
+		const unserved = f.served
+			? ""
+			: ` (the refill loop does not serve it${why})`;
 		if (f.error !== null)
 			return [buildTopLine(`${f.repo}: unread — ${f.error}`)];
 		const [oldest] = f.idle;

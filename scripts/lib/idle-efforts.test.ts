@@ -52,6 +52,7 @@ const buildTracker = (
 ) => ({
 	repo: REPO,
 	served: true,
+	scopeChange: null,
 	probeHeld: false,
 	holdsUnread: false,
 	loopWait: null,
@@ -256,6 +257,24 @@ describe("buildIdleLines", () => {
 				"o/core: 2 idle past 2 days; oldest #2 (issue 2), idle 5.0 days; skip reason: waiting:external",
 			),
 			buildTop("o/quiet: none idle past 2 days"),
+		]);
+	});
+
+	it("names the last scope change on an unserved tracker's line, and none on a served one (#7430)", () => {
+		const scopeChange = "unticked 2026-12-09T08:31Z by the panel";
+		const lines = buildIdleLines(
+			findings([
+				buildTracker([], { served: false, scopeChange }),
+				buildTracker([], { repo: OTHER, scopeChange }),
+			]),
+			true,
+			[],
+		);
+		expect(lines).toEqual([
+			buildTop(
+				`o/core: none idle past 2 days (the refill loop does not serve it; ${scopeChange})`,
+			),
+			buildTop("o/product: none idle past 2 days"),
 		]);
 	});
 
@@ -634,10 +653,34 @@ describe("buildReadings", () => {
 				repoHolds: [],
 				loopWait: null,
 				holdsUnreadRoots: [],
+				scopeChanges: [],
 				...loop,
 			},
 			now: NOW,
 		});
+
+	it("names a tracker's last untick across its roots, and nothing where its last move was a tick (#7430)", () => {
+		const { trackers } = read([{ repo: REPO }, { repo: OTHER }], {
+			scopeChanges: [
+				{
+					at: "2026-12-09T08:31:20.000Z",
+					source: "the panel",
+					before: ["/r/core2", "/r/product"],
+					after: [],
+				},
+				{
+					at: "2026-12-09T09:00:00.000Z",
+					source: "the panel",
+					before: [],
+					after: ["/r/product"],
+				},
+			],
+		});
+		expect(trackers.map((t) => t.scopeChange)).toEqual([
+			"unticked 2026-12-09T08:31Z by the panel",
+			null,
+		]);
+	});
 
 	it("hands the loop's wait only to a tracker the loop serves (#3920)", () => {
 		const { trackers } = read([{ repo: REPO }, { repo: OTHER }], {
@@ -785,6 +828,7 @@ describe("buildReadings", () => {
 			{
 				repo: REPO,
 				served: true,
+				scopeChange: "no scope change on record",
 				probeHeld: false,
 				holdsUnread: false,
 				loopWait: null,
@@ -794,6 +838,7 @@ describe("buildReadings", () => {
 			{
 				repo: OTHER,
 				served: false,
+				scopeChange: "no scope change on record",
 				probeHeld: false,
 				holdsUnread: false,
 				loopWait: null,
@@ -997,6 +1042,7 @@ describe("buildIdleReport", () => {
 	): TrackerFinding => ({
 		repo,
 		served: true,
+		scopeChange: null,
 		holdsUnread: false,
 		loopWait: null,
 		error,

@@ -145,8 +145,8 @@ function fakeIo(
 			control: buildControl(),
 			damaged: null,
 		})),
-		changeControl: recorded("changeControl", (change) =>
-			controlFileFake(buildControl()).changeControl(change),
+		changeControl: recorded("changeControl", (change, source) =>
+			controlFileFake(buildControl()).changeControl(change, source),
 		),
 		isOptedOut: () => false,
 		readConfiguredSeats: () => [SEAT],
@@ -1184,9 +1184,9 @@ const controlFileFake = (initial: Control) => {
 	const changeControl: TickIo["changeControl"] = (change) => {
 		const fresh = onDisk;
 		const write = change(fresh);
-		if (!write) return { control: fresh, wrote: null };
+		if (!write) return { control: fresh, wrote: false };
 		onDisk = write;
-		return { control: write, wrote: { write, fresh } };
+		return { control: write, wrote: true };
 	};
 	return {
 		read: () => onDisk,
@@ -1203,7 +1203,7 @@ describe("a control change under the lock (#4846, #4188)", () => {
 
 	it("goes on over the change a dry run previews, writing and logging none", async () => {
 		const served: string[][] = [];
-		const { io, calls, lines } = fakeIo(stateOf(), {
+		const { io, calls } = fakeIo(stateOf(), {
 			...optedOut,
 			servedRoots: (scope) => {
 				served.push(scope.repos);
@@ -1217,7 +1217,6 @@ describe("a control change under the lock (#4846, #4188)", () => {
 		});
 		expect(served[0]).toEqual([]);
 		expect(calls).not.toContain("changeControl");
-		expect(lines.join("\n")).not.toContain("unticked:");
 	});
 
 	it("leaves a change to the next tick where the lock stays held", async () => {
