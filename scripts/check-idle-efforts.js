@@ -25,6 +25,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { readTickHolds } = require("./lib/repo-holds.js");
 const { servedRoots } = require("./lib/refill-io.js");
+const { readScopeChanges } = require("./lib/refill-scope-record.mts");
 const {
 	IDLE_DAYS,
 	QUERY,
@@ -92,6 +93,7 @@ function readLoop(reportDamaged) {
 			repoHolds: [],
 			loopWait: null,
 			holdsUnreadRoots: [],
+			scopeChanges: readScopeChanges(),
 		};
 	}
 	const control = refillFiles.readControlFile(reportDamaged);
@@ -111,6 +113,7 @@ function readLoop(reportDamaged) {
 		repoHolds,
 		loopWait: buildLiveLoopWait(control?.paused, state.lastTick?.idle),
 		holdsUnreadRoots: unread.map(({ root }) => root),
+		scopeChanges: readScopeChanges(),
 	};
 }
 

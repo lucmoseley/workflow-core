@@ -6,6 +6,7 @@ const { CODE_DIR, PID_FILE } = require("./refill-control-code.js");
 const { refillPath } = require("./refill-dir.js");
 const { readJson, readJsonOutcome, writeJson } = require("./refill-json.js");
 const { parseControl } = require("./refill-loop.js");
+const scopeRecord = require("./refill-scope-record.mts");
 const { isObject } = require("./json-shape.mts");
 
 function loopFiles() {
@@ -66,8 +67,28 @@ function readControlChecked(log) {
 /** @param {(line: string) => void} log */
 const readControlFile = (log) => readControlChecked(log).control;
 
-/** @param {import("./refill-loop.js").Control} control */
-const writeControlFile = (control) => writeJson(loopFiles().control, control);
+/**
+ * @param {import("./refill-loop.js").Control} control
+ * @param {{source: string, log: (line: string) => void, now: () => number}} by
+ */
+function writeControlFile(control, { source, log, now }) {
+	const file = loopFiles().control;
+	const read = readJsonOutcome(file);
+	const before = read.found
+		? (parseControl(read.value)?.scope.repos ?? null)
+		: [];
+	writeJson(file, control);
+	const change = scopeRecord.buildScopeChange(
+		before,
+		control.scope.repos,
+		source,
+		now(),
+	);
+	if (change === null) return;
+	log(scopeRecord.buildScopeChangeLine(change));
+	if (!scopeRecord.appendScopeChange(change))
+		log(`scope change not recorded: ${scopeRecord.scopeRecordPath()}`);
+}
 
 /**
  * @template T
