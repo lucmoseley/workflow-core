@@ -9000,13 +9000,7 @@ const isUnknownName = (name) => name === null || name === undefined;
 /** @param {ReadCommand} command */
 function isHiddenNameUnset({ texts, at }) {
 	const args = texts.slice(at + 1);
-	return (
-		texts[at] === "unset" &&
-		!args.includes("-f") &&
-		args.some(
-			(arg) => arg === null || (!arg.startsWith("-") && isHiddenName(arg)),
-		)
-	);
+	return texts[at] === "unset" && unsetOperands(args).some(isHiddenName);
 }
 
 /**
@@ -9024,32 +9018,22 @@ function isNameMaybeWritten(command, isTarget) {
 	if (head === "printf") return optionNames("v");
 	if (head === "wait") return optionNames("p");
 	if (head === "read") {
-		const names = readNames(args());
-		return (names.length > 0 ? names : ["REPLY"]).some(isTarget);
+		return readNames(args()).some(isTarget);
 	}
 	if (head === "getopts")
 		return texts.length > at + 2 && isTarget(texts[at + 2]);
 	if (head === "mapfile" || head === "readarray")
-		return isTarget(mapfileName(args()));
+		return mapfileNames(args()).some(isTarget);
 	return isNameDeclaration(command, isTarget);
 }
 
 const MAPFILE_VALUED_OPTIONS = "dnOsuCc";
 
-/** @param {(string | null)[]} args @returns {string | null} */
-function mapfileName(args) {
-	for (let k = 0; k < args.length; k++) {
-		const arg = entryAt(args, k, "mapfile argument");
-		if (arg === null) return null;
-		if (arg === "--") return args[k + 1] ?? "MAPFILE";
-		if (!arg.startsWith("-") || arg === "-") return arg;
-		const valued = [...arg.slice(1)].findIndex((c) =>
-			MAPFILE_VALUED_OPTIONS.includes(c),
-		);
-		if (valued >= 0 && valued + 2 === arg.length) k++;
-	}
-	return "MAPFILE";
-}
+/** @param {(string | null)[]} args */
+const mapfileNames = (args) =>
+	builtinNames(args, MAPFILE_VALUED_OPTIONS, ({ operands }) => [
+		operands[0] ?? "MAPFILE",
+	]);
 
 /** @typedef {{ harvested: string[], unmodelled: (string | null)[] }} WrittenNames */
 
@@ -9109,7 +9093,7 @@ function commandWrites(command, headExpanded) {
 		const given = args();
 		return {
 			harvested: [],
-			unmodelled: given.includes("-f") ? [] : namesOrUnknown(given, unsetName),
+			unmodelled: unsetNames(given),
 		};
 	}
 	if (isAttributeSetter(command)) {
@@ -9161,8 +9145,15 @@ const namesOrUnknown = (args, names) =>
 /** @param {string} text */
 const bareNames = (text) => text.match(BARE_NAME_RE) ?? [];
 
-/** @param {string} arg */
-const unsetName = (arg) => (arg.startsWith("-") ? [] : [beforeFirst(arg, "[")]);
+/** @param {(string | null)[]} args */
+const unsetOperands = (args) =>
+	builtinNames(args, "", ({ operands, letters }) =>
+		letters.includes("f") ? [] : operands,
+	);
+
+/** @param {(string | null)[]} args */
+const unsetNames = (args) =>
+	namesOrUnknown(unsetOperands(args), (arg) => [beforeFirst(arg, "[")]);
 
 /** @param {string[]} args @returns {WrittenNames} */
 function declaredWrites(args) {
@@ -9247,25 +9238,51 @@ function optionWord({ words, texts, at, spans }, k) {
 	return arg !== "-" && isOptionLead(arg) ? arg : undefined;
 }
 
-/** @param {(string | null)[]} args @returns {(string | null)[]} */
-function readNames(args) {
-	/** @type {(string | null)[]} */
-	const names = [];
-	for (let k = 0; ; k++) {
-		const arg = args[k];
-		if (arg === undefined) break;
-		if (arg === null || arg === "--" || !arg.startsWith("-")) {
-			names.push(...args.slice(arg === "--" ? k + 1 : k));
-			break;
-		}
-		const valued = [...arg.slice(1)].findIndex((c) =>
-			READ_VALUED_OPTIONS.includes(c),
-		);
-		if (valued < 0) continue;
-		const value = arg.slice(valued + 2) || args[++k];
-		if (arg[valued + 1] === "a") names.push(value ?? null);
+/** @param {(string | null)[]} args */
+const readNames = (args) =>
+	builtinNames(args, READ_VALUED_OPTIONS, ({ values, operands }) => {
+		const names = [
+			...values.filter(([letter]) => letter === "a").map(([, v]) => v),
+			...operands,
+		];
+		return names.length > 0 ? names : ["REPLY"];
+	});
+
+/**
+ * @param {(string | null)[]} args
+ * @param {string} valuedLetters
+ * @param {(options: { values: [string, string | null][], operands: (string | null)[], letters: string }) => (string | null)[]} written
+ * @returns {(string | null)[]}
+ */
+function builtinNames(args, valuedLetters, written) {
+	/** @type {[string, string | null][]} */
+	const values = [];
+	let letters = "";
+	for (let k = 0; k < args.length; k++) {
+		const arg = entryAt(args, k, "builtin argument");
+		if (arg === null) return [null];
+		if (arg === "--")
+			return written({ values, operands: args.slice(k + 1), letters });
+		// #6964
+		if (arg.startsWith("--")) return [];
+		if (arg === "-" || !isOptionLead(arg))
+			return written({ values, operands: args.slice(k), letters });
+		const { letters: own, valued } = parseOptionWord(arg, valuedLetters);
+		letters += own;
+		if (valued !== null)
+			values.push([valued.letter, valued.attached || (args[++k] ?? null)]);
 	}
-	return names;
+	return written({ values, operands: [], letters });
+}
+
+/** @param {string} arg @param {string} valuedLetters */
+function parseOptionWord(arg, valuedLetters) {
+	const at = [...arg.slice(1)].findIndex((c) => valuedLetters.includes(c));
+	if (at < 0) return { letters: arg.slice(1), valued: null };
+	return {
+		letters: arg.slice(1, at + 2),
+		valued: { letter: arg.charAt(at + 1), attached: arg.slice(at + 2) },
+	};
 }
 
 /** @param {ReadCommand} command */
