@@ -10,6 +10,7 @@ import { MAIN_SCRIPTS } from "./lib/core-hooks-testkit.ts";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { useScratchCore } from "./lib/scratch-core-testkit.ts";
+import { projectScript } from "./lib/shell-expansion-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "check-hook-liveness.js");
 
@@ -1715,9 +1716,6 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 
 		expect(out).toContain("1 .claude/settings.json hook path(s) resolved");
 	});
-
-	const projectScript = (name: string) =>
-		`\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
 
 	it("resolves the brace spelling of the project-dir variable", () => {
 		script("guard-brace.sh");

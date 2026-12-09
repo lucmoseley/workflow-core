@@ -197,7 +197,7 @@ describe("a command word holding an expansion the reader cannot settle, read as 
 		"x=$(echo gh); $x -R anthropics/claude-code issue create",
 		"declare x=gh; $x -R anthropics/claude-code issue create",
 		"echo gh; $_ -R anthropics/claude-code issue create",
-		`g${`${"$"}{a:-`.repeat(9)}${"}".repeat(9)}h -R anthropics/claude-code issue create`,
+		`g${"${a:-".repeat(9)}${"}".repeat(9)}h -R anthropics/claude-code issue create`,
 	])("refuses %s", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});

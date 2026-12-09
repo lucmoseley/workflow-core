@@ -21,6 +21,7 @@ import {
 } from "./guard-fires.js";
 import { buildDenyRecord } from "./guard-fires-testkit.ts";
 import { present } from "./present-testkit.ts";
+import { projectScript } from "./shell-expansion-testkit.ts";
 
 const recordFires = (record: unknown, subjects: Subject[]) =>
 	transcriptFires(JSON.stringify(record), subjects, "main");
@@ -57,9 +58,6 @@ const buildAttachment = (over: Record<string, unknown> = {}) => ({
 		...over,
 	},
 });
-
-const projectScript = (name: string) =>
-	`\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
 
 describe("guardKey", () => {
 	it("strips the wrappers settings.json puts around a node hook", () => {

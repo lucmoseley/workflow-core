@@ -46,26 +46,26 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
-		`a=(gh pr); "\${a[@]}" create --fill`,
+		`a=(gh pr); "${braced("a[@]")}" create --fill`,
 		`a=(gh pr); ${braced("a[@]")} create --fill`,
-		`a=(gh pr); a+=(create); "\${a[@]}"`,
-		`a=(gh pr); eval "\${a[@]}" create --fill`,
+		`a=(gh pr); a+=(create); "${braced("a[@]")}"`,
+		`a=(gh pr); eval "${braced("a[@]")}" create --fill`,
 		'x="gh pr create --fill"; $x',
 		'x="gh pr create --fill"; eval "$x"',
 		'eval "gh pr create --fill"',
 		'x="gh pr create --fill"; bash -c "$x"',
-		`a=(gh pr); command "\${a[@]}" create --fill`,
-		`a=(gh pr); env "\${a[@]}" create --fill`,
-		`a=(gh pr); sudo "\${a[@]}" create --fill`,
-		`a=(gh pr); nohup "\${a[@]}" create --fill`,
+		`a=(gh pr); command "${braced("a[@]")}" create --fill`,
+		`a=(gh pr); env "${braced("a[@]")}" create --fill`,
+		`a=(gh pr); sudo "${braced("a[@]")}" create --fill`,
+		`a=(gh pr); nohup "${braced("a[@]")}" create --fill`,
 		"x=gh; command $x pr create --fill",
 		"x=pr; gh $x create --fill",
-		`a=(pr create); gh "\${a[@]}" --fill`,
-		`a=(gh pr create); command "\${a[@]}"`,
-		`a=(gh pr create); nohup "\${a[@]}"`,
+		`a=(pr create); gh "${braced("a[@]")}" --fill`,
+		`a=(gh pr create); command "${braced("a[@]")}"`,
+		`a=(gh pr create); nohup "${braced("a[@]")}"`,
 		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
-		`a=(gh pr); a+=(create); command "\${a[@]}"`,
-		`a=(gh pr); a+=(create); nohup "\${a[@]}"`,
+		`a=(gh pr); a+=(create); command "${braced("a[@]")}"`,
+		`a=(gh pr); a+=(create); nohup "${braced("a[@]")}"`,
 		`a=(gh pr); a+=(create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
 		'x="gh pr create"; command $x',
 		'x="1 gh pr create --fill"; env A=$x',
@@ -167,13 +167,13 @@ describe("a pull request is denied", () => {
 
 	it.each([
 		`x="gh pr create --fill"; eval '$x'`,
-		`a=(gh pr); eval '"\${a[@]}" create --fill'`,
+		`a=(gh pr); eval '"${braced("a[@]")}" create --fill'`,
 		`x="gh pr create --fill"; eval 'eval "$x"'`,
 		`x="gh pr create --fill" eval '$x'`,
 		`x="gh pr view 1"; x=gh y=$x eval '$y pr create --fill'`,
 		`x="gh pr view 1"; eval 'x="gh pr create --fill"; $x'`,
 		`x=1; eval 'x="gh pr create --fill"; $x'`,
-		`a=(1); eval 'a=(gh pr); "\${a[@]}" create --fill'`,
+		`a=(1); eval 'a=(gh pr); "${braced("a[@]")}" create --fill'`,
 		`x=$(date); eval 'x="gh pr create --fill"; $x'`,
 		`x="gh pr view 1"; eval "x=\\"gh pr create --fill\\"; \\$x"`,
 		`x="gh pr view 1"; eval 'eval "x=\\"gh pr create --fill\\"; \\$x"'`,
@@ -183,7 +183,7 @@ describe("a pull request is denied", () => {
 
 	it.each([
 		`eval 'x="gh pr create --fill"'; $x`,
-		`eval 'a=(gh pr)'; "\${a[@]}" create --fill`,
+		`eval 'a=(gh pr)'; "${braced("a[@]")}" create --fill`,
 		`eval 'eval "x=\\"gh pr create --fill\\""'; $x`,
 		`x="gh pr create --fill"; y=1 eval 'y=2'; $x`,
 		`x="gh pr create --fill"; eval '$x; x=1'`,
@@ -284,7 +284,7 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
-		`a=(gh pr create); x="\${a[*]}"; $x`,
+		`a=(gh pr create); x="${braced("a[*]")}"; $x`,
 		`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
