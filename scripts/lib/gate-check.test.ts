@@ -256,6 +256,13 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 		"git -C ~ fetch && git -C ~/x show origin/main:a",
 		"bash -c 'git -C ~/x show origin/main:a'",
 		'eval "git -C ~/x show origin/main:a"',
+		'eval -- "git -C ~/x show origin/main:a"',
+		'"eval" "git -C ~/x show origin/main:a"',
+		"eval git -C ~/x show origin/main:a '$x'",
+		'sudo eval "git -C ~/x show origin/main:a"',
+		`bash -c 'git -C ~/x show origin/main:a; eval "$X"'`,
+		"$SUDO git -C ~/x show origin/main:a",
+		"bash -c 'eval true; git -C ~/x show origin/main:a'",
 		"sudo -u git git -C ~/x show origin/main:a",
 	])(
 		"refuses one reading another checkout's origin through %s (#5755)",
@@ -295,6 +302,17 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 			expect(verdictOf("", gate(check), false).refusals).toEqual([]);
 	});
 
+	it("passes an eval whose unread words hold no origin ref (#6790)", () => {
+		for (const check of ['eval "$CHECK"', 'eval "git -C ~/x show $REF"'])
+			expect(verdictOf("", gate(check), false).refusals).toEqual([]);
+	});
+
+	it("reads a command word it cannot read as no eval, judging the words after it (#6790)", () => {
+		expect(
+			verdictOf("", gate('$e "git -C ~/x show origin/main:a"'), false).refusals,
+		).toEqual([]);
+	});
+
 	it("refuses a git -C or --git-dir it cannot place, naming what it read (#5755)", () => {
 		for (const [check, dir] of [
 			['git -C "$REPO" show origin/main:a', "$REPO"],
@@ -324,6 +342,8 @@ describe("a check that tests a release by git ancestry (#6616)", () => {
 		'git merge-base --is-ancestor X "$(jq -r .ref .claude/settings.json)" && echo met',
 		"tag=v4.3.1; git merge-base --is-ancestor X $tag && echo met",
 		"bash -c 'git merge-base --is-ancestor X v4.3.1' && echo met",
+		'sudo eval "git merge-base --is-ancestor X v4.3.1" && echo met',
+		"$SUDO git merge-base --is-ancestor X v4.3.1 && echo met",
 		"git merge-base --is-ancestor X tags/v4.3.1 && echo met",
 		'export pin=$(jq -r .ref .claude/settings.json); git merge-base --is-ancestor X "$pin" && echo met',
 		"readonly T=v4.3.1; git merge-base --is-ancestor X $T && echo met",

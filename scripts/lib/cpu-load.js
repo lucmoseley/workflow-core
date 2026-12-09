@@ -1,6 +1,8 @@
 const {
 	commandHead,
+	evalText,
 	isMarkSegment,
+	LITERAL_SETTLERS,
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
@@ -341,11 +343,11 @@ const judgeSource = (at, words, spans, scan) =>
 
 /** @type {Judge} */
 function judgeEval(at, words, spans, scan) {
-	const arg = words
-		.slice(1)
-		.map((w) => `${lit(w, spans).text} `)
-		.join("");
-	return scanText(arg, at.depth + 1, at.where, scan);
+	const read = evalText({ words, scriptEntry: null }, spans, LITERAL_SETTLERS, {
+		asWritten: true,
+	});
+	if (typeof read === "symbol" || read.text === null) return null;
+	return scanText(read.text, at.depth + 1, at.where, scan);
 }
 
 /**

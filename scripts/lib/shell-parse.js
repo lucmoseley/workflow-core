@@ -12507,14 +12507,21 @@ function evalArgsText(args, toText) {
 
 const NOT_EVAL = Symbol("not eval");
 
+/** @type {Settlers} */
+const LITERAL_SETTLERS = Object.freeze({
+	settleWord: () => null,
+	settleScriptWord: () => null,
+});
+
 /**
- * #6790 #6999
+ * #6032 #6790 #6999
  * @param {Pick<CommandRun, "words" | "scriptEntry">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
+ * @param {{ asWritten?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, scriptEntry }, spans, settlers) {
+function evalText({ words, scriptEntry }, spans, settlers, opts = {}) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, settlers.settleWord);
@@ -12522,7 +12529,40 @@ function evalText({ words, scriptEntry }, spans, settlers) {
 		return head === null && scriptEntry === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
-	return readScript(rest, { settlers, spans, join: evalArgsText });
+	if (!opts.asWritten)
+		return readScript(rest, { settlers, spans, join: evalArgsText });
+	/** @param {(word: string) => string | null} fallback */
+	const read = (fallback) =>
+		evalArgsText(
+			rest,
+			(w) =>
+				settledWordText(w, spans, (word) =>
+					settlers.settleScriptWord(word, "eval"),
+				) ?? fallback(w),
+		);
+	return {
+		text: read((w) => literal(w, spans).text) ?? "",
+		unread: read(() => null) === null,
+	};
+}
+
+/**
+ * #6790
+ * @param {string} text
+ * @returns {ScriptRead | typeof NOT_EVAL}
+ */
+function commandEvalText(text) {
+	const parsed = parseCommand(text);
+	const at = parsed.segments.findIndex((seg) => !isMarkSegment(seg));
+	if (at < 0) return NOT_EVAL;
+	const cw = segmentWords(parsed, at);
+	const [run] = unwrap(cw.words.slice(cw.wi), parsed.spans, SHELLS);
+	return evalText(
+		{ words: run.words, scriptEntry: null },
+		parsed.spans,
+		LITERAL_SETTLERS,
+		{ asWritten: true },
+	);
 }
 
 /** @typedef {{ text: string, unread: boolean } | { text: null, unread: true }} ScriptRead */
@@ -12708,6 +12748,9 @@ module.exports = {
 	runScripts,
 	shellScripts,
 	settledWordText,
+	evalText,
+	commandEvalText,
+	LITERAL_SETTLERS,
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,
