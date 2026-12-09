@@ -2043,11 +2043,11 @@ describe("walkCommands", () => {
 		).toBe(settled);
 	});
 
-	it("never reads a value eval has emptied through its operator (#7042)", () => {
+	it("reads an operator on a name eval has emptied as unknown or empty, where x=gh reads it as its operand (#7042)", () => {
 		const command = `x=gh; eval x=; gh pr ${braced("x:+view")}`;
-		expect(
+		expect([null, ""]).toContain(
 			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
-		).not.toBe("view");
+		);
 	});
 
 	it("splits an unquoted operand into fields (#7042)", () => {
