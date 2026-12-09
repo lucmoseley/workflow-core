@@ -5,24 +5,28 @@ const { buildCheckoutEnv } = require("./refill-repos.js");
 const { fileDistinctFromSimilar } = require("./similar-titles.js");
 
 /**
+ * @param {string} body
+ * @param {string} root
+ */
+const buildFilerSpawn = (body, root) => (/** @type {string[]} */ a) =>
+	spawnSync(
+		process.execPath,
+		[path.join(__dirname, "..", "file-issue.js"), ...a],
+		{
+			input: body,
+			encoding: "utf8",
+			maxBuffer: CHILD_MAX_BUFFER,
+			cwd: root,
+			env: buildCheckoutEnv(root),
+		},
+	);
+
+/**
  * @param {string[]} args
  * @param {string} body
  * @param {string} root
  */
-function fileThrough(args, body, root) {
-	const spawnFiler = (/** @type {string[]} */ a) =>
-		spawnSync(
-			process.execPath,
-			[path.join(__dirname, "..", "file-issue.js"), ...a],
-			{
-				input: body,
-				encoding: "utf8",
-				maxBuffer: CHILD_MAX_BUFFER,
-				cwd: root,
-				env: buildCheckoutEnv(root),
-			},
-		);
-	return fileDistinctFromSimilar(args, spawnFiler);
-}
+const fileThrough = (args, body, root) =>
+	fileDistinctFromSimilar(args, buildFilerSpawn(body, root));
 
-module.exports = { fileThrough };
+module.exports = { buildFilerSpawn, fileThrough };

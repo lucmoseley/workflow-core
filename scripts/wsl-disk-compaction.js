@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // #5865
 
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const {
 	isTerminalAgent,
 	readAgentsForCompaction,
@@ -11,12 +8,17 @@ const {
 const { caught } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
 const { parseOrCode } = require("./lib/cli-args.js");
+const { buildFilerSpawn } = require("./lib/file-through.js");
+const { findFiledLine } = require("./lib/filed-line.js");
 const { ghJson, parseErrLine } = require("./lib/gh.js");
 const { objectOrThrow, objectsOrThrow } = require("./lib/json-shape.mts");
+const { hostRoot } = require("./lib/host-root.js");
 const { originLabel } = require("./lib/issue-origin.js");
 const { setLaunchHold } = require("./lib/launch-hold.js");
 const { runCommand } = require("./lib/run-command.js");
+const { buildScriptFilerArgv } = require("./lib/script-filer-argv.js");
 const { scriptPath } = require("./lib/script-path.js");
+const { fileDistinctFromSimilar } = require("./lib/similar-titles.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
 const { runCompaction, runSparseWatch } = require("./lib/wsl-disk.js");
@@ -59,36 +61,31 @@ function ghRead(read) {
 /**
  * @param {string} title
  * @param {string} body
+ * @param {(args: string[]) => import("node:child_process").SpawnSyncReturns<string>} [spawn]
  * @returns {string | {why: string}}
  */
-function fileTicket(title, body) {
-	const fileIssue = path.join(__dirname, "file-issue.js");
-	const similar = runCommand(process.execPath, [fileIssue, "--check", title]);
-	if (similar.error !== null) return { why: similar.error };
-	const distinct = [...similar.out.matchAll(/^ *#(\d+) /gm)].map((m) => m[1]);
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-sparse-"));
-	const file = path.join(dir, "body.md");
-	fs.writeFileSync(file, body);
-	try {
-		const r = runCommand(process.execPath, [
-			fileIssue,
-			"--title",
+function fileTicket(title, body, spawn = buildFilerSpawn(body, hostRoot())) {
+	const ran = fileDistinctFromSimilar(
+		buildScriptFilerArgv({
 			title,
-			"--label",
-			"takes:wayfinder",
-			"--standalone",
-			"the sparse watch of workflow-core#5044, whose ticket is closed",
-			"--body-file",
-			file,
-			"--origin",
-			ORIGIN,
-			"--no-fault",
-			...(distinct.length > 0 ? ["--distinct-from", distinct.join(",")] : []),
-		]);
-		return r.error === null ? r.out : { why: r.error };
-	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
-	}
+			labels: ["takes:wayfinder"],
+			placement: {
+				standalone:
+					"the sparse watch of workflow-core#5044, whose ticket is closed",
+			},
+			origin: ORIGIN,
+		}),
+		spawn,
+	);
+	const filed = findFiledLine(ran.stdout ?? "");
+	if (filed !== null) return filed.url;
+	return {
+		why: (
+			ran.stderr ||
+			ran.error?.message ||
+			`file-issue.js exited ${ran.status}`
+		).trim(),
+	};
 }
 
 /** @type {import("./lib/wsl-disk.js").SparsePorts} */
@@ -183,4 +180,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { main };
+module.exports = { fileTicket, main };
