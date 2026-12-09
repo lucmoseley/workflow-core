@@ -591,9 +591,6 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 describe("what it leaves alone on gh", () => {
 	it.each([
 		`eval 'x="gh pr view 1"'; $x`,
-		`x="gh pr view 1"; x=1 eval 'x="gh pr create --fill"'; $x`,
-		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
-		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
 		`x="gh pr create --fill"; eval 'x="gh pr view 1"'; $x`,
 	])("%s, eval text writing a read-only head (#6839)", (command) => {
 		expect(denial(command)).toBeNull();
@@ -604,6 +601,17 @@ describe("what it leaves alone on gh", () => {
 			denial(`x="gh pr view 1"; local x="gh pr create --fill"; $x`),
 		).toBeNull();
 	});
+
+	it.each([
+		`x="gh pr view 1"; x=1 eval 'x="gh pr create --fill"'; $x`,
+		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
+		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
+	])(
+		"%s, a name eval writes restored by its own leading assignment (#6839)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
 
 	it.each([
 		'command "$u" pr create --fill',

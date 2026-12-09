@@ -1927,10 +1927,18 @@ describe("walkCommands", () => {
 		["c && x=gh && d || $x", null],
 		["c && x=gh && d; $x", null],
 		["c || x=gh && $x", null],
+	])(
+		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
 		["c && eval x=gh && $x", "gh"],
 		["x=git; c && eval x=gh && d; $x", null],
 	])(
-		"settles a held head behind && for the rest of its own chain alone: %s (#7040)",
+		"settles an eval's write behind && for the rest of its own chain alone: %s (#6839)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
 		},
