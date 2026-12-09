@@ -1098,7 +1098,7 @@ function readProbeHold(root) {
 const buildProbeIssueBody = (root, failure) =>
 	`The refill loop's probe of the main checkout \`${foldHome(root)}\` failed, so the loop launches nothing into that checkout until it passes.
 
-**Failure:** ${foldPostedText(failure)}
+**Failure:** ${foldPostedText(failure, process.env, root)}
 
 **To clear:** repair the checkout. The loop re-runs the probe each tick, lifts its hold the tick it passes and closes this issue. Where \`${scriptCommand("repo-hold.js", process.env, root)} list\` shows no \`probe\` hold for this checkout and this issue is still open, its close failed: close it.`;
 

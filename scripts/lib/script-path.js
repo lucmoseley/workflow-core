@@ -153,9 +153,10 @@ function expandPastePaths(text, host, env = process.env) {
 }
 
 const CORE_DIRS = ["scripts", "docs"];
+const CORE_DIR_ALT = CORE_DIRS.map(escapeRe).join("|");
 
 const CORE_PATH = new RegExp(
-	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIRS.map(escapeRe).join("|")})/([\\w*.-][\\w*./-]*)`,
+	`(?<![\\w./$}-])(?:\\./)?(${CORE_DIR_ALT})/([\\w*.-][\\w*./-]*)`,
 	"g",
 );
 
@@ -223,22 +224,25 @@ function resolveScriptPaths(text, env = process.env) {
 /**
  * @param {string} text
  * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [cwd]
  * @returns {string}
  */
-function foldPostedText(text, env = process.env) {
+function foldPostedText(text, env = process.env, cwd = process.cwd()) {
 	const { foldHomeText } = require("./home-path.js");
-	const core = trimEndRun(coreRoot(env), "/");
-	const adopter = !isCoreRepo(env);
+	const core = escapeRe(trimEndRun(coreRoot(env), "/"));
+	const adopter = !isCoreRepo(env, cwd);
 	const coreWord = new RegExp(
-		`(node[ \\t]+)?(')?${escapeRe(core)}/((?:${CORE_DIRS.map(escapeRe).join("|")})/[^\\s']*)\\2`,
+		`(?<![\\w./-])(node[ \\t]+)?(?:'${core}/((?:${CORE_DIR_ALT})/[^']*)'|${core}/((?:${CORE_DIR_ALT})/[^\\s'\`),;:]*))`,
 		"g",
 	);
-	const folded = text.replace(coreWord, (_, node, _quote, word) => {
+	const folded = text.replace(coreWord, (_, node, quoted, bare) => {
+		const word = quoted ?? bare;
 		const rel = trimEndRun(word, ".");
 		const tail = word.slice(rel.length);
+		const spelt = quoted === undefined ? rel : shellQuote(rel);
 		if (node)
-			return `${adopter ? "node scripts/lib/resolve-core.js" : "node"} ${rel}${tail}`;
-		return `${adopter ? "workflow-core's " : ""}${rel}${tail}`;
+			return `${adopter ? "node scripts/lib/resolve-core.js" : "node"} ${spelt}${tail}`;
+		return `${adopter ? "workflow-core's " : ""}${spelt}${tail}`;
 	});
 	return foldHomeText(folded);
 }
