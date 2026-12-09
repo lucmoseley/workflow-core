@@ -171,6 +171,14 @@ describe("a command launching no snapshot run, or another suite beside one, keep
 		expect(refusal("npm run test")).toBeNull();
 	});
 
+	it("is let through where the repo's test script is empty (#6920)", () => {
+		fs.writeFileSync(
+			path.join(dir, "package.json"),
+			JSON.stringify({ scripts: { test: "" } }),
+		);
+		expect(refusal("npm run test")).toBeNull();
+	});
+
 	it("is let through where no folder up from the shell holds a package.json", () => {
 		const bare = mkDirOutsideRepo("test-timeout-bare-");
 		try {

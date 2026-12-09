@@ -388,7 +388,7 @@ const buildCallsWrapperScript = (call) =>
 		call,
 		(scripts, script) => {
 			const body = scripts?.[script];
-			return typeof body === "string" && hasWrapperCall(body);
+			return typeof body === "string" && body !== "" && hasWrapperCall(body);
 		},
 		"no npm script counted as running run-vitest.js",
 	);

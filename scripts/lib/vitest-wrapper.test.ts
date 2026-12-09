@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { contextOf, denyOf, preludeOf } from "./decision-testkit.js";
+import type { FileRead } from "./file-read.js";
 import {
 	buildToolCall,
 	latchesAt,
@@ -39,14 +40,25 @@ interface Over {
 	corePaths?: (text: string) => string;
 	scriptPath?: (name: string) => string;
 	logs?: string[];
+	testScript?: string;
 }
 
-const ctxOf = ({ told = false, logs, ...over }: Over = {}) =>
+const WRAPPER_TEST =
+	"NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js";
+
+const ctxOf = ({ told = false, logs, testScript, ...over }: Over = {}) =>
 	fakeKitContext({
 		cwd: "/repo",
 		moduleOn: () => true,
 		log: (what: string) => logs?.push(what),
 		told: (id: string) => id === "vitest-wrapper" && told,
+		readAt: (file: string): FileRead<string> =>
+			file === "/repo/package.json" && testScript !== undefined
+				? {
+						state: "read",
+						data: JSON.stringify({ scripts: { test: testScript } }),
+					}
+				: { state: "absent" },
 		...over,
 	});
 
@@ -150,6 +162,88 @@ describe("what it leaves alone", () => {
 
 	it("reads `--watchAll` as no watcher, warning", () => {
 		expect(verdict("vitest run --watchAll")).toBe("warn");
+	});
+});
+
+describe("a one-shot where the repo's `test` script is the wrapper (#6920)", () => {
+	const wrapped = (command: string, over: Over = {}) =>
+		decide(command, ctxOf({ testScript: WRAPPER_TEST, ...over }));
+
+	it.each([
+		["npx vitest run scripts/foo.test.ts", "a bare `npx vitest run`"],
+		["node_modules/.bin/vitest run scripts/foo.test.ts", "the `.bin/` path"],
+		["vitest run scripts/foo.test.ts", "a bare `vitest run`"],
+		["bash -c 'npx vitest run scripts/foo.test.ts'", "inside a `-c` string"],
+	])("refuses %s — %s, naming it through `npm run test --`", (command) => {
+		const reason = denyOf(wrapped(command));
+		expect(reason).toContain(
+			"Re-send as:   npm run test -- scripts/foo.test.ts",
+		);
+		expect(reason).toContain("`rule:vitest-wrapper`");
+		expect(reason).toContain("`timeout: 30000`");
+		expect(reason).toContain("`WFC_VITEST_BARE=1`");
+	});
+
+	it("is the whole refusal: why, the command, its re-send and the escape", () => {
+		expect(wrapped('npx vitest run a.test.ts -t "some name"')).toEqual({
+			deny: 'A bare vitest one-shot is refused where this repo\'s npm `test` script runs `scripts/run-vitest.js` (`rule:vitest-wrapper`, #6920): it skips the wrapper\'s stall watchdog and its launch snapshot, so it holds the session for as long as it runs. Re-send it through the `test` script, in the foreground with `timeout: 30000`:\n\nThis command: npx vitest run a.test.ts -t "…"\nRe-send as:   npm run test -- a.test.ts -t "…"\n\nNeed vitest itself, as when debugging the wrapper? Prefix the command with `WFC_VITEST_BARE=1`.',
+		});
+	});
+
+	it("refuses an adopter's wrapper at the plugin root too", () => {
+		expect(
+			denyOf(
+				wrapped("npx vitest run a.test.ts", {
+					testScript: "node /plugin/scripts/run-vitest.js",
+				}),
+			),
+		).toContain("npm run test -- a.test.ts");
+	});
+
+	it("refuses on a later servable segment, past a warned-only one", () => {
+		expect(
+			denyOf(
+				wrapped("WFC_VITEST_BARE=1 vitest run a.test.ts; vitest run b.test.ts"),
+			),
+		).toContain("Re-send as:   npm run test -- b.test.ts");
+	});
+
+	it("names the re-send with a slot for the files a launch `xargs` feeds", () => {
+		expect(denyOf(wrapped("ls *.test.ts | xargs npx vitest run"))).toContain(
+			"This command: xargs npx vitest run\nRe-send as:   npm run test -- <each file it feeds>\n\n",
+		);
+	});
+
+	it.each([
+		["npx vitest --watch", "a watcher"],
+		["npx vitest watch", "`vitest watch`"],
+		["npx vitest bench x", "`vitest bench`"],
+		["npx vitest related x.ts", "`vitest related`"],
+		["npm run test -- x.test.ts", "the wrapper form itself"],
+	])("passes %s — %s", (command) => {
+		expect(wrapped(command)).toBeNull();
+	});
+
+	it.each([
+		["WFC_VITEST_BARE=1 npx vitest run x.test.ts", "a leading assignment"],
+		["env WFC_VITEST_BARE=1 npx vitest run x.test.ts", "behind `env`"],
+	])("only warns where the run opts out — %s", (command) => {
+		const v = wrapped(command);
+		expect(v).not.toBeNull();
+		expect(denyOf(v as NonNullable<typeof v>)).toBeUndefined();
+	});
+
+	it.each([
+		["vitest run", "a `test` script running vitest itself"],
+		["", "an empty `test` script"],
+	])("only warns where the `test` script is no wrapper — %j, %s", (script) => {
+		const v = wrapped("npx vitest run x.test.ts", { testScript: script });
+		expect(v).not.toBeNull();
+		expect(denyOf(v as NonNullable<typeof v>)).toBeUndefined();
+	});
+
+	it("only warns where no package.json sits above the shell", () => {
+		expect(verdict("npx vitest run x.test.ts")).toBe("warn");
 	});
 });
 

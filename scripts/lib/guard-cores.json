@@ -401,6 +401,7 @@
 			"tools": "Bash",
 			"failure": "open",
 			"tree": "host",
+			"host": "suite-background-host.js",
 			"if": ["Bash(*vitest *)", "Bash(*npx *)"]
 		},
 		{
