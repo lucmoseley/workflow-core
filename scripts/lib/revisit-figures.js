@@ -29,7 +29,7 @@ const FIGURES = {
 			: {
 					state: "read",
 					value,
-					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red gate runs, in seconds; over 60, #5450's short-gate pass is lost`,
+					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red gate runs, in seconds; over 60, the short-gate pass (#5450) is lost`,
 				};
 	},
 };
