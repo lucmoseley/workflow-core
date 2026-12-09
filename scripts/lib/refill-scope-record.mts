@@ -1,10 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
+import { orFallback } from "./caught.js";
 import { isStrings } from "./json-shape.mts";
 import { readJsonlRecord } from "./jsonl-record.mts";
 import { refillPath } from "./refill-dir.js";
-import { appendRetained, DAY_MS } from "./retained-jsonl.js";
-
-// guess, #7430
-const SCOPE_RECORD_RETAIN_MS = 365 * DAY_MS;
 
 export interface ScopeChange {
 	at: string;
@@ -50,10 +49,14 @@ export function buildScopeChangeLine(change: ScopeChange): string {
 	return `scope change by ${change.source}: ${moves.join("; ") || "repos set"}; repos before ${from}, after ${buildRootList(change.after)}`;
 }
 
-export const appendScopeChange = (change: ScopeChange, now: () => number) =>
-	appendRetained(scopeRecordPath(), { ...change }, SCOPE_RECORD_RETAIN_MS, {
-		now,
-	});
+export function appendScopeChange(change: ScopeChange): boolean {
+	const file = scopeRecordPath();
+	return orFallback(() => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.appendFileSync(file, `${JSON.stringify(change)}\n`);
+		return true;
+	}, false);
+}
 
 const isScopeChange = (
 	row: Record<string, unknown>,
