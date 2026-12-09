@@ -7,7 +7,10 @@ to. The run then produces no output and no error, for as long as you wait.
 it parked in, and kills any run 14 minutes after it spawns (#2667).
 
 So run a one-shot through the wrapper, which forwards every argument after
-prepending `run` for you:
+prepending `run` for you. Where the repo's npm `test` script runs the wrapper,
+a bare one-shot is refused, and the refusal names its re-send through that
+script and the escape (#6920). Elsewhere it is only warned; there, call the
+wrapper directly:
 
   NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js scripts/foo.test.ts -t "some name"
 

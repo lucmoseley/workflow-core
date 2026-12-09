@@ -288,7 +288,13 @@ const TRIGGERS: Record<
 			readAt: () => ({ state: "absent" as const }),
 		}),
 	},
-	"guard-vitest-wrapper": { command: "npx vitest run" },
+	"guard-vitest-wrapper": {
+		command: "npx vitest run",
+		ctx: () =>
+			({
+				readAt: () => ({ state: "absent" as const }),
+			}) as Partial<CoreContext>,
+	},
 };
 
 const suiteCtx = () => {

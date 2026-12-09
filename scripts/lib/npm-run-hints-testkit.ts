@@ -20,6 +20,7 @@ const EXEMPT: Record<string, string[]> = {
 	"scripts/generate-rule-fragments.js": ["gen:rule-fragments"],
 	"scripts/lib/infer-commands.js": [""],
 	"scripts/lib/suite-queue.js": ["test"],
+	"scripts/lib/vitest-wrapper.js": ["test"],
 };
 
 export function hintsIn(rel: string, text: string): string[] {
