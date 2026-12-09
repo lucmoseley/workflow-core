@@ -453,6 +453,22 @@ describe("a write naming no repo, from a session in its own worktree (#4242)", (
 	});
 });
 
+describe("a -c script's argument the session environment may run (#7054)", () => {
+	const held =
+		'bash -c true x "a\ngh issue create --repo anthropics/claude-code --title t"';
+
+	it.each([
+		[{ BASH_ENV: "./s.sh" }, "deny"],
+		[{}, "allow"],
+	])(
+		"denies the held gh write where the session's vars carry BASH_ENV and allows it where they do not, %o",
+		(vars, decision) => {
+			expect(ENV.BASH_ENV).toBeUndefined();
+			expect(verdict(held, shared, vars)).toBe(decision);
+		},
+	);
+});
+
 describe("a repo the caller's shell state supplies (#7345, #7346)", () => {
 	it.each([
 		"export GH_REPO=me/x; GH_REPO=anthropics/claude-code; gh issue create --title x",

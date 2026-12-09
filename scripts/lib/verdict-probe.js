@@ -87,7 +87,7 @@ function commandPathWords(command) {
 	/** @type {string[]} */
 	const words = [];
 	walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], TEXT_ONLY_PORTS.vars),
 		(cmd) => {
 			for (const run of cmd.runs())
 				words.push(...decodedWords(run.words, cmd.spans));

@@ -37,7 +37,7 @@ const WRAPPERS = new Map([
  * @returns {Runs}
  */
 function scriptRuns(command, ports, routes) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ports.vars);
 	/** @type {Run[]} */
 	const out = [];
 	/** @type {import("./shell-parse.js").RefusedCommand | null} */

@@ -26,7 +26,7 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
  * @returns {{ only: boolean, fell: import("./shell-parse.js").RefusedCommand | null }}
  */
 function snapshotLaunches(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const wrapperCheckFor = buildCallsWrapperScript(ctx);
 	/** @param {import("./shell-parse.js").CommandRun} run */
 	const launchOf = (run) => {

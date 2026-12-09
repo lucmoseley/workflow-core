@@ -21,7 +21,7 @@ const oneLine = (s) => s.replace(/[\t\n]/g, " ");
  * @returns {PasteFinding[]}
  */
 function scanPaste(paste, log) {
-	const parsed = parseCommand(paste);
+	const parsed = parseCommand(paste, [], TEXT_ONLY_PORTS.vars);
 	/** @type {PasteFinding[]} */
 	const out = [];
 	walkCommands(
