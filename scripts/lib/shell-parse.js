@@ -12547,7 +12547,7 @@ const LITERAL_SETTLERS = Object.freeze({
  * @param {Pick<CommandRun, "words" | "launched">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
- * @param {{ asWritten?: boolean }} [opts]
+ * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function evalText({ words, launched }, spans, settlers, opts = {}) {
@@ -12562,7 +12562,9 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 		settlers,
 		spans,
 		join: evalArgsText,
-		keepUnsettled: opts.asWritten,
+		scriptFallback: opts.keepUnsettled
+			? (w) => literal(w, spans).text
+			: undefined,
 	});
 }
 
@@ -12581,7 +12583,7 @@ function commandEvalText(text) {
 		{ words: run.words, launched: null },
 		parsed.spans,
 		LITERAL_SETTLERS,
-		{ asWritten: true },
+		{ keepUnsettled: true },
 	);
 }
 
@@ -12592,10 +12594,13 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, keepUnsettled?: boolean }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
+function readScript(
+	words,
+	{ settlers, spans, join, scriptFallback = () => null },
+) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
@@ -12603,8 +12608,7 @@ function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
 			(w) =>
 				settledWordText(w, spans, (word) =>
 					settlers.settleScriptWord(word, mode),
-				) ??
-				(keepUnsettled && mode === "script" ? literal(w, spans).text : null),
+				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
 	const text = read("script");
 	return text === null
