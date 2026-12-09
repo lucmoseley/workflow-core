@@ -173,7 +173,12 @@ const passesUnjudged = (command: string) => {
 	expect(log).toHaveBeenCalledOnce();
 	const [what, segment] = log.mock.calls[0] ?? [];
 	expect(what).toContain("went unjudged");
-	expect(command.replaceAll("\\\n", "")).toContain(segment);
+	const written = command.replaceAll("\\\n", "");
+	expect(segment).toMatch(/\S/);
+	expect(
+		written.startsWith(segment) ||
+			["; ", "'", '"'].some((opener) => written.includes(opener + segment)),
+	).toBe(true);
 };
 
 describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
