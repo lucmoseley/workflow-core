@@ -1757,8 +1757,24 @@
 		"section": "Evidence & data",
 		"class": "generated-only",
 		"classQualifier": null,
-		"role": "#6233's claim-to-close base: one row per closed ticket window on every seat. #6200's lever readings compare an after-window against it with `--compare`.",
-		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-02/labels.json --out <path>` reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
+		"role": "#6233's claim-to-close base; `docs/data/claim-to-close-baseline-2026-12-09/windows.jsonl` replaces it as the base (#7433).",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-02/labels.json --out <path>`, run from `scripts/claim_to_close.py` at f4e38ab24, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); never edited",
+		"consumes": null
+	},
+	"docs/data/claim-to-close-baseline-2026-12-09/labels.json": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "The labels every base ticket's tracker carries, which set each row's kind; a rerun of the base reads them and fetches nothing live.",
+		"route": "Trimmed to the base's tickets by #7433 from the 2026-12-02 labels, plus #6054 read live; never hand-edited",
+		"consumes": null
+	},
+	"docs/data/claim-to-close-baseline-2026-12-09/windows.jsonl": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#7433's claim-to-close base: one row per closed ticket window on every seat, an idle wait on a background call kept out of processing as bgwait_min and a claim, close or landing read only from a command's own words. #6200's lever readings compare an after-window against it with `--compare`.",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-09/labels.json --out <path>` reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
 		"consumes": null
 	},
 	"docs/data/close-rounds-2026-10-09/answered-close-rounds.json": {
