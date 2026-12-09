@@ -328,6 +328,23 @@ def test_a_bash_call_past_its_cap_is_stall_not_processing(tmp_path, monkeypatch)
     assert (row["classes"]["tests"], row["stall_min"]) == (10.17, 6.5)
 
 
+# #7433
+def test_a_wait_on_a_background_call_is_bgwait_not_processing(tmp_path, monkeypatch):
+    launch = ("c2", "Bash", {"command": "npm run test", "run_in_background": True})
+    notif = "<task-notification>\n<tool-use-id>c2</tool-use-id>\n</task-notification>"
+    records = ticket_session()[:2] + [
+        assistant(10, "m2", launch),
+        result(12, "c2", "Command running in the background"),
+        assistant(20, "m3", stop="end_turn"),
+        {"type": "user", "timestamp": stamp(320), "message": {"content": notif}},
+        assistant(330, "m7", ("c7", *bash("node scripts/resolve-ticket.js 42"))),
+        result(340, "c7"),
+    ]
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert (row["bgwait_min"], row["processing_min"]) == (5.0, 0.67)
+    assert row["classes"]["tests"] == 0.03
+
+
 def gh_stub(tmp_path, monkeypatch, script):
     gh = tmp_path / "gh"
     gh.write_text("#!/bin/sh\n" + script)
@@ -433,6 +450,117 @@ def test_only_the_claims_own_segment_names_its_tracker(
     labels = {f"{tracker}#42": {"labels": ["takes:implement"]}}
     (row,) = extract(tmp_path, monkeypatch, records, labels=labels)
     assert (row["tracker"], row["kind"]) == (tracker, "implement")
+
+
+# #7433
+@pytest.mark.parametrize(
+    ("cmd", "claims", "closes"),
+    [
+        pytest.param("node scripts/claim-issue.js 42", [42], [], id="claim"),
+        pytest.param("X=1 node /a/scripts/claim-issue.js --x 7", [7], [], id="flags"),
+        pytest.param("cd w && gh issue close 9 2>&1", [], [9], id="after-and"),
+        pytest.param(
+            "timeout 300 node scripts/resolve-ticket.js 5 2>&1 | tail -3",
+            [],
+            [5],
+            id="timeout-wrapped",
+        ),
+        pytest.param("timeout -k 5 60 gh issue close 6", [], [6], id="timeout-flags"),
+        pytest.param(
+            "for i in 1 2; do if node scripts/resolve-ticket.js 4; then break; fi; done",
+            [],
+            [4],
+            id="loop-keywords",
+        ),
+        pytest.param("gh issue edit 3 --add-assignee @me", [3], [], id="assign"),
+        pytest.param("gh issue edit 3 --add-label x", [], [], id="edit-no-assign"),
+        pytest.param('echo "gh issue close 2"', [], [], id="quoted"),
+        pytest.param("printf %s 'claim-issue.js 5 -R o/r'", [], [], id="quoted-arg"),
+        pytest.param("echo claim-issue.js 5", [], [], id="not-the-command"),
+        pytest.param("a # gh issue close 4", [], [], id="comment"),
+        pytest.param(
+            "cat > t <<'EOF'\ngh issue close 2\nEOF\ngh issue close 8",
+            [],
+            [8],
+            id="heredoc-body",
+        ),
+        pytest.param("echo 'open; gh issue close 2", [], [], id="unterminated"),
+        pytest.param('grep x <<< "$v"\ngh issue close 5', [], [5], id="here-string"),
+        pytest.param(
+            "node scripts/resolve-ticket.js --comment-file 7 '#8'",
+            [],
+            [8],
+            id="number-after-flags",
+        ),
+    ],
+)
+def test_only_a_commands_own_words_claim_or_close(cmd, claims, closes):
+    words = c.commands(cmd)
+    assert [n for w in words if (n := c.claim_of(w)) is not None] == claims
+    assert [n for w in words if (n := c.close_of(w)) is not None] == closes
+
+
+# #7433
+def test_a_notification_mid_reply_is_processing_not_bgwait(tmp_path, monkeypatch):
+    notif = "<task-notification>\n<tool-use-id>gone</tool-use-id>\n</task-notification>"
+    records = ticket_session()[:2] + [
+        assistant(10, "m2", ("c2", "Read", {"file_path": "x"})),
+        result(12, "c2"),
+        {"type": "user", "timestamp": stamp(200), "message": {"content": notif}},
+        assistant(210, "m7", ("c7", *bash("node scripts/resolve-ticket.js 42"))),
+        result(220, "c7"),
+    ]
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert (row["bgwait_min"], row["processing_min"]) == (0.0, 3.67)
+
+
+# #7433
+def test_fixture_text_claims_nothing_beside_the_real_claim(
+    tmp_path, monkeypatch, capsys
+):
+    gh_stub(tmp_path, monkeypatch, "exit 1\n")
+    fixture = "cat > t.test.js <<'EOF'\nrun('gh issue close 2')\nEOF\n"
+    records = ticket_session()
+    records[2] = assistant(
+        10,
+        "m2",
+        ("c2", *bash(fixture + "node -e \"run('claim-issue.js 5 -R o/r')\"")),
+        ("c3", "Read", {"file_path": "x"}),
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["issue"] == 42
+    assert open_doc(tmp_path)["open"] == []
+    assert "o/r" not in capsys.readouterr().err
+
+
+# #7433
+@pytest.mark.parametrize(
+    ("cmd", "landed"),
+    [
+        pytest.param("node scripts/session-checkout.js land", True, id="land"),
+        pytest.param("git -C w push origin HEAD", True, id="git-push"),
+        pytest.param("timeout 60 node scripts/lander.js", True, id="lander"),
+        pytest.param('git commit -m "then git push"', False, id="quoted-push"),
+        pytest.param(
+            "setsid nohup bash -c 'node scripts/session-checkout.js land > l 2>&1'",
+            True,
+            id="bash-c",
+        ),
+        pytest.param(
+            "bash scripts/bg-run.sh run l1 node scripts/session-checkout.js land",
+            True,
+            id="bg-run",
+        ),
+        pytest.param("echo session-checkout.js land", False, id="not-the-command"),
+        pytest.param(
+            "node scripts/lib/resolve-core.js scripts/session-checkout.js land",
+            True,
+            id="launcher",
+        ),
+    ],
+)
+def test_only_a_commands_own_words_land(cmd, landed):
+    assert any(c.lands(w) for w in c.commands(cmd)) is landed
 
 
 def test_a_transcript_gone_since_listing_is_skipped_quietly(
