@@ -32,7 +32,7 @@ const { scratchStem, withStem } = require("./scratch-stem.mts");
  * @param {string | null} stem
  * @returns {Record<string, unknown>}
  */
-function stamped(call, stem) {
+function buildStemmedCall(call, stem) {
 	if (stem === null || typeof call.prompt !== "string" || !call.prompt.trim())
 		return call;
 	if (SHELL_LESS_TYPES.has(agentTypeOf(call))) return call;
@@ -98,7 +98,7 @@ function rewrite(
 		call = remapped.input;
 		notes.push(remapped.note);
 	}
-	call = stamped(call, stem);
+	call = buildStemmedCall(call, stem);
 
 	const tier = tierDeparture(asked);
 	if (tier) {

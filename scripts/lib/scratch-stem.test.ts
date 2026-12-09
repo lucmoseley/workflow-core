@@ -38,9 +38,20 @@ describe("the stem line", () => {
 	});
 });
 
+describe("a prompt copied from an earlier dispatch", () => {
+	it("keeps only its own stem line, so no agent takes another's stem", () => {
+		const first = withStem("Do it.", "66a5e2ef-aaaaaa");
+		const out = withStem(`${first}Then report.\n`, "66a5e2ef-bbbbbb");
+		expect(out.match(/^Scratch stem: /gm)).toHaveLength(1);
+		expect(out).toContain("`66a5e2ef-bbbbbb`");
+		expect(out).not.toContain("aaaaaa");
+		expect(out).toContain("Do it.\n\nThen report.");
+	});
+});
+
 describe("a name ending in a stem", () => {
 	it.each(["notes-66a5e2ef", "notes-66a5e2ef-3fa9c1"])(
-		"counts %s as ending in this session's stamp",
+		"counts %s as ending in this session's stem",
 		(name) => {
 			expect(hasStemEnding(name, SID)).toBe(true);
 		},
