@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SID = "0123abcd-0000-4000-8000-00000000000a"
 TORN = '{"at": "2026-11-30T'
@@ -91,6 +93,15 @@ def test_a_moved_call_no_gate_held_past_its_end_is_not_counted_apart(tmp_path):
 
 
 # #6836
+@pytest.mark.parametrize("kind", ["tsc", "pytest"])
+def test_a_moved_type_check_or_pytest_call_is_not_counted_apart(tmp_path, kind):
+    sums, _ = fg_sums(
+        tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True, kind=kind
+    )
+    assert not sums
+
+
+# #6836
 def test_a_moved_call_whose_run_started_inside_it_still_joins(tmp_path):
     sums, _ = fg_sums(tmp_path, autobg=True)
     assert (sums["vitest"], sums["moved before its run"]) == ("0.40", "0.00")
@@ -98,7 +109,7 @@ def test_a_moved_call_whose_run_started_inside_it_still_joins(tmp_path):
 
 # #6836
 def test_a_direct_vitest_call_is_counted_apart_from_a_run_inside_it(tmp_path):
-    sums, _ = fg_sums(tmp_path, direct=True)
+    sums, _ = fg_sums(tmp_path, direct=True, cmd="npx vitest run a.test.ts")
     assert sums["call"] == "0.00"
     assert sums["direct vitest"] == "0.50"
 

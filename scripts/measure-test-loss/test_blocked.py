@@ -104,7 +104,6 @@ def test_a_commit_that_runs_no_gate_leaves_a_test_unlike_test_a_call_that_commit
         ("npx vitest run a.test.ts", True),
         ("cd x && node_modules/.bin/vitest run a.test.ts", True),
         ("node_modules/.bin/vitest run a.test.ts && npm run test", False),
-        (f"npx vitest run {'a' * 160}.test.ts && npm run test", False),
         ("node scripts/run-vitest.js a.test.ts", False),
         ("echo done", False),
     ],

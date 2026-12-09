@@ -463,3 +463,18 @@ def test_copies_that_diverged_after_the_move_are_read_in_time_order_unlike_test_
     ]
     _, active = daily(seats(tmp_path, a, b))
     assert active == {"2026-10-10": 660.0}
+
+
+# #6836
+def test_a_wrapper_past_the_cut_command_still_marks_the_call_wrapped(tmp_path):
+    cmd = f"npx vitest run {'a' * 160}.test.ts && npm run test"
+    roots = tree(
+        tmp_path,
+        [
+            bash("2026-10-10T10:01:00Z", "t1", cmd),
+            result("2026-10-10T10:02:00Z", "t1"),
+        ],
+    )
+    path = os.path.join(roots[0], "-home-x-workflow-core", "s1.jsonl")
+    rows = scan_session([path], "workflow-core", START, END, tally=Counter())
+    assert [(r["direct"], len(r["cmd"])) for r in rows] == [(False, 160)]

@@ -10,6 +10,9 @@ import corpus
 from corpus import SESSIONED_FROM, epoch, overlap_s
 
 
+UNLEDGERED = ("tsc", "pytest")
+
+
 def q(x, p):
     return x[int((len(x) - 1) * p)] if x else 0
 
@@ -36,10 +39,8 @@ class ForegroundSplit:
     direct: list = field(default_factory=list)
 
 
-def held_past(sid, b, runs, qs):
-    return any(x <= b < y for x, y in qs.get(sid, [])) and any(
-        x[0] > b for x in runs.get(sid, [])
-    )
+def held_past(spans, end):
+    return any(x <= end < y for x, y in spans)
 
 
 def split(rows, runs, qs):
@@ -55,7 +56,12 @@ def split(rows, runs, qs):
             continue
         inside = [x for x in runs.get(sid, []) if a <= x[0] <= b]
         w = min(overlap_s(qs.get(sid, []), a, b), b - a)
-        if not inside and r.get("autobg") and held_past(sid, b, runs, qs):
+        if (
+            not inside
+            and r.get("autobg")
+            and r["kind"] not in UNLEDGERED
+            and held_past(qs.get(sid, []), b)
+        ):
             s = by_repo[r["repo"]]
             s.moved.append(r["s"])
             s.moved_queue_wait.append(w)
