@@ -13,6 +13,7 @@ const { RUN_RECORD } = require("./lib/retro-record");
 const { originOfLabels } = require("./lib/issue-origin");
 const { classifyOrigin } = require("./lib/origin-fallback");
 const { writeFd } = require("./lib/write-fd.js");
+const { SHA_SHAPE } = require("./lib/git.js");
 
 const CONSTANTS = /** @type {const} */ ({
 	FLOOR: 10,
@@ -37,7 +38,10 @@ const MASKS = /** @type {const} */ ([
 		/(?<![^\s`'"()<>,;])[^\s`'"()<>,;]*\/[^\s`'"()<>,;]*[^\s`'"()<>,;:.]|\b[\w-]{2,}(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]{0,5}\b/g,
 		"<path>",
 	],
-	[/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi, "<sha>"],
+	[
+		new RegExp(`\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}\\b`, "gi"),
+		"<sha>",
+	],
 	[/\d+(?:[.,]\d+)*/g, "<n>"],
 ]);
 

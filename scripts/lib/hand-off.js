@@ -1,4 +1,5 @@
 const { fenceFor } = require("./md-fence.mts");
+const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
 const HEADER = "**Hand-off:**";
 // GitHub refuses a comment body past 65,536 characters: https://github.com/dead-claudia/github-limits
@@ -11,8 +12,6 @@ const FIELDS = /** @type {const} */ ([
 	"Uncommitted",
 ]);
 /** @typedef {typeof FIELDS[number]} Field */
-const SHA = "[0-9a-f]{7,40}";
-const SHA_RE = new RegExp(`^${SHA}$`, "i");
 const FIELD_RE = new RegExp(
 	String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(${FIELDS.join("|")}):(?:\*\*)?(.*)$`,
 );
@@ -97,7 +96,7 @@ function parseHandOff(body) {
  * @returns {string[]}
  */
 const doneShas = (h) =>
-	h.fields.Done.match(new RegExp(String.raw`\b${SHA}\b`, "gi")) ?? [];
+	h.fields.Done.match(new RegExp(String.raw`\b${SHA_SHAPE}\b`, "gi")) ?? [];
 
 /**
  * @param {HandOff} h

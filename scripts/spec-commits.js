@@ -18,7 +18,7 @@ const { citedIssues } = require("./lib/cited-issues.js");
 const { commitSha } = require("./lib/commit-sha.js");
 const { HEX_WORD_RE, hasSha } = require("./lib/outstanding-line.js");
 const { readNamedCommits } = require("./lib/unlanded-commits.js");
-const { WIDE_SHA, execGit, gitReader } = require("./lib/git.js");
+const { SHA_RE, WIDE_SHA, execGit, gitReader } = require("./lib/git.js");
 const { readPatchIds } = require("./lib/patch-ids.js");
 const { VERIFIED_BRANCH } = require("./lib/landing-refs.js");
 const { caught } = require("./lib/caught.js");
@@ -352,7 +352,7 @@ function readArgs(argv) {
 	if (specArg === undefined)
 		throw new Error("parseOrExit passed no spec number despite min: 1");
 	const n = /^\d+$/.test(specArg) ? Number(specArg) : 0;
-	if (!n || (sinceArg !== null && !/^[0-9a-f]{7,40}$/i.test(sinceArg))) {
+	if (!n || (sinceArg !== null && !SHA_RE.test(sinceArg))) {
 		process.stderr.write(`${USAGE}\n`);
 		return 2;
 	}

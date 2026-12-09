@@ -4,6 +4,7 @@ const { docPath } = require("./script-path");
 const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
+const { SHA_SHAPE } = require("./git.js");
 const {
 	REF_FORMS,
 	refKey,
@@ -378,7 +379,9 @@ const basisRule = () =>
 
 const ISSUE_REF_RE = /#(\d+)\b/g;
 const REPO_BEFORE_REF_RE = /[\w.-]$/;
-const SHA_RE = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/;
+const SHA_RE = new RegExp(
+	`\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}\\b`,
+);
 const REPO_PATH_RE = /\/[\w-]+\.[a-z]+\b/;
 const URL_RE = /\bhttps?:\/\/\S+/g;
 const CODE_SPAN_RE = /`[^`\n]+`/;
