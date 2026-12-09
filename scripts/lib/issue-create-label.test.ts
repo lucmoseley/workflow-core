@@ -1320,7 +1320,11 @@ describe("the basis limb (#672)", () => {
 		const out = readDenyReason(
 			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-09-29 — a day live\n**Gate basis:** the body asks for a day\nBODY`,
 		);
-		expect(out).toContain(unbased);
+		expect(out).toContain(
+			"whose `**Gate basis:**` carries no warrant for its wait",
+		);
+		expect(out).toContain("Ask of the window");
+		expect(out).not.toContain(unbased);
 		expect(out).toContain(
 			'the basis "the body asks for a day", which carries no warrant, as the wording patterns read it. Every gate line',
 		);
@@ -1338,11 +1342,44 @@ describe("the basis limb (#672)", () => {
 		expect(out).toContain("the date that holds is no earlier than 2026-12-04");
 		expect(out).not.toContain(unbased);
 		expect(out).not.toContain("Ask of the window");
-		const unbasedToo = readDenyReason(
+		const unnamedToo = readDenyReason(
 			`${create} --body-file - <<'BODY'\n${lapsing}\n\nre-run the census after a week live\nBODY`,
 		);
-		expect(unbasedToo).toContain(unbased);
-		expect(unbasedToo).not.toContain("whose gate date lapses");
+		expect(unnamedToo).toContain(
+			"whose gate's basis does not hold up as written",
+		);
+		expect(unnamedToo.split("Ask of the window")).toHaveLength(2);
+		expect(unnamedToo).not.toContain("whose gate date lapses");
+		expect(unnamedToo).not.toContain(unbased);
+	});
+
+	it("heads a window-mismatch-only refusal on its figures, and an unnamed window on its basis (#6990)", () => {
+		const mismatch = `**Gated on:** 107 VM boots with no leap — check: \`echo unmet\` — abandon if: the machine leaves WSL2\n**Gate basis:** the leap rate is below the baseline's; baseline 3/30 VM boots (10.0%, #4081); target the baseline point; 95% one-sided, one-sided Fisher; pass = 0 leaps in n = 107 boots (about 71 days at 1.5 boots a day); fail at the first leap`;
+		const out = readDenyReason(
+			`${create} --body-file - <<'BODY'\n${mismatch}\nBODY`,
+		);
+		expect(out).toContain(
+			"whose `**Gate basis:**` figures give a different window from the one it states",
+		);
+		expect(out).toContain("it states n = 107, where");
+		expect(out).toContain("Re-gate to the window the basis's own figures give");
+		expect(out).not.toContain(unbased);
+		expect(out).not.toContain("Ask of the window");
+		const unnamed = readDenyReason(
+			`${create} --body-file - <<'BODY'\n**Gated on:** the repo is created — abandon if: 7 days pass after the repo is created, or 3 days pass with no reply\n**Gate basis:** the vendor answers in 3 days (#790)\nBODY`,
+		);
+		expect(unnamed).toContain(
+			"whose gate window is one its `**Gate basis:**` line does not name",
+		);
+		expect(unnamed).toContain("Ask of the window");
+		expect(unnamed).not.toContain(unbased);
+		const both = readDenyReason(
+			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-09-29 — a day live\n**Gate basis:** the body asks for a day\n\nre-run the census after a week live\nBODY`,
+		);
+		expect(both).toContain("whose gate's basis does not hold up as written");
+		expect(both).toContain("which carries no warrant");
+		expect(both).toContain('"a week", a window');
+		expect(both.split("Ask of the window")).toHaveLength(2);
 	});
 
 	it("allows the same bodies once a basis is written, and a measurement window", () => {
