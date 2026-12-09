@@ -136,7 +136,7 @@ function decide(command, ctx) {
 	const hits = [];
 	const testCallsWrapper = buildCallsWrapperScript(ctx);
 	const fell = walkCommands(
-		parseCommand(command),
+		parseCommand(command, [], ctx.vars),
 		(cmd) => {
 			for (const run of cmd.runs()) {
 				const args = vitestArgs(run.words);
