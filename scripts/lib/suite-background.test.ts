@@ -1048,6 +1048,11 @@ describe("lib/suite-background.js", () => {
 				'x="timeout 9 timeout"; y="9 nohup"; npm run test',
 			],
 			["timeout 9 env timeout 9 npm run test", "env npm run test"],
+			['x="setsid nohup"; $x npm run test &', 'x="setsid nohup"; npm run test'],
+			[
+				'x="nohup nohup npm run test"; $x &',
+				'x="nohup nohup npm run test"; npm run test',
+			],
 		])
 			expect(readFix(command), command).toBe(fix);
 	});
@@ -1172,6 +1177,32 @@ describe("lib/suite-background.js", () => {
 				),
 				command,
 			).toBe(fix);
+		}
+	});
+
+	it("re-issues as typed, and logs it, a detacher in a heredoc body's substitution, which has no place in the typed text (#7091)", () => {
+		for (const [command, detachers] of [
+			["cat <<EOF\n$(nohup npm run test)\nEOF", ["nohup"]],
+			["cat <<EOF\n`x=nohup; $x npm run test`\nEOF", ["nohup"]],
+			[
+				"cat <<EOF; echo\n$(nohup setsid npm run test)\nEOF",
+				["nohup", "setsid"],
+			],
+		] as const) {
+			const { output, logs } = runCore(
+				"guard-suite-background",
+				buildToolCall("Bash", { command }),
+				{ root: dir },
+			);
+			expect(output?.permissionDecision, command).toBe("deny");
+			for (const detacher of detachers)
+				expect(logs, command).toContain(
+					`suite-background: the detacher \`${detacher}\` sits where the re-issue cannot place it — it is re-issued as typed`,
+				);
+			expect(
+				reissueIn(cutFixLine(output?.permissionDecisionReason ?? "")),
+				command,
+			).toBe(command);
 		}
 	});
 
