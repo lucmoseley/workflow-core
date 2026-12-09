@@ -370,14 +370,19 @@ describe("a substitution in an assignment's value sees the assignments to its le
 });
 
 describe("a partly read script logs its unjudged line once, not again from its placeholder (#6866)", () => {
-	it.each(['eval "$X"', 'bash -c "$1"', 'S=x; bash -c "$S$1"'])(
-		"%s logs one unjudged line",
-		(command) => {
-			const log = vi.fn();
-			expect(denial(command, { log })).toBeNull();
-			expect(log).toHaveBeenCalledOnce();
-		},
-	);
+	it.each([
+		'eval "$X"',
+		'bash -c "$1"',
+		'S=x; bash -c "$S$1"',
+		'watch "$1"',
+		'flock /tmp/l -c "$1"',
+		'bash -o posix -c "$1"',
+		'bash -c "git status; echo $S"',
+	])("%s logs one unjudged line", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).toHaveBeenCalledOnce();
+	});
 });
 
 describe("an eval spelled split by quotes or a backslash is read as eval (#6789)", () => {
