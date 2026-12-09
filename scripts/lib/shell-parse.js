@@ -799,19 +799,19 @@ const likelierFallback = (a, b) =>
 		: a;
 
 /**
- * #6697 #6858
- * @param {string} subject @param {string[]} [spans]
- * @param {Record<string, string | undefined>} [env]
+ * #6697 #6858 #7054
+ * @param {string} subject @param {string[]} spans
+ * @param {Record<string, string | undefined>} vars
  * @param {boolean} [inheritedHoldable]
  * @returns {Parsed}
  */
 function parseCommand(
 	subject,
-	spans = [],
-	env = splicePass === null ? process.env : {},
+	spans,
+	vars,
 	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
-	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(vars);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans);
@@ -835,6 +835,13 @@ function parseCommand(
 		unreadSplices: unread,
 	});
 }
+
+/**
+ * #7054
+ * @param {string} subject @param {string[]} [spans]
+ */
+const parseWithoutVars = (subject, spans = []) =>
+	parseCommand(subject, spans, {}, splicePass?.holdable === true);
 
 /**
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
@@ -1428,7 +1435,7 @@ function liftInner(subs, spans, fromSpan) {
 	/** @type {JoinedSegment[]} */
 	const lifted = [];
 	for (const { text: inner } of subs) {
-		const body = parseCommand(inner, spans);
+		const body = parseWithoutVars(inner, spans);
 		const firstOwn = body.lifted.indexOf(false);
 		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
 		body.segments.forEach((segment, i) => {
@@ -1766,7 +1773,7 @@ function placeLifted(
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const sub of spanSubstitutions(span)) {
-			const inner = parseCommand(sub.text);
+			const inner = parseWithoutVars(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
 				null,
@@ -4924,7 +4931,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	if (read.text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
-		parseCommand(read.text),
+		parseCommand(read.text, [], scope.vars),
 		scope.vars,
 		cwdOf(walk),
 		scope.emptyUnset,
@@ -5333,7 +5340,7 @@ const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
  * @returns {string[] | null}
  */
 function arrayElements(body, scope) {
-	const parsed = parseCommand(body.slice(1, -1));
+	const parsed = parseCommand(body.slice(1, -1), [], scope.vars);
 	const [segment, ...more] = parsed.segments;
 	if (segment === undefined) return [];
 	if (more.length > 0) return null;
@@ -5806,7 +5813,7 @@ function parseCommandWords(text) {
 	/** @type {string[][]} */
 	const out = [];
 	walkCommands(
-		parseCommand(text),
+		parseCommand(text, [], TEXT_ONLY_PORTS.vars),
 		({ words, spans }) => out.push(decodedWords(words, spans)),
 		TEXT_ONLY_PORTS,
 	);
@@ -5974,7 +5981,7 @@ function parseScript(received, spans, stdin, launched) {
 
 /** #7136 @param {string} marked @param {string[]} spans */
 function receivedSpliceSegments(marked, spans) {
-	const parsed = parseCommand(marked, spans, undefined, false);
+	const parsed = parseCommand(marked, spans, {}, false);
 	return parsed.segments.flatMap((segment, segIdx) =>
 		asWritten(segment, parsed.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
 	);
@@ -5987,7 +5994,7 @@ function receivedSpliceSegments(marked, spans) {
  */
 function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const spansBefore = [...spans];
-	const parsed = parseCommand(script, spans, undefined, false);
+	const parsed = parseCommand(script, spans, {}, false);
 	if (marked !== script)
 		for (const segIdx of receivedSpliceSegments(marked, spansBefore))
 			parsed.unreadSplices.set(segIdx, {
@@ -10513,7 +10520,7 @@ function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
 	const text = evalArgsText(args, reading.argText);
 	if (text === null) return false;
-	const parsed = parseCommand(text);
+	const parsed = parseCommand(text, [], reading.vars);
 	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
@@ -12571,7 +12578,7 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
 function commandEvalText(text) {
-	const parsed = parseCommand(text);
+	const parsed = parseWithoutVars(text);
 	const at = parsed.segments.findIndex((seg) => !isMarkSegment(seg));
 	if (at < 0) return NOT_EVAL;
 	const cw = segmentWords(parsed, at);

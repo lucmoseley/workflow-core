@@ -16,7 +16,7 @@ const { ghRuns, parseCommand } = require("./shell-parse.js");
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const postedOf = perCommand(
 		/** @param {import("./shell-parse.js").Command} cmd */
 		(cmd) =>

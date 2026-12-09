@@ -27,7 +27,7 @@ const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => true };
  * @returns {Bare | import("./shell-parse.js").Fell | null}
  */
 function bareSegment(command, ports) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ports.vars);
 	const { spans } = parsed;
 	/** @param {string} w */
 	const typed = (w) => typedWord(w, spans);

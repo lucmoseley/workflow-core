@@ -89,7 +89,7 @@ const UNSETTLED =
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = {
-		parsed: parseCommand(command),
+		parsed: parseCommand(command, [], ctx.vars),
 		ctx,
 		unsettled: false,
 		fell: null,
@@ -231,7 +231,7 @@ function judgeGluedAt(run, cmd, parsed) {
  * @param {import("./shell-parse.js").ReadScript} script
  */
 function judgeScript(run, { text, callerScope, fallback, cwds, launch }) {
-	const parsed = parseCommand(text, run.parsed.spans);
+	const parsed = parseCommand(text, run.parsed.spans, run.ctx.vars);
 	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
 		...run.ctx,
 		callerScope,
@@ -249,7 +249,7 @@ function judgeScript(run, { text, callerScope, fallback, cwds, launch }) {
  * @param {string[]} words
  */
 function judgeText(run, cmd, words) {
-	const parsed = parseCommand(words.join(" "), run.parsed.spans);
+	const parsed = parseCommand(words.join(" "), run.parsed.spans, run.ctx.vars);
 	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
 		...run.ctx,
 		cwd: cmd.cwd,

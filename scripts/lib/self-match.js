@@ -386,7 +386,7 @@ function pgrepWarning(kind, cmd) {
  * @returns {CoreDecision | null}
  */
 function decide(whole, ctx) {
-	const parsed = parseCommand(whole);
+	const parsed = parseCommand(whole, [], ctx.vars);
 	const st = newState(whole);
 	const refused = walkCommands(parsed, (c) => judge(st, c, parsed.spans), {
 		...ctx,

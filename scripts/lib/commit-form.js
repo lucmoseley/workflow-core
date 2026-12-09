@@ -647,7 +647,7 @@ function commitRules(j, paths) {
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	/** @type {Judging} */
 	const j = {
 		ctx,
