@@ -43,7 +43,8 @@ accepting free text at all.
     --jq '.[] | select(.pull_request == null) | {n: .number, parent: .parent_issue_url, title, labels: [.labels[].name]}'
   ```
 
-  One JSON object per line, not an array.
+  One JSON object per line, not an array. Keep the founder's text verbatim: §8
+  hands the loop the text with this set, never the set alone.
 - **"clear Phase 0"** and other roadmap-phase goals **resolve thin, and you
   should say so rather than look broken.** Only a handful of open issues carry a
   real `<card-id> — ` title prefix. Name the ones that matched and state that the
@@ -979,15 +980,25 @@ node scripts/refill-loop.js set --release-launches
 node scripts/refill-loop.js start --unless-stopped [--repo <dir>]… [--goal <§1's set or form>]
 ```
 
+and, for a free-text goal, `start` carries no `--goal`; follow it with
+
+```bash
+node scripts/refill-loop.js set --goal-issues <§1's open refs> --goal-text "<the founder's text, verbatim>"
+```
+
+so the loop's goal reads `topic "<text>"`, never a bare list of numbers.
+
 The release lifts only the hold, never a pause. `start` starts the machine's one
 loop only where its process ended with no explicit stop, from its settings as they were, or on a machine's first run, ticking this
 repo. It never undoes a setting (#2526): a stopped loop stays stopped, a paused one
 paused, and a bare run changes none. A damaged
 control file exits 1, naming it: copy that into the message. `--repo` ticks each
 sibling checkout the founder's command named, by its directory name. `--goal`
-replaces the loop's goal with §1's set, each ref written `<dir>#N`, or its `drain`
-or `unblock` text, if there is one (#2119); a ref it refuses stops the whole call,
-so copy the refusal and run it again without `--goal`. Never pass a mode. Copy the lines it
+replaces the loop's goal with bare issue numbers, each ref written `<dir>#N`, or
+the `drain` or `unblock` text, if there is one (#2119); `--goal-issues` takes the
+same `<dir>#N` refs. A ref it refuses, a closed one included, stops the whole
+call, so copy the refusal and run it again without the refused ref, or without
+the goal flag where none is left. Never pass a mode. Copy the lines it
 prints — the loop's state, mode, repos, goal, seats, and that this repo is
 unchecked on the panel — and any `WARNING:`, into the message.
 **Unenforced**: no hook checks the call was made.
