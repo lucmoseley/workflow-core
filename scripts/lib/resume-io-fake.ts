@@ -16,6 +16,10 @@ export const COPY_SESSION = "s-copy";
 export const KEY_VAR = "K2";
 export const HEADLESS_JOB = "0e0e0e0e";
 export const ALLOWANCE_USD = 50;
+export const LOST_AGENT = "a67bac2ec51a4f06a";
+export const LOST_AGENT_NOTIFICATION = `<task-notification>\n<task-id>${LOST_AGENT}</task-id>\n<status>completed</status>\n</task-notification>`;
+export const LOST_NOTIFICATION =
+	"<task-notification>\n<task-id>bbccmivei</task-id>\n<status>completed</status>\n<summary>Background command completed (exit code 0)</summary>\n</task-notification>";
 export const SAVED_FLAGS = [
 	"--model",
 	"opus",
@@ -146,6 +150,35 @@ export const ANSWERS = {
 			why: `carrying /home/u/.claude3/jobs/${JOB}/tmp/shots out of its job directory failed: EISDIR: illegal operation on a directory, copyfile`,
 		},
 	},
+	lostNotifications: {
+		none: { lost: [], unread: [] },
+		lost: {
+			lost: [
+				{
+					notification: LOST_NOTIFICATION,
+					taskId: "bbccmivei",
+					report: null,
+				},
+			],
+			unread: [],
+		},
+		handedBack: {
+			lost: [
+				{
+					notification: LOST_AGENT_NOTIFICATION,
+					taskId: LOST_AGENT,
+					report: "## Review\n\nBoth claims hold.",
+				},
+			],
+			unread: [],
+		},
+		noTranscript: {
+			lost: [],
+			unread: [
+				`its transcript /home/u/.claude3/projects/-home-u-repo/${SESSION}.jsonl: absent`,
+			],
+		},
+	},
 	writeJobName: {
 		written: null,
 		unwritable:
@@ -248,6 +281,7 @@ export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 		copyTranscript: served("copyTranscript"),
 		hasJobRecord: served("hasJobRecord"),
 		carryJobFiles: served("carryJobFiles"),
+		lostNotifications: served("lostNotifications"),
 		writeJobName: served("writeJobName"),
 		stop: served("stop"),
 		overflowLookup: served("overflowLookup"),

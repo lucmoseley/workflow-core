@@ -3,6 +3,9 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_COPY } from "./bg-resume-fake.ts";
 import { buildCarriedNote } from "./carry-job-files.js";
+import { parkedPromptOf } from "./loop-prompts.js";
+import { buildLostNote } from "./lost-notifications.mts";
+import { transcriptPath } from "./project-slug.js";
 import { MODEL } from "./refill-decide.js";
 import { resumeSteps } from "./refill-resume.js";
 import {
@@ -661,5 +664,72 @@ describe("a job's named files carried before its record is removed (#4750)", () 
 		steps.moveSession(job, keyTarget as never, PROMPT, IDS);
 		const [[headless]] = callsTo("launchHeadless") as [[{ prompt: string }]];
 		expect(headless.prompt).toContain(`${Carried?.from} is now ${Carried?.to}`);
+	});
+});
+
+describe("a resume hands back the task notifications its stop lost (#7441)", () => {
+	const Parked = parkedPromptOf("PERMISSION");
+	const told = (calls: unknown[][]) =>
+		String((calls.at(-1) as [string[]])[0].at(-1));
+
+	it("appends the lost notifications to the permission-park prompt, read from the session's own transcript", () => {
+		const { steps, callsTo } = fakeIo({ lostNotifications: "lost" });
+		expect(steps.resumeStopped(LAUNCH, Parked, IDS).failed).toBeNull();
+		expect(told(callsTo("runClaude"))).toBe(
+			`${Parked}\n\n${buildLostNote(ANSWERS.lostNotifications.lost.lost)}`,
+		);
+		expect(callsTo("lostNotifications")).toEqual([
+			[transcriptPath(SEAT, ROOT, SESSION)],
+		]);
+	});
+
+	it("leaves the permission-park prompt byte-identical where nothing was lost", () => {
+		const { steps, callsTo } = fakeIo({ lostNotifications: "none" });
+		expect(steps.resumeStopped(LAUNCH, Parked, IDS).failed).toBeNull();
+		expect(told(callsTo("runClaude"))).toBe(Parked);
+	});
+
+	it("reads a moved session's lost notifications on the seat it leaves, where its subagent logs stay", () => {
+		const { steps, callsTo } = fakeIo({ lostNotifications: "handedBack" });
+		steps.moveSession(
+			{ ...LAUNCH, jobId: JOB, prompt: "/implement 7" } as never,
+			{ seat: TARGET },
+			Parked,
+			IDS,
+		);
+		expect(callsTo("lostNotifications")).toEqual([
+			[transcriptPath(SEAT, ROOT, SESSION)],
+		]);
+		expect(told(callsTo("runClaude"))).toContain(
+			buildLostNote(ANSWERS.lostNotifications.handedBack.lost),
+		);
+	});
+
+	it("logs a transcript it could not read and resumes on the prompt unchanged", () => {
+		const { steps, callsTo, lines } = fakeIo({
+			lostNotifications: "noTranscript",
+		});
+		expect(steps.resumeStopped(LAUNCH, Parked, IDS).failed).toBeNull();
+		expect(told(callsTo("runClaude"))).toBe(Parked);
+		expect(lines).toContain(
+			`${SESSION}'s lost task notifications not read from ${ANSWERS.lostNotifications.noTranscript.unread[0]}`,
+		);
+	});
+
+	it("puts the lost notifications after the carried-files note", () => {
+		const { steps, callsTo } = fakeIo({
+			lostNotifications: "lost",
+			carryJobFiles: "carried",
+			runClaude: "woke",
+			readJobRecord: "working",
+		});
+		steps.resumeStopped(LAUNCH, Parked, IDS);
+		expect(told(callsTo("runClaude"))).toBe(
+			[
+				Parked,
+				buildCarriedNote(ANSWERS.carryJobFiles.carried.carried),
+				buildLostNote(ANSWERS.lostNotifications.lost.lost),
+			].join("\n\n"),
+		);
 	});
 });

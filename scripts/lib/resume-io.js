@@ -13,6 +13,7 @@ const { jobDirPath, readJobRecord } = require("./job-paths.js");
 const { findRunSince, readRunAsJob } = require("./headless-runs.js");
 const { launch: launchHeadless } = require("./headless-sessions.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
+const { readLostNotifications } = require("./lost-notifications.mts");
 const { movePassMarkers } = require("./move-pass-markers.js");
 const { moveParkedBy } = require("./parked.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
@@ -72,6 +73,7 @@ const buildResumeIo = (log) => ({
 			return { why: caught(e).message };
 		}
 	},
+	lostNotifications: readLostNotifications,
 	writeJobName,
 	stop: stopOn,
 	overflowLookup: (root) => readOverflowLookup([root]),
