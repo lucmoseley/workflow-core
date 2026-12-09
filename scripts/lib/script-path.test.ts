@@ -322,6 +322,22 @@ describe("in a plugin install", () => {
 		);
 	});
 
+	it("folds a plugin path the refusal had to quote (#7288)", () => {
+		const root = install(["a b.js"], "script-path- spaced-");
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		expect(
+			foldPostedText(`run node ${shellQuote(`${root}/scripts/a b.js`)}.`),
+		).toBe("run node scripts/lib/resolve-core.js 'scripts/a b.js'.");
+	});
+
+	it("folds a plugin path only where one starts, and stops it at a code span's end (#7288)", () => {
+		const root = install(["x.js"]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		expect(
+			foldPostedText(`see \`${root}/scripts/x.js\`; /tmp${root}/scripts/x.js`),
+		).toBe(`see \`workflow-core's scripts/x.js\`; /tmp${root}/scripts/x.js`);
+	});
+
 	it("names a doc under the plugin root (#1010)", () => {
 		const root = install([]);
 		vi.stubEnv("WFC_SCRIPT_ROOT", root);

@@ -167,7 +167,7 @@ function fileReversal(run, request) {
 	if (n !== undefined) return recordFiled(n);
 	if (filed.status === 2)
 		return {
-			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(filed.stderr ?? ""))}`,
+			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(filed.stderr ?? ""), process.env, root)}`,
 		};
 	writeFd(
 		2,
