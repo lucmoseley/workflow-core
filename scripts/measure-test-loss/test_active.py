@@ -94,7 +94,7 @@ def test_a_notification_while_a_tool_runs_closes_work(tmp_path, notif):
 
 
 # #7433
-def test_a_wait_for_a_background_test_run_stays_active_as_report_py_blocks_it(
+def test_a_wait_for_a_background_test_run_stays_active_unlike_a_notification_after_the_turn_ended(
     tmp_path,
 ):
     records = [

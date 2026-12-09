@@ -1774,7 +1774,7 @@
 		"class": "generated-only",
 		"classQualifier": null,
 		"role": "#7433's claim-to-close base: one row per closed ticket window on every seat. #6200's lever readings compare an after-window against it with `--compare`.",
-		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-09/labels.json --out <path>` reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-09/labels.json --out <path>`, run from `scripts/claim_to_close.py` at a79bf0d33, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
 		"consumes": null
 	},
 	"docs/data/close-rounds-2026-10-09/answered-close-rounds.json": {

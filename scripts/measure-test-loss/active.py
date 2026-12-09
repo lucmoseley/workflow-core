@@ -4,13 +4,16 @@ import sys
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+)
 import corpus
 from corpus import NOTICE, epoch
 from blocked import COMMIT_CLASS, test_kind
 from fail_open import fail_open
+from transcript_corpus import NOTIF_ID
 
 BAD_TIMESTAMP = "bad timestamps"
-NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 MARKER_HEAD = 400  # #7433 guess: a message names its kind in its first 400 characters
 
 
@@ -63,16 +66,16 @@ def tool_uses(r):
     return blocks(r, "tool_use")
 
 
-def test_run(b):
+def launches_tests(b):
     k = b.get("name") == "Bash" and test_kind(
         str((b.get("input") or {}).get("command", ""))
     )
     return bool(k) and k != COMMIT_CLASS
 
 
-def idle_wait(r, tests):
+def idle_wait(r, test_ids):
     ids = notified_ids(r)
-    return ids is not None and not tests.intersection(ids)
+    return ids is not None and not test_ids.intersection(ids)
 
 
 def away_summary(r):
@@ -126,7 +129,7 @@ def scan_session(paths, repo, start, end, *, tally):
         running.difference_update(notified_ids(r) or ())
         if r.get("type") == "assistant":
             uses = tool_uses(r)
-            launched = {b.get("id") for b in uses if test_run(b)}
+            launched = {b.get("id") for b in uses if launches_tests(b)}
             tests |= launched
             running |= launched & notified
             ended = not uses

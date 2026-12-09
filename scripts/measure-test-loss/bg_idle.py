@@ -3,9 +3,13 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+)
 import corpus
 from blocked import COMMIT_CLASS, is_wait, test_kind
 from corpus import NOTICE, epoch
+from transcript_corpus import NOTIF_ID
 
 ASSISTANT = '"role":"assistant"'
 RESULT = '"tool_result"'
@@ -77,7 +81,7 @@ def scan_session(paths, repo, start, end, *, tally):
                         launches[i] = (r["timestamp"], k, "autobg")
         if NOTICE in line and launches:
             mt = re.search(r'"timestamp":"([^"]+)"', line)
-            for i in re.findall(r"<tool-use-id>([^<]+)</tool-use-id>", line):
+            for i in NOTIF_ID.findall(line):
                 if i in launches and mt:
                     t0, k, how = launches.pop(i)
                     tn = mt.group(1)
