@@ -12,7 +12,7 @@ export type LostNotification =
 	| { notification: string; taskId: null }
 	| { notification: string; taskId: string; report: string | null };
 
-export interface LostRead {
+interface LostRead {
 	lost: LostNotification[];
 	unread: string[];
 }
