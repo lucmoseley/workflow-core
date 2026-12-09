@@ -312,6 +312,14 @@
 	},
 	"overrides": [
 		{
+			"includes": ["scripts/instruction-surface-anchors.json"],
+			"json": {
+				"formatter": {
+					"expand": "always"
+				}
+			}
+		},
+		{
 			"includes": [".agents/**"],
 			"yaml": {
 				"formatter": {

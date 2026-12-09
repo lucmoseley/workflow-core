@@ -8,12 +8,13 @@ const NOTICE_MS = 5000;
 class CeilingPassed extends Error {}
 
 /**
- * @typedef {{ git: (args: string[], opts: import("node:child_process").ExecFileSyncOptions, what: string) => string | Buffer }} GitCeiling
+ * @typedef {{ git: (args: string[], opts: import("node:child_process").ExecFileSyncOptions, what: string) => string | Buffer, msLeft: () => number }} GitCeiling
  */
 
 /** @type {GitCeiling} */
 const NO_CEILING = {
 	git: (args, opts) => execGit(args, opts),
+	msLeft: () => Number.POSITIVE_INFINITY,
 };
 
 /**
@@ -33,6 +34,7 @@ function buildGitCeiling({
 	const start = now();
 	const seconds = `${ms / 1000}s`;
 	return {
+		msLeft: () => ms - (now() - start),
 		git(args, opts, what) {
 			const used = now() - start;
 			const left = ms - used;
