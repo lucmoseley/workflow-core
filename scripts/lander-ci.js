@@ -14,7 +14,7 @@ const { readRunsAt } = require("./lib/local-tester.js");
 const { entryAt } = require("./lib/list-entry.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { coreRoot, scriptPath } = require("./lib/script-path.js");
-const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.js");
+const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.mts");
 const { noVerdictWhy, parseFailingFiles } = require("./lib/suite-output.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -208,13 +208,6 @@ async function runGroup(runs, root) {
 }
 
 /**
- * @param {string[]} cleared
- * @param {string[]} still
- */
-const writeRetryLines = (cleared, still) =>
-	writeFd(1, buildRetryLines(cleared, still));
-
-/**
  * @param {string} file
  * @returns {string[] | string}
  */
@@ -253,7 +246,7 @@ async function runRetry(listFile, root) {
 	const plan = typeof files === "string" ? files : planRerun(root, files);
 	if (typeof plan === "string" || typeof files === "string") {
 		writeFd(2, `lander-ci: ${plan}: nothing to re-run.\n`);
-		writeRetryLines([], typeof files === "string" ? [] : files);
+		writeFd(1, buildRetryLines([], typeof files === "string" ? [] : files));
 		return 1;
 	}
 	writeFd(1, buildRerunLine(files));
@@ -263,9 +256,12 @@ async function runRetry(listFile, root) {
 		...files.filter((f) => !rerun.has(f)),
 		...ran.flatMap((r) => readStillFailing(r, files, root)),
 	]);
-	writeRetryLines(
-		files.filter((f) => !still.has(f)),
-		files.filter((f) => still.has(f)),
+	writeFd(
+		1,
+		buildRetryLines(
+			files.filter((f) => !still.has(f)),
+			files.filter((f) => still.has(f)),
+		),
 	);
 	return still.size === 0 ? 0 : 1;
 }

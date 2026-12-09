@@ -6,7 +6,7 @@ const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readText } = require("./lib/file-read.js");
-const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.js");
+const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.mts");
 const { reportRoot } = require("./lib/suite-timings.js");
 const { writeFd } = require("./lib/write-fd.js");
 

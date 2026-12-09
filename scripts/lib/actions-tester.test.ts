@@ -386,7 +386,7 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 	beforeEach(() => {
 		fellBack.length = 0;
 	});
-	const failedAtRetry = (failedLog: string) => {
+	const buildRetryRedReads = (failedLog: string) => {
 		const r = reads(
 			[() => [buildRun(1, "failure")]],
 			[
@@ -407,7 +407,7 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 		].join("\n");
 		const recorded: unknown[] = [];
 		expect(
-			await verdictOf(failedAtRetry(failedLog), {
+			await verdictOf(buildRetryRedReads(failedLog), {
 				workflows: ADOPTER_WORKFLOWS,
 				record: (l) => recorded.push(l),
 				fallback,
@@ -421,13 +421,13 @@ describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", 
 		expect(fellBack).toEqual([]);
 	});
 
-	it("marks a shard retried, never falling back to a local run, where its rerun failed naming no file and STILL_FAILING names every listed one", async () => {
+	it('marks a shard retried, never falling back to a local run, where its rerun failed naming no file and STILL_FAILING names every listed one, paired with "marks a shard failed at its retry step retried" (#7423 (a retried adopter red fell back to a local run))', async () => {
 		const failedLog = [
 			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z Killed`,
 			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:01.0Z ${STILL_FAILING} scripts/lib/a.test.ts`,
 		].join("\n");
 		expect(
-			await verdictOf(failedAtRetry(failedLog), {
+			await verdictOf(buildRetryRedReads(failedLog), {
 				workflows: ADOPTER_WORKFLOWS,
 				fallback,
 			}),
