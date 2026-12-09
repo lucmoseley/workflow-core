@@ -138,7 +138,7 @@ function compareReadings(issue, body, judged) {
 			.filter((f) => f.kind === "no-warrant")
 			.map(
 				(f) =>
-					`${at} ${judged.bases.find((b) => b.basis === f.text)?.class ?? "?"} | ${patternBases.includes(f.text) ? "yes" : "no"} | ${cell(f.text)} | |`,
+					`${at} ${f.class} | ${patternBases.includes(f.text) ? "yes" : "no"} | ${cell(f.text)} | |`,
 			),
 		bodyFlagged:
 			judged.added.length > 0

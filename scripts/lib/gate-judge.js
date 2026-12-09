@@ -99,7 +99,8 @@ const buildPrompt = (body) =>
  *   & {by: "model", class: JudgedBasis["class"]}} ModelBasisFault
  * @typedef {ModelWaitFault|ModelBasisFault} ModelJudged
  * @typedef {(import("./issue-gate.js").BasisFault & {by: "patterns"})|ModelJudged} JudgedFault
- * @typedef {ModelJudged & {words: string, window?: string}} ModelFault
+ * @typedef {(ModelWaitFault & {words: string, window: string})
+ *   |(ModelBasisFault & {words: string})} ModelFault
  * @typedef {import("./issue-gate.js").WordedFault} WordedFault
  */
 
@@ -260,28 +261,28 @@ function readingFaults(body, reading, own) {
 		...waits
 			.filter((w) => !hasBasis || !w.basisNamesWindow)
 			.map(
-				(w) =>
-					/** @type {ModelFault} */ ({
-						kind: hasBasis ? "unnamed-window" : "no-basis",
-						text: hasBasis ? windowText(w) : w.sentence.trim(),
-						by: "model",
-						on: w.on,
-						words: w.sentence,
-						window: w.window.trim(),
-					}),
+				/** @returns {ModelFault} */
+				(w) => ({
+					kind: hasBasis ? "unnamed-window" : "no-basis",
+					text: hasBasis ? windowText(w) : w.sentence.trim(),
+					by: "model",
+					on: w.on,
+					words: w.sentence,
+					window: w.window.trim(),
+				}),
 			),
 		...(facts.writesWindow || waits.length > 0 ? bases : [])
 			.filter((b) => isUnwarranted(b, own))
 			.map(
-				(b) =>
-					/** @type {ModelFault} */ ({
-						kind: "no-warrant",
-						text: b.basis,
-						cited: [],
-						by: "model",
-						class: b.class,
-						words: b.basis,
-					}),
+				/** @returns {ModelFault} */
+				(b) => ({
+					kind: "no-warrant",
+					text: b.basis,
+					cited: [],
+					by: "model",
+					class: b.class,
+					words: b.basis,
+				}),
 			),
 	];
 	const faults = raised.filter(

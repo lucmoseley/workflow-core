@@ -648,7 +648,9 @@ function followCited(text, m, own, follow) {
  * @typedef {{kind: "early-lapse", text: string,
  *   lapse: {moment: string, ends?: string, holds: string}}} EarlyLapseFault
  * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault} BasisFault
- * @typedef {BasisFault & {words: string, window?: string}} WordedFault
+ * @typedef {(NoBasisFault|UnnamedWindowFault) & {words: string, window: string}} WordedWaitFault
+ * @typedef {WordedWaitFault
+ *   |((NoWarrantFault|WindowMismatchFault|EarlyLapseFault) & {words: string})} WordedFault
  */
 /**
  * @template F
@@ -680,10 +682,11 @@ function wordedBasisFaults(body, own, follow) {
 		const line = gate?.[0].trim();
 		return [
 			...[
-				...(line ? [{ text: line, words: line }] : []),
+				...(line ? [{ text: line, words: line, window: line }] : []),
 				...liveWaits(text).map((m) => ({
 					text: m[0],
 					words: sentenceOf(text, m),
+					window: m[0],
 				})),
 			].map((f) => ({ kind: /** @type {const} */ ("no-basis"), ...f })),
 			...earlyLapseFaults(text),
@@ -1045,15 +1048,15 @@ function faultsAdded(faults, { body, before }) {
 }
 
 /**
- * @param {WordedFault} f
+ * @param {WordedWaitFault} f
  * @param {PriorBody} prior
  */
 const quotedBefore = (f, { before, facts }) =>
-	isLiveQuote(before, f.words, f.window ?? "", facts.isLiveAt);
+	isLiveQuote(before, f.words, f.window, facts.isLiveAt);
 
 /**
  * @template {WordedFault} F
- * @param {F} f
+ * @param {F & {window?: string}} f
  * @returns {BareFault<F>}
  */
 const bareFault = ({ words: _words, window: _window, ...f }) =>
