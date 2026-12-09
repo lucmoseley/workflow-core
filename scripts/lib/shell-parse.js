@@ -17,6 +17,7 @@ const {
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
+	EXPANSION_PAIRS,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -8682,11 +8683,11 @@ const ASSIGNMENT_REGIONS = [
 ];
 
 const EXPANSION_OPENERS = [
-	{ open: "$((", nest: "(", close: ")" },
-	{ open: "$[", nest: "[", close: "]" },
+	{ open: "$((", nests: "(", close: ")" },
+	EXPANSION_PAIRS.B,
 ];
 
-const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
+const ARITHMETIC_COMMAND = { open: "((", nests: "(", close: ")" };
 
 const TEST_HEADS = new Set(["[[", "[", "test"]);
 
@@ -8928,7 +8929,7 @@ function isIntegerArithmeticWrite(parsed, at, { integers, isNumberName }) {
 	);
 }
 
-/** @typedef {{ open: string, nest: string, close: string }} ArithmeticOpener */
+/** @typedef {import("./shell-words.js").MatchedPair} ArithmeticOpener */
 
 /**
  * @param {string} text @param {ArithmeticOpener} opener
@@ -8951,11 +8952,11 @@ function hasEvaluatingArithmetic(text, opener, isNumberName) {
 }
 
 /** @param {string} text @param {number} from @param {ArithmeticOpener} opener */
-function bodyBeforeClose(text, from, { nest, close }) {
+function bodyBeforeClose(text, from, { nests, close }) {
 	let depth = 1;
 	for (let k = from; k < text.length; k++) {
-		const c = text[k];
-		if (c === nest) depth++;
+		const c = text.charAt(k);
+		if (nests.includes(c)) depth++;
 		else if (c === close && --depth === 0) return text.slice(from, k);
 	}
 	return text.slice(from);
