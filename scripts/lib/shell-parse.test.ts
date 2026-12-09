@@ -5787,7 +5787,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"spells an outer $NAME in a -c string as written, braced only where what follows would extend it, %s (#6708)",
 		(command, script) => {
 			const texts = walkMap(command, (c) =>
-				c.runs().map((r) => r.scriptText),
+				c.runs().map((r) => r.launched?.text ?? null),
 			).flat();
 			expect(texts).toContain(script);
 		},
@@ -10784,7 +10784,9 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 	const scriptRuns = (command: string) =>
 		walkMap(command, (c) =>
-			c.runs().map((r) => [r.words.join(" "), r.scriptText] as const),
+			c
+				.runs()
+				.map((r) => [r.words.join(" "), r.launched?.text ?? null] as const),
 		).flat();
 
 	it.each([

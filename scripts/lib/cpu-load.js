@@ -343,7 +343,7 @@ const judgeSource = (at, words, spans, scan) =>
 
 /** @type {Judge} */
 function judgeEval(at, words, spans, scan) {
-	const read = evalText({ words, scriptEntry: null }, spans, LITERAL_SETTLERS, {
+	const read = evalText({ words, launched: null }, spans, LITERAL_SETTLERS, {
 		asWritten: true,
 	});
 	if (typeof read === "symbol" || read.text === null) return null;
