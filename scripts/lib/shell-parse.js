@@ -2655,7 +2655,7 @@ const PLAIN_OPTION = /^[\w+=.,:/@%-]*$/;
 const EVALUATING_OPTION =
 	/^(?:--(?:rcfile|init-file|login|interactive|debugger)|[-+][^-]*[ilx]|(?:xtrace|extdebug)$)/;
 
-/** @param {{ text: string, known: boolean }} word */
+/** @param {WordRead} word */
 const isPlainOptionWord = ({ text, known }) =>
 	known && PLAIN_OPTION.test(text) && !EVALUATING_OPTION.test(text);
 
@@ -11576,6 +11576,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
 
 /**
  * @typedef {import("./shell-words.js").Unwrapped} Unwrapped
+ * @typedef {import("./shell-words.js").WordRead} WordRead
  * @typedef {import("./shell-words.js").EnvClear} EnvClear
  * @typedef {import("./shell-words.js").RunEnv} RunEnv
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
@@ -11989,7 +11990,7 @@ function queueFindExecs(st, spans) {
 }
 
 /**
- * @param {{ text: string, known: boolean }[]} read
+ * @param {WordRead[]} read
  * @param {number} at
  * @param {boolean} batches
  * @returns {number[]}

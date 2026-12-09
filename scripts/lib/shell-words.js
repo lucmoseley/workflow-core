@@ -294,6 +294,11 @@ function decodeDollarQuote(lit, recorded) {
 
 const PLAIN_WORD = /^[\w./,:=@%+-]*$/;
 
+/**
+ * @typedef {{ text: string, known: boolean }} WordRead
+ * @typedef {(word: string) => WordRead} WordReader
+ */
+
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
 	if (PLAIN_WORD.test(word)) return { text: word, known: true, head: word };
@@ -1459,7 +1464,7 @@ const isRepoFlag = (w, spans) => {
 	return text === "-R" || text === "--repo";
 };
 
-/** @typedef {{ text: string, known: boolean }} GhRepo */
+/** @typedef {WordRead} GhRepo */
 
 /**
  * @typedef {{ args: string[], repo: GhRepo | null, presumed?: "group" | "write" | "after-gh" }} GhCall
