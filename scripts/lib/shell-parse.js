@@ -12544,7 +12544,9 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 		settlers,
 		spans,
 		join: evalArgsText,
-		keepUnsettled: opts.keepUnsettled,
+		scriptFallback: opts.keepUnsettled
+			? (w) => literal(w, spans).text
+			: undefined,
 	});
 }
 
@@ -12574,10 +12576,13 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, keepUnsettled?: boolean }} reading
+ * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
+function readScript(
+	words,
+	{ settlers, spans, join, scriptFallback = () => null },
+) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
@@ -12585,8 +12590,7 @@ function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
 			(w) =>
 				settledWordText(w, spans, (word) =>
 					settlers.settleScriptWord(word, mode),
-				) ??
-				(keepUnsettled && mode === "script" ? literal(w, spans).text : null),
+				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
 	const text = read("script");
 	return text === null
