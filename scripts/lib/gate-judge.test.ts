@@ -710,11 +710,20 @@ describe("a write route's reading", () => {
 		const Q2 =
 			"(question 2: does each `**Gate basis:**` line derive its window from a count or a measured figure with a source?)";
 		const timeWait = { ...buildWait(WAIT, "500 ticks"), on: "time" };
-		const cases: [string, ReturnType<typeof buildReading>, string][] = [
+		const cases: [string, ReturnType<typeof buildReading>, string[]][] = [
 			[
 				`${WAIT}\n`,
 				buildReading([timeWait]),
-				`- "${WAIT}" makes work wait on time passing, and the body gives it no basis ${Q1}`,
+				[
+					`- "${WAIT}" makes work wait on time passing, and the body gives it no basis ${Q1}`,
+				],
+			],
+			[
+				`${WAIT}\n`,
+				buildReading([buildWait(WAIT, "500 ticks")]),
+				[
+					`- "${WAIT}" makes work wait on data accumulating, and the body gives it no basis ${Q1}`,
+				],
 			],
 			[
 				`${WAIT}\n**Gate basis:** 12 ticks an hour (#7), so 90 ticks a shift.\n`,
@@ -727,7 +736,9 @@ describe("a write route's reading", () => {
 						},
 					],
 				),
-				`- "500 ticks" is a window the model read as a wait on data accumulating, and no basis names it ${Q1}`,
+				[
+					`- "500 ticks" is a window the model read as a wait on data accumulating, and no basis names it ${Q1}`,
+				],
 			],
 			[
 				`${WAIT}\n**Gate basis:** the ticket asks\n`,
@@ -735,15 +746,10 @@ describe("a write route's reading", () => {
 					[timeWait],
 					[{ basis: "the ticket asks", class: "restated" }],
 				),
-				`- "500 ticks" is a window the model read as a wait on time passing, and no basis names it ${Q1}`,
-			],
-			[
-				`${WAIT}\n**Gate basis:** the ticket asks\n`,
-				buildReading(
-					[timeWait],
-					[{ basis: "the ticket asks", class: "restated" }],
-				),
-				`- the basis "the ticket asks" reads as restated, repeating the window or its own ticket's ask ${Q2}`,
+				[
+					`- "500 ticks" is a window the model read as a wait on time passing, and no basis names it ${Q1}`,
+					`- the basis "the ticket asks" reads as restated, repeating the window or its own ticket's ask ${Q2}`,
+				],
 			],
 			[
 				`${WAIT}\n**Gate basis:** the window the spec set\n`,
@@ -751,7 +757,9 @@ describe("a write route's reading", () => {
 					[buildWait(WAIT, "500 ticks", true)],
 					[{ basis: "the window the spec set", class: "inherited" }],
 				),
-				`- the basis "the window the spec set" reads as inherited, taking its window from elsewhere while citing no issue but its own ${Q2}`,
+				[
+					`- the basis "the window the spec set" reads as inherited, taking its window from elsewhere while citing no issue but its own ${Q2}`,
+				],
 			],
 			[
 				`${WAIT}\n**Gate basis:** 500 ticks is plenty\n`,
@@ -759,11 +767,15 @@ describe("a write route's reading", () => {
 					[buildWait(WAIT, "500 ticks", true)],
 					[{ basis: "500 ticks is plenty", class: "asserted" }],
 				),
-				`- the basis "500 ticks is plenty" reads as asserted, giving a reason with no figure behind it ${Q2}`,
+				[
+					`- the basis "500 ticks is plenty" reads as asserted, giving a reason with no figure behind it ${Q2}`,
+				],
 			],
 		];
-		for (const [body, reading, line] of cases)
-			expect(write(body, reading).refusal?.split("\n")).toContain(line);
+		for (const [body, reading, lines] of cases)
+			expect(write(body, reading).refusal?.split("\n")).toEqual(
+				expect.arrayContaining(lines),
+			);
 	});
 
 	it("refuses on both readings in one message, the pattern faults first", () => {
