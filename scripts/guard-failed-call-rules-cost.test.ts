@@ -35,6 +35,30 @@ const guard = (payload: Record<string, unknown>) =>
 		}),
 	});
 
+const GUARD_MODULES = [
+	"guard-failed-call-rules.js",
+	"lib/caught.js",
+	"lib/child-buffer.mts",
+	"lib/deref.js",
+	"lib/entry-input.js",
+	"lib/failed-call-rules.js",
+	"lib/git-read-memo.js",
+	"lib/git.js",
+	"lib/guard-cores.js",
+	"lib/guard-entry.js",
+	"lib/hook-deadline.js",
+	"lib/host-root.js",
+	"lib/json-shape.mts",
+	"lib/kit-context.js",
+	"lib/main-checkout.js",
+	"lib/noop.js",
+	"lib/outcome-error.js",
+	"lib/read-fd.js",
+	"lib/repo-path.js",
+	"lib/review-suffix.js",
+	"lib/workflow-core-config.js",
+];
+
 describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 	it("costs an ordinary failed Bash call under PostToolUseFailure these modules and starts", () => {
 		const r = guard({
@@ -47,29 +71,7 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual([
-			"guard-failed-call-rules.js",
-			"lib/caught.js",
-			"lib/child-buffer.mts",
-			"lib/deref.js",
-			"lib/entry-input.js",
-			"lib/failed-call-rules.js",
-			"lib/git-read-memo.js",
-			"lib/git.js",
-			"lib/guard-cores.js",
-			"lib/guard-entry.js",
-			"lib/hook-deadline.js",
-			"lib/host-root.js",
-			"lib/json-shape.mts",
-			"lib/kit-context.js",
-			"lib/main-checkout.js",
-			"lib/noop.js",
-			"lib/outcome-error.js",
-			"lib/read-fd.js",
-			"lib/repo-path.js",
-			"lib/review-suffix.js",
-			"lib/workflow-core-config.js",
-		]);
+		expect(r.modules).toEqual(GUARD_MODULES);
 		expect(r.children).toEqual([]);
 	});
 
@@ -93,29 +95,7 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual([
-			"guard-failed-call-rules.js",
-			"lib/caught.js",
-			"lib/child-buffer.mts",
-			"lib/deref.js",
-			"lib/entry-input.js",
-			"lib/failed-call-rules.js",
-			"lib/git-read-memo.js",
-			"lib/git.js",
-			"lib/guard-cores.js",
-			"lib/guard-entry.js",
-			"lib/hook-deadline.js",
-			"lib/host-root.js",
-			"lib/json-shape.mts",
-			"lib/kit-context.js",
-			"lib/main-checkout.js",
-			"lib/noop.js",
-			"lib/outcome-error.js",
-			"lib/read-fd.js",
-			"lib/repo-path.js",
-			"lib/review-suffix.js",
-			"lib/workflow-core-config.js",
-		]);
+		expect(r.modules).toEqual(GUARD_MODULES);
 		expect(r.children).toEqual([]);
 	});
 });
