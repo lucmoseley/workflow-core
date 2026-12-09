@@ -946,10 +946,7 @@ const WRAPPERS = new Map([
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
  * @property {boolean} watched
- * @property {number[] | null} scriptWords
- * @property {string | null} scriptText
- * @property {ScriptEntry | null} scriptEntry
- * @property {InnerLaunch | null} innermostLaunch
+ * @property {Launched | null} launched
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [envReset]
@@ -957,6 +954,14 @@ const WRAPPERS = new Map([
  * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ */
+
+/**
+ * @typedef {object} Launched
+ * @property {number[]} wordIndices
+ * @property {string} text
+ * @property {ScriptEntry} entry
+ * @property {InnerLaunch} innermost
  */
 
 /**
@@ -1017,11 +1022,11 @@ function nestRun(outer, leading, run) {
  */
 
 /**
- * @param {Pick<Unwrapped, "words" | "scriptWords">} run
+ * @param {Pick<Unwrapped, "words" | "launched">} run
  * @param {string} segment
  */
 const runText = (run, segment) =>
-	run.scriptWords === null ? segment : run.words.join(" ");
+	run.launched === null ? segment : run.words.join(" ");
 
 /**
  * @typedef {object} WrapperOption

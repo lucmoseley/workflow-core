@@ -74,7 +74,7 @@ function parseCommands(cmd) {
 					/** @type {RunHead["via"]} */
 					let via = runHead === head ? "direct" : "wrapper";
 					const watchedHere = run.watched && commandName(head) === "watch";
-					if (run.scriptWords !== null && !watchedHere) via = "script";
+					if (run.launched !== null && !watchedHere) via = "script";
 					return { head: runHead, via };
 				}),
 			});
