@@ -60,7 +60,9 @@ const isEscapeSpan = (recorded) => recorded.startsWith("\\");
 
 const ARITHMETIC_OPEN = /^\$?\(\(/;
 
-/** @type {Record<"P" | "B", { open: string, close: string, nests: string }>} */
+/** @typedef {{ open: string, close: string, nests: string }} MatchedPair */
+
+/** @type {Record<"P" | "B", MatchedPair>} */
 const EXPANSION_PAIRS = {
 	P: { open: "${", close: "}", nests: "" },
 	B: { open: "$[", close: "]", nests: "[" },

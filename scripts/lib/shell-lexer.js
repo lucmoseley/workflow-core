@@ -106,9 +106,17 @@ function escapedBacktickEnd(text, from, level) {
 }
 
 /** @type {Record<string, string>} */
-const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
+const DOLLAR_FRAMES = {
+	"(": "C",
+	...Object.fromEntries(
+		Object.entries(EXPANSION_PAIRS).map(([frame, { open }]) => [
+			open.charAt(1),
+			frame,
+		]),
+	),
+};
 
-/** @type {Record<"P" | "B" | "G", { open: string, close: string, nests: string }>} */
+/** @type {Record<"P" | "B" | "G", import("./shell-words.js").MatchedPair>} */
 const MATCHED_PAIRS = {
 	...EXPANSION_PAIRS,
 	G: { open: "(", close: ")", nests: "(" },
