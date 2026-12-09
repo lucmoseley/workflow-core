@@ -2,6 +2,7 @@ const { takesLabel } = require("./takes-label.js");
 
 const WAYFINDER_PREFIX = "wayfinder:";
 const TAKES_WAYFINDER = takesLabel("wayfinder");
+const TAKES_IMPLEMENT = takesLabel("implement");
 
 /** @param {string} label */
 const isDecisionLabel = (label) =>
@@ -11,8 +12,33 @@ const isDecisionLabel = (label) =>
  * @param {string[]} labels
  * @returns {boolean}
  */
-const isRouteStep = (labels) =>
+const hasWayfinderType = (labels) =>
 	labels.some((l) => l.startsWith(WAYFINDER_PREFIX));
+
+/**
+ * #7431
+ * @param {string[]} labels
+ * @returns {boolean}
+ */
+const isBuild = (labels) => labels.includes(TAKES_IMPLEMENT);
+
+const BUILD_SHAPE = `wayfinder:task with kind:ticket and ${TAKES_IMPLEMENT}`;
+
+/**
+ * @param {string[]} labels
+ * @returns {boolean}
+ */
+const isFrontierStep = (labels) => hasWayfinderType(labels) && !isBuild(labels);
+
+/**
+ * #578, #7431
+ * @param {string[]} labels
+ * @returns {boolean}
+ */
+const isHandedOff = (labels) =>
+	isBuild(labels) ||
+	labels.includes("kind:spec") ||
+	labels.includes("kind:brief");
 
 /**
  * @param {string[]} labels
@@ -26,4 +52,12 @@ const decisionMarks = (labels) => labels.filter(isDecisionLabel);
  */
 const isDecisionTicket = (labels) => labels.some(isDecisionLabel);
 
-module.exports = { decisionMarks, isDecisionTicket, isRouteStep };
+module.exports = {
+	BUILD_SHAPE,
+	decisionMarks,
+	hasWayfinderType,
+	isBuild,
+	isDecisionTicket,
+	isFrontierStep,
+	isHandedOff,
+};

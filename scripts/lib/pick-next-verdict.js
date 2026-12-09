@@ -1,5 +1,5 @@
 const blockerGraph = require("./blocker-graph.js");
-const { isRouteStep } = require("./decision-labels.js");
+const { hasWayfinderType } = require("./decision-labels.js");
 const {
 	agePointsOf,
 	compareLevels,
@@ -180,7 +180,7 @@ const WAYFINDER_LABEL = takesLabel("wayfinder");
 const isQuestionType = (issue) =>
 	issue.labels.includes(WAYFINDER_LABEL) &&
 	(issue.labels.some((l) => QUESTION_TYPES.includes(l)) ||
-		!isRouteStep(issue.labels));
+		!hasWayfinderType(issue.labels));
 
 /**
  * @typedef {object} EnrichContext

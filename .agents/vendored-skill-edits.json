@@ -165,9 +165,9 @@
 			"why": "an out-of-scope entry states the current rule citing the requesting issues by number, with no prior-requests list (#2259 row 1, #3358)"
 		},
 		".agents/skills/wayfinder/SKILL.md": {
-			"editedHash": "2358c1c628159ada4467d70cf59d73fb200a5a1f27395e7398070d6f1681f482",
-			"issue": 4633,
-			"why": "the hand-off check after claiming (#2391, #4244, #4506); the HITL paragraph's house-decision gloss and its research-settled ticket line (#1701, #1706); v1.3.2's line that wayfinder: labels are the only labels a map and its tickets carry declined, since every map and ticket here also carries a takes: label (docs/agents/triage-labels.md); step 5's research subagent appends to .claude/tmp/research-<name>.md, posted on the ticket, in place of a pushed research/<name> branch, which branch-publish refuses (#2335, #4633)"
+			"editedHash": "9381e7d1b8725feb407c3d4ffdf6afb9a85fe5bc0c3a45cf04f1dc89ee9a65d5",
+			"issue": 7431,
+			"why": "the hand-off check after claiming (#2391, #4244, #4506); the HITL paragraph's house-decision gloss and its research-settled ticket line (#1701, #1706); v1.3.2's line that wayfinder: labels are the only labels a map and its tickets carry declined, since every map and ticket here also carries a takes: label (docs/agents/triage-labels.md); step 5's research subagent appends to .claude/tmp/research-<name>.md, posted on the ticket, in place of a pushed research/<name> branch, which branch-publish refuses (#2335, #4633); the Task type and step 5 file a build as wayfinder:task + kind:ticket + takes:implement, off the frontier, blocking what waits on it (#7431)"
 		},
 		".agents/skills/writing-for-agents/SKILL.md": {
 			"editedHash": "132fe4536311a1f8c04ea6343104bed4d05a3402cb711474828d75bb4605280b",

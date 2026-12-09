@@ -12,7 +12,7 @@ const { resolveGate } = require("./lib/issue-gate");
 const store = require("./lib/arbiter-store");
 const { gitCommonDir } = require("./lib/git.js");
 const { checkoutOfCommonDir } = require("./lib/main-checkout.js");
-const { isRouteStep } = require("./lib/decision-labels.js");
+const { isBuild, isFrontierStep } = require("./lib/decision-labels.js");
 const { caught } = require("./lib/caught.js");
 
 /** @param {string} msg */
@@ -62,7 +62,8 @@ const USAGE =
 	"  (no flag)  one line per claim: #issue, holding session, claimed-at\n" +
 	"  --numbers  bare issue numbers, one per line, for a shell step\n" +
 	"  --map <n>  the frontier of map <n>: its open, typed, unblocked,\n" +
-	"             unclaimed children, bare numbers in map order\n";
+	"             unclaimed children that are no build, bare numbers in\n" +
+	"             map order\n";
 
 /**
  * @param {Record<string, string | true>} flags
@@ -120,12 +121,16 @@ async function openChildren(map) {
  * @param {{number: number, labels: string[]}[]} children
  * @returns {Set<number>}
  */
-function untypedChildren(children) {
-	const untyped = new Set();
+function offRouteChildren(children) {
+	const offRoute = new Set();
 	for (const { number, labels } of children) {
-		if (isRouteStep(labels)) continue;
-		untyped.add(number);
-		if (labels.includes("kind:spec"))
+		if (isFrontierStep(labels)) continue;
+		offRoute.add(number);
+		if (isBuild(labels))
+			say(
+				`#${number} is a build, which /implement takes, so it is left off the frontier.`,
+			);
+		else if (labels.includes("kind:spec"))
 			say(
 				`#${number} is a kind:spec, whose work sits on its tickets, so it is left off the frontier.`,
 			);
@@ -138,7 +143,7 @@ function untypedChildren(children) {
 				`#${number} carries no wayfinder:<type> label, so it is left off the frontier — label it if it is a decision.`,
 			);
 	}
-	return untyped;
+	return offRoute;
 }
 
 /**
@@ -232,11 +237,11 @@ async function frontier(map, liveIssues) {
 	}
 	if (kids.children.length === 0) return 0;
 
-	const untyped = untypedChildren(kids.children);
-	const typed = kids.children.filter((c) => !untyped.has(c.number));
-	if (typed.length === 0) return 0;
+	const offRoute = offRouteChildren(kids.children);
+	const steps = kids.children.filter((c) => !offRoute.has(c.number));
+	if (steps.length === 0) return 0;
 
-	const numbers = typed.map((c) => c.number);
+	const numbers = steps.map((c) => c.number);
 	const blocked = await blockedChildren(numbers);
 	if ("error" in blocked) {
 		say(
@@ -244,7 +249,7 @@ async function frontier(map, liveIssues) {
 		);
 		return 1;
 	}
-	const gated = gatedChildren(typed);
+	const gated = gatedChildren(steps);
 
 	for (const n of numbers)
 		if (!blocked.blocked.has(n) && !liveIssues.has(n) && !gated.has(n))

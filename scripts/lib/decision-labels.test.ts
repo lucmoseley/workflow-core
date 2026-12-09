@@ -2,8 +2,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	decisionMarks,
+	hasWayfinderType,
 	isDecisionTicket,
-	isRouteStep,
+	isFrontierStep,
 } from "./decision-labels.js";
 
 describe("isDecisionTicket", () => {
@@ -23,10 +24,20 @@ describe("isDecisionTicket", () => {
 	});
 });
 
-describe("isRouteStep", () => {
+describe("hasWayfinderType", () => {
 	it("reads a wayfinder: label and not takes:wayfinder", () => {
-		expect(isRouteStep(["wayfinder:research"])).toBe(true);
-		expect(isRouteStep(["takes:wayfinder"])).toBe(false);
+		expect(hasWayfinderType(["wayfinder:research"])).toBe(true);
+		expect(hasWayfinderType(["takes:wayfinder"])).toBe(false);
+	});
+});
+
+describe("isFrontierStep (#7431)", () => {
+	it("keeps a decision-unblocking task and drops a build", () => {
+		expect(isFrontierStep(["wayfinder:task", "takes:wayfinder"])).toBe(true);
+		expect(
+			isFrontierStep(["wayfinder:task", "kind:ticket", "takes:implement"]),
+		).toBe(false);
+		expect(isFrontierStep(["takes:implement"])).toBe(false);
 	});
 });
 
