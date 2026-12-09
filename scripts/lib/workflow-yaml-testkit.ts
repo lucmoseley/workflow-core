@@ -7,6 +7,9 @@ const yaml: { load: (text: string) => unknown } = createRequire(
 
 export interface Step {
 	id?: string;
+	name?: string;
+	if?: string;
+	"continue-on-error"?: unknown;
 	uses?: string;
 	run?: string;
 	env?: Record<string, unknown>;

@@ -16,9 +16,16 @@ import { RECORDED_SHAPES } from "./gh-fake.js";
 import { installGhStubServer } from "./gh-stub.js";
 import { defineTemplate } from "./git-fixture.ts";
 import { readJsonl } from "./jsonl.js";
+import {
+	ADOPTER_WORKFLOWS,
+	GROUP_STEP,
+	RETRY_STEP,
+	shardJobName,
+} from "./lander-job-names.js";
 import { markersDir } from "./marker-root.js";
 import { noop } from "./noop.js";
 import type { Placement } from "./queue-lander.js";
+import { CLEARED, STILL_FAILING } from "./suite-output.js";
 
 const require = createRequire(__filename);
 const {
@@ -157,9 +164,13 @@ const clock = (start = 0) => {
 	};
 };
 
-const verdictOf = (r: ReturnType<typeof reads>) =>
+const verdictOf = (
+	r: ReturnType<typeof reads>,
+	extra: Pick<Parameters<typeof queueTester>[0], "workflows" | "record"> = {},
+) =>
 	queueTester({
 		root: "/",
+		...extra,
 		reads: {
 			...r,
 			push: () => undefined,
@@ -325,6 +336,84 @@ it("names on a batch's whole-suite green the files its in-job retry cleared, off
 		throw new Error("HTTP 502");
 	};
 	expect(await verdictOf(r)).toEqual({ kind: "green", run: 1 });
+});
+
+describe("an adopter shard's in-job retry, read off ADOPTER_WORKFLOWS (#7423)", () => {
+	const buildTimedStep = (
+		name: string,
+		conclusion: string,
+		seconds: number,
+	) => ({
+		name,
+		conclusion,
+		startedAt: "2026-12-09T03:00:00Z",
+		completedAt: new Date(
+			Date.parse("2026-12-09T03:00:00Z") + seconds * 1000,
+		).toISOString(),
+	});
+	const buildShard = (k: number, conclusion: string, retry: string): Job => ({
+		name: shardJobName(k, 2),
+		conclusion,
+		databaseId: 100 + k,
+		steps: [
+			buildTimedStep(GROUP_STEP, "success", 60),
+			buildTimedStep(RETRY_STEP, retry, 30),
+		],
+	});
+	const suiteSecondsOf = (recorded: unknown[]) =>
+		(recorded as { suiteSeconds: number }[]).map((l) => l.suiteSeconds);
+
+	it("marks a shard failed at its retry step retried, blaming only the files its STILL_FAILING line names, and times the group step alone", async () => {
+		const failedLog = [
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z  FAIL  scripts/lib/a.test.ts > a > b`,
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:01.0Z  FAIL  scripts/test_b.py > fixture`,
+			`${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:02.0Z ${STILL_FAILING} scripts/lib/a.test.ts`,
+		].join("\n");
+		const r = reads(
+			[() => [buildRun(1, "failure")]],
+			[
+				buildShard(1, "failure", "failure"),
+				buildShard(2, "success", "skipped"),
+				{ name: "Suite passed", conclusion: "failure", steps: [] },
+			],
+		);
+		r.failedLogOf = () => failedLog;
+		const recorded: unknown[] = [];
+		expect(
+			await verdictOf(r, {
+				workflows: ADOPTER_WORKFLOWS,
+				record: (l) => recorded.push(l),
+			}),
+		).toMatchObject({
+			kind: "red",
+			files: ["scripts/lib/a.test.ts"],
+			retried: true,
+		});
+		expect(suiteSecondsOf(recorded)).toEqual([120]);
+	});
+
+	it("names on a green the files a shard's succeeded retry step cleared, and times the group step alone", async () => {
+		const r = reads(
+			[() => [buildRun(1, "success")]],
+			[
+				buildShard(1, "success", "success"),
+				buildShard(2, "success", "skipped"),
+				SUITE_PASSED,
+			],
+		);
+		r.jobLogOf = (job: number) =>
+			job === 101
+				? `${shardJobName(1, 2)}\t${RETRY_STEP}\t2026-12-09T03:01:00.0Z ${CLEARED} scripts/lib/a.test.ts`
+				: "";
+		const recorded: unknown[] = [];
+		expect(
+			await verdictOf(r, {
+				workflows: ADOPTER_WORKFLOWS,
+				record: (l) => recorded.push(l),
+			}),
+		).toEqual({ kind: "green", run: 1, cleared: ["scripts/lib/a.test.ts"] });
+		expect(suiteSecondsOf(recorded)).toEqual([120]);
+	});
 });
 
 it("names a failing file from a log whose colour codes gh printed as literal caret text (#3529)", async () => {

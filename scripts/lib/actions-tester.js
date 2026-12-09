@@ -20,6 +20,7 @@ const { recordRun } = require("./lander-run-record.js");
 const {
 	ADOPTER_WORKFLOWS,
 	NAMED_JOB,
+	RETRY_STEP,
 	RUNNER_STEPS,
 	SHARD_JOB,
 	SUITE_PASSED_JOB,
@@ -88,7 +89,6 @@ const NAMED_RECORD = ".lander-named-runs.jsonl";
 const NAMED_RECORD_RETAIN_MS = 30 * DAY_MS;
 // guess, #5529
 const NAMED_RUN_LIST_LIMIT = 50;
-const RETRY_STEP = "Retry failed files";
 const TYPECHECK_STEP = "Typecheck";
 const TYPE_ERROR = /\berror TS\d+: /;
 const UNNAMED_STEP = "UNKNOWN STEP";

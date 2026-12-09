@@ -15,6 +15,13 @@ const RUNNER_STEPS = new Set([
 	"Full history",
 ]);
 const GROUP_STEP = "Whole-run group";
+const RETRY_STEP = "Retry failed files";
+/* #7423 */
+const RETRY_HANDOFF = {
+	env: "WFC_LANDER_RETRY_HANDOFF",
+	output: "retry",
+	list: "lander-retry-files.txt",
+};
 
 /** @type {import("./actions-tester.js").Workflows} */
 const ADOPTER_WORKFLOWS = {
@@ -28,6 +35,8 @@ module.exports = {
 	CHECKOUT_STEP,
 	GROUP_STEP,
 	NAMED_JOB,
+	RETRY_HANDOFF,
+	RETRY_STEP,
 	RUNNER_STEPS,
 	SETUP_NODE_STEP,
 	SHARD_JOB,

@@ -410,8 +410,9 @@ jobs:
           WFC_SHARD_TIMINGS: ${{ runner.temp }}/shard-timings.csv
         run: npm run test -- --full=coverage --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-      # Named in scripts/lib/actions-tester.js's RETRY_STEP, which reads a red
-      # here as retried already and its failing files off the step's last line.
+      # Named in scripts/lib/lander-job-names.js's RETRY_STEP. The Actions tester
+      # reads a red here as retried already, its failing files off the step's
+      # last line.
       - name: Retry failed files
         if: ${{ !cancelled() && steps.vitest.outcome == 'failure' && startsWith(github.ref_name, 'lander/batch-') }}
         run: node scripts/retry-failed-files.js "$RUNNER_TEMP/vitest-${{ matrix.shard }}.json"
