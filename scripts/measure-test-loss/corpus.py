@@ -13,6 +13,7 @@ sys.path.insert(
 import transcript_corpus as tc
 from fail_open import tallied
 
+NOTICE = "<task-notification>"
 START = "2026-10-10T04:10:00Z"
 END = "2026-10-24T04:10:59Z"
 # guess: a longer row is a held prompt or a suspended session, #2812

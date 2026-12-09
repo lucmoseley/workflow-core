@@ -5,12 +5,11 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
-from corpus import epoch
+from corpus import NOTICE, epoch
 from blocked import COMMIT_CLASS, test_kind
 from fail_open import fail_open
 
 BAD_TIMESTAMP = "bad timestamps"
-NOTICE = "<task-notification>"
 NOTIF_ID = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
 MARKER_HEAD = 400  # #7433 guess: a message names its kind in its first 400 characters
 
@@ -29,7 +28,7 @@ def user_text(r):
 def human_prompt(r):
     text = user_text(r)
     return text is not None and not re.search(
-        r"<task-notification>|<local-command|<command-name>|<system-reminder>",
+        re.escape(NOTICE) + r"|<local-command|<command-name>|<system-reminder>",
         text[:MARKER_HEAD],
     )
 
