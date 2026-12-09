@@ -9,12 +9,11 @@ import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
 import { writeStubChecker } from "./lib/repo-check-launch-fake.js";
 import { REPO_CHECKS } from "./lib/repo-checks-registry.js";
-import { runInProcess } from "./lib/run-in-process.js";
+import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "repo-checks.js");
 const IN_PROCESS = path.join(
@@ -575,17 +574,29 @@ describe("repo-checks: the clobbers window", () => {
 		expect(pkg.scripts["check:clobbers"]).toMatch(/--all\b/);
 		expect(pkg.scripts["check:clobbers"]).not.toContain("--since");
 	});
+});
 
+describe("repo-checks: hand commands", () => {
 	it.each(REPO_CHECKS.filter((e) => e.since).map((e) => [e.id, e.script]))(
-		"lets %s take the --all its hand route appends",
-		(_id, script) => {
-			const r = keptSpawn("boundary").spawnSync(
-				process.execPath,
-				[path.join(__dirname, script), "--all", "--since", "1"],
-				{ encoding: "utf8" },
+		"knows the --all its hand route appends for %s, refusing it beside --since as a bad invocation",
+		async (_id, script) => {
+			const home = fs.mkdtempSync(path.join(os.tmpdir(), "repo-checks-hand-"));
+			temps.push(home);
+			const r = await runInProcessAsync(
+				path.join(__dirname, script),
+				["--all", "--since", "1"],
+				{
+					env: {
+						...process.env,
+						CLAUDE_CONFIG_DIR: home,
+						CLAUDE_PROJECT_DIR: home,
+						WFC_GH: path.join(home, "no-gh"),
+					},
+				},
 			);
+			expect(r.status).toBe(2);
 			expect(r.stdout + r.stderr).toContain(
-				"--since and --all contradict each other",
+				"--since and --all contradict each other; pass one",
 			);
 		},
 	);

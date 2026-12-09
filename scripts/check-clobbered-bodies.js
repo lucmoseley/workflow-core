@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-const { brokenError, now, runCheck } = require("./lib/check");
+const { brokenError, runCheck } = require("./lib/check");
+const { sinceWindow } = require("./lib/since-window.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -511,22 +512,6 @@ function historiesOf(numbers) {
 
 /**
  * @param {Ctx} ctx
- * @returns {{ all: boolean, days: number, cutoff: Date | null }}
- */
-function parseWindow(ctx) {
-	const all = ctx.has("--all");
-	if (all && ctx.value("--since") !== null)
-		ctx.usageError("--since and --all contradict each other; pass one");
-	const sinceArg = ctx.value("--since", "30");
-	const days = Number(sinceArg);
-	if (!Number.isFinite(days) || days <= 0)
-		ctx.usageError(`--since needs a positive number of days, got ${sinceArg}`);
-	const cutoff = all ? null : new Date(now() - days * 86_400_000);
-	return { all, days, cutoff };
-}
-
-/**
- * @param {Ctx} ctx
  * @param {boolean} all
  * @returns {number[]}
  */
@@ -749,14 +734,15 @@ function reportReviewed(ctx, split) {
 	}
 }
 
-runCheck({
+const SPEC = {
 	name: "clobbered-bodies",
 	usage:
 		"node check-clobbered-bodies.js [--warn] [--json] [--since <days>] [--rescan <n,n,…>] [--all]",
 	valueFlags: ["--since", "--rescan"],
 	flags: ["--all"],
 	run(/** @type {Ctx} */ ctx) {
-		const { all, days, cutoff } = parseWindow(ctx);
+		const { all, days, fromMs } = sinceWindow(ctx, 30);
+		const cutoff = fromMs === null ? null : new Date(fromMs);
 		const rescan = parseRescan(ctx, all);
 		const reviewedReasons = loadReviewed(ctx);
 
@@ -833,4 +819,9 @@ runCheck({
 			},
 		};
 	},
-});
+};
+
+const main = () => runCheck(SPEC);
+
+module.exports = { main };
+if (require.main === module) main();
