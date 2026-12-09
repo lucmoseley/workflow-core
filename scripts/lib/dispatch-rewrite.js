@@ -2,15 +2,18 @@ const path = require("node:path");
 const { isBackgroundJob } = require("./job-paths.js");
 const { caught } = require("./caught.js");
 const {
+	agentTypeOf,
 	artefactPath,
 	injectArtefact,
 	buildWatchNote,
 	JOB_WAIT,
+	SHELL_LESS_TYPES,
 } = require("./dispatch-artefact.js");
 const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { scratchStem, withStem } = require("./scratch-stem.mts");
 
 /**
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |
@@ -23,6 +26,19 @@ const { shellQuote } = require("./sh-quote.mts");
  * @typedef {import("./guard-entry.js").Injection} Injection
  * @typedef {Pick<typeof import("./model-table.js"), "isRoutedAway" | "isOverflowSession" | "remapModel" | "standardRoute">} ModelTable
  */
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {string | null} stem
+ * @param {(text: string) => string} paths
+ * @returns {Record<string, unknown>}
+ */
+function buildStemmedCall(call, stem, paths) {
+	if (stem === null || typeof call.prompt !== "string" || !call.prompt.trim())
+		return call;
+	if (SHELL_LESS_TYPES.has(agentTypeOf(call))) return call;
+	return { ...call, prompt: withStem(call.prompt, stem, paths) };
+}
 
 const WATCHER = path.resolve(__dirname, "..", "watch-artefact.js");
 
@@ -51,12 +67,21 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, table: ModelTable | null}} opts
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, paths?: (text: string) => string, table: ModelTable | null}} opts
  * @returns {null | {artefact: string | null, rules: string[], context: string, updatedInput?: Record<string, unknown>}}
  */
 function rewrite(
 	input,
-	{ file, burn, home, inherited = "", job = false, table },
+	{
+		file,
+		burn,
+		home,
+		inherited = "",
+		job = false,
+		stem = null,
+		paths = (text) => text,
+		table,
+	},
 ) {
 	if (input === null || typeof input !== "object") return null;
 	const asked = /** @type {Record<string, unknown>} */ (input);
@@ -83,6 +108,7 @@ function rewrite(
 		call = remapped.input;
 		notes.push(remapped.note);
 	}
+	call = buildStemmedCall(call, stem, paths);
 
 	const tier = tierDeparture(asked);
 	if (tier) {
@@ -226,6 +252,8 @@ function decide(_prompt, ctx) {
 			home: ctx.env.HOME,
 			inherited,
 			job: isBackgroundJob(ctx.env),
+			stem: scratchStem(ctx.session),
+			paths: ctx.corePaths,
 			table,
 		});
 	} catch (e) {

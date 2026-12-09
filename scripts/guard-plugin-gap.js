@@ -86,7 +86,11 @@ function revisitFinding(r, reading) {
 			: `${r.figure} is ${reading.value}, over the ${r.over} that ${r.source} set — ${reading.means}`;
 	if (reading.state === "unread")
 		return `${r.source}'s condition goes unchecked: ${reading.why}`;
-	return `its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${REVISIT_FIGURE_NAMES.join(", ")}`;
+	if (reading.state === "unknown")
+		return `its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${REVISIT_FIGURE_NAMES.join(", ")}`;
+	/** @type {never} */
+	const unhandled = reading;
+	throw new Error(`unhandled figure reading: ${JSON.stringify(unhandled)}`);
 }
 
 /**
@@ -103,7 +107,7 @@ function buildRevisitBlock(steps, cli, root) {
 		const reading = readFigure(r.figure, root);
 		const finding = revisitFinding(r, reading);
 		if (finding === null) continue;
-		const figure =
+		const figureArg =
 			reading.state === "unknown" ? "<figure>" : shellQuote(r.figure);
 		lines.push(
 			`  [choice] (${e.tag}) ${e.text}`,
@@ -111,7 +115,7 @@ function buildRevisitBlock(steps, cli, root) {
 			"    Taken: carry the step out, then clear it:",
 			`      node ${cli} clear ${shellQuote(e.tag)} choice ${shellQuote(e.text)}`,
 			"    Kept: decline it again, with the condition the new ruling sets:",
-			`      node ${cli} decline ${shellQuote(e.tag)} ${shellQuote(e.text)} --revisit ${figure} --over <number> --source <ruling>`,
+			`      node ${cli} decline ${shellQuote(e.tag)} ${shellQuote(e.text)} --revisit ${figureArg} --over <number> --source <ruling>`,
 		);
 	}
 	if (lines.length === 0) return null;

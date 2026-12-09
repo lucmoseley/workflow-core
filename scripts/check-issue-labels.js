@@ -3,7 +3,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
-const { isRouteStep } = require("./lib/decision-labels");
+const {
+	BUILD_SHAPE,
+	hasWayfinderType,
+	isFrontierStep,
+	isHandedOff,
+} = require("./lib/decision-labels");
 const {
 	PAIR_FIX,
 	contradictionsIn,
@@ -133,8 +138,8 @@ const RULES = [
 		parent: "wayfinder:map",
 		exempt: (/** @type {string[]} */ l) =>
 			l.includes("kind:spec") || l.includes("kind:brief"),
-		wants: isRouteStep,
-		needs: "a wayfinder:<type> (research / prototype / grilling / task)",
+		wants: hasWayfinderType,
+		needs: `a wayfinder:<type> (research / prototype / grilling / task; a build is ${BUILD_SHAPE})`,
 	},
 	{
 		parent: "kind:spec",
@@ -250,6 +255,9 @@ function readIssues() {
 	return issues;
 }
 
+/** @param {Map<number, number>} counts @param {number} key */
+const bump = (counts, key) => counts.set(key, (counts.get(key) || 0) + 1);
+
 /** @param {Issue[]} issues */
 function countOpenChildren(issues) {
 	/** @type {Map<number, number>} */
@@ -257,18 +265,20 @@ function countOpenChildren(issues) {
 	/** @type {Map<number, number>} */
 	const openSteps = new Map();
 	/** @type {Map<number, number>} */
+	const openHandedOff = new Map();
+	/** @type {Map<number, number>} */
 	const openSpecs = new Map();
 	for (const iss of issues) {
 		if (iss.pull_request || iss.state !== "open") continue;
 		const p = localParentOf(iss);
 		if (!p) continue;
-		openChildren.set(p, (openChildren.get(p) || 0) + 1);
+		bump(openChildren, p);
 		const names = namesOf(iss);
-		if (isRouteStep(names)) openSteps.set(p, (openSteps.get(p) || 0) + 1);
-		if (names.includes("kind:spec"))
-			openSpecs.set(p, (openSpecs.get(p) || 0) + 1);
+		if (isFrontierStep(names)) bump(openSteps, p);
+		if (isHandedOff(names)) bump(openHandedOff, p);
+		if (names.includes("kind:spec")) bump(openSpecs, p);
 	}
-	return { openChildren, openSteps, openSpecs };
+	return { openChildren, openSteps, openHandedOff, openSpecs };
 }
 
 /** @typedef {ReturnType<typeof countOpenChildren>} ChildCounts */
@@ -312,9 +322,13 @@ function checkTakesCount(own, raise) {
 		);
 }
 
-/** @param {string[]} own @param {number} openSteps @param {Raise} raise */
-function checkContradictions(own, openSteps, raise) {
-	for (const c of contradictionsIn(own, { openSteps }))
+/**
+ * @param {string[]} own
+ * @param {import("./lib/label-contradictions").Steps} steps
+ * @param {Raise} raise
+ */
+function checkContradictions(own, steps, raise) {
+	for (const c of contradictionsIn(own, steps))
 		raise("FAIL", "CONTRADICTED", describePair(c), PAIR_FIX);
 }
 
@@ -539,7 +553,15 @@ function checkSpeccedBrief(iss, own, specs, raise) {
 function checkTakesFaults(iss, own, counts, raise) {
 	const children = counts.openChildren.get(iss.number) || 0;
 	checkTakesCount(own, raise);
-	checkContradictions(own, counts.openSteps.get(iss.number) || 0, raise);
+	checkContradictions(
+		own,
+		{
+			openSteps: counts.openSteps.get(iss.number) || 0,
+			openChildren: children,
+			openHandedOff: counts.openHandedOff.get(iss.number) || 0,
+		},
+		raise,
+	);
 	checkHumanBody(iss, own, raise);
 	checkGates(iss, raise, counts.gateFaults.get(iss.number) ?? []);
 	checkShippedGate(iss, raise, counts.shipped);

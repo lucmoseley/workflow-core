@@ -77,7 +77,7 @@ An issue may carry a category, a `takes:`, a `kind:` and a `waiting:`; none is a
 
 **`takes:children` marks a container** — an open issue whose every remaining action sits on its open sub-issues.
 
-**A `wayfinder:map` is never a container** while any open child carries a `wayfinder:<type>`: `/wayfinder <n>` works the map itself, so a map takes `takes:wayfinder`. **The exception is the exhausted many-destination map** — no open child carrying a `wayfinder:<type>`, each a spec or a `kind:brief` — which takes `takes:children` (#578).
+**A `wayfinder:map` is never a container** while any open child is a step of its route — a `wayfinder:<type>` that is not a build: `/wayfinder <n>` works the map itself, so a map takes `takes:wayfinder`. **A map whose open children are all builds, specs or `kind:brief`s takes `takes:children`**: the exhausted many-destination map (#578), and a map waiting on its builds (#7431). `check-issue-labels.js` flags either label held against its children.
 
 A spec whose tickets are all *closed* is not a container either — nothing open carries its residual, so someone must decide whether it is discharged. That is `takes:triage`.
 <!-- rule:takes-label-nuances:end -->
@@ -129,6 +129,8 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 `scripts/check-issue-labels.js` writes no `takes:` value at all, and reports STALE-CONTAINER (mantahostels#227), and UNMARKED-CONTAINER on a spec whose tickets are still open — and a report at one session start may already be fixed by the next. It reports **nothing** on a `takes:to-tickets` whose every ticket has closed: it counts open children only, by its own design, so `retire-stale-containers.js` is the sole reader of that one.
 
 **A `takes:` value overrides a `wayfinder:*` or `kind:` label that disagrees with it** — mantahostels#172 is `wayfinder:task` but takes `/implement`. The older labels stay: machines read them.
+
+**A build under a map carries `wayfinder:task`, `kind:ticket` and `takes:implement`** (#1489, #7431). A build is a map child whose resolution is a commit delivering part of the destination ("Build: …", "Fix the review findings …"); `/implement` takes it, `wayfinder-frontier.js` leaves it off the frontier, and the decision ticket or map that waits on it is blocked by it through the native edge. `wayfinder:task` with `takes:wayfinder` is only the wayfinder skill's own task: work that unblocks a decision, such as provisioning access or moving data so its shape can be seen.
 
 **A child of a `wayfinder:map` takes a `wayfinder:<type>`; a child of a `kind:spec` takes `kind:ticket`.** This binds whoever creates the issue, not only `/wayfinder`'s charting step — a ticket spun off a map while working another one needs the label just as much, and that is the path that left mantahostels#134 and mantahostels#135 unlabelled. Backstops: the `place-new-issue` core (`scripts/lib/issue-placement.js`) asks at creation — **once per issue, not once per prompt**, since a batch shares one parent but not one disposition (mantahostels#314, the second issue of a batch, which a per-prompt ask left unlabelled; the fix had no ticket of its own) — and `scripts/check-issue-labels.js` reports on `npm run status` and daily from the session-start launcher.
 

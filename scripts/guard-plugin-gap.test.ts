@@ -578,7 +578,7 @@ describe("guard-plugin-gap.js re-reads a declined choice's revisit condition (#7
 		expect(text).toContain("--revisit <figure> --over <number>");
 	});
 
-	it("says so where the figure's log cannot be read", () => {
+	it("says the ruling's condition goes unchecked where the figure's log cannot be read", () => {
 		const at = declinedWithRuns(10);
 		const log = gateRunLogPath(at.root) ?? "";
 		fs.rmSync(log);
