@@ -129,17 +129,11 @@ const longestOf = (runs) => Math.max(...runs.map((r) => r.runS));
  * @param {string | null} repo
  * @returns {number | null}
  */
-function longestRecentWholeRunS(runs, repo) {
-	const whole = runs.filter(
-		(r) => r.repo === repo && r.selection === undefined,
-	);
-	const longest = [...new Set(whole.map((r) => r.command))].flatMap(
-		(command) => {
-			const last = lastGateRuns(whole, { repo, command });
-			return last ? [longestOf(last)] : [];
-		},
-	);
-	return longest.length > 0 ? Math.max(...longest) : null;
+function longestRecentGateRunS(runs, repo) {
+	return maxPerCommand(runs, repo, (command) => {
+		const last = lastGateRuns(runs, { repo, command });
+		return last ? longestOf(last) : null;
+	});
 }
 
 /**
@@ -149,13 +143,26 @@ function longestRecentWholeRunS(runs, repo) {
  * @returns {number | null}
  */
 function wholeRunPeakMb(runs, repo) {
-	const whole = runs.filter(
-		(r) => r.repo === repo && r.selection === undefined,
+	const whole = runs.filter((r) => r.selection === undefined);
+	return maxPerCommand(
+		whole,
+		repo,
+		(command) => measuredGatePeak(whole, { repo, command })?.peakMb ?? null,
 	);
-	const peaks = [...new Set(whole.map((r) => r.command))].flatMap(
-		(command) => measuredGatePeak(whole, { repo, command })?.peakMb ?? [],
+}
+
+/**
+ * @param {GateRun[]} runs
+ * @param {string | null} repo
+ * @param {(command: string) => number | null} pick
+ * @returns {number | null}
+ */
+function maxPerCommand(runs, repo, pick) {
+	const commands = new Set(
+		runs.filter((r) => r.repo === repo).map((r) => r.command),
 	);
-	return peaks.length > 0 ? Math.max(...peaks) : null;
+	const picked = [...commands].flatMap((command) => pick(command) ?? []);
+	return picked.length > 0 ? Math.max(...picked) : null;
 }
 
 /**
@@ -346,7 +353,7 @@ module.exports = {
 	gateHeldUntil,
 	gateSeatChargeMb,
 	isInSuite,
-	longestRecentWholeRunS,
+	longestRecentGateRunS,
 	measuredGatePeak,
 	readGatePids,
 	readGateRunsAt,

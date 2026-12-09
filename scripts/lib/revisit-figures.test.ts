@@ -42,17 +42,17 @@ const writeRuns = (rows: Row[]) => {
 const runs = (...secs: number[]) => secs.map((runS) => ({ runS }));
 
 describe("gate-run-recent-max-s (#7428)", () => {
-	it("reads the longest of the last 5 passed or red whole runs, as #5450's short rule does", () => {
+	it("reads the longest of a command's last 5 passed or red runs, selection runs included", () => {
 		writeRuns([
 			{ runS: 500 },
-			...runs(30, 40),
+			...runs(30),
 			{ runS: 900, outcome: "killed" },
-			{ runS: 900, selection: "a.test.ts" },
+			{ runS: 62, selection: "a.test.ts" },
 			...runs(61, 20, 25),
 		]);
 		expect(readFigure("gate-run-recent-max-s", root)).toMatchObject({
 			state: "read",
-			value: 61,
+			value: 62,
 		});
 	});
 
