@@ -2,6 +2,7 @@ const {
 	buildSpanWord,
 	MARK_BYTES,
 	BARE_BODY,
+	EXPANSION_PAIRS,
 	EXTGLOB_SIGILS,
 	backtickEscapes,
 	isAssignment,
@@ -109,8 +110,7 @@ const DOLLAR_FRAMES = { "(": "C", "{": "P", "[": "B" };
 
 /** @type {Record<"P" | "B" | "G", { open: string, close: string, nests: string }>} */
 const MATCHED_PAIRS = {
-	P: { open: "${", close: "}", nests: "" },
-	B: { open: "$[", close: "]", nests: "[" },
+	...EXPANSION_PAIRS,
 	G: { open: "(", close: ")", nests: "(" },
 };
 

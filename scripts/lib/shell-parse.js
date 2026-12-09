@@ -17,6 +17,7 @@ const {
 	isEscapeSpan,
 	heldSpan,
 	expansionOpenLength,
+	EXPANSION_PAIRS,
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
@@ -8683,7 +8684,11 @@ const ASSIGNMENT_REGIONS = [
 
 const EXPANSION_OPENERS = [
 	{ open: "$((", nest: "(", close: ")" },
-	{ open: "$[", nest: "[", close: "]" },
+	{
+		open: EXPANSION_PAIRS.B.open,
+		nest: EXPANSION_PAIRS.B.nests,
+		close: EXPANSION_PAIRS.B.close,
+	},
 ];
 
 const ARITHMETIC_COMMAND = { open: "((", nest: "(", close: ")" };
