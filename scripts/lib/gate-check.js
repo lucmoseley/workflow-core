@@ -31,10 +31,10 @@ const { hostRoot } = require("./host-root.js");
 const { isSameRepo } = require("./issue-ref.mts");
 const {
 	buildCheckoutEnv,
-	homeDir,
 	readCheckoutTracking,
 	readHostTracker,
 } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 
 // guess, #2656
 const DEFAULT_TIMEOUT_S = 60;

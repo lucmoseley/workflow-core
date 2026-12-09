@@ -5,8 +5,8 @@ const { orFallback } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { gitRead } = require("./dirty-tree.js");
-const { scriptPath } = require("./script-path.js");
-const { shellQuote } = require("./sh-quote.mts");
+const { scriptCommand } = require("./script-path.js");
+const { foldHomeWord } = require("./home-path.js");
 
 const FILED_DIR = "orphaned-edits-filed";
 
@@ -181,10 +181,10 @@ function dropWorktreeFilings(commonDir, label) {
  * @param {string} dir
  */
 function buildWaysOut(dir) {
-	const q = shellQuote(dir);
+	const q = foldHomeWord(dir);
 	return {
-		land: `cd ${q} && node ${scriptPath("session-checkout.js")} land`,
-		removeLanded: `node ${scriptPath("remove-orphaned-worktree.js")} ${q}`,
+		land: `cd ${q} && ${scriptCommand("session-checkout.js")} land`,
+		removeLanded: `${scriptCommand("remove-orphaned-worktree.js")} ${q}`,
 		remove: `git worktree remove --force ${q}`,
 	};
 }

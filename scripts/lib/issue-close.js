@@ -86,7 +86,7 @@ const CRITERIA_HEADING_RE = new RegExp(
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = {
-		parsed: parseCommand(command),
+		parsed: parseCommand(command, [], ctx.vars),
 		ctx,
 		start: ctx.now(),
 		fetched: "",

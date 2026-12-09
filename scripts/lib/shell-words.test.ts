@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { braced } from "./shell-expansion-testkit.ts";
 import type { Command } from "./shell-parse.js";
 import {
 	commitPathsArgs,
@@ -27,12 +28,11 @@ import {
 	tildeLiteral,
 } from "./shell-words.js";
 
-const braced = (inner: string) => `$\{${inner}}`;
 const each = <T>(
 	command: string,
 	fn: (cmd: Command, spans: string[]) => T,
 ): T[] => {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], {});
 	const out: T[] = [];
 	walkCommands(parsed, (c) => out.push(fn(c, parsed.spans)), {
 		judged: null,
@@ -1496,7 +1496,11 @@ describe("literal and literalPlaces (#6786)", () => {
 	});
 
 	it("places each kept character at its typed offsets across an escape and a quoted span", () => {
-		const { segments, spans } = parseCommand(String.raw`echo a\bc"d\$e"f`);
+		const { segments, spans } = parseCommand(
+			String.raw`echo a\bc"d\$e"f`,
+			[],
+			{},
+		);
 		const word = String(segments[0]).split(" ")[1] ?? "";
 		expect(literalPlaces(word, spans)).toEqual({
 			text: "abcd$ef",

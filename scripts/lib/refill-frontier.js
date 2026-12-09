@@ -6,10 +6,10 @@ const { runGrouped } = require("./grouped-child.js");
 const { parseShortlist } = require("./shortlist-parse.js");
 const {
 	buildCheckoutEnv,
-	homeDir,
 	readCandidates,
 	readHostTracker,
 } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const { ghAsync } = require("./gh.js");
 const { caught } = require("./caught.js");
 const { objectsOrThrow } = require("./json-shape.mts");

@@ -98,7 +98,7 @@ function decide(subject, ctx) {
 		own ??= repoOf(ctx.originUrl(ctx.root));
 		return own;
 	};
-	const parsed = parseCommand(subject);
+	const parsed = parseCommand(subject, [], ctx.vars);
 	const recorders = limbs(ctx);
 	walkCommands(
 		parsed,

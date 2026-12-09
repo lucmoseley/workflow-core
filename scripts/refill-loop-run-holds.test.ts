@@ -265,7 +265,8 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 		const filed = readFiled();
 		expect(filed).toHaveLength(1);
 		expect(filed[0]?.args).toContain("takes:triage");
-		expect(filed[0]?.body).toContain(repo);
+		expect(filed[0]?.body).toContain("main checkout `~/repo`");
+		expect(filed[0]?.body).not.toContain(repo);
 		expect(filed[0]?.body).toContain("resolve main:");
 		expect(filed[0]?.body).not.toContain("resolve main: names no commit");
 

@@ -8,6 +8,7 @@ const { SHELL_NAME, pgrepSelects, readPgrepArgs } = require("./pgrep-args.js");
  * @typedef {import("./core-contract.js").CoreContext} CoreContext
  * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./shell-words.js").WordRead} WordRead
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {"line" | "name" | "inverted"} Kind
  * @typedef {{ echoed: Echoed, cmd: string, kind: Kind, pattern: string,
@@ -310,7 +311,7 @@ function judgePgrep(st, c, cmd, spans) {
 
 /**
  * @param {import("./pgrep-args.js").PgrepArgs} a
- * @param {{ text: string, known: boolean }} lit
+ * @param {WordRead} lit
  */
 const countsClaudeByName = (a, lit) =>
 	!(a.full || a.invert) &&
@@ -320,7 +321,7 @@ const countsClaudeByName = (a, lit) =>
 
 /**
  * @param {import("./pgrep-args.js").PgrepArgs} a
- * @param {{ text: string, known: boolean }} lit
+ * @param {WordRead} lit
  * @returns {Kind | null}
  */
 function pgrepKind(a, lit) {
@@ -386,7 +387,7 @@ function pgrepWarning(kind, cmd) {
  * @returns {CoreDecision | null}
  */
 function decide(whole, ctx) {
-	const parsed = parseCommand(whole);
+	const parsed = parseCommand(whole, [], ctx.vars);
 	const st = newState(whole);
 	const refused = walkCommands(parsed, (c) => judge(st, c, parsed.spans), {
 		...ctx,

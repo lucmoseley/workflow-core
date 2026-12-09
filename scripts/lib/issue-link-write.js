@@ -32,7 +32,7 @@ const WHY =
  * @returns {Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const stopped = walkVerdict(parsed, (cmd) => judge(parsed, ctx, cmd), {
 		...ctx,
 		judged: (cmd) =>

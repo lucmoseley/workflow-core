@@ -5,6 +5,7 @@ import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
+import { braced } from "./shell-expansion-testkit.ts";
 import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import type {
 	Command,
@@ -47,15 +48,14 @@ import {
 
 const textIfRead = (script: RunScript | undefined) =>
 	script?.unread ? null : script?.text;
-const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 const placedTexts = (command: string) =>
-	placeSegments(parseCommand(command)).map(
+	placeSegments(parseCommand(command, [], {})).map(
 		(p) => p && command.slice(p.from, p.to),
 	);
 const writtenSegments = (command: string) => {
-	const { segments, spans } = parseCommand(command);
+	const { segments, spans } = parseCommand(command, [], {});
 	return segments.map((s) => asWritten(s, spans));
 };
 const INTEGER_WRITES = [
@@ -123,7 +123,7 @@ const scriptTexts = (command: string) =>
 	);
 
 const walkWritten = (command: string): string[] => {
-	const parsed = parseCommand(command);
+	const parsed = parseCommand(command, [], {});
 	const out: string[] = [];
 	walkCommands(
 		parsed,
@@ -134,7 +134,7 @@ const walkWritten = (command: string): string[] => {
 };
 
 const walkLeadingAndWords = (command: string) => {
-	const { spans } = parseCommand(command);
+	const { spans } = parseCommand(command, [], {});
 	const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
 	return walkMap(command, (c) => [written(c.leading), written(c.words)]);
 };
@@ -267,7 +267,7 @@ describe("normAbs (mantahostels#3315)", () => {
 
 describe("literal (mantahostels#284)", () => {
 	const read = (text: string) => {
-		const p = parseCommand(text);
+		const p = parseCommand(text, [], {});
 		return literal(p.masked, p.spans);
 	};
 
@@ -401,7 +401,7 @@ describe("literal (mantahostels#284)", () => {
 	});
 
 	it("leaves the spans it reads as they were", () => {
-		const p = parseCommand("-f query='a b'");
+		const p = parseCommand("-f query='a b'", [], {});
 		expect(literal(p.masked, p.spans).text).toBe("-f query=a b");
 		expect(p.spans).toHaveLength(1);
 	});
@@ -570,7 +570,7 @@ describe("walkCommands", () => {
 	});
 
 	const pushLeading = (command: string) => {
-		const { spans } = parseCommand(command);
+		const { spans } = parseCommand(command, [], {});
 		return walkMap(command, (c) => [
 			c.words.join(" "),
 			c.leading.map((w) => asWritten(w, spans)),
@@ -623,7 +623,7 @@ describe("walkCommands", () => {
 
 	it("keeps a compound assignment prefix inside a bash -c script (#6787)", () => {
 		const command = "bash -c 'x=1 a=(1) git push'";
-		const { spans } = parseCommand(command);
+		const { spans } = parseCommand(command, [], {});
 		expect(
 			walkMap(command, (c) =>
 				unwrap(c.words, spans).map((r) => [
@@ -790,6 +790,7 @@ describe("walkCommands", () => {
 	it.each([
 		"n=/usr; cd $n; gh x",
 		"n=/usr; read m <<< x; cd $n; gh x",
+		"n=/usr; read --an n <<< x; cd $n; gh x",
 		"n=/usr; declare n=/usr; cd $n; gh x",
 		"n=/usr; export n; cd $n; gh x",
 		"n=/usr; f() { cd $n; gh x; }; f",
@@ -1108,7 +1109,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a substitution in its header: %s (#6381)",
 		(command, held) => {
-			const parsed = parseCommand(command);
+			const parsed = parseCommand(command, [], {});
 			const loops: { name: string; list: string[] }[][] = [];
 			walkCommands(
 				parsed,
@@ -1134,7 +1135,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a process substitution in its header: %s (#6509)",
 		(command, list) => {
-			const parsed = parseCommand(command);
+			const parsed = parseCommand(command, [], {});
 			const lists = gitLoops(command).flatMap(([, around]) =>
 				around.map((loop) => loop.list),
 			);
@@ -1684,7 +1685,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a heredoc where bash does, at %s (#6439)",
 		(_name, command, runs) => {
-			const { spans } = parseCommand(command);
+			const { spans } = parseCommand(command, [], {});
 			const head = (argv: string[]) =>
 				argv
 					.slice(0, ["git", "gh"].includes(argv[0] ?? "") ? 2 : 1)
@@ -1788,14 +1789,14 @@ describe("walkCommands", () => {
 	);
 
 	it("keeps backticks as typed in the masked text (#3375)", () => {
-		const parsed = parseCommand("echo `gh x` && echo `gh y");
+		const parsed = parseCommand("echo `gh x` && echo `gh y", [], {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(
 			"echo `gh x` && echo `gh y",
 		);
 	});
 
 	it("moves the conditional past a quoted $(…)'s segments (#3375)", () => {
-		expect(parseCommand('a || x="$(gh y)" && b').conditional).toBe(1);
+		expect(parseCommand('a || x="$(gh y)" && b', [], {}).conditional).toBe(1);
 	});
 
 	it("treats a heredoc body as data, not as commands", () => {
@@ -2042,6 +2043,13 @@ describe("walkCommands", () => {
 		).toBe(settled);
 	});
 
+	it("reads an operator on a name eval has emptied as unknown or empty, where x=gh reads it as its operand (#7042)", () => {
+		const command = `x=gh; eval x=; gh pr ${braced("x:+view")}`;
+		expect([null, ""]).toContain(
+			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
+		);
+	});
+
 	it("splits an unquoted operand into fields (#7042)", () => {
 		expect(
 			walkMap(`x=1; echo ${braced("x:+a b")}`, (c) => c.words).at(-1),
@@ -2051,7 +2059,7 @@ describe("walkCommands", () => {
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
-			parseCommand("a && b && c"),
+			parseCommand("a && b && c", [], {}),
 			() => {
 				n++;
 			},
@@ -2560,7 +2568,8 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 
 	it("closes the case an over-read leaves open at the quote's close (#6623)", () => {
 		expect(
-			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b'; gh z").segments,
+			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b'; gh z", [], {})
+				.segments,
 		).toEqual([
 			"echo 'x",
 			"",
@@ -2581,7 +2590,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 
 	it("closes no case an over-read's last word closed before the quote (#6623)", () => {
 		expect(
-			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b;; esac'; gh z")
+			parseCommand("echo 'x\ncd /c; gh y\ncase a in a) b;; esac'; gh z", [], {})
 				.segments,
 		).toEqual([
 			"echo 'x",
@@ -3630,6 +3639,26 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		'declare -i x; read --an x <<<"$X"; cd /usr',
+		'declare -i x; read -r --an x <<<"$X"; cd /usr',
+	])(
+		"moves on a cd after a read bash refuses for a --led option word, %s (#6964)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+		},
+	);
+
+	it.each([
+		'read -- "$UNSET_6604" <<<false; cd /usr',
+		'read -r - "$UNSET_6604" <<<false; cd /usr',
+	])(
+		"makes the directory unknown after a cd a read operand hides, once - or -- ends the options, %s (#6964)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
 	it.each(INTEGER_WRITES)(
 		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
@@ -4040,7 +4069,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it("hands a nested walk's caller back its own cwd and assignments", () => {
-		const parsed = parseCommand('D=/x; cd /a; gh x; cd "$D"; gh y');
+		const parsed = parseCommand('D=/x; cd /a; gh x; cd "$D"; gh y', [], {});
 		const seen: string[] = [];
 		walkCommands(
 			parsed,
@@ -4652,6 +4681,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; [ -v PATH ]; x",
 		"f() { cd /o; }; grep -v foo y; x",
 		"f() { cd /o; }; unset x; x",
+		"f() { cd /o; }; unset --x 'a[i]'; x",
+		"f() { cd /o; }; unset -vf 'a[i]'; x",
+		"f() { cd /o; }; read --a 'a[x]'; x",
 		"f() { cd /o; }; [[ $? -ne 0 ]]; x",
 		'f() { cd /o; }; [ "$n" -gt 0 ]; x',
 		'f() { cd /o; }; test "$n" -eq 1; x',
@@ -4723,6 +4755,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'f() { cd /o; }; wait -np "$n" $!; x',
 		'f() { cd /o; }; unset "a[$i]"; x',
 		"f() { cd /o; }; unset a[i]; x",
+		"f() { cd /o; }; unset - 'a[i]'; x",
+		"f() { cd /o; }; unset -v -- 'a[i]'; x",
+		"f() { cd /o; }; read -r -- 'a[x]'; x",
+		"f() { cd /o; }; unset -- -f 'a[i]'; x",
+		"f() { cd /o; }; unset x 'a[i]' -f; x",
 		"f() { cd /o; }; declare 'a[x]=1'; x",
 		"f() { cd /o; }; printf -v 'a[x]' 1; x",
 		"f() { cd /o; }; read -r 'a[x]'; x",
@@ -4925,7 +4962,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 describe("parseCommand — the escape shield's stand-ins (#5116)", () => {
 	it("holds under a stand-in the text lacks, so a typed one comes back as typed (#5920)", () => {
 		const held = "\ue000 \\\ue000 \\\ue001 \\& \\; x";
-		const parsed = parseCommand(`${held}; y`);
+		const parsed = parseCommand(`${held}; y`, [], {});
 		expect(parsed.segments).toEqual([
 			`\ue000 ${[0, 1, 2, 3].map(quotedWord).join(" ")} x`,
 			" y",
@@ -4959,8 +4996,8 @@ describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
 		["the operator mark", "\x05"],
 	])("reads %s as any other byte", (_name, mark) => {
 		for (const shape of shapes) {
-			const typed = parseCommand(shape(mark));
-			const plain = parseCommand(shape(Neutral));
+			const typed = parseCommand(shape(mark), [], {});
+			const plain = parseCommand(shape(Neutral), [], {});
 			expect(typed.masked.replace(spanToken, "")).not.toContain(mark);
 			expect(typed.segments.map((s) => asWritten(s, typed.spans))).toEqual(
 				plain.segments.map((s) =>
@@ -4975,15 +5012,15 @@ describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
 
 describe("parseCommand — arithmetic is one word, never operators or scopes (#6163)", () => {
 	it("reads `$((…))` as an expansion inside its word", () => {
-		const parsed = parseCommand("echo $(( a & b )); yes | head");
+		const parsed = parseCommand("echo $(( a & b )); yes | head", [], {});
 		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
 		expect(parsed.joins).toEqual(["", "s", "p"]);
 		expect(parsed.spans).toEqual(["$(( a & b ))"]);
 	});
 
 	it("reads a leading `((…))`, and a `for ((…;…;…))` head, as one arithmetic word", () => {
-		expect(parseCommand("((1))").segments).toEqual([sent]);
-		const loop = parseCommand("for ((i=0;i<3;i++)); do :; done &");
+		expect(parseCommand("((1))", [], {}).segments).toEqual([sent]);
+		const loop = parseCommand("for ((i=0;i<3;i++)); do :; done &", [], {});
 		expect(loop.segments).toEqual([`for ${sent}`, " do :", " done "]);
 		expect(loop.spans).toEqual(["((i=0;i<3;i++))"]);
 		expect(
@@ -4992,20 +5029,20 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 	});
 
 	it("keeps a subshell that opens a command substitution, or nests, as scopes", () => {
-		expect(parseCommand("((a); (b))").spans).toEqual([]);
-		const split = parseCommand("x $((a); b)");
+		expect(parseCommand("((a); (b))", [], {}).spans).toEqual([]);
+		const split = parseCommand("x $((a); b)", [], {});
 		expect(split.spans).toEqual(["$((a); b)"]);
 		expect(split.chains.get(0)?.segment).toBe(`x ${sent}`);
 	});
 
 	it("reads arithmetic that closes on a later line as one word (#6304)", () => {
-		const parsed = parseCommand("echo $((1 +\n 2)); yes | head");
+		const parsed = parseCommand("echo $((1 +\n 2)); yes | head", [], {});
 		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
 		expect(parsed.spans).toEqual(["$((1 +\n 2))"]);
-		expect(parseCommand("((i <\n 3)) && echo hi").spans).toEqual([
+		expect(parseCommand("((i <\n 3)) && echo hi", [], {}).spans).toEqual([
 			"((i <\n 3))",
 		]);
-		expect(parseCommand("echo $((x<<y\n)); ls").segments).toEqual([
+		expect(parseCommand("echo $((x<<y\n)); ls", [], {}).segments).toEqual([
 			`echo ${sent}`,
 			" ls",
 		]);
@@ -5018,11 +5055,11 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 			["((cd x; make)\n (cd y; git push))", "((cd x; make) (cd y; git push))"],
 		]) {
 			const words = (subject: string) =>
-				parseCommand(subject)
+				parseCommand(subject, [], {})
 					.segments.map((s) => s.trim())
 					.filter(Boolean);
 			expect(
-				parseCommand(multi).spans.map((span) => span.replace("\n", "")),
+				parseCommand(multi, [], {}).spans.map((span) => span.replace("\n", "")),
 			).toEqual(flat.startsWith("x ") ? ["$((a); b)"] : []);
 			expect(words(multi)).toEqual(words(flat));
 		}
@@ -5034,24 +5071,26 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 			"(( 1 #))\ntouch M",
 			"echo $((1 +\n 2 # x))\ntouch M",
 		])
-			expect(parseCommand(subject).segments.at(-1)).toBe("touch M");
+			expect(parseCommand(subject, [], {}).segments.at(-1)).toBe("touch M");
 	});
 
 	it("keeps arithmetic open across a later line that runs git (#6304)", () => {
 		expect(
-			parseCommand("x=$((a\n)) ; git push -f").segments.map((s) => s.trim()),
+			parseCommand("x=$((a\n)) ; git push -f", [], {}).segments.map((s) =>
+				s.trim(),
+			),
 		).toEqual([`x=${sent}`, "git push -f"]);
 	});
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
-		expect(parseCommand("echo \\$$(( a & b ))").segments).toEqual([
+		expect(parseCommand("echo \\$$(( a & b ))", [], {}).segments).toEqual([
 			`echo ${sent}${quotedWord(1)}`,
 		]);
-		expect(parseCommand("echo $$((a&b))").spans).toEqual([]);
+		expect(parseCommand("echo $$((a&b))", [], {}).spans).toEqual([]);
 	});
 
 	it("lifts a command substitution inside arithmetic into its own segments", () => {
-		const parsed = parseCommand("x=$(( `yes &` + 1 ))");
+		const parsed = parseCommand("x=$(( `yes &` + 1 ))", [], {});
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
 			`${SCOPE_MARK}(`,
 			"yes ",
@@ -5060,7 +5099,7 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 	});
 
 	it("lifts a command substitution inside double-quoted arithmetic", () => {
-		const parsed = parseCommand('echo "$(( $(yes &) ))"');
+		const parsed = parseCommand('echo "$(( $(yes &) ))"', [], {});
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
 			`${SCOPE_MARK}(`,
 			"yes ",
@@ -5082,23 +5121,27 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 		braced("x:-'}'&"),
 		braced('x:-"}"&'),
 	])("reads `echo %s` as one segment holding one span", (expansion) => {
-		const parsed = parseCommand(`echo ${expansion}`);
+		const parsed = parseCommand(`echo ${expansion}`, [], {});
 		expect(parsed.segments).toEqual([`echo ${sent}`]);
 		expect(parsed.spans).toEqual([expansion]);
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(`echo ${expansion}`);
 	});
 
 	it("leaves an expansion with no operator in it as plain word text", () => {
-		const parsed = parseCommand(`echo ${braced("HOME")}/a; ls`);
+		const parsed = parseCommand(`echo ${braced("HOME")}/a; ls`, [], {});
 		expect(parsed.segments).toEqual([`echo ${braced("HOME")}/a`, " ls"]);
 		expect(parsed.spans).toEqual([]);
 	});
 
 	it("reads the operator after an expansion as an operator", () => {
 		expect(
-			parseCommand(`echo ${braced("x")} & npm run test &`).segments,
+			parseCommand(`echo ${braced("x")} & npm run test &`, [], {}).segments,
 		).toEqual([`echo ${braced("x")} `, " npm run test "]);
-		const parsed = parseCommand(`echo ${braced("x//;/y")} & npm run test &`);
+		const parsed = parseCommand(
+			`echo ${braced("x//;/y")} & npm run test &`,
+			[],
+			{},
+		);
 		expect(parsed.segments).toEqual([`echo ${sent} `, " npm run test "]);
 		expect(
 			typedPlaces(parsed).map((p) => operatorAfter(parsed.subject, p)?.op),
@@ -5106,34 +5149,34 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 	});
 
 	it("splits at an operator after an escaped `$` or a `$$`, and inside an unclosed expansion", () => {
-		expect(parseCommand(`echo \\${braced("x;y")}`).segments).toEqual([
+		expect(parseCommand(`echo \\${braced("x;y")}`, [], {}).segments).toEqual([
 			`echo ${sent}{x`,
 			"y}",
 		]);
-		expect(parseCommand(`echo $${braced("x;y")}`).segments).toEqual([
+		expect(parseCommand(`echo $${braced("x;y")}`, [], {}).segments).toEqual([
 			`echo $${open("x")}`,
 			"y}",
 		]);
-		expect(parseCommand(`echo ${open("x;y")}`).segments).toEqual([
+		expect(parseCommand(`echo ${open("x;y")}`, [], {}).segments).toEqual([
 			`echo ${open("x")}`,
 			"y",
 		]);
 	});
 
 	it("opens an expansion on the `$` after an escaped one", () => {
-		expect(parseCommand(`echo \\$${braced("x;y")}`).segments).toEqual([
+		expect(parseCommand(`echo \\$${braced("x;y")}`, [], {}).segments).toEqual([
 			`echo ${sent}${quotedWord(1)}`,
 		]);
 	});
 
 	it("closes an expansion at its first `}`, a bare `{` opening no nesting", () => {
 		expect(
-			parseCommand(`echo ${braced("x:-{a")}; touch z; echo }`).segments,
+			parseCommand(`echo ${braced("x:-{a")}; touch z; echo }`, [], {}).segments,
 		).toEqual([`echo ${braced("x:-{a")}`, " touch z", " echo }"]);
 	});
 
 	it("lifts a command substitution inside an expansion into its own segments", () => {
-		const parsed = parseCommand(`echo ${braced("x:-$(yes &)")} ok`);
+		const parsed = parseCommand(`echo ${braced("x:-$(yes &)")} ok`, [], {});
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
 			`${SCOPE_MARK}(`,
 			"yes ",
@@ -5158,14 +5201,14 @@ describe("parseCommand — an escaped operator stays in its word (#5113)", () =>
 	});
 
 	it("sets the conditional at the first unescaped ||", () => {
-		expect(parseCommand("echo \\|| gh y || gh z").conditional).toBe(2);
-		expect(parseCommand("echo \\| gh y").conditional).toBe(-1);
+		expect(parseCommand("echo \\|| gh y || gh z", [], {}).conditional).toBe(2);
+		expect(parseCommand("echo \\| gh y", [], {}).conditional).toBe(-1);
 	});
 });
 
 describe("placeSegments — each segment's own place in the typed text (#5890)", () => {
 	const placed = (command: string) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		return placeSegments(parsed).map((place, i) =>
 			place === null
 				? null
@@ -5219,7 +5262,7 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 
 	it("places a quoted substitution's segments inside their span", () => {
 		const command = 'echo "npm test $(npm test)"';
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		const places = placeSegments(parsed);
 		const inner = parsed.segments.indexOf("npm test");
 		expect(parsed.lifted[inner]).toBe(true);
@@ -5227,7 +5270,7 @@ describe("placeSegments — each segment's own place in the typed text (#5890)",
 	});
 
 	it("places nothing past a segment the text does not hold", () => {
-		const parsed = parseCommand("a; b; c");
+		const parsed = parseCommand("a; b; c", [], {});
 		expect(placeSegments(parsed, "x; b; c")).toEqual([null, null, null]);
 	});
 });
@@ -5442,7 +5485,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it("walks a -c string's moves when its word starts unquoted (#6530)", () => {
 		const command = `flock /l -c cd' /a; '"x\ngh x"`;
-		expect(parseCommand(command).segments).toHaveLength(1);
+		expect(parseCommand(command, [], {}).segments).toHaveLength(1);
 		expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
 	});
 
@@ -5963,7 +6006,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it("unwraps the words once, however often it is asked", () => {
-		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`);
+		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`, [], {});
 		walkCommands(
 			parsed,
 			(cmd) => {
@@ -5980,7 +6023,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 describe("Command.runs — a -c string's cds stand its commands where the walk would (#5082)", () => {
 	const isDir = (p: string) => p === "/h" || p === "/a";
 	const eachRun = (command: string) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		const out: string[][] = [];
 		walkCommands(
 			parsed,
@@ -6028,7 +6071,7 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 
 describe("ghRuns — each gh call a command runs, its echoed text and cwd (#6663)", () => {
 	const eachGh = (command: string) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		const out: {
 			args: string[];
 			repo: string | null;
@@ -6078,7 +6121,7 @@ describe("ghRuns — each gh call a command runs, its echoed text and cwd (#6663
 
 describe("Command.redirects — redirections out of the words and into a lookup (#1488)", () => {
 	const redirs = (command: string, bare = false, from = "/start") => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		let out = "";
 		walkCommands(
 			parsed,
@@ -6236,7 +6279,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		) => string,
 		command: string,
 	) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		return walkMap(command, (c) => print(c.writeTargets(), parsed.spans), {
 			bareRedirects: true,
 		}).join("");
@@ -6659,7 +6702,7 @@ describe("path resolution", () => {
 describe("logical lines (mantahostels#182)", () => {
 	const lines = (command: string) => {
 		let depth = 0;
-		return parseCommand(command).segments.filter((seg) => {
+		return parseCommand(command, [], {}).segments.filter((seg) => {
 			if (seg === "\x02(") depth++;
 			else if (seg === "\x02)") depth--;
 			else return depth === 0 && seg.trim() !== "";
@@ -6667,7 +6710,7 @@ describe("logical lines (mantahostels#182)", () => {
 		});
 	};
 	const segmentsWithScopes = (command: string) =>
-		parseCommand(command).segments.filter((seg) => seg.trim() !== "");
+		parseCommand(command, [], {}).segments.filter((seg) => seg.trim() !== "");
 
 	it("keeps a multi-line quoted argument on one segment with what follows it", () => {
 		const command = 'git commit -m "Subject line\n\nBody." -- a.md';
@@ -6892,7 +6935,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"reads a command after an open quote as prose behind a closed substitution in its word: %s (#6585)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
-			expect(parseCommand(command).segments).toContainEqual(
+			expect(parseCommand(command, [], {}).segments).toContainEqual(
 				expect.stringMatching(/ -- f$/),
 			);
 			expect(runsOf(command)).not.toContainEqual(
@@ -6905,8 +6948,9 @@ describe("logical lines (mantahostels#182)", () => {
 		const buildEvilCommand = (opener: string) =>
 			`${opener}\ngit checkout -b evil' -- f`;
 		const open = buildEvilCommand("git commit -m x`echo $(pwd`'");
-		expect(parseCommand(open).segments).toEqual(
-			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'")).segments,
+		expect(parseCommand(open, [], {}).segments).toEqual(
+			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'"), [], {})
+				.segments,
 		);
 		expect(runsOf(open)).not.toContainEqual(
 			expect.arrayContaining(["checkout", "evil"]),
@@ -6942,7 +6986,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"reads a command after an open quote as prose behind a closed substitution in an earlier word: %s (#6646)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
-			expect(parseCommand(command).segments).toContainEqual(
+			expect(parseCommand(command, [], {}).segments).toContainEqual(
 				expect.stringMatching(/ -- f$/),
 			);
 			expect(runsOf(command)).not.toContainEqual(
@@ -7211,7 +7255,7 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	const runsOf = (command: string) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		const runs: string[][] = [];
 		walkCommands(
 			parsed,
@@ -7416,7 +7460,8 @@ describe("logical lines (mantahostels#182)", () => {
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {
 			expect(
-				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`).segments,
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, [], {})
+					.segments,
 			).toContainEqual(expect.stringMatching(/^git checkout -b evil/));
 		},
 	);
@@ -7432,7 +7477,8 @@ describe("logical lines (mantahostels#182)", () => {
 		"keeps the join where the array rule does not reach: %s (#6530)",
 		(opener) => {
 			expect(
-				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`).segments,
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, [], {})
+					.segments,
 			).not.toContainEqual(expect.stringMatching(/^git checkout -b evil/));
 		},
 	);
@@ -7445,7 +7491,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("walks a shell's script as a subshell behind a closed substitution in its word (#6585)", () => {
 		expect(
-			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'").segments,
+			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'", [], {}).segments,
 		).toEqual([
 			"bash -c $",
 			"\x02(",
@@ -7468,7 +7514,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
 		expect(
-			parseCommand('bash -c "true\ngit push origin :main"').segments,
+			parseCommand('bash -c "true\ngit push origin :main"', [], {}).segments,
 		).toEqual([
 			"bash -c ",
 			"",
@@ -7570,7 +7616,7 @@ describe("logical lines (mantahostels#182)", () => {
 			return lex.call(this, text);
 		};
 		try {
-			parseCommand(command);
+			parseCommand(command, [], {});
 		} finally {
 			Lexer.prototype.lex = lex;
 		}
@@ -7594,7 +7640,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 describe("heredoc openers (mantahostels#201)", () => {
 	const at = (command: string) => [
-		...parseCommand(command).heredocLines.keys(),
+		...parseCommand(command, [], {}).heredocLines.keys(),
 	];
 
 	it.each([
@@ -7622,7 +7668,11 @@ describe("heredoc openers (mantahostels#201)", () => {
 		expect(at("((cat <<EOF\n x) ; y) \\\n; z\nEOF\nevil")).toEqual([3]);
 		expect(at("cat <<A; ((x <<B\nab\nA\n y) ; z)\nB\nevil")).toEqual([4, 5]);
 		expect(
-			parseCommand('((cat <<EOF\n x) ; y)\nEOF\necho "a\nb" ; git push "c\nd"')
+			parseCommand(
+				'((cat <<EOF\n x) ; y)\nEOF\necho "a\nb" ; git push "c\nd"',
+				[],
+				{},
+			)
 				.segments.map((s) => s.trim())
 				.filter((s) => s.startsWith("git")),
 		).toEqual([`git push ${QUOTED}1${SENTINEL_BYTE}`]);
@@ -7640,11 +7690,11 @@ describe("heredoc openers (mantahostels#201)", () => {
 	it("starts a body opened before multi-line arithmetic after the line it closes on (#6479)", () => {
 		const subject = "cat <<EOF; echo $((1 +\n 2)); touch M\nbody\nEOF";
 		expect(at(subject)).toEqual([2, 3]);
-		expect(parseCommand(subject).segments.at(-1)).toBe(" touch M");
+		expect(parseCommand(subject, [], {}).segments.at(-1)).toBe(" touch M");
 		const twin =
 			"((cat <<EOF\n echo A) ; echo B)\nbody\nEOF\n((cat <<EOF\n+1))\ngit push";
 		expect(at(twin)).toEqual([2, 3]);
-		expect(parseCommand(twin).segments.at(-1)).toBe("git push");
+		expect(parseCommand(twin, [], {}).segments.at(-1)).toBe("git push");
 	});
 
 	it("reads heredocs opened inside a plain subshell in the order they open (#6479)", () => {
@@ -7656,7 +7706,7 @@ describe("heredoc openers (mantahostels#201)", () => {
 	it("reads a process substitution's heredoc before the line's own, as $( does (#6479)", () => {
 		const subject = "cat <<A; cat <(cat <<B\nb\nB\n)\na\nA\ngit push";
 		expect(at(subject)).toEqual([1, 2, 4, 5]);
-		expect(parseCommand(subject).segments.at(-1)).toBe("git push");
+		expect(parseCommand(subject, [], {}).segments.at(-1)).toBe("git push");
 	});
 
 	it("still opens one from a << outside any string", () => {
@@ -7753,6 +7803,8 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("gives each later body to its own opener past openers a backtick closes", () => {
 		const parsed = parseCommand(
 			"x=`cat <<A <<B\nhi\nA`; cat <<C\n$(git push)\nC\ngit status",
+			[],
+			{},
 		);
 		const at = parsed.segments.indexOf("git push");
 		expect(parsed.segments.slice(at + 1, at + 3)).toEqual([
@@ -7801,6 +7853,8 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		expect(
 			parseCommand(
 				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<B\n$(git b)\nB\ngit status',
+				[],
+				{},
 			).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
@@ -7833,6 +7887,8 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("gives no body to an opener the line reader read inside a quote (#6478)", () => {
 		const parsed = parseCommand(
 			'echo "a <<EOF\ngit push\n"; cat <<B\n$(git b)\nB\ngit status',
+			[],
+			{},
 		);
 		const at = parsed.segments.indexOf("git b");
 		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
@@ -7846,6 +7902,8 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("walks a body whose opener a line kept on its own hides in a quote under that opener (#6478, #6520)", () => {
 		const parsed = parseCommand(
 			'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
+			[],
+			{},
 		);
 		const at = parsed.segments.indexOf("git z");
 		expect(parsed.segments.slice(at - 1, at + 3)).toEqual([
@@ -7863,7 +7921,7 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	});
 
 	it("places the opener's own segment past the lifted body", () => {
-		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF");
+		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF", [], {});
 		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
 			null,
 			null,
@@ -8237,7 +8295,7 @@ const walkGitWith = (
 ): GitWalkRun => {
 	const run: GitWalkRun = { out: "", calls: [], logged: [], details: [] };
 	walkGit(
-		parseCommand(command),
+		parseCommand(command, [], {}),
 		(call) => {
 			run.calls.push(call);
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
@@ -8635,7 +8693,11 @@ describe('walkGit, scope "shared"', () => {
 	});
 
 	it("agrees with walkCommands over one parse", () => {
-		const parsed = parseCommand("git checkout x && gh issue list && ls");
+		const parsed = parseCommand(
+			"git checkout x && gh issue list && ls",
+			[],
+			{},
+		);
 		const calls: string[] = [];
 		walkGit(
 			parsed,
@@ -8664,7 +8726,7 @@ describe('walkGit, scope "shared"', () => {
 	});
 
 	it("records what joins each segment, a blank line handing its operator on (#4009)", () => {
-		expect(parseCommand("a && b || c; d | e & f\ng").joins).toEqual([
+		expect(parseCommand("a && b || c; d | e & f\ng", [], {}).joins).toEqual([
 			"",
 			"a",
 			"o",
@@ -8673,19 +8735,27 @@ describe('walkGit, scope "shared"', () => {
 			"b",
 			"",
 		]);
-		expect(parseCommand("a &&\n b").joins).toEqual(["", "a", "a"]);
-		const { segments, joins } = parseCommand("(a) && (b)");
+		expect(parseCommand("a &&\n b", [], {}).joins).toEqual(["", "a", "a"]);
+		const { segments, joins } = parseCommand("(a) && (b)", [], {});
 		expect(joins).toHaveLength(segments.length);
 	});
 
 	it("hands a carried operator across a blank line, and none where nothing is carried (#5099)", () => {
-		expect(parseCommand("a &&\n\n b").joins).toEqual(["", "a", "a", "a"]);
-		expect(parseCommand("a\n\n b").joins).toEqual(["", "", ""]);
+		expect(parseCommand("a &&\n\n b", [], {}).joins).toEqual([
+			"",
+			"a",
+			"a",
+			"a",
+		]);
+		expect(parseCommand("a\n\n b", [], {}).joins).toEqual(["", "", ""]);
 	});
 
 	it('codes the rest of a line a `)` closed as ")" (#5093)', () => {
-		expect(parseCommand("(a) >o && b").joins.slice(-2)).toEqual([")", "a"]);
-		expect(parseCommand("(a)\nb").joins.slice(-2)).toEqual([")", ""]);
+		expect(parseCommand("(a) >o && b", [], {}).joins.slice(-2)).toEqual([
+			")",
+			"a",
+		]);
+		expect(parseCommand("(a)\nb", [], {}).joins.slice(-2)).toEqual([")", ""]);
 	});
 
 	it("hands the arguments over raw, still masked", () => {
@@ -9145,7 +9215,7 @@ describe("path resolution through the git walk", () => {
 				const command = 'git -C "$UNSET_311" checkout x';
 				let inner: GitWalkRun | undefined;
 				walkGit(
-					parseCommand(command),
+					parseCommand(command, [], {}),
 					() => {
 						inner = walkGitRun(command, { scope });
 					},
@@ -9306,7 +9376,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 		["escaped outside every quote", "echo \\\x01QSTR\x010\x01 'x'"],
 		["in a quote that never closes", "echo 'x' \"\x01QSTR\x010\x01"],
 	])("gives back a sentinel typed %s as typed (#4278)", (_where, command) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(command);
 	});
 
@@ -9320,7 +9390,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 
 	it("reads a word holding a typed sentinel byte as that byte (#4278)", () => {
 		const command = "echo a\x01QSTR\x010\x01b 'x'";
-		const { spans } = parseCommand(command);
+		const { spans } = parseCommand(command, [], {});
 		expect(
 			walkMap(command, (c) => literal(c.words[1] ?? "", spans).text),
 		).toEqual(["a\x01QSTR\x010\x01b"]);
@@ -9530,7 +9600,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 			const command = 'git -C "$UNSET_325" checkout x';
 			let inner: GitWalkRun | undefined;
 			walkGit(
-				parseCommand(command),
+				parseCommand(command, [], {}),
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
@@ -9585,37 +9655,39 @@ describe("the lexer reads quotes, comments and heredocs as bash does", () => {
 		expect(wordsOf("# git checkout x\ngit status")).toEqual([
 			["git", "status"],
 		]);
-		expect(parseCommand('# c\necho "a\\').segments).toEqual(
-			parseCommand('\necho "a\\').segments,
+		expect(parseCommand('# c\necho "a\\', [], {}).segments).toEqual(
+			parseCommand('\necho "a\\', [], {}).segments,
 		);
 	});
 
 	it("closes a single quote on the first character of a later line (#490, #510)", () => {
-		expect(parseCommand("echo 'a\n' b").spans).toEqual(["'a\n"]);
+		expect(parseCommand("echo 'a\n' b", [], {}).spans).toEqual(["'a\n"]);
 	});
 
 	it("reads one unclosed quote as one segment (#490, #510)", () => {
-		expect(parseCommand("'").segments).toEqual(["'"]);
+		expect(parseCommand("'", [], {}).segments).toEqual(["'"]);
 	});
 
 	it("reads on past a quoted $(…)'s close to the quote's own (#3375)", () => {
-		expect(parseCommand('echo "$(a) b"').spans).toEqual(['"$(a) b']);
+		expect(parseCommand('echo "$(a) b"', [], {}).spans).toEqual(['"$(a) b']);
 	});
 
 	it("closes a quoted $((…)) at its own brackets (#490, #510)", () => {
-		expect(parseCommand('echo "$((1 + 2))"').spans).toEqual(['"$((1 + 2))']);
+		expect(parseCommand('echo "$((1 + 2))"', [], {}).spans).toEqual([
+			'"$((1 + 2))',
+		]);
 	});
 
 	it("reads a here-string inside a quoted $(…) as no heredoc (#490, #510)", () => {
-		expect(parseCommand('echo "$(cat <<< x)"').spans).toEqual([
+		expect(parseCommand('echo "$(cat <<< x)"', [], {}).spans).toEqual([
 			'"$(cat <<< x)',
 		]);
 	});
 
 	it("keeps a quoted $(…)'s heredoc body open to its terminator line (#490, #510)", () => {
-		expect(parseCommand('echo "$(cat <<EOF\nx\n"\nEOF\n)"').spans).toEqual([
-			'"$(cat <<EOF\nx\n"\nEOF\n)',
-		]);
+		expect(
+			parseCommand('echo "$(cat <<EOF\nx\n"\nEOF\n)"', [], {}).spans,
+		).toEqual(['"$(cat <<EOF\nx\n"\nEOF\n)']);
 	});
 });
 
@@ -9639,32 +9711,35 @@ describe("the flatten splits brackets, backticks and joins", () => {
 			["cd", "/b"],
 			["[[", "a", "&&", "b", "]]"],
 		]);
-		const parsed = parseCommand("[[ a || ( b ) ]] && gh x");
+		const parsed = parseCommand("[[ a || ( b ) ]] && gh x", [], {});
 		expect(parsed.segments).toEqual(["[[ a || ( b ) ]] ", " gh x"]);
 		expect(parsed.joins).toEqual(["", "a"]);
-		expect(parseCommand("if ! [[ a < b ]]; then c; fi").segments).toEqual([
-			"if ! [[ a < b ]]",
-			" then c",
-			" fi",
-		]);
-		expect(parseCommand("[[ a || b ]] && gh x").conditional).toBe(-1);
+		expect(
+			parseCommand("if ! [[ a < b ]]; then c; fi", [], {}).segments,
+		).toEqual(["if ! [[ a < b ]]", " then c", " fi"]);
+		expect(parseCommand("[[ a || b ]] && gh x", [], {}).conditional).toBe(-1);
 	});
 
 	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
 		const spans = (typed: string) =>
-			placeSegments(parseCommand(typed)).map((p) => p && [p.from, p.to]);
+			placeSegments(parseCommand(typed, [], {})).map(
+				(p) => p && [p.from, p.to],
+			);
 		const command = "[[ a &&\n b ]] && gh x";
 		expect(walkMap(command, (c) => c.words)).toEqual([
 			["[[", "a", "&&", "b", "]]"],
 			["gh", "x"],
 		]);
-		expect(parseCommand(command).joins).toEqual(["", "a"]);
+		expect(parseCommand(command, [], {}).joins).toEqual(["", "a"]);
 		expect(spans(command)).toEqual([
 			[0, 14],
 			[16, 21],
 		]);
-		expect(parseCommand("[[ a &&\n b ]] || gh x").conditional).toBe(1);
-		expect(parseCommand("[[ a ]]\ngh x").segments).toEqual(["[[ a ]]", "gh x"]);
+		expect(parseCommand("[[ a &&\n b ]] || gh x", [], {}).conditional).toBe(1);
+		expect(parseCommand("[[ a ]]\ngh x", [], {}).segments).toEqual([
+			"[[ a ]]",
+			"gh x",
+		]);
 		expect(spans("[[ a && # c\n b ]] && gh x")).toEqual([
 			[0, 18],
 			[20, 25],
@@ -9699,11 +9774,15 @@ describe("the flatten splits brackets, backticks and joins", () => {
 			"]]",
 		]);
 		expect(walkMap(arm, (c) => c.words[0])).toContain("gh");
-		expect(parseCommand("time -p [[ a && b ]]").segments).toHaveLength(1);
-		expect(parseCommand("coproc C [[ a && b ]]").segments).toHaveLength(1);
-		expect(parseCommand("coproc C (x) [[ a && b ]]").segments).not.toHaveLength(
+		expect(parseCommand("time -p [[ a && b ]]", [], {}).segments).toHaveLength(
 			1,
 		);
+		expect(parseCommand("coproc C [[ a && b ]]", [], {}).segments).toHaveLength(
+			1,
+		);
+		expect(
+			parseCommand("coproc C (x) [[ a && b ]]", [], {}).segments,
+		).not.toHaveLength(1);
 		expect(walkMap("echo $(x) [[ a && gh y ]]", (c) => c.words[0])).toContain(
 			"gh",
 		);
@@ -9713,7 +9792,7 @@ describe("the flatten splits brackets, backticks and joins", () => {
 	});
 
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
-		expect(parseCommand("(a) || b").conditional).toBe(5);
+		expect(parseCommand("(a) || b", [], {}).conditional).toBe(5);
 	});
 });
 
@@ -9799,12 +9878,14 @@ describe("redirections cut out of the words (#1488)", () => {
 describe("a double-quoted span's substitutions run as commands of their own", () => {
 	it("lifts a $(…) past text before it, and one opening on a quote (#3375)", () => {
 		expect(walkedRuns('echo "a $(git status)"')).toContain("git status");
-		expect(parseCommand('echo "$("$G" status)"').segments).toHaveLength(4);
+		expect(parseCommand('echo "$("$G" status)"', [], {}).segments).toHaveLength(
+			4,
+		);
 	});
 
 	it("lifts a backtick pair, and reads one left open as an open $( (#3375, #6521)", () => {
 		expect(walkedRuns('echo "`pwd`"')).toEqual(["pwd", `echo ${QUOTED}0\x01`]);
-		expect(parseCommand('echo "a`b"; git push').segments).toEqual([
+		expect(parseCommand('echo "a`b"; git push', [], {}).segments).toEqual([
 			'echo "a$',
 			`${SCOPE_MARK}(`,
 			'b"',
@@ -10520,7 +10601,7 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 
 describe("joining a command's places across substitutions (#6174)", () => {
 	const substitutionKinds = () => {
-		const chain = parseCommand("x $(a) y").chains.get(0);
+		const chain = parseCommand("x $(a) y", [], {}).chains.get(0);
 		if (!chain) throw new Error("no substitution chain in x $(a) y");
 		return chain.kinds;
 	};
@@ -10528,7 +10609,7 @@ describe("joining a command's places across substitutions (#6174)", () => {
 	it.each(["a=(1 2)", "x=1 a=(1 2)", "a=(1) b=(2)"])(
 		"reads back an array that ends the command as typed: %s (#6787)",
 		(command) => {
-			const parsed = parseCommand(command);
+			const parsed = parseCommand(command, [], {});
 			const chain = parsed.chains.get(0);
 			if (!chain) throw new Error(`no chain in ${command}`);
 			const joined = joinPlaces(placeSegments(parsed), chain, command);
@@ -10650,8 +10731,8 @@ describe("re-emitting the typed text with edits at parsed places (#6139)", () =>
 			const at = text.lastIndexOf(amp) + amp.length;
 			expect(text.charAt(at), text).toBe("&");
 			const [placed] = backgroundPlaces(
-				parseCommand(text),
-				parseCommand(text).segments.length - 1,
+				parseCommand(text, [], {}),
+				parseCommand(text, [], {}).segments.length - 1,
 			);
 			expect(placed?.from, text).toBe(at);
 			const out = reemit(text, [{ from: at, to: at + 1, put: ";" }]);
@@ -10667,7 +10748,7 @@ describe("re-emitting the typed text with edits at parsed places (#6139)", () =>
 			"$'ab'",
 			'x"$(echo "q")"y',
 		]) {
-			const { segments, spans } = parseCommand(command);
+			const { segments, spans } = parseCommand(command, [], {});
 			const word = (segments.at(-1) ?? "").trim();
 			const typed = asWritten(word, spans);
 			const { text, places } = literalPlaces(word, spans);
@@ -10677,7 +10758,7 @@ describe("re-emitting the typed text with edits at parsed places (#6139)", () =>
 				command,
 			).toBe(text);
 		}
-		const ansi = parseCommand("$'a\\nb'");
+		const ansi = parseCommand("$'a\\nb'", [], {});
 		const word = (ansi.segments.at(-1) ?? "").trim();
 		expect(literalPlaces(word, ansi.spans).places).toEqual([null, null, null]);
 	});
@@ -10685,7 +10766,7 @@ describe("re-emitting the typed text with edits at parsed places (#6139)", () =>
 
 describe("the `&` that backgrounds a command, read where it was typed (#6139)", () => {
 	const ampsOf = (command: string, holding: string) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		const at = parsed.segments.findIndex((s) => s.includes(holding));
 		return backgroundPlaces(parsed, at).map((a) => command.slice(0, a.from));
 	};
@@ -10778,7 +10859,9 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 	])(
 		"ends the group around %s's segment %i at its closer",
 		(command, segIdx, tails) => {
-			expect(enclosingTails(parseCommand(command), segIdx)).toEqual(tails);
+			expect(enclosingTails(parseCommand(command, [], {}), segIdx)).toEqual(
+				tails,
+			);
 		},
 	);
 
@@ -10932,7 +11015,7 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		"rebuilds an opener whose word holds an extglob group: flock -w %s(5) (#6596)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
-			const segments = parseCommand(command).segments.filter(
+			const segments = parseCommand(command, [], {}).segments.filter(
 				(seg) => seg !== "",
 			);
 			expect(segments).toEqual([
@@ -11573,7 +11656,7 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
-			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s').segments,
+			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s', [], {}).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			`${SCOPE_MARK}(`,
@@ -11588,8 +11671,11 @@ describe("a quoted backtick substitution (#6521)", () => {
 
 	it("reads each of a line's heredocs in a quoted backtick substitution as body (#6521)", () => {
 		expect(
-			parseCommand('x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s')
-				.segments,
+			parseCommand(
+				'x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s',
+				[],
+				{},
+			).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			`${SCOPE_MARK}(`,
@@ -11639,8 +11725,8 @@ describe("a quoted backtick substitution (#6521)", () => {
 	])(
 		"reads the multi-line quoted backtick span in %j as its $(…) twin (#6521, #6582)",
 		(backticks, dollar) => {
-			expect(parseCommand(backticks).segments).toEqual(
-				parseCommand(dollar).segments,
+			expect(parseCommand(backticks, [], {}).segments).toEqual(
+				parseCommand(dollar, [], {}).segments,
 			);
 		},
 	);
@@ -11654,14 +11740,17 @@ describe("a quoted backtick substitution (#6521)", () => {
 	])(
 		'keeps \\" in backticks not directly in double quotes, walking the run it ends in %j (#6521)',
 		(command) => {
-			expect(parseCommand(command).segments).toContain(" git push");
+			expect(parseCommand(command, [], {}).segments).toContain(" git push");
 		},
 	);
 
 	it("reads a backtick span in a quoted parameter expansion as that expansion's, joining its lines (#6521)", () => {
 		expect(
-			parseCommand(`echo "\${x:-\`echo\ngit a \\"; git push; \\"\`}"; git s`)
-				.segments,
+			parseCommand(
+				`echo "\${x:-\`echo\ngit a \\"; git push; \\"\`}"; git s`,
+				[],
+				{},
+			).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			"echo",
@@ -11675,13 +11764,15 @@ describe("a quoted backtick substitution (#6521)", () => {
 	});
 
 	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
-		expect(parseCommand('x="`git log "a b"`"; git s').segments).toEqual([
-			`${SCOPE_MARK}(`,
-			`git log ${QUOTED}1\x01`,
-			`${SCOPE_MARK})`,
-			`x=${QUOTED}0\x01`,
-			" git s",
-		]);
+		expect(parseCommand('x="`git log "a b"`"; git s', [], {}).segments).toEqual(
+			[
+				`${SCOPE_MARK}(`,
+				`git log ${QUOTED}1\x01`,
+				`${SCOPE_MARK})`,
+				`x=${QUOTED}0\x01`,
+				" git s",
+			],
+		);
 	});
 
 	it.each([
@@ -11699,7 +11790,11 @@ describe("a quoted backtick substitution (#6521)", () => {
 		"reads %j's unquoted backtick body after bash's backslash pass, as its $(…) twin (#6636)",
 		(backticks, dollar) => {
 			const read = (command: string) => {
-				const { segments, joins, conditional, spans } = parseCommand(command);
+				const { segments, joins, conditional, spans } = parseCommand(
+					command,
+					[],
+					{},
+				);
 				return {
 					segments: segments.map((s) => asWritten(s, spans)),
 					joins,
@@ -11735,8 +11830,11 @@ describe("a quoted backtick substitution (#6521)", () => {
 
 	it("joins a multi-line backtick span in a message quote, walking its commands (#6582)", () => {
 		expect(
-			parseCommand('gh issue create --body "see `foo\ngit push` here"; git s')
-				.segments,
+			parseCommand(
+				'gh issue create --body "see `foo\ngit push` here"; git s',
+				[],
+				{},
+			).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			"foo",
@@ -11764,26 +11862,38 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 			'git commit -m "$(echo $(echo a\\\ngit push))"',
 		],
 	])("reads %j as its $(…) twin (#6590)", (backticks, dollar) => {
-		expect(parseCommand(backticks).segments).toEqual(
-			parseCommand(dollar).segments,
+		expect(parseCommand(backticks, [], {}).segments).toEqual(
+			parseCommand(dollar, [], {}).segments,
 		);
 	});
 
 	it("joins a backslash pair before a newline in backticks as bash's one-level pass leaves it (#6590)", () => {
-		const { segments } = parseCommand('git commit -m "`echo a\\\\\ngit push`"');
+		const { segments } = parseCommand(
+			'git commit -m "`echo a\\\\\ngit push`"',
+			[],
+			{},
+		);
 		expect(segments).toContain("echo agit push");
 		expect(segments).not.toContain("git push");
 	});
 
 	it("reads a backtick inside a quoted $(…) body as hiding its parenthesis (#6590)", () => {
-		const { segments } = parseCommand('x="$(echo `echo ) ; git push`)"; git s');
+		const { segments } = parseCommand(
+			'x="$(echo `echo ) ; git push`)"; git s',
+			[],
+			{},
+		);
 		expect(segments).toContain(`x=${QUOTED}0\x01`);
 		expect(segments).toContain(" git push");
 		expect(segments).toContain(" git s");
 	});
 
 	it("reads the text after a closing backtick inside its outer double quote (#6590)", () => {
-		const { segments } = parseCommand('git commit -m "`echo\nfoo`; git push"');
+		const { segments } = parseCommand(
+			'git commit -m "`echo\nfoo`; git push"',
+			[],
+			{},
+		);
 		expect(segments).toContain(`git commit -m ${QUOTED}0\x01`);
 		expect(segments).not.toContain(' git push"');
 		expect(segments).not.toContain(" git push");
@@ -11812,9 +11922,9 @@ describe("a top-level escaped backslash before a newline (#6694)", () => {
 
 describe("a bare backtick body ending a line in an even backslash run (#6713)", () => {
 	it("joins the continuation the backtick pass leaves, as its $(…) twin", () => {
-		expect(parseCommand("x=`echo a\\\\\ngit push`; git s").segments).toEqual(
-			parseCommand("x=$(echo a\\\ngit push); git s").segments,
-		);
+		expect(
+			parseCommand("x=`echo a\\\\\ngit push`; git s", [], {}).segments,
+		).toEqual(parseCommand("x=$(echo a\\\ngit push); git s", [], {}).segments);
 	});
 
 	it("places every segment of the joined body", () => {
@@ -11842,8 +11952,8 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 		(before, twinBefore) => {
 			const command = `${before}x=\`echo hi\necho a\\\\\ngit push\`; git s`;
 			const twin = `${twinBefore}x=$(echo hi\necho a\\\ngit push); git s`;
-			const { segments } = parseCommand(command);
-			expect(segments).toEqual(parseCommand(twin).segments);
+			const { segments } = parseCommand(command, [], {});
+			expect(segments).toEqual(parseCommand(twin, [], {}).segments);
 			const places = placedTexts(command);
 			expect(places.map((p) => p === null)).toEqual(
 				segments.map((s) => s.startsWith(SCOPE_MARK)),
@@ -11924,7 +12034,7 @@ describe("a bare backtick body holding an escaped nested backtick (#6722)", () =
 			"",
 			" git s",
 		]);
-		const push = placeSegments(parseCommand(command))[4];
+		const push = placeSegments(parseCommand(command, [], {}))[4];
 		expect(push?.from).toBe(command.indexOf("git push"));
 	});
 
@@ -11967,7 +12077,7 @@ describe("a bare backtick body holding a backtick nested two escape levels deep 
 	const command = "x=`echo \\`echo \\\\\\`git push\\\\\\`\\``; git s";
 
 	it("places the innermost body at its own first character and the tail after the outer closer", () => {
-		const places = placeSegments(parseCommand(command));
+		const places = placeSegments(parseCommand(command, [], {}));
 		const push = places[6];
 		expect(push && command.slice(push.from, push.to)).toBe("git push");
 		expect(push?.from).toBe(command.indexOf("git push"));
@@ -12095,8 +12205,8 @@ describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () =
 	])(
 		"reads %j as its $(…) twin %j, with no git push of its own",
 		(backticks, dollar) => {
-			const { segments } = parseCommand(backticks);
-			expect(segments).toEqual(parseCommand(dollar).segments);
+			const { segments } = parseCommand(backticks, [], {});
+			expect(segments).toEqual(parseCommand(dollar, [], {}).segments);
 			expect(segments.map((s) => s.trim())).not.toContain("git push");
 		},
 	);
@@ -12104,6 +12214,8 @@ describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () =
 	it("still walks the git push after an unescaped ; in the same body", () => {
 		const { segments } = parseCommand(
 			'git commit -m "`echo a;git push`"; git s',
+			[],
+			{},
 		);
 		expect(segments).toContain("git push");
 	});
@@ -12207,22 +12319,37 @@ const lastEval = (command: string) => {
 
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
-		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
-		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
+		[
+			`a=(gh pr create --fill); "${braced("a[@]")}"`,
+			["gh", "pr", "create", "--fill"],
+		],
+		[
+			`a=(gh pr create --fill); ${braced("a[@]")}`,
+			["gh", "pr", "create", "--fill"],
+		],
 		["a=(gh pr create); $a x", ["gh", "x"]],
 		['a=(gh pr create); "$a" x', ["gh", "x"]],
 		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
 		[`a=(x gh); "\${a[1]}" pr`, ["gh", "pr"]],
-		[`a=(gh "pr x" create); "\${a[@]}"`, ["gh", "pr x", "create"]],
-		[`a=(gh); a+=(pr create); "\${a[@]}"`, ["gh", "pr", "create"]],
-		[`declare -a a=(gh pr); "\${a[@]}" create`, ["gh", "pr", "create"]],
-		[`s=pr; a=(gh "$s" create); "\${a[@]}"`, ["gh", "pr", "create"]],
+		[`a=(gh "pr x" create); "${braced("a[@]")}"`, ["gh", "pr x", "create"]],
+		[`a=(gh); a+=(pr create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		[
+			`declare -a a=(gh pr); "${braced("a[@]")}" create`,
+			["gh", "pr", "create"],
+		],
+		[`s=pr; a=(gh "$s" create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
 		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
 		["x=gh; $x pr create", ["gh", "pr", "create"]],
-		[`a=(gh pr); command "\${a[@]}" create`, ["command", "gh", "pr", "create"]],
+		[
+			`a=(gh pr); command "${braced("a[@]")}" create`,
+			["command", "gh", "pr", "create"],
+		],
 		["x=gh; env A=1 $x pr", ["env", "A=1", "gh", "pr"]],
 		["x=pr; gh $x create --fill", ["gh", "pr", "create", "--fill"]],
-		[`a=(pr create); gh "\${a[@]}" --fill`, ["gh", "pr", "create", "--fill"]],
+		[
+			`a=(pr create); gh "${braced("a[@]")}" --fill`,
+			["gh", "pr", "create", "--fill"],
+		],
 		['x="pr create"; gh "$x"', ["gh", "pr create"]],
 		['gh "$u" create', ["gh", "$u", "create"]],
 		['x=gh; command "$u" pr', ["command", "$u", "pr"]],
@@ -12237,13 +12364,13 @@ describe("the walk reads a command held in an array or a variable as the words b
 	});
 
 	it.each([
-		`a=(gh pr *); "\${a[@]}"`,
-		`a=(gh pr {x,y}); "\${a[@]}"`,
-		`a=($(x) y); "\${a[@]}"`,
-		`a=(gh "$u"); "\${a[@]}"`,
-		`a=(gh); a=(git); "\${a[@]}"`,
-		`a+=(pr create); "\${a[@]}"`,
-		`a=(gh); a[1]=pr; "\${a[@]}"`,
+		`a=(gh pr *); "${braced("a[@]")}"`,
+		`a=(gh pr {x,y}); "${braced("a[@]")}"`,
+		`a=($(x) y); "${braced("a[@]")}"`,
+		`a=(gh "$u"); "${braced("a[@]")}"`,
+		`a=(gh); a=(git); "${braced("a[@]")}"`,
+		`a+=(pr create); "${braced("a[@]")}"`,
+		`a=(gh); a[1]=pr; "${braced("a[@]")}"`,
 		`a=(gh "pr x"); $a; "\${a[1]}"`,
 		`"\${b[@]}" pr`,
 		'x="gh pr"; "$x" create',
@@ -12258,7 +12385,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
 		expect(
-			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>
+			walkMap(`a=(.git x); rm -rf ${braced("a[*]")} "${braced("a[@]")}"`, (c) =>
 				c.words.slice(2).map((w) => c.resolveWord(w)),
 			).at(-1),
 		).toEqual([".git", "x", ".git", "x"]);
@@ -12266,7 +12393,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
 		expect(
-			walkMap(`a=(gh pr); nohup "${"$"}{a[@]}" create`, (c) =>
+			walkMap(`a=(gh pr); nohup "${braced("a[@]")}" create`, (c) =>
 				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
 			).at(-1),
 		).toEqual([["gh", "pr", "create"]]);
@@ -12274,7 +12401,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("splits an array expansion eval runs into its elements (#6827)", () => {
 		expect(
-			walkMap(`a=(gh pr create); eval "\${a[@]}"`, (c) =>
+			walkMap(`a=(gh pr create); eval "${braced("a[@]")}"`, (c) =>
 				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
 			).at(-1),
 		).toEqual(["eval", "gh", "pr", "create"]);
@@ -12282,11 +12409,13 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
 		expect(
-			walkMap(`a=(gh pr create); eval "\${a[@]}"; eval "$u"; ls`, (c) =>
-				c
-					.runs()
-					.flatMap((run) => runScripts(run, c))
-					.map(({ text, unread }) => ({ text, unread })),
+			walkMap(
+				`a=(gh pr create); eval "${braced("a[@]")}"; eval "$u"; ls`,
+				(c) =>
+					c
+						.runs()
+						.flatMap((run) => runScripts(run, c))
+						.map(({ text, unread }) => ({ text, unread })),
 			).slice(-3),
 		).toEqual([
 			[{ text: "gh pr create", unread: false }],
@@ -12354,30 +12483,42 @@ describe("a script's whole text is read off the run that opened it (#6840, #6871
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
 	it.each([
-		`a=(gh pr create); x="\${a[*]}"; $x`,
-		`a=(gh pr create); x="\${a[@]}"; $x`,
-		`a=(gh pr create); x=${"$"}{a[*]}; $x`,
-		`a=(gh pr create); x=${"$"}{a[@]}; $x`,
+		`a=(gh pr create); x="${braced("a[*]")}"; $x`,
+		`a=(gh pr create); x="${braced("a[@]")}"; $x`,
+		`a=(gh pr create); x=${braced("a[*]")}; $x`,
+		`a=(gh pr create); x=${braced("a[@]")}; $x`,
 	])("%s walks gh pr create", (command) => {
 		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
 	});
 
 	it.each([
 		`x="\${b[*]}"; $x pr`,
-		`a=(gh "$u"); x="\${a[*]}"; $x`,
-		`a=(gh pr); x="\${a[*]}"; "$x" create`,
-		`a=(gh pr create); x="\${a[*]}"; IFS=:; $x`,
+		`a=(gh "$u"); x="${braced("a[*]")}"; $x`,
+		`a=(gh pr); x="${braced("a[*]")}"; "$x" create`,
+		`a=(gh pr create); x="${braced("a[*]")}"; IFS=:; $x`,
 	])("leaves the head of %s as written, the value unknown", (command) => {
 		expect((lastRun(command) ?? [])[0]).not.toBe("gh");
 	});
 
 	it.each([
-		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, "gh:pr:create"],
-		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, "gh pr"],
-		[`read IFS; a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x="${braced("a[*]")}"; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`, "gh pr create"],
+		[
+			`a=(gh pr create); IFS=:; x="${braced("a[@]")}"; eval "$x"`,
+			"gh pr create",
+		],
+		[
+			`a=(gh pr create); IFS=:; x="${braced("a[*]")}"; eval "$x"`,
+			"gh:pr:create",
+		],
+		[
+			`[ -n "$u" ] && IFS=:; a=(gh pr); x="${braced("a[*]")}"; eval "$x"`,
+			"gh pr",
+		],
+		[
+			`read IFS; a=(gh pr create); x="${braced("a[*]")}"; eval "$x"`,
+			"gh pr create",
+		],
 		[`x="\${b[*]}"; eval "$x"`, null],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);
@@ -12395,9 +12536,12 @@ describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () =
 		["IFS=+-/; x=gh,pr; $x", ["gh,pr"]],
 		["IFS=a-c; x=gh_b_pr; $x", ["gh_b_pr"]],
 		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
-		[`IFS=:; y="gh:pr:create"; a=($y); "\${a[@]}"`, ["gh", "pr", "create"]],
-		[`y="gh pr"; a=($y); "\${a[@]}" create`, ["gh", "pr", "create"]],
-		[`IFS=:; a=(gh pr create); ${"$"}{a[*]}`, ["gh", "pr", "create"]],
+		[
+			`IFS=:; y="gh:pr:create"; a=($y); "${braced("a[@]")}"`,
+			["gh", "pr", "create"],
+		],
+		[`y="gh pr"; a=($y); "${braced("a[@]")}" create`, ["gh", "pr", "create"]],
+		[`IFS=:; a=(gh pr create); ${braced("a[*]")}`, ["gh", "pr", "create"]],
 		['x="a ;"; IFS=:; echo $x', ["echo", "a ;"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
@@ -12430,15 +12574,21 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 		[`x="npm -- --x='y'"; $x`, ["npm", "--", "--x='y'"]],
 		[`x='say "hi"'; $x`, ["say", '"hi"']],
 		['x="a ;"; echo "$x"', ["echo", "a ;"]],
-		[`a=(-exec gh \\;); find . "\${a[@]}"`, ["find", ".", "-exec", "gh", ";"]],
-		[`a=("a;b" '$y'); echo \${a[*]}`, ["echo", "a;b", "$y"]],
-		[`y="pr create"; a=(gh $y); "\${a[@]}"`, ["gh", "pr", "create"]],
 		[
-			`y="-exec gh pr create ;"; a=($y); find . "\${a[@]}"`,
+			`a=(-exec gh \\;); find . "${braced("a[@]")}"`,
+			["find", ".", "-exec", "gh", ";"],
+		],
+		[`a=("a;b" '$y'); echo ${braced("a[*]")}`, ["echo", "a;b", "$y"]],
+		[`y="pr create"; a=(gh $y); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		[
+			`y="-exec gh pr create ;"; a=($y); find . "${braced("a[@]")}"`,
 			["find", ".", "-exec", "gh", "pr", "create", ";"],
 		],
-		[`b=(gh pr create); a=("\${b[@]}"); "\${a[@]}"`, ["gh", "pr", "create"]],
-		[`b=(p q r); a=("x\${b[@]}y"); "\${a[@]}"`, ["xp", "q", "ry"]],
+		[
+			`b=(gh pr create); a=("\${b[@]}"); "${braced("a[@]")}"`,
+			["gh", "pr", "create"],
+		],
+		[`b=(p q r); a=("x\${b[@]}y"); "${braced("a[@]")}"`, ["xp", "q", "ry"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
@@ -12453,8 +12603,8 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 	});
 
 	it("leaves an array unknown whose element splits on positional parameters the walk does not hold", () => {
-		expect(lastRun(`set -- gh pr; a=("$@"); "\${a[@]}"`)?.at(-1)).toBe(
-			`${"$"}{a[@]}`,
+		expect(lastRun(`set -- gh pr; a=("$@"); "${braced("a[@]")}"`)?.at(-1)).toBe(
+			`${braced("a[@]")}`,
 		);
 	});
 });
@@ -12559,7 +12709,7 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 
 describe("the fallback path that read each walked command (#7141)", () => {
 	const fallbacks = (command: string, over: Partial<WalkPorts> = {}) => {
-		const parsed = parseCommand(command);
+		const parsed = parseCommand(command, [], {});
 		return walkMap(
 			command,
 			(c) => [asWritten(c.words.join(" "), parsed.spans), c.fallback],
@@ -12568,7 +12718,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	};
 
 	const walkedWords = (command: string) => {
-		const { spans } = parseCommand(command);
+		const { spans } = parseCommand(command, [], {});
 		return walkMap(command, (c) => [
 			c.words.map((w) => asWritten(w, spans)),
 			c.fallback,
@@ -12713,7 +12863,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("returns a judged command a fallback path read, never handing it to fn", () => {
-		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"');
+		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"', [], {});
 		const seen: string[] = [];
 		const refused = walkCommands(
 			parsed,
@@ -12725,7 +12875,11 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands fn only the commands its predicate accepts, on the main and fallback reads (#7321)", () => {
-		const parsed = parseCommand("ls; rm f; echo `a \\`rm g\\` c`; ls h");
+		const parsed = parseCommand(
+			"ls; rm f; echo `a \\`rm g\\` c`; ls h",
+			[],
+			{},
+		);
 		const seen: string[] = [];
 		expect(
 			walkCommands(
@@ -12738,7 +12892,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands every command to fn and refuses none where judged is null", () => {
-		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"');
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"', [], {});
 		const seen: string[] = [];
 		expect(
 			walkCommands(parsed, (c) => seen.push(c.words[0] ?? ""), buildPorts()),
@@ -12747,7 +12901,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands observe every command in walk order, each before fn, the fallback-read ones included (#7321)", () => {
-		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`");
+		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`", [], {});
 		const order: string[] = [];
 		walkCommands(
 			parsed,
@@ -12781,7 +12935,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			(command, path) => {
 				const runs: [string, string | null][] = [];
 				walkCommands(
-					parseCommand(command),
+					parseCommand(command, [], {}),
 					(c) => {
 						expect(c.fallback).toBeNull();
 						for (const run of c.runs())
@@ -12798,7 +12952,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			(command) => {
 				const seen: string[] = [];
 				const refused = walkCommands(
-					parseCommand(command),
+					parseCommand(command, [], {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) => c.runs().some((run) => run.words[0] === "git"),
@@ -12815,7 +12969,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			const seen: string[] = [];
 			expect(
 				walkCommands(
-					parseCommand(Heredoc),
+					parseCommand(Heredoc, [], {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) =>
@@ -12829,7 +12983,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		it("judges the runs a stop list leaves, where none of them fell back", () => {
 			expect(
 				walkCommands(
-					parseCommand(Heredoc),
+					parseCommand(Heredoc, [], {}),
 					noop,
 					buildPorts({
 						judged: (c) =>
@@ -12843,7 +12997,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			const seen: string[] = [];
 			expect(
 				walkCommands(
-					parseCommand(Heredoc),
+					parseCommand(Heredoc, [], {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) => c.runs().some((run) => run.words[0] === "rm"),
@@ -12856,7 +13010,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		it("returns a git call in that script as walkGit's refusal", () => {
 			const calls: string[] = [];
 			const refused = walkGit(
-				parseCommand(Heredoc),
+				parseCommand(Heredoc, [], {}),
 				(c) => calls.push(c.sub),
 				{
 					...buildBase(),
@@ -12878,7 +13032,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			order: string[],
 		) =>
 			walkGit(
-				parseCommand(command),
+				parseCommand(command, [], {}),
 				(c) => order.push(`fn ${c.sub}`),
 				{
 					...buildBase(),

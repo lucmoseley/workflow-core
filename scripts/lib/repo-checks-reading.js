@@ -1,7 +1,7 @@
 const path = require("node:path");
 
 const { slug } = require("./notify-report");
-const { scriptPath } = require("./script-path");
+const { scriptCommand } = require("./script-path");
 
 const WHERE = "repo-checks";
 const RESULT = ".repo-checks.json";
@@ -20,7 +20,7 @@ const isRepoChecksReport = (key) => key.startsWith(slug(reportName("")));
  * @returns {string}
  */
 const buildHandCommand = ({ script, args = [], since }) =>
-	["node", scriptPath(script), ...args, ...(since ? ["--all"] : [])].join(" ");
+	[scriptCommand(script), ...args, ...(since ? ["--all"] : [])].join(" ");
 
 module.exports = {
 	WHERE,

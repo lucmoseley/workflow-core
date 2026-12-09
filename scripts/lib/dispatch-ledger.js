@@ -6,7 +6,8 @@ const { requiredGroup } = require("./regex-group.mts");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
 const { shortJobId } = require("./job-paths.js");
-const { homeDir, readAdopterCheckouts } = require("./refill-repos.js");
+const { readAdopterCheckouts } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const {
 	declaresOverflowSeat,
 	readDeclaredSeats,

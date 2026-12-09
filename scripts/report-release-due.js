@@ -2,7 +2,7 @@
 
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
-const { scriptPath } = require("./lib/script-path.js");
+const { scriptPath, scriptCommand } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { caught } = require("./lib/caught.js");
 const { hostRoot } = require("./lib/host-root");
@@ -72,7 +72,7 @@ function readCut(root) {
  */
 function buildBody(tag, why) {
 	return [
-		`Filed automatically by \`${scriptPath("report-release-due.js")}\`, from the daily repo-checks run, the refill loop's gate sweep, or a session naming a trigger with \`--because\`, each of which rewrites this body while a cut is due. **Edit it by hand and the next run silently overwrites it** — put anything you want kept in a comment.`,
+		`Filed automatically by \`${scriptCommand("report-release-due.js")}\`, from the daily repo-checks run, the refill loop's gate sweep, or a session naming a trigger with \`--because\`, each of which rewrites this body while a cut is due. **Edit it by hand and the next run silently overwrites it** — put anything you want kept in a comment.`,
 		"",
 		"## A release cut is due",
 		"",
@@ -82,8 +82,8 @@ function buildBody(tag, why) {
 		"",
 		`1. Choose the version by what changed since ${tag}, and write \`migrations/v<version>.md\` with what an adopter must do; a major bump refuses without one.`,
 		"2. Point `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` at it, then land the change.",
-		`3. From a worktree whose HEAD is on \`origin/main\`, run \`node ${scriptPath("release-plugin.js")} --push --file-bump-issues\`.`,
-		`4. Close this issue with \`node ${scriptPath("resolve-ticket.js")}\`, naming the tag and the bump issues filed.`,
+		`3. From a worktree whose HEAD is on \`origin/main\`, run \`${scriptCommand("release-plugin.js")} --push --file-bump-issues\`.`,
+		`4. Close this issue with \`${scriptCommand("resolve-ticket.js")}\`, naming the tag and the bump issues filed.`,
 		"",
 		buildStandaloneLine("the on-demand release triggers (#5538)."),
 	].join("\n");
@@ -92,11 +92,11 @@ function buildBody(tag, why) {
 /** @param {string} tag */
 function buildLandedBody(tag) {
 	return [
-		`Filed automatically by \`${scriptPath("report-release-due.js")}\`, from the daily repo-checks run and the refill loop's gate sweep. **Edit it by hand and the next run silently overwrites it** — put anything you want kept in a comment.`,
+		`Filed automatically by \`${scriptCommand("report-release-due.js")}\`, from the daily repo-checks run and the refill loop's gate sweep. **Edit it by hand and the next run silently overwrites it** — put anything you want kept in a comment.`,
 		"",
 		"## The cut this issue asked for has landed",
 		"",
-		`${tag} was cut after this issue was filed. Close this issue with \`node ${scriptPath("resolve-ticket.js")}\`, naming ${tag}.`,
+		`${tag} was cut after this issue was filed. Close this issue with \`${scriptCommand("resolve-ticket.js")}\`, naming ${tag}.`,
 		"",
 		buildStandaloneLine("the on-demand release triggers (#5538)."),
 	].join("\n");

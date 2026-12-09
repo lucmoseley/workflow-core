@@ -15,7 +15,7 @@ const {
 const { checkoutOfCommonDir } = require("./main-checkout.js");
 const { seatDir } = require("./config-dir.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
-const { homeDir } = require("./refill-repos.js");
+const { homeDir } = require("./home-path.js");
 const { throughBootLink } = require("./refill-control-code.js");
 const { scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");

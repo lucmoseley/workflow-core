@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clausesAdmit, expansionReadings } from "./if-clause.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { shellQuoteAlways } from "./sh-quote.mts";
-
-const param = (name: string) => `$${"{"}${name}}`;
+import { braced } from "./shell-expansion-testkit.ts";
 
 describe("clausesAdmit", () => {
 	it.each([
@@ -29,7 +28,7 @@ describe("clausesAdmit", () => {
 		["x+=1 git push", true],
 		["a[1]+=1 git push", true],
 		["a[x[0]]=1 git push", true],
-		[`a[${param("k")}]='v w' B=2 git push`, true],
+		[`a[${braced("k")}]='v w' B=2 git push`, true],
 		["a[1=1 git push", false],
 		["ls .gitignore", false],
 		["thenx git status", false],
@@ -151,7 +150,7 @@ describe("clausesAdmit", () => {
 		['# it\'s a note\nFOO="a;b" "gh" issue close 5', true],
 		['FOO="a;b" BAR=$(true) "gh" issue close 5', true],
 		['FOO="a;b" BAR=`true` "gh" issue close 5', true],
-		[`A=${param("x:-a;b")} "gh" issue close 5`, true],
+		[`A=${braced("x:-a;b")} "gh" issue close 5`, true],
 		['FOO=$(echo "a;b") "gh" issue close 5', true],
 		['echo \'#\' && FOO="a;b" "gh" issue close 5', true],
 		['# "gh" issue close 5', false],
@@ -163,7 +162,7 @@ describe("clausesAdmit", () => {
 	);
 
 	it.each([
-		[`g${param("x")}h -R a/b issue create`, true],
+		[`g${braced("x")}h -R a/b issue create`, true],
 		["gh$IFS-R a/b issue create", true],
 		['g"$x"h -R a/b issue create', true],
 		["$EDITOR issue create", false],
@@ -175,12 +174,12 @@ describe("clausesAdmit", () => {
 	);
 
 	it.each([
-		[`${param("x:-gh")} -R a/b issue create`, true],
-		[`g${param(`x:-${param("y")}`)}h -R a/b issue create`, true],
-		[`g${param('x-"}"')}h -R a/b issue create`, true],
+		[`${braced("x:-gh")} -R a/b issue create`, true],
+		[`g${braced(`x:-${braced("y")}`)}h -R a/b issue create`, true],
+		[`g${braced('x-"}"')}h -R a/b issue create`, true],
 		["g$(true)h -R a/b issue create", true],
 		["g`true`h -R a/b issue create", true],
-		[`${param("x:-vi")} issue create`, false],
+		[`${braced("x:-vi")} issue create`, false],
 	])(
 		"reads a default as its operand, and a nested brace or substitution as one expansion (#5980): %j",
 		(command, admitted) => {
@@ -191,7 +190,7 @@ describe("clausesAdmit", () => {
 	it.each([
 		[
 			"nested defaults",
-			`echo ${`${param("a:-")}`.repeat(2000)}${"}".repeat(2000)}`,
+			`echo ${`${braced("a:-")}`.repeat(2000)}${"}".repeat(2000)}`,
 		],
 		["unclosed substitutions", `echo ${"a$(".repeat(3000)}`],
 		["unclosed braces", `echo ${"${".repeat(3000)}`],

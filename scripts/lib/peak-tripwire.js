@@ -8,7 +8,7 @@ const { markersDir } = require("./marker-root.js");
 const { isCapped } = require("./part-suite-peak.js");
 const { asObject, isStringOrNull } = require("./json-shape.mts");
 const { heldUntil } = require("./run-memory.js");
-const { scriptPath } = require("./script-path.js");
+const { scriptCommand } = require("./script-path.js");
 
 const TRIPWIRE_FILE = "peak-tripwire.json";
 // guess, #5366
@@ -52,7 +52,7 @@ const ARMED = {
 const defaultFile = () => path.join(markersDir(hostRoot()), TRIPWIRE_FILE);
 
 const rearmCommands = () => {
-	const cli = `node ${scriptPath("peak-tripwire.js")}`;
+	const cli = scriptCommand("peak-tripwire.js");
 	return { status: `${cli} status`, arm: `${cli} arm` };
 };
 

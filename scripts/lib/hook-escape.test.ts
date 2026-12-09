@@ -9,9 +9,9 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./hook-escape.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 const FRAMING = "This command sets a git-hook escape";
-const braced = (inner: string) => `$\{${inner}}`;
 
 interface Over {
 	ruleText?: (id: string) => string;

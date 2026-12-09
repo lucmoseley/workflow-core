@@ -10,6 +10,7 @@ const {
 } = require("./incident-tickets.js");
 const { readJsonl } = require("./jsonl.js");
 const { docCitation } = require("./script-path.js");
+const { foldHomeText } = require("./home-path.js");
 
 const TITLE_PREFIX = "Process runaway from ";
 
@@ -53,7 +54,7 @@ function readEpisodes(sinceMs) {
 	} catch (e) {
 		return {
 			episodes: [],
-			why: `${readLogPath()}: ${caught(e).message}`,
+			why: foldHomeText(`${readLogPath()}: ${caught(e).message}`),
 		};
 	}
 	/** @type {Map<string, Episode>} */

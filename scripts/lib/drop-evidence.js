@@ -1,7 +1,7 @@
 const { CUT_MARK, short } = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { scriptPath } = require("./script-path.js");
+const { foldPostedText, scriptCommand } = require("./script-path.js");
 
 /** @param {readonly string[]} files */
 const buildFileList = (files) => files.map((f) => `- \`${f}\``).join("\n");
@@ -153,7 +153,7 @@ function buildReanchorRoute({ sha, onto }, reason) {
 
 Every row it did not carry went stale because \`main\` also changed ${named.join(", ")} after this branch last merged it, and git's merge of it conflicted or the merge staged other bytes, so no review covers both changes (#4514, #6784). Read \`main\`'s side, \`git log -p ${short(sha)}..${short(onto)}${paths}\`, and re-read each row's rules against it. Then one command merges ${short(onto)} alone, re-anchors just these rows in that merge and pushes:
 
-    node ${scriptPath("session-checkout.js")} land --review ${onto} ${rows.guards.join(" ")}`;
+    ${scriptCommand("session-checkout.js")} land --review ${onto} ${rows.guards.join(" ")}`;
 }
 
 /**
@@ -166,7 +166,7 @@ function buildDropEvidence({ sha, onto, cause }) {
 		case "conflict":
 			return `${alone}, it conflicts with \`main\` in:\n${buildFileList(cause.files)}`;
 		case "refused":
-			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(cause.reason)}${buildReanchorRoute({ sha, onto }, cause.reason)}`;
+			return `${alone}, its merge was refused, the refusal's verdict lines and its end:\n\n${quoteBlock(foldPostedText(cause.reason))}${buildReanchorRoute({ sha, onto }, cause.reason)}`;
 		case "red":
 			return `${alone} as ${cause.iso}, ${cause.noRun ? NO_RUN : `it ${buildFailed(cause, true)}${buildMainRed(cause)}${buildCited(cause)}`}`;
 		case "unrecorded":
