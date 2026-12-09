@@ -369,10 +369,15 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.acts).toEqual([]);
 	});
 
-	const buildUnchangedPlan = (reading: string, numbers: number[]) =>
+	const buildUnchangedPlan = (
+		reading: string,
+		numbers: number[],
+		checkFindings: SnapRepo["checkFindings"] = [],
+	) =>
 		buildPlan(
 			[
 				buildRepo({
+					checkFindings,
 					issues: numbers.map((n) => buildIssue(n, { body: buildGate("x") })),
 					gates: numbers.map((number) => ({
 						number,
@@ -392,10 +397,19 @@ describe("planStaleRun: the catalogue", () => {
 			},
 		);
 
-	it("an unmet reading unchanged past a week lists nothing and files nothing", () => {
+	it("#6899: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below", () => {
 		const p = buildUnchangedPlan("unmet: no drag surface on main", [1, 2]);
 		expect(p.lines).toEqual([]);
 		expect(p.filings).toEqual([]);
+	});
+
+	it("an unmet reading leaves its issue's other faults listed", () => {
+		const p = buildUnchangedPlan(
+			"unmet: no drag surface on main",
+			[1],
+			[{ tag: "NO-TAKES", number: 1 }],
+		);
+		expect(texts(p)).toEqual(["o/r#1 NO-TAKES"]);
 	});
 
 	it("C1: a reading with no verdict unchanged past a week needs repair; two file one cause", () => {
