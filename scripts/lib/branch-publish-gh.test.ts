@@ -607,7 +607,7 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr view 1"; x=1 command eval 'x="gh pr create --fill"'; $x`,
 		`x=1 builtin command eval 'x="gh pr create --fill"'; $x`,
 	])(
-		"%s, a name eval writes restored by its own leading assignment (#6839)",
+		"%s, a name eval writes restored by its own leading assignment — its denied pair: x=1 builtin eval 'x=\"gh pr create --fill\"'; $x (#6839)",
 		(command) => {
 			expect(denial(command)).toBeNull();
 		},
