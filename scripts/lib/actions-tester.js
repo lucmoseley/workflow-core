@@ -316,7 +316,7 @@ function judgeRed(sha, ran, { reads, fallsBack, suiteStep }) {
 	const id = ran.run.databaseId;
 	const raw = reads.failedLogOf(id);
 	const red = readRed(sha, ran, raw, reads);
-	if (fallsBack && !red.typecheck) {
+	if (fallsBack && !red.typecheck && !red.retried) {
 		const shard = unjudgedShard(ran.failed, raw);
 		if (shard !== null || red.files.length === 0)
 			return { kind: "local", reason: unjudgedReason(id, raw, shard) };

@@ -16,7 +16,6 @@ const RUNNER_STEPS = new Set([
 ]);
 const GROUP_STEP = "Whole-run group";
 const RETRY_STEP = "Retry failed files";
-/* #7423 */
 const RETRY_HANDOFF = {
 	env: "WFC_LANDER_RETRY_HANDOFF",
 	output: "retry",
