@@ -20,7 +20,7 @@ HEAD = re.compile(
 )
 DIRECT_VITEST = re.compile(rf"^{VITEST}")
 TYPECHECK = re.compile(
-    rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js\s.*--tsc{END_WORD}"
+    rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js(?:\s+(?!--(?:\s|$))\S+)*?\s+--tsc{END_WORD}"
 )
 COMMIT = re.compile(
     rf"^(?:git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit{END_WORD}|(?:node\s+)?\S*commit-paths\.js{END_WORD})"
@@ -107,8 +107,12 @@ def is_wait(cmd):
     return any(WAIT.match(s) for s in segments(cmd))
 
 
+def test_segments(segs):
+    return [seg for seg in segs if HEAD.match(seg) and not TYPECHECK.match(seg)]
+
+
 def is_direct_vitest(cmd):
-    tests = [seg for seg in segments(cmd) if HEAD.match(seg)]
+    tests = test_segments(segments(cmd))
     return bool(tests) and all(DIRECT_VITEST.match(seg) for seg in tests)
 
 
@@ -128,7 +132,7 @@ def kind_of(s):
 
 def test_kind(cmd):
     segs = segments(cmd)
-    tests = [seg for seg in segs if HEAD.match(seg)]
+    tests = test_segments(segs)
     if not tests:
         return None
     gated = not any(SCRATCH_REPO.match(seg) for seg in segs)
