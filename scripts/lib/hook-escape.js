@@ -119,7 +119,7 @@ function escapeSetter(command, spans, ctx) {
 	};
 	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
-		((isJudged(cmd) || run.scriptText !== null) &&
+		((isJudged(cmd) || run.launched !== null) &&
 			isEscapeRun(
 				run,
 				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
@@ -144,8 +144,7 @@ function escapeSetter(command, spans, ctx) {
 				.runs()
 				.some(
 					(run) =>
-						runScripts(run, cmd).length > 0 ||
-						(named && run.scriptText !== null),
+						runScripts(run, cmd).length > 0 || (named && run.launched !== null),
 				)
 		);
 	};

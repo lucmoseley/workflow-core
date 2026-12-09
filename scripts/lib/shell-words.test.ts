@@ -10,6 +10,7 @@ import {
 	unwrap,
 	walkCommands,
 } from "./shell-parse.js";
+import type { Unwrapped } from "./shell-words.js";
 import {
 	carriesVar,
 	commandName,
@@ -463,27 +464,31 @@ describe("carriesVar (#1499)", () => {
 	});
 });
 
+const buildUnwrapped = (over: Partial<Unwrapped>): Unwrapped => ({
+	words: [],
+	wrapperWords: [],
+	typedWrappers: [],
+	chdirs: [],
+	unread: [],
+	watched: false,
+	launched: null,
+	opensScript: false,
+	fallback: null,
+	envClears: [],
+	scriptVars: null,
+	...over,
+});
+
 describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () => {
 	it("answers one run for words that run one command", () => {
 		expect(
 			one("env FOO=1 nohup npm test", (c, spans) => unwrap(c.words, spans)),
 		).toEqual([
-			{
+			buildUnwrapped({
 				words: ["npm", "test"],
 				wrapperWords: ["FOO=1"],
 				typedWrappers: [[0], [1], [2]],
-				chdirs: [],
-				unread: [],
-				watched: false,
-				scriptWords: null,
-				scriptText: null,
-				scriptEntry: null,
-				innermostLaunch: null,
-				opensScript: false,
-				fallback: null,
-				envClears: [],
-				scriptVars: null,
-			},
+			}),
 		]);
 	});
 
@@ -532,41 +537,22 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 	});
 
 	it("stops at an assignment after any wrapper but env, which execs it", () => {
-		expect(strip("nohup FOO=1 npm test")).toEqual({
-			words: ["FOO=1", "npm", "test"],
-			wrapperWords: [],
-			typedWrappers: [[0]],
-			chdirs: [],
-			unread: [],
-			watched: false,
-			scriptWords: null,
-			scriptText: null,
-			scriptEntry: null,
-			innermostLaunch: null,
-			opensScript: false,
-			fallback: null,
-			envClears: [],
-			scriptVars: null,
-		});
+		expect(strip("nohup FOO=1 npm test")).toEqual(
+			buildUnwrapped({
+				words: ["FOO=1", "npm", "test"],
+				typedWrappers: [[0]],
+			}),
+		);
 	});
 
 	it("keeps env's assignments as wrapper words, whole (#1499)", () => {
-		expect(strip("env A=/x/y FOO=1 npm test")).toEqual({
-			words: ["npm", "test"],
-			wrapperWords: ["A=/x/y", "FOO=1"],
-			typedWrappers: [[0], [1], [2]],
-			chdirs: [],
-			unread: [],
-			watched: false,
-			scriptWords: null,
-			scriptText: null,
-			scriptEntry: null,
-			innermostLaunch: null,
-			opensScript: false,
-			fallback: null,
-			envClears: [],
-			scriptVars: null,
-		});
+		expect(strip("env A=/x/y FOO=1 npm test")).toEqual(
+			buildUnwrapped({
+				words: ["npm", "test"],
+				wrapperWords: ["A=/x/y", "FOO=1"],
+				typedWrappers: [[0], [1], [2]],
+			}),
+		);
 	});
 
 	it("strips bg-run.sh run and its job name (mantahostels#1900)", () => {
@@ -588,22 +574,13 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 	);
 
 	it("splits env -S's string, not skipping it", () => {
-		expect(strip(`env -S 'FOO=1 npm run test'`)).toEqual({
-			words: ["npm", "run", "test"],
-			wrapperWords: ["FOO=1"],
-			typedWrappers: [[0, 1]],
-			chdirs: [],
-			unread: [],
-			watched: false,
-			scriptWords: null,
-			scriptText: null,
-			scriptEntry: null,
-			innermostLaunch: null,
-			opensScript: false,
-			fallback: null,
-			envClears: [],
-			scriptVars: null,
-		});
+		expect(strip(`env -S 'FOO=1 npm run test'`)).toEqual(
+			buildUnwrapped({
+				words: ["npm", "run", "test"],
+				wrapperWords: ["FOO=1"],
+				typedWrappers: [[0, 1]],
+			}),
+		);
 	});
 
 	it("splits a --split-string= value the same way", () => {
@@ -819,22 +796,13 @@ describe("unwrap reads a wrapper as the shell hands it over (#4046)", () => {
 	});
 
 	it("reads no flag after env's first assignment, which it would exec", () => {
-		expect(strip("env A=1 -C /x git status")).toEqual({
-			words: ["-C", "/x", "git", "status"],
-			wrapperWords: ["A=1"],
-			typedWrappers: [[0], [1]],
-			chdirs: [],
-			unread: [],
-			watched: false,
-			scriptWords: null,
-			scriptText: null,
-			scriptEntry: null,
-			innermostLaunch: null,
-			opensScript: false,
-			fallback: null,
-			envClears: [],
-			scriptVars: null,
-		});
+		expect(strip("env A=1 -C /x git status")).toEqual(
+			buildUnwrapped({
+				words: ["-C", "/x", "git", "status"],
+				wrapperWords: ["A=1"],
+				typedWrappers: [[0], [1]],
+			}),
+		);
 	});
 
 	it.each([
@@ -925,27 +893,26 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			`env -C /d A=1 flock /l -c "true; git push"`,
 			(c, spans) => unwrap(c.words, spans).at(1),
 		);
-		expect(later).toEqual({
-			words: ["git", "push"],
-			wrapperWords: ["A=1"],
-			typedWrappers: [[0, 1, 2], [3], [4, 5, 6, 7]],
-			chdirs: [{ dir: "/d", read: true, holds: "always" }],
-			unread: [],
-			watched: false,
-			scriptWords: [7],
-			scriptText: "true; git push",
-			scriptEntry: {
+		expect(later).toEqual(
+			buildUnwrapped({
+				words: ["git", "push"],
 				wrapperWords: ["A=1"],
-				envClears: [],
+				typedWrappers: [[0, 1, 2], [3], [4, 5, 6, 7]],
 				chdirs: [{ dir: "/d", read: true, holds: "always" }],
-				launch: { lastpipe: false, lastpipeEnv: false },
-			},
-			innermostLaunch: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
-			opensScript: false,
-			fallback: null,
-			envClears: [],
-			scriptVars: new Map(),
-		});
+				launched: {
+					wordIndices: [7],
+					text: "true; git push",
+					entry: {
+						wrapperWords: ["A=1"],
+						envClears: [],
+						chdirs: [{ dir: "/d", read: true, holds: "always" }],
+						launch: { lastpipe: false, lastpipeEnv: false },
+					},
+					innermost: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
+				},
+				scriptVars: new Map(),
+			}),
+		);
 	});
 
 	it.each([
@@ -989,7 +956,9 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 	])("names the words %s took its script from (#5846)", (command, at) => {
 		const got = one(command, (c, spans) => unwrap(c.words, spans));
 		expect(got.length).toBeGreaterThan(0);
-		expect(got.map((run) => run.scriptWords)).toEqual(got.map(() => at));
+		expect(got.map((run) => run.launched?.wordIndices ?? null)).toEqual(
+			got.map(() => at),
+		);
 	});
 
 	it.each([
