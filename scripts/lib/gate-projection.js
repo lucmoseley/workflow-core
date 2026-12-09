@@ -39,7 +39,7 @@ const HISTORY_FILE = ".gate-history.jsonl";
  * @typedef {{a: number, b: number}} Count
  * @typedef {Count & {since: number}} RowCount
  * @typedef {GateId & {at: number, counts: RowCount[]}} HistoryRow
- * @typedef {{verdict: "met"} | {verdict: "no-history", spanDays: number}
+ * @typedef {{verdict: "met"} | {verdict: "event"} | {verdict: "no-history", spanDays: number}
  *   | {verdict: "on-track" | "unreachable", metAt: number|null,
  *   ratePerDay: number, remaining: number, unmovedDays: number,
  *   spanDays: number, a: number}} Projection
@@ -51,6 +51,13 @@ const parseCounts = (reading) =>
 		a: Number(a),
 		b: Number(b),
 	}));
+
+/**
+ * #6900
+ * @param {Count[]} counts
+ */
+const isEventReading = (counts) =>
+	counts.length > 0 && counts.every((c) => c.b - c.a <= 1);
 
 const historyPath = () =>
 	process.env.WFC_GATE_HISTORY || refillPath(HISTORY_FILE);
@@ -238,6 +245,7 @@ function judgeCount(rows, c, i, now) {
  */
 function project(rows, counts, now) {
 	if (counts.every((c) => c.a >= c.b)) return { verdict: "met" };
+	if (isEventReading(counts)) return { verdict: "event" };
 	const judged = counts.flatMap((c, i) =>
 		c.a >= c.b ? [] : [judgeCount(rows, c, i, now)],
 	);
@@ -326,7 +334,7 @@ function judgeBound(rows, counts, { basis, repo, now }) {
 	const pass = { verdict: "pass" };
 	if (counts.length === 0 || citesOtherFounderRound(basis, repo)) return pass;
 	const p = project(rows, counts, now);
-	if (p.verdict === "met") return pass;
+	if (p.verdict === "met" || p.verdict === "event") return pass;
 	if (p.verdict !== "no-history" && p.spanDays >= MIN_REFUSE_DAYS)
 		return p.verdict === "unreachable"
 			? { verdict: "unreachable", projection: p }
@@ -341,6 +349,7 @@ module.exports = {
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
 	citesOtherFounderRound,
+	isEventReading,
 	judgeBound,
 	project,
 	parseCounts,

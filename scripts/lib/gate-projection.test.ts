@@ -156,6 +156,35 @@ describe("a count whose series reset under a day ago", () => {
 	});
 });
 
+describe("#6900: an event reading, one event short of met", () => {
+	const buildUnmovedRows = (a: number, b: number) =>
+		rowsOf([
+			[10, a, b],
+			[0, a, b],
+		]);
+	const verdictFor = (a: number, b: number) =>
+		judgeBound(buildUnmovedRows(a, b), [{ a, b }], {
+			basis: "x",
+			repo: "o/r",
+			now: NOW,
+		}).verdict;
+
+	it.each([
+		[0, 1],
+		[7, 8],
+	])("passes the bound unmoved 10 d: %i of %i", (a, b) => {
+		expect(project(buildUnmovedRows(a, b), [{ a, b }], NOW).verdict).toBe(
+			"event",
+		);
+		expect(verdictFor(a, b)).toBe("pass");
+	});
+
+	it("still refuses a count two or more events short", () => {
+		expect(verdictFor(0, 5)).toBe("unreachable");
+		expect(verdictFor(0, 2)).toBe("unreachable");
+	});
+});
+
 describe("a founder round cited against the bound", () => {
 	const adopter = "o/adopter";
 	const rows = rowsOf([[8, 0]]);
