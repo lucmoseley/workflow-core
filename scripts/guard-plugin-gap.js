@@ -12,6 +12,10 @@ const { ignoreFailure, orFallback } = require("./lib/caught.js");
 const { run } = require("./lib/guard-entry.js");
 const { isDeclined, readPendingConsent } = require("./lib/adopter-consent.js");
 const { readStepsOwed } = require("./lib/steps-owed.js");
+const {
+	REVISIT_FIGURE_NAMES,
+	readFigure,
+} = require("./lib/revisit-figures.js");
 const { hasWalkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
@@ -46,19 +50,13 @@ function commandsFor(state, marketplace, pluginName) {
 }
 
 /**
- * @param {string} root
- * @param {string} pluginRoot
+ * @param {import("./lib/steps-owed.js").StepOwed[]} steps
+ * @param {string} cli
  * @returns {string|null}
  */
-function buildOwedBlock(root, pluginRoot) {
-	let owed;
-	try {
-		owed = readStepsOwed(root).filter((e) => !e.declined);
-	} catch {
-		return null;
-	}
+function buildOwedBlock(steps, cli) {
+	const owed = steps.filter((e) => !e.declined);
 	if (owed.length === 0) return null;
-	const cli = shellQuote(`${pluginRoot}/scripts/steps-owed.js`);
 	const lines = [
 		`${owed.length} step${owed.length === 1 ? "" : "s"} owed from a prior walk, carried forward from its migration note:`,
 	];
@@ -73,6 +71,70 @@ function buildOwedBlock(root, pluginRoot) {
 		);
 	}
 	return lines.join("\n");
+}
+
+/**
+ * @param {import("./lib/steps-owed.js").Revisit} r
+ * @param {import("./lib/revisit-figures.js").FigureReading} reading
+ * @returns {string|null}
+ */
+function revisitFinding(r, reading) {
+	if (reading.state === "thin") return null;
+	if (reading.state === "read")
+		return reading.value <= r.over
+			? null
+			: `${r.figure} is ${reading.value}, over the ${r.over} that ${r.source} set — ${reading.means}`;
+	if (reading.state === "unread")
+		return `${r.source}'s condition goes unchecked: ${reading.why}`;
+	return `its revisit names ${JSON.stringify(r.figure)}, a figure this plugin does not read, so ${r.source}'s condition goes unchecked; known: ${REVISIT_FIGURE_NAMES.join(", ")}`;
+}
+
+/**
+ * @param {import("./lib/steps-owed.js").StepOwed[]} steps
+ * @param {string} cli
+ * @param {string} root
+ * @returns {string|null}
+ */
+function buildRevisitBlock(steps, cli, root) {
+	const lines = [];
+	for (const e of steps) {
+		const r = e.revisit;
+		if (!e.declined || r === undefined) continue;
+		const reading = readFigure(r.figure, root);
+		const finding = revisitFinding(r, reading);
+		if (finding === null) continue;
+		const figure =
+			reading.state === "unknown" ? "<figure>" : shellQuote(r.figure);
+		lines.push(
+			`  [choice] (${e.tag}) ${e.text}`,
+			`    ${finding}`,
+			"    Taken: carry the step out, then clear it:",
+			`      node ${cli} clear ${shellQuote(e.tag)} choice ${shellQuote(e.text)}`,
+			"    Kept: decline it again, with the condition the new ruling sets:",
+			`      node ${cli} decline ${shellQuote(e.tag)} ${shellQuote(e.text)} --revisit ${figure} --over <number> --source <ruling>`,
+		);
+	}
+	if (lines.length === 0) return null;
+	return [
+		"A declined choice's revisit condition is met, or cannot be checked. Put each to the founder again as a priced question, citing the figure:",
+		...lines,
+	].join("\n");
+}
+
+/**
+ * @param {string} root
+ * @param {string} pluginRoot
+ * @returns {(string|null)[]}
+ */
+function buildStepsBlocks(root, pluginRoot) {
+	let steps;
+	try {
+		steps = readStepsOwed(root);
+	} catch {
+		return [];
+	}
+	const cli = shellQuote(`${pluginRoot}/scripts/steps-owed.js`);
+	return [buildOwedBlock(steps, cli), buildRevisitBlock(steps, cli, root)];
 }
 
 /** @param {string} root @returns {string} */
@@ -292,7 +354,7 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 		[
 			buildShimBlock(root),
 			buildHookRootBlock(root, runningRoot),
-			buildOwedBlock(root, pluginRoot),
+			...buildStepsBlocks(root, pluginRoot),
 		]
 			.filter(Boolean)
 			.join("\n\n") || null;

@@ -9,9 +9,11 @@ const {
 } = require("./lib/steps-owed.js");
 const { caught } = require("./lib/caught.js");
 
-const USAGE =
-	'usage: steps-owed.js list | clear <tag> <act|choice|notice> "<text>" | decline <tag> "<text>"';
+const DECLINE_SYNTAX =
+	'decline <tag> "<text>" [--revisit <figure> --over <number> --source <ruling>]';
+const USAGE = `usage: steps-owed.js list | clear <tag> <act|choice|notice> "<text>" | ${DECLINE_SYNTAX}`;
 
+/** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
 	usage: USAGE,
 	commands: {
@@ -20,7 +22,11 @@ const CLI = {
 			usage: 'usage: steps-owed.js clear <tag> <act|choice|notice> "<text>"',
 			min: 3,
 		},
-		decline: { usage: 'usage: steps-owed.js decline <tag> "<text>"', min: 2 },
+		decline: {
+			usage: `usage: steps-owed.js ${DECLINE_SYNTAX}`,
+			min: 2,
+			flags: { "--revisit": "value", "--over": "value", "--source": "value" },
+		},
 	},
 };
 
@@ -37,7 +43,7 @@ function main(argv) {
 	}
 
 	if (cmd === "clear") return runClear(root, rest);
-	if (cmd === "decline") return runDecline(root, rest);
+	if (cmd === "decline") return runDecline(root, rest, parsed.flags);
 
 	throw new Error(`parse let through an unhandled command: ${cmd}`);
 }
@@ -62,16 +68,38 @@ function runClear(root, rest) {
 }
 
 /**
+ * @param {Record<string, string | true>} flags
+ * @returns {import("./lib/steps-owed.js").Revisit | undefined}
+ */
+function readRevisitFlags(flags) {
+	const given = ["--revisit", "--over", "--source"].filter((f) => f in flags);
+	if (given.length === 0) return;
+	if (given.length < 3)
+		throw new Error("--revisit, --over and --source go together, all three");
+	const over = String(flags["--over"]);
+	return {
+		figure: String(flags["--revisit"]),
+		over: /^-?\d+(\.\d+)?$/.test(over) ? Number(over) : Number.NaN,
+		source: String(flags["--source"]),
+	};
+}
+
+/**
  * @param {string} root
  * @param {string[]} rest
+ * @param {Record<string, string | true>} flags
  * @returns {number}
  */
-function runDecline(root, rest) {
+function runDecline(root, rest, flags) {
 	const [tag, text] = rest;
 	if (tag === undefined || text === undefined)
 		throw new Error("parse passed decline too few arguments despite min: 2");
 	try {
-		const ok = declineStepOwed(root, { tag, text });
+		const ok = declineStepOwed(root, {
+			tag,
+			text,
+			revisit: readRevisitFlags(flags),
+		});
 		writeFd(1, ok ? `declined ${tag} [choice]\n` : "no matching entry\n");
 		return ok ? 0 : 1;
 	} catch (err) {

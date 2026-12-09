@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { errorLog } from "./lib/arbiter-core.js";
+import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { adopterFixtures, writeJson } from "./lib/plugin-state-testkit.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -513,6 +514,84 @@ describe("guard-plugin-gap.js surfaces stepsOwed (#248)", () => {
 		const text = report({ root, pluginRoot, configDir });
 		expect(text).not.toContain("supply behind pin");
 		expect(text).toContain("[notice] (v1.1.9) fyi");
+	});
+});
+
+describe("guard-plugin-gap.js re-reads a declined choice's revisit condition (#7428)", () => {
+	const revisit = {
+		figure: "gate-run-recent-max-s",
+		over: 60,
+		source: "workflow-core#5469",
+	};
+	const declinedWithRuns = (runS: number) => {
+		const at = fixture({
+			pinRef: "v1.1.8",
+			installedVersion: "1.1.8",
+			supplyTag: "v1.1.8",
+		});
+		execFileSync("git", ["init", "-q"], { cwd: at.root });
+		const log = gateRunLogPath(at.root);
+		if (log === null) throw new Error("no gate log path");
+		const row = JSON.stringify({
+			at: "2026-12-09T00:00:00Z",
+			repo: gateRepoName(at.root),
+			command: "sh test.sh",
+			runS,
+			outcome: "pass",
+		});
+		fs.writeFileSync(log, new Array(5).fill(row).join("\n"));
+		appendStepsOwed(at.root, "v3.0.0", [{ type: "choice", text: "canary" }]);
+		declineStepOwed(at.root, { tag: "v3.0.0", text: "canary", revisit });
+		return at;
+	};
+	const configOf = (root: string) =>
+		path.join(root, ".claude/workflow-core.json");
+
+	it("stays silent while the figure is at or under its threshold", () => {
+		expect(report(declinedWithRuns(60))).toBeNull();
+	});
+
+	it("names the choice, the reading, the ruling and both routes once the figure is over", () => {
+		const at = declinedWithRuns(103);
+		const text = report(at) ?? "";
+		const cli = `${at.pluginRoot}/scripts/steps-owed.js`;
+		expect(text).toContain("revisit condition is met");
+		expect(text).toContain("[choice] (v3.0.0) canary");
+		expect(text).toContain(
+			"gate-run-recent-max-s is 103, over the 60 that workflow-core#5469 set",
+		);
+		expect(text).toContain(`node ${cli} clear v3.0.0 choice canary`);
+		expect(text).toContain(
+			`node ${cli} decline v3.0.0 canary --revisit gate-run-recent-max-s --over <number> --source <ruling>`,
+		);
+	});
+
+	it("says so, with a placeholder figure to re-decline under, where the revisit names a figure this plugin does not read", () => {
+		const at = declinedWithRuns(10);
+		const cfg = JSON.parse(fs.readFileSync(configOf(at.root), "utf8"));
+		cfg.stepsOwed[0].revisit.figure = "retired-figure";
+		fs.writeFileSync(configOf(at.root), JSON.stringify(cfg));
+		const text = report(at) ?? "";
+		expect(text).toContain(
+			'its revisit names "retired-figure", a figure this plugin does not read',
+		);
+		expect(text).toContain("--revisit <figure> --over <number>");
+	});
+
+	it("says so where the figure's log cannot be read", () => {
+		const at = declinedWithRuns(10);
+		const log = gateRunLogPath(at.root) ?? "";
+		fs.rmSync(log);
+		fs.mkdirSync(log);
+		expect(report(at)).toContain(
+			"workflow-core#5469's condition goes unchecked",
+		);
+	});
+
+	it("reports nothing of stepsOwed where the config does not parse", () => {
+		const at = declinedWithRuns(103);
+		fs.writeFileSync(configOf(at.root), "{not json");
+		expect(report(at)).toBeNull();
 	});
 });
 

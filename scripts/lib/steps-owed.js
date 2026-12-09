@@ -3,10 +3,25 @@ const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
+const { REVISIT_FIGURE_NAMES } = require("./revisit-figures.js");
 
-/** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean}} StepOwed */
+/** @typedef {{figure: string, over: number, source: string}} Revisit */
+/** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean, revisit?: Revisit}} StepOwed */
+
+/** @param {unknown} r @returns {r is Revisit} */
+function isRevisit(r) {
+	return (
+		isObject(r) &&
+		typeof r.figure === "string" &&
+		r.figure.length > 0 &&
+		typeof r.over === "number" &&
+		Number.isFinite(r.over) &&
+		typeof r.source === "string" &&
+		r.source.length > 0
+	);
+}
 
 /** @param {unknown} e @returns {e is StepOwed} */
 function isValidEntry(e) {
@@ -18,7 +33,8 @@ function isValidEntry(e) {
 		STEP_TYPES.includes(/** @type {any} */ (r.type)) &&
 		typeof r.text === "string" &&
 		r.text.length > 0 &&
-		(!("declined" in r) || typeof r.declined === "boolean")
+		(!("declined" in r) || typeof r.declined === "boolean") &&
+		(!("revisit" in r) || isRevisit(r.revisit))
 	);
 }
 
@@ -95,10 +111,23 @@ function clearStepOwed(root, { tag, type, text }) {
 	return true;
 }
 
-/** @param {string} root @param {{tag: string, text: string}} at */
-function declineStepOwed(root, { tag, text }) {
+/**
+ * @param {string} root
+ * @param {{tag: string, text: string, revisit?: Revisit}} at
+ */
+function declineStepOwed(root, { tag, text, revisit }) {
 	if (!tag || !text)
 		throw new Error("decline needs a tag and the choice's exact text");
+	if (revisit !== undefined) {
+		if (!REVISIT_FIGURE_NAMES.includes(revisit.figure))
+			throw new Error(
+				`unknown revisit figure ${JSON.stringify(revisit.figure)}; one of: ${REVISIT_FIGURE_NAMES.join(", ")}`,
+			);
+		if (!isRevisit(revisit))
+			throw new Error(
+				"a revisit needs a figure, a finite number to be over, and the ruling that set it",
+			);
+	}
 	const { path: file, config } = readConfigRaw(root);
 	const raw = Array.isArray(config.stepsOwed) ? config.stepsOwed : [];
 	const i = raw.findIndex(
@@ -110,7 +139,10 @@ function declineStepOwed(root, { tag, text }) {
 	);
 	if (i === -1) return false;
 	const next = raw.slice();
-	next[i] = { ...next[i], declined: true };
+	const { revisit: _dropped, ...entry } = next[i];
+	next[i] = revisit
+		? { ...entry, declined: true, revisit }
+		: { ...entry, declined: true };
 	writeStepsOwed(file, config, next);
 	return true;
 }
