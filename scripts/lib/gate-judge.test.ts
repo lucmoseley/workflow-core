@@ -704,6 +704,22 @@ describe("a write route's reading", () => {
 		expect(r.refusal).toContain("question 2:");
 	});
 
+	it("says what the model read for a time wait no basis names and a restated basis", () => {
+		const r = write(
+			`${WAIT}\n**Gate basis:** the ticket asks\n`,
+			buildReading(
+				[{ ...buildWait(WAIT, "500 ticks"), on: "time" }],
+				[{ basis: "the ticket asks", class: "restated" }],
+			),
+		);
+		expect(r.refusal).toContain(
+			'- "500 ticks" is a window the model read as a wait on time passing, and no basis names it (question 1: does this body make work wait on time passing or on data accumulating?)',
+		);
+		expect(r.refusal).toContain(
+			`- the basis "the ticket asks" reads as restated, repeating the window or its own ticket's ask (question 2: does each \`**Gate basis:**\` line derive its window from a count or a measured figure with a source?)`,
+		);
+	});
+
 	it("refuses on both readings in one message, the pattern faults first", () => {
 		const r = write(`${Gate}\n\n${WAIT}\n`, Found);
 		expect(r.advice).toBe("");
