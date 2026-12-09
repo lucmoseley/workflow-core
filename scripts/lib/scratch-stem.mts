@@ -14,12 +14,18 @@ export function scratchStem(
 	return `${reviewSuffix(session).slice(1)}-${tag}`;
 }
 
-const buildStemLine = (stem: string) =>
-	`Scratch stem: \`${stem}\`. End every scratch file name you choose in \`-${stem}\` before the extension — \`notes-${stem}.md\` — whatever writes it: Write, a shell redirect, a script (\`docs/agents/rules/job-dir-scratch.txt\`).`;
+const buildStemLine = (stem: string, paths: (text: string) => string) =>
+	paths(
+		`Scratch stem: \`${stem}\`. End every scratch file name you choose in \`-${stem}\` before the extension — \`notes-${stem}.md\` — whatever writes it: Write, a shell redirect, a script (\`docs/agents/rules/job-dir-scratch.txt\`).`,
+	);
 
-export function withStem(prompt: string, stem: string): string {
+export function withStem(
+	prompt: string,
+	stem: string,
+	paths = (text: string) => text,
+): string {
 	const copied = prompt.replace(STEM_LINE_RE, "");
-	return `${copied.trimEnd()}\n\n${buildStemLine(stem)}\n`;
+	return `${copied.trimEnd()}\n\n${buildStemLine(stem, paths)}\n`;
 }
 
 export function hasStemEnding(name: string, session: string): boolean {

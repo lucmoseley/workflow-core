@@ -30,13 +30,14 @@ const { scratchStem, withStem } = require("./scratch-stem.mts");
 /**
  * @param {Record<string, unknown>} call
  * @param {string | null} stem
+ * @param {(text: string) => string} paths
  * @returns {Record<string, unknown>}
  */
-function buildStemmedCall(call, stem) {
+function buildStemmedCall(call, stem, paths) {
 	if (stem === null || typeof call.prompt !== "string" || !call.prompt.trim())
 		return call;
 	if (SHELL_LESS_TYPES.has(agentTypeOf(call))) return call;
-	return { ...call, prompt: withStem(call.prompt, stem) };
+	return { ...call, prompt: withStem(call.prompt, stem, paths) };
 }
 
 const WATCHER = path.resolve(__dirname, "..", "watch-artefact.js");
@@ -66,12 +67,21 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, table: ModelTable | null}} opts
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, paths?: (text: string) => string, table: ModelTable | null}} opts
  * @returns {null | {artefact: string | null, rules: string[], context: string, updatedInput?: Record<string, unknown>}}
  */
 function rewrite(
 	input,
-	{ file, burn, home, inherited = "", job = false, stem = null, table },
+	{
+		file,
+		burn,
+		home,
+		inherited = "",
+		job = false,
+		stem = null,
+		paths = (text) => text,
+		table,
+	},
 ) {
 	if (input === null || typeof input !== "object") return null;
 	const asked = /** @type {Record<string, unknown>} */ (input);
@@ -98,7 +108,7 @@ function rewrite(
 		call = remapped.input;
 		notes.push(remapped.note);
 	}
-	call = buildStemmedCall(call, stem);
+	call = buildStemmedCall(call, stem, paths);
 
 	const tier = tierDeparture(asked);
 	if (tier) {
@@ -243,6 +253,7 @@ function decide(_prompt, ctx) {
 			inherited,
 			job: isBackgroundJob(ctx.env),
 			stem: scratchStem(ctx.session),
+			paths: ctx.corePaths,
 			table,
 		});
 	} catch (e) {
