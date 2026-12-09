@@ -379,7 +379,7 @@ const basisRule = () =>
 
 const ISSUE_REF_RE = /#(\d+)\b/g;
 const REPO_BEFORE_REF_RE = /[\w.-]$/;
-const SHA_RE = new RegExp(
+const SHA_WORD_RE = new RegExp(
 	`\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}\\b`,
 );
 const REPO_PATH_RE = /\/[\w-]+\.[a-z]+\b/;
@@ -465,7 +465,7 @@ function warrantOf(basis, own) {
 function ownWarrantOf(basis, refs) {
 	const sourced =
 		refs.length > 0 ||
-		SHA_RE.test(basis) ||
+		SHA_WORD_RE.test(basis) ||
 		REPO_PATH_RE.test(basis.replace(URL_RE, "")) ||
 		CODE_SPAN_RE.test(basis);
 	if (!sourced) return null;
