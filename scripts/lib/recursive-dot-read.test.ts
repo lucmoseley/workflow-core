@@ -143,7 +143,6 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"the long spelling",
 		],
 		["grep -rn PAT ./", "grep -rn PAT <EXP>", "`./` as the root"],
-		["rg -l PAT .", "rg -l PAT <EXP>", "rg, which is recursive with no flag"],
 		[
 			"grep -rn -e PAT .",
 			"grep -rn -e PAT <EXP>",
@@ -185,14 +184,14 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"a flock -c string's second command",
 		],
 		[
-			'flock /l -c "true\nrg gp_begin"',
-			"rg gp_begin <EXP>",
-			"a flock -c string's path-less rg",
+			'flock /l -c "true\ngrep -r gp_begin"',
+			"grep -r gp_begin <EXP>",
+			"a flock -c string's path-less grep",
 		],
 		[
-			'flock /l -c "true; rg gp_begin"',
-			"rg gp_begin <EXP>",
-			"a flock -c string's path-less rg after a `;`",
+			'flock /l -c "true; grep -r gp_begin"',
+			"grep -r gp_begin <EXP>",
+			"a flock -c string's path-less grep after a `;`",
 		],
 		[
 			"grep -rn @CMD@ .",
@@ -210,28 +209,26 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"-T is grep's --initial-tab and takes no value",
 		],
 		[
-			"rg -r X PAT .",
-			"rg -r X PAT <EXP>",
-			"-r is rg's --replace and DOES take one",
-		],
-		[
 			"grep -rn PAT .\necho done",
 			"grep -rn PAT <EXP>\necho done",
 			"a command of two lines, led by both",
 		],
-		["rg PAT", "rg PAT <EXP>", "rg with no path, which searches ."],
 		["grep -rn PAT", "grep -rn PAT <EXP>", "grep -r with no path"],
 		[
-			"rg -n PAT | head -3",
-			"rg -n PAT <EXP> | head -3",
+			"grep -rn PAT | head -3",
+			"grep -rn PAT <EXP> | head -3",
 			"no path, with a pipe after the search, kept",
 		],
 		[
-			"ls; rg 'a b' 2>/dev/null",
-			"ls; rg 'a b' 2>/dev/null <EXP>",
+			"ls; grep -r 'a b' 2>/dev/null",
+			"ls; grep -r 'a b' 2>/dev/null <EXP>",
 			"no path, quoted and redirected, in a later segment",
 		],
-		["rg -e PAT", "rg -e PAT <EXP>", "no path, the pattern given by flag"],
+		[
+			"grep -r -e PAT",
+			"grep -r -e PAT <EXP>",
+			"no path, the pattern given by flag",
+		],
 		[
 			"git log | grep -rn PAT",
 			"git log | grep -rn PAT <EXP>",
@@ -242,25 +239,10 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 			"grep -rhn PAT <EXP>",
 			"grep's -h, which is --no-filename and not help",
 		],
-		["rg --files", "rg --files <EXP>", "rg --files, which takes no pattern"],
-		[
-			"rg -r X .",
-			"rg -r X . <EXP>",
-			"-r takes X, so `.` is the pattern and no path is named",
-		],
 	])("%s → %s — %s", (command, expected) => {
 		expect(replacement(warning(command))).toBe(
 			expected.replace("<EXP>", EXPANSION),
 		);
-	});
-
-	it("says why the root costs a prompt, and names the tickets", () => {
-		const reason = warning("grep -rn PAT .");
-		expect(reason).toContain("permission prompt");
-		expect(reason).toContain("Read(./.env)");
-		expect(reason).toContain("#2717");
-		expect(reason).toContain("#482");
-		expect(reason).toContain(repo);
 	});
 
 	it.each([
@@ -272,21 +254,10 @@ describe("a recursive search rooted at . is warned on, led by the fix", () => {
 		);
 	});
 
-	it("says grep reads what git ignores, and rg is not told so, since it skips it (#1731)", () => {
-		const ignored = "Yours also reads what git ignores: node_modules";
-		expect(warning("grep -rn PAT .")).toContain(ignored);
-		expect(warning("rg -l PAT .")).not.toContain(ignored);
-	});
-
-	it("names the session's permission mode, reading an absent one as default (#1731)", () => {
-		expect(warning("grep -rn PAT .")).toContain("`default` permission");
-		expect(saidIn("grep -rn PAT .", "acceptEdits")).toContain(
-			"`acceptEdits` permission",
+	it("says grep reads what git ignores (#1731)", () => {
+		expect(warning("grep -rn PAT .")).toContain(
+			"Yours also reads what git ignores: node_modules",
 		);
-	});
-
-	it("says the rewrite widens an rg search, which skips hidden dirs by default", () => {
-		expect(warning("rg -l PAT .")).toContain("WIDENS");
 	});
 
 	it("leaves out a tracked root file the working tree no longer holds", () => {
@@ -328,13 +299,6 @@ describe("a search that does not read the whole project directory passes untouch
 			"the parent directory, which is a different tree entirely",
 		],
 		["grep -d recurse PAT .", "recursion this guard does not read"],
-		["git log | rg PAT", "no path, fed by a pipe, so rg reads stdin"],
-		["rg PAT < /tmp/f", "no path, fed by a redirect"],
-		[
-			'echo "rg PAT"; rg PAT',
-			"the search's text twice, so which one runs is unreadable",
-		],
-		["git ls-files | xargs rg PAT", "no path, handed its paths by xargs"],
 		["grep PAT", "no path and not recursive, so grep reads stdin"],
 		["rg --version", "no search at all"],
 		["/usr/bin/grep -rn PAT .", "a path-spelled command word"],
@@ -372,6 +336,10 @@ describe("a search that does not read the whole project directory passes untouch
 			"a quoted root, which the raw string does not carry as a standalone word",
 		],
 		["grep -rn PAT . <ROOT>", "the root named twice, . once and in full once"],
+		[
+			'echo "grep -r PAT"; grep -r PAT',
+			"the search's text twice, so which one runs is unreadable",
+		],
 	])("%s — %s gets no rewrite", (command) => {
 		const context = warning(command.replace("<ROOT>", repo));
 		expect(context).not.toContain("That is your search with its root expanded");
@@ -385,16 +353,18 @@ describe("a search that does not read the whole project directory passes untouch
 	});
 });
 
-describe("auto and bypassPermissions, which show no prompt (#1731)", () => {
-	it.each(["auto", "bypassPermissions"])(
-		"%s passes rg and warns grep without naming a prompt",
+describe("rg at the root, which skips what git ignores, passes in every mode (#7229)", () => {
+	it.each(["default", "acceptEdits", "auto", "bypassPermissions"])(
+		"%s passes rg and warns grep alike",
 		(permissionMode) => {
-			for (const command of ["rg -l PAT .", "rg PAT"])
+			for (const command of [
+				"rg -l PAT .",
+				"rg PAT",
+				"git log | rg PAT",
+				"rg -e PAT -- .",
+			])
 				expect(saidIn(command, permissionMode)).toBe("");
-			const reason = saidIn("grep -rn PAT .", permissionMode);
-			expect(reason).toContain("That is your search with its root expanded");
-			expect(reason).not.toContain("permission prompt");
-			expect(reason).toContain(
+			expect(saidIn("grep -rn PAT .", permissionMode)).toContain(
 				"Yours also reads what git ignores: node_modules",
 			);
 			expect(logs).toEqual([]);
@@ -508,11 +478,6 @@ describe("a search clear of the heavy trees is handed no rule", () => {
 		expect(logs).toEqual([]);
 	});
 
-	it("rg PAT . — rg at the root, which skips what git ignores", () => {
-		expect(saidIn("rg PAT .", "auto")).toBe("");
-		expect(logs).toEqual([]);
-	});
-
 	it("reaches a grep at the root spelled from a subdirectory", () => {
 		const cwd = path.join(repo, "app");
 		expect(warning("grep -rn PAT ..", { cwd })).toContain(ruleText);
@@ -581,11 +546,16 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		expect(logs).toEqual([]);
 	});
 
-	it("reads rg's -T as taking a value", () => {
-		expect(replacement(warning("rg -T md PAT"))).toBe(
-			`rg -T md PAT ${EXPANSION}`,
-		);
-	});
+	it.each([
+		["rg -T md node_modules", "-T"],
+		["rg -r X node_modules", "-r, rg's --replace"],
+	])(
+		"%s — reads rg's %s as taking a value, so node_modules is the pattern",
+		(command) => {
+			expect(emission(command)).toBeNull();
+			expect(logs).toEqual([]);
+		},
+	);
 
 	it("stands at the root where the payload's cwd reaches it through a symlink", () => {
 		const link = path.join(dir, "link");

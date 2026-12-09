@@ -9,7 +9,7 @@ const {
 const { fallbackDeny } = require("./guard-verdict.js");
 const { escapeRe } = require("./regex-group.mts");
 const { findStarts, literal, runText, scanFlags } = require("./shell-words.js");
-const { trimEndRun, trimRun } = require("./trim-run.mts");
+const { trimRun } = require("./trim-run.mts");
 const { treeOr } = require("./tree-or.js");
 const { relativeUnder } = require("./is-under.mts");
 
@@ -32,7 +32,6 @@ const PATTERN_FLAGS = ["-e", "--regexp", "-f", "--file"];
 /**
  * @typedef {object} Judgement
  * @property {"" | "root" | "bare"} fires
- * @property {string} tool
  * @property {string} typed
  * @property {string} base
  * @property {boolean} moved
@@ -44,7 +43,6 @@ const PATTERN_FLAGS = ["-e", "--regexp", "-f", "--file"];
  * @property {import("./guard-host-ports.js").TreePorts | null} tree
  * @property {string} rootReal
  * @property {boolean} atRoot
- * @property {boolean} showsPrompt
  * @property {string[]} spans
  * @property {DotReadContext} ctx
  * @property {Judgement} judgement
@@ -57,7 +55,6 @@ const PATTERN_FLAGS = ["-e", "--regexp", "-f", "--file"];
  */
 function decide(raw, ctx) {
 	if (!/grep|rg|find/.test(raw)) return null;
-	const mode = ctx.permissionMode ?? "";
 	if (!ctx.cwd) {
 		ctx.log(
 			"the payload carried no .cwd — every recursive dot search is allowed unjudged",
@@ -75,12 +72,10 @@ function decide(raw, ctx) {
 		tree,
 		rootReal,
 		atRoot: tree !== null && ctx.realpath(ctx.cwd) === rootReal,
-		showsPrompt: mode !== "auto" && mode !== "bypassPermissions",
 		spans: parsed.spans,
 		ctx,
 		judgement: {
 			fires: "",
-			tool: "",
 			typed: "",
 			base: raw,
 			moved: false,
@@ -102,15 +97,14 @@ function decide(raw, ctx) {
 	const { judgement } = scene;
 	if (!judgement.fires)
 		return judgement.heavyTree ? { injectRules: ["heavy-tree-search"] } : null;
-	return rewrite(scene, mode);
+	return rewrite(scene);
 }
 
 /**
  * @param {Scene} scene
- * @param {string} mode
  * @returns {import("./core-contract.js").CoreDecision | null}
  */
-function rewrite({ root, tree, showsPrompt, ctx, spans, judgement }, mode) {
+function rewrite({ root, tree, ctx, spans, judgement }) {
 	const { base } = judgement;
 	if (tree === null) return null;
 	const expansion = expand(tree, ctx);
@@ -131,29 +125,15 @@ function rewrite({ root, tree, showsPrompt, ctx, spans, judgement }, mode) {
 		);
 		return null;
 	}
-	let heavy = judgement.heavyTree;
-	let why = "";
-	if (judgement.tool !== "rg") {
-		heavy = true;
-		why =
-			"\nYours also reads what git ignores: node_modules, .git, build output.";
-	}
-	if (showsPrompt)
-		why += `
-It covers ${root}/.env, named by the \`Read(./.env)\` deny rule in
-.claude/settings.json, so this session's \`${mode || "default"}\` permission mode
-shows a permission prompt whether or not a .env exists (mantahostels#2717).
-Auto mode shows none (#482).`;
 	const warning = ctx.corePaths(`${unmask(rewritten, spans)}
 
-That is your search with its root expanded; yours runs as written.${why}
+That is your search with its root expanded; yours runs as written.
+Yours also reads what git ignores: node_modules, .git, build output.
 
 The expansion is git's view of the top level: it keeps .claude/, .github/
 and untracked directories, and misses gitignored paths and untracked root
-files. For \`rg\` it WIDENS the search to the hidden directories \`rg PAT .\` skips.`);
-	return heavy
-		? { injectRules: ["heavy-tree-search"], prelude: warning }
-		: { context: warning };
+files.`);
+	return { injectRules: ["heavy-tree-search"], prelude: warning };
 }
 
 /**
@@ -354,8 +334,8 @@ function judge(scene, { segment, words, runs }) {
  * @param {Scene} scene
  * @param {Search} search
  */
-const dotAllowed = ({ judgement, atRoot, showsPrompt }, { head, launched }) =>
-	(head !== "rg" || showsPrompt) &&
+const dotAllowed = ({ judgement, atRoot }, { kind, launched }) =>
+	kind.grepLike &&
 	!launched &&
 	!judgement.fires &&
 	!judgement.moved &&
@@ -368,7 +348,7 @@ const dotAllowed = ({ judgement, atRoot, showsPrompt }, { head, launched }) =>
  */
 function judgeSearch(scene, search) {
 	const { judgement } = scene;
-	const { kind, head, cwd } = search;
+	const { kind, cwd } = search;
 	const dotOk = dotAllowed(scene, search);
 	const found = scan(scene, search, dotOk);
 	if (!found.recursive || found.inert) return;
@@ -381,15 +361,13 @@ function judgeSearch(scene, search) {
 	if (!dotOk) return;
 	if (found.dotRoot) {
 		judgement.fires = "root";
-		judgement.tool = head;
 		judgement.base = search.base;
 		return;
 	}
-	if (found.bareWords !== bareCount - (found.files ? 1 : 0)) return;
-	const typed = bareSearch(scene, search, head);
+	if (found.bareWords !== bareCount) return;
+	const typed = bareSearch(scene, search);
 	if (typed === null) return;
 	judgement.fires = "bare";
-	judgement.tool = head;
 	judgement.typed = typed;
 	judgement.base = search.base;
 }
@@ -400,7 +378,6 @@ function judgeSearch(scene, search) {
  * @property {boolean} inert
  * @property {number} bareWords
  * @property {boolean} patternByFlag
- * @property {boolean} files
  * @property {boolean} heavy
  * @property {boolean} dotRoot
  */
@@ -419,7 +396,6 @@ function scan(scene, search, dotOk) {
 		inert: false,
 		bareWords: 0,
 		patternByFlag: false,
-		files: false,
 		heavy: false,
 		dotRoot: false,
 	};
@@ -439,7 +415,6 @@ function scan(scene, search, dotOk) {
  */
 function readFlag(out, kind, name) {
 	if (RECURSIVE_FLAGS.includes(name)) out.recursive = true;
-	if (name === "--files") out.files = true;
 	if (kind.inert.includes(name)) out.inert = true;
 }
 
@@ -475,21 +450,16 @@ const rootCount = (text, root) =>
 /**
  * @param {Scene} scene
  * @param {Search} search
- * @param {string} head
  */
-function bareSearch({ spans }, { segment, words, base }, head) {
+function bareSearch({ spans }, { segment, words, base, head }) {
 	for (const x of words) {
 		if (x === head) break;
 		if (afterSlash(x) === "xargs") return null;
 	}
-	if (head === "rg" && segment.includes("<")) return null;
 	const text = trimRun(asWritten(segment, spans), BASH_SPACE);
 	const at = base.indexOf(text);
 	if (!text || at < 0) return null;
 	if (base.indexOf(text, at + text.length) >= 0) return null;
-	const before = trimEndRun(base.slice(0, at), BASH_SPACE);
-	if (head === "rg" && before.endsWith("|") && !before.endsWith("||"))
-		return null;
 	return text;
 }
 
