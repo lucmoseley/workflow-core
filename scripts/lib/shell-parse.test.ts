@@ -7089,6 +7089,41 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	it.each([
+		"gh pr create -db x'",
+		"gh pr create -dwt x'",
+		"gh pr create -dbx'",
+		"gh release create v1 -dn x'",
+		"gh release create v1 -pdnx'",
+		"gh pr merge 1 -sdb x'",
+		"gh pr comment 1 -eb x'",
+		"gh pr review 1 -ab x'",
+		"gh issue create -wt x'",
+		"gh issue comment 1 -eb x'",
+		"gh secret set N -ub x'",
+	])(
+		"holds a gh prose flag bundled after argument-less short flags: %s (#6925)",
+		(opener) => {
+			expect(lines(`${opener}\ngit checkout -b evil' -- f`)).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		"gh pr create -Rb x'",
+		"gh pr create -Tb x'",
+		"gh release create v1 -Rn x'",
+		"gh pr edit 1 -db x'",
+		"gh label create x -db x'",
+		"gh pr create -bd x'",
+	])(
+		"still splits a prose letter that a value-taking or unknown flag consumes: %s (#6925)",
+		(opener) => {
+			expect(runsOf(`${opener}\ngit checkout -b evil' -- f`)).toContainEqual(
+				expect.arrayContaining(["checkout", "-b", "evil"]),
+			);
+		},
+	);
+
+	it.each([
 		"gh run download 1 -n x'",
 		"gh pr create -n x'",
 		"gh pr create --notes x'",

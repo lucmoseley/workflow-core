@@ -2546,8 +2546,34 @@ const proseFlags = (shortRe, longRe, valueRe = "") => ({
 const CLOSED_PIECES = `(?:\\$?${QUOTED}[0-9]+${SENTINEL_BYTE}|\\\\[\\s\\S])*\\$?$`;
 const ANY_PROSE_FLAGS = proseFlags("m", "message", CLOSED_PIECES);
 const GIT_PROSE_FLAGS = proseFlags("[A-Za-z]*m", "message");
-const GH_PROSE_FLAGS = proseFlags("[bt]", "body|title");
-const GH_RELEASE_PROSE_FLAGS = proseFlags("n", "notes");
+/** #6925 */
+const GH_ARGUMENTLESS_SHORTS = new Map([
+	["pr create", "defw"],
+	["pr comment", "ew"],
+	["pr merge", "dmrs"],
+	["pr review", "acr"],
+	["issue create", "ew"],
+	["issue comment", "ew"],
+	["release create", "dp"],
+	["secret set", "u"],
+]);
+
+/** @param {string} shorts @param {boolean} release @returns {ProseFlags[]} */
+function buildGhProseFlags(shorts, release) {
+	const ahead = shorts === "" ? "" : `[${shorts}]*`;
+	const sets = [ANY_PROSE_FLAGS, proseFlags(`${ahead}[bt]`, "body|title")];
+	return release ? [...sets, proseFlags(`${ahead}n`, "notes")] : sets;
+}
+
+const GH_PROSE_FLAGS = buildGhProseFlags("", false);
+// #6735
+const GH_RELEASE_PROSE_FLAGS = buildGhProseFlags("", true);
+const GH_COMMAND_PROSE_FLAGS = new Map(
+	[...GH_ARGUMENTLESS_SHORTS].map(([command, shorts]) => [
+		command,
+		buildGhProseFlags(shorts, command.startsWith("release ")),
+	]),
+);
 const GIT_MESSAGE_SUBCOMMANDS = new Set([
 	"commit",
 	"merge",
@@ -2575,6 +2601,17 @@ function isGhFlagUnsure(lits, sub) {
 	return lits.some((l) => (l.known ? l.text === "--" : !selfContained));
 }
 
+/** @param {ReturnType<typeof literal>[]} lits @returns {ProseFlags[]} */
+function ghRunProseFlags(lits) {
+	const sub = lits[1]?.known ? lits[1].text : "";
+	if (isGhFlagUnsure(lits, sub)) return [ANY_PROSE_FLAGS];
+	const verb = lits[2]?.known ? lits[2].text : "";
+	return (
+		GH_COMMAND_PROSE_FLAGS.get(`${sub} ${verb}`) ??
+		(sub === "release" ? GH_RELEASE_PROSE_FLAGS : GH_PROSE_FLAGS)
+	);
+}
+
 /** @param {string[]} run @param {string[]} spans @returns {ProseFlags[]} */
 function runProseFlags(run, spans) {
 	const { ws } = buildStrippedRun(run, spans);
@@ -2587,14 +2624,7 @@ function runProseFlags(run, spans) {
 	const named = texts.findIndex((t) => MESSAGE_COMMANDS.has(afterSlash(t)));
 	const wrappers = named < 0 ? texts : texts.slice(0, named);
 	if (wrappers.includes("eval")) return [];
-	if (head === "gh") {
-		const sub = lits[1]?.known ? lits[1].text : "";
-		if (isGhFlagUnsure(lits, sub)) return [ANY_PROSE_FLAGS];
-		// #6735
-		return sub === "release"
-			? [ANY_PROSE_FLAGS, GH_PROSE_FLAGS, GH_RELEASE_PROSE_FLAGS]
-			: [ANY_PROSE_FLAGS, GH_PROSE_FLAGS];
-	}
+	if (head === "gh") return ghRunProseFlags(lits);
 	const git = gitRunWords(ws, spans);
 	return git !== null && GIT_MESSAGE_SUBCOMMANDS.has(git.sub)
 		? [ANY_PROSE_FLAGS, GIT_PROSE_FLAGS]
