@@ -640,7 +640,7 @@ function planReading(rc, { g, iss, d, changed }) {
 	}
 	const { basis } = resolveGate(iss.body, rc.ctx.now);
 	const hasCounts = parseCounts(g.reading).length > 0;
-	const counted = hasCounts
+	const state = hasCounts
 		? planCount(rc, g, iss, basis ?? "")
 		: uncountedState(g.reading);
 	if (!basis)
@@ -650,12 +650,9 @@ function planReading(rc, { g, iss, d, changed }) {
 			sig: "gate states no basis",
 			text: `gate READING states no basis: ${shown}`,
 		});
-	else if (
-		counted === "fresh" ||
-		(counted === "unjudged" && d < GATE_FRESH_DAYS)
-	)
+	else if (state === "fresh" || (state === "unjudged" && d < GATE_FRESH_DAYS))
 		rc.excluded.add(n);
-	else if (counted === "unjudged")
+	else if (state === "unjudged")
 		add(
 			rc,
 			hasCounts
