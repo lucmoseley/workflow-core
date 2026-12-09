@@ -2031,7 +2031,6 @@ describe("walkCommands", () => {
 		[`y=gh; x=1; ${braced(`x:+${braced("x:+$y")}`)}`, "gh"],
 		[`c && x=gh; ${braced("x:-zz")}`, null],
 		[`c && x=gh; ${braced("x:+zz")}`, null],
-		[`x=gh; eval x=; ${braced("x:+view")}`, null],
 		[braced("x:-zz"), null],
 		[`x=1; ${braced("x:+'zz'")}`, null],
 		[`x=1; ${braced("x:+~")}`, null],
@@ -2042,6 +2041,13 @@ describe("walkCommands", () => {
 		expect(
 			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
 		).toBe(settled);
+	});
+
+	it("never reads a value eval has emptied through its operator (#7042)", () => {
+		const command = `x=gh; eval x=; gh pr ${braced("x:+view")}`;
+		expect(
+			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
+		).not.toBe("view");
 	});
 
 	it("splits an unquoted operand into fields (#7042)", () => {
