@@ -9,6 +9,7 @@ import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
 import { writeStubChecker } from "./lib/repo-check-launch-fake.js";
@@ -574,6 +575,20 @@ describe("repo-checks: the clobbers window", () => {
 		expect(pkg.scripts["check:clobbers"]).toMatch(/--all\b/);
 		expect(pkg.scripts["check:clobbers"]).not.toContain("--since");
 	});
+
+	it.each(REPO_CHECKS.filter((e) => e.since).map((e) => [e.id, e.script]))(
+		"lets %s take the --all its hand route appends",
+		(_id, script) => {
+			const r = keptSpawn("boundary").spawnSync(
+				process.execPath,
+				[path.join(__dirname, script), "--all", "--since", "1"],
+				{ encoding: "utf8" },
+			);
+			expect(r.stdout + r.stderr).toContain(
+				"--since and --all contradict each other",
+			);
+		},
+	);
 });
 
 describe("repo-checks: the daily cap and the lock", () => {
