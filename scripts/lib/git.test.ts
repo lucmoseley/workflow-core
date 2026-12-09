@@ -27,6 +27,16 @@ import {
 
 const ROOT = path.resolve(__dirname, "../..");
 
+const TRACKED_SCRIPTS = [
+	"ls-files",
+	"-z",
+	"--",
+	"scripts/*.js",
+	"scripts/*.mts",
+	".claude/skills/*/scripts/*.js",
+	".claude/skills/*/scripts/*.mts",
+];
+
 const readTrackedScripts = (lsFiles: string[], exempt: Set<string>) =>
 	execFileSync("git", lsFiles, {
 		cwd: ROOT,
@@ -180,17 +190,7 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 
 	it("finds none in a tracked script", () => {
 		const files = readTrackedScripts(
-			[
-				"ls-files",
-				"-z",
-				"--",
-				"scripts/*.js",
-				"scripts/*.mts",
-				".claude/skills/*/scripts/*.js",
-				".claude/skills/*/scripts/*.mts",
-				"scripts/*.ts",
-				":!scripts/*.test.ts",
-			],
+			TRACKED_SCRIPTS,
 			new Set(["scripts/lib/git.js"]),
 		);
 		expect(offendersIn(files, unwrappedLines)).toEqual([]);
@@ -225,16 +225,7 @@ describe('no literal "git" as a spawn\'s first argument (#2636)', () => {
 
 	it("finds none in a tracked script under scripts/, inline node in a hook included", () => {
 		const files = readTrackedScripts(
-			[
-				"ls-files",
-				"-z",
-				"--",
-				"scripts/*.js",
-				"scripts/*.mts",
-				"scripts/*.sh",
-				".claude/skills/*/scripts/*.js",
-				".claude/skills/*/scripts/*.mts",
-			],
+			[...TRACKED_SCRIPTS, "scripts/*.sh"],
 			exempt,
 		);
 		expect(offendersIn(files, gitLiteralLines)).toEqual([]);
@@ -261,18 +252,7 @@ describe("no `--git-common-dir` read outside gitCommonDir (#2737, #3066)", () =>
 	});
 
 	it("finds none in a tracked script", () => {
-		const files = readTrackedScripts(
-			[
-				"ls-files",
-				"-z",
-				"--",
-				"scripts/*.js",
-				"scripts/*.mts",
-				".claude/skills/*/scripts/*.js",
-				".claude/skills/*/scripts/*.mts",
-			],
-			exempt,
-		);
+		const files = readTrackedScripts(TRACKED_SCRIPTS, exempt);
 		expect(offendersIn(files, commonDirLines)).toEqual([]);
 	});
 });
@@ -298,24 +278,13 @@ describe("no `rev-parse … ^{commit}` probe outside readCommit (#3068, #3396)",
 	});
 
 	it("finds none in a tracked script", () => {
-		const files = readTrackedScripts(
-			[
-				"ls-files",
-				"-z",
-				"--",
-				"scripts/*.js",
-				"scripts/*.mts",
-				".claude/skills/*/scripts/*.js",
-				".claude/skills/*/scripts/*.mts",
-			],
-			exempt,
-		);
+		const files = readTrackedScripts(TRACKED_SCRIPTS, exempt);
 		expect(offendersIn(files, probeLines)).toEqual([]);
 	});
 });
 
 describe("one sha shape, git.js's SHA_SHAPE (#6905)", () => {
-	it("takes git's 7-hex floor up to a full SHA-256 name", () => {
+	it("takes git's default 7-hex abbreviation up to a full SHA-256 name", () => {
 		expect(SHA_RE.test("a".repeat(6))).toBe(false);
 		expect(SHA_RE.test("a".repeat(7))).toBe(true);
 		expect(SHA_RE.test("a".repeat(40))).toBe(true);
@@ -337,17 +306,7 @@ describe("one sha shape, git.js's SHA_SHAPE (#6905)", () => {
 
 	it("finds none in a tracked script outside git.js", () => {
 		const files = readTrackedScripts(
-			[
-				"ls-files",
-				"-z",
-				"--",
-				"scripts/*.js",
-				"scripts/*.mts",
-				".claude/skills/*/scripts/*.js",
-				".claude/skills/*/scripts/*.mts",
-				"scripts/*.ts",
-				":!scripts/*.test.ts",
-			],
+			[...TRACKED_SCRIPTS, "scripts/*.ts", ":!scripts/*.test.ts"],
 			new Set(["scripts/lib/git.js"]),
 		);
 		expect(offendersIn(files, shapeLines)).toEqual([]);

@@ -1256,6 +1256,12 @@
 					"text": "A vitest run outside"
 				},
 				{
+					"id": "vitest-wrapper-refused",
+					"core": "guard-vitest-wrapper",
+					"kind": "deny",
+					"text": "A bare vitest one-shot is refused"
+				},
+				{
 					"id": "root-find",
 					"core": "guard-root-find",
 					"kind": "deny",
