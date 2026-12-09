@@ -1345,9 +1345,7 @@ describe("the basis limb (#672)", () => {
 		const unnamedToo = readDenyReason(
 			`${create} --body-file - <<'BODY'\n${lapsing}\n\nre-run the census after a week live\nBODY`,
 		);
-		expect(unnamedToo).toContain(
-			"whose gate's basis does not hold up as written",
-		);
+		expect(unnamedToo).toContain("whose gate does not hold up as written");
 		expect(unnamedToo.split("Ask of the window")).toHaveLength(2);
 		expect(unnamedToo).not.toContain("whose gate date lapses");
 		expect(unnamedToo).not.toContain(unbased);
@@ -1369,17 +1367,29 @@ describe("the basis limb (#672)", () => {
 			`${create} --body-file - <<'BODY'\n**Gated on:** the repo is created — abandon if: 7 days pass after the repo is created, or 3 days pass with no reply\n**Gate basis:** the vendor answers in 3 days (#790)\nBODY`,
 		);
 		expect(unnamed).toContain(
-			"whose gate window is one its `**Gate basis:**` line does not name",
+			"whose body sets a wait its `**Gate basis:**` line does not name",
 		);
 		expect(unnamed).toContain("Ask of the window");
 		expect(unnamed).not.toContain(unbased);
+	});
+
+	it("heads a refusal mixing based kinds on the gate, each next step once (#6990)", () => {
 		const both = readDenyReason(
 			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-09-29 — a day live\n**Gate basis:** the body asks for a day\n\nre-run the census after a week live\nBODY`,
 		);
-		expect(both).toContain("whose gate's basis does not hold up as written");
+		expect(both).toContain("whose gate does not hold up as written");
 		expect(both).toContain("which carries no warrant");
 		expect(both).toContain('"a week", a window');
 		expect(both.split("Ask of the window")).toHaveLength(2);
+	});
+
+	it("keeps the no-basis header wherever a no-basis fault stands beside another (#6990)", () => {
+		const out = readDenyReason(
+			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\nBODY`,
+		);
+		expect(out).toContain(unbased);
+		expect(out).toContain("lapses at 16:00Z the day before");
+		expect(out.split("Ask of the window")).toHaveLength(2);
 	});
 
 	it("allows the same bodies once a basis is written, and a measurement window", () => {

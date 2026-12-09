@@ -1,6 +1,7 @@
 const { WRITE_BOUND_MS, readGateWrite } = require("./gate-judge.js");
 const {
 	MAP_LABEL,
+	MISMATCH_FIX,
 	openMapsArgs,
 	secondMapVerdict,
 	selfReviewRefusal,
@@ -110,7 +111,7 @@ const GATE_LEADS = {
 		next: ASK_OF_WINDOW,
 	},
 	"unnamed-window": {
-		head: "whose gate window is one its `**Gate basis:**` line does not name",
+		head: "whose body sets a wait its `**Gate basis:**` line does not name",
 		next: ASK_OF_WINDOW,
 	},
 	"no-warrant": {
@@ -119,7 +120,7 @@ const GATE_LEADS = {
 	},
 	"window-mismatch": {
 		head: "whose `**Gate basis:**` figures give a different window from the one it states",
-		next: "Re-gate to the window the basis's own figures give, or correct the figures.",
+		next: `${MISMATCH_FIX.charAt(0).toUpperCase()}${MISMATCH_FIX.slice(1)}.`,
 	},
 	"early-lapse": {
 		head: "whose gate date lapses before the moment its own words name",
@@ -133,11 +134,11 @@ const GATE_LEADS = {
 function gateHead(kinds) {
 	if (kinds.includes("no-basis")) return GATE_LEADS["no-basis"].head;
 	if (kinds.length === 1) return GATE_LEADS[kinds[0]].head;
-	return "whose gate's basis does not hold up as written";
+	return "whose gate does not hold up as written";
 }
 
 /** @param {[RefusedKind, ...RefusedKind[]]} kinds */
-function gateLead(kinds) {
+function buildGateLead(kinds) {
 	const next = new Set(kinds.map((k) => GATE_LEADS[k].next).filter(Boolean));
 	return [`This files an issue ${gateHead(kinds)}: @CMD@`, ...next].join(
 		"\n\n",
@@ -458,7 +459,7 @@ function judgeBasis(run, echoed, text) {
 	deny(
 		run.ctx,
 		echoed,
-		`${gateLead(kinds)}
+		`${buildGateLead(kinds)}
 
 It carries ${refusal}`,
 	);
