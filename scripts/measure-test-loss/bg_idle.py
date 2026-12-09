@@ -5,13 +5,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
 from blocked import COMMIT_CLASS, is_wait, test_kind
-from corpus import epoch
+from corpus import NOTICE, epoch
 
 ASSISTANT = '"role":"assistant"'
 RESULT = '"tool_result"'
 # guess, #2812
 ROLE_WITHIN = 600
-NOTICE = "<task-notification>"
 
 
 def union_s(spans):
