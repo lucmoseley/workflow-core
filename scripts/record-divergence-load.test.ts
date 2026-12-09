@@ -49,6 +49,7 @@ describe("record-divergence.js's per-call cost (#2899)", () => {
 			"lib/divergence-row.js",
 			"lib/entry-input.js",
 			"lib/json-shape.mts",
+			"lib/noop.js",
 			"lib/outcome-error.js",
 			"lib/read-fd.js",
 			"record-divergence.js",
