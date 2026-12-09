@@ -1,7 +1,7 @@
 const { takesLabel } = require("./takes-label.js");
 
 /**
- * @typedef {{ openSteps: number }} Steps
+ * @typedef {{ openSteps: number, openChildren: number, openHandedOff: number }} Steps
  * @typedef {{ has: string, takes: string, when?: (s: Steps) => boolean,
  *   why: string }} Contradiction
  */
@@ -22,7 +22,16 @@ const CONTRADICTIONS = [
 		has: "wayfinder:map",
 		takes: takesLabel("children"),
 		when: (s) => s.openSteps > 0,
-		why: "/wayfinder works the map itself while any open child carries a wayfinder:<type>",
+		why: "/wayfinder works the map itself while a wayfinder:<type> child other than a build is open",
+	},
+	{
+		has: "wayfinder:map",
+		takes: takesLabel("wayfinder"),
+		when: (s) =>
+			s.openSteps === 0 &&
+			s.openHandedOff > 0 &&
+			s.openHandedOff === s.openChildren,
+		why: "no open child is a step of its route — each is a build, spec or brief another command takes — so the map is a container until they close (#7431)",
 	},
 	{
 		has: "manual-finding",
@@ -32,7 +41,7 @@ const CONTRADICTIONS = [
 ];
 
 /** @type {Steps} */
-const NEW_ISSUE = { openSteps: 0 };
+const NEW_ISSUE = { openSteps: 0, openChildren: 0, openHandedOff: 0 };
 
 /**
  * @param {string[]} labels

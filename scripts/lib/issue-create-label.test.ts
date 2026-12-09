@@ -2108,6 +2108,26 @@ describe("a contradicted label pair (#5935)", () => {
 		]);
 	});
 
+	it("allows takes:wayfinder onto a map, recording that its open children went unread (#7431)", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:wayfinder", shared, {
+				labels: { 12: ["wayfinder:map"] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([
+			"takes:wayfinder with wayfinder:map on #12 turns on its open children, which a relabel does not read — allowed unchecked",
+		]);
+	});
+
+	it("allows takes:wayfinder onto an issue that is no map, recording nothing (#7431)", () => {
+		expect(
+			verdict("gh issue edit 12 --add-label takes:wayfinder", shared, {
+				labels: { 12: ["wayfinder:grilling"] },
+			}),
+		).toBe("allow");
+		expect(readFaults()).toEqual([]);
+	});
+
 	it("fails open, recorded, where the issue's labels cannot be fetched", () => {
 		expect(
 			verdict("gh issue edit 12 --add-label takes:implement", shared, {

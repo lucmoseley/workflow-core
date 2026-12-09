@@ -16,6 +16,6 @@
 
 **`takes:children` marks a container** — an open issue whose every remaining action sits on its open sub-issues.
 
-**A `wayfinder:map` is never a container** while any open child carries a `wayfinder:<type>`: `/wayfinder <n>` works the map itself, so a map takes `takes:wayfinder`. **The exception is the exhausted many-destination map** — no open child carrying a `wayfinder:<type>`, each a spec or a `kind:brief` — which takes `takes:children` (#578).
+**A `wayfinder:map` is never a container** while any open child is a step of its route — a `wayfinder:<type>` that is not a build: `/wayfinder <n>` works the map itself, so a map takes `takes:wayfinder`. **A map whose open children are all builds, specs or `kind:brief`s takes `takes:children`**: the exhausted many-destination map (#578), and a map waiting on its builds (#7431). `check-issue-labels.js` flags either label held against its children.
 
 A spec whose tickets are all *closed* is not a container either — nothing open carries its residual, so someone must decide whether it is discharged. That is `takes:triage`.
