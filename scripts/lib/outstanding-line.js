@@ -26,7 +26,7 @@ const RANGE_RE =
 const hexWord = (lead) =>
 	new RegExp(`(?<![\\w-])${lead}${SHA_SHAPE}(?![\\w-])`);
 const HEX_WORD_RE = hexWord("");
-const SHA_RE = hexWord("(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])");
+const SHA_WORD_RE = hexWord("(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])");
 const MARKER_RE = /^[ \t]*\*\*Outstanding:\*\*(.*)$/;
 const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
 
@@ -61,7 +61,7 @@ function trackerOf(tracker) {
 const isNothing = (text) => NOTHING_RE.test(text.trim());
 
 /** @param {string} text */
-const hasSha = (text) => SHA_RE.test(text);
+const hasSha = (text) => SHA_WORD_RE.test(text);
 
 /**
  * @param {string} text
@@ -153,7 +153,7 @@ function buildShapeReason(fragment, fallback) {
 	const outside = withoutGists(fragment);
 	if (RANGE_RE.test(outside))
 		return "a range is not an item: list each issue as its own `#N (gist)`";
-	if (SHA_RE.test(outside))
+	if (SHA_WORD_RE.test(outside))
 		return "a commit sha goes on another line of the comment, never on this one";
 	return fallback;
 }
