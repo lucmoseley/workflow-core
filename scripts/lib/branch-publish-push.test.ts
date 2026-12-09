@@ -11,6 +11,7 @@ import {
 	worktree,
 } from "./branch-publish-testkit.ts";
 import { readRuleText } from "./rule-text.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 branchPublishFixture();
 
@@ -169,11 +170,11 @@ describe("a settled variable beside a brace stays as typed (#6827)", () => {
 			"pushes to a ref this guard cannot read",
 		],
 		[
-			`x=:; git push origin ${"$"}{x}{x,main}`,
+			`x=:; git push origin ${braced("x")}{x,main}`,
 			"pushes to a ref this guard cannot read",
 		],
 		[
-			`x=ma; git push origin :${"$"}{x}{in,}`,
+			`x=ma; git push origin :${braced("x")}{in,}`,
 			"pushes to a ref this guard cannot read",
 		],
 		[
@@ -181,7 +182,7 @@ describe("a settled variable beside a brace stays as typed (#6827)", () => {
 			"deletes a ref this guard cannot read",
 		],
 		[
-			`x=ma; git push -d origin ${"$"}{x}{in,x}`,
+			`x=ma; git push -d origin ${braced("x")}{in,x}`,
 			"deletes a ref this guard cannot read",
 		],
 	])("refuses %s: bash deletes main there, so it %s", (command, what) => {

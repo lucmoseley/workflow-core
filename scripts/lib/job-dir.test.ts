@@ -5,13 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import twin from "./job-dir.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 interface Where {
 	jobDir?: string;
 	cwd?: string;
 }
-
-const braced = (name: string) => `\${${name}}`;
 
 const buildPlace = ({ jobDir, cwd }: Where) => ({
 	pwd: cwd ?? "/",

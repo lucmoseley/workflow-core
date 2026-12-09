@@ -9,6 +9,7 @@ import { denyOf, latchWritesOf } from "./decision-testkit.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
+import { braced } from "./shell-expansion-testkit.ts";
 import { decide } from "./unchecked-rm.js";
 
 const FALLBACK =
@@ -47,8 +48,6 @@ const latchOf = (command: string) =>
 		.update(command.replace(/\n+$/, ""))
 		.digest("hex")
 		.slice(0, 16)}`;
-
-const braced = (name: string) => `${"$"}{${name}}`;
 const varSlash = (t: string) =>
 	`its target \`${t}\` opens on a variable, and holds one this command never sets, so the check reads it as \`/\` when that variable is empty`;
 const cdGlob = (t: string) =>

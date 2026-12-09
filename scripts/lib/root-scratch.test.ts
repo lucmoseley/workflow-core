@@ -14,6 +14,7 @@ import {
 	splitCheckout,
 } from "./guard-core-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 let dir: string;
 let repo: string;
@@ -220,7 +221,7 @@ describe("a redirect into a repo-root dotfile", () => {
 			"for c in a b; do node scripts/$c.js > .a2357.$c.json; done",
 			"built from a loop variable — #2372 ruled the bet worth taking",
 		],
-		[`node scripts/x.js > .a2357.${"$"}{c}.json`, "a braced expansion"],
+		[`node scripts/x.js > .a2357.${braced("c")}.json`, "a braced expansion"],
 		[
 			'node scripts/x.js > ".a$(date +%s).out"',
 			"a QUOTED command substitution",

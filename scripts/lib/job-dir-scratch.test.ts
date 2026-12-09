@@ -10,10 +10,9 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./job-dir-scratch.js";
 import { latchPath } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { braced } from "./shell-expansion-testkit.ts";
 import { TreeUnresolved } from "./tree-or.js";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
-
-const braced = (name: string) => `\${${name}}`;
 
 const JOB_DIR = "/home/someone/.claude2/jobs/8d029a78";
 
