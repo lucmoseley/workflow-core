@@ -93,12 +93,31 @@ function readIfPresent(file) {
 	}
 }
 
+/** #6878 */
+const VERDICT_CAP = 8000;
+const EXCERPT_CHARS = 160;
+
+/**
+ * #6878
+ * @param {string} text
+ * @returns {string}
+ */
+function excerptOf(text) {
+	if (text.length <= EXCERPT_CHARS) return text;
+	const cut = text.slice(0, EXCERPT_CHARS);
+	const head = cut.slice(
+		0,
+		cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length,
+	);
+	return `${head} … (${text.length - head.length} more characters in the anchors file)`;
+}
+
 /**
  * @param {GuardAnchor} anchor
  * @returns {string}
  */
 const verdictOf = (anchor) =>
-	`timing "${anchor.verdict}", self-sufficient "${anchor.selfSufficient ?? "unrecorded"}"`;
+	`timing "${excerptOf(anchor.verdict)}", self-sufficient "${excerptOf(anchor.selfSufficient ?? "unrecorded")}"`;
 
 /**
  * #6512
@@ -954,6 +973,24 @@ function checkGuards(raise, digests, baseline) {
 }
 
 /**
+ * #6878
+ * @param {Raise} raise
+ * @param {Pick<Baseline, "guards">} baseline
+ */
+function checkVerdictSizes(raise, baseline) {
+	for (const [rel, anchor] of Object.entries(baseline.guards)) {
+		const size = anchor.verdict.length;
+		if (size <= VERDICT_CAP) continue;
+		raise(
+			"VERDICT-LONG",
+			`${rel}'s verdict is ${size} characters, over the ${VERDICT_CAP} cap. Rewrite it to what the guard does now, keeping only the latest measurement of each behaviour, as the anchors file's $comment says.`,
+			{ path: rel, size, cap: VERDICT_CAP },
+			`VERDICT-LONG\t${rel}`,
+		);
+	}
+}
+
+/**
  * @param {Ctx} ctx
  * @param {string} against
  * @param {string} counted
@@ -1199,6 +1236,8 @@ function runChecks(ctx) {
 	checkPoolFiles(raise, pool, baseline, threshold);
 
 	checkGuards(raise, digests, baseline);
+
+	checkVerdictSizes(raise, baseline);
 
 	const counted = `${hooks.total} hook entries, ${skills.distinct} skill directories, ${Object.keys(baseline.guards).length} measured guards, ${Object.keys(baseline.poolFiles).length} pool files`;
 	if (ctx.findings.length === 0)

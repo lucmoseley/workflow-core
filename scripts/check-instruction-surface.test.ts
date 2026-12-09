@@ -731,6 +731,49 @@ describe("the behavioural verdicts", () => {
 		expect(run().out).toMatch(/self-sufficient "unrecorded"/);
 	});
 
+	describe("a verdict's size (#6878)", () => {
+		const withVerdict = (verdict: string) =>
+			write(
+				BASELINE,
+				JSON.stringify(
+					buildBaseline({
+						guards: {
+							"scripts/guard-one.sh": {
+								digest: "0",
+								verdict,
+								selfSufficient: "yes",
+							},
+						},
+					}),
+					null,
+					"\t",
+				),
+			);
+
+		it("prints a bounded excerpt of a long verdict, not the whole", () => {
+			withVerdict(`at need — ${"word ".repeat(1000)}TAIL`);
+			const line = run()
+				.out.split("\n")
+				.find((l) => l.includes("GUARD-CHANGED  scripts/guard-one.sh"));
+			expect(line).toMatch(/timing "at need — word/);
+			expect(line).toMatch(/more characters in the anchors file/);
+			expect(line).not.toMatch(/TAIL/);
+			expect(line?.length).toBeLessThan(600);
+		});
+
+		it("reports a verdict over the cap as VERDICT-LONG", () => {
+			withVerdict("x".repeat(8001));
+			expect(run().out).toMatch(
+				/VERDICT-LONG\s+scripts\/guard-one\.sh's verdict is 8001 characters, over the 8000 cap/,
+			);
+		});
+
+		it("lets a verdict at the cap pass", () => {
+			withVerdict("x".repeat(8000));
+			expect(run().out).not.toMatch(/VERDICT-LONG/);
+		});
+	});
+
 	it("stays quiet when no guard has moved", () => {
 		startFrom(baselinedTree);
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);
