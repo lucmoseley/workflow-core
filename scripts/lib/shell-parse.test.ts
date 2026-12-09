@@ -790,6 +790,7 @@ describe("walkCommands", () => {
 	it.each([
 		"n=/usr; cd $n; gh x",
 		"n=/usr; read m <<< x; cd $n; gh x",
+		"n=/usr; read --an n <<< x; cd $n; gh x",
 		"n=/usr; declare n=/usr; cd $n; gh x",
 		"n=/usr; export n; cd $n; gh x",
 		"n=/usr; f() { cd $n; gh x; }; f",
@@ -3630,6 +3631,26 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		},
 	);
 
+	it.each([
+		'declare -i x; read --an x <<<"$X"; cd /usr',
+		'declare -i x; read -r --an x <<<"$X"; cd /usr',
+	])(
+		"moves on a cd after a read bash refuses for a --led option word, %s (#6964)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+		},
+	);
+
+	it.each([
+		'read -- "$UNSET_6604" <<<false; cd /usr',
+		'read -r - "$UNSET_6604" <<<false; cd /usr',
+	])(
+		"makes the directory unknown after a cd a read operand hides, once - or -- ends the options, %s (#6964)",
+		(lead) => {
+			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
 	it.each(INTEGER_WRITES)(
 		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
@@ -4652,6 +4673,9 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"f() { cd /o; }; [ -v PATH ]; x",
 		"f() { cd /o; }; grep -v foo y; x",
 		"f() { cd /o; }; unset x; x",
+		"f() { cd /o; }; unset --x 'a[i]'; x",
+		"f() { cd /o; }; unset -vf 'a[i]'; x",
+		"f() { cd /o; }; read --a 'a[x]'; x",
 		"f() { cd /o; }; [[ $? -ne 0 ]]; x",
 		'f() { cd /o; }; [ "$n" -gt 0 ]; x',
 		'f() { cd /o; }; test "$n" -eq 1; x',
@@ -4723,6 +4747,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		'f() { cd /o; }; wait -np "$n" $!; x',
 		'f() { cd /o; }; unset "a[$i]"; x',
 		"f() { cd /o; }; unset a[i]; x",
+		"f() { cd /o; }; unset - 'a[i]'; x",
+		"f() { cd /o; }; unset -v -- 'a[i]'; x",
+		"f() { cd /o; }; read -r -- 'a[x]'; x",
+		"f() { cd /o; }; unset -- -f 'a[i]'; x",
+		"f() { cd /o; }; unset x 'a[i]' -f; x",
 		"f() { cd /o; }; declare 'a[x]=1'; x",
 		"f() { cd /o; }; printf -v 'a[x]' 1; x",
 		"f() { cd /o; }; read -r 'a[x]'; x",
