@@ -107,7 +107,7 @@ describe("the hand run", () => {
 	it("names each standing check's hand command", () => {
 		reading([{ job: "drift", outcome: "FAIL", keys: ["k1"] }]);
 		expect(runReader().out).toMatch(
-			/list them: node \S*check-issue-card-drift\.js/,
+			/list them: node scripts\/lib\/resolve-core\.js scripts\/check-issue-card-drift\.js/,
 		);
 	});
 });
@@ -117,7 +117,9 @@ describe("the two states that are never clean", () => {
 		reading([{ job: "drift", outcome: "BROKEN" }]);
 		const hand = runReader();
 		expect(hand.status).toBe(1);
-		expect(hand.out).toMatch(/list them: node \S*check-issue-card-drift\.js/);
+		expect(hand.out).toMatch(
+			/list them: node scripts\/lib\/resolve-core\.js scripts\/check-issue-card-drift\.js/,
+		);
 		expect(hand.out).toContain("drift — BROKEN");
 		expect(hand.out).toContain("NO CONCLUSION");
 	});
