@@ -4,17 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { retroLaunches } from "./retro-bundles.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 const ROOT = path.resolve(__dirname, "../..");
 const MAP = path.join(__dirname, "launch-models.sh");
-const shellVar = (name: string): string => `\${${name}}`;
 
 const readMap = (): { models: Map<string, string>; fallback: string } => {
 	const out = execFileSync(
 		"bash",
 		[
 			"-c",
-			`source "$1"; echo "$LAUNCH_MODEL_FALLBACK"; for p in "${shellVar("LAUNCH_MODELS[@]")}"; do k="${shellVar("p%%=*")}"; echo "$k $(launch_model_for "$k")"; done`,
+			`source "$1"; echo "$LAUNCH_MODEL_FALLBACK"; for p in "${braced("LAUNCH_MODELS[@]")}"; do k="${braced("p%%=*")}"; echo "$k $(launch_model_for "$k")"; done`,
 			"_",
 			MAP,
 		],

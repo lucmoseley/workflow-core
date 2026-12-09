@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readRunReach } from "./code-edges.js";
 import { fileReach } from "./file-reach.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { braced } from "./shell-expansion-testkit.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -806,7 +807,7 @@ describe("a shell script's inline program", () => {
 			`$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)/lib/c.js`,
 			"/x/lib/c.js",
 		],
-		[`${"$"}{BASH_SOURCE[0]%/*}/c.js`, "/x/s/c.js"],
+		[`${braced("BASH_SOURCE[0]%/*")}/c.js`, "/x/s/c.js"],
 	])("reads %s as a path", (arg, want) => {
 		expect(sh(`node -p 'require(process.argv[1]).X' "${arg}"\n`).edges).toEqual(
 			[want],
