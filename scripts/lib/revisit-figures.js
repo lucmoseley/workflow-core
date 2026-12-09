@@ -2,7 +2,7 @@ const {
 	GATE_PEAK_RUNS,
 	gateRepoName,
 	gateRunLogPath,
-	longestRecentWholeRunS,
+	longestRecentGateRunS,
 	readGateRunsAt,
 } = require("./gate-seat.js");
 
@@ -23,13 +23,13 @@ const FIGURES = {
 				state: "unread",
 				why: `${file ?? "the gate-run log"} cannot be read`,
 			};
-		const value = longestRecentWholeRunS(runs, gateRepoName(root));
+		const value = longestRecentGateRunS(runs, gateRepoName(root));
 		return value === null
 			? { state: "thin" }
 			: {
 					state: "read",
 					value,
-					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red whole gate runs, in seconds`,
+					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red gate runs, in seconds; over 60, #5450's short-gate pass is lost`,
 				};
 	},
 };
