@@ -9030,7 +9030,7 @@ const MAPFILE_VALUED_OPTIONS = "dnOsuCc";
 
 /** @param {(string | null)[]} args */
 const mapfileNames = (args) =>
-	builtinNames(args, MAPFILE_VALUED_OPTIONS, (_, operands) => [
+	builtinNames(args, MAPFILE_VALUED_OPTIONS, ({ operands }) => [
 		operands[0] ?? "MAPFILE",
 	]);
 
@@ -9146,7 +9146,7 @@ const bareNames = (text) => text.match(BARE_NAME_RE) ?? [];
 
 /** @param {(string | null)[]} args */
 const unsetOperands = (args) =>
-	builtinNames(args, "", (_, operands, letters) =>
+	builtinNames(args, "", ({ operands, letters }) =>
 		letters.includes("f") ? [] : operands,
 	);
 
@@ -9239,7 +9239,7 @@ function optionWord({ words, texts, at, spans }, k) {
 
 /** @param {(string | null)[]} args */
 const readNames = (args) =>
-	builtinNames(args, READ_VALUED_OPTIONS, (values, operands) => {
+	builtinNames(args, READ_VALUED_OPTIONS, ({ values, operands }) => {
 		const names = [
 			...values.filter(([letter]) => letter === "a").map(([, v]) => v),
 			...operands,
@@ -9250,7 +9250,7 @@ const readNames = (args) =>
 /**
  * @param {(string | null)[]} args
  * @param {string} valuedLetters
- * @param {(values: [string, string | null][], operands: (string | null)[], letters: string) => (string | null)[]} written
+ * @param {(options: { values: [string, string | null][], operands: (string | null)[], letters: string }) => (string | null)[]} written
  * @returns {(string | null)[]}
  */
 function builtinNames(args, valuedLetters, written) {
@@ -9260,27 +9260,27 @@ function builtinNames(args, valuedLetters, written) {
 	for (let k = 0; k < args.length; k++) {
 		const arg = entryAt(args, k, "builtin argument");
 		if (arg === null) return [null];
-		if (arg === "--") return written(values, args.slice(k + 1), letters);
+		if (arg === "--")
+			return written({ values, operands: args.slice(k + 1), letters });
 		// #6964
 		if (arg.startsWith("--")) return [];
 		if (arg === "-" || !isOptionLead(arg))
-			return written(values, args.slice(k), letters);
-		const option = optionLetters(arg, valuedLetters);
-		letters += option.letters;
-		if (option.valued !== null)
-			values.push([option.valued, option.attached || (args[++k] ?? null)]);
+			return written({ values, operands: args.slice(k), letters });
+		const { letters: own, valued } = parseOptionWord(arg, valuedLetters);
+		letters += own;
+		if (valued !== null)
+			values.push([valued.letter, valued.attached || (args[++k] ?? null)]);
 	}
-	return written(values, [], letters);
+	return written({ values, operands: [], letters });
 }
 
 /** @param {string} arg @param {string} valuedLetters */
-function optionLetters(arg, valuedLetters) {
+function parseOptionWord(arg, valuedLetters) {
 	const at = [...arg.slice(1)].findIndex((c) => valuedLetters.includes(c));
-	if (at < 0) return { letters: arg.slice(1), valued: null, attached: "" };
+	if (at < 0) return { letters: arg.slice(1), valued: null };
 	return {
 		letters: arg.slice(1, at + 2),
-		valued: arg.charAt(at + 1),
-		attached: arg.slice(at + 2),
+		valued: { letter: arg.charAt(at + 1), attached: arg.slice(at + 2) },
 	};
 }
 
