@@ -38,6 +38,8 @@ const HUB_STANDALONE = "the daily stale-ticket run's report (#5857).";
 const FILING_STANDALONE = "a cause the daily stale-ticket run found.";
 const CAUSE_PREFIX = "Stale-ticket cause: ";
 const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
+const STALL_CLASS_CALL =
+	"; C1 wrong measure or C7 data not accruing, the session decides";
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -616,7 +618,7 @@ function planCount(rc, g, iss, { counts, basis }) {
 		n: g.number,
 		cls: "C1",
 		sig: stall.sig,
-		text: `gate READING: ${shown}; ${stall.state}; C1 wrong measure or C7 data not accruing, the session decides`,
+		text: `gate READING: ${shown}; ${stall.state}${STALL_CLASS_CALL}`,
 	});
 	fileDataRoute(rc, iss, stall.why);
 	return "stalled";
@@ -645,8 +647,8 @@ function planReading(rc, { g, iss, d, changed }) {
 	}
 	const { basis } = resolveGate(iss.body, rc.ctx.now);
 	const counts = parseCounts(g.reading);
-	const hasCounts = counts.length > 0 && !isEventReading(counts);
-	const state = hasCounts
+	const projectable = counts.length > 0 && !isEventReading(counts);
+	const state = projectable
 		? planCount(rc, g, iss, { counts, basis: basis ?? "" })
 		: uncountedState(g.reading);
 	if (!basis)
@@ -661,12 +663,12 @@ function planReading(rc, { g, iss, d, changed }) {
 	else if (state === "unjudged")
 		add(
 			rc,
-			hasCounts
+			projectable
 				? {
 						n,
 						cls: "C1",
 						sig: "count gate unmoved",
-						text: `gate READING: ${shown}; unmoved ${d} d`,
+						text: `gate READING: ${shown}; unmoved ${d} d${STALL_CLASS_CALL}`,
 					}
 				: {
 						n,

@@ -974,7 +974,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.lines).toMatchObject([
 			{
 				sig: "C1 count gate unmoved",
-				text: "o/r#1 gate READING: 3 of 50; unmoved 8 d",
+				text: `o/r#1 gate READING: 3 of 50; unmoved 8 d${sessionDecidesSuffix}`,
 			},
 		]);
 		expect(p.filings).toEqual([]);
