@@ -18,10 +18,9 @@ import { stubGhScript } from "./gh-stub.ts";
 import { loadCores } from "./guard-core-load.js";
 import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
+import { braced } from "./shell-expansion-testkit.ts";
 
 branchPublishFixture("read-only");
-
-const braced = (inner: string) => `$\{${inner}}`;
 
 describe("a pull request is denied", () => {
 	it.each([
@@ -48,7 +47,7 @@ describe("a pull request is denied", () => {
 
 	it.each([
 		`a=(gh pr); "\${a[@]}" create --fill`,
-		`a=(gh pr); ${"$"}{a[@]} create --fill`,
+		`a=(gh pr); ${braced("a[@]")} create --fill`,
 		`a=(gh pr); a+=(create); "\${a[@]}"`,
 		`a=(gh pr); eval "\${a[@]}" create --fill`,
 		'x="gh pr create --fill"; $x',
@@ -271,12 +270,12 @@ describe("a pull request is denied", () => {
 	it.each([
 		"$u gh pr create",
 		"eval $1 gh pr create",
-		`$u ${"$"}{v} gh pr create --fill`,
+		`$u ${braced("v")} gh pr create --fill`,
 		"timeout 30 $u gh pr create",
 		"$(true) gh pr create",
 		"x=; $x gh pr create",
-		`${"$"}{u:-${"$"}{v}} gh pr create`,
-		`${"$"}{u:-} gh pr create`,
+		`${braced(`u:-${braced("v")}`)} gh pr create`,
+		`${braced("u:-")} gh pr create`,
 		`bash -c '$u gh pr create'`,
 		`bash -c 'x=; $x gh pr create'`,
 		`bash -c 'x=$(true); $x gh pr create'`,
@@ -286,14 +285,14 @@ describe("a pull request is denied", () => {
 
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
-		`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`,
+		`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
 	it.each([
 		'read IFS <<< ""; x="gh pr create --fill"; $x',
-		`read IFS; a=(gh pr create); ${"$"}{a[@]}`,
+		`read IFS; a=(gh pr create); ${braced("a[@]")}`,
 	])(
 		"%s, a split head under an IFS the walk lost track of (#6832)",
 		(command) => {
@@ -628,8 +627,8 @@ describe("what it leaves alone on gh", () => {
 		"x=echo; $x gh pr create",
 		'"$u" gh pr create',
 		"a$u gh pr create",
-		`${"$"}{u:-x} gh pr create`,
-		`${"$"}{u-echo} gh pr create`,
+		`${braced("u:-x")} gh pr create`,
+		`${braced("u-echo")} gh pr create`,
 		"$((0)) gh pr create",
 		`bash -c 'x=echo; $x gh pr create'`,
 	])("%s, a head that cannot expand to nothing (#7209, #7277)", (command) => {

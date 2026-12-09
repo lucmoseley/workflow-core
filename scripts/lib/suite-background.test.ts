@@ -14,6 +14,7 @@ import {
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
+import { braced } from "./shell-expansion-testkit.ts";
 
 let dir: string;
 
@@ -32,7 +33,7 @@ const run = (command: string, background?: boolean) =>
 		{ root: dir },
 	).output;
 
-const DEFAULTED = `$${"{"}y:-$(a)}`;
+const DEFAULTED = braced("y:-$(a)");
 
 const FIX_OPENER =
 	/^Run instead, in the foreground with the Bash tool's `timeout: (30000|600000)`: /;
@@ -365,7 +366,7 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("re-issues an operator inside a parameter expansion as typed (#6172)", () => {
-		const fix = `npm run test $${"{"}x//&/y}`;
+		const fix = `npm run test ${braced("x//&/y")}`;
 		expect(readFix(`${fix} &`)).toBe(fix);
 	});
 
@@ -626,7 +627,7 @@ describe("lib/suite-background.js", () => {
 		const template = Array.from({ length: templateLines }, (_, i) =>
 			i % blankEvery === 0
 				? ""
-				: `const v${i} = \`$${"{"}a${i}} and $${"{"}b}\`;`,
+				: `const v${i} = \`${braced(`a${i}`)} and ${braced("b")}\`;`,
 		).join("\n");
 		const substituted = (inner: string, tail = "") =>
 			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${inner}\n)"${tail}`;

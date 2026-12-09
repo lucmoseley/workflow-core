@@ -58,7 +58,8 @@ const buildAttachment = (over: Record<string, unknown> = {}) => ({
 	},
 });
 
-const braced = (name: string) => `\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
+const projectScript = (name: string) =>
+	`\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
 
 describe("guardKey", () => {
 	it("strips the wrappers settings.json puts around a node hook", () => {
@@ -87,28 +88,28 @@ describe("guardKey", () => {
 	});
 
 	it("keeps two exec-form registrations of one script apart on their args (mantahostels#2106)", () => {
-		expect(guardKey(braced("concision-backstop.sh"), ["stop"])).toBe(
+		expect(guardKey(projectScript("concision-backstop.sh"), ["stop"])).toBe(
 			"concision-backstop.sh stop",
 		);
-		expect(guardKey(braced("concision-backstop.sh"), ["start"])).toBe(
+		expect(guardKey(projectScript("concision-backstop.sh"), ["start"])).toBe(
 			"concision-backstop.sh start",
 		);
 	});
 
 	it("keys an exec-form entry the same as the shell form it replaces", () => {
-		expect(guardKey(braced("guard-branch.sh"), [])).toBe(
+		expect(guardKey(projectScript("guard-branch.sh"), [])).toBe(
 			guardKey('"$CLAUDE_PROJECT_DIR"/scripts/guard-branch.sh'),
 		);
 	});
 
 	it("finds the script where an interpreter puts it in args", () => {
-		expect(guardKey("node", [braced("check-ci-status.js"), "--notify"])).toBe(
-			"check-ci-status.js --notify",
-		);
+		expect(
+			guardKey("node", [projectScript("check-ci-status.js"), "--notify"]),
+		).toBe("check-ci-status.js --notify");
 	});
 
 	it("reads a scalar args rather than dropping it (mantahostels#2106)", () => {
-		expect(guardKey(braced("concision-backstop.sh"), "stop")).toBe(
+		expect(guardKey(projectScript("concision-backstop.sh"), "stop")).toBe(
 			"concision-backstop.sh stop",
 		);
 	});
@@ -179,7 +180,7 @@ describe("registeredGuards", () => {
 					{
 						hooks: [
 							{
-								command: braced("concision-backstop.sh"),
+								command: projectScript("concision-backstop.sh"),
 								args: ["stop"],
 							},
 						],
@@ -189,7 +190,7 @@ describe("registeredGuards", () => {
 					{
 						hooks: [
 							{
-								command: braced("concision-backstop.sh"),
+								command: projectScript("concision-backstop.sh"),
 								args: ["start"],
 							},
 						],
@@ -214,8 +215,14 @@ describe("registeredGuards", () => {
 					{
 						matcher: "Bash",
 						hooks: [
-							{ command: braced("guard-wide-read.js"), if: "Bash(*cat *)" },
-							{ command: braced("guard-wide-read.js"), if: "Bash(*sed *)" },
+							{
+								command: projectScript("guard-wide-read.js"),
+								if: "Bash(*cat *)",
+							},
+							{
+								command: projectScript("guard-wide-read.js"),
+								if: "Bash(*sed *)",
+							},
 						],
 					},
 				],

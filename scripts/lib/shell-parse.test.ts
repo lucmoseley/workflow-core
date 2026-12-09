@@ -5,6 +5,7 @@ import { parseFileAliases } from "./git-alias.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
+import { braced } from "./shell-expansion-testkit.ts";
 import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import type {
 	Command,
@@ -47,7 +48,6 @@ import {
 
 const textIfRead = (script: RunScript | undefined) =>
 	script?.unread ? null : script?.text;
-const braced = (inner: string) => `$\{${inner}}`;
 const sent = `${QUOTED}0${SENTINEL_BYTE}`;
 const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 const placedTexts = (command: string) =>
@@ -12237,7 +12237,10 @@ const lastEval = (command: string) => {
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
 		[`a=(gh pr create --fill); "\${a[@]}"`, ["gh", "pr", "create", "--fill"]],
-		[`a=(gh pr create --fill); ${"$"}{a[@]}`, ["gh", "pr", "create", "--fill"]],
+		[
+			`a=(gh pr create --fill); ${braced("a[@]")}`,
+			["gh", "pr", "create", "--fill"],
+		],
 		["a=(gh pr create); $a x", ["gh", "x"]],
 		['a=(gh pr create); "$a" x', ["gh", "x"]],
 		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
@@ -12287,7 +12290,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
 		expect(
-			walkMap(`a=(.git x); rm -rf ${"$"}{a[*]} "${"$"}{a[@]}"`, (c) =>
+			walkMap(`a=(.git x); rm -rf ${braced("a[*]")} "${braced("a[@]")}"`, (c) =>
 				c.words.slice(2).map((w) => c.resolveWord(w)),
 			).at(-1),
 		).toEqual([".git", "x", ".git", "x"]);
@@ -12295,7 +12298,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
 		expect(
-			walkMap(`a=(gh pr); nohup "${"$"}{a[@]}" create`, (c) =>
+			walkMap(`a=(gh pr); nohup "${braced("a[@]")}" create`, (c) =>
 				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
 			).at(-1),
 		).toEqual([["gh", "pr", "create"]]);
@@ -12385,8 +12388,8 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 	it.each([
 		`a=(gh pr create); x="\${a[*]}"; $x`,
 		`a=(gh pr create); x="\${a[@]}"; $x`,
-		`a=(gh pr create); x=${"$"}{a[*]}; $x`,
-		`a=(gh pr create); x=${"$"}{a[@]}; $x`,
+		`a=(gh pr create); x=${braced("a[*]")}; $x`,
+		`a=(gh pr create); x=${braced("a[@]")}; $x`,
 	])("%s walks gh pr create", (command) => {
 		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
 	});
@@ -12402,7 +12405,7 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 
 	it.each([
 		[`a=(gh pr create); x="\${a[*]}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); x=${"$"}{a[*]}; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); IFS=:; x="\${a[@]}"; eval "$x"`, "gh pr create"],
 		[`a=(gh pr create); IFS=:; x="\${a[*]}"; eval "$x"`, "gh:pr:create"],
 		[`[ -n "$u" ] && IFS=:; a=(gh pr); x="\${a[*]}"; eval "$x"`, "gh pr"],
@@ -12426,7 +12429,7 @@ describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () =
 		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
 		[`IFS=:; y="gh:pr:create"; a=($y); "\${a[@]}"`, ["gh", "pr", "create"]],
 		[`y="gh pr"; a=($y); "\${a[@]}" create`, ["gh", "pr", "create"]],
-		[`IFS=:; a=(gh pr create); ${"$"}{a[*]}`, ["gh", "pr", "create"]],
+		[`IFS=:; a=(gh pr create); ${braced("a[*]")}`, ["gh", "pr", "create"]],
 		['x="a ;"; IFS=:; echo $x', ["echo", "a ;"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
@@ -12483,7 +12486,7 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 
 	it("leaves an array unknown whose element splits on positional parameters the walk does not hold", () => {
 		expect(lastRun(`set -- gh pr; a=("$@"); "\${a[@]}"`)?.at(-1)).toBe(
-			`${"$"}{a[@]}`,
+			`${braced("a[@]")}`,
 		);
 	});
 });

@@ -1716,11 +1716,12 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 		expect(out).toContain("1 .claude/settings.json hook path(s) resolved");
 	});
 
-	const braced = (name: string) => `\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
+	const projectScript = (name: string) =>
+		`\${CLAUDE_PROJECT_DIR}/scripts/${name}`;
 
 	it("resolves the brace spelling of the project-dir variable", () => {
 		script("guard-brace.sh");
-		settings([braced("guard-brace.sh")]);
+		settings([projectScript("guard-brace.sh")]);
 
 		const { out, status } = run("--only", "self-plugin");
 
@@ -1745,7 +1746,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 		settings([
 			{
 				type: "command",
-				command: braced("guard-exec.sh"),
+				command: projectScript("guard-exec.sh"),
 				args: [],
 				timeout: 10,
 			},
@@ -1762,7 +1763,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 			{
 				type: "command",
 				command: "node",
-				args: [braced("check-args-gone.js"), "--notify"],
+				args: [projectScript("check-args-gone.js"), "--notify"],
 			},
 		]);
 
@@ -1778,7 +1779,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 			{
 				type: "command",
 				command: "node",
-				args: [braced("check-args.js"), "--notify"],
+				args: [projectScript("check-args.js"), "--notify"],
 			},
 		]);
 
@@ -1795,7 +1796,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 			{
 				type: "command",
 				command: "node",
-				args: ["--enable-source-maps", braced("check-flagged.js")],
+				args: ["--enable-source-maps", projectScript("check-flagged.js")],
 			},
 		]);
 
@@ -1809,7 +1810,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 		script("at-wrap.sh");
 		script("check-wrapped.js", { executable: false });
 		settings([
-			`command -v node >/dev/null 2>&1 && ${braced("at-wrap.sh")} scripts/check-wrapped.js --quiet || true`,
+			`command -v node >/dev/null 2>&1 && ${projectScript("at-wrap.sh")} scripts/check-wrapped.js --quiet || true`,
 		]);
 
 		const { out, status } = run("--only", "self-plugin");
@@ -1822,7 +1823,9 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 	it("still demands the wrapper itself be executable", () => {
 		script("at-wrap-bare.sh", { executable: false });
 		script("check-wrapped-ok.js", { executable: false });
-		settings([`${braced("at-wrap-bare.sh")} scripts/check-wrapped-ok.js`]);
+		settings([
+			`${projectScript("at-wrap-bare.sh")} scripts/check-wrapped-ok.js`,
+		]);
 
 		const { out, status } = run("--only", "self-plugin");
 
@@ -1835,7 +1838,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 		script("guard-chain-a.sh", { executable: false });
 		script("guard-chain-b.sh", { executable: false });
 		settings([
-			`${braced("guard-chain-a.sh")} && ${braced("guard-chain-b.sh")}`,
+			`${projectScript("guard-chain-a.sh")} && ${projectScript("guard-chain-b.sh")}`,
 		]);
 
 		const { out, status } = run("--only", "self-plugin");
@@ -1850,7 +1853,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 			{
 				type: "command",
 				command: "node",
-				args: braced("check-scalar-gone.js"),
+				args: projectScript("check-scalar-gone.js"),
 			},
 		]);
 
@@ -1861,7 +1864,7 @@ describe("check-hook-liveness — an adopter's settings.json paths", () => {
 	});
 
 	it("still refuses a brace-spelled command whose script is gone", () => {
-		settings([braced("guard-brace-gone.sh")]);
+		settings([projectScript("guard-brace-gone.sh")]);
 
 		const { out, status } = run("--only", "self-plugin");
 

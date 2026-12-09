@@ -2,14 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
+import { braced } from "./shell-expansion-testkit.ts";
 import {
 	allCommands,
 	simpleCommands,
 	tokenise,
 	writtenCommands,
 } from "./shell-tokens.js";
-
-const braced = (inner: string) => `$\{${inner}}`;
 
 const values = (src: string) =>
 	tokenise(src).flatMap((t) => (t.type === "word" ? [t.value] : []));

@@ -7,9 +7,8 @@ import {
 	parseProgramVars,
 	segmentTailMatches,
 } from "./line-scan.js";
+import { braced } from "./shell-expansion-testkit.ts";
 import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
-
-const shellVar = (name: string): string => `\${${name}}`;
 
 interface Match {
 	prefix: string;
@@ -48,11 +47,11 @@ const PLANTED = [
 	"sourcelib/a.sh",
 	"source lib/.sh lib/x.sh",
 	'node "$here/session-arbiter.js" "$@"',
-	`(node $root/scripts/a/b.js) | node ${shellVar("x")}/c.js`,
+	`(node $root/scripts/a/b.js) | node ${braced("x")}/c.js`,
 	'// node "$here/x.js"',
 	"node $x/-a.js node $y/.js",
-	`node "$lib"; node ${shellVar("prog")} | node $a}x`,
-	`if node $script; then node "${shellVar("b")}"`,
+	`node "$lib"; node ${braced("prog")} | node $a}x`,
+	`if node $script; then node "${braced("b")}"`,
 	"node $\nnode $x",
 	"a&node $v)",
 	"x . y source lib/a.sh . lib/b.sh",
@@ -65,7 +64,7 @@ const PLANTED = [
 	'bash "$scanner" "$1" commit-msg',
 	"sh $x/a.sh.js; bash $y/b.js.sh",
 	"ssh $x/a.sh; shellcheck $y/b.sh; bash$z/c.sh",
-	`hook_bound sh "${shellVar("R:-.")}"/scripts/lib/serialised.sh x`,
+	`hook_bound sh "${braced("R:-.")}"/scripts/lib/serialised.sh x`,
 ];
 
 describe("parseProgramRuns", () => {
