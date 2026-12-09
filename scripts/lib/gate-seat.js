@@ -94,7 +94,22 @@ function readGateRunsAt(file) {
  * @param {{ repo: string | null, command: string }} seat
  * @returns {GatePeak | null}
  */
-function measuredGatePeak(runs, { repo, command }) {
+function measuredGatePeak(runs, seat) {
+	const last = lastGateRuns(runs, seat);
+	if (last === null) return null;
+	if (!last.every((r) => r.peakTreeMb > 0)) return null;
+	return {
+		peakMb: Math.max(...last.map((r) => r.peakTreeMb)),
+		short: longestOf(last) <= SHORT_GATE_MAX_S,
+	};
+}
+
+/**
+ * @param {GateRun[]} runs
+ * @param {{ repo: string | null, command: string }} seat
+ * @returns {GateRun[] | null}
+ */
+function lastGateRuns(runs, { repo, command }) {
 	const last = runs
 		.filter(
 			(r) =>
@@ -103,12 +118,28 @@ function measuredGatePeak(runs, { repo, command }) {
 				(r.outcome === "pass" || r.outcome === "red"),
 		)
 		.slice(-GATE_PEAK_RUNS);
-	if (last.length < GATE_PEAK_RUNS) return null;
-	if (!last.every((r) => r.peakTreeMb > 0)) return null;
-	return {
-		peakMb: Math.max(...last.map((r) => r.peakTreeMb)),
-		short: last.every((r) => r.runS <= SHORT_GATE_MAX_S),
-	};
+	return last.length < GATE_PEAK_RUNS ? null : last;
+}
+
+/** @param {GateRun[]} runs */
+const longestOf = (runs) => Math.max(...runs.map((r) => r.runS));
+
+/**
+ * @param {GateRun[]} runs
+ * @param {string | null} repo
+ * @returns {number | null}
+ */
+function longestRecentWholeRunS(runs, repo) {
+	const whole = runs.filter(
+		(r) => r.repo === repo && r.selection === undefined,
+	);
+	const longest = [...new Set(whole.map((r) => r.command))].flatMap(
+		(command) => {
+			const last = lastGateRuns(whole, { repo, command });
+			return last ? [longestOf(last)] : [];
+		},
+	);
+	return longest.length > 0 ? Math.max(...longest) : null;
 }
 
 /**
@@ -303,6 +334,7 @@ function gateHeldUntil(seat, pid) {
 
 module.exports = {
 	GATE_ENV,
+	GATE_PEAK_RUNS,
 	GATE_RUN_LOG,
 	GATE_ROLE,
 	GATE_SEAT_DEFAULT_MB,
@@ -314,6 +346,7 @@ module.exports = {
 	gateHeldUntil,
 	gateSeatChargeMb,
 	isInSuite,
+	longestRecentWholeRunS,
 	measuredGatePeak,
 	readGatePids,
 	readGateRunsAt,

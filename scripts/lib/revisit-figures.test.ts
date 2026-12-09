@@ -4,11 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { gateRunLogPath } from "./gate-seat.js";
+import { gateRepoName, gateRunLogPath } from "./gate-seat.js";
 import { readFigure } from "./revisit-figures.js";
-
-const NOW = Date.parse("2026-12-09T12:00:00Z");
-const DAY = 24 * 60 * 60 * 1000;
 
 let root = "";
 beforeEach(() => {
@@ -17,9 +14,13 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const writeRuns = (
-	rows: { daysAgo: number; runS: number; outcome?: string }[],
-) => {
+interface Row {
+	runS: number;
+	command?: string;
+	outcome?: string;
+	selection?: string;
+}
+const writeRuns = (rows: Row[]) => {
 	const file = gateRunLogPath(root);
 	if (file === null) throw new Error("no gate log path");
 	fs.writeFileSync(
@@ -27,38 +28,61 @@ const writeRuns = (
 		rows
 			.map((r) =>
 				JSON.stringify({
-					at: new Date(NOW - r.daysAgo * DAY).toISOString(),
+					at: "2026-12-09T00:00:00Z",
+					repo: gateRepoName(root),
+					command: r.command ?? "sh test.sh",
 					runS: r.runS,
 					outcome: r.outcome ?? "pass",
+					...(r.selection ? { selection: r.selection } : {}),
 				}),
 			)
 			.join("\n"),
 	);
 };
+const runs = (...secs: number[]) => secs.map((runS) => ({ runS }));
 
-describe("gate-run-median-s (#7428)", () => {
-	it("reads the median run of the last 7 days' passed or red gate runs", () => {
+describe("gate-run-recent-max-s (#7428)", () => {
+	it("reads the longest of the last 5 passed or red whole runs, as #5450's short rule does", () => {
 		writeRuns([
-			{ daysAgo: 1, runS: 30 },
-			{ daysAgo: 2, runS: 90, outcome: "red" },
-			{ daysAgo: 3, runS: 100 },
-			{ daysAgo: 4, runS: 110 },
-			{ daysAgo: 5, runS: 120 },
-			{ daysAgo: 6, runS: 900, outcome: "killed" },
-			{ daysAgo: 8, runS: 5 },
+			{ runS: 500 },
+			...runs(30, 40),
+			{ runS: 900, outcome: "killed" },
+			{ runS: 900, selection: "a.test.ts" },
+			...runs(61, 20, 25),
 		]);
-		expect(readFigure("gate-run-median-s", root, NOW)).toEqual({
-			value: 100,
-			basis: "5 gate runs in the last 7 days",
+		expect(readFigure("gate-run-recent-max-s", root)).toMatchObject({
+			state: "read",
+			value: 61,
 		});
 	});
 
-	it("reads nothing from fewer than 5 runs in the window", () => {
-		writeRuns([1, 2, 3, 4].map((d) => ({ daysAgo: d, runS: 200 })));
-		expect(readFigure("gate-run-median-s", root, NOW)).toBeNull();
+	it("takes the longest across gate commands", () => {
+		writeRuns([
+			...runs(10, 10, 10, 10, 10),
+			...[70, 1, 1, 1, 1].map((runS) => ({ runS, command: "npm test" })),
+		]);
+		expect(readFigure("gate-run-recent-max-s", root)).toMatchObject({
+			value: 70,
+		});
 	});
 
-	it("reads nothing for a figure it does not know", () => {
-		expect(readFigure("no-such-figure", root, NOW)).toBeNull();
+	it("is thin under 5 runs of any command", () => {
+		writeRuns(runs(200, 200, 200, 200));
+		expect(readFigure("gate-run-recent-max-s", root)).toEqual({
+			state: "thin",
+		});
+	});
+
+	it("is unread where the log cannot be read", () => {
+		const file = gateRunLogPath(root);
+		if (file === null) throw new Error("no gate log path");
+		fs.mkdirSync(file);
+		expect(readFigure("gate-run-recent-max-s", root)).toMatchObject({
+			state: "unread",
+		});
+	});
+
+	it("is unknown for a figure no reader serves", () => {
+		expect(readFigure("no-such-figure", root)).toEqual({ state: "unknown" });
 	});
 });

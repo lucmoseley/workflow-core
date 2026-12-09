@@ -9,9 +9,9 @@ const {
 } = require("./lib/steps-owed.js");
 const { caught } = require("./lib/caught.js");
 
-const DECLINE_USAGE =
-	'usage: steps-owed.js decline <tag> "<text>" [--revisit <figure> --over <number> --source <ruling>]';
-const USAGE = `usage: steps-owed.js list | clear <tag> <act|choice|notice> "<text>" | ${DECLINE_USAGE.slice("usage: steps-owed.js ".length)}`;
+const DECLINE_SYNTAX =
+	'decline <tag> "<text>" [--revisit <figure> --over <number> --source <ruling>]';
+const USAGE = `usage: steps-owed.js list | clear <tag> <act|choice|notice> "<text>" | ${DECLINE_SYNTAX}`;
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
@@ -23,7 +23,7 @@ const CLI = {
 			min: 3,
 		},
 		decline: {
-			usage: DECLINE_USAGE,
+			usage: `usage: steps-owed.js ${DECLINE_SYNTAX}`,
 			min: 2,
 			flags: { "--revisit": "value", "--over": "value", "--source": "value" },
 		},

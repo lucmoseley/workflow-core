@@ -3,18 +3,17 @@ const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
-const { FIGURES, isRevisitFigure } = require("./revisit-figures.js");
+const { REVISIT_FIGURE_NAMES } = require("./revisit-figures.js");
 
 /** @typedef {{figure: string, over: number, source: string}} Revisit */
 /** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean, revisit?: Revisit}} StepOwed */
 
-/** @param {unknown} v @returns {v is Revisit} */
-function isRevisit(v) {
-	if (typeof v !== "object" || v === null) return false;
-	const r = /** @type {Record<string, unknown>} */ (v);
+/** @param {unknown} r @returns {r is Revisit} */
+function isRevisit(r) {
 	return (
+		isObject(r) &&
 		typeof r.figure === "string" &&
 		r.figure.length > 0 &&
 		typeof r.over === "number" &&
@@ -120,9 +119,9 @@ function declineStepOwed(root, { tag, text, revisit }) {
 	if (!tag || !text)
 		throw new Error("decline needs a tag and the choice's exact text");
 	if (revisit !== undefined) {
-		if (!isRevisitFigure(revisit.figure))
+		if (!REVISIT_FIGURE_NAMES.includes(revisit.figure))
 			throw new Error(
-				`unknown revisit figure ${JSON.stringify(revisit.figure)}; one of: ${Object.keys(FIGURES).join(", ")}`,
+				`unknown revisit figure ${JSON.stringify(revisit.figure)}; one of: ${REVISIT_FIGURE_NAMES.join(", ")}`,
 			);
 		if (!isRevisit(revisit))
 			throw new Error(

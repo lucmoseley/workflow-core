@@ -145,12 +145,12 @@ node scripts/steps-owed.js decline <tag> "<text>" [--revisit <figure> --over <nu
 
 `<tag>` and `<text>` must match the entry exactly, as `list` prints it.
 `clear` refuses a malformed identifier — an unknown type, an empty tag or
-text — before touching the file. `decline` only ever touches a `choice`; declining one again replaces its revisit condition, or drops it when no flags are given. The figures a revisit can name live in `scripts/lib/revisit-figures.js`: `gate-run-median-s`, the median commit-gate run over the last 7 days from the gate-run log, read only from 5 or more runs.
+text — before touching the file. `decline` only ever touches a `choice`; declining one again replaces its revisit condition, or drops it when no flags are given. The figures a revisit can name, and how each is read, live in `scripts/lib/revisit-figures.js`.
 
 The `guard-plugin-gap.js` SessionStart reporter (#243) surfaces every
 undeclined `stepsOwed` entry — alongside the version-gap report where one is
 open, and on its own where it is not. Its report carries the exact `clear`/
-`decline` command for each entry. It also re-reads each declined choice's revisit condition and, once the figure is over its threshold or names a figure this plugin does not read, prints the choice, the reading and the ruling, with the `clear` command for taking it and the `decline` command for keeping it under a new condition.
+`decline` command for each entry. It also re-reads each declined choice's revisit condition and, once the figure is over its threshold, names a figure this plugin does not read, or reads from a log that cannot be read, prints the choice, the reading and the ruling, with the `clear` command for taking it and the `decline` command for keeping it under a new condition.
 
 The same reporter checks the `.husky/*` hooks, also whatever the gap state.
 Each hook is a shim that finds the core at run time through

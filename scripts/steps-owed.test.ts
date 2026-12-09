@@ -83,7 +83,7 @@ describe("steps-owed.js CLI", () => {
 			"v2.0.0",
 			"pick",
 			"--revisit",
-			"gate-run-median-s",
+			"gate-run-recent-max-s",
 			"--over",
 			"60",
 			"--source",
@@ -91,7 +91,7 @@ describe("steps-owed.js CLI", () => {
 		]);
 		expect(r.status).toBe(0);
 		expect(readStepsOwed(root)[0]?.revisit).toEqual({
-			figure: "gate-run-median-s",
+			figure: "gate-run-recent-max-s",
 			over: 60,
 			source: "workflow-core#5469",
 		});
@@ -107,7 +107,7 @@ describe("steps-owed.js CLI", () => {
 			"v2.0.0",
 			"pick",
 			"--revisit",
-			"gate-run-median-s",
+			"gate-run-recent-max-s",
 			"--over",
 			"sixty",
 			"--source",

@@ -132,7 +132,7 @@ describe("steps-owed.js", () => {
 
 describe("a declined choice's revisit condition (#7428)", () => {
 	const revisit = {
-		figure: "gate-run-median-s",
+		figure: "gate-run-recent-max-s",
 		over: 60,
 		source: "workflow-core#5469",
 	};

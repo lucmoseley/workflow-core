@@ -1,56 +1,49 @@
-const { gateRunLogPath, readGateRunsAt } = require("./gate-seat.js");
-const { percentile } = require("./queue-log.js");
+const {
+	GATE_PEAK_RUNS,
+	gateRepoName,
+	gateRunLogPath,
+	longestRecentWholeRunS,
+	readGateRunsAt,
+} = require("./gate-seat.js");
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-// guess, #7428
-const WINDOW_DAYS = 7;
-// guess, #7428
-const MIN_RUNS = 5;
-
-/** @typedef {{ value: number, basis: string }} FigureReading */
 /**
- * @typedef {object} RevisitFigure
- * @property {string} means
- * @property {(root: string, now: number) => FigureReading | null} read
+ * @typedef {{ state: "unknown" }
+ *   | { state: "unread", why: string }
+ *   | { state: "thin" }
+ *   | { state: "read", value: number, means: string }} FigureReading
  */
 
-/** @type {Record<string, RevisitFigure>} */
+/** @type {Record<string, (root: string) => FigureReading>} */
 const FIGURES = {
-	"gate-run-median-s": {
-		means: `the median commit-gate suite run, in seconds, over the last ${WINDOW_DAYS} days`,
-		read(root, now) {
-			const runs = readGateRunsAt(gateRunLogPath(root));
-			if (runs === null) return null;
-			const since = now - WINDOW_DAYS * DAY_MS;
-			const secs = runs
-				.filter(
-					(r) =>
-						(r.outcome === "pass" || r.outcome === "red") &&
-						Date.parse(r.at) >= since,
-				)
-				.map((r) => r.runS);
-			const median = percentile(secs, 50);
-			if (secs.length < MIN_RUNS || median === null) return null;
+	"gate-run-recent-max-s": (root) => {
+		const file = gateRunLogPath(root);
+		const runs = readGateRunsAt(file);
+		if (runs === null)
 			return {
-				value: median,
-				basis: `${secs.length} gate runs in the last ${WINDOW_DAYS} days`,
+				state: "unread",
+				why: `${file ?? "the gate-run log"} cannot be read`,
 			};
-		},
+		const value = longestRecentWholeRunS(runs, gateRepoName(root));
+		return value === null
+			? { state: "thin" }
+			: {
+					state: "read",
+					value,
+					means: `the longest of each gate command's last ${GATE_PEAK_RUNS} passed or red whole gate runs, in seconds`,
+				};
 	},
 };
 
-/** @param {string} name */
-const isRevisitFigure = (name) => Object.hasOwn(FIGURES, name);
+const REVISIT_FIGURE_NAMES = Object.keys(FIGURES);
 
 /**
  * @param {string} name
  * @param {string} root
- * @param {number} [now]
- * @returns {FigureReading | null}
+ * @returns {FigureReading}
  */
-function readFigure(name, root, now = Date.now()) {
-	const figure = isRevisitFigure(name) ? FIGURES[name] : undefined;
-	return figure ? figure.read(root, now) : null;
+function readFigure(name, root) {
+	const read = Object.hasOwn(FIGURES, name) ? FIGURES[name] : undefined;
+	return read ? read(root) : { state: "unknown" };
 }
 
-module.exports = { FIGURES, isRevisitFigure, readFigure };
+module.exports = { REVISIT_FIGURE_NAMES, readFigure };
