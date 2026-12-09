@@ -39,11 +39,11 @@ GH_TRIES = 2  # #6234 guess: one retry clears gh's occasional empty reply
 ISSUE_BATCH = 80  # #6184 guess: issues per GraphQL call, under GitHub's node limit
 LABELS_PER_ISSUE = 30  # #6184 guess: no ticket carries 30 labels
 
-LAND_RE = re.compile(r"session-checkout\.js\s+land|\blander\.js|\bgit\s+push\b")
 REPO_NAME = re.compile(r"[\w.-]+/[\w.-]+")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
-PREFIXES = (
+WRAPPER_WORDS = (
     "env",
+    "setsid",
     "nohup",
     "time",
     "exec",
@@ -58,7 +58,11 @@ PREFIXES = (
     "!",
     "{",
 )
-HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([^\s'\";&|()<>]+)\1")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([^\s'\";&|()<>]+)\1")
+BG_RUN = "bg-run.sh"
+LAUNCHER = "resolve-core.js"
+ISSUE_NUMBER = re.compile(r"#?\d+")
+VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
 ISSUE_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)")
 CLAIM_NEEDLES = (b"claim-issue.js", b"--add-assignee", b"--assign-self")
 NEEDLE_OVERLAP = max(map(len, CLAIM_NEEDLES)) - 1
@@ -206,13 +210,24 @@ def commands(cmd):
         words.append(word)
     if words:
         cmds.append(words)
-    return cmds
+    return [inner for words in cmds for inner in _inline_scripts(words)]
 
 
-def program(words):
+def _inline_scripts(words):
+    run = from_program(words)
+    if run[:1] in (["bash"], ["sh"]) and "-c" in run[:-1]:
+        return commands(run[run.index("-c") + 1])
+    return [words]
+
+
+def from_program(words):
     while words:
-        if ASSIGNMENT.match(words[0]) or words[0] in PREFIXES:
+        if ASSIGNMENT.match(words[0]) or words[0] in WRAPPER_WORDS:
             words = words[1:]
+        elif words[0] in ("bash", "sh") and words[1:2] and words[1].endswith(BG_RUN):
+            words = words[1:]
+        elif words[0].endswith(BG_RUN) and words[1:2] == ["run"]:
+            words = words[3:]
         elif words[0] == "timeout":
             words = words[1:]
             while words and words[0].startswith("-"):
@@ -224,8 +239,10 @@ def program(words):
 
 
 def script_args(words, name):
-    words = program(words)
+    words = from_program(words)
     if words[:1] == ["node"]:
+        words = words[1:]
+    if words and words[0].endswith(LAUNCHER):
         words = words[1:]
     if words and (words[0] == name or words[0].endswith("/" + name)):
         return words[1:]
@@ -233,12 +250,17 @@ def script_args(words, name):
 
 
 def issue_arg(args):
-    n = next((a for a in args if not a.startswith("-")), "")
-    return int(n) if n.isdigit() else None
+    rest = iter(args)
+    for a in rest:
+        if ISSUE_NUMBER.fullmatch(a):
+            return int(a.lstrip("#"))
+        if a in VALUE_FLAGS:
+            next(rest, None)
+    return None
 
 
 def gh_issue(words, verb):
-    words = program(words)
+    words = from_program(words)
     if words[:3] == ["gh", "issue", verb] and len(words) > 3 and words[3].isdigit():
         return int(words[3])
     return None
@@ -265,6 +287,25 @@ def close_of(words):
         return n
     args = script_args(words, "resolve-ticket.js")
     return None if args is None else issue_arg(args)
+
+
+def git_subcommand(words):
+    words = from_program(words)
+    if words[:1] != ["git"]:
+        return None
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+    return rest[0] if rest else None
+
+
+def lands(words):
+    checkout = script_args(words, "session-checkout.js")
+    return (
+        (checkout is not None and checkout[:1] == ["land"])
+        or script_args(words, "lander.js") is not None
+        or git_subcommand(words) == "push"
+    )
 
 
 def assigns_self(words):
@@ -423,8 +464,8 @@ class Session:
             n = close_of(words)
             if n is not None:
                 self.close_tool[b["id"]] = n
-        if LAND_RE.search(cmd):
-            self.land_tool[b["id"]] = True
+            if lands(words):
+                self.land_tool[b["id"]] = True
 
     def _user(self, ts, r):
         m = r.get("message") or {}
@@ -563,7 +604,7 @@ def _tool_segments(tb, ts, nts):
     return [(ts, nts, "tool:" + tb["cls"], None)]
 
 
-def _decided(nkind, ndata, *, idle_gap, msgs, tools):
+def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
     if nkind == "C":
         return "compaction", None
     if nkind == "A":
@@ -575,6 +616,8 @@ def _decided(nkind, ndata, *, idle_gap, msgs, tools):
         return "model", mid
     if nkind == "H":
         return "founder_wait", None
+    if nkind in ("N", "P") and not idle:
+        return "model", None
     if nkind == "N":
         t = tools.get(ndata)
         return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", None
@@ -617,6 +660,7 @@ def attribute(ev, tools, msgs):
         decided, mid = _decided(
             nkind,
             ndata,
+            idle=idle,
             idle_gap=idle and nts - pending_start > IDLE_GAP_S,
             msgs=msgs,
             tools=tools,
@@ -633,7 +677,7 @@ def roll(c):
     if c.startswith("stall:"):
         return "stall_over_cap"
     if c.startswith("bgwait:"):
-        return "GATE"
+        return "BGWAIT"
     if c.startswith("tool:"):
         return c.split(":", 1)[1]
     return c
@@ -706,7 +750,7 @@ def window_row(s, w, segs):
     calls = [t for t in s.tools.values() if a <= t["start"] <= b]
     per_msg = Counter(t["mid"] for t in calls)
     founder, stall = cls.pop("FOUNDER", 0.0), cls.pop("stall_over_cap", 0.0)
-    gate = cls.pop("GATE", 0.0)
+    bgwait = cls.pop("BGWAIT", 0.0)
     rounds = review_rounds(s, a, b)
     return {
         "issue": w["n"],
@@ -714,10 +758,10 @@ def window_row(s, w, segs):
         "close_kind": w["close_kind"],
         "claim": iso(a),
         "close": iso(b),
-        "processing_min": round((b - a - founder - stall - gate) / 60, 2),
+        "processing_min": round((b - a - founder - stall - bgwait) / 60, 2),
         "founder_wait_min": round(founder / 60, 2),
         "stall_min": round(stall / 60, 2),
-        "gate_min": round(gate / 60, 2),
+        "bgwait_min": round(bgwait / 60, 2),
         "classes": {
             k: round(v / 60, 2) for k, v in sorted(cls.items()) if round(v / 60, 2)
         },
@@ -945,7 +989,7 @@ FIELDS = (
     "processing_min",
     "founder_wait_min",
     "stall_min",
-    "gate_min",
+    "bgwait_min",
     "classes",
     "responses",
     "tool_calls",

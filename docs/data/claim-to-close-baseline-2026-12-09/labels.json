@@ -1004,11 +1004,6 @@
 "takes:implement",
 "origin:heresy-sweep"
 ],
-"lucmoseley/design-vault-tracker#595": [
-"takes:implement",
-"kind:ticket",
-"origin:lander-script"
-],
 "lucmoseley/design-vault-tracker#596": [
 "takes:triage",
 "origin:repo-checks-script"
@@ -1626,10 +1621,6 @@
 ],
 "lucmoseley/design-vault-tracker#718": [
 "takes:implement",
-"origin:found-in-passing"
-],
-"lucmoseley/design-vault-tracker#719": [
-"takes:human",
 "origin:found-in-passing"
 ],
 "lucmoseley/design-vault-tracker#720": [
@@ -7655,11 +7646,6 @@
 "lucmoseley/workflow-core-tracker#6066": [
 "takes:implement",
 "origin:found-in-passing"
-],
-"lucmoseley/workflow-core-tracker#6067": [
-"takes:triage",
-"wayfinder:map",
-"origin:wayfinder"
 ],
 "lucmoseley/workflow-core-tracker#6071": [
 "takes:wayfinder",

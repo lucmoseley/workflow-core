@@ -61,13 +61,31 @@ def active_minutes(tmp_path, records):
     return sum(r["s"] for r in rows) / 60
 
 
+# #7433
 @pytest.mark.parametrize("notif", NOTIFICATIONS)
 def test_a_notification_after_the_turn_ended_closes_a_wait_not_work(tmp_path, notif):
     records = [turn(0, tool=False), stamped(10, **notif), turn(11, tool=False)]
     assert active_minutes(tmp_path, records) == 1
 
 
+# #7433
 @pytest.mark.parametrize("notif", NOTIFICATIONS)
 def test_a_notification_while_a_tool_runs_closes_work(tmp_path, notif):
     records = [turn(0, tool=True), stamped(10, **notif), turn(11, tool=False)]
+    assert active_minutes(tmp_path, records) == 11
+
+
+# #7433
+def test_a_wait_for_a_background_test_run_stays_active_as_report_py_blocks_it(
+    tmp_path,
+):
+    launch = {"type": "tool_use", "id": "t9", "name": "Bash"}
+    launch["input"] = {"command": "npm run test", "run_in_background": True}
+    notif = NOTIF + "\n<tool-use-id>t9</tool-use-id>"
+    records = [
+        stamped(0, type="assistant", message={"content": [launch]}),
+        turn(1, tool=False),
+        stamped(10, type="user", message={"content": notif}),
+        turn(11, tool=False),
+    ]
     assert active_minutes(tmp_path, records) == 11

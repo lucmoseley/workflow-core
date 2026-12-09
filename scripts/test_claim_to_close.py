@@ -328,7 +328,8 @@ def test_a_bash_call_past_its_cap_is_stall_not_processing(tmp_path, monkeypatch)
     assert (row["classes"]["tests"], row["stall_min"]) == (10.17, 6.5)
 
 
-def test_a_wait_on_a_background_call_is_gate_not_processing(tmp_path, monkeypatch):
+# #7433
+def test_a_wait_on_a_background_call_is_bgwait_not_processing(tmp_path, monkeypatch):
     launch = ("c2", "Bash", {"command": "npm run test", "run_in_background": True})
     notif = "<task-notification>\n<tool-use-id>c2</tool-use-id>\n</task-notification>"
     records = ticket_session()[:2] + [
@@ -340,7 +341,7 @@ def test_a_wait_on_a_background_call_is_gate_not_processing(tmp_path, monkeypatc
         result(340, "c7"),
     ]
     (row,) = extract(tmp_path, monkeypatch, records)
-    assert (row["gate_min"], row["processing_min"]) == (5.0, 0.67)
+    assert (row["bgwait_min"], row["processing_min"]) == (5.0, 0.67)
     assert row["classes"]["tests"] == 0.03
 
 
@@ -451,6 +452,7 @@ def test_only_the_claims_own_segment_names_its_tracker(
     assert (row["tracker"], row["kind"]) == (tracker, "implement")
 
 
+# #7433
 @pytest.mark.parametrize(
     ("cmd", "claims", "closes"),
     [
@@ -483,6 +485,13 @@ def test_only_the_claims_own_segment_names_its_tracker(
             id="heredoc-body",
         ),
         pytest.param("echo 'open; gh issue close 2", [], [], id="unterminated"),
+        pytest.param('grep x <<< "$v"\ngh issue close 5', [], [5], id="here-string"),
+        pytest.param(
+            "node scripts/resolve-ticket.js --comment-file 7 '#8'",
+            [],
+            [8],
+            id="number-after-flags",
+        ),
     ],
 )
 def test_only_a_commands_own_words_claim_or_close(cmd, claims, closes):
@@ -491,7 +500,24 @@ def test_only_a_commands_own_words_claim_or_close(cmd, claims, closes):
     assert [n for w in words if (n := c.close_of(w)) is not None] == closes
 
 
-def test_fixture_text_in_a_command_claims_nothing(tmp_path, monkeypatch, capsys):
+# #7433
+def test_a_notification_mid_reply_is_processing_not_bgwait(tmp_path, monkeypatch):
+    notif = "<task-notification>\n<tool-use-id>gone</tool-use-id>\n</task-notification>"
+    records = ticket_session()[:2] + [
+        assistant(10, "m2", ("c2", "Read", {"file_path": "x"})),
+        result(12, "c2"),
+        {"type": "user", "timestamp": stamp(200), "message": {"content": notif}},
+        assistant(210, "m7", ("c7", *bash("node scripts/resolve-ticket.js 42"))),
+        result(220, "c7"),
+    ]
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert (row["bgwait_min"], row["processing_min"]) == (0.0, 3.67)
+
+
+# #7433
+def test_fixture_text_claims_nothing_beside_the_real_claim(
+    tmp_path, monkeypatch, capsys
+):
     gh_stub(tmp_path, monkeypatch, "exit 1\n")
     fixture = "cat > t.test.js <<'EOF'\nrun('gh issue close 2')\nEOF\n"
     records = ticket_session()
@@ -505,6 +531,36 @@ def test_fixture_text_in_a_command_claims_nothing(tmp_path, monkeypatch, capsys)
     assert row["issue"] == 42
     assert open_doc(tmp_path)["open"] == []
     assert "o/r" not in capsys.readouterr().err
+
+
+# #7433
+@pytest.mark.parametrize(
+    ("cmd", "landed"),
+    [
+        pytest.param("node scripts/session-checkout.js land", True, id="land"),
+        pytest.param("git -C w push origin HEAD", True, id="git-push"),
+        pytest.param("timeout 60 node scripts/lander.js", True, id="lander"),
+        pytest.param('git commit -m "then git push"', False, id="quoted-push"),
+        pytest.param(
+            "setsid nohup bash -c 'node scripts/session-checkout.js land > l 2>&1'",
+            True,
+            id="bash-c",
+        ),
+        pytest.param(
+            "bash scripts/bg-run.sh run l1 node scripts/session-checkout.js land",
+            True,
+            id="bg-run",
+        ),
+        pytest.param("echo session-checkout.js land", False, id="not-the-command"),
+        pytest.param(
+            "node scripts/lib/resolve-core.js scripts/session-checkout.js land",
+            True,
+            id="launcher",
+        ),
+    ],
+)
+def test_only_a_commands_own_words_land(cmd, landed):
+    assert any(c.lands(w) for w in c.commands(cmd)) is landed
 
 
 def test_a_transcript_gone_since_listing_is_skipped_quietly(
