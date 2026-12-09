@@ -4916,7 +4916,7 @@ const forgetWritten = (scope, cw, command) =>
 function harvestEval(walk, { cw, segIdx }, command, sure) {
 	const { scope } = walk;
 	const read = evalText(
-		{ words: command.words.slice(command.at), scriptEntry: null },
+		{ words: command.words.slice(command.at), launched: null },
 		scope.spans,
 		buildSettlers(scope),
 	);
@@ -5893,7 +5893,7 @@ function commandRuns(words, cwds, { isLastpipeEnvOn, scope, isDir, stdin }) {
 				return dirs;
 			},
 			entryDirs: () =>
-				runCwd(cwds, run.scriptEntry?.chdirs ?? [], scope, isDir),
+				runCwd(cwds, run.launched?.entry.chdirs ?? [], scope, isDir),
 		};
 	};
 	return (judged = []) => {
@@ -6957,7 +6957,7 @@ function parseGitRuns(walk, { words, wi, assignEnd, redirs }, segIdx, how) {
 					unread: [],
 					fallback: null,
 				},
-				...unwrapped.filter((run) => run.scriptWords !== null),
+				...unwrapped.filter((run) => run.launched !== null),
 			];
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
@@ -11562,9 +11562,8 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").RunEnv} RunEnv
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
- * @typedef {import("./shell-words.js").ScriptEntry} ScriptEntry
+ * @typedef {import("./shell-words.js").Launched} Launched
  * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
- * @typedef {import("./shell-words.js").InnerLaunch} InnerLaunch
  */
 
 /** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[] }} PendingRun */
@@ -11629,10 +11628,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
 		chdirs: st.chdirs,
 		unread: st.unread,
 		watched: st.watched,
-		scriptWords: st.scriptWords,
-		scriptText: st.scriptText,
-		scriptEntry: st.scriptEntry,
-		innermostLaunch: st.innermostLaunch,
+		launched: st.launched,
 		opensScript: st.opensScript,
 		fallback: st.fallback,
 		envClears: st.envClears,
@@ -11708,10 +11704,7 @@ const buildBareRun = (words) => ({
 	chdirs: [],
 	unread: [],
 	watched: false,
-	scriptWords: null,
-	scriptText: null,
-	scriptEntry: null,
-	innermostLaunch: null,
+	launched: null,
 	opensScript: false,
 	fallback: null,
 	envClears: [],
@@ -11733,8 +11726,7 @@ const buildStrip = (
 ) => ({
 	ws: [...run.words],
 	wordAt:
-		run.wordAt ??
-		run.words.map((_, i) => (run.scriptWords === null ? i : null)),
+		run.wordAt ?? run.words.map((_, i) => (run.launched === null ? i : null)),
 	fromArgv,
 	judged,
 	inEnv: false,
@@ -11749,10 +11741,7 @@ const buildStrip = (
 	chdirs: [...run.chdirs],
 	unread: [...run.unread],
 	watched: run.watched,
-	scriptWords: run.scriptWords,
-	scriptText: run.scriptText,
-	scriptEntry: run.scriptEntry,
-	innermostLaunch: run.innermostLaunch,
+	launched: run.launched,
 	opensScript: run.opensScript,
 	envClears: [...run.envClears],
 	keepsEnv: false,
@@ -11811,10 +11800,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} execs
  * @property {boolean} awaitsScript
  * @property {string | null} script
- * @property {number[] | null} scriptWords
- * @property {string | null} scriptText
- * @property {ScriptEntry | null} scriptEntry
- * @property {InnerLaunch | null} innermostLaunch
+ * @property {Launched | null} launched
  * @property {boolean} opensScript
  * @property {Map<string, string | null> | null} scriptVars
  * @property {string | null} stdin
@@ -11907,7 +11893,6 @@ function queuePastVanishableHead(st, first, spans) {
 			fallback: null,
 			envClears: [],
 			vars: st.scriptVars,
-			innermostLaunch: st.innermostLaunch,
 		}),
 	);
 	return "done";
@@ -11978,7 +11963,6 @@ function queueFindExecs(st, spans) {
 						fallback: null,
 						envClears: [],
 						vars: st.scriptVars,
-						innermostLaunch: st.innermostLaunch,
 					}),
 				);
 		i = first;
@@ -12029,7 +12013,7 @@ function buildStartDirs(starts, spans) {
  * @param {Strip} st
  * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
  *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null,
- *   envClears: EnvClear[], innermostLaunch: InnerLaunch | null,
+ *   envClears: EnvClear[],
  *   vars: Map<string, string | null> | null, wordAt?: (number | null)[] }} run
  * @returns {PendingRun}
  */
@@ -12044,7 +12028,6 @@ const buildPendingRun = (
 		lastpipeEnv,
 		fallback,
 		envClears,
-		innermostLaunch,
 		vars,
 		wordAt,
 	},
@@ -12059,10 +12042,7 @@ const buildPendingRun = (
 	],
 	unread: [...st.unread, ...unread],
 	watched: st.watched,
-	scriptWords: st.scriptWords,
-	scriptText: st.scriptText,
-	scriptEntry: st.scriptEntry,
-	innermostLaunch,
+	launched: st.launched,
 	opensScript: false,
 	stdin,
 	...(st.envReset && { envReset: /** @type {const} */ (true) }),
@@ -12298,16 +12278,13 @@ const isUnexport = (head, flags) =>
  */
 function runScript(st, { script, marked, from, flags }, spans) {
 	st.script = script;
-	st.scriptWords ??= from;
-	if (st.scriptText === null) {
-		st.scriptText = script;
-		st.opensScript = true;
-	}
+	const outer = st.launched;
+	if (outer === null) st.opensScript = true;
 	const launchedLastpipe =
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
 		hasLastpipeAssignment(st.wrapperWords, spans);
-	st.scriptEntry ??= {
+	const entry = outer?.entry ?? {
 		wrapperWords: [...st.wrapperWords],
 		envClears: [...st.envClears],
 		chdirs: [...st.chdirs],
@@ -12319,21 +12296,25 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		allexport: allexportFlagged(flags) === true,
 	});
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
-	const innermostLaunch = {
-		lastpipe: parsedScript.lastpipe,
-		lastpipeEnv,
-		ownEnvFrom: st.wrapperWords.length,
-	};
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
-	const launched = buildLaunchedChdirs(st, spans);
+	const launchedChdir = buildLaunchedChdirs(st, spans);
+	st.launched = {
+		wordIndices: outer?.wordIndices ?? from,
+		text: outer?.text ?? script,
+		entry,
+		innermost: {
+			lastpipe: parsedScript.lastpipe,
+			lastpipeEnv,
+			ownEnvFrom: st.wrapperWords.length,
+		},
+	};
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
 		buildPendingRun(st, {
 			...cmd,
-			chdirs: cmd.chdirs.map(launched),
+			chdirs: cmd.chdirs.map(launchedChdir),
 			lastpipeEnv,
 			envClears: clearsBefore(cmd.words, spans),
-			innermostLaunch,
 		}),
 	);
 	const [first, ...later] = runs;
@@ -12341,7 +12322,6 @@ function runScript(st, { script, marked, from, flags }, spans) {
 	if (first)
 		Object.assign(st, {
 			lastpipeEnv,
-			innermostLaunch,
 			wrapperWords: first.wrapperWords,
 			chdirs: first.chdirs,
 			unread: first.unread,
@@ -12354,18 +12334,18 @@ function runScript(st, { script, marked, from, flags }, spans) {
 
 /**
  * #7214
- * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread" | "innermostLaunch">} st
+ * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread" | "launched">} st
  * @param {string[]} spans
  * @returns {(cd: Chdir) => Chdir}
  */
 function buildLaunchedChdirs(
-	{ wrapperWords, envClears, unread, innermostLaunch },
+	{ wrapperWords, envClears, unread, launched },
 	spans,
 ) {
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
 	wrapperWords.forEach((w, i) => {
-		if (i < (innermostLaunch?.ownEnvFrom ?? 0)) return;
+		if (i < (launched?.innermost.ownEnvFrom ?? 0)) return;
 		const name = assignedName(w, spans);
 		const cleared = envClears.some((c) => c.at > i && clearsName(c, name));
 		if (!cleared) env.set(name, isAssignment(w) ? w : null);
@@ -12378,9 +12358,9 @@ function buildLaunchedChdirs(
 		if (!cd.vars) return cd;
 		const known = seen.get(cd);
 		if (known) return known;
-		const launched = { ...cd, vars: new Map([...env, ...cd.vars]) };
-		seen.set(cd, launched);
-		return launched;
+		const moved = { ...cd, vars: new Map([...env, ...cd.vars]) };
+		seen.set(cd, moved);
+		return moved;
 	};
 }
 
@@ -12546,18 +12526,18 @@ const LITERAL_SETTLERS = Object.freeze({
 
 /**
  * #6032 #6790 #6999
- * @param {Pick<CommandRun, "words" | "scriptEntry">} run
+ * @param {Pick<CommandRun, "words" | "launched">} run
  * @param {string[]} spans
  * @param {Settlers} settlers
  * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, scriptEntry }, spans, settlers, opts = {}) {
+function evalText({ words, launched }, spans, settlers, opts = {}) {
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, settlers.settleWord);
 	if (head !== "eval")
-		return head === null && scriptEntry === null
+		return head === null && launched === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
 	return readScript(rest, {
@@ -12580,7 +12560,7 @@ function commandEvalText(text) {
 	const cw = segmentWords(parsed, at);
 	const [run] = unwrap(cw.words.slice(cw.wi), parsed.spans, SHELLS);
 	return evalText(
-		{ words: run.words, scriptEntry: null },
+		{ words: run.words, launched: null },
 		parsed.spans,
 		LITERAL_SETTLERS,
 		{ keepUnsettled: true },
@@ -12617,14 +12597,13 @@ function readScript(words, { settlers, spans, join, keepUnsettled = false }) {
 const NOT_IN_VARIABLE = Symbol("not in a variable");
 
 /**
- * @param {CommandRun} run
+ * @param {Launched} launched
  * @param {Command} cmd
  * @param {string[]} spans
  * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
-function scriptInVariable(run, cmd, spans) {
-	const at = run.scriptWords ?? [];
-	const words = cmd.words.filter((_, i) => at.includes(i));
+function scriptInVariable(launched, cmd, spans) {
+	const words = cmd.words.filter((_, i) => launched.wordIndices.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
 	return readScript(words, { settlers: cmd, spans, join: joinedWords });
@@ -12647,24 +12626,23 @@ function scriptInVariable(run, cmd, spans) {
 
 /**
  * #6840
+ * @param {Launched} launched
  * @param {CommandRun} run
  * @param {Command} cmd
  * @returns {RunScript[]}
  */
-function firstRunScript(run, cmd) {
-	const { scriptText, scriptEntry } = run;
-	if (scriptText === null || scriptEntry === null || !run.opensScript)
-		return [];
-	const env = nestRun(NO_RUN_ENV, cmd.leading, scriptEntry);
+function firstRunScript(launched, run, cmd) {
+	const { entry } = launched;
+	const env = nestRun(NO_RUN_ENV, cmd.leading, entry);
 	return [
 		{
-			text: scriptText,
+			text: launched.text,
 			unread: false,
 			callerScope: cmd.childScope(env),
 			fallback: cmd.fallback,
 			...env,
 			cwds: run.entryDirs(),
-			launch: scriptEntry.launch,
+			launch: entry.launch,
 		},
 	];
 }
@@ -12678,7 +12656,7 @@ function firstRunScript(run, cmd) {
 function runScripts(run, cmd) {
 	const evaled = evalText(run, cmd.spans, cmd);
 	const context = buildRunContext(run, cmd);
-	const shellLaunch = () => run.innermostLaunch ?? cmd.shellLaunch();
+	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
 	return [
 		...(evaled === NOT_EVAL
 			? []
@@ -12719,17 +12697,16 @@ function buildRunContext(run, cmd) {
  * @returns {RunScript[]}
  */
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
-	const script = run.opensScript
-		? scriptInVariable(run, cmd, cmd.spans)
-		: NOT_IN_VARIABLE;
-	if (script === NOT_IN_VARIABLE || run.scriptEntry === null)
-		return firstRunScript(run, cmd);
+	const { launched } = run;
+	if (launched === null || !run.opensScript) return [];
+	const script = scriptInVariable(launched, cmd, cmd.spans);
+	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [
 		{
 			...script,
 			callerScope: cmd.childScope(context),
 			...context,
-			launch: run.scriptEntry.launch,
+			launch: launched.entry.launch,
 		},
 	];
 }

@@ -155,7 +155,7 @@ function urlRepo(word) {
  * #6032 #6790
  * @param {Run} run
  * @param {Command} cmd
- * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "scriptEntry">} cmdRun
+ * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "launched">} cmdRun
  */
 const evalScript = (run, cmd, cmdRun) => {
 	const read = evalText(cmdRun, run.parsed.spans, cmd, { keepUnsettled: true });
@@ -189,16 +189,16 @@ function judge(run, cmd, parsed) {
 	const runs = cmd.runs();
 	const scripts = runs.flatMap((r) =>
 		shellScripts(r, cmd).flatMap((script) =>
-			script.text === null || r.scriptText === null
+			script.text === null || r.launched === null
 				? []
-				: [{ script, of: r.scriptText }],
+				: [{ script, of: r.launched.text }],
 		),
 	);
 	// #7346
 	const walked = new Set(scripts.map(({ of }) => of));
 	for (const cmdRun of runs) {
-		const { words, wrapperWords, dirs, scriptText } = cmdRun;
-		if (scriptText !== null && walked.has(scriptText)) continue;
+		const { words, wrapperWords, dirs, launched } = cmdRun;
+		if (launched !== null && walked.has(launched.text)) continue;
 		const evaled = evalScript(run, cmd, cmdRun);
 		if (evaled !== null) judgeText(run, cmd, [evaled]);
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))

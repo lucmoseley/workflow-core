@@ -884,17 +884,17 @@ function runsOf(typed) {
 const DETACHERS = ["nohup", "setsid"];
 
 /** @param {Run} run */
-const isFedOnStdin = (run) => run.scriptWords?.length === 0;
+const isFedOnStdin = (run) => run.launched?.wordIndices.length === 0;
 
 /** @param {Run[]} runs @returns {ScriptRun[]} */
 function distinctScripts(runs) {
 	/** @type {Map<string, ScriptRun>} */
 	const byWords = new Map();
 	for (const run of runs) {
-		const { scriptWords } = run;
-		if (scriptWords === null) continue;
-		const key = scriptWords.join(" ");
-		if (!byWords.has(key)) byWords.set(key, { run, wordIndices: scriptWords });
+		if (run.launched === null) continue;
+		const { wordIndices } = run.launched;
+		const key = wordIndices.join(" ");
+		if (!byWords.has(key)) byWords.set(key, { run, wordIndices });
 	}
 	return [...byWords.values()];
 }
