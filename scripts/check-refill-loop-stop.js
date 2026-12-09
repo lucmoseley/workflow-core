@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { noop } = require("./lib/noop.js");
 const fs = require("node:fs");
 const { now: clockNow, runCheck } = require("./lib/check");
 const hookMessage = require("./lib/hook-message");
@@ -122,7 +123,7 @@ runCheck({
 			stopped.reason === "control-damaged" &&
 			stopped.at > seen;
 		const control = refillFiles.readControlFile(
-			running || fresh ? () => undefined : reportDamaged,
+			running || fresh ? noop : reportDamaged,
 		);
 		if (fresh) {
 			const at = new Date(stopped.at).toISOString();

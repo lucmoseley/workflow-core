@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { isHeld, isLive, launchName } = require("./refill-block-core.js");
 const {
 	hasJobEnded,
@@ -260,12 +261,11 @@ function runBootResume(io) {
  * @returns {{code: 0} | {code: 1, message: string}}
  */
 function runWatch(io) {
-	const quiet = () => undefined;
-	const { control, damaged } = io.readControl(quiet);
+	const { control, damaged } = io.readControl(noop);
 	const { resume } = bootVerdictOf({
 		control,
 		damaged,
-		stopped: io.readState(quiet).stopped,
+		stopped: io.readState(noop).stopped,
 		pid: io.holder() ?? io.launchHolder(),
 		self: io.self,
 	});

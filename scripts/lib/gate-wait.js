@@ -353,7 +353,7 @@ function waitForGate({
 	onExit = noop,
 	monoClock: clock = monotonicMs,
 	traceLimbs = false,
-	turnHold = () => undefined,
+	turnHold = noop,
 	waitedMs = 0,
 	...holdOptions
 }) {

@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const path = require("node:path");
 const { readText } = require("./file-read.js");
 const { repoPath } = require("./read-audit-paths.js");
@@ -34,7 +35,7 @@ function readRunReach(root) {
 		memo.set(key, found);
 		return found;
 	};
-	return (start, fault = () => undefined) => {
+	return (start, fault = noop) => {
 		if (!isFile(path.join(root, start)))
 			return { ...NO_RUN, missing: [{ file: start, from: null }] };
 		/** @type {Set<string>} */

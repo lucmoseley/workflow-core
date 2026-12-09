@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { noop } = require("./lib/noop.js");
 const { now: clockNow, runCheck } = require("./lib/check");
 const { ghAsync } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
@@ -79,8 +80,8 @@ function report(ctx, { unseen, stopUnseen, damagedUnseen, lines }) {
 function readLoop(reportDamaged) {
 	const files = refillFiles.loopFiles();
 	if (pidLock(files.pid, "refill-loop.js").holder() === null) {
-		const lastControl = refillFiles.readControlFile(() => undefined);
-		const { launchCount } = readState(() => undefined);
+		const lastControl = refillFiles.readControlFile(noop);
+		const { launchCount } = readState(noop);
 		return {
 			running: false,
 			stoppedRun: stoppedRunOf(lastControl, launchCount),

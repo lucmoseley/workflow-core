@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { execFile } = require("node:child_process");
 const path = require("node:path");
 const { promisify } = require("node:util");
@@ -130,7 +131,7 @@ const askClaude = (prompt, { env, signal }) =>
 				}
 			},
 		);
-		child.stdin?.on("error", () => undefined);
+		child.stdin?.on("error", noop);
 		child.stdin?.end(prompt);
 	});
 

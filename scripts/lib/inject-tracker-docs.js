@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
@@ -208,9 +209,7 @@ function pricedOptionsFor(env) {
 	const root = hostRoot(undefined, { env });
 	if (coreVoiceLoaded(root, configDirFrom(env.CLAUDE_CONFIG_DIR)))
 		return text.PRICED_OPTIONS_POINTER;
-	return text.pricedOptionsWhole(
-		readOutputStylePath({ root, env, say: () => undefined }),
-	);
+	return text.pricedOptionsWhole(readOutputStylePath({ root, env, say: noop }));
 }
 
 /**

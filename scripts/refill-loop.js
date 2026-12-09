@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 // #4337
+const { noop } = require("./lib/noop.js");
 const { handOff } = require("./lib/refill-control-code.js");
 
 if (require.main === module) {
@@ -309,7 +310,7 @@ function readIssueState(ref) {
 	}
 }
 
-const readStoredControl = () => readControlChecked(() => undefined).control;
+const readStoredControl = () => readControlChecked(noop).control;
 
 /**
  * @param {import("./lib/refill-commands.js").SetAsk|Notice} parsedAsk
@@ -394,7 +395,7 @@ function launchHeld() {
 		pid: child.pid,
 		file: files.pid,
 		holder: lock.holder,
-		hasHeld: () => Boolean(readState(() => undefined).heldAt),
+		hasHeld: () => Boolean(readState(noop).heldAt),
 		isAlive: () => readProcStartOf(Number(child.pid), REAL_PROC) !== null,
 		now: () => performance.now(),
 		sleep: sleepSync,
@@ -434,7 +435,7 @@ function bootResume() {
 
 function watch() {
 	const outcome = runWatch({
-		...bootPorts(() => undefined),
+		...bootPorts(noop),
 		launchHolder: launchLock.holder,
 		restartBootUnit: () =>
 			runCommand(systemctl(), [
@@ -464,21 +465,17 @@ function start(parsed) {
 	const written = withControlLock(() => {
 		const at = now();
 		const pid = lock.holder();
-		const plan = commands.planStart(
-			readControlChecked(() => undefined),
-			ask,
-			{
-				pid,
-				now: at,
-				root,
-				seats: readConfiguredSeats(),
-				seatErrors: readDeclaredSeats().errors,
-				stopped: readState(log).stopped,
-				unlessStopped: parsed.flags["--unless-stopped"] === true,
-				readExclusionWhy,
-				isOptedOut,
-			},
-		);
+		const plan = commands.planStart(readControlChecked(noop), ask, {
+			pid,
+			now: at,
+			root,
+			seats: readConfiguredSeats(),
+			seatErrors: readDeclaredSeats().errors,
+			stopped: readState(log).stopped,
+			unlessStopped: parsed.flags["--unless-stopped"] === true,
+			readExclusionWhy,
+			isOptedOut,
+		});
 		if ("refused" in plan) return { at, plan };
 		if (plan.write) writeControlFile(plan.write, buildCommandWriter("start"));
 		if (plan.action === "start") updateState(runForgotten(), log);
@@ -615,16 +612,12 @@ function set(parsed) {
 		return 2;
 	}
 	const written = withControlLock(() => {
-		const plan = commands.planSet(
-			readControlChecked(() => undefined),
-			ask,
-			{
-				running: lock.holder() !== null,
-				now: now(),
-				readExclusionWhy,
-				isOptedOut,
-			},
-		);
+		const plan = commands.planSet(readControlChecked(noop), ask, {
+			running: lock.holder() !== null,
+			now: now(),
+			readExclusionWhy,
+			isOptedOut,
+		});
 		if ("write" in plan && plan.write) {
 			writeControlFile(plan.write, buildCommandWriter("set"));
 			const line = commands.buildSetPauseLogLine(plan, process.env);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { noop } = require("./lib/noop.js");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const { readSessionDraw } = require("./lib/admission.js");
@@ -35,7 +36,7 @@ runCheck({
 	name: "session-draw",
 	usage: "node check-session-draw.js [--notify] [--json]",
 	run(ctx) {
-		const { control, damaged } = readControlChecked(() => undefined);
+		const { control, damaged } = readControlChecked(noop);
 		if (damaged) return ctx.broken(damaged);
 		const roots = control?.scope.repos ?? [];
 		if (roots.length === 0) return ctx.skip("the refill loop serves no repo.");

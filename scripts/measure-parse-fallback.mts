@@ -14,6 +14,7 @@ import { fallbackPathOf } from "./lib/guard-verdict.js";
 import { gitTopLevel, hostRoot } from "./lib/host-root.js";
 import { isObject } from "./lib/json-shape.mts";
 import { parseJsonlRow } from "./lib/jsonl.js";
+import { noop } from "./lib/noop.js";
 import {
 	isCommandCore,
 	measure,
@@ -32,8 +33,8 @@ const SHOWN_CHARS = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INERT: Record<string, unknown> = {
 	spendSweep: () => ({ out: false, spent: 0, cap: 1, day: "" }),
-	recordWrite: () => undefined,
-	recordSelect: () => undefined,
+	recordWrite: noop,
+	recordSelect: noop,
 };
 
 function bashCalls(row: unknown, since: number) {
@@ -77,8 +78,7 @@ const inert = <C extends object>(ctx: C): C => {
 };
 
 function buildReplay(root: string, here: string): Replay {
-	const quiet = () => undefined;
-	const adapters = hostAdapters(root, quiet);
+	const adapters = hostAdapters(root, noop);
 	const cores = loadCores("PreToolUse").filter(isCommandCore);
 	return (command, cwd) => {
 		const payload = {
@@ -90,11 +90,11 @@ function buildReplay(root: string, here: string): Replay {
 		};
 		const tree = lazyTree(payload, adapters, root);
 		return replayEach(
-			cores.filter((core) => isAdmitted(core, payload, quiet)),
+			cores.filter((core) => isAdmitted(core, payload, noop)),
 			(core) => {
 				const ctx = coreContext(
 					core,
-					{ payload, root, adapters, log: quiet },
+					{ payload, root, adapters, log: noop },
 					tree,
 				);
 				return fallbackPathOf(denyOf(core.decide(command, inert(ctx))));

@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -260,7 +261,7 @@ function pruneCodeDir({ root, codeDir, realCodeDir, kept, log }) {
  * @returns {() => void}
  */
 function registrationKeeper(root, codeDir, log) {
-	if (path.dirname(root) !== realPathOf(codeDir)) return () => undefined;
+	if (path.dirname(root) !== realPathOf(codeDir)) return noop;
 	/** @type {string|null} */
 	let failed = null;
 	return () => {

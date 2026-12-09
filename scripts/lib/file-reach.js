@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const { entryAt } = require("./list-entry.mts");
 const path = require("node:path");
@@ -1174,7 +1175,7 @@ function programLoads(interpreter, program) {
 	if (interpreter === "python") {
 		const builtins = readPythonBuiltins();
 		if (builtins === null) return { unread: true, argv: [] };
-		const unread = pyStatements(program, () => undefined).some((s) => {
+		const unread = pyStatements(program, noop).some((s) => {
 			const imp = s.text.match(PY_IMPORT);
 			if (!imp) return PY_LOAD.test(blankPyStrings(s.text));
 			return pyImportTargets(imp).some((t) => {

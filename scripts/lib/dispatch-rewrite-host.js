@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { artefactFile } = require("./dispatch-artefact.js");
@@ -9,7 +10,7 @@ const { readLastModel, resolve } = require("./session-transcript.js");
 /**
  * @param {{ root: string, log?: (what: string) => void }} env
  */
-function buildHostPorts({ root, log = () => undefined }) {
+function buildHostPorts({ root, log = noop }) {
 	return {
 		/** @param {unknown} description */
 		artefactFile: (description) => artefactFile(root, description),

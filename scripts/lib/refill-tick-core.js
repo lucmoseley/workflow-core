@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { isTerminalAgent } = require("./agent-liveness.js");
 const { buildErrorText } = require("./caught.js");
 const { buildTickRecord } = require("./concurrency.js");
@@ -788,8 +789,6 @@ function settleDecided(
 	return settled;
 }
 
-const doNothing = () => undefined;
-
 /**
  * @param {TickReads} io
  * @returns {TickActs}
@@ -799,29 +798,29 @@ const buildDryActs = (io) => ({
 	reap: io.previewReap,
 	adoptKilledLaunches: (state) => state,
 	stopNeverStarted: () => [],
-	superviseLanding: doNothing,
-	levelMain: doNothing,
-	startWarmPass: doNothing,
-	startReapPass: doNothing,
-	retireContainers: doNothing,
-	runMachineChild: doNothing,
+	superviseLanding: noop,
+	levelMain: noop,
+	startWarmPass: noop,
+	startReapPass: noop,
+	retireContainers: noop,
+	runMachineChild: noop,
 	tendHolds: () => [],
-	recordListedOverflowSessions: doNothing,
+	recordListedOverflowSessions: noop,
 	stopOverAllowance: () => [],
-	sendHoldNotices: doNothing,
-	tendClosedParks: doNothing,
-	actOnOutside: doNothing,
+	sendHoldNotices: noop,
+	tendClosedParks: noop,
+	actOnOutside: noop,
 	releaseAwayParks: (launches) => launches,
-	attachProbeParks: doNothing,
+	attachProbeParks: noop,
 	probeDueSeats: () => [],
-	startDueConsoleReads: doNothing,
+	startDueConsoleReads: noop,
 	launchBatch: () => ({ launched: [], refused: [] }),
 	runReview: (lastRunOn) => lastRunOn,
 	updateState: (transition) => transition(io.readState()),
-	dropSettledLifted: doNothing,
-	dropManagerRestart: doNothing,
-	appendTick: doNothing,
-	appendBreakerEvents: doNothing,
+	dropSettledLifted: noop,
+	dropManagerRestart: noop,
+	appendTick: noop,
+	appendBreakerEvents: noop,
 });
 
 const DRY_RUN_WHY = "a dry run acts on nothing";
@@ -839,8 +838,8 @@ const DRY_BLOCK_ACTS = {
 	resumeStopped: () => ({ failed: DRY_RUN_WHY }),
 	resumeOwnId: () => ({ failed: DRY_RUN_WHY }),
 	adoptResumed: () => ({ unread: DRY_RUN_WHY }),
-	writeLaunch: doNothing,
-	stagger: doNothing,
+	writeLaunch: noop,
+	stagger: noop,
 	moveSession: () => ({ failed: DRY_RUN_WHY }),
 	removeJobRecord: () => DRY_RUN_WHY,
 	retireJob: () => DRY_RUN_WHY,
@@ -849,11 +848,11 @@ const DRY_BLOCK_ACTS = {
 	labelParked: (l) => l.issues.map((n) => ({ n, why: DRY_RUN_WHY })),
 	recordParked: () => DRY_RUN_WHY,
 	unparkSession: () => DRY_RUN_WHY,
-	comment: doNothing,
+	comment: noop,
 	postHandOff: () => ({ failed: DRY_RUN_WHY, out: "" }),
 	release: () => false,
-	writeOutside: doNothing,
-	writeReapedRead: doNothing,
+	writeOutside: noop,
+	writeReapedRead: noop,
 };
 
 /**
@@ -883,7 +882,7 @@ const LIVE_LAUNCH_ACTS = {
 /** @type {LaunchActs} */
 const SKIPPED_LAUNCH_ACTS = {
 	settleStartedResumes: (launches) => ({ launches, settled: false }),
-	unparkAnswered: doNothing,
+	unparkAnswered: noop,
 	actOnBlocks: (launches) => launches,
 	actOnIdle: (launches) => launches,
 	actOnSynthetic: (launches) => launches,
@@ -892,7 +891,7 @@ const SKIPPED_LAUNCH_ACTS = {
 		slots,
 		liveChange: 0,
 	}),
-	releaseEndedHolds: doNothing,
+	releaseEndedHolds: noop,
 	parkOverBudget: (launches) => ({ launches, events: [] }),
 };
 

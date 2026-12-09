@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { recordJobs } = require("./loop-jobs.js");
 const { parseOverflowStart } = require("./overflow-notice.js");
 const { REFILL_STATE_FILE, refillPath } = require("./refill-dir.js");
@@ -165,7 +166,7 @@ function parseLaunches(raw, log) {
  * @param {(line: string) => void} [log]
  * @returns {LoopState}
  */
-function parseState(raw, log = () => undefined) {
+function parseState(raw, log = noop) {
 	const r = isObject(raw) ? raw : {};
 	return {
 		launches: parseLaunches(r.launches, log),

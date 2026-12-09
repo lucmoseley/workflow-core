@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // #5865
 
+const { noop } = require("./lib/noop.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./lib/caught.js");
 const { isFounderTyping } = require("./lib/founder-typing");
@@ -20,7 +21,7 @@ function isReminderOwed(now) {
 		const lastTyped = readLastTypedAt();
 		if (presenceAt(lastTyped, now) === "present") return false;
 		const { readControlFile } = require("./lib/refill-files.js");
-		const control = readControlFile(() => undefined);
+		const control = readControlFile(noop);
 		return (
 			control?.scope.mode === "away" &&
 			isAbsentSinceSwitch(control.away?.since ?? null, lastTyped, now)

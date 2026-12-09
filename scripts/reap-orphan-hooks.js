@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // #5865
 
+const { noop } = require("./lib/noop.js");
 const { runCheck } = require("./lib/check");
 const { ignoreFailure, parseErrorText } = require("./lib/caught.js");
 const { readText } = require("./lib/file-read.js");
@@ -254,7 +255,7 @@ runCheck({
 
 		const runs = sweepOrphanedRuns({
 			proc: root,
-			kill: fixture ? () => undefined : killPid,
+			kill: fixture ? noop : killPid,
 		});
 		for (const k of runs.killed)
 			ctx.warn(

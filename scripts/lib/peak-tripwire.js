@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
@@ -254,7 +255,7 @@ function checkTripwire({
 	readIncidents = (since) =>
 		require("./earlyoom-kills.js").readIncidents(since),
 	readRunFiles = () => require("./run-memory.js").readRunFiles(),
-	log = () => undefined,
+	log = noop,
 } = {}) {
 	try {
 		const target = file ?? defaultFile();

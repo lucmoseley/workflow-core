@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const { basename } = require("node:path").posix;
 const { asObject } = require("./json-shape.mts");
 
@@ -64,7 +65,7 @@ function firstRefusable(command, cwd, isDir) {
 			vars: {},
 			isDir,
 			treeClass: () => "shared",
-			log: () => undefined,
+			log: noop,
 			judged: null,
 		},
 		{

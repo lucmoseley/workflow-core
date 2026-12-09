@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
@@ -1330,7 +1331,7 @@ function guardDisabled(basename, opts) {
 function coreHost(root) {
 	return {
 		disabled: (name) => guardDisabled(name, { root }),
-		moduleOn: moduleReader(root, () => undefined),
+		moduleOn: moduleReader(root, noop),
 	};
 }
 

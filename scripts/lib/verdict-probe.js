@@ -1,3 +1,4 @@
+const { noop } = require("./noop.js");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -349,7 +350,7 @@ function ensureProof({
 	canary,
 	markers = markersDir(),
 	run,
-	say = () => undefined,
+	say = noop,
 }) {
 	const before = proofState({ root, command, canary, markers });
 	if (before.state !== "stale" || command === null || canary === null)

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // #5865
 
+const { noop } = require("./lib/noop.js");
 const path = require("node:path");
 
 function main() {
 	/** @type {(what: string, detail?: string) => void} */
-	let log = () => undefined;
+	let log = noop;
 	try {
 		const { logger, readPayload } = require("./lib/entry-input.js");
 		log = logger(path.basename(__filename));
