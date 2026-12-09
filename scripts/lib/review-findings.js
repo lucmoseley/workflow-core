@@ -1,15 +1,14 @@
 const { ghApiSlurp } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { readCommit } = require("./commit-sha.js");
-const { gitOutcome, gitReader } = require("./git.js");
+const { SHA_SHAPE, gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { rulePointer } = require("./rule-text.js");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
 const { runEnd } = require("./backtick-run.js");
 
-const HEX_RUN = "[0-9a-f]{7,40}";
-const SHA = `\`?(${HEX_RUN})(?![0-9a-z])\`?`;
+const SHA = `\`?(${SHA_SHAPE})(?![0-9a-z])\`?`;
 const RECORD_HEAD = "\\*\\*Review findings:\\*\\*";
 const REVIEWED_TREE = `reviewed\\s+${SHA}`;
 const PATHS_CLAUSE = ",[ \\t]*paths[ \\t]+([^\\n]+)";
@@ -626,7 +625,6 @@ module.exports = {
 	buildFindingsRefusal,
 	group,
 	hasRecordMention,
-	HEX_RUN,
 	isSameReview,
 	isSameSha,
 	maskMentions,

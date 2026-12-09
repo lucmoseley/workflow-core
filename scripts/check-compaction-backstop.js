@@ -3,7 +3,7 @@ const { now, runCheck } = require("./lib/check");
 const { scriptPath } = require("./lib/script-path.js");
 const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
 const { namedLabels, objectsOrThrow } = require("./lib/json-shape.mts");
-const { execGit } = require("./lib/git.js");
+const { SHA_SHAPE, execGit } = require("./lib/git.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const {
 	COMPACTION_BACKSTOP,
@@ -14,7 +14,7 @@ const { caught } = require("./lib/caught.js");
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #4410
 const DEFAULT_DAYS = 30;
-const SHA_PREFIX_RE = /\b[0-9a-f]{7,40}\b/g;
+const SHA_PREFIX_RE = new RegExp(`\\b${SHA_SHAPE}\\b`, "g");
 const LOG_FORMAT = "--format=%x1e%H%x1f%B";
 
 /** @type {ReadonlyArray<{label: string, min: number, max: number}>} */

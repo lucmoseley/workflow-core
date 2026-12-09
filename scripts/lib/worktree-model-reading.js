@@ -3,6 +3,7 @@ const { QUEUE_PREFIX, VERIFIED_REF } = require("./landing-refs.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
 const { escapeRe } = require("./regex-group.mts");
 const { WORKTREES } = require("./worktree-dirs.js");
+const { SHA_SHAPE } = require("./git.js");
 
 const FAST_FORWARD = /^merge [0-9a-f]{40}: Fast-forward$/;
 const RECONCILE = [
@@ -15,7 +16,7 @@ const NOT_MOVED = /^(?:refused: |level main: failed)/;
 const HEADER = /^levelling (\S.*)$/;
 const STAMP = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)\s/;
 const LAND = /\bsession-checkout\.js\s+land\b/;
-const PUSHED_TO = `pushed ([0-9a-f]{7,40}) to ${escapeRe(QUEUE_PREFIX)}\\S+`;
+const PUSHED_TO = `pushed (${SHA_SHAPE}) to ${escapeRe(QUEUE_PREFIX)}\\S+`;
 const MERGED_AND_PUSHED = new RegExp(
 	`${PUSHED_TO}, ${escapeRe(VERIFIED_REF)} merged in first`,
 );

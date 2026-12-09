@@ -3,6 +3,7 @@ const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
+const { SHA_SHAPE } = require("./git.js");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -23,9 +24,9 @@ const RANGE_RE =
 	/#\d+[`)]?\s*(?:through|thru|to|until|[-–—]|\.\.\.?)\s*[`(]?(?:[A-Za-z0-9_./-]*#)?\d+/i;
 /** @param {string} lead */
 const hexWord = (lead) =>
-	new RegExp(`(?<![\\w-])${lead}[0-9a-f]{7,40}(?![\\w-])`);
+	new RegExp(`(?<![\\w-])${lead}${SHA_SHAPE}(?![\\w-])`);
 const HEX_WORD_RE = hexWord("");
-const SHA_RE = hexWord("(?=[0-9a-f]{0,39}\\d)(?=[0-9a-f]{0,39}[a-f])");
+const SHA_RE = hexWord("(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])");
 const MARKER_RE = /^[ \t]*\*\*Outstanding:\*\*(.*)$/;
 const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
 

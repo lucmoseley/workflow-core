@@ -63,7 +63,8 @@ const {
 const { SIGNATURE_LABEL } = require("./signature-label.js");
 const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
-const { SHA, buildCauseLine } = require("./cause-line.js");
+const { buildCauseLine } = require("./cause-line.js");
+const { SHA_RE } = require("./git.js");
 
 const HUMAN_LABEL = takesLabel("human");
 
@@ -476,7 +477,7 @@ function resolveCauses(io, ports, given = []) {
 		.flatMap((csv) => csv.split(","))
 		.map((t) => t.trim())) {
 		/** @type {ReturnType<FileIssuePorts["readCommit"]>} */
-		const read = SHA.test(sha)
+		const read = SHA_RE.test(sha)
 			? ports.readCommit(sha)
 			: { ok: true, sha: null };
 		if (!read.ok)
@@ -486,7 +487,7 @@ function resolveCauses(io, ports, given = []) {
 			);
 		if (read.sha === null)
 			return io.fail(
-				`--caused-by '${sha}' names no commit in this repo: give a sha of 7 to 40 lowercase hex digits that \`git rev-parse\` resolves here. Nothing filed.`,
+				`--caused-by '${sha}' names no commit in this repo: give a sha of 7 to 64 hex digits that \`git rev-parse\` resolves here. Nothing filed.`,
 				2,
 			);
 		full.push(read.sha);

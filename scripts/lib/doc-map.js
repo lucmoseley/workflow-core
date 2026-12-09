@@ -12,7 +12,7 @@ const { cutAt } = require("./cut-at.js");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { caught, orFallback } = require("./caught.js");
 const { isUnder } = require("./is-under.mts");
-const { execGit, gitOrNull, scrubbedGitEnv } = require("./git.js");
+const { SHA_RE, execGit, gitOrNull, scrubbedGitEnv } = require("./git.js");
 const { parseIndexEntries, readObjectBatch } = require("./git-objects.js");
 const { derivedValue } = require("./git-read-memo.js");
 const { readMergeHeadLines } = require("./merge-heads.js");
@@ -1077,7 +1077,7 @@ function readSectionBBirths(mapPath, windowMs = SEVEN_DAYS_MS) {
 	const seen = new Set();
 	for (const record of log.split(LOG_RECORD_SEP).filter(Boolean).reverse()) {
 		const sha = cutAt(record, "\n")[0].trim();
-		if (!/^[0-9a-f]{7,40}$/.test(sha)) continue;
+		if (!SHA_RE.test(sha)) continue;
 		const added = [
 			...new Set(
 				[...record.matchAll(ADDED_FIGURE)].map((m) =>
