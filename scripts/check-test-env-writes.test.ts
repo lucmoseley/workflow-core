@@ -102,6 +102,28 @@ describe("what is no direct write", () => {
 		expect(run().status).toBe(0);
 	});
 
+	it.each([
+		["a quoted string", `const fx = "${ENV}.FOO = x; delete ${ENV}.FOO;";`],
+		["a template's text", `const fx = \`${ENV}.FOO = \${v};\`;`],
+		["a comment", `// ${ENV}.FOO = "x";`],
+	])("passes a write inside %s, which never runs (#7585)", (_, line) => {
+		track("scripts/x.test.ts", `${line}\n`);
+		expect(run().status).toBe(0);
+	});
+
+	it.each([
+		[
+			"beside a fixture string",
+			`const fx = "${ENV}.FOO = x"; ${ENV}.BAR = "y";`,
+		],
+		["in a template's placeholder", `const s = \`a\${(${ENV}.BAR = "y")}\`;`],
+	])("still fails on a live write %s (#7585)", (_, line) => {
+		track("scripts/x.test.ts", `${line}\n`);
+		const r = run("--json");
+		expect(r.status).toBe(1);
+		expect(r.json().findings).toMatchObject([{ name: "BAR", line: 1 }]);
+	});
+
 	it("leaves a shipped script and a .ts file outside scripts/ alone", () => {
 		track("scripts/x.js", `${ENV}.FOO = "x";\n`);
 		track("hooks/register.ts", `${ENV}.FOO = "x";\n`);

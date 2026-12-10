@@ -83,6 +83,13 @@ describe("scanJs", () => {
 			scanJs(source).inert.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["/x/g", `\`\${/* c */ "y"}\``, "// z", "`open"]);
 	});
+
+	it("lists a template's text apart from the code in its placeholders, and what is not code inside them (#7585)", () => {
+		const source = `a(\`t\${b + "s"}u\${\`v\`}\`) // z`;
+		expect(
+			scanJs(source).text.map(([start, end]) => source.slice(start, end)),
+		).toEqual(["`t${", '"s"', "}u${", "`v`", "}`", "// z"]);
+	});
 });
 
 describe("bracketClose", () => {
