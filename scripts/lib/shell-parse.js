@@ -1608,12 +1608,18 @@ const placeSegments = (parsed, text = parsed.subject) =>
 function placeFrom(parsed, text, start, escapeDepth = 0) {
 	const { segments, lifted, spans, bodyLifted } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
+	const { skips, bodyStarts } = heredocLayout(
+		text,
+		parsed.heredocLines,
+		firstLine,
+	);
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
+	/** @type {BodyWalk} */
+	const bodies = { starts: bodyStarts, from: start };
 	/** @type {(BacktickBody | null)[]} */
 	const backtickBodies = [];
 	segments.forEach((segment, i) => {
@@ -1650,12 +1656,85 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 				place,
 				liftedCount - bodyLiftCount,
 			),
-			...new Array(bodyLiftCount).fill(null),
+			...placeBodyLifts(
+				parsed,
+				i,
+				{ text, escapeDepth: escapes.depth, bodies },
+				place,
+			),
 			place,
 		);
 		cursor = place?.to ?? null;
 	});
 	return places;
+}
+
+/**
+ * @typedef {{ starts: Set<number>, from: number | null }} BodyWalk
+ */
+
+/**
+ * @param {SegmentList} parsed @param {number} segIdx
+ * @param {{ text: string, escapeDepth: number, bodies: BodyWalk }} source
+ * @param {Place | null} place
+ * @returns {(Place | null)[]}
+ */
+function placeBodyLifts(parsed, segIdx, { bodies, ...source }, place) {
+	const count = parsed.bodyLifted.get(segIdx) ?? 0;
+	/** @type {(Place | null)[]} */
+	const unplaced = new Array(count).fill(null);
+	if (place === null || bodies.from === null) return unplaced;
+	/** @type {(Place | null)[]} */
+	const places = [];
+	for (const body of segmentBodies(parsed, segIdx)) {
+		const from = Math.max(bodies.from ?? 0, place.to);
+		const at = bodyStartAt(source.text, body.text, from, bodies.starts);
+		bodies.from = at === null ? null : at + body.text.length;
+		if (at === null) return unplaced;
+		if (body.expands)
+			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
+				places.push(...placeSubstitution(sub, source, at + sub.from));
+	}
+	return places.length === count ? places : unplaced;
+}
+
+/**
+ * @param {SegmentList} parsed @param {number} segIdx
+ * @returns {HeredocBody[]}
+ */
+function segmentBodies(parsed, segIdx) {
+	const opened = parsed.heredocBodies.get(segIdx) ?? [];
+	const unclaimed = (parsed.expandingBodies.get(segIdx) ?? [])
+		.slice(opened.filter((body) => body.expands).length)
+		.map((text) => ({ expands: true, text }));
+	return [...opened, ...unclaimed].filter((body) => body.text !== "");
+}
+
+/**
+ * @param {Substitution} sub
+ * @param {{ text: string, escapeDepth: number }} source
+ * @param {number} bodyAt
+ * @returns {(Place | null)[]}
+ */
+const placeSubstitution = (sub, { text, escapeDepth }, bodyAt) => [
+	null,
+	...placeFrom(
+		parseWithoutVars(sub.text),
+		text,
+		bodyAt,
+		escapeDepth + (sub.backtick ? 1 : 0),
+	),
+	null,
+];
+
+/**
+ * @param {string} text @param {string} body @param {number} from
+ * @param {Set<number>} bodyStarts
+ */
+function bodyStartAt(text, body, from, bodyStarts) {
+	let at = text.indexOf(body, from);
+	while (at >= 0 && !bodyStarts.has(at)) at = text.indexOf(body, at + 1);
+	return at < 0 ? null : at;
 }
 
 /** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number, depth: number }} BacktickBody */
@@ -1729,18 +1808,21 @@ function placedBacktickBody(text, place) {
  * @param {string} text
  * @param {Map<number, number>} heredocLines
  * @param {number} firstLine
- * @returns {Map<number, number>}
+ * @returns {{ skips: Map<number, number>, bodyStarts: Set<number> }}
  */
-function heredocSkips(text, heredocLines, firstLine) {
+function heredocLayout(text, heredocLines, firstLine) {
 	/** @type {Map<number, number>} */
 	const skips = new Map();
+	/** @type {Set<number>} */
+	const bodyStarts = new Set();
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
-		const end = heredocLines.get(n - firstLine) ?? 0;
-		if (end > 0) skips.set(start, start + end);
+		const end = heredocLines.get(n - firstLine);
+		if (end !== undefined) bodyStarts.add(start);
+		if (end) skips.set(start, start + end);
 		start += line.length + 1;
 	});
-	return skips;
+	return { skips, bodyStarts };
 }
 
 /**
@@ -1898,19 +1980,11 @@ function placeLifted(
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const sub of spanSubstitutions(span)) {
-			const inner = parseWithoutVars(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
-				null,
 				...(bodyAt === undefined
-					? inner.segments.map(() => null)
-					: placeFrom(
-							inner,
-							text,
-							bodyAt,
-							escapeDepth + (sub.backtick ? 1 : 0),
-						)),
-				null,
+					? [null, ...parseWithoutVars(sub.text).segments.map(() => null), null]
+					: placeSubstitution(sub, { text, escapeDepth }, bodyAt)),
 			);
 		}
 		typedAt += span.length + (isBareSpan(span) ? 0 : 1);

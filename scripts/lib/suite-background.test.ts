@@ -1180,22 +1180,55 @@ describe("lib/suite-background.js", () => {
 		}
 	});
 
-	it("re-issues as typed, and logs it, a detacher in a heredoc body's substitution, which has no place in the typed text (#7091)", () => {
-		for (const [command, detachers] of [
-			["cat <<EOF\n$(nohup npm run test)\nEOF", ["nohup"]],
-			["cat <<EOF\n`x=nohup; $x npm run test`\nEOF", ["nohup"]],
+	it("drops a detacher inside an unquoted heredoc body's substitution (#7091, #7455)", () => {
+		for (const [command, fix] of [
+			[
+				"cat <<EOF\n$(nohup npm run test)\nEOF",
+				"cat <<EOF\n$(npm run test)\nEOF",
+			],
+			[
+				"cat <<EOF\n`x=nohup; $x npm run test`\nEOF",
+				"cat <<EOF\n`x=nohup; npm run test`\nEOF",
+			],
 			[
 				"cat <<EOF; echo\n$(nohup setsid npm run test)\nEOF",
-				["nohup", "setsid"],
+				"cat <<EOF; echo\n$(npm run test)\nEOF",
 			],
-		] as const) {
-			const { reason, logs } = readLoggedDeny(command);
-			for (const detacher of detachers)
-				expect(logs, command).toContain(
-					`suite-background: the detacher \`${detacher}\` sits where the re-issue cannot place it — it is re-issued as typed`,
-				);
-			expect(reissueIn(cutFixLine(reason)), command).toBe(command);
-		}
+			[
+				`cat <<EOF\n${braced("x:-$(nohup npm run test)")}\nEOF`,
+				`cat <<EOF\n${braced("x:-$(npm run test)")}\nEOF`,
+			],
+			[
+				"cat <<'A' <<B\n$(nohup npm run test)\nA\n$(nohup npm run test)\nB",
+				"cat <<'A' <<B\n$(nohup npm run test)\nA\n$(npm run test)\nB",
+			],
+			[
+				"cat <<A; cat <<B\nx\nA\n$(nohup npm run test)\nB",
+				"cat <<A; cat <<B\nx\nA\n$(npm run test)\nB",
+			],
+			[
+				"cat <<'A' | cat <<B\n$(nohup npm run test)\nA\n$(nohup npm run test)\nB",
+				"cat <<'A' | cat <<B\n$(nohup npm run test)\nA\n$(npm run test)\nB",
+			],
+			[
+				"cat <<A; cat <<B\n$(nohup npm run test)\nA\n$(nohup npm run test)\nB",
+				"cat <<A; cat <<B\n$(npm run test)\nA\n$(npm run test)\nB",
+			],
+			[
+				"cat <<EOF\n$(timeout 5 npm run test)\nEOF",
+				"cat <<EOF\n$(npm run test)\nEOF",
+			],
+		] as const)
+			expect(readFix(command), command).toBe(fix);
+	});
+
+	it("re-issues as typed, and logs it, a detacher in a heredoc body whose typed text is not its read text (#7455)", () => {
+		const command = "cat <<-EOF\n\t$(nohup npm run test)\n\tEOF";
+		const { reason, logs } = readLoggedDeny(command);
+		expect(logs).toContain(
+			"suite-background: the detacher `nohup` sits where the re-issue cannot place it — it is re-issued as typed",
+		);
+		expect(reissueIn(cutFixLine(reason))).toBe(command);
 	});
 
 	it("allows a timeout over an expanded command word whose words make no unbounded launch (#5917)", () => {
