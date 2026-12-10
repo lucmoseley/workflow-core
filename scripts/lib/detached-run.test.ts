@@ -62,6 +62,22 @@ describe("the record itself", () => {
 		]);
 	});
 
+	it("leaves a reader that opened the ledger mid-write the whole old ledger, never a torn one", () => {
+		recordRun("retire-stale-containers", () => 1);
+		const before = fs.readFileSync(file(), "utf8");
+		const reader = fs.openSync(file(), "r");
+		try {
+			recordRun("prune-markers", () => 1);
+			expect(fs.readFileSync(reader, "utf8")).toBe(before);
+		} finally {
+			fs.closeSync(reader);
+		}
+		expect(Object.keys(readRows()).sort()).toEqual([
+			"prune-markers",
+			"retire-stale-containers",
+		]);
+	});
+
 	it("returns what the work returned, unchanged", () => {
 		expect(
 			recordRun("retire-stale-containers", () => ({ status: "swept" })),

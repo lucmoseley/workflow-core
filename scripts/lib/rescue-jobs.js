@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const os = require("node:os");
 const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
@@ -536,7 +537,7 @@ function snapshotJobs(io, args, ports) {
 			`  ${job.short}  ${job.intent || job.name.slice(0, 40)}  narration ${narrationBytes}B\n`,
 		);
 	}
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, "index.json"),
 		`${JSON.stringify(index, null, 2)}\n`,
 	);

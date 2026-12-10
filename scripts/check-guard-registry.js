@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { isJsPath, isProgramPath } = require("./lib/test-kind.mts");
@@ -1176,8 +1177,9 @@ function loadAnchors() {
 
 /** @param {Record<string, string>} anchors */
 function saveAnchors(anchors) {
-	fs.mkdirSync(path.dirname(path.join(root, ANCHORS)), { recursive: true });
-	fs.writeFileSync(path.join(root, ANCHORS), buildAnchorsText(anchors));
+	writeFileAtomic(path.join(root, ANCHORS), buildAnchorsText(anchors), {
+		mkdir: true,
+	});
 }
 
 /**
@@ -2496,8 +2498,9 @@ function saveTaking(taking) {
 	const file = takingRecordPath();
 	if (!file) return "this session or its git directory is unknown";
 	try {
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(file, JSON.stringify(Object.fromEntries(taking)));
+		writeFileAtomic(file, JSON.stringify(Object.fromEntries(taking)), {
+			mkdir: true,
+		});
 		return null;
 	} catch (e) {
 		return caught(e).message;

@@ -38,6 +38,42 @@ describe("writeFileAtomic", () => {
 		expect(fs.readdirSync(dir)).toEqual(["record.json"]);
 	});
 
+	it("names its aside so no reader listing the target's name prefix meets it", () => {
+		let names: string[] = [];
+		writeFileAtomic(file, "new\n", {
+			beforeRename: () => {
+				names = fs.readdirSync(dir);
+			},
+		});
+		expect(names.filter((n) => n.startsWith("record"))).toEqual([
+			"record.json",
+		]);
+	});
+
+	it("keeps the old file's mode where no mode is given", () => {
+		fs.chmodSync(file, 0o640);
+		writeFileAtomic(file, "new\n");
+		expect(fs.statSync(file).mode & 0o777).toBe(0o640);
+	});
+
+	it("writes and renames through the fs it is handed", () => {
+		const renamed: string[] = [];
+		writeFileAtomic(path.join(dir, "made", "record.json"), "new\n", {
+			mkdir: true,
+			fs: {
+				...fs,
+				renameSync: (from: fs.PathLike, to: fs.PathLike) => {
+					renamed.push(path.basename(String(to)));
+					fs.renameSync(from, to);
+				},
+			},
+		});
+		expect(renamed).toEqual(["record.json"]);
+		expect(fs.readFileSync(path.join(dir, "made", "record.json"), "utf8")).toBe(
+			"new\n",
+		);
+	});
+
 	it("leaves the old file and no aside when the write tears", () => {
 		const real = fs.writeFileSync;
 		vi.spyOn(fs, "writeFileSync").mockImplementation((target) => {
@@ -94,9 +130,9 @@ describe("createFileExclusive", () => {
 
 describe("sweepDeadAsides", () => {
 	it("removes a dead writer's aside file, keeping a live writer's, a directory and the target", () => {
-		const dead = `${file}.99999999.0a1b2c3d.tmp`;
-		const live = `${file}.${process.pid}.0a1b2c3d.tmp`;
-		const deadDir = `${file}.99999998.0a1b2c3d.tmp`;
+		const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
+		const live = path.join(dir, `.record.json.${process.pid}.0a1b2c3d.tmp`);
+		const deadDir = path.join(dir, ".record.json.99999998.0a1b2c3d.tmp");
 		fs.writeFileSync(dead, "x");
 		fs.writeFileSync(live, "x");
 		fs.mkdirSync(deadDir);
@@ -114,7 +150,7 @@ describe("sweepDeadAsides' unremovable asides", () => {
 	it.skipIf(process.getuid?.() === 0)(
 		"returns a dead aside it cannot remove",
 		() => {
-			const dead = `${file}.99999999.0a1b2c3d.tmp`;
+			const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
 			fs.writeFileSync(dead, "x");
 			fs.chmodSync(dir, 0o555);
 			try {
@@ -165,10 +201,11 @@ describe("asidePid", () => {
 
 	it.each([
 		"record.json",
-		"record.json.12.0a1b2c3.tmp",
-		"record.json.12.0A1B2C3D.tmp",
-		"recordXjson.12.0a1b2c3d.tmp",
-		"other.json.12.0a1b2c3d.tmp",
+		"record.json.12.0a1b2c3d.tmp",
+		".record.json.12.0a1b2c3.tmp",
+		".record.json.12.0A1B2C3D.tmp",
+		".recordXjson.12.0a1b2c3d.tmp",
+		".other.json.12.0a1b2c3d.tmp",
 	])("reads %s as no aside of record.json", (name) => {
 		expect(asidePid("record.json", name)).toBeNull();
 	});

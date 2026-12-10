@@ -484,7 +484,7 @@ function sweepAsides(file) {
 		if (isAbsentFault(e)) return;
 		writeFd(
 			2,
-			`write-secret: warning — ${dir} could not be listed (${caught(e).code ?? "error"}), so ${LEFT} may remain there. Look for ${path.basename(file)}.*.tmp by hand.\n`,
+			`write-secret: warning — ${dir} could not be listed (${caught(e).code ?? "error"}), so ${LEFT} may remain there. Look for .${path.basename(file)}.*.tmp by hand.\n`,
 		);
 		return;
 	}

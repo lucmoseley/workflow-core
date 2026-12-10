@@ -39,6 +39,7 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
+| Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG14 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
@@ -120,6 +121,12 @@ Outside it: a busy-spin waiting for the clock to tick, not for a condition, such
 **Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed (#1440). Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output is the breach (#7396).
 
 Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child whose output is inherited or ignored, nothing read; the git primitive's own memo, `scripts/lib/git-read-memo.js`; `scripts/lib/resolve-core.js`, which adopters copy and which loads Node built-ins alone; and `scripts/lib/wsl-version.js`, which decodes bytes in whichever encoding WSL chose.
+
+### §LG14 · A whole-file write another process reads goes through the one atomic writer — **judgement**
+
+**Every code kind but shell and Python.** Code that writes a whole file another process or a later run reads calls `writeFileAtomic`, or `createFileExclusive` for a file that must be created once, in `scripts/lib/atomic-write.js`. A bare `writeFileSync` over such a file, or its own write-aside then rename or link, is the breach (#2085, #7382).
+
+Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a staging directory that is itself renamed into place whole, such as `scripts/lib/tsc-seed.mts`.
 
 ---
 

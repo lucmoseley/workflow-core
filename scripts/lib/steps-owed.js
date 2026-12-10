@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
@@ -67,8 +68,9 @@ function readConfigRaw(root) {
  * @param {StepOwed[]} steps
  */
 function writeStepsOwed(at, config, steps) {
-	fs.mkdirSync(path.dirname(at), { recursive: true });
-	fs.writeFileSync(at, formatConfigJson({ ...config, stepsOwed: steps }));
+	writeFileAtomic(at, formatConfigJson({ ...config, stepsOwed: steps }), {
+		mkdir: true,
+	});
 }
 
 /** @param {string} root @returns {StepOwed[]} */

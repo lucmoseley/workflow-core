@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -75,7 +76,7 @@ function writeRuns(record) {
 	ignoreFailure(() => {
 		const all = readRuns();
 		all[record.job] = record;
-		fs.writeFileSync(runPath(), `${JSON.stringify(all, null, "\t")}\n`);
+		writeFileAtomic(runPath(), `${JSON.stringify(all, null, "\t")}\n`);
 	});
 }
 

@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 
 const TIMINGS_ENV = "WFC_RUN_TIMINGS_FILE";
 
@@ -70,7 +71,7 @@ function createTimings(err = process.stderr) {
 		save(file) {
 			if (!file) return;
 			try {
-				fs.writeFileSync(
+				writeFileAtomic(
 					file,
 					`${JSON.stringify({
 						seconds: Object.fromEntries(seconds),

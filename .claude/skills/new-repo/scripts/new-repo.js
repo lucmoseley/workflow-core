@@ -10,6 +10,7 @@ const {
 } = require("../../../../scripts/lib/script-filer-argv.js");
 const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("../../../../scripts/lib/atomic-write.js");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
 const { childStatus } = require("../../../../scripts/lib/signal-status.js");
@@ -1771,8 +1772,9 @@ function pluginReads(clone, dry = false) {
 		...permissions,
 		allow: [...allow, ...missing],
 	};
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+	writeFileAtomic(file, `${JSON.stringify(settings, null, 2)}\n`, {
+		mkdir: true,
+	});
 	report(
 		"plugin reads",
 		"done",
@@ -2265,7 +2267,7 @@ function steps(inp, pre, clone, { env, noInstall, resumeCmd, dry, at }) {
 	}
 	if (!dry) {
 		if (!fs.existsSync(recordPath(clone)))
-			fs.writeFileSync(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
+			writeFileAtomic(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
 		if (revParse(clone, "HEAD") === null)
 			git(clone, ["symbolic-ref", "HEAD", "refs/heads/main"]);
 	}

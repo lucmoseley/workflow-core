@@ -1,5 +1,6 @@
 const { buildLoopComment } = require("./loop-comment.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { isTerminalAgent, listedAgents } = require("./agent-liveness");
 const { stopOn } = require("./claude-stop.js");
@@ -183,7 +184,7 @@ async function takeOver(io, args, ports) {
 		out,
 		readTakeoverJob(dir, who.sessionId, after.transcript, row),
 	);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, "index.json"),
 		`${JSON.stringify([job], null, 2)}\n`,
 	);
@@ -388,7 +389,7 @@ async function stopGhost(
 		rescueDir(who.issue ?? "ghost", short),
 		`${short}.state.json`,
 	);
-	fs.writeFileSync(kept, `${JSON.stringify(rec, null, 2)}\n`);
+	writeFileAtomic(kept, `${JSON.stringify(rec, null, 2)}\n`);
 	io.out(`kept: ${kept}\n`);
 	await stopLiveHolder(
 		io,
@@ -774,7 +775,7 @@ const buildRecordlessHead = (short, sessionId) =>
 function writeSnapshotBody(io, dir, out, found) {
 	const core = require("./arbiter-core");
 	const { job } = snapshotJob(io, dir, out, found);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, "index.json"),
 		`${JSON.stringify([job], null, 2)}\n`,
 	);

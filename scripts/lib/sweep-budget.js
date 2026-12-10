@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
@@ -55,7 +56,7 @@ function spentToday(state, t) {
  * @param {number} spent
  */
 function recordFiring(marker, t, spent) {
-	fs.writeFileSync(
+	writeFileAtomic(
 		marker,
 		JSON.stringify({ last: t, day: dayOf(t), count: spent + 1 }),
 	);

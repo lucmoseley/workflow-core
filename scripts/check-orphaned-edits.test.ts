@@ -516,8 +516,8 @@ describe("check-orphaned-edits", () => {
 	it("sweeps a marker aside whose writer is dead, with no orphan to file, where a live writer's stays", async () => {
 		const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 		fs.mkdirSync(dir, { recursive: true });
-		const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
-		const live = path.join(dir, `0123abcd.json.${process.pid}.0a1b2c3d.tmp`);
+		const dead = path.join(dir, ".0123abcd.json.99999999.0a1b2c3d.tmp");
+		const live = path.join(dir, `.0123abcd.json.${process.pid}.0a1b2c3d.tmp`);
 		fs.writeFileSync(dead, "{}");
 		fs.writeFileSync(live, "{}");
 
@@ -533,7 +533,7 @@ describe("check-orphaned-edits", () => {
 		async () => {
 			const dir = path.join(sb.repo, ".git", "orphaned-edits-filed");
 			fs.mkdirSync(dir, { recursive: true });
-			const dead = path.join(dir, "0123abcd.json.99999999.0a1b2c3d.tmp");
+			const dead = path.join(dir, ".0123abcd.json.99999999.0a1b2c3d.tmp");
 			fs.writeFileSync(dead, "{}");
 			fs.chmodSync(dir, 0o555);
 			try {

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const {
 	entryPid,
@@ -97,7 +98,7 @@ function writeHolder(admin, sessionId) {
 				procStart !== null &&
 				readProcStartOf(pid) === String(procStart),
 		);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(admin, HOLDER_RECORD),
 		`${JSON.stringify({ sessionId, pid: own?.pid ?? null, procStart: own?.procStart ?? null })}\n`,
 	);
