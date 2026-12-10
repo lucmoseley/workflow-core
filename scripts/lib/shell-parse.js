@@ -7129,19 +7129,9 @@ function parseGitRuns(
 		[],
 		{ stdin },
 	);
-	/** @type {(Pick<Unwrapped, "words" | "wrapperWords" | "chdirs" | "unread" | "fallback">)[]} */
 	const runs = how.unwrapped
 		? unwrapped
-		: [
-				{
-					words: own,
-					wrapperWords: [],
-					chdirs: [],
-					unread: [],
-					fallback: null,
-				},
-				...unwrapped.filter((run) => run.launched !== null),
-			];
+		: [buildBareRun(own), ...unwrapped.filter((run) => run.launched !== null)];
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(
@@ -7157,28 +7147,21 @@ function parseGitRuns(
 }
 
 /**
+ * @typedef {Pick<Unwrapped, "words" | "wrapperWords" | "chdirs" | "unread"
+ *   | "envClears" | "scriptVars" | "scriptEnv" | "launched" | "unplacedReset">} GitRun
+ */
+
+/**
  * @param {Walk} walk
- * @param {Pick<Unwrapped, "words" | "wrapperWords" | "chdirs" | "unread">} run
+ * @param {GitRun} run
  * @param {LaunchPrefix & { scopes: Map<string, Scope> }} prefix
  * @param {(path: string) => boolean} isDir
  * @returns {(GitTarget & { sub: string, args: string[] }) | null}
  */
 function parseGitRun(walk, run, prefix, isDir) {
-	const { leading, scopes } = prefix;
 	const { words: own, chdirs } = run;
-	/** @type {Map<string, GitDirWord>} */
-	const dirEnv = new Map();
-	for (const [name, word] of walk.gitEnv)
-		dirEnv.set(name, { word, scope: walk.scope });
-	for (const [name, word] of leading.flatMap(parseGitEnvWord)) {
-		const scope = scopes.get(name);
-		if (scope === undefined) throw new Error(`no leading scope for ${name}`);
-		dirEnv.set(name, { word, scope });
-	}
-	for (const [name, word] of run.wrapperWords.flatMap(parseGitEnvWord))
-		dirEnv.set(name, { word, scope: walk.scope });
-	for (const name of run.unread)
-		dirEnv.set(name, { word: null, scope: walk.scope });
+	const scope = buildGitRunScope(walk.scope, run, prefix);
+	const dirEnv = buildGitDirEnv(walk, run, prefix, scope);
 	/** @type {GitEnv} */
 	const env = new Map([...dirEnv].map(([name, dir]) => [name, dir.word]));
 	const { spans } = walk.scope;
@@ -7201,7 +7184,7 @@ function parseGitRun(walk, run, prefix, isDir) {
 		return chdirMove(cd, resolved);
 	});
 	const i = parseGitOptions(own, target, {
-		scope: walk.scope,
+		scope,
 		dirEnv,
 		isDir,
 	});
@@ -7228,6 +7211,75 @@ function parseGitRun(walk, run, prefix, isDir) {
 			args: [],
 		};
 	return { ...target, sub: spelt.text, args };
+}
+
+/** @param {Scope} outer @param {GitRun} run @param {LaunchPrefix} prefix @returns {Scope} */
+function buildGitRunScope(outer, run, prefix) {
+	if (run.scriptEnv === null) return outer;
+	const unread = new Map(run.unread.map((name) => [name, null]));
+	return buildScriptScope(
+		{
+			vars: new Map([...unread, ...(run.scriptVars ?? [])]),
+			launch: run.scriptEnv,
+			unplacedReset: run.unplacedReset,
+		},
+		outer,
+		prefix,
+	);
+}
+
+/**
+ * #7255
+ * @param {Walk} walk @param {GitRun} run
+ * @param {LaunchPrefix & { scopes: Map<string, Scope> }} prefix
+ * @param {Scope} scriptScope
+ * @returns {Map<string, GitDirWord>}
+ */
+function buildGitDirEnv(
+	walk,
+	run,
+	{ leading, execClearsEnv, scopes },
+	scriptScope,
+) {
+	const clears = [...(execClearsEnv ? [CLEAR_ALL] : []), ...run.envClears];
+	/** @type {Map<string, GitDirWord>} */
+	const dirEnv = new Map();
+	/** @param {string} name @param {number} at @param {GitDirWord} dir */
+	const place = (name, at, dir) => {
+		const hits = clears.filter((c) => c.at > at && clearsName(c, name));
+		if (hits.some((c) => !c.inScript)) dirEnv.delete(name);
+		else dirEnv.set(name, hits.length > 0 ? { ...dir, word: null } : dir);
+	};
+	for (const [name, word] of walk.gitEnv)
+		place(name, -1, {
+			word: run.scriptVars?.has(name) ? null : word,
+			scope: walk.scope,
+		});
+	for (const [name, word] of leading.flatMap(parseGitEnvWord)) {
+		const scope = scopes.get(name);
+		if (scope === undefined) throw new Error(`no leading scope for ${name}`);
+		place(name, -1, { word, scope });
+	}
+	const ownFrom = run.launched?.innermost.ownEnvFrom ?? run.wrapperWords.length;
+	const middleFrom =
+		run.scriptEnv?.outermost === false
+			? (run.launched?.entry.wrapperWords.length ?? 0)
+			: ownFrom;
+	run.wrapperWords.forEach((w, at) => {
+		for (const [name, word] of parseGitEnvWord(w))
+			place(name, at, {
+				word:
+					at >= middleFrom &&
+					at < ownFrom &&
+					!literal(word, walk.scope.spans).known
+						? null
+						: word,
+				scope: at < ownFrom ? walk.scope : scriptScope,
+			});
+	});
+	for (const name of run.unread)
+		dirEnv.set(name, { word: null, scope: walk.scope });
+	return dirEnv;
 }
 
 /** @param {Parsed} parsed @param {number} segIdx */
@@ -11210,7 +11262,7 @@ const SHELL_START = new Map([["IFS", DEFAULT_IFS]]);
 
 /**
  * #6995
- * @param {Chdir} cd @param {Scope} outer @param {LaunchPrefix} prefix
+ * @param {Pick<Chdir, "vars" | "launch" | "unplacedReset">} cd @param {Scope} outer @param {LaunchPrefix} prefix
  * @returns {Scope}
  */
 function buildScriptScope(
@@ -11910,6 +11962,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
 		fallback: st.fallback,
 		envClears: st.envClears,
 		scriptVars: st.scriptVars,
+		scriptEnv: st.scriptEnv,
 		...(st.stdinScriptUnread && {
 			stdinScriptUnread: /** @type {const} */ (true),
 		}),
@@ -11986,6 +12039,7 @@ const buildBareRun = (words) => ({
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
+	scriptEnv: null,
 });
 
 /**
@@ -12024,6 +12078,7 @@ const buildStrip = (
 	keepsEnv: false,
 	preserved: [],
 	scriptVars: run.scriptVars,
+	scriptEnv: run.scriptEnv,
 	stdin,
 	stdinScriptUnread: false,
 	pending,
@@ -12080,6 +12135,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {Launched | null} launched
  * @property {boolean} opensScript
  * @property {Map<string, string | null> | null} scriptVars
+ * @property {ChdirLaunch | null} scriptEnv
  * @property {string | null} stdin
  * @property {boolean} stdinScriptUnread
  * @property {FallbackPath | null} fallback
@@ -12327,6 +12383,7 @@ const buildPendingRun = (
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
 	scriptVars: vars,
+	scriptEnv: st.scriptEnv,
 	fallback: likelierFallback(st.fallback, fallback),
 	...(wordAt && { wordAt }),
 });
@@ -12518,6 +12575,7 @@ function buildStatementClears(envClears, at) {
 				at,
 				only,
 				except: [],
+				inScript: /** @type {const} */ (true),
 			})),
 		);
 		return before;
@@ -12577,7 +12635,8 @@ function runScript(st, { script, marked, from, flags }, spans) {
 	});
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
-	const launchedChdir = buildLaunchedChdirs(st);
+	const scriptEnv = buildScriptEnv(st);
+	const launchedChdir = buildLaunchedChdirs(scriptEnv, st.unread);
 	st.launched = {
 		wordIndices: outer?.wordIndices ?? from,
 		text: outer?.text ?? script,
@@ -12588,6 +12647,7 @@ function runScript(st, { script, marked, from, flags }, spans) {
 			ownEnvFrom: st.wrapperWords.length,
 		},
 	};
+	st.scriptEnv = scriptEnv;
 	/** @type {PendingRun[]} */
 	const runs = parsedScript.commands.map((cmd) =>
 		buildPendingRun(st, {
@@ -12614,17 +12674,24 @@ function runScript(st, { script, marked, from, flags }, spans) {
 
 /**
  * #7214 #6995
- * @param {Pick<Strip, "wrapperWords" | "envClears" | "unread" | "launched">} st
- * @returns {(cd: Chdir) => Chdir}
+ * @param {Pick<Strip, "wrapperWords" | "envClears" | "launched">} st
+ * @returns {ChdirLaunch}
  */
-function buildLaunchedChdirs({ wrapperWords, envClears, unread, launched }) {
+function buildScriptEnv({ wrapperWords, envClears, launched }) {
 	const from = launched?.innermost.ownEnvFrom ?? 0;
-	/** @type {ChdirLaunch} */
-	const launch = {
+	return {
 		wrapperWords: wrapperWords.slice(from),
 		envClears: envClears.map((c) => ({ ...c, at: Math.max(0, c.at - from) })),
 		outermost: launched === null,
 	};
+}
+
+/**
+ * #7214 #6995
+ * @param {ChdirLaunch} launch @param {string[]} unread
+ * @returns {(cd: Chdir) => Chdir}
+ */
+function buildLaunchedChdirs(launch, unread) {
 	/** @type {Map<Chdir, Chdir>} */
 	const seen = new Map();
 	return (cd) => {

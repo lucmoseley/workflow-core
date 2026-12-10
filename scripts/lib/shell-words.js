@@ -970,6 +970,7 @@ const WRAPPERS = new Map([
  * @property {true} [unplacedReset]
  * @property {true} [lastpipeEnv]
  * @property {Map<string, string | null> | null} scriptVars
+ * @property {ChdirLaunch | null} scriptEnv
  * @property {true} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
  */
@@ -999,7 +1000,7 @@ const WRAPPERS = new Map([
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
-/** @typedef {{ at: number, only: string | null, except: string[] }} EnvClear */
+/** @typedef {{ at: number, only: string | null, except: string[], inScript?: true }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 

@@ -476,6 +476,7 @@ const buildUnwrapped = (over: Partial<Unwrapped>): Unwrapped => ({
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
+	scriptEnv: null,
 	...over,
 });
 
@@ -912,6 +913,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 					innermost: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
 				},
 				scriptVars: new Map(),
+				scriptEnv: { wrapperWords: ["A=1"], envClears: [], outermost: true },
 			}),
 		);
 	});
