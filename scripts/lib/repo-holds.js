@@ -2,7 +2,7 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
-const { writeFileAtomic } = require("./atomic-write.js");
+const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 const { readText } = require("./file-read.js");
@@ -1030,10 +1030,9 @@ function readHoldReplays(root, id) {
 function keepProbeReplay(root, job, call) {
 	if (!JOB_PATTERN.test(job)) throw new Error(`not a job id: ${job}`);
 	try {
-		fs.writeFileSync(
+		createFileExclusive(
 			path.join(holdsDir(root), `${buildReplayPrefix(PROBE_ID)}${job}`),
 			JSON.stringify(call),
-			{ flag: "wx" },
 		);
 	} catch (err) {
 		if (caught(err).code !== "EEXIST") throw err;

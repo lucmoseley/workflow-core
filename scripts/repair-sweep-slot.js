@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { buildErrorText, caught } = require("./lib/caught.js");
@@ -48,7 +49,7 @@ function readSettled(marker) {
  * @param {"delivered"|"fired"|"budget out"} outcome
  */
 const settle = (marker, slot, outcome) =>
-	fs.writeFileSync(marker, JSON.stringify({ slot, outcome }));
+	writeFileAtomic(marker, JSON.stringify({ slot, outcome }));
 
 /**
  * @param {string} marker

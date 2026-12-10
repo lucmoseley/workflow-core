@@ -33,6 +33,7 @@ The core's own primitives, beside the base's table.
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
+| Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG8 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 
@@ -77,6 +78,12 @@ Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scr
 **Every code kind but shell and Python.** Code that tests whether an untyped value is a plain object (neither `null` nor an array), a list of strings or a record of strings, or reads one as such, calls `isObject`, `isStrings`, `isStringRecord` or a reader in `scripts/lib/json-shape.mts`; a stricter test, such as non-empty strings, runs after one of them. A hand-written `typeof v === "object"` test carrying its `null` and `Array.isArray` clauses, or an `every` or `filter` keeping `typeof x === "string"` over an untyped list or record's values, or a loop copying a record's string values, is the breach (#6383).
 
 Outside it: a test for any non-null object, arrays included, such as reading a field off a caught error; a filter over a list the code builds itself, such as one field projected from each of several objects; a walker that branches on each JSON type in turn rather than testing for one shape, such as `scripts/lib/canonical-json.js`; `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504); and a mod's hooks module, such as `.claude/skills/wfc-liveness/hooks/register.tsx`, which loads no core library.
+
+### §LG8 · A whole-file write another process reads goes through the one atomic writer — **judgement**
+
+**Every code kind but shell and Python.** Code that writes a whole file another process or a later run reads calls `writeFileAtomic`, or `createFileExclusive` for a file that must be created once, in `scripts/lib/atomic-write.js`. A bare `writeFileSync` over such a file, or its own write-aside then rename or link, is the breach (#2085, #7382).
+
+Outside it: an append; an empty marker created with `flag: "wx"`, which has no bytes to tear; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a staging directory that is itself renamed into place whole, such as `scripts/lib/tsc-seed.mts`.
 
 ---
 

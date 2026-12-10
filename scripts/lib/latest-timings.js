@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { gitCommonDir } = require("./git.js");
 const { readNewestRun, readSuiteRepo, toCsv } = require("./suite-timings.js");
@@ -101,14 +102,11 @@ function refresh(dir, root, now, fetch) {
 		fs.existsSync(path.join(dir, `${run}.csv`)),
 	);
 	if (found === null) throw new Error("no green suite run holds reports");
-	if (found.rows !== null) {
-		const tmp = path.join(dir, `.${found.run}.${process.pid}.tmp`);
-		fs.writeFileSync(
-			tmp,
+	if (found.rows !== null)
+		writeFileAtomic(
+			path.join(dir, `${found.run}.csv`),
 			toCsv(found.rows, { run: found.run, sha: found.sha }),
 		);
-		fs.renameSync(tmp, path.join(dir, `${found.run}.csv`));
-	}
 	for (const run of readHeldRuns(dir).slice(KEPT))
 		fs.rmSync(path.join(dir, `${run}.csv`), { force: true });
 	writeStamp(dir, PASSED, now);

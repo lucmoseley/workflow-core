@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { markersDir } = require("./marker-root.js");
 const nodePath = require("node:path");
 
@@ -180,7 +181,7 @@ function readState() {
 function writeState(captures, now) {
 	const undrained = captures.filter((c) => !c.drained);
 	try {
-		fs.writeFileSync(
+		writeFileAtomic(
 			STATE_FILE(),
 			`${JSON.stringify(
 				{

@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const hookBlock = require("./lib/hook-block");
 const { scriptPath } = require("./lib/script-path.js");
 const stopGuard = require("./lib/stop-guard");
@@ -452,7 +453,7 @@ function readFollowUp({ sessionId, payload }) {
 /** @param {{sessionId: string, message: string}} ctx */
 function markPending({ sessionId, message }) {
 	ignoreFailure(() =>
-		fs.writeFileSync(
+		writeFileAtomic(
 			pendingPath(sessionId),
 			JSON.stringify({ at: new Date().toISOString(), hash: digest(message) }),
 		),

@@ -4,6 +4,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	CHUNK_MB,
 	decide,
@@ -122,16 +123,6 @@ const buildMinuteTail = (file, gate) =>
 	);
 
 /**
- * @param {string} file
- * @param {string} text
- */
-function writeAtomic(file, text) {
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(`${file}.tmp`, text);
-	fs.renameSync(`${file}.tmp`, file);
-}
-
-/**
  * @param {ReturnType<typeof paths>} p
  * @param {string} event
  * @param {Record<string, unknown>} fields
@@ -216,7 +207,7 @@ class Runner {
 
 	/** @param {string|null} done */
 	writeStatus(done) {
-		writeAtomic(
+		writeFileAtomic(
 			this.p.status,
 			`${JSON.stringify({
 				updatedAt: new Date().toISOString(),
@@ -231,6 +222,7 @@ class Runner {
 				gateMinutes: this.gate?.minutes ?? null,
 				done,
 			})}\n`,
+			{ mkdir: true },
 		);
 	}
 
@@ -302,7 +294,8 @@ class Runner {
 			return;
 		}
 		if (verdict.kind === "none") return;
-		if (verdict.kind === "finish") writeAtomic(this.p.done, `${verdict.why}\n`);
+		if (verdict.kind === "finish")
+			writeFileAtomic(this.p.done, `${verdict.why}\n`, { mkdir: true });
 		if (this.running || verdict.kind === "finish")
 			logEvent(this.p, verdict.kind, {
 				why: verdict.why,
@@ -449,15 +442,16 @@ function recover() {
 	const isNew = lastSeen === null || reset > lastSeen;
 	const gate = parseArmedGate(textOf(p.gate));
 	if (isNew && gate !== null && isGateReset(reset, gate))
-		writeAtomic(
+		writeFileAtomic(
 			p.done,
 			`Kernel-Power 41 at ${reset}: the gate met (reset) (#${gate.ticket})\n`,
+			{ mkdir: true },
 		);
 	if (lastSeen !== null && isNew) {
 		logEvent(p, "reset", { at: reset });
 		for (const repo of reposUnder(p, p.repos)) fsck(p, repo);
 	}
-	writeAtomic(p.seen, `${reset}\n`);
+	writeFileAtomic(p.seen, `${reset}\n`, { mkdir: true });
 	return 0;
 }
 
@@ -465,7 +459,7 @@ function recover() {
 function handStart(minutes) {
 	const p = paths();
 	const until = Math.floor(Date.now() / 1000) + minutes * 60;
-	writeAtomic(p.hand, `${until}\n`);
+	writeFileAtomic(p.hand, `${until}\n`, { mkdir: true });
 	writeFd(
 		1,
 		`hand start: runs until ${new Date(until * 1000).toISOString()} whatever the input\n`,
@@ -488,7 +482,7 @@ function arm(ticket, minutes) {
 		minutes,
 		resetAfter: reset ?? "",
 	};
-	writeAtomic(p.gate, `${JSON.stringify(gate)}\n`);
+	writeFileAtomic(p.gate, `${JSON.stringify(gate)}\n`, { mkdir: true });
 	fs.rmSync(p.done, { force: true });
 	fs.rmSync(p.hand, { force: true });
 	logEvent(p, "arm", gate);

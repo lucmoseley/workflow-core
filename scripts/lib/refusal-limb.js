@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 
 const hookBlock = require("./hook-block");
 const { caught, orFallback } = require("./caught.js");
@@ -95,7 +96,7 @@ function refusalLimb({ prefix, limb, skipped, parseQuestion, log }) {
 	function write(sessionId, questions) {
 		try {
 			if (questions && questions.length > 0)
-				fs.writeFileSync(
+				writeFileAtomic(
 					recordPath(sessionId),
 					JSON.stringify({ at: Date.now(), questions }),
 				);

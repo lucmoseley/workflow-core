@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { writeFileAtomic } = require("./atomic-write.js");
+const { isAside, writeFileAtomic } = require("./atomic-write.js");
 const { storeConfigDir } = require("./arbiter-core.js");
 const { sleepSync } = require("./sleep-sync.mts");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -160,13 +160,21 @@ function publish(key, fields) {
 // guess, lucmoseley/mantahostels#1924
 const keepMs = () => capMs("WFC_ORACLE_CACHE_KEEP_MS", 300_000);
 
+/** @param {string} name */
+function isCacheFile(name) {
+	const aside = isAside(name);
+	return (
+		(aside ? name.slice(1) : name).startsWith("wfc-oracle-cache-") &&
+		(aside || name.endsWith(".json"))
+	);
+}
+
 function sweep() {
 	ignoreFailure(() => {
 		const dir = storeConfigDir();
 		const cutoff = Date.now() - keepMs();
 		for (const name of fs.readdirSync(dir)) {
-			if (!name.startsWith("wfc-oracle-cache-")) continue;
-			if (!name.endsWith(".json") && !name.endsWith(".tmp")) continue;
+			if (!isCacheFile(name)) continue;
 			const full = path.join(dir, name);
 			if (fs.statSync(full).mtimeMs < cutoff) fs.rmSync(full, { force: true });
 		}

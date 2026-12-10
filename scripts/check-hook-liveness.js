@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { configDirs, stateDir } = require("./lib/arbiter-store");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
@@ -545,8 +546,7 @@ function addFileTotals(totals, days, windowCutoff) {
  */
 function writeCensusCache(cacheFile, next) {
 	ignoreFailure(() => {
-		fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-		fs.writeFileSync(cacheFile, JSON.stringify(next));
+		writeFileAtomic(cacheFile, JSON.stringify(next), { mkdir: true });
 	});
 }
 

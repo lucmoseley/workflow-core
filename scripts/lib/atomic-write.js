@@ -7,10 +7,15 @@ const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
 
 /**
+ * @typedef {Pick<typeof fs, "mkdirSync" | "writeFileSync" | "chmodSync" | "renameSync" | "rmSync" | "statSync">} AtomicFs
+ */
+
+/**
  * @typedef {object} AtomicWriteOptions
  * @property {boolean} [mkdir]
  * @property {number} [mode]
  * @property {(aside: string) => void} [beforeRename]
+ * @property {AtomicFs} [fs]
  */
 
 /**
@@ -20,7 +25,10 @@ const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
  * @returns {string}
  */
 function asidePath(file, pid, tag) {
-	return `${file}.${pid}.${tag}.tmp`;
+	return path.join(
+		path.dirname(file),
+		`.${path.basename(file)}.${pid}.${tag}.tmp`,
+	);
 }
 
 /**
@@ -30,9 +38,12 @@ function asidePath(file, pid, tag) {
  */
 function asidePid(base, name) {
 	const escaped = escapeRe(base);
-	const m = name.match(new RegExp(`^${escaped}${ASIDE_TAIL.source}`));
+	const m = name.match(new RegExp(`^\\.${escaped}${ASIDE_TAIL.source}`));
 	return m ? Number(m[1]) : null;
 }
+
+/** @param {string} name */
+const isAside = (name) => name.startsWith(".") && ASIDE_TAIL.test(name);
 
 /** @param {string} file */
 const newAside = (file) =>
@@ -47,7 +58,7 @@ function writeStreamAtomic(file, write) {
 	try {
 		const fd = fs.openSync(aside, "wx");
 		try {
-			const prior = statMode(file);
+			const prior = statMode(fs, file);
 			if (prior !== null) fs.fchmodSync(fd, prior);
 			write(fd);
 		} finally {
@@ -61,12 +72,13 @@ function writeStreamAtomic(file, write) {
 }
 
 /**
+ * @param {Pick<typeof fs, "statSync">} io
  * @param {string} file
  * @returns {number | null}
  */
-function statMode(file) {
+function statMode(io, file) {
 	try {
-		return fs.statSync(file).mode & 0o7777;
+		return io.statSync(file).mode & 0o7777;
 	} catch {
 		return null;
 	}
@@ -78,15 +90,17 @@ function statMode(file) {
  * @param {AtomicWriteOptions} [options]
  */
 function writeFileAtomic(file, data, options = {}) {
-	if (options.mkdir) fs.mkdirSync(path.dirname(file), { recursive: true });
+	const io = options.fs ?? fs;
+	if (options.mkdir) io.mkdirSync(path.dirname(file), { recursive: true });
 	const aside = newAside(file);
 	try {
-		fs.writeFileSync(aside, data, { flag: "wx", mode: options.mode });
-		if (options.mode !== undefined) fs.chmodSync(aside, options.mode);
+		const mode = options.mode ?? statMode(io, file);
+		io.writeFileSync(aside, data, { flag: "wx", mode: options.mode });
+		if (mode !== null) io.chmodSync(aside, mode);
 		options.beforeRename?.(aside);
-		fs.renameSync(aside, file);
+		io.renameSync(aside, file);
 	} catch (e) {
-		ignoreFailure(() => fs.rmSync(aside, { force: true }));
+		ignoreFailure(() => io.rmSync(aside, { force: true }));
 		throw e;
 	}
 }
@@ -142,6 +156,8 @@ module.exports = {
 	asidePath,
 	asidePid,
 	createFileExclusive,
+	isAside,
+	newAside,
 	sweepDeadAsides,
 	writeFileAtomic,
 	writeStreamAtomic,
