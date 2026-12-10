@@ -34,7 +34,7 @@ const {
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
 const { buildHookCommandLine } = require("./lib/rule-emission");
-/** #6526: a commit that reaches no measured guard never loads the replay */
+/** #6526 */
 const replayLib = () => require("./lib/census-replay.mts");
 
 /** @typedef {{ digest: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
@@ -1014,20 +1014,27 @@ function sayFindings(ctx, against, counted, lines) {
 
 /**
  * @param {Map<string, string>} touched
- * @param {(file: string) => string[]} guardsOf
+ * @param {(file: string) => import("./lib/census-digest").Reader[]} guardsOf
  */
 function readReached(touched, guardsOf) {
 	/** @type {Set<string>} */
 	const reached = new Set();
 	/** @type {Map<string, string[]>} */
 	const through = new Map();
+	/** @type {Map<string, string[]>} */
+	const throughUnhashed = new Map();
 	for (const changed of touched.keys())
-		for (const rel of guardsOf(changed)) {
+		for (const { rel, unhashed } of guardsOf(changed)) {
 			reached.add(rel);
-			if (rel !== changed)
-				through.set(rel, [...(through.get(rel) ?? []), changed]);
+			if (rel === changed) continue;
+			through.set(rel, [...(through.get(rel) ?? []), changed]);
+			if (unhashed)
+				throughUnhashed.set(rel, [
+					...(throughUnhashed.get(rel) ?? []),
+					changed,
+				]);
 		}
-	return { reached, through };
+	return { reached, through, throughUnhashed };
 }
 
 /**
@@ -1035,9 +1042,8 @@ function readReached(touched, guardsOf) {
  * @returns {string}
  */
 function unreplayedNote(unreplayed) {
-	if (unreplayed.length === 0) return "";
 	const one = unreplayed.length === 1;
-	return ` ${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked (#7476): ${unreplayed.join(", ")}.`;
+	return `${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked: ${unreplayed.join(", ")}.`;
 }
 
 /**
@@ -1070,7 +1076,7 @@ function warnMoved(ctx, rev, moved, through) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
  */
 function rowsTouched(root, rev, touched, { anchored, ceiling }) {
-	const { reached, through } = readReached(
+	const { reached, through, throughUnhashed } = readReached(
 		touched,
 		guardsChangedBy(root, Object.keys(anchored), rev, { ceiling }),
 	);
@@ -1080,6 +1086,7 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 			digests: {},
 			before: {},
 			through,
+			throughUnhashed,
 			replay: {},
 			unreplayed: [],
 			sha: null,
@@ -1108,7 +1115,7 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 			guards[rel] = anchor;
 			digests[rel] = now;
 			before[rel] = was;
-		} else if (now !== null && through.has(rel)) {
+		} else if (now !== null && throughUnhashed.has(rel)) {
 			const payloads = replayLib().payloadsOf(rel, anchor.payloads);
 			if (payloads.length > 0) replay[rel] = payloads;
 			else unreplayed.push(rel);
@@ -1119,6 +1126,7 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 		digests,
 		before,
 		through,
+		throughUnhashed,
 		replay,
 		unreplayed,
 		sha: at.commit,
@@ -1166,10 +1174,10 @@ function runTouched(ctx, root, file, baseline) {
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return ctx.broken(
-			`${errMessage(e)}. Nothing replayed; fix the payload in ${path.relative(root, file)}, whose shape its $comment documents.`,
+			`${errMessage(e)}. Fix the payload in ${path.relative(root, file)}.`,
 		);
 	}
-	const { guards, digests, through, unreplayed } = rows;
+	const { guards, digests, throughUnhashed, unreplayed } = rows;
 	/** @type {string[]} */
 	const lines = [];
 	checkGuards(
@@ -1180,16 +1188,17 @@ function runTouched(ctx, root, file, baseline) {
 		digests,
 		{ guards },
 	);
-	lines.push(...warnMoved(ctx, rev, moved, through));
+	lines.push(...warnMoved(ctx, rev, moved, throughUnhashed));
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `${rev} left every guard the census measured as anchored.${unreplayedNote(unreplayed)}`,
+			okLine: `${rev} left every guard the census measured as anchored.${unreplayed.length > 0 ? ` ${unreplayedNote(unreplayed)}` : ""}`,
 		};
 	ctx.say(
 		"This commit changed a guard the instruction-surface census measured, or a rule file one prints (#1810, #1914):",
 	);
 	for (const line of lines) ctx.say(line);
 	sayReanchors(ctx, path.relative(root, file), baseline, { ...rows, moved });
+	if (unreplayed.length > 0) ctx.say(unreplayedNote(unreplayed));
 	return {
 		noun: "census row this commit expired",
 		count: Object.keys(guards).length + Object.keys(moved).length,

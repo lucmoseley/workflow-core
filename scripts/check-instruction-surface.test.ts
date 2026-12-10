@@ -2093,7 +2093,9 @@ describe("reading git rather than the working tree", () => {
 				"// Decides nothing yet.\nmodule.exports = { decide: () => null };\n",
 			);
 			commit("comment the core");
-			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			const commented = run("--touched-by", "HEAD").out;
+			expect(commented).toMatch(/^OK: /m);
+			expect(commented).not.toContain("went unchecked");
 			write(
 				"scripts/guard-two.sh",
 				"#!/bin/sh\n# A comment.\necho a neighbour reword\n",
@@ -2239,6 +2241,39 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain("no re-anchor is owed");
 			});
 
+			it("names a reached row with no payloads beside an expired one (#7476)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(undefined);
+				write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
+				write(Words, '{ "word": "two" }\n');
+				commit("reword a guard and change the data");
+				const r = run("--touched-by", "HEAD");
+				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
+				expect(r.out).toContain(
+					`carries no payloads, so went unchecked: ${LIB_CORE}.`,
+				);
+			});
+
+			it("replays nothing where the commit reached the row only through a lib its digest hashes", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads([
+					{
+						name: "bytes",
+						...buildPrinting(
+							`require("node:fs").readFileSync("${TAKES_LABEL}", "utf8").length`,
+						),
+					},
+				]);
+				write(
+					TAKES_LABEL,
+					'// The label text.\nconst { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
+				);
+				commit("comment the hashed lib");
+				const r = run("--touched-by", "HEAD");
+				expect(r.out).toMatch(/^OK: /m);
+				expect(r.out).not.toMatch(/GUARD-OUTPUT-MOVED/);
+			});
+
 			it("names a row whose payload prints differently through a kit lib", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(payloadSet);
@@ -2247,7 +2282,9 @@ describe("reading git rather than the working tree", () => {
 					'module.exports = { parseCommand: (c) => c + "!" };\n',
 				);
 				commit("change the kit lib");
-				expect(run("--touched-by", "HEAD").out).toContain(
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
 					"payload parsed prints differently at HEAD than at its parent, through scripts/lib/shell-parse.js",
 				);
 			});
@@ -2272,8 +2309,9 @@ describe("reading git rather than the working tree", () => {
 				expect(r.status).toBe(2);
 				expect(r.out).toMatch(/BROKEN/);
 				expect(r.out).toContain(
-					`${LIB_CORE}'s payload 1 (word) has no argv of strings. Nothing replayed; fix the payload in ${BASELINE}, whose shape its $comment documents.`,
+					`${LIB_CORE}'s payload 1 (word) has no argv of strings (a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }:`,
 				);
+				expect(r.out).toContain(`Fix the payload in ${BASELINE}.`);
 			});
 
 			it("names a reached row with no payloads as unchecked in its OK line (#7476)", () => {
@@ -2284,7 +2322,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toContain(
-					`1 row it reached only through a lib or data file the digest leaves out carries no payloads, so went unchecked (#7476): ${LIB_CORE}.`,
+					`1 row it reached only through a lib or data file the digest leaves out carries no payloads, so went unchecked: ${LIB_CORE}.`,
 				);
 			});
 		});

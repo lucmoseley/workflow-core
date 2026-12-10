@@ -139,12 +139,17 @@ process.stdout.write(fs.existsSync(p) ? "latched" : "first"); fs.writeFileSync(p
 	it("refuses, naming the payload, one that did not finish (#7020)", () => {
 		commit("scripts/a.txt", "1\n");
 		commit("scripts/a.txt", "2\n");
-		expect(() =>
-			replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]),
-		).toThrow(PayloadFault);
-		expect(() =>
-			replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]),
-		).toThrow(
+		const fault = (() => {
+			try {
+				replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]);
+			} catch (e) {
+				return e;
+			}
+			return null;
+		})();
+		expect(fault).toBeInstanceOf(PayloadFault);
+		expect(fault).toHaveProperty(
+			"message",
 			"scripts/guard.js's payload dies did not finish at HEAD^: killed by SIGKILL",
 		);
 	});

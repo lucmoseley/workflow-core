@@ -483,7 +483,7 @@ function libDirOf(rel) {
 
 /**
  * @typedef {{ code: string | Buffer, libs: Map<string, string | Buffer | null>,
- *   ruleFiles: string[], reached: string[] }} Inputs
+ *   ruleFiles: string[], unhashed: string[] }} Inputs
  */
 
 /**
@@ -496,11 +496,11 @@ function readInputs(snap, rel) {
 	if (code === null) return null;
 	// #3129
 	const ruleFiles = new Set(ruleFilesOf(rel, code));
-	const { libs, reached } = isJsPath(rel)
+	const { libs, unhashed } = isJsPath(rel)
 		? readComposed(snap, rel, code, ruleFiles)
-		: { libs: new Map(), reached: [] };
+		: { libs: new Map(), unhashed: [] };
 	prefetch(snap, ruleFiles);
-	return { code, libs, ruleFiles: [...ruleFiles], reached };
+	return { code, libs, ruleFiles: [...ruleFiles], unhashed };
 }
 
 /**
@@ -508,7 +508,7 @@ function readInputs(snap, rel) {
  * @param {string} rel
  * @param {string | Buffer} code
  * @param {Set<string>} ruleFiles
- * @returns {Pick<Inputs, "libs" | "reached">}
+ * @returns {Pick<Inputs, "libs" | "unhashed">}
  */
 function readComposed(snap, rel, code, ruleFiles) {
 	const linked = [
@@ -528,7 +528,7 @@ function readComposed(snap, rel, code, ruleFiles) {
 	for (const file of deeper.ruleFiles) ruleFiles.add(file);
 	return {
 		libs,
-		reached: [
+		unhashed: [
 			MANIFEST_REL,
 			...deeper.modules,
 			...readDataInputs(snap, [rel, ...composed, ...deeper.modules]),
@@ -608,14 +608,19 @@ function digestAt(snap, rel) {
 }
 
 /**
+ * #7020
+ * @typedef {{ rel: string, unhashed: boolean }} Reader
+ */
+
+/**
  * @param {string} root
  * @param {string[]} rels
  * @param {string} [rev]
  * @param {CensusReadOpts} [opts]
- * @returns {(file: string) => string[]}
+ * @returns {(file: string) => Reader[]}
  */
 function guardsChangedBy(root, rels, rev, opts) {
-	return guardsChangedAt(() => readSnapshot(root, rev ?? "HEAD", opts), rels);
+	return readersAt(() => readSnapshot(root, rev ?? "HEAD", opts), rels);
 }
 
 /**
@@ -624,11 +629,21 @@ function guardsChangedBy(root, rels, rev, opts) {
  * @returns {(file: string) => string[]}
  */
 function guardsChangedAt(snapOf, rels) {
+	const readersOf = readersAt(snapOf, rels);
+	return (file) => readersOf(file).map(({ rel }) => rel);
+}
+
+/**
+ * @param {() => Snapshot} snapOf
+ * @param {string[]} rels
+ * @returns {(file: string) => Reader[]}
+ */
+function readersAt(snapOf, rels) {
 	const anchored = new Set(rels);
-	/** @type {Map<string, string[]> | undefined} */
+	/** @type {Map<string, Reader[]> | undefined} */
 	let readers;
 	return (file) => {
-		if (anchored.has(file)) return [file];
+		if (anchored.has(file)) return [{ rel: file, unhashed: false }];
 		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
 		readers ??= inputReaders(snapOf(), rels);
 		return readers.get(file) ?? [];
@@ -638,22 +653,23 @@ function guardsChangedAt(snapOf, rels) {
 /**
  * @param {Snapshot} snap
  * @param {string[]} rels
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, Reader[]>}
  */
 function inputReaders(snap, rels) {
 	prefetchReach([[snap, rels]]);
-	/** @type {Map<string, string[]>} */
+	/** @type {Map<string, Reader[]>} */
 	const readers = new Map();
 	for (const rel of rels) {
 		const inputs = readInputs(snap, rel);
-		for (const file of [
-			...new Set([
-				...(inputs?.libs.keys() ?? []),
-				...(inputs?.ruleFiles ?? []),
-				...(inputs?.reached ?? []),
-			]),
-		])
-			readers.set(file, [...(readers.get(file) ?? []), rel]);
+		const hashed = new Set([
+			...(inputs?.libs.keys() ?? []),
+			...(inputs?.ruleFiles ?? []),
+		]);
+		for (const file of new Set([...hashed, ...(inputs?.unhashed ?? [])]))
+			readers.set(file, [
+				...(readers.get(file) ?? []),
+				{ rel, unhashed: !hashed.has(file) },
+			]);
 	}
 	return readers;
 }
