@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const { spawnSync } = require("node:child_process");
+const { withoutLateEpipe } = require("./lib/child-failure.js");
 const {
 	execGit,
 	gitCommonDirOrThrow,
@@ -372,14 +373,16 @@ function readCommentsInChild(root, strykerConfig, entries) {
 		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
 		COMMENTS_TIMEOUT_MS,
 	);
-	const r = spawnSync(process.execPath, [STRYKER_COMMENTS], {
-		input: JSON.stringify({ root, strykerConfig, entries }),
-		encoding: "utf8",
-		// #2727
-		stdio: ["pipe", "ignore", "pipe", "pipe"],
-		maxBuffer: CHILD_MAX_BUFFER,
-		timeout,
-	});
+	const r = withoutLateEpipe(
+		spawnSync(process.execPath, [STRYKER_COMMENTS], {
+			input: JSON.stringify({ root, strykerConfig, entries }),
+			encoding: "utf8",
+			// #2727
+			stdio: ["pipe", "ignore", "pipe", "pipe"],
+			maxBuffer: CHILD_MAX_BUFFER,
+			timeout,
+		}),
+	);
 	if (caught(r.error).code === "ETIMEDOUT")
 		return { error: `timed out after ${timeout} ms` };
 	/** @type {unknown} */

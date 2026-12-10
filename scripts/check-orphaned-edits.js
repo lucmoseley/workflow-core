@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // #5866
 
-const { spawnSync } = require("node:child_process");
 const { buildScriptFilerArgv } = require("./lib/script-filer-argv.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -385,10 +385,9 @@ function fileOne(f, root, supersedes) {
 	];
 	const deadline = Date.now() + FILER_TIMEOUT_MS;
 	const spawnFiler = (/** @type {string[]} */ a) =>
-		spawnSync(process.execPath, a, {
+		spawnRaw(process.execPath, a, {
 			cwd: root,
 			input: body,
-			encoding: "utf8",
 			timeout: Math.max(1, deadline - Date.now()),
 		});
 	const res = fileDistinctFromSimilar(args, spawnFiler);
