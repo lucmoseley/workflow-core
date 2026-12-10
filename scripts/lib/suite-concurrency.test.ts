@@ -1441,6 +1441,26 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 				).toBe(`Run instead: ${fix}`);
 		});
 
+		it("fences a launch spanning lines, where `opens with the launch as typed` keeps a one-line launch inline (#7405)", () => {
+			for (const t of ['-t "a\nb"', "-t 'a \\\nb'"])
+				for (const [command, opener] of [
+					[`npm run test -- ${t}`, "Run instead:"],
+					[
+						`cd x && npm run test -- ${t} | tail -5`,
+						"Run the command with this launch in place of its own:",
+					],
+				]) {
+					const want = `${opener}\n\`\`\`\nnpm run test -- ${t} --queue\n\`\`\`\n`;
+					expect(
+						readDenyReason(command, 8000, NEIGHBOURS_AT_CAP).slice(
+							0,
+							want.length,
+						),
+						command,
+					).toBe(want);
+				}
+		});
+
 		it("tells a compound command to keep its other parts", () => {
 			expect(
 				readDenyReason(compound, 8000, NEIGHBOURS_AT_CAP).split("\n")[0],
@@ -1610,6 +1630,15 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 		scripts("vitest run");
 		expect(readDenyReason("npm run test", 8000, NEIGHBOURS_AT_CAP)).toMatch(
 			/^Run instead: node scripts\/queue-run\.js -- npm run test\n/,
+		);
+	});
+
+	it("fences a queue-run.js launch spanning lines (#7405)", () => {
+		scripts("vitest run");
+		expect(
+			readDenyReason('npm run test -- -t "a\nb"', 8000, NEIGHBOURS_AT_CAP),
+		).toMatch(
+			/^Run instead:\n```\nnode scripts\/queue-run\.js -- npm run test -- -t "a\nb"\n```\n/,
 		);
 	});
 
@@ -2712,6 +2741,13 @@ describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js -
 		expect(outcome(charged)).toBe("deny");
 		expect(text).toContain(
 			`MemAvailable is ${mb} MB, less 200 MB the queues' running launches have yet to draw, under the ~${tscRung} MB`,
+		);
+	});
+
+	it("fences a launch spanning lines (#7405)", () => {
+		const { text } = judge('tsc --noEmit -p "a\nb"', ROOMY_MB, running);
+		expect(text).toMatch(
+			/^Run instead:\n```\nnode scripts\/queue-run\.js --tsc -- tsc --noEmit -p "a\nb"\n```\n/,
 		);
 	});
 
