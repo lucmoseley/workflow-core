@@ -23,7 +23,7 @@ import { literal, QUOTED, SENTINEL_BYTE } from "./shell-words.js";
 
 export const textIfRead = (script: RunScript | undefined) =>
 	script?.unread ? null : script?.text;
-export const sent = `${QUOTED}0${SENTINEL_BYTE}`;
+export const FIRST_QUOTED = `${QUOTED}0${SENTINEL_BYTE}`;
 export const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 export const placedTexts = (command: string) =>
 	placeSegments(parseCommand(command, [], {})).map(
@@ -223,7 +223,7 @@ export const lastEval = (command: string) => {
 	return textIfRead(script);
 };
 
-export const cwds = (
+export const headCwds = (
 	command: string,
 	from: string | null = "/start",
 	vars: Record<string, string> = {},

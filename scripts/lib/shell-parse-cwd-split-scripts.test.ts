@@ -6,14 +6,14 @@ import { braced } from "./shell-expansion-testkit.ts";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 import {
 	buildPorts,
-	cwds,
+	headCwds,
 	INTEGER_WRITES,
 	walkMap,
 } from "./shell-parse-testkit.ts";
 
 describe("Command.cwd — the directory the walk's command runs in (mantahostels#3453)", () => {
 	it("walks no command out of the quote characters between a split script's quotes (#6591)", () => {
-		expect(cwds(`bash -c 'cd /b\n'"true\ngh y"`)).toEqual([
+		expect(headCwds(`bash -c 'cd /b\n'"true\ngh y"`)).toEqual([
 			"bash=/start",
 			"cd=/start",
 			"true=/b",
@@ -31,12 +31,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"reads an unquoted backslash as quoting the character after it, %s (#6560)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
 	it("reads a split script's lines past its ANSI-C quote as the quote they sit in (#6519)", () => {
-		expect(cwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toBe(
+		expect(headCwds(`bash -c $'cd /b\ntrue'"\ncd \\x2fc\ngh y"`).at(-1)).toBe(
 			"gh=/b/x2fc",
 		);
 	});
@@ -64,7 +64,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"walks a split shell script as bash runs it, outer expansions outside it and later arguments as arguments, %s (#6522, #6551, #6580)",
 		(command, placed) => {
-			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
+			const ghs = headCwds(command).filter((c) => c.startsWith("gh="));
 			expect(ghs.join(" ")).toBe(placed);
 		},
 	);
@@ -81,14 +81,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"walks a split shell script behind a command word it cannot read from an unknown directory, %s (#6564)",
 		(command, placed) => {
-			const ghs = cwds(command).filter((c) => c.startsWith("gh="));
+			const ghs = headCwds(command).filter((c) => c.startsWith("gh="));
 			expect(ghs.join(" ")).toBe(placed);
 		},
 	);
 
 	it("reads a split script quoted as echo's argument past a continued quote as echo's text, not a script (#6564)", () => {
-		const ghs = cwds(`echo 'x\ny' bash -c 'cd /c\ngh z'; gh x`).filter((c) =>
-			c.startsWith("gh="),
+		const ghs = headCwds(`echo 'x\ny' bash -c 'cd /c\ngh z'; gh x`).filter(
+			(c) => c.startsWith("gh="),
 		);
 		expect(ghs).toEqual(["gh=/start", "gh=/start"]);
 	});
@@ -118,7 +118,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"walks a split shell script with only the outer shell's exported names, %s (#6814)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
@@ -167,7 +167,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"walks a split shell script with the launch's own environment, %s (#6954)",
 		(command, vars, placed) => {
-			expect(cwds(command, "/start", vars).at(-1)).toBe(placed);
+			expect(headCwds(command, "/start", vars).at(-1)).toBe(placed);
 		},
 	);
 
@@ -185,12 +185,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"walks a split shell script's lines from the directory its wrappers move to, %s (#6518)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
 	it("reports the cd a split script's subshell opens on as a command of its own (#6518)", () => {
-		expect(cwds("env -C /e bash -c 'cd b\ngh y'")).toEqual([
+		expect(headCwds("env -C /e bash -c 'cd b\ngh y'")).toEqual([
 			"env=/start",
 			"cd=/start",
 			"cd=/e",
@@ -209,7 +209,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown past a list only one extglob reading runs in the background, %s (#6493)",
 		(command) => {
-			expect(cwds(command).at(-1)).toBe("gh=");
+			expect(headCwds(command).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -220,7 +220,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"keeps the directory past the same list with no extglob-named group, which every reading runs in the background, %s (#6493)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
@@ -230,14 +230,14 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown past a function body only where an extglob-named group moves its end, leaving that reading's ends untrusted, %s (#6513)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
 	it("makes the directory unknown after a cd defined in a segment that also opens an extglob-named function (#6463)", () => {
 		const command =
 			"shopt -s extglob\nfunction cd { f@() } & f@() { :; }; for i in 1; do cd /tmp; gh x; done";
-		expect(cwds(command).at(-1)).toBe("gh=");
+		expect(headCwds(command).at(-1)).toBe("gh=");
 	});
 
 	it.each([
@@ -316,7 +316,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"shadows cd from a definition nested in one segment only once its owner runs, %s (#6463, #6474)",
 		(command, placed) => {
-			expect(cwds(command).at(-1)).toBe(placed);
+			expect(headCwds(command).at(-1)).toBe(placed);
 		},
 	);
 
@@ -340,17 +340,23 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd a command before it may redefine — eval, source, trap, enable or a head the walk cannot read — %s (#6451)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
 	it("moves on a cd no command before it may redefine, an EXIT trap included (#6451)", () => {
-		expect(cwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("e=echo; $e hi; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("trap 'rm -f t' EXIT; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("trap -- 'rm -f t' 0; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("cd /tmp; eval 'echo hi'; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("e=echo; $e hi; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("trap 'rm -f t' EXIT; cd /tmp; gh x").at(-1)).toBe(
+			"gh=/tmp",
+		);
+		expect(headCwds("trap -- 'rm -f t' 0; cd /tmp; gh x").at(-1)).toBe(
+			"gh=/tmp",
+		);
+		expect(headCwds("(eval 'cd() { :; }'); cd /tmp; gh x").at(-1)).toBe(
+			"gh=/tmp",
+		);
+		expect(headCwds("echo eval; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});
 
 	it.each([
@@ -391,7 +397,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after code run in this shell that may cd, %s (#6714)",
 		(lead) => {
-			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh z`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -410,7 +416,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"keeps the directory after code run in this shell whose text the walk reads and finds no cd in, %s (#6714)",
 		(lead) => {
-			expect(cwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
+			expect(headCwds(`${lead}; gh z`).at(-1)).toBe("gh=/start");
 		},
 	);
 
@@ -423,25 +429,31 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"reads a cd whose name is quoted or escaped as a cd, %s (#6714)",
 		(lead, want) => {
-			expect(cwds(`${lead}; gh z`).at(-1)).toBe(want);
+			expect(headCwds(`${lead}; gh z`).at(-1)).toBe(want);
 		},
 	);
 
 	it("makes the directory unknown inside and after an eval whose quote runs past its line (#6714)", () => {
-		expect(cwds(`eval "bash -c 'cd /b\ngh y'"; gh z`).slice(-2)).toEqual([
+		expect(headCwds(`eval "bash -c 'cd /b\ngh y'"; gh z`).slice(-2)).toEqual([
 			"gh=",
 			"gh=",
 		]);
-		expect(cwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
-		expect(cwds(`eval 'cd /b\ngh y'; gh z`).slice(-2)).toEqual(["gh=", "gh="]);
+		expect(headCwds(`eval "cd /b\ngh y"; gh z`).slice(-2)).toEqual([
+			"gh=",
+			"gh=",
+		]);
+		expect(headCwds(`eval 'cd /b\ngh y'; gh z`).slice(-2)).toEqual([
+			"gh=",
+			"gh=",
+		]);
 		expect(
-			cwds(`X='a; cd /c'; eval "bash -c 'echo '\\"\\$X\\"'\ngh y'"`).at(-1),
+			headCwds(`X='a; cd /c'; eval "bash -c 'echo '\\"\\$X\\"'\ngh y'"`).at(-1),
 		).toBe("gh=");
 	});
 
 	it("makes the directory unknown inside an eval in a command substitution and keeps it after (#6714)", () => {
 		expect(
-			cwds(`echo "$(eval 'cd /b\ngh y')"; gh z`).filter((c) =>
+			headCwds(`echo "$(eval 'cd /b\ngh y')"; gh z`).filter((c) =>
 				c.startsWith("gh="),
 			),
 		).toEqual(["gh=", "gh=/start"]);
@@ -481,7 +493,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd a write that may reach BASH_ALIASES precedes, %s (#6604)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -501,7 +513,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd when arithmetic on a value the walk does not know precedes it, %s (#6608)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -513,7 +525,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd an option word the walk cannot read precedes, since it may carry printf -v or wait -p, %s (#6941)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -525,7 +537,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves on a cd after a word bash cannot read as an option, %s (#6941)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
 		},
 	);
 
@@ -535,7 +547,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves on a cd after a read bash refuses for a --led option word, %s (#6964)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/usr");
 		},
 	);
 
@@ -545,128 +557,134 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd a read operand hides, once - or -- ends the options, %s (#6964)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
 	it.each(INTEGER_WRITES)(
 		"makes the directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
-			expect(cwds(`${lead}; cd /usr; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; cd /usr; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
 	it.each(INTEGER_WRITES)(
 		"makes a split bash -c script's directory unknown after a cd when a write to a name with the integer attribute evaluates an unknown value, %s (#6736)",
 		(lead) => {
-			expect(cwds(`bash -c '${lead}\ncd /usr\ngh x'`).at(-1)).toBe("gh=");
+			expect(headCwds(`bash -c '${lead}\ncd /usr\ngh x'`).at(-1)).toBe("gh=");
 		},
 	);
 
 	it("keeps a name's integer attribute past the subshell that gave it, erring towards doubt (#6736)", () => {
-		expect(cwds("(declare -i n); n=$X; cd /usr; gh x").at(-1)).toBe("gh=");
-		expect(cwds("(declare -i n); n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("bash -c '(declare -i n)\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
-			"gh=",
-		);
-		expect(cwds("bash -c '(declare -i n)\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+		expect(headCwds("(declare -i n); n=$X; cd /usr; gh x").at(-1)).toBe("gh=");
+		expect(headCwds("(declare -i n); n=5; cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
+		expect(
+			headCwds("bash -c '(declare -i n)\nn=$X\ncd /usr\ngh x'").at(-1),
+		).toBe("gh=");
+		expect(
+			headCwds("bash -c '(declare -i n)\nn=5\ncd /usr\ngh x'").at(-1),
+		).toBe("gh=/usr");
 	});
 
 	it("moves a split bash -c script on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
-		expect(cwds("bash -c 'declare -i n; n=5\ncd /usr\ngh x'").at(-1)).toBe(
+		expect(headCwds("bash -c 'declare -i n; n=5\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=/usr",
 		);
 	});
 
 	it("carries a name's integer attribute across a split bash -c script's lines (#6736)", () => {
-		expect(cwds("bash -c 'declare -i n\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
+		expect(headCwds("bash -c 'declare -i n\nn=$X\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=",
 		);
-		expect(cwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
+		expect(headCwds("bash -c 'declare -i n\nn=5\ncd /usr\ngh x'").at(-1)).toBe(
 			"gh=/usr",
 		);
 	});
 
 	it("reads a declaring command's expanded arguments for the integer attribute, as bash does (#6736, #6827)", () => {
-		expect(cwds("x=n; declare -i $x; n=5; cd /usr; gh x").at(-1)).toBe(
+		expect(headCwds("x=n; declare -i $x; n=5; cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
-		expect(cwds('x="-i n"; declare $x; n=5; cd /usr; gh x').at(-1)).toBe(
+		expect(headCwds('x="-i n"; declare $x; n=5; cd /usr; gh x').at(-1)).toBe(
 			"gh=/usr",
 		);
 		expect(
-			cwds('declare -i n; x="-v n"; printf $x %s "$X"; cd /usr; gh x').at(-1),
+			headCwds('declare -i n; x="-v n"; printf $x %s "$X"; cd /usr; gh x').at(
+				-1,
+			),
 		).toBe("gh=");
 	});
 
 	it("moves on a cd after a known number is written to a name with the integer attribute (#6736)", () => {
-		expect(cwds("declare -i n; n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
+		expect(headCwds("declare -i n; n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("declare -ia a=(1 2); a+=(3); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
 		expect(
-			cwds("declare -i n; for n in 1 2; do :; done; cd /usr; gh x").at(-1),
+			headCwds("declare -i n; for n in 1 2; do :; done; cd /usr; gh x").at(-1),
 		).toBe("gh=/usr");
 		expect(
-			cwds(`declare -i n; : ${braced("n:=5")}; cd /usr; gh x`).at(-1),
+			headCwds(`declare -i n; : ${braced("n:=5")}; cd /usr; gh x`).at(-1),
 		).toBe("gh=/usr");
 	});
 
 	it("moves on a cd after arithmetic on values the walk knows to be numbers (#6608)", () => {
-		expect(cwds("n=1; n=$((n+1)); cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("n=1; let n=n+1; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("declare -i n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("let n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds(`a=(1); : ${braced("a[0]")}; cd /usr; gh x`).at(-1)).toBe(
+		expect(headCwds("n=1; n=$((n+1)); cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("n=2; [[ $n -eq 2 ]]; cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
-		expect(cwds("echo $(( 16#ff + 0x1F )); cd /usr; gh x").at(-1)).toBe(
+		expect(headCwds("n=1; let n=n+1; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("declare -i n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("let n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds(`a=(1); : ${braced("a[0]")}; cd /usr; gh x`).at(-1)).toBe(
+			"gh=/usr",
+		);
+		expect(headCwds("echo $(( 16#ff + 0x1F )); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
 		expect(
-			cwds("echo $(( X )); cd /usr; gh x", "/start", { X: "3" }).at(-1),
+			headCwds("echo $(( X )); cd /usr; gh x", "/start", { X: "3" }).at(-1),
 		).toBe("gh=/usr");
 	});
 
 	it("moves on a cd after a write that names its target and misses BASH_ALIASES (#6604)", () => {
-		expect(cwds("x[1]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(cwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
-		expect(cwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
+		expect(headCwds("x[1]=false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("printf -v y false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds("read y <<<false; cd /usr; gh x").at(-1)).toBe("gh=/usr");
+		expect(headCwds('unset "$v"; cd /usr; gh x').at(-1)).toBe("gh=/usr");
+		expect(headCwds("(BASH_ALIASES[cd]=false); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
 	});
 
 	it("moves on a cd after an unquoted substitution whose heredoc body holds a $(( line (#6799)", () => {
-		expect(cwds("echo $(cat <<E\n$((\nE\n); cd /a; git push").at(-1)).toBe(
+		expect(headCwds("echo $(cat <<E\n$((\nE\n); cd /a; git push").at(-1)).toBe(
 			"git=/a",
 		);
 		expect(
-			cwds("echo $(alias cd=true; cat <<E\n$((\nE\ntrue); cd /a; git push").at(
-				-1,
-			),
+			headCwds(
+				"echo $(alias cd=true; cat <<E\n$((\nE\ntrue); cd /a; git push",
+			).at(-1),
 		).toBe("git=/a");
-		expect(cwds("x=`cat <<E\n$((\nE\n`; cd /a; git push").at(-1)).toBe(
+		expect(headCwds("x=`cat <<E\n$((\nE\n`; cd /a; git push").at(-1)).toBe(
 			"git=/a",
 		);
 	});
 
 	it("loses the directory past a cd after arithmetic around a substitution, whose output it evaluates (#6799)", () => {
-		expect(cwds("(( $(echo x) )); cd /a; git push").at(-1)).toBe("git=");
-		expect(cwds("[[ $(cat f; echo 1) -eq 1 ]]; cd /a; git push").at(-1)).toBe(
-			"git=",
-		);
+		expect(headCwds("(( $(echo x) )); cd /a; git push").at(-1)).toBe("git=");
+		expect(
+			headCwds("[[ $(cat f; echo 1) -eq 1 ]]; cd /a; git push").at(-1),
+		).toBe("git=");
 	});
 
 	it("keeps the directory through a function's definition, and moves on a cd no function shadows (#6434)", () => {
-		expect(cwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
-		expect(cwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("(cd() { :; }); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
-		expect(cwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("cd() { :; }; gh x").at(-1)).toBe("gh=/start");
+		expect(headCwds("f() { :; }; cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("(cd() { :; }); cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
+		expect(headCwds("cd /tmp; gh x").at(-1)).toBe("gh=/tmp");
 	});
 
 	it.each([
@@ -686,7 +704,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
 	);
 
@@ -726,7 +744,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6491, #6648)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -736,7 +754,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes a function body's directory unknown after a cd any definition may shadow, %s (#6437)",
 		(command) => {
-			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+			expect(headCwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
 	);
 
@@ -748,7 +766,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6444)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
 	);
 
@@ -762,7 +780,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6444)",
 		(lead) => {
-			expect(cwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
 	);
 
@@ -775,7 +793,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves inside a loop or apart compound no definition of cd reaches, %s (#6444)",
 		(command) => {
-			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=/tmp");
+			expect(headCwds(command).find((c) => c.startsWith("gh="))).toBe(
+				"gh=/tmp",
+			);
 		},
 	);
 
@@ -815,7 +835,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown inside a loop or apart compound a definition may reach, %s (#6444)",
 		(command) => {
-			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+			expect(headCwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
 	);
 
@@ -828,7 +848,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"keeps a function NAME { definition live when its body holds a piped or backgrounded compound, unlike if…fi &, %s (#6444)",
 		(command) => {
-			expect(cwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
+			expect(headCwds(command).find((c) => c.startsWith("gh="))).toBe("gh=");
 		},
 	);
 
@@ -847,7 +867,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"moves on a cd whose shadowing definition never runs in this shell, %s (#6452)",
 		(lead) => {
-			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=/tmp");
+			expect(headCwds(`${lead}; git push`).at(-1)).toBe("git=/tmp");
 		},
 	);
 
@@ -867,7 +887,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown once a body that shadows cd may have run, %s (#6452)",
 		(lead) => {
-			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+			expect(headCwds(`${lead}; git push`).at(-1)).toBe("git=");
 		},
 	);
 
@@ -882,9 +902,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"reads a funsub in a heredoc body only where its delimiter is unquoted and its $ unescaped, %s (#6477, #6511)",
 		(lead, placed) => {
-			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
-				placed,
-			);
+			expect(
+				headCwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1),
+			).toBe(placed);
 		},
 	);
 
@@ -898,9 +918,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"reads a funsub on the command line only where its $ is unescaped, %s (#6555)",
 		(lead, placed) => {
-			expect(cwds(`f() { cd() { :; }; }; ${lead}; cd /tmp; gh x`).at(-1)).toBe(
-				placed,
-			);
+			expect(
+				headCwds(`f() { cd() { :; }; }; ${lead}; cd /tmp; gh x`).at(-1),
+			).toBe(placed);
 		},
 	);
 
@@ -918,9 +938,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"reads a prompt expansion only where its $ is unescaped, %j (#6555)",
 		(lead, placed) => {
-			expect(cwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1)).toBe(
-				placed,
-			);
+			expect(
+				headCwds(`f() { cd() { :; }; }; ${lead}\ncd /tmp; gh x`).at(-1),
+			).toBe(placed);
 		},
 	);
 
@@ -932,7 +952,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"makes the directory unknown after a cd behind wrappers or their options, %s (#6452)",
 		(lead) => {
-			expect(cwds(`${lead}; git push`).at(-1)).toBe("git=");
+			expect(headCwds(`${lead}; git push`).at(-1)).toBe("git=");
 		},
 	);
 
@@ -942,20 +962,22 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	])(
 		"keeps the directory through a command lookup, which runs nothing, %s (#6452)",
 		(lead, cwd) => {
-			expect(cwds(`${lead}; git push`).at(-1)).toBe(cwd);
+			expect(headCwds(`${lead}; git push`).at(-1)).toBe(cwd);
 		},
 	);
 
 	it('keeps the directory through cd "", which stays put (#301)', () => {
-		expect(cwds('cd ""; gh x').at(-1)).toBe("gh=/start");
+		expect(headCwds('cd ""; gh x').at(-1)).toBe("gh=/start");
 	});
 
 	it("keeps the directory through a case pattern's unopened )", () => {
-		expect(cwds("cd /a; case x in x) true;; esac; gh x").at(-1)).toBe("gh=/a");
+		expect(headCwds("cd /a; case x in x) true;; esac; gh x").at(-1)).toBe(
+			"gh=/a",
+		);
 	});
 
 	it("keeps an unknown directory unknown through a relative cd", () => {
-		expect(cwds("cd -; cd b; gh x").at(-1)).toBe("gh=");
+		expect(headCwds("cd -; cd b; gh x").at(-1)).toBe("gh=");
 	});
 
 	it("hands a nested walk's caller back its own cwd and assignments", () => {

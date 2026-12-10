@@ -12,10 +12,10 @@ import {
 import {
 	checkouts,
 	ELSEWHERE,
+	FIRST_QUOTED,
 	quotedWord,
 	SHARED,
 	seesEvil,
-	sent,
 	shown,
 	walkedRuns,
 	walkMap,
@@ -184,7 +184,7 @@ describe("logical lines (mantahostels#182)", () => {
 			`${SCOPE_MARK}(`,
 			"git branch -f main HEAD~1 second",
 			`${SCOPE_MARK})`,
-			`node x.js -x ${sent} -- f`,
+			`node x.js -x ${FIRST_QUOTED} -- f`,
 		]);
 	});
 
@@ -391,7 +391,7 @@ describe("logical lines (mantahostels#182)", () => {
 				`${SCOPE_MARK}(`,
 				"git checkout -b evil",
 				`${SCOPE_MARK})`,
-				`${opener.slice(0, -1)}${sent} -- f`,
+				`${opener.slice(0, -1)}${FIRST_QUOTED} -- f`,
 			]);
 		},
 	);
@@ -861,7 +861,7 @@ describe("logical lines (mantahostels#182)", () => {
 		[
 			'flock "/l\ngit push origin :main" true',
 			['flock "/l'],
-			[`flock ${sent} true`],
+			[`flock ${FIRST_QUOTED} true`],
 		],
 	])(
 		"still gives up the join on a quote that opens no script unwrap reads: %s (#4978)",

@@ -9,10 +9,10 @@ import {
 	settledWordText,
 } from "./shell-parse.js";
 import {
+	FIRST_QUOTED,
 	lastRun,
 	replayPorts,
 	scriptTexts,
-	sent,
 	textIfRead,
 	walkedRuns,
 	walkGitRun,
@@ -52,7 +52,7 @@ describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
 		["function f() ( x )", ["x"]],
 		["function f\n{ x; }", ["x"]],
 		["function a=b() { x; }", ["x"]],
-		['echo "$(function f() { x; })"', ["x", `echo ${sent}`]],
+		['echo "$(function f() { x; })"', ["x", `echo ${FIRST_QUOTED}`]],
 	])("walks %s as its body's commands alone (#6430)", (command, runs) => {
 		expect(walkedRuns(command)).toEqual(runs);
 	});

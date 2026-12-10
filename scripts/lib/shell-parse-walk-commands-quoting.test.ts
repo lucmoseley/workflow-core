@@ -6,8 +6,8 @@ import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
 import {
 	buildPorts,
+	FIRST_QUOTED,
 	placedTexts,
-	sent,
 	shown,
 	walkedRuns,
 	walkMap,
@@ -79,7 +79,7 @@ describe("walkCommands", () => {
 				walkMap(`git commit -m "$(cat <<'EOF'\nmsg${ending}`, (c) =>
 					c.words.join(" "),
 				),
-			).toEqual(["cat", `git commit -m ${sent}`, after]);
+			).toEqual(["cat", `git commit -m ${FIRST_QUOTED}`, after]);
 		},
 	);
 

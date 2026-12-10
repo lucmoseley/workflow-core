@@ -10,8 +10,8 @@ import {
 	DIR,
 	ELSEWHERE,
 	ENV,
+	FIRST_QUOTED,
 	SHARED,
-	sent,
 	shown,
 	WORKTREE,
 	walkMap,
@@ -114,7 +114,7 @@ describe("Command.redirects — redirections out of the words and into a lookup 
 
 	it("redirects an unescaped > in [ and test, as bash does, and keeps an escaped one a word", () => {
 		expect(redirs("[ a > b ]")).toBe("[[][a][]]\n  1 truncate b /start/b\n");
-		expect(redirs("test a \\> b")).toBe(`[test][a][${sent}][b]\n`);
+		expect(redirs("test a \\> b")).toBe(`[test][a][${FIRST_QUOTED}][b]\n`);
 	});
 
 	it("keeps a compound's redirect as a bare one once its closer walks no command (#6350)", () => {

@@ -13,7 +13,11 @@ import {
 	reemit,
 	typedPlaces,
 } from "./shell-parse.js";
-import { quotedWord, sent, writtenSegments } from "./shell-parse-testkit.ts";
+import {
+	FIRST_QUOTED,
+	quotedWord,
+	writtenSegments,
+} from "./shell-parse-testkit.ts";
 import {
 	literal,
 	literalPlaces,
@@ -76,15 +80,15 @@ describe("parseCommand — a typed mark byte parses as typed (#5920)", () => {
 describe("parseCommand — arithmetic is one word, never operators or scopes (#6163)", () => {
 	it("reads `$((…))` as an expansion inside its word", () => {
 		const parsed = parseCommand("echo $(( a & b )); yes | head", [], {});
-		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
+		expect(parsed.segments).toEqual([`echo ${FIRST_QUOTED}`, " yes ", " head"]);
 		expect(parsed.joins).toEqual(["", "s", "p"]);
 		expect(parsed.spans).toEqual(["$(( a & b ))"]);
 	});
 
 	it("reads a leading `((…))`, and a `for ((…;…;…))` head, as one arithmetic word", () => {
-		expect(parseCommand("((1))", [], {}).segments).toEqual([sent]);
+		expect(parseCommand("((1))", [], {}).segments).toEqual([FIRST_QUOTED]);
 		const loop = parseCommand("for ((i=0;i<3;i++)); do :; done &", [], {});
-		expect(loop.segments).toEqual([`for ${sent}`, " do :", " done "]);
+		expect(loop.segments).toEqual([`for ${FIRST_QUOTED}`, " do :", " done "]);
 		expect(loop.spans).toEqual(["((i=0;i<3;i++))"]);
 		expect(
 			typedPlaces(loop).map((p) => operatorAfter(loop.subject, p)?.op),
@@ -95,18 +99,18 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 		expect(parseCommand("((a); (b))", [], {}).spans).toEqual([]);
 		const split = parseCommand("x $((a); b)", [], {});
 		expect(split.spans).toEqual(["$((a); b)"]);
-		expect(split.chains.get(0)?.segment).toBe(`x ${sent}`);
+		expect(split.chains.get(0)?.segment).toBe(`x ${FIRST_QUOTED}`);
 	});
 
 	it("reads arithmetic that closes on a later line as one word (#6304)", () => {
 		const parsed = parseCommand("echo $((1 +\n 2)); yes | head", [], {});
-		expect(parsed.segments).toEqual([`echo ${sent}`, " yes ", " head"]);
+		expect(parsed.segments).toEqual([`echo ${FIRST_QUOTED}`, " yes ", " head"]);
 		expect(parsed.spans).toEqual(["$((1 +\n 2))"]);
 		expect(parseCommand("((i <\n 3)) && echo hi", [], {}).spans).toEqual([
 			"((i <\n 3))",
 		]);
 		expect(parseCommand("echo $((x<<y\n)); ls", [], {}).segments).toEqual([
-			`echo ${sent}`,
+			`echo ${FIRST_QUOTED}`,
 			" ls",
 		]);
 	});
@@ -142,12 +146,12 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 			parseCommand("x=$((a\n)) ; git push -f", [], {}).segments.map((s) =>
 				s.trim(),
 			),
-		).toEqual([`x=${sent}`, "git push -f"]);
+		).toEqual([`x=${FIRST_QUOTED}`, "git push -f"]);
 	});
 
 	it("opens arithmetic on the `$` after an escaped one, never on the second of `$$`", () => {
 		expect(parseCommand("echo \\$$(( a & b ))", [], {}).segments).toEqual([
-			`echo ${sent}${quotedWord(1)}`,
+			`echo ${FIRST_QUOTED}${quotedWord(1)}`,
 		]);
 		expect(parseCommand("echo $$((a&b))", [], {}).spans).toEqual([]);
 	});
@@ -185,7 +189,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 		braced('x:-"}"&'),
 	])("reads `echo %s` as one segment holding one span", (expansion) => {
 		const parsed = parseCommand(`echo ${expansion}`, [], {});
-		expect(parsed.segments).toEqual([`echo ${sent}`]);
+		expect(parsed.segments).toEqual([`echo ${FIRST_QUOTED}`]);
 		expect(parsed.spans).toEqual([expansion]);
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(`echo ${expansion}`);
 	});
@@ -205,7 +209,10 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 			[],
 			{},
 		);
-		expect(parsed.segments).toEqual([`echo ${sent} `, " npm run test "]);
+		expect(parsed.segments).toEqual([
+			`echo ${FIRST_QUOTED} `,
+			" npm run test ",
+		]);
 		expect(
 			typedPlaces(parsed).map((p) => operatorAfter(parsed.subject, p)?.op),
 		).toEqual(["&", "&"]);
@@ -213,7 +220,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 
 	it("splits at an operator after an escaped `$` or a `$$`, and inside an unclosed expansion", () => {
 		expect(parseCommand(`echo \\${braced("x;y")}`, [], {}).segments).toEqual([
-			`echo ${sent}{x`,
+			`echo ${FIRST_QUOTED}{x`,
 			"y}",
 		]);
 		expect(parseCommand(`echo $${braced("x;y")}`, [], {}).segments).toEqual([
@@ -228,7 +235,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 
 	it("opens an expansion on the `$` after an escaped one", () => {
 		expect(parseCommand(`echo \\$${braced("x;y")}`, [], {}).segments).toEqual([
-			`echo ${sent}${quotedWord(1)}`,
+			`echo ${FIRST_QUOTED}${quotedWord(1)}`,
 		]);
 	});
 
@@ -245,7 +252,7 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 			"yes ",
 			`${SCOPE_MARK})`,
 		]);
-		expect(parsed.segments.at(-1)).toBe(`echo ${sent} ok`);
+		expect(parsed.segments.at(-1)).toBe(`echo ${FIRST_QUOTED} ok`);
 	});
 });
 
