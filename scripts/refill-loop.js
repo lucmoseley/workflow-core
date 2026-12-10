@@ -99,7 +99,6 @@ const {
 	updateState,
 } = require("./lib/refill-state.js");
 const refillBatch = require("./lib/refill-batch.js");
-const { trimLog } = require("./lib/log-trim.mts");
 const { buildHoldLines, readCheckout } = require("./lib/repo-holds.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { outlivingEnv } = require("./lib/session-id.js");
@@ -109,6 +108,7 @@ const { files, log, say, servedRoots } = require("./lib/refill-io.js");
 
 // #4821
 const loadTick = () => require("./lib/refill-tick.js");
+const loadLogTrim = () => require("./lib/log-trim.mts");
 
 // guess, #2012
 const LOG_MAX_BYTES = 1024 * 1024;
@@ -378,7 +378,7 @@ function launchLoop() {
 }
 
 function launchHeld() {
-	trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
+	loadLogTrim().trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
 	const launch = refillCode.launchProgram({
 		scriptsDir: SCRIPTS,
 		codeDir: files.code,
@@ -955,7 +955,7 @@ async function run() {
 				});
 				startGateSweep(sweeper);
 				try {
-					trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
+					loadLogTrim().trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
 				} catch (err) {
 					log(`trimming ${files.log} failed: ${buildErrorText(err)}`);
 				}
