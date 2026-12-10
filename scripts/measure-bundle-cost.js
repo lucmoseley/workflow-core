@@ -10,7 +10,9 @@ const {
 	printExit,
 	usageRefusal,
 } = require("./lib/cli-args.js");
+const { now } = require("./lib/clock.js");
 const { writesByTtl } = require("./lib/session-spend.js");
+const { inWindow, parseWindow } = require("./lib/window-arg.js");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
@@ -18,7 +20,9 @@ const fail = (/** @type {string} */ text) => writeFd(2, `${text}\n`);
 
 const RATES = { input: 15, output: 75, write: 18.75, write1h: 30, read: 1.5 };
 
-const USAGE = `Usage: node ${scriptPath("measure-bundle-cost.js")} [--since <YYYY-MM-DD>]`;
+const USAGE = `Usage: node ${scriptPath("measure-bundle-cost.js")} [--since <time>]
+  --since  sessions from this time: an RFC 3339 time with its offset,
+           a date (00:00 UTC) or <N>d (default: the whole corpus)`;
 
 const CLOSE = /gh\s+issue\s+close\s+(?:--\S+\s+\S+\s+)*?#?(\d{2,5})/g;
 
@@ -130,15 +134,14 @@ const kTokens = (/** @type {number} */ n) => `${Math.round(n / 1000)}k`;
  * @returns {number}
  */
 function main(argv) {
-	const given = flagValue(
-		parseOrExit(argv, { usage: USAGE, flags: { "--since": "value" } }).flags,
-		"--since",
-	);
-	const since = given === undefined ? 0 : Date.parse(`${given}T00:00:00Z`);
-	if (Number.isNaN(since))
-		return printExit(
-			usageRefusal(USAGE, "--since needs an ISO date, e.g. 2026-08-18."),
-		);
+	const window = parseWindow({
+		since: flagValue(
+			parseOrExit(argv, { usage: USAGE, flags: { "--since": "value" } }).flags,
+			"--since",
+		),
+		now: now(),
+	});
+	if (typeof window === "string") return printExit(usageRefusal(USAGE, window));
 	const dirs = corpusDirs(process.env.WFC_TRANSCRIPT_DIR);
 	const where = dirs.join(", ");
 
@@ -160,7 +163,8 @@ function main(argv) {
 			continue;
 		}
 		const r = sessionRow(text);
-		if (!r.hasUser || !r.members || !r.firstAt || r.firstAt < since) continue;
+		if (!r.hasUser || !r.members || !r.firstAt || !inWindow(window, r.firstAt))
+			continue;
 		rows.push(r);
 	}
 	if (rows.length === 0) {

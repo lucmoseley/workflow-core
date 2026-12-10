@@ -5,6 +5,7 @@ const path = require("node:path");
 const { spawnRaw } = require("./lib/child-spawn.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { citedIssues } = require("./lib/cited-issues.js");
+const { now } = require("./lib/clock.js");
 const {
 	CliExit,
 	flagValue,
@@ -40,12 +41,14 @@ const {
 	THIN_HOURS,
 	readout,
 } = require("./lib/throughput-readout.js");
+const { parseWindow } = require("./lib/window-arg.js");
 const { resolveKey } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
 
-const USAGE = `usage: node ${scriptPath("throughput-readout.js")} --since <utc> --until <utc> [options]
-  --since, --until      the window, ISO UTC
-  --era <label>=<utc>   split the bands where a change landed; repeatable
+const USAGE = `usage: node ${scriptPath("throughput-readout.js")} --since <time> [--until <time>] [options]
+  --since, --until      the window [since, until): an RFC 3339 time with its
+                        offset, a date (00:00 UTC) or <N>d; --until defaults to now
+  --era <label>=<time>  split the bands where a change landed; repeatable
   --json                print the bands as JSON
   --owner <login>       whose repos' closes count (default: the tracker's owner)
   --checkout <owner/repo>=<dir>
@@ -64,15 +67,6 @@ const COMMIT_LOOKBACK_MS = 30 * DAY_MS;
 const DENSE_TIMEOUT_MS = 60 * 60_000;
 const REVERTS = /This reverts commit ([0-9a-f]{40})/;
 const REVERT_SUBJECT = /^Revert "(.+)"$/;
-
-/**
- * @param {string | undefined} s
- * @returns {number | null}
- */
-function parseUtc(s) {
-	const t = Date.parse(s ?? "");
-	return Number.isNaN(t) ? null : t;
-}
 
 /** @param {string} spec */
 function parsePair(spec) {
@@ -265,9 +259,9 @@ function readTranscripts(since, until) {
 		[
 			path.join(__dirname, "dense_minute.py"),
 			"--since",
-			String(since / 1000),
+			new Date(since).toISOString(),
 			"--until",
-			String(until / 1000),
+			new Date(until).toISOString(),
 		],
 		{ timeout: DENSE_TIMEOUT_MS },
 	);
@@ -490,22 +484,23 @@ function readArgs(argv) {
 	});
 	if (typeof parsed === "number") return parsed;
 	const { flags, lists } = parsed;
-	const since = parseUtc(flagValue(flags, "--since"));
-	const until = parseUtc(flagValue(flags, "--until"));
-	if (since === null || until === null || since >= until)
-		return printExit(
-			usageRefusal(
-				USAGE,
-				"--since and --until must each be a time, --since first",
-			),
-		);
+	const at = now();
+	const sinceFlag = flagValue(flags, "--since");
+	if (sinceFlag === undefined)
+		return printExit(usageRefusal(USAGE, "--since is required"));
+	const w = parseWindow({
+		since: sinceFlag,
+		until: flagValue(flags, "--until"),
+		now: at,
+	});
+	if (typeof w === "string") return printExit(usageRefusal(USAGE, w));
 	const eras = parsePairs(
 		lists["--era"],
 		(p) => {
-			const from = parseUtc(p.right);
-			return from === null ? null : { label: p.left, from };
+			const e = parseWindow({ until: p.right, now: at });
+			return typeof e === "string" ? null : { label: p.left, from: e.until };
 		},
-		"<label>=<utc>",
+		"<label>=<time>",
 	);
 	if (eras instanceof CliExit) return printExit(eras);
 	const checkouts = parsePairs(
@@ -517,8 +512,8 @@ function readArgs(argv) {
 	const home = homeOf(flags, checkouts);
 	if (home instanceof CliExit) return printExit(home);
 	return {
-		since,
-		until,
+		since: /** @type {number} */ (w.since),
+		until: w.until,
 		json: flags["--json"] === true,
 		eras,
 		...home,

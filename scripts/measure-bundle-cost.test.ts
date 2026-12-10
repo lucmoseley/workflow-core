@@ -76,12 +76,26 @@ describe("pricing each cache write at its own TTL (#1203)", () => {
 	});
 });
 
+describe("a mid-day --since (#7554)", () => {
+	it.each([
+		["2026-09-30T12:00:00+08:00", 0],
+		["2026-10-01T00:00:00Z", 0],
+		["2026-10-01T00:00:00.001Z", 1],
+	])(
+		"from %s exits %i on a session opened at 2026-10-01T00:00:00Z",
+		(since, status) => {
+			session({ cache_creation_input_tokens: 1_000_000 });
+			expect(run(["--since", since]).status).toBe(status);
+		},
+	);
+});
+
 describe("refusals", () => {
-	it("exits 2 naming the date format on a --since that is not a date", () => {
+	it("exits 2 naming the accepted forms on a --since that is not one", () => {
 		const r = run(["--since", "nope"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"--since needs an ISO date, e.g. 2026-08-18.\n\nUsage: node scripts/measure-bundle-cost.js",
+			"--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): nope\n\nUsage: node scripts/measure-bundle-cost.js",
 		);
 	});
 

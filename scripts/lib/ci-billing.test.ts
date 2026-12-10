@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import type { Job, Push, Run } from "./ci-billing.js";
 import {
-	clampUntil,
 	dailyMeanBand,
 	dailySeries,
 	dayWindows,
@@ -641,20 +640,6 @@ describe("dailyMeanBand", () => {
 		const b = present(dailyMeanBand([50, 75, 100, 125, 150]));
 		expect(b.monthlyLo).toBeCloseTo(b.lo * 30, 5);
 		expect(b.monthlyHi).toBeCloseTo(b.hi * 30, 5);
-	});
-});
-
-describe("clampUntil", () => {
-	const now = new Date("2026-08-19T09:00:00Z");
-
-	it("clamps a window running into today", () => {
-		expect(clampUntil("2026-08-25", now)).toBe("2026-08-18");
-		expect(clampUntil("2026-08-19", now)).toBe("2026-08-18");
-	});
-
-	it("leaves a window that already closed alone", () => {
-		expect(clampUntil("2026-08-18", now)).toBe("2026-08-18");
-		expect(clampUntil("2026-08-01", now)).toBe("2026-08-01");
 	});
 });
 
