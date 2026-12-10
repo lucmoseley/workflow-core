@@ -18,6 +18,7 @@ import {
 	type Created,
 	createdRange,
 	EVERY_MS,
+	EVERY_TEXT,
 	type InflowPorts,
 	inflowOutcome,
 	TITLE,
@@ -117,12 +118,12 @@ function main() {
 			},
 			outcome,
 		);
-		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, "an hour")}\n`);
+		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, EVERY_TEXT)}\n`);
 	} catch (e) {
 		logError(WHERE, e);
 		writeFd(
 			2,
-			`FAILED OPEN: ${errMessage(e)} — recorded in the guard-error log; the next hourly reading retries.\n`,
+			`FAILED OPEN: ${errMessage(e)} — recorded in the guard-error log; the next reading, ${EVERY_TEXT} or more on, retries.\n`,
 		);
 	}
 }

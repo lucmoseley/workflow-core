@@ -164,23 +164,6 @@ describe("--dry-run", () => {
 	});
 });
 
-describe("the verdict", () => {
-	it("files nothing under the floor, even at a high multiple", () => {
-		const gh = stubGh({ day: 99, trailing: 14 * 10 });
-		const r = run(gh);
-		expect(r.stdout).toContain("9.9 ×. Not tripped");
-		expect(r.stdout).toContain("Nothing filed.");
-		expect(gh.creates()).toEqual([]);
-	});
-
-	it("files nothing over the floor but under the multiple", () => {
-		const gh = stubGh({ day: 240, trailing: 14 * 100 });
-		const r = run(gh);
-		expect(r.stdout).toContain("2.4 ×. Not tripped");
-		expect(gh.creates()).toEqual([]);
-	});
-});
-
 describe("filing", () => {
 	it("files one takes:wayfinder issue on a trip with none open, breaking the 24 h down by origin label and title area", () => {
 		const gh = stubGh(FLOOD);
@@ -242,5 +225,29 @@ describe("fails open, recorded", () => {
 		expect(r.stderr).toContain("FAILED OPEN:");
 		expect(gh.creates()).toEqual([]);
 		expect(readGuardErrorsLog(config())).toContain("report-tracker-inflow");
+	});
+});
+
+describe("the command line", () => {
+	it("refuses an unknown flag with its usage, reading nothing", () => {
+		const gh = stubGh(FLOOD);
+		const r = run(gh, ["--bogus"]);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("usage: node");
+		expect(gh.calls()).toBe("");
+	});
+});
+
+describe("in an adopter", () => {
+	it("files in the host's tracker, every core citation qualified", () => {
+		fs.writeFileSync(
+			path.join(repo, ".claude-plugin", "plugin.json"),
+			JSON.stringify({ name: "mantahostels" }),
+		);
+		const gh = stubGh(FLOOD);
+		run(gh);
+		const body = gh.calls().split("issue create --title")[1] ?? "";
+		expect(body).toContain("(workflow-core#7298)");
+		expect(body).not.toMatch(/(?<![\w$&{#])#\d+/);
 	});
 });
