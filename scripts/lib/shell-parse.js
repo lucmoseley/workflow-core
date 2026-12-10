@@ -44,6 +44,7 @@ const {
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
+	keywordFlagged,
 	SHELLS,
 	programSource,
 	SCOPE_MARK,
@@ -5820,8 +5821,10 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.lastpipe || inheritsLastpipeEnv
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
-	const keyword =
-		ports.keyword === true || isKeywordMaybeOn(parsed, ports.vars);
+	let keyword =
+		ports.keyword === true ||
+		ports.launch?.keyword === true ||
+		isKeywordMaybeOn(parsed, ports.vars);
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
@@ -5841,6 +5844,7 @@ function walkNest(parsed, fn, ports, within) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
+			const atCommand = keyword;
 			const isLastpipeEnvOn = () =>
 				ports.launch?.lastpipeEnv === true ||
 				inheritsLastpipeEnv ||
@@ -5864,7 +5868,7 @@ function walkNest(parsed, fn, ports, within) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					isLastpipeEnvOn,
-					keyword,
+					keyword: atCommand,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -5890,6 +5894,7 @@ function walkNest(parsed, fn, ports, within) {
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
+					keyword: atCommand,
 				}),
 				childScope: (run) =>
 					buildChildScope(
@@ -5906,11 +5911,13 @@ function walkNest(parsed, fn, ports, within) {
 				chained: () =>
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
 				nest: nestOf(within, own, scope.spans),
-				keyword,
+				keyword: atCommand,
 			};
 			refused = visitDescending(cmd, fn, ports);
 			if (refused !== null) return;
-			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
+			if (!ran) return;
+			keyword ||= mayTurnKeywordOn(cmd);
+			stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
@@ -9808,28 +9815,48 @@ function parseShoptAllexport(args) {
 const KEYWORD_QUOTE_MARKS = /\\\n|\$(?=")|['"\\]/g;
 const KEYWORD_SETTER = new RegExp(
 	[
-		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS)([^A-Za-z0-9_]|$)",
+		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS|trap)([^A-Za-z0-9_]|$)",
 		"(^|[\\s=;&|(`])-[A-Za-z]*[k$`{]",
 		"(^|[\\s;&|(`/])set[ \\t][^;&|\\n)]*[$`{*?[]",
 	].join("|"),
 );
-const KEYWORD_LAUNCH_UNREAD = new RegExp(
-	`(^|[\\s;&|(\`/])(?:(?:${SHELLS.join("|")})(?:\\s+(?:--[A-Za-z-]+|[-+](?![A-Za-z]*c)[A-Za-z]*))*|env(?:\\s+(?:-\\S*|[A-Za-z_][A-Za-z0-9_]*=\\S*))*)\\s+["']?[$\`{*?[]`,
-);
-const KEYWORD_HEAD_UNREAD =
-	/^\s*(?:(?:[{(!]|then|do|else|elif|time)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?[$`]/;
-
 /**
  * #7357
  * @param {Parsed} parsed @param {Record<string, string | undefined>} vars
  */
-const isKeywordMaybeOn = ({ subject, segments, spans }, vars) =>
+const isKeywordMaybeOn = ({ subject }, vars) =>
 	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
-	KEYWORD_LAUNCH_UNREAD.test(subject) ||
-	segments
-		.slice(0, -1)
-		.some((segment) => KEYWORD_HEAD_UNREAD.test(asWritten(segment, spans))) ||
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
+
+const KEYWORD_OPTION_SETTERS = new Set(["set", "shopt"]);
+const UNREAD_EXPANSION = /[{*?[]/;
+const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
+
+/**
+ * #7357
+ * @param {Command} cmd
+ */
+const mayTurnKeywordOn = (cmd) =>
+	cmd.runs().some(({ words, launched }) => {
+		if (launched !== null) return false;
+		const [head, ...args] = words.map((w) =>
+			settledWordText(w, cmd.spans, cmd.settleWord),
+		);
+		if (head === undefined) return false;
+		if (head === null || UNREAD_EXPANSION.test(head)) return true;
+		const name = afterSlash(head);
+		if (SAME_SHELL_RUNNERS.has(name)) return true;
+		return (
+			KEYWORD_OPTION_SETTERS.has(name) &&
+			args.some(
+				(arg) =>
+					arg === null ||
+					UNREAD_EXPANSION.test(arg) ||
+					arg === "keyword" ||
+					/^-[A-Za-z]*k/.test(arg),
+			)
+		);
+	});
 
 /** @param {(string | null)[]} options */
 const isXtraceMaybeSet = (options) =>
@@ -12862,11 +12889,16 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
 		hasLastpipeAssignment(st.wrapperWords, spans);
+	const launchedKeyword = st.keyword || keywordFlagged(flags);
 	const entry = outer?.entry ?? {
 		wrapperWords: [...st.wrapperWords],
 		envClears: [...st.envClears],
 		chdirs: [...st.chdirs],
-		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
+		launch: {
+			lastpipe: launchedLastpipe,
+			lastpipeEnv: st.lastpipeEnv,
+			keyword: launchedKeyword,
+		},
 		allexport: allexportFlagged(flags),
 	};
 	noteWrapper(st, []);
@@ -12885,6 +12917,7 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		innermost: {
 			lastpipe: parsedScript.lastpipe,
 			lastpipeEnv,
+			keyword: launchedKeyword,
 			ownEnvFrom: st.wrapperWords.length,
 		},
 	};

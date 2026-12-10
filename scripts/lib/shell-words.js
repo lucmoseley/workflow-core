@@ -823,6 +823,23 @@ function allexportFlagged(flags) {
 	return on;
 }
 
+/** #7357 @param {(string | null)[]} flags */
+function keywordFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	return (
+		unknown ||
+		options.some(
+			(o) =>
+				o.on &&
+				(o.name === "-k" ||
+					(o.name === "-o" &&
+						(typeof o.value !== "string" ||
+							o.value === "keyword" ||
+							/[{*?[]/.test(o.value)))),
+		)
+	);
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -996,6 +1013,7 @@ const WRAPPERS = new Map([
  * @typedef {object} ScriptLaunch
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
+ * @property {boolean} keyword #7357
  */
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
@@ -1829,6 +1847,7 @@ module.exports = {
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
+	keywordFlagged,
 	SHELLS,
 	stepGitOptions,
 	ghCall,
