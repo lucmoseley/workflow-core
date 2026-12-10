@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
 import { braced } from "./shell-expansion-testkit.ts";
-import type { GitWalkOpts } from "./shell-parse.js";
+import type { GitWalkOpts, GitWalkPorts } from "./shell-parse.js";
 import { asWritten, parseCommand, walkGit } from "./shell-parse.js";
 import type { GitWalkRun } from "./shell-parse-testkit.ts";
 import {
@@ -733,6 +733,48 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			expect(trees(command)).toEqual([SHARED]);
 		},
 	);
+
+	it.each([
+		`g() { git checkout x; }; export GIT_DIR=${WORKTREE}/.git; g`,
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; g() { git checkout x; }; f; g`,
+		"g() { git checkout x; }; read GIT_DIR; g",
+		"g() { git checkout x; }; . f; g",
+		`g() { git checkout x; }; eval "$X"; g`,
+		`for i in 1 2; do git checkout x; export GIT_DIR=${WORKTREE}/.git; done`,
+	])(
+		"doubts a body's git env, with no replay port, where it may change before a call: %s (#7496)",
+		(command) => {
+			const run = walkGitRun(command, { scope: "repo" });
+			expect(run.calls.map((c) => c.tree)).toEqual([SHARED]);
+			expect(run.logged).toHaveLength(1);
+		},
+	);
+
+	it("settles a body's own git env export over the definition's doubt (#7496)", () => {
+		expect(
+			trees(
+				`g() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; export GIT_DIR=/z/.git; g`,
+			),
+		).toEqual([WORKTREE, SHARED]);
+	});
+
+	it("keeps the definition's git env doubt out of the body's moves, so a call re-doubts nothing the body leaves alone (#7496)", () => {
+		const judged = (ports: Partial<GitWalkPorts>) =>
+			walkGitWith(
+				`g() { git checkout x; }; eval "export GIT_DIR=${WORKTREE}/.git"; g; git checkout y`,
+				{ scope: "repo", strict: true },
+				ports,
+			).calls.map((c) => c.tree);
+		expect(judged({})).toEqual(["", SHARED, WORKTREE, SHARED]);
+		expect(judged(replayPorts(true))).toEqual([
+			"",
+			SHARED,
+			WORKTREE,
+			SHARED,
+			WORKTREE,
+			SHARED,
+		]);
+	});
 
 	it("settles a function body's or loop's export on each replay as it settles a like assignment there (#7247)", () => {
 		const replayed = (command: string) =>
