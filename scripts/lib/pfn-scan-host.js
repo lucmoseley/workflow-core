@@ -125,8 +125,7 @@ function scanDump(dump) {
 				scan.scanInto(result, layout, p.first, fs.readFileSync(p.file));
 			for (const p of read)
 				scan.revisitInto(result, layout, p.first, fs.readFileSync(p.file));
-			if (!("why" in physical))
-				scan.checkPtes(result, layout, physical.readPage);
+			if (!("why" in physical)) scan.checkPtes(result, layout, physical);
 		} finally {
 			if (!("why" in physical)) physical.close();
 		}

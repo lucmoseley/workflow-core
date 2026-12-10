@@ -11,35 +11,84 @@ const WHOLE_NAME = new RegExp(`^${NAME}$`);
 /** @param {string} text */
 const isName = (text) => WHOLE_NAME.test(text);
 
+const DOUBLE_QUOTE_OPENER = /\\|`|\$[({]/y;
+
 /**
- * #6583
+ * @typedef {{ kind: "paired", open: string, close: string, depth: number }
+ *   | { kind: "brace" } | { kind: "dquote" }} OpenSpan
+ */
+
+/**
+ * #6583 #6670
  * @param {string} word @param {number} from
  * @param {string} open @param {string} close
  */
 function spanClose(word, from, open, close) {
-	const scan = { depth: 0, braces: 0 };
-	for (let i = from; i < word.length; i++) {
-		if (word[i] === "\\") i++;
-		else if (word.startsWith("${", i)) {
-			scan.braces++;
-			i++;
-		} else if (closesSpan(scan, word.charAt(i), open, close)) return i + 1;
+	/** @type {OpenSpan[]} */
+	const openSpans = [{ kind: "paired", open, close, depth: 0 }];
+	let i = from;
+	for (let top = openSpans.at(-1); top; top = openSpans.at(-1)) {
+		if (i >= word.length) return -1;
+		i =
+			top.kind === "dquote"
+				? doubleQuoteStep(word, i, openSpans)
+				: spanStep(word, i, top, openSpans);
+		if (i === -1) return -1;
 	}
-	return -1;
+	return i;
 }
 
 /**
- * @param {{ depth: number, braces: number }} scan
- * @param {string} c @param {string} open @param {string} close
+ * @param {string} word @param {number} i
+ * @param {Exclude<OpenSpan, { kind: "dquote" }>} top @param {OpenSpan[]} openSpans
  */
-function closesSpan(scan, c, open, close) {
-	if (scan.braces > 0) {
-		if (c === "}") scan.braces--;
-		return false;
+function spanStep(word, i, top, openSpans) {
+	const c = word[i];
+	if (top.kind === "brace" ? c === "}" : c === top.close && top.depth-- === 0) {
+		openSpans.pop();
+		return i + 1;
 	}
-	if (c === open) scan.depth++;
-	else if (c === close) return --scan.depth < 0;
-	return false;
+	if (top.kind === "paired" && c === top.open) top.depth++;
+	return enterQuoteOrExpansion(word, i, openSpans);
+}
+
+/** @param {string} word @param {number} i @param {OpenSpan[]} openSpans */
+function doubleQuoteStep(word, i, openSpans) {
+	if (word[i] === '"') {
+		openSpans.pop();
+		return i + 1;
+	}
+	DOUBLE_QUOTE_OPENER.lastIndex = i;
+	return DOUBLE_QUOTE_OPENER.test(word)
+		? enterQuoteOrExpansion(word, i, openSpans)
+		: i + 1;
+}
+
+/** @param {string} word @param {number} at @param {OpenSpan[]} openSpans */
+function enterQuoteOrExpansion(word, at, openSpans) {
+	const c = word[at];
+	if (c === "\\") return at + 2;
+	if (c === "'") return quoteClose(word, at, false);
+	if (c === "`") return quoteClose(word, at, true);
+	if (word.startsWith("$'", at)) return quoteClose(word, at + 1, true);
+	if (c === '"') {
+		openSpans.push({ kind: "dquote" });
+		return at + 1;
+	}
+	if (word.startsWith("$(", at))
+		openSpans.push({ kind: "paired", open: "(", close: ")", depth: 0 });
+	else if (word.startsWith("${", at)) openSpans.push({ kind: "brace" });
+	else return at + 1;
+	return at + 2;
+}
+
+/** @param {string} word @param {number} at @param {boolean} escapes */
+function quoteClose(word, at, escapes) {
+	for (let i = at + 1; i < word.length; i++) {
+		if (escapes && word[i] === "\\") i++;
+		else if (word[i] === word[at]) return i + 1;
+	}
+	return -1;
 }
 
 /**
