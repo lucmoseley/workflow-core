@@ -2,29 +2,25 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	ANCHORS,
 	asRoot,
-	build,
-	committedRepo,
 	type Fixture,
 	hooksWiring,
+	perCaseRoots,
 	type Result,
 	readAnchors,
 	region,
-	removeTemps,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-	temps,
 } from "./lib/guard-registry-testkit.ts";
 import { plantSocket } from "./lib/socket-fixture.ts";
 
-afterEach(removeTemps);
+const { build, committedRepo, mint } = perCaseRoots("guard-registry-reads-");
 
 describe("a guard's digest covers the libraries it sources (mantahostels#140)", () => {
 	const withLib = (lib: string) =>
@@ -690,8 +686,7 @@ describe("a row's digest is the commit's, not the worktree's (#4508)", () => {
 				),
 			},
 		});
-		const other = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
-		temps.push(other);
+		const other = mint("wt-");
 		execFileSync("git", ["worktree", "add", "-q", "--detach", other], {
 			cwd: root,
 		});
@@ -731,8 +726,7 @@ describe("a rule's own guard is judged on git's index, not the disk (#4517)", ()
 			),
 			files: { [SELF_PLUGIN_HOOKS]: hooksWiring(guard) },
 		});
-		const other = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
-		temps.push(other);
+		const other = mint("wt-");
 		execFileSync("git", ["worktree", "add", "-q", "--detach", other], {
 			cwd: root,
 		});
