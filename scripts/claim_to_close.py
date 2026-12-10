@@ -118,6 +118,8 @@ ROLL = {
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
 REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
+AGENT_ID = re.compile(r"agentId: (\w+)")
+AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
 
@@ -221,6 +223,7 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
+        self.agent_tools = {}
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -331,6 +334,9 @@ class Session:
                 )
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
+                ma = AGENT_ID.search(text_of(b.get("content")))
+                if ma:
+                    self.agent_tools[ma.group(1)] = tid
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
                     if mm:
@@ -371,7 +377,10 @@ class Session:
             if origin == "task-notification" or "<task-notification>" in txt:
                 self._notif(ts, txt)
             elif origin == "peer":
-                self.ev.append((ts, "P", None))
+                mm = AGENT_MESSAGE.match(txt.lstrip())
+                self.ev.append(
+                    (ts, "P", self.agent_tools.get(mm.group(1)) if mm else None)
+                )
             elif origin == "human":
                 self.ev.append((ts, "H", None))
             else:
@@ -521,12 +530,14 @@ def attribute(ev, tools, msgs):
             tools=tools,
         )
         if decided:
-            review = (
-                nkind == "N"
-                and decided.startswith("bgwait:")
+            review_wait = (
+                idle
+                and nkind in ("N", "P")
                 and (tools.get(ndata) or {}).get("review", False)
             )
-            segs.append(Segment(pending_start, nts, decided, mid, review))
+            segs.append(
+                Segment(pending_start, nts, decided, mid, review_wait=review_wait)
+            )
             pending_start = None
     return segs
 
