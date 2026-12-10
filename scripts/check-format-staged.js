@@ -2,7 +2,7 @@
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const {
-	RUFF,
+	ruffBin,
 	RUFF_INSTALL,
 	SHFMT_INSTALL,
 	indexHead,
@@ -61,13 +61,14 @@ function checkPython(ctx, python, { readStagedBlob, refuse }) {
 		...ruffConfigArgs(),
 		...readRuffExcludeArgs((line) => ctx.say(line)),
 	];
+	const ruff = ruffBin();
 	let checked = 0;
 	for (const p of python) {
 		const args = [...base, "--stdin-filename", p, "-"];
-		const r = spawn(RUFF, args, readStagedBlob(p));
+		const r = spawn(ruff, args, readStagedBlob(p));
 		if (r.error)
 			ctx.broken(
-				`cannot run ${RUFF} (${r.error.message}) for ${python.length} staged Python path(s) — install it: ${RUFF_INSTALL}, or, ${ciRunsHint("ruffFormat")}`,
+				`cannot run ${ruff} (${r.error.message}) for ${python.length} staged Python path(s) — install it: ${RUFF_INSTALL}, or, ${ciRunsHint("ruffFormat")}`,
 			);
 		checked++;
 		if (r.status === 1) refuse("UNFORMATTED", p, "not ruff-formatted");
@@ -75,7 +76,7 @@ function checkPython(ctx, python, { readStagedBlob, refuse }) {
 			const toolFault = readRuffToolFault(r, args);
 			if (toolFault)
 				ctx.broken(
-					`${RUFF} format cannot run: ${toolFault}\nFix its config, or reinstall it: ${RUFF_INSTALL}`,
+					`${ruff} format cannot run: ${toolFault}\nFix its config, or reinstall it: ${RUFF_INSTALL}`,
 				);
 			refuse(
 				"UNPARSEABLE",
@@ -96,7 +97,7 @@ function checkPython(ctx, python, { readStagedBlob, refuse }) {
 function readRuffToolFault(failed, args) {
 	const died = readRunDeath(failed);
 	if (died) return died;
-	const empty = spawn(RUFF, args, "");
+	const empty = spawn(ruffBin(), args, "");
 	const rerunDied = readRunDeath(empty);
 	if (rerunDied) return rerunDied;
 	if (empty.status === 0) return "";
@@ -161,7 +162,7 @@ runCheck({
 		const python = skip(
 			allPython,
 			"--skip-python",
-			`${RUFF} is not on PATH, and a workflow runs it — ${RUFF_INSTALL}`,
+			`${ruffBin()} is not on PATH, and a workflow runs it — ${RUFF_INSTALL}`,
 		);
 
 		let refused = 0;
