@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildCrossingLines,
 	buildQueueLine,
+	buildWaitedText,
 	queueCrossings,
 } from "./queue-gauge.js";
 import { queueBaseline } from "./queue-log.js";
@@ -31,10 +32,11 @@ const waiting = (...ages: number[]) =>
 	ages.map((age, i) => ({ name: `w${i}`, sha: A, since: NOW - age * MIN }));
 
 const EMPTY = queueBaseline([], NOW);
+const UP = { floor: 0, wakes: [] };
 const FLOORS = { ageMs: 60 * MIN, depth: 10 };
 
 const queueLimits = (b: ReturnType<typeof queueBaseline>) =>
-	queueCrossings({ now: NOW, waiting: [], baseline: b }).limits;
+	queueCrossings({ now: NOW, waiting: [], baseline: b }, UP).limits;
 
 describe("the limits", () => {
 	it("holds the floors on an empty baseline", () => {
@@ -57,11 +59,14 @@ describe("the limits", () => {
 
 describe("queueCrossings", () => {
 	it("crosses the floor of an empty baseline past 60 min and past 10 refs", () => {
-		const c = queueCrossings({
-			now: NOW,
-			waiting: waiting(61, ...new Array(10).fill(1)),
-			baseline: EMPTY,
-		});
+		const c = queueCrossings(
+			{
+				now: NOW,
+				waiting: waiting(61, ...new Array(10).fill(1)),
+				baseline: EMPTY,
+			},
+			UP,
+		);
 		expect(c.age).toEqual(
 			expect.objectContaining({ name: "w0", waitedMs: 61 * MIN }),
 		);
@@ -69,17 +74,20 @@ describe("queueCrossings", () => {
 	});
 
 	it("crosses neither at the limits themselves", () => {
-		const c = queueCrossings({
-			now: NOW,
-			waiting: waiting(60, ...new Array(9).fill(1)),
-			baseline: EMPTY,
-		});
+		const c = queueCrossings(
+			{
+				now: NOW,
+				waiting: waiting(60, ...new Array(9).fill(1)),
+				baseline: EMPTY,
+			},
+			UP,
+		);
 		expect(c.age).toBeNull();
 		expect(c.depth).toBeNull();
 	});
 
 	it("crosses neither with none waiting", () => {
-		const c = queueCrossings({ now: NOW, waiting: [], baseline: EMPTY });
+		const c = queueCrossings({ now: NOW, waiting: [], baseline: EMPTY }, UP);
 		expect([c.age, c.depth]).toEqual([null, null]);
 	});
 
@@ -90,11 +98,14 @@ describe("queueCrossings", () => {
 			waiting: waiting(150, ...new Array(15).fill(1)),
 			baseline: b,
 		};
-		expect(queueCrossings(g)).toEqual(
+		expect(queueCrossings(g, UP)).toEqual(
 			expect.objectContaining({ age: null, depth: null }),
 		);
 		const lines = buildCrossingLines(
-			queueCrossings({ ...g, waiting: waiting(181, ...new Array(24).fill(1)) }),
+			queueCrossings(
+				{ ...g, waiting: waiting(181, ...new Array(24).fill(1)) },
+				UP,
+			),
 			b,
 		);
 		expect(lines.age).toBe(
@@ -102,6 +113,40 @@ describe("queueCrossings", () => {
 		);
 		expect(lines.depth).toBe(
 			"25 queue refs wait, past the limit of 22, the larger of 2 × the 7-day p90 depth (11) and 10",
+		);
+	});
+});
+
+describe("the age crossing on a machine that was off", () => {
+	it("counts only the time since boot, naming the time the machine was off (#7481)", () => {
+		const g = { now: NOW, waiting: waiting(7 * 60), baseline: EMPTY };
+		const booted = { floor: NOW - 30 * MIN, wakes: [] };
+		expect(queueCrossings(g, booted)).toEqual(
+			expect.objectContaining({
+				oldest: expect.objectContaining({
+					waitedMs: 30 * MIN,
+					frozenMs: 0,
+					beforeClockMs: 390 * MIN,
+				}),
+				age: null,
+			}),
+		);
+		const late = queueCrossings(g, { floor: NOW - 61 * MIN, wakes: [] });
+		expect(buildCrossingLines(late, EMPTY).age).toBe(
+			`queue/w0 has waited 1 h 1 min of up time, not counting 5 h 59 min before the machine clock last restarted, at boot or on a lost marker, since ${new Date(NOW - 420 * MIN).toISOString()}, past its limit of 1 h 0 min, the larger of 2 × the 7-day p90 time in queue (none) and 60 min`,
+		);
+	});
+
+	it("leaves out a frozen stretch the clock recorded", () => {
+		const g = { now: NOW, waiting: waiting(90), baseline: EMPTY };
+		const froze = {
+			floor: 0,
+			wakes: [{ from: NOW - 60 * MIN, to: NOW - 10 * MIN, frozen: 40 * MIN }],
+		};
+		const w = { waitedMs: 50 * MIN, frozenMs: 40 * MIN, beforeClockMs: 0 };
+		expect(queueCrossings(g, froze).oldest).toEqual(expect.objectContaining(w));
+		expect(buildWaitedText(w)).toBe(
+			"0 h 50 min of up time, not counting 0 h 40 min the machine was frozen",
 		);
 	});
 });

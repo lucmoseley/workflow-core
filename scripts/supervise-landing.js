@@ -51,7 +51,11 @@ function main(argv = process.argv.slice(2)) {
 	}))
 		say(line);
 	const alert = queueAlertTender(deps, markersDir(root));
-	for (const line of alert(queue.gauge, queueCrossings(queue.gauge))) say(line);
+	for (const line of alert(
+		queue.gauge,
+		queueCrossings(queue.gauge, queue.clock),
+	))
+		say(line);
 	return alarmsRead ? 0 : 1;
 }
 

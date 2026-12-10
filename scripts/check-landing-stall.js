@@ -30,7 +30,7 @@ runCheck({
 			found = stallFindings(queue);
 		}
 		const crossed = buildCrossingLines(
-			queueCrossings(queue.gauge),
+			queueCrossings(queue.gauge, queue.clock),
 			queue.gauge.baseline,
 		);
 		const all = [
