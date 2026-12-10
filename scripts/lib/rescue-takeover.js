@@ -22,7 +22,7 @@ const {
 	readTranscriptOf,
 	sampleHolder,
 } = require("./rescue-probe.js");
-const { foldPostedText, scriptPath } = require("./script-path.js");
+const { scriptPath } = require("./script-path.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */
@@ -595,7 +595,7 @@ function buildTakeoverComment(t) {
 		...(t.overruled ? [`- Reason for overruling: ${t.reason}`] : []),
 		`- Snapshot: ${path.relative(core.repoRoot(), t.out)}`,
 	];
-	return foldPostedText(lines.join("\n"));
+	return lines.join("\n");
 }
 
 /**

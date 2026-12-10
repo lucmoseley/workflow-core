@@ -49,7 +49,7 @@ const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
-const { foldHome, foldHomeWord } = require("./lib/home-path.js");
+const { foldHomeWord } = require("./lib/home-path.js");
 
 const ORPHAN_LABEL = takesLabel("triage");
 
@@ -300,8 +300,8 @@ function describeUnlanded(unlanded) {
  * @param {string|null} supersedes
  */
 function buildWorktreeIssue(f, supersedes) {
-	const tree = foldHomeWord(f.tree);
-	const label = foldHome(f.worktree ?? f.tree);
+	const tree = shellQuote(f.tree);
+	const label = f.worktree ?? f.tree;
 	const out = buildWaysOut(f.tree);
 	const rows = f.orphans.map(
 		(o) =>
