@@ -16,6 +16,7 @@ These bind equally in a prototype, a scaffold, and production code.
 ## Personal-data boundary
 - A person who does not know this project holds a record of them — a cold prospect, an interviewee, someone named in a review — never goes into a tracked file, an issue body or an issue comment. Their record lives in gitignored `private/`; the repo refers to them by a handle. Git never forgets, so a slip is permanent: report it rather than deleting the line.
 - A person in a relationship with the project — a collaborator, contractor or partner — is written in full, name and role and what is outstanding. Storing that is lawful and minimising it makes the record worse.
+- The first rule never reaches the founder, a business entity, or a person named in a public document — a state-published register entry included — acting in a professional or official capacity and cited as a source. Where it is unclear which rule a person falls under, the first applies.
 
 ## Supervision priors (build accordingly)
 - Presentational code takes the same tests, docs and review as any other code (the core's `docs/code-standards-base.md` §0). A review reads the risk paths first — those the base's §0 defines and your code-standards local file names — since a defect missed there costs most.
