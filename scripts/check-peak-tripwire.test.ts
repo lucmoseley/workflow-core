@@ -107,12 +107,12 @@ describe("check-peak-tripwire", () => {
 			...ARMED,
 			unread: {
 				at: "2026-11-17T03:00:00.000Z",
-				why: "journalctl -u earlyoom: denied",
+				why: "journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 			},
 		});
 		expect(envelope(blind).outcome).toBe("WARN");
 		expect(blind.stdout).toContain(
-			"the peak tripwire is blind, so part-suites are judged on the ladder: journalctl -u earlyoom: denied",
+			"the peak tripwire is blind, so part-suites are judged on the ladder: journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 		);
 		expect(blind.stdout).toContain("peak-tripwire.js status");
 		const torn = run("{ torn");
