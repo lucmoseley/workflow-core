@@ -13253,6 +13253,45 @@ describe("local assigns nothing outside a function (#7244)", () => {
 	});
 });
 
+describe("the first command of a function f { body reads as in the body (#7254)", () => {
+	const openers = ["f() {", "function f {"];
+	const cwds = (command: string) =>
+		walkMap(command, (c) => c.cwds, { isDir: () => true });
+
+	it.each(openers)(
+		"replays no called body at the definition, unlike at a call to it (#7046): g() { export $x=1; }; x=A; %s g; }; x=B",
+		(open) => {
+			expect(
+				walkMap(
+					`g() { export $x=1; }; x=A; ${open} g; }; x=B`,
+					(c) => c.words.map((w) => literal(w, c.spans).text).join(" "),
+					replayPorts(true),
+				),
+			).toEqual(["export $x=1", "g"]);
+		},
+	);
+
+	it.each(openers)(
+		"reads a later-defined cd function as shadowing the body's cd: %s cd /o; x; }; cd() { :; }; f",
+		(open) => {
+			expect(cwds(`${open} cd /o; x; }; cd() { :; }; f`)[1]).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+
+	it.each(openers)(
+		"doubts the directory after the body's call to a cd-ing function: g() { cd /o; }; %s g; x; }",
+		(open) => {
+			expect(cwds(`g() { cd /o; }; ${open} g; x; }`).at(-1)).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+});
+
 describe("a prefix assignment outlives the builtin that exports or freezes its name (#7248)", () => {
 	const pushed = (command: string) => {
 		const run = walkGitWith(

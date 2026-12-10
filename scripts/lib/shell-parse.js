@@ -5539,17 +5539,8 @@ function declarationEffect(scope, parsed, head, segIdx) {
 
 /** @param {Scope} scope @param {Parsed} parsed @param {number} segIdx */
 const isInFunction = (scope, parsed, segIdx) =>
-	scope.inFunction || isRunInBody(parsed, segIdx);
-
-/** @param {Parsed} parsed @param {number} segIdx */
-function isRunInBody(parsed, segIdx) {
-	if (entryAt(shellDefinitions(parsed).inBody, segIdx, "body mark"))
-		return true;
-	const { definitions, words } = segmentHead(
-		segmentAt(parsed.segments, segIdx),
-	);
-	return definitions.some((d) => d.form === "keyword") && words.length > 0;
-}
+	scope.inFunction ||
+	entryAt(shellDefinitions(parsed).inBody, segIdx, "body mark");
 
 /** @param {Scope} scope @param {string} name @param {boolean} loses */
 function harvestUnvalued(scope, name, loses) {
@@ -8537,8 +8528,13 @@ function shellDefinitions(parsed) {
 			end: definitionEnd(parsed, at, definition),
 		})),
 	);
-	const inBody = parsed.segments.map((_, i) =>
-		defs.some(({ at, end }) => at < i && i <= end),
+	const holdsFirst = parsed.segments.map((segment) =>
+		holdsFirstBodyCommand(segment),
+	);
+	const inBody = parsed.segments.map(
+		(_, i) =>
+			entryAt(holdsFirst, i, "first-command mark") ||
+			defs.some(({ at, end }) => at < i && i <= end),
 	);
 	const readings = extglobReadings(parsed);
 	const endsUntrusted =
@@ -8547,7 +8543,7 @@ function shellDefinitions(parsed) {
 		LOOP_OPENERS.has(opener),
 	);
 	const apartByReading = compoundsRunApartByReading(parsed);
-	const possibleRuns = possibleRunsOf(parsed, defs, inBody);
+	const possibleRuns = possibleRunsOf(parsed, defs, { inBody, holdsFirst });
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -8616,17 +8612,31 @@ const topLevelNames = (defs) =>
 	);
 
 /**
+ * #7254
+ * @param {string} segment
+ */
+function holdsFirstBodyCommand(segment) {
+	const { definitions, keywordStripped, words } = segmentHead(segment);
+	return !keywordStripped && definitions.length > 0 && words.length > 0;
+}
+
+/**
  * #6499
- * @param {Parsed} parsed @param {Definition[]} defs @param {boolean[]} inBody
+ * @param {Parsed} parsed @param {Definition[]} defs
+ * @param {{ inBody: boolean[], holdsFirst: boolean[] }} marks
  * @returns {boolean[]}
  */
-function possibleRunsOf(parsed, defs, inBody) {
+function possibleRunsOf(parsed, defs, { inBody, holdsFirst }) {
 	if (defs.length === 0) return [];
 	const allNames = new Set(defs.map(({ name }) => name));
 	let names = topLevelNames(defs);
 	let armed = false;
 	return parsed.segments.map((segment, i) => {
-		if (hasDefinitionAt(parsed, i)) return false;
+		if (
+			hasDefinitionAt(parsed, i) &&
+			!entryAt(holdsFirst, i, "first-command mark")
+		)
+			return false;
 		const reach = segmentReach(parsed, segment, i, names);
 		const run =
 			reach === "call" || reach === "arms" || (armed && reach === "plain");
