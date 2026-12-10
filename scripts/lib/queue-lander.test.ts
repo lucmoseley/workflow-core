@@ -3216,6 +3216,9 @@ describe("the reap", () => {
 			"exit",
 		]);
 		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops.map((d) => [d.ref, d.reapedAt])).toEqual([
+			["dropped/a", NOW],
+		]);
 	});
 });
 
