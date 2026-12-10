@@ -1,4 +1,5 @@
 const { entryAt } = require("./list-entry.mts");
+const { buildLineRe } = require("./marker-line.js");
 
 const {
 	judgedFaultsAdded,
@@ -7,6 +8,7 @@ const {
 	readingFaults,
 } = require("./gate-judge.js");
 const {
+	BASIS_LABEL,
 	basisFaults,
 	gateFacts,
 	otherIssueRefs,
@@ -46,8 +48,11 @@ function judgeRow(body, own, row) {
 	};
 }
 
-const GATE_OR_BASIS_LINE =
-	/^[ \t]{0,3}\*\*(?:Gated until|Gated on|Gate basis):\*\*.*$/gim;
+const GATE_OR_BASIS_LINE = buildLineRe(
+	`(?:Gated until|Gated on|${BASIS_LABEL})`,
+	".*$",
+	"gim",
+);
 
 /** @param {string} body */
 const patternWaits = (body) =>
