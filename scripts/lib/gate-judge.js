@@ -7,6 +7,7 @@ const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
 	BASIS_CLASSES,
+	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
 	WAIT_ON,
 } = require("./gate-judge-mode.js");
@@ -175,7 +176,7 @@ function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
 		return { why: `the launcher did not run: ${caught(r.error).message}` };
 	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
 		return { why: `the judge did not answer within ${bound}` };
-	if (r.status === 2)
+	if (r.status === JUDGE_REFUSED_EXIT)
 		return { why: `the launch was refused: ${lastLine(r.stderr)}` };
 	if (r.status !== 0)
 		return {

@@ -176,7 +176,7 @@ describe("chrome-close", () => {
 			launcherStart: readProcStartOf(process.pid),
 		});
 		const r = close(["--session", CLOSE_ID]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(line(r).outcome).toBe("refused");
 		expect(hasLaunched()).toBe(false);
 	});
