@@ -2093,7 +2093,9 @@ describe("reading git rather than the working tree", () => {
 				"// Decides nothing yet.\nmodule.exports = { decide: () => null };\n",
 			);
 			commit("comment the core");
-			expect(run("--touched-by", "HEAD").out).toMatch(/^OK: /m);
+			const commented = run("--touched-by", "HEAD").out;
+			expect(commented).toMatch(/^OK: /m);
+			expect(commented).not.toContain("went unchecked");
 			write(
 				"scripts/guard-two.sh",
 				"#!/bin/sh\n# A comment.\necho a neighbour reword\n",
@@ -2250,6 +2252,26 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain(
 					`carries no payloads, so went unchecked: ${LIB_CORE}.`,
 				);
+			});
+
+			it("replays nothing where the commit reached the row only through a lib its digest hashes", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads([
+					{
+						name: "bytes",
+						...buildPrinting(
+							`require("node:fs").readFileSync("${TAKES_LABEL}", "utf8").length`,
+						),
+					},
+				]);
+				write(
+					TAKES_LABEL,
+					'// The label text.\nconst { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
+				);
+				commit("comment the hashed lib");
+				const r = run("--touched-by", "HEAD");
+				expect(r.out).toMatch(/^OK: /m);
+				expect(r.out).not.toMatch(/GUARD-OUTPUT-MOVED/);
 			});
 
 			it("names a row whose payload prints differently through a kit lib", () => {
