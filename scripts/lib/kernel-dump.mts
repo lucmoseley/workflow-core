@@ -6,7 +6,7 @@ const SUMMARY_AT = 0x20_00;
 const SUMMARY_BYTES = 0x38;
 const PAGE_BYTES = 4096;
 
-export interface PhysicalPages {
+interface PhysicalPages {
 	present: (pfn: number) => boolean;
 	readPage: (pfn: number) => Buffer | null;
 	close: () => void;
