@@ -22,6 +22,7 @@ import {
 	parseGitRecords,
 	stepGitOptions,
 } from "./read-audit-git.js";
+import { shellQuote } from "./sh-quote.mts";
 
 const answerOf = (status: number, stdout: string | Buffer) =>
 	`${status}:${createHash("sha1").update(stdout).digest("hex")}`;
@@ -87,7 +88,7 @@ const records = (
 
 describe("the guard's record is the one this module reads", () => {
 	it("steps the options the guard's `case` steps", () => {
-		const line = /^\s*(-C \|[^)]*)\) takes=1 ;;$/m.exec(GUARD)?.[1];
+		const line = /^\s*(-C \|[^)]*)\) takes=\$a ;;$/m.exec(GUARD)?.[1];
 		expect(line?.split(" | ").sort()).toEqual([...GIT_VALUED].sort());
 	});
 
@@ -149,6 +150,75 @@ describe("the guard's record is the one this module reads", () => {
 		expect(() => parseGitRecords(Buffer.from("5\0\0/r\x007\0\0x\0"))).toThrow(
 			/torn/,
 		);
+	});
+});
+
+describe("the guard's lookup for a call moved by -C (#7326)", () => {
+	const realGit = (process.env.PATH ?? "")
+		.split(path.delimiter)
+		.filter((d) => !d.endsWith("host-git-guard"))
+		.map((d) => path.join(d, "git"))
+		.find((g) => fs.existsSync(g));
+
+	function audited(
+		args: string[],
+		{ cwd = repo, env = {} }: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+	) {
+		const log = scratch("rag-log-");
+		const counted = path.join(log, "bin");
+		fs.mkdirSync(counted);
+		fs.writeFileSync(
+			path.join(counted, "git"),
+			`#!/bin/sh\nprintf '%s\\n' "$*" >>${shellQuote(path.join(log, "spawns"))}\nexec ${shellQuote(realGit ?? "git")} "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const full: NodeJS.ProcessEnv = {
+			...process.env,
+			PATH: [GUARD_DIR, counted, process.env.PATH].join(path.delimiter),
+			WFC_HOST_GIT_DIR: path.join(repo, ".git"),
+			WFC_READ_AUDIT: log,
+			WFC_READ_AUDIT_OWNER: "1",
+			WFC_READ_AUDIT_ROOT: repo,
+			...env,
+		};
+		delete full.WFC_HOST_GIT_GUARD_DEPTH;
+		const call = spawnSync("git", args, { cwd, env: full, encoding: "utf8" });
+		expect(call.status, call.stderr).toBe(0);
+		const read = (name: string) =>
+			fs.existsSync(path.join(log, name))
+				? fs.readFileSync(path.join(log, name))
+				: Buffer.alloc(0);
+		return {
+			spawns: read("spawns").toString().split("\n").filter(Boolean),
+			records: parseGitRecords(read("1.git")),
+		};
+	}
+
+	it("spawns no common-dir lookup for a repository of the test's own", () => {
+		const away = audited(["-C", elsewhere, "ls-files", "-z"]);
+		expect(away.spawns).toEqual([`-C ${elsewhere} ls-files -z`]);
+		expect(away.records).toEqual([]);
+	});
+
+	it("logs a host call through a linked worktree outside the host's directory", () => {
+		const wt = path.join(scratch("rag-wt-"), "wt");
+		execFileSync("git", ["-C", repo, "worktree", "add", "-q", "--detach", wt]);
+		const args = ["-C", wt, "ls-files", "-z", "sub/a.txt"];
+		const through = audited(args, { cwd: elsewhere });
+		expect(through.records.map((r: { args: string[] }) => r.args)).toEqual([
+			args,
+			args,
+		]);
+		execFileSync("git", ["-C", repo, "worktree", "prune"]);
+	});
+
+	it("takes the host from the shim's own checkout when none is named", () => {
+		const root = path.resolve(__dirname, "../..");
+		const env = { WFC_HOST_GIT_DIR: "" };
+		const args = ["-C", root, "rev-parse", "--is-inside-work-tree"];
+		expect(audited(args, { env }).records).toHaveLength(2);
+		const away = audited(["-C", elsewhere, "ls-files", "-z"], { env });
+		expect(away.spawns).toEqual([`-C ${elsewhere} ls-files -z`]);
 	});
 });
 
