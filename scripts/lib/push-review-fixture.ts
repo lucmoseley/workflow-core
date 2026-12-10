@@ -67,7 +67,7 @@ export function reviewFixture() {
 	};
 
 	const recordWrite = (rel: string, sid = ME, tree = f.shared) =>
-		execFileSync("node", [ARBITER, "record", rel, sid], {
+		execFileSync(process.execPath, [ARBITER, "record", rel, sid], {
 			env: buildArbiterEnv(),
 			cwd: tree,
 		});

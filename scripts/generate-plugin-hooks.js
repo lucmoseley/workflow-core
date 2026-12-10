@@ -8,6 +8,7 @@ const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { extractTree, indexTree } = require("./lib/check.js");
 const { guardDirs, isDenyCapableIn } = require("./lib/deny-capable.js");
 const { SELF_PLUGIN_HOOKS, readHooksAt } = require("./lib/core-hooks.js");
@@ -53,9 +54,7 @@ function checkAt(tree, write) {
 	const { drift } = normalisedAt(tree);
 	const rendered = renderAt(tree);
 	const outPath = path.join(tree, OUT);
-	const current = fs.existsSync(outPath)
-		? fs.readFileSync(outPath, "utf8")
-		: "";
+	const current = dataOrThrow(readText(outPath)) ?? "";
 	const faults = drift.map(
 		(d) => `generate-plugin-hooks: ${SELF_PLUGIN_HOOKS}: ${d}\n`,
 	);

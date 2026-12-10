@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { readJson } = require("./file-read.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
 
 /**
@@ -13,16 +12,10 @@ const { asObject, stringOrNull } = require("./json-shape.mts");
 
 /** @param {string} configDir @returns {UsageCache} */
 function readUsageCache(configDir) {
-	/** @type {unknown} */
-	let parsed;
-	try {
-		parsed = JSON.parse(
-			fs.readFileSync(path.join(configDir, ".claude.json"), "utf8"),
-		);
-	} catch (e) {
-		return { state: caught(e).code === "ENOENT" ? "missing" : "unreadable" };
-	}
-	const cache = asObject(asObject(parsed)?.cachedUsageUtilization);
+	const got = readJson(path.join(configDir, ".claude.json"));
+	if (got.state === "absent") return { state: "missing" };
+	if (got.state === "unreadable") return { state: "unreadable" };
+	const cache = asObject(asObject(got.data)?.cachedUsageUtilization);
 	if (!cache) return { state: "unreadable" };
 	const limits = asObject(cache.utilization)?.limits;
 	const num = (/** @type {unknown} */ v) => (typeof v === "number" ? v : null);

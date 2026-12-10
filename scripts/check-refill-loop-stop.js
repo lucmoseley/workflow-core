@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const { now: clockNow, runCheck } = require("./lib/check");
+const { dataOrNull, readText } = require("./lib/file-read.js");
 const { noop } = require("./lib/noop.js");
 const hookMessage = require("./lib/hook-message");
 const { isFounderNoticeHeld } = require("./lib/background-start.js");
@@ -19,12 +20,8 @@ const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
 
 /** @param {string} file */
 function readSeen(file) {
-	try {
-		const at = Number(fs.readFileSync(file, "utf8").trim());
-		return Number.isFinite(at) ? at : 0;
-	} catch {
-		return 0;
-	}
+	const at = Number(dataOrNull(readText(file))?.trim() ?? 0);
+	return Number.isFinite(at) ? at : 0;
 }
 
 const CHECKER = "refill-loop-stop";

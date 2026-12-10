@@ -139,6 +139,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/list-entry.mts",
 			"lib/local-date.js",
 			"lib/local-requires.js",
+			"lib/log-trim.mts",
 			"lib/loop-comment.js",
 			"lib/loop-jobs.js",
 			"lib/loop-prompts.js",
