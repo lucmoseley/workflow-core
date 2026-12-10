@@ -110,10 +110,10 @@ Researched: 2026-12-04 for this section.
 
 Researched: 2026-12-11 for this section.
 
-- Where a writer cannot be told to close and reopen its log, trim in place: logrotate's `copytruncate` truncates "the original log file ... in place after creating a copy" and "can be used when some program cannot be told to close its logfile"; renaming leaves such a writer "writing (appending) to the previous log file forever". Its cost: "a very small time slice between copying the file and truncating it, so some logging data might be lost." man7.org/linux/man-pages/man8/logrotate.8.html [standard or field body]
+- Where a writer cannot be told to close and reopen its log, trim in place: logrotate's `copytruncate` truncates "the original log file ... in place after creating a copy"; renaming leaves such a writer "writing (appending) to the previous log file forever". Its cost: "a very small time slice between copying the file and truncating it, so some logging data might be lost." man7.org/linux/man-pages/man8/logrotate.8.html [standard or field body]
 - In-place trimming is safe only for writers holding `O_APPEND`: "the file offset shall be set to the end of the file prior to each write", atomically. pubs.opengroup.org/onlinepubs/9799919799/functions/write.html [standard or field body]; man7.org/linux/man-pages/man2/open.2.html [standard or field body]
 - A writer without `O_APPEND` keeps its old offset across a truncate ("The file offset is not changed"), and its next write leaves a gap that "reads as null bytes". man7.org/linux/man-pages/man2/truncate.2.html [standard or field body]
-- Thus: keep the newest bytes, cut at a newline, rewrite them at offset 0 and `ftruncate` to their length, on the same inode; stat first and read only an over-cap file. `scripts/lib/log-trim.mts`, #7438.
+- Thus: keep the newest bytes, cut at a newline, rewrite them at offset 0 and `ftruncate` to their length; stat first and read only an over-cap file. Lines appended between the read and the truncate are lost, the same window copytruncate names. `scripts/lib/log-trim.mts`, #7438.
 
 ## A caught condition on the normal path versus a fault
 
