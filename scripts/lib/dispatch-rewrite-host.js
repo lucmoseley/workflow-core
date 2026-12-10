@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { artefactFile } = require("./dispatch-artefact.js");
@@ -24,19 +25,19 @@ function buildHostPorts({ root, log = noop }) {
 				path.join(markersDir(root), `${REVIEW_IN_FLIGHT_PREFIX}${session}`),
 				`${atS}\n`,
 			),
-		/** @param {string} stem */
-		claimStem: (stem) => {
-			try {
-				fs.writeFileSync(
-					path.join(markersDir(root), `.dispatch-stem-${stem}`),
-					"",
-					{ flag: "wx" },
-				);
-				return true;
-			} catch (e) {
-				if (caught(e).code === "EEXIST") return false;
-				throw e;
-			}
+		/**
+		 * @param {string} session
+		 * @param {string} stem
+		 */
+		claimStem: (session, stem) => {
+			const file = path.join(markersDir(root), `.dispatch-stems-${session}`);
+			const nonce = crypto.randomBytes(8).toString("hex");
+			fs.appendFileSync(file, `${stem} ${nonce}\n`);
+			const first = fs
+				.readFileSync(file, "utf8")
+				.split("\n")
+				.find((line) => line.startsWith(`${stem} `));
+			return first === `${stem} ${nonce}`;
 		},
 		/** @param {string} session */
 		sessionModel: (session) => {
