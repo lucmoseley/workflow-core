@@ -1014,6 +1014,13 @@ describe("parked (#2725)", () => {
 	});
 });
 
+type HistoryInput =
+	| Omit<
+			Extract<PrimitivesReading["history"], { commits: unknown }>,
+			"tip" | "whyByTime"
+	  >
+	| Extract<PrimitivesReading["history"], { why: string }>;
+
 describe("primitives (#3465)", () => {
 	const Header =
 		"| Job | Primitive | Exemplar | Rule | Enforcing check |\n|---|---|---|---|---|";
@@ -1030,12 +1037,7 @@ describe("primitives (#3465)", () => {
 		name: string,
 		primitives: {
 			count: PrimitivesReading["count"];
-			history:
-				| Omit<
-						Extract<PrimitivesReading["history"], { commits: unknown }>,
-						"tip" | "whyByTime"
-				  >
-				| Extract<PrimitivesReading["history"], { why: string }>;
+			history: HistoryInput;
 		},
 		entries: LedgerLine[] = [],
 	) => ({
