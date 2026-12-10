@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // #5865
 
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
@@ -200,7 +200,6 @@ function launch(entry, { root, spawn }, limit, extra) {
 		],
 		{
 			cwd: root,
-			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
 			timeout: limit.ms,
 			killSignal: "SIGKILL",
@@ -550,14 +549,12 @@ function writeStandingIssue(host, jobs, { file, startMs }) {
 
 /**
  * @typedef {{ root: string, spawn: Spawn }} Launcher
- * @typedef {(file: string, args: string[],
- *   options: import("node:child_process").SpawnSyncOptionsWithStringEncoding)
- *   => import("node:child_process").SpawnSyncReturns<string>} Spawn
+ * @typedef {typeof spawnRaw} Spawn
  */
 
 // #5734
 /** @param {Spawn} [spawn] */
-function main(spawn = spawnSync) {
+function main(spawn = spawnRaw) {
 	try {
 		const root = adoptHostRoot();
 		const dir = gitCommonDirOrThrow(root);

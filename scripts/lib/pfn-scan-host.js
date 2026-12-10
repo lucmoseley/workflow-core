@@ -1,8 +1,8 @@
 // #5804
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { asObject } = require("./json-shape.mts");
 const { curlBin } = require("./registry-call.js");
 const { readSize } = require("./file-size.js");
@@ -14,9 +14,6 @@ const { powershellBin, toWin } = require("./windows-host.js");
 
 const diagDir = () => process.env.WFC_DIAG_DIR || "/mnt/c/diag/5743";
 const SYMBOL_SERVER = "https://msdl.microsoft.com/download/symbols";
-// guess, #5804
-const MAX_OUT = 64 * 1024 * 1024;
-
 /**
  * @param {string} dump
  * @param {string} symbolDir
@@ -27,20 +24,20 @@ function spawnCdb(dump, symbolDir, commands, work) {
 	const file = path.join(work, "commands.txt");
 	fs.writeFileSync(file, `${commands.join("\r\n")}\r\n`);
 	const cdb = process.env.WFC_CDB || "cdbARM64.exe";
-	const r = spawnSync(
+	const r = spawnRaw(
 		powershellBin(),
 		[
 			"-NoProfile",
 			"-Command",
 			`& '${cdb}' -z '${toWin(dump)}' -y '${toWin(symbolDir)}' -cf '${toWin(file)}'`,
 		],
-		{ encoding: "utf8", maxBuffer: MAX_OUT },
+		{ timeout: NO_TIMEOUT },
 	);
 	if (r.error) throw new Error(`cdb: ${r.error.message}`);
 	return {
 		status: r.status,
-		stdout: (r.stdout ?? "").replace(/\r/g, ""),
-		stderr: (r.stderr ?? "").replace(/\r/g, ""),
+		stdout: r.stdout.replace(/\r/g, ""),
+		stderr: r.stderr.replace(/\r/g, ""),
 	};
 }
 

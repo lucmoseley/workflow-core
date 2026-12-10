@@ -1,8 +1,6 @@
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { SelectionFailed } from "./changed-selection.js";
-import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
-import { withoutLateEpipe } from "./child-failure.js";
+import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { asObject, isStrings } from "./json-shape.mts";
 import type { LaunchRoute } from "./launch-route.js";
 
@@ -65,19 +63,17 @@ export function childProber<O extends RequestOptions>(
 		route: LaunchRoute,
 		options: O,
 	): unknown => {
-		const result = withoutLateEpipe(
-			spawnSync(process.execPath, [script], {
-				input: JSON.stringify({
-					mode,
-					argv: options.launch.argv ?? [],
-					sessionId: route.sessionId,
-					launch: options.launch,
-					root: options.root ?? null,
-				}),
-				stdio: ["pipe", "inherit", "inherit", "pipe"],
-				maxBuffer: CHILD_MAX_BUFFER,
+		const result = spawnRaw(process.execPath, [script], {
+			input: JSON.stringify({
+				mode,
+				argv: options.launch.argv ?? [],
+				sessionId: route.sessionId,
+				launch: options.launch,
+				root: options.root ?? null,
 			}),
-		);
+			stdio: ["pipe", "inherit", "inherit", "pipe"],
+			timeout: NO_TIMEOUT,
+		});
 		if (result.error) throw result.error;
 		const reply = parseReply(String(result.output?.[3] ?? ""));
 		if (!reply)

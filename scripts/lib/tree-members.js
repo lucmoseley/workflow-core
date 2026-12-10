@@ -1,7 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { GIT_TIMEOUT_MS, spawnGitSync } = require("./git.js");
 
 /** @typedef {{ index: Set<string> | null, failure: string | null }} Tree */
@@ -39,10 +38,7 @@ function readTree(base) {
 	if (top.error || top.status !== 0)
 		return { index: null, failure: buildGitFailure(top, "rev-parse") };
 	if (String(top.stdout).trim() !== "") return { index: null, failure: null };
-	const listed = spawnGitSync(["-C", base, "ls-files", "-z"], {
-		...opts,
-		maxBuffer: CHILD_MAX_BUFFER,
-	});
+	const listed = spawnGitSync(["-C", base, "ls-files", "-z"], opts);
 	if (listed.error || listed.status !== 0)
 		return { index: null, failure: buildGitFailure(listed, "ls-files") };
 	const index = new Set(

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 const { execGit } = require("./lib/git.js");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -10,6 +10,7 @@ const { REFUSE, refuse } = require("./lib/pre-push-gate.js");
 const { isZeroSha, parsePushes } = require("./lib/push-refs.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { caught, orFallback } = require("./lib/caught.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { compareVersions } = require("./lib/compare-versions.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readClaudeVersion } = require("./lib/claude-version.js");
@@ -118,8 +119,7 @@ function runModTests(sha, mod) {
 				verdict: "unrun",
 				why: `\`claude\` is ${readClaudeVersionOnce()}, below ${floor}, the floor its README states for its tests (#901) — update Claude Code to test it`,
 			};
-		const r = spawnSync(claudeBin(), ["plugin", "test", path.join(dir, mod)], {
-			encoding: "utf8",
+		const r = spawnRaw(claudeBin(), ["plugin", "test", path.join(dir, mod)], {
 			timeout: TIMEOUT_MS,
 		});
 		const error = r.error;

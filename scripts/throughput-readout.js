@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { citedIssues } = require("./lib/cited-issues.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
@@ -264,7 +263,7 @@ function readJobRow(seat, id) {
  * @param {number} until
  */
 function readTranscripts(since, until) {
-	const r = spawnSync(
+	const r = spawnRaw(
 		pythonBin(),
 		[
 			path.join(__dirname, "dense_minute.py"),
@@ -273,11 +272,7 @@ function readTranscripts(since, until) {
 			"--until",
 			String(until / 1000),
 		],
-		{
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-			timeout: DENSE_TIMEOUT_MS,
-		},
+		{ timeout: DENSE_TIMEOUT_MS },
 	);
 	if (r.status !== 0)
 		return { rows: null, why: childFailure(childVerdict(r)) || "no output" };

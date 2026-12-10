@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { caught } = require("./lib/caught.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { readSize } = require("./lib/file-size.js");
 const scan = require("./lib/pfn-scan.js");
 const { diagDir, fetchSymbols, spawnCdb } = require("./lib/pfn-scan-host.js");
@@ -35,7 +36,7 @@ const withoutUserNames = (s) =>
  * @param {{cwd?: string}} [opts]
  */
 function call(file, argv, opts = {}) {
-	const r = spawnSync(file, argv, { encoding: "utf8", cwd: opts.cwd });
+	const r = spawnRaw(file, argv, { cwd: opts.cwd, timeout: CHILD_TIMEOUT_MS });
 	if (r.error) throw new Error(`${file}: ${r.error.message}`);
 	return {
 		argv,
@@ -206,18 +207,24 @@ async function recordDesktopHelper() {
 		const before = new Set(
 			all.map((/** @type {{hwnd: number}} */ w) => w.hwnd),
 		);
-		spawnSync(powershellBin(), [
-			"-NoProfile",
-			"-Command",
-			"(New-Object -ComObject Shell.Application).FileRun()",
-		]);
+		spawnSync(
+			powershellBin(),
+			[
+				"-NoProfile",
+				"-Command",
+				"(New-Object -ComObject Shell.Application).FileRun()",
+			],
+			{ stdio: "ignore" },
+		);
 		const run = await readNewWindow(
 			ex,
 			(w) => w.className === "#32770",
 			before,
 		);
 		mine.push(run.hwnd);
-		spawnSync("/mnt/c/Windows/explorer.exe", ["C:\\Windows"]);
+		spawnSync("/mnt/c/Windows/explorer.exe", ["C:\\Windows"], {
+			stdio: "ignore",
+		});
 		const explorer = await readNewWindow(
 			ex,
 			(w) => w.className === "CabinetWClass",
