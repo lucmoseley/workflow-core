@@ -1,4 +1,5 @@
 import { escapeRe } from "./regex-group.mts";
+import { SPACE } from "./shell-words.js";
 
 const BLANKS = " \t\v\f\r";
 
@@ -35,6 +36,8 @@ export const buildCommandOpenerAlternation = (
 			word === "time" ? `time${TIME_OPTION_TAIL}` : escapeRe(word),
 		)
 		.join("|");
+
+export const NAMED_COPROC_SOURCE = `coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+`;
 
 export const REDIRECT_START = /[<>]|&>/;
 

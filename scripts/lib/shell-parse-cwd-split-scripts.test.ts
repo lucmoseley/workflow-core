@@ -741,9 +741,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 		"f() { coproc ( cd() { :; } ); }; f; cd /tmp",
+		"f() { coproc NAME ( cd() { :; } ); }; f; cd /tmp",
 		"f() { time -p ( cd() { :; } ); }; f; cd /tmp",
 	])(
-		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491)",
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491, #7351)",
 		(lead) => {
 			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},

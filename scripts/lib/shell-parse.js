@@ -106,6 +106,7 @@ const {
 	BodyWords,
 	COMMAND_OPENING_WORDS,
 	buildCommandOpenerAlternation,
+	NAMED_COPROC_SOURCE,
 	VARIABLE_LOOPS,
 	LOOP_BODIES,
 	REDIRECT_START,
@@ -8836,7 +8837,7 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
+	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
 
 const SUBSTITUTION_SIGIL_END = /[$<>]$/;
