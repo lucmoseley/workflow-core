@@ -6,6 +6,7 @@ const { promisify } = require("node:util");
 
 const { caught, orFallback } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { withoutLateEpipe } = require("./child-failure.js");
 const { consultMemo, dropKeptReads } = require("./git-read-memo.js");
 const { spawnTimeout } = require("./hook-deadline.js");
 
@@ -318,7 +319,9 @@ function revParseWithCommonDirOrThrow(cwd, flags, opts) {
  */
 function spawnGitSync(args, opts = {}) {
 	const full = gitSpawnOptions(opts, args);
-	return consultGitMemo(args, full) ?? spawnSync(gitBinary(), args, full);
+	return withoutLateEpipe(
+		consultGitMemo(args, full) ?? spawnSync(gitBinary(), args, full),
+	);
 }
 
 // guess, #3248

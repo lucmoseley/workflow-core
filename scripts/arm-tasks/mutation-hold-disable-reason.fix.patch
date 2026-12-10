@@ -987,12 +987,12 @@ index bf77dcf42..1993a7b10 100644
  		changeLine2();
  		report([]);
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
-index bbf60fe9cd..fa23232841 100644
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
-@@ -1,30 +1,38 @@
+@@ -1,30 +1,39 @@
  #!/usr/bin/env node
 +const { spawnSync } = require("node:child_process");
++const { withoutLateEpipe } = require("./lib/child-failure.js");
  const {
  	execGit,
  	gitCommonDirOrThrow,
@@ -1032,7 +1032,7 @@ index bbf60fe9cd..fa23232841 100644
  const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
  const { writeFd } = require("./lib/write-fd.js");
  
-@@ -43,8 +51,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
+@@ -43,8 +52,13 @@
  /* #1901 */
  const RED_INITIAL = "There were failed tests in the initial test run";
  
@@ -1047,7 +1047,7 @@ index bbf60fe9cd..fa23232841 100644
  
  const REFUSING = new Set(["Survived", "NoCoverage"]);
  const PASSING = new Set(["Killed", "Timeout", "Ignored"]);
-@@ -90,7 +103,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
+@@ -90,7 +104,18 @@
  const POOL = "forks";
  const DISABLE_TYPE_CHECKS = false;
  
@@ -1066,7 +1066,7 @@ index bbf60fe9cd..fa23232841 100644
  
  const CACHE_NAME = "wfc-mutation-incremental.json";
  
-@@ -244,8 +268,22 @@ const addedRanges = (hunks) =>
+@@ -244,8 +269,22 @@
  		.map((h) => ({ start: h.newStart, end: h.newStart + h.newCount - 1 }));
  
  /**
@@ -1091,7 +1091,7 @@ index bbf60fe9cd..fa23232841 100644
   * @param {string} logLine
   */
  function reportFailOpen(stderrLine, logLine) {
-@@ -254,8 +292,361 @@ function reportFailOpen(stderrLine, logLine) {
+@@ -254,8 +293,363 @@
  }
  
  /**
@@ -1174,14 +1174,16 @@ index bbf60fe9cd..fa23232841 100644
 +function readCommentsInChild(root, strykerConfig, entries) {
 +	const timeout =
 +		Number(process.env.WFC_MUTATION_COMMENTS_TIMEOUT_MS) || COMMENTS_TIMEOUT_MS;
-+	const r = spawnSync(process.execPath, [STRYKER_COMMENTS], {
-+		input: JSON.stringify({ root, strykerConfig, entries }),
-+		encoding: "utf8",
-+		// #2727
-+		stdio: ["pipe", "ignore", "pipe", "pipe"],
-+		maxBuffer: CHILD_MAX_BUFFER,
-+		timeout,
-+	});
++	const r = withoutLateEpipe(
++		spawnSync(process.execPath, [STRYKER_COMMENTS], {
++			input: JSON.stringify({ root, strykerConfig, entries }),
++			encoding: "utf8",
++			// #2727
++			stdio: ["pipe", "ignore", "pipe", "pipe"],
++			maxBuffer: CHILD_MAX_BUFFER,
++			timeout,
++		}),
++	);
 +	if (caught(r.error).code === "ETIMEDOUT")
 +		return { error: `timed out after ${timeout} ms` };
 +	/** @type {unknown} */
@@ -1455,7 +1457,7 @@ index bbf60fe9cd..fa23232841 100644
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -585,8 +976,6 @@ function judge(report, ranges) {
+@@ -585,8 +979,6 @@
  }
  
  /**
@@ -1464,7 +1466,7 @@ index bbf60fe9cd..fa23232841 100644
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -603,11 +992,16 @@ function readHeldRanges(copies, staged) {
+@@ -603,11 +995,16 @@
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1484,7 +1486,7 @@ index bbf60fe9cd..fa23232841 100644
  }
  
  /**
-@@ -721,6 +1115,16 @@ function readRuleOrPointer() {
+@@ -721,6 +1118,16 @@
  	);
  }
  
@@ -1501,7 +1503,7 @@ index bbf60fe9cd..fa23232841 100644
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -772,6 +1176,12 @@ function hold(mode) {
+@@ -772,6 +1179,12 @@
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();

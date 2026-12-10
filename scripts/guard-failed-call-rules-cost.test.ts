@@ -39,6 +39,7 @@ const GUARD_MODULES = [
 	"guard-failed-call-rules.js",
 	"lib/caught.js",
 	"lib/child-buffer.mts",
+	"lib/child-failure.js",
 	"lib/deref.js",
 	"lib/entry-input.js",
 	"lib/failed-call-rules.js",

@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -71,11 +71,10 @@ function render(root, env, command, timeout) {
 		session_id: PROBE_SESSION_ID,
 		cwd: root,
 	});
-	const r = spawnSync(process.execPath, [INJECTOR_ENTRY], {
+	const r = spawnRaw(process.execPath, [INJECTOR_ENTRY], {
 		input,
 		env,
 		cwd: root,
-		encoding: "utf8",
 		timeout,
 	});
 	if (r.error || r.status !== 0)
