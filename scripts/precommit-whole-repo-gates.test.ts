@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
 import { PROFILES } from "./lib/fault-profiles.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { noop } from "./lib/noop.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
@@ -31,7 +32,7 @@ async function arms(gate: Gate, root: string): Promise<boolean> {
 		rows: [gate],
 		gates: "all",
 		ports: buildRepoPorts(root, {
-			fact: factsAt(root, () => undefined),
+			fact: factsAt(root, noop),
 			load: () => () => {
 				ran = true;
 				return { exit: 0, stdout: "", stderr: "" };

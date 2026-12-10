@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { baseRedFiler } from "./base-red-issue.js";
+import { noop } from "./noop.js";
 
 const M = "f".repeat(40);
 
@@ -15,8 +16,8 @@ const filer = (
 			stderr: "",
 		}),
 		refresh: () => "refreshed #9.",
-		addLabels: () => undefined,
-		close: () => undefined,
+		addLabels: noop,
+		close: noop,
 		...deps,
 	});
 

@@ -13,6 +13,7 @@ import {
 	expect,
 	it,
 } from "vitest";
+import { noop } from "./lib/noop.js";
 import { guardOutput, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "practice-guard.sh");
@@ -1330,7 +1331,7 @@ describe("the machine copy in an adopter that enables the plugin (#5394, #5410)"
 	});
 
 	it.each<[string, () => Arranged | undefined, RegExp | undefined]>([
-		["no settings enable it", () => undefined, undefined],
+		["no settings enable it", noop, undefined],
 		...(
 			[
 				["v2.3.0, a release before the guard", "v2.3.0"],

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { dispatch, gateSetOf, type Ports } from "./precommit-dispatch.js";
 import { readStaged } from "./precommit-dispatch-ports.js";
 import { buildRepoPorts, STOPPED_LINE } from "./precommit-gate-testkit.ts";
@@ -711,7 +712,7 @@ describe("hook-fact arming", () => {
 				gates: "all",
 				ports: buildRepoPorts(dir, {
 					load: () => () => ({ exit: 0, stdout: "", stderr: "" }),
-					write: () => undefined,
+					write: noop,
 					interrupted: async () => null,
 				}),
 			}),
