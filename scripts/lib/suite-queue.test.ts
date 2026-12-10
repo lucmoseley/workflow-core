@@ -2480,6 +2480,27 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				expect(climbOn(suiteDir, running)).toBe(0);
 			});
 
+			it("names a suite queue that will not read on a waiter's climb, its direct runs judged unseated", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 2);
+				const unread: string[] = [];
+				const refusing = {
+					...fs,
+					readdirSync: ((dir: string) => {
+						if (dir === suiteDir) throw new Error("EACCES");
+						return fs.readdirSync(dir);
+					}) as typeof fs.readdirSync,
+				};
+				const climb = seatStamps({
+					queueDir: suiteDir,
+					queueFs: refusing,
+					...buildMachine({}),
+					onUnread: (dir: string) => unread.push(dir),
+				}).climbMb();
+				expect(climb).toBe(partMb(2) - 400);
+				expect(unread).toEqual([suiteDir]);
+			});
+
 			it("sweeps a dead run's marker as the next run writes its own", () => {
 				const suiteDir = setup();
 				marked(suiteDir, 11, 2);
