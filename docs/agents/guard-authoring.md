@@ -286,7 +286,7 @@ a doc.**
   a call the hook did not already allow; on a Bash call, refuse and name the
   corrected command instead. Under auto mode it also voids every other call in
   the same response, of any tool, each answered "another call in this response
-  was changed after auto mode reviewed it" (reproduced 2026-12-10, #7369).
+  was changed after auto mode reviewed it" (#7369).
 - **A `Stop` block's `reason`** reaches the model, as `message.content` on a
   `type:"user"` record reading `Stop hook feedback:\n<reason>`. 3,631 firings of
   five guards, 2026-08-03 – 2026-09-01, no positional variation (mantahostels#2335). **Put
