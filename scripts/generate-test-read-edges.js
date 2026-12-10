@@ -52,7 +52,7 @@ function listUnseen(root) {
 		([file, sites]) =>
 			sites.map((s) =>
 				"in" in s
-					? `${s.in}:${s.line}: ${s.shape}, in a helper ${file} imports`
+					? `${s.in}:${s.line}: ${s.shape}, in a module ${file} imports`
 					: `${file}:${s.line}: ${s.shape}`,
 			),
 	);
