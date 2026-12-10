@@ -9,15 +9,9 @@ shell.Run "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Fi
 KeepWslUp
 RestartIfPending
 
-' Takes a pending update restart between 11:00 and 14:00, while the founder is
-' at the laptop, instead of leaving it to Windows' own choice of the night
-' (#7482). Active hours of 14:00-08:00, set by the installer, keep Windows'
-' own restart inside 08:00-14:00. shutdown /g re-arms ARSO and gives
-' a 5-minute warning that `shutdown /a` cancels; it is scheduled at most once
-' a day, so a cancel holds until the next day's window.
+' #7482
 Sub RestartIfPending()
-	' The founder's window, 11:00-14:00 (#7482); the last start leaves the
-	' 5-minute warning inside it.
+	' ruled, #7482 Q1
 	Const FIRST_MIN = 660
 	Const LAST_MIN = 835
 	Const WARN_S = 300
@@ -26,7 +20,8 @@ Sub RestartIfPending()
 	nowMin = Hour(Now) * 60 + Minute(Now)
 	If nowMin < FIRST_MIN Or nowMin > LAST_MIN Then Exit Sub
 
-	' EnumValues returns 0 only where the key exists, whether or not it holds a value.
+	' EnumValues returns 0 where the key exists, values or none:
+	' https://learn.microsoft.com/en-us/previous-versions/windows/desktop/regprov/enumvalues-method-in-class-stdregprov
 	Set reg = GetObject("winmgmts:{impersonationLevel=impersonate}!\\.\root\default:StdRegProv")
 	pending = (reg.EnumValues(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired", names, types) = 0)
 	If Not pending Then pending = (reg.EnumValues(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending", names, types) = 0)
