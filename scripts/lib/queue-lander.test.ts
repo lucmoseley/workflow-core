@@ -91,6 +91,7 @@ const buildFreshDisk = () => ({
 	closed: [] as { ticket: number; main: string }[],
 	closedBy: [] as { ticket: number; ref: string; sha: string; how: string }[],
 	reopened: [] as { ticket: number; left: string }[],
+	citedClosed: [] as { ticket: number; main: string | null }[],
 	titled: new Map<string, number>(),
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
@@ -129,6 +130,7 @@ interface Options {
 	quarantineFault?: () => Error | undefined;
 	findFault?: () => Error | undefined;
 	closeFault?: () => Error | undefined;
+	citedFault?: () => Error | undefined;
 	reopenFault?: () => Error | undefined;
 	owningSessionState?: (name: string) => OwningSessionState;
 	onMain?: readonly string[];
@@ -458,6 +460,12 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				disk.closed.push({ ticket, main: by.sha });
 				disk.closedBy.push({ ticket, ...by });
 			},
+			closeCitedTickets: (ticket, _d, landed, { isClaimed, say }) => {
+				const err = o.citedFault?.();
+				if (err) throw err;
+				disk.citedClosed.push({ ticket, main: landed?.sha ?? null });
+				if (!isClaimed(ticket + 1)) say(`closed #${ticket + 1} again`);
+			},
 			reopenDropTicket: (ticket, _d, left) => {
 				const err = o.reopenFault?.();
 				if (err) throw err;
@@ -534,6 +542,9 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 		},
 		stateOf: () => "open",
 		reopen: () => undefined,
+		linkBlocker: () => null,
+		readOpenBlocked: () => [],
+		readOpenBlockers: () => [],
 	}).fileDropTicket(drop, held);
 	return body;
 }
@@ -2393,6 +2404,7 @@ describe("a drop owed a decision (#4950)", () => {
 
 		expect(end).toEqual(NO_QUEUE);
 		expect(disk.closed).toEqual([{ ticket: 7, main: "m9" }]);
+		expect(disk.citedClosed).toEqual([{ ticket: 7, main: "m9" }]);
 		expect(disk.tickets.get(7)).toBe("closed");
 		expect(disk.log).toEqual(["close a@a1"]);
 		expect(remote.dropped.size).toBe(0);
@@ -2565,6 +2577,7 @@ describe("a drop owed a decision (#4950)", () => {
 		});
 
 		expect(disk.tickets.get(7)).toBe("closed");
+		expect(disk.citedClosed).toEqual([]);
 		expect(remote.dropped).toEqual(
 			new Map([["dropped/implement-50-a1", "a1"]]),
 		);
@@ -2578,6 +2591,7 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(remote.dropped.size).toBe(0);
 		expect(disk.reopened).toEqual([]);
 		expect(disk.closed).toEqual([{ ticket: 7, main: "d1" }]);
+		expect(disk.citedClosed).toEqual([{ ticket: 7, main: "m0" }]);
 		expect(disk.drops.map((d) => [d.settled?.ref, d.reapedAt])).toEqual([
 			["main", NOW],
 		]);
@@ -3088,6 +3102,51 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(disk.closed).toEqual([{ ticket: 7, main: "m0" }]);
 		expect(remote.dropped.size).toBe(0);
 	});
+
+	it("keeps a landed drop's dropped ref where the tickets its fix ticket blocks will not close again, and closes them and reaps it on the next run (#7353)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [ticketed("a1", 7)];
+
+		const first = await land(remote, disk, {
+			onMain: ["a1"],
+			citedFault: () => new Error("gh: HTTP 403"),
+		});
+
+		expect(first.said).toEqual([
+			"fix ticket for dropped/a closed, but what it blocks not closed again: gh: HTTP 403; left for the next run",
+		]);
+		expect(disk.tickets.get(7)).toBe("closed");
+		expect(remote.dropped.has("dropped/a")).toBe(true);
+
+		const second = await land(remote, disk, { onMain: ["a1"] });
+
+		expect(disk.citedClosed).toEqual([{ ticket: 7, main: "m0" }]);
+		expect(second.said).toEqual(["closed #8 again"]);
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("keeps a closed ticket's dropped ref where what it blocks will not close again, reaping it on the next run (#7353)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "closed");
+		disk.drops = [ticketed("a1", 7)];
+
+		const first = await land(remote, disk, {
+			citedFault: () => new Error("gh: HTTP 403"),
+		});
+
+		expect(first.said).toEqual([
+			"fix ticket for dropped/a closed, but what it blocks not closed again: gh: HTTP 403; left for the next run",
+		]);
+		expect(remote.dropped.has("dropped/a")).toBe(true);
+
+		await land(remote, disk);
+
+		expect(disk.citedClosed).toEqual([{ ticket: 7, main: null }]);
+		expect(remote.dropped.size).toBe(0);
+	});
 });
 
 describe("a crash after main moved", () => {
@@ -3258,12 +3317,13 @@ describe("the reap", () => {
 		expect(end).toEqual(NO_QUEUE);
 		expect(actions).toContainEqual({
 			kind: "delete-dropped-ref",
-			ref: "dropped/a",
-			sha: "a1",
+			drop: expect.objectContaining({ ref: "dropped/a", sha: "a1" }),
 			remote: "origin",
 		});
+		expect(disk.citedClosed).toEqual([{ ticket: 1, main: null }]);
 		expect(said).toEqual([
 			"#3's state not read, dropped/c kept for a later run: no issue #3",
+			"closed #2 again",
 		]);
 		expect([...remote.dropped.keys()]).toEqual(["dropped/b", "dropped/c"]);
 		expect(disk.drops.map((d) => [d.ref, d.reapedAt])).toEqual([

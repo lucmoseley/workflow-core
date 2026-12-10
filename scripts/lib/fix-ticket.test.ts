@@ -44,6 +44,10 @@ describe("dropTicketFiler", () => {
 			stderr = "file-issue: rule:x refused it\n",
 			had = [] as { n: number; text: string }[],
 			similar = [] as number[],
+			linkRefused = null as string | null,
+			commentFault = null as string | null,
+			blocked = {} as Record<number, number[]>,
+			blockers = {} as Record<number, number[]>,
 		} = {},
 	) {
 		const files: { args: string[]; input: string }[] = [];
@@ -53,6 +57,7 @@ describe("dropTicketFiler", () => {
 		const comments: { n: number; text: string }[] = [];
 		const closes: { n: number; comment: string }[] = [];
 		const reopens: { n: number; comment: string }[] = [];
+		const links: [number, number][] = [];
 		const tracker = dropTicketFiler({
 			subjectsOf: (base, tip) => {
 				ranges.push(`${base}..${tip}`);
@@ -67,6 +72,7 @@ describe("dropTicketFiler", () => {
 				bodies.push({ n, body });
 			},
 			comment: (n, text) => {
+				if (commentFault !== null) throw new Error(commentFault);
 				comments.push({ n, text });
 			},
 			hasComment: (n, text) =>
@@ -102,6 +108,12 @@ describe("dropTicketFiler", () => {
 				reopened.push(n);
 				reopens.push({ n, comment });
 			},
+			linkBlocker: (a, b) => {
+				links.push([a, b]);
+				return linkRefused;
+			},
+			readOpenBlocked: (n) => blocked[n] ?? [],
+			readOpenBlockers: (n) => blockers[n] ?? [],
 		});
 		return {
 			filed: (d: Partial<Drop> = {}, held = HELD) =>
@@ -117,6 +129,23 @@ describe("dropTicketFiler", () => {
 					how: "the dropped tip is in its history",
 				},
 			) => tracker.closeDropTicket(n, DROP, by),
+			closeCited: (
+				n: number,
+				claimed: number[] = [],
+				landed: { ref: string; sha: string; how: string } | null = {
+					ref: "main",
+					sha: M,
+					how: "x",
+				},
+			) => {
+				const lines: string[] = [];
+				tracker.closeCitedTickets(n, DROP, landed, {
+					isClaimed: (k) => claimed.includes(k),
+					say: (l) => lines.push(l),
+				});
+				return lines;
+			},
+			links,
 			files,
 			ranges,
 			reopened,
@@ -333,13 +362,115 @@ describe("dropTicketFiler", () => {
 		);
 	});
 
-	it("reopens a closed cited ticket before filing under it", () => {
+	const ReopenNote = `Reopened by the queue lander: queue/wt-1 at ${A}, which cites it, was dropped and its owning session was not read as working.`;
+	const Refused = "#12 is takes:implement, worked on itself";
+
+	it("reopens a closed cited ticket with a note before filing under it, then notes that the fix ticket is its sub-issue", () => {
 		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" });
 
 		f.said();
 
-		expect(f.reopened).toEqual([12]);
+		expect(f.reopens).toEqual([{ n: 12, comment: ReopenNote }]);
 		expect(flag(f.files[0].args, "--parent")).toBe("12");
+		expect(f.links).toEqual([]);
+		expect(f.comments).toEqual([
+			{ n: 12, text: "Its fix ticket #9 is its sub-issue." },
+		]);
+	});
+
+	it("blocks a reopened cited ticket file-issue refuses a child of on its standalone fix ticket, naming the edge and the refusal (#7353)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+		});
+
+		expect(f.said()).toBe("Filed #9: https://x/9");
+
+		expect(f.reopens).toEqual([{ n: 12, comment: ReopenNote }]);
+		expect(f.links).toEqual([[12, 9]]);
+		expect(f.comments).toEqual([
+			{
+				n: 12,
+				text: `Its fix ticket #9 blocks it, filed standalone as file-issue refused it under #12, which a commit on queue/wt-1 cites: file-issue: ${Refused}. The lander closes #12 again once #9 is closed and its dropped ref is reaped.`,
+			},
+		]);
+	});
+
+	it("blocks an open cited ticket a failed filing of an earlier run reopened, and leaves one it never reopened unblocked (#7353)", () => {
+		const earlier = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
+			refuseParent: Refused,
+			had: [{ n: 12, text: ReopenNote }],
+		});
+		const never = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
+			refuseParent: Refused,
+		});
+
+		earlier.said();
+		never.said();
+
+		expect(earlier.reopens).toEqual([]);
+		expect(earlier.links).toEqual([[12, 9]]);
+		expect(earlier.comments.map((c) => c.n)).toEqual([12]);
+		expect(never.links).toEqual([]);
+		expect(never.comments).toEqual([]);
+	});
+
+	it("names an unmade blocking edge in its line and its note, which then claims no re-close (#7353)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+			linkRefused: "POST failed: HTTP 502",
+		});
+
+		expect(f.said()).toBe(
+			"Filed #9: https://x/9; #12 not blocked on it: POST failed: HTTP 502",
+		);
+		expect(f.comments.map((c) => c.text)).toEqual([
+			"Its fix ticket #9 is filed standalone with no blocking edge to #12, so nothing closes #12 again: POST failed: HTTP 502",
+		]);
+	});
+
+	it("returns the filed ticket, naming the unposted note in its line, where the note on the cited ticket fails (#7353)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+			commentFault: "gh: HTTP 502",
+		});
+
+		expect(f.filed()).toEqual({
+			number: 9,
+			line: "Filed #9: https://x/9; #12 not told of it: gh: HTTP 502",
+		});
+		expect(f.links).toEqual([[12, 9]]);
+	});
+
+	it("closes again each ticket a fix ticket blocks that the lander reopened and that waits on it alone, naming main where the work landed; leaves one never reopened, one a live session claims, and one another issue still blocks (#7353)", () => {
+		const build = () =>
+			dropFiler([], {}, [], {
+				blocked: { 9: [12, 13, 14, 15] },
+				blockers: { 12: [9], 13: [9], 14: [9], 15: [9, 20] },
+				had: [12, 14, 15].map((n) => ({ n, text: ReopenNote })),
+			});
+		const f = build();
+		const unlanded = build();
+
+		expect(f.closeCited(9, [14])).toEqual([
+			"closed #12 again, as its fix ticket #9 is closed",
+			"#14 not closed again: a live session claims it",
+			"#15 not closed again: #20 still blocks it",
+		]);
+		unlanded.closeCited(9, [], null);
+
+		expect(f.closes).toEqual([
+			{
+				n: 12,
+				comment: `Closed again by the queue lander: its fix ticket #9, for \`queue/wt-1\` dropped at ${A}, is closed, and its work is on \`main\` at ${M}.`,
+			},
+		]);
+		expect(unlanded.closes.map((c) => [c.n, c.comment])).toEqual([
+			[
+				12,
+				`Closed again by the queue lander: its fix ticket #9, for \`queue/wt-1\` dropped at ${A}, is closed.`,
+			],
+			[14, expect.any(String)],
+		]);
 	});
 
 	it("files under the trailing (#n) a subject closes on, not an earlier ticket it names, where the queue's name carries none (#6420)", () => {
