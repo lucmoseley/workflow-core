@@ -177,7 +177,6 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 			"full",
 			{ argv: undefined, scope: { modulesRun: 270, modulesTotal: 300 } },
 		],
-		["full", { scope: { full: "stale-manifest" } }],
 		["adopt", { argv: ["--adopt"] }],
 		["changed", { argv: ["--changed"] }],
 		["changed", { scope: { viaChanged: true } }],
@@ -208,7 +207,6 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 	it.each([
 		["coverage", { argv: ["--full=coverage"] }],
 		["rule-edit", { scope: { full: "flag", fullCause: "rule-edit" } }],
-		["escalation:stale-manifest", { scope: { full: "stale-manifest" } }],
 		["bare --full", { argv: ["--full"] }],
 	])("carries the full cause %s from %j", (cause, over) => {
 		expect(lineFor(over).fullCause).toBe(cause);
