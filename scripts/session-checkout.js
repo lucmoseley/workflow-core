@@ -16,6 +16,7 @@ const { REMOTE, VERIFIED_REF } = require("./lib/landing-refs.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { childStatus } = require("./lib/signal-status.js");
 const { fromEnv } = require("./lib/session-id.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */
@@ -82,6 +83,18 @@ function renderReaped(r) {
 					]
 				: [],
 		),
+		...r.archived.map(
+			(a) =>
+				`archived stranded worktree: ${name(a.path)} — idle ${describeAge(a.idleMs)}, its session gone and its ticket closed or unnamed; HEAD kept at ${a.ref}. Restore with \`${[
+					`git worktree add ${shellQuote(a.path)} ${a.ref}`,
+					...(a.patch
+						? [`git -C ${shellQuote(a.path)} apply ${shellQuote(a.patch)}`]
+						: []),
+					...(a.untracked
+						? [`tar -xf ${shellQuote(a.untracked)} -C ${shellQuote(a.path)}`]
+						: []),
+				].join(" && ")}\``,
+		),
 		...r.unfinished.map(
 			(s) =>
 				`stranded: ${name(s.dir)} — ${[
@@ -98,7 +111,7 @@ function renderReaped(r) {
 					)}; idle ${describeAge(s.idleMs)}; last commit ${s.last} — ${
 					s.filed
 						? `its orphaned-edit issue ${s.filed} carries the decision`
-						: `its session is gone: land it with \`${buildWaysOut(s.dir).land}\`, or, judged worthless, \`${buildWaysOut(s.dir).remove}\``
+						: `${s.unread ? `its ticket would not read (${s.unread}), so it is kept` : "its session is gone"}: land it with \`${buildWaysOut(s.dir).land}\`, or, judged worthless, \`${buildWaysOut(s.dir).remove}\``
 				}`,
 		),
 		...r.unregistered.map(

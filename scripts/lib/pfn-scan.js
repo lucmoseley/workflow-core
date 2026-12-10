@@ -1,5 +1,6 @@
 // #5804
 
+const { entryAt } = require("./list-entry.mts");
 const { requiredGroup } = require("./regex-group.mts");
 
 /**
@@ -9,13 +10,17 @@ const { requiredGroup } = require("./regex-group.mts");
  * @typedef {{database: bigint, entrySize: number, pteBase: bigint,
  *   offsets: Offsets, location: BitField & {byte: number}, flink: BitField,
  *   blink: BitField, fields: Record<string, BitField>, pteValid: BitField,
- *   pteFrame: BitField, runs: Run[]}} Layout
+ *   pteNotLarge: BitField, pteFrame: BitField, runs: Run[]}} Layout
  * @typedef {{pfn: bigint, address: bigint, offset: number, qword: bigint,
  *   reasons: string[]}} Flagged
  * @typedef {{n: number, pfn: Float64Array, frame: Float64Array,
  *   address: BigUint64Array}} PteChecks
- * @typedef {{mapped: number, absent: number, notTable: number,
+ * @typedef {{mapped: number, large: number, absent: number,
  *   noPte: number, unread: string | null}} PteTally
+ * @typedef {(pfn: number) => Buffer | null} ReadPage
+ * @typedef {{readPage: ReadPage, directoryTableBase: bigint}} PageSource
+ * @typedef {{readPage: ReadPage, root: bigint}} Walk
+ * @typedef {{pfn: bigint, a: bigint}} PteEntry
  * @typedef {{entries: bigint, read: bigint, flagged: Flagged[],
  *   index: Map<string, Flagged>, patterns: Map<bigint, number>,
  *   present: (pfn: number) => boolean, checks: PteChecks, owners: Map<number, bigint | null>,
@@ -89,7 +94,7 @@ const LAYOUT_COMMANDS = [
 	echo("u4"),
 	"dt nt!_MMPFN u4.",
 	echo("pte"),
-	"dt nt!_MMPTE_HARDWARE Valid PageFrameNumber",
+	"dt nt!_MMPTE_HARDWARE Valid NotLargePage PageFrameNumber",
 	echo("ptebase"),
 	"? poi(nt!MmPteBase)",
 	echo("nruns"),
@@ -171,7 +176,7 @@ const MISSING = {
 /**
  * @param {(name: string) => string} at
  * @returns {Pick<Layout, "offsets" | "location" | "flink" | "blink" | "fields"
- *   | "pteValid" | "pteFrame"> | {why: string}}
+ *   | "pteValid" | "pteNotLarge" | "pteFrame"> | {why: string}}
  */
 function parseShape(at) {
 	const { u1, PteAddress: pteAddress, u2, u3, u4 } = parseOffsets(at("top"));
@@ -179,12 +184,17 @@ function parseShape(at) {
 	const { PageLocation: location } = parseFields(at("e1"));
 	const { Flink: flink } = parseFields(at("u1"));
 	const { Blink: blink } = parseFields(at("u2"));
-	const { Valid: pteValid, PageFrameNumber: pteFrame } = parseFields(at("pte"));
+	const {
+		Valid: pteValid,
+		NotLargePage: pteNotLarge,
+		PageFrameNumber: pteFrame,
+	} = parseFields(at("pte"));
 	const fields = parseFields(at("u4"));
 	if (u1 === undefined || pteAddress === undefined || u2 === undefined)
 		return MISSING;
 	if (u3 === undefined || u4 === undefined || e1 === undefined) return MISSING;
-	if (!location || !flink || !blink || !pteValid || !pteFrame) return MISSING;
+	if (!location || !flink || !blink) return MISSING;
+	if (!pteValid || !pteNotLarge || !pteFrame) return MISSING;
 	if (!fields.PteFrame || !fields.Partition)
 		return { why: "_MMPFN u4 has no PteFrame or Partition field" };
 	return {
@@ -198,6 +208,7 @@ function parseShape(at) {
 		blink,
 		fields,
 		pteValid,
+		pteNotLarge,
 		pteFrame,
 	};
 }
@@ -281,8 +292,8 @@ function emptyScan(layout, physical = { present: () => false }) {
 		owners: new Map(),
 		ptes: {
 			mapped: 0,
+			large: 0,
 			absent: 0,
-			notTable: 0,
 			noPte: 0,
 			unread: "why" in physical ? physical.why : null,
 		},
@@ -513,58 +524,216 @@ function revisitInto(scan, layout, first, bytes) {
 /**
  * @param {Scan} scan
  * @param {Layout} layout
- * @param {number} i
- * @param {Buffer} page
+ * @param {PteEntry} entry
+ * @param {string} reason
  */
-function mapBack(scan, layout, i, page) {
-	const pfn = BigInt(scan.checks.pfn[i] ?? 0);
-	const a = scan.checks.address[i] ?? BigInt(0);
-	const pageMask = allOnes(layout.pteFrame.pos);
-	const d = page.readBigUInt64LE(Number(a & pageMask));
-	const valid = field(d, layout.pteValid) === BigInt(1);
-	const mapped = field(d, layout.pteFrame);
-	if (valid && mapped === pfn) {
-		scan.ptes.mapped++;
-		return;
-	}
+const flagPte = (scan, layout, { pfn, a }, reason) =>
 	flag(
 		scan,
 		layout,
 		{ pfn, offset: layout.offsets.pteAddress, qword: a },
+		reason,
+	);
+
+/**
+ * @param {Scan} scan
+ * @param {Layout} layout
+ * @param {PteEntry} entry
+ * @param {Buffer} page
+ */
+function mapBack(scan, layout, entry, page) {
+	const pageMask = allOnes(layout.pteFrame.pos);
+	const d = page.readBigUInt64LE(Number(entry.a & pageMask));
+	const valid = field(d, layout.pteValid) === BigInt(1);
+	const mapped = field(d, layout.pteFrame);
+	if (valid && mapped === entry.pfn) {
+		scan.ptes.mapped++;
+		return;
+	}
+	flagPte(
+		scan,
+		layout,
+		entry,
 		valid
 			? `its PTE maps 0x${mapped.toString(16)}`
 			: `its PTE ${qw(d)} is not valid`,
 	);
 }
 
-// measured, #7599: 382,864 of 382,864 such PTEs map back in the 8 Dec dump
+/**
+ * @param {Layout} layout
+ * @param {bigint} a
+ */
+const ownerOf = (layout, a) =>
+	layout.pteBase + field(a, layout.pteFrame) * PTE_BYTES;
+
+/**
+ * @param {Layout} layout
+ * @param {bigint} a
+ */
+const isInSelfMap = (layout, a) =>
+	a >= layout.pteBase &&
+	a - layout.pteBase < PTE_BYTES << BigInt(layout.pteFrame.bits);
+
+/** @param {Layout} layout */
+function tableShape(layout) {
+	const index = layout.pteFrame.pos - Math.log2(Number(PTE_BYTES));
+	return { index, levels: layout.pteFrame.bits / index };
+}
+
+/**
+ * @param {Layout} layout
+ * @param {bigint} d
+ */
+const isLargePage = (layout, d) =>
+	field(d, layout.pteValid) === BigInt(1) &&
+	field(d, layout.pteNotLarge) === BigInt(0);
+
 /**
  * @param {Scan} scan
  * @param {Layout} layout
- * @param {(pfn: number) => Buffer | null} readPage
+ * @param {PteEntry} entry
+ * @param {{page: Buffer, owner: bigint}} table
  */
-function checkPtes(scan, layout, readPage) {
-	const { n, frame, address } = scan.checks;
+function largeBack(scan, layout, entry, { page, owner }) {
+	const { index, levels } = tableShape(layout);
+	let over = ownerOf(layout, entry.a);
+	for (let level = 1; level < levels - 1; level++) {
+		if (owner === ownerOf(layout, over)) {
+			const d = page.readBigUInt64LE(
+				Number(over & allOnes(layout.pteFrame.pos)),
+			);
+			const offset = (entry.a / PTE_BYTES) & allOnes(index * level);
+			if (
+				isLargePage(layout, d) &&
+				field(d, layout.pteFrame) + offset === entry.pfn
+			) {
+				scan.ptes.mapped++;
+				scan.ptes.large++;
+			} else
+				flagPte(
+					scan,
+					layout,
+					entry,
+					`the large-page entry over its PTE, ${qw(d)}, does not map it`,
+				);
+			return;
+		}
+		over = ownerOf(layout, over);
+	}
+	flagPte(
+		scan,
+		layout,
+		entry,
+		"its PteFrame holds neither its PTE nor a large-page entry over it",
+	);
+}
+
+/**
+ * @param {Layout} layout
+ * @param {Walk} walk
+ * @param {bigint} va
+ * @returns {{pfn: bigint} | {why: string} | {absent: true}}
+ */
+function translate(layout, { readPage, root }, va) {
+	const { index, levels } = tableShape(layout);
+	let table = root;
+	for (let level = 0; ; level++) {
+		const page = readPage(Number(table));
+		if (!page) return { absent: true };
+		const below = index * (levels - 1 - level);
+		const shift = BigInt(layout.pteFrame.pos + below);
+		const d = page.readBigUInt64LE(
+			Number(((va >> shift) & allOnes(index)) * PTE_BYTES),
+		);
+		if (field(d, layout.pteValid) !== BigInt(1))
+			return { why: "its PteAddress is not mapped" };
+		const frame = field(d, layout.pteFrame);
+		if (below === 0 || isLargePage(layout, d))
+			return {
+				pfn: frame + ((va >> BigInt(layout.pteFrame.pos)) & allOnes(below)),
+			};
+		table = frame;
+	}
+}
+
+/**
+ * @param {Scan} scan
+ * @param {Layout} layout
+ * @param {PteEntry} entry
+ * @param {Walk} walk
+ */
+function walkBack(scan, layout, entry, walk) {
+	const at = translate(layout, walk, entry.a);
+	if ("why" in at) {
+		flagPte(scan, layout, entry, at.why);
+		return;
+	}
+	const page = "pfn" in at ? walk.readPage(Number(at.pfn)) : null;
+	if (page) mapBack(scan, layout, entry, page);
+	else scan.ptes.absent++;
+}
+
+/** @param {ReadPage} readPage @returns {ReadPage} */
+function cached(readPage) {
+	/** @type {Map<number, Buffer | null>} */
+	const pages = new Map();
+	return (pfn) => {
+		if (!pages.has(pfn)) pages.set(pfn, readPage(pfn));
+		return pages.get(pfn) ?? null;
+	};
+}
+
+/**
+ * @param {Scan} scan
+ * @param {Layout} layout
+ * @param {number} i
+ * @param {{pageOf: ReadPage, walk: Walk}} reads
+ */
+function checkOne(scan, layout, i, { pageOf, walk }) {
+	const f = entryAt(scan.checks.frame, i, "PTE check frame");
+	const entry = {
+		pfn: BigInt(entryAt(scan.checks.pfn, i, "PTE check PFN")),
+		a: entryAt(scan.checks.address, i, "PTE check address"),
+	};
+	const owner = scan.owners.get(f);
+	const holds = owner === ownerOf(layout, entry.a);
+	if (!holds && !isInSelfMap(layout, entry.a)) {
+		walkBack(scan, layout, entry, walk);
+		return;
+	}
+	const page = pageOf(f);
+	if (!page || owner == null) scan.ptes.absent++;
+	else if (holds) mapBack(scan, layout, entry, page);
+	else largeBack(scan, layout, entry, { page, owner });
+}
+
+/**
+ * @param {Scan} scan
+ * @param {Layout} layout
+ * @param {PageSource} source
+ */
+function checkPtes(scan, layout, { readPage, directoryTableBase }) {
+	const { n, frame } = scan.checks;
 	const order = Uint32Array.from({ length: n }, (_, i) => i).sort(
 		(x, y) => (frame[x] ?? 0) - (frame[y] ?? 0),
 	);
+	const walk = {
+		readPage: cached(readPage),
+		root: field(directoryTableBase, layout.pteFrame),
+	};
 	let at = -1;
-	/** @type {Buffer | null | undefined} */
-	let page;
-	for (const i of order) {
-		const f = frame[i] ?? 0;
+	/** @type {Buffer | null} */
+	let page = null;
+	/** @param {number} f */
+	const pageOf = (f) => {
 		if (f !== at) {
 			at = f;
-			page = undefined;
+			page = readPage(f);
 		}
-		const a = address[i] ?? BigInt(0);
-		const owner = layout.pteBase + field(a, layout.pteFrame) * PTE_BYTES;
-		if (scan.owners.get(f) === owner) {
-			if (page === undefined) page = readPage(f);
-			if (page) mapBack(scan, layout, i, page);
-			else scan.ptes.absent++;
-		} else scan.ptes.notTable++;
-	}
+		return page;
+	};
+	for (const i of order) checkOne(scan, layout, i, { pageOf, walk });
 }
 
 // guess, #5804
@@ -609,7 +778,7 @@ const REPORT_ROWS = 40;
 /** @param {PteTally} t */
 function pteLine(t) {
 	if (t.unread !== null) return `- Page tables: not read, ${t.unread}`;
-	return `- Page tables: ${t.mapped} active entries' PTEs map back; not checked: ${t.absent} whose page table is not in the dump, ${t.notTable} whose PteFrame is not their PTE's page, ${t.noPte} whose PteAddress or PteFrame names no PTE`;
+	return `- Page tables: ${t.mapped} active entries' PTEs map back, ${t.large} of them through a large page; not checked: ${t.absent} whose page table is not in the dump, ${t.noPte} whose PteAddress or PteFrame names no PTE`;
 }
 
 /**
@@ -622,7 +791,7 @@ function formatReport(scan, { dump, earlier }) {
 			? 0
 			: Number((scan.read * BigInt(10_000)) / scan.entries) / 100;
 	const lines = [
-		`**PFN scan — \`${dump}\`** (#5804, #7599)`,
+		`**PFN scan — \`${dump}\`** (#5804, #7599, #7614)`,
 		"",
 		`- Entries read: ${scan.read} of ${scan.entries} (${pct}%)`,
 		pteLine(scan.ptes),
